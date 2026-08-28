@@ -33,7 +33,7 @@ import {
   placementFor,
   nestGateAreaForPot,
 } from "@/app/lib/nest/nest-distribution";
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 
 const PLACEMENTS_KEY = "aregoland_nest_placements";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -48,15 +48,17 @@ function nowIso(): string {
 
 function loadMap(): NestPlacementMap {
   try {
-    const parsed = JSON.parse(localStorage.getItem(PLACEMENTS_KEY) ?? "{}");
+    // Ueber `readLocal` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
+    const parsed = JSON.parse(readLocal(PLACEMENTS_KEY) ?? "{}");
     return parsed && typeof parsed === "object" ? (parsed as NestPlacementMap) : {};
   } catch {
     return {};
   }
 }
 
-function saveMap(map: NestPlacementMap): void {
-  writeLocal(PLACEMENTS_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Wahl liegt NICHT so da (1409f). */
+function saveMap(map: NestPlacementMap): boolean {
+  return writeLocal(PLACEMENTS_KEY, JSON.stringify(map));
 }
 
 function notifyChanged(): void {
@@ -116,7 +118,10 @@ function ensureSelf(): NestDevicePlacement | null {
   if (!rec) {
     rec = { deviceId: self, placements: {}, updatedAt: nowIso() };
     map[self] = rec;
-    saveMap(map);
+    // Nichts abgelegt ⇒ nichts anzukuendigen (1409f): sonst reist ein
+    // Standard-Eintrag hinaus, den dieses Geraet nach dem naechsten Start nicht
+    // mehr hat — und die Wahl der anderen richtete sich nach einem Phantom.
+    if (!saveMap(map)) return null;
   }
   return rec;
 }
@@ -138,7 +143,8 @@ export function setOwnPlacement(area: NestArea, placement: NestPlacement): void 
     updatedAt: nowIso(),
   };
   map[self] = next;
-  saveMap(map);
+  // Erst ablegen, dann melden und ankuendigen (1409f).
+  if (!saveMap(map)) return;
   notifyChanged();
   announceSelf();
 }
@@ -152,7 +158,7 @@ export function announceSelf(): void {
 
 /** Löscht die lokale Nest-Wahl — beim vollständigen Konto-Reset. */
 export function deleteNestPlacements(): void {
-  localStorage.removeItem(PLACEMENTS_KEY);
+  dropLocal(PLACEMENTS_KEY);
 }
 
 // ── Empfangsseite (fremde Einträge, LWW) ─────────────────────────────────────────
@@ -179,7 +185,7 @@ function mergeRecord(record: NestDevicePlacement): boolean {
     placements: record.placements,
     updatedAt: record.updatedAt,
   };
-  saveMap(map);
+  if (!saveMap(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notifyChanged();
   return true;
 }

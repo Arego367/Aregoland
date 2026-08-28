@@ -27,7 +27,7 @@ import type { Task } from "@/app/types";
 import { loadTasks } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { registerSyncedValue } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const CONFIG_KEY = "aregoland_reward_config";
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
@@ -98,7 +98,7 @@ export function normalizeRewardConfig(c: Partial<RewardConfig> | null | undefine
 
 export function loadRewardConfig(): RewardConfig {
   try {
-    const raw = localStorage.getItem(CONFIG_KEY);
+    const raw = readLocal(CONFIG_KEY);
     if (!raw) return { ...DEFAULT_REWARD_CONFIG, scheme: { ...DEFAULT_REWARD_CONFIG.scheme } };
     return normalizeRewardConfig(JSON.parse(raw) as Partial<RewardConfig>);
   } catch {

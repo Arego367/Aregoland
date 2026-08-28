@@ -31,7 +31,7 @@
  */
 import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
@@ -100,14 +100,19 @@ export const MAX_DIARY_QUESTIONS = 5;
 // ── Speicher ─────────────────────────────────────────────────────────────────
 
 function readEntries(): DiaryEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(ENTRIES_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
+  return readLocalList<DiaryEntry>(ENTRIES_KEY);
 }
 
-function writeEntries(entries: DiaryEntry[]): void {
-  writeLocal(ENTRIES_KEY, JSON.stringify(entries));
+/**
+ * Ablegen — `false` heisst, die Eintraege liegen NICHT so da (1409e).
+ *
+ * Ein Tagebuch-Eintrag liegt NUR auf diesem Geraet und in der eigenen Sicherung;
+ * den holt kein Server zurueck. Jeder Aufrufer liest das Ergebnis, bevor er den
+ * Eintrag zurueckgibt, spiegelt oder Medien wegwirft.
+ */
+function writeEntries(entries: DiaryEntry[]): boolean {
+  return writeLocal(ENTRIES_KEY, JSON.stringify(entries));
 }
 
 function notify(): void {
@@ -165,7 +170,7 @@ export interface DiaryEntryInput {
 }
 
 /** Anlegen oder Ändern. `updatedAt` ist immer der echte Änderungs-Zeitpunkt. */
-export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry {
+export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry | null {
   const entries = readEntries();
   const now = new Date().toISOString();
   const idx = input.id ? entries.findIndex((e) => e.id === input.id) : -1;
@@ -188,23 +193,30 @@ export function saveDiaryEntry(input: DiaryEntryInput): DiaryEntry {
 
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
-  writeEntries(entries);
+  // Erst ablegen, dann spiegeln und melden (1409e). `null` heisst: der Eintrag
+  // liegt nirgends — der Aufrufer laesst den Text stehen, statt ihn wegzuraeumen.
+  if (!writeEntries(entries)) return null;
   syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
 }
 
 /** Löscht den Eintrag samt seiner Medien — es bleibt nichts liegen. */
-export async function deleteDiaryEntry(id: string): Promise<void> {
+export async function deleteDiaryEntry(id: string): Promise<boolean> {
   const entries = readEntries();
   const entry = entries.find((e) => e.id === id);
-  if (!entry) return;
-  writeEntries(entries.filter((e) => e.id !== id));
+  if (!entry) return false;
+  // Erst ablegen, dann loeschen lassen (1409e): geht die verkuerzte Liste nicht
+  // hinein, steht der Eintrag lokal weiter da — dann darf weder eine Loesch-Notiz
+  // an die eigenen Geraete gehen noch duerfen die Medien weg. Sonst bliebe hier
+  // ein Eintrag ohne seine Bilder stehen, und auf dem Zweitgeraet gar keiner.
+  if (!writeEntries(entries.filter((e) => e.id !== id))) return false;
   // Lösch-Notiz + Historie macht der Verteiler; ohne sie käme der Eintrag beim
   // nächsten Abgleich wieder zurück.
   syncRemove(POT_ENTRY, id);
   notify();
   await deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
+  return true;
 }
 
 // ── Eingehend von den eigenen Geräten (LWW, KEIN Re-Broadcast) ───────────────
@@ -218,7 +230,7 @@ export function applyIncomingDiaryEntry(entry: DiaryEntry): boolean {
   if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(entry.updatedAt ?? "") || 0)) return false;
   if (idx >= 0) entries[idx] = entry;
   else entries.push(entry);
-  writeEntries(entries);
+  if (!writeEntries(entries)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }
@@ -228,7 +240,7 @@ export function applyRemoveDiaryEntry(id: string): boolean {
   const entries = readEntries();
   const entry = entries.find((e) => e.id === id);
   if (!entry) return false;
-  writeEntries(entries.filter((e) => e.id !== id));
+  if (!writeEntries(entries.filter((e) => e.id !== id))) return false;
   notify();
   void deleteDiaryMedia([...(entry.photos ?? []), ...(entry.voices ?? [])]);
   return true;
@@ -290,7 +302,7 @@ const DEFAULT_SETTINGS: DiarySettings = { questionsEnabled: false, questions: []
 
 export function loadDiarySettings(): DiarySettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null");
+    const raw = JSON.parse(readLocal(SETTINGS_KEY) ?? "null");
     if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS };
     const questions = Array.isArray(raw.questions)
       ? raw.questions
@@ -394,22 +406,21 @@ interface DiaryMediaWire {
 }
 
 function readWants(): DiaryMediaWant[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(WANTS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<DiaryMediaWant>(WANTS_KEY);
 }
 
-function writeWants(wants: DiaryMediaWant[]): void {
-  writeLocal(WANTS_KEY, JSON.stringify(wants));
+/** Ablegen — `false` heisst, die Wunschliste liegt NICHT so da (1409e). */
+function writeWants(wants: DiaryMediaWant[]): boolean {
+  return writeLocal(WANTS_KEY, JSON.stringify(wants));
 }
 
 function removeWantLocal(id: string): boolean {
   const wants = readWants();
   const next = wants.filter((w) => w.id !== id);
   if (next.length === wants.length) return false;
-  writeWants(next);
-  return true;
+  // Nicht abgelegt ⇒ der Wunsch steht noch: dann darf auch keine Loesch-Notiz an
+  // die eigenen Geraete gehen, sonst fragt nie wieder jemand nach den Bytes.
+  return writeWants(next);
 }
 
 /** Habe ich die Bytes? Dann live rüberschicken. */
@@ -441,13 +452,18 @@ async function requestMissingMedia(entries: DiaryEntry[]): Promise<void> {
   if (wanted.size === 0) return;
   const wants = readWants();
   const now = new Date().toISOString();
+  // Erst ablegen, dann fragen (1409e): ein Wunsch, der nirgends liegt, wird beim
+  // naechsten Start nicht wiederholt — das Foto bliebe fuer immer aus.
+  const neu: DiaryMediaWant[] = [];
   for (const id of wanted) {
     if (wants.some((w) => w.id === id)) continue;
     const want: DiaryMediaWant = { id, updatedAt: now };
     wants.push(want);
-    syncUpsert(POT_MEDIA_WANT, want);
+    neu.push(want);
   }
-  writeWants(wants);
+  if (!neu.length) return;
+  if (!writeWants(wants)) return;
+  for (const want of neu) syncUpsert(POT_MEDIA_WANT, want);
 }
 
 /** Fern-Bytes übernehmen — der Wunsch fällt erst weg, wenn sie wirklich liegen. */

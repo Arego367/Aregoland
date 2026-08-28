@@ -27,7 +27,7 @@
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export type BudgetRhythm = PocketMoneyRhythm;
 
@@ -116,26 +116,26 @@ export function budgetConfigKey(groupId: string, memberDeviceId: string): string
 
 function readConfigs(): Record<string, BudgetConfig> {
   try {
-    const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    // Ueber `readLocal` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+    const raw = JSON.parse(readLocal(CONFIG_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeConfigs(map: Record<string, BudgetConfig>): void {
-  writeLocal(CONFIG_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Einstellungen liegen NICHT so da (1409g). */
+function writeConfigs(map: Record<string, BudgetConfig>): boolean {
+  return writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readLedger(): BudgetEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<BudgetEntry>(LEDGER_KEY);
 }
 
 // KEIN Deckel — siehe MAX_INCOMING_ENTRIES_PER_MEMBER. Ein Rauswerfen würde
 // nachwachsende Gutschriften wiederbeleben und Ausgaben still verlieren.
-function writeLedger(all: BudgetEntry[]): void {
-  writeLocal(LEDGER_KEY, JSON.stringify(all));
+/** Ablegen — `false` heisst, das Kassenbuch liegt NICHT so da (1409g). */
+function writeLedger(all: BudgetEntry[]): boolean {
+  return writeLocal(LEDGER_KEY, JSON.stringify(all));
 }
 
 // ── Einstellung ─────────────────────────────────────────────────────────────
@@ -201,7 +201,8 @@ export function setBudgetConfig(input: {
   if (!isValidConfigShape(config)) return null;
   const map = readConfigs();
   map[budgetConfigKey(config.groupId, config.memberDeviceId)] = config;
-  writeConfigs(map);
+  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe.
+  if (!writeConfigs(map)) return null;
   notify();
   return config;
 }
@@ -215,7 +216,7 @@ export function applyIncomingBudgetConfig(raw: unknown): boolean {
   const local = map[key];
   if (local && (local.updatedAt ?? "") >= (c.updatedAt ?? "")) return false;
   map[key] = c as BudgetConfig;
-  writeConfigs(map);
+  if (!writeConfigs(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }
@@ -265,8 +266,10 @@ export function ensureBudgetCredits(groupId: string, memberDeviceId: string, at 
     known.add(id);
     added = true;
   }
-  if (added) { writeLedger(ledger); notify(); }
-  return added;
+  if (!added) return false;
+  if (!writeLedger(ledger)) return false; // nichts abgelegt ⇒ nichts gutgeschrieben
+  notify();
+  return true;
 }
 
 /** Eigene persönliche Ausgabe gegen den eigenen Frei-Betrag. Liefert den Eintrag zum Fanout. */
@@ -291,7 +294,7 @@ export function addBudgetExpense(input: {
   };
   const ledger = readLedger();
   ledger.push(entry);
-  writeLedger(ledger);
+  if (!writeLedger(ledger)) return null;
   notify();
   return entry;
 }
@@ -308,7 +311,7 @@ export function removeBudgetExpense(id: string, ownerDeviceId: string): BudgetEn
   if (ledger[idx].memberDeviceId !== ownerDeviceId) return null;
   const next: BudgetEntry = { ...ledger[idx], deleted: true, updatedAt: new Date().toISOString() };
   ledger[idx] = next;
-  writeLedger(ledger);
+  if (!writeLedger(ledger)) return null;
   notify();
   return next;
 }
@@ -354,7 +357,7 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
       (n, x) => n + (x.groupId === clean.groupId && x.memberDeviceId === clean.memberDeviceId ? 1 : 0), 0);
     if (mine >= MAX_INCOMING_ENTRIES_PER_MEMBER) return false;
     ledger.push(clean);
-    writeLedger(ledger);
+    if (!writeLedger(ledger)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
     return true;
   }
@@ -378,7 +381,7 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
     updatedAt: clean.updatedAt,
     ...(clean.deleted === true ? { deleted: true as const } : {}),
   };
-  writeLedger(ledger);
+  if (!writeLedger(ledger)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }

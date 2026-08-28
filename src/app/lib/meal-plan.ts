@@ -21,7 +21,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 export const MEAL_PLAN_KEY = "aregoland_meal_plan";
 
@@ -43,7 +43,7 @@ function notifyMealPlanChanged(): void {
 
 export function loadMealPlan(): MealPlanEntry[] {
   try {
-    const raw = localStorage.getItem(MEAL_PLAN_KEY);
+    const raw = readLocal(MEAL_PLAN_KEY);
     const entries: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(entries) ? (entries as MealPlanEntry[]) : [];
   } catch {

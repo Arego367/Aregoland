@@ -53,7 +53,9 @@ function mapStore(initial = {}) {
   const m = new Map(Object.entries(initial));
   return {
     getItem: (k) => (m.has(k) ? m.get(k) : null),
-    setItem: (k, v) => m.set(k, String(v)),
+    // `true` = wirklich abgelegt (1409g). Ein Speicher, der ablehnt, meldet
+    // `false` — daran haengt, ob ein Paket als wiederhergestellt gilt.
+    setItem: (k, v) => { m.set(k, String(v)); return true; },
     keys: () => Array.from(m.keys()),
     _dump: () => Object.fromEntries(m),
   };
@@ -84,6 +86,22 @@ expect('applyCategory ohne allowAccountKeys: Geheimnis+Identität übersprungen'
 const dstAcct = mapStore();
 applyCategory(dstAcct, { aregoland_account_secret: 'EVIL', aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' }, { allowAccountKeys: true });
 expect('applyCategory account-Paket: Identität+Anker ja, Geheimnis NIE', dstAcct._dump(), { aregoland_identity: '{"deviceId":"x"}', aregoland_eudi_hash: 'H' });
+
+// 1409g: Was der Speicher NICHT annimmt, gilt nicht als geschrieben. Vorher
+// meldete `applyCategory` jeden Schlüssel als `written`, obwohl `setItem` sein
+// Ergebnis wegwarf — der Mensch las das beim Zurückholen als „wiederhergestellt".
+const dstVoll = {
+  getItem: () => null,
+  setItem: () => false, // Speicher voll: nimmt nichts an
+  keys: () => [],
+};
+const abgelehnt = applyCategory(dstVoll, { aregoland_contacts: '[1]', aregoland_profile: '{}' });
+expect('applyCategory meldet abgelehnte Schlüssel getrennt',
+  { written: abgelehnt.written, rejected: abgelehnt.rejected },
+  { written: [], rejected: ['aregoland_contacts', 'aregoland_profile'] });
+const dstOk = mapStore();
+expect('und mit Platz stehen sie unter `written`',
+  applyCategory(dstOk, { aregoland_contacts: '[1]' }).written, ['aregoland_contacts']);
 
 // Sichtbarer, parsebarer Schlüssel-Pfad (486t).
 const k = backupObjectKey('Menschen', 'people', 'dev-A_123');

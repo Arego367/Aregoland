@@ -36,7 +36,7 @@ import {
   type BirthdayParts,
   type AgeUnit,
 } from "@/app/lib/birthday";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const PROFILE_KEY = "aregoland_profile";
 const IDENTITY_KEY = "aregoland_identity";
@@ -84,12 +84,12 @@ export interface OwnProfileSync {
 /** Baut den vollständigen Profil-Payload aus dem lokalen Speicher. */
 function loadOwnProfile(): OwnProfileSync | null {
   let p: Record<string, unknown> | null;
-  try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null"); } catch { p = null; }
+  try { p = JSON.parse(readLocal(PROFILE_KEY) ?? "null"); } catch { p = null; }
   if (!p || typeof p !== "object") return null;
 
   let displayName = "";
   try {
-    const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? "{}");
+    const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
     if (typeof id.displayName === "string") displayName = id.displayName;
   } catch { /* ignore */ }
 
@@ -136,7 +136,7 @@ function applyProfile(value: unknown): void {
   // displayName in der Identität nachziehen (wirkt auf QR-Code + Kontaktkarte).
   if (displayName) {
     try {
-      const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? "{}");
+      const id = JSON.parse(readLocal(IDENTITY_KEY) ?? "{}");
       if (id && typeof id === "object") {
         writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName }));
       }

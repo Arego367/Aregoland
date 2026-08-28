@@ -50,7 +50,7 @@ import {
   tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
-import { localWriteRejections, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -271,7 +271,11 @@ let history: HistoryState | null = null;
 function loadHistory(): HistoryState {
   if (history) return history;
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    // Ueber `readLocal` (1409n): die Historie ist der Massstab dafuer, was dieses
+    // Geraet schon kennt. Laege sie nur auf dem Nachhol-Brett, faenge dieselbe
+    // Sitzung mit einem aelteren Horizont an als der, den sie eben geschrieben
+    // hat — eine Sicht auf den Bestand, nicht zwei.
+    const raw = readLocal(HISTORY_KEY);
     const parsed = raw ? (JSON.parse(raw) as HistoryState) : null;
     if (parsed && typeof parsed.seq === "number" && typeof parsed.start === "number" && parsed.entries) {
       history = parsed;
@@ -322,7 +326,7 @@ function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: nu
 
 function loadPeerSeq(): Record<string, number> {
   try {
-    const parsed = JSON.parse(localStorage.getItem(PEER_SEQ_KEY) ?? "{}");
+    const parsed = JSON.parse(readLocal(PEER_SEQ_KEY) ?? "{}");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -402,9 +406,21 @@ export function syncValueChanged(pot: string): void {
   const value = spec.read();
   const ser = serialize(value);
   if (lastValue.get(pot) === ser) return;
-  lastValue.set(pot, ser);
   const updatedAt = nowIso();
+  // Erst der Stempel, dann das Senden (1409b). Liegt er nicht, reiste der Wert
+  // mit leerem `updatedAt` — und der AELTERE Stand des Geschwistergeraets
+  // gewaenne den LWW-Vergleich. Bei `link_safety` und `unlock_secret` ist der
+  // aeltere Stand der LOCKERERE; im Zweifel bleibt der sichere Zustand stehen,
+  // nicht der freiere (**P16**).
+  //
+  // Geprueft wird ueber `readValueAt`, nicht ueber den Rueckgabewert allein: ein
+  // Stempel, der auf dem Nachhol-Brett liegt, IST der Stand, den die App meint —
+  // `readState` gibt genau diesen weiter, das Angebot bleibt also stimmig.
   setValueAt(spec, updatedAt);
+  if (readValueAt(spec) !== updatedAt) return; // kein Stempel ⇒ kein Angebot
+  // `lastValue` erst hier: sonst gaelte die Aenderung als gesendet, und derselbe
+  // Wert kaeme nie wieder zum Senden, wenn spaeter wieder Platz ist.
+  lastValue.set(pot, ser);
   syncUpsert(pot, { id: VALUE_ID, value, updatedAt });
 }
 
@@ -422,12 +438,22 @@ function valueAtKey(spec: SyncedValueSpec): string {
   return spec.atKey ?? `aregoland_sync_at_${spec.pot}`;
 }
 
+/**
+ * Der Aenderungs-Stempel des Wert-Topfs.
+ *
+ * Ueber `readLocal`, nicht direkt am `localStorage` (1409b/1409n): sonst sieht
+ * diese Stelle den Stempel nicht, den der Speicher gerade abgelehnt hat und der
+ * auf dem Nachhol-Brett liegt — anders als die Listen-Toepfe, die seit 1445
+ * ueber `readLocalList` lesen. Zwei Sichten auf denselben Schluessel waren genau
+ * der gemessene Fall 2 aus 1409k.
+ */
 function readValueAt(spec: SyncedValueSpec): string {
-  try { return localStorage.getItem(valueAtKey(spec)) ?? ""; } catch { return ""; }
+  return readLocal(valueAtKey(spec)) ?? "";
 }
 
-function setValueAt(spec: SyncedValueSpec, ts: string): void {
-  writeLocal(valueAtKey(spec), ts);
+/** Stempel ablegen — `false` heisst, er liegt NICHT (1409b). */
+function setValueAt(spec: SyncedValueSpec, ts: string): boolean {
+  return writeLocal(valueAtKey(spec), ts);
 }
 
 function serialize(value: unknown): string {
@@ -451,6 +477,14 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
       } else {
         const cur = readValueAt(spec);
         if (cur && tsMs(cur) >= tsMs(item.updatedAt)) return false;
+        // Kein eigener Stempel, aber ein eigener Wert — UND der Speicher weist
+        // genau diesen Stempel-Schluessel gerade ab (1409b). Dann ist unser
+        // Stand womoeglich der neuere, und wir koennen es nicht beweisen: ein
+        // Fern-Wert wuerde ihn kampflos ueberschreiben. Kein Angebot, keine
+        // Uebernahme — der Fern-Wert kommt beim naechsten Abgleich wieder
+        // (`applyIncomingUpsert` schreibt ihn nicht in die Historie), und sobald
+        // wieder Platz ist, entscheidet der Stempel-Vergleich wie immer.
+        if (!cur && spec.read() != null && localWriteFailure(valueAtKey(spec))) return false;
       }
       // lastValue VOR dem Anwenden setzen, damit das von apply() ausgelöste
       // Change-Event nicht sofort wieder zurück-broadcastet.

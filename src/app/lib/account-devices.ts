@@ -36,7 +36,7 @@ import {
 } from "@/app/lib/device-profile";
 import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { deletePeerDeviceNames } from "@/app/lib/peer-device-names";
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -96,15 +96,17 @@ function nowIso(): string {
 
 function loadRoster(): RosterMap {
   try {
-    const parsed = JSON.parse(localStorage.getItem(ROSTER_KEY) ?? "{}");
+    // Ueber `readLocal` (1409n): dieselbe Sicht wie `readState` im Verteiler.
+    const parsed = JSON.parse(readLocal(ROSTER_KEY) ?? "{}");
     return parsed && typeof parsed === "object" ? (parsed as RosterMap) : {};
   } catch {
     return {};
   }
 }
 
-function saveRoster(map: RosterMap): void {
-  writeLocal(ROSTER_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Geraete-Liste liegt NICHT so da (1409f). */
+function saveRoster(map: RosterMap): boolean {
+  return writeLocal(ROSTER_KEY, JSON.stringify(map));
 }
 
 /** Die volle Konto-Geräte-Liste (alle eigenen Geräte). */
@@ -119,8 +121,11 @@ export function getAccountRoster(): AccountDevice[] {
  * wird er einmalig auf „jetzt" gesetzt, damit der erste Versand greift.
  */
 export function getShareUpdatedAt(): string {
-  let ts = localStorage.getItem(SHARE_AT_KEY);
-  if (!ts) { ts = nowIso(); try { writeLocal(SHARE_AT_KEY, ts); } catch { /* Quota */ } }
+  let ts = readLocal(SHARE_AT_KEY);
+  // `writeLocal` wirft seit 1445 nicht mehr, es meldet — das alte `try` war ein
+  // Fangnetz um etwas, das nicht faellt (1409h). Geht der Stempel nicht hinein,
+  // gilt fuer diesen Lauf „jetzt"; der naechste Versuch holt ihn nach.
+  if (!ts) { ts = nowIso(); writeLocal(SHARE_AT_KEY, ts); }
   return ts;
 }
 
@@ -139,14 +144,15 @@ function notifyRosterChanged(): void {
 /** Der gespeicherte eigene Steckbrief (leer, solange noch keiner festgestellt wurde). */
 export function getOwnDeviceProfile(): DeviceProfile {
   try {
-    return sanitizeDeviceProfile(JSON.parse(localStorage.getItem(OWN_PROFILE_KEY) ?? "{}"));
+    return sanitizeDeviceProfile(JSON.parse(readLocal(OWN_PROFILE_KEY) ?? "{}"));
   } catch {
     return {};
   }
 }
 
-function saveOwnDeviceProfile(profile: DeviceProfile): void {
-  writeLocal(OWN_PROFILE_KEY, JSON.stringify(profile));
+/** Ablegen — `false` heisst, der Steckbrief liegt NICHT so da (1409f). */
+function saveOwnDeviceProfile(profile: DeviceProfile): boolean {
+  return writeLocal(OWN_PROFILE_KEY, JSON.stringify(profile));
 }
 
 /** Die Namen aller ANDEREN bekannten Konto-Geräte — Grundlage fürs Durchnummerieren. */
@@ -179,7 +185,10 @@ export async function refreshOwnDeviceProfile(): Promise<void> {
 
   if (sameDeviceProfile(stored, next)) return;
 
-  saveOwnDeviceProfile({ ...next, profileAt: nowIso() });
+  // Erst ablegen, dann ankuendigen (1409f): ein Steckbrief, der nirgends liegt,
+  // wird beim naechsten Start neu erhoben — angekuendigt haetten wir dann einen
+  // Stand, den dieses Geraet selbst nicht hat.
+  if (!saveOwnDeviceProfile({ ...next, profileAt: nowIso() })) return;
   // App-weit EIN Name: die Änderungs-Historie des Abgleichs schreibt denselben.
   setOwnDeviceName(name);
   announceSelfDevice(); // zieht ensureSelf() mit → Liste + Teilen-Version nach
@@ -209,7 +218,7 @@ export function renameAccountDevice(deviceId: string, name: string): boolean {
   if (existing.name === clean) return false;
 
   map[deviceId] = { ...existing, name: clean, profileAt: at };
-  saveRoster(map);
+  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht umbenannt
 
   // Ist es dieses Gerät, muss der eigene Steckbrief mit — sonst schriebe
   // ensureSelf() beim nächsten Durchlauf den alten Namen zurück.
@@ -243,7 +252,7 @@ export function applyPeerDeviceName(deviceId: string, name: string, profileAt: s
   if (existing.name === clean.name) return false;
 
   map[deviceId] = { ...existing, name: clean.name, profileAt: clean.profileAt };
-  saveRoster(map);
+  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
 
   if (deviceId === loadIdentity()?.deviceId) {
     saveOwnDeviceProfile({ ...getOwnDeviceProfile(), name: clean.name, profileAt: clean.profileAt });
@@ -363,7 +372,7 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
     ...(keptCert ? { accountKeyCert: keptCert } : {}),
     ...stripEmpty(keptProfile),
   };
-  saveRoster(map);
+  if (!saveRoster(map)) return false; // nichts abgelegt ⇒ nicht uebernommen
 
   // Wurde DIESES Gerät von einem Geschwister-Gerät umbenannt, den eigenen
   // Steckbrief mitziehen — sonst schriebe ensureSelf() den alten Namen sofort
@@ -407,7 +416,7 @@ async function pruneUnlinked(): Promise<void> {
   for (const deviceId of Object.keys(map)) {
     if (!allowed.has(deviceId)) { delete map[deviceId]; changed = true; }
   }
-  if (changed) { saveRoster(map); notifyRosterChanged(); }
+  if (changed && saveRoster(map)) notifyRosterChanged();
 }
 
 /** Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an. */
@@ -419,9 +428,9 @@ export function announceSelfDevice(): void {
 
 /** Löscht die lokale Konto-Geräte-Liste — beim vollständigen Account-Reset. */
 export function deleteAccountDevices(): void {
-  localStorage.removeItem(ROSTER_KEY);
-  localStorage.removeItem(SHARE_AT_KEY);
-  localStorage.removeItem(OWN_PROFILE_KEY);
+  dropLocal(ROSTER_KEY);
+  dropLocal(SHARE_AT_KEY);
+  dropLocal(OWN_PROFILE_KEY);
   deleteDeviceLastSeen();
   deletePeerDeviceNames();
 }

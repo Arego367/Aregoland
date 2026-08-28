@@ -26,7 +26,7 @@ import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_family_rewards";
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
@@ -55,7 +55,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function readAll(): FamilyRewardAward[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const raw = JSON.parse(readLocal(KEY) ?? "[]");
     return Array.isArray(raw) ? (raw as FamilyRewardAward[]) : [];
   } catch {
     return [];

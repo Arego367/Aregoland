@@ -44,7 +44,7 @@
 
 import { isChildLinkTicket } from "@/app/auth/identity";
 import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_tickets";
 
@@ -103,11 +103,16 @@ function readAll(): IssuedTicket[] {
   }
 }
 
-function writeAll(items: IssuedTicket[]): void {
-  try {
-    if (items.length) writeLocal(KEY, JSON.stringify(items));
-    else localStorage.removeItem(KEY);
-  } catch { /* Speicher voll / nicht verfügbar */ }
+/**
+ * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409m).
+ *
+ * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
+ * MELDET. Ein Fangnetz um etwas, das nicht wirft, liest sich wie ein Schutz und
+ * ist keiner.
+ */
+function writeAll(items: IssuedTicket[]): boolean {
+  if (!items.length) { dropLocal(KEY); return true; }
+  return writeLocal(KEY, JSON.stringify(items));
 }
 
 function isLive(entry: IssuedTicket, now: number): boolean {
@@ -166,7 +171,12 @@ export function claimChildLinkTicket(ticket: string, childId: string): boolean {
   if (hit.usedBy && hit.usedBy !== childId) return false;
   if (!hit.usedBy) {
     hit.usedBy = childId;
-    writeAll(all.filter((e) => isLive(e, now)));
+    // Kein „verbraucht" abgelegt ⇒ nicht eingeloest (1409m). Sonst gilt der Teil
+    // hier als verwendet und ist es nirgends: nach einem Neustart koennte ihn ein
+    // ZWEITES Kind mit demselben abfotografierten Code einloesen — genau das, was
+    // der Einmal-Teil verhindern soll (**S12**). Das echte Kind wiederholt seine
+    // Bitte ohnehin im Minutentakt.
+    if (!writeAll(all.filter((e) => isLive(e, now)))) return false;
   }
   return true;
 }

@@ -29,7 +29,7 @@ import {
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
 import { isPaletteTone, toPaletteTone, type PaletteTone } from "./palette-color";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
 
 // Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
 export const POT_WORLD_FILTER = "world_filter";
@@ -170,16 +170,13 @@ export function buildExampleFilters(): WorldFilter[] {
 // ── Read/Write-Helpers ───────────────────────────────────────────────────────
 
 function safeRead<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
-  } catch {
-    return [];
-  }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<T>(key);
 }
 
-function safeWrite(key: string, value: unknown): void {
-  writeLocal(key, JSON.stringify(value));
+/** Ablegen — `false` heisst, der Stand liegt NICHT so da (1409g). */
+function safeWrite(key: string, value: unknown): boolean {
+  return writeLocal(key, JSON.stringify(value));
 }
 
 function ts(updatedAt?: string): number {
@@ -238,8 +235,10 @@ export function internalSaveFilter(filter: WorldFilter): boolean {
   } else {
     all.push(filter);
   }
+  // Erst ablegen, dann die Loesch-Notiz raeumen und „uebernommen" melden
+  // (1409g): sonst verbucht dieses Geraet einen Stand, den es nicht hat.
+  if (!safeWrite(FILTERS_KEY, all)) return false;
   clearTombstone(POT_WORLD_FILTER, filter.id);
-  safeWrite(FILTERS_KEY, all);
   dispatch("aregoland-world-filters-changed");
   return true;
 }
@@ -249,7 +248,9 @@ export function internalRemoveFilter(filterId: string, deletedAtMs = Date.now())
   const all = safeRead<WorldFilter>(FILTERS_KEY);
   const filtered = all.filter((f) => f.id !== filterId);
   if (filtered.length === all.length) return false;
-  safeWrite(FILTERS_KEY, filtered);
+  // Die Loesch-Notiz steht schon — bleibt der Satz liegen, holt ihn der naechste
+  // Durchgang. Gemeldet wird trotzdem ehrlich (1409g).
+  if (!safeWrite(FILTERS_KEY, filtered)) return false;
   dispatch("aregoland-world-filters-changed");
   return true;
 }
@@ -266,6 +267,8 @@ export function listLists(): WorldList[] {
     if (!hasForLater) prepended.push(buildForLaterList());
     if (!hasMyHouses) prepended.push(buildMyHousesList());
     const next = [...prepended, ...all];
+    // Auch wenn das Ablegen scheitert, gilt fuer DIESEN Lauf die vollstaendige
+    // Liste: die eingebauten Listen entstehen beim naechsten Lesen wieder (1409g).
     safeWrite(LISTS_KEY, next);
     return next;
   }
@@ -290,8 +293,10 @@ export function internalSaveList(list: WorldList): boolean {
   } else {
     all.push(list);
   }
+  // Erst ablegen, dann die Loesch-Notiz raeumen und „uebernommen" melden
+  // (1409g): sonst verbucht dieses Geraet einen Stand, den es nicht hat.
+  if (!safeWrite(LISTS_KEY, all)) return false;
   clearTombstone(POT_WORLD_LIST, list.id);
-  safeWrite(LISTS_KEY, all);
   dispatch("aregoland-world-lists-changed");
   return true;
 }
@@ -305,7 +310,9 @@ export function internalRemoveList(listId: string, deletedAtMs = Date.now()): bo
   if (!target) return false;
   const filtered = all.filter((l) => l.id !== listId);
   if (filtered.length === all.length) return false;
-  safeWrite(LISTS_KEY, filtered);
+  // Die Loesch-Notiz steht schon — bleibt der Satz liegen, holt ihn der naechste
+  // Durchgang. Gemeldet wird trotzdem ehrlich (1409g).
+  if (!safeWrite(LISTS_KEY, filtered)) return false;
   dispatch("aregoland-world-lists-changed");
   return true;
 }
@@ -368,8 +375,10 @@ export function internalSaveSeen(record: WorldSeenRecord): boolean {
   } else {
     all.push(record);
   }
+  // Erst ablegen, dann die Loesch-Notiz raeumen und „uebernommen" melden
+  // (1409g): sonst verbucht dieses Geraet einen Stand, den es nicht hat.
+  if (!safeWrite(SEEN_KEY, all)) return false;
   clearTombstone(POT_WORLD_SEEN, record.itemId);
-  safeWrite(SEEN_KEY, all);
   dispatch("aregoland-world-seen-changed");
   return true;
 }
@@ -379,7 +388,9 @@ export function internalRemoveSeen(itemId: string, deletedAtMs = Date.now()): bo
   const all = safeRead<WorldSeenRecord>(SEEN_KEY);
   const filtered = all.filter((r) => r.itemId !== itemId);
   if (filtered.length === all.length) return false;
-  safeWrite(SEEN_KEY, filtered);
+  // Die Loesch-Notiz steht schon — bleibt der Satz liegen, holt ihn der naechste
+  // Durchgang. Gemeldet wird trotzdem ehrlich (1409g).
+  if (!safeWrite(SEEN_KEY, filtered)) return false;
   dispatch("aregoland-world-seen-changed");
   return true;
 }
@@ -388,7 +399,7 @@ export function internalRemoveSeen(itemId: string, deletedAtMs = Date.now()): bo
 
 export function loadWorldSettings(): WorldSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = readLocal(SETTINGS_KEY);
     if (!raw) return defaultWorldSettings();
     const parsed = JSON.parse(raw) as Partial<WorldSettings>;
     return {
@@ -404,7 +415,7 @@ export function loadWorldSettings(): WorldSettings {
 export function internalSaveSettings(settings: WorldSettings): boolean {
   const current = loadWorldSettings();
   if (ts(current.updatedAt) >= ts(settings.updatedAt)) return false;
-  safeWrite(SETTINGS_KEY, settings);
+  if (!safeWrite(SETTINGS_KEY, settings)) return false; // nicht abgelegt ⇒ nicht uebernommen
   dispatch("aregoland-world-settings-changed");
   return true;
 }
@@ -470,19 +481,18 @@ const FIRST_RUN_KEY = "aregoland_world_seeded_v1";
  * komplett zurückgesetzt, läuft das Seeding wieder durch.
  */
 export function ensureWorldSeeded(): void {
-  try {
-    if (localStorage.getItem(FIRST_RUN_KEY)) return;
-    const existingFilters = listFilters();
-    if (existingFilters.length === 0) {
-      const examples = buildExampleFilters();
-      safeWrite(FILTERS_KEY, examples);
-      dispatch("aregoland-world-filters-changed");
-    }
-    // Für-später-Liste wird über listLists() lazy angelegt.
-    listLists();
-    writeLocal(FIRST_RUN_KEY, "1");
-  } catch {
-    // ignore
+  if (readLocal(FIRST_RUN_KEY)) return;
+  const existingFilters = listFilters();
+  if (existingFilters.length === 0) {
+    const examples = buildExampleFilters();
+    if (!safeWrite(FILTERS_KEY, examples)) return; // nichts angelegt ⇒ kein Marker
+    dispatch("aregoland-world-filters-changed");
   }
+  // Für-später-Liste wird über listLists() lazy angelegt.
+  listLists();
+  // Der Marker ZULETZT: geht er nicht hinein, laeuft das Anlegen beim naechsten
+  // Start noch einmal — idempotent und harmlos. Andersherum stuende der Marker
+  // ohne die Beispiel-Filter, und die kaemen nie (1409g).
+  writeLocal(FIRST_RUN_KEY, "1");
 }
 

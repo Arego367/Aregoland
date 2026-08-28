@@ -18,7 +18,7 @@ import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
-import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 const ROUND_KEY = "aregoland_family_round";
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -44,13 +44,14 @@ export interface FamilyRound {
 
 function readRounds(): Record<string, FamilyRound> {
   try {
-    const raw = JSON.parse(localStorage.getItem(ROUND_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(ROUND_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeRounds(map: Record<string, FamilyRound>): void {
-  writeLocal(ROUND_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Runden liegen NICHT so da (1409f). */
+function writeRounds(map: Record<string, FamilyRound>): boolean {
+  return writeLocal(ROUND_KEY, JSON.stringify(map));
 }
 
 function notify(): void {
@@ -128,7 +129,8 @@ export function applyIncomingFamilyRound(raw: unknown): boolean {
   const local = map[r.childId as string];
   if (local && Date.parse(local.updatedAt) >= (Date.parse(r.updatedAt as string) || 0)) return false;
   map[r.childId as string] = r as FamilyRound;
-  writeRounds(map);
+  // Erst ablegen, dann spiegeln und melden (1409f).
+  if (!writeRounds(map)) return false;
   syncUpsert(POT_ROUND, r as FamilyRound);
   notify();
   return true;

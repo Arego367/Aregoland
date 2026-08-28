@@ -89,8 +89,9 @@ function load(): GrantLedger {
   }
 }
 
-function save(ledger: GrantLedger): void {
-  writeLocal(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
+/** Ablegen — `false` heisst, der Merker steht NICHT (1409m). */
+function save(ledger: GrantLedger): boolean {
+  return writeLocal(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
 }
 
 /**
@@ -113,7 +114,12 @@ export function admitGuardianGrant(subject: string, tsIso: string): boolean {
   if (stored !== undefined && incoming < stored) return false; // strikt älter → Replay
   if (stored === undefined || incoming > stored) {
     ledger[subject] = incoming;
-    save(ledger);
+    // Kein Merker ⇒ keine Zulassung (1409m). Sonst gilt die Freigabe hier als
+    // verarbeitet, waehrend der Replay-Schutz sie nach einem Neustart bei weiter
+    // vollem Speicher noch einmal durchliesse — eine AELTERE Freigabe waere
+    // wieder zulaessig. Fail-closed wie der unparsbare Zeitstempel oben; der
+    // Verwalter behaelt die Zustellung und schickt sie erneut (**P16**).
+    if (!save(ledger)) return false;
   }
   return true;
 }

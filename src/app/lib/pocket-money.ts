@@ -34,7 +34,7 @@
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 const CONFIG_KEY = "aregoland_pocket_money_config";
 const LEDGER_KEY = "aregoland_pocket_money_ledger";
@@ -130,35 +130,41 @@ export interface PocketMoneyRequest {
 
 function readConfigs(): Record<string, PocketMoneyConfig> {
   try {
-    const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(CONFIG_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeConfigs(map: Record<string, PocketMoneyConfig>): void {
-  writeLocal(CONFIG_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Einstellungen liegen NICHT so da (1409e). */
+function writeConfigs(map: Record<string, PocketMoneyConfig>): boolean {
+  return writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readLedger(): PocketMoneyEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — dieselbe Sicht, die der Geraete-Abgleich in
+  // `readState` benutzt. Sonst rechnet der Stand auf dem Schirm mit einem anderen
+  // Kassenbuch als das, was den Geschwistergeraeten angeboten wird.
+  return readLocalList<PocketMoneyEntry>(LEDGER_KEY);
 }
 
-function writeLedger(entries: PocketMoneyEntry[]): void {
-  writeLocal(LEDGER_KEY, JSON.stringify(entries));
+/**
+ * Ablegen — `false` heisst, das Kassenbuch liegt NICHT so da (1409e).
+ *
+ * Hier haengt Geld dran: eine bestaetigte Taschengeld-Buchung, die nirgends
+ * liegt, ist fuer das Kind verschwunden. Jeder Aufrufer liest das Ergebnis,
+ * bevor er die Buchung zurueckgibt oder spiegelt.
+ */
+function writeLedger(entries: PocketMoneyEntry[]): boolean {
+  return writeLocal(LEDGER_KEY, JSON.stringify(entries));
 }
 
 function readRequests(): PocketMoneyRequest[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(REQUESTS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<PocketMoneyRequest>(REQUESTS_KEY);
 }
 
-function writeRequests(items: PocketMoneyRequest[]): void {
-  writeLocal(REQUESTS_KEY, JSON.stringify(items));
+/** Ablegen — `false` heisst, die Wuensche liegen NICHT so da (1409e). */
+function writeRequests(items: PocketMoneyRequest[]): boolean {
+  return writeLocal(REQUESTS_KEY, JSON.stringify(items));
 }
 
 function notify(): void {
@@ -304,12 +310,13 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
     const remoteAt = Date.parse((e.updatedAt as string) ?? "") || 0;
     if (remoteAt <= localAt) return false;
     ledger[idx] = { ...local, payoutStatus: "confirmed", updatedAt: e.updatedAt as string };
-    writeLedger(ledger);
+    // Nicht abgelegt ⇒ nicht uebernommen (1409e).
+    if (!writeLedger(ledger)) return false;
     notify();
     return true;
   }
   ledger.push(e as PocketMoneyEntry);
-  writeLedger(ledger);
+  if (!writeLedger(ledger)) return false;
   notify();
   return true;
 }
@@ -361,7 +368,9 @@ export function addPocketMoneyExpense(args: {
   };
   const ledger = readLedger();
   ledger.push(entry);
-  writeLedger(ledger);
+  // Erst ablegen, dann spiegeln und melden (1409e) — eine Buchung, die nirgends
+  // liegt, darf der Aufrufer nicht als getaetigt zurueckbekommen.
+  if (!writeLedger(ledger)) return null;
   syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
@@ -500,7 +509,7 @@ export function confirmPocketMoneyReceived(entryId: string): PocketMoneyEntry | 
   if (local.kind !== "payout" || local.payoutStatus !== "pending_child") return null;
   const updated: PocketMoneyEntry = { ...local, payoutStatus: "confirmed", updatedAt: new Date().toISOString() };
   ledger[idx] = updated;
-  writeLedger(ledger);
+  if (!writeLedger(ledger)) return null;
   syncUpsert(POT_ENTRY, updated);
   notify();
   return updated;
@@ -538,7 +547,7 @@ export function addPocketMoneyRequest(args: {
   };
   const items = readRequests();
   items.push(request);
-  writeRequests(items);
+  if (!writeRequests(items)) return null;
   syncUpsert(POT_REQUEST, request);
   notify();
   return request;
@@ -551,7 +560,7 @@ export function resolvePocketMoneyRequest(id: string, status: "done" | "declined
   if (idx < 0 || items[idx].status !== "open") return null;
   const updated: PocketMoneyRequest = { ...items[idx], status, resolvedBy, updatedAt: new Date().toISOString() };
   items[idx] = updated;
-  writeRequests(items);
+  if (!writeRequests(items)) return null;
   syncUpsert(POT_REQUEST, updated);
   notify();
   return updated;
@@ -664,6 +673,8 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
     ledger.filter((e) => e.kind === "credit" && aliases.has(e.childId)).map((e) => e.date),
   );
   let added = false;
+  // Gespiegelt wird erst nach dem Ablegen (1409e).
+  const toSync: PocketMoneyEntry[] = [];
   for (const date of computeDueCreditDates(config, today)) {
     const id = creditIdFor(childId, date);
     if (known.has(id) || gutgeschrieben.has(date)) continue;
@@ -679,14 +690,14 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
     ledger.push(entry);
     known.add(id);
     gutgeschrieben.add(date);
-    syncUpsert(POT_ENTRY, entry);
+    toSync.push(entry);
     added = true;
   }
-  if (added) {
-    writeLedger(ledger);
-    notify();
-  }
-  return added;
+  if (!added) return false;
+  if (!writeLedger(ledger)) return false; // nichts abgelegt ⇒ nichts gutgeschrieben
+  for (const entry of toSync) syncUpsert(POT_ENTRY, entry);
+  notify();
+  return true;
 }
 
 /**

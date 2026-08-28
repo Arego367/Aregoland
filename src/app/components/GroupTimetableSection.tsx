@@ -1095,6 +1095,10 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
           onClose={() => setAnlegen(false)}
           onCreate={(name, alternating) => {
             const neu = createTimetablePlan(groupId, name, { deviceId: myDeviceId }, { alternating });
+            // 1409g: Nichts abgelegt ⇒ nichts gefächert. Der Speicher hat den
+            // Plan nicht angenommen; das Blatt bleibt stehen, und warum es nicht
+            // ging, sagt die Speicher-Karte über dem Bereich (0.1.13).
+            if (!neu) return;
             setPlanKey(neu.id);
             onAnnounce(neu);
           }}

@@ -31,11 +31,17 @@
  * importiert nichts aus `device-sync.ts`/`sync-engine.ts` (die importieren es).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 // ── Speicher-Schlüssel ───────────────────────────────────────────────────────
 
 const PHASE_KEY = "aregoland_restore_phase";
 const CHOICE_KEY = "aregoland_restore_choice";
+/**
+ * Die Schluessel, an denen die Wahl haengt — fuer `StorageFailureNotice` im
+ * Neuverbinden-Blatt (1409f). Liegt die Wahl nicht, bleibt die Frage stehen; der
+ * Mensch muss erfahren, warum sein „Fertig" nichts tut (**P14**).
+ */
+export const RESTORE_STORAGE_KEYS = [PHASE_KEY, CHOICE_KEY, "aregoland_restore_floor"];
 const OFFERS_KEY = "aregoland_restore_offers";
 /**
  * Untergrenze für nachgeladene Verläufe, die NICHT über den Geräte-Abgleich
@@ -214,14 +220,20 @@ export function selectableGroupIds(): string[] {
 // ── Phase + Wahl ─────────────────────────────────────────────────────────────
 
 function readRaw(key: string): string | null {
-  try { return localStorage.getItem(key); } catch { return null; }
+  // Ueber `readLocal` (1409n) — sonst meldet diese Stelle „keine Wahl da",
+  // waehrend die Wahl auf dem Nachhol-Brett liegt.
+  return readLocal(key);
 }
 
-function writeRaw(key: string, value: string | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else writeLocal(key, value);
-  } catch { /* Quota/Privacy-Mode */ }
+/**
+ * Ablegen — `false` heisst, der Wert liegt NICHT da (1409f).
+ *
+ * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
+ * MELDET. Wegnehmen (`value === null`) geht immer — Loeschen macht Platz.
+ */
+function writeRaw(key: string, value: string | null): boolean {
+  if (value === null) { dropLocal(key); return true; }
+  return writeLocal(key, value);
 }
 
 function announce(): void {
@@ -270,7 +282,7 @@ export function loadRestoreChoice(): RestoreChoice | null {
  * Zeit-Grenze wird HIER fixiert (nicht bei jeder Anfrage neu gerechnet), sonst
  * wanderte sie während des Holens mit der Uhr weiter.
  */
-export function saveRestoreChoice(groups: string[], days: number | null, nowMs: number = Date.now()): void {
+export function saveRestoreChoice(groups: string[], days: number | null, nowMs: number = Date.now()): boolean {
   const minUpdatedAtMs = days == null ? null : nowMs - days * 24 * 60 * 60 * 1000;
   const choice: RestoreChoice = {
     groups: [...new Set(groups)],
@@ -278,14 +290,21 @@ export function saveRestoreChoice(groups: string[], days: number | null, nowMs: 
     minUpdatedAtMs,
     decidedAt: new Date(nowMs).toISOString(),
   };
-  writeRaw(CHOICE_KEY, JSON.stringify(choice));
-  writeRaw(PHASE_KEY, "chosen");
+  // Die PHASE zuletzt, und nur wenn Wahl und Untergrenze wirklich liegen
+  // (1409f). Andersherum stuende die Phase auf „chosen" ohne Wahl —
+  // `activeRestoreFilter()` gibt dann `null` zurueck, also KEIN Filter: es kaeme
+  // alles zurueck, auch die abgewaehlten Gruppen. Bleibt die Phase dagegen auf
+  // „pending", wird gar nichts geholt und die Frage steht weiter da. Nichts ist
+  // hier die sichere Seite, alles die freie (**P16**).
+  if (!writeRaw(CHOICE_KEY, JSON.stringify(choice))) { announce(); return false; }
   // Untergrenze für Verläufe außerhalb des Geräte-Abgleichs (Haus-Kanäle).
   // Ohne Chats gilt „ab jetzt" — auch wenn ein Zeitraum gewählt ist: wer Chats
   // abwählt, will keinen alten Verlauf, egal wie weit zurück.
   const floorMs = choice.groups.includes("chats") ? minUpdatedAtMs : nowMs;
-  writeRaw(FLOOR_KEY, floorMs == null ? null : new Date(floorMs).toISOString());
+  if (!writeRaw(FLOOR_KEY, floorMs == null ? null : new Date(floorMs).toISOString())) { announce(); return false; }
+  const ok = writeRaw(PHASE_KEY, "chosen");
   announce();
+  return ok;
 }
 
 /**

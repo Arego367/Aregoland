@@ -1,4 +1,4 @@
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // Aufgabe 1172a: Custom Emojis pro Raum — Speicher + Helpers.
 //
@@ -83,19 +83,23 @@ type Storage = Record<string, SpaceCustomEmoji[]>;
 
 function readAll(): Storage {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Storage;
+    // Ueber `readLocal` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+    return JSON.parse(readLocal(STORAGE_KEY) ?? "{}") as Storage;
   } catch {
     return {};
   }
 }
 
-function writeAll(all: Storage) {
-  try {
-    writeLocal(STORAGE_KEY, JSON.stringify(all));
-    dispatchChanged();
-  } catch {
-    /* Quota überschritten o.ä. — ignorieren, Aufrufer prüft Rückgabe. */
-  }
+/**
+ * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409g).
+ *
+ * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
+ * MELDET. Sein Kommentar sagte „Aufrufer prueft Rueckgabe" — es gab keine.
+ */
+function writeAll(all: Storage): boolean {
+  const written = writeLocal(STORAGE_KEY, JSON.stringify(all));
+  dispatchChanged();
+  return written;
 }
 
 export function loadCustomEmojis(spaceId: string): SpaceCustomEmoji[] {
@@ -109,22 +113,23 @@ export function addCustomEmoji(emoji: SpaceCustomEmoji): boolean {
   if (list.some(e => e.shortcode === emoji.shortcode)) return false;
   list.push(emoji);
   all[emoji.spaceId] = list;
-  writeAll(all);
-  return true;
+  // Nicht abgelegt ⇒ nicht angelegt (1409g): sonst zeigt der Raum ein Zeichen,
+  // das nach dem naechsten Start weg ist — und der Aufrufer faechert es.
+  return writeAll(all);
 }
 
-export function deleteCustomEmoji(spaceId: string, emojiId: string): void {
+export function deleteCustomEmoji(spaceId: string, emojiId: string): boolean {
   const all = readAll();
   const list = all[spaceId] ?? [];
   all[spaceId] = list.filter(e => e.id !== emojiId);
-  writeAll(all);
+  return writeAll(all);
 }
 
 /** Komplette Liste eines Raums ersetzen — wird vom Sync genutzt. */
-export function replaceCustomEmojis(spaceId: string, list: SpaceCustomEmoji[]): void {
+export function replaceCustomEmojis(spaceId: string, list: SpaceCustomEmoji[]): boolean {
   const all = readAll();
   all[spaceId] = list.map(e => ({ ...e, spaceId }));
-  writeAll(all);
+  return writeAll(all);
 }
 
 export function dispatchChanged(): void {

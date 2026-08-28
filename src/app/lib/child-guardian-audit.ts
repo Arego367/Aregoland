@@ -84,7 +84,7 @@ import {
   guardianAuditRebindListe,
 } from "@/app/lib/guardian-grant-signing";
 import { registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_child_guardian_audit";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -118,7 +118,7 @@ export interface ChildGuardianAuditEntry {
 
 export function loadChildGuardianAudit(): ChildGuardianAuditEntry[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readLocal(STORAGE_KEY);
     const list = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? (list as ChildGuardianAuditEntry[]) : [];
   } catch {

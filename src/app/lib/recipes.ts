@@ -23,7 +23,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 export const RECIPES_KEY = "aregoland_recipes";
 
@@ -45,7 +45,7 @@ function notifyRecipesChanged(): void {
 
 export function loadRecipes(): Recipe[] {
   try {
-    const raw = localStorage.getItem(RECIPES_KEY);
+    const raw = readLocal(RECIPES_KEY);
     const recipes: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(recipes) ? (recipes as Recipe[]) : [];
   } catch {

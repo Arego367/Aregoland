@@ -21,7 +21,7 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocalList, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_removed_devices";
 const POT_REMOVED_DEVICE = "removed_device";
@@ -52,19 +52,20 @@ export interface RemovedDeviceNote {
 }
 
 function readAll(): RemovedDeviceNote[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RemovedDeviceNote[]) : [];
-  } catch {
-    return [];
-  }
+  // Ueber `readLocalList` (1409n) — dieselbe Sicht wie `readState` im Verteiler.
+  return readLocalList<RemovedDeviceNote>(STORAGE_KEY);
 }
 
-function writeAll(list: RemovedDeviceNote[]): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(list));
+/**
+ * Ablegen — `false` heisst, die Notizen liegen NICHT so da (1409f).
+ *
+ * `emitChanged()` feuert trotzdem: seine Hoerer lesen mit `readAll()` nach und
+ * sehen damit den wahren Bestand.
+ */
+function writeAll(list: RemovedDeviceNote[]): boolean {
+  const written = writeLocal(STORAGE_KEY, JSON.stringify(list));
   emitChanged();
+  return written;
 }
 
 function emitChanged(): void {
@@ -104,7 +105,8 @@ export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent
     updatedAt: new Date().toISOString(),
     lockSignalSent,
   };
-  writeAll([note, ...readAll().filter((n) => n.id !== deviceId)]);
+  // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f).
+  if (!writeAll([note, ...readAll().filter((n) => n.id !== deviceId)])) return;
   syncUpsert(POT_REMOVED_DEVICE, note);
 }
 
@@ -113,7 +115,9 @@ export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent
  * dem nächsten Gerät wieder aufpoppt, nachdem sie hier weg ist.
  */
 export function dismissRemovedDeviceNote(deviceId: string): void {
-  writeAll(readAll().filter((n) => n.id !== deviceId));
+  // Nicht abgelegt ⇒ die Notiz steht noch: dann darf auch keine Loesch-Notiz
+  // hinausgehen, sonst waere sie hier da und ueberall sonst weg (1409f).
+  if (!writeAll(readAll().filter((n) => n.id !== deviceId))) return;
   syncRemove(POT_REMOVED_DEVICE, deviceId);
 }
 

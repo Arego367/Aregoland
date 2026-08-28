@@ -50,14 +50,13 @@ function notify(): void {
 }
 
 function readAll(): PinboardEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PINBOARD_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<PinboardEntry>(PINBOARD_KEY);
 }
 
-function writeAll(entries: PinboardEntry[]): void {
-  writeLocal(PINBOARD_KEY, JSON.stringify(entries.slice(-PINBOARD_CAP)));
+/** Ablegen — `false` heisst, die Pinnwand liegt NICHT so da (1409g). */
+function writeAll(entries: PinboardEntry[]): boolean {
+  return writeLocal(PINBOARD_KEY, JSON.stringify(entries.slice(-PINBOARD_CAP)));
 }
 
 function randomId(): string {
@@ -82,7 +81,7 @@ export function addOwnPinboardEntry(
   groupId: string,
   input: { text?: string; link?: string; photoId?: string; photoMime?: string },
   me: { deviceId: string; name: string },
-): PinboardEntry {
+): PinboardEntry | null {
   const now = new Date().toISOString();
   const existing = loadPinboardEntries(groupId);
   const topOrder = existing.length > 0 ? Math.max(...existing.map((e) => e.order)) : 0;
@@ -101,7 +100,9 @@ export function addOwnPinboardEntry(
   };
   const all = readAll();
   all.push(entry);
-  writeAll(all);
+  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe an
+  // die Gruppe — was hier nicht liegt, darf dort nicht ankommen.
+  if (!writeAll(all)) return null;
   notify();
   return entry;
 }
@@ -113,7 +114,7 @@ export function removeOwnPinboardEntry(id: string): PinboardEntry | null {
   if (idx < 0) return null;
   const next: PinboardEntry = { ...all[idx], deleted: true, updatedAt: new Date().toISOString() };
   all[idx] = next;
-  writeAll(all);
+  if (!writeAll(all)) return null;
   notify();
   return next;
 }
@@ -137,7 +138,7 @@ export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPee
   } else {
     all.push(incoming);
   }
-  writeAll(all);
+  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }

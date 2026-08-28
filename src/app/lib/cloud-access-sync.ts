@@ -35,7 +35,7 @@
  */
 
 import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const ACCESS_KEY = "aregoland_backup_cloud_access";
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
@@ -62,7 +62,7 @@ export interface BackupCloudAccessSync {
 /** Liest den lokal hinterlegten Cloud-Zugang (vom Byte-Transfer 486n gelesen). */
 export function getBackupCloudAccess(): BackupCloudAccessSync | null {
   try {
-    const raw = localStorage.getItem(ACCESS_KEY);
+    const raw = readLocal(ACCESS_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<BackupCloudAccessSync>;
     if (!parsed || typeof parsed.provider !== "string" || typeof parsed.config !== "object" || !parsed.config) {

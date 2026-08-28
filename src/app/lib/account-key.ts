@@ -31,7 +31,7 @@
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /**
  * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
@@ -63,7 +63,7 @@ const ACCOUNT_KEY_ID = "v";
 const FRESHLY_PAIRED_MARKER = "aregoland_device_sync_needs_initial";
 
 function isAwaitingInitialSync(): boolean {
-  try { return localStorage.getItem(FRESHLY_PAIRED_MARKER) === "1"; }
+  try { return readLocal(FRESHLY_PAIRED_MARKER) === "1"; }
   catch { return false; }
 }
 
@@ -73,7 +73,7 @@ function nowIso(): string {
 
 function loadStored(): AccountKeyRecord | null {
   try {
-    const parsed = JSON.parse(localStorage.getItem(ACCOUNT_KEY_STORE) ?? "null");
+    const parsed = JSON.parse(readLocal(ACCOUNT_KEY_STORE) ?? "null");
     if (
       parsed &&
       typeof parsed === "object" &&
@@ -89,8 +89,17 @@ function loadStored(): AccountKeyRecord | null {
   return null;
 }
 
-function saveStored(rec: AccountKeyRecord): void {
-  writeLocal(ACCOUNT_KEY_STORE, JSON.stringify(rec));
+/**
+ * Ablegen — und ehrlich zurueckgeben, ob es geklappt hat (1409m).
+ *
+ * Hier haengt mehr dran als ein verlorener Eintrag: Der Konto-Schluessel hat
+ * eine PRIVATE Haelfte. Was nicht abgelegt wurde, lebt nur im Arbeitsspeicher
+ * und ist beim naechsten Start weg — angekuendigt haben wir ihn dann trotzdem,
+ * ein Geschwistergeraet uebernimmt ihn per Konvergenz, und dieses Geraet
+ * erzeugt beim Neustart einen ZWEITEN. Darum liest jeder Aufrufer das Ergebnis.
+ */
+function saveStored(rec: AccountKeyRecord): boolean {
+  return writeLocal(ACCOUNT_KEY_STORE, JSON.stringify(rec));
 }
 
 /**
@@ -144,7 +153,14 @@ export async function ensureAccountKey(): Promise<AccountKeyRecord | null> {
   // Schlüssel eingespielt haben; dann den behalten.
   const raceWinner = loadStored();
   if (raceWinner) return raceWinner;
-  saveStored(rec);
+  // Nichts abgelegt ⇒ nichts angekuendigt (1409m). Der Rueckgabewert `null` ist
+  // ein Zustand, den die Aufrufer schon kennen — genau derselbe wie beim frisch
+  // gekoppelten Geraet oben: Koppel-Payload und Geraete-Liste reisen bis auf
+  // Weiteres ohne Konto-Bindung, TOFU lernt den Schluessel spaeter nach. Das
+  // Erzeugte liegt auf dem Nachhol-Brett; geht spaeter wieder etwas hinein,
+  // landet es dort und reist beim naechsten Zustands-Austausch von selbst mit
+  // (`readState`).
+  if (!saveStored(rec)) return null;
   announceAccountKey(rec);
   return rec;
 }
@@ -204,7 +220,11 @@ function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): boolean
     privateKeyJwk: incoming.privateKeyJwk,
     createdAt: incoming.createdAt,
   };
-  saveStored(rec);
+  // Nicht abgelegt heisst NICHT uebernommen: sonst signierte dieses Geraet seine
+  // Geraete-Listen mit einem Schluessel, der nach dem naechsten Start weg ist.
+  // `false` ist hier die harmlose Richtung — der Schluessel kommt beim naechsten
+  // Abgleich wieder (1409m).
+  if (!saveStored(rec)) return false;
   // Geteilte Geräte-Listen mit dem (neuen) Konto-Schlüssel neu signieren + teilen.
   try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
   return true;

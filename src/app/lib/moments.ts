@@ -259,6 +259,16 @@ function notify(): void {
 }
 
 export function loadMoments(): Moment[] {
+  // **Bewusst OHNE Nachhol-Brett** — eine der benannten Ausnahmen von der
+  // Lese-Regel aus `0 App Modul.md` 0.48 (1409n).
+  //
+  // Die Momente sind der eine Topf, fuer den das Brett ausdruecklich NICHT
+  // gedacht ist: ein Moment mit Video passt gar nicht darauf, und grosse
+  // Inhalte kuerzen stattdessen ihren eigenen Bestand und sagen es. Und 1381 hat
+  // hier den umgekehrten Vertrag festgelegt: was nicht abgelegt wurde, wird
+  // NICHT gezeigt und nicht behauptet — der Mensch sieht die Absage
+  // (`momentsStorageFailure`), nicht einen Moment, den es nirgends gibt.
+  // Festgenagelt in `tests/moment-storage-full.smoke.mjs` (im Gate).
   try {
     const raw = JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? "[]");
     return Array.isArray(raw) ? raw : [];
@@ -1241,6 +1251,10 @@ export function applySyncedMoment(raw: Moment): boolean {
  * unsichtbar: der Verteiler kennt nur, was seit seiner Anmeldung passiert ist.
  */
 function backfillMomentsToOwnDevices(): void {
+  // Bewusst direkt am `localStorage`, nicht ueber `readLocal` (1409n): ein
+  // Merker, der nur auf dem Nachhol-Brett liegt, soll hier NICHT als gesetzt
+  // gelten — dann laeuft der Nachreiche-Lauf lieber noch einmal (der Verteiler
+  // entdoppelt ueber die Id). Siehe der Kommentar unten.
   try {
     if (localStorage.getItem(SYNC_BACKFILL_KEY)) return;
   } catch {
@@ -1296,6 +1310,10 @@ function pendingKey(roomId: string): string {
 }
 
 export function loadMomentPending(roomId: string): PendingMomentItem[] {
+  // Ebenfalls ohne Brett, aus demselben Grund wie {@link loadMoments}: hier
+  // warten ganze Momente samt Bild-Daten, und `addMomentPending` meldet ehrlich
+  // `false`, wenn das Einreihen scheitert. Eine Warteschlange, die ein Paket
+  // fuehrt, das nirgends liegt, wuerde es beim Zustellen aus dem Nichts senden.
   try {
     const raw = JSON.parse(localStorage.getItem(pendingKey(roomId)) ?? "[]");
     return Array.isArray(raw) ? raw : [];
@@ -1341,6 +1359,8 @@ export function removeMomentPending(roomId: string, item: PendingMomentItem): vo
 }
 
 export function listMomentPendingRooms(): string[] {
+  // Passend zu {@link loadMomentPending} nur der echte Speicher: ein Raum, der
+  // nur auf dem Brett stuende, haette hier ohnehin nichts zu senden.
   const rooms: string[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {

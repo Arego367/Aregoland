@@ -65,14 +65,13 @@ function notify(): void {
 }
 
 function readAll(): Poll[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(POLL_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<Poll>(POLL_KEY);
 }
 
-function writeAll(polls: Poll[]): void {
-  writeLocal(POLL_KEY, JSON.stringify(polls.slice(-POLL_CAP)));
+/** Ablegen — `false` heisst, die Abstimmungen liegen NICHT so da (1409g). */
+function writeAll(polls: Poll[]): boolean {
+  return writeLocal(POLL_KEY, JSON.stringify(polls.slice(-POLL_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -99,7 +98,9 @@ function mutatePoll(pollId: string, fn: (p: Poll) => Poll): Poll | null {
   if (idx < 0) return null;
   const next = fn(all[idx]);
   all[idx] = next;
-  writeAll(all);
+  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe an
+  // die Gruppe.
+  if (!writeAll(all)) return null;
   notify();
   return next;
 }
@@ -109,7 +110,7 @@ export function createPoll(
   groupId: string,
   input: { question: string; options: string[]; multi: boolean; deadline?: string },
   me: { deviceId: string },
-): Poll {
+): Poll | null {
   const now = new Date().toISOString();
   const poll: Poll = {
     id: rid("poll"),
@@ -128,7 +129,7 @@ export function createPoll(
   };
   const all = readAll();
   all.push(poll);
-  writeAll(all);
+  if (!writeAll(all)) return null;
   notify();
   return poll;
 }
@@ -239,7 +240,7 @@ export function applyReceivedPoll(incoming: Poll): boolean {
   const idx = all.findIndex((p) => p.id === clean.id);
   if (idx < 0) {
     all.push(clean);
-    writeAll(all);
+    if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
     return true;
   }
@@ -264,7 +265,7 @@ export function applyReceivedPoll(incoming: Poll): boolean {
     if (!cur || (v.updatedAt ?? "") > (cur.updatedAt ?? "")) byVoter.set(v.voterDeviceId, v);
   }
   all[idx] = { ...local, question, options, multi, deadline, updatedAt, deleted, deletedAt, votes: Array.from(byVoter.values()) };
-  writeAll(all);
+  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }

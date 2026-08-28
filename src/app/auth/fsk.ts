@@ -34,7 +34,7 @@
  * dem Handshake.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
 /**
@@ -88,6 +88,14 @@ export interface FskStatus {
 const STORAGE_KEY = "aregoland_fsk";
 
 /**
+ * Derselbe Schluessel fuer `storage-watch-keys.ts`: scheitert das Ablegen der
+ * Stufe am vollen Speicher, sieht der Mensch die Absage dort, wo sie gilt
+ * (**P14**, Card 0.1.13/0.1.56) — statt sich zu fragen, warum seine Stufe
+ * plotzlich eine andere ist.
+ */
+export const FSK_STORAGE_KEY = STORAGE_KEY;
+
+/**
  * 1056m — Merker „das Onboarding ist durch".
  *
  * Vorher hing der Erst-Start-Bildschirm an `fsk.verified`: unbestätigt = zeigen.
@@ -125,21 +133,89 @@ export function initFsk(): FskStatus {
   return fsk;
 }
 
-/** Laedt den FSK-Status. */
+/**
+ * Laedt den FSK-Status.
+ *
+ * **Bewusst OHNE Nachhol-Brett** — die eine Ausnahme von der Regel „wer einen
+ * Schluessel liest, den `writeLocal` schreibt, liest ihn ueber `readLocal`"
+ * (1409n). Das Brett haelt einen abgelehnten Stand fuer einen spaeteren Versuch
+ * bereit, und fuer eine Warteschlange ist genau das richtig. Die Alters-Stufe
+ * ist aber keine Warteschlange, sondern eine ERLAUBNIS: ein Satz, den der
+ * Speicher nicht angenommen hat, darf nichts freischalten. Im Zweifel bleibt der
+ * sichere Zustand stehen, nicht der freiere (**P16**).
+ *
+ * Damit liest diese Stelle dasselbe wie `loadFskLevel()` und
+ * `isAccountUnverified()` in `child-lock.ts` — eine Sicht auf den Bestand, nicht
+ * zwei. Der Fall aus 1409l (Ruecksperre bei vollem Speicher) haengt nicht am
+ * Lesen, sondern am Schreiben: {@link writeFskRecord} nimmt den lockereren Satz
+ * weg, statt den strengeren aufs Brett zu legen.
+ */
 export function loadFsk(): FskStatus | null {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) return null;
+  return storedFsk();
+}
+
+/**
+ * Speichert den FSK-Status. Gibt zurueck, ob er WIRKLICH abgelegt wurde.
+ *
+ * Der Rueckgabewert ist die einzige ehrliche Auskunft (**P16**): vor 1409 gab
+ * es ihn nicht, und `relockAfterGuardianLoss` meldete darum „zurueckgesetzt",
+ * waehrend die alte Stufe stehen blieb.
+ */
+export function saveFsk(fsk: FskStatus): boolean {
+  const written = writeFskRecord(fsk);
+  // Das Ereignis feuert in BEIDEN Faellen: seine Hoerer lesen mit `loadFsk()`
+  // nach, bekommen also den wahren Stand — und bei einem abgelehnten
+  // Schreibvorgang ist ein Neu-Lesen genau das Richtige.
+  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: loadFsk() ?? fsk })); } catch { /* SSR / no DOM */ }
+  return written;
+}
+
+/**
+ * Bei vollem Speicher darf nie der LOCKERERE Stand stehen bleiben (**P16**,
+ * **P1**).
+ *
+ * Der Fall, an dem es gemessen wurde (1409k/1409l, R1): Ein Kind verliert
+ * seinen Verwalter, {@link relockAfterGuardianLoss} setzt auf Stufe 0 — und der
+ * Speicher nimmt den Satz nicht an. Vorher blieb dann die vom Verwalter
+ * gesetzte Stufe 16 stehen, und die Funktion meldete trotzdem „zurueckgesetzt".
+ *
+ * Der Ausweg steckt im Speicher selbst: **Wegnehmen macht Platz, statt ihn zu
+ * verbrauchen** — `dropLocal` geht auch dann, wenn nichts mehr hineingeht. Und
+ * ein FEHLENDER Satz ist hier der strengste Zustand, nicht der freieste:
+ * `loadFsk()` liefert `null`, `loadFskLevel()` liest 0, `isAccountUnverified()`
+ * meldet `true`, und `initFsk()` legt beim naechsten Start denselben stummen
+ * Stand an. Erst den lockereren wegnehmen, dann den strengeren ablegen: geht
+ * auch das zweite Schreiben nicht, steht am Ende trotzdem der sichere Zustand.
+ *
+ * Nur beim VERSCHAERFEN. Scheitert eine Hochstufung, bleibt der alte, niedrigere
+ * Satz liegen — das ist schon die sichere Seite, da ist nichts wegzunehmen.
+ *
+ * Warum hier und nicht in jedem Aufrufer: es gibt sechs Wege, die die Stufe
+ * senken. Eine Bitte an den naechsten Bauenden waere ein Schalter und kein
+ * Schutz (**S12**).
+ */
+function writeFskRecord(next: FskStatus): boolean {
+  if (writeLocal(STORAGE_KEY, JSON.stringify(next))) return true;
+  if (!isStricterFsk(next, storedFsk())) return false;
+  dropLocal(STORAGE_KEY);
+  return writeLocal(STORAGE_KEY, JSON.stringify(next));
+}
+
+/** Der abgelegte Satz. Siehe {@link loadFsk}, warum ohne Nachhol-Brett. */
+function storedFsk(): FskStatus | null {
   try {
-    return JSON.parse(raw) as FskStatus;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as FskStatus) : null;
   } catch {
-    return null;
+    return null; // Speicher gesperrt = kein Nachweis = strengster Zustand
   }
 }
 
-/** Speichert den FSK-Status. */
-export function saveFsk(fsk: FskStatus): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(fsk));
-  try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: fsk })); } catch { /* SSR / no DOM */ }
+/** Ist `next` enger als `current`? Ohne `current` steht nichts Lockereres da. */
+function isStricterFsk(next: FskStatus, current: FskStatus | null): boolean {
+  if (!current) return false;
+  if ((next.level ?? 0) < (current.level ?? 0)) return true;
+  return current.verified === true && next.verified !== true;
 }
 
 /**
@@ -284,11 +360,16 @@ export function relockAfterGuardianLoss(): boolean {
   // der Anker im LocalStorage bleibt aber — dann ist es eine echte EUDI-Bestätigung.
   if (
     current.method === "eudi" &&
-    (current.eudiHash || localStorage.getItem("aregoland_eudi_hash"))
+    (current.eudiHash || readLocal("aregoland_eudi_hash"))
   )
     return false;
   if (!current.verified && current.level === 0) return false; // schon stumm
   saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
+  // Kein `return saveFsk(...)`: gemeldet wird, ob die Ruecksperre GILT, nicht ob
+  // der Satz in den Speicher passte. {@link writeFskRecord} sorgt dafuer, dass
+  // die alte Stufe auch bei vollem Speicher weg ist — sie steht danach so oder
+  // so nicht mehr da, und die Aufrufer (Inbox-Push, Verknuepfung geloest) sehen
+  // ein Ereignis, das nicht wiederkommt.
   return true;
 }
 

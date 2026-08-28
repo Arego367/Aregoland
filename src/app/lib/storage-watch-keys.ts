@@ -24,6 +24,7 @@ import { DIARY_ENTRIES_KEY } from "@/app/lib/diary";
 import { REBIND_ORPHANS_KEY, REBIND_PENDING_KEY } from "@/app/lib/guardian-audit-notify";
 import { CHILD_PROFILES_KEY, LINKED_CHILDREN_KEY } from "@/app/lib/guardian-children";
 import { CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY } from "@/app/lib/child-lock";
+import { FSK_STORAGE_KEY } from "@/app/auth/fsk";
 import { GUARDIAN_DELIVERY_KEY } from "@/app/lib/guardian-delivery-outbox";
 import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
 import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
@@ -192,6 +193,12 @@ export const START_SCREEN_STORAGE_KEYS = [
  * Quittung, die kein Mensch liest (**P14**).
  */
 export const CHILD_APPLIED_STORAGE_KEYS = [
+  // Die Alters-Stufe selbst (1409c): faellt der Verwalter weg, setzt die App auf
+  // Stufe 0 zurueck — und wenn der Speicher das nicht annimmt, nimmt sie
+  // stattdessen den alten Satz WEG (`writeFskRecord`). Sicher ist das, aber
+  // erklaerungsbeduerftig: ohne diesen Eintrag saehe das Kind seine Stufe
+  // wechseln, ohne je zu erfahren, warum.
+  FSK_STORAGE_KEY,
   "aregoland_guardian_fsk_last",
   "aregoland_child_room_likes",
   "aregoland_child_world_mode",

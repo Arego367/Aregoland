@@ -41,7 +41,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -233,7 +233,7 @@ function ts(updatedAt?: string): number {
 
 function safeRead<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     return raw ? (JSON.parse(raw) as T[]) : [];
   } catch {
     return [];

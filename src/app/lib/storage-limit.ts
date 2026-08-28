@@ -23,7 +23,7 @@
  */
 import { loadIdentity } from "@/app/auth/identity";
 import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
-import { localWriteFailure, measureLocalStore } from "@/app/lib/local-store";
+import { localWriteFailure, measureLocalStore, readLocal, writeLocal } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 
@@ -58,7 +58,10 @@ export function loadStorageLimit(): StorageLimit {
   const key = limitKey();
   if (!key) return null;
   try {
-    const raw = localStorage.getItem(key);
+    // Ueber `readLocal` (1409n) — dieselbe Sicht, in die {@link saveStorageLimit}
+    // schreibt: sonst meldete die Seite „kein Limit", waehrend das eben gesetzte
+    // auf dem Nachhol-Brett liegt.
+    const raw = readLocal(key);
     if (raw === null || raw === UNLIMITED) return null;
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -67,20 +70,32 @@ export function loadStorageLimit(): StorageLimit {
   }
 }
 
-/** Limit setzen (`null` = unbegrenzt) und Änderungs-Event feuern. */
-export function saveStorageLimit(bytes: StorageLimit): void {
+/**
+ * Limit setzen (`null` = unbegrenzt) und Änderungs-Event feuern. `false` heisst,
+ * das Limit liegt NICHT (1409h).
+ *
+ * **Warum ausgerechnet hier der ehrliche Weg zaehlt.** Ein Speicher-Melder, der
+ * selbst am vollen Speicher scheitert, versagt genau in dem Fall, fuer den es
+ * ihn gibt: Der Mensch kommt auf diese Seite, WEIL nichts mehr hineingeht, setzt
+ * ein Limit — und die Seite meldete Erfolg, waehrend nichts abgelegt wurde. Ein
+ * Ja der App muss wahr sein (**P16**).
+ *
+ * Ueber `writeLocal` heisst zugleich: eine Ablehnung hier zaehlt im
+ * Ablehnungs-Zaehler des Verteilers mit. Das ist anders als bei den
+ * Hintergrund-Markern (`weather.ts`, `chat-media.ts`), die bewusst blind
+ * bleiben — und es ist richtig so: hier steht ein Mensch davor und legt gerade
+ * etwas ab. Genau der Fall, fuer den der Zaehler gedacht ist.
+ */
+export function saveStorageLimit(bytes: StorageLimit): boolean {
   const key = limitKey();
-  if (!key) return;
-  try {
-    localStorage.setItem(key, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
-  } catch {
-    /* Speicher gesperrt — best effort. */
-  }
+  if (!key) return false;
+  const written = writeLocal(key, bytes === null ? UNLIMITED : String(Math.floor(bytes)));
   try {
     window.dispatchEvent(new CustomEvent(STORAGE_LIMIT_CHANGED_EVENT));
   } catch {
     /* kein window (Test/SSR) — egal. */
   }
+  return written;
 }
 
 /** Auf Limit-Änderungen (auch aus einem anderen Tab/Screen) hören. */

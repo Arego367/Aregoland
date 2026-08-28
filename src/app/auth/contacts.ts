@@ -15,7 +15,7 @@ import {
   tombstonedAt,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = "contact";
@@ -118,7 +118,7 @@ function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
 
 export function loadContacts(): StoredContact[] {
   try {
-    const raw: StoredContact[] = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]');
+    const raw: StoredContact[] = JSON.parse(readLocal(CONTACTS_KEY) ?? '[]');
     const all = healDeviceIdNames(Array.isArray(raw) ? raw : []);
     // 428 (Forgejo #21): Bestands-Selbsteinträge defensiv ausblenden — so
     // verschwindet ein bereits gespeicherter eigener Kontakt sofort, ohne
@@ -195,7 +195,7 @@ function internalSaveContact(incoming: StoredContact): boolean {
 }
 
 export function isNonceUsed(nonce: string): boolean {
-  const used: string[] = JSON.parse(localStorage.getItem(NONCES_KEY) ?? '[]');
+  const used: string[] = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
   return used.includes(nonce);
 }
 
@@ -307,7 +307,7 @@ export function bindContactAccountKey(deviceId: string, accountKeyJwk: JsonWebKe
 export const BLOCKED_KEY = 'aregoland_blocked';
 
 export function loadBlocked(): string[] {
-  try { return JSON.parse(localStorage.getItem(BLOCKED_KEY) ?? '[]'); }
+  try { return JSON.parse(readLocal(BLOCKED_KEY) ?? '[]'); }
   catch { return []; }
 }
 
@@ -376,7 +376,7 @@ export function isBlocked(deviceId: string): boolean {
 }
 
 export function markNonceUsed(nonce: string): void {
-  const used: string[] = JSON.parse(localStorage.getItem(NONCES_KEY) ?? '[]');
+  const used: string[] = JSON.parse(readLocal(NONCES_KEY) ?? '[]');
   used.push(nonce);
   // Max 200 Nonces lokal speichern
   if (used.length > 200) used.splice(0, used.length - 200);

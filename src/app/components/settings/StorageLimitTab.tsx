@@ -79,7 +79,12 @@ export function StorageLimitSettingsSections({
   const handleLimitChange = useCallback((gb: number | null) => {
     // Leeres Feld ODER 0/negativ = Unbegrenzt (Aras: „leer = unbegrenzt").
     const next: StorageLimit = gb === null || gb <= 0 ? null : Math.round(gb * BYTES_PER_GB);
-    saveStorageLimit(next);
+    // 1409h: Nichts abgelegt ⇒ das Feld zeigt weiter den alten Wert. Ein
+    // Speicher-Melder, der ausgerechnet am vollen Speicher stumm scheitert,
+    // versagt in dem Fall, für den es ihn gibt. Warum es nicht ging, steht als
+    // Speicher-Karte auf derselben Seite (`StorageFailureNotice`, 0.1.13) —
+    // `writeLocal` setzt ihren Merker im selben Zug.
+    if (!saveStorageLimit(next)) return;
     setLimit(next);
     setPressure(computeStoragePressure());
   }, []);

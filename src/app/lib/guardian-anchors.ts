@@ -25,7 +25,7 @@
  */
 
 import { registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
 const STORAGE_KEY = "aregoland_guardian_anchors";
@@ -44,7 +44,7 @@ export interface GuardianAnchor {
 
 function loadAnchors(): GuardianAnchor[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readLocal(STORAGE_KEY);
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr)
       ? arr.filter((a): a is GuardianAnchor => !!a && typeof a.id === "string")
@@ -54,8 +54,9 @@ function loadAnchors(): GuardianAnchor[] {
   }
 }
 
-function saveAnchors(list: GuardianAnchor[]): void {
-  writeLocal(STORAGE_KEY, JSON.stringify(list));
+/** Ablegen — `false` heisst, der Anker-Satz liegt NICHT so da (1409m). */
+function saveAnchors(list: GuardianAnchor[]): boolean {
+  return writeLocal(STORAGE_KEY, JSON.stringify(list));
 }
 
 function notifyChanged(): void {
@@ -85,15 +86,21 @@ export function isGuardianAnchored(guardianId: string): boolean {
  * angekündigt (P2P, server-blind); der Sync-Aufruf ist ein No-op, solange der
  * Topf noch nicht registriert ist ({@link initGuardianAnchorSync}, 834c).
  */
-export function addGuardianAnchor(guardianId: string): void {
-  if (!guardianId) return;
+export function addGuardianAnchor(guardianId: string): boolean {
+  if (!guardianId) return false;
   const list = loadAnchors();
-  if (list.some((a) => a.id === guardianId)) return; // schon bezeugt
+  if (list.some((a) => a.id === guardianId)) return true; // schon bezeugt
   const entry: GuardianAnchor = { id: guardianId, updatedAt: new Date().toISOString() };
   list.push(entry);
-  saveAnchors(list);
+  // Erst ablegen, dann ankuendigen und melden (1409m). Der nicht abgelegte Anker
+  // schaltet ohnehin nichts frei — `isGuardianAnchored` liest denselben Satz —,
+  // aber angekuendigt haette dieses Geraet einen Anker, den es selbst nicht hat.
+  // Die sichere Seite ist hier das Nein: ein fehlender Anker sperrt, er
+  // entsperrt nicht.
+  if (!saveAnchors(list)) return false;
   syncUpsert(POT_GUARDIAN_ANCHOR, entry);
   notifyChanged();
+  return true;
 }
 
 // Bewusst KEIN server-getriebenes Entfernen: Der Anker-Satz ist WACHSTUMS-ONLY.

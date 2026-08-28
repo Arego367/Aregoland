@@ -298,7 +298,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setComposerError(t("diary.nothingToSave"));
       return;
     }
-    saveDiaryEntry({
+    const saved = saveDiaryEntry({
       id: editingId || undefined,
       title: cleanTitle,
       text,
@@ -308,6 +308,12 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       place: place ?? undefined,
       answers: cleanAnswers,
     });
+    // 1409e: Nichts abgelegt ⇒ nichts weggeräumt. Der Speicher hat den Eintrag
+    // nicht angenommen; würde der Verfasser hier trotzdem geleert, wäre der Text
+    // weg und niemand hätte ihn je gehabt. Warum es nicht ging, steht als
+    // Status-Karte über der Seite (`StorageFailureNotice`, 0.1.13) — sie steht
+    // schon, sobald der Schreibvorgang scheiterte.
+    if (!saved) return;
     // Beim Bearbeiten entfernte Medien endgültig löschen.
     const removed = initialMedia.filter((id) => !photos.includes(id) && !voices.includes(id));
     resetComposer();

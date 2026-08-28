@@ -69,6 +69,20 @@ function loadLedger(): StallLedger {
   }
 }
 
+/**
+ * Die Uhr ablegen — still, aber GEFANGEN.
+ *
+ * **Bewusst NICHT ueber `writeLocal`** (1409h), aus demselben Grund wie die
+ * Aufraeum-Marker in `chat-media.ts` und die Wetter-Zwischenspeicher: Der
+ * ehrliche Weg zaehlt jede Ablehnung mit, und an diesem Zaehler haengt der
+ * Riegel des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den
+ * Speicher gekommen?", `0 App Modul.md` 0.48). Diese Uhr laeuft im Hintergrund
+ * auf einen Takt, nicht dort, wo ein Mensch gerade etwas ablegen wollte — sie
+ * duerfte einen nebenher laufenden Abgleich nicht umstossen.
+ *
+ * Und der Verlust ist wirklich folgenlos: geht die Uhr verloren, faengt sie beim
+ * naechsten Lauf neu an. Die Frage wird dann spaeter gestellt, nie falsch.
+ */
 function saveLedger(ledger: StallLedger): void {
   try {
     if (Object.keys(ledger).length === 0) localStorage.removeItem(LEDGER_KEY);

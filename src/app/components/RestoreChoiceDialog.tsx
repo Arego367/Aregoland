@@ -43,6 +43,8 @@ import {
   type RestoreGroupSummary,
 } from "@/app/lib/restore-choice";
 import { getDeviceSync } from "@/app/lib/device-sync";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { RESTORE_STORAGE_KEYS } from "@/app/lib/restore-choice";
 
 /** Symbol + Farbton je Datenart (Kachel aus der 8er-Palette, 0.1.11). */
 const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink" }> = {
@@ -131,7 +133,13 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
     (groups: string[]) => {
       if (saving) return;
       setSaving(true);
-      saveRestoreChoice(groups, days === "all" ? null : Number(days));
+      // 1409f: Nichts abgelegt ⇒ die Frage bleibt stehen. Die Wahl liegt sonst
+      // nirgends, und der Abgleich holte ALLES statt der gewählten Gruppen. Der
+      // Speicher-Hinweis darüber sagt, woran es liegt und was hilft.
+      if (!saveRestoreChoice(groups, days === "all" ? null : Number(days))) {
+        setSaving(false);
+        return;
+      }
       // Sofort weitermachen statt auf den 30-s-Heiltakt zu warten.
       try { getDeviceSync().resumeAfterRestoreChoice(); } catch { /* Sync noch nicht gestartet */ }
       setOpen(false);
@@ -154,6 +162,14 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
       <p className="mt-1 text-sm text-fg-muted">{t("restore.intro")}</p>
 
       <div className="mt-4 space-y-3">
+        {/* 1409f: Nimmt der Speicher die Wahl nicht an, bleibt das Blatt stehen —
+            ohne diesen Hinweis wäre „Fertig" ein Knopf, der nichts tut und
+            nichts sagt (**P14**, Card 0.1.13). */}
+        <StorageFailureNotice
+          keys={RESTORE_STORAGE_KEYS}
+          title={t("restore.storageFullTitle")}
+          fullBody={t("restore.storageFullBody")}
+        />
         {deviceCount === 0 ? (
           <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
         ) : (

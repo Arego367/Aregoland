@@ -52,7 +52,7 @@ import {
   clearTombstone,
   isResurrection,
 } from '@/app/lib/device-sync-tombstones';
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocalList, writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = 'aregoland_space_cloud_folder_secrets';
 const POT = 'space_folder_secret'; // Lösch-Notiz-Topf (370)
@@ -139,16 +139,13 @@ function nowIso(): string { return new Date().toISOString(); }
 function ts(updatedAt?: string): number { return updatedAt ? Date.parse(updatedAt) || 0 : 0; }
 
 function safeRead(): SpaceFolderProviderSecretRecord[] {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return raw ? (JSON.parse(raw) as SpaceFolderProviderSecretRecord[]) : [];
-  } catch {
-    return [];
-  }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<SpaceFolderProviderSecretRecord>(STORE_KEY);
 }
 
-function safeWrite(list: SpaceFolderProviderSecretRecord[]): void {
-  writeLocal(STORE_KEY, JSON.stringify(list));
+/** Ablegen — `false` heisst, das Geheimnis liegt NICHT da (1409g). */
+function safeWrite(list: SpaceFolderProviderSecretRecord[]): boolean {
+  return writeLocal(STORE_KEY, JSON.stringify(list));
 }
 
 function dispatch(): void {
@@ -216,8 +213,15 @@ function internalSave(record: SpaceFolderProviderSecretRecord): boolean {
   } else {
     all.push(record);
   }
+  // Erst ablegen, dann die Loesch-Notiz raeumen und „uebernommen" melden
+  // (1409g). Hier ist es MEHR als eine Meldung zu viel: das Ordner-Geheimnis ist
+  // der Schluessel zum Ordner. Galt es als uebernommen, ohne zu liegen, fragte
+  // dieses Geraet nicht wieder danach — der Ordner bliebe hier zu, waehrend
+  // ueberall sonst alles in Ordnung aussieht. Mit `false` schreibt der Verteiler
+  // nichts in die Historie, und das Geheimnis kommt beim naechsten Abgleich
+  // wieder.
+  if (!safeWrite(all)) return false;
   clearTombstone(POT, record.id);
-  safeWrite(all);
   dispatch();
   return true;
 }
@@ -227,7 +231,9 @@ function internalRemove(id: string, deletedAtMs = Date.now()): boolean {
   const all = safeRead();
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
-  safeWrite(filtered);
+  // Die Loesch-Notiz steht schon (`markTombstone`) — bleibt der Satz liegen,
+  // holt ihn der naechste Durchgang. Gemeldet wird trotzdem ehrlich (1409g).
+  if (!safeWrite(filtered)) return false;
   dispatch();
   return true;
 }

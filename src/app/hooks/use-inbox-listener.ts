@@ -106,7 +106,7 @@ import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /**
  * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
@@ -472,7 +472,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // ent-kindet. Der signierte /whoami-Pfad bleibt die Wahrheitsquelle.
           if (msg.is_child !== undefined) {
             try {
-              const idRaw = localStorage.getItem('aregoland_identity');
+              const idRaw = readLocal('aregoland_identity');
               if (idRaw) {
                 const id = JSON.parse(idRaw);
                 const serverIstKind = !!msg.is_child;
@@ -805,11 +805,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Spaces synchronisieren — fängt Offline-verpasste Server-Pushes ab.
           try {
             const SPACES_KEY = 'aregoland_spaces';
-            const existingSpaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existingSpaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const spaceIds = existingSpaces.map((s: any) => s.id).filter(Boolean);
             if (spaceIds.length) {
               fetchFounderDeletionStatus(spaceIds).then(deletions => {
-                const fresh: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+                const fresh: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
                 let dirty = false;
                 for (const s of fresh) {
                   const fd = deletions[s.id];
@@ -1103,7 +1103,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'space_founder_deleted' && msg.space_id) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             if (idx >= 0) {
               existing[idx] = {
@@ -1137,7 +1137,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'space_heir_advanced' && msg.space_id) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             if (idx >= 0 && existing[idx]?.founderDeletion) {
               existing[idx] = {
@@ -1158,7 +1158,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'space_heir_accepted' && msg.space_id) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             if (idx >= 0) {
               const newFounderId = msg.new_founder_id;
@@ -1223,12 +1223,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
             const DELETED_KEY = 'aregoland_deleted_spaces';
-            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const filtered = existing.filter((s: any) => s.id !== msg.space_id);
             if (filtered.length !== existing.length) {
               const spaceName = existing.find((s: any) => s.id === msg.space_id)?.name || 'Aregoland';
               writeLocal(SPACES_KEY, JSON.stringify(filtered));
-              const deletedList: string[] = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
+              const deletedList: string[] = JSON.parse(readLocal(DELETED_KEY) ?? '[]');
               if (!deletedList.includes(msg.space_id)) deletedList.push(msg.space_id);
               writeLocal(DELETED_KEY, JSON.stringify(deletedList));
               notifySpacesChanged();
@@ -1388,7 +1388,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const SPACES_KEY = 'aregoland_spaces';
             let alreadyMember = false;
             try {
-              const spaces: unknown = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+              const spaces: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
               alreadyMember = Array.isArray(spaces) && spaces.some((sp: any) => sp?.id === approvedSpaceId);
             } catch { /* unlesbar → wie „nicht drin" behandeln */ }
             if (alreadyMember) {
@@ -1522,7 +1522,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             onAction: async () => {
               if (!identity) return;
               try {
-                const spaces: any[] = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+                const spaces: any[] = JSON.parse(readLocal('aregoland_spaces') ?? '[]');
                 const sp = spaces.find((s: any) => s.id === reqSpaceId);
                 // 185e: Eigentümer-Nachweis — über respondJoinRequest signiert,
                 // sonst weist der Server die Annahme als 401 ab.
@@ -1668,7 +1668,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             allowSpaceAgain(msg.space_id);
             try {
               const SPACES_KEY = 'aregoland_spaces';
-              const existing: unknown[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+              const existing: unknown[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
               if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
                 const members: any[] = [];
                 if (msg.gruender_id && rGruenderName) {
@@ -1757,7 +1757,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
             const APPEARANCE_KEY = 'aregoland_space_appearance';
-            const spaces: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const spaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
             const space = spaces.find((s: any) => s.id === msg.space_id);
             if (space) {
@@ -1766,7 +1766,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Ref (spaceImages, unten) mit — wie buildSyncPayload.
               const appearance = (() => {
                 try {
-                  const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+                  const all = JSON.parse(readLocal(APPEARANCE_KEY) ?? '{}');
                   const a = all[space.id] ?? {};
                   const inline: typeof a = {};
                   if (a.icon?.type === 'emoji') inline.icon = a.icon;
@@ -2121,7 +2121,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // await), gegen den erneut frisch gelesenen `existing`-Stand — so
             // überschreibt der lange Krypto-Weg keinen zwischenzeitlichen Fremd-
             // Schreiber (z.B. `space_heir_accepted`).
-            const snapAll863: any[] = (() => { try { return JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]'); } catch { return []; } })();
+            const snapAll863: any[] = (() => { try { return JSON.parse(readLocal('aregoland_spaces') ?? '[]'); } catch { return []; } })();
             const snap863 = snapAll863.find((s: any) => s.id === msg.space_id);
             const founderRes863 = await resolveIncomingFounderId({
               spaceId: msg.space_id,
@@ -2210,7 +2210,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               now: Date.now(),
             });
 
-            const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
+            const deletedSpaces: string[] = JSON.parse(readLocal('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
             // 1097: Zweiter Riegel neben der Sperre im `space_sync_enc`-Trichter.
             // Er kostet nichts und deckt den Fall ab, dass dieser Apply anders
@@ -2219,7 +2219,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (isSpaceDead(msg.space_id)) return;
             const SPACES_KEY = 'aregoland_spaces';
             const APPEARANCE_KEY = 'aregoland_space_appearance';
-            const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             // 200b: Versions-LWW auch auf dem Vollsync-Pfad. Greift nur, wenn wir den
             // Space bereits kennen (idx >= 0) — sonst würde die Erst-Befüllung eines
@@ -2643,7 +2643,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.deviceId) {
                 const SUCCESSION_NOTICE_KEY = 'aregoland_succession_notices';
                 const noticeRaw: Record<string, string> = (() => {
-                  try { return JSON.parse(localStorage.getItem(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
+                  try { return JSON.parse(readLocal(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
                 })();
                 const noticeKey = `${msg.space_id}:${newFounderId}`;
                 if (!noticeRaw[noticeKey]) {
@@ -2787,11 +2787,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               // (nach-)geladene Bild-Icon darf davon nicht verdrängt werden;
               // ensureSpaceImagesLoaded bringt es auf den Ref-Stand.
               if (!cleanAppearance.icon && loadSpaceImageRefs(msg.space_id).icon) {
-                const localIcon = (JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}')[msg.space_id] ?? {}).icon;
+                const localIcon = (JSON.parse(readLocal(APPEARANCE_KEY) ?? '{}')[msg.space_id] ?? {}).icon;
                 if (localIcon?.type === 'image') cleanAppearance.icon = localIcon;
               }
               if (cleanAppearance.icon || cleanAppearance.banner || cleanAppearance.textColor || cleanAppearance.look) {
-                const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
+                const allApp = JSON.parse(readLocal(APPEARANCE_KEY) ?? '{}');
                 allApp[msg.space_id] = cleanAppearance;
                 writeLocal(APPEARANCE_KEY, JSON.stringify(allApp));
               }

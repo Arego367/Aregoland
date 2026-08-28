@@ -37,7 +37,7 @@
  */
 
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_guardian_audit_detail";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -127,7 +127,7 @@ function isValidEntry(e: unknown): e is GuardianAuditEntry {
 export function loadGuardianAuditEntries(): GuardianAuditEntry[] {
   let raw: unknown[];
   try {
-    const text = localStorage.getItem(STORAGE_KEY);
+    const text = readLocal(STORAGE_KEY);
     const parsed = text ? JSON.parse(text) : [];
     raw = Array.isArray(parsed) ? parsed : [];
   } catch {

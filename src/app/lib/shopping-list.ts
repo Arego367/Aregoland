@@ -126,13 +126,11 @@ function notify(): void {
 // ── Speicher (Einträge) ───────────────────────────────────────────────────────
 
 export function loadShoppingItems(): ShoppingItem[] {
-  try {
-    const raw = localStorage.getItem(SHOPPING_ITEMS_KEY);
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as ShoppingItem[]) : [];
-  } catch {
-    return [];
-  }
+  // Ueber `readLocalList`, nicht direkt am `localStorage` (1409n): sonst sieht der
+  // Mensch auf seinem Schirm einen anderen Bestand als den, den der Geraete-
+  // Abgleich anbietet — der liest denselben Schluessel seit 1445 ueber das
+  // Nachhol-Brett mit.
+  return readLocalList<ShoppingItem>(SHOPPING_ITEMS_KEY);
 }
 
 /**
@@ -152,26 +150,34 @@ function pruneRemoved(items: ShoppingItem[]): ShoppingItem[] {
   return items.filter((i) => !drop.has(i.id));
 }
 
-function saveShoppingItems(items: ShoppingItem[]): void {
-  writeLocal(SHOPPING_ITEMS_KEY, JSON.stringify(pruneRemoved(items)));
+/**
+ * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409e).
+ *
+ * Jeder Aufrufer liest das Ergebnis, BEVOR er spiegelt oder ankuendigt: nach dem
+ * geschluckten Schreibvorgang ging `announceShoppingList()` P2P an die anderen
+ * Menschen, und der Eintrag stand bei allen ausser bei mir.
+ *
+ * `notify()` feuert trotzdem: seine Hoerer lesen mit `loadShoppingItems()` nach
+ * und sehen damit den wahren Bestand — genau das Richtige, wenn nichts abgelegt
+ * wurde.
+ */
+function saveShoppingItems(items: ShoppingItem[]): boolean {
+  const written = writeLocal(SHOPPING_ITEMS_KEY, JSON.stringify(pruneRemoved(items)));
   notify();
+  return written;
 }
 
 // ── Speicher (Vorrat) ─────────────────────────────────────────────────────────
 
 export function loadPantry(): PantryEntry[] {
-  try {
-    const raw = localStorage.getItem(SHOPPING_PANTRY_KEY);
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as PantryEntry[]) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<PantryEntry>(SHOPPING_PANTRY_KEY);
 }
 
-function savePantry(entries: PantryEntry[]): void {
-  writeLocal(SHOPPING_PANTRY_KEY, JSON.stringify(entries));
+/** Ablegen — `false` heisst, der Vorrat liegt NICHT so da (1409e). */
+function savePantry(entries: PantryEntry[]): boolean {
+  const written = writeLocal(SHOPPING_PANTRY_KEY, JSON.stringify(entries));
   notify();
+  return written;
 }
 
 // ── Merge (geteilt von Verteiler-Empfang UND späterem Haushalts-Teilen) ───────
@@ -227,7 +233,8 @@ export function addManualItem(input: {
     updatedAt: nowIso(),
   };
   items.push(item);
-  saveShoppingItems(items);
+  // Erst ablegen, dann spiegeln und ankuendigen (1409e).
+  if (!saveShoppingItems(items)) return undefined;
   syncUpsert(POT_SHOPPING_ITEM, item);
   announceShoppingList();
   return item;
@@ -253,7 +260,7 @@ export function updateItem(
     updatedAt: nowIso(),
   };
   items[idx] = next;
-  saveShoppingItems(items);
+  if (!saveShoppingItems(items)) return cur; // nichts abgelegt ⇒ nichts geaendert
   syncUpsert(POT_SHOPPING_ITEM, next);
   announceShoppingList();
   return next;
@@ -272,7 +279,7 @@ export function removeItem(id: string): void {
   if (idx < 0 || items[idx].removed) return;
   const next: ShoppingItem = { ...items[idx], removed: true, updatedAt: nowIso() };
   items[idx] = next;
-  saveShoppingItems(items);
+  if (!saveShoppingItems(items)) return;
   syncUpsert(POT_SHOPPING_ITEM, next);
   announceShoppingList();
 }
@@ -310,7 +317,7 @@ export function setBought(
     updatedAt: nowIso(),
   };
   items[idx] = next;
-  saveShoppingItems(items);
+  if (!saveShoppingItems(items)) return cur;
   syncUpsert(POT_SHOPPING_ITEM, next);
   announceShoppingList();
   return next;
@@ -331,7 +338,7 @@ export function addToPantry(name: string): void {
   if (p.some((x) => x.id === key)) return;
   const entry: PantryEntry = { id: key, name: name.trim(), updatedAt: nowIso() };
   p.push(entry);
-  savePantry(p);
+  if (!savePantry(p)) return;
   syncUpsert(POT_SHOPPING_PANTRY, entry);
 }
 
@@ -340,7 +347,7 @@ export function removeFromPantry(key: string): void {
   const p = loadPantry();
   const next = p.filter((x) => x.id !== key);
   if (next.length === p.length) return;
-  savePantry(next);
+  if (!savePantry(next)) return;
   syncRemove(POT_SHOPPING_PANTRY, key);
 }
 
@@ -490,6 +497,10 @@ export function reconcileFromMealPlan(): void {
   const ownedByMe = (it: ShoppingItem): boolean => !it.projectedBy || it.projectedBy === me;
 
   let changed = false;
+  // Was gespiegelt werden SOLL — gesendet wird erst, wenn der Bestand wirklich
+  // abgelegt ist (1409e). Vorher gingen die `syncUpsert`s mitten in der Schleife
+  // raus, auch wenn das abschliessende Ablegen scheiterte.
+  const toSync: ShoppingItem[] = [];
   const now = nowIso();
 
   // Rezept-Zeilen anlegen/aktualisieren.
@@ -512,7 +523,7 @@ export function reconcileFromMealPlan(): void {
       };
       items.push(item);
       changed = true;
-      syncUpsert(POT_SHOPPING_ITEM, item);
+      toSync.push(item);
     } else {
       const cur = items[idx];
       // Fremd-Zeile eines anderen Mitglieds → normalerweise nicht anfassen, nur zeigen.
@@ -544,7 +555,7 @@ export function reconcileFromMealPlan(): void {
         };
         items[idx] = next;
         changed = true;
-        syncUpsert(POT_SHOPPING_ITEM, next);
+        toSync.push(next);
       }
     }
   }
@@ -567,12 +578,12 @@ export function reconcileFromMealPlan(): void {
       it.removed = true;
       it.updatedAt = now;
       changed = true;
-      syncUpsert(POT_SHOPPING_ITEM, it);
+      toSync.push(it);
     }
   }
 
-  if (changed) {
-    saveShoppingItems(items);
+  if (changed && saveShoppingItems(items)) {
+    for (const it of toSync) syncUpsert(POT_SHOPPING_ITEM, it);
     announceShoppingList();
   }
 }
@@ -584,18 +595,14 @@ function ownName(): string {
 }
 
 export function loadShoppingMembers(): ShoppingMember[] {
-  try {
-    const raw = localStorage.getItem(SHOPPING_MEMBERS_KEY);
-    const arr: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? (arr as ShoppingMember[]) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<ShoppingMember>(SHOPPING_MEMBERS_KEY);
 }
 
-function saveShoppingMembers(members: ShoppingMember[]): void {
-  writeLocal(SHOPPING_MEMBERS_KEY, JSON.stringify(members));
+/** Ablegen — `false` heisst, der Roster liegt NICHT so da (1409e). */
+function saveShoppingMembers(members: ShoppingMember[]): boolean {
+  const written = writeLocal(SHOPPING_MEMBERS_KEY, JSON.stringify(members));
   notify();
+  return written;
 }
 
 /** Aktive (nicht ausgetretene) Haushalts-Mitglieder. */
@@ -658,7 +665,7 @@ export function addShoppingMember(deviceId: string, name: string): void {
   if (cur?.updatedAt && cur.updatedAt >= at) at = new Date(Date.parse(cur.updatedAt) + 1).toISOString();
   const entry: ShoppingMember = { deviceId: id, name: name.trim() || cur?.name || "", updatedAt: at };
   const members = ensureSelfMember(mergeShoppingMembers(loadShoppingMembers(), [entry]));
-  saveShoppingMembers(members);
+  if (!saveShoppingMembers(members)) return; // nichts abgelegt ⇒ nichts angekuendigt
   for (const m of members) syncUpsert(POT_SHOPPING_MEMBER, m);
   announceShoppingList();
 }
@@ -676,7 +683,7 @@ export function removeShoppingMember(deviceId: string): void {
   if (idx < 0 || members[idx].removed) return;
   const recipientsBefore = shoppingRecipientDevices();
   members[idx] = { ...members[idx], removed: true, updatedAt: nowIso() };
-  saveShoppingMembers(members);
+  if (!saveShoppingMembers(members)) return;
   syncUpsert(POT_SHOPPING_MEMBER, members[idx]);
   announceShoppingListTo(recipientsBefore);
 }
@@ -802,23 +809,21 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
       const prev = localById.get(m.deviceId);
       return prev?.removed && !m.removed ? prev : m;
     });
-    let membersDirty = false;
+    // Erst ablegen, dann auf die eigenen Zweitgeraete spiegeln (1409e).
+    const membersToSync: ShoppingMember[] = [];
     for (const m of merged) {
       const prev = localById.get(m.deviceId);
-      if (!prev || JSON.stringify(prev) !== JSON.stringify(m)) {
-        membersDirty = true;
-        syncUpsert(POT_SHOPPING_MEMBER, m);
-      }
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(m)) membersToSync.push(m);
     }
-    if (membersDirty) {
-      saveShoppingMembers(merged);
+    if (membersToSync.length && saveShoppingMembers(merged)) {
+      for (const m of membersToSync) syncUpsert(POT_SHOPPING_MEMBER, m);
       changed = true;
     }
   }
 
   if (Array.isArray(p.items)) {
     const items = loadShoppingItems();
-    let itemsDirty = false;
+    const itemsToSync: ShoppingItem[] = [];
     for (const raw of p.items) {
       const incoming = sanitizeItem(raw);
       if (!incoming) continue;
@@ -827,8 +832,7 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
         if (idx < 0) {
           if (incoming.removed) continue; // Grabstein ohne lokale Zeile → nichts zu tun
           items.push(incoming);
-          itemsDirty = true;
-          syncUpsert(POT_SHOPPING_ITEM, incoming);
+          itemsToSync.push(incoming);
         } else {
           // Feld-Merge wie beim manuellen Eintrag: die skalaren Felder (Name/Laden/
           // Menge/recipeRefs/removed) folgen dem neueren `updatedAt`, `boughtBy` wird
@@ -839,27 +843,24 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
           const merged = mergeShoppingItem(items[idx], incoming);
           if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
             items[idx] = merged;
-            itemsDirty = true;
-            syncUpsert(POT_SHOPPING_ITEM, merged);
+            itemsToSync.push(merged);
           }
         }
       } else {
         if (idx < 0) {
           items.push(incoming);
-          itemsDirty = true;
-          syncUpsert(POT_SHOPPING_ITEM, incoming);
+          itemsToSync.push(incoming);
         } else {
           const merged = mergeShoppingItem(items[idx], incoming);
           if (JSON.stringify(merged) !== JSON.stringify(items[idx])) {
             items[idx] = merged;
-            itemsDirty = true;
-            syncUpsert(POT_SHOPPING_ITEM, merged);
+            itemsToSync.push(merged);
           }
         }
       }
     }
-    if (itemsDirty) {
-      saveShoppingItems(items);
+    if (itemsToSync.length && saveShoppingItems(items)) {
+      for (const it of itemsToSync) syncUpsert(POT_SHOPPING_ITEM, it);
       changed = true;
     }
   }

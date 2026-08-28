@@ -23,7 +23,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -45,7 +45,7 @@ function ts(updatedAt?: string): number {
 
 function safeRead<T>(key: string): T[] {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     return raw ? (JSON.parse(raw) as T[]) : [];
   } catch {
     return [];

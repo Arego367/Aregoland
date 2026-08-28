@@ -36,7 +36,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = "aregoland_cloud_folder_secrets";
 const POT = "cloud_folder_secret"; // Topf-Name (zugleich Lösch-Notiz-Topf)
@@ -104,7 +104,7 @@ function ts(updatedAt?: string): number { return updatedAt ? Date.parse(updatedA
 
 function safeRead(): FolderProviderSecretRecord[] {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    const raw = readLocal(STORE_KEY);
     return raw ? (JSON.parse(raw) as FolderProviderSecretRecord[]) : [];
   } catch {
     return [];

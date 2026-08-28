@@ -37,7 +37,7 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData } from "@/app/lib/child-link-pending";
 import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
-import { writeLocal } from "@/app/lib/local-store";
+import { dropLocal, writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_requests";
 
@@ -78,12 +78,17 @@ function readAll(): IncomingChildLinkRequest[] {
   }
 }
 
-function writeAll(items: IncomingChildLinkRequest[]): void {
-  try {
-    if (items.length) writeLocal(KEY, JSON.stringify(items));
-    else localStorage.removeItem(KEY);
-  } catch { /* Speicher voll / nicht verfügbar */ }
+/**
+ * Ablegen — `false` heisst, die Liste liegt NICHT so da (1409m).
+ *
+ * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
+ * MELDET. Ein Fangnetz um etwas, das nicht wirft, liest sich wie ein Schutz und
+ * ist keiner.
+ */
+function writeAll(items: IncomingChildLinkRequest[]): boolean {
+  const written = items.length ? writeLocal(KEY, JSON.stringify(items)) : (dropLocal(KEY), true);
   emitChanged();
+  return written;
 }
 
 function isExpired(entry: { timestamp: string }): boolean {
@@ -160,7 +165,12 @@ export async function acceptIncomingChildLinkRequest(
   // Mehrfach zugestellte Bitten desselben Kindes fassen wir zusammen — der Sender
   // wiederholt absichtlich, bis sie ankommt (die jüngste gewinnt). Darum lässt
   // `claimChildLinkTicket` dasselbe Kind mit demselben Teil erneut durch.
-  writeAll([...readAll().filter((e) => e.childId !== childId), entry]);
+  // Nicht abgelegt ⇒ nicht angenommen (1409m). Sonst meldet dieses Geraet die
+  // Bitte als eingegangen, und sie steht auf keinem Blatt des Verwalters. Das
+  // Kind wiederholt sie im Minutentakt, und derselbe Teil laesst dasselbe Kind
+  // absichtlich erneut durch (`claimChildLinkTicket`) — der naechste Anlauf
+  // kommt also an, sobald wieder Platz ist (**P16**).
+  if (!writeAll([...readAll().filter((e) => e.childId !== childId), entry])) return false;
   return true;
 }
 

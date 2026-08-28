@@ -25,7 +25,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
 export type TimetableSource = "own" | "image" | "space";
@@ -202,14 +202,13 @@ function notify(): void {
 }
 
 function readAll(): TimetablePlan[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PLAN_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<TimetablePlan>(PLAN_KEY);
 }
 
-function writeAll(plans: TimetablePlan[]): void {
-  writeLocal(PLAN_KEY, JSON.stringify(plans.slice(-PLAN_CAP)));
+/** Ablegen — `false` heisst, die Plaene liegen NICHT so da (1409g). */
+function writeAll(plans: TimetablePlan[]): boolean {
+  return writeLocal(PLAN_KEY, JSON.stringify(plans.slice(-PLAN_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -426,7 +425,8 @@ function mutatePlan(planId: string, fn: (p: TimetablePlan) => TimetablePlan): Ti
   if (idx < 0) return null;
   const next = fn(all[idx]);
   all[idx] = next;
-  writeAll(all);
+  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe.
+  if (!writeAll(all)) return null;
   notify();
   return next;
 }
@@ -437,7 +437,7 @@ export function createTimetablePlan(
   name: string,
   me: { deviceId: string },
   opts?: { alternating?: boolean; slots?: TimetableSlot[] },
-): TimetablePlan {
+): TimetablePlan | null {
   const stamp = now();
   const plan: TimetablePlan = {
     id: rid("tt"),
@@ -454,7 +454,7 @@ export function createTimetablePlan(
   };
   const all = readAll();
   all.push(plan);
-  writeAll(all);
+  if (!writeAll(all)) return null;
   notify();
   return plan;
 }
@@ -913,7 +913,7 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
   const idx = all.findIndex((p) => p.id === clean.id);
   if (idx < 0) {
     all.push(clean);
-    writeAll(all);
+    if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
     return true;
   }
@@ -965,7 +965,7 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
     lessons: Array.from(lessons.values()),
     days: Array.from(days.values()),
   };
-  writeAll(all);
+  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }
@@ -1051,7 +1051,7 @@ type PackedStore = { tag: string; items: Record<string, string[]> };
 function readPacked(): PackedStore {
   const heute = heutigerTag();
   try {
-    const raw = JSON.parse(localStorage.getItem(PACKED_KEY) ?? "null");
+    const raw = JSON.parse(readLocal(PACKED_KEY) ?? "null");
     // Ein anderer Tag wird nicht gelesen, sondern verworfen — nicht erst beim
     // Schreiben. Sonst überlebte das Häkchen von gestern genau so lange, bis
     // jemand heute etwas anhakt.
@@ -1066,14 +1066,21 @@ function readPacked(): PackedStore {
   return { tag: heute, items: {} };
 }
 
-function writePacked(store: PackedStore): void {
-  try {
-    if (Object.keys(store.items).length === 0) localStorage.removeItem(PACKED_KEY);
-    else writeLocal(PACKED_KEY, JSON.stringify(store));
-  } catch { /* Quota */ }
+/**
+ * Ablegen — `false` heisst, die Haekchen liegen NICHT so da (1409g/1409h).
+ *
+ * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
+ * MELDET. Ein Fangnetz um etwas, das nicht faellt, liest sich wie ein Schutz und
+ * ist keiner.
+ */
+function writePacked(store: PackedStore): boolean {
+  const written = Object.keys(store.items).length === 0
+    ? (dropLocal(PACKED_KEY), true)
+    : writeLocal(PACKED_KEY, JSON.stringify(store));
   if (typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(PACKED_EVENT)); } catch { /* noop */ }
   }
+  return written;
 }
 
 /** Die heute abgehakten Posten eines Plans. */
@@ -1088,7 +1095,9 @@ export function setPacked(planId: string, item: string, packed: boolean): string
   const next = packed ? (cur.includes(item) ? cur : [...cur, item]) : cur.filter((x) => x !== item);
   if (next.length === 0) delete store.items[planId];
   else store.items[planId] = next;
-  writePacked(store);
+  // Nicht abgelegt ⇒ das Haekchen gilt nicht: die Oberflaeche bekommt den
+  // unveraenderten Stand zurueck, statt eines, den nur sie kennt (1409g).
+  if (!writePacked(store)) return cur;
   return next;
 }
 

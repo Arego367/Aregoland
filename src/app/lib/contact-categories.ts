@@ -14,7 +14,7 @@
  */
 
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /** Die zwei festen Kreise (weitere Kategorie-Werte der Menschen-Reiter bleiben daneben gültig). */
 export type CircleId = "family" | "friends";
@@ -36,28 +36,30 @@ interface ContactCategoryEntry {
 
 function readMap(): Record<string, string[]> {
   try {
-    const raw = JSON.parse(localStorage.getItem(CATEGORIES_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(CATEGORIES_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
   }
 }
 
-function writeMap(map: Record<string, string[]>): void {
-  writeLocal(CATEGORIES_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Zuordnung liegt NICHT so da (1409f). */
+function writeMap(map: Record<string, string[]>): boolean {
+  return writeLocal(CATEGORIES_KEY, JSON.stringify(map));
 }
 
 function readStamps(): Record<string, string> {
   try {
-    const raw = JSON.parse(localStorage.getItem(CATEGORIES_AT_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(CATEGORIES_AT_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
   }
 }
 
-function writeStamps(stamps: Record<string, string>): void {
-  writeLocal(CATEGORIES_AT_KEY, JSON.stringify(stamps));
+/** Ablegen — `false` heisst, die Stempel liegen NICHT so da (1409f). */
+function writeStamps(stamps: Record<string, string>): boolean {
+  return writeLocal(CATEGORIES_AT_KEY, JSON.stringify(stamps));
 }
 
 function notify(): void {
@@ -80,11 +82,14 @@ export function setContactCategories(deviceId: string, categories: string[]): vo
   const clean = categories.filter((c) => typeof c === "string" && c.length > 0);
   const map = readMap();
   map[deviceId] = clean;
-  writeMap(map);
+  // Erst BEIDES ablegen, dann spiegeln (1409f). Ohne Stempel entschiede beim
+  // naechsten Abgleich der falsche Stand — die Zuordnung ohne ihren Stempel ist
+  // kein halber Erfolg, sondern keiner.
+  if (!writeMap(map)) return;
   const updatedAt = new Date().toISOString();
   const stamps = readStamps();
   stamps[deviceId] = updatedAt;
-  writeStamps(stamps);
+  if (!writeStamps(stamps)) return;
   const entry: ContactCategoryEntry = { deviceId, categories: clean, updatedAt };
   syncUpsert(POT_CONTACT_CATEGORY, entry);
   notify();
@@ -108,7 +113,9 @@ function removeLocal(deviceId: string): boolean {
   if (!(deviceId in map) && !(deviceId in stamps)) return false;
   delete map[deviceId];
   delete stamps[deviceId];
-  writeMap(map);
+  // Nicht abgelegt ⇒ die Zuordnung steht noch, also auch keine Loesch-Notiz an
+  // die eigenen Geraete (1409f).
+  if (!writeMap(map)) return false;
   writeStamps(stamps);
   return true;
 }
@@ -137,10 +144,10 @@ export function applyIncomingContactCategories(entry: {
   const remoteAt = Date.parse(updatedAt) || 0;
   if (hasLocal && localAt >= remoteAt) return false;
   map[entry.deviceId] = entry.categories.filter((c): c is string => typeof c === "string" && c.length > 0);
-  writeMap(map);
+  if (!writeMap(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   if (updatedAt) {
     stamps[entry.deviceId] = updatedAt;
-    writeStamps(stamps);
+    if (!writeStamps(stamps)) return false; // ohne Stempel gilt er nicht als uebernommen
   }
   notify();
   return true;

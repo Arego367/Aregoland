@@ -56,14 +56,13 @@ function notify(): void {
 }
 
 function readAll(): BringList[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(BRING_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  return readLocalList<BringList>(BRING_KEY);
 }
 
-function writeAll(lists: BringList[]): void {
-  writeLocal(BRING_KEY, JSON.stringify(lists.slice(-BRING_CAP)));
+/** Ablegen — `false` heisst, die Listen liegen NICHT so da (1409g). */
+function writeAll(lists: BringList[]): boolean {
+  return writeLocal(BRING_KEY, JSON.stringify(lists.slice(-BRING_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -91,7 +90,9 @@ function mutateList(listId: string, fn: (l: BringList) => BringList): BringList 
   if (idx < 0) return null;
   const next = fn(all[idx]);
   all[idx] = next;
-  writeAll(all);
+  // Erst ablegen, dann melden (1409g): der Aufrufer faechert die Rueckgabe an
+  // die Gruppe.
+  if (!writeAll(all)) return null;
   notify();
   return next;
 }
@@ -102,7 +103,7 @@ export function createBringList(
   title: string,
   itemLabels: string[],
   me: { deviceId: string },
-): BringList {
+): BringList | null {
   const now = new Date().toISOString();
   const list: BringList = {
     id: rid("bring"),
@@ -118,7 +119,7 @@ export function createBringList(
   };
   const all = readAll();
   all.push(list);
-  writeAll(all);
+  if (!writeAll(all)) return null;
   notify();
   return list;
 }
@@ -205,7 +206,7 @@ export function applyReceivedBringList(incoming: BringList): boolean {
   const idx = all.findIndex((l) => l.id === clean.id);
   if (idx < 0) {
     all.push(clean);
-    writeAll(all);
+    if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
     notify();
     return true;
   }
@@ -226,7 +227,7 @@ export function applyReceivedBringList(incoming: BringList): boolean {
     if (!cur || (i.updatedAt ?? "") > (cur.updatedAt ?? "")) byId.set(i.id, i);
   }
   all[idx] = { ...local, title, titleUpdatedAt, deleted, deletedAt, items: Array.from(byId.values()) };
-  writeAll(all);
+  if (!writeAll(all)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }

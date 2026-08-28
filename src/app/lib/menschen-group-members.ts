@@ -32,7 +32,7 @@ import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
@@ -119,7 +119,7 @@ const CHANGED_EVENT = "aregoland-group-members-changed";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (!raw) return fallback;
     return JSON.parse(raw) as T;
   } catch {

@@ -139,6 +139,86 @@ export default tseslint.config(
       "prefer-const": ["warn", { destructuring: "all" }],
       "no-cond-assign": ["error", "except-parens"],
       "no-prototype-builtins": "off",
+      // ── Der Riegel gegen den direkten Speicher-Zugriff (Deckblatt 1409) ────
+      //
+      // `local-store.ts` ist der EINE ehrliche Schreibweg: er gibt zurück, ob
+      // wirklich etwas abgelegt wurde, merkt sich den abgewiesenen Schlüssel für
+      // die Status-Karte und legt den Stand aufs Nachhol-Brett. Solange
+      // `localStorage.setItem` überall daneben aufrufbar bleibt, ist dieser Weg
+      // eine BITTE an den nächsten Bauenden und kein Schutz (**S12**) — genau
+      // die Lage, aus der die 94 stillen `catch { }` aus 1381/1409 entstanden
+      // sind. Der Linter läuft in Phase 0 des Deploy-Gates, ist also scharf.
+      //
+      // Bewusst auf die EIGENSCHAFT statt auf `localStorage.setItem`: der
+      // Zugriff läuft nicht immer über den globalen Namen. In
+      // `cloud-backup-engine.ts` geht er über eine Variable (`store.setItem`),
+      // und `window.localStorage.setItem` sähe eine Objekt-gebundene Regel
+      // ebenfalls nie. Was hier trifft, muss sich erklären — auch wenn es am
+      // Ende erlaubt ist.
+      //
+      // `sessionStorage` ist AUSDRÜCKLICH mit drin. Es ist ein anderer Speicher
+      // (eine Sitzung lang, kein Nachhol-Brett, kein gemeinsamer Weg dorthin) —
+      // aber es lehnt genauso ab, und ein stilles `catch` ist dort derselbe
+      // Fehler. Es gibt dafür keinen fertigen Griff; wer ihn braucht, trägt
+      // seine Datei unten als Ausnahme ein und schreibt den Grund dazu.
+      //
+      // Gegengeprüft, dass der Riegel wirklich beißt (nicht geschätzt): eine
+      // eingebaute Probe `localStorage.setItem(…)` wird gemeldet, und der Umweg
+      // `s["setItem"](…)` ebenfalls — `no-restricted-properties` sieht auch den
+      // eckigen Zugriff, ein eigener Syntax-Selektor dafür wäre doppelt.
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "setItem",
+          message:
+            "Nicht direkt in den Speicher schreiben: `writeLocal`/`writeLocalList` aus `src/app/lib/local-store.ts` benutzen — die melden, ob es wirklich geklappt hat (1409). Muss eine Stelle blind bleiben (Hintergrund-Marker, `sessionStorage`), gehört sie mit Grund in die Ausnahme-Liste in `eslint.config.js`, nicht in ein eslint-disable an der Fundstelle.",
+        },
+      ],
+    },
+  },
+  {
+    // ── Die Ausnahmen vom Riegel oben, jede mit ihrem Grund ─────────────────
+    //
+    // Die Begründung steht HIER und nicht als Unterdrückung an der Fundstelle:
+    // so steht die vollständige Liste an einer Stelle, und wer eine neue
+    // aufmachen will, muss sie hier eintragen — sichtbar für jeden, der die
+    // Regel liest.
+    files: [
+      // Der ehrliche Schreibweg selbst. Hier MUSS der direkte Zugriff stehen.
+      "src/app/lib/local-store.ts",
+      // Hintergrund-Marker und Zwischenspeicher, die bewusst blind bleiben: der
+      // ehrliche Weg zählt jede Ablehnung mit, und an diesem Zähler hängt der
+      // Riegel des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den
+      // Speicher gekommen?"). Diese Stellen laufen im Hintergrund, nicht dort,
+      // wo ein Mensch gerade etwas ablegen wollte — sie dürfen einen nebenher
+      // laufenden Abgleich nicht umstoßen. Der Grund steht in jeder Datei am
+      // Schreib-Helfer noch einmal ausführlich.
+      "src/app/lib/weather.ts",
+      "src/app/lib/chat-media.ts",
+      "src/app/lib/outbox-stall-check.ts",
+      // `sessionStorage` — eine Sitzung lang, überlebt keinen Neustart und hat
+      // darum kein Nachhol-Brett. Es gibt keinen gemeinsamen Griff dorthin; die
+      // drei Stellen sind Merker, deren Verlust folgenlos ist (ein Hinweis
+      // doppelt, eine Sprachwahl beim Neuladen weg, eine Neulade-Bremse fällt
+      // auf „nicht neu laden" zurück — die sichere Seite).
+      "src/i18n/i18n.ts",
+      "src/app/hooks/use-child-actions.ts",
+      "src/app/screen-chunks.ts",
+      // Der Sicherungs-Motor spricht mit einem KVStore, nicht mit dem Speicher:
+      // `KVStore.setItem` GIBT seit 1409g zurück, ob abgelegt wurde, und die
+      // eine echte Umsetzung (`localStorageKVStore`) ruft intern `writeLocal`.
+      // Der Riegel sieht die Variable trotzdem — darum steht die Datei hier und
+      // nicht stillschweigend außerhalb.
+      "src/app/lib/cloud-backup-engine.ts",
+      // Der native Spiegel SCHREIBT nicht, er umhüllt: er ersetzt
+      // `Storage.prototype.setItem` durch eine Fassung, die den Originalaufruf
+      // weiterreicht und den Schlüssel zusätzlich in die native Ablage spiegelt.
+      // Genau diese Stelle hat der Riegel gefunden, obwohl sie in keiner
+      // abgezählten Liste stand — sie heißt nirgends `localStorage.setItem`.
+      "src/app/lib/native/storage-mirror.ts",
+    ],
+    rules: {
+      "no-restricted-properties": "off",
     },
   },
 );

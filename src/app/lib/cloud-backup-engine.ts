@@ -99,7 +99,7 @@ import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from 
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
@@ -461,7 +461,13 @@ export interface BackupObjectMeta {
 
 export interface KVStore {
   getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+  /**
+   * `false` = der Speicher hat abgelehnt, unter dem Schluessel liegt NICHTS
+   * (1409g). Vorher gab diese Stelle nichts zurueck, und
+   * {@link applyCategory} meldete beim Zurueckholen aus der Wolke jeden
+   * Schluessel als geschrieben — der Mensch liest das als „wiederhergestellt".
+   */
+  setItem(key: string, value: string): boolean;
   keys(): string[];
 }
 
@@ -515,7 +521,10 @@ export interface CloudBackupDeps {
 
 function localStorageKVStore(): KVStore {
   return {
-    getItem: (k) => localStorage.getItem(k),
+    // Ueber `readLocal` (1409n): die Sicherung soll den Stand mitnehmen, den die
+    // App MEINT — sonst faellt ausgerechnet das aus dem Backup, was der volle
+    // Speicher gerade nicht annehmen wollte.
+    getItem: (k) => readLocal(k),
     setItem: (k, v) => writeLocal(k, v),
     keys: () => {
       const out: string[] = [];
@@ -818,16 +827,20 @@ export function applyCategory(
   store: KVStore,
   payload: Record<string, unknown>,
   opts: { allowAccountKeys?: boolean } = {},
-): string[] {
+): { written: string[]; rejected: string[] } {
   const written: string[] = [];
+  const rejected: string[] = [];
   for (const [k, v] of Object.entries(payload)) {
     if (typeof k !== 'string' || !k.startsWith('aregoland')) continue;
     if (RESTORE_NEVER_KEYS.has(k)) continue;
     if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) continue;
-    store.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
-    written.push(k);
+    // Nur zaehlen, was WIRKLICH liegt (1409g). `rejected` ist keine Nebensache:
+    // ein halb zurueckgeholtes Paket darf nicht als erledigt vermerkt werden,
+    // sonst holt es niemand je nach.
+    if (store.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))) written.push(k);
+    else rejected.push(k);
   }
-  return written;
+  return { written, rejected };
 }
 
 /** SHA-256-Hex eines Strings (Änderungs-Erkennung, keine kryptografische Rolle). */
@@ -909,7 +922,7 @@ export function getLocalBackupManifest(
 
 /** Ist der automatische Cloud-Abgleich (dieser Motor) eingeschaltet? */
 export function isCloudBackupEnabled(): boolean {
-  try { return localStorage.getItem(ENABLED_KEY) === 'true'; } catch { return false; }
+  return readLocal(ENABLED_KEY) === 'true';
 }
 
 /** Schaltet den automatischen Cloud-Abgleich an/aus. */
@@ -1021,7 +1034,9 @@ export async function runCloudBackup(
     }
   }
 
-  try { deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState)); } catch { /* Quota */ }
+  // `setItem` wirft seit 1445 nicht mehr, es meldet (1409h). Geht der Merker
+  // nicht hinein, wird beim naechsten Lauf noch einmal hochgeladen — harmlos.
+  deps.store.setItem(UPLOAD_STATE_KEY, JSON.stringify(uploadState));
 
   await backupBinaryItems(deps, ctx, respectScope, result, defer);
   return result;
@@ -1109,7 +1124,9 @@ async function backupBinaryItems(
   if (BINARY_SOURCES.size === 0) return;
   const state = readBinaryState(deps.store);
   const persist = () => {
-    try { deps.store.setItem(BINARY_STATE_KEY, JSON.stringify(state)); } catch { /* Quota */ }
+    // Wie oben (1409h): kein Wurf mehr, und ein fehlender Merker heisst nur,
+    // dass der naechste Lauf denselben Stand noch einmal vornimmt.
+    deps.store.setItem(BINARY_STATE_KEY, JSON.stringify(state));
   };
 
   for (const [category, source] of BINARY_SOURCES) {
@@ -1373,7 +1390,15 @@ export async function runCloudRestore(
       const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
       // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
       // annehmen; das Konto-Geheimnis nimmt applyCategory grundsätzlich nie an.
-      applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
+      const { rejected } = applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
+      // 1409g: Nur ein VOLLSTAENDIG zurueckgeschriebenes Paket gilt als
+      // wiederhergestellt. Sonst stuende der Merker auf „erledigt", waehrend
+      // Schluessel fehlen — und beim naechsten Lauf uebersprungen wuerde, was nie
+      // ankam. Ohne Merker versucht es der naechste Lauf erneut (**P16**).
+      if (rejected.length) {
+        result.failed.push({ category: contentType, error: `Speicher voll: ${rejected.length} Schluessel nicht abgelegt` });
+        continue;
+      }
       loadState[seenKey] = meta.updatedAt;
       result.restored.push(contentType);
     } catch (err) {
@@ -1381,7 +1406,9 @@ export async function runCloudRestore(
     }
   }
 
-  try { deps.store.setItem(LOAD_STATE_KEY, JSON.stringify(loadState)); } catch { /* Quota */ }
+  // `setItem` wirft seit 1445 nicht mehr, es meldet (1409h). Geht der Merker
+  // nicht hinein, wird beim naechsten Lauf eben noch einmal geholt — harmlos.
+  deps.store.setItem(LOAD_STATE_KEY, JSON.stringify(loadState));
 
   await restoreBinaryItems(deps, respectScope, force, result);
   return result;

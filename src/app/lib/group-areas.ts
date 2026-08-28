@@ -22,7 +22,7 @@
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
 export type GroupAreaKey =
@@ -79,35 +79,38 @@ export interface GroupAreaConfig {
 
 function readConfigs(): Record<string, GroupAreaConfig> {
   try {
-    const raw = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(CONFIG_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeConfigs(map: Record<string, GroupAreaConfig>): void {
-  writeLocal(CONFIG_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, der Schalter-Stand liegt NICHT so da (1409f). */
+function writeConfigs(map: Record<string, GroupAreaConfig>): boolean {
+  return writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readHidden(): Record<string, GroupAreaKey[]> {
   try {
-    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(HIDDEN_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeHidden(map: Record<string, GroupAreaKey[]>): void {
-  writeLocal(HIDDEN_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Ausblendungen liegen NICHT so da (1409f). */
+function writeHidden(map: Record<string, GroupAreaKey[]>): boolean {
+  return writeLocal(HIDDEN_KEY, JSON.stringify(map));
 }
 
 function readOrder(): Record<string, GroupAreaKey[]> {
   try {
-    const raw = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(ORDER_KEY) ?? "{}");
     return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
 
-function writeOrder(map: Record<string, GroupAreaKey[]>): void {
-  writeLocal(ORDER_KEY, JSON.stringify(map));
+/** Ablegen — `false` heisst, die Reihenfolge liegt NICHT so da (1409f). */
+function writeOrder(map: Record<string, GroupAreaKey[]>): boolean {
+  return writeLocal(ORDER_KEY, JSON.stringify(map));
 }
 
 function notify(): void {
@@ -173,7 +176,8 @@ export function setGroupAreaEnabled(
     setBy,
   };
   map[groupId] = config;
-  writeConfigs(map);
+  // Erst ablegen, dann spiegeln (1409f).
+  if (!writeConfigs(map)) return null;
   notify();
   syncUpsert(POT_CONFIG, config);
   return config;
@@ -181,13 +185,14 @@ export function setGroupAreaEnabled(
 
 /**
  * Den ganzen Einschalt-Satz auf einmal setzen (z.B. bei der Gruppen-
- * Erstellung). Gibt die neue Config für den Fanout zurück.
+ * Erstellung). Gibt die neue Config für den Fanout zurück — `null`, wenn der
+ * Speicher sie nicht angenommen hat (1409f): dann gibt es nichts zu faechern.
  */
 export function setGroupAreasEnabled(
   groupId: string,
   areas: GroupAreaKey[],
   setBy: string,
-): GroupAreaConfig {
+): GroupAreaConfig | null {
   const ordered = GROUP_AREA_KEYS.filter((k) => areas.includes(k));
   const map = readConfigs();
   const config: GroupAreaConfig = {
@@ -197,7 +202,7 @@ export function setGroupAreasEnabled(
     setBy,
   };
   map[groupId] = config;
-  writeConfigs(map);
+  if (!writeConfigs(map)) return null;
   notify();
   syncUpsert(POT_CONFIG, config);
   return config;
@@ -217,7 +222,7 @@ export function applyIncomingGroupAreaConfig(incoming: { groupId: string; enable
     updatedAt: incoming.updatedAt,
     setBy: typeof incoming.setBy === "string" ? incoming.setBy : "",
   };
-  writeConfigs(map);
+  if (!writeConfigs(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;
 }
@@ -323,10 +328,12 @@ export function resetGroupAreaOrder(groupId: string): void {
 export function removeGroupAreaState(groupId: string): void {
   if (!groupId) return;
   const configs = readConfigs();
-  const hadConfig = groupId in configs;
+  let hadConfig = groupId in configs;
   if (hadConfig) {
     delete configs[groupId];
-    writeConfigs(configs);
+    // Nicht abgelegt ⇒ der Stand steht noch, und dann darf auch keine
+    // Loesch-Notiz an die eigenen Geraete gehen (1409f).
+    if (!writeConfigs(configs)) hadConfig = false;
   }
   const hidden = readHidden();
   const hadHidden = groupId in hidden;
@@ -371,23 +378,22 @@ export function moveGroupAreaState(from: string, to: string): number {
     const moved: GroupAreaConfig = { ...config, groupId: to, updatedAt: new Date().toISOString() };
     delete configs[from];
     configs[to] = moved;
-    writeConfigs(configs);
-    n++;
-    if (!applyingConfig) { syncRemove(POT_CONFIG, from); syncUpsert(POT_CONFIG, moved); }
+    if (writeConfigs(configs)) {
+      n++;
+      if (!applyingConfig) { syncRemove(POT_CONFIG, from); syncUpsert(POT_CONFIG, moved); }
+    }
   }
   const hidden = readHidden();
   if (from in hidden) {
     hidden[to] = hidden[from];
     delete hidden[from];
-    writeHidden(hidden);
-    n++;
+    if (writeHidden(hidden)) n++;
   }
   const order = readOrder();
   if (from in order) {
     order[to] = order[from];
     delete order[from];
-    writeOrder(order);
-    n++;
+    if (writeOrder(order)) n++;
   }
   if (n > 0) notify();
   return n;
