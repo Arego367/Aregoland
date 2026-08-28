@@ -4301,6 +4301,24 @@ PLAYWRIGHT_TESTS=(
   #       Gegenproben gemessen: den Takt auf ein Kind eingeengt -> GENAU der
   #       Takt-Lauf rot; `wasEverVerwalter` aus der Annahme entfernt -> GENAU der
   #       Ex-Verwalter-Lauf rot.
+  #       ZWEI LAEUFE LESEN DEN QUELLTEXT, NICHT DAS VERHALTEN — und koennen
+  #       darum FALSCH ROT werden. Das sind „das Verwerfen haengt am frischen
+  #       Server-Stand, nicht am Takt" (1375ao; sucht den `linked_children`-Zweig
+  #       mit einem EINRUECKUNGS-empfindlichen Muster `\n {10}\}` und laeuft
+  #       danach den ganzen `src/`-Baum nach Aufrufern ab) und „der Hintergrund-
+  #       Takt stellt ohne Einschraenkung zu" (1375aq; sucht zwei woertliche
+  #       Zeichenketten in `App.tsx` und `guardian-delivery-outbox.ts`). Beide
+  #       fallen also auch um, wenn jemand die Stelle bloss UMFORMATIERT, ohne
+  #       etwas kaputtzumachen. Wird einer rot: erst nachsehen, ob die BAUFORM
+  #       noch stimmt — ruft der Takt weiter ohne Argument, steht das Verwerfen
+  #       weiter allein im `auth_ok`-Zweig? Wenn ja, ist es ein Fehlalarm und das
+  #       MUSTER wird nachgezogen; der Lauf wird NICHT ausgebaut. Der Tausch ist
+  #       bewusst: was sie sichern, ist eine Zusage ueber die Bauform, und die
+  #       laesst sich am Verhalten nicht fassen — ein Verhaltens-Lauf faengt
+  #       genau den Fall nicht, um den es geht (jemand „raeumt" den Takt spaeter
+  #       auf). Der dritte 1375aq-Lauf, „das Kind nimmt die Notiz auch von einem
+  #       Ex-Verwalter an", ist dagegen ein echter Verhaltens-Lauf im Browser und
+  #       hat dieses Risiko nicht.
   #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling ->
   #       ~42-54 s gemessen (37 Faelle, 6 Laeufe frei); laeuft parallel das ganze
   #       Gate, mehr.

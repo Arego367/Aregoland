@@ -16,6 +16,9 @@
 //   3. Die Riegel: fremder Aufrufer (kein Verwalter) → 403; kaputte Signatur →
 //      403; nicht EUDI-bestätigtes Verwalter-Gerät → 403; unbekanntes Ziel → 404.
 //   4. Ab FSK 12 entscheidet das Kind über seine Geräte → 403.
+//   6. Ein Entfernen laesst das KIND nie aus der Familien-Liste fallen — weder
+//      das erfolgreiche noch das abgeprallte. Seit 1375ao haelt genau diese
+//      Zusage Daten fest (siehe unten).
 //   5. Die 1046-Regel bleibt unangetastet: nach einem Server-NEUSTART (dort
 //      läuft die Bestands-Heilung `healAccountGuardians`) trägt die verbliebene
 //      Zeile den Verwalter immer noch. Genau das war die Sorge — eine Zeile ohne
@@ -149,6 +152,7 @@ const EUDI_V = 'eudi-1347k-verwalter';
 const EUDI_F = 'eudi-1347k-fremder';
 const EUDI_K = 'eudi-1347k-kind';
 const EUDI_Z = 'eudi-1347k-kind-zwoelf';
+const EUDI_M = 'eudi-1375ba-kind-merker';
 
 let failed = false;
 const offen = [];
@@ -240,6 +244,52 @@ try {
   assertEq(letztes.json?.error, 'last_device', 'mit dem Grund, an dem die App ihren Satz aufhängt');
   assertEq(zeile(k1.id).g1, verwalter.id, 'und es ist nichts geändert');
   assertEq((await whoami(verwalter)).linked_children.length, 1, 'das Kind steht weiter da');
+
+  // ── 6) Das KIND faellt nie aus der Familien-Liste ───────────────────────
+  //
+  // Warum das hier steht und nicht nur im Client: Seit 1375ao wirft das
+  // Verwalter-Geraet beim `auth_ok` die Waisen weg, zu denen kein verknuepftes
+  // Kind mehr in `linked_children` steht. Das ist richtig, solange ein Kind aus
+  // dieser Liste NUR verschwindet, wenn die Verknuepfung wirklich endet — nie
+  // als Zwischenzustand. Verschwaende es und kaeme wieder, waere der Eintrag
+  // weg, und zwar endgueltig: Nicht-Zustellen ist umkehrbar, Verwerfen nicht.
+  //
+  // Getragen wird die Zusage hier, im Server: das letzte Geraet prallt mit 409
+  // `last_device` ab, gezaehlt wird konto-weit. Nach jedem erfolgreichen
+  // Entfernen steht also noch mindestens eine Zeile dieses Kindes in der Liste.
+  // Wer die Liste spaeter enger fasst — ein Filter, ein Zwischenzustand, der
+  // Verbund auf ein Geraet verkleinert —, macht aus dem Aufraeumen still einen
+  // Verlust. Die 37 Client-Faelle messen alle bei GEGEBENER Liste; keiner
+  // fasst die Liste selbst an. Dieser Lauf tut es.
+  console.log('--- 6) das Kind faellt nie aus der Liste ---');
+  const m1 = await makeIdentity();
+  const m2 = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(m1, EUDI_M, { device_name: 'Merk-Handy' }));
+  await post('/identity/link', await signIdentityLink(m2, EUDI_M, { device_name: 'Merk-Tablet' }));
+  const devM1 = await new Device(m1).connect(6); offen.push(devM1);
+  const devM2 = await new Device(m2).connect(6); offen.push(devM2);
+  assertEq((await post('/child-link', await signChildLink(m1, verwalter))).status, 200,
+    'Kind M ist verknuepft');
+
+  /** Die Zeilen dieses EINEN Kindes — der Verwalter hat daneben noch andere. */
+  const reihenM = async () => (await whoami(verwalter)).linked_children
+    .filter((c) => c.child_id === m1.id || c.child_id === m2.id);
+
+  assertEq((await reihenM()).length, 2, 'beide Geraete des Kindes stehen in der Liste');
+
+  const rausM = await post('/child-remove-device', await signRemoveDevice(verwalter, m2.id));
+  assertEq(rausM.status, 200, 'ein Geraet entfernt');
+  const nachM = await reihenM();
+  assertTrue(nachM.length >= 1, 'das KIND steht danach weiter in der Liste');
+  assertTrue(!nachM.some((c) => c.child_id === m2.id), 'nur das entfernte Geraet ist raus');
+  // Die Gruppen-Kennung wandert dabei auf das verbliebene Geraet (1375ad) — der
+  // Client darf sich also nicht auf sie als festen Schluessel verlassen, aber
+  // sie muss auf ein Geraet zeigen, das es noch gibt.
+  assertEq(nachM[0].group_id, m1.id, 'die Gruppen-Kennung zeigt aufs verbliebene Geraet');
+
+  const letztesM = await post('/child-remove-device', await signRemoveDevice(verwalter, m1.id));
+  assertEq(letztesM.status, 409, 'das letzte Geraet prallt ab');
+  assertTrue((await reihenM()).length >= 1, 'und das Kind steht IMMER NOCH in der Liste');
 
   // ── 4) Ab FSK 12 entscheidet das Kind ───────────────────────────────────
   console.log('--- 4) ab 12 entscheidet das Kind ---');
