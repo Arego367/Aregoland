@@ -277,6 +277,114 @@ export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebni
 }
 
 /**
+ * 1375ad — L2: Zwischen Entfernen und Umhaengen liegt ein `auth_ok`.
+ *
+ * Der Server rechnet die Gruppen-Kennung bei jedem `auth_ok` neu (aeltestes noch
+ * vorhandenes Geraet). Beim Ersatz ist das alte Geraet das aeltere, also der
+ * Repraesentant — nach dem Entfernen wandert die Gruppe auf das Ersatzgeraet.
+ * Wer unter der alten Gruppe abgelegt hat, findet nichts mehr wieder.
+ */
+export async function entfernenDannAuthOkMitNeuerGruppe(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  // auth_ok NACH dem Entfernen: das alte Geraet ist raus, und die Gruppen-Kennung
+  // ist jetzt die des ERSATZGERAETS — genau wie `repByHash` sie rechnet.
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375ad — L3: der von mir selbst beschriebene Normalfall. Beim Entfernen kennt
+ * der Cache das Ersatzgeraet noch NICHT, danach kommt das erste `auth_ok` mit
+ * neuer Gruppen-Kennung.
+ */
+export async function entfernenOhneErsatzImCacheDannAuthOk(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375ad — L4, der schlimmste: Das Kind meldet sich, bevor der Verwalter neu
+ * verbindet. Der Cache fuehrt das entfernte Geraet noch — es darf trotzdem NIE
+ * Ziel werden, sonst wird an ein Geraet zugestellt, das nicht mehr zum Konto
+ * gehoert, und der Rueckhalt ist danach weg.
+ */
+export async function kindPullVorAuthOkNachEntfernen(): Promise<{ zieleEntferntesGeraet: number; pakete: number; waisenDa: boolean }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  // Cache noch NICHT aufgeholt: das entfernte Geraet steht weiter drin.
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  const pakete = loadGuardianDeliveries().filter(
+    (i) => (i.message as { type?: string }).type === 'guardian_audit_rebind',
+  );
+  const waisen = localStorage.getItem('aregoland_audit_rebind_orphans');
+  return {
+    zieleEntferntesGeraet: pakete.filter((i) => i.childId === altesGeraet!.deviceId).length,
+    pakete: pakete.length,
+    waisenDa: !!waisen && waisen !== '[]',
+  };
+}
+
+/**
+ * 1375ad — zwei verbliebene Geraete duerfen nicht auf eines eingeengt werden.
+ * Frueher warf der erste Erfolg die Waisen weg, das zweite Geraet ging leer aus.
+ */
+export async function zweiVerbliebeneGeraeteBeideBedient(): Promise<{ ziele: string[]; anzahlen: number[] }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  const zweites = await machePartei();
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+      { childId: zweites.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  const pakete = loadGuardianDeliveries().filter(
+    (i) => (i.message as { type?: string }).type === 'guardian_audit_rebind',
+  );
+  return {
+    ziele: pakete.map((i) => i.childId).sort(),
+    anzahlen: pakete.map((i) => (i.message as { entries?: unknown[] }).entries?.length ?? 0),
+  };
+}
+
+/**
  * 1375aa — DER ANGELEITETE ABLAUF: Nach dem Koppeln rät die App selbst, das alte
  * Gerät zu entfernen (`childDeviceReplaceOldHint`), und der Knopf liegt im
  * selben Bild. Das Entfernen räumt die Outbox dieses Geräts — und damit die

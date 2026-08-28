@@ -3963,7 +3963,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (17 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (21 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -4031,7 +4031,28 @@ PLAYWRIGHT_TESTS=(
   #       weil die Outbox-Kopie zu dem Zeitpunkt schon weg ist).
   #       Gegenprobe gemessen: die Rettung ausgebaut (Stand vor 1375aa) -> GENAU
   #       diese drei Faelle rot.
-  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~13 s.
+  #       VIER FAELLE ZUM SCHLUESSEL (1375ad) — der erste Anlauf lag hier falsch:
+  #       Die Waisen lagen unter der `group_id` des entfernten Geraets, mit der
+  #       Begruendung, der Server vergebe sie nicht neu. Er speichert sie gar
+  #       nicht: `repByHash` rechnet sie bei JEDEM auth_ok als das AELTESTE noch
+  #       vorhandene Geraet des Kontos. Beim Ersatz ist das alte Geraet das
+  #       aeltere, also der Repraesentant — nach dem Entfernen wandert die
+  #       Kennung auf das Ersatzgeraet, und darunter Abgelegtes ist unauffindbar.
+  #       Stabil ist die AL-ID: sie haengt am Konto-Anker
+  #       (`al_id_account_anchor`, Schluessel eudi_hash), nicht am Geraet.
+  #       Geprueft: auth_ok nach dem Entfernen trotz wandernder Gruppe; Ersatz
+  #       beim Entfernen noch nicht im Cache; das ENTFERNTE Geraet wird nie Ziel
+  #       (sonst wird an ein Geraet zugestellt, das nicht mehr zum Konto gehoert,
+  #       und der Rueckhalt ist danach weg); zwei verbliebene Geraete bekommen
+  #       BEIDE ein Paket (der Sofort-Abwurf nach dem ersten Erfolg engte auf
+  #       eines ein und machte zugleich den Zustell-Schluessel
+  #       `audit-rebind:<kind>` gefaehrlich — er ersetzt, und ein geschrumpftes
+  #       Paket waere stiller Verlust).
+  #       Gegenproben gemessen: nur den alten Gruppen-Weg gelassen -> 6 rot; das
+  #       entfernte Geraet wieder als Ziel -> genau der L4-Fall rot; Waisen
+  #       sofort nach dem ersten Erfolg weggeworfen -> genau der Zwei-Geraete-
+  #       Fall rot.
+  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~16 s.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service

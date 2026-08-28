@@ -217,6 +217,52 @@ test('nach dem Entfernen: Fehlschlag verliert die geretteten Notizen nicht', asy
   expect(r.nachErfolg).toBe(1);
 });
 
+test('auth_ok nach dem Entfernen: die Gruppen-Kennung wandert, die Notiz kommt trotzdem an', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.entfernenDannAuthOkMitNeuerGruppe();
+  });
+  // Unter der alten Gruppen-Kennung abgelegt waere hier nichts mehr zu finden.
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+});
+
+test('Ersatz beim Entfernen noch nicht im Cache, danach auth_ok', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.entfernenOhneErsatzImCacheDannAuthOk();
+  });
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+});
+
+test('das ENTFERNTE Geraet wird nie Ziel — und der Rueckhalt bleibt', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.kindPullVorAuthOkNachEntfernen();
+  });
+  // Sonst wird an ein Geraet zugestellt, das nicht mehr zum Konto gehoert.
+  expect(r.zieleEntferntesGeraet).toBe(0);
+  expect(r.pakete).toBe(0);
+  // Und der Waisen-Speicher darf dabei NICHT geleert werden.
+  expect(r.waisenDa).toBe(true);
+});
+
+test('zwei verbliebene Geraete bekommen BEIDE ein Paket', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.zweiVerbliebeneGeraeteBeideBedient();
+  });
+  expect(r.ziele.length).toBe(2);
+  // Jedes Paket traegt den vollen Stand — sonst koennte der Zustell-Schluessel
+  // `audit-rebind:<kind>` ein laengeres Paket durch ein kuerzeres ersetzen.
+  expect(r.anzahlen).toEqual([1, 1]);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {

@@ -224,7 +224,7 @@ const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
 const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
 
 /**
- * Verwaiste Verlaufs-Notizen eines ENTFERNTEN Kind-Geräts, nach Kind-Gruppe.
+ * Verwaiste Verlaufs-Notizen eines ENTFERNTEN Kind-Geräts.
  *
  * **Warum es diesen Zwischenspeicher braucht** (1375aa): Die App rät dem
  * Verwalter selbst, nach dem Koppeln das alte Gerät zu entfernen
@@ -233,53 +233,91 @@ const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
  * (`clearGuardianDeliveriesForChild`, 483h) — richtig für Einstellungen und
  * Freigaben, die auf eine Kennung zeigen, die zum Kind nicht mehr gehört. Für
  * eine Verlaufs-Notiz ist es falsch: die gehört dem **Kind**, nicht dem Gerät.
- * Gemessen ohne diesen Speicher: Anker geholt → Ersatz gekoppelt → altes Gerät
- * entfernt → Notiz weg, Merker weg, und das Kind erfährt nie, dass jemand
- * seinen Konto-Anker gelesen hat.
  *
- * **Warum nach GRUPPE und nicht nach Geschwister-Gerät:** Beim Entfernen kennt
- * der Cache das frisch gekoppelte Ersatzgerät oft noch gar nicht (er füllt sich
- * nur aus `auth_ok`, und das Entfernen passiert wenige Griffe später in
- * derselben Sitzung). Ein Ziel-Gerät ließe sich also gar nicht sicher benennen.
- * Die Gruppe steht dagegen fest — sie kommt vom Gerät, das gerade entfernt wird.
- * Taucht das Ersatzgerät später mit derselben Gruppe auf, findet es die Notizen.
+ * ── Warum NICHT nach Gruppen-Kennung (der Fehler aus 1375aa) ─────────────────
  *
- * Dass dabei überhaupt ein Gerät übrig bleibt, ist gesichert: Das **letzte**
- * Gerät weist der Server ab (`last_device`) — eine erfolgreiche Entfernung heißt
- * also, dass das Kind noch mindestens ein Gerät hat.
+ * Der erste Anlauf legte die Waisen unter die `group_id` des entfernten Geräts.
+ * Das trug nicht: **die `group_id` liegt nirgends**, der Server rechnet sie bei
+ * jedem `auth_ok` neu als das ÄLTESTE noch vorhandene Gerät des Ankers
+ * (`repByHash`). Beim Geräte-Ersatz ist das alte Gerät das ältere, also der
+ * Repräsentant — nach dem Entfernen wandert die Gruppen-Kennung auf das
+ * Ersatzgerät, und die Waisen lagen unter einer Kennung, die es nicht mehr gibt.
+ * Gemessen (1375ad): liegt zwischen Entfernen und Umhängen ein `auth_ok`, kommt
+ * nichts an.
+ *
+ * ── Was das Entfernen wirklich überlebt: die AL-ID ───────────────────────────
+ *
+ * Die AL-ID hängt am Konto-Anker, nicht am Gerät: `resolveAccountAlId(eudiHash)`
+ * liest sie aus `al_id_account_anchor` (Schlüssel `eudi_hash`) und schreibt sie
+ * dort fest. Alle Geräte eines Kind-Kontos lösen damit dieselbe AL-ID auf, und
+ * ein Ersatzgerät bekommt genau sie (siehe 2.5.20). Sie ist also der Schlüssel,
+ * der einen Geräte-Wechsel übersteht.
+ *
+ * Zwei Rückfälle stehen daneben, weil die AL-ID fehlen kann und weil der Cache
+ * beim Entfernen oft noch nicht aufgeholt hat. Keiner kann ein FALSCHES Kind
+ * treffen — Geräte-Kennungen sind eindeutig:
+ *  - das Ziel stand beim Entfernen als Geschwister im Cache, oder
+ *  - der Cache führt das entfernte Gerät noch in derselben Person (der Zustand
+ *    vor dem nächsten `auth_ok`).
+ *
+ * Dass überhaupt ein Gerät übrig bleibt, sichert der Server: das **letzte**
+ * weist er ab (`last_device`, 409).
  */
 const REBIND_ORPHANS_KEY = "aregoland_audit_rebind_orphans";
 
 type Notiz = { kategorie: string; aktion: string; timestamp: string };
 
-function readOrphans(): Record<string, Notiz[]> {
+/**
+ * Ein Waisen-Satz: was beim Entfernen eines Geräts an Verlaufs-Notizen offen war,
+ * plus alles, woran sich später erkennen lässt, zu welchem Kind es gehört.
+ */
+interface Waisen {
+  /** Das entfernte Gerät. Es kommt NIE als Ziel in Frage (1375ad, Fall L4). */
+  removed: string;
+  /** Konto-stabile Kennung des Kindes; `null`, wenn keine bekannt war. */
+  alId: string | null;
+  /** Geschwister-Geräte, die beim Entfernen schon im Cache standen. */
+  siblings: string[];
+  entries: Notiz[];
+}
+
+function readOrphans(): Waisen[] {
   try {
     const raw = localStorage.getItem(REBIND_ORPHANS_KEY);
-    const obj = raw ? JSON.parse(raw) : {};
-    return obj && typeof obj === "object" && !Array.isArray(obj) ? (obj as Record<string, Notiz[]>) : {};
+    const list = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (w): w is Waisen =>
+        !!w && typeof w.removed === "string" && Array.isArray(w.entries) && Array.isArray(w.siblings),
+    );
   } catch {
-    return {};
+    return [];
   }
 }
 
-function writeOrphans(map: Record<string, Notiz[]>): void {
+function writeOrphans(list: Waisen[]): void {
   try {
-    if (Object.keys(map).length) localStorage.setItem(REBIND_ORPHANS_KEY, JSON.stringify(map));
+    if (list.length) localStorage.setItem(REBIND_ORPHANS_KEY, JSON.stringify(list));
     else localStorage.removeItem(REBIND_ORPHANS_KEY);
   } catch {
     /* Quota — Best-Effort */
   }
 }
 
-/** Die Kind-Gruppe zu einer Geräte-Kennung; ersatzweise das Gerät selbst. */
-function kindGruppe(childDeviceId: string): string {
-  try {
-    const person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childDeviceId));
-    if (person?.groupId) return person.groupId;
-  } catch {
-    /* Speicher nicht lesbar */
-  }
-  return childDeviceId;
+/** Alle Kennungen, die als entfernt vermerkt sind — nie Ziel einer Umhängung. */
+function entfernteGeraete(): Set<string> {
+  return new Set(readOrphans().map((w) => w.removed));
+}
+
+/**
+ * Gehört dieser Waisen-Satz zu dem Kind, zu dem `person` gehört? Drei
+ * Erkennungswege, siehe Kopf von {@link REBIND_ORPHANS_KEY}.
+ */
+function waisenPassenZu(w: Waisen, person: { alId?: string | null; deviceIds: string[] }): boolean {
+  if (w.alId && person.alId && w.alId === person.alId) return true;
+  if (person.deviceIds.some((id) => w.siblings.includes(id))) return true;
+  if (person.deviceIds.includes(w.removed)) return true;
+  return false;
 }
 
 function readRebindDone(): string[] {
@@ -427,28 +465,41 @@ export function rescueAuditNotesBeforeDeviceRemoval(childDeviceId: string): void
   if (!childDeviceId) return;
   const notizen = notizenFuerGeraet(childDeviceId);
   if (!notizen.length) return;
-  const gruppe = kindGruppe(childDeviceId);
-  const map = readOrphans();
-  const vorhanden = Array.isArray(map[gruppe]) ? map[gruppe] : [];
-  const gesehen = new Set(vorhanden.map((e) => `${e.kategorie}.${e.aktion}@${e.timestamp}`));
+
+  // Alles festhalten, woran das Kind später wiederzuerkennen ist. Die AL-ID ist
+  // der Schlüssel, der den Geräte-Wechsel übersteht; die Geschwister sind der
+  // Rückfall, falls keine AL-ID bekannt ist.
+  let alId: string | null = null;
+  let siblings: string[] = [];
+  try {
+    const person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childDeviceId));
+    alId = person?.alId ?? null;
+    siblings = (person?.deviceIds ?? []).filter((id) => id !== childDeviceId);
+  } catch {
+    /* Cache nicht lesbar — die Erkennung läuft dann über das entfernte Gerät */
+  }
+
+  const liste = readOrphans();
+  const vorhanden = liste.find((w) => w.removed === childDeviceId);
+  const ziel = vorhanden ?? { removed: childDeviceId, alId, siblings, entries: [] };
+  if (vorhanden) {
+    // Zweiter Anlauf für dasselbe Gerät: neu Gelerntes ergänzen, nichts verlieren.
+    ziel.alId = ziel.alId ?? alId;
+    ziel.siblings = [...new Set([...ziel.siblings, ...siblings])];
+  }
+  const gesehen = new Set(ziel.entries.map((e) => `${e.kategorie}.${e.aktion}@${e.timestamp}`));
   for (const n of notizen) {
     const key = `${n.kategorie}.${n.aktion}@${n.timestamp}`;
     if (gesehen.has(key)) continue;
     gesehen.add(key);
-    vorhanden.push(n);
+    ziel.entries.push(n);
   }
-  map[gruppe] = vorhanden;
-  writeOrphans(map);
-  // Die bereits bekannten Geschwister gleich vormerken; taucht das Ersatzgerät
+  if (!vorhanden) liste.push(ziel);
+  writeOrphans(liste);
+
+  // Die schon bekannten Geschwister gleich vormerken; taucht das Ersatzgerät
   // erst später im Cache auf, holt `syncAuditRebindFromState` es nach.
-  try {
-    const person = loadLinkedChildPersons().find((k) => (k.groupId ?? k.childId) === gruppe);
-    for (const id of person?.deviceIds ?? []) {
-      if (id !== childDeviceId) markDeviceForAuditRebind(id);
-    }
-  } catch {
-    /* Cache nicht lesbar — der Zustands-Abgleich holt es nach */
-  }
+  for (const id of siblings) markDeviceForAuditRebind(id);
 }
 
 /**
@@ -485,7 +536,14 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
   // der Outbox (das Entfernen räumt sie), sondern im Waisen-Speicher der Gruppe.
   // Ohne sie wäre der Ersatz-Ablauf, für den dieser ganze Weg gebaut ist, genau
   // der Fall, der leer ausgeht.
-  const waisen = readOrphans()[person.groupId ?? person.childId] ?? [];
+  // 1375ad: Das ENTFERNTE Gerät kommt nie als Ziel in Frage. Ohne diesen Riegel
+  // unterschreibt der Verwalter — solange der Cache das Gerät noch führt — ein
+  // Paket an genau das Gerät, das nicht mehr zum Konto gehört, und räumt danach
+  // seinen Rückhalt ab (gemessen: Fall L4).
+  if (entfernteGeraete().has(newChildDeviceId)) return [];
+  const waisen = readOrphans()
+    .filter((w) => waisenPassenZu(w, person))
+    .flatMap((w) => w.entries);
   if (!geschwister.size && !waisen.length) return [];
   // Vorgänge, für die DIESES Gerät schon eine eigene offene Notiz hat, sind
   // nichts zum Umhängen — sie werden ganz normal zugestellt. Ohne diesen Filter
@@ -523,6 +581,32 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
     out.push({ kategorie: w.kategorie, aktion: w.aktion, timestamp: w.timestamp });
   }
   return out;
+}
+
+/**
+ * Einen Waisen-Satz erst wegwerfen, wenn JEDES heute bekannte Gerät des Kindes
+ * bedient ist (1375ad).
+ *
+ * Der erste Anlauf warf ihn nach dem ersten Erfolg weg. Damit bekam bei zwei
+ * verbliebenen Geräten nur das erste ein Paket; das zweite hing danach am
+ * Topf-Abgleich zwischen den Kind-Geräten — genau die stillschweigende Annahme,
+ * die 1375o schon einmal gerissen hat. Der Abgleich trägt den Eintrag zwar
+ * wirklich weiter, aber darauf soll sich hier nichts VERLASSEN müssen.
+ */
+function waisenAufraeumenWennAlleBedient(childDeviceId: string): void {
+  let person;
+  try {
+    person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childDeviceId));
+  } catch {
+    return;
+  }
+  if (!person) return;
+  const entfernt = entfernteGeraete();
+  const offen = person.deviceIds.filter((id) => !entfernt.has(id));
+  const done = new Set(readRebindDone());
+  if (!offen.length || !offen.every((id) => done.has(id))) return;
+  const rest = readOrphans().filter((w) => !waisenPassenZu(w, person));
+  writeOrphans(rest);
 }
 
 /**
@@ -584,11 +668,13 @@ export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?
       // Erst NACH dem erfolgreichen Einreihen ins Gedächtnis — ein Fehlschlag
       // darf das Gerät nicht als erledigt zurücklassen (**P16**).
       markRebindDone(childId);
-      // Die geretteten Notizen sind übergeben — der Waisen-Speicher der Gruppe
-      // darf weg. Vorher nicht: bis hierher ist nichts zugestellt.
-      const gruppe = kindGruppe(childId);
-      const map = readOrphans();
-      if (map[gruppe]) { delete map[gruppe]; writeOrphans(map); }
+      // 1375ad: Die Waisen bleiben, bis JEDES bekannte Gerät des Kindes bedient
+      // ist. Der frühere Sofort-Abwurf nach dem ersten Erfolg engte auf ein Gerät
+      // ein (gemessen: von X und Y bekam nur X ein Paket) und machte zugleich den
+      // Zustell-Schlüssel `audit-rebind:<kind>` gefährlich — ein zweites,
+      // kürzeres Paket ersetzt das erste, und was nur im ersten stand, wäre weg.
+      // Solange die Liste vollständig bleibt, ist dieses Ersetzen harmlos.
+      waisenAufraeumenWennAlleBedient(childId);
       erledigt.push(childId);
     } catch (err) {
       // Unterschrift abgelehnt oder Schlüssel gerade nicht greifbar: liegen
