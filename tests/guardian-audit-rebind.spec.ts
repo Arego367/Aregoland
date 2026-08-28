@@ -287,6 +287,28 @@ test('beim Loesen reisen auch die geretteten Waisen mit', async ({ page }) => {
   expect(r.waisenDanach).toBe(false);
 });
 
+test('Abschied ohne Unterschrift: nichts ist angefasst', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.abschiedMitFehlschlagLaesstAllesLiegen();
+  });
+  // Vorher stand hier ueberall 0 — geraeumt war schon, gesendet nie.
+  expect(r.notizen).toBe(1);
+  expect(r.pakete).toBe(0);
+  expect(r.waisen).toBe(0);
+});
+
+test('Abschied ohne Unterschrift: auch die Waisen bleiben liegen', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.abschiedMitFehlschlagLaesstWaisenLiegen();
+  });
+  expect(r.waisen).toBe(1);
+  expect(r.pakete).toBe(0);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {

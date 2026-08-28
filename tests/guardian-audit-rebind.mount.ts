@@ -278,6 +278,53 @@ export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebni
 }
 
 /**
+ * 1375aj — Scheitert die Unterschrift BEIM ABSCHIED, darf nichts angefasst sein.
+ *
+ * Vorher lag das Räumen vor dem `await`: Unterschrift abgelehnt hiess 0 Notizen,
+ * 0 Waisen, 0 Pakete — alles weg, und der `catch` schrieb nur in die Konsole.
+ * Bei einem schluessel-gebundenen Konto ist das kein Randfall, sondern ein
+ * Fingerabdruck-Dialog, den man wegdrueckt.
+ */
+export async function abschiedMitFehlschlagLaesstAllesLiegen(): Promise<{ notizen: number; waisen: number; pakete: number }> {
+  if (!verwalter || !altesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  await farewellAuditAndClear(
+    verwalter,
+    { privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'kaputt' } as JsonWebKey },
+    altesGeraet.deviceId,
+  );
+  const alle = loadGuardianDeliveries();
+  const waisen = JSON.parse(localStorage.getItem('aregoland_audit_rebind_orphans') ?? '[]');
+  return {
+    notizen: alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_note').length,
+    waisen: Array.isArray(waisen) ? waisen.length : 0,
+    pakete: alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_rebind').length,
+  };
+}
+
+/** Dasselbe mit vorher geretteten Waisen — auch die duerfen nicht verschwinden. */
+export async function abschiedMitFehlschlagLaesstWaisenLiegen(): Promise<{ waisen: number; pakete: number }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  await farewellAuditAndClear(
+    verwalter,
+    { privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'kaputt' } as JsonWebKey },
+    neuesGeraet.deviceId,
+  );
+  const waisen = JSON.parse(localStorage.getItem('aregoland_audit_rebind_orphans') ?? '[]');
+  return {
+    waisen: Array.isArray(waisen) ? waisen.length : 0,
+    pakete: loadGuardianDeliveries().filter((i) => (i.message as { type?: string }).type === 'guardian_audit_rebind').length,
+  };
+}
+
+/**
  * 1375af — Beim LÖSEN wird zugestellt, dann geräumt.
  *
  * Vorher warf das Räumen die noch offene Notiz weg; danach erreicht sie niemand

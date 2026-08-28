@@ -3963,7 +3963,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (23 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (25 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -4065,8 +4065,25 @@ PLAYWRIGHT_TESTS=(
   #       abbauen, sonst liessen sich Geraete und AL-ID nicht mehr aufloesen.
   #       Gegenprobe gemessen: den Abschied auf blosses Raeumen zurueckgedreht ->
   #       GENAU diese zwei Faelle rot.
+  #       ZWEI FAELLE ZUM ABSCHIED-FENSTER (1375aj): Der Abschied raeumte VOR
+  #       dem `await signData`. Zwischen „geraeumt" und „gesendet" existierten die
+  #       Eintraege nur noch in einer lokalen Variablen — ein Absturz, ein
+  #       Schliessen der App oder ein Neuladen in diesem Fenster nahm beides mit,
+  #       und es gibt keinen Merker, aus dem ein naechster Anlauf sie holen
+  #       koennte. Ohne Absturz genauso: Scheiterte die Unterschrift, war schon
+  #       alles weg (0 Notizen, 0 Waisen, 0 Pakete) und der `catch` schrieb nur in
+  #       die Konsole. Bei einem schluessel-gebundenen Konto ist das kein
+  #       Randfall, sondern ein Fingerabdruck-Dialog, den man wegdrueckt.
+  #       Behoben durch UMDREHEN: einsammeln -> unterschreiben -> raeumen ->
+  #       senden. Die Unterschrift haengt an nichts, was das Raeumen aendert;
+  #       scheitert sie, ist NICHTS angefasst und die gehaltenen Notizen bleiben
+  #       ganz gewoehnlich zustellbar (das Kind nimmt sie ueber `wasEverVerwalter`
+  #       auch nach dem Loesen an). Raeumen und Senden liegen danach ohne `await`
+  #       nebeneinander — das Fenster gibt es nicht mehr.
+  #       Gegenprobe gemessen: das Raeumen wieder vor die Unterschrift gezogen ->
+  #       GENAU diese zwei Faelle rot.
   #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling ->
-  #       ~17 s frei gemessen; laeuft parallel das ganze Gate, bis ~22 s.
+  #       ~18 s frei gemessen; laeuft parallel das ganze Gate, bis ~22 s.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service

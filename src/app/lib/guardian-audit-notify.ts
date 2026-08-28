@@ -676,34 +676,57 @@ export async function farewellAuditAndClear(
     for (const w of readOrphans()) if (waisenPassenZu(w, person)) w.entries.forEach(merke);
   }
 
-  // Räumen — genau das, was der Aufrufer bisher selbst tat.
-  clearGuardianDeliveriesForChild(childDeviceId);
-  // Die Waisen dieses Kindes sind hiermit abgegolten: Entweder reisen sie gleich
-  // mit, oder es gibt kein Ziel mehr, an das sie je gehen könnten.
-  if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
+  // Nichts zuzustellen: dann bleibt nur der alte 483h-Auftrag — räumen.
+  const raeumen = (): void => {
+    clearGuardianDeliveriesForChild(childDeviceId);
+    if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
+  };
+  if (!eintraege.length || !ziele.length) {
+    raeumen();
+    return;
+  }
 
-  if (!eintraege.length || !ziele.length) return;
-
-  // ── ab hier async: EINE Unterschrift für die ganze Liste ───────────────────
+  // ── UNTERSCHREIBEN, BEVOR GERÄUMT WIRD (1375aj) ───────────────────────────
+  //
+  // Das ist der ganze Kniff, und er war anfangs falsch herum. Vorher lag das
+  // Räumen VOR dem `await`: Zwischen „geräumt" und „gesendet" existierten die
+  // Einträge nur noch in einer lokalen Variablen. Ein Absturz, ein Schließen der
+  // App oder ein Neuladen in diesem Fenster nahm beides mit — und es gibt keinen
+  // Merker, aus dem ein nächster Anlauf sie holen könnte. Schlimmer noch ohne
+  // Absturz: Scheiterte die Unterschrift, war schon alles weg und der `catch`
+  // schrieb nur eine Zeile in die Konsole (**P16** gerissen, und der Rückhalt aus
+  // 1375aa gleich mit).
+  //
+  // Die Unterschrift hängt an nichts, was das Räumen ändert — sie geht über die
+  // bereits eingesammelte Liste. Also erst unterschreiben: Scheitert es, ist
+  // NICHTS angefasst, alles liegt wie vorher. Die gehaltenen Notizen bleiben
+  // dabei ganz gewöhnlich zustellbar (das Kind nimmt sie über `wasEverVerwalter`
+  // auch nach dem Lösen noch an).
+  let signature: string;
   try {
-    const signature = await signData(
+    signature = await signData(
       signer,
       guardianAuditRebindSignedData(childDeviceId, identity.deviceId, guardianAuditRebindListe(eintraege)),
     );
-    for (const ziel of ziele) {
-      sendGuardianDelivery(ziel, `audit-rebind:${ziel}`, {
-        type: "guardian_audit_rebind",
-        child_id: ziel,
-        guardian_id: identity.deviceId,
-        entries: eintraege,
-        signature,
-        guardian_public_key_jwk: identity.publicKeyJwk,
-      });
-    }
   } catch (err) {
     // Die Verknüpfung ist so oder so gelöst — ein misslungener Abschied darf das
-    // nicht aufhalten. Gemeldet wird er trotzdem.
-    console.error("[1375af] Abschieds-Zustellung des Verlaufs fehlgeschlagen:", err);
+    // nicht aufhalten. Aber er darf auch nichts wegnehmen.
+    console.error("[1375aj] Abschied nicht unterschrieben — nichts geräumt:", err);
+    return;
+  }
+
+  // Ab hier ohne `await`: Räumen und Senden liegen direkt nebeneinander, das
+  // Fenster zwischen beidem gibt es nicht mehr.
+  raeumen();
+  for (const ziel of ziele) {
+    sendGuardianDelivery(ziel, `audit-rebind:${ziel}`, {
+      type: "guardian_audit_rebind",
+      child_id: ziel,
+      guardian_id: identity.deviceId,
+      entries: eintraege,
+      signature,
+      guardian_public_key_jwk: identity.publicKeyJwk,
+    });
   }
 }
 
