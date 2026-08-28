@@ -30,6 +30,13 @@
 //      (`klassifiziereIssue`, dritter Zweig). Alle drei tragen freien Text.
 //   5. DER ECHTE TEXT BLEIBT HEIL. Ein Schnitt, der die Nachricht des Menschen
 //      beschädigt, wäre die falsche Antwort — der Support liest, was er schrieb.
+//   6c. UND EINE AL-ID MIT ZEICHEN KOMMT DURCH (1342em). Seit ein Gutschein
+//       `AL-ST26-München` tragen darf, muss `sanitizeSupportAlId` auch die
+//       durchlassen — sonst derselbe stille Ausfall. Geprüft wird, was WIR
+//       anhängen; dass die KZ-Regel sie heute noch nicht liest, steht bei 10b.
+//   6b. UND EINE AL-ID MIT BINDESTRICH KOMMT DURCH (1342dx). Seit ein Gutschein
+//      `AL-ST26-7` vergeben darf, muss `sanitizeSupportAlId` sie kennen — sonst
+//      geht das Anliegen still ohne Marker raus (derselbe Fehler wie 1042a).
 //   6. UND UNSER EIGENER FUSS ÜBERLEBT. Wird zu großzügig geschnitten, verliert
 //      das Anliegen `al-user` und `al-id` — dann trennt die KZ Nutzer- und
 //      Team-Beiträge nicht mehr und ordnet gar nichts mehr zu. Beide Richtungen
@@ -555,6 +562,59 @@ const gruender = await erzeugeIdentitaet();
   check(status === 400 && json?.error === 'missing_fields',
     'ein Impressum-Name aus nichts als einem Marker wird abgewiesen');
   check(angelegt.length === vorher, 'und es entsteht kein Antrag daraus');
+}
+
+// ── 10. Eine AL-ID MIT Bindestrich kommt als Marker an (1342dx) ────────────
+// Ein Gutschein darf seither Bindestriche im Kern tragen (`AL-ST26-7`). Der
+// Marker geht nur mit, was `sanitizeSupportAlId` durchlässt — fällt die neue
+// Form dort durch, läuft genau der Fehler von 1042a noch einmal ab: das
+// Anliegen geht STILL ohne Marker raus, die KZ ordnet es keinem Profil mehr zu
+// und legt es bei Aras statt beim CEO ab. Still heißt: niemand merkt es.
+{
+  const MIT_STRICH = 'AL-ST26-7';
+  const { status } = await post('/support', {
+    message: 'Der Anruf bricht ab.', version: '1.2.3', platform: 'android', locale: 'de', al_id: MIT_STRICH,
+  });
+  check(status === 200, 'ein Anliegen mit Bindestrich-AL-ID wird angelegt');
+  check(alIdAus(angelegt.at(-1).body) === MIT_STRICH,
+    'und die KZ liest genau diese AL-ID heraus — der Marker geht mit');
+  // Gegenprobe: der Deckel steht weiter. Eine unmögliche Form fällt still weg,
+  // und das ist hier richtig — das Anliegen soll trotzdem ankommen (kein
+  // Hard-Fail), nur eben ohne Zuordnung.
+  await post('/support', {
+    message: 'Noch etwas.', version: '1.2.3', platform: 'android', locale: 'de', al_id: 'AL--7',
+  });
+  check(alIdAus(angelegt.at(-1).body) === null,
+    'eine unmögliche Form (zwei Bindestriche) trägt keinen Marker');
+}
+
+// ── 10b. Eine AL-ID MIT Zeichen kommt als Marker an (1342em) ───────────────
+// Dasselbe noch einmal für `AL-ST26-München`: seit 1342em darf ein Gutschein
+// europäische Zeichen tragen, und `sanitizeSupportAlId` muss sie durchlassen —
+// sonst wieder der stille Ausfall von 1042a.
+//
+// GEPRÜFT WIRD HIER NUR UNSERE SEITE, und das mit Absicht. Die KZ-Regel oben
+// (`AL_ID_RE`, wörtlich aus `kz/server/forgejoPoller.ts`) liest den Marker mit
+// `[A-Za-z0-9_-]+` — gemessen am 28.08.2026: bei `AL-ST26-München` liefert sie
+// `null`, bei `AL-ST26-7` die ID. Das Anliegen käme also an, würde aber keinem
+// Profil zugeordnet. Diese Lücke liegt in der KZ, nicht in der App; sie ist als
+// eigener Schritt weitergegeben. Wird sie dort geschlossen, ändert sich an
+// diesem Test nichts — er misst, was WIR anhängen.
+{
+  const MIT_ZEICHEN = 'AL-ST26-München';
+  const { status } = await post('/support', {
+    message: 'Die Kachel lädt nicht.', version: '1.2.3', platform: 'android', locale: 'de', al_id: MIT_ZEICHEN,
+  });
+  check(status === 200, 'ein Anliegen mit Zeichen-AL-ID wird angelegt');
+  check(angelegt.at(-1).body.includes(`<!-- al-id:${MIT_ZEICHEN} -->`),
+    'und der Marker trägt die AL-ID vollständig, mit dem Zeichen');
+  // Gegenprobe: der Deckel steht weiter. Kyrillisch fällt still weg — es ist
+  // keine mögliche AL-ID, also ist auch der Marker keiner.
+  await post('/support', {
+    message: 'Noch etwas.', version: '1.2.3', platform: 'android', locale: 'de', al_id: 'AL-\u0410REGO',
+  });
+  check(!/<!--\s*al-id:/i.test(angelegt.at(-1).body),
+    'eine kyrillische AL-ID trägt keinen Marker');
 }
 
 forgejo.close();

@@ -128,6 +128,39 @@ ok(normalizeSpaceAlId("AL-H-" + "X".repeat(33)) === null,
   "über 32 Zeichen Kern → ab (ohne Deckel schöbe ein Absender beliebig lange Zeichenketten in den Speicher jedes Mitglieds)");
 ok(normalizeSpaceAlId("AL-H-BÖSE|X") === null, "Sonderzeichen → ab");
 ok(normalizeSpaceAlId(42) === null, "Zahl statt Zeichenkette → ab");
+// 1342dx: Ein Gutschein darf Bindestriche im Kern mitbringen (`AL-ST26-7`).
+// Fielen die hier durch, wäre ihr Besitzer halb unsichtbar: sein geteiltes
+// Profil käme beim Kontakt ohne Kennung an und sein Haus-Nachweis ließe sich
+// nicht mehr beglaubigen — beide hängen an genau dieser einen Prüfung.
+ok(normalizeSpaceAlId("AL-ST26-7") === "AL-ST26-7", "Bindestrich im Kern → durch (Gutschein-AL-ID, 1342dx)");
+ok(normalizeSpaceAlId("AL-H-ST26-7") === "AL-H-ST26-7", "und bei einer Haus-Kennung genauso");
+ok(normalizeSpaceAlId("AL--7") === null, "zwei Bindestriche hintereinander → ab");
+ok(normalizeSpaceAlId("AL-7-") === null, "Bindestrich am Ende → ab");
+ok(normalizeSpaceAlId("AL-") === null, "Bindestrich ohne Kern → ab");
+// Der Deckel bleibt der eigentliche Zweck und zählt den Kern MIT Bindestrichen.
+ok(normalizeSpaceAlId("AL-" + "A-".repeat(16) + "A") === null,
+  "über 32 Zeichen Kern → ab, auch wenn die Länge aus Bindestrichen kommt");
+// 1342em: Und dasselbe für die europäischen Zeichen (`AL-ST26-München`) —
+// dieselbe halbe Unsichtbarkeit, wenn sie hier durchfielen.
+ok(normalizeSpaceAlId("AL-ST26-München") === "AL-ST26-München",
+  "Zeichen im Kern → durch (Gutschein-AL-ID, 1342em)");
+ok(normalizeSpaceAlId("AL-H-Škoda") === "AL-H-Škoda", "und bei einer Haus-Kennung genauso");
+ok(normalizeSpaceAlId("AL-Straße") === "AL-Straße", "auch ein ß");
+// Zusammengesetzt geschrieben: ein zerlegtes `Ü` (`U` + zwei Punkte) muss
+// hereinkommen und danach EIN Zeichen sein — sonst käme dieselbe Kennung in zwei
+// Schreibweisen im Speicher an und sähe wie zwei verschiedene aus.
+ok(normalizeSpaceAlId("AL-M" + "U\u0308" + "NCHEN") === "AL-MÜNCHEN",
+  "zerlegtes Ü wird zusammengesetzt");
+// Die harte Grenze: nur die lateinische Schrift. Das kyrillische `А` ist vom
+// lateinischen nicht zu unterscheiden — käme es durch, sähe eine fremde Kennung
+// im Speicher jedes Mitglieds aus wie unsere.
+ok(normalizeSpaceAlId("AL-\u0410REGO") === null, "kyrillisches А → ab");
+ok(normalizeSpaceAlId("AL-\u0391REGO") === null, "griechisches Α → ab");
+ok(normalizeSpaceAlId("AL-\u4E2D\u6587") === null, "chinesisch → ab");
+// Der Deckel zählt die Zeichen einzeln, nicht ihre Bytes.
+ok(normalizeSpaceAlId("AL-" + "Ü".repeat(32)) === "AL-" + "Ü".repeat(32),
+  "32 Zeichen mit Zeichen → durch");
+ok(normalizeSpaceAlId("AL-" + "Ü".repeat(33)) === null, "33 → ab");
 
 // ── 3) Gründer-Nachweis ──────────────────────────────────────────────────────
 console.log("\n── Nachweis ──");

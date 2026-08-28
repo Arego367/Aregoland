@@ -45,10 +45,16 @@
  * (`assertKeineDoppeltenWoerter`), weil sonst die Reihenfolge entschiede, welcher
  * Eintrag gilt.
  *
- * Umlaute und Sonderzeichen kennt eine AL-ID nicht. Deutsch wird umschrieben
- * (MUENCHEN, ZUERICH, GLUECK), alles andere verliert seine Zeichen (Č→C, ě→E);
- * nicht-lateinische Schriften stehen umgeschrieben da, wie in der
- * Schimpfwort-Liste.
+ * Hier drin stehen keine Zeichen. Deutsch wird umschrieben (MUENCHEN, ZUERICH,
+ * GLUECK), alles andere verliert seine Zeichen (Č→C, ě→E); nicht-lateinische
+ * Schriften stehen umgeschrieben da, wie in der Schimpfwort-Liste.
+ *
+ * 1342em: Eine AL-ID kann seither sehr wohl Zeichen tragen (`AL-ST26-München`) —
+ * an dieser Liste ändert das nichts, denn beide Umschriften werden abgedeckt.
+ * Gefragt wird gegen zwei Formen der AL-ID (`alIdCoreForms`): `MÜNCHEN` gefaltet
+ * ist `MUNCHEN` und trifft die zeichenlose Schreibweise, ausgeschrieben ist es
+ * `MUENCHEN` und trifft die deutsche. Wer hier ein Wort einträgt, schreibt es
+ * also weiter ohne Zeichen — in DER Umschrift, in der man es sucht.
  */
 
 // ── 1100h: unsere eigenen Namen, Orte, Länder ──────────────────────────────

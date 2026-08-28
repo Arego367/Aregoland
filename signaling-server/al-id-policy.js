@@ -15,6 +15,152 @@
  * im Deploy).
  */
 
+// ── Die europäischen Buchstaben mit Zeichen (1342em) ────────────────────────
+//
+// Seit ein Gutschein `AL-ST26-MÜNCHEN` tragen darf (normalizeVoucherAlId),
+// stehen Buchstaben mit Zeichen in einer AL-ID. Für die Faltung sind sie ihr
+// Grundbuchstabe — `Ü` wie `U`, `É` wie `E`, `Ş` wie `S` —, und zwar aus
+// demselben Grund wie `O` wie `0`: sonst wäre jedes Zeichen der Weg an beiden
+// Sperrlisten vorbei, und `AL-MÜNCHEN` und `AL-MUNCHEN` wären zwei Nummern, die
+// jeder Mensch gleich vorliest.
+//
+// EIN Zeichen bleibt EIN Zeichen, auch wo die Umschrift zwei hätte. `ß`→`SS`
+// wäre naheliegend und falsch: die LÄNGE des Kerns entscheidet, in welchen
+// Vorrat eine AL-ID fällt — unter fünf Zeichen vergibt nur ein Gutschein
+// (AL_ID_WISH_MIN_LEN). Eine Faltung, die verlängert, schöbe eine Nummer
+// zwischen den Vorräten hin und her. Darum `ß`→`S`, `Æ`→`A`, `Œ`→`O`. Was dabei
+// an Sperrwirkung verlorenginge, holt die zweite Form in `alIdCoreForms`
+// zurück — dort darf sie verlängern, weil dort nur verglichen wird.
+//
+// NICHT dabei: Kyrillisch, Griechisch, jede nicht-lateinische Schrift. Das
+// kyrillische `А` ist vom lateinischen `A` nicht zu unterscheiden; wer damit
+// `AL-АREGO` anlegen könnte, sähe aus wie wir, und niemand sähe es am
+// Bildschirm. Bei `O`/`0` ist genau das der Grund zu FALTEN — hier ginge das
+// nicht: man müsste eine ganze Schrift auf eine andere falten und nähme damit
+// jedem russischen oder griechischen Wort seine eigene Nummer. Es bleibt nur,
+// sie gar nicht erst hereinzulassen (normalizeVoucherAlId).
+//
+// Der Satz deckt die lebenden Schreibweisen Europas ab — EU, Nachbarn,
+// Türkisch. Kein Zeichen ist dabei, dessen Grundbuchstabe geraten wäre: `Þ`
+// (Isländisch) hieße „TH" und `Ð` „D" oder „DH", je nachdem — beide bleiben
+// draußen, statt sich eine Antwort auszudenken.
+//
+// Aufgeschrieben je Grundbuchstabe und nur in GROSS; die Kleinbuchstaben
+// entstehen daraus, damit sich niemand beim Abtippen vertut. Wo die
+// Kleinschreibung nicht EIN Zeichen bleibt, steht sie ausdrücklich dabei — bei
+// `İ` ist sie `i` mit angehängtem Punkt, also zwei Zeichen; die türkische
+// punktlose Kleinschreibung `ı` steht deshalb einzeln unten.
+const AL_ID_LATIN_GROSS = {
+  A: 'ÀÁÂÃÄÅĀĂĄÆ',
+  C: 'ÇĆČĊ',
+  D: 'ĎĐ',
+  E: 'ÈÉÊËĒĖĘĚ',
+  G: 'ĞĠĢ',
+  H: 'Ħ',
+  I: 'ÌÍÎÏĪĮİ',
+  K: 'Ķ',
+  L: 'ĹĻĽŁ',
+  N: 'ÑŃŅŇ',
+  O: 'ÒÓÔÕÖØŌŐŒ',
+  R: 'ŔŘ',
+  S: 'ŚŠŞȘßẞ',
+  T: 'ŤŢȚ',
+  U: 'ÙÚÛÜŪŮŰŲ',
+  Y: 'ÝŸ',
+  Z: 'ŹŻŽ',
+};
+
+// Zeichen → Grundbuchstabe, beide Schreibungen. Die Reihenfolge ist die, in der
+// auch der SQL-Ausdruck ersetzt: sie ist gleichgültig (kein Grundbuchstabe steht
+// links von einem Paar), aber beide Seiten müssen dieselbe nehmen.
+const AL_ID_LATIN_PAARE = (() => {
+  const paare = [];
+  const gesehen = new Set();
+  const nimm = (ch, grund) => {
+    if (gesehen.has(ch)) return;
+    gesehen.add(ch);
+    paare.push([ch, grund]);
+  };
+  for (const [grund, zeichen] of Object.entries(AL_ID_LATIN_GROSS)) {
+    for (const ch of zeichen) {
+      nimm(ch, grund);
+      const klein = ch.toLowerCase();
+      // Nur, wenn die Kleinschreibung EIN Zeichen bleibt. Sonst liefe die
+      // Faltung auseinander: JS kennt die Sonderfälle, SQLite nicht.
+      if (klein.length === 1 && klein !== ch) nimm(klein, grund);
+    }
+  }
+  // Türkisches punktloses `ı`: Kleinbuchstabe zu `I`, nicht zu `İ` — deshalb
+  // fällt es oben nicht ab. JS würde es beim Großschreiben ohnehin zu `I`
+  // machen, SQLite nicht; ohne diese Zeile liefen die beiden auseinander.
+  nimm('ı', 'I');
+  return paare;
+})();
+
+/**
+ * Jedes Zeichen, das über A–Z und 0–9 hinaus in einen Gutschein-Kern darf — in
+ * einer Zeichenkette, groß und klein gemischt, in Tabellen-Reihenfolge.
+ *
+ * Nach außen gegeben, damit der Regressionstest über ALLE davon laufen kann
+ * statt über eine abgetippte Auswahl: die eine Frage, die hier wehtut, lautet
+ * „faltet SQL dieses Zeichen wie JS?", und sie muss für jedes gestellt werden,
+ * auch für eines, das morgen dazukommt.
+ */
+export const AL_ID_LATIN_ZEICHEN = AL_ID_LATIN_PAARE.map(([ch]) => ch).join('');
+
+const AL_ID_LATIN_KARTE = Object.fromEntries(AL_ID_LATIN_PAARE);
+const AL_ID_LATIN_RE = new RegExp(`[${AL_ID_LATIN_PAARE.map(([ch]) => ch).join('')}]`, 'g');
+
+/**
+ * Jedes europäische Zeichen auf seinen Grundbuchstaben, in GROSS. Alles andere
+ * bleibt, wie es ist — auch die Groß-/Kleinschreibung.
+ *
+ * Muss VOR jedem `toUpperCase()` laufen, nicht danach. Grund ist `ß`: JS macht
+ * daraus beim Großschreiben `SS`, also zwei Zeichen — und damit wäre die Länge
+ * verschoben, gegen die ausdrückliche Regel oben. Wer diese Reihenfolge
+ * umdreht, merkt es an nichts außer an einer AL-ID, die plötzlich in einen
+ * anderen Vorrat fällt.
+ */
+function foldAlIdLatin(s) {
+  return String(s ?? '').replace(AL_ID_LATIN_RE, (ch) => AL_ID_LATIN_KARTE[ch]);
+}
+
+// ── Die AUSGESCHRIEBENE Form (1342em) ───────────────────────────────────────
+//
+// Was die Faltung zusammenzieht, schreibt diese Tabelle aus: `Ü`→`UE`,
+// `ß`→`SS`, `Ø`→`OE`. Nicht für die Vergabe — dort bleibt ein Zeichen ein
+// Zeichen —, sondern als ZWEITE Form, gegen die verglichen wird
+// (`alIdCoreForms`).
+//
+// Ohne sie hätte die Faltung ein Loch in Liste 1 gerissen, und zwar ein
+// nachweisbares: `*SCHEISS*` steht dort mit zwei S. `AL-SCHEIß` faltet zu
+// `SCHE1S` und liefe vorbei; ausgeschrieben heißt es `SCHEISS` und fällt.
+// Dasselbe bei `*PISS*`, `*PUSSY*`, `*FAEN*` und `*JAEVLA*` (norwegisch, mit
+// `Æ`) — und bei `*BRANDVAESEN*` und `*HJAELP*`, die zur Notfall-Hilfe gehören
+// und damit unter R3 fallen.
+//
+// Und sie schließt dieselbe Lücke im Vorrat: die Wortliste schreibt Deutsches
+// um (`MUENCHEN`, `ZUERICH`, `KOELN`) und lässt bei allem anderen die Zeichen
+// weg (`Č`→`C`). `MÜNCHEN` faltet zu `MUNCHEN` und stünde nirgends; die
+// ausgeschriebene Form trifft `MUENCHEN`.
+//
+// Verlängern darf sie, weil hier nur VERGLICHEN wird — keine dieser Formen wird
+// je gespeichert, keine entscheidet über einen Vorrat.
+const AL_ID_UMSCHRIFT_GROSS = {
+  'Ä': 'AE', 'Ö': 'OE', 'Ü': 'UE', 'ß': 'SS', 'ẞ': 'SS',
+  'Æ': 'AE', 'Ø': 'OE', 'Å': 'AA', 'Œ': 'OE',
+};
+const AL_ID_UMSCHRIFT = (() => {
+  const karte = {};
+  for (const [ch, aus] of Object.entries(AL_ID_UMSCHRIFT_GROSS)) {
+    karte[ch] = aus;
+    const klein = ch.toLowerCase();
+    if (klein.length === 1) karte[klein] = aus;
+  }
+  return karte;
+})();
+const AL_ID_UMSCHRIFT_RE = new RegExp(`[${Object.keys(AL_ID_UMSCHRIFT).join('')}]`, 'g');
+
 // ── Die vereinheitlichte Form ───────────────────────────────────────────────
 //
 // Alles auf Großbuchstaben, `O` zählt wie `0`, `I` und `L` wie `1`.
@@ -33,7 +179,12 @@
 // gibt nie ein U aus), kennt aber keine Lese-Regel dafür — und bei einem Wunsch
 // ist U ein ganz normaler Buchstabe.
 export function canonAlId(alId) {
-  return String(alId ?? '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
+  // Reihenfolge: erst die europäischen Zeichen auf ihren Grundbuchstaben (dort
+  // steht, warum das VOR dem Großschreiben passieren muss), dann groß, dann die
+  // Crockford-Lese-Regel. Sie greift danach auch für die neuen Zeichen — `Ö`
+  // wird `O` und damit `0`, `Į` wird `I` und damit `1`. Genau das muss sie:
+  // sonst hätte `AL-AREGØ` neben `AL-AREG0` bestehen können.
+  return foldAlIdLatin(alId).toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
 }
 
 // Dieselbe Faltung als SQL-Ausdruck — für die Frage „ist diese AL-ID belegt?",
@@ -42,18 +193,122 @@ export function canonAlId(alId) {
 // damit sie nicht auseinanderlaufen; ein Unterschied zwischen JS und SQL würde
 // als doppelt vergebene AL-ID enden. Die Reihenfolge muss zu canonAlId passen:
 // erst UPPER, dann O→0, dann I/L→1.
-export const alIdCanonSql = (col) =>
-  `REPLACE(REPLACE(REPLACE(UPPER(${col}),'O','0'),'I','1'),'L','1')`;
+//
+// 1342em: Die europäischen Zeichen stehen hier je ZWEIMAL, groß und klein. Das
+// ist kein Versehen, sondern der Unterschied zwischen den beiden Sprachen:
+// SQLites `upper()` kennt nur A–Z, `upper('ü')` bleibt `ü`. Verließe sich die
+// Faltung wie in JS auf das Großschreiben, sähe SQL bei jedem klein
+// geschriebenen Zeichen etwas anderes als JS — und das ist genau der Fall, für
+// den hier „doppelt vergebene AL-ID" steht.
+//
+// Der Ausdruck wird gebaut, nicht getippt: er kommt aus derselben Tabelle wie
+// die JS-Faltung, kann also gar nicht von ihr abweichen. Gemerkt wird er je
+// Spaltenname, weil er im heißen Pfad steht („ist diese AL-ID belegt?") und
+// jedes Bauen sonst gut 150 Zeichenketten aneinanderhängt.
+const AL_ID_CANON_SQL_CACHE = new Map();
+export const alIdCanonSql = (col) => {
+  const key = String(col);
+  let sql = AL_ID_CANON_SQL_CACHE.get(key);
+  if (sql === undefined) {
+    let inner = key;
+    for (const [ch, grund] of AL_ID_LATIN_PAARE) inner = `REPLACE(${inner},'${ch}','${grund}')`;
+    sql = `REPLACE(REPLACE(REPLACE(UPPER(${inner}),'O','0'),'I','1'),'L','1')`;
+    AL_ID_CANON_SQL_CACHE.set(key, sql);
+  }
+  return sql;
+};
 
 // Der Kern einer AL-ID ohne Präfix: "AL-10000" → "10000", "AL-H-42" → "42".
 // Gegen die Listen wird nur der Kern geprüft, nie das Präfix — sonst träfe ein
 // Muster quer über die Präfix-Grenze (das "AL-" wird zu "A1-") und ein Eintrag
 // wie `AL` legte die ganze Vergabe lahm.
+//
+// Gefaltet wird schon hier und nicht erst danach — `foldAlIdLatin` muss vor dem
+// `toUpperCase()` laufen, sonst würde aus `ß` zuerst `SS` und der Kern wäre ein
+// Zeichen länger als die AL-ID, die ihn trägt (siehe dort).
 export function alIdCore(alId) {
-  const s = String(alId ?? '').trim().toUpperCase();
+  const s = foldAlIdLatin(String(alId ?? '').trim()).toUpperCase();
   if (s.startsWith('AL-H-')) return s.slice(5);
   if (s.startsWith('AL-')) return s.slice(3);
   return s;
+}
+
+// ── Die Formen, gegen die gefragt wird (1342dx, 1342em) ─────────────────────
+//
+// Seit ein Gutschein Bindestriche mitbringen darf (`AL-ST26-7`, siehe
+// normalizeVoucherAlId), reicht der Kern allein nicht mehr. Für die Faltung ist
+// `-` ein ganz gewöhnliches Zeichen: `*FUCK*` trifft `AL-FUCK`, aber nicht
+// `AL-FU-CK`. Ein Bindestrich wäre damit die Umgehung für ausgerechnet die
+// Liste, die nie umgangen werden darf — und zwar an beiden Toren, denn Anlegen
+// und Einlösen stellen dieselbe Frage.
+//
+// Gefragt wird darum gegen ZWEI Formen: die geschriebene und dieselbe ohne
+// Bindestriche. Ein Treffer in einer von beiden ist ein Treffer.
+//
+// Warum nicht stattdessen `canonAlId` die Bindestriche wegwerfen lassen: dieselbe
+// Faltung entscheidet, ob eine AL-ID noch FREI ist (isAlIdTaken). `AL-ST26-7` und
+// `AL-ST267` wären dann DIESELBE Nummer — jede Kampagnen-ID nähme einer
+// gewöhnlichen ihren Platz weg. Das ist genau die Verschmelzung, gegen die oben
+// bei canonAlId steht, dass nicht weiter gefaltet wird.
+//
+// Und warum nicht umgekehrt AM Bindestrich TEILEN, wie es die Haus-Adresse tut
+// (slugWordBlock)? Weil dort das Gegenteil richtig ist: ein Slug ist Sprache, und
+// `nord-ickenhausen` trüge zusammengezogen ein gefaltetes `D1CK`. Eine AL-ID ist
+// eine kurze Maschinen-Nummer, und dort ist die Liste bewusst lieber zu breit als
+// zu schmal (`PEACOCK` enthält `COCK` — „ist gewollt"). Ein zu Unrecht
+// abgelehnter Gutschein ist ein Satz an Aras, eine durchgerutschte Beleidigung
+// nicht.
+//
+// Seit 1342em kommt eine DRITTE Frage dazu, aus demselben Grund und mit
+// derselben Bauart: die AUSGESCHRIEBENE Form (`AL-SCHEIß` → `SCHEISS`,
+// `AL-MÜNCHEN` → `MUENCHEN`). Die Faltung zieht `ß` auf ein `S` zusammen, weil
+// sie die Länge nicht verschieben darf — und genau dadurch liefe `AL-SCHEIß` an
+// `*SCHEISS*` vorbei. Was die Faltung zusammenzieht, schreibt diese Form wieder
+// aus; die Tabelle dazu und die belegten Fälle stehen bei `AL_ID_UMSCHRIFT`.
+//
+// Gefragt wird also gegen bis zu vier Formen: gefaltet und ausgeschrieben, jede
+// mit und ohne Bindestriche. Ein Treffer in einer davon ist ein Treffer.
+//
+// Für jede AL-ID OHNE Bindestrich und ohne Zeichen sind alle Formen dieselbe —
+// also für alles, was der Zähler ausgibt, für jeden Wunsch (dort bleiben beide
+// verboten) und für jedes Haus. Dort ändert sich nichts.
+//
+// ── Was dieser Umbau NICHT tut, und das muss man wissen ─────────────────────
+//
+// Er löst KEINEN Nachlauf über den Bestand aus. Der Zwangstausch (2.1.19) läuft
+// nur über Muster, die seit seinem letzten Lauf NEU in die Listen gekommen sind
+// (`al_id_sweep_state`); hier kommt kein Muster dazu, es ändert sich nur, WIE
+// verglichen wird. Eine schon vergebene AL-ID, die erst durch eine weitere Form
+// trifft, würde also nicht angefasst.
+//
+// Das geht auf, weil es zum Zeitpunkt dieser Änderung KEINE vergebene AL-ID mit
+// Bindestrich oder Zeichen im Kern gibt — alle drei Wege dorthin haben beides
+// bis hierher abgelehnt: der Zähler (Crockford-Base32, weder `-` noch `Ü` im
+// Alphabet), der Wunsch (`normalizeWishAlId`, `[A-Z0-9]`) und die Haus-Vergabe
+// von Hand (`space-al-id.mjs`, `/^AL-H-([A-Za-z0-9]+)$/`). Der Bestand ist damit
+// beweisbar frei von beidem, und für ihn ändern die weiteren Formen nichts.
+//
+// ACHTUNG, ab hier gilt dieser Satz nicht mehr für die Zukunft: von 1342em an
+// KANN eine vergebene AL-ID Zeichen tragen. Wer diese Funktion je WEITER macht
+// (mehr Formen, andere Zerlegung), kann damit Nummern treffen, die längst
+// jemandem gehören — und der Nachlauf sieht sie trotzdem nicht. Dann gehört ein
+// Lauf über den Bestand dazu, nicht nur die neue Form.
+function alIdCoreForms(alId) {
+  const roh = String(alId ?? '');
+  const formen = new Set();
+  const nimm = (s) => {
+    const core = canonAlId(alIdCore(s));
+    if (!core) return;
+    formen.add(core);
+    const ohneStrich = core.replace(/-/g, '');
+    if (ohneStrich) formen.add(ohneStrich);
+  };
+  nimm(roh);
+  // Ausgeschrieben wird auf der ROHEN AL-ID, vor jeder Faltung — danach ist das
+  // `ß` längst ein `S` und es gäbe nichts mehr auszuschreiben.
+  const ausgeschrieben = roh.replace(AL_ID_UMSCHRIFT_RE, (ch) => AL_ID_UMSCHRIFT[ch]);
+  if (ausgeschrieben !== roh) nimm(ausgeschrieben);
+  return [...formen];
 }
 
 import { AL_ID_VORRAT_WORDS } from './al-id-reserved-vorrat.js';
@@ -163,6 +418,16 @@ const AL_ID_PATTERN_MIN_LEN = 4;
  */
 export function compileAlIdPattern(raw, listName = 'Liste') {
   const roh = String(raw ?? '').trim();
+  // 1342em: Ein LISTEN-Eintrag trägt keine Zeichen, auch wenn eine AL-ID seither
+  // welche tragen darf. Gefaltet würde `MÜNCHEN` still zu `MUNCHEN` — und träfe
+  // dann `AL-MÜNCHEN`, aber nicht `AL-MUENCHEN`, was der Eintragende fast sicher
+  // mitgemeint hat. Lieber hier abbrechen und sagen, was zu tun ist: das Wort in
+  // DER Umschrift eintragen, in der man es sucht (`MUENCHEN`). Gegen die zweite,
+  // ausgeschriebene Form der AL-ID trifft es dann beide Schreibweisen
+  // (`alIdCoreForms`).
+  if (/[^\x20-\x7E]/.test(roh)) {
+    throw new Error(`al-id-policy: „${roh}" (${listName}) trägt ein Zeichen. Ein Eintrag steht ohne Zeichen da — deutsch umschrieben (MUENCHEN, ZUERICH), sonst ohne (Č→C)`);
+  }
   const pattern = canonAlId(roh);
   if (!/^[A-Z0-9*?]+$/.test(pattern)) {
     throw new Error(`al-id-policy: „${roh}" (${listName}) enthält Zeichen, die weder in eine AL-ID noch in ein Muster gehören`);
@@ -858,10 +1123,10 @@ const BLOCKED_WORDS_CANON = BLOCKED_ENTRIES.map((e) => e.wordCanon);
  * verboten, nicht bloß reserviert (es soll auch von Hand nicht vergeben werden).
  */
 export function alIdWordBlock(alId) {
-  const core = canonAlId(alIdCore(alId));
-  if (!core) return null;
-  if (BLOCKED.any(core)) return 'blocked';
-  if (RESERVED.any(core)) return 'reserved';
+  const forms = alIdCoreForms(alId);
+  if (!forms.length) return null;
+  if (forms.some((f) => BLOCKED.any(f))) return 'blocked';
+  if (forms.some((f) => RESERVED.any(f))) return 'reserved';
   return null;
 }
 
@@ -1039,10 +1304,10 @@ export function alIdBlockedWordInfo(word) {
  * ein Schimpfwort in der ID, ändert das an dieser Antwort nichts.
  */
 export function alIdEmergencyReserved(alId) {
-  const core = canonAlId(alIdCore(alId));
-  if (!core) return null;
+  const forms = alIdCoreForms(alId);
+  if (!forms.length) return null;
   for (const e of RESERVED_R3) {
-    if (e.test(core)) return { word: e.word, note: e.note };
+    if (forms.some((f) => e.test(f))) return { word: e.word, note: e.note };
   }
   return null;
 }
@@ -1080,14 +1345,14 @@ export function alIdSwappingPatterns() {
  * dieselbe Rangfolge haben wie die Antwort auf „ob".
  */
 export function alIdSwapHit(alId, patterns = null) {
-  const core = canonAlId(alIdCore(alId));
-  if (!core) return null;
+  const forms = alIdCoreForms(alId);
+  if (!forms.length) return null;
   const gefragt = (e) => e.swaps && (!patterns || patterns.has(e.pattern));
   for (const e of BLOCKED_ENTRIES) {
-    if (gefragt(e) && e.test(core)) return { word: e.word, kind: 'blocked' };
+    if (gefragt(e) && forms.some((f) => e.test(f))) return { word: e.word, kind: 'blocked' };
   }
   for (const e of RESERVED_ENTRIES) {
-    if (gefragt(e) && e.test(core)) return { word: e.word, kind: 'reserved' };
+    if (gefragt(e) && forms.some((f) => e.test(f))) return { word: e.word, kind: 'reserved' };
   }
   return null;
 }
@@ -1132,6 +1397,16 @@ export const AL_ID_WISH_MAX_LEN = 32;
  * stehen — das ist die Schreibweise, die sich der Mensch ausgesucht hat.
  * Nicht gesäubert, sondern abgelehnt: wer `AL-MEIN-ID` tippt, soll erfahren,
  * dass der Bindestrich nicht geht, statt stillschweigend `AL-MEINID` zu bekommen.
+ *
+ * Der Bindestrich bleibt hier auch nach 1342dx verboten, und die europäischen
+ * Zeichen kommen mit 1342em ebenfalls nicht dazu. Dass ein GUTSCHEIN beides
+ * tragen darf (`AL-ST26-7`, `AL-ST26-MÜNCHEN`), ist kein Versehen, sondern die
+ * Trennlinie: so eine Nummer kommt von uns, und sie soll nicht dadurch wertlos
+ * werden, dass sich jeder selbst eine tippt (dieselbe Trennlinie wie bei der
+ * Fünf-Zeichen-Grenze und der reservierten Liste). Beim Zeichen kommt ein
+ * zweiter Grund dazu, der beim Bindestrich fehlt: eine gewünschte AL-ID muss
+ * jeder eingeben können, der sie hört — auf einer Tastatur ohne `Ü` ginge das
+ * nicht mehr.
  */
 export function normalizeWishAlId(raw) {
   let s = String(raw ?? '').trim().toUpperCase();
@@ -1188,7 +1463,7 @@ export function canonVoucherCode(raw) {
 /**
  * Prüft die AL-ID, die ein Gutschein tragen soll, und liefert sie in der Form, in
  * der sie gespeichert wird: `{ alId }` — oder `{ error }` mit `'invalid'`,
- * `'too_long'` oder `'blocked'`.
+ * `'house'`, `'too_long'` oder `'blocked'`.
  *
  * Anders als beim Wunsch (normalizeWishAlId) bleibt die Groß-/Kleinschreibung des
  * Kerns STEHEN: der Gutschein trägt die Schreibweise mit, in der die ID angezeigt
@@ -1208,12 +1483,77 @@ export function canonVoucherCode(raw) {
  * mitgibt: der Freibrief steht in der Datenbank (`al_id_exemptions`), und diese
  * Datei bleibt frei von Datenbank-Zugriff — sie ist Inhalt, kein Ablauf. Ohne
  * `exempt` gilt die Liste ungebrochen.
+ *
+ * ── Der Bindestrich IM Kern (1342dx) ──────────────────────────────────────
+ *
+ * `AL-ST26-7` geht. Nur hier, und nur weil der Gutschein von uns kommt: eine
+ * gewünschte AL-ID (`normalizeWishAlId`) lehnt den Bindestrich weiter ab, sonst
+ * gäbe sich jeder selbst eine Nummer, die nach Kampagne aussieht.
+ *
+ * Was ein Bindestrich NIE darf, und das ist hier die einzige harte Grenze: die
+ * AL-ID zu einer `AL-H-…` machen. Personen und Häuser ziehen aus DEMSELBEN
+ * Zähler (`al_id_counters`, je eine Zeile pro Art), und das `H-` ist das
+ * Einzige, was die beiden Räume trennt — `alIdCore` schneidet genau danach.
+ * Käme eine Person an `AL-H-PULA`, wäre sie von einem Haus nicht mehr zu
+ * unterscheiden. Ein `H-` am Anfang des Kerns fällt darum durch, egal wie
+ * geschrieben: `AL-h-x` sieht für `alIdCore` genauso aus wie `AL-H-X`.
+ *
+ * Der Rest ist Form, damit die Nummer vorlesbar und eindeutig bleibt: kein
+ * Bindestrich am Anfang oder Ende, keine zwei hintereinander. `AL--7` und
+ * `AL-7-` wären sonst Schreibweisen, die am Telefon niemand auseinanderhält.
+ *
+ * Die Länge zählt den Kern MIT Bindestrichen. Die Obergrenze ist dafür da, dass
+ * die Nummer in Profil, Kontaktliste und QR-Kachel passt — und dort zählt jedes
+ * Zeichen, das angezeigt wird.
+ *
+ * Dass die Schimpfwort-Liste den Bindestrich nicht als Schlupfloch bekommt,
+ * steht nicht hier, sondern bei `alIdCoreForms`: gefragt wird gegen die
+ * geschriebene Form UND gegen dieselbe ohne Bindestriche, `AL-FU-CK` fällt also.
+ *
+ * ── Die europäischen Zeichen (1342em) ─────────────────────────────────────
+ *
+ * `AL-ST26-MÜNCHEN` geht, und aus demselben Grund wie der Bindestrich: nur
+ * hier, weil der Gutschein von uns kommt. Ein Wunsch (`normalizeWishAlId`)
+ * bleibt bei `[A-Z0-9]` — eine ID, die sich jemand selbst wählt, muss jeder
+ * tippen können, auf jeder Tastatur.
+ *
+ * Erlaubt ist das lateinische Alphabet, wie es in Europa geschrieben wird; was
+ * genau, steht bei `AL_ID_LATIN_GROSS`. Kyrillisch und Griechisch bleiben
+ * draußen, und das ist die zweite harte Grenze neben `AL-H-`: das kyrillische
+ * `А` ist vom lateinischen nicht zu unterscheiden, `AL-АREGO` sähe aus wie wir.
+ *
+ * Beides — Zeichen und Sperrlisten — greift ineinander: gefaltet wird auf den
+ * Grundbuchstaben (`Ü`→`U`), damit kein Zeichen an den Listen vorbeiführt, und
+ * ausgeschrieben (`Ü`→`UE`) wird zusätzlich verglichen, damit die Faltung selbst
+ * keines aufmacht. Wer eines von beidem wegnimmt, macht ein Loch in Liste 1.
  */
+// Was in einem Gutschein-Kern stehen darf: Buchstaben, Ziffern und die
+// europäischen Zeichen (1342em) — dazwischen einzelne Bindestriche, nie am Rand,
+// nie zwei hintereinander. Das eine Muster sagt alles auf einmal. Der
+// Zeichensatz kommt aus derselben Tabelle wie die Faltung: was hereindarf, kann
+// damit gar nichts sein, wofür es keine Faltung gibt.
+const AL_ID_VOUCHER_ZEICHEN = `0-9A-Za-z${AL_ID_LATIN_PAARE.map(([ch]) => ch).join('')}`;
+const AL_ID_VOUCHER_FORM = new RegExp(`^[${AL_ID_VOUCHER_ZEICHEN}]+(-[${AL_ID_VOUCHER_ZEICHEN}]+)*$`);
+
 export function normalizeVoucherAlId(raw, { exempt = null } = {}) {
-  let s = String(raw ?? '').trim();
+  // Zusammengesetzt geschrieben ist dasselbe Zeichen: `Ü` kann als ein Zeichen
+  // kommen oder als `U` mit angehängten zwei Punkten. Beides soll gehen — und
+  // gespeichert wird nur die zusammengesetzte Form, denn die SQL-Faltung
+  // ersetzt genau dieses eine Zeichen. Läge `AL-MÜNCHEN` zerlegt in der
+  // Datenbank, sähe SQL etwas anderes als JS.
+  let s = String(raw ?? '').normalize('NFC').trim();
   if (/^AL-/i.test(s)) s = s.slice(3);
   if (!s) return { error: 'invalid' };
-  if (!/^[A-Za-z0-9]+$/.test(s)) return { error: 'invalid' };
+  if (!AL_ID_VOUCHER_FORM.test(s)) return { error: 'invalid' };
+  // Kein zweiter Haus-Raum. Eigener Fehler statt `invalid`, weil das keine
+  // Schlamperei beim Tippen ist, sondern ein Missverständnis darüber, was eine
+  // Personen-AL-ID sein kann — dafür braucht es einen eigenen Satz.
+  //
+  // Gefragt wird auf der GEFALTETEN Form, nicht auf der geschriebenen (1342em).
+  // `Ħ` faltet zu `H`; `AL-Ħ-PULA` sähe geschrieben harmlos aus und wäre nach
+  // der Faltung dieselbe Nummer wie das Haus `AL-H-PULA`. Genau die Verwechslung
+  // soll diese Zeile verhindern, also muss sie dort fragen, wo entschieden wird.
+  if (/^H-/.test(foldAlIdLatin(s).toUpperCase())) return { error: 'house' };
   if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
   const alId = 'AL-' + s;
   if (alIdWordBlock(alId) === 'blocked' && !(exempt && exempt(alId))) return { error: 'blocked' };

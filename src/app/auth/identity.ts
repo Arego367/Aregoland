@@ -577,14 +577,31 @@ const AL_ID_KEY = "aregoland_al_id";
 
 /**
  * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
- * (`signaling-server/server.js`, `normAlIdInput`): `AL-…` bzw. `AL-H-…` mit bis
- * zu 32 Zeichen Kern.
+ * (`signaling-server/server.js`, `sanitizeSupportAlId`): `AL-…` bzw. `AL-H-…`
+ * mit bis zu 32 Zeichen Kern.
  *
  * Der Deckel ist der eigentliche Zweck: eine AL-ID, die von außen kommt (P2P im
  * Haus-Sync, im geteilten Profil eines Kontakts), darf nicht als megabyte-lange
  * Zeichenkette in den Speicher oder in einen Signier-String rutschen.
+ *
+ * 1342dx: Der Kern darf Bindestriche tragen (`AL-ST26-7`) — ein Gutschein bringt
+ * sie seither mit. Ohne das fiele so eine AL-ID hier durch und wäre für den
+ * Besitzer halb unsichtbar: sein geteiltes Profil käme beim Kontakt ohne Kennung
+ * an, und sein Haus-Nachweis ließe sich nicht mehr beglaubigen. Erlaubt ist der
+ * Bindestrich nur einzeln und nur zwischen zwei Zeichen; der Vorausblick hält
+ * den Deckel bei 32 Zeichen, obwohl der Kern jetzt aus mehreren Stücken besteht.
+ *
+ * 1342em: Dazu die europäischen Buchstaben (`AL-ST26-München`) — dieselbe halbe
+ * Unsichtbarkeit, wenn sie hier fehlten. Geprüft wird über die SCHRIFT
+ * (`\p{Script=Latin}`) statt über eine abgetippte Zeichenliste: die stünde sonst
+ * hier und im Server und liefe irgendwann auseinander. Dadurch ist die Prüfung
+ * eine Spur weiter als das, was ein Gutschein annimmt, und das ist die richtige
+ * Richtung — sie entscheidet nicht, welche AL-ID es geben darf, sondern nur, ob
+ * ein Wert wie eine aussieht. Kyrillisch und Griechisch fallen weiter durch;
+ * genau dafür ist die Schrift das Kriterium.
  */
-const AL_ID_SHAPE = /^AL-(H-)?[0-9A-Za-z]{1,32}$/;
+const AL_ID_SHAPE =
+  /^AL-(H-)?(?=[0-9\p{Script=Latin}-]{1,32}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u;
 
 /**
  * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben, sonst
@@ -594,7 +611,8 @@ const AL_ID_SHAPE = /^AL-(H-)?[0-9A-Za-z]{1,32}$/;
  */
 export function normalizeAlId(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
+  // Zusammengesetzt geschrieben, sonst fiele ein zerlegtes `Ü` durch (1342em).
+  const trimmed = raw.normalize("NFC").trim();
   return AL_ID_SHAPE.test(trimmed) ? trimmed : null;
 }
 

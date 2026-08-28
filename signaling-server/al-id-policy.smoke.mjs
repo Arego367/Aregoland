@@ -47,8 +47,33 @@
 //      Probe, als Teilstück, und für keine davon hilft ein Freibrief.
 //  17. Der VORRAT (1100h/1100i, `al-id-reserved-vorrat.js`): jedes Wort exakt,
 //      5–32 Zeichen, ohne `swaps` und ohne Begründung.
+//  18. Der Bindestrich IM Kern (1342dx): nur beim Gutschein, nie als `AL-H-…`,
+//      nie am Rand oder doppelt — und BEIDE Listen greifen über die Naht hinweg,
+//      sonst wäre ein Bindestrich der Weg an ihnen vorbei.
+//  19. Die europäischen Zeichen (1342em): gefaltet auf den Grundbuchstaben und
+//      dabei NIE länger geworden; JEDES der 152 Zeichen faltet in SQL wie in JS;
+//      nur beim Gutschein, nie Kyrillisch/Griechisch, nie ein getarntes `H-`;
+//      und beide Listen greifen über das Zeichen hinweg — sowohl gefaltet
+//      (`AL-AREGØ`) als auch ausgeschrieben (`AL-SCHEIß`, `AL-KÖLN`).
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
+//
+// WO ER LÄUFT: im Deploy-Gate. Phase 1b sammelt `signaling-server/*.smoke.mjs`
+// per GLOB ein; die Abschnitte 18 und 19 brauchen darum keinen eigenen
+// Gate-Eintrag.
+// GEMESSEN (1342dx): heiler Stand 12 von 12 grün, kein Flackern. Den Rückfall
+// selbst nagelt der End-zu-Ende-Weg in `al-id-voucher.smoke.mjs` (2b) fest —
+// hier steht die Form- und Listen-Frage ohne Server, also billig und genau.
+// GEMESSEN (1342em), je 12 Läufe gegen den kaputten und den heilen Stand:
+//   * Zeichen im Gutschein wieder verboten          → 12 von 12 rot (19).
+//   * `alIdCanonSql` ohne die Zeichen               → 12 von 12 rot (2).
+//   * Faltung nach statt vor `toUpperCase` (ß→SS)   → 12 von 12 rot (19).
+//   * `H-`-Wache auf der geschriebenen Form         → 12 von 12 rot (19).
+//   * Ausgeschriebene Form weggelassen              → 12 von 12 rot (19).
+//   * Heiler Stand                                  → 12 von 12 grün, kein
+//     Flackern.
+// Der dritte davon (`ß`→`SS`) fällt NUR hier auf — der Gutschein-Smoke bleibt
+// dabei grün (0 von 8 rot), weil er keine Länge misst.
 
 import Database from 'better-sqlite3';
 import { readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
@@ -58,6 +83,8 @@ import { dirname, resolve } from 'path';
 import {
   canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern, alIdEmergencyReserved, slugWordBlock,
   AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS, alIdSwappingPatterns,
+  normalizeVoucherAlId, normalizeWishAlId, alIdSwapHit, AL_ID_WISH_MAX_LEN,
+  AL_ID_LATIN_ZEICHEN,
 } from './al-id-policy.js';
 
 function assertEq(a, e, label) {
@@ -87,7 +114,12 @@ try {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE al_id_registry (device_id TEXT PRIMARY KEY, al_id TEXT NOT NULL)');
   db.exec(`CREATE INDEX idx_canon ON al_id_registry(${alIdCanonSql('al_id')})`);
-  const proben = ['AL-10000', 'AL-LOL', 'AL-Areg0', 'AL-abc0I', 'AL-H-99', 'AL-ZZZZZ', 'AL-oOiIlL'];
+  const proben = ['AL-10000', 'AL-LOL', 'AL-Areg0', 'AL-abc0I', 'AL-H-99', 'AL-ZZZZZ', 'AL-oOiIlL',
+    // 1342em: Die gefährliche Sorte. SQLites `upper()` kennt nur A–Z — `upper('ü')`
+    // bleibt `ü`. Eine Faltung, die sich wie in JS aufs Großschreiben verlässt,
+    // sähe hier etwas anderes als JS, und genau daraus wird eine zweimal
+    // vergebene AL-ID.
+    'AL-München', 'AL-STRAßE', 'AL-Kärnten', 'AL-Škoda', 'AL-Århus', 'AL-Ñuño', 'AL-ıİ', 'AL-Œuvre'];
   proben.forEach((v, i) => db.prepare('INSERT INTO al_id_registry VALUES (?,?)').run('d' + i, v));
   for (const v of proben) {
     const inSql = db.prepare(`SELECT ${alIdCanonSql('al_id')} AS c FROM al_id_registry WHERE al_id = ?`).get(v)?.c;
@@ -102,6 +134,22 @@ try {
   const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM al_id_registry WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`)
     .all(['X']).map((r) => r.detail).join(' | ');
   assertEq(/USING (COVERING )?INDEX idx_canon/.test(plan), true, `2 Ausdrucks-Index greift (${plan})`);
+
+  // 1342em: dieselbe Frage für JEDES Zeichen, das ein Gutschein annimmt — nicht
+  // für eine abgetippte Auswahl. Der Satz wächst (heute 152 Zeichen), und ein
+  // morgen dazugekommenes, das in JS gefaltet wird und in SQL nicht, wäre genau
+  // der Fall, für den in `al-id-policy.js` „doppelt vergebene AL-ID" steht.
+  // Eine Zeile Ausgabe je Zeichen wäre Lärm; gezählt wird stattdessen.
+  let zeichenAbweichungen = 0;
+  const stmtCanon = db.prepare(`SELECT ${alIdCanonSql('al_id')} AS c FROM al_id_registry WHERE al_id = ?`);
+  const stmtEin = db.prepare('INSERT INTO al_id_registry VALUES (?,?)');
+  [...AL_ID_LATIN_ZEICHEN].forEach((ch, i) => {
+    const v = `AL-X${ch}X`;
+    stmtEin.run('z' + i, v);
+    if (stmtCanon.get(v)?.c !== canonAlId(v)) zeichenAbweichungen += 1;
+  });
+  assertEq(AL_ID_LATIN_ZEICHEN.length > 100, true, `2 (Testdaten: ${AL_ID_LATIN_ZEICHEN.length} Zeichen im Satz)`);
+  assertEq(zeichenAbweichungen, 0, '2 SQL faltet JEDES europäische Zeichen wie JS');
   db.close();
 
   // ── 3) Liste 1 — verboten. ────────────────────────────────────────────────
@@ -304,6 +352,14 @@ try {
       // mitten in einem längeren Wort. Im Bestand trifft heute keines von beiden.
       VITTU: 'finnisch derb; steckt in finnisch „sovittu" (vereinbart)',
       PASKA: 'finnisch derb; steckt in litauisch „paskambina" (wird anrufen)',
+      // 1342em: Diese zwei kommen erst durch die Faltung der europäischen
+      // Zeichen dazu — vorher fielen die Wörter unten aus der Prüfung, weil ein
+      // `Ł` oder `Ä` keine AL-ID sein konnte. Beide bleiben, und zwar nicht aus
+      // Bequemlichkeit: würde `Ł` nicht wie `L` gefaltet, könnte sich jemand
+      // `AL-PUŁA` geben und wäre von der Stadt nicht zu unterscheiden. Genau
+      // dagegen ist die Faltung da; der Preis ist ein Wort, das mitgeht.
+      PULA: 'kroatische Stadt; steckt gefaltet in polnisch „pułapek" (Fallen)',
+      KANKER: 'niederländisch derb; steckt gefaltet in schwedisch „skänker" (schenkt)',
     };
     const localeDir = resolve(__dirname, '..', 'src', 'i18n', 'locales');
     const woerter = new Map();  // gefaltetes Wort → { roh, sprachen }
@@ -318,7 +374,13 @@ try {
         for (const roh of text.split(/[^\p{L}\p{N}]+/u)) {
           if (roh.length < 4) continue;
           const gefaltet = canonAlId(roh);
-          if (!/^[A-Z0-9]+$/.test(gefaltet)) continue;   // Umlaute/Kyrillisch: kann keine AL-ID sein
+          // Was nach der Faltung noch etwas anderes als A–Z0–9 ist, kann keine
+          // AL-ID sein: Kyrillisch, Griechisch, Arabisch. Die europäischen
+          // Zeichen fallen seit 1342em NICHT mehr hier heraus — sie falten auf
+          // ihren Grundbuchstaben, also prüft dieser Abschnitt seither auch
+          // polnische, schwedische und tschechische Wörter mit. Genau so soll
+          // es sein: seit 1342em kann eine AL-ID sie tragen.
+          if (!/^[A-Z0-9]+$/.test(gefaltet)) continue;
           if (!woerter.has(gefaltet)) woerter.set(gefaltet, { roh, sprachen: new Set() });
           woerter.get(gefaltet).sprachen.add(sprache);
         }
@@ -665,6 +727,216 @@ try {
     const tauschendeVorrat = AL_ID_VORRAT_WORDS.filter((w) => tauschende.has(canonAlId(w)));
     assertEq(tauschendeVorrat.length, 0,
       `17 keins tauscht Bestand (${tauschendeVorrat.slice(0, 5).join(', ') || '—'})`);
+  }
+
+  // ── 18) Der Bindestrich IM Kern (1342dx). ────────────────────────────────
+  //
+  // Bis hierher konnte eine AL-ID nur aus Buchstaben und Ziffern bestehen. Ein
+  // GUTSCHEIN darf seither Bindestriche mitbringen (`AL-ST26-7`) — der Wunsch
+  // nicht, denn eine Nummer mit Bindestrich soll von uns kommen.
+  //
+  // Der Abschnitt oben (1) ist die Gegenprobe dazu: gefaltet wird weiterhin
+  // nicht über den Bindestrich, `AL-ST26-7` und `AL-ST267` bleiben also zwei
+  // verschiedene Nummern. Genau deshalb muss die Sperr-Frage die Naht selbst
+  // mitdenken, und das ist der wichtigere Teil hier.
+  {
+    const alId = (r) => r.alId ?? null;
+    const err = (r) => r.error ?? null;
+
+    // Form: was geht.
+    assertEq(alId(normalizeVoucherAlId('AL-ST26-7')), 'AL-ST26-7', '18 Bindestrich im Kern geht');
+    assertEq(alId(normalizeVoucherAlId('ST26-7')), 'AL-ST26-7', '18 auch ohne das AL- davor');
+    assertEq(alId(normalizeVoucherAlId('AL-st26-K')), 'AL-st26-K', '18 die Schreibweise bleibt stehen');
+    assertEq(alId(normalizeVoucherAlId('AL-A-B-C-D')), 'AL-A-B-C-D', '18 mehrere Bindestriche gehen');
+
+    // Form: was nicht geht.
+    assertEq(err(normalizeVoucherAlId('AL--7')), 'invalid', '18 zwei hintereinander → ab');
+    assertEq(err(normalizeVoucherAlId('AL-7-')), 'invalid', '18 am Ende → ab');
+    assertEq(err(normalizeVoucherAlId('AL-ST26--7')), 'invalid', '18 zwei mittendrin → ab');
+    assertEq(err(normalizeVoucherAlId('AL-ST 26')), 'invalid', '18 Leerzeichen bleibt unmöglich');
+
+    // Die eine harte Grenze: kein zweiter Haus-Raum. Personen und Häuser ziehen
+    // aus demselben Zähler, und `alIdCore` schneidet genau am `H-` — eine Person
+    // mit `AL-H-…` wäre von einem Haus nicht mehr zu unterscheiden.
+    assertEq(err(normalizeVoucherAlId('AL-H-ST26')), 'house', '18 AL-H-… → eigener Fehler „house"');
+    assertEq(err(normalizeVoucherAlId('al-h-st26')), 'house', '18 auch klein geschrieben');
+    assertEq(err(normalizeVoucherAlId('H-ST26')), 'house', '18 und ohne das AL- davor');
+    // Gegenprobe, damit die Wache nicht zu breit greift: nur `H-` am ANFANG.
+    assertEq(alId(normalizeVoucherAlId('AL-H')), 'AL-H', '18 ein blankes H bleibt möglich');
+    assertEq(alId(normalizeVoucherAlId('AL-HH-X')), 'AL-HH-X', '18 HH- ist kein H-');
+    assertEq(alId(normalizeVoucherAlId('AL-X-H-Y')), 'AL-X-H-Y', '18 H- mittendrin ist harmlos');
+
+    // Die Länge zählt den Kern MIT Bindestrichen — angezeigt wird jedes Zeichen.
+    const langGenau = 'A' + '-A'.repeat((AL_ID_WISH_MAX_LEN - 1) / 2);
+    assertEq(langGenau.length, AL_ID_WISH_MAX_LEN - 1, '18 (Testdaten: ein Kern knapp unter dem Deckel)');
+    assertEq(alId(normalizeVoucherAlId('AL-' + langGenau)), 'AL-' + langGenau, '18 knapp unter dem Deckel geht');
+    assertEq(err(normalizeVoucherAlId('AL-' + langGenau + '-A')), 'too_long', '18 darüber → too_long');
+
+    // Der Wunsch bleibt außen vor.
+    assertEq(normalizeWishAlId('AL-MEIN-ID').error, 'invalid', '18 als Wunsch geht der Bindestrich nicht');
+    assertEq(normalizeWishAlId('AL-MEINID').core, 'MEINID', '18 ohne ihn schon');
+
+    // ── Die Naht: beide Listen greifen über den Bindestrich hinweg. ────────
+    //
+    // Ohne das wäre `AL-FU-CK` der Weg an Liste 1 vorbei — an der einen Liste,
+    // die nie umgangen werden darf, und zwar an BEIDEN Toren (Anlegen und
+    // Einlösen fragen dieselbe Funktion). Gefragt wird darum gegen die
+    // geschriebene Form UND gegen dieselbe ohne Bindestriche (`alIdCoreForms`).
+    assertEq(alIdWordBlock('AL-FU-CK'), 'blocked', '18 Naht: AL-FU-CK ist gesperrt');
+    assertEq(alIdWordBlock('AL-F-U-C-K'), 'blocked', '18 Naht: auch Zeichen für Zeichen zerlegt');
+    assertEq(alIdWordBlock('AL-ST26-FUCK'), 'blocked', '18 Naht: auch hinter einem harmlosen Stück');
+    assertEq(alIdWordBlock('AL-AREG-O'), 'reserved', '18 Naht: Liste 2 genauso');
+    assertEq(alIdEmergencyReserved('AL-NOT-RUF')?.word, 'NOTRUF', '18 Naht: und die Notfall-Namen (R3)');
+    assertEq(alIdSwapHit('AL-FU-CK')?.word, 'FUCK', '18 Naht: der Zwangstausch sieht sie auch');
+    // Der Gutschein lehnt sie damit ab, ohne dass dort etwas Eigenes stünde.
+    assertEq(normalizeVoucherAlId('AL-FU-CK').error, 'blocked', '18 Naht: der Gutschein weist sie ab');
+    // Gegenprobe: die Naht sperrt nicht einfach alles.
+    assertEq(alIdWordBlock('AL-ST26-7'), null, '18 eine harmlose Kampagnen-Nummer bleibt frei');
+    assertEq(alIdWordBlock('AL-ST26-K'), null, '18 und eine zweite auch');
+    // Und die geschriebene Form zählt weiter für sich: ein Muster, das nur die
+    // Naht trifft, darf die ungeteilte Nummer nicht plötzlich freigeben.
+    assertEq(alIdWordBlock('AL-FUCK'), 'blocked', '18 die ungeteilte Form bleibt gesperrt');
+  }
+
+  // ── 19) Die europäischen Zeichen (1342em). ────────────────────────────────
+  //
+  // `AL-ST26-München` soll gehen — nur beim Gutschein, wie der Bindestrich, und
+  // aus demselben Grund. Drei Dinge müssen dabei stimmen, und jedes einzelne
+  // wäre für sich ein Loch:
+  //
+  //   * Gefaltet wird auf den Grundbuchstaben. Ohne das wäre jedes Zeichen der
+  //     Weg an beiden Listen vorbei, und `AL-München` und `AL-MUNCHEN` wären
+  //     zwei Nummern, die jeder Mensch gleich vorliest.
+  //   * Die Faltung wird nicht LÄNGER. `ß`→`SS` wäre naheliegend und falsch:
+  //     die Länge des Kerns entscheidet, in welchen Vorrat eine AL-ID fällt.
+  //   * Was die Faltung dabei zusammenzieht, holt die AUSGESCHRIEBENE Form
+  //     zurück — sonst risse genau die kurze Faltung ein Loch in Liste 1.
+  {
+    const alId = (r) => r.alId ?? null;
+    const err = (r) => r.error ?? null;
+
+    // ── Die Faltung: Zeichen zählt wie Grundbuchstabe. ────────────────────
+    assertEq(canonAlId('AL-München'), canonAlId('AL-MUNCHEN'), '19 Ü zählt wie U');
+    assertEq(canonAlId('AL-Café'), canonAlId('AL-CAFE'), '19 É zählt wie E');
+    assertEq(canonAlId('AL-Şule'), canonAlId('AL-SULE'), '19 Ş zählt wie S');
+    // Und danach greift die Crockford-Regel weiter — das ist der Teil, der
+    // wirklich schützt: `Ø` wird `O` und damit `0`. Ohne diese Kette stünde
+    // `AL-AREGØ` neben `AL-AREG0` und sähe beim Vorlesen genauso aus.
+    assertEq(canonAlId('AL-AREGØ'), canonAlId('AL-AREG0'), '19 Ø wird O und damit 0');
+    assertEq(canonAlId('AL-Ų'), canonAlId('AL-U'), '19 Ų wird U (und bleibt U)');
+    assertEq(canonAlId('AL-Į'), canonAlId('AL-1'), '19 Į wird I und damit 1');
+    assertEq(canonAlId('AL-Ł'), canonAlId('AL-1'), '19 Ł wird L und damit 1');
+
+    // ── EIN Zeichen bleibt EIN Zeichen. ───────────────────────────────────
+    //
+    // Der Rückfall, der sich am ehesten einschleicht: `foldAlIdLatin` erst NACH
+    // dem Großschreiben laufen lassen. Dann macht JS aus `ß` ein `SS`, der Kern
+    // ist ein Zeichen länger als die AL-ID, die ihn trägt — und eine Nummer
+    // rutscht zwischen den Vorräten hin und her.
+    assertEq(alIdCore('AL-STRAßE'), 'STRASE', '19 ß faltet auf EIN S');
+    assertEq(alIdCore('AL-STRASSE'), 'STRASSE', '19 (Gegenprobe: zwei S bleiben zwei)');
+    assertEq(alIdCore('AL-Æ'), 'A', '19 Æ faltet auf EIN A');
+    assertEq(alIdCore('AL-Œ'), 'O', '19 Œ faltet auf EIN O');
+    assertEq(canonAlId('AL-Œ'), 'A1-0', '19 (und die Crockford-Regel macht daraus 0)');
+    for (const ch of AL_ID_LATIN_ZEICHEN) {
+      if (alIdCore(`AL-${ch}`).length !== 1) {
+        throw new Error(`FAIL 19 Faltung verlängert bei „${ch}": ${alIdCore(`AL-${ch}`)}`);
+      }
+    }
+    console.log(`  ok: 19 kein Zeichen des Satzes verlängert (${AL_ID_LATIN_ZEICHEN.length} geprüft)`);
+
+    // ── Form: was der Gutschein annimmt. ──────────────────────────────────
+    assertEq(alId(normalizeVoucherAlId('AL-ST26-München')), 'AL-ST26-München', '19 Zeichen im Kern gehen');
+    assertEq(alId(normalizeVoucherAlId('AL-Grüße')), 'AL-Grüße', '19 die Schreibweise bleibt stehen');
+    assertEq(alId(normalizeVoucherAlId('AL-Škoda')), 'AL-Škoda', '19 auch tschechische Zeichen');
+    assertEq(alId(normalizeVoucherAlId('AL-Sønder')), 'AL-Sønder', '19 auch nordische');
+    // Jedes Zeichen des Satzes muss durchkommen — sonst stünde in der Tabelle
+    // eines, für das es eine Faltung, aber keinen Weg herein gibt.
+    let abgelehnt = [...AL_ID_LATIN_ZEICHEN].filter((ch) => normalizeVoucherAlId(`AL-ST26-${ch}`).error);
+    assertEq(abgelehnt.join(''), '', '19 jedes Zeichen des Satzes kommt durch');
+
+    // ── Nicht-lateinische Schriften bleiben draußen. ──────────────────────
+    //
+    // Die harte Grenze neben `AL-H-`. Das kyrillische `А` ist vom lateinischen
+    // nicht zu unterscheiden; wer damit `AL-АREGO` anlegen könnte, sähe aus wie
+    // wir, und niemand sähe es am Bildschirm.
+    assertEq(err(normalizeVoucherAlId('AL-\u0410REGO')), 'invalid', '19 kyrillisches А → ab');
+    assertEq(err(normalizeVoucherAlId('AL-\u0391REGO')), 'invalid', '19 griechisches Α → ab');
+    assertEq(err(normalizeVoucherAlId('AL-\u041C\u0418\u0420')), 'invalid', '19 ganz kyrillisch → ab');
+    assertEq(err(normalizeVoucherAlId('AL-Þor')), 'invalid', '19 Þ steht nicht im Satz → ab');
+    assertEq(err(normalizeVoucherAlId('AL-\u4E2D')), 'invalid', '19 chinesisch → ab');
+    // Gegenprobe, damit die Grenze nicht einfach alles ablehnt.
+    assertEq(alId(normalizeVoucherAlId('AL-AREGO2')), 'AL-AREGO2', '19 (Gegenprobe: lateinisch geht)');
+
+    // ── Zusammengesetzt geschrieben. ──────────────────────────────────────
+    //
+    // `Ü` kann als EIN Zeichen kommen oder als `U` mit angehängten zwei Punkten.
+    // Beides muss durchgehen, gespeichert werden darf nur das eine Zeichen: die
+    // SQL-Faltung ersetzt genau dieses. Läge die zerlegte Form in der Datenbank,
+    // sähe SQL etwas anderes als JS.
+    const zerlegt = 'AL-M' + 'U\u0308' + 'NCHEN';
+    assertEq(zerlegt.length, 11, '19 (Testdaten: zerlegt ist ein Zeichen länger)');
+    assertEq(alId(normalizeVoucherAlId(zerlegt)), 'AL-MÜNCHEN', '19 zerlegtes Ü wird zusammengesetzt');
+    assertEq(alId(normalizeVoucherAlId(zerlegt)).length, 10, '19 und ist danach ein Zeichen kürzer');
+
+    // ── Kein getarntes Haus. ──────────────────────────────────────────────
+    //
+    // Die `H-`-Wache muss auf der GEFALTETEN Form fragen, nicht auf der
+    // geschriebenen. `Ħ` faltet zu `H`: `AL-Ħ-PULA` sähe geschrieben harmlos
+    // aus und wäre nach der Faltung dieselbe Nummer wie das Haus `AL-H-PULA`.
+    assertEq(err(normalizeVoucherAlId('AL-Ħ-PULA')), 'house', '19 Ħ- am Anfang → house');
+    assertEq(err(normalizeVoucherAlId('AL-ħ-pula')), 'house', '19 auch klein geschrieben');
+    assertEq(canonAlId('AL-Ħ-PULA'), canonAlId('AL-H-PULA'), '19 (der Grund: dieselbe Nummer)');
+    // Gegenprobe: nur am ANFANG und nur mit dem Bindestrich dahinter.
+    assertEq(alId(normalizeVoucherAlId('AL-ĦX')), 'AL-ĦX', '19 Ħ ohne Bindestrich bleibt möglich');
+    assertEq(alId(normalizeVoucherAlId('AL-X-Ħ-Y')), 'AL-X-Ħ-Y', '19 Ħ- mittendrin ist harmlos');
+
+    // ── Der Wunsch bleibt außen vor. ──────────────────────────────────────
+    assertEq(normalizeWishAlId('AL-MÜNCHEN').error, 'invalid', '19 als Wunsch geht das Zeichen nicht');
+    assertEq(normalizeWishAlId('AL-MUNCHEN').core, 'MUNCHEN', '19 ohne Zeichen schon');
+
+    // ── Liste 1 über das Zeichen hinweg: die GEFALTETE Form. ──────────────
+    assertEq(alIdWordBlock('AL-AREGÓ'), 'reserved', '19 gefaltet: AL-AREGÓ ist AL-AREGO');
+    assertEq(alIdWordBlock('AL-AREGØ'), 'reserved', '19 gefaltet: und AL-AREGØ auch');
+    assertEq(alIdWordBlock('AL-FÚCK'), 'blocked', '19 gefaltet: Liste 1 genauso');
+
+    // ── Liste 1 über das Zeichen hinweg: die AUSGESCHRIEBENE Form. ────────
+    //
+    // Hier hängt es an der kurzen Faltung: `AL-SCHEIß` heißt gefaltet `SCHE1S`
+    // und liefe an `*SCHEISS*` vorbei — die Liste schreibt zwei S. Ohne die
+    // zweite Form wäre das ein Loch in ausgerechnet der Liste, die nie umgangen
+    // werden darf, und zwar an beiden Toren.
+    assertEq(alIdWordBlock('AL-SCHEIß'), 'blocked', '19 ausgeschrieben: AL-SCHEIß ist SCHEISS');
+    assertEq(alIdWordBlock('AL-scheiß'), 'blocked', '19 ausgeschrieben: auch klein geschrieben');
+    assertEq(alIdWordBlock('AL-PIß'), 'blocked', '19 ausgeschrieben: AL-PIß ist PISS');
+    assertEq(alIdWordBlock('AL-FÆN'), 'blocked', '19 ausgeschrieben: Æ wird AE (norwegisch)');
+    assertEq(alIdWordBlock('AL-JÆVLA'), 'blocked', '19 ausgeschrieben: und noch eins');
+    assertEq(normalizeVoucherAlId('AL-SCHEIß').error, 'blocked', '19 der Gutschein weist sie ab');
+    // Und die Notfall-Namen (R3) hängen an derselben Form — dänisch und
+    // norwegisch schreiben sie mit `Æ`.
+    assertEq(alIdEmergencyReserved('AL-HJÆLP')?.word, 'HJAELP', '19 ausgeschrieben: R3 dänisch');
+    assertEq(alIdEmergencyReserved('AL-BRANDVÆSEN')?.word, 'BRANDVAESEN', '19 ausgeschrieben: R3 Feuerwehr');
+    assertEq(alIdSwapHit('AL-SCHEIß')?.word, 'SCHEISS', '19 der Zwangstausch sieht sie auch');
+
+    // ── Und der Vorrat, der Deutsches umschreibt. ─────────────────────────
+    //
+    // Die Wortliste schreibt `MUENCHEN`, `KOELN`, `ZUERICH` — gefaltet heißt
+    // `MÜNCHEN` aber `MUNCHEN` und stünde nirgends. Beide Formen zusammen
+    // decken beide Schreibweisen ab.
+    assertEq(alIdWordBlock('AL-MÜNCHEN'), 'reserved', '19 Vorrat: MÜNCHEN trifft MUENCHEN');
+    assertEq(alIdWordBlock('AL-KÖLN'), 'reserved', '19 Vorrat: KÖLN trifft KOELN');
+    assertEq(alIdWordBlock('AL-ZÜRICH'), 'reserved', '19 Vorrat: ZÜRICH trifft ZUERICH');
+    assertEq(alIdWordBlock('AL-KØBENHAVN'), 'reserved', '19 Vorrat: Ø wird OE (dänisch)');
+    assertEq(alIdWordBlock('AL-Kärnten'), 'reserved', '19 Vorrat: Ä wird AE');
+    // Und die zeichenlose Schreibweise der Liste trifft die gefaltete Form.
+    assertEq(alIdWordBlock('AL-ERDVĖS'), 'reserved', '19 Vorrat: ERDVĖS trifft ERDVES (litauisch)');
+    assertEq(alIdWordBlock('AL-DZIEŃ'), 'reserved', '19 Vorrat: DZIEŃ trifft DZIEN (polnisch)');
+
+    // ── Gegenproben: die zwei Formen sperren nicht einfach alles. ─────────
+    for (const v of ['AL-ST26-München', 'AL-ST26-Grüße', 'AL-ST26-Škoda', 'AL-ST26-Kärnten',
+      'AL-Größe', 'AL-Ñuño', 'AL-Sønder']) {
+      assertEq(alIdWordBlock(v), null, `19 ${v} bleibt frei`);
+    }
   }
 
   console.log('\nALL PASS');

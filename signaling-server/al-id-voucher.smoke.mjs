@@ -15,6 +15,15 @@
 //   2. Das Anlege-Skript (al-id-voucher.mjs): legt an, lehnt ein Schimpfwort ab,
 //      lehnt eine schon vergebene AL-ID ab, lehnt einen zweiten offenen Gutschein
 //      auf dieselbe ID ab; `list` und `remove` tun, was sie sagen.
+//  2b. Der Bindestrich IM Kern (1342dx): `AL-ST26-7` lässt sich anlegen und
+//      einlösen, `AL-H-…` nie (das wäre ein Haus), am Rand und doppelt nie, als
+//      WUNSCH weiterhin nie — und die Schimpfwort-Liste greift über die Naht
+//      hinweg (`AL-FU-CK`), sonst wäre der Bindestrich der Weg an ihr vorbei.
+//  2c. Die europäischen Zeichen (1342em): `AL-ST26-München` lässt sich anlegen
+//      und einlösen — und ist DANACH auch als `AL-ST26-MUNCHEN` vergeben. Das
+//      ist der einzige Ort, an dem JS-Faltung gegen SQL-Faltung über eine echte
+//      Datenbank läuft; weichen sie ab, wird dieselbe AL-ID zweimal vergeben.
+//      Kyrillisch nie, ein getarntes `AL-Ħ-…` nie, `AL-SCHEIß` nie.
 //   3. Unbekannter Code → 404, und Unfug-Eingaben sehen genauso aus (wer rät,
 //      erfährt nicht, ob er wenigstens die Form getroffen hat).
 //   4. Erfolg: die Anzeige-Schreibweise bleibt (`AL-Arego`, nicht `AL-AREGO`),
@@ -40,6 +49,28 @@
 //      dabei aber nicht im Weg.
 //
 // Lauf: node signaling-server/al-id-voucher.smoke.mjs
+//
+// WO ER LÄUFT: im Deploy-Gate. Phase 1b sammelt `signaling-server/*.smoke.mjs`
+// per GLOB ein — dieser Smoke steht dort seit 1042a, die Abschnitte 2b und 2c
+// laufen also ohne einen eigenen Eintrag in `tests/core-flows-gate.sh` mit.
+//
+// GEMESSEN (1342dx, Abschnitt 2b), je gegen den kaputten und den heilen Stand:
+//   * Bindestrich im Kern wieder verboten  → 1 von 1 rot (erste Zusicherung 2b).
+//   * `H-`-Wache raus                      → 1 von 1 rot („AL-H-… abgelehnt").
+//   * Naht-Prüfung raus (`alIdCoreForms`)  → 1 von 1 rot („AL-FU-CK abgelehnt").
+//   * Heiler Stand                         → 8 von 8 grün, kein Flackern.
+//
+// GEMESSEN (1342em, Abschnitt 2c), je 8 Läufe gegen den kaputten und den
+// heilen Stand:
+//   * Zeichen im Kern wieder verboten      → 8 von 8 rot.
+//   * `H-`-Wache auf der geschriebenen
+//     statt der gefalteten Form            → 8 von 8 rot.
+//   * Ausgeschriebene Form weggelassen     → 8 von 8 rot.
+//   * `alIdCanonSql` ohne die Zeichen      → 8 von 8 rot.
+//   * Heiler Stand                         → 8 von 8 grün, kein Flackern.
+// NICHT gefangen wird hier die Faltung nach statt vor `toUpperCase` (`ß`→`SS`):
+// 0 von 8 rot, weil dieser Smoke keine Länge misst. Den nagelt Abschnitt 19 in
+// `al-id-policy.smoke.mjs` fest (12 von 12 rot).
 
 import { spawn, spawnSync } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -214,7 +245,115 @@ try {
   assertEq(voucherTool('create', 'ARSCHLOCH').code, 1, '2 Schimpfwort-AL-ID abgelehnt');
   assertEq(voucherTool('create', 'AL-Arego').code, 1, '2 zweiter offener Gutschein auf dieselbe ID abgelehnt');
   assertEq(voucherTool('create', startAlId).code, 1, '2 schon vergebene AL-ID abgelehnt');
-  assertEq(voucherTool('create', 'MEIN-ID').code, 1, '2 unmögliche AL-ID abgelehnt');
+  assertEq(voucherTool('create', 'MEIN ID').code, 1, '2 unmögliche AL-ID abgelehnt');
+
+  // ── 2b) Der Bindestrich IM Kern (1342dx). ────────────────────────────────
+  // `AL-ST26-7` ist die Kampagnen-Nummer: an ihr sieht man für immer, woher sie
+  // kommt. Bis 1342dx wies `normalizeVoucherAlId` jeden Bindestrich ab.
+  const mitStrich = voucherTool('create', 'AL-ST26-7');
+  assertEq(mitStrich.code, 0, '2b Bindestrich im Kern geht (AL-ST26-7)');
+  const CODE_ST26 = codeAus(mitStrich.out);
+  assertEq(mitStrich.out.includes('AL-ST26-7'), true, '2b und die Schreibweise steht so in der Ausgabe');
+  // Die EINE harte Grenze: kein zweiter Haus-Raum. Personen und Häuser trennt
+  // allein das `H-`, und `alIdCore` schneidet genau danach — käme eine Person an
+  // `AL-H-…`, wäre sie von einem Haus nicht mehr zu unterscheiden. Klein
+  // geschrieben genauso, denn `alIdCore` schaut ohnehin in Großbuchstaben.
+  assertEq(voucherTool('create', 'AL-H-ST26').code, 1, '2b AL-H-… abgelehnt (das wäre ein Haus)');
+  assertEq(voucherTool('create', 'al-h-st26').code, 1, '2b auch klein geschrieben');
+  assertEq(voucherTool('create', 'H-ST26').code, 1, '2b und auch ohne das AL- davor');
+  assertEq(voucherTool('create', 'AL-H-ST26').out.includes('AL-H-'), true,
+    '2b mit eigenem Satz statt „keine mögliche AL-ID"');
+  // Form: nie am Rand, nie zwei hintereinander — sonst gäbe es Schreibweisen,
+  // die am Telefon niemand auseinanderhält.
+  for (const [eingabe, was] of [
+    ['AL--7', 'zwei hintereinander'],
+    ['AL-7-', 'am Ende'],
+    ['AL-ST26--7', 'zwei mittendrin'],
+  ]) {
+    assertEq(voucherTool('create', eingabe).code, 1, `2b Bindestrich ${was} abgelehnt`);
+  }
+  // Und der Bindestrich ist KEIN Schlupfloch für Liste 1: gefragt wird gegen die
+  // geschriebene Form UND gegen dieselbe ohne Bindestriche (alIdCoreForms).
+  // Ohne das wäre `AL-FU-CK` der Weg an der einen Liste vorbei, die nie
+  // umgangen werden darf — an beiden Toren, denn beide fragen dieselbe Funktion.
+  for (const eingabe of ['AL-FU-CK', 'AL-F-U-C-K', 'AL-ST26-FUCK']) {
+    assertEq(voucherTool('create', eingabe).code, 1, `2b ${eingabe} abgelehnt (Naht zählt mit)`);
+  }
+  // Ein Wunsch bleibt beim Bindestrich außen vor: die Nummer soll von UNS kommen.
+  // Sonst gäbe sich jeder selbst eine, die nach Kampagne aussieht — dieselbe
+  // Trennlinie wie bei der Fünf-Zeichen-Grenze und der reservierten Liste.
+  assertEq((await post('/identity/wish-al-id', await signAlIdWish(a, 'ST26-9'))).json?.error, 'invalid',
+    '2b als Wunsch geht der Bindestrich weiterhin nicht');
+
+  // Und der ganze Weg: ein eigenes Konto löst AL-ST26-7 wirklich ein. Ohne das
+  // wäre nur belegt, dass sich der Zettel ANLEGEN lässt — angekommen ist die
+  // Nummer damit bei niemandem.
+  const EUDI_ST26 = 'eudi-hash-1342dx-kampagne';
+  const c = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(c, EUDI_ST26, { device_name: 'Handy C' }));
+  setFsk(c.id, 18);
+  const st26Eingeloest = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(c, CODE_ST26));
+  assertEq(st26Eingeloest.status, 200, '2b AL-ST26-7 eingelöst');
+  assertEq(st26Eingeloest.json?.al_id, 'AL-ST26-7', '2b und der Bindestrich steht in der vergebenen AL-ID');
+  assertEq(await whoamiAlId(c), 'AL-ST26-7', '2b /whoami liefert sie zurück');
+  // Sie ist danach belegt wie jede andere — auch in der anderen Schreibweise
+  // (0 wie O, 1 wie I/L), denn gefaltet wird über den Bindestrich hinweg.
+  assertEq(voucherTool('create', 'AL-ST26-7').code, 1, '2b danach ist sie vergeben');
+  assertEq(voucherTool('create', 'AL-5T26-7').code, 0,
+    '2b eine andere Nummer bleibt frei (die Faltung verschmilzt nicht alles)');
+
+  // ── 2c) Die europäischen Zeichen (1342em). ───────────────────────────────
+  // `AL-ST26-München` — dieselbe Sache wie der Bindestrich, nur mit Zeichen: nur
+  // per Gutschein, weil er von uns kommt. Bis 1342em wies `normalizeVoucherAlId`
+  // jedes Zeichen als `invalid` ab.
+  const mitZeichen = voucherTool('create', 'AL-ST26-München');
+  assertEq(mitZeichen.code, 0, '2c Zeichen im Kern gehen (AL-ST26-München)');
+  const CODE_MUC = codeAus(mitZeichen.out);
+  assertEq(mitZeichen.out.includes('AL-ST26-München'), true, '2c und die Schreibweise steht so in der Ausgabe');
+  // Nicht-lateinische Schriften bleiben draußen — das kyrillische `А` ist vom
+  // lateinischen nicht zu unterscheiden, `AL-АREGO` sähe aus wie wir.
+  assertEq(voucherTool('create', 'AL-\u0410REGO').code, 1, '2c kyrillisches А abgelehnt');
+  assertEq(voucherTool('create', 'AL-\u0391REGO').code, 1, '2c griechisches Α abgelehnt');
+  // Kein getarntes Haus: `Ħ` faltet zu `H`, also fragt die Wache auf der
+  // gefalteten Form. Sonst wäre `AL-Ħ-PULA` nach der Faltung dieselbe Nummer wie
+  // das Haus `AL-H-PULA` — und geschrieben sähe sie harmlos aus.
+  assertEq(voucherTool('create', 'AL-Ħ-PULA').code, 1, '2c AL-Ħ-… abgelehnt (das wäre ein Haus)');
+  assertEq(voucherTool('create', 'AL-Ħ-PULA').out.includes('AL-H-'), true, '2c mit dem Haus-Satz');
+  // Und die Zeichen sind kein Schlupfloch für Liste 1. Zwei Wege hinein, beide
+  // müssen zu: gefaltet (`Ú` ist `U`) und ausgeschrieben (`ß` ist `SS` — gefaltet
+  // wäre es nur EIN `S` und liefe an `*SCHEISS*` vorbei).
+  for (const eingabe of ['AL-FÚCK', 'AL-SCHEIß', 'AL-FÆN']) {
+    assertEq(voucherTool('create', eingabe).code, 1, `2c ${eingabe} abgelehnt (Zeichen zählt mit)`);
+  }
+  // Ein Wunsch bleibt außen vor — eine selbst gewählte Nummer muss jeder tippen
+  // können, auf jeder Tastatur.
+  assertEq((await post('/identity/wish-al-id', await signAlIdWish(a, 'MÜNCHEN'))).json?.error, 'invalid',
+    '2c als Wunsch geht das Zeichen weiterhin nicht');
+
+  // Der ganze Weg, und hier hängt das Wichtigste dran: ein Konto löst
+  // `AL-ST26-München` wirklich ein, und danach ist `AL-ST26-MUNCHEN` VERGEBEN.
+  // Die Frage „schon vergeben?" läuft in SQL gegen die gespeicherte Zeile mit dem
+  // `ü` darin; die Sperr-Prüfung läuft in JS. Faltet SQL das `ü` anders als JS,
+  // geht dieses Anlegen durch — und dieselbe AL-ID wäre zweimal vergeben. Das ist
+  // der Fall, gegen den die ganze Doppel-Tabelle in `al-id-policy.js` steht, und
+  // nur hier läuft er über eine echte Datenbank.
+  const EUDI_MUC = 'eudi-hash-1342em-zeichen';
+  const d = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(d, EUDI_MUC, { device_name: 'Handy D' }));
+  setFsk(d.id, 18);
+  const mucEingeloest = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(d, CODE_MUC));
+  assertEq(mucEingeloest.status, 200, '2c AL-ST26-München eingelöst');
+  assertEq(mucEingeloest.json?.al_id, 'AL-ST26-München', '2c und das Zeichen steht in der vergebenen AL-ID');
+  assertEq(await whoamiAlId(d), 'AL-ST26-München', '2c /whoami liefert sie zurück');
+  assertEq(voucherTool('create', 'AL-ST26-MUNCHEN').code, 1,
+    '2c danach ist auch AL-ST26-MUNCHEN vergeben (SQL faltet wie JS)');
+  // Gegenprobe, damit das nicht heißt „alles ist vergeben": die AUSGESCHRIEBENE
+  // Schreibweise ist eine eigene Nummer. Sie trifft in den Listen dasselbe Wort,
+  // aber sie ist nicht dieselbe ID — sonst nähme jede Kampagnen-Nummer einer
+  // gewöhnlichen ihren Platz weg.
+  assertEq(voucherTool('create', 'AL-ST26-MUENCHEN').code, 0,
+    '2c AL-ST26-MUENCHEN bleibt eine eigene, freie Nummer');
+
   assertEq(voucherTool('list').out.includes(CODE_AREGO), true, '2 list zeigt den offenen Gutschein');
   // Und die Datenbank hält es auch dann, wenn jemand am Skript vorbei schreibt:
   // zwei offene Gutscheine auf dieselbe AL-ID wären beide wertlos, weil einlösbar

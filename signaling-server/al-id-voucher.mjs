@@ -91,7 +91,15 @@ function usage() {
 
 Beispiel: node al-id-voucher.mjs create AL-Arego
 Die Schreibweise, die du hier eintippst, ist die, in der die AL-ID später angezeigt
-wird (AL-Arego, nicht AL-AREGO).`);
+wird (AL-Arego, nicht AL-AREGO).
+
+Bindestriche im Kern gehen (AL-ST26-7) — nicht am Anfang, nicht am Ende und nie
+zwei hintereinander. Ein „AL-H-" am Anfang geht nicht: das wäre ein Haus.
+
+Europäische Buchstaben gehen auch (AL-ST26-München, AL-ST26-Kärnten). Für die
+Sperrlisten und für „schon vergeben?" zählt der Grundbuchstabe: AL-München und
+AL-MUNCHEN sind DIESELBE Nummer, es kann nur eine davon geben. Kyrillisch und
+Griechisch gehen nicht — sie sähen aus wie lateinische Buchstaben.`);
 }
 
 function create(db, rawAlId) {
@@ -112,8 +120,26 @@ Ist der Name offiziell eingetragen und nachgewiesen, trägt ihn erst der Freibri
     console.error(`Abgelehnt: „${rawAlId}" ist zu lang.`);
     return 1;
   }
+  // 1342dx: Der Bindestrich darf jetzt IM Kern stehen (`AL-ST26-7`) — nur nicht
+  // als `H-` am Anfang. Das wäre eine Haus-Adresse, und Personen und Häuser
+  // trennt genau dieses `H-`.
+  //
+  // 1342em: Gefragt wird auf dem Grundbuchstaben — `AL-Ħ-PULA` fällt hier
+  // ebenfalls durch, weil `Ħ` wie `H` zählt und die Nummer damit dieselbe wäre
+  // wie die des Hauses.
+  if (norm.error === 'house') {
+    console.error(`Abgelehnt: „${rawAlId}" beginnt mit „AL-H-" und wäre damit eine HAUS-Adresse, keine Personen-AL-ID.
+Eine Haus-Adresse wird nicht per Gutschein vergeben, sondern von Hand:
+  node space-al-id.mjs …`);
+    return 1;
+  }
   if (norm.error) {
-    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche AL-ID (nur Buchstaben und Ziffern, ein „AL-" davor ist erlaubt).`);
+    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche AL-ID.
+Erlaubt sind Buchstaben, Ziffern und europäische Zeichen (AL-ST26-München),
+dazwischen einzelne Bindestriche (AL-ST26-7) — nicht am Anfang, nicht am Ende,
+nie zwei hintereinander. Ein „AL-" davor ist erlaubt.
+Nicht erlaubt: kyrillische und griechische Buchstaben. Sie sehen lateinischen zum
+Verwechseln ähnlich, und niemand könnte den Unterschied am Bildschirm sehen.`);
     return 1;
   }
   const alId = norm.alId;

@@ -1240,6 +1240,43 @@ function maskStatCounter(key, rawValue) {
 // ── SQLite initialisieren ─────────────────────────────────────────────────────
 // better-sqlite3 mit WAL-Mode (siehe db.js). WAL erlaubt mehrere Prozesse auf
 // derselben Datei — Voraussetzung für signaling-prod + signaling-dev parallel.
+// ── Ausdrucks-Indizes tragen die Faltung IM Index (1342em) ──────────────────
+//
+// Fünf Indizes haben `alIdCanonSql` in ihrer Definition stehen, drei davon als
+// UNIQUE. Ändert sich die Faltung — 1342em hat die europäischen Buchstaben
+// dazugenommen —, passt ein bestehender Index nicht mehr zum Ausdruck der
+// Abfrage. `CREATE INDEX IF NOT EXISTS` merkt davon nichts: es sieht den Namen,
+// findet ihn und lässt den ALTEN Ausdruck stehen. Das geht zweimal schief.
+//
+// Erstens findet die Belegt-Frage ihren Index nicht mehr — sie sucht nach dem
+// neuen Ausdruck, im Index steht der alte. Aus einem Index-Zugriff wird ein
+// Tabellenlauf, und zwar bei jeder Vergabe, in einer Schleife.
+//
+// Zweitens, und schwerer: die drei UNIQUE-Indizes bewachen weiter die ALTE
+// Faltung. Für sie sind `AL-München` und `AL-MUNCHEN` zwei verschiedene Werte —
+// es kämen zwei offene Gutscheine auf dieselbe Nummer durch, und einlösbar wäre
+// nur einer. Der Riegel, den die Datenbank halten soll, hielte nichts mehr.
+//
+// Darum vor dem Anlegen: was in `sqlite_master` nicht den heutigen Ausdruck
+// trägt, fliegt raus und wird in der Zeile darauf neu gebaut. Das greift auch
+// bei jeder künftigen Änderung der Faltung, ohne dass jemand daran denken muss —
+// verglichen wird gegen den Ausdruck selbst, nicht gegen eine gemerkte Fassung.
+function dropStaleCanonIndex(name, col = 'al_id') {
+  try {
+    const rows = db.exec(`SELECT sql FROM sqlite_master WHERE type='index' AND name = ?`, [name]);
+    const sql = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+    if (!sql) return; // gibt es noch nicht — dann baut ihn die nächste Zeile richtig
+    // Der Ausdruck selbst enthält keine Leerzeichen; im gespeicherten CREATE
+    // stehen welche (Zeilenumbruch vor `ON`). Vergleichbar wird beides erst,
+    // wenn der gespeicherte Text auf einfache Abstände gebracht ist.
+    if (sql.replace(/\s+/g, ' ').includes(alIdCanonSql(col))) return;
+    db.run(`DROP INDEX IF EXISTS ${name}`);
+    console.log(`[al-id] Index ${name} trug eine alte Faltung — wird neu gebaut`);
+  } catch (e) {
+    console.warn(`[al-id] Index ${name} konnte nicht geprüft werden:`, e?.message || e);
+  }
+}
+
 let db;
 
 // VAPID-Schlüsselpaar für Web-Push (350a) — in initDb aus server_keys geladen
@@ -1555,6 +1592,7 @@ async function initDb() {
   // `AL-LOL` und `AL-101` sind dieselbe ID. Ein Ausdrucks-Index passt nur, wenn
   // der Ausdruck in Index und Abfrage Zeichen für Zeichen gleich ist; beide
   // kommen deshalb aus alIdCanonSql().
+  dropStaleCanonIndex('idx_al_id_registry_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_canon ON al_id_registry(${alIdCanonSql('al_id')})`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_counters (
@@ -1595,6 +1633,7 @@ async function initDb() {
   try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_kind TEXT DEFAULT NULL`); } catch {}
   // 1001a: „belegt?" fragt beide Verzeichnisse, also braucht auch der Anker den
   // Index über die vereinheitlichte Form.
+  dropStaleCanonIndex('idx_al_id_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
   // 1042a: AL-ID-Gutscheine. Ein Gutschein trägt eine AL-ID und sonst nichts —
   // keinen Betrag, keine Person, kein Ablaufdatum (P8: über Geld sagen wir nichts,
@@ -1623,6 +1662,7 @@ async function initDb() {
   // dieselbe ID wären eine Enttäuschung mit Ansage: einlösbar ist nur einer.
   // Eingelöste bleiben ausgenommen (`WHERE redeemed_at IS NULL`) — sie sind
   // Geschichte und dürfen einen späteren Gutschein nicht blockieren.
+  dropStaleCanonIndex('idx_al_id_vouchers_open');
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open
               ON al_id_vouchers(${alIdCanonSql('al_id')}) WHERE redeemed_at IS NULL`);
@@ -1656,6 +1696,7 @@ async function initDb() {
   // dieselbe Nummer), also braucht auch dieses Verzeichnis den Ausdrucks-Index —
   // und zwar als UNIQUE: zwei Freibriefe auf dieselbe Nummer wären zwei
   // Begründungen für dieselbe Sache, und niemand wüsste, welche gilt.
+  dropStaleCanonIndex('idx_al_id_exemptions_canon');
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_canon
               ON al_id_exemptions(${alIdCanonSql('al_id')})`);
@@ -1684,6 +1725,7 @@ async function initDb() {
   // keine reine Skript-Sache mehr. Und als UNIQUE: zwei Nachweis-Sätze zu
   // derselben Nummer wären zwei Begründungen für dieselbe Sache, und niemand
   // wüsste, welche gilt.
+  dropStaleCanonIndex('idx_space_al_id_assignments_canon');
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_al_id_assignments_canon
               ON space_al_id_assignments(${alIdCanonSql('al_id')})`);
@@ -7936,8 +7978,9 @@ function swapReason(alId) {
     // (`remove` löscht nur unbenutzte), die Frage ist also auch später noch richtig.
     //
     // 1153: Beim HAUS ist der Gutschein nicht der Weg — ein Gutschein kann gar
-    // keine `AL-H-…` tragen (`normalizeVoucherAlId` schneidet `AL-` ab und lehnt
-    // danach jeden Bindestrich ab). Aus dem Vorrat und aus Liste 2 kommt eine
+    // keine `AL-H-…` tragen. Seit 1342dx darf sein Kern zwar Bindestriche haben
+    // (`AL-ST26-7`), aber `normalizeVoucherAlId` weist ein `H-` am Anfang eigens
+    // ab: genau dieses `H-` trennt die beiden Räume. Aus dem Vorrat und aus Liste 2 kommt eine
     // Haus-Adresse allein über die Vergabe von Hand (1100m, `space-al-id.mjs`),
     // und genau dieselbe Frage muss dafür gelten: haben WIR sie gegeben, bleibt
     // sie. Sonst nähme der nächste Nachlauf einem Haus die Adresse wieder weg,
@@ -8981,8 +9024,31 @@ function supportTokenMatches(issueNumber, token) {
 // STILL ohne den `al-id:`-Marker raus; die KZ konnte es dann keinem Profil mehr
 // zuordnen und legte es bei Aras statt beim CEO ab. Der Schutzzweck bleibt
 // unberührt: erlaubt sind weiterhin nur Buchstaben und Ziffern.
+//
+// 1342dx: Dazu kommt der Bindestrich IM Kern (`AL-ST26-7`), den ein Gutschein
+// seither mitbringen darf. Ohne ihn liefe genau der Fehler von 1042a noch einmal
+// ab, nur für die Kampagnen-Nummern: das Anliegen ginge STILL ohne Marker raus.
+// Erlaubt ist er nur einzeln und nur zwischen zwei Zeichen — nie am Rand, nie
+// zwei hintereinander; der Vorausblick deckelt den Kern weiter bei 32 Zeichen.
+// Dieselbe Form steht im Client (`src/app/auth/identity.ts`, `AL_ID_SHAPE`).
+//
+// 1342em: Und dazu die europäischen Buchstaben (`AL-ST26-München`) — zum dritten
+// Mal derselbe Fehler, wenn er hier fehlte. Geprüft wird über die SCHRIFT
+// (`\p{Script=Latin}`), nicht über eine abgetippte Zeichenliste: die stünde
+// dann an drei Stellen und liefe irgendwann von `al-id-policy.js` weg. Über die
+// Schrift ist diese Prüfung eine Spur weiter als das, was ein Gutschein annimmt
+// — und genau so herum muss es sein. Sie entscheidet nicht, welche AL-ID es
+// geben darf (das tut `normalizeVoucherAlId`), sondern nur, ob ein Wert wie eine
+// AL-ID aussieht. Zu eng wäre der stille Ausfall von 1042a, zu weit ist folgenlos.
+//
+// Nicht-lateinische Schriften bleiben trotzdem draußen: die Schrift ist genau
+// das Kriterium, an dem das kyrillische `А` scheitert.
 function sanitizeSupportAlId(alId) {
-  return typeof alId === 'string' && /^AL-(H-)?[0-9A-Za-z]{1,32}$/.test(alId.trim()) ? alId.trim() : null;
+  // Zusammengesetzt geschrieben: ein zerlegtes `Ü` (`U` + zwei Punkte) trüge ein
+  // Zeichen, das gar keine Schrift hat, und fiele durch — wieder still.
+  const s = typeof alId === 'string' ? alId.normalize('NFC').trim() : '';
+  return /^AL-(H-)?(?=[0-9\p{Script=Latin}-]{1,32}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u.test(s)
+    ? s : null;
 }
 
 // 651c — schlanker anonymer Footer der Support-Nachricht. SUPPORT_USER_MARKER
