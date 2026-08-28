@@ -4227,8 +4227,72 @@ PLAYWRIGHT_TESTS=(
   #       Schluessel mit. Wuerde `signData` laufen, wuerfe es und die Waisen
   #       blieben liegen (der 1375aj-Weg) — sie sind weg, also lief es nicht.
   #       Gegenprobe gemessen: die Bremse entfernt -> GENAU dieser Fall rot.
+  #       SECHS FAELLE ZU DEN WAISEN OHNE ABHOLER (1375ao): Ein Waisen-Satz wurde
+  #       NUR beim Abschied verworfen, und der haengt am `child_unlinked`-Push —
+  #       live-only, nicht gepuffert. Geht er verloren, laeuft der Abschied nie
+  #       und der Satz bleibt bis zur Konto-Loeschung liegen, ohne dass ihn je
+  #       wieder jemand ansieht: Jeder Weg, der Waisen anfasst, braucht eine
+  #       Person aus `loadLinkedChildPersons()`, und das Kind steht dort nicht
+  #       mehr (**R6**). Zweiter Weg ins selbe Ende: Der Abschied LAEUFT, aber das
+  #       Kind ist nicht im Cache — Einsammeln und Verwerfen hingen beide an
+  #       `if (person)` und taten dann gar nichts.
+  #       Behoben mit derselben Kur wie 1375w: aus dem ZUSTAND ableiten. Das
+  #       Verwerfen laeuft NUR unmittelbar nach `saveLinkedChildrenFromServer` im
+  #       `auth_ok`-Zweig — die einzige Stelle mit frischer, server-autoritaerer
+  #       Liste (fehlt das Feld, laeuft der ganze Zweig nicht: der Server liefert
+  #       es nur an den nachgewiesenen Eigentuemer, 287). Der Hintergrund-Takt und
+  #       der Kind-Pull rufen es NICHT; genau davor steht ein eigener Lauf, der
+  #       den ganzen `src/`-Baum nach Aufrufern absucht.
+  #       Die Gegenrichtung ist gleichberechtigt gemessen, weil sie die
+  #       gefaehrlichere ist: ein ENTFERNTES Geraet ist kein geloestes Kind, und
+  #       eine fremde Kopplung laesst die Waise eines anderen Kindes in Ruhe.
+  #       Ausgesprochen statt weggelassen: Es GIBT eine Verfassung, in der
+  #       verworfen wird, obwohl das Kind noch verknuepft ist (beim Retten war
+  #       weder AL-ID noch Geschwister bekannt — dann fehlt lokal jede Klammer
+  #       zwischen altem und neuem Geraet). Der Lauf dazu misst in dieser
+  #       Reihenfolge: ERST zustellen versuchen -> 0 Pakete, der Satz war schon
+  #       unzustellbar; DANN verwerfen. Verworfen wird also nichts, was der
+  #       Zustellweg noch gefunden haette — beide fragen dieselbe Erkennung
+  #       (`waisenPassenZu`).
+  #       DAZU EIN BLINDER RIEGEL, beim Bauen aufgefallen: `irgendeineNotizOffen`
+  #       zaehlte die Waisen NICHT mit. Die Zeile stand noch in der Form aus
+  #       1375aa, als der Speicher eine Map war (`Object.values(...).some(l =>
+  #       Array.isArray(l) && ...)`); seit 1375ag ist es eine Liste von Saetzen,
+  #       und `Array.isArray` auf einen Satz ist immer false. Der Merker fiel
+  #       also, obwohl ein Waisen-Satz wartete. Folgenlos blieb das nur, weil die
+  #       Zustands-Ableitung ihn beim naechsten `auth_ok` neu erzeugt — genau
+  #       darum bekam ihn auch kein Lauf rot. Der neue Lauf misst deshalb den
+  #       MERKER und nicht das Ergebnis (die Paket-Zahl ist in beiden Fassungen 1).
+  #       Gegenproben gemessen: das Verwerfen zum No-op -> GENAU die zwei Laeufe
+  #       rot, die es benutzen; den Abschieds-Rueckfall ohne Person entfernt ->
+  #       GENAU die zwei Abschieds-Laeufe rot; den Aufruf aus dem `auth_ok`-Zweig
+  #       in den Kind-Pull verschoben -> GENAU der Riegel-Lauf rot; den blinden
+  #       Waisen-Zweig zurueckgedreht -> GENAU der Merker-Lauf rot; den Fail-safe
+  #       entfernt -> GENAU der Lesefehler-Lauf rot.
+  #       EIN FAIL-SAFE, weil das hier ein WEGWERF-Weg ist: `loadLinkedChildren()`
+  #       liefert bei jedem Lesefehler `[]` — ein gesperrter oder voller Speicher
+  #       sieht also aus wie „kein Kind mehr verknuepft". Bei vollem Speicher ist
+  #       das kein Gedankenspiel: der frische Stand landet auf dem Nachhol-Brett
+  #       (`local-store.ts`), waehrend `loadLinkedChildren` den `localStorage`
+  #       direkt liest und leer ausgeht. Darum reicht der Aufrufer die Zahl mit,
+  #       die der SERVER gemeldet hat; widersprechen sich beide, wird nichts
+  #       verworfen. Nur eine vom Server selbst leere Liste ist eine Aussage.
+  #       ZWEI FAELLE ZUM WEG NACH DEM LOESEN (1375aq): Dass die liegengebliebenen
+  #       Notizen nach dem Loesen nicht nur liegen bleiben, sondern WEITER
+  #       zugestellt werden, ist die unausgesprochene Annahme unter 1375af und
+  #       unter der ganzen Kostenrechnung von 1375al. Zwei Stellen tragen sie, und
+  #       beide sehen fuer sich harmlos aus: der Hintergrund-Takt ruft
+  #       `flushGuardianDeliveries()` OHNE Einschraenkung (wer ihn spaeter auf die
+  #       aktuellen Kinder einengt, was aufgeraeumt aussieht, macht den Abschied
+  #       still kaputt), und das Kind nimmt ueber `wasEverVerwalter` auch von
+  #       einem Ex-Verwalter an. Der Kind-Pull faellt weg — das Kind fragt nur
+  #       seine AKTUELLEN Verwalter —, der Takt ist danach der einzige Weg.
+  #       Gegenproben gemessen: den Takt auf ein Kind eingeengt -> GENAU der
+  #       Takt-Lauf rot; `wasEverVerwalter` aus der Annahme entfernt -> GENAU der
+  #       Ex-Verwalter-Lauf rot.
   #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling ->
-  #       ~18 s frei gemessen; laeuft parallel das ganze Gate, bis ~22 s.
+  #       ~42-54 s gemessen (37 Faelle, 6 Laeufe frei); laeuft parallel das ganze
+  #       Gate, mehr.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
