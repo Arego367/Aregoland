@@ -34,6 +34,8 @@ import {
   mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
+import { followGroupMove } from "@/app/lib/group-move";
+import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
 import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
@@ -2683,6 +2685,38 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           localProofAt: loadGroupMeta(evt.groupId)?.founderProofAt ?? 0,
         });
         if (verdict.kind === 'reject') return;
+        // 1414 (Umzug): Die Einladung kann sagen, dass diese Gruppe VORHER eine
+        // andere Kennung hatte. Dann ist sie kein neuer Kreis, sondern derselbe
+        // unter neuem Namen — mein eigener Bestand (Verlauf, Momente, Pinnwand,
+        // Kosten) zieht mit, statt neben einer toten Karte liegen zu bleiben.
+        //
+        // WER das darf, steht NICHT im Paket, sondern in meinem eigenen Spiegel
+        // (S17): nur wer bei MIR die Gründerin der ALTEN Gruppe ist, kann sie
+        // umziehen — dieselbe Rechte-Basis, aus der er sie auch umbenennen oder
+        // jemanden entfernen dürfte. Ein einfaches Mitglied, das eine eigene
+        // gebundene Gruppe gründet und `movedFrom` daraufsetzt, kommt hier nicht
+        // durch: es steht in meinem Spiegel der alten Gruppe nicht als `owner`.
+        // Dazu drei Form-Schranken, jede fail-closed: der Nachweis für die NEUE
+        // Kennung muss aufgehen (`accept` — sonst wäre der Umzug selbst
+        // ungeprüft), die alte Kennung muss eine ALTE sein (eine gebundene zieht
+        // nicht um, sie ist schon am Ziel), und sie muss eine andere sein.
+        const movedFrom = typeof evt.movedFrom === 'string' ? evt.movedFrom : '';
+        if (
+          movedFrom
+          && verdict.kind === 'accept'
+          && movedFrom !== evt.groupId
+          && isGroupRoomId(movedFrom)
+          && !isBoundGroupId(movedFrom)
+          && loadGroupMembers(movedFrom).some(
+            (m) => (m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId))
+              && m.role === 'owner',
+          )
+        ) {
+          // VOR dem Anlegen des neuen Spiegels: der Umzug bringt Karte und
+          // Verlauf mit: würde er danach laufen, überschriebe er den gerade
+          // gesetzten Namen mit dem alten.
+          followGroupMove(movedFrom, evt.groupId);
+        }
         const senderIsOwner = announced.some(
           (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
         );

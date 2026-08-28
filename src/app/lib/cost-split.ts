@@ -465,3 +465,27 @@ export function removeGroupCostsLocal(groupId: string): string[] {
   }
   return goneExpenses.map((e) => e.receiptId).filter((id): id is string => !!id);
 }
+
+/**
+ * Die Ausgaben und Ausgleiche einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
+ * Gegenstück zu {@link removeGroupCostsLocal}: derselbe Bestand, nur unter einer anderen
+ * Gruppe. Liefert die Zahl der umgeschriebenen Einträge.
+ *
+ * Die Warteschlangen ziehen NICHT mit um — ein dort wartender Eintrag ginge an
+ * eine Gruppe, die der Empfänger noch nicht hat, und fiele dort fail-closed
+ * durch. Sie werden mit der alten Kennung geräumt (`purgeGroupContentLocal`
+ * läuft im Anschluss an den Umzug).
+ */
+export function moveGroupCostsLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  let n = 0;
+  const expenses = readArr<Expense>(EXPENSE_KEY);
+  const nextExpenses = expenses.map((e) => (e?.groupId === from ? (n++, { ...e, groupId: to }) : e));
+  if (n > 0) writeArr(EXPENSE_KEY, nextExpenses);
+  const settlements = readArr<Settlement>(SETTLE_KEY);
+  let m = 0;
+  const nextSettlements = settlements.map((s) => (s?.groupId === from ? (m++, { ...s, groupId: to }) : s));
+  if (m > 0) writeArr(SETTLE_KEY, nextSettlements);
+  if (n + m > 0) notify();
+  return n + m;
+}

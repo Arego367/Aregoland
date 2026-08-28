@@ -503,3 +503,46 @@ export function removeGroupBudgetLocal(groupId: string): void {
     } catch { /* Quota */ }
   }
 }
+
+/**
+ * Budget-Einstellungen und Kassenbuch einer Gruppe auf eine NEUE Kennung
+ * umschreiben (Umzug, 1414). Gegenstück zu {@link removeGroupBudgetLocal}.
+ * Liefert die Zahl der umgeschriebenen Einträge (Einstellungen + Buchungen).
+ *
+ * ZWEI Stellen tragen die Kennung, nicht eine — und die zweite ist die
+ * gefährliche: Der Schlüssel der Einstellung ist `<groupId>:<member>`, und die
+ * Id einer GUTSCHRIFT ist `gb-<groupId>-<member>-<datum>`. Diese feste Id ist
+ * der Doppel-Schutz von {@link ensureBudgetCredits}: sie sorgt dafür, dass
+ * dieselbe fällige Gutschrift auf jedem Gerät genau einmal entsteht. Bliebe sie
+ * beim Umzug auf der alten Kennung stehen, fände der nächste Lauf für die neue
+ * Gruppe „seine" Gutschrift nicht wieder und buchte sie ein zweites Mal — der
+ * Frei-Betrag verdoppelte sich still. Beide werden darum neu abgeleitet.
+ *
+ * Die Ausgaben behalten ihre Zufalls-Id: sie hängt an nichts.
+ */
+export function moveGroupBudgetLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  let n = 0;
+  const configs = readConfigs();
+  const nextConfigs: Record<string, BudgetConfig> = {};
+  for (const [key, config] of Object.entries(configs)) {
+    if (config?.groupId !== from) { nextConfigs[key] = config; continue; }
+    nextConfigs[budgetConfigKey(to, config.memberDeviceId)] = { ...config, groupId: to };
+    n++;
+  }
+  if (n > 0) writeConfigs(nextConfigs);
+  const ledger = readLedger();
+  let m = 0;
+  const nextLedger = ledger.map((e) => {
+    if (e?.groupId !== from) return e;
+    m++;
+    return {
+      ...e,
+      groupId: to,
+      id: e.kind === "credit" ? budgetCreditIdFor(to, e.memberDeviceId, e.date) : e.id,
+    };
+  });
+  if (m > 0) writeLedger(nextLedger);
+  if (n + m > 0) notify();
+  return n + m;
+}

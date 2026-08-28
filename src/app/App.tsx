@@ -140,6 +140,7 @@ import { initDiarySync } from "@/app/lib/diary";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initGroupSync } from "@/app/lib/menschen-group-members";
 import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
+import { initGroupMoveFollow, migrateGroupsToBoundIds } from "@/app/lib/group-move";
 import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
@@ -1296,7 +1297,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
     // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
     // der des Verwalters, nur auf der anderen Seite.
     initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
@@ -2022,7 +2023,10 @@ export default function App() {
   // Offline gewesene Mitglieder bekommen sie über die Pending-Outbox beim
   // nächsten gemeinsamen Online-Fenster nachgereicht; ein inhaltsfreier Weck-Ruf
   // bringt sie online.
-  const announceNewGroup = useCallback(async (groupId: string) => {
+  // `movedFrom` (1414): dieselbe Einladung, nur trägt sie zusätzlich die alte
+  // Kennung — dann ist es ein UMZUG und der Empfänger zieht seinen eigenen
+  // Bestand nach, statt einen zweiten Kreis danebenzustellen.
+  const announceNewGroup = useCallback(async (groupId: string, movedFrom?: string) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
     await refreshOwnFounderProof(groupId); // 1380, wie oben: Nachweis deckt die gesendete Liste
@@ -2033,6 +2037,7 @@ export default function App() {
       _t: 'group_event',
       groupId,
       action: 'group_announce',
+      ...(movedFrom ? { movedFrom } : {}),
       groupMeta: groupWireMeta(groupId),
       members: members.map((m) => ({
         deviceId: m.deviceId,
@@ -2046,6 +2051,66 @@ export default function App() {
     };
     await dispatchGroupEvent(me, evt, recipients);
   }, [identity, dispatchGroupEvent]);
+
+  // 1414: Der Gruppen-Umzug beim Start — Bestandsgruppen, in denen ich die
+  // Gründerin bin, bekommen eine an mein Konto gebundene Kennung. Der Umzug
+  // selbst ist rein lokal (`group-move.ts`); hier steht nur, was danach über die
+  // Leitung geht, und das sind zwei Dinge in dieser Reihenfolge:
+  //
+  //  1. **Die alte Gruppe wird umbenannt** („… (umgezogen)"). Das ist der
+  //     einzige Weg, der JEDE App-Fassung erreicht — auch eine, die von dem
+  //     Umzug nichts weiß und darum gleich die Einladung unten annimmt und ihre
+  //     alte Karte danebenstehen lässt. Ohne die Umbenennung stünden dort zwei
+  //     gleich heißende Gruppen und niemand könnte sagen, welche noch lebt
+  //     (**P14**: ein „geht nicht" ohne Grund ist keine Antwort — und ein
+  //     „woanders weiter" ohne Grund genauso wenig).
+  //  2. **Die Einladung in die neue Gruppe**, mit `movedFrom`. Eine aktuelle
+  //     Fassung zieht daraufhin ihren eigenen Bestand nach und räumt die alte
+  //     Karte ganz weg; die Umbenennung von oben läuft bei ihr dann ins Leere
+  //     (ihr Spiegel der alten Gruppe ist weg, also ist der Absender dort nicht
+  //     mehr privilegiert und `meta_updated` fällt durch — genau richtig, sonst
+  //     legte es die alte Karte wieder an).
+  //
+  // Beide gehen über dieselbe Zustell-Kette wie jedes Gruppen-Ereignis: wer
+  // gerade offline ist, bekommt sie aus der Outbox nachgereicht. Der Umzug holt
+  // ihn also nach — er bleibt nicht in der alten Gruppe zurück, während ich in
+  // der neuen schreibe.
+  //
+  // Empfänger sind die Mitglieder der NEUEN Gruppe: die Liste ist dieselbe (sie
+  // ist mit umgezogen), und die alte gibt es lokal nicht mehr.
+  const groupMovesRunning = useRef(false);
+  const runGroupMoves = useCallback(async () => {
+    const me = identity ?? loadIdentity();
+    if (!me || groupMovesRunning.current) return;
+    groupMovesRunning.current = true;
+    try {
+      for (const move of await migrateGroupsToBoundIds(me.deviceId)) {
+        const members = loadGroupMembers(move.to);
+        const recipients = buildGroupRecipients(me.deviceId, members);
+        if (recipients.length > 0 && move.name) {
+          // Die Umbenennung darf die Einladung NIE aufhalten: stolpert der
+          // Versand hier, ist das eine Unschönheit (zwei gleich heißende
+          // Gruppen bei einer alten Fassung) — bliebe die Einladung aus, wäre
+          // das Mitglied dagegen in der alten Gruppe zurück, während ich in der
+          // neuen schreibe. Genau der Zustand, den es nicht geben darf.
+          try {
+            await dispatchGroupEvent(me, {
+              _t: 'group_event',
+              groupId: move.from,
+              action: 'meta_updated',
+              groupMeta: { name: `${move.name}${i18n.t("kreis.movedAwaySuffix")}` },
+              senderDeviceId: me.deviceId,
+              senderName: me.displayName,
+              ts: new Date().toISOString(),
+            }, recipients);
+          } catch { /* best-effort, wie jeder P2P-Versand */ }
+        }
+        await announceNewGroup(move.to, move.from);
+      }
+    } finally {
+      groupMovesRunning.current = false;
+    }
+  }, [identity, dispatchGroupEvent, announceNewGroup]);
 
   // Gemeinsamer Nach-dem-Anlegen-Pfad für beide Gruppen-Einstiege (Menschen +
   // Kreis): Mitglieder P2P einladen, dann direkt in den Gruppen-Chat.
@@ -2338,6 +2403,11 @@ export default function App() {
         // geöffnet hatte) — der bisherige Karten-Name bleibt sonst stehen.
         (creatorName) => i18n.t("kreis.familyOf", { name: creatorName }),
       );
+      // Gruppen-Umzug (1414, Aras 1380s): Bestandsgruppen (`group-…`, `fg-…`)
+      // tragen keinen Gründer-Anker und können keinen nachrüsten — ihre Kennung
+      // muss sich ändern. Läuft NACH dem Familien-Rückbau: der legt die Karten
+      // erst an, die hier umziehen sollen.
+      void runGroupMoves();
       // Familien-Runde (11.14): das KIND sendet seine Verwalter-Liste (guardianIds)
       // an die Verwalter — Autorität über seine Verwalter, Basis für die
       // Mit-Verwalter-Erkennung (Taschengeld). Sie hängt NICHT an einer Gruppe und

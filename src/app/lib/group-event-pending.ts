@@ -159,8 +159,18 @@ export function removeGroupEventPending(roomId: string, key: string): void {
  */
 export function removeGroupEventPendingForGroup(groupId: string): void {
   ensureMigrated();
-  for (const storageKey of Object.keys(localStorage)) {
-    if (!storageKey.startsWith(PENDING_PREFIX)) continue;
+  // Erst die Schlüssel sammeln, dann schreiben — über `length`/`key(i)`, weil
+  // das der Weg ist, der auf JEDEM Speicher trägt (`Object.keys` liefert bei
+  // einer Speicher-Attrappe die Methoden statt der Einträge, und dann liefe die
+  // Schleife leer und diese Räumung stillschweigend ins Nichts). Gesammelt wird
+  // vorab, weil ein `removeItem` mitten im Index-Lauf die folgenden Plätze
+  // verschiebt und Einträge überspringt.
+  const storageKeys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(PENDING_PREFIX)) storageKeys.push(key);
+  }
+  for (const storageKey of storageKeys) {
     const roomId = storageKey.slice(PENDING_PREFIX.length);
     const remaining = loadGroupEventPending(roomId).filter((q) => q.evt.groupId !== groupId);
     if (remaining.length === 0) localStorage.removeItem(storageKey);

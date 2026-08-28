@@ -343,6 +343,50 @@ export function removeGroupAreaState(groupId: string): void {
   }
 }
 
+/**
+ * Bereichs-Schalter, Ausblendungen und Reihenfolge einer Gruppe auf eine NEUE
+ * Kennung umschreiben (Umzug, 1414). Gegenstück zu
+ * {@link removeGroupAreaState}. Liefert die Zahl der umgeschriebenen Töpfe.
+ *
+ * Der geteilte Schalter-Stand (`CONFIG_KEY`) hängt am Daten-Verteiler und geht
+ * darum auch an meine anderen Geräte: dort liegt derselbe Stand noch unter der
+ * ALTEN Kennung, und ohne den Anstoß entschiede die Reihenfolge des Abgleichs,
+ * welche gewinnt. Der Stempel wächst dafür ausdrücklich mit — er ist der
+ * LWW-Anker, und ein gleich alter Stand setzt sich nirgends durch.
+ *
+ * Ausblendung und Reihenfolge sind rein persönlich und reisen nicht.
+ */
+export function moveGroupAreaState(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  let n = 0;
+  const configs = readConfigs();
+  const config = configs[from];
+  if (config) {
+    const moved: GroupAreaConfig = { ...config, groupId: to, updatedAt: new Date().toISOString() };
+    delete configs[from];
+    configs[to] = moved;
+    writeConfigs(configs);
+    n++;
+    if (!applyingConfig) { syncRemove(POT_CONFIG, from); syncUpsert(POT_CONFIG, moved); }
+  }
+  const hidden = readHidden();
+  if (from in hidden) {
+    hidden[to] = hidden[from];
+    delete hidden[from];
+    writeHidden(hidden);
+    n++;
+  }
+  const order = readOrder();
+  if (from in order) {
+    order[to] = order[from];
+    delete order[from];
+    writeOrder(order);
+    n++;
+  }
+  if (n > 0) notify();
+  return n;
+}
+
 // ── Der Auflöser ─────────────────────────────────────────────────────────────
 
 /**

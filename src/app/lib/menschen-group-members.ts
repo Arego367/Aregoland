@@ -28,6 +28,7 @@ import {
   type GroupFounderVerdict,
   type WireMember,
 } from "@/app/lib/group-founder-binding";
+import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
@@ -97,6 +98,16 @@ export interface GroupMeta {
    * den Rückspul-Angriff auf: ein älterer echter Nachweis heilt nichts mehr.
    */
   founderProofAt?: number;
+  /**
+   * Die Kennung, unter der diese Gruppe VORHER lief (Umzug 1414, `group-move.ts`).
+   * Nur bei einer umgezogenen Bestandsgruppe gesetzt und rein lokale Kenntnis:
+   * sie reist NICHT am Draht (`groupWireMeta` schickt Name, Bild und Nachweis),
+   * wohl aber im Geräte-Abgleich — und genau dafür steht sie hier. Ein
+   * Zweitgerät, das die Gruppe frisch unter der neuen Kennung bekommt, hat
+   * seinen eigenen Bestand noch unter der alten liegen und erfährt hieraus, dass
+   * es ihn nachziehen muss. Jedes Gerät zieht dabei nur seine EIGENEN Daten um.
+   */
+  movedFrom?: string;
 }
 
 const MEMBERS_KEY = "aregoland_group_members";
@@ -163,6 +174,15 @@ function normalizeStoredRole(m: GroupMember): GroupMember {
 
 export function saveGroupMembers(groupId: string, members: GroupMember[]): void {
   const all = readAllMembers();
+  // 1414: Derselbe Riegel wie in {@link saveGroupMeta}, für den zweiten Weg. Die
+  // Meta allein reicht nicht: ein spätes `group_announce` auf die umgezogene
+  // Kennung wird von dort zwar abgewiesen, schreibt aber weiter MITGLIEDER
+  // (`upsertGroupMirror` → `addGroupMember`) — und dann stünde die alte Gruppe
+  // wieder da, nur ohne Karte. Genau die ungebundene Gruppe, die der Umzug
+  // gerade abgeschafft hat, und ausgerechnet über den Phantom-Bootstrap, der
+  // der Anlass war. Ein VORHANDENER Spiegel darf sich weiter ändern — dann läuft
+  // der Umzug noch und schreibt selbst.
+  if (!all[groupId] && isMovedAwayGroupId(groupId)) return;
   all[groupId] = members;
   writeAllMembers(all);
   // Der LWW-Anker sitzt an der META, die Mitglieder reisen mit ihr — eine
@@ -352,6 +372,16 @@ function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): Group
  */
 export function saveGroupMeta(meta: GroupMeta): void {
   const all = readAllMeta();
+  // 1414: Eine umgezogene Kennung ist VERBRAUCHT und kommt nie wieder. Ohne
+  // diesen Riegel legt sie das nächste Paket eines Mitglieds, das den Umzug noch
+  // nicht kennt, hier neu an — und dann stünde genau die ungebundene Gruppe
+  // wieder da, die der Umzug gerade abgeschafft hat. Der Riegel sitzt an der
+  // Schreib-Stelle und nicht an den Aufrufern (**S12**): es gibt fünf Wege, auf
+  // denen eine Gruppen-Meta entsteht (Anlegen, Einladung, erste Nachricht,
+  // Umbenennen, Geräte-Abgleich), und jeder einzelne müsste sonst daran denken.
+  // Ein bereits vorhandener Eintrag darf sich weiter ändern — dann ist der Umzug
+  // noch am Laufen und schreibt selbst.
+  if (!all[meta.id] && isMovedAwayGroupId(meta.id)) return;
   all[meta.id] = {
     ...keepFounderBinding(all[meta.id], meta),
     updatedAt: new Date().toISOString(),
@@ -371,6 +401,29 @@ export function deleteGroupMeta(groupId: string): void {
   // Geräten weg. Verlassen/Auflösen ist eine Konto-Entscheidung, keine des einen
   // Geräts, an dem ich gerade sitze.
   if (!applying) syncRemove(POT_GROUP, groupId);
+}
+
+/**
+ * Dieselbe Löschung, aber OHNE Lösch-Notiz an meine anderen Geräte — der eine
+ * Fall, in dem das richtig ist: der Umzug auf eine gebundene Kennung (1414).
+ *
+ * Beim Umzug ist die Gruppe nicht weg, sie heißt anders. Eine Lösch-Notiz auf
+ * die ALTE Kennung wäre ein Wettlauf mit dem Neuzugang der neuen: käme sie beim
+ * Zweitgerät zuerst an, räumte sie dort den ganzen Inhalt weg
+ * (`applyRemoveGroup` ruft den Aufräum-Haken), bevor das Gerät überhaupt
+ * erfährt, dass es ihn hätte umziehen sollen. Und der Wettlauf ist nicht
+ * entscheidbar: zwei Töpfe, ein Verteiler, keine Reihenfolge-Zusage.
+ *
+ * Also gibt es hier gar keine Notiz. Jedes Gerät räumt seine alte Kennung
+ * selbst, und zwar erst NACHDEM es seinen Bestand umgezogen hat — der Auslöser
+ * dafür ist `movedFrom` an der neuen Gruppe, die ohnehin abgeglichen wird.
+ */
+export function deleteGroupMetaLocalOnly(groupId: string): void {
+  const all = readAllMeta();
+  if (!(groupId in all)) return;
+  delete all[groupId];
+  writeAllMeta(all);
+  dispatchChanged(groupId);
 }
 
 // ── Geräte-Abgleich: eine Gruppe liegt auf ALLEN meinen Geräten ─────────────
@@ -473,6 +526,12 @@ export function applyIncomingGroup(raw: unknown): boolean {
   if (!isValidGroupShape(g)) return false;
   const metaMap = readAllMeta();
   const local = metaMap[g.id];
+  // 1414: Ein Zweitgerät, das den Umzug noch nicht gemacht hat, bietet die ALTE
+  // Kennung weiter an. Sie ist hier verbraucht — sonst käme die ungebundene
+  // Gruppe über den Abgleich zurück, und zwar dauerhaft im Wechsel (dieses Gerät
+  // räumt, jenes schickt nach). Das Zweitgerät zieht selber um, sobald es die
+  // neue Gruppe mit ihrem `movedFrom` sieht.
+  if (!local && isMovedAwayGroupId(g.id)) return false;
   if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(g.updatedAt) || 0)) return false;
   const { members, ...meta } = g;
   applying = true;
@@ -511,7 +570,27 @@ export function applyIncomingGroup(raw: unknown): boolean {
   stampCatchUp = stampCatchUp
     .then(() => adoptSyncedFounderStamp(g.id, meta.founderProof, members))
     .catch(() => { /* eine gescheiterte Prüfung hebt nichts — mehr soll sie nicht */ });
+  // 1414: Die Gruppe kommt aus einem UMZUG (`movedFrom`). Dieses Gerät hat
+  // seinen eigenen Bestand — Verlauf, Momente, Pinnwand, Kosten — noch unter der
+  // alten Kennung liegen; der Haken zieht ihn nach und räumt die alte Karte.
+  // Rein lokal: der Haken bewegt ausschließlich, was hier schon liegt.
+  if (meta.movedFrom) {
+    try { moveFollowHook?.(meta.movedFrom, g.id); } catch { /* best-effort, wie die Räumung */ }
+  }
   return true;
+}
+
+/**
+ * Was ein Gerät zu tun hat, wenn eine Gruppe mit `movedFrom` hereinkommt.
+ * Setzt `group-move.ts` beim App-Start. Als Haken statt als Import, aus
+ * demselben Grund wie beim Aufräum-Haken: diese Datei ist die unterste Schicht,
+ * der Umzug importiert SIE.
+ */
+type GroupMoveFollowHook = (from: string, to: string) => void;
+let moveFollowHook: GroupMoveFollowHook | null = null;
+
+export function setGroupMoveFollowHook(hook: GroupMoveFollowHook): void {
+  moveFollowHook = hook;
 }
 
 /** Die Kette der noch laufenden Stempel-Nachprüfungen aus dem Geräte-Abgleich. */

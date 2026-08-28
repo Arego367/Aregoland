@@ -199,6 +199,22 @@ export interface P2PGroupEvent {
   members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   /** Bei `member_removed` / `left` */
   memberDeviceId?: string;
+  /**
+   * Bei `group_announce` (1414): die Kennung, unter der DIESE Gruppe vorher
+   * lief — die Einladung ist dann ein UMZUG, kein neuer Kreis. Der Empfänger
+   * zieht daraufhin seinen eigenen Bestand (Verlauf, Momente, Pinnwand, Kosten)
+   * auf die neue Kennung und baut die alte Karte ab.
+   *
+   * Das Feld ERTEILT nichts. Ob der Absender diese Gruppe umziehen darf, liest
+   * der Empfänger in seinem EIGENEN Spiegel nach (ist er dort die Gründerin der
+   * alten Gruppe?) — nicht hier (**S17**). Und bewegt wird ausschließlich, was
+   * beim Empfänger schon liegt; es kommt nichts mit dem Paket.
+   *
+   * Eine App-Fassung ohne dieses Feld ignoriert es und behandelt die Einladung
+   * wie jede andere: sie bekommt die Gruppe unter der neuen Kennung mit
+   * denselben Leuten, ihre alte Karte bleibt daneben stehen.
+   */
+  movedFrom?: string;
   senderDeviceId: string;
   senderName: string;
   /** ISO-Timestamp — Empfänger nutzt für LWW. */

@@ -297,3 +297,24 @@ export function removeGroupBringListsLocal(groupId: string): void {
     if (keep.length !== items.length) writeBringPending(roomId, keep);
   }
 }
+
+/**
+ * Die Wer-bringt-was-Listen einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
+ * Gegenstück zu {@link removeGroupBringListsLocal}: derselbe Bestand, nur unter einer anderen
+ * Gruppe. Liefert die Zahl der umgeschriebenen Einträge.
+ *
+ * Die Warteschlangen ziehen NICHT mit um — ein dort wartender Eintrag ginge an
+ * eine Gruppe, die der Empfänger noch nicht hat, und fiele dort fail-closed
+ * durch. Sie werden mit der alten Kennung geräumt (`purgeGroupContentLocal`
+ * läuft im Anschluss an den Umzug).
+ */
+export function moveGroupBringListsLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  const all = readAll();
+  let n = 0;
+  const next = all.map((l) => (l?.groupId === from ? (n++, { ...l, groupId: to }) : l));
+  if (n === 0) return 0;
+  writeAll(next);
+  notify();
+  return n;
+}

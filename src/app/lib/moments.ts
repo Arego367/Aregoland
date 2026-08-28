@@ -724,6 +724,53 @@ export function removeGroupMomentsLocal(groupId: string): number {
   return goneIds.length;
 }
 
+/**
+ * Die Momente einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
+ * Gegenstück zu {@link removeGroupMomentsLocal}: derselbe Bestand, nur unter
+ * einer anderen Gruppe — der Moment behält seine Id, seinen Text und seine
+ * Bytes. Liefert die Zahl der umgeschriebenen Momente.
+ *
+ * Die BEGLAUBIGUNG (`groupIdVetted`) reist mit. Sie sagt „diese Kennung kam aus
+ * dem Gruppen-Zusammenhang des Pakets, nicht aus einer Behauptung" (11.27) —
+ * und das bleibt wahr: es ist dieselbe Gruppe, nur unter neuer Kennung, und der
+ * Umzug ist eine EIGENE, lokale Handlung dieses Geräts. Kein Paket kann ihn
+ * auslösen, also kann über ihn auch keine Marke erschlichen werden. Ohne die
+ * Mitnahme verlöre die Gründerin nach dem Umzug ihr Hausrecht an genau den
+ * Momenten, die sie vorher moderieren durfte.
+ *
+ * Der Stempel wächst dabei ausdrücklich (`updatedAt`), und der Stand geht an
+ * meine anderen Geräte: die haben denselben Moment noch unter der ALTEN Kennung
+ * und würden ihn sonst per LWW zurückschreiben — ihre Fassung ist gleich alt,
+ * und dann entschiede die Reihenfolge des Abgleichs, welche Gruppe gewinnt.
+ */
+export function moveGroupMomentsLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  const all = loadMoments();
+  const moved: Moment[] = [];
+  const stamp = new Date().toISOString();
+  const next = all.map((m) => {
+    if (!m || (m.groupId !== from && m.groupIdClaimed !== from)) return m;
+    const m2: Moment = {
+      ...m,
+      ...(m.groupId === from ? { groupId: to } : {}),
+      ...(m.groupIdClaimed === from ? { groupIdClaimed: to } : {}),
+      updatedAt: stamp,
+    };
+    moved.push(m2);
+    return m2;
+  });
+  if (moved.length === 0) return 0;
+  if (!writeMoments(next)) return 0;
+  notify();
+  if (!applyingSynced) for (const m of moved) syncUpsert(POT_MOMENT, m);
+  // Die Warteschlangen ziehen NICHT mit um: ein dort wartender Moment ginge an
+  // eine Gruppe, die der Empfänger noch gar nicht hat (die Einladung zur neuen
+  // Kennung läuft in einer eigenen Kette und kommt womöglich später an), und
+  // fiele dort fail-closed durch. Sie werden mit der alten Kennung geräumt —
+  // `purgeGroupContentLocal` erledigt das im Anschluss an den Umzug.
+  return moved.length;
+}
+
 // ── Moderation: der Gründer entfernt einen fremden Moment (11.8) ────────────
 //
 // Aras 1323: „Ich als Gruppen Gründer würde gerne es auch moderieren können. Ich

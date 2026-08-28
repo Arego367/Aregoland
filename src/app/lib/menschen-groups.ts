@@ -78,3 +78,18 @@ export function removeGroupSettings(groupId: string): void {
   delete all[groupId];
   writeJson(GROUP_SETTINGS_KEY, all);
 }
+
+/**
+ * Die Einstellungen einer Gruppe auf eine NEUE Kennung umschreiben (Umzug,
+ * 1414). Gegenstück zu {@link removeGroupSettings}. Liefert true, wenn etwas
+ * umgezogen ist.
+ */
+export function moveGroupSettings(from: string, to: string): boolean {
+  if (!from || !to || from === to) return false;
+  const all = loadAll();
+  if (!(from in all)) return false;
+  all[to] = all[from];
+  delete all[from];
+  writeJson(GROUP_SETTINGS_KEY, all);
+  return true;
+}

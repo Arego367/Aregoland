@@ -460,6 +460,7 @@
     "childGuardiansHint": "Tippe auf einen Verwalter, um mit ihm zu schreiben.",
     "childFamilyHint": "Chatten, gemeinsame Termine, Aufgaben, Listen und Momente laufen über eure Gruppen oben.",
     "familyOf": "Familie von {{name}}",
+    "movedAwaySuffix": " (umgezogen)",
     "groupsEmpty": "Noch keine Gruppe. Tippe oben auf das Menü und erstelle eine — für alles, was nicht als Einzel-Chat in Menschen passt.",
     "groupsEmptyChild": "Noch keine Gruppe.",
     "groupMoments": "Momente",

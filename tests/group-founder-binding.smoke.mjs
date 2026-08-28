@@ -584,6 +584,12 @@ const ERLAUBTE_SCHREIBER = {
   applyIncomingGroup: /keepFounderBinding\(/,
   // löschen den ganzen Eintrag — da ist nichts zu retten
   deleteGroupMeta: /\bdelete /,
+  // dasselbe, nur ohne Lösch-Notiz an meine anderen Geräte (Gruppen-Umzug 1414,
+  // Card 11.36): beim Umzug ist die Gruppe nicht weg, sie heißt anders — eine
+  // Notiz auf die ALTE Kennung wäre ein Wettlauf mit dem Neuzugang der neuen.
+  // Für die Bindung ist er so unbedenklich wie sein Zwilling darüber: er nimmt
+  // den ganzen Eintrag weg, es bleibt nichts zu retten.
+  deleteGroupMetaLocalOnly: /\bdelete /,
   applyRemoveGroup: /\bdelete /,
   // streut den vorhandenen Eintrag, die Bindung kommt also von selbst mit
   touchGroupMeta: /\.\.\.meta,/,

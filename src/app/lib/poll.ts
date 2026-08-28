@@ -332,3 +332,24 @@ export function removeGroupPollsLocal(groupId: string): void {
     if (keep.length !== items.length) writePollPending(roomId, keep);
   }
 }
+
+/**
+ * Die Abstimmungen einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
+ * Gegenstück zu {@link removeGroupPollsLocal}: derselbe Bestand, nur unter einer anderen
+ * Gruppe. Liefert die Zahl der umgeschriebenen Einträge.
+ *
+ * Die Warteschlangen ziehen NICHT mit um — ein dort wartender Eintrag ginge an
+ * eine Gruppe, die der Empfänger noch nicht hat, und fiele dort fail-closed
+ * durch. Sie werden mit der alten Kennung geräumt (`purgeGroupContentLocal`
+ * läuft im Anschluss an den Umzug).
+ */
+export function moveGroupPollsLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  const all = readAll();
+  let n = 0;
+  const next = all.map((p) => (p?.groupId === from ? (n++, { ...p, groupId: to }) : p));
+  if (n === 0) return 0;
+  writeAll(next);
+  notify();
+  return n;
+}

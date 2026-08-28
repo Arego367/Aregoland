@@ -2466,6 +2466,78 @@ SMOKE_TESTS=(
   # rot zu werden; der Prueflauf bricht nun mit einem Satz ab, wenn die Buehne
   # nicht steht.
   tests/group-founder-binding.smoke.mjs
+  # KREIS — GRUPPEN-UMZUG auf eine gebundene Kennung (1414, Card 11.36).
+  # Fortsetzung von 11.35: dort blieb die BESTANDSGRUPPE (`group-…`, `fg-…`)
+  # ungebunden liegen — sie traegt keinen Gruender-Anker und kann keinen
+  # nachruesten, weil er IN der Kennung steckt. Bei ihr blieb der
+  # Phantom-Bootstrap offen und ueber ihn auch die Loeschung fremder Momente.
+  # Aras hat den Umzug angeordnet (1380s). Er ist NICHT zurueckzudrehen, und
+  # „halb umgezogen" ist der eine Zustand, den es nicht geben darf — genau darum
+  # haengt hier ein Netz dran.
+  #
+  # Deckt ab: nach dem Lauf gibt es die alte Kennung nicht mehr und die neue
+  # traegt den Anker · Name, Bild, Mitglieder und Rollen kommen mit · der
+  # Gruender-Nachweis steht fuer die NEUE Kennung (der Bootstrap ist dort also
+  # zu) · der Bestand kommt mit (Verlauf, wartende Nachricht, Momente samt
+  # Beglaubigung, Pinnwand, Abstimmung, Wer-bringt-was, Stundenplan, Kosten,
+  # Budget, Bereiche, Einstellungen, Stumm, Kladde) · die Gutschrift-Id des
+  # Budgets wird NEU abgeleitet (sonst bucht der naechste Lauf sie ein zweites
+  # Mal und der Frei-Betrag verdoppelt sich still) · eine fremde und eine schon
+  # gebundene Gruppe ziehen nicht um · OHNE Konto-Schluessel passiert gar nichts
+  # · wiederholbar · Abbruch mittendrin wird auf DIESELBE Ziel-Kennung zu Ende
+  # gefuehrt · die alte Kennung kommt NIE zurueck (weder ueber ein spaetes Paket
+  # noch ueber den Geraete-Abgleich) · ein Mitglied/Zweitgeraet zieht seinen
+  # EIGENEN Bestand nach · und der Empfangs-Weg glaubt das `movedFrom` nicht,
+  # sondern liest die Berechtigung im eigenen Spiegel nach (S17).
+  #
+  # ZWEI REIHENFOLGEN, die in der App niemand steuert, werden ausdruecklich
+  # gefahren (Abschnitt 8b) — ein Lauf, der sich die guenstige Reihenfolge selbst
+  # legt, prueft nur den Weg, auf dem es ohnehin haelt: (1) die App war NACH dem
+  # Verschieben des Inhalts weg und VOR dem Abbau der alten Stammdaten; (2) die
+  # NEUE Gruppe kommt im Abgleich an, bevor dieses Geraet die alte ueberhaupt
+  # kennt, und die alte kommt erst danach.
+  #
+  # Und drei Riegel gegen die WIEDERKEHR der alten, ungebundenen Kennung: ein
+  # spaetes Paket eines Mitglieds, das den Umzug nicht kennt, legt weder Meta
+  # noch Mitglieder noch eine Karte in der Chat-Liste an — jeder Weg mit eigener
+  # Gegenprobe, damit der Riegel nicht einfach alles blockt. Dazu fliegen die
+  # wartenden Gruppen-Ereignisse der alten Kennung aus den Outboxen (die einer
+  # nicht umgezogenen Gruppe bleiben liegen — auch das mit Gegenprobe).
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (125 Pruefzeilen):
+  #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne
+  #   („BUEHNE STEHT NICHT: der Inhalt ist schon drueben");
+  #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; derselbe in
+  #   `saveGroupMembers` weg -> 1; derselbe in `savePersistedChat` weg -> 1;
+  #   derselbe im Geraete-Abgleich weg -> 4; zweiter Anlauf wuerfelt eine NEUE
+  #   Ziel-Kennung -> 4; Eigentuemer-Pruefung weg -> 5; `movedFrom` nicht in der
+  #   neuen Meta -> 1; Gutschrift-Id nicht neu abgeleitet -> 1;
+  #   `followGroupMove` laesst auch eine gebundene Kennung umziehen -> 1;
+  #   Gruender-Nachweis beim Umzug nicht ausgestellt -> 4; alte Kennung MIT
+  #   Loesch-Notiz abgebaut -> 2; schon gebundene Gruppen erneut umgezogen -> 10;
+  #   ein Topf faellt beim Umzug hinten runter (Momente) -> 4; Beglaubigung des
+  #   Moments faellt weg -> 1; Absicht erst NACH dem Schieben ins Buch -> 4;
+  #   Umzug laeuft nach dem Anlegen des Spiegels -> 1; wartende Gruppen-
+  #   Ereignisse der alten Kennung bleiben liegen -> 1; alter Verlauf wird
+  #   ANGEHAENGT statt davorgesetzt -> 1; alte Karten-Vorschau ueberschreibt die
+  #   juengere -> 1; Empfangs-Weg glaubt `movedFrom` ohne eigenen Spiegel -> 3.
+  # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
+  #
+  # VIER dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
+  # warum hier gemessen und nicht geschaetzt wird (S7): (1) „zweiter Anlauf
+  # wuerfelt eine neue Kennung" blieb bei 0 rot, weil die Wiederaufnahme das Ziel
+  # ohnehin durchreichte; die Regel wird jetzt direkt angefahren. (2) „Umzug
+  # laeuft nach dem Anlegen des Spiegels" blieb bei 0 rot, weil der
+  # Reihenfolge-Anker mit `indexOf` arbeitete und eine ENTFERNTE Zeile als -1
+  # zurueckkam — also als „steht ganz vorne"; er verlangt jetzt beide
+  # Fundstellen. (3) „alte Kennung MIT Loesch-Notiz" blieb bei 0 rot, weil der
+  # Quelltext-Anker `deleteGroupMetaLocalOnly(` mitzaehlte; geprueft wird jetzt
+  # der GRABSTEIN im Verteiler, also das Verhalten statt der Schreibweise.
+  # (4) „wartende Gruppen-Ereignisse bleiben liegen" blieb bei 0 rot — und das
+  # war kein Testfehler, sondern einer im Code daneben:
+  # `removeGroupEventPendingForGroup` lief ueber `Object.keys(localStorage)` und
+  # damit auf einer Attrappe ins Leere; es geht jetzt ueber `length`/`key(i)`.
+  tests/group-move.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

@@ -1,6 +1,7 @@
 /** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
 
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
+import { isMovedAwayGroupId } from '@/app/lib/group-move-log';
 import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
@@ -49,6 +50,11 @@ export function loadPersistedChats(): PersistedChat[] {
 }
 
 export function savePersistedChat(chat: PersistedChat): void {
+  // 1414: Eine umgezogene Gruppen-Kennung bekommt keine Karte mehr. Dritter und
+  // letzter Weg zurück (nach Meta und Mitgliedern): ein spätes Paket legte sonst
+  // eine sichtbare Zeile in der Liste an, die zu einer Gruppe gehört, die es
+  // hier nicht mehr gibt — ein Chat, in dem nichts geht und der nichts erklärt.
+  if (isMovedAwayGroupId(chat.id)) return;
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === chat.id);
   if (idx >= 0) {
@@ -529,6 +535,131 @@ export function removePendingMessages(roomId: string, deliveredIds: string[]): v
   const remaining = loadPendingMessages(roomId).filter((p) => !idSet.has(p.msgId));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
   else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+/**
+ * Umzug einer Gruppe (1414): den GESAMTEN Chat-Bestand einer Gruppen-Kennung auf
+ * eine neue umschreiben — Verlauf, Karte in der Liste und die noch wartenden
+ * Nachrichten. Liefert die Zahl der bewegten Stücke.
+ *
+ * Zwei Töpfe, und der zweite steckt woanders als man denkt:
+ *
+ *  1. Der VERLAUF liegt unter der Gruppen-Kennung (`aregoland_msg_<groupId>`) —
+ *     ein Umbenennen des Schlüssels. Die Bytes der Bilder und Sprachnachrichten
+ *     hängen an der `mediaId` der einzelnen Nachricht, nicht am Raum; sie
+ *     bleiben liegen und gehören danach zum umgezogenen Verlauf.
+ *  2. Die WARTENDEN Nachrichten liegen NICHT unter der Gruppen-Kennung, sondern
+ *     je 1:1-Leitung (`aregoland_pend_<pairRoom>`) mit der Gruppe als Feld. Wer
+ *     nur den Verlauf umzieht, lässt sie zurück: der nächste Reconnect schickte
+ *     sie an eine Gruppe, die es nicht mehr gibt. Sie ziehen darum mit — und das
+ *     ist hier gefahrlos, weil der Nachreiche-Lauf die Gruppen-Stammdaten samt
+ *     Gründer-Nachweis zur SENDEZEIT frisch dazulegt (`use-p2p-handlers`,
+ *     `sendGroupText`). Die Nachricht bringt ihre neue Gruppe also selbst mit
+ *     und braucht die Einladung nicht abzuwarten.
+ */
+export function moveGroupChatLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  let moved = 0;
+
+  // (1) Verlauf. Über die öffentliche Schreib-Stelle, damit die Auslagerung der
+  // Medien-Bytes und die Deckel-Regel dieselben bleiben wie sonst.
+  //
+  // Der alte Block landet VOR dem, was unter der neuen Kennung schon liegt —
+  // dieselbe Regel wie bei der Rückholung des Verlaufs (4.83). Unter der neuen
+  // Kennung KANN schon etwas liegen: die Gründerin schreibt gleich nach dem
+  // Umzug, und ein Mitglied bekommt ihre Nachricht womöglich vor der Einladung,
+  // der es dann folgt. Eine Chat-Nachricht trägt nur die Uhrzeit — die
+  // Reihenfolge IST die Zeitangabe, und angehängt stünde der alte Verlauf als
+  // der neueste da.
+  const history = loadHistory(from);
+  if (history.length > 0) {
+    saveHistory(to, [...history, ...loadHistory(to)]);
+    moved += history.length;
+  }
+  clearHistory(from);
+
+  // (2) Karte in der Chat-Liste: Name/Bild kommen aus der Gruppen-Meta, der
+  // Verlaufs-Zustand (Vorschau, Ungelesen, Sortierung) hängt hier.
+  //
+  // Gibt es die Ziel-Karte schon, ist SIE die jüngere (sie entstand aus einer
+  // Nachricht in der neuen Gruppe): ihre Vorschau, Zeit und Sortierung bleiben
+  // stehen, nur die ungelesenen der alten Karte kommen dazu. Die alte Vorschau
+  // darüberzuschreiben hieße, in der Liste eine ältere Nachricht als die letzte
+  // auszugeben.
+  const chats = loadPersistedChats();
+  const old = chats.find((c) => c.id === from);
+  if (old) {
+    const target = chats.find((c) => c.id === to);
+    if (target) {
+      // Der Ungelesen-Zähler gehört NICHT in `savePersistedChat` — die Funktion
+      // fasst ihn bei einem vorhandenen Eintrag bewusst nicht an (sonst nullte
+      // sie ihn als versteckte Nebenwirkung, siehe dort). Er wird darum über
+      // seinen eigenen Weg nachgetragen: die alten Nachrichten liegen jetzt im
+      // selben Verlauf und sind weiterhin ungelesen.
+      for (let i = 0; i < (old.unreadCount ?? 0); i++) incrementChatUnread(to);
+    } else {
+      savePersistedChat({ ...old, id: to, roomId: to });
+    }
+    removePersistedChat(from);
+    moved++;
+  }
+
+  // (3) Wartende Nachrichten je 1:1-Leitung. Erst die Schlüssel sammeln, dann
+  // schreiben — über `length`/`key(i)`, weil das der Weg ist, der auf JEDEM
+  // Speicher trägt (`Object.keys` liefert bei einer Speicher-Attrappe die
+  // Methoden statt der Einträge, und dann liefe die Schleife leer).
+  const pendingKeys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(PENDING_PREFIX)) pendingKeys.push(key);
+  }
+  for (const key of pendingKeys) {
+    const roomId = key.slice(PENDING_PREFIX.length);
+    const queue = loadPendingMessages(roomId);
+    let touched = false;
+    const next = queue.map((m) => (m?.groupId === from ? (touched = true, { ...m, groupId: to }) : m));
+    if (!touched) continue;
+    localStorage.setItem(key, JSON.stringify(next));
+    moved++;
+  }
+
+  // (4) Eine noch nicht zugestellte „Verlauf geleert"-Notiz gehört zur Gruppe,
+  // nicht zum Raum-Namen — sonst löschte sie nach dem Umzug beim Empfänger den
+  // falschen (nämlich gar keinen) Verlauf.
+  if (hasPendingChatClear(from)) {
+    savePendingChatClear(to);
+    clearPendingChatClear(from);
+    moved++;
+  }
+  return moved;
+}
+
+/**
+ * Umzug einer Gruppe (1414), Datei-Hälfte: die wartenden ANHÄNGE tragen die
+ * Gruppe ebenfalls als Feld, liegen aber in IndexedDB. Eigene Funktion, weil sie
+ * asynchron ist — der Rest des Umzugs darf nicht daran hängen, ob IndexedDB
+ * gerade antwortet.
+ */
+export async function moveGroupPendingFilesLocal(from: string, to: string): Promise<number> {
+  if (!from || !to || from === to) return 0;
+  let moved = 0;
+  try {
+    for (const roomId of await idbAllRoomIdsWithFiles()) {
+      // Über dieselbe Serialisierung wie jede andere Mutation der Datei-Queue —
+      // ein gleichzeitig laufender Nachreiche-Lauf läse sonst denselben Stand
+      // und schriebe den umgezogenen wieder weg (die 454br-Fehlerklasse).
+      // NICHT über `savePendingFile`: das ist idempotent je `msgId` und ließe
+      // den vorhandenen Eintrag mit der ALTEN Gruppe unverändert stehen.
+      moved += await withFileQueueLock(roomId, async () => {
+        const all = await idbGetFiles(roomId);
+        let hits = 0;
+        const next = all.map((f) => (f?.groupId === from ? (hits++, { ...f, groupId: to }) : f));
+        if (hits > 0) await idbPutFiles(roomId, next);
+        return hits;
+      });
+    }
+  } catch { /* IndexedDB nicht erreichbar — dann bleiben die Dateien, wo sie sind */ }
+  return moved;
 }
 
 /** Löscht die gesamte Pending-Queue eines Rooms */

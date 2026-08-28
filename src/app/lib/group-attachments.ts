@@ -190,3 +190,42 @@ export async function deleteAttachmentsForGroup(groupId: string): Promise<string
   }
   return removed;
 }
+
+/**
+ * Alle Anhang-Blobs einer Gruppe auf eine NEUE Kennung umschreiben (Umzug,
+ * 1414). Gegenstück zu {@link deleteAttachmentsForGroup}: dieselben Bytes unter
+ * derselben Anhang-Id, nur mit neuer Gruppen-Zuordnung. Liefert die Zahl der
+ * umgeschriebenen Blobs.
+ *
+ * Die Id bleibt, weil die Einträge, die auf sie zeigen (Pinnwand-Foto,
+ * Kosten-Beleg), sie behalten — sie ziehen nur ihre Gruppe um. Nur das Feld
+ * `groupId` im Blob wandert, sonst wäre das Bild nach dem Umzug eine Waise, die
+ * die nächste Räumung der alten Kennung mitnimmt.
+ */
+export async function moveAttachmentsForGroup(from: string, to: string): Promise<number> {
+  if (!from || !to || from === to) return 0;
+  let moved = 0;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const blob = cursor.value as AttachmentBlob | undefined;
+        if (blob?.groupId === from) {
+          cursor.update({ ...blob, groupId: to });
+          moved++;
+        }
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch { /* IDB nicht erreichbar — dann bleiben die Bytes, wo sie sind */ }
+  if (moved > 0) notify();
+  return moved;
+}

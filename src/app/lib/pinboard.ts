@@ -206,3 +206,24 @@ export function removeGroupPinboardLocal(groupId: string): string[] {
   }
   return gone.map((e) => e.photoId).filter((id): id is string => !!id);
 }
+
+/**
+ * Die Pinnwand-Einträge einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
+ * Gegenstück zu {@link removeGroupPinboardLocal}: derselbe Bestand, nur unter einer anderen
+ * Gruppe. Liefert die Zahl der umgeschriebenen Einträge.
+ *
+ * Die Warteschlangen ziehen NICHT mit um — ein dort wartender Eintrag ginge an
+ * eine Gruppe, die der Empfänger noch nicht hat, und fiele dort fail-closed
+ * durch. Sie werden mit der alten Kennung geräumt (`purgeGroupContentLocal`
+ * läuft im Anschluss an den Umzug).
+ */
+export function moveGroupPinboardLocal(from: string, to: string): number {
+  if (!from || !to || from === to) return 0;
+  const all = readAll();
+  let n = 0;
+  const next = all.map((e) => (e?.groupId === from ? (n++, { ...e, groupId: to }) : e));
+  if (n === 0) return 0;
+  writeAll(next);
+  notify();
+  return n;
+}

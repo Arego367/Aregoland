@@ -1,0 +1,314 @@
+/**
+ * Umzug einer Bestandsgruppe auf eine gebundene Kennung (Aufgabe 1414,
+ * Card 11.36 im Kreis-Modul).
+ *
+ * WARUM ÜBERHAUPT. Seit 1380 trägt eine neu angelegte Gruppe ihre Gründerin in
+ * der Kennung (`group-g<Anker><Zufall>`, `group-founder-binding.ts`). Eine
+ * Bestandsgruppe (`group-…`, `fg-…`) hat diesen Anker nicht und kann ihn nicht
+ * nachrüsten: der Anker STECKT in der Kennung, also muss die Kennung sich
+ * ändern. Bei ihnen blieb darum offen, was 1380 geschlossen hat — wer eine
+ * solche Gruppe bei jemandem ankündigt, der sie noch nicht kennt, füllt dessen
+ * leeren Spiegel samt Rollen und kann sich zur Gründerin ernennen; über dieses
+ * erschlichene Hausrecht auch fremde Momente löschen (11.27). Das stand in
+ * Card 11.35 als bewusst getragene Grenze. Aras schließt sie (1380s): „Ja,
+ * Umzug machen. Auch wenn was verloren geht, ist egal, da ist nichts wichtiges,
+ * noch."
+ *
+ * WER UMZIEHT: NUR DIE GRÜNDERIN. Der Anker ist der Fingerabdruck ihres
+ * Konto-Schlüssels; niemand sonst kann eine gültige neue Kennung erzeugen. Eine
+ * Gruppe, deren Gründerin nie wieder aktiv wird, bleibt darum alt — das ist die
+ * verbleibende Restfläche, kein Versäumnis. Wer NICHT die Gründerin ist, zieht
+ * nichts von sich aus um; er folgt dem Umzug, wenn er ihn angekündigt bekommt
+ * ({@link followGroupMove}).
+ *
+ * DER UMZUG IST EINE KETTE, UND SIE DARF NICHT HALB DASTEHEN. An der Kennung
+ * hängen Verlauf, wartende Nachrichten, Momente, Pinnwand, Abstimmungen,
+ * Wer-bringt-was, Stundenplan, Kosten, Budget, Bereiche, Einstellungen und die
+ * Anhang-Bytes. Darum steht die Absicht ZUERST im Umzugs-Buch
+ * (`group-move-log.ts`) und erst danach wird geschoben: bricht die App
+ * mittendrin ab, nimmt der nächste Start dieselbe Kette an derselben Stelle
+ * wieder auf. Jeder Schritt heißt „alles mit der alten Kennung auf die neue" und
+ * ist darum wiederholbar; nach dem zweiten Lauf findet er nichts mehr — dieselbe
+ * Bauform wie der Familien-Rückbau (`family-group-migrate.ts`). Der Unterschied
+ * ist genau der, um den es geht: dort BLIEB die Kennung.
+ *
+ * JEDES GERÄT ZIEHT SEINEN EIGENEN BESTAND UM. Es wird nichts kopiert und
+ * nichts verschickt: der Umzug bewegt ausschließlich, was auf DIESEM Gerät
+ * liegt. Meine anderen Geräte und die Mitglieder haben ihre eigene Fassung
+ * derselben Gruppe und ziehen sie selbst um, sobald sie von der neuen Kennung
+ * erfahren — über den Geräte-Abgleich (`GroupMeta.movedFrom`) bzw. über die
+ * Einladung (`P2PGroupEvent.movedFrom`). Der Weg über die Leitung sagt also nur
+ * „diese Gruppe heißt jetzt so"; WAS daraufhin bewegt wird, entscheidet allein
+ * das empfangende Gerät aus seinem eigenen Bestand (**S13**, **S17**).
+ *
+ * ES GIBT KEINE LÖSCH-NOTIZ AUF DIE ALTE KENNUNG. Sie wäre ein Wettlauf mit dem
+ * Neuzugang der neuen Gruppe, und der Verlierer räumt seinen Inhalt weg, bevor
+ * er ihn umziehen konnte — Begründung bei `deleteGroupMetaLocalOnly`. Die alte
+ * Kennung bleibt stattdessen als Wegweiser im Umzugs-Buch stehen und kann nie
+ * wieder eine Gruppe werden.
+ *
+ * WAS NICHT MITKOMMT — die eine Sache, und sie steht so auch in der Card: die
+ * noch nicht zugestellten INHALTS-Pakete der alten Gruppe (ein Moment, ein
+ * Pinnwand-Foto, eine Abstimmung, die beim Umzug in einer Outbox warten). Sie
+ * gingen an eine Gruppe, die der Empfänger noch nicht hat, und fielen dort
+ * fail-closed durch; sie werden mit der alten Kennung geräumt. Wartende
+ * NACHRICHTEN kommen dagegen mit — die bringen ihre Gruppe beim Senden selbst
+ * mit (`moveGroupChatLocal`, Punkt 3).
+ */
+
+import {
+  loadGroupMembers,
+  saveGroupMembers,
+  loadGroupMeta,
+  saveGroupMeta,
+  deleteGroupMembers,
+  deleteGroupMetaLocalOnly,
+  refreshOwnFounderProof,
+  isGroupOwner,
+  setGroupMoveFollowHook,
+} from "@/app/lib/menschen-group-members";
+import { generateBoundGroupId } from "@/app/lib/group-founder-binding";
+import { beginGroupMove, finishGroupMove, openGroupMoves, groupMovedTo } from "@/app/lib/group-move-log";
+import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
+import { moveGroupChatLocal, moveGroupPendingFilesLocal } from "@/app/lib/chats";
+import { moveGroupMomentsLocal } from "@/app/lib/moments";
+import { moveGroupPinboardLocal } from "@/app/lib/pinboard";
+import { moveGroupPollsLocal } from "@/app/lib/poll";
+import { moveGroupBringListsLocal } from "@/app/lib/bring-list";
+import { moveGroupTimetableLocal } from "@/app/lib/group-timetable";
+import { moveGroupCostsLocal } from "@/app/lib/cost-split";
+import { moveGroupBudgetLocal } from "@/app/lib/group-budget";
+import { moveGroupAreaState } from "@/app/lib/group-areas";
+import { moveGroupSettings } from "@/app/lib/menschen-groups";
+import { moveAttachmentsForGroup } from "@/app/lib/group-attachments";
+import { purgeGroupContentLocal } from "@/app/lib/group-teardown";
+import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
+import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
+import { readDraft, writeDraft, clearDraft } from "@/app/lib/drafts";
+
+/** Ein durchgeführter Umzug — die Oberfläche kündigt ihn danach an. */
+export interface GroupMoveResult {
+  from: string;
+  to: string;
+  /** Name der Gruppe zur Zeit des Umzugs (für die Ankündigung an die Mitglieder). */
+  name: string;
+}
+
+/** Die Kladden, die an einer Gruppen-Kennung hängen (wie in `group-teardown.ts`). */
+const DRAFT_KEYS = [
+  (id: string) => `chat:${id}`,
+  (id: string) => `chat-editing:${id}`,
+  (id: string) => `kreis-pinboard:${id}`,
+  (id: string) => `kreis-pinboard-link:${id}`,
+  (id: string) => `kreis-moment:${id}`,
+];
+
+/**
+ * ALLES an einer Gruppen-Kennung auf eine neue umschreiben, außer den
+ * Stammdaten (Meta + Mitglieder) — das exakte Gegenstück zu
+ * {@link purgeGroupContentLocal}, und bewusst mit derselben Liste in derselben
+ * Reihenfolge. Stünde die Liste hier anders, liefen die beiden auseinander: der
+ * eine räumte die Pinnwand, der andere zöge sie nicht um, und die Lücke fiele
+ * erst auf, wenn ein Nutzer sie vermisst.
+ *
+ * Rein lokal, kein Server, kein P2P. Wiederholbar: der zweite Lauf findet unter
+ * der alten Kennung nichts mehr.
+ */
+export function moveGroupContentLocal(from: string, to: string): void {
+  if (!from || !to || from === to) return;
+
+  // Inhalts-Töpfe.
+  moveGroupMomentsLocal(from, to);
+  moveGroupPinboardLocal(from, to);
+  moveGroupPollsLocal(from, to);
+  moveGroupBringListsLocal(from, to);
+  moveGroupTimetableLocal(from, to);
+  moveGroupCostsLocal(from, to);
+  moveGroupBudgetLocal(from, to);
+
+  // Einstellungen der Gruppe: Bereichs-Schalter (geteilt + persönlich
+  // ausgeblendet + Reihenfolge) und die Anruf-Knopf-Einstellung.
+  moveGroupAreaState(from, to);
+  moveGroupSettings(from, to);
+
+  // Die Bytes hinter Pinnwand-Fotos und Kosten-Belegen liegen in IndexedDB und
+  // tragen die Gruppe als Feld — ohne diesen Griff wären sie nach dem Umzug
+  // Waisen und fielen der Räumung der alten Kennung zum Opfer. Bewusst nicht
+  // abgewartet, wie beim Räumen: der Umzug darf nicht daran hängen, ob
+  // IndexedDB gerade antwortet.
+  void moveAttachmentsForGroup(from, to).catch(() => { /* best-effort */ });
+
+  // Chat: Verlauf, Karte in der Liste, wartende Nachrichten und Dateien.
+  moveGroupChatLocal(from, to);
+  void moveGroupPendingFilesLocal(from, to).catch(() => { /* best-effort */ });
+  if (isChatMuted(from)) { setChatMuted(to, true); setChatMuted(from, false); }
+
+  // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
+  for (const key of DRAFT_KEYS) {
+    const text = readDraft(key(from));
+    if (!text) continue;
+    writeDraft(key(to), text);
+    clearDraft(key(from));
+  }
+}
+
+/**
+ * Eine Gruppe, die MIR gehört, auf eine gebundene Kennung umziehen. Liefert den
+ * Umzug oder null, wenn nichts zu tun war.
+ *
+ * `targetId` gibt die Kennung vor (Wiederaufnahme eines abgebrochenen Umzugs);
+ * ohne sie wird eine frische gewürfelt. Schlägt das fehl, hat dieses Gerät
+ * (noch) keinen Konto-Schlüssel — das Fenster eines frisch verknüpften Geräts,
+ * das seinen Erst-Schnappschuss erwartet. Dann passiert NICHTS: eine Kennung
+ * mit einem Wegwerf-Schlüssel als Anker wäre schlimmer als die ungebundene
+ * Gruppe, denn sie verlöre bei der nächsten Konvergenz ihre Gültigkeit — und
+ * anders als beim Anlegen (`createGroup`) gibt es hier keinen harmlosen
+ * Rückfall: der Umzug wäre dann ein Umzug ins Nichts.
+ */
+async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMoveResult | null> {
+  const meta = loadGroupMeta(oldId);
+  const members = loadGroupMembers(oldId);
+  const newId = targetId ?? await generateBoundGroupId();
+  if (!newId) return null;
+
+  // Die Absicht steht VOR dem ersten Schreibvorgang im Buch. Ein zweiter Anlauf
+  // bekommt daraus dieselbe Ziel-Kennung wie der erste — würfelte er eine neue,
+  // läge der halb umgezogene Bestand danach auf zwei Gruppen.
+  const to = beginGroupMove(oldId, newId);
+  if (!to) return null;
+
+  // Stammdaten zuerst: ohne Meta ist die Gruppe für jeden Inhalts-Topf eine
+  // Waise, und `saveGroupMembers` würde den Gründer-Nachweis auf eine Gruppe
+  // ausstellen, die es noch nicht gibt.
+  if (meta && !loadGroupMeta(to)) {
+    saveGroupMeta({
+      id: to,
+      name: meta.name,
+      avatar: meta.avatar,
+      // Das Anlege-Datum ist das der GRUPPE, nicht das des Umzugs — die Gruppe
+      // gibt es ja schon, sie heißt nur anders.
+      createdAt: meta.createdAt,
+      movedFrom: oldId,
+    });
+  }
+  if (members.length > 0 && loadGroupMembers(to).length === 0) {
+    saveGroupMembers(to, members);
+  }
+  // Vor allem anderen ausstellen, nicht nebenher: die Einladung geht direkt im
+  // Anschluss raus und muss den Nachweis schon tragen.
+  await refreshOwnFounderProof(to, loadGroupMembers(to));
+
+  moveGroupContentLocal(oldId, to);
+
+  // Die alte Kennung abbauen: erst die Stammdaten (ohne Lösch-Notiz an meine
+  // anderen Geräte, siehe Kopf), dann der Rest. Der Rest ist nach dem Umzug nur
+  // noch, was NICHT mitkommen konnte — die wartenden Inhalts-Pakete.
+  //
+  // Die wartenden GRUPPEN-EREIGNISSE müssen ausdrücklich mit weg (dasselbe tut
+  // `leaveGroup` beim Austritt, und aus demselben Grund): ein dort liegendes
+  // `group_announce` auf die alte Kennung ist eine Einladung in eine Gruppe, die
+  // es nicht mehr gibt. Beim Empfänger, der schon umgezogen ist, liefe sie gegen
+  // die Riegel; bei einem, der es nicht ist, hielte sie die alte Gruppe am
+  // Leben. Beides will niemand.
+  deleteGroupMembers(oldId);
+  deleteGroupMetaLocalOnly(oldId);
+  removeGroupEventPendingForGroup(oldId);
+  purgeGroupContentLocal(oldId);
+
+  finishGroupMove(oldId);
+  return { from: oldId, to, name: meta?.name ?? "" };
+}
+
+/**
+ * Einem fremden Umzug FOLGEN: meinen eigenen Bestand von der alten auf die neue
+ * Kennung ziehen und die alte Karte abbauen. Für Mitglieder (Einladung mit
+ * `movedFrom`) und für meine eigenen Zweitgeräte (Geräte-Abgleich).
+ *
+ * Hier wird NICHTS geprüft und NICHTS geglaubt — das gehört an die Aufruf-Stelle
+ * und ist dort auch: der Empfangs-Weg lässt einen Umzug nur zu, wenn die
+ * ankündigende Person in MEINEM Spiegel die Gründerin der alten Gruppe ist
+ * (**S17**), und der Geräte-Abgleich ist ohnehin konto-verschlüsselt. Diese
+ * Funktion bewegt danach ausschließlich, was hier schon liegt.
+ */
+export function followGroupMove(from: string, to: string): void {
+  if (!from || !to || from === to) return;
+  // Nur von einer BESTANDS-Kennung auf eine gebundene. Eine gebundene Gruppe ist
+  // schon am Ziel; sie „weiterzuziehen" wäre kein Umzug, sondern eine Übernahme.
+  if (!isGroupRoomId(from) || isBoundGroupId(from) || !isBoundGroupId(to)) return;
+  // Schon gefolgt? Dann ist nichts mehr zu tun — aber das Buch wird trotzdem
+  // geführt, damit der Riegel gegen die Wiederkehr der alten Kennung steht.
+  beginGroupMove(from, to);
+  moveGroupContentLocal(from, to);
+  deleteGroupMembers(from);
+  deleteGroupMetaLocalOnly(from);
+  removeGroupEventPendingForGroup(from);
+  purgeGroupContentLocal(from);
+  finishGroupMove(from);
+}
+
+/**
+ * Der Lauf beim App-Start. Zwei Teile, und beide müssen laufen:
+ *
+ *  1. **Abgebrochene Umzüge wieder aufnehmen.** Was im Buch offen steht, wird zu
+ *     Ende geführt — mit derselben Ziel-Kennung wie beim ersten Anlauf.
+ *  2. **Eigene Bestandsgruppen umziehen.** Jede Gruppe der alten Sorte, in der
+ *     ich `owner` bin.
+ *
+ * Nicht angefasst: Gruppen, die mir nicht gehören (ich kann für sie keine
+ * gültige Kennung erzeugen), System-Gruppen (die baut `safe-space.ts` ohnehin
+ * ab) und alles, was schon gebunden ist.
+ *
+ * Liefert die durchgeführten Umzüge, damit der Aufrufer sie ankündigen kann.
+ */
+export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<GroupMoveResult[]> {
+  if (!myDeviceId) return [];
+  const done: GroupMoveResult[] = [];
+
+  // (1) Wiederaufnahme. Zuerst, damit ein halb umgezogener Bestand nicht neben
+  // einem zweiten, frischen Umzug derselben Gruppe zu liegen kommt.
+  for (const open of openGroupMoves()) {
+    const result = await moveOwnGroup(open.from, open.to);
+    if (result) done.push(result);
+  }
+
+  // (2) Der eigentliche Lauf. Über die Mitglieder-Listen statt über die Meta:
+  // eine Gruppe ohne Mitglieder-Eintrag hat keinen Eigentümer, den ich prüfen
+  // könnte — und ohne Eigentümer bin ich es nicht.
+  for (const id of ownUnboundGroupIds(myDeviceId)) {
+    const result = await moveOwnGroup(id);
+    if (result) done.push(result);
+  }
+  return done;
+}
+
+/** Die Kennungen der alten Sorte, in denen ich die Gründerin bin. */
+function ownUnboundGroupIds(myDeviceId: string): string[] {
+  const out: string[] = [];
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(localStorage.getItem("aregoland_group_members") ?? "{}") as Record<string, unknown>;
+  } catch {
+    return out;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const id of Object.keys(raw)) {
+    if (!isGroupRoomId(id) || isBoundGroupId(id)) continue;
+    if (groupMovedTo(id)) continue; // steht schon im Buch — Teil (1) hat ihn
+    // Eine System-Gruppe (geschützter Raum) wird nicht umgezogen, sondern
+    // abgebaut (`safe-space.ts`). Ein Umzug hielte sie nur am Leben.
+    if (loadGroupMeta(id)?.system) continue;
+    if (!isGroupOwner(id, myDeviceId)) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Den Folge-Haken für den Geräte-Abgleich setzen. Gehört in die Sync-Init-Kette
+ * (App-Start) VOR `initGroupSync()` — sonst käme eine früh eintreffende Gruppe
+ * mit `movedFrom` an, ohne dass jemand ihr folgt, und der Bestand dieses Geräts
+ * bliebe unter der alten Kennung liegen.
+ */
+export function initGroupMoveFollow(): void {
+  setGroupMoveFollowHook(followGroupMove);
+}
