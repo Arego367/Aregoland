@@ -33,7 +33,7 @@
 //   6c. UND EINE AL-ID MIT ZEICHEN KOMMT DURCH (1342em). Seit ein Gutschein
 //       `AL-ST26-München` tragen darf, muss `sanitizeSupportAlId` auch die
 //       durchlassen — sonst derselbe stille Ausfall. Geprüft wird, was WIR
-//       anhängen; dass die KZ-Regel sie heute noch nicht liest, steht bei 10b.
+//       anhängen; dass AL sie liest, misst dort ein eigener Prüflauf (10b).
 //   6b. UND EINE AL-ID MIT BINDESTRICH KOMMT DURCH (1342dx). Seit ein Gutschein
 //      `AL-ST26-7` vergeben darf, muss `sanitizeSupportAlId` sie kennen — sonst
 //      geht das Anliegen still ohne Marker raus (derselbe Fehler wie 1042a).
@@ -593,13 +593,11 @@ const gruender = await erzeugeIdentitaet();
 // europäische Zeichen tragen, und `sanitizeSupportAlId` muss sie durchlassen —
 // sonst wieder der stille Ausfall von 1042a.
 //
-// GEPRÜFT WIRD HIER NUR UNSERE SEITE, und das mit Absicht. Die KZ-Regel oben
-// (`AL_ID_RE`, wörtlich aus `kz/server/forgejoPoller.ts`) liest den Marker mit
-// `[A-Za-z0-9_-]+` — gemessen am 28.08.2026: bei `AL-ST26-München` liefert sie
-// `null`, bei `AL-ST26-7` die ID. Das Anliegen käme also an, würde aber keinem
-// Profil zugeordnet. Diese Lücke liegt in der KZ, nicht in der App; sie ist als
-// eigener Schritt weitergegeben. Wird sie dort geschlossen, ändert sich an
-// diesem Test nichts — er misst, was WIR anhängen.
+// GEPRÜFT WIRD HIER NUR UNSERE SEITE, und das mit Absicht: Dieser Smoke misst,
+// was WIR anhängen. Ob AL den Marker auch liest, ist AL-Code und wird dort
+// gemessen (`kz/tests/al-id-marker.sh`, seit 1342er; die Regeln liegen in
+// `kz/server/al-id-marker.ts`). Zwei Prüfläufe für zwei Seiten — und keiner von
+// beiden wird rot, wenn die andere Seite sich ändert.
 {
   const MIT_ZEICHEN = 'AL-ST26-München';
   const { status } = await post('/support', {
