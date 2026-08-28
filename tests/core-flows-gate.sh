@@ -4035,7 +4035,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (25 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (26 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -4154,6 +4154,22 @@ PLAYWRIGHT_TESTS=(
   #       nebeneinander — das Fenster gibt es nicht mehr.
   #       Gegenprobe gemessen: das Raeumen wieder vor die Unterschrift gezogen ->
   #       GENAU diese zwei Faelle rot.
+  #       EIN FALL ZUM DIALOG (1375al): Der Abschied rief `getSigningKey` ohne
+  #       Pruefung des Schluessel-Typs. Bei `webauthn`/`android-keystore` ist das
+  #       ein Hardware-Touch — im `child_unlinked`-Zweig also ein
+  #       Fingerabdruck-Dialog, den EIN ANDERER MENSCH ausloest: das Kind, das
+  #       den Verwalter gerade entfernt hat. Einen Prompt, den ein Dritter aus
+  #       der Ferne ausloesen kann, fangen wir gar nicht erst an; dieselbe Bremse
+  #       steht im Hintergrund-Takt (`App.tsx`). Bei schluessel-gebundenen Konten
+  #       wird beim Abschied darum NICHT unterschrieben. Die gehaltenen Notizen
+  #       BLEIBEN dabei liegen (sie tragen ihre Handlungs-Unterschrift und reisen
+  #       ueber `wasEverVerwalter` gewoehnlich weiter); nur die Waisen fallen,
+  #       weil ohne Unterschrift kein Paket entsteht und nach dem Loesen niemand
+  #       mehr nach ihnen sucht. Alles andere fuer das Geraet wird geraeumt (483h).
+  #       Der Prueflauf unterscheidet die beiden Wege hart: er gibt einen KAPUTTEN
+  #       Schluessel mit. Wuerde `signData` laufen, wuerfe es und die Waisen
+  #       blieben liegen (der 1375aj-Weg) — sie sind weg, also lief es nicht.
+  #       Gegenprobe gemessen: die Bremse entfernt -> GENAU dieser Fall rot.
   #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling ->
   #       ~18 s frei gemessen; laeuft parallel das ganze Gate, bis ~22 s.
   tests/guardian-audit-rebind.spec.ts

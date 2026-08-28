@@ -278,6 +278,64 @@ export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebni
 }
 
 /**
+ * 1375al — Schluessel-gebundenes Konto: beim Abschied wird NICHT unterschrieben.
+ *
+ * Der Unterschied zum Fehlschlag-Fall ist mit Absicht messbar: Wuerde hier doch
+ * `signData` gerufen, wuerfe der kaputte Schluessel, und die Waisen blieben
+ * liegen (das ist der 1375aj-Weg). Sind sie weg, ist bewiesen, dass gar nicht
+ * erst unterschrieben wurde.
+ *
+ * Die gehaltenen Notizen bleiben — sie tragen ihre Handlungs-Unterschrift und
+ * reisen gewoehnlich weiter. Alles andere fuer das Geraet wird geraeumt (483h).
+ */
+export async function abschiedBeiHardwareKonto(): Promise<{ notizen: number; einstellungen: number; waisen: number; pakete: number }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  // Eine Waise anlegen (kommt immer von einem ersetzten Geraet).
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  // Dazu eine gehaltene Verlaufs-Notiz UND eine Einstellung fuer das Kind.
+  const rest = loadGuardianDeliveries();
+  rest.push({
+    childId: neuesGeraet.deviceId,
+    key: 'audit:art20_export:2026-08-28T09:00:00.000Z',
+    createdAt: 1_755_000_000_000,
+    message: {
+      type: 'guardian_audit_note', child_id: neuesGeraet.deviceId, guardian_id: verwalter.deviceId,
+      kategorie: 'export', aktion: 'art20_export', timestamp: '2026-08-28T09:00:00.000Z',
+      signature: 'echte-handlungs-unterschrift', guardian_public_key_jwk: verwalter.publicKeyJwk,
+    },
+  } as never);
+  rest.push({
+    childId: neuesGeraet.deviceId,
+    key: 'setting:language',
+    createdAt: 1_755_000_000_000,
+    message: { type: 'child_settings_update', child_id: neuesGeraet.deviceId, kategorie: 'language' },
+  } as never);
+  localStorage.setItem('aregoland_pending_guardian_deliveries', JSON.stringify(rest));
+
+  await farewellAuditAndClear(
+    { ...verwalter, keyType: 'webauthn' },
+    { privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'kaputt' } as JsonWebKey },
+    neuesGeraet.deviceId,
+  );
+
+  const alle = loadGuardianDeliveries();
+  const waisen = JSON.parse(localStorage.getItem('aregoland_audit_rebind_orphans') ?? '[]');
+  return {
+    notizen: alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_note').length,
+    einstellungen: alle.filter((i) => (i.message as { type?: string }).type === 'child_settings_update').length,
+    waisen: Array.isArray(waisen) ? waisen.length : 0,
+    pakete: alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_rebind').length,
+  };
+}
+
+/**
  * 1375aj — Scheitert die Unterschrift BEIM ABSCHIED, darf nichts angefasst sein.
  *
  * Vorher lag das Räumen vor dem `await`: Unterschrift abgelehnt hiess 0 Notizen,

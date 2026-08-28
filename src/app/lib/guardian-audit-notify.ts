@@ -53,6 +53,7 @@ import {
   sendGuardianDelivery,
   loadGuardianDeliveries,
   clearGuardianDeliveriesForChild,
+  removeGuardianDelivery,
 } from "@/app/lib/guardian-delivery-outbox";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import {
@@ -646,7 +647,7 @@ function waisenAufraeumenWennAlleBedient(childDeviceId: string): void {
  * das Kind zieht; kommt es nie, liegt es weiter — dafür gilt 1375v unverändert.
  */
 export async function farewellAuditAndClear(
-  identity: GuardianActor & { publicKeyJwk?: JsonWebKey },
+  identity: GuardianActor & { publicKeyJwk?: JsonWebKey; keyType?: string },
   signer: SigningKey,
   childDeviceId: string,
 ): Promise<void> {
@@ -681,6 +682,41 @@ export async function farewellAuditAndClear(
     clearGuardianDeliveriesForChild(childDeviceId);
     if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
   };
+  const waisenVerwerfen = (): void => {
+    if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
+  };
+
+  // ── 1375al: KEIN Fingerabdruck-Dialog auf einen eingehenden Push ──────────
+  //
+  // Bei `webauthn`/`android-keystore` ist jedes `signData` ein Hardware-Touch.
+  // Im `child_unlinked`-Zweig löst den **ein anderer Mensch** aus — ausgerechnet
+  // das Kind, das den Verwalter gerade entfernt hat. Ein Prompt aus dem Nichts
+  // ist schon schlecht; einer, den ein Dritter aus der Ferne auslösen kann, ist
+  // eine Bauform, die wir gar nicht erst anfangen. Dieselbe Bremse wie im
+  // Hintergrund-Takt (`App.tsx`).
+  //
+  // Was das kostet, ist eng: **nicht** die gehaltenen Notizen. Die tragen die
+  // Unterschrift ihrer Handlung und reisen ganz gewöhnlich weiter — das Kind
+  // nimmt sie über `wasEverVerwalter` auch nach dem Lösen an. Sie bleiben darum
+  // liegen; sie sind „unzugestellt, aber zustellbar", und dafür gilt die
+  // Entscheidung aus 1375v unverändert.
+  //
+  // Die **Waisen** dagegen fallen: ohne Unterschrift entsteht kein Paket, und
+  // nach dem Lösen sucht niemand mehr nach ihnen (gemessen 1375ae). Ein Rest
+  // ohne Abholer wird nicht in eine Ecke gelegt, in der ein späterer Prüfer ihn
+  // für einen Fehler hält — dieselbe Entscheidung wie 1375af.
+  //
+  // Alles ANDERE für dieses Gerät (Einstellungen, Freigaben) wird geräumt wie
+  // eh und je (483h) — es zeigt auf eine Kennung, die zum Kind nicht mehr gehört.
+  if ((identity.keyType ?? "jwk") !== "jwk") {
+    for (const item of loadGuardianDeliveries()) {
+      if (item.childId !== childDeviceId) continue;
+      if ((item.message as { type?: unknown }).type === "guardian_audit_note") continue;
+      removeGuardianDelivery(childDeviceId, item.key);
+    }
+    waisenVerwerfen();
+    return;
+  }
   if (!eintraege.length || !ziele.length) {
     raeumen();
     return;

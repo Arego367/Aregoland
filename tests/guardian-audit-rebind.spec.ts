@@ -309,6 +309,24 @@ test('Abschied ohne Unterschrift: auch die Waisen bleiben liegen', async ({ page
   expect(r.pakete).toBe(0);
 });
 
+test('schluessel-gebundenes Konto: kein Unterschreiben beim Abschied', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.abschiedBeiHardwareKonto();
+  });
+  // Kein Paket — und der kaputte Schluessel hat NICHT geworfen, weil gar nicht
+  // erst unterschrieben wurde. Waere `signData` gelaufen, blieben die Waisen
+  // liegen (das ist der 1375aj-Weg); sie sind weg, also lief es nicht.
+  expect(r.pakete).toBe(0);
+  expect(r.waisen).toBe(0);
+  // Die gehaltene Notiz bleibt: sie traegt ihre Handlungs-Unterschrift und
+  // reist gewoehnlich weiter (`wasEverVerwalter`).
+  expect(r.notizen).toBe(1);
+  // Alles andere fuer das Geraet ist geraeumt wie eh und je (483h).
+  expect(r.einstellungen).toBe(0);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {
