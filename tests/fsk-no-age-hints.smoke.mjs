@@ -62,8 +62,6 @@ const SPRACHE_ERLAUBT = {
   // Kein Kind sieht das, also weckt es bei keinem Kind Begehrlichkeiten.
   'settings.parentInboxSelfDetermined':
     'Verwalter-Ansicht: erklärt, warum die Anfrage nicht mehr durchgereicht wird.',
-  'settings.addChildFskHint':
-    'Verwalter-Ansicht: erklärt den Startzustand des Kind-Kontos beim Einrichten.',
   'settings.childExportSelfDeterminedNotice':
     'Verwalter-Ansicht: erklärt, warum der Export beim Kind liegt.',
   // Der Leser hat MEHR als nötig — es gibt nichts zu begehren.

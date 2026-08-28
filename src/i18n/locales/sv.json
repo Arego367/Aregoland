@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Under 12 år frågar ditt barn innan det prenumererar på en offentlig kalender. Vid accept hamnar kalendern på ditt barns enhet — vid avslag händer ingenting.",
     "addChild": "Lägg till barn",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Så bekräftar barnet sin ålder själv:",
-    "childFskSelfVerifyStep": "På barnets enhet: öppna «Mitt konto → FSK-verifiering», ange mock-hash, välj en FSK-nivå (6/12/16/18) och bekräfta. Så snart EUDI-plånböcker för barn är tillgängliga sker det via den riktiga EU-plånboken.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

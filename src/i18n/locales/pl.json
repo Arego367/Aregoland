@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Poniżej 12 roku życia Twoje dziecko pyta, zanim zasubskrybuje publiczny kalendarz. Po akceptacji kalendarz trafia na urządzenie Twojego dziecka — po odrzuceniu nic się nie dzieje.",
     "addChild": "Dodaj dziecko",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Tak samodzielnie potwierdza swój wiek:",
-    "childFskSelfVerifyStep": "Na urządzeniu dziecka: otworzyć «Moje konto → Weryfikacja FSK», wpisać hash testowy, wybrać poziom FSK (6/12/16/18) i potwierdzić. Gdy tylko portfele EUDI dla dzieci będą dostępne, będzie się to odbywać przez prawdziwy portfel UE.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

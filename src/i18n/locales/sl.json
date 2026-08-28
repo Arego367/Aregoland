@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Pod 12. letom starosti tvoj otrok vpraša, preden se naroči na javni koledar. Ob sprejetju koledar pristane na napravi tvojega otroka — ob zavrnitvi se ne zgodi nič.",
     "addChild": "Dodaj otroka",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Tako sam(a) potrdi svojo starost:",
-    "childFskSelfVerifyStep": "Na otrokovi napravi: odpri «Moj račun → Preverjanje FSK», vnesi preizkusno zgoščeno vrednost, izberi stopnjo FSK (6/12/16/18) in potrdi. Takoj ko bodo denarnice EUDI za otroke na voljo, bo to potekalo prek prave denarnice EU.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

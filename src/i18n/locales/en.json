@@ -1569,8 +1569,6 @@
     "addChild": "Add Child",
     "addChildScanInstruction": "Show this QR code to your child. They scan it in their Aregoland app via My Account → QR code — just like adding a contact.",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Here's how they confirm their age themselves:",
-    "childFskSelfVerifyStep": "On the child's device: open „Account → FSK verification“, enter the mock hash, choose an FSK level (6/12/16/18) and confirm. Once EUDI Wallets are available for children, this runs through the real EU Wallet.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

@@ -1745,16 +1745,37 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
             <DeviceConfirmBanner />
+            {/* 1400: Hier stand die Anleitung „so bestätigt dein Kind sein Alter
+                selbst" — Mock-Hash eintragen, Stufe 6/12/16/18 wählen, bestätigen.
+                Diesen Weg gibt es seit 1056b nicht mehr (der `FskTab` hat nur noch
+                den Konto-Anker, `POST /fsk/eudi-upgrade` ist entfernt): ein
+                Klickpfad ins Leere (**P14**) und zugleich Werbung für die
+                Selbstauskunft, die **P1** verbietet.
+                An seiner Stelle steht, was wirklich gilt — und die Absage trägt
+                ihren Grund samt dem, wer ihn auflösen kann: heute niemand, ab 2027
+                der Mensch selbst über die EU-Wallet.
+                Drei Fälle, weil ein Satz sonst in zweien davon falsch wäre:
+                • Ab FSK 12 gehört die Stufe dem Kind — dazu stehen die Hinweise in
+                  beiden Reitern, hier bleibt die Karte darum ohne Beisatz.
+                • Ein bestätigter Verwalter (FSK 18) setzt 0/6 — der liest, dass er
+                  es ist.
+                • Ohne Bestätigung ist die 0/6-Wahl gar nicht da (`mayVerwaltenFsk`,
+                  Katalog-Regel 1). Dann nennt der Text nur den Stand — „setzt du"
+                  wäre ein Knopf, den es nicht gibt (**A4**), und der Grund dafür
+                  gehört nicht in die Oberfläche (Regel 1: nichts über die eigene
+                  Stufe erklären, das weckt nur Begehrlichkeiten). */}
             <StatusCard
               tone="accent"
               icon={<Shield size={20} aria-hidden="true" />}
               title={`FSK ${childFsk} — ${t('settings.childFskProtected')}`}
-              description={t('settings.childFskUpgradeHint')}
+              description={
+                isSelfDetermined
+                  ? undefined
+                  : mayVerwaltenFsk
+                    ? t('settings.childFskGuardianSetsHint')
+                    : t('settings.childFskLimitHint')
+              }
             />
-            <NoticeBox tone="info">
-              <p className="font-medium text-fg mb-1">{t('settings.childFskSelfVerifyHelper')}</p>
-              <p>{t('settings.childFskSelfVerifyStep')}</p>
-            </NoticeBox>
 
             {/* PROFIL TAB */}
             {childSettingsView === 'profile' && <>

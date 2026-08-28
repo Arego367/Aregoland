@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Ispod 12 godina tvoje dijete pita prije nego što se pretplati na javni kalendar. Prihvaćanjem kalendar završava na uređaju tvog djeteta — odbijanjem se ništa ne događa.",
     "addChild": "Dodaj dijete",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Ovako samostalno potvrđuje svoju dob:",
-    "childFskSelfVerifyStep": "Na uređaju djeteta: otvori «Moj račun → FSK provjera», unesi probni hash, odaberi FSK razinu (6/12/16/18) i potvrdi. Čim EUDI novčanici za djecu budu dostupni, to će ići putem pravog EU novčanika.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

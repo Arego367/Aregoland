@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Under 12 år spørger dit barn først, før det abonnerer på en offentlig kalender. Ved accept havner kalenderen på dit barns enhed — ved afvisning sker der ingenting.",
     "addChild": "Tilføj barn",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Sådan bekræfter det selv sin alder:",
-    "childFskSelfVerifyStep": "På barnets enhed: Åbn «Min konto → FSK-verificering», indtast mock-hash, vælg et FSK-niveau (6/12/16/18) og bekræft. Så snart EUDI-wallets til børn er tilgængelige, foregår det via den rigtige EU-wallet.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Do 12 rokov sa tvoje dieťa najprv opýta, kým odoberie verejný kalendár. Pri prijatí sa kalendár objaví na zariadení tvojho dieťaťa — pri odmietnutí sa nič nestane.",
     "addChild": "Pridať dieťa",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Takto si samo potvrdí svoj vek:",
-    "childFskSelfVerifyStep": "Na zariadení dieťaťa otvor «Môj účet → Overenie FSK», zadaj mock-hash, zvoľ úroveň FSK (6/12/16/18) a potvrď. Hneď ako budú peňaženky EUDI dostupné aj pre deti, pôjde to cez skutočnú EU peňaženku.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",

@@ -1531,8 +1531,6 @@
     "calendarRequestHint": "Onder de 12 jaar vraagt je kind eerst na voordat het zich op een openbare kalender abonneert. Bij accepteren komt de kalender op het apparaat van je kind terecht — bij afwijzen gebeurt er niets.",
     "addChild": "Kind toevoegen",
     "childFskProtected": "Protected",
-    "childFskSelfVerifyHelper": "Zo bevestigt het zelf zijn leeftijd:",
-    "childFskSelfVerifyStep": "Op het apparaat van het kind: «Mijn account → FSK-verificatie» openen, mock-hash invoeren, een FSK-niveau kiezen (6/12/16/18) en bevestigen. Zodra EUDI-wallets voor kinderen beschikbaar zijn, verloopt dit via de echte EU-wallet.",
     "childActivity": "Activity",
     "childFirstName": "First name",
     "childLastName": "Last name",
