@@ -11,7 +11,6 @@ import {
   EyeOff,
   X,
   GripVertical,
-  HardDrive,
   Heart,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -59,8 +58,8 @@ import {
   AlertDialogCancel,
 } from "./ui/AppDialog";
 import InlineError from "./InlineError";
-import StatusCard from "./StatusCard";
-import { LOCAL_WRITE_EVENT } from "@/app/lib/local-store";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -899,13 +898,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * das steht als Status-Karte an der betroffenen Stelle und bleibt, bis es
    * vorbei ist (`0 App Modul.md` 0.1.13).
    */
-  const [storageFailure, setStorageFailure] = useState(() => momentsStorageFailure());
-  useEffect(() => {
-    const sync = () => setStorageFailure(momentsStorageFailure());
-    sync();
-    window.addEventListener(LOCAL_WRITE_EVENT, sync);
-    return () => window.removeEventListener(LOCAL_WRITE_EVENT, sync);
-  }, []);
+  // 1445: Die Karte selbst hängt jetzt am gemeinsamen Baustein
+  // (`StorageFailureNotice`) und hört dort auf `LOCAL_WRITE_EVENT`. Hier bleibt
+  // nur der Satz für die einzelne Absage beim Posten (unten).
   /**
    * Der Satz zur Absage — er nennt den Ausweg, nicht nur das Scheitern (**P14**).
    * Ein gesperrter Seiten-Speicher bekommt einen eigenen: „schaff Platz" wäre
@@ -1116,25 +1111,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               an der Stelle, die er betrifft, mit dem Knopf, der ihn auflöst; sie
               bleibt stehen, bis wieder etwas durchgeht (`0 App Modul.md` 0.1.13).
               Der Satz sagt beides: was gerade nicht passiert UND was hilft (P14). */}
-          {storageFailure && (
-            <StatusCard
-              tone="danger"
-              icon={<HardDrive size={18} aria-hidden="true" />}
-              title={t("kreis.storageFullTitle")}
-              description={storageFailure === "blocked" ? t("kreis.storageBlockedBody") : t("kreis.storageFullBody")}
-              // Der Weg in die Speicher-Einstellung nur da, wo er auch hilft:
-              // bei gesperrtem Seiten-Speicher schafft kein Aufräumen Platz.
-              action={storageFailure === "full" ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
-                >
-                  {t("kreis.storageFullAction")}
-                </Button>
-              ) : undefined}
-            />
-          )}
+          {/* 1445: Dieselbe Karte, jetzt aus dem gemeinsamen Baustein — bis
+              dahin war sie hier von Hand gebaut und die einzige ihrer Art. Die
+              Unterscheidung `full`/`blocked` und der Knopf, der nur bei `full`
+              erscheint, stecken jetzt dort.
+              Hier faellt der volle Speicher am schnellsten an: Momente legen
+              Foto und Video als TEXT im Schluessel-Speicher ab, nicht im
+              Medien-Speicher — voll ist er nach rund 19 bis 33 Fotos oder einem
+              einzigen Video (1445b, gemessen). Der eingebaute Deckel von 200
+              Momenten wird darum nie erreicht. */}
+          <StorageFailureNotice
+            keys={MOMENTS_STORAGE_KEYS}
+            title={t("kreis.storageFullTitle")}
+            fullBody={t("kreis.storageFullBody")}
+          />
 
 
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:

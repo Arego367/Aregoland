@@ -186,7 +186,12 @@ export interface TimetablePlan {
 
 const PLAN_KEY = "aregoland_group_timetable";
 const PLAN_CAP = 60;
-const PENDING_PREFIX = "aregoland_group_timetable_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const TIMETABLE_PENDING_PREFIX = "aregoland_group_timetable_pending_";
+const PENDING_PREFIX = TIMETABLE_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 20;
 
 export const TIMETABLE_EVENT = "aregoland-group-timetable-changed";

@@ -3186,14 +3186,25 @@ SMOKE_TESTS=(
   #       Tausch des einen Datenverlusts gegen den anderen — der Test nagelt
   #       beide Richtungen fest.
   #
-  #       Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x
-  #       gruen, 0x falsch-rot, langsamster Lauf 577 ms (kein Browser, kein Netz,
-  #       kein Server — nur ein localStorage-Ersatz mit echtem Kontingent).
+  #       Seit 1445r zaehlt derselbe Lauf zusaetzlich die SPEICHER-ANZEIGE nach:
+  #       `estimate()` sieht den Schluessel-Speicher gar nicht, die Seite meldete
+  #       darum „0 B belegt von 480 MB", waehrend nichts mehr hineinging. Geprueft
+  #       wird, dass abgezaehlt statt geschaetzt wird, dass die Aufschluesselung
+  #       dieselbe Summe ergibt (nichts faellt unter den Tisch) — und dass „voll"
+  #       NUR nach einem WIRKLICH abgelehnten Schreibvorgang gilt, nie gegen einen
+  #       geratenen Deckel (**A17**).
+  #
+  #       Gemessen vor dem Eintragen, nach dem Zubau von 1445r neu erhoben:
+  #       30 Laeufe gegen den heilen Stand -> 30x gruen, 0x falsch-rot,
+  #       langsamster Lauf 1618 ms (kein Browser, kein Netz, kein Server — nur
+  #       ein localStorage-Ersatz mit echtem Kontingent).
   #       Gegen kaputte Staende (je eine Reparatur zurueckgedreht, danach wieder
-  #       hergestellt) -> rot bei allen sieben: Lösch-Zeitpunkt wieder erfunden;
+  #       hergestellt) -> rot bei allen neun: Lösch-Zeitpunkt wieder erfunden;
   #       Verteiler glaubt einem Topf blind; Zustell-Warteschlange schluckt
   #       wieder; Raum-Liste laeuft nur den localStorage ab; Nachhol-Brett
-  #       entfernt; `writeLocal` wirft wieder durch; Kind quittiert blind.
+  #       entfernt; `writeLocal` wirft wieder durch; Kind quittiert blind;
+  #       `isDeviceStorageTight` ignoriert den Schluessel-Speicher wieder;
+  #       `measureLocalStore` zaehlt den Schluessel nicht mit.
   #       Nicht gefangen und nachweislich gedeckt: `registerJsonArrayPot` gibt
   #       sein Schreib-Ergebnis nicht weiter — derselbe Fall haengt am
   #       Ablehnungs-Zaehler des Verteilers, der einzeln geprueft wird.
@@ -5535,6 +5546,89 @@ PLAYWRIGHT_TESTS=(
   #       ihrer eigenen Meldung, keine faellt durch eine andere mit. Gegen den
   #       heilen Stand 12 Laeufe: 12 von 12 gruen, kein Flaky.
   tests/alltag-heute.spec.ts
+  # VOLLER SPEICHER, SICHTBAR (1445): Wenn der Geraetespeicher voll ist, sieht
+  #       der Mensch es an der Stelle, die es betrifft — mit Grund, mit dem, was
+  #       er dagegen tun kann, und es bleibt stehen (**P14**).
+  #
+  #       Anlass (gemessen in 1445b): Ein voller localStorage war an genau DREI
+  #       Stellen sichtbar; ueberall sonst schluckte die App den abgelehnten
+  #       Schreibvorgang still, nicht einmal eine Zeile in der Konsole. Seit
+  #       1445 sagt jeder Schreibvorgang ehrlich, ob er geklappt hat — ein
+  #       ehrlicher Schreibweg, den NIEMAND SIEHT, aendert fuer den Menschen
+  #       aber nichts.
+  #
+  #       Warum das ins Netz gehoert: Die Karte steht an sieben Stellen aus EINEM
+  #       Baustein (`StorageFailureNotice`). Faellt eine seiner Zusagen heraus,
+  #       verschwindet sie ueberall auf einmal — und zwar leise, denn im Alltag
+  #       der Entwicklung ist kein Geraet voll. Geprueft wird am ECHTEN
+  #       gerenderten Baustein, und der Speicher wird dafuer WIRKLICH zum
+  #       Scheitern gebracht (40 MB in einen Schluessel) statt einen Merker von
+  #       Hand zu setzen. Die Gegenrichtung ist genauso wichtig: ein fremder
+  #       Schluessel darf hier NICHTS zeigen, sonst waere „zeig die Karte immer"
+  #       gruen — und ein Hinweis, der ueberall steht, sagt nichts mehr.
+  #       Das Farb-Paar prueft dieser Lauf NICHT: die Karte bringt keine eigenen
+  #       Farben mit, sie rendert `StatusCard tone=danger` — das gehoert 0.1.13
+  #       und wird dort gemessen. Nur der Dev-Server, keine Gegenstelle:
+  #       2 Tests, ~8 s.
+  #
+  #       ACHTUNG, EINMAL GEFLACKERT — und der Grund gehoert hierher (1445q):
+  #       Im vollen Gate fiel `knopfGross` (44x44) einmal um und lief im Retry
+  #       gruen. Der Knopf war da, nur seine Hoehe stand noch nicht fest: der
+  #       Lauf wartete feste 80 ms und mass dann. Eine feste Wartezeit ist eine
+  #       Wette auf die Maschine. Der Lauf wartet jetzt auf `document.fonts.ready`
+  #       (die Schrift bestimmt die Hoehe) und misst danach, bis zwei Messungen
+  #       hintereinander dasselbe ergeben — er wartet also auf RUHE, nicht auf
+  #       44 px. Ein zu kleiner Knopf wird weiterhin rot gemeldet; genau das ist
+  #       gegengeprueft (Knopf auf 20x20 gezwungen -> rot).
+  #
+  #       Gemessen nach der Reparatur (nicht geschaetzt): 38 Laeufe -> 38x gruen,
+  #       0x falsch-rot; davon 36 unter Last (8 Rechen-Schleifen auf 4 Kernen,
+  #       load average 9 bis 12) — also genau unter der Bedingung, unter der es
+  #       vorher umfiel. Langsamster Lauf unbelastet 8900 ms.
+  #       Gegen kaputte Staende (je eine Zusage gebrochen, danach
+  #       zurueckgedreht) -> rot bei fuenf:
+  #       Schluessel-Filter weg (Karte steht immer); `role="status"` entfernt;
+  #       `role="alert"` statt `status` (sie draengt); der Weg in die
+  #       Speicher-Einstellung faellt weg; der Satz mit dem Ausweg faellt weg.
+  #       NICHT gefangen und nachweislich gedeckt: `aria-hidden` am Icon —
+  #       `StatusCard` haengt es ohnehin an seinen eigenen Rahmen, die Zusage
+  #       kann ueber diesen Baustein gar nicht brechen. Die Pruefung bleibt
+  #       trotzdem drin, weil sie die R5-Eigenschaft am Ergebnis misst.
+  tests/storage-failure-notice.spec.ts
+  # NACHHOL-BRETT UEBER DEN NEUSTART (1445t): Was am vollen Speicher nicht
+  #       abgelegt werden konnte, ist nach einem Neustart der App noch da und
+  #       wird weiter versucht (**P16**).
+  #
+  #       Anlass (gemessen in der Gegenprobe 1445o): Das Brett lag nur im
+  #       Arbeitsspeicher. Verwalter widerruft eine Freigabe, Geraet voll, App
+  #       neu gestartet -> Widerruf weg. Kein einzelner Schritt behauptete etwas
+  #       Falsches (die Warteschlange meldete ehrlich "leer"), zusammen war es
+  #       trotzdem ein stiller Verlust. Bei Kinderschutz reicht ein Hinweis
+  #       nicht, wenn der Verlust VERMEIDBAR ist (**R1**, **R2**, **P1**).
+  #
+  #       Warum das ins Netz gehoert und warum im Browser: Gemessen wird ueber
+  #       ein echtes `page.reload()` — der Arbeitsspeicher ist danach wirklich
+  #       weg, das IndexedDB wirklich noch da. In Node faende der Neustart gar
+  #       nicht statt, und ein Nachbau zeigte nur, dass der Nachbau tut, was ich
+  #       erwarte. Der Speicher wird WIRKLICH vollgemacht (Bloecke schreiben,
+  #       bis der Browser ablehnt, von grob nach fein), nicht per Merker
+  #       gestellt: mit nur grossen Bloecken bleiben bis zu 256 KiB frei, die
+  #       kleine Warteschlange ginge durch, und der Lauf pruefte eine ganz
+  #       normale Ablage statt des Bretts (beim ersten Bau genau so passiert).
+  #       Die Gegenrichtung ist die wichtigere: was ZUGESTELLT wurde, darf nicht
+  #       auferstehen — sonst waere "schreib alles auf die Platte und lies es
+  #       ewig zurueck" gruen, und die Sendung ginge ein zweites Mal raus.
+  #       Nur der Dev-Server, keine Gegenstelle: 2 Tests, ~9 s.
+  #
+  #       Gemessen vor dem Eintragen (nicht geschaetzt): 30 Laeufe unbelastet
+  #       -> 30x gruen, 0x falsch-rot, langsamster Lauf 10300 ms; dazu 16 Laeufe
+  #       unter Last (load average 9 bis 12 auf 4 Kernen) -> ebenfalls alle
+  #       gruen.
+  #       Gegen kaputte Staende (danach zurueckgedreht) -> rot bei beiden:
+  #       das Brett wird nicht auf die Platte gelegt (= Stand vor 1445t) faellt
+  #       den ersten Test; Erledigtes wird nicht von der Platte genommen faellt
+  #       die Gegenprobe.
+  tests/shelf-restart.spec.ts
 )
 
 echo

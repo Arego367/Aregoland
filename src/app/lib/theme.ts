@@ -11,11 +11,13 @@
 // Bewusst NICHT gesetzt wird --bg-l (das steuert die .dark/.light-Klasse), damit
 // Hell/Dunkel die Helligkeit behält und nur der Farbton/die Sättigung wandert.
 
+import { dropLocal, writeLocal } from "@/app/lib/local-store";
+
 export const DARK_MODE_KEY = "aregoland_dark_mode";
-const THEME_KEY = "aregoland_theme";
+export const THEME_KEY = "aregoland_theme";
 // Benannte Themes (405e): die gespeicherten Profile pro Gerät. Reine
 // Stil-Parameter (ThemeConfig) — kein Hintergrundbild, keine Personendaten.
-const THEME_PROFILES_KEY = "aregoland_theme_profiles";
+export const THEME_PROFILES_KEY = "aregoland_theme_profiles";
 
 // Akzent-Farbton: dieselben 8 Töne wie die Icon-Palette (434b, gleiche OKLCH-L,
 // nur der Farbton variiert). „blue" ist der Default (Aras-Wunsch: mehr Blau).
@@ -135,14 +137,33 @@ export function loadTheme(): ThemeConfig {
   return { ...DEFAULT_THEME, ...rest, dark };
 }
 
-export function saveTheme(cfg: ThemeConfig): void {
-  localStorage.setItem(DARK_MODE_KEY, String(cfg.dark));
+/**
+ * Das gewählte Erscheinungsbild ablegen. `false` heißt: es liegt NICHT — der
+ * nächste Start zeigt wieder das alte Bild.
+ *
+ * **Warum das hier einen Rückgabewert hat (1445s).** Bis dahin schrieben diese
+ * beiden Zeilen ohne jedes `try` — und kein Aufrufer fing etwas ab. Bei vollem
+ * Speicher flog der Fehler aus `update()` heraus, also aus dem State-Updater,
+ * der an JEDEM Regler unter Mein Konto → Erscheinungsbild hängt: Vollbild-
+ * Absturz, genau die Form, die `chats.ts` als Präzedenzfall festhält.
+ *
+ * Die Einstufung „unbedenklich" aus 1445b war auf eine Frage bezogen — ist es
+ * schlimm, wenn der Schreibvorgang VERLOREN geht? Nein. Die zweite Frage — ist
+ * es schlimm, wenn er WIRFT? — war nicht gestellt. Ein gewähltes Erscheinungs-
+ * bild ist Inhalt: der Mensch hat es eingestellt, also erfährt er auch, wenn es
+ * nicht abgelegt wurde.
+ */
+export function saveTheme(cfg: ThemeConfig): boolean {
+  const okDark = writeLocal(DARK_MODE_KEY, String(cfg.dark));
   const { dark: _dark, ...rest } = cfg;
-  localStorage.setItem(THEME_KEY, JSON.stringify(rest));
+  const okRest = writeLocal(THEME_KEY, JSON.stringify(rest));
   // Reduced-Motion wirkt nicht nur über CSS (theme.css), sondern auch auf die
   // JS-getriebenen JS-Animationen (ui/motion): App.tsx hält dafür ein MotionConfig
   // und lauscht auf dieses Ereignis, um nach jeder Theme-Änderung neu zu lesen.
+  // Das Ereignis geht in JEDEM Fall raus: angewendet ist das Bild ja, auch wenn
+  // es den nächsten Start nicht überlebt.
   window.dispatchEvent(new Event("aregoland-theme-updated"));
+  return okDark && okRest;
 }
 
 /**
@@ -223,30 +244,43 @@ export function loadThemeProfiles(): SavedTheme[] {
   }
 }
 
-function persistThemeProfiles(list: SavedTheme[]): void {
-  localStorage.setItem(THEME_PROFILES_KEY, JSON.stringify(list));
+function persistThemeProfiles(list: SavedTheme[]): boolean {
+  return writeLocal(THEME_PROFILES_KEY, JSON.stringify(list));
 }
 
-/** Neues benanntes Theme aus der gegebenen Einstellung anlegen; gibt die neue Liste zurück. */
-export function addThemeProfile(name: string, config: ThemeConfig): SavedTheme[] {
+/**
+ * Das Ergebnis einer Änderung an den gesicherten Themes: die neue Liste, und ob
+ * sie wirklich abgelegt wurde.
+ *
+ * Getrennt, weil beides gebraucht wird — die Liste zeigt die Oberfläche sofort
+ * an (das Theme IST ja da), `stored` entscheidet, ob daneben die Absage steht.
+ * Ein `SavedTheme[]` allein könnte das nicht sagen (1445s).
+ */
+export interface ThemeProfileResult {
+  list: SavedTheme[];
+  stored: boolean;
+}
+
+/** Neues benanntes Theme aus der gegebenen Einstellung anlegen. */
+export function addThemeProfile(name: string, config: ThemeConfig): ThemeProfileResult {
   const list = loadThemeProfiles();
   list.push({ id: crypto.randomUUID(), name, config: { ...config } });
-  persistThemeProfiles(list);
-  return list;
+  return { list, stored: persistThemeProfiles(list) };
 }
 
-/** Ein gespeichertes Theme löschen; gibt die neue Liste zurück. */
-export function deleteThemeProfile(id: string): SavedTheme[] {
+/** Ein gespeichertes Theme löschen. */
+export function deleteThemeProfile(id: string): ThemeProfileResult {
   const list = loadThemeProfiles().filter((p) => p.id !== id);
-  persistThemeProfiles(list);
-  return list;
+  // Bleibt nichts übrig, kommt der Schlüssel weg — Löschen macht Platz und geht
+  // darum auch bei vollem Speicher.
+  if (!list.length) { dropLocal(THEME_PROFILES_KEY); return { list, stored: true }; }
+  return { list, stored: persistThemeProfiles(list) };
 }
 
-/** Ein gespeichertes Theme umbenennen; gibt die neue Liste zurück. */
-export function renameThemeProfile(id: string, name: string): SavedTheme[] {
+/** Ein gespeichertes Theme umbenennen. */
+export function renameThemeProfile(id: string, name: string): ThemeProfileResult {
   const list = loadThemeProfiles().map((p) => (p.id === id ? { ...p, name } : p));
-  persistThemeProfiles(list);
-  return list;
+  return { list, stored: persistThemeProfiles(list) };
 }
 
 /** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */

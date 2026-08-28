@@ -66,6 +66,8 @@ import { loadIdentity } from "@/app/auth/identity";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
 import { writeLocal } from "@/app/lib/local-store";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -282,6 +284,16 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
 
   return (
     <>
+      {/* 1445s: Startseiten-Raster, Kacheln und die Wetter-Auswahl sind
+          gewaehlte Einstellungen — nimmt der Speicher sie nicht an, steht das
+          hier. Die Wetter-Zwischenspeicher sind NICHT gemeint: die erneuern
+          sich von selbst und melden bewusst nichts (`weather.ts` cacheWrite). */}
+      <StorageFailureNotice
+        keys={START_SCREEN_STORAGE_KEYS}
+        title={t("settings.startScreenStorageFullTitle")}
+        fullBody={t("settings.startScreenStorageFullBody")}
+      />
+
       <CollapsibleSection
         variant="card"
         title={t("settings.startScreen")}

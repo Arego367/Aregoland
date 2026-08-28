@@ -30,7 +30,12 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { sendGuardianDelivery, childProfileDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
-const PENDING_KEY = "aregoland_child_resend_pending";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const CHILD_RESEND_PENDING_KEY = "aregoland_child_resend_pending";
+const PENDING_KEY = CHILD_RESEND_PENDING_KEY;
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte. */
 const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 /** Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs. */

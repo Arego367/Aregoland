@@ -6,6 +6,8 @@ import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import AppMenu, { AppMenuDotsButton } from "./AppMenu";
 import SettingsCard from "./SettingsCard";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { WORLD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { CenteredDialog, DialogTitle } from "./ui/AppDialog";
 import {
   addItemToList,
@@ -184,6 +186,17 @@ export default function WorldContentView({
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto">
+          {/* 1445q: Der Feed selbst ist fluechtig — was hier verloren geht, ist
+              das, was der Mensch sich EINGERICHTET hat: Filter, Listen,
+              Einstellungen. Ein „fuer spaeter" gemerkter Beitrag, den der
+              Speicher nicht annahm, waere sonst beim naechsten Start weg, ohne
+              dass es je jemand gesagt haette. */}
+          <StorageFailureNotice
+            keys={WORLD_STORAGE_KEYS}
+            title={t("world.storageFullTitle")}
+            fullBody={t("world.storageFullBody")}
+            className="mb-3"
+          />
           {loading ? (
             <p className="text-sm text-fg-muted text-center py-8">{t("world.loading")}</p>
           ) : sortedFiltered.length === 0 ? (

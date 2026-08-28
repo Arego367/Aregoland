@@ -1,0 +1,202 @@
+/**
+ * Welche Speicher-Schlüssel welche STELLE angehen (Aufgabe 1445).
+ *
+ * `StorageFailureNotice` zeigt die Absage des vollen Gerätespeichers dort, wo
+ * sie gilt (**P14**) — und „wo sie gilt" ist eine Frage der Schlüssel. Die
+ * Listen stehen hier, damit sie an EINER Stelle nachgeführt werden und keine
+ * Oberfläche einen Schlüssel-Namen als Zeichenkette mit sich herumträgt: ein
+ * umbenannter Schlüssel ließe den Hinweis sonst still verschwinden, und das
+ * wäre genau der Fehler, gegen den er gebaut ist.
+ *
+ * Darum stehen hier ausschließlich IMPORTIERTE Konstanten. Wer eine neue
+ * Warteschlange oder einen neuen Inhalts-Topf baut, trägt ihren Schlüssel in
+ * die passende Liste ein — und exportiert ihn dafür aus seinem Modul.
+ *
+ * Ein Schlüssel-ANFANG deckt eine ganze Familie ab (`localWriteFailure` prüft
+ * auf Präfix): `aregoland_pinboard_pending_` erfasst alle Räume auf einmal.
+ */
+
+import { CONTACTS_KEY, BLOCKED_KEY } from "@/app/auth/contacts";
+import { CAL_EVENTS_KEY } from "@/app/lib/calendar-sync";
+import { CHILD_RESEND_PENDING_KEY } from "@/app/lib/child-settings-resend";
+import { GRANTS_KEY, PENDING_CONTACT_REVOKES_KEY } from "@/app/lib/contact-grants";
+import { DIARY_ENTRIES_KEY } from "@/app/lib/diary";
+import { REBIND_ORPHANS_KEY, REBIND_PENDING_KEY } from "@/app/lib/guardian-audit-notify";
+import { CHILD_PROFILES_KEY, LINKED_CHILDREN_KEY } from "@/app/lib/guardian-children";
+import { CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY } from "@/app/lib/child-lock";
+import { GUARDIAN_DELIVERY_KEY } from "@/app/lib/guardian-delivery-outbox";
+import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
+import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
+import { RECIPES_KEY } from "@/app/lib/recipes";
+import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
+import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY } from "@/app/lib/shopping-list";
+import { BRING_PENDING_PREFIX } from "@/app/lib/bring-list";
+import { COST_PENDING_PREFIX } from "@/app/lib/cost-split";
+import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
+import { GROUP_AREAS_PENDING_PREFIX } from "@/app/lib/group-areas";
+import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
+import { BUDGET_PENDING_PREFIX } from "@/app/lib/group-budget";
+import { TIMETABLE_PENDING_PREFIX } from "@/app/lib/group-timetable";
+import { PINBOARD_PENDING_PREFIX } from "@/app/lib/pinboard";
+import { POCKET_MONEY_PENDING_PREFIX } from "@/app/lib/pocket-money";
+import { MOMENTS_KEY, MOMENTS_PENDING_PREFIX } from "@/app/lib/moments";
+import { BACKGROUND_SETTINGS_KEY } from "@/app/lib/background";
+import { DARK_MODE_KEY, THEME_KEY, THEME_PROFILES_KEY } from "@/app/lib/theme";
+import { DASHBOARD_COLUMNS_PREFIX, DASHBOARD_TILES_PREFIX } from "@/app/lib/dashboard-tiles";
+import {
+  STORAGE_ACTIVE as WEATHER_ACTIVE_KEY,
+  STORAGE_HEADER_HOURS_PREFIX,
+  STORAGE_LOCATIONS as WEATHER_LOCATIONS_KEY,
+  STORAGE_VIEW_PREFIX,
+} from "@/app/lib/weather";
+import { POLL_PENDING_PREFIX } from "@/app/lib/poll";
+import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
+
+/**
+ * Verwalter → Kind: die gehaltenen Zustellungen und alles, was mit ihnen
+ * zusammenhängt. Hier hängt Kinderschutz dran — ein still verschwundener
+ * Kontakt-Widerruf lässt eine Freigabe bestehen, die der Verwalter für
+ * aufgehoben hält (**R1**, **R2**).
+ */
+export const FAMILY_STORAGE_KEYS = [
+  GUARDIAN_DELIVERY_KEY,
+  GRANTS_KEY,
+  PENDING_CONTACT_REVOKES_KEY,
+  CHILD_RESEND_PENDING_KEY,
+  REBIND_ORPHANS_KEY,
+  REBIND_PENDING_KEY,
+  LINKED_CHILDREN_KEY,
+  CHILD_PROFILES_KEY,
+  // Der Verwalter-Verlauf: was er getan hat, sieht das Kind dort nach. Eine
+  // Notiz, die nicht abgelegt wurde, fehlt dort ohne jede Spur.
+  "aregoland_guardian_audit_detail",
+];
+
+/** Menschen: die Kontakt-Liste, gesperrte Kontakte, eingegangene Freigaben. */
+export const PEOPLE_STORAGE_KEYS = [CONTACTS_KEY, BLOCKED_KEY, PENDING_SHARES_KEY];
+
+/**
+ * Alltag: Termine, Aufgaben, Rezepte, Essensplan und die Einkaufsliste.
+ *
+ * Alles, was der Alltag hält, steht in EINER Liste — der Speicher ist nicht
+ * nach Ansicht getrennt, und wer ihn voll hat, verliert in jeder dasselbe.
+ */
+export const DAY_STORAGE_KEYS = [
+  CAL_EVENTS_KEY,
+  TASKS_KEY,
+  TASK_LISTS_KEY,
+  RECIPES_KEY,
+  MEAL_PLAN_KEY,
+  SHOPPING_ITEMS_KEY,
+  SHOPPING_PANTRY_KEY,
+];
+
+/**
+ * Welt: die eigenen Filter, Listen und Einstellungen des Feeds.
+ *
+ * Der Feed selbst ist flüchtig — verloren geht hier, was der Mensch sich
+ * EINGERICHTET hat.
+ */
+export const WORLD_STORAGE_KEYS = [
+  "aregoland_world_filters",
+  "aregoland_world_lists",
+  "aregoland_world_settings",
+];
+
+/**
+ * Wolke: die Liste der eigenen Geräte.
+ *
+ * Sie ist die Grundlage dafür, dass der Abgleich weiß, wem er etwas schicken
+ * soll — fehlt ein gerade hinzugekommenes Gerät, bekommt es nichts.
+ */
+export const CLOUD_STORAGE_KEYS = ["aregoland_device_sync_known_devices"];
+
+/** Tagebuch: die Einträge selbst (die Medien liegen in der IndexedDB). */
+export const DIARY_STORAGE_KEYS = [DIARY_ENTRIES_KEY];
+
+/**
+ * Haus und Gruppen: die Warteschlangen für abwesende Mitglieder. Je Raum ein
+ * eigener Schlüssel — der ANFANG deckt alle Räume auf einmal ab.
+ *
+ * Anhänge sind der Sonderfall (11.20): ihre Bytes liegen in der IndexedDB und
+ * werden weiter angenommen, während der Schlüssel-Speicher schon voll ist.
+ * Verloren geht der Eintrag, der auf sie zeigt — ein verwaister Anhang belegt
+ * dann Platz, ohne jemandem zu nützen. Genau darum steht er mit in der Liste.
+ */
+export const ROOM_QUEUE_STORAGE_KEYS = [
+  PINBOARD_PENDING_PREFIX,
+  POLL_PENDING_PREFIX,
+  SHOPPING_PENDING_PREFIX,
+  BUDGET_PENDING_PREFIX,
+  POCKET_MONEY_PENDING_PREFIX,
+  TIMETABLE_PENDING_PREFIX,
+  BRING_PENDING_PREFIX,
+  COST_PENDING_PREFIX,
+  GROUP_AREAS_PENDING_PREFIX,
+  FAMILY_ROUND_PENDING_PREFIX,
+  ATTACHMENT_PENDING_PREFIX,
+];
+
+/**
+ * Momente: der Feed selbst und die Leitungs-Warteschlangen. Für den Menschen
+ * ist beides dieselbe Auskunft — hier kommt gerade nichts an (1381).
+ */
+export const MOMENTS_STORAGE_KEYS = [MOMENTS_KEY, MOMENTS_PENDING_PREFIX];
+
+/**
+ * Erscheinungsbild: das aktive Bild und die gesicherten Themes.
+ *
+ * Bis 1445s war das hier gar nicht vertreten — `theme.ts` galt seit 1445b als
+ * unbedenklich. Das war auf EINE Frage bezogen (ist es schlimm, wenn es
+ * verloren geht?) und übersah die andere (ist es schlimm, wenn es WIRFT?). Es
+ * ist beides: ein gewähltes Erscheinungsbild ist Inhalt, und der Wurf riss die
+ * ganze Seite mit.
+ */
+export const APPEARANCE_STORAGE_KEYS = [
+  DARK_MODE_KEY,
+  THEME_KEY,
+  THEME_PROFILES_KEY,
+  BACKGROUND_SETTINGS_KEY,
+];
+
+/**
+ * Startseite: Kacheln, Spaltenzahl, gewählter Start-Bildschirm — und die
+ * Wetter-EINSTELLUNGEN (Ansicht, Kopf-Stunden, Orte, aktiver Ort).
+ *
+ * Die Wetter-ZWISCHENSPEICHER stehen mit Absicht nicht dabei: die erneuern sich
+ * beim nächsten Abruf von selbst und melden bewusst nichts (`weather.ts`,
+ * `cacheWrite`). Ein Hinweis, der bei jedem verlorenen Wetter-Abruf erschiene,
+ * stünde ständig da und sagte damit nichts mehr.
+ */
+export const START_SCREEN_STORAGE_KEYS = [
+  DASHBOARD_TILES_PREFIX,
+  DASHBOARD_COLUMNS_PREFIX,
+  "aregoland_start_screen",
+  STORAGE_VIEW_PREFIX,
+  STORAGE_HEADER_HOURS_PREFIX,
+  WEATHER_LOCATIONS_KEY,
+  WEATHER_ACTIVE_KEY,
+];
+
+/**
+ * Die Seite des KINDES: was der Verwalter geschickt hat und das Kind-Gerät
+ * übernehmen soll (1445p).
+ *
+ * **Warum das eine eigene Liste ist.** Beim Verwalter geht es um das HALTEN der
+ * Zustellung, hier um das ÜBERNEHMEN. Seit 1445 quittiert das Kind ehrlich
+ * `applied:false`, wenn der Wert nirgends liegt — der Verwalter behält die
+ * Zustellung dann und schickt sie erneut. Nur erfuhr davon auf dem Kind-Gerät
+ * niemand: das Kind sieht eine Einstellung, die sein Verwalter längst geändert
+ * hat, in seiner alten Fassung und kann sich nicht erklären, warum. Der Hinweis
+ * sagt ihm, woran es liegt und was hilft — sonst steht die Absage nur in einer
+ * Quittung, die kein Mensch liest (**P14**).
+ */
+export const CHILD_APPLIED_STORAGE_KEYS = [
+  "aregoland_guardian_fsk_last",
+  "aregoland_child_room_likes",
+  "aregoland_child_world_mode",
+  CHILD_ALLOW_LINKS_KEY,
+  CHILD_SPACE_SEARCH_KEY,
+  "aregoland_language",
+  "aregoland_start_screen",
+];

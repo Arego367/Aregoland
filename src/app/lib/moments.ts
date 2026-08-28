@@ -239,10 +239,15 @@ export function isMomentRemoved(moment: Moment | null | undefined): boolean {
   return !!moment?.removedBy;
 }
 
-const MOMENTS_KEY = "aregoland_moments";
+export const MOMENTS_KEY = "aregoland_moments";
 /** Deckel: die neuesten N Momente bleiben, älteste fallen raus (lokaler Feed). */
 const MOMENTS_CAP = 200;
-const PENDING_PREFIX = "aregoland_moments_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const MOMENTS_PENDING_PREFIX = "aregoland_moments_pending_";
+const PENDING_PREFIX = MOMENTS_PENDING_PREFIX;
 /** Deckel je Leitung — Momente tragen Fotos, die Outbox darf nicht wuchern. */
 const PENDING_CAP_PER_ROOM = 20;
 

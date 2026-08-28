@@ -869,7 +869,11 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
 
 // ── Pending-Outbox (Mitglied offline) ─────────────────────────────────────────
 
-const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
 
 export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
   return readLocalList<ShoppingListPayload>(SHOPPING_PENDING_PREFIX + roomId);

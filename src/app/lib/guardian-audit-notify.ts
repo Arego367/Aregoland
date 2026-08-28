@@ -211,7 +211,11 @@ export function noteGuardianAction(
 // vergessen wird.
 
 /** Vorgemerkte Umhäng-Aufträge: Kennung des neu gekoppelten Kind-Geräts. */
-const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
 
 /**
  * Geräte, für die das Umhängen erledigt ist.
@@ -269,7 +273,11 @@ const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
  * Dass überhaupt ein Gerät übrig bleibt, sichert der Server: das **letzte**
  * weist er ab (`last_device`, 409).
  */
-const REBIND_ORPHANS_KEY = "aregoland_audit_rebind_orphans";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const REBIND_ORPHANS_KEY = "aregoland_audit_rebind_orphans";
 
 type Notiz = { kategorie: string; aktion: string; timestamp: string };
 

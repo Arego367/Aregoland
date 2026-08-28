@@ -42,7 +42,11 @@ import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 
-const GRANTS_KEY = "aregoland_call_grants";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const GRANTS_KEY = "aregoland_call_grants";
 
 // ── Verwalter-Seite: erteilte Freigaben merken (UI-Status, Widerruf-Basis) ────
 
@@ -128,7 +132,11 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
 // sobald das Kind ihn entgegennimmt, und wird bis dahin gehalten. „Server weiß nicht,
 // wer mit wem" bleibt gewahrt: der Relay leitet nur durch, speichert nichts.
 
-const PENDING_CONTACT_REVOKES_KEY = "aregoland_pending_contact_revokes";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const PENDING_CONTACT_REVOKES_KEY = "aregoland_pending_contact_revokes";
 
 /** Ein vom Verwalter gehaltener, noch nicht quittierter Kontakt-Widerruf. Die
  *  Signatur wird bei jeder Zustellung frisch erzeugt (das Kind prüft keine

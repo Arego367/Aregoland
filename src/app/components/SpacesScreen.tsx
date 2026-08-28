@@ -86,6 +86,8 @@ import QrCodeTile from "./QrCodeTile";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { ROOM_QUEUE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
@@ -7234,6 +7236,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </AnimatePresence>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
+          {/* 1445: Die Raum-Warteschlangen halten, was ein gerade abwesendes
+              Mitglied noch bekommen soll. Nimmt der Speicher sie nicht an, sah
+              der Absender bisher ein Ja und beim anderen kam nie etwas an —
+              und `list…PendingRooms()` sah den Raum gar nicht mehr. Der Zustand
+              steht über der ganzen Liste und nicht am einzelnen Haus, weil der
+              Speicher nicht haus-abhaengig ist; ein Schluessel-ANFANG deckt
+              alle Raeume auf einmal ab.
+              ANHAENGE sind der Sonderfall (11.20): ihre Bytes liegen in der
+              IndexedDB und werden weiter angenommen, waehrend der
+              Schluessel-Speicher schon voll ist (1445b: 1 MB ging problemlos
+              durch). Verloren geht der EINTRAG, der auf sie zeigt — ein
+              verwaister Anhang belegt dann Platz, ohne jemandem zu nuetzen.
+              Genau darum steht er mit in der Liste. */}
+          <StorageFailureNotice
+            keys={ROOM_QUEUE_STORAGE_KEYS}
+            title={t('spaces.storageFullTitle')}
+            fullBody={t('spaces.storageFullBody')}
+            className="mb-3"
+          />
 
           {/* Eine Einladung von außen, die nicht trägt. Sie hat keinen Knopf, unter
               den sie gehört — also steht sie hier, wo der Mensch nach dem Öffnen

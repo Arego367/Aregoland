@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { DIARY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import CollapsibleSection from "./CollapsibleSection";
 import FormattedText from "./FormattedText";
 import SectionTile from "./SectionTile";
@@ -417,6 +419,21 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          {/* 1445: Ein Tagebuch-Eintrag liegt NUR auf diesem Gerät und in der
+              eigenen Sicherung — den holt kein Server zurück. Nimmt der
+              Speicher ihn nicht an, muss das hier stehen, bevor jemand den
+              nächsten schreibt.
+              Der leiseste Fall ist die ÄNDERUNG (1445q, in der Gegenprobe an
+              `saveDiaryEntry` gemessen): der alte Stand bleibt stehen, gelöscht
+              wird nichts, und die Oberfläche gibt trotzdem den geänderten
+              Eintrag zurück. Der Mensch sieht seine Änderung also auf dem
+              Schirm, abgelegt ist sie nicht — ohne diese Karte gäbe es dafür
+              kein einziges Anzeichen. */}
+          <StorageFailureNotice
+            keys={DIARY_STORAGE_KEYS}
+            title={t("diary.storageFullTitle")}
+            fullBody={t("diary.storageFullBody")}
+          />
           {/* Schnell schreiben: antippen, dann schreiben — keine Pflicht-Vorlage. */}
           {writing ? (
             <div className="rounded-2xl bg-surface-2 border border-line p-3 space-y-3">

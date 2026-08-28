@@ -18,6 +18,7 @@
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
+  import { restoreShelf } from "./app/lib/local-store";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
@@ -38,6 +39,13 @@
   // Der Service Worker feuert Erinnerungen auch bei zugemachter Seite und sieht
   // den localStorage nicht — ihm den Riegel-Stand bei jedem Start zureichen.
   syncDeviceLockToServiceWorker();
+
+  // 1445t: Das Nachhol-Brett vom letzten Lauf einlesen — was der volle
+  // Schlüssel-Speicher damals nicht annahm, liegt in IndexedDB und wird jetzt
+  // erneut abgelegt. So früh wie möglich, denn ab hier fragen Warteschlangen
+  // synchron ab, ob noch etwas offen ist. Fire-and-forget: der Boot wartet
+  // nicht darauf, und gibt es kein IndexedDB, bleibt alles wie vorher.
+  void restoreShelf();
 
   // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
   // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den

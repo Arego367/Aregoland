@@ -75,6 +75,8 @@ import ActionRow from "../ActionRow";
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { CHILD_APPLIED_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import GuardianCertBanner from "./GuardianCertBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
@@ -2617,6 +2619,24 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
 
           {!isChildAccount && <DeviceConfirmBanner />}
           {!isChildAccount && <GuardianCertBanner />}
+
+          {/* 1445: Ganz oben, weil hier der teuerste Verlust sitzt. Was der
+              Verwalter hier einstellt oder freigibt, wird auf DIESEM Gerät
+              gehalten, bis das Kind quittiert. Nimmt der Speicher die
+              Warteschlange nicht an, sieht er trotzdem den neuen Stand in der
+              Auswahl stehen — beim Kind kommt aber nichts an, und ein
+              Kontakt-Widerruf, der still verschwindet, lässt eine Freigabe
+              bestehen, die er für aufgehoben hält (**R1**, **R2**). Die Karte
+              bleibt stehen, bis wieder etwas durchgeht. */}
+          <StorageFailureNotice
+            keys={isChildAccount ? CHILD_APPLIED_STORAGE_KEYS : FAMILY_STORAGE_KEYS}
+            title={isChildAccount
+              ? t('settings.childStorageFullTitle')
+              : t('settings.familyStorageFullTitle')}
+            fullBody={isChildAccount
+              ? t('settings.childStorageFullBody')
+              : t('settings.familyStorageFullBody')}
+          />
 
           {/* Die Familien-Erklaerung („so laeuft das Verknuepfen, so kommt das
               Kind zu seiner FSK-Stufe") stand hier als dauerhafte Box. Sie steht

@@ -1,4 +1,8 @@
 {
+  "storage": {
+    "writeBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind.",
+    "writeFullAction": "Speicher"
+  },
   "deviceTrust": {
     "bannerTitle": "Dieses Gerät ist noch nicht bestätigt",
     "bannerBody": "Du kannst normal chatten, anrufen und posten. Wichtige Aktionen (Konto löschen, Geräte entfernen, Profil abspalten, Verwalter-Beziehungen, Geld) sind erst möglich, wenn du dieses Gerät einmal per EUDI bestätigt hast.",
@@ -540,7 +544,6 @@
     "momentGone": "Diesen Moment gibt es hier nicht mehr.",
     "storageFullTitle": "Momente kommen gerade nicht an",
     "storageFullBody": "Der Speicher dieses Geräts ist voll. Neue Momente werden nicht gespeichert — auch nicht die, die dir jemand schickt. Schaffe Platz, dann geht es weiter.",
-    "storageFullAction": "Speicher",
     "storageBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Neue Momente werden nicht abgelegt. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind."
   },
   "diary": {
@@ -623,7 +626,9 @@
     "entriesTitle": "Deine Einträge",
     "entriesSummary_one": "{{count}} Eintrag",
     "entriesSummary_other": "{{count}} Einträge",
-    "openEntryAria": "Eintrag von {{when}} öffnen"
+    "openEntryAria": "Eintrag von {{when}} öffnen",
+    "storageFullTitle": "Neue Einträge werden gerade nicht gespeichert",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du jetzt schreibst, ist nach dem Schließen der App weg — dein Tagebuch liegt nur hier und in deiner eigenen Sicherung. Schaffe Platz, bevor du weiterschreibst."
   },
   "format": {
     "label": "Formatierung",
@@ -1957,14 +1962,30 @@
       "unit": "GB",
       "fieldAria": "Höchstplatz in Gigabyte",
       "fieldHint": "Leer lassen = Unbegrenzt (Standard).",
-      "usageOfLimit": "{{used}} von {{limit}} belegt",
-      "usageUnlimited": "{{used}} belegt",
+      "usageOfLimit": "Dateien und Medien: {{used}} von {{limit}} belegt",
+      "usageUnlimited": "Dateien und Medien: {{used}} belegt",
       "usageUnknown": "Belegung wird ermittelt …",
-      "quotaNote": "Dein Gerät gibt Aregoland höchstens {{quota}}.",
+      "quotaNote": "Dein Gerät gibt Aregoland dafür höchstens {{quota}}. Kleindaten zählen hier nicht mit — die stehen darunter.",
       "warnBox": "Dein Speicher-Limit ist fast erreicht. Neue große Medien werden nicht mehr doppelt auf diesem Gerät gespeichert — sie bleiben in deiner Cloud gesichert und werden bei Bedarf geladen.",
       "warnToast": "Speicher-Limit fast erreicht — neue große Medien werden nicht mehr doppelt lokal abgelegt.",
       "tightNoConsentToast": "Der Platz auf diesem Gerät wird eng. Aregoland räumt von sich aus nichts weg. Schaff selbst Platz — oder erlaub es der App unter Wolke → Geräte → dieses Gerät → „Platz schaffen erlauben“.",
-      "note": "Es wird nichts gelöscht. Betroffen sind nur zusätzliche lokale Kopien von Dateien, die ohnehin in deiner Cloud liegen."
+      "note": "Es wird nichts gelöscht. Betroffen sind nur zusätzliche lokale Kopien von Dateien, die ohnehin in deiner Cloud liegen.",
+      "keyStoreUsage": "Kleindaten: {{used}} belegt",
+      "keyStoreFull": "Kleindaten: {{used}} belegt — voll",
+      "keyStoreNote": "Hier liegen Nachrichten, Termine, Einträge und alles, was noch verschickt werden soll. Dieser Teil hat seinen eigenen Platz, den die Zahl darüber nicht mitzählt. Wie viel hineinpasst, sagt kein Browser an — darum steht hier keine Prozentzahl, sondern nur, was wirklich liegt.",
+      "keyStoreBreakdown": "Wofür der Platz draufgeht",
+      "groupMoments": "Momente",
+      "groupChats": "Chats",
+      "groupDiary": "Tagebuch",
+      "groupCalendar": "Kalender",
+      "groupPeople": "Menschen",
+      "groupWeather": "Wetter",
+      "groupSpaces": "Häuser und Gruppen",
+      "groupFamily": "Familie",
+      "groupAppearance": "Erscheinungsbild",
+      "groupOther": "Sonstiges",
+      "writeFullTitle": "Es wird gerade nichts mehr gespeichert",
+      "writeFullBody": "Der Speicher dieses Geräts ist voll. Neue Nachrichten, Termine, Einträge und Zustellungen werden nicht mehr abgelegt. Die Zahl darunter zählt diesen Teil des Speichers nicht mit — sie sagt darum nicht, was hier los ist. Schaffe Platz, dann geht es weiter."
     },
     "storageChats": "Chats & Nachrichten",
     "storageProfile": "Profildaten",
@@ -2767,7 +2788,15 @@
     "eudiProofLabel": "EUDI-Nachweis",
     "unlockTruthEudi": "Dein EUDI-Nachweis liegt nur bei dir. Wir bekommen ihn nie zu sehen — wir können hier also nicht aufsperren, auch wenn wir wollten. Verglichen wird er auf diesem Gerät.",
     "deviceSuspendedUnlockBtn": "Wieder in Betrieb nehmen",
-    "deviceSuspendProofIntroNew": "Das ist dein EUDI-Nachweis — nur damit machst du das Gerät wieder auf. Schreib ihn dir jetzt auf, du bekommst ihn hier nicht noch einmal zu sehen:"
+    "deviceSuspendProofIntroNew": "Das ist dein EUDI-Nachweis — nur damit machst du das Gerät wieder auf. Schreib ihn dir jetzt auf, du bekommst ihn hier nicht noch einmal zu sehen:",
+    "appearanceStorageFullTitle": "Dein Erscheinungsbild wird gerade nicht gespeichert",
+    "appearanceStorageFullBody": "Der Speicher dieses Geräts ist voll. Du siehst deine Änderung sofort, aber beim nächsten Start ist wieder das alte Bild da — auch gesicherte Farbschemata kommen gerade nicht dazu. Schaffe Platz, dann bleibt es.",
+    "startScreenStorageFullTitle": "Deine Startseite wird gerade nicht gespeichert",
+    "startScreenStorageFullBody": "Der Speicher dieses Geräts ist voll. Kacheln, Spalten, der gewählte Start-Bildschirm und deine Wetter-Auswahl sind nach dem Schließen der App wieder wie vorher. Schaffe Platz, dann bleibt es.",
+    "childStorageFullTitle": "Was deine Eltern einstellen, kommt hier gerade nicht an",
+    "childStorageFullBody": "Der Speicher dieses Geräts ist voll. Wenn deine Eltern hier etwas ändern oder dir etwas freigeben, kann dein Gerät es gerade nicht übernehmen — du siehst dann noch das Alte. Es geht nichts verloren: es wird noch einmal geschickt, sobald wieder Platz ist. Schaffe Platz, dann geht es weiter.",
+    "familyStorageFullTitle": "Einstellungen und Freigaben kommen gerade nicht beim Kind an",
+    "familyStorageFullBody": "Der Speicher dieses Geräts ist voll. Was du hier einstellst oder freigibst, wird auf diesem Gerät aufbewahrt, bis das Kind es bekommen hat — das geht gerade nicht. Auch ein zurückgenommener Kontakt bleibt beim Kind so lange bestehen. Schaffe Platz, solange die App offen ist — dann wird es nachgeholt."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -3329,7 +3358,9 @@
     "iconNameWrench": "Schraubenschlüssel",
     "iconNameSparkles": "Funkeln",
     "iconNameSun": "Sonne",
-    "iconNameStar": "Stern"
+    "iconNameStar": "Stern",
+    "storageFullTitle": "Termine und Aufgaben werden gerade nicht gespeichert",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du jetzt einträgst, ist nach dem Schließen der App weg — und was dir jemand schickt, kommt gar nicht erst an. Schaffe Platz, dann geht es weiter."
   },
   "hausSettings": {
     "intro": "Pro Haus, in dem du Mitglied bist, stellst du hier deine persönlichen Optionen ein: ob das Haus in deiner Menschen-Liste auftaucht, wie du benachrichtigt wirst und – als Gründer oder Verwalter – ob dein Gerät beim Weiterleiten im Haus-Netzwerk hilft.",
@@ -3563,6 +3594,8 @@
     "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung. Wir bauen das später richtig."
   },
   "world": {
+    "storageFullTitle": "Deine Filter und Listen werden gerade nicht gespeichert",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Was du dir jetzt für später merkst oder an Filtern einstellst, ist nach dem Schließen der App wieder weg. Schaffe Platz, dann bleibt es.",
     "title": "Welt",
     "offTitle": "Die Welt ist aus",
     "offText": "Dein Verwalter hat die Welt für dich ausgeschaltet.",
@@ -3725,6 +3758,8 @@
     "iconNameFilter": "Trichter"
   },
   "cloud": {
+    "storageFullTitle": "Deine Geräte-Liste wird gerade nicht gespeichert",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neu hinzugekommenes Gerät wird gerade nicht vermerkt — es bekommt dann nichts von deinen anderen Geräten. Schaffe Platz, dann geht es weiter.",
     "title": "Wolke",
     "yourCloud": "Deine Wolke",
     "emptyHint": "Hier landen bald alle deine Dateien — Fotos, Videos, Verträge, Akten. Pro Ordner wählst du selbst, wo sie liegen: auf deinem PC, bei deinem eigenen Cloud-Anbieter oder auf deinem eigenen Server. Aregoland verbindet dich nur mit deinem Speicher und verkauft selbst keinen.",
@@ -5575,7 +5610,9 @@
     "createRoomMembersChosen": "{{count}} von {{total}} Mitgliedern gewählt",
     "unreadCountAria": "{{count}} ungelesen",
     "bookingRequestsPendingAria": "{{count}} offene Anfragen",
-    "roomSubTabDownloads": "Downloads"
+    "roomSubTabDownloads": "Downloads",
+    "storageFullTitle": "An abwesende Mitglieder geht gerade nichts raus",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Pinnwand, Umfragen, Einkauf, Kosten und die übrigen Einträge warten normalerweise hier, bis das Mitglied wieder da ist — das geht gerade nicht. Schaffe Platz, solange die App offen ist — dann wird es nachgeholt."
   },
   "childProfile": {
     "title": "Kinder-Profile"
@@ -5801,7 +5838,9 @@
     "pendingShareLabel": "Geteilt",
     "pendingSharePreview": "möchte etwas mit dir teilen",
     "pendingShareView": "Ansehen",
-    "pendingShareOpen": "Freigabe von {{name}} ansehen"
+    "pendingShareOpen": "Freigabe von {{name}} ansehen",
+    "storageFullTitle": "Neue Kontakte und Freigaben kommen gerade nicht an",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Ein neuer Kontakt oder etwas, das dir jemand freigibt, wird gerade nicht gespeichert — auch dann nicht, wenn du nichts drückst. Schaffe Platz, dann geht es weiter."
   },
   "contactRequest": {
     "title": "Kontakt-Anfrage",

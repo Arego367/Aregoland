@@ -21,7 +21,12 @@ import { getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 const ROUND_KEY = "aregoland_family_round";
-const PENDING_PREFIX = "aregoland_family_round_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const FAMILY_ROUND_PENDING_PREFIX = "aregoland_family_round_pending_";
+const PENDING_PREFIX = FAMILY_ROUND_PENDING_PREFIX;
 const POT_ROUND = "family_round";
 
 export const FAMILY_ROUND_EVENT = "aregoland-family-round-changed";

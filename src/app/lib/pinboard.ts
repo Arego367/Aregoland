@@ -34,7 +34,12 @@ export interface PinboardEntry {
 const PINBOARD_KEY = "aregoland_pinboard";
 /** Deckel — die neuesten N Einträge bleiben (lokaler Gruppen-Speicher). */
 const PINBOARD_CAP = 300;
-const PENDING_PREFIX = "aregoland_pinboard_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const PINBOARD_PENDING_PREFIX = "aregoland_pinboard_pending_";
+const PENDING_PREFIX = PINBOARD_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 40;
 
 export const PINBOARD_EVENT = "aregoland-pinboard-changed";

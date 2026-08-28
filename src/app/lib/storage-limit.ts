@@ -23,6 +23,7 @@
  */
 import { loadIdentity } from "@/app/auth/identity";
 import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
+import { localWriteFailure, measureLocalStore } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 
@@ -140,8 +141,105 @@ export function shouldSkipCopyFor(
  * nicht wissen).
  */
 export function isDeviceStorageTight(usageBytes: number | null, quotaBytes: number | null): boolean {
+  // 1445r: Der Schlüssel-Speicher zuerst — er hat seinen EIGENEN Deckel, den
+  // `estimate()` nie sieht. Ist er voll, ist der Platz eng, egal was die
+  // Schätzung unten sagt. Und das ist nichts Geratenes: es steht fest, weil ein
+  // Schreibvorgang WIRKLICH abgelehnt wurde.
+  if (isKeyStoreFull()) return true;
   if (usageBytes === null || quotaBytes === null || quotaBytes <= 0) return false;
   return usageBytes / quotaBytes >= DEVICE_QUOTA_NEAR_RATIO;
+}
+
+/**
+ * Ist der Schlüssel-Speicher voll? (1445r)
+ *
+ * **Gemessen, nicht gerechnet.** Wie viel dort hineinpasst, sagt kein Browser
+ * an — eine Schwelle wie „90 % von X" bräuchte ein geratenes X (**A17**). Was
+ * die App dagegen sicher weiß: ob gerade ein Schreibvorgang abgelehnt wurde.
+ * Genau das ist die Frage, auf die es ankommt, und sie ist ohne Raten zu
+ * beantworten.
+ *
+ * `blocked` (privates Fenster) zählt hier NICHT als voll: dort ist nichts
+ * voll, dort ist alles zu — Aufräumen hilft nicht, und die Nicht-doppeln-
+ * Politik hätte nichts, woran sie etwas änderte.
+ */
+export function isKeyStoreFull(): boolean {
+  return localWriteFailure() === "full";
+}
+
+/**
+ * Wofür der Platz im Schlüssel-Speicher draufgeht — Anfang → Name für den
+ * Menschen (1445r).
+ *
+ * **Warum eine Tabelle und keine feste Ansage.** Heute sind es die Momente, die
+ * den Platz auffressen (Fotos und Videos liegen dort als Text; eigenes
+ * Deckblatt 1461). Das darf die Anzeige aber nicht behaupten, sondern messen:
+ * wer aufräumen soll, muss wissen, wo es bei IHM klemmt — nicht, wo es bei den
+ * meisten klemmt.
+ *
+ * **Warum hier reine Zeichenketten stehen und nicht importierte Konstanten**
+ * (anders als in `storage-watch-keys.ts`, wo genau das verboten ist): Dort
+ * ließe ein umbenannter Schlüssel den Warn-Hinweis still verschwinden — der
+ * Schaden wäre unsichtbar. Hier fällt ein umbenannter Schlüssel in „Sonstiges",
+ * die Summe stimmt weiter, und die Anzeige bleibt wahr. Dafür bleibt diese
+ * Datei frei von den ~26 Modulen, die das Register mitzieht — sie hängt an
+ * jedem Medien-Schreibvorgang.
+ *
+ * Die Reihenfolge entscheidet: der ERSTE passende Anfang gewinnt. Längere,
+ * genauere Anfänge stehen darum vor kürzeren.
+ */
+const STORAGE_USAGE_GROUPS: { prefix: string; labelKey: string }[] = [
+  { prefix: "aregoland_moments", labelKey: "settings.storageLimit.groupMoments" },
+  { prefix: "aregoland_chat", labelKey: "settings.storageLimit.groupChats" },
+  { prefix: "aregoland_space_chat", labelKey: "settings.storageLimit.groupChats" },
+  { prefix: "aregoland_diary", labelKey: "settings.storageLimit.groupDiary" },
+  { prefix: "aregoland_calendar", labelKey: "settings.storageLimit.groupCalendar" },
+  { prefix: "aregoland_contacts", labelKey: "settings.storageLimit.groupPeople" },
+  { prefix: "aregoland_weather", labelKey: "settings.storageLimit.groupWeather" },
+  { prefix: "aregoland_air_cache_", labelKey: "settings.storageLimit.groupWeather" },
+  { prefix: "aregoland_marine_cache_", labelKey: "settings.storageLimit.groupWeather" },
+  { prefix: "aregoland_climate_cache_", labelKey: "settings.storageLimit.groupWeather" },
+  { prefix: "aregoland_pinboard", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_poll", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_shopping", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_budget", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_group_", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_attachment_", labelKey: "settings.storageLimit.groupSpaces" },
+  { prefix: "aregoland_pending_guardian_deliveries", labelKey: "settings.storageLimit.groupFamily" },
+  { prefix: "aregoland_child", labelKey: "settings.storageLimit.groupFamily" },
+  { prefix: "aregoland_audit_", labelKey: "settings.storageLimit.groupFamily" },
+  { prefix: "aregoland_theme", labelKey: "settings.storageLimit.groupAppearance" },
+  { prefix: "aregoland_background", labelKey: "settings.storageLimit.groupAppearance" },
+];
+
+/** Sammel-Zeile für alles, was in keine Gruppe fällt. */
+const STORAGE_USAGE_OTHER_LABEL = "settings.storageLimit.groupOther";
+
+/** Eine Zeile der Aufschlüsselung: wofür der Platz draufgeht. */
+export interface KeyStoreGroup {
+  /** i18n-Schlüssel des Namens. */
+  labelKey: string;
+  chars: number;
+}
+
+/**
+ * Der Schlüssel-Speicher, aufgeschlüsselt (1445r) — was liegt da, und wofür.
+ *
+ * Nur die Gruppen, die wirklich etwas belegen, absteigend. Wer aufräumen soll,
+ * muss wissen, wo es bei IHM klemmt; darum wird gezählt statt behauptet.
+ */
+export function measureKeyStore(): { chars: number; groups: KeyStoreGroup[]; full: boolean } {
+  const { chars, entries } = measureLocalStore();
+  const sums = new Map<string, number>();
+  for (const entry of entries) {
+    const hit = STORAGE_USAGE_GROUPS.find((g) => entry.key.startsWith(g.prefix));
+    const label = hit?.labelKey ?? STORAGE_USAGE_OTHER_LABEL;
+    sums.set(label, (sums.get(label) ?? 0) + entry.chars);
+  }
+  const groups = [...sums]
+    .map(([labelKey, groupChars]) => ({ labelKey, chars: groupChars }))
+    .sort((a, b) => b.chars - a.chars);
+  return { chars, groups, full: isKeyStoreFull() };
 }
 
 /** Aktueller Druck aus dem gemerkten Schätz-Stand + Limit. */

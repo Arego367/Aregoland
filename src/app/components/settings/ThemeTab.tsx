@@ -5,6 +5,8 @@ import { QrCameraScanner } from "@/app/lib/qr-scanner";
 import CollapsibleSection from "../CollapsibleSection";
 import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
 import SectionTile from "../SectionTile";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
@@ -397,14 +399,17 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
   const handleSaveTheme = () => {
     const name = newName.trim();
     if (!name) return;
-    setProfiles(addThemeProfile(name, cfg));
+    // 1445s: Das Theme steht sofort in der Liste — abgelegt ist es damit nicht.
+    // Ging das nicht, sagt es die Karte oben; `stored` ist die einzige ehrliche
+    // Auskunft darueber (frueher warf diese Stelle und riss die App mit).
+    setProfiles(addThemeProfile(name, cfg).list);
     setNewName("");
     setSaveDialogOpen(false);
   };
 
   const handleDeleteTheme = () => {
     if (!deleteTarget) return;
-    setProfiles(deleteThemeProfile(deleteTarget.id));
+    setProfiles(deleteThemeProfile(deleteTarget.id).list);
     setDeleteTarget(null);
   };
 
@@ -530,6 +535,17 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
   // selbst (`AppearanceTab`), nicht in diesem Abschnitts-Buendel.
   return (
     <>
+      {/* 1445s: Erscheinungsbild und gesicherte Themes sind gewaehlte
+          Einstellungen, also Inhalt — nimmt der Speicher sie nicht an, steht das
+          hier. Bis 1445s warf diese Stelle statt es zu sagen: der Fehler flog
+          aus dem State-Updater von `update()`, der an JEDEM Regler dieser Seite
+          haengt, bis in die `AppErrorBoundary` — Vollbild-Absturz. */}
+      <StorageFailureNotice
+        keys={APPEARANCE_STORAGE_KEYS}
+        title={t("settings.appearanceStorageFullTitle")}
+        fullBody={t("settings.appearanceStorageFullBody")}
+      />
+
       {/* Meine Themes (405e) — speichern, umschalten, löschen */}
       <CollapsibleSection
         variant="card"

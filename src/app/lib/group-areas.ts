@@ -54,7 +54,12 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
 const CONFIG_KEY = "aregoland_group_area_config"; // Record<groupId, GroupAreaConfig> (geteilt, LWW)
 const HIDDEN_KEY = "aregoland_group_area_hidden"; // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
 const ORDER_KEY = "aregoland_group_area_order";   // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
-const PENDING_PREFIX = "aregoland_group_areas_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const GROUP_AREAS_PENDING_PREFIX = "aregoland_group_areas_pending_";
+const PENDING_PREFIX = GROUP_AREAS_PENDING_PREFIX;
 const POT_CONFIG = "group_areas";
 
 export const GROUP_AREAS_EVENT = "aregoland-group-areas-changed";

@@ -35,10 +35,13 @@ export const DASHBOARD_TILE_DEFAULT_ORDER: DashboardTileId[] = [
 
 const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);
 
+/** Schluessel-Anfang der Kachel-Einstellungen (je Geraet einer, 1445s). */
+export const DASHBOARD_TILES_PREFIX = "aregoland.dashboard.tiles.v1.";
+
 function storageKey(): string | null {
   const id = loadIdentity()?.deviceId;
   if (!id) return null;
-  return `aregoland.dashboard.tiles.v1.${id}`;
+  return DASHBOARD_TILES_PREFIX + id;
 }
 
 function defaultPrefs(): DashboardTilePref[] {
@@ -117,10 +120,13 @@ export type DashboardColumns = 2 | 3;
 export const DASHBOARD_COLUMNS_DEFAULT: DashboardColumns = 2;
 export const DASHBOARD_COLUMNS_EVENT = "aregoland-dashboard-columns-changed";
 
+/** Schluessel-Anfang der Spaltenzahl (je Geraet einer, 1445s). */
+export const DASHBOARD_COLUMNS_PREFIX = "aregoland.dashboard.columns.v1.";
+
 function columnsKey(): string | null {
   const id = loadIdentity()?.deviceId;
   if (!id) return null;
-  return `aregoland.dashboard.columns.v1.${id}`;
+  return DASHBOARD_COLUMNS_PREFIX + id;
 }
 
 export function loadDashboardColumns(): DashboardColumns {

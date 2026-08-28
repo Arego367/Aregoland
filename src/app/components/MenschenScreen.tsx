@@ -5,6 +5,8 @@ import {
   Search, UserPlus, Ban, Share2,
 } from "lucide-react";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { PEOPLE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Badge from "./Badge";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -396,6 +398,22 @@ export default function MenschenScreen({
           damit Tipp-Fläche und Trennstrich dort ankommen. Den Rand trägt die
           Zeile selbst (`px-4`) — hier fehlt also nichts. */}
       <div className={`flex-1 overflow-y-auto ${FLUSH_EDGE}`}>
+        {/* 1445: Der volle Speicher trifft hier auch den EMPFANG — ein neuer
+            Kontakt oder eine eingegangene Freigabe wird dann nicht abgelegt,
+            ohne dass jemand etwas gedrückt hätte. Eine Einblendung wäre weg,
+            bevor er hinsieht, und es gäbe keinen Knopf, unter den eine Absage
+            gehörte (0.1.56). Darum ein ZUSTAND über der Liste, der bleibt, bis
+            wieder etwas durchgeht.
+            Abgedeckt sind Kontakt-Liste, gesperrte Kontakte und die offenen
+            Freigaben (`PEOPLE_STORAGE_KEYS`) — nicht die Chat-Verläufe: die
+            haben ihren eigenen, älteren Weg (`chat-storage-state.ts`), weil es
+            dort um „gekürzt" geht statt um „gar nicht abgelegt". */}
+        <StorageFailureNotice
+          keys={PEOPLE_STORAGE_KEYS}
+          title={t("menschen.storageFullTitle")}
+          fullBody={t("menschen.storageFullBody")}
+          className="mx-4 mt-3"
+        />
         {searchActive && isCrisisQuery(searchQuery) ? (
           <div className="p-4">
             <CrisisHelpCard />

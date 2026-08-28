@@ -18,6 +18,8 @@ import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
@@ -3020,6 +3022,21 @@ export default function CalendarScreen({
             },
           },
         ]}
+      />
+
+      {/* 1445: Termine, Aufgaben, Rezepte, Essensplan und Einkaufsliste liegen
+          auf diesem Gerät; ein voller Speicher nimmt sie nicht an, und der
+          Eintrag stünde nur bis zum nächsten Start auf dem Schirm. EINE Karte
+          fürs ganze Modul, auch für die Unter-Ansichten (`ShoppingListManager`,
+          `CookbookManager` rendern hier drin): der Speicher ist nicht nach
+          Ansicht getrennt, und je Ansicht eine eigene Karte hieße dieselbe
+          Auskunft mehrfach — das drängt, statt zu informieren (**P13**).
+          Der Zustand bleibt stehen, bis wieder etwas durchgeht. */}
+      <StorageFailureNotice
+        keys={DAY_STORAGE_KEYS}
+        title={t('calendar.storageFullTitle')}
+        fullBody={t('calendar.storageFullBody')}
+        className="mx-4 mt-3"
       />
 
       {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}

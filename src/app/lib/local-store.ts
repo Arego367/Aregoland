@@ -23,19 +23,24 @@
  *    Aufgabe 1445). Nach **P16** gilt, was nicht abgelegt wurde, als nicht
  *    geschehen — es bleibt liegen und wird weiter versucht, statt still zu
  *    verschwinden. Eine Warteschlange, deren Eintrag am vollen Speicher
- *    scheitert, meldete bisher „leer" und damit „alles zugestellt". Solange die
- *    App läuft, hält das Brett den Stand, den der Speicher nicht annehmen
- *    wollte: `readLocal` gibt ihn zurück, und jeder spätere gelungene
- *    Schreibvorgang versucht ihn erneut abzulegen.
+ *    scheitert, meldete bisher „leer" und damit „alles zugestellt". Das Brett
+ *    hält den Stand, den der Speicher nicht annehmen wollte: `readLocal` gibt
+ *    ihn zurück, jeder spätere gelungene Schreibvorgang versucht ihn erneut
+ *    abzulegen — und seit 1445t übersteht er auch einen Neustart.
  *
- * **Nur im Speicher, mit Absicht.** Weder der Merker noch das Nachhol-Brett
- * wandern in den localStorage — der ist ja gerade das Problem. Nach einem
- * Neustart sind beide weg; ist der Speicher weiterhin voll, hebt den Merker der
- * nächste abgelehnte Schreibvorgang von selbst wieder. Ein Zustand, der sich nur
- * beweisen lässt, indem man es noch einmal versucht, gehört nicht aufbewahrt.
- * Dass das Brett einen Neustart nicht überlebt, ist die Grenze dieser Stelle und
- * genau der Grund, warum der Mensch es SEHEN muss (`0 App Modul.md` 0.1.13) —
- * ein Nachhol-Brett ersetzt keinen Platz auf dem Gerät.
+ * **Nicht in den localStorage — der ist ja gerade das Problem.** Der Merker
+ * lebt im Arbeitsspeicher und ist nach einem Neustart weg; ist es weiterhin
+ * voll, hebt ihn der nächste abgelehnte Schreibvorgang von selbst wieder. Ein
+ * Zustand, der sich nur beweisen lässt, indem man es noch einmal versucht,
+ * gehört nicht aufbewahrt.
+ *
+ * **Das Brett dagegen überlebt den Neustart (1445t)** — es liegt zusätzlich in
+ * IndexedDB, die weiter annimmt, während der Schlüssel-Speicher voll ist.
+ * Vorher war es flüchtig, und daraus wurde ein stiller Verlust: Widerruf
+ * eingereiht, Gerät voll, App neu gestartet, Widerruf weg. Beim Start liest
+ * {@link restoreShelf} es einmal ein und versucht sofort, es richtig abzulegen.
+ * Ein Nachhol-Brett ersetzt trotzdem keinen Platz auf dem Gerät — der Mensch
+ * muss es SEHEN (`0 App Modul.md` 0.1.13).
  *
  * **Warum eine eigene Datei und nicht zehn sorgfältige Aufrufer:** ein
  * `catch { }` ist zwei Zeichen breit und in 94 Stellen dieser App
@@ -146,7 +151,7 @@ export function writeLocal(key: string, value: string): boolean {
   const chars = key.length + value.length;
   try {
     localStorage.setItem(key, value);
-    shelf.delete(key);
+    if (shelf.delete(key)) forgetShelf(key);
     // Der eigene Schlüssel ist direkt bewiesen; alle anderen Merker, die auf
     // eine nicht größere Menge zeigen, sind damit ebenfalls überholt.
     let changed = failing.delete(key);
@@ -171,9 +176,11 @@ export function writeLocal(key: string, value: string): boolean {
 /** Einen abgelehnten Stand aufs Brett legen, solange der Deckel es hergibt. */
 function shelve(key: string, value: string): void {
   shelf.delete(key); // der neue Stand ersetzt den alten — auch beim Messen
-  if (key.length + value.length > SHELF_MAX_CHARS) return;
-  if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) return;
+  if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); return; }
+  if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) { forgetShelf(key); return; }
   shelf.set(key, value);
+  // Und auf die Platte, damit ein Neustart ihn nicht verschluckt (1445t).
+  persistShelf(key, value);
 }
 
 /**
@@ -188,6 +195,7 @@ function retryShelf(): boolean {
     try {
       localStorage.setItem(key, value);
       shelf.delete(key);
+      forgetShelf(key);
       if (failing.delete(key)) changed = true;
     } catch {
       break; // immer noch voll — die restlichen sparen wir uns
@@ -262,7 +270,7 @@ export function readLocalList<T>(key: string): T[] {
  */
 export function dropLocal(key: string): void {
   try { localStorage.removeItem(key); } catch { /* Speicher gesperrt */ }
-  shelf.delete(key);
+  if (shelf.delete(key)) forgetShelf(key);
   let changed = failing.delete(key);
   // Wegnehmen schafft Platz — der beste Moment für die Nachzügler.
   if (retryShelf()) changed = true;
@@ -290,10 +298,184 @@ export function subscribeLocalWrite(fn: () => void): () => void {
   return () => window.removeEventListener(LOCAL_WRITE_EVENT, fn);
 }
 
+// ── Das Nachhol-Brett über den Neustart (1445t) ─────────────────────────────
+//
+// Bis 1445t lag das Brett NUR im Arbeitsspeicher, und das war ausdrücklich als
+// Grenze benannt: nach einem Neustart war es weg. Der Tester hat durchgespielt,
+// was daraus folgt — Verwalter widerruft eine Freigabe, Gerät voll, App neu
+// gestartet, Widerruf weg. Kein einzelner Schritt darin behauptet etwas
+// Falsches (die Warteschlange meldet danach ehrlich „leer"), zusammen ist es
+// trotzdem ein stiller Verlust. Bei Kinderschutz reicht ein Hinweis nicht, wenn
+// der Verlust VERMEIDBAR ist (**R1**, **R2**, **P1**; **G1**).
+//
+// Und vermeidbar ist er: IndexedDB nimmt weiter an, während der Schlüssel-
+// Speicher schon voll ist — in 1445b und in der Gegenprobe gemessen (1 MB ging
+// problemlos durch). Genau dann, wenn das Brett gebraucht wird, ist der andere
+// Speicher da.
+//
+// **Der Lese-Weg bleibt synchron.** `hasGuardianDeliveries()` und
+// `list…PendingRooms()` geben synchron Auskunft; ein asynchrones Lesen mitten im
+// Betrieb würde jeden Aufrufer umbauen. Darum: beim Start EINMAL einlesen
+// ({@link restoreShelf}), danach lebt das Brett wie bisher im Arbeitsspeicher.
+
+const SHELF_DB = "aregoland-local-shelf";
+const SHELF_STORE = "shelf";
+
+let shelfDb: Promise<IDBDatabase> | null = null;
+
+function openShelfDb(): Promise<IDBDatabase> {
+  if (shelfDb) return shelfDb;
+  shelfDb = new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open(SHELF_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SHELF_STORE)) db.createObjectStore(SHELF_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (e) { reject(e); }
+  });
+  return shelfDb;
+}
+
+/**
+ * Die Schreibvorgänge aufs Brett laufen der REIHE nach.
+ *
+ * `shelve()` und `dropLocal()` sind synchron, das Ablegen in IndexedDB ist es
+ * nicht. Ohne diese Kette könnte ein „weg damit" vor dem zugehörigen „leg hin"
+ * landen — und der Eintrag stünde nach dem Neustart wieder da, obwohl er
+ * längst zugestellt ist. Die Reihenfolge ist hier die ganze Richtigkeit.
+ */
+let shelfWrites: Promise<unknown> = Promise.resolve();
+
+function queueShelfWrite(fn: (store: IDBObjectStore) => void): void {
+  if (typeof indexedDB === "undefined") return;
+  shelfWrites = shelfWrites
+    .then(() => openShelfDb())
+    .then((db) => new Promise<void>((resolve) => {
+      const tx = db.transaction(SHELF_STORE, "readwrite");
+      fn(tx.objectStore(SHELF_STORE));
+      tx.oncomplete = () => resolve();
+      // Auch im Fehlerfall weiterlaufen: das Brett im Arbeitsspeicher gilt
+      // ohnehin, die Platte ist nur die Absicherung über den Neustart.
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    }))
+    .catch(() => { /* kein IndexedDB (SSR/privates Fenster) — dann eben nur im Speicher */ });
+}
+
+function persistShelf(key: string, value: string): void {
+  queueShelfWrite((store) => { store.put(value, key); });
+}
+
+function forgetShelf(key: string): void {
+  queueShelfWrite((store) => { store.delete(key); });
+}
+
+/**
+ * Das Brett vom letzten Mal einlesen — einmal beim Start, vor allem, was
+ * Warteschlangen liest.
+ *
+ * Danach wird sofort versucht, die Nachzügler richtig abzulegen: seit dem
+ * letzten Lauf kann Platz frei geworden sein. Was durchgeht, verlässt das Brett
+ * (und die Platte) — was nicht, bleibt liegen und wird weiter versucht
+ * (**P16**). Dass hier zurückgeschrieben wird, löst nebenbei die Frage, ob ein
+ * alter Brett-Stand einen neueren echten Wert verdecken könnte: entweder er
+ * geht durch (dann ist er der echte Wert), oder es ist weiterhin voll — und
+ * dann hat auch niemand sonst etwas hineinschreiben können.
+ */
+export async function restoreShelf(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const db = await openShelfDb();
+    const loaded = await new Promise<{ key: string; value: string }[]>((resolve) => {
+      const out: { key: string; value: string }[] = [];
+      const tx = db.transaction(SHELF_STORE, "readonly");
+      const req = tx.objectStore(SHELF_STORE).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out); return; }
+        if (typeof cursor.key === "string" && typeof cursor.value === "string") {
+          out.push({ key: cursor.key, value: cursor.value });
+        }
+        cursor.continue();
+      };
+      req.onerror = () => resolve(out);
+      tx.onabort = () => resolve(out);
+    });
+    if (!loaded.length) return;
+    // Nur auflegen, was noch in den Deckel passt — und nichts überschreiben, was
+    // in diesem Lauf schon abgelehnt wurde (das ist der neuere Stand).
+    for (const { key, value } of loaded) {
+      if (shelf.has(key)) continue;
+      if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); continue; }
+      if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) break;
+      shelf.set(key, value);
+    }
+    // Jetzt gleich versuchen — vielleicht ist wieder Platz.
+    retryShelf();
+    emit();
+  } catch {
+    /* kein IndexedDB — das Brett bleibt eben flüchtig wie vor 1445t */
+  }
+}
+
+/** Ein Schlüssel und wie viel Platz er belegt. */
+export interface LocalStoreEntry {
+  key: string;
+  /** Größe in UTF-16-Einheiten (Schlüssel + Wert). */
+  chars: number;
+}
+
+/**
+ * Was WIRKLICH im Schlüssel-Speicher liegt — gezählt, nicht geschätzt (1445r).
+ *
+ * **Warum es diese Funktion gibt.** `navigator.storage.estimate()` zählt den
+ * `localStorage` GAR NICHT mit. In 1445b gemessen: `usage` blieb bei 0, während
+ * 4 MiB darin lagen; in der Gegenprobe meldete es 243.568 Bytes bei 5,2 Mio.
+ * Zeichen. Die Speicher-Seite sagte darum „0 B belegt von 480 MB", während
+ * nichts mehr hineinging — die eine Seite der App, die aktiv falsch informierte.
+ * Ein Ja der App muss wahr sein (**P16**), also wird hier abgezählt.
+ *
+ * **Die Einheit ist die, gegen die der Browser selbst misst.** Gezählt werden
+ * UTF-16-Einheiten von Schlüssel und Wert. Der Deckel wurde in echtem Chromium
+ * zu 5.242.132 solcher Einheiten ausgemessen (1445b) bzw. 5.226.000 (1445n) —
+ * also rund 5 MiB, gerechnet in genau dieser Einheit. Wer stattdessen die Bytes
+ * einer UTF-8-Kodierung zählte, bekäme eine Zahl, die zu keinem Deckel passt.
+ *
+ * **Es wird kein Deckel zurückgegeben**, und das ist Absicht: wie viel
+ * hineinpasst, sagt kein Browser an, und es ist je Browser verschieden. Eine
+ * Prozentzahl gegen einen geratenen Deckel wäre geraten (**A17**). Ob es voll
+ * IST, weiß die App aus etwas Gemessenem — einem abgelehnten Schreibvorgang
+ * ({@link localWriteFailure}).
+ */
+export function measureLocalStore(): { chars: number; entries: LocalStoreEntry[] } {
+  const entries: LocalStoreEntry[] = [];
+  let chars = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key === null) continue;
+      const value = localStorage.getItem(key) ?? "";
+      const size = key.length + value.length;
+      chars += size;
+      entries.push({ key, chars: size });
+    }
+  } catch {
+    // Speicher gesperrt (privates Fenster) — dann liegt dort auch nichts.
+    return { chars: 0, entries: [] };
+  }
+  entries.sort((a, b) => b.chars - a.chars);
+  return { chars, entries };
+}
+
 /** Nur für Prüfläufe: den Merker zurücksetzen. */
 export function resetLocalWriteState(): void {
   const had = failing.size > 0;
   failing.clear();
   shelf.clear();
+  // Auch die Platte, sonst schleppt der nächste Prüflauf das Brett des letzten mit.
+  queueShelfWrite((store) => { store.clear(); });
   if (had) emit();
 }

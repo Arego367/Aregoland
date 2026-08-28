@@ -19,7 +19,12 @@ import { loadContacts } from '@/app/auth/contacts';
 import i18n from '@/i18n/i18n';
 import { writeLocal } from "@/app/lib/local-store";
 
-const STORAGE_KEY = 'aregoland_linked_children';
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
+const STORAGE_KEY = LINKED_CHILDREN_KEY;
 
 /**
  * 368i: Schon vorhandener Verwalter-seitiger Kind-Profil-Speicher (2.5.7,
@@ -31,7 +36,11 @@ const STORAGE_KEY = 'aregoland_linked_children';
  * Konfliktauflösung: Last-Write-Wins via `updatedAt`. Überlebt Reinstall,
  * sobald ein anderes eigenes Gerät online ist.
  */
-const CHILD_PROFILES_KEY = 'aregoland_child_profiles';
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const CHILD_PROFILES_KEY = 'aregoland_child_profiles';
 
 /**
  * Verwalter-seitiges Kind-Profil. Loses Schema (zusätzlich zu den Namensfeldern

@@ -38,7 +38,12 @@ import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store
 
 const CONFIG_KEY = "aregoland_pocket_money_config";
 const LEDGER_KEY = "aregoland_pocket_money_ledger";
-const PENDING_PREFIX = "aregoland_pocket_money_pending_";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const POCKET_MONEY_PENDING_PREFIX = "aregoland_pocket_money_pending_";
+const PENDING_PREFIX = POCKET_MONEY_PENDING_PREFIX;
 const POT_CONFIG = "pocket_money_config";
 const POT_ENTRY = "pocket_money_entry";
 const REQUESTS_KEY = "aregoland_pocket_money_requests";

@@ -33,7 +33,12 @@ import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } f
 import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { writeLocal } from "@/app/lib/local-store";
 
-const ENTRIES_KEY = "aregoland_diary_entries";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const DIARY_ENTRIES_KEY = "aregoland_diary_entries";
+const ENTRIES_KEY = DIARY_ENTRIES_KEY;
 const SETTINGS_KEY = "aregoland_diary_settings";
 const WANTS_KEY = "aregoland_diary_media_wants";
 const POT_ENTRY = "diary_entry";

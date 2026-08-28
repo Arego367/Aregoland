@@ -52,7 +52,11 @@ export interface StoredContact {
   accountKeyJwk?: JsonWebKey;
 }
 
-const CONTACTS_KEY = 'aregoland_contacts';
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const CONTACTS_KEY = 'aregoland_contacts';
 const NONCES_KEY = 'aregoland_used_nonces';
 
 /**
@@ -296,7 +300,11 @@ export function bindContactAccountKey(deviceId: string, accountKeyJwk: JsonWebKe
 
 // ── Blocklist ──
 
-const BLOCKED_KEY = 'aregoland_blocked';
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const BLOCKED_KEY = 'aregoland_blocked';
 
 export function loadBlocked(): string[] {
   try { return JSON.parse(localStorage.getItem(BLOCKED_KEY) ?? '[]'); }

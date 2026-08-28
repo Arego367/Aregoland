@@ -16,13 +16,15 @@
 //
 // Gemessen vor dem Eintragen ins Deploy-Gate (nicht geschätzt):
 //   * 30 Läufe gegen den heilen Stand -> 30x grün, 0x falsch-rot, langsamster
-//     Lauf 577 ms. Kein Browser, kein Netz, kein Server — nur ein
-//     localStorage-Ersatz mit echtem Kontingent.
+//     Lauf 1618 ms (nach dem Zubau von 1445r neu erhoben). Kein Browser, kein
+//     Netz, kein Server — nur ein localStorage-Ersatz mit echtem Kontingent.
 //   * Gegen kaputte Stände (je eine Reparatur zurückgedreht, danach wieder
-//     hergestellt) -> rot bei allen sieben: Verteiler erfindet wieder einen
+//     hergestellt) -> rot bei allen neun: Verteiler erfindet wieder einen
 //     Lösch-Zeitpunkt; Verteiler glaubt einem Topf blind; Zustell-Warteschlange
 //     schluckt wieder; Raum-Liste läuft nur den localStorage ab; Nachhol-Brett
-//     entfernt; `writeLocal` wirft wieder durch; Kind quittiert wieder blind.
+//     entfernt; `writeLocal` wirft wieder durch; Kind quittiert wieder blind;
+//     `isDeviceStorageTight` ignoriert den Schlüssel-Speicher wieder;
+//     `measureLocalStore` zählt den Schlüssel nicht mit.
 //   * NICHT gefangen, und zwar absichtlich: `registerJsonArrayPot` gibt sein
 //     `write`-Ergebnis nicht mehr weiter. Das ist der zweite von zwei Riegeln —
 //     der Ablehnungs-Zähler im Verteiler fängt denselben Fall, darum bleibt der
@@ -322,6 +324,42 @@ ok("der Raum bleibt in der Zustell-Runde",
    pinboard.listPinboardPendingRooms().includes("raum-1"));
 ok("und der wartende Eintrag ist noch da",
    pinboard.loadPinboardPending("raum-1").some((e) => e.id === "p1"));
+
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+
+// ── 6) Die Speicher-Anzeige zaehlt WIRKLICH ab (1445r) ──────────────────────
+// Anlass: `navigator.storage.estimate()` sieht den Schluessel-Speicher gar
+// nicht. Die Speicher-Seite meldete darum „0 B belegt von 480 MB", waehrend
+// nichts mehr hineinging (1445b; in 1445n im echten Browser bestaetigt:
+// 243.568 Bytes gemeldet bei 5,2 Mio. Zeichen). Ein Ja der App muss wahr sein
+// (**P16**) — also wird gezaehlt, und der Test nagelt fest, dass gezaehlt wird.
+localStorage.setItem("aregoland_moments", "m".repeat(5000));
+localStorage.setItem("aregoland_diary_entries", "d".repeat(1000));
+localStorage.setItem("voellig_fremder_schluessel", "x".repeat(300));
+
+const gemessen = store.measureLocalStore();
+const summeSelbst = ["aregoland_moments", "aregoland_diary_entries", "voellig_fremder_schluessel"]
+  .reduce((n, k) => n + k.length + localStorage.getItem(k).length, 0);
+ok("der Schluessel-Speicher wird abgezaehlt, nicht geschaetzt", gemessen.chars === summeSelbst);
+ok("und der groesste Posten steht vorn", gemessen.entries[0].key === "aregoland_moments");
+
+const limit = await import("../src/app/lib/storage-limit.ts");
+const aufgeschluesselt = limit.measureKeyStore();
+ok("die Aufschluesselung ergibt dieselbe Summe wie die Zaehlung",
+   aufgeschluesselt.groups.reduce((n, g) => n + g.chars, 0) === gemessen.chars);
+ok("was in keine Gruppe faellt, geht nicht verloren",
+   aufgeschluesselt.groups.some((g) => g.labelKey === "settings.storageLimit.groupOther"));
+// Der Deckel wird NICHT geraten: solange nichts abgelehnt wurde, ist nichts voll.
+ok("ohne abgelehnten Schreibvorgang gilt der Speicher nicht als voll",
+   aufgeschluesselt.full === false && limit.isDeviceStorageTight(null, null) === false);
+
+// Und mit einer echten Ablehnung kippt es — gemessen, nicht gerechnet.
+quotaLimit = 10;
+store.writeLocal("aregoland_pruef_voll", "y".repeat(500));
+ok("ein WIRKLICH abgelehnter Schreibvorgang macht den Speicher eng",
+   limit.isKeyStoreFull() === true && limit.isDeviceStorageTight(null, null) === true);
 
 quotaLimit = Infinity;
 localStorage.clear();

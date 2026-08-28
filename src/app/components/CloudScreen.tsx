@@ -35,6 +35,8 @@ import FileTagsSheet from '@/app/components/FileTagsSheet';
 import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import { CLOUD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
@@ -1336,6 +1338,17 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       />
 
       <div className="flex-1 overflow-y-auto p-4">
+        {/* 1445q: Die Liste der eigenen Geraete liegt im Schluessel-Speicher —
+            an ihr haengt, wem der Abgleich ueberhaupt etwas schickt. Kam ein
+            gerade hinzugekommenes Geraet nicht hinein, bekommt es nichts, und
+            ohne diesen Hinweis waere das nirgends zu sehen. */}
+        <StorageFailureNotice
+          keys={CLOUD_STORAGE_KEYS}
+          title={t('cloud.storageFullTitle')}
+          fullBody={t('cloud.storageFullBody')}
+          className="mb-3"
+        />
+
         {!owner && (
           <p className="text-center text-fg-muted py-8">{t('cloud.notLoggedIn')}</p>
         )}

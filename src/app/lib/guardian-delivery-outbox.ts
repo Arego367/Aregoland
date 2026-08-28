@@ -46,7 +46,14 @@ import {
   spaceJoinApprovalSignedData,
 } from "@/app/lib/guardian-grant-signing";
 
-const KEY = "aregoland_pending_guardian_deliveries";
+/** Der Schlüssel der gehaltenen Zustellungen.
+ *
+ *  Exportiert für `storage-watch-keys.ts`: die Absage bei vollem Speicher fragt
+ *  genau über ihn ab (`0 App Modul.md` 0.48). Hier hängt der teuerste Verlust —
+ *  was der Verwalter einstellt oder freigibt, wartet unter diesem Schlüssel,
+ *  bis das Kind quittiert. */
+export const GUARDIAN_DELIVERY_KEY = "aregoland_pending_guardian_deliveries";
+const KEY = GUARDIAN_DELIVERY_KEY;
 /** Signatur-Domäne der Empfangs-Quittung (muss Sender- und Empfängerseite teilen). */
 const ACK_ACTION = "guardian_delivery_ack";
 

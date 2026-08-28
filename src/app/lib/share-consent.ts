@@ -64,7 +64,12 @@ export function shareIdOf(kind: ShareKind, objectId: string): string {
   return `${kind}:${objectId}`;
 }
 
-const PENDING_KEY = "aregoland_pending_shares";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const PENDING_SHARES_KEY = "aregoland_pending_shares";
+const PENDING_KEY = PENDING_SHARES_KEY;
 const DECLINED_KEY = "aregoland_declined_shares";
 /** Deckel der Ablehn-Notizen (FIFO); alte Notizen laufen aus, ein viel späterer Re-Share kommt wieder durch. */
 const DECLINED_CAP = 500;

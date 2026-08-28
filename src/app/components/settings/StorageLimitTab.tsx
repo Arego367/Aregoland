@@ -1,19 +1,22 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { HardDrive, TriangleAlert } from "lucide-react";
+import { Boxes, HardDrive, TriangleAlert } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import NumberField from "../NumberField";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import StorageFailureNotice from "../StorageFailureNotice";
 import {
   loadStorageLimit,
   saveStorageLimit,
   subscribeStorageLimit,
   computeStoragePressure,
   formatBytes,
+  measureKeyStore,
   type StorageLimit,
 } from "@/app/lib/storage-limit";
+import { subscribeLocalWrite } from "@/app/lib/local-store";
 import { refreshStorageEstimate } from "@/app/lib/storage-persist";
 
 /**
@@ -38,6 +41,10 @@ export function StorageLimitSettingsSections({
 
   const [limit, setLimit] = useState<StorageLimit>(() => loadStorageLimit());
   const [pressure, setPressure] = useState(() => computeStoragePressure());
+  // 1445r: Der Schlüssel-Speicher wird ABGEZÄHLT, nicht geschätzt — `estimate()`
+  // sieht ihn gar nicht. Nur zählen, wenn die Karte offen ist: es läuft über
+  // alle Schlüssel, und niemand braucht das im Hintergrund.
+  const [keyStore, setKeyStore] = useState<ReturnType<typeof measureKeyStore> | null>(null);
 
   const recompute = useCallback(() => {
     setLimit(loadStorageLimit());
@@ -57,6 +64,16 @@ export function StorageLimitSettingsSections({
     return () => {
       cancelled = true;
     };
+  }, [isOpen]);
+
+  // Den Schlüssel-Speicher abzählen, solange die Karte offen ist — und erneut,
+  // sobald ein Schreibvorgang abgelehnt oder wieder angenommen wurde. Sonst
+  // stünde hier eine Zahl von vorhin, während der Mensch nebenan aufräumt.
+  useEffect(() => {
+    if (!isOpen) { setKeyStore(null); return; }
+    const read = () => setKeyStore(measureKeyStore());
+    read();
+    return subscribeLocalWrite(read);
   }, [isOpen]);
 
   const handleLimitChange = useCallback((gb: number | null) => {
@@ -94,6 +111,21 @@ export function StorageLimitSettingsSections({
       <div className="p-3 space-y-3">
         <p className="text-xs text-fg-muted">{t("settings.storageLimit.intro")}</p>
 
+        {/* 1445: GANZ oben, und ohne Schlüssel-Filter — hier zählt jeder
+            abgelehnte Schreibvorgang der App. Diese Seite ist die eine, die
+            bisher aktiv falsch informierte: die Zahl darunter kommt aus
+            `navigator.storage.estimate()`, und die zählt den Schlüssel-Speicher
+            GAR NICHT mit (gemessen in 1445b: „0 B belegt von 480 MB", während
+            nichts mehr hineinging). Der Hinweis sagt genau das — sonst
+            widerspräche er der Zahl unter ihm, ohne den Widerspruch aufzulösen
+            (**P14**). Kein Knopf: der führte hierher zurück. */}
+        <StorageFailureNotice
+          keys={[]}
+          hideAction
+          title={t("settings.storageLimit.writeFullTitle")}
+          fullBody={t("settings.storageLimit.writeFullBody")}
+        />
+
         <StatusCard
           tone={tone}
           icon={<HardDrive size={18} aria-hidden="true" />}
@@ -104,6 +136,43 @@ export function StorageLimitSettingsSections({
               : undefined
           }
         />
+
+        {/* 1445r: Der Schlüssel-Speicher als EIGENE Zeile — er hat seinen eigenen
+            Deckel, und die Zahl darüber sieht ihn nicht. Ohne diese Karte sagte
+            die Seite „0 B belegt von 480 MB", während nichts mehr hineinging
+            (gemessen 1445b, in 1445n im echten Browser bestätigt): 243.568 Bytes
+            gemeldet bei 5,2 Mio. Zeichen im Speicher.
+            KEINE Prozentzahl und KEIN Deckel: wie viel hineinpasst, sagt kein
+            Browser an, und es ist je Browser verschieden — das wäre geraten
+            (**A17**). Gezeigt wird, was WIRKLICH liegt, und ob es gerade voll
+            ist; „voll" steht nur da, wenn ein Schreibvorgang wirklich abgelehnt
+            wurde. */}
+        {keyStore && (
+          <StatusCard
+            tone={keyStore.full ? "danger" : "neutral"}
+            icon={<Boxes size={18} aria-hidden="true" />}
+            title={
+              keyStore.full
+                ? t("settings.storageLimit.keyStoreFull", { used: formatBytes(keyStore.chars) })
+                : t("settings.storageLimit.keyStoreUsage", { used: formatBytes(keyStore.chars) })
+            }
+            description={t("settings.storageLimit.keyStoreNote")}
+          />
+        )}
+
+        {/* Wofür der Platz draufgeht — gezählt, nicht behauptet. Wer aufräumen
+            soll, muss wissen, wo es bei IHM klemmt. Als Liste, damit eine
+            Sprachausgabe sie als Liste ansagt. */}
+        {keyStore && keyStore.groups.length > 0 && (
+          <ul className="space-y-1" aria-label={t("settings.storageLimit.keyStoreBreakdown")}>
+            {keyStore.groups.map((g) => (
+              <li key={g.labelKey} className="flex items-baseline justify-between gap-3 text-xs">
+                <span className="text-fg-muted">{t(g.labelKey)}</span>
+                <span className="text-fg tabular-nums">{formatBytes(g.chars)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <NumberField
           value={limitGb}

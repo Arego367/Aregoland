@@ -67,7 +67,11 @@ const POT_BLOCK_TYPE = "cal_block_type"; // Upsert-only (Soft-Delete via `delete
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
 
-const CAL_EVENTS_KEY = "aregoland_calendar_events";
+/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
+ *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
+ *  Schluessel liesse den Hinweis sonst still verschwinden. */
+export const CAL_EVENTS_KEY = "aregoland_calendar_events";
 const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
 const LAYERS_KEY = "aregoland_calendar_layers";

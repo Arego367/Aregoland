@@ -18,7 +18,8 @@ import { writeLocal } from "@/app/lib/local-store";
 const IMAGE_DB = "aregoland-appearance";
 const IMAGE_STORE = "kv";
 const IMAGE_KEY = "background-image";
-const SETTINGS_KEY = "aregoland_background";
+export const BACKGROUND_SETTINGS_KEY = "aregoland_background";
+const SETTINGS_KEY = BACKGROUND_SETTINGS_KEY;
 
 // Höchstens 4 MB Rohdatei — als Daten-URL etwas größer, IndexedDB trägt das
 // locker. Begrenzt den Speicher und hält die App schlank.
