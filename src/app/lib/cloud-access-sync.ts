@@ -35,6 +35,7 @@
  */
 
 import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 const ACCESS_KEY = "aregoland_backup_cloud_access";
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
@@ -79,11 +80,12 @@ export function getBackupCloudAccess(): BackupCloudAccessSync | null {
 
 /** Empfangenen Zugang lokal übernehmen (LWW entscheidet die Engine). */
 function applyAccess(value: unknown): void {
-  try {
-    if (value) localStorage.setItem(ACCESS_KEY, JSON.stringify(value));
-    else localStorage.removeItem(ACCESS_KEY);
-  } catch {
-    return;
+  if (value) {
+    // 1445: nicht abgelegt = nicht übernommen (der Verteiler prüft das zusätzlich
+    // über den Ablehnungs-Zähler und trägt den Wert dann nicht in die Historie).
+    if (!writeLocal(ACCESS_KEY, JSON.stringify(value))) return;
+  } else {
+    try { localStorage.removeItem(ACCESS_KEY); } catch { return; }
   }
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
 }
@@ -96,11 +98,9 @@ function applyAccess(value: unknown): void {
  * eintragen, alle eigenen Geräte bekommen ihn. Der Server sieht ihn nie.
  */
 export function setBackupCloudAccess(access: BackupCloudAccessSync): void {
-  try {
-    localStorage.setItem(ACCESS_KEY, JSON.stringify(access));
-  } catch {
-    return;
-  }
+  // 1445: Liegt der Zugang lokal nicht, wird er auch nicht verteilt — sonst
+  // hätten die anderen Geräte einen Zugang, den dieses Gerät selbst nicht hat.
+  if (!writeLocal(ACCESS_KEY, JSON.stringify(access))) return;
   window.dispatchEvent(new Event("aregoland-backup-cloud-access-updated"));
   syncValueChanged(POT_CLOUD_ACCESS);
 }

@@ -31,6 +31,7 @@
  * importiert nichts aus `device-sync.ts`/`sync-engine.ts` (die importieren es).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 // ── Speicher-Schlüssel ───────────────────────────────────────────────────────
 
 const PHASE_KEY = "aregoland_restore_phase";
@@ -219,7 +220,7 @@ function readRaw(key: string): string | null {
 function writeRaw(key: string, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    else writeLocal(key, value);
   } catch { /* Quota/Privacy-Mode */ }
 }
 

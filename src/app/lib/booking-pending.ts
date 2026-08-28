@@ -14,6 +14,7 @@
  */
 
 import type { BookingRelayMessage } from '@/app/types';
+import { writeLocal } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_booking_pending_';
 
@@ -54,13 +55,13 @@ export function addBookingPending(roomId: string, msg: BookingRelayMessage): voi
   const key = bookingPendingKey(msg);
   const queue = loadBookingPending(roomId).filter((q) => q.key !== key);
   queue.push({ key, msg });
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
 }
 
 export function removeBookingPending(roomId: string, key: string): void {
   const remaining = loadBookingPending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 export function listBookingPendingRooms(): string[] {

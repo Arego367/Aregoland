@@ -37,6 +37,7 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData } from "@/app/lib/child-link-pending";
 import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_requests";
 
@@ -79,7 +80,7 @@ function readAll(): IncomingChildLinkRequest[] {
 
 function writeAll(items: IncomingChildLinkRequest[]): void {
   try {
-    if (items.length) localStorage.setItem(KEY, JSON.stringify(items));
+    if (items.length) writeLocal(KEY, JSON.stringify(items));
     else localStorage.removeItem(KEY);
   } catch { /* Speicher voll / nicht verfügbar */ }
   emitChanged();

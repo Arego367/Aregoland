@@ -8,6 +8,7 @@
  */
 
 import i18n from "@/i18n/i18n";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_reject_templates";
 
@@ -44,12 +45,12 @@ export function addRejectTemplate(text: string): void {
   if (!trimmed) return;
   const all = loadUserRejectTemplates();
   all.push({ id: `tpl-${Date.now()}`, text: trimmed });
-  localStorage.setItem(KEY, JSON.stringify(all));
+  writeLocal(KEY, JSON.stringify(all));
 }
 
 /** Entfernt eine eigene Vorlage. Die Default-Vorlage ist nicht entfernbar. */
 export function removeRejectTemplate(id: string): void {
   if (id === "default") return;
   const all = loadUserRejectTemplates().filter((t) => t.id !== id);
-  localStorage.setItem(KEY, JSON.stringify(all));
+  writeLocal(KEY, JSON.stringify(all));
 }

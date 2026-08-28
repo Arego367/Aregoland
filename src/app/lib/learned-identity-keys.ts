@@ -21,6 +21,7 @@
  * Schlüssel untergeschoben werden.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = 'aregoland_learned_identity_keys';
 
 interface LearnedEntry {
@@ -46,11 +47,7 @@ function loadMap(): LearnedMap {
 }
 
 function saveMap(map: LearnedMap): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    /* kein localStorage — Lernen ist best-effort */
-  }
+  writeLocal(STORAGE_KEY, JSON.stringify(map));
 }
 
 /**

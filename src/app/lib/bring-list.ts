@@ -13,6 +13,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export interface BringItem {
   id: string;
@@ -57,7 +58,7 @@ function readAll(): BringList[] {
 }
 
 function writeAll(lists: BringList[]): void {
-  try { localStorage.setItem(BRING_KEY, JSON.stringify(lists.slice(-BRING_CAP))); } catch { /* Quota */ }
+  writeLocal(BRING_KEY, JSON.stringify(lists.slice(-BRING_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -239,22 +240,23 @@ export function announceBringList(list: BringList | null, recipientDeviceIds: st
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadBringPending(roomId: string): BringList[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<BringList>(PENDING_PREFIX + roomId);
 }
 
-function writeBringPending(roomId: string, items: BringList[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writeBringPending(roomId: string, items: BringList[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addBringPending(roomId: string, list: BringList): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listBringPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addBringPending(roomId: string, list: BringList): boolean {
   const rest = loadBringPending(roomId).filter((l) => l.id !== list.id);
-  writeBringPending(roomId, [...rest, list]);
+  return writeBringPending(roomId, [...rest, list]);
 }
 
 export function removeBringPending(roomId: string, listId: string): void {
@@ -262,14 +264,7 @@ export function removeBringPending(roomId: string, listId: string): void {
 }
 
 export function listBringPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

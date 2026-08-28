@@ -80,6 +80,7 @@ import {
   type SpaceIndexWriteProof,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -393,7 +394,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 function safeWrite(key: string, list: unknown): void {
-  localStorage.setItem(key, JSON.stringify(list));
+  writeLocal(key, JSON.stringify(list));
 }
 
 function dispatch(name: string): void {

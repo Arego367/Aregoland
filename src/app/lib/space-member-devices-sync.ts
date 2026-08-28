@@ -31,6 +31,7 @@ import { buildOwnMemberDevices, memberDevicesDiffer, verifyMemberDevices } from 
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { buildSyncPayload, SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
+import { writeLocal } from "@/app/lib/local-store";
 
 function readRawSpaces(): Space[] {
   try {
@@ -42,12 +43,7 @@ function readRawSpaces(): Space[] {
 }
 
 function writeRawSpaces(spaces: Space[]): boolean {
-  try {
-    localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
-    return true;
-  } catch {
-    return false; // Quota — nächster Abgleich versucht es erneut
-  }
+  return writeLocal(SPACES_KEY, JSON.stringify(spaces)); // false → nächster Abgleich erneut
 }
 
 /**

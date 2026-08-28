@@ -18,6 +18,7 @@
  * Zwischenstände.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const PENDING_PREFIX = 'aregoland_edit_pending_';
 
 export interface PendingEditItem {
@@ -39,13 +40,13 @@ export function loadEditPending(roomId: string): PendingEditItem[] {
 export function addEditPending(roomId: string, msgId: string, text: string): void {
   const queue = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
   queue.push({ msgId, text });
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
 }
 
 export function removeEditPending(roomId: string, msgId: string): void {
   const remaining = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 /** Löscht die ganze Bearbeiten-Outbox eines Rooms (Chatverlauf gelöscht). */

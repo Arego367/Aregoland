@@ -22,6 +22,7 @@
  * Rein lokal (localStorage), kein Server, kein Netz.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const READ_KEY = "aregoland_space_chat_read";
 
 type ReadMap = Record<string, string>; // channelId → ISO-Zeit des letzten Lesens
@@ -38,11 +39,7 @@ function loadReadMap(): ReadMap {
 
 function saveReadMap(map: ReadMap): void {
   if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(READ_KEY, JSON.stringify(map));
-  } catch {
-    /* Speicher voll — die Markierung ist Komfort, nie kritisch */
-  }
+  writeLocal(READ_KEY, JSON.stringify(map));
 }
 
 /**

@@ -27,6 +27,7 @@ import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -627,7 +628,9 @@ export async function migrateInlineChatMedia(): Promise<void> {
         if (moved.fileData) complete = false; // Ablegen scheiterte — nächster Lauf
         next.push(moved);
       }
-      localStorage.setItem(key, JSON.stringify(next));
+      // 1445: Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke,
+      // und der Umzug liefe nie wieder an.
+      if (!writeLocal(key, JSON.stringify(next))) complete = false;
     } catch {
       complete = false; // kaputter Verlauf — nicht als erledigt abhaken
     }
@@ -650,7 +653,7 @@ export async function migrateInlineChatMedia(): Promise<void> {
         all[channelId] = next;
         touched = true;
       }
-      if (touched) localStorage.setItem("aregoland_space_chats", JSON.stringify(all));
+      if (touched && !writeLocal("aregoland_space_chats", JSON.stringify(all))) complete = false;
     }
   } catch {
     complete = false;
@@ -660,6 +663,11 @@ export async function migrateInlineChatMedia(): Promise<void> {
   // wird beim nächsten Start fortgesetzt; schon umgezogene Nachrichten haben
   // kein `fileData` mehr und werden dabei übersprungen.
   if (complete) {
+    // Bleibt bewusst blind (1445): eine gefallene Marke ist kein Inhalt. Geht sie
+    // verloren, läuft der Umzug beim nächsten Start noch einmal — er überspringt
+    // dabei alles Umgezogene. Und sie darf den Merker für die Anzeige nicht
+    // setzen: das hier läuft im Hintergrund, nicht an einer Stelle, an der ein
+    // Mensch gerade etwas ablegen wollte.
     try { localStorage.setItem(MIGRATION_KEY, new Date().toISOString()); } catch { /* Quota */ }
   }
 }

@@ -33,6 +33,7 @@ import {
 } from '@/app/lib/menschen-kind-schutz';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -112,7 +113,7 @@ export function loadRoomTasks(spaceId: string): RoomTask[] {
 }
 
 export function saveRoomTasks(spaceId: string, tasks: RoomTask[]): void {
-  localStorage.setItem(taskKey(spaceId), JSON.stringify(tasks));
+  writeLocal(taskKey(spaceId), JSON.stringify(tasks));
 }
 
 export function getRoomTask(spaceId: string, taskId: string): RoomTask | undefined {
@@ -351,7 +352,7 @@ export function loadRoomTaskComments(spaceId: string): RoomTaskComment[] {
 }
 
 export function saveRoomTaskComments(spaceId: string, comments: RoomTaskComment[]): void {
-  localStorage.setItem(commentKey(spaceId), JSON.stringify(comments));
+  writeLocal(commentKey(spaceId), JSON.stringify(comments));
 }
 
 export function getRoomTaskComments(spaceId: string, taskId: string): RoomTaskComment[] {
@@ -783,11 +784,9 @@ export function awardRoomTaskCompletion(
   if (awarded.length === 0) return [];
 
   spaces[spaceIdx] = { ...space, members };
-  try {
-    localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
-  } catch {
-    return [];
-  }
+  // 1445: Nicht abgelegt heißt, die Gutschrift existiert nicht — dann darf sie
+  // auch nicht gemeldet und nicht an die Mitglieder verteilt werden.
+  if (!writeLocal(SPACES_KEY, JSON.stringify(spaces))) return [];
   // Space-Version erhöhen, sonst lehnt das Versions-Gate des Empfängers den
   // Sync mit den frischen Awards ab (siehe Funktions-Doku).
   const myRole = members.find(m => memberHasDevice(m, myDeviceId))?.role ?? 'member';

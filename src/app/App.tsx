@@ -229,6 +229,7 @@ import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
+import { writeLocal } from "@/app/lib/local-store";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -1127,10 +1128,10 @@ export default function App() {
     (async () => {
       try {
         const raw = localStorage.getItem('aregoland_spaces');
-        if (!raw) { localStorage.setItem(MARKER, '1'); return; }
+        if (!raw) { writeLocal(MARKER, '1'); return; }
         const spaces: any[] = JSON.parse(raw);
         if (!Array.isArray(spaces) || spaces.length === 0) {
-          localStorage.setItem(MARKER, '1');
+          writeLocal(MARKER, '1');
           return;
         }
         const missing = new Set<string>();
@@ -1142,7 +1143,7 @@ export default function App() {
             }
           }
         }
-        if (missing.size === 0) { localStorage.setItem(MARKER, '1'); return; }
+        if (missing.size === 0) { writeLocal(MARKER, '1'); return; }
         const ids = Array.from(missing);
         const result = await lookupIsChild(identity.deviceId, getSigningKey(identity), ids);
         if (cancelled) return;
@@ -1160,11 +1161,11 @@ export default function App() {
             }
           }
         }
-        if (changed) localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
-        localStorage.setItem(MARKER, '1');
+        if (changed) writeLocal('aregoland_spaces', JSON.stringify(spaces));
+        writeLocal(MARKER, '1');
       } catch {
         // Defekte Daten — Marker setzen, damit wir nicht endlos retryen.
-        localStorage.setItem(MARKER, '1');
+        writeLocal(MARKER, '1');
       }
     })();
     return () => { cancelled = true; };
@@ -1327,7 +1328,7 @@ export default function App() {
         connect: "discover",
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
-      if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
+      if (mapped && mapped !== saved) writeLocal("aregoland_start_screen", mapped);
       const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
       // 1057d: Ein gespeicherter Start-Bildschirm darf nicht an der Alters-Stufe
       // vorbeiführen. Das trifft echte Fälle: ein Konto, das „Entdecken" als Start

@@ -20,6 +20,7 @@
 
 import { loadFskLevel, isChildAccount, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
 const SPACES_KEY = "aregoland_spaces";
@@ -117,7 +118,7 @@ export function loadSpaceJoinWishes(): string[] {
 
 function saveSpaceJoinWishes(list: string[]): void {
   try {
-    if (list.length) localStorage.setItem(SPACE_JOIN_WISH_KEY, JSON.stringify(list));
+    if (list.length) writeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list));
     else localStorage.removeItem(SPACE_JOIN_WISH_KEY);
   } catch {
     return;

@@ -1,3 +1,5 @@
+import { writeLocal } from "@/app/lib/local-store";
+
 // 1175c: Sender-Keys für Raum-Channel-E2E.
 //
 // Jedes Raum-Mitglied trägt pro Channel einen eigenen Sender-Key (AES-GCM-256,
@@ -38,7 +40,7 @@ function readOwn(): Record<string, OwnSenderKey> {
 }
 
 function writeOwn(map: Record<string, OwnSenderKey>): void {
-  try { localStorage.setItem(OWN_KEYS_STORAGE, JSON.stringify(map)); } catch { /* quota */ }
+  writeLocal(OWN_KEYS_STORAGE, JSON.stringify(map));
 }
 
 export function loadOwnSenderKey(channelId: string): OwnSenderKey | null {
@@ -72,7 +74,7 @@ function readReceived(): ReceivedMap {
 }
 
 function writeReceived(map: ReceivedMap): void {
-  try { localStorage.setItem(RECEIVED_KEYS_STORAGE, JSON.stringify(map)); } catch { /* quota */ }
+  writeLocal(RECEIVED_KEYS_STORAGE, JSON.stringify(map));
 }
 
 export function loadReceivedSenderKey(

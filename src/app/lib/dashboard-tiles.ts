@@ -1,5 +1,6 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, type IconTone, type TileIconKey } from "./tile-personalization";
+import { writeLocal } from "@/app/lib/local-store";
 
 export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
 
@@ -92,7 +93,7 @@ export function saveDashboardTilePrefs(prefs: DashboardTilePref[]): void {
   const key = storageKey();
   if (!key) return;
   try {
-    localStorage.setItem(key, JSON.stringify(prefs));
+    writeLocal(key, JSON.stringify(prefs));
     window.dispatchEvent(new CustomEvent("aregoland-dashboard-tiles-changed"));
   } catch {
     // localStorage voll oder verweigert — Silent-Fail, Default greift.
@@ -137,7 +138,7 @@ export function saveDashboardColumns(cols: DashboardColumns): void {
   const key = columnsKey();
   if (!key) return;
   try {
-    localStorage.setItem(key, String(cols));
+    writeLocal(key, String(cols));
     window.dispatchEvent(new CustomEvent(DASHBOARD_COLUMNS_EVENT));
   } catch {
     // localStorage voll oder verweigert — Silent-Fail, Default greift.

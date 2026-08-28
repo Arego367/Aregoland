@@ -17,6 +17,7 @@
  */
 
 import type { P2PGroupEvent } from './p2p-manager';
+import { writeLocal } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
 const LEGACY_PREFIX = 'aregoland_group_invite_pending_';
@@ -83,7 +84,7 @@ function ensureMigrated(): void {
       if (!storageKey.startsWith(LEGACY_PREFIX)) continue;
       const roomId = storageKey.slice(LEGACY_PREFIX.length);
       if (localStorage.getItem(PENDING_PREFIX + roomId) === null) {
-        localStorage.setItem(PENDING_PREFIX + roomId, localStorage.getItem(storageKey) ?? '[]');
+        writeLocal(PENDING_PREFIX + roomId, localStorage.getItem(storageKey) ?? '[]');
       }
       localStorage.removeItem(storageKey);
     }
@@ -115,7 +116,7 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
 export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): void {
   const queue = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
   queue.push({ key: groupEventKey(evt), evt });
-  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue)); } catch { /* quota */ }
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
 }
 
 /**
@@ -138,7 +139,7 @@ export function clearSupersededGroupEventPending(roomId: string, evt: P2PGroupEv
   if (remaining.length === queue.length) return;
   try {
     if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+    else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
   } catch { /* quota */ }
 }
 
@@ -146,7 +147,7 @@ export function removeGroupEventPending(roomId: string, key: string): void {
   ensureMigrated();
   const remaining = loadGroupEventPending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 /**
@@ -174,6 +175,6 @@ export function removeGroupEventPendingForGroup(groupId: string): void {
     const roomId = storageKey.slice(PENDING_PREFIX.length);
     const remaining = loadGroupEventPending(roomId).filter((q) => q.evt.groupId !== groupId);
     if (remaining.length === 0) localStorage.removeItem(storageKey);
-    else localStorage.setItem(storageKey, JSON.stringify(remaining));
+    else writeLocal(storageKey, JSON.stringify(remaining));
   }
 }

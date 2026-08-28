@@ -53,6 +53,7 @@ import {
   formatReadableSecret,
   normalizeReadableSecret,
 } from "@/app/auth/readable-secret";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Der Wert selbst. Profil-lokal (`profiles.ts` tauscht alle `aregoland_*`-Schlüssel). */
 const UNLOCK_SECRET_KEY = "aregoland_unlock_secret";
@@ -96,15 +97,12 @@ export function isUnlockOnLegacyAnchor(): boolean {
 /** Schreibt den Wert und meldet die Änderung. Gibt die normalisierte Form zurück. */
 function writeUnlockSecret(value: string, announce: boolean): string {
   const normalized = normalizeReadableSecret(value);
-  try {
-    localStorage.setItem(UNLOCK_SECRET_KEY, normalized);
-    // Nur greifen lassen, wenn der Speicher NICHT trägt. Sonst überlebte der Wert
-    // ein Räumen des Speichers im selben Lauf (Profil-Wechsel, Konto-Wipe) und
-    // machte weiter Türen auf, die schon zu einem anderen Konto gehören.
-    memoryFallbackSecret = null;
-  } catch {
-    memoryFallbackSecret = normalized; // Quota — hält den Wert wenigstens diese Sitzung
-  }
+  // Nur greifen lassen, wenn der Speicher NICHT trägt. Sonst überlebte der Wert
+  // ein Räumen des Speichers im selben Lauf (Profil-Wechsel, Konto-Wipe) und
+  // machte weiter Türen auf, die schon zu einem anderen Konto gehören.
+  // 1445: Der ehrliche Schreibweg wirft nicht mehr, er meldet — der Rückfall
+  // in den Arbeitsspeicher hängt jetzt am Rückgabewert statt an einem `catch`.
+  memoryFallbackSecret = writeLocal(UNLOCK_SECRET_KEY, normalized) ? null : normalized;
   if (announce && typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(UNLOCK_SECRET_EVENT)); } catch { /* noop */ }
   }

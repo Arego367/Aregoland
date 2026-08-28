@@ -1,3 +1,5 @@
+import { writeLocal } from "@/app/lib/local-store";
+
 // 1215: konfigurierbare Schwelle, ab der ein Raum auf MLS (RFC 9420) statt
 // Sender Keys schaltet. Hartkodiert wäre fragil — bei realem Test kann sich
 // zeigen, dass MLS schon bei 500 Mitgliedern sinnvoller wird, oder erst bei
@@ -39,7 +41,7 @@ export function setLocalMlsThreshold(value: number | null): void {
   if (typeof localStorage === 'undefined') return;
   try {
     if (value === null) localStorage.removeItem(MLS_THRESHOLD_STORAGE_KEY);
-    else localStorage.setItem(MLS_THRESHOLD_STORAGE_KEY, String(value));
+    else writeLocal(MLS_THRESHOLD_STORAGE_KEY, String(value));
   } catch {
     /* quota / private mode */
   }

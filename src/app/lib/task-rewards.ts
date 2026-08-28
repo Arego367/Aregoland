@@ -27,6 +27,7 @@ import type { Task } from "@/app/types";
 import { loadTasks } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { registerSyncedValue } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 const CONFIG_KEY = "aregoland_reward_config";
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
@@ -106,11 +107,7 @@ export function loadRewardConfig(): RewardConfig {
 }
 
 function writeConfig(cfg: RewardConfig): void {
-  try {
-    localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
-  } catch {
-    /* Quota — Einstellung ist winzig, hier praktisch nie relevant. */
-  }
+  writeLocal(CONFIG_KEY, JSON.stringify(cfg));
   try {
     window.dispatchEvent(new Event(REWARD_EVENT));
   } catch {

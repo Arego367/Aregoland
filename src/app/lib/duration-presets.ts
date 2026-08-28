@@ -12,6 +12,7 @@
  * Vorbild: `reject-templates.ts` (Ablehn-Vorlagen, 4 Menschen Modul 4.40).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const KEY = "aregoland_calendar_duration_presets";
 
 /** Fest eingebaute Vorschläge (Minuten) — nicht löschbar. */
@@ -49,7 +50,7 @@ export function addDurationPreset(mins: number): void {
   if (BUILTIN_DURATION_MINUTES.includes(mins)) return;
   const own = loadUserDurationPresets();
   if (own.includes(mins)) return;
-  localStorage.setItem(KEY, JSON.stringify([...own, mins].sort((a, b) => a - b)));
+  writeLocal(KEY, JSON.stringify([...own, mins].sort((a, b) => a - b)));
 }
 
 /**
@@ -62,7 +63,7 @@ export function addDurationPreset(mins: number): void {
  * nachweislich toter Code: die Gegenprobe, sie zu entfernen, änderte nichts).
  */
 export function removeDurationPreset(mins: number): void {
-  localStorage.setItem(KEY, JSON.stringify(loadUserDurationPresets().filter((n) => n !== mins)));
+  writeLocal(KEY, JSON.stringify(loadUserDurationPresets().filter((n) => n !== mins)));
 }
 
 /**

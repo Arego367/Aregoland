@@ -32,6 +32,7 @@
  * sich seinen eigenen Wegweiser (der Auslöser dafür steht in `group-move.ts`).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const MOVE_KEY = "aregoland_group_moves";
 
 export interface GroupMoveRecord {
@@ -82,7 +83,7 @@ function readAll(): Record<string, GroupMoveRecord> {
 }
 
 function writeAll(map: Record<string, GroupMoveRecord>): void {
-  try { localStorage.setItem(MOVE_KEY, JSON.stringify(map)); } catch { /* quota */ }
+  writeLocal(MOVE_KEY, JSON.stringify(map));
 }
 
 /**

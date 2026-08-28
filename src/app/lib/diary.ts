@@ -31,6 +31,7 @@
  */
 import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 const ENTRIES_KEY = "aregoland_diary_entries";
 const SETTINGS_KEY = "aregoland_diary_settings";
@@ -101,7 +102,7 @@ function readEntries(): DiaryEntry[] {
 }
 
 function writeEntries(entries: DiaryEntry[]): void {
-  try { localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries)); } catch { /* Quota */ }
+  writeLocal(ENTRIES_KEY, JSON.stringify(entries));
 }
 
 function notify(): void {
@@ -306,7 +307,7 @@ function mutateSettings(mut: (s: DiarySettings) => void): void {
   const settings = loadDiarySettings();
   mut(settings);
   settings.updatedAt = new Date().toISOString();
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Quota */ }
+  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
   notify();
 }
 
@@ -353,7 +354,7 @@ function applyIncomingDiarySettings(value: unknown): void {
       : [],
     updatedAt: typeof incoming.updatedAt === "string" ? incoming.updatedAt : new Date().toISOString(),
   };
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Quota */ }
+  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
   notify();
 }
 
@@ -395,7 +396,7 @@ function readWants(): DiaryMediaWant[] {
 }
 
 function writeWants(wants: DiaryMediaWant[]): void {
-  try { localStorage.setItem(WANTS_KEY, JSON.stringify(wants)); } catch { /* Quota */ }
+  writeLocal(WANTS_KEY, JSON.stringify(wants));
 }
 
 function removeWantLocal(id: string): boolean {

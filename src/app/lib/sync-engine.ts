@@ -50,6 +50,7 @@ import {
   tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
+import { localWriteRejections, readLocalList, writeLocal } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -173,18 +174,17 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
 }): void {
   const idOf = cfg.idOf ?? ((item: T) => String(item.id ?? ""));
   const updatedAtOf = cfg.updatedAtOf ?? ((item: T) => String(item.updatedAt ?? ""));
-  const read = (): T[] => {
-    try {
-      const raw = localStorage.getItem(cfg.storageKey);
-      const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? (arr as T[]) : [];
-    } catch {
-      return [];
-    }
-  };
-  const write = (items: T[]): void => {
-    try { localStorage.setItem(cfg.storageKey, JSON.stringify(items)); } catch { /* Quota */ }
-  };
+  // Lesen über `readLocal`: sieht auch den Stand, den der Speicher gerade
+  // abgelehnt hat (Nachhol-Brett, 1445). Was nicht abgelegt werden konnte,
+  // verschwindet damit nicht schon vor den Augen des Nutzers — es bleibt diese
+  // Sitzung über da und wird weiter versucht (**P16**).
+  const read = (): T[] => readLocalList<T>(cfg.storageKey);
+  // Ehrlich schreiben: `false` heißt, der Bestand liegt NICHT so, wie der
+  // Aufrufer gleich behaupten würde. Der Rückgabewert wandert bis in
+  // `applyUpsert`/`applyRemove` durch — ein nicht geschriebener Fern-Eintrag
+  // darf weder als übernommen quittiert noch in die Historie geschrieben
+  // werden (sonst hält dieses Gerät ihn für vorhanden und verteilt ihn weiter).
+  const write = (items: T[]): boolean => writeLocal(cfg.storageKey, JSON.stringify(items));
   const notify = (): void => {
     if (typeof window === "undefined") return;
     for (const name of cfg.changeEvents ?? []) {
@@ -206,7 +206,7 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
       } else {
         all.push(item);
       }
-      write(all);
+      if (!write(all)) return false; // Speicher voll → nichts übernommen
       notify();
       return true;
     },
@@ -214,7 +214,7 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
       const all = read();
       const next = all.filter((x) => idOf(x) !== id);
       if (next.length === all.length) return false;
-      write(next);
+      if (!write(next)) return false; // Eintrag liegt weiterhin da
       notify();
       return true;
     },
@@ -238,6 +238,20 @@ interface HistoryEntry {
   s: number;
   /** GERÄTE-NAME des ursprünglichen Schreibers (menschen-lesbar, informativ). */
   o: string;
+  /**
+   * Nur bei einer LÖSCHUNG: der Lösch-Zeitpunkt (Epoch ms). Fehlt das Feld, war
+   * die letzte Änderung ein Anlegen/Ändern.
+   *
+   * Warum das hier steht und nicht nur in den Lösch-Notizen: Der Delta-Export
+   * schaut nach, ob der Eintrag noch im Bestand liegt. Fehlt er, gab es bisher
+   * genau eine Lesart — „gelöscht" — und damit einen erfundenen Lösch-Zeitpunkt
+   * (`Date.now()`). Ein Eintrag kann aber auch fehlen, OHNE gelöscht worden zu
+   * sein: ein voller Speicher hat ihn nie angenommen, oder `readState()` deckelt
+   * seinen Bestand. Dieses Feld hält die ABSICHT fest — und es überlebt auch,
+   * wenn die Lösch-Notiz selbst am vollen Speicher scheitert (sie liegt im
+   * localStorage, die Historie hier zusätzlich im Arbeitsspeicher).
+   */
+  d?: number;
 }
 
 interface HistoryState {
@@ -271,7 +285,10 @@ function loadHistory(): HistoryState {
 
 function saveHistory(): void {
   if (!history) return;
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch { /* Quota */ }
+  // Scheitert das, bleibt die Historie für diese Sitzung im Arbeitsspeicher
+  // gültig; nach einem Neustart fehlt der Horizont und der nächste Abgleich
+  // fällt auf den Voll-Stand zurück — additiv, also ohne Datenverlust.
+  writeLocal(HISTORY_KEY, JSON.stringify(history));
 }
 
 function nextSeq(h: HistoryState): number {
@@ -283,10 +300,16 @@ function historyKey(pot: string, id: string): string {
   return `${pot}\u0000${id}`;
 }
 
-/** Eine übernommene Änderung in der Historie festhalten (neuester Stand pro Eintrag). */
-function recordHistory(pot: string, id: string, origin: string): void {
+/**
+ * Eine übernommene Änderung in der Historie festhalten (neuester Stand pro
+ * Eintrag). `deletedAtMs` gesetzt = es war eine Löschung; sonst ein
+ * Anlegen/Ändern (und ein früherer Lösch-Vermerk fällt damit weg).
+ */
+function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number): void {
   const h = loadHistory();
-  h.entries[historyKey(pot, id)] = { s: nextSeq(h), o: origin };
+  h.entries[historyKey(pot, id)] = deletedAtMs
+    ? { s: nextSeq(h), o: origin, d: deletedAtMs }
+    : { s: nextSeq(h), o: origin };
   const keys = Object.keys(h.entries);
   if (keys.length > HISTORY_CAP) {
     const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
@@ -307,7 +330,9 @@ function loadPeerSeq(): Record<string, number> {
 }
 
 function savePeerSeq(map: Record<string, number>): void {
-  try { localStorage.setItem(PEER_SEQ_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  // Scheitert das, fragt dieses Gerät den Peer beim nächsten Treffen noch einmal
+  // ab derselben Sequenz — es bekommt zu viel, nie zu wenig.
+  writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
 }
 
 // ── Schreibseite (lokale Änderungen) ──────────────────────────────────────────
@@ -356,7 +381,7 @@ export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.n
   const spec = pots.get(pot);
   if (!spec || !id) return;
   markTombstone(pot, id, deletedAtMs);
-  recordHistory(pot, id, getOwnDeviceName());
+  recordHistory(pot, id, getOwnDeviceName(), deletedAtMs);
   getDeviceSync()
     .broadcast({
       type: "sync_change",
@@ -402,7 +427,7 @@ function readValueAt(spec: SyncedValueSpec): string {
 }
 
 function setValueAt(spec: SyncedValueSpec, ts: string): void {
-  try { localStorage.setItem(valueAtKey(spec), ts); } catch { /* Quota */ }
+  writeLocal(valueAtKey(spec), ts);
 }
 
 function serialize(value: unknown): string {
@@ -461,6 +486,22 @@ function wireValueSpec(spec: SyncedValueSpec): void {
 
 // ── Empfangsseite ─────────────────────────────────────────────────────────────
 
+/**
+ * „Übernommen" nur glauben, wenn dabei nichts am Speicher gescheitert ist
+ * (1445).
+ *
+ * Ein Topf schreibt in seinen eigenen Speicher und meldet `true`. Ist der
+ * Speicher voll, ging der Schreibvorgang ins Leere — und das `true` war eine
+ * Behauptung: dieses Gerät verbuchte den Eintrag in seiner Historie, obwohl er
+ * nirgends liegt. Gemessen wurde das am Tagebuch, wo
+ * `applyIncomingDiaryEntry` genau so `true` meldete.
+ *
+ * Statt in ~45 Töpfen je einen Rückgabewert nachzuziehen (und beim nächsten
+ * neuen Topf wieder daran zu denken — das wäre ein Schalter und kein Schutz,
+ * **S12**), wird hier EINMAL gefragt: Wurde WÄHREND dieses Vorgangs irgendein
+ * Schreibvorgang abgelehnt? Dann gilt er als nicht übernommen. Der Eintrag
+ * kommt beim nächsten Abgleich wieder — die harmlose Richtung.
+ */
 async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<boolean> {
   const spec = pots.get(pot);
   if (!spec) return false; // unbekannter Topf (anderer App-Stand) → ignorieren
@@ -468,21 +509,27 @@ async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: str
   if (!id) return false;
   if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return false;
   if (spec.accept && !(await spec.accept(item, fromDeviceId))) return false;
+  const rejectionsBefore = localWriteRejections();
   const applied = await spec.applyUpsert(item, { live });
-  if (applied) {
-    clearTombstone(pot, id);
-    recordHistory(pot, id, origin);
-  }
-  return applied;
+  if (!applied) return false;
+  if (localWriteRejections() !== rejectionsBefore) return false; // liegt nicht wirklich da
+  clearTombstone(pot, id);
+  recordHistory(pot, id, origin);
+  return true;
 }
 
 function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origin: string): boolean {
   const spec = pots.get(pot);
   if (!spec || !id) return false;
   markTombstone(pot, id, deletedAtMs);
+  const rejectionsBefore = localWriteRejections();
   const removed = spec.applyRemove(id);
-  if (removed) recordHistory(pot, id, origin);
-  return removed;
+  // Wie oben: „entfernt", während der Speicher ablehnte, heißt der Eintrag
+  // liegt noch da. Die Lösch-Notiz steht bereits — der nächste Durchgang
+  // (`pruneTombstonedLocals`) holt ihn.
+  if (!removed || localWriteRejections() !== rejectionsBefore) return false;
+  recordHistory(pot, id, origin, deletedAtMs);
+  return true;
 }
 
 /**
@@ -596,6 +643,31 @@ export interface NestChangeEntry {
  * fragen dann ihre Deltas an). Ein Index je Topf und Aufruf macht die Suche
  * O(1); bei doppelter id gewinnt wie beim früheren `find()` der ERSTE Treffer.
  */
+/**
+ * Beleg für eine LÖSCHUNG, oder null.
+ *
+ * Der Delta-Export findet einen Eintrag in der Historie, aber nicht mehr im
+ * Bestand. Bis 1445 hieß das immer „gelöscht", und der Lösch-Zeitpunkt wurde
+ * notfalls erfunden (`Date.now()`). Gemessen wurde daran ein Datenverlust auf
+ * einem GESUNDEN Gerät: auf dem vollen Handy nahm der Speicher einen neuen
+ * Tagebuch-Eintrag nicht an, die Oberfläche meldete trotzdem Erfolg — und das
+ * Delta an das Tablet lautete `remove`, wo der Eintrag längst lag.
+ *
+ * Ein Eintrag kann aus mehreren Gründen fehlen, ohne gelöscht zu sein:
+ *  - der Speicher hat ihn nie angenommen (voller localStorage),
+ *  - `readState()` deckelt seinen Bestand (Chat-Spiegel u.a.),
+ *  - er kam als Fern-Änderung herein und ließ sich nicht ablegen.
+ *
+ * Darum wird jetzt ein BELEG verlangt: eine Lösch-Notiz, oder ein
+ * Lösch-Vermerk in der Historie. Ohne Beleg fehlt der Eintrag hier — gelöscht
+ * ist er nicht, und niemandem sonst wird er weggenommen.
+ */
+function removalEvidence(pot: string, id: string, entry: HistoryEntry): number | null {
+  const tomb = tombstonedAt(pot, id);
+  if (tomb > 0) return tomb;
+  return entry.d ?? null;
+}
+
 function makePotIndex(): (pot: string, spec: SyncPotSpec<any>, id: string) => unknown {
   const cache = new Map<string, Map<string, unknown>>();
   return (pot, spec, id) => {
@@ -648,10 +720,11 @@ export function exportChangesSince(since: number | null): {
     const item = itemFor(pot, spec, id);
     if (item !== undefined) {
       changes.push({ pot, id, op: "upsert", updatedAt: spec.updatedAtOf(item) || "", origin: entry.o, item });
-    } else {
-      const at = tombstonedAt(pot, id) || Date.now();
-      changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
+      continue;
     }
+    const at = removalEvidence(pot, id, entry);
+    if (at === null) continue; // fehlt hier, ist aber nicht gelöscht (1445)
+    changes.push({ pot, id, op: "remove", updatedAt: new Date(at).toISOString(), deletedAt: at });
   }
   return { maxSeq: h.seq, full: false, changes };
 }
@@ -677,9 +750,11 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     const item = itemFor(pot, spec, id);
     if (item !== undefined) {
       (state[pot] ??= []).push(item);
-    } else {
-      (removes[pot] ??= []).push({ id, at: tombstonedAt(pot, id) || Date.now() });
+      continue;
     }
+    const at = removalEvidence(pot, id, entry);
+    if (at === null) continue; // fehlt hier, ist aber nicht gelöscht (1445)
+    (removes[pot] ??= []).push({ id, at });
   }
   return {
     type: "sync_state",

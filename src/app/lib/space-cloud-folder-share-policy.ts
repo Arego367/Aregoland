@@ -21,6 +21,7 @@
  * intakt — nur der Dialog startet dann ohne Vorbelegung.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const PREFIX = 'aregoland_space_folder_share';
 
 export interface FolderSharePolicy {
@@ -68,11 +69,7 @@ export function saveFolderSharePolicy(
   folderId: string,
   policy: FolderSharePolicy,
 ): void {
-  try {
-    localStorage.setItem(storageKey(spaceId, folderId), JSON.stringify(policy));
-  } catch {
-    /* localStorage voll / nicht verfügbar — Merker ist nur Komfort, kein Fehler. */
-  }
+  writeLocal(storageKey(spaceId, folderId), JSON.stringify(policy));
 }
 
 /** Entfernt den Freigabe-Merker (z. B. wenn der Ordner gelöscht wird). */

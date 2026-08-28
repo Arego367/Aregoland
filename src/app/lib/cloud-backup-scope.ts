@@ -28,6 +28,7 @@
  */
 
 import type { BinaryMediaKind } from '@/app/lib/cloud-backup-engine';
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad). */
 export type CloudBackupCategoryId =
@@ -269,7 +270,7 @@ export function getCloudBackupScope(): CloudBackupScope {
 
 /** Schreibt die ganze Auswahl. */
 export function setCloudBackupScope(scope: CloudBackupScope): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scope)); } catch { /* Quota */ }
+  writeLocal(STORAGE_KEY, JSON.stringify(scope));
 }
 
 /** Setzt eine einzelne Flagge einer Kachel und persistiert. Gibt den neuen Stand zurück. */

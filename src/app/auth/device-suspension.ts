@@ -86,6 +86,7 @@ import {
   normalizeEudiProofValue,
   type EudiProof,
 } from "@/app/auth/eudi-recovery";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
 export const SUSPENSION_SEEN_KEY = "aregoland_device_suspension_seen";
@@ -223,7 +224,7 @@ export function markSuspensionLifted(issuedAt: string): void {
     // Nie zurückdrehen: ein älterer Stempel würde ein schon erledigtes Flag
     // wieder scharf machen.
     if (stampMs(issuedAt) >= stampMs(prev)) {
-      localStorage.setItem(SUSPENSION_SEEN_KEY, issuedAt);
+      writeLocal(SUSPENSION_SEEN_KEY, issuedAt);
     }
   } catch {
     // Quota o.ä. — dann greift wenigstens diese Sitzung; beim nächsten Kontakt

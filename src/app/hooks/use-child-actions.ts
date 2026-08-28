@@ -50,6 +50,7 @@ import { signalingWsUrl } from "@/app/lib/server-base";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
+import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -172,6 +173,27 @@ export interface ChildActionHandlers {
 }
 
 /**
+ * Dedup-Merker für die Sitzung. Bewusst `sessionStorage` und bewusst blind
+ * (1445): Der Merker hält KEINEN Inhalt, er verhindert nur eine doppelte
+ * Meldung — geht er verloren, sieht der Mensch einen Hinweis zweimal, mehr
+ * nicht. Wichtig ist das Fangnetz drumherum: diese Handler laufen auf eine
+ * WebSocket-Nachricht, also AUSSERHALB von React. Ein durchgeworfener Fehler
+ * ließe die ganze Nachricht spurlos verschwinden (derselbe Bruch, den
+ * `chats.ts` beschreibt), statt nur den Merker zu verlieren.
+ */
+const sessionMark = {
+  has(key: string): boolean {
+    try { return sessionStorage.getItem(key) !== null; } catch { return false; }
+  },
+  set(key: string): void {
+    try { sessionStorage.setItem(key, '1'); } catch { /* voll/gesperrt — höchstens eine doppelte Meldung */ }
+  },
+  drop(key: string): void {
+    try { sessionStorage.removeItem(key); } catch { /* siehe oben */ }
+  },
+};
+
+/**
  * Factory: builds handler-Set for all `child_*` / `guardian_*` WebSocket
  * branches. Used by `useInboxListener` — separating these out keeps the WS
  * dispatch loop readable.
@@ -195,6 +217,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // + display_name_encrypted).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
+    const rejectionsAtStart = localWriteRejections();
     // 467: Diese drei Frühausstiege gaben bisher KEINE Diagnose aus — bei einer
     // verworfenen Freigabe sah man auf dem Kind-Gerät weder einen Kontakt noch
     // eine Warnung (genau der Befund 467d: HTTP 200 + delivered:true, aber kein
@@ -366,7 +389,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     setChatListVersion(v => v + 1);
     // 483h: Empfang dem Verwalter quittieren (signiert) → er löscht die gehaltene
     // Zustellung und hört auf nachzustellen. Kein Server-Puffer mehr.
-    void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
+    // 1445: Nur quittieren, wenn die Übernahme WIRKLICH im Speicher gelandet
+    // ist. Mit der Quittung löscht der Verwalter die gehaltene Zustellung —
+    // nach einem abgelehnten Schreibvorgang wäre sie damit für immer weg
+    // (**P16**, und hier hängt Kinderschutz dran).
+    if (localWriteRejections() === rejectionsAtStart) {
+      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
+    }
     return true;
   };
 
@@ -456,8 +485,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
   const handleChildLinked: ChildActionHandlers['handleChildLinked'] = (msg) => {
     const dedupKey = `child_linked_${msg.child_id ?? ''}_${msg.parent_id ?? ''}`;
-    if (sessionStorage.getItem(dedupKey)) return; // Bereits verarbeitet
-    sessionStorage.setItem(dedupKey, '1');
+    if (sessionMark.has(dedupKey)) return; // Bereits verarbeitet
+    sessionMark.set(dedupKey);
 
     if (msg.role === 'child' && msg.parent_id) {
       // 834: Verwalter lokal speichern — aber nur mit OUT-OF-BAND bezeugtem Anker.
@@ -574,11 +603,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const me = identity?.deviceId ?? loadIdentity()?.deviceId;
     if (msg.child_id && msg.child_id !== me) {
       const dedupKey = `child_unlinked_${msg.child_id}`;
-      if (sessionStorage.getItem(dedupKey)) return;
-      sessionStorage.setItem(dedupKey, '1');
+      if (sessionMark.has(dedupKey)) return;
+      sessionMark.set(dedupKey);
       // Re-Link-Toast nach einem späteren Neu-Verknüpfen wieder zulassen
       // (Verwalter-Push trägt keine parent_id → Dedup-Key endet auf „_").
-      sessionStorage.removeItem(`child_linked_${msg.child_id}_`);
+      sessionMark.drop(`child_linked_${msg.child_id}_`);
       // 1375af: ZUERST — und ausdruecklich VOR `removeLinkedChildFromCache`.
       // Der Abschied sammelt die noch offenen Verlaufs-Notizen ein, raeumt dann
       // die Outbox (483h) und stellt sie danach zu. Ohne den Cache liessen sich
@@ -696,13 +725,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (msg.firstName !== undefined) profile.firstName = msg.firstName;
       if (msg.lastName !== undefined) profile.lastName = msg.lastName;
       if (msg.nickname !== undefined) profile.nickname = msg.nickname;
-      localStorage.setItem('aregoland_profile', JSON.stringify(profile));
+      writeLocal('aregoland_profile', JSON.stringify(profile));
       const idRaw = localStorage.getItem('aregoland_identity');
       if (idRaw) {
         const id = JSON.parse(idRaw);
         const fullName = [msg.firstName, msg.lastName].filter(Boolean).join(' ');
         if (fullName) id.displayName = fullName;
-        localStorage.setItem('aregoland_identity', JSON.stringify(id));
+        writeLocal('aregoland_identity', JSON.stringify(id));
       }
       window.dispatchEvent(new Event('aregoland-profile-updated'));
     } catch {}
@@ -711,6 +740,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
   const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, _ws) => {
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     if (!identity) return;
     // 368h: Das Kind-Profil kommt Ende-zu-Ende (PWCv1) über `encrypted_profile`,
     // empfänger-gebunden für genau dieses Konto verschlüsselt. Lokal mit dem
@@ -758,13 +788,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
         // Kernfelder zuerst OHNE Avatar speichern — ein großes Avatar-Base64 darf
         // bei knappem Speicher (Quota) nicht Name/Kontaktdaten mitreißen.
-        localStorage.setItem('aregoland_profile', JSON.stringify(current));
+        writeLocal('aregoland_profile', JSON.stringify(current));
         const idRaw = localStorage.getItem('aregoland_identity');
         if (idRaw) {
           const id = JSON.parse(idRaw);
           const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
           if (fullName) id.displayName = fullName;
-          localStorage.setItem('aregoland_identity', JSON.stringify(id));
+          writeLocal('aregoland_identity', JSON.stringify(id));
         }
         stored = true;
         // Avatar separat nachziehen — schlägt das fehl (Quota), bleiben die
@@ -772,7 +802,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (p.avatarBase64 !== undefined) {
           try {
             current.avatarBase64 = p.avatarBase64;
-            localStorage.setItem('aregoland_profile', JSON.stringify(current));
+            writeLocal('aregoland_profile', JSON.stringify(current));
           } catch { /* Avatar zu groß — Kernprofil bleibt erhalten */ }
         }
         window.dispatchEvent(new Event('aregoland-profile-updated'));
@@ -794,7 +824,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Kind-Pull holt den Sync beim nächsten Mal nach. Der zweite Verwalter quittiert
     // ebenfalls (No-op beim Sender, da nur das Kind gehalten wird).
     const fromGuardian = typeof msg.from === 'string' ? msg.from : '';
-    if (stored && fromGuardian) {
+    if (stored && fromGuardian && localWriteRejections() === rejectionsAtStart) {
       void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
     }
     if (isMe && stored) {
@@ -854,7 +884,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           delete id.is_child;
           id.guardians = [];
           id.accountType = 'adult';
-          localStorage.setItem('aregoland_identity', JSON.stringify(id));
+          writeLocal('aregoland_identity', JSON.stringify(id));
         }
         // 989: eigenständig → keine Verwalter-Sperren mehr, auch keine Merker.
         clearGuardianLocks();
@@ -983,8 +1013,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
    */
   const handleGuardianAuditNote: ChildActionHandlers['handleGuardianAuditNote'] = async (msg) => {
     if (!identity) return;
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const ok = await acceptGuardianAuditNote(msg ?? {}, resolveGuardianPublicKey);
-    if (!ok) return;
+    if (!ok || localWriteRejections() !== rejectionsAtStart) return;
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     const aktion = typeof msg?.aktion === 'string' ? msg.aktion : '';
     const ts = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
@@ -1000,8 +1031,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
    */
   const handleGuardianAuditRebind: ChildActionHandlers['handleGuardianAuditRebind'] = async (msg) => {
     if (!identity) return;
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const ok = await acceptGuardianAuditRebind(msg ?? {}, resolveGuardianPublicKey);
-    if (!ok) return;
+    if (!ok || localWriteRejections() !== rejectionsAtStart) return;
     const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
     if (guardianId) {
       void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`);
@@ -1281,6 +1313,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[987] child_calendar_sub_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kalender');
       return;
     }
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
     if (!spaceId) return;
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
@@ -1338,7 +1371,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       } catch { /* Raum-ID als Rückfall */ }
     }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
-    if (sub) {
+    // 1445: siehe applyApprovedContact — ohne echten Schreibvorgang keine Quittung.
+    if (sub && localWriteRejections() === rejectionsAtStart) {
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
       void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
@@ -1365,6 +1399,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
       return;
     }
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
     const gruenderId = typeof msg.gruender_id === 'string' ? msg.gruender_id : null;
     if (!spaceId || !gruenderId) return;
@@ -1429,7 +1464,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     });
     // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
     // fällt weg. Kein Server-Puffer mehr.
-    void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
+    // 1445: siehe applyApprovedContact — ohne echten Schreibvorgang keine Quittung.
+    if (localWriteRejections() === rejectionsAtStart) {
+      void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
+    }
     showFlashToast('Dein Verwalter hat zugestimmt — deine Anfrage ist beim Haus.', 'green', { durationMs: 5000 });
   };
 

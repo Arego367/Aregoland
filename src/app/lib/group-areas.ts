@@ -22,6 +22,7 @@
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
 export type GroupAreaKey =
@@ -79,7 +80,7 @@ function readConfigs(): Record<string, GroupAreaConfig> {
 }
 
 function writeConfigs(map: Record<string, GroupAreaConfig>): void {
-  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readHidden(): Record<string, GroupAreaKey[]> {
@@ -90,7 +91,7 @@ function readHidden(): Record<string, GroupAreaKey[]> {
 }
 
 function writeHidden(map: Record<string, GroupAreaKey[]>): void {
-  try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(HIDDEN_KEY, JSON.stringify(map));
 }
 
 function readOrder(): Record<string, GroupAreaKey[]> {
@@ -101,7 +102,7 @@ function readOrder(): Record<string, GroupAreaKey[]> {
 }
 
 function writeOrder(map: Record<string, GroupAreaKey[]>): void {
-  try { localStorage.setItem(ORDER_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(ORDER_KEY, JSON.stringify(map));
 }
 
 function notify(): void {
@@ -410,23 +411,24 @@ export function visibleGroupAreas(
 
 /** Wartende Config je Leitung — nur der neueste Stand pro Gruppe. */
 export function loadGroupAreasPending(roomId: string): GroupAreaConfig[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<GroupAreaConfig>(PENDING_PREFIX + roomId);
 }
 
-function writeGroupAreasPending(roomId: string, items: GroupAreaConfig[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items));
-  } catch { /* Quota */ }
+function writeGroupAreasPending(roomId: string, items: GroupAreaConfig[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items);
 }
 
-export function addGroupAreasPending(roomId: string, config: GroupAreaConfig): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listGroupAreasPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addGroupAreasPending(roomId: string, config: GroupAreaConfig): boolean {
   // Pro Gruppe nur die neueste Fassung aufheben.
   const rest = loadGroupAreasPending(roomId).filter((c) => c.groupId !== config.groupId);
-  writeGroupAreasPending(roomId, [...rest, config]);
+  return writeGroupAreasPending(roomId, [...rest, config]);
 }
 
 export function removeGroupAreasPending(roomId: string, groupId: string, updatedAt: string): void {
@@ -437,14 +439,7 @@ export function removeGroupAreasPending(roomId: string, groupId: string, updated
 }
 
 export function listGroupAreasPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

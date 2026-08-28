@@ -26,6 +26,7 @@ import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_family_rewards";
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
@@ -66,7 +67,7 @@ function writeAll(list: FamilyRewardAward[]): void {
     // Bewusst UNGEDECKELT (wie der Haus-Ledger 6.34f): Punkte dürfen nie
     // schrumpfen. Familien-Punkte fallen nur bei bestätigten Aufgaben an (paar
     // je Woche) — der Ledger bleibt winzig (~120 B je Award).
-    localStorage.setItem(KEY, JSON.stringify(list));
+    writeLocal(KEY, JSON.stringify(list));
   } catch {
     /* Quota — praktisch nie relevant. */
   }

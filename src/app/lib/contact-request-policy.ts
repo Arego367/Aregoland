@@ -21,6 +21,7 @@
 
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_contact_request_policy";
 
@@ -36,7 +37,7 @@ export function loadContactRequestPolicy(): ContactRequestPolicy {
 
 function setLocal(p: ContactRequestPolicy): void {
   try {
-    localStorage.setItem(KEY, p);
+    writeLocal(KEY, p);
     window.dispatchEvent(new Event("aregoland-contact-request-policy-changed"));
   } catch {
     /* SSR / privater Modus */

@@ -22,6 +22,7 @@ import {
 import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
 import { appStateLabel } from "@/app/lib/app-state";
+import { writeLocal } from "@/app/lib/local-store";
 
 interface ExportCategory {
   category: string;
@@ -828,7 +829,7 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
       for (const key of knownKeys) {
         if (key in catData && catData[key] != null) {
           const val = catData[key];
-          localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+          writeLocal(key, typeof val === 'string' ? val : JSON.stringify(val));
           restoredKeys++;
           restored = true;
         }
@@ -839,7 +840,7 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
     if (cat.category === 'chats') {
       for (const [key, val] of Object.entries(catData)) {
         if (key.startsWith('aregoland_msg_') && val != null) {
-          localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val));
+          writeLocal(key, typeof val === 'string' ? val : JSON.stringify(val));
           restoredKeys++;
           restored = true;
         }

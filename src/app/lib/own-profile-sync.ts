@@ -36,6 +36,7 @@ import {
   type BirthdayParts,
   type AgeUnit,
 } from "@/app/lib/birthday";
+import { writeLocal } from "@/app/lib/local-store";
 
 const PROFILE_KEY = "aregoland_profile";
 const IDENTITY_KEY = "aregoland_identity";
@@ -126,11 +127,9 @@ function applyProfile(value: unknown): void {
   if (!profile || typeof profile !== "object") return;
 
   const { avatarBase64, displayName, ...core } = profile;
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: null }));
-  } catch { return; }
+  writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64: null }));
   if (avatarBase64) {
-    try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 })); }
+    try { writeLocal(PROFILE_KEY, JSON.stringify({ ...core, avatarBase64 })); }
     catch { /* Avatar zu groß — Kerndaten bleiben erhalten */ }
   }
 
@@ -139,7 +138,7 @@ function applyProfile(value: unknown): void {
     try {
       const id = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? "{}");
       if (id && typeof id === "object") {
-        localStorage.setItem(IDENTITY_KEY, JSON.stringify({ ...id, displayName }));
+        writeLocal(IDENTITY_KEY, JSON.stringify({ ...id, displayName }));
       }
     } catch { /* ignore */ }
   }

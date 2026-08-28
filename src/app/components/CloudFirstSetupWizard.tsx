@@ -28,6 +28,7 @@ import {
   generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
   rememberPendingPkce,
 } from '@/app/lib/cloud-oauth-pkce';
+import { writeLocal } from "@/app/lib/local-store";
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
 
@@ -46,11 +47,7 @@ export function isFirstSetupDone(deviceId: string): boolean {
 
 export function markFirstSetupDone(deviceId: string): void {
   if (!deviceId) return;
-  try {
-    localStorage.setItem(getFirstSetupKey(deviceId), '1');
-  } catch {
-    // localStorage voll oder Privacy-Mode — kein harter Fehler.
-  }
+  writeLocal(getFirstSetupKey(deviceId), '1');
 }
 
 // Plattform-Download-Pfade. Hinter den `aregoland.eu/release/<plattform>/latest`-URLs

@@ -20,6 +20,7 @@
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = "aregoland_contact_device_rosters";
 
@@ -40,7 +41,7 @@ function loadStore(): RosterStore {
 }
 
 function saveStore(store: RosterStore): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* Quota */ }
+  writeLocal(STORE_KEY, JSON.stringify(store));
 }
 
 /**

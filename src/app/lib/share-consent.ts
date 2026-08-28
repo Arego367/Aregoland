@@ -24,6 +24,7 @@ import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity"
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { isChildLocked } from "@/app/lib/child-lock";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 
 /** Feature-Kennung des Geteilten. */
@@ -112,19 +113,20 @@ function emitChanged(): void {
 }
 
 export function loadPendingShares(): PendingShare[] {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<PendingShare>(PENDING_KEY);
 }
 
-function savePendingShares(list: PendingShare[]): void {
-  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+/**
+ * 1445: `false` = die offenen Freigaben liegen nicht dauerhaft so da. Eine
+ * eingegangene Freigabe, die still verschwindet, wird dem Menschen nie
+ * vorgelegt — er sieht nicht einmal, dass ihm jemand etwas geschickt hat. Der
+ * abgelehnte Stand bleibt darum diese Sitzung über lesbar (Nachhol-Brett in
+ * `local-store.ts`).
+ */
+function savePendingShares(list: PendingShare[]): boolean {
+  const ok = writeLocalList(PENDING_KEY, list);
   emitChanged();
+  return ok;
 }
 
 export function getPendingShare(id: string): PendingShare | undefined {
@@ -152,14 +154,7 @@ export function removePendingShare(id: string): void {
 }
 
 function loadDeclined(): string[] {
-  try {
-    const raw = localStorage.getItem(DECLINED_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<string>(DECLINED_KEY);
 }
 
 function hasDeclined(id: string): boolean {
@@ -170,8 +165,11 @@ function addDeclined(id: string): void {
   const list = loadDeclined().filter((x) => x !== id);
   list.push(id);
   // FIFO-Deckel — die ältesten Notizen fallen zuerst weg.
-  const capped = list.slice(-DECLINED_CAP);
-  try { localStorage.setItem(DECLINED_KEY, JSON.stringify(capped)); } catch { /* Quota */ }
+  //
+  // 1445: Scheitert das Merken, ist die Folge dieselbe wie beim Herausfallen aus
+  // dem Deckel — dieselbe Freigabe wird dem Menschen noch einmal vorgelegt. Das
+  // ist die harmlose Richtung, und der Aufrufer könnte damit nichts anfangen.
+  writeLocalList(DECLINED_KEY, list.slice(-DECLINED_CAP));
 }
 
 // ── Verwalter-Ausnahme ───────────────────────────────────────────────────────

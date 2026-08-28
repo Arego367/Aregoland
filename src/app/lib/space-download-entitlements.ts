@@ -60,6 +60,7 @@ import {
   readSpaceRecord,
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-cloud-index-sync";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Der Eintrag aus dem Wolke-Index — direkt gelesen, NICHT über `space-downloads`.
@@ -96,7 +97,7 @@ function safeRead<T>(key: string): T[] {
 
 function safeWrite(key: string, list: unknown[]): void {
   const capped = list.length > MAX_PER_STORE ? list.slice(list.length - MAX_PER_STORE) : list;
-  localStorage.setItem(key, JSON.stringify(capped));
+  writeLocal(key, JSON.stringify(capped));
 }
 
 function dispatchChanged(): void {

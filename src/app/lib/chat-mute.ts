@@ -11,6 +11,7 @@
  * `block-dnd` arbeitet. Rein lokal, kein Server.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const MUTED_CHATS_KEY = "aregoland_muted_chats";
 
 /** Lädt die Menge der stummgeschalteten Chat-IDs. */
@@ -36,5 +37,5 @@ export function setChatMuted(chatId: string, muted: boolean): void {
   const all = loadMutedChats();
   if (muted) all.add(chatId);
   else all.delete(chatId);
-  localStorage.setItem(MUTED_CHATS_KEY, JSON.stringify([...all]));
+  writeLocal(MUTED_CHATS_KEY, JSON.stringify([...all]));
 }

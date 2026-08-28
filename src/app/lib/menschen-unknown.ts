@@ -15,6 +15,7 @@ import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability } from "@/app/lib/child-lock";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
+import { writeLocal } from "@/app/lib/local-store";
 
 const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
 const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
@@ -33,7 +34,7 @@ export function loadUnknownPolicy(): UnknownPolicy {
 }
 
 export function setUnknownPolicy(p: UnknownPolicy): void {
-  localStorage.setItem(UNKNOWN_POLICY_KEY, p);
+  writeLocal(UNKNOWN_POLICY_KEY, p);
   try { window.dispatchEvent(new Event("aregoland-unknown-policy-changed")); } catch { /* SSR */ }
 }
 
@@ -137,7 +138,7 @@ export function migratePendingRequestsOnce(): void {
 
     localStorage.removeItem(LEGACY_PENDING_REQUESTS_KEY);
     localStorage.removeItem(LEGACY_REQUEST_MODE_KEY);
-    localStorage.setItem(MIGRATION_MARKER_KEY, new Date().toISOString());
+    writeLocal(MIGRATION_MARKER_KEY, new Date().toISOString());
 
     if (migratedCount > 0) {
       try {

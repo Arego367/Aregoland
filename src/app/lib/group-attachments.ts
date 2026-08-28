@@ -10,6 +10,8 @@
  * / offline), zeigt die UI einen Platzhalter, bis er da ist.
  */
 
+import { listLocalKeys, readLocalList, writeLocalList } from "@/app/lib/local-store";
+
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
 const PENDING_PREFIX = "aregoland_attachment_pending_";
@@ -115,22 +117,25 @@ export function newAttachmentId(): string {
 // ── Pending-Outbox (Mitglied offline) — nur die Id, Blob liegt in IndexedDB ──
 
 export function loadAttachmentPending(roomId: string): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
-  } catch { return []; }
+  return readLocalList<string>(PENDING_PREFIX + roomId).filter((x) => typeof x === "string");
 }
 
-function writeAttachmentPending(roomId: string, ids: string[]): void {
-  try {
-    if (ids.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(ids.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writeAttachmentPending(roomId: string, ids: string[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, ids.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addAttachmentPending(roomId: string, attachmentId: string): void {
+/**
+ * 1445: `false` = die Anhang-Kennung liegt NICHT dauerhaft in der
+ * Warteschlange. Der Anhang ist hier ein Sonderfall — die BYTES liegen in
+ * IndexedDB und werden weiter angenommen, während der localStorage schon voll
+ * ist. Verloren geht der Eintrag, der auf sie zeigt: ein verwaister Anhang, den
+ * nichts mehr findet, belegt Platz, ohne jemandem zu nützen. Der abgelehnte
+ * Stand bleibt darum diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listAttachmentPendingRooms()` sieht den Raum weiter.
+ */
+export function addAttachmentPending(roomId: string, attachmentId: string): boolean {
   const cur = loadAttachmentPending(roomId).filter((x) => x !== attachmentId);
-  writeAttachmentPending(roomId, [...cur, attachmentId]);
+  return writeAttachmentPending(roomId, [...cur, attachmentId]);
 }
 
 export function removeAttachmentPending(roomId: string, attachmentId: string): void {
@@ -138,14 +143,7 @@ export function removeAttachmentPending(roomId: string, attachmentId: string): v
 }
 
 export function listAttachmentPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /**

@@ -29,6 +29,7 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { appStateLabel } from "@/app/lib/app-state";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
@@ -81,11 +82,7 @@ function scheduleWrite(): void {
   if (writeTimer) return;
   writeTimer = setTimeout(() => {
     writeTimer = null;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(buffer));
-    } catch {
-      /* localStorage voll/abgeschaltet — Diagnose ist best-effort. */
-    }
+    writeLocal(STORAGE_KEY, JSON.stringify(buffer));
   }, 250);
 }
 
@@ -112,10 +109,10 @@ export function isCallDiagnosticsEnabled(): boolean {
  */
 export function setCallDiagnosticsEnabled(on: boolean): void {
   try {
-    localStorage.setItem(ENABLED_KEY, on ? "true" : "false");
+    writeLocal(ENABLED_KEY, on ? "true" : "false");
     if (on) {
       // Stichtag setzen: nur ab jetzt entstandene native Zeilen dürfen surfacen.
-      try { localStorage.setItem(CLEARED_AT_KEY, String(Date.now())); } catch { /* egal */ }
+      writeLocal(CLEARED_AT_KEY, String(Date.now()));
     }
   } catch {
     /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
@@ -147,7 +144,7 @@ export function clearCallDiagnostics(): void {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* egal */ }
   // Lösch-Zeitpunkt merken: später erneut durchgereichte native Zeilen, die ÄLTER
   // sind, werden ignoriert (der native Ringpuffer der Hülle behält sie sonst).
-  try { localStorage.setItem(CLEARED_AT_KEY, String(Date.now())); } catch { /* egal */ }
+  writeLocal(CLEARED_AT_KEY, String(Date.now()));
 }
 
 /**

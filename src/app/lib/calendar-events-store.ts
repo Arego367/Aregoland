@@ -6,6 +6,7 @@
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import { broadcastEventUpsert } from "@/app/lib/calendar-sync";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const CALENDAR_EVENTS_KEY = "aregoland_calendar_events";
 
@@ -30,7 +31,7 @@ export function loadCalendarEvents(): CalendarEvent[] {
 }
 
 export function saveCalendarEvents(events: CalendarEvent[]) {
-  localStorage.setItem(CALENDAR_EVENTS_KEY, JSON.stringify(events));
+  writeLocal(CALENDAR_EVENTS_KEY, JSON.stringify(events));
 }
 
 function notifyChange() {

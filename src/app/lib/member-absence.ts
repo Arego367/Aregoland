@@ -10,6 +10,7 @@
  */
 
 import type { MemberAbsenceStatus } from "@/app/types";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STATUS_KEY = "aregoland_absence_statuses";
 
@@ -45,8 +46,19 @@ export function loadAbsenceStatuses(): MemberAbsenceStatus[] {
   } catch { return []; }
 }
 
+/**
+ * Ablegen — und laut werden, wenn das nicht geht (1445).
+ *
+ * Der ehrliche Schreibweg wirft nicht mehr, er MELDET. Hier muss trotzdem ein
+ * Fehler fliegen: `SpacesScreen` fängt ihn am `reportAbsence(...).catch(...)`
+ * und zeigt „Konnte nicht gespeichert werden. Vielleicht ist der Speicher
+ * voll." Ohne den Wurf bekäme der Mensch die Bestätigung für eine Abwesenheit,
+ * die nirgends steht (**P16**).
+ */
 export function saveAbsenceStatuses(statuses: MemberAbsenceStatus[]): void {
-  localStorage.setItem(STATUS_KEY, JSON.stringify(statuses));
+  if (!writeLocal(STATUS_KEY, JSON.stringify(statuses))) {
+    throw new Error("absence_storage_full");
+  }
 }
 
 export function addAbsenceStatus(

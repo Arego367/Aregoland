@@ -22,6 +22,7 @@
  * die lädt jedes Gerät bei Bedarf selbst direkt beim Anbieter.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 /** Selbst-Wert. "1" = an, fehlt = aus (Default). */
 export const SELF_LINK_SAFETY_KEY = "aregoland_link_safety";
 
@@ -49,7 +50,7 @@ export function isLinkSafetyEnabled(): boolean {
 /** Lokal schreiben + Event feuern (KEIN Geräteabgleich — den macht link-safety-sync). */
 export function writeSelfLinkSafety(on: boolean): void {
   try {
-    if (on) localStorage.setItem(SELF_LINK_SAFETY_KEY, "1");
+    if (on) writeLocal(SELF_LINK_SAFETY_KEY, "1");
     else localStorage.removeItem(SELF_LINK_SAFETY_KEY);
   } catch {
     return;

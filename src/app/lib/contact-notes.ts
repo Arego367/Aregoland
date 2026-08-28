@@ -13,6 +13,7 @@
  * Notizen NICHT über device-sync verteilt — „rein lokal" gilt pro Gerät.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const NOTES_KEY = 'aregoland_contact_notes';
 
 export interface ContactNote {
@@ -56,7 +57,7 @@ export function saveContactNote(deviceId: string, fields: ContactNote): void {
   }
   if (Object.keys(next).length === 0) delete all[deviceId];
   else all[deviceId] = next;
-  try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); } catch { /* Quota — Notiz nicht kritisch */ }
+  writeLocal(NOTES_KEY, JSON.stringify(all));
   notifyContactNotesChanged();
 }
 
@@ -77,7 +78,7 @@ export function deleteContactNote(deviceId: string): void {
   const all = loadContactNotes();
   if (!(deviceId in all)) return;
   delete all[deviceId];
-  localStorage.setItem(NOTES_KEY, JSON.stringify(all));
+  writeLocal(NOTES_KEY, JSON.stringify(all));
   notifyContactNotesChanged();
 }
 

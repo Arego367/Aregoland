@@ -8,6 +8,7 @@
  * Volle Beschreibung des Verfahrens: space-image-transfer.ts.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 /**
  * Verweis auf ein verschlüsseltes Haus-Bild im Objekt-Speicher — reist im
  * Sync-Payload statt der Bild-Bytes. Felder wie `RoomTaskAttachment`
@@ -65,7 +66,7 @@ function readRefs(): Record<string, SpaceImageRefEntry> {
 }
 
 function writeRefs(all: Record<string, SpaceImageRefEntry>) {
-  try { localStorage.setItem(SPACE_IMAGE_REF_KEY, JSON.stringify(all)); }
+  try { writeLocal(SPACE_IMAGE_REF_KEY, JSON.stringify(all)); }
   catch { /* Quota — Refs sind winzig, praktisch unerreichbar */ }
 }
 

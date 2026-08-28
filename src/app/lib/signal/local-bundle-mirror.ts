@@ -15,13 +15,14 @@
  */
 
 import type { LocalSignalBundle } from "./key-manager";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_local_signal_bundle";
 
 /** Spiegelt das aktuelle eigene Bundle (oder löscht den Spiegel bei `null`). */
 export function saveLocalSignalBundle(bundle: LocalSignalBundle | null): void {
   try {
-    if (bundle) localStorage.setItem(KEY, JSON.stringify(bundle));
+    if (bundle) writeLocal(KEY, JSON.stringify(bundle));
     else localStorage.removeItem(KEY);
   } catch {
     /* kein localStorage — Spiegel optional, P2P-id-Handshake bleibt der Fallback */

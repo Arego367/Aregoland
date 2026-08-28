@@ -39,6 +39,7 @@ import {
   type TransferPass,
 } from '@/app/lib/transfer-gate';
 import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Bedingter Schreibvorgang abgewiesen, weil das Objekt schon existiert (HTTP 412).
@@ -82,11 +83,7 @@ function readProgress(transferId: string): UploadProgress | null {
 
 function writeProgress(transferId: string, p: UploadProgress): void {
   if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(progressKey(transferId), JSON.stringify(p));
-  } catch {
-    /* Speicher voll o.ä. — Transfer läuft ohne Resume-Notiz weiter. */
-  }
+  writeLocal(progressKey(transferId), JSON.stringify(p));
 }
 
 function clearProgress(transferId: string): void {

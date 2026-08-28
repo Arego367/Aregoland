@@ -33,6 +33,7 @@ import {
   placementFor,
   nestGateAreaForPot,
 } from "@/app/lib/nest/nest-distribution";
+import { writeLocal } from "@/app/lib/local-store";
 
 const PLACEMENTS_KEY = "aregoland_nest_placements";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -55,11 +56,7 @@ function loadMap(): NestPlacementMap {
 }
 
 function saveMap(map: NestPlacementMap): void {
-  try {
-    localStorage.setItem(PLACEMENTS_KEY, JSON.stringify(map));
-  } catch {
-    /* Quota */
-  }
+  writeLocal(PLACEMENTS_KEY, JSON.stringify(map));
 }
 
 function notifyChanged(): void {

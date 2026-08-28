@@ -63,6 +63,7 @@ import { loadIdentity, getVerwalter, getSigningKey } from "@/app/auth/identity";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 
 const STORE_KEY = "aregoland_pending_guardian_relays";
@@ -95,16 +96,16 @@ export interface GuardianRelayItem {
 let onlineNow = new Set<string>();
 
 function loadItems(): GuardianRelayItem[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<GuardianRelayItem>(STORE_KEY);
 }
 
-function saveItems(items: GuardianRelayItem[]): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch { /* Quota */ }
+/**
+ * 1445: `false` = die Warteschlange liegt nicht dauerhaft so da. Der abgelehnte
+ * Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), damit ein Einreihen nicht spurlos verschwindet.
+ */
+function saveItems(items: GuardianRelayItem[]): boolean {
+  return writeLocalList(STORE_KEY, items);
 }
 
 /** Der Dedupe-Schlüssel einer Meldung — hält die Warteschlange strukturell klein. */
@@ -147,12 +148,12 @@ function rostersComplete(): boolean {
  * (neuer Stand derselben Sache) — inklusive seiner Zustell-Historie, denn der
  * Inhalt ist ein anderer und muss erneut raus.
  */
-export function enqueueGuardianRelay(payload: Record<string, unknown>): void {
+export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean {
   const key = relayKey(payload);
-  if (!key) return;
+  if (!key) return false;
   const items = loadItems().filter((i) => i.key !== key);
   items.push({ key, payload, createdAt: Date.now(), deliveredTo: [] });
-  saveItems(items);
+  return saveItems(items);
 }
 
 /**

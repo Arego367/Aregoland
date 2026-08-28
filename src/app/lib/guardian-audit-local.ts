@@ -37,6 +37,7 @@
  */
 
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_guardian_audit_detail";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -140,17 +141,13 @@ export function loadGuardianAuditEntries(): GuardianAuditEntry[] {
     if (lifted) { list.push(lifted); gehoben = true; }
   }
   if (gehoben) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+    writeLocal(STORAGE_KEY, JSON.stringify(list));
   }
   return list;
 }
 
 function save(list: GuardianAuditEntry[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    /* Quota — Best-Effort */
-  }
+  writeLocal(STORAGE_KEY, JSON.stringify(list));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
   }

@@ -18,6 +18,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
 import { isSpaceDead } from '@/app/lib/space-death';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
+import { writeLocal } from "@/app/lib/local-store";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -504,7 +505,7 @@ export async function maybeMirrorFounderGoneAction(
   if (map[spaceId] === action) return;
   if (!await pushFounderGoneAction(spaceId, deviceId, action, auth)) return;
   map[spaceId] = action;
-  try { localStorage.setItem(GONE_ACTION_MIRROR_KEY, JSON.stringify(map)); } catch { /* Speicher voll — nächster Takt versucht es erneut */ }
+  writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(map));
 }
 
 const ANCHOR_CLAIM_KEY = 'aregoland_space_anchor_claims';
@@ -526,7 +527,7 @@ export async function maybeClaimFounderAnchor(
   if (entry && Date.now() - new Date(entry).getTime() < ANCHOR_CLAIM_RETRY_MS) return;
   const ok = await claimFounderAnchor(spaceId, deviceId, auth);
   map[spaceId] = ok ? 'ok' : new Date().toISOString();
-  try { localStorage.setItem(ANCHOR_CLAIM_KEY, JSON.stringify(map)); } catch { /* Speicher voll — nächster Takt versucht es erneut */ }
+  writeLocal(ANCHOR_CLAIM_KEY, JSON.stringify(map));
 }
 
 /** Alle einzigartigen Tags aus öffentlichen Spaces abrufen */
@@ -553,7 +554,7 @@ function loadHeartbeats(): HeartbeatMap {
 }
 
 function saveHeartbeats(map: HeartbeatMap) {
-  localStorage.setItem(HEARTBEAT_KEY, JSON.stringify(map));
+  writeLocal(HEARTBEAT_KEY, JSON.stringify(map));
 }
 
 /** Prüft ob ein Heartbeat fällig ist und sendet ihn ggf. */
@@ -1054,12 +1055,12 @@ export function loadPendingRequests(): PendingJoinRequest[] {
 export function savePendingRequest(req: PendingJoinRequest) {
   const list = loadPendingRequests().filter(r => r.space_id !== req.space_id);
   list.push(req);
-  localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(list));
+  writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(list));
 }
 
 export function removePendingRequest(spaceId: string) {
   const list = loadPendingRequests().filter(r => r.space_id !== spaceId);
-  localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(list));
+  writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(list));
 }
 
 /**
@@ -1205,7 +1206,7 @@ export async function reconcilePendingRequests(
     changed = true;
     return { ...r, closed_at: new Date().toISOString() };
   });
-  if (changed) localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(next));
+  if (changed) writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(next));
   return next;
 }
 
@@ -1272,7 +1273,7 @@ function loadHeldJoinResponses(): HeldJoinResponse[] {
 
 function saveHeldJoinResponses(list: HeldJoinResponse[]): void {
   try {
-    if (list.length) localStorage.setItem(HELD_JOIN_RESPONSES_KEY, JSON.stringify(list));
+    if (list.length) writeLocal(HELD_JOIN_RESPONSES_KEY, JSON.stringify(list));
     else localStorage.removeItem(HELD_JOIN_RESPONSES_KEY);
   } catch { /* Quota — eine gehaltene Zusage ist kein Grund, den Speicher zu sprengen */ }
 }
@@ -2047,7 +2048,7 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
   const ok = await sendFskHeartbeat(spaceId, gruenderId, auth);
   if (ok) {
     map[spaceId] = new Date().toISOString();
-    localStorage.setItem(FSK_HEARTBEAT_KEY, JSON.stringify(map));
+    writeLocal(FSK_HEARTBEAT_KEY, JSON.stringify(map));
   }
 }
 
@@ -2303,7 +2304,7 @@ export async function enrichSpaceIsChild(
         changed = true;
       }
     }
-    if (changed) localStorage.setItem('aregoland_spaces', JSON.stringify(spaces2));
+    if (changed) writeLocal('aregoland_spaces', JSON.stringify(spaces2));
     return changed;
   } catch {
     return false;

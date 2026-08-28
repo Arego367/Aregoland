@@ -34,6 +34,7 @@
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
+import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 const CONFIG_KEY = "aregoland_pocket_money_config";
 const LEDGER_KEY = "aregoland_pocket_money_ledger";
@@ -130,7 +131,7 @@ function readConfigs(): Record<string, PocketMoneyConfig> {
 }
 
 function writeConfigs(map: Record<string, PocketMoneyConfig>): void {
-  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readLedger(): PocketMoneyEntry[] {
@@ -141,7 +142,7 @@ function readLedger(): PocketMoneyEntry[] {
 }
 
 function writeLedger(entries: PocketMoneyEntry[]): void {
-  try { localStorage.setItem(LEDGER_KEY, JSON.stringify(entries)); } catch { /* Quota */ }
+  writeLocal(LEDGER_KEY, JSON.stringify(entries));
 }
 
 function readRequests(): PocketMoneyRequest[] {
@@ -152,7 +153,7 @@ function readRequests(): PocketMoneyRequest[] {
 }
 
 function writeRequests(items: PocketMoneyRequest[]): void {
-  try { localStorage.setItem(REQUESTS_KEY, JSON.stringify(items)); } catch { /* Quota */ }
+  writeLocal(REQUESTS_KEY, JSON.stringify(items));
 }
 
 function notify(): void {
@@ -725,33 +726,33 @@ function pendingSlotKey(item: PocketMoneyPending): string {
 }
 
 export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<PocketMoneyPending>(PENDING_PREFIX + roomId);
 }
 
 /**
  * Einreihen — je Slot (Einstellung pro Kind, Buchung/Anfrage pro Id) nur die
  * NEUESTE Fassung; Deckel 30 je Leitung.
  */
-export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
+ * abgeschickt und wird weiter versucht (**P16**).
+ */
+export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
   const queue = loadPocketMoneyPending(roomId).filter((p) => pendingSlotKey(p) !== key);
   queue.push(item);
-  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-30))); } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-30));
 }
 
-export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): void {
+export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
   const stampOf = (p: PocketMoneyPending) =>
     p.kind === "config" ? p.config.updatedAt : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
   const queue = loadPocketMoneyPending(roomId)
     .filter((p) => !(pendingSlotKey(p) === key && stampOf(p) === stampOf(item)));
-  try {
-    if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
-  } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue);
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

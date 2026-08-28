@@ -41,6 +41,7 @@ import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
+import { writeLocal } from "@/app/lib/local-store";
 
 const PROFILE_KEY = "aregoland_profile";
 
@@ -719,13 +720,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       contactEntries: (profile.contactEntries ?? []).filter(c => c.value.trim()),
       avatarBase64: profile.avatarBase64 ?? null,
     };
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+    writeLocal(PROFILE_KEY, JSON.stringify(clean));
     // Also update displayName in identity
     if (identity) {
       const fullName = [clean.firstName, clean.lastName].filter(Boolean).join(" ");
       if (fullName) {
         const updated = { ...identity, displayName: fullName };
-        localStorage.setItem("aregoland_identity", JSON.stringify(updated));
+        writeLocal("aregoland_identity", JSON.stringify(updated));
       }
     }
     // Kind: Erlaubte Felder an Verwalter senden

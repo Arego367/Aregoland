@@ -26,6 +26,7 @@
  */
 
 import type { OwnRegistryEntryState } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_device_unlisted";
 
@@ -89,7 +90,7 @@ function read(): Evidence | null {
 
 function write(ev: Evidence | null): void {
   try {
-    if (ev) localStorage.setItem(STORAGE_KEY, JSON.stringify(ev));
+    if (ev) writeLocal(STORAGE_KEY, JSON.stringify(ev));
     else localStorage.removeItem(STORAGE_KEY);
   } catch { /* Quota / gesperrter Speicher — die Beweislage baut sich neu auf */ }
 }

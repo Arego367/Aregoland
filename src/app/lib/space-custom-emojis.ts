@@ -1,3 +1,5 @@
+import { writeLocal } from "@/app/lib/local-store";
+
 // Aufgabe 1172a: Custom Emojis pro Raum — Speicher + Helpers.
 //
 // Pro Raum kann eine Liste eigener Emojis (Vereinslogo, Klassenmaskottchen,
@@ -89,7 +91,7 @@ function readAll(): Storage {
 
 function writeAll(all: Storage) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+    writeLocal(STORAGE_KEY, JSON.stringify(all));
     dispatchChanged();
   } catch {
     /* Quota überschritten o.ä. — ignorieren, Aufrufer prüft Rückgabe. */

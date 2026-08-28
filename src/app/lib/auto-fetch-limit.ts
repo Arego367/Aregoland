@@ -24,6 +24,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY_PREFIX = "aregoland.autofetch.limit.v1.";
 
@@ -92,11 +93,7 @@ export function saveAutoFetchLimit(limit: AutoFetchLimit): void {
       : limit <= 0
         ? ALWAYS_ASK
         : String(Math.floor(limit));
-  try {
-    localStorage.setItem(key, raw);
-  } catch {
-    /* Speicher gesperrt — best effort, wie beim Speicher-Limit. */
-  }
+  writeLocal(key, raw);
   try {
     window.dispatchEvent(new CustomEvent(AUTO_FETCH_LIMIT_CHANGED_EVENT));
   } catch {

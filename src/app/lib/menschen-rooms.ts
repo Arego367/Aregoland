@@ -10,6 +10,7 @@ import {
   type SpaceWakeClass,
   type SpaceWakePref,
 } from "@/app/lib/spaces-domain";
+import { writeLocal } from "@/app/lib/local-store";
 
 const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
@@ -138,11 +139,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore
-  }
+  writeLocal(key, JSON.stringify(value));
 }
 
 function loadAllFloating(): Record<string, RoomFloatingSettings> {

@@ -29,6 +29,7 @@
  * Erst die Sperre, dann die Stelle.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = "aregoland_last_spot";
 
 /**
@@ -131,11 +132,7 @@ let current: UiSpot | null = null;
 
 function persist(): void {
   if (!current) return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // Speicher voll oder gesperrt — die Stelle ist Komfort, kein Inhalt.
-  }
+  writeLocal(STORAGE_KEY, JSON.stringify(current));
 }
 
 /**

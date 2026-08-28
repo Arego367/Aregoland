@@ -88,6 +88,7 @@ import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
 import { loadTheme } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -157,11 +158,7 @@ function readSentUntil(key: string): number {
 }
 
 function writeSentUntil(key: string, t: number): void {
-  try {
-    localStorage.setItem(key, String(t));
-  } catch {
-    /* Speicher gesperrt — Wasserzeichen ist best-effort. */
-  }
+  writeLocal(key, String(t));
 }
 
 // Pro Sonde: in-Memory-Puffer (lazy aus localStorage geladen) + gebündelter Write.
@@ -194,11 +191,7 @@ function scheduleWrite(id: ProbeId): void {
   if (writeTimers[id]) return;
   writeTimers[id] = setTimeout(() => {
     writeTimers[id] = null;
-    try {
-      localStorage.setItem(storageKey(id), JSON.stringify(buffers[id] ?? []));
-    } catch {
-      /* localStorage voll/abgeschaltet — Diagnose ist best-effort. */
-    }
+    writeLocal(storageKey(id), JSON.stringify(buffers[id] ?? []));
   }, 250);
 }
 
@@ -219,11 +212,7 @@ export function isProbeEnabled(id: ProbeId): boolean {
  * wird weiterhin nur manuell. 569a: jeder Nutzer (auch Kind-Konten) schaltet selbst.
  */
 export function setProbeEnabled(id: ProbeId, on: boolean): void {
-  try {
-    localStorage.setItem(enabledKey(id), on ? "true" : "false");
-  } catch {
-    /* Speicher gesperrt — Schalter ist best-effort, Default bleibt AUS. */
-  }
+  writeLocal(enabledKey(id), on ? "true" : "false");
 }
 
 /**
@@ -1199,7 +1188,7 @@ function mirrorNativePushEntries(raw: unknown): void {
     if (e.t > newest) newest = e.t;
   }
   if (newest > seenUpTo) {
-    try { localStorage.setItem(NATIVE_PUSH_WATERMARK_KEY, String(newest)); } catch { /* egal */ }
+    writeLocal(NATIVE_PUSH_WATERMARK_KEY, String(newest));
   }
 }
 

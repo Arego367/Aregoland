@@ -18,6 +18,7 @@
 import type { RoomTask, RoomTaskTemplate, RoomTaskTemplateItem } from '@/app/types';
 import { addRoomTask, type RoomTaskInput } from '@/app/lib/room-tasks';
 import { isRewardActiveForSpace } from '@/app/lib/room-tasks';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ export function loadTemplatesForSpace(spaceId: string): RoomTaskTemplate[] {
 }
 
 export function saveTemplates(spaceId: string, templates: RoomTaskTemplate[]): void {
-  localStorage.setItem(templatesKey(spaceId), JSON.stringify(templates));
+  writeLocal(templatesKey(spaceId), JSON.stringify(templates));
   notifyTemplatesChanged(spaceId);
 }
 

@@ -15,6 +15,7 @@
 
 import { loadMls } from './index';
 import { bytesToBase64, base64ToBytes } from './group-store';
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
 export const KEY_PACKAGE_BATCH_SIZE = 20;
@@ -108,7 +109,7 @@ function readBag(): PrivateBag {
 }
 
 function writeBag(bag: PrivateBag): void {
-  try { localStorage.setItem(PRIV_PACKAGES_KEY, JSON.stringify(bag)); } catch { /* quota */ }
+  writeLocal(PRIV_PACKAGES_KEY, JSON.stringify(bag));
 }
 
 export function storePrivatePackages(packages: GeneratedKeyPackage[]): void {
@@ -187,7 +188,7 @@ function readHandshakePool(): string[] {
 }
 
 function writeHandshakePool(pool: string[]): void {
-  try { localStorage.setItem(HANDSHAKE_POOL_KEY, JSON.stringify(pool)); } catch { /* quota */ }
+  writeLocal(HANDSHAKE_POOL_KEY, JSON.stringify(pool));
 }
 
 function pruneFromHandshakePool(encodedPublic: string): void {
@@ -237,7 +238,7 @@ function readLearned(): Record<string, string[]> {
 }
 
 function writeLearned(map: Record<string, string[]>): void {
-  try { localStorage.setItem(LEARNED_KP_KEY, JSON.stringify(map)); } catch { /* quota */ }
+  writeLocal(LEARNED_KP_KEY, JSON.stringify(map));
 }
 
 /** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab

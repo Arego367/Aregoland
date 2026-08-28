@@ -41,6 +41,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -240,7 +241,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 function safeWrite(key: string, list: unknown): void {
-  localStorage.setItem(key, JSON.stringify(list));
+  writeLocal(key, JSON.stringify(list));
 }
 
 function dispatch(name: string): void {

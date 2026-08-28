@@ -63,6 +63,7 @@ import {
   exportTombstones,
   type TombstoneBundle,
 } from "@/app/lib/device-sync-tombstones";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Record-Typ ────────────────────────────────────────────────────────────────
 
@@ -192,7 +193,7 @@ function safeRead(): RoomCloudRightRecord[] {
 }
 
 function safeWrite(list: RoomCloudRightRecord[]): void {
-  localStorage.setItem(STORE.key, JSON.stringify(list));
+  writeLocal(STORE.key, JSON.stringify(list));
 }
 
 /**
@@ -230,7 +231,7 @@ function writeRevocations(list: RoomRightsGrant[]): void {
     .filter((g) => (Date.parse(g.updated_at) || 0) >= cutoff)
     .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0))
     .slice(0, MAX_REVOCATIONS);
-  localStorage.setItem(STORE.revokedKey, JSON.stringify(kept));
+  writeLocal(STORE.revokedKey, JSON.stringify(kept));
 }
 
 /** Einen geprüften Entzugs-Nachweis ablegen (pro Datensatz nur den neuesten). */

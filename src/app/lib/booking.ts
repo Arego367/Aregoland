@@ -9,6 +9,7 @@ import type {
   BookingRequest,
   SlotStatus,
 } from "@/app/types";
+import { writeLocal } from "@/app/lib/local-store";
 
 const TEMPLATES_KEY = "aregoland_booking_templates";
 const REQUESTS_KEY = "aregoland_booking_requests";
@@ -22,7 +23,7 @@ export function loadTemplates(): BookingTemplate[] {
 }
 
 export function saveTemplates(templates: BookingTemplate[]): void {
-  localStorage.setItem(TEMPLATES_KEY, JSON.stringify(templates));
+  writeLocal(TEMPLATES_KEY, JSON.stringify(templates));
 }
 
 export function addTemplate(
@@ -143,7 +144,7 @@ export function loadRequests(): BookingRequest[] {
 }
 
 export function saveRequests(requests: BookingRequest[]): void {
-  localStorage.setItem(REQUESTS_KEY, JSON.stringify(requests));
+  writeLocal(REQUESTS_KEY, JSON.stringify(requests));
 }
 
 export function addRequest(

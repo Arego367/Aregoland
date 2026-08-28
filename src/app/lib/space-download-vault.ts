@@ -51,6 +51,7 @@
  */
 import { loadIdentity } from '@/app/auth/identity';
 import { storageFitBlocker } from '@/app/lib/storage-limit';
+import { writeLocal } from "@/app/lib/local-store";
 
 const DB_NAME = 'aregoland-space-download-vault';
 const DB_VERSION = 1;
@@ -204,11 +205,7 @@ function readKept(): KeptRow[] {
 
 function writeKept(rows: KeptRow[]): void {
   if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(KEPT_KEY, JSON.stringify(rows.slice(-KEPT_MAX)));
-  } catch {
-    /* Speicher gesperrt/voll — der Merker ist eine Zugabe, kein Muss. */
-  }
+  writeLocal(KEPT_KEY, JSON.stringify(rows.slice(-KEPT_MAX)));
 }
 
 /** Merken: dieser Eintrag lag hier vollständig. */

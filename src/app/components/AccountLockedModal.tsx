@@ -17,6 +17,7 @@ import LockEmergencyPanel, {
   LockEmergencyButton,
   LOCK_EMERGENCY_TITLE_ID,
 } from "./LockEmergencyPanel";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Aufsperren mit dem Entsperr-Geheimnis (Aufgabe 1070 Sub f; 585ah: Trigger neu
@@ -91,7 +92,7 @@ interface Props {
 export const SELF_LOCK_KEY = "aregoland_self_lock";
 
 export function setSelfLock(): void {
-  localStorage.setItem(SELF_LOCK_KEY, new Date().toISOString());
+  writeLocal(SELF_LOCK_KEY, new Date().toISOString());
 }
 
 export function clearSelfLock(): void {

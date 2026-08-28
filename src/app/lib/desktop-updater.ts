@@ -37,6 +37,7 @@
 
 import { isTauri } from './tauri-bridge';
 import { isNativeShell } from './native/bridge';
+import { writeLocal } from "@/app/lib/local-store";
 
 const AUTO_CHECK_KEY = 'aregoland_desktop_auto_check';
 const AUTO_INSTALL_KEY = 'aregoland_desktop_auto_install';
@@ -78,7 +79,7 @@ export function isAutoCheckEnabled(): boolean {
 }
 
 export function setAutoCheckEnabled(on: boolean): void {
-  localStorage.setItem(AUTO_CHECK_KEY, on ? 'true' : 'false');
+  writeLocal(AUTO_CHECK_KEY, on ? 'true' : 'false');
 }
 
 /** „Gefundene Updates vollautomatisch installieren" — Default aus. */
@@ -87,7 +88,7 @@ export function isAutoInstallEnabled(): boolean {
 }
 
 export function setAutoInstallEnabled(on: boolean): void {
-  localStorage.setItem(AUTO_INSTALL_KEY, on ? 'true' : 'false');
+  writeLocal(AUTO_INSTALL_KEY, on ? 'true' : 'false');
 }
 
 /** Version der installierten Hülle (z.B. "0.3.0"). null außerhalb von Tauri. */

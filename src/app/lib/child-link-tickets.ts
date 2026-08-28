@@ -44,6 +44,7 @@
 
 import { isChildLinkTicket } from "@/app/auth/identity";
 import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_tickets";
 
@@ -104,7 +105,7 @@ function readAll(): IssuedTicket[] {
 
 function writeAll(items: IssuedTicket[]): void {
   try {
-    if (items.length) localStorage.setItem(KEY, JSON.stringify(items));
+    if (items.length) writeLocal(KEY, JSON.stringify(items));
     else localStorage.removeItem(KEY);
   } catch { /* Speicher voll / nicht verfügbar */ }
 }

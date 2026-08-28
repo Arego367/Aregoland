@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from 'react';
 import { loadIdentity, getEudiHash, signDeviceConfirm } from '@/app/auth/identity';
+import { writeLocal } from "@/app/lib/local-store";
 
 const TRUST_KEY = 'aregoland_device_trusted';
 const EVENT = 'aregoland-device-trust-changed';
@@ -34,7 +35,7 @@ export function setDeviceTrust(trusted: boolean): void {
   try {
     const next = trusted ? 'true' : 'false';
     if (localStorage.getItem(TRUST_KEY) === next) return;
-    localStorage.setItem(TRUST_KEY, next);
+    writeLocal(TRUST_KEY, next);
     window.dispatchEvent(new Event(EVENT));
   } catch {
     /* localStorage nicht verfügbar — Gate fällt auf Default true zurück */

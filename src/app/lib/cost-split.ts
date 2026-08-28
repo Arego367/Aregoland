@@ -17,6 +17,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export interface CostParticipant {
   deviceId: string;
@@ -95,7 +96,7 @@ function readArr<T>(key: string): T[] {
 }
 
 function writeArr<T>(key: string, items: T[]): void {
-  try { localStorage.setItem(key, JSON.stringify(items.slice(-CAP))); } catch { /* Quota */ }
+  writeLocal(key, JSON.stringify(items.slice(-CAP)));
 }
 
 // ── Lesen ────────────────────────────────────────────────────────────────────
@@ -404,22 +405,23 @@ export function announceCostItem(kind: CostItemKind, item: Expense | Settlement 
 export interface PendingCostItem { kind: CostItemKind; item: Expense | Settlement; }
 
 export function loadCostPending(roomId: string): PendingCostItem[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<PendingCostItem>(PENDING_PREFIX + roomId);
 }
 
-function writeCostPending(roomId: string, items: PendingCostItem[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listCostPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement): boolean {
   const rest = loadCostPending(roomId).filter((p) => p.item.id !== item.id);
-  writeCostPending(roomId, [...rest, { kind, item }]);
+  return writeCostPending(roomId, [...rest, { kind, item }]);
 }
 
 export function removeCostPending(roomId: string, itemId: string): void {
@@ -427,14 +429,7 @@ export function removeCostPending(roomId: string, itemId: string): void {
 }
 
 export function listCostPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

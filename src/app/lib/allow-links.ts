@@ -21,6 +21,7 @@
  */
 
 import { isChildLocked, CHILD_ALLOW_LINKS_KEY } from "@/app/lib/child-lock";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Selbst-Wert (der Nutzer schaltet selbst). "1" = an, fehlt = aus (Default). */
 export const SELF_ALLOW_LINKS_KEY = "aregoland_allow_links";
@@ -80,7 +81,7 @@ export function isLinksLockedByGuardian(): boolean {
 /** Selbst-Wert lokal schreiben + Event feuern (KEIN Geräteabgleich — den macht allow-links-sync). */
 export function writeSelfLinks(on: boolean): void {
   try {
-    if (on) localStorage.setItem(SELF_ALLOW_LINKS_KEY, "1");
+    if (on) writeLocal(SELF_ALLOW_LINKS_KEY, "1");
     else localStorage.removeItem(SELF_ALLOW_LINKS_KEY);
   } catch {
     return;

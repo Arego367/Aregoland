@@ -41,6 +41,7 @@
  * die Geräte-Identität — keine Fremd-Abhängigkeit. Nichts davon liegt am Server.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const SEAL_KEY_STORAGE = "aregoland_device_seal_key";
 
 interface DeviceSealKeyRecord {
@@ -79,12 +80,7 @@ export async function ensureDeviceSealKey(): Promise<DeviceSealKeyRecord> {
     privateKeyJwk,
     createdAt: new Date().toISOString(),
   };
-  try {
-    localStorage.setItem(SEAL_KEY_STORAGE, JSON.stringify(record));
-  } catch {
-    /* Speicher voll/gesperrt — der Schlüssel gilt für diesen Lauf, beim nächsten
-       Start entsteht ein neuer. Besser als gar kein Koppeln. */
-  }
+  writeLocal(SEAL_KEY_STORAGE, JSON.stringify(record));
   return record;
 }
 

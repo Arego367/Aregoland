@@ -44,6 +44,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { adoptRosterAlIdsIntoContacts } from '@/app/lib/space-roster-contact-al-id';
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
  * `CLOCK_SKEW_TOLERANCE_MS` in `spaces-domain.ts`. */
@@ -139,7 +140,7 @@ function applyAlId(spaceId: string, deviceId: string, alId: string, alIdAtIso: s
   nextMembers[mIdx] = { ...current, alId, alIdAt: clamped };
   const next = spaces.slice();
   next[idx] = { ...next[idx], members: nextMembers };
-  localStorage.setItem(SPACES_KEY, JSON.stringify(next));
+  if (!writeLocal(SPACES_KEY, JSON.stringify(next))) return false; // 1445: nicht abgelegt = nicht übernommen
   notifySpacesChanged();
   return true;
 }

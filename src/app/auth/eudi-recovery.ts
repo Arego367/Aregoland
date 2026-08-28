@@ -48,6 +48,7 @@ import {
   normalizeReadableSecret,
   isReadableSecret,
 } from "@/app/auth/readable-secret";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Der Nachweis ─────────────────────────────────────────────────────────────
 
@@ -155,8 +156,8 @@ export function setLocalEudiProof(proof: EudiProof): void {
   const value = (proof.value ?? "").trim();
   if (!value) return;
   try {
-    localStorage.setItem(PROOF_VALUE_KEY, value);
-    localStorage.setItem(PROOF_SOURCE_KEY, proof.source);
+    writeLocal(PROOF_VALUE_KEY, value);
+    writeLocal(PROOF_SOURCE_KEY, proof.source);
   } catch { /* Quota — der Nachweis ist dann nur diese Sitzung lang sichtbar */ }
 }
 

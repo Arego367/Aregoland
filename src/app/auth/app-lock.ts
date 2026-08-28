@@ -25,6 +25,7 @@
  */
 
 import { isWebAuthnAvailable } from "./crypto";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_app_lock";
 const PIN_ITERATIONS = 200_000;
@@ -47,8 +48,18 @@ function readState(): AppLockState | null {
   }
 }
 
-function writeState(state: AppLockState): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+/**
+ * Den Sperr-Zustand ablegen. `false` = der Speicher hat es nicht angenommen
+ * (1445).
+ *
+ * Der Rückgabewert darf hier nirgends unter den Tisch fallen. Ein grünes „PIN
+ * gesetzt" für eine Sperre, die nirgends liegt, hieße: beim nächsten Start
+ * steht die App offen (**P16**, **S16**). Umgekehrt gilt beim ABSCHALTEN die
+ * sichere Richtung — ging es nicht, bleibt die Sperre, und der Schalter bleibt
+ * stehen, statt eine Freiheit anzuzeigen, die es nicht gibt.
+ */
+function writeState(state: AppLockState): boolean {
+  return writeLocal(STORAGE_KEY, JSON.stringify(state));
 }
 
 function clearState(): void {
@@ -179,18 +190,21 @@ export async function enablePin(pin: string): Promise<void> {
     hashB64: bytesToBase64(hash),
     iters: PIN_ITERATIONS,
   };
-  writeState(current);
+  // 1445: Nicht abgelegt = keine Sperre. Die Oberfläche fängt den Fehler und
+  // zeigt „PIN konnte nicht gespeichert werden" (`AppLockTab.tsx`).
+  if (!writeState(current)) throw new Error("app_lock_storage_full");
 }
 
-export function disablePin(): void {
+/** `false` = die Sperre steht noch (Speicher voll/gesperrt) — 1445. */
+export function disablePin(): boolean {
   const s = readState();
-  if (!s) return;
+  if (!s) return true;
   delete s.pin;
   if (!s.pin && !s.biometric) {
     clearState();
-  } else {
-    writeState(s);
+    return true;
   }
+  return writeState(s);
 }
 
 export async function verifyPin(pin: string): Promise<boolean> {
@@ -255,18 +269,19 @@ export async function enableBiometric(opts: {
 
   const current = readState() ?? {};
   current.biometric = { credentialIdB64: bufferToBase64Url(cred.rawId) };
-  writeState(current);
+  if (!writeState(current)) throw new Error("app_lock_storage_full");
 }
 
-export function disableBiometric(): void {
+/** `false` = die Sperre steht noch (Speicher voll/gesperrt) — 1445. */
+export function disableBiometric(): boolean {
   const s = readState();
-  if (!s) return;
+  if (!s) return true;
   delete s.biometric;
   if (!s.pin && !s.biometric) {
     clearState();
-  } else {
-    writeState(s);
+    return true;
   }
+  return writeState(s);
 }
 
 export async function verifyBiometric(): Promise<boolean> {
@@ -346,5 +361,5 @@ export function getAutoLockSettings(): AutoLockSettings {
 }
 
 export function setAutoLockSettings(next: AutoLockSettings): void {
-  localStorage.setItem(AUTO_LOCK_KEY, JSON.stringify(next));
+  writeLocal(AUTO_LOCK_KEY, JSON.stringify(next));
 }

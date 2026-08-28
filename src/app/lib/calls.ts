@@ -1,6 +1,7 @@
 /** Anrufhistorie — lokaler Speicher, kein Server (siehe 33.1) */
 
 import { loadHistory, saveHistory, isPersistableRoom, type StoredMessage } from '@/app/lib/chats';
+import { writeLocal } from "@/app/lib/local-store";
 
 const CALL_LOG_KEY = 'aregoland_call_log';
 
@@ -43,13 +44,10 @@ function stripAvatar({ contactAvatar: _drop, ...rest }: CallLogEntry): CallLogEn
  * lieber kürzen als die App crashen lassen (Forgejo #29).
  */
 function persistCallLog(log: CallLogEntry[]): void {
-  try {
-    localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log));
-  } catch {
-    try {
-      localStorage.setItem(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)));
-    } catch { /* Storage voll/blockiert — Anruf nicht protokolliert */ }
-  }
+  // 1445: Der ehrliche Schreibweg wirft nicht mehr, er MELDET — das Kürzen
+  // hängt jetzt am Rückgabewert statt an einem `catch`.
+  if (writeLocal(CALL_LOG_KEY, JSON.stringify(log))) return;
+  writeLocal(CALL_LOG_KEY, JSON.stringify(log.slice(0, 100)));
 }
 
 export function saveCallLogEntry(entry: CallLogEntry): void {
@@ -134,7 +132,7 @@ export function getCallsSeenAt(contactId: string): number {
 export function markMissedCallsSeen(contactId: string): void {
   const all = loadCallsSeen();
   all[contactId] = Date.now();
-  try { localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all)); } catch { /* Quota */ }
+  writeLocal(CALLS_SEEN_KEY, JSON.stringify(all));
 }
 
 /** Entfernt den Seen-Timestamp eines Kontakts (Aufgabe 1299: Cleanup beim Kontakt-Entfernen). */
@@ -142,5 +140,5 @@ export function clearCallsSeenFor(contactId: string): void {
   const all = loadCallsSeen();
   if (!(contactId in all)) return;
   delete all[contactId];
-  try { localStorage.setItem(CALLS_SEEN_KEY, JSON.stringify(all)); } catch { /* Quota */ }
+  writeLocal(CALLS_SEEN_KEY, JSON.stringify(all));
 }

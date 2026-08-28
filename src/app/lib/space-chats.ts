@@ -52,6 +52,7 @@ import {
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
+import { writeLocal } from "@/app/lib/local-store";
 
 export interface SpaceChatMessage {
   id: string;
@@ -230,12 +231,13 @@ function writeLargestFittingChannel(
   let kept = 0;
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
-    try {
-      all[channelId] = capped.slice(-mid);
-      localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
+    all[channelId] = capped.slice(-mid);
+    // 1445: Der ehrliche Schreibweg wirft nicht, er MELDET — die Suche hängt
+    // jetzt am Rückgabewert. Am Verfahren ändert das nichts.
+    if (writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) {
       kept = mid;
       lo = mid + 1;
-    } catch {
+    } else {
       hi = mid - 1;
     }
   }
@@ -348,13 +350,11 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   msgs.push(stored);
   const capped = msgs.slice(-500);
   all[channelId] = capped;
-  try {
-    localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
+  if (writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) {
     dispatchSpaceChatsChanged(channelId);
     return true;
-  } catch {
-    /* Kontingent voll — stufenweise kürzen, siehe unten. */
   }
+  // Kontingent voll — stufenweise kürzen, siehe unten.
 
   // Lieber die ältesten Nachrichten des Kanals verlieren als den ganzen
   // Verlauf einfrieren: ohne das Kürzen käme ab jetzt KEINE Nachricht mehr in
@@ -397,15 +397,7 @@ export function attachSpaceChatMedia(channelId: string, msgId: string, mediaId: 
   const idx = msgs.findIndex(m => m.id === msgId);
   if (idx < 0) return false;
   msgs[idx] = { ...msgs[idx], mediaId };
-  try {
-    localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
-  } catch {
-    // Der Verweis ist ein paar Dutzend Zeichen; passt der nicht mehr, ist der
-    // Speicher ohnehin am Ende und `saveSpaceChatMessage` meldet das laut. Die
-    // Bytes liegen trotzdem im Medien-Speicher — beim nächsten Anlauf zeigt der
-    // Verlauf wieder auf sie.
-    return false;
-  }
+  if (!writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) return false;
   dispatchSpaceChatsChanged(channelId);
   return true;
 }
@@ -1043,13 +1035,9 @@ function readPendingDecrypt(): Record<string, BufferedMessage[]> {
 
 /** `false` heißt: nicht geschrieben (voller Speicher / Quota) — nicht mehr still. */
 function writePendingDecrypt(all: Record<string, BufferedMessage[]>): boolean {
-  try {
-    localStorage.setItem(PENDING_DECRYPT_KEY, JSON.stringify(all));
-    return true;
-  } catch (err) {
-    console.warn("[space-chat] writing pending-decrypt buffer failed", err);
-    return false;
-  }
+  const ok = writeLocal(PENDING_DECRYPT_KEY, JSON.stringify(all));
+  if (!ok) console.warn("[space-chat] writing pending-decrypt buffer failed");
+  return ok;
 }
 
 export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {

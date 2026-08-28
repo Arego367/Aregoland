@@ -1,3 +1,5 @@
+import { writeLocal } from "@/app/lib/local-store";
+
 // Aufgabe 405d: App-weites Hintergrundbild — der Nutzer setzt ein eigenes Bild
 // als App-Hintergrund. BEWUSST getrennt vom teilbaren Theme (theme.ts):
 //
@@ -45,7 +47,7 @@ export function loadBackgroundSettings(): BackgroundSettings {
 }
 
 export function saveBackgroundSettings(settings: BackgroundSettings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
 }
 
 // ── IndexedDB: das Bild als Daten-URL, lokal pro Gerät ──────────────────────

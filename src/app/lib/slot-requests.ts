@@ -7,6 +7,7 @@
  */
 
 import type { SlotCandidate } from "@/app/lib/p2p-manager";
+import { writeLocal } from "@/app/lib/local-store";
 
 const REQUESTS_KEY = "aregoland_calendar_slot_requests";
 const OUTBOX_KEY = "aregoland_calendar_slot_outbox";
@@ -74,7 +75,7 @@ export function loadSlotRequests(): ReceivedSlotRequest[] {
 }
 
 export function saveSlotRequests(items: ReceivedSlotRequest[]) {
-  localStorage.setItem(REQUESTS_KEY, JSON.stringify(items));
+  writeLocal(REQUESTS_KEY, JSON.stringify(items));
   notifyChange();
 }
 
@@ -130,7 +131,7 @@ export function loadSlotOutbox(): OutboxSlotRequest[] {
 }
 
 export function saveSlotOutbox(items: OutboxSlotRequest[]) {
-  localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
+  writeLocal(OUTBOX_KEY, JSON.stringify(items));
   notifyChange();
 }
 
@@ -191,7 +192,7 @@ export function loadCalendarPriorities(): string[] {
 }
 
 export function saveCalendarPriorities(order: string[]) {
-  localStorage.setItem(PRIORITIES_KEY, JSON.stringify(order));
+  writeLocal(PRIORITIES_KEY, JSON.stringify(order));
   notifyChange();
 }
 

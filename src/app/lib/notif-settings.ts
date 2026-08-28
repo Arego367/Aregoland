@@ -19,6 +19,7 @@
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
 import { isDeviceLocked } from "@/app/auth/device-lock";
 import { isChildAccount } from "@/app/lib/child-lock";
+import { writeLocal } from "@/app/lib/local-store";
 
 export interface NotifSettings {
   /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
@@ -126,7 +127,7 @@ export function loadNotifSettings(): NotifSettings {
 
 export function saveNotifSettings(settings: NotifSettings): void {
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(NOTIF_SETTINGS_KEY, JSON.stringify(settings));
+    writeLocal(NOTIF_SETTINGS_KEY, JSON.stringify(settings));
   }
   syncNotifSettingsToBackground();
 }

@@ -1,6 +1,7 @@
 /** Reiter-System für Menschen-Liste — Filter + Sortier-Modus pro Reiter, mit localStorage-Persistenz. */
 
 import type { MenschenEntry, MenschenKind } from "@/app/lib/menschen";
+import { writeLocal } from "@/app/lib/local-store";
 
 export type MenschenSortMode = "activity" | "calls" | "az" | "za";
 
@@ -89,7 +90,7 @@ function validSortMode(v: unknown): MenschenSortMode {
 }
 
 export function saveTabs(tabs: MenschenTab[]): void {
-  try { localStorage.setItem(TABS_KEY, JSON.stringify(tabs)); } catch { /* ignorieren */ }
+  writeLocal(TABS_KEY, JSON.stringify(tabs));
 }
 
 export function loadActiveTabId(): string {
@@ -97,7 +98,7 @@ export function loadActiveTabId(): string {
 }
 
 export function saveActiveTabId(id: string): void {
-  try { localStorage.setItem(ACTIVE_TAB_KEY, id); } catch { /* ignorieren */ }
+  writeLocal(ACTIVE_TAB_KEY, id);
 }
 
 export function newUserTab(label: string): MenschenTab {

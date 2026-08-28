@@ -40,6 +40,7 @@
  */
 
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_pending";
 
@@ -101,22 +102,18 @@ function emitChanged(): void {
 }
 
 function readAll(): PendingChildLink[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<PendingChildLink>(KEY);
 }
 
-function writeAll(items: PendingChildLink[]): void {
-  try {
-    if (items.length) localStorage.setItem(KEY, JSON.stringify(items));
-    else localStorage.removeItem(KEY);
-  } catch { /* Speicher voll / nicht verfügbar */ }
+/**
+ * 1445: `false` = die Bitte liegt nicht dauerhaft da. Sie bleibt trotzdem
+ * sichtbar und wird weiter zugestellt — das Nachhol-Brett (`local-store.ts`)
+ * hält den abgelehnten Stand diese Sitzung über, `readAll` liest ihn.
+ */
+function writeAll(items: PendingChildLink[]): boolean {
+  const ok = writeLocalList(KEY, items);
   emitChanged();
+  return ok;
 }
 
 /** Ist die Unterschrift zu alt, um sie noch einzureichen? */
@@ -134,9 +131,12 @@ export function loadPendingChildLinks(): PendingChildLink[] {
   return readAll();
 }
 
-/** Legt eine frisch unterschriebene Bitte ab (ersetzt eine ältere an denselben Verwalter). */
-export function savePendingChildLink(entry: PendingChildLink): void {
-  writeAll([...readAll().filter((e) => e.parentId !== entry.parentId), entry]);
+/**
+ * Legt eine frisch unterschriebene Bitte ab (ersetzt eine ältere an denselben
+ * Verwalter). `false` = nicht dauerhaft abgelegt (1445).
+ */
+export function savePendingChildLink(entry: PendingChildLink): boolean {
+  return writeAll([...readAll().filter((e) => e.parentId !== entry.parentId), entry]);
 }
 
 /**

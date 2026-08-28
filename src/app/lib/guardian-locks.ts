@@ -40,6 +40,7 @@ import {
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { loadFsk } from "@/app/auth/fsk";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker-Topf: welcher Verwalter hat welche Kategorie gesetzt. */
 export const GUARDIAN_LOCKS_KEY = "aregoland_guardian_locks";
@@ -99,7 +100,7 @@ export function recordGuardianLock(kategorie: string, guardianId?: string): void
   try {
     const store = loadStore();
     store[kategorie] = { guardianId: guardianId ?? "", at: new Date().toISOString() };
-    localStorage.setItem(GUARDIAN_LOCKS_KEY, JSON.stringify(store));
+    writeLocal(GUARDIAN_LOCKS_KEY, JSON.stringify(store));
   } catch {
     return;
   }

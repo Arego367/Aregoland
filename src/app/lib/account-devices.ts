@@ -36,6 +36,7 @@ import {
 } from "@/app/lib/device-profile";
 import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { deletePeerDeviceNames } from "@/app/lib/peer-device-names";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -103,7 +104,7 @@ function loadRoster(): RosterMap {
 }
 
 function saveRoster(map: RosterMap): void {
-  try { localStorage.setItem(ROSTER_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(ROSTER_KEY, JSON.stringify(map));
 }
 
 /** Die volle Konto-Geräte-Liste (alle eigenen Geräte). */
@@ -119,12 +120,12 @@ export function getAccountRoster(): AccountDevice[] {
  */
 export function getShareUpdatedAt(): string {
   let ts = localStorage.getItem(SHARE_AT_KEY);
-  if (!ts) { ts = nowIso(); try { localStorage.setItem(SHARE_AT_KEY, ts); } catch { /* Quota */ } }
+  if (!ts) { ts = nowIso(); try { writeLocal(SHARE_AT_KEY, ts); } catch { /* Quota */ } }
   return ts;
 }
 
 function bumpShareUpdatedAt(): void {
-  try { localStorage.setItem(SHARE_AT_KEY, nowIso()); } catch { /* Quota */ }
+  writeLocal(SHARE_AT_KEY, nowIso());
 }
 
 /** Meldet eine Listen-Änderung (hebt den Teilen-Versionsstempel + feuert das Event). */
@@ -145,7 +146,7 @@ export function getOwnDeviceProfile(): DeviceProfile {
 }
 
 function saveOwnDeviceProfile(profile: DeviceProfile): void {
-  try { localStorage.setItem(OWN_PROFILE_KEY, JSON.stringify(profile)); } catch { /* Quota */ }
+  writeLocal(OWN_PROFILE_KEY, JSON.stringify(profile));
 }
 
 /** Die Namen aller ANDEREN bekannten Konto-Geräte — Grundlage fürs Durchnummerieren. */

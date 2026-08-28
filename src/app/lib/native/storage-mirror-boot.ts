@@ -120,12 +120,11 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     // schiefgehen, ist der Konto-Anker schon da (alles andere heilt der Sync).
     entries.sort(([a], [b]) => (a === IDENTITY_KEY ? -1 : b === IDENTITY_KEY ? 1 : 0));
     for (const [key, value] of entries) {
-      try {
-        localStorage.setItem(key, value);
-      } catch {
-        // Quota beim Zurückspielen — Identität zuerst wäre schöner, aber der
-        // Spiegel ist ≤ dem, was vorher im selben Topf lag; praktisch kein Fall.
-      }
+      // 1445: Der ehrliche Schreibweg wirft nicht mehr — ein abgelehnter
+      // Eintrag muss die Rückholung darum SELBST als gescheitert melden. Sonst
+      // sähe eine halbe Rückholung wie eine ganze aus, und der Spiegel würde
+      // beim nächsten Abzug mit dem Bruchstück überschrieben.
+      if (!writeLocal(key, value)) window.__aregolandRestoreFailed = true;
     }
   } catch {
     // Rückholung gescheitert (IPC/Lese-Fehler): Spiegel diese Sitzung nicht
@@ -153,6 +152,7 @@ import {
   openExistingDb,
   type MirroredDbSpec,
 } from "./idb-mirror";
+import { writeLocal } from "@/app/lib/local-store";
 
 async function dbNeedsRestore(spec: MirroredDbSpec): Promise<boolean> {
   const db = await openExistingDb(spec.db);

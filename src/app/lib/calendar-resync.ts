@@ -45,6 +45,7 @@ import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calen
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
@@ -353,7 +354,7 @@ export interface CalendarResyncOrder {
 export function noteCalendarResync(transportRoomId: string, requestId: string): void {
   if (!transportRoomId || !requestId) return;
   try {
-    localStorage.setItem(
+    writeLocal(
       RESYNC_PREFIX + transportRoomId,
       JSON.stringify({ requestId, createdAt: Date.now() } satisfies CalendarResyncOrder),
     );

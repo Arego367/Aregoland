@@ -25,6 +25,7 @@
  */
 
 import { registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
 const STORAGE_KEY = "aregoland_guardian_anchors";
@@ -54,7 +55,7 @@ function loadAnchors(): GuardianAnchor[] {
 }
 
 function saveAnchors(list: GuardianAnchor[]): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+  writeLocal(STORAGE_KEY, JSON.stringify(list));
 }
 
 function notifyChanged(): void {

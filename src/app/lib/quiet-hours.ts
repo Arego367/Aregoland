@@ -20,6 +20,7 @@
  */
 import { nativeSetQuietHours } from "@/app/lib/native/bridge";
 import { isChildSelfDetermined } from "@/app/lib/child-lock";
+import { writeLocal } from "@/app/lib/local-store";
 
 export interface QuietWindow {
   id: string;
@@ -90,14 +91,14 @@ export function loadGuardianQuietHours(): QuietHoursSettings {
 
 export function saveQuietHours(settings: QuietHoursSettings): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(QUIET_HOURS_KEY, JSON.stringify(settings));
+  writeLocal(QUIET_HOURS_KEY, JSON.stringify(settings));
   notifyChanged();
 }
 
 /** Vom Verwalter-Kanal aufgerufen (applyGuardianSetting). */
 export function saveGuardianQuietHours(settings: QuietHoursSettings): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(QUIET_HOURS_GUARDIAN_KEY, JSON.stringify(settings));
+  writeLocal(QUIET_HOURS_GUARDIAN_KEY, JSON.stringify(settings));
   notifyChanged();
 }
 

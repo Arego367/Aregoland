@@ -39,6 +39,7 @@
  *   aregoland_last_contact_locked  = Zeitstempel (ISO) — die eskalierte Tage-Sperre ist eingerastet
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = "aregoland_security_lock";
 const LAST_CONTACT_KEY = "aregoland_last_contact";
 const LAST_CONTACT_LATCH_KEY = "aregoland_last_contact_locked";
@@ -100,7 +101,7 @@ export function getSecurityLockSettings(): SecurityLockSettings {
 }
 
 export function setSecurityLockSettings(next: SecurityLockSettings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  writeLocal(STORAGE_KEY, JSON.stringify(next));
   // Beim Einschalten von Schalter 2 sofort einen Kontakt-Stempel setzen, falls
   // noch keiner existiert — sonst würde „seit Anbeginn kein Kontakt" die App
   // augenblicklich sperren (Abwesenheit eines Bezugspunkts ist KEIN Verlust).
@@ -149,11 +150,7 @@ export function recordContact(): void {
   const now = Date.now();
   if (now - lastStampAt < 2000) return;
   lastStampAt = now;
-  try {
-    localStorage.setItem(LAST_CONTACT_KEY, String(now));
-  } catch {
-    // Quota o.ä. — der Stempel ist best-effort.
-  }
+  writeLocal(LAST_CONTACT_KEY, String(now));
   try {
     window.dispatchEvent(new CustomEvent(SECURITY_CONTACT_EVENT));
   } catch {
@@ -213,7 +210,7 @@ export function isLastContactLatched(): boolean {
 export function latchLastContactLock(): void {
   try {
     if (localStorage.getItem(LAST_CONTACT_LATCH_KEY) === null) {
-      localStorage.setItem(LAST_CONTACT_LATCH_KEY, new Date().toISOString());
+      writeLocal(LAST_CONTACT_LATCH_KEY, new Date().toISOString());
     }
   } catch {
     // Quota o.ä. — dann bleibt es beim reinen Zustands-Vergleich.
@@ -246,11 +243,7 @@ export function clearLastContactLatch(): void {
  */
 export function unlockLastContactByEudi(): void {
   clearLastContactLatch();
-  try {
-    localStorage.setItem(LAST_CONTACT_KEY, String(Date.now()));
-  } catch {
-    // Quota o.ä. — best effort, das Gate wertet gleich ohnehin neu aus.
-  }
+  writeLocal(LAST_CONTACT_KEY, String(Date.now()));
   try {
     window.dispatchEvent(new CustomEvent(SECURITY_LOCK_CHANGED_EVENT));
   } catch {

@@ -16,6 +16,7 @@
  * zweites Gerät desselben Menschen zeigt sie ebenfalls einmal.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 export type ForcedAlIdNotice = {
   /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). Fehlt bei `assigned` — dort wurde nichts getroffen. */
   word?: string;
@@ -62,7 +63,7 @@ const read = (): ForcedAlIdNotice | null => {
 
 const write = (notice: ForcedAlIdNotice | null): void => {
   try {
-    if (notice) localStorage.setItem(AL_ID_FORCED_KEY, JSON.stringify(notice));
+    if (notice) writeLocal(AL_ID_FORCED_KEY, JSON.stringify(notice));
     else localStorage.removeItem(AL_ID_FORCED_KEY);
   } catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
 };
@@ -155,7 +156,7 @@ const readSpaces = (): Record<string, ForcedSpaceAlIdNotice> => {
 };
 
 const writeSpaces = (alle: Record<string, ForcedSpaceAlIdNotice>): void => {
-  try { localStorage.setItem(SPACE_AL_ID_FORCED_KEY, JSON.stringify(alle)); }
+  try { writeLocal(SPACE_AL_ID_FORCED_KEY, JSON.stringify(alle)); }
   catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
 };
 

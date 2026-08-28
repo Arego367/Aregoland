@@ -63,6 +63,7 @@ import {
 } from "@/app/lib/nest/nest-byte-store";
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
+import { writeLocal } from "@/app/lib/local-store";
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -700,7 +701,7 @@ class NestByteTransport {
   }
 
   setEndpoints(endpoints: NestDeviceEndpoint[]): void {
-    try { localStorage.setItem(ENDPOINTS_KEY, JSON.stringify(endpoints)); } catch { /* Quota */ }
+    writeLocal(ENDPOINTS_KEY, JSON.stringify(endpoints));
   }
 
   /** Bindet die Geräte-ID an eine Endpunkt-Adresse (nach GET /nest/settings).
@@ -1083,7 +1084,7 @@ class NestByteTransport {
     try {
       const all = JSON.parse(localStorage.getItem(CONFIRMED_KEY) ?? "{}");
       all[area] = { count, at: new Date().toISOString() };
-      localStorage.setItem(CONFIRMED_KEY, JSON.stringify(all));
+      writeLocal(CONFIRMED_KEY, JSON.stringify(all));
     } catch { /* best-effort */ }
   }
 }

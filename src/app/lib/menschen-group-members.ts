@@ -32,6 +32,7 @@ import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
@@ -127,7 +128,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota */ }
+  writeLocal(key, JSON.stringify(value));
 }
 
 function dispatchChanged(groupId: string | null): void {

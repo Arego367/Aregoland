@@ -7,6 +7,7 @@ import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -62,7 +63,7 @@ export function savePersistedChat(chat: PersistedChat): void {
   } else {
     all.unshift(chat);
   }
-  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  writeLocal(CHATS_KEY, JSON.stringify(all));
 }
 
 /**
@@ -88,7 +89,7 @@ export function updateChatLastMessage(id: string, text: string): void {
   };
   all.splice(idx, 1);
   all.unshift(updated);
-  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  writeLocal(CHATS_KEY, JSON.stringify(all));
   notifyChatsChanged();
 }
 
@@ -114,7 +115,7 @@ export function applyMirroredChatPreview(roomId: string, text: string): void {
   };
   all.splice(idx, 1);
   all.unshift(updated);
-  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  writeLocal(CHATS_KEY, JSON.stringify(all));
   notifyChatsChanged();
 }
 
@@ -124,7 +125,7 @@ export function incrementChatUnread(id: string): void {
   const idx = all.findIndex((c) => c.id === id);
   if (idx < 0) return;
   all[idx] = { ...all[idx], unreadCount: all[idx].unreadCount + 1 };
-  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  writeLocal(CHATS_KEY, JSON.stringify(all));
   notifyChatsChanged();
 }
 
@@ -134,7 +135,7 @@ export function clearChatUnread(id: string): void {
   const idx = all.findIndex((c) => c.id === id);
   if (idx < 0 || all[idx].unreadCount === 0) return;
   all[idx] = { ...all[idx], unreadCount: 0 };
-  localStorage.setItem(CHATS_KEY, JSON.stringify(all));
+  writeLocal(CHATS_KEY, JSON.stringify(all));
   notifyChatsChanged();
 }
 
@@ -282,11 +283,12 @@ function writeLargestFittingHistory(key: string, capped: StoredMessage[]): numbe
   let kept = 0;
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
-    try {
-      localStorage.setItem(key, JSON.stringify(capped.slice(-mid)));
+    // 1445: Der ehrliche Schreibweg wirft nicht, er MELDET — die Suche hängt
+    // jetzt am Rückgabewert. Am Verfahren ändert das nichts.
+    if (writeLocal(key, JSON.stringify(capped.slice(-mid)))) {
       kept = mid;
       lo = mid + 1;
-    } catch {
+    } else {
       hi = mid - 1;
     }
   }
@@ -342,14 +344,12 @@ export function saveHistory(roomId: string, messages: StoredMessage[]): void {
 
   const key = HISTORY_PREFIX + roomId;
   const capped = messages.slice(-MAX_MESSAGES);
-  try {
-    localStorage.setItem(key, JSON.stringify(capped));
+  if (writeLocal(key, JSON.stringify(capped))) {
     // Es passt wieder — ein früherer Engpass ist damit vorbei.
     clearChatStorageState(roomId);
     return;
-  } catch {
-    /* Kontingent voll — stufenweise kürzen, siehe unten. */
   }
+  // Kontingent voll — stufenweise kürzen, siehe unten.
 
   // Lieber die ältesten Nachrichten verlieren als den ganzen Raum: ohne das
   // Kürzen käme auch die GERADE eingetroffene Nachricht nie an.
@@ -494,7 +494,7 @@ export function savePendingMessage(
     entry.relatedTaskTitle = discussion.relatedTaskTitle;
   }
   all.push(entry);
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(all));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(all));
 }
 
 /**
@@ -510,7 +510,7 @@ export function bumpPendingMessageAttempts(roomId: string, msgId: string): numbe
     next = (p.attempts ?? 0) + 1;
     return { ...p, attempts: next };
   });
-  if (next > 0) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
   return next;
 }
 
@@ -526,7 +526,7 @@ export function updatePendingMessageText(roomId: string, msgId: string, newText:
     changed = true;
     return { ...p, text: newText };
   });
-  if (changed) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (changed) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
 }
 
 /** Entfernt zugestellte Nachrichten aus der Pending-Queue */
@@ -534,7 +534,7 @@ export function removePendingMessages(roomId: string, deliveredIds: string[]): v
   const idSet = new Set(deliveredIds);
   const remaining = loadPendingMessages(roomId).filter((p) => !idSet.has(p.msgId));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 /**
@@ -629,7 +629,7 @@ export function moveGroupChatLocal(from: string, to: string): number {
     let touched = false;
     const next = queue.map((m) => (m?.groupId === from ? (touched = true, { ...m, groupId: to }) : m));
     if (!touched) continue;
-    localStorage.setItem(key, JSON.stringify(next));
+    writeLocal(key, JSON.stringify(next));
     moved++;
   }
 
@@ -857,7 +857,7 @@ const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
 /** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
 export function savePendingChatClear(roomId: string): void {
   if (!roomId.includes(':')) return;  // nur 1:1; Gruppen-Clear läuft anders
-  localStorage.setItem(PENDING_CLEAR_PREFIX + roomId, '1');
+  writeLocal(PENDING_CLEAR_PREFIX + roomId, '1');
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
@@ -925,13 +925,13 @@ export function getContactStatus(deviceId: string): ContactStatus | null {
 export function setContactStatus(deviceId: string, status: ContactStatus): void {
   const all = loadContactStatuses();
   all[deviceId] = status;
-  localStorage.setItem(STATUS_KEY, JSON.stringify(all));
+  writeLocal(STATUS_KEY, JSON.stringify(all));
 }
 
 export function deleteContactStatus(deviceId: string): void {
   const all = loadContactStatuses();
   delete all[deviceId];
-  localStorage.setItem(STATUS_KEY, JSON.stringify(all));
+  writeLocal(STATUS_KEY, JSON.stringify(all));
 }
 
 /** Entfernt einen einzelnen Chat aus der persistierten Chat-Liste */
@@ -939,7 +939,7 @@ export function removePersistedChat(chatId: string): void {
   const all = loadPersistedChats();
   const filtered = all.filter((c) => c.id !== chatId);
   if (filtered.length === all.length) return;
-  localStorage.setItem(CHATS_KEY, JSON.stringify(filtered));
+  writeLocal(CHATS_KEY, JSON.stringify(filtered));
   // Ohne dieses Ereignis bliebe die entfernte Karte in jeder offenen Liste
   // stehen, bis irgendetwas anderes sie neu aufbaut — im Kreis (11.26) und beim
   // Abgleich von einem Zweitgerät ist das der Normalfall, nicht die Ausnahme.

@@ -14,6 +14,7 @@
  */
 
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Die zwei festen Kreise (weitere Kategorie-Werte der Menschen-Reiter bleiben daneben gültig). */
 export type CircleId = "family" | "friends";
@@ -43,7 +44,7 @@ function readMap(): Record<string, string[]> {
 }
 
 function writeMap(map: Record<string, string[]>): void {
-  try { localStorage.setItem(CATEGORIES_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(CATEGORIES_KEY, JSON.stringify(map));
 }
 
 function readStamps(): Record<string, string> {
@@ -56,7 +57,7 @@ function readStamps(): Record<string, string> {
 }
 
 function writeStamps(stamps: Record<string, string>): void {
-  try { localStorage.setItem(CATEGORIES_AT_KEY, JSON.stringify(stamps)); } catch { /* Quota */ }
+  writeLocal(CATEGORIES_AT_KEY, JSON.stringify(stamps));
 }
 
 function notify(): void {

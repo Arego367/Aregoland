@@ -35,6 +35,7 @@ import {
   requestMediaPermissions,
   type MediaAccessMode,
 } from '@/app/lib/native/photo-backup-bridge';
+import { writeLocal } from "@/app/lib/local-store";
 
 export interface MediaPermissionOutcome {
   granted: boolean;
@@ -73,7 +74,7 @@ export function getLastMediaAccessMode(): MediaAccessMode | null {
 function rememberMode(mode: MediaAccessMode | null): void {
   if (typeof localStorage !== 'undefined') {
     try {
-      if (mode) localStorage.setItem(LAST_MODE_KEY, mode);
+      if (mode) writeLocal(LAST_MODE_KEY, mode);
       else localStorage.removeItem(LAST_MODE_KEY);
     } catch { /* Quota — der Merker ist nicht die Wahrheit, nur ihr Echo */ }
   }

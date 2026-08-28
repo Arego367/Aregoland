@@ -23,6 +23,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -52,7 +53,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 function safeWrite(key: string, list: unknown): void {
-  localStorage.setItem(key, JSON.stringify(list));
+  writeLocal(key, JSON.stringify(list));
 }
 
 // ── UI-Reaktivitäts-Events (gleiche Tags wie tasks.ts feuert) ────────────────

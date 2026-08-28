@@ -23,6 +23,7 @@
  * startet dann nur ohne Vorbelegung, und ohne Merker wird nicht mehr erneuert.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const PREFIX = 'aregoland_space_delegation';
 
 export interface DelegationPolicy {
@@ -65,11 +66,7 @@ export function loadDelegationPolicy(spaceId: string): DelegationPolicy | null {
 
 /** Speichert den Verwalter-Rechte-Merker eines Hauses. */
 export function saveDelegationPolicy(spaceId: string, policy: DelegationPolicy): void {
-  try {
-    localStorage.setItem(storageKey(spaceId), JSON.stringify(policy));
-  } catch {
-    /* localStorage voll / nicht verfügbar — Merker ist nur Komfort, kein Fehler. */
-  }
+  writeLocal(storageKey(spaceId), JSON.stringify(policy));
 }
 
 /** Entfernt den Merker (z. B. wenn der Gründer alle Rollen wieder abschaltet). */

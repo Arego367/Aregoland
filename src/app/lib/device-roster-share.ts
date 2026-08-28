@@ -29,6 +29,7 @@ import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } fro
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
+import { writeLocal } from "@/app/lib/local-store";
 
 const SIG_CACHE_KEY = "aregoland_account_devices_share_sig";
 
@@ -104,7 +105,7 @@ function readSigCache(): SigCache | null {
 }
 
 function writeSigCache(cache: SigCache): void {
-  try { localStorage.setItem(SIG_CACHE_KEY, JSON.stringify(cache)); } catch { /* Quota */ }
+  writeLocal(SIG_CACHE_KEY, JSON.stringify(cache));
 }
 
 /** Eine Zeile des `peerProfiles`-Abschnitts (941, Schritt C). */

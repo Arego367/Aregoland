@@ -20,6 +20,7 @@
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
 import { signIdentityUnlink, signIdentitySeparate, type UserIdentity } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 const PROFILES_KEY = "aregoland_profiles";
 const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
@@ -60,7 +61,7 @@ export function listProfiles(): ProfileMeta[] {
       return p;
     });
     if (migrated) {
-      try { localStorage.setItem(PROFILES_KEY, JSON.stringify(normalized)); } catch { /* Storage voll/blockiert — Backfill bleibt zur Laufzeit aktiv */ }
+      writeLocal(PROFILES_KEY, JSON.stringify(normalized));
     }
     return normalized;
   } catch {
@@ -87,11 +88,11 @@ export function getProfileAlId(profileId: string): string | null {
 }
 
 function setProfilesMeta(profiles: ProfileMeta[]): void {
-  localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  writeLocal(PROFILES_KEY, JSON.stringify(profiles));
 }
 
 function setActiveProfileId(id: string): void {
-  localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+  writeLocal(ACTIVE_PROFILE_KEY, id);
 }
 
 /** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
@@ -134,7 +135,7 @@ function snapshotActive(profileId: string): void {
   }
   for (const k of keys) {
     const v = localStorage.getItem(k);
-    if (v != null) localStorage.setItem(prefix + k, v);
+    if (v != null) writeLocal(prefix + k, v);
     localStorage.removeItem(k);
   }
 }
@@ -151,7 +152,7 @@ function restoreFromSnapshot(profileId: string): void {
     }
   }
   for (const [orig, val] of restoreOps) {
-    localStorage.setItem(orig, val);
+    writeLocal(orig, val);
     localStorage.removeItem(prefix + orig);
   }
 }
@@ -230,8 +231,13 @@ export async function createSeparatedProfile(
     keyMaterial: 'software' as const,
     keyType: 'jwk' as const,
   };
-  localStorage.setItem("aregoland_identity", JSON.stringify(identity));
-  localStorage.setItem("aregoland_eudi_hash", eudiHash);
+  // 1445: Ein abgespaltenes Profil ohne abgelegte Identität ist kein Profil —
+  // die Oberfläche lädt direkt hinein neu. Also abbrechen statt weiterlaufen;
+  // `ProfilesTab` fängt den Fehler und zeigt „konnte nicht angelegt werden".
+  if (!writeLocal("aregoland_identity", JSON.stringify(identity))
+      || !writeLocal("aregoland_eudi_hash", eudiHash)) {
+    throw new Error("profile_storage_full");
+  }
   // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
   // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
   // 662: BEWUSST kein Konto-Geheimnis (`aregoland_account_secret`) übernehmen —

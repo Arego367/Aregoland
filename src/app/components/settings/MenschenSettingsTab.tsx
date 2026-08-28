@@ -54,6 +54,7 @@ import {
   saveActiveTabId,
 } from "@/app/lib/menschen-tabs";
 import { MenschenTabEditor } from "../MenschenTabEditor";
+import { writeLocal } from "@/app/lib/local-store";
 
 interface MenschenSettingsTabProps {
   onBack: () => void;
@@ -289,7 +290,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       : await directoryRemove(identity?.deviceId ?? "");
     if (ok) {
       setDiscoverable(next);
-      localStorage.setItem(DISCOVERABLE_KEY, String(next));
+      writeLocal(DISCOVERABLE_KEY, String(next));
       setDirectoryStatus("success");
     } else {
       setDirectoryStatus("error");
@@ -329,7 +330,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       const removed = await directoryRemove(identity?.deviceId ?? "");
       if (removed) {
         setDiscoverable(false);
-        localStorage.setItem(DISCOVERABLE_KEY, "false");
+        writeLocal(DISCOVERABLE_KEY, "false");
       }
     }
     setContactRequestPolicyState(policy);
@@ -358,7 +359,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const updatePrivacyVis = (key: keyof PrivacyVisibility, value: VisLevel) => {
     const next = { ...privacyVis, [key]: value };
     setPrivacyVis(next);
-    localStorage.setItem(PRIVACY_KEY, JSON.stringify(next));
+    writeLocal(PRIVACY_KEY, JSON.stringify(next));
     if (value === "custom") setCatPickerKey(key);
   };
   const catsKeyFor = (key: keyof PrivacyVisibility) => `${key}Cats` as keyof PrivacyVisibility;
@@ -368,7 +369,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     const next = cats.includes(catId) ? cats.filter(c => c !== catId) : [...cats, catId];
     const updated = { ...privacyVis, [catsKeyFor(key)]: next };
     setPrivacyVis(updated);
-    localStorage.setItem(PRIVACY_KEY, JSON.stringify(updated));
+    writeLocal(PRIVACY_KEY, JSON.stringify(updated));
   };
 
   return (

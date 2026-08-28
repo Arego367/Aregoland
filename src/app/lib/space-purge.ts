@@ -45,6 +45,7 @@ import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
 const DELETED_SPACES_KEY = "aregoland_deleted_spaces";
@@ -172,7 +173,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Quota */ }
+  writeLocal(key, JSON.stringify(value));
 }
 
 /**

@@ -47,6 +47,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { isDeviceId } from "@/app/auth/crypto";
 import { isDeletedAccount } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
 const LAST_SWEEP_KEY = "aregoland_tombstone_sweep_at";
@@ -70,7 +71,7 @@ function noteSweepStarted(at: number): void {
   // Bewusst VOR den Server-Fragen: bricht der Lauf ab (App geschlossen, Netz weg),
   // soll der nächste Start nicht sofort wieder losfragen. Was liegen blieb, holt
   // das nächste Fenster — der Rundgang ist ein Hausmeister, kein Notdienst.
-  try { localStorage.setItem(LAST_SWEEP_KEY, String(at)); } catch { /* Quota — dann eben jeden Start */ }
+  writeLocal(LAST_SWEEP_KEY, String(at));
 }
 
 /**

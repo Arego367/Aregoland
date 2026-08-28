@@ -5,6 +5,7 @@
  * sodass Anrufen nur noch über den Detail-Bildschirm der Gruppe geht.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const GROUP_SETTINGS_KEY = "aregoland_group_settings";
 
 export interface GroupSettings {
@@ -26,11 +27,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore
-  }
+  writeLocal(key, JSON.stringify(value));
 }
 
 function loadAll(): Record<string, GroupSettings> {

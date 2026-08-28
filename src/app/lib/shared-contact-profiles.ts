@@ -20,6 +20,7 @@ import {
   sanitizeSharedBirthday,
   type SharedBirthday,
 } from "@/app/lib/birthday";
+import { writeLocal } from "@/app/lib/local-store";
 
 const SHARED_KEY = 'aregoland_shared_contact_profiles';
 const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
@@ -123,11 +124,13 @@ export function saveSharedContactProfile(
     else delete core.birthday;
   }
   all[deviceId] = { ...core, updatedAt };
-  try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
+  // 1445: Der ehrliche Schreibweg meldet die Ablehnung selbst — der frühere
+  // `try/catch` fing sie nur zufällig mit ab.
+  if (!writeLocal(SHARED_KEY, JSON.stringify(all))) return false;
 
   if (avatarBase64 !== undefined) {
     all[deviceId] = { ...all[deviceId], avatarBase64 };
-    try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { /* Avatar zu groß — Kerndaten bleiben erhalten */ }
+    writeLocal(SHARED_KEY, JSON.stringify(all));
   }
   return true;
 }
@@ -153,8 +156,7 @@ export function saveSharedContactAvatar(
     avatarBase64,
     updatedAt: existing?.updatedAt ?? updatedAt,
   };
-  try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); return true; }
-  catch { return false; }
+  return writeLocal(SHARED_KEY, JSON.stringify(all));
 }
 
 /** Löscht alle geteilten Profildaten — wird beim vollständigen Kontakt-/Account-Reset mitgerufen. */
@@ -185,7 +187,7 @@ export function markContactAccountDeleted(deviceId: string): void {
   const all = loadDeletedAccountContacts();
   if (all.includes(deviceId)) return;
   all.push(deviceId);
-  try { localStorage.setItem(DELETED_ACCOUNTS_KEY, JSON.stringify(all)); } catch { /* Quota — Anzeige fällt auf alten Namen zurück */ }
+  writeLocal(DELETED_ACCOUNTS_KEY, JSON.stringify(all));
 }
 
 /**
@@ -199,7 +201,7 @@ export function removeSharedContactProfile(deviceId: string): boolean {
   const all = loadSharedContactProfiles();
   if (!(deviceId in all)) return false;
   delete all[deviceId];
-  try { localStorage.setItem(SHARED_KEY, JSON.stringify(all)); } catch { return false; }
+  if (!writeLocal(SHARED_KEY, JSON.stringify(all))) return false;
   return true;
 }
 
@@ -317,14 +319,14 @@ export function chunkAvatar(
  */
 export function getMyProfileUpdatedAt(): string {
   let ts = localStorage.getItem(MY_UPDATED_AT_KEY);
-  if (!ts) { ts = new Date().toISOString(); localStorage.setItem(MY_UPDATED_AT_KEY, ts); }
+  if (!ts) { ts = new Date().toISOString(); writeLocal(MY_UPDATED_AT_KEY, ts); }
   return ts;
 }
 
 /** Setzt den eigenen Profil-Zeitstempel auf „jetzt" (bei jeder Profil-Änderung). */
 export function bumpMyProfileUpdatedAt(): string {
   const ts = new Date().toISOString();
-  localStorage.setItem(MY_UPDATED_AT_KEY, ts);
+  writeLocal(MY_UPDATED_AT_KEY, ts);
   // Eine echte Profil-Änderung hebt einen früheren Lösch-Tombstone auf.
   localStorage.removeItem(MY_DELETED_AT_KEY);
   return ts;
@@ -339,8 +341,8 @@ export function bumpMyProfileUpdatedAt(): string {
  */
 export function markMyProfileDeleted(): string {
   const ts = new Date().toISOString();
-  localStorage.setItem(MY_DELETED_AT_KEY, ts);
-  localStorage.setItem(MY_UPDATED_AT_KEY, ts);
+  writeLocal(MY_DELETED_AT_KEY, ts);
+  writeLocal(MY_UPDATED_AT_KEY, ts);
   return ts;
 }
 

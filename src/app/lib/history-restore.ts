@@ -55,6 +55,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
 
@@ -183,11 +184,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Quota — Best-Effort */
-  }
+  writeLocal(key, JSON.stringify(value));
 }
 
 function emitChanged(roomId: string): void {

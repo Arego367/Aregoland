@@ -67,6 +67,7 @@ import {
   loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const FILE_WANT_TYPE = "space-chat-file-want";
 export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
@@ -411,11 +412,7 @@ function readConsent(): Record<string, number> {
 }
 
 function writeConsent(all: Record<string, number>): void {
-  try {
-    localStorage.setItem(CONSENT_KEY, JSON.stringify(all));
-  } catch {
-    /* Voller Speicher: dann wird eben noch einmal gefragt — kein Datenverlust. */
-  }
+  writeLocal(CONSENT_KEY, JSON.stringify(all));
 }
 
 /** Merkt sich, dass der Nutzer diese Datei haben will. */

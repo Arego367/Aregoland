@@ -37,6 +37,7 @@ import {
   pruneOtherLocales,
   type LocaleTree,
 } from './locale-loader';
+import { writeLocal } from "@/app/lib/local-store";
 
 export { LOCALE_CODES, knowsLanguage, isLanguageOnDevice, localeSize } from './locale-loader';
 
@@ -316,11 +317,7 @@ export async function setLanguage(code: string): Promise<void> {
     if (previous && previous !== code) await i18n.changeLanguage(previous).catch(() => {});
     throw new Error(`Sprache nicht verfügbar: ${code}`);
   }
-  try {
-    localStorage.setItem(LANGUAGE_KEY, code);
-  } catch {
-    // ohne localStorage bleibt die Wahl nur für diese Sitzung
-  }
+  writeLocal(LANGUAGE_KEY, code);
   void pruneOtherLocales(code);
 }
 

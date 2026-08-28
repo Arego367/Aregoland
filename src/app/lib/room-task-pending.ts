@@ -23,6 +23,7 @@ import {
   isRoomMember,
 } from '@/app/lib/room-tasks';
 import { loadIdentity } from '@/app/auth/identity';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -83,7 +84,7 @@ export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): v
   // Lösch-Marker sind durch ihre ID eindeutig.
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
 }
 
 export function removeRoomTaskPending(
@@ -94,7 +95,7 @@ export function removeRoomTaskPending(
   const queue = loadRoomTaskPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 export function listRoomTaskPendingRooms(): string[] {

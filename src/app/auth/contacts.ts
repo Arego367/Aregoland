@@ -15,6 +15,7 @@ import {
   tombstonedAt,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = "contact";
@@ -106,7 +107,7 @@ function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
     return { ...c, displayName: name };
   });
   if (changed) {
-    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(healed)); } catch { /* Speicher voll — Anzeige stimmt trotzdem */ }
+    writeLocal(CONTACTS_KEY, JSON.stringify(healed));
   }
   return healed;
 }
@@ -126,7 +127,7 @@ export function loadContacts(): StoredContact[] {
 }
 
 function persistContacts(list: StoredContact[]): void {
-  localStorage.setItem(CONTACTS_KEY, JSON.stringify(list));
+  writeLocal(CONTACTS_KEY, JSON.stringify(list));
   notifyContactsChanged();
 }
 
@@ -303,7 +304,7 @@ export function loadBlocked(): string[] {
 }
 
 function persistBlocked(list: string[]): void {
-  localStorage.setItem(BLOCKED_KEY, JSON.stringify(list));
+  writeLocal(BLOCKED_KEY, JSON.stringify(list));
   notifyContactsChanged();
 }
 
@@ -371,7 +372,7 @@ export function markNonceUsed(nonce: string): void {
   used.push(nonce);
   // Max 200 Nonces lokal speichern
   if (used.length > 200) used.splice(0, used.length - 200);
-  localStorage.setItem(NONCES_KEY, JSON.stringify(used));
+  writeLocal(NONCES_KEY, JSON.stringify(used));
 }
 
 // ── Registrierung am Verteiler ─────────────────────────────────────────────────

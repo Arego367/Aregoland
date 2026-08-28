@@ -15,6 +15,7 @@ import { isChildAccount } from "@/app/lib/child-lock";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { postAppNotification } from "@/app/lib/app-notification";
 import type { NotificationTarget } from "@/app/lib/notification-target";
+import { writeLocal } from "@/app/lib/local-store";
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -82,7 +83,7 @@ export function loadPushTriggerSettings(): PushTriggerSettings {
 
 export function savePushTriggerSettings(settings: PushTriggerSettings): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(PUSH_TRIGGER_KEY, JSON.stringify(settings));
+  writeLocal(PUSH_TRIGGER_KEY, JSON.stringify(settings));
 }
 
 export function setPushTrigger(key: PushTriggerKey, enabled: boolean): void {

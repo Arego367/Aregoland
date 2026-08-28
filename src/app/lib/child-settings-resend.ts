@@ -23,6 +23,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -36,29 +37,24 @@ const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 const CHILD_VISIBLE_SPACES_KEY = "aregoland_child_visible_spaces";
 
 function readList(): string[] {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string" && !!x) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<string>(PENDING_KEY).filter((x): x is string => typeof x === "string" && !!x);
 }
 
-function writeList(ids: string[]): void {
-  try {
-    if (ids.length) localStorage.setItem(PENDING_KEY, JSON.stringify(ids));
-    else localStorage.removeItem(PENDING_KEY);
-  } catch { /* Speicher voll/gesperrt — nächster Versuch */ }
+/**
+ * 1445: `false` = die Vormerkung liegt nicht dauerhaft da. Sie bleibt diese
+ * Sitzung über in Reichweite (Nachhol-Brett in `local-store.ts`), damit
+ * `hasChildSettingsResend()` nicht „nichts offen" meldet.
+ */
+function writeList(ids: string[]): boolean {
+  return writeLocalList(PENDING_KEY, ids);
 }
 
 /** Merkt vor: für dieses Kind muss der gehaltene Zustand neu zugestellt werden. */
-export function markChildForSettingsResend(childGroupId: string): void {
-  if (!childGroupId) return;
+export function markChildForSettingsResend(childGroupId: string): boolean {
+  if (!childGroupId) return false;
   const ids = readList();
-  if (ids.includes(childGroupId)) return;
-  writeList([...ids, childGroupId]);
+  if (ids.includes(childGroupId)) return true;
+  return writeList([...ids, childGroupId]);
 }
 
 /** Liegt Nachliefer-Arbeit an? Treiber-Vorabprüfung (kein Aufwand ohne Arbeit). */

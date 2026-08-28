@@ -29,6 +29,7 @@ import {
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
 import { isPaletteTone, toPaletteTone, type PaletteTone } from "./palette-color";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
 export const POT_WORLD_FILTER = "world_filter";
@@ -178,11 +179,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 function safeWrite(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Speicher voll oder verweigert — Silent-Fail, beim nächsten Versuch ggf. wieder
-  }
+  writeLocal(key, JSON.stringify(value));
 }
 
 function ts(updatedAt?: string): number {
@@ -483,7 +480,7 @@ export function ensureWorldSeeded(): void {
     }
     // Für-später-Liste wird über listLists() lazy angelegt.
     listLists();
-    localStorage.setItem(FIRST_RUN_KEY, "1");
+    writeLocal(FIRST_RUN_KEY, "1");
   } catch {
     // ignore
   }

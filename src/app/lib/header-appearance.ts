@@ -20,6 +20,7 @@
 
 import type { ElementType } from "react";
 import { ArrowLeft, ChevronLeft, ArrowBigLeft, CornerUpLeft } from "lucide-react";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Symbol-Satz: Zurück-Pfeil ──────────────────────────────────────────────
 export type HeaderBackIcon = "arrow" | "chevron" | "arrowBig" | "corner";
@@ -73,7 +74,7 @@ export function loadHeaderAppearance(): HeaderAppearance {
 }
 
 export function saveHeaderAppearance(a: HeaderAppearance): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(a));
+  writeLocal(SETTINGS_KEY, JSON.stringify(a));
   window.dispatchEvent(new Event(HEADER_UPDATED_EVENT));
 }
 

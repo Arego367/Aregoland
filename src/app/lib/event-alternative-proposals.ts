@@ -7,6 +7,7 @@
  * ob er den Vorschlag übernimmt (verschiebt) oder ignoriert.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const INBOX_KEY = "aregoland_calendar_alt_proposals_inbox";
 
 export type AltProposalKind = "counter" | "decline";
@@ -40,7 +41,7 @@ export function loadAlternativeProposals(): ReceivedEventAlternativeProposal[] {
 }
 
 export function saveAlternativeProposals(items: ReceivedEventAlternativeProposal[]) {
-  localStorage.setItem(INBOX_KEY, JSON.stringify(items));
+  writeLocal(INBOX_KEY, JSON.stringify(items));
   notifyChange();
 }
 

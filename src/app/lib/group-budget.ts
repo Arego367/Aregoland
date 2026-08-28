@@ -27,6 +27,7 @@
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export type BudgetRhythm = PocketMoneyRhythm;
 
@@ -116,7 +117,7 @@ function readConfigs(): Record<string, BudgetConfig> {
 }
 
 function writeConfigs(map: Record<string, BudgetConfig>): void {
-  try { localStorage.setItem(CONFIG_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(CONFIG_KEY, JSON.stringify(map));
 }
 
 function readLedger(): BudgetEntry[] {
@@ -129,7 +130,7 @@ function readLedger(): BudgetEntry[] {
 // KEIN Deckel — siehe MAX_INCOMING_ENTRIES_PER_MEMBER. Ein Rauswerfen würde
 // nachwachsende Gutschriften wiederbeleben und Ausgaben still verlieren.
 function writeLedger(all: BudgetEntry[]): void {
-  try { localStorage.setItem(LEDGER_KEY, JSON.stringify(all)); } catch { /* Quota */ }
+  writeLocal(LEDGER_KEY, JSON.stringify(all));
 }
 
 // ── Einstellung ─────────────────────────────────────────────────────────────
@@ -430,10 +431,7 @@ export function announceBudgetItem(
 export interface PendingBudgetItem { kind: BudgetItemKind; item: BudgetConfig | BudgetEntry }
 
 export function loadBudgetPending(roomId: string): PendingBudgetItem[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<PendingBudgetItem>(PENDING_PREFIX + roomId);
 }
 
 function slotOf(p: PendingBudgetItem): string {
@@ -443,32 +441,26 @@ function slotOf(p: PendingBudgetItem): string {
 }
 
 /** Einreihen — je Slot nur der NEUESTE Stand (ersetzt Wartendes). */
-export function addBudgetPending(roomId: string, item: PendingBudgetItem): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
+ * abgeschickt und wird weiter versucht (**P16**).
+ */
+export function addBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
   queue.push(item);
-  try {
-    localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function removeBudgetPending(roomId: string, item: PendingBudgetItem): void {
+export function removeBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
-  try {
-    if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
-  } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue);
 }
 
 /** Alle Leitungen mit wartenden Budget-Ständen (nur fürs Aufräumen gebraucht). */
 function listBudgetPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /**
@@ -497,10 +489,10 @@ export function removeGroupBudgetLocal(groupId: string): void {
     const queue = loadBudgetPending(roomId);
     const keep = queue.filter((p) => p.item?.groupId !== groupId);
     if (keep.length === queue.length) continue;
-    try {
-      if (keep.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-      else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(keep));
-    } catch { /* Quota */ }
+    // Aufräumen einer verschwundenen Gruppe: schlägt es fehl, bleibt der
+    // Wartestand stehen und der nächste Durchgang nimmt ihn — nichts geht
+    // verloren, es liegt nur länger da.
+    writeLocalList(PENDING_PREFIX + roomId, keep);
   }
 }
 

@@ -53,6 +53,7 @@ import { ensureMediaPermission } from '@/app/lib/native/media-permission';
 // 939: Das Foto-Backup lädt VON SELBST hoch — es wartet im Mobilfunk aufs WLAN,
 // solange „Auch im Mobilfunk hochladen" aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
+import { writeLocal } from "@/app/lib/local-store";
 
 const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
@@ -77,7 +78,7 @@ export function isPhotoBackupEnabledPref(deviceId: string): boolean {
 export function setPhotoBackupEnabledPref(deviceId: string, enabled: boolean): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    if (enabled) localStorage.setItem(PREF_KEY_PREFIX + deviceId, '1');
+    if (enabled) writeLocal(PREF_KEY_PREFIX + deviceId, '1');
     else localStorage.removeItem(PREF_KEY_PREFIX + deviceId);
   } catch { /* Quota egal — der Toggle-State ist nicht kritisch */ }
 }
@@ -89,7 +90,7 @@ function getCachedFolderId(deviceId: string): string | null {
 
 function setCachedFolderId(deviceId: string, id: string): void {
   if (typeof localStorage === 'undefined') return;
-  try { localStorage.setItem(FOLDER_ID_KEY_PREFIX + deviceId, id); } catch { /* */ }
+  writeLocal(FOLDER_ID_KEY_PREFIX + deviceId, id);
 }
 
 function loadRetryQueue(deviceId: string): PhotoBackupItem[] {
@@ -109,7 +110,7 @@ function saveRetryQueue(deviceId: string, items: PhotoBackupItem[]): void {
     // Drop am Anfang: bei Überlauf das älteste Item rausschmeißen, die
     // neuesten 500 behalten. Neue Fehlversuche werden ans Ende gepusht
     // (processQueue), darum die letzten 500 statt der ersten.
-    else localStorage.setItem(RETRY_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-500)));
+    else writeLocal(RETRY_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-500)));
   } catch { /* Quota-egal */ }
 }
 

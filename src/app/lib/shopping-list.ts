@@ -57,6 +57,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
+import { dropLocal, listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export const SHOPPING_ITEMS_KEY = "aregoland_shopping_items";
 export const SHOPPING_PANTRY_KEY = "aregoland_shopping_pantry";
@@ -152,11 +153,7 @@ function pruneRemoved(items: ShoppingItem[]): ShoppingItem[] {
 }
 
 function saveShoppingItems(items: ShoppingItem[]): void {
-  try {
-    localStorage.setItem(SHOPPING_ITEMS_KEY, JSON.stringify(pruneRemoved(items)));
-  } catch {
-    /* Quota */
-  }
+  writeLocal(SHOPPING_ITEMS_KEY, JSON.stringify(pruneRemoved(items)));
   notify();
 }
 
@@ -173,11 +170,7 @@ export function loadPantry(): PantryEntry[] {
 }
 
 function savePantry(entries: PantryEntry[]): void {
-  try {
-    localStorage.setItem(SHOPPING_PANTRY_KEY, JSON.stringify(entries));
-  } catch {
-    /* Quota */
-  }
+  writeLocal(SHOPPING_PANTRY_KEY, JSON.stringify(entries));
   notify();
 }
 
@@ -601,11 +594,7 @@ export function loadShoppingMembers(): ShoppingMember[] {
 }
 
 function saveShoppingMembers(members: ShoppingMember[]): void {
-  try {
-    localStorage.setItem(SHOPPING_MEMBERS_KEY, JSON.stringify(members));
-  } catch {
-    /* Quota */
-  }
+  writeLocal(SHOPPING_MEMBERS_KEY, JSON.stringify(members));
   notify();
 }
 
@@ -883,42 +872,28 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
 const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
 
 export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SHOPPING_PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<ShoppingListPayload>(SHOPPING_PENDING_PREFIX + roomId);
 }
 
-/** Einreihen — je Room nur die NEUESTE Fassung (die ganze Liste reist im Paket). */
-export function addShoppingPending(roomId: string, payload: ShoppingListPayload): void {
-  try {
-    localStorage.setItem(SHOPPING_PENDING_PREFIX + roomId, JSON.stringify([payload]));
-  } catch {
-    /* Quota */
-  }
+/**
+ * Einreihen — je Room nur die NEUESTE Fassung (die ganze Liste reist im Paket).
+ *
+ * 1445: `false` = die Fassung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listShoppingPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addShoppingPending(roomId: string, payload: ShoppingListPayload): boolean {
+  return writeLocalList(SHOPPING_PENDING_PREFIX + roomId, [payload]);
 }
 
 export function removeShoppingPending(roomId: string): void {
-  try {
-    localStorage.removeItem(SHOPPING_PENDING_PREFIX + roomId);
-  } catch {
-    /* noop */
-  }
+  dropLocal(SHOPPING_PENDING_PREFIX + roomId);
 }
 
 export function listShoppingPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(SHOPPING_PENDING_PREFIX)) rooms.push(key.slice(SHOPPING_PENDING_PREFIX.length));
-    }
-  } catch {
-    /* noop */
-  }
-  return rooms;
+  return listLocalKeys(SHOPPING_PENDING_PREFIX).map((key) => key.slice(SHOPPING_PENDING_PREFIX.length));
 }
 
 // ── Registrierung am Verteiler ───────────────────────────────────────────────

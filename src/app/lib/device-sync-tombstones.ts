@@ -21,6 +21,7 @@
  */
 
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const TOMBSTONES_KEY = "aregoland_sync_tombstones";
 
@@ -34,19 +35,25 @@ const RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 function readAll(): TombstoneBundle {
   try {
-    const raw = localStorage.getItem(TOMBSTONES_KEY);
+    // `readLocal` statt `localStorage.getItem` (1445): eine Notiz, die der volle
+    // Speicher nicht annahm, liegt auf dem Nachhol-Brett und gilt trotzdem —
+    // sonst käme ein gelöschter Eintrag beim nächsten Abgleich zurück.
+    const raw = readLocal(TOMBSTONES_KEY);
     return raw ? (JSON.parse(raw) as TombstoneBundle) : {};
   } catch {
     return {};
   }
 }
 
+/**
+ * 1445: Der Rückgabewert bleibt hier bewusst ungenutzt — die Lösch-Notiz ist
+ * nicht der einzige Beleg für eine Löschung. Scheitert sie am vollen Speicher,
+ * trägt die Änderungs-Historie des Verteilers den Lösch-Vermerk
+ * (`HistoryEntry.d` in `sync-engine.ts`), und die wird im selben Zug
+ * geschrieben. Was hier fehlschlägt, ist also gedeckt.
+ */
 function writeAll(bundle: TombstoneBundle): void {
-  try {
-    localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(bundle));
-  } catch {
-    // Speicher voll/verweigert — Silent-Fail, beim nächsten Schreiben erneut.
-  }
+  writeLocal(TOMBSTONES_KEY, JSON.stringify(bundle));
 }
 
 /** Verfallene Notizen wegräumen. Mutiert das übergebene Bündel und meldet, ob etwas wegfiel. */

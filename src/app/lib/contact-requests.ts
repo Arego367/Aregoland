@@ -22,6 +22,7 @@
  */
 
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
+import { writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_contact_requests";
 
@@ -81,7 +82,7 @@ export function getContactRequest(deviceId: string): IncomingContactRequest | un
 export function addContactRequest(req: IncomingContactRequest): void {
   const filtered = loadContactRequests().filter((r) => r.deviceId !== req.deviceId);
   filtered.push(req);
-  localStorage.setItem(KEY, JSON.stringify(filtered));
+  writeLocal(KEY, JSON.stringify(filtered));
   emitChanged();
 }
 
@@ -89,6 +90,6 @@ export function removeContactRequest(deviceId: string): void {
   const before = loadContactRequests();
   const after = before.filter((r) => r.deviceId !== deviceId);
   if (after.length === before.length) return;
-  localStorage.setItem(KEY, JSON.stringify(after));
+  writeLocal(KEY, JSON.stringify(after));
   emitChanged();
 }

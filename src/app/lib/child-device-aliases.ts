@@ -74,6 +74,7 @@
  * liest sie dort nach und wird rot, wenn einer davon wegwandert.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 /** Spiegel von `STORAGE_KEY` in `guardian-children.ts`. */
 const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
 /** Spiegel von `ROSTER_KEY` in `account-devices.ts`. */
@@ -181,7 +182,7 @@ function readMemory(): Record<string, RememberedRow> {
 }
 
 function writeMemory(map: Record<string, RememberedRow>): void {
-  try { localStorage.setItem(ALIAS_MEMORY_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(ALIAS_MEMORY_KEY, JSON.stringify(map));
 }
 
 /**

@@ -124,6 +124,7 @@ const CLUSTER_PROBE_THROTTLE_MS = 60_000;
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import { beginRestoreChoice, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
@@ -292,7 +293,7 @@ function loadSyncBrokenMap(): SyncBrokenMap {
 function saveSyncBrokenMap(map: SyncBrokenMap): void {
   try {
     if (Object.keys(map).length === 0) localStorage.removeItem(SYNC_BROKEN_KEY);
-    else localStorage.setItem(SYNC_BROKEN_KEY, JSON.stringify(map));
+    else writeLocal(SYNC_BROKEN_KEY, JSON.stringify(map));
   } catch { /* Quota — Erkennung läuft in der nächsten Sitzung erneut auf */ }
   try { window.dispatchEvent(new CustomEvent(DEVICE_SYNC_BROKEN_EVENT)); } catch { /* SSR/Test */ }
 }
@@ -827,7 +828,7 @@ class DeviceSyncManager {
           if (id !== self && !this.knownDevices.has(id)) { this.knownDevices.add(id); changed = true; }
         }
         if (changed) {
-          try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); }
+          try { writeLocal(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); }
           catch { /* Quota */ }
         }
         // 662p: Auch die Abgleich-Ausfall-Marker gegen die Registry eindampfen.
@@ -959,7 +960,7 @@ class DeviceSyncManager {
       return;
     }
     this.knownDevices.add(deviceId);
-    try { localStorage.setItem(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices])); } catch { /* Quota */ }
+    writeLocal(KNOWN_DEVICES_KEY, JSON.stringify([...this.knownDevices]));
     // 577l: ein neu gelerntes eigenes Gerät sofort ins Mesh aufnehmen (anwählen).
     this.syncMeshPeers();
   }
@@ -1228,7 +1229,7 @@ export async function startDeviceSync(): Promise<void> {
  * er ankommt (nicht nur EIN Versuch). Der Marker überlebt den Reload (localStorage).
  */
 export function markDeviceNeedsInitialSnapshot(): void {
-  try { localStorage.setItem(NEEDS_INITIAL_SNAPSHOT_KEY, "1"); } catch { /* Quota */ }
+  writeLocal(NEEDS_INITIAL_SNAPSHOT_KEY, "1");
   // 869: Genau dieser Moment ist „das Gerät verbindet sich neu mit dem Profil".
   // Ab hier hält der Abgleich den Bestand zurück, bis der Nutzer in der
   // Neuverbinden-Abfrage gewählt hat, was er zurückholen will.

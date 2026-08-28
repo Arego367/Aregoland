@@ -17,6 +17,7 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -122,9 +123,23 @@ export function loadSubscriptions(): CalendarSubscription[] {
   }
 }
 
-export function saveSubscriptions(subs: CalendarSubscription[]): void {
-  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(subs));
+/**
+ * Abos ablegen. `false` = der Speicher hat es nicht angenommen (1445).
+ *
+ * Der Rückgabewert zählt beim ANLEGEN: `internalSubscribe` gibt dann `null`
+ * zurück, woraus die Oberfläche „Abo konnte nicht angelegt werden" macht — ohne
+ * das stünde ein Abo auf dem Schirm, das nirgends liegt, und der Server-Token
+ * dazu wäre verwaist, weil ihn niemand mehr kennt (**P16**).
+ *
+ * Bewusst ein Rückgabewert und KEIN geworfener Fehler: Entfernen und
+ * Sichtbarkeit-Umschalten rufen dieselbe Stelle aus einem Knopf heraus und ohne
+ * Fangnetz. Ein Wurf risse dort die Oberfläche mit (**Schritt F dieses
+ * Deckblatts**) — und beide schreiben ohnehin nicht MEHR als vorher da stand.
+ */
+export function saveSubscriptions(subs: CalendarSubscription[]): boolean {
+  const ok = writeLocal(SUBSCRIPTIONS_KEY, JSON.stringify(subs));
   notifySubscriptionsChanged();
+  return ok;
 }
 
 function notifySubscriptionsChanged(): void {
@@ -160,7 +175,7 @@ export function loadSubscribedEvents(): EventStore {
 export function saveSubscribedEventsForSpace(spaceId: string, events: SubscribedEvent[]): void {
   const all = loadSubscribedEvents();
   all[spaceId] = events;
-  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
+  writeLocal(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
   notifySubscriptionsChanged();
 }
 
@@ -193,7 +208,7 @@ export function deleteSubscribedEventsForSpace(spaceId: string): void {
   const all = loadSubscribedEvents();
   if (all[spaceId]) {
     delete all[spaceId];
-    localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
+    writeLocal(SUBSCRIBED_EVENTS_KEY, JSON.stringify(all));
     notifySubscriptionsChanged();
   }
 }
@@ -235,7 +250,10 @@ async function internalSubscribe(
     };
     const subs = loadSubscriptions().filter(s => s.spaceId !== space.id);
     subs.push(sub);
-    saveSubscriptions(subs);
+    // 1445: Liegt das Abo nicht, gibt es kein Abo — sonst zeigte die Liste
+    // eines an, das nach dem nächsten Start weg ist, und der Server-Token
+    // bliebe verwaist stehen.
+    if (!saveSubscriptions(subs)) return null;
     // Alten Token serverseitig abräumen (nur wenn er sich vom neuen unterscheidet).
     // Best-effort: Fehler ignorieren, das neue Abo steht ohnehin schon.
     if (previous && previous.subToken !== sub.subToken) {
@@ -370,11 +388,11 @@ export async function clearChildSubscriptions(): Promise<void> {
       });
     } catch { /* ignore — lokale Bereinigung reicht */ }
   }));
-  localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(toKeep));
+  writeLocal(SUBSCRIPTIONS_KEY, JSON.stringify(toKeep));
   // Event-Cache der entfernten Räume bereinigen, die behaltenen unangetastet lassen.
   const events = loadSubscribedEvents();
   for (const s of toRemove) delete events[s.spaceId];
-  localStorage.setItem(SUBSCRIBED_EVENTS_KEY, JSON.stringify(events));
+  writeLocal(SUBSCRIBED_EVENTS_KEY, JSON.stringify(events));
   notifySubscriptionsChanged();
 }
 

@@ -22,6 +22,7 @@
  * beim Konto-Zurücksetzen räumt den Key mit.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const KEY = "aregoland_contact_shares";
 
 export interface IncomingContactShare {
@@ -65,7 +66,7 @@ export function addContactShare(share: IncomingContactShare): void {
     (s) => s.recommendedDeviceId !== share.recommendedDeviceId,
   );
   filtered.push(share);
-  localStorage.setItem(KEY, JSON.stringify(filtered));
+  writeLocal(KEY, JSON.stringify(filtered));
   emitChanged();
 }
 
@@ -73,6 +74,6 @@ export function removeContactShare(recommendedDeviceId: string): void {
   const before = loadContactShares();
   const after = before.filter((s) => s.recommendedDeviceId !== recommendedDeviceId);
   if (after.length === before.length) return;
-  localStorage.setItem(KEY, JSON.stringify(after));
+  writeLocal(KEY, JSON.stringify(after));
   emitChanged();
 }

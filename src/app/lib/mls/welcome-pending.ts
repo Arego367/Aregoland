@@ -14,6 +14,7 @@
  */
 
 import type { MlsWelcomeInner } from './welcome';
+import { writeLocal } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_mls_welcome_pending_';
 
@@ -40,11 +41,11 @@ export function addWelcomePending(roomId: string, inner: MlsWelcomeInner): void 
   const key = welcomePendingKey(inner);
   const queue = loadWelcomePending(roomId).filter((q) => q.key !== key);
   queue.push({ key, inner });
-  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue)); } catch { /* quota */ }
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
 }
 
 export function removeWelcomePending(roomId: string, key: string): void {
   const remaining = loadWelcomePending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }

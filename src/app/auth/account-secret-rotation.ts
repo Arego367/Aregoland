@@ -50,6 +50,7 @@ import {
 } from "@/app/auth/account-secret";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { bytesToBase64Url, base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Sende-Callback — device-sync reicht `mesh.sendTo` herein (kein Import-Zyklus). */
 export type RotationSend = (peerId: string, raw: string) => void;
@@ -77,7 +78,7 @@ function loadPending(): PendingRotation | null {
 
 function savePending(p: PendingRotation | null): void {
   try {
-    if (p) localStorage.setItem(PENDING_KEY, JSON.stringify(p));
+    if (p) writeLocal(PENDING_KEY, JSON.stringify(p));
     else localStorage.removeItem(PENDING_KEY);
   } catch { /* Quota — nächster Versuch persistiert */ }
 }

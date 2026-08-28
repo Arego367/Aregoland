@@ -9,6 +9,8 @@
  * Auto-Erkennung beim ersten Öffnen anhand des MIME-Mix; manuelle Wahl pro
  * Ordner überschreibt die Auto-Erkennung und liegt in localStorage.
  */
+
+import { writeLocal } from "@/app/lib/local-store";
 export type CloudFolderMode = 'list' | 'gallery' | 'video-gallery';
 
 const STORAGE_KEY_PREFIX = 'aregoland.cloud.folderMode.v1.';
@@ -33,7 +35,7 @@ export function saveFolderModeOverride(folderId: string, mode: CloudFolderMode |
     if (mode === null) {
       localStorage.removeItem(STORAGE_KEY_PREFIX + folderId);
     } else {
-      localStorage.setItem(STORAGE_KEY_PREFIX + folderId, mode);
+      writeLocal(STORAGE_KEY_PREFIX + folderId, mode);
     }
   } catch {
     /* Quota-/Privacy-Mode-Fehler stumm — UI fällt im Zweifel auf Listen-Modus zurück. */

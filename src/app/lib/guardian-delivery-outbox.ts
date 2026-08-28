@@ -38,6 +38,7 @@ import {
   type SigningKey,
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
   contactApprovalSignedData,
@@ -72,45 +73,43 @@ export interface GuardianDeliveryItem {
 }
 
 export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list)
-      ? list.filter(
-          (i): i is GuardianDeliveryItem =>
-            i && typeof i.childId === "string" && typeof i.key === "string" && i.message,
-        )
-      : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<GuardianDeliveryItem>(KEY).filter(
+    (i): i is GuardianDeliveryItem =>
+      !!i && typeof i.childId === "string" && typeof i.key === "string" && !!i.message,
+  );
 }
 
-function save(list: GuardianDeliveryItem[]): void {
-  try {
-    if (list.length) localStorage.setItem(KEY, JSON.stringify(list));
-    else localStorage.removeItem(KEY);
-  } catch {
-    /* Quota — Best-Effort */
-  }
+/**
+ * 1445: Meldet ehrlich, ob die Warteschlange jetzt so daliegt. `false` heißt,
+ * der Speicher hat sie nicht angenommen — dann ist die Zustellung NICHT
+ * gehalten und gilt als nicht abgeschickt (**P16**). Sie bleibt trotzdem
+ * liegen: `readLocalList` liest den abgelehnten Stand vom Nachhol-Brett, also
+ * findet der Backoff-Treiber sie diese Sitzung über weiter, und
+ * `hasGuardianDeliveries()` meldet nicht fälschlich „nichts offen".
+ */
+function save(list: GuardianDeliveryItem[]): boolean {
+  return writeLocalList(KEY, list);
 }
 
 export function hasGuardianDeliveries(): boolean {
   return loadGuardianDeliveries().length > 0;
 }
 
-/** Reiht eine Zustellung ein bzw. ersetzt den vorigen Stand (Dedupe pro child+key). */
+/**
+ * Reiht eine Zustellung ein bzw. ersetzt den vorigen Stand (Dedupe pro
+ * child+key). `false` = nicht dauerhaft gehalten (voller/gesperrter Speicher).
+ */
 export function enqueueGuardianDelivery(
   childId: string,
   key: string,
   message: Record<string, unknown>,
-): void {
-  if (!childId || !key) return;
+): boolean {
+  if (!childId || !key) return false;
   const list = loadGuardianDeliveries().filter(
     (i) => !(i.childId === childId && i.key === key),
   );
   list.push({ childId, key, message, createdAt: Date.now() });
-  save(list);
+  return save(list);
 }
 
 /** Entfernt eine gehaltene Zustellung (auf Quittung des Kindes). */
@@ -162,9 +161,10 @@ export function sendGuardianDelivery(
   childId: string,
   key: string,
   message: Record<string, unknown>,
-): void {
-  enqueueGuardianDelivery(childId, key, message);
+): boolean {
+  const held = enqueueGuardianDelivery(childId, key, message);
   relayToInbox(childId, message);
+  return held;
 }
 
 /**

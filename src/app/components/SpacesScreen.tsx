@@ -313,6 +313,7 @@ import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
+import { writeLocal } from "@/app/lib/local-store";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -906,7 +907,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } catch { return TILE_DEFAULTS; }
   };
   const saveTileOrder = (spaceId: string, order: TileId[]) => {
-    localStorage.setItem(`aregoland_space_tiles_${spaceId}`, JSON.stringify(order));
+    writeLocal(`aregoland_space_tiles_${spaceId}`, JSON.stringify(order));
   };
   // 195b: Kachel-Reihenfolge wird pro Raum frisch aus localStorage gelesen
   // (loadTileOrder im Render), NICHT in geteiltem State gehalten. Sonst würde
@@ -2925,8 +2926,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         features: { ...ALL_FEATURES_ON },
       };
       const updated = [...spaces, newSpace];
+      // 1445: Erst ablegen, dann behaupten. Liegt das Haus nicht, ist der
+      // Beitritt nicht geschehen — sonst stünde „beigetreten" für etwas, das
+      // nach dem nächsten Start weg ist (**P16**).
+      if (!saveSpaces(updated)) {
+        setInviteScanError(t('spaces.inviteJoinFailed'));
+        return false;
+      }
       setSpaces(updated);
-      saveSpaces(updated);
       setSelectedSpace(newSpace);
       setView("detail");
       setActiveTab("overview");

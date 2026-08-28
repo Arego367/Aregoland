@@ -40,6 +40,7 @@ import {
   verifySpaceRemoval,
   type SpaceRemoval,
 } from "@/app/lib/space-removal";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Nachweis-Buchs (Haus-ID → Geräte-ID → Nachweis). */
 export const SPACE_REMOVAL_PROOFS_KEY = "aregoland_space_removal_proofs";
@@ -94,7 +95,7 @@ function loadProofs(): ProofBook {
 }
 
 function saveProofs(book: ProofBook): void {
-  try { localStorage.setItem(SPACE_REMOVAL_PROOFS_KEY, JSON.stringify(book)); } catch { /* Quota */ }
+  writeLocal(SPACE_REMOVAL_PROOFS_KEY, JSON.stringify(book));
 }
 
 /**

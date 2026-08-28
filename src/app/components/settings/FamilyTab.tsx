@@ -114,6 +114,7 @@ import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
 import MultiSelect from "../MultiSelect";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -1193,7 +1194,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
         const safeMap = map && typeof map === 'object' ? map : {};
         safeMap[activeChild.child_id] = next;
-        localStorage.setItem(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
+        writeLocal(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
       } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
       void handleVerwalterSettingUpdate(kategorie, 'update', payload);
       // Kein Erfolgs-Toast: die Zeile zeigt den neuen Wert, der Schalter steht um.
@@ -1508,7 +1509,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       try {
         const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
         map[activeChild.child_id] = next;
-        localStorage.setItem('aregoland_child_visible_spaces', JSON.stringify(map));
+        writeLocal('aregoland_child_visible_spaces', JSON.stringify(map));
       } catch {}
       void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(next));
     };

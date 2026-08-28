@@ -34,6 +34,7 @@ import {
   type EudiProof, type RecoveryVault,
 } from "@/app/auth/eudi-recovery";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker: welcher Stand liegt auf welchen Nestern? (nur lokal, reine Anzeige) */
 const DEPOSIT_STATE_KEY = "aregoland_eudi_recovery_deposited";
@@ -205,7 +206,7 @@ export function getDepositState(): RecoveryDepositState | null {
 }
 
 function saveDepositState(state: RecoveryDepositState): void {
-  try { localStorage.setItem(DEPOSIT_STATE_KEY, JSON.stringify(state)); } catch { /* Quota */ }
+  writeLocal(DEPOSIT_STATE_KEY, JSON.stringify(state));
 }
 
 /**

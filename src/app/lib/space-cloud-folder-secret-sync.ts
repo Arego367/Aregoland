@@ -52,6 +52,7 @@ import {
   clearTombstone,
   isResurrection,
 } from '@/app/lib/device-sync-tombstones';
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = 'aregoland_space_cloud_folder_secrets';
 const POT = 'space_folder_secret'; // Lösch-Notiz-Topf (370)
@@ -147,11 +148,7 @@ function safeRead(): SpaceFolderProviderSecretRecord[] {
 }
 
 function safeWrite(list: SpaceFolderProviderSecretRecord[]): void {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(list));
-  } catch {
-    /* Speicher voll/verweigert — Silent-Fail (wie tombstones). */
-  }
+  writeLocal(STORE_KEY, JSON.stringify(list));
 }
 
 function dispatch(): void {

@@ -60,6 +60,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 // 939 — „Auch im Mobilfunk hochladen": die Auto-Aufnahme lädt VON SELBST hoch
 // und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from "@/app/lib/auto-upload-policy";
+import { writeLocal } from "@/app/lib/local-store";
 
 const OBSERVER_OWNER = "nest-capture";
 /**
@@ -98,7 +99,7 @@ function saveWaiting(deviceId: string, items: PhotoBackupItem[]): void {
   if (typeof localStorage === "undefined") return;
   try {
     if (items.length === 0) localStorage.removeItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
-    else localStorage.setItem(WAITING_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
+    else writeLocal(WAITING_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
   } catch { /* Quota — die Warte-Liste ist nicht das Original */ }
 }
 

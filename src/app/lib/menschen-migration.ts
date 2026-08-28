@@ -11,6 +11,7 @@
 import { loadCallLog } from "@/app/lib/calls";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadContacts } from "@/app/auth/contacts";
+import { writeLocal } from "@/app/lib/local-store";
 
 const MIGRATION_KEY = "aregoland_menschen_migrated_v1";
 
@@ -31,7 +32,7 @@ export function runMenschenMigrationOnce(): void {
     console.log(
       `[Menschen-Migration v1] ${chats} Chats + ${calls} Anrufe + ${contacts} Kontakte → Aggregation aktiv`,
     );
-    localStorage.setItem(MIGRATION_KEY, new Date().toISOString());
+    writeLocal(MIGRATION_KEY, new Date().toISOString());
   } catch (err) {
     console.warn("[Menschen-Migration v1] Fehler:", err);
   }

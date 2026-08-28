@@ -19,6 +19,7 @@
  * (String) und durch `postMessage` passen.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 /** Die Screens, die eine Benachrichtigung ansteuern kann. */
 export type NotificationTargetScreen =
   | "messages"
@@ -426,11 +427,7 @@ function readLastNativeTid(): number | null {
 }
 
 function writeLastNativeTid(tid: number): void {
-  try {
-    localStorage.setItem(LAST_NATIVE_TID_KEY, String(tid));
-  } catch {
-    /* kein Speicher — der Dedup entfällt dann, das Ziel geht aber nie verloren */
-  }
+  writeLocal(LAST_NATIVE_TID_KEY, String(tid));
 }
 
 /**

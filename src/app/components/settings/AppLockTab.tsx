@@ -103,7 +103,12 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const toggleBiometric = async () => {
     setBioError(null);
     if (bioOn) {
-      disableBiometric();
+      // 1445: Nur umlegen, wenn es wirklich abgelegt wurde — sonst zeigte der
+      // Schalter „aus" für eine Sperre, die beim nächsten Start noch fragt.
+      if (!disableBiometric()) {
+        setBioError(t("appLock.settingsPinSaveFailed"));
+        return;
+      }
       // Kein Erfolgs-Toast: der Schalter steht sichtbar um (0.1.56).
       setBioOn(false);
       return;
@@ -140,7 +145,11 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
   const togglePin = () => {
     setPinError(null);
     if (pinOn) {
-      disablePin();
+      // 1445: siehe toggleBiometric — „aus" nur, wenn es auch abgelegt ist.
+      if (!disablePin()) {
+        setPinError(t("appLock.settingsPinSaveFailed"));
+        return;
+      }
       // Kein Erfolgs-Toast: der Schalter steht sichtbar um (0.1.56).
       setPinOn(false);
       return;

@@ -143,6 +143,7 @@ import {
   type InboxEntry as ProposalInboxEntry,
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
@@ -207,7 +208,7 @@ function notifyCalendarChanged() {
 }
 
 function saveEvents(events: CalendarEvent[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+  writeLocal(STORAGE_KEY, JSON.stringify(events));
   notifyCalendarChanged();
 }
 
@@ -223,7 +224,7 @@ function loadLabels(): CalendarLabel[] {
 }
 
 function saveLabels(labels: CalendarLabel[]) {
-  localStorage.setItem(LABELS_KEY, JSON.stringify(labels));
+  writeLocal(LABELS_KEY, JSON.stringify(labels));
 }
 
 // ── Event Defaults Persistence ──────────────────────────────────────────────
@@ -250,7 +251,7 @@ function loadDefaults(): CalendarEventDefaults {
 }
 
 function saveDefaults(defaults: CalendarEventDefaults) {
-  localStorage.setItem(DEFAULTS_KEY, JSON.stringify(defaults));
+  writeLocal(DEFAULTS_KEY, JSON.stringify(defaults));
 }
 
 // ── Birthday Persistence ────────────────────────────────────────────────────
@@ -265,7 +266,7 @@ function loadBirthdays(): CalendarBirthday[] {
 }
 
 function saveBirthdays(birthdays: CalendarBirthday[]) {
-  localStorage.setItem(BIRTHDAYS_KEY, JSON.stringify(birthdays));
+  writeLocal(BIRTHDAYS_KEY, JSON.stringify(birthdays));
   notifyCalendarChanged();
 }
 
@@ -973,7 +974,7 @@ function loadTimeBlocks(): TimeBlock[] {
 function saveTimeBlocks(blocks: TimeBlock[]) {
   // Re-index priorities before saving
   const indexed = blocks.map((b, i) => ({ ...b, priority: i }));
-  localStorage.setItem(TIME_BLOCKS_KEY, JSON.stringify(indexed));
+  writeLocal(TIME_BLOCKS_KEY, JSON.stringify(indexed));
   // Gleicher Event-Name wie der Sync-Empfangspfad (calendar-sync.ts), damit die
   // offene Alltag-Ansicht Block-Pillen/Picker live nachzieht (5.58). Der
   // CalendarScreen selbst hört nicht darauf — keine Schleife.
@@ -1035,7 +1036,7 @@ function loadDaysConfig(): DaysConfig {
 }
 
 function saveDaysConfig(cfg: DaysConfig) {
-  localStorage.setItem(DAYS_CONFIG_KEY, JSON.stringify(cfg));
+  writeLocal(DAYS_CONFIG_KEY, JSON.stringify(cfg));
 }
 
 /** Format days array as compact string: Mo–Fr, Di, etc. */
@@ -1071,7 +1072,7 @@ function loadLayers(): CalendarLayer[] {
 }
 
 function saveLayers(layers: CalendarLayer[]) {
-  localStorage.setItem(LAYERS_KEY, JSON.stringify(layers));
+  writeLocal(LAYERS_KEY, JSON.stringify(layers));
 }
 
 interface SpaceMeta {
@@ -1201,7 +1202,7 @@ function loadConflictDismissals(): Set<string> {
 }
 
 function saveConflictDismissals(dismissals: Set<string>) {
-  localStorage.setItem(CONFLICT_DISMISSAL_KEY, JSON.stringify(Array.from(dismissals)));
+  writeLocal(CONFLICT_DISMISSAL_KEY, JSON.stringify(Array.from(dismissals)));
 }
 
 /** Konflikt-Pärchen-Schlüssel: stabile Sortierung der IDs + Datum. */

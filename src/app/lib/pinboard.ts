@@ -10,6 +10,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export interface PinboardEntry {
   id: string;
@@ -51,7 +52,7 @@ function readAll(): PinboardEntry[] {
 }
 
 function writeAll(entries: PinboardEntry[]): void {
-  try { localStorage.setItem(PINBOARD_KEY, JSON.stringify(entries.slice(-PINBOARD_CAP))); } catch { /* Quota */ }
+  writeLocal(PINBOARD_KEY, JSON.stringify(entries.slice(-PINBOARD_CAP)));
 }
 
 function randomId(): string {
@@ -151,22 +152,23 @@ export function announcePinboardEntry(entry: PinboardEntry | null, recipientDevi
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadPinboardPending(roomId: string): PinboardEntry[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<PinboardEntry>(PENDING_PREFIX + roomId);
 }
 
-function writePinboardPending(roomId: string, items: PinboardEntry[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writePinboardPending(roomId: string, items: PinboardEntry[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addPinboardPending(roomId: string, entry: PinboardEntry): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listPinboardPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addPinboardPending(roomId: string, entry: PinboardEntry): boolean {
   const rest = loadPinboardPending(roomId).filter((e) => e.id !== entry.id);
-  writePinboardPending(roomId, [...rest, entry]);
+  return writePinboardPending(roomId, [...rest, entry]);
 }
 
 export function removePinboardPending(roomId: string, id: string, updatedAt: string): void {
@@ -174,14 +176,7 @@ export function removePinboardPending(roomId: string, id: string, updatedAt: str
 }
 
 export function listPinboardPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /**

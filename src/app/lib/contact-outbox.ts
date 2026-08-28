@@ -20,6 +20,7 @@
  * Rein lokal pro Gerät; `localStorage.clear()` beim Konto-Reset räumt mit.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
 export interface ContactOutboxItem {
@@ -66,7 +67,7 @@ export function loadContactOutbox(): ContactOutboxItem[] {
 function save(items: ContactOutboxItem[]): void {
   try {
     // FIFO-Cap: Pending-Aufträge sind selten (offline-Ziele); 50 reicht weit.
-    localStorage.setItem(KEY, JSON.stringify(items.slice(-50)));
+    writeLocal(KEY, JSON.stringify(items.slice(-50)));
   } catch {
     /* Quota — Best-Effort */
   }

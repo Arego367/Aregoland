@@ -56,6 +56,7 @@ import {
   removeGuardianDelivery,
 } from "@/app/lib/guardian-delivery-outbox";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import {
   guardianAuditRebindSignedData,
   guardianAuditRebindListe,
@@ -287,26 +288,20 @@ interface Waisen {
 }
 
 function readOrphans(): Waisen[] {
-  try {
-    const raw = localStorage.getItem(REBIND_ORPHANS_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(list)) return [];
-    return list.filter(
-      (w): w is Waisen =>
-        !!w && typeof w.removed === "string" && Array.isArray(w.entries) && Array.isArray(w.siblings),
-    );
-  } catch {
-    return [];
-  }
+  return readLocalList<Waisen>(REBIND_ORPHANS_KEY).filter(
+    (w): w is Waisen =>
+      !!w && typeof w.removed === "string" && Array.isArray(w.entries) && Array.isArray(w.siblings),
+  );
 }
 
-function writeOrphans(list: Waisen[]): void {
-  try {
-    if (list.length) localStorage.setItem(REBIND_ORPHANS_KEY, JSON.stringify(list));
-    else localStorage.removeItem(REBIND_ORPHANS_KEY);
-  } catch {
-    /* Quota — Best-Effort */
-  }
+/**
+ * 1445: `false` = die geretteten Notizen liegen NICHT dauerhaft da. Sie bleiben
+ * trotzdem in Reichweite (Nachhol-Brett in `local-store.ts`), also findet sie
+ * der Umhäng-Lauf diese Sitzung über weiter — und `hasAuditRebindPending()`
+ * meldet nicht fälschlich „nichts offen".
+ */
+function writeOrphans(list: Waisen[]): boolean {
+  return writeLocalList(REBIND_ORPHANS_KEY, list);
 }
 
 /** Alle Kennungen, die als entfernt vermerkt sind — nie Ziel einer Umhängung. */
@@ -326,46 +321,30 @@ function waisenPassenZu(w: Waisen, person: { alId?: string | null; deviceIds: st
 }
 
 function readRebindDone(): string[] {
-  try {
-    const raw = localStorage.getItem(REBIND_DONE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && !!x) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<string>(REBIND_DONE_KEY).filter((x): x is string => typeof x === "string" && !!x);
 }
 
 function markRebindDone(childDeviceId: string): void {
-  try {
-    const list = readRebindDone();
-    if (list.includes(childDeviceId)) return;
-    list.push(childDeviceId);
-    // Nach oben begrenzt: das Gedächtnis darf nicht unbegrenzt wachsen. 500
-    // Kind-Geräte je Verwalter sind weit jenseits des Denkbaren, und fällt das
-    // älteste heraus, entsteht daraus höchstens EIN zusätzlicher Umhäng-Versuch.
-    localStorage.setItem(REBIND_DONE_KEY, JSON.stringify(list.slice(-500)));
-  } catch {
-    /* Quota — Best-Effort */
-  }
+  const list = readRebindDone();
+  if (list.includes(childDeviceId)) return;
+  list.push(childDeviceId);
+  // Nach oben begrenzt: das Gedächtnis darf nicht unbegrenzt wachsen. 500
+  // Kind-Geräte je Verwalter sind weit jenseits des Denkbaren, und fällt das
+  // älteste heraus, entsteht daraus höchstens EIN zusätzlicher Umhäng-Versuch.
+  //
+  // 1445: Scheitert das Merken, ist die Folge dieselbe wie beim Herausfallen —
+  // ein zusätzlicher Umhäng-Versuch. Das ist die harmlose Richtung; ein
+  // Rückgabewert brächte dem Aufrufer nichts, was er tun könnte.
+  writeLocalList(REBIND_DONE_KEY, list.slice(-500));
 }
 
 function readRebindPending(): string[] {
-  try {
-    const raw = localStorage.getItem(REBIND_PENDING_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && !!x) : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<string>(REBIND_PENDING_KEY).filter((x): x is string => typeof x === "string" && !!x);
 }
 
-function writeRebindPending(list: string[]): void {
-  try {
-    if (list.length) localStorage.setItem(REBIND_PENDING_KEY, JSON.stringify(list));
-    else localStorage.removeItem(REBIND_PENDING_KEY);
-  } catch {
-    /* Quota — Best-Effort */
-  }
+/** 1445: `false` = nicht dauerhaft vorgemerkt (siehe {@link writeOrphans}). */
+function writeRebindPending(list: string[]): boolean {
+  return writeLocalList(REBIND_PENDING_KEY, list);
 }
 
 export function hasAuditRebindPending(): boolean {

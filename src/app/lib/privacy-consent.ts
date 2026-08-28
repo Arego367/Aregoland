@@ -11,6 +11,8 @@
  * sich die Erklärung wesentlich, kann diese Konstante erhöht werden, um beim
  * nächsten Onboarding erneut nach Zustimmung zu fragen.
  */
+
+import { writeLocal } from "@/app/lib/local-store";
 const CONSENT_KEY = "aregoland_privacy_consent";
 
 /** Aktuelle Fassung der Datenschutzerklärung (vgl. `officialPrivacyDate`). */
@@ -39,9 +41,5 @@ export function recordPrivacyConsent(): void {
     version: PRIVACY_POLICY_VERSION,
     acceptedAt: new Date().toISOString(),
   };
-  try {
-    localStorage.setItem(CONSENT_KEY, JSON.stringify(entry));
-  } catch {
-    /* Speicher nicht verfügbar — Zustimmung gilt für diese Sitzung trotzdem. */
-  }
+  writeLocal(CONSENT_KEY, JSON.stringify(entry));
 }

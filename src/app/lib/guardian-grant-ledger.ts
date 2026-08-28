@@ -47,6 +47,7 @@
  * aussperren.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 export const GUARDIAN_GRANT_LEDGER_KEY = "aregoland_guardian_grant_ledger";
 
 /** Subjekt → Unix-ms des zuletzt verarbeiteten Verwalter-Stands. */
@@ -89,11 +90,7 @@ function load(): GrantLedger {
 }
 
 function save(ledger: GrantLedger): void {
-  try {
-    localStorage.setItem(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
-  } catch {
-    /* Quota/gesperrt — Best-Effort; die Signatur-/Server-Schranken bleiben. */
-  }
+  writeLocal(GUARDIAN_GRANT_LEDGER_KEY, JSON.stringify(ledger));
 }
 
 /**

@@ -26,6 +26,7 @@ import {
 } from "@/app/lib/quiet-hours";
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 import { recordGuardianLock } from "@/app/lib/guardian-locks";
+import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -129,8 +130,20 @@ export function applyGuardianSetting(
   payload: string,
   guardianId?: string,
 ): GuardianApplyResult {
+  // 1445: „übernommen" nur, wenn dabei nichts am Speicher gescheitert ist.
+  // Daran hängt die QUITTUNG: der Verwalter löscht die gehaltene Zustellung,
+  // sobald `applied` zurückkommt (`sendGuardianDeliveryAck`). Ein `true` nach
+  // einem abgelehnten Schreibvorgang hieße also: der Auftrag ist auf dem
+  // Kind-Gerät nie angekommen UND wird nie wieder zugestellt — genau das
+  // Gegenteil von **P16**, und hier hängt Kinderschutz dran (**R1**, **R2**).
+  // Als NOT_APPLIED bleibt die Zustellung beim Verwalter liegen und kommt
+  // wieder. Ein Zähler statt eines Rückgabewerts je Kategorie: der Schalter
+  // wäre sonst in jedem künftigen `case` neu zu setzen (**S12**).
+  const rejectionsBefore = localWriteRejections();
   const result = applyGuardianSettingValue(kategorie, payload);
-  if (result.applied && !result.ignored) recordGuardianLock(kategorie, guardianId);
+  if (!result.applied || result.ignored) return result;
+  if (localWriteRejections() !== rejectionsBefore) return NOT_APPLIED;
+  recordGuardianLock(kategorie, guardianId);
   return result;
 }
 
@@ -157,7 +170,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const code = (payload ?? "").trim();
         if (!LANGUAGE_CODES.has(code)) return NOT_APPLIED;
         const changed = localStorage.getItem("aregoland_language") !== code;
-        localStorage.setItem("aregoland_language", code);
+        writeLocal("aregoland_language", code);
         // Card 0.30: lädt die Sprache nach (einmal, dann bleibt sie auf dem
         // Gerät) und räumt die vorherige weg. Schlägt es fehl — der Verwalter
         // stellt um, während das Kind-Gerät kein Netz hat —, bleibt die
@@ -170,7 +183,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const screen = (payload ?? "").trim();
         if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_APPLIED;
         const changed = localStorage.getItem("aregoland_start_screen") !== screen;
-        localStorage.setItem("aregoland_start_screen", screen);
+        writeLocal("aregoland_start_screen", screen);
         window.dispatchEvent(new Event("aregoland-start-screen-changed"));
         return { applied: true, changed };
       }
@@ -272,7 +285,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const storedRaw = localStorage.getItem(GUARDIAN_FSK_LAST_KEY);
         const prevLevel = storedRaw === "0" || storedRaw === "6" ? Number(storedRaw) : (loadFsk()?.level ?? 0);
         applyGuardianFsk(nextLevel);
-        localStorage.setItem(GUARDIAN_FSK_LAST_KEY, String(nextLevel));
+        writeLocal(GUARDIAN_FSK_LAST_KEY, String(nextLevel));
         return { applied: true, changed: prevLevel !== nextLevel };
       }
       case "room_likes": {
@@ -282,7 +295,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // (child-lock); das Event hält den Haus-Feed live (SpacesScreen).
         const enabled = (payload ?? "").trim() === "true";
         const changed = (localStorage.getItem("aregoland_child_room_likes") === "true") !== enabled;
-        localStorage.setItem("aregoland_child_room_likes", enabled ? "true" : "false");
+        writeLocal("aregoland_child_room_likes", enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return { applied: true, changed };
       }
@@ -296,7 +309,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         if (raw !== "true" && raw !== "false") return NOT_APPLIED;
         const enabled = raw === "true";
         const changed = (localStorage.getItem(CHILD_ALLOW_LINKS_KEY) === "true") !== enabled;
-        localStorage.setItem(CHILD_ALLOW_LINKS_KEY, enabled ? "true" : "false");
+        writeLocal(CHILD_ALLOW_LINKS_KEY, enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-allow-links-changed"));
         return { applied: true, changed };
       }
@@ -311,7 +324,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         if (mode !== "on" && mode !== "limited" && mode !== "off") return NOT_APPLIED;
         const prev = localStorage.getItem("aregoland_child_world_mode") ?? "on";
         const changed = prev !== mode;
-        localStorage.setItem("aregoland_child_world_mode", mode);
+        writeLocal("aregoland_child_world_mode", mode);
         window.dispatchEvent(new Event("aregoland-world-mode-changed"));
         return { applied: true, changed };
       }
@@ -354,7 +367,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         if (raw !== "true" && raw !== "false") return NOT_APPLIED;
         const enabled = raw === "true";
         const changed = (localStorage.getItem(CHILD_SPACE_SEARCH_KEY) !== "false") !== enabled;
-        localStorage.setItem(CHILD_SPACE_SEARCH_KEY, enabled ? "true" : "false");
+        writeLocal(CHILD_SPACE_SEARCH_KEY, enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-space-search-changed"));
         return { applied: true, changed };
       }

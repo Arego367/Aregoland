@@ -31,6 +31,7 @@
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
@@ -89,7 +90,7 @@ function loadStored(): AccountKeyRecord | null {
 }
 
 function saveStored(rec: AccountKeyRecord): void {
-  try { localStorage.setItem(ACCOUNT_KEY_STORE, JSON.stringify(rec)); } catch { /* Quota */ }
+  writeLocal(ACCOUNT_KEY_STORE, JSON.stringify(rec));
 }
 
 /**

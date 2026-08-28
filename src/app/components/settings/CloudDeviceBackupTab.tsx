@@ -113,6 +113,7 @@ import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import { writeLocal } from "@/app/lib/local-store";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -402,7 +403,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       return;
     }
     try { await wipeLocalAccount(); } catch { /* Reload startet trotzdem sauber */ }
-    try { localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED); } catch { /* ohne Hinweis */ }
+    writeLocal(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED);
     window.location.reload();
   };
 

@@ -52,6 +52,7 @@ import {
   MAX_UNACKED_SEND_ATTEMPTS,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -182,14 +183,14 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen (frischer Status gewinnt).
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
 }
 
 export function removeTaskPending(roomId: string, kind: PendingTaskItem["kind"], key: string): void {
   const queue = loadTaskPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 export function listTaskPendingRooms(): string[] {
@@ -215,7 +216,7 @@ export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): voi
   for (const item of removed) forgetContactSend(roomId, item.kind, pendingItemKey(item));
   const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 /**
@@ -237,7 +238,7 @@ export function bumpTaskPendingAttempts(
     }
     return q;
   });
-  if (next > 0) localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
   return next;
 }
 

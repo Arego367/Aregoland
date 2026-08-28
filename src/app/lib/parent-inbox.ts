@@ -37,6 +37,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
+import { writeLocal } from "@/app/lib/local-store";
 
 const INBOX_KEY = "aregoland_parent_inbox";
 
@@ -164,7 +165,7 @@ export function loadPendingChildRequestsForChild(childId: string): PendingChildR
 }
 
 function saveInbox(list: PendingChildRequest[]): void {
-  localStorage.setItem(INBOX_KEY, JSON.stringify(list));
+  writeLocal(INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-inbox-updated"));
 }
 
@@ -393,7 +394,7 @@ export function loadPendingChildCalendarRequests(): PendingChildCalendarRequest[
 }
 
 function saveCalendarInbox(list: PendingChildCalendarRequest[]): void {
-  localStorage.setItem(CALENDAR_INBOX_KEY, JSON.stringify(list));
+  writeLocal(CALENDAR_INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-calendar-inbox-updated"));
 }
 
@@ -495,7 +496,7 @@ export function loadPendingChildSpaceJoinRequests(): PendingChildSpaceJoinReques
 }
 
 function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
-  localStorage.setItem(SPACE_JOIN_INBOX_KEY, JSON.stringify(list));
+  writeLocal(SPACE_JOIN_INBOX_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-parent-space-join-inbox-updated"));
 }
 

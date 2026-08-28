@@ -25,6 +25,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
 export type TimetableSource = "own" | "image" | "space";
@@ -203,7 +204,7 @@ function readAll(): TimetablePlan[] {
 }
 
 function writeAll(plans: TimetablePlan[]): void {
-  try { localStorage.setItem(PLAN_KEY, JSON.stringify(plans.slice(-PLAN_CAP))); } catch { /* Quota */ }
+  writeLocal(PLAN_KEY, JSON.stringify(plans.slice(-PLAN_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -975,22 +976,23 @@ export function announceTimetablePlan(plan: TimetablePlan | null, recipientDevic
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadTimetablePending(roomId: string): TimetablePlan[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<TimetablePlan>(PENDING_PREFIX + roomId);
 }
 
-function writeTimetablePending(roomId: string, items: TimetablePlan[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writeTimetablePending(roomId: string, items: TimetablePlan[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addTimetablePending(roomId: string, plan: TimetablePlan): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listTimetablePendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addTimetablePending(roomId: string, plan: TimetablePlan): boolean {
   const rest = loadTimetablePending(roomId).filter((p) => p.id !== plan.id);
-  writeTimetablePending(roomId, [...rest, plan]);
+  return writeTimetablePending(roomId, [...rest, plan]);
 }
 
 export function removeTimetablePending(roomId: string, planId: string): void {
@@ -998,14 +1000,7 @@ export function removeTimetablePending(roomId: string, planId: string): void {
 }
 
 export function listTimetablePendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
@@ -1069,7 +1064,7 @@ function readPacked(): PackedStore {
 function writePacked(store: PackedStore): void {
   try {
     if (Object.keys(store.items).length === 0) localStorage.removeItem(PACKED_KEY);
-    else localStorage.setItem(PACKED_KEY, JSON.stringify(store));
+    else writeLocal(PACKED_KEY, JSON.stringify(store));
   } catch { /* Quota */ }
   if (typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(PACKED_EVENT)); } catch { /* noop */ }

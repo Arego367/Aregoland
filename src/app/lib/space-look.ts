@@ -31,6 +31,7 @@ import {
   type AccentChoice,
   type TintChoice,
 } from "@/app/lib/theme";
+import { writeLocal } from "@/app/lib/local-store";
 
 export interface SpaceLook {
   /** Grundfarbe der App im Haus — einer der acht Palette-Töne. */
@@ -97,9 +98,5 @@ export function setSpaceLookOff(spaceId: string, off: boolean): void {
   const map = loadOffMap();
   if (off) map[spaceId] = true;
   else delete map[spaceId];
-  try {
-    localStorage.setItem(SPACE_LOOK_OFF_KEY, JSON.stringify(map));
-  } catch {
-    /* voller Speicher: der Look bleibt dann an — sichtbar, nicht still falsch */
-  }
+  writeLocal(SPACE_LOOK_OFF_KEY, JSON.stringify(map));
 }

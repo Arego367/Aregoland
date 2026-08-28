@@ -35,6 +35,7 @@
  */
 
 import { nativeSetReminders } from "@/app/lib/native/bridge";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const DEVICE_LOCK_KEY = "aregoland_device_lock";
 
@@ -150,7 +151,7 @@ export async function lockDevice(
     // Keine Hülle / kein Plan — dann gibt es auch nichts zu räumen.
   }
   try {
-    localStorage.setItem(
+    writeLocal(
       DEVICE_LOCK_KEY,
       JSON.stringify({
         reason,

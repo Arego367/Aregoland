@@ -20,6 +20,7 @@
  */
 
 import { nativeBatteryUnrestricted, nativeRequestBatteryUnrestricted } from '@/app/lib/native/bridge';
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker: Haben wir schon einmal von selbst gefragt? */
 const ASKED_KEY = 'aregoland_battery_exemption_asked';
@@ -42,11 +43,7 @@ function alreadyAsked(): boolean {
 }
 
 function markAsked(): void {
-  try {
-    localStorage.setItem(ASKED_KEY, '1');
-  } catch {
-    /* egal — dann bleibt es beim einen Versuch dieser Sitzung */
-  }
+  writeLocal(ASKED_KEY, '1');
 }
 
 /**

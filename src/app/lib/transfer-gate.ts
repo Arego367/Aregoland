@@ -34,6 +34,7 @@
  */
 
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Arten und Klassen ───────────────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ export function setTransferPriority(kind: TransferKind, priority: TransferPriori
   else overrides[kind] = priority;
   try {
     if (Object.keys(overrides).length === 0) localStorage.removeItem(PRIORITY_KEY);
-    else localStorage.setItem(PRIORITY_KEY, JSON.stringify(overrides));
+    else writeLocal(PRIORITY_KEY, JSON.stringify(overrides));
   } catch {
     /* Speicher voll — die Wahl gilt dann nur für diese Sitzung */
   }
@@ -169,7 +170,7 @@ export function getTransferRateLimit(): number | null {
 export function setTransferRateLimit(bytesPerSec: number | null): void {
   try {
     if (bytesPerSec && Number.isFinite(bytesPerSec) && bytesPerSec > 0) {
-      localStorage.setItem(RATE_KEY, String(Math.floor(bytesPerSec)));
+      writeLocal(RATE_KEY, String(Math.floor(bytesPerSec)));
     } else {
       localStorage.removeItem(RATE_KEY);
     }

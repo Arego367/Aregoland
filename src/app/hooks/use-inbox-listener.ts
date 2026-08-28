@@ -106,6 +106,7 @@ import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { signalingWsUrl } from "@/app/lib/server-base";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
@@ -375,7 +376,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Aussteller sich ausweist. Der Merker wird nur bei Erfolg gesetzt,
           // sonst verschliefe ein fehlgeschlagener Versuch die nächsten 2 Tage.
           sendInviteHeartbeat(identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk })
-            .then(ok => { if (ok) localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString()); })
+            .then(ok => { if (ok) writeLocal('aregoland_invite_heartbeat', new Date().toISOString()); })
             .catch(() => {});
         }
       } catch { /* ignore */ }
@@ -499,7 +500,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     id.is_child = false;
                     delete id.accountType;
                     id.guardians = [];
-                    localStorage.setItem('aregoland_identity', JSON.stringify(id));
+                    writeLocal('aregoland_identity', JSON.stringify(id));
                     // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
                     // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
                     // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
@@ -520,7 +521,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     if (anchored.length) {
                       id.is_child = true;
                       id.guardians = anchored;
-                      localStorage.setItem('aregoland_identity', JSON.stringify(id));
+                      writeLocal('aregoland_identity', JSON.stringify(id));
                     } else {
                       console.warn('[834] auth_ok meldet Kind ohne bezeugten Verwalter — nicht übernommen');
                     }
@@ -816,7 +817,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   }
                 }
                 if (dirty) {
-                  localStorage.setItem(SPACES_KEY, JSON.stringify(fresh));
+                  writeLocal(SPACES_KEY, JSON.stringify(fresh));
                   notifySpacesChanged();
                 }
               }).catch(() => {});
@@ -1097,7 +1098,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   reason: msg.reason ?? 'unpaid',
                 },
               };
-              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              writeLocal(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
               const spaceName = existing[idx]?.name || 'Aregoland';
               try {
@@ -1129,7 +1130,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   graceEndsAt: msg.grace_ends_at ?? existing[idx].founderDeletion.graceEndsAt,
                 },
               };
-              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              writeLocal(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
             }
           } catch {}
@@ -1179,7 +1180,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderDeletion: undefined,
               };
               delete existing[idx].founderDeletion;
-              localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+              writeLocal(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
               const spaceName = existing[idx]?.name || 'Aregoland';
               const isMe = identity?.deviceId === newFounderId;
@@ -1207,10 +1208,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             const filtered = existing.filter((s: any) => s.id !== msg.space_id);
             if (filtered.length !== existing.length) {
               const spaceName = existing.find((s: any) => s.id === msg.space_id)?.name || 'Aregoland';
-              localStorage.setItem(SPACES_KEY, JSON.stringify(filtered));
+              writeLocal(SPACES_KEY, JSON.stringify(filtered));
               const deletedList: string[] = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
               if (!deletedList.includes(msg.space_id)) deletedList.push(msg.space_id);
-              localStorage.setItem(DELETED_KEY, JSON.stringify(deletedList));
+              writeLocal(DELETED_KEY, JSON.stringify(deletedList));
               notifySpacesChanged();
               try {
                 const d = spaceDecision(msg.space_id);
@@ -1523,7 +1524,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // verschlüsselten Blob der Anfrage.
                   sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}) }];
                   sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
-                  localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
+                  writeLocal('aregoland_spaces', JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
                   // (SpacesScreen `updateSpace`) — der Roster hat sich geändert.
                   // Ohne Bump trüge der Voll-Sync an den Joiner die ALTE Version:
@@ -1685,7 +1686,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   features: { ...ALL_FEATURES_ON },
                 };
                 existing.push(newSpace);
-                localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                writeLocal(SPACES_KEY, JSON.stringify(existing));
                 notifySpacesChanged();
               }
             } catch { /* ignore */ }
@@ -2335,7 +2336,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                       fsk: fskLevelsFloor(fskRes1151.fskGrant!.levels),
                     } : {}),
                   };
-                  localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                  writeLocal(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
                 }
                 return;
@@ -2349,7 +2350,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               const rescue = mergeRewardAwardsOnly(existing[idx]?.members, msg.members);
               if (rescue.changed) {
                 existing[idx] = { ...existing[idx], members: rescue.members };
-                localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+                writeLocal(SPACES_KEY, JSON.stringify(existing));
                 notifySpacesChanged();
               }
               return;
@@ -2642,7 +2643,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     succD.show && typeof Notification !== 'undefined' && Notification.permission === 'granted';
                   const consumeNotice = () => {
                     noticeRaw[noticeKey] = new Date().toISOString();
-                    localStorage.setItem(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
+                    writeLocal(SUCCESSION_NOTICE_KEY, JSON.stringify(noticeRaw));
                   };
                   if (identity.deviceId === newFounderId) {
                     if (canShow) {
@@ -2752,7 +2753,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             } else {
               existing.push(mergedSpace);
             }
-            localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
+            writeLocal(SPACES_KEY, JSON.stringify(existing));
             notifySpacesChanged();
 
             if (msg.appearance || msg.spaceImages) {
@@ -2773,7 +2774,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (cleanAppearance.icon || cleanAppearance.banner || cleanAppearance.textColor || cleanAppearance.look) {
                 const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
                 allApp[msg.space_id] = cleanAppearance;
-                localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));
+                writeLocal(APPEARANCE_KEY, JSON.stringify(allApp));
               }
             }
             if (msg.versionMeta) {

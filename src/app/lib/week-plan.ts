@@ -15,6 +15,7 @@
 
 import { parseDate, toDateStr, weekdayMon } from "@/app/lib/calendar-grid";
 import { loadMealPlan, addMeal } from "@/app/lib/meal-plan";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Merker der bereits behandelten Wochen (Liste von Montags-ISO-Daten). */
 export const WEEK_PLAN_HANDLED_KEY = "aregoland_week_plan_handled";
@@ -94,7 +95,7 @@ export function markWeekHandled(dayIso: string): void {
   const pruned = Array.from(set)
     .filter((w) => w >= cutoff)
     .sort();
-  localStorage.setItem(WEEK_PLAN_HANDLED_KEY, JSON.stringify(pruned));
+  writeLocal(WEEK_PLAN_HANDLED_KEY, JSON.stringify(pruned));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(WEEK_PLAN_CHANGED_EVENT));
   }

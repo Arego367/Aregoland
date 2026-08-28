@@ -34,6 +34,7 @@ import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
 import { otaCheckNow } from "./native/ota";
+import { writeLocal } from "@/app/lib/local-store";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -116,11 +117,7 @@ function readDriftSince(localCommit: string, serverCommit: string): number | nul
 }
 
 function writeDriftSince(localCommit: string, serverCommit: string, value: number): void {
-  try {
-    localStorage.setItem(driftStorageKey(localCommit, serverCommit), String(value));
-  } catch {
-    // Speicher voll oder gesperrt — Soft-Block bleibt, Hard-Block fällt aus.
-  }
+  writeLocal(driftStorageKey(localCommit, serverCommit), String(value));
 }
 
 // Alt-Bestand: Schlüssel des früheren Stillen-Reload-Budgets. Der stille Reload

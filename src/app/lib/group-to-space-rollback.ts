@@ -14,6 +14,7 @@
  */
 
 import { notifySpacesChanged } from "./spaces-events";
+import { writeLocal } from "@/app/lib/local-store";
 
 const ROLLBACK_KEY = "aregoland_group_to_space_rollback_v1_done";
 const SPACES_KEY = "aregoland_spaces";
@@ -32,12 +33,12 @@ export function runGroupToSpaceRollbackOnce(): void {
   try {
     const raw = localStorage.getItem(SPACES_KEY);
     if (!raw) {
-      localStorage.setItem(ROLLBACK_KEY, new Date().toISOString());
+      writeLocal(ROLLBACK_KEY, new Date().toISOString());
       return;
     }
     const all = JSON.parse(raw) as StoredSpace[];
     if (!Array.isArray(all) || all.length === 0) {
-      localStorage.setItem(ROLLBACK_KEY, new Date().toISOString());
+      writeLocal(ROLLBACK_KEY, new Date().toISOString());
       return;
     }
 
@@ -55,11 +56,11 @@ export function runGroupToSpaceRollbackOnce(): void {
     });
 
     if (removed > 0) {
-      localStorage.setItem(SPACES_KEY, JSON.stringify(remaining));
+      writeLocal(SPACES_KEY, JSON.stringify(remaining));
       notifySpacesChanged();
     }
 
-    localStorage.setItem(ROLLBACK_KEY, new Date().toISOString());
+    writeLocal(ROLLBACK_KEY, new Date().toISOString());
 
     if (removed > 0 || kept > 0) {
       console.log(

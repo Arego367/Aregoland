@@ -55,6 +55,7 @@
  * alles wird neu verschlüsselt).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const ACCOUNT_SECRET_KEY = "aregoland_account_secret";
 
 /**
@@ -121,10 +122,10 @@ export function setAccountSecret(secret: string): void {
   if (!normalized) return;
   if (getAccountSecret() === normalized) return;
   memoryFallbackSecret = normalized;
-  try {
-    localStorage.setItem(ACCOUNT_SECRET_KEY, normalized);
-    localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY);
-  } catch { /* Quota — Sitzungs-Fallback trägt, nächster Zugriff persistiert */ }
+  // 1445: `writeLocal` wirft nicht mehr — scheitert es, trägt der Sitzungs-
+  // Fallback oben, und der nächste Zugriff versucht es erneut.
+  writeLocal(ACCOUNT_SECRET_KEY, normalized);
+  try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
 }
 
 /**
@@ -164,10 +165,10 @@ export function applyRotatedAccountSecret(newSecret: string, rotatedAt: string):
   if (!normalized || !rotatedAt) return;
   const current = getAccountSecret();
   if (current && current !== normalized) {
-    try { localStorage.setItem(ACCOUNT_SECRET_PREV_KEY, current); } catch { /* Quota */ }
+    writeLocal(ACCOUNT_SECRET_PREV_KEY, current);
   }
   setAccountSecret(normalized);
-  try { localStorage.setItem(ACCOUNT_SECRET_ROTATED_AT_KEY, rotatedAt); } catch { /* Quota */ }
+  writeLocal(ACCOUNT_SECRET_ROTATED_AT_KEY, rotatedAt);
 }
 
 export function ensureAccountSecret(): string {
@@ -176,15 +177,15 @@ export function ensureAccountSecret(): string {
     // Sitzungs-Fallback nachpersistieren, falls der Storage inzwischen wieder
     // schreibbar ist (Quota-Erholung).
     if (memoryFallbackSecret === existing) {
-      try { localStorage.setItem(ACCOUNT_SECRET_KEY, existing); } catch { /* weiter Sitzungs-Fallback */ }
+      writeLocal(ACCOUNT_SECRET_KEY, existing); // klappt es nicht, bleibt der Sitzungs-Fallback
     }
     return existing;
   }
   const fresh = generateAccountSecret();
   memoryFallbackSecret = fresh;
-  try {
-    localStorage.setItem(ACCOUNT_SECRET_KEY, fresh);
-    localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY);
-  } catch { /* Quota — Sitzungs-Fallback hält den Schlüssel pro Sitzung stabil */ }
+  // 1445: wie oben — scheitert das Ablegen, hält der Sitzungs-Fallback den
+  // Schlüssel pro Sitzung stabil.
+  writeLocal(ACCOUNT_SECRET_KEY, fresh);
+  try { localStorage.removeItem(CLOUD_UPLOAD_STATE_KEY); } catch { /* Speicher gesperrt */ }
   return fresh;
 }

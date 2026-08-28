@@ -9,6 +9,7 @@ import type {
   DayPlanEntry,
 } from "@/app/types";
 import { getEntriesForDay } from "@/app/lib/timetable";
+import { writeLocal } from "@/app/lib/local-store";
 
 const CONFIGS_KEY = "aregoland_child_schedule_configs";
 const HOLIDAYS_KEY = "aregoland_school_holidays";
@@ -22,7 +23,7 @@ export function loadScheduleConfigs(): ChildScheduleConfig[] {
 }
 
 export function saveScheduleConfigs(configs: ChildScheduleConfig[]): void {
-  localStorage.setItem(CONFIGS_KEY, JSON.stringify(configs));
+  writeLocal(CONFIGS_KEY, JSON.stringify(configs));
 }
 
 export function addScheduleConfig(
@@ -99,7 +100,7 @@ export function loadHolidays(): SchoolHoliday[] {
 }
 
 export function saveHolidays(holidays: SchoolHoliday[]): void {
-  localStorage.setItem(HOLIDAYS_KEY, JSON.stringify(holidays));
+  writeLocal(HOLIDAYS_KEY, JSON.stringify(holidays));
 }
 
 export function addHoliday(

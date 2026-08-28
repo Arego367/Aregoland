@@ -65,6 +65,7 @@ import {
 import { loadIdentity } from "@/app/auth/identity";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
+import { writeLocal } from "@/app/lib/local-store";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -134,7 +135,7 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
 
   const handleStartScreenChange = (id: string) => {
     setStartScreen(id);
-    localStorage.setItem("aregoland_start_screen", id);
+    writeLocal("aregoland_start_screen", id);
   };
 
   const updateTilePrefs = (next: DashboardTilePref[]) => {

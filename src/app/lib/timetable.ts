@@ -4,6 +4,7 @@
  */
 
 import type { TimetableEntry } from "@/app/types";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_timetable_entries";
 
@@ -16,7 +17,7 @@ export function loadTimetableEntries(): TimetableEntry[] {
 }
 
 export function saveTimetableEntries(entries: TimetableEntry[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  writeLocal(STORAGE_KEY, JSON.stringify(entries));
 }
 
 export function addTimetableEntry(

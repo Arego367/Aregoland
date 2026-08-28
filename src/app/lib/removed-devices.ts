@@ -21,6 +21,7 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_removed_devices";
 const POT_REMOVED_DEVICE = "removed_device";
@@ -62,11 +63,7 @@ function readAll(): RemovedDeviceNote[] {
 }
 
 function writeAll(list: RemovedDeviceNote[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // Quota o.ä. — die Notiz ist eine Anzeige-Hilfe, kein Zustand, an dem etwas hängt.
-  }
+  writeLocal(STORAGE_KEY, JSON.stringify(list));
   emitChanged();
 }
 

@@ -13,6 +13,7 @@
  *     (Shield-Toggle in der Mitglieder-Liste) → registerKindInRoom
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = 'aregoland_child_in_space';
 
 export interface KindInRoomEntry {
@@ -42,11 +43,7 @@ function readMap(): KindInRoomMap {
 }
 
 function writeMap(map: KindInRoomMap): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
+  writeLocal(STORAGE_KEY, JSON.stringify(map));
 }
 
 /** Liefert alle in einem Raum als Kind markierten Mitglieder. */

@@ -21,6 +21,7 @@
  */
 
 import { isOnCellular, subscribeNetworkType } from '@/app/lib/network-type';
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = 'aregoland_auto_upload_cellular';
 const CHANGED_EVENT = 'aregoland-auto-upload-cellular-changed';
@@ -31,7 +32,7 @@ export function isCellularAutoUploadAllowed(): boolean {
 }
 
 export function setCellularAutoUploadAllowed(allowed: boolean): void {
-  try { localStorage.setItem(STORAGE_KEY, allowed ? 'true' : 'false'); } catch { /* Quota */ }
+  writeLocal(STORAGE_KEY, allowed ? 'true' : 'false');
   try { window.dispatchEvent(new Event(CHANGED_EVENT)); } catch { /* SSR/Test */ }
 }
 

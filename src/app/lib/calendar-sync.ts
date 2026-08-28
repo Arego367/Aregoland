@@ -54,6 +54,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
+import { writeLocal } from "@/app/lib/local-store";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
 export const POT_EVENT = "cal_event";
@@ -94,7 +95,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 function safeWrite(key: string, list: unknown): void {
-  localStorage.setItem(key, JSON.stringify(list));
+  writeLocal(key, JSON.stringify(list));
 }
 
 // ── UI-Reaktivitäts-Events (gleiche Tags wie die existierenden Stores) ──────

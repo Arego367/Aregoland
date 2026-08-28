@@ -24,6 +24,7 @@
  */
 
 import type { NestArea } from "@/app/lib/nest/nest-types";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** Die drei Byte-Bereiche mit Auto-Aufnahme-Schalter. */
 export type NestCaptureArea = Extract<NestArea, "photos" | "videos" | "documents">;
@@ -70,11 +71,7 @@ export function isNestAutoCapture(deviceId: string, area: NestCaptureArea): bool
 /** Setzt den Auto-Aufnahme-Schalter + feuert das Änderungs-Ereignis. */
 export function setNestAutoCapture(deviceId: string, area: NestCaptureArea, on: boolean): void {
   if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(key(deviceId, area), on ? "1" : "0");
-  } catch {
-    /* Quota — der Schalter-Zustand ist nicht kritisch */
-  }
+  writeLocal(key(deviceId, area), on ? "1" : "0");
   try {
     window.dispatchEvent(new Event(NEST_CAPTURE_CHANGED_EVENT));
   } catch {

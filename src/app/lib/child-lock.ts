@@ -26,6 +26,7 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
 const APPROVED_KEY = "aregoland_guardian_approved";
@@ -394,7 +395,7 @@ export function saveChildCallsEnabled(enabled: boolean): void {
     const raw = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
     const settings = raw && typeof raw === "object" ? raw : {};
     settings.calls_enabled = enabled;
-    localStorage.setItem(CHILD_SETTINGS_KEY, JSON.stringify(settings));
+    writeLocal(CHILD_SETTINGS_KEY, JSON.stringify(settings));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("aregoland-child-settings-changed"));
     }
@@ -419,7 +420,7 @@ export function markVerwalterApproved(deviceId: string): void {
   const list = loadVerwalterApproved();
   if (!list.includes(deviceId)) {
     list.push(deviceId);
-    localStorage.setItem(APPROVED_KEY, JSON.stringify(list));
+    writeLocal(APPROVED_KEY, JSON.stringify(list));
   }
 }
 
@@ -427,7 +428,7 @@ export function markVerwalterApproved(deviceId: string): void {
 export function unmarkVerwalterApproved(deviceId: string): void {
   if (!deviceId) return;
   const list = loadVerwalterApproved().filter((id) => id !== deviceId);
-  localStorage.setItem(APPROVED_KEY, JSON.stringify(list));
+  writeLocal(APPROVED_KEY, JSON.stringify(list));
 }
 
 /** True wenn der Kontakt vom Verwalter genehmigt ist. */

@@ -40,6 +40,7 @@ import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 
 const GRANTS_KEY = "aregoland_call_grants";
 
@@ -55,23 +56,24 @@ export interface CallGrant {
 }
 
 export function loadCallGrants(): CallGrant[] {
-  try {
-    const raw = localStorage.getItem(GRANTS_KEY);
-    if (!raw) return [];
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<CallGrant>(GRANTS_KEY);
 }
 
-function saveCallGrants(list: CallGrant[]): void {
-  localStorage.setItem(GRANTS_KEY, JSON.stringify(list));
+/**
+ * 1445: Der Aufruf warf bis dahin ungefangen — ein voller Speicher riss beim
+ * Freigeben oder Zurücknehmen eines Kontakts die ganze Oberfläche mit
+ * (`AppErrorBoundary`). Jetzt sagt er es: `false` = die Liste liegt nicht so da.
+ * WICHTIG bei der Richtung: Beim WEGNEHMEN einer Freigabe bleibt die alte Liste
+ * stehen, die Freigabe gilt also weiter, obwohl der Verwalter sie für aufgehoben
+ * hält (**R1**, **R2**, **P1**). Genau darum darf hier nichts geschluckt werden.
+ */
+function saveCallGrants(list: CallGrant[]): boolean {
+  return writeLocalList(GRANTS_KEY, list);
 }
 
 /** Hält eine erteilte Freigabe fest (idempotent pro child+contact, frischer issuedAt). */
-export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): void {
-  if (!grant.childId || !grant.contactId) return;
+export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): boolean {
+  if (!grant.childId || !grant.contactId) return false;
   const all = loadCallGrants();
   const list = all.filter(
     (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
@@ -83,12 +85,15 @@ export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?
     contactPublicKeyJwk: grant.contactPublicKeyJwk,
     issuedAt: grant.issuedAt ?? Date.now(),
   });
-  saveCallGrants(list);
+  return saveCallGrants(list);
 }
 
-/** Entfernt eine Freigabe (Verwalter nimmt einen freigegebenen Kontakt zurück). */
-export function removeCallGrant(childId: string, contactId: string): void {
-  saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
+/**
+ * Entfernt eine Freigabe (Verwalter nimmt einen freigegebenen Kontakt zurück).
+ * `false` = die Freigabe steht noch da (1445).
+ */
+export function removeCallGrant(childId: string, contactId: string): boolean {
+  return saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
 }
 
 /**
@@ -136,18 +141,18 @@ export interface PendingContactRevoke {
 }
 
 export function loadPendingContactRevokes(): PendingContactRevoke[] {
-  try {
-    const raw = localStorage.getItem(PENDING_CONTACT_REVOKES_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch { return []; }
+  return readLocalList<PendingContactRevoke>(PENDING_CONTACT_REVOKES_KEY);
 }
 
-function savePendingContactRevokes(list: PendingContactRevoke[]): void {
-  try {
-    if (list.length) localStorage.setItem(PENDING_CONTACT_REVOKES_KEY, JSON.stringify(list));
-    else localStorage.removeItem(PENDING_CONTACT_REVOKES_KEY);
-  } catch { /* ignore */ }
+/**
+ * 1445: `false` = der Widerruf ist nicht dauerhaft vorgemerkt. Er bleibt diese
+ * Sitzung über in Reichweite (Nachhol-Brett in `local-store.ts`), damit
+ * `hasPendingContactRevokes()` nicht „nichts offen" meldet und der Backoff ihn
+ * weiter zustellt. Ein still verschwundener Widerruf ließe eine Freigabe
+ * bestehen, die der Verwalter für aufgehoben hält (**R1**, **R2**).
+ */
+function savePendingContactRevokes(list: PendingContactRevoke[]): boolean {
+  return writeLocalList(PENDING_CONTACT_REVOKES_KEY, list);
 }
 
 export function hasPendingContactRevokes(): boolean {
@@ -155,12 +160,12 @@ export function hasPendingContactRevokes(): boolean {
 }
 
 /** Merkt einen Widerruf dauerhaft vor (idempotent pro child+contact). */
-function enqueuePendingContactRevoke(childId: string, contactId: string): void {
-  if (!childId || !contactId) return;
+function enqueuePendingContactRevoke(childId: string, contactId: string): boolean {
+  if (!childId || !contactId) return false;
   const list = loadPendingContactRevokes();
-  if (list.some((p) => p.childId === childId && p.contactId === contactId)) return;
+  if (list.some((p) => p.childId === childId && p.contactId === contactId)) return true;
   list.push({ childId, contactId, createdAt: Date.now() });
-  savePendingContactRevokes(list);
+  return savePendingContactRevokes(list);
 }
 
 /**

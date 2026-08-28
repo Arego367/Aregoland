@@ -14,6 +14,7 @@
  */
 
 import type { ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
+import { writeLocal } from "@/app/lib/local-store";
 
 const LOG_KEY = "aregoland_child_calendar_log";
 const MAX_ENTRIES = 30;
@@ -45,7 +46,7 @@ export function loadChildCalendarLog(): ChildCalendarNotice[] {
 }
 
 function saveLog(list: ChildCalendarNotice[]): void {
-  localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  writeLocal(LOG_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-child-calendar-log-updated"));
 }
 

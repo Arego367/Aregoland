@@ -25,6 +25,7 @@ import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
+import { writeLocal } from "@/app/lib/local-store";
 
 
 const STORAGE_KEY = 'aregoland_network_helper';
@@ -52,7 +53,7 @@ function loadStore(): HelperStore {
 }
 
 function saveStore(store: HelperStore): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  writeLocal(STORAGE_KEY, JSON.stringify(store));
 }
 
 export function getHelperConfig(spaceId: string): HelperConfig {

@@ -1,3 +1,5 @@
+import { writeLocal } from "@/app/lib/local-store";
+
 // ── Gossip Protocol für Space-Nachrichten und Settings-Sync ──
 
 export const MAX_HOP_COUNT = 3;
@@ -100,7 +102,7 @@ function loadVersions(): Record<string, SpaceVersionMeta> {
 }
 
 function saveVersions(v: Record<string, SpaceVersionMeta>): void {
-  localStorage.setItem(VERSION_KEY, JSON.stringify(v));
+  writeLocal(VERSION_KEY, JSON.stringify(v));
 }
 
 export const SpaceVersionStore = {
@@ -188,7 +190,7 @@ export const OfflineGossipQueue = {
     queue.push(envelope);
     // Max 100 queued messages
     const trimmed = queue.slice(-100);
-    localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(trimmed));
+    writeLocal(OFFLINE_QUEUE_KEY, JSON.stringify(trimmed));
   },
 
   getAll(): GossipEnvelope[] {

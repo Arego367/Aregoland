@@ -15,6 +15,7 @@ import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
@@ -413,6 +414,24 @@ async function generateCollisionFreeSoftwareIdentity(): Promise<{
 const NO_DISPLAY_NAME = '';
 
 /** Erstellt eine neue Identität, speichert sie lokal und gibt sie zurück. */
+/**
+ * Die Identität ablegen — und laut werden, wenn das nicht geht (1445).
+ *
+ * Sonst hat der Mensch ein Konto, das den nächsten Start nicht überlebt: die
+ * Schlüssel liegen nirgends, die App führt ihn aber weiter, als wäre alles
+ * angelegt. Nach **P16** gilt, was nicht wirklich abgelegt wurde, als nicht
+ * geschehen — hier heißt das: abbrechen statt weiterlaufen.
+ *
+ * Vor 1445 warf `localStorage.setItem` an diesen Stellen von selbst; der
+ * ehrliche Schreibweg wirft nicht mehr, also wird hier ausdrücklich geworfen.
+ * Am Verhalten der Aufrufer ändert sich damit nichts.
+ */
+function storeIdentityOrThrow(value: string): void {
+  if (!writeLocal(STORAGE_KEY, value)) {
+    throw new Error("identity_storage_full");
+  }
+}
+
 export async function createIdentity(
   displayName: string,
   opts: CreateIdentityOptions = {},
@@ -440,7 +459,7 @@ export async function createIdentity(
     keyType: 'jwk',
   };
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  storeIdentityOrThrow(JSON.stringify(identity));
   initFsk();
   return identity;
 }
@@ -459,11 +478,11 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
     keyMaterial: 'hardware-android',
     keyType: 'android-keystore',
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  storeIdentityOrThrow(JSON.stringify(identity));
   // 589e: die volle Cert-Kette als JSON puffern — wird beim ersten /eudi/register
   // als `attestation_chain` nachgereicht und dort voll verifiziert.
   if (cred.attestationChain && cred.attestationChain.length) {
-    localStorage.setItem(PENDING_ATTESTATION_KEY, JSON.stringify(cred.attestationChain));
+    writeLocal(PENDING_ATTESTATION_KEY, JSON.stringify(cred.attestationChain));
   }
   initFsk();
   return identity;
@@ -485,10 +504,10 @@ async function createIdentityWebAuthn(displayName: string): Promise<UserIdentity
     keyMaterial: 'hardware-webauthn',
     keyType: 'webauthn',
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  storeIdentityOrThrow(JSON.stringify(identity));
   // attestationObject puffern — wird vom EUDI-Register-Flow oder dem ersten
   // /identity/link nachgereicht.
-  localStorage.setItem(PENDING_ATTESTATION_KEY, cred.attestationObject);
+  writeLocal(PENDING_ATTESTATION_KEY, cred.attestationObject);
   initFsk();
   return identity;
 }
@@ -511,7 +530,7 @@ export function loadIdentity(): UserIdentity | null {
     if (parsed && !parsed.deviceId && typeof parsed.aregolandId === 'string') {
       parsed.deviceId = parsed.aregolandId;
       delete parsed.aregolandId;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      writeLocal(STORAGE_KEY, JSON.stringify(parsed));
     }
     // 961: Bestands-Konten, die vor dieser Änderung ohne Namen angelegt wurden,
     // tragen die Geräte-ID als Anzeigenamen im Blob — und senden sie von dort
@@ -521,7 +540,7 @@ export function loadIdentity(): UserIdentity | null {
     // wieder — es bleibt bei einem einzigen Schreibvorgang.
     if (parsed && typeof parsed.displayName === 'string' && isDeviceId(parsed.displayName)) {
       parsed.displayName = NO_DISPLAY_NAME;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      writeLocal(STORAGE_KEY, JSON.stringify(parsed));
     }
     // 717 (Welle B): Hauptgerät ist eine automatische Wahl, kein gespeichertes
     // Flag — hier berechnen, damit alle Verbraucher (Sender-Keys, MLS, Spaces)
@@ -593,7 +612,7 @@ export function loadAlId(): string | null {
 export function saveAlId(alId: unknown): void {
   if (typeof alId !== 'string' || !alId.trim()) return;
   if (localStorage.getItem(AL_ID_KEY) === alId) return;
-  localStorage.setItem(AL_ID_KEY, alId);
+  writeLocal(AL_ID_KEY, alId);
   window.dispatchEvent(new CustomEvent('aregoland-al-id-updated', { detail: { alId } }));
 }
 
@@ -930,7 +949,7 @@ export function setVerwalterConfirmed(confirmed: boolean): void {
     const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     if (id.guardian_confirmed === confirmed) return;
     id.guardian_confirmed = confirmed;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
+    writeLocal(STORAGE_KEY, JSON.stringify(id));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('aregoland-profile-updated'));
     }
@@ -978,7 +997,7 @@ export function setKindStatus(parentId: string): void {
     const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
     if (parentId && !seen.includes(parentId)) seen.push(parentId);
     id.guardians_seen = seen;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
+    writeLocal(STORAGE_KEY, JSON.stringify(id));
   } catch {}
 }
 
@@ -994,7 +1013,7 @@ export function removeVerwalter(parentId: string): void {
     const guardians: string[] = Array.isArray(id.guardians) ? id.guardians : [];
     id.guardians = guardians.filter((g) => g !== parentId);
     id.is_child = id.guardians.length > 0;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
+    writeLocal(STORAGE_KEY, JSON.stringify(id));
   } catch {}
 }
 
@@ -1150,7 +1169,7 @@ export function generateEudiHashCandidate(): string {
 export async function registerEudiHash(hash: string): Promise<void> {
   const normalized = hash.trim();
   if (!normalized) return;
-  localStorage.setItem(EUDI_HASH_KEY, normalized);
+  writeLocal(EUDI_HASH_KEY, normalized);
   // Hash auch im FSK-Status speichern
   const fsk = loadFsk();
   if (fsk) {
@@ -1447,7 +1466,7 @@ export function getOwnDeviceName(): string {
 export function setOwnDeviceName(name: string): void {
   const clean = (name ?? '').trim();
   if (!clean) return;
-  try { localStorage.setItem(OWN_DEVICE_NAME_KEY, clean); } catch { /* Quota */ }
+  writeLocal(OWN_DEVICE_NAME_KEY, clean);
 }
 
 /**
@@ -1473,18 +1492,18 @@ export function setOwnDisplayName(name: string): void {
     if (!raw) return;
     const stored = JSON.parse(raw) as Record<string, unknown>;
     stored.displayName = clean;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    writeLocal(STORAGE_KEY, JSON.stringify(stored));
   } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
 }
 
 /** Persistiert FSK + Kind-Status aus dem Recover-Result lokal. */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
-  localStorage.setItem(EUDI_HASH_KEY, hash);
+  writeLocal(EUDI_HASH_KEY, hash);
   if (existing.isChild && existing.guardianIds.length) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     stored.is_child = true;
     stored.guardians = existing.guardianIds;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    writeLocal(STORAGE_KEY, JSON.stringify(stored));
   }
   const recoveredVerified = existing.fskLevel > 0;
   const fskStatus: FskStatus = {
@@ -1511,7 +1530,7 @@ function applyRecoverState(hash: string, existing: RecoverFoundResult, identity:
   ) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     stored.displayName = existing.profile.displayName;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    writeLocal(STORAGE_KEY, JSON.stringify(stored));
   }
 }
 
@@ -1587,7 +1606,7 @@ export async function addThisDeviceToEudi(
     };
   }
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  storeIdentityOrThrow(JSON.stringify(identity));
 
   // Aufgabe 289: das neue Gerät signiert seine eigene Verknüpfung. public_key_jwk
   // mitschicken — eine frisch erzeugte Geräte-ID steht nie im Verzeichnis.
@@ -1635,7 +1654,7 @@ export async function addThisDeviceToEudi(
         // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
         const next = own.eudiVerified ? 'true' : 'false';
         if (localStorage.getItem('aregoland_device_trusted') !== next) {
-          localStorage.setItem('aregoland_device_trusted', next);
+          writeLocal('aregoland_device_trusted', next);
           window.dispatchEvent(new Event('aregoland-device-trust-changed'));
         }
       }
@@ -1872,7 +1891,7 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
   let prev: string | null = null;
   try { prev = localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
   if (prev === elected) return;
-  try { localStorage.setItem(ELECTED_MAIN_DEVICE_KEY, elected); } catch { /* Quota */ }
+  writeLocal(ELECTED_MAIN_DEVICE_KEY, elected);
   try { window.dispatchEvent(new CustomEvent(MAIN_DEVICE_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 

@@ -21,6 +21,7 @@
  * besucht wurde, räumt {@link pruneDrafts} nach {@link DRAFT_MAX_AGE_MS} weg.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const PREFIX = "aregoland_draft:";
 
 /**
@@ -71,7 +72,7 @@ export function writeDraft(key: string, value: string): void {
       return;
     }
     const entry: StoredDraft = { v: value, at: Date.now() };
-    localStorage.setItem(storageKey(key), JSON.stringify(entry));
+    writeLocal(storageKey(key), JSON.stringify(entry));
   } catch {
     // Speicher voll oder gesperrt: der Entwurf ist ein Komfort, kein Inhalt —
     // lieber still verlieren als die Eingabe blockieren.

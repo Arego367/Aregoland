@@ -52,6 +52,7 @@ import {
   type SpaceWakePref, memberHasDevice } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceDead } from '@/app/lib/space-death';
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Wie viele Mitglieder ein einzelnes Haus-Ereignis höchstens weckt.
@@ -93,7 +94,7 @@ function writeCursor(spaceId: string, value: number): void {
     // Nicht unbegrenzt wachsen lassen: der Zeiger ist reine Fairness-Kosmetik,
     // ein verlorener Wert kostet nichts als eine Runde am alten Startpunkt.
     all[spaceId] = value % 1_000_000;
-    localStorage.setItem(WAKE_CURSOR_KEY, JSON.stringify(all));
+    writeLocal(WAKE_CURSOR_KEY, JSON.stringify(all));
   } catch {
     /* Kein Speicher — dann eben ohne Wandern. */
   }
@@ -271,7 +272,10 @@ function applyWakePref(spaceId: string, deviceId: string, wake: SpaceWakePref, w
   nextMembers[mIdx] = { ...cur, wake, wakeAt };
   const next = spaces.slice();
   next[idx] = { ...next[idx], members: nextMembers };
-  localStorage.setItem(SPACES_KEY, JSON.stringify(next));
+  // 1445: `false` heißt, der neue Stand liegt nirgends — dann darf diese Stelle
+  // auch kein „übernommen" melden, sonst geht ein Weckruf hinaus, den dieses
+  // Gerät selbst nicht kennt.
+  if (!writeLocal(SPACES_KEY, JSON.stringify(next))) return false;
   notifySpacesChanged();
   return true;
 }

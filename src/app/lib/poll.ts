@@ -13,6 +13,7 @@
  */
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 export interface PollOption {
   id: string;
@@ -66,7 +67,7 @@ function readAll(): Poll[] {
 }
 
 function writeAll(polls: Poll[]): void {
-  try { localStorage.setItem(POLL_KEY, JSON.stringify(polls.slice(-POLL_CAP))); } catch { /* Quota */ }
+  writeLocal(POLL_KEY, JSON.stringify(polls.slice(-POLL_CAP)));
 }
 
 function rid(prefix: string): string {
@@ -274,22 +275,23 @@ export function announcePoll(poll: Poll | null, recipientDeviceIds: string[]): v
 // ── Pending-Outbox (Mitglied offline) ────────────────────────────────────────
 
 export function loadPollPending(roomId: string): Poll[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<Poll>(PENDING_PREFIX + roomId);
 }
 
-function writePollPending(roomId: string, items: Poll[]): void {
-  try {
-    if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-  } catch { /* Quota */ }
+function writePollPending(roomId: string, items: Poll[]): boolean {
+  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
 }
 
-export function addPollPending(roomId: string, poll: Poll): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`), und `listPollPendingRooms()` sieht den Raum weiter —
+ * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
+ * weiter versucht (**P16**).
+ */
+export function addPollPending(roomId: string, poll: Poll): boolean {
   const rest = loadPollPending(roomId).filter((p) => p.id !== poll.id);
-  writePollPending(roomId, [...rest, poll]);
+  return writePollPending(roomId, [...rest, poll]);
 }
 
 export function removePollPending(roomId: string, pollId: string): void {
@@ -297,14 +299,7 @@ export function removePollPending(roomId: string, pollId: string): void {
 }
 
 export function listPollPendingRooms(): string[] {
-  const rooms: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-    }
-  } catch { /* noop */ }
-  return rooms;
+  return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */

@@ -32,6 +32,7 @@ import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
 const STORAGE_KEY = "aregoland_account_key_cert";
@@ -72,7 +73,7 @@ function loadStored(): StoredCert | null {
 }
 
 function saveStored(cert: StoredCert): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cert)); } catch { /* Quota */ }
+  writeLocal(STORAGE_KEY, JSON.stringify(cert));
 }
 
 /**

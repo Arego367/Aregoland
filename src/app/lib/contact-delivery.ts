@@ -18,6 +18,7 @@
  * use-p2p-handlers (Text/Datei) und task-invitations (Aufgaben/Listen).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = 'aregoland_contact_peer_seq';
 
@@ -78,11 +79,7 @@ function loadHist(roomId: string): ContactHist {
 }
 
 function saveHist(roomId: string, hist: ContactHist): void {
-  try {
-    localStorage.setItem(histKey(roomId), JSON.stringify(hist));
-  } catch {
-    /* Speicher voll — die Quittungs-Buchhaltung ist best-effort. */
-  }
+  writeLocal(histKey(roomId), JSON.stringify(hist));
 }
 
 /**
@@ -160,11 +157,7 @@ export function saveContactPeerSeq(roomId: string, seq: number): void {
   const cur = map[roomId];
   if (typeof cur === 'number' && cur >= seq) return;
   map[roomId] = seq;
-  try {
-    localStorage.setItem(PEER_SEQ_KEY, JSON.stringify(map));
-  } catch {
-    /* egal */
-  }
+  writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
 }
 
 // ── Delta „was kam seit X?" ──

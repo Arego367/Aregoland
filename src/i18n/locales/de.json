@@ -5203,6 +5203,7 @@
     "sortAscending": "Aufsteigend sortieren",
     "sortDescending": "Absteigend sortieren",
     "inviteCodeInvalid": "Dieser Einladungscode ist ungültig oder abgelaufen.",
+    "inviteJoinFailed": "Der Speicher dieses Geräts ist voll — das Haus konnte nicht angelegt werden. Schaff Platz und versuch es noch einmal.",
     "joinFailedClosed": "Dieses Haus ist geschlossen. Eine Anfrage kommt dort nicht mehr an.",
     "joinFailedNeedsGuardian": "Dafür muss erst dein Verwalter zustimmen. Öffne die App neu — dann geht deine Anfrage über ihn.",
     "joinFailedDeclined": "Dieses Haus nimmt deine Anfrage nicht an.",

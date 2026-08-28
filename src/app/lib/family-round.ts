@@ -18,6 +18,7 @@ import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 const ROUND_KEY = "aregoland_family_round";
 const PENDING_PREFIX = "aregoland_family_round_pending_";
@@ -44,7 +45,7 @@ function readRounds(): Record<string, FamilyRound> {
 }
 
 function writeRounds(map: Record<string, FamilyRound>): void {
-  try { localStorage.setItem(ROUND_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+  writeLocal(ROUND_KEY, JSON.stringify(map));
 }
 
 function notify(): void {
@@ -131,26 +132,26 @@ export function applyIncomingFamilyRound(raw: unknown): boolean {
 // ── Pending-Outbox (Kind offline) ────────────────────────────────────────────
 
 export function loadFamilyRoundPending(roomId: string): FamilyRound[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  return readLocalList<FamilyRound>(PENDING_PREFIX + roomId);
 }
 
 /** Einreihen — je Kind nur die NEUESTE Runde (ersetzt Wartendes). */
-export function addFamilyRoundPending(roomId: string, round: FamilyRound): void {
+/**
+ * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
+ * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
+ * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
+ * abgeschickt und wird weiter versucht (**P16**).
+ */
+export function addFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
   const queue = loadFamilyRoundPending(roomId).filter((p) => p.childId !== round.childId);
   queue.push(round);
-  try { localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue.slice(-10))); } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-10));
 }
 
-export function removeFamilyRoundPending(roomId: string, round: FamilyRound): void {
+export function removeFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
   const queue = loadFamilyRoundPending(roomId)
     .filter((p) => !(p.childId === round.childId && p.updatedAt === round.updatedAt));
-  try {
-    if (queue.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
-  } catch { /* Quota */ }
+  return writeLocalList(PENDING_PREFIX + roomId, queue);
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

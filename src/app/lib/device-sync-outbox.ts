@@ -20,6 +20,7 @@
  */
 
 import type { DeviceSyncEvent } from "@/app/lib/device-sync";
+import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 
 const KEY = "aregoland_device_sync_outbox";
 // FIFO-Deckel: Änderungen sind dedupliziert (siehe outboxKey); 200 deckt selbst
@@ -74,27 +75,19 @@ export function outboxKey(event: DeviceSyncEvent): string {
 }
 
 export function loadDeviceSyncOutbox(): DeviceSyncOutboxItem[] {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr)
-      ? arr.filter(
-          (i): i is DeviceSyncOutboxItem =>
-            i && typeof i.id === "string" && typeof i.key === "string" && i.event,
-        )
-      : [];
-  } catch {
-    return [];
-  }
+  return readLocalList<DeviceSyncOutboxItem>(KEY).filter(
+    (i): i is DeviceSyncOutboxItem =>
+      !!i && typeof i.id === "string" && typeof i.key === "string" && !!i.event,
+  );
 }
 
-function save(items: DeviceSyncOutboxItem[]): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(items.slice(-CAP)));
-  } catch {
-    /* Quota — Best-Effort */
-  }
+/**
+ * 1445: `false` = der Speicher hat die Warteschlange nicht angenommen. Der
+ * abgelehnte Stand bleibt über das Nachhol-Brett (`local-store.ts`) diese
+ * Sitzung über lesbar, und der Merker steht für die Anzeige.
+ */
+function save(items: DeviceSyncOutboxItem[]): boolean {
+  return writeLocalList(KEY, items.slice(-CAP));
 }
 
 /**
@@ -108,6 +101,11 @@ export function enqueueDeviceSyncOutbox(event: DeviceSyncEvent, id: string, queu
   const key = outboxKey(event);
   const items = loadDeviceSyncOutbox().filter((i) => i.key !== key);
   items.push({ id, key, event, queuedAt });
+  // 1445: Die Ack-ID kommt auch dann zurück, wenn der Speicher die Warteschlange
+  // ablehnte. `null` hieße hier „flüchtig" — dann unterbliebe der Weckruf an die
+  // eigenen Geräte, und die Änderung hätte nicht einmal mehr die Live-Chance.
+  // Dass sie nicht dauerhaft gepuffert ist, steht als Merker in `local-store.ts`
+  // und wird dort angezeigt, statt hier die Zustellung zusätzlich zu schwächen.
   save(items);
   return id;
 }

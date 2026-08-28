@@ -16,6 +16,7 @@
  */
 
 import { readDraft, writeDraft } from "@/app/lib/drafts";
+import { writeLocal } from "@/app/lib/local-store";
 
 export type SupportMsg = { id: string; from: "me" | "team"; text: string; ts: string };
 
@@ -134,11 +135,7 @@ const sanitizeTicket = (raw: unknown): SupportTicket | null => {
 };
 
 export const saveSupportTickets = (list: SupportTicket[]): void => {
-  try {
-    localStorage.setItem(SUPPORT_TICKETS_KEY, JSON.stringify(list));
-  } catch {
-    /* localStorage nicht verfügbar — Liste bleibt nur im Speicher */
-  }
+  writeLocal(SUPPORT_TICKETS_KEY, JSON.stringify(list));
 };
 
 export const loadSupportTickets = (): SupportTicket[] => {

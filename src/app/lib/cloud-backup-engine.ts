@@ -99,6 +99,7 @@ import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from 
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
@@ -515,7 +516,7 @@ export interface CloudBackupDeps {
 function localStorageKVStore(): KVStore {
   return {
     getItem: (k) => localStorage.getItem(k),
-    setItem: (k, v) => localStorage.setItem(k, v),
+    setItem: (k, v) => writeLocal(k, v),
     keys: () => {
       const out: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
@@ -913,7 +914,7 @@ export function isCloudBackupEnabled(): boolean {
 
 /** Schaltet den automatischen Cloud-Abgleich an/aus. */
 export function setCloudBackupEnabled(enabled: boolean): void {
-  try { localStorage.setItem(ENABLED_KEY, enabled ? 'true' : 'false'); } catch { /* Quota */ }
+  writeLocal(ENABLED_KEY, enabled ? 'true' : 'false');
   window.dispatchEvent(new Event('aregoland-cloud-backup-enabled-changed'));
 }
 

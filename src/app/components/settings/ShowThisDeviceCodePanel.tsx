@@ -76,6 +76,7 @@ import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import { writeLocal } from "@/app/lib/local-store";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -310,7 +311,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         }
         await wipeLocalAccount();
         for (const [k, v] of Object.entries(kept)) {
-          try { localStorage.setItem(k, v); } catch { /* Quota */ }
+          writeLocal(k, v);
         }
         // Dem gescannten Konto beitreten — exakt der Tür-C-Pfad des Onboardings.
         await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName());

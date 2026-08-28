@@ -15,6 +15,7 @@
  * Gerät — das ist gewollt und keine Ungenauigkeit.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORE_KEY = "aregoland_device_last_seen";
 /** Obergrenze: bei Überlauf fallen die ältesten Beobachtungen weg. */
 const MAX_ENTRIES = 250;
@@ -33,7 +34,7 @@ function loadStore(): SeenStore {
 }
 
 function saveStore(store: SeenStore): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* Quota */ }
+  writeLocal(STORE_KEY, JSON.stringify(store));
 }
 
 /**

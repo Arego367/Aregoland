@@ -25,6 +25,7 @@ import {
   Phone, Video, Wrench, Sparkles, Sun, Star, HelpCircle,
 } from "lucide-react";
 import type { BlockTypeDef } from "@/app/types";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Icon-Registry: String-Schlüssel → App-Icon (lucide, der App-Icon-Satz) ──────
 // Nur der bestehende Design-System-Icon-Satz, kein Fremd-Icon-Paket.
@@ -165,7 +166,7 @@ export function loadBlockTypeCatalog(): BlockTypeDef[] {
 }
 
 export function saveBlockTypeCatalog(entries: BlockTypeDef[]): void {
-  localStorage.setItem(BLOCK_TYPES_KEY, JSON.stringify(entries));
+  writeLocal(BLOCK_TYPES_KEY, JSON.stringify(entries));
 }
 
 /**

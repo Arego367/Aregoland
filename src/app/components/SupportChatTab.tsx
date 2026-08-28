@@ -34,6 +34,7 @@ import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
 import ReadoutField from "./ReadoutField";
 import NoticeBox from "./NoticeBox";
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -177,11 +178,7 @@ export default function SupportChatTab({
     () => localStorage.getItem(SUPPORT_ATTACH_TECHINFO_KEY) === "1",
   );
   const setSupportAttachTechInfo = useCallback((on: boolean) => {
-    try {
-      localStorage.setItem(SUPPORT_ATTACH_TECHINFO_KEY, on ? "1" : "0");
-    } catch {
-      /* Speicher gesperrt — Schalter ist best-effort. */
-    }
+    writeLocal(SUPPORT_ATTACH_TECHINFO_KEY, on ? "1" : "0");
     setSupportAttachTechInfoState(on);
   }, []);
   // 637c: „Diagnose mitsenden"-Schalter — seine Wahl bleibt erhalten (einmal an,
@@ -190,11 +187,7 @@ export default function SupportChatTab({
     () => localStorage.getItem(SUPPORT_ATTACH_DIAG_KEY) === "1",
   );
   const setSupportAttachDiag = useCallback((on: boolean) => {
-    try {
-      localStorage.setItem(SUPPORT_ATTACH_DIAG_KEY, on ? "1" : "0");
-    } catch {
-      /* Speicher gesperrt — Schalter ist best-effort. */
-    }
+    writeLocal(SUPPORT_ATTACH_DIAG_KEY, on ? "1" : "0");
     setSupportAttachDiagState(on);
   }, []);
   // 959: „Meine Einstellungen beilegen" — dritter dauerhafter Schalter (Default AUS).
@@ -204,11 +197,7 @@ export default function SupportChatTab({
     () => localStorage.getItem(SUPPORT_ATTACH_SETTINGS_KEY) === "1",
   );
   const setSupportAttachSettings = useCallback((on: boolean) => {
-    try {
-      localStorage.setItem(SUPPORT_ATTACH_SETTINGS_KEY, on ? "1" : "0");
-    } catch {
-      /* Speicher gesperrt — Schalter ist best-effort. */
-    }
+    writeLocal(SUPPORT_ATTACH_SETTINGS_KEY, on ? "1" : "0");
     setSupportAttachSettingsState(on);
   }, []);
   // 619: Beilegen-Bereich ein-/ausgeklappt; `diagTick` erzwingt das Neu-Bauen der
@@ -284,7 +273,7 @@ export default function SupportChatTab({
   }, [supportTicket?.issueNumber]);
 
   const dismissSupportHint = () => {
-    localStorage.setItem(SUPPORT_HINT_DISMISSED_KEY, "1");
+    writeLocal(SUPPORT_HINT_DISMISSED_KEY, "1");
     setSupportHintDismissed(true);
   };
 

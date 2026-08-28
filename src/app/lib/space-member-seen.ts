@@ -41,6 +41,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { memberHasDevice, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
+import { writeLocal } from "@/app/lib/local-store";
 
 /**
  * Takt des Lebenszeichens. Gleich dem Gründer-Heartbeat (Card 6.26): wer sein
@@ -93,7 +94,7 @@ function readRawSpaces(): Space[] {
 }
 
 function writeRawSpaces(spaces: Space[]): void {
-  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+  writeLocal(SPACES_KEY, JSON.stringify(spaces));
   notifySpacesChanged();
 }
 

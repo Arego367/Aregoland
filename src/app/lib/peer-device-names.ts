@@ -21,6 +21,7 @@
  */
 
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
+import { writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = "aregoland_peer_device_names";
 
@@ -44,7 +45,7 @@ function loadStore(): Store {
 }
 
 function saveStore(store: Store): void {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* Quota */ }
+  writeLocal(STORE_KEY, JSON.stringify(store));
 }
 
 /**

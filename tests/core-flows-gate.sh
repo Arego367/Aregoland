@@ -3168,6 +3168,36 @@ SMOKE_TESTS=(
   #       Kein fester Horch-Port: der gestellte Server nimmt Port 0, das
   #       Betriebssystem sucht einen freien — kollidieren kann er also nie.
   tests/report-failure-outdated.smoke.mjs
+  # VOLLER GERAETESPEICHER (1445): Was bei vollem localStorage NICHT passieren
+  #       darf. Gemessen wurde (1445b), dass ein volles Handy einem GESUNDEN
+  #       Tablet Daten wegnimmt: der Verteiler las "steht in der Historie, fehlt
+  #       im Bestand" grundsaetzlich als "geloescht" und erfand dafuer notfalls
+  #       einen Lösch-Zeitpunkt. Dazu meldete die Zustell-Warteschlange ans Kind
+  #       "leer", weil das Einreihen scheiterte, und ein Topf quittierte eine
+  #       Fern-Aenderung mit "uebernommen", obwohl nichts lag.
+  #
+  #       Warum das ins Netz gehoert: Diese Klasse zeigt sich NUR, wenn ein
+  #       Geraet wirklich voll ist — im Alltag der Entwicklung also nie. Faellt
+  #       eine der Reparaturen wieder heraus, merkt es kein Mensch, bis auf
+  #       einem echten Geraet Daten verschwinden, und dann sieht niemand die
+  #       Ursache. Genau die "leise kaputt"-Klasse, gegen die dieses Netz gebaut
+  #       ist. Und die Gegenrichtung ist genauso empfindlich: eine echte
+  #       Loeschung MUSS weiterhin ankommen, sonst waere die Reparatur nur ein
+  #       Tausch des einen Datenverlusts gegen den anderen — der Test nagelt
+  #       beide Richtungen fest.
+  #
+  #       Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x
+  #       gruen, 0x falsch-rot, langsamster Lauf 577 ms (kein Browser, kein Netz,
+  #       kein Server — nur ein localStorage-Ersatz mit echtem Kontingent).
+  #       Gegen kaputte Staende (je eine Reparatur zurueckgedreht, danach wieder
+  #       hergestellt) -> rot bei allen sieben: Lösch-Zeitpunkt wieder erfunden;
+  #       Verteiler glaubt einem Topf blind; Zustell-Warteschlange schluckt
+  #       wieder; Raum-Liste laeuft nur den localStorage ab; Nachhol-Brett
+  #       entfernt; `writeLocal` wirft wieder durch; Kind quittiert blind.
+  #       Nicht gefangen und nachweislich gedeckt: `registerJsonArrayPot` gibt
+  #       sein Schreib-Ergebnis nicht weiter — derselbe Fall haengt am
+  #       Ablehnungs-Zaehler des Verteilers, der einzeln geprueft wird.
+  tests/voller-speicher.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────

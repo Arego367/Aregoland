@@ -78,6 +78,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const TASKS_KEY = "aregoland_tasks";
 export const TASK_LISTS_KEY = "aregoland_task_lists";
@@ -199,7 +200,7 @@ export function loadTasks(): Task[] {
 }
 
 export function saveTasks(tasks: Task[]): void {
-  localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+  writeLocal(TASKS_KEY, JSON.stringify(tasks));
   notifyTasksChanged();
 }
 
@@ -416,7 +417,7 @@ function loadStoredTaskLists(): StoredTaskList[] {
 }
 
 function saveStoredTaskLists(lists: StoredTaskList[]): void {
-  localStorage.setItem(TASK_LISTS_KEY, JSON.stringify(lists));
+  writeLocal(TASK_LISTS_KEY, JSON.stringify(lists));
   notifyTaskListsChanged();
 }
 

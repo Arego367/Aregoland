@@ -46,6 +46,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptForRecipient, encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -166,7 +167,7 @@ function loadOutbox(): CrossOwnerOutboxItem[] {
   } catch { return []; }
 }
 function saveOutbox(items: CrossOwnerOutboxItem[]): void {
-  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(items)); } catch { /* Quota */ }
+  writeLocal(OUTBOX_KEY, JSON.stringify(items));
   try { window.dispatchEvent(new Event(OUTBOX_CHANGED_EVENT)); } catch { /* SSR */ }
 }
 function upsertOutbox(item: CrossOwnerOutboxItem): void {
@@ -201,7 +202,7 @@ function markReceived(deliveryId: string): void {
   const list = loadReceived().filter((id) => id !== deliveryId);
   list.push(deliveryId);
   while (list.length > RECEIVED_MAX) list.shift(); // FIFO-Ringpuffer
-  try { localStorage.setItem(RECEIVED_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+  writeLocal(RECEIVED_KEY, JSON.stringify(list));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

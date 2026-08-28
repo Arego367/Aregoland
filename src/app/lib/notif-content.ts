@@ -32,6 +32,7 @@
  */
 
 import { loadFsk } from "@/app/auth/fsk";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** 448aq: Stufen der Chat-Vorschau in der Nachrichten-Benachrichtigung. */
 export type ChatPreviewLevel = "none" | "sender" | "full";
@@ -93,7 +94,7 @@ export function loadNotifContentSettings(): NotifContentSettings {
 
 export function saveNotifContentSettings(settings: NotifContentSettings): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(NOTIF_CONTENT_KEY, JSON.stringify(settings));
+  writeLocal(NOTIF_CONTENT_KEY, JSON.stringify(settings));
   // 459f: Anzeige-Stufe ist Teil der server-seitigen Push-Formung → Token mit der
   // frischen Stufe neu registrieren (z.B. Opt-in auf „Absender"/„Inhalt").
   try {

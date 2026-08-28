@@ -15,6 +15,7 @@
  * `storage` zu warten.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 export type DayCollapseDefault = "open" | "collapsed";
 
 export const DAY_COLLAPSE_DEFAULT_KEY = "aregoland_day_collapse_default";
@@ -28,7 +29,7 @@ export function loadDayCollapseDefault(): DayCollapseDefault {
 
 export function saveDayCollapseDefault(value: DayCollapseDefault): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(DAY_COLLAPSE_DEFAULT_KEY, value);
+  writeLocal(DAY_COLLAPSE_DEFAULT_KEY, value);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(DAY_COLLAPSE_DEFAULT_EVENT));
   }
@@ -69,7 +70,7 @@ export function loadDayWidgetFilter(): DayWidgetFilter {
 
 export function saveDayWidgetFilter(value: DayWidgetFilter): void {
   if (typeof localStorage === "undefined") return;
-  localStorage.setItem(DAY_WIDGET_FILTER_KEY, JSON.stringify(value));
+  writeLocal(DAY_WIDGET_FILTER_KEY, JSON.stringify(value));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(DAY_COLLAPSE_DEFAULT_EVENT));
   }

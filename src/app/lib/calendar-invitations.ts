@@ -14,6 +14,7 @@ import {
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { writeLocal } from "@/app/lib/local-store";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
@@ -59,7 +60,7 @@ export function loadInvitations(): ReceivedInvitation[] {
 }
 
 export function saveInvitations(invitations: ReceivedInvitation[]) {
-  localStorage.setItem(INVITATIONS_KEY, JSON.stringify(invitations));
+  writeLocal(INVITATIONS_KEY, JSON.stringify(invitations));
   notifyChange();
 }
 
@@ -420,7 +421,7 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
 }
 
 export function removeCalendarPending(
@@ -431,7 +432,7 @@ export function removeCalendarPending(
   const queue = loadCalendarPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
 }
 
 export function listPendingRooms(): string[] {

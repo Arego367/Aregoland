@@ -21,6 +21,7 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const MEAL_PLAN_KEY = "aregoland_meal_plan";
 
@@ -51,7 +52,7 @@ export function loadMealPlan(): MealPlanEntry[] {
 }
 
 export function saveMealPlan(entries: MealPlanEntry[]): void {
-  localStorage.setItem(MEAL_PLAN_KEY, JSON.stringify(entries));
+  writeLocal(MEAL_PLAN_KEY, JSON.stringify(entries));
   notifyMealPlanChanged();
 }
 

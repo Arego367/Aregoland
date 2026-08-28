@@ -57,6 +57,7 @@
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
 export const SPACE_DEATHS_KEY = "aregoland_space_deaths";
@@ -251,7 +252,7 @@ function loadRecords(): Record<string, DeathRecord> {
 
 function saveRecords(records: Record<string, DeathRecord>): void {
   const raw = JSON.stringify(records);
-  try { localStorage.setItem(SPACE_DEATHS_KEY, raw); } catch { /* Quota */ }
+  writeLocal(SPACE_DEATHS_KEY, raw);
   cacheRaw = raw;
   cacheMap = records;
 }

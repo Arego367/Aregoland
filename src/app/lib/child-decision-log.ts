@@ -12,6 +12,7 @@
  */
 
 import type { ChildRequestDecision } from "@/app/lib/parent-inbox";
+import { writeLocal } from "@/app/lib/local-store";
 
 const LOG_KEY = "aregoland_child_decision_log";
 const MAX_ENTRIES = 30;
@@ -43,7 +44,7 @@ export function loadChildDecisionLog(): ChildDecisionNotice[] {
 }
 
 function saveLog(list: ChildDecisionNotice[]): void {
-  localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  writeLocal(LOG_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-child-decision-log-updated"));
 }
 

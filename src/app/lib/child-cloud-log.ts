@@ -17,6 +17,7 @@
  * nichts an).
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const LOG_KEY = "aregoland_child_cloud_log";
 const MAX_ENTRIES = 30;
 
@@ -45,7 +46,7 @@ export function loadChildCloudLog(): ChildCloudNotice[] {
 }
 
 function saveLog(list: ChildCloudNotice[]): void {
-  localStorage.setItem(LOG_KEY, JSON.stringify(list));
+  writeLocal(LOG_KEY, JSON.stringify(list));
   window.dispatchEvent(new CustomEvent("aregoland-child-cloud-log-updated"));
 }
 

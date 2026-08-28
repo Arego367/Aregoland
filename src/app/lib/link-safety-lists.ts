@@ -41,6 +41,7 @@
  * eines falschen Treffers liegt bei etwa 1 zu 10 Milliarden.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 // ── Quellen ───────────────────────────────────────────────────────────────────
 
 export interface LinkSafetySource {
@@ -312,7 +313,7 @@ function readSummary(): LinkSafetySourceStatus[] {
 function writeSummary(sources: LinkSafetySourceStatus[]): void {
   try {
     if (sources.length === 0) localStorage.removeItem(SUMMARY_KEY);
-    else localStorage.setItem(SUMMARY_KEY, JSON.stringify(sources));
+    else writeLocal(SUMMARY_KEY, JSON.stringify(sources));
   } catch {
     /* Speicher voll/gesperrt — der Bestand bleibt trotzdem nutzbar. */
   }

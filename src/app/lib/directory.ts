@@ -9,6 +9,7 @@
 // `maybeDirectoryHeartbeat` solange der Schalter an ist, vor dem Cutoff erneut
 // (analog zum Invite-Heartbeat in use-inbox-listener).
 import { loadIdentity, signDirectoryRegistration, signDirectoryRemoval, saveAlId } from "@/app/auth/identity";
+import { writeLocal } from "@/app/lib/local-store";
 
 export const DISCOVERABLE_KEY = "aregoland_discoverable";
 const HEARTBEAT_KEY = "aregoland_directory_last_heartbeat";
@@ -49,7 +50,7 @@ export function loadDiscoverableFields(): DiscoverableFields {
 }
 
 export function saveDiscoverableFields(fields: DiscoverableFields): void {
-  try { localStorage.setItem(DISCOVERABLE_FIELDS_KEY, JSON.stringify(fields)); } catch { /* ignore */ }
+  writeLocal(DISCOVERABLE_FIELDS_KEY, JSON.stringify(fields));
 }
 
 export async function directoryRegister(deviceId: string, displayName: string): Promise<boolean> {
@@ -78,7 +79,7 @@ export async function directoryRegister(deviceId: string, displayName: string): 
       }),
     });
     if (res.ok) {
-      localStorage.setItem(HEARTBEAT_KEY, new Date().toISOString());
+      writeLocal(HEARTBEAT_KEY, new Date().toISOString());
       // Aufgabe 359: POST /directory liefert die eigene AL-ID zurück — lokal spiegeln.
       try { saveAlId((await res.json())?.al_id); } catch { /* ignore */ }
     }

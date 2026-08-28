@@ -7,6 +7,7 @@
 
 import type { CalendarEvent } from "@/app/types";
 import { isChildSelfDetermined } from "@/app/lib/child-lock";
+import { writeLocal } from "@/app/lib/local-store";
 
 const OUTBOX_KEY = "aregoland_calendar_proposals_outbox";
 const INBOX_KEY = "aregoland_calendar_proposals_inbox";
@@ -69,7 +70,7 @@ export function loadOutbox(): OutboxEntry[] {
 }
 
 export function saveOutbox(items: OutboxEntry[]) {
-  localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
+  writeLocal(OUTBOX_KEY, JSON.stringify(items));
   notifyOutbox();
 }
 
@@ -104,7 +105,7 @@ export function loadInbox(): InboxEntry[] {
 }
 
 export function saveInbox(items: InboxEntry[]) {
-  localStorage.setItem(INBOX_KEY, JSON.stringify(items));
+  writeLocal(INBOX_KEY, JSON.stringify(items));
   notifyInbox();
 }
 
@@ -161,7 +162,7 @@ export function saveVisibleSpaceIds(ids: string[]): void {
   try {
     const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
     settings.visibleSpaceIds = ids;
-    localStorage.setItem(CHILD_SETTINGS_KEY, JSON.stringify(settings));
+    writeLocal(CHILD_SETTINGS_KEY, JSON.stringify(settings));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("aregoland-child-settings-changed"));
     }

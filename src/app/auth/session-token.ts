@@ -14,6 +14,7 @@
  * lesen kann.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 const STORAGE_KEY = 'aregoland_session_token';
 let cached: string | null = null;
 
@@ -30,7 +31,7 @@ export const SESSION_TOKEN_CHANGED_EVENT = 'aregoland-session-token-changed';
 export function setSessionToken(token: string): void {
   const changed = cached !== token;
   cached = token;
-  try { localStorage.setItem(STORAGE_KEY, token); } catch { /* Storage gesperrt → nur In-Memory */ }
+  writeLocal(STORAGE_KEY, token);
   if (!changed) return;
   try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }

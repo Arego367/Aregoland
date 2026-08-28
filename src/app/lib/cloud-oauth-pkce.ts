@@ -45,6 +45,7 @@ import {
 } from '@/app/lib/cloud-index-sync';
 import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -241,7 +242,7 @@ export interface PendingPkce {
 }
 
 export function rememberPendingPkce(pending: PendingPkce): void {
-  localStorage.setItem(PENDING_PKCE_KEY, JSON.stringify(pending));
+  writeLocal(PENDING_PKCE_KEY, JSON.stringify(pending));
 }
 
 export function consumePendingPkce(state: string): PendingPkce | null {

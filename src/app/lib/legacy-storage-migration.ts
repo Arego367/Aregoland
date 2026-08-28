@@ -5,12 +5,14 @@
  * Wird beim Import als Side-Effect ausgeführt. Idempotent — bei zweitem Lauf
  * existieren die alten Keys nicht mehr.
  */
+
+import { writeLocal } from "@/app/lib/local-store";
 (function migrateLegacyStorageKeys() {
   try {
     const renameKey = (oldKey: string, newKey: string) => {
       const v = localStorage.getItem(oldKey);
       if (v !== null && localStorage.getItem(newKey) === null) {
-        localStorage.setItem(newKey, v);
+        writeLocal(newKey, v);
       }
       if (v !== null) localStorage.removeItem(oldKey);
     };
@@ -22,7 +24,7 @@
       let changed = false;
       if ('ist_kind' in id) { id.is_child = id.ist_kind; delete id.ist_kind; changed = true; }
       if ('verwalter' in id) { id.guardians = id.verwalter; delete id.verwalter; changed = true; }
-      if (changed) localStorage.setItem('aregoland_identity', JSON.stringify(id));
+      if (changed) writeLocal('aregoland_identity', JSON.stringify(id));
     }
   } catch { /* ignore */ }
 })();

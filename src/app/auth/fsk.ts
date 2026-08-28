@@ -34,6 +34,7 @@
  * dem Handshake.
  */
 
+import { writeLocal } from "@/app/lib/local-store";
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
 /**
@@ -109,7 +110,7 @@ export function isOnboardingDone(): boolean {
 }
 
 export function markOnboardingDone(): void {
-  try { localStorage.setItem(ONBOARDING_DONE_KEY, "1"); } catch { /* Quota — dann eben ohne Merker */ }
+  writeLocal(ONBOARDING_DONE_KEY, "1");
 }
 
 /** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */
@@ -120,7 +121,7 @@ export function initFsk(): FskStatus {
     verifiedAt: null,
     method: null,
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(fsk));
+  writeLocal(STORAGE_KEY, JSON.stringify(fsk));
   return fsk;
 }
 
@@ -137,7 +138,7 @@ export function loadFsk(): FskStatus | null {
 
 /** Speichert den FSK-Status. */
 export function saveFsk(fsk: FskStatus): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(fsk));
+  writeLocal(STORAGE_KEY, JSON.stringify(fsk));
   try { window.dispatchEvent(new CustomEvent("aregoland-fsk-updated", { detail: fsk })); } catch { /* SSR / no DOM */ }
 }
 

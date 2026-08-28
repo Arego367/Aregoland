@@ -36,6 +36,7 @@ import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses — ebenfalls nur als TYP.
 import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
+import { writeLocal } from "@/app/lib/local-store";
 
 // ── Types ──
 
@@ -901,9 +902,9 @@ export function migrateSpaceFeaturesV1(): void {
           changed = true;
         }
       }
-      if (changed) localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+      if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
     }
-    localStorage.setItem(SPACE_FEATURES_INIT_MARKER, "1");
+    writeLocal(SPACE_FEATURES_INIT_MARKER, "1");
   } catch { /* ignore */ }
 }
 
@@ -1206,9 +1207,19 @@ export function createGlobalChannel(spaceId: string): SpaceChannel {
   };
 }
 
-export function saveSpaces(spaces: Space[]) {
-  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+/**
+ * Häuser ablegen. `false` = der Speicher hat es nicht angenommen (1445).
+ *
+ * Der Rückgabewert zählt dort, wo der Bestand WÄCHST — vor allem beim Beitritt
+ * über eine Einladung: ohne ihn stünde „beigetreten" für ein Haus, das nirgends
+ * liegt und nach dem nächsten Start weg ist (**P16**). Bewusst ein Rückgabewert
+ * und kein geworfener Fehler: die meisten Aufrufer sind Knopf-Handler ohne
+ * Fangnetz, und ein Wurf risse dort die ganze Oberfläche mit.
+ */
+export function saveSpaces(spaces: Space[]): boolean {
+  const ok = writeLocal(SPACES_KEY, JSON.stringify(spaces));
   notifySpacesChanged();
+  return ok;
 }
 
 export const APPEARANCE_KEY = "aregoland_space_appearance";
@@ -1231,8 +1242,10 @@ export function loadAppearance(spaceId: string): SpaceAppearance {
 // (QuotaExceededError) ist das `false` — der Aufrufer zeigt dann eine Meldung,
 // statt den Fehler stumm zu schlucken.
 export function saveAppearance(spaceId: string, app: SpaceAppearance): boolean {
-  try { const all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); all[spaceId] = app; localStorage.setItem(APPEARANCE_KEY, JSON.stringify(all)); return true; }
-  catch { return false; }
+  let all: Record<string, SpaceAppearance>;
+  try { all = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? "{}"); } catch { return false; }
+  all[spaceId] = app;
+  return writeLocal(APPEARANCE_KEY, JSON.stringify(all));
 }
 
 /**
@@ -1337,7 +1350,7 @@ export function isReportSeen(reportId: string): boolean {
 export function markReportSeen(reportId: string) {
   const map = loadReportSeen();
   map[reportId] = true;
-  localStorage.setItem(REPORT_SEEN_KEY, JSON.stringify(map));
+  writeLocal(REPORT_SEEN_KEY, JSON.stringify(map));
 }
 
 /**
@@ -2427,7 +2440,7 @@ export function applyOrder(spaces: Space[]): Space[] {
 }
 
 export function saveOrder(spaces: Space[]) {
-  localStorage.setItem(ORDER_KEY, JSON.stringify(spaces.map(s => s.id)));
+  writeLocal(ORDER_KEY, JSON.stringify(spaces.map(s => s.id)));
 }
 
 // ── Invite Payload ──
