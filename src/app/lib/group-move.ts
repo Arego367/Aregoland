@@ -70,7 +70,7 @@ import {
 import { generateBoundGroupId } from "@/app/lib/group-founder-binding";
 import { beginGroupMove, finishGroupMove, openGroupMoves, groupMovedTo } from "@/app/lib/group-move-log";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
-import { moveGroupChatLocal, moveGroupPendingFilesLocal } from "@/app/lib/chats";
+import { moveGroupChatLocal, moveGroupPendingFilesLocal, loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { moveGroupMomentsLocal } from "@/app/lib/moments";
 import { moveGroupPinboardLocal } from "@/app/lib/pinboard";
 import { moveGroupPollsLocal } from "@/app/lib/poll";
@@ -244,6 +244,34 @@ export function followGroupMove(from: string, to: string): void {
   removeGroupEventPendingForGroup(from);
   purgeGroupContentLocal(from);
   finishGroupMove(from);
+  // DEN AUSLÖSER WEITERGEBEN. Ohne diese Zeile blieb das ZWEITGERÄT eines
+  // Mitglieds in der alten Gruppe zurück (Befund des Testers, 1414f) — der
+  // gespaltene Zustand, den das Deckblatt ausschließt (**P5**).
+  //
+  // Warum es nur hier zu machen ist: Die Einladung erreicht je Mensch genau EIN
+  // Gerät (`buildGroupRecipients` nimmt die kanonische Kennung der Person, nicht
+  // jedes ihrer Geräte). Der einzige Weg zu den übrigen ist der Geräte-Abgleich,
+  // und der liest den Auslöser aus `movedFrom` an der Meta. Bei der Gründerin
+  // schreibt ihn `moveOwnGroup`; beim Mitglied entstand die neue Meta aus dem
+  // Draht und trug ihn nicht — also erfuhr dort nie jemand von dem Umzug.
+  //
+  // Das ist keine Behauptung aus dem Paket, die weitergereicht wird (**S17**):
+  // die Aufruf-Stelle hat vorher geprüft, dass der Absender in MEINEM Spiegel
+  // die Gründerin der alten Gruppe ist. Was hier weitergeht, ist mein eigenes
+  // Urteil darüber, an meine eigenen Geräte.
+  const meta = loadGroupMeta(to);
+  if (!meta) return;
+  if (meta.movedFrom !== from) saveGroupMeta({ ...meta, movedFrom: from });
+  // DER KARTEN-NAME KOMMT AUS DER META, nicht aus dem, was der Umzug mitbringt.
+  // Die alte Karte kann einen Zusatz tragen („… (umgezogen)"), den die Gründerin
+  // kurz zuvor auf die alte Kennung geschickt hat — und der zog mit auf die
+  // neue, wo dann die LEBENDE Gruppe den Hinweis trug, der sagen sollte „hier
+  // nicht mehr" (Befund des Testers, 1414e). Die Karte ist eine Abbildung der
+  // Meta; wo die beiden auseinanderlaufen, gilt die Meta.
+  const chat = loadPersistedChats().find((c) => c.id === to);
+  if (chat && (chat.name !== meta.name || chat.avatarUrl !== (meta.avatar ?? chat.avatarUrl))) {
+    savePersistedChat({ ...chat, name: meta.name, avatarUrl: meta.avatar ?? chat.avatarUrl });
+  }
 }
 
 /**

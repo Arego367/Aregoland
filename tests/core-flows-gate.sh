@@ -2504,39 +2504,66 @@ SMOKE_TESTS=(
   # wartenden Gruppen-Ereignisse der alten Kennung aus den Outboxen (die einer
   # nicht umgezogenen Gruppe bleiben liegen — auch das mit Gegenprobe).
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (125 Pruefzeilen):
-  #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne
-  #   („BUEHNE STEHT NICHT: der Inhalt ist schon drueben");
-  #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; derselbe in
-  #   `saveGroupMembers` weg -> 1; derselbe in `savePersistedChat` weg -> 1;
-  #   derselbe im Geraete-Abgleich weg -> 4; zweiter Anlauf wuerfelt eine NEUE
-  #   Ziel-Kennung -> 4; Eigentuemer-Pruefung weg -> 5; `movedFrom` nicht in der
-  #   neuen Meta -> 1; Gutschrift-Id nicht neu abgeleitet -> 1;
+  # DREI BEFUNDE DES TESTERS haengen als eigene Abschnitte drin, jeder mit der
+  # Lage nachgestellt, die ihn gezeigt hat (1414e/f/g):
+  #   8d — die alte Karte traegt den Umzugs-Zusatz „(umgezogen)" und wird bewegt;
+  #        danach muss die LEBENDE Gruppe trotzdem ihren sauberen Namen tragen
+  #        und mit der Meta uebereinstimmen. Vorher trug die lebende Gruppe den
+  #        Hinweis, der sagen sollte „hier nicht mehr".
+  #   8e — nach dem Folgen traegt die neue Meta `movedFrom`, und ein Zweitgeraet,
+  #        das die Gruppe ueber den Abgleich bekommt, zieht seinen eigenen
+  #        Verlauf und Moment nach und hat am Ende genau EINE Karte. Vorher blieb
+  #        das Zweitgeraet eines MITGLIEDS mit allem in der alten Gruppe zurueck.
+  #   8f — der Verlauf liegt unter beiden Kennungen (Absturz zwischen Schreiben
+  #        und Leeren), und die Wiederaufnahme doppelt ihn nicht.
+  #
+  # ZWEI REIHENFOLGEN, die in der App niemand steuert, werden ausdrueckich
+  # gefahren (Abschnitt 8b) — ein Lauf, der sich die guenstige Reihenfolge selbst
+  # legt, prueft nur den Weg, auf dem es ohnehin haelt: (1) die App war NACH dem
+  # Verschieben des Inhalts weg und VOR dem Abbau der alten Stammdaten; (2) die
+  # NEUE Gruppe kommt im Abgleich an, bevor dieses Geraet die alte ueberhaupt
+  # kennt, und die alte kommt erst danach.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (145 Pruefzeilen):
+  #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
+  #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
+  #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
+  #   -> 4; zweiter Anlauf wuerfelt eine NEUE Ziel-Kennung -> 4;
+  #   Eigentuemer-Pruefung weg -> 5; `movedFrom` nicht in der neuen Meta
+  #   (Gruenderin) -> 1; Gutschrift-Id nicht neu abgeleitet -> 1;
   #   `followGroupMove` laesst auch eine gebundene Kennung umziehen -> 1;
-  #   Gruender-Nachweis beim Umzug nicht ausgestellt -> 4; alte Kennung MIT
-  #   Loesch-Notiz abgebaut -> 2; schon gebundene Gruppen erneut umgezogen -> 10;
-  #   ein Topf faellt beim Umzug hinten runter (Momente) -> 4; Beglaubigung des
-  #   Moments faellt weg -> 1; Absicht erst NACH dem Schieben ins Buch -> 4;
-  #   Umzug laeuft nach dem Anlegen des Spiegels -> 1; wartende Gruppen-
-  #   Ereignisse der alten Kennung bleiben liegen -> 1; alter Verlauf wird
-  #   ANGEHAENGT statt davorgesetzt -> 1; alte Karten-Vorschau ueberschreibt die
-  #   juengere -> 1; Empfangs-Weg glaubt `movedFrom` ohne eigenen Spiegel -> 3.
+  #   Gruender-Nachweis nicht ausgestellt -> 4; alte Kennung MIT Loesch-Notiz
+  #   abgebaut -> 2; schon gebundene Gruppen erneut umgezogen -> 10; ein Topf
+  #   faellt hinten runter (Momente) -> 5; Beglaubigung des Moments faellt weg
+  #   -> 1; Absicht erst NACH dem Schieben ins Buch -> 4; wartende
+  #   Gruppen-Ereignisse bleiben liegen -> 1; alter Verlauf angehaengt statt
+  #   davorgesetzt -> 1; alte Karten-Vorschau ueberschreibt die juengere -> 1;
+  #   Umzug laeuft vor dem Anlegen der Meta -> 1; Umzug laeuft vor der
+  #   Rechte-/Stufen-Schranke -> 1; Empfangs-Weg glaubt `movedFrom` ohne eigenen
+  #   Spiegel -> 2.
+  #   Dazu die acht, die die drei Befunde festnageln: Karten-Name beim Folgen
+  #   nicht an der Meta ausgerichtet -> 2; Einladung wieder nach der Umbenennung
+  #   -> 1; Karte im Empfangs-Weg nur beim Anlegen benannt -> 1; `movedFrom` beim
+  #   Folgen nicht weitergegeben -> 1; neue Meta im Empfangs-Weg ohne
+  #   `movedFrom` -> 1; Umzug zaehlt nicht als bekannte Gruppe -> 1; Verlauf beim
+  #   Zusammenlegen nicht entdoppelt -> 2.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
-  # VIER dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
+  # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
   # warum hier gemessen und nicht geschaetzt wird (S7): (1) „zweiter Anlauf
   # wuerfelt eine neue Kennung" blieb bei 0 rot, weil die Wiederaufnahme das Ziel
-  # ohnehin durchreichte; die Regel wird jetzt direkt angefahren. (2) „Umzug
-  # laeuft nach dem Anlegen des Spiegels" blieb bei 0 rot, weil der
-  # Reihenfolge-Anker mit `indexOf` arbeitete und eine ENTFERNTE Zeile als -1
-  # zurueckkam — also als „steht ganz vorne"; er verlangt jetzt beide
-  # Fundstellen. (3) „alte Kennung MIT Loesch-Notiz" blieb bei 0 rot, weil der
-  # Quelltext-Anker `deleteGroupMetaLocalOnly(` mitzaehlte; geprueft wird jetzt
-  # der GRABSTEIN im Verteiler, also das Verhalten statt der Schreibweise.
-  # (4) „wartende Gruppen-Ereignisse bleiben liegen" blieb bei 0 rot — und das
-  # war kein Testfehler, sondern einer im Code daneben:
+  # ohnehin durchreichte. (2) Der Reihenfolge-Anker arbeitete mit `indexOf`, und
+  # eine ENTFERNTE Zeile kam als -1 zurueck — also als „steht ganz vorne".
+  # (3) „alte Kennung MIT Loesch-Notiz" blieb bei 0 rot, weil der Quelltext-Anker
+  # `deleteGroupMetaLocalOnly(` mitzaehlte; geprueft wird jetzt der GRABSTEIN im
+  # Verteiler. (4) „wartende Gruppen-Ereignisse bleiben liegen" blieb bei 0 rot —
+  # und das war kein Testfehler, sondern einer im Code daneben:
   # `removeGroupEventPendingForGroup` lief ueber `Object.keys(localStorage)` und
   # damit auf einer Attrappe ins Leere; es geht jetzt ueber `length`/`key(i)`.
+  # (5) „Karte nur beim Anlegen benannt" blieb bei 0 rot, weil der Anker nur zwei
+  # Textstellen der Reihe nach verglich und ein davorgesetztes `if (chatWasNew)`
+  # beide stehen liess — er verlangt jetzt, dass dazwischen gar keine Bedingung
+  # steht.
   tests/group-move.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

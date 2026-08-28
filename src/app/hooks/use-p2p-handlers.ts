@@ -2701,8 +2701,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // ungeprüft), die alte Kennung muss eine ALTE sein (eine gebundene zieht
         // nicht um, sie ist schon am Ziel), und sie muss eine andere sein.
         const movedFrom = typeof evt.movedFrom === 'string' ? evt.movedFrom : '';
-        if (
-          movedFrom
+        const isMove = !!movedFrom
           && verdict.kind === 'accept'
           && movedFrom !== evt.groupId
           && isGroupRoomId(movedFrom)
@@ -2710,13 +2709,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           && loadGroupMembers(movedFrom).some(
             (m) => (m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId))
               && m.role === 'owner',
-          )
-        ) {
-          // VOR dem Anlegen des neuen Spiegels: der Umzug bringt Karte und
-          // Verlauf mit: würde er danach laufen, überschriebe er den gerade
-          // gesetzten Namen mit dem alten.
-          followGroupMove(movedFrom, evt.groupId);
-        }
+          );
         const senderIsOwner = announced.some(
           (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
         );
@@ -2734,7 +2727,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Spiegel, kein Chat-Eintrag, kein Hinweis. Eine schon bekannte Gruppe
         // läuft weiter (Re-Add-Heilung, Mitglieder-Nachzug) — gestuft ist das
         // Entstehen einer Gruppe, nicht ihr Weiterleben.
-        const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null;
+        //
+        // Ein UMZUG zählt hier als bekannt (1414). Er ist kein Beitritt: die
+        // Gruppe ist schon da, sie heißt nur anders — und dass sie da ist, weiß
+        // dieses Gerät aus seinem EIGENEN Spiegel (`isMove` verlangt, dass der
+        // Absender dort die Gründerin der alten Gruppe ist). Ohne diese Zeile
+        // bliebe ein Mitglied unter Stufe 12, das eine Bestandsgruppe aus der
+        // Zeit vor 1358 hält, beim Umzug in der ALTEN Gruppe zurück, während die
+        // Gründerin in der neuen schreibt — genau der gespaltene Zustand, den
+        // das Deckblatt ausschließt (**P5**).
+        const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null || isMove;
         if (!groupKnown && !mayTakePartInGroups()) return;
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({
@@ -2742,8 +2744,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             name: evt.groupMeta.name,
             avatar: evt.groupMeta.avatar,
             createdAt: new Date().toISOString(),
+            // 1414: Beim Umzug hängt hieran, dass auch meine EIGENEN anderen
+            // Geräte nachziehen — sie bekommen die Gruppe über den
+            // Geräte-Abgleich und lesen den Auslöser aus diesem Feld. Die
+            // Einladung erreicht immer nur EIN Gerät je Mensch.
+            ...(isMove ? { movedFrom } : {}),
           });
         }
+        // NACH den Rechte- und Stufen-Schranken: ein Umzug, der hier gar nicht
+        // ankommen darf, darf auch meinen Bestand nicht verschieben — sonst
+        // läge er unter einer Kennung, zu der es keine Gruppe gibt. Und NACH
+        // dem Anlegen der Meta, damit `followGroupMove` seinen `movedFrom`-Stempel
+        // auch dann setzen kann, wenn die Gruppe hier schon bekannt war.
+        if (isMove) followGroupMove(movedFrom, evt.groupId);
         if (loadGroupMembers(evt.groupId).length === 0) {
           upsertGroupMirror({ groupId: evt.groupId, members: announced, verdict, me });
         } else if (verdict.kind === 'accept' && verdict.heals) {
@@ -2776,18 +2789,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const metaNow = loadGroupMeta(evt.groupId);
         const groupName = metaNow?.name ?? evt.groupMeta?.name ?? 'Gruppe';
         const groupAvatar = metaNow?.avatar ?? evt.groupMeta?.avatar ?? '';
-        if (!loadPersistedChats().find((c) => c.id === evt.groupId)) {
-          savePersistedChat({
-            id: evt.groupId,
-            name: groupName,
-            avatarUrl: groupAvatar,
-            isGroup: true,
-            lastMessage: '',
-            roomId: evt.groupId,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            sortKey: Date.now(),
-            unreadCount: 0,
-          });
+        // Der Karten-Name ist eine ABBILDUNG der Meta, kein eigener Stand — er
+        // wird darum IMMER nachgezogen, nicht nur beim Anlegen der Karte. Bei
+        // einem vorhandenen Eintrag fasst `savePersistedChat` ohnehin nur Name,
+        // Bild und Raum an; Vorschau, Ungelesen und Sortierung bleiben stehen.
+        //
+        // Ohne diese Zeile trug die LEBENDE Gruppe nach einem Umzug den Zusatz
+        // „(umgezogen)" (Befund des Testers, 1414e): das Mitglied bekommt erst
+        // die Umbenennung auf die alte Kennung, der Umzug schiebt genau diese
+        // Karte auf die neue — und der Zusatz reiste mit, während die Meta
+        // daneben den sauberen Namen trug. Es stand dann nur noch eine Gruppe
+        // da, und die trug den Hinweis, der sagen sollte „hier nicht mehr".
+        const chatWasNew = !loadPersistedChats().find((c) => c.id === evt.groupId);
+        savePersistedChat({
+          id: evt.groupId,
+          name: groupName,
+          avatarUrl: groupAvatar,
+          isGroup: true,
+          lastMessage: '',
+          roomId: evt.groupId,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sortKey: Date.now(),
+          unreadCount: 0,
+        });
+        if (chatWasNew) {
           // 448bd: Tippen auf den Einladungs-Toast öffnet die Gruppe.
           // 873g: gegen Master + 'messages'-Schalter gaten (vorher ungegated, G1).
           // Feuert ohnehin nur beim ERSTEN Bekanntwerden der Gruppe (kein Re-Spam).

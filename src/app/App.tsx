@@ -2057,24 +2057,39 @@ export default function App() {
   // selbst ist rein lokal (`group-move.ts`); hier steht nur, was danach über die
   // Leitung geht, und das sind zwei Dinge in dieser Reihenfolge:
   //
-  //  1. **Die alte Gruppe wird umbenannt** („… (umgezogen)"). Das ist der
-  //     einzige Weg, der JEDE App-Fassung erreicht — auch eine, die von dem
-  //     Umzug nichts weiß und darum gleich die Einladung unten annimmt und ihre
-  //     alte Karte danebenstehen lässt. Ohne die Umbenennung stünden dort zwei
-  //     gleich heißende Gruppen und niemand könnte sagen, welche noch lebt
-  //     (**P14**: ein „geht nicht" ohne Grund ist keine Antwort — und ein
-  //     „woanders weiter" ohne Grund genauso wenig).
-  //  2. **Die Einladung in die neue Gruppe**, mit `movedFrom`. Eine aktuelle
+  //  1. **Die Einladung in die neue Gruppe**, mit `movedFrom`. Eine aktuelle
   //     Fassung zieht daraufhin ihren eigenen Bestand nach und räumt die alte
-  //     Karte ganz weg; die Umbenennung von oben läuft bei ihr dann ins Leere
-  //     (ihr Spiegel der alten Gruppe ist weg, also ist der Absender dort nicht
-  //     mehr privilegiert und `meta_updated` fällt durch — genau richtig, sonst
-  //     legte es die alte Karte wieder an).
+  //     Karte ganz weg.
+  //  2. **Die alte Gruppe wird umbenannt** („… (umgezogen)"). Das ist der
+  //     einzige Weg, der eine App-Fassung erreicht, die von `movedFrom` nichts
+  //     weiß: sie nimmt die Einladung oben an und lässt ihre alte Karte
+  //     danebenstehen. Ohne die Umbenennung stünden dort zwei gleich heißende
+  //     Gruppen und niemand könnte sagen, welche noch lebt (**P14**: ein „geht
+  //     nicht" ohne Grund ist keine Antwort — und ein „woanders weiter" ohne
+  //     Grund genauso wenig).
+  //
+  // **Die Reihenfolge ist Absicht und war einmal andersherum** (Befund des
+  // Testers, 1414e). Ging die Umbenennung zuerst, benannte das Mitglied seine
+  // alte Karte um — und der gleich darauf folgende Umzug schob GENAU DIESE Karte
+  // auf die neue Kennung. Danach stand nur noch eine Gruppe da, nämlich die
+  // lebende, und die trug den Zusatz, der sagen sollte „hier nicht mehr". So
+  // herum läuft die Umbenennung bei einer aktuellen Fassung ins Leere: ihr
+  // Spiegel der alten Gruppe ist dann schon weg, der Absender dort nicht mehr
+  // privilegiert, und `meta_updated` fällt durch — genau richtig, sonst legte es
+  // die alte Karte wieder an.
+  //
+  // Der Karten-Name hängt zusätzlich nicht mehr an dem, was der Umzug mitbringt,
+  // sondern an der Meta (`use-p2p-handlers`, `group_announce`) — die Reihenfolge
+  // hier ist damit nicht mehr die einzige Sicherung, sondern die, die den
+  // Zusatz gar nicht erst aufblitzen lässt.
   //
   // Beide gehen über dieselbe Zustell-Kette wie jedes Gruppen-Ereignis: wer
-  // gerade offline ist, bekommt sie aus der Outbox nachgereicht. Der Umzug holt
-  // ihn also nach — er bleibt nicht in der alten Gruppe zurück, während ich in
-  // der neuen schreibe.
+  // gerade offline ist, bekommt sie aus der Outbox nachgereicht, und zwar in
+  // derselben Reihenfolge (`flushGroupEvents` spielt die Queue der Reihe nach
+  // ab, und ein Ereignis auf eine ANDERE Gruppen-Kennung überholt nichts —
+  // `isSuperseded` steigt bei ungleicher `groupId` sofort aus). Der Umzug holt
+  // das Mitglied also nach — es bleibt nicht in der alten Gruppe zurück,
+  // während ich in der neuen schreibe.
   //
   // Empfänger sind die Mitglieder der NEUEN Gruppe: die Liste ist dieselbe (sie
   // ist mit umgezogen), und die alte gibt es lokal nicht mehr.
@@ -2087,12 +2102,12 @@ export default function App() {
       for (const move of await migrateGroupsToBoundIds(me.deviceId)) {
         const members = loadGroupMembers(move.to);
         const recipients = buildGroupRecipients(me.deviceId, members);
+        await announceNewGroup(move.to, move.from);
         if (recipients.length > 0 && move.name) {
-          // Die Umbenennung darf die Einladung NIE aufhalten: stolpert der
-          // Versand hier, ist das eine Unschönheit (zwei gleich heißende
-          // Gruppen bei einer alten Fassung) — bliebe die Einladung aus, wäre
-          // das Mitglied dagegen in der alten Gruppe zurück, während ich in der
-          // neuen schreibe. Genau der Zustand, den es nicht geben darf.
+          // Die Umbenennung darf den Rest NIE aufhalten: stolpert der Versand
+          // hier, ist das eine Unschönheit (zwei gleich heißende Gruppen bei
+          // einer alten Fassung) — und sie läuft ohnehin nach der Einladung,
+          // die das Wichtige trägt.
           try {
             await dispatchGroupEvent(me, {
               _t: 'group_event',
@@ -2105,7 +2120,6 @@ export default function App() {
             }, recipients);
           } catch { /* best-effort, wie jeder P2P-Versand */ }
         }
-        await announceNewGroup(move.to, move.from);
       }
     } finally {
       groupMovesRunning.current = false;

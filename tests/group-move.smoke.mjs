@@ -514,6 +514,92 @@ ok(nKarte?.lastMessage === "Wir sind jetzt hier",
 ok(nKarte?.unreadCount === 4, `die ungelesenen beider Karten werden addiert (${nKarte?.unreadCount} statt 4)`);
 ok(!loadPersistedChats().some((c) => c.id === N_ALT), "die alte Karte ist weg");
 
+// ── 8d. Der Umzugs-Zusatz darf nicht auf die lebende Gruppe wandern (1414e) ─
+//
+// Die Gründerin benennt die alte Gruppe bei den Mitgliedern um („… (umgezogen)"),
+// damit eine App-Fassung ohne `movedFrom` erkennt, welche Karte tot ist. Kommt
+// diese Umbenennung VOR der Einladung an, trägt die alte Karte den Zusatz — und
+// genau diese Karte schiebt der Umzug auf die neue Kennung. Ohne Gegenmittel
+// stünde danach nur noch EINE Gruppe da, die lebende, mit dem Hinweis „hier
+// nicht mehr" im Namen.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const Z_ALT = "group-5555000011112222eeee";
+const Z_NEU = "group-g" + "7".repeat(24) + "8".repeat(24);
+legeBestandsgruppe(Z_ALT, "Sportgruppe", "member");
+// So sieht es aus, nachdem `meta_updated` durch ist:
+saveGroupMeta({ ...loadGroupMeta(Z_ALT), name: "Sportgruppe (umgezogen)" });
+const alteKarte = loadPersistedChats().find((c) => c.id === Z_ALT);
+savePersistedChat({ ...alteKarte, name: "Sportgruppe (umgezogen)" });
+buehne(loadPersistedChats().find((c) => c.id === Z_ALT)?.name === "Sportgruppe (umgezogen)",
+  "die alte Karte trägt den Zusatz");
+// … und so, nachdem der Empfangs-Weg die neue Meta aus dem Draht angelegt hat.
+saveGroupMeta({ id: Z_NEU, name: "Sportgruppe", createdAt: "2026-01-02T03:04:05.000Z" });
+
+followGroupMove(Z_ALT, Z_NEU);
+const lebende = loadPersistedChats().find((c) => c.id === Z_NEU);
+ok(lebende?.name === "Sportgruppe",
+  `die LEBENDE Gruppe trägt ihren Namen ohne Umzugs-Zusatz (steht: ${JSON.stringify(lebende?.name)})`);
+ok(lebende?.name === loadGroupMeta(Z_NEU)?.name,
+  "Karte und Meta sagen dasselbe — sie liefen genau hier auseinander");
+ok(!loadPersistedChats().some((c) => c.id === Z_ALT), "die alte Karte ist weg");
+ok(loadHistory(Z_NEU).length === 2, "und der Verlauf ist trotzdem mitgekommen");
+
+// ── 8e. Der Auslöser geht an meine eigenen Geräte weiter (1414f) ────────────
+//
+// Die Einladung erreicht je Mensch genau EIN Gerät. Das zweite erfährt vom
+// Umzug nur über den Geräte-Abgleich, und der liest ihn aus `movedFrom` an der
+// Meta. Trägt die neue Meta ihn nicht, bleibt das Zweitgerät in der alten
+// Gruppe zurück — der gespaltene Zustand, den es nicht geben darf.
+ok(loadGroupMeta(Z_NEU)?.movedFrom === Z_ALT,
+  "nach dem Folgen trägt die neue Meta, woher sie kommt — auch beim MITGLIED");
+
+// Und einmal ganz durch: Bens Zweitgerät bekommt die Gruppe über den Abgleich.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+initGroupMoveFollow();
+const B2_ALT = "group-6666000011112222ffff";
+const B2_NEU = "group-g" + "9".repeat(24) + "a".repeat(24);
+legeBestandsgruppe(B2_ALT, "Chor", "member");
+const angekommen2 = applyIncomingGroup({
+  id: B2_NEU, name: "Chor", createdAt: "2026-01-02T03:04:05.000Z",
+  updatedAt: "2026-02-01T00:00:00.000Z", movedFrom: B2_ALT,
+  members: [{ deviceId: ICH, displayName: "Ich", role: "member" }, { deviceId: BEN, displayName: "Ben", role: "owner" }],
+});
+ok(angekommen2 === true, "das Zweitgerät bekommt die umgezogene Gruppe über den Abgleich");
+ok(loadGroupMeta(B2_ALT) === null, "und baut seine alte Gruppe ab");
+ok(loadHistory(B2_NEU).length === 2, "sein eigener Verlauf zieht dabei mit");
+ok(einer("aregoland_moments", (m) => m.groupId === B2_NEU).length === 1, "… und sein Moment");
+ok(loadPersistedChats().filter((c) => c.id === B2_ALT || c.id === B2_NEU).length === 1,
+  "es steht genau EINE Karte da, nicht zwei gleich heißende");
+
+// ── 8f. Absturz zwischen Verlauf-Schreiben und Verlauf-Leeren (1414g) ───────
+//
+// `moveGroupChatLocal` schreibt erst den zusammengelegten Verlauf und leert
+// danach den alten. Stirbt die App genau dazwischen, liegt er unter BEIDEN
+// Kennungen — und der nächste Start legte ihn ohne Gegenmittel ein zweites Mal
+// davor. Jede Nachricht stünde dann doppelt im Chat.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const D_ALT = "group-7777000011112222aaaa";
+const D_NEU = "group-g" + "b".repeat(24) + "c".repeat(24);
+legeBestandsgruppe(D_ALT, "Doppelt", "member");
+saveGroupMeta({ id: D_NEU, name: "Doppelt", createdAt: "2026-01-02T03:04:05.000Z" });
+// GENAU der Zustand nach dem Absturz: geschrieben ist er, geleert noch nicht.
+saveHistory(D_NEU, loadHistory(D_ALT));
+buehne(loadHistory(D_ALT).length === 2 && loadHistory(D_NEU).length === 2,
+  "der Verlauf liegt unter beiden Kennungen (Absturz nachgestellt)");
+
+followGroupMove(D_ALT, D_NEU);
+ok(loadHistory(D_NEU).length === 2,
+  `die Wiederaufnahme doppelt den Verlauf nicht (${loadHistory(D_NEU).length} statt 2)`);
+ok(loadHistory(D_NEU).map((m) => m.id).join(",") === "m1,m2",
+  "und die Reihenfolge stimmt weiterhin");
+ok(loadHistory(D_ALT).length === 0, "unter der alten Kennung liegt danach nichts mehr");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und
@@ -538,10 +624,50 @@ ok(umzugsZweig.includes("verdict.kind === 'accept'"),
   "und nur, wenn der Nachweis für die NEUE Kennung aufgeht");
 ok(umzugsZweig.includes("!isBoundGroupId(movedFrom)"),
   "eine schon gebundene Kennung zieht nicht um");
-const iUmzug = handlerSrc.indexOf("followGroupMove(movedFrom, evt.groupId);");
-const iSpiegel = handlerSrc.indexOf("const senderIsOwner = announced.some(");
-ok(iUmzug >= 0 && iSpiegel >= 0 && iUmzug < iSpiegel,
-  "der Umzug läuft VOR dem Anlegen des neuen Spiegels — sonst überschriebe er den frischen Namen");
+// REIHENFOLGE IM EMPFANGS-WEG (1414e/1414f). Sie war einmal andersherum und
+// hat zwei Fehler getragen, darum steht sie hier fest:
+//   Rechte- und Stufen-Schranke → Meta anlegen → Umzug → Spiegel → Karte.
+// Läuft der Umzug VOR den Schranken, verschiebt ein abgewiesenes Paket trotzdem
+// meinen Bestand — er läge dann unter einer Kennung, zu der es keine Gruppe
+// gibt. Läuft er VOR der Meta, kann er seinen `movedFrom`-Stempel nicht setzen,
+// und das Zweitgerät des Mitglieds erfährt nie vom Umzug.
+const iSchranke = handlerSrc.indexOf("if (!groupKnown && !mayTakePartInGroups()) return;");
+const iMeta = handlerSrc.indexOf("if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {");
+const iUmzug = handlerSrc.indexOf("if (isMove) followGroupMove(movedFrom, evt.groupId);");
+const iSpiegel = handlerSrc.indexOf("if (loadGroupMembers(evt.groupId).length === 0) {");
+ok(iSchranke >= 0 && iMeta >= 0 && iUmzug >= 0 && iSpiegel >= 0,
+  "die vier Stationen des Empfangs-Wegs stehen alle im Quelltext");
+ok(iSchranke < iMeta && iMeta < iUmzug && iUmzug < iSpiegel,
+  "Schranke → Meta → Umzug → Spiegel, in dieser Reihenfolge");
+ok(/\.\.\.\(isMove \? \{ movedFrom \} : \{\}\)/.test(handlerSrc),
+  "die neue Meta trägt beim Umzug `movedFrom` — sonst folgt das Zweitgerät des Mitglieds nie");
+ok(/const groupKnown = [^;]*\|\| isMove;/.test(handlerSrc),
+  "ein Umzug zählt als bekannte Gruppe — sonst bliebe ein Mitglied unter Stufe 12 in der alten zurück");
+// Der Karten-Name wird IMMER aus der Meta nachgezogen, nicht nur beim Anlegen.
+const iKarteNeu = handlerSrc.indexOf("const chatWasNew = !loadPersistedChats().find((c) => c.id === evt.groupId);");
+const iKarteSchreiben = handlerSrc.indexOf("savePersistedChat({", iKarteNeu);
+const iToast = handlerSrc.indexOf("if (chatWasNew) {", iKarteNeu);
+ok(iKarteNeu >= 0 && iKarteSchreiben >= 0 && iToast >= 0 && iKarteSchreiben < iToast,
+  "die Karte wird geschrieben, bevor sich der Weg an chatWasNew teilt");
+// Und zwar UNBEDINGT: zwischen dem Merker und dem Schreiben darf keine
+// Bedingung stehen. Ohne diese Zeile hielte der Anker auch ein
+// `if (chatWasNew) savePersistedChat(…)` für richtig — dann hinge der Name
+// wieder am Anlegen, und der Umzugs-Zusatz bliebe auf der lebenden Gruppe.
+ok(!/\bif\s*\(/.test(handlerSrc.slice(iKarteNeu, iKarteSchreiben)),
+  "der Karten-Name wird IMMER aus der Meta nachgezogen, nicht nur beim Anlegen der Karte");
+
+// REIHENFOLGE DES VERSANDS (1414e): erst die Einladung, dann die Umbenennung.
+// Andersherum benennt das Mitglied seine alte Karte um, und der gleich darauf
+// folgende Umzug schiebt GENAU DIESE Karte auf die neue Kennung — danach trägt
+// die lebende Gruppe den Zusatz „(umgezogen)".
+const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+const iLauf = appSrc.indexOf("for (const move of await migrateGroupsToBoundIds(me.deviceId)) {");
+const iEinladung = appSrc.indexOf("await announceNewGroup(move.to, move.from);", iLauf);
+const iUmbenennen = appSrc.indexOf("kreis.movedAwaySuffix", iLauf);
+ok(iLauf >= 0 && iEinladung >= 0 && iUmbenennen >= 0,
+  "der Umzugs-Lauf verschickt Einladung und Umbenennung");
+ok(iEinladung < iUmbenennen,
+  "die Einladung geht VOR der Umbenennung raus — sonst reist der Umzugs-Zusatz mit auf die lebende Gruppe");
 
 // Und der Gegen-Anker am Speicher: die Absicht steht VOR dem Schieben im Buch.
 const moveSrc = readFileSync(new URL("../src/app/lib/group-move.ts", import.meta.url), "utf8");

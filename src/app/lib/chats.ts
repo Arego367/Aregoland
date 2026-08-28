@@ -571,9 +571,19 @@ export function moveGroupChatLocal(from: string, to: string): number {
   // der es dann folgt. Eine Chat-Nachricht trägt nur die Uhrzeit — die
   // Reihenfolge IST die Zeitangabe, und angehängt stünde der alte Verlauf als
   // der neueste da.
+  //
+  // Zusammengelegt wird ÜBER DIE NACHRICHTEN-ID, nicht stumpf aneinander: das
+  // Schreiben des neuen Verlaufs und das Leeren des alten sind zwei Schritte,
+  // und stirbt die App genau dazwischen, liegt der Verlauf danach unter beiden
+  // Kennungen. Der nächste Start nimmt den Umzug wieder auf — und legte den
+  // alten Block ohne diese Zeile ein ZWEITES Mal davor, jede Nachricht stünde
+  // dann doppelt im Chat (Befund des Testers, 1414g: der eine von 27
+  // Absturzpunkten, der nicht sauber heilte). Umgekehrt geht nichts verloren:
+  // was schon drüben liegt, ist dieselbe Nachricht unter derselben Id.
   const history = loadHistory(from);
   if (history.length > 0) {
-    saveHistory(to, [...history, ...loadHistory(to)]);
+    const kommtMit = new Set(history.map((m) => m.id));
+    saveHistory(to, [...history, ...loadHistory(to).filter((m) => !kommtMit.has(m.id))]);
     moved += history.length;
   }
   clearHistory(from);
