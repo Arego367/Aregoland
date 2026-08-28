@@ -20,7 +20,9 @@ import {
   syncAuditRebindFromState,
   rescueAuditNotesBeforeDeviceRemoval,
   farewellAuditAndClear,
+  dropUnreachableAuditOrphans,
 } from '@/app/lib/guardian-audit-notify';
+import { saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { clearGuardianDeliveriesForChild } from '@/app/lib/guardian-delivery-outbox';
 import { loadGuardianDeliveries } from '@/app/lib/guardian-delivery-outbox';
 import {
@@ -51,6 +53,11 @@ const KEYS = [
   'aregoland_guardian_audit_detail',
   'aregoland_child_guardian_audit',
   'aregoland_audit_rebind_pending',
+  // 1375ao: Die neuen Laeufe fuellen den Cache ueber `saveLinkedChildrenFromServer`,
+  // und das pflegt das Alias-Gedaechtnis mit (Namen, AL-ID). Bliebe es zwischen
+  // zwei Laeufen stehen, erbte ein spaeterer Lauf Wissen, das er gar nicht
+  // aufgebaut hat — und waere moeglicherweise aus dem falschen Grund gruen.
+  'aregoland_child_alias_memory',
 ];
 
 let verwalter: Partei | null = null;
@@ -693,4 +700,246 @@ export async function paketEinreichen(w: EmpfangWunsch = {}): Promise<EmpfangErg
   const ok = await acceptGuardianAuditRebind(msg, aufloesen);
   const liste = loadChildGuardianAudit();
   return { ok, anzahl: liste.length, zeiten: liste.map((e) => e.zeitstempel) };
+}
+
+// ── 1375ao: Waisen ohne Abholer ──────────────────────────────────────────────
+
+/**
+ * Genau das, was der `auth_ok`-Zweig tut, in seiner Reihenfolge: frische Liste
+ * vom Server, Umhäng-Aufträge ableiten, dann die Waisen ohne Abholer wegwerfen.
+ *
+ * Bewusst über `saveLinkedChildrenFromServer` statt per `localStorage.setItem`
+ * wie die älteren Helfer: Nur dieser Weg pflegt das Alias-Gedächtnis mit, und
+ * genau daran hängt die Unterscheidung „Gerät entfernt" ↔ „Kind weg". Ein Lauf,
+ * der den Speicher von Hand setzt, prüft die Unterscheidung nicht, sondern
+ * setzt sie voraus.
+ */
+function authOkMit(
+  rows: { child_id: string; group_id?: string | null; al_id?: string | null }[],
+): void {
+  saveLinkedChildrenFromServer(rows.map((r) => ({ fsk_stufe: 6, ...r })));
+  syncAuditRebindFromState();
+  dropUnreachableAuditOrphans(rows.length);
+}
+
+function waisenZahl(): number {
+  const roh = localStorage.getItem('aregoland_audit_rebind_orphans');
+  if (!roh) return 0;
+  try {
+    const liste = JSON.parse(roh) as { entries?: unknown[] }[];
+    return Array.isArray(liste) ? liste.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Kind-Zeile für den Server-Stand. `alId: null` = das Konto hat keine AL-ID. */
+function zeile(p: Partei, gruppe: Partei, alId: string | null = 'AL-KIND') {
+  return { child_id: p.deviceId, group_id: gruppe.deviceId, al_id: alId };
+}
+
+/** Gerät entfernen: retten, dann räumen — die Reihenfolge aus 1375aa. */
+function geraetEntfernen(p: Partei): void {
+  rescueAuditNotesBeforeDeviceRemoval(p.deviceId);
+  clearGuardianDeliveriesForChild(p.deviceId);
+}
+
+/**
+ * DER FALL AUS 1375ao. Das alte Gerät ist entfernt (Waise liegt), dann endet die
+ * Verknüpfung — und der `child_unlinked`-Push geht verloren, der Abschied läuft
+ * also NIE. Bis hierher blieb der Satz für immer liegen: Jeder Weg, der Waisen
+ * anfasst, braucht eine Person aus `loadLinkedChildPersons()`, und das Kind steht
+ * dort nicht mehr.
+ */
+export async function waiseOhneAbschiedVerwaist(): Promise<{
+  nachEntfernen: number;
+  nachLoesen: number;
+  pakete: number;
+}> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  authOkMit([zeile(altesGeraet, altesGeraet), zeile(neuesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  const nachEntfernen = waisenZahl();
+  // Kein farewellAuditAndClear — der Push ist weg. Der Server meldet das Kind
+  // beim nächsten Verbindungsaufbau schlicht nicht mehr.
+  authOkMit([]);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { nachEntfernen, nachLoesen: waisenZahl(), pakete: senderErgebnis().pakete.length };
+}
+
+/**
+ * DIE GEGENPROBE, und der Grund, warum das Verwerfen an der Alias-Kette hängt und
+ * nicht an „passt gerade keine Person": Ein ENTFERNTES Gerät ist kein gelöstes
+ * Kind. Hier kennt der Cache das Ersatzgerät beim Entfernen noch nicht (der
+ * Normalfall aus 1375ad, L3) — der Satz muss die Runde trotzdem überleben und
+ * danach ganz gewöhnlich ankommen.
+ */
+export async function entfernenDarfDieWaiseNichtVerwerfen(): Promise<{
+  nachAuthOk: number;
+  pakete: { ziel: string; anzahl: number; erster: string }[];
+}> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  authOkMit([zeile(altesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  // Erstes `auth_ok` nach dem Entfernen: nur noch das Ersatzgerät, und die
+  // Gruppen-Kennung ist auf es gewandert (`repByHash`).
+  authOkMit([zeile(neuesGeraet, neuesGeraet)]);
+  const nachAuthOk = waisenZahl();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { nachAuthOk, pakete: senderErgebnis().pakete };
+}
+
+/**
+ * Ein ZWEITES Kind koppelt, während für das erste eine Waise liegt. Der frische
+ * Server-Stand nennt beide — die Waise des ersten darf davon nicht berührt
+ * werden, und die Ableitung darf für das zweite nichts vormerken.
+ */
+export async function fremdeKopplungLaesstDieWaiseInRuhe(): Promise<{
+  waisen: number;
+  pakete: number;
+}> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  const zweitesKind = await machePartei();
+  authOkMit([zeile(altesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  authOkMit([
+    zeile(neuesGeraet, neuesGeraet),
+    { child_id: zweitesKind.deviceId, group_id: zweitesKind.deviceId, al_id: 'AL-ZWEITES' },
+  ]);
+  return { waisen: waisenZahl(), pakete: senderErgebnis().pakete.length };
+}
+
+/**
+ * Die eine Verfassung, in der das Verwerfen zuschlägt, OBWOHL das Kind noch
+ * verknüpft ist — und der Beleg, dass dabei nichts Zustellbares verlorengeht.
+ *
+ * Sie braucht beides zugleich: beim Retten war KEINE AL-ID bekannt UND das
+ * Ersatzgerät stand noch nicht im Cache. Dann gibt es lokal keine Klammer mehr
+ * zwischen altem und neuem Gerät — der Server liefert keine, die den Wechsel
+ * überstünde (die Gruppen-Kennung wandert, 1375ad). Gemessen wird darum in
+ * dieser Reihenfolge: ERST zustellen versuchen (0 Pakete, der Satz war schon
+ * unerreichbar), DANN verwerfen. Das Verwerfen nimmt also nichts weg, was der
+ * Zustellweg noch gefunden hätte — beide fragen dieselbe Erkennung.
+ */
+export async function ohneAlIdSchonVorDemVerwerfenUnzustellbar(): Promise<{
+  paketeVorDemVerwerfen: number;
+  waisenVorDemVerwerfen: number;
+  waisenDanach: number;
+}> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  saveLinkedChildrenFromServer([{ ...zeile(altesGeraet, altesGeraet, null), fsk_stufe: 6 }]);
+  geraetEntfernen(altesGeraet);
+  saveLinkedChildrenFromServer([{ ...zeile(neuesGeraet, neuesGeraet, null), fsk_stufe: 6 }]);
+  // Ohne das Verwerfen: findet der Zustellweg das Kind noch?
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  const paketeVorDemVerwerfen = senderErgebnis().pakete.length;
+  const waisenVorDemVerwerfen = waisenZahl();
+  dropUnreachableAuditOrphans();
+  return { paketeVorDemVerwerfen, waisenVorDemVerwerfen, waisenDanach: waisenZahl() };
+}
+
+/**
+ * Der zweite Weg aus 1375ao: Der Abschied LÄUFT, aber das Kind steht nicht (mehr)
+ * im Cache. Bis hierher tat er dann nichts — Einsammeln und Verwerfen hingen
+ * beide an `if (person)`, die Bremse kehrte zurück und der Satz blieb liegen.
+ *
+ * `keyType` steuert, welcher der beiden Zweige gemessen wird: `webauthn` = die
+ * Bremse aus 1375al (kein Unterschreiben, Waisen fallen), `jwk` = der volle
+ * Abschied (zustellen, dann räumen).
+ */
+export async function abschiedOhnePersonImCache(
+  keyType: 'jwk' | 'webauthn',
+): Promise<{ waisen: number; pakete: number; ziele: string[] }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  authOkMit([zeile(altesGeraet, altesGeraet), zeile(neuesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  // Der Aufrufer hat den Cache schon abgebaut (`removeLinkedChildFromCache`),
+  // bevor der Abschied drankam — genau der Zustand, den 1375ao gemessen hat.
+  // Das Alias-Gedaechtnis faellt mit: `removeLinkedChildFromCache` raeumt es beim
+  // Loesen ohnehin. So bleibt dem Abschied nur, was der Waisen-Satz selbst ueber
+  // sein Kind gemerkt hat — die haertere Variante.
+  localStorage.setItem('aregoland_linked_children', '[]');
+  localStorage.removeItem('aregoland_child_alias_memory');
+  await farewellAuditAndClear(
+    { ...verwalter, keyType },
+    { privateKeyJwk: verwalter.privateKeyJwk },
+    neuesGeraet.deviceId,
+  );
+  const e = senderErgebnis();
+  return { waisen: waisenZahl(), pakete: e.pakete.length, ziele: e.pakete.map((p) => p.ziel) };
+}
+
+// ── 1375aq: Der Weg zum Kind bleibt nach dem Lösen offen ─────────────────────
+
+/**
+ * Der Verwalter ist KEIN Verwalter mehr — und das Kind nimmt seine Notiz
+ * trotzdem an.
+ *
+ * Das ist die Hälfte, auf der die Entscheidungen 1375af und 1375al ruhen: Was
+ * beim Abschied liegen bleibt, ist „unzugestellt, aber ZUSTELLBAR". Fiele diese
+ * Annahme, wäre die Kostenrechnung von Weg 2 keine enge Einschränkung mehr,
+ * sondern ein Verlust — und zwar ein stiller.
+ *
+ * Gemessen wird am echten Riegel (`getVerwalter()` bzw. {@link wasEverVerwalter}):
+ * die Kennung fliegt aus den aktuellen Verwaltern, das Gedächtnis bleibt.
+ */
+export async function paketEinreichenAlsExVerwalter(): Promise<EmpfangErgebnis> {
+  const roh = JSON.parse(localStorage.getItem('aregoland_identity') ?? '{}') as {
+    guardians?: string[];
+    guardians_seen?: string[];
+  };
+  if (!roh.guardians?.length) throw new Error('empfaengerAufbauen() zuerst rufen');
+  if (!roh.guardians_seen?.length) throw new Error('das Gedaechtnis fehlt — Riegel waere sinnlos');
+  localStorage.setItem('aregoland_identity', JSON.stringify({ ...roh, guardians: [] }));
+  return paketEinreichen();
+}
+
+/**
+ * 1375ao — ein wartender Waisen-Satz muss den Merker halten.
+ *
+ * Kennt der Cache das frisch gekoppelte Gerät noch nicht, bleibt der Merker
+ * liegen (siehe oben) — es sei denn, es liegt beweisbar gar nichts mehr offen.
+ * Diese Beweisführung war für die Waisen blind: der Merker fiel, obwohl ein
+ * Satz wartete. Aufgefangen hat es nur die Zustands-Ableitung beim nächsten
+ * `auth_ok` — deshalb bleibt die Paket-Zahl am Ende in beiden Fassungen gleich,
+ * und deshalb misst dieser Lauf den MERKER, nicht das Ergebnis.
+ */
+export async function waiseHaeltDenMerker(): Promise<{
+  offenNachErstemAnlauf: boolean;
+  pakete: number;
+}> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  authOkMit([zeile(altesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  // Nach dem Entfernen liegt KEINE Outbox-Notiz mehr (das Raeumen hat sie
+  // genommen, die Rettung haelt nur noch die Beschreibung). Damit haengt die
+  // Beweisfuehrung allein an den Waisen — genau der blinde Zweig.
+  localStorage.setItem('aregoland_linked_children', '[]');
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  const offenNachErstemAnlauf = hasAuditRebindPending();
+  // Der Cache holt auf — ab hier laeuft alles wie gewohnt.
+  authOkMit([zeile(neuesGeraet, neuesGeraet)]);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { offenNachErstemAnlauf, pakete: senderErgebnis().pakete.length };
+}
+
+/**
+ * 1375ao — der Fail-safe: Ein leerer CACHE ist nicht dasselbe wie keine Kinder.
+ *
+ * `loadLinkedChildren()` gibt bei jedem Lesefehler `[]` zurück (gesperrter oder
+ * voller Speicher). Für einen Wegwerf-Weg ist genau das die gefährliche
+ * Richtung — der Server nennt ein Kind, der Cache liest keines, und die Waise
+ * wäre weg, obwohl das Kind verknüpft ist. Hier wird der Lesefehler
+ * nachgestellt, indem der Cache nach dem Schreiben geleert wird.
+ */
+export async function serverNenntKindAberCacheLeer(): Promise<{ waisen: number }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  authOkMit([zeile(altesGeraet, altesGeraet)]);
+  geraetEntfernen(altesGeraet);
+  saveLinkedChildrenFromServer([{ ...zeile(neuesGeraet, neuesGeraet), fsk_stufe: 6 }]);
+  localStorage.setItem('aregoland_linked_children', '[]'); // der Lesefehler
+  dropUnreachableAuditOrphans(1); // … der Server hatte aber EIN Kind gemeldet
+  return { waisen: waisenZahl() };
 }

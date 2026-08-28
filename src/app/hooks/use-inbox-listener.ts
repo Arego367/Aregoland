@@ -23,7 +23,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
-import { syncAuditRebindFromState } from "@/app/lib/guardian-audit-notify";
+import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
@@ -740,6 +740,25 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Merker. Dieselbe Kur wie 448ax eine Person weiter: nicht dem
             // Ereignis nachlaufen, sondern den Zustand lesen.
             syncAuditRebindFromState();
+            // 1375ao: … und im selben Zug die Waisen wegwerfen, zu denen es kein
+            // verknuepftes Kind mehr gibt. Sie wurden bisher NUR beim Abschied
+            // verworfen, und der haengt am `child_unlinked`-Push — live-only,
+            // nicht gepuffert. Geht er verloren, laeuft der Abschied nie und der
+            // Satz bleibt bis zur Konto-Loeschung liegen, ohne dass ihn je
+            // wieder jemand ansieht (**R6**).
+            //
+            // NUR HIER, und zwar nach `saveLinkedChildrenFromServer`: Das ist die
+            // einzige Stelle, an der die Liste frisch und server-autoritaer ist.
+            // Fehlt das Feld, laeuft dieser ganze Zweig nicht — der Server
+            // liefert es nur an den nachgewiesenen Eigentuemer (287). Erst
+            // zustellen, dann raeumen: die Ableitung oben steht bewusst davor.
+            //
+            // Die Zahl vom Server reicht mit: ein leerer CACHE ist nicht dasselbe
+            // wie keine Kinder (jeder Lesefehler sieht so aus), und fuer einen
+            // Wegwerf-Weg ist das die gefaehrliche Richtung.
+            dropUnreachableAuditOrphans(
+              Array.isArray(msg.linked_children) ? msg.linked_children.length : 0,
+            );
           }
 
           // 448ax: Verwalter-Liste (guardians) aus dem auth_ok server-autoritativ

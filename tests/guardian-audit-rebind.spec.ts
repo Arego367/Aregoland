@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * Verlaufs-Notizen an ein Ersatzgerät neu binden (Deckblatt 1375r).
@@ -377,4 +379,191 @@ test('steht der Vorgang schon da, bleibt es bei EINEM Eintrag', async ({ page })
   expect(r.ok).toBe(true);
   expect(r.anzahl).toBe(1);
   expect(r.zeiten).toEqual(['2026-08-20T10:00:00.000Z']);
+});
+
+// ── 1375ao: Waisen ohne Abholer ──────────────────────────────────────────────
+//
+// Der Befund: Ein Waisen-Satz wurde NUR beim Abschied verworfen, und der haengt
+// am `child_unlinked`-Push. Der ist live-only und wird nicht gepuffert — geht er
+// verloren, laeuft der Abschied nie, und der Satz bleibt bis zur Konto-Loeschung
+// liegen, ohne dass ihn je wieder jemand ansieht (**R6**). Dem Kind entgeht
+// dadurch nichts; es geht darum, dass auf dem Verwalter-Geraet nichts ueber
+// einen Menschen liegen bleibt, mit dem er nicht mehr verbunden ist.
+//
+// Die Kur ist dieselbe wie 1375w: aus dem ZUSTAND ableiten. Und die Gefahr dabei
+// ist die, die der Tester selbst benannt hat — nicht so bauen, dass eine einmal
+// leere Liste alles wegwirft. Darum stehen unten die Gegenproben gleichberechtigt
+// neben dem eigentlichen Fall: ein ENTFERNTES Geraet ist kein geloestes Kind.
+//
+// Gegenprobe gemessen (siehe Gate-Kommentar): das Verwerfen ausbauen -> Lauf 1
+// und die beiden Abschieds-Laeufe rot; die Alias-Kette in `waisenPassenZu`
+// entfernen -> Lauf 2 und 3 rot (der Ersatz-Normalfall wuerde dann verworfen).
+
+test('ohne Abschied: faellt das Kind aus der Liste, ist die Waise weg', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.waiseOhneAbschiedVerwaist();
+  });
+  expect(r.nachEntfernen).toBe(1);
+  expect(r.nachLoesen).toBe(0);
+  expect(r.pakete).toBe(0);
+});
+
+test('ein entferntes Geraet ist kein geloestes Kind: die Waise bleibt und kommt an', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.entfernenDarfDieWaiseNichtVerwerfen();
+  });
+  expect(r.nachAuthOk).toBe(1);
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].anzahl).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+});
+
+test('ein zweites Kind koppelt: die Waise des ersten bleibt unberuehrt', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.fremdeKopplungLaesstDieWaiseInRuhe();
+  });
+  expect(r.waisen).toBe(1);
+  expect(r.pakete).toBe(0);
+});
+
+test('ohne AL-ID war die Waise schon vor dem Verwerfen unzustellbar', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.ohneAlIdSchonVorDemVerwerfenUnzustellbar();
+  });
+  // Der Zustellweg findet das Kind nicht mehr — und zwar VOR dem Verwerfen.
+  expect(r.paketeVorDemVerwerfen).toBe(0);
+  expect(r.waisenVorDemVerwerfen).toBe(1);
+  // Erst danach faellt der Satz. Verworfen wird also nichts, was der Zustellweg
+  // noch gefunden haette: beide fragen dieselbe Erkennung.
+  expect(r.waisenDanach).toBe(0);
+});
+
+test('Abschied ohne Person im Cache: schluessel-gebunden faellt die Waise', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.abschiedOhnePersonImCache('webauthn');
+  });
+  expect(r.pakete).toBe(0);
+  expect(r.waisen).toBe(0);
+});
+
+test('Abschied ohne Person im Cache: still signierend reist sie mit', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.abschiedOhnePersonImCache('jwk');
+  });
+  expect(r.pakete).toBe(1);
+  expect(r.waisen).toBe(0);
+});
+
+test('das Verwerfen haengt am frischen Server-Stand, nicht am Takt', async () => {
+  const listener = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../src/app/hooks/use-inbox-listener.ts'),
+    'utf8',
+  );
+  // Genau EIN Aufruf in der ganzen App — und er steht im `linked_children`-Zweig.
+  // Faellt das Feld weg (Server liefert es nur an den nachgewiesenen Eigentuemer,
+  // 287), laeuft das Verwerfen gar nicht erst. Wandert der Aufruf in den
+  // Hintergrund-Takt oder in den Kind-Pull, arbeitet er auf einem Cache, den
+  // gerade niemand nachgezogen hat — und wirft dann Waisen weg, deren Kind noch
+  // verknuepft ist. Dieser Lauf ist der Riegel dagegen.
+  const zweig = listener.match(
+    /if \(msg\.linked_children !== undefined\) \{[\s\S]*?\n {10}\}/,
+  );
+  expect(zweig).not.toBeNull();
+  expect(zweig![0]).toContain('dropUnreachableAuditOrphans(');
+
+  // Und nirgends sonst in der App. Der Zaehler laeuft ueber den ganzen Baum, nicht
+  // nur ueber diese eine Datei — ein zweiter Aufruf faellt sonst genau dort auf,
+  // wo niemand hinsieht.
+  const quellen: string[] = [];
+  const ablaufen = (ordner: string): void => {
+    for (const eintrag of fs.readdirSync(ordner, { withFileTypes: true })) {
+      const voll = path.join(ordner, eintrag.name);
+      if (eintrag.isDirectory()) ablaufen(voll);
+      else if (/\.(ts|tsx)$/.test(eintrag.name)) quellen.push(voll);
+    }
+  };
+  ablaufen(path.resolve(import.meta.dirname, '../src'));
+  const rufer = quellen.filter(
+    (f) =>
+      !f.endsWith('guardian-audit-notify.ts') // dort steht die Definition
+      // Der Name mit oeffnender Klammer ist der AUFRUF; die Import-Zeile traegt
+      // keine. So faellt ein zweiter Aufruf auf, egal mit welchem Argument.
+      && fs.readFileSync(f, 'utf8').includes('dropUnreachableAuditOrphans('),
+  );
+  expect(rufer.map((f) => path.basename(f))).toEqual(['use-inbox-listener.ts']);
+});
+
+// ── 1375aq: Nach dem Loesen wird WEITER zugestellt — zwei tragende Stellen ────
+//
+// Der Tester hat es in 1375ap eigens nachgesehen, weil es nirgends aufgeschrieben
+// stand: Die beim Abschied liegengebliebenen Notizen bleiben nicht nur liegen,
+// sie kommen auch an. Darauf steht das „unzugestellt, aber zustellbar" aus
+// 1375af und die ganze Kostenrechnung von Weg 2 (1375al) — ohne diese beiden
+// Stellen waere Weg 2 keine enge Einschraenkung, sondern ein Verlust.
+//
+// Zwei Haelften tragen es, und BEIDE sehen fuer sich harmlos aus:
+//   * Der Hintergrund-Takt des Verwalters ruft `flushGuardianDeliveries()` OHNE
+//     Einschraenkung — wer ihn spaeter auf die aktuellen Kinder einengt, was
+//     aufgeraeumt aussieht, macht damit den Abschied still kaputt.
+//   * Das Kind nimmt ueber `wasEverVerwalter` auch von einem Ex-Verwalter an.
+//     Der Kind-Pull faellt weg (das Kind fragt nur seine AKTUELLEN Verwalter),
+//     der Takt des Verwalters ist danach der einzige Weg.
+
+test('der Hintergrund-Takt stellt ohne Einschraenkung zu', async () => {
+  const app = fs.readFileSync(path.resolve(import.meta.dirname, '../src/app/App.tsx'), 'utf8');
+  const outbox = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../src/app/lib/guardian-delivery-outbox.ts'),
+    'utf8',
+  );
+  // Der Takt gibt KEIN Kind mit. Ein Argument hier hiesse: nur noch die
+  // aktuellen Kinder — und ein geloestes Kind bekaeme seinen Abschied nie.
+  expect(app).toContain('void flushGuardianDeliveries();');
+  // Und ohne Argument filtert die Outbox nicht. Beides zusammen ist die Zusage.
+  expect(outbox).toContain('(i) => !forChildId || i.childId === forChildId,');
+});
+
+test('das Kind nimmt die Notiz auch von einem Ex-Verwalter an', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.koppelnUndUmhaengen();
+    await m.empfaengerAufbauen();
+    return m.paketEinreichenAlsExVerwalter();
+  });
+  expect(r.ok).toBe(true);
+  expect(r.anzahl).toBe(1);
+  expect(r.zeiten).toEqual(['2026-08-20T10:00:00.000Z']);
+});
+
+test('ein wartender Waisen-Satz haelt den Merker', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.waiseHaeltDenMerker();
+  });
+  // Der Merker darf NICHT fallen, solange ein Waisen-Satz wartet.
+  expect(r.offenNachErstemAnlauf).toBe(true);
+  // Und das Umhaengen laeuft danach ganz gewoehnlich durch.
+  expect(r.pakete).toBe(1);
+});
+
+test('Server nennt ein Kind, der Cache liest keines: nichts wird verworfen', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.serverNenntKindAberCacheLeer();
+  });
+  expect(r.waisen).toBe(1);
 });

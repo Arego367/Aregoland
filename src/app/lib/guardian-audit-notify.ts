@@ -312,12 +312,108 @@ function entfernteGeraete(): Set<string> {
 /**
  * Gehört dieser Waisen-Satz zu dem Kind, zu dem `person` gehört? Drei
  * Erkennungswege, siehe Kopf von {@link REBIND_ORPHANS_KEY}.
+ *
+ * **Dieselbe Frage entscheidet Zustellen UND Wegwerfen** (1375ao). Das ist kein
+ * Zufall, sondern der Grund, warum {@link dropUnreachableAuditOrphans} nichts
+ * wegnehmen kann, was der Zustellweg noch gefunden hätte: Wo hier niemand mehr
+ * passt, findet auch `offeneNotizenFuerGeschwister` kein Ziel. Wer einen vierten
+ * Erkennungsweg ergänzt, macht damit automatisch beide Seiten großzügiger — nie
+ * nur eine.
  */
 function waisenPassenZu(w: Waisen, person: { alId?: string | null; deviceIds: string[] }): boolean {
   if (w.alId && person.alId && w.alId === person.alId) return true;
   if (person.deviceIds.some((id) => w.siblings.includes(id))) return true;
   if (person.deviceIds.includes(w.removed)) return true;
   return false;
+}
+
+/**
+ * 1375ao — Waisen-Sätze wegwerfen, zu denen es kein verknüpftes Kind mehr gibt.
+ *
+ * **Der Fall.** Ein Waisen-Satz wurde bis hierher nur beim Abschied verworfen
+ * (`farewellAuditAndClear`), und der hängt am `child_unlinked`-Push. Der ist
+ * live-only und wird nicht gepuffert — geht er verloren, läuft der Abschied nie,
+ * und der Satz bleibt bis zur Konto-Löschung des Verwalters liegen. Erreichbar
+ * ist er dann nicht mehr: Jeder Weg, der Waisen anfasst, braucht eine Person aus
+ * `loadLinkedChildPersons()`, und das Kind steht dort nicht mehr. Ein Rest ohne
+ * Abholer — genau das, was **R6** nicht will und was der CEO in 1375al
+ * ausgeschlossen hat („nicht in eine Ecke gelegt, in der ein späterer Prüfer sie
+ * wiederfindet und für einen Fehler hält").
+ *
+ * **Dieselbe Kur wie 1375w**: nicht dem Ereignis nachlaufen, sondern den Zustand
+ * lesen. Wer keinen Abholer mehr hat, hat auch keinen mehr, wenn niemand es
+ * ausgesprochen hat.
+ *
+ * ── WANN DAS LAUFEN DARF, UND WARUM NUR DORT ────────────────────────────────
+ *
+ * **Nur unmittelbar nach `saveLinkedChildrenFromServer`** im `auth_ok`-Zweig.
+ * Das ist die einzige Stelle, an der die Kinder-Liste gerade frisch und
+ * server-autoritativ ist. Drei Riegel liegen davor, und alle drei sind nötig:
+ *
+ *  - **Fehlt das Feld `linked_children` ganz, läuft hier nichts.** Der Server
+ *    liefert es NUR an den nachgewiesenen Eigentümer (`authOwner`, Aufgabe 287);
+ *    ohne Nachweis fehlt es, und der Aufrufer lässt den ganzen Zweig aus. Eine
+ *    unbewiesene Sitzung darf keine Waisen abräumen.
+ *  - **Eine leere Liste ist eine Aussage, kein Fehlen.** Sie kommt aus derselben
+ *    geprüften Quelle wie eine gefüllte und heißt: dieses Konto hat kein
+ *    verknüpftes Kind mehr. Das ist der echte Löse-Fall.
+ *  - **Der Hintergrund-Takt ruft hier NICHT.** Er sieht denselben Cache, aber
+ *    ohne die Gewähr, dass er gerade nachgezogen wurde — vor dem ersten
+ *    `auth_ok` einer Sitzung ist er nur das, was die letzte hinterlassen hat.
+ *
+ * ── UND WAS ES NICHT KANN, AUSGESPROCHEN ──────────────────────────────────
+ *
+ * Verworfen wird über {@link waisenPassenZu} — dieselbe Frage, die auch das
+ * ZUSTELLEN entscheidet. Daraus folgt beides:
+ *
+ *  - Ein bloß ENTFERNTES Gerät kostet nichts. Das Kind wird über seine AL-ID
+ *    (bzw. ein beim Retten bekanntes Geschwister) weiter erkannt, der Satz
+ *    überlebt den Geräte-Ersatz und kommt danach gewöhnlich an.
+ *  - Es GIBT eine Verfassung, in der hier verworfen wird, obwohl das Kind noch
+ *    verknüpft ist: beim Retten war weder eine AL-ID noch ein Geschwister
+ *    bekannt. Dann fehlt lokal jede Klammer zwischen altem und neuem Gerät — der
+ *    Server liefert keine, die den Wechsel überstünde (die Gruppen-Kennung
+ *    wandert, 1375ad). Dabei geht aber nichts VERLOREN: In genau dieser
+ *    Verfassung findet der Zustellweg das Kind schon vorher nicht mehr, der Satz
+ *    war also bereits unzustellbar. Der Prüflauf misst das in dieser Reihenfolge
+ *    (erst zustellen versuchen, dann verwerfen), damit die Behauptung nicht
+ *    geglaubt werden muss.
+ *
+ * In der Praxis ist die AL-ID da: sie hängt am Konto-Anker, reist im `auth_ok`
+ * mit und bleibt einmal bekannt im Cache stehen.
+ *
+ * ── FAIL-SAFE: EIN LEERER CACHE IST NICHT DASSELBE WIE KEINE KINDER ─────────
+ *
+ * `loadLinkedChildren()` gibt bei jedem Lesefehler `[]` zurück — ein gesperrter
+ * oder voller Speicher sieht damit aus wie „kein Kind mehr verknüpft", und das
+ * ist ausgerechnet für einen WEGWERF-Weg die gefährliche Richtung. Der Fall ist
+ * nicht ausgedacht: Bei vollem Speicher landet der frische Stand auf dem
+ * Nachhol-Brett (`local-store.ts`), während `loadLinkedChildren` den
+ * `localStorage` direkt liest und darum leer ausgeht.
+ *
+ * Deshalb bekommt die Funktion die Zahl, die der SERVER gerade gemeldet hat.
+ * Widersprechen sich beide — der Server nennt Kinder, der Cache liest keine —,
+ * wird nichts verworfen. Nur wenn der Server selbst keine mehr nennt, ist die
+ * leere Liste eine Aussage und kein Lesefehler.
+ *
+ * Und ist der Cache gar nicht lesbar (Ausnahme), wird ebenfalls nichts verworfen.
+ */
+export function dropUnreachableAuditOrphans(serverChildCount: number): void {
+  const liste = readOrphans();
+  if (!liste.length) return;
+  let personen;
+  try {
+    personen = loadLinkedChildPersons();
+  } catch {
+    return;
+  }
+  if (serverChildCount > 0 && !personen.length) return;
+  const rest = liste.filter((w) => personen.some((p) => waisenPassenZu(w, p)));
+  // Scheitert das Schreiben (voller Speicher, 1445), bleibt die ALTE Liste stehen —
+  // die Waisen liegen dann eine Runde laenger. Das ist die harmlose Richtung: Dieser
+  // Weg raeumt nur auf, er stellt nichts zu. Ein Rueckgabewert braechte dem Aufrufer
+  // nichts, was er tun koennte; der naechste `auth_ok` versucht es ohnehin erneut.
+  if (rest.length !== liste.length) writeOrphans(rest);
 }
 
 function readRebindDone(): string[] {
@@ -410,9 +506,21 @@ export function syncAuditRebindFromState(): void {
   }
 }
 
-/** Liegt überhaupt irgendeine Verlaufs-Notiz offen — für irgendein Gerät? */
+/**
+ * Liegt überhaupt irgendeine Verlaufs-Notiz offen — für irgendein Gerät?
+ *
+ * 1375ao: Die Waisen-Hälfte war blind. Sie stand noch in der Form aus 1375aa, als
+ * der Speicher eine Map (Gruppe → Einträge) war: `Object.values(...).some((l) =>
+ * Array.isArray(l) && ...)`. Seit 1375ag ist es eine **Liste von Sätzen**, und
+ * `Array.isArray` auf einen Satz ist immer `false` — die Bedingung konnte gar
+ * nicht mehr wahr werden. Der Merker fiel damit, obwohl ein Waisen-Satz wartete.
+ *
+ * Folgenlos war das nur, weil `syncAuditRebindFromState` ihn beim nächsten
+ * `auth_ok` neu ableitet; genau deshalb bekam ihn auch kein Prüflauf rot. Ein
+ * Riegel, der still nichts mehr prüft, bleibt trotzdem keiner.
+ */
 function irgendeineNotizOffen(): boolean {
-  if (Object.values(readOrphans()).some((l) => Array.isArray(l) && l.length)) return true;
+  if (readOrphans().some((w) => w.entries.length > 0)) return true;
   return loadGuardianDeliveries().some(
     (i) => (i.message as { type?: unknown }).type === "guardian_audit_note",
   );
@@ -643,6 +751,15 @@ export async function farewellAuditAndClear(
   const alleGeraete = person?.deviceIds ?? [childDeviceId];
   const ziele = alleGeraete.filter((id) => !entfernt.has(id));
 
+  // 1375ao: Wen dieser Abschied betrifft — auch OHNE Cache-Zeile. Fehlt die
+  // Person (der Aufrufer hat sie schon abgebaut, oder der Cache ist leer), tat
+  // das Einsammeln und das Verwerfen der Waisen bisher gar nichts: beides hing
+  // an `if (person)`. Gemessen (1375ao): Waisen vorher 1, nachher 1 — die Bremse
+  // kehrte zurück, ohne etwas anzufassen. Die Alias-Kette des gelösten Geräts
+  // trägt hier genauso wie im Zustands-Abgleich und bleibt beim selben Kind.
+  const betroffen: { alId?: string | null; deviceIds: string[] } =
+    person ?? { alId: null, deviceIds: alleGeraete };
+
   const gesehen = new Set<string>();
   const eintraege: Notiz[] = [];
   const merke = (n: Notiz): void => {
@@ -652,17 +769,15 @@ export async function farewellAuditAndClear(
     eintraege.push(n);
   };
   for (const id of alleGeraete) for (const n of notizenFuerGeraet(id)) merke(n);
-  if (person) {
-    for (const w of readOrphans()) if (waisenPassenZu(w, person)) w.entries.forEach(merke);
-  }
+  for (const w of readOrphans()) if (waisenPassenZu(w, betroffen)) w.entries.forEach(merke);
 
+  const waisenVerwerfen = (): void => {
+    writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, betroffen)));
+  };
   // Nichts zuzustellen: dann bleibt nur der alte 483h-Auftrag — räumen.
   const raeumen = (): void => {
     clearGuardianDeliveriesForChild(childDeviceId);
-    if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
-  };
-  const waisenVerwerfen = (): void => {
-    if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
+    waisenVerwerfen();
   };
 
   // ── 1375al: KEIN Fingerabdruck-Dialog auf einen eingehenden Push ──────────
