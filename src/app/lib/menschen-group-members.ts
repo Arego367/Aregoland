@@ -681,7 +681,23 @@ function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): vo
  * Darum dieselbe Frage wie am Draht, mit den Daten, die ohnehin mitreisen: der
  * mitgeschickte Nachweis gegen den Anker der Kennung, die mitgeschickte Liste
  * gegen seinen Fingerabdruck. Der Stempel entsteht dann aus dem signierten
- * `issued_at`, nicht aus der Zahl daneben. Läuft nach dem Schreiben und
+ * `issued_at`, nicht aus der Zahl daneben.
+ *
+ * WAS ER NICHT KANN, und das ist der Normalfall (Grenze (4) in Card 11.35, Wurzel
+ * auf Deckblatt 1444): Er hebt den Stempel nur, wenn die abgeglichene Liste zum
+ * Fingerabdruck des abgeglichenen Nachweises passt (`rememberFounderProof`
+ * verlangt `attested`). Nach jedem `member_added`/`member_removed` ist der
+ * Spiegel aber weiter als der gespeicherte Nachweis — einen neuen stellt nur die
+ * Gründerin aus —, und genau dieses Paar reist in den Abgleich. Ein Gerät, das
+ * die Gruppe auf diesem Weg KENNENLERNT, bleibt darum bis zum nächsten
+ * beglaubigten Paket der Gründerin bei Stempel 0 und damit ohne Rückspul-Schutz;
+ * ein Rückschritt aus dieser Zeit bleibt danach stehen, weil der Nachzug zwar
+ * den Stempel hebt, aber den Spiegel nicht zurückdreht. Ein Gerät, das schon
+ * einen Stempel hat, ist nicht betroffen — `keepFounderBinding` behält den
+ * lokalen. Das ist der Preis dieser Prüfung und der kleinere: vorher wurde die
+ * blosse Zahl geglaubt, und eine zu hohe fror die Heilung DAUERHAFT ein.
+ *
+ * Läuft nach dem Schreiben und
  * ausserhalb des `applying`-Fensters, weil das Prüfen asynchron ist — deshalb
  * ist sie exportiert: `applyIncomingGroup` muss synchron bleiben (der
  * Sync-Verteiler erwartet ein `boolean`), und ohne eigenen Einstieg liesse sich
