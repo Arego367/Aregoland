@@ -260,7 +260,32 @@ try {
   // Wer die Liste spaeter enger fasst — ein Filter, ein Zwischenzustand, der
   // Verbund auf ein Geraet verkleinert —, macht aus dem Aufraeumen still einen
   // Verlust. Die 37 Client-Faelle messen alle bei GEGEBENER Liste; keiner
-  // fasst die Liste selbst an. Dieser Lauf tut es.
+  // fasst die Liste selbst an.
+  //
+  // EHRLICH ZUM WERT DIESES FALLES, gemessen statt behauptet (1375bc): Er ist
+  // KEIN eigenstaendiger Melder. Ich habe versucht, einen Mutanten zu bauen,
+  // der GENAU ihn rot faerbt, und es ist nicht gelungen:
+  //     die Liste eingeengt (Verbund auf ein Geraet verkleinert)
+  //         -> rot schon bei Fall 1, erster Zusicherung
+  //     den `last_device`-Riegel aufgemacht
+  //         -> rot schon bei Fall 2
+  // Beide Male bricht der Lauf ab, bevor Fall 6 ueberhaupt drankommt. Die
+  // Zusage war hier also schon bewacht — sie war nur nicht als TRAGEND benannt.
+  //
+  // Zwei Folgerungen fuer den, der ihn spaeter rot sieht oder umbaut:
+  //   * Wird er rot, ist es fast nie er selbst. Zuerst Fall 1 und Fall 2 lesen —
+  //     dort steht, was wirklich gebrochen ist.
+  //   * Er ist NICHT der Waechter der Liste; wer ihn fuer den Waechter haelt und
+  //     beim naechsten Umbau ersetzt, ersetzt das Falsche.
+  //
+  // Was er dafuer wirklich leistet, und nur deshalb steht er hier:
+  //   * Er sagt die Zusage als Aussage ueber das KIND (nicht ueber eine
+  //     Geraete-Zahl) und verknuepft sie mit 1375ao — damit ein spaeterer Umbau
+  //     liest, WARUM die Liste tragend ist, statt es herausfinden zu muessen.
+  //   * Er prueft, dass die Gruppen-Kennung nach dem Entfernen auf ein Geraet
+  //     zeigt, das es noch gibt. Das prueft sonst NIEMAND, und es ist die Lehre
+  //     aus 1375ad: dort starb der Waisen-Schluessel mit dem entfernten Geraet,
+  //     weil `repByHash` den Repraesentanten bei jedem `auth_ok` neu waehlt.
   console.log('--- 6) das Kind faellt nie aus der Liste ---');
   const m1 = await makeIdentity();
   const m2 = await makeIdentity();
