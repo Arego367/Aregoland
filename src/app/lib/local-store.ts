@@ -142,6 +142,60 @@ function classify(error: unknown): LocalWriteFailure {
   return "full";
 }
 
+/** `currentLength` konnte nicht nachsehen (Speicher gesperrt oder nicht gefragt). */
+const NICHT_ERMITTELT = -1;
+/** Der Schlüssel liegt noch gar nicht da. */
+const NICHT_VORHANDEN = -2;
+
+/** Wie viele Zeichen liegen gerade unter diesem Schlüssel? */
+function currentLength(key: string): number {
+  try {
+    const prev = localStorage.getItem(key);
+    return prev === null ? NICHT_VORHANDEN : prev.length;
+  } catch {
+    return NICHT_ERMITTELT;
+  }
+}
+
+/**
+ * Wie viel freien Platz beweist ein gelungener Schreibvorgang WIRKLICH? (1445ac)
+ *
+ * **Der Fehler, den das behebt.** Vorher galt: es gingen `chars` Zeichen durch,
+ * also sind `chars` Zeichen frei — und jeder Merker bis zu dieser Größe wurde
+ * gelöscht. Das stimmt nur beim Anlegen eines NEUEN Schlüssels. Wird ein
+ * BESTEHENDER überschrieben, gibt der Browser den alten Wert im selben Zug
+ * frei; nötig ist bloß die Differenz. Ein 200.000-Zeichen-Schlüssel, der mit
+ * 200.000 Zeichen überschrieben wird, braucht **null** zusätzlichen Platz und
+ * gelingt darum auch auf einem randvollen Gerät — und löschte dabei jeden
+ * Merker bis 200.000 Zeichen, also praktisch alle.
+ *
+ * **Warum das ausgerechnet den Kinderschutz traf.** Die Bedingung hängt an der
+ * Größe: je KLEINER der abgelehnte Schreibvorgang, desto leichter fiel sein
+ * Merker. Klein sind genau die Warteschlangen — Zustellung ans Kind, Freigaben,
+ * Kontakt-Widerruf. Ein Moment mit Foto (266.000 Zeichen) überstand es mühelos,
+ * die Zustellung ans Kind (ein paar hundert Zeichen) fiel beim ersten
+ * beliebigen Schreibvorgang. Und „ein beliebiger Schreibvorgang" heißt hier
+ * wörtlich jede normale Handlung: die Abgleich-Historie ist ein bestehender,
+ * großer Schlüssel und wird bei JEDER Änderung neu geschrieben (gemessen in
+ * 1445ac: Zustellung scheitert → Hinweis steht → Nutzer ändert einen
+ * Tagebuch-Eintrag → Hinweis app-weit weg, Speicher unverändert voll, Sendung
+ * liegt noch da).
+ *
+ * **Im Zweifel nichts behaupten.** Ließ sich die alte Größe nicht ermitteln,
+ * beweist der Erfolg hier gar nichts — dann bleibt der Merker lieber einmal zu
+ * lang stehen, als dass der Hinweis zu früh verschwindet (**P16**: im Zweifel
+ * bleibt der sichere Zustand). Weggehen kann der Merker trotzdem immer: über
+ * einen gelungenen Schreibvorgang auf denselben Schlüssel, oder weil das
+ * Nachhol-Brett den abgelehnten Stand erneut unterbringt ({@link retryShelf}) —
+ * und DAS ist der eigentliche Beweis, denn dort wird die Sache wirklich noch
+ * einmal versucht statt gerechnet.
+ */
+function provenFreeChars(key: string, value: string, vorherigeLaenge: number): number {
+  if (vorherigeLaenge === NICHT_VORHANDEN) return key.length + value.length;
+  if (vorherigeLaenge === NICHT_ERMITTELT) return 0;
+  return Math.max(0, value.length - vorherigeLaenge);
+}
+
 /**
  * Schreiben und ehrlich zurückgeben, ob es geklappt hat. `false` heißt: es
  * liegt NICHTS unter diesem Schlüssel — der bisherige Stand steht unverändert
@@ -149,14 +203,20 @@ function classify(error: unknown): LocalWriteFailure {
  */
 export function writeLocal(key: string, value: string): boolean {
   const chars = key.length + value.length;
+  // Wie groß liegt der Schlüssel JETZT da? Nur nötig, wenn überhaupt ein Merker
+  // steht — sonst kostete dieses Lesen bei jedem Schreibvorgang Zeit für nichts
+  // (und bei den großen Töpfen wäre das eine Kopie pro Schreibvorgang).
+  const vorherigeLaenge = failing.size > 0 ? currentLength(key) : NICHT_ERMITTELT;
   try {
     localStorage.setItem(key, value);
     if (shelf.delete(key)) forgetShelf(key);
-    // Der eigene Schlüssel ist direkt bewiesen; alle anderen Merker, die auf
-    // eine nicht größere Menge zeigen, sind damit ebenfalls überholt.
+    // Der eigene Schlüssel ist direkt bewiesen: DIESER Schreibvorgang ging ja
+    // durch. Für alle anderen Merker zählt nur, wie viel Platz dieser Erfolg
+    // WIRKLICH beweist — siehe `provenFreeChars`.
+    const bewiesen = provenFreeChars(key, value, vorherigeLaenge);
     let changed = failing.delete(key);
     for (const [other, tried] of failing) {
-      if (tried.chars <= chars) { failing.delete(other); changed = true; }
+      if (tried.chars <= bewiesen) { failing.delete(other); changed = true; }
     }
     // Es ging wieder etwas hinein — also die Nachzügler noch einmal versuchen.
     if (retryShelf()) changed = true;

@@ -16,15 +16,20 @@
 //
 // Gemessen vor dem Eintragen ins Deploy-Gate (nicht geschätzt):
 //   * 30 Läufe gegen den heilen Stand -> 30x grün, 0x falsch-rot, langsamster
-//     Lauf 1618 ms (nach dem Zubau von 1445r neu erhoben). Kein Browser, kein
+//     Lauf 1214 ms (nach dem Zubau von 1445ac neu erhoben). Kein Browser, kein
 //     Netz, kein Server — nur ein localStorage-Ersatz mit echtem Kontingent.
+//     Der Ersatz bildet ausdrücklich ab, dass ein ÜBERSCHREIBEN den alten Wert
+//     freigibt (`others` lässt den geschriebenen Schlüssel aus) — ohne das
+//     träfe die Merker-Probe aus 1445ac ins Leere.
 //   * Gegen kaputte Stände (je eine Reparatur zurückgedreht, danach wieder
 //     hergestellt) -> rot bei allen neun: Verteiler erfindet wieder einen
 //     Lösch-Zeitpunkt; Verteiler glaubt einem Topf blind; Zustell-Warteschlange
 //     schluckt wieder; Raum-Liste läuft nur den localStorage ab; Nachhol-Brett
 //     entfernt; `writeLocal` wirft wieder durch; Kind quittiert wieder blind;
 //     `isDeviceStorageTight` ignoriert den Schlüssel-Speicher wieder;
-//     `measureLocalStore` zählt den Schlüssel nicht mit.
+//     `measureLocalStore` zählt den Schlüssel nicht mit; ein Erfolg beweist
+//     wieder seine volle Größe; unbekannte Vorgröße gilt als neuer Schlüssel;
+//     Überschreiben beweist die volle neue Größe.
 //   * NICHT gefangen, und zwar absichtlich: `registerJsonArrayPot` gibt sein
 //     `write`-Ergebnis nicht mehr weiter. Das ist der zweite von zwei Riegeln —
 //     der Ablehnungs-Zähler im Verteiler fängt denselben Fall, darum bleibt der
@@ -44,11 +49,15 @@ const ok = (label, cond) => {
 // localStorage mit echtem Kontingent, wie im 800er-Test: `setItem` wirft, sobald
 // der Gesamt-Inhalt die Grenze reißt. Eigenbau statt Fremd-Abhängigkeit (**P2**).
 let quotaLimit = Infinity;
+let getItemWirft = false;
 function makeLocalStorage() {
   const t = {};
   return new Proxy(t, {
     get(_, k) {
-      if (k === "getItem") return (key) => (key in t ? t[key] : null);
+      if (k === "getItem") return (key) => {
+        if (getItemWirft) throw new Error("SecurityError");
+        return key in t ? t[key] : null;
+      };
       if (k === "setItem") return (key, v) => {
         const others = Object.keys(t).reduce((s, kk) => (kk === key ? s : s + kk.length + t[kk].length), 0);
         if (others + key.length + String(v).length > quotaLimit) {
@@ -360,6 +369,98 @@ quotaLimit = 10;
 store.writeLocal("aregoland_pruef_voll", "y".repeat(500));
 ok("ein WIRKLICH abgelehnter Schreibvorgang macht den Speicher eng",
    limit.isKeyStoreFull() === true && limit.isDeviceStorageTight(null, null) === true);
+
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+
+// ── 7) Der Hinweis haelt, solange der Grund besteht (1445ac) ────────────────
+// Anlass: Ein gelungener Schreibvorgang loeschte JEDEN Merker bis zu seiner
+// eigenen Groesse — nach der Annahme „es gingen N Zeichen durch, also sind N
+// Zeichen frei". Das gilt nur beim Anlegen eines NEUEN Schluessels. Wird ein
+// BESTEHENDER ueberschrieben, gibt der Browser den alten Wert im selben Zug
+// frei; noetig ist bloss die Differenz. Ein gleich grosses Ueberschreiben
+// braucht also NULL zusaetzlichen Platz, gelingt auch randvoll — und raeumte
+// dabei alle Merker weg.
+//
+// Warum das ausgerechnet den Kinderschutz traf: die Bedingung haengt an der
+// Groesse, also fiel der Merker umso leichter, je KLEINER der abgelehnte
+// Schreibvorgang war. Klein sind genau die Warteschlangen (Zustellung ans Kind,
+// Freigaben, Widerruf). Und ein gleich grosses Ueberschreiben ist kein
+// Ausnahmefall: die Abgleich-Historie wird bei jeder Aenderung neu geschrieben.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+
+const GROSS = "aregoland_grosser_bestand";
+localStorage.setItem(GROSS, "g".repeat(4000));           // bestehender, grosser Topf
+localStorage.setItem("aregoland_ballast", "b".repeat(1000));
+quotaLimit = 5100;                                        // ab hier randvoll
+
+const kleineWarteschlange = store.writeLocal("aregoland_q", "x".repeat(200));
+ok("die kleine Warteschlange wird abgelehnt", kleineWarteschlange === false);
+ok("und der Merker steht", store.localWriteFailure("aregoland_q") === "full");
+
+// Gleich grosses Ueberschreiben des bestehenden Topfes: braucht keinen Platz.
+const ueberschrieben = store.writeLocal(GROSS, "h".repeat(4000));
+ok("ein gleich grosses Ueberschreiben gelingt auch randvoll", ueberschrieben === true);
+ok("der Hinweis steht danach IMMER NOCH", store.localWriteFailure("aregoland_q") === "full");
+ok("und app-weit meldet es weiter voll", store.localWriteFailure() === "full");
+
+// Ein KLEINERES Ueberschreiben macht dagegen wirklich Platz — und dann DARF der
+// Hinweis weggehen. Die Zusage ist nicht „der Merker bleibt immer", sondern:
+// er geht nur weg, wenn der abgelehnte Stand auch WIRKLICH liegt. Genau das
+// nagelt diese Probe fest — verdient statt geraten.
+store.writeLocal(GROSS, "h".repeat(3000));
+const merkerWeg = store.localWriteFailure("aregoland_q") === null;
+const wertLiegt = localStorage.getItem("aregoland_q") === "x".repeat(200);
+ok("der Hinweis geht nur weg, wenn der Stand wirklich abgelegt ist",
+   merkerWeg === wertLiegt);
+
+// Gegenrichtung, die erhalten bleiben MUSS: ist wirklich Platz da, geht er weg.
+// Der Beweis ist das Nachhol-Brett — es legt den abgelehnten Stand wirklich ab.
+quotaLimit = Infinity;
+store.writeLocal("aregoland_ausloeser", "z");
+ok("ist wirklich Platz geschaffen, verschwindet der Hinweis",
+   store.localWriteFailure("aregoland_q") === null);
+ok("und der abgelehnte Stand liegt jetzt WIRKLICH im Speicher",
+   localStorage.getItem("aregoland_q") === "x".repeat(200));
+
+// Und ein NEUER Schluessel beweist weiterhin echten Platz (die Absicht der
+// Zeile bleibt: der Merker darf nicht an einem Schluessel kleben).
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = 300;
+store.writeLocal("aregoland_klein", "k".repeat(100));     // abgelehnt? nein, passt
+quotaLimit = 120;
+const abgelehnt2 = store.writeLocal("aregoland_klein2", "m".repeat(100));
+ok("(Aufbau) der zweite kleine Schreibvorgang wird abgelehnt", abgelehnt2 === false);
+localStorage.clear();
+quotaLimit = Infinity;
+store.writeLocal("aregoland_ganz_neu", "n".repeat(500));  // NEUER Schluessel, echter Beleg
+ok("ein neuer Schluessel beweist weiterhin freien Platz",
+   store.localWriteFailure("aregoland_klein2") === null);
+
+// Und wenn sich die alte Groesse gar nicht ermitteln laesst (gesperrter
+// Seiten-Speicher), beweist der Erfolg NICHTS — dann bleibt der Merker lieber
+// einmal zu lang stehen, als dass der Hinweis zu frueh verschwindet (**P16**).
+// Der Speicher bleibt dabei VOLL — sonst raeumte das Nachhol-Brett den Merker
+// zu Recht weg und die Probe traefe gar nicht die Rechnung, die sie meint.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+const GROSS2 = "aregoland_grosser_bestand2";
+localStorage.setItem(GROSS2, "g".repeat(4000));
+localStorage.setItem("aregoland_ballast2", "b".repeat(1000));
+quotaLimit = 5100;
+ok("(Aufbau) der kleine Schreibvorgang wird abgelehnt",
+   store.writeLocal("aregoland_q2", "x".repeat(200)) === false);
+getItemWirft = true;
+const trotzdemGelungen = store.writeLocal(GROSS2, "h".repeat(4000));
+getItemWirft = false;
+ok("(Aufbau) das gleich grosse Ueberschreiben gelingt", trotzdemGelungen === true);
+ok("ohne ermittelbare Vorgroesse wird kein fremder Merker geloescht",
+   store.localWriteFailure("aregoland_q2") === "full");
 
 quotaLimit = Infinity;
 localStorage.clear();

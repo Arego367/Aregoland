@@ -3194,17 +3194,36 @@ SMOKE_TESTS=(
   #       NUR nach einem WIRKLICH abgelehnten Schreibvorgang gilt, nie gegen einen
   #       geratenen Deckel (**A17**).
   #
-  #       Gemessen vor dem Eintragen, nach dem Zubau von 1445r neu erhoben:
+  #       Seit 1445ac prueft derselbe Lauf zusaetzlich, dass der HINWEIS haelt,
+  #       solange der Grund besteht (**P14**). Anlass: ein gelungener
+  #       Schreibvorgang loeschte jeden Merker bis zu seiner eigenen Groesse —
+  #       nach der Annahme „es gingen N Zeichen durch, also sind N frei". Das
+  #       gilt nur bei einem NEUEN Schluessel; beim Ueberschreiben eines
+  #       bestehenden gibt der Browser den alten Wert im selben Zug frei, noetig
+  #       ist bloss die Differenz. Ein gleich grosses Ueberschreiben braucht also
+  #       NULL Platz, gelingt auch randvoll — und raeumte dabei alle Merker weg.
+  #       Es traf ausgerechnet den Kinderschutz, weil die Bedingung an der
+  #       Groesse hing: je KLEINER der abgelehnte Schreibvorgang, desto leichter
+  #       fiel sein Merker — und klein sind genau die Warteschlangen.
+  #       Geprueft wird beides: der Merker haelt beim gleich grossen
+  #       Ueberschreiben, UND er geht weg, sobald wirklich Platz da ist. Die
+  #       Zusage ist dabei nicht „er bleibt immer", sondern: er geht nur weg,
+  #       wenn der abgelehnte Stand auch WIRKLICH liegt — verdient statt geraten.
+  #
+  #       Gemessen vor dem Eintragen, nach dem Zubau von 1445ac neu erhoben:
   #       30 Laeufe gegen den heilen Stand -> 30x gruen, 0x falsch-rot,
-  #       langsamster Lauf 1618 ms (kein Browser, kein Netz, kein Server — nur
-  #       ein localStorage-Ersatz mit echtem Kontingent).
+  #       langsamster Lauf 1214 ms (kein Browser, kein Netz, kein Server — nur
+  #       ein localStorage-Ersatz mit echtem Kontingent; er bildet ab, dass ein
+  #       Ueberschreiben den alten Wert freigibt — sonst traefe die Probe nichts).
   #       Gegen kaputte Staende (je eine Reparatur zurueckgedreht, danach wieder
-  #       hergestellt) -> rot bei allen neun: Lösch-Zeitpunkt wieder erfunden;
+  #       hergestellt) -> rot bei allen zwoelf: Lösch-Zeitpunkt wieder erfunden;
   #       Verteiler glaubt einem Topf blind; Zustell-Warteschlange schluckt
   #       wieder; Raum-Liste laeuft nur den localStorage ab; Nachhol-Brett
   #       entfernt; `writeLocal` wirft wieder durch; Kind quittiert blind;
   #       `isDeviceStorageTight` ignoriert den Schluessel-Speicher wieder;
-  #       `measureLocalStore` zaehlt den Schluessel nicht mit.
+  #       `measureLocalStore` zaehlt den Schluessel nicht mit; Erfolg beweist
+  #       wieder seine volle Groesse; unbekannte Vorgroesse gilt als neuer
+  #       Schluessel; Ueberschreiben beweist die volle neue Groesse.
   #       Nicht gefangen und nachweislich gedeckt: `registerJsonArrayPot` gibt
   #       sein Schreib-Ergebnis nicht weiter — derselbe Fall haengt am
   #       Ablehnungs-Zaehler des Verteilers, der einzeln geprueft wird.
