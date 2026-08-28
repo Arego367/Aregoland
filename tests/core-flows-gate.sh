@@ -3212,7 +3212,7 @@ SMOKE_TESTS=(
   #
   #       Gemessen vor dem Eintragen, nach dem Zubau von 1445ac neu erhoben:
   #       30 Laeufe gegen den heilen Stand -> 30x gruen, 0x falsch-rot,
-  #       langsamster Lauf 1214 ms (kein Browser, kein Netz, kein Server — nur
+  #       langsamster Lauf 1312 ms (kein Browser, kein Netz, kein Server — nur
   #       ein localStorage-Ersatz mit echtem Kontingent; er bildet ab, dass ein
   #       Ueberschreiben den alten Wert freigibt — sonst traefe die Probe nichts).
   #       Gegen kaputte Staende (je eine Reparatur zurueckgedreht, danach wieder
@@ -3224,9 +3224,21 @@ SMOKE_TESTS=(
   #       `measureLocalStore` zaehlt den Schluessel nicht mit; Erfolg beweist
   #       wieder seine volle Groesse; unbekannte Vorgroesse gilt als neuer
   #       Schluessel; Ueberschreiben beweist die volle neue Groesse.
-  #       Nicht gefangen und nachweislich gedeckt: `registerJsonArrayPot` gibt
-  #       sein Schreib-Ergebnis nicht weiter — derselbe Fall haengt am
-  #       Ablehnungs-Zaehler des Verteilers, der einzeln geprueft wird.
+  #
+  #       1409 haengt elf weitere Mutationen daran, je 3 von 3 Laeufen rot:
+  #       FSK-Ruecksperre nimmt den lockereren Satz nicht mehr weg; Wert-Topf
+  #       sendet ohne Stempel; Wert-Topf laesst sich vom aelteren Fern-Stand
+  #       ueberschreiben; `readValueAt` liest wieder am Nachhol-Brett vorbei;
+  #       Einkauf kuendigt ohne Ablage an; Taschengeld-Buchung gilt als
+  #       getaetigt; Tagebuch-Eintrag gilt als gespeichert; Neuverbinden-Phase
+  #       springt ohne Wahl auf „chosen"; Welt-Filter gilt als uebernommen;
+  #       Verwalter-Freigabe ohne Replay-Merker zugelassen; Einmal-Teil gilt als
+  #       eingeloest.
+  #       Der Satz „`registerJsonArrayPot` gibt sein Schreib-Ergebnis nicht
+  #       weiter" stand hier bis 1409b und stimmt nicht mehr: der Helfer prueft
+  #       es seit 1445 in BEIDEN Zweigen. Was der Lauf nicht unterscheiden kann,
+  #       ist WELCHER der beiden Riegel greift — darum steht im Lauf ein Topf,
+  #       der absichtlich luegt; der hat nur den zweiten.
   tests/voller-speicher.smoke.mjs
 )
 

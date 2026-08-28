@@ -14,28 +14,43 @@
 // 3) ÜBERNAHME: `applyIncomingDiaryEntry` meldete `true`, obwohl nichts lag —
 //    dieses Gerät verbuchte den Eintrag als vorhanden und verteilte ihn weiter.
 //
+// Seit 1409 steht hier auch die zweite Hälfte derselben Bruchart: die Stelle
+// meldet Erfolg, kündigt etwas an oder verbucht eine Fern-Änderung als
+// übernommen, obwohl nichts liegt. Und der Fall, in dem der SICHERE Zustand
+// hätte stehen müssen und der freiere stehen blieb (Alters-Stufe, Wert-Stempel,
+// Neuverbinden-Wahl).
+//
 // Gemessen vor dem Eintragen ins Deploy-Gate (nicht geschätzt):
 //   * 30 Läufe gegen den heilen Stand -> 30x grün, 0x falsch-rot, langsamster
-//     Lauf 1214 ms (nach dem Zubau von 1445ac neu erhoben). Kein Browser, kein
+//     Lauf 1312 ms (nach dem Zubau von 1409 neu erhoben). Kein Browser, kein
 //     Netz, kein Server — nur ein localStorage-Ersatz mit echtem Kontingent.
 //     Der Ersatz bildet ausdrücklich ab, dass ein ÜBERSCHREIBEN den alten Wert
 //     freigibt (`others` lässt den geschriebenen Schlüssel aus) — ohne das
 //     träfe die Merker-Probe aus 1445ac ins Leere.
 //   * Gegen kaputte Stände (je eine Reparatur zurückgedreht, danach wieder
-//     hergestellt) -> rot bei allen neun: Verteiler erfindet wieder einen
-//     Lösch-Zeitpunkt; Verteiler glaubt einem Topf blind; Zustell-Warteschlange
-//     schluckt wieder; Raum-Liste läuft nur den localStorage ab; Nachhol-Brett
-//     entfernt; `writeLocal` wirft wieder durch; Kind quittiert wieder blind;
-//     `isDeviceStorageTight` ignoriert den Schlüssel-Speicher wieder;
-//     `measureLocalStore` zählt den Schlüssel nicht mit; ein Erfolg beweist
-//     wieder seine volle Größe; unbekannte Vorgröße gilt als neuer Schlüssel;
-//     Überschreiben beweist die volle neue Größe.
-//   * NICHT gefangen, und zwar absichtlich: `registerJsonArrayPot` gibt sein
-//     `write`-Ergebnis nicht mehr weiter. Das ist der zweite von zwei Riegeln —
-//     der Ablehnungs-Zähler im Verteiler fängt denselben Fall, darum bleibt der
-//     Test grün. Ein handgeschriebenes `applyUpsert` (die Form der meisten der
-//     ~45 Töpfe) hat diesen zweiten Riegel NICHT, und genau der wird unten
-//     einzeln geprüft.
+//     hergestellt) -> rot bei allen zwoelf aus 1445: Verteiler erfindet wieder
+//     einen Lösch-Zeitpunkt; Verteiler glaubt einem Topf blind;
+//     Zustell-Warteschlange schluckt wieder; Raum-Liste läuft nur den
+//     localStorage ab; Nachhol-Brett entfernt; `writeLocal` wirft wieder durch;
+//     Kind quittiert wieder blind; `isDeviceStorageTight` ignoriert den
+//     Schlüssel-Speicher wieder; `measureLocalStore` zählt den Schlüssel nicht
+//     mit; ein Erfolg beweist wieder seine volle Größe; unbekannte Vorgröße
+//     gilt als neuer Schlüssel; Überschreiben beweist die volle neue Größe.
+//   * Und rot bei allen elf aus 1409, je 3 von 3 Läufen: FSK-Rücksperre nimmt
+//     den lockereren Satz nicht mehr weg; Wert-Topf sendet ohne Stempel;
+//     Wert-Topf lässt sich vom älteren Fern-Stand überschreiben; `readValueAt`
+//     liest wieder am Nachhol-Brett vorbei; Einkauf kündigt ohne Ablage an;
+//     Taschengeld-Buchung gilt als getätigt; Tagebuch-Eintrag gilt als
+//     gespeichert; Neuverbinden-Phase springt ohne Wahl auf „chosen";
+//     Welt-Filter gilt als übernommen; Verwalter-Freigabe ohne Replay-Merker
+//     zugelassen; Einmal-Teil gilt als eingelöst.
+//   * Der Satz „`registerJsonArrayPot` gibt sein `write`-Ergebnis nicht weiter"
+//     stand hier bis 1409b und stimmt nicht mehr: der Helfer prueft es seit 1445
+//     in BEIDEN Zweigen (`sync-engine.ts`, `applyUpsert`/`applyRemove`). Was der
+//     Lauf nicht unterscheiden kann, ist WELCHER der beiden Riegel greift — der
+//     des Helfers oder der Ablehnungs-Zaehler im Verteiler. Darum steht unten ein
+//     Topf, der absichtlich luegt: der hat den ersten Riegel nicht, und nur der
+//     zweite kann ihn fangen.
 //
 // Lauf:  npx tsx tests/voller-speicher.smoke.mjs
 
@@ -466,5 +481,356 @@ quotaLimit = Infinity;
 localStorage.clear();
 resetLocalWriteState();
 
+// ── 8) Die Alters-Stufe faellt auch bei vollem Speicher (1409c, R1/P1) ─────
+//
+// Gemessen in 1409l: Verliert ein Kind seinen Verwalter, setzt
+// `relockAfterGuardianLoss` ueber `saveFsk` auf Stufe 0 zurueck. 1445 hatte dort
+// `localStorage.setItem` durch `writeLocal` ersetzt — der Wurf war weg, ein
+// Rueckgabewert kam nicht dazu. Bei vollem Speicher meldete die Funktion
+// „zurueckgesetzt", feuerte das Ereignis mit Stufe 0, und der naechste
+// `loadFsk()` lieferte wieder Stufe 16. Es blieb der FREIERE Zustand stehen.
+//
+// Der Ausloeser ist ein EREIGNIS (die geloeste Verknuepfung), kein Start-Schritt
+// — ein verpasster Schreibvorgang wird also nicht von selbst nachgeholt. Darum
+// wird hier auch der Neustart mitgeprueft.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+const fskMod = await import("../src/app/auth/fsk.ts");
+
+// Aufbau: ein Kind auf Stufe 16, vom Verwalter gesetzt.
+fskMod.saveFsk({ level: 16, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+ok("(Aufbau) das Kind steht auf Stufe 16", fskMod.loadFsk()?.level === 16);
+
+// Jetzt ist der Speicher so voll, dass auch der KLEINE Stufe-0-Satz nicht mehr
+// hineinpasst — der Ballast allein fuellt ihn schon fast. Wichtig: der Ballast
+// geht nicht weg, wenn der FSK-Satz weicht, sonst waere der Aufbau selbst die
+// Entwarnung. Und der Satz muss WIRKLICH nicht mehr passen, nicht nur ein
+// fremder Schluessel daneben: `setItem` auf einen vorhandenen Schluessel
+// ERSETZT, ein kleinerer Satz ginge dort sonst immer noch hinein.
+localStorage.setItem("ballast", "b".repeat(2000));
+quotaLimit = "ballast".length + 2000 + 20;
+const abgelehnt = writeLocal("aregoland_fsk", JSON.stringify({ level: 0, verified: false, verifiedAt: null, method: null }));
+ok("(Aufbau) der Speicher lehnt den Stufe-0-Satz wirklich ab", abgelehnt === false);
+ok("(Aufbau) und die alte Stufe 16 liegt noch da", fskMod.loadFsk()?.level === 16);
+
+const zurueck = fskMod.relockAfterGuardianLoss();
+ok("die Rueck-Sperre meldet, dass sie gegriffen hat", zurueck === true);
+ok("SICHERE SEITE: das Kind steht danach nicht mehr auf Stufe 16",
+   (fskMod.loadFsk()?.level ?? 0) === 0 && fskMod.loadFsk()?.verified !== true);
+
+// Und der Neustart — das Nachhol-Brett lebt nur in der Sitzung, der lockerere
+// Satz laege sonst wieder da. Genau der Fall, den `dropLocal` abfaengt.
+resetLocalWriteState(); // = Neustart: Brett weg, localStorage bleibt
+ok("auch nach einem Neustart bei weiter vollem Speicher steht die alte Stufe nicht wieder da",
+   (fskMod.loadFsk()?.level ?? 0) === 0 && fskMod.loadFsk()?.verified !== true);
+
+// Gegenprobe 1: mit Platz muss dieselbe Ruecksperre normal durchlaufen — sonst
+// pruefte das oben nur, dass gar nichts mehr geht.
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+fskMod.saveFsk({ level: 16, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+ok("(Gegenprobe) mit Platz greift die Ruecksperre genauso",
+   fskMod.relockAfterGuardianLoss() === true && fskMod.loadFsk()?.level === 0);
+
+// Gegenprobe 2: eine HOCHstufung, die am vollen Speicher scheitert, darf den
+// bestehenden Satz NICHT wegnehmen — sonst waere aus dem Schutz ein Loeschwerk
+// geworden. Die sichere Seite ist hier der ALTE Stand.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+fskMod.saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+quotaLimit = "aregoland_fsk".length + localStorage.getItem("aregoland_fsk").length;
+const hoch = fskMod.saveFsk({ level: 18, verified: true, verifiedAt: "2026-02-02T00:00:00.000Z", method: "eudi", eudiHash: "h".repeat(200) });
+ok("eine gescheiterte Hochstufung meldet ehrlich `false`", hoch === false);
+ok("und laesst den bisherigen Stand stehen, statt ihn wegzunehmen",
+   fskMod.loadFsk()?.level === 6);
+
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+
+// ── 9) Der Wert-Topf bietet nichts an, was keinen Stempel hat (1409b) ──────
+//
+// Gemessen in 1409k (Fall 2): `setValueAt` warf sein Schreib-Ergebnis weg,
+// `syncValueChanged` sendete danach trotzdem. Faellt der Stempel weg, reist der
+// eigene Stand mit leerem `updatedAt` — und der AELTERE Stand des
+// Geschwistergeraets gewinnt den LWW-Vergleich. Betroffen sind neun Wert-Toepfe,
+// darunter `link-safety-sync` und `unlock-secret-sync`; dort ist der aeltere
+// Stand der LOCKERERE.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+engine.initSyncEngine();
+
+const VPOT = "test_value_pot";
+const VKEY = "aregoland_test_value";
+const VAT = `aregoland_sync_at_${VPOT}`;
+engine.registerSyncedValue({
+  pot: VPOT,
+  read: () => { const raw = readLocal(VKEY); return raw ? JSON.parse(raw) : null; },
+  apply: (v) => { writeLocal(VKEY, JSON.stringify(v)); },
+});
+
+// a) Gegenprobe zuerst: mit Platz wird der Wert ganz normal angeboten.
+const seitV = engine.exportChangesSince(null).maxSeq;
+writeLocal(VKEY, JSON.stringify({ s: 1 }));
+engine.syncValueChanged(VPOT);
+let vDelta = engine.exportChangesSince(seitV).changes.filter((c) => c.pot === VPOT);
+ok('(Gegenprobe) mit Platz reist der Wert als „upsert“',
+   vDelta.length === 1 && vDelta[0].op === "upsert");
+ok("und er traegt einen echten Stempel", !!engine.buildFullState((p) => p === VPOT).pots[VPOT]?.[0]?.updatedAt);
+
+// b) Der gemessene Fall: der Speicher nimmt den Stempel nicht an. Der Wert liegt
+//    (er ersetzt nur einen vorhandenen Schluessel), der Stempel waere NEU — und
+//    genau der passt nicht mehr hinein.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+writeLocal(VKEY, JSON.stringify({ s: 2 }));
+localStorage.setItem("ballast", "b".repeat(2000));
+const seitV2 = engine.exportChangesSince(null).maxSeq;
+quotaLimit = "ballast".length + 2000 + VKEY.length + JSON.stringify({ s: 2 }).length + 10;
+ok("(Aufbau) der Speicher lehnt den Stempel wirklich ab",
+   writeLocal(VAT, "2026-09-09T00:00:00.000Z") === false);
+resetLocalWriteState(); // Brett und Merker aus dem Aufbau wieder weg
+
+engine.syncValueChanged(VPOT);
+const angeboten = engine.exportChangesSince(seitV2).changes.filter((c) => c.pot === VPOT);
+// Solange das Brett den Stempel haelt, IST er der Stand, den die App meint — der
+// Wert reist also ganz normal, nur mit dem Stempel vom Brett. Frueher las
+// `readValueAt` direkt am `localStorage` und sah ihn nicht: dann reiste der Wert
+// mit LEEREM Stempel, und der aeltere Stand des Geschwistergeraets gewann.
+ok("mit dem Stempel vom Nachhol-Brett reist der Wert weiterhin",
+   angeboten.length === 1 && angeboten[0].op === "upsert");
+ok("und zwar mit genau diesem Stempel, nicht mit einem leeren",
+   !!angeboten[0].updatedAt && angeboten[0].updatedAt === readLocal(VAT));
+
+// b2) Und der Fall, in dem der Stempel auch aufs Nachhol-Brett nicht mehr passt:
+//     auf einem vollen Geraet liegen dort typischerweise schon Warteschlangen.
+//     Jetzt liegt er WIRKLICH nirgends — dann wird gar nichts angeboten, statt
+//     mit leerem Stempel zu reisen.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+writeLocal(VKEY, JSON.stringify({ s: 3 }));
+const seitV2b = engine.exportChangesSince(null).maxSeq;
+quotaLimit = 10;
+for (let i = 0; i < 4; i++) writeLocal(`brett_gross_${i}`, "x".repeat(500 * 1024));
+for (let i = 0; i < 6000; i++) {
+  const k = `brett_klein_${i}`;
+  writeLocal(k, "xxxxxxxx");
+  if (readLocal(k) === null) break; // ab hier nimmt das Brett nichts mehr an
+}
+ok("(Aufbau) der Stempel kommt weder in den Speicher noch aufs Brett",
+   writeLocal(VAT, "2026-09-09T00:00:00.000Z") === false && readLocal(VAT) === null);
+
+engine.syncValueChanged(VPOT);
+ok("ein Wert ohne Stempel wird gar nicht erst angeboten",
+   engine.exportChangesSince(seitV2b).changes.filter((c) => c.pot === VPOT).length === 0);
+// Und er gilt nicht als gesendet: sobald wieder Platz ist, geht er von selbst raus.
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+writeLocal(VKEY, JSON.stringify({ s: 3 }));
+const seitV2c = engine.exportChangesSince(null).maxSeq;
+engine.syncValueChanged(VPOT);
+ok("und sobald wieder Platz ist, geht er von selbst hinaus",
+   engine.exportChangesSince(seitV2c).changes.some((c) => c.pot === VPOT && c.op === "upsert"));
+
+// c) Und der Neustart, bei dem auch das Nachhol-Brett weg ist (kein IndexedDB,
+//    privates Fenster). Jetzt liegt der Stempel WIRKLICH nirgends: der eigene
+//    Stand traegt kein Alter mehr, und ein AELTERER Fern-Stand duerfte ihn
+//    trotzdem nicht kampflos ueberschreiben — bei `link_safety` und
+//    `unlock_secret` ist der aeltere Stand der lockerere (**P16**).
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+writeLocal(VKEY, JSON.stringify({ s: 2 }));
+localStorage.setItem("ballast", "b".repeat(2000));
+// So eng, dass der VORHANDENE Wert-Schluessel noch ersetzt werden kann (gleiche
+// Groesse), ein NEUER Stempel-Schluessel aber nicht mehr hineinpasst — und das
+// Brett ist voll. Genau diese Lage ist der Schaden: der Fern-Wert wird
+// uebernommen, sein Stempel nicht, und danach steht der lockerere Stand da, ohne
+// dass ihn je jemand gesetzt haette.
+quotaLimit = "ballast".length + 2000 + VKEY.length + JSON.stringify({ s: 2 }).length + 10;
+for (let i = 0; i < 4; i++) writeLocal(`brett2_gross_${i}`, "x".repeat(500 * 1024));
+for (let i = 0; i < 6000; i++) {
+  const k = `brett2_klein_${i}`;
+  writeLocal(k, "xxxxxxxx");
+  if (readLocal(k) === null) break;
+}
+const seitV2d = engine.exportChangesSince(null).maxSeq;
+ok("(Aufbau) der Stempel liegt nirgends und wird weiter abgewiesen",
+   writeLocal(VAT, "2026-09-09T00:00:00.000Z") === false && readLocal(VAT) === null);
+ok("(Aufbau) der Wert-Schluessel selbst laesst sich aber noch ersetzen",
+   writeLocal(VKEY, JSON.stringify({ s: 2 })) === true);
+
+const alt = { id: "v", value: { s: 0 }, updatedAt: "2020-01-01T00:00:00.000Z" };
+await engine.applySyncState(
+  { type: "sync_state", full: false, maxSeq: seitV2d + 5, pots: { [VPOT]: [alt] }, ts: "2020-01-01T00:00:00.000Z" },
+  "tablet",
+);
+ok("der aeltere Fern-Stand ueberschreibt den eigenen nicht",
+   JSON.parse(readLocal(VKEY)).s === 2);
+
+// Gegenprobe: mit Platz und ohne abgewiesenen Stempel gewinnt der NEUERE
+// Fern-Stand ganz normal — sonst pruefte das oben nur, dass nichts mehr ankommt.
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+writeLocal(VKEY, JSON.stringify({ s: 2 }));
+const seitV3 = engine.exportChangesSince(null).maxSeq;
+await engine.applySyncState(
+  { type: "sync_state", full: false, maxSeq: seitV3 + 1,
+    pots: { [VPOT]: [{ id: "v", value: { s: 9 }, updatedAt: "2030-01-01T00:00:00.000Z" }] },
+    ts: "2030-01-01T00:00:00.000Z" },
+  "tablet",
+);
+ok("(Gegenprobe) ein neuerer Fern-Stand kommt weiterhin an",
+   JSON.parse(readLocal(VKEY)).s === 9);
+
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+
+// ── 10) Was nicht liegt, geht nicht hinaus und gilt nicht als angenommen ────
+//
+// Die Bruchart aus 1409: die Stelle meldet Erfolg, schickt eine Meldung raus
+// oder reicht etwas an ein anderes Geraet weiter, obwohl nichts liegt. Geprueft
+// wird je Baustelle EIN Vertreter — nicht jede der 79 Stellen, sondern der
+// Schreib-Helfer, ueber den sie alle laufen.
+//
+// Der Aufbau ist ueberall derselbe: Ballast belegt den Speicher, danach passt
+// nichts Neues mehr hinein. Die Gegenprobe mit Platz steht jeweils daneben —
+// ohne sie pruefte der Lauf nur, dass gar nichts mehr geht.
+function speicherVoll(ballastChars = 2000) {
+  localStorage.clear();
+  resetLocalWriteState();
+  quotaLimit = Infinity;
+  localStorage.setItem("ballast", "b".repeat(ballastChars));
+  quotaLimit = "ballast".length + ballastChars + 20;
+}
+function speicherFrei() {
+  quotaLimit = Infinity;
+  localStorage.clear();
+  resetLocalWriteState();
+}
+
+// a) Einkauf (1409e): nach dem geschluckten Schreibvorgang ging
+//    `announceShoppingList()` P2P an die anderen Menschen — der Eintrag stand
+//    bei allen anderen und bei mir nicht.
+const shopping = await import("../src/app/lib/shopping-list.ts");
+speicherFrei();
+ok("(Gegenprobe) mit Platz entsteht der Eintrag",
+   !!shopping.addManualItem({ name: "Milch" }));
+speicherVoll();
+ok("am vollen Speicher meldet das Anlegen ehrlich nichts",
+   shopping.addManualItem({ name: "Brot" }) === undefined);
+ok("und im Speicher selbst liegt die Liste nicht",
+   localStorage.getItem("aregoland_shopping_items") === null);
+// Verschwunden ist er trotzdem nicht: das Nachhol-Brett haelt ihn, und der
+// naechste gelungene Schreibvorgang legt ihn wirklich ab (**P16**). Nur
+// ANGEKUENDIGT wurde nichts — das ist der Unterschied, um den es geht.
+ok("das Nachhol-Brett haelt ihn aber weiter",
+   shopping.loadShoppingItems().some((i) => i.name === "Brot"));
+
+// b) Taschengeld (1409e): hier haengt Geld dran — eine bestaetigte Buchung, die
+//    nirgends liegt, ist fuer das Kind verschwunden.
+const pm = await import("../src/app/lib/pocket-money.ts");
+speicherFrei();
+const gebucht = pm.addPocketMoneyExpense({ childId: "k1", amountCents: 100, note: "Eis", createdBy: "g1" });
+ok("(Gegenprobe) mit Platz entsteht die Buchung", !!gebucht);
+speicherVoll();
+ok("am vollen Speicher entsteht keine Buchung, die es nicht gibt",
+   pm.addPocketMoneyExpense({ childId: "k1", amountCents: 200, note: "Kino", createdBy: "g1" }) === null);
+
+// c) Tagebuch (1409e): ein Eintrag liegt NUR auf diesem Geraet.
+const diary = await import("../src/app/lib/diary.ts");
+speicherFrei();
+ok("(Gegenprobe) mit Platz entsteht der Eintrag",
+   !!diary.saveDiaryEntry({ text: "Heute war schoen", mood: undefined }));
+speicherVoll();
+ok("am vollen Speicher meldet das Speichern ehrlich nichts",
+   diary.saveDiaryEntry({ text: "x".repeat(200), mood: undefined }) === null);
+ok("und eine Fern-Uebernahme gilt nicht als angenommen",
+   diary.applyIncomingDiaryEntry({ id: "d9", date: "2026-01-01", text: "y".repeat(200), photos: [], voices: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }) === false);
+
+// d) Neuverbinden (1409f): DIE sichere Seite. Geht die Wahl nicht hinein und die
+//    Phase doch, steht sie auf „chosen" ohne Wahl — `activeRestoreFilter()` gibt
+//    dann `null` zurueck, also KEIN Filter: es kaeme alles zurueck, auch die
+//    abgewaehlten Gruppen. Nichts ist hier sicher, alles ist frei.
+const restore = await import("../src/app/lib/restore-choice.ts");
+speicherFrei();
+restore.beginRestoreChoice();
+ok("(Gegenprobe) mit Platz wird die Wahl uebernommen",
+   restore.saveRestoreChoice(["chats"], 30) === true && restore.getRestorePhase() === "chosen");
+ok("und sie filtert wirklich", (restore.activeRestoreFilter()?.skipGroups ?? []).length > 0);
+
+speicherFrei();
+restore.beginRestoreChoice();
+localStorage.setItem("ballast", "b".repeat(2000));
+// Genau so eng, dass die kleinen Schluessel (Phase, Untergrenze) noch
+// hineingehen, die WAHL selbst aber nicht mehr. Waere der Speicher fuer alle
+// drei zu klein, pruefte der Lauf nur, dass gar nichts mehr geht — und der
+// eigentliche Fall (Wahl fehlt, Phase steht) kaeme nie vor.
+const belegt = "ballast".length + 2000 + "aregoland_restore_phase".length + "pending".length;
+quotaLimit = belegt + "aregoland_restore_floor".length + 24 + 10;
+ok("(Aufbau) die Untergrenze passt noch hinein",
+   writeLocal("aregoland_restore_floor", "2026-01-01T00:00:00.000Z") === true);
+dropLocal("aregoland_restore_floor");
+ok("(Aufbau) die Wahl passt wirklich NICHT mehr hinein",
+   restore.saveRestoreChoice(["chats"], 30) === false);
+ok("SICHERE SEITE: die Phase bleibt bei „pending\", es wird gar nichts geholt",
+   restore.getRestorePhase() === "pending" && restore.isRestoreQuestionOpen() === true);
+// Die eigentliche Zusicherung, und zwar als Wenn-Dann: steht die Phase auf
+// „chosen", MUSS ein Filter dastehen. Sonst holt der Abgleich alles zurueck,
+// auch die abgewaehlten Gruppen — die freie Seite statt der sicheren.
+ok("niemals „chosen\" ohne Filter",
+   restore.getRestorePhase() !== "chosen" || restore.activeRestoreFilter() !== null);
+
+// e) Welt (1409g): die „angenommen\"-Tueren melden nicht mehr `true`, wenn nichts
+//    liegt. Ihre Aufrufer werfen den Rueckgabewert zwar meist weg — dann geht es
+//    still verloren statt falsch gemeldet zu werden, und der Mensch erfaehrt es
+//    ueber die Status-Karte (`localWriteFailure`).
+const world = await import("../src/app/lib/world-storage.ts");
+speicherFrei();
+ok("(Gegenprobe) mit Platz wird der Filter uebernommen",
+   world.internalSaveFilter({ id: "f1", name: "A", updatedAt: "2026-01-01T00:00:00.000Z" }) === true);
+speicherVoll();
+ok("am vollen Speicher gilt der Filter NICHT als uebernommen",
+   world.internalSaveFilter({ id: "f2", name: "x".repeat(200), updatedAt: "2026-02-02T00:00:00.000Z" }) === false);
+ok("und der Mensch kann es sehen", localWriteFailure() !== null);
+
+// f) Verwalter-Freigabe (1409m): ohne Replay-Merker keine Zulassung — sonst
+//    waere nach einem Neustart bei weiter vollem Speicher eine AELTERE Freigabe
+//    wieder zulaessig.
+const ledger = await import("../src/app/lib/guardian-grant-ledger.ts");
+speicherFrei();
+ok("(Gegenprobe) mit Platz wird die Freigabe zugelassen",
+   ledger.admitGuardianGrant("calendar:h1", "2026-05-05T00:00:00.000Z") === true);
+speicherVoll();
+ok("am vollen Speicher gilt sie NICHT als zugelassen",
+   ledger.admitGuardianGrant("calendar:h2", "2026-06-06T00:00:00.000Z") === false);
+
+// g) Der Einmal-Teil der Kind-Verknuepfung (1409m): gilt er als eingeloest, ohne
+//    dass es irgendwo steht, koennte ihn nach einem Neustart ein ZWEITES Kind mit
+//    demselben abfotografierten Code einloesen (**S12**).
+const tickets = await import("../src/app/lib/child-link-tickets.ts");
+speicherFrei();
+const teil = tickets.issueChildLinkTicket();
+ok("(Gegenprobe) mit Platz laesst sich der Teil einloesen",
+   tickets.claimChildLinkTicket(teil, "kind-1") === true);
+speicherFrei();
+const teil2 = tickets.issueChildLinkTicket();
+localStorage.setItem("ballast", "b".repeat(2000));
+quotaLimit = localStorage.getItem("aregoland_child_link_tickets") === null
+  ? "ballast".length + 2000
+  : "ballast".length + 2000 + "aregoland_child_link_tickets".length + localStorage.getItem("aregoland_child_link_tickets").length;
+ok("am vollen Speicher gilt er NICHT als eingeloest",
+   tickets.claimChildLinkTicket(teil2, "kind-1") === false);
+
+speicherFrei();
 console.log(failed === 0 ? "\nAlles gruen." : `\n${failed} Pruefung(en) rot.`);
 process.exit(failed === 0 ? 0 : 1);
