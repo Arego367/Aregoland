@@ -15,7 +15,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, CalendarCheck, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -2964,18 +2964,12 @@ export default function CalendarScreen({
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         actions={[
-          // „Heute" — springt in der aktiven Ansicht auf den heutigen Tag/Monat.
-          // Stand früher als flache Pille in der Werkzeug-Leiste darunter und ist
-          // von dort ins Menü gewandert, damit die Leiste auf dem Seitenrand
-          // stehen kann (0.1.50) und trotzdem einzeilig bleibt — die Rechnung
-          // steht an der Leiste. Ganz oben, weil es die häufigste der Aktionen
-          // ist und im Menü sonst hinter den selteneren stünde.
-          {
-            id: "today",
-            label: t('calendar.today'),
-            icon: CalendarCheck,
-            onClick: goToday,
-          },
+          // „Heute" steht NICHT hier, sondern als Knopf in der Werkzeug-Leiste
+          // darunter. Es war von August bis 28.08.2026 ein Menü-Eintrag an
+          // dieser Stelle — Aras hat es zurückgeholt, weil er es dort nicht
+          // gefunden hat (Support #118: „der heute button ist weg aus alltag").
+          // Ein Weg dorthin, nicht zwei; die Rechnung, was der Knopf die Leiste
+          // kostet, steht an ihr.
           // Slot-Anfragen-Postfach: nur sichtbar wenn etwas ansteht; Zähler steht
           // im Label. Wandert wie jede Seiten-Aktion ins Überlauf-Menü (0.1.1).
           ...(slotActionCount > 0
@@ -3310,38 +3304,60 @@ export default function CalendarScreen({
           ]}
         />
 
-        {/* Datums-Steuerung — rechte Gruppe derselben Zeile.
+        {/* Rechte Gruppe derselben Zeile: „Heute", dann die Datums-Steuerung.
             Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
             Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe.
 
-            „Heute" saß früher als flache Pille davor und ist in das
-            Profil-Menü gewandert (0.1.1: Seiten-Aktionen gehören dorthin). Grund
-            ist der Seitenrand (0.1.50): die Leiste stand auf 4 px statt 16 und
-            fluchtete damit als einzige Fläche der App nicht mit dem Kopf. Die
-            Pille kostete 57 px; mit ihr wäre die Leiste erst ab 406 px
-            Fensterbreite einzeilig gewesen — also auf KEINEM gängigen Handy.
-            Ohne sie steht sie ab 360 px in einer Zeile.
+            EINE Gruppe für beides, damit `justify-between` oben die Reiter und
+            diese Gruppe auseinanderzieht — nicht „Heute" einzeln in die Mitte.
 
-            ZWEI Dinge bestimmen mit, ob das aufgeht, und beide stehen nicht im
-            Code (1047):
-              - die Schrift, die wirklich zeichnet. In Atkinson Hyperlegible
-                brauchen Reiter (152) + Datums-Gruppe (153) 309 von 328 px; in
-                einer breiten Ersatz-Schrift wie DejaVu Sans passt die Leiste
-                schon länger nicht mehr und bricht um.
+            „Heute" lag von August bis 28.08.2026 im Profil-Menü und ist hierher
+            zurückgeholt: Aras hat es dort nicht gefunden und den Knopf zurück
+            verlangt (Support #118, 1388). Er kennt den Preis, und der ist der
+            Umbruch — nicht der Seitenrand:
+
+              - Der Rand bleibt bei 16 px (0.1.50). Der krumme 4-px-Rand, auf dem
+                die Leiste bis 06.08.2026 stand, kommt NICHT zurück: gestaltbarer
+                Inhalt macht nicht die Kante krumm, das ist der Prüfstein der
+                Regel. Neu ist allein, dass wir den Umbruch in Kauf nehmen statt
+                den Knopf.
+              - Die Leiste ist damit auf 360 px wieder ZWEIZEILIG — Reiter (152)
+                + „Heute" (48) + Datums-Gruppe (bis 166) + Lücken sind 372 px und
+                passen erst ab 404 px Fensterbreite in eine Zeile. Das ist
+                bewusst so: eine umbrechende Leiste ist bedienbar. Was NICHT
+                passiert, ist am Knopf zu sparen — er trägt seine 44 × 44 px wie
+                die Pfeile daneben (0.3, R5).
+
+            ZWEI Dinge bestimmen mit, wo genau die Schwelle liegt, und beide
+            stehen nicht im Code (1047):
+              - die Schrift, die wirklich zeichnet. Gemessen wird in Atkinson
+                Hyperlegible; in einer breiten Ersatz-Schrift wie DejaVu Sans
+                liegt die Schwelle höher.
               - das DATUM. In der Referenz-Schrift läuft die Beschriftung von
                 53 px („Fr, 5. Mai") bis 74 px („Mo, 25. Sept.") — die Leiste ist
                 an manchen Tagen des Jahres 21 px breiter als an anderen, ohne
                 dass sich hier etwas ändert.
             `tests/seitenrand.spec.ts` misst deshalb in der gebündelten Schrift
-            und rechnet den breitesten Tag des Jahres mit: 322 von 328 px. Wer
-            hier etwas hinzufügt, hat also 6 px Luft — nicht mehr.
+            und rechnet den breitesten Tag des Jahres mit. Es nagelt die Schwelle
+            fest: wer der Leiste noch etwas hinzufügt, schiebt sie nach oben und
+            wird rot. */}
+        <div className="flex items-center gap-0.5">
+        {/* Flache Pille, Datum in gleicher Typo wie die Pfeile daneben. Die
+            Trefferfläche ist der KNOPF (44 × 44), nicht die sichtbare Pille —
+            dieselbe Trennung wie bei den Reitern (0.3, „Die 44 px sind die
+            Trefferfläche"). Kein `aria-label`: der sichtbare Text IST der Name,
+            ein zweiter danebengestellter könnte nur auseinanderlaufen. */}
+        <button
+          type="button"
+          onClick={goToday}
+          className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
+            {t('calendar.today')}
+          </span>
+        </button>
 
-            Es waren 21 px, bis die beiden Pfeile ihr volles Tap-Ziel bekamen
-            (1050): sie standen auf `w-9` = 36 px und kosteten zusammen die
-            16 px Differenz. Zurückgeholt wird der Platz dort NICHT — 0.3 lässt
-            den leeren Raum schrumpfen, nie die Schrift und nie die
-            Trefferfläche. Reicht es irgendwo nicht, bricht die Leiste um; das
-            ist dieselbe Antwort wie auf 320 px und in OpenDyslexic. */}
+        {/* Datums-Steuerung — Pfeile + Anzeige, eigene Untergruppe. */}
         <div className="flex items-center gap-0.5">
         {view === "month" && (
           <>
@@ -3420,6 +3436,7 @@ export default function CalendarScreen({
             </button>
           </>
         )}
+        </div>
         </div>
       </div>
 

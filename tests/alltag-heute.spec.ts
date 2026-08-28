@@ -1,23 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * „Heute" im Alltag — der Eintrag im Profil-Menü und sein Sprung (5 Alltag
+ * „Heute" im Alltag — der Knopf in der Werkzeugleiste und sein Sprung (5 Alltag
  * Modul.md 5.3).
  *
- * Der Knopf saß bis zum 06.08.2026 als Pille in der Kalender-Werkzeugleiste und
- * ist von dort ins Profil-Menü gewandert, damit die Leiste auf dem Seitenrand
- * stehen kann und trotzdem einzeilig bleibt (0.1.50; die Rechnung steht in
- * `seitenrand.spec.ts`). Dieser Umzug ist der Grund für diesen Prüflauf:
+ * **Warum es diesen Lauf gibt.** „Heute" ist zweimal umgezogen: am 06.08.2026
+ * aus der Werkzeugleiste ins Profil-Menü (Platz in der Leiste), am 28.08.2026
+ * zurück in die Leiste (Support #118 — Aras hat es im Menü nicht gefunden:
+ * „der heute button ist weg aus alltag", dann „Ne das muss zurück auf jeden
+ * fall"). Beim ersten Umzug fiel die Lücke auf, die dieser Lauf schliesst:
  *
- *   - `seitenrand.spec.ts` klagt seitdem ein, dass „Heute" NICHT in der Leiste
- *     steht — es misst die Leistenbreite ohne die Pille.
- *   - Dass es dafür im Menü ANKOMMT, klagte bis dahin nichts ein. Wer den
- *     Eintrag aus `actions` entfernt, macht damit beide Läufe grün und die
- *     Funktion unerreichbar: kein Fehler, keine leere Fläche, sie ist einfach
- *     weg. Genau so gemeldet worden (Support #118, Aras: „der heute button ist
- *     weg aus alltag").
+ *   - Wo „Heute" NICHT sein soll, klagt `seitenrand.spec.ts` ein — es misst die
+ *     Leiste und ihre Breite.
+ *   - Dass es irgendwo ANKOMMT, klagte nichts ein. Wer es ersatzlos entfernt,
+ *     macht damit beide Läufe grün und die Funktion unerreichbar: kein Fehler,
+ *     keine leere Fläche, sie ist einfach weg.
  *
- * Geprüft wird darum das Paar — Eintrag da UND er springt —, und zwar in allen
+ * Geprüft wird darum das Paar — Knopf da UND er springt —, und zwar in allen
  * drei Ansichten. Die drei sind nicht redundant: `goToday()` hat pro Ansicht
  * einen eigenen Zweig (Monat setzt das Datum, Tage zusätzlich den rollenden
  * Anker, Alltag den Tages-String), und jeder kann für sich brechen.
@@ -26,6 +25,10 @@ import { test, expect, type Page } from '@playwright/test';
  * Nutzer liest — nicht am State. Erst wegblättern, dann zurückspringen: ein
  * Lauf, der nur „steht auf heute" prüft, wäre auch dann grün, wenn „Heute" gar
  * nichts tut.
+ *
+ * **Der Knopf wird IN der Leiste gesucht, nicht irgendwo auf dem Schirm.** Sonst
+ * wäre der Lauf auch dann grün, wenn „Heute" wieder im Menü läge — und der
+ * Umzug, den Aras rückgängig machen liess, könnte unbemerkt zurückkommen.
  */
 
 async function openApp(page: Page): Promise<void> {
@@ -73,12 +76,19 @@ async function dateLabel(page: Page): Promise<string> {
   return (await group.innerText()).replace(/\s+/g, ' ').trim();
 }
 
-/** Profil-Menü am Avatar öffnen und „Heute" antippen — der echte Klickpfad. */
+/**
+ * Die Werkzeugleiste des Kalenders — dieselbe Suche wie in `seitenrand.spec.ts`
+ * (`flex-wrap` + `justify-between` + Reiter darin), damit ein gleichnamiger
+ * Knopf anderswo auf dem Schirm nicht als Treffer durchgeht.
+ */
+const leiste = (page: Page) =>
+  page.locator('div.flex-wrap.justify-between:has([role="tablist"])').first();
+
+/** „Heute" in der Werkzeugleiste antippen — der echte Klickpfad. */
 async function clickHeute(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Menü' }).first().click();
-  const eintrag = page.getByRole('menuitem', { name: 'Heute' });
-  await expect(eintrag, '„Heute" fehlt im Profil-Menü des Alltag').toBeVisible();
-  await eintrag.click();
+  const knopf = leiste(page).getByRole('button', { name: 'Heute', exact: true });
+  await expect(knopf, '„Heute" fehlt in der Kalender-Werkzeugleiste').toBeVisible();
+  await knopf.click();
 }
 
 const ANSICHTEN = [
@@ -87,9 +97,19 @@ const ANSICHTEN = [
   { tab: 'Tage', aktivAbStart: false },
 ] as const;
 
-test('„Heute" liegt im Profil-Menü und springt in allen drei Ansichten zurück auf heute', async ({ page }) => {
+test('„Heute" steht in der Werkzeugleiste und springt in allen drei Ansichten zurück auf heute', async ({ page }) => {
   await openApp(page);
   await page.getByTestId('dashboard-tile-calendar').click();
+
+  // Ein Weg zu „Heute", nicht zwei (1388). Der Menü-Eintrag ist mit dem Rückbau
+  // rausgeflogen; stünde er wieder da, gäbe es denselben Knopf zweimal an zwei
+  // Orten — und die Frage, wo Aras ihn suchen soll, wäre erneut offen.
+  await page.getByRole('button', { name: 'Menü' }).first().click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Heute' }),
+    '„Heute" steht wieder im Profil-Menü — es gehört seit 1388 nur noch in die Werkzeugleiste.',
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   for (const { tab, aktivAbStart } of ANSICHTEN) {
     const reiter = page.getByRole('tab', { name: tab, exact: true });

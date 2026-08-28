@@ -54,26 +54,48 @@ const NAMED_EXCEPTIONS: { screen: string; edgePx: number; why: string }[] = [
  * Die schmalste Fensterbreite, auf der die Kalender-Werkzeugleiste einzeilig
  * bleiben muss.
  *
- * Sie stand auf 4 px statt 16 — der grösste Versatz der App —, und die
- * Begründung war Platz: mit der „Heute"-Pille brauchte sie 377 px und war auf
- * 16 px erst ab 406 px Fensterbreite einzeilig, also auf keinem gängigen Handy.
- * „Heute" ist darum ins Profil-Menü gewandert (0.1.1); übrig bleiben Reiter
- * (152) + Datums-Gruppe (bis 166) + 4 px Lücke = 322 von 328 px.
+ * **Diese Zahl ist mit Absicht schlechter als früher.** Sie stand auf 360 px,
+ * solange „Heute" im Profil-Menü lag. Aras hat den Knopf zurück in die Leiste
+ * verlangt (Support #118, 1388: „Ne das muss zurück auf jeden fall") — mit
+ * ausgesprochenem Preis, und der Preis ist genau diese Schwelle. Sie wird hier
+ * nicht heimlich gesenkt, sondern auf die neue Wirklichkeit gestellt:
  *
- * Damit steht sie ab 360 px in einer Zeile — mit **6 px** Reserve. Es waren
- * 21 px, bis die beiden Datums-Pfeile ihr volles Tap-Ziel bekamen: sie waren
- * 36 px breit statt 44 und kosteten zusammen die 16 px Differenz (1050). Das
- * ist die Rangfolge aus 0.3 — schrumpfen darf der leere Raum, nie die Schrift
- * und nie die Trefferfläche. Wer hier etwas hinzufügt, hat also nur noch diese
- * 6 px; darüber wandert die Schwelle nach oben, sie wird nicht zurückgeholt.
+ *   Reiter 152 + Lücke 4 + rechte Gruppe 207 (Heute 48 + Lücke 2 + Datums-
+ *   Gruppe 157) = 363 px am heutigen Tag, **372 px am breitesten Tag des
+ *   Jahres**. Kopf innen = Fensterbreite − 32, also einzeilig ab **404 px**.
  *
- * Auf **320 px** (Altgerät) bleibt sie zweizeilig: dort sind nur 288 px zu
- * haben, und die 34 px Differenz wären nirgends mehr zu holen — Reiter UND
- * Pfeile stehen jetzt beide genau auf ihren 44 px (0.3). Das ist bewusst so und
- * keine Lücke: eine Leiste, die umbricht, ist bedienbar; eine mit zu kleinen
- * Tap-Zielen nicht.
+ * Festgenagelt ist hier **412 px** (Pixel-Breite, ein echtes Gerät statt einer
+ * ausgedachten Zahl): 380 px Platz gegen 372 px Bedarf = **8 px Reserve**. Das
+ * ist derselbe Schnitt wie vorher, als 6 px Reserve auf 360 px standen — wer
+ * der Leiste noch etwas hinzufügt, verbraucht sie und wird rot. Die Schwelle
+ * wandert dann nach oben; zurückgeholt wird sie nicht.
+ *
+ * **Was der Rückbau NICHT anfasst: den Rand.** Der krumme 4-px-Seitenrand, auf
+ * dem die Leiste bis zum 06.08.2026 stand, kommt nicht zurück — den prüft der
+ * Kalender-Fall oben weiter streng gegen 16 px. Das ist der Prüfstein aus
+ * 0.1.50: sieben Wochentage sind sieben, daran ist nichts zu gestalten, also
+ * weicht dort die Kante; ein Knopf in einer Leiste ist gestaltbarer Inhalt und
+ * macht die Kante NICHT krumm. Geändert hat sich nur, welche Antwort wir auf
+ * „passt nicht in eine Zeile" geben: früher den Knopf herausnehmen, jetzt den
+ * Umbruch hinnehmen.
+ *
+ * Unter 404 px ist die Leiste also **zweizeilig** — auf 360 px (häufigste
+ * Android-Breite), auf 390/393 px (iPhone 14/15, Pixel 7) und auf 320 px
+ * (Altgerät). Das ist die bewusste Antwort und keine Lücke: eine Leiste, die
+ * umbricht, ist bedienbar; eine mit zu kleinen Tap-Zielen nicht.
  */
-const CALENDAR_BAR_SINGLE_LINE_FROM = 360;
+const CALENDAR_BAR_SINGLE_LINE_FROM = 412;
+
+/**
+ * Die schmalste Breite, auf der die Leiste überhaupt noch bedient wird — dort
+ * ist der Druck, an den Trefferflächen zu sparen, am grössten.
+ *
+ * Getrennt von der Schwelle darüber, seit die beiden auseinanderfallen (1388).
+ * Vorher waren sie dieselbe Zahl, und der Tap-Ziel-Lauf hätte sich mit ihr
+ * stillschweigend auf eine bequemere Breite verschoben: geprüft würde dann
+ * genau dort nicht mehr, wo es eng wird.
+ */
+const CALENDAR_BAR_NARROWEST = 360;
 
 /** Höhe der Leiste in einer Zeile; zwei Zeilen sind 96. */
 const CALENDAR_BAR_ONE_LINE_MAX_H = 72;
@@ -101,10 +123,11 @@ const CALENDAR_BAR_ONE_LINE_MAX_H = 72;
  * ist zudem breiter als die schmalen Handy-Schriften (Roboto, SF) — wer hier
  * besteht, besteht dort erst recht.
  *
- * NICHT geprüft wird „dyslexic" (OpenDyslexic): die braucht 392 px und ist auf
- * 360 px zweizeilig, egal was in der Leiste steht. Das ist bewusst so — dieselbe
- * Abwägung wie bei 320 px weiter oben: eine umbrechende Leiste ist bedienbar,
- * eine gequetschte Legasthenie-Schrift wäre es nicht.
+ * NICHT geprüft wird „dyslexic" (OpenDyslexic): die braucht **451 px** und ist
+ * damit auch auf 412 px zweizeilig, egal was in der Leiste steht (gemessen mit
+ * dem zurückgeholten „Heute"-Knopf, 1388; ohne ihn waren es 392). Das ist
+ * bewusst so — dieselbe Abwägung wie bei 320 px weiter oben: eine umbrechende
+ * Leiste ist bedienbar, eine gequetschte Legasthenie-Schrift wäre es nicht.
  */
 const CALENDAR_BAR_FONT = 'legible';
 const CALENDAR_BAR_FONT_FAMILY = 'Atkinson Hyperlegible';
@@ -391,11 +414,15 @@ test.describe('Seitenrand (0.1.50)', () => {
   /**
    * Der Gegenbeweis zur Ausrede „die Leiste ist zu breit für den Rand".
    *
-   * Sie war es — mit der „Heute"-Pille. Ohne sie passt sie, und dieser Test hält
-   * beides fest: der Rand ist der normale (das prüft schon der Kalender-Fall
-   * oben), UND sie bleibt dabei einzeilig. Ohne die zweite Hälfte könnte jemand
-   * die Pille zurückholen: der Rand bliebe grün, die Leiste bräche um, und die
-   * nächste Runde endete wieder bei „dann eben eine Ausnahme".
+   * Der Rand ist der normale — das prüft schon der Kalender-Fall oben. Dieser
+   * Test hält die andere Hälfte fest: wie breit die Leiste dabei werden darf.
+   *
+   * Er ist nicht dazu da, den Umbruch zu verbieten (den hat Aras mit dem
+   * „Heute"-Knopf ausdrücklich in Kauf genommen, 1388), sondern die Schwelle
+   * festzunageln, ab der er passiert. Ohne ihn wäre sie ein Wert, den niemand
+   * kennt: jede weitere Kleinigkeit in der Leiste schöbe sie ein Stück höher,
+   * und irgendwann bräche die Leiste auf JEDEM Gerät um — ohne dass je eine
+   * Entscheidung dazu gefallen wäre. Genau das soll hier auffallen.
    */
   test(`Kalender-Werkzeugleiste bleibt ab ${CALENDAR_BAR_SINGLE_LINE_FROM} px einzeilig`, async ({ page }) => {
     // Schrift VOR dem Hochfahren setzen, damit die App sie über ihren eigenen
@@ -565,14 +592,21 @@ test.describe('Seitenrand (0.1.50)', () => {
    * Gemessen wird in allen drei Ansichten: die Pfeile teilen sich heute eine
    * Klasse (`NAV_ARROW_CLS`), aber genau das darf der Test nicht voraussetzen —
    * sonst deckt er die Ansicht nicht ab, die morgen ihr eigenes Markup bekommt.
+   *
+   * **„Heute" gehört seit 1388 mit dazu.** Der Knopf ist zurück in der Leiste
+   * und damit das nächste billige Pixel: er trägt seine 44 × 44 px als eigener
+   * Knopf, während die sichtbare Pille darin flacher bleibt (0.3 — die 44 px
+   * sind die Trefferfläche, nicht die Zeichnung). Wer die Leiste schmaler haben
+   * will, nimmt den Platz auch hier nicht.
    */
-  test('Kalender-Werkzeugleiste: die Datums-Pfeile halten 44 × 44 px', async ({ page }) => {
+  test('Kalender-Werkzeugleiste: Datums-Pfeile und „Heute" halten 44 × 44 px', async ({ page }) => {
     await openApp(page);
     await page.getByTestId('dashboard-tile-calendar').click();
     await page.waitForSelector('header button[aria-label]', { state: 'visible' });
-    // Auf der schmalsten Breite, auf der die Leiste einzeilig bleiben muss —
-    // dort ist der Druck, die Pfeile zu stauchen, am größten.
-    await page.setViewportSize({ width: CALENDAR_BAR_SINGLE_LINE_FROM, height: 800 });
+    // Auf der schmalsten Breite, auf der die Leiste überhaupt bedient wird —
+    // dort ist der Druck, die Knöpfe zu stauchen, am größten. NICHT die
+    // Ein-Zeilen-Schwelle: die liegt seit 1388 höher, und dort wäre es bequem.
+    await page.setViewportSize({ width: CALENDAR_BAR_NARROWEST, height: 800 });
 
     // Dieselbe Leiste wie oben (`flex-wrap` + `justify-between` + Reiter darin),
     // damit gleichnamige Knöpfe anderswo auf dem Schirm nicht mitgemessen werden.
@@ -580,7 +614,7 @@ test.describe('Seitenrand (0.1.50)', () => {
 
     for (const ansicht of ['Monat', 'Tage', 'Alltag']) {
       await page.getByRole('tab', { name: ansicht }).click();
-      for (const knopf of ['Vorheriger', 'Weiter']) {
+      for (const knopf of ['Vorheriger', 'Weiter', 'Heute']) {
         const box = await stableBoundingBox(
           leiste.getByRole('button', { name: knopf, exact: true }),
         );
@@ -588,13 +622,13 @@ test.describe('Seitenrand (0.1.50)', () => {
         // halbes Pixel aus der Layout-Rundung ist kein zu kleines Tap-Ziel.
         expect(
           box.width,
-          `Pfeil „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.width)} px breit ` +
+          `Knopf „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.width)} px breit ` +
             `statt 44 (0.3). Wer Platz in der Leiste braucht, nimmt ihn nicht hier — ` +
             `dann bricht sie eben um.`,
         ).toBeGreaterThanOrEqual(43.5);
         expect(
           box.height,
-          `Pfeil „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.height)} px hoch statt 44 (0.3).`,
+          `Knopf „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.height)} px hoch statt 44 (0.3).`,
         ).toBeGreaterThanOrEqual(43.5);
       }
     }

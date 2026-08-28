@@ -4135,7 +4135,19 @@ PLAYWRIGHT_TESTS=(
   #       Elternteilen zwei Kanten. Dieselbe Bruchart wie die EAA-Basics — den
   #       Ausloeser (Such-Leisten auf 12 zwischen Kopf und Liste auf 16) hat
   #       monatelang niemand gemeldet, bis Aras die App durchgegangen ist.
-  #       Ohne WebRTC, 11 Faelle, ~25 s.
+  #       Dazu die Kalender-Werkzeugleiste: ab welcher Fensterbreite sie
+  #       einzeilig bleibt (seit 1388 412 px statt 360 — der „Heute"-Knopf ist
+  #       zurueck in der Leiste, Aras kennt den Preis) und dass Datums-Pfeile
+  #       UND „Heute" dabei ihre 44x44 px halten. Die zweite Haelfte ist
+  #       Pflicht: der Breiten-Lauf belohnt jedes Pixel, das aus der Leiste
+  #       verschwindet, und das billigste Pixel ist immer das der Trefferflaeche
+  #       (so waren die Pfeile bei 36 px gelandet, 1050). Gemessen wird der
+  #       Tap-Ziel-Teil auf 360 px, nicht auf der Ein-Zeilen-Schwelle — dort
+  #       waere es bequem. Ohne WebRTC, 13 Faelle, ~27 s.
+  #       Gegenproben zum Rueckbau, gemessen: Heute-Tap-Ziel gestaucht -> rot
+  #       (22 px hoch); Leiste um 12 px verbreitert (Reserve 8) -> rot (passt am
+  #       breitesten Tag des Jahres nicht mehr). 12 Laeufe gegen den heilen
+  #       Stand: 12 von 12 gruen, kein Flaky.
   tests/seitenrand.spec.ts
   # EAA — Toast mit Aktions-Knoepfen an der Tastatur. Der Toast-Baustein
   #       (0 App Modul.md 0.1.20) traegt die Antwort-Knoepfe auf Anfragen, die
@@ -5271,29 +5283,31 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen: die Bedingung umgedreht -> alle 3 rot,
   # zurueckgedreht -> gruen.
   tests/gdpr-export-two-prompts.spec.ts
-  # „HEUTE" IM ALLTAG (1388, `5 Alltag Modul.md` 5.3) — der Eintrag im
-  #       Profil-Menue und sein Sprung. Der Knopf sass bis zum 06.08.2026 als
-  #       Pille in der Kalender-Werkzeugleiste und ist von dort ins Menue
-  #       gewandert, damit die Leiste auf dem Seitenrand steht und trotzdem
-  #       einzeilig bleibt (0.1.50). Seither klagt `seitenrand.spec.ts` ein, dass
-  #       „Heute" NICHT in der Leiste steht — dass es im Menue ANKOMMT, klagte
-  #       nichts ein. Wer den Eintrag aus `actions` entfernt, macht damit BEIDE
-  #       Laeufe gruen und die Funktion unerreichbar: kein Fehler, keine leere
-  #       Flaeche, sie ist einfach weg. Genau so gemeldet worden (Support #118,
-  #       Aras: „der heute button ist weg aus alltag" — dort war es der Umzug,
-  #       nicht ein Bruch; die Luecke im Netz blieb trotzdem).
-  #       Geprueft wird das Paar (Eintrag da UND er springt) in allen drei
+  # „HEUTE" IM ALLTAG (1388, `5 Alltag Modul.md` 5.3) — der Knopf in der
+  #       Kalender-Werkzeugleiste und sein Sprung. Er ist zweimal umgezogen:
+  #       06.08.2026 aus der Leiste ins Profil-Menue (Platz), 28.08.2026 zurueck
+  #       in die Leiste, weil Aras ihn im Menue nicht gefunden hat (Support #118:
+  #       „der heute button ist weg aus alltag", dann „Ne das muss zurueck auf
+  #       jeden fall"). Beim ersten Umzug fiel die Luecke auf, die dieser Lauf
+  #       schliesst: wo „Heute" NICHT sein soll, klagt `seitenrand.spec.ts` ein —
+  #       dass es irgendwo ANKOMMT, klagte nichts ein. Wer es ersatzlos
+  #       entfernt, macht damit BEIDE Laeufe gruen und die Funktion
+  #       unerreichbar: kein Fehler, keine leere Flaeche, sie ist einfach weg.
+  #       Geprueft wird das Paar (Knopf da UND er springt) in allen drei
   #       Ansichten: `goToday()` hat pro Ansicht einen eigenen Zweig, jeder kann
-  #       fuer sich brechen. Gemessen an der Datums-Anzeige der Leiste, also an
-  #       dem, was der Nutzer liest; erst wegblaettern, dann zurueckspringen —
+  #       fuer sich brechen. Der Knopf wird IN der Leiste gesucht, nicht
+  #       irgendwo auf dem Schirm, und der Menue-Eintrag muss weg sein — ein Weg
+  #       zu „Heute", nicht zwei. Gemessen an der Datums-Anzeige der Leiste, also
+  #       an dem, was der Nutzer liest; erst wegblaettern, dann zurueckspringen —
   #       ein Lauf, der nur „steht auf heute" prueft, waere auch dann gruen,
-  #       wenn „Heute" gar nichts tut. Ohne WebRTC, 1 Test, ~6 s.
-  #       Gegenproben vor dem Eintragen, gemessen: Menue-Eintrag entfernt -> rot
-  #       („Heute fehlt im Profil-Menue"); Alltag-Zweig lahmgelegt -> rot; Monat-
-  #       Zweig lahmgelegt -> rot; im Tage-Zweig NUR `setDaysAnchor(null)`
-  #       entfernt -> rot. Jede Mutation mit ihrer eigenen Meldung, keine faellt
-  #       durch eine andere mit. Gegen den heilen Stand 12 Laeufe: 12 von 12
-  #       gruen, kein Flaky.
+  #       wenn „Heute" gar nichts tut. Ohne WebRTC, 1 Test, ~5 s.
+  #       Gegenproben vor dem Eintragen, gemessen: Knopf aus der Leiste entfernt
+  #       -> rot („Heute fehlt in der Kalender-Werkzeugleiste"); Menue-Eintrag
+  #       zusaetzlich wieder angelegt -> rot („steht wieder im Profil-Menue");
+  #       Alltag-Zweig lahmgelegt -> rot; Monat-Zweig lahmgelegt -> rot; im
+  #       Tage-Zweig NUR `setDaysAnchor(null)` entfernt -> rot. Jede Mutation mit
+  #       ihrer eigenen Meldung, keine faellt durch eine andere mit. Gegen den
+  #       heilen Stand 12 Laeufe: 12 von 12 gruen, kein Flaky.
   tests/alltag-heute.spec.ts
 )
 
