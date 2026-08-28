@@ -6324,6 +6324,8 @@
     "basicsHint": "Profil, Geräte, Verwalter und Einstellungen kommen immer mit — ohne sie wüsste dieses Gerät nicht, wer du bist.",
     "confirm": "Zurückholen",
     "nothing": "Nichts zurückholen",
+    "storageFullTitle": "Deine Auswahl wird gerade nicht gespeichert",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Solange deine Auswahl nicht abgelegt werden kann, bleibt diese Frage stehen und es wird nichts zurückgeholt. Schaffe Platz, dann geht es weiter.",
     "group": {
       "people": "Menschen",
       "chats": "Chats",
