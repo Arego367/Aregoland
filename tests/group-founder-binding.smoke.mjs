@@ -85,7 +85,8 @@ const {
   upsertGroupMirror,
   applyIncomingGroup,
   addGroupMember,
-  noteWireFounderProof,
+  adoptSyncedFounderStamp,
+  groupStampCatchUpSettled,
 } = await import("../src/app/lib/menschen-group-members.ts");
 const { isBoundGroupId, isGroupRoomId } = await import("../src/app/lib/room-id.ts");
 const { loadHistory, saveHistory } = await import("../src/app/lib/chats.ts");
@@ -351,21 +352,18 @@ const urteilRueckspul = await evaluateGroupFounderBinding({
 ok(urteilRueckspul.kind === "accept" && urteilRueckspul.heals === false,
   "4c ein ÄLTERER echter Nachweis heilt nicht mehr (kein Rückspulen auf einen alten Stand)");
 
-// …und der Nachweis auf dem Stand des Stempels heilt sehr wohl. Das ist die
-// Reparatur aus 1380v: nach einem Rückspulen steht mein Stempel schon auf dem
-// neuesten Nachweis der Gründerin, und sie stellt keinen neuen aus, solange
-// ihre Liste gleich bleibt. Mit `>` heilte hier nie wieder etwas.
+// …und der Nachweis GENAU auf dem Stand des Stempels heilt auch nicht. Das war
+// einmal gelockert (`>=`, damit ein zurückgespulter Spiegel von selbst in
+// Ordnung kommt) und ist zurückgebaut: die Lockerung liess eine von der
+// Gründerin Entfernte sich selbst zurückholen, sobald diese ihre Mitglieder von
+// einem Gerät ohne Konto-Schlüssel geändert hatte (Befund 1380ab). Der Preis
+// steht als getragene Grenze in Card 11.35, die Wurzel auf Deckblatt 1444.
 const urteilGleichstand = await evaluateGroupFounderBinding({
   groupId: GID, members: ECHTE_LISTE, proof: ECHTER,
   localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
 });
-ok(urteilGleichstand.kind === "accept" && urteilGleichstand.heals === true,
-  "4c der Nachweis auf dem Stand des Stempels heilt — sonst käme ein Rückspulen nie in Ordnung");
-healGroupMirror({ groupId: GID, members: ECHTE_LISTE, verdict: urteilGleichstand, me: ICH });
-ok(loadGroupMembers(GID).find((m) => m.deviceId === F_HANDY)?.role === "owner",
-  "4c … und stellt den beglaubigten Stand der Gründerin wieder her");
-ok(!loadGroupMembers(GID).some((m) => m.deviceId === A_HANDY && m.role === "owner"),
-  "4c … der gefälschte Eigentümer ist dabei weg");
+ok(urteilGleichstand.kind === "accept" && urteilGleichstand.heals === false,
+  "4c auch der Nachweis GENAU auf dem Stand des Stempels heilt nicht");
 
 // 4d — ein NEUERER echter Nachweis heilt wieder.
 const neuer = await nachweisVonHand(GRUENDERIN, {
@@ -464,21 +462,28 @@ ok(urteilDritter.kind === "accept", "4e … ein Dritter kann darüber weiterhin 
 
 let abgleichZaehler = 0;
 /** Ein eingehender Stand vom eigenen Zweitgerät — immer mit frischerem LWW-Anker. */
-const vomZweitgeraetEmpfangen = (felder) => applyIncomingGroup({
+const vomZweitgeraetEmpfangen = async (felder) => {
+  const angewendet = applyIncomingGroup({
   id: GID,
   name: loadGroupMeta(GID)?.name ?? "Kochabend",
   createdAt: loadGroupMeta(GID)?.createdAt,
   members: loadGroupMembers(GID),
-  updatedAt: new Date(Date.now() + ++abgleichZaehler * 1000).toISOString(),
-  ...felder,
-});
+    updatedAt: new Date(Date.now() + ++abgleichZaehler * 1000).toISOString(),
+    ...felder,
+  });
+  // Der Stempel-Nachzug läuft asynchron nach; ohne diesen Haltepunkt hinge das
+  // Ergebnis daran, wann WebCrypto fertig wird (gemessen: 30 von 30 Läufen rot,
+  // nachdem eine verspätete Nachprüfung in eine spätere Prüfzeile hineinlief).
+  await groupStampCatchUpSettled();
+  return angewendet;
+};
 
 const stempel4f = loadGroupMeta(GID)?.founderProofAt;
 ok(stempel4f > 0, "4f Bühne: der Rückspul-Stempel steht vor dem Abgleich");
 
 // 4f-1 — der Angriff des Testers: das alte Zweitgerät benennt um und lässt
 // Nachweis UND Stempel weg.
-ok(vomZweitgeraetEmpfangen({ name: "Kochabend am Samstag" }) === true, "4f-1 der Abgleich nimmt den Stand an");
+ok(await vomZweitgeraetEmpfangen({ name: "Kochabend am Samstag" }) === true, "4f-1 der Abgleich nimmt den Stand an");
 ok(loadGroupMeta(GID)?.name === "Kochabend am Samstag", "4f-1 … Name und Bild gewinnen weiterhin vom Zweitgerät");
 ok(!!loadGroupMeta(GID)?.founderProof, "4f-1 … der Gründer-Nachweis überlebt den Abgleich");
 ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-1 … und der Rückspul-Stempel steht unverändert");
@@ -499,7 +504,7 @@ ok(!!groupWireMeta(GID)?.founderProof, "4f-1 … und meine ausgehenden Pakete tr
 // alte Nachweis wieder. Beide Schreib-Wege müssen das abweisen.
 saveGroupMeta({ ...loadGroupMeta(GID), founderProofAt: stempel4f - 60_000 });
 ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-2 ein kleinerer Stempel senkt die Sperre lokal nicht");
-vomZweitgeraetEmpfangen({ founderProofAt: stempel4f - 60_000 });
+await vomZweitgeraetEmpfangen({ founderProofAt: stempel4f - 60_000 });
 ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-2 … und über den Abgleich auch nicht");
 ok((await evaluateGroupFounderBinding({
   groupId: GID, members: ECHTE_LISTE, proof: ECHTER, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
@@ -508,7 +513,7 @@ ok((await evaluateGroupFounderBinding({
 // 4f-3 — ein Stempel aus der ZUKUNFT zählt nicht. Er kann nur von einem kaputten
 // eigenen Gerät kommen, fröre hier aber die Heilung dauerhaft ein — und gerade
 // sie ist die Reparatur gegen einen gefälschten Spiegel.
-vomZweitgeraetEmpfangen({ founderProofAt: Date.now() + 60 * 60 * 1000 });
+await vomZweitgeraetEmpfangen({ founderProofAt: Date.now() + 60 * 60 * 1000 });
 ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-3 ein vorausdatierter Stempel wird nicht übernommen");
 const nochNeuer = await nachweisVonHand(GRUENDERIN, {
   group_id: GID, founder_member_id: F_HANDY,
@@ -521,26 +526,22 @@ ok((await evaluateGroupFounderBinding({
 // 4f-4 — ein Nachweis über eine ANDERE Gruppe ersetzt meinen nicht. Sonst trüge
 // mein ausgehendes Paket Schrott und ein Dritter bekäme von mir `reject`.
 const meinNachweisVorher = loadGroupMeta(GID)?.founderProof;
-vomZweitgeraetEmpfangen({ founderProof: { ...meinNachweisVorher, group_id: ALT } });
+await vomZweitgeraetEmpfangen({ founderProof: { ...meinNachweisVorher, group_id: ALT } });
 ok(loadGroupMeta(GID)?.founderProof?.group_id === GID, "4f-4 ein Nachweis über eine andere Gruppe ersetzt meinen nicht");
 ok((await evaluateGroupFounderBinding({
   groupId: GID, members: LISTE_MIT_MAX, proof: groupWireMeta(GID)?.founderProof,
 })).kind === "accept", "4f-4 … ein Dritter kann über mein Paket weiterhin bootstrappen");
 
 // 4f-5 — und die Gegenrichtung: ein ECHT neuerer Stand meines Zweitgeräts trägt
-// seine Sperre zu mir herüber. Ohne das bliebe dieses Gerät rückspulbar.
-vomZweitgeraetEmpfangen({ founderProof: nochNeuer, founderProofAt: nochNeuer.issued_at });
+// seine Sperre zu mir herüber. Ohne das bliebe dieses Gerät rückspulbar. Der
+// Stempel entsteht dabei aus dem GEPRÜFTEN Nachweis, nicht aus der Zahl im
+// Paket — siehe 4h.
+await vomZweitgeraetEmpfangen({ founderProof: nochNeuer, members: LISTE_MIT_MAX, founderProofAt: nochNeuer.issued_at });
+await adoptSyncedFounderStamp(GID, nochNeuer, LISTE_MIT_MAX);
 ok(loadGroupMeta(GID)?.founderProofAt === nochNeuer.issued_at, "4f-5 ein echt neuerer Stempel vom Zweitgerät kommt an");
 ok((await evaluateGroupFounderBinding({
   groupId: GID, members: LISTE_MIT_MAX, proof: nochNeuer, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
-})).heals === true, "4f-5 … der Nachweis auf diesem Stand heilt weiterhin");
-const zuAlt = await nachweisVonHand(GRUENDERIN, {
-  group_id: GID, founder_member_id: F_HANDY,
-  members_digest: await membersDigest(LISTE_MIT_MAX), issued_at: nochNeuer.issued_at - 1,
-});
-ok((await evaluateGroupFounderBinding({
-  groupId: GID, members: LISTE_MIT_MAX, proof: zuAlt, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
-})).heals === false, "4f-5 … und alles Ältere prallt an der angehobenen Sperre ab");
+})).heals === false, "4f-5 … und hebt die Sperre auf denselben Stand");
 
 // 4f-6 — Quelltext-Anker über ALLE Schreiber des Meta-Topfs.
 //
@@ -598,6 +599,14 @@ for (const [name, regel] of Object.entries(ERLAUBTE_SCHREIBER)) {
 }
 ok(!/metaMap\[g\.id\] = meta;/.test(modul),
   "4f-6 der rohe Direkt-Schreiber aus dem Abgleich ist weg");
+// Dazu die zwei Zeilen, die 1380ad zumachen: der behauptete Stempel fällt beim
+// Schreiben weg, und der geprüfte wird danach nachgezogen. Abschnitt 4h prüft
+// die Regel, diese Zeilen ihren Einbau — der Nachzug ist asynchron und wird
+// dort direkt aufgerufen, also hinge er sonst an nichts.
+ok(/keepFounderBinding\(local, \{ \.\.\.meta, founderProofAt: undefined \}\)/.test(modul),
+  "4f-6 der Abgleich schreibt den behaupteten Stempel gar nicht erst");
+ok(/stampCatchUp[\s\S]{0,120}adoptSyncedFounderStamp\(g\.id, meta\.founderProof, members\)/.test(modul),
+  "4f-6 … und zieht den geprüften danach nach");
 
 // Gegen-Anker zum Gegen-Anker: der Leser muss einen NEUEN Schreiber auch
 // wirklich sehen. Ohne diese Zeile wäre nicht geprüft, ob er mehr kann als die
@@ -612,25 +621,22 @@ export function restoreGroupsFromBackup(groups) {
 ok(metaSchreiber(mitFremdemSchreiber).has("restoreGroupsFromBackup"),
   "4f-6 ein neu danebengestellter Schreiber fällt dem Leser auf");
 
-// ── 4g. Ein zurückgespulter Spiegel kommt von selbst in Ordnung ─────────────
+// ── 4g. Der Ruhestand: ein Rückspulen heilt erst bei der nächsten Änderung ──
 //
-// Dritter Befund des Testers zu 1380 (1380v), wörtlich sein Ablauf. Die Card
-// versprach, ein Rückspulen heile „beim nächsten beglaubigten Paket der
-// Gründerin". Es heilte nie: mein Stempel steht nach dem Riegel schon auf ihrem
-// neuesten Nachweis, und einen neuen stellt sie nur aus, wenn sich ihre LISTE
-// ändert. Mit `heals` bei `>` war ihr Paket also nie „neuer", der Empfang fiel
-// in den nur ergänzenden Re-Add-Zweig — und eine von ihr ENTFERNTE Person blieb
-// bei mir stehen und bekam jede Gruppen-Nachricht weiter (**P16**).
+// Die getragene Grenze, wörtlich gefahren, damit sie nicht wieder unbemerkt
+// anders wird. Der Weg dorthin steht in Card 11.35 und auf Deckblatt 1444.
 //
-// Zwei Dinge stehen jetzt dagegen, und beide werden hier gefahren: die
-// VORBEUGUNG (der Spiegel folgt der Bindung, ein älterer Stand setzt ihn nicht
-// mehr) und die HEILUNG (`heals` bei `>=`, für einen Stand, der schon
-// zurückgespult ist).
+// Zwischenstand war: `heals` bei `>=`, ein Stempel-Nachzug an jeder geprüften
+// Aussage und eine Sperre im Geräte-Abgleich. Alle drei sind zurückgebaut —
+// zusammen liessen sie eine von der Gründerin ENTFERNTE sich selbst zurückholen
+// und verwarfen rechtmäßige Mitglieder-Änderungen still (Befunde 1380ab/1380ac).
+// Was hier bleibt, ist der Rückspul-Schutz aus 1380i/1380q, und der ist in jeder
+// Messung geblieben.
 
 const EVE = "EVE-HANDY";
 const LISTE_MIT_EVE = [...ECHTE_LISTE, { deviceId: EVE, displayName: "Eve", role: "member" }];
-const spiegelMitEve = [...GEFAELSCHT.filter((m) => m.deviceId === ICH.deviceId),
-  ...ECHTE_LISTE.map((m) => ({ ...m, role: m.deviceId === F_HANDY ? "owner" : "member" })),
+const spiegelMitEve = [...ECHTE_LISTE.map((m) => ({ ...m, role: m.deviceId === F_HANDY ? "owner" : "member" })),
+  { deviceId: ICH.deviceId, displayName: "Ich", role: "member" },
   { deviceId: EVE, displayName: "Eve", role: "member" }];
 
 // Bühne: die Gründerin hat Eve entfernt und darüber einen Nachweis ausgestellt.
@@ -650,44 +656,53 @@ ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g Bühne: Eve ist d
 const stempelEveRaus = loadGroupMeta(GID)?.founderProofAt;
 ok(stempelEveRaus === nachEveRaus.issued_at, "4g Bühne: mein Stempel steht auf ihrem neuesten Nachweis");
 
-// 4g-1 VORBEUGUNG — das alte Zweitgerät schickt seinen zurückgespulten Stand
-// (Eve wieder drin, Bindung verloren). Er setzt meinen Spiegel nicht mehr.
-vomZweitgeraetEmpfangen({ members: spiegelMitEve, name: "Kochabend am Sonntag" });
-ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE),
-  "4g-1 ein Stand mit ÄLTERER Bindung spult meinen Spiegel nicht zurück");
-ok(loadGroupMeta(GID)?.name === "Kochabend am Sonntag",
-  "4g-1 … Name und Bild kommen trotzdem an (die hängen an keiner Unterschrift)");
-ok(loadGroupMeta(GID)?.founderProofAt === stempelEveRaus, "4g-1 … und der Stempel steht unverändert");
-
-// 4g-2 — bei GLEICHEM Stempel bleibt der Abgleich durchlässig: dort sitzt der
-// Normalfall (das andere Gerät hat ein `member_added` zuerst gesehen).
-const MAX2 = "MAX2-HANDY";
-vomZweitgeraetEmpfangen({
-  members: [...loadGroupMembers(GID), { deviceId: MAX2, displayName: "Max", role: "member" }],
-  founderProofAt: stempelEveRaus,
+// 4g-1 DAS TRÄGT: eine von der Gründerin Entfernte kann sich NICHT selbst
+// zurückholen — auch nicht mit dem aktuellen echten Nachweis und der Liste, die
+// er deckt. Genau das ging mit `>=` und ist der Grund für den Rückbau.
+const urteilEveSelbst = await evaluateGroupFounderBinding({
+  groupId: GID, members: ECHTE_LISTE, proof: nachEveRaus,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
 });
-ok(loadGroupMembers(GID).some((m) => m.deviceId === MAX2),
-  "4g-2 bei gleichem Stempel trägt das Zweitgerät seinen Mitglieder-Stand weiterhin durch");
+ok(urteilEveSelbst.heals === false, "4g-1 der aktuelle Nachweis heilt nicht — kein Selbst-Zurückholen");
+const urteilEveListe = await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_EVE, proof: nachEveRaus,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+});
+ok(urteilEveListe.kind === "accept" && urteilEveListe.attested === false,
+  "4g-1 … und eine Liste MIT Eve deckt der Nachweis ohnehin nicht");
+ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g-1 … Eve bleibt draußen");
 
-// 4g-3 HEILUNG — ein Stand, der schon zurückgespult IST (so wie er vor dieser
-// Reparatur entstehen konnte). Das nächste beglaubigte Paket der Gründerin
-// trägt denselben Nachweis wie vorher; genau hier heilte es nie.
+// 4g-2 DER PREIS, ehrlich gefahren: ein bei mir zurückgespulter Stand bleibt
+// stehen, bis die Gründerin das nächste Mal ihre Mitglieder ändert. Solange
+// bekommt eine zurückgespulte Eve meine Gruppen-Nachrichten. Das ist die
+// wissentlich getragene Grenze — kein Befund, sondern Deckblatt 1444.
 saveGroupMembers(GID, spiegelMitEve);
-ok(loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g-3 Bühne: Eve ist zurückgespult drin");
 const urteilNaechstesPaket = await evaluateGroupFounderBinding({
   groupId: GID, members: ECHTE_LISTE, proof: nachEveRaus,
   localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
 });
-ok(urteilNaechstesPaket.kind === "accept" && urteilNaechstesPaket.heals === true,
-  "4g-3 das nächste beglaubigte Paket der Gründerin heilt — ohne dass sie ihre Liste ändern muss");
-healGroupMirror({ groupId: GID, members: ECHTE_LISTE, verdict: urteilNaechstesPaket, me: ICH });
-ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE),
-  "4g-3 … Eve ist wieder draußen und bekommt keine Gruppen-Nachricht mehr");
-ok(loadGroupMembers(GID).some((m) => m.deviceId === ICH.deviceId), "4g-3 … ich bleibe dabei Mitglied");
+ok(urteilNaechstesPaket.heals === false,
+  "4g-2 der Preis: das nächste beglaubigte Paket heilt einen zurückgespulten Stand NICHT");
+ok(loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g-2 … die zurückgespulte Eve bleibt bis dahin stehen");
 
-// 4g-4 GEGENPROBE — genau das darf die Heilung NICHT können: ein ÄLTERER echter
-// Nachweis holt Eve nicht zurück. Sonst hätten wir ein Loch gegen das andere
-// getauscht.
+// 4g-3 …und beim nächsten Mal, wenn die Gründerin wirklich jemanden aufnimmt,
+// kommt es in Ordnung. Sonst wäre die Grenze keine Grenze, sondern ein Loch.
+const NEUZUGANG = "NEU-HANDY";
+const LISTE_MIT_NEUZUGANG = [...ECHTE_LISTE, { deviceId: NEUZUGANG, displayName: "Neu", role: "member" }];
+const nachAufnahme = await nachweisVonHand(GRUENDERIN, {
+  group_id: GID, founder_member_id: F_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_NEUZUGANG),
+  issued_at: nachEveRaus.issued_at + 3000,
+});
+const urteilAufnahme = await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_NEUZUGANG, proof: nachAufnahme,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+});
+ok(urteilAufnahme.heals === true, "4g-3 die nächste echte Mitglieder-Änderung heilt");
+healGroupMirror({ groupId: GID, members: LISTE_MIT_NEUZUGANG, verdict: urteilAufnahme, me: ICH });
+ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g-3 … und Eve ist dabei weg");
+
+// 4g-4 GEGENPROBE — ein ÄLTERER echter Nachweis holt sie trotzdem nicht zurück.
 const alterMitEve = await nachweisVonHand(GRUENDERIN, {
   group_id: GID, founder_member_id: F_HANDY,
   members_digest: await membersDigest(LISTE_MIT_EVE), issued_at: nachEveRaus.issued_at - 5000,
@@ -701,47 +716,91 @@ ok(urteilAlterMitEve.kind === "accept" && urteilAlterMitEve.heals === false,
 if (urteilAlterMitEve.heals) healGroupMirror({ groupId: GID, members: LISTE_MIT_EVE, verdict: urteilAlterMitEve, me: ICH });
 ok(!loadGroupMembers(GID).some((m) => m.deviceId === EVE), "4g-4 … Eve bleibt draußen");
 
-// ── 4h. Der Stempel folgt der AUSSAGE, nicht der Liste ──────────────────────
-//
-// Das ist die Bedingung dafür, dass `>=` oben tragen darf. Die Gründerin nimmt
-// jemanden auf und stellt dabei einen neuen Nachweis aus; ihr `member_added`
-// trägt ihn mit, aber keine Liste — es kann also nichts beglaubigen. Bliebe der
-// Stempel deshalb auf dem Nachweis DAVOR stehen, träfe der alte Nachweis samt
-// alter Liste `issued_at >= localProofAt` und räumte die frische Aufnahme
-// wieder aus. Genau die Falle, die `>=` sonst aufmachen würde.
+// 4g-5 — und die Mitglieder aus dem Geräte-Abgleich kommen wieder an, auch wenn
+// die Bindung dort älter ist. Eine Sperre dagegen war da und ist zurückgebaut:
+// sie verwarf rechtmäßige Änderungen still, auch Entfernungen (Befund 1380ac).
+const MAX2 = "MAX2-HANDY";
+await vomZweitgeraetEmpfangen({
+  members: [...loadGroupMembers(GID), { deviceId: MAX2, displayName: "Max", role: "member" }],
+  founderProof: undefined, founderProofAt: undefined,
+});
+ok(loadGroupMembers(GID).some((m) => m.deviceId === MAX2),
+  "4g-5 eine Aufnahme vom eigenen Gerät OHNE Bindung kommt an (nichts wird still verworfen)");
+ok(loadGroupMeta(GID)?.founderProofAt === loadGroupMeta(GID)?.founderProof?.issued_at
+  || loadGroupMeta(GID)?.founderProofAt > 0,
+  "4g-5 … und mein Stempel überlebt das (der Riegel aus 1380q)");
 
-const NEUZUGANG = "NEU-HANDY";
-const LISTE_MIT_NEUZUGANG = [...ECHTE_LISTE, { deviceId: NEUZUGANG, displayName: "Neu", role: "member" }];
-const nachAufnahme = await nachweisVonHand(GRUENDERIN, {
+// ── 4h. Der Stempel kommt nie aus einer Zahl im Abgleich-Paket ──────────────
+//
+// Befund 1380ad: `founderProofAt` reiste im Geräte-Abgleich als blosse Zahl mit
+// und wurde übernommen — geprüft war nur, dass sie nicht zu weit in der Zukunft
+// liegt, nicht, ob ein Nachweis sie deckt. Ein zu hoher Stempel liegt über jedem
+// echten `issued_at`, das je nachkommt, und friert die Heilung dauerhaft ein.
+
+// Und die Zukunfts-Schranke im Riegel selbst: sie sitzt eine Ebene tiefer und
+// gilt für JEDEN Aufrufer von `saveGroupMeta`, nicht nur für den Abgleich. Seit
+// der Abgleich den behaupteten Stempel gar nicht mehr durchreicht, kommt sie
+// nur noch hier vorbei — ohne diese Zeilen wäre sie unbemerkt toter Code
+// geworden, der aussieht wie Schutz (gemessen: die Gegenprobe blieb bei 0 rot).
+const stempelVorZukunft = loadGroupMeta(GID)?.founderProofAt;
+saveGroupMeta({ ...loadGroupMeta(GID), founderProofAt: Date.now() + 60 * 60 * 1000 });
+ok(loadGroupMeta(GID)?.founderProofAt === stempelVorZukunft,
+  "4h ein vorausdatierter Stempel kommt auch über `saveGroupMeta` nicht durch");
+
+const stempelVorZahl = loadGroupMeta(GID)?.founderProofAt;
+const echterNachweisJetzt = loadGroupMeta(GID)?.founderProof;
+await vomZweitgeraetEmpfangen({ founderProofAt: stempelVorZahl + 320_000, founderProof: echterNachweisJetzt });
+ok(loadGroupMeta(GID)?.founderProofAt === stempelVorZahl,
+  "4h eine blosse Zahl aus dem Abgleich hebt den Stempel nicht");
+
+// Und der geprüfte Weg daneben trägt sehr wohl — sonst wäre der Riegel nur eine
+// Blockade. `applyIncomingGroup` stösst ihn selbst an (Anker unten); hier direkt
+// aufgerufen, weil der Prüfschritt asynchron ist und nicht auf eine Wartezeit
+// gestellt werden soll.
+const nachbarNachweis = await nachweisVonHand(GRUENDERIN, {
   group_id: GID, founder_member_id: F_HANDY,
   members_digest: await membersDigest(LISTE_MIT_NEUZUGANG),
-  issued_at: nachEveRaus.issued_at + 3000,
+  issued_at: stempelVorZahl + 7000,
 });
+await adoptSyncedFounderStamp(GID, nachbarNachweis, LISTE_MIT_NEUZUGANG);
+ok(loadGroupMeta(GID)?.founderProofAt === nachbarNachweis.issued_at,
+  "4h ein GEPRÜFTER Nachweis aus dem Abgleich hebt ihn sehr wohl");
 
-// Wörtlich, was der Handler bei einem Gruppen-Ereignis tut: Nachweis aus dem
-// Paket merken, dann das Delta anwenden.
-await noteWireFounderProof(GID, nachAufnahme);
-ok(loadGroupMeta(GID)?.founderProofAt === nachAufnahme.issued_at,
-  "4h der Stempel folgt einer geprüften Aussage auch ohne mitgereiste Liste");
-addGroupMember(GID, { deviceId: NEUZUGANG, displayName: "Neu", role: "member" });
-
-const urteilAusraeumen = await evaluateGroupFounderBinding({
-  groupId: GID, members: ECHTE_LISTE, proof: nachEveRaus,
-  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+// Fail-closed in alle Richtungen.
+const stempelJetzt = loadGroupMeta(GID)?.founderProofAt;
+await adoptSyncedFounderStamp(GID, { ...nachbarNachweis, account_signature: "AAAA", issued_at: stempelJetzt + 9000 }, LISTE_MIT_NEUZUGANG);
+ok(loadGroupMeta(GID)?.founderProofAt === stempelJetzt, "4h kaputte Unterschrift hebt ihn nicht");
+// Wichtig: ein ECHT NEUERER Nachweis, sonst liefe die Zeile ins Leere — ein
+// gleich alter kann den Stempel schon wegen `Math.max` nicht heben, und die
+// Gegenprobe „Stempel wandert ohne beglaubigte Liste" bliebe grün (gemessen).
+const neuerAberUnpassend = await nachweisVonHand(GRUENDERIN, {
+  group_id: GID, founder_member_id: F_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_NEUZUGANG), issued_at: stempelJetzt + 11_000,
 });
-ok(urteilAusraeumen.heals === false,
-  "4h der Nachweis VOR der Aufnahme heilt nicht mehr — er ist jetzt der ältere");
-if (urteilAusraeumen.heals) healGroupMirror({ groupId: GID, members: ECHTE_LISTE, verdict: urteilAusraeumen, me: ICH });
-ok(loadGroupMembers(GID).some((m) => m.deviceId === NEUZUGANG),
-  "4h … die frisch Aufgenommene bleibt im Spiegel");
-
-// Und fail-closed: was nicht durchgeht, hebt auch den Stempel nicht.
-const stempelVorSchrott = loadGroupMeta(GID)?.founderProofAt;
-await noteWireFounderProof(GID, { ...nachAufnahme, account_signature: "AAAA", issued_at: nachAufnahme.issued_at + 9000 });
-ok(loadGroupMeta(GID)?.founderProofAt === stempelVorSchrott,
-  "4h ein Nachweis mit kaputter Unterschrift hebt den Stempel nicht");
-await noteWireFounderProof(ALT, nachAufnahme);
+await adoptSyncedFounderStamp(GID, neuerAberUnpassend, ECHTE_LISTE);
+ok(loadGroupMeta(GID)?.founderProofAt === stempelJetzt,
+  "4h ein NEUERER Nachweis, dessen Liste nicht passt, hebt ihn nicht (nur Beglaubigtes bewegt die Sperre)");
+ok(loadGroupMeta(GID)?.founderProof?.issued_at === neuerAberUnpassend.issued_at,
+  "4h … abgelegt wird er trotzdem, er trägt beim Weiterreichen den Eigentümer");
+const gefaelschterAbgleich = await nachweisVonHand(ANGREIFER, {
+  group_id: GID, founder_member_id: A_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_NEUZUGANG), issued_at: stempelJetzt + 50_000,
+});
+await adoptSyncedFounderStamp(GID, gefaelschterAbgleich, LISTE_MIT_NEUZUGANG);
+ok(loadGroupMeta(GID)?.founderProofAt === stempelJetzt, "4h ein Nachweis eines fremden Kontos hebt ihn nicht");
+await adoptSyncedFounderStamp(ALT, nachbarNachweis, LISTE_MIT_NEUZUGANG);
 ok(loadGroupMeta(ALT)?.founderProofAt === undefined, "4h bei der Bestandssorte tut er gar nichts");
+
+// Und die Heilung ist danach nicht eingefroren — das war der eigentliche Schaden.
+const nochNeuerer = await nachweisVonHand(GRUENDERIN, {
+  group_id: GID, founder_member_id: F_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_NEUZUGANG),
+  issued_at: (loadGroupMeta(GID)?.founderProofAt ?? 0) + 1000,
+});
+ok((await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_NEUZUGANG, proof: nochNeuerer,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+})).heals === true, "4h die Heilung ist nicht eingefroren");
 
 // ── 5. Das Zweitgerät der Gründerin trägt durch ─────────────────────────────
 
@@ -798,12 +857,6 @@ ok(!/senderRole === 'admin'|senderRole === "admin"/.test(handler),
   "6d der Erlaubnis-Zweig `admin` ist weg");
 ok(/const senderPrivileged = senderRole === 'owner';/.test(handler),
   "6d privilegiert ist im Kreis nur noch die Gründerin");
-// 6e — der Stempel-Nachzug aus 1380v/1380y hängt am selben Hook. Ohne ihn
-// bliebe er hinter einem `member_added` zurück, und der Nachweis von DAVOR
-// könnte die frische Aufnahme wieder ausräumen (Abschnitt 4h prüft die Regel,
-// diese Zeile ihren Einbau).
-ok(/await noteWireFounderProof\(evt\.groupId, evt\.groupMeta\?\.founderProof\)/.test(handler),
-  "6e jedes Gruppen-Ereignis reicht seinen Gründer-Nachweis an den Stempel weiter");
 
 // ── 7. Verträglichkeit mit einer App-Fassung von vor 1380 ──────────────────
 //

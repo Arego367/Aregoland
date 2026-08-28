@@ -291,8 +291,7 @@ export async function verifyGroupFounderProof(
  * `accept`  — Nachweis gilt. `ownerMemberId` ist die EINZIGE Kennung, die im
  *             Spiegel `owner` werden darf; `attested` sagt, ob die mitgereiste
  *             Liste die vom Nachweis gedeckte ist; `heals` sagt zusätzlich, ob
- *             sie einen bestehenden Spiegel überschreiben darf (beglaubigt und
- *             nicht älter als die neueste hier geprüfte Aussage).
+ *             sie einen bestehenden Spiegel überschreiben darf.
  */
 export type GroupFounderVerdict =
   | { kind: "unbound" }
@@ -310,32 +309,30 @@ export type GroupFounderVerdict =
  * sich ändert (Einladung, erste Gruppen-Nachricht, erste Gruppen-Datei). Eine
  * Stelle für alle — ein neuer Weg, der sie nicht stellt, fiele beim Lesen auf.
  *
- * `localProofAt` ist der Stempel der neuesten hier GEPRÜFTEN Gründer-Aussage (0,
- * wenn noch keine). Er hält den Rückspul-Angriff auf: ein **älterer** echter
- * Nachweis heilt nichts mehr.
+ * `localProofAt` ist der Stempel des zuletzt hier angenommenen, BEGLAUBIGTEN
+ * Nachweises (0, wenn noch keiner). Er hält den Rückspul-Angriff auf: ein
+ * alter, echter Nachweis heilt nichts mehr.
  *
- * WARUM `>=` UND NICHT `>` (Befund des Testers zu 1380). Mit `>` heilte der
- * häufigste Fall nie: mein Spiegel wird zurückgespult (Geräte-Abgleich von
- * einem eigenen Gerät mit einer Fassung von vor 1380), mein Stempel steht dank
- * des Riegels in `menschen-group-members.ts` weiter auf dem neuesten Nachweis —
- * und die Gründerin stellt keinen neuen aus, solange ihre Liste gleich bleibt
- * (`refreshOwnFounderProof` steigt bei gleichem `members_digest` aus). Ihr
- * nächstes Paket war damit nie „neuer" als mein Stempel, `heals` blieb falsch,
- * und der Empfang fiel in den nur ERGÄNZENDEN Re-Add-Zweig. Ein von ihr
- * entferntes Mitglied blieb so bei mir stehen und bekam jede Gruppen-Nachricht
- * weiter — der freiere Zustand hielt sich gegen den sicheren (**P16**).
- * Gemessen: sechs beglaubigte Pakete hintereinander, nichts heilte.
+ * WARUM `>` UND NICHT `>=` — das ist ausprobiert und wieder zurückgebaut.
+ * Mit `>` heilt ein bei mir zurückgespulter Spiegel erst, wenn die Gründerin
+ * das nächste Mal ihre Mitglieder ändert; das steht als getragene Grenze in
+ * Card 11.35. Der Versuch, das mit `>=` aufzulösen, hat ein größeres Loch
+ * aufgemacht (Befunde des Testers 1380ab/1380ac): `>=` ist nur sicher, wenn
+ * JEDE Spiegel-Änderung der Gründerin den Stempel hebt — und eine Gründerin an
+ * einem Gerät ohne Konto-Schlüssel (frisch verknüpft) oder auf einer Fassung
+ * von vor 1380 kann gar nicht unterschreiben. Sie ändert den Spiegel, ohne eine
+ * Aussage zu erzeugen, hinter der ein Stempel herwandern könnte. Danach genügte
+ * es, den aktuellen echten Nachweis samt seiner Liste einzuspielen, um ihre
+ * Änderung rückgängig zu machen — eine von ihr Entfernte holte sich damit
+ * SELBST zurück.
  *
- * `>=` kostet nichts, WEIL `attested` daneben steht: geheilt wird nur mit der
- * Liste, die der Nachweis per `members_digest` deckt. Wer den aktuellen
- * Nachweis weiterreicht, kann also ausschließlich den Stand herstellen, den die
- * Gründerin selbst unterschrieben hat — nie einen frei gewählten. Ein ÄLTERER
- * Nachweis prallt weiterhin ab, und genau das ist der Rückspul-Schutz.
- *
- * Damit `>=` trägt, muss der Stempel jede geprüfte Gründer-Aussage mitnehmen,
- * nicht nur eine beglaubigte — sonst hinkte er hinter einem `member_added` her
- * und der aktuelle Nachweis könnte eine frische Aufnahme wieder ausräumen. Das
- * erledigt `rememberFounderProof`; die Begründung steht dort.
+ * Die Wurzel liegt tiefer und hat ein eigenes Deckblatt (1444): der Stempel
+ * wird gelesen als „Stand der Mitgliederliste", ist aber nur „Stand der zuletzt
+ * gesehenen Unterschrift". Solange der Mitglieder-Spiegel keinen eigenen Stand
+ * hat, laufen die beiden auseinander, und jeder Riegel auf dieser Gleichsetzung
+ * heilt einmal zu viel oder blockt einmal zu viel. Bis dahin gilt hier die
+ * strengere Fassung: lieber später heilen als eine Entfernte zurücklassen
+ * (**P16**).
  */
 export async function evaluateGroupFounderBinding(args: {
   groupId: string;
@@ -351,7 +348,7 @@ export async function evaluateGroupFounderBinding(args: {
     kind: "accept",
     ownerMemberId: proof.founder_member_id,
     attested,
-    heals: attested && proof.issued_at >= (args.localProofAt ?? 0),
+    heals: attested && proof.issued_at > (args.localProofAt ?? 0),
     proof,
   };
 }

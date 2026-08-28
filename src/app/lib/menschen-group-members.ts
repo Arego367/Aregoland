@@ -453,23 +453,20 @@ function isValidGroupShape(g: Partial<SyncedGroup>): boolean {
  * (Befund des Testers zu 1380). Exportiert, weil dieser Weg zur Bindung gehört
  * und beim Lesen nicht unter `registerSyncPot` verschwinden soll.
  *
- * DER SPIEGEL FOLGT DER BINDUNG. Bei einer gebundenen Gruppe ist die
- * Mitglieder-Liste kein freier Stand, sondern das, was die Gründerin zuletzt
- * unterschrieben hat. Ein eigenes Gerät, dessen Bindung ÄLTER ist als meine,
- * kennt diese Unterschrift also noch nicht — seine Liste ist per Definition ein
- * Rückschritt, und sie zu übernehmen ist genau das Rückspulen, das der Riegel
- * oben verhindern soll. Sie wird darum nicht übernommen; Name und Bild kommen
- * weiterhin an (die hängen an keiner Unterschrift), und der LWW-Anker zieht
- * normal mit, damit derselbe Stand nicht ewig wiederkommt.
+ * DER STEMPEL KOMMT NICHT AUS DEM PAKET. `founderProofAt` reist hier als blosse
+ * Zahl mit; sie wird beim Schreiben weggelassen und danach aus dem
+ * mitgeschickten NACHWEIS neu hergeleitet ({@link adoptSyncedFounderStamp}) —
+ * eine Behauptung zählt nicht (**S13**, **S17**), und ein zu hoher Stempel
+ * fröre die Heilung dauerhaft ein (Befund 1380ad). Der lokale Stempel bleibt
+ * dabei erhalten, er kann nur wachsen.
  *
- * Bei GLEICHEM Stempel wird nichts abgewiesen — dort sitzt der Normalfall:
- * beide Geräte stehen auf derselben Gründer-Aussage, und wer von ihnen ein
- * `member_added` zuerst gesehen hat, soll es weitergeben dürfen. Und bei der
- * alten Sorte greift die Regel gar nicht, dort gibt es keine Bindung.
- *
- * Das ist die VORBEUGUNG; die Heilung daneben (`heals` bei `>=`) ist die
- * Reparatur für einen Stand, der schon zurückgespult ist. Beides braucht es:
- * die eine verhindert das Loch, die andere macht ein bestehendes wieder zu.
+ * Die MITGLIEDER dagegen gewinnen weiterhin vom anderen Gerät, auch wenn dessen
+ * Bindung älter ist. Ein Riegel dagegen war da und ist zurückgebaut: er hat
+ * rechtmäßige Mitglieder-Änderungen still verworfen, die von einem eigenen
+ * Gerät ohne Bindung kamen (Befund 1380ac) — und zwar auch Entfernungen, also
+ * in der Richtung, die wehtut. Solange der Mitglieder-Spiegel keinen eigenen
+ * Stand hat, ist „ältere Bindung" nicht dasselbe wie „älterer Stand"; die
+ * Wurzel liegt auf Deckblatt 1444.
  */
 export function applyIncomingGroup(raw: unknown): boolean {
   const g = raw as SyncedGroup;
@@ -478,17 +475,15 @@ export function applyIncomingGroup(raw: unknown): boolean {
   const local = metaMap[g.id];
   if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(g.updatedAt) || 0)) return false;
   const { members, ...meta } = g;
-  const bindungAelter = isBoundGroupId(g.id)
-    && proofStamp(meta.founderProofAt) < proofStamp(local?.founderProofAt);
   applying = true;
   try {
-    metaMap[g.id] = keepFounderBinding(local, meta);
+    // Der behauptete Stempel fällt hier weg; `keepFounderBinding` behält damit
+    // den lokalen, und der geprüfte kommt gleich darunter nach.
+    metaMap[g.id] = keepFounderBinding(local, { ...meta, founderProofAt: undefined });
     writeAllMeta(metaMap);
-    if (!bindungAelter) {
-      const allMembers = readAllMembers();
-      allMembers[g.id] = members;
-      writeAllMembers(allMembers);
-    }
+    const allMembers = readAllMembers();
+    allMembers[g.id] = members;
+    writeAllMembers(allMembers);
     // Ohne Chat-Eintrag stünde die Gruppe in keiner Liste. Name/Bild ziehen mit,
     // damit ein Umbenennen auf dem einen Gerät auf dem anderen ankommt; der
     // Verlaufs-Zustand (Vorschau, Ungelesen, Sortierung) bleibt lokal — den
@@ -509,7 +504,29 @@ export function applyIncomingGroup(raw: unknown): boolean {
   } finally {
     applying = false;
   }
+  // Ausserhalb des `applying`-Fensters: das Prüfen ist asynchron, und ein
+  // dabei angehobener Stempel darf ganz normal an meine übrigen Geräte gehen.
+  // In EINER Kette, nicht nebeneinander: zwei gleichzeitig laufende Prüfungen
+  // läsen und schrieben denselben Eintrag, und die langsamere gewänne.
+  stampCatchUp = stampCatchUp
+    .then(() => adoptSyncedFounderStamp(g.id, meta.founderProof, members))
+    .catch(() => { /* eine gescheiterte Prüfung hebt nichts — mehr soll sie nicht */ });
   return true;
+}
+
+/** Die Kette der noch laufenden Stempel-Nachprüfungen aus dem Geräte-Abgleich. */
+let stampCatchUp: Promise<void> = Promise.resolve();
+
+/**
+ * Warten, bis der Stempel-Nachzug des Abgleichs durch ist.
+ *
+ * `applyIncomingGroup` muss synchron bleiben (der Sync-Verteiler erwartet ein
+ * `boolean`), das Prüfen einer Unterschrift ist es nicht. Wer den Stand danach
+ * beurteilt, braucht darum einen Haltepunkt — sonst hinge das Ergebnis daran,
+ * wann WebCrypto zufällig fertig wird.
+ */
+export function groupStampCatchUpSettled(): Promise<void> {
+  return stampCatchUp;
 }
 
 /**
@@ -629,27 +646,20 @@ export function groupWireMeta(groupId: string): {
 /**
  * Den geprüften Nachweis ablegen — zum Weiterreichen und als Rückspul-Sperre.
  *
- * Der Stempel wandert mit **jeder geprüften** Gründer-Aussage, nicht nur mit
- * einer beglaubigten Liste. Er heißt darum „neueste hier geprüfte Aussage",
- * nicht „letzte Heilung". Das ist die Voraussetzung dafür, dass die Heilung bei
- * `>=` greifen darf (`evaluateGroupFounderBinding`): sonst hinkte der Stempel
- * hinter einem `member_added` her — die Gründerin nimmt jemanden auf und stellt
- * dabei einen neuen Nachweis aus, mein Spiegel zieht über das Ereignis mit,
- * mein Stempel bliebe aber auf dem Nachweis DAVOR stehen. Wer dann den ALTEN
- * Nachweis samt alter Liste einspielt, träfe `issued_at >= localProofAt` und
- * räumte die frische Aufnahme wieder aus. Mit dem Stempel an der Aussage statt
- * an der Liste prallt er ab, weil die Gründerin längst weiter ist.
- *
- * Strenger wird der Riegel dadurch nur: ein weitergereichter Nachweis hebt die
- * Latte auf den Stand der Gründerin, und höher als ihr neuestes `issued_at`
- * kommt niemand — es ist unterschrieben, und Vordatieren fängt
- * `verifyGroupFounderProof` ab.
+ * Der Rückspul-Stempel wandert **nur mit einer BEGLAUBIGTEN Liste**. Das war
+ * einmal versuchsweise gelockert (jede geprüfte Aussage sollte ihn heben, damit
+ * die Heilung bei `>=` greifen darf) und ist zurückgebaut: die Lockerung trug
+ * nur, solange jede Spiegel-Änderung der Gründerin auch eine Unterschrift
+ * erzeugt, und genau das gilt nicht (Begründung bei `evaluateGroupFounderBinding`,
+ * Wurzel auf Deckblatt 1444).
  */
 function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): void {
   if (verdict.kind !== "accept") return;
   const meta = loadGroupMeta(groupId);
   if (!meta) return;
-  const nextAt = Math.max(proofStamp(meta.founderProofAt), verdict.proof.issued_at);
+  const nextAt = verdict.attested
+    ? Math.max(proofStamp(meta.founderProofAt), verdict.proof.issued_at)
+    : meta.founderProofAt;
   // Abgelegt wird auch ein Nachweis, dessen Liste hier nicht mehr passt: er ist
   // echt und trägt bei der Weitergabe weiterhin den Eigentümer.
   if (meta.founderProof?.issued_at === verdict.proof.issued_at && meta.founderProofAt === nextAt) return;
@@ -657,20 +667,37 @@ function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): vo
 }
 
 /**
- * Einen am Draht mitgereisten Gründer-Nachweis prüfen und ablegen, ohne den
- * Spiegel anzufassen — für die Ereignisse, die den Spiegel als DELTA ändern
- * (`member_added`, `member_removed`, `left`, `meta_updated`). Sie tragen keine
- * Liste, können also nichts beglaubigen; ihre Nachweise sind aber genau die
- * Aussagen, hinter denen der Stempel sonst zurückbliebe (siehe oben).
+ * Den Rückspul-Stempel aus einem Stand nachziehen, der über den GERÄTE-ABGLEICH
+ * kam — aber nur, soweit ein **geprüfter** Nachweis ihn deckt (Befund 1380ad).
  *
- * Tut nichts bei ungebundener Kennung, fehlendem oder ungültigem Nachweis:
- * fail-closed wie überall in dieser Datei.
+ * Im Abgleich reist `founderProofAt` als blosse Zahl mit. Sie ungeprüft zu
+ * übernehmen hiesse, eine Behauptung als Tatsache zu nehmen (**S13**, **S17**),
+ * und ein zu hoch geratener Stempel ist nicht bloss Rauschen: er liegt dann
+ * über jedem echten `issued_at`, das je nachkommt, und **friert die Heilung für
+ * diese Gruppe dauerhaft ein** — die Gründerin stellt keinen neuen Nachweis
+ * aus, solange ihre Liste gleich bleibt. Gemessen wurde er 320 Sekunden über
+ * dem neuesten echten Nachweis, ganz ohne Unterschrift.
+ *
+ * Darum dieselbe Frage wie am Draht, mit den Daten, die ohnehin mitreisen: der
+ * mitgeschickte Nachweis gegen den Anker der Kennung, die mitgeschickte Liste
+ * gegen seinen Fingerabdruck. Der Stempel entsteht dann aus dem signierten
+ * `issued_at`, nicht aus der Zahl daneben. Läuft nach dem Schreiben und
+ * ausserhalb des `applying`-Fensters, weil das Prüfen asynchron ist — deshalb
+ * ist sie exportiert: `applyIncomingGroup` muss synchron bleiben (der
+ * Sync-Verteiler erwartet ein `boolean`), und ohne eigenen Einstieg liesse sich
+ * der geprüfte Teil nur über eine Wartezeit prüfen. Dass der Aufruf drinsteht,
+ * hält ein Quelltext-Anker im Prüflauf fest.
  */
-export async function noteWireFounderProof(groupId: string, proof: unknown): Promise<void> {
+export async function adoptSyncedFounderStamp(
+  groupId: string,
+  proof: unknown,
+  members: ReadonlyArray<GroupMember>,
+): Promise<void> {
   if (!proof || !isBoundGroupId(groupId) || !loadGroupMeta(groupId)) return;
-  const verdict = await evaluateGroupFounderBinding({ groupId, members: undefined, proof });
+  const verdict = await evaluateGroupFounderBinding({ groupId, members, proof });
   rememberFounderProof(groupId, verdict);
 }
+
 
 /**
  * Mitglieder in einen Spiegel schreiben, der die Gruppe noch nicht kennt oder
