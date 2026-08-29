@@ -1125,6 +1125,129 @@ await empfangeGruppenEreignis(`CARO-HANDY:${annaTablet.deviceId}`,
 ok(loadGroupMeta(SPORT_ALT) === null && loadHistory(annaNeu).length === 2,
   "mit der richtigen Bewilligung zieht die Sportgruppe sehr wohl um");
 
+// ── 8k-c. Der zweite Weg in dasselbe Zimmer: der Personen-Index (1414bn) ────
+//
+// Der Angriff oben ist zu — aber `mayAnnounceGroupMove` sagte auf DREI Wegen
+// ja, und einer davon war nicht unterschrieben: Grund (2) fragte den
+// PERSONEN-INDEX. Der wird aus den Geräte-Listen gebaut, die KONTAKTE über den
+// Draht teilen, und ein Gerät, das mir selbst noch nie eine Liste geschickt
+// hat, wird dort ohne Widerspruch einsortiert (das Veto in `person-identity.ts`
+// verlangt `listedBy.has(dev)` — Annas Liste erreicht Caro ja nie, sie sind
+// keine Kontakte). Also: Ben trägt Annas Gerät in SEINE eigene Konto-Liste —
+// Kennung und Schlüssel stehen in jedem Gruppen-Paket —, teilt sie über den
+// echten Weg, und darf danach Annas Umzüge ankündigen. OHNE eine einzige
+// Unterschrift. Befund des Testers (1414bn), dieselbe abgeräumte Gruppe wie in
+// 8k-b, nur durch eine Tür, die älter ist als dieses ganze Deckblatt.
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+
+const BEN_KONTO3 = await neuesKonto();
+const benEcht = await echtesGeraet("Bens Handy");
+const CARO_C = "CARO-HANDY";   // 8l führt denselben Wert später als `CARO`
+
+// Bens Liste ist ECHT: sein Schlüssel, seine Unterschrift, der echte Erzeuger.
+// Gelogen ist allein der Inhalt — genau das, was eine Behauptung ausmacht.
+store.clear();
+store.set(ACCOUNT_KEY_STORE, JSON.stringify(BEN_KONTO3));
+store.set("aregoland_identity", JSON.stringify({ ...benEcht, keyType: "jwk" }));
+store.set("aregoland_account_devices", JSON.stringify([
+  { deviceId: benEcht.deviceId, publicKeyJwk: benEcht.publicKeyJwk, isMain: true },
+  { deviceId: annaHandy.deviceId, publicKeyJwk: annaHandy.publicKeyJwk },   // die Lüge
+]));
+const bensListe = await buildMyDeviceRosterMessage();
+buehne(!!bensListe && bensListe.devices.some((d) => d.deviceId === annaHandy.deviceId),
+  "Bens echt unterschriebene Liste behauptet Annas Gerät");
+
+/** Caro: beide alten Gruppen Annas — Ben ist ihr KONTAKT, Anna nicht. */
+function alsCaroMitKontaktBen() {
+  store.clear();
+  alsGeraet(KONTO, CARO_C);
+  initGroupSync();
+  initGroupMoveFollow();
+  saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: benEcht.deviceId, displayName: "Ben", publicKeyJwk: benEcht.publicKeyJwk,
+      addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  for (const [id, name] of [[X_ALT, "Nachbarn"], [SPORT_ALT, "Sportgruppe"]]) {
+    legeBestandsgruppe(id, name, "member");
+    saveGroupMembers(id, [
+      { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+      { deviceId: benEcht.deviceId, displayName: "Ben", role: "member" },
+      { deviceId: CARO_C, displayName: "Caro", role: "member" },
+    ]);
+  }
+}
+
+// Die Bühne muss den Schaden HERSTELLEN können, sonst misst sie nichts (1414bg):
+// erst wenn Caro die Liste wirklich annimmt UND ihr Index die beiden wirklich
+// zusammenführt, sagt ein grüner Lauf danach etwas über die Berechtigung.
+alsCaroMitKontaktBen();
+buehne(await handleIncomingDeviceRoster(benEcht.deviceId, bensListe) === true,
+  "Caro nimmt Bens Liste an — er ist ihr Kontakt, die Liste ist echt signiert");
+const caroIndex = buildPersonIndex();
+buehne(caroIndex.personIdOf(annaHandy.deviceId) === caroIndex.personIdOf(benEcht.deviceId),
+  "und ihr Personen-Index führt Anna und Ben zusammen — die Behauptung sitzt");
+
+await empfangeGruppenEreignis(`${CARO_C}:${benEcht.deviceId}`, {
+  _t: "group_event", groupId: annaNeu, action: "group_announce", movedFrom: SPORT_ALT,
+  groupMeta: { name: "Nachbarn", founderProof: annaNachweis },
+  members: annaMitglieder,
+  senderDeviceId: benEcht.deviceId, senderName: "Ben", ts: new Date().toISOString(),
+});
+ok(loadGroupMeta(SPORT_ALT) !== null, "PERSONEN-INDEX: Caros Sportgruppe steht noch");
+ok(loadHistory(SPORT_ALT).length === 2, "PERSONEN-INDEX: ihr Verlauf liegt noch dort");
+ok(loadHistory(annaNeu).length === 0, "PERSONEN-INDEX: nichts ist in Annas Gruppe gelandet");
+ok(groupMovedTo(SPORT_ALT) === "", "PERSONEN-INDEX: die Kennung ist nicht im Buch verbraucht");
+
+// Gegenrichtung im SELBEN Aufbau, mit der behaupteten Liste an Ort und Stelle —
+// sonst hieße „trägt nicht" nur „hier kommt sowieso nichts mehr an".
+const sportBewilligung = await bewilligung(SPORT_ALT, annaTablet.deviceId);
+alsCaroMitKontaktBen();
+await handleIncomingDeviceRoster(benEcht.deviceId, bensListe);
+await empfangeGruppenEreignis(`${CARO_C}:${annaTablet.deviceId}`,
+  einladung({ von: annaTablet.deviceId, alt: SPORT_ALT, proof: sportBewilligung }));
+ok(loadGroupMeta(SPORT_ALT) === null && loadHistory(annaNeu).length === 2,
+  "PERSONEN-INDEX: Annas ECHTE Ankündigung derselben Gruppe kommt weiter an");
+
+// Und der Rest von Grund (2), der BLEIBT: BEIDE Kennungen aus MEINER eigenen
+// Konto-Liste. Die füllt der Geräte-Abgleich aus der Konto-Registry, sie ist
+// nichts, was mir jemand über den Draht behaupten kann. Gebraucht wird sie ab
+// dem dritten eigenen Gerät: A zieht um, B folgt und kündigt an, C hat die alte
+// Gruppe noch mit A als Gründer-Eintrag — und B kann die Bewilligung nicht
+// bauen, weil es As Beglaubigung nicht zur Hand hat.
+function alsAnnasDrittesGeraet(eigeneListe) {
+  store.clear();
+  store.set(ACCOUNT_KEY_STORE, JSON.stringify(ANNA_KONTO));
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "ANNA-PC", displayName: "Anna" }));
+  initGroupSync();
+  initGroupMoveFollow();
+  saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  store.set("aregoland_device_sync_known_devices", JSON.stringify(eigeneListe));
+  legeBestandsgruppe(SPORT_ALT, "Sportgruppe", "member");
+  saveGroupMembers(SPORT_ALT, [
+    { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+    { deviceId: "ANNA-PC", displayName: "Anna", role: "member" },
+  ]);
+}
+
+alsAnnasDrittesGeraet([annaHandy.deviceId, annaTablet.deviceId]);
+await empfangeGruppenEreignis(`ANNA-PC:${annaTablet.deviceId}`,
+  einladung({ von: annaTablet.deviceId, alt: SPORT_ALT }));   // OHNE Bewilligung
+ok(loadGroupMeta(SPORT_ALT) === null,
+  "EIGENE GERÄTE: mein drittes Gerät folgt der Ankündigung meines zweiten, auch ohne Bewilligung");
+ok(loadHistory(annaNeu).length === 2, "EIGENE GERÄTE: sein Verlauf zieht mit");
+
+// Ein Gerät allein reicht nicht: steht der ABSENDER nicht in meiner eigenen
+// Konto-Liste, trägt der Grund nicht — sonst wäre er nur der Personen-Index
+// unter anderem Namen.
+alsAnnasDrittesGeraet([annaHandy.deviceId]);
+await empfangeGruppenEreignis(`ANNA-PC:${annaTablet.deviceId}`,
+  einladung({ von: annaTablet.deviceId, alt: SPORT_ALT }));
+ok(loadGroupMeta(SPORT_ALT) !== null,
+  "EIGENE GERÄTE: ein Absender ausserhalb meiner Konto-Liste trägt nicht");
+
 // ── 8l. Zwei GERÄTE kündigen denselben Umzug an (1414am) ───────────────────
 //
 // „Die Doppelung ist folgenlos" stand hier auf einer Messung, die eine ANDERE

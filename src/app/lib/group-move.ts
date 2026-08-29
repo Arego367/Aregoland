@@ -92,7 +92,6 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { signWithAccountKey } from "@/app/lib/account-key";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { moveGroupChatLocal, moveGroupPendingFilesLocal, loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { moveGroupMomentsLocal } from "@/app/lib/moments";
@@ -410,8 +409,9 @@ export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResu
  * Fingerabdruck des KONTO-Schlüssels, nicht des Geräts. Jedes meiner Geräte
  * kommt damit durch `isMyBoundGroup` und kann den Gründer-Nachweis für dieselbe
  * Gruppe ausstellen (`buildGroupFounderProof` signiert mit dem Konto-Schlüssel).
- * Beim Empfänger geht die Ankündigung ebenso auf: `isMove` prüft den Absender
- * konto-gebunden, mein Zweitgerät gilt dort also als dieselbe Person.
+ * Beim Empfänger geht die Ankündigung ebenso auf — aber über die BERECHTIGUNG,
+ * die mein Zweitgerät beilegt, nicht mehr über den Personen-Index (Grund (3) in
+ * {@link mayAnnounceGroupMove}; der Index ist seit 1414bn draußen).
  */
 function ownFoundedGroup(to: string, myDeviceId: string): boolean {
   const founder = loadGroupMembers(to).find((m) => m.role === "owner")?.deviceId ?? "";
@@ -455,8 +455,8 @@ export function markGroupMoveAnnounced(from: string): void {
  *
  *  1. Der Absender IST der Gründer-Eintrag (geräte-gleich). Die Absender-Kennung
  *     hängt an der Leitung, das ist nicht vorzutäuschen.
- *  2. Er gehört über meine eigene Kenntnis seiner Geräte dazu
- *     (`isSenderAccountBound` — Kontakt-Roster, über einen geprüften Kanal).
+ *  2. Gründer-Eintrag und Absender sind BEIDE Geräte meines eigenen Kontos
+ *     ({@link bothAreMyOwnDevices}) — meine Konto-Registry, nicht der Draht.
  *  3. Er legt die BERECHTIGUNG bei ({@link P2PGroupEvent.movedFromProof}): eine
  *     Konto-Unterschrift über genau diesen Umzug samt Ankündiger, plus den Beleg,
  *     dass das Gründer-Gerät zu demselben Konto gehört.
@@ -464,6 +464,30 @@ export function markGroupMoveAnnounced(from: string): void {
  * Der Konto-Schlüssel kommt IMMER aus dem geprüften Gründer-Nachweis der neuen
  * Gruppe, nie aus dem rohen Paket: nur so ist es dasselbe Konto, dessen
  * Fingerabdruck in ihrer Kennung steckt.
+ *
+ * WAS HIER AUSDRÜCKLICH NICHT GEFRAGT WIRD: der Personen-Index
+ * (`isSenderAccountBound`). Grund (2) stand bis 1414bn genau darauf, und damit
+ * war die Frage oben über eine dritte Ecke wieder umgangen: der Index wird aus
+ * den Geräte-Listen gebaut, die KONTAKTE über den Draht teilen, und ein Gerät,
+ * das mir selbst noch nie eine Liste geschickt hat, wird ohne Widerspruch
+ * einsortiert (`person-identity.ts`: das Veto verlangt `listedBy.has(dev)`).
+ * Ein Kontakt konnte deshalb das Gerät der Gründerin in SEINE eigene Liste
+ * schreiben — Kennung und Schlüssel stehen in jedem Gruppen-Paket — und danach
+ * ihre Umzüge ankündigen. Der Tester hat das am ausgeführten Empfangs-Weg
+ * gemessen (12 von 12 Läufen): Gruppe abgebaut, Verlauf in einer fremden
+ * Gruppe, ohne eine einzige Unterschrift. **Eine Behauptung vom Draht ist keine
+ * Berechtigung** (**S17**) — auch dann nicht, wenn sie von einem echten Kontakt
+ * über einen echten Kanal kommt.
+ *
+ * Der Preis ist genannt und klein: eine App-Fassung, die die Berechtigung noch
+ * nicht beilegt, erreicht mit einer Ankündigung von ihrem ZWEITGERÄT nur noch
+ * Empfänger, für die Grund (1) gilt. Das ist dieselbe Restfläche wie bei einem
+ * Alt-Sender ohne `movedFromProof` (Card 11.36, Restfläche 2) — zwei gleich
+ * heißende Karten, kein Verlust. Gegen eine abgeräumte fremde Gruppe ist das
+ * der sichere Ausgang (**G1**: Sicherheit vor Produkt).
+ *
+ * Dieselbe Wurzel liegt app-weit unter `senderPrivileged` und ist dort NICHT
+ * geschlossen — das ist 1477 und eine andere Fläche.
  */
 export async function mayAnnounceGroupMove(args: {
   /** Die alte Kennung, wie sie im Paket steht. */
@@ -482,7 +506,7 @@ export async function mayAnnounceGroupMove(args: {
   if (!movedFrom || !newGroupId || !senderDeviceId || ownerDeviceIds.length === 0) return false;
 
   // (1) + (2): Ich kenne den Absender selbst als die Gründerin.
-  if (ownerDeviceIds.some((id) => id === senderDeviceId || isSenderAccountBound(id, senderDeviceId))) return true;
+  if (ownerDeviceIds.some((id) => id === senderDeviceId || bothAreMyOwnDevices(id, senderDeviceId))) return true;
 
   // (3) Die beigelegte Berechtigung. Ohne Konto-Schlüssel aus dem GEPRÜFTEN
   // Nachweis ist sie wertlos — dann ist die neue Gruppe gar nicht verankert.
@@ -505,6 +529,32 @@ export async function mayAnnounceGroupMove(args: {
     accountKeyJwk: founderAccountKeyJwk,
     accountKeyCert: owner.accountKeyCert,
   });
+}
+
+/**
+ * Gehören Gründer-Eintrag UND Absender beide zu MEINEM eigenen Konto?
+ *
+ * Das ist der Rest von Grund (2), nachdem der Personen-Index herausgefallen ist
+ * (1414bn). Die Quelle ist dieselbe wie beim Ankündigen ({@link
+ * pendingGroupMoveAnnouncements}): die Geräte-Liste meines Kontos, die der
+ * Geräte-Abgleich aus der Konto-Registry füllt. Sie ist nichts, was mir jemand
+ * über den Draht behaupten kann — ein Geräte-Eintrag entsteht nur, wenn das
+ * Gerät auf meinem eigenen Kanal gesprochen hat UND in der Registry meines
+ * Kontos steht (`device-sync.ts`, `clusterAllow`).
+ *
+ * Gebraucht wird er, wenn ich mehr als zwei Geräte habe: Gerät A zieht um, B
+ * folgt über den Abgleich und kündigt an, C hat die alte Gruppe noch mit A als
+ * Gründer-Eintrag. Kann B die Berechtigung nicht bauen (keine Beglaubigung von
+ * A zur Hand), trägt nur dieser Grund. Mein eigenes Gerät steht nicht in der
+ * Liste, es muss auch nicht: von mir selbst empfange ich nichts, und eine
+ * Gruppe, deren Gründer-Eintrag DIESES Gerät ist, habe ich selbst umgezogen —
+ * ihr Spiegel ist dann längst weg. Fehlt der Grund doch einmal, ist die Folge
+ * eine nicht angenommene Ankündigung, nicht eine angenommene fremde.
+ */
+function bothAreMyOwnDevices(ownerDeviceId: string, senderDeviceId: string): boolean {
+  if (!ownerDeviceId || !senderDeviceId) return false;
+  const own = new Set(loadOwnLinkedDeviceIds());
+  return own.has(ownerDeviceId) && own.has(senderDeviceId);
 }
 
 /**

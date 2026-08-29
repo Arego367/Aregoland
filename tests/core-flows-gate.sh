@@ -2633,7 +2633,7 @@ SMOKE_TESTS=(
   # sind noetig — jedes fuer sich laesst einen Angriff durch, beide sind einzeln
   # gemessen.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (217 Pruefzeilen):
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (225 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2690,6 +2690,19 @@ SMOKE_TESTS=(
   #   Gruender-Geraet raus -> 4 rot (ein FREMDES Konto zieht meinen Bestand ab);
   #   Konto-Schluessel aus dem rohen Paket statt aus `verdict.proof` -> 1 rot
   #   (nur am Anker; am Verhalten heute dasselbe).
+  #   Und die drei zum Personen-Index (1414bn): Grund (2) zurueck auf
+  #   `isSenderAccountBound` -> 4 rot (ein KONTAKT behauptet das Geraet der
+  #   Gruenderin in seiner eigenen Liste und raeumt damit eine fremde Gruppe ab —
+  #   ohne eine einzige Unterschrift); Grund (2) ganz weg -> 2 rot (mein DRITTES
+  #   eigenes Geraet folgt der Ankuendigung meines zweiten nicht mehr); Grund (2)
+  #   auf ODER geschwaecht -> 1 rot (ein Absender ausserhalb meiner Konto-Liste
+  #   kaeme durch).
+  #   Und ein PAAR, das nur zusammen messbar ist (Befund des Testers, 1414bl):
+  #   Abgleich Beweis<->Ereignis raus -> 0 rot; den Ankuendiger aus der
+  #   kanonischen Form nehmen -> 0 rot; BEIDES zusammen -> 1 rot (eine
+  #   unveraendert weitergereichte Bewilligung traegt wieder). Sie decken
+  #   EINANDER ab — wer eine davon anfasst, misst mit der anderen zusammen, sonst
+  #   entfernt er nacheinander beide und sieht zweimal gruen.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
