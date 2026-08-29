@@ -3,7 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { addMomentPending, inlineMomentMedia, type Moment } from '@/app/lib/moments';
+import { addMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
@@ -390,7 +390,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentRevoke(roomId, detail.msg);
+        const sent = await manager.sendMomentRevoke(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
         if (!sent) {
           addMomentPending(roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg });
           wakePeer(peerId, 'revoke');
@@ -403,7 +403,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentReact(roomId, detail.msg);
+        const sent = await manager.sendMomentReact(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
         if (!sent) {
           addMomentPending(roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg });
           wakePeer(peerId, 'moment');
@@ -416,7 +416,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentComment(roomId, detail.msg);
+        const sent = await manager.sendMomentComment(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
         if (!sent) {
           addMomentPending(roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg });
           wakePeer(peerId, 'moment');
