@@ -2552,7 +2552,26 @@ SMOKE_TESTS=(
   # (`currentGroupId`), nicht durch Mitziehen — und der Anker zaehlt wieder:
   # JEDE Stelle, die den Merker setzt, muss das Buch fragen.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (170 Pruefzeilen):
+  # Dazu 8i: die Ankuendigung ueberlebt es, wenn das Geraet, das umgezogen ist,
+  # nie wiederkommt. Ankuendigen darf seit 1414ac JEDES Geraet der Gruenderin —
+  # bewusst weiter als der Umzug selbst, der geraete-genau bleibt. Beim Umzug ist
+  # die Enge der Riegel gegen den Doppel-Umzug (jedes Geraet wuerfelte sonst eine
+  # eigene Kennung); angekuendigt wird nichts gewuerfelt, das Ziel steht fest.
+  # Zwei Ankuendiger schicken dieselbe Einladung auf dieselbe Kennung — und genau
+  # diese Doppelung IST die Reparatur, ein einziger Ankuendiger waere wieder ein
+  # Geraet, dessen Ausfall alles anhaelt. Gefragt wird nur die eigene
+  # Geraete-Liste, NICHT der Personen-Index (S17).
+  #
+  # Und 8j: DER EMPFANGS-WEG WIRD AUSGEFUEHRT, NICHT GELESEN (1414ad). Hier stand
+  # einmal, er sei nur ueber Quelltext-Anker zu halten. Das gilt fuer einen
+  # Nachbau, nicht fuers Herausloesen: der Zweig wird im Wortlaut aus
+  # use-p2p-handlers.ts geschnitten (Klammern gezaehlt), mit dem ohnehin
+  # vorhandenen `typescript` uebersetzt und mit den ECHTEN Modulen ausgefuehrt;
+  # Attrappe sind allein zwei React-Setzer. Passt der Schnitt nicht mehr, WIRFT
+  # der Lauf — ein Anker wuerde still gruen. Preis: wer im Empfangs-Zweig etwas
+  # Neues aufruft, muss es im eingehaengten Satz eintragen.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (184 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2590,6 +2609,14 @@ SMOKE_TESTS=(
   #   -> 1; ein zweiter, unaufgeloester Setzer daneben -> 1; `currentGroupId`
   #   fragt das Buch nicht -> 2; `currentGroupId` liefert immer das Buch-Ziel
   #   (eine nie umgezogene Kennung waere danach leer) -> 2.
+  #   Und die sieben zu 1414ac/1414ad: Ankuendigen wieder geraete-genau (das
+  #   Zweitgeraet schwiege) -> 1; ohne Konto-Pruefung darf jede Gruenderin
+  #   ankuendigen -> 3; am AUSGEFUEHRTEN Empfangs-Weg: der Umzugs-Umweg vor der
+  #   Schranke -> 6 (davon 5 am Verhalten), DERSELBE Umweg mit einem Leerzeichen
+  #   vor der Klammer -> 5 (nur am Verhalten; der Zaehl-Anker ist dafuer blind —
+  #   genau das war der Befund 1414ad), der Umweg ueber einen Alias -> der Lauf
+  #   bricht ab, S17-Spiegelpruefung aus `isMove` entfernt -> 7, ein Umzug zaehlt
+  #   nicht mehr als bekannte Gruppe -> 5.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,

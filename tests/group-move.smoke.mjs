@@ -64,7 +64,7 @@ const {
   migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow,
   pendingGroupMoveAnnouncements, markGroupMoveAnnounced, currentGroupId,
 } = await import("../src/app/lib/group-move.ts");
-const { beginGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
+const { beginGroupMove, finishGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
   await import("../src/app/lib/group-move-log.ts");
 const {
   loadGroupMembers, saveGroupMembers, loadGroupMeta, saveGroupMeta, applyIncomingGroup, initGroupSync,
@@ -682,6 +682,59 @@ const geparkt = addGroupEventPending(OUTBOX_ROOM, BEN, parkEvt("group-1111000011
 globalThis.localStorage.setItem = echtesSetItem;
 ok(geparkt === false, "ein am vollen Speicher abgelehntes Parken meldet MISSERFOLG");
 
+// ── 8i. Das Gründer-Gerät kommt nie wieder — ankündigen darf mein Zweitgerät ─
+//
+// Geht die Ankündigung im Fenster verloren UND startet das Gerät, das umgezogen
+// ist, nie wieder (verloren, ersetzt, kaputt), holte sie niemand nach: mein
+// eigenes Zweitgerät war dem Umzug längst gefolgt, schwieg aber, weil die
+// Rollen-Frage geräte-genau gestellt wurde. Ich schriebe dort in der neuen
+// Gruppe, während die Mitglieder in der alten sitzen — dauerhaft (1414ac).
+const MEIN_ZWEITES = "MEIN-TABLET";
+const GERAETE_LISTE = "aregoland_device_sync_known_devices";
+
+/** Die Lage nach dem Folgen: neue Gruppe da, Gründerin ist ein anderes Gerät. */
+function alsGefolgtesGeraet(alt, neu, gruenderGeraet, meineGeraete) {
+  store.clear();
+  alsGeraet(KONTO, MEIN_ZWEITES);
+  initGroupSync();
+  store.set(GERAETE_LISTE, JSON.stringify(meineGeraete));
+  saveGroupMeta({ id: neu, name: "Wanderclub", createdAt: "2026-01-02T03:04:05.000Z", movedFrom: alt });
+  saveGroupMembers(neu, [
+    { deviceId: gruenderGeraet, displayName: "Ich", role: "owner" },
+    { deviceId: BEN, displayName: "Ben", role: "member" },
+  ]);
+  beginGroupMove(alt, neu);
+  finishGroupMove(alt); // gefolgt, aber niemand hat es je angekündigt
+}
+
+const W_ALT = "group-3333000011112222aaaa";
+const W_NEU = "group-g" + "3".repeat(24) + "4".repeat(24);
+
+alsGefolgtesGeraet(W_ALT, W_NEU, ICH, [ICH, MEIN_ZWEITES]);
+buehne(allGroupMoves().some((m) => m.from === W_ALT && m.done && !m.announced),
+  "der Umzug steht als unangekündigt im Buch des Zweitgeräts");
+const vomZweiten = pendingGroupMoveAnnouncements(MEIN_ZWEITES);
+ok(vomZweiten.length === 1 && vomZweiten[0].from === W_ALT && vomZweiten[0].to === W_NEU,
+  "mein Zweitgerät holt die Ankündigung nach, wenn das Gründer-Gerät nicht wiederkommt");
+
+// Und die Gegenrichtung, sonst hieße „es kündigt an" nur „es kündigt alles an":
+// bei einer FREMDEN Gruppe ist die Gründerin niemand von uns.
+alsGefolgtesGeraet(W_ALT, W_NEU, BEN, [ICH, MEIN_ZWEITES]);
+ok(pendingGroupMoveAnnouncements(MEIN_ZWEITES).length === 0,
+  "bei einer fremden Gruppe kündigt mein Zweitgerät nichts an");
+
+// Ein Gerät, das NICHT zu meinem Konto gehört, zählt auch dann nicht, wenn es
+// als Gründerin eingetragen ist — sonst kündigte ich fremde Gruppen an (S17).
+alsGefolgtesGeraet(W_ALT, W_NEU, "FREMDES-HANDY", [ICH, MEIN_ZWEITES]);
+ok(pendingGroupMoveAnnouncements(MEIN_ZWEITES).length === 0,
+  "ein Gerät ausserhalb meines Kontos macht mich nicht zur Ankündigerin");
+
+// Ohne Gründer-Eintrag gibt es niemanden, in dessen Namen angekündigt würde.
+alsGefolgtesGeraet(W_ALT, W_NEU, ICH, [ICH, MEIN_ZWEITES]);
+saveGroupMembers(W_NEU, [{ deviceId: BEN, displayName: "Ben", role: "member" }]);
+ok(pendingGroupMoveAnnouncements(MEIN_ZWEITES).length === 0,
+  "ohne Gründer-Eintrag wird nichts angekündigt");
+
 // ── 8h. Eine gemerkte Kennung zeigt nach dem Umzug nicht ins Leere ─────────
 //
 // Der Umzug schreibt um, was im Speicher liegt — einen Merker im Bildschirm-
@@ -709,6 +762,141 @@ ok(!loadPersistedChats().some((c) => c.id === gemerkt),
 ok(currentGroupId(FREMD) === FREMD, "eine nie umgezogene Kennung bleibt, wie sie ist");
 ok(currentGroupId(G_NEU) === G_NEU, "eine schon gebundene Kennung zieht nicht weiter");
 ok(currentGroupId("") === "", "und ohne Merker gibt es nichts aufzulösen");
+
+// ── 8j. Der ECHTE Empfangs-Weg, ausgeführt statt gelesen (1414ad) ──────────
+//
+// Hier stand einmal, der Empfangs-Zweig sei nur über Quelltext-Anker zu halten,
+// weil er in einem React-Hook liegt. Das stimmt für einen NACHBAU — der misst
+// die bequeme Stelle statt der zugesicherten. Für ein HERAUSLÖSEN stimmt es
+// nicht (Befund des Testers, 1414ad): der Zweig wird im Wortlaut aus der Datei
+// geschnitten, übersetzt und mit den ECHTEN Modulen ausgeführt. Attrappe sind
+// allein die beiden React-Setzer, die nichts entscheiden.
+//
+// Der entscheidende Unterschied zum Anker: passt der Schnitt nicht mehr, WIRFT
+// dieser Lauf. Ein Anker, dessen Wortlaut nicht mehr passt, wird still grün.
+const ts = (await import("typescript")).default;
+const { getPeerIdFromRoomId } = await import("../src/app/lib/app-helpers.ts");
+const { loadIdentity } = await import("../src/app/auth/identity.ts");
+const { saveFsk } = await import("../src/app/auth/fsk.ts");
+const { isSenderAccountBound } = await import("../src/app/lib/task-invitations.ts");
+const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
+const gruppenModul = await import("../src/app/lib/menschen-group-members.ts");
+const chatModul = await import("../src/app/lib/chats.ts");
+const raumModul = await import("../src/app/lib/room-id.ts");
+const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
+
+/** Den Empfangs-Zweig aus dem Hook schneiden — Klammern gezählt, nicht geraten. */
+function schneideEmpfangsWeg() {
+  const quelle = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  const marke = "manager.onGroupEvent(";
+  const start = quelle.indexOf(marke);
+  if (start < 0) return "";
+  let tiefe = 0;
+  for (let i = start + marke.length - 1; i < quelle.length; i++) {
+    const c = quelle[i];
+    if (c === "(") tiefe++;
+    else if (c === ")" && --tiefe === 0) return quelle.slice(start + marke.length, i);
+  }
+  return "";
+}
+
+const empfangsQuelle = schneideEmpfangsWeg();
+buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
+const empfangsBausteine = {
+  ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul,
+  loadIdentity, getPeerIdFromRoomId, isSenderAccountBound, decideNotif, followGroupMove,
+  // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
+  // zeigen nur an — was sie bekämen, prüft dieser Abschnitt nicht.
+  setToast: () => {},
+  setChatListVersion: () => {},
+};
+delete empfangsBausteine.default;
+const empfangeGruppenEreignis = new Function(
+  ...Object.keys(empfangsBausteine),
+  "return " + ts.transpileModule("(" + empfangsQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+    .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
+)(...Object.values(empfangsBausteine));
+buehne(typeof empfangeGruppenEreignis === "function", "und ließ sich übersetzen und bauen");
+
+/** Bens Gruppe, in der ICH nur Mitglied bin — der Bestand, um den es geht. */
+function alsMitgliedInBensGruppe(altId) {
+  store.clear();
+  alsGeraet(KONTO, ICH);
+  initGroupSync();
+  initGroupMoveFollow();
+  legeBestandsgruppe(altId, "Bens Runde", "member");
+}
+
+/** Eine gebundene Kennung, die WIRKLICH zum Konto von `konto` gehört. */
+async function gebundeneKennungVon(konto) {
+  const merker = store.get(ACCOUNT_KEY_STORE);
+  store.set(ACCOUNT_KEY_STORE, JSON.stringify(konto));
+  const id = await (await import("../src/app/lib/group-founder-binding.ts")).generateBoundGroupId();
+  if (merker === undefined) store.delete(ACCOUNT_KEY_STORE); else store.set(ACCOUNT_KEY_STORE, merker);
+  return id;
+}
+
+const BEN_KONTO = await neuesKonto();
+const EVA = "EVA-HANDY";
+const EVA_KONTO = await neuesKonto();
+
+/** Ein `group_announce` bauen, wie es am Draht ankäme — Nachweis inklusive. */
+async function baueAnkuendigung({ konto, absender, name, gruppe, movedFrom, mitglieder }) {
+  const merker = store.get(ACCOUNT_KEY_STORE);
+  store.set(ACCOUNT_KEY_STORE, JSON.stringify(konto));
+  const proof = await ankerModul.buildGroupFounderProof({
+    groupId: gruppe, founderMemberId: absender, members: mitglieder,
+  });
+  if (merker === undefined) store.delete(ACCOUNT_KEY_STORE); else store.set(ACCOUNT_KEY_STORE, merker);
+  return {
+    _t: "group_event", groupId: gruppe, action: "group_announce",
+    ...(movedFrom ? { movedFrom } : {}),
+    groupMeta: { name, ...(proof ? { founderProof: proof } : {}) },
+    members: mitglieder,
+    senderDeviceId: absender, senderName: absender, ts: new Date().toISOString(),
+  };
+}
+
+// FALL A — ein MITGLIED (nicht die Gründerin) kündigt seine EIGENE gebundene
+// Gruppe mit `movedFrom` auf Bens Gruppe an. Es darf meinen Bestand nicht
+// anfassen; er läge sonst unter einer Kennung, zu der es für mich keine Gruppe
+// gibt. Das ist die Prüfung, die KEINE Schreibweise kennt: sie fragt, was
+// hinterher dasteht, nicht wie der Aufruf getippt wurde.
+const J_ALT = "group-4444000011112222bbbb";
+alsMitgliedInBensGruppe(J_ALT);
+saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+buehne(!gruppenModul.mayTakePartInGroups(), "das Gerät steht unter Stufe 12");
+const evasGruppe = await gebundeneKennungVon(EVA_KONTO);
+await empfangeGruppenEreignis(`${ICH}:${EVA}`, await baueAnkuendigung({
+  konto: EVA_KONTO, absender: EVA, name: "Evas Kreis", gruppe: evasGruppe, movedFrom: J_ALT,
+  mitglieder: [{ deviceId: EVA, displayName: "Eva", role: "owner" }, { deviceId: ICH, displayName: "Ich", role: "member" }],
+}));
+ok(loadGroupMeta(J_ALT) !== null, "A: die alte Gruppe steht noch");
+ok(loadHistory(J_ALT).length === 2, "A: mein Verlauf liegt noch dort");
+ok(loadHistory(evasGruppe).length === 0, "A: unter der fremden Kennung liegt nichts von mir");
+ok(groupMovedTo(J_ALT) === "", "A: im Umzugs-Buch steht kein Eintrag");
+ok(!loadPersistedChats().some((c) => c.id === evasGruppe), "A: es entsteht keine Karte für die fremde Gruppe");
+
+// FALL B — dieselbe Bühne, aber der ECHTE Umzug von Bens Gruppe durch Ben.
+// Ohne diese Richtung hieße Fall A nur „hier kommt sowieso nichts an".
+alsMitgliedInBensGruppe(J_ALT);
+saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+saveGroupMembers(J_ALT, [
+  { deviceId: BEN, displayName: "Ben", role: "owner" },
+  { deviceId: ICH, displayName: "Ich", role: "member" },
+]);
+const bensNeueGruppe = await gebundeneKennungVon(BEN_KONTO);
+await empfangeGruppenEreignis(`${ICH}:${BEN}`, await baueAnkuendigung({
+  konto: BEN_KONTO, absender: BEN, name: "Bens Runde", gruppe: bensNeueGruppe, movedFrom: J_ALT,
+  mitglieder: [{ deviceId: BEN, displayName: "Ben", role: "owner" }, { deviceId: ICH, displayName: "Ich", role: "member" }],
+}));
+ok(loadGroupMeta(J_ALT) === null, "B: die alte Gruppe ist abgebaut");
+ok(loadHistory(bensNeueGruppe).length === 2, "B: mein Verlauf ist mitgekommen");
+ok(groupMovedTo(J_ALT) === bensNeueGruppe, "B: der Wegweiser steht im Buch");
+ok(loadPersistedChats().filter((c) => c.id === J_ALT || c.id === bensNeueGruppe).length === 1,
+  "B: es steht genau EINE Karte da");
+ok(loadPersistedChats().find((c) => c.id === bensNeueGruppe)?.name === "Bens Runde",
+  "B: und sie trägt den sauberen Namen — auch unter Stufe 12 (ein Umzug ist kein Beitritt)");
 
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //

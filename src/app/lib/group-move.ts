@@ -87,6 +87,7 @@ import {
   groupMovedTo,
 } from "@/app/lib/group-move-log";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { moveGroupChatLocal, moveGroupPendingFilesLocal, loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { moveGroupMomentsLocal } from "@/app/lib/moments";
 import { moveGroupPinboardLocal } from "@/app/lib/pinboard";
@@ -348,20 +349,38 @@ export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<Group
  * Nachhol-Weg ist DERSELBE wie der erste Versuch: es gibt nur eine Stelle, die
  * ankündigt, und nur einen Haken, der sie beendet.
  *
- * NUR DIE GRÜNDERIN KÜNDIGT AN. Die Rolle wird in der NEUEN Gruppe
- * nachgeschlagen, geräte-genau — dieselbe Frage wie beim Umzug selbst
- * ({@link ownUnboundGroupIds}), damit beide dieselbe Tür benutzen. Ein Mitglied,
- * das einem fremden Umzug nur gefolgt ist, hat dort die Rolle `member` und fällt
- * heraus; ebenso mein eigenes Zweitgerät, das über den Abgleich nachgezogen ist.
- * Beide sollen nichts ankündigen — die Einladung ist Sache dessen, der umgezogen
- * hat. Auch eine Gruppe, die es hier gar nicht mehr gibt (nach dem Umzug
- * gelöscht), fällt so heraus: kein Spiegel, keine Rolle, nichts anzukündigen.
+ * ANKÜNDIGEN DARF JEDES GERÄT DER GRÜNDERIN, nicht nur das, das umgezogen ist
+ * ({@link ownFoundedGroup}) — und das ist bewusst WEITER als beim Umzug selbst.
+ * Der Grund ist ein zweiter Befund des Testers (1414ac): Geht die Ankündigung im
+ * Fenster verloren UND startet das Gründer-Gerät nie wieder (verloren, ersetzt,
+ * kaputt), dann holte sie niemand nach — auch nicht das Zweitgerät der
+ * Gründerin, das dem Umzug längst gefolgt war. Sie schriebe dort in der neuen
+ * Gruppe, während die Mitglieder in der alten sitzen: der gespaltene Zustand,
+ * den es nicht geben darf (**P5**), dauerhaft und ohne Heilung.
+ *
+ * WARUM DAS NICHT DERSELBE FALL IST WIE BEIM UMZUG. Dort ist die geräte-genaue
+ * Enge der Riegel gegen den Doppel-Umzug: jedes Gerät würfelte sonst eine EIGENE
+ * Kennung, und danach stünden zwei gebundene Gruppen da, wo eine sein soll.
+ * Angekündigt wird dagegen nichts gewürfelt — das Ziel steht schon fest. Zwei
+ * Geräte, die dieselbe Gruppe ankündigen, schicken dieselbe Einladung auf
+ * dieselbe Kennung; beim Empfänger ist das folgenlos. **Genau diese Doppelung
+ * IST die Reparatur:** ein einziger Ankündiger wäre wieder ein Gerät, dessen
+ * Ausfall alles anhält.
+ *
+ * Es bleibt trotzdem eng. Nicht ankündigen darf: ein Mitglied, das einem FREMDEN
+ * Umzug nur gefolgt ist (dort ist die Gründerin niemand von uns), und jedes
+ * Gerät, das nicht zu meinem Konto gehört. Gefragt wird ausschließlich die
+ * eigene Geräte-Liste (`loadOwnLinkedDeviceIds`) — NICHT der Personen-Index:
+ * dessen Geräte-Listen kommen von Kontakten über den Draht, und danach kündigte
+ * ich Gruppen an, die einem anderen Menschen gehören (**S17**). Auch eine
+ * Gruppe, die es hier gar nicht mehr gibt (nach dem Umzug gelöscht), fällt
+ * heraus: kein Spiegel, keine Gründerin, nichts anzukündigen.
  */
 export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResult[] {
   if (!myDeviceId) return [];
   const out: GroupMoveResult[] = [];
   for (const { from, to } of unannouncedGroupMoves()) {
-    if (!isGroupOwner(to, myDeviceId)) continue;
+    if (!ownFoundedGroup(to, myDeviceId)) continue;
     const meta = loadGroupMeta(to);
     if (!meta) continue;
     // Der Name kommt aus der LEBENDEN Gruppe, nicht aus einer Kopie im Buch: die
@@ -370,6 +389,29 @@ export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResu
     out.push({ from, to, name: meta.name });
   }
   return out;
+}
+
+/**
+ * Ist die Gründerin dieser Gruppe EINES MEINER EIGENEN Geräte?
+ *
+ * Zwei Quellen und nur diese zwei: ich selbst, und die Geräte-Liste meines
+ * Kontos. Die Liste füllt der Geräte-Abgleich aus der Konto-Registry — ein
+ * Gerät, das dort nicht steht, kommt nicht hinein („ein echtes Geister-Gerät
+ * bleibt draußen", `device-sync.ts`). Der Personen-Index bleibt bewusst außen
+ * vor: seine Geräte-Listen stammen von Kontakten und reisen über den Draht.
+ *
+ * Reicht das für eine gültige Ankündigung? Ja — der Anker in der Kennung ist der
+ * Fingerabdruck des KONTO-Schlüssels, nicht des Geräts. Jedes meiner Geräte
+ * kommt damit durch `isMyBoundGroup` und kann den Gründer-Nachweis für dieselbe
+ * Gruppe ausstellen (`buildGroupFounderProof` signiert mit dem Konto-Schlüssel).
+ * Beim Empfänger geht die Ankündigung ebenso auf: `isMove` prüft den Absender
+ * konto-gebunden, mein Zweitgerät gilt dort also als dieselbe Person.
+ */
+function ownFoundedGroup(to: string, myDeviceId: string): boolean {
+  const founder = loadGroupMembers(to).find((m) => m.role === "owner")?.deviceId ?? "";
+  if (!founder) return false;
+  if (founder === myDeviceId) return true;
+  return loadOwnLinkedDeviceIds().includes(founder);
 }
 
 /**
