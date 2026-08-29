@@ -1025,6 +1025,88 @@ alsBenOhneGeraeteListe();
 await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`, tabletEinladung({ ...beleg, accountKeyCert: "kaputt" }));
 ok(loadGroupMeta(X_ALT) !== null, "eine kaputte Beglaubigung zieht nichts um");
 
+// ── 8l. Zwei GERÄTE kündigen denselben Umzug an (1414am) ───────────────────
+//
+// „Die Doppelung ist folgenlos" stand hier auf einer Messung, die eine ANDERE
+// Frage beantwortet hat (der CEO hat es gesehen, 1414am): gemessen war der
+// Nachschlag vom SELBEN Gerät bei einem späteren Start. Seit 1414ac kündigen
+// aber ZWEI Geräte an, jedes mit seinem eigenen Spiegel — und ob das dasselbe
+// ist, war nie geprüft. Es ist nicht dasselbe: die Ankündigung des Zweitgeräts
+// muss erst gebunden werden, und genau daran hing 1414an.
+//
+// Hier steht darum die Frage, die wirklich gestellt war: **zwei Geräte, beide
+// Reihenfolgen, jedes mit eigenem Stand — was findet der Empfänger danach vor?**
+const handyEinladung = () => ({
+  _t: "group_event", groupId: annaNeu, action: "group_announce", movedFrom: X_ALT,
+  movedFromOwner: beleg,
+  groupMeta: { name: "Nachbarn", founderProof: annaNachweis },
+  members: annaMitglieder,
+  senderDeviceId: annaHandy.deviceId, senderName: "Anna", ts: new Date().toISOString(),
+});
+
+/** Was nach beiden Ankündigungen dasteht — in der gegebenen Reihenfolge. */
+async function nachBeidenAnkuendigungen(reihenfolge) {
+  alsBenOhneGeraeteListe();
+  for (const bauen of reihenfolge) {
+    const evt = bauen();
+    await empfangeGruppenEreignis(`${BEN}:${evt.senderDeviceId}`, evt);
+  }
+  return {
+    karten: loadPersistedChats().filter((c) => c.id === X_ALT || c.id === annaNeu),
+    verlauf: loadHistory(annaNeu),
+    alteDa: loadGroupMeta(X_ALT) !== null,
+    mitglieder: loadGroupMembers(annaNeu).map((m) => m.deviceId).sort().join(","),
+  };
+}
+
+for (const [name, reihenfolge] of [
+  ["Handy zuerst, Tablet danach", [handyEinladung, () => tabletEinladung(beleg)]],
+  ["Tablet zuerst, Handy danach", [() => tabletEinladung(beleg), handyEinladung]],
+]) {
+  const stand = await nachBeidenAnkuendigungen(reihenfolge);
+  ok(stand.karten.length === 1 && stand.karten[0].id === annaNeu,
+    `${name}: genau EINE Karte, und zwar die lebende`);
+  ok(stand.karten[0]?.name === "Nachbarn", `${name}: mit sauberem Namen`);
+  ok(!stand.alteDa, `${name}: die alte Gruppe ist weg`);
+  ok(stand.verlauf.length === 2, `${name}: der Verlauf steht EINMAL da (${stand.verlauf.length})`);
+  ok(stand.mitglieder === [annaHandy.deviceId, BEN].sort().join(","),
+    `${name}: die Mitglieder-Liste ist vollständig — niemand fällt heraus`);
+}
+
+// Und der Fall, den der CEO eigentlich meinte: die beiden Geräte haben NICHT
+// denselben Stand. Das Tablet kennt Caro noch nicht — es schickt seine ältere
+// Liste mit seinem älteren Nachweis. Danach darf Caro bei Ben nicht fehlen:
+// `heals` fragt nach dem Stempel, nicht nach dem Alter der Liste, und ein
+// älterer Stempel darf einen neueren Stand nicht überschreiben.
+const CARO = "CARO-HANDY";
+const mitCaro = [...annaMitglieder, { deviceId: CARO, displayName: "Caro", role: "member" }];
+// Mit ANNAS Konto-Schlüssel bauen — sonst geht der Anker der Gruppe nicht auf.
+const merkerKonto = store.get(ACCOUNT_KEY_STORE);
+store.set(ACCOUNT_KEY_STORE, JSON.stringify(ANNA_KONTO));
+const nachweisMitCaro = await ankerModul.buildGroupFounderProof({
+  groupId: annaNeu, founderMemberId: annaHandy.deviceId, members: mitCaro,
+  issuedAt: (annaNachweis.issued_at ?? Date.now()) + 60_000,
+});
+if (merkerKonto === undefined) store.delete(ACCOUNT_KEY_STORE); else store.set(ACCOUNT_KEY_STORE, merkerKonto);
+buehne(!!nachweisMitCaro && nachweisMitCaro.issued_at > annaNachweis.issued_at,
+  "der Nachweis des Handys ist der jüngere");
+const handyMitCaro = () => ({
+  ...handyEinladung(), members: mitCaro,
+  groupMeta: { name: "Nachbarn", founderProof: nachweisMitCaro },
+});
+const veraltet = await nachBeidenAnkuendigungen([handyMitCaro, () => tabletEinladung(beleg)]);
+ok(veraltet.mitglieder.includes(CARO),
+  `Caro bleibt drin, obwohl das Tablet danach seinen älteren Stand schickt (${veraltet.mitglieder})`);
+ok(veraltet.karten.length === 1, "und es steht weiter genau EINE Karte da");
+
+// Und andersherum: erst der ältere Stand des Tablets, dann der jüngere des
+// Handys. Caro muss ankommen — sonst hielte ein früher gesetzter Stempel den
+// neueren Stand draußen.
+const nachgereicht = await nachBeidenAnkuendigungen([() => tabletEinladung(beleg), handyMitCaro]);
+ok(nachgereicht.mitglieder.includes(CARO),
+  `Caro kommt auch nach, wenn der ältere Stand zuerst da war (${nachgereicht.mitglieder})`);
+ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und

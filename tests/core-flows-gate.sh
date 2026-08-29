@@ -2583,7 +2583,15 @@ SMOKE_TESTS=(
   # Schluesseln und einer ECHTEN Beglaubigung am ausgefuehrten Empfangs-Weg,
   # inklusive dreier Faelschungen und der Gegenprobe OHNE Beleg.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (196 Pruefzeilen):
+  # Dazu 8l: ZWEI Geraete kuendigen denselben Umzug an (1414am). „Die Doppelung
+  # ist folgenlos" stand vorher auf einer Messung, die eine ANDERE Frage
+  # beantwortet hatte — den Nachschlag vom SELBEN Geraet bei einem spaeteren
+  # Start. Jetzt gefahren: beide Reihenfolgen, jedes Geraet mit eigenem Stand.
+  # Eine Karte, sauberer Name, Verlauf einmal, und niemand faellt aus der
+  # Mitglieder-Liste — auch nicht, wenn das Zweitgeraet hinterher seinen
+  # AELTEREN Stand schickt (der Rueckspul-Stempel haelt ihn draussen).
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (210 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2633,6 +2641,8 @@ SMOKE_TESTS=(
   #   jemandem ohne Geraete-Liste nicht mehr an); Beleg-Pruefung sagt immer ja
   #   -> 3 (die drei Faelschungen kaemen durch); Geraete-Gleichheit im Beleg
   #   nicht geprueft -> 1; Beleg nicht beigelegt -> 1.
+  #   Und die eine zur Doppel-Ankuendigung: Stempel-Pruefung in `heals` raus
+  #   -> 1 rot, ein Mitglied verschwindet sichtbar aus der Gruppe.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
