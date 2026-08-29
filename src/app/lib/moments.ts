@@ -14,7 +14,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove } from "@/app/lib/sync-engine";
 import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure } from "@/app/lib/local-store";
 import {
@@ -197,6 +197,22 @@ export function moderationGroupIdOf(moment: Moment | null | undefined): string {
 }
 
 /**
+ * Die Gruppe eines Moments, den ich hier liegen habe (1477) — für den
+ * Konto-Beleg am Sende-Weg. Rücknahme, Herz und Kommentar tragen die Kennung
+ * nicht im Paket; woraus der Absender sie nimmt, steht nur hier.
+ *
+ * Bewusst OHNE die Beglaubigungs-Schranke von {@link moderationGroupIdOf}: dort
+ * entscheidet sie über ein RECHT, hier nur darüber, welchem Beleg das Paket
+ * beigelegt wird. Ein Beleg für die falsche Gruppe nützt niemandem — der
+ * Empfänger prüft ihn gegen seinen eigenen Spiegel und verwirft ihn dann.
+ */
+export function sendingGroupIdOfMoment(momentId: string): string | undefined {
+  if (!momentId) return undefined;
+  const m = loadMoments().find((x) => x.id === momentId);
+  return typeof m?.groupId === "string" && m.groupId ? m.groupId : undefined;
+}
+
+/**
  * Form-Schranke für den aufgehobenen Anspruch. Er ist reiner Absender-Text und —
  * anders als eine beglaubigte Kennung — an nichts Vorhandenes gebunden; ohne
  * Deckel schreibt ein einziges Paket beliebig viel in den Speicher (Befund 1323u).
@@ -234,7 +250,7 @@ function sanitizeModerators(list: unknown): string[] | undefined {
 function isDesignatedModerator(moment: Moment, deviceId: string): boolean {
   const list = sanitizeModerators(moment.moderators);
   if (!list) return false;
-  return list.some((id) => id === deviceId || isSenderAccountBound(id, deviceId));
+  return list.some((id) => id === deviceId || isSenderAccountProven(id, deviceId));
 }
 
 /**
@@ -864,7 +880,7 @@ function vetClaimedGroupId(incoming: Moment): Moment {
   const claimed = typeof bare.groupId === "string" ? bare.groupId : "";
   if (!claimed) return bare as Moment;
   const authorIsMember = loadGroupMembers(claimed).some(
-    (m) => m.deviceId === bare.authorDeviceId || isSenderAccountBound(m.deviceId, bare.authorDeviceId),
+    (m) => m.deviceId === bare.authorDeviceId || isSenderAccountProven(m.deviceId, bare.authorDeviceId),
   );
   // Genau diese Prüfung ist die Beglaubigung: sie hält den Zeitpunkt fest, zu dem
   // ich nachgesehen habe, dass der Autor in DIESER Gruppe steht.
@@ -892,7 +908,7 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
-  if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
   // ERST durch die Positiv-Liste, dann alles Weitere: alles, was nur ich setzen
   // darf, ist ab hier garantiert nicht mehr am Objekt.
   let vetted = vetClaimedGroupId(momentFromWire(incoming));
@@ -1028,7 +1044,7 @@ export function setOwnMomentHeart(
 /** Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer). */
 export function applyMomentReaction(msg: MomentReactMessage, transportPeerId: string | null | undefined): boolean {
   if (!msg || typeof msg.momentId !== "string" || typeof msg.deviceId !== "string") return false;
-  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
   return mutateMoment(msg.momentId, (m) => ({
     ...m,
     // Union-LWW pro Person — ein stale Paket (älterer Stempel) verliert.
@@ -1061,7 +1077,7 @@ export function addOwnMomentComment(
 export function applyMomentComment(msg: MomentCommentMessage, transportPeerId: string | null | undefined): boolean {
   if (!msg?.comment || typeof msg.momentId !== "string") return false;
   if (typeof msg.comment.id !== "string" || typeof msg.comment.text !== "string") return false;
-  if (!isSenderAccountBound(msg.comment.authorDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.comment.authorDeviceId, transportPeerId)) return false;
   return mutateMoment(msg.momentId, (m) => {
     if ((m.comments ?? []).some((c) => c.id === msg.comment.id)) return m;
     return { ...m, comments: unionComments(m.comments, [msg.comment]) };
@@ -1247,7 +1263,7 @@ export function moveGroupMomentsLocal(from: string, to: string): number {
 export function mayModerateGroup(groupId: string | null | undefined, deviceId: string | null | undefined): boolean {
   if (!groupId || !deviceId) return false;
   const role = loadGroupMembers(groupId).find(
-    (m) => m.deviceId === deviceId || isSenderAccountBound(m.deviceId, deviceId),
+    (m) => m.deviceId === deviceId || isSenderAccountProven(m.deviceId, deviceId),
   )?.role;
   // 1380: nur noch die Gründerin. `admin` gab es im Kreis nie zu vergeben —
   // die Rolle war allein über die Draht-Lücke im `member_added` erreichbar.
@@ -1290,7 +1306,7 @@ function markMomentRemoved(momentId: string, byName: string): boolean {
  */
 function removerDisplayName(groupId: string, transportPeerId: string, claimed: string | undefined): string {
   const mirrored = loadGroupMembers(groupId).find(
-    (m) => m.deviceId === transportPeerId || isSenderAccountBound(m.deviceId, transportPeerId),
+    (m) => m.deviceId === transportPeerId || isSenderAccountProven(m.deviceId, transportPeerId),
   )?.displayName;
   const usable = (name: string | undefined): string => {
     const trimmed = (name ?? "").trim();
@@ -1373,7 +1389,7 @@ function revokeVerdict(
     return { kind: "drop" };
   }
   if (stored.authorDeviceId !== msg.authorDeviceId) return { kind: "no" };
-  if (!isSenderAccountBound(msg.authorDeviceId, transportPeerId)) return { kind: "no" };
+  if (!isSenderAccountProven(msg.authorDeviceId, transportPeerId)) return { kind: "no" };
   return { kind: "drop" };
 }
 
@@ -1441,7 +1457,7 @@ function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
   const me = loadIdentity();
   if (!deviceId || !me?.deviceId) return false;
   if (deviceId === me.deviceId) return true;
-  return isSenderAccountBound(deviceId, me.deviceId);
+  return isSenderAccountProven(deviceId, me.deviceId);
 }
 
 /**
@@ -1583,7 +1599,7 @@ export function revetClaimedMomentGroups(): number {
     const claimed = moment?.groupIdClaimed;
     if (!moment || !claimed || moment.groupIdVetted) continue;
     const authorIsMember = loadGroupMembers(claimed).some(
-      (m) => m.deviceId === moment.authorDeviceId || isSenderAccountBound(m.deviceId, moment.authorDeviceId),
+      (m) => m.deviceId === moment.authorDeviceId || isSenderAccountProven(m.deviceId, moment.authorDeviceId),
     );
     if (!authorIsMember) continue;
     const { groupIdClaimed: _done, ...rest } = moment;

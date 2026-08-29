@@ -11,7 +11,7 @@
  * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
  * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
  */
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
@@ -276,7 +276,7 @@ export function listBringPendingRooms(): string[] {
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
 export function isBringSenderMember(groupId: string, senderDeviceId: string): boolean {
   return loadGroupMembers(groupId).some(
-    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
   );
 }
 

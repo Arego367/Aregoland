@@ -24,7 +24,7 @@
  * an, wenn der Absender konto-gebunden zum `memberDeviceId` ist (niemand setzt oder
  * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
  */
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
@@ -395,7 +395,7 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
 export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, senderDeviceId: string): boolean {
   const owner = (item as { memberDeviceId?: unknown })?.memberDeviceId;
   if (typeof owner !== "string" || !owner) return false;
-  if (owner !== senderDeviceId && !isSenderAccountBound(owner, senderDeviceId)) return false;
+  if (owner !== senderDeviceId && !isSenderAccountProven(owner, senderDeviceId)) return false;
   if (kind === "config") return applyIncomingBudgetConfig(item);
   if (kind === "entry") return applyIncomingBudgetEntry(item);
   return false;
@@ -404,7 +404,7 @@ export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, sen
 /** Ist der Absender Mitglied dieser Gruppe? (wie beim Kosten-Strang). */
 export function isBudgetSenderMember(groupId: string, senderDeviceId: string): boolean {
   return loadGroupMembers(groupId).some(
-    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
   );
 }
 

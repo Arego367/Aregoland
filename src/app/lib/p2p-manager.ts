@@ -39,6 +39,7 @@ import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
+import { absorbGroupActorProof, groupPacketJson } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
@@ -2685,7 +2686,7 @@ export class P2PManager {
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       const { photo: _drop, video: _drop2, ...wire } = moment;
       const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind };
-      const startEncrypted = await this.encryptForConn(c, JSON.stringify(start), 'moment_start');
+      const startEncrypted = await this.encryptForConn(c, await groupPacketJson(start, moment.groupId), 'moment_start');
       c.channel.send(startEncrypted);
       // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
       const pass = enterTransferGate('kreis', 'send');
@@ -2717,23 +2718,23 @@ export class P2PManager {
   }
 
   /** Zieht einen Moment beim Empfänger zurück (nur der Autor wird akzeptiert). */
-  async sendMomentRevoke(roomId: string, msg: MomentRevokeMessage): Promise<boolean> {
+  async sendMomentRevoke(roomId: string, msg: MomentRevokeMessage, groupId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_revoke');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_revoke');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
   }
 
   /** Sendet eine Herz-Reaktion auf einen Moment. */
-  async sendMomentReact(roomId: string, msg: MomentReactMessage): Promise<boolean> {
+  async sendMomentReact(roomId: string, msg: MomentReactMessage, groupId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_react');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_react');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2779,7 +2780,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'group_areas');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.config?.groupId), 'group_areas');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2791,7 +2792,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'pinboard_post');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.entry?.groupId), 'pinboard_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2803,7 +2804,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'bring_list_post');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.list?.groupId), 'bring_list_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2827,7 +2828,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'poll_post');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.poll?.groupId), 'poll_post');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2839,7 +2840,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'timetable_plan');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.plan?.groupId), 'timetable_plan');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2851,7 +2852,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'cost_item');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'cost_item');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2863,7 +2864,7 @@ export class P2PManager {
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'budget_item');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, msg.item?.groupId), 'budget_item');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -2880,7 +2881,13 @@ export class P2PManager {
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       if (totalChunks <= 0) return false;
       const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks };
-      c.channel.send(await this.encryptForConn(c, JSON.stringify(start), 'attachment_start'));
+      // 1477: Der Anhang gehört einer Gruppe (`scope !== 'task'`) — dann trägt er
+      // den Konto-Beleg wie jedes andere Gruppen-Paket. Beim Aufgaben-Anhang ist
+      // `groupId` die AUFGABEN-Kennung, dort gibt es keine Gruppe zu belegen.
+      const startJson = att.scope === 'task'
+        ? JSON.stringify(start)
+        : await groupPacketJson(start, att.groupId);
+      c.channel.send(await this.encryptForConn(c, startJson, 'attachment_start'));
       // Kreis-Anhänge (11.20) — durch die gemeinsame Schleuse (894).
       const pass = enterTransferGate('kreis', 'send');
       try {
@@ -2964,12 +2971,12 @@ export class P2PManager {
   }
 
   /** Sendet einen Kommentar zu einem Moment. */
-  async sendMomentComment(roomId: string, msg: MomentCommentMessage): Promise<boolean> {
+  async sendMomentComment(roomId: string, msg: MomentCommentMessage, groupId?: string): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'moment_comment');
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_comment');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -3270,7 +3277,7 @@ export class P2PManager {
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
-    const payload = JSON.stringify({
+    const payload = await groupPacketJson({
       _t: 'group_msg',
       id: args.msgId,
       groupId: args.groupId,
@@ -3280,7 +3287,7 @@ export class P2PManager {
       senderName: args.senderName,
       groupMeta: args.groupMeta,
       members: args.members,
-    });
+    }, args.groupId);
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       // 664: gleiche Strenge wie der 1:1-send (chatFailClosed) — kein
@@ -3333,7 +3340,7 @@ export class P2PManager {
         continue;
       }
       try {
-        const meta = JSON.stringify({
+        const meta = await groupPacketJson({
           _t: 'group_file_start',
           chunkId: args.msgId,
           groupId: args.groupId,
@@ -3345,7 +3352,7 @@ export class P2PManager {
           senderName: args.senderName,
           groupMeta: args.groupMeta,
           members: args.members,
-        });
+        }, args.groupId);
         const metaEncrypted = await this.encryptForConn(c, meta, 'file');
         c.channel.send(metaEncrypted);
         const fromIdx = await this.awaitResumePoint(target.roomId, args.msgId, blob.size);
@@ -3376,7 +3383,7 @@ export class P2PManager {
     perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
-    const payload = JSON.stringify(args.evt);
+    const payload = await groupPacketJson(args.evt, args.evt.groupId);
     for (const target of args.perMemberRoomIds) {
       const c = this.conns.get(target.roomId);
       // 664: fail-closed — Lifecycle-Events (Namen, Mitgliederlisten) gehen
@@ -4280,6 +4287,17 @@ export class P2PManager {
         // `unknown_policy === 'block'` → nur seine Gruppen-Pakete durchlassen,
         // alle 1:1-Pakete still verwerfen.
         if (dropUnknownNonGroup && !isGroupTraffic(text)) return;
+
+        // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
+        // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der
+        // nächste Gruppen-Weg ihn bekommt, ohne dass jemand daran denkt.
+        //
+        // Das `await` ist der Kern, nicht Beiwerk: jede Zustellung darunter
+        // urteilt sofort danach über die Rechte des Absenders. Liefe die Prüfung
+        // nebenher, käme das Ergebnis mal vor und mal nach dem Urteil an — der
+        // Fehler wäre dann von der Laufzeit abhängig und nicht mehr reproduzierbar.
+        // Ohne Beleg im Paket kostet der Aufruf eine Zeichenketten-Suche.
+        await absorbGroupActorProof(text, this.peerForRoom(c.roomId));
 
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);

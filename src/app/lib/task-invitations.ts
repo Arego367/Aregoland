@@ -465,6 +465,54 @@ export function isSenderAccountBound(
   return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
 }
 
+/**
+ * Wie {@link isSenderAccountBound}, aber ausschließlich aus BEWEISBAREN Quellen —
+ * die Antwort auf die Frage „darf dieses Paket das?" (1477e).
+ *
+ * DER UNTERSCHIED, UND WARUM ES ZWEI FUNKTIONEN SIND. Die Fassung darüber
+ * beantwortet „ist das dieselbe Person?" und darf dafür alles heranziehen, was
+ * sie weiß — auch die geteilte Geräte-Liste eines Kontakts. Für Anzeige und
+ * Zuordnung ist das richtig. Als BERECHTIGUNG ist es das nicht: die Liste ist
+ * eine Behauptung. Gemessen (1414bn): Ben trägt ANNAS Gerät in seine eigene
+ * Liste, unterschreibt sie ECHT mit seinem eigenen Schlüssel — die Unterschrift
+ * geht auf, der Inhalt ist gelogen — und ist danach bei Caro konto-gebunden zu
+ * Anna. Das Hebel-2-Veto greift nicht: es verlangt, dass Annas Gerät MIR selbst
+ * schon einmal eine Liste geschickt hat, und wer Anna nur aus einer Gruppe
+ * kennt, bekommt die nie (`isRosterPeer`).
+ *
+ * Der Aufrufer konnte das der Antwort nicht ansehen — `personIdOf` liefert für
+ * eine Behauptung dasselbe `true` wie für einen Beweis. Genau das ist die
+ * Entscheidung aus 1477e: **wer nach einer Berechtigung fragt, muss einen Beweis
+ * von einer Behauptung unterscheiden können.** Darum steht die Trennung hier und
+ * nicht in den Aufrufern — eine Prüfstelle, die es sich selbst zusammensuchen
+ * müsste, holt sich früher oder später die falsche.
+ *
+ * Erlaubt bleiben die drei Quellen, die eine Gegenseite nicht behaupten kann:
+ * die exakte Kanal-Gleichheit, das eigene Konto (aus der eigenen Registry) und
+ * der Beweis-Modus des Index (Konto-Schlüssel-Besitz 693, Familien-Verbund vom
+ * eigenen Server 726, geprüfter Gruppen-Beleg 1477).
+ *
+ * RESTFLÄCHE (**P14**): Ein Absender mit einer App-Fassung von vor 1477 legt
+ * seinem Gruppen-Paket keinen Beleg bei. Kennt der Empfänger sein Zweitgerät
+ * nicht schon aus einer beweisbaren Quelle, fällt seine Handlung hier durch —
+ * dort, wo sie vorher über die Behauptung durchkam. Das ist der bewusste Preis:
+ * ein Weg, der wirkt, weil ihn jeder fälschen kann, ist kein Weg. Er kommt
+ * zurück, sobald der Absender aktualisiert ist; einen Stichtag gibt es nicht.
+ */
+export function isSenderAccountProven(
+  claimedDeviceId: string,
+  transportPeerId: string | null | undefined,
+): boolean {
+  if (!claimedDeviceId || !transportPeerId) return false;
+  if (claimedDeviceId === transportPeerId) return true;
+  const me = loadIdentity();
+  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
+  own.delete("");
+  if (own.has(claimedDeviceId) && own.has(transportPeerId)) return true;
+  const persons = buildPersonIndex({ provenOnly: true });
+  return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
+}
+
 // ── Apply-Helper (Empfänger-Seite) ───────────────────────────────────────────
 
 /**

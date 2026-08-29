@@ -15,7 +15,7 @@
  * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
  * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
  */
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
@@ -440,7 +440,7 @@ export function listCostPendingRooms(): string[] {
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
 export function isCostSenderMember(groupId: string, senderDeviceId: string): boolean {
   return loadGroupMembers(groupId).some(
-    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
   );
 }
 

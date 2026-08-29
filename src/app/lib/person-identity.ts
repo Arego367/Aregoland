@@ -118,6 +118,67 @@ export function clearFamilyVerbuende(): void {
   familyVerbuende.clear();
 }
 
+/**
+ * Belegte Konto-Zugehörigkeit (1477): Paar-Schlüssel „a|b" (sortiert) der
+ * Geräte, die ein GEPRÜFTER Beleg als dasselbe Konto ausgewiesen hat.
+ *
+ * Warum es diese vierte Quelle braucht: Die drei darüber lehnen alle auf
+ * Kontakt-Wissen (geteilte Geräte-Listen, gebundener Konto-Schlüssel eines
+ * Kontakts) oder auf dem Familien-Verbund. Wer eine Person NUR aus einer Gruppe
+ * kennt, hat nichts davon — und bekommt es auch nie, denn geteilt werden die
+ * Listen ausschließlich zwischen 1:1-Kontakten (`isRosterPeer`). Gefüllt wird
+ * hier darum aus dem Beleg, den das handelnde Gerät seinem Gruppen-Paket selbst
+ * beilegt (`group-actor-proof.ts`).
+ *
+ * FLÜCHTIG (nur Laufzeit, kein localStorage) — dieselbe bewusste Entscheidung
+ * wie beim Familien-Verbund, und hier ohne jede Lücke: gebraucht wird die
+ * Zugehörigkeit genau dann, wenn ein Gruppen-Paket beurteilt wird, und der Beleg
+ * hängt an eben diesem Paket. Nach einem Neustart steht er also wieder da, sobald
+ * er gebraucht wird.
+ *
+ * Ohne Hebel-2-Veto vereinigt, wie der Konto-Schlüssel-Hebel (693): eine geprüfte
+ * Unterschrift ist der stärkere Beweis, sie braucht die Bestätigung einer
+ * Roster-Behauptung nicht.
+ */
+const provenKinship = new Set<string>();
+
+/** Deckel der belegten Zugehörigkeiten — großzügig über jedem echten Bestand. */
+const PROVEN_KINSHIP_MAX = 2000;
+
+function kinshipKey(a: string, b: string): string {
+  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
+}
+
+/**
+ * Eine belegte Zugehörigkeit eintragen. NUR nach bestandener Prüfung aufrufen —
+ * diese Funktion glaubt, was ihr gesagt wird; geprüft wird in
+ * {@link group-actor-proof}, wo der Beleg und die Leitung beide vorliegen.
+ */
+export function registerProvenKinship(a: string, b: string): void {
+  if (!a || !b || a === b) return;
+  // Deckel gegen Flutung: eine Gegenseite kann sich beliebig viele eigene Konten
+  // bauen und für jedes einen gültigen Beleg schicken. Bei Überlauf wird
+  // komplett geleert statt einzeln verdrängt — billig, selten, und wie beim
+  // Ergebnis-Merker des Haus-Beweises (`space-member-devices.ts`). Verdrängen
+  // hieße, dass ein Fluter die Tabelle dauerhaft besetzt und ehrliche
+  // Zugehörigkeiten gar nicht mehr hineinkommen; Leeren heilt sich selbst, weil
+  // jeder Beleg an dem Paket hängt, für das er gebraucht wird.
+  if (provenKinship.size >= PROVEN_KINSHIP_MAX) provenKinship.clear();
+  provenKinship.add(kinshipKey(a, b));
+}
+
+/** Ist dieses Paar schon belegt? Spart dem Empfangs-Weg die Wiederholungs-Krypto. */
+export function isProvenKinship(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return provenKinship.has(kinshipKey(a, b));
+}
+
+/** Belegte Zugehörigkeiten vergessen (vollständiger Account-Reset / Tests). */
+export function clearProvenKinship(): void {
+  provenKinship.clear();
+}
+
 export interface PersonDevice {
   deviceId: string;
   isMain: boolean;
@@ -132,11 +193,42 @@ export interface PersonIndex {
   isMain(deviceId: string): boolean;
 }
 
+export interface PersonIndexOptions {
+  /**
+   * Nur BEWIESENE Zugehörigkeit vereinigen (1477e) — die Kontakt-Geräte-Listen
+   * bleiben draußen.
+   *
+   * Der Unterschied ist nicht graduell, sondern der zwischen einem Beweis und
+   * einer Behauptung. Von den vier Quellen unten ist genau EINE behauptbar: die
+   * geteilte Kontakt-Liste. Wer ein Gerät auflistet, das mir gegenüber noch nie
+   * selbst gesprochen hat, wird geglaubt — das Hebel-2-Veto verlangt `listedBy`,
+   * und eine Liste, die mich nie erreicht, kann nicht widersprechen. Gemessen
+   * (1414bn): Ben trägt ANNAS Gerät in seine eigene Liste, unterschreibt sie
+   * ECHT mit seinem Schlüssel, und ist danach bei Caro konto-gebunden zu Anna.
+   *
+   * Die anderen drei kann eine Gegenseite nicht behaupten:
+   *  - **693** bindet an einen Konto-Schlüssel, der nur nach Besitz-Nachweis
+   *    gebunden wird — gleicher Schlüssel ⇒ gleicher privater Schlüssel.
+   *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr.
+   *  - **1477** ist eine geprüfte Unterschrift des Konto-Schlüssels.
+   *
+   * Für Anzeige und Zuordnung bleibt der volle Index richtig: dass Ben Annas
+   * Gerät neben seine stellt, macht die Liste falsch, aber nicht gefährlich.
+   * Gefährlich wird sie erst, wenn eine BERECHTIGUNG daran hängt — und genau
+   * dort steht diese Schranke ({@link isSenderAccountProven}).
+   */
+  provenOnly?: boolean;
+}
+
 /**
  * Baut den Personen-Index EINMAL aus allen geteilten Geräte-Listen. Für Heiß-Pfade
  * (Menschen-Liste) einmal bauen und mehrfach abfragen, statt pro Eintrag neu.
+ *
+ * Mit `provenOnly` antwortet er ausschließlich aus beweisbaren Quellen — siehe
+ * {@link PersonIndexOptions}.
  */
-export function buildPersonIndex(): PersonIndex {
+export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
+  const provenOnly = opts?.provenOnly === true;
   const parent = new Map<string, string>();
   const mainIds = new Set<string>();
 
@@ -163,7 +255,13 @@ export function buildPersonIndex(): PersonIndex {
     if (ra < rb) parent.set(rb, ra); else parent.set(ra, rb);
   };
 
-  const rosters = getAllContactRosters();
+  // Die EINE behauptbare Quelle — im Beweis-Modus bleibt sie ganz draußen.
+  // Damit fällt zugleich `mainIds` weg (es wird nur hier gefüllt): die
+  // kanonische Kennung einer Person ist dann die kleinste ihrer Geräte-Kennungen
+  // statt ihres Hauptgeräts. Für die einzige Frage, die dieser Modus beantwortet
+  // — stehen zwei Kennungen für dasselbe Konto? — ist das gleichwertig; sie
+  // vergleicht Wurzeln, sie zeigt keine an.
+  const rosters = provenOnly ? [] : getAllContactRosters();
 
   // 691 (Hebel 2): Ein Gerät, das SELBST schon eine Liste über seinen eigenen
   // authentifizierten Kanal geteilt hat ("attested" — es steht als knownDeviceId im
@@ -228,6 +326,16 @@ export function buildPersonIndex(): PersonIndex {
   // Beziehung), nicht aus fremdem P2P-Verkehr.
   for (const ids of familyVerbuende.values()) {
     for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
+  }
+
+  // 1477 (belegte Zugehörigkeit): Paare, die ein GEPRÜFTER Konto-Beleg als
+  // dasselbe Konto ausgewiesen hat — der Weg für Menschen, die man nur aus einer
+  // Gruppe kennt und deren Geräte-Liste einen darum nie erreicht. Wie der
+  // Konto-Schlüssel-Hebel ohne Hebel-2-Veto: die Unterschrift ist der stärkere
+  // Beweis. Was hier eingetragen ist, hat die dreigliedrige Kette bestanden.
+  for (const key of provenKinship) {
+    const [a, b] = key.split("\u0000");
+    if (a && b) union(a, b);
   }
 
   // Gruppen materialisieren: Wurzel → alle Mitglieder.

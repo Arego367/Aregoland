@@ -779,7 +779,7 @@ const ts = (await import("typescript")).default;
 const { getPeerIdFromRoomId, resolveGroupSenderName } = await import("../src/app/lib/app-helpers.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
-const { isSenderAccountBound } = await import("../src/app/lib/task-invitations.ts");
+const { isSenderAccountBound, isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
 const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
 const gruppenModul = await import("../src/app/lib/menschen-group-members.ts");
 const chatModul = await import("../src/app/lib/chats.ts");
@@ -805,7 +805,7 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul,
-  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, decideNotif,
+  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, isSenderAccountProven, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
   // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
   // zeigen nur an — was sie bekämen, prüft dieser Abschnitt nicht.

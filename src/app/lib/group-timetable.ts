@@ -23,7 +23,7 @@
  * gelöscht, sondern `removed`-markiert (LWW) — sonst holte ein Nachzügler aus
  * der Outbox eine gestrichene Stunde zurück.
  */
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
@@ -1011,7 +1011,7 @@ export function listTimetablePendingRooms(): string[] {
 /** Absender-/Mitglieds-Bindung: der Sender muss ein Mitglied dieser Gruppe sein. */
 export function isTimetableSenderMember(groupId: string, senderDeviceId: string): boolean {
   return loadGroupMembers(groupId).some(
-    (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
+    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
   );
 }
 

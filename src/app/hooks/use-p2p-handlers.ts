@@ -127,10 +127,10 @@ import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
@@ -869,9 +869,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (!wire) { removeMomentPending(roomId, item); continue; }
           ok = await manager.sendMoment(roomId, wire);
         }
-        else if (item.kind === 'revoke') ok = await manager.sendMomentRevoke(roomId, item.msg);
-        else if (item.kind === 'react') ok = await manager.sendMomentReact(roomId, item.msg);
-        else ok = await manager.sendMomentComment(roomId, item.msg);
+        else if (item.kind === 'revoke') ok = await manager.sendMomentRevoke(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
+        else if (item.kind === 'react') ok = await manager.sendMomentReact(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
+        else ok = await manager.sendMomentComment(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
         if (ok) removeMomentPending(roomId, item);
         else break;
       }
@@ -2033,9 +2033,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       const isMember = loadGroupMembers(msg.config.groupId).some(
-        (m) => m.deviceId === msg.senderDeviceId || isSenderAccountBound(m.deviceId, msg.senderDeviceId),
+        (m) => m.deviceId === msg.senderDeviceId || isSenderAccountProven(m.deviceId, msg.senderDeviceId),
       );
       if (!isMember) return;
       applyIncomingGroupAreaConfig(msg.config);
@@ -2052,7 +2052,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // ohne sie könnte ein Fremder mit gefälschtem `senderDeviceId` (= eigene ID oder
       // Verwalter-ID) das Zustimmungs-Gate umgehen. `applyReceivedPinboardEntry` bindet
       // zusätzlich `entry.authorDeviceId` + Mitgliedschaft.
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       // Zustimmung beim Teilen (864): eine neue Pinnwand eines Nicht-Verwalters
       // erst nach Annehmen; danach fließen weitere Einträge (isKnown) ohne Abfrage.
       if (gateIncomingShare({ kind: 'pinboard', objectId: msg.entry.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ entry: msg.entry, peerId }] } }) !== 'apply') return;
@@ -2066,7 +2066,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
       // Zustimmung beim Teilen (864): eine neue „Wer bringt was"-Liste erst nach Annehmen.
       if (gateIncomingShare({ kind: 'bring_list', objectId: msg.list.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title, payload: { list: msg.list } }) !== 'apply') return;
@@ -2098,7 +2098,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return;
       // Zustimmung beim Teilen (864): eine neue Umfrage erst nach Annehmen; danach
       // fließen Stimmen/Änderungen zur angenommenen Umfrage (isKnown) ohne Abfrage.
@@ -2113,7 +2113,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isTimetableSenderMember(msg.plan.groupId, msg.senderDeviceId)) return;
       // Zustimmung beim Teilen (864): ein neuer Plan erst nach Annehmen; danach
       // fließen Änderungen am angenommenen Plan (isKnown) ohne Abfrage.
@@ -2128,7 +2128,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
       // Zustimmung beim Teilen (864): eine neue Kosten-Aufteilung erst nach Annehmen;
       // danach fließen weitere Posten der angenommenen Gruppe (isKnown) ohne Abfrage.
@@ -2144,7 +2144,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isBudgetSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
       // Zustimmung beim Teilen (864): ein neues geteiltes Budget erst nach Annehmen;
       // danach fließen weitere Budget-Posten der Gruppe (isKnown) ohne Abfrage.
@@ -2176,7 +2176,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         );
       } else {
         isMember = loadGroupMembers(info.groupId).some(
-          (m) => m.deviceId === info.senderDeviceId || isSenderAccountBound(m.deviceId, info.senderDeviceId),
+          (m) => m.deviceId === info.senderDeviceId || isSenderAccountProven(m.deviceId, info.senderDeviceId),
         );
       }
       if (!isMember) return;
@@ -2389,7 +2389,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Mitgliederliste selbst mit) steckt in `isGroupMessageSenderAuthorized`.
       // Seit dem Familien-Rückbau (Aras 1039b) gibt es hier nur noch EINE Sorte.
       //
-      // Zuordnung KONTO-gebunden (`isSenderAccountBound`), nicht geräte-exakt:
+      // Zuordnung KONTO-gebunden (`isSenderAccountProven`), nicht geräte-exakt:
       // ein Mitglieds-Eintrag trägt die kanonische Kennung einer PERSON, aber
       // seit dem Gruppen-Geräte-Abgleich (1039g) liegt dieselbe Gruppe auf ALLEN
       // Geräten ihrer Mitglieder — schreibt jemand von seinem Zweitgerät, käme
@@ -2401,7 +2401,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         senderDeviceId: msg.senderDeviceId,
         priorMembers: loadGroupMembers(msg.groupId),
         broughtMembers: msg.members,
-        matches: isSenderAccountBound,
+        matches: isSenderAccountProven,
         // FSK (1358): Der Bootstrap ist der zweite Weg, auf dem hier eine bis
         // dahin unbekannte Gruppe ENTSTEHT — die erste Nachricht bringt Meta +
         // Mitgliederliste selbst mit. „Gruppe anlegen" trägt Stufe 12
@@ -2671,9 +2671,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // (1039g): der Eintrag trägt die kanonische Kennung der Person, gehandelt
       // wird aber von irgendeinem ihrer Geräte. Rein geräte-exakt verglichen
       // verlöre ein Eigentümer seine Rechte, sobald er am Zweitgerät sitzt.
+      //
+      // 1477: BEWIESEN, nicht behauptet (`isSenderAccountProven`). Die Lockerung
+      // von 1039g lehnte bis hierher auf dem Personen-Index, und dessen
+      // Kontakt-Listen sind Absender-Text: Ben konnte ANNAS Gerät in seine eigene
+      // Liste schreiben und damit ihre Rolle erben (gemessen, 1414bn). Zugleich
+      // erreichte die ECHTE Liste einer Absenderin, die man nur aus der Gruppe
+      // kennt, den Empfänger nie — dieselbe Zeile ließ also das Falsche durch und
+      // hielt das Richtige auf. Beides beantwortet jetzt der Beleg am Paket.
       const members = loadGroupMembers(evt.groupId);
       const senderRole = members.find(
-        (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
+        (m) => m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId),
       )?.role;
       // 1380: NUR `owner`. `admin` ist weg — und das ist eine WEGNAHME, kein
       // Entfernen eines toten Zweigs: der Familien-Rückbau hatte die Rolle
@@ -2744,8 +2752,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           && isGroupRoomId(movedFrom)
           && !isBoundGroupId(movedFrom)
           && umzugsRecht;
+        // 1477: konto-gebunden, nicht geräte-genau. Bei einer Gruppe der ALTEN
+        // Sorte ist diese Zeile die einzige Rechte-Basis (es gibt keinen
+        // Gründer-Nachweis), und mein Spiegel ist beim Bootstrap leer — rein
+        // geräte-genau verglichen bekam eine Neue, die vom ZWEITGERÄT der
+        // Gründerin eingeladen wurde, darum gar nichts (gemessen in 1477a).
+        // Die Zugehörigkeit kommt aus dem beigelegten Beleg, den der
+        // Empfangs-Weg vor dieser Zeile geprüft hat (`group-actor-proof.ts`) —
+        // nicht aus der Liste im Paket.
         const senderIsOwner = announced.some(
-          (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
+          (m) => m.role === 'owner'
+            && (m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId)),
         );
         // Unbekannte Gruppe der ALTEN Sorte: der Owner-Nachweis kann nur aus der
         // mitgeschickten Liste kommen (Vertrauen beim ersten Kontakt — die
@@ -2902,7 +2919,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Ohne die Auflösung liefe der Austritt ins Leere und der Ausgetretene
         // stünde bei allen anderen weiter in der Gruppe.
         const leaving = members.find(
-          (m) => m.deviceId === evt.memberDeviceId || isSenderAccountBound(m.deviceId, evt.memberDeviceId!),
+          (m) => m.deviceId === evt.memberDeviceId || isSenderAccountProven(m.deviceId, evt.memberDeviceId!),
         )?.deviceId ?? evt.memberDeviceId;
         removeGroupMember(evt.groupId, leaving);
       } else if (evt.action === 'member_removed' && evt.memberDeviceId) {

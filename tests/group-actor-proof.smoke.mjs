@@ -1,0 +1,522 @@
+// Konto-Beleg für Gruppen-Handlungen vom Zweitgerät (Aufgabe 1477).
+//
+// WAS HIER FESTGENAGELT WIRD. Jede Rechte-Frage im Kreis dreht sich um EINE
+// Zeile — `m.deviceId === sender || isSenderAccountBound(m.deviceId, sender)`.
+// Der zweite Teil lehnt auf dem Personen-Index, und der wird ausschließlich aus
+// KONTAKT-Geräte-Listen gebaut. Wer die Absenderin nur aus der Gruppe kennt,
+// bekommt die nie — also fiel bei ihm JEDE Handlung ihres Zweitgeräts durch
+// (gemessen 1477a: eine Entfernung fand beim Empfänger wirklich nicht statt, und
+// die Entfernte las weiter mit).
+//
+// Gemessen wird darum an drei Stellen, nicht nur am Ende:
+//   1. der ZWISCHENSTAND — `isSenderAccountBound` vor und nach dem Beleg. Das ist
+//      der Angelpunkt, an dem alle zehn Prüfstellen hängen.
+//   2. die ECHTEN Prüf-Funktionen der Inhalts-Wege (Abstimmung, Pinnwand,
+//      Kosten, Wer-bringt-was, Budget) — importiert, nicht nachgebaut.
+//   3. der QUELLTEXT der Stellen, die sich nicht importieren lassen (der
+//      Gruppen-Handler steckt in einem React-Hook): dass sie WEITER über diesen
+//      Angelpunkt gehen und dass kein Gruppen-Sendeweg den Stempel vergisst.
+//      Ein Umbau, der einen davon herauslöst, wird hier rot — nicht still grün.
+//
+// Läuft als:  npx tsx tests/group-actor-proof.smoke.mjs
+
+import { readFileSync } from "node:fs";
+
+// ── Zwei Welten in einem Prozess: Annas Tablet und Bens Gerät ────────────────
+// Jede hat ihren eigenen Speicher; `useWorld` schaltet um. Ohne die Trennung
+// läge Annas Konto-Schlüssel bei Ben, und der Beleg wäre gar nicht nötig.
+const worlds = { annaTablet: new Map(), ben: new Map(), caro: new Map(), mallory: new Map() };
+let cur = worlds.annaTablet;
+const useWorld = (name) => { cur = worlds[name]; };
+
+globalThis.localStorage = {
+  getItem: (k) => (cur.has(k) ? cur.get(k) : null),
+  setItem: (k, v) => cur.set(k, String(v)),
+  removeItem: (k) => cur.delete(k),
+  clear: () => cur.clear(),
+  key: (i) => Array.from(cur.keys())[i] ?? null,
+  get length() { return cur.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+if (typeof globalThis.addEventListener !== "function") globalThis.addEventListener = () => {};
+if (typeof globalThis.removeEventListener !== "function") globalThis.removeEventListener = () => {};
+if (typeof globalThis.dispatchEvent !== "function") globalThis.dispatchEvent = () => true;
+if (typeof globalThis.CustomEvent !== "function") globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o?.detail; } };
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { saveGroupMembers, loadGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
+const { isSenderAccountBound, isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
+const { isProvenKinship, clearProvenKinship } = await import("../src/app/lib/person-identity.ts");
+const {
+  buildGroupActorProof, groupPacketJson, absorbGroupActorProof,
+  verifyGroupActorProof, resetGroupActorProofCacheForTests, GROUP_ACTOR_FIELD,
+} = await import("../src/app/lib/group-actor-proof.ts");
+const { isPollSenderMember } = await import("../src/app/lib/poll.ts");
+const { applyReceivedPinboardEntry } = await import("../src/app/lib/pinboard.ts");
+const { isBringSenderMember } = await import("../src/app/lib/bring-list.ts");
+const { isCostSenderMember } = await import("../src/app/lib/cost-split.ts");
+const { isBudgetSenderMember } = await import("../src/app/lib/group-budget.ts");
+const { isTimetableSenderMember } = await import("../src/app/lib/group-timetable.ts");
+
+let failed = 0;
+const ok = (cond, msg) => { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("  ok:", msg); };
+
+// ── Aufbau ───────────────────────────────────────────────────────────────────
+
+/** Ein Gerät: eigenes Schlüsselpaar, ID = Fingerabdruck (self-zertifizierend). */
+async function makeDevice(name) {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { name, deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+/** Ein Konto: ein Konto-Schlüssel, den mehrere Geräte teilen. */
+async function makeAccountKey() {
+  const pair = await generateIdentityKeyPair();
+  return await exportKeyPairAsJWK(pair);
+}
+
+/** Den Speicher einer Welt so füllen, wie er auf diesem Gerät wirklich aussieht. */
+function installIdentity(world, device, accountKey) {
+  world.set("aregoland_identity", JSON.stringify({
+    deviceId: device.deviceId, publicKeyJwk: device.publicKeyJwk, privateKeyJwk: device.privateKeyJwk,
+    keyType: "jwk", displayName: device.name, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  world.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: accountKey.publicKeyJwk, privateKeyJwk: accountKey.privateKeyJwk,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+}
+
+const annaHandy = await makeDevice("Anna");
+const annaTablet = await makeDevice("Anna");
+const ben = await makeDevice("Ben");
+const caro = await makeDevice("Caro");
+const mallory = await makeDevice("Mallory");
+const malloryHandy = await makeDevice("Mallory");
+
+const annaAccount = await makeAccountKey();
+const malloryAccount = await makeAccountKey();
+
+// Annas Handy beglaubigt EINMAL seinen Konto-Schlüssel. Genau diese Unterschrift
+// ist es, die das Tablet später weiterreicht — sie kann kein anderes Gerät bauen.
+useWorld("annaTablet");
+installIdentity(worlds.annaTablet, annaHandy, annaAccount);
+const annaHandyCert = await ensureAccountKeyCert({ allowTouch: false });
+worlds.annaTablet.delete("aregoland_account_key_cert");
+// Jetzt ist das Tablet das laufende Gerät — dasselbe Konto, eigener Geräte-Schlüssel.
+installIdentity(worlds.annaTablet, annaTablet, annaAccount);
+const annaTabletCert = await ensureAccountKeyCert({ allowTouch: false });
+// Die Konto-Geräte-Liste des Tablets kennt das Handy samt seiner Beglaubigung
+// (`account-devices.ts`, 1221k) — daher nimmt der Beleg sein Material.
+worlds.annaTablet.set("aregoland_account_devices", JSON.stringify({
+  [annaHandy.deviceId]: {
+    deviceId: annaHandy.deviceId, publicKeyJwk: annaHandy.publicKeyJwk,
+    isMain: true, updatedAt: "2026-01-01T00:00:00.000Z", accountKeyCert: annaHandyCert,
+  },
+  [annaTablet.deviceId]: {
+    deviceId: annaTablet.deviceId, publicKeyJwk: annaTablet.publicKeyJwk,
+    isMain: false, updatedAt: "2026-01-01T00:00:00.000Z", accountKeyCert: annaTabletCert,
+  },
+}));
+
+// Mallorys Welt: eigenes Konto mit ZWEI Geräten, und sie hat Annas
+// Handy-Beglaubigung gesehen (die reist in jedem Beleg mit) — sie darf damit
+// trotzdem nichts anfangen. Das zweite Gerät braucht sie, um überhaupt einen in
+// sich GÜLTIGEN Beleg bauen zu können; nur so lässt sich messen, was die
+// Gruppen-Schranke beim Empfänger wirklich abwehrt.
+useWorld("mallory");
+installIdentity(worlds.mallory, malloryHandy, malloryAccount);
+const malloryHandyCert = await ensureAccountKeyCert({ allowTouch: false });
+worlds.mallory.delete("aregoland_account_key_cert");
+installIdentity(worlds.mallory, mallory, malloryAccount);
+const malloryCert = await ensureAccountKeyCert({ allowTouch: false });
+worlds.mallory.set("aregoland_account_devices", JSON.stringify({
+  [malloryHandy.deviceId]: {
+    deviceId: malloryHandy.deviceId, publicKeyJwk: malloryHandy.publicKeyJwk,
+    isMain: true, updatedAt: "2026-01-01T00:00:00.000Z", accountKeyCert: malloryHandyCert,
+  },
+  [mallory.deviceId]: {
+    deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk,
+    isMain: false, updatedAt: "2026-01-01T00:00:00.000Z", accountKeyCert: malloryCert,
+  },
+}));
+
+// Die Gruppe: bei allen dieselbe Mitglieder-Liste. Annas Eintrag ist ihr HANDY —
+// das Tablet steht nirgends drin, und genau daran scheiterte bisher alles.
+const GROUP = "group-1477test";
+const members = [
+  { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+  { deviceId: ben.deviceId, displayName: "Ben", role: "member" },
+  { deviceId: caro.deviceId, displayName: "Caro", role: "member" },
+];
+for (const w of ["annaTablet", "ben", "mallory"]) {
+  useWorld(w);
+  saveGroupMembers(GROUP, members);
+}
+// Ben hat KEINEN Kontakt-Eintrag für Anna — er kennt sie nur aus der Gruppe.
+useWorld("ben");
+installIdentity(worlds.ben, ben, await makeAccountKey());
+ok(localStorage.getItem("aregoland_contacts") === null, "Aufbau: Ben hat keinen Kontakt zu Anna (er kennt sie nur aus der Gruppe)");
+
+// ── 1. Der Angelpunkt: vorher nein, nachher ja ──────────────────────────────
+console.log("\n── 1. Der Angelpunkt (isSenderAccountProven) ─────────────────");
+
+useWorld("ben");
+clearProvenKinship();
+ok(
+  isSenderAccountProven(annaHandy.deviceId, annaTablet.deviceId) === false,
+  "OHNE Beleg: Bens Gerät erkennt Annas Tablet NICHT als Annas Konto — der Befund",
+);
+
+useWorld("annaTablet");
+resetGroupActorProofCacheForTests();
+const proof = await buildGroupActorProof(GROUP);
+ok(!!proof, "Annas Tablet baut den Beleg (Anker: ihr Handy-Eintrag im Spiegel)");
+ok(proof?.memberId === annaHandy.deviceId, "der Beleg zeigt auf GENAU den Eintrag, der bei Ben steht");
+
+useWorld("ben");
+await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP, [GROUP_ACTOR_FIELD]: proof }), annaTablet.deviceId);
+ok(isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Zwischenstand: die Zugehörigkeit ist eingetragen");
+ok(
+  isSenderAccountProven(annaHandy.deviceId, annaTablet.deviceId) === true,
+  "MIT Beleg: Annas Tablet gilt bei Ben als Annas Konto",
+);
+
+// Der Rollen-Ausdruck, mit dem der Gruppen-Handler arbeitet — hier gegen die
+// ECHTE Mitglieder-Liste und die ECHTE Bindung gemessen.
+const roleOf = (sender) => loadGroupMembers(GROUP).find(
+  (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
+)?.role;
+ok(roleOf(annaTablet.deviceId) === "owner", "Rollen-Suche: das Tablet findet Annas owner-Eintrag");
+ok(roleOf(mallory.deviceId) === undefined, "Rollen-Suche: eine Fremde findet nichts");
+
+// ── 1b. Die Gegenrichtung: eine BEHAUPTETE Liste reicht nicht mehr ───────────
+// Das ist die Entscheidung aus 1477e. Bis hierher beantwortete EINE Funktion
+// beide Fragen — „ist das dieselbe Person?" und „darf dieses Paket das?" — und
+// der Aufrufer konnte der Antwort nicht ansehen, worauf sie sich stützt.
+// Gemessen (1414bn): Ben trägt ANNAS Gerät in seine EIGENE Konto-Geräte-Liste,
+// unterschreibt sie ECHT mit seinem eigenen Schlüssel und ist danach bei Caro
+// konto-gebunden zu Anna. Das Hebel-2-Veto greift nicht — es verlangt, dass
+// Annas Gerät Caro selbst schon einmal eine Liste geschickt hat, und wer Anna
+// nur aus der Gruppe kennt, bekommt die nie.
+console.log("\n── 1b. Behauptete Liste (der Angriff aus 1414bn) ────────────");
+
+useWorld("caro");
+installIdentity(worlds.caro, caro, await makeAccountKey());
+saveGroupMembers(GROUP, members);
+clearProvenKinship();
+// Caro kennt BEN als Kontakt — und Bens geteilte Liste führt Annas Handy als
+// eines von Bens Geräten auf. Selbst-zertifiziert ist der Eintrag (die Kennung
+// IST der Fingerabdruck des Schlüssels), gelogen ist nur, wessen Gerät es ist.
+worlds.caro.set("aregoland_contact_device_rosters", JSON.stringify({
+  [ben.deviceId]: {
+    updatedAt: "2026-01-02T00:00:00.000Z",
+    devices: [
+      { deviceId: ben.deviceId, publicKeyJwk: ben.publicKeyJwk, isMain: true, updatedAt: "2026-01-02T00:00:00.000Z" },
+      { deviceId: annaHandy.deviceId, publicKeyJwk: annaHandy.publicKeyJwk, isMain: false, updatedAt: "2026-01-02T00:00:00.000Z" },
+    ],
+  },
+}));
+
+ok(
+  isSenderAccountBound(annaHandy.deviceId, ben.deviceId) === true,
+  "Gegenprobe: die behauptete Liste WIRKT weiter — der Index führt Anna und Ben zusammen",
+);
+ok(
+  isSenderAccountProven(annaHandy.deviceId, ben.deviceId) === false,
+  "die BERECHTIGUNG folgt ihr nicht mehr: behauptet ist nicht bewiesen (1477e)",
+);
+// Und das ist keine Formalie, sondern genau die Rolle, um die es geht.
+const caroRoleOf = (sender) => loadGroupMembers(GROUP).find(
+  (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
+)?.role;
+ok(caroRoleOf(ben.deviceId) === "member", "Ben bleibt bei Caro, was er ist: member");
+ok(
+  caroRoleOf(annaHandy.deviceId) === "owner",
+  "Gegenprobe: Annas ECHTER Eintrag ist unberührt — die Schranke trifft nur den Umweg",
+);
+// Dieselbe Liste, dieselben echten Prüf-Funktionen: Ben erbt Annas Rechte nicht.
+for (const [name, check] of [["Abstimmung", isPollSenderMember], ["Kosten", isCostSenderMember]]) {
+  ok(check(GROUP, ben.deviceId) === true, `${name}: Ben darf als er selbst (er IST Mitglied)`);
+}
+ok(
+  applyReceivedPinboardEntry(
+    { id: "pin-fake", groupId: GROUP, authorDeviceId: annaHandy.deviceId, authorName: "Anna",
+      text: "Ich bin Anna", order: 1, createdAt: "2026-01-02T00:00:00.000Z", updatedAt: "2026-01-02T00:00:00.000Z" },
+    ben.deviceId,
+  ) === false,
+  "Pinnwand: Ben kann mit der behaupteten Liste NICHT im Namen Annas schreiben",
+);
+
+// ── 2. Die echten Inhalts-Wege ───────────────────────────────────────────────
+console.log("\n── 2. Echte Prüf-Funktionen der Inhalts-Wege ─────────────────");
+
+useWorld("ben");
+clearProvenKinship();
+const contentChecks = [
+  ["Abstimmung", isPollSenderMember],
+  ["Wer-bringt-was", isBringSenderMember],
+  ["Kosten", isCostSenderMember],
+  ["Budget", isBudgetSenderMember],
+  ["Stundenplan", isTimetableSenderMember],
+];
+for (const [name, check] of contentChecks) {
+  ok(check(GROUP, annaTablet.deviceId) === false, `${name} ohne Beleg: abgewiesen (der Befund)`);
+}
+const pin = {
+  id: "pin1", groupId: GROUP, authorDeviceId: annaHandy.deviceId, authorName: "Anna",
+  text: "Hallo", order: 1, createdAt: "2026-01-02T00:00:00.000Z", updatedAt: "2026-01-02T00:00:00.000Z",
+};
+ok(applyReceivedPinboardEntry(pin, annaTablet.deviceId) === false, "Pinnwand ohne Beleg: abgewiesen (der Befund)");
+
+await absorbGroupActorProof(await (async () => {
+  useWorld("annaTablet");
+  const json = await groupPacketJson({ _t: "poll_post", poll: { groupId: GROUP } }, GROUP);
+  useWorld("ben");
+  return json;
+})(), annaTablet.deviceId);
+for (const [name, check] of contentChecks) {
+  ok(check(GROUP, annaTablet.deviceId) === true, `${name} mit Beleg: angenommen`);
+}
+ok(applyReceivedPinboardEntry(pin, annaTablet.deviceId) === true, "Pinnwand mit Beleg: angenommen");
+
+// ── 3. Der Stempel kommt wirklich ans Paket ─────────────────────────────────
+console.log("\n── 3. Der Weg über den Draht ────────────────────────────────");
+
+useWorld("annaTablet");
+const stamped = JSON.parse(await groupPacketJson({ _t: "group_event", groupId: GROUP, action: "member_removed" }, GROUP));
+ok(!!stamped[GROUP_ACTOR_FIELD], "ein Gruppen-Paket vom Zweitgerät trägt den Beleg");
+ok(stamped.action === "member_removed", "das Paket selbst bleibt unverändert");
+
+// Vom HANDY aus gibt es keinen Beleg — dort greift der geräte-genaue Vergleich
+// ohnehin, und es entsteht keine einzige überflüssige Unterschrift.
+installIdentity(worlds.annaTablet, annaHandy, annaAccount);
+resetGroupActorProofCacheForTests();
+const fromHandy = JSON.parse(await groupPacketJson({ _t: "group_event", groupId: GROUP }, GROUP));
+ok(!fromHandy[GROUP_ACTOR_FIELD], "vom Mitglieds-Gerät selbst: kein Beleg (kein unnötiges Signieren)");
+installIdentity(worlds.annaTablet, annaTablet, annaAccount);
+
+// Der Merker: bei gleicher Lage derselbe Beleg (sonst signierte jedes einzelne
+// Paket neu — Unterschriften sind zufallsbehaftet, gleiche Signatur heisst also
+// wirklich „aus dem Merker"). Nach einem Wechsel des Konto-Schlüssels aber NICHT
+// mehr derselbe: sonst ginge der Beleg weiter mit dem abgelösten Schlüssel hinaus.
+const cached1 = await buildGroupActorProof(GROUP);
+const cached2 = await buildGroupActorProof(GROUP);
+ok(!!cached1 && cached1.sig === cached2?.sig, "der Merker liefert bei gleicher Lage denselben Beleg");
+const otherAccount = await makeAccountKey();
+installIdentity(worlds.annaTablet, annaTablet, otherAccount);
+const afterKeySwap = await buildGroupActorProof(GROUP);
+ok(
+  afterKeySwap === null || afterKeySwap.sig !== cached1.sig,
+  "nach einem Wechsel des Konto-Schlüssels liefert der Merker nicht den alten Beleg",
+);
+installIdentity(worlds.annaTablet, annaTablet, annaAccount);
+resetGroupActorProofCacheForTests();
+
+// ── 4. Gegenproben — jede muss abprallen ────────────────────────────────────
+console.log("\n── 4. Gegenproben ───────────────────────────────────────────");
+
+useWorld("ben");
+clearProvenKinship();
+
+// (a) Mallory nimmt Annas ECHTEN Beleg und hängt ihn an ihr eigenes Paket.
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: proof }), mallory.deviceId);
+ok(
+  !isProvenKinship(annaHandy.deviceId, mallory.deviceId) && !isSenderAccountBound(annaHandy.deviceId, mallory.deviceId),
+  "weitergereichter Beleg in fremder Hand: prallt ab (der Handelnde kommt von der Leitung, nicht aus dem Paket)",
+);
+
+// (a2) Derselbe Beleg, aber mit einem SELBST BEHAUPTETEN Handelnden im Paket.
+//      Das ist der Schaden, den „der Handelnde kommt von der Leitung" verhindert:
+//      wer den Beleg der Gründerin abfängt und sich selbst hineinschreibt, wäre
+//      sonst die Gründerin (**S17** — genau der Fehler aus 1414ay).
+clearProvenKinship();
+await absorbGroupActorProof(
+  JSON.stringify({ [GROUP_ACTOR_FIELD]: { ...proof, actor: annaTablet.deviceId } }),
+  mallory.deviceId,
+);
+ok(
+  !isSenderAccountBound(annaHandy.deviceId, mallory.deviceId),
+  "Beleg mit selbst behauptetem Handelnden: prallt ab (Mallory wird nicht zur Gründerin)",
+);
+
+// (b) Mallory beglaubigt Annas Konto-Schlüssel mit ihrem EIGENEN Geräte-Schlüssel.
+useWorld("mallory");
+const forgedForAnna = {
+  ...proof, memberId: mallory.deviceId, identityPublicKeyJwk: mallory.publicKeyJwk, accountKeyCert: malloryCert,
+};
+useWorld("ben");
+ok(
+  !(await verifyGroupActorProof(forgedForAnna, annaTablet.deviceId)),
+  "fremde Beglaubigung über Annas Konto-Schlüssel: prallt ab",
+);
+
+// (c) Mallory baut einen vollständig EIGENEN, in sich gültigen Beleg — auf ihr
+//     eigenes Handy, das in IHREM Spiegel der Gruppe steht, bei Ben aber nicht.
+//     Krypto einwandfrei, Aussage wahr, und trotzdem nichts, was Ben angeht: die
+//     Gruppen-Schranke hält es fern (**P9**).
+useWorld("mallory");
+saveGroupMembers(GROUP, [...members, { deviceId: malloryHandy.deviceId, displayName: "Mallory", role: "member" }]);
+const malloryProof = await buildGroupActorProof(GROUP);
+ok(malloryProof?.memberId === malloryHandy.deviceId, "Aufbau: Mallory baut einen in sich gültigen Beleg auf ihr eigenes Handy");
+useWorld("ben");
+clearProvenKinship();
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: malloryProof }), mallory.deviceId);
+ok(
+  !isProvenKinship(malloryHandy.deviceId, mallory.deviceId),
+  "gültiger Beleg über einen Eintrag, den meine Gruppe nicht kennt: bleibt draußen",
+);
+// Und Annas Eintrag kann sie damit erst recht nicht besetzen.
+useWorld("mallory");
+const malloryOnAnna = await buildGroupActorProof(GROUP);
+ok(malloryOnAnna?.memberId !== annaHandy.deviceId, "Mallory kann für Annas Eintrag keinen Beleg bauen (sie hat Annas Konto-Schlüssel nicht)");
+
+// (d) Ein Beleg für eine ANDERE Gruppe.
+useWorld("ben");
+clearProvenKinship();
+const otherGroup = { ...proof, groupId: "group-anders" };
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: otherGroup }), annaTablet.deviceId);
+ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Beleg auf eine andere Gruppe umgebogen: prallt ab");
+
+// (e) Ein Beleg auf einen Eintrag, der in meiner Gruppe gar nicht steht.
+clearProvenKinship();
+const notAMember = { ...proof, memberId: mallory.deviceId };
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: notAMember }), annaTablet.deviceId);
+ok(!isProvenKinship(mallory.deviceId, annaTablet.deviceId), "Beleg auf einen Nicht-Mitglieds-Eintrag: prallt ab");
+
+// (f) Verbogene Unterschrift.
+clearProvenKinship();
+const brokenSig = { ...proof, sig: proof.sig.slice(0, -4) + "AAAA" };
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: brokenSig }), annaTablet.deviceId);
+ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "verbogene Konto-Unterschrift: prallt ab");
+
+// (g) Ein Paket ganz ohne Beleg ändert nichts (Bestands-Fassungen, S15).
+clearProvenKinship();
+await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP }), annaTablet.deviceId);
+ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Paket ohne Beleg: keine Wirkung, kein Fehler");
+
+// ── 5. Quelltext-Riegel ─────────────────────────────────────────────────────
+// Was sich nicht importieren lässt, wird hier festgehalten. Diese Zeilen sind
+// KEINE Nachbildung des Verhaltens — sie halten fest, dass die echten Stellen
+// weiter über den oben GEMESSENEN Angelpunkt gehen bzw. den Stempel setzen.
+console.log("\n── 5. Quelltext-Riegel ──────────────────────────────────────");
+
+const handlers = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+const manager = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
+
+// Gegenprobe auf das Suchen selbst: ein Muster, das sicher trifft. Ohne sie
+// hieße „nicht gefunden" womöglich nur „Muster passt nicht mehr".
+ok(handlers.includes("manager.onGroupEvent("), "Gegenprobe: der Gruppen-Handler ist auffindbar");
+ok(manager.includes("async sendGroupEvent("), "Gegenprobe: die Sende-Wege sind auffindbar");
+
+ok(
+  handlers.includes("(m) => m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId),"),
+  "Rollen-Suche im Gruppen-Handler geht weiter über isSenderAccountProven",
+);
+ok(
+  handlers.includes("(m) => m.deviceId === evt.memberDeviceId || isSenderAccountProven(m.deviceId, evt.memberDeviceId!),"),
+  "Austritt (`left`) geht weiter über isSenderAccountProven — eigener Riegel, eigene Zeile",
+);
+ok(
+  handlers.includes("isSenderAccountProven(m.deviceId, evt.senderDeviceId))") &&
+  handlers.includes("m.role === 'owner'"),
+  "group_announce prüft den Gründer konto-gebunden (Bootstrap alter Gruppen vom Zweitgerät)",
+);
+ok(
+  manager.includes("await absorbGroupActorProof(text, this.peerForRoom(c.roomId));"),
+  "der Beleg wird im Empfangs-Weg AUFGENOMMEN (eine Stelle für alle Gruppen-Wege)",
+);
+// Und zwar NACH dem Entschlüsseln und VOR der ersten Zustellung — sonst urteilte
+// ein Handler, bevor der Beleg da ist, und der Fehler hinge an der Laufzeit.
+//
+// Die drei Stellen werden EINZELN auf „gefunden" geprüft, bevor ihre Reihenfolge
+// verglichen wird: `indexOf` liefert für eine fehlende Zeichenkette -1, und -1
+// ist kleiner als alles. Ohne diese Zeilen bliebe der Vergleich grün, gerade
+// wenn die Aufnahme ganz verschwindet (1375: ein Nicht-Treffer ist keine Messung).
+const iDecrypt = manager.indexOf("await this.decryptForConn(c, data);");
+const iAbsorb = manager.indexOf("await absorbGroupActorProof(");
+const iFirstDispatch = manager.indexOf("if (msg.t === 'id') {");
+ok(iDecrypt >= 0 && iAbsorb >= 0 && iFirstDispatch >= 0, "Gegenprobe: alle drei Stellen im Empfangs-Weg gefunden");
+ok(
+  iAbsorb > iDecrypt && iAbsorb < iFirstDispatch,
+  "die Aufnahme steht NACH dem Entschlüsseln und VOR der ersten Zustellung",
+);
+
+// Kein Gruppen-Sendeweg ohne Stempel. Fügt jemand einen neuen hinzu und vergisst
+// ihn, wird diese Zeile rot statt still still zu bleiben.
+const groupSendTypes = [
+  "group_event", "group_areas", "pinboard_post", "bring_list_post", "poll_post",
+  "timetable_plan", "cost_item", "budget_item", "moment_start", "moment_revoke",
+  "moment_react", "moment_comment",
+];
+for (const t of groupSendTypes) {
+  const plain = new RegExp("JSON\\.stringify\\((?:msg|start)\\), '" + t + "'");
+  ok(!plain.test(manager), `Sendeweg '${t}' geht nicht mehr ungestempelt hinaus`);
+}
+ok(
+  (manager.match(/groupPacketJson\(/g) ?? []).length >= 14,
+  "alle Gruppen-Sendewege (inkl. group_msg und group_file_start) stempeln",
+);
+
+// ── 6. Kein Gruppen-Weg fällt auf die Behauptung zurück ─────────────────────
+// Der eigentliche Riegel der Entscheidung 1477e. Oben ist GEMESSEN, dass die
+// beiden Funktionen verschieden antworten; hier steht, dass die Gruppen-Wege die
+// richtige nehmen. Beides zusammen — ohne die Messung wäre das hier eine
+// Namens-Prüfung, ohne diese Zeilen hätte die Messung keinen Halt: die nächste
+// Prüfstelle, die jemand anlegt, greift sonst zur bequemen Fassung, und niemand
+// sieht es. Die Datei-Liste ist die Fläche, die der Tester in 1477c gezählt hat.
+console.log("\n── 6. Kein Gruppen-Weg nimmt die behauptbare Fassung ────────");
+
+const groupModules = [
+  "src/app/lib/poll.ts", "src/app/lib/bring-list.ts", "src/app/lib/cost-split.ts",
+  "src/app/lib/group-budget.ts", "src/app/lib/group-timetable.ts",
+  "src/app/lib/pinboard.ts", "src/app/lib/moments.ts",
+];
+for (const f of groupModules) {
+  const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  // Gegenprobe zuerst: die Datei muss überhaupt eine Bindungs-Prüfung enthalten.
+  // Sonst hieße „kein Treffer" nur, dass der Pfad falsch ist (1375).
+  ok(src.includes("isSenderAccountProven"), `Gegenprobe: ${f} prüft überhaupt die Absender-Bindung`);
+  ok(!src.includes("isSenderAccountBound"), `${f} nimmt NICHT die behauptbare Fassung`);
+}
+
+// Der Personen-Index selbst: die Berechtigung geht durch den Beweis-Modus, und
+// die behauptbare Quelle ist dort wirklich abgeschaltet.
+const identitySrc = readFileSync(new URL("../src/app/lib/person-identity.ts", import.meta.url), "utf8");
+ok(
+  identitySrc.includes("const rosters = provenOnly ? [] : getAllContactRosters();"),
+  "Beweis-Modus lässt die Kontakt-Listen (die einzige behauptbare Quelle) draußen",
+);
+const invitesSrc = readFileSync(new URL("../src/app/lib/task-invitations.ts", import.meta.url), "utf8");
+ok(
+  invitesSrc.includes("buildPersonIndex({ provenOnly: true })"),
+  "isSenderAccountProven fragt den Index im Beweis-Modus",
+);
+
+// ── 7. Was der Schnitt die Umbenennung kostet (1477f) ───────────────────────
+// Der CEO hat verlangt, dass das nicht still passiert. Also gemessen statt
+// behauptet: der Rollen-Ausdruck IST das Tor, durch das `renamed` geht
+// (`senderPrivileged` im Handler), und hier steht, wann es aufgeht.
+console.log("\n── 7. Umbenennung vom Zweitgerät (1477f) ────────────────────");
+
+useWorld("ben");
+clearProvenKinship();
+const renameAllowed = (sender) => loadGroupMembers(GROUP).find(
+  (m) => m.deviceId === sender || isSenderAccountProven(m.deviceId, sender),
+)?.role === "owner";
+
+ok(renameAllowed(annaTablet.deviceId) === false, "ohne Beleg (App-Fassung vor 1477): die Umbenennung fällt durch — die benannte Restfläche");
+useWorld("annaTablet");
+const renamePacket = await groupPacketJson({ _t: "group_event", action: "renamed", groupId: GROUP }, GROUP);
+useWorld("ben");
+await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
+ok(renameAllowed(annaTablet.deviceId) === true, "mit Beleg: die Umbenennung kommt an — der Schnitt kostet sie NICHT");
+ok(renameAllowed(ben.deviceId) === false, "Gegenprobe: ein einfaches Mitglied benennt weiterhin nicht um");
+
+// ── Ergebnis ─────────────────────────────────────────────────────────────────
+console.log(failed === 0 ? "\nAlle Prüfungen grün." : `\n${failed} Prüfung(en) rot.`);
+process.exit(failed === 0 ? 0 : 1);

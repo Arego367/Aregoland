@@ -8,7 +8,7 @@
  * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
  * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
  */
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
@@ -125,9 +125,9 @@ export function removeOwnPinboardEntry(id: string): PinboardEntry | null {
  */
 export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPeerId: string): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
-  if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
   const isMember = loadGroupMembers(incoming.groupId).some(
-    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountBound(m.deviceId, incoming.authorDeviceId),
+    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountProven(m.deviceId, incoming.authorDeviceId),
   );
   if (!isMember) return false;
   const all = readAll();
