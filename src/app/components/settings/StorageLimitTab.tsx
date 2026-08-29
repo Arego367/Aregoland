@@ -16,7 +16,7 @@ import {
   measureKeyStore,
   type StorageLimit,
 } from "@/app/lib/storage-limit";
-import { subscribeLocalWrite } from "@/app/lib/local-store";
+import { subscribeLocalStore, subscribeLocalWrite } from "@/app/lib/local-store";
 import { refreshStorageEstimate } from "@/app/lib/storage-persist";
 
 /**
@@ -54,26 +54,46 @@ export function StorageLimitSettingsSections({
   // Auf Limit-Änderungen (auch aus einem anderen Screen) hören.
   useEffect(() => subscribeStorageLimit(recompute), [recompute]);
 
-  // Beim Öffnen die Belegung frisch ziehen, dann neu rechnen.
+  // Beim Öffnen die Belegung frisch ziehen, dann neu rechnen — und erneut, wenn
+  // sich der Schlüssel-Speicher ändert. Der Umzug (1461) räumt genau dort aus
+  // und legt die Bytes in den Medien-Speicher: BEIDE Zahlen dieser Karte
+  // bewegen sich dabei, und die obere sähe sonst zu, wie die untere schrumpft.
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    void refreshStorageEstimate().then(() => {
-      if (!cancelled) setPressure(computeStoragePressure());
-    });
+    const pull = () => {
+      void refreshStorageEstimate().then(() => {
+        if (!cancelled) setPressure(computeStoragePressure());
+      });
+    };
+    pull();
+    const off = subscribeLocalStore(pull);
     return () => {
       cancelled = true;
+      off();
     };
   }, [isOpen]);
 
   // Den Schlüssel-Speicher abzählen, solange die Karte offen ist — und erneut,
-  // sobald ein Schreibvorgang abgelehnt oder wieder angenommen wurde. Sonst
-  // stünde hier eine Zahl von vorhin, während der Mensch nebenan aufräumt.
+  // sobald sich dort etwas ändert. Sonst stünde hier eine Zahl von vorhin,
+  // während der Mensch nebenan aufräumt.
+  //
+  // ZWEI Ereignisse, weil diese Karte zwei Dinge zeigt (1483): WIE VIEL dort
+  // liegt (ändert sich bei jeder Ablage — `subscribeLocalStore`) und OB es
+  // gerade voll ist (`keyStore.full`; ändert sich, ohne dass der Inhalt wächst
+  // — `subscribeLocalWrite`). Bis 1483 hing hier nur das zweite, und darum
+  // stand nach dem Momente-Umzug weiter „4.9 MB" da, obwohl nur noch 22.2 KB
+  // lagen: abgelehnt worden war ja nichts (**A17**).
   useEffect(() => {
     if (!isOpen) { setKeyStore(null); return; }
     const read = () => setKeyStore(measureKeyStore());
     read();
-    return subscribeLocalWrite(read);
+    const offWrite = subscribeLocalWrite(read);
+    const offStore = subscribeLocalStore(read);
+    return () => {
+      offWrite();
+      offStore();
+    };
   }, [isOpen]);
 
   const handleLimitChange = useCallback((gb: number | null) => {

@@ -6132,6 +6132,57 @@ PLAYWRIGHT_TESTS=(
   #       den ersten Test; Erledigtes wird nicht von der Platte genommen faellt
   #       die Gegenprobe.
   tests/shelf-restart.spec.ts
+  # SPEICHER-KARTE, DIE MITGEHT (1483): Was die Speicher-Karte an Belegung
+  #       zeigt, ist der Stand von JETZT — nicht der vom Aufklappen.
+  #
+  #       Anlass (im echten Chromium gemessen, 1483): Geraet voll mit alten
+  #       Momenten, 5.141.497 Zeichen im Schluessel-Speicher. Die Karte sagte
+  #       beim Aufklappen richtig "Kleindaten: 4.9 MB belegt". Dann lief im
+  #       Hintergrund der Momente-Umzug (1461), danach lagen dort noch 22.753
+  #       Zeichen — und die Karte sagte weiter "4.9 MB". Erst Zuklappen und
+  #       wieder Aufklappen zeigte die Wahrheit. Ursache war kein Rechenfehler,
+  #       sondern das falsche Ereignis: die Karte hing an `subscribeLocalWrite`,
+  #       und das meldet nur, ob der Speicher gerade ABLEHNT oder wieder
+  #       annimmt. Wird er bloss kleiner, erfuhr sie nichts. Der Mensch, der
+  #       diese Karte aufmacht, ist der mit dem vollen Geraet (**A17**).
+  #
+  #       Warum das ins Netz gehoert und warum im Browser: Der Fehler lebt
+  #       ganz in der Kopplung Speicher-Schicht -> Ereignis -> Abo -> Neu-
+  #       zeichnen; in Node faende davon nichts statt, und ein Nachbau zeigte
+  #       nur, dass der Nachbau tut was ich erwarte. Er ist zudem genau die
+  #       "leise kaputt"-Art: im Alltag der Entwicklung ist kein Geraet voll,
+  #       also faellt eine eingefrorene Zahl niemandem auf. Gemessen wird am
+  #       ECHTEN Schluessel-Speicher (wirklich ablegen, wirklich wegnehmen) und
+  #       die Karte wird dabei NIE zugeklappt — Zuklappen zaehlt seit jeher
+  #       richtig ab, ein Lauf der das nutzt waere auch gegen den kaputten
+  #       Stand gruen. Nur der Dev-Server, keine Gegenstelle: 1 Test, ~5 s.
+  #
+  #       Drei Richtungen plus ein Waechter, alle vier noetig:
+  #       KLEINER (der gemeldete Fall) · GROESSER IM SCHUB (fuenf Ablagen in
+  #       EINEM Durchgang: die Meldung wird zusammengefasst, damit die volle
+  #       Zaehlung nicht Dutzende Male laeuft — sie muss trotzdem den Stand nach
+  #       der LETZTEN tragen) · die alte Zahl darf danach NICHT mehr dastehen ·
+  #       und der Waechter `abgelehnt` MUSS false sein: waere unterwegs ein
+  #       Schreibvorgang gescheitert, haette das alte Ablehnungs-Ereignis
+  #       gefeuert und die Karte waere auch ohne die Reparatur mitgegangen —
+  #       der Lauf waere gruen und haette nichts gemessen.
+  #
+  #       KEINE feste Wartezeit: der Lauf wartet auf RUHE und nimmt Anzeige und
+  #       Wahrheit als EIN Paar aus derselben Messung. Ohne das verglich er eine
+  #       richtige Anzeige gegen eine Wahrheit von einem Augenblick spaeter (die
+  #       laufende App legt im Hintergrund weiter Schluessel ab) und meldete
+  #       einen Fehler, den es nicht gibt — beim ersten Bau genau so passiert.
+  #
+  #       Gemessen vor dem Eintragen (nicht geschaetzt): 20 Laeufe unbelastet
+  #       -> 20x gruen, 0x falsch-rot, langsamster Lauf 6600 ms; dazu 12 Laeufe
+  #       unter Last (load average 12 bis 15 auf 8 Kernen, CI=1, Retries
+  #       ausgeschaltet) -> ebenfalls alle gruen, langsamster 7800 ms.
+  #       Gegen vier kaputte Staende (jeder vorher im Baum belegt, danach
+  #       zurueckgedreht) -> rot bei allen vieren: Karte hoert wieder nur aufs
+  #       Ablehnungs-Ereignis (= Stand vor 1483); `writeLocal` meldet die
+  #       Inhalts-Aenderung nicht; `dropLocal` meldet sie nicht; und das
+  #       Zusammenfassen feuert nur einmal und verschluckt danach alles.
+  tests/speicher-karte-frisch.spec.ts
 )
 
 echo

@@ -53,6 +53,28 @@
 export const LOCAL_WRITE_EVENT = "aregoland-local-write-changed";
 
 /**
+ * Im Schlüssel-Speicher liegt jetzt etwas anderes als eben (1483).
+ *
+ * **Das ist ein ANDERES Ereignis als {@link LOCAL_WRITE_EVENT}, und der
+ * Unterschied ist der ganze Punkt.** Jenes meldet einen ZUSTAND — wird gerade
+ * abgelehnt oder wieder angenommen. Es schweigt bei einem ganz normalen
+ * gelungenen Schreibvorgang, und genau das ist dort richtig: die Status-Karte
+ * am vollen Speicher (`0 App Modul.md` 0.1.13) steht an zwölf Stellen der App
+ * und soll nicht bei jeder Ablage neu rechnen. Wer aber wissen will, wie VIEL
+ * dort liegt, braucht das Gegenteil: jede Änderung am Inhalt, auch die
+ * unauffällige.
+ *
+ * Anlass (1483, im echten Chromium gemessen): Die Speicher-Karte zählte beim
+ * Aufklappen einmal ab und hing danach am Ablehnungs-Ereignis. Lief im
+ * Hintergrund der Momente-Umzug (1461) — 5.141.497 Zeichen raus, 22.753
+ * blieben —, sagte sie weiter „4.9 MB belegt", obwohl der Platz längst frei
+ * war. Nichts war abgelehnt worden, also erfuhr sie nichts. Der Mensch, der
+ * diese Karte aufmacht, ist der mit dem vollen Gerät; ihm eine Zahl von vorhin
+ * zu zeigen, ist plausibel danebenliegen (**A17**).
+ */
+export const LOCAL_STORE_EVENT = "aregoland-local-store-changed";
+
+/**
  * Warum nichts geschrieben wurde.
  *
  * * `full` — das Kontingent ist erschöpft (`QuotaExceededError`). Der Mensch
@@ -121,6 +143,44 @@ function shelfChars(): number {
 function emit(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(LOCAL_WRITE_EVENT)); } catch { /* kein window (Test/SSR) */ }
+}
+
+/** Läuft schon eine Meldung für diesen Durchgang? Dann keine zweite. */
+let storeChangeAngemeldet = false;
+
+/**
+ * Melden, dass im Schlüssel-Speicher jetzt etwas anderes liegt — höchstens
+ * EINMAL je Durchgang.
+ *
+ * **Warum das Zusammenfassen hierher gehört und nicht zum Zuhörer.** Wer dieses
+ * Ereignis hört, will wissen, wie viel dort liegt — und das lässt sich nur
+ * beantworten, indem man ALLE Schlüssel abläuft und jeden Wert liest
+ * ({@link measureLocalStore}). Auf einem vollen Gerät ist das die teuerste
+ * Lesung der App. Geschrieben wird aber schubweise: ein Verteiler-Lauf legt
+ * Dutzende Schlüssel hintereinander ab, `writeLocalList` läuft in Schleifen.
+ * Ein Ereignis je Ablage hieße Dutzende volle Durchläufe — die App würde beim
+ * Zusehen hakelig (**P10**).
+ *
+ * Ein „bitte selbst drosseln" an den nächsten Zuhörer wäre ein Schalter und
+ * kein Schutz (**S12**), und dieselbe Datei macht diese Unterscheidung schon
+ * für den ehrlichen Rückgabewert. Also fasst die Quelle zusammen: alles, was in
+ * EINEM Durchgang geschrieben wird, ergibt eine Meldung. Ein Mikrotask, kein
+ * Zeitgeber — der Zuhörer erfährt es noch im selben Zug, nur eben einmal, und
+ * ein Prüflauf muss auf keine Uhr warten.
+ */
+function emitStoreChange(): void {
+  if (typeof window === "undefined") return;
+  if (storeChangeAngemeldet) return;
+  storeChangeAngemeldet = true;
+  queueMicrotask(() => {
+    // Die Anmeldung fällt VOR dem Melden, nicht danach — sonst verschluckte
+    // dieser Durchgang jede Ablage, die ein Zuhörer währenddessen auslöst.
+    // Und andersherum kann kein Zuhörer einen halben Stand sehen: dieser
+    // Mikrotask läuft erst, wenn `writeLocal`/`dropLocal` ganz durch sind
+    // (Merker, Brett, Nachzügler), nie mittendrin.
+    storeChangeAngemeldet = false;
+    try { window.dispatchEvent(new Event(LOCAL_STORE_EVENT)); } catch { /* kein window (Test/SSR) */ }
+  });
 }
 
 /**
@@ -209,6 +269,9 @@ export function writeLocal(key: string, value: string): boolean {
   const vorherigeLaenge = failing.size > 0 ? currentLength(key) : NICHT_ERMITTELT;
   try {
     localStorage.setItem(key, value);
+    // Es liegt jetzt etwas anderes da — wer die Belegung anzeigt, muss das
+    // erfahren, auch wenn nichts abgelehnt wurde (1483).
+    emitStoreChange();
     if (shelf.delete(key)) forgetShelf(key);
     // Der eigene Schlüssel ist direkt bewiesen: DIESER Schreibvorgang ging ja
     // durch. Für alle anderen Merker zählt nur, wie viel Platz dieser Erfolg
@@ -254,6 +317,10 @@ function retryShelf(): boolean {
   for (const [key, value] of [...shelf]) {
     try {
       localStorage.setItem(key, value);
+      // Ein Nachzügler ist untergekommen — auch das ändert die Belegung, und
+      // zwar OHNE dass ein Merker fallen muss (der Rückgabewert unten meldet
+      // nur Letzteres). Darum hier und nicht beim Aufrufer (1483).
+      emitStoreChange();
       shelf.delete(key);
       forgetShelf(key);
       if (failing.delete(key)) changed = true;
@@ -329,7 +396,14 @@ export function readLocalList<T>(key: string): T[] {
  * gleich mit auf.
  */
 export function dropLocal(key: string): void {
-  try { localStorage.removeItem(key); } catch { /* Speicher gesperrt */ }
+  try {
+    // Ob wirklich etwas wegging, sagt die Anzahl der Schlüssel — das ist die
+    // einzige Auskunft, die nichts kostet. Ein `getItem` zum Nachsehen kopierte
+    // den ganzen Wert, und das ausgerechnet bei den grossen Töpfen (1483).
+    const vorher = localStorage.length;
+    localStorage.removeItem(key);
+    if (localStorage.length !== vorher) emitStoreChange();
+  } catch { /* Speicher gesperrt */ }
   if (shelf.delete(key)) forgetShelf(key);
   let changed = failing.delete(key);
   // Wegnehmen schafft Platz — der beste Moment für die Nachzügler.
@@ -356,6 +430,21 @@ export function localWriteFailure(...keysOrPrefixes: string[]): LocalWriteFailur
 export function subscribeLocalWrite(fn: () => void): () => void {
   window.addEventListener(LOCAL_WRITE_EVENT, fn);
   return () => window.removeEventListener(LOCAL_WRITE_EVENT, fn);
+}
+
+/**
+ * Auf Änderungen am INHALT hören — für jeden, der zeigt, wie viel dort liegt
+ * ({@link LOCAL_STORE_EVENT}, 1483). Zusammengefasst auf eine Meldung je
+ * Durchgang; wer hier zuhört, muss nicht selbst drosseln.
+ *
+ * Nicht zu verwechseln mit {@link subscribeLocalWrite}: Wer den ZUSTAND
+ * anzeigt („kommt gerade nichts an"), hört dort; wer die MENGE anzeigt, hier.
+ * Wessen Anzeige von beidem abhängt — die Speicher-Karte zeigt die Belegung
+ * UND ob es gerade voll ist —, hört auf beide.
+ */
+export function subscribeLocalStore(fn: () => void): () => void {
+  window.addEventListener(LOCAL_STORE_EVENT, fn);
+  return () => window.removeEventListener(LOCAL_STORE_EVENT, fn);
 }
 
 // ── Das Nachhol-Brett über den Neustart (1445t) ─────────────────────────────
