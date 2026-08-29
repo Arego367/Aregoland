@@ -73,6 +73,14 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
+// Medien-Speicher (1461) — ohne ihn prueft die Datei den Rueckfall-Zweig
+// (Bytes bleiben am Eintrag) statt des echten Wegs.
+const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
+const idb = makeIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
+/** Die Bytes, wie sie im Medien-Speicher liegen. */
+const mediaBytes = (id) => idb.stores.get("media")?.get(id)?.dataUrl ?? null;
+
 store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", displayName: "Ich" }));
 
 const {
@@ -92,7 +100,7 @@ const t = (tage, stunden = 10) => new Date(ANKER + tage * 86_400_000 + stunden *
 /** Ein Foto in der Groessenordnung, die 1381a gemessen hat (~155 KB Zeichen). */
 const FOTO = "data:image/jpeg;base64," + "A".repeat(4000);
 
-const post = (text, extra = {}) => addOwnMoment({
+const post = async (text, extra = {}) => addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text,
   recipients: [{ deviceId: "MIA", name: "Mia" }], ...extra,
 });
@@ -105,11 +113,11 @@ initMomentSync();
 
 // ── 1) Gegenprobe: mit Platz laeuft alles wie immer ─────────────────────────
 console.log("── 1) Mit Platz (Gegenprobe) ──");
-const heil = post("geht", { photo: FOTO });
+const heil = await post("geht", { photo: FOTO });
 ok("done" in heil, "mit Platz: der Moment wird abgelegt");
 ok(loadMoments().some((m) => m.id === heil.done?.id), "… und liegt im Speicher");
 ok(momentsStorageFailure() === null, "… kein Speicher-Zustand gemeldet");
-ok(applyReceivedMoment(fremd("m-heil"), "MIA") === true, "mit Platz: fremder Moment wird angenommen");
+ok(await applyReceivedMoment(fremd("m-heil"), "MIA") === true, "mit Platz: fremder Moment wird angenommen");
 ok(addMomentPending("room-1", { kind: "post", momentId: "m-heil", moment: fremd("m-heil") }) === true,
    "mit Platz: das Paket wartet in der Outbox");
 
@@ -118,7 +126,7 @@ console.log("── 2) Speicher voll ──");
 const seqVorPost = exportChangesSince(null).maxSeq;
 deckel = belegt();   // ab hier passt nichts Groesseres mehr hinein — genau der
                      // Zustand, in dem ein Handy nach ~30 Fotos steckt (1381a).
-const voll = post("passt nicht", { photo: FOTO });
+const voll = await post("passt nicht", { photo: FOTO });
 ok("blocked" in voll && voll.blocked === "storage",
    "addOwnMoment sagt WARUM nichts passiert ist (storage), statt still einen Moment zu behaupten");
 ok(momentsStorageFailure() === "full", "der Zustand ist abfragbar — die Status-Karte haengt daran");
@@ -132,7 +140,7 @@ ok(!delta.some((c) => c.op === "remove"),
    "… und erst recht keine Loesch-Anweisung fuer einen Moment, den es nie gab");
 
 // ── 3) Empfang: keine Meldung fuer etwas, das nicht liegt ──────────────────
-const angenommen = applyReceivedMoment(fremd("m-voll", { photo: FOTO }), "MIA");
+const angenommen = await applyReceivedMoment(fremd("m-voll", { photo: FOTO }), "MIA");
 ok(angenommen === false,
    "applyReceivedMoment meldet false — an dieses `true` haengt die Meldung 'Neuer Moment'");
 ok(!loadMoments().some((m) => m.id === "m-voll"), "… und der Moment liegt tatsaechlich nicht");
@@ -163,7 +171,7 @@ ok(momentsStorageFailure() === "full", "… auch die Outbox hebt den Zustand (di
 // ── 6) Vorbei ist vorbei: der Zustand klebt nicht ──────────────────────────
 console.log("── 3) Wieder Platz ──");
 deckel = Infinity;
-const wieder = post("geht wieder");
+const wieder = await post("geht wieder");
 ok("done" in wieder, "mit wieder freiem Platz laeuft der Post durch");
 ok(momentsStorageFailure() === null,
    "… und der Speicher-Zustand ist von selbst weg — die Status-Karte verschwindet, statt zu kleben");

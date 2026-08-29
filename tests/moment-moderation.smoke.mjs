@@ -43,6 +43,14 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
+// Medien-Speicher (1461) — ohne ihn prueft die Datei den Rueckfall-Zweig
+// (Bytes bleiben am Eintrag) statt des echten Wegs.
+const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
+const idb = makeIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
+/** Die Bytes, wie sie im Medien-Speicher liegen. */
+const mediaBytes = (id) => idb.stores.get("media")?.get(id)?.dataUrl ?? null;
+
 const {
   applyRemoteMomentRevoke,
   applySyncedMoment,
@@ -220,32 +228,32 @@ ok(loadMoments().length === 1, "… der Moment bleibt");
 // Wer beglaubigt, beglaubigt sich nicht selbst.
 store.clear(); alsIch(); spiegel(GRUPPE);
 // 1381: `.done` — der Rueckgabewert traegt jetzt Ergebnis ODER Grund.
-const eigener = addOwnMoment({
+const eigener = (await addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
-}).done;
+})).done;
 ok(eigener.groupIdVetted === true, "mein EIGENER Post ist beglaubigt — die Gruppe habe ich selbst gewählt");
 // Der Post trägt die Moderations-Liste MIT hinaus — ohne sie käme beim Empfänger
 // ein Moment an, den niemand entfernen darf, und die Funktion wäre still tot.
-const eigenerMitListe = addOwnMoment({
+const eigenerMitListe = (await addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
   moderators: loadGroupMembersFuerTest("group-ab"),
-}).done;
+})).done;
 ok(JSON.stringify(eigenerMitListe.moderators) === JSON.stringify(["GRUENDER"]),
    "… und trägt die Moderations-Liste des Autors mit hinaus");
 ok(loadMoments().find((m) => m.id === eigenerMitListe.id)?.moderators?.length === 1,
    "… sie liegt auch im Speicher");
 
 store.clear(); alsIch(); spiegel(GRUPPE);
-applyReceivedMoment(momentVon("MITGLIED", { id: "m-v1", groupIdVetted: undefined }), "MITGLIED");
+await applyReceivedMoment(momentVon("MITGLIED", { id: "m-v1", groupIdVetted: undefined }), "MITGLIED");
 ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
    "Empfang beglaubigt, wenn der Autor in MEINEM Spiegel Mitglied dieser Gruppe ist");
 
 store.clear(); alsIch(); spiegel(GRUPPE);
 // Der Absender behauptet die Beglaubigung selbst — sie wird weggeworfen und neu
 // vergeben. Hier ist der Autor kein Mitglied, also fällt die Kennung ganz weg.
-applyReceivedMoment(momentVon("FREMD", { id: "m-v2", groupIdVetted: true }), "FREMD");
+await applyReceivedMoment(momentVon("FREMD", { id: "m-v2", groupIdVetted: true }), "FREMD");
 const behauptet = loadMoments()[0];
 ok(!behauptet.groupId && !behauptet.groupIdVetted,
    "eine im Paket BEHAUPTETE Beglaubigung wird weggeworfen (sonst schriebe der Absender sie sich selbst)");
@@ -274,7 +282,7 @@ const bobsMoment = {
   moderators: ["CHEFIN"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
 };
-ok(applyReceivedMoment(bobsMoment, "BOB") === true, "Bobs Moment kommt bei Alice an");
+ok(await applyReceivedMoment(bobsMoment, "BOB") === true, "Bobs Moment kommt bei Alice an");
 ok(!loadMoments()[0].groupId, "… die Kennung wird abgenommen, Alice kennt group-echt noch nicht (1076, gewollt)");
 const mallorysPaket = { _t: "moment_revoke", momentId: "moment-bob", authorDeviceId: "BOB", deletedAt: t(1), removedBy: { name: "Mallory" } };
 ok(applyRemoteMomentRevoke(mallorysPaket, "MALLORY") === false, "Mallorys Paket wird abgewiesen — noch ohne Kennung");
@@ -301,7 +309,7 @@ spiegel({
     { deviceId: "ALICE", displayName: "Alice", role: "member" },
   ],
 });
-applyReceivedMoment(bobsMoment, "BOB");
+await applyReceivedMoment(bobsMoment, "BOB");
 ok(moderationGroupIdOf(loadMoments()[0]) === "group-echt", "Gegenprobe: die geprüfte Kennung begründet sehr wohl Autorität");
 ok(applyRemoteMomentRevoke({ ...mallorysPaket, removedBy: { name: "Chefin" } }, "CHEFIN") === true,
    "… und die ECHTE Gründerin entfernt Bobs Moment");
@@ -338,7 +346,7 @@ const bobsPost = {
   moderators: ["CARLA"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
 };
-ok(applyReceivedMoment(bobsPost, "BOB") === true, "Bobs Moment kommt bei Alice an");
+ok(await applyReceivedMoment(bobsPost, "BOB") === true, "Bobs Moment kommt bei Alice an");
 const beiAlice = loadMoments()[0];
 ok(beiAlice.groupIdVetted === true,
    "die Kennung wird sogar BEGLAUBIGT — Bob steht im (gefälschten) Spiegel, das allein trägt also nicht");
@@ -366,7 +374,7 @@ spiegel({
     { deviceId: "ALICE", displayName: "Alice", role: "member" },
   ],
 });
-applyReceivedMoment({ ...bobsPost }, "BOB");
+await applyReceivedMoment({ ...bobsPost }, "BOB");
 const echt = loadMoments()[0];
 ok(mayModerateMoment(echt, "CARLA") === true, "Gegenprobe: die echte Gründerin darf");
 ok(mayModerateMoment(echt, "DANA") === false, "… sonst niemand — eine zweite Rolle gibt es im Kreis nicht (1380)");
@@ -395,7 +403,7 @@ ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === true, "die Gründerin an 
 
 // Deckel: eine wuchernde Liste aus dem Paket wird gestutzt.
 lege(momentVon("MITGLIED", { moderators: Array.from({ length: 200 }, (_, i) => `X${i}`) }));
-applyReceivedMoment(momentVon("MITGLIED", { id: "m-cap", updatedAt: t(4), moderators: Array.from({ length: 200 }, (_, i) => `X${i}`) }), "MITGLIED");
+await applyReceivedMoment(momentVon("MITGLIED", { id: "m-cap", updatedAt: t(4), moderators: Array.from({ length: 200 }, (_, i) => `X${i}`) }), "MITGLIED");
 ok((loadMoments().find((m) => m.id === "m-cap")?.moderators ?? []).length === 32,
    "eine Liste von außen wird auf 32 Einträge gedeckelt");
 
@@ -415,7 +423,7 @@ const bobFrueh = {
   createdAt: t(0), updatedAt: t(1), groupId: "group-echt", moderators: ["CARLA"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }],
 };
-applyReceivedMoment(bobFrueh, "BOB");
+await applyReceivedMoment(bobFrueh, "BOB");
 const frueh = loadMoments()[0];
 ok(!frueh.groupId && frueh.groupIdClaimed === "group-echt",
    "die Kennung wird abgenommen, aber als BEHAUPTUNG aufgehoben");
@@ -444,7 +452,7 @@ spiegel({ "group-mallory": [
   { deviceId: "BOB", displayName: "Bob", role: "member" },
   { deviceId: "ALICE", displayName: "Alice", role: "member" },
 ]});
-applyReceivedMoment({ ...bobFrueh, id: "moment-geraten" }, "BOB");
+await applyReceivedMoment({ ...bobFrueh, id: "moment-geraten" }, "BOB");
 assignMissingMomentGroupIds([{ groupId: "group-mallory", roundDeviceIds: ["MALLORY", "BOB", "ALICE"], memberDeviceIds: [["MALLORY"], ["BOB"]] }]);
 ok(loadMoments()[0].groupId === "group-mallory", "der Nachzug ordnet ihn weiter zu (Anzeige bleibt)");
 ok(revetClaimedMomentGroups() === 0,
@@ -462,7 +470,7 @@ spiegel({ "group-mallory": [
   { deviceId: "BOB", displayName: "Bob", role: "member" },
   { deviceId: "ALICE", displayName: "Alice", role: "member" },
 ]});
-applyReceivedMoment({ ...bobFrueh, id: "moment-ohne-behauptung", groupId: undefined }, "BOB");
+await applyReceivedMoment({ ...bobFrueh, id: "moment-ohne-behauptung", groupId: undefined }, "BOB");
 ok(!loadMoments()[0].groupIdClaimed, "ein Moment ohne Kennung trägt auch keine Behauptung");
 assignMissingMomentGroupIds([{ groupId: "group-mallory", roundDeviceIds: ["MALLORY", "BOB", "ALICE"], memberDeviceIds: [["MALLORY"], ["BOB"]] }]);
 ok(loadMoments()[0].groupId === "group-mallory", "der Nachzug ordnet ihn zu");
@@ -475,10 +483,10 @@ ok(mayModerateMoment(loadMoments()[0], "MALLORY") === false, "… Mallory bleibt
 store.clear();
 store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
 spiegel({});
-applyReceivedMoment({ ...bobFrueh, id: "m-form", groupId: "x".repeat(500) }, "BOB");
+await applyReceivedMoment({ ...bobFrueh, id: "m-form", groupId: "x".repeat(500) }, "BOB");
 ok(!loadMoments().find((m) => m.id === "m-form")?.groupIdClaimed,
    "eine Kennung ohne Gruppen-Form wird nicht aufgehoben");
-applyReceivedMoment({ ...bobFrueh, id: "m-lang", groupId: "group-" + "a".repeat(400) }, "BOB");
+await applyReceivedMoment({ ...bobFrueh, id: "m-lang", groupId: "group-" + "a".repeat(400) }, "BOB");
 ok(!loadMoments().find((m) => m.id === "m-lang")?.groupIdClaimed,
    "… und eine überlange auch nicht");
 
@@ -498,7 +506,7 @@ const rohesPaket = (over) => ({
   createdAt: t(0), updatedAt: t(1), moderators: ["CARLA"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }], ...over,
 });
-applyReceivedMoment(rohesPaket({ groupIdClaimed: "group-" + "a".repeat(400) }), "BOB");
+await applyReceivedMoment(rohesPaket({ groupIdClaimed: "group-" + "a".repeat(400) }), "BOB");
 ok(!loadMoments()[0].groupIdClaimed,
    "ein Anspruch AUS DEM PAKET wird nie übernommen — auch nicht auf dem Weg ohne groupId");
 const gespeichert = (store.get("aregoland_moments") ?? "").length;
@@ -509,7 +517,7 @@ ok(gespeichert < 2000, `… der Speicher bleibt klein (${gespeichert} Zeichen)`)
 store.clear();
 store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
 spiegel({});
-applyReceivedMoment(rohesPaket({ id: "m-a2", groupId: "group-echt", groupIdClaimed: "group-mallory" }), "BOB");
+await applyReceivedMoment(rohesPaket({ id: "m-a2", groupId: "group-echt", groupIdClaimed: "group-mallory" }), "BOB");
 ok(loadMoments()[0].groupIdClaimed === "group-echt",
    "der Anspruch kommt aus MEINER Prüfung, nicht aus dem Feld des Absenders");
 
@@ -517,11 +525,11 @@ ok(loadMoments()[0].groupIdClaimed === "group-echt",
 store.clear();
 store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
 spiegel({});
-applyReceivedMoment(rohesPaket({ id: "m-a3", groupId: "group-echt" }), "BOB");
-applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9) }), groupIdClaimed: "group-mallory" });
+await applyReceivedMoment(rohesPaket({ id: "m-a3", groupId: "group-echt" }), "BOB");
+await applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9) }), groupIdClaimed: "group-mallory" });
 ok(loadMoments()[0].groupIdClaimed === "group-echt",
    "ein Stand vom Schwestergerät ersetzt den Anspruch nicht — er entscheidet, WELCHE Gruppe beglaubigt wird");
-applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9, 12) }), groupIdClaimed: "x".repeat(400) });
+await applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9, 12) }), groupIdClaimed: "x".repeat(400) });
 ok(loadMoments()[0].groupIdClaimed === "group-echt", "… und eine unbrauchbare Form erst recht nicht");
 
 // ── 3g) Die Tür von außen ist eine POSITIV-Liste (Befund 1323w) ───────────
@@ -546,7 +554,7 @@ const mitMarke = {
   groupIdClaimed: "group-ab",
   boesesFeld: "sollte nicht ankommen",
 };
-applyReceivedMoment(mitMarke, "MITGLIED");
+await applyReceivedMoment(mitMarke, "MITGLIED");
 const angekommen = loadMoments()[0];
 ok(!angekommen.removedBy, "eine im Paket mitgeschickte Entfernungs-Zeile wird verworfen");
 ok(!isMomentRemoved(angekommen), "… der Moment gilt nicht als entfernt");
@@ -559,20 +567,32 @@ ok(loadMoments().find((m) => m.id === "m-wire") === undefined, "… und er ist w
 // Kein Zustand „Marke UND voller Inhalt": beim FRISCHEN Einbau lief
 // `keepRemovedEmpty` nicht, nur im LWW-Zweig.
 store.clear(); alsIch(); spiegel(GRUPPE);
-applyReceivedMoment({ ...momentVon("MEIN-HANDY", { id: "m-frisch" }), removedBy: { name: "X", at: t(2) } }, "MEIN-HANDY");
+await applyReceivedMoment({ ...momentVon("MEIN-HANDY", { id: "m-frisch" }), removedBy: { name: "X", at: t(2) } }, "MEIN-HANDY");
 const frisch = loadMoments()[0];
 ok(!frisch.removedBy && frisch.text !== "", "frischer Einbau: keine Marke, Inhalt normal");
 
 // Die Gegenrichtung der Positiv-Liste, und der Grund, warum sie hier steht:
 // ihre Bruchart ist ein FEHLENDES Feld. Alles, was reisen SOLL, muss ankommen.
 store.clear(); alsIch(); spiegel(GRUPPE);
-applyReceivedMoment(momentVon("MITGLIED", {
-  id: "m-voll", photo: "data:image/jpeg;base64,AAAA", family: true,
+await applyReceivedMoment(momentVon("MITGLIED", {
+  // `mediaId` ist eine Kennung in MEINEM Medien-Speicher — ein Absender darf sie
+  // nicht setzen. Sie steht hier absichtlich im Paket, damit die Prüfung unten
+  // etwas zu prüfen hat.
+  id: "m-voll", photo: "data:image/jpeg;base64,AAAA", mediaId: "mm-fremd", family: true,
   hearts: [{ deviceId: "MITGLIED", name: "Lea", at: t(1), on: true }],
   comments: [{ id: "c-1", authorDeviceId: "MITGLIED", authorName: "Lea", text: "hi", createdAt: t(1) }],
 }), "MITGLIED");
 const voll = loadMoments()[0];
-ok(voll.photo === "data:image/jpeg;base64,AAAA", "Positiv-Liste: das Foto reist");
+// Das Foto reist als Bytes (`photo`) und landet seit 1461 im Medien-Speicher —
+// am Eintrag steht nur noch der Verweis. Geprüft wird darum das ANKOMMEN, nicht
+// die Ablage-Form: eine Prüfung auf `voll.photo` wäre nach dem Umbau nicht
+// „kaputt", sondern schlicht die falsche Frage.
+ok(mediaBytes(voll.mediaId) === "data:image/jpeg;base64,AAAA", "Positiv-Liste: das Foto reist");
+ok(!voll.photo && voll.mediaKind === "photo",
+   "… und liegt als Verweis am Eintrag, nicht als Text (sonst läuft der Speicher wieder voll)");
+// Die Kennung des ABSENDERS gilt bei ihm, nicht hier: eine übernommene Fremd-Id
+// zeigte in meinen Speicher auf etwas, das ein anderer gewählt hat.
+ok(voll.mediaId !== "mm-fremd", "… unter einer eigenen, frischen Kennung");
 ok(voll.family === true, "… die Familien-Fahne reist");
 ok((voll.hearts ?? []).length === 1, "… Herzen reisen");
 ok((voll.comments ?? []).length === 1, "… Kommentare reisen");
@@ -580,6 +600,25 @@ ok(JSON.stringify(voll.moderators) === JSON.stringify(["GRUENDER", "ADMIN"]), "�
 ok(voll.authorName === "Lea" && voll.text === "Hallo Gruppe" && voll.recipients.length === 2,
    "… Autor, Text und Empfänger reisen");
 ok(voll.createdAt === t(0) && voll.updatedAt === t(0), "… beide Stempel reisen");
+
+// Der gefährliche Zuschnitt derselben Sache: ein Paket mit KENNUNG, aber OHNE
+// Bytes. Bei einem Paket MIT Bytes fällt eine durchgerutschte Fremd-Kennung
+// nicht auf — das Ablegen vergibt ohnehin eine frische und überschreibt sie.
+// Ohne Bytes gibt es nichts zu überschreiben: dann zeigte mein Eintrag auf ein
+// Medium in MEINEM Speicher, das der Absender ausgesucht hat, und die Kachel
+// zeigte das Bild eines fremden Moments. Genau hier muss die Positiv-Liste
+// halten, und nur hier ist sie zu prüfen.
+store.clear(); alsIch(); spiegel(GRUPPE);
+idb.rows("media").set("mm-mein-geheimnis", { id: "mm-mein-geheimnis", kind: "photo", dataUrl: "data:image/jpeg;base64,GEHEIM", storedAt: t(0) });
+// `photo: undefined` ist hier die halbe Prüfung: `momentVon` legt sonst ein Foto
+// bei, und ein Paket MIT Bytes bekommt beim Ablegen ohnehin eine frische Kennung
+// — der Zeiger wäre überschrieben und die Prüfung liefe ins Leere.
+await applyReceivedMoment(momentVon("MITGLIED", { id: "m-zeiger", photo: undefined, mediaId: "mm-mein-geheimnis" }), "MITGLIED");
+const zeiger = loadMoments()[0];
+ok(zeiger.mediaId === undefined,
+   "eine Medien-Kennung OHNE Bytes wird abgenommen — sonst zeigt der Eintrag auf ein Bild aus meinem Speicher, das der Absender gewählt hat");
+ok(mediaBytes("mm-mein-geheimnis") === "data:image/jpeg;base64,GEHEIM",
+   "… das fremde Medium selbst bleibt dabei unangetastet");
 
 // ── 4) Beim Verfasser bleibt die Stelle stehen ──────────────────────────────
 lege(momentVon("MEIN-HANDY", { authorName: "Ich" }));
@@ -629,17 +668,17 @@ ok(applyMomentComment({ _t: "moment_comment", momentId: "moment-1", comment: { i
 // die Zeile darum so herein, wie sie ein SCHWESTERGERÄT herüberreicht: mit einem
 // kontrollierten Stempel. (Erst so schlagen die Gegenproben an — ohne den Griff
 // laufen die Prüfungen grün durch, egal was im Merge steht.)
-const legeMarkiert = (stamp) => {
+const legeMarkiert = async (stamp) => {
   lege(momentVon("MEIN-HANDY", { updatedAt: stamp }));
-  applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: stamp, text: "", photo: undefined, removedBy: { name: "Mama", at: stamp } }));
+  await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: stamp, text: "", photo: undefined, removedBy: { name: "Mama", at: stamp } }));
 };
 
 // Ein Nachzügler-Paket über die LEITUNG (Voll-Stand mit frischerem Stempel) darf
 // den entfernten Moment nicht wieder auferstehen lassen. Konto-gebunden kommt es
 // von meinem eigenen Zweitgerät, das die Zeile noch nicht kennt.
-legeMarkiert(t(3));
+await legeMarkiert(t(3));
 store.set("aregoland_device_sync_known_devices", JSON.stringify(["MEIN-TABLET"]));
-ok(applyReceivedMoment(momentVon("MEIN-HANDY", { updatedAt: t(9), text: "wieder da" }), "MEIN-TABLET") === true,
+ok(await applyReceivedMoment(momentVon("MEIN-HANDY", { updatedAt: t(9), text: "wieder da" }), "MEIN-TABLET") === true,
    "der Nachzügler kommt durch die Bindung (sonst prüfte der Merge unten nichts)");
 const nachNachzuegler = loadMoments()[0];
 ok(isMomentRemoved(nachNachzuegler) && nachNachzuegler.text === "" && !nachNachzuegler.photo,
@@ -647,8 +686,8 @@ ok(isMomentRemoved(nachNachzuegler) && nachNachzuegler.text === "" && !nachNachz
 
 // Richtung A — das Schwestergerät kennt das Paket noch nicht und schickt seinen
 // FRISCHEREN Voll-Stand herüber (z.B. weil dort gerade ein Herz eintraf).
-legeMarkiert(t(3));
-ok(applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(9), text: "voller Stand vom Tablet", hearts: [{ deviceId: "MITGLIED", name: "Lea", at: t(9), on: true }] })) === true,
+await legeMarkiert(t(3));
+ok(await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(9), text: "voller Stand vom Tablet", hearts: [{ deviceId: "MITGLIED", name: "Lea", at: t(9), on: true }] })) === true,
    "der frischere Voll-Stand wird überhaupt verarbeitet (sonst prüfte der Merge unten nichts)");
 const nachA = loadMoments()[0];
 ok(isMomentRemoved(nachA), "frischerer Voll-Stand vom Schwestergerät nimmt die Zeile NICHT weg");
@@ -657,20 +696,20 @@ ok(nachA.text === "" && !nachA.photo && !(nachA.hearts ?? []).length, "… und f
 // Richtung B — dieses Gerät kennt das Paket noch nicht, das Schwestergerät schon.
 lege(momentVon("MEIN-HANDY"));
 const zeile = { name: "Mama", at: t(3) };
-ok(applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(3), text: "", photo: undefined, removedBy: zeile })) === true,
+ok(await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(3), text: "", photo: undefined, removedBy: zeile })) === true,
    "die Zeile reist zum Schwestergerät herüber");
 ok(isMomentRemoved(loadMoments()[0]), "… und steht dort an derselben Stelle");
 ok(!loadMoments()[0].photo, "… ohne Medien");
 
 // Richtung B ohne neueren Stempel: sie muss trotzdem übernommen werden.
 lege(momentVon("MEIN-HANDY", { updatedAt: t(6) }));
-applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(3), removedBy: zeile }));
+await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(3), removedBy: zeile }));
 ok(isMomentRemoved(loadMoments()[0]), "die Zeile reist auch ohne neueren Stempel herüber");
 
 // Ein neu hereinkommender Eintrag, der schon markiert ist, kommt leer an.
 lege(momentVon("MEIN-HANDY"));
 store.set("aregoland_moments", "[]");
-applySyncedMoment(momentVon("FREMD", { id: "moment-neu", removedBy: zeile, text: "sollte weg", photo: "data:image/jpeg;base64,BBBB" }));
+await applySyncedMoment(momentVon("FREMD", { id: "moment-neu", removedBy: zeile, text: "sollte weg", photo: "data:image/jpeg;base64,BBBB" }));
 const neuLeer = loadMoments().find((m) => m.id === "moment-neu");
 ok(!!neuLeer && neuLeer.text === "" && !neuLeer.photo, "ein markierter Eintrag kommt auch beim Erst-Empfang leer an");
 
@@ -688,7 +727,7 @@ ok(!!imStand && !!imStand.removedBy, "der markierte Moment steht mit seiner Zeil
 // erschlichene Beglaubigung; ginge sie verloren, verlöre der Gründer sein Recht
 // bei jedem Nachzügler-Paket.
 lege(momentVon("MITGLIED"));
-applyReceivedMoment(momentVon("MITGLIED", { updatedAt: t(5), text: "frischer", groupId: undefined, groupIdVetted: undefined }), "MITGLIED");
+await applyReceivedMoment(momentVon("MITGLIED", { updatedAt: t(5), text: "frischer", groupId: undefined, groupIdVetted: undefined }), "MITGLIED");
 const nachPaketOhneKennung = loadMoments()[0];
 ok(nachPaketOhneKennung.text === "frischer", "ein Paket ohne Kennung zieht inhaltlich nach");
 ok(moderationGroupIdOf(nachPaketOhneKennung) === "group-ab",
@@ -697,13 +736,13 @@ ok(moderationGroupIdOf(nachPaketOhneKennung) === "group-ab",
 // Geräte-Abgleich, Richtung „mein Stand ist älter": das Schwestergerät schickt
 // einen frischeren Stand ohne Kennung.
 lege(momentVon("MEIN-HANDY", { updatedAt: t(2) }));
-applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(7), text: "vom Tablet", groupId: undefined, groupIdVetted: undefined }));
+await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(7), text: "vom Tablet", groupId: undefined, groupIdVetted: undefined }));
 ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
    "frischerer Stand ohne Kennung nimmt die Beglaubigung nicht mit weg");
 
 // … und die Gegenrichtung: hier fehlt die Kennung, das Schwestergerät hat sie.
 lege(momentVon("MEIN-HANDY", { updatedAt: t(7), groupId: undefined, groupIdVetted: undefined }));
-applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(2) }));
+await applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(2) }));
 ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
    "die beglaubigte Kennung des Schwestergeräts kommt MIT ihrer Marke herüber");
 
@@ -727,7 +766,7 @@ ok(moderationGroupIdOf(nachNachzug) === "", "… räumt eine vorgefundene Marke 
 // keins), aber genau der Zustand, den 1323m weghaben will.
 lege(momentVon("MITGLIED", { updatedAt: t(1) }));
 ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === true, "vor dem Abgleich darf die Gründerin");
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), text: "Stand vom Tablet", groupIdVetted: undefined }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), text: "Stand vom Tablet", groupIdVetted: undefined }));
 const nachAbgleich = loadMoments()[0];
 ok(nachAbgleich.text === "Stand vom Tablet", "der frischere Stand zieht inhaltlich nach");
 ok(nachAbgleich.groupIdVetted === true, "… nimmt die Beglaubigung derselben Kennung aber nicht mit weg");
@@ -735,7 +774,7 @@ ok(mayModerateMoment(nachAbgleich, "GRUENDER") === true, "… die Gründerin dar
 
 // Die Gegenrichtung: das Schwestergerät hat schon beglaubigt, dieses noch nicht.
 lege(momentVon("MITGLIED", { updatedAt: t(6), groupIdVetted: undefined }));
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
 ok(loadMoments()[0].groupIdVetted === true, "eine Beglaubigung des Schwestergeräts kommt herüber");
 
 // Die Moderations-Liste kommt über diesen Kanal NIE dazu. Der Verteiler prüft
@@ -744,7 +783,7 @@ ok(loadMoments()[0].groupIdVetted === true, "eine Beglaubigung des Schwesterger�
 // Erreichbar wurde die Stelle erst, seit der Marken-Erhalt oben sie nicht mehr
 // verdeckt: vorher ging die Marke verloren und das Recht fiel schon daran.
 lege(momentVon("MITGLIED", { updatedAt: t(1) }));
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), moderators: ["MITGLIED"] }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), moderators: ["MITGLIED"] }));
 ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER", "ADMIN"]),
    "ein Schwester-Stand ersetzt die Moderations-Liste NICHT");
 ok(mayModerateMoment(loadMoments()[0], "MITGLIED") === false,
@@ -754,7 +793,7 @@ ok(mayModerateMoment(loadMoments()[0], "MITGLIED") === false,
 // nach Weg etwas anderes. Kein Recht entstand daraus (beim Lesen wird ohnehin
 // sanitisiert), aber zwei Zweige sagten Verschiedenes (Befund 1323u).
 lege(momentVon("MITGLIED", { updatedAt: t(1), moderators: undefined }));
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), moderators: ["GRUENDER", { boese: 1 }, "GRUENDER", "", 123] }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), moderators: ["GRUENDER", { boese: 1 }, "GRUENDER", "", 123] }));
 ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER"]),
    "auch der frischere Zweig bringt die Liste auf Form");
 
@@ -763,13 +802,13 @@ ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER"]),
 // Fall über den `newer`-Zweig (der nimmt die Liste ohnehin mit) und prüft diese
 // Zeile gar nicht — die Gegenprobe blieb zuerst genau daran bei 0 rot.
 lege(momentVon("MITGLIED", { updatedAt: t(6), moderators: undefined }));
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
 ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER", "ADMIN"]),
    "ohne eigene Liste wird die des Schwestergeräts übernommen");
 
 // Aber NIE über eine fremde Kennung hinweg — das wäre die erschlichene Beglaubigung.
 lege(momentVon("MITGLIED", { updatedAt: t(6), groupId: "group-anders", groupIdVetted: undefined }));
-applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
+await applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(1) }));
 const fremd = loadMoments()[0];
 ok(fremd.groupId === "group-anders" && !fremd.groupIdVetted,
    "die Marke wandert nicht auf eine ANDERE Kennung");
@@ -791,10 +830,10 @@ ok(loadMomentPending("room-1").length === 0 && loadMomentPending("room-2").lengt
 // genau das auf — dann wird hier rot, statt dass ein fremder Name in einer
 // fremden Gruppe auftaucht.
 store.clear(); alsIch(); spiegel(GRUPPE);
-const eigenerPost = addOwnMoment({
+const eigenerPost = (await addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner", groupId: "group-ab",
   moderators: loadGroupMembersFuerTest("group-ab"), recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
-}).done;
+})).done;
 addMomentPending("room-lea", { kind: "post", momentId: eigenerPost.id, moment: eigenerPost });
 ok(loadMomentPending("room-lea").length === 1, "das Paket wartet in der Outbox (Empfänger offline)");
 ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: eigenerPost.id, authorDeviceId: "MEIN-HANDY", deletedAt: t(2), removedBy: { name: "Mama" } }, "GRUENDER") === true,

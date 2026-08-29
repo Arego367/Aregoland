@@ -2177,6 +2177,34 @@ SMOKE_TESTS=(
   # und meldet `true`) 24 von 24 Laeufen rot, gegen den heilen 0 von 24 —
   # deterministisch, kein Browser, keine Ports, keine feste Uhr.
   tests/moment-storage-full.smoke.mjs
+  # KREIS — Umzug der Momente-Medien in den Geraetespeicher (1461). Der Eintrag
+  # oben beschreibt, was bei vollem Speicher passiert; DIESER nimmt den Anlass
+  # weg: Foto und Kurzvideo lagen als Base64 IM Moment, also im ~5-MiB-Topf der
+  # ganzen App (1445b, echtes Chromium: 5.242.132 Zeichen; ein Foto 266.699 —
+  # Schluss nach 19 Stueck, bei einem Kurzvideo nach EINEM). Ab da konnte die App
+  # gar nichts mehr ablegen: kein Termin, kein Kontakt, keine Zustellung ans Kind.
+  # Jetzt liegen die Bytes in der IndexedDB, der Moment traegt nur die `mediaId`.
+  # Der Grund, warum das ins Gate gehoert: hier wechselt ein DATENFORMAT, und ein
+  # Rueckfall verliert Bilder, die niemand wiederherstellen kann.
+  # Prueft vor allem den Fall, der wehtut (S15): der Umzug laeuft auf einem Geraet,
+  # das durch genau diese Momente RANDVOLL ist — beim Umzug der Normalfall, nicht
+  # die Ausnahme. Der Speicher-Ersatz hat darum eine ECHTE Obergrenze statt eines
+  # Deckel-Schalters: ein neuer Schluessel wird abgewiesen, ein SCHRUMPFENDER
+  # geht durch (Browser-Semantik, und der ganze Grund, warum der Umzug ankommt).
+  # Dazu: jeder Moment zeigt auf SEINE Bytes (Text gegen Bytes gehalten, eine
+  # vertauschende Schleife hinterliesse 18 heile Momente mit fremden Bildern), die
+  # Leitungs-Outboxen ziehen mit (dort lagen die Bytes ein zweites Mal, 1381a),
+  # der Platz ist danach WIRKLICH frei (was vorher abgewiesen wurde, passt jetzt),
+  # die Marke liegt im Medien- statt im Schluessel-Speicher (dort waere sie auf
+  # einem vollen Geraet der erste abgewiesene Schreibvorgang), ein halber Umzug
+  # setzt sie nicht, und das Aufraeumen wirft nur nach Schonfrist weg — nie ohne
+  # Feed-Schluessel, sonst nimmt ein Zurueckholen alle Bilder mit.
+  # Gemessen, nicht geschaetzt: gegen den heilen Stand 24 von 24 Laeufen gruen
+  # (0 faelschlich rot); gegen den kaputten Stand (`externalizeMomentMedia` als
+  # No-op, Mutant vor dem Zaehlen im Baum belegt) 24 von 24 rot. Dazu einzeln rot
+  # bei: Schonfrist weg, Outbox uebersprungen, Feed-Riegel weg. Deterministisch,
+  # kein Browser, keine Ports, keine feste Uhr.
+  tests/moment-media-migration.smoke.mjs
   # KREIS — Gruender-Entfernen bei Momenten (1323). Aras: „Ich als Gruppen
   # Gruender wuerde gerne es auch moderieren koennen. Ich meine Momente, auch
   # loeschen koennen wo andere angelegt haben." Der Gruender (`owner`) und sein

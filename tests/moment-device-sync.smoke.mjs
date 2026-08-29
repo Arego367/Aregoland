@@ -41,6 +41,16 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
+// Der Medien-Speicher (1461). OHNE ihn liefe die ganze Pruefung am neuen Weg
+// VORBEI: `externalizeMomentMedia` faengt einen fehlenden IndexedDB ab und laesst
+// die Bytes am Eintrag — die Datei pruefte dann gruen den Rueckfall-Zweig und
+// nicht das, was auf einem echten Geraet passiert.
+const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
+const idb = makeIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
+/** Die Bytes, wie sie im Medien-Speicher liegen. */
+const mediaBytes = (id) => idb.stores.get("media")?.get(id)?.dataUrl ?? null;
+
 // Zeit-Achse der ganzen Prüfung — BEWUSST relativ zur echten Uhr, NIE ein festes
 // Kalender-Datum. Der Rückzug unten reist als Lösch-Notiz, und die verfällt nach
 // 180 Tagen (`device-sync-tombstones.ts`, gemessen gegen `Date.now()`). Auf einem
@@ -107,29 +117,57 @@ const seqVorPost = exportChangesSince(null).maxSeq;
 // 1381: `addOwnMoment` liefert Ergebnis-ODER-Grund. `.done` gibt es nur, wenn
 // der Moment wirklich liegt — ein nicht abgelegter Moment darf nicht an die
 // eigenen Geraete gehen, sonst nimmt ihn das naechste Delta dem Schwestergeraet.
-const eigener = addOwnMoment({
+const eigener = (await addOwnMoment({
   authorDeviceId: "MEIN-HANDY",
   authorName: "Ich",
   text: "frisch gepostet",
   photo: "data:image/jpeg;base64,BBBB",
   recipients: [{ deviceId: "MIA", name: "Mia" }],
-}).done;
+})).done;
 ok(inDeltaSince(seqVorPost, eigener.id), "eigener Moment wird an die eigenen Geräte weitergegeben");
 ok(!!stateOf(eigener.id), "eigener Moment steht im Stand");
 
-// ── 3) Der Stand lässt keinen Eintrag weg — nur Bytes werden gedeckelt ──────
-const dick = addOwnMoment({
+// ── 2b) Die Bytes liegen im Medien-Speicher, nicht im Schlüssel-Speicher ────
+//
+// DAS IST DER KERN VON 1461. Ein Moment mit Foto kostete im Schlüssel-Speicher
+// 266.699 Zeichen; nach 19 Stück nahm die App gar nichts mehr an. Steht das Foto
+// wieder im abgelegten Eintrag, ist der Umbau zurückgedreht — und zwar leise.
+const abgelegt = () => JSON.parse(store.get("aregoland_moments")).find((m) => m.id === eigener.id);
+ok(!abgelegt().photo && !abgelegt().video,
+   "der abgelegte Moment trägt KEINE Bytes mehr — sonst läuft der Schlüssel-Speicher wieder nach 19 Fotos voll");
+ok(!!abgelegt().mediaId && abgelegt().mediaKind === "photo",
+   "er trägt stattdessen den Verweis samt Art (die Kachel braucht die Art, ohne die Bytes zu laden)");
+ok(mediaBytes(abgelegt().mediaId) === "data:image/jpeg;base64,BBBB",
+   "und die Bytes liegen unverändert im Medien-Speicher");
+ok(!store.get("aregoland_moments").includes("base64,BBBB"),
+   "im ganzen Schlüssel-Speicher-Eintrag steckt das Foto nirgends mehr");
+
+// ── 3) Der Stand lässt keinen Eintrag weg — und trägt keine Bytes ───────────
+const dick = (await addOwnMoment({
   authorDeviceId: "MEIN-HANDY",
   authorName: "Ich",
   text: "riesiges Video",
   video: "d".repeat(7_000_000),
   recipients: [{ deviceId: "MIA", name: "Mia" }],
-}).done;
+})).done;
 const alleIds = new Set(momentSyncState().map((m) => m.id));
 ok(loadMoments().every((m) => alleIds.has(m.id)),
    "JEDER lokale Moment steht im Stand — ein fehlender läse sich beim Delta als geloescht");
-ok(!stateOf(dick.id)?.video, "über dem Budget reist der Eintrag OHNE Bytes");
-ok(stateOf(eigener.id)?.photo === "data:image/jpeg;base64,BBBB", "im Budget reisen die Bytes mit");
+// Der Voll-Stand trägt seit 1461 GRUNDSÄTZLICH keine Bytes: sie liegen im
+// Medien-Speicher und werden getrennt nachgereicht. Ein Stand, der sie doch
+// trüge, legte den ganzen Foto-Bestand in EINE Nachricht.
+ok(momentSyncState().every((m) => !m.photo && !m.video),
+   "kein Eintrag im Stand trägt Bytes");
+ok(!!stateOf(dick.id) && !stateOf(dick.id)?.video, "auch das Video reist nicht im Stand mit");
+ok(stateOf(eigener.id)?.mediaId === abgelegt().mediaId,
+   "der Verweis reist mit — beide Geräte zeigen auf dasselbe Medium");
+
+// Und ein Moment aus einem ÄLTEREN App-Stand, dessen Umzug noch nicht lief: er
+// trägt seine Bytes noch am Eintrag. Auch die dürfen den Stand nicht aufblähen.
+ok(loadMoments().some((m) => m.id === ALT.id && m.photo === "data:image/jpeg;base64,AAAA"),
+   "Vorbedingung: der Bestands-Moment liegt noch unumgezogen (mit Bytes) im Speicher");
+ok(!stateOf(ALT.id)?.photo && !!stateOf(ALT.id),
+   "auch ein noch nicht umgezogener Moment reist OHNE seine Bytes — der Eintrag bleibt");
 
 // ── 4) Empfang vom eigenen Gerät: anlegen + LWW ─────────────────────────────
 const VOM_HANDY = {
@@ -162,11 +200,21 @@ const vereinigt = loadMoments().find((m) => m.id === VOM_HANDY.id);
 ok((vereinigt?.hearts ?? []).length === 2, "Herzen werden vereinigt, auch ohne neueren Stempel");
 ok((vereinigt?.comments ?? []).length === 1, "Kommentar kommt dazu");
 
+// Genau der Weg, den 1461 aufgemacht hat: der EINTRAG kommt zuerst (Stand oder
+// Reaktions-Spiegel, beide ohne Bytes), das Bild reicht der Nachreiche-Lauf
+// hinterher. Der Eintrag darf sich dabei nicht rühren, aber sein Bild muss
+// danach lesbar sein — sonst zeigt die Kachel drüben für immer ihre leere Fläche.
 const OHNE_BYTES = { ...VOM_HANDY, id: "moment-ohne-bytes", photo: undefined, updatedAt: t(7) };
 await receive(OHNE_BYTES);
+ok(!loadMoments().find((m) => m.id === OHNE_BYTES.id)?.mediaId,
+   "Vorbedingung: der Eintrag liegt ohne Medium (sonst prüft das Nachreichen unten nichts)");
 await receive({ ...OHNE_BYTES, photo: "data:image/jpeg;base64,DDDD" });
-ok(loadMoments().find((m) => m.id === OHNE_BYTES.id)?.photo === "data:image/jpeg;base64,DDDD",
-   "fehlende Medien-Bytes werden nachgenommen (Reaktions-Spiegel reist ohne sie)");
+const nachgereicht = loadMoments().find((m) => m.id === OHNE_BYTES.id);
+ok(!!nachgereicht?.mediaId, "nachgereichte Bytes hinterlassen einen Verweis am Eintrag");
+ok(mediaBytes(nachgereicht?.mediaId) === "data:image/jpeg;base64,DDDD",
+   "und sind aus dem Medien-Speicher lesbar (Reaktions-Spiegel reist ohne sie)");
+ok(!nachgereicht?.photo,
+   "der Eintrag selbst bleibt dabei klein — nachreichen darf die Bytes nicht wieder hineinlegen");
 
 // ── 5b) Gruppen-Kennung (1076) geht zwischen den eigenen Geräten nie verloren ─
 const MIT_KENNUNG = { ...VOM_HANDY, id: "moment-kennung", groupId: "group-ab", updatedAt: t(7) };

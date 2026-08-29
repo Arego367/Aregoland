@@ -30,6 +30,14 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// Medien-Speicher (1461) — ohne ihn prueft die Datei den Rueckfall-Zweig
+// (Bytes bleiben am Eintrag) statt des echten Wegs.
+const { makeIndexedDB } = await import("./harness/fake-indexeddb.mjs");
+const idb = makeIndexedDB();
+globalThis.indexedDB = idb.indexedDB;
+/** Die Bytes, wie sie im Medien-Speicher liegen. */
+const mediaBytes = (id) => idb.stores.get("media")?.get(id)?.dataUrl ?? null;
+
 const {
   activeHearts,
   addOwnMoment,
@@ -76,7 +84,7 @@ store.clear();
 // 1381: `addOwnMoment` liefert jetzt Ergebnis-ODER-Grund. Ein blosses `.id` am
 // Rueckgabewert traegt nicht mehr — genau das ist der Punkt: wer den Moment
 // benutzen will, muss den Fehlerfall vorher wegnehmen.
-const ownResult = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Erster!", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
+const ownResult = await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Erster!", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
 expect("addOwnMoment meldet Erfolg", "done" in ownResult, true);
 const own = ownResult.done;
 expect("addOwnMoment vergibt moment-Id", own.id.startsWith("moment-"), true);
@@ -85,10 +93,10 @@ expect("removeMomentLocal räumt", (removeMomentLocal(own.id), loadMoments().len
 
 console.log("── Empfang (Bindung + LWW) ──");
 store.clear();
-expect("gebundener Autor (claimed === peer) wird angenommen", applyReceivedMoment(wire("moment-1"), "peer-a"), true);
-expect("fremder Transport-Peer wird abgewiesen", applyReceivedMoment(wire("moment-x"), "peer-z"), false);
-expect("Duplikat (gleicher Stand) verworfen", applyReceivedMoment(wire("moment-1"), "peer-a"), false);
-expect("frischerer Stand gewinnt (LWW)", applyReceivedMoment(wire("moment-1", { text: "Neu", updatedAt: "2026-07-11T10:00:00.000Z" }), "peer-a"), true);
+expect("gebundener Autor (claimed === peer) wird angenommen", await applyReceivedMoment(wire("moment-1"), "peer-a"), true);
+expect("fremder Transport-Peer wird abgewiesen", await applyReceivedMoment(wire("moment-x"), "peer-z"), false);
+expect("Duplikat (gleicher Stand) verworfen", await applyReceivedMoment(wire("moment-1"), "peer-a"), false);
+expect("frischerer Stand gewinnt (LWW)", await applyReceivedMoment(wire("moment-1", { text: "Neu", updatedAt: "2026-07-11T10:00:00.000Z" }), "peer-a"), true);
 expect("… Text aktualisiert", loadMoments()[0].text, "Neu");
 
 console.log("── Rückzug ──");
@@ -114,7 +122,7 @@ expect("Deckel je Leitung greift (20)", loadMomentPending("room-2").length, 20);
 
 console.log("── Herzen + Kommentare (Teil 2) ──");
 store.clear();
-applyReceivedMoment(wire("moment-h"), "peer-a");
+await applyReceivedMoment(wire("moment-h"), "peer-a");
 const react = setOwnMomentHeart("moment-h", { deviceId: "me-1", name: "Ich" }, true);
 expect("eigenes Herz liefert Wire-Reaktion", react.done?._t, "moment_react");
 expect("… Herz gespeichert", activeHearts(loadMoments()[0]).length, 1);
@@ -133,7 +141,7 @@ expect("… zwei Kommentare", loadMoments()[0].comments.length, 2);
 expect("Duplikat-Kommentar (gleiche Id) ignoriert (idempotent)", (applyMomentComment({ _t: "moment_comment", momentId: "moment-h", comment: { id: "c-2", authorDeviceId: "peer-b", authorName: "Papa", text: "Toll", createdAt: "2026-07-12T10:00:00.000Z" } }, "peer-b"), loadMoments()[0].comments.length), 2);
 
 // Union-Merge beim Voll-Stand: frischerer Fern-Stand ohne hearts/comments darf sie nicht löschen.
-applyReceivedMoment(wire("moment-h", { text: "Editiert", updatedAt: "2026-07-12T12:00:00.000Z" }), "peer-a");
+await applyReceivedMoment(wire("moment-h", { text: "Editiert", updatedAt: "2026-07-12T12:00:00.000Z" }), "peer-a");
 expect("Voll-Stand-Merge behält Herzen (Union)", activeHearts(loadMoments()[0]).length, 1);
 expect("Voll-Stand-Merge behält Kommentare (Union)", loadMoments()[0].comments.length, 2);
 expect("… Inhalt aktualisiert", loadMoments()[0].text, "Editiert");
@@ -188,13 +196,13 @@ expect("Mitglied unter anderer Geräte-Kennung zählt mit",
     [{ groupId: "group-a", roundDeviceIds: ["me-1", "peer-a", "peer-a-tablet"], memberDeviceIds: [["peer-a", "peer-a-tablet"]] }]), "group-a");
 
 store.clear();
-const bestand = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Alt", recipients: [{ deviceId: "peer-a", name: "Mama" }, { deviceId: "peer-b", name: "Papa" }] }).done;
+const bestand = (await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Alt", recipients: [{ deviceId: "peer-a", name: "Mama" }, { deviceId: "peer-b", name: "Papa" }] })).done;
 expect("Bestands-Moment hat noch keine Kennung", bestand.groupId, undefined);
 expect("Nachzug ordnet ihn zu", assignMissingMomentGroupIds([gruppeAB, gruppeC]), 1);
 expect("… Kennung sitzt am Moment", loadMoments()[0].groupId, "group-ab");
 expect("zweiter Lauf ist ein No-Op", assignMissingMomentGroupIds([gruppeAB, gruppeC]), 0);
 store.clear();
-addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "F", recipients: [{ deviceId: "peer-a", name: "Mama" }], family: true });
+await addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "F", recipients: [{ deviceId: "peer-a", name: "Mama" }], family: true });
 expect("Familien-Moment bleibt außen vor (11.15 hat eigene Regel)",
   assignMissingMomentGroupIds([{ groupId: "fg-1", roundDeviceIds: ["me-1", "peer-a"], memberDeviceIds: [["peer-a"]] }]), 0);
 
@@ -204,16 +212,16 @@ localStorage.setItem("aregoland_group_members", JSON.stringify({
   "group-ab": [{ deviceId: "me-1", displayName: "Ich" }, { deviceId: "peer-a", displayName: "Mama" }],
 }));
 const receivedGroupId = (id) => loadMoments().find((m) => m.id === id)?.groupId;
-applyReceivedMoment(wire("moment-g1", { groupId: "group-ab" }), "peer-a");
+await applyReceivedMoment(wire("moment-g1", { groupId: "group-ab" }), "peer-a");
 expect("Kennung eines Mitglieds wird übernommen", receivedGroupId("moment-g1"), "group-ab");
 // Ein Kontakt darf keinen Inhalt in die Karte einer Gruppe legen, in der er
 // nicht ist — der Moment selbst bleibt aber (er ist an mich adressiert).
-applyReceivedMoment(wire("moment-g2", { authorDeviceId: "peer-z", groupId: "group-ab" }), "peer-z");
+await applyReceivedMoment(wire("moment-g2", { authorDeviceId: "peer-z", groupId: "group-ab" }), "peer-z");
 expect("Kennung eines Nicht-Mitglieds wird abgenommen", receivedGroupId("moment-g2"), undefined);
 expect("… der Moment selbst bleibt erhalten", !!loadMoments().find((m) => m.id === "moment-g2"), true);
-applyReceivedMoment(wire("moment-g3", { groupId: "group-unbekannt" }), "peer-a");
+await applyReceivedMoment(wire("moment-g3", { groupId: "group-unbekannt" }), "peer-a");
 expect("Kennung einer unbekannten Gruppe wird abgenommen", receivedGroupId("moment-g3"), undefined);
-applyReceivedMoment(wire("moment-g1", { text: "Neu", updatedAt: "2026-07-12T10:00:00.000Z" }), "peer-a");
+await applyReceivedMoment(wire("moment-g1", { text: "Neu", updatedAt: "2026-07-12T10:00:00.000Z" }), "peer-a");
 expect("ein Paket ohne Kennung wirft den Moment nicht aus seiner Gruppe", receivedGroupId("moment-g1"), "group-ab");
 expect("… der frischere Inhalt zieht trotzdem nach", loadMoments().find((m) => m.id === "moment-g1").text, "Neu");
 

@@ -15,8 +15,12 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncResend, syncRemove } from "@/app/lib/sync-engine";
 import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure } from "@/app/lib/local-store";
+import {
+  newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
+  readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
+} from "@/app/lib/moment-media";
 
 /**
  * Herz einer Person — hält den LETZTEN Stand pro Person (Union pro deviceId,
@@ -46,10 +50,40 @@ export interface MomentComment {
 }
 
 export interface Moment extends MomentWire {
-  /** Komprimierte JPEG-DataURL (clientseitig verkleinert, reist in Chunks). */
+  /**
+   * Komprimierte JPEG-DataURL (clientseitig verkleinert, reist in Chunks).
+   *
+   * **TRANSIT-Form, nicht Speicher-Form** (1461): So kommt ein Foto herein
+   * (Auswahl im Blatt, P2P-Chunks, Geräte-Spiegel) und so geht es wieder
+   * hinaus. GESPEICHERT wird es nie — an der Speicher-Grenze nimmt
+   * {@link externalizeMomentMedia} die Bytes heraus und der Moment behält nur
+   * {@link mediaId}. Ein Moment mit Foto kostete als Text 266.699 Zeichen; nach
+   * 19 Stück nahm der ~5-MiB-Schlüsselspeicher der ganzen App nichts mehr an.
+   */
   photo?: string;
-  /** Kurzvideo-DataURL (≤ 3 MB, reist in Chunks). */
+  /** Kurzvideo-DataURL (≤ 3 MB, reist in Chunks) — TRANSIT wie {@link photo}. */
   video?: string;
+  /**
+   * Der Verweis in den Medien-Speicher (`moment-media.ts`) — die SPEICHER-Form
+   * von Foto/Video. Nur diese Kennung liegt im `localStorage`; die Bytes liegen
+   * in der IndexedDB, die auch dann noch annimmt, wenn der Schlüssel-Speicher
+   * längst voll ist.
+   *
+   * Sie gilt für DIESES Gerät. Über die 1:1-Leitung zu einem Kontakt reist sie
+   * darum NICHT mit: hinaus nimmt sie {@link inlineMomentMedia} ohne `keepId`
+   * wieder heraus, herein lässt sie {@link momentFromWire} gar nicht erst durch
+   * (die Positiv-Liste kennt sie nicht). Beim Empfänger bekommt das Medium eine
+   * eigene, frische Kennung. Über den Geräte-Spiegel reist sie sehr wohl — dort sollen
+   * beide Geräte auf DASSELBE Medium zeigen ({@link internalizeMomentMedia}),
+   * genau wie beim Chat-Spiegel.
+   */
+  mediaId?: string;
+  /**
+   * Foto oder Video — steht am Eintrag, damit die Kachel ihr Play-Zeichen
+   * setzen kann, OHNE die Bytes zu laden (**P10**: geladen wird, was gebraucht
+   * wird, wenn es gebraucht wird).
+   */
+  mediaKind?: MomentMediaKind;
   hearts?: MomentHeart[];
   comments?: MomentComment[];
   /**
@@ -239,6 +273,140 @@ export function isMomentRemoved(moment: Moment | null | undefined): boolean {
   return !!moment?.removedBy;
 }
 
+// ── Die Medien-Grenze (1461) ─────────────────────────────────────────────────
+//
+// DAS IST DIE EINZIGE STELLE, an der Bytes und Eintrag getrennt werden. Alles
+// DAVOR (Auswahl im Blatt, P2P-Chunks, Geräte-Spiegel) arbeitet mit
+// `photo`/`video`, alles DANACH (localStorage, Outbox, Anzeige) mit `mediaId`.
+// Wer einen Moment mit Bytes ablegen will, ruft hier zuerst durch.
+//
+// Warum überhaupt: Der Schlüssel-Speicher fasst rund 5 MiB für die GANZE App.
+// Ein Moment mit Foto kostete darin 266.699 Zeichen (gemessen 1445b, im echten
+// Chromium bestätigt) — nach 19 Momenten nahm die App gar nichts mehr an, kein
+// Termin, kein Kontakt, keine Zustellung ans Kind. Ein Moment mit Kurzvideo
+// (~4,2 Mio. Zeichen) füllte sie mit einem einzigen Stück. Der 200er-Deckel
+// unten wurde damit nie erreicht; er ist jetzt endlich erreichbar.
+
+/** Trägt der Moment ein Medium — egal ob als Verweis oder (noch) als Bytes? */
+export function momentHasMedia(moment: Moment | null | undefined): boolean {
+  return !!(moment?.mediaId || moment?.photo || moment?.video);
+}
+
+/** Foto oder Video, OHNE die Bytes anzufassen (`null` = kein Medium). */
+export function momentMediaKind(moment: Moment | null | undefined): MomentMediaKind | null {
+  if (moment?.mediaKind) return moment.mediaKind;
+  if (moment?.video) return "video";
+  if (moment?.photo) return "photo";
+  return null;
+}
+
+/**
+ * Die Bytes unter einer GEGEBENEN Kennung ablegen und aus dem Moment nehmen.
+ *
+ * Scheitert das Ablegen (Datenbank zu, weil ein anderer Tab die alte Fassung
+ * hält; Platte voll; gar kein IndexedDB), bleibt der Moment UNVERÄNDERT — die
+ * Bytes stecken dann wie früher inline. Lieber ein Foto im engen
+ * Schlüssel-Speicher als ein Eintrag, der auf ein Medium zeigt, das es nicht
+ * gibt; und der Umzug versucht es beim nächsten Lauf erneut. Gleiche Regel wie
+ * `externalizeMedia` im Chat.
+ */
+async function storeMomentMedia(moment: Moment, id: string): Promise<Moment> {
+  const dataUrl = moment.photo ?? moment.video;
+  if (!dataUrl) return moment;
+  const kind: MomentMediaKind = moment.video ? "video" : "photo";
+  try {
+    await putMomentMedia({ id, kind, dataUrl, storedAt: new Date().toISOString() });
+  } catch {
+    return moment;
+  }
+  const out: Moment = { ...moment, mediaId: id, mediaKind: kind };
+  delete out.photo;
+  delete out.video;
+  return out;
+}
+
+/**
+ * Bytes → Medien-Speicher, FRISCHE Kennung. Der Weg für alles, was von außen
+ * kommt oder hier entsteht: der eigene Post und das Paket eines Kontakts.
+ *
+ * Der Unterschied zu {@link internalizeMomentMedia} ist der ganze Punkt: was vom
+ * KONTAKT kommt, bekommt hier eine eigene Kennung (seine gilt bei ihm), was vom
+ * EIGENEN Gerät gespiegelt wird, behält seine.
+ */
+export async function externalizeMomentMedia(moment: Moment): Promise<Moment> {
+  if (!moment.photo && !moment.video) return moment;
+  return storeMomentMedia(moment, newMomentMediaId());
+}
+
+/**
+ * Bytes → Medien-Speicher unter der MITGEREISTEN Kennung. Der Weg für den
+ * Geräte-Spiegel: beide meiner Geräte sollen auf dasselbe Medium zeigen, sonst
+ * zeigte der gespiegelte Eintrag drüben ins Leere.
+ */
+export async function internalizeMomentMedia(moment: Moment): Promise<Moment> {
+  if (!moment.photo && !moment.video) return moment;
+  if (!moment.mediaId) return externalizeMomentMedia(moment);
+  return storeMomentMedia(moment, moment.mediaId);
+}
+
+/**
+ * Die Bytes für die Reise wieder anhängen — Gegenstück zu
+ * {@link externalizeMomentMedia}. `keepId: true` für den Geräte-Spiegel (die
+ * Kennung reist mit), sonst für die Leitung zum Kontakt (sie bleibt hier).
+ *
+ * `null` heißt: der Eintrag trägt einen Verweis, aber die Bytes liegen nicht
+ * (mehr) hier — Aufräum-Lauf, verdrängte IndexedDB, ein anderer Tab hält die
+ * Datenbank. Dann geht der Moment NICHT hinaus. Ein Moment ohne sein Bild ist
+ * nicht der Moment, den jemand geteilt hat; ihn trotzdem zu senden hieße, beim
+ * Empfänger eine leere Stelle zu erzeugen, die er nie wieder füllt (dieselbe
+ * Linie wie `inlineMediaForWire` im Chat).
+ */
+export async function inlineMomentMedia(moment: Moment, keepId = false): Promise<Moment | null> {
+  if (!moment.mediaId) return moment; // reiner Text, oder Bestand mit Bytes am Eintrag
+  if (moment.photo || moment.video) return moment;
+  let media: Awaited<ReturnType<typeof getMomentMedia>> = null;
+  try {
+    media = await getMomentMedia(moment.mediaId);
+  } catch {
+    return null;
+  }
+  if (!media?.dataUrl) return null;
+  const withBytes: Moment = media.kind === "video"
+    ? { ...moment, video: media.dataUrl }
+    : { ...moment, photo: media.dataUrl };
+  if (keepId) return withBytes;
+  const out = { ...withBytes };
+  delete out.mediaId;
+  delete out.mediaKind;
+  return out;
+}
+
+/**
+ * Die anzeigbare Adresse eines Mediums — für die Kachel und die Vollansicht.
+ * `null`, wenn nichts (mehr) da ist; die Oberfläche zeigt bis dahin ihren
+ * Platzhalter, statt eine kaputte Bildfläche zu behaupten.
+ */
+export async function loadMomentMediaUrl(mediaId: string): Promise<string | null> {
+  if (!mediaId) return null;
+  try {
+    const media = await getMomentMedia(mediaId);
+    return media?.dataUrl || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Die Bytes wegwerfen, auf die kein Moment mehr zeigt. Blind im Ergebnis: ein
+ * gescheitertes Löschen kostet nur Platz im großzügigen Medien-Speicher, und
+ * der Aufräum-Lauf ({@link sweepOrphanedMomentMedia}) holt es nach.
+ */
+function dropMomentMedia(ids: readonly (string | undefined)[]): void {
+  const clean = ids.filter((id): id is string => !!id);
+  if (!clean.length) return;
+  void deleteMomentMedia(clean).catch(() => { /* der Aufräum-Lauf holt es */ });
+}
+
 export const MOMENTS_KEY = "aregoland_moments";
 /** Deckel: die neuesten N Momente bleiben, älteste fallen raus (lokaler Feed). */
 const MOMENTS_CAP = 200;
@@ -360,7 +528,17 @@ function stampAfter(previous: string | undefined): string {
  */
 function keepRemovedEmpty(moment: Moment): Moment {
   if (!moment.removedBy) return moment;
-  const { photo: _photo, video: _video, hearts: _hearts, comments: _comments, ...rest } = moment;
+  // `mediaId` fällt hier MIT heraus — sonst zeigte die leere Stelle weiter auf
+  // ein Foto und die Anzeige holte es brav aus dem Medien-Speicher. Die BYTES
+  // wegzuwerfen ist bewusst nicht Sache dieser Stelle: sie ist rein und läuft
+  // auch in Zweigen, deren Schreibvorgang danach noch scheitern kann — dann
+  // stünde der Moment unverändert da und sein Bild wäre trotzdem weg. Sie fallen
+  // dort, wo der neue Stand WIRKLICH liegt ({@link markMomentRemoved}), und was
+  // dabei durchrutscht, holt der Aufräum-Lauf.
+  const {
+    photo: _photo, video: _video, mediaId: _mediaId, mediaKind: _mediaKind,
+    hearts: _hearts, comments: _comments, ...rest
+  } = moment;
   return { ...rest, text: "" };
 }
 
@@ -380,8 +558,13 @@ function newMomentId(): string {
  * hier auch nichts mehr auslösen. Der Aufrufer sagt es dem Menschen als Absage
  * unter dem Knopf (`0 App Modul.md` 0.1.56) und lässt das Blatt offen, damit der
  * Entwurf nicht mit verloren geht.
+ *
+ * Asynchron seit 1461: die Bytes gehen ZUERST in den Medien-Speicher, erst dann
+ * wird der (kleine) Eintrag abgelegt. Der zurückgegebene Moment ist die
+ * SPEICHER-Form — wer ihn versenden will, hängt die Bytes vorher wieder an
+ * ({@link inlineMomentMedia}).
  */
-export function addOwnMoment(input: {
+export async function addOwnMoment(input: {
   authorDeviceId: string;
   authorName: string;
   text: string;
@@ -398,9 +581,9 @@ export function addOwnMoment(input: {
   moderators?: string[];
   /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
   family?: boolean;
-}): MomentAction<Moment> {
+}): Promise<MomentAction<Moment>> {
   const now = new Date().toISOString();
-  const moment: Moment = {
+  const draft: Moment = {
     id: newMomentId(),
     authorDeviceId: input.authorDeviceId,
     authorName: input.authorName,
@@ -419,15 +602,30 @@ export function addOwnMoment(input: {
     updatedAt: now,
     recipients: input.recipients,
   };
+  // ERST die Bytes in den Medien-Speicher, dann der kleine Eintrag (1461). Diese
+  // Reihenfolge ist der ganze Gewinn: was hier in den `localStorage` geht, ist
+  // ein paar hundert Zeichen groß statt einer Viertelmillion. Klappt das Ablegen
+  // nicht, bleiben die Bytes am Moment und der Schreibvorgang unten sagt ehrlich
+  // `storage`, wenn er sie nicht mehr unterbringt — nie ein Eintrag, der auf ein
+  // Medium zeigt, das es nicht gibt.
+  const moment = await externalizeMomentMedia(draft);
   // Erst schreiben, dann alles Weitere. Weder die Anzeige noch der Geräte-Abgleich
   // dürfen von einem Moment ausgehen, den es hier nicht gibt: `mirrorMoment` legt
   // einen Historien-Eintrag an, und der wird beim nächsten Delta zur LÖSCH-
   // Anweisung, wenn der Eintrag hier fehlt (1381, nachgestellt).
-  if (!writeMoments([moment, ...loadMoments()])) return { blocked: "storage" };
+  if (!writeMoments([moment, ...loadMoments()])) {
+    // Der Eintrag liegt nicht — also darf auch sein Medium nicht liegenbleiben.
+    // Sonst wüchse bei jedem gescheiterten Versuch der Medien-Speicher, ohne dass
+    // je ein Moment darauf zeigt.
+    dropMomentMedia([moment.mediaId]);
+    return { blocked: "storage" };
+  }
   notify();
   // Geräte-Abgleich (1060): der eigene Moment gehört auf ALLE meine Geräte.
   // Die Empfänger-Runde deckt das NICHT ab — sie enthält andere Menschen.
-  mirrorMoment(moment, true);
+  // `draft` trägt die Bytes noch: der Spiegel braucht sie nicht erst aus dem
+  // Medien-Speicher zurückzulesen.
+  mirrorMoment(moment, true, draft);
   return { done: moment };
 }
 
@@ -463,7 +661,11 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
  *
  * NICHT dabei und darum nie aus einem Paket: `groupIdVetted` (meine Feststellung),
  * `groupIdClaimed` (mein aufgehobener Anspruch), `removedBy` (die Entfernungs-Zeile,
- * die ausschließlich `markMomentRemoved` setzt).
+ * die ausschließlich `markMomentRemoved` setzt) — und `mediaId`/`mediaKind`, die
+ * Verweise in MEINEN Medien-Speicher (1461). Eine fremde Medien-Kennung zeigt hier
+ * bestenfalls ins Leere und schlimmstenfalls auf ein Medium, das jemand anders
+ * gewählt hat; die Bytes reisen als `photo`/`video` und bekommen beim Ablegen eine
+ * eigene, frische Kennung (`externalizeMomentMedia`).
  *
  * Der Geräte-Verteiler hat bewusst eine ANDERE Regel: von dort kommen nur meine
  * eigenen Geräte, und dorthin gehören diese drei Felder sehr wohl — die Zeile beim
@@ -540,14 +742,14 @@ function vetClaimedGroupId(incoming: Moment): Moment {
  * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
  * Dedupe/LWW über `id`/`updatedAt`. True = übernommen.
  */
-export function applyReceivedMoment(incoming: Moment, transportPeerId: string | null | undefined): boolean {
+export async function applyReceivedMoment(incoming: Moment, transportPeerId: string | null | undefined): Promise<boolean> {
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
   if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
   // ERST durch die Positiv-Liste, dann alles Weitere: alles, was nur ich setzen
   // darf, ist ab hier garantiert nicht mehr am Objekt.
-  const vetted = vetClaimedGroupId(momentFromWire(incoming));
+  let vetted = vetClaimedGroupId(momentFromWire(incoming));
   // Die Moderations-Liste ist die Aussage des AUTORS über seinen eigenen Beitrag
   // (11.27) — sie wird nicht umgeschrieben, nur auf Form und Deckel gebracht. Sie
   // gilt, weil das Paket oben an den Autor gebunden wurde; ein Dritter kann keinen
@@ -555,11 +757,31 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   const sanitizedModerators = sanitizeModerators(vetted.moderators);
   if (sanitizedModerators) vetted.moderators = sanitizedModerators;
   else delete vetted.moderators;
+  // ERST prüfen, ob das Paket überhaupt neu ist, DANN die Bytes ablegen (1461).
+  // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Moment: ein Post
+  // erreicht mich über den Fan-out des Autors und noch einmal aus seiner Outbox,
+  // beide mit derselben Id. Der Nachzügler fiele hier aus der Entdopplung, hätte
+  // seine Bytes aber schon abgelegt — und auf die zeigte dann nie ein Moment.
+  // Gleiche Reihenfolge wie im Chat-Spiegel.
+  const seen = loadMoments().find((m) => m.id === vetted.id);
+  if (seen && (seen.updatedAt ?? "") >= (vetted.updatedAt ?? "")) return false;
+  // Frische Kennung: die des Absenders gilt bei IHM, nicht hier.
+  vetted = await externalizeMomentMedia(vetted);
+  // Der Bestand wird NACH dem `await` gelesen: dazwischen kann ein anderes Paket
+  // eingetroffen sein, und ein Stand von vorher schriebe dessen Eintrag wieder
+  // weg. Die LWW-Prüfung von oben läuft darum hier noch einmal — jetzt gegen den
+  // Stand, in den wirklich geschrieben wird.
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === vetted.id);
   let stored: Moment;
   if (idx >= 0) {
-    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "")) return false;
+    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "")) {
+      dropMomentMedia([vetted.mediaId]);
+      return false;
+    }
+    // Das ersetzte Medium fällt: der neue Stand trägt seine eigene Kennung, auf
+    // die alte zeigt gleich nichts mehr.
+    if (all[idx].mediaId && all[idx].mediaId !== vetted.mediaId) dropMomentMedia([all[idx].mediaId]);
     // Inhalts-Felder ersetzt der frischere Stand; die Sammel-Felder werden
     // VEREINIGT (wie SpacePosts) — ein Re-Fanout des Autors überschreibt keine
     // Reaktionen anderer.
@@ -594,13 +816,23 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   // Delta wieder wegzunehmen. Der Absender erfährt davon nichts (**P9**) —
   // eine Rückmeldung „bei ihm hat es nicht gepasst" gäbe ihm etwas über das
   // Gerät eines anderen Menschen.
-  if (!writeMoments(all)) return false;
+  if (!writeMoments(all)) {
+    // Nichts liegt — also darf auch das eben abgelegte Medium nicht liegen
+    // bleiben. Ohne das füllte jedes abgewiesene Paket den Medien-Speicher.
+    dropMomentMedia([vetted.mediaId]);
+    return false;
+  }
+  // Der Moment liegt — aber vielleicht ohne sein Medium: trägt er die
+  // Entfernungs-Zeile, hat `keepRemovedEmpty` den Verweis herausgenommen. Dann
+  // zeigt auf die eben abgelegten Bytes nichts mehr.
+  if (vetted.mediaId && stored.mediaId !== vetted.mediaId) dropMomentMedia([vetted.mediaId]);
   notify();
   // Auch ein FREMDER Moment wird an meine anderen Geräte weitergereicht: der
   // Absender kennt meine Zweitgeräte nur, soweit meine Geräte-Liste bei ihm
   // angekommen ist — und ein gerade offline gewesenes eigenes Gerät bekommt ihn
   // so beim nächsten Treffen (LWW, doppelte Zustellung ist ein No-Op).
-  mirrorMoment(stored, true);
+  // Die Bytes stecken noch im Paket — kein Rückweg über den Medien-Speicher nötig.
+  mirrorMoment(stored, true, incoming);
   return true;
 }
 
@@ -695,11 +927,15 @@ export function removeMomentLocal(momentId: string): boolean {
   const all = loadMoments();
   const next = all.filter((m) => m.id !== momentId);
   if (next.length === all.length) return false;
+  const goneMedia = all.find((m) => m.id === momentId)?.mediaId;
   // Wegnehmen macht den Topf kleiner und geht darum auch bei vollem Speicher —
   // scheitert es trotzdem (gesperrter Seiten-Speicher), liegt der Moment hier
   // WEITER. Dann darf auch keine Lösch-Notiz hinaus: sie nähme ihn den anderen
   // Geräten weg, während er hier steht (1381).
   if (!writeMoments(next)) return false;
+  // Erst NACH dem gelungenen Schreiben: sonst wäre das Bild weg und der Moment
+  // stünde noch da (**R6** verlangt Wegräumen, nicht Ausräumen).
+  dropMomentMedia([goneMedia]);
   notify();
   // Der Rückzug ist eine Konto-Entscheidung, keine des einen Geräts: die
   // Lösch-Notiz nimmt den Moment auf ALLEN meinen Geräten weg — und hält ihn
@@ -724,9 +960,12 @@ export function removeGroupMomentsLocal(groupId: string): number {
   const goneIds = all.filter((m) => m?.groupId === groupId).map((m) => m.id);
   if (goneIds.length === 0) return 0;
   const gone = new Set(goneIds);
+  const goneMedia = all.filter((m) => gone.has(m.id)).map((m) => m.mediaId);
   // Gleiche Regel wie beim einzelnen Rückzug: keine Lösch-Notizen für Momente,
   // die hier noch liegen.
   if (!writeMoments(all.filter((m) => !gone.has(m.id)))) return 0;
+  // Und dieselbe Reihenfolge: die Bytes fallen erst, wenn der Eintrag wirklich weg ist.
+  dropMomentMedia(goneMedia);
   notify();
   if (!applyingSynced) for (const id of goneIds) syncRemove(POT_MOMENT, id);
   for (const roomId of listMomentPendingRooms()) {
@@ -833,10 +1072,14 @@ function markMomentRemoved(momentId: string, byName: string): boolean {
   const idx = all.findIndex((m) => m.id === momentId);
   if (idx < 0) return false;
   const at = stampAfter(all[idx].updatedAt);
+  const goneMedia = all[idx].mediaId;
   all[idx] = keepRemovedEmpty({ ...all[idx], updatedAt: at, removedBy: { name: byName, at } });
   // Steht die Zeile hier nicht, darf sie auch nicht an die eigenen Geräte reisen
   // — sonst trüge das Schwestergerät eine Markierung, die dieses Gerät nicht hat.
   if (!writeMoments(all)) return false;
+  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Schreiben:
+  // scheitert es, steht der Moment unverändert da und behält sein Bild.
+  dropMomentMedia([goneMedia]);
   notify();
   // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
   // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg — und mit ihr die
@@ -1096,20 +1339,35 @@ export function revetClaimedMomentGroups(): number {
 //
 // MEDIEN-BYTES: eine Änderung mit Foto/Video ist `volatileItem` — sie läuft live,
 // aber NICHT über die persistente Outbox (eine Base64-Datei würde das
-// localStorage-Kontingent sprengen, gleiche Regel wie beim Chat-Spiegel). Verloren
-// geht sie trotzdem nicht: die Änderung steht in der Historie des Verteilers, und
-// das Zweitgerät zieht sie beim nächsten Treffen über seine Delta-Anfrage nach —
-// der Voll-/Delta-Stand liest die Momente frisch aus dem lokalen Speicher, SAMT
-// Bytes.
+// localStorage-Kontingent sprengen, gleiche Regel wie beim Chat-Spiegel).
+//
+// SEIT 1461 liegen die Bytes gar nicht mehr am gespeicherten Moment, sondern im
+// Medien-Speicher. Damit zerfällt der Spiegel in zwei Stücke, und das ist der
+// ganze Gewinn:
+//
+//   • Der EINTRAG (Text, Zeit, Autor, Herzen, Kommentare) ist jetzt winzig. Er
+//     ist nicht mehr `volatileItem` und reist darum über die persistente Outbox
+//     wie jeder andere Topf — er kommt beim Schwestergerät auch an, wenn es
+//     gerade offline war. Vorher konnte ein Moment mit Foto NUR live ankommen.
+//   • Die BYTES hängt der Spiegel für die Reise wieder an
+//     (`inlineMomentMedia`) — das bleibt live-only. Und weil der Voll-/Delta-
+//     Stand sie nicht mehr tragen kann (er wird synchron gebaut, der Medien-
+//     Speicher antwortet asynchron), gibt es dafür den Nachreiche-Lauf
+//     {@link pushMomentMediaToOwnDevices}: er läuft genau dann, wenn ein
+//     Geschwistergerät seinen Stand abgeholt hat — der ist in dem Augenblick
+//     nachweislich online.
+//
+// Der Voll-Stand trug die Bytes ohnehin nur bis zu einem Budget von 6 Mio.
+// Zeichen (≈ 22 Fotos); dass der Feed jetzt 200 Momente fassen kann, hätte er
+// nie bedient. Der Nachreiche-Lauf hält genau dieses Budget bei.
 
 const POT_MOMENT = "moment";
 
 /**
- * Medien-Budget eines Voll-/Delta-Standes (Zeichen der Data-URLs, neueste zuerst).
- * Was darüber hinausgeht, reist OHNE Bytes: der Moment bleibt drüben als Eintrag
- * stehen (Text/Zeit/Autor stimmen) statt ganz zu fehlen, und holt seine Bytes
- * nach, sobald der volle Stand ihn erreicht. Ohne Budget trüge ein Voll-Stand im
- * Extremfall 200 Fotos auf einmal.
+ * Medien-Budget eines Nachreiche-Laufs (Zeichen der Data-URLs, neueste zuerst).
+ * Dieselbe Zahl, die vorher den Voll-Stand deckelte: mehr ging noch nie in einem
+ * Zug an ein Geschwistergerät, und ein Lauf, der 200 Fotos auf einmal auf die
+ * Leitung legt, blockiert sie für alles andere.
  */
 const SYNC_MEDIA_BUDGET = 6_000_000;
 
@@ -1126,27 +1384,107 @@ function withoutMedia(moment: Moment): Moment {
   return rest as Moment;
 }
 
-/** Den Stand eines Moments an meine anderen Geräte geben. */
-function mirrorMoment(moment: Moment, withMedia: boolean): void {
+/**
+ * Den Stand eines Moments an meine anderen Geräte geben.
+ *
+ * `withMedia` hängt die Bytes für die Reise wieder an — die Medien-Kennung reist
+ * dabei MIT (`keepId`), damit beide Geräte auf DASSELBE Medium zeigen. Das
+ * Nachladen ist asynchron, das Spiegeln bleibt „abschicken und weiter": kein
+ * Aufrufer wartet darauf, und der Moment liegt zu diesem Zeitpunkt lokal schon.
+ * Genau das Muster von `mirrorChatMessage`.
+ *
+ * Liegen die Bytes nicht mehr hier (`null`), wird der Eintrag TROTZDEM
+ * gespiegelt — anders als beim Weg zum Kontakt. Drüben ist es mein eigenes
+ * Gerät: es soll den Moment kennen (Text, Zeit, Herzen, Rückzug), und das Bild
+ * holt der Nachreiche-Lauf nach, sobald es wieder da ist.
+ */
+function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): void {
   if (applyingSynced) return;
-  syncUpsert(POT_MOMENT, withMedia ? moment : withoutMedia(moment));
+  if (!withMedia) { syncUpsert(POT_MOMENT, withoutMedia(moment)); return; }
+  // Die Bytes liegen dem Aufrufer noch vor (gerade ausgewählt, gerade über die
+  // Leitung gekommen) — dann geht der Spiegel SOFORT raus, ohne Umweg über den
+  // Medien-Speicher. Das spart bei einem 3-MB-Video nicht nur das Lesen, es
+  // hält den Spiegel auch im selben Zug wie das Ablegen: 1381 verlangt „erst
+  // schreiben, dann spiegeln", und je kürzer der Abstand, desto weniger kann
+  // dazwischenkommen.
+  const bytes = bytesFrom?.photo ?? bytesFrom?.video ?? moment.photo ?? moment.video;
+  if (!moment.mediaId || bytes) {
+    const kind = bytesFrom?.video ?? moment.video ? "video" : "photo";
+    syncUpsert(POT_MOMENT, bytes ? { ...moment, [kind]: bytes } : moment);
+    return;
+  }
+  void inlineMomentMedia(moment, true)
+    .catch(() => null)
+    .then((full) => {
+      if (applyingSynced) return;
+      // Ohne Bytes wird der Eintrag TROTZDEM gespiegelt (siehe oben) — drüben
+      // ist mein eigenes Gerät, es soll den Moment kennen.
+      syncUpsert(POT_MOMENT, full ?? moment);
+    });
 }
 
 /**
  * Was dieses Gerät zu den Momenten hinausgibt. ALLE Momente — ein Eintrag, den
  * `readState` wegließe, läse der Verteiler beim Delta als GELÖSCHT (er sucht die
- * Historien-Einträge hier nach) und nähme ihn dem Schwestergerät weg. Gedeckelt
- * wird darum nur, wie viele Medien-Bytes mitreisen, nie die Menge der Einträge.
+ * Historien-Einträge hier nach) und nähme ihn dem Schwestergerät weg.
+ *
+ * OHNE Medien-Bytes, und das ist keine Kürzung, sondern der Stand: die Bytes
+ * liegen seit 1461 im Medien-Speicher, der Eintrag trägt nur noch die Kennung.
+ * Sie asynchron nachzuladen kann diese Stelle nicht — `readState()` wird
+ * synchron gebaut und steckt beim Verteiler in Schleifen, die pro Eintrag laufen.
+ * Nachgereicht werden sie darum getrennt ({@link pushMomentMediaToOwnDevices}).
+ *
+ * `withoutMedia` ist darum KEIN Rest aus der alten Fassung, sondern der Riegel
+ * für das Zeitfenster davor: Momente aus einem älteren App-Stand tragen ihre
+ * Bytes noch am Eintrag, bis der Umzug bei ihnen war (er läuft beim Start im
+ * Hintergrund). Ohne ihn legte ausgerechnet ein noch nicht umgezogenes Gerät
+ * seinen gesamten Foto-Bestand in EINE Nachricht — der frühere Deckel von
+ * 6 Mio. Zeichen ist mit dem Voll-Stand weggefallen. Ihre Bytes verlieren diese
+ * Momente dadurch nicht: der Nachreiche-Lauf nimmt sie ausdrücklich mit.
  */
 export function momentSyncState(): Moment[] {
+  return loadMoments().map(withoutMedia);
+}
+
+/**
+ * Ein Geschwistergerät hat gerade seinen Stand abgeholt — jetzt die Medien
+ * hinterher.
+ *
+ * DAS IST DER MOMENT, in dem es sich lohnt: wer eben gefragt hat, ist online.
+ * Ein Medien-Paket läuft live (nicht über die Outbox, es ist zu groß dafür), und
+ * live erreicht nur, wer da ist. Alles andere wäre Raten.
+ *
+ * `syncResend` statt `syncUpsert`: das hier ist keine ÄNDERUNG, sondern dasselbe
+ * noch einmal. Über `syncUpsert` bekäme jeder Moment bei jedem Treffen eine neue
+ * Sequenz-Nummer, und die Geschwistergeräte lieferten sich denselben Bestand
+ * fortan im Kreis als „neu" aus.
+ *
+ * Gedrosselt, weil zwei Geräte beim Treffen beide fragen (und ein Geschwister auf
+ * altem Stand auch öfter fragen darf): sonst liefen 22 Fotos mehrfach hintereinander
+ * über die Leitung.
+ */
+const MEDIA_CATCHUP_THROTTLE_MS = 60_000;
+let lastMediaCatchup = 0;
+
+async function pushMomentMediaToOwnDevices(): Promise<void> {
+  const now = Date.now();
+  if (now - lastMediaCatchup < MEDIA_CATCHUP_THROTTLE_MS) return;
+  lastMediaCatchup = now;
   let budget = SYNC_MEDIA_BUDGET;
-  return loadMoments().map((m) => {
-    const bytes = (m.photo?.length ?? 0) + (m.video?.length ?? 0);
-    if (!bytes) return m;
-    if (bytes > budget) return withoutMedia(m);
+  // Neueste zuerst — `loadMoments` liefert schon so sortiert.
+  for (const moment of loadMoments()) {
+    // AUCH die noch nicht umgezogenen (Bytes am Eintrag, keine Kennung): der
+    // Voll-Stand hat sie oben abgestreift, also sind sie sonst die einzigen, deren
+    // Bild gar nicht mehr hinüberkäme. `inlineMomentMedia` reicht sie unverändert
+    // durch, weil es ohne Kennung nichts nachzuladen gibt.
+    if (!momentHasMedia(moment)) continue;
+    const full = await inlineMomentMedia(moment, true).catch(() => null);
+    const bytes = (full?.photo?.length ?? 0) + (full?.video?.length ?? 0);
+    if (!full || !bytes) continue;
+    if (bytes > budget) break;
     budget -= bytes;
-    return m;
-  });
+    syncResend(POT_MOMENT, full);
+  }
 }
 
 /**
@@ -1157,7 +1495,7 @@ export function momentSyncState(): Moment[] {
  * LWW über `updatedAt`; ist der Stand nicht neuer, werden nur Herzen/Kommentare
  * vereinigt und fehlende Medien-Bytes angenommen.
  */
-export function applySyncedMoment(raw: Moment): boolean {
+export async function applySyncedMoment(raw: Moment): Promise<boolean> {
   // Was von einem eigenen Gerät hereinkommt, wird EINMAL auf Form gebracht, bevor
   // irgendein Zweig es anfasst (Befund 1323u): der `newer`-Zweig nahm `...incoming`
   // roh und legte dabei `["CARLA",{"boese":1},"CARLA","",123]` ab, während der
@@ -1165,13 +1503,23 @@ export function applySyncedMoment(raw: Moment): boolean {
   // sanitisiert —, aber im Speicher lag je nach Weg etwas anderes, und zwei Zweige
   // sagten Verschiedenes. Der Anspruch bekommt dieselbe Form-Schranke wie beim
   // Empfang; er ist auch hier nichts, was ein anderer setzen dürfte.
-  const incoming: Moment = raw && typeof raw === "object"
+  const raw2: Moment = raw && typeof raw === "object"
     ? { ...raw, moderators: sanitizeModerators(raw.moderators), groupIdClaimed: sanitizeClaimedGroupId(raw.groupIdClaimed) }
     : raw;
-  if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
-  if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
-  if (typeof incoming.createdAt !== "string" || typeof incoming.updatedAt !== "string") return false;
-  if (!Array.isArray(incoming.recipients)) return false;
+  if (!raw2 || typeof raw2.id !== "string" || !raw2.id) return false;
+  if (typeof raw2.authorDeviceId !== "string" || typeof raw2.text !== "string") return false;
+  if (typeof raw2.createdAt !== "string" || typeof raw2.updatedAt !== "string") return false;
+  if (!Array.isArray(raw2.recipients)) return false;
+  // Die Bytes kommen unter der MITGEREISTEN Kennung in den Medien-Speicher
+  // (1461) — beide meiner Geräte sollen auf dasselbe Medium zeigen. Das läuft
+  // VOR jedem Zweig, denn es geschieht auch, wenn der Eintrag selbst gar nicht
+  // mehr neu ist: genau so kommt ein Nachreiche-Lauf an, der nur die Bytes zu
+  // einem längst bekannten Moment bringt.
+  //
+  // Ein Paket OHNE Kennung und OHNE Bytes ist der Regelfall (Herz/Kommentar);
+  // eines mit Bytes, aber ohne Kennung, kann nur aus einem älteren App-Stand
+  // kommen — dann bekommt es hier eine frische.
+  const incoming: Moment = await internalizeMomentMedia(raw2);
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === incoming.id);
   if (idx < 0) {
@@ -1180,7 +1528,14 @@ export function applySyncedMoment(raw: Moment): boolean {
     // Lösch-Notiz nur bei `true`) und bietet ihn beim nächsten Zustands-Austausch
     // erneut an. Genau die Wiederholung, die wir wollen: eine, die auf das
     // nächste Treffen wartet, statt den vollen Speicher im Takt anzurennen.
-    if (!writeMoments([keepRemovedEmpty(incoming), ...all])) return false;
+    const fresh = keepRemovedEmpty(incoming);
+    if (!writeMoments([fresh, ...all])) {
+      dropMomentMedia([incoming.mediaId]);
+      return false;
+    }
+    // Die Entfernungs-Zeile nimmt den Verweis heraus — dann zeigt auf die eben
+    // abgelegten Bytes nichts mehr.
+    if (incoming.mediaId && fresh.mediaId !== incoming.mediaId) dropMomentMedia([incoming.mediaId]);
     notify();
     return true;
   }
@@ -1216,10 +1571,20 @@ export function applySyncedMoment(raw: Moment): boolean {
         ...local,
         hearts,
         comments,
-        // Ein Reaktions-Spiegel reist ohne Bytes; fehlen sie hier, sind seine
-        // (falls doch welche dabei sind) besser als gar keine.
-        ...(!local.photo && incoming.photo ? { photo: incoming.photo } : {}),
-        ...(!local.video && incoming.video ? { video: incoming.video } : {}),
+        // Ein Reaktions-Spiegel reist ohne Medium; fehlt hier eines, ist seines
+        // besser als gar keines. Seit 1461 ist das ein VERWEIS statt der Bytes —
+        // die liegen an dieser Stelle bereits im Medien-Speicher
+        // (`internalizeMomentMedia` oben, unter genau dieser Kennung).
+        ...(!local.mediaId && incoming.mediaId
+          ? { mediaId: incoming.mediaId, ...(incoming.mediaKind ? { mediaKind: incoming.mediaKind } : {}) }
+          : {}),
+        // Bestands-Stand aus einer älteren App-Fassung: dort hingen die Bytes noch
+        // am Eintrag. `internalizeMomentMedia` hat sie oben schon in den Speicher
+        // gelegt und durch eine Kennung ersetzt — hier bleibt der Fall nur stehen,
+        // damit ein Paket, das den Medien-Speicher nicht erreicht hat, sein Bild
+        // trotzdem mitbringt statt es zu verlieren.
+        ...(!local.mediaId && !local.photo && incoming.photo ? { photo: incoming.photo } : {}),
+        ...(!local.mediaId && !local.video && incoming.video ? { video: incoming.video } : {}),
         // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
         // nachgetragen oder BEGLAUBIGT und dieses noch nicht, wird beides hier
         // übernommen — dieselbe Zusammenführung wie oben, nur mit gedrehten Rollen.
@@ -1236,9 +1601,25 @@ export function applySyncedMoment(raw: Moment): boolean {
           ? { moderators: sanitizeModerators(incoming.moderators) }
           : {}),
       });
-  if (JSON.stringify(merged) === JSON.stringify(local)) return false;
+  if (JSON.stringify(merged) === JSON.stringify(local)) {
+    // Der Eintrag hat sich nicht gerührt — die BYTES können trotzdem gerade
+    // angekommen sein (Nachreiche-Lauf zu einem längst bekannten Moment). Der
+    // Verteiler bekommt weiterhin `false`: es gibt nichts Neues zu verbuchen.
+    return false;
+  }
   all[idx] = merged;
-  if (!writeMoments(all)) return false;
+  if (!writeMoments(all)) {
+    // Steht der neue Stand nicht, war auch das Ablegen der Bytes umsonst — außer
+    // der HIER liegende Moment zeigt schon auf dieselbe Kennung.
+    if (incoming.mediaId && incoming.mediaId !== local.mediaId) dropMomentMedia([incoming.mediaId]);
+    return false;
+  }
+  // Auf welche Bytes zeigt jetzt nichts mehr? Das können die alten sein (ein
+  // frischerer Stand brachte ein anderes Medium mit oder gar keines) oder die
+  // gerade abgelegten (die Entfernungs-Zeile hat den Verweis genommen).
+  for (const gone of [local.mediaId, incoming.mediaId]) {
+    if (gone && gone !== merged.mediaId) dropMomentMedia([gone]);
+  }
   notify();
   return true;
 }
@@ -1278,6 +1659,9 @@ export function initMomentSync(): void {
     idOf: (m) => m?.id ?? "",
     updatedAtOf: (m) => m?.updatedAt ?? m?.createdAt ?? "",
     // Mit Bytes nur live (siehe Kopf) — die Outbox bleibt für die kleinen Stände.
+    // Seit 1461 tragen fast alle Stände KEINE Bytes mehr: der Eintrag ist klein
+    // und geht darum ganz normal über die Outbox, auch an ein Gerät, das gerade
+    // offline ist. Nur der Medien-Spiegel und der Nachreiche-Lauf hängen sie an.
     volatileItem: (m) => !!(m?.photo || m?.video),
     applyUpsert: (m) => applySyncedMoment(m),
     applyRemove: (id) => {
@@ -1285,6 +1669,11 @@ export function initMomentSync(): void {
       try { return removeMomentLocal(id); } finally { applyingSynced = false; }
     },
     readState: () => momentSyncState(),
+    // Ein Geschwistergerät hat gerade seinen Stand geholt — der trägt seit 1461
+    // nur die Verweise. Jetzt die Bytes hinterher: wer eben gefragt hat, ist in
+    // diesem Augenblick nachweislich online, und live ist der einzige Weg, den
+    // ein Medien-Paket hat.
+    afterStateSent: () => { void pushMomentMediaToOwnDevices(); },
   });
   backfillMomentsToOwnDevices();
 }
@@ -1405,4 +1794,195 @@ export async function compressPhotoToDataUrl(file: File, maxEdge = PHOTO_MAX_EDG
   if (out.length > 350_000) out = render(720, 0.6);
   bitmap.close();
   return out;
+}
+
+// ── Umzug des Bestands in den Medien-Speicher (1461) ────────────────────────
+
+/**
+ * Die Merker liegen im Medien-Speicher, nicht im Schlüssel-Speicher — der Grund
+ * steht dort ausführlich (`moment-media.ts`, `META_STORE`): beide Läufe greifen
+ * genau dann, wenn der Schlüssel-Speicher voll ist, und ein Merker dort wäre der
+ * erste abgelehnte Schreibvorgang. Dann liefe der volle Scan bei jedem Start
+ * wieder, ausgerechnet auf dem Gerät am Anschlag.
+ */
+const MEDIA_MIGRATION_FLAG = "media-migrated";
+
+/**
+ * Holt die Bytes aus den Momenten, die vor der Trennung entstanden sind: jedes
+ * Foto/Video wandert in den Medien-Speicher, der Moment behält nur die
+ * `mediaId`. Läuft einmal pro Gerät, danach steht die Marke.
+ *
+ * **DAS IST DER FALL, DER WEHTUT** (**S15**): Ein Gerät, das durch genau diese
+ * Momente randvoll ist, ist beim Umzug der Normalfall, nicht die Ausnahme —
+ * 19 Fotos genügten. Der Weg muss also funktionieren, wenn im Schlüssel-Speicher
+ * kein Byte mehr frei ist. Er tut es, und zwar aus drei Gründen:
+ *
+ *  1. Die IndexedDB nimmt weiter an, während der Schlüssel-Speicher voll ist —
+ *     in 1445b gemessen (1 MB ging problemlos durch). Genau dann, wenn der
+ *     Medien-Speicher gebraucht wird, ist er da.
+ *  2. Der Rückschreib-Vorgang macht den Schlüssel KLEINER. Ein bestehender
+ *     Schlüssel, der schrumpft, geht auch auf einem randvollen Gerät durch: der
+ *     Browser gibt den alten Wert im selben Zug frei.
+ *  3. Und er läuft für jeden Schlüssel EINZELN, neueste Momente zuerst. Der
+ *     erste gelungene Rückschreib-Vorgang macht Platz für alles Weitere.
+ *
+ * REIHENFOLGE IST HIER DIE GANZE SICHERHEIT: erst werden ALLE Bytes eines
+ * Schlüssels abgelegt, dann wird der Schlüssel EINMAL neu geschrieben. Stirbt
+ * der Lauf dazwischen (Tab zu, Absturz), bleibt der Rest unangetastet und der
+ * nächste Lauf macht dort weiter — nie zeigt ein Moment auf Bytes, die nicht
+ * abgelegt sind.
+ *
+ * Scheitert das Ablegen eines Mediums, bleibt SEIN Moment unverändert (Bytes
+ * inline) statt auf ein Medium zu zeigen, das es nicht gibt. Die Marke fällt
+ * dann nicht, und der nächste Start versucht es erneut.
+ */
+export async function migrateInlineMomentMedia(): Promise<void> {
+  if (await readMomentMediaFlag<string>(MEDIA_MIGRATION_FLAG)) return;
+  let complete = true;
+
+  const moveAll = async (list: Moment[]): Promise<{ next: Moment[]; changed: boolean }> => {
+    const next: Moment[] = [];
+    let changed = false;
+    for (const m of list) {
+      if (!m || (!m.photo && !m.video)) { next.push(m); continue; }
+      const moved = await externalizeMomentMedia(m);
+      if (moved.photo || moved.video) complete = false; // Ablegen scheiterte
+      else changed = true;
+      next.push(moved);
+    }
+    return { next, changed };
+  };
+
+  // Der Feed selbst.
+  try {
+    const { next, changed } = await moveAll(loadMoments());
+    // Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke und der Umzug
+    // liefe nie wieder an (1445).
+    if (changed && !writeMoments(next)) complete = false;
+  } catch {
+    complete = false;
+  }
+
+  // Und die Leitungs-Outboxen. HIER sitzt der eigentliche Verbrauch (gemessen
+  // 1381a): ein Post reist mit seinen Bytes in JEDE Leitung, deren Gegenstelle
+  // gerade offline ist — bei sechs offline Empfängern füllten fünf Posts mit
+  // normalem Foto den ganzen Speicher. Der Feed allein umzuziehen hätte das
+  // Problem also nur zur Hälfte gelöst.
+  for (const roomId of listMomentPendingRooms()) {
+    try {
+      const items = loadMomentPending(roomId);
+      const posts = items.filter((x): x is Extract<PendingMomentItem, { kind: "post" }> => x?.kind === "post");
+      if (!posts.some((x) => x.moment?.photo || x.moment?.video)) continue;
+      const { next } = await moveAll(posts.map((x) => x.moment));
+      const byId = new Map(next.map((m) => [m.id, m]));
+      const rewritten = items.map((x) => (x.kind === "post" && byId.has(x.momentId)
+        ? { ...x, moment: byId.get(x.momentId)! }
+        : x));
+      if (!writeLocal(pendingKey(roomId), JSON.stringify(rewritten))) complete = false;
+    } catch {
+      complete = false;
+    }
+  }
+
+  // Die Marke fällt nur, wenn wirklich alles umgezogen ist. Ein halber Umzug wird
+  // beim nächsten Start fortgesetzt; schon umgezogene Momente tragen keine Bytes
+  // mehr und werden dabei übersprungen.
+  if (complete) await writeMomentMediaFlag(MEDIA_MIGRATION_FLAG, new Date().toISOString());
+}
+
+// ── Aufräumen: Bytes ohne Moment ────────────────────────────────────────────
+
+/** Wann zuletzt aufgeräumt wurde (Merker im Medien-Speicher, siehe oben). */
+const MEDIA_SWEEP_FLAG = "media-swept-at";
+/** Medien ohne Moment — Id → wann sie zum ersten Mal so gesehen wurde (ms). */
+const MEDIA_ORPHAN_FLAG = "media-orphans";
+/** Höchstens einmal am Tag. */
+const MEDIA_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/**
+ * Wie lange ein Medium ohne Moment liegen bleibt, bevor es fällt. Großzügig wie
+ * beim Chat: wer aus der Sicherung zurückholt und dabei seine Momente NICHT
+ * zurückbekommt (die Medien kommen unabhängig davon), hat einen Monat Zeit, es
+ * zu wiederholen. Zu lange liegen zu lassen kostet Platz im großzügigen
+ * Medien-Speicher; zu früh zu löschen kostet die Bilder endgültig.
+ */
+const MEDIA_ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Sammelt jede `mediaId`, auf die ein Moment zeigt — Feed UND Leitungs-Outboxen.
+ *
+ * DIESE LISTE IST DIE GANZE SICHERHEIT des Aufräumens: eine vergessene Quelle ist
+ * ein Bild, das gelöscht wird, obwohl noch etwas darauf zeigt. Darum wird hier
+ * selbst geparst und bei kaputtem JSON GEWORFEN, statt wie `loadMoments` still
+ * auf `[]` auszuweichen — ein unlesbarer Feed sähe sonst aus wie „referenziert
+ * nichts" und nähme alle Bilder mit.
+ */
+function collectReferencedMomentMediaIds(): { ids: Set<string>; hasSource: boolean } {
+  const ids = new Set<string>();
+  const take = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const m of list as Moment[]) if (m?.mediaId) ids.add(m.mediaId);
+  };
+  const rawFeed = localStorage.getItem(MOMENTS_KEY);
+  take(rawFeed ? JSON.parse(rawFeed) : []);
+  for (const roomId of listMomentPendingRooms()) {
+    const raw = localStorage.getItem(pendingKey(roomId));
+    if (!raw) continue;
+    const items = JSON.parse(raw) as PendingMomentItem[];
+    if (!Array.isArray(items)) continue;
+    take(items.filter((x) => x?.kind === "post").map((x) => (x as { moment: Moment }).moment));
+  }
+  // Der Feed-Schlüssel fehlt ganz: dann ist „nichts gelesen" von „nichts
+  // referenziert" nicht zu unterscheiden — und ein Zurückholen, dessen Momente
+  // noch nicht geschrieben sind, sähe aus wie „alles verwaist".
+  return { ids, hasSource: rawFeed !== null };
+}
+
+/**
+ * Wirft die Medien weg, auf die kein Moment mehr zeigt.
+ *
+ * Nötig, seit die Bytes nicht mehr IM Moment stecken: fällt ein Moment aus dem
+ * Feed (200er-Deckel, zurückgezogen, Gruppe verlassen), fällt nur noch der
+ * VERWEIS — die Bytes blieben sonst für immer liegen und wanderten weiter in die
+ * Sicherung.
+ *
+ * ZWEI LÄUFE MIT ABSTAND, nicht sofort: ein Medium wird abgelegt, BEVOR sein
+ * Moment im Feed steht — dazwischen liegt ein `await`. Ein Lauf, der einfach
+ * löscht, was er gerade nicht referenziert sieht, erwischt genau den gerade
+ * eintreffenden Moment. Darum zählt nicht, wie ALT ein Medium ist, sondern wie
+ * lange es schon OHNE Moment dasteht.
+ *
+ * Auf `storedAt` darf sich das ausdrücklich NICHT stützen, so nahe es liegt: aus
+ * der Sicherung zurückgeholte Medien tragen den ALTEN Zeitstempel von damals
+ * (`momentMediaBinarySource.write`). Eine Alters-Schonfrist träfe also
+ * ausgerechnet sie.
+ */
+export async function sweepOrphanedMomentMedia(): Promise<void> {
+  const now = Date.now();
+  const last = Date.parse((await readMomentMediaFlag<string>(MEDIA_SWEEP_FLAG)) ?? "");
+  if (Number.isFinite(last) && now - last < MEDIA_SWEEP_INTERVAL_MS) return;
+
+  // Wirft bei einem unlesbaren Feed — dann wird lieber gar nicht geräumt.
+  const scan = collectReferencedMomentMediaIds();
+  if (!scan.hasSource) return;
+  const seen = (await readMomentMediaFlag<Record<string, number>>(MEDIA_ORPHAN_FLAG)) ?? {};
+  const next: Record<string, number> = {};
+  const doomed: string[] = [];
+
+  // Nur die Ids, ohne eine einzige DataURL anzufassen.
+  for (const meta of await listMomentMediaMeta()) {
+    if (scan.ids.has(meta.id)) continue;
+    const since = seen[meta.id] ?? now;
+    if (now - since >= MEDIA_ORPHAN_GRACE_MS) doomed.push(meta.id);
+    else next[meta.id] = since;
+  }
+
+  await deleteMomentMedia(doomed);
+
+  // Erst NACH dem Löschen: scheitert das, steht die Marke nicht und der nächste
+  // Lauf nimmt denselben Stand noch einmal vor. Und die Marke zuerst, die
+  // Merkliste danach — geht die Liste verloren, fängt jede Frist neu an (es wird
+  // dann nichts gelöscht statt zu früh, die sichere Richtung); geht die MARKE
+  // verloren, fährt jeder App-Start wieder den vollen Scan.
+  await writeMomentMediaFlag(MEDIA_SWEEP_FLAG, new Date(now).toISOString());
+  await writeMomentMediaFlag(MEDIA_ORPHAN_FLAG, next);
 }
