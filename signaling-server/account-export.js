@@ -246,7 +246,20 @@ export const EXPORT_TABELLEN = {
     gruppe: 'al_id_gutscheine',
     beschreibung: 'Gutscheine, mit denen deine AL-ID umziehen kann.',
     wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
-    spalten: ['code', 'al_id', 'created_at', 'redeemed_at'],
+    // `praefix`/`kern_min`/`kern_max` kamen mit dem OFFENEN Gutschein dazu
+    // (1342es): steht keine AL-ID auf dem Zettel, trägt er ein Muster, und der
+    // Einlösende sucht sich seine Nummer daraus. Sie stehen hier bei den
+    // ausgegebenen Spalten, weil sie denselben Zettel beschreiben wie `code` und
+    // `created_at` — es gibt an ihnen nichts zu schützen, also gäbe es auch
+    // keinen Grund, den man unter `weggelassen` ehrlich hinschreiben könnte.
+    //
+    // Heute stehen sie in jeder ausgegebenen Zeile leer: die Auswahl greift über
+    // `al_id`, und die bleibt beim offenen Gutschein auch nach dem Einlösen NULL
+    // (nur `redeemed_at` wird gesetzt) — in eine Auskunft kommen also nur feste
+    // Zettel. Genau darum stehen sie hier und nicht unter `weggelassen`: bindet
+    // das Einlösen den offenen Gutschein später an eine AL-ID, geht das Muster
+    // von selbst mit hinaus, statt still zu fehlen.
+    spalten: ['code', 'al_id', 'created_at', 'redeemed_at', 'praefix', 'kern_min', 'kern_max'],
     weggelassen: {},
   },
 
