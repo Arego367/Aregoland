@@ -3240,6 +3240,30 @@ SMOKE_TESTS=(
   #       ist WELCHER der beiden Riegel greift — darum steht im Lauf ein Topf,
   #       der absichtlich luegt; der hat nur den zweiten.
   tests/voller-speicher.smoke.mjs
+  # 1409w: Der Riegel fuer die LESE-Seite. Schadensklasse in einem Satz: eine
+  #        Datei registriert einen Topf am Daten-Verteiler UND liest einen ihrer
+  #        eigenen `writeLocal`-Schluessel roh am `localStorage`. Dann laufen
+  #        zwei Sichten auf denselben Schluessel auseinander — `readState()`
+  #        sieht das Nachhol-Brett, der Inhalts-Leser daneben nicht, und der
+  #        Abgleich bietet einem Geschwistergeraet an, was der Mensch auf seinem
+  #        eigenen Schirm nicht hat. Genau das trug beide nachgestellten Faelle
+  #        aus 1409k.
+  #        KEIN Linter-Fall: die Regel verknuepft ZWEI Stellen ueber den
+  #        Schluessel (Topf hier, roher Leser dort); eslint sieht jede Zeile fuer
+  #        sich. Der zeilen-lokale Schreib-Riegel steht in `eslint.config.js`.
+  #        Die Klasse ist seit 1409n leer; dieser Lauf haelt sie leer. Ein Satz
+  #        in der Doku waere eine Bitte an den naechsten Bauenden und kein Schutz
+  #        (**S12**) — dasselbe Argument wie beim Schreib-Riegel.
+  #        Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x
+  #        gruen, 0x falsch-rot, langsamster Lauf 910 ms (kein Browser, kein
+  #        Netz — nur ein Verzeichnis-Durchlauf ueber `src/`).
+  #        Gegen kaputte Staende, je 3 von 3 Laeufen rot: ein Inhalts-Leser im
+  #        Baum wieder roh (`loadShoppingItems`), und — der wichtigere — ein
+  #        TOTES Suchmuster (umbenannter Verteiler-Griff). Der zweite faellt nur
+  #        auf, weil der Lauf zusaetzlich festhaelt, dass er ueberhaupt Dateien
+  #        mit einem Topf gefunden hat: „0 Funde" darf nicht heissen koennen,
+  #        dass das Muster nicht mehr trifft.
+  tests/lese-seite.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────

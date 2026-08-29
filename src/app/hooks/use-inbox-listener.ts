@@ -370,7 +370,9 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Invite-Registry Heartbeat (alle 2 Tage)
       try {
-        const lastHb = localStorage.getItem('aregoland_invite_heartbeat');
+        // Ueber `readLocal` (1409w): denselben Schluessel schreibt `writeLocal` zwei
+        // Zeilen weiter — eine Sicht auf den Bestand, nicht zwei.
+        const lastHb = readLocal('aregoland_invite_heartbeat');
         if (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000) {
           // 1137: signiert — der Server frischt nur noch die Codes auf, deren
           // Aussteller sich ausweist. Der Merker wird nur bei Erfolg gesetzt,
