@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext } from '@playwright/test';
 
 /**
  * Die Schriftfarbe des Hauses kommt auf der Flaeche an (0 App Modul.md 0.1.42).
@@ -22,19 +22,35 @@ interface MountModule {
   mountCase: (caseId: string, dark: boolean) => Promise<void>;
 }
 
-/** Fall aufbauen und die Farbe des Haus-Titels auf der Kachel zurueckgeben. */
-async function titelFarbe(page: Page, fall: string, dark: boolean): Promise<string> {
-  await page.goto('/');
-  await page.evaluate(
-    async ({ modul, id, isDark }) => {
-      const m = (await import(modul)) as MountModule;
-      await m.mountCase(id, isDark);
-    },
-    { modul: MOUNT, id: fall, isDark: dark },
-  );
-  const titel = page.locator('#ui-standard-audit-host h3', { hasText: HAUS }).first();
-  await expect(titel).toBeVisible({ timeout: 10_000 });
-  return titel.evaluate((el) => getComputedStyle(el).color);
+/**
+ * Fall aufbauen und die Farbe des Haus-Titels auf der Kachel zurueckgeben.
+ *
+ * Jeder Fall bekommt eine EIGENE Seite, kein weiteres `goto` auf derselben
+ * (1472). Im Dev-Betrieb laedt jeder Seitenaufbau ~500 einzelne Quell-Module,
+ * und nach dem vierten `goto` auf derselben Seite ist der Renderer am Ende:
+ * der dynamische Import stirbt dann mit `Failed to fetch dynamically imported
+ * module`. Dieser Lauf ruft genau VIERMAL auf — er stand also exakt auf der
+ * Kante und fiel je nach Kopfstand der Maschine mal um, mal nicht (auf dem
+ * Bau-Server gruen, auf der geteilten Maschine rot). Ausfuehrlich in
+ * `ui-standard-audit.suite.ts` bei `measure`.
+ */
+async function titelFarbe(ctx: BrowserContext, fall: string, dark: boolean): Promise<string> {
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/');
+    await page.evaluate(
+      async ({ modul, id, isDark }) => {
+        const m = (await import(modul)) as MountModule;
+        await m.mountCase(id, isDark);
+      },
+      { modul: MOUNT, id: fall, isDark: dark },
+    );
+    const titel = page.locator('#ui-standard-audit-host h3', { hasText: HAUS }).first();
+    await expect(titel).toBeVisible({ timeout: 10_000 });
+    return await titel.evaluate((el) => getComputedStyle(el).color);
+  } finally {
+    await page.close();
+  }
 }
 
 const WEISS = 'rgb(255, 255, 255)';
@@ -44,6 +60,7 @@ for (const dark of [false, true]) {
   const themeName = dark ? 'Dunkel' : 'Hell';
 
   test(`Haus-Schriftfarbe — ${themeName}`, async ({ page }) => {
+    const ctx = page.context();
     // 1. Nichts gewaehlt: die Kachel traegt WEISS.
     //
     //    Bis 1172h stand hier das Gegenteil („darf nicht weiss sein"), und der
@@ -60,7 +77,7 @@ for (const dark of [false, true]) {
     //    und fuer die sagt 0.1.2 seit jeher „weisse Aufschrift" (gemessen
     //    4,62 : 1 bis 5,71 : 1 auf allen acht Toenen). Die Vorgabe von damals
     //    ist damit nicht gebrochen, sondern angepasst (A10).
-    const ohne = await titelFarbe(page, 'liste-ohne-wahl', dark);
+    const ohne = await titelFarbe(ctx, 'liste-ohne-wahl', dark);
     expect(ohne, 'ohne Wahl steht die Aufschrift weiss (0.1.2)').toBe(WEISS);
 
     // 2. Die Wahl setzt sich durch — und zwar in BEIDEN Erscheinungsbildern
@@ -71,11 +88,11 @@ for (const dark of [false, true]) {
     //    nur 3,68 : 1 bis 4,24 : 1 haelt: es ist die ausdrueckliche Wahl des
     //    Hauses fuer seine eigene Flaeche (0.1.42). Was wir OHNE Wahl setzen,
     //    ist dagegen unsere Entscheidung — und die muss halten.
-    expect(await titelFarbe(page, 'liste-hell', dark)).toBe(WEISS);
-    expect(await titelFarbe(page, 'liste-dunkel', dark)).toBe(SCHWARZ);
+    expect(await titelFarbe(ctx, 'liste-hell', dark)).toBe(WEISS);
+    expect(await titelFarbe(ctx, 'liste-dunkel', dark)).toBe(SCHWARZ);
 
     // 3. Ein erfundener Wert aus dem Sync traegt nichts in die Oberflaeche —
     //    er landet auf demselben Stand wie „nichts gewaehlt".
-    expect(await titelFarbe(page, 'liste-unsinn', dark)).toBe(ohne);
+    expect(await titelFarbe(ctx, 'liste-unsinn', dark)).toBe(ohne);
   });
 }

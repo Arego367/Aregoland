@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 
 /**
  * Gemeinsamer Ablauf des UI-Standard-Pruefers (Doku 0.1.8).
@@ -170,12 +170,54 @@ async function allCaseIds(page: Page, modul: string): Promise<string[]> {
   }, modul);
 }
 
-async function measure(page: Page, modul: string, caseId: string, dark: boolean): Promise<Measurement> {
+async function measure(
+  ctx: BrowserContext,
+  modul: string,
+  caseId: string,
+  dark: boolean,
+): Promise<Measurement> {
   // Jeder Fall bekommt eine frische Seite. Ohne das faerben die Faelle
   // aufeinander ab: das Dialog-Primitiv haengt waehrend eines offenen Dialogs
   // Zustand an den Dokument-Rumpf, und wer den Baum im offenen Zustand abbaut,
   // laesst davon etwas stehen. Einzeln lief dann jeder Fall, im Durchgang
   // gingen die spaeteren nicht mehr auf — der teuerste Irrweg dieser Messung.
+  //
+  // WIRKLICH eine frische Seite, nicht nur ein `goto` auf derselben (1472).
+  // Ein erneutes `goto` raeumt den Renderer NICHT ab, und im Dev-Betrieb laedt
+  // jeder Seitenaufbau ~500 einzelne Quell-Module (Vite liefert jede Datei
+  // einzeln aus; gemessen: 2014 Modul-Anfragen gegen 57 uebrige). Nach dem
+  // VIERTEN `goto` auf derselben Seite ist der Renderer am Ende und der
+  // naechste dynamische Import stirbt mit
+  //   `TypeError: Failed to fetch dynamically imported module`,
+  // davor eine Flut `net::ERR_INSUFFICIENT_RESOURCES`. Gemessen exakt im
+  // Zyklus 4, in drei Laeufen gleich — der Bereich `kreis` (10 Faelle) fiel
+  // darum IMMER, auch auf einer ruhigen Maschine.
+  //
+  // Die Grenze haengt am Kopfstand der Maschine, nicht am Code: dieselbe Sache
+  // traf `space-text-color.spec.ts` (genau 4 Aufbauten, also direkt auf der
+  // Kante) nur sporadisch — auf dem Bau-Server mit 16 GB gruen, auf der
+  // geteilten 8-GB-Maschine rot. Ein reines Dev-Thema: gebaut liefert die App
+  // eine Handvoll Buendel statt 500 Module.
+  //
+  // Gegenprobe: dieselben 10 Faelle auf EINER Seite -> rot bei Fall 4/10; jeder
+  // Fall mit eigener Seite -> 10/10 gruen. Den Service-Worker abzuschalten
+  // aenderte nichts (auch rot bei 4/10) — es ist die Seite, nicht der Cache.
+  const page = await ctx.newPage();
+  try {
+    return await messeAufSeite(page, modul, caseId, dark);
+  } finally {
+    // Zumachen gehoert dazu: sonst sammeln sich die Renderer statt der
+    // Anfragen, und die Grenze kaeme nur an anderer Stelle wieder.
+    await page.close();
+  }
+}
+
+async function messeAufSeite(
+  page: Page,
+  modul: string,
+  caseId: string,
+  dark: boolean,
+): Promise<Measurement> {
   await page.goto('/');
   const { trigger, modus } = await page.evaluate(
     async ({ modul: pfad, caseId: id, dark: isDark }) => {
@@ -327,7 +369,7 @@ export function pruefeBereich(opts: {
         const getroffen = new Set<string>();
 
         for (const id of ids) {
-          const seen = await measure(page, modul, id, dark);
+          const seen = await measure(page.context(), modul, id, dark);
           // Erst beweisen, dass wirklich die gemeinte Seite gemessen wurde —
           // sonst stehen hier Kontrast-Werte des anderen Erscheinungsbildes.
           expect(seen.theme, `Erscheinungsbild bei ${id}`).toBe(dark ? 'dark' : 'light');
