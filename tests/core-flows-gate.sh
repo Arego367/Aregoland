@@ -40,9 +40,56 @@ cd "$(dirname "$0")/.."
 # deterministisch (0 Retries) — strenger, gut zum Pruefen vor dem Eintragen.
 export CI=1
 
+# Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs.
+#
+# Anlass 1481: /tmp ist auf dem Bau-Server ein tmpfs — also ARBEITSSPEICHER, nicht
+# Platte (`mount`: `tmpfs on /tmp`, Groesse `size=50%` aus tmp.mount, damals 3,8 G
+# bei 8 GB RAM). Darin lag `/tmp/node-compile-cache` mit 937 MB: ein Viertel des
+# Dateisystems, das keinem Lauf gehoert und von selbst weiterwaechst — Node raeumt
+# diesen Zwischenspeicher NIE auf, er hat keine Verfallsgrenze.
+#
+# Wer ihn dorthin legt, ist nicht dieses Repo, sondern pnpm: sein Starter
+# (bin/pnpm.cjs) ruft `require('module').enableCompileCache()` OHNE Argument, und
+# Node nimmt dann `os.tmpdir()/node-compile-cache`. Nachgemessen mit beiden Proben:
+# ohne die Variable meldet Node `{"directory":"<TMPDIR>/node-compile-cache"}`,
+# mit ihr den gesetzten Pfad. Die Variable ist der vorgesehene Schalter dafuer —
+# Node liest sie beim Start selbst, noch vor fremdem Code, darum wirkt sie auch
+# auf pnpms Aufruf (der meldet danach ALREADY_ENABLED und laesst seinen eigenen
+# Pfad fallen).
+#
+# WARUM DAS WEH TUT und nicht bloss unordentlich ist: Alle 117 Signaling-Smokes
+# legen ihre SQLite-Datenbank fest nach `/tmp/...db` (nicht wegkonfigurierbar,
+# steht so im Quelltext). Ist das tmpfs voll, faellt Phase 1b mit
+# `SqliteError: database or disk is full` um — eine Meldung, die auf die Datenbank
+# und damit auf den CODE zeigt, obwohl der Code heil ist. Genau so gesehen bei
+# 1461: im Sammellauf rot, einzeln 17/17 gruen. Die "leise falsch"-Klasse, gegen
+# die dieses Netz gebaut ist — nicht ein Abbruch, der seine Ursache nennt, sondern
+# eine Pruefung, die eine falsche Antwort gibt.
+#
+# Der Zwischenspeicher bleibt eingeschaltet (er ist der Grund, warum pnpm schnell
+# startet) — er zieht nur um. `${HOME:-/root}/.cache` ist dieselbe Stelle, an der
+# schon der Playwright-Browser wohnt (PW_CACHE weiter unten), und liegt auf
+# /dev/sda1: 150 G statt 3,8 G, und vor allem kein RAM. Ohne feste Zahl im Skript,
+# damit ein Lauf unter anderem Konto nicht in einen fremden Ordner schreibt.
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
+
 echo "==================================================================="
 echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
 echo "==================================================================="
+
+# ── Platz-Wache: /tmp VOR allem anderen ─────────────────────────────────────
+# Ganz vorne, noch vor Phase 0, und das ist der Punkt: Phase 0 beginnt mit
+# `pnpm install`, das selbst nach /tmp schreibt. Eine Wache dahinter kaeme fuer
+# den ersten Betroffenen zu spaet. Sie kostet Millisekunden (ein `df`) und ist
+# damit die billigste Pruefung im ganzen Skript — dieselbe Fail-Fast-Logik, mit
+# der Phase 0 vor Phase 1 steht.
+#
+# Volle Begruendung, Messverfahren und die Frage, warum der V8-Zwischenspeicher
+# der einzige Posten ist, den die Wache anfassen darf, stehen im Kopf des
+# Skripts. Kurz: /tmp ist hier ein tmpfs, alle 117 Signaling-Smokes legen ihre
+# Datenbank fest hinein, und ein volles tmpfs meldet sich als Datenbank-Fehler
+# — also als Aussage ueber den Code, der gar nicht schuld ist (1481/1461).
+bash tests/tmp-space-guard.sh
 
 # ── Phase 0: Statische Pruefung (Lint + Typecheck, deterministisch, Sekunden) ─
 # Anlass 774: `eslint .` lief nirgends scharf — kein Workflow, kein Gate, und
@@ -205,6 +252,57 @@ bash tests/deploy-ssh-retry-selftest.sh
 # Erlaubnis-Liste ignoriert; neu eskalierte Bereiche ignoriert; Messung ohne
 # Hostnamen als gesund gewertet; Wurf-Zaehler loest faelschlich aus.
 python3 -B tests/ssh-flut-waechter-selftest.py
+
+# Selbsttest der Platz-Wache (Aufgabe 1481). Dieselbe Klasse wie die vier
+# darueber: reine Rechen-Pruefung, kein Netz, kein Server, kein Browser, und sie
+# schreibt NICHTS nach /tmp.
+#
+# Warum das ins Netz gehoert: Die Wache ganz oben tut im Normalfall NICHTS — man
+# sieht ihr nicht an, ob sie noch richtig urteilt. Verrutscht ihr Vergleich,
+# faellt das erst beim naechsten wirklich vollen /tmp auf; dann schweigt sie, und
+# das Gate stirbt wieder an `SqliteError: database or disk is full`, also an
+# einer Meldung ueber den Code, der gar nicht schuld ist. Verrutscht er andersrum,
+# haelt sie JEDEN Deploy auf, ohne dass etwas im Commit steht. Beide Richtungen
+# sind festgenagelt, dazu die Grenze, an der die Wache gefaehrlich werden koennte
+# (sie darf den V8-Zwischenspeicher zurueckholen, aber keinen fremden Lauf-Rest).
+#
+# Gemessen vor dem Eintragen (36 Faelle je Lauf): 30 Laeufe gegen den heilen
+# Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 751 ms.
+#
+# Gegen kaputte Staende (je eine Regel mutiert, danach zurueckgedreht, jeder
+# Mutant 5x, und jeder Mutant VOR dem Lesen des Ergebnisses als im Baum stehend
+# belegt) -> 5/5 rot bei allen 21: Vergleich umgedreht; Abbruch entschaerft;
+# Zwischenspeicher immer geleert; Aufraeumen greift auf fremde Reste ueber;
+# belegt statt frei abgelesen; Meldung entlastet den Commit nicht mehr;
+# Bedarfs-Pruefung entfernt; Wache bewacht wieder ${TMPDIR} statt /tmp; Schwelle
+# unter den gemessenen Bedarf gesenkt (auf 1200 und auf 100); erster Blick
+# (Start) entfernt; zweiter Blick (vor Phase 1b) entfernt; zweiter Blick hinter
+# Phase 1b geschoben; Selbsttest faellt aus Phase 0; dazu je Bau-Stelle zwei
+# (Zeile entfernt / Pfad zurueck ins tmpfs) fuer core-flows-gate.sh,
+# restart-frontend.sh, desktop/release.sh und desktop/android-release.sh.
+#
+# Und einmal von Hand gegen einen ECHTEN vollen Zustand, weil ein hoher Bedarf im
+# Argument nur eine Rechnung nachstellt und nicht beweist, dass der Aufbau den
+# Schaden ueberhaupt kennt: eigenes 8-MB-tmpfs, bis zum Rand vollgeschrieben
+# (`df` meldet 0 KB, 100%) -> leer 10/10 gruen, voll 10/10 rot, und
+# better-sqlite3 liefert darin Wort fuer Wort den `SqliteError: database or disk
+# is full` aus 1461. Nicht im Gate, weil es `mount` und damit root braucht.
+#
+# Nicht gefangen — beide nachgemessen gleichwertig, also keine Luecke:
+#   * `df -kP` zu `df -k`. Das -P schuetzt nur davor, dass df bei einem LANGEN
+#     Geraetenamen eine Zeile umbricht; hier heisst das Geraet "tmpfs"
+#     (5 Zeichen), beide Formen liefern nachgemessen dieselbe Spalte. Es bleibt
+#     trotzdem stehen, fuer eine Maschine, auf der das nicht gilt.
+#   * Die Verzeichnis-Pruefung entfernt. Gegengeprueft mit beiden Fassungen auf
+#     einen fehlenden Pfad: auch ohne sie faengt die Lesbarkeits-Pruefung
+#     darunter den Fall, Ausgang 1, und die Meldung entlastet den Commit. Sie
+#     spart nur eine verirrte `df:`-Zeile davor.
+#
+# Eine Grenze bleibt und wird nicht verschwiegen: faellt der Aufruf unten weg,
+# laeuft dieser Selbsttest im Gate nicht mehr und meldet darum auch nichts. Kein
+# Pruefwerkzeug bemerkt seine eigene Abschaltung. Die Zeile, die den Aufruf
+# prueft, hilft nur dem, der den Selbsttest von Hand startet.
+bash tests/tmp-space-guard-selftest.sh
 
 echo "Phase 0 gruen."
 
@@ -3606,6 +3704,20 @@ echo "Phase 1 gruen."
 # Server, faellt meist ein ganzes Buendel — dann will man alle Namen auf einmal
 # sehen, nicht einen pro Deploy-Versuch. Die Phase kostet ohnehin nur ~81 s.
 echo
+# Zweiter Blick auf /tmp — und dieser ist der wichtigere.
+#
+# Die Wache ganz oben faengt nur ein /tmp, das schon beim START zu voll war. Der
+# Fall, der 1461 wirklich passiert ist, sieht anders aus: der Lauf beginnt auf
+# gesunder Maschine und /tmp laeuft WAEHREND der ~37 Minuten voll, weil ein
+# anderer Arbeitsplatz daneben etwas Grosses hineinlegt (dort ein Browser-Bau von
+# ~450 MB). Ein Blick nur am Anfang haette genau diesen Lauf durchgewunken.
+#
+# Und er gehoert genau HIERHIN: Phase 1b ist die Phase, die daran stirbt — ihre
+# 117 Smokes legen jeder eine SQLite-Datenbank fest nach /tmp. Ein Abbruch mit
+# Klartext kostet hier die schon gelaufenen Minuten, ist aber allemal besser als
+# ein `SqliteError: database or disk is full`, den der naechste Leser dem Code
+# zuschreibt. Kostet einen `df`, also Millisekunden.
+bash tests/tmp-space-guard.sh
 echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ──────────────"
 
 # Vorab-Wache: kein Horch-Port im fluechtigen Bereich (>= 32768).

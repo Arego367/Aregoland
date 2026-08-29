@@ -39,6 +39,17 @@
 #   - secrets/forgejo.env   (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN)
 set -euo pipefail
 
+# Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs (1481).
+#
+# pnpms Starter ruft `enableCompileCache()` OHNE Argument; Node legt den
+# Zwischenspeicher dann nach `os.tmpdir()/node-compile-cache`. /tmp ist auf dem
+# Bau-Server ein tmpfs (Arbeitsspeicher, Groesse = 50% des RAM), und Node raeumt
+# diesen Ordner NIE auf — bei 1481 hatte er sich auf 937 MB summiert und Phase 1b
+# des Gates starb daran mit `SqliteError: database or disk is full`, also mit
+# einer Meldung ueber den Code, der gar nicht schuld war. Jeder Bau hier fuellt
+# ihn mit; darum steht die Zeile an JEDER Bau-Stelle und nicht nur im Gate.
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TAURI_DIR="${REPO_ROOT}/desktop/src-tauri"
 SECRETS="${REPO_ROOT}/secrets"

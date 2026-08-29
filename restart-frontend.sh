@@ -27,6 +27,22 @@
 #                   — solange dort ein Checkout mit Bau-Werkzeugen steht.
 set -euo pipefail
 
+# Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs (1481).
+#
+# Dieselbe Wurzel wie im Gate, nur die andere Aufrufstelle: pnpms Starter ruft
+# `enableCompileCache()` OHNE Argument, Node legt den Zwischenspeicher dann nach
+# `os.tmpdir()/node-compile-cache`. /tmp ist auf dem Bau-Server ein tmpfs (also
+# Arbeitsspeicher), und Node raeumt diesen Ordner NIE auf — er hatte sich bei
+# 1481 auf 937 MB summiert. Dieses Skript baut bei JEDEM Deploy (`pnpm install`
+# + `pnpm exec vite build`) und ist damit neben dem Gate der zweite regelmaessige
+# Fueller. Wuerde nur das Gate umgestellt, waechse /tmp weiter zu, nur langsamer.
+#
+# Der Zwischenspeicher bleibt eingeschaltet — er zieht nur um. Ohne feste Zahl im
+# Skript, damit ein Lauf unter anderem Konto nicht in einen fremden Ordner
+# schreibt; `${HOME}/.cache` ist dieselbe Stelle, an der schon der
+# Playwright-Browser wohnt.
+export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
+
 # 1239: Ausgang 90 = gebaut und ausgeliefert, ABER das OTA-Huellen-Bundle ist
 # unsigniert geblieben. Bewusst ein EIGENER Ausgang und nicht 1: es ist kein
 # Bau-Fehler, die Oberflaeche steht vollstaendig. Der Aufrufer soll deshalb
