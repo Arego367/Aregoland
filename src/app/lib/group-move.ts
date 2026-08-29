@@ -41,6 +41,16 @@
  * „diese Gruppe heißt jetzt so"; WAS daraufhin bewegt wird, entscheidet allein
  * das empfangende Gerät aus seinem eigenen Bestand (**S13**, **S17**).
  *
+ * DER UMZUG IST ERST FERTIG, WENN DIE ANDEREN ES WISSEN. „Hier umgezogen" und
+ * „angekündigt" sind zwei verschiedene Stufen, und beide stehen im Buch
+ * (`group-move-log.ts`). Sonst wäre die Einladung ein Einmal-Schuss: zwischen
+ * dem lokalen Umzug und dem Ablegen in der Outbox liegt ein Fenster, und was
+ * dort verlorengeht, greift kein späterer Start je wieder auf — die Gründerin
+ * schriebe in der neuen Gruppe, alle anderen säßen in der alten (**P5**, Befund
+ * des Testers 1414s). Die Nachhol-Liste steht in
+ * {@link pendingGroupMoveAnnouncements}, der Haken in
+ * {@link markGroupMoveAnnounced}.
+ *
  * ES GIBT KEINE LÖSCH-NOTIZ AUF DIE ALTE KENNUNG. Sie wäre ein Wettlauf mit dem
  * Neuzugang der neuen Gruppe, und der Verlierer räumt seinen Inhalt weg, bevor
  * er ihn umziehen konnte — Begründung bei `deleteGroupMetaLocalOnly`. Die alte
@@ -68,7 +78,14 @@ import {
   setGroupMoveFollowHook,
 } from "@/app/lib/menschen-group-members";
 import { generateBoundGroupId } from "@/app/lib/group-founder-binding";
-import { beginGroupMove, finishGroupMove, openGroupMoves, groupMovedTo } from "@/app/lib/group-move-log";
+import {
+  beginGroupMove,
+  finishGroupMove,
+  finishGroupMoveAnnounce,
+  openGroupMoves,
+  unannouncedGroupMoves,
+  groupMovedTo,
+} from "@/app/lib/group-move-log";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { moveGroupChatLocal, moveGroupPendingFilesLocal, loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { moveGroupMomentsLocal } from "@/app/lib/moments";
@@ -86,7 +103,12 @@ import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
 import { readDraft, writeDraft, clearDraft } from "@/app/lib/drafts";
 
-/** Ein durchgeführter Umzug — die Oberfläche kündigt ihn danach an. */
+/**
+ * Ein Umzug, wie ihn die Oberfläche zum Ankündigen braucht. Zwei Quellen, gleiche
+ * Form: was {@link migrateGroupsToBoundIds} gerade bewegt hat, und was nach
+ * {@link pendingGroupMoveAnnouncements} noch anzukündigen ist. Angekündigt wird
+ * aus der zweiten — die erste kennt nur diesen einen Lauf.
+ */
 export interface GroupMoveResult {
   from: string;
   to: string;
@@ -307,6 +329,57 @@ export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<Group
     if (result) done.push(result);
   }
   return done;
+}
+
+/**
+ * Umzüge, von denen die Mitglieder noch nichts wissen — die Nachhol-Liste des
+ * Aufrufers, der ankündigt (`runGroupMoves` in `App.tsx`).
+ *
+ * WARUM DAS NICHT AM RÜCKGABEWERT VON {@link migrateGroupsToBoundIds} HÄNGT
+ * (Befund des Testers, 1414s): Dort steht nur, was DIESER Lauf bewegt hat. Der
+ * Umzug ist danach abgehakt, die Einladung aber noch nicht raus — und zwischen
+ * beidem liegt ein Fenster (App wird zugemacht, Speicher voll, Leitung wirft),
+ * in dem die Ankündigung verschwand, ohne dass ein späterer Start sie je wieder
+ * aufgriff. Dann schriebe die Gründerin in der neuen Gruppe, während alle
+ * anderen in der alten sitzen; und anders als beim Zweitgerät (1414f) heilt das
+ * kein Geräte-Abgleich, weil bei den Mitgliedern gar nichts angekommen ist.
+ *
+ * Der Stand steht darum im Buch und nicht im Arbeitsspeicher, und der
+ * Nachhol-Weg ist DERSELBE wie der erste Versuch: es gibt nur eine Stelle, die
+ * ankündigt, und nur einen Haken, der sie beendet.
+ *
+ * NUR DIE GRÜNDERIN KÜNDIGT AN. Die Rolle wird in der NEUEN Gruppe
+ * nachgeschlagen, geräte-genau — dieselbe Frage wie beim Umzug selbst
+ * ({@link ownUnboundGroupIds}), damit beide dieselbe Tür benutzen. Ein Mitglied,
+ * das einem fremden Umzug nur gefolgt ist, hat dort die Rolle `member` und fällt
+ * heraus; ebenso mein eigenes Zweitgerät, das über den Abgleich nachgezogen ist.
+ * Beide sollen nichts ankündigen — die Einladung ist Sache dessen, der umgezogen
+ * hat. Auch eine Gruppe, die es hier gar nicht mehr gibt (nach dem Umzug
+ * gelöscht), fällt so heraus: kein Spiegel, keine Rolle, nichts anzukündigen.
+ */
+export function pendingGroupMoveAnnouncements(myDeviceId: string): GroupMoveResult[] {
+  if (!myDeviceId) return [];
+  const out: GroupMoveResult[] = [];
+  for (const { from, to } of unannouncedGroupMoves()) {
+    if (!isGroupOwner(to, myDeviceId)) continue;
+    const meta = loadGroupMeta(to);
+    if (!meta) continue;
+    // Der Name kommt aus der LEBENDEN Gruppe, nicht aus einer Kopie im Buch: die
+    // Umbenennung der alten Kennung soll den Namen tragen, den die Gruppe jetzt
+    // hat, auch wenn sie zwischen Umzug und Ankündigung umbenannt wurde.
+    out.push({ from, to, name: meta.name });
+  }
+  return out;
+}
+
+/**
+ * Die Ankündigung ist raus — dieser Umzug ist auch nach außen fertig. NUR
+ * aufrufen, wenn jeder Empfänger sie hat oder sie verlässlich in seiner Outbox
+ * liegt. Ein zu früher Haken ist genau der stille Verlust, gegen den die zweite
+ * Stufe im Buch steht.
+ */
+export function markGroupMoveAnnounced(from: string): void {
+  finishGroupMoveAnnounce(from);
 }
 
 /** Die Kennungen der alten Sorte, in denen ich die Gründerin bin. */

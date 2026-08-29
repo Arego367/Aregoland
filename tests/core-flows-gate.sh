@@ -2516,6 +2516,26 @@ SMOKE_TESTS=(
   #        das Zweitgeraet eines MITGLIEDS mit allem in der alten Gruppe zurueck.
   #   8f — der Verlauf liegt unter beiden Kennungen (Absturz zwischen Schreiben
   #        und Leeren), und die Wiederaufnahme doppelt ihn nicht.
+  #   8g — der Umzug ist lokal durch, die Einladung aber NICHT raus (1414s). Sie
+  #        war ein Einmal-Schuss: zwischen dem Abhaken des Umzugs und dem Ablegen
+  #        in der Outbox liegt ein Fenster (App zugemacht, Speicher voll, Leitung
+  #        wirft), und was dort verschwand, griff kein spaeterer Start je wieder
+  #        auf — die Gruenderin schriebe in der neuen Gruppe, alle anderen saessen
+  #        in der alten (P5). Das Buch fuehrt darum zwei Stufen: „hier umgezogen"
+  #        und „angekuendigt". Geprueft wird, dass der zweite Lauf den Umzug NICHT
+  #        mehr meldet, die Ankuendigung aber weiter nachzuholen ist; dass der
+  #        Haken idempotent ist; dass ein Mitglied, das einem fremden Umzug nur
+  #        GEFOLGT ist, nichts ankuendigt (sonst lud es in eine fremde Gruppe
+  #        ein); und dass ein am vollen Speicher abgelehntes Parken in der Outbox
+  #        MISSERFOLG meldet statt still als Zustellung zu gelten (P16).
+  #
+  # DER REIHENFOLGE-ANKER ZAEHLT JETZT, statt nur zu verorten (1414t). Er hielt
+  # die vier Stationen des Empfangs-Wegs ueber `indexOf` in Reihenfolge — ein
+  # ZWEITER `followGroupMove`-Aufruf in anderer Schreibweise vor der Schranke lief
+  # daran vorbei und blieb gruen, ausgerechnet bei der einzigen Sicherung dafuer,
+  # dass ein abgewiesenes Paket den Bestand nicht verschiebt. Gibt es nur einen
+  # Aufruf, muss es der gepruefte sein. Dieselbe Zaehlung haelt den neuen Haken
+  # aus 8g: genau EINE Stelle darf abhaken, und nur nach beiden Sendungen.
   #
   # ZWEI REIHENFOLGEN, die in der App niemand steuert, werden ausdrueckich
   # gefahren (Abschnitt 8b) — ein Lauf, der sich die guenstige Reihenfolge selbst
@@ -2524,7 +2544,7 @@ SMOKE_TESTS=(
   # NEUE Gruppe kommt im Abgleich an, bevor dieses Geraet die alte ueberhaupt
   # kennt, und die alte kommt erst danach.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (145 Pruefzeilen):
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (162 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2547,6 +2567,17 @@ SMOKE_TESTS=(
   #   Folgen nicht weitergegeben -> 1; neue Meta im Empfangs-Weg ohne
   #   `movedFrom` -> 1; Umzug zaehlt nicht als bekannte Gruppe -> 1; Verlauf beim
   #   Zusammenlegen nicht entdoppelt -> 2.
+  #   Dazu die zwoelf zu 1414s/1414t, jede einzeln gefahren und jede an der
+  #   gemeinten Zeile rot: zweiter `followGroupMove`-Aufruf VOR der Schranke
+  #   (der Umweg, der den alten Anker gruen liess) -> 1; bekannte Zeile vor die
+  #   Schranke gezogen -> 1; Karten-Ausrichtung am Ende von `followGroupMove`
+  #   ausgebaut -> 2 (sie traegt auf dem Geraete-Abgleich, wo kein Handler
+  #   nachzieht — im Empfangs-Weg ist sie nur die zweite Lage); Haken bedingungslos -> 1; Haken VOR den Sendungen
+  #   -> 2; angekuendigt wieder aus dem Rueckgabewert des Umzugs statt aus dem
+  #   Buch -> 1; beim Umzug gleich mit abgehakt -> 2; Nachhol-Liste nur fuer
+  #   OFFENE Umzuege -> 2; Rollen-Pruefung weg (jeder kuendigt an) -> 1; Parken
+  #   meldet immer Erfolg -> 1; Parken-Ergebnis wird nicht gelesen -> 1; Versand
+  #   meldet immer Erfolg -> 1.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,

@@ -21,6 +21,17 @@
  * eines Mitglieds, das den Umzug noch nicht kennt, legt beim Empfänger sonst
  * genau die ungebundene Gruppe neu an, die wir gerade abgeschafft haben.
  *
+ * ZWEI STUFEN, NICHT EINE (Befund des Testers, 1414s). `doneAt` sagt nur, dass
+ * der Bestand HIER umgezogen ist. Die Mitglieder erfahren davon aber erst durch
+ * die Einladung, und die geht danach über die Leitung — mit einem Fenster
+ * dazwischen, in dem die App weg sein kann und der Speicher voll. Ohne eine
+ * zweite Stufe wäre dieses Fenster endgültig: der nächste Start sieht einen
+ * abgehakten Umzug und schweigt, die Gründerin schreibt in der neuen Gruppe und
+ * alle anderen sitzen in der alten (**P5**). Darum steht `announcedAt` daneben —
+ * gesetzt erst, wenn die Ankündigung wirklich draußen ist (zugestellt oder
+ * verlässlich in der Outbox). Fehlt es, holt der nächste Start sie nach
+ * (**P16**: was nicht abgelegt wurde, gilt als nicht geschehen).
+ *
  * Bewusst OHNE Importe: sowohl die unterste Speicher-Schicht
  * (`menschen-group-members.ts`) als auch der Umzug selbst (`group-move.ts`)
  * fragen hier nach. Ein Import in die eine Richtung wäre ein Ring, und der
@@ -42,6 +53,17 @@ export interface GroupMoveRecord {
   startedAt: number;
   /** Gesetzt, sobald die Kette durch ist. Fehlt = offener Umzug. */
   doneAt?: number;
+  /**
+   * Gesetzt, sobald die Mitglieder von dem Umzug erfahren HABEN. Fehlt bei einem
+   * abgehakten Umzug (`doneAt`), ist die Ankündigung noch nachzuholen.
+   *
+   * Wer nachholt, entscheidet nicht dieses Buch: hier steht nur, dass es noch
+   * offen ist. Ob ICH derjenige bin, der ankündigen darf, hängt an meiner Rolle
+   * in der neuen Gruppe und wird dort nachgeschlagen
+   * (`pendingGroupMoveAnnouncements` in `group-move.ts`) — ein Mitglied, das
+   * einem fremden Umzug nur gefolgt ist, kündigt nichts an.
+   */
+  announcedAt?: number;
 }
 
 /**
@@ -74,6 +96,10 @@ function readAll(): Record<string, GroupMoveRecord> {
         to: rec.to,
         startedAt: typeof rec.startedAt === "number" && Number.isFinite(rec.startedAt) ? rec.startedAt : 0,
         doneAt: typeof rec.doneAt === "number" && Number.isFinite(rec.doneAt) ? rec.doneAt : undefined,
+        // Schrott zählt hier als „noch nicht angekündigt": einmal zu viel
+        // ankündigen ist beim Empfänger folgenlos (dieselbe Einladung, dieselbe
+        // Kennung), einmal zu wenig ist der gespaltene Zustand.
+        announcedAt: typeof rec.announcedAt === "number" && Number.isFinite(rec.announcedAt) ? rec.announcedAt : undefined,
       };
     }
     return out;
@@ -111,6 +137,33 @@ export function finishGroupMove(from: string): void {
   writeAll(all);
 }
 
+/**
+ * Die Ankündigung ist wirklich raus — der Umzug ist damit auch nach außen
+ * abgeschlossen. NUR aufrufen, wenn jeder Empfänger sie entweder bekommen hat
+ * oder sie verlässlich in seiner Outbox liegt; ein „abgeschickt, glaube ich"
+ * ist hier dasselbe wie ein stiller Verlust (**P16**).
+ */
+export function finishGroupMoveAnnounce(from: string): void {
+  const all = readAll();
+  const rec = all[from];
+  if (!rec || rec.announcedAt) return;
+  all[from] = { ...rec, announcedAt: Date.now() };
+  writeAll(all);
+}
+
+/**
+ * Umzüge, die HIER durch sind, von denen die Mitglieder aber noch nichts wissen
+ * — die Nachhol-Liste für den nächsten Start. Ein noch offener Umzug (`doneAt`
+ * fehlt) steht bewusst NICHT darin: erst muss der Bestand am Ziel liegen, dann
+ * wird eingeladen. Um den kümmert sich {@link openGroupMoves}.
+ */
+export function unannouncedGroupMoves(): Array<{ from: string; to: string }> {
+  if (!rawLog()) return [];
+  return Object.entries(readAll())
+    .filter(([, rec]) => rec.doneAt && !rec.announcedAt)
+    .map(([from, rec]) => ({ from, to: rec.to }));
+}
+
 /** Wohin ist diese Kennung umgezogen? Leer, wenn sie nie umgezogen ist. */
 export function groupMovedTo(from: string): string {
   if (!rawLog()) return "";
@@ -131,6 +184,8 @@ export function openGroupMoves(): Array<{ from: string; to: string }> {
 }
 
 /** Alle Wegweiser (auch die fertigen) — für Prüfläufe und die Oberfläche. */
-export function allGroupMoves(): Array<{ from: string; to: string; done: boolean }> {
-  return Object.entries(readAll()).map(([from, rec]) => ({ from, to: rec.to, done: !!rec.doneAt }));
+export function allGroupMoves(): Array<{ from: string; to: string; done: boolean; announced: boolean }> {
+  return Object.entries(readAll()).map(([from, rec]) => ({
+    from, to: rec.to, done: !!rec.doneAt, announced: !!rec.announcedAt,
+  }));
 }

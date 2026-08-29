@@ -60,8 +60,10 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 
 const { readFileSync } = await import("node:fs");
 
-const { migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow } =
-  await import("../src/app/lib/group-move.ts");
+const {
+  migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow,
+  pendingGroupMoveAnnouncements, markGroupMoveAnnounced,
+} = await import("../src/app/lib/group-move.ts");
 const { beginGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
   await import("../src/app/lib/group-move-log.ts");
 const {
@@ -600,6 +602,86 @@ ok(loadHistory(D_NEU).map((m) => m.id).join(",") === "m1,m2",
   "und die Reihenfolge stimmt weiterhin");
 ok(loadHistory(D_ALT).length === 0, "unter der alten Kennung liegt danach nichts mehr");
 
+// ── 8g. Die Ankündigung ist nachholbar, nicht ein Einmal-Schuss (1414s) ─────
+//
+// Der Umzug ist lokal abgehakt, BEVOR die Einladung über die Leitung geht.
+// Dazwischen liegt ein Fenster: App zugemacht, Speicher voll, Leitung wirft.
+// Vorher war das endgültig — der nächste Start sah einen fertigen Umzug und
+// schwieg, die Gründerin schrieb in der neuen Gruppe und alle anderen saßen in
+// der alten. Jetzt trägt das Buch eine zweite Stufe.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const E_ALT = "group-8888000011112222bbbb";
+legeBestandsgruppe(E_ALT, "Nachbarn", "owner");
+const E_NEU = (await migrateGroupsToBoundIds(ICH)).find((u) => u.from === E_ALT)?.to ?? "";
+buehne(!!E_NEU && isBoundGroupId(E_NEU), "die Gruppe ist umgezogen");
+
+// GENAU der Zustand aus dem Befund: umgezogen, aber niemandem gesagt.
+ok((await migrateGroupsToBoundIds(ICH)).length === 0,
+  "der zweite Lauf meldet den Umzug nicht mehr — er ist ja durch");
+const nachzuholen = pendingGroupMoveAnnouncements(ICH);
+ok(nachzuholen.length === 1 && nachzuholen[0].from === E_ALT && nachzuholen[0].to === E_NEU,
+  "… die Ankündigung steht trotzdem weiter offen und wird nachgeholt");
+ok(nachzuholen[0]?.name === "Nachbarn",
+  "mit dem Namen, den die Umbenennung der alten Kennung braucht");
+
+// Der Haken fällt erst, wenn sie wirklich raus ist — und dann für immer.
+markGroupMoveAnnounced(E_ALT);
+ok(pendingGroupMoveAnnouncements(ICH).length === 0, "nach dem Haken ist nichts mehr nachzuholen");
+markGroupMoveAnnounced(E_ALT);
+ok(pendingGroupMoveAnnouncements(ICH).length === 0, "und ein zweiter Haken ändert daran nichts");
+ok(allGroupMoves().some((m) => m.from === E_ALT && m.done && m.announced),
+  "das Buch führt beide Stufen getrennt: hier umgezogen UND angekündigt");
+ok(groupMovedTo(E_ALT) === E_NEU && loadGroupMeta(E_ALT) === null,
+  "der Wegweiser gegen die Wiederkehr der alten Kennung steht unverändert");
+
+// WER ankündigt, hängt an der Rolle in der NEUEN Gruppe — nicht am Buch. Ein
+// Mitglied, das einem fremden Umzug nur gefolgt ist, schickte sonst eine
+// Einladung in eine Gruppe, die ihm gar nicht gehört.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const F_ALT = "group-9999000011112222cccc";
+const F_NEU = "group-g" + "d".repeat(24) + "e".repeat(24);
+legeBestandsgruppe(F_ALT, "Bens Runde", "member");
+saveGroupMeta({ id: F_NEU, name: "Bens Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+saveGroupMembers(F_NEU, [
+  { deviceId: ICH, displayName: "Ich", role: "member" },
+  { deviceId: BEN, displayName: "Ben", role: "owner" },
+]);
+followGroupMove(F_ALT, F_NEU);
+buehne(allGroupMoves().some((m) => m.from === F_ALT && m.done && !m.announced),
+  "das Folgen steht als unangekündigter Umzug im Buch");
+ok(pendingGroupMoveAnnouncements(ICH).length === 0,
+  "wer einem fremden Umzug nur gefolgt ist, kündigt NICHTS an");
+
+// Ohne Gerät keine Auskunft — sonst kündigte ein Lauf ohne Identität an, wer
+// gerade zufällig im Buch steht.
+ok(pendingGroupMoveAnnouncements("").length === 0, "ohne eigene Geräte-Kennung wird nichts angekündigt");
+
+// Und die zweite Tür in dasselbe Fenster: der volle Speicher. Das Parken in der
+// Outbox scheitert, und der Aufrufer MUSS das erfahren — sonst hält er einen
+// stillen Verlust für eine Zustellung und hakt den Umzug ab.
+const OUTBOX_ROOM = `${ICH}:${BEN}`;
+const parkEvt = (groupId) => ({
+  _t: "group_event", groupId, action: "group_announce",
+  groupMeta: { name: "Nachbarn" }, members: [],
+  senderDeviceId: ICH, senderName: "Ich", ts: "2026-02-01T00:00:00.000Z",
+});
+ok(addGroupEventPending(OUTBOX_ROOM, BEN, parkEvt(F_NEU)) === true,
+  "ein gelungenes Parken meldet Erfolg");
+const echtesSetItem = globalThis.localStorage.setItem;
+globalThis.localStorage.setItem = () => {
+  const voll = new Error("quota");
+  voll.name = "QuotaExceededError";
+  voll.code = 22;
+  throw voll;
+};
+const geparkt = addGroupEventPending(OUTBOX_ROOM, BEN, parkEvt("group-1111000011112222dddd"));
+globalThis.localStorage.setItem = echtesSetItem;
+ok(geparkt === false, "ein am vollen Speicher abgelehntes Parken meldet MISSERFOLG");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und
@@ -639,6 +721,15 @@ ok(iSchranke >= 0 && iMeta >= 0 && iUmzug >= 0 && iSpiegel >= 0,
   "die vier Stationen des Empfangs-Wegs stehen alle im Quelltext");
 ok(iSchranke < iMeta && iMeta < iUmzug && iUmzug < iSpiegel,
   "Schranke → Meta → Umzug → Spiegel, in dieser Reihenfolge");
+// UND ES IST DER EINZIGE UMZUGS-AUFRUF (Befund des Testers, 1414t). Die
+// Reihenfolge oben prüft nur die STELLE der bekannten Zeile. Ein zweiter Aufruf
+// in anderer Schreibweise weiter oben lief daran vorbei, und der Anker blieb
+// grün — ausgerechnet bei der einzigen Sicherung dafür, dass ein abgewiesenes
+// Paket den Bestand nicht verschiebt. Gezählt statt verortet: gibt es nur einen,
+// muss es der geprüfte sein (die bekannte Zeile enthält ja einen).
+const umzugsAufrufe = handlerSrc.split("followGroupMove(").length - 1;
+ok(umzugsAufrufe === 1,
+  `es gibt GENAU EINEN Umzugs-Aufruf im Empfangs-Weg (gefunden: ${umzugsAufrufe}) — ein zweiter liefe an der Reihenfolge vorbei`);
 ok(/\.\.\.\(isMove \? \{ movedFrom \} : \{\}\)/.test(handlerSrc),
   "die neue Meta trägt beim Umzug `movedFrom` — sonst folgt das Zweitgerät des Mitglieds nie");
 ok(/const groupKnown = [^;]*\|\| isMove;/.test(handlerSrc),
@@ -661,13 +752,31 @@ ok(!/\bif\s*\(/.test(handlerSrc.slice(iKarteNeu, iKarteSchreiben)),
 // folgende Umzug schiebt GENAU DIESE Karte auf die neue Kennung — danach trägt
 // die lebende Gruppe den Zusatz „(umgezogen)".
 const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
-const iLauf = appSrc.indexOf("for (const move of await migrateGroupsToBoundIds(me.deviceId)) {");
+const iLauf = appSrc.indexOf("for (const move of pendingGroupMoveAnnouncements(me.deviceId)) {");
 const iEinladung = appSrc.indexOf("await announceNewGroup(move.to, move.from);", iLauf);
 const iUmbenennen = appSrc.indexOf("kreis.movedAwaySuffix", iLauf);
 ok(iLauf >= 0 && iEinladung >= 0 && iUmbenennen >= 0,
   "der Umzugs-Lauf verschickt Einladung und Umbenennung");
 ok(iEinladung < iUmbenennen,
   "die Einladung geht VOR der Umbenennung raus — sonst reist der Umzugs-Zusatz mit auf die lebende Gruppe");
+
+// DER HAKEN FÄLLT ZULETZT (1414s). Angekündigt wird aus dem Buch, nicht aus dem
+// Rückgabewert des Umzugs — und abgehakt erst, wenn BEIDE Sendungen versorgt
+// sind. Stünde der Haken davor oder ungeprüft da, wäre die Einladung wieder ein
+// Einmal-Schuss: was im Fenster verlorengeht, griffe kein Start je wieder auf.
+const iHaken = appSrc.indexOf("markGroupMoveAnnounced(move.from);", iLauf);
+ok(iHaken > iEinladung && iHaken > iUmbenennen,
+  "der Haken fällt NACH Einladung und Umbenennung, nicht davor");
+ok(/if \(angekuendigt\) markGroupMoveAnnounced\(move\.from\);/.test(appSrc),
+  "und nur, wenn beide wirklich versorgt sind — nicht bedingungslos");
+ok(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
+  "es gibt genau EINE Stelle, die abhakt — kein zweiter Weg am Nachweis vorbei (dieselbe Lücke wie 1414t)");
+// Und die Auskunft, an der dieser Haken hängt: ein Parken, das der volle
+// Speicher abgelehnt hat, zählt nicht als versorgt.
+ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorgt\+\+;/.test(appSrc),
+  "der Versand liest, OB das Parken in der Outbox gelungen ist");
+ok(/return versorgt === recipients\.length;/.test(appSrc),
+  "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
 
 // Und der Gegen-Anker am Speicher: die Absicht steht VOR dem Schieben im Buch.
 const moveSrc = readFileSync(new URL("../src/app/lib/group-move.ts", import.meta.url), "utf8");

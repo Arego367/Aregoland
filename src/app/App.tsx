@@ -140,7 +140,12 @@ import { initDiarySync } from "@/app/lib/diary";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initGroupSync } from "@/app/lib/menschen-group-members";
 import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
-import { initGroupMoveFollow, migrateGroupsToBoundIds } from "@/app/lib/group-move";
+import {
+  initGroupMoveFollow,
+  migrateGroupsToBoundIds,
+  pendingGroupMoveAnnouncements,
+  markGroupMoveAnnounced,
+} from "@/app/lib/group-move";
 import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
@@ -1945,25 +1950,35 @@ export default function App() {
   // überholte Queue-Einträge desselben Rooms geräumt (das frische Event ist
   // neuer als alles Wartende), sonst spielte der nächste Flush einen
   // veralteten Stand nach.
+  //
+  // Der Rückgabewert sagt, ob JEDER Empfänger versorgt ist (1414s): zugestellt
+  // oder verlässlich geparkt. Offline zählt also als versorgt — die Outbox ist
+  // das Netz. Was NICHT zählt: ein Parken, das am vollen Speicher gescheitert
+  // ist, und ein Empfänger, für den gar kein Ergebnis kam. In beiden Fällen ist
+  // das Ereignis nirgends, und wer eine Zusage daran hängt, muss es wissen
+  // (**P16**). Der Best-effort-Versand darf den Wert weiter ignorieren.
   const dispatchGroupEvent = useCallback(async (
     me: NonNullable<ReturnType<typeof loadIdentity>>,
     evt: import("@/app/lib/p2p-manager").P2PGroupEvent,
     recipients: Array<{ deviceId: string; roomId: string }>,
-  ) => {
+  ): Promise<boolean> => {
     // Sicherstellen, dass die Pair-Rooms verbunden sind.
     for (const r of recipients) manager.connect(r.roomId);
     const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
     const signingKey = getSigningKey(me);
+    let versorgt = 0;
     for (const r of results) {
       const target = recipients.find((x) => x.deviceId === r.deviceId);
       if (!target) continue;
       if (r.delivered) {
         clearSupersededGroupEventPending(target.roomId, evt);
+        versorgt++;
         continue;
       }
-      addGroupEventPending(target.roomId, target.deviceId, evt);
+      if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;
       void sendMessageWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk);
     }
+    return versorgt === recipients.length;
   }, [manager]);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
@@ -2027,13 +2042,18 @@ export default function App() {
   // `movedFrom` (1414): dieselbe Einladung, nur trägt sie zusätzlich die alte
   // Kennung — dann ist es ein UMZUG und der Empfänger zieht seinen eigenen
   // Bestand nach, statt einen zweiten Kreis danebenzustellen.
-  const announceNewGroup = useCallback(async (groupId: string, movedFrom?: string) => {
+  //
+  // Der Rückgabewert (1414s) ist die ehrliche Auskunft, ob die Einladung
+  // wirklich bei jedem gelandet ist — live oder in seiner Outbox. Ohne
+  // Identität ist sie es nicht; ohne Empfänger gibt es niemanden, dem sie
+  // fehlen könnte, und dann ist nichts zu tun ein voller Erfolg.
+  const announceNewGroup = useCallback(async (groupId: string, movedFrom?: string): Promise<boolean> => {
     const me = identity ?? loadIdentity();
-    if (!me) return;
+    if (!me) return false;
     await refreshOwnFounderProof(groupId); // 1380, wie oben: Nachweis deckt die gesendete Liste
     const members = loadGroupMembers(groupId);
     const recipients = buildGroupRecipients(me.deviceId, members);
-    if (recipients.length === 0) return;
+    if (recipients.length === 0) return true;
     const evt: import("@/app/lib/p2p-manager").P2PGroupEvent = {
       _t: 'group_event',
       groupId,
@@ -2050,7 +2070,7 @@ export default function App() {
       senderName: me.displayName,
       ts: new Date().toISOString(),
     };
-    await dispatchGroupEvent(me, evt, recipients);
+    return await dispatchGroupEvent(me, evt, recipients);
   }, [identity, dispatchGroupEvent]);
 
   // 1414: Der Gruppen-Umzug beim Start — Bestandsgruppen, in denen ich die
@@ -2094,23 +2114,46 @@ export default function App() {
   //
   // Empfänger sind die Mitglieder der NEUEN Gruppe: die Liste ist dieselbe (sie
   // ist mit umgezogen), und die alte gibt es lokal nicht mehr.
+  //
+  // **ANGEKÜNDIGT WIRD AUS DEM BUCH, nicht aus dem Rückgabewert des Umzugs**
+  // (Befund des Testers, 1414s). Der Rückgabewert kennt nur, was DIESER Lauf
+  // bewegt hat — die Einladung wäre damit ein Einmal-Schuss gewesen: stirbt die
+  // App zwischen dem lokalen Umzug und dem Ablegen in der Outbox, oder lehnt der
+  // volle Speicher das Ablegen ab, erfuhr davon nie ein Mitglied, und kein
+  // späterer Start nahm es wieder auf (der Umzug stand ja abgehakt im Buch).
+  // Danach schriebe ich in der neuen Gruppe, während alle anderen in der alten
+  // sitzen — genau der gespaltene Zustand, den es nicht geben darf (**P5**).
+  //
+  // Jetzt hängt der Haken an der Zustellung: `markGroupMoveAnnounced` fällt erst,
+  // wenn die Einladung UND die Umbenennung bei jedem Empfänger liegen (live oder
+  // in seiner Outbox). Solange nicht, steht der Umzug beim nächsten Start wieder
+  // in der Liste und wird erneut versucht (**P16**). Ein zweites Ankündigen ist
+  // beim Empfänger folgenlos: dieselbe Einladung auf dieselbe Kennung, und der
+  // Umzug selbst findet unter der alten Kennung längst nichts mehr.
+  //
+  // Die Umbenennung hält den Rest weiterhin nicht auf — aber sie darf auch nicht
+  // still verschwinden: sie ist das, was eine ALTE App-Fassung überhaupt erfährt.
+  // Sie stolpern zu lassen kostet darum den Haken, nicht die Einladung; beim
+  // nächsten Start läuft beides noch einmal. Umgekehrt geht sie gar nicht erst
+  // raus, wenn die EINLADUNG nicht durchkam: eine umbenannte alte Gruppe ohne
+  // die neue daneben sagt „woanders weiter" und lässt offen, wohin — genau das
+  // „geht nicht ohne Grund", das **P14** verbietet.
   const groupMovesRunning = useRef(false);
   const runGroupMoves = useCallback(async () => {
     const me = identity ?? loadIdentity();
     if (!me || groupMovesRunning.current) return;
     groupMovesRunning.current = true;
     try {
-      for (const move of await migrateGroupsToBoundIds(me.deviceId)) {
-        const members = loadGroupMembers(move.to);
-        const recipients = buildGroupRecipients(me.deviceId, members);
-        await announceNewGroup(move.to, move.from);
-        if (recipients.length > 0 && move.name) {
-          // Die Umbenennung darf den Rest NIE aufhalten: stolpert der Versand
-          // hier, ist das eine Unschönheit (zwei gleich heißende Gruppen bei
-          // einer alten Fassung) — und sie läuft ohnehin nach der Einladung,
-          // die das Wichtige trägt.
-          try {
-            await dispatchGroupEvent(me, {
+      await migrateGroupsToBoundIds(me.deviceId);
+      for (const move of pendingGroupMoveAnnouncements(me.deviceId)) {
+        // Ein Umzug, dessen Versand wirft, darf die übrigen nicht mitreißen —
+        // er bleibt schlicht unangekündigt und ist beim nächsten Start dran.
+        try {
+          const members = loadGroupMembers(move.to);
+          const recipients = buildGroupRecipients(me.deviceId, members);
+          let angekuendigt = await announceNewGroup(move.to, move.from);
+          if (angekuendigt && recipients.length > 0 && move.name) {
+            angekuendigt = await dispatchGroupEvent(me, {
               _t: 'group_event',
               groupId: move.from,
               action: 'meta_updated',
@@ -2119,8 +2162,9 @@ export default function App() {
               senderName: me.displayName,
               ts: new Date().toISOString(),
             }, recipients);
-          } catch { /* best-effort, wie jeder P2P-Versand */ }
-        }
+          }
+          if (angekuendigt) markGroupMoveAnnounced(move.from);
+        } catch { /* nicht angekündigt — der nächste Start versucht es erneut */ }
       }
     } finally {
       groupMovesRunning.current = false;

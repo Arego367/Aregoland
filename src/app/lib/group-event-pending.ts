@@ -112,11 +112,18 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
  *   `member_removed` desselben Mitglieds (Rauswurf + sofortiges Wieder-
  *   Hinzufügen, während der Peer offline ist), damit die Queue nicht erst den
  *   veralteten Rauswurf nachspielt.
+ *
+ * Liefert, ob das Parken WIRKLICH gelungen ist (1414s). Der volle Speicher
+ * lehnt den Schreibvorgang ab (`writeLocal`), und dann ist das Ereignis weder
+ * zugestellt noch gemerkt — ein Aufrufer, der das nicht liest, hält einen
+ * stillen Verlust für eine Zustellung (**P16**). Wer eine Zusage daran hängt,
+ * muss den Rückgabewert auswerten; die reine Best-effort-Zustellung darf ihn
+ * weiter ignorieren.
  */
-export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): void {
+export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): boolean {
   const queue = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
   queue.push({ key: groupEventKey(evt), evt });
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  return writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
 }
 
 /**
