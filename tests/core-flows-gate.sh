@@ -2754,7 +2754,7 @@ SMOKE_TESTS=(
   # sind noetig — jedes fuer sich laesst einen Angriff durch, beide sind einzeln
   # gemessen.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (225 Pruefzeilen):
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (227 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2824,6 +2824,11 @@ SMOKE_TESTS=(
   #   unveraendert weitergereichte Bewilligung traegt wieder). Sie decken
   #   EINANDER ab — wer eine davon anfasst, misst mit der anderen zusammen, sonst
   #   entfernt er nacheinander beide und sieht zweimal gruen.
+  #   Und die eine zur Bedingung, an der der Schnitt haengt (1414bv): die
+  #   Beglaubigungs-Pruefung in `buildGroupMoveProof` raus -> 1 rot. Ein
+  #   Zweitgeraet kann die Berechtigung nur bauen, wenn es die Konto-Beglaubigung
+  #   des Gruender-Geraets hat; ohne sie kommt seine Ankuendigung seit dem
+  #   Personen-Index-Schnitt bei niemand Fremdem mehr an.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,

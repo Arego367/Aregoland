@@ -977,6 +977,21 @@ ok((await buildGroupMoveProof({
   movedFrom: X_ALT, newGroupId: annaNeu, announcer: annaTablet.deviceId, ownerDeviceId: "IRGENDEIN-GERAET",
 })) === undefined, "für ein Gerät ausserhalb der eigenen Konto-Liste gibt es keine Bewilligung");
 
+// Und der Fall, an dem seit 1414bn der ganze Schnitt hängt: der Eintrag ist da,
+// aber OHNE Beglaubigung (Fingerabdruck-Konto vor dem Einrichtungs-Touch). Dann
+// gibt es keine Bewilligung — und weil der Personen-Index draußen ist, kommt die
+// Ankündigung des Zweitgeräts bei niemand Fremdem mehr an. Steht so in der Card;
+// die Zeile hier hält fest, dass es wirklich an der Beglaubigung liegt und nicht
+// am fehlenden Eintrag.
+alsAnnasTablet(undefined);   // dieselbe Konto-Liste, nur ohne Beglaubigung
+ok((await buildGroupMoveProof({
+  movedFrom: X_ALT, newGroupId: annaNeu, announcer: annaTablet.deviceId, ownerDeviceId: annaHandy.deviceId,
+})) === undefined, "ohne Beglaubigung des Gründer-Geräts gibt es keine Bewilligung");
+alsAnnasTablet(annaCert);
+ok(!!(await buildGroupMoveProof({
+  movedFrom: X_ALT, newGroupId: annaNeu, announcer: annaTablet.deviceId, ownerDeviceId: annaHandy.deviceId,
+}))?.signature, "mit Beglaubigung sehr wohl — es liegt an ihr, nicht am Eintrag");
+
 /** Ben kennt Anna NUR aus der Gruppe — kein Kontakt, keine Geräte-Liste. */
 function alsBenOhneGeraeteListe() {
   store.clear();
