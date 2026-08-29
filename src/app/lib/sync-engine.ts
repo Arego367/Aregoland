@@ -91,6 +91,21 @@ export interface SyncPotSpec<T = unknown> {
   accept?(item: T, fromDeviceId: string): boolean | Promise<boolean>;
   /** Nach-Abgleich-Haken: NUR für wirklich übernommene Fern-Änderungen. */
   afterApply?(applied: T[], removedIds: string[]): void;
+  /**
+   * Ein Geschwistergerät hat gerade seinen Voll-/Delta-Stand ABGEHOLT — der
+   * Haken läuft direkt nach der Antwort (1461, `11 Kreis Modul.md` 11.37).
+   *
+   * Für Töpfe, deren Stand die großen Bytes NICHT tragen kann: `readState()`
+   * wird synchron gebaut, ein Medien-Speicher antwortet asynchron. Was dort
+   * fehlt, muss live hinterher — und live erreicht nur, wer online ist. Genau
+   * das weiß man hier: wer eben gefragt hat, ist da. Ein anderer verlässlicher
+   * Zeitpunkt existiert nicht (`afterApply` läuft nur, wenn wirklich etwas
+   * Neues hereinkam, ein Treffen ohne Neuigkeiten löst ihn nie aus).
+   *
+   * Der Haken darf die Antwort nicht aufhalten und nichts an ihr ändern: sie
+   * ist zu diesem Zeitpunkt schon draußen.
+   */
+  afterStateSent?(peerId: string): void;
   /** True → diese Änderung nur live senden, nicht in die Outbox (große Bytes). */
   volatileItem?(item: T): boolean;
 }
@@ -374,6 +389,42 @@ export function syncUpsert(pot: string, item: unknown): void {
     ts: nowIso(),
   };
   if (spec.volatileItem?.(item)) (event as { vol?: boolean }).vol = true;
+  getDeviceSync().broadcast(event).catch(() => {});
+}
+
+/**
+ * Einen SCHON BEKANNTEN Stand noch einmal live anbieten — ohne Historie (1461).
+ *
+ * Der Unterschied zu {@link syncUpsert} ist der ganze Zweck: das hier ist keine
+ * Änderung, sondern dasselbe noch einmal. Über `syncUpsert` bekäme der Eintrag
+ * eine frische Sequenz-Nummer, das Geschwistergerät läse ihn beim nächsten Delta
+ * als „neu" — und weil es dann seinerseits nachreicht, schöben sich zwei Geräte
+ * denselben unveränderten Bestand für immer im Kreis zu.
+ *
+ * Wofür: Töpfe, deren Voll-/Delta-Stand die großen Bytes nicht tragen kann
+ * (Momente-Medien). Der Eintrag ist drüben längst da; was fehlt, sind die Bytes.
+ * Sie reisen darum als reines Live-Paket (`vol`), das die Outbox nicht puffert —
+ * wer offline ist, bekommt sie beim nächsten Treffen, nicht als Altlast.
+ *
+ * Keine Lösch-Notiz wird dabei aufgehoben: ein Nachreichen darf einen
+ * zurückgezogenen Eintrag nicht wiederbeleben.
+ */
+export function syncResend(pot: string, item: unknown): void {
+  const spec = pots.get(pot);
+  if (!spec) return;
+  const id = spec.idOf(item);
+  if (!id) return;
+  const event: DeviceSyncEvent = {
+    type: "sync_change",
+    pot,
+    op: "upsert",
+    id,
+    item,
+    updatedAt: spec.updatedAtOf(item) || nowIso(),
+    origin: getOwnDeviceName(),
+    ts: nowIso(),
+  };
+  (event as { vol?: boolean }).vol = true;
   getDeviceSync().broadcast(event).catch(() => {});
 }
 
@@ -948,6 +999,14 @@ export function initSyncEngine(): void {
         logDiag("sync", "state → device", `${reply.full ? "voll" : "delta"} seit=${since ?? "nie"}`);
         // Gezielte Antwort NUR an den Frager — ein Delta ist relativ zu SEINEM Stand.
         sync.sendEventTo(fromDeviceId, reply);
+        // Und danach: wer einen Topf hat, dessen Stand die großen Bytes nicht
+        // tragen kann, schickt sie jetzt hinterher (1461). Der Frager ist in
+        // diesem Augenblick nachweislich online — der einzige Zeitpunkt, an dem
+        // ein Live-Paket sicher jemanden erreicht.
+        for (const spec of pots.values()) {
+          if (!spec.afterStateSent) continue;
+          try { spec.afterStateSent(fromDeviceId); } catch { /* Haken kippt die Antwort nicht */ }
+        }
         break;
       }
       // ── 869: Neuverbinden-Abfrage — Mengen-Auskunft, keine Inhalte ─────────

@@ -187,7 +187,10 @@ import {
   compressPhotoToDataUrl,
   dropMomentFromPending,
   isMomentRemoved,
+  loadMomentMediaUrl,
   loadMoments,
+  momentHasMedia,
+  momentMediaKind,
   mayModerateMoment,
   removeMomentLocal,
   setOwnMomentHeart,
@@ -1443,12 +1446,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </p>
               </div>
             </div>
-            {live.photo && (
-              <img src={live.photo} alt={t("kreis.momentPhotoAlt", { author: live.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
-            )}
-            {live.video && (
-              <video src={live.video} controls playsInline aria-label={t("kreis.momentVideoAria", { author: live.authorName })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
-            )}
+            <MomentFullMedia moment={live} />
             {live.text && <p className="text-sm text-fg whitespace-pre-wrap">{live.text}</p>}
 
             {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler.
@@ -1557,10 +1555,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           circleLabel={composeGroup.name}
           members={groupMemberPersonsById[composeGroup.id] ?? []}
           onClose={() => setComposeGroup(null)}
-          onShare={(text, photo, video) => {
+          onShare={async (text, photo, video) => {
             const persons = groupMemberPersonsById[composeGroup.id] ?? [];
             const recipients = persons.map((m) => ({ deviceId: m.id, name: m.name }));
-            const result = addOwnMoment({
+            const result = await addOwnMoment({
               authorDeviceId: identity.deviceId,
               authorName: ownDisplayName(),
               text,
@@ -4119,6 +4117,87 @@ function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void })
   );
 }
 
+/**
+ * Die anzeigbare Adresse des Moment-Mediums. Die Bytes liegen seit 1461 im
+ * Medien-Speicher (`moment-media.ts`, `11 Kreis Modul.md` 11.37), nicht mehr am Eintrag — geladen wird
+ * darum erst hier, und nur was gebraucht wird (**P10**). `null` heißt: noch
+ * nicht da (oder gar nichts da); die Stelle zeigt bis dahin ihren Platzhalter,
+ * statt eine kaputte Bildfläche zu behaupten.
+ *
+ * Bestands-Momente, die ihre Bytes noch am Eintrag tragen (der Umzug ist im
+ * Hintergrund noch nicht bei ihnen gewesen), kommen ohne Umweg durch.
+ */
+function useMomentMediaUrl(moment: Moment, wanted = true): string | null {
+  const inline = wanted ? (moment.photo ?? moment.video ?? null) : null;
+  const mediaId = wanted ? (moment.mediaId ?? null) : null;
+  const [url, setUrl] = useState<string | null>(inline);
+  useEffect(() => {
+    if (inline) { setUrl(inline); return; }
+    if (!mediaId) { setUrl(null); return; }
+    let alive = true;
+    setUrl(null);
+    void loadMomentMediaUrl(mediaId).then((next) => { if (alive) setUrl(next); });
+    return () => { alive = false; };
+  }, [inline, mediaId]);
+  return url;
+}
+
+/** Foto/Video in der Vollansicht — lädt aus dem Medien-Speicher (1461). */
+function MomentFullMedia({ moment }: { moment: Moment }) {
+  const { t } = useTranslation();
+  const url = useMomentMediaUrl(moment);
+  const kind = momentMediaKind(moment);
+  if (!kind) return null;
+  if (!url) {
+    return (
+      <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center text-xs text-fg-muted">
+        {t("kreis.momentMediaLoading")}
+      </div>
+    );
+  }
+  if (kind === "video") {
+    return (
+      <video src={url} controls playsInline aria-label={t("kreis.momentVideoAria", { author: moment.authorName })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
+    );
+  }
+  return (
+    <img src={url} alt={t("kreis.momentPhotoAlt", { author: moment.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+  );
+}
+
+/**
+ * Die Vorschau-Fläche einer Moment-Kachel. Ein VIDEO wird dabei nie geladen —
+ * die Kachel zeigt ohnehin nur das Play-Zeichen, und `mediaKind` steht am
+ * Eintrag, damit genau dafür kein Byte angefasst werden muss (**P10**).
+ */
+function MomentTileMedia({ moment }: { moment: Moment }) {
+  const kind = momentMediaKind(moment);
+  // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
+  // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
+  // genau das, was **P10** verbietet.
+  const url = useMomentMediaUrl(moment, kind === "photo");
+  if (kind === "video") {
+    return (
+      <span className="relative aspect-video bg-surface flex items-center justify-center">
+        {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
+            `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
+        <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
+          <Play size={18} className="ms-0.5" />
+        </span>
+      </span>
+    );
+  }
+  if (kind === "photo" && url) {
+    return <img src={url} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />;
+  }
+  if (kind === "photo") {
+    // Noch nicht geladen: eine ruhige Fläche in der Größe, die das Bild
+    // einnehmen wird — kein Springen, keine Behauptung.
+    return <span aria-hidden="true" className="block w-full aspect-video bg-surface" />;
+  }
+  return null;
+}
+
 /** Echter Moment als Raster-Kachel: Foto/Video bzw. Text, darunter Autor + Zähler. */
 function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: () => void; likesBlocked: boolean }) {
   const { t } = useTranslation();
@@ -4154,16 +4233,8 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
       aria-label={t("kreis.openPostAria", { author: moment.authorName })}
       className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      {moment.photo ? (
-        <img src={moment.photo} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />
-      ) : moment.video ? (
-        <span className="relative aspect-video bg-surface flex items-center justify-center">
-          {/* Aufschrift auf Medien (0.1.27): eigene Fläche statt Theme-Rolle —
-              `text-fg` wäre im Hellmodus dunkel auf dunklem Schleier. */}
-          <span aria-hidden="true" className={`w-10 h-10 rounded-full flex items-center justify-center backdrop-blur-sm ${MEDIA_SURFACE}`}>
-            <Play size={18} className="ms-0.5" />
-          </span>
-        </span>
+      {momentHasMedia(moment) ? (
+        <MomentTileMedia moment={moment} />
       ) : (
         <span className="aspect-video bg-surface flex items-center justify-center p-2">
           <span className="text-xs text-fg line-clamp-3 text-center">{moment.text}</span>
@@ -4181,7 +4252,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
             )}
           </span>
         </span>
-        {(moment.photo || moment.video) && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
+        {momentHasMedia(moment) && moment.text && <span className="block text-[11px] text-fg-muted truncate">{moment.text}</span>}
       </span>
     </button>
   );
@@ -4235,7 +4306,7 @@ function MomentComposeSheet({
    * Ein zugegangenes Blatt könnte den Grund nur einem Toast mitgeben, und der
    * ist weg, bevor der Mensch das nächste Mal hinschaut (0.1.56).
    */
-  onShare: (text: string, photo?: string, video?: string) => string | null;
+  onShare: (text: string, photo?: string, video?: string) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   // Support #91: angefangener Moment-Text überlebt das Schließen des Blattes
@@ -4348,10 +4419,17 @@ function MomentComposeSheet({
           onClick={() => {
             // Die Absage geht weg, BEVOR es erneut versucht wird (0.1.56).
             setShareError(null);
-            const failed = onShare(text.trim(), photo, video);
-            if (failed) { setShareError(failed); return; }
-            // Erst jetzt: der Entwurf ist erst verzichtbar, wenn der Moment liegt.
-            clearTextDraft();
+            // Seit 1461 asynchron: die Bytes gehen erst in den Medien-Speicher.
+            // `busy` hält den Knopf dabei zu — sonst legte ein zweiter Tipper
+            // denselben Moment ein zweites Mal an.
+            setBusy(true);
+            void onShare(text.trim(), photo, video)
+              .then((failed) => {
+                if (failed) { setShareError(failed); return; }
+                // Erst jetzt: der Entwurf ist verzichtbar, wenn der Moment liegt.
+                clearTextDraft();
+              })
+              .finally(() => setBusy(false));
           }}
         >
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}

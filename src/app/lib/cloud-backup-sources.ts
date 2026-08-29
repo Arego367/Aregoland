@@ -18,6 +18,8 @@
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
+import { momentMediaBinarySource } from '@/app/lib/moment-media';
+import { migrateInlineMomentMedia, sweepOrphanedMomentMedia } from '@/app/lib/moments';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
@@ -48,6 +50,21 @@ export function initCloudBackupSources(): void {
   // liest den Medien-Speicher, wie er ihn vorfindet.
   void migrateInlineChatMedia()
     .then(() => sweepOrphanedChatMedia())
+    .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
+  // Momente-Medien (1461, `11 Kreis Modul.md` 11.37): Foto und Kurzvideo eines Kreis-Moments. Sie hingen
+  // vorher als Text IM Moment und reisten damit über den localStorage-Schlüssel
+  // `aregoland_moments` in derselben Kategorie `kreis` mit — ohne diese Quelle
+  // wäre der Umzug in den Medien-Speicher ein stiller Verlust der Sicherung.
+  registerBackupBinarySource('kreis', momentMediaBinarySource());
+  // Und derselbe Zweischritt wie beim Chat: erst den Bestand einsammeln, DANN
+  // aufräumen. Nebeneinander sähe das Aufräumen die frisch abgelegten Bytes als
+  // verwaist, weil ihr Moment erst am Ende des Umzugs geschrieben wird.
+  //
+  // Der Umzug ist der Fall, für den das Gerät typischerweise randvoll ist: 19
+  // Momente mit Foto genügten, damit die App gar nichts mehr ablegen konnte.
+  // Genau darum läuft er hier im Hintergrund und blockiert nichts.
+  void migrateInlineMomentMedia()
+    .then(() => sweepOrphanedMomentMedia())
     .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
   // 829: Im selben Aufräum-Moment auch die abgelaufenen Einträge des Haus-Chat-
   // Warte-Puffers wegräumen (Key kam nach Tagen nicht → Müll). Getrennt vom

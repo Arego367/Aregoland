@@ -167,6 +167,7 @@
     "memberCount_one": "{{count}} Mitglied",
     "memberCount_other": "{{count}} Mitglieder",
     "momentPhotoAlt": "Foto von {{author}}",
+    "momentMediaLoading": "Wird geladen …",
     "momentRevokeTitle": "Moment zurückziehen",
     "momentRevokeHint": "Wird bei allen Empfängern entfernt.",
     "momentRevokeAria": "Diesen Moment zurückziehen",

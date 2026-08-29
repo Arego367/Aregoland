@@ -127,7 +127,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
@@ -858,7 +858,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const items = loadMomentPending(roomId);
       for (const item of items) {
         let ok = false;
-        if (item.kind === 'post') ok = await manager.sendMoment(roomId, item.moment);
+        if (item.kind === 'post') {
+          // Die Bytes hängen seit 1461 nicht mehr am wartenden Paket, sondern im
+          // Medien-Speicher (`11 Kreis Modul.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
+          // `null` = sie liegen nicht mehr hier (Aufräum-Lauf, Rückzug): dann
+          // fällt das Paket aus der Warteschlange, statt sie für immer zu
+          // blockieren. Ein Moment ohne sein Bild ist nicht der Moment, den
+          // jemand geteilt hat.
+          const wire = await inlineMomentMedia(item.moment);
+          if (!wire) { removeMomentPending(roomId, item); continue; }
+          ok = await manager.sendMoment(roomId, wire);
+        }
         else if (item.kind === 'revoke') ok = await manager.sendMomentRevoke(roomId, item.msg);
         else if (item.kind === 'react') ok = await manager.sendMomentReact(roomId, item.msg);
         else ok = await manager.sendMomentComment(roomId, item.msg);
@@ -1873,16 +1883,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      // 873g/G10: applyReceivedMoment liefert true nur bei WIRKLICH neuem/neuerem
-      // Moment (ein Re-Delivery desselben gibt false) — genau dann melden.
-      const applied = applyReceivedMoment(moment, peerId);
-      if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
+      // Asynchron seit 1461: die Bytes gehen erst in den Medien-Speicher, dann
+      // der Eintrag in den Feed. Die Meldung hängt weiter am ECHTEN Ergebnis —
+      // 873g/G10: `applyReceivedMoment` liefert true nur bei wirklich
+      // neuem/neuerem Moment (ein Re-Delivery desselben gibt false).
+      void applyReceivedMoment(moment, peerId).then((applied) => {
+        if (!applied || !decideNotif('moments', { senderDeviceId: peerId }).show) return;
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
           type: 'info',
           onClick: () => deliverNotificationTarget({ screen: 'kreis' }),
         });
-      }
+      });
     });
     manager.onMomentRevoke((roomId, msg) => {
       const me = loadIdentity();

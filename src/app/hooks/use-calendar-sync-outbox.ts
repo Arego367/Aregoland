@@ -3,7 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { addMomentPending, type Moment } from '@/app/lib/moments';
+import { addMomentPending, inlineMomentMedia, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
@@ -355,6 +355,14 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMoment = async (e: Event) => {
       const detail = (e as CustomEvent<{ moment: Moment; recipientDeviceIds: string[] }>).detail;
       if (!detail?.moment || !detail?.recipientDeviceIds) return;
+      // Die Bytes liegen seit 1461 im Medien-Speicher (`11 Kreis Modul.md` 11.37);
+      // für die Leitung werden sie
+      // wieder angehängt — EINMAL für alle Empfänger, nicht je Leitung. `null`
+      // heißt: der Moment trägt einen Verweis, aber die Bytes liegen nicht (mehr)
+      // hier. Dann geht er gar nicht raus, statt als leere Stelle beim Empfänger
+      // zu landen, die nie wieder gefüllt wird.
+      const wire = await inlineMomentMedia(detail.moment);
+      if (!wire) return;
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
@@ -362,8 +370,12 @@ export function useCalendarSyncOutbox(opts: {
         // Kosten/Budget) — der Momente-Versand war als einziger ohne. Steht die
         // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
         manager.connect(roomId);
-        const sent = await manager.sendMoment(roomId, detail.moment);
+        const sent = await manager.sendMoment(roomId, wire);
         if (!sent) {
+          // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
+          // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
+          // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
+          // angehängt (`flushPendingMoments`).
           addMomentPending(roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment });
           wakePeer(peerId, 'moment');
         }
