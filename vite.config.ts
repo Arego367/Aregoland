@@ -9,7 +9,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
 import { devServerPort, DEV_SERVER_ROOT_PATH } from './dev-server'
-import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
+import { completeLocale, GZIP_SIZE_TOLERANCE, type LocaleNode } from './src/i18n/locale-complete'
 // Projekt-Ordner. `__dirname` gibt es nur, wenn diese Datei als CommonJS
 // geladen wird — Vite tut das, ein Node-Import nicht. Der Rückfall hält die
 // Konfiguration importierbar, damit eine Pruefung nachsehen kann, ob die
@@ -157,14 +157,61 @@ function i18nLocalesPlugin(): Plugin {
       .map(f => f.replace(/\.json$/, ''))
       .sort();
 
+  /**
+   * Die schon geschriebene Liste — ihre gzip-Zahlen werden behalten, solange sie
+   * stimmen können (siehe unten). Fehlt die Datei oder ist sie unlesbar, wird
+   * alles frisch gemessen.
+   */
+  function previousInfos(): Map<string, { bytes: number; gzipBytes: number }> {
+    const out = new Map<string, { bytes: number; gzipBytes: number }>();
+    if (!existsSync(outFile)) return out;
+    const match = /LOCALE_INFOS: LocaleInfo\[\] = (\[[\s\S]*?\n\]);/.exec(readFileSync(outFile, 'utf-8'));
+    if (!match) return out;
+    try {
+      for (const info of JSON.parse(match[1]) as { code: string; bytes: number; gzipBytes: number }[]) {
+        if (typeof info?.code === 'string' &&
+            Number.isFinite(info.bytes) && Number.isFinite(info.gzipBytes)) {
+          out.set(info.code, { bytes: info.bytes, gzipBytes: info.gzipBytes });
+        }
+      }
+    } catch {
+      // Unlesbare Liste: dann eben alles neu messen.
+    }
+    return out;
+  }
+
   function generateManifest() {
     if (!existsSync(localesDir)) return;
     const base = readLocale(SOURCE);
+    const vorher = previousInfos();
 
     const infos = codes().map(code => {
       const merged = code === SOURCE ? base : completeLocale(base, readLocale(code)).merged;
       const text = Buffer.from(JSON.stringify(merged), 'utf-8');
-      return { code, bytes: text.byteLength, gzipBytes: gzipSync(text).byteLength };
+      const bytes = text.byteLength;
+      const gemessen = gzipSync(text).byteLength;
+
+      // `bytes` ist eine Eigenschaft des Textes und auf jeder Maschine dieselbe
+      // Zahl. `gzipBytes` ist eine MESSUNG: dieselben Bytes ergeben je nach
+      // zlib-Bau eine andere Länge (Node 22 gegen Node 24 0,17–0,62 % über die
+      // 27 Sprachen). Schriebe hier jede Maschine ihre eigene Messung hinein,
+      // ergäbe jeder Dev-Start auf einem anderen Rechner einen Diff über alle
+      // 27 Sprachen, ohne dass ein Text sich geändert hätte — und genau dieses
+      // Hin und Her hat den Deploy angehalten (Fehler #96, Deckblatt 1451).
+      //
+      // Darum bleibt die vorhandene Zahl stehen, solange sie stimmen KANN: der
+      // Text ist unverändert und die eigene Messung liegt innerhalb der Spanne,
+      // die zwei zlib-Bauten auseinanderliegen dürfen. Ändert sich ein Text
+      // (`bytes` weicht ab) oder reißt die Messung die Spanne, wird die neue
+      // Zahl geschrieben. Die Prüfung in tests/i18n-lazy-locales.smoke.mjs
+      // benutzt dieselbe Spanne.
+      const alt = vorher.get(code);
+      const behalten =
+        alt !== undefined &&
+        alt.bytes === bytes &&
+        Math.abs(alt.gzipBytes - gemessen) / gemessen <= GZIP_SIZE_TOLERANCE;
+
+      return { code, bytes, gzipBytes: behalten ? alt.gzipBytes : gemessen };
     });
 
     const code = `/**

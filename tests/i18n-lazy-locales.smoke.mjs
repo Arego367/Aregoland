@@ -25,7 +25,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { completeLocale } from "../src/i18n/locale-complete.ts";
+import { completeLocale, GZIP_SIZE_TOLERANCE } from "../src/i18n/locale-complete.ts";
 import { BOOT_STRINGS } from "../src/i18n/boot-strings.ts";
 import { LOCALE_INFOS, LOCALE_LOADERS } from "../src/i18n/locales.generated.ts";
 
@@ -87,14 +87,35 @@ ok(JSON.stringify(angeboten) === JSON.stringify(codes),
 
 // Die Größen müssen zur vervollständigten Datei passen — sie stehen später in
 // der Sprachwahl („so viel wird geladen"), eine geratene Zahl wäre eine Lüge.
+//
+// Zwei verschiedene Vergleiche, weil es zwei verschiedene Arten Zahl sind:
+//
+//   * `bytes` ist eine Eigenschaft des Textes. Sie fällt auf jeder Maschine
+//     gleich aus, also wird sie BYTE-GENAU verglichen. Hieran hängt die
+//     eigentliche Zusicherung: ändert jemand einen Text und baut nicht neu,
+//     ändert sich `bytes` und dieser Vergleich schlägt an.
+//   * `gzipBytes` ist eine MESSUNG dieser Maschine. Dieselben Bytes durch
+//     `gzipSync` ergeben je nach zlib-Bau eine andere Länge (Node 22 gegen
+//     Node 24: 0,17–0,62 % über die 27 Sprachen). Byte-genau verglichen prüfte
+//     die Zeile also nicht den Code, sondern welcher Rechner die Liste zuletzt
+//     erzeugt hat — eine Vorbedingung, die in der App niemand steuert.
+//
+// Genau so lag der Deploy fest (Fehler #96, Deckblatt 1451): die Liste war auf
+// einem Agenten-Rechner entstanden, geprüft wurde auf dem Bau-Server, kein Text
+// hatte sich geändert — und alle 27 Zahlen galten als falsch. Die Spanne steht
+// in locale-complete.ts, damit der Bau (vite.config.ts) und diese Prüfung
+// dieselbe benutzen.
 const quelle = sprachdatei("de");
 let groessenAbweichungen = 0;
 for (const info of LOCALE_INFOS) {
   const merged = info.code === "de" ? quelle : completeLocale(quelle, sprachdatei(info.code)).merged;
   const text = Buffer.from(JSON.stringify(merged), "utf-8");
-  if (info.bytes !== text.byteLength || info.gzipBytes !== gzipSync(text).byteLength) {
+  const gzip = gzipSync(text).byteLength;
+  const gzipAbweichung = Math.abs(info.gzipBytes - gzip) / gzip;
+  if (info.bytes !== text.byteLength || gzipAbweichung > GZIP_SIZE_TOLERANCE) {
     groessenAbweichungen++;
-    console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzipSync(text).byteLength}`);
+    console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzip}`
+      + ` (gzip ${(gzipAbweichung * 100).toFixed(2)} % ab, erlaubt ${(GZIP_SIZE_TOLERANCE * 100).toFixed(0)} %)`);
   }
 }
 ok(groessenAbweichungen === 0, "die angegebenen Größen sind die echten (Bau-Liste nicht veraltet)");
