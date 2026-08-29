@@ -27,8 +27,10 @@
 #
 # Lokal laufen lassen (gleicher Lauf wie die CI):  bash tests/core-flows-gate.sh
 #
-# Voraussetzung: Node + Playwright-Browser vorhanden, Vite-Dienst auf :5173
-# (Playwright nutzt ihn via reuseExistingServer; sonst startet er ihn selbst).
+# Voraussetzung: Node und ein Vite-Dienst auf :5173 (Playwright nutzt ihn via
+# reuseExistingServer; sonst startet er ihn selbst). Den Playwright-Browser muss
+# NIEMAND mehr von Hand setzen — das Gate stellt ihn vor Phase 1 selbst sicher
+# (Anlass 1459, Block dort mit voller Begruendung).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -3423,6 +3425,55 @@ fi
 if [ ! -d daemon/node_modules/better-sqlite3 ]; then
   echo "→ daemon/node_modules fehlt — installiere (npm ci) ..."
   ( cd daemon && npm ci )
+fi
+
+# ── Playwright-Browser VOR Phase 1 sicherstellen ────────────────────────────
+# Dieselbe Bruchart wie die beiden node_modules-Bloecke darueber: eine
+# Voraussetzung, die NICHT in Forgejo liegt (der Browser wohnt im geteilten
+# Zwischenspeicher /root/.cache/ms-playwright), die keinem Checkout gehoert und
+# deren Fehlen das Gate dauerhaft rot macht, bis sich jemand per SSH einloggt.
+#
+# Anlass 1459: Auf dieser Maschine (Ubuntu 26.04) lehnt `playwright install` ab —
+# `ERROR: Playwright does not support chromium on ubuntu26.04-x64`. Grund ist eine
+# Versionsgrenze in playwright-core 1.58.2 (lib/server/utils/hostPlatform.js):
+# unter Ubuntu 26 faellt die Erkennung auf `ubuntu24.04` zurueck, ab 26 gibt sie
+# `ubuntu26.04` aus — und fuer diesen Namen kennt 1.58.2 keinen Download. Erst
+# Playwright 1.62 zieht die Grenze nach. Bis wir dort sind, hilft Playwrights
+# eigener Schalter PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: er laedt den ubuntu24.04-Bau
+# DERSELBEN Revision, also genau den Browser, den dieser Stand erwartet.
+#
+# Warum das hier haengt und nicht bloss eine Notiz irgendwo ist: Ohne Browser
+# laeuft KEIN Playwright-Test. Wer sich dann mit einem Symlink behilft, der den
+# erwarteten Bau auf einen fremden zeigen laesst (1459: chromium-1208 ->
+# chromium-1234, aus AL's eigenem Playwright 1.62.1 im geteilten Cache), bekommt
+# etwas Schlimmeres als einen Abbruch: 16 Tests mit echtem WebRTC fallen um
+# (`Anrufer-P2P verbindet -> false`) — und zwar so, dass jeder sie zuerst der
+# eigenen Arbeit zuschreibt statt dem Browser. Gemessen, im selben Arbeitsordner
+# nur den Bau getauscht: mit 1234 5/5 rot, mit 1208 5/5 gruen; voller Satz
+# (call-2ctx-e2e + p2p-renegotiate + group-call-seal) 16/16 gruen. Ein Browser,
+# der nur fast passt, ist darum schaedlicher als gar keiner — er meldet sich
+# nicht ab, er laesst die Pruefung LEISE falsch antworten.
+#
+# Darum zwei Schritte. Erst der Verweis: playwright legt in diesem Ordner
+# ausschliesslich echte Verzeichnisse an, ein Symlink stammt IMMER aus einer
+# Handreparatur und zeigt auf einen fremden Bau. Er bleibt weg — sonst haelt ihn
+# der Installer fuer den fertigen Browser und ueberspringt den Download.
+PW_CACHE="${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}"
+if [ -n "$(find "$PW_CACHE" -maxdepth 1 -type l -name 'chromium*' 2>/dev/null)" ]; then
+  echo "→ Fremde Browser-Verweise im Zwischenspeicher — entferne (Anlass 1459) ..."
+  find "$PW_CACHE" -maxdepth 1 -type l -name 'chromium*' -delete
+fi
+# Dann der Browser. Erst ohne Schalter versuchen, dann mit: auf einer
+# OS/Playwright-Kombination, die Playwright selbst kennt, gewinnt der erste
+# Aufruf — der Notnagel verschwindet also von allein, sobald wir den
+# Playwright-Stand heben, und zementiert nichts. Welcher Bau noetig ist,
+# entscheidet playwright selbst; wir rechnen ihm die Revision NICHT nach, sonst
+# zeigt die Sonde nach dem naechsten Versions-Sprung leise auf den falschen
+# Ordner. Ist alles schon da, kostet der Lauf ~2 s und fasst das Netz nicht an.
+if ! npx playwright install chromium chromium-headless-shell >/dev/null 2>&1; then
+  echo "→ Playwright-Browser sicherstellen (Plattform-Notnagel, siehe oben) ..."
+  PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="ubuntu24.04-$(node -p 'require("os").arch()')" \
+    npx playwright install chromium chromium-headless-shell
 fi
 
 # ── Haenger-Bremse: jeder Einzeltest bekommt eine harte Obergrenze ──────────
