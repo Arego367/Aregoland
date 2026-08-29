@@ -12,6 +12,39 @@ RestartSec=5
 # Image wird vom restart-signaling.sh gebaut (beide Container nutzen dasselbe Image,
 # nur Port + INSTANCE_ID unterscheiden sich). Volume teilt die SQLite-Datei mit
 # signaling-dev — WAL-Mode regelt Concurrency.
+
+# Grenzen (1478e, Aras' Freigabe: „Du kannst das gerne so anpassen das es passt").
+# Vorher 128m/0,5 — ein Standardwert aus 1131a, ohne Messung dahinter. Der Server
+# traegt seit dem Umbau vom 29.08.2026 4 Kerne und 7,6 GiB und laeuft NUR fuer die
+# App; prod lag bei 78 von 128 MB (61 %), also dicht unter einem Deckel, den nichts
+# begruendet hat. Aufgeteilt wird bewusst ungleich: prod ist die Instanz, an der
+# Nutzer haengen, dev nur die Testwelt.
+#   prod 2g / 2,0 Kerne   dev 1g / 1,0 Kern   →  3 von 7,6 GiB, 3 von 4 Kernen.
+# Der Rest bleibt fuer System, Nginx, Coturn und den Docker-Daemon stehen.
+# `--memory` ist eine Obergrenze, keine Reservierung — der Speicher wird erst
+# belegt, wenn er gebraucht wird.
+#
+# Der eigentliche Grund fuer den Umbau ist aber ein anderer, und er war so
+# nicht beabsichtigt: 128m war nicht nur knapp, es passte nicht zu Node.
+# Gemessen am 29.08.2026 im laufenden Image (Node 22.23.2, ueber
+# `v8.getHeapStatistics().heap_size_limit`):
+#
+#   --memory=128m  ->  Heap-Decke  259 MB   <- GROESSER als der Container
+#   --memory=512m  ->  Heap-Decke  259 MB   <- immer noch dieselbe Zahl
+#   --memory=1g    ->  Heap-Decke  524 MB
+#   --memory=2g    ->  Heap-Decke 1048 MB
+#
+# Ab 1g ist die Decke rund die Haelfte des Limits; darunter bleibt sie bei
+# 259 MB stehen, weil Nodes voreingestellter Heap einen Boden bei etwa 256 MB
+# hat und nicht weiter heruntergeht. Jedes Container-Limit unter ~512m liegt
+# damit UNTER Nodes eigener Decke — 128m war davon nur der krasseste Fall.
+#
+# Die Reihenfolge war also verkehrt: Node haette bis 259 MB weiter Speicher
+# genommen, statt aufzuraeumen, und Docker haette den Prozess vorher
+# abgeraeumt. Passiert ist das nie (prod lag bei 78 MB), aber verhindert hat
+# die Einstellung es auch nicht — es kam nur nie so weit. Mit 1g und 2g liegt
+# die Heap-Decke zum ersten Mal unter dem Container-Limit: erst raeumt Node
+# auf, und Docker ist wieder das letzte Netz statt das erste.
 ExecStartPre=-/usr/bin/docker stop aregoland-signaling
 ExecStartPre=-/usr/bin/docker rm aregoland-signaling
 ExecStart=/usr/bin/docker run \
@@ -21,8 +54,8 @@ ExecStart=/usr/bin/docker run \
     -v /root/Aregoland/signaling-server/data:/home/node/app/data \
     --env-file /root/Aregoland/signaling-server/.env \
     -e INSTANCE_ID=prod \
-    --memory=128m \
-    --cpus=0.5 \
+    --memory=2g \
+    --cpus=2.0 \
     --log-opt max-size=10m \
     --log-opt max-file=3 \
     aregoland-signaling:app
