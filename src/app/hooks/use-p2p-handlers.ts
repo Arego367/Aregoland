@@ -34,7 +34,7 @@ import {
   mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
-import { followGroupMove } from "@/app/lib/group-move";
+import { followGroupMove, moveOwnerBelongsToFounderAccount } from "@/app/lib/group-move";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
@@ -2701,15 +2701,47 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // ungeprüft), die alte Kennung muss eine ALTE sein (eine gebundene zieht
         // nicht um, sie ist schon am Ziel), und sie muss eine andere sein.
         const movedFrom = typeof evt.movedFrom === 'string' ? evt.movedFrom : '';
+        // WER DARF DIESE GRUPPE UMZIEHEN? Nur, wer in MEINEM Spiegel der alten
+        // Gruppe die Gründerin ist. Drei Wege führen dorthin, und der dritte ist
+        // seit 1414an dabei:
+        //  1. Der Absender IST der Eintrag (geräte-gleich).
+        //  2. Er gehört über die geteilte Geräte-Liste zu ihm — die reist aber
+        //     ausschließlich zwischen 1:1-Kontakten. Wer die Gründerin nur aus
+        //     der Gruppe kennt, hat sie nie bekommen.
+        //  3. Der BELEG im Paket bindet den Eintrag an das Konto, dem die NEUE
+        //     Gruppe gehört (`movedFromOwner`, Kette in `group-move.ts`). Erst
+        //     damit trägt die Ankündigung vom Zweitgerät der Gründerin auch bei
+        //     jemandem, der ihre Geräte gar nicht kennen kann — sonst stünden
+        //     bei ihm zwei gleich heißende Gruppen und nichts sagte, welche
+        //     lebt (**P14**).
+        //
+        // Der Beleg ERTEILT nichts: Er wird nur bei einem Eintrag gefragt, der
+        // in meinem Spiegel schon `owner` ist, und sein Konto-Schlüssel kommt
+        // aus dem GEPRÜFTEN Nachweis der neuen Gruppe, nicht aus dem Paket
+        // (**S17**). Wer dort nicht steht, kommt auch hiermit nicht durch.
+        const altGruender = movedFrom ? loadGroupMembers(movedFrom).filter((m) => m.role === 'owner') : [];
+        let umzugsRecht = altGruender.some(
+          (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
+        );
+        if (!umzugsRecht && verdict.kind === 'accept') {
+          for (const m of altGruender) {
+            if (await moveOwnerBelongsToFounderAccount({
+              ownerDeviceId: m.deviceId,
+              attestation: evt.movedFromOwner,
+              // Aus dem GEPRÜFTEN Nachweis, nicht aus dem rohen Paket: der
+              // Schlüssel muss derselbe sein, dessen Anker in der Kennung der
+              // neuen Gruppe steckt — sonst belegte der Beleg nur, dass irgendein
+              // Konto irgendein Gerät hält.
+              founderAccountKeyJwk: verdict.proof.founder_account_key_jwk,
+            })) { umzugsRecht = true; break; }
+          }
+        }
         const isMove = !!movedFrom
           && verdict.kind === 'accept'
           && movedFrom !== evt.groupId
           && isGroupRoomId(movedFrom)
           && !isBoundGroupId(movedFrom)
-          && loadGroupMembers(movedFrom).some(
-            (m) => (m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId))
-              && m.role === 'owner',
-          );
+          && umzugsRecht;
         const senderIsOwner = announced.some(
           (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
         );

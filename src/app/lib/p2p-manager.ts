@@ -215,6 +215,29 @@ export interface P2PGroupEvent {
    * denselben Leuten, ihre alte Karte bleibt daneben stehen.
    */
   movedFrom?: string;
+  /**
+   * Bei einem Umzug (1414an): der BELEG, dass das Gerät, das die alte Gruppe
+   * gegründet hat, zum selben Konto gehört wie die neue Gruppe.
+   *
+   * Ohne ihn hängt der Umzug daran, dass der Empfänger die Geräte-Liste der
+   * Gründerin kennt — und die reist nur zwischen 1:1-Kontakten. Wer die
+   * Gründerin nur aus der Gruppe kennt, hat sie nie bekommen: Kündigt dann ihr
+   * ZWEITGERÄT an (seit 1414ac der Normalfall, wenn ihr erstes nicht wiederkommt),
+   * kann er die beiden nicht zusammenbringen und stellt eine zweite, gleich
+   * heißende Gruppe daneben.
+   *
+   * Der Beleg ist die Konto-Beglaubigung JENES Geräts (`account-key-cert`,
+   * dieselbe Bauform wie bei den Haus-Geräten, 1221k): Geräte-Kennung →
+   * Geräte-Schlüssel → Konto-Schlüssel. Zusammen mit dem Gründer-Nachweis der
+   * NEUEN Gruppe (dessen Anker in ihrer Kennung steckt) ergibt das die Kette
+   * „das Konto, dem die neue Gruppe gehört, hält auch das Gerät, dem die alte
+   * gehörte" — und die ist nicht zu fälschen: unterschreiben kann sie nur der
+   * Geräte-Schlüssel jenes Geräts selbst.
+   *
+   * Er ERTEILT nichts. Wer nicht ohnehin Gründer der alten Gruppe im EIGENEN
+   * Spiegel des Empfängers ist, kommt auch hiermit nicht durch (**S17**).
+   */
+  movedFromOwner?: { deviceId: string; publicKeyJwk: JsonWebKey; accountKeyCert: string };
   senderDeviceId: string;
   senderName: string;
   /** ISO-Timestamp — Empfänger nutzt für LWW. */

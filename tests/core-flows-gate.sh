@@ -2571,7 +2571,19 @@ SMOKE_TESTS=(
   # der Lauf — ein Anker wuerde still gruen. Preis: wer im Empfangs-Zweig etwas
   # Neues aufruft, muss es im eingehaengten Satz eintragen.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (184 Pruefzeilen):
+  # Dazu 8k: die Ankuendigung vom ZWEITGERAET bei jemandem, der die Geraete-Liste
+  # der Gruenderin nicht kennt (1414an). Ob eine Einladung ein Umzug ist,
+  # entscheidet der Empfaenger daran, ob der Absender in SEINEM Spiegel die
+  # Gruenderin der alten Gruppe ist — und dafuer gab es nur die geteilte
+  # Geraete-Liste, die AUSSCHLIESSLICH zwischen 1:1-Kontakten reist. Wer die
+  # Gruenderin nur aus der Gruppe kennt, hatte sie nie: bei ihm standen zwei
+  # gleich heissende Gruppen, und nichts sagte, welche lebt (P14). Die Einladung
+  # traegt darum den BELEG, dass das Gruender-Geraet zum selben Konto gehoert wie
+  # die neue Gruppe (`account-key-cert`, Bauform aus 1221k). Gefahren mit ECHTEN
+  # Schluesseln und einer ECHTEN Beglaubigung am ausgefuehrten Empfangs-Weg,
+  # inklusive dreier Faelschungen und der Gegenprobe OHNE Beleg.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (196 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2617,6 +2629,10 @@ SMOKE_TESTS=(
   #   genau das war der Befund 1414ad), der Umweg ueber einen Alias -> der Lauf
   #   bricht ab, S17-Spiegelpruefung aus `isMove` entfernt -> 7, ein Umzug zaehlt
   #   nicht mehr als bekannte Gruppe -> 5.
+  #   Und die vier zum Beleg: Beleg-Zweig ausgebaut -> 4 (der Umzug kommt bei
+  #   jemandem ohne Geraete-Liste nicht mehr an); Beleg-Pruefung sagt immer ja
+  #   -> 3 (die drei Faelschungen kaemen durch); Geraete-Gleichheit im Beleg
+  #   nicht geprueft -> 1; Beleg nicht beigelegt -> 1.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,

@@ -63,6 +63,7 @@ const { readFileSync } = await import("node:fs");
 const {
   migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow,
   pendingGroupMoveAnnouncements, markGroupMoveAnnounced, currentGroupId,
+  moveOwnerAttestation, moveOwnerBelongsToFounderAccount,
 } = await import("../src/app/lib/group-move.ts");
 const { beginGroupMove, finishGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
   await import("../src/app/lib/group-move-log.ts");
@@ -775,7 +776,7 @@ ok(currentGroupId("") === "", "und ohne Merker gibt es nichts aufzulösen");
 // Der entscheidende Unterschied zum Anker: passt der Schnitt nicht mehr, WIRFT
 // dieser Lauf. Ein Anker, dessen Wortlaut nicht mehr passt, wird still grün.
 const ts = (await import("typescript")).default;
-const { getPeerIdFromRoomId } = await import("../src/app/lib/app-helpers.ts");
+const { getPeerIdFromRoomId, resolveGroupSenderName } = await import("../src/app/lib/app-helpers.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound } = await import("../src/app/lib/task-invitations.ts");
@@ -804,7 +805,8 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul,
-  loadIdentity, getPeerIdFromRoomId, isSenderAccountBound, decideNotif, followGroupMove,
+  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, decideNotif,
+  followGroupMove, moveOwnerBelongsToFounderAccount,
   // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
   // zeigen nur an — was sie bekämen, prüft dieser Abschnitt nicht.
   setToast: () => {},
@@ -897,6 +899,131 @@ ok(loadPersistedChats().filter((c) => c.id === J_ALT || c.id === bensNeueGruppe)
   "B: es steht genau EINE Karte da");
 ok(loadPersistedChats().find((c) => c.id === bensNeueGruppe)?.name === "Bens Runde",
   "B: und sie trägt den sauberen Namen — auch unter Stufe 12 (ein Umzug ist kein Beitritt)");
+
+// ── 8k. Ankündigung vom ZWEITGERÄT bei jemandem ohne Geräte-Liste (1414an) ──
+//
+// Seit 1414ac kündigt auch das Zweitgerät der Gründerin an. Ob das beim
+// Empfänger als UMZUG ankommt, hing daran, dass er die beiden Geräte
+// zusammenbringen kann — und dafür gab es nur die geteilte Geräte-Liste, die
+// ausschließlich zwischen 1:1-KONTAKTEN reist (`isRosterPeer`; `buildPersonIndex`
+// liest allein Kontakt-Listen). Wer die Gründerin nur aus der Gruppe kennt, hat
+// sie nie bekommen: dann standen bei ihm zwei gleich heißende Gruppen, die tote
+// ohne jeden Unterschied zur lebenden.
+//
+// Der Beleg im Paket (`movedFromOwner`) macht die Bindung nachprüfbar, ohne
+// jemandem etwas glauben zu müssen. Gefahren wird das hier am ECHTEN
+// Empfangs-Weg, mit ECHTEN Schlüsseln und einer ECHTEN Beglaubigung.
+const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+
+/** Ein Gerät, dessen Kennung sich WIRKLICH aus seinem Schlüssel ableitet. */
+async function echtesGeraet(name) {
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const roh = await deriveDeviceIdFromJwk(publicKeyJwk);
+  return { deviceId: roh.replace(/^AC-/i, "").replace(/-/g, "").toLowerCase(), publicKeyJwk, privateKeyJwk, displayName: name };
+}
+
+/** Die Konto-Beglaubigung dieses Geräts — über den echten Erzeuger, nicht nachgebaut. */
+async function beglaubigung(geraet, konto) {
+  store.clear();
+  store.set(ACCOUNT_KEY_STORE, JSON.stringify(konto));
+  store.set("aregoland_identity", JSON.stringify({ ...geraet, keyType: "jwk" }));
+  return await ensureAccountKeyCert({ allowTouch: true });
+}
+
+const ANNA_KONTO = await neuesKonto();
+const EVA_KONTO2 = await neuesKonto();
+const annaHandy = await echtesGeraet("Annas Handy");
+const annaTablet = await echtesGeraet("Annas Tablet");
+const annaCert = await beglaubigung(annaHandy, ANNA_KONTO);
+buehne(!!annaCert, "die Beglaubigung von Annas Handy steht");
+
+/** Annas Tablet, frisch: Konto-Liste mit dem Handy samt seiner Beglaubigung. */
+function alsAnnasTablet(cert) {
+  store.clear();
+  store.set(ACCOUNT_KEY_STORE, JSON.stringify(ANNA_KONTO));
+  store.set("aregoland_identity", JSON.stringify({ ...annaTablet, keyType: "jwk" }));
+  store.set("aregoland_account_devices", JSON.stringify([
+    { deviceId: annaHandy.deviceId, publicKeyJwk: annaHandy.publicKeyJwk, ...(cert ? { accountKeyCert: cert } : {}) },
+    { deviceId: annaTablet.deviceId, publicKeyJwk: annaTablet.publicKeyJwk },
+  ]));
+}
+
+alsAnnasTablet(annaCert);
+const beleg = moveOwnerAttestation(annaHandy.deviceId);
+ok(!!beleg && beleg.deviceId === annaHandy.deviceId && !!beleg.accountKeyCert,
+  "das Zweitgerät findet den Beleg für das Gründer-Gerät in seiner Konto-Liste");
+ok(moveOwnerAttestation("IRGENDEIN-GERAET") === undefined,
+  "für ein Gerät ausserhalb der eigenen Konto-Liste gibt es keinen Beleg");
+
+// Annas neue Gruppe — an IHR Konto gebunden, mit ihrem echten Gründer-Nachweis.
+const annaNeu = await (await import("../src/app/lib/group-founder-binding.ts")).generateBoundGroupId();
+const annaMitglieder = [
+  { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+  { deviceId: BEN, displayName: "Ben", role: "member" },
+];
+const annaNachweis = await ankerModul.buildGroupFounderProof({
+  groupId: annaNeu, founderMemberId: annaHandy.deviceId, members: annaMitglieder,
+});
+buehne(!!annaNachweis, "Annas Gründer-Nachweis für die neue Gruppe steht");
+
+const X_ALT = "group-5555000011112222dddd";
+/** Ben kennt Anna NUR aus der Gruppe — kein Kontakt, keine Geräte-Liste. */
+function alsBenOhneGeraeteListe() {
+  store.clear();
+  alsGeraet(KONTO, BEN);
+  initGroupSync();
+  initGroupMoveFollow();
+  // Erwachsen — sonst hinge der Fall an der Stufen-Schranke statt an der Bindung.
+  saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  legeBestandsgruppe(X_ALT, "Nachbarn", "member");
+  saveGroupMembers(X_ALT, [
+    { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+    { deviceId: BEN, displayName: "Ben", role: "member" },
+  ]);
+}
+
+/** Die Einladung vom TABLET — mit oder ohne Beleg, sonst identisch. */
+const tabletEinladung = (mitBeleg) => ({
+  _t: "group_event", groupId: annaNeu, action: "group_announce", movedFrom: X_ALT,
+  ...(mitBeleg ? { movedFromOwner: mitBeleg } : {}),
+  groupMeta: { name: "Nachbarn", founderProof: annaNachweis },
+  members: annaMitglieder,
+  senderDeviceId: annaTablet.deviceId, senderName: "Anna", ts: new Date().toISOString(),
+});
+
+// OHNE Beleg — genau der gemessene Zustand des Testers: zwei gleich heißende Karten.
+alsBenOhneGeraeteListe();
+await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`, tabletEinladung(undefined));
+const ohneBelegKarten = loadPersistedChats().filter((c) => c.id === X_ALT || c.id === annaNeu);
+ok(ohneBelegKarten.length === 2 && ohneBelegKarten.every((c) => c.name === "Nachbarn"),
+  "ohne Beleg stünden zwei gleich heißende Gruppen da — das war der Befund");
+
+// MIT Beleg — der Umzug kommt an, obwohl Ben Annas Geräte nicht kennt.
+alsBenOhneGeraeteListe();
+await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`, tabletEinladung(beleg));
+ok(loadGroupMeta(X_ALT) === null, "mit Beleg baut Ben die alte Gruppe ab");
+ok(loadHistory(annaNeu).length === 2, "sein Verlauf zieht mit");
+ok(groupMovedTo(X_ALT) === annaNeu, "der Wegweiser steht im Buch");
+ok(loadPersistedChats().filter((c) => c.id === X_ALT || c.id === annaNeu).length === 1,
+  "und es steht genau EINE Karte da — keine zweite, gleich heißende");
+
+// Der Beleg ERTEILT nichts: drei Fälschungen, jede muss durchfallen.
+alsBenOhneGeraeteListe();
+await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`,
+  tabletEinladung({ ...beleg, deviceId: annaTablet.deviceId }));
+ok(loadGroupMeta(X_ALT) !== null, "ein Beleg über ein ANDERES Gerät zieht nichts um");
+
+// Eine Beglaubigung, die dasselbe Gerät für ein FREMDES Konto ausgestellt hat:
+// sie ist echt unterschrieben, spricht aber über den falschen Konto-Schlüssel.
+const fremdesKonto = { ...beleg, accountKeyCert: await beglaubigung(annaHandy, EVA_KONTO2) };
+alsBenOhneGeraeteListe();
+await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`, tabletEinladung(fremdesKonto));
+ok(loadGroupMeta(X_ALT) !== null, "eine Beglaubigung über ein FREMDES Konto zieht nichts um");
+
+alsBenOhneGeraeteListe();
+await empfangeGruppenEreignis(`${BEN}:${annaTablet.deviceId}`, tabletEinladung({ ...beleg, accountKeyCert: "kaputt" }));
+ok(loadGroupMeta(X_ALT) !== null, "eine kaputte Beglaubigung zieht nichts um");
 
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
@@ -993,6 +1120,14 @@ ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorg
   "der Versand liest, OB das Parken in der Outbox gelungen ist");
 ok(/return versorgt === recipients\.length;/.test(appSrc),
   "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
+
+// DER BELEG WIRD BEIGELEGT (1414an). Der Empfangs-Weg wird oben ausgeführt, der
+// VERSAND nicht — dass die Einladung den Beleg überhaupt mitnimmt, hält darum
+// ein Anker. Ohne ihn wäre die ganze Kette gebaut und nie benutzt.
+ok(/\.\.\.\(movedFrom \? attestMovedFromOwner\(members\) : \{\}\)/.test(appSrc),
+  "die Umzugs-Einladung legt den Beleg über das Gründer-Gerät bei");
+ok(/const beleg = moveOwnerAttestation\(owner\);/.test(appSrc),
+  "und holt ihn aus der eigenen Konto-Liste, nicht aus dem Paket");
 
 // DER GEMERKTE RÜCKWEG WIRD AUFGELÖST (11.29). Auch hier gezählt statt verortet:
 // ein zweiter Weg, der den Merker ohne Auflösung setzt, liefe an einer reinen
