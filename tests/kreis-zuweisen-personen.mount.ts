@@ -9,16 +9,33 @@
  *
  * Liegt bewusst unter tests/ (nicht src/): der Dev-Server liefert und
  * transformiert es, in den Produktions-Build geht es nicht ein.
+ *
+ * Die Gruppen-Kennung kommt aus `bindeGrundGruppe()` und ist GEBUNDEN — warum
+ * das keine Kosmetik ist, steht dort und bei `gruppenId` weiter unten.
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import KreisScreen from '@/app/components/KreisScreen';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
-import { IDENTITY, NAV, seedStorage } from './ui-standard-audit.base';
+import { bindeGrundGruppe, IDENTITY, NAV, seedStorage } from './ui-standard-audit.base';
 
 const HOST_ID = 'zuweisen-host';
-export const GRUPPE = 'group-1';
+
+/**
+ * Die Kennung der Testgruppe: GEBUNDEN (`group-g<Anker><Zufall>`) und pro Lauf
+ * neu, nicht mehr die feste `group-1` alter Sorte. Warum das nicht kosmetisch
+ * ist, steht bei `bindeGrundGruppe()` — kurz: die echte App laeuft unsichtbar
+ * daneben und zoege eine Kennung alter Sorte beim Start um (Umzug, 1414), womit
+ * `initialOpenGroupId` ins Leere zeigte und es kein „+ Termin" zu klicken gaebe
+ * (7 von 7 Faellen im Zeitablauf, Deckblaetter 1448/1449).
+ *
+ * Der Waechter aus 11.29 bleibt dabei scharf: die Karte steht NUR offen, weil
+ * `initialOpenGroupId` greift; bricht das, laeuft der Klick wieder in den
+ * Zeitablauf (nachgemessen). Wer hier auf eine feste `group-…`-Kennung
+ * zurueckgeht, holt den roten Lauf zurueck.
+ */
+let gruppenId = '';
 
 /** Mein zweites Gerät — steht in der Gruppe, gehört aber MIR. */
 export const MEIN_ZWEITGERAET = 'AL-TEST-SELBST-0077';
@@ -53,13 +70,13 @@ function ensureRealKeyPair(): Promise<void> {
  * Die vier Fallen in EINER Gruppe — so misst ein Lauf alle Wege durch dieselbe
  * Liste, statt vier fast gleiche Aufbauten zu bauen.
  */
-function seedMitgliederFallen(): void {
+function seedMitgliederFallen(gruppe: string): void {
   // Die Gruppen-Karte im Kreis kommt aus den CHATS, nicht aus dem Gruppen-Topf.
   localStorage.setItem(
     'aregoland_chats',
     JSON.stringify([{
-      id: GRUPPE, name: 'Wandergruppe', avatarUrl: '', isGroup: true,
-      lastMessage: '', roomId: GRUPPE, time: '10:00',
+      id: gruppe, name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+      lastMessage: '', roomId: gruppe, time: '10:00',
       sortKey: 1_772_000_000_000, unreadCount: 0,
     }]),
   );
@@ -88,7 +105,7 @@ function seedMitgliederFallen(): void {
   localStorage.setItem(
     'aregoland_group_members',
     JSON.stringify({
-      [GRUPPE]: [
+      [gruppe]: [
         { deviceId: IDENTITY.deviceId, displayName: 'Ich selbst', role: 'owner' },
         // (1) Mein Zweitgerät, mit meinem Klarnamen aus der Zeit des Beitritts.
         { deviceId: MEIN_ZWEITGERAET, displayName: 'Aras Wilkat' },
@@ -108,7 +125,7 @@ function seedMitgliederFallen(): void {
   localStorage.setItem(
     'aregoland_group_area_config',
     JSON.stringify({
-      [GRUPPE]: { groupId: GRUPPE, enabled: ['events'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: IDENTITY.deviceId },
+      [gruppe]: { groupId: gruppe, enabled: ['events'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: IDENTITY.deviceId },
     }),
   );
 }
@@ -129,7 +146,7 @@ export const SPITZNAME = 'Emi';
  *    Der Name muss trotzdem gefunden werden, sonst hinge er daran, mit welchem
  *    ihrer Geräte ich sie zufällig eingetragen habe.
  */
-function seedVariante(variante: Variante): void {
+function seedVariante(variante: Variante, gruppe: string): void {
   if (variante === 'spitzname') {
     localStorage.setItem(
       'aregoland_contact_notes',
@@ -152,7 +169,7 @@ function seedVariante(variante: Variante): void {
   // ausbauen). Ihr Hauptgerät trägt darum eine Kennung als „Name" — den weist
   // die Liste ab, also bleibt allein der Kontakt am Zweitgerät als Quelle.
   const members = JSON.parse(localStorage.getItem('aregoland_group_members') ?? '{}') as Record<string, Array<{ deviceId: string; displayName: string }>>;
-  for (const m of members[GRUPPE] ?? []) {
+  for (const m of members[gruppe] ?? []) {
     if (m.deviceId === ANNA_HAUPT) m.displayName = 'AC-BE-EF-00-11';
   }
   localStorage.setItem('aregoland_group_members', JSON.stringify(members));
@@ -161,8 +178,9 @@ function seedVariante(variante: Variante): void {
 export async function mountKreisMitGruppe(variante?: Variante): Promise<void> {
   await ensureRealKeyPair();
   seedStorage();
-  seedMitgliederFallen();
-  if (variante) seedVariante(variante);
+  gruppenId = await bindeGrundGruppe();
+  seedMitgliederFallen(gruppenId);
+  if (variante) seedVariante(variante, gruppenId);
   await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
 
   // Die laufende App im `#root` würde sonst mitmessen — sie liegt darunter und
@@ -187,7 +205,7 @@ export async function mountKreisMitGruppe(variante?: Variante): Promise<void> {
       ...NAV,
       identity: IDENTITY,
       // Die Karte steht damit schon offen (11.29) — spart den Aufklapp-Tipp.
-      initialOpenGroupId: GRUPPE,
+      initialOpenGroupId: gruppenId,
     } as never),
   );
   await new Promise((r) => setTimeout(r, 400));

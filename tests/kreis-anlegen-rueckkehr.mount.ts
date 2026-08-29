@@ -14,6 +14,9 @@
  *
  * Liegt bewusst unter tests/ (nicht src/): der Dev-Server liefert und
  * transformiert es, in den Produktions-Build geht es nicht ein.
+ *
+ * Die Gruppen-Kennung kommt aus `bindeGrundGruppe()` und ist GEBUNDEN — warum
+ * das keine Kosmetik ist, steht dort und bei `seedGruppenChat` weiter unten.
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -21,7 +24,7 @@ import CalendarScreen from '@/app/components/CalendarScreen';
 import KreisScreen from '@/app/components/KreisScreen';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
-import { IDENTITY, NAV, NOOP, seedStorage } from './ui-standard-audit.base';
+import { bindeGrundGruppe, IDENTITY, NAV, NOOP, seedStorage } from './ui-standard-audit.base';
 
 const HOST_ID = 'rueckkehr-host';
 
@@ -32,6 +35,12 @@ declare global {
     __rueckkehrGemeldet: number;
     /** Die Gruppe, mit der der Kreis wieder aufgebaut wurde (verbraucht). */
     __rueckkehrVerbraucht: string | null;
+    /**
+     * Die Kennung der Testgruppe dieses Laufs. Sie wird gewuerfelt (siehe
+     * `bindeGrundGruppe`), darum kann der Lauf sie nicht mehr hinschreiben —
+     * er liest sie hier ab und vergleicht `__rueckkehrVerbraucht` dagegen.
+     */
+    __rueckkehrGruppe: string | null;
   }
 }
 
@@ -56,27 +65,37 @@ function ensureRealKeyPair(): Promise<void> {
 /**
  * Die Gruppen-Karte im Kreis kommt aus den CHATS, nicht aus dem Gruppen-Topf
  * des Grund-Bestands. Ohne diesen Eintrag steht im Kreis gar keine Gruppe.
+ *
+ * Die Kennung ist GEBUNDEN und kommt aus `bindeGrundGruppe()` — eine feste der
+ * alten Sorte zoege die daneben laufende echte App beim Start um (Umzug, 1414),
+ * `initialOpenGroupId` zeigte danach ins Leere und die Karte stuende zu. Genau
+ * daran fiel „die Gruppen-Karte steht wieder offen" (1448/1449).
  */
-function seedGruppenChat(): void {
+function seedGruppenChat(gruppe: string): void {
   localStorage.setItem(
     'aregoland_chats',
     JSON.stringify([
       {
-        id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
-        lastMessage: '', roomId: 'group-1', time: '10:00',
+        id: gruppe, name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+        lastMessage: '', roomId: gruppe, time: '10:00',
         sortKey: 1_772_000_000_000, unreadCount: 0,
       },
     ]),
   );
 }
 
+/** Die Gruppe dieses Laufs — von `vorbereiten()` gesetzt. */
+let gruppenId = '';
+
 async function vorbereiten(): Promise<HTMLElement> {
   await ensureRealKeyPair();
   seedStorage();
-  seedGruppenChat();
+  gruppenId = await bindeGrundGruppe();
+  seedGruppenChat(gruppenId);
   await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
   window.__rueckkehrGemeldet = 0;
   window.__rueckkehrVerbraucht = null;
+  window.__rueckkehrGruppe = gruppenId;
 
   // Die laufende App im `#root` würde sonst mitmessen — sie liegt darunter und
   // bringt dieselben Beschriftungen mit.
@@ -144,8 +163,8 @@ export async function mountKreisRueckkehr(): Promise<void> {
     React.createElement(KreisScreen, {
       ...NAV,
       identity: IDENTITY,
-      initialOpenGroupId: 'group-1',
-      onInitialOpenGroupConsumed: () => { window.__rueckkehrVerbraucht = 'group-1'; },
+      initialOpenGroupId: gruppenId,
+      onInitialOpenGroupConsumed: () => { window.__rueckkehrVerbraucht = gruppenId; },
     } as never),
   );
   await new Promise((r) => setTimeout(r, 400));

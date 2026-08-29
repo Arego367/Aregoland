@@ -30,6 +30,11 @@
 //
 // Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
 //
+// ZEITZÜNDER: Abschnitt 3 rechnet mit der Uhr des Laufs, nicht mit festen
+// Datums-Angaben — der Grund steht dort. Wer in DIESER Datei irgendwo ein festes
+// Datum einträgt, das in eine Lösch-Notiz fließt, baut die Falle neu: sie hält,
+// bis der Kalender sie um 180 Tage überholt, und wird dann von allein rot.
+//
 // Lauf:  npx tsx tests/space-cloud-index-sync.smoke.mjs
 
 // ── Umgebung ────────────────────────────────────────────────────────────────
@@ -101,19 +106,43 @@ expect('Diskriminator: null/undefined NICHT', isSpaceCloudIndexMessage(null), fa
 }
 
 // ── 3) Tombstone / Resurrection ─────────────────────────────────────────────
+//
+// DIE DREI ZEITPUNKTE HÄNGEN AN DER UHR DES LAUFS, NICHT AM KALENDER — und das
+// ist hier keine Kosmetik. Eine Lösch-Notiz verfällt nach 180 Tagen
+// (`RETENTION_MS`, `device-sync-tombstones.ts`), und `markTombstone` räumt
+// gleich im selben Aufruf auf, in dem es schreibt. Eine feste Datums-Angabe
+// hält diesen Abschnitt darum nur so lange grün, bis der Kalender sie überholt:
+// Die vorher hier eingetragene Notiz vom 2026-03-02 wurde am 2026-08-29 exakt
+// 180 Tage alt, verschwand im Moment ihres Entstehens, und der Prüflauf hielt
+// den Deploy an — ohne dass an der App irgendetwas geändert worden wäre
+// (gemessen: `markTombstone('p','x', Date.parse('2026-03-02…'))` gefolgt von
+// `tombstonedAt('p','x')` ⇒ 0, mit einem 28 Tage alten Datum ⇒ der Wert).
+// Ein Prüflauf, der von allein rot wird, ist schlimmer als keiner: der nächste
+// Leser sucht die Ursache in einem Commit, in dem sie nicht steckt. Wer hier
+// wieder feste Datums-Angaben einträgt, stellt genau diese Falle neu.
+//
+// Gemessen wird nur die REIHENFOLGE (Eintrag < Löschung < jüngerer Eintrag) —
+// die absoluten Werte tragen nichts bei. Drei Tage Abstand, damit der Lauf auch
+// über einen Tageswechsel hinweg eindeutig bleibt.
 {
   store.clear();
-  internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'X', '2026-03-01T00:00:00.000Z'));
+  const TAG = 24 * 60 * 60 * 1000;
+  const jetzt = Date.now();
+  const ALT = new Date(jetzt - 3 * TAG).toISOString();
+  const GELOESCHT_MS = jetzt - 2 * TAG;
+  const JUENGER = new Date(jetzt - 1 * TAG).toISOString();
+
+  internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'X', ALT));
   expect('Entfernen meldet die Änderung',
-    internalRemoveSpaceRecord(KIND, 's1', 'f2', Date.parse('2026-03-02T00:00:00.000Z')), true);
+    internalRemoveSpaceRecord(KIND, 's1', 'f2', GELOESCHT_MS), true);
   expect('nach dem Entfernen ist der Topf leer', readSpaceRecords(KIND, 's1').length, 0);
 
   expect('Tombstone: keine Wiederbelebung durch alten Eintrag',
-    internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'X', '2026-03-01T00:00:00.000Z')), false);
+    internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'X', ALT)), false);
   expect('Tombstone: Store bleibt leer', readSpaceRecords(KIND, 's1').length, 0);
 
   expect('Tombstone: jüngerer Eintrag lebt wieder',
-    internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'Y', '2026-03-03T00:00:00.000Z')), true);
+    internalSaveSpaceRecord(KIND, rec('s1', 'f2', 'Y', JUENGER)), true);
   expect('Tombstone: Endstand = Y', readSpaceRecords(KIND, 's1')[0].name, 'Y');
 }
 

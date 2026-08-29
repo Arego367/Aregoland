@@ -41,6 +41,12 @@ function gruppenKarte(page: Page): Locator {
 interface RueckkehrFenster {
   __rueckkehrGemeldet: number;
   __rueckkehrVerbraucht: string | null;
+  /**
+   * Die Kennung der Testgruppe dieses Laufs — gewuerfelt und GEBUNDEN, siehe
+   * `.mount.ts`. Sie steht hier, weil der Lauf sie nicht mehr hinschreiben
+   * kann: eine feste Kennung zoege die daneben laufende App beim Start um.
+   */
+  __rueckkehrGruppe: string | null;
 }
 
 type Aufbau = 'mountAlltagAusKreis' | 'mountAlltagDirekt' | 'mountKreisRueckkehr' | 'mountKreisNormal';
@@ -145,9 +151,14 @@ test('Kreis nach der Rückkehr → die Gruppen-Karte steht wieder offen', async 
 
   // Die Vorbelegung gilt für genau diese eine Rückkehr und wird verbraucht;
   // bliebe sie stehen, klappte die Karte bei jedem Gang in den Kreis auf.
+  // Verglichen wird gegen die Kennung, die der Aufbau WIRKLICH benutzt hat: sie
+  // ist gebunden und darum pro Lauf verschieden (siehe `.mount.ts`). Ein fest
+  // hingeschriebenes 'group-1' wäre hier seit dem Gruppen-Umzug (1414) falsch.
+  const gruppe = await page.evaluate(() => (window as unknown as RueckkehrFenster).__rueckkehrGruppe);
+  expect(gruppe, 'der Aufbau meldet seine Gruppen-Kennung').toBeTruthy();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as RueckkehrFenster).__rueckkehrVerbraucht))
-    .toBe('group-1');
+    .toBe(gruppe);
 });
 
 // ── 5. Gegenprobe: der Kreis im Regelfall ──────────────────────────────────
