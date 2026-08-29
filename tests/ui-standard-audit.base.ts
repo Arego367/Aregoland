@@ -396,7 +396,12 @@ export interface AuditCase {
    * Balken zum Beispiel zeigt sich NUR auf einem noch unbestaetigten Geraet und
    * verschwindet stumm, solange `aregoland_device_trusted` auf `true` steht.
    */
-  seed?: () => void;
+  /**
+   * Darf `async` sein. Ein Aufbau, der seine Gruppen-Kennung ueber
+   * `bindeGrundGruppe()` binden muss, kann das sonst nicht — und griffe
+   * ersatzweise zur alten Kennung, die der Umzug wieder einsammelt (1472).
+   */
+  seed?: () => void | Promise<void>;
 }
 
 /** Alle Faelle eines Bereichs. Schluessel ist die Kennung im Bericht. */
@@ -426,7 +431,8 @@ async function mountCase(cases: AuditCases, caseId: string, dark: boolean): Prom
 
   await ensureRealKeyPair();
   seedStorage();
-  entry.seed?.();
+  // Abgewartet, damit ein Aufbau seine Kennung binden kann, bevor gemessen wird.
+  await entry.seed?.();
   await i18n.changeLanguage('de');
   // Erst SPEICHERN, dann anwenden. Die App laeuft im ausgeblendeten `#root`
   // weiter und wendet ihr gespeichertes Theme beim Hochfahren selbst an —

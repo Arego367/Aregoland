@@ -16,20 +16,42 @@ import React from 'react';
 
 import KreisScreen from '@/app/components/KreisScreen';
 
-import { makeCaseApi, IDENTITY, NAV, type AuditCases } from './ui-standard-audit.base';
+import { bindeGrundGruppe, makeCaseApi, IDENTITY, NAV, type AuditCases } from './ui-standard-audit.base';
 
 /**
  * Die Gruppen-Karte im Kreis kommt aus den CHATS, nicht aus dem Gruppen-Topf
  * des Grund-Bestands (`loadKreisGroupChats`). Ohne diesen Eintrag steht im
  * Kreis gar keine Gruppe — nur der Leer-Hinweis.
  */
-function seedGruppenChat(): void {
+/**
+ * Die Kennung der Gruppe DIESES Laufs — gebunden, nicht ausgedacht (1472).
+ *
+ * Die Aufbauten saeten frueher die alte Kennung `group-1`. Die haelt heute
+ * nicht mehr still: die echte App laeuft im ausgeblendeten `#root` weiter und
+ * zieht so eine Kennung beim Start um. Gemessen lief das bisher gut — der Umzug
+ * schrieb Mitglieder, Meta, Chats UND den Bereichs-Schalter gemeinsam um, und
+ * die Faelle blieben gruen. Verlassen kann man sich darauf aber nicht: welcher
+ * Topf mitgezogen wird, entscheidet der Umzug, nicht dieser Aufbau. Faellt ein
+ * Topf einmal heraus, zeigt der Bereichs-Schalter ins Leere und der reichste
+ * Fall misst still eine halbe Oberflaeche — gruen, aber wertlos.
+ *
+ * Eine gebundene Kennung laesst der Umzug in Ruhe (`isBoundGroupId`), womit die
+ * Reihenfolge ganz wegfaellt statt nur gut auszugehen.
+ */
+// Startwert ohne Bedeutung: jeder Fall setzt ihn ueber `seedGruppenChat()`,
+// bevor er ihn liest. Bewusst NICHT `group-1` — waere es das, wuerde ein Fall,
+// der das Saeen vergisst, still die alte Kennung wiederbeleben und genau den
+// Umzug einladen, gegen den das hier gebaut ist.
+let gruppenId = '(ungebunden)';
+
+async function seedGruppenChat(): Promise<void> {
+  gruppenId = await bindeGrundGruppe();
   localStorage.setItem(
     'aregoland_chats',
     JSON.stringify([
       {
-        id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
-        lastMessage: '', roomId: 'group-1', time: '10:00',
+        id: gruppenId, name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+        lastMessage: '', roomId: gruppenId, time: '10:00',
         sortKey: 1_772_000_000_000, unreadCount: 0,
       },
     ]),
@@ -45,13 +67,13 @@ function seedGruppenChat(): void {
  * neun verschiedene Bestands-Formen nachgebaut werden muessten (die liefen
  * garantiert irgendwann an ihren echten Typen vorbei — siehe TASK in der Base).
  */
-function seedAlleBereiche(): void {
-  seedGruppenChat();
+async function seedAlleBereiche(): Promise<void> {
+  await seedGruppenChat();
   localStorage.setItem(
     'aregoland_group_area_config',
     JSON.stringify({
-      'group-1': {
-        groupId: 'group-1',
+      [gruppenId]: {
+        groupId: gruppenId,
         enabled: ['events', 'tasks', 'lists', 'moments', 'pinboard', 'costs', 'budget', 'polls', 'bring'],
         updatedAt: '2026-03-01T09:00:00.000Z',
         setBy: IDENTITY.deviceId,
@@ -132,20 +154,11 @@ export const CASES: AuditCases = {
     // Erst die Gruppen-Karte aufklappen (sie startet zu), dann der Anlege-Knopf
     // im Termin-Bereich — der steht sonst gar nicht im Baum.
     open: ['button:has-text("Wandergruppe")', 'button[aria-label="Termin in Wandergruppe anlegen"]'],
-    seed: () => {
-      localStorage.setItem(
-        'aregoland_chats',
-        JSON.stringify([
-          {
-            id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
-            lastMessage: '', roomId: 'group-1', time: '10:00',
-            sortKey: 1_772_000_000_000, unreadCount: 0,
-          },
-        ]),
-      );
+    seed: async () => {
+      await seedGruppenChat();
       localStorage.setItem(
         'aregoland_group_area_config',
-        JSON.stringify({ 'group-1': { groupId: 'group-1', enabled: ['events', 'tasks', 'lists'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: IDENTITY.deviceId } }),
+        JSON.stringify({ [gruppenId]: { groupId: gruppenId, enabled: ['events', 'tasks', 'lists'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: IDENTITY.deviceId } }),
       );
     },
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
@@ -160,18 +173,7 @@ export const CASES: AuditCases = {
   'kreis/gruppe-verwalten': {
     deck: '1188',
     open: ['button:has-text("Wandergruppe")', 'button[aria-label="Gruppe Wandergruppe verwalten"]'],
-    seed: () => {
-      localStorage.setItem(
-        'aregoland_chats',
-        JSON.stringify([
-          {
-            id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
-            lastMessage: '', roomId: 'group-1', time: '10:00',
-            sortKey: 1_772_000_000_000, unreadCount: 0,
-          },
-        ]),
-      );
-    },
+    seed: seedGruppenChat,
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
   },
   /**
@@ -185,8 +187,8 @@ export const CASES: AuditCases = {
   'kreis/moment-entfernen': {
     deck: '1323',
     open: ['button:has-text("Wandergruppe")', 'button[aria-label="Beitrag von Anna Bergmann öffnen"]'],
-    seed: () => {
-      seedAlleBereiche();
+    seed: async () => {
+      await seedAlleBereiche();
       localStorage.setItem(
         'aregoland_moments',
         JSON.stringify([
@@ -197,7 +199,7 @@ export const CASES: AuditCases = {
             text: 'Oben am Gipfel war es klar und windstill.',
             createdAt: '2026-03-01T09:00:00.000Z',
             updatedAt: '2026-03-01T09:00:00.000Z',
-            groupId: 'group-1',
+            groupId: gruppenId,
             // BEGLAUBIGT (11.27) — ohne die Marke stuende der Entfernen-Knopf gar
             // nicht da und der Fall maesse still eine Vollansicht ohne ihn.
             groupIdVetted: true,
@@ -232,8 +234,8 @@ export const CASES: AuditCases = {
       'button[aria-label="Beitrag von Anna Bergmann öffnen"]',
       'button[aria-label="Moment von Anna Bergmann aus der Gruppe entfernen"]',
     ],
-    seed: () => {
-      seedAlleBereiche();
+    seed: async () => {
+      await seedAlleBereiche();
       localStorage.setItem(
         'aregoland_moments',
         JSON.stringify([
@@ -244,7 +246,7 @@ export const CASES: AuditCases = {
             text: 'Oben am Gipfel war es klar und windstill.',
             createdAt: '2026-03-01T09:00:00.000Z',
             updatedAt: '2026-03-01T09:00:00.000Z',
-            groupId: 'group-1',
+            groupId: gruppenId,
             groupIdVetted: true,
             // Wen der AUTOR als Moderation anerkennt (11.27) — beide Quellen
             // muessen zustimmen, sonst gibt es den Knopf nicht.
@@ -269,8 +271,8 @@ export const CASES: AuditCases = {
   'kreis/moment-entfernt': {
     deck: '1323',
     open: ['button:has-text("Wandergruppe")', 'button[aria-label="Von Anna Bergmann entfernt"]'],
-    seed: () => {
-      seedAlleBereiche();
+    seed: async () => {
+      await seedAlleBereiche();
       localStorage.setItem(
         'aregoland_moments',
         JSON.stringify([
@@ -281,7 +283,7 @@ export const CASES: AuditCases = {
             text: '',
             createdAt: '2026-03-01T09:00:00.000Z',
             updatedAt: '2026-03-02T09:00:00.000Z',
-            groupId: 'group-1',
+            groupId: gruppenId,
             recipients: [{ deviceId: 'AL-TEST-ANNA-0002', name: 'Anna Bergmann' }],
             removedBy: { name: 'Anna Bergmann', at: '2026-03-02T09:00:00.000Z' },
           },
