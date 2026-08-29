@@ -145,6 +145,7 @@ import {
   migrateGroupsToBoundIds,
   pendingGroupMoveAnnouncements,
   markGroupMoveAnnounced,
+  currentGroupId,
 } from "@/app/lib/group-move";
 import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
@@ -3791,7 +3792,13 @@ export default function App() {
               // Ohne gemerkte Gruppe (Alt-Zustand) bleibt der Nutzer schlicht im
               // Alltag: eine Rückkehr ins Nichts wäre schlimmer als keine.
               if (!circleReturnGroupId) return;
-              setKreisInitialOpenGroupId(circleReturnGroupId);
+              // Am Umzugs-Buch nachfragen (1414): der gemerkte Zettel ist der
+              // eine Ort, den der Gruppen-Umzug NICHT mit umschreibt — er liegt
+              // im Bildschirm-Zustand und ist ihm unbekannt. Ist die Gruppe
+              // inzwischen umgezogen, zeigte er auf eine Kennung, zu der es
+              // keine Karte mehr gibt, und die Rückkehr landete auf einer
+              // zugeklappten Liste.
+              setKreisInitialOpenGroupId(currentGroupId(circleReturnGroupId));
               setCircleReturnGroupId(null);
               setCurrentScreen("kreis");
             }}

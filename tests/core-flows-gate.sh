@@ -2544,7 +2544,15 @@ SMOKE_TESTS=(
   # NEUE Gruppe kommt im Abgleich an, bevor dieses Geraet die alte ueberhaupt
   # kennt, und die alte kommt erst danach.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (162 Pruefzeilen):
+  # Dazu 8h: eine GEMERKTE Gruppen-Kennung zeigt nach dem Umzug nicht ins Leere.
+  # Der Umzug bewegt, was im Speicher liegt — einen Merker im Bildschirm-Zustand
+  # kennt er nicht. Der Rueckweg aus dem Alltag in den Kreis (11.29) haelt so
+  # einen; zieht die Gruppe dazwischen um, landet die Rueckkehr auf einer
+  # zugeklappten Liste. Geloest wird es durch Nachfragen beim Verbrauchen
+  # (`currentGroupId`), nicht durch Mitziehen — und der Anker zaehlt wieder:
+  # JEDE Stelle, die den Merker setzt, muss das Buch fragen.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (170 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2578,6 +2586,10 @@ SMOKE_TESTS=(
   #   OFFENE Umzuege -> 2; Rollen-Pruefung weg (jeder kuendigt an) -> 1; Parken
   #   meldet immer Erfolg -> 1; Parken-Ergebnis wird nicht gelesen -> 1; Versand
   #   meldet immer Erfolg -> 1.
+  #   Und die vier zur gemerkten Kennung: Aufloesung an der Verbrauchsstelle weg
+  #   -> 1; ein zweiter, unaufgeloester Setzer daneben -> 1; `currentGroupId`
+  #   fragt das Buch nicht -> 2; `currentGroupId` liefert immer das Buch-Ziel
+  #   (eine nie umgezogene Kennung waere danach leer) -> 2.
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,

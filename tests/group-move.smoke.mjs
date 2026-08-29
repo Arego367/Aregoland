@@ -62,7 +62,7 @@ const { readFileSync } = await import("node:fs");
 
 const {
   migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow,
-  pendingGroupMoveAnnouncements, markGroupMoveAnnounced,
+  pendingGroupMoveAnnouncements, markGroupMoveAnnounced, currentGroupId,
 } = await import("../src/app/lib/group-move.ts");
 const { beginGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
   await import("../src/app/lib/group-move-log.ts");
@@ -682,6 +682,34 @@ const geparkt = addGroupEventPending(OUTBOX_ROOM, BEN, parkEvt("group-1111000011
 globalThis.localStorage.setItem = echtesSetItem;
 ok(geparkt === false, "ein am vollen Speicher abgelehntes Parken meldet MISSERFOLG");
 
+// ── 8h. Eine gemerkte Kennung zeigt nach dem Umzug nicht ins Leere ─────────
+//
+// Der Umzug schreibt um, was im Speicher liegt — einen Merker im Bildschirm-
+// Zustand kennt er nicht. Der Rückweg aus dem Alltag in den Kreis (11.29) hält
+// genau so einen: die Gruppen-Karte, auf die es nach dem Anlegen zurückgeht.
+// Läuft dazwischen ein Umzug, gibt es unter der gemerkten Kennung keine Karte
+// mehr, und die Rückkehr landet auf einer zugeklappten Liste.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const G_ALT = "group-2222000011112222eeee";
+legeBestandsgruppe(G_ALT, "Nachbarschaft", "owner");
+const gemerkt = G_ALT; // so, wie der Bildschirm sie sich vor dem Umzug notiert
+const G_NEU = (await migrateGroupsToBoundIds(ICH)).find((u) => u.from === G_ALT)?.to ?? "";
+buehne(!!G_NEU, "die gemerkte Gruppe ist inzwischen umgezogen");
+
+ok(currentGroupId(gemerkt) === G_NEU,
+  "die gemerkte Kennung wird am Buch auf die neue gehoben");
+ok(loadPersistedChats().some((c) => c.id === currentGroupId(gemerkt)),
+  "und zeigt damit auf eine Karte, die es WIRKLICH gibt");
+ok(!loadPersistedChats().some((c) => c.id === gemerkt),
+  "unter der gemerkten selbst steht keine Karte mehr — genau das war der Fall");
+// Was nie umgezogen ist, kommt unverändert zurück — sonst schöbe die Auflösung
+// jeden Merker auf irgendetwas.
+ok(currentGroupId(FREMD) === FREMD, "eine nie umgezogene Kennung bleibt, wie sie ist");
+ok(currentGroupId(G_NEU) === G_NEU, "eine schon gebundene Kennung zieht nicht weiter");
+ok(currentGroupId("") === "", "und ohne Merker gibt es nichts aufzulösen");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und
@@ -777,6 +805,15 @@ ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorg
   "der Versand liest, OB das Parken in der Outbox gelungen ist");
 ok(/return versorgt === recipients\.length;/.test(appSrc),
   "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
+
+// DER GEMERKTE RÜCKWEG WIRD AUFGELÖST (11.29). Auch hier gezählt statt verortet:
+// ein zweiter Weg, der den Merker ohne Auflösung setzt, liefe an einer reinen
+// Vorkommens-Prüfung vorbei — dieselbe Lücke wie 1414t.
+const merkerAufrufe = appSrc.split("setKreisInitialOpenGroupId(").slice(1).map((s) => s.slice(0, 40));
+const ohneBuch = merkerAufrufe.filter((arg) => !arg.startsWith("null") && !arg.startsWith("currentGroupId("));
+ok(merkerAufrufe.length > 0, "der Rückweg-Merker wird überhaupt gesetzt");
+ok(ohneBuch.length === 0,
+  `jede Stelle, die den Rückweg-Merker SETZT, fragt vorher das Umzugs-Buch (ohne: ${JSON.stringify(ohneBuch)})`);
 
 // Und der Gegen-Anker am Speicher: die Absicht steht VOR dem Schieben im Buch.
 const moveSrc = readFileSync(new URL("../src/app/lib/group-move.ts", import.meta.url), "utf8");

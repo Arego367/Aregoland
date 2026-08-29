@@ -382,6 +382,29 @@ export function markGroupMoveAnnounced(from: string): void {
   finishGroupMoveAnnounce(from);
 }
 
+/**
+ * Eine GEMERKTE Gruppen-Kennung auf den Stand von jetzt bringen.
+ *
+ * Der Umzug schreibt dreizehn Töpfe um — aber nur, was im Speicher liegt. Eine
+ * Kennung, die sich jemand nebenher gemerkt hat (ein Merker im Bildschirm-
+ * Zustand, ein Rückweg, ein Sprungziel), geht dabei NICHT mit: sie ist zum
+ * Zeitpunkt des Umzugs niemandem bekannt. Zieht die Gruppe zwischen Merken und
+ * Benutzen um, zeigt der Merker ins Leere — die Karte gibt es unter dieser
+ * Kennung nicht mehr, und was daran hing, passiert schlicht nicht.
+ *
+ * Wer eine Kennung über eine Zeitspanne hinweg festhält, fragt hier nach, bevor
+ * er sie benutzt. Der Wegweiser im Buch steht dauerhaft, die Antwort ist also
+ * auch Tage später noch richtig; und eine Kennung, die nie umgezogen ist, kommt
+ * unverändert zurück. Eine Kette gibt es nicht — umziehen kann nur eine
+ * UNGEBUNDENE Kennung, und das Ziel ist immer eine gebundene.
+ *
+ * (Aufgefallen am Rückweg aus dem Alltag in den Kreis, 11.29: `App.tsx` merkt
+ * sich die Gruppen-Karte, auf die es nach dem Anlegen zurückgeht.)
+ */
+export function currentGroupId(id: string): string {
+  return (id && groupMovedTo(id)) || id;
+}
+
 /** Die Kennungen der alten Sorte, in denen ich die Gründerin bin. */
 function ownUnboundGroupIds(myDeviceId: string): string[] {
   const out: string[] = [];
