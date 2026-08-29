@@ -37,8 +37,40 @@ const ok = (label, cond) => {
  * HIER, nicht als Unterdrückung an der Fundstelle — so steht die vollständige
  * Liste an einer Stelle, und wer eine neue aufmachen will, trägt sie sichtbar
  * ein.
+ *
+ * **Die Frage, nach der hier entschieden wird — und sie ist NICHT die, nach der
+ * dieser Riegel sortiert (1409z):**
+ *
+ *   Beantwortet der Leser „darf jemand etwas?" (ERLAUBNIS)
+ *     → roh lesen. Ein Satz, den der Speicher nicht angenommen hat, darf nichts
+ *       freischalten (**P16**).
+ *   Beantwortet er „was habe ich vor / was steht noch aus?" (WARTESCHLANGE,
+ *   INHALT)
+ *     → über `readLocal`. Was nicht abgelegt wurde, gilt als nicht geschehen und
+ *       bleibt liegen, statt still zu verschwinden (**P16**, 1445).
+ *
+ * Der Riegel selbst kann das nicht entscheiden — er sortiert nach „hat einen
+ * Topf am Verteiler", und das ist nur ein Anhaltspunkt. **In 1409n ist genau
+ * daran etwas kaputtgegangen:** `guardian-anchors.ts` wurde auf `readLocal`
+ * gezogen, WEIL es einen Topf hat — und damit galt ein Verwalter, den das Gerät
+ * nie abgelegt hatte, für diese Sitzung als bezeugt (R1). `auth/fsk.ts` entkam
+ * demselben Fehler nur, weil die Datei zufällig keinen Topf registriert. Wer
+ * hier eine Datei einträgt, prüft also die Frage oben, nicht die Topf-Frage.
  */
 const AUSNAHMEN = {
+  "src/app/lib/guardian-anchors.ts":
+    // ERLAUBNIS. `isGuardianAnchored` ist das Gate dafür, wer lokal überhaupt
+    // zum Verwalter werden darf (`share-consent.ts`, `use-inbox-listener.ts`,
+    // `use-child-actions.ts`). Gemessen in 1409z: über das Brett gelesen meldete
+    // `addGuardianAnchor` ehrlich `false`, während `isGuardianAnchored` für
+    // dieselbe ID `true` sagte — die beiden widersprachen sich.
+    "Anker-Satz: Erlaubnis, keine Warteschlange (1409z, R1)",
+  "src/app/lib/account-devices.ts":
+    // ERLAUBNIS. An der Geräte-Liste hängt „ist das eines MEINER Geräte" — wer
+    // eine Stilllegung ausstellen darf, wessen Nachricht als eigene gilt.
+    // Gemessen in 1409z: über das Brett gelesen lieferte `getAccountRoster()`
+    // ein Gerät mit, das nachweislich nicht im Speicher stand.
+    "Konto-Geräte-Liste: Erlaubnis, keine Warteschlange (1409z)",
   "src/app/lib/moments.ts":
     // 1381 hat für die Momente den umgekehrten Vertrag festgelegt: was nicht
     // abgelegt wurde, wird NICHT gezeigt und nicht behauptet — der Mensch sieht
@@ -50,10 +82,10 @@ const AUSNAHMEN = {
     "Momente: eigener Vertrag aus 1381, siehe moment-storage-full.smoke.mjs",
 };
 
-// `loadFsk()` in `src/app/auth/fsk.ts` liest ebenfalls bewusst roh (eine
-// Erlaubnis, die nirgends liegt, darf nichts freischalten). Es steht NICHT in
-// der Liste oben, weil die Datei gar keinen Topf registriert — sie fällt nicht
-// unter diese Schadensklasse. Der Grund steht an der Funktion selbst.
+// `loadFsk()` in `src/app/auth/fsk.ts` liest aus demselben Grund roh — es steht
+// nur nicht in der Liste oben, weil die Datei gar keinen Topf registriert und
+// dieser Riegel sie darum nie sieht. Genau das ist der Hinweis darauf, dass die
+// Topf-Frage nicht die entscheidende ist.
 
 const TOPF = /registerSyncPot\s*[(<]|registerJsonArrayPot\s*[(<]|registerSyncedValue\s*\(/;
 const ARG = String.raw`([A-Za-z_$][\w$.]*|"[^"]+"|'[^']+'|\`[^\`]+\`)`;
@@ -136,10 +168,12 @@ if (funde.length) {
   console.log("\nDiese Dateien haben einen Topf am Verteiler UND lesen einen eigenen");
   console.log("`writeLocal`-Schluessel roh am `localStorage`:");
   for (const f of funde) console.log("   " + f);
-  console.log("\nAusweg: den Leser auf `readLocal`/`readLocalList` umstellen. Soll er");
-  console.log("bewusst am Nachhol-Brett vorbeisehen, gehoert die Datei mit Grund in");
-  console.log("die Liste AUSNAHMEN oben in dieser Datei — nicht in eine Unterdrueckung");
-  console.log("an der Fundstelle.");
+  console.log("\nErst die Frage beantworten, dann handeln:");
+  console.log("  Sagt der Leser, ob jemand etwas DARF (Erlaubnis)? -> roh lesen ist");
+  console.log("  richtig; die Datei gehoert mit Grund in die Liste AUSNAHMEN oben in");
+  console.log("  dieser Datei — nicht in eine Unterdrueckung an der Fundstelle.");
+  console.log("  Sagt er, was noch AUSSTEHT oder was der Mensch eingegeben hat");
+  console.log("  (Warteschlange, Inhalt)? -> auf `readLocal`/`readLocalList` umstellen.");
 }
 ok("keine Datei liest einen eigenen Topf-Schluessel roh", funde.length === 0);
 

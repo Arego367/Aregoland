@@ -42,9 +42,25 @@ export interface GuardianAnchor {
   updatedAt: string;
 }
 
+/**
+ * Den Anker-Satz lesen — **bewusst OHNE Nachhol-Brett** (1409z).
+ *
+ * Der Anker-Satz ist eine ERLAUBNIS, keine Warteschlange: an ihm haengt, wer
+ * ueberhaupt lokal zum Verwalter werden darf ({@link isGuardianAnchored}). Ein
+ * Satz, den der Speicher nicht angenommen hat, darf darum nichts freischalten —
+ * dieselbe Begruendung wie bei `loadFsk()` in `auth/fsk.ts` (**P16**, **R1**).
+ *
+ * **1409n hatte das falsch herum.** Dort wurde diese Stelle auf `readLocal`
+ * gezogen, weil die Datei einen Topf am Verteiler hat — und damit galt ein
+ * Verwalter, den das Geraet nie abgelegt hat, fuer diese Sitzung als bezeugt
+ * (gemessen in 1409z: `addGuardianAnchor` meldete ehrlich `false`, waehrend
+ * `isGuardianAnchored` fuer dieselbe ID `true` sagte). Die Trennlinie laeuft
+ * nicht zwischen „hat einen Topf" und „hat keinen", sondern zwischen ERLAUBNIS
+ * und WARTESCHLANGE.
+ */
 function loadAnchors(): GuardianAnchor[] {
   try {
-    const raw = readLocal(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr)
       ? arr.filter((a): a is GuardianAnchor => !!a && typeof a.id === "string")
@@ -92,11 +108,11 @@ export function addGuardianAnchor(guardianId: string): boolean {
   if (list.some((a) => a.id === guardianId)) return true; // schon bezeugt
   const entry: GuardianAnchor = { id: guardianId, updatedAt: new Date().toISOString() };
   list.push(entry);
-  // Erst ablegen, dann ankuendigen und melden (1409m). Der nicht abgelegte Anker
-  // schaltet ohnehin nichts frei — `isGuardianAnchored` liest denselben Satz —,
-  // aber angekuendigt haette dieses Geraet einen Anker, den es selbst nicht hat.
-  // Die sichere Seite ist hier das Nein: ein fehlender Anker sperrt, er
-  // entsperrt nicht.
+  // Erst ablegen, dann ankuendigen und melden (1409m). Ein nicht abgelegter Anker
+  // schaltet nichts frei — `isGuardianAnchored` liest denselben Satz, und der
+  // liest seit 1409z wieder roh, damit genau das stimmt. Angekuendigt haette
+  // dieses Geraet sonst einen Anker, den es selbst nicht hat. Die sichere Seite
+  // ist hier das Nein: ein fehlender Anker sperrt, er entsperrt nicht.
   if (!saveAnchors(list)) return false;
   syncUpsert(POT_GUARDIAN_ANCHOR, entry);
   notifyChanged();

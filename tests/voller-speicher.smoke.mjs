@@ -22,7 +22,7 @@
 //
 // Gemessen vor dem Eintragen ins Deploy-Gate (nicht geschätzt):
 //   * 30 Läufe gegen den heilen Stand -> 30x grün, 0x falsch-rot, langsamster
-//     Lauf 1312 ms (nach dem Zubau von 1409 neu erhoben). Kein Browser, kein
+//     Lauf 1717 ms (nach dem Zubau von 1409z neu erhoben). Kein Browser, kein
 //     Netz, kein Server — nur ein localStorage-Ersatz mit echtem Kontingent.
 //     Der Ersatz bildet ausdrücklich ab, dass ein ÜBERSCHREIBEN den alten Wert
 //     freigibt (`others` lässt den geschriebenen Schlüssel aus) — ohne das
@@ -44,6 +44,12 @@
 //     gespeichert; Neuverbinden-Phase springt ohne Wahl auf „chosen";
 //     Welt-Filter gilt als übernommen; Verwalter-Freigabe ohne Replay-Merker
 //     zugelassen; Einmal-Teil gilt als eingelöst.
+//   * Und zwei aus 1409z, je 3 von 3 Läufen rot: der Anker-Satz und die
+//     Konto-Geräte-Liste wieder über das Nachhol-Brett gelesen. Beide sind eine
+//     ERLAUBNIS, keine Warteschlange — ein Satz, den der Speicher nicht
+//     angenommen hat, darf nichts freischalten. Der Lese-Riegel
+//     (`lese-seite.smoke.mjs`) fängt genau diese zwei NICHT: er sortiert nach
+//     „hat einen Topf am Verteiler", und das ist hier nicht die Frage.
 //   * Der Satz „`registerJsonArrayPot` gibt sein `write`-Ergebnis nicht weiter"
 //     stand hier bis 1409b und stimmt nicht mehr: der Helfer prueft es seit 1445
 //     in BEIDEN Zweigen (`sync-engine.ts`, `applyUpsert`/`applyRemove`). Was der
@@ -832,5 +838,73 @@ ok("am vollen Speicher gilt er NICHT als eingeloest",
    tickets.claimChildLinkTicket(teil2, "kind-1") === false);
 
 speicherFrei();
+// ── 11) Eine ERLAUBNIS, die nirgends liegt, schaltet nichts frei (1409z) ────
+//
+// Gefunden vom Tester an dem Stand, den 1409n gebaut hat. Die Lese-Regel aus
+// 1409n („wer einen `writeLocal`-Schluessel liest, liest ihn ueber `readLocal`")
+// wurde dort auf ALLE Dateien mit einem Topf am Verteiler angewandt — auch auf
+// zwei, die keine Warteschlange fuehren, sondern eine ERLAUBNIS:
+//
+//   * der Anker-Satz (`guardian-anchors.ts`): wer darf lokal ueberhaupt zum
+//     Verwalter werden (**R1**),
+//   * die Konto-Geraete-Liste (`account-devices.ts`): ist das eines MEINER
+//     Geraete (Stilllegung ausstellen, eigene Nachricht erkennen).
+//
+// Ueber das Nachhol-Brett gelesen galt damit etwas als erlaubt, das der Speicher
+// nie angenommen hatte. Die Trennlinie laeuft nicht zwischen „hat einen Topf"
+// und „hat keinen", sondern zwischen Erlaubnis und Warteschlange.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+const anker = await import("../src/app/lib/guardian-anchors.ts");
+const geraete = await import("../src/app/lib/account-devices.ts");
+
+// a) Der Anker-Satz.
+localStorage.setItem("aregoland_guardian_anchors",
+  JSON.stringify([{ id: "verwalter-alt", updatedAt: "2026-01-01T00:00:00.000Z" }]));
+localStorage.setItem("ballast", "b".repeat(2000));
+quotaLimit = "ballast".length + 2000 + "aregoland_guardian_anchors".length
+  + localStorage.getItem("aregoland_guardian_anchors").length;
+
+ok("(Aufbau) der alte Verwalter ist verankert", anker.isGuardianAnchored("verwalter-alt"));
+const angelegt = anker.addGuardianAnchor("verwalter-neu");
+ok("(Aufbau) der Speicher hat den neuen Anker wirklich abgelehnt", angelegt === false);
+ok("SICHERE SEITE: der nicht abgelegte Verwalter gilt NICHT als verankert",
+   anker.isGuardianAnchored("verwalter-neu") === false);
+ok("und der alte Anker steht weiter", anker.isGuardianAnchored("verwalter-alt"));
+
+// Gegenprobe: mit Platz wird derselbe Verwalter sehr wohl verankert — sonst
+// pruefte das oben nur, dass gar nichts mehr geht.
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+ok("(Gegenprobe) mit Platz wird derselbe Verwalter verankert",
+   anker.addGuardianAnchor("verwalter-neu") === true && anker.isGuardianAnchored("verwalter-neu"));
+
+// b) Die Konto-Geraete-Liste.
+localStorage.clear();
+resetLocalWriteState();
+quotaLimit = Infinity;
+const ROSTER = "aregoland_account_devices";
+const nurMeins = { "geraet-alt": { deviceId: "geraet-alt", publicKeyJwk: { kty: "EC" }, isMain: true, updatedAt: "2026-01-01T00:00:00.000Z" } };
+localStorage.setItem(ROSTER, JSON.stringify(nurMeins));
+localStorage.setItem("ballast", "b".repeat(2000));
+quotaLimit = "ballast".length + 2000 + ROSTER.length + localStorage.getItem(ROSTER).length;
+
+const mitFremd = JSON.stringify({
+  ...nurMeins,
+  "geraet-fremd": { deviceId: "geraet-fremd", publicKeyJwk: { kty: "EC" }, isMain: false, updatedAt: "2026-06-01T00:00:00.000Z" },
+});
+ok("(Aufbau) der Speicher hat die erweiterte Liste wirklich abgelehnt",
+   writeLocal(ROSTER, mitFremd) === false);
+ok("SICHERE SEITE: ein nicht abgelegtes Geraet gilt NICHT als meins",
+   geraete.getAccountRoster().every((d) => d.deviceId !== "geraet-fremd"));
+ok("und das eigene Geraet steht weiter in der Liste",
+   geraete.getAccountRoster().some((d) => d.deviceId === "geraet-alt"));
+
+quotaLimit = Infinity;
+localStorage.clear();
+resetLocalWriteState();
+
 console.log(failed === 0 ? "\nAlles gruen." : `\n${failed} Pruefung(en) rot.`);
 process.exit(failed === 0 ? 0 : 1);

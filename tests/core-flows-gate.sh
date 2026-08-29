@@ -3243,7 +3243,7 @@ SMOKE_TESTS=(
   #
   #       Gemessen vor dem Eintragen, nach dem Zubau von 1445ac neu erhoben:
   #       30 Laeufe gegen den heilen Stand -> 30x gruen, 0x falsch-rot,
-  #       langsamster Lauf 1312 ms (kein Browser, kein Netz, kein Server — nur
+  #       langsamster Lauf 1717 ms (kein Browser, kein Netz, kein Server — nur
   #       ein localStorage-Ersatz mit echtem Kontingent; er bildet ab, dass ein
   #       Ueberschreiben den alten Wert freigibt — sonst traefe die Probe nichts).
   #       Gegen kaputte Staende (je eine Reparatur zurueckgedreht, danach wieder
@@ -3265,6 +3265,11 @@ SMOKE_TESTS=(
   #       springt ohne Wahl auf „chosen"; Welt-Filter gilt als uebernommen;
   #       Verwalter-Freigabe ohne Replay-Merker zugelassen; Einmal-Teil gilt als
   #       eingeloest.
+  #       Dazu zwei aus 1409z, je 3 von 3 Laeufen rot: Anker-Satz und
+  #       Konto-Geraete-Liste wieder ueber das Nachhol-Brett gelesen. Beides ist
+  #       eine ERLAUBNIS, keine Warteschlange — ein Satz, den der Speicher nicht
+  #       angenommen hat, darf nichts freischalten (R1). Der Lese-Riegel faengt
+  #       genau die zwei NICHT; er sortiert nach „hat einen Topf".
   #       Der Satz „`registerJsonArrayPot` gibt sein Schreib-Ergebnis nicht
   #       weiter" stand hier bis 1409b und stimmt nicht mehr: der Helfer prueft
   #       es seit 1445 in BEIDEN Zweigen. Was der Lauf nicht unterscheiden kann,

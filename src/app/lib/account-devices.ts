@@ -94,10 +94,21 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+/**
+ * Die Konto-Geraete-Liste lesen — **bewusst OHNE Nachhol-Brett** (1409z).
+ *
+ * Dieselbe Trennlinie wie beim Anker-Satz: die Liste ist eine ERLAUBNIS, keine
+ * Warteschlange. An ihr haengt „ist das eines MEINER Geraete" — wer eine
+ * Stilllegung ausstellen darf (`device-suspension.ts`), wessen Nachricht als
+ * eigene gilt (`use-child-actions.ts`), wer beim Konto-Geheimnis mitzaehlt.
+ * Ein Geraet, das der Speicher nie angenommen hat, darf davon nichts bekommen.
+ *
+ * Gemessen in 1409z: ueber `readLocal` gelesen lieferte `getAccountRoster()`
+ * ein Geraet mit, das nachweislich nicht im Speicher stand.
+ */
 function loadRoster(): RosterMap {
   try {
-    // Ueber `readLocal` (1409n): dieselbe Sicht wie `readState` im Verteiler.
-    const parsed = JSON.parse(readLocal(ROSTER_KEY) ?? "{}");
+    const parsed = JSON.parse(localStorage.getItem(ROSTER_KEY) ?? "{}");
     return parsed && typeof parsed === "object" ? (parsed as RosterMap) : {};
   } catch {
     return {};

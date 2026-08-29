@@ -252,6 +252,24 @@ export function initAccountKeySync(): void {
     updatedAtOf: (rec) => rec.createdAt ?? "",
     applyUpsert: (rec) => mergeAccountKey(rec),
     applyRemove: () => false, // der Anker wird nie per Sync gelöscht
+    /**
+     * Hier reist auch ein Schluessel mit, der nur auf dem Nachhol-Brett liegt —
+     * `loadStored` liest ueber `readLocal`. Das ist Absicht (gepruefte
+     * Beobachtung des Testers in 1409z), und es ist NICHT derselbe Fall wie
+     * beim Anker-Satz oder der Geraete-Liste:
+     *
+     * Der Konto-Schluessel ist keine ERLAUBNIS, die jemandem etwas zugesteht,
+     * sondern ein Anker, der ueber die Konvergenz „aeltester gewinnt" ohnehin
+     * auf allen Geraeten derselbe wird. Und das Brett ueberlebt seit 1445t den
+     * Neustart. Geht es doch verloren (kein IndexedDB), erzeugt dieses Geraet
+     * einen zweiten — der ist JUENGER und verliert gegen den, den das
+     * Geschwistergeraet noch hat; der Erste kommt also zurueck. In beide
+     * Richtungen laeuft nichts auseinander.
+     *
+     * Die LIVE-Ankuendigung geht trotzdem nicht hinaus, wenn nichts liegt
+     * ({@link ensureAccountKey} meldet dann `null`) — das war der gemessene
+     * Schaden aus 1409l, und der ist zu.
+     */
     readState: () => {
       const rec = loadStored();
       return rec ? [rec] : [];
