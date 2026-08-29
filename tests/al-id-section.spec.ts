@@ -582,6 +582,23 @@ const voucherSubmit = (page: Page) => voucherSheet(page).getByRole('button', { n
 // 1342es: das zweite Feld des OFFENEN Gutscheins und sein eigener Knopf.
 const vWishField = (page: Page) => voucherSheet(page).getByLabel('Deine Wunsch-ID');
 const vWishSubmit = (page: Page) => voucherSheet(page).getByRole('button', { name: 'ID nehmen' });
+// 1491c: der Aufklapper „Was nicht geht" und der Rechte-Hinweis darunter.
+const vRules = (page: Page) => voucherSheet(page).getByRole('button', { name: 'Was nicht geht' });
+
+/**
+ * Grundsatz P8: kein Preis, aber auch kein „geschenkt"/„kostenlos" — über Geld
+ * sagen wir gar nichts, in keine Richtung. Die Liste steht hier EINMAL, damit
+ * jeder Zustand des Blattes gegen dieselbe gemessen wird; ein zweiter Abzug
+ * wäre die Stelle, an der ein neuer Text an der Prüfung vorbeiliefe.
+ */
+const GELD_WOERTER = ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis',
+                      'bezahl', 'kaufen', 'geschenk', 'gutschrift', 'guthaben', 'wert'];
+
+async function erwarteKeinGeldWort(text: string, wobei: string): Promise<void> {
+  for (const wort of GELD_WOERTER) {
+    expect(text.toLowerCase().includes(wort), `„${wort}" darf ${wobei} nicht vorkommen (P8)`).toBe(false);
+  }
+}
 
 test('Den Gutschein können ALLE einlösen — auch ein Kind, benannt und groß genug zum Tippen', async ({ page }) => {
   await mount(page, OLD_ID, { fskLevel: 6 });
@@ -613,13 +630,7 @@ test('Das Gutschein-Blatt warnt vorher — und sagt kein Wort über Geld', async
   // 1042h: Die echte Folge ist ERKENNEN, nicht Finden — suchen kann über die
   // AL-ID ohnehin niemand.
   await expect(sheet).toContainText('erkennt dich daran nicht wieder');
-  // Grundsatz P8: kein Preis, und auch kein „geschenkt"/„kostenlos" — über Geld
-  // sagen wir gar nichts, in keine Richtung.
-  const text = (await sheet.innerText()).toLowerCase();
-  for (const wort of ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis',
-                      'bezahl', 'kaufen', 'geschenk', 'gutschrift', 'guthaben', 'wert']) {
-    expect(text.includes(wort), `„${wort}" darf im Gutschein-Blatt nicht vorkommen (P8)`).toBe(false);
-  }
+  await erwarteKeinGeldWort(await sheet.innerText(), 'im Gutschein-Blatt');
 });
 
 // Das Blatt hat mit Warn-Kasten, Feld und Knopf genug Höhe, um auf einem kleinen
@@ -970,4 +981,221 @@ test('Ein zweites „such dir eine aus" sperrt den Knopf nicht — sonst wäre d
   // Dieselbe Wahl noch einmal drücken können — und das Muster steht weiter da.
   await expect(vWishSubmit(page)).toBeEnabled();
   await expect(sheet).toContainText('AL-ST26- und genau 4 Zeichen von dir.');
+});
+
+// ── 1491c: Was nicht geht, und unter welcher Bedingung die ID wieder weggeht ──
+//
+// Der offene Gutschein ist die Stelle, an der zum ersten Mal ein FREMDER die
+// Nummer wählt — und er hat dafür bezahlt. Beide Sperrlisten gelten dort
+// ungebrochen (2.1.17); beim festen sticht der Gutschein die reservierte Liste.
+// Diesen Unterschied kann niemand erraten, und wer ihn erst aus der Absage
+// erfährt, steht mit einem Zettel da (P14).
+//
+// Zwei Sorten Aussage, und sie werden bewusst verschieden behandelt:
+//   * Was nicht geht, sagt der Server ohnehin, wenn man es versucht — das darf
+//     zugeklappt sein und stünde offen als Wand vor dem Feld (P13).
+//   * Dass eine fremde Marke die Nummer später wieder wegnimmt, sagt NIEMAND
+//     beim Einlösen (wir prüfen es gar nicht). Das lässt sich durch Probieren
+//     nicht herausfinden und steht darum offen da (Aras, 1491a).
+
+test('Der offene Gutschein sagt vorher, was nicht geht — zugeklappt, aber da', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } }),
+  });
+  await voucherBtn(page).click();
+  const sheet = voucherSheet(page);
+  // Gegenprobe zuerst: ohne Muster gibt es den Aufklapper NICHT. Ohne sie wäre
+  // ein Sucher, der überhaupt nichts trifft, von einem richtigen nicht zu
+  // unterscheiden.
+  await expect(vRules(page)).toHaveCount(0);
+
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await expect(vWishField(page)).toBeVisible();
+
+  const kopf = vRules(page);
+  await expect(kopf).toBeVisible();
+  // Zugeklappt: der Inhalt steht noch nicht da.
+  await expect(kopf).toHaveAttribute('aria-expanded', 'false');
+  await expect(sheet).not.toContainText('Schimpfwörter gehen nie');
+  // R5: ein Aufklapper ist ein Bedienelement — Name, Zustand und Tap-Ziel.
+  await stableBoundingBox(kopf);
+  expect((await kopf.boundingBox())!.height, 'EAA-Tap-Ziel mindestens 44 px hoch')
+    .toBeGreaterThanOrEqual(44);
+
+  await kopf.click();
+  await expect(kopf).toHaveAttribute('aria-expanded', 'true');
+  // Die vier Punkte, die den offenen Gutschein vom festen unterscheiden — und
+  // der eine, der sagt, was sehr wohl geht.
+  await expect(sheet).toContainText('Schimpfwörter gehen nie');
+  await expect(sheet).toContainText('NOTRUF');
+  await expect(sheet).toContainText('Städte, Länder');
+  await expect(sheet).toContainText('O wie 0, I und L wie 1, Ü wie U');
+  await expect(sheet).toContainText('kyrillisch und griechisch gehen nicht');
+  // Auch mit aufgeklappten Regeln kein Wort über Geld (P8) — das Blatt hier hat
+  // mehr Text als das einfeldrige, und genau der ist ungeprüft, solange nur der
+  // Anfangszustand gemessen wird.
+  await erwarteKeinGeldWort(await sheet.innerText(), 'im offenen Gutschein-Blatt');
+});
+
+test('Die Regeln stehen hinter DIESEM Präfix — nicht hinter einem eingebauten', async ({ page }) => {
+  // Das Präfix der Kampagne ist `ST26`. Stünde es fest im Text, sähe der Käufer
+  // einer späteren Kampagne Beispiele, die für ihn nicht gelten — und die Regel
+  // „auch hinter dem Präfix" wäre gar keine Aussage über SEINE Nummer mehr.
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', praefix: 'XY99', kern_min: 2, kern_max: 2 } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await vRules(page).click();
+
+  const sheet = voucherSheet(page);
+  await expect(sheet).toContainText('AL-XY99-BERLIN');
+  await expect(sheet).toContainText('hinter dem AL-XY99-');
+  // Weder ein fremdes Präfix noch ein stehengebliebener Platzhalter.
+  await expect(sheet).not.toContainText('ST26');
+  await expect(sheet).not.toContainText('praefix');
+});
+
+test('Dass eine fremde Marke die ID wieder wegnimmt, steht OFFEN da', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  const sheet = voucherSheet(page);
+  // OHNE irgendetwas aufzuklappen — der Aufklapper ist hier ausdrücklich noch zu.
+  await expect(vRules(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(sheet).toContainText('Fremde Namen und Marken prüfen wir vorher nicht');
+  await expect(sheet).toContainText('bekommst du eine andere AL-ID');
+  // Und was NICHT weggeht, gehört in denselben Satz: sonst liest sich der
+  // Hinweis wie „dann ist dein Konto weg" (2.1.19 — die Nummer wird ersetzt,
+  // das Konto bleibt).
+  await expect(sheet).toContainText('dein Konto und deine Kontakte bleiben');
+});
+
+test('Der gewöhnliche Gutschein trägt nichts davon — dort wählt niemand', async ({ page }) => {
+  // Beim festen Gutschein steht die Nummer schon drauf und ist von uns geprüft.
+  // Regeln fürs Aussuchen wären dort Text ohne Anlass (P13) — und der
+  // Rechte-Hinweis wäre schlicht falsch: was WIR vergeben haben, holt der
+  // Zwangstausch nicht zurück (2.1.19).
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 409, body: { error: 'taken' } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  const sheet = voucherSheet(page);
+  // Das Blatt ist wirklich noch offen und hat wirklich geantwortet — sonst
+  // prüften die drei Zeilen darunter nur, dass nichts da ist.
+  await expect(sheet).toContainText('hat inzwischen jemand anderes');
+  await expect(vRules(page)).toHaveCount(0);
+  await expect(sheet).not.toContainText('Fremde Namen und Marken');
+  await expect(sheet).not.toContainText('Schimpfwörter');
+});
+
+test('Die Regeln bleiben offen, wenn die nächste Absage kommt', async ({ page }) => {
+  // Wer aufgeklappt hat, liest gerade nach, warum seine Wahl nicht ging. Würde
+  // die nächste Antwort den Aufklapper zuschnappen lassen, verschwände die
+  // Erklärung genau in dem Moment, in dem sie gebraucht wird — derselbe Fehler
+  // wie ein vergessenes Muster (1342es).
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (_code, wish) => wish
+      ? { status: 400, body: { error: 'wrong_length' } }
+      : { status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } },
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await vRules(page).click();
+  await expect(vRules(page)).toHaveAttribute('aria-expanded', 'true');
+
+  await vWishField(page).fill('Li');
+  await vWishSubmit(page).click();
+  await expect(voucherSheet(page)).toContainText('Das passt nicht zur Länge');
+  await expect(vRules(page), 'die Absage klappt die Erklärung nicht weg')
+    .toHaveAttribute('aria-expanded', 'true');
+  await expect(voucherSheet(page)).toContainText('Schimpfwörter gehen nie');
+});
+
+test('Beim nächsten Öffnen fängt das Blatt wieder ruhig an', async ({ page }) => {
+  // Ein aufgeklappter Rest aus dem letzten Versuch wäre ein Zustand, den
+  // niemand gesetzt hat: das Blatt beginnt bei jedem Öffnen von vorn (leeres
+  // Feld, kein Muster) — die Regeln gehören dazu.
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await vRules(page).click();
+  await expect(vRules(page)).toHaveAttribute('aria-expanded', 'true');
+
+  await voucherSheet(page).getByRole('button', { name: 'Schließen' }).click();
+  await expect(voucherSheet(page)).toBeHidden();
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await expect(vWishField(page)).toBeVisible();
+  await expect(vRules(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
+// Auf 320 px ist das Blatt am engsten, und die Regeln bringen das Einzige mit,
+// was dort nicht umbrechen kann: ganze AL-IDs (`AL-ST26-MUENCHEN`). Ein Wort,
+// das breiter ist als das Blatt, wird von dessen `overflow-y-auto` waagerecht
+// ABGESCHNITTEN — der Mensch liest dann eine halbe Regel und merkt nichts davon.
+//
+// Die Höhe ist dagegen KEIN Fall, und das ist gemessen, nicht vermutet: mit
+// achtfach verlängerten Regeltexten und mit einem Blatt ohne `overflow-y-auto`
+// blieb der Knopf 10 von 10 Läufen erreichbar — das Blatt rollt, und
+// `scrollIntoViewIfNeeded` rollt auch in einem `overflow-hidden`-Kasten. Ein
+// Fenster-Test auf den Knopf im offenen Zustand wäre also ein Riegel, den kein
+// Rückfall erreicht; die drei Läufe am einfeldrigen Blatt (oben) bleiben, weil
+// sie den Fall aus 2.1.13 festhalten.
+test('Auf dem schmalsten Schirm steht jede Regel ganz da', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  const kopf = vRules(page);
+  await stableBoundingBox(kopf);
+  const kBox = (await kopf.boundingBox())!;
+  expect(kBox.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(kBox.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
+  await kopf.click();
+
+  const punkte = voucherSheet(page).locator('li');
+  await expect(punkte).toHaveCount(5);
+  // Gemessen wird der Punkt gegen SICH SELBST (`scrollWidth` gegen
+  // `clientWidth`), nicht gegen den Rand des Blattes. Der Unterschied ist das
+  // ganze Ergebnis: ein Listenpunkt ist ein Block und behält die Breite seines
+  // Kastens, auch wenn der Text darin nicht umbricht — sein Rechteck steht dann
+  // brav im Blatt, während die Hälfte des Satzes abgeschnitten daneben liegt.
+  // Am Blatt selbst ist ebenfalls nichts zu sehen: es trägt `overflow-x: auto`
+  // und schneidet still ab, statt zu wachsen. Mit `whitespace-nowrap` an der
+  // Liste gemessen: 366 px Inhalt in einem 258-px-Kasten, Rechteck und
+  // Blatt-Überlauf beide unauffällig.
+  const ueberlauf = await punkte.first().evaluate((el) => {
+    const liste = el.parentElement as HTMLElement;
+    return Array.from(liste.children)
+      .map((li) => li.scrollWidth - li.clientWidth)
+      .reduce((a, b) => Math.max(a, b), 0);
+  });
+  expect(ueberlauf, 'eine Regel ist breiter als ihr Kasten — sie wird abgeschnitten')
+    .toBeLessThanOrEqual(1);
 });

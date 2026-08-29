@@ -5881,12 +5881,32 @@ PLAYWRIGHT_TESTS=(
   # Rangfolge gedreht bleibt gruen, weil der Effekt-Abbruch die unterwegs
   # befindliche Antwort wegraeumt. Keine der beiden ist darum entbehrlich.
   #
+  # 1491c — was beim OFFENEN Gutschein nicht geht, und dass eine fremde Marke die
+  # Nummer spaeter wieder wegnimmt (Card 2.1.18). Beides ist ein Versprechen VOR
+  # dem Druecken: die Sperrlisten gelten beim offenen Gutschein ungebrochen, und
+  # den Rechte-Vorbehalt erfaehrt sonst niemand — wir pruefen fremde Namen beim
+  # Einloesen gar nicht. Gemessen, je Rueckfall einzeln eingebaut: Aufklapper nie
+  # zu → 10 von 10 rot; Praefix fest statt aus dem Muster → 5 von 5; Rechte-Hinweis
+  # in den Aufklapper hinein → 5 von 5; beides auch beim festen Gutschein → 5 von 5;
+  # die Absage klappt die Regeln zu → 5 von 5; kein Zuruecksetzen beim Oeffnen →
+  # 5 von 5; ein Geld-Wort in einer Regel → 5 von 5 (und das alte Blatt-ohne-Muster
+  # blieb dabei 5 von 5 gruen — die P8-Pruefung deckte den offenen Zustand vorher
+  # NICHT ab); Regeln ohne Umbruch → 5 von 5.
+  #
+  # Zwei gemessene Nicht-Faelle, damit sie nicht wieder gebaut werden: `useState`
+  # auf `true` gedreht bleibt gruen (das Oeffnen setzt ohnehin zurueck), und ein
+  # Fenster-Test auf den Knopf im offenen Zustand ebenso — gegen zwei getrennte
+  # Mutanten (achtfach verlaengerte Regeltexte; ein Blatt ohne `overflow-y-auto`)
+  # blieb er je 10 von 10 erreichbar, weil das Blatt rollt.
+  #
   # Billige, deterministische Klasse: kein WebRTC, kein Anruf-Aufbau, kein echter
   # Signaling-Server — nur der gerenderte ProfileScreen mit Attrappen fuer drei
-  # Endpunkte. 24 Tests, ~50 s unter Gate-Bedingungen (CI=1); die sechs
-  # wettlauf-relevanten Tests 8x wiederholt = 48 von 48 gruen. Kommt spaeter
-  # WebRTC, ein echter Signaling-Server oder ein Anruf-Aufbau dazu, faellt diese
-  # Aufnahme-Begruendung — dann gehoert die Datei wieder raus (Schritt an ceo).
+  # Endpunkte. 50 Tests, 337 s unter Gate-Bedingungen (CI=1, gemessen 1491c; die
+  # frueheren „24 Tests, ~50 s" stammen aus 1031 und sind seither mitgewachsen).
+  # Zwei volle Laeufe 50 von 50 gruen, die sieben neuen 5x wiederholt 35 von 35 —
+  # kein Flackern. Kommt spaeter WebRTC, ein echter Signaling-Server oder ein
+  # Anruf-Aufbau dazu, faellt diese Aufnahme-Begruendung — dann gehoert die Datei
+  # wieder raus (Schritt an ceo).
   tests/al-id-section.spec.ts
 
   # 1094b — Zwangstausch der AL-ID (Card 2.1.19): der Dialog, der dem Menschen

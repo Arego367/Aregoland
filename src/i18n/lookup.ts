@@ -12,8 +12,9 @@
  *   * Mehrzahl-Regeln der jeweiligen Sprache — über die im Browser eingebaute
  *     Tabelle (`Intl.PluralRules`), nicht über eine eigene Regel-Sammlung. Die
  *     Formen heißen wie bisher `_one`, `_few`, `_many`, `_other`, `_zero`.
- *   * Listen zurückgeben (`returnObjects`) — vier Stück: Monate, zwei
- *     Wochentags-Listen, die Sicherheits-Fragen der Hilfe.
+ *   * Listen zurückgeben (`returnObjects`) — fünf Stück: Monate, zwei
+ *     Wochentags-Listen, die Sicherheits-Fragen der Hilfe und die Regeln beim
+ *     Gutschein-Einlösen.
  *   * Sprache umschalten ohne Neustart, und die 27 Sprachdateien nachladen wie
  *     bisher (der Lader steckt in `i18n.ts`, hier ist nur der Haken dafür).
  *
@@ -52,7 +53,7 @@ export interface TOptions {
  *   t(kuerzel, { name: "Mia" })         — mit Werten
  *   t(kuerzel, "Notnagel")              — mit Text für den Fall, dass es fehlt
  *   t(kuerzel, { returnObjects: true }) — eine Liste statt eines Textes
- * Die Liste ist bewusst `unknown`: die vier Aufrufstellen sagen selbst, was sie
+ * Die Liste ist bewusst `unknown`: die fünf Aufrufstellen sagen selbst, was sie
  * erwarten, und alle übrigen bekommen sauber einen `string`.
  */
 export interface TFunction {

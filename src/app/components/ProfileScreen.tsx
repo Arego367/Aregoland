@@ -19,6 +19,7 @@ import ChoicePills from "./ChoicePills";
 import SettingsCard from "./SettingsCard";
 import SettingRow from "./SettingRow";
 import NoticeBox from "./NoticeBox";
+import CollapsibleSection from "./CollapsibleSection";
 import InlineError from "./InlineError";
 import BirthdayAge from "./BirthdayAge";
 import {
@@ -319,6 +320,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // gesagt hat — die App sieht dem Code nicht an, welche Sorte er ist.
   const [voucherWish, setVoucherWish] = useState("");
   const [voucherMuster, setVoucherMuster] = useState<AlIdVoucherMuster | null>(null);
+  /**
+   * 1491c: „Was nicht geht" — zugeklappt, bis jemand es wissen will. Der offene
+   * Gutschein ist die Stelle, an der zum ersten Mal ein FREMDER die Nummer
+   * wählt; die Sperrlisten gelten dort ungebrochen (2.1.17), und wer sie erst
+   * aus der Absage erfährt, steht mit einem Zettel da, für den er schon bezahlt
+   * hat (P14). Fünf Punkte offen im Blatt wären dagegen eine Wand vor dem Feld
+   * (P13) — also der EINE Aufklapper der App (0.1.36), nicht ein sechster Kasten.
+   */
+  const [voucherRulesOpen, setVoucherRulesOpen] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -635,6 +645,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     setVoucherWish("");
     setVoucherMuster(null);
     setVoucherDenied(null);
+    setVoucherRulesOpen(false);
     setShowIdVoucher(true);
   };
 
@@ -1162,6 +1173,39 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     maxLength={32}
                     disabled={voucherBusy}
                   />
+                  {/*
+                    1491c: Was nicht geht. Beim OFFENEN Gutschein gelten beide
+                    Sperrlisten ungebrochen (2.1.17) — anders als beim festen,
+                    bei dem wir die Nummer aussuchen und die reservierte Liste
+                    stechen. Der Unterschied ist für niemanden zu erraten, und
+                    die Absage kommt sonst erst nach dem Drücken (P14).
+
+                    Zugeklappt, weil ein Verstoß dagegen vom Server ohnehin
+                    einen Satz bekommt — wer es vorher wissen will, klappt auf.
+                  */}
+                  <CollapsibleSection
+                    variant="inline"
+                    title={t('profile.idVoucherRules')}
+                    isOpen={voucherRulesOpen}
+                    onToggle={() => setVoucherRulesOpen((v) => !v)}
+                  >
+                    <ul className="list-disc ps-5 space-y-1.5 text-xs leading-relaxed text-fg-muted">
+                      {(t('profile.idVoucherRulesItems', {
+                        returnObjects: true, praefix: voucherMuster.praefix,
+                      }) as string[]).map((satz) => <li key={satz}>{satz}</li>)}
+                    </ul>
+                  </CollapsibleSection>
+                  {/*
+                    Der EINE Punkt, der NICHT zugeklappt sein darf: dass eine
+                    fremde Marke die Nummer später wieder wegnimmt, lässt sich
+                    durch Ausprobieren nicht herausfinden — wir prüfen es beim
+                    Einlösen gar nicht. Wer sich eine ID aussucht, soll das
+                    vorher wissen, nicht Monate später aus einem Zwangstausch
+                    (2.1.19) erfahren (Aras, 1491a).
+                  */}
+                  <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+                    {t('profile.idVoucherRightsWarn')}
+                  </NoticeBox>
                 </>
               )}
               <Button

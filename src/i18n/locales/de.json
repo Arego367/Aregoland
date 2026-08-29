@@ -1284,6 +1284,15 @@
     "idVoucherWishHintAb": "Auf deinem Gutschein steht: AL-{{praefix}}- und {{n}} Zeichen oder mehr von dir.",
     "idVoucherWishPlaceholder": "z. B. Nordwind",
     "idVoucherWishSubmit": "ID nehmen",
+    "idVoucherRules": "Was nicht geht",
+    "idVoucherRulesItems": [
+      "Schimpfwörter gehen nie — auch nicht mit einem Gutschein.",
+      "Namen, hinter denen jeder stecken könnte, gehen nicht — auch nicht hinter dem AL-{{praefix}}-: NOTRUF, POLIZEI, HILFE, TEAM, SUPPORT, AREGO und ähnliche, auch in anderen Sprachen.",
+      "Städte, Länder und gewöhnliche Wörter gehen dagegen: AL-{{praefix}}-BERLIN oder AL-{{praefix}}-MUENCHEN sind frei.",
+      "Ähnliche Zeichen zählen gleich: O wie 0, I und L wie 1, Ü wie U. Wer AL-{{praefix}}-Ü nimmt, hat AL-{{praefix}}-U mit belegt.",
+      "Nur lateinische Buchstaben und Zahlen — kyrillisch und griechisch gehen nicht. Ein Bindestrich darf dazwischen stehen, nicht am Anfang und nicht am Ende."
+    ],
+    "idVoucherRightsWarn": "Fremde Namen und Marken prüfen wir vorher nicht. Meldet sich später jemand, dem der Name wirklich gehört, bekommst du eine andere AL-ID — dein Konto und deine Kontakte bleiben.",
     "copyId": "ID kopieren",
     "idUnique": "Diese ID gehört nur dir. Du kannst sie weitergeben — dann weiß dein Gegenüber, dass du es bist. Suchen kann dich damit niemand. Aussuchen kannst du sie nicht, aber du kannst sie gegen eine neue tauschen.",
     "idUniqueAdult": "Diese ID gehört nur dir. Du kannst sie weitergeben — dann weiß dein Gegenüber, dass du es bist. Suchen kann dich damit niemand. Du kannst sie dir aussuchen oder gegen eine neue tauschen.",
