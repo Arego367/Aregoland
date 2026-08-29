@@ -252,6 +252,49 @@ ok(
   "Pinnwand: Ben kann mit der behaupteten Liste NICHT im Namen Annas schreiben",
 );
 
+// ── 1c. Der Phantom-Bootstrap (1477i / 1414ay) ──────────────────────────────
+// Die namentlich genannte Zeile. `group_announce` war die EINZIGE geräte-exakte
+// Stelle im Gruppen-Empfang, mit Absicht: sie entscheidet beim Erst-Bootstrap
+// einer UNGEBUNDENEN Gruppe, wer sich als Gründerin in einen leeren Spiegel
+// einträgt. 1477 lockert sie auf konto-gebunden, weil eine Neue, die vom
+// ZWEITGERÄT der Gründerin eingeladen wird, sonst gar nichts bekommt.
+//
+// Der Tester hat in 1477d genau dazu gesagt: „Über euren Beleg (`_ka`) wäre
+// dieselbe Lockerung sauber, über den Index nicht." Hier steht, dass es der
+// Beleg ist — und zwar so, dass die Gegenrichtung MITGEMESSEN wird statt
+// behauptet: über den Index wäre Ben tatsächlich die Gründerin.
+console.log("\n── 1c. group_announce: Bootstrap nur gegen Beleg ────────────");
+
+// Bens Ankündigung einer Gruppe der ALTEN Sorte, in der er ANNA als Gründerin
+// ausgibt — sein Spiegel bei Caro ist beim Bootstrap leer, die Liste im Paket
+// ist die einzige Rechte-Basis.
+const announced = [{ deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" }];
+const senderIsOwner = (sender, matches) => announced.some(
+  (m) => m.role === "owner" && (m.deviceId === sender || matches(m.deviceId, sender)),
+);
+ok(
+  senderIsOwner(ben.deviceId, isSenderAccountBound) === true,
+  "Gegenprobe: über den INDEX wäre Ben die Gründerin — der Angriff aus 1414ay",
+);
+ok(
+  senderIsOwner(ben.deviceId, isSenderAccountProven) === false,
+  "über den BELEG nicht: Ben trägt sich mit der behaupteten Liste nicht als Gründerin ein",
+);
+ok(
+  senderIsOwner(annaHandy.deviceId, isSenderAccountProven) === true,
+  "Gegenprobe: Anna selbst ist die Gründerin (die Zeile ist nicht einfach tot)",
+);
+// Und der Grund, warum überhaupt gelockert wurde: Annas Tablet MIT Beleg.
+useWorld("annaTablet");
+const announcePacket = await groupPacketJson({ _t: "group_announce", groupId: GROUP }, GROUP);
+useWorld("caro");
+await absorbGroupActorProof(announcePacket, annaTablet.deviceId);
+ok(
+  senderIsOwner(annaTablet.deviceId, isSenderAccountProven) === true,
+  "Annas Zweitgerät MIT Beleg trägt sie ein — dafür ist die Lockerung da",
+);
+clearProvenKinship();
+
 // ── 2. Die echten Inhalts-Wege ───────────────────────────────────────────────
 console.log("\n── 2. Echte Prüf-Funktionen der Inhalts-Wege ─────────────────");
 

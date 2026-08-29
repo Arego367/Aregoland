@@ -3381,6 +3381,102 @@ SMOKE_TESTS=(
   # beide stehen liess — er verlangt jetzt, dass dazwischen gar keine Bedingung
   # steht.
   tests/group-move.smoke.mjs
+  # KREIS — GRUPPEN-HANDLUNGEN VOM ZWEITGERAET (1477, Card 11.38).
+  # Das Loch UNTER 11.35/11.36: jede Rechte-Frage im Kreis endet bei derselben
+  # Zeile `m.deviceId === sender || isSenderAccountBound(m.deviceId, sender)`.
+  # Der zweite Teil (1039g) lehnt auf dem Personen-Index, und der wird
+  # ausschliesslich aus KONTAKT-Geraete-Listen gebaut — die reisen NUR zwischen
+  # 1:1-Kontakten. Wer die Absenderin nur aus der Gruppe kennt, bekommt ihre
+  # Liste nie, und darum fiel bei ihm JEDE Handlung ihres Zweitgeraets durch.
+  #
+  # Der Tester hat gemessen (1477a), dass das KEINE Anzeige-Sache ist: eine
+  # Entfernung fand beim Empfaenger wirklich nicht statt, seine eigenen
+  # Gruppen-Sendungen gingen weiter an die Entfernte, und ihre Nachrichten nahm
+  # er weiter an — die Gruppe zerfiel in zwei Haelften. Der Absender bekam dabei
+  # kein „geht nicht" (P14), und die App tat, als sei es geschehen (P16).
+  #
+  # Repariert mit der Bauform aus 1221k/1414an: das Paket traegt den BELEG, dass
+  # das handelnde Geraet zum selben Konto gehoert wie ein Mitglieds-Eintrag im
+  # Spiegel des Empfaengers. Aufgenommen wird er an EINER Stelle unten im
+  # Empfangs-Weg (S12) und AWAIT-bar vor der Zustellung — nebenher geprueft kaeme
+  # das Ergebnis mal vor und mal nach dem Urteil, und der Fehler haenge an der
+  # Laufzeit.
+  #
+  # DIE ZWEITE HAELFTE (1477e): derselbe Index liess auch das FALSCHE durch.
+  # `personIdOf` liefert fuer eine BEHAUPTUNG dasselbe true wie fuer einen
+  # Beweis — Ben traegt ANNAS Geraet in seine EIGENE Konto-Liste, unterschreibt
+  # sie ECHT mit seinem Schluessel und ist danach bei Caro konto-gebunden zu
+  # Anna (gemessen 1414bn). Von den vier Vereinigungs-Quellen ist genau EINE
+  # behauptbar: die Kontakt-Liste. Darum fragen Berechtigungen den Index jetzt
+  # im Beweis-Modus (`buildPersonIndex({provenOnly:true})` /
+  # `isSenderAccountProven`), waehrend Anzeige und Zuordnung die volle Fassung
+  # behalten. Ein Beweis, der bloss als vierte Quelle IN den Index geschrieben
+  # wird, macht dessen andere drei nicht beweisbar — er laesst ihn nur
+  # beweiskraeftig AUSSEHEN.
+  #
+  # Deckt ab (86 Pruefzeilen): der ZWISCHENSTAND `isSenderAccountProven` vor und
+  # nach dem Beleg (der Angelpunkt, an dem alle zehn Pruefstellen haengen) · die
+  # ECHTEN Pruef-Funktionen der Inhalts-Wege — Abstimmung, Wer-bringt-was,
+  # Kosten, Budget, Stundenplan, Pinnwand — importiert, nicht nachgebaut, jede
+  # vorher abgewiesen und nachher angenommen · der Stempel am Paket · KEIN Beleg
+  # (und keine Unterschrift) vom Mitglieds-Geraet selbst · der Merker gibt nach
+  # einem Wechsel des Konto-Schluessels nicht den alten Beleg heraus.
+  #
+  # Gegenproben im Lauf, jede muss abprallen: weitergereichter Beleg in fremder
+  # Hand · Beleg mit SELBST BEHAUPTETEM Handelnden (der Handelnde kommt von der
+  # LEITUNG, nie aus dem Paket — S17, der Fehler aus 1414ay) · fremde
+  # Beglaubigung ueber Annas Konto-Schluessel · ein in sich GUELTIGER Beleg ueber
+  # einen Eintrag, den meine Gruppe nicht kennt · Beleg auf eine andere Gruppe
+  # umgebogen · verbogene Unterschrift · Paket ganz ohne Beleg (Bestands-Fassung,
+  # S15) wirkt nicht und wirft nicht.
+  #
+  # Was sich NICHT importieren laesst, haengt als Quelltext-Riegel dran — der
+  # Gruppen-Handler steckt in einem React-Hook. Diese Zeilen bilden kein
+  # Verhalten nach; sie halten fest, dass die echten Stellen weiter ueber den
+  # oben GEMESSENEN Angelpunkt gehen, dass die Aufnahme zwischen Entschluesseln
+  # und erster Zustellung steht, und dass KEIN Gruppen-Sendeweg den Stempel
+  # vergisst (zwoelf Typen einzeln, plus group_msg und group_file_start).
+  #
+  # Abschnitt 1c haelt die Zeile, vor der 1477i/1414cb warnen: group_announce
+  # war die EINZIGE geraete-exakte Stelle im Gruppen-Empfang (1380 zaeunte hier
+  # den Phantom-Bootstrap ein, 1414bn schnitt sie eigens vom Personen-Index ab).
+  # Die Lockerung auf isSenderAccountProven ist tragbar, ueber
+  # isSenderAccountBound waere sie der Angriff aus 1414ay. Gemessen wird BEIDES:
+  # ueber den Index waere Ben die Gruenderin, ueber den Beleg nicht.
+  #
+  # Abschnitt 1b faehrt den Angriff aus 1414bn im Aufbau (Caro hat Bens Liste
+  # mit Annas Geraet darin): die Liste WIRKT weiter im Index, die Berechtigung
+  # folgt ihr nicht mehr. Abschnitt 6 haelt die Flaeche — je Gruppen-Modul
+  # zuerst eine Gegenprobe, dass es ueberhaupt eine Bindungs-Pruefung enthaelt,
+  # dann dass es nicht zur behauptbaren Fassung greift. Abschnitt 7 beantwortet
+  # die Rueckfrage aus 1477f am laufenden Code: kostet der Schnitt die
+  # Umbenennung? Nein — ohne Beleg faellt sie durch, mit Beleg kommt sie an.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen und jede zuerst als im
+  # Baum stehend belegt: Beleg wird nicht aufgenommen (der Zustand vor 1477)
+  # -> 3 rot; Pruefung immer wahr -> 5; Handelnder aus dem Paket statt von der
+  # Leitung -> 1; Gruppen-Schranke weg -> 1; Sendeweg 'poll_post' ohne Stempel
+  # -> 2; group_announce wieder geraete-genau -> 1; Eintragen wirkungslos -> 9;
+  # belegte Zugehoerigkeit nicht im Personen-Index vereinigt -> 8. Dazu die vier
+  # zum Schnitt: isSenderAccountProven nimmt den vollen Index -> 4;
+  # Kontakt-Listen auch im Beweis-Modus drin -> 4; ein Gruppen-Modul faellt auf
+  # die behauptbare Fassung zurueck -> 2; belegte Zugehoerigkeit nicht
+  # vereinigt -> 9.
+  # Gegen den heilen Stand 12 Laeufe: 0 von 12 rot, kein Flaky.
+  #
+  # DREI dieser Gegenproben haben beim Messen selbst etwas gefunden (S7):
+  # (1) „Handelnder aus dem Paket" blieb zuerst bei 0 rot — der Mutant STAND im
+  # Baum, aber die Buehne konnte den Schaden gar nicht herstellen: kein Fall
+  # trug einen selbst behaupteten Handelnden. Der Fall steht jetzt drin.
+  # (2) „Gruppen-Schranke weg" ebenso — die Schranke ist keine Krypto-Schranke,
+  # sie haelt nur Zweckloses fern (P9); messbar wurde sie erst mit einem in sich
+  # GUELTIGEN fremden Beleg, wofuer die Gegenseite ein zweites eigenes Geraet
+  # braucht. (3) Der Reihenfolge-Anker verglich `indexOf`-Werte, ohne zu pruefen,
+  # dass die Stellen ueberhaupt gefunden wurden — eine ENTFERNTE Aufnahme kam als
+  # -1 zurueck und damit als „steht ganz vorne". Genau derselbe Fehler wie beim
+  # Umzugs-Anker eine Card weiter oben; er blieb gruen fuer die eine Gegenprobe,
+  # auf die es am meisten ankommt.
+  tests/group-actor-proof.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte
