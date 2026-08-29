@@ -1181,6 +1181,10 @@ const RESERVED_URL_SLUGS = new Set([
   // (statische Seite), 'get' (Empfänger-Seite 1254c), 'public-root' (nginx
   // sagt dort, welches Haus auf der Wurzel steht — 1420).
   'konto-loeschen', 'get', 'public-root',
+  // 1342fb: die oeffentliche Seite mit den AL-ID-Regeln. Steht auf dem
+  // Hauptseiten-Host unter genau diesem Pfad (eigene `location =`), ein Haus
+  // mit diesem Kuerzel bekaeme also eine Adresse, die seine Seite nie ausliefert.
+  'al-id-regeln',
 ]);
 
 // Die Teilmenge, die auch der Weg VON HAND nicht vergeben darf (1434).
@@ -1211,6 +1215,7 @@ const RESERVED_URL_SLUGS = new Set([
 // Pfad, und dagegen wird hier nicht auf Verdacht entschieden.
 const SHADOWED_URL_SLUGS = new Set([
   'assets', 'datenschutz', 'impressum', 'konto-loeschen', 'get', 'public-root',
+  'al-id-regeln',
 ]);
 
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.

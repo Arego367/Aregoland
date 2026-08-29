@@ -34,6 +34,29 @@ Avatar oben rechts → „Profil". Dort siehst du:
 
 Alle Felder sind **optional**. Sie liegen auf deinem Gerät und werden nur **zwischen deinen eigenen Geräten** verschlüsselt abgeglichen — nicht an einen fremden Server. **Zwei Ausnahmen bei Kind-Konten:** der Spitzname geht **immer** an den Verwalter, und **ab FSK 16** zusätzlich die sozialen Links und Kontaktdaten. Unten auf **Speichern** tippen.
 
+### Deine AL-ID aussuchen
+
+Deine erste AL-ID vergibt die App selbst. Tauschen kannst du sie im Profil, direkt bei deiner AL-ID.
+
+**Was geht**
+
+* Buchstaben und Ziffern, **mindestens fünf Zeichen**.
+* Groß- und Kleinschreibung, wie du magst — `AL-Lisa` sieht anders aus als `AL-LISA` und meint dasselbe. Deine Schreibweise bleibt stehen.
+* Jede ID gibt es genau einmal. Ist deine schon vergeben, sagt die App es dir sofort.
+
+**Was nicht geht**
+
+* **Weniger als fünf Zeichen.** Kurze IDs vergibt die App nie von selbst — die gibt es nur mit einem Gutschein.
+* **Über tausend freigehaltene Wörter** — Städte, Länder und Gattungsbegriffe in 27 Sprachen. Die bleiben frei, damit sie später der bekommen kann, dem sie gehören.
+* **Schimpfwörter.** Da hilft auch kein Gutschein.
+* **Fremde Namen** — Marken, Künstler, Behörden. Die stehen auf keiner Liste; wir prüfen niemanden vorab. Meldet sich aber jemand, dem der Name wirklich gehört, bekommst du eine neue ID (siehe „Wichtig zu wissen").
+
+**Ähnliche Zeichen zählen gleich.** `O` und `0` sind für uns dieselbe ID, ebenso `I`, `L` und `1`. Wer `AL-LISA` hat, hat `AL-1ISA` mitbelegt — sonst käme eine Nachricht beim Falschen an, wenn jemand die ID am Telefon vorliest.
+
+**Nach einem Tausch gilt die alte ID nicht mehr.** Sag deinen Kontakten Bescheid. Der nächste Tausch geht erst 24 Stunden später.
+
+**Ein Gutschein sticht fast alles.** Mit einem Code bekommst du auch IDs unter fünf Zeichen und Wörter aus der freigehaltenen Liste. Nur die Schimpfwort-Liste gilt auch dann.
+
 ### Geburtstag: du bestimmst, was andere sehen
 
 Unter dem Datumsfeld stehen zwei Gruppen von Schaltern. Du kannst sie frei mischen — es gibt keine festen Stufen.

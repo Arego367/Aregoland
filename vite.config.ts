@@ -1,9 +1,12 @@
 import { defineConfig } from 'vite'
 import path from 'path'
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'fs'
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { gzipSync } from 'zlib'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
+// Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
+// Eigenes Modul, damit der Pruef-Lauf denselben Weg messen kann wie der Bau.
+import * as AL_ID_REGELN from './scripts/al-id-regeln-seite.mjs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -628,6 +631,72 @@ function oeffentlicheSeiteBauenPlugin(): Plugin {
 }
 
 /**
+ * Vite plugin: die öffentliche Seite `/al-id-regeln` (Deckblatt 1342fb).
+ *
+ * Sie trägt den Abschnitt „Deine AL-ID aussuchen" aus der Bedienungs-Hilfe und
+ * ist der Link, der bei Startnext unter jedem Dankeschön steht. Der Käufer dort
+ * hat noch kein Konto — die Hilfe IN der App erreicht ihn nicht.
+ *
+ * ERZEUGT, NICHT ABGELEGT: Der Rumpf entsteht aus
+ * `public/bedienung/2 Mein Konto Bedienung.md`. Warum nicht als fertige Datei in
+ * `public/` wie die drei Rechts-Seiten, steht ausführlich in
+ * `scripts/al-id-regeln-seite.mjs` — kurz: AL zieht den Bedienungs-Spiegel
+ * automatisch nach und committet dabei AUSDRÜCKLICH nur `public/bedienung`. Eine
+ * erzeugte Datei daneben würde geschrieben und nie committet.
+ *
+ * Im Dev-Server beantwortet dasselbe Plugin den Pfad — sonst stünde beim
+ * Entwickeln etwas anderes da als live, und geprüft würde der Unterschied.
+ * Darum hängt es im Plugin-Array VOR `oeffentlicheSeiteDevPlugin`: wer zuerst
+ * dransteht, gewinnt.
+ */
+function alIdRegelnSeitePlugin(): Plugin {
+  const quelle = path.resolve(projectDir, AL_ID_REGELN.QUELL_DATEI);
+  let outDir = '';
+
+  function seite(): string {
+    return AL_ID_REGELN.seiteAusDatei(quelle);
+  }
+
+  return {
+    name: 'aregoland-al-id-regeln-seite',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    // `closeBundle`, nicht `buildStart`: vorher ist `public/` noch nicht in den
+    // Ausgabe-Ordner kopiert, und der Kopier-Schritt würde die Seite nicht
+    // überschreiben — sie läge nur zufällig richtig.
+    closeBundle() {
+      if (!outDir) return;
+      mkdirSync(outDir, { recursive: true });
+      writeFileSync(path.join(outDir, `${AL_ID_REGELN.SEITEN_PFAD}.html`), seite());
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const pfad = (req.url ?? '').split('?')[0].replace(/\/$/, '');
+        if (pfad !== `/${AL_ID_REGELN.SEITEN_PFAD}` && pfad !== `/${AL_ID_REGELN.SEITEN_PFAD}.html`) {
+          return next();
+        }
+        let html: string;
+        try {
+          html = seite();
+        } catch (e) {
+          // Beim Entwickeln laut sein: fehlt der Abschnitt, ist die Seite leer,
+          // und das fällt sonst erst dem Käufer auf.
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end(`al-id-regeln: ${(e as Error).message}`);
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.end(req.method === 'HEAD' ? '' : html);
+      });
+    },
+  };
+}
+
+/**
  * Saubere URLs, die auf `aregoland.eu` eine STATISCHE Datei liefern statt der
  * öffentlichen Seite. Muss zu den `location = /…`-Blöcken in
  * deploy/nginx/aregoland.conf passen — kommt dort eine Rechts-Seite dazu,
@@ -639,6 +708,12 @@ function oeffentlicheSeiteBauenPlugin(): Plugin {
 // eigene `location =` in deploy/nginx/aregoland.conf). Wer hier eine vergisst,
 // merkt es nur beim Entwickeln: der Pfad faellt dann in den Kuerzel-Rueckfall
 // und die Seite meldet „Diese Seite existiert nicht" — live steht sie da.
+// `al-id-regeln` steht hier BEWUSST nicht mit drin, obwohl es eine eigene
+// `location =` hat: die Seite ist nicht abgelegt, sondern erzeugt, und
+// `alIdRegelnSeitePlugin` beantwortet den Pfad im Dev-Server schon vorher. Der
+// Zweck dieser Liste — im Dev nicht in den Kuerzel-Rueckfall zu fallen — ist
+// damit erfuellt; ein Eintrag hier wuerde die Adresse auf eine `public/`-Datei
+// umschreiben, die es nicht gibt, und 404 liefern.
 const NGINX_STATISCHE_SEITEN = ['datenschutz', 'konto-loeschen', 'impressum'];
 
 /** Einmal gewarnt reicht — sonst pro Seitenaufruf eine Zeile im Terminal. */
@@ -888,6 +963,9 @@ export default defineConfig(({ command }) => ({
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     devServerRootPlugin(),
+    // Vor oeffentlicheSeiteDevPlugin: das dort schriebe `/al-id-regeln` auf eine
+    // `public/`-Datei um, die es nicht gibt (die Seite wird erzeugt).
+    alIdRegelnSeitePlugin(),
     // Nach devServerRootPlugin: beide hängen ihre Middleware vor Vites eigene,
     // in dieser Reihenfolge. `/__dev-server-root` bliebe zwar ohnehin
     // unangetastet (führender Unterstrich), aber wer zuerst dransteht, gewinnt.

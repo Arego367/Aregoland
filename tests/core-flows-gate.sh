@@ -546,6 +546,29 @@ SMOKE_TESTS=(
   #        dieser hier deckt den zweiten Schritt und laeuft ueberall.
   #        Gegenprobe: Kapitel-Text geaendert, nicht gebaut -> rot.
   tests/bedienung-index-aktuell.smoke.mjs
+  # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
+  #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
+  #        wer dort klickt, hat noch kein Konto, die Hilfe IN der App erreicht
+  #        ihn also nicht. Die Seite ist ERZEUGT, aus dem Bedienungs-Kapitel —
+  #        sie kann darum nicht wegdriften, aber sie kann an vier Stellen
+  #        auseinanderfallen, und jede davon ist still: Abschnitt umbenannt
+  #        (Seite leer), nginx-Block weg (der Pfad faellt in den
+  #        Kuerzel-Rueckfall und liefert „Diese Seite existiert nicht" mit HTTP
+  #        200 — genau der Impressum-Fehler aus 1420), Kuerzel nicht gesperrt
+  #        (ein Haus `al-id-regeln` bekaeme eine tote Adresse), Plugin nicht
+  #        registriert oder zu spaet in der Liste.
+  #        Netzlos, datenbankfrei, unter einer Sekunde.
+  #        Gemessen, je Rueckfall einzeln eingebaut: Plugin raus 5 von 5 rot;
+  #        Plugin hinter oeffentlicheSeiteDevPlugin 5 von 5; nginx-Block weg
+  #        5 von 5; aus RESERVED_URL_SLUGS raus 5 von 5; aus SHADOWED_URL_SLUGS
+  #        raus 5 von 5; Abschnitt umbenannt 5 von 5; Escaping raus 5 von 5;
+  #        Waechter gegen unbekannte Markdown-Formen raus 5 von 5. Heiler Stand
+  #        10 von 10 gruen, kein Flackern.
+  #        Der zweite davon fing ZUERST NICHT (0 von 5): die Pruefung suchte
+  #        `alIdRegelnSeitePlugin()` in der ganzen Datei und traf die
+  #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
+  #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
+  tests/al-id-regeln-seite.smoke.mjs
   # KEINE PREIS-AUSSAGEN (Grundsatz P8): Aregoland sagt nicht, was es kostet
   #        oder kosten wird — auch nicht "ist kostenlos". Die Zusage ist genau
   #        die Sorte, die im Alltag zurueckkriecht: ein freundlicher Halbsatz
