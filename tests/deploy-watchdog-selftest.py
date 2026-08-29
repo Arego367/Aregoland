@@ -77,7 +77,7 @@ pruefe("Alter zaehlt ab dem AELTESTEN offenen Commit (200 min), nicht ab dem jue
        befunde and 3.2 < alter_h(befunde[0]) < 3.4)
 
 befunde = w.oberflaeche_pruefen(liste, {"app": "d" * 40, "dev": "d" * 40})
-pruefe("nur ein Signaling-Commit offen → KEIN Befund (detect-changes baut da nicht)",
+pruefe("nur ein Signaling-Commit offen → KEIN Befund (der Deploy baut da nicht)",
        [b for b in w.oberflaeche_pruefen([c_signaling, c_alt], {"app": "c" * 40}) if b] == [])
 pruefe("offene Mischung mit Oberflaechen-Anteil → Befund", len(befunde) == 1)
 

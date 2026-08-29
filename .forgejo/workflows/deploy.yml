@@ -20,35 +20,17 @@ concurrency:
   group: deploy-aregoland
   cancel-in-progress: false
 
+# KEIN `detect-changes`-JOB MEHR (Aufgabe 1476). Beide Zweige — Oberflaeche wie
+# Signaling — entscheiden inzwischen am WIRKLICH AUSGELIEFERTEN Stand auf dem
+# App-Server, nicht am Datei-Diff EINES Commits:
+#   Oberflaeche  Schritt „Ausgelieferten Stand messen…" → frontend-build-needed.sh
+#   Signaling    Schritt „Signaling-Stand abgleichen…"  → restart-signaling.sh --if-changed
+# Warum der Diff weg musste: scheitert der Lauf eines Commits (Kern-Ablauf-Gate
+# rot, auch an fremdem Code), sieht KEIN spaeterer Lauf dessen Dateien mehr —
+# sein eigener Diff enthaelt sie nicht. Fuer Signaling war das Aufgabe 950, fuer
+# die Oberflaeche Fehler #96 / Aufgabe 1476: Deploy 10107 meldete `success` in
+# unter einer Minute, gebaut wurde nichts, /version stand zwei Commits zurueck.
 jobs:
-  detect-changes:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push'
-    outputs:
-      frontend_changed: ${{ steps.changes.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      # Nur der FRONTEND-Zweig haengt am Datei-Diff dieses einen Commits — er
-      # zieht sich selbst nach, weil jeder Frontend-Bau aus origin/main baut,
-      # nicht aus dem Diff. Fuer den Signaling-Zweig war genau dieser Diff die
-      # Falle (Aufgabe 950): scheiterte der Lauf eines Signaling-Commits, sahen
-      # alle spaeteren Laeufe kein signaling-server/ mehr und der Container lief
-      # unbestimmt lange auf dem alten Stand. Der Neustart entscheidet darum
-      # nicht mehr hier, sondern am wirklich ausgelieferten Stand (siehe unten).
-      - name: Detect changed paths
-        id: changes
-        run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD)
-          echo "Changed files:"
-          echo "$CHANGED"
-          if echo "$CHANGED" | grep -qv '^signaling-server/'; then
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "frontend=false" >> "$GITHUB_OUTPUT"
-          fi
-
   # Aufgabe 525 (Anlass 518i/518j) — DEPLOY-GATE fuer die Kern-Ablaeufe.
   # Spielt ANRUF, CHAT, GERAETE-ABGLEICH und ANMELDEN bei JEDEM Push durch, BEVOR
   # deployt wird. Der eigentliche Deploy haengt per `needs` an diesem Job: ist hier
@@ -60,7 +42,6 @@ jobs:
   # mit `bash tests/core-flows-gate.sh` lauffaehig). Laeuft wie die anderen
   # Workflows per SSH auf dem Server (Node, Playwright-Browser, Vite :5173 da).
   core-flows-gate:
-    needs: detect-changes
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -247,7 +228,7 @@ jobs:
 
   deploy:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
-    needs: [detect-changes, core-flows-gate]
+    needs: core-flows-gate
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -335,6 +316,71 @@ jobs:
           DSSH
           chmod +x ~/.ssh/dssh
 
+      # ── Braucht die Oberflaeche einen Bau? Entschieden am AUSGELIEFERTEN Stand ──
+      #
+      # Aufgabe 1476. Vorher entschied das der Datei-Diff EINES Commits
+      # (`git diff HEAD~1 HEAD` im inzwischen entfernten Job `detect-changes`).
+      # Faellt fuer einen Frontend-Commit der Lauf aus (Kern-Ablauf-Gate rot,
+      # auch an fremdem Code), sieht KEIN spaeterer Lauf dessen Dateien mehr —
+      # sein eigener Diff enthaelt sie nicht. Das Buendel blieb dann stehen,
+      # waehrend jeder folgende Lauf `success` meldete, weil der Bau-Schritt gar
+      # nicht erst anlief (Fehler #96: Deploy 10107 gruen in unter einer Minute,
+      # /version zwei Commits zurueck). Genau die Falle, die der Signaling-Zweig
+      # in Aufgabe 950 losgeworden ist.
+      #
+      # Dieser Schritt laeuft darum bei JEDEM Push und fragt auf dem App-Server:
+      # was liegt dort wirklich (`dist-<ziel>/build-commit.txt`), und wurde
+      # zwischen diesem Stand und der Spitze von main irgendetwas ausserhalb
+      # `signaling-server/` angefasst? Das Urteil faellt
+      # `.forgejo/scripts/frontend-build-needed.sh` (dort die volle Begruendung,
+      # lokal pruefbar ueber tests/frontend-build-needed-selftest.sh).
+      #
+      # Die Ersparnis bleibt: ein reiner Signaling-Push baut die Oberflaeche
+      # weiterhin NICHT neu — nur ein Rueckstand loest den Bau jetzt auch dann
+      # aus, wenn dieser eine Commit keine Frontend-Datei anfasst.
+      #
+      # Der Schritt macht in einem Zug auch das, was frueher „Pull main
+      # (signaling-only change)" tat: den Checkout des App-Servers auf die Spitze
+      # von main heben. Der Signaling-Abgleich weiter unten vergleicht gegen
+      # genau diesen Checkout und braucht ihn aktuell — und die Entscheidung hier
+      # ebenso. Die uebertragenen `dist-incoming-*/` sind ungetrackt und
+      # ueberleben den Reset, `dist-*/build-commit.txt` auch.
+      - name: Ausgelieferten Stand messen und main holen
+        id: stand
+        run: |
+          set -euo pipefail
+          MESSUNG="${RUNNER_TEMP:-/tmp}/frontend-stand.txt"
+          ~/.ssh/dssh \
+            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
+              echo "[build-lock] Halter: deploy.yml Stand messen, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
+              set -e
+              cd /root/Aregoland
+              timeout 300 git fetch origin main
+              timeout 300 git reset --hard origin/main
+              bash .forgejo/scripts/frontend-build-needed.sh origin/main
+            ' | tee "$MESSUNG"
+          # NUR ein ausdrueckliches „nein" ueberspringt den Bau. Fehlt die Zeile
+          # oder ist sie zerschossen, wird gebaut: ein Bau zu viel kostet ~90 s,
+          # ein Bau zu wenig laesst main unausgeliefert liegen, waehrend alles
+          # gruen meldet. (Ein Fehler der Gegenseite kommt hier gar nicht erst an
+          # — `set -o pipefail` faerbt den Schritt dann rot.)
+          #
+          # Gelesen wird die LETZTE Zeile und auf Gleichheit geprueft, nicht
+          # irgendeine Zeile per Suchmuster: das Skript sagt genau das zu, und so
+          # kann weder eine Diagnose-Zeile, die zufaellig so aussieht, noch etwas
+          # spaeter Angehaengtes das Urteil kapern. Steht dort etwas anderes,
+          # heisst es „bauen" — die sichere Richtung.
+          if [ "$(tail -n 1 "$MESSUNG")" = 'frontend-bau=nein' ]; then
+            echo "bauen=false" >> "$GITHUB_OUTPUT"
+            echo "→ Das ausgelieferte Bündel ist auf dem Stand von main — Oberflächen-Bau übersprungen."
+          else
+            echo "bauen=true" >> "$GITHUB_OUTPUT"
+            echo "→ Oberflächen-Bau läuft."
+          fi
+
       # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
       # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
       # an — beides gehoert dem App-Server (--build-only).
@@ -343,7 +389,7 @@ jobs:
       # bekommt seine eigene Schranke, weil auch tar auf einer vollen Platte
       # unbegrenzt haengen kann — und es laeuft noch unter dem Lock.
       - name: Beide Oberflächen auf dem Bau-Server bauen
-        if: needs.detect-changes.outputs.frontend_changed == 'true'
+        if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
@@ -377,7 +423,7 @@ jobs:
       # ein halbes Verzeichnis ausliefern (404, Beschwerde 1283). Eingeschwenkt
       # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
       - name: Bündel zum App-Server übertragen
-        if: needs.detect-changes.outputs.frontend_changed == 'true'
+        if: steps.stand.outputs.bauen == 'true'
         run: |
           set -o pipefail
           # Hier wird die GANZE Pipe wiederholt, nicht die einzelne Verbindung:
@@ -424,7 +470,7 @@ jobs:
       # echte Haenger treffen. Das Skript fasst hier systemd und nginx an — genau
       # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
       - name: Auf dem App-Server ausliefern
-        if: needs.detect-changes.outputs.frontend_changed == 'true'
+        if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -447,22 +493,6 @@ jobs:
                 echo "[publish-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
               fi
               exit $rc
-            '
-
-      - name: Pull main (signaling-only change)
-        if: needs.detect-changes.outputs.frontend_changed == 'false'
-        run: |
-          ~/.ssh/dssh \
-            ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
-              exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              echo "[build-lock] Halter: deploy.yml Pull main, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
-              set -e
-              cd /root/Aregoland
-              timeout 300 git fetch origin main
-              timeout 300 git reset --hard origin/main
             '
 
       # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
@@ -639,7 +669,8 @@ jobs:
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n\n"
               f"Der Deploy ist gescheitert. Welcher Step rot geworden ist und die Fehlermeldung "
-              f"stehen im Forgejo-Run-Log (Setup SSH / Pull main + build / Restart signaling / "
+              f"stehen im Forgejo-Run-Log (Setup SSH / Stand messen / Bauen + Übertragen + "
+              f"Ausliefern / Restart signaling / "
               f"Reload nginx / Health check).\n"
             ),
           }

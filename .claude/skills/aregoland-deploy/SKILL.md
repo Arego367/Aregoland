@@ -35,12 +35,11 @@ Entwickler (lokal) → Forgejo (aregoland/aregoland, Branch: main)
 
 ### Forgejo Actions (deploy.yml)
 
-Der Workflow erkennt am Pfad-Filter `signaling-server/` (Job `detect-changes`), ob
-das Frontend gebaut werden muss:
+**Beide Zweige entscheiden am wirklich ausgelieferten Stand, nicht am Datei-Diff eines Commits** (Aufgabe 1476 für die Oberfläche, 950 für Signaling). Den Job `detect-changes` gibt es nicht mehr.
 
-- **Frontend-Änderungen** (`frontend_changed`) → auf dem Bau-Server bauen, Bündel zum App-Server übertragen, dort ausliefern (`./restart-frontend.sh all --publish-only`), danach Health-Check.
-- **Signaling-only Änderung** → kein Frontend-Bau, nur Code pullen.
-- **Signaling-Neustart** → hängt NICHT am Datei-Diff, sondern am wirklich ausgelieferten Stand: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Modul.md` 0.20).
+- **Oberflächen-Bau** → der Schritt „Ausgelieferten Stand messen und main holen" läuft bei jedem Push, liest auf dem App-Server `dist-app/build-commit.txt` + `dist-dev/build-commit.txt` und fragt über `.forgejo/scripts/frontend-build-needed.sh`: wurde zwischen diesem Stand und der Spitze von `main` irgendetwas außerhalb `signaling-server/` angefasst? Nur dann wird gebaut (`./restart-frontend.sh all --build-only`), das Bündel zum App-Server übertragen und dort ausgeliefert (`--publish-only`), danach Health-Check. Das Urteil steht als letzte Zeile `frontend-bau=ja|nein` im Log; alles außer einem ausdrücklichen `nein` baut (Doku: `0 App Modul.md` 0.51).
+- **Signaling-only Änderung ohne Rückstand** → kein Oberflächen-Bau; der Checkout wird trotzdem auf `main` gehoben.
+- **Signaling-Neustart** → gleiche Bauart: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Modul.md` 0.20).
 - **Manueller Trigger (`workflow_dispatch`)** → Job `deploy-manual`: Voll-Redeploy auf dem App-Server (`restart-frontend.sh all` + `restart-signaling.sh all`, ohne Schalter also immer).
 
 Auf dem Server passiert in jedem Fall:
@@ -115,7 +114,7 @@ mehr — `restart-signaling.sh` räumt sie nur noch weg, falls sie herumliegt.
 ### Stufe 1 — Forgejo
 - [ ] Code auf main gepusht? (git log auf Forgejo prüfen)
 - [ ] Forgejo Actions Workflow durchgelaufen? (Actions Tab)
-- [ ] `detect-changes` hat `frontend=true` ausgegeben?
+- [ ] Schritt „Ausgelieferten Stand messen" hat `frontend-bau=ja` ausgegeben? (`nein` heißt: das Bündel liegt schon auf dem Stand von main — dann liegt es nicht am Deploy)
 - [ ] Forgejo Secrets korrekt? SERVER_HOST = 46.225.115.51
 
 ### Stufe 2 — Server

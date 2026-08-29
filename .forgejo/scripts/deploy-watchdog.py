@@ -240,12 +240,19 @@ def uebersprungen(commit):
 
 
 def beruehrt_oberflaeche(commit):
-    """Genau die Regel aus detect-changes in deploy.yml.
+    """Genau die Regel, nach der deploy.yml die Oberflaeche baut.
 
     Gebaut wird, sobald ein Commit IRGENDETWAS ausserhalb signaling-server/
     anfasst. Ein reiner Signaling-Commit laesst das Buendel also voellig zu
     Recht stehen — ohne diese Regel wuerde der Waechter genau dann Alarm
     schlagen, wenn alles in Ordnung ist.
+
+    Wo dieselbe Regel im Deploy steht: .forgejo/scripts/frontend-build-needed.sh
+    (bis Aufgabe 1476 der Job `detect-changes`). Der fragt sie ueber `git log`
+    Commit fuer Commit ab statt ueber die Forgejo-API — deshalb dort bewusst
+    kein Stand-zu-Stand-Diff: der hoebe eine Aenderung und ihre Ruecknahme
+    gegeneinander auf, hier zaehlen beide Commits, und die zwei Urteile liefen
+    auseinander.
     """
     dateien = dateien_von(commit)
     if dateien is None:
