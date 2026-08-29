@@ -18,6 +18,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import i18n from '@/i18n/i18n';
 import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
+import { ensureAccountKey } from '@/app/lib/account-key';
+import { generateBoundGroupId } from '@/app/lib/group-founder-binding';
 import { AUDIT_HOST_ID, type AuditModus } from './ui-standard-audit';
 
 /**
@@ -259,6 +261,85 @@ export function seedStorage(): void {
       },
     ]),
   );
+}
+
+/** Die Gruppe, die `seedStorage()` anlegt — noch mit einer Kennung ALTER Sorte. */
+export const GRUND_GRUPPE = 'group-1';
+
+/**
+ * Die Grund-Gruppe auf eine GEBUNDENE Kennung umschreiben (`group-g<Anker>…`)
+ * und diese zurueckgeben. Muss jeder Aufbau rufen, der sich auf die
+ * Gruppen-Kennung VERLAESST — und zwar nach `seedStorage()`.
+ *
+ * WARUM ES DAS GIBT (Deckblaetter 1448/1449). Neben jedem Aufbau laeuft die
+ * ECHTE App weiter — sie liegt im `#root` nur unsichtbar darunter und teilt
+ * sich mit dem Aufbau den `localStorage`. Seit dem Gruppen-Umzug (1414) zieht
+ * sie beim Start jede Bestandsgruppe, in der ich die Gruenderin bin, auf eine
+ * gebundene Kennung um (`migrateGroupsToBoundIds`) — und `seedStorage()` legt
+ * mich in `group-1` als `owner` an. Die gesaete Kennung heisst also nach
+ * wenigen hundert Millisekunden anders: `initialOpenGroupId` zeigt ins Leere,
+ * die Gruppen-Karte steht zu, und ein Aufbau, der auf sie klickt, laeuft in den
+ * Zeitablauf. Genau so wurden `kreis-zuweisen-personen` (7 von 7) und
+ * `kreis-anlegen-rueckkehr` (1 von 8) rot und hielten den Deploy an.
+ *
+ * Eine gebundene Kennung laesst der Umzug in Ruhe (`isBoundGroupId` → weiter),
+ * und sie ist zugleich die Form, die eine heute angelegte Gruppe ohnehin
+ * traegt: der Aufbau wird dadurch nicht kuenstlicher, sondern aktueller. Der
+ * Anker ist der ECHTE Fingerabdruck des Konto-Schluessels dieses Laufs — eine
+ * ausgedachte Kennung wuerde vom Umzug zwar auch in Ruhe gelassen, aber jede
+ * Gruender-Pruefung (`isMyBoundGroup`) fiele still durch, und ein Aufbau, in
+ * dem ich heimlich NICHT die Gruenderin bin, misst irgendwann etwas anderes,
+ * als er zu messen glaubt.
+ *
+ * Umgeschrieben werden die Toepfe, in denen die alte Kennung ueberhaupt stehen
+ * kann: `seedStorage()` fuellt Meta und Mitglieder, der Bereichs-Schalter kommt
+ * je nach Aufbau dazu. Die Gruppen-KARTE kommt dagegen aus den Chats — die saet
+ * jeder Aufbau selbst und traegt den Rueckgabewert dort ein.
+ */
+export async function bindeGrundGruppe(): Promise<string> {
+  // Erst der Konto-Schluessel, dann die Kennung: der Anker IST sein
+  // Fingerabdruck. Die echte App legt denselben Schluessel beim Start an — wer
+  // zuerst da ist, gewinnt (`ensureAccountKey` prueft nach dem Erzeugen noch
+  // einmal nach), danach lesen beide Seiten denselben Wert.
+  await ensureAccountKey();
+  const neu = await generateBoundGroupId();
+  // KEIN stiller Rueckfall auf die alte Kennung: die zoege der Umzug sofort um,
+  // der Aufbau waere wieder der rote aus 1448 — und die Ursache stuende
+  // nirgends. Lieber hier laut abbrechen.
+  if (!neu) throw new Error('kein Konto-Schluessel — ohne ihn gibt es keine gebundene Gruppen-Kennung');
+  let mitgliederUmgeschrieben = false;
+  for (const topf of ['aregoland_group_meta', 'aregoland_group_members', 'aregoland_group_area_config']) {
+    let alle: Record<string, unknown>;
+    try { alle = JSON.parse(localStorage.getItem(topf) ?? '{}') as Record<string, unknown>; }
+    catch { continue; }
+    if (!alle || typeof alle !== 'object' || !(GRUND_GRUPPE in alle)) continue;
+    if (topf === 'aregoland_group_members') mitgliederUmgeschrieben = true;
+    const eintrag = alle[GRUND_GRUPPE];
+    delete alle[GRUND_GRUPPE];
+    // Die Kennung steht bei Meta und Bereichs-Schalter auch IM Eintrag; bliebe
+    // sie dort stehen, zeigte der Eintrag auf eine Gruppe, die es nicht gibt.
+    if (eintrag && typeof eintrag === 'object' && !Array.isArray(eintrag)) {
+      const feld = eintrag as Record<string, unknown>;
+      if (feld.id === GRUND_GRUPPE) feld.id = neu;
+      if (feld.groupId === GRUND_GRUPPE) feld.groupId = neu;
+    }
+    alle[neu] = eintrag;
+    localStorage.setItem(topf, JSON.stringify(alle));
+  }
+  // Der Riegel gegen das stille Auseinanderlaufen: `GRUND_GRUPPE` steht hier,
+  // die Kennung selbst schreibt `seedStorage()` weiter oben als Text hin. Driften
+  // die beiden auseinander, findet die Schleife nichts — und zwar OHNE dass
+  // etwas auffiele: die Aufbauten saeen ihre Mitglieder ohnehin selbst, liefen
+  // also weiter gruen, waehrend die Grund-Gruppe unter der alten Kennung liegen
+  // bliebe und vom Umzug wieder eingesammelt wuerde. Genau die Bauart, gegen die
+  // dieser Helfer ueberhaupt gebaut ist. Gefragt wird nach den MITGLIEDERN, weil
+  // der Umzug seine Kandidaten dort sucht (`ownUnboundGroupIds`): steht die
+  // Kennung da nicht mehr, hat der Helfer nichts mehr zu schuetzen.
+  if (!mitgliederUmgeschrieben) {
+    throw new Error(`bindeGrundGruppe: '${GRUND_GRUPPE}' steht nicht in aregoland_group_members — `
+      + 'seedStorage() und GRUND_GRUPPE sind auseinandergelaufen');
+  }
+  return neu;
 }
 
 /**
