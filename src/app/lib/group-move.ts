@@ -90,6 +90,9 @@ import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
+import { signWithAccountKey } from "@/app/lib/account-key";
+import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { moveGroupChatLocal, moveGroupPendingFilesLocal, loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { moveGroupMomentsLocal } from "@/app/lib/moments";
@@ -428,74 +431,116 @@ export function markGroupMoveAnnounced(from: string): void {
 }
 
 /**
- * Der BELEG, dass das Gerät, das die alte Gruppe gegründet hat, zu demselben
- * Konto gehört wie ich — zum Mitschicken in der Umzugs-Einladung
- * (`P2PGroupEvent.movedFromOwner`).
+ * DIE Frage, die über einen Umzug entscheidet — und zwar die vollständige:
  *
- * Warum es ihn braucht (Befund des Testers, 1414an): Ob eine Einladung ein
- * UMZUG ist, entscheidet der Empfänger daran, ob der Absender in SEINEM Spiegel
- * die Gründerin der alten Gruppe ist. Kündigt mein Zweitgerät an — seit 1414ac
- * der Weg, der bleibt, wenn mein erstes nicht wiederkommt —, muss er die beiden
- * Geräte zusammenbringen können. Dafür hatte er bisher nur die geteilte
- * Geräte-Liste, und die reist ausschließlich zwischen **1:1-Kontakten**
- * (`isRosterPeer`, `buildPersonIndex` liest allein Kontakt-Listen). Wer die
- * Gründerin nur aus der Gruppe kennt, hat sie nie bekommen — und stellte dann
- * eine zweite, gleich heißende Gruppe neben die alte, ohne dass irgendetwas
- * sagt, welche lebt (**P14**).
+ *   **„Darf DIESER Absender MIR sagen, dass Gruppe X nach Gruppe Y umgezogen
+ *   ist?"**
  *
- * Der Beleg löst das ohne neues Vertrauen: er ist die Konto-Beglaubigung jenes
- * Geräts, die es EINMAL selbst unterschrieben hat (`account-key-cert`, dieselbe
- * Bauform wie bei den Haus-Geräten in 1221k). Sie liegt in meiner eigenen
- * Geräte-Liste, weil die Geräte eines Kontos sich ohnehin darüber kennen.
+ * Der Satz steht hier, weil er nirgends stand, und weil das der Grund für fünf
+ * Runden war (1414bb): Es wurden nacheinander zwei benachbarte Fragen richtig
+ * beantwortet, und keine von beiden war diese.
  *
- * Leer, wenn das Gerät dort nicht steht oder keine Beglaubigung hat — dann geht
- * die Einladung ohne Beleg raus und es bleibt beim alten Weg über die
- * Geräte-Liste. Sie deswegen zurückzuhalten wäre falsch herum: ohne Einladung
- * erfährt niemand von dem Umzug.
+ *  * *„Ist der Absender die Gründerin der alten Gruppe?"* — richtig, aber nur
+ *    beantwortbar, wenn ich seine Geräte kenne; die geteilte Geräte-Liste reist
+ *    ausschließlich zwischen 1:1-Kontakten (1414an).
+ *  * *„Gehört die Gründerin der alten Gruppe zu dem Konto, dem die neue
+ *    gehört?"* — auch richtig, sagt aber **nichts über den Absender**. Damit
+ *    konnte jedes Mitglied eine echte Ankündigung nehmen, `movedFrom` auf eine
+ *    ANDERE alte Gruppe derselben Gründerin umbiegen und bei einem Dritten
+ *    deren Gruppe abräumen (Befund des Testers, 1414ay, **S17**).
+ *
+ * Beantwortet wird die Frage auf DREI Gründen — eine Frage, nicht drei Riegel.
+ * Der dritte ist der allgemeine; die ersten beiden sind die Fälle, in denen ich
+ * den Absender ohne jeden Nachweis schon als die Gründerin kenne:
+ *
+ *  1. Der Absender IST der Gründer-Eintrag (geräte-gleich). Die Absender-Kennung
+ *     hängt an der Leitung, das ist nicht vorzutäuschen.
+ *  2. Er gehört über meine eigene Kenntnis seiner Geräte dazu
+ *     (`isSenderAccountBound` — Kontakt-Roster, über einen geprüften Kanal).
+ *  3. Er legt die BERECHTIGUNG bei ({@link P2PGroupEvent.movedFromProof}): eine
+ *     Konto-Unterschrift über genau diesen Umzug samt Ankündiger, plus den Beleg,
+ *     dass das Gründer-Gerät zu demselben Konto gehört.
+ *
+ * Der Konto-Schlüssel kommt IMMER aus dem geprüften Gründer-Nachweis der neuen
+ * Gruppe, nie aus dem rohen Paket: nur so ist es dasselbe Konto, dessen
+ * Fingerabdruck in ihrer Kennung steckt.
  */
-export function moveOwnerAttestation(ownerDeviceId: string): P2PGroupEvent["movedFromOwner"] {
-  if (!ownerDeviceId) return undefined;
-  const entry = getAccountRoster().find((d) => d.deviceId === ownerDeviceId);
-  if (!entry?.publicKeyJwk || !entry.accountKeyCert) return undefined;
-  return { deviceId: ownerDeviceId, publicKeyJwk: entry.publicKeyJwk, accountKeyCert: entry.accountKeyCert };
+export async function mayAnnounceGroupMove(args: {
+  /** Die alte Kennung, wie sie im Paket steht. */
+  movedFrom: string;
+  /** Die neue Kennung (das Ziel der Ankündigung). */
+  newGroupId: string;
+  /** Wer sendet — die an die Leitung gebundene Kennung. */
+  senderDeviceId: string;
+  /** Die Gründer-Einträge der ALTEN Gruppe in MEINEM Spiegel. */
+  ownerDeviceIds: readonly string[];
+  proof: P2PGroupEvent["movedFromProof"];
+  /** Aus `verdict.proof` — der Schlüssel, dessen Anker in `newGroupId` steckt. */
+  founderAccountKeyJwk: JsonWebKey | undefined;
+}): Promise<boolean> {
+  const { movedFrom, newGroupId, senderDeviceId, ownerDeviceIds, proof, founderAccountKeyJwk } = args;
+  if (!movedFrom || !newGroupId || !senderDeviceId || ownerDeviceIds.length === 0) return false;
+
+  // (1) + (2): Ich kenne den Absender selbst als die Gründerin.
+  if (ownerDeviceIds.some((id) => id === senderDeviceId || isSenderAccountBound(id, senderDeviceId))) return true;
+
+  // (3) Die beigelegte Berechtigung. Ohne Konto-Schlüssel aus dem GEPRÜFTEN
+  // Nachweis ist sie wertlos — dann ist die neue Gruppe gar nicht verankert.
+  if (!proof || !founderAccountKeyJwk) return false;
+  // Sie muss von GENAU diesem Umzug und GENAU diesem Absender sprechen. Beides
+  // steht in der Unterschrift; hier wird nur abgeglichen, dass das Paket
+  // dasselbe sagt — sonst prüfte man eine Unterschrift über etwas anderes.
+  if (proof.movedFrom !== movedFrom || proof.announcer !== senderDeviceId) return false;
+  if (!await verifyAnyIdentitySignature(
+    founderAccountKeyJwk, proof.signature, groupMoveCanonical(newGroupId, movedFrom, senderDeviceId),
+  )) return false;
+  // Und das Gründer-Gerät der ALTEN Gruppe muss zu demselben Konto gehören.
+  // Das kann nur jenes Gerät selbst unterschrieben haben — ein Konto kann sich
+  // fremde Geräte nicht zuschreiben.
+  const owner = proof.owner;
+  if (!owner || !ownerDeviceIds.includes(owner.deviceId)) return false;
+  return await verifyAccountKeyCertificate({
+    deviceId: owner.deviceId,
+    identityPublicKeyJwk: owner.publicKeyJwk,
+    accountKeyJwk: founderAccountKeyJwk,
+    accountKeyCert: owner.accountKeyCert,
+  });
 }
 
 /**
- * Die Gegenprobe beim Empfänger: Gehört `ownerDeviceId` — die Gründerin der
- * ALTEN Gruppe in MEINEM Spiegel — zu dem Konto, dem die NEUE Gruppe gehört?
- *
- * Die Kette hat zwei Glieder, und beide müssen halten:
- *  1. **Gerät → Konto** (hier): die mitgeschickte Beglaubigung bindet
- *     `ownerDeviceId` an den Konto-Schlüssel. Fälschen kann das niemand — sie
- *     ist mit dem Geräte-Schlüssel jenes Geräts unterschrieben, und die
- *     Geräte-Kennung leitet sich aus eben diesem Schlüssel ab.
- *  2. **Konto → Gruppe** (beim Aufrufer): der Anker in der Kennung der NEUEN
- *     Gruppe ist der Fingerabdruck genau dieses Konto-Schlüssels. Das prüft
- *     `evaluateGroupFounderBinding` ohnehin, und der Aufrufer verlangt sein
- *     `accept` — darum wird der Schlüssel HIER aus dem geprüften Nachweis
- *     genommen und nicht irgendwo aus dem Paket.
- *
- * Zusammen: „das Konto, dem die neue Gruppe gehört, hält auch das Gerät, dem die
- * alte gehörte". Ohne Glied 2 wäre es wertlos — jeder kann eine eigene Liste
- * unterschreiben; erst der Anker macht daraus eine Aussage über DIESE Gruppe.
+ * Die kanonische Form, die unterschrieben wird. Mit eigener Sorten-Marke, damit
+ * eine Konto-Unterschrift von hier nirgends sonst als etwas anderes durchgeht.
  */
-export async function moveOwnerBelongsToFounderAccount(args: {
+function groupMoveCanonical(newGroupId: string, movedFrom: string, announcer: string): string {
+  return JSON.stringify({ v: 1, t: "group_move", group_id: newGroupId, moved_from: movedFrom, announcer });
+}
+
+/**
+ * Die Berechtigung bauen — beim Ankündigen eines eigenen Umzugs.
+ *
+ * Leer, wenn etwas fehlt (kein Konto-Schlüssel, das Gründer-Gerät steht nicht in
+ * meiner Konto-Liste oder hat keine Beglaubigung). Dann geht die Einladung ohne
+ * sie raus und es bleibt bei den Gründen (1) und (2) — keine Einladung wäre
+ * schlimmer als eine, die nur der binden kann, der die Geräte ohnehin kennt.
+ */
+export async function buildGroupMoveProof(args: {
+  movedFrom: string;
+  newGroupId: string;
+  announcer: string;
   ownerDeviceId: string;
-  attestation: P2PGroupEvent["movedFromOwner"];
-  founderAccountKeyJwk: JsonWebKey | undefined;
-}): Promise<boolean> {
-  const { ownerDeviceId, attestation, founderAccountKeyJwk } = args;
-  if (!ownerDeviceId || !attestation || !founderAccountKeyJwk) return false;
-  // Der Beleg muss von GENAU dem Gerät sprechen, um das es geht — sonst legte
-  // ein Absender die Beglaubigung irgendeines Geräts bei und die Prüfung ginge
-  // an der Frage vorbei.
-  if (attestation.deviceId !== ownerDeviceId) return false;
-  return await verifyAccountKeyCertificate({
-    deviceId: ownerDeviceId,
-    identityPublicKeyJwk: attestation.publicKeyJwk,
-    accountKeyJwk: founderAccountKeyJwk,
-    accountKeyCert: attestation.accountKeyCert,
-  });
+}): Promise<P2PGroupEvent["movedFromProof"]> {
+  const { movedFrom, newGroupId, announcer, ownerDeviceId } = args;
+  if (!movedFrom || !newGroupId || !announcer || !ownerDeviceId) return undefined;
+  const entry = getAccountRoster().find((d) => d.deviceId === ownerDeviceId);
+  if (!entry?.publicKeyJwk || !entry.accountKeyCert) return undefined;
+  const signature = await signWithAccountKey(groupMoveCanonical(newGroupId, movedFrom, announcer));
+  if (!signature) return undefined;
+  return {
+    movedFrom,
+    announcer,
+    signature,
+    owner: { deviceId: ownerDeviceId, publicKeyJwk: entry.publicKeyJwk, accountKeyCert: entry.accountKeyCert },
+  };
 }
 
 /**

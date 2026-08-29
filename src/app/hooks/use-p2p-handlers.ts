@@ -34,7 +34,7 @@ import {
   mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
-import { followGroupMove, moveOwnerBelongsToFounderAccount } from "@/app/lib/group-move";
+import { followGroupMove, mayAnnounceGroupMove } from "@/app/lib/group-move";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
@@ -2713,41 +2713,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // ungeprüft), die alte Kennung muss eine ALTE sein (eine gebundene zieht
         // nicht um, sie ist schon am Ziel), und sie muss eine andere sein.
         const movedFrom = typeof evt.movedFrom === 'string' ? evt.movedFrom : '';
-        // WER DARF DIESE GRUPPE UMZIEHEN? Nur, wer in MEINEM Spiegel der alten
-        // Gruppe die Gründerin ist. Drei Wege führen dorthin, und der dritte ist
-        // seit 1414an dabei:
-        //  1. Der Absender IST der Eintrag (geräte-gleich).
-        //  2. Er gehört über die geteilte Geräte-Liste zu ihm — die reist aber
-        //     ausschließlich zwischen 1:1-Kontakten. Wer die Gründerin nur aus
-        //     der Gruppe kennt, hat sie nie bekommen.
-        //  3. Der BELEG im Paket bindet den Eintrag an das Konto, dem die NEUE
-        //     Gruppe gehört (`movedFromOwner`, Kette in `group-move.ts`). Erst
-        //     damit trägt die Ankündigung vom Zweitgerät der Gründerin auch bei
-        //     jemandem, der ihre Geräte gar nicht kennen kann — sonst stünden
-        //     bei ihm zwei gleich heißende Gruppen und nichts sagte, welche
-        //     lebt (**P14**).
+        // WER DARF DIESE GRUPPE UMZIEHEN? Die ganze Frage steht in EINER
+        // Funktion (`mayAnnounceGroupMove`), und sie lautet vollständig:
+        // „Darf DIESER Absender MIR sagen, dass Gruppe X nach Gruppe Y
+        // umgezogen ist?" Hier standen vorher zwei benachbarte Fragen, die
+        // beide richtig beantwortet waren und beide nicht diese — zuletzt eine,
+        // die vom Absender gar nicht sprach und darum das Umbiegen einer echten
+        // Ankündigung auf eine FREMDE alte Gruppe zuließ (1414ay, **S17**).
         //
-        // Der Beleg ERTEILT nichts: Er wird nur bei einem Eintrag gefragt, der
-        // in meinem Spiegel schon `owner` ist, und sein Konto-Schlüssel kommt
-        // aus dem GEPRÜFTEN Nachweis der neuen Gruppe, nicht aus dem Paket
-        // (**S17**). Wer dort nicht steht, kommt auch hiermit nicht durch.
-        const altGruender = movedFrom ? loadGroupMembers(movedFrom).filter((m) => m.role === 'owner') : [];
-        let umzugsRecht = altGruender.some(
-          (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
-        );
-        if (!umzugsRecht && verdict.kind === 'accept') {
-          for (const m of altGruender) {
-            if (await moveOwnerBelongsToFounderAccount({
-              ownerDeviceId: m.deviceId,
-              attestation: evt.movedFromOwner,
-              // Aus dem GEPRÜFTEN Nachweis, nicht aus dem rohen Paket: der
-              // Schlüssel muss derselbe sein, dessen Anker in der Kennung der
-              // neuen Gruppe steckt — sonst belegte der Beleg nur, dass irgendein
-              // Konto irgendein Gerät hält.
-              founderAccountKeyJwk: verdict.proof.founder_account_key_jwk,
-            })) { umzugsRecht = true; break; }
-          }
-        }
+        // Der Konto-Schlüssel kommt aus dem GEPRÜFTEN Nachweis, nicht aus dem
+        // Paket: nur so ist es das Konto, dessen Anker in der neuen Kennung
+        // steckt.
+        const umzugsRecht = !!movedFrom && verdict.kind === 'accept' && await mayAnnounceGroupMove({
+          movedFrom,
+          newGroupId: evt.groupId,
+          senderDeviceId: evt.senderDeviceId,
+          ownerDeviceIds: loadGroupMembers(movedFrom).filter((m) => m.role === 'owner').map((m) => m.deviceId),
+          proof: evt.movedFromProof,
+          founderAccountKeyJwk: verdict.kind === 'accept' ? verdict.proof.founder_account_key_jwk : undefined,
+        });
         const isMove = !!movedFrom
           && verdict.kind === 'accept'
           && movedFrom !== evt.groupId

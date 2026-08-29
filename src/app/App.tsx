@@ -146,7 +146,7 @@ import {
   pendingGroupMoveAnnouncements,
   markGroupMoveAnnounced,
   currentGroupId,
-  moveOwnerAttestation,
+  buildGroupMoveProof,
 } from "@/app/lib/group-move";
 import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
@@ -2049,17 +2049,6 @@ export default function App() {
   // wirklich bei jedem gelandet ist — live oder in seiner Outbox. Ohne
   // Identität ist sie es nicht; ohne Empfänger gibt es niemanden, dem sie
   // fehlen könnte, und dann ist nichts zu tun ein voller Erfolg.
-  // 1414an: Die Gründerin der ALTEN Gruppe ist im Mitglieder-Eintrag der neuen
-  // dieselbe (die Liste zieht ja mit) — von ihr kommt der Beleg. Fehlt er (das
-  // Gerät steht nicht in meiner Konto-Liste oder hat keine Beglaubigung), geht
-  // die Einladung ohne ihn raus: keine Einladung wäre schlimmer als eine, die
-  // nur auf dem alten Weg gebunden werden kann.
-  const attestMovedFromOwner = (members: ReturnType<typeof loadGroupMembers>) => {
-    const owner = members.find((m) => m.role === 'owner')?.deviceId ?? "";
-    const beleg = moveOwnerAttestation(owner);
-    return beleg ? { movedFromOwner: beleg } : {};
-  };
-
   const announceNewGroup = useCallback(async (groupId: string, movedFrom?: string): Promise<boolean> => {
     const me = identity ?? loadIdentity();
     if (!me) return false;
@@ -2067,16 +2056,24 @@ export default function App() {
     const members = loadGroupMembers(groupId);
     const recipients = buildGroupRecipients(me.deviceId, members);
     if (recipients.length === 0) return true;
+    // Die Gründerin der ALTEN Gruppe ist im Mitglieder-Eintrag der neuen
+    // dieselbe (die Liste zieht ja mit) — über sie läuft der Beleg.
+    const bewilligung = movedFrom
+      ? await buildGroupMoveProof({
+          movedFrom, newGroupId: groupId, announcer: me.deviceId,
+          ownerDeviceId: members.find((m) => m.role === 'owner')?.deviceId ?? "",
+        })
+      : undefined;
     const evt: import("@/app/lib/p2p-manager").P2PGroupEvent = {
       _t: 'group_event',
       groupId,
       action: 'group_announce',
       ...(movedFrom ? { movedFrom } : {}),
-      // 1414an: Der Beleg, dass die Gründerin der ALTEN Gruppe zu meinem Konto
-      // gehört. Immer beilegen, nicht nur wenn ICH ein Zweitgerät bin — es gibt
-      // dann einen Weg statt zwei, und zwei Wege laufen auseinander. Wer den
-      // Beleg nicht braucht (Absender ist selbst der Eintrag), liest ihn nicht.
-      ...(movedFrom ? attestMovedFromOwner(members) : {}),
+      // 1414ay: Die BERECHTIGUNG für genau diesen Umzug — Konto-Unterschrift
+      // über (neue Kennung, alte Kennung, ICH als Ankündiger) plus der Beleg
+      // fürs Gründer-Gerät. Immer beilegen, auch wenn ich selbst der
+      // Gründer-Eintrag bin: ein Weg statt zwei, und zwei laufen auseinander.
+      ...(bewilligung ? { movedFromProof: bewilligung } : {}),
       groupMeta: groupWireMeta(groupId),
       members: members.map((m) => ({
         deviceId: m.deviceId,

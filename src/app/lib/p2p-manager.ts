@@ -216,28 +216,44 @@ export interface P2PGroupEvent {
    */
   movedFrom?: string;
   /**
-   * Bei einem Umzug (1414an): der BELEG, dass das Gerät, das die alte Gruppe
-   * gegründet hat, zum selben Konto gehört wie die neue Gruppe.
+   * Bei einem Umzug: die BERECHTIGUNG dazu — die Antwort auf genau eine Frage,
+   * und zwar auf die vollständige (1414ay):
    *
-   * Ohne ihn hängt der Umzug daran, dass der Empfänger die Geräte-Liste der
-   * Gründerin kennt — und die reist nur zwischen 1:1-Kontakten. Wer die
-   * Gründerin nur aus der Gruppe kennt, hat sie nie bekommen: Kündigt dann ihr
-   * ZWEITGERÄT an (seit 1414ac der Normalfall, wenn ihr erstes nicht wiederkommt),
-   * kann er die beiden nicht zusammenbringen und stellt eine zweite, gleich
-   * heißende Gruppe daneben.
+   *   **„Darf DIESER Absender MIR sagen, dass Gruppe X nach Gruppe Y umgezogen
+   *   ist?"**
    *
-   * Der Beleg ist die Konto-Beglaubigung JENES Geräts (`account-key-cert`,
-   * dieselbe Bauform wie bei den Haus-Geräten, 1221k): Geräte-Kennung →
-   * Geräte-Schlüssel → Konto-Schlüssel. Zusammen mit dem Gründer-Nachweis der
-   * NEUEN Gruppe (dessen Anker in ihrer Kennung steckt) ergibt das die Kette
-   * „das Konto, dem die neue Gruppe gehört, hält auch das Gerät, dem die alte
-   * gehörte" — und die ist nicht zu fälschen: unterschreiben kann sie nur der
-   * Geräte-Schlüssel jenes Geräts selbst.
+   * Sie hat zwei Glieder, und beide hängen am Konto-Schlüssel, dessen
+   * Fingerabdruck in der Kennung der NEUEN Gruppe steckt:
    *
-   * Er ERTEILT nichts. Wer nicht ohnehin Gründer der alten Gruppe im EIGENEN
-   * Spiegel des Empfängers ist, kommt auch hiermit nicht durch (**S17**).
+   *  * `signature` — dieses Konto unterschreibt **diesen einen Umzug samt
+   *    Ankündiger**: neue Kennung, alte Kennung, Absender. Erzeugen kann das nur
+   *    ein Gerät des Kontos; weiterreichen bringt nichts, weil der Absender
+   *    darin steht; umbiegen auch nicht, weil die alte Kennung darin steht.
+   *  * `owner` — die Konto-Beglaubigung des Geräts, das die ALTE Gruppe
+   *    gegründet hat (`account-key-cert`, Bauform aus 1221k). Sie beantwortet
+   *    die zweite Hälfte: gehört die Gründerin der alten Gruppe überhaupt zu
+   *    diesem Konto? Unterschreiben kann sie nur jenes Gerät selbst.
+   *
+   * **Warum beide.** Die Unterschrift allein sagte nur „Konto A behauptet, X sei
+   * nach Y gezogen" — jedes Konto kann das über eine fremde Gruppe behaupten.
+   * Die Beglaubigung allein sagt nur „das Gründer-Gerät gehört zu A" und
+   * schweigt zum Absender; genau daran ist die erste Fassung gescheitert (ein
+   * Mitglied leitete eine echte Ankündigung auf eine ANDERE alte Gruppe um und
+   * räumte damit bei einem Dritten eine Gruppe ab).
+   *
+   * Sie ERTEILT nichts: Wessen Gerät im Spiegel des Empfängers nicht als
+   * Gründer der alten Gruppe steht, kommt auch hiermit nicht durch (**S17**).
    */
-  movedFromOwner?: { deviceId: string; publicKeyJwk: JsonWebKey; accountKeyCert: string };
+  movedFromProof?: {
+    /** Die alte Kennung — muss zu `movedFrom` passen. */
+    movedFrom: string;
+    /** Wer ankündigt — muss zu `senderDeviceId` passen. */
+    announcer: string;
+    /** Konto-Unterschrift über die kanonische Form der drei Angaben. */
+    signature: string;
+    /** Das Gründer-Gerät der ALTEN Gruppe und sein Beleg fürs Konto. */
+    owner: { deviceId: string; publicKeyJwk: JsonWebKey; accountKeyCert: string };
+  };
   senderDeviceId: string;
   senderName: string;
   /** ISO-Timestamp — Empfänger nutzt für LWW. */

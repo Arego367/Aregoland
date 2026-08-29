@@ -2621,7 +2621,19 @@ SMOKE_TESTS=(
   # Mitglieder-Liste — auch nicht, wenn das Zweitgeraet hinterher seinen
   # AELTEREN Stand schickt (der Rueckspul-Stempel haelt ihn draussen).
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (210 Pruefzeilen):
+  # Dazu 8k-b: DIE BERECHTIGUNGS-FRAGE (1414ay). Sie lautet vollstaendig „Darf
+  # DIESER Absender MIR sagen, dass Gruppe X nach Gruppe Y umgezogen ist?" und
+  # stand nirgends — darum wurden nacheinander zwei benachbarte Fragen richtig
+  # beantwortet, und keine war diese. Zuletzt eine, die vom Absender gar nicht
+  # sprach: damit konnte jedes Mitglied eine ECHTE Ankuendigung umbiegen und bei
+  # einem Dritten eine andere Gruppe derselben Gruenderin abraeumen (S17, live
+  # gewesen). Beantwortet wird sie jetzt an EINER Stelle, und die beigelegte
+  # Berechtigung hat zwei Glieder: Konto-Unterschrift ueber (neue Kennung, alte
+  # Kennung, Absender) UND die Konto-Beglaubigung des Gruender-Geraets. Beide
+  # sind noetig — jedes fuer sich laesst einen Angriff durch, beide sind einzeln
+  # gemessen.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen (217 Pruefzeilen):
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
@@ -2673,6 +2685,11 @@ SMOKE_TESTS=(
   #   nicht geprueft -> 1; Beleg nicht beigelegt -> 1.
   #   Und die eine zur Doppel-Ankuendigung: Stempel-Pruefung in `heals` raus
   #   -> 1 rot, ein Mitglied verschwindet sichtbar aus der Gruppe.
+  #   Und die drei zur Berechtigung: zurueck auf die Fassung ohne
+  #   Absender-Bindung -> 6 rot (die Umleitung greift wieder); Beleg fuers
+  #   Gruender-Geraet raus -> 4 rot (ein FREMDES Konto zieht meinen Bestand ab);
+  #   Konto-Schluessel aus dem rohen Paket statt aus `verdict.proof` -> 1 rot
+  #   (nur am Anker; am Verhalten heute dasselbe).
   # Gegen den heilen Stand 24 Laeufe: 0 von 24 rot, kein Flaky.
   #
   # FUENF dieser Gegenproben haben beim Messen selbst etwas gefunden — der Grund,
