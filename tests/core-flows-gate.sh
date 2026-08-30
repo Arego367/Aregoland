@@ -370,6 +370,20 @@ echo "Phase 0 gruen."
 # Logik-Ebene der vier Ablaeufe ohne Browser. Laeuft vor dem Browser-Lauf →
 # bricht der billige, 100% verlaessliche Teil, sparen wir uns den teuren
 # Browser-Lauf (fail-fast).
+#
+# VORAUSSETZUNG, seit die Spiegel-Tests umgestellt sind (Deckblatt 1257): diese
+# Tests importieren ECHTE Module aus `src/` — sie brauchen darum `node_modules`.
+# Hier laeuft das Gate im Haupt-Checkout, wo es liegt; wer einen dieser Tests
+# dagegen in einem frischen ARBEITSORDNER von Hand faehrt, bekommt einen
+# irrefuehrenden Abbruch: `ERR_MODULE_NOT_FOUND: Cannot find package
+# 'lucide-react' imported from src/app/lib/spaces-domain.ts`. Das sieht nach
+# einem kaputten `@/app`-Alias aus, ist aber keiner — `tsx` loest den Alias
+# sauber auf und stolpert erst ueber einen TRANSITIVEN Import. Abhilfe im
+# eigenen Ordner, einmalig (`node_modules` ist gitignored, wandert also nicht
+# in den Commit):
+#     ln -sfn /root/Aregoland/node_modules node_modules
+# Vorher liefen diese Tests in jedem leeren Ordner — weil sie NULL Zeilen
+# App-Code importierten und darum auch nichts belegten (S7).
 SMOKE_TESTS=(
   # ZUERST, weil eine Sekunde und die Ursache im Klartext: laesst sich das
   # Push-/Signaling-Fundament ueberhaupt OHNE Fenster laden? Faellt das um, stirbt
