@@ -1376,6 +1376,23 @@ SMOKE_TESTS=(
   # keyId im Praefix zugelassen -> 1 rot; fn1-Diskriminator auf `enc:`
   # aufgeweicht (sn1 gilt dann als fn1) -> rot.
   tests/space-cloud-name-key.smoke.mjs
+  # HAUS-WOLKE SCHLUESSEL BEI BEITRITT (418n) — tritt jemand einem kleinen Raum
+  # bei, reicht der Annehmende ihm die geltenden raum-weiten Ordner-Schluessel
+  # nach, damit er die schon abgelegten Dateien lesen kann. Der tragende Riegel
+  # ist die AUSNAHME davon (418h): ein EINGESCHRAENKTER Ordner geht NICHT mit —
+  # ein Beitritt gewaehrt ihn nicht, das bleibt die ausdrueckliche Freigabe des
+  # Gruenders. Faellt der Riegel, oeffnet jeder Beitritt still jeden
+  # eingeschraenkten Ordner, und niemand sieht es: der Neue kann einfach lesen.
+  # Die Gegen-Ausnahme zaehlt mit: der Namens-Schluessel ist NIE eingeschraenkt
+  # und geht immer mit, sonst saehe der Neue keine Raum-Namen.
+  # Seit 1257k faehrt der Test das ECHTE Modul samt echtem Cache und echtem
+  # Freigabe-Merker; vorher importierte er NULL Zeilen App-Code (Auswahl-Logik im
+  # Testfile nachgebaut) und konnte gar nicht rot werden. IndexedDB kommt als
+  # UMGEBUNG aus tests/indexeddb-shim.mjs.
+  # Gegenproben vor dem Eintragen, je 1 Lauf gegen den heilen Stand (gruen) und
+  # gegen den Mutanten: restricted-Riegel raus -> 2 rot; Namens-Ausnahme raus ->
+  # 2 rot; Selbst-Riegel raus -> 1 rot; juengste-Generation-Wahl umgedreht ->
+  # 1 rot; Beitritt rotiert den Schluessel statt ihn zu reichen -> 1 rot.
   tests/space-cloud-rejoin-key.smoke.mjs
   tests/space-cloud-upload-path.smoke.mjs
   # HAUS-WOLKE INDEX (524a A5 / 1051a) — die Metadaten-Ablage der Haus-Wolke
