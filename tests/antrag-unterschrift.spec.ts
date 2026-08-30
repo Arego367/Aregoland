@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Die App unterschreibt ihre Anträge wirklich (Deckblatt 1420, Card 6.66).
+ * Die App unterschreibt ihre gründer-signierten Aufrufe wirklich
+ * (Deckblatt 1420, Card 6.66; seit 1266 auch der FSK-Status-Abruf).
  *
  * Warum es diesen Lauf gibt: Aras konnte über die App keine öffentliche
  * Haus-Adresse beantragen und bekam „(signature_required)" (1420m). Ursache war
@@ -15,16 +16,23 @@ import { test, expect, type Page } from '@playwright/test';
  * beim nächsten Umbau heraus, bekäme JEDER Gründer wieder Aras' Meldung, und
  * kein Lauf würde rot. Genau diese Hälfte steht hier.
  *
- * Beide Anträge stehen zusammen, weil es derselbe Nachweis ist (der Adress-
- * Antrag hat ihn mit 1422 vom Schutz-Antrag aus 1206 übernommen). Ein Riegel,
- * der nur einen Zwilling deckt, lädt die Schieflage ein, aus der das hier kam.
+ * Alle drei stehen zusammen, weil es derselbe Nachweis ist: der Adress-Antrag
+ * hat ihn mit 1422 vom Schutz-Antrag aus 1206 übernommen, der FSK-Status-Abruf
+ * mit 1266. Ein Riegel, der nur einen der Zwillinge deckt, lädt die Schieflage
+ * ein, aus der das hier kam.
+ *
+ * 1266: Der FSK-Status-Abruf ist der erste GET in der Reihe — dort reisen die
+ * vier Teile als Query-Parameter. Bricht seine Unterschrift, sieht der Gründer
+ * an seinem eigenen Haus weder den Erlöschen-Hinweis noch die Stufen-Menge, und
+ * beides sähe von außen aus wie „der Server war halt nicht erreichbar".
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
 
-const ANTRAEGE = [
+const SIGNIERTE_AUFRUFE = [
   { name: 'Adress-Antrag', fn: 'adressAntrag', pfad: '/space-url-request' },
   { name: 'Schutz-Antrag', fn: 'schutzAntrag', pfad: '/space-protection-request' },
+  { name: 'FSK-Status-Abruf', fn: 'fskStatusAbruf', pfad: '/fsk/status/' },
 ] as const;
 
 async function befund(page: Page, fn: string) {
@@ -39,7 +47,7 @@ async function befund(page: Page, fn: string) {
   }>;
 }
 
-for (const antrag of ANTRAEGE) {
+for (const antrag of SIGNIERTE_AUFRUFE) {
   test.describe(`${antrag.name} — die App unterschreibt`, () => {
     test('schickt Unterschrift und Zeitstempel mit', async ({ page }) => {
       const b = await befund(page, antrag.fn);
@@ -47,8 +55,9 @@ for (const antrag of ANTRAEGE) {
       // Genau das fehlte in Aras' altem Stand — der Server antwortete darauf
       // mit 401 signature_required.
       expect(b.hatUnterschrift).toBe(true);
-      // Der Server verlangt eine ZAHL (`typeof timestamp !== 'number'` → 401)
-      // und höchstens 5 Minuten Abstand.
+      // Der Server verlangt im Body eine ZAHL (`typeof timestamp !== 'number'`
+      // → 401) und höchstens 5 Minuten Abstand; in der Query muss der Text sich
+      // mit `Number()` auflösen (`!Number.isFinite` → 401).
       expect(b.zeitstempelIstZahl).toBe(true);
       expect(b.zeitstempelFrisch).toBe(true);
       // Ohne offene WS-Verbindung prüft der Server gegen diesen Schlüssel.
@@ -57,7 +66,8 @@ for (const antrag of ANTRAEGE) {
 
     test('unterschreibt genau den String, den der Server nachrechnet', async ({ page }) => {
       const b = await befund(page, antrag.fn);
-      // `<präfix>|<space_id>|<gruender_id>|<timestamp>`. Ändert eine Seite das
+      // `<präfix>|<space_id>|<gruender_id>|<timestamp>` — beim Status-Abruf steht
+      // die `space_id` im PFAD, gelesen wird sie von dort. Ändert eine Seite das
       // Format, trägt die Unterschrift nicht mehr — der Server antwortet dann
       // mit invalid_signature, und für den Gründer sieht das aus wie „geht
       // einfach nicht".

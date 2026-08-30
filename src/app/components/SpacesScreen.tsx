@@ -1965,9 +1965,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // senken, statt zu setzen.
         const serverLevels = normalizeFskLevels(state.fsk_levels);
         // 1156: Auf demselben Weg kommt die Obergrenze fürs BEANTRAGEN. Nur der
-        // Gründer erfährt sie (dieser Aufruf ist gründer-signiert), und nur hier
-        // — am offenen `GET /fsk/status/:id` verriete sie bei einem Haus mit
-        // Freigabe die verdeckte Gründungs-Stufe an jeden, der die Haus-ID kennt.
+        // Gründer erfährt sie — und nur hier. Der Grund von 1156 (`GET
+        // /fsk/status/:id` stand offen und hätte dort bei einem Haus mit Freigabe
+        // die verdeckte Gründungs-Stufe verraten) ist mit 1266 weg; geblieben ist
+        // die eine Antwort, aus der das Antrags-Formular sie liest.
         const serverRequestable = normalizeFskLevels(state.fsk_requestable);
         // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
         // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
@@ -2146,12 +2147,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setFskApprovalRevoked(false);
       return;
     }
+    // 1266: Der Endpunkt ist gründer-signiert. Kann dieses Gerät gar nicht
+    // unterschreiben (Identität ohne privaten Schlüssel / ohne Passkey), gibt es
+    // hier keine Auskunft — dann bleibt der Hinweis aus und der lokale Stand des
+    // Hauses steht unangetastet (P16: nichts behaupten, was wir nicht wissen).
+    // Ohne den Fang risse der Wurf den ganzen Haus-Schirm mit.
+    let fskAuth: { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey };
+    try {
+      fskAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    } catch {
+      setFskApprovalRevoked(false);
+      return;
+    }
     let cancelled = false;
     // Erst zurücksetzen: sonst trüge ein Haus für einen Wimpernschlag den
     // Hinweis des zuletzt geöffneten (der Zustand hängt an der Komponente, nicht
     // am Haus). Lieber nichts zeigen, bis der Server geantwortet hat.
     setFskApprovalRevoked(false);
-    fetchFskStatus(selectedSpace.id).then(status => {
+    fetchFskStatus(selectedSpace.id, identity.deviceId, fskAuth).then(status => {
       if (cancelled) return;
       // `null` = Server nicht erreichbar → nichts behaupten.
       setFskApprovalRevoked(!!status?.revoked);
@@ -2163,9 +2176,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       // 1140: Zweiter Weg für die Stufen-Menge, neben dem Gründer-Anker. Genau
       // hier schaut der Gründer nach seinem Antrag hin — und dieser Endpunkt
-      // braucht weder Signatur noch Konto-Stufe, greift also auch dann, wenn der
-      // Anker gerade abgewiesen wird (er verlangt `space:create`). Er liefert die
-      // FREIGABE; sie ist die Wahrheit, der lokale Stand nur ihr Abbild.
+      // braucht KEINE KONTO-STUFE, greift also auch dann, wenn der Anker gerade
+      // abgewiesen wird (er verlangt `space:create`). Er liefert die FREIGABE;
+      // sie ist die Wahrheit, der lokale Stand nur ihr Abbild.
+      //
+      // 1266: Eine Unterschrift braucht er inzwischen sehr wohl — sie belegt
+      // Schlüsselbesitz und Gründerschaft, nicht ein Alter. Genau darum bleibt
+      // dieser zweite Weg heil: hinge am Nachweis eine Stufe, verlöre ihn der
+      // minderjährige Gründer, für den er gebaut wurde.
       const statusLevels = normalizeFskLevels(status?.fsk_stufen);
       if (statusLevels && JSON.stringify(statusLevels) !== JSON.stringify(selectedSpace.fskLevels)) {
         persistSpace({ ...selectedSpace, fskLevels: statusLevels, fsk: fskLevelsFloor(statusLevels) });

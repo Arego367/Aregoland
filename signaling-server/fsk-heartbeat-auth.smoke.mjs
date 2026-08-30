@@ -8,6 +8,14 @@
 //   - GET /fsk/status liefert die freigegebene Stufe nur, solange das Haus ein
 //     Lebenszeichen sendet; sonst FSK 18.
 //
+// 1266: `GET /fsk/status/:id` ist gründer-signiert — er antwortete bis dahin
+//   jedem, und was er herausgab, war eine Alters-Auskunft über einen Dritten
+//   (eine Gründungs-Stufe entsteht nur für Minderjährige, **R4**). Für diesen
+//   Lauf heißt das zweierlei: die beiden Status-Prüfungen unten unterschreiben
+//   jetzt, und die beiden Häuser brauchen einen Gründer, den der Server kennt —
+//   den legt der Anker (`POST /spaces/:id/subscription`) an. Gemessen wird
+//   dadurch unverändert dasselbe: die Freigabe-Rechnung hinter dem Endpunkt.
+//
 // 199d (Audit 6.22): Das Lebenszeichen (POST /fsk/heartbeat) ist gründer-
 //   pflichtig — wer nur die space_id kennt, darf eine fremde Freigabe NICHT am
 //   Leben halten. Die seedete Zeile hat gruender_id NULL → der erste gültig
@@ -78,6 +86,13 @@ async function generateIdentity() {
   return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
+// 1266: Die Identitäten entstehen VOR dem Server-Start — ihre IDs sind
+// Schlüssel-Fingerabdrücke und müssen in die Hand-Freischalt-Liste, die der
+// Server beim Hochfahren einliest (gleiches Muster wie fsk-space-floor).
+const founder = await generateIdentity();
+const mallory = await generateIdentity();
+const FOUNDER_FSK_KEY = founder.deviceId;
+
 async function run() {
   // 366ad: Die Freigabe wird über die Hand-Liste gesetzt — im Test per ENV.
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -85,6 +100,10 @@ async function run() {
       ...process.env,
       DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       AREGOLAND_FSK_APPROVALS: JSON.stringify({ [SPACE_ID]: 12 }),
+      // 1266: Der Anker unten verlangt `space:create` (12), und die Stufe kommt
+      // seit 1056b aus der Datenbank statt aus der WS-Anmeldung. Ohne diesen
+      // Eintrag stünde der Gründer auf 0 und bekäme nicht einmal seinen Anker.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER_FSK_KEY]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -110,9 +129,41 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();
-    const mallory = await generateIdentity();
     const JSON_H = { 'Content-Type': 'application/json' };
+
+    /** Gründer-Anker: der eine Aufruf, den jedes eigene Haus geht (1266). */
+    const anchor = async (spaceId) => {
+      const ts = Date.now();
+      const signature = await signCanonical(
+        founder.privateKey, `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`,
+      );
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          gruender_id: founder.deviceId, signature, timestamp: ts,
+          gruender_public_key_jwk: founder.publicKeyJwk,
+        }),
+      });
+      return res.status;
+    };
+
+    /**
+     * 1266: `GET /fsk/status/:id` gründer-signiert. Ein GET trägt keinen Body —
+     * die vier Teile reisen als Query-Parameter, unterschrieben wird
+     * `fsk-status|<space_id>|<gruender_id>|<ts>`.
+     */
+    const fskStatus = async (spaceId) => {
+      const ts = Date.now();
+      const sig = await signCanonical(
+        founder.privateKey, `fsk-status|${spaceId}|${founder.deviceId}|${ts}`,
+      );
+      const params = new URLSearchParams({
+        gruender_id: founder.deviceId, sig, ts: String(ts),
+        pubkey: JSON.stringify(founder.publicKeyJwk),
+      });
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`);
+      return { status: res.status, json: await res.json().catch(() => ({})) };
+    };
 
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
     // Schlüssel geprüft. Der Gründer hält die Freigabe per Lebenszeichen am Leben
@@ -201,21 +252,35 @@ async function run() {
     });
 
     // ── GET /fsk/status ───────────────────────────────────────────────────────
+    //
+    // 1266: Der Endpunkt antwortet nur dem Gründer — also brauchen beide Häuser
+    // einen, den der SERVER kennt. Der gebundene Lebenszeichen-Gründer zählt
+    // dafür ausdrücklich nicht: `isSpaceFounderActor` liest `public_spaces` und
+    // den Anker, nicht `fsk_approved_spaces`. Das steht hier bewusst als eigene
+    // Prüfung — sonst fiele der ganze Abschnitt still auf 403 zurück.
+    await check('1266: der Anker macht den Gründer server-bekannt', async () => {
+      assertEq(await anchor(SPACE_ID), 200, 'freigegebenes Haus');
+      assertEq(await anchor('space-not-approved'), 200, 'nicht freigegebenes Haus');
+    });
+
+    await check('1266: ohne Nachweis → 401, auch am eigenen Haus', async () => {
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(SPACE_ID)}`);
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+    });
 
     await check('status: freigegebenes Haus mit Lebenszeichen → approved, FSK 12', async () => {
-      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(SPACE_ID)}`);
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(data.approved, true, 'approved');
-      assertEq(data.fsk_stufe, 12, 'fsk_stufe');
+      const { status, json } = await fskStatus(SPACE_ID);
+      assertEq(status, 200, 'status');
+      assertEq(json.approved, true, 'approved');
+      assertEq(json.fsk_stufe, 12, 'fsk_stufe');
     });
 
     await check('status: nicht freigegebenes Haus → not approved, FSK 18', async () => {
-      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent('space-not-approved')}`);
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(data.approved, false, 'approved');
-      assertEq(data.fsk_stufe, 18, 'fsk_stufe');
+      const { status, json } = await fskStatus('space-not-approved');
+      assertEq(status, 200, 'status');
+      assertEq(json.approved, false, 'approved');
+      assertEq(json.fsk_stufe, 18, 'fsk_stufe');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

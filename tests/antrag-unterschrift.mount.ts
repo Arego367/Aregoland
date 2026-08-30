@@ -1,16 +1,24 @@
 /**
  * Test-Helfer zu `antrag-unterschrift.spec.ts` (Deckblatt 1420, Card 6.66).
  *
- * Gemessen wird der VERTRAG zwischen App und Server bei den beiden
- * gründer-signierten Anträgen: schickt die App überhaupt eine Unterschrift mit,
- * und steht darunter genau der String, den der Server nachrechnet?
+ * Gemessen wird der VERTRAG zwischen App und Server bei den gründer-signierten
+ * Aufrufen: schickt die App überhaupt eine Unterschrift mit, und steht darunter
+ * genau der String, den der Server nachrechnet?
  *
  * `fetch` wird ersetzt statt einen Server zu starten — geprüft wird, was die App
  * ABSCHICKT. Ob der Server richtig prüft, hängt an
- * `signaling-server/antrag-kennung.smoke.mjs`; genau diese Hälfte konnte bisher
- * niemand sehen. Vorbild: `public-space-report.mount.ts`.
+ * `signaling-server/antrag-kennung.smoke.mjs` bzw. `fsk-space-floor.smoke.mjs`;
+ * genau diese Hälfte konnte bisher niemand sehen. Vorbild:
+ * `public-space-report.mount.ts`.
+ *
+ * 1266: Dazugekommen ist der FSK-Status-Abruf. Er ist der erste hier, der als
+ * GET läuft — die vier Teile reisen darum als Query-Parameter statt im Body.
+ * Die Fragen bleiben dieselben, und genau deshalb steht er hier und nicht in
+ * einem eigenen Lauf: fällt seine Unterschrift heraus, sieht jeder Gründer sein
+ * eigenes Haus nicht mehr (kein Erlöschen-Hinweis, kein zweiter Weg zur
+ * Stufen-Menge) — und ohne diese Hälfte würde kein Lauf rot.
  */
-import { submitSpaceUrlRequest, submitSpaceProtectionRequest } from '@/app/lib/spaces-api';
+import { submitSpaceUrlRequest, submitSpaceProtectionRequest, fetchFskStatus } from '@/app/lib/spaces-api';
 
 export interface Abgeschickt {
   url: string;
@@ -86,15 +94,24 @@ export interface Befund {
 
 async function pruefe(
   gesendet: Abgeschickt | null, publicKey: CryptoKey, praefix: string,
+  { alsText = false }: { alsText?: boolean } = {},
 ): Promise<Befund> {
   const b = gesendet?.body ?? {};
   const ts = b.timestamp;
+  // Im Body ist der Zeitstempel eine JSON-ZAHL — der Server weist `typeof !==
+  // 'number'` mit 401 ab. In einer Query ist alles Text, dort muss er sich mit
+  // `Number()` in eine endliche Zahl auflösen. Zwei Formen, dieselbe Frage:
+  // versteht der Server ihn als Zeitpunkt? Der kanonische String nimmt in
+  // beiden Fällen die ROHFORM — genau die setzt der Server auch ein.
+  const zahl = Number(ts);
   const kanonisch = `${praefix}|${b.space_id}|${b.gruender_id}|${ts}`;
   return {
     adresse: gesendet?.url ?? '',
     hatUnterschrift: typeof b.signature === 'string' && b.signature.length > 0,
-    zeitstempelIstZahl: typeof ts === 'number' && Number.isFinite(ts),
-    zeitstempelFrisch: typeof ts === 'number' && Math.abs(Date.now() - ts) < 5 * 60 * 1000,
+    zeitstempelIstZahl: alsText
+      ? typeof ts === 'string' && ts !== '' && Number.isFinite(zahl)
+      : typeof ts === 'number' && Number.isFinite(ts),
+    zeitstempelFrisch: Number.isFinite(zahl) && Math.abs(Date.now() - zahl) < 5 * 60 * 1000,
     traegtUeberKanonisch: await unterschriftTraegt(publicKey, b.signature, kanonisch),
     traegtUeberFremdem: await unterschriftTraegt(publicKey, b.signature, `${kanonisch}|extra`),
     publicKeyMitgeschickt: !!b.gruender_public_key_jwk,
@@ -118,4 +135,31 @@ export async function schutzAntrag(): Promise<Befund> {
     institution: 'Tischlerei Vogt', email: 'info@example.de', justification: 'Werkstatt-Haus',
   }, auth));
   return pruefe(gesendet, publicKey, 'space-protection-request');
+}
+
+/**
+ * Der FSK-Status-Abruf (`GET /fsk/status/:id`, 1266) — derselbe Nachweis, nur
+ * ohne Body. Die Haus-Kennung steht im Pfad, Kennung/Unterschrift/Zeitstempel/
+ * Public-Key in der Query. Hier zurück in die Body-Form gehoben, damit an ihn
+ * wortwörtlich dieselben Fragen gestellt werden wie an die beiden Anträge —
+ * eine eigene, mildere Prüfung wäre genau die Schieflage, aus der 1420 kam.
+ */
+export async function fskStatusAbruf(): Promise<Befund> {
+  const { gesendet, publicKey } = await abfangen((auth) =>
+    fetchFskStatus('haus-1', 'aabbccddeeff', auth));
+  const url = new URL(gesendet?.url ?? '', 'https://localhost');
+  let pubkey: unknown = null;
+  try { pubkey = JSON.parse(url.searchParams.get('pubkey') ?? 'null'); } catch { pubkey = null; }
+  return pruefe({
+    url: gesendet?.url ?? '',
+    body: {
+      // Aus dem PFAD gelesen, nicht aus der Query — sonst prüfte der Vergleich
+      // unten nicht, dass die Unterschrift wirklich an dieses Haus gebunden ist.
+      space_id: decodeURIComponent(url.pathname.split('/').pop() ?? ''),
+      gruender_id: url.searchParams.get('gruender_id'),
+      timestamp: url.searchParams.get('ts'),
+      signature: url.searchParams.get('sig'),
+      gruender_public_key_jwk: pubkey,
+    },
+  }, publicKey, 'fsk-status', { alsText: true });
 }

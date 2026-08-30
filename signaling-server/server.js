@@ -33,6 +33,7 @@
  *
  *  POST /fsk/heartbeat          → Lebenszeichen des Hauses (hält Hand-Freigabe aktiv, 30-Tage-Frist)
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
+ *                                gründer-signiert (1266): ?gruender_id&sig&ts[&pubkey]
  *
  *  POST /support               → Support-Nachricht als Forgejo-Issue/Kommentar
  *                                (anonym, optional Screenshots, 15-Min-Aggregation
@@ -697,9 +698,12 @@ function spaceBaseFskLevels(spaceId) {
  * trägt — das läse sich als Herabstufungs-Angebot. Aufweichen kann die
  * Vereinigung nichts: hinzu kommt nur, was ein Mensch schon freigegeben hat.
  *
- * Sie schließt nebenbei die Auskunfts-Lücke am Antrags-Endpunkt: ohne Freigabe
- * ist `spaceBaseFskLevels` die Gründungs-Stufe und ohnehin öffentlich lesbar
- * (`GET /fsk/status/:id`), eine Absage verrät dort also nichts Neues.
+ * **Was diese Grenze verrät, hängt nicht mehr an ihr.** Bis 1266 stand hier, die
+ * Absage am Antrags-Endpunkt verrate nichts Neues, weil die Gründungs-Stufe am
+ * offenen `GET /fsk/status/:id` ohnehin öffentlich lesbar sei. Das stimmt nicht
+ * mehr: der Status-Endpunkt verlangt seit 1266 denselben Gründer-Nachweis. Die
+ * Begründung ist damit weder nötig noch richtig — was die Absage schützt, ist
+ * seit 1206 der Nachweis VOR der Obergrenze am Antrags-Endpunkt selbst.
  */
 function requestableFskLevels(spaceId) {
   const gruendung = founderFskLevels(spaceId);
@@ -13687,15 +13691,18 @@ const server = createServer(async (req, res) => {
       // Ein fehlgeschlagener Versuch merkt sich nichts, also liefe er bei JEDEM
       // Mount neu. Darum sagt der Server hier ausdrücklich, welcher Weg es war.
       const spaceFskApproved = effectiveApprovedFskLevels(spaceId) !== null;
-      // 1156: Seine Obergrenze erfährt der Gründer HIER und nicht am offenen
-      // `GET /fsk/status/:id`. Der steht ohne jeden Nachweis offen — wer eine
-      // Haus-ID kennt, soll daraus nichts über die Menschen dahinter lernen.
-      // Ohne Freigabe verriete eine Obergrenze dort nichts Neues (die Menge IST
-      // die Gründungs-Stufe); MIT Freigabe verdeckt die Freigabe die
-      // Gründungs-Stufe, und eine Obergrenze daneben stellte sie wieder frei:
-      // „der Gründer dieses Hauses war zwölf", an jeden, der die Haus-ID kennt
-      // (R4). Dieser Aufruf ist dagegen gründer-signiert — nur der Gründer
-      // erfährt seine eigene.
+      // 1156: Seine Obergrenze erfährt der Gründer HIER und nicht am
+      // `GET /fsk/status/:id`. Der Grund von damals ist mit 1266 weggefallen —
+      // jener Endpunkt stand ohne jeden Nachweis offen, und MIT Freigabe hätte
+      // eine Obergrenze daneben die verdeckte Gründungs-Stufe wieder freigestellt
+      // („der Gründer dieses Hauses war zwölf", an jeden, der die Haus-ID kennt,
+      // R4). Seit 1266 verlangt auch er den Gründer-Nachweis; die Auskunft ist
+      // dort also nicht mehr zu holen.
+      //
+      // Geblieben ist die Obergrenze trotzdem allein hier, und zwar aus einem
+      // schlichteren Grund: das ist die eine Antwort, aus der das Antrags-Formular
+      // sie liest. Ein zweiter Weg für denselben Wert wäre nur eine zweite Stelle,
+      // die auseinanderlaufen kann.
       const spaceFskRequestable = requestableFskLevels(spaceId);
       const withAlId = (s) => ({
         ...s,
@@ -24125,12 +24132,103 @@ const server = createServer(async (req, res) => {
   //
   // 1134a: `revoked` sagt, ob die Freigabe beim Gründer-Wechsel erloschen ist.
   // Daran hängt der Hinweis am Haus — sonst stünde der neue Gründer vor einem
-  // Haus, das ohne erkennbaren Grund auf FSK 18 gesprungen ist. Nur das eine Bit,
-  // keine Gründer-IDs und kein Grund-Text: der Endpunkt ist offen, und wer eine
-  // Haus-ID kennt, soll daraus nichts über die Menschen dahinter lernen.
-  const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/(.+)$/);
+  // Haus, das ohne erkennbaren Grund auf FSK 18 gesprungen ist.
+  //
+  // ── 1266: Gründer-Nachweis. Er steht VOR jedem Nachschlagen des Hauses ─────
+  //
+  // Bis hierher antwortete dieser Endpunkt jedem: ohne Anmeldung, ohne
+  // Unterschrift, und auch auf eine frei erfundene Haus-Kennung mit 200. Was er
+  // herausgab, war eine ALTERS-AUSKUNFT ÜBER EINEN DRITTEN (**R4**):
+  // `spaceBaseFskLevels` liefert die Hand-Freigabe, sonst die Gründungs-Stufe —
+  // und eine Gründungs-Stufe wird ausschließlich für MINDERJÄHRIGE geschrieben
+  // (`rememberFounderFskLevels` legt ab 18 ausdrücklich keine Zeile an).
+  // `approved` sagt dazu, welcher der beiden Wege es war. `{"approved":false,
+  // "fsk_stufen":[12]}` hieß damit eindeutig: der Gründer war beim Gründen
+  // zwölf — an jeden, der die Haus-Kennung kennt, und die ist der
+  // Gründungs-Zeitpunkt in Basis 36 und damit ratbar (eigener Befund, 1267).
+  //
+  // 1156 hatte genau diesen Zusammenhang schon als Begründung benutzt und den
+  // ABGELEITETEN Wert (`fsk_requestable`) von hier ferngehalten; der QUELLWERT
+  // stand daneben weiter frei lesbar. Beide Hälften liefen also auseinander.
+  //
+  // Die REIHENFOLGE ist Teil der Sache, nicht nur der Nachweis: stünde er hinter
+  // dem Nachschlagen, sähe die Absage für ein fremdes, ein nicht existierendes
+  // und ein eigenes Haus verschieden aus — an der Antwortzeit oder am
+  // Fehler-Code —, und der Umweg von 1206 wäre hier wieder offen. Darum liegt
+  // ALLES, was das Haus betrifft, hinter dem Nachweis, bis hin zum Blick in
+  // `fsk_approved_spaces`.
+  //
+  // **Keine Konto-Stufe.** Der Grund, warum der Endpunkt offen stand, war der
+  // zweite Weg zur Stufen-Menge: der Gründer-Anker (`POST
+  // /spaces/:id/subscription`) verlangt `space:create` (12) und weist einen zu
+  // jungen Gründer ab — dieser Endpunkt trägt dann. Genau darum prüft der
+  // Nachweis SCHLÜSSELBESITZ und HERKUNFT DES HAUSES, nie eine Stufe:
+  // `verifyIdentityOwnership` + `isSpaceFounderActor` lesen `user_auth` nicht
+  // an. Ein Gründer, dessen Konto-Stufe unter 12 gefallen ist, liest hier also
+  // weiter den Stand seines Hauses, während sein Anker 403 bekommt. Wer hier
+  // umbaut, hängt kein `denyIfFskTooLow` davor — das nähme genau der Gruppe den
+  // Weg, für die er offen war.
+  //
+  // Mechanik wörtlich vom Zwilling `GET /spaces/:id/caldav-token` (185e/1182),
+  // weil ein GET keinen Body hat: `gruender_id`, `sig`, `ts` und der optionale
+  // `pubkey` reisen als Query-Parameter, unterschrieben wird
+  // `fsk-status|<space_id>|<gruender_id>|<ts>` (±5 min gegen Replay). Eigener
+  // Verb-Teil, damit keine Unterschrift aus einem anderen Verfahren derselben
+  // Kette hier durchgeht. Geprüft via `verifyIdentityOwnership` (Live-Schlüssel
+  // der offenen WS-Verbindung ODER mitgelieferter selbst-zertifizierender
+  // Public-Key); der Server speichert dabei keinen Schlüssel (374).
+  //
+  // `revoked` und `approved` fahren unbeschnitten mit: der Gründer darf über
+  // sein eigenes Haus alles wissen. Beschnitten wurde nicht der Wert, sondern
+  // der Kreis der Leser.
+  const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/([^?]+)(?:\?(.*))?$/);
   if (fskStatusMatch) {
-    const spaceId = decodeURIComponent(fskStatusMatch[1]);
+    // Nur entpacken, nichts nachschlagen. Ein kaputtes Prozent-Zeichen bleibt
+    // roh stehen (statt zu werfen) und landet damit in der kanonischen Zeile —
+    // dort passt keine Unterschrift darauf, die Anfrage endet unten in
+    // `invalid_signature` wie jede andere unbewiesene auch.
+    let spaceId;
+    try { spaceId = decodeURIComponent(fskStatusMatch[1]); } catch { spaceId = fskStatusMatch[1]; }
+    const fskStatusQs = new URLSearchParams(fskStatusMatch[2] || '');
+    const fskStatusGruenderId = fskStatusQs.get('gruender_id') ?? '';
+    const fskStatusSig = fskStatusQs.get('sig');
+    const fskStatusTs = fskStatusQs.get('ts');
+    const fskStatusTsNum = fskStatusTs != null ? Number(fskStatusTs) : NaN;
+    // Eine fehlende Kennung ist derselbe Fall wie eine fehlende Unterschrift:
+    // ohne beides gibt es nichts zu prüfen. Ein eigener Code dafür wäre die
+    // erste Stelle, an der die Absage etwas unterscheidet.
+    if (!fskStatusGruenderId || !fskStatusSig || !fskStatusTs || !Number.isFinite(fskStatusTsNum)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'signature_required' }));
+      return;
+    }
+    if (Math.abs(Date.now() - fskStatusTsNum) > 5 * 60 * 1000) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'timestamp_skew' }));
+      return;
+    }
+    let fskStatusJwk = null;
+    const fskStatusPubkeyRaw = fskStatusQs.get('pubkey');
+    if (fskStatusPubkeyRaw) { try { fskStatusJwk = JSON.parse(fskStatusPubkeyRaw); } catch { fskStatusJwk = null; } }
+    const fskStatusCanonical = `fsk-status|${spaceId}|${fskStatusGruenderId}|${fskStatusTs}`;
+    if (!(await verifyIdentityOwnership(fskStatusGruenderId, fskStatusSig, fskStatusCanonical, fskStatusJwk))) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_signature' }));
+      return;
+    }
+    // Die Unterschrift belegt nur den Schlüsselbesitz — noch nicht, dass diese
+    // ID dieses Haus gegründet hat. Das sagt allein der Server-Stand
+    // (`public_spaces.gruender_id`, sonst der Anker `space_subscriptions`, beide
+    // beim Erb-Wechsel synchron geschwenkt). Fail-closed wie überall: kennt der
+    // Server das Haus nicht, ist niemand sein Gründer — ein Haus, das es nicht
+    // gibt, ist damit von einem fremden nicht zu unterscheiden. Was diese
+    // Antwort verrät, weiß der Aufrufer schon: er hat seinen eigenen Schlüssel
+    // bewiesen und erfährt nur, dass ER dieses Haus nicht gegründet hat.
+    if (!isSpaceFounderActor(spaceId, fskStatusGruenderId)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'not_space_founder' }));
+      return;
+    }
     // 524c: dieselbe Freigabe-Logik wie das Verzeichnis (effectiveApprovedFskLevels) —
     // eine Quelle der Wahrheit für „darf dieses Haus unter 18?".
     // 1140: `fsk_stufen` ist die ganze freigegebene MENGE, `fsk_stufe` nur noch

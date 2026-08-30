@@ -5676,21 +5676,34 @@ PLAYWRIGHT_TESTS=(
   #       genau dem String liegt, den der Server nachrechnet — sah niemand.
   #       Faellt das beim naechsten Umbau heraus, bekaeme JEDER Gruender wieder
   #       Aras' Meldung, und kein Lauf wuerde rot.
-  #       Beide Antraege stehen zusammen, weil es derselbe Nachweis ist (der
-  #       Adress-Antrag hat ihn mit 1422 vom Schutz-Antrag aus 1206 uebernommen).
-  #       Geprueft je Antrag: Unterschrift ist da und nicht leer; Zeitstempel ist
+  #       Alle DREI stehen zusammen, weil es derselbe Nachweis ist: der
+  #       Adress-Antrag hat ihn mit 1422 vom Schutz-Antrag aus 1206 uebernommen,
+  #       der FSK-Status-Abruf (`GET /fsk/status/:id`) mit 1266.
+  #       Geprueft je Aufruf: Unterschrift ist da und nicht leer; Zeitstempel ist
   #       eine ZAHL (der Server weist `typeof !== 'number'` mit 401 ab) und
   #       hoechstens 5 min alt; der Public-Key reist mit (Aufrufer ohne offene
   #       WS-Verbindung); die Unterschrift traegt ueber
   #       `<praefix>|<space_id>|<gruender_id>|<timestamp>` — mit Gegenprobe, dass
   #       sie ueber einem ANDEREN String NICHT traegt (sonst misst die Pruefung
   #       nichts).
+  #       1266: Der Status-Abruf ist der erste GET in der Reihe — dort reisen die
+  #       vier Teile als Query-Parameter und die `space_id` im PFAD (von dort
+  #       gelesen, sonst pruefte der Vergleich die Bindung ans Haus nicht). Der
+  #       Zeitstempel ist deshalb TEXT und muss sich mit `Number()` in eine
+  #       endliche Zahl aufloesen — dieselbe Frage, andere Form. Bricht seine
+  #       Unterschrift, sieht der Gruender an seinem eigenen Haus weder den
+  #       Erloeschen-Hinweis noch die Stufen-Menge, und das liest sich wie „der
+  #       Server war halt nicht erreichbar".
   #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Unterschrift faellt
   #       aus dem Adress-Antrag heraus (genau Aras' Fehler) -> 2 von 4 rot;
   #       Zeitstempel faellt aus dem kanonischen String -> 1 rot; Zeitstempel als
-  #       Text statt Zahl -> 1 rot; Public-Key nicht mitgeschickt -> 1 rot. 4 von
-  #       4 gefangen. Gegen den heilen Stand 5 von 5 Laeufe gruen, ~5,5 s, kein
-  #       WebRTC, kein Server (fetch ist vorgetaeuscht), deterministisch.
+  #       Text statt Zahl -> 1 rot; Public-Key nicht mitgeschickt -> 1 rot.
+  #       Und dieselben drei am Status-Abruf (1266): Unterschrift faellt heraus
+  #       -> 2 von 6 rot; Haus-Kennung faellt aus dem kanonischen String -> 1
+  #       rot; Public-Key nicht mitgeschickt -> 1 rot. 7 von 7 gefangen.
+  #       Gegen den heilen Stand 5 von 5 Laeufe gruen, ~20 s (mit dem dritten
+  #       Aufruf von ~5,5 s herauf), kein WebRTC, kein Server (fetch ist
+  #       vorgetaeuscht), deterministisch.
   tests/antrag-unterschrift.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat

@@ -29,7 +29,9 @@
 // HAUSES (`space_founder_fsk`, server-verbürgt geschrieben), nie aus einer
 // Kennung im Antrag. Dazu geprüft:
 //   9. Der Anker sagt dem Gründer seine Obergrenze (`fsk_requestable`) — und nur
-//      ihm: `GET /fsk/status/:id` steht ohne Nachweis offen und trägt sie nicht.
+//      ihm: `GET /fsk/status/:id` trägt sie nicht (bis 1266 stand der ohne jeden
+//      Nachweis offen; heute ist er gründer-signiert, die Obergrenze bleibt
+//      trotzdem beim Anker).
 //  10. Ein Zwölfer-Haus bekommt {0,6,12}, ein Haus ohne Gründungs-Stufe alle fünf.
 //  11. Eine Hand-Freigabe ÜBER der Gründungs-Stufe kommt dazu — sonst böte die
 //      Oberfläche weniger an, als das Haus heute trägt.
@@ -41,12 +43,38 @@
 // Zielwerte anklopfen und aus der Absage lesen, dass der Gründer jünger ist als
 // diese Stufe (**R4**). Dazu geprüft:
 //  13. Zwei Häuser mit derselben Hand-Freigabe {0,6,12} — eines unter einem
-//      18er-Gründer, eines unter einem Zwölfer. Von außen (`GET /fsk/status`)
-//      sind sie ununterscheidbar, für ihre echten Gründer unterscheiden sich
-//      die Antworten weiterhin (16 geht / 16 geht nicht).
+//      18er-Gründer, eines unter einem Zwölfer. Ihr Stand am `GET /fsk/status`
+//      ist derselbe, für ihre echten Gründer unterscheiden sich die Antworten
+//      des Antrags-Endpunkts weiterhin (16 geht / 16 geht nicht).
 //  14. Ein Fremder mit eigenem, echtem Schlüssel bekommt an BEIDEN Häusern für
 //      jeden Zielwert dieselbe Antwort (403 not_space_founder) — der Nachweis
 //      steht vor der Obergrenze, sonst stünde die Auskunft unverändert da.
+//
+// 1266: Derselbe Riss stand daneben noch offen — am QUELLWERT. `GET
+// /fsk/status/:id` antwortete jedem: ohne Anmeldung, ohne Unterschrift, und auf
+// eine frei erfundene Kennung mit 200. Geliefert wird `spaceBaseFskLevels`, und
+// eine Gründungs-Stufe entsteht nur für MINDERJÄHRIGE — `approved` sagt daneben,
+// welcher der beiden Wege es war. `{"approved":false,"fsk_stufen":[12]}` hieß
+// damit: der Gründer war beim Gründen zwölf (**R4**). Dazu geprüft:
+//  15. Ohne Nachweis ist die Antwort an allen vier Fällen — Gründungs-Stufe,
+//      Hand-Freigabe, 18er-Gründer, erfundene Kennung — Zeichen für Zeichen
+//      dieselbe (401 signature_required). Ein „eigenes" Haus ist dabei nicht
+//      unterscheidbar: ohne Unterschrift gibt es keinen Aufrufer.
+//  16. Ein Fremder mit eigenem, echtem Schlüssel bekommt an allen vieren
+//      dieselbe Absage (403 not_space_founder) — auch „gibt es dieses Haus"
+//      ist keine Auskunft mehr.
+//  17. Der echte Gründer liest den Stand seines Hauses weiter.
+//  18. Die Unterschrift trägt über GENAU dieser Haus-Kennung (sonst wäre eine
+//      einzige Unterschrift der Generalschlüssel und 17 bewiese nichts); dazu
+//      kaputte Unterschrift, alter Zeitstempel und geliehene Kennung.
+//  19. **Der Nachweis fragt nicht nach der Konto-Stufe.** Gemessen als PAAR:
+//      dem Gründer wird die Stufe unter `space:create` gedrückt — der Anker
+//      weist ihn ab (403 fsk_zu_niedrig), dieser Endpunkt trägt weiter (200).
+//      Genau dafür stand er offen; ein Alters-Gate hier nähme dem
+//      minderjährigen Gründer seinen zweiten Weg.
+//  20. Der Nachweis steht VOR jedem Nachschlagen (Quell-Prüfung: das ist der
+//      Grund, warum die vier Absagen auch in der Zeit gleich aussehen), und im
+//      Handler steht kein `denyIfFskTooLow`.
 //
 // 1057c: Die Sicht auf das Verzeichnis hängt nicht mehr am Query-Parameter
 // `max_fsk`, sondern an der Stufe des ANFRAGENDEN KONTOS (Session-Token). Darum
@@ -58,9 +86,14 @@
 // Lauf: `node signaling-server/fsk-space-floor.smoke.mjs`.
 
 import { spawn } from 'child_process';
-import { unlinkSync, existsSync } from 'fs';
+import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+// 1266: Nur für die eine Gegenprobe „der Nachweis fragt nicht nach der
+// Konto-Stufe" — sie senkt `user_auth.fsk_stufe` direkt. Derselbe Treiber, den
+// der Server selbst benutzt (`signaling-server/db.js`), also keine zusätzliche
+// Abhängigkeit; WAL erlaubt den zweiten Prozess auf derselben Datei.
+import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -83,6 +116,9 @@ const YOUNG_APPROVED_SPACE = 'space-floor-young-approved-1156';
 // dieses Haus aus wie GAP_SPACE ({0,6,12}, Gründer 18); nur die Antwort des
 // Antrags-Endpunkts kannte den Unterschied.
 const GAP_YOUNG_SPACE = 'space-floor-gap-young-1206';
+// 1266: Eine Kennung, die es nicht gibt. Sie bekam bis 1266 eine 200 wie jedes
+// echte Haus — der Endpunkt sagte also auch, welche Häuser existieren.
+const ERFUNDENES_HAUS = 'space-floor-gibt-es-nicht-1266';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -168,6 +204,33 @@ async function anchor(founder, spaceId) {
     }),
   });
   return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+// 1266: `GET /fsk/status/:id` ist gründer-signiert. Ein GET trägt keinen Body,
+// darum reisen Kennung, Unterschrift, Zeitstempel und Public-Key als
+// Query-Parameter — dieselbe Bauart wie `/spaces/:id/caldav-token`.
+// `wer === null` heißt „ohne jeden Nachweis anklopfen" (der Zustand vor 1266).
+// `ueberschreiben` erlaubt die Gegenproben: eine Unterschrift über einem anderen
+// String, ein alter Zeitstempel, eine fremde Kennung.
+async function fskStatus(spaceId, wer, ueberschreiben = {}) {
+  const { sig, ts, gruenderId, canonical } = ueberschreiben;
+  const stamp = ts ?? Date.now();
+  const id = gruenderId ?? wer?.deviceId ?? '';
+  const params = new URLSearchParams();
+  if (wer || id) params.set('gruender_id', id);
+  if (wer) {
+    params.set('sig', sig ?? await signCanonical(
+      wer.privateKey, canonical ?? `fsk-status|${spaceId}|${id}|${stamp}`,
+    ));
+    params.set('ts', String(stamp));
+    params.set('pubkey', JSON.stringify(wer.publicKeyJwk));
+  }
+  const qs = params.toString();
+  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}${qs ? `?${qs}` : ''}`);
+  const body = await res.text();
+  let json = null;
+  try { json = JSON.parse(body); } catch { /* kein JSON → bleibt null */ }
+  return { status: res.status, body, typ: res.headers.get('content-type'), json };
 }
 
 function assertLevels(actual, expected, label) {
@@ -389,16 +452,16 @@ async function run() {
 
     // ── 5) GET /fsk/status spiegelt dieselbe Freigabe ─────────────────────────
     await check('status: freigegebenes Haus → approved=true, fsk_stufe=6, fsk_stufen=[6,12,16,18]', async () => {
-      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(APPROVED_SPACE)}`);
-      const json = await res.json();
+      // 1266: gelesen vom GRÜNDER dieses Hauses — anders antwortet der Endpunkt
+      // niemandem mehr.
+      const { json } = await fskStatus(APPROVED_SPACE, approvedFounder);
       assertEq(json.approved, true, 'approved');
       assertEq(json.fsk_stufe, 6, 'fsk_stufe');
       assertLevels(json.fsk_stufen, [6, 12, 16, 18], 'fsk_stufen');
     });
 
     await check('status: nicht-freigegebenes Haus → approved=false, fsk_stufe=18', async () => {
-      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(UNAPPROVED_SPACE)}`);
-      const json = await res.json();
+      const { json } = await fskStatus(UNAPPROVED_SPACE, unapprovedFounder);
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');
       assertLevels(json.fsk_stufen, [18], 'fsk_stufen');
@@ -454,15 +517,17 @@ async function run() {
       assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'was das Haus schon hat, bleibt beantragbar');
     });
 
-    await check('1156: der offene Status-Endpunkt trägt die Obergrenze NICHT', async () => {
-      // `GET /fsk/status/:id` steht ohne jeden Nachweis offen. Bei einem Haus mit
-      // Freigabe verdeckt die Freigabe die Gründungs-Stufe — eine Obergrenze
-      // daneben stellte sie wieder frei („der Gründer war zwölf"), an jeden, der
-      // die Haus-ID kennt (R4).
-      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(YOUNG_APPROVED_SPACE)}`);
-      const json = await res.json();
+    await check('1156: der Status-Endpunkt trägt die Obergrenze NICHT', async () => {
+      // Bis 1266 war das eine R4-Sache: `GET /fsk/status/:id` stand ohne jeden
+      // Nachweis offen, und bei einem Haus mit Freigabe verdeckt die Freigabe die
+      // Gründungs-Stufe — eine Obergrenze daneben stellte sie wieder frei („der
+      // Gründer war zwölf"), an jeden, der die Haus-ID kennt. Seit 1266 kommt
+      // ohnehin nur der Gründer herein; die Obergrenze bleibt trotzdem weg, weil
+      // ein zweiter Weg für denselben Wert nur eine zweite Stelle wäre, die
+      // auseinanderlaufen kann.
+      const { json } = await fskStatus(YOUNG_APPROVED_SPACE, youngFounder);
       assertLevels(json.fsk_stufen, [0, 6, 12, 16, 18], 'Menge des Hauses');
-      assertEq(json.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt');
+      assertEq(json.fsk_requestable, undefined, 'keine Obergrenze am Status-Endpunkt');
     });
 
     // Derselbe Deckel am Antrags-Endpunkt. Ohne ihn böte die Oberfläche zwar
@@ -559,16 +624,172 @@ async function run() {
       assertTrue(antworten.has('403/not_space_founder'), 'und zwar der Gründer-Riegel');
     });
 
-    await check('1206: von außen sehen die beiden Häuser weiterhin gleich aus', async () => {
-      // Die Gegenprobe zur Probe: wäre schon der offene Status verschieden,
-      // bewiese die Gleichheit oben nichts.
-      const lies = async (id) => (await (await fetch(`${BASE}/fsk/status/${encodeURIComponent(id)}`)).json());
-      const a = await lies(GAP_SPACE);
-      const b = await lies(GAP_YOUNG_SPACE);
+    await check('1206: die beiden Häuser tragen weiterhin denselben Stand', async () => {
+      // Die Gegenprobe zur Probe: wäre der Stand der beiden Häuser verschieden,
+      // bewiese die Gleichheit oben nichts. Gelesen wird er seit 1266 von den
+      // beiden ECHTEN Gründern — von außen sind die zwei Häuser inzwischen erst
+      // recht nicht zu unterscheiden (die Prüfung dazu steht in Abschnitt 9).
+      const a = (await fskStatus(GAP_SPACE, gapFounder)).json;
+      const b = (await fskStatus(GAP_YOUNG_SPACE, youngFounder)).json;
       assertLevels(a.fsk_stufen, [0, 6, 12], 'GAP_SPACE');
       assertLevels(b.fsk_stufen, [0, 6, 12], 'GAP_YOUNG_SPACE');
-      assertEq(a.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt (GAP_SPACE)');
-      assertEq(b.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt (GAP_YOUNG_SPACE)');
+      assertEq(a.fsk_requestable, undefined, 'keine Obergrenze am Status-Endpunkt (GAP_SPACE)');
+      assertEq(b.fsk_requestable, undefined, 'keine Obergrenze am Status-Endpunkt (GAP_YOUNG_SPACE)');
+    });
+
+    // ── 9) 1266: Der Status-Endpunkt beantwortet nur dem Gründer ─────────────
+    //
+    // Bis 1266 antwortete `GET /fsk/status/:id` jedem: ohne Anmeldung, ohne
+    // Unterschrift, und auch auf eine frei erfundene Haus-Kennung mit 200.
+    // Geliefert wird `spaceBaseFskLevels` — Hand-Freigabe, sonst Gründungs-Stufe,
+    // sonst {18}. Eine Gründungs-Stufe entsteht AUSSCHLIESSLICH für Minderjährige
+    // (`rememberFounderFskLevels` legt ab 18 ausdrücklich keine Zeile an), und
+    // `approved` sagt daneben, welcher der beiden Wege es war.
+    // `{"approved":false,"fsk_stufen":[12]}` hieß damit eindeutig: der Gründer
+    // war beim Gründen zwölf — an jeden, der die Haus-Kennung kennt (**R4**).
+    await check('1266: ohne Nachweis ist die Antwort an ALLEN Häusern dieselbe', async () => {
+      // Die vier Fälle aus dem Befund: ein Haus mit Gründungs-Stufe (YOUNG_SPACE,
+      // {12} — der Fall, der das Alter verriet), eines mit Hand-Freigabe
+      // (APPROVED_SPACE), eines unter einem 18er-Gründer (UNAPPROVED_SPACE, {18})
+      // und eine Kennung, die es nicht gibt. Ein „eigenes" Haus ist hier NICHT
+      // unterscheidbar und genau das ist der Punkt: ohne Unterschrift gibt es
+      // keinen Aufrufer, dem etwas gehören könnte — YOUNG_SPACE steht hier als
+      // eigenes Haus des gerade angemeldeten youngFounder mit in der Reihe.
+      const antworten = [];
+      for (const id of [YOUNG_SPACE, APPROVED_SPACE, UNAPPROVED_SPACE, ERFUNDENES_HAUS]) {
+        antworten.push([id, await fskStatus(id, null)]);
+      }
+      for (const [id, a] of antworten) {
+        assertEq(a.status, 401, `status für ${id}`);
+        assertEq(a.json?.error, 'signature_required', `error für ${id}`);
+      }
+      const [, erste] = antworten[0];
+      for (const [id, a] of antworten) {
+        assertEq(`${a.status}|${a.typ}|${a.body}`, `${erste.status}|${erste.typ}|${erste.body}`,
+          `Antwort für ${id} Zeichen für Zeichen gleich`);
+      }
+    });
+
+    await check('1266: fremder Schlüssel → an allen Häusern dieselbe Absage', async () => {
+      // Ein Fremder mit eigenem, ECHTEM Schlüssel: er kommt an der Unterschrift
+      // vorbei und scheitert erst an der Gründerschaft. Ein Haus mit
+      // Gründungs-Stufe, eines mit Freigabe, ein 18er-Haus und eine erfundene
+      // Kennung müssen dabei ununterscheidbar sein — sonst wäre „gibt es dieses
+      // Haus" die nächste Auskunft.
+      const antworten = [];
+      for (const id of [YOUNG_SPACE, APPROVED_SPACE, UNAPPROVED_SPACE, ERFUNDENES_HAUS]) {
+        antworten.push([id, await fskStatus(id, adultViewer)]);
+      }
+      for (const [id, a] of antworten) {
+        assertEq(a.status, 403, `status für ${id}`);
+        assertEq(a.json?.error, 'not_space_founder', `error für ${id}`);
+      }
+      const [, erste] = antworten[0];
+      for (const [id, a] of antworten) {
+        assertEq(`${a.status}|${a.typ}|${a.body}`, `${erste.status}|${erste.typ}|${erste.body}`,
+          `Antwort für ${id} Zeichen für Zeichen gleich`);
+      }
+    });
+
+    await check('1266: der echte Gründer liest den Stand seines Hauses weiter', async () => {
+      const jung = await fskStatus(YOUNG_SPACE, youngFounder);
+      assertEq(jung.status, 200, 'YOUNG_SPACE status');
+      assertLevels(jung.json.fsk_stufen, [12], 'Gründungs-Stufe');
+      assertEq(jung.json.approved, false, 'keine Hand-Freigabe');
+      const frei = await fskStatus(APPROVED_SPACE, approvedFounder);
+      assertEq(frei.status, 200, 'APPROVED_SPACE status');
+      assertEq(frei.json.approved, true, 'Hand-Freigabe');
+      assertLevels(frei.json.fsk_stufen, [6, 12, 16, 18], 'freigegebene Menge');
+    });
+
+    await check('1266: die Unterschrift trägt über GENAU dieser Haus-Kennung', async () => {
+      // Ohne die Haus-Kennung im unterschriebenen String wäre eine einzige
+      // Unterschrift des Gründers der Generalschlüssel für jedes Haus — und die
+      // Prüfung darüber, dass „der Gründer liest" oben, bewiese nichts.
+      const fremd = await fskStatus(GAP_SPACE, youngFounder, {
+        canonical: `fsk-status|${YOUNG_SPACE}|${youngFounder.deviceId}|${Date.now()}`,
+      });
+      assertEq(fremd.status, 401, 'status');
+      assertEq(fremd.json?.error, 'invalid_signature', 'error');
+      // Und die Gegenprobe zur Gegenprobe: über der RICHTIGEN Kennung trägt
+      // dieselbe Mechanik (sonst wäre oben jede Unterschrift rot).
+      const eigen = await fskStatus(YOUNG_SPACE, youngFounder);
+      assertEq(eigen.status, 200, 'über der eigenen Kennung trägt sie');
+    });
+
+    await check('1266: verbogene Unterschrift und alter Zeitstempel fallen ab', async () => {
+      const kaputt = await fskStatus(YOUNG_SPACE, youngFounder, { sig: 'AAAA' });
+      assertEq(kaputt.status, 401, 'kaputte Unterschrift → status');
+      assertEq(kaputt.json?.error, 'invalid_signature', 'kaputte Unterschrift → error');
+      const alt = await fskStatus(YOUNG_SPACE, youngFounder, { ts: Date.now() - 10 * 60 * 1000 });
+      assertEq(alt.status, 401, 'alter Stempel → status');
+      assertEq(alt.json?.error, 'timestamp_skew', 'alter Stempel → error');
+      // Fremde Kennung unter dem eigenen Schlüssel: die Unterschrift liegt über
+      // der fremden Kennung, gehört aber nicht zu ihr.
+      const geliehen = await fskStatus(YOUNG_SPACE, youngFounder, { gruenderId: gapFounder.deviceId });
+      assertEq(geliehen.status, 401, 'fremde Kennung → status');
+      assertEq(geliehen.json?.error, 'invalid_signature', 'fremde Kennung → error');
+    });
+
+    // ── Der Grund, warum der Endpunkt offen stand — und warum er trägt ───────
+    //
+    // Er ist der ZWEITE Weg zur Stufen-Menge des Hauses. Der erste, der
+    // Gründer-Anker (`POST /spaces/:id/subscription`), verlangt `space:create`
+    // (12) und weist einen zu jungen Gründer ab; dann trägt dieser hier. Ein
+    // Nachweis, der eine Konto-Stufe verlangte, nähme genau der Gruppe den Weg,
+    // für die der Endpunkt offen war. Darum prüft er Schlüsselbesitz und
+    // Herkunft des Hauses, nie ein Alter.
+    //
+    // Gemessen wird das PAAR: der Anker muss abweisen UND dieser Endpunkt muss
+    // antworten. Ein grünes Status-Ergebnis allein sagte nichts — es könnte
+    // schlicht heißen, dass die Stufe gar nicht gesunken ist.
+    //
+    // Gesenkt wird direkt in `user_auth.fsk_stufe` — dieselbe Spalte, die
+    // `POST /guardian-setting` schreibt. Den WEG dorthin prüft dieser Lauf
+    // ausdrücklich nicht; er prüft, was der Server bei gesenkter Stufe TUT.
+    // (Über die Endpunkte ist der Zustand nicht herstellbar: `space:create`
+    // steht VOR dem Schreiben der Anker-Zeile, ein Haus unter einem zu jungen
+    // Gründer entsteht also gar nicht erst.)
+    await check('1266: der Nachweis fragt nicht nach der Konto-Stufe', async () => {
+      const rohDb = new Database(TEST_DB);
+      try {
+        rohDb.prepare('UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ?').run(youngFounder.deviceId);
+      } finally {
+        rohDb.close();
+      }
+      const ankerJetzt = await anchor(youngFounder, YOUNG_SPACE);
+      assertEq(ankerJetzt.status, 403, 'der Anker weist den Gründer jetzt ab');
+      assertEq(ankerJetzt.json?.error, 'fsk_zu_niedrig', 'und zwar an der Konto-Stufe');
+      assertEq(ankerJetzt.json?.feature, 'space:create', 'am Merkmal space:create');
+      const statusJetzt = await fskStatus(YOUNG_SPACE, youngFounder);
+      assertEq(statusJetzt.status, 200, 'der Status-Endpunkt trägt weiter');
+      assertLevels(statusJetzt.json.fsk_stufen, [12], 'und liefert die Menge des Hauses');
+    });
+
+    await check('1266: der Nachweis steht VOR jedem Nachschlagen des Hauses', async () => {
+      // Quell-Prüfung, weil die Ursache von außen nicht verlässlich messbar ist:
+      // dass die vier Absagen oben auch in der ZEIT gleich aussehen, liegt daran,
+      // dass vor dem Nachweis nichts nachgeschlagen wird. Eine Uhr auf einer
+      // belegten Bau-Maschine misst das nicht (die Streuung ist größer als der
+      // Unterschied, den sie zeigen soll) — die Reihenfolge im Quelltext schon.
+      const quelle = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
+      const ab = quelle.indexOf('const fskStatusMatch =');
+      assertTrue(ab > 0, 'Handler gefunden');
+      const rest = quelle.slice(ab);
+      const bis = rest.indexOf('\n  // ── ');
+      const block = rest.slice(0, bis > 0 ? bis : rest.length);
+      const sigPruefung = block.indexOf('verifyIdentityOwnership(');
+      const gruenderPruefung = block.indexOf('isSpaceFounderActor(');
+      const menge = block.indexOf('spaceBaseFskLevels(');
+      const abfrage = block.indexOf('db.exec(');
+      assertTrue(sigPruefung > 0, 'Unterschrift wird geprüft');
+      assertTrue(gruenderPruefung > sigPruefung, 'Gründerschaft nach der Unterschrift');
+      assertTrue(menge > gruenderPruefung, 'spaceBaseFskLevels erst nach dem Nachweis');
+      assertTrue(abfrage > gruenderPruefung, 'kein db.exec vor dem Nachweis');
+      // Und der Riegel gegen den Rückbau, vor dem das Deckblatt warnt: hängt
+      // hier je ein Alters-Gate davor, verliert der minderjährige Gründer genau
+      // den Weg, für den dieser Endpunkt gebaut ist.
+      assertTrue(!block.includes('denyIfFskTooLow'), 'keine Konto-Stufe am Status-Endpunkt');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

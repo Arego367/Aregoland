@@ -173,8 +173,36 @@ async function giveAnchor(who, newFounderId) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-async function fskStatus(spaceId = SPACE_ID) {
-  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}`);
+/** Gründer-Anker: der eine Aufruf, den jedes eigene Haus geht. */
+async function anchorSpace(who, spaceId) {
+  const timestamp = Date.now();
+  const canonical = `space-sub-init|${spaceId}|${who.deviceId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      gruender_id: who.deviceId, signature, timestamp,
+      gruender_public_key_jwk: who.publicKeyJwk,
+    }),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+/**
+ * 1266: `GET /fsk/status/:id` ist gründer-signiert — er antwortete bis dahin
+ * jedem, und eine Gründungs-Stufe entsteht nur für Minderjährige (**R4**). Ein
+ * GET trägt keinen Body, die vier Teile reisen darum als Query-Parameter.
+ * `wer` ist der jeweils AKTUELLE Gründer: nach dem Anker-Schwenk ist das der
+ * Erbe, nicht mehr der ursprüngliche Gründer.
+ */
+async function fskStatus(spaceId = SPACE_ID, wer = founder) {
+  const ts = Date.now();
+  const sig = await signCanonical(wer.privateKey, `fsk-status|${spaceId}|${wer.deviceId}|${ts}`);
+  const params = new URLSearchParams({
+    gruender_id: wer.deviceId, sig, ts: String(ts),
+    pubkey: JSON.stringify(wer.publicKeyJwk),
+  });
+  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`);
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
@@ -299,7 +327,14 @@ async function run() {
     // bleibt, den eine spätere Umstellung still kippt.
     for (const gemein of ['constructor', '__proto__', 'toString']) {
       await check(`Prototyp-Name „${gemein}" ist keine Freigabe`, async () => {
-        const { json } = await fskStatus(gemein);
+        // 1266: Der Status-Endpunkt antwortet nur dem Gründer — also bekommt
+        // dieses „Haus" erst einen. Die Frage bleibt danach wortgleich dieselbe:
+        // fällt `FSK_APPROVALS['constructor']` als Freigabe durch, oder rechnet
+        // der Schutz-Boden mit einer geerbten Funktion statt mit einer Stufe
+        // weiter? Ohne den Anker liefe die Prüfung ins 403 und wäre blind.
+        assertEq((await anchorSpace(founder, gemein)).status, 200, 'Anker steht');
+        const { status, json } = await fskStatus(gemein);
+        assertEq(status, 200, 'status');
         assertEq(json.approved, false, 'approved');
         assertEq(json.fsk_stufe, 18, 'fsk_stufe');
       });
@@ -320,7 +355,10 @@ async function run() {
     });
 
     await check('nachher: Status → nicht freigegeben, FSK 18, widerrufen', async () => {
-      const { json } = await fskStatus();
+      // Seit 1266 liest den Stand der GRÜNDER — und der ist nach dem Schwenk
+      // der Erbe. Der alte Gründer bekäme hier `403 not_space_founder`, was für
+      // sich schon eine Zusicherung ist: der Anker-Schwenk trägt auch hier.
+      const { json } = await fskStatus(SPACE_ID, heir);
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');
       assertEq(json.revoked, true, 'revoked');
@@ -406,7 +444,7 @@ async function run() {
     await startServer({ [SPACE_ID]: 12 });
 
     await check('Neustart mit unveränderter Hand-Liste: Widerruf hält', async () => {
-      const { json } = await fskStatus();
+      const { json } = await fskStatus(SPACE_ID, heir);
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');
       assertEq(json.revoked, true, 'revoked');
@@ -427,7 +465,7 @@ async function run() {
     await startServer({});
 
     await check('Eintrag aus der Hand-Liste: Zeile weg, kein Widerruf-Rest', async () => {
-      const { json } = await fskStatus();
+      const { json } = await fskStatus(SPACE_ID, heir);
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');
       assertEq(json.revoked, false, 'revoked');

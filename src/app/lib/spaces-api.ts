@@ -1786,11 +1786,14 @@ export interface SpaceSubscriptionState {
   // altern kann. Fehlt das Feld (Alt-Server), gilt der bisherige Stand.
   fsk_approved?: boolean;
   // 1156: Was der Gründer für dieses Haus BEANTRAGEN darf — die Gründungs-Stufe
-  // des Hauses als Obergrenze, vereinigt mit dem, was das Haus schon trägt. Sie
-  // reist hier und NICHT am offenen `GET /fsk/status/:id`: der steht ohne
-  // Nachweis offen, und bei einem Haus mit Freigabe verriete eine Obergrenze
-  // daneben die verdeckte Gründungs-Stufe („der Gründer war zwölf") an jeden,
-  // der die Haus-ID kennt (R4). Dieser Aufruf ist gründer-signiert.
+  // des Hauses als Obergrenze, vereinigt mit dem, was das Haus schon trägt.
+  //
+  // 1266: Sie reist weiter hier und NICHT an `GET /fsk/status/:id`, aber aus
+  // einem anderen Grund als damals. Der alte Grund war, dass jener Endpunkt ohne
+  // Nachweis offen stand und eine Obergrenze dort die verdeckte Gründungs-Stufe
+  // freigestellt hätte („der Gründer war zwölf", R4). Das ist erledigt: er
+  // verlangt jetzt denselben Gründer-Nachweis. Geblieben ist der schlichte
+  // Grund — dies ist die eine Antwort, aus der das Antrags-Formular sie liest.
   fsk_requestable?: FskLevel[];
 }
 
@@ -2014,11 +2017,34 @@ export interface FskApprovalStatus {
  * können und nicht vor einem Haus stehen, das ohne Grund auf FSK 18 gesprungen
  * ist. `null` bei Netz-/Serverfehler (der Aufrufer zeigt dann nichts an, statt
  * etwas Falsches zu behaupten).
+ *
+ * **1266: gründer-signiert.** Der Endpunkt stand bis dahin jedem offen, und was
+ * er herausgab, war eine Alters-Auskunft über einen Dritten: eine Gründungs-Stufe
+ * entsteht nur für Minderjährige, und `approved` sagt daneben, ob die Menge aus
+ * einer Hand-Freigabe kommt oder eben von dort (**R4**). Da ein GET keinen Body
+ * trägt, reisen `gruender_id`, `sig`, `ts` und der Public-Key als
+ * Query-Parameter — dieselbe Bauart wie `fetchCaldavToken`. Unterschrieben wird
+ * `fsk-status|<space_id>|<gruender_id>|<ts>`; der Server prüft
+ * Schlüsselbesitz **und** dass diese Kennung dieses Haus gegründet hat.
+ *
+ * Wer nicht der Gründer ist, bekommt `null` — genau wie bei einem Netzfehler.
+ * Das ist gewollt: es gibt hier nichts anzuzeigen, was er wissen dürfte.
  */
-export async function fetchFskStatus(spaceId: string): Promise<FskApprovalStatus | null> {
-  if (!spaceId) return null;
+export async function fetchFskStatus(
+  spaceId: string, gruenderId: string, auth: SpaceOwnerAuth,
+): Promise<FskApprovalStatus | null> {
+  if (!spaceId || !gruenderId) return null;
   try {
-    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}`);
+    const ts = Date.now();
+    const canonical = `fsk-status|${spaceId}|${gruenderId}|${ts}`;
+    const sig = await signData(auth.signingKey, canonical);
+    const params = new URLSearchParams({
+      gruender_id: gruenderId,
+      sig,
+      ts: String(ts),
+      pubkey: JSON.stringify(auth.publicKeyJwk),
+    });
+    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || typeof data !== 'object') return null;
