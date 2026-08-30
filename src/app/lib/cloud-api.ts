@@ -1290,7 +1290,10 @@ function userCloudVersionStorageKey(owner: string, fileId: string, versionId: st
 // Provider-Kette/Geheimnisse liegen am TOP-Ordner (der Server löst die Kette über
 // die Eltern-Hierarchie auf). Client-seitig denselben Weg über den lokalen
 // Ordner-Index gehen, damit auch Uploads in Unterordner direkt-seedbar sind.
-function topFolderIdLocal(folderId: string): string {
+//
+// 1257x: exportiert, damit der Smoke-Test die ECHTE Funktion fahren kann statt
+// einer Kopie im Testfile. Kein Aufrufer ausserhalb dieses Moduls.
+export function topFolderIdLocal(folderId: string): string {
   const first = readRecord<CloudIndexFolderRecord>('folder', folderId);
   if (!first) return folderId;
   let current: CloudIndexFolderRecord = first;
@@ -1384,7 +1387,9 @@ function buildFolderDirectAdapterByProvider(folderId: string, provider: string):
 // — nur direkt-fähige Positionen mit auflösbarem Adapter. Liefert null, wenn der
 // Ordner keinen client-seitigen Weg hat (onedrive/unkonfiguriert/Geheimnis fehlt)
 // → der Aufrufer nimmt den Server-Weg, bis A6b den Proxy löscht.
-function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResponse | null {
+// 1257x: exportiert, damit der Smoke-Test die ECHTE Funktion fahren kann statt
+// einer Kopie im Testfile. Kein Aufrufer ausserhalb dieses Moduls.
+export function seedFolderUploadLocally(owner: string, folderId: string): UploadUrlResponse | null {
   const topId = topFolderIdLocal(folderId);
   const prefix = `${topId}:`;
   const usable = readRecords<CloudIndexProviderAccountRecord>('providerAccountRef')

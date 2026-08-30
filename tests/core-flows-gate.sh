@@ -3601,6 +3601,31 @@ SMOKE_TESTS=(
   # rot; Wallet-Geheimnis wird gar nicht abgelegt -> rot; es kommt leer zurueck
   # -> rot.
   tests/cloud-wallet-accounts.smoke.mjs
+  # NUTZER-WOLKE, CLIENT-SEITIGES SEEDING (524 A6b-pre) — beim Hochladen baut der
+  # Client den Schreibweg SELBST aus dem lokalen Ordner-Index, statt ihn beim
+  # Server zu holen. Der tragende Riegel ist die Doppel-Bedingung: eine Position
+  # wird nur dann Kandidat, wenn ihr Anbieter direkt-faehig ist UND sich ein
+  # Adapter wirklich aufloesen laesst. Faellt die zweite Haelfte, gilt eine
+  # Position mit noch nicht angekommenem Geheimnis als gangbar — der Client
+  # schriebe ins Leere, statt sauber auf den Server-Weg zurueckzufallen. Dazu:
+  # der storage_key folgt dem Server-Muster und ist fuer ALLE Kandidaten
+  # derselbe (eine Datei an mehreren Orten, nicht mehrere Dateien), und ein
+  # Unterordner erbt die Kette vom Top-Ordner.
+  # ACHTUNG beim Erweitern: Der Zyklus-Fall im Ordner-Baum laeuft gegen ein
+  # LESE-BUDGET im Testfile. Ohne den `seen`-Schutz im Modul haengt die Schleife
+  # endlos — gemessen: der Test lief in den Gate-Timeout statt rot zu werden, und
+  # ein Haenger meldet sich hier als „nicht widerlegt, einfach neu anstossen".
+  # Genau das tarnt einen echten Rueckfall als Flackern. Mit Budget: 1 rot.
+  # Seit 1257x faehrt der Test das ECHTE Modul; vorher baute er Diskriminator,
+  # Top-Ordner-Suche und Kandidaten-Auswahl im Testfile nach und lief in KEINEM
+  # Workflow. `topFolderIdLocal`/`seedFolderUploadLocally` sind dafuer exportiert
+  # worden (kein Aufrufer ausserhalb von cloud-api.ts).
+  # Gegenproben vor dem Eintragen, je gegen den heilen Stand (3 Laeufe gruen) und
+  # gegen den Mutanten: Adapter-Pruefung raus -> 1 rot; Direkt-Faehigkeit raus ->
+  # 2 rot; onedrive gilt als direkt-faehig -> 2 rot; Top-Ordner-Aufstieg raus ->
+  # 4 rot; storage_key-Muster veraendert -> 1 rot; Zyklus-Schutz raus -> 1 rot.
+  # Laufzeit ~3 s.
+  tests/cloud-user-index-seed.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
   # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei
