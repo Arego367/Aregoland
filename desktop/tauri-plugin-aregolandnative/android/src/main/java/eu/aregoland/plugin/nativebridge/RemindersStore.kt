@@ -53,7 +53,8 @@ object RemindersStore {
      * und hat beim echten 10:01-Signal nichts mehr zu zeigen, also wieder die
      * nackte „Erinnerung".
      */
-    private const val SLACK_AHEAD_MS = 2 * 60_000L
+    // 1257au: Der Wert steht jetzt in [ReminderDueLogic] — dort wird mit ihm
+    // gerechnet, und zwei Kopien einer Zahl laufen irgendwann auseinander.
 
     /**
      * Ein fälliger Eintrag. `target` ist das fertige Sprung-Ziel als JSON — die
@@ -91,7 +92,8 @@ object RemindersStore {
      *
      * @param allowSlack Rückfall für den WECKSIGNAL-Weg: Passt nichts exakt,
      *   hat der Push aber gemeldet, dass etwas fällig ist, wird der EINE
-     *   nächstliegende Eintrag innerhalb der [SLACK_AHEAD_MS]-Spanne genommen
+     *   nächstliegende Eintrag innerhalb der Toleranz-Spanne genommen
+     *   ([ReminderDueLogic.SLACK_AHEAD_MS])
      *   (Uhr-Versatz Server/Gerät). Nur der nächste — nicht die ganze Spanne,
      *   sonst zöge es spätere Erinnerungen vor. Beim EIGENEN Wecker ist das
      *   falsch: Der läuft nach derselben Uhr, mit der hier verglichen wird, also
@@ -100,35 +102,44 @@ object RemindersStore {
      */
     @JvmOverloads
     fun due(ctx: Context, now: Long, allowSlack: Boolean = true): List<Due> {
+        val entries = readEntries(ctx, "due") ?: return emptyList()
+        val firedUntil = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_FIRED_UNTIL, 0L)
+        return ReminderDueLogic.due(entries, firedUntil, now, allowSlack)
+            .map { Due(it.id, it.title, it.body, it.target, it.fireAt) }
+    }
+
+    /**
+     * Den gespiegelten Plan aus dem Speicher holen und auseinandernehmen —
+     * mehr nicht. `null` heisst „nichts da oder kaputt"; beide Aufrufer machen
+     * daraus ihr eigenes Nichts (leere Liste bzw. `null`), wie zuvor.
+     *
+     * 1257au: Gesiebt wird hier NICHT. Welcher Eintrag zählt, entscheidet
+     * [ReminderDueLogic] — dort ist es prüfbar, hier waere es das nicht.
+     */
+    private fun readEntries(ctx: Context, wofuer: String): List<ReminderDueLogic.Entry>? {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
-        val firedUntil = prefs.getLong(KEY_FIRED_UNTIL, 0L)
-        val pending = ArrayList<Due>()
-        try {
+        val raw = prefs.getString(KEY_ENTRIES, null) ?: return null
+        return try {
             val arr = JSONArray(raw)
+            val out = ArrayList<ReminderDueLogic.Entry>(arr.length())
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val fireAt = o.optLong("fireAt", 0L)
-                if (fireAt <= 0L) continue
-                if (fireAt <= firedUntil) continue
-                if (fireAt > now + SLACK_AHEAD_MS) continue
-                val id = o.optString("id", "")
-                if (id.isEmpty()) continue
-                val title = o.optString("title", "")
-                val body = o.optString("body", "").takeIf { it.isNotEmpty() }
-                val target = o.optString("target", "").takeIf { it.isNotEmpty() }
-                pending.add(Due(id, title, body, target, fireAt))
+                out.add(
+                    ReminderDueLogic.Entry(
+                        id = o.optString("id", ""),
+                        title = o.optString("title", ""),
+                        body = o.optString("body", "").takeIf { it.isNotEmpty() },
+                        target = o.optString("target", "").takeIf { it.isNotEmpty() },
+                        fireAt = o.optLong("fireAt", 0L),
+                    )
+                )
             }
+            out
         } catch (t: Throwable) {
-            Log.w(TAG, "due failed", t)
-            return emptyList()
+            Log.w(TAG, "$wofuer failed", t)
+            null
         }
-        pending.sortBy { it.fireAt }
-        val ready = pending.filter { it.fireAt <= now }
-        if (ready.isNotEmpty()) return ready
-        if (!allowSlack) return emptyList()
-        // Nichts exakt fällig → der nächste Kandidat in der Toleranz (oder nichts).
-        return pending.take(1)
     }
 
     /**
@@ -141,28 +152,10 @@ object RemindersStore {
      * unzuverlässiger als eine Kette, bei der jeder Wecker den nächsten setzt.
      */
     fun nextPending(ctx: Context): Long? {
-        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_ENTRIES, null) ?: return null
-        val firedUntil = prefs.getLong(KEY_FIRED_UNTIL, 0L)
-        var next: Long? = null
-        try {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val fireAt = o.optLong("fireAt", 0L)
-                if (fireAt <= 0L) continue
-                if (fireAt <= firedUntil) continue
-                if (o.optString("id", "").isEmpty()) continue
-                val cur = next
-                if (cur == null || fireAt < cur) next = fireAt
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "nextPending failed", t)
-            return null
-        }
-        // Vergangenes bleibt absichtlich Kandidat: Eine verpasste Erinnerung
-        // (Gerät war aus) wird beim nächsten Stellen sofort nachgeholt.
-        return next
+        val entries = readEntries(ctx, "nextPending") ?: return null
+        val firedUntil = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_FIRED_UNTIL, 0L)
+        return ReminderDueLogic.nextPending(entries, firedUntil)
     }
 
     /**

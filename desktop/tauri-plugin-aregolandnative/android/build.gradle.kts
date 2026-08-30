@@ -45,7 +45,43 @@ android {
     }
 }
 
+// 1257au: Der Pruefer der Faellig-Rechnung (`ReminderDueLogicCheck` im
+// `test`-Quellsatz) — OHNE Test-Rahmenwerk. JUnit gibt es im Baum nirgends, auch
+// nicht im Gradle-Speicher des Bau-Servers; es aufzunehmen waere eine neue
+// Fremd-Abhaengigkeit (P2) und ein Nachladen aus dem Netz mitten im Release-Bau.
+// Ein `main` mit Kotlin-Bordmitteln reicht: es geht mit Rueckgabewert != 0
+// heraus, und `JavaExec` macht daraus einen roten Bau.
+//
+// `test`-Quellsatz, damit der Pruefer NICHT in die ausgelieferte AAR wandert.
+// Gefahren wird gegen die DEBUG-Variante — sie ist unminifiziert und schneller
+// da; geprueft wird reine Rechnerei, die in beiden Varianten dieselbe ist.
+//
+// Der Klassenpfad ist ABSICHTLICH schmal: die eigenen uebersetzten Klassen plus
+// kotlin-stdlib, sonst nichts. Die Android-Konfigurationen des Moduls gehoeren
+// NICHT dazu — als reine Dateiliste aufgeloest werden sie mehrdeutig (Gradle
+// kann fuer `:tauri-android` keine Variante waehlen und bricht ab). Gebraucht
+// werden sie auch nicht: `ReminderDueLogic` ist reines Kotlin und laedt zur
+// Laufzeit keine einzige Android-Klasse. Genau deshalb ist die Rechnung
+// ueberhaupt pruefbar.
+val pruefLaufKlassenpfad: Configuration by configurations.creating
+val pruefeFaelligRechnung by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Faellig-Rechnung der Erinnerungen gegen den echten ReminderDueLogic pruefen."
+    dependsOn("compileDebugUnitTestKotlin")
+    mainClass.set("eu.aregoland.plugin.nativebridge.ReminderDueLogicCheck")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+        pruefLaufKlassenpfad,
+    )
+}
+
 dependencies {
+    // Nur fuer den Pruef-Lauf oben — kotlin-stdlib liegt ohnehin schon im Baum
+    // (das Kotlin-Plugin bringt sie mit), das hier holt sie nur als schlichte
+    // Datei-Liste heran. KEINE neue Fremd-Abhaengigkeit.
+    pruefLaufKlassenpfad(kotlin("stdlib"))
+
     implementation("androidx.core:core-ktx:1.13.1")
     // Lifecycle-Zustand der Activity lesen (isAppVisible-Initialisierung, 739):
     // Teil der AndroidX-Plattform wie androidx.core — keine Wahl-Abhängigkeit.

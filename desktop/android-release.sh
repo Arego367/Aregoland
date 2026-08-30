@@ -724,6 +724,29 @@ if [[ "${build_aab}" == true ]]; then
   android_build aab
 fi
 
+# Schritt 5b — die Faellig-Rechnung der Erinnerungen pruefen (1257au).
+#
+# WARUM HIER und nicht frueher: Das Gradle-Modul des Plugins haengt erst dann im
+# Projekt, wenn der Rust-Bau `tauri.settings.gradle` geschrieben hat — `cargo
+# tauri android init` allein tut das NICHT (nachgemessen). Vor dem Bau gibt es
+# das Modul also gar nicht; hier gibt es es, und der Pruefer laeuft, BEVOR
+# irgendetwas veroeffentlicht oder in die Play-Console geladen wird.
+#
+# WARUM UEBERHAUPT im Release-Bau und nicht im Deploy-Gate: Dieser Code erreicht
+# einen Menschen ausschliesslich ueber den Release-Bau — hier sitzt die Grenze,
+# die er wirklich ueberquert. Im Gate haetten Gradle und Kotlin nur als
+# Bau-Abfall in `~/.gradle/caches` zur Verfuegung gestanden; ein Pruefer, der
+# mit dem naechsten Aufraeumen still verschwindet, sieht weiter gruen aus und
+# faehrt nichts mehr (S7).
+#
+# Geprueft wird `ReminderDueLogic` — reine Rechnerei ohne Android, darum ohne
+# Geraet und ohne Test-Rahmenwerk pruefbar (kein JUnit, keine neue
+# Fremd-Abhaengigkeit, P2). Der Pruefer geht mit != 0 heraus, `set -e` macht
+# daraus einen roten Bau: KEIN `|| true`.
+log "Faellig-Rechnung der Erinnerungen pruefen (Gradle, ohne Geraet)…"
+( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung ) \
+  || fail "Pruefung der Faellig-Rechnung fehlgeschlagen — die Erinnerungen wuerden zur falschen Zeit (oder gar nicht) klingeln. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
 # Schritt 6 — Artefakte einsammeln. Universal-Bündel bevorzugt (ein File, läuft
 # auf jedem Gerät — ideal zum Sideload-Testen).
 # Absolut, nicht relativ zu ${TAURI_DIR}: Schritt 7 wechselt beim Neu-Anlegen

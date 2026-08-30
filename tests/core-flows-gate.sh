@@ -721,13 +721,19 @@ SMOKE_TESTS=(
   #        rot; apply_autostart aus dem Start entfernt -> „Autostart wird beim
   #        Start nachgezogen" rot.
   tests/desktop-background-parity.smoke.mjs
-  # ERINNERUNGEN, FAELLIG-LOGIK (5.7): dasselbe Thema von der Geraete-Seite —
-  #        Modell der Kotlin-Logik (RemindersStore/ReminderAlarms), die ohne
-  #        Android-SDK nirgends laeuft und deren Fehler sonst erst am fertigen
-  #        Handy auffielen. Deckt die Faelle ab, die zweimal echte Fehler waren:
-  #        zwei dicht aufeinanderfolgende Erinnerungen (nichts vorziehen),
-  #        Uhr-Versatz, erneut gespiegelte Vergangenheit, die Wecker-Kette.
-  tests/reminder-due-logic.smoke.mjs
+  # ERINNERUNGEN, FAELLIG-LOGIK (5.7) — HIER RAUS, mit Absicht (1257au).
+  #        Hier stand `tests/reminder-due-logic.smoke.mjs`. Der Test hat die
+  #        Kotlin-Rechnung NACHGEBAUT und damit nur seine eigene Kopie geprueft:
+  #        keine Aenderung an `RemindersStore.kt` konnte ihn rot machen. Im Gate
+  #        sah er trotzdem wie Deckung aus — schlimmer als kein Test (S7).
+  #        Den ECHTEN Pruefer gibt es jetzt, und er laeuft dort, wo dieser Code
+  #        einen Menschen erreicht: im Release-Bau. `desktop/android-release.sh`
+  #        Schritt 5b ruft `./gradlew :tauri-plugin-aregolandnative:pruefeFaellig\
+  #        Rechnung` gegen das echte `ReminderDueLogic` (16 Pruefungen; Gegenproben
+  #        siehe dort). Ins Gate kann er nicht: Gradle und Kotlin lagen hier nur
+  #        als Bau-Abfall in ~/.gradle/caches, und ein Pruefer, der mit dem
+  #        naechsten Aufraeumen verschwindet, waere derselbe Fehler eine Ebene
+  #        hoeher.
   # HILFE-VERWEIS (0 App Modul.md 0.1.34): loest die dauersichtbaren Erklaer-Boxen
   #        ab — die Erklaerung steht nur noch in der Anleitung, die Seite zeigt
   #        bloss hin. Damit haengt jede Erklaerung an einem Ziel, das leise
