@@ -2327,22 +2327,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       });
     });
 
-    manager.onRoomTaskUpsert((_roomId, msg) => {
-      handleRoomTaskUpsert(msg);
+    // 1262: Der Absender kommt aus der Pair-Room-ID, nicht aus dem Paket — nur
+    // so ist er belegt (Begruendung bei `acceptedForSpace`). Ohne eigene
+    // Identitaet gibt es keinen Peer zu bestimmen; dann lehnt der Empfang ab.
+    const roomTaskSender = (roomId: string): string | null =>
+      getPeerIdFromRoomId(roomId, loadIdentity()?.deviceId);
+
+    manager.onRoomTaskUpsert((roomId, msg) => {
+      handleRoomTaskUpsert(msg, roomTaskSender(roomId));
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
       }));
     });
 
-    manager.onRoomTaskRemove((_roomId, msg) => {
-      handleRoomTaskRemove(msg);
+    manager.onRoomTaskRemove((roomId, msg) => {
+      handleRoomTaskRemove(msg, roomTaskSender(roomId));
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
       }));
     });
 
-    manager.onRoomTaskComment((_roomId, msg) => {
-      handleRoomTaskComment(msg);
+    manager.onRoomTaskComment((roomId, msg) => {
+      handleRoomTaskComment(msg, roomTaskSender(roomId));
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
       }));

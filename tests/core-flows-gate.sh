@@ -1207,6 +1207,60 @@ SMOKE_TESTS=(
   # `data.channelId` umgestellt -> die zwei Quelltext-Checks rot. Ohne Browser ->
   # Millisekunden, deterministisch.
   tests/space-chat-channel-binding.smoke.mjs
+  # WER RAUS IST, SCHREIBT NICHT MEHR HINEIN (1262). Ein Rauswurf lief nur P2P:
+  # der EHRLICHE Client des Entfernten hoerte danach von selbst auf, weil das Haus
+  # bei ihm weggeraeumt wurde (1197) — ein umgebauter nicht. Genau das ist der
+  # Unterschied zwischen einem Schalter und einem Riegel (S12), und Hausrecht, das
+  # nur fuer die Ehrlichen gilt, ist keins (P11). Bei den Verbliebenen fragte
+  # niemand nach: im Kanal-Empfang stand das Schreibrecht auf einer
+  # Mitglieder-Liste, die beim OEFFNEN des Kanals eingefroren wurde und sich nicht
+  # auffrischt; bei den Raum-Aufgaben prueft `acceptedForSpace`, ob ICH Mitglied
+  # bin, nie ob der ABSENDER es ist; und den Sender-Schluessel des Entfernten
+  # behielten alle (der eigene wurde laengst rotiert, die Gegenrichtung fehlte —
+  # `dropReceivedSenderKeysOf` gab es, aufgerufen hat sie niemand).
+  #
+  # WARUM INS GATE: Der Riegel ist unsichtbar, wenn er haelt. Faellt er weg, sieht
+  # der Kanal genauso aus wie vorher — nur schreibt jemand mit, der nicht mehr
+  # dazugehoert, und das faellt erst auf, wenn es jemandem auffaellt. Die
+  # Mitglieds-Frage steht deshalb an EINER Stelle (`space-member-gate.ts`), durch
+  # die alle Wege muessen; dieser Lauf haelt fest, dass sie dort noch steht und
+  # noch stimmt — samt der Wege, die ein Riegel „je Kanal-Art" als erstes vergisst
+  # (Raum-Kanal, Zweitgeraet, Gruender ohne Eintrag in der Mitglieder-Liste).
+  #
+  # Geprueft wird die ECHTE Logik: echter Speicher-Weg, echte AES-GCM-Sender-Keys,
+  # echte Modul-Funktionen. Der Rauswurf im Test aendert NUR den Haus-Stand — kein
+  # Ereignis, kein Aufraeum-Aufruf: genau der Fall, der bisher durchrutschte.
+  #
+  # ZWEI RIEGEL, ZWEI BRUCHARTEN, beide gemessen: der Schluessel-Riegel macht die
+  # verschluesselte Nachricht UNLESBAR, das Empfangs-Gate haelt die
+  # UNVERSCHLUESSELTE auf (die laeuft am Schluessel vorbei — genau die schickt ein
+  # umgebauter Client). Der Beleg, dass der Schluessel WEGGEWORFEN und nicht nur
+  # abgelehnt wird, misst den rohen Speicher, nicht `loadReceivedSenderKey`: sonst
+  # deckt der Lese-Riegel den Ausfall des Annahme-Riegels zu (beim ersten Versuch
+  # genau passiert — der Mutant lief gruen durch).
+  #
+  # VERWEIGERN UND WEGWERFEN SIND ZWEI FRAGEN, und der Lauf misst beide getrennt.
+  # Verweigert wird jedem, der nicht Mitglied ist — auch dem, den dieses Geraet
+  # bloss noch nicht kennt (S10). Weggeworfen wird nur, was ein Entfernungs-
+  # Grabstein BELEGT. Wer auch auf blosses Nicht-Wissen hin wegwirft, verliert den
+  # Schluessel eines gerade erst beigetretenen Mitglieds dauerhaft (nachgereicht
+  # wuerde er erst beim naechsten Kanal-Oeffnen des Absenders) — darum steht der
+  # Wettlauf als eigener Fall im Lauf, mit beiden Mutanten dagegen.
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 14 Mutanten, jeder
+  # vorher als wirklich angewendet belegt, je 3 Laeufe: Absender-Pruefung bei den
+  # Raum-Aufgaben zurueckgedreht -> 5 rot; Mitglieds-Stufe aus dem Empfangs-Gate
+  # -> 4 rot; Lese-Riegel raus -> 6 rot; Annahme-Riegel raus -> 2 rot; Aufraeumen
+  # zum No-Op -> 2 rot; unbekanntes/unlesbares Haus fail-open -> 13 rot; Gruender
+  # faellt aus dem Verzeichnis -> 4 rot; Raum-Kanaele fehlen im Verzeichnis -> 4
+  # rot; Geschwister-Geraete fehlen -> 1 rot; Zwischenspeicher veraltet nie -> 20
+  # rot; Absender an der P2P-Anbindung nicht uebergeben -> 1 rot; auch `unknown`
+  # wird weggeworfen (uebereifrig) -> 2 rot; `unknown` gilt als Mitglied
+  # (fail-open auf Nicht-Wissen) -> 2 rot; Grabstein-Verzeichnis leer -> 5 rot.
+  # Alle 14 in 3 von 3 Laeufen rot, jedes Mal mit derselben Zahl. Gegen den heilen
+  # Stand 24 von 24 Laeufen gruen, 0 falsch rot. Ohne Browser, ~1 s,
+  # deterministisch: kein Timer, kein Netz, keine Uhr.
+  tests/space-member-gate.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
   # Signier-Geheimnisse des Bau-Servers, `backup-annehmen.sh` nimmt die taegliche
@@ -2262,6 +2316,29 @@ SMOKE_TESTS=(
   # mit Session-Token → 200 und die Liste WIRKT), 413 + Groessen-Log ueber
   # dem 1-MiB-Limit, dazu Publish-Auth, Hash-/Stale-Schutz und das Relay-Gate.
   signaling-server/space-channel-acl.smoke.mjs
+  # HAUS — der Abo-Feed liefert nur, solange das Haus offen im Verzeichnis steht
+  # (1262). Die Verzeichnis-Bedingung wurde nur beim ABONNIEREN geprueft, nie
+  # beim ABHOLEN. Faellt ein Haus aus dem Verzeichnis (ruhende Seite,
+  # Inaktivitaets-Loeschung), bleiben Abo-Token und Termin-Schnappschuss bis zum
+  # naechsten stuendlichen Wartungslauf stehen — und `GET /calendar-feed`
+  # lieferte in diesem Fenster weiter aus, waehrend der ICS-Feed nebenan
+  # dieselbe Bedingung seit jeher prueft und sofort 404 gibt. Derselbe
+  # Datenbestand, zwei verschiedene Antworten; entwertet wird das Token vom
+  # HAUS (es steht nicht mehr im Verzeichnis), nicht vom Server (S11).
+  #
+  # WARUM DIE FAELLE DEN ZUSTAND IN DER DATENBANK SETZEN: sonst stellt ihn nur
+  # ein zeitgesteuerter Wartungslauf her. Ueber `DELETE /spaces/:id`
+  # nachzustellen ginge NICHT — der Abbau raeumt Token und Feed mit weg, die
+  # Antwort waere 403 statt 404, und der Lauf bliebe auch OHNE den Riegel gruen.
+  # Darum belegt jeder der beiden Faelle vorher, dass Token UND Schnappschuss
+  # wirklich noch stehen: „404" darf nicht heissen koennen „ist ohnehin weg".
+  #
+  # Gegenprobe vor dem Eintragen, gemessen: Riegel raus -> Faelle 4 und 5 rot
+  # (200 statt 404), 3 von 3 Laeufen, jedes Mal dieselben zwei; `is_public = 1`
+  # aus dem Feed-SELECT -> Fall 2 rot (der interne Termin kommt mit, der
+  # Bestandsschutz aus 366f). Gegen den heilen Stand 6 von 6 Laeufen gruen, 0
+  # falsch rot. Eigener Server-Prozess auf vergebenem Port, ~2 s.
+  signaling-server/calendar-feed-listing.smoke.mjs
   # PUSH — Web-Push-Fundament /push/wakeup (Server-Subprozess): VAPID-Versand,
   # RFC-8291-Verschluesselung, und die kind-Whitelist BEIDSEITIG — 'revoke'
   # (stiller Rueckzugs-Weckruf) reicht durch, Unbekanntes faellt auf 'message'.

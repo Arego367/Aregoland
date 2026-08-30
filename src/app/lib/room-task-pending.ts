@@ -109,27 +109,56 @@ export function listRoomTaskPendingRooms(): string[] {
 // ── Apply-Helper (Empfänger-Seite) ──────────────────────────────────────────
 
 /**
- * Empfangs-Härtung (205b/Befund 3): nur annehmen, wenn ich selbst Mitglied des
- * angegebenen Raums bin. Verhindert, dass ein 1:1-Kontakt über die Pair-Room
- * gefälschte Raum-Aufgaben/Kommentare für fremde Räume einschleust.
+ * Empfangs-Härtung — ZWEI Fragen, nicht eine.
+ *
+ * 205b/Befund 3 brachte die erste: bin ICH selbst Mitglied des angegebenen
+ * Raums? Sie verhindert, dass ein 1:1-Kontakt über die Pair-Room gefälschte
+ * Raum-Aufgaben/Kommentare für fremde Räume einschleust.
+ *
+ * 1262 bringt die zweite, die die ganze Zeit fehlte: ist der ABSENDER noch
+ * Mitglied? Ohne sie nahm ein verbliebenes Mitglied die Aufgaben-Änderung eines
+ * längst Rausgeworfenen an — der Rauswurf galt nur für den ehrlichen Client,
+ * der von selbst aufhört, weil das Haus bei ihm weg ist. Ein umgebauter hört
+ * nicht auf, und das ist der Unterschied zwischen einem Schalter und einem
+ * Riegel (S12). Es ist dieselbe Frage wie im Kanal-Empfang und wird an
+ * derselben Stelle beantwortet (`space-member-gate.ts`) — zwei Wege, eine Tür.
+ *
+ * DER ABSENDER STEHT NICHT IM PAKET, und das ist Absicht: er käme dann aus dem
+ * Text, den der Absender selbst schreibt, und wäre wertlos. Er kommt aus der
+ * Pair-Room-ID (`deriveRoomId(my, peer)`), über die das Paket transportiert
+ * wurde — die ist aus beiden Geräte-IDs gebildet und trägt die 1:1-Signal-
+ * Sitzung; wer darüber ankommt, hat sich damit ausgewiesen. Fehlt sie
+ * (`null`), wird nicht angenommen: ohne belegbaren Absender gibt es keine
+ * Mitgliedschaft zu prüfen, und Nicht-Wissen ist ein Nein (S10).
  */
-function acceptedForSpace(spaceId: string): boolean {
+function acceptedForSpace(spaceId: string, senderDeviceId: string | null | undefined): boolean {
   const me = loadIdentity();
   if (!me) return false;
-  return isRoomMember(spaceId, me.deviceId);
+  if (!isRoomMember(spaceId, me.deviceId)) return false;
+  if (!senderDeviceId) return false;
+  return isRoomMember(spaceId, senderDeviceId);
 }
 
-export function handleRoomTaskUpsert(msg: RoomTaskUpsertMessage): void {
-  if (!acceptedForSpace(msg.spaceId)) return;
+export function handleRoomTaskUpsert(
+  msg: RoomTaskUpsertMessage,
+  senderDeviceId: string | null | undefined,
+): void {
+  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
   upsertRoomTask(msg.spaceId, msg.task);
 }
 
-export function handleRoomTaskRemove(msg: RoomTaskRemoveMessage): void {
-  if (!acceptedForSpace(msg.spaceId)) return;
+export function handleRoomTaskRemove(
+  msg: RoomTaskRemoveMessage,
+  senderDeviceId: string | null | undefined,
+): void {
+  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
   applyRemoveRoomTask(msg.spaceId, msg.taskId);
 }
 
-export function handleRoomTaskComment(msg: RoomTaskCommentMessage): void {
-  if (!acceptedForSpace(msg.spaceId)) return;
+export function handleRoomTaskComment(
+  msg: RoomTaskCommentMessage,
+  senderDeviceId: string | null | undefined,
+): void {
+  if (!acceptedForSpace(msg.spaceId, senderDeviceId)) return;
   applyReceivedComment(msg.spaceId, msg.comment);
 }

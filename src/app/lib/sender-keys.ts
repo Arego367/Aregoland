@@ -1,4 +1,5 @@
 import { writeLocal } from "@/app/lib/local-store";
+import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 // 1175c: Sender-Keys für Raum-Channel-E2E.
 //
@@ -77,14 +78,79 @@ function writeReceived(map: ReceivedMap): void {
   writeLocal(RECEIVED_KEYS_STORAGE, JSON.stringify(map));
 }
 
+/**
+ * DER RIEGEL (1262): Wer nicht mehr im Haus ist, dessen Nachrichten sind hier
+ * nicht mehr lesbar — nicht „verboten", sondern UNMOEGLICH (S12).
+ *
+ * Diese Funktion ist die eine Stelle, durch die jede Entschluesselung einer
+ * FREMDEN Kanal-Nachricht muss: Chat-Verlauf, Nachlieferung, Datei-Stuecke,
+ * Anruf-Ton. Wer hier keinen Schluessel bekommt, bekommt keinen Klartext — egal
+ * ueber welchen Empfangsweg die Nachricht kam, egal welche Kanal-Art es ist und
+ * egal, was ein umgebauter Client des Absenders behauptet.
+ *
+ * WARUM HIER UND NICHT AM EMPFANGSWEG: Ein Riegel je Empfangsweg ist ein Riegel,
+ * der beim naechsten Empfangsweg fehlt — und beim Kanal-Chat gab es genau das:
+ * eine Rollen-Pruefung auf einem Mitglieder-Stand, der beim Oeffnen des Kanals
+ * eingefroren wurde. Wer rausgeworfen wurde, WAEHREND der Kanal offen war, lief
+ * bis zum naechsten Oeffnen weiter durch. Hier wird bei JEDER Frage frisch
+ * nachgesehen; es gibt kein Fenster.
+ *
+ * VERWEIGERT WIRD IMMER, WEGGEWORFEN NUR MIT BELEG. Unmoeglich wird das
+ * Mitlesen durch das Verweigern — es gibt keinen zweiten Weg an dieses
+ * Schluesselmaterial. Das Wegwerfen ist das Aufraeumen dahinter (R6), und es
+ * haengt am Entfernungs-Grabstein (`removed`), nicht schon am blossen Fehlen im
+ * Roster (`unknown`).
+ *
+ * Der Grund steht ausfuehrlich bei `judgeChannelSender`, kurz: `unknown` heisst
+ * auch „mein Roster ist noch nicht so weit". Ein frisch beigetretenes Mitglied
+ * verteilt seinen Schluessel, sobald ES den Kanal oeffnet, und der Beweis
+ * seiner Zugehoerigkeit reist auf einem anderen Weg. Wer den Schluessel dabei
+ * WEGWIRFT, ist ihn dauerhaft los — nachgereicht wird er erst beim naechsten
+ * Kanal-Oeffnen des Absenders. Aus einem geloesten Wettlauf wuerde ein neuer.
+ *
+ * UNBEKANNTER KANAL BLEIBT UNANGETASTET (`no-space`): Gruppen-Anruf-Schluessel
+ * (`call:group:<id>`) gehoeren zu keinem Haus, und ein Haus, das dieses Geraet
+ * gar nicht hat, kann keine Mitgliedschaft entscheiden.
+ */
 export function loadReceivedSenderKey(
   senderDeviceId: string,
   channelId: string,
 ): ReceivedSenderKey | null {
-  return readReceived()[senderDeviceId]?.[channelId] ?? null;
+  const entry = readReceived()[senderDeviceId]?.[channelId] ?? null;
+  if (!entry) return null;
+  const verdict = judgeChannelSender(channelId, senderDeviceId);
+  if (!channelSenderIsOutsider(verdict)) return entry;
+  if (verdict === "removed") dropReceivedSenderKey(senderDeviceId, channelId);
+  return null;
 }
 
+/** Einen einzelnen empfangenen Schluessel wegwerfen (Absender x Kanal). */
+function dropReceivedSenderKey(senderDeviceId: string, channelId: string): void {
+  const map = readReceived();
+  const byChannel = map[senderDeviceId];
+  if (!byChannel || !(channelId in byChannel)) return;
+  delete byChannel[channelId];
+  if (Object.keys(byChannel).length === 0) delete map[senderDeviceId];
+  writeReceived(map);
+}
+
+/**
+ * 1262: Schon die Annahme weist ab, wenn ein Grabstein die Entfernung BELEGT.
+ * Ein Rausgeworfener kann einen FRISCHEN Sender-Schluessel nachschieben — die
+ * 1:1-Signal-Sitzung zu seinen frueheren Mitgliedern besteht ja weiter, sie ist
+ * eine Kontakt-Sache und keine Haus-Sache; ihn erst abzulegen und beim naechsten
+ * Aufraeumen wieder wegzuwerfen waere umstaendlich.
+ *
+ * Ein blosses `unknown` weist hier NICHT ab, und das ist der Punkt: sonst
+ * verloere genau der Fall seinen Schluessel, der ihn gerade erst schickt — das
+ * neue Mitglied, dessen Beitritt mich noch nicht erreicht hat, und das frisch
+ * verknuepfte Geschwister-Geraet. Beide werden trotzdem nicht gelesen: der
+ * Lese-Riegel verweigert bei `unknown` genauso. Abgewiesen wird also nur, was
+ * BELEGT nicht mehr dazugehoert; alles andere darf liegen, bis es gebraucht
+ * oder aufgeraeumt wird.
+ */
 export function saveReceivedSenderKey(entry: ReceivedSenderKey): void {
+  if (judgeChannelSender(entry.channelId, entry.senderDeviceId) === "removed") return;
   const map = readReceived();
   if (!map[entry.senderDeviceId]) map[entry.senderDeviceId] = {};
   map[entry.senderDeviceId][entry.channelId] = entry;
@@ -121,6 +187,48 @@ export function deleteReceivedSenderKeysForChannel(channelId: string): void {
     }
   }
   if (changed) writeReceived(map);
+}
+
+/**
+ * 1262: Das VORSORGLICHE Wegraeumen — alle empfangenen Schluessel, deren
+ * Absender im Haus des jeweiligen Kanals nichts mehr zu suchen hat.
+ *
+ * Der eigentliche Riegel sitzt im Lese-Weg (`loadReceivedSenderKey`) und
+ * braucht diesen Lauf nicht: er entscheidet frisch, auch wenn hier nie jemand
+ * aufraeumt. Aber ein Schluessel, der nichts mehr aufschliessen darf, hat
+ * keinen Zweck mehr und soll darum nicht bis zum naechsten Lese-Versuch liegen
+ * bleiben (R6) — und wer nie liest, raeumte ihn sonst nie weg.
+ *
+ * Weggeworfen wird nur, was ein Entfernungs-Grabstein BELEGT (`removed`), nicht
+ * schon, was im Roster fehlt (`unknown`) — Begruendung bei `judgeChannelSender`.
+ * Ein Grabstein kann irgendwann aus der gedeckelten Liste fallen; dann bleibt
+ * der Schluessel liegen, und das ist in Ordnung: lesbar wird er dadurch nicht,
+ * der Lese-Riegel verweigert weiterhin.
+ *
+ * Angeworfen wird er dort, wo die Mitglieder-Aenderung ohnehin schon
+ * Schluessel-Arbeit ausloest (`reconcileSpaceSenderKeys`): dieselbe eine
+ * Stelle, nur die Gegenrichtung. Bisher rotierte sie nur den EIGENEN Schluessel
+ * — damit konnte der Rausgeworfene nichts Neues mehr LESEN. Dass die
+ * Verbliebenen SEINEN Schluessel behielten und ihn damit weiter lesen konnten,
+ * fiel niemandem auf, weil an derselben Stelle schon etwas Richtiges stand.
+ *
+ * Liefert die Zahl der weggeworfenen Eintraege (fuer Prueflaeufe).
+ */
+export function pruneReceivedSenderKeysOfNonMembers(): number {
+  const map = readReceived();
+  let dropped = 0;
+  for (const senderId of Object.keys(map)) {
+    const byChannel = map[senderId];
+    if (!byChannel || typeof byChannel !== "object") continue;
+    for (const channelId of Object.keys(byChannel)) {
+      if (judgeChannelSender(channelId, senderId) !== "removed") continue;
+      delete byChannel[channelId];
+      dropped++;
+    }
+    if (Object.keys(byChannel).length === 0) delete map[senderId];
+  }
+  if (dropped > 0) writeReceived(map);
+  return dropped;
 }
 
 /** Räumt alle empfangenen Keys eines Absenders auf (z.B. nach Austritt). */

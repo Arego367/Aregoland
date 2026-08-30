@@ -5327,7 +5327,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const admitRoles = admitMember ? memberRoleList(admitMember) : [];
         const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
         if (admission !== "admit") {
-          console.warn("[space-chat] rejecting message before buffering — no channel write access or key mismatch", {
+          console.warn("[space-chat] rejecting message before buffering — not a member, no channel write access or key mismatch", {
             msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId, admission,
           });
           // `key-mismatch` ist kryptografisch DAUERHAFT ungueltig (der Public-Key
@@ -5342,6 +5342,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Geparkt wird sie so oder so nicht — das Deckblatt-Ziel (kein Fluten
           // durch Nicht-Berechtigte) bleibt erfuellt; ein erfundener Absender
           // kostet nur einen billigen Re-Check (kein Krypto, kein Speicher).
+          //
+          // 1262: `not-member` wird aus DEMSELBEN Grund nicht als gesehen
+          // vermerkt — nur ist der Grund hier das Gegenteil von stale. Die
+          // Mitglieds-Frage liest LIVE (`judgeChannelSender`), ihr Nein gilt also
+          // fuer JETZT; wird derselbe Mensch spaeter wieder aufgenommen, muss ein
+          // erneuter Anlauf durchkommen duerfen. Ein Merker haette dieses „nein
+          // von damals" fuer immer festgehalten.
           if (admission === "key-mismatch") seenSet.add(msg.id);
           return;
         }

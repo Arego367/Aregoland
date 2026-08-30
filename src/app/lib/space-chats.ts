@@ -53,6 +53,7 @@ import {
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
 import { writeLocal } from "@/app/lib/local-store";
+import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 export interface SpaceChatMessage {
   id: string;
@@ -1050,12 +1051,24 @@ export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
  * lokale Mitglieder-Sicht; NICHTS aus dem Ciphertext, ist also vor dem
  * Entschluesseln zu haben.
  *
- *  1. **Schreibrecht** — der Absender muss ein Mitglied sein, dessen Rolle im
+ *  1. **Mitgliedschaft** (1262) — der Absender muss im AKTUELL gespeicherten
+ *     Stand noch zum Haus dieses Kanals gehoeren. Das ist die groebste und
+ *     erste Frage: wer rausgeworfen wurde, kommt an den Rollen nie an.
+ *
+ *     Sie steht HIER und nicht beim Aufrufer, und sie liest LIVE. Vorher trug
+ *     sie der Aufrufer bei: `SpacesScreen` schlug den Absender in seiner
+ *     Mitglieder-Liste nach und reichte dessen Rollen herein — nur stammte
+ *     diese Liste aus der Closure des Kanal-Oeffnens und frischt sich nicht
+ *     auf. Wer rausgeworfen wurde, WAEHREND der Kanal offen war, stand dort
+ *     weiter mit seinen alten Rollen drin und schrieb bis zum naechsten
+ *     Oeffnen mit. Ein Riegel, den der Aufrufer mitbringen muss, ist beim
+ *     naechsten Aufrufer keiner mehr.
+ *  2. **Schreibrecht** — der Absender muss ein Mitglied sein, dessen Rolle im
  *     `writeRoles` des Kanals steht (Spiegel von `canWriteChannel`,
  *     spaces-domain; hier ohne dessen UI-lastiges Modul, wie `room-membership`
  *     `memberRoleList` spiegelt). Ein Nur-Lese-Gast oder erfundener Absender
  *     faellt hier.
- *  2. **Key-Bindung** — ist die Nachricht signiert, muss der mitgeschickte
+ *  3. **Key-Bindung** — ist die Nachricht signiert, muss der mitgeschickte
  *     Public-Key via SHA-256 die authorId ergeben (Stufe 1 von
  *     `verifySpaceChatMessage`, self-authenticating). Unsignierte Bestands-/
  *     WebAuthn-Nachrichten tragen keinen Key und passieren diese Stufe.
@@ -1063,14 +1076,36 @@ export function loadPendingDecrypt(channelId: string): SpaceChatMessage[] {
  * Die VOLLE Signatur (ECDSA ueber den contentHash) ist NICHT vorziehbar — ihr
  * Hash deckt den noch verschluesselten Klartext. Das ist in Ordnung: dagegen
  * steht das Byte-Budget, nicht dieses Gate.
+ *
+ * WARUM DIESES GATE UND NICHT NUR DER SCHLUESSEL-RIEGEL (1262): Der Riegel in
+ * `loadReceivedSenderKey` macht die Nachricht eines Rausgeworfenen UNLESBAR —
+ * aber nur, wenn sie verschluesselt ist. Eine Nachricht OHNE `enc` laeuft als
+ * `not_encrypted` an ihm vorbei und traegt ihren Klartext offen im Draht; genau
+ * die schickt ein umgebauter Client. Beide werden gebraucht: dieses Gate haelt
+ * die unverschluesselte Nachricht auf, der Riegel die verschluesselte, und der
+ * Riegel haelt auch dann noch, wenn eines Tages ein Empfangsweg an diesem Gate
+ * vorbeifuehrt.
  */
-export type PendingDecryptAdmission = "admit" | "not-writer" | "key-mismatch";
+export type PendingDecryptAdmission = "admit" | "not-member" | "not-writer" | "key-mismatch";
 
 export async function admitToPendingDecrypt(
-  msg: Pick<SpaceChatMessage, "authorId" | "sig" | "senderPublicKeyJwk">,
+  msg: Pick<SpaceChatMessage, "authorId" | "channelId" | "sig" | "senderPublicKeyJwk">,
   authorRoles: readonly string[],
   channel: { writeRoles?: readonly string[] },
 ): Promise<PendingDecryptAdmission> {
+  // `msg.channelId` ist an dieser Stelle keine Absender-Behauptung mehr:
+  // `acceptIncomingWire` hat sie vorher gegen den Kanal des WS-Raums gebunden
+  // und alles Abweichende verworfen. Ein Kanal, den kein bekanntes Haus fuehrt
+  // (`no-space`: Gruppen-Anruf, oder ein Haus, das dieses Geraet gar nicht hat),
+  // kennt keine Mitgliedschaft und wird darum von dieser Stufe nicht beurteilt —
+  // Begruendung bei `judgeChannelSender`.
+  // Abgewiesen wird JEDER, der nicht Mitglied ist — der belegt Entfernte
+  // (`removed`) genauso wie der, den dieses Geraet schlicht nicht im Roster hat
+  // (`unknown`). Nicht-Wissen ist ein Nein (S10), und es ist auch kein neues
+  // Verhalten: ein Absender ohne Roster-Eintrag hatte hier noch nie Rollen und
+  // fiel schon immer als `not-writer`. Der Unterschied zwischen den beiden
+  // Urteilen zaehlt erst beim WEGWERFEN von Schluesselmaterial (`sender-keys.ts`).
+  if (channelSenderIsOutsider(judgeChannelSender(msg.channelId, msg.authorId))) return "not-member";
   const writeRoles = channel.writeRoles ?? [];
   const mayWrite =
     authorRoles.length > 0 &&

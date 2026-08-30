@@ -33,6 +33,7 @@ import {
 } from '@/app/lib/menschen-kind-schutz';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { writeLocal } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
@@ -416,19 +417,19 @@ export function createAllowed(spaceId: string, userId: string): boolean {
 }
 
 /**
- * Empfangs-Härtung (205b/Befund 3): Ist `userId` Mitglied (oder Gründer) von
- * `spaceId`? Der Empfangspfad nimmt eingehende Raum-Aufgaben/Kommentare nur an,
- * wenn ich selbst Mitglied des angegebenen Raums bin — sonst könnte jeder
- * 1:1-Kontakt gefälschte Aufgaben für fremde Räume in meine Sicht einschleusen.
- * Da Mitgliedschaft lokales Beitreten voraussetzt (Raum liegt dann lokal vor),
- * passieren legitime Aufgaben die Prüfung; unbekannte/fremde Räume werden
- * abgewiesen.
+ * Ist `userId` Mitglied (oder Gründer) von `spaceId`?
+ *
+ * 1262: Die Antwort liegt jetzt in `space-member-gate.ts` — der einen Stelle,
+ * die diese Frage für ALLE Empfangswege beantwortet (Kanal-Nachricht,
+ * Raum-Aufgabe, alles Künftige). Hier steht nur noch der Name, unter dem der
+ * Aufgaben-Teil sie kennt. Zwei eigene Fassungen derselben Frage waren genau
+ * das Problem: die eine wurde geprüft, die andere fragte etwas anderes.
+ *
+ * Der Empfangspfad (`room-task-pending.ts`) stellt sie zweimal — einmal für
+ * mich, einmal für den Absender. Begründung dort.
  */
 export function isRoomMember(spaceId: string, userId: string): boolean {
-  const space = loadSpace(spaceId);
-  if (!space) return false;
-  if (space.founderId === userId) return true;
-  return (space.members ?? []).some(m => memberHasDevice(m, userId));
+  return isSpaceMemberDevice(spaceId, userId);
 }
 
 /**

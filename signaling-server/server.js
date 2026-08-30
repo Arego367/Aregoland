@@ -6169,8 +6169,16 @@ export function runMaintenanceTick() {
   db.run(`DELETE FROM reminder_schedule WHERE fire_at < ?`, [Date.now() - 24 * 60 * 60 * 1000]);
   // 379e: pre_key_bundles + mls_key_packages entfernt — kein Vorrat-Cleanup mehr.
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
-  db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
-  db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  // 1262: „nicht mehr in public_spaces" ist nicht dasselbe wie „nicht mehr
+  // öffentlich". Die Spalte `oeffentlich` kann 0 sein, während die Zeile steht —
+  // dann blieben Abo-Token und der zwischengespeicherte Termin-Schnappschuss für
+  // immer liegen, obwohl das Abonnieren längst abgelehnt wird. Also gegen die
+  // Bedingung räumen, die das Abonnieren stellt (`oeffentlich = 1`), nicht gegen
+  // die bloße Anwesenheit der Zeile. Der Riegel selbst hängt nicht an diesem
+  // Lauf — die Abhol-Adresse prüft seit 1262 selbst und sofort; hier wird nur
+  // aufgeräumt, was ohnehin nichts mehr aufschließt (R6).
+  db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`);
+  db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces WHERE oeffentlich = 1)`);
   db.run(`DELETE FROM public_space_downloads WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   // Aufgabe 1421: Webseiten-Bausteine eines Hauses, das aus dem Verzeichnis
   // gefallen ist (Inaktivitäts-Löschung oben). Ohne diese Zeile bliebe der
@@ -13113,6 +13121,25 @@ const server = createServer(async (req, res) => {
       if (!validRows.length || !validRows[0].values.length) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid token' }));
+        return;
+      }
+      // 1262: Das Haus muss beim ABHOLEN noch offen gelistet sein, nicht nur
+      // beim Abonnieren. Der ICS-Feed nebenan (`/calendar.ics`) prueft genau das
+      // seit jeher und antwortet 404; dieser JSON-Weg liefert dieselben Daten
+      // und tat es nicht. Ein Haus, das aus dem Verzeichnis faellt — ruhende
+      // Seite, Inaktivitaets-Loeschung, Abbau durch den Gruender — lieferte
+      // seinen oeffentlichen Kalender darum bis zum naechsten Wartungs-Lauf
+      // weiter aus (der raeumt stuendlich, `runMaintenanceTick`). Das Token
+      // wird damit nicht vom Server entwertet, sondern vom HAUS: es haengt an
+      // dessen eigener Entscheidung, gelistet zu sein (S11).
+      //
+      // Fail-closed wie beim ICS-Feed: fehlende Zeile ODER `oeffentlich != 1`
+      // beenden hier, statt die Frage weiterzureichen.
+      const feedPublicRows = db.exec(`SELECT oeffentlich FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      if (!feedPublicRows.length || !feedPublicRows[0].values.length
+          || Number(feedPublicRows[0].values[0][0]) !== 1) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
         return;
       }
       // Aufgabe 366f: NUR is_public = 1 — analog zum Subscribe-Response oben und

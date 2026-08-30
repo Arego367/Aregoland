@@ -38,6 +38,7 @@ import {
   loadOwnSenderKey,
   saveOwnSenderKey,
   saveReceivedSenderKey,
+  pruneReceivedSenderKeysOfNonMembers,
   type OwnSenderKey,
 } from './sender-keys';
 import { canSeeChannel, memberHasDevice, spaceMemberDeviceIds } from './spaces-domain';
@@ -260,6 +261,21 @@ export async function reconcileSpaceSenderKeys(args: {
   members: SenderKeyMember[];
   rotate?: boolean;
 }): Promise<void> {
+  // 1262: DIE GEGENRICHTUNG. Was hier unten passiert, ist der eigene Schluessel:
+  // er wird rotiert und nur noch an Berechtigte verteilt, damit ein
+  // Rausgeworfener nichts Neues mehr LESEN kann. Die andere Haelfte fehlte —
+  // seinen Schluessel behielten die Verbliebenen, und damit blieb SEIN
+  // Mitschreiben lesbar. Weil hier ohnehin jede Mitglieder-Aenderung
+  // vorbeikommt, wird er im selben Zug weggeworfen. Der Riegel selbst haengt
+  // nicht daran (er sitzt im Lese-Weg, `loadReceivedSenderKey`) — das hier ist
+  // das Aufraeumen, damit nutzloses Schluesselmaterial nicht liegen bleibt (R6).
+  //
+  // Bewusst UEBER ALLE Haeuser und nicht nur ueber `args.channels`: die Aufrufer
+  // reichen mal einen einzelnen Kanal herein (Kanal-Oeffnen), mal nur die
+  // Haus-Kanaele (Mitglied entfernt) — die Kanaele der RAEUME sind in keinem
+  // dieser Aufrufe dabei. Ein Aufraeumen entlang der uebergebenen Liste haette
+  // genau die ausgelassen, und niemandem waere es aufgefallen.
+  pruneReceivedSenderKeysOfNonMembers();
   // 187j: das ganze Mitglied (inkl. roles) statt nur der Primaer-Rolle, damit der
   // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
   // 1221: Auch ein GESCHWISTER-Gerät findet hier sein Mitglied — es erbt dessen
