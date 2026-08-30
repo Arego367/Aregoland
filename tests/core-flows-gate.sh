@@ -374,14 +374,28 @@ echo "Phase 0 gruen."
 # VORAUSSETZUNG, seit die Spiegel-Tests umgestellt sind (Deckblatt 1257): diese
 # Tests importieren ECHTE Module aus `src/` — sie brauchen darum `node_modules`.
 # Hier laeuft das Gate im Haupt-Checkout, wo es liegt; wer einen dieser Tests
-# dagegen in einem frischen ARBEITSORDNER von Hand faehrt, bekommt einen
-# irrefuehrenden Abbruch: `ERR_MODULE_NOT_FOUND: Cannot find package
-# 'lucide-react' imported from src/app/lib/spaces-domain.ts`. Das sieht nach
-# einem kaputten `@/app`-Alias aus, ist aber keiner — `tsx` loest den Alias
-# sauber auf und stolpert erst ueber einen TRANSITIVEN Import. Abhilfe im
-# eigenen Ordner, einmalig (`node_modules` ist gitignored, wandert also nicht
-# in den Commit):
-#     ln -sfn /root/Aregoland/node_modules node_modules
+# dagegen in einem frischen ARBEITSORDNER von Hand faehrt, muss dort einmal
+# installieren:
+#     pnpm install --frozen-lockfile      # ~5 s, pnpm hart-verlinkt aus dem Speicher
+#
+# NICHT `ln -sfn /root/Aregoland/node_modules node_modules`. Der Link
+# funktioniert zunaechst, aber Phase 0 dieses Skripts beginnt mit
+# `pnpm install --frozen-lockfile` (s.u.) — und pnpm folgt dem Link und schreibt
+# die Pakete des GETEILTEN Checkouts neu, in dem der Bau-Server unter dem
+# Build-Lock arbeitet. Gemessen an Deckblatt 1253: im Protokoll stand
+# `Recreating /root/Aregoland/node_modules`. Der echte Install kostet fast
+# nichts und hat diese Nebenwirkung nicht. (`node_modules` ist gitignored,
+# wandert also so oder so nicht in den Commit.)
+#
+# ZWEI VERSCHIEDENE Abbrueche, beide `ERR_MODULE_NOT_FOUND` — der Specifier in
+# der Meldung sagt, welcher:
+#   * ein PAKETNAME (`Cannot find package 'lucide-react' imported from
+#     src/app/lib/spaces-domain.ts`) → `node_modules` fehlt, s.o.
+#   * `@/app/...` → der Alias geht, aber seine ZIEL-Datei fehlt; fast immer ein
+#     gemischter Baum (Modul-Fassung von `main` in einen aelteren Stand kopiert).
+#     `tsx` loest den Alias sauber auf; zeigt die Zuordnung ins Leere, faellt
+#     Node auf die Paket-Aufloesung zurueck und `@/app` steht als vermeintlicher
+#     Paketname in der Meldung.
 # Vorher liefen diese Tests in jedem leeren Ordner — weil sie NULL Zeilen
 # App-Code importierten und darum auch nichts belegten (S7).
 SMOKE_TESTS=(
