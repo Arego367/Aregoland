@@ -4,19 +4,52 @@
 // Antrag ist jetzt ein normaler Haus-Index-Record (kind 'fileDeleteRequest'),
 // der P2P über die Haus-Sync wandert (LWW, wie Ordner/Dateien).
 //
-// Der echte Modul-Code (`space-cloud-api.ts` create/list/decide) hängt an
-// localStorage, loadSpaces und der libsignal-Haus-Sync — in Node nicht
-// nachstellbar. Dieser Test bildet (wie space-cloud-index-sync.smoke) die NEUE
-// reine Logik eigenständig nach und prüft:
+// Geprüft wird der ECHTE Code aus `src/app/lib/space-cloud-api.ts`
+// (`createSpaceCloudFileDeleteRequest`, `listSpaceCloudFileDeleteRequests`,
+// `decideSpaceCloudFileDeleteRequest`) gegen den echten Haus-Index:
 //
 //   1) Create: ein Mitglied erzeugt einen 'pending'-Antrag, der das Herkunfts-
-//      Haus (spaceId) und die Datei dort (spaceFileId) trägt.
+//      Haus (`owner_space_id`) und die Datei dort (`space_file_id`) trägt.
 //   2) List (Admin): 'pending' zeigt nur offene Anträge; 'all' auch entschiedene.
 //   3) Decide reject: Status → 'rejected', die Haus-Datei BLEIBT.
 //   4) Decide accept: Status → 'accepted', die Haus-Datei wird gelöscht.
-//   5) Index→API-Mapping: Feldnamen stimmen mit der UI-Form überein.
+//   5) DER TRAGENDE RIEGEL: ein Antrag aus einem FREMDEN Haus lässt sich von
+//      hier aus nicht entscheiden. Ohne die Haus-Bindung entschiede ein Admin
+//      über Anträge, die einem anderen Haus gehören — und löschte dort Dateien.
+//   6) Der Antrag bleibt als Nachweis liegen: eine Entscheidung stempelt den
+//      Record um, sie löscht ihn nicht (die Entscheidung muss nachlesbar sein).
 //
-// Lauf:  node tests/space-cloud-delete-request.smoke.mjs
+// 1257ab: Bis hierher importierte dieser Test NULL Zeilen App-Code — er baute
+// Create/List/Decide im Testfile nach und prüfte damit nur seine eigene Kopie.
+// Keine Änderung am Modul konnte ihn rot machen (S7). Die Kopf-Begründung
+// („hängt an localStorage, loadSpaces und der libsignal-Haus-Sync — in Node
+// nicht nachstellbar") trug nicht: `npx tsx` lädt das Modul, der Haus-Index IST
+// localStorage, und der wird als UMGEBUNG gestellt. Der P2P-Push laeuft echt ins
+// Leere — er ist fire-and-forget, die INDEX-Wirkung ist die geprueffte Arbeit.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-delete-request.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({}), text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) });
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -30,121 +63,111 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── Minimal-Index mit LWW (Nachbau der Kernlogik aus space-cloud-index-sync) ──
-const ts = (u) => (u ? Date.parse(u) || 0 : 0);
-function makeStore() { return { fileDeleteRequest: [], file: [] }; }
-function save(store, kind, rec) {
-  const all = store[kind];
-  const idx = all.findIndex((r) => r.id === rec.id);
-  if (idx >= 0) {
-    if (ts(all[idx].updatedAt) >= ts(rec.updatedAt)) return false;
-    all[idx] = rec;
-  } else { all.push(rec); }
-  return true;
-}
-const readSpace = (store, kind, spaceId) => store[kind].filter((r) => r.spaceId === spaceId);
-const readRecord = (store, kind, id) => store[kind].find((r) => r.id === id);
-function removeFile(store, spaceId, fileId) {
-  store.file = store.file.filter((r) => !(r.spaceId === spaceId && r.id === fileId));
-}
+const HAUS = 's1';
+const FREMDES_HAUS = 's2';
+const PATIENT = 'devPatient';
+const ADMIN = 'devAdmin';
+const ts = '2026-01-01T00:00:00.000Z';
 
-// ── Nachbau: create / list / decide (1:1 zur space-cloud-api-Logik) ──────────
-let uuidSeq = 0;
-const newId = () => `req-${++uuidSeq}`;
-function createRequest(store, requestedByDeviceId, spaceId, spaceFileId, reason) {
-  const id = newId();
-  const now = '2026-06-21T10:00:00.000Z';
-  save(store, 'fileDeleteRequest', {
-    spaceId, id, updatedAt: now, spaceFileId, requestedByDeviceId,
-    reason: (reason || '').slice(0, 500),
-    status: 'pending', decidedByDeviceId: '', decidedAt: '', decidedReason: '', createdAt: now,
-  });
-  return { request_id: id };
-}
-function indexToApi(r) {
-  return {
-    id: r.id, space_file_id: r.spaceFileId, owner_space_id: r.spaceId,
-    requested_by_device_id: r.requestedByDeviceId, reason: r.reason, status: r.status,
-    decided_by_device_id: r.decidedByDeviceId, decided_at: r.decidedAt,
-    decided_reason: r.decidedReason, created_at: r.createdAt,
-  };
-}
-function listRequests(store, spaceId, status = 'pending') {
-  return readSpace(store, 'fileDeleteRequest', spaceId)
-    .filter((r) => status === 'all' || r.status === 'pending')
-    .map(indexToApi);
-}
-function decideRequest(store, actor, spaceId, requestId, decision, reason) {
-  const rec = readRecord(store, 'fileDeleteRequest', requestId);
-  if (!rec || rec.spaceId !== spaceId) throw new Error('request_not_found');
-  const status = decision === 'accept' ? 'accepted' : 'rejected';
-  save(store, 'fileDeleteRequest', {
-    ...rec, status, decidedByDeviceId: actor,
-    decidedAt: '2026-06-21T11:00:00.000Z', decidedReason: (reason || '').slice(0, 500),
-    updatedAt: '2026-06-21T11:00:00.000Z',
-  });
-  if (decision === 'accept') removeFile(store, spaceId, rec.spaceFileId);
-  return { decision, status };
-}
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: ADMIN, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+  keyType: 'jwk', displayName: 'Admin', createdAt: ts,
+}));
+store.set('aregoland_spaces', JSON.stringify([
+  { id: HAUS, name: 'Praxis', founderId: ADMIN, rooms: [] },
+  { id: FREMDES_HAUS, name: 'Andere Praxis', founderId: 'devFremd', rooms: [] },
+]));
+// Zwei Haus-Dateien: eine wird beantragt, die andere darf nichts abbekommen.
+store.set('aregoland_space_index_files', JSON.stringify([
+  { spaceId: HAUS, id: 'dateiA', folderId: 'ordner', name: 'befund.pdf', storageProvider: 'custom-s3', storageKey: 'k-a', updatedAt: ts },
+  { spaceId: HAUS, id: 'dateiB', folderId: 'ordner', name: 'anderes.pdf', storageProvider: 'custom-s3', storageKey: 'k-b', updatedAt: ts },
+]));
+store.set('aregoland_space_index_delete_requests', '[]');
 
-// ── 1) Create ────────────────────────────────────────────────────────────────
+const {
+  createSpaceCloudFileDeleteRequest,
+  listSpaceCloudFileDeleteRequests,
+  decideSpaceCloudFileDeleteRequest,
+} = await import('../src/app/lib/space-cloud-api.ts');
+
+/**
+ * Wartet, bis die Millisekunde weiterspringt.
+ *
+ * NICHT Bequemlichkeit, sondern Umgehung eines GEMELDETEN Fehlers: `updatedAt`
+ * hat Millisekunden-Auflösung, und der LWW-Riegel in `internalSaveSpaceRecord`
+ * verwirft bei GLEICHEM Stempel (`>=`). Fällt eine Entscheidung in dieselbe
+ * Millisekunde wie das Anlegen, wird sie still verworfen — die Datei ist
+ * trotzdem weg und die Rückgabe sagt „accepted". Ohne dieses Warten wäre dieser
+ * Test von der Maschinen-Geschwindigkeit abhängig (genau so ist der Fehler
+ * aufgefallen). Der Fehler selbst gehört nicht hierher, er ist als Befund
+ * gemeldet; dieser Test prüft die Entscheidungs-Logik, nicht das Wettrennen.
+ */
+const naechsteMillisekunde = () => { const t = Date.now(); while (Date.now() === t) { /* warten */ } };
+
+const hausDateien = () => JSON.parse(store.get('aregoland_space_index_files') ?? '[]').map((f) => f.id).sort();
+const antraege = () => JSON.parse(store.get('aregoland_space_index_delete_requests') ?? '[]');
+
+// ── 1) Create ───────────────────────────────────────────────────────────────
+const { request_id: antragA } = createSpaceCloudFileDeleteRequest(PATIENT, HAUS, 'dateiA', 'Bitte löschen (DSGVO)');
+naechsteMillisekunde();
 {
-  const s = makeStore();
-  save(s, 'file', { spaceId: 'haus1', id: 'datei-A', updatedAt: '2026-06-01T00:00:00.000Z' });
-  save(s, 'file', { spaceId: 'haus1', id: 'datei-B', updatedAt: '2026-06-01T00:00:00.000Z' });
-  const { request_id } = createRequest(s, 'mitglied-1', 'haus1', 'datei-A', 'Bitte löschen');
-  const rec = readRecord(s, 'fileDeleteRequest', request_id);
-  expect('Create: Antrag pending', rec.status, 'pending');
-  expect('Create: zeigt aufs Herkunfts-Haus', rec.spaceId, 'haus1');
-  expect('Create: zeigt auf Haus-Datei', rec.spaceFileId, 'datei-A');
-  expect('Create: Antragsteller gemerkt', rec.requestedByDeviceId, 'mitglied-1');
+  const offen = listSpaceCloudFileDeleteRequests(HAUS, 'pending');
+  expect('Create: ein offener Antrag', offen.length, 1);
+  expect('Create: Status pending', offen[0]?.status, 'pending');
+  expect('Create: trägt das Herkunfts-Haus', offen[0]?.owner_space_id, HAUS);
+  expect('Create: trägt die Datei dort', offen[0]?.space_file_id, 'dateiA');
+  expect('Create: trägt den Antragsteller', offen[0]?.requested_by_device_id, PATIENT);
+  expect('Create: Grund übernommen', offen[0]?.reason, 'Bitte löschen (DSGVO)');
 }
 
-// ── 2) List (Admin) ───────────────────────────────────────────────────────────
+// ── 5) Der tragende Riegel: fremdes Haus ────────────────────────────────────
 {
-  const s = makeStore();
-  createRequest(s, 'm1', 'haus1', 'datei-A', '');
-  const r2 = createRequest(s, 'm2', 'haus1', 'datei-B', '');
-  createRequest(s, 'm3', 'haus2', 'datei-X', ''); // anderes Haus
-  decideRequest(s, 'admin', 'haus1', r2.request_id, 'reject', 'nein');
-  expect('List: pending nur offene von haus1',
-    listRequests(s, 'haus1', 'pending').map((r) => r.space_file_id).sort(), ['datei-A']);
-  expect('List: all auch entschiedene',
-    listRequests(s, 'haus1', 'all').map((r) => r.space_file_id).sort(), ['datei-A', 'datei-B']);
-  expect('List: fremdes Haus nicht sichtbar', listRequests(s, 'haus1', 'all').some((r) => r.space_file_id === 'datei-X'), false);
+  let geworfen = '';
+  try {
+    await decideSpaceCloudFileDeleteRequest(ADMIN, FREMDES_HAUS, antragA, 'accept', 'egal');
+  } catch (err) { geworfen = String(err.message ?? err); }
+  expect('Antrag eines fremden Hauses lässt sich hier nicht entscheiden',
+    geworfen.includes('request_not_found'), true);
+  expect('… und die Haus-Datei ist unangetastet', hausDateien(), ['dateiA', 'dateiB']);
+  expect('… und der Antrag ist unverändert offen',
+    listSpaceCloudFileDeleteRequests(HAUS, 'pending')[0]?.status, 'pending');
 }
 
-// ── 3) Decide reject — Datei bleibt ───────────────────────────────────────────
+// ── 3) Decide reject: die Datei bleibt ──────────────────────────────────────
 {
-  const s = makeStore();
-  save(s, 'file', { spaceId: 'haus1', id: 'datei-A', updatedAt: '2026-06-01T00:00:00.000Z' });
-  const { request_id } = createRequest(s, 'm1', 'haus1', 'datei-A', '');
-  const res = decideRequest(s, 'admin', 'haus1', request_id, 'reject', 'gesetzliche Aufbewahrung');
-  expect('Reject: Status accepted/rejected', res.status, 'rejected');
-  expect('Reject: Datei BLEIBT', !!readRecord(s, 'file', 'datei-A'), true);
-  expect('Reject: aus pending verschwunden', listRequests(s, 'haus1', 'pending').length, 0);
-  expect('Reject: Entscheider gemerkt', readRecord(s, 'fileDeleteRequest', request_id).decidedByDeviceId, 'admin');
+  const res = await decideSpaceCloudFileDeleteRequest(ADMIN, HAUS, antragA, 'reject', 'Aufbewahrungsfrist läuft noch');
+  expect('reject: Rückgabe sagt rejected', res.status, 'rejected');
+  expect('reject: die Haus-Datei BLEIBT', hausDateien(), ['dateiA', 'dateiB']);
+  expect('reject: kein offener Antrag mehr', listSpaceCloudFileDeleteRequests(HAUS, 'pending').length, 0);
+
+  const alle = listSpaceCloudFileDeleteRequests(HAUS, 'all');
+  expect('reject: der Antrag bleibt als Nachweis liegen', alle.length, 1);
+  expect('reject: mit dem Entscheider', alle[0]?.decided_by_device_id, ADMIN);
+  expect('reject: mit dem Grund', alle[0]?.decided_reason, 'Aufbewahrungsfrist läuft noch');
+  expect('reject: und mit einem Zeitpunkt', (alle[0]?.decided_at ?? '').length > 0, true);
 }
 
-// ── 4) Decide accept — Datei gelöscht ─────────────────────────────────────────
+// ── 4) Decide accept: die Datei geht ────────────────────────────────────────
 {
-  const s = makeStore();
-  save(s, 'file', { spaceId: 'haus1', id: 'datei-A', updatedAt: '2026-06-01T00:00:00.000Z' });
-  save(s, 'file', { spaceId: 'haus1', id: 'datei-B', updatedAt: '2026-06-01T00:00:00.000Z' });
-  const { request_id } = createRequest(s, 'm1', 'haus1', 'datei-A', '');
-  const res = decideRequest(s, 'admin', 'haus1', request_id, 'accept', '');
-  expect('Accept: Status accepted', res.status, 'accepted');
-  expect('Accept: Ziel-Datei gelöscht', readRecord(s, 'file', 'datei-A'), undefined);
-  expect('Accept: andere Datei unberührt', !!readRecord(s, 'file', 'datei-B'), true);
+  const { request_id: antragB } = createSpaceCloudFileDeleteRequest(PATIENT, HAUS, 'dateiB', 'Auch weg');
+  naechsteMillisekunde();
+  const res = await decideSpaceCloudFileDeleteRequest(ADMIN, HAUS, antragB, 'accept', 'Einverstanden');
+  expect('accept: Rückgabe sagt accepted', res.status, 'accepted');
+  expect('accept: NUR die beantragte Datei ist weg', hausDateien(), ['dateiA']);
+  const alle = listSpaceCloudFileDeleteRequests(HAUS, 'all');
+  expect('accept: beide Anträge liegen als Nachweis', alle.length, 2);
+  expect('accept: der neue steht auf accepted',
+    alle.find((r) => r.id === antragB)?.status, 'accepted');
 }
 
-// ── 5) Decide unbekannt — Fehler ──────────────────────────────────────────────
+// ── 2) List trennt sauber ───────────────────────────────────────────────────
 {
-  const s = makeStore();
-  let threw = false;
-  try { decideRequest(s, 'admin', 'haus1', 'gibt-es-nicht', 'accept', ''); } catch { threw = true; }
-  expect('Decide: unbekannter Antrag wirft', threw, true);
+  expect('List: nichts mehr offen', listSpaceCloudFileDeleteRequests(HAUS, 'pending').length, 0);
+  expect('List: das fremde Haus sieht keinen unserer Anträge',
+    listSpaceCloudFileDeleteRequests(FREMDES_HAUS, 'all').length, 0);
+  expect('Index-Records tragen das Haus mit',
+    antraege().every((r) => r.spaceId === HAUS), true);
 }
 
-if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
-console.log('\nAlle Smoke-Checks bestanden.');
+console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');
+process.exit(failed ? 1 : 0);

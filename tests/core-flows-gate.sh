@@ -3651,6 +3651,33 @@ SMOKE_TESTS=(
   # akzeptiert alles -> 1 rot.
   # Laufzeit ~12,5 s — davon 8 s der ECHTE Angebots-Timeout im Offline-Fall.
   tests/space-cloud-cross-owner.smoke.mjs
+  # LOESCH-ANTRAG AN DAS ABSENDER-HAUS (548f, DSGVO) — der Patient beantragt,
+  # das Haus entscheidet. Der Antrag ist ein normaler Haus-Index-Record, der
+  # P2P wandert. Der tragende Riegel ist die HAUS-BINDUNG beim Entscheiden:
+  # `decideSpaceCloudFileDeleteRequest` nimmt nur Antraege des Hauses an, aus
+  # dem heraus entschieden wird. Faellt sie, entscheidet ein Admin ueber
+  # Antraege eines fremden Hauses. Dazu die beiden Wirkungen, die auseinander
+  # gehalten werden muessen: `accept` loescht die beantragte Datei (und NUR sie),
+  # `reject` loescht nichts — und in beiden Faellen bleibt der Antrag als
+  # NACHWEIS liegen, mit Entscheider, Grund und Zeitpunkt.
+  # Seit 1257ab faehrt der Test das ECHTE Modul; vorher importierte er NULL
+  # Zeilen App-Code (Create/List/Decide im Testfile nachgebaut) und lief in
+  # KEINEM Workflow.
+  # ACHTUNG beim Erweitern: der Test wartet zwischen Anlegen und Entscheiden
+  # bewusst auf die naechste Millisekunde. Das ist keine Bequemlichkeit, sondern
+  # die Umgehung eines gemeldeten Fehlers (`updatedAt` in ms + `>=` im
+  # LWW-Riegel: eine Entscheidung in derselben Millisekunde wird still
+  # verworfen, waehrend die Datei trotzdem geloescht wird). Wer das Warten
+  # herausnimmt, bekommt einen von der Maschinen-Geschwindigkeit abhaengigen
+  # Test — genau so ist der Fehler aufgefallen.
+  # NICHT gedeckt: die Haus-Trennung im Index selbst (1051a) — die haengt an
+  # `space-cloud-index-sync` und wird dort geprueft. Nachgemessen: der Ausbau
+  # dieses Riegels laesst DIESEN Test gruen.
+  # Gegenproben vor dem Eintragen, je gegen den heilen Stand (5 Laeufe gruen) und
+  # gegen den Mutanten: Haus-Bindung raus -> 2 rot; accept loescht nicht -> 1 rot;
+  # reject loescht auch -> 2 rot; Status wird nicht gestempelt -> 2 rot;
+  # pending-Filter raus -> 2 rot.
+  tests/space-cloud-delete-request.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
   # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei
