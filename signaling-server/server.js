@@ -1787,6 +1787,39 @@ async function initDb() {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_al_id_assignments_canon
               ON space_al_id_assignments(${alIdCanonSql('al_id')})`);
   } catch {}
+  // ── Gezielte Rücknahme EINER AL-ID (2.1.19) ──────────────────────────────
+  //
+  // Der Nachlauf trifft ein WORT und damit jeden, der es trägt. Meldet sich
+  // jemand mit einem Namensrecht an genau einer Nummer, war die einzige Antwort
+  // bisher, das Wort breit auf Liste 2 zu setzen — und das nimmt die ID auch
+  // allen anderen weg, die sie rechtmäßig gewählt haben. Hier steht der Auftrag
+  // für genau EINE Nummer.
+  //
+  // Warum eine Zeile und kein Endpunkt: dasselbe wie beim Freibrief und bei der
+  // Haus-Adresse von Hand. Der Vorgang kommt selten vor, hängt an einem Nachweis
+  // und wird von Hand gesetzt; ein Endpunkt wäre Angriffsfläche für etwas, das
+  // niemand aus der App heraus tun darf (S11 — auch wir nicht).
+  //
+  // `note` ist Pflicht und der ganze Sinn der Zeile: sie ist das Einzige, was
+  // dem Betroffenen den Tausch erklärt, und sie steht später in seiner Meldung.
+  // `done_at` trennt offen von erledigt — eine erledigte Zeile bleibt stehen,
+  // sonst stünde in einem Jahr eine getauschte Nummer ohne jeden Grund da.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_swap_orders (
+      al_id      TEXT PRIMARY KEY NOT NULL,
+      note       TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      done_at    TEXT
+    )
+  `);
+  // Derselbe Ausdrucks-Index wie beim Freibrief, aus denselben zwei Gründen:
+  // gesucht wird in der vereinheitlichten Form, und zwei Aufträge auf dieselbe
+  // Nummer wären zwei Begründungen für dieselbe Sache.
+  dropStaleCanonIndex('idx_al_id_swap_orders_canon');
+  try {
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_swap_orders_canon
+              ON al_id_swap_orders(${alIdCanonSql('al_id')})`);
+  } catch {}
   // ── Merker des Zwangstausch-Nachlaufs (1100f, 2.1.19) ────────────────────
   //
   // Eine Zeile je Muster, das der Nachlauf schon durch den Bestand geführt hat.
@@ -7574,6 +7607,16 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
   // 1094d: aus welcher Liste — 'blocked' (Schimpfwort) oder 'reserved'
   // (geschützter Name). Steuert allein die Nachricht, nicht den Tausch.
   const forcedKind = opts.forcedKind === 'reserved' ? 'reserved' : 'blocked';
+  // 1491k: Gezielte Rücknahme EINER Nummer (2.1.19). Der Nachlauf fragt vor dem
+  // Schreiben „steht sie überhaupt (noch) auf einer Liste?" — hier steht sie auf
+  // keiner, das ist ja der Fall: eine fremde Marke, die kein Muster trifft.
+  // An die Stelle der Listen-Frage tritt darum die SCHÄRFERE: ist es noch genau
+  // die Nummer, die im Auftrag steht? Beides schützt vor demselben Unfall (der
+  // Träger hat inzwischen gewechselt, eine Geräte-Zeile ist stehengeblieben),
+  // und beides fragt dort, wo die AL-ID gilt. Ohne einen der beiden Riegel wäre
+  // ein Tausch unumkehrbar an der falschen Nummer (S2).
+  const forcedExpect = typeof opts.forcedExpect === 'string' && opts.forcedExpect
+    ? opts.forcedExpect : null;
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
   // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
@@ -7677,7 +7720,16 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // Schreiben: hier steht die AL-ID fest, die wirklich getauscht würde, und
       // ein Tausch ist nicht rückholbar (S2). Ein künftiger fünfter Weg in diese
       // Funktion liefe sonst am Freibrief vorbei.
-      if (!ist || !alIdWordBlock(ist) || isAlIdExempt(ist, { onError: true })) {
+      // 1491k: Beim gezielten Auftrag zählt die Nummer, nicht die Liste. Der
+      // Freibrief wird in BEIDEN Fällen gefragt — er ist die Stelle, an der ein
+      // offiziell eingetragener Name gerettet wird, und ein Tausch ist nicht
+      // rückholbar (S2). Verglichen wird gefaltet: `AL-LOL` und `AL-101` sind
+      // dieselbe Nummer, und der Auftrag soll nicht daran scheitern, in welcher
+      // Schreibweise er getippt wurde.
+      const passt = forcedExpect
+        ? (!!ist && canonAlId(ist) === canonAlId(forcedExpect))
+        : (!!ist && !!alIdWordBlock(ist));
+      if (!passt || isAlIdExempt(ist, { onError: true })) {
         db.run('ROLLBACK');
         return { error: 'not_blocked' };
       }
@@ -8382,6 +8434,158 @@ function sweepBlockedAlIds() {
 }
 
 /**
+ * 1491k — offene Rücknahme-Aufträge abarbeiten (2.1.19, `al_id_swap_orders`).
+ *
+ * Der Nachlauf darüber trifft ein WORT und damit jeden, der es trägt. Meldet
+ * sich jemand mit einem Namensrecht an genau einer Nummer, wäre das die falsche
+ * Antwort: sie nähme die ID auch allen anderen weg, die sie rechtmäßig gewählt
+ * haben. Hier wird genau eine Nummer angefasst.
+ *
+ * **Keine neue Sonderrolle** (S11): Wir nehmen heute schon AL-IDs weg, nur
+ * ungezielt. Enger zu zielen ist weniger Schaden, nicht mehr Macht — der breite
+ * Weg steht unverändert daneben.
+ *
+ * Läuft beim Start und aus demselben Grund wie der Nachlauf: der Auftrag wird von
+ * Hand gesetzt und soll ohne Zutun wirken. Der Abstand bis zum nächsten Start ist
+ * dabei kein Mangel, sondern die Sicherung — bis dahin nimmt `cancel` einen
+ * Auftrag folgenlos zurück, danach gibt es keinen Weg mehr (S2).
+ *
+ * Getauscht wird über `changeAlIdForAccount`, also über DENSELBEN Schreibweg wie
+ * Wechsel, Wunsch, Gutschein und Nachlauf. Daran hängt alles, was den Tausch
+ * vollständig macht: Anker-Schwenk, alle Geräte des Kontos, die Meldung an den
+ * Betroffenen und die an seine Verwalter. Ein zweiter Schreibweg liefe davon weg.
+ */
+function runAlIdSwapOrders() {
+  if (!db) return { swapped: 0, failed: 0, skipped: 0 };
+  let swapped = 0;
+  let failed = 0;
+  let skipped = 0;
+  let orders = [];
+  try {
+    const r = db.exec(`SELECT al_id, note FROM al_id_swap_orders WHERE done_at IS NULL`);
+    orders = r.length ? r[0].values : [];
+  } catch (err) {
+    console.error('[AL-ID-Rücknahme] Aufträge lesen fehlgeschlagen:', err?.message || err);
+    return { swapped, failed, skipped };
+  }
+  for (const [alId, note] of orders) {
+    // R3 steht über allem und ist für uns nicht abwägbar (G1): auf einen
+    // Notfall-Namen muss sich ein Kind verlassen können — auch gegen uns. Wer
+    // ihn rechtmäßig trägt, behält ihn; ein Auftrag darauf läuft ins Leere und
+    // sagt es im Log. Dieselbe Rangfolge wie beim offenen Gutschein, wo
+    // `alIdEmergencyReserved` ebenfalls VOR dem Freibrief gefragt wird.
+    if (alIdEmergencyReserved(alId)) {
+      console.warn(`[AL-ID-Rücknahme] Auftrag übersprungen: Notfall-Name (R3)`);
+      skipped++;
+      continue;
+    }
+    // Wer trägt sie? Anker zuerst, dann Geräte-Zeile — dieselbe Rangfolge, in
+    // der die AL-ID gilt. Gesucht wird gefaltet, sonst fände ein Auftrag auf
+    // `AL-LOL` den Träger von `AL-101` nicht, obwohl es dieselbe Nummer ist.
+    let deviceId = null;
+    try {
+      const viaAnker = db.exec(
+        `SELECT l.device_id FROM al_id_account_anchor a
+           JOIN eudi_identity_link l ON l.eudi_hash = a.eudi_hash
+          WHERE ${alIdCanonSql('a.al_id')} = ? AND l.is_separated = 0 LIMIT 1`,
+        [canonAlId(alId)]);
+      if (viaAnker.length && viaAnker[0].values.length) deviceId = viaAnker[0].values[0][0];
+      if (!deviceId) {
+        const viaGeraet = db.exec(
+          `SELECT device_id FROM al_id_registry
+            WHERE ${alIdCanonSql('al_id')} = ? AND kind = 'person' LIMIT 1`,
+          [canonAlId(alId)]);
+        if (viaGeraet.length && viaGeraet[0].values.length) deviceId = viaGeraet[0].values[0][0];
+      }
+    } catch (err) {
+      console.error('[AL-ID-Rücknahme] Träger suchen fehlgeschlagen:', err?.message || err);
+      failed++;
+      continue;
+    }
+    if (!deviceId) {
+      // Niemand trägt sie (mehr). Der Auftrag ist damit gegenstandslos und wird
+      // abgehakt, nicht wiederholt: sonst läge er für immer da und träfe eines
+      // Tages jemand ganz anderen, der die Nummer inzwischen aus dem Zähler bekam.
+      console.log('[AL-ID-Rücknahme] Auftrag gegenstandslos — niemand trägt diese Nummer');
+      markiereAuftragErledigt(alId);
+      skipped++;
+      continue;
+    }
+    // Der Freibrief AUSDRÜCKLICH hier und nicht erst im Schreibweg. Dort landet
+    // er zwar auch (`not_blocked`), aber dieselbe Antwort steht dort für zwei
+    // ganz verschiedene Lagen: „der Träger hat inzwischen gewechselt" (Auftrag
+    // gegenstandslos, abhaken) und „ein eingetragener Name ist geschützt"
+    // (Auftrag bleibt offen — wird der Freibrief zurückgenommen, greift er).
+    // Ohne diese Stelle würde ein Freibrief den Auftrag STILL abhaken, und wer
+    // ihn später zurücknimmt, wunderte sich, dass nichts passiert.
+    if (isAlIdExempt(alId, { onError: true })) {
+      console.log('[AL-ID-Rücknahme] Auftrag wartet: auf dieser Nummer steht ein Freibrief');
+      skipped++;
+      continue;
+    }
+    // Der Grund reist als „getroffenes Wort" mit: beim Nachlauf steht dort das
+    // Muster, hier die Nummer selbst — der Betroffene soll lesen, um WELCHE
+    // seiner Nummern es ging. Die Begründung liegt daneben im Auftrag und kommt
+    // über dieselbe Meldung zu ihm. Art `reserved` („geschützter Name"), denn
+    // genau das ist der Fall; `blocked` hieße Schimpfwort und wäre eine
+    // Unterstellung (P11).
+    const res = changeAlIdForAccount(deviceId, null, null, {
+      forcedWord: alId, forcedKind: 'reserved', forcedExpect: alId,
+    });
+    if (res?.alId) {
+      swapped++;
+      markiereAuftragErledigt(alId);
+      // Die zurückgenommene Nummer steht NICHT im Log: sie ist ein Stück einer
+      // AL-ID, die es nicht mehr geben soll, und ein Log-Eintrag überlebt jede
+      // Frist (S2, dieselbe Haltung wie beim Nachlauf).
+      console.log(`[AL-ID-Rücknahme] Nummer zurückgenommen → ${res.alId}`);
+    } else if (res?.error === 'not_blocked') {
+      // Der Träger hat inzwischen selbst gewechselt. Kein Fehler — und der
+      // Auftrag ist erledigt, nicht offen: die Nummer, um die es ging, trägt er
+      // nicht mehr.
+      console.log('[AL-ID-Rücknahme] Auftrag gegenstandslos — die Nummer hat inzwischen gewechselt');
+      markiereAuftragErledigt(alId);
+      skipped++;
+    } else {
+      failed++;
+      console.error(`[AL-ID-Rücknahme] Rücknahme fehlgeschlagen (${res?.error || 'unbekannt'})`);
+    }
+  }
+  if (swapped || failed || skipped) {
+    console.log(`[AL-ID-Rücknahme] ${swapped} zurückgenommen, ${skipped} gegenstandslos, ${failed} fehlgeschlagen`);
+  }
+  return { swapped, failed, skipped };
+}
+
+/**
+ * Der Grund aus einem Rücknahme-Auftrag (1491k) — oder `null`.
+ *
+ * Gelesen wird auch bei einem längst erledigten Auftrag: die Meldung an den
+ * Betroffenen steht 90 Tage, der Tausch ist da längst gelaufen. Die Zeile bleibt
+ * genau dafür stehen.
+ */
+function alIdSwapOrderNote(alId) {
+  try {
+    if (!db || !alId) return null;
+    const r = db.exec(
+      `SELECT note FROM al_id_swap_orders WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(alId)]);
+    return (r.length && r[0].values.length) ? r[0].values[0][0] : null;
+  } catch { return null; }
+}
+
+/** Auftrag abhaken. Die Zeile bleibt stehen — sie ist der Beleg für den Grund. */
+function markiereAuftragErledigt(alId) {
+  try {
+    db.run(`UPDATE al_id_swap_orders SET done_at = ? WHERE ${alIdCanonSql('al_id')} = ?`,
+      [new Date().toISOString(), canonAlId(alId)]);
+  } catch (err) {
+    // Nicht abgehakt heißt: beim nächsten Start noch einmal. Das ist harmlos —
+    // `forcedExpect` findet die Nummer dann nicht mehr und hakt sie dort ab.
+    console.error('[AL-ID-Rücknahme] Auftrag abhaken fehlgeschlagen:', err?.message || err);
+  }
+}
+
+/**
  * Steht für dieses Gerät ein Zwangstausch offen, über den sein Mensch noch nichts
  * weiß? Liefert `{ word, lang, meaning, at }` oder `null`.
  *
@@ -8443,7 +8647,13 @@ function shapeForcedNotice(word, at, kind) {
   // NULL in der Spalte heißt 'blocked' — so waren die Meldungen vor 1094d.
   if (kind === 'reserved') {
     const info = alIdReservedWordInfo(word);
-    return { word, at, kind: 'reserved', ...(info ? { note: info.note } : {}) };
+    // 1491k: Bei einer gezielten Rücknahme steht das Wort auf KEINER Liste — es
+    // ist die AL-ID selbst, und der Grund liegt im Auftrag. Ohne diesen Rückgriff
+    // bekäme der Betroffene die Nummer zu lesen und keinen Satz dazu; genau der
+    // stille Tausch, den es hier nie geben soll. Liste zuerst: steht das Wort
+    // doch dort, ist es der breite Fall und dessen Begründung die richtige.
+    const note = info ? info.note : alIdSwapOrderNote(word);
+    return { word, at, kind: 'reserved', ...(note ? { note } : {}) };
   }
   const info = alIdBlockedWordInfo(word);
   return {
@@ -27217,6 +27427,14 @@ server.listen(PORT, () => {
   setImmediate(() => {
     try { sweepBlockedAlIds(); } catch (err) {
       console.error('[AL-ID-Zwangstausch] Nachlauf fehlgeschlagen:', err?.message || err);
+    }
+    // 1491k: Die gezielten Aufträge NACH dem Nachlauf. Reihenfolge mit Absicht:
+    // hat der breite Lauf die Nummer ohnehin schon getauscht, findet der Auftrag
+    // sie nicht mehr und hakt sich als gegenstandslos ab — statt einen zweiten
+    // Tausch auf derselben Person auszulösen. Eigener try-Block, damit ein
+    // Fehler im einen Lauf den anderen nicht mitnimmt.
+    try { runAlIdSwapOrders(); } catch (err) {
+      console.error('[AL-ID-Rücknahme] Lauf fehlgeschlagen:', err?.message || err);
     }
   });
 });
