@@ -220,7 +220,7 @@ import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, r
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
-import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
+import { sendGroupEventToMembers as fanoutToMembers, settleGroupFanout, type GroupEventPartial } from "@/app/lib/group-fanout";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -1945,20 +1945,10 @@ export default function App() {
     };
   }, []);
 
-  // 1188: Ein Gruppen-Event an die gegebenen Empfänger schicken. Nicht
-  // erreichte (offline ODER fail-closed auf der noch ungeprüften Leitung)
-  // bekommen es pro Ziel-Room in die Event-Outbox + inhaltsfreien Weck-Ruf —
-  // der Reconnect-Flush reicht nach. Bei ERFOLGREICHER Zustellung werden
-  // überholte Queue-Einträge desselben Rooms geräumt (das frische Event ist
-  // neuer als alles Wartende), sonst spielte der nächste Flush einen
-  // veralteten Stand nach.
-  //
-  // Der Rückgabewert sagt, ob JEDER Empfänger versorgt ist (1414s): zugestellt
-  // oder verlässlich geparkt. Offline zählt also als versorgt — die Outbox ist
-  // das Netz. Was NICHT zählt: ein Parken, das am vollen Speicher gescheitert
-  // ist, und ein Empfänger, für den gar kein Ergebnis kam. In beiden Fällen ist
-  // das Ereignis nirgends, und wer eine Zusage daran hängt, muss es wissen
-  // (**P16**). Der Best-effort-Versand darf den Wert weiter ignorieren.
+  // 1188: Ein Gruppen-Event an die gegebenen Empfänger schicken. Hier steht nur
+  // noch die LEITUNG — Rooms verbinden, senden, wecken. Was danach mit jedem
+  // Empfänger passiert (zugestellt / geparkt / verloren) und was der
+  // Rückgabewert wert ist, steht bei `settleGroupFanout` (`group-fanout.ts`).
   const dispatchGroupEvent = useCallback(async (
     me: NonNullable<ReturnType<typeof loadIdentity>>,
     evt: import("@/app/lib/p2p-manager").P2PGroupEvent,
@@ -1968,70 +1958,24 @@ export default function App() {
     for (const r of recipients) manager.connect(r.roomId);
     const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
     const signingKey = getSigningKey(me);
-    let versorgt = 0;
-    for (const r of results) {
-      const target = recipients.find((x) => x.deviceId === r.deviceId);
-      if (!target) continue;
-      if (r.delivered) {
-        clearSupersededGroupEventPending(target.roomId, evt);
-        versorgt++;
-        continue;
-      }
-      if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;
-      void sendMessageWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk);
-    }
-    return versorgt === recipients.length;
+    return settleGroupFanout(evt, recipients, results, (deviceId) => {
+      void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
+    });
   }, [manager]);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
   // Vorher waren alle Events außer der Einladung best-effort und für nicht
-  // erreichte Mitglieder still verloren. Sonderfall member_added: das frisch
-  // hinzugefügte Mitglied selbst kann mit `member_added` nichts anfangen
-  // (leerer Gruppen-Spiegel, kein bekannter Owner → Empfänger verwirft) — es
-  // bekommt stattdessen die volle Einladung (`group_announce` mit
-  // Meta + Mitgliederliste), live wie gequeut; die übrigen Mitglieder das
-  // `member_added`.
-  const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderDeviceId' | 'senderName' | 'ts' | 'groupId'>) => {
+  // erreichte Mitglieder still verloren.
+  //
+  // ⚠️ Diese Hülle ist bewusst NICHT `async` (1484). Sie darf nichts tun, was
+  // den Weg in `fanoutToMembers` hinein unterbricht: dort werden die Empfänger
+  // synchron festgehalten, bevor `removeGroupForMe` die Mitglieder-Liste
+  // abräumt. Ein `await` an dieser Stelle nähme dem Riegel die Wirkung.
+  // Begründung und Messung: `group-fanout.ts`.
+  const sendGroupEventToMembers = useCallback((groupId: string, partial: GroupEventPartial): Promise<void> => {
     const me = identity ?? loadIdentity();
-    if (!me) return;
-    // 1380: Ist das meine gebundene Gruppe, den Gründer-Nachweis VOR dem Bauen
-    // des Ereignisses auf den jetzigen Mitgliedsstand bringen. Sonst reiste die
-    // neue Liste mit dem Fingerabdruck der alten, und der Empfänger nähme sie
-    // nur als Hörensagen (er könnte damit keinen gefälschten Spiegel heilen).
-    // Nachziehen tut das ohnehin `saveGroupMembers` — aber nebenher, also ohne
-    // Zusage, dass es vor dem Senden fertig ist.
-    await refreshOwnFounderProof(groupId);
-    const members = loadGroupMembers(groupId);
-    const recipients = buildGroupRecipients(me.deviceId, members);
-    if (recipients.length === 0) return;
-    const base = {
-      _t: 'group_event' as const,
-      groupId,
-      senderDeviceId: me.deviceId,
-      senderName: me.displayName,
-      ts: new Date().toISOString(),
-    };
-    if (partial.action === 'member_added' && partial.member) {
-      const addedId = partial.member.deviceId;
-      const toAdded = recipients.filter((r) => r.deviceId === addedId);
-      const toRest = recipients.filter((r) => r.deviceId !== addedId);
-      if (toAdded.length > 0) {
-        void dispatchGroupEvent(me, {
-          ...base,
-          action: 'group_announce',
-          groupMeta: groupWireMeta(groupId),
-          members: members.map((m) => ({
-            deviceId: m.deviceId,
-            displayName: m.displayName,
-            avatar: m.avatar,
-            role: m.role,
-          })),
-        }, toAdded);
-      }
-      if (toRest.length > 0) await dispatchGroupEvent(me, { ...base, ...partial }, toRest);
-      return;
-    }
-    await dispatchGroupEvent(me, { ...base, ...partial }, recipients);
+    if (!me) return Promise.resolve();
+    return fanoutToMembers(me, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
   }, [identity, dispatchGroupEvent]);
 
   // 541a: Beim Anlegen einer Gruppe den Mitgliedern eine Einladung zustellen

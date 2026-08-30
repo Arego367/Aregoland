@@ -545,6 +545,57 @@ SMOKE_TESTS=(
   #        purgeGroupContentLocal entfernt -> drei Punkte rot, zurueckgedreht
   #        gruen.
   tests/group-teardown.smoke.mjs
+  # DER AUSTRITT VERLAESST DAS GERAET (11.26/11.38, Deckblatt 1484) — „Gruppe
+  #        entfernen" raeumte sauber auf und schickte NICHTS. Niemand in der
+  #        Gruppe erfuhr, dass jemand gegangen ist; der Ausgetretene stand bei
+  #        allen weiter drin, bekam weiter alles, und seine App tat so, als sei
+  #        es geschehen (**P16**, **P14**). Ursache war eine Reihenfolge:
+  #        `removeGroupForMe` raeumt die Mitglieder-Liste in der Zeile nach dem
+  #        Versand ab, und der Versand las seine Empfaenger erst NACH seinem
+  #        ersten `await` — also aus der schon geleerten Liste. Dieselbe Wurzel
+  #        traf den Rauswurf: „du bist raus" ging an eine Liste, in der der
+  #        Betroffene nicht mehr stand, und genau er ging leer aus.
+  #
+  #        WARUM DAS INS NETZ GEHOERT: der Bruch ist beim Klicken UNSICHTBAR.
+  #        Die Karte verschwindet, alles fuehlt sich erledigt an — falsch wird
+  #        es erst auf dem Geraet des ANDEREN, und das sieht niemand beim
+  #        Testen. Der alte Prueflauf (`group-teardown.smoke.mjs`) blieb dabei
+  #        gruen: sein Rueckruf liest synchron, der echte hinter einem `await`
+  #        — er hat sich die guenstige Reihenfolge selbst hingelegt. Darum misst
+  #        dieser Lauf den ECHTEN Fanout (`group-fanout.ts`, seit 1484 aus
+  #        `App.tsx` herausgezogen, damit er importierbar ist), echten Speicher
+  #        und die echte Outbox; nachgestellt ist nur die Leitung.
+  #
+  #        Zwei Richtungen, die zusammen gehoeren und einzeln in die Irre
+  #        fuehren: das `left` muss NACH dem Aufraeumen in der Outbox landen
+  #        (wer den Versand „sauberer" abwartet, parkt es davor und
+  #        `removeGroupEventPendingForGroup` loescht es gleich wieder), und das
+  #        Aufraeumen selbst muss weiter wirken (sonst bleiben die
+  #        Geister-Einladungen aus 541a liegen). Gemessen wird darum beides am
+  #        selben Speicher: aelteres Wartendes weg, frisches `left` da.
+  #        Rein rechnerisch, kein Browser (~4 s, davon das meiste tsx-Start).
+  #
+  #        NICHT gefangen und darum als Anker gehalten: dass jemand die
+  #        Fanout-Funktion `async` macht und die Lese-Zeile oben stehen laesst.
+  #        Das ist heute gleichwertig (ein `async`-Rumpf laeuft bis zum ersten
+  #        `await` synchron) und morgen die offene Tuer — Verhalten kann das
+  #        nicht unterscheiden. Ebenso die Huelle in `App.tsx`, die dieser Lauf
+  #        nicht ausfuehren kann. Jeder Anker hat eine Gegenprobe daneben, damit
+  #        „kein Treffer" nicht bloss ein Tippfehler ist.
+  #
+  #        Verlaesslichkeit gemessen (nicht geschaetzt): heiler Stand 24 von 24
+  #        Laeufen gruen, 0 falsch-rot, langsamster Lauf 3925 ms; dazu 12 Laeufe
+  #        unter Last (8 Rechen-Schleifen auf 4 Kernen, load average 5 bis 12)
+  #        -> ebenfalls 12 von 12 gruen, langsamster 7979 ms. Im heilen Zustand
+  #        38 ok, 0 fail.
+  #        Gegen kaputte Staende (jeder Mutant zuerst als im Baum stehend
+  #        belegt, danach zurueckgedreht): Stand vor 1484 (Empfaenger erst nach
+  #        dem await) -> 13 rot; `removeGroupForMe` wartet auf den Fanout (der
+  #        „saubere" Weg) -> 6 rot; `leaveGroup` raeumt nicht mehr -> 1 rot;
+  #        nicht Erreichte werden nicht geparkt -> 1 rot; Einladung ohne
+  #        Mitgliederliste -> 1 rot; Fanout-Funktion `async` -> 3 rot; Huelle in
+  #        `App.tsx` wieder `async` mit `await` davor -> 1 rot.
+  tests/group-leave-fanout.smoke.mjs
   # BEREICHS-SCHALTER + MEINE REIHENFOLGE (11.17 / 1325): der Speicher-Kern
   #        hinter der Gruppen-Karte — welche Bereiche sie zeigt (an ODER mit
   #        Inhalt, UND nicht persoenlich ausgeblendet), die LWW-Uebernahme des

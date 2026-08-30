@@ -100,6 +100,22 @@ export function purgeGroupContentLocal(groupId: string): void {
  * Es läuft ZUERST, denn es baut seine Empfänger aus der Mitglieder-Liste, die
  * der nächste Schritt wegräumt. Wer keinen Fanout hat (oder ihn nicht braucht),
  * lässt es weg — die Räumung läuft trotzdem.
+ *
+ * **Was der Rückruf leisten muss** (1484): seine Empfänger SYNCHRON festhalten.
+ * Hier wird nicht gewartet — die Räumung steht in der nächsten Zeile, und ein
+ * Rückruf, der die Mitglieder-Liste erst nach seinem ersten `await` liest, liest
+ * eine leere. Genau daran ging der Austritt still verloren: kein Empfänger,
+ * keine Sendung, nichts in der Outbox, und für alle anderen war der
+ * Ausgetretene weiter dabei (**P16**). Der Riegel dafür sitzt beim Rückruf
+ * selbst — `sendGroupEventToMembers` (`group-fanout.ts`) ist bewusst nicht
+ * `async`, damit dort gar kein `await` davor rutschen kann (**S12**).
+ *
+ * **Gewartet wird trotzdem nicht, und das ist Absicht.** Der Austritt darf nie
+ * daran scheitern, dass der Versand stolpert. Der Versand läuft nach dem
+ * Festhalten der Empfänger nebenher weiter und parkt sein `left` erst danach in
+ * der Outbox — also NACH `leaveGroup`, das die wartenden Ereignisse dieser
+ * Gruppe räumt. Wer hier auf den Rückruf wartet, dreht diese Reihenfolge um und
+ * löscht das eben geparkte `left` wieder weg.
  */
 export function removeGroupForMe(groupId: string, announceLeft?: () => void): void {
   if (!groupId) return;

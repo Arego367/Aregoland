@@ -10,8 +10,7 @@
 //   • purgeGroupContentLocal räumt JEDEN Pro-Gruppen-Topf, inklusive der
 //     wartenden Pakete in den Leitungs-Outboxen.
 //   • Eine ZWEITE Gruppe bleibt dabei unangetastet (kein Kahlschlag).
-//   • removeGroupForMe schickt das `left`-Event VOR dem Räumen — sonst baut der
-//     Fanout seine Empfänger aus einer schon geleerten Mitglieder-Liste.
+//   • removeGroupForMe ruft den Fanout-Rückruf auf, BEVOR es räumt.
 //   • Die Stammdaten (Meta + Mitglieder + Chat-Eintrag) sind danach weg.
 //
 // Läuft als:  npm run test:group-teardown
@@ -124,10 +123,17 @@ seed(K);
 ok(loadPinboardEntries(G).length === 1 && loadPolls(G).length === 1, "Aufbau: Inhalte der Gruppe liegen");
 ok(loadGroupAreasPending(ROOM).length === 2, "Aufbau: beide Gruppen warten in derselben Leitung");
 
-// ── 1. Reihenfolge: `left` läuft VOR dem Räumen ──────────────────────────────
+// ── 1. Aufruf-Reihenfolge: der Rückruf läuft VOR dem Räumen ─────────────────
+//
+// Gemessen wird hier NUR die Reihenfolge der Aufrufe — mit einem Rückruf, der
+// synchron liest. Ob der ECHTE Fanout dabei wirklich Empfänger bekommt, sagt
+// diese Zeile nicht: er liest hinter einem `await`, und genau daran ging der
+// Austritt bis 1484 verloren, während diese Zeile grün blieb. Wer das wissen
+// will, schaut in `tests/group-leave-fanout.smoke.mjs` — dort läuft der echte
+// Versand mit.
 let membersAtAnnounce = -1;
 removeGroupForMe(G, () => { membersAtAnnounce = loadGroupMembers(G).length; });
-ok(membersAtAnnounce === 2, "left-Event sieht die Mitglieder-Liste noch (Reihenfolge)");
+ok(membersAtAnnounce === 2, "der Rückruf läuft, solange die Mitglieder-Liste noch steht");
 
 // ── 2. Stammdaten weg ────────────────────────────────────────────────────────
 ok(loadGroupMeta(G) === null, "Gruppen-Meta weg");

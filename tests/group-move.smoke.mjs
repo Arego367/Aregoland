@@ -1433,10 +1433,19 @@ ok(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
   "es gibt genau EINE Stelle, die abhakt — kein zweiter Weg am Nachweis vorbei (dieselbe Lücke wie 1414t)");
 // Und die Auskunft, an der dieser Haken hängt: ein Parken, das der volle
 // Speicher abgelehnt hat, zählt nicht als versorgt.
-ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorgt\+\+;/.test(appSrc),
+//
+// Diese Auskunft steht seit 1484 in `group-fanout.ts` (`settleGroupFanout`) und
+// nicht mehr in `App.tsx` — der Fanout ist dorthin gezogen, damit sein
+// Empfänger-Kreis messbar wird. Der Anker ist mitgezogen, nicht gelockert:
+// gemessen wird weiter dieselbe Zeile, nur an ihrem neuen Ort. Dass `App.tsx`
+// sie wirklich benutzt, hält die Gegenprobe darunter.
+const fanoutSrc = readFileSync(new URL("../src/app/lib/group-fanout.ts", import.meta.url), "utf8");
+ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorgt\+\+;/.test(fanoutSrc),
   "der Versand liest, OB das Parken in der Outbox gelungen ist");
-ok(/return versorgt === recipients\.length;/.test(appSrc),
+ok(/return versorgt === recipients\.length;/.test(fanoutSrc),
   "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
+ok(/return settleGroupFanout\(evt, recipients, results,/.test(appSrc),
+  "und `dispatchGroupEvent` in App.tsx gibt genau diese Auskunft zurück (sonst hinge der Anker in der Luft)");
 
 // DER BELEG WIRD BEIGELEGT (1414an). Der Empfangs-Weg wird oben ausgeführt, der
 // VERSAND nicht — dass die Einladung den Beleg überhaupt mitnimmt, hält darum
