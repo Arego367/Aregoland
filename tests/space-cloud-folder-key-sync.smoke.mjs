@@ -1,24 +1,70 @@
 // Aufgabe 418f — Smoke-Test für die Ordner-Schlüssel-Verteilung über die
 // Haus-Sync (Wolke-Krypto Schritt 2/5).
 //
-// Schritt 2 ist Orchestrierung (Live-Push über die 1:1-libsignal-Sync +
-// persistente Blob-Ablage + lokaler Cache) — die Netz-/IndexedDB-/libsignal-
-// Schichten sind in Node nicht nachstellbar. Dieser Test prüft die NEUE reine
-// Logik, die ohne diese Schichten verifizierbar ist, indem er sie (wie der
-// 418e-Smoke) direkt auf WebCrypto reimplementiert:
+// Geprüft wird das ECHTE `src/app/lib/space-cloud-folder-key-sync.ts` samt
+// echtem Schlüssel-Cache (`space-cloud-folder-key-cache.ts`):
 //
 //   1) Diskriminator: ein `cloud-folder-key`-Payload wird als solcher erkannt,
 //      ein Voll-Sync-Payload NICHT (sonst liefe der Schlüssel durch den
 //      Voll-Sync-Merge und der Ordner-Schlüssel durch den Schlüssel-Pfad).
-//   2) Pro-Empfänger-Nachricht: der Gründer wrappt denselben Ordner-Schlüssel
-//      einzeln für zwei Leser; jeder entpackt NUR seine eigene Nachricht, der
-//      jeweils andere Blob lässt sich mit dem falschen Private-Key nicht öffnen.
-//   3) Recht entziehen + jüngste Generation: nach einer Rotation (neue keyId,
-//      späteres set_at) wählt die „loadLatestFolderKey"-Logik die neue
-//      Generation; ein Entzogener behält nur die alte und liest damit nur die
-//      alten Dateien.
+//   2) Verteiler-Seite: `distributeFolderKey` wrappt für jeden Empfänger mit
+//      GELERNTEM P-256-Schlüssel einzeln; ein Empfänger ohne gelernten
+//      Schlüssel wird ZURÜCKGEHALTEN (`skippedNoKey`) statt roh mitzureisen.
+//      Der Verteiler cached seinen eigenen Schlüssel direkt.
+//   3) Empfänger-Seite: `applyIncomingCloudFolderKey` öffnet NUR die eigene
+//      Nachricht. Hier hängen ZWEI Riegel hintereinander, und sie liefern
+//      dasselbe `false` — am Ergebnis allein ist keiner von beiden zu messen:
+//        a) Adressierung (`recipient_device_id !== myDeviceId`) — greift zuerst.
+//        b) Krypto (`unwrapFolderKey`) — hält auch allein.
+//      Weil `sendSpaceSync` einen Zustand auf ALLE Geräte des Ziels auffächert,
+//      erreicht jedes Gerät auch die Nachrichten seiner Geschwister; Riegel (a)
+//      ist der Filter davor, (b) das Schloss. Getrennt messbar sind sie nur am
+//      ZWISCHENSTAND: greift (a), wird gar nicht erst entpackt (kein Warn-Log);
+//      fällt (a) weg, versucht das Gerät jeden Fremd-Blob zu öffnen. Ein Test,
+//      der nur `false` prüft, bliebe beim Ausbau von (a) grün — nachgemessen,
+//      siehe Gate-Eintrag.
+//   4) Generationen: nach einer Rotation gewinnt die JÜNGSTE Generation, und
+//      zwar unabhängig von der ANKUNFTS-Reihenfolge — die steuert in der App
+//      niemand. Die alte Generation bleibt erhalten (alte Dateien lesbar).
 //
-// Lauf:  node tests/space-cloud-folder-key-sync.smoke.mjs
+// 1257j: Bis hierher importierte dieser Test NULL Zeilen App-Code — er
+// reimplementierte PWv1-Wrap, Diskriminator und Generations-Wahl direkt auf
+// WebCrypto und prüfte damit nur seine eigene Kopie. Keine Änderung am Modul
+// konnte ihn rot machen. Ein Test, der beim Kaputtmachen des Geprüften grün
+// bleibt, belegt nichts (S7). Die Kopf-Begründung („Netz-/IndexedDB-/libsignal-
+// Schichten in Node nicht nachstellbar") trug nicht: `npx tsx` lädt das Modul
+// samt `@/`-Alias, IndexedDB wird als UMGEBUNG gestellt (tests/indexeddb-shim.mjs).
+//
+// Nachgebaut ist ausschliesslich die Umgebung: localStorage, IndexedDB, DOM.
+// Der Live-Push (`sendSpaceSync`) laeuft echt ins Leere — `distributeFolderKey`
+// ist fire-and-forget, das WRAPPEN davor ist die geprueffte Arbeit.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-folder-key-sync.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => '' });
+
+const { installIndexedDbShim } = await import('./indexeddb-shim.mjs');
+installIndexedDbShim();
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -32,171 +78,160 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const GRUENDER = 'devFounder';
+const LESER_A = 'devReaderA';
+const LESER_B = 'devReaderB';
+const UNGELERNT = 'devUnknown';
 
-// ── PWv1-Wrap (cross-owner-crypto.ts) ───────────────────────────────────────
-const PW_MAGIC = new Uint8Array([0x50, 0x57, 0x76, 0x31]); // "PWv1"
-const PW_EPHEMERAL_PK_BYTES = 65;
-const PW_IV_BYTES = 12;
-const PW_HEADER_LEN = PW_MAGIC.length + PW_EPHEMERAL_PK_BYTES + PW_IV_BYTES;
-const HKDF_INFO_PREFIX = 'aregoland/cross-owner/pwcv1';
-const FOLDER_KEY_BYTES = 32;
-
-async function deriveWrapKey(shared, recipientDeviceId) {
-  const sharedKey = await crypto.subtle.importKey('raw', shared, { name: 'HKDF' }, false, ['deriveKey']);
-  const info = enc.encode(`${HKDF_INFO_PREFIX}|${recipientDeviceId}`);
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
-    sharedKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
-  );
-}
-
-async function encryptForRecipient(recipientDeviceId, recipientPub, plaintext) {
-  const ephemeral = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-  const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256);
-  const aesKey = await deriveWrapKey(sharedBits, recipientDeviceId);
-  const iv = crypto.getRandomValues(new Uint8Array(PW_IV_BYTES));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
-  const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', ephemeral.publicKey));
-  const out = new Uint8Array(PW_HEADER_LEN + ct.length);
-  let off = 0;
-  out.set(PW_MAGIC, off); off += PW_MAGIC.length;
-  out.set(ephPubRaw, off); off += PW_EPHEMERAL_PK_BYTES;
-  out.set(iv, off); off += PW_IV_BYTES;
-  out.set(ct, off);
-  return out;
-}
-
-async function decryptFromSender(myPriv, myDeviceId, blob) {
-  let off = PW_MAGIC.length;
-  const ephPubRaw = blob.slice(off, off + PW_EPHEMERAL_PK_BYTES); off += PW_EPHEMERAL_PK_BYTES;
-  const iv = blob.slice(off, off + PW_IV_BYTES); off += PW_IV_BYTES;
-  const ct = blob.slice(off);
-  const ephPub = await crypto.subtle.importKey('raw', ephPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-  const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: ephPub }, myPriv, 256);
-  const aesKey = await deriveWrapKey(sharedBits, myDeviceId);
-  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct));
-}
-
-function generateFolderKey() {
-  const keyBytes = crypto.getRandomValues(new Uint8Array(FOLDER_KEY_BYTES));
-  const idBytes = crypto.getRandomValues(new Uint8Array(12));
-  return { keyId: `fk-${Buffer.from(idBytes).toString('base64url')}`, keyBytes };
-}
-
-function packPayload(fk) {
-  const idBytes = enc.encode(fk.keyId);
-  const out = new Uint8Array(1 + idBytes.length + FOLDER_KEY_BYTES);
-  out[0] = idBytes.length;
-  out.set(idBytes, 1);
-  out.set(fk.keyBytes, 1 + idBytes.length);
-  return out.buffer;
-}
-
-function unpackPayload(buf) {
-  const bytes = new Uint8Array(buf);
-  const idLen = bytes[0];
-  return { keyId: dec.decode(bytes.slice(1, 1 + idLen)), keyBytes: bytes.slice(1 + idLen) };
-}
-
-const b64 = (bytes) => Buffer.from(bytes).toString('base64');
-const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
-
-// wrapFolderKeyForRecipient → Base64-Blob, wie im echten Modul.
-async function wrapFolderKeyForRecipient(fk, recipientDeviceId, recipientPub) {
-  return b64(await encryptForRecipient(recipientDeviceId, recipientPub, packPayload(fk)));
-}
-async function unwrapFolderKey(blobB64, myPriv, myDeviceId) {
-  const plain = await decryptFromSender(myPriv, myDeviceId, unb64(blobB64));
-  return unpackPayload(plain.buffer.slice(plain.byteOffset, plain.byteOffset + plain.byteLength));
-}
-
-function bytesEqual(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
-async function makeIdentity(deviceId) {
-  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-  return { deviceId, pub: kp.publicKey, priv: kp.privateKey };
-}
-
-// ── Logik unter Test (space-cloud-folder-key-sync.ts) ───────────────────────
-// Diskriminator (isCloudFolderKeyMessage).
-function isCloudFolderKeyMessage(payload) {
-  return !!payload && typeof payload === 'object' && payload.kind === 'cloud-folder-key';
-}
-
-// „jüngste Generation"-Auswahl (loadLatestFolderKey: Sort nach set_at, neuste zuerst).
-function pickLatest(cached) {
-  if (cached.length === 0) return null;
-  return [...cached].sort((a, b) => (a.setAt < b.setAt ? 1 : a.setAt > b.setAt ? -1 : 0))[0];
-}
-
-// Gründer baut die Pro-Empfänger-Nachricht (distributeFolderKey).
-async function buildMessage(spaceId, folderId, folderKey, recipient, founderId, setAt) {
-  const wrapped = await wrapFolderKeyForRecipient(folderKey, recipient.deviceId, recipient.pub);
+/** Ein Identitäts-Keypair, wie die App es hält (P-256, JWK-Export). */
+async function keyPaar() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   return {
-    kind: 'cloud-folder-key',
-    space_id: spaceId, folder_id: folderId, key_id: folderKey.keyId,
-    wrapped_blob: wrapped, recipient_device_id: recipient.deviceId,
-    set_by: founderId, set_at: setAt,
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', kp.publicKey),
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', kp.privateKey),
   };
 }
 
+const a = await keyPaar();
+const b = await keyPaar();
+
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: GRUENDER, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+  keyType: 'jwk', displayName: 'Gruender', createdAt: '2026-01-01T00:00:00.000Z',
+}));
+// Gelernte P-256-Schlüssel: A und B ja, UNGELERNT bewusst nicht.
+store.set('aregoland_learned_identity_keys', JSON.stringify({
+  [LESER_A]: { jwk: a.publicKeyJwk, name: 'A', ts: 1 },
+  [LESER_B]: { jwk: b.publicKeyJwk, name: 'B', ts: 1 },
+}));
+
+const {
+  isCloudFolderKeyMessage,
+  distributeFolderKey,
+  applyIncomingCloudFolderKey,
+} = await import('../src/app/lib/space-cloud-folder-key-sync.ts');
+const {
+  generateFolderKey,
+  wrapFolderKeyForRecipient,
+} = await import('../src/app/lib/space-cloud-folder-key.ts');
+const {
+  loadLatestFolderKey,
+  loadAllFolderKeyGenerationsForSpace,
+} = await import('../src/app/lib/space-cloud-folder-key-cache.ts');
+
+const hex = (bytes) => Buffer.from(bytes).toString('hex');
+
 // ── 1) Diskriminator ────────────────────────────────────────────────────────
-const founder = await makeIdentity('founder@aregoland');
-const alice = await makeIdentity('alice@aregoland');
-const bob = await makeIdentity('bob@aregoland');
+expect('Diskriminator: Ordner-Schlüssel erkannt',
+  isCloudFolderKeyMessage({ kind: 'cloud-folder-key', space_id: 's1' }), true);
+expect('Diskriminator: Schlüssel-Anfrage erkannt',
+  isCloudFolderKeyMessage({ kind: 'cloud-folder-key', space_id: 's1', op: 'request', requester_id: LESER_A }), true);
+expect('Diskriminator: Voll-Sync-Payload NICHT',
+  isCloudFolderKeyMessage({ kind: 'space-sync', space_id: 's1' }), false);
+expect('Diskriminator: null NICHT', isCloudFolderKeyMessage(null), false);
 
-const spaceId = 'space-1';
-const folderId = 'folder-A';
-const gen1 = generateFolderKey();
+// ── 2) Verteiler-Seite ──────────────────────────────────────────────────────
+{
+  const SPACE = 'sVerteil';
+  const schluessel = generateFolderKey();
+  const res = await distributeFolderKey({
+    spaceId: SPACE,
+    folderId: 'ordner1',
+    folderKey: schluessel,
+    recipientDeviceIds: [LESER_A, LESER_B, UNGELERNT, GRUENDER],
+    founderDeviceId: GRUENDER,
+  });
+  expect('Verteiler: an beide gelernten Empfänger verteilt',
+    [...res.delivered].sort(), [LESER_A, LESER_B].sort());
+  expect('Verteiler: Empfänger ohne gelernten Schlüssel wird zurückgehalten',
+    res.skippedNoKey, [UNGELERNT]);
+  expect('Verteiler: sich selbst nicht in der Empfänger-Liste',
+    res.delivered.includes(GRUENDER), false);
 
-const msgAlice = await buildMessage(spaceId, folderId, gen1, alice, founder.deviceId, '2026-06-10T10:00:00.000Z');
-expect('cloud-folder-key wird als Schlüssel-Nachricht erkannt', isCloudFolderKeyMessage(msgAlice), true);
-expect('Voll-Sync (kein kind) ist KEINE Schlüssel-Nachricht',
-  isCloudFolderKeyMessage({ space_id: spaceId, name: 'Haus', members: [] }), false);
-
-// ── 2) Pro-Empfänger-Wrapping ───────────────────────────────────────────────
-const msgBob = await buildMessage(spaceId, folderId, gen1, bob, founder.deviceId, '2026-06-10T10:00:00.000Z');
-
-const aliceGot = await unwrapFolderKey(msgAlice.wrapped_blob, alice.priv, alice.deviceId);
-expect('Alice entpackt ihren Blob → selber Ordner-Schlüssel', bytesEqual(aliceGot.keyBytes, gen1.keyBytes), true);
-expect('Alice bekommt dieselbe keyId', aliceGot.keyId, gen1.keyId);
-
-let bobBlobAliceFails = false;
-try {
-  await unwrapFolderKey(msgBob.wrapped_blob, alice.priv, bob.deviceId);
-} catch { bobBlobAliceFails = true; }
-expect('Alice kann Bobs Blob NICHT öffnen', bobBlobAliceFails, true);
-
-// ── 3) Recht entziehen + jüngste Generation ─────────────────────────────────
-// Gründer entzieht Bob, erzeugt gen2 und verteilt nur an Alice (späteres set_at).
-const gen2 = generateFolderKey();
-expect('Rotation: neue keyId', gen2.keyId !== gen1.keyId, true);
-
-const msgAlice2 = await buildMessage(spaceId, folderId, gen2, alice, founder.deviceId, '2026-06-10T12:00:00.000Z');
-const aliceGen2 = await unwrapFolderKey(msgAlice2.wrapped_blob, alice.priv, alice.deviceId);
-
-// Alices lokaler Cache: zwei Generationen → jüngste ist gen2.
-const aliceCache = [
-  { keyId: aliceGot.keyId, keyBytes: aliceGot.keyBytes, setAt: '2026-06-10T10:00:00.000Z' },
-  { keyId: aliceGen2.keyId, keyBytes: aliceGen2.keyBytes, setAt: '2026-06-10T12:00:00.000Z' },
-];
-expect('Alice: jüngste Generation = gen2', pickLatest(aliceCache).keyId, gen2.keyId);
-
-// Bob bekam gen2 nie → sein Cache hat nur gen1, er liest neue Dateien nicht.
-const bobGot = await unwrapFolderKey(msgBob.wrapped_blob, bob.priv, bob.deviceId);
-const bobCache = [{ keyId: bobGot.keyId, keyBytes: bobGot.keyBytes, setAt: '2026-06-10T10:00:00.000Z' }];
-expect('Bob (entzogen): jüngste bekannte Generation bleibt gen1', pickLatest(bobCache).keyId, gen1.keyId);
-expect('Bob hat gen2 nicht', bobCache.some((c) => c.keyId === gen2.keyId), false);
-
-if (failed) {
-  console.log('\n— space-cloud-folder-key-sync-Smoke (418f) fehlgeschlagen —');
-  process.exit(1);
-} else {
-  console.log('\n— space-cloud-folder-key-sync-Smoke (418f) OK —');
+  const eigener = await loadLatestFolderKey(SPACE, 'ordner1');
+  expect('Verteiler cached seinen eigenen Schlüssel',
+    eigener && hex(eigener.keyBytes), hex(schluessel.keyBytes));
 }
+
+// ── 3) Empfänger-Seite: nur die eigene Nachricht geht auf ───────────────────
+{
+  const SPACE = 'sEmpfang';
+  const schluessel = generateFolderKey();
+  const fuerA = await wrapFolderKeyForRecipient(schluessel, LESER_A, a.publicKeyJwk);
+  const fuerB = await wrapFolderKeyForRecipient(schluessel, LESER_B, b.publicKeyJwk);
+
+  const nachricht = (empfaenger, blob) => ({
+    kind: 'cloud-folder-key', space_id: SPACE, folder_id: 'ordner1',
+    key_id: schluessel.keyId, wrapped_blob: blob,
+    recipient_device_id: empfaenger, set_by: GRUENDER, set_at: '2026-03-01T00:00:00.000Z',
+  });
+
+  // Der Zwischenstand: das Modul meldet einen gescheiterten Entpack-Versuch per
+  // console.warn. Kein Warn = es hat gar nicht erst entpackt (Riegel a).
+  const echteWarnung = console.warn;
+  let entpackVersuche = 0;
+  console.warn = (...args) => {
+    if (String(args[0]).includes('[folder-key]')) entpackVersuche++;
+    else echteWarnung(...args);
+  };
+  const mitZaehler = async (msg) => {
+    entpackVersuche = 0;
+    const ok = await applyIncomingCloudFolderKey(msg, LESER_A, a.privateKeyJwk);
+    return { ok, versuche: entpackVersuche };
+  };
+
+  // a) Die eigene Nachricht: geht auf und landet byte-identisch im Cache.
+  const eigen = await mitZaehler(nachricht(LESER_A, fuerA));
+  expect('A nimmt die an A adressierte Nachricht an', eigen.ok, true);
+  const gecacht = await loadLatestFolderKey(SPACE, 'ordner1');
+  expect('A hat denselben Ordner-Schlüssel im Cache',
+    gecacht && hex(gecacht.keyBytes), hex(schluessel.keyBytes));
+
+  // b) Adressierungs-Riegel — allein am Ergebnis NICHT messbar (die Krypta
+  //    lieferte dasselbe false). Gemessen wird darum, dass gar nicht erst
+  //    entpackt wurde.
+  const fremd = await mitZaehler(nachricht(LESER_B, fuerB));
+  expect('A lehnt die an B adressierte Nachricht ab', fremd.ok, false);
+  expect('A versucht den Fremd-Blob erst gar nicht zu entpacken', fremd.versuche, 0);
+
+  // c) Krypto-Riegel: B's Blob auf A umadressiert — Riegel (a) greift hier
+  //    NICHT mehr, es wird entpackt, und das Schloss hält allein.
+  const umadressiert = await mitZaehler(nachricht(LESER_A, fuerB));
+  expect('A öffnet B\'s Blob auch als eigener Empfänger NICHT', umadressiert.ok, false);
+  expect('… und hat es dafür wirklich versucht (Krypto hielt, nicht die Adresse)',
+    umadressiert.versuche, 1);
+
+  console.warn = echteWarnung;
+}
+
+// ── 4) Generationen: jüngste gewinnt, Ankunfts-Reihenfolge egal ─────────────
+{
+  const SPACE = 'sRotation';
+  const alt = generateFolderKey();
+  const neu = generateFolderKey();
+  const blobAlt = await wrapFolderKeyForRecipient(alt, LESER_A, a.publicKeyJwk);
+  const blobNeu = await wrapFolderKeyForRecipient(neu, LESER_A, a.publicKeyJwk);
+
+  const nachricht = (schluessel, blob, setAt) => ({
+    kind: 'cloud-folder-key', space_id: SPACE, folder_id: 'ordner1',
+    key_id: schluessel.keyId, wrapped_blob: blob,
+    recipient_device_id: LESER_A, set_by: GRUENDER, set_at: setAt,
+  });
+
+  // Verdrehte Ankunft: die NEUE Generation kommt ZUERST an, die alte danach.
+  // Diese Reihenfolge steuert in der App niemand — sie darf nichts entscheiden.
+  await applyIncomingCloudFolderKey(nachricht(neu, blobNeu, '2026-06-01T00:00:00.000Z'), LESER_A, a.privateKeyJwk);
+  await applyIncomingCloudFolderKey(nachricht(alt, blobAlt, '2026-01-01T00:00:00.000Z'), LESER_A, a.privateKeyJwk);
+
+  const jetzt = await loadLatestFolderKey(SPACE, 'ordner1');
+  expect('jüngste Generation gewinnt, auch bei verdrehter Ankunft',
+    jetzt && hex(jetzt.keyBytes), hex(neu.keyBytes));
+
+  const alle = await loadAllFolderKeyGenerationsForSpace(SPACE);
+  expect('die alte Generation bleibt erhalten (alte Dateien lesbar)',
+    alle.map((g) => hex(g.folderKey.keyBytes)).sort().join('|'),
+    [hex(alt.keyBytes), hex(neu.keyBytes)].sort().join('|'));
+}
+
+console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');
+process.exit(failed ? 1 : 0);

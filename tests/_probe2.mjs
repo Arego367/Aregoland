@@ -1,0 +1,20 @@
+const store = new Map();
+globalThis.localStorage = { getItem:(k)=>store.has(k)?store.get(k):null, setItem:(k,v)=>store.set(k,String(v)), removeItem:(k)=>store.delete(k), clear:()=>store.clear(), key:(i)=>Array.from(store.keys())[i]??null, get length(){return store.size;} };
+globalThis.window = globalThis;
+globalThis.location = { protocol:'https:', host:'localhost', hostname:'localhost', href:'https://localhost/', origin:'https://localhost' };
+globalThis.document = { addEventListener(){}, removeEventListener(){}, createElement(){return {style:{}};}, documentElement:{style:{}}, body:{} };
+try { Object.defineProperty(globalThis,'navigator',{value:{userAgent:'node',language:'de',onLine:true},configurable:true}); } catch {}
+globalThis.addEventListener = () => {};
+globalThis.matchMedia = () => ({ matches:false, addEventListener(){}, removeEventListener(){} });
+const { installIndexedDbShim, resetIndexedDbShim } = await import('./indexeddb-shim.mjs');
+installIndexedDbShim();
+const c = await import('../src/app/lib/space-cloud-folder-key-cache.ts');
+await c.cacheFolderKey({ spaceId:'S1', folderId:'F1', folderKey:{ keyId:'k1', keyBytes:new Uint8Array(32).fill(7) }, setBy:'dev1', setAt:'2026-01-01T00:00:00Z' });
+await c.cacheFolderKey({ spaceId:'S1', folderId:'F1', folderKey:{ keyId:'k2', keyBytes:new Uint8Array(32).fill(9) }, setBy:'dev1', setAt:'2026-02-01T00:00:00Z' });
+const latest = await c.loadLatestFolderKey('S1','F1');
+console.log('latest keyId =', latest?.keyId, '(erwartet k2)');
+const gens = await c.loadAllFolderKeyGenerationsForSpace('S1');
+console.log('generations =', JSON.stringify([...gens.entries()].map(([k,v])=>[k, v.map(x=>x.keyId)])));
+const map = await c.loadLatestFolderKeysForSpace('S1');
+console.log('latestForSpace =', JSON.stringify([...map.entries()].map(([k,v])=>[k, v.keyId])));
+resetIndexedDbShim();

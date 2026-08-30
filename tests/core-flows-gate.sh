@@ -1318,6 +1318,28 @@ SMOKE_TESTS=(
   # lief zunaechst gruen durch: es gab keinen Fall mit fremdem Magic (SCv1, der
   # MLS-Pfad). Der fehlt jetzt nicht mehr.
   tests/space-cloud-folder-key.smoke.mjs
+  # HAUS-WOLKE ORDNER-SCHLUESSEL VERTEILEN (418f) — der Gruender wrappt den
+  # Ordner-Schluessel pro Empfaenger einzeln und pusht ihn ueber die Haus-Sync;
+  # der Empfaenger entpackt und cached ihn. Drei Aussagen haengen daran: ein
+  # Empfaenger OHNE gelernten P-256-Schluessel wird ZURUECKGEHALTEN (sonst reiste
+  # roher Schluessel an ein ungeprueftes Geraet), ein Geraet oeffnet nur seine
+  # EIGENE Nachricht, und nach einer Rotation gewinnt die JUENGSTE Generation —
+  # unabhaengig von der Ankunfts-Reihenfolge, die in der App niemand steuert.
+  # Seit 1257j faehrt der Test das ECHTE Modul samt echtem Cache; vorher
+  # importierte er NULL Zeilen App-Code (PWv1-Wrap und Generations-Wahl im
+  # Testfile nachgebaut) und konnte gar nicht rot werden. IndexedDB kommt als
+  # UMGEBUNG aus tests/indexeddb-shim.mjs — ohne eines faellt der Cache in seinen
+  # "gibt es hier nicht"-Zweig und der Test liefe an der Sache vorbei.
+  # ACHTUNG beim Erweitern: Adressierungs- und Krypto-Riegel liefern BEIDE
+  # `false`. Am Ergebnis allein ist der Adressierungs-Riegel nicht messbar — er
+  # wurde ausgebaut und der Test blieb gruen, weil die Krypto dahinter dasselbe
+  # `false` lieferte. Gemessen wird darum der ZWISCHENSTAND (wurde ueberhaupt
+  # entpackt, Warn-Log), nicht nur der Ausgang.
+  # Gegenproben vor dem Eintragen, je 1 Lauf gegen den heilen Stand (gruen) und
+  # gegen den Mutanten: Adressierungs-Riegel raus -> 1 rot; unwrap liefert
+  # Fremd-Bytes -> 4 rot; Diskriminator akzeptiert alles -> 1 rot; Verteiler
+  # wrappt auch fuer Ungelernte -> 2 rot; Generations-Sortierung umgedreht ->
+  # 1 rot.
   tests/space-cloud-folder-key-sync.smoke.mjs
   # HAUS-WOLKE DELEGATION (418v) — der Gruender stellt einen selbst-tragenden
   # Grant aus ("Geraet G darf in Haus S verwalten, gueltig bis T"). Geprueft wird
