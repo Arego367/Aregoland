@@ -1361,6 +1361,30 @@ SMOKE_TESTS=(
   # Capability-Riegel raus -> 2 rot; Capability-Sortierung im Canonical raus ->
   # 1 rot. (Die ersten beiden blieben mit dem alten Nachbau gruen.)
   tests/space-cloud-delegation.smoke.mjs
+  # HAUS-WOLKE DELEGATION VERTEILEN (418w) — der Gruender stellt pro Mitglied
+  # einen eigenen Grant aus, wrappt ihn einzeln und pusht ihn ueber die Haus-Sync;
+  # der Empfaenger entpackt und cached. Der tragende Riegel ist der ABGLEICH
+  # ZWISCHEN INNEN UND AUSSEN: die Umschlag-Felder (`space_id`,
+  # `grantee_device_id`) sind ungedeckt — wer die Nachricht in der Hand hat,
+  # schreibt sie um. Der Grant im Umschlag ist es nicht. Ohne den Abgleich cachte
+  # ein Geraet einen Grant fuer ein FREMDES Haus als seinen eigenen. Dazu der
+  # LWW-Riegel im Cache: ein verspaetet eintreffender AELTERER Grant darf eine
+  # Erneuerung nicht zurueckdrehen.
+  # ACHTUNG, bewusste Luecke (Befund aus 1257b, Deckblatt 1320): Dieser Test
+  # behauptet KEINE Echtheitspruefung des Grants. Die Signatur wird im
+  # ausgelieferten Code NIRGENDS geprueft — `applyIncomingCloudDelegation`
+  # verweist auf „die Pruefung bei der Aktion", `isGrantUsable` auf „die
+  # Server-Seite", und die Server-Seite (`verifyDelegationGrant`) ist mit
+  # 418x/A6b ausgebaut. Beide Verweise zeigen ins Leere. Das hier Geprueffte ist
+  # Defense-in-Depth, nicht die Durchsetzung.
+  # Seit 1257m faehrt der Test das ECHTE Modul samt echtem Cache; vorher
+  # importierte er NULL Zeilen App-Code (Diskriminator, Grant-Ausstellung und
+  # PWv1-Wrap im Testfile nachgebaut) und konnte gar nicht rot werden. IndexedDB
+  # kommt als UMGEBUNG aus tests/indexeddb-shim.mjs.
+  # Gegenproben vor dem Eintragen, je 1 Lauf gegen den heilen Stand (gruen) und
+  # gegen den Mutanten: Innen-Abgleich ganz raus -> 3 rot; nur Haus-Teil raus ->
+  # 2 rot; nur Geraete-Teil raus -> 1 rot; Diskriminator akzeptiert alles ->
+  # 2 rot; skippedNoKey-Riegel raus -> 1 rot; LWW-Riegel im Cache raus -> 1 rot.
   tests/space-cloud-delegation-sync.smoke.mjs
   # HAUS-WOLKE NAMEN KLEINER RAEUME (418m, S1) — Raeume unter der MLS-Schwelle
   # hatten keinen Gruppen-Schluessel; Datei- und Ordner-NAMEN liefen darum

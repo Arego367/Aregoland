@@ -1,25 +1,67 @@
 // Aufgabe 418w — Smoke-Test für die Delegations-Nachweis-Verteilung über die
 // Haus-Sync (Delegation Teil 2 / Schritt 2 von 4).
 //
-// Schritt 2 ist Orchestrierung (Live-Push über die 1:1-libsignal-Sync +
-// persistente Blob-Ablage + lokaler Cache) — die Netz-/IndexedDB-/libsignal-
-// Schichten sind in Node nicht nachstellbar. Dieser Test prüft die NEUE reine
-// Logik, die ohne diese Schichten verifizierbar ist, indem er sie (wie die
-// 418f-/418v-Smokes) direkt auf WebCrypto reimplementiert:
+// Geprüft wird das ECHTE `src/app/lib/space-cloud-delegation-sync.ts` samt
+// echtem Grant-Cache (`space-cloud-delegation-cache.ts`) und echter
+// Grant-Ausstellung (`space-cloud-delegation.ts`):
 //
 //   1) Diskriminator: ein `cloud-delegation`-Payload wird als solcher erkannt,
 //      ein Voll-Sync- und ein Ordner-Schlüssel-Payload NICHT.
-//   2) Pro-Empfänger-Grant: der Gründer stellt für zwei Mitglieder je einen
-//      EIGENEN Grant aus (`grantee_device_id` == der jeweilige Empfänger) und
-//      wrappt ihn einzeln; jeder entpackt NUR seine Nachricht, der jeweils
-//      andere Blob lässt sich mit dem falschen Private-Key nicht öffnen.
-//   3) Roundtrip wrap → unwrap → cache → load: nach dem Entpacken liegt der
-//      Grant im (simulierten) Cache und `loadDelegation` liefert ihn zurück; eine
-//      Erneuerung (jüngeres issued_at) ersetzt ihn, ein verspäteter alter NICHT.
-//   4) skippedNoKey: ein Empfänger ohne gelernten Schlüssel landet in
+//   2) Verteiler-Seite: der Gründer stellt für jedes Mitglied einen EIGENEN
+//      Grant aus; ein Empfänger ohne gelernten P-256-Schlüssel landet in
 //      `skippedNoKey`, ohne die Verteilung an die anderen abzubrechen.
+//   3) Empfänger-Seite: nur die eigene Nachricht geht auf.
+//   4) DER TRAGENDE RIEGEL: der Grant IM Umschlag muss zum Umschlag passen.
+//      Die Umschlag-Felder (`space_id`, `grantee_device_id`) sind ungedeckt —
+//      wer die Nachricht in der Hand hat, schreibt sie um. Der Grant darin ist
+//      es nicht. Ohne den Abgleich cachte ein Gerät einen Grant für ein FREMDES
+//      Haus als seinen eigenen.
+//   5) Erneuerung: ein jüngerer Grant (`issued_at`) ersetzt den gecachten, ein
+//      verspätet eintreffender älterer NICHT.
 //
-// Lauf:  node tests/space-cloud-delegation-sync.smoke.mjs
+// ── ACHTUNG, bewusste Lücke (Befund aus 1257b, Deckblatt 1320) ──────────────
+// Dieser Test behauptet KEINE Echtheitsprüfung des Grants. `createDelegationGrant`
+// signiert ihn, aber im ausgelieferten Code prüft diese Signatur NIRGENDS
+// jemand: `applyIncomingCloudDelegation` verweist dafür auf „die Signaturprüfung
+// des Grants bei der Aktion", `isGrantUsable` verweist auf „die Server-Seite" —
+// und die Server-Seite (`verifyDelegationGrant`) ist mit 418x/A6b AUSGEBAUT.
+// Beide Verweise zeigen ins Leere. Wer die Signatur prüfen soll, entscheidet
+// Deckblatt 1320. Bis dahin ist das hier Geprüfte Defense-in-Depth, nicht die
+// Durchsetzung — und dieser Kopf sagt das, statt die Lücke offenzulassen (S7).
+//
+// 1257m: Bis hierher importierte dieser Test NULL Zeilen App-Code — er
+// reimplementierte Diskriminator, Grant-Ausstellung und PWv1-Wrap im Testfile
+// und prüfte damit nur seine eigene Kopie. Keine Änderung am Modul konnte ihn
+// rot machen (S7). Nachgebaut ist jetzt ausschliesslich die Umgebung:
+// localStorage, IndexedDB (tests/indexeddb-shim.mjs), DOM. Der Live-Push
+// (`sendSpaceSync`) laeuft echt ins Leere — er ist fire-and-forget.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-delegation-sync.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => '' });
+
+const { installIndexedDbShim } = await import('./indexeddb-shim.mjs');
+installIndexedDbShim();
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -33,221 +75,151 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const GRUENDER = 'devFounder';
+const MITGLIED_A = 'devMemberA';
+const MITGLIED_B = 'devMemberB';
+const UNGELERNT = 'devUnknown';
+const SPACE = 's1';
+const FREMDES_HAUS = 's2';
+const CAP = 'manage';
 
-const CAP_MANAGE = 'manage';
-const DAY_MS = 86_400_000;
-const DEFAULT_TTL_DAYS = 30;
-
-// ── PWCv1-Wrap (cross-owner-crypto.ts) ──────────────────────────────────────
-const PW_MAGIC = new Uint8Array([0x50, 0x57, 0x76, 0x31]); // "PWv1"
-const PW_EPHEMERAL_PK_BYTES = 65;
-const PW_IV_BYTES = 12;
-const PW_HEADER_LEN = PW_MAGIC.length + PW_EPHEMERAL_PK_BYTES + PW_IV_BYTES;
-const HKDF_INFO_PREFIX = 'aregoland/cross-owner/pwcv1';
-
-async function deriveWrapKey(shared, recipientDeviceId) {
-  const sharedKey = await crypto.subtle.importKey('raw', shared, { name: 'HKDF' }, false, ['deriveKey']);
-  const info = enc.encode(`${HKDF_INFO_PREFIX}|${recipientDeviceId}`);
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info },
-    sharedKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
-  );
-}
-
-async function encryptForRecipient(recipientDeviceId, recipientPub, plaintext) {
-  const ephemeral = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-  const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: recipientPub }, ephemeral.privateKey, 256);
-  const aesKey = await deriveWrapKey(sharedBits, recipientDeviceId);
-  const iv = crypto.getRandomValues(new Uint8Array(PW_IV_BYTES));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext));
-  const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', ephemeral.publicKey));
-  const out = new Uint8Array(PW_HEADER_LEN + ct.length);
-  let off = 0;
-  out.set(PW_MAGIC, off); off += PW_MAGIC.length;
-  out.set(ephPubRaw, off); off += PW_EPHEMERAL_PK_BYTES;
-  out.set(iv, off); off += PW_IV_BYTES;
-  out.set(ct, off);
-  return out;
-}
-
-async function decryptFromSender(myPriv, myDeviceId, blob) {
-  let off = PW_MAGIC.length;
-  const ephPubRaw = blob.slice(off, off + PW_EPHEMERAL_PK_BYTES); off += PW_EPHEMERAL_PK_BYTES;
-  const iv = blob.slice(off, off + PW_IV_BYTES); off += PW_IV_BYTES;
-  const ct = blob.slice(off);
-  const ephPub = await crypto.subtle.importKey('raw', ephPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-  const sharedBits = await crypto.subtle.deriveBits({ name: 'ECDH', public: ephPub }, myPriv, 256);
-  const aesKey = await deriveWrapKey(sharedBits, myDeviceId);
-  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ct));
-}
-
-const b64 = (bytes) => Buffer.from(bytes).toString('base64');
-const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
-
-// ── Grant-Erstellung (gespiegelt aus space-cloud-delegation.ts) ─────────────
-function grantCanonical(grant) {
-  const capsCsv = [...grant.capabilities].sort().join(',');
-  return `space-cloud-delegation|${grant.space_id}|${grant.grantee_device_id}|${capsCsv}|${grant.issued_at}|${grant.expires_at}`;
-}
-
-async function signData(privateKeyJwk, data) {
-  const key = await crypto.subtle.importKey('jwk', privateKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(data));
-  return b64(new Uint8Array(sig));
-}
-
-async function createDelegationGrant(args) {
-  const ttlDays = args.ttlDays && args.ttlDays > 0 ? args.ttlDays : DEFAULT_TTL_DAYS;
-  const issued_at = typeof args.now === 'number' ? args.now : Date.now();
-  const expires_at = issued_at + ttlDays * DAY_MS;
-  const caps = args.capabilities.length > 0 ? args.capabilities : [CAP_MANAGE];
-  const base = { space_id: args.spaceId, grantee_device_id: args.granteeDeviceId, capabilities: caps, issued_at, expires_at };
-  const signature = await signData(args.signingPrivateJwk, grantCanonical(base));
-  return { v: 1, ...base, founder_id: args.founderDeviceId, founder_public_key_jwk: args.founderPublicKeyJwk, signature };
-}
-
-// ── Logik unter Test (space-cloud-delegation-sync.ts) ───────────────────────
-// Diskriminator (isCloudDelegationMessage).
-function isCloudDelegationMessage(payload) {
-  return !!payload && typeof payload === 'object' && payload.kind === 'cloud-delegation';
-}
-
-// wrapGrantForRecipient / unwrapGrant → Base64-JSON-Blob, wie im echten Modul.
-async function wrapGrant(grant, recipientDeviceId, recipientPub) {
-  return b64(await encryptForRecipient(recipientDeviceId, recipientPub, enc.encode(JSON.stringify(grant)).buffer));
-}
-async function unwrapGrant(blobB64, myPriv, myDeviceId) {
-  const plain = await decryptFromSender(myPriv, myDeviceId, unb64(blobB64));
-  return JSON.parse(dec.decode(plain));
-}
-
-// cacheDelegation/loadDelegation-Kernlogik: ein Eintrag pro (space, grantee);
-// jüngeres issued_at gewinnt, ein verspäteter älterer überschreibt nicht.
-function makeCache() {
-  const store = new Map();
-  return {
-    cache(grant) {
-      const key = `${grant.space_id}::${grant.grantee_device_id}`;
-      const existing = store.get(key);
-      if (existing && existing.issued_at >= grant.issued_at) return;
-      store.set(key, grant);
-    },
-    load(spaceId, deviceId) {
-      return store.get(`${spaceId}::${deviceId}`) ?? null;
-    },
-  };
-}
-
-// distributeDelegation-Kern: pro Empfänger ein eigener Grant; fehlt der Schlüssel
-// (lookup wirft), landet er in skippedNoKey statt abzubrechen.
-async function distributeDelegation(args) {
-  const delivered = [];
-  const skippedNoKey = [];
-  const messages = [];
-  for (const recipient of args.recipients) {
-    let pub;
-    try {
-      pub = args.lookup(recipient);
-      if (!pub) throw new Error('no_key');
-    } catch {
-      skippedNoKey.push(recipient.deviceId);
-      continue;
-    }
-    const grant = await createDelegationGrant({
-      spaceId: args.spaceId, granteeDeviceId: recipient.deviceId, capabilities: [CAP_MANAGE],
-      signingPrivateJwk: args.founder.signPriv, founderDeviceId: args.founder.deviceId,
-      founderPublicKeyJwk: args.founder.signPub, now: args.now,
-    });
-    const wrapped = await wrapGrant(grant, recipient.deviceId, recipient.pub);
-    messages.push({
-      kind: 'cloud-delegation', space_id: args.spaceId, grantee_device_id: recipient.deviceId,
-      wrapped_blob: wrapped, set_by: args.founder.deviceId, set_at: '2026-06-10T10:00:00.000Z',
-    });
-    delivered.push(recipient.deviceId);
-  }
-  return { delivered, skippedNoKey, messages };
-}
-
-async function makeMember(deviceId) {
-  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
-  return { deviceId, pub: kp.publicKey, priv: kp.privateKey };
-}
-async function makeFounder(deviceId) {
+async function keyPaar() {
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   return {
-    deviceId,
-    signPriv: await crypto.subtle.exportKey('jwk', kp.privateKey),
-    signPub: await crypto.subtle.exportKey('jwk', kp.publicKey),
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', kp.publicKey),
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', kp.privateKey),
   };
 }
+const gruender = await keyPaar();
+const a = await keyPaar();
+const b = await keyPaar();
 
-const SPACE = 'space-1';
-const T0 = 1_700_000_000_000;
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: GRUENDER, publicKeyJwk: gruender.publicKeyJwk, privateKeyJwk: gruender.privateKeyJwk,
+  keyType: 'jwk', displayName: 'Gruender', createdAt: '2026-01-01T00:00:00.000Z',
+}));
+store.set('aregoland_learned_identity_keys', JSON.stringify({
+  [MITGLIED_A]: { jwk: a.publicKeyJwk, name: 'A', ts: 1 },
+  [MITGLIED_B]: { jwk: b.publicKeyJwk, name: 'B', ts: 1 },
+}));
 
-const run = async () => {
-  const founder = await makeFounder('founder@aregoland');
-  const alice = await makeMember('alice@aregoland');
-  const bob = await makeMember('bob@aregoland');
-  const carol = await makeMember('carol@aregoland'); // ohne gelernten Schlüssel
+const {
+  isCloudDelegationMessage,
+  distributeDelegation,
+  applyIncomingCloudDelegation,
+} = await import('../src/app/lib/space-cloud-delegation-sync.ts');
+const { createDelegationGrant } = await import('../src/app/lib/space-cloud-delegation.ts');
+const { encryptForRecipient } = await import('../src/app/lib/cross-owner-crypto.ts');
+const { loadDelegation } = await import('../src/app/lib/space-cloud-delegation-cache.ts');
 
-  // ── 1) Diskriminator ──────────────────────────────────────────────────────
-  const sampleMsg = {
-    kind: 'cloud-delegation', space_id: SPACE, grantee_device_id: alice.deviceId,
-    wrapped_blob: 'x', set_by: founder.deviceId, set_at: '2026-06-10T10:00:00.000Z',
-  };
-  expect('cloud-delegation wird als Delegations-Nachricht erkannt', isCloudDelegationMessage(sampleMsg), true);
-  expect('Voll-Sync (kein kind) ist KEINE Delegations-Nachricht',
-    isCloudDelegationMessage({ space_id: SPACE, name: 'Haus', members: [] }), false);
-  expect('Ordner-Schlüssel ist KEINE Delegations-Nachricht',
-    isCloudDelegationMessage({ kind: 'cloud-folder-key', space_id: SPACE }), false);
+const signierSchluessel = { keyType: 'jwk', privateKeyJwk: gruender.privateKeyJwk };
 
-  // ── 2/4) Verteilung — Pro-Empfänger-Grant + skippedNoKey ──────────────────
-  const lookup = (r) => (r.deviceId === carol.deviceId ? null : r.pub); // Carol: kein Schlüssel
-  const dist = await distributeDelegation({
-    spaceId: SPACE, recipients: [alice, bob, carol], founder, lookup, now: T0,
+/** Wrappt einen Grant für einen Empfänger — derselbe Weg, den das Modul
+ *  intern geht (`wrapGrantForRecipient` ist modul-intern, die Krypto darunter
+ *  ist die exportierte `encryptForRecipient`). */
+async function wrapGrant(grant, empfaenger, empfaengerPub) {
+  const blob = await encryptForRecipient(empfaenger, empfaengerPub, new TextEncoder().encode(JSON.stringify(grant)));
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  return Buffer.from(buf).toString('base64');
+}
+
+// ── 1) Diskriminator ────────────────────────────────────────────────────────
+expect('Diskriminator: Delegation erkannt',
+  isCloudDelegationMessage({ kind: 'cloud-delegation', space_id: SPACE }), true);
+expect('Diskriminator: Delegations-Anfrage erkannt',
+  isCloudDelegationMessage({ kind: 'cloud-delegation', space_id: SPACE, op: 'request', requester_id: MITGLIED_A }), true);
+expect('Diskriminator: Voll-Sync-Payload NICHT',
+  isCloudDelegationMessage({ kind: 'space-sync', space_id: SPACE }), false);
+expect('Diskriminator: Ordner-Schlüssel-Payload NICHT',
+  isCloudDelegationMessage({ kind: 'cloud-folder-key', space_id: SPACE }), false);
+expect('Diskriminator: null NICHT', isCloudDelegationMessage(null), false);
+
+// ── 2) Verteiler-Seite ──────────────────────────────────────────────────────
+{
+  const res = await distributeDelegation({
+    spaceId: SPACE,
+    granteeDeviceIds: [MITGLIED_A, MITGLIED_B, UNGELERNT, GRUENDER],
+    capabilities: [CAP],
+    signingKey: signierSchluessel,
+    founderDeviceId: GRUENDER,
+    founderPublicKeyJwk: gruender.publicKeyJwk,
   });
-  expect('delivered = Alice + Bob', dist.delivered.sort(), [alice.deviceId, bob.deviceId].sort());
-  expect('skippedNoKey = Carol (kein Schlüssel, kein Abbruch)', dist.skippedNoKey, [carol.deviceId]);
+  expect('Verteiler: beide gelernten Mitglieder bekommen einen Grant',
+    [...res.delivered].sort(), [MITGLIED_A, MITGLIED_B].sort());
+  expect('Verteiler: Mitglied ohne gelernten Schlüssel wird zurückgehalten',
+    res.skippedNoKey, [UNGELERNT]);
+  expect('Verteiler: der Gründer braucht keinen Grant',
+    res.delivered.includes(GRUENDER), false);
+}
 
-  const msgAlice = dist.messages.find((m) => m.grantee_device_id === alice.deviceId);
-  const msgBob = dist.messages.find((m) => m.grantee_device_id === bob.deviceId);
-
-  const aliceGrant = await unwrapGrant(msgAlice.wrapped_blob, alice.priv, alice.deviceId);
-  expect('Alice entpackt ihren Grant → grantee == Alice', aliceGrant.grantee_device_id, alice.deviceId);
-  expect('Alice-Grant trägt manage', aliceGrant.capabilities.includes(CAP_MANAGE), true);
-
-  const bobGrant = await unwrapGrant(msgBob.wrapped_blob, bob.priv, bob.deviceId);
-  expect('Bob bekam EINEN EIGENEN Grant (grantee == Bob)', bobGrant.grantee_device_id, bob.deviceId);
-
-  let aliceCantOpenBob = false;
-  try { await unwrapGrant(msgBob.wrapped_blob, alice.priv, bob.deviceId); } catch { aliceCantOpenBob = true; }
-  expect('Alice kann Bobs Grant-Blob NICHT öffnen', aliceCantOpenBob, true);
-
-  // ── 3) Roundtrip wrap → unwrap → cache → load + Erneuerung ─────────────────
-  const cache = makeCache();
-  cache.cache(aliceGrant);
-  expect('loadDelegation liefert Alices gecachten Grant', cache.load(SPACE, alice.deviceId).issued_at, T0);
-
-  // Erneuerung: jüngeres issued_at ersetzt.
-  const renewed = await createDelegationGrant({
-    spaceId: SPACE, granteeDeviceId: alice.deviceId, capabilities: [CAP_MANAGE],
-    signingPrivateJwk: founder.signPriv, founderDeviceId: founder.deviceId,
-    founderPublicKeyJwk: founder.signPub, now: T0 + 20 * DAY_MS,
+// ── 3)+4) Empfänger-Seite ───────────────────────────────────────────────────
+{
+  const grantA = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_A, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
   });
-  cache.cache(renewed);
-  expect('Erneuerung (jüngeres issued_at) ersetzt den Cache', cache.load(SPACE, alice.deviceId).issued_at, T0 + 20 * DAY_MS);
+  const grantB = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_B, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
+  });
+  const blobA = await wrapGrant(grantA, MITGLIED_A, a.publicKeyJwk);
+  const blobB = await wrapGrant(grantB, MITGLIED_B, b.publicKeyJwk);
 
-  // Verspäteter alter Grant darf den jüngeren NICHT überschreiben.
-  cache.cache(aliceGrant);
-  expect('verspäteter alter Grant überschreibt den jüngeren NICHT', cache.load(SPACE, alice.deviceId).issued_at, T0 + 20 * DAY_MS);
+  const umschlag = (empfaenger, blob, spaceId = SPACE) => ({
+    kind: 'cloud-delegation', space_id: spaceId, grantee_device_id: empfaenger,
+    wrapped_blob: blob, set_by: GRUENDER, set_at: '2026-03-01T00:00:00.000Z',
+  });
 
-  if (failed) {
-    console.error('\n— space-cloud-delegation-sync-Smoke (418w) FEHLGESCHLAGEN —');
-    process.exit(1);
-  }
-  console.log('\n— space-cloud-delegation-sync-Smoke (418w) OK —');
-};
+  expect('A nimmt den an A ausgestellten Grant an',
+    await applyIncomingCloudDelegation(umschlag(MITGLIED_A, blobA), MITGLIED_A, a.privateKeyJwk), true);
+  const gecacht = await loadDelegation(SPACE, MITGLIED_A);
+  expect('… und er liegt im Cache', gecacht?.grantee_device_id, MITGLIED_A);
 
-run().catch((err) => { console.error(err); process.exit(1); });
+  expect('A lehnt die an B adressierte Nachricht ab',
+    await applyIncomingCloudDelegation(umschlag(MITGLIED_B, blobB), MITGLIED_A, a.privateKeyJwk), false);
+
+  // ── DER TRAGENDE RIEGEL: Umschlag umgeschrieben, Grant unverändert ────────
+  // Der Grant IST für A ausgestellt, aber für ein FREMDES Haus. Der Umschlag
+  // behauptet das eigene Haus. Nur der Innen-Abgleich hält das auf.
+  const grantFremdesHaus = await createDelegationGrant({
+    spaceId: FREMDES_HAUS, granteeDeviceId: MITGLIED_A, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
+  });
+  const blobFremd = await wrapGrant(grantFremdesHaus, MITGLIED_A, a.publicKeyJwk);
+  expect('Grant für ein FREMDES Haus wird nicht als eigener gecacht',
+    await applyIncomingCloudDelegation(umschlag(MITGLIED_A, blobFremd), MITGLIED_A, a.privateKeyJwk), false);
+  expect('… und im fremden Haus liegt danach nichts',
+    await loadDelegation(FREMDES_HAUS, MITGLIED_A), null);
+
+  // Grant auf B ausgestellt, Umschlag auf A umgeschrieben, für A gewrappt:
+  // der Adressierungs-Riegel greift NICHT, nur der Innen-Abgleich.
+  const grantAufB = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_B, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
+  });
+  const blobAufBfuerA = await wrapGrant(grantAufB, MITGLIED_A, a.publicKeyJwk);
+  expect('Grant, der auf B lautet, wird von A nicht als eigener gecacht',
+    await applyIncomingCloudDelegation(umschlag(MITGLIED_A, blobAufBfuerA), MITGLIED_A, a.privateKeyJwk), false);
+
+  // ── 5) Erneuerung: jünger ersetzt, älter nicht ────────────────────────────
+  const jung = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_A, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
+    now: grantA.issued_at + 10_000,
+  });
+  await applyIncomingCloudDelegation(umschlag(MITGLIED_A, await wrapGrant(jung, MITGLIED_A, a.publicKeyJwk)), MITGLIED_A, a.privateKeyJwk);
+  expect('ein jüngerer Grant ersetzt den gecachten',
+    (await loadDelegation(SPACE, MITGLIED_A))?.issued_at, jung.issued_at);
+
+  const alt = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_A, capabilities: [CAP],
+    signingKey: signierSchluessel, founderDeviceId: GRUENDER, founderPublicKeyJwk: gruender.publicKeyJwk,
+    now: grantA.issued_at - 10_000,
+  });
+  await applyIncomingCloudDelegation(umschlag(MITGLIED_A, await wrapGrant(alt, MITGLIED_A, a.publicKeyJwk)), MITGLIED_A, a.privateKeyJwk);
+  expect('ein verspätet eintreffender ÄLTERER Grant verdrängt ihn NICHT',
+    (await loadDelegation(SPACE, MITGLIED_A))?.issued_at, jung.issued_at);
+}
+
+console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');
+process.exit(failed ? 1 : 0);
