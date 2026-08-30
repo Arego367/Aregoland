@@ -78,14 +78,15 @@ import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopCloudOfflineError } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
-  encryptSpaceFileForUpload, decryptSpaceFileDownload,
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
+  resolveUploadEncryption as resolveUploadEncryptionForSpace,
+  decryptSpaceFileBlob,
+  type UploadEncryption,
 } from '@/app/lib/space-cloud-crypto';
 import {
-  generateFolderKey, encryptFileWithFolderKey, decryptFileWithFolderKey,
+  generateFolderKey,
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
-import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { distributeFolderKey, ensureSpaceNameKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
@@ -642,36 +643,20 @@ export default function SpaceCloudTab({
   }, []);
 
   // 418g: Wahl des Verschlüsselungs-Pfads für einen Upload in `folderId`.
-  //  1) Liegt ein Ordner-Schlüssel im Cache (eingeschränkter Ordner ODER bereits
-  //     verschlüsselter Klein-Raum-Ordner), wird damit verschlüsselt (SFv1).
-  //  2) Sonst, hat der Raum eine MLS-Gruppe → bewährter MLS-Exporter-Pfad (SCv1).
-  //  3) Sonst (kleiner Raum ohne MLS) — Teil-B-Klartext-Loch schließen: der
-  //     Gründer erzeugt einen Ordner-Schlüssel, verteilt ihn über die Haus-Sync
-  //     an alle Mitglieder (Schritt 2) und verschlüsselt damit. Kein Klartext
-  //     mehr am Server, unabhängig von der Raumgröße.
-  const resolveUploadEncryption = useCallback(async (
+  // Die Entscheidung selbst steht in `space-cloud-crypto.ts` — sie ist reine
+  // Rechnerei und gehört nicht in eine Komponente (1257ae: hier war sie für
+  // keinen Test erreichbar). Hier bleibt nur, was aus der Ansicht kommt.
+  const resolveUploadEncryption = useCallback((
     plaintext: ArrayBuffer,
     folderId: string,
-  ): Promise<{ body: Blob; mlsEpoch: number | null; folderKeyId: string | null }> => {
-    const existing = await loadLatestFolderKey(spaceId, folderId);
-    if (existing) {
-      const blob = await encryptFileWithFolderKey(existing, plaintext);
-      return { body: blob, mlsEpoch: null, folderKeyId: existing.keyId };
-    }
-    if (await hasSpaceCloudKey(spaceId)) {
-      const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
-      return { body: blob, mlsEpoch: epoch, folderKeyId: null };
-    }
-    if (!signingKey) throw new Error('signing_key_required');
-    const folderKey = generateFolderKey();
-    const recipientDeviceIds = spaceMembers.map((m) => m.deviceId).filter(Boolean);
-    await distributeFolderKey({
-      spaceId, folderId, folderKey, recipientDeviceIds,
-      founderDeviceId: actorDeviceId,
-    });
-    const blob = await encryptFileWithFolderKey(folderKey, plaintext);
-    return { body: blob, mlsEpoch: null, folderKeyId: folderKey.keyId };
-  }, [spaceId, signingKey, actorDeviceId, spaceMembers]);
+  ): Promise<UploadEncryption> => resolveUploadEncryptionForSpace({
+    spaceId,
+    folderId,
+    plaintext,
+    founderDeviceId: actorDeviceId,
+    recipientDeviceIds: spaceMembers.map((m) => m.deviceId),
+    canDistribute: !!signingKey,
+  }), [spaceId, signingKey, actorDeviceId, spaceMembers]);
 
   const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1001,21 +986,17 @@ export default function SpaceCloudTab({
       // statt eines ins Leere laufenden 404.
       throw new NoBridgeOnlineError();
     }
-    // 418g: Ordner-Schlüssel-Pfad (SFv1) — eingeschränkter Ordner oder
-    // verschlüsselter kleiner Raum. Der passende gecachte Ordner-Schlüssel wird
-    // über die key_id der Datei gezogen.
-    if (file.folder_key_id) {
-      const fk = await loadFolderKey(spaceId, file.folder_id, file.folder_key_id);
-      if (!fk) throw new Error('space_cloud_folder_key_missing');
-      const plain = await decryptFileWithFolderKey(fk, raw);
-      return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
-    }
-    if (file.mls_epoch != null) {
-      const plain = await decryptSpaceFileDownload(spaceId, raw, file.mls_epoch);
-      return new Blob([plain], { type: file.mime_type || 'application/octet-stream' });
-    }
-    // Klartext-Pfad (nur Alt-Dateien — neue Uploads sind immer verschlüsselt, 418g).
-    return new Blob([await raw.arrayBuffer()], { type: file.mime_type || 'application/octet-stream' });
+    // 418g: Welcher Entschlüsselungs-Pfad gilt, entscheidet `space-cloud-crypto.ts`
+    // an den Markern der Datei-Zeile (1257ae: die Entscheidung war hier für
+    // keinen Test erreichbar). Hier bleibt nur der TRANSPORT darüber.
+    return decryptSpaceFileBlob({
+      spaceId,
+      folderId: file.folder_id,
+      folderKeyId: file.folder_key_id ?? null,
+      mlsEpoch: file.mls_epoch ?? null,
+      mimeType: file.mime_type,
+      raw,
+    });
   }, [spaceId, signingKey]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {

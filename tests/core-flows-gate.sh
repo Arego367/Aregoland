@@ -1418,6 +1418,34 @@ SMOKE_TESTS=(
   # 2 rot; Selbst-Riegel raus -> 1 rot; juengste-Generation-Wahl umgedreht ->
   # 1 rot; Beitritt rotiert den Schluessel statt ihn zu reichen -> 1 rot.
   tests/space-cloud-rejoin-key.smoke.mjs
+  # HAUS-WOLKE, WAHL DES VERSCHLUESSELUNGS-PFADS (418g) — die REIHENFOLGE ist die
+  # Aussage: (1) Ordner-Schluessel im Cache, (2) sonst MLS-Gruppe, (3) sonst
+  # frischen Ordner-Schluessel minten und verteilen. Verschoebe sich (1) hinter
+  # (2), liefe ein EINGESCHRAENKTER Ordner ueber den raum-weiten MLS-Schluessel
+  # und waere fuer jeden im Raum lesbar, obwohl er eingeschraenkt ist. Fiele (3)
+  # weg, laege die Datei im kleinen Raum wieder im Klartext beim Anbieter. Einen
+  # vierten Zweig gibt es nicht: faellt einer aus, wird geworfen.
+  # ACHTUNG beim Erweitern: die Reihenfolge ist NUR an einem Haus messbar, das
+  # BEIDES hat — MLS-Gruppe UND einen Ordner-Schluessel fuer den Ziel-Ordner. An
+  # einem Haus ohne MLS bleibt ein Vertauschen von (1) und (2) folgenlos, weil
+  # (2) ohnehin durchfaellt; der Test saehe gruen aus und pruefte die tragende
+  # Aussage nicht. Der MLS-Zustand wird darum eigens gestellt (Group-Record +
+  # Epoch-Secret ueber tests/indexeddb-shim.mjs).
+  # 1257ae: Vorher importierte dieser Test NULL Zeilen App-Code und KONNTE den
+  # echten Code nicht fahren — die Entscheidung sass als `useCallback` IN
+  # `SpaceCloudTab.tsx`, und die Komponente laesst sich ohne DOM nicht laden. Ein
+  # DOM-Shim waere das falsche Mittel gewesen (geprueft wird Rechnerei, keine
+  # Oberflaeche); die Entscheidung ist darum nach `space-cloud-crypto.ts` gezogen
+  # (`resolveUploadEncryption`, `decryptSpaceFileBlob`), die Komponente ruft sie
+  # nur noch auf. Der TRANSPORT (direkt / ueber die Bruecke) blieb dort.
+  # Gegenproben vor dem Eintragen, je gegen den heilen Stand (3 Laeufe gruen) und
+  # gegen den Mutanten: Reihenfolge (1)<->(2) vertauscht -> 2 rot; Pfad 3 legt
+  # Klartext ab -> 4 rot; fehlender Ordner-Schluessel faellt auf Klartext durch
+  # -> 1 rot; signing_key-Riegel raus -> 2 rot. Und der Download-Diskriminator
+  # umgedreht (mls schlaegt folder_key) -> kein sauberes Rot, sondern Absturz
+  # (exit 7): die MLS-Entschluesselung faellt ueber einen SFv1-Blob. Nicht-null
+  # ist dem Gate genug, aber wer die Zahl sucht, findet hier keine.
+  # Laufzeit ~4 s.
   tests/space-cloud-upload-path.smoke.mjs
   # HAUS-WOLKE INDEX (524a A5 / 1051a) — die Metadaten-Ablage der Haus-Wolke
   # (Ordner, Dateien, Versionen, Marken, Loesch-Antraege). Sie ist
