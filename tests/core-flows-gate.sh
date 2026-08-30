@@ -3316,6 +3316,31 @@ SMOKE_TESTS=(
   # Entwurf: der Anfang landete in der Vergangenheit, und mit korrigierter Uhr
   # ging der Hinweis nach zwei Stunden auf).
   tests/device-unlisted.smoke.mjs
+  # VERZEICHNIS-FREIGABE GEHOERT DEM KONTO, NICHT DEM GERAET (1253) — der
+  # Schalter „Was in der Suche von dir sichtbar ist" (Vorname/Nachname/Spitzname/
+  # kurze AL-ID) lag je GERAET im lokalen Speicher. Solange die Suche eine Zeile
+  # je Geraet lieferte, fiel das kaum auf. Seit sie je Konto nur noch EINE Zeile
+  # ausliefert (Card 2.4.6), entscheidet allein das kanonische Geraet, was
+  # sichtbar ist — und welches das ist, sagt dem Menschen niemand: ein hier
+  # abgeschaltetes Feld blieb ueber das andere Geraet sichtbar (S7).
+  #
+  # Warum das ins Gate gehoert und nicht nur in den Ordner: der Bruch ist
+  # UNSICHTBAR. Auf dem eigenen Geraet sieht alles richtig aus, keine Datei
+  # sieht falsch aus, und die falsche Richtung ist die BEQUEME — aus dem
+  # schuetzenden `&&` wird beim Umbauen leicht ein `||`, und dann schaltet der
+  # Abgleich Felder wieder EIN, die jemand bewusst abgeschaltet hat. Genau das
+  # lag am 30.08. im Arbeitsordner (Schritt P): der Stand trug diesen `||` und
+  # niemand haette es gemerkt.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gesetzt, als gelandet geprueft
+  # und wieder zurueckgedreht: Aenderungs-Ereignis aus `saveDiscoverableFields`
+  # entfernt -> 1 rot; Erst-Zusammenfuehrung `&&` -> `||` -> 4 rot; Gleichstands-
+  # Regel -> „immer der Fern-Wert" -> 1 rot; Erst-Zusammenfuehrung IMMER statt
+  # nur beim ersten Abgleich -> 1 rot; leeren Fern-Wert durch
+  # `loadDiscoverableFields` gedreht (leer => ALLES an) -> 2 rot.
+  # Gegen den heilen Stand 5 von 5 Laeufen gruen, ~2,7 s, rein rechnerisch
+  # (kein Netz, keine Uhr, kein Browser) — nichts, was flackern kann.
+  tests/discoverable-fields-account-wide.smoke.mjs
   # EIN KIND, MEHRERE GERAETE (941F) — `loadLinkedChildren()` liefert eine Zeile
   # pro GERAET. Wer daraus eine KINDER-Liste zeichnet, macht aus einem Kind mit
   # zwei Geraeten zwei Kinder, beide mit derselben AL-ID (die gehoert der Person,

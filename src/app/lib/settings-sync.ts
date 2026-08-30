@@ -20,6 +20,13 @@ import {
   internalApplySyncableLocations,
   type WeatherLocation,
 } from "@/app/lib/weather";
+import {
+  DISCOVERABLE_FIELDS_CHANGED_EVENT,
+  DISCOVERABLE_FIELDS_SYNC_AT_KEY,
+  internalApplyDiscoverableFields,
+  loadDiscoverableFields,
+  republishDirectoryIfDiscoverable,
+} from "@/app/lib/directory";
 
 let settingsSyncWired = false;
 
@@ -39,5 +46,22 @@ export function initSettingsSync(): void {
       if (Array.isArray(value)) internalApplySyncableLocations(value as WeatherLocation[]);
     },
     changeEvents: ["aregoland-weather-locations-changed"],
+  });
+
+  registerSyncedValue({
+    // Welche Felder im öffentlichen Verzeichnis von mir sichtbar sind (Vorname,
+    // Nachname, Spitzname, kurze AL-ID). Lag bis 1253 je Gerät — der Schalter sagt
+    // aber „dir", und seit die Suche je Konto nur eine Zeile ausliefert, entschied
+    // sonst allein das kanonische Gerät, was sichtbar ist. Begründung und die
+    // schützende Erst-Zusammenführung stehen in `directory.ts`.
+    pot: "setting_discoverable_fields",
+    atKey: DISCOVERABLE_FIELDS_SYNC_AT_KEY,
+    read: () => loadDiscoverableFields(),
+    apply: (value) => internalApplyDiscoverableFields(value),
+    changeEvents: [DISCOVERABLE_FIELDS_CHANGED_EVENT],
+    // Der Server hält das Feld-Set je Verzeichnis-Zeile, also muss dieses Gerät
+    // seine eigene Zeile neu schreiben — sonst gälte bis zum nächsten Heartbeat
+    // (2 Tage) der alte Stand.
+    afterApply: () => { void republishDirectoryIfDiscoverable(); },
   });
 }

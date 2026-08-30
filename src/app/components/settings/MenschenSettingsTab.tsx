@@ -11,6 +11,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import {
   directoryRegister,
   directoryRemove,
+  DISCOVERABLE_FIELDS_CHANGED_EVENT,
   DISCOVERABLE_KEY,
   loadDiscoverableFields,
   saveDiscoverableFields,
@@ -249,6 +250,16 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     // Kein Erfolgs-Toast: der Eintrag verschwindet aus der Sperr-Liste.
     setBlockedList(loadBlocked());
   };
+
+  // 1253: Die Feld-Freigabe gehört dem Konto, nicht dem Gerät — kommt sie von
+  // einem anderen eigenen Gerät herein, muss der Schalter HIER mitgehen. Sonst
+  // zeigte er einen Stand, den es nicht mehr gibt, und der nächste Tipp darauf
+  // machte aus der Anzeige stillschweigend wieder die Wahrheit.
+  useEffect(() => {
+    const onFields = () => setDiscoverableFields(loadDiscoverableFields());
+    window.addEventListener(DISCOVERABLE_FIELDS_CHANGED_EVENT, onFields);
+    return () => window.removeEventListener(DISCOVERABLE_FIELDS_CHANGED_EVENT, onFields);
+  }, []);
 
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
   // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
