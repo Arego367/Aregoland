@@ -31,6 +31,7 @@ import {
   alIdCanonSql,
   alIdWordBlock,
   alIdEmergencyReserved,
+  normalizeVoucherAlId,
   AL_ID_WISH_MAX_LEN,
 } from './al-id-policy.js';
 
@@ -66,15 +67,49 @@ const NOTE_MIN_LEN = 10;
  * verschiedene Träger — jeder braucht seinen eigenen.
  */
 function normalizeExemptAlId(raw) {
-  const s = String(raw ?? '').trim();
-  const m = /^(AL-H-|AL-)([A-Za-z0-9]+)$/i.exec(s);
-  if (!m) return null;
-  // Obergrenze wie beim Wunsch (`AL_ID_WISH_MAX_LEN`, seit 1100e 32 Zeichen) —
-  // was darüber liegt, ist ein Vertipper und keine AL-ID, die es gibt. Bewusst
-  // die Konstante und keine eigene Zahl: der Freibrief muss genau die Nummern
-  // treffen können, die es geben kann.
-  if (m[2].length > AL_ID_WISH_MAX_LEN) return null;
-  return m[1].toUpperCase() + m[2];
+  let s = String(raw ?? '').normalize('NFC').trim();
+  if (!/^AL-/i.test(s)) return null;
+  s = s.slice(3);
+  if (!s) return null;
+
+  // Haus oder Person? Das entscheidet nicht dieses Skript, sondern die Stelle,
+  // die es ohnehin entscheidet: `normalizeVoucherAlId` meldet `house`, wenn der
+  // GEFALTETE Kern mit `H-` beginnt. Gefaltet gefragt, weil `Ħ` zu `H` wird und
+  // `AL-Ħ-PULA` damit dieselbe Nummer ist wie das Haus `AL-H-PULA` — hier wird
+  // ohnehin gefaltet verglichen (`alIdCanonSql`). Ein eigener Ausdruck an dieser
+  // Stelle wäre die zweite Fassung derselben Regel und liefe irgendwann weg;
+  // genau daran ist die alte Fassung gescheitert.
+  const erst = normalizeVoucherAlId('AL-' + s, { exempt: () => true });
+  const haus = erst.error === 'house';
+  // Das Haus-Zeichen samt Bindestrich abschneiden. Die Faltung ist zeichenweise
+  // (jedes erlaubte Zeichen wird genau eines), die zwei Stellen treffen also im
+  // geschriebenen Bild dieselben wie im gefalteten. Gespeichert wird danach das
+  // schlichte `AL-H-`: die Lookalike-Schreibweise ist dieselbe Nummer, und zwei
+  // Schreibweisen derselben Zeile wären nur eine Falle beim Nachschlagen.
+  const kern = haus ? s.slice(2) : s;
+  if (!kern) return null;
+  if (kern.length > AL_ID_WISH_MAX_LEN) return null;
+
+  // Die Form kommt aus DERSELBEN Quelle wie beim Gutschein und wird hier nicht
+  // ein zweites Mal getippt. Genau daran hing der Fehler: das eigene Muster
+  // stand auf `[A-Za-z0-9]+` und kannte weder den Bindestrich im Kern (seit
+  // 1342dx) noch die europäischen Zeichen (seit 1342em). Damit war für JEDE
+  // Kampagnen-Nummer (`AL-ST26-…` trägt den Bindestrich immer) und für jede
+  // Nummer mit Zeichen (`AL-München`) gar kein Freibrief eintragbar — obwohl
+  // der Server sie anstandslos liest. Ein Tausch ist nicht rückholbar (S2),
+  // und der Freibrief ist der einzige Schutz davor.
+  //
+  // `exempt: () => true` schaltet die Schimpfwort-Prüfung darin ab. Das ist kein
+  // Schlupfloch, sondern der Zweck des Werkzeugs: ein Freibrief wird gerade für
+  // eine Nummer eingetragen, auf die ein Muster trifft. Geprüft wird hier nur
+  // die FORM — ob es diese AL-ID überhaupt geben kann.
+  const geprueft = normalizeVoucherAlId('AL-' + kern, { exempt: () => true });
+  if (geprueft.error) return null;
+
+  // Die Schreibweise des Kerns bleibt stehen (`AL-Pula`, nicht `AL-PULA`):
+  // verglichen wird gefaltet, und die Zeile soll lesbar bleiben. Das Präfix wird
+  // groß geschrieben, weil es keine Wahl ist.
+  return (haus ? 'AL-H-' : 'AL-') + geprueft.alId.slice(3);
 }
 
 /** Steht dieser AL-ID heute eine der beiden Listen im Weg? Nur zur Ausgabe. */

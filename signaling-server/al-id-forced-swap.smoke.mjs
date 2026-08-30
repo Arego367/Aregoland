@@ -40,8 +40,12 @@
 //   9. Eine HAUS-Adresse (kind='space') wird EBENFALLS getauscht (1099d) — und
 //      der Gründer erfährt es in der Antwort auf seinen nächsten Heartbeat
 //      (POST /spaces), der von ihm signiert ist. Ohne Nachweis kommt sie nicht.
-//   8b. Eine per GUTSCHEIN vergebene reservierte AL-ID bleibt beim Beschenkten —
-//      die haben wir absichtlich vergeben (das ist der Zweck von Liste 2).
+//   8b. Eine per FESTEM Gutschein vergebene reservierte AL-ID bleibt beim
+//      Beschenkten — die haben wir absichtlich vergeben (Zweck von Liste 2).
+//   8c. (1491i) Aus einem OFFENEN Gutschein dagegen NICHT: dort wählt der Käufer
+//      selbst, die Gutschein-Zeile bleibt ohne `al_id`, und der Vorbehalt greift
+//      nicht. Genau das verspricht die Kampagne dem Käufer (Card 2.1.18), und
+//      genau das nagelt das Paar 8b/8c fest — jedes für sich bewiese nichts.
 //  10. Nach der Frist (90 Tage) ist die Meldung weg.
 //  11. Eine stehengebliebene Geräte-Zeile (Konto längst sauber) wird nur
 //      geheilt — sie reißt dem Menschen keine unverfängliche AL-ID weg.
@@ -51,6 +55,10 @@
 //      ihn zurück, tauscht der Nachlauf dieselbe AL-ID sehr wohl.
 //  12b. Derselbe Freibrief für eine HAUS-Adresse — und er steht an der einzelnen
 //      Nummer: `AL-4PISS8` und `AL-H-4PISS8` sind zwei verschiedene Träger.
+//  12c. (1491i) Das Werkzeug nimmt auch die Nummern an, die es seit 1342dx/1342em
+//      gibt: Bindestrich im Kern (jede Kampagnen-Nummer) und europäische Zeichen.
+//      Vorher nicht — für die gab es gar keinen Freibrief. Die Form-Grenzen
+//      bleiben dabei stehen (Bindestrich am Rand, fremde Schrift).
 //  13. (1100f) OHNE ein neues Muster passiert beim Neustart NICHTS: eine
 //      gesperrte AL-ID im Bestand bleibt liegen, solange der Merker sagt, dass
 //      dieses Muster schon gelaufen ist. Das ist der ganze Zweck der Änderung —
@@ -262,6 +270,7 @@ try {
   const b = await makeIdentity();    // Konto B (reservierter Name aus dem Zähler → Tausch)
   const g = await makeIdentity();    // Konto G (reservierter Name per Gutschein → bleibt)
   const f = await makeIdentity();    // Konto F (Schimpfwort, aber mit Freibrief → bleibt)
+  const h = await makeIdentity();    // Konto H (reservierter Name per OFFENEM Gutschein → wird getauscht)
   const hausGruender = await makeIdentity();  // 1099d: Gründer des Test-Hauses
 
   startServer();
@@ -272,8 +281,9 @@ try {
   const authB = await anmelden(b);
   const authG = await anmelden(g);
   const authF = await anmelden(f);
-  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id && !!authG?.al_id && !!authF?.al_id,
-    '0 alle fünf Geräte haben eine AL-ID');
+  const authH = await anmelden(h);
+  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id && !!authG?.al_id && !!authF?.al_id
+    && !!authH?.al_id, '0 alle sechs Geräte haben eine AL-ID');
   assertEq(authA1.al_id_forced, undefined, '0 ohne Zwangstausch kommt keine Meldung');
 
   // Konto A: beide Geräte an denselben EUDI-Hash hängen (Konto-Anker) — von Hand
@@ -316,6 +326,25 @@ try {
     s.prepare(`UPDATE al_id_registry SET al_id = 'AL-Arego', seq = 0 WHERE device_id = ?`).run(g.id);
     s.prepare(`INSERT OR REPLACE INTO al_id_vouchers (code, al_id, created_at, redeemed_at)
                VALUES (?, ?, ?, ?)`).run('CODE1094DTEST', 'AL-Arego', nowIso, nowIso);
+    // 1491i: Konto H trägt DENSELBEN reservierten Namen, aber aus einem OFFENEN
+    // Gutschein — dem, den die Kampagne verkauft. Der Unterschied steckt allein
+    // in der Gutschein-Zeile: dort steht `al_id = NULL`, weil beim Einlösen nur
+    // `redeemed_at` zurückgeschrieben wird (server.js) und die gewählte Nummer
+    // nirgends landet. `alIdFromRedeemedVoucher` sucht aber über `al_id` — eine
+    // leere Spalte trifft nie, der Vorbehalt greift also nicht.
+    //
+    // Genau das ist die Zusicherung, die hier festgenagelt wird: die Kampagne
+    // verspricht dem zahlenden Käufer im Dankeschön-Text und auf der öffentlichen
+    // Regelseite, dass eine fremde Marke ihm die Nummer wieder nimmt, und die App
+    // sagt es ihm vor dem Absenden (Card 2.1.18). Wer die gewählte Nummer später
+    // in die Gutschein-Zeile schreibt — ein naheliegendes Aufräumen, denn `list`
+    // zeigt zu einem eingelösten offenen Gutschein heute nichts Brauchbares —,
+    // macht damit JEDE Kampagnen-ID unantastbar und bricht das Versprechen.
+    // Vor 1491i fiel das durch: Punkt 8b kannte nur den festen Gutschein, und
+    // kein anderer Prüflauf fasst `al_id_sweep_state` überhaupt an.
+    s.prepare(`UPDATE al_id_registry SET al_id = 'AL-ST26-AREGO', seq = 0 WHERE device_id = ?`).run(h.id);
+    s.prepare(`INSERT OR REPLACE INTO al_id_vouchers (code, al_id, created_at, redeemed_at, praefix, kern_min, kern_max)
+               VALUES (?, NULL, ?, ?, 'ST26', 5, 5)`).run('CODE1491ITEST', nowIso, nowIso);
     // 1099c: Konto F trägt eine AL-ID mit einem Wort von Liste 1 — und einen
     // FREIBRIEF darauf (der eingetragene Name eines Unternehmens). Die bleibt.
     s.prepare(`UPDATE al_id_registry SET al_id = 'AL-4PISS8' WHERE device_id = ?`).run(f.id);
@@ -414,6 +443,21 @@ try {
   assertEq(regRow(g.id).al_id, 'AL-Arego', '8b eine per Gutschein vergebene reservierte AL-ID bleibt');
   assertEq(regRow(g.id).forced_word, null, '8b und trägt keinen Grund');
 
+  // ── 8c) Der OFFENE Gutschein dagegen schützt NICHT (1491i). ───────────────
+  //
+  // Dieselbe reservierte Nummer, derselbe Nachlauf, derselbe Zustand — einziger
+  // Unterschied ist die Sorte Gutschein. 8b und 8c sind einander die Gegenprobe:
+  // bliebe 8c ebenfalls stehen, wäre das Versprechen der Kampagne gebrochen;
+  // würde 8b getauscht, nähmen wir jemandem ein Geschenk wieder weg. Beide Fälle
+  // einzeln bewiesen nichts — erst das Paar zeigt, dass der Unterschied wirkt.
+  assertTrue(regRow(h.id).al_id !== 'AL-ST26-AREGO',
+    '8c eine per OFFENEM Gutschein gewählte reservierte AL-ID wird sehr wohl getauscht');
+  assertEq(regRow(h.id).forced_word, 'AREGO', '8c und der Grund steht am Konto');
+  assertEq(regRow(h.id).forced_kind, 'reserved', '8c mit der Art „geschützter Name"');
+  const authH2 = await anmelden(h);
+  assertEq(authH2.al_id_forced?.word, 'AREGO', '8c der Käufer erfährt, welcher Name es war');
+  assertTrue(!!authH2.al_id_forced?.note, '8c und warum er geschützt ist');
+
   // ── 9) Häuser werden mitgetauscht (1099d). ────────────────────────────────
   // Aras 1099b: „AL-H-ID behandeln wir genauso wie AL-ID. Genau wird gezählt,
   // genau gleiche Listen." Bis 1099d blieb eine gesperrte Haus-Adresse stehen und
@@ -483,6 +527,30 @@ try {
     '12 zweiter Freibrief auf dieselbe AL-ID abgelehnt');
   assertEq(freibriefTool('create', 'MEIN-ID', 'eingetragene Firma, Registerauszug lag vor').code, 1,
     '12 unmögliche AL-ID abgelehnt');
+
+  // 12c (1491i): Das Werkzeug muss GENAU die Nummern treffen können, die es gibt.
+  // Seine Eingabe-Prüfung stand auf `[A-Za-z0-9]+` und kannte weder den
+  // Bindestrich im Kern (seit 1342dx) noch die europäischen Zeichen (seit
+  // 1342em). Damit war für JEDE Kampagnen-Nummer und jede Nummer mit Zeichen
+  // gar kein Freibrief eintragbar — obwohl der Server sie anstandslos liest.
+  // Für den Träger heißt das: Landet sein Name später auf einer Liste, ist die
+  // Nummer beim nächsten Neustart weg, und der einzige Schutz dagegen (Aras'
+  // Auflage 1099b) ließe sich nicht ausstellen, auch nicht mit Registerauszug
+  // in der Hand. Ein Tausch ist nicht rückholbar (S2).
+  assertEq(freibriefTool('create', 'AL-ST26-Nordwind', 'eingetragene Marke, Registerauszug lag vor').code, 0,
+    '12c eine Kampagnen-Nummer (Bindestrich im Kern) bekommt einen Freibrief');
+  assertEq(freibriefTool('create', 'AL-München', 'eingetragener Verein, Auszug lag vor').code, 0,
+    '12c und eine Nummer mit europäischem Zeichen');
+  assertEq(freibriefTool('create', 'AL-H-ST26-Nordwind', 'eingetragene Marke, Registerauszug lag vor').code, 0,
+    '12c dasselbe für ein Haus — eigene Nummer, eigener Freibrief');
+  assertTrue(freibriefTool('list').out.includes('AL-ST26-Nordwind'),
+    '12c und die Zeile ist danach auch auffindbar');
+  // Die Form-Grenzen bleiben, wo sie sind — sonst wäre die Reparatur nur ein
+  // weggenommener Riegel: Bindestrich am Rand und fremde Schrift fallen weiter.
+  assertEq(freibriefTool('create', 'AL-ST26-', 'eingetragene Marke, Registerauszug lag vor').code, 1,
+    '12c Bindestrich am Ende bleibt abgelehnt');
+  assertEq(freibriefTool('create', 'AL-АREGO', 'eingetragene Marke, Registerauszug lag vor').code, 1,
+    '12c kyrillische Schrift bleibt abgelehnt');
   assertTrue(freibriefTool('list').out.includes('AL-4PISS8'), '12 list zeigt den Freibrief samt Nachweis');
 
   // Und die Gegenprobe, die den Test überhaupt aussagekräftig macht: OHNE
