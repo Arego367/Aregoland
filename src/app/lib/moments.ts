@@ -21,6 +21,10 @@ import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
   readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
 } from "@/app/lib/moment-media";
+import {
+  archiveMoments, readArchivedMoment, readAllArchivedMoments, deleteArchivedMoments,
+  archivedMomentMediaIds,
+} from "@/app/lib/moment-archive";
 
 /**
  * Herz einer Person — hält den LETZTEN Stand pro Person (Union pro deviceId,
@@ -408,8 +412,31 @@ function dropMomentMedia(ids: readonly (string | undefined)[]): void {
 }
 
 export const MOMENTS_KEY = "aregoland_moments";
-/** Deckel: die neuesten N Momente bleiben, älteste fallen raus (lokaler Feed). */
+/**
+ * Deckel des WARMEN Feeds: die neuesten N Momente liegen im Schlüssel-Speicher.
+ *
+ * Was darüber hinausgeht, wird seit 1493 in den kalten Bestand UMGEZOGEN
+ * (`moment-archive.ts`) — nicht mehr weggeworfen. Bis dahin schnitt
+ * {@link writeMoments} hier einfach ab: der 201. Beitrag löschte den ältesten
+ * still und endgültig, auch aus der eigenen Wolke (das Kategorie-Paket trug
+ * genau diese schon gedeckelte Liste). Das war eigenständiges Aufräumen, und
+ * genau das hat Aras in 940 ausgeschlossen — „einen Hinweis geben, aber nicht
+ * eigenständig aufräumen".
+ *
+ * Die Zahl bleibt bei 200, und sie ist KEIN Speicher-Limit: sie schützt den
+ * warmen Weg. `KreisScreen` liest den ganzen Feed bei 21 verschiedenen
+ * Ereignissen neu, darunter jede eingehende Chat-Nachricht — gemessen (1490d)
+ * 14 ms je Ereignis bei 200 Momenten einer 100er-Gruppe, 70 ms bei 1 000; ein
+ * Handy liegt 3–6× darüber (**P10**). Wie viele Momente ein Mensch am Ende
+ * SIEHT, ist eine andere Frage und gehört zu Idee 1490.
+ */
 const MOMENTS_CAP = 200;
+/**
+ * Wie viele Momente EIN Durchgang des Umzugs mitnimmt. Der Umzug läuft in
+ * Schleife weiter, solange noch etwas über dem Deckel liegt — die Stückelung
+ * hält nur die einzelne Datenbank-Transaktion klein.
+ */
+const MOMENTS_ARCHIVE_BATCH = 200;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
@@ -453,21 +480,140 @@ export function loadMoments(): Moment[] {
  * Aufrufer lief weiter, als wäre geschrieben worden: die Meldung „Neuer Moment"
  * ging raus, der Moment reiste an die eigenen Geräte — und der Verteiler nahm ihn
  * dem Schwestergerät beim nächsten Delta wieder weg, weil er einen Eintrag, den er
- * hier nicht wiederfindet, als GELÖSCHT liest ({@link momentSyncState}). Aus dem
- * stillen `catch` wurde damit eine Löschung auf allen Geräten.
+ * hier nicht wiederfindet, als GELÖSCHT las. Aus dem stillen `catch` wurde damit
+ * eine Löschung auf allen Geräten.
+ *
+ * DIE ZWEITE HÄLFTE DAVON IST SEIT 1445 ZU: ein fehlender Eintrag ist ohne Beleg
+ * keine Löschung mehr ({@link momentSyncState}). Die erste steht unverändert —
+ * was nicht liegt, wird nicht gemeldet und nicht weitergereicht.
  *
  * Gemessen (1381a): der Fall ist nicht theoretisch. Der Deckel liegt bei ~5 MiB
- * für die ganze App; ein Moment mit einem normalen Foto kostet ~155 KB, ein
- * Kurzvideo an der 3-MB-Grenze allein ~4,2 MB. Der 200er-Deckel unten wird also
- * nie erreicht — Schluss ist bei rund 23–33 Momenten mit Foto bzw. beim ersten
- * Video.
+ * für die ganze App; ein Moment mit einem normalen Foto kostete damals ~155 KB,
+ * ein Kurzvideo an der 3-MB-Grenze allein ~4,2 MB — Schluss war bei rund 23–33
+ * Momenten mit Foto bzw. beim ersten Video, und der 200er-Deckel unten wurde nie
+ * erreicht. SEIT 1461 LIEGEN DIE BYTES NICHT MEHR HIER (`moment-media.ts`), der
+ * Eintrag ist klein und der Deckel ist erreichbar geworden. Was an ihm hängt,
+ * steht bei {@link MOMENTS_CAP}.
  */
 function writeMoments(moments: Moment[]): boolean {
-  // Neueste zuerst halten, Deckel anwenden. Der Stempel wird defensiv gelesen:
-  // ein Eintrag ohne `createdAt` (Alt-Bestand, fremder App-Stand) darf die
-  // Sortierung nicht werfen — sonst bliebe der ganze Schreibvorgang liegen.
-  const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "")).slice(0, MOMENTS_CAP);
-  return writeLocal(MOMENTS_KEY, JSON.stringify(sorted));
+  // Neueste zuerst halten. Der Stempel wird defensiv gelesen: ein Eintrag ohne
+  // `createdAt` (Alt-Bestand, fremder App-Stand) darf die Sortierung nicht
+  // werfen — sonst bliebe der ganze Schreibvorgang liegen.
+  const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? ""));
+  // HIER WIRD NICHTS MEHR ABGESCHNITTEN (1493). Was über dem Deckel liegt, holt
+  // der Umzug gleich ab und legt es in den kalten Bestand; erst DANACH fällt es
+  // aus dem warmen Teil. Diese Reihenfolge ist die ganze Reparatur — ein Schnitt
+  // an dieser Stelle wäre wieder eine Löschung, und zwar eine, die niemand
+  // erfährt.
+  const ok = writeLocal(MOMENTS_KEY, JSON.stringify(sorted));
+  if (ok && sorted.length > MOMENTS_CAP) scheduleMomentDrain();
+  return ok;
+}
+
+// ── Umzug in den kalten Bestand ──────────────────────────────────────────────
+
+/**
+ * EINE Reihe für alles, was den kalten Bestand anfasst. Das ist kein
+ * Schönheitsgriff, sondern der Riegel gegen eine Auferstehung: Nimmt der Mensch
+ * einen Moment zurück, WÄHREND der Umzug ihn gerade hinüberschreibt, liefe die
+ * Löschung ins Leere (im warmen Teil ist er schon weg, im kalten noch nicht da)
+ * — und der zurückgezogene Moment stünde danach im Archiv und in der Wolke. In
+ * der Reihe kommt die Löschung hinter dem Umzug an und findet ihn.
+ *
+ * Weist NIE ab: alle Aufrufer sind „abschicken und weiter". Wer wartet, wartet
+ * auf das Ende der Reihe, nicht auf ein Ergebnis.
+ */
+let archiveChain: Promise<void> = Promise.resolve();
+function queueArchiveWork(job: () => Promise<void>): Promise<void> {
+  // Auch nach einem gescheiterten Vorgänger weiterlaufen — ein Fehler im Umzug
+  // darf die Löschung dahinter nicht für immer aufhalten.
+  const run = archiveChain.then(job, job);
+  archiveChain = run.then(() => { /* still */ }, () => { /* still */ });
+  return archiveChain;
+}
+
+let drainScheduled = false;
+/**
+ * Den Umzug anstoßen — gebündelt und AUSSERHALB des laufenden Schreibvorgangs
+ * (`setTimeout`, kein Microtask): der Aufrufer von {@link writeMoments} ist noch
+ * mitten in seiner Arbeit (spiegeln, melden, versenden), und der Umzug soll ihm
+ * nicht dazwischenlaufen. Ein Schwung eingehender Momente löst so EINEN Umzug
+ * aus, nicht einen pro Moment.
+ */
+function scheduleMomentDrain(): void {
+  if (drainScheduled) return;
+  drainScheduled = true;
+  setTimeout(() => { drainScheduled = false; void drainMomentOverflow(); }, 0);
+}
+
+/**
+ * Was über dem Deckel liegt, in den kalten Bestand umziehen.
+ *
+ * DIE REIHENFOLGE IST DER GANZE VERTRAG: erst ablegen und BESTÄTIGEN lassen
+ * (`archiveMoments` wirft, wenn die Datenbank nicht annimmt), dann aus dem
+ * warmen Teil nehmen. Klappt das Ablegen nicht, bleibt der Moment warm liegen —
+ * der Feed wird dann größer als der Deckel, und irgendwann lehnt der
+ * Schlüssel-Speicher ab. Das ist die gewollte Kette: Wird der Platz wirklich
+ * eng, MELDET die App das über den vorhandenen Weg (`momentsStorageFailure` →
+ * `StorageFailureNotice`), statt eigenständig aufzuräumen (Aras 940). Ein
+ * zweiter Melde-Weg wird dafür nicht gebaut.
+ *
+ * Weggenommen wird nur, was UNVERÄNDERT dasteht (Id + Stempel): kam zwischen
+ * Ablegen und Wegnehmen ein Herz herein, bleibt der Moment warm und der nächste
+ * Durchgang legt die neue Fassung ab. Sonst verlöre der Umzug genau die
+ * Änderung, für die er nichts kann.
+ *
+ * Momente, die ihre Bytes noch am Eintrag tragen (Bestand vor 1461, Umzug in den
+ * Medien-Speicher noch nicht gelaufen), bleiben absichtlich warm: sie hier
+ * abzulegen hieße, ein 4-MB-Video in den kalten Bestand UND in ein Wolke-Objekt
+ * zu schreiben. `migrateInlineMomentMedia` holt sie ab, danach nimmt der nächste
+ * Durchgang sie mit.
+ */
+export function drainMomentOverflow(): Promise<void> {
+  return queueArchiveWork(async () => {
+    for (;;) {
+      const all = loadMoments();
+      if (all.length <= MOMENTS_CAP) return;
+      const sorted = [...all].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? ""));
+      const leaving = sorted.slice(MOMENTS_CAP)
+        .filter((m) => m?.id && !m.photo && !m.video)
+        .slice(0, MOMENTS_ARCHIVE_BATCH);
+      if (leaving.length === 0) return;
+      await archiveMoments(leaving);
+      // Frisch lesen: zwischen Ablegen und Wegnehmen liegt ein `await`, und in
+      // dieser Zeit kann jeder Weg in den Feed geschrieben haben.
+      const before = loadMoments();
+      const moved = new Map(leaving.map((m) => [m.id, m.updatedAt ?? ""]));
+      const next = before.filter((m) => !(moved.has(m?.id) && moved.get(m.id) === (m.updatedAt ?? "")));
+      if (next.length === before.length) return;
+      if (!writeLocal(MOMENTS_KEY, JSON.stringify(next))) return;
+      notify();
+      if (next.length <= MOMENTS_CAP) return;
+    }
+  });
+}
+
+/**
+ * Momente aus dem kalten Bestand nehmen — Eintrag und Bytes.
+ *
+ * Nur für Wege, die ihre Berechtigung schon geprüft haben (eigener Rückzug,
+ * angenommener Fern-Rückzug, Gruppen-Austritt). Der kalte Bestand ist kein
+ * Freibrief: was hier verschwindet, verschwindet endgültig.
+ */
+function forgetArchivedMoments(ids: readonly string[]): Promise<void> {
+  const clean = ids.filter((id): id is string => !!id);
+  if (!clean.length) return Promise.resolve();
+  return queueArchiveWork(async () => {
+    // Der Blick auf die Bytes darf die LÖSCHUNG nicht aufhalten: geht das Lesen
+    // schief, wird trotzdem entfernt und die Bytes holt der Aufräum-Lauf. Anders
+    // herum bliebe ein zurückgezogener Moment liegen, weil ein Nebenschritt
+    // gestolpert ist.
+    const found = await Promise.all(clean.map((id) => readArchivedMoment(id).catch(() => null)));
+    await deleteArchivedMoments(clean);
+    // Erst NACH dem gelungenen Löschen: sonst wäre das Bild weg und der Eintrag
+    // stünde noch da (**R6** verlangt Wegräumen, nicht Ausräumen).
+    dropMomentMedia(found.map((m) => m?.mediaId));
+  });
 }
 
 /**
@@ -936,6 +1082,14 @@ export function removeMomentLocal(momentId: string): boolean {
   // Erst NACH dem gelungenen Schreiben: sonst wäre das Bild weg und der Moment
   // stünde noch da (**R6** verlangt Wegräumen, nicht Ausräumen).
   dropMomentMedia([goneMedia]);
+  // Und derselbe Moment im kalten Bestand (1493). Er liegt dort normalerweise
+  // NICHT — aber er kann: ein Geschwistergerät reicht einen längst archivierten
+  // Moment beim Voll-Abgleich wieder in den warmen Feed, und dann steht er
+  // beidseitig. Ein Rückzug, der nur den warmen Teil trifft, ließe die kalte
+  // Fassung stehen und trüge sie in die eigene Wolke. In der Reihe (siehe
+  // {@link queueArchiveWork}) kommt das auch dann an, wenn der Umzug ihn gerade
+  // erst hinüberschreibt.
+  void forgetArchivedMoments([momentId]);
   notify();
   // Der Rückzug ist eine Konto-Entscheidung, keine des einen Geräts: die
   // Lösch-Notiz nimmt den Moment auf ALLEN meinen Geräten weg — und hält ihn
@@ -956,6 +1110,22 @@ export function removeMomentLocal(momentId: string): boolean {
  */
 export function removeGroupMomentsLocal(groupId: string): number {
   if (!groupId) return 0;
+  // ZUERST der kalte Bestand, und ausdrücklich VOR jedem `return 0` unten: ein
+  // Austritt, der nur den warmen Feed räumt, ließe die alten Momente der Gruppe
+  // im Archiv liegen — und von dort gingen sie weiter in die eigene Wolke. Läuft
+  // in der Reihe und blockiert den Austritt nicht; die Zahl unten zählt weiter
+  // nur den warmen Teil, weil sie den Aufrufern seit jeher das meldet, was JETZT
+  // aus dem Feed verschwunden ist.
+  //
+  // Erfasst wird auch hier allein, was die Gruppen-Kennung trägt (11.8) —
+  // dieselbe Regel wie im warmen Feed, kein Raten über die Empfänger-Menge.
+  void queueArchiveWork(async () => {
+    const cold = await readAllArchivedMoments();
+    const gone = cold.filter((m) => m?.groupId === groupId);
+    if (!gone.length) return;
+    await deleteArchivedMoments(gone.map((m) => m.id));
+    dropMomentMedia(gone.map((m) => m.mediaId));
+  });
   const all = loadMoments();
   const goneIds = all.filter((m) => m?.groupId === groupId).map((m) => m.id);
   if (goneIds.length === 0) return 0;
@@ -999,6 +1169,28 @@ export function removeGroupMomentsLocal(groupId: string): number {
  */
 export function moveGroupMomentsLocal(from: string, to: string): number {
   if (!from || !to || from === to) return 0;
+  // Der kalte Bestand zieht MIT um (1493). Ohne das trügen die archivierten
+  // Momente weiter die alte Kennung — und ein späterer Austritt aus der Gruppe
+  // (`removeGroupMomentsLocal`, sucht nach der NEUEN) fände sie nicht mehr. Sie
+  // blieben liegen und gingen weiter in die eigene Wolke.
+  //
+  // Kein `syncUpsert`: der kalte Bestand steht in keinem Voll-Stand des
+  // Verteilers, es gibt also nichts zurückzuschreiben. Der Stempel wächst
+  // trotzdem — der Inhalt hat sich geändert, und die Sicherung erkennt genau
+  // daran, dass sie das Element neu ablegen muss.
+  void queueArchiveWork(async () => {
+    const cold = await readAllArchivedMoments();
+    const stamp = new Date().toISOString();
+    const moved = cold
+      .filter((m) => m && (m.groupId === from || m.groupIdClaimed === from))
+      .map((m) => ({
+        ...m,
+        ...(m.groupId === from ? { groupId: to } : {}),
+        ...(m.groupIdClaimed === from ? { groupIdClaimed: to } : {}),
+        updatedAt: stamp,
+      }));
+    if (moved.length) await archiveMoments(moved);
+  });
   const all = loadMoments();
   const moved: Moment[] = [];
   const stamp = new Date().toISOString();
@@ -1081,6 +1273,8 @@ function markMomentRemoved(momentId: string, byName: string): boolean {
   // scheitert es, steht der Moment unverändert da und behält sein Bild.
   dropMomentMedia([goneMedia]);
   notify();
+  // Und dieselbe Zeile auf eine etwaige kalte Fassung (1493).
+  void markArchivedRemoved(momentId, byName);
   // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
   // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg — und mit ihr die
   // einzige Auskunft, die er über den entfernten Beitrag noch hat.
@@ -1118,46 +1312,128 @@ function removerDisplayName(groupId: string, transportPeerId: string, claimed: s
 export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerId: string | null | undefined): boolean {
   if (!msg || typeof msg.momentId !== "string" || !msg.momentId) return false;
   const stored = loadMoments().find((m) => m.id === msg.momentId);
-  if (!stored) return false;
-  if (msg.removedBy) return applyModerationRemoval(stored, msg, transportPeerId);
-  if (stored.authorDeviceId !== msg.authorDeviceId) return false;
-  if (!isSenderAccountBound(msg.authorDeviceId, transportPeerId)) return false;
-  return removeMomentLocal(msg.momentId);
+  // Nicht im warmen Feed — dann vielleicht im kalten Bestand (1493). Das lief
+  // bis dahin ins Leere, weil ein aus dem Deckel gefallener Moment schlicht
+  // gelöscht war; jetzt liegt er noch, und ein Rückzug muss ihn dort auch
+  // erreichen. Läuft asynchron nach (der kalte Bestand ist eine Datenbank) und
+  // meldet darum weiter `false`: JETZT ist nichts geschehen, und ein „ja", das
+  // erst später wahr wird, wäre kein ehrliches ja (**P16**).
+  if (!stored) { void revokeArchivedMoment(msg, transportPeerId); return false; }
+  const verdict = revokeVerdict(stored, msg, transportPeerId);
+  if (verdict.kind === "no") return false;
+  // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
+  // dem entfernten Beitrag nicht hinterherreisen. Nur auf dem Moderations-Weg:
+  // beim eigenen Rückzug räumt der Absender seine Outbox selbst.
+  if (msg.removedBy) dropMomentFromPending(stored.id);
+  if (verdict.kind === "mark") return markMomentRemoved(stored.id, verdict.byName);
+  return removeMomentLocal(stored.id);
 }
 
-function applyModerationRemoval(
+/**
+ * Was aus einem Rückzug für DIESEN gespeicherten Moment folgt — `no` (nichts),
+ * `drop` (hart weg) oder `mark` (die Entfernungs-Zeile beim Verfasser).
+ *
+ * EINE Entscheidung für BEIDE Bestände: den warmen Feed und den kalten (1493).
+ * Zwei Fassungen liefen auseinander, und die hier ist eine Rechte-Prüfung —
+ * genau die Sorte, bei der das teuer wird.
+ *
+ * Autorität kommt ausschließlich aus `stored`, nie aus `msg` (**S17**): eine vom
+ * Absender behauptete Gruppen-Kennung erteilt nichts. Und auch die ABGELEITETE
+ * Kennung des Nachzugs (11.2) erteilt nichts. Das ist keine Feinheit, sondern der
+ * Befund zu 1323: Mallory kündigt Alice eine eigene Gruppe an, bestimmt dabei
+ * deren Mitglieder-Liste selbst (Bootstrap in `onGroupAnnounce` übernimmt sie
+ * samt Rollen) und schreibt Bob hinein. Kommt Bobs Moment bei Alice an, BEVOR
+ * sie Bobs echte Gruppe kennt, nimmt `vetClaimedGroupId` ihm die Kennung ab —
+ * und der Nachzug ordnet ihn danach Mallorys Gruppe zu. Ohne diese Schranke wäre
+ * Mallory ab da Gründerin „seiner" Gruppe und löschte Bobs Beitrag von Alices
+ * Gerät, ohne je in seiner Gruppe gewesen zu sein.
+ */
+type RevokeVerdict =
+  | { kind: "no" }
+  | { kind: "drop" }
+  | { kind: "mark"; byName: string };
+
+function revokeVerdict(
   stored: Moment,
   msg: MomentRevokeMessage,
   transportPeerId: string | null | undefined,
-): boolean {
-  if (!transportPeerId) return false;
-  // Schon markiert: nichts zu tun (ein zweites Paket erneuert die Zeile nicht).
-  if (stored.removedBy) return false;
-  // Ohne BEGLAUBIGTE Gruppen-Kennung am gespeicherten Moment gibt es keine Gruppe,
-  // in der eine Rolle gelten könnte — fail-closed. Gelesen wird `stored`, nie
-  // `msg`: eine vom Absender behauptete Kennung erteilt nichts.
-  //
-  // Und auch die ABGELEITETE Kennung des Nachzugs (11.2) erteilt nichts. Das ist
-  // keine Feinheit, sondern der Befund zu 1323: Mallory kündigt Alice eine eigene
-  // Gruppe an, bestimmt dabei deren Mitglieder-Liste selbst (Bootstrap in
-  // `onGroupAnnounce` übernimmt sie samt Rollen) und schreibt Bob hinein. Kommt
-  // Bobs Moment bei Alice an, BEVOR sie Bobs echte Gruppe kennt, nimmt
-  // `vetClaimedGroupId` ihm die Kennung ab — und der Nachzug ordnet ihn danach
-  // Mallorys Gruppe zu. Ohne diese Zeile wäre Mallory ab da Gründerin „seiner"
-  // Gruppe und löschte Bobs Beitrag von Alices Gerät, ohne je in seiner Gruppe
-  // gewesen zu sein.
-  const groupId = moderationGroupIdOf(stored);
-  if (!mayModerateMoment(stored, transportPeerId)) return false;
-  // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
-  // dem entfernten Beitrag nicht hinterherreisen.
-  dropMomentFromPending(stored.id);
-  // Der Verfasser (und seine Zweitgeräte) behält die Stelle; alle anderen
-  // löschen hart — eine sichtbare Lösch-Spur vor der Gruppe wäre die öffentliche
-  // Markierung eines Menschen.
-  if (isOwnAccountDevice(stored.authorDeviceId)) {
-    return markMomentRemoved(stored.id, removerDisplayName(groupId, transportPeerId, msg.removedBy?.name));
+): RevokeVerdict {
+  if (msg.removedBy) {
+    if (!transportPeerId) return { kind: "no" };
+    // Schon markiert: nichts zu tun (ein zweites Paket erneuert die Zeile nicht).
+    if (stored.removedBy) return { kind: "no" };
+    const groupId = moderationGroupIdOf(stored);
+    if (!mayModerateMoment(stored, transportPeerId)) return { kind: "no" };
+    // Der Verfasser (und seine Zweitgeräte) behält die Stelle; alle anderen
+    // löschen hart — eine sichtbare Lösch-Spur vor der Gruppe wäre die
+    // öffentliche Markierung eines Menschen.
+    if (isOwnAccountDevice(stored.authorDeviceId)) {
+      return { kind: "mark", byName: removerDisplayName(groupId, transportPeerId, msg.removedBy?.name) };
+    }
+    return { kind: "drop" };
   }
-  return removeMomentLocal(stored.id);
+  if (stored.authorDeviceId !== msg.authorDeviceId) return { kind: "no" };
+  if (!isSenderAccountBound(msg.authorDeviceId, transportPeerId)) return { kind: "no" };
+  return { kind: "drop" };
+}
+
+/**
+ * Ein Rückzug für einen Moment, der nur noch im KALTEN Bestand liegt.
+ *
+ * Dieselbe Entscheidung wie im warmen Feed ({@link revokeVerdict}) — der kalte
+ * Bestand ist kein Ort mit schwächeren Regeln. Ohne die Prüfung könnte jeder
+ * Absender mit einem `moment_revoke` fremde archivierte Momente von meinem Gerät
+ * räumen (**S17**).
+ */
+function revokeArchivedMoment(
+  msg: MomentRevokeMessage,
+  transportPeerId: string | null | undefined,
+): Promise<void> {
+  return queueArchiveWork(async () => {
+    const stored = await readArchivedMoment(msg.momentId);
+    if (!stored) return;
+    const verdict = revokeVerdict(stored, msg, transportPeerId);
+    if (verdict.kind === "no") return;
+    if (msg.removedBy) dropMomentFromPending(stored.id);
+    // NICHT über {@link markArchivedRemoved} — wir stehen hier schon IN der
+    // Reihe, und eine Arbeit, die sich selbst hinten anstellt und dann auf sich
+    // wartet, kommt nie dran. Darum reiht die Reihe nur an EINER Stelle ein, und
+    // der Rumpf ist für sich aufrufbar.
+    if (verdict.kind === "mark") { await applyRemovalToArchived(stored, verdict.byName); return; }
+    await deleteArchivedMoments([stored.id]);
+    dropMomentMedia([stored.mediaId]);
+  });
+}
+
+/**
+ * Die Entfernungs-Zeile auf eine KALTE Fassung legen — der Verfasser behält die
+ * Stelle, der Inhalt fällt weg (11.27). Rumpf ohne Reihe, siehe oben.
+ */
+async function applyRemovalToArchived(stored: Moment, byName: string): Promise<void> {
+  if (stored.removedBy) return;
+  const at = stampAfter(stored.updatedAt);
+  await archiveMoments([keepRemovedEmpty({ ...stored, updatedAt: at, removedBy: { name: byName, at } })]);
+  // Der Inhalt ist weg — das Bild auch. Erst nach dem gelungenen Ablegen:
+  // scheitert es, steht der Moment unverändert da und behält sein Bild.
+  dropMomentMedia([stored.mediaId]);
+}
+
+/**
+ * Dasselbe für den Fall, dass die Entfernung am WARMEN Moment greift und
+ * daneben noch eine kalte Fassung liegt.
+ *
+ * Die gibt es normalerweise nicht — aber sie kann entstehen, wenn ein
+ * Geschwistergerät einen längst archivierten Moment beim Voll-Abgleich wieder in
+ * den warmen Feed reicht. Ohne diesen Griff bliebe der VOLLE Inhalt kalt liegen,
+ * obwohl die Gründerin ihn entfernt hat, und ginge weiter in die eigene Wolke.
+ * Derselbe Grund wie bei {@link removeMomentLocal} — eine Entfernung, die nur
+ * einen der beiden Bestände trifft, ist keine.
+ */
+function markArchivedRemoved(momentId: string, byName: string): Promise<void> {
+  return queueArchiveWork(async () => {
+    const stored = await readArchivedMoment(momentId);
+    if (stored) await applyRemovalToArchived(stored, byName);
+  });
 }
 
 /** Gehört diese Geräte-Kennung zu MEINEM Konto (dieses Gerät oder ein Zweitgerät)? */
@@ -1424,9 +1700,18 @@ function mirrorMoment(moment: Moment, withMedia: boolean, bytesFrom?: Moment): v
 }
 
 /**
- * Was dieses Gerät zu den Momenten hinausgibt. ALLE Momente — ein Eintrag, den
- * `readState` wegließe, läse der Verteiler beim Delta als GELÖSCHT (er sucht die
- * Historien-Einträge hier nach) und nähme ihn dem Schwestergerät weg.
+ * Was dieses Gerät zu den Momenten hinausgibt: der WARME Feed. Der kalte Bestand
+ * (`moment-archive.ts`) steht bewusst nicht darin — er wird synchron gelesen
+ * werden müsste, was eine Datenbank nicht kann, und der Verteiler steckt hier in
+ * Schleifen, die pro Eintrag laufen (**P10**).
+ *
+ * DASS DAS GEFAHRLOS IST, hängt an 1445: Ein Eintrag, der in der Historie steht
+ * und im Bestand fehlt, gilt seither NICHT mehr als gelöscht — der Verteiler
+ * verlangt dafür einen Beleg (`removalEvidence`, `sync-engine.ts`), und „der
+ * Bestand ist gedeckelt" steht dort ausdrücklich als Grund, der KEINER ist. Ein
+ * umgezogener Moment wird dem Schwestergerät also nicht weggenommen; es deckelt
+ * und archiviert selbst. Vor 1445 stand hier das Gegenteil, und das war richtig:
+ * damals wurde aus einem fehlenden Eintrag eine Löschung auf allen Geräten.
  *
  * OHNE Medien-Bytes, und das ist keine Kürzung, sondern der Stand: die Bytes
  * liegen seit 1461 im Medien-Speicher, der Eintrag trägt nur noch die Kennung.
@@ -1964,6 +2249,13 @@ export async function sweepOrphanedMomentMedia(): Promise<void> {
   // Wirft bei einem unlesbaren Feed — dann wird lieber gar nicht geräumt.
   const scan = collectReferencedMomentMediaIds();
   if (!scan.hasSource) return;
+  // Und der KALTE Bestand zählt genauso (1493): ein archivierter Moment zeigt
+  // auf sein Bild wie jeder andere. Ohne diese Zeile nähme der Lauf den
+  // umgezogenen Momenten nach 30 Tagen ihre Bilder weg — der Umzug rettete dann
+  // die Zeile und verlöre das Foto, also genau die Hälfte eines Verlusts, den
+  // niemand bemerkt. Wirft durch (wie `collectReferencedMomentMediaIds`): wer
+  // den kalten Bestand gerade nicht lesen kann, räumt nicht.
+  for (const id of await archivedMomentMediaIds()) scan.ids.add(id);
   const seen = (await readMomentMediaFlag<Record<string, number>>(MEDIA_ORPHAN_FLAG)) ?? {};
   const next: Record<string, number> = {};
   const doomed: string[] = [];

@@ -55,8 +55,21 @@ const STORE = "media";
  * Ausnahme — die Datei ist der Ort, an dem ehrliches Schreiben zählt (1381).
  */
 const META_STORE = "state";
-/** 1: Store mit `storedAt`-Index + Merker-Ablage. */
-const DB_VERSION = 1;
+/**
+ * Der KALTE Momente-Bestand — was aus dem 200er-Deckel des Feeds fällt, zieht
+ * hierher um, statt gelöscht zu werden (1493, `moment-archive.ts`).
+ *
+ * Dieselbe Datenbank wie die Medien, nicht eine eigene: so gibt es EINE
+ * Verbindung, EINE Versions-Anhebung und EINEN „ein anderer Tab blockiert"-Weg.
+ * Zwei Datenbanken hätten jede dieser Stellen verdoppelt, ohne etwas zu trennen
+ * — beides ist der Momente-Speicher desselben Geräts.
+ */
+export const ARCHIVE_STORE = "archive";
+/**
+ * 1: Store mit `storedAt`-Index + Merker-Ablage.
+ * 2: dazu die Archiv-Ablage mit `updatedAt`- und `mediaId`-Index (1493).
+ */
+const DB_VERSION = 2;
 
 /**
  * Foto oder Kurzvideo. Getrennt gehalten, obwohl die Sicherung beides als
@@ -76,6 +89,15 @@ export interface MomentMedia {
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+
+/**
+ * Die Momente-Datenbank dieses Geräts. Exportiert, weil der kalte Bestand
+ * (`moment-archive.ts`) in derselben Datenbank liegt und sich die Verbindung
+ * teilt — das Schema steht dafür an EINER Stelle, hier.
+ */
+export function openMomentDb(): Promise<IDBDatabase> {
+  return openDb();
+}
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
@@ -100,6 +122,23 @@ function openDb(): Promise<IDBDatabase> {
         os.createIndex("storedAt", "storedAt", { unique: false });
       }
       if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
+      // Der kalte Bestand (1493). Zwei Indizes, beide für Schlüssel-Cursor —
+      // damit ein Lauf aufzählen kann, OHNE die Einträge zu laden:
+      //   • `updatedAt` — der Sicherungs-Motor fragt bei JEDEM Lauf „was liegt
+      //     hier und wie alt ist es?". Ein Eintrag ohne diesen Stempel stünde in
+      //     keinem Index und fehlte in `list()`; der Motor läse daraus
+      //     „gelöscht" (darum stempelt `archiveMoments` beim Ablegen nach).
+      //   • `mediaId` — der Aufräum-Lauf der Medien muss sehen, worauf ein
+      //     archivierter Moment zeigt, sonst nähme er ihm nach 30 Tagen sein Bild.
+      const archive = db.objectStoreNames.contains(ARCHIVE_STORE)
+        ? req.transaction!.objectStore(ARCHIVE_STORE)
+        : db.createObjectStore(ARCHIVE_STORE, { keyPath: "id" });
+      if (!archive.indexNames.contains("updatedAt")) {
+        archive.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
+      if (!archive.indexNames.contains("mediaId")) {
+        archive.createIndex("mediaId", "mediaId", { unique: false });
+      }
     };
     req.onsuccess = () => {
       // Hebt ein anderer Tab später die Version an, geben wir unsere Verbindung

@@ -18,8 +18,8 @@
 import { registerBackupBinarySource } from '@/app/lib/cloud-backup-engine';
 import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
-import { momentMediaBinarySource } from '@/app/lib/moment-media';
-import { migrateInlineMomentMedia, sweepOrphanedMomentMedia } from '@/app/lib/moments';
+import { kreisBinarySource } from '@/app/lib/moment-archive';
+import { migrateInlineMomentMedia, sweepOrphanedMomentMedia, drainMomentOverflow } from '@/app/lib/moments';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
 import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
@@ -55,7 +55,13 @@ export function initCloudBackupSources(): void {
   // vorher als Text IM Moment und reisten damit über den localStorage-Schlüssel
   // `aregoland_moments` in derselben Kategorie `kreis` mit — ohne diese Quelle
   // wäre der Umzug in den Medien-Speicher ein stiller Verlust der Sicherung.
-  registerBackupBinarySource('kreis', momentMediaBinarySource());
+  //
+  // Dazu seit 1493 der KALTE Bestand des Feeds: was aus dem 200er-Deckel fällt,
+  // liegt im Archiv statt im Nichts — und muss an derselben Kategorie hängen,
+  // sonst wäre „in die eigene Wolke gesichert" wieder nur für die neuesten 200
+  // wahr. Zusammengeführt in `moment-archive.ts` (`kreisBinarySource`); hier
+  // bleibt wie bei allen anderen nur die Anmeldung stehen.
+  registerBackupBinarySource('kreis', kreisBinarySource());
   // Und derselbe Zweischritt wie beim Chat: erst den Bestand einsammeln, DANN
   // aufräumen. Nebeneinander sähe das Aufräumen die frisch abgelegten Bytes als
   // verwaist, weil ihr Moment erst am Ende des Umzugs geschrieben wird.
@@ -63,7 +69,14 @@ export function initCloudBackupSources(): void {
   // Der Umzug ist der Fall, für den das Gerät typischerweise randvoll ist: 19
   // Momente mit Foto genügten, damit die App gar nichts mehr ablegen konnte.
   // Genau darum läuft er hier im Hintergrund und blockiert nichts.
+  //
+  // Und DANN erst der Umzug in den kalten Bestand (1493), nie davor: ein Moment,
+  // der seine Bytes noch am Eintrag trägt, wird vom Umzug übersprungen — liefe er
+  // zuerst, bliebe der Alt-Bestand für immer über dem Deckel warm liegen. Der
+  // Aufräum-Lauf kommt zuletzt, weil er den kalten Bestand mitlesen muss, um ihm
+  // seine Bilder nicht wegzunehmen.
   void migrateInlineMomentMedia()
+    .then(() => drainMomentOverflow())
     .then(() => sweepOrphanedMomentMedia())
     .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
   // 829: Im selben Aufräum-Moment auch die abgelaufenen Einträge des Haus-Chat-

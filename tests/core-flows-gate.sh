@@ -2411,6 +2411,63 @@ SMOKE_TESTS=(
   # und meldet `true`) 24 von 24 Laeufen rot, gegen den heilen 0 von 24 —
   # deterministisch, kein Browser, keine Ports, keine feste Uhr.
   tests/moment-storage-full.smoke.mjs
+  # KREIS — der 200er-Deckel loescht nicht mehr (1493). Der Eintrag oben prueft,
+  # was bei VOLLEM Speicher passiert; dieser den Fall davor, und der lief bis 1493
+  # still schief: `writeMoments` schnitt bei JEDEM Schreibvorgang auf 200 ab. Der
+  # 201. Beitrag loeschte den aeltesten — kein Vermerk, keine Meldung, und die
+  # eigene Wolke rettete ihn nicht (das Kreis-Paket liegt unter einem festen Pfad,
+  # wird bei jedem Lauf ueberschrieben, und drin stand genau die schon gedeckelte
+  # Liste). Fuer den Menschen gab es keinen Weg zurueck: er hatte den angebotenen
+  # Sicherungs-Weg benutzt, und wir haben trotzdem geloescht (**S15**, **P16**).
+  # Der Deckel BLEIBT bei 200 — er schuetzt den warmen Weg. Was darueber liegt,
+  # zieht in den kalten Bestand um (`moment-archive.ts`, IndexedDB).
+  #
+  # Warum das ins Netz gehoert: Der Bruch ist die leiseste Art, die es gibt — es
+  # faellt nichts aus, es meldet nichts, und bemerkbar wird er erst bei jemandem
+  # mit mehr als 200 Momenten, also nie im Alltag der Entwicklung. Ein Rueckfall
+  # kostet Daten, die niemand wiederherstellen kann. Node genuegt: der ganze
+  # Befund lebt in Speicher-Schicht, Datenbank und Sicherungs-Motor, nicht in der
+  # Anzeige (der Kreis zeigt ohnehin nur die neuesten vier je Gruppe).
+  #
+  # Neun Zusagen, jede eine eigene — nicht neunmal dieselbe:
+  # KEIN VERLUST (warm + kalt zusammen sind vollstaendig, warm bleibt beim
+  # Deckel, P10) · DER STEMPEL VON AUSSEN (`updatedAt` kommt bei einem
+  # empfangenen Moment ungeprueft von der Gegenstelle; steht dort kein Datum,
+  # wirft der Pfad-Bauer des Sicherungs-Motors an genau diesem Element und es
+  # geht NIE hoch, waehrend der Lauf daneben gruen weiterlaeuft — S13/P16) ·
+  # DER UMZUG KOMMT VON SELBST (niemand muss ihn rufen) · DIE REIHENFOLGE (nimmt
+  # die Datenbank nicht an, wird NICHTS weggenommen — das ist der ganze Vertrag:
+  # ein Umzug, der die Bestaetigung nicht abwartet, ist wieder eine Loeschung) ·
+  # MELDEN STATT LOESCHEN (voller Speicher + tote Datenbank: der neue Moment wird
+  # ehrlich abgewiesen und KEIN alter geopfert — Aras 940, „Hinweis geben, nicht
+  # eigenstaendig aufraeumen") · DIE BILDER (der Aufraeum-Lauf muss den kalten
+  # Bestand mitlesen, sonst rettet der Umzug die Zeile und verliert das Foto; mit
+  # Gegenprobe an einem ECHTEN Waisen-Bild, sonst hiesse gruen nur „der Lauf
+  # loescht ueberhaupt nichts") · DIE EIGENE WOLKE (voller Rundlauf mit dem
+  # ECHTEN Sicherungs-Motor: hoch, Geraet leer, zurueck — der archivierte Moment
+  # ist wirklich drin und kommt wirklich wieder, samt Bild) · RECHTE (ein
+  # Rueckzug erreicht den kalten Bestand, ein erschlichener nicht, S17) ·
+  # GRUPPEN (Austritt raeumt den kalten Bestand mit, und ein Gruppen-Umzug
+  # schreibt ihn mit um — sonst faende ihn ein spaeterer Austritt nicht mehr) ·
+  # HAUSRECHT (das Entfernen durch die Gruenderin greift auch kalt, in BEIDEN
+  # Lagen — nur kalt, und warm+kalt zugleich; eine Entfernung, die nur einen der
+  # beiden Bestaende trifft, ist keine).
+  #
+  # Gemessen vor dem Eintragen (nicht geschaetzt): 20 Laeufe unbelastet -> 20x
+  # gruen, 0x falsch-rot, langsamster 5143 ms; dazu 12 Laeufe unter Last (load
+  # average 12 auf 8 Kernen, CI=1) -> ebenfalls alle gruen, langsamster 9961 ms.
+  # Also 32 von 32 gruen. Gegen ELF kaputte Staende (jeder Mutant vorher im Baum
+  # belegt, danach zurueckgedreht) -> rot bei allen elf: der alte
+  # `slice(0, MOMENTS_CAP)` zurueck (15 Haken rot), Umzug ohne die Bestaetigung
+  # abzuwarten, Aufraeum-Lauf ohne den kalten Bestand, Kategorie „Kreis" ohne das
+  # Archiv, kalter Rueckzug ohne Rechte-Pruefung, Gruppen-Austritt und
+  # Gruppen-Umzug ohne den kalten Bestand, Stempel ohne Lesbarkeits-Pruefung,
+  # `markMomentRemoved` ohne die kalte Fassung, kalter Rueckzug immer als
+  # Entfernung, und das Hausrecht gar nicht geprueft.
+  # Deterministisch: kein Browser, keine Ports, keine feste Uhr — nur `setTimeout(0)`
+  # als Taktgeber, keine Frist, an der ein langsamer Rechner scheitern koennte.
+  # 62 Haken, ~5 s.
+  tests/moment-archive.smoke.mjs
   # KREIS — Umzug der Momente-Medien in den Geraetespeicher (1461). Der Eintrag
   # oben beschreibt, was bei vollem Speicher passiert; DIESER nimmt den Anlass
   # weg: Foto und Kurzvideo lagen als Base64 IM Moment, also im ~5-MiB-Topf der

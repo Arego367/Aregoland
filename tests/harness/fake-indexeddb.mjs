@@ -14,7 +14,12 @@
 //     erste Art kennt, legt Merker unter `undefined` ab und meldet den Umzug
 //     beim zweiten Lauf als schon erledigt.
 //   • Einen Schlüssel-Cursor über einen Index (`openKeyCursor`) — darauf stützt
-//     sich das Aufzählen OHNE die DataURLs (`listMomentMediaMeta`).
+//     sich das Aufzählen OHNE die DataURLs (`listMomentMediaMeta`) und ebenso
+//     der kalte Momente-Bestand (`listArchivedMomentMeta`,
+//     `archivedMomentMediaIds`). Einträge ohne den Index-Schlüssel bleiben dabei
+//     draußen, genau wie in der echten Datenbank.
+//   • `getAll()` für die seltenen Wege, die wirklich jeden Eintrag brauchen
+//     (Gruppen-Austritt und Gruppen-Umzug im kalten Bestand).
 //   • Asynchron über `queueMicrotask`, nie synchron: die echte Datenbank
 //     antwortet später, und eine Reihenfolge, die nur synchron aufgeht, ist im
 //     Browser eine andere.
@@ -71,6 +76,15 @@ export function makeIndexedDB(opts = {}) {
         return req;
       },
       delete(key) { if (!failing()) rows().delete(String(key)); return {}; },
+      // Der ganze Inhalt einer Ablage. Nur fuer die seltenen, ausdruecklichen
+      // Handlungen, die jeden Eintrag ansehen muessen (Gruppen-Austritt,
+      // Gruppen-Umzug im kalten Momente-Bestand) — der warme Weg ruft das nie.
+      getAll() {
+        const req = {};
+        const snapshot = [...rows().values()];
+        queueMicrotask(() => { req.result = snapshot; req.onsuccess?.(); });
+        return req;
+      },
       index(indexKey) {
         return {
           openKeyCursor() {
@@ -79,6 +93,11 @@ export function makeIndexedDB(opts = {}) {
             // damals, nicht über spätere Einfügungen.
             const snapshot = [...rows().entries()]
               .map(([primaryKey, value]) => ({ primaryKey, key: value?.[indexKey] }))
+              // Wie die echte Datenbank: ein Eintrag OHNE den Index-Schluessel
+              // steht in keinem Index. Ohne diese Zeile lieferte der Nachbau ihn
+              // mit `key: undefined` mit — und ein Lauf, der ueber
+              // `mediaId` zaehlt, saehe Momente ohne Medium als solche mit.
+              .filter((row) => row.key !== undefined && row.key !== null)
               .sort((a, b) => String(a.key).localeCompare(String(b.key)));
             let i = 0;
             const step = () => queueMicrotask(() => {
