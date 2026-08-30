@@ -36,7 +36,7 @@ Alle Felder sind **optional**. Sie liegen auf deinem Gerät und werden nur **zwi
 
 ### Deine AL-ID aussuchen
 
-Deine erste AL-ID vergibt die App selbst. Tauschen kannst du sie im Profil, direkt bei deiner AL-ID.
+Deine erste AL-ID vergibt die App selbst. Tauschen kannst du sie im Profil, direkt bei deiner AL-ID. Hast du einen Gutschein-Code, suchst du dir deine ID damit selbst aus — dann gilt manches anders, das steht unten unter „Mit einem Gutschein".
 
 **Was geht**
 
@@ -48,14 +48,21 @@ Deine erste AL-ID vergibt die App selbst. Tauschen kannst du sie im Profil, dire
 
 * **Weniger als fünf Zeichen.** Kurze IDs vergibt die App nie von selbst — die gibt es nur mit einem Gutschein.
 * **Über tausend freigehaltene Wörter** — Städte, Länder und Gattungsbegriffe in 27 Sprachen. Die bleiben frei, damit sie später der bekommen kann, dem sie gehören.
+* **Namen, hinter denen jeder stecken könnte** — `NOTRUF`, `HILFE`, `TEAM`, `SUPPORT`, `POLIZEI`, `AREGO` und ihre Entsprechungen in 27 Sprachen. Die gehen nirgends, auch nicht als Teil eines längeren Worts und auch nicht mit einem Gutschein.
 * **Schimpfwörter.** Da hilft auch kein Gutschein.
 * **Fremde Namen** — Marken, Künstler, Behörden. Die stehen auf keiner Liste; wir prüfen niemanden vorab. Meldet sich aber jemand, dem der Name wirklich gehört, bekommst du eine neue ID (siehe „Wichtig zu wissen").
+* Kyrillische und griechische Buchstaben.
 
 **Ähnliche Zeichen zählen gleich.** `O` und `0` sind für uns dieselbe ID, ebenso `I`, `L` und `1`. Wer `AL-LISA` hat, hat `AL-1ISA` mitbelegt — sonst käme eine Nachricht beim Falschen an, wenn jemand die ID am Telefon vorliest.
 
 **Nach einem Tausch gilt die alte ID nicht mehr.** Sag deinen Kontakten Bescheid. Der nächste Tausch geht erst 24 Stunden später.
 
-**Ein Gutschein sticht fast alles.** Mit einem Code bekommst du auch IDs unter fünf Zeichen und Wörter aus der freigehaltenen Liste. Nur die Schimpfwort-Liste gilt auch dann.
+**Mit einem Gutschein.** Es gibt zwei Sorten, und sie sind verschieden streng.
+
+* **Auf dem Gutschein steht schon eine fertige ID.** Dann bekommst du genau diese — auch unter fünf Zeichen und auch eines der freigehaltenen Wörter. Nur Schimpfwörter gehen nie.
+* **Du suchst dir deine ID selbst aus.** So läuft es bei der Startnext-Kampagne: du bekommst `AL-ST26-` fest vorgegeben und wählst den Teil dahinter. Der Gutschein bestimmt dabei nur, **wie lang** dein Teil sein darf — ein Zeichen, zwei, drei, vier oder fünf und mehr. Alles aus „Was nicht geht" gilt weiter.
+* **Freigehaltene Wörter darfst du dabei nehmen.** `AL-ST26-BERLIN` geht: hinter dem Kampagnen-Kürzel steht das Wort niemandem mehr im Weg. `AL-ST26-TEAM` geht nicht — solche Namen sind überall gesperrt, auch hinter einem Kürzel.
+* **Umlaute und ein Bindestrich sind erlaubt**, also `AL-ST26-Kärnten` oder `AL-ST26-A-B`. Der Bindestrich zählt als eines deiner Zeichen und darf nicht am Anfang oder Ende stehen. Umlaute zählen wie ihr Grundbuchstabe: wer `AL-ST26-Ü` nimmt, hat `AL-ST26-U` mitbelegt.
 
 ### Geburtstag: du bestimmst, was andere sehen
 
