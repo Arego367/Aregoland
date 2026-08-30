@@ -3626,6 +3626,31 @@ SMOKE_TESTS=(
   # 4 rot; storage_key-Muster veraendert -> 1 rot; Zyklus-Schutz raus -> 1 rot.
   # Laufzeit ~3 s.
   tests/cloud-user-index-seed.smoke.mjs
+  # CROSS-OWNER-ZUSTELLUNG (548l) — eine Kopie aus dem Haus in die EIGENE Wolke
+  # des Mitglieds, P2P ueber den Haus-Sync (Angebot -> Annahme -> Chunks ->
+  # Bestaetigung). Zwei Dinge haengen daran, und beide verlieren still, wenn sie
+  # brechen: der OUTBOX-REDUCER (ein Auftrag darf nie verschwinden, solange er
+  # nicht bestaetigt ist — offline bleibt er 'pending', ohne Wolke beim
+  # Empfaenger 'no_cloud', erst ein `ack` raeumt ihn weg) und der IDEMPOTENTE
+  # EMPFANG (ein verlorenes `ack` darf keine zweite Datei erzeugen).
+  # Gefahren wird der ECHTE Weg bis in den eigenen Index: Chunks in VERDREHTER
+  # Reihenfolge rein, Datei mit Herkunfts-Markern raus.
+  # ACHTUNG beim Erweitern: der fruehe no_cloud-Riegel ist am ERGEBNIS nicht
+  # messbar. Faellt er weg, sagt der Empfaenger zu, nimmt die ganze Datei
+  # entgegen und meldet DANN den Fehlschlag — abgelegt wird auch dann nichts,
+  # und der Test blieb gruen. Gemessen wird darum, WIE OFT der Empfaenger
+  # antwortet: einmal (Absage) statt zweimal (Zusage + Fehlschlag). Erst damit
+  # faellt der Mutant.
+  # Seit 1257aa faehrt der Test das ECHTE Modul; vorher importierte er NULL
+  # Zeilen App-Code (Chunking und Reducer im Testfile nachgebaut) und lief in
+  # KEINEM Workflow.
+  # Gegenproben vor dem Eintragen, je gegen den heilen Stand (3 Laeufe gruen) und
+  # gegen den Mutanten: no_cloud-Riegel raus -> 1 rot; Idempotenz-Riegel raus ->
+  # 1 rot; Vollstaendigkeits-Riegel raus -> 1 rot; reject/no_cloud loescht den
+  # Auftrag -> 2 rot; offline loescht den Auftrag -> 2 rot; Diskriminator
+  # akzeptiert alles -> 1 rot.
+  # Laufzeit ~12,5 s — davon 8 s der ECHTE Angebots-Timeout im Offline-Fall.
+  tests/space-cloud-cross-owner.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
   # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei

@@ -4,18 +4,83 @@
 // entfernt; die Kopie reist jetzt P2P über den Haus-Sync-Envelope (Angebot →
 // Annahme → Chunks → Bestätigung) und landet in der EIGENEN Wolke des Mitglieds.
 //
-// Der echte Modul-Code (`cross-owner-delivery.ts`) hängt an localStorage,
-// crypto.subtle, der libsignal-Haus-Sync und der eigenen Wolke — in Node nicht
-// nachstellbar. Dieser Test bildet (wie die anderen Wolke-Smokes) die NEUE reine
-// Logik eigenständig nach und prüft:
+// Geprüft wird das ECHTE `src/app/lib/cross-owner-delivery.ts` zusammen mit dem
+// echten Ablage-Weg aus `cloud-api.ts`:
 //
-//   1) Chunking: Bytes → Chunks (256 KB) → wieder zusammengesetzt = identisch.
-//   2) Outbox-Reducer: enqueue → 'pending'; ack → entfernt; reject/no_cloud →
-//      Status 'no_cloud' (bleibt in der Outbox); offline → bleibt 'pending'.
-//   3) Empfänger-Entscheid: keine eigene Wolke → reject('no_cloud'); mit Wolke →
-//      accept; danach Datei mit Herkunfts-Markern (source_space_id) im Index.
+//   1) Diskriminator `isCrossOwnerDeliveryMessage`.
+//   2) Outbox-Reducer, END-ZU-END über `sendCrossOwnerCopy` gefahren:
+//      enqueue → 'pending'; `reject/no_cloud` → Status 'no_cloud' und der
+//      Auftrag BLEIBT liegen; `ack` → Auftrag entfernt; keine Antwort
+//      (Empfänger offline) → bleibt 'pending' und geht NICHT verloren.
+//   3) Empfänger-Entscheid + Reassemblierung: ohne eigene Wolke wird nichts
+//      abgelegt — und die Absage kommt SOFORT auf das Angebot, die Datei reist
+//      erst gar nicht (am Ergebnis allein nicht messbar: ohne den frühen Riegel
+//      sagt der Empfänger zu, nimmt alles entgegen und meldet DANN den
+//      Fehlschlag; abgelegt wird auch dann nichts). MIT eigener Wolke setzt der
+//      Empfänger die Chunks zusammen und
+//      die Datei landet mit ihren Herkunfts-Markern (`source_space_id`) im
+//      eigenen Index — auch bei VERDREHTER Chunk-Reihenfolge, die im Netz
+//      niemand steuert.
+//   4) Idempotenz: dieselbe deliveryId ein zweites Mal legt NICHT doppelt ab
+//      (ein verlorenes `ack` darf keine zweite Datei erzeugen).
 //
-// Lauf:  node tests/space-cloud-cross-owner.smoke.mjs
+// 1257aa: Bis hierher importierte dieser Test NULL Zeilen App-Code — er baute
+// Chunking und Outbox-Reducer im Testfile nach und prüfte damit nur seine
+// eigene Kopie. Keine Änderung am Modul konnte ihn rot machen (S7). Die
+// Kopf-Begründung („hängt an localStorage, crypto.subtle, der libsignal-Haus-
+// Sync und der eigenen Wolke — in Node nicht nachstellbar") trug nicht.
+//
+// Nachgebaut ist ausschliesslich die UMGEBUNG: localStorage, DOM, und `fetch`
+// als Speicher-Gegenstelle. Die libsignal-Sync laeuft echt ins Leere — die
+// Antworten des Empfaengers werden darum direkt in den Empfangs-Eingang des
+// Moduls gegeben (`applyIncomingCrossOwnerDelivery` routet sie selbst an die
+// laufende Sendung); genau diesen Weg geht die App auch.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-cross-owner.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+// Speicher-Gegenstelle: jeder Zugriff wird mitgeschrieben. `Headers` echt, weil
+// der Speicher-Adapter die Antwort-Kopfzeilen durchgeht.
+const netz = [];
+globalThis.fetch = async (url) => {
+  netz.push(String(url));
+  return { ok: true, status: 200, headers: new Headers(), json: async () => ({}), text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) };
+};
+
+// Die Antworten des Empfaengers reisen libsignal-verschluesselt und sind hier
+// nicht lesbar — ZAEHLBAR sind sie aber: jeder Sendeversuch meldet sich, wenn er
+// scheitert. Das genuegt fuer die einzige Frage, die am fruehen no_cloud-Riegel
+// haengt: hat der Empfaenger EINMAL geantwortet (Absage) oder ZWEIMAL (Zusage,
+// dann Fehlschlag nach der ganzen Uebertragung)?
+let ausgehend = 0;
+{
+  const warn = console.warn, err = console.error;
+  const zaehle = (weiter) => (...args) => {
+    if (String(args[0]).includes('[space-sync]')) { ausgehend++; return; }
+    weiter(...args);
+  };
+  console.warn = zaehle(warn);
+  console.error = zaehle(err);
+}
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -29,123 +94,195 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── 1) Chunking (Nachbau encodeBase64/decodeBase64 + CHUNK_SIZE-Split) ────────
-const CHUNK_SIZE = 256 * 1024;
-const encodeBase64 = (bytes) => Buffer.from(bytes).toString('base64');
-const decodeBase64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+const ICH = 'devMember';        // dieses Gerät (Empfänger der Kopie)
+const HAUS_GERAET = 'devHouse'; // das sendende Haus-Gerät
+const SPACE = 's1';
+const ts = '2026-01-01T00:00:00.000Z';
 
-function chunkAndReassemble(bytes) {
-  const totalChunks = Math.max(1, Math.ceil(bytes.length / CHUNK_SIZE));
-  const wire = [];
-  for (let seq = 0; seq < totalChunks; seq++) {
-    const start = seq * CHUNK_SIZE;
-    const slice = bytes.subarray(start, Math.min(start + CHUNK_SIZE, bytes.length));
-    wire.push({ seq, data: encodeBase64(slice), last: seq === totalChunks - 1 });
-  }
-  // Empfänger: nach seq sammeln, erst bei 'last' + vollständig zusammensetzen.
-  const chunks = new Map();
-  let lastSeq = null;
-  for (const m of wire) { chunks.set(m.seq, decodeBase64(m.data)); if (m.last) lastSeq = m.seq; }
-  if (lastSeq == null || chunks.size !== lastSeq + 1) return null; // unvollständig
-  let total = 0;
-  for (let i = 0; i <= lastSeq; i++) total += chunks.get(i).length;
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (let i = 0; i <= lastSeq; i++) { const c = chunks.get(i); out.set(c, pos); pos += c.length; }
-  return { out, totalChunks };
-}
-
-const small = new Uint8Array([1, 2, 3, 4, 5]);
-const r1 = chunkAndReassemble(small);
-expect('1a kleine Datei: 1 Chunk', r1.totalChunks, 1);
-expect('1b kleine Datei: identisch', Array.from(r1.out), Array.from(small));
-
-const big = new Uint8Array(CHUNK_SIZE * 2 + 777);
-for (let i = 0; i < big.length; i++) big[i] = (i * 31 + 7) & 0xff;
-const r2 = chunkAndReassemble(big);
-expect('1c große Datei: 3 Chunks', r2.totalChunks, 3);
-expect('1d große Datei: Länge', r2.out.length, big.length);
-expect('1e große Datei: byte-genau identisch',
-  Buffer.from(r2.out).equals(Buffer.from(big)), true);
-
-// ── 2) Outbox-Reducer (Nachbau upsert/remove/setStatus) ──────────────────────
-function makeOutbox() { return []; }
-function upsert(box, item) { return [...box.filter((i) => i.deliveryId !== item.deliveryId), item]; }
-function remove(box, id) { return box.filter((i) => i.deliveryId !== id); }
-function setStatus(box, id, status) { return box.map((i) => (i.deliveryId === id ? { ...i, status } : i)); }
-
-// Sender-Outcome je nach Empfänger-Antwort (Nachbau attemptDelivery-Auswertung).
-function applyOutcome(box, id, reply) {
-  if (!reply) return { box, result: 'queued_offline' };                   // offline
-  if (reply.op === 'reject' && reply.reason === 'no_cloud') return { box: setStatus(box, id, 'no_cloud'), result: 'no_cloud' };
-  if (reply.op === 'reject') return { box, result: 'queued_offline' };    // transient
-  if (reply.op === 'ack') return { box: remove(box, id), result: 'sent' };
-  return { box, result: 'queued_offline' };
-}
-
-let box = makeOutbox();
-box = upsert(box, { deliveryId: 'd1', recipientDeviceId: 'm1', status: 'pending' });
-expect('2a enqueue → pending', box.map((i) => [i.deliveryId, i.status]), [['d1', 'pending']]);
-
-let s = applyOutcome(box, 'd1', null); box = s.box;
-expect('2b offline → bleibt pending', [s.result, box.length], ['queued_offline', 1]);
-
-s = applyOutcome(box, 'd1', { op: 'reject', reason: 'no_cloud' }); box = s.box;
-expect('2c reject no_cloud → Status no_cloud, bleibt in Outbox',
-  [s.result, box[0].status, box.length], ['no_cloud', 'no_cloud', 1]);
-
-s = applyOutcome(box, 'd1', { op: 'ack' }); box = s.box;
-expect('2d ack → aus Outbox entfernt', [s.result, box.length], ['sent', 0]);
-
-// Doppel-Sendung verhindern: zweiter enqueue mit gleicher deliveryId überschreibt.
-box = upsert(makeOutbox(), { deliveryId: 'd2', recipientDeviceId: 'm2', status: 'pending' });
-box = upsert(box, { deliveryId: 'd2', recipientDeviceId: 'm2', status: 'pending' });
-expect('2e enqueue idempotent pro deliveryId', box.length, 1);
-
-// ── 3) Empfänger-Entscheid (Nachbau offer-Handler) ───────────────────────────
-function onOffer(hasOwnCloud) {
-  return hasOwnCloud ? { op: 'accept' } : { op: 'reject', reason: 'no_cloud' };
-}
-expect('3a Empfänger ohne eigene Wolke → reject no_cloud',
-  onOffer(false), { op: 'reject', reason: 'no_cloud' });
-expect('3b Empfänger mit eigener Wolke → accept', onOffer(true), { op: 'accept' });
-
-// Empfänger legt die Kopie mit Herkunfts-Markern ab (Nachbau
-// storeIncomingCrossOwnerFile → CloudFile-Felder).
-function storeIncoming(owner, args) {
+async function keyPaar() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   return {
-    owner_device_id: owner,
-    name: args.name,
-    source_space_id: args.sourceSpaceId,        // Marker: Cross-Owner-Kopie
-    source_space_file_id: args.sourceSpaceFileId,
-    source_space_name: args.sourceSpaceName || null,
-    received_at: '2026-06-21T00:00:00.000Z',
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', kp.publicKey),
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', kp.privateKey),
   };
 }
-const stored = storeIncoming('m1', {
-  name: 'Befund.pdf', mimeType: 'application/pdf',
-  sourceSpaceId: 'space-7', sourceSpaceFileId: 'xown-abc', sourceSpaceName: 'Arztpraxis Süd',
-});
-expect('3c abgelegte Kopie trägt source_space_id (eigene Wolke des Mitglieds)',
-  [stored.owner_device_id, stored.source_space_id, stored.source_space_name, !!stored.received_at],
-  ['m1', 'space-7', 'Arztpraxis Süd', true]);
+const ich = await keyPaar();
 
-// ── 4) Idempotenter Empfang (Befund 1: verlorenes ack → kein Duplikat) ───────
-// Re-Angebot einer bereits abgelegten deliveryId → sofort ack, KEIN zweites
-// Speichern. Nachbau der isReceived-Logik im offer-Handler.
-function receive(state, deliveryId) {
-  if (state.received.includes(deliveryId)) return { op: 'ack', storedCount: state.stored }; // schon da
-  state.stored += 1;
-  state.received.push(deliveryId);
-  return { op: 'ack', storedCount: state.stored };
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: ICH, publicKeyJwk: ich.publicKeyJwk, privateKeyJwk: ich.privateKeyJwk,
+  keyType: 'jwk', displayName: 'Mitglied', createdAt: ts,
+}));
+
+/** Eigene Wolke an-/abschalten: ein Top-Ordner mit direkt-fähiger, aufgelöster
+ *  Position IST die eigene Wolke (`hasOwnCloudInbox` fragt genau das). */
+const eigeneWolke = (an) => {
+  store.set('aregoland_cloud_index_folders', JSON.stringify(
+    an ? [{ id: 'meinTop', name: 'Meine Wolke', parentFolderId: null, updatedAt: ts }] : [],
+  ));
+  store.set('aregoland_cloud_index_providers', JSON.stringify(
+    an ? [{ id: 'meinTop:0', provider: 'custom-s3', config: { endpoint: 'https://speicher.example', bucket: 'eimer', region: 'eu' }, updatedAt: ts }] : [],
+  ));
+  store.set('aregoland_cloud_folder_secrets', JSON.stringify(
+    an ? [{ id: 'meinTop:0', folderId: 'meinTop', position: 0, secrets: { accessKey: 'AK', secretKey: 'SK' }, updatedAt: ts }] : [],
+  ));
+};
+const dateienImIndex = () => JSON.parse(store.get('aregoland_cloud_index_files') ?? '[]');
+
+const {
+  isCrossOwnerDeliveryMessage,
+  sendCrossOwnerCopy,
+  applyIncomingCrossOwnerDelivery,
+  listCrossOwnerOutbox,
+} = await import('../src/app/lib/cross-owner-delivery.ts');
+const { encryptStringForRecipient, encryptForRecipient } = await import('../src/app/lib/cross-owner-crypto.ts');
+
+// ── 1) Diskriminator ────────────────────────────────────────────────────────
+expect('Diskriminator: eigene Nutzlast erkannt',
+  isCrossOwnerDeliveryMessage({ kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: 'd1', op: 'offer' }), true);
+expect('Diskriminator: fremde Nutzlast NICHT',
+  isCrossOwnerDeliveryMessage({ kind: 'space-cloud-relay', space_id: SPACE, deliveryId: 'd1', op: 'offer' }), false);
+expect('Diskriminator: null NICHT', isCrossOwnerDeliveryMessage(null), false);
+
+// ── 2) Outbox-Reducer, end-zu-end ───────────────────────────────────────────
+const empfaenger = await keyPaar();
+/** Wartet, bis der Auftrag in der Outbox liegt — er wird VOR dem Zustellversuch
+ *  eingetragen, also lange vor dessen Ausgang (der Versuch selbst laeuft bei
+ *  einem stummen Empfaenger 8 s). Gewartet wird nur auf die Krypto davor. */
+async function warteAufOutbox(mindestens = 1, grenzeMs = 4000) {
+  const bis = Date.now() + grenzeMs;
+  while (Date.now() < bis) {
+    if (listCrossOwnerOutbox().length >= mindestens) return listCrossOwnerOutbox();
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return listCrossOwnerOutbox();
 }
-const rstate = { received: [], stored: 0 };
-const first = receive(rstate, 'd9');
-expect('4a erste Zustellung legt ab', [first.op, first.storedCount], ['ack', 1]);
-const again = receive(rstate, 'd9');   // ack ging verloren → Sender bietet erneut an
-expect('4b Re-Angebot → ack OHNE zweites Ablegen', [again.op, again.storedCount], ['ack', 1]);
-const other = receive(rstate, 'd10');
-expect('4c andere deliveryId legt normal ab', other.storedCount, 2);
 
-if (failed) { console.error('\nSMOKE FEHLGESCHLAGEN'); process.exit(1); }
-console.log('\nAlle Cross-Owner-Smoke-Checks bestanden.');
+async function sendeUndAntworte(antwort) {
+  const lauf = sendCrossOwnerCopy({
+    recipientDeviceId: 'devPatient', recipientName: 'Patient',
+    recipientPublicKeyJwk: empfaenger.publicKeyJwk,
+    spaceId: SPACE, spaceName: 'Praxis', fileName: 'befund.pdf',
+    mimeType: 'application/pdf', plaintext: new TextEncoder().encode('BEFUND').buffer,
+  });
+  // Der Auftrag liegt in der Outbox, BEVOR der Zustellversuch beginnt.
+  const offen = await warteAufOutbox();
+  const id = offen[offen.length - 1]?.deliveryId;
+  if (antwort) {
+    await applyIncomingCrossOwnerDelivery(
+      { kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: id, ...antwort }, 'devPatient',
+    );
+  }
+  return { ergebnis: await lauf, id };
+}
+
+{
+  store.set('aregoland_cross_owner_outbox', '[]');
+  const lauf = sendCrossOwnerCopy({
+    recipientDeviceId: 'devPatient', recipientName: 'Patient',
+    recipientPublicKeyJwk: empfaenger.publicKeyJwk,
+    spaceId: SPACE, spaceName: 'Praxis', fileName: 'befund.pdf',
+    mimeType: 'application/pdf', plaintext: new TextEncoder().encode('BEFUND').buffer,
+  });
+  const offen = await warteAufOutbox();
+  expect('enqueue: der Auftrag liegt in der Outbox, bevor der Versuch ausgeht', offen.length, 1);
+  expect('enqueue: Status pending', offen[0]?.status, 'pending');
+  await applyIncomingCrossOwnerDelivery(
+    { kind: 'cross-owner-delivery', space_id: SPACE, deliveryId: offen[0].deliveryId, op: 'reject', reason: 'no_cloud' }, 'devPatient',
+  );
+  expect('reject/no_cloud: das Ergebnis sagt no_cloud', await lauf, 'no_cloud');
+  const danach = listCrossOwnerOutbox();
+  expect('reject/no_cloud: der Auftrag BLEIBT liegen', danach.length, 1);
+  expect('reject/no_cloud: Status no_cloud', danach[0]?.status, 'no_cloud');
+}
+
+{
+  store.set('aregoland_cross_owner_outbox', '[]');
+  const { ergebnis } = await sendeUndAntworte({ op: 'ack' });
+  expect('ack: das Ergebnis sagt sent', ergebnis, 'sent');
+  expect('ack: der Auftrag ist aus der Outbox raus', listCrossOwnerOutbox().length, 0);
+}
+
+// ── 3) Empfänger-Seite ──────────────────────────────────────────────────────
+/** Baut ein echtes Angebot samt Chunks — verschlüsselt mit dem ECHTEN
+ *  Krypto-Modul für dieses Gerät. */
+async function angebotFuerMich(deliveryId, klartext) {
+  const blob = await encryptForRecipient(ICH, ich.publicKeyJwk, new TextEncoder().encode(klartext));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const b64 = (u8) => Buffer.from(u8).toString('base64');
+  return {
+    offer: {
+      kind: 'cross-owner-delivery', space_id: SPACE, deliveryId, op: 'offer',
+      sourceSpaceFileId: 'xown-1',
+      encName: await encryptStringForRecipient(ICH, ich.publicKeyJwk, 'befund.pdf'),
+      encSourceSpaceName: await encryptStringForRecipient(ICH, ich.publicKeyJwk, 'Praxis'),
+      mimeType: 'application/pdf', plaintextSize: klartext.length, totalBytes: bytes.length,
+    },
+    // Bewusst in ZWEI Stücken, damit die Reassemblierung wirklich etwas zu tun hat.
+    chunks: [
+      { kind: 'cross-owner-delivery', space_id: SPACE, deliveryId, op: 'chunk', seq: 0, data: b64(bytes.subarray(0, Math.floor(bytes.length / 2))), last: false },
+      { kind: 'cross-owner-delivery', space_id: SPACE, deliveryId, op: 'chunk', seq: 1, data: b64(bytes.subarray(Math.floor(bytes.length / 2))), last: true },
+    ],
+  };
+}
+
+{
+  // a) OHNE eigene Wolke: nichts wird abgelegt.
+  eigeneWolke(false);
+  store.set('aregoland_cloud_index_files', '[]');
+  store.set('aregoland_cross_owner_received', '[]');
+  const { offer, chunks } = await angebotFuerMich('d-ohne', 'GEHEIMER BEFUND');
+  ausgehend = 0;
+  await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
+  await new Promise((r) => setTimeout(r, 150));
+  for (const c of chunks) await applyIncomingCrossOwnerDelivery(c, HAUS_GERAET);
+  await new Promise((r) => setTimeout(r, 300));
+  expect('ohne eigene Wolke wird nichts abgelegt', dateienImIndex().length, 0);
+  // Am Ergebnis allein ist der FRUEHE Riegel nicht messbar: faellt er weg, sagt
+  // der Empfaenger erst zu, nimmt die ganze Datei entgegen und meldet DANN den
+  // Fehlschlag — abgelegt wird auch dann nichts. Gemessen wird darum, wie oft er
+  // geantwortet hat: einmal (Absage) statt zweimal (Zusage + Fehlschlag).
+  expect('… und die Absage kommt SOFORT, die Datei reist erst gar nicht',
+    ausgehend, 1);
+}
+
+{
+  // b) MIT eigener Wolke, Chunks in VERDREHTER Reihenfolge.
+  eigeneWolke(true);
+  store.set('aregoland_cloud_index_files', '[]');
+  store.set('aregoland_cross_owner_received', '[]');
+  const { offer, chunks } = await angebotFuerMich('d-mit', 'GEHEIMER BEFUND');
+  await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
+  // Das letzte Stück zuerst — diese Reihenfolge steuert im Netz niemand.
+  await applyIncomingCrossOwnerDelivery(chunks[1], HAUS_GERAET);
+  expect('nach dem letzten Stueck allein ist noch nichts abgelegt', dateienImIndex().length, 0);
+  await applyIncomingCrossOwnerDelivery(chunks[0], HAUS_GERAET);
+  await new Promise((r) => setTimeout(r, 50));
+
+  const dateien = dateienImIndex();
+  expect('mit eigener Wolke landet genau eine Datei im Index', dateien.length, 1);
+  expect('… mit entschlüsseltem Namen', dateien[0]?.name, 'befund.pdf');
+  expect('… mit dem Herkunfts-Haus als Marker', dateien[0]?.sourceSpaceId, SPACE);
+  expect('… mit der Herkunfts-Datei-Id', dateien[0]?.sourceSpaceFileId, 'xown-1');
+  expect('… und dem Herkunfts-Haus-Namen im Klartext', dateien[0]?.sourceSpaceName, 'Praxis');
+
+  // c) Idempotenz: dasselbe Angebot ein zweites Mal.
+  await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
+  for (const c of chunks) await applyIncomingCrossOwnerDelivery(c, HAUS_GERAET);
+  await new Promise((r) => setTimeout(r, 50));
+  expect('dieselbe Zustellung ein zweites Mal legt NICHT doppelt ab',
+    dateienImIndex().length, 1);
+}
+
+// ── 2d) Offline: keine Antwort → der Auftrag geht nicht verloren ────────────
+// Laeuft zuletzt, weil er den echten Angebots-Timeout (8 s) auswartet.
+{
+  store.set('aregoland_cross_owner_outbox', '[]');
+  const { ergebnis } = await sendeUndAntworte(null);
+  expect('offline: das Ergebnis sagt queued_offline', ergebnis, 'queued_offline');
+  const danach = listCrossOwnerOutbox();
+  expect('offline: der Auftrag bleibt liegen', danach.length, 1);
+  expect('offline: und bleibt pending', danach[0]?.status, 'pending');
+}
+
+console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');
+process.exit(failed ? 1 : 0);
