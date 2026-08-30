@@ -37,8 +37,7 @@
  * UI-Mechanik.
  */
 
-import { getEudiHash } from "./identity";
-import { isUnlockOnLegacyAnchor, verifyUnlockInput } from "./unlock-secret";
+import { hasNoUnlockValue, verifyUnlockInput } from "./unlock-secret";
 import { resetAppLock } from "./app-lock";
 
 export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value";
@@ -63,7 +62,9 @@ export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value";
  * öffnender Wert" — genau das ist `no_value`.
  */
 export function recoverAppLockByUnlockSecret(input: string): AppLockRecoveryResult {
-  if (isUnlockOnLegacyAnchor() && !getEudiHash()) return "no_value";
+  // 1261: EINE Stelle für diese Bedingung (`hasNoUnlockValue`) — sie hängt an
+  // sechs Stellen dran und war ausgeschrieben schon einmal auseinandergelaufen.
+  if (hasNoUnlockValue()) return "no_value";
   if (!verifyUnlockInput(input)) return "mismatch";
 
   resetAppLock();

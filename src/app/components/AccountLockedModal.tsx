@@ -5,8 +5,8 @@ import {
   UNLOCK_SECRET_EVENT,
   verifyUnlockInput,
   isUnlockOnLegacyAnchor,
+  hasNoUnlockValue,
 } from "@/app/auth/unlock-secret";
-import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";
 import { clearDeviceLock, getDeviceLock } from "@/app/auth/device-lock";
 import { eudiProofFingerprint, isSelfEudiProofValue } from "@/app/auth/eudi-recovery";
@@ -161,12 +161,20 @@ export default function AccountLockedModal({
   // und öffnet übergangsweise mit dem alten Anker. Das Feld muss sagen, WELCHER
   // der beiden Werte gemeint ist — sonst tippt der Mensch den falschen.
   const [legacyOnly, setLegacyOnly] = useState(() => isUnlockOnLegacyAnchor());
+  // 1261: Und der dritte Zustand — hier liegt gar kein öffnender Wert. Er MUSS
+  // im selben Nachzug hängen wie `legacyOnly`: gleicht ein Geschwister-Gerät das
+  // Geheimnis ab, während dieser Bildschirm steht, ist die Sackgasse vorbei —
+  // eine stehengebliebene Zeile wäre dann wieder eine falsche (S7).
+  const [noUnlockValue, setNoUnlockValue] = useState(() => hasNoUnlockValue());
   // Ein eigenes Gerät kann das Geheimnis abgleichen, WÄHREND dieser Bildschirm
   // steht (bei der Selbst- und der Tage-Sperre läuft das Netz weiter). Ohne das
   // hier bliebe die Beschriftung auf dem alten Wert stehen, während die Prüfung
   // schon den neuen verlangt — der Mensch tippt dann brav das Falsche ab.
   useEffect(() => {
-    const sync = () => setLegacyOnly(isUnlockOnLegacyAnchor());
+    const sync = () => {
+      setLegacyOnly(isUnlockOnLegacyAnchor());
+      setNoUnlockValue(hasNoUnlockValue());
+    };
     window.addEventListener(UNLOCK_SECRET_EVENT, sync);
     return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
   }, []);
@@ -243,7 +251,9 @@ export default function AccountLockedModal({
 
   const tryUnlock = () => {
     if (isSuspension) { void tryUnlockSuspension(); return; }
-    if (legacyOnly && !getEudiHash()) {
+    // 1261: dieselbe EINE Bedingung wie die Zeile über dem Feld und wie der
+    // Sperrbildschirm — ausgeschrieben lief sie schon einmal auseinander.
+    if (hasNoUnlockValue()) {
       // Die Sackgasse: hier liegt gar kein Wert, gegen den dieses Feld je
       // aufginge. Der Text sagt seit 1195 auch, was der Mensch dann noch tun
       // kann — App-Daten im Betriebssystem löschen und neu einrichten. Das ist
@@ -311,11 +321,20 @@ export default function AccountLockedModal({
                 Entsperr-Geheimnis noch der Konto-Anker, sondern der EUDI-
                 Nachweis — und bis zum echten Wallet-Bind ist auch der nur ein
                 lokaler Vergleich, also eine Wissens-Abfrage (S7). */}
+            {/* 1261: Und die Sackgasse hat ihre eigene. `…Legacy` stand hier
+                mit, weil die Auswahl nur an der halben Bedingung hing: ohne
+                Geheimnis ist `legacyOnly` wahr, auch wenn gar kein Anker mehr da
+                ist. Der Satz versprach dann, das Gerät sperre „noch mit deinem
+                EUDI-Hash" auf und man könne sich „sobald du wieder drin bist"
+                eins anlegen — beides falsch, und seit 1195 steht direkt darunter
+                das Gegenteil (S7). */}
             {isSuspension
               ? t('settings.unlockTruthEudi')
-              : legacyOnly
-                ? t('settings.unlockTruthLegacy')
-                : t('settings.unlockTruthOwn')}
+              : noUnlockValue
+                ? t('settings.unlockTruthNone')
+                : legacyOnly
+                  ? t('settings.unlockTruthLegacy')
+                  : t('settings.unlockTruthOwn')}
           </p>
           {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
               damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die

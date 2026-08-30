@@ -94,6 +94,29 @@ export function isUnlockOnLegacyAnchor(): boolean {
   return getUnlockSecret() === null;
 }
 
+/**
+ * Die Sackgasse: auf diesem Gerät liegt GAR KEIN Wert, gegen den eine Eingabe je
+ * aufginge — weder ein eigenes Entsperr-Geheimnis noch der Übergangs-Anker. Das
+ * ist genau die Negation von „`verifyUnlockInput` kann hier überhaupt Ja sagen".
+ *
+ * DIE EINE STELLE (1261): Dieselbe Bedingung wird an sechs Stellen gebraucht —
+ * die beiden Wahrheits-Zeilen (`AccountLockedModal`, `LockScreen`) und die vier
+ * Prüfungen in `app-lock-recovery.ts`, `AccountLockedModal.tryUnlock`,
+ * `CloudDeviceBackupTab` und `ProfilesTab`. Ausgeschrieben lief sie schon einmal
+ * auseinander: die Wahrheits-Zeile über dem Feld hing nur an der HALBEN
+ * Bedingung (`isUnlockOnLegacyAnchor()`) und versprach in dieser Lage weiter,
+ * das Gerät sperre „noch mit deinem EUDI-Hash" auf — den es hier gar nicht mehr
+ * gibt (S7). Wer eine siebte Stelle baut, ruft hier an, statt abzuschreiben.
+ *
+ * Der Anker wird getrimmt geprüft, genau wie in `verifyUnlockInput`: ein Anker
+ * aus lauter Leerzeichen macht dort nichts auf, also ist er auch hier keiner.
+ * Sonst wäre die Sackgasse nicht die Negation, sondern nur fast.
+ */
+export function hasNoUnlockValue(): boolean {
+  if (getUnlockSecret() !== null) return false;
+  return (getEudiHash() ?? "").trim().length === 0;
+}
+
 /** Schreibt den Wert und meldet die Änderung. Gibt die normalisierte Form zurück. */
 function writeUnlockSecret(value: string, announce: boolean): string {
   const normalized = normalizeReadableSecret(value);

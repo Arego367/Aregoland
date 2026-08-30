@@ -109,6 +109,14 @@ async function storedAnchor(page: Page): Promise<string | null> {
   return page.evaluate(async () => (await import('/tests/unlock-secret-ui.mount.ts')).storedAnchor());
 }
 
+/** Ein eigenes Gerät gleicht das Geheimnis ab, während der Bildschirm steht. */
+async function applySecretFromSibling(page: Page, value: string): Promise<void> {
+  await page.evaluate(
+    async (v) => (await import('/tests/unlock-secret-ui.mount.ts')).applyUnlockSecretFromSibling(v),
+    value,
+  );
+}
+
 /**
  * EAA: jedes bedienbare Element trägt einen Namen und ein Tap-Ziel ab 44×44 px.
  * Gemessen wird über `boundingBox` erst, wenn nichts mehr animiert — eine
@@ -176,6 +184,38 @@ test.describe('Sperr-Bildschirm', () => {
     await mount(page, 'locked', { secret: null });
     await expect(page.getByText(de.settings.unlockTruthLegacy)).toBeVisible();
     await expect(page.getByText(de.settings.unlockTruthOwn)).toHaveCount(0);
+  });
+
+  test('liegt gar kein öffnender Wert, steht die dritte Fassung', async ({ page }) => {
+    // 1261: Die Auswahl hing nur an der HALBEN Bedingung — ohne eigenes
+    // Geheimnis ist `legacyOnly` wahr, auch wenn gar kein Anker mehr da ist. Der
+    // starke Satz „sperrt noch mit deinem EUDI-Hash auf" stand dann über einer
+    // Meldung, die seit 1195 sagt, dass hier überhaupt kein Wert mehr passt.
+    // Zwei Sätze, die sich widersprechen, in dem Text, den der Ausgesperrte
+    // liest (S7).
+    await mount(page, 'locked', { secret: null, anchor: false });
+    await expect(page.getByText(de.settings.unlockTruthNone)).toBeVisible();
+    await expect(page.getByText(de.settings.unlockTruthLegacy)).toHaveCount(0);
+    await expect(page.getByText(de.settings.unlockTruthOwn)).toHaveCount(0);
+  });
+
+  test('gleicht ein eigenes Gerät das Geheimnis ab, zieht die Zeile mit', async ({ page }) => {
+    // Bei der Selbst-Sperre läuft das Netz weiter: ein Geschwister-Gerät kann das
+    // Geheimnis JETZT herüberreichen, während dieser Bildschirm steht. Bliebe die
+    // Zeile stehen, stünde „hier liegt kein Wert" über einem Feld, das gerade
+    // wieder aufgeht — dieselbe Sorte falscher Satz, nur andersherum. Der neue
+    // Zustand muss also am selben Nachzug hängen wie die Feld-Beschriftung.
+    await mount(page, 'locked', { secret: null, anchor: false });
+    await expect(page.getByText(de.settings.unlockTruthNone)).toBeVisible();
+
+    await applySecretFromSibling(page, SECRET);
+    await expect(page.getByText(de.settings.unlockTruthOwn)).toBeVisible();
+    await expect(page.getByText(de.settings.unlockTruthNone)).toHaveCount(0);
+    // Und das Feld verlangt jetzt wirklich den neuen Wert.
+    await expect(page.locator(`${HOST} input`).first()).toHaveAttribute(
+      'aria-label',
+      de.settings.unlockSecretLabel,
+    );
   });
 
   test('bedienbar für Screenreader und Finger (EAA)', async ({ page }) => {

@@ -1523,6 +1523,7 @@
     "unlockMismatch": "Das stimmt nicht. Bitte noch einmal.",
     "unlockTruthOwn": "Dein Entsperr-Geheimnis liegt nur auf deinen Geräten. Wir bekommen es nie zu sehen — wir können hier also nicht aufsperren, auch wenn wir wollten.",
     "unlockTruthLegacy": "Ehrlich gesagt: Dieses Gerät sperrt noch mit deinem EUDI-Hash auf, und den kennt auch unser Server. Dieses Schloss hält andere Menschen auf — uns nicht. Sobald du wieder drin bist, kannst du unter Sicherheit ein eigenes Entsperr-Geheimnis anlegen; danach gilt nur noch das, und dann kommen wirklich nur noch du rein.",
+    "unlockTruthNone": "Ehrlich gesagt: Auf diesem Gerät liegt kein Wert, der hier aufsperren könnte. Darum passt keine Eingabe, und aufsperren können wir hier auch nicht.",
     "unlockSecretTitle": "Entsperr-Geheimnis",
     "unlockSecretDesc": "Das ist der Wert, mit dem du auf diesem Gerät wieder aufsperrst — nach dem Notknopf, nach der Zeit-Sperre, wenn dieses Gerät aus dem Konto genommen wurde und beim versteckten Profil. Er liegt nur auf deinen Geräten. Wir bekommen ihn nie zu sehen, also können wir dir auch nicht aufsperren.",
     "unlockSecretShowRow": "Geheimnis anzeigen",

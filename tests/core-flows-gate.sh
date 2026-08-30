@@ -6018,6 +6018,16 @@ PLAYWRIGHT_TESTS=(
   # -> je der zugehoerige Fall rot; ein `fetch` auf /eudi/recover zurueckgebaut
   # -> „fragt keinen Server" rot.
   #
+  # 1261 (zwei Faelle dazu, jetzt 22): die Wahrheits-Zeile hatte DREI Zustaende,
+  # aber nur zwei Fassungen — in der Sackgasse stand „sperrt noch mit deinem
+  # EUDI-Hash auf" ueber der Meldung, die sagt, dass hier gar kein Wert passt.
+  # Gegenproben gefahren: Auswahl im LockScreen zurueck auf die zwei alten
+  # Fassungen -> genau der neue Fall rot, die 21 anderen gruen; `hasNoUnlockValue`
+  # auf die halbe Bedingung zurueckgebaut (nur `isUnlockOnLegacyAnchor()`) -> 4
+  # rot in DIESER Datei, darunter „ohne eigenes Geheimnis oeffnet der Konto-Anker
+  # weiter (Uebergang)" — also die Aussperr-Richtung; `hasNoUnlockValue` fest auf
+  # `false` -> 2 rot, darunter der Sackgassen-Fall aus 1195.
+  #
   # Die drei Specs hier zusammen: ohne WebRTC ~16 s unter Gate-Bedingungen (CI=1),
   # deterministisch — kein Retry noetig (26 Faelle, mit 1077 neu gemessen).
   tests/lock-screen.spec.ts
@@ -6065,6 +6075,29 @@ PLAYWRIGHT_TESTS=(
   # Gegenproben vor dem Eintragen: Vorrang des eigenen Geheimnisses entfernt,
   # Uebergangs-Weg entfernt, Einrichtung schreibt schon beim Zeigen fest, Karte
   # zeigt den Wert schon beim Aufklappen → je rot, zurueckgedreht → gruen.
+  #
+  # 1261 (zwei Faelle dazu, jetzt 11): die dritte Fassung der Wahrheits-Zeile —
+  # liegt GAR KEIN oeffnender Wert da, darf weder `unlockTruthLegacy` noch
+  # `…Own` stehen — und ihr Nachzug: ein Geschwister-Geraet kann das Geheimnis
+  # abgleichen, WAEHREND der Sperr-Bildschirm steht; bliebe die Zeile stehen,
+  # stuende „hier liegt kein Wert" ueber einem Feld, das gerade wieder aufgeht.
+  # Gegenproben gefahren: Auswahl zurueck auf die zwei alten Fassungen -> beide
+  # neuen Faelle rot, die 9 anderen gruen; nur `setNoUnlockValue` aus dem
+  # UNLOCK_SECRET_EVENT-Listener geworfen -> GENAU der Nachzug-Fall rot, die 10
+  # anderen gruen (der Zustand beim Mounten stimmt ja); `hasNoUnlockValue` auf
+  # die halbe Bedingung -> 2 rot, darunter der Uebergangs-Fall.
+  #
+  # WER DIE SPRACHDATEIEN ANFASST, muss `src/i18n/locales.generated.ts` MIT
+  # committen — das gilt fuer jede Spec, nicht nur fuer diese. Der Vite-Plugin
+  # schreibt die Datei beim Start des Dev-Servers neu (27 Sprachen gzip-
+  # vermessen). Ist sie im Baum veraltet, aendert sich damit eine QUELLDATEI,
+  # waehrend der Lauf schon laeuft; der Watcher laedt neu, und irgendein gerade
+  # laufender Fall faellt um — nicht der, den man gerade baut, sondern ein
+  # beliebiger unbeteiligter. Gemessen (1261): Datei auf den veralteten Stand
+  # zurueckgesetzt -> 1 von 3 Laeufen rot (getroffen hat es einen fremden Fall
+  # der Karten-Gruppe), und der Lauf schrieb die Datei dabei nachweislich neu
+  # (md5 vorher/nachher); mit aktueller Datei -> 0 von 20+ Laeufen rot, auch
+  # unter Last 18 auf 8 Kernen und mit 8 CPU-Brennern daneben.
   tests/unlock-secret-ui.spec.ts
   # SICHERHEIT — Link-Pruefung: es wird GESAGT, wenn sie nicht schuetzt (1016).
   # Schwester der beiden darueber, und der Grund, warum sie mitkommt: die Seite gibt

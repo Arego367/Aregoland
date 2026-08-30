@@ -50,7 +50,11 @@ import {
   type LinkedDevice,
   type CloudDeviceMode,
 } from "@/app/auth/identity";
-import { verifyUnlockInput, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
+import {
+  verifyUnlockInput,
+  isUnlockOnLegacyAnchor,
+  hasNoUnlockValue,
+} from "@/app/auth/unlock-secret";
 import {
   reportDeviceRevoked,
   POST_RESET_NOTICE_KEY,
@@ -424,7 +428,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    * der Text daneben.
    */
   const confirmSelfRemoveByUnlock = async () => {
-    if (unlockOnLegacyAnchor && !getEudiHash()) {
+    // 1261: dieselbe EINE Bedingung wie in den Sperr-Bildschirmen
+    // (`hasNoUnlockValue`), nur mit anderem Ausweg — siehe unten.
+    if (hasNoUnlockValue()) {
       // Dieselbe Lage wie in den Sperr-Bildschirmen — aber ein ANDERER Ausweg,
       // deshalb seit 1195 ein eigener Text (`settings.accountLockedNoHash` hängt
       // jetzt am Sackgassen-Fall der Sperren). Hier steht der Mensch IN der

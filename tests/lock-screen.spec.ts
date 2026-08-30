@@ -395,6 +395,35 @@ test.describe('Sperr-Bildschirm — lokal aufsperren', () => {
     expect(text).not.toContain(de.settings.unlockTruthOwn);
   });
 
+  test('ohne öffnenden Wert steht die dritte Fassung', async ({ page }) => {
+    // 1261: Die Auswahl hing nur an der HALBEN Bedingung — an
+    // `isUnlockOnLegacyAnchor()`. Ohne eigenes Geheimnis ist die wahr, auch wenn
+    // gar kein Anker mehr da ist; dort stand dann „sperrt noch mit deinem
+    // EUDI-Hash auf" und „sobald du wieder drin bist" — über einer Meldung, die
+    // seit 1195 genau das Gegenteil sagt. Beides falsch (S7).
+    await mount(page, { language: 'de', pin: true, anchor: false });
+    await openRecovery(page, 'de');
+    const text = await shownText(page);
+    expect(text).toContain(de.settings.unlockTruthNone);
+    expect(text).not.toContain(de.settings.unlockTruthLegacy);
+    expect(text).not.toContain(de.settings.unlockTruthOwn);
+  });
+
+  test('die dritte Fassung verspricht keine Rückkehr', async ({ page }) => {
+    // Der obere Test hängt nur am Schlüssel und ließe jeden Inhalt durchgehen —
+    // auch wieder einen, der eine Rückkehr in Aussicht stellt. Hier steht der
+    // Mensch aber womöglich endgültig draußen; ein „sobald du wieder drin bist"
+    // wäre dieselbe Lüge in neuen Worten. Den Weg hinaus nennt die Meldung am
+    // Feld (1195), nicht diese Zeile — sonst steht er zweimal da.
+    const line = de.settings.unlockTruthNone;
+    expect(line).not.toContain('wieder drin');
+    expect(line).not.toContain('EUDI');
+    expect(line).not.toContain('neu einrichten');
+    // Und sie bleibt kürzer als die Fassung, die sie ersetzt: der Platz über dem
+    // Feld ist knapp, und darunter hängt der Notfall-Knopf (R3).
+    expect(line.length).toBeLessThan(de.settings.unlockTruthLegacy.length);
+  });
+
   test('liegt gar kein öffnender Wert, sagt der Bildschirm das', async ({ page }) => {
     // Sackgasse statt Endlosschleife: „stimmt nicht, versuch's nochmal" wäre hier
     // eine Lüge — es KANN keine Eingabe passen.

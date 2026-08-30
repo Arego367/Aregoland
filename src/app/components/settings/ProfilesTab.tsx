@@ -35,7 +35,11 @@ import {
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
-import { verifyUnlockInput, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
+import {
+  verifyUnlockInput,
+  isUnlockOnLegacyAnchor,
+  hasNoUnlockValue,
+} from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
@@ -169,7 +173,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   // das steckt in `verifyUnlockInput`, hier ist nichts zu unterscheiden.
   const handleConfirmUnhide = () => {
     if (!unhideTarget) return;
-    if (unlockOnLegacyAnchor && !eudi) {
+    // 1261: dieselbe EINE Bedingung wie in den Sperr-Bildschirmen.
+    if (hasNoUnlockValue()) {
       setUnhideError(t('settings.profilesErrNoEudi'));
       return;
     }

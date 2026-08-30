@@ -9,7 +9,11 @@ import {
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
 import { recoverAppLockByUnlockSecret } from "@/app/auth/app-lock-recovery";
-import { UNLOCK_SECRET_EVENT, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
+import {
+  UNLOCK_SECRET_EVENT,
+  isUnlockOnLegacyAnchor,
+  hasNoUnlockValue,
+} from "@/app/auth/unlock-secret";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -87,12 +91,21 @@ export default function LockScreen({ onUnlock }: Props) {
   // und die Zeile darüber, die sagt, wie weit dieses Schloss wirklich trägt.
   // Gleiche Mechanik wie im `AccountLockedModal`.
   const [legacyOnly, setLegacyOnly] = useState(() => isUnlockOnLegacyAnchor());
+  // 1261: Der dritte Zustand — hier liegt gar kein öffnender Wert (die Sackgasse
+  // aus `app-lock-recovery.ts`). Er hängt am SELBEN Nachzug wie `legacyOnly`:
+  // gleicht ein Geschwister-Gerät das Geheimnis ab, während dieser Bildschirm
+  // steht, ist die Sackgasse vorbei — eine stehengebliebene Zeile wäre dann
+  // wieder eine falsche (S7).
+  const [noUnlockValue, setNoUnlockValue] = useState(() => hasNoUnlockValue());
   // Ein eigenes Gerät kann das Geheimnis abgleichen, WÄHREND dieser Bildschirm
   // steht — die App bootet unter dem Overlay normal weiter. Ohne das hier bliebe
   // die Beschriftung auf dem alten Wert stehen, während die Prüfung schon den
   // neuen verlangt.
   useEffect(() => {
-    const sync = () => setLegacyOnly(isUnlockOnLegacyAnchor());
+    const sync = () => {
+      setLegacyOnly(isUnlockOnLegacyAnchor());
+      setNoUnlockValue(hasNoUnlockValue());
+    };
     window.addEventListener(UNLOCK_SECRET_EVENT, sync);
     return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
   }, []);
@@ -247,8 +260,18 @@ export default function LockScreen({ onUnlock }: Props) {
                 kommen wir hier tatsächlich nicht rein; solange das Gerät noch auf
                 dem Konto-Anker läuft, kennt der Server den öffnenden Wert, und
                 derselbe Satz wäre eine Lüge (S7). */}
+            {/* 1261: Und die Sackgasse ihre eigene. Die Auswahl hing nur an der
+                halben Bedingung — ohne Geheimnis ist `legacyOnly` wahr, auch
+                wenn gar kein Anker mehr da ist; dort stand dann „sperrt noch mit
+                deinem EUDI-Hash auf" über einer Meldung, die das Gegenteil sagt.
+                Die dritte Fassung verspricht keine Rückkehr und erklärt den Weg
+                hinaus nicht noch einmal: der gehört der Meldung am Feld. */}
             <p className="text-xs text-fg-muted mt-2 leading-relaxed">
-              {legacyOnly ? t("settings.unlockTruthLegacy") : t("settings.unlockTruthOwn")}
+              {noUnlockValue
+                ? t("settings.unlockTruthNone")
+                : legacyOnly
+                  ? t("settings.unlockTruthLegacy")
+                  : t("settings.unlockTruthOwn")}
             </p>
           </div>
 

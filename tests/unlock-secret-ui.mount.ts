@@ -15,6 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import '@/styles/index.css';
 import '@/styles/app-lock.css';
 import AccountLockedModal from '@/app/components/AccountLockedModal';
+import { setUnlockSecret } from '@/app/auth/unlock-secret';
 import SecuritySettingsTab from '@/app/components/settings/SecuritySettingsTab';
 import i18n from '@/i18n/i18n';
 
@@ -94,6 +95,18 @@ export async function mountSecuritySettings(opts: LockOptions = {}): Promise<voi
     }),
   );
   await new Promise((r) => setTimeout(r, 250));
+}
+
+/**
+ * Ein eigenes Gerät reicht das Entsperr-Geheimnis herüber, WÄHREND der
+ * Sperr-Bildschirm steht (1261). Genau der Weg des Geräte-Abgleichs:
+ * `setUnlockSecret()` schreibt den Wert und meldet ihn über
+ * `UNLOCK_SECRET_EVENT` — daran hängt die Anzeige. Wartet einen Tick, damit
+ * React den Nachzug gerendert hat.
+ */
+export async function applyUnlockSecretFromSibling(value: string): Promise<void> {
+  setUnlockSecret(value);
+  await new Promise((r) => setTimeout(r, 150));
 }
 
 /** Was aktuell als Entsperr-Geheimnis im Speicher liegt (oder null). */
