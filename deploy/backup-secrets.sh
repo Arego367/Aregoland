@@ -54,7 +54,9 @@
 # Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie — welche genau,
 # steht bei `FLUECHTIGE_TABELLEN` und `FLUECHTIGE_SPALTEN` weiter unten. Es gibt
 # zwei Listen, weil manches ein ganzer Topf ist und manches eine einzelne Spalte
-# in einem Topf, der bleiben muss.
+# in einem Topf, der bleiben muss. Die Spalten-Liste ist HEUTE LEER (1259) — sie
+# steht trotzdem da, samt Mechanik: der Fall, für den es sie braucht, kann
+# jederzeit wiederkommen, und dann ist es ein Eintrag statt eines Umbaus.
 # Aras: „macht eh kein Sinn das zu schützen, wer grade auffindbar sein will? Wir
 # sparen Daten und Aufwand und Nutzer behalten unser Versprechen." Genau das ist
 # der Punkt: eine Sicherung verlängert faktisch jede Frist um ihre eigene
@@ -94,10 +96,30 @@
 #   c) Kann der, der zugemacht hat, das NICHT SEHEN und nicht selbst noch
 #      einmal zumachen?
 #
-# `invite_registry` und `public_spaces.caldav_token` sind dreimal ja, beide
-# stehen deshalb in den Listen. Die drei Kandidaten, die 1181 daneben geprüft
-# hat, fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN:
+# `invite_registry` ist dreimal ja und steht deshalb in der Tabellen-Liste. Die
+# vier anderen Kandidaten fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN
+# — der Reihe nach so, wie 1181 sie geprüft hat, mit dem Stand von 1259:
 #
+#   public_spaces.caldav_token — fällt an c), seit 1182. Er stand als einziger
+#     Spalten-Eintrag hier (1181, dreimal ja) und ist mit 1259 wieder drin. Was
+#     ihn hinaustrug, war die Unsichtbarkeit: die Gründer-Oberfläche kannte den
+#     Zustand nur aus `sessionStorage`, nach einer Wiederherstellung hätte sie
+#     „aus" gezeigt, während der Server das alte Token wieder ausliefert. Seit
+#     1182 liest sie ihn vom Server (`GET /spaces/:id/caldav-token`) — in jedem
+#     Tab, auf jedem Gerät, und zumachen ist ein Klick. Damit ist c) nein.
+#     Der Rest trägt nicht: „eine Sicherung ist eine Kopie, die durch fremde
+#     Hände geht" gilt für `sub_token` gleich mit, WORTGLEICH und auf DIESELBEN
+#     Daten (`calendar-feed` filtert `is_public = 1` wie der ICS-Pfad) — ein
+#     Kriterium, das den einen hinauswirft und den anderen stehen lässt,
+#     sortiert nicht. Und der Schlüssel gatet nichts: `POST /spaces/:id/subscribe`
+#     verlangt nur ein öffentliches Haus, ist unauthentifiziert und gibt jedem
+#     Anrufer dieselben Termine sofort heraus. Dagegen steht die Kostenseite von
+#     `sub_token`: ohne die Spalte stirbt nach einer Wiederherstellung der Feed
+#     JEDES öffentlichen Hauses auf einmal — beim Abonnenten ohne Fehler, es
+#     kommt nur nichts mehr —, und „Aktivieren" prägt bei leerer Spalte ein NEUES
+#     Token, also eine neue URL, die der Gründer erst an alle verteilen muss.
+#     Der Konto-Export ist eine EIGENE Abwägung: dort bleibt `caldav_token`
+#     draußen, das ist von 1259 unberührt.
 #   calendar_subscriptions.sub_token — fällt an a) und c). Wer hier zumacht, ist
 #     der Abonnent selbst, für sich selbst (`DELETE /spaces/:id/subscribe/…`);
 #     ein zurückkehrendes Token öffnet seinen eigenen Zugang wieder, nicht den
@@ -198,16 +220,16 @@ FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder
 
 # Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
 # `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.
-#   public_spaces.caldav_token  [2] Der CalDAV-Feed ist ein Dauer-Lesezugang auf
-#                                   den Kalender eines Hauses, und die URL liegt
-#                                   beim Abonnenten in seinem Kalender-Programm.
-#                                   `DELETE /spaces/:id/caldav-token` setzt die
-#                                   Spalte auf NULL, die alte URL gibt danach
-#                                   404 — käme das Token aus einer Sicherung
-#                                   zurück, wirkte sie wieder. Die Tabelle
-#                                   selbst darf NICHT hinaus, sie ist der
-#                                   Verzeichnis-Eintrag der öffentlichen Häuser.
-FLUECHTIGE_SPALTEN="public_spaces.caldav_token"
+# HEUTE LEER (1259). Sie ist der Weg für den Fall, dass eine einzelne Spalte an
+# allen drei Fragen oben hängenbleibt, ihre Tabelle aber bleiben MUSS — dann
+# steht hier ein Eintrag, und niemand muss die Tabelle opfern oder das Skript
+# umbauen. Genau dafür ist sie 1181 entstanden: `public_spaces` ist der
+# Verzeichnis-Eintrag der öffentlichen Häuser und darf nicht hinaus, ihre Spalte
+# `caldav_token` sollte es. Dass sie heute leer ist, heißt nur, dass dieser eine
+# Eintrag mit 1259 zurückgenommen ist (Begründung im Kopf) — nicht, dass der
+# Weg überflüssig wäre. Wer einen Eintrag setzt, prüft die drei Fragen im Kopf
+# und schreibt seine Begründung dorthin, wie die anderen Einträge sie tragen.
+FLUECHTIGE_SPALTEN=""
 
 HEUTE="$(date +%Y%m%d)"
 log() { echo "[$(date '+%F %T')] [sicherung] $*"; }
@@ -240,10 +262,11 @@ hole_datenbank() {
   for eintrag in $FLUECHTIGE_SPALTEN; do
     tabelle="${eintrag%%.*}"; spalte="${eintrag#*.}"
     sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$tabelle';" 2>/dev/null | grep -q 1 || continue
-    # Die Spalte muss einzeln geprüft werden: `caldav_token` kommt per
-    # ALTER TABLE zur Laufzeit dazu und fehlt auf einer alten Datenbank. Ohne
-    # diese Zeile scheiterte das UPDATE dort still (`2>/dev/null`) und die
-    # Sicherung sähe aus, als wäre geleert worden.
+    # Die Spalte muss einzeln geprüft werden, nicht nur die Tabelle: Spalten
+    # kommen hier per ALTER TABLE zur Laufzeit dazu und fehlen auf einer alten
+    # Datenbank (so gemessen 1181 an `public_spaces.caldav_token`). Ohne diese
+    # Zeile scheiterte das UPDATE dort still (`2>/dev/null`) und die Sicherung
+    # sähe aus, als wäre geleert worden.
     sqlite3 "$ziel" "PRAGMA table_info($tabelle);" 2>/dev/null | cut -d'|' -f2 | grep -qx "$spalte" || continue
     sqlite3 "$ziel" "UPDATE $tabelle SET $spalte = NULL;" 2>/dev/null && spalten="$spalten $eintrag"
   done
