@@ -3703,6 +3703,33 @@ SMOKE_TESTS=(
   # reject loescht auch -> 2 rot; Status wird nicht gestempelt -> 2 rot;
   # pending-Filter raus -> 2 rot.
   tests/space-cloud-delete-request.smoke.mjs
+  # HAUS-WOLKE, CLIENT-SEITIGES SEEDING (524ck A6b-pre) — der tragende Riegel ist
+  # das BRUECKEN-GATE: nur ein Geraet, das die Speicher-Geheimnisse des Ordners
+  # haelt, baut die Kandidaten-Kette. Ein normales Mitglied bekommt keine — es
+  # mintet nur die IDs und relayt die Bytes ueber die Bruecke. Faellt das Gate,
+  # baut ein Mitglied eine Kette aus Geheimnissen, die es nicht hat, und schiebt
+  # die Bytes an der Bruecke vorbei ins Leere. Dazu der commit-Diskriminator:
+  # ein client-seitiger Anbieter schreibt index-only (KEIN Server), onedrive
+  # geht weiter ueber den Server.
+  # ACHTUNG beim Erweitern: das Gate hat ZWEI Haelften, und ein Fall misst nur
+  # eine. „Mitglied ohne Slots" faellt schon daran durch, dass die Geheimnis-
+  # Liste leer ist — der ADAPTER-Riegel wurde dabei ausgebaut und der Test blieb
+  # gruen. Erst der Fall „Slot ist da, Adapter loest nicht auf" (Geheimnis noch
+  # nicht angekommen) trifft ihn. Ebenso redundant: die Direkt-Faehigkeits-
+  # Pruefung im selben Filter — `buildSpaceDirectAdapter` lehnt onedrive ohnehin
+  # ab, ihr Ausbau allein macht nichts rot.
+  # `fetch` ist hier UMGEBUNG (Speicher und Server), nicht der Beweis; beobachtet
+  # wird, WELCHE Adresse angefasst wird.
+  # Seit 1257ac faehrt der Test das ECHTE Modul; vorher importierte er NULL
+  # Zeilen App-Code (Entscheidungs-Logik im Testfile nachgebaut) und lief in
+  # KEINEM Workflow.
+  # Gegenproben vor dem Eintragen, je gegen den heilen Stand (3 Laeufe gruen) und
+  # gegen den Mutanten: Adapter-Pruefung beim Seeden raus -> 2 rot; Bruecke
+  # seedet nie -> 4 rot; Positions-Sortierung umgedreht -> 1 rot;
+  # commit-Diskriminator auf „alles ueber den Server" -> 2 rot, auf „alles
+  # index-only" -> 1 rot; storage_key-Muster veraendert -> 2 rot.
+  # Laufzeit ~4 s.
+  tests/space-cloud-a6b-pre.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
   # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei
