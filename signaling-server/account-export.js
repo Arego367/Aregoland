@@ -262,6 +262,40 @@ export const EXPORT_TABELLEN = {
     spalten: ['code', 'al_id', 'created_at', 'redeemed_at', 'praefix', 'kern_min', 'kern_max'],
     weggelassen: {},
   },
+  al_id_swap_orders: {
+    gruppe: 'al_id_ruecknahme',
+    beschreibung: 'Auftrag, eine AL-ID zurückzunehmen, und der Grund dafür.',
+    // 1491k. Zwei Wege, und es müssen zwei sein — die Nummer wechselt ja gerade
+    // den Besitzer, an dem sonst alles hängt:
+    //   * OFFEN und die Nummer ist heute deine → der Tausch steht dir bevor.
+    //   * ERLEDIGT → die Nummer ist nicht mehr deine, getroffen hat er aber
+    //     dich. Was das belegt, steht auf deiner EIGENEN Zeile: `forced_word`
+    //     in `al_id_registry`/`al_id_account_anchor` hält die alte Nummer fest.
+    // Der `done_at IS NULL`-Riegel am ersten Weg ist der Grund, warum der
+    // zweite nicht reicht und umgekehrt: eine zurückgenommene Nummer wird
+    // wieder frei (`isAlIdTaken` fragt nur, wer sie HEUTE trägt). Ohne den
+    // Riegel bekäme der NÄCHSTE Träger den Auftrag eines Fremden zu lesen, und
+    // dem Getroffenen fiele derselbe Auftrag aus der Auskunft — genau verkehrt
+    // herum. Der Grund selbst ist ihm ohnehin zugesagt: er steht 90 Tage in der
+    // Meldung beim Anmelden (`alIdSwapOrderNote`), ein stiller Tausch soll es
+    // nie geben. Eine Auskunft, die ihn verschweigt, wäre die zweite Fassung
+    // derselben Zusage — und die schlechtere.
+    wo: (ctx) => {
+      const zweige = [];
+      const params = [];
+      if (ctx.alIds.length) {
+        zweige.push(`(${inListe('al_id', ctx.alIds)} AND done_at IS NULL)`);
+        params.push(...ctx.alIds);
+      }
+      if (ctx.erzwungeneWorte.length) {
+        zweige.push(inListe('al_id', ctx.erzwungeneWorte));
+        params.push(...ctx.erzwungeneWorte);
+      }
+      return { sql: zweige.join(' OR '), params };
+    },
+    spalten: ['al_id', 'note', 'created_at', 'done_at'],
+    weggelassen: {},
+  },
 
   // ── Verwalter ───────────────────────────────────────────────────────────
   // 1375j: `guardian_audit_log` und damit die Gruppe `verwalter_verlauf` sind
@@ -497,6 +531,19 @@ export function sammleKontoKontext(db, deviceId) {
     if (rAnker.length) for (const [a] of rAnker[0].values) { if (a) alIds.add(a); }
   }
 
+  // Die Nummern, die diesem Konto einmal WEGGENOMMEN wurden (1491k). Sie stehen
+  // auf seinen eigenen Zeilen, nicht in `al_id_registry.al_id` — dort steht
+  // längst die neue. Ohne sie fiele der Rücknahme-Auftrag ausgerechnet dem aus
+  // der Auskunft, den er getroffen hat.
+  const erzwungeneWorte = new Set();
+  const rZwang = db.exec(
+    `SELECT forced_word FROM al_id_registry WHERE ${inListe('device_id', geraeteListe)}`, geraeteListe);
+  if (rZwang.length) for (const [w] of rZwang[0].values) { if (w) erzwungeneWorte.add(w); }
+  if (anker) {
+    const rZwangAnker = db.exec(`SELECT forced_word FROM al_id_account_anchor WHERE eudi_hash = ?`, [anker]);
+    if (rZwangAnker.length) for (const [w] of rZwangAnker[0].values) { if (w) erzwungeneWorte.add(w); }
+  }
+
   const haeuser = new Set();
   for (const sql of [
     `SELECT space_id FROM public_spaces WHERE ${inListe('gruender_id', geraeteListe)}`,
@@ -510,6 +557,7 @@ export function sammleKontoKontext(db, deviceId) {
     geraete: geraeteListe,
     anker,
     alIds: [...alIds],
+    erzwungeneWorte: [...erzwungeneWorte],
     haeuser: [...haeuser],
   };
 }

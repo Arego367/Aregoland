@@ -287,6 +287,61 @@ try {
   assertEq('proof_fingerprint' in (stillgelegt[0] ?? {}), false, '10c ohne den Fingerabdruck des EUDI-Nachweises');
   assertEq(JSON.stringify(mitStilllegung.json).includes('dd'.repeat(32)), false, '10d und er steht auch sonst nirgends in der Antwort');
 
+  // ── 11) Rücknahme-Auftrag: erreicht den, den er trifft — und nur den ─────
+  // Punkt 1 sagt nur, dass `al_id_swap_orders` EINGEORDNET ist. Ob die Auswahl
+  // dahinter den Richtigen trifft, sagt er nicht: ohne eine einzige Zeile in der
+  // Tabelle bricht `holeZeilen` vorher ab (`if (!params.length) return []`), und
+  // die Abfrage liefe nie. Genau deshalb steht hier ein eigener Fall — sonst
+  // wäre eine kaputte Bedingung grün.
+  //
+  // Die Nummer wechselt in diesem Ablauf den Besitzer, und daran hängt alles:
+  //   (a) OFFEN + heute seine  → er sieht den Auftrag, der ihm bevorsteht.
+  //   (b) ERLEDIGT + ihn getroffen → er sieht ihn WEITER, obwohl die Nummer
+  //       längst eine andere ist. Getragen wird das allein von `forced_word`
+  //       auf seiner eigenen Zeile.
+  //   (c) ERLEDIGT + er ist bloß der NÄCHSTE Träger → er sieht ihn NICHT. Eine
+  //       zurückgenommene Nummer wird wieder frei; ohne den `done_at`-Riegel
+  //       läse ein Fremder den Grund, aus dem sie jemand anderem genommen wurde.
+  const meineAlId = withDb((s) => s
+    .prepare(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`).get(ANKER)?.al_id);
+  assertTrue(!!meineAlId, '11a (Aufbau) das Konto trägt wirklich eine AL-ID');
+
+  withDb((s) => s.prepare(`INSERT INTO al_id_swap_orders (al_id, note, created_at, done_at) VALUES (?, ?, ?, NULL)`)
+    .run(meineAlId, 'Ruecknahme-Grund-XYZ', new Date().toISOString()));
+  const offen = (await exportAccount(ich)).json?.export?.daten?.al_id_ruecknahme ?? [];
+  assertEq(offen.length, 1, '11b der offene Auftrag auf die eigene Nummer steht im Export');
+  assertEq(offen[0]?.note, 'Ruecknahme-Grund-XYZ', '11c und nennt den Grund');
+
+  // Jetzt der Tausch: Auftrag abgehakt, die Nummer am Anker ist eine neue, die
+  // alte steht als `forced_word` da. Die GERÄTE-Zeilen bleiben mit Absicht auf
+  // der alten Nummer stehen — so kann der Treffer nur noch über `forced_word`
+  // kommen, und der Fall prüft wirklich diesen Weg statt zufällig den anderen.
+  const NEUE_AL_ID = 'AL-99990001';
+  withDb((s) => {
+    s.prepare(`UPDATE al_id_swap_orders SET done_at = ? WHERE al_id = ?`).run(new Date().toISOString(), meineAlId);
+    s.prepare(`UPDATE al_id_account_anchor SET al_id = ?, forced_word = ?, forced_kind = 'reserved', forced_at = ? WHERE eudi_hash = ?`)
+      .run(NEUE_AL_ID, meineAlId, new Date().toISOString(), ANKER);
+  });
+  const nachTausch = (await exportAccount(ich)).json?.export?.daten?.al_id_ruecknahme ?? [];
+  assertEq(nachTausch.length, 1, '11d nach dem Tausch steht er WEITER drin — ihn hat er getroffen');
+  assertEq(nachTausch[0]?.note, 'Ruecknahme-Grund-XYZ', '11e mit demselben Grund');
+  assertTrue(!!nachTausch[0]?.done_at, '11f und als erledigt gekennzeichnet');
+
+  // (c) Der NÄCHSTE Träger. Er trägt die Nummer nur heute; getroffen hat der
+  //     Auftrag jemand anderen. Gespielt wird das an genau dem Konto, das
+  //     gerade eine frische Nummer bekommen hat: auf `NEUE_AL_ID` liegt jetzt
+  //     ein ERLEDIGTER Auftrag, und `forced_word` nennt sie nicht — also
+  //     dieselbe Lage wie beim Zweit-Träger einer wieder frei gewordenen
+  //     Nummer. Ohne den `done_at`-Riegel läse er hier den Grund eines Fremden.
+  withDb((s) => s.prepare(`INSERT INTO al_id_swap_orders (al_id, note, created_at, done_at) VALUES (?, ?, ?, ?)`)
+    .run(NEUE_AL_ID, 'Fremder-Grund-XYZ', new Date().toISOString(), new Date().toISOString()));
+  const beimNaechsten = await exportAccount(ich);
+  const zeilenDanach = beimNaechsten.json?.export?.daten?.al_id_ruecknahme ?? [];
+  assertEq(zeilenDanach.length, 1, '11g der erledigte Auftrag auf die HEUTIGE Nummer kommt NICHT dazu');
+  assertEq(zeilenDanach[0]?.al_id, meineAlId, '11h drin steht weiter nur der, der ihn getroffen hat');
+  assertEq(JSON.stringify(beimNaechsten.json).includes('Fremder-Grund-XYZ'), false,
+    '11i und der fremde Grund steht auch sonst nirgends in seiner Auskunft');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

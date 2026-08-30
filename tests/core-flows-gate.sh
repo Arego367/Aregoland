@@ -6548,6 +6548,16 @@ PLAYWRIGHT_TESTS=(
 )
 
 echo
+# WER DIESE PHASE VON HAND FAEHRT, BRAUCHT `CI=1` DAVOR.
+# Das Skript setzt es ganz oben (Zeile 41) — wer stattdessen nur den
+# `npx playwright test`-Aufruf von hier herauskopiert, faehrt eine ANDERE
+# Konfiguration: `playwright.config.ts` haengt `retries` und `workers` an `CI`
+# (2 Versuche / 2 Worker mit, 0 Versuche / halbe CPU-Zahl ohne). Beides zieht in
+# dieselbe Richtung — mehr Gleichzeitigkeit UND kein zweiter Versuch —, und das
+# sieht dann aus wie ein Befund: bei einem Lauf ohne `CI=1` fielen vier Tests aus
+# `fsk-login-adoption` und `call-2ctx-e2e` um (Timeouts, „erwartet 12, bekam 0"),
+# die mit `CI=1` alle fuenfzehn auf Anhieb durchliefen. Wer daraufhin im
+# Anwendungs-Code nach der Ursache sucht, sucht etwas, das es nicht gibt.
 echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"
 npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line
 
