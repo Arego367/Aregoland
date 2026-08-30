@@ -770,7 +770,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(ordered);
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), []);
-  const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite" | "library">("list");
+  const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "discover" | "scanInvite" | "library">("list");
   // 1154: Die Haus-Suche ist ab jetzt von ZWEI Stellen erreichbar — aus dem
   // Kopf-Menü der Liste und aus „Neues Haus". Der Zurück-Pfeil muss dorthin
   // führen, wo der Mensch hergekommen ist; ein fester Rücksprung auf „Neues
@@ -17011,15 +17011,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         })()}
       </>
     );
-  }
-
-  // ── INVITE VIEW ──
-  // Fallback: alte Invite-View leitet auf Settings-Tab um
-  if (view === "invite" && selectedSpace) {
-    setView("detail");
-    setActiveTab("settings");
-    setSettingsInviteOpen(true);
-    if (!inviteEncoded) handleOpenInvite();
   }
 
   return null;
