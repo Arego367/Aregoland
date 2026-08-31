@@ -6105,10 +6105,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Was jetzt gilt: `buildSyncPayload` entscheidet an EINER Stelle, ob der
         // Empfänger Mitglied ist (auch als Geschwister-Gerät), und dampft die
         // Antwort sonst auf die Gast-Positivliste ein (`guestSyncPayload`). Der
-        // `requesterId` von der Leitung darf also unverändert ungeprüft
-        // hereinkommen — er entscheidet nur, WAS gebaut wird, nicht mehr, WIEVIEL
-        // hinausgeht. Wer hier ein Feld vermisst: es steht in der Positivliste in
-        // spaces-domain.ts, samt Begründung, was drin ist und was nicht.
+        // `requesterId` entscheidet hier also nur noch, WAS gebaut wird, nicht
+        // mehr, WIEVIEL hinausgeht. Wer ein Feld vermisst: es steht in der
+        // Positivliste in spaces-domain.ts, samt Begründung, was drin ist und
+        // was nicht.
+        //
+        // Seit 1273 reicht der Server einen Rahmen mit `requesterId` nur noch
+        // durch, wenn der Name der nachgewiesenen Sitzung gehört — der Anfrager
+        // ist hier also kein frei erfundener Name mehr. Das ersetzt den Filter
+        // NICHT und darf ihn auch nie ersetzen: nachgewiesen heißt, dass jemand
+        // wirklich der ist, der er zu sein behauptet, nicht dass er zum Haus
+        // gehört. Wer die beiden Fragen zusammenziehen will, baut genau den
+        // Denkfehler wieder ein, der oben steht.
         if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {
