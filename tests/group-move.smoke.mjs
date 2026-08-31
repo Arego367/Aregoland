@@ -1342,6 +1342,195 @@ ok(nachgereicht.mitglieder.includes(CARO),
   `Caro kommt auch nach, wenn der ältere Stand zuerst da war (${nachgereicht.mitglieder})`);
 ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 
+// ── 8m. Der VERSAND, ausgeführt statt gelesen (1414ci) ──────────────────────
+//
+// Der Haken „dieser Umzug ist angekündigt" IST die P5-Zusage dieses Deckblatts.
+// Fällt er zu früh, greift kein Start je wieder auf, was im Fenster
+// verlorenging: die Gründerin schreibt in der neuen Gruppe, alle anderen sitzen
+// in der alten, und niemand merkt es.
+//
+// Gehalten haben ihn bis hierher FÜNF Quelltext-Anker — und der Tester hat
+// gezeigt, dass sie die falsche Frage stellen (1414ci). Sie prüfen, dass die
+// Zeilen DASTEHEN und in welcher Reihenfolge; nicht, dass der Wert trägt. Eine
+// einzige eingeschobene Zeile mit einem Grund, den ein Mensch wirklich hätte:
+//
+//     let angekuendigt = await announceNewGroup(move.to, move.from);
+//     angekuendigt = true;   // „das doppelte Ankündigen nervt"
+//
+// … kam durch alle fünf hindurch — 228 ok, 0 fail, eslint 0 Fehler. Danach
+// fällt der Haken bedingungslos und der Zustand aus 1414s ist zurück.
+//
+// Darum wird der Versand jetzt AUSGEFÜHRT, in zwei Stücken:
+//
+//   (A) `settleGroupFanout` — die Auskunft selbst: wer gilt als versorgt?
+//   (B) `runGroupMoves` aus `App.tsx` — hängt der Haken wirklich an dieser
+//       Auskunft?
+//
+// Die Aufteilung ist nicht kosmetisch: **nur (B) fängt den Mutanten oben.** (A)
+// allein bliebe grün, weil der Mutant den Rückgabewert erst hinterher
+// überschreibt. Wer diesen Abschnitt später kürzt, muss (B) behalten.
+
+const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
+const { buildGroupRecipients } = await import("../src/app/lib/app-helpers.ts");
+
+// ── (A) Die Auskunft: wer gilt als versorgt? ────────────────────────────────
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const V_ID = "group-g" + "4".repeat(24) + "5".repeat(24);
+saveGroupMeta({ id: V_ID, name: "Versand", createdAt: "2026-01-02T03:04:05.000Z" });
+const vEmpfaenger = [
+  { deviceId: BEN, roomId: "room-ben" },
+  { deviceId: CARO, roomId: "room-caro" },
+];
+const vEvt = {
+  _t: "group_event", groupId: V_ID, action: "meta_updated",
+  senderDeviceId: ICH, senderName: "Ich", ts: "2026-01-02T03:04:06.000Z",
+};
+const vErgebnis = (zugestellt) => vEmpfaenger.map((r) => ({ deviceId: r.deviceId, delivered: zugestellt }));
+
+ok(settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(true), () => {}) === true,
+  "beide erreicht → jeder ist versorgt");
+ok(settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => {}) === true,
+  "beide offline, aber geparkt → auch versorgt (die Outbox IST das Netz)");
+ok(settleGroupFanout(vEvt, vEmpfaenger, [{ deviceId: BEN, delivered: true }], () => {}) === false,
+  "für einen kam gar kein Ergebnis → NICHT versorgt");
+
+// Und der Fall, für den die Auskunft überhaupt gebaut wurde: das Parken
+// scheitert am vollen Speicher. Dann liegt das Ereignis NIRGENDS.
+const vEchtesSetItem = globalThis.localStorage.setItem;
+globalThis.localStorage.setItem = () => {
+  const voll = new Error("quota"); voll.name = "QuotaExceededError"; voll.code = 22; throw voll;
+};
+let vVoll;
+try { vVoll = settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => {}); }
+finally { globalThis.localStorage.setItem = vEchtesSetItem; }
+ok(vVoll === false, "ein Parken, das der volle Speicher abgelehnt hat, zählt NICHT als versorgt");
+
+let vGeweckt = 0;
+settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => { vGeweckt++; });
+ok(vGeweckt === 2, "und jeder nicht Erreichte bekommt seinen Weck-Ruf");
+
+// ── (B) Hängt der Haken an dieser Auskunft? ─────────────────────────────────
+//
+// `runGroupMoves` wird im Wortlaut aus `App.tsx` geschnitten, übersetzt und
+// ausgeführt — dieselbe Bauform wie 8j. Passt der Schnitt nicht mehr, WIRFT
+// dieser Lauf; ein Anker, dessen Wortlaut nicht mehr passt, wird still grün.
+//
+// Gestellt sind allein die beiden Sende-Funktionen und der Sprach-Aufschlag.
+// Das ist kein Ausweichen, sondern der Aufbau: Die Frage dieses Stücks lautet
+// nicht „stimmt die Auskunft" (das ist (A)), sondern „was macht der Lauf mit
+// ihr". Dafür MUSS sie steuerbar sein.
+function schneideUmzugsLauf() {
+  const quelle = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+  const marke = "const runGroupMoves = useCallback(";
+  const start = quelle.indexOf(marke);
+  if (start < 0) return "";
+  let tiefe = 0;
+  for (let i = start + marke.length - 1; i < quelle.length; i++) {
+    const c = quelle[i];
+    if (c === "(") tiefe++;
+    else if (c === ")" && --tiefe === 0) {
+      // Zwischen den Klammern steht die Funktion UND Reacts Abhängigkeitsliste.
+      // Letztere fällt weg — sie ist Buchhaltung des Rahmens, nicht Verhalten.
+      return quelle.slice(start + marke.length, i).replace(/,\s*\[[^\]]*\]\s*$/, "");
+    }
+  }
+  return "";
+}
+
+const umzugsQuelle = schneideUmzugsLauf();
+buehne(umzugsQuelle.includes("markGroupMoveAnnounced(") && umzugsQuelle.includes("announceNewGroup("),
+  "der Umzugs-Lauf ließ sich aus App.tsx schneiden");
+
+let vProtokoll;
+function baueUmzugsLauf(einladungVersorgt, umbenennungVersorgt) {
+  vProtokoll = { einladungen: [], umbenennungen: [] };
+  const bausteine = {
+    identity: null,                       // fällt auf loadIdentity() zurück
+    loadIdentity,
+    groupMovesRunning: { current: false },
+    migrateGroupsToBoundIds,
+    pendingGroupMoveAnnouncements,
+    markGroupMoveAnnounced,
+    loadGroupMembers,
+    buildGroupRecipients,
+    announceNewGroup: async (to, from) => {
+      vProtokoll.einladungen.push({ to, from });
+      return einladungVersorgt;
+    },
+    dispatchGroupEvent: async (_me, evt, empfaenger) => {
+      vProtokoll.umbenennungen.push({ auf: evt.groupId, name: evt.groupMeta?.name, an: empfaenger.length });
+      return umbenennungVersorgt;
+    },
+    i18n: { t: () => " (umgezogen)" },
+  };
+  return new Function(
+    ...Object.keys(bausteine),
+    "return " + ts.transpileModule("(" + umzugsQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+      .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
+  )(...Object.values(bausteine));
+}
+buehne(typeof baueUmzugsLauf(true, true) === "function", "und ließ sich übersetzen und bauen");
+
+/** Eine Gruppe, die gerade umgezogen ist und von der noch niemand weiß. */
+async function umgezogenUndStumm(alt) {
+  store.clear();
+  alsGeraet(KONTO, ICH);
+  initGroupSync();
+  legeBestandsgruppe(alt, "Nachbarn", "owner");
+  const neu = (await migrateGroupsToBoundIds(ICH)).find((u) => u.from === alt)?.to ?? "";
+  buehne(!!neu && pendingGroupMoveAnnouncements(ICH).length === 1,
+    "die Gruppe ist umgezogen und steht als unangekündigt im Buch");
+  return neu;
+}
+
+// 1. Alles versorgt → der Haken fällt, und zwar genau einmal.
+const W1 = "group-1111aaaa2222bbbb3333";
+await umgezogenUndStumm(W1);
+await baueUmzugsLauf(true, true)();
+ok(vProtokoll.einladungen.length === 1 && vProtokoll.umbenennungen.length === 1,
+  "der Lauf verschickt Einladung UND Umbenennung");
+ok(vProtokoll.umbenennungen[0].auf === W1,
+  "die Umbenennung geht auf die ALTE Kennung — sie ist das Einzige, was eine alte Fassung erfährt");
+ok(pendingGroupMoveAnnouncements(ICH).length === 0,
+  "ist beides versorgt, fällt der Haken");
+ok(allGroupMoves().some((m) => m.from === W1 && m.done && m.announced),
+  "und steht so im Buch");
+
+// 2. Die EINLADUNG ist nicht versorgt → kein Haken, und die Umbenennung geht
+//    gar nicht erst raus. Eine umbenannte alte Gruppe ohne die neue daneben
+//    sagt „woanders weiter" und lässt offen, wohin (P14).
+//
+//    DAS ist die Zeile, die den Mutanten des Testers fängt: mit
+//    `angekuendigt = true` fiele hier der Haken und die Umbenennung ginge raus.
+const W2 = "group-4444aaaa5555bbbb6666";
+await umgezogenUndStumm(W2);
+await baueUmzugsLauf(false, true)();
+ok(vProtokoll.einladungen.length === 1, "die Einladung wurde versucht");
+ok(vProtokoll.umbenennungen.length === 0,
+  "kam sie nicht durch, geht die Umbenennung gar nicht erst raus");
+ok(pendingGroupMoveAnnouncements(ICH).length === 1,
+  "und der Haken fällt NICHT — der nächste Start versucht es erneut");
+ok(allGroupMoves().some((m) => m.from === W2 && m.done && !m.announced),
+  "das Buch trennt beide Stufen: hier umgezogen, aber nicht angekündigt");
+
+// 3. Die Einladung kam an, die UMBENENNUNG stolpert → auch dann kein Haken.
+//    Fängt einen Mutanten, der erst hinter der Umbenennung abhakt.
+const W3 = "group-7777aaaa8888bbbb9999";
+await umgezogenUndStumm(W3);
+await baueUmzugsLauf(true, false)();
+ok(vProtokoll.umbenennungen.length === 1, "die Umbenennung wurde versucht");
+ok(pendingGroupMoveAnnouncements(ICH).length === 1,
+  "stolpert sie, kostet das den Haken — nicht die Einladung");
+
+// 4. Und der zweite Anlauf holt es nach, statt es liegen zu lassen.
+await baueUmzugsLauf(true, true)();
+ok(pendingGroupMoveAnnouncements(ICH).length === 0,
+  "der nächste Start holt die Ankündigung nach");
+ok(vProtokoll.einladungen.length === 1 && vProtokoll.einladungen[0].from === W3,
+  "und zwar für genau diesen Umzug");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und
@@ -1424,6 +1613,14 @@ ok(iEinladung < iUmbenennen,
 // Rückgabewert des Umzugs — und abgehakt erst, wenn BEIDE Sendungen versorgt
 // sind. Stünde der Haken davor oder ungeprüft da, wäre die Einladung wieder ein
 // Einmal-Schuss: was im Fenster verlorengeht, griffe kein Start je wieder auf.
+//
+// ACHTUNG, die Rollen haben sich seit 1414ci gedreht: Die SICHERUNG ist jetzt
+// Abschnitt 8m, der `runGroupMoves` ausführt. Die Anker hier sind nur noch die
+// schnelle Reißleine — sie prüfen, dass die Zeilen DASTEHEN, nicht dass ihr Wert
+// trägt, und genau daran ist der Tester vorbeigekommen (`angekuendigt = true;`
+// dahinter: alle fünf blieben grün). Wer eine dieser Zeilen anfasst, misst 8m —
+// nicht diesen Block. Ausgebaut werden sie deshalb trotzdem nicht: eine Lage,
+// die heute nichts allein fängt, ist morgen die einzige, die noch steht (1414bl).
 const iHaken = appSrc.indexOf("markGroupMoveAnnounced(move.from);", iLauf);
 ok(iHaken > iEinladung && iHaken > iUmbenennen,
   "der Haken fällt NACH Einladung und Umbenennung, nicht davor");
@@ -1498,5 +1695,25 @@ for (const [raeumt, zieht] of [
 }
 
 // ── Ergebnis ────────────────────────────────────────────────────────────────
+//
+// DER BODEN (1414ci). Die Zahl der Prüfzeilen stand bis hierher als Angabe in
+// Card 11.36 und im Gate-Kommentar — und ist binnen zwei Tagen zweimal
+// auseinandergelaufen, beim zweiten Mal durch ein FREMDES Deckblatt (1484), das
+// hier sauber gearbeitet hat und unsere Card gar nicht liest. Eine Angabe, die
+// jeder Fremde still ungültig machen kann, trägt nichts: wer 245 misst und 227
+// liest, weiß nicht, ob achtzehn dazugekommen oder achtzehn ausgefallen sind.
+//
+// Der Boden dreht das um. Wachsen ist frei — wer Prüfzeilen HINZUFÜGT, muss
+// nichts nachziehen. Nur Schrumpfen fällt auf, und genau das ist der Unfall,
+// vor dem die Zahl schützen sollte: ein Abschnitt, der beim Umbau stillschweigend
+// verschwindet, während der Lauf grün bleibt.
+//
+// Wer hier wirklich Prüfzeilen entfernt, setzt den Boden bewusst herunter und
+// schreibt dazu, was wegfällt. Das ist die Reibung, die gewollt ist.
+const BODEN = 245;
+if (pass < BODEN) {
+  fail++;
+  console.error(`FAIL: dieser Lauf hält ${pass} Prüfzeilen, erwartet sind mindestens ${BODEN} — es ist etwas ausgefallen. Wer bewusst welche entfernt, setzt den Boden herunter.`);
+}
 console.log(`\ngroup-move.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

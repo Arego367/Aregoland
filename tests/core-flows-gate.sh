@@ -3124,7 +3124,34 @@ SMOKE_TESTS=(
   # sind noetig — jedes fuer sich laesst einen Angriff durch, beide sind einzeln
   # gemessen.
   #
-  # Gegenproben vor dem Eintragen, jede einzeln gemessen (227 Pruefzeilen):
+  # DER VERSAND WIRD AUSGEFUEHRT, NICHT GELESEN (1414ci). Der Haken „dieser Umzug
+  # ist angekuendigt" IST die P5-Zusage: faellt er zu frueh, greift kein Start je
+  # wieder auf, was im Fenster verlorenging. Gehalten haben ihn FUENF
+  # Quelltext-Anker — und der Tester ist an allen fuenf vorbeigekommen, mit einer
+  # eingeschobenen Zeile, die ein Mensch wirklich schreiben wuerde
+  # (`angekuendigt = true;` hinter der Einladung, Grund: „das doppelte
+  # Ankuendigen nervt"): 228 ok, 0 fail, eslint 0 Fehler. Die Anker pruefen, dass
+  # die Zeilen DASTEHEN, nicht dass ihr Wert traegt. Jetzt laeuft der Versand in
+  # Abschnitt 8m wirklich: `settleGroupFanout` direkt, und `runGroupMoves` im
+  # Wortlaut aus `App.tsx` geschnitten und ausgefuehrt. Die alten Anker bleiben
+  # als Reissleine daneben stehen (1414bl: eine Lage, die heute nichts allein
+  # faengt, ist morgen die einzige) — aber die Sicherung ist das Verhalten.
+  #
+  # DIE ZAHL DER PRUEFZEILEN STEHT NICHT MEHR HIER, SIE STEHT ALS BODEN IM LAUF.
+  # Sie ist binnen zwei Tagen zweimal auseinandergelaufen, beim zweiten Mal durch
+  # ein fremdes Deckblatt (1484), das sauber gearbeitet hat und diese Card gar
+  # nicht liest. Eine Angabe, die jeder Fremde still ungueltig machen kann, traegt
+  # nichts. Der Boden am Ende von `group-move.smoke.mjs` dreht es um: Wachsen ist
+  # frei, nur Schrumpfen faellt auf — und genau das ist der Unfall, vor dem die
+  # Zahl schuetzen sollte. Gegenprobe: Abschnitt 8m entfernt -> 228 statt 245, der
+  # Boden macht daraus 1 rot mit dem Grund im Klartext.
+  #
+  # Gegenproben vor dem Eintragen, jede einzeln gemessen:
+  #   ZUM VERSAND (1414ci), alle vier neu: der Mutant des Testers
+  #   (`angekuendigt = true;`) -> 3 rot, VORHER 0; Haken bedingungslos -> 5;
+  #   `settleGroupFanout` meldet immer Erfolg -> 3; Parken-Ergebnis ungelesen
+  #   -> 2; Umbenennung vom Ergebnis der Einladung entkoppelt -> 3 (damit haengt
+  #   auch die P14-Kopplung am Verhalten, nicht mehr nur am Reihenfolge-Anker).
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
