@@ -1531,6 +1531,123 @@ ok(pendingGroupMoveAnnouncements(ICH).length === 0,
 ok(vProtokoll.einladungen.length === 1 && vProtokoll.einladungen[0].from === W3,
   "und zwar für genau diesen Umzug");
 
+// ── (C) Die NAHT: gibt der Mantel in App.tsx die Auskunft wirklich weiter? ──
+//
+// (A) misst die Auskunft, (B) misst, was der Umzugs-Lauf mit ihr macht — dazwischen
+// liegt der dünne `dispatchGroupEvent`-Mantel in `App.tsx`, der beides verbindet.
+// Er hing bis hierher an einem Anker (`return settleGroupFanout(evt, recipients,
+// results,`), und der Tester hat dessen Grenze gemessen: toter Code DAVOR
+// (`return true;`) lässt die verankerte Zeile stehen und kommt durch — 245 ok,
+// 0 fail. Danach meldet der Mantel für jeden Empfänger Erfolg, der Haken fällt
+// bedingungslos, und der P5-Ausfall aus 1414s ist zurück; nur durch die kürzere
+// Tür als beim Mutanten oben.
+//
+// Der Mantel wird darum ebenfalls geschnitten und ausgeführt. Gestellt ist hier
+// allein die LEITUNG (`manager`, Signier-Schlüssel, Weck-Ruf) — `settleGroupFanout`
+// ist die ECHTE Funktion, denn genau ihre Auskunft soll ankommen. Umgekehrt zu
+// (B): dort war die Auskunft gestellt, weil die Frage lautete „was macht der Lauf
+// mit ihr"; hier lautet sie „kommt sie überhaupt heraus".
+function schneideVersandMantel() {
+  const quelle = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+  const marke = "const dispatchGroupEvent = useCallback(";
+  const start = quelle.indexOf(marke);
+  if (start < 0) return "";
+  let tiefe = 0;
+  for (let i = start + marke.length - 1; i < quelle.length; i++) {
+    const c = quelle[i];
+    if (c === "(") tiefe++;
+    else if (c === ")" && --tiefe === 0) {
+      return quelle.slice(start + marke.length, i).replace(/,\s*\[[^\]]*\]\s*$/, "");
+    }
+  }
+  return "";
+}
+
+const mantelQuelle = schneideVersandMantel();
+// Die Bühnen-Zeile fragt NUR, ob der Schnitt den richtigen Mantel erwischt hat
+// (`sendGroupEvent` ist das, was er mit der Leitung tut) — ausdrücklich NICHT,
+// ob er `settleGroupFanout` noch aufruft. Das ist die Frage, die die Prüfzeilen
+// darunter beantworten, und sie gehört nicht in die Bühne: sonst bräche der Lauf
+// bei einem Mantel, der immer Erfolg meldet, mit „der Schnitt ging nicht" ab —
+// laut zwar, aber mit der falschen Diagnose, und der Suchende hielte den Prüflauf
+// für kaputt statt den Code. Gemessen: mit der alten, zu strengen Bühnen-Zeile
+// meldete genau dieser Mutant `BÜHNE STEHT NICHT`; jetzt sind es 2 rot am
+// Verhalten, mit dem Grund im Klartext.
+buehne(mantelQuelle.includes("sendGroupEvent("),
+  "der Versand-Mantel ließ sich aus App.tsx schneiden");
+
+let mProtokoll;
+function baueVersandMantel(ergebnisse) {
+  mProtokoll = { verbunden: [], gesendet: 0, geweckt: [] };
+  const bausteine = {
+    manager: {
+      connect: (roomId) => { mProtokoll.verbunden.push(roomId); },
+      sendGroupEvent: async ({ perMemberRoomIds }) => {
+        mProtokoll.gesendet++;
+        // Die Leitung antwortet nur über Empfänger, die sie auch bekommen hat.
+        return ergebnisse.filter((e) => perMemberRoomIds.some((r) => r.deviceId === e.deviceId));
+      },
+    },
+    getSigningKey: () => "signier-schluessel",
+    settleGroupFanout,                    // die ECHTE Auskunft
+    sendMessageWakeup: (_von, _key, an) => { mProtokoll.geweckt.push(an); },
+  };
+  return new Function(
+    ...Object.keys(bausteine),
+    "return " + ts.transpileModule("(" + mantelQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+      .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
+  )(...Object.values(bausteine));
+}
+buehne(typeof baueVersandMantel([]) === "function", "und ließ sich übersetzen und bauen");
+
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const M_ID = "group-g" + "6".repeat(24) + "7".repeat(24);
+saveGroupMeta({ id: M_ID, name: "Mantel", createdAt: "2026-01-02T03:04:05.000Z" });
+const mIch = { deviceId: ICH, displayName: "Ich", publicKeyJwk: {} };
+const mEmpfaenger = [
+  { deviceId: BEN, roomId: "room-ben" },
+  { deviceId: CARO, roomId: "room-caro" },
+];
+const mEvt = {
+  _t: "group_event", groupId: M_ID, action: "meta_updated",
+  senderDeviceId: ICH, senderName: "Ich", ts: "2026-01-02T03:04:06.000Z",
+};
+const mErgebnis = (zugestellt) => mEmpfaenger.map((r) => ({ deviceId: r.deviceId, delivered: zugestellt }));
+
+// 1. Alles zugestellt → der Mantel meldet Erfolg, und er hat die Leitung
+//    wirklich benutzt (verbinden, senden) statt die Antwort zu erfinden.
+ok(await baueVersandMantel(mErgebnis(true))(mIch, mEvt, mEmpfaenger) === true,
+  "alles zugestellt → der Mantel meldet versorgt");
+ok(mProtokoll.verbunden.length === 2 && mProtokoll.gesendet === 1,
+  "und hat dafür beide Paar-Leitungen verbunden und einmal gesendet");
+
+// 2. DIE ZEILE, DIE DIE NAHT HÄLT. Für einen Empfänger kommt gar kein Ergebnis
+//    zurück — dann ist er weder zugestellt noch geparkt. Der Mantel MUSS das
+//    weitergeben; toter Code vor der verankerten Zeile macht hier `true` daraus.
+ok(await baueVersandMantel([{ deviceId: BEN, delivered: true }])(mIch, mEvt, mEmpfaenger) === false,
+  "kam für einen Empfänger gar kein Ergebnis, meldet der Mantel NICHT versorgt");
+
+// 3. Offline, aber geparkt → versorgt, und jeder Nicht-Erreichte wird geweckt.
+//    Die zweite Zeile hält den Weck-Rückruf: er wird im Mantel gebaut, nicht in
+//    `settleGroupFanout` — ein Mantel, der ihn verschluckt, bliebe sonst grün.
+ok(await baueVersandMantel(mErgebnis(false))(mIch, mEvt, mEmpfaenger) === true,
+  "offline, aber geparkt → versorgt (die Outbox IST das Netz)");
+ok(mProtokoll.geweckt.length === 2 && mProtokoll.geweckt.includes(BEN) && mProtokoll.geweckt.includes(CARO),
+  "und beide Nicht-Erreichten bekommen ihren Weck-Ruf durch den Mantel");
+
+// 4. Und die Gegenrichtung zu (2): das abgelehnte Parken kommt durch denselben
+//    Mantel zurück. Ohne diese Zeile misst (2) nur „irgendein false".
+const mEchtesSetItem = globalThis.localStorage.setItem;
+globalThis.localStorage.setItem = () => {
+  const voll = new Error("quota"); voll.name = "QuotaExceededError"; voll.code = 22; throw voll;
+};
+let mVoll;
+try { mVoll = await baueVersandMantel(mErgebnis(false))(mIch, mEvt, mEmpfaenger); }
+finally { globalThis.localStorage.setItem = mEchtesSetItem; }
+ok(mVoll === false, "ein am vollen Speicher abgelehntes Parken meldet der Mantel als NICHT versorgt");
+
 // ── 9. Quelltext-Anker: der Empfangs-Weg glaubt `movedFrom` nicht (S17) ─────
 //
 // Diese Prüfung liest den Quelltext, weil der Zweig im React-Empfänger sitzt und
@@ -1710,10 +1827,26 @@ for (const [raeumt, zieht] of [
 //
 // Wer hier wirklich Prüfzeilen entfernt, setzt den Boden bewusst herunter und
 // schreibt dazu, was wegfällt. Das ist die Reibung, die gewollt ist.
-const BODEN = 245;
-if (pass < BODEN) {
+//
+// Der Boden schützt, was bis zu seiner Zahl reicht — nicht mehr. Wer einen
+// Abschnitt HINZUFÜGT und ihn geschützt haben will, hebt ihn darum mit an; wer
+// nur nebenbei Zeilen dazulegt (ein fremdes Deckblatt), muss nichts tun. Genau
+// diese Freiheit war der Zweck: 1484 hat hier sauber gearbeitet und unsere Card
+// nicht gelesen, und das soll es auch nicht müssen.
+//
+// GEZÄHLT WIRD, WAS DER LAUF ERREICHT HAT — nicht, was gelungen ist (1414cp).
+// `pass + fail`, nicht `pass`: sonst senkt JEDE echte rote Zeile den Zähler,
+// der Boden feuert mit, und seine Meldung sagt dem Suchenden, jemand habe
+// Prüfzeilen ENTFERNT — obwohl nichts entfernt wurde. Gemessen: der Mutant
+// `angekuendigt = true` macht 3 Zeilen rot und ergab mit `pass` 242 ok / 4 fail,
+// mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
+// verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
+// mit einer falschen Diagnose überschreiben.
+const BODEN = 251;
+const erreicht = pass + fail;
+if (erreicht < BODEN) {
   fail++;
-  console.error(`FAIL: dieser Lauf hält ${pass} Prüfzeilen, erwartet sind mindestens ${BODEN} — es ist etwas ausgefallen. Wer bewusst welche entfernt, setzt den Boden herunter.`);
+  console.error(`FAIL: dieser Lauf erreicht ${erreicht} Prüfzeilen, erwartet sind mindestens ${BODEN} — es ist ein Stück ausgefallen. Wer bewusst welche entfernt, setzt den Boden herunter.`);
 }
 console.log(`\ngroup-move.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

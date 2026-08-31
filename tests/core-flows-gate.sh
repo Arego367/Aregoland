@@ -3238,6 +3238,17 @@ SMOKE_TESTS=(
   # als Reissleine daneben stehen (1414bl: eine Lage, die heute nichts allein
   # faengt, ist morgen die einzige) — aber die Sicherung ist das Verhalten.
   #
+  # DIE NAHT DAZWISCHEN IST SEIT 1414cp EBENFALLS AUSGEFUEHRT (Stueck C). Der
+  # duenne `dispatchGroupEvent`-Mantel in `App.tsx` verbindet beide Stuecke und
+  # hing an einem einzigen Anker; der Tester hat dessen Grenze gemessen: toter
+  # Code VOR der verankerten Zeile (`return true;`) laesst sie stehen und kam
+  # durch — 245 ok, 0 fail. Der natuerliche Umbau daneben (gefilterte Liste an
+  # `settleGroupFanout`) wurde vom Anker sehr wohl gefangen; gemessen, nicht
+  # vermutet. Jetzt wird der Mantel geschnitten und ausgefuehrt, und zwar
+  # UMGEKEHRT zu Stueck (B): dort ist die Auskunft gestellt (Frage: was macht der
+  # Lauf mit ihr), hier ist sie ECHT und nur die Leitung gestellt (Frage: kommt
+  # sie ueberhaupt heraus).
+  #
   # DIE ZAHL DER PRUEFZEILEN STEHT NICHT MEHR HIER, SIE STEHT ALS BODEN IM LAUF.
   # Sie ist binnen zwei Tagen zweimal auseinandergelaufen, beim zweiten Mal durch
   # ein fremdes Deckblatt (1484), das sauber gearbeitet hat und diese Card gar
@@ -3247,12 +3258,37 @@ SMOKE_TESTS=(
   # Zahl schuetzen sollte. Gegenprobe: Abschnitt 8m entfernt -> 228 statt 245, der
   # Boden macht daraus 1 rot mit dem Grund im Klartext.
   #
+  # GEZAEHLT WIRD, WAS DER LAUF ERREICHT HAT — `pass + fail`, nicht `pass`
+  # (1414cp). Mit `pass` senkte JEDE echte rote Zeile den Zaehler, der Boden
+  # feuerte mit, und seine Meldung sagte dem Suchenden, jemand habe Pruefzeilen
+  # ENTFERNT: eine falsche Diagnose genau in dem Moment, in dem einer einen
+  # echten Fund debuggt. Gemessen, beide Richtungen: der Mutant des Testers
+  # ergab mit `pass` 242 ok / 4 fail, mit `pass + fail` 242 ok / 3 fail; und
+  # Abschnitt (C) entfernt schlaegt der Boden unveraendert an (245 ok, 1 fail).
+  # Der Boden schuetzt, was bis zu seiner Zahl reicht: wer einen Abschnitt
+  # hinzufuegt und ihn geschuetzt haben will, hebt ihn mit an — ein fremdes
+  # Deckblatt muss nichts tun.
+  #
   # Gegenproben vor dem Eintragen, jede einzeln gemessen:
   #   ZUM VERSAND (1414ci), alle vier neu: der Mutant des Testers
   #   (`angekuendigt = true;`) -> 3 rot, VORHER 0; Haken bedingungslos -> 5;
-  #   `settleGroupFanout` meldet immer Erfolg -> 3; Parken-Ergebnis ungelesen
-  #   -> 2; Umbenennung vom Ergebnis der Einladung entkoppelt -> 3 (damit haengt
+  #   `settleGroupFanout` meldet immer Erfolg -> 5 (war 3 vor Stueck C: dort
+  #   laeuft die ECHTE Funktion, also beisst dieser Mutant jetzt auch dort);
+  #   Parken-Ergebnis ungelesen -> 2; Umbenennung vom Ergebnis entkoppelt -> 3 (damit haengt
   #   auch die P14-Kopplung am Verhalten, nicht mehr nur am Reihenfolge-Anker).
+  #   ZUR NAHT (1414cp), alle vier neu: toter Code vor der verankerten Zeile
+  #   (`return true;` im Mantel) -> 3 rot, VORHER 0; gefilterte Liste an
+  #   `settleGroupFanout` -> 2; Weck-Rueckruf verschluckt -> 1; Paar-Leitungen
+  #   nicht verbunden -> 1; `settleGroupFanout` gar nicht mehr aufgerufen
+  #   (Versand meldet immer Erfolg) -> 4, dokumentiert war 1. Und der Schnitt
+  #   selbst: `dispatchGroupEvent` umbenannt -> `BUEHNE STEHT NICHT`, Ausgang 1
+  #   (laut statt still gruen).
+  #   ACHTUNG BEIM ERWEITERN: die Buehnen-Zeile von (C) fragt nur, ob der
+  #   Schnitt den richtigen Mantel erwischt hat (`sendGroupEvent`), NICHT ob er
+  #   `settleGroupFanout` noch aufruft. Anfangs fragte sie beides — dann brach
+  #   der Lauf beim Mutanten oben mit „der Schnitt ging nicht" ab: laut, aber
+  #   mit der falschen Diagnose. Eine Buehnen-Zeile prueft den Aufbau, nie das
+  #   Gemessene; sonst verkleidet sie einen Befund als Werkzeug-Fehler.
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich
