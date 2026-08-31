@@ -78,9 +78,22 @@ done
 # Ebenfalls nicht: eine Wartezeit wie `PORT_TIMEOUT_MS = 60000` — hinter `PORT`
 # muesste dafuer direkt `=`/`:` stehen (oder ein einzelnes Zeichen davor), dort
 # steht aber `_TIMEOUT_MS`; sonst gaebe die 60000 ein falsches Rot.
-# GEMESSEN beim Umbau: das engere Muster findet auf dem Stand VOR 1269 exakt
-# dieselben 98 Fundstellen wie das alte, Datei und Zeile verglichen, kein
-# Unterschied — es ist enger gegen Woerter, aber nicht blinder gegen Ports.
+# GEMESSEN beim Umbau, auf dem letzten Stand vor der Umstellung (5698f5ff),
+# Datei und Zeile verglichen — enger gegen Woerter, aber nicht blinder gegen
+# Ports, und das in ZWEI Zuschnitten:
+#   * signaling-server/ + daemon/, nur Zahlen ab 1024 (also das, worauf die
+#     Wachen wirklich anspringen): altes und neues Muster finden dieselben
+#     98 Stellen, kein Unterschied.
+#   * signaling-server/ + daemon/ + tests/ und OHNE die 1024er-Grenze — der
+#     schaerfste Zuschnitt, weil dort auch die Silben-Treffer mitzaehlen:
+#     106 gegen 105 Stellen. Die EINE Differenz ist tests/gdpr-export.smoke.mjs
+#     Zeile 215, also genau der Fehlalarm oben. Dazugekommen ist nichts.
+#
+# Eine Zahl ohne ihren Zuschnitt ist missverstaendlich, und das ist hier
+# passiert: derselbe Vergleich ergibt 99 (nur signaling-server/) oder 100 (mit
+# daemon/), wenn man die Schalter-Nullen mitzaehlt. Der Platz an Deckblatt 1414
+# kam so auf andere Zahlen als ich; nachgerechnet stimmten beide Seiten, sie
+# massen nur Verschiedenes. Darum steht der Zuschnitt hier jedes Mal dabei.
 #
 # `*smoke.mjs` statt `*.smoke.mjs`, weil der Haupt-Smoke des Daemons schlicht
 # `smoke.mjs` heisst und sonst genau der Datei entginge, deren Port (33919) im
