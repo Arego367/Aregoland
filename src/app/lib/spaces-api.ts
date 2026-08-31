@@ -1410,7 +1410,12 @@ export interface SpaceSyncPayload {
   // rsvp), siehe `mergeSpacePosts` in `spaces-domain.ts`.
   posts?: import('./spaces-domain').SpacePost[];
   tags: string[];
-  visibility: string;
+  // 1274: OPTIONAL, seit ein Nicht-Mitglied das Feld gar nicht mehr bekommt
+  // (`guestSyncPayload` in spaces-domain.ts). Ein privates Haus, das einem
+  // Fremden sagt „ich bin privat", hat schon zu viel gesagt. Fehlend heißt für
+  // den Empfänger „keine Aussage" — er behält seinen lokalen Wert, und kennt er
+  // das Haus noch nicht, gilt `private` (fail-closed).
+  visibility?: string;
   // Aufgabe 1195b: `parentRoomId` optional — verschachtelte Raum-Hierarchie.
   // null/undef = direkt unterm Haus, sonst ID eines Geschwister-Raums im
   // selben Space (kein Cross-Space-Parent).

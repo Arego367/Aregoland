@@ -76,7 +76,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, guestSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
@@ -1905,7 +1905,20 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
               };
-              sendSpaceSync(msg.requester_id, payload).catch(() => {});
+              // 1274: DERSELBE Maßstab wie in `buildSyncPayload` — und zwar
+              // durch DIESELBE Funktion, nicht durch eine zweite Liste. Dieser
+              // Antwort-Pfad ist von Hand nachgebaut und driftet seit jeher vom
+              // Original weg (ihm fehlen paidUntil/payStatus, roleDelegations,
+              // founderTransfer, joinIdentityRequirement); eine hier abgeschriebene
+              // Positivliste wäre die nächste Stelle, die beim nächsten Feld
+              // vergessen wird. Ein Fremder bekommt also auch hier nur das
+              // Schaufenster — vorher gingen von hier Name, Beschreibung, Vorlage,
+              // Farbe, Gründer-Kennung, Schlagworte, `visibility` (auch `private`)
+              // und das Aussehen an jeden hinaus, der die Haus-Kennung kannte.
+              const forRequester = isSpaceMemberDevice((space.members ?? []) as any[], msg.requester_id)
+                ? payload
+                : guestSyncPayload(payload);
+              sendSpaceSync(msg.requester_id, forRequester).catch(() => {});
             }
           } catch { /* ignore */ }
           return;
@@ -2489,7 +2502,17 @@ export function useInboxListener(args: InboxListenerArgs) {
                 return { alIdGrant: local?.alIdGrant };
               })(),
               tags: msg.tags ?? [],
-              visibility: msg.visibility ?? 'private',
+              // 1274: FEHLT das Feld, ist das KEINE Aussage — der lokale Wert
+              // bleibt. Seit ein Nicht-Mitglied `visibility` gar nicht mehr
+              // bekommt (`guestSyncPayload`), kann eine solche Antwort auch bei
+              // einem echten Mitglied ankommen: nämlich von einem Peer, dessen
+              // Roster mich noch nicht kennt, der aber schon eine höhere Version
+              // trägt und darum am LWW-Gate vorbeikommt. Mit dem alten
+              // `?? 'private'` hätte genau das ein öffentliches Haus auf dem
+              // Gerät seines Gründers still auf privat gestellt und den
+              // Verzeichnis-Heartbeat abgewürgt. Kennt dieses Gerät das Haus
+              // noch gar nicht, bleibt `private` die sichere Antwort.
+              visibility: msg.visibility ?? existing[idx]?.visibility ?? 'private',
               // 1151: FSK-Stufe aus dem Empfangs-Gate (oben) — dieselben zwei
               // Guards wie bei Matrix und Kennung. (a) Das Ergebnis gilt nur,
               // wenn am Ende auch der Gründer gespeichert wird, gegen den es
@@ -2602,19 +2625,31 @@ export function useInboxListener(args: InboxListenerArgs) {
               replaceCustomEmojis(msg.space_id, sanitizeCustomEmojis(msg.customEmojis, msg.space_id));
             }
             // Aufgabe 1177: Aufgaben-Vorlagen komplett ersetzen (LWW über versionMeta).
+            //
+            // 1274 — ANWESENHEIT IST DIE AUSSAGE, nicht der Inhalt. Bis hierher
+            // hieß ein FEHLENDES Feld dasselbe wie ein leeres: alles löschen.
+            // Seit ein Nicht-Mitglied diese vier Listen gar nicht mehr bekommt
+            // (`guestSyncPayload`), ist das ein Datenverlust-Hebel: ein Peer,
+            // dessen Roster mich noch nicht kennt, der aber schon eine höhere
+            // Version trägt, kommt am LWW-Gate vorbei und räumt mir Vorlagen,
+            // Stundenplan, Ferien und Kind-Zeiten ab. Jetzt gilt: Feld da (auch
+            // leer) = „so sieht es aus", ersetzen; Feld weg = „keine Aussage",
+            // lokalen Stand stehen lassen. Ein Mitglied, das wirklich leert,
+            // schickt weiterhin `[]` — beide Payload-Bauer senden diese Felder
+            // immer als Array —, das Leeren funktioniert also unverändert.
+            // Dieselbe Feld-Anwesenheits-Semantik wie bei `removedMembers`.
             if (Array.isArray(msg.taskTemplates)) {
               replaceTaskTemplates(msg.space_id, msg.taskTemplates as any[]);
-            } else {
-              replaceTaskTemplates(msg.space_id, []);
             }
             // Aufgabe 214b: Stundenplan-Einträge komplett ersetzen (LWW über
             // versionMeta). Neu auf 'entfällt'/'Vertretung' gewechselte Stunden
             // lösen hier — auf dem EMPFÄNGER-Gerät — die Benachrichtigung aus
             // (Befund 3: vorher feuerte sie nur beim Ersteller selbst).
-            {
+            // 1274: nur wenn das Feld da ist — Begründung bei den Vorlagen oben.
+            if (Array.isArray((msg as any).timetableEntries)) {
               const disrupted = replaceTimetableForSpace(
                 msg.space_id,
-                Array.isArray((msg as any).timetableEntries) ? (msg as any).timetableEntries : [],
+                (msg as any).timetableEntries,
               );
               for (const e of disrupted) {
                 notifyCancellation({
@@ -2630,14 +2665,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Aufgabe 218c: Ferien/Schließtage + Kind-Konfigs (6.43/6.44/6.45)
             // komplett ersetzen (LWW über versionMeta) — sonst bleiben sie bei
             // Eltern/Kindern unsichtbar.
-            replaceHolidaysForSpace(
-              msg.space_id,
-              Array.isArray((msg as any).schoolHolidays) ? (msg as any).schoolHolidays : [],
-            );
-            replaceConfigsForSpace(
-              msg.space_id,
-              Array.isArray((msg as any).childScheduleConfigs) ? (msg as any).childScheduleConfigs : [],
-            );
+            // 1274: beide nur bei anwesendem Feld — Begründung bei den Vorlagen
+            // oben. Die Kind-Konfigs sind der Grund, warum dieser Befund vom
+            // Datenschutz zum Kinderschutz reicht: darin stehen Bus-Ankunft und
+            // OGS-Zeiten eines bestimmten Kindes.
+            if (Array.isArray((msg as any).schoolHolidays)) {
+              replaceHolidaysForSpace(msg.space_id, (msg as any).schoolHolidays);
+            }
+            if (Array.isArray((msg as any).childScheduleConfigs)) {
+              replaceConfigsForSpace(msg.space_id, (msg as any).childScheduleConfigs);
+            }
             // Aufgabe 1173a: Erbfolge-Detection (Founder-Wechsel-Notice idempotent pro Space+founderId).
             try {
               const oldFounderId: string | undefined = existing[idx]?.founderId;

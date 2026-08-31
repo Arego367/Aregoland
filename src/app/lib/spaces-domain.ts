@@ -1608,6 +1608,108 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
   return merged;
 }
 
+/**
+ * 1274 — DIE POSITIVLISTE: was ein NICHT-MITGLIED aus dem Hausstand bekommen darf.
+ *
+ * Die Empfänger-Filter darüber (`filterMembersForRecipient`,
+ * `filterPostsForRecipient`, `filterChannelsForRecipient`,
+ * `filterRoomsForRecipient`, `filterReportsForRecipient`) beantworten je EINE
+ * Frage: wer darf DIESE Liste sehen. Alles, wofür es keinen solchen Filter gab,
+ * fuhr bis hierher ungeprüft mit — der Stundenplan samt Klarnamen der Lehrkraft,
+ * die Kind-Konfigs mit OGS-Zeiten und Bus-Ankunft, die Ferien, die ganze
+ * Erbfolge, die Rechte-Matrix, die Zahlungslage. Wer eine Haus-Kennung erriet
+ * oder noch kannte, bekam das auf Anfrage zugestellt, versiegelt an ihn selbst —
+ * er konnte es also lesen. Beim Stundenplan und den Kind-Zeiten hört das beim
+ * Datenschutz auf und fängt beim Kinderschutz an (R1/R2): dort steht, wann ein
+ * bestimmtes Kind am Bus steht.
+ *
+ * WARUM POSITIVLISTE UND KEINE SPERRLISTE. Eine Sperrliste schützt nur die
+ * Felder, an die jemand beim Schreiben gedacht hat. Das nächste Feld im Payload
+ * — und es kommt eines — wäre wieder offen, und zwar leise: genau so ist dieser
+ * Befund entstanden. Hier ist es umgekehrt. Was nicht in dieser Liste steht,
+ * geht an einen Fremden NICHT hinaus, auch wenn es erst morgen erfunden wird.
+ * Wer ein neues Feld für Gäste freigeben will, trägt es hier ein und begründet
+ * es an dieser Stelle.
+ *
+ * WAS DRIN STEHT UND WARUM: das Schaufenster, das ein Haus ohnehin nach außen
+ * zeigt. Im Kern genau die Felder, die der Server für ein gelistetes Haus im
+ * Verzeichnis veröffentlicht (`public_spaces`: Name, Beschreibung, Schlagworte,
+ * Gründer, FSK, Beitritts-Anforderung), dazu das Aussehen und die Inhalte, die
+ * die Filter oben schon auf Gast-Niveau gekürzt haben (öffentliche
+ * Kanäle/Beiträge/Räume; Roster, Grabsteine und Meldungen kommen dort als leere
+ * Liste heraus und bleiben es).
+ *
+ * DER LEGITIME GAST-SYNC LÄUFT WEITER, und er ist der Grund, warum hier nicht
+ * einfach geschwiegen wird: Wer über Einladung oder Kurzcode beitritt, legt sein
+ * Haus LOKAL an, ohne dass ein anderes Mitglied davon erfährt. Für jeden
+ * Antwortenden ist so ein Gerät ein Nicht-Mitglied — bekäme es nichts, säße es
+ * vor einem leeren Haus.
+ *
+ * WAS BEWUSST DRIN BLEIBT, obwohl „Nachweis" draufsteht: `fskGrant` und
+ * `alIdGrant`. Beide tragen nur öffentliches Schlüssel-Material, den Wert und
+ * die Unterschrift des Gründers — keine Person. Ohne `fskGrant` bliebe ein
+ * frisch über Einladung beigetretenes Gerät auf der strengsten Stufe 18 stehen
+ * und zeigte für ein freigegebenes Kinder-Haus die falsche; ohne `alIdGrant`
+ * sähe es die Haus-Kennung nie und könnte das Haus nicht benennen.
+ *
+ * WAS BEWUSST FEHLT, obwohl es harmlos aussieht: `visibility`. Ein privates
+ * Haus, das einem Fremden sagt „ich bin privat", hat schon zu viel gesagt.
+ *
+ * Die Typ-Angabe `keyof SpaceSyncPayload` ist Absicht und keine Zierde: ein
+ * Vertipper in der Liste wäre sonst ein stilles Loch (der Name träfe kein Feld,
+ * das Feld ginge trotzdem nicht hinaus — oder umgekehrt). So ist er ein
+ * Übersetzungsfehler. Nachgemessen: `joinIdentityRequirment` -> TS2820.
+ */
+const GUEST_SYNC_FIELDS: readonly (keyof SpaceSyncPayload)[] = [
+  "space_id",
+  // Schaufenster — steht für ein gelistetes Haus ohnehin im Verzeichnis.
+  "name", "description", "template", "color", "founderId", "tags",
+  "appearance", "spaceImages",
+  // Schon auf Gast-Niveau gefiltert (Roster/Grabsteine/Meldungen: leer).
+  "members", "removedMembers", "channels", "posts", "rooms", "reports",
+  // Welche Teile das Haus überhaupt hat, und ob auf Öffentliches reagiert werden
+  // darf — sonst zeigte das Gast-Gerät Teile, die es nicht gibt, und eine
+  // eingeschaltete Beschränkung fiele beim Fehlen auf „erlaubt" zurück.
+  "features", "restrictReactions",
+  // Altersfreigabe: ohne sie bleibt der Gast auf der strengsten Stufe stehen.
+  "fsk", "fskLevels", "fskGrant",
+  // Die öffentliche Kennung des Hauses (nur mit Unterschrift lesbar).
+  "alIdGrant",
+  // Was der Gründer für den Beitritt verlangt — diese Angabe ist für den
+  // Anfragenden gemacht, VOR dem Beitritt.
+  "joinIdentityRequirement",
+];
+
+/**
+ * 1274: Den fertigen Payload auf die Gast-Positivliste eindampfen.
+ *
+ * Bewusst NACH dem Bauen und nicht als zweiter Bauplan: es gibt genau EINE
+ * Stelle, die den Hausstand zusammenstellt, und diese Funktion nimmt wieder weg.
+ * Ein zweiter Bauplan wäre die nächste Stelle, die beim Hinzufügen eines Feldes
+ * vergessen wird — davon hat dieser Weg schon eine (der handgebaute Antwort-Pfad
+ * in `use-inbox-listener.ts`, der genau deshalb ebenfalls hier durchläuft).
+ */
+export function guestSyncPayload(full: SpaceSyncPayload): SpaceSyncPayload {
+  const src = full as unknown as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of GUEST_SYNC_FIELDS) {
+    if (src[key] !== undefined) out[key] = src[key];
+  }
+  // `customRoles` ist Pflichtfeld der Wire-Form, die Rollen-Struktur des Hauses
+  // aber nichts für einen Fremden. Leer heißt hier „keine Aussage": ohne den
+  // signierten `roleMatrix`-Nachweis — der nicht mitgeht — behält der Empfänger
+  // ohnehin seine lokale Matrix (`resolveIncomingRoleMatrix`, fail-closed).
+  // Dieselbe Semantik wie beim leeren Roster.
+  out.customRoles = [];
+  // Die Versions-Meta MUSS mit: ohne sie überspringt der Empfänger die
+  // LWW-Prüfung und ein alter Stand überschreibt bedingungslos einen frischeren
+  // (200b). Der NAME des letzten Änderers gehört aber zum Roster und nicht in
+  // eine Fremd-Antwort — für die Reihenfolge zählt er nicht (`resolveConflict`
+  // liest nur version/role/at), also fährt er leer mit.
+  if (full.versionMeta) out.versionMeta = { ...full.versionMeta, lastChangedBy: "" };
+  return out as unknown as SpaceSyncPayload;
+}
+
 export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
   // 814: Bild-Bytes reisen NICHT mehr inline im Sync. Ein Bild-Icon liegt
   // AES-GCM-verschlüsselt im Objekt-Speicher, der Sync trägt nur die Ref
@@ -1628,7 +1730,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
     ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
     : undefined;
-  return {
+  const full: SpaceSyncPayload = {
     space_id: space.id,
     name: space.name,
     description: space.description,
@@ -1794,6 +1896,13 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).
     versionMeta: SpaceVersionStore.get(space.id),
   };
+  // 1274: DIE EINE STELLE, an der entschieden wird, was dieses Gerät über ein
+  // Haus verlässt. Mitglied — auch ein Geschwister-Gerät, `isSpaceMemberDevice`
+  // — bekommt alles wie bisher; jeder andere die Gast-Positivliste. Ohne
+  // `recipientId` gibt es überhaupt keinen Nachweis von Mitgliedschaft, also
+  // gilt der Fremd-Fall: fail-closed, derselbe Maßstab wie in
+  // `filterMembersForRecipient`.
+  return isSpaceMemberDevice(space.members, recipientId) ? full : guestSyncPayload(full);
 }
 
 /**

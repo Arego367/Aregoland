@@ -6089,10 +6089,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
         // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
         // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
-        // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger:
-        // Inhalte nach Rolle, den Klarnamen-Roster nur an Mitglieder
-        // (filterMembersForRecipient) — ein fremder requesterId mit bekannter
-        // Raum-ID bekommt keine Mitgliederliste.
+        // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger.
+        //
+        // 1274 — DIESER KOMMENTAR HAT HIER JAHRELANG DAS GEGENTEIL BEGRÜNDET.
+        // Er sagte, `buildSyncPayload` filtere pro Empfänger, ein fremder
+        // `requesterId` bekomme deshalb nichts — und weil das dastand, hat
+        // niemand nachgesehen. Wahr war es nur für die Listen, die einen Filter
+        // hatten (Roster, Beiträge, Kanäle, Räume, Meldungen). Alles daneben fuhr
+        // ungefiltert mit: der Stundenplan samt Klarnamen der Lehrkraft, die
+        // Kind-Konfigs mit OGS-Zeiten und Bus-Ankunft, Ferien, die ganze
+        // Erbfolge, Rechte-Matrix und Zahlungslage. Wer die Haus-Kennung erriet
+        // oder noch kannte, bekam das hier zugestellt — versiegelt an ihn selbst,
+        // also lesbar.
+        //
+        // Was jetzt gilt: `buildSyncPayload` entscheidet an EINER Stelle, ob der
+        // Empfänger Mitglied ist (auch als Geschwister-Gerät), und dampft die
+        // Antwort sonst auf die Gast-Positivliste ein (`guestSyncPayload`). Der
+        // `requesterId` von der Leitung darf also unverändert ungeprüft
+        // hereinkommen — er entscheidet nur, WAS gebaut wird, nicht mehr, WIEVIEL
+        // hinausgeht. Wer hier ein Feld vermisst: es steht in der Positivliste in
+        // spaces-domain.ts, samt Begründung, was drin ist und was nicht.
         if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {

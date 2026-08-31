@@ -1918,6 +1918,32 @@ SMOKE_TESTS=(
   tests/no-uncopyable-claims.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # HAUSSTAND AN FREMDE (1274) — die zweite Haelfte davon. Der Test darueber
+  #        deckt den ROSTER ab; alles daneben fuhr ungeprueft mit, weil es keinen
+  #        eigenen Filter hatte: der Stundenplan samt Klarnamen der Lehrkraft,
+  #        die Kind-Konfigs mit OGS-Zeiten und BUS-ANKUNFT, Ferien, die ganze
+  #        Erbfolge, Rechte-Matrix, Vollmachten, Zahlungslage — und `visibility`,
+  #        also die Auskunft "ich bin privat". Wer eine Haus-Kennung erriet oder
+  #        noch kannte, bekam das auf Anfrage zugestellt, versiegelt an ihn
+  #        selbst. Damit reicht der Befund vom Datenschutz in den Kinderschutz.
+  #        Der Schutz ist eine POSITIVLISTE (`GUEST_SYNC_FIELDS`): was nicht
+  #        drinsteht, geht nicht hinaus, auch wenn es erst morgen erfunden wird.
+  #        Genau diese Eigenschaft bricht leise — es genuegt, ein Feld in die
+  #        Liste zu schreiben statt es zu begruenden, und die Antwort sieht beim
+  #        Empfaenger danach aus wie vorher. Der Test misst BEIDE Richtungen:
+  #        auch dass ein Mitglied und sein Zweitgeraet weiter ALLES bekommen (ein
+  #        zu schmaler Sync verliert echte Daten und ist der teurere Fehler).
+  #        Gegenprobe vor dem Eintragen (gemessen, jede Mutante danach
+  #        zurueckgedreht): Filter aus `buildSyncPayload` ausgebaut -> 48 rot;
+  #        Mitglieder bekommen auch nur die Gast-Sicht -> 12 rot; Stundenplan und
+  #        Kind-Konfigs in die Positivliste geschmuggelt -> 12 rot;
+  #        Mitglieds-Frage auf rohen ID-Vergleich (Geschwister-Geraet faellt
+  #        raus) -> 3 rot; Inbox-Responder wieder ungefiltert -> 2 rot;
+  #        visibility-Guard beim Empfang zurueckgedreht -> 1 rot; else-Leeren der
+  #        Aufgaben-Vorlagen zurueck -> 1 rot; Stundenplan-Ersetzung wieder
+  #        bedingungslos -> 1 rot. Gegen den heilen Stand 11 Laeufe, 0-mal rot
+  #        (102 Pruefungen, ~3,6 s). Ohne Browser, deterministisch.
+  tests/space-sync-stranger.smoke.mjs
   # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
   # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und
   # Kanal-ACL auf alle Geraete derselben Person auf. Zwei Bruch-Arten, beide
