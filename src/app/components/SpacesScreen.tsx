@@ -18,6 +18,7 @@ import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, type FskLevel } from "@/app/auth/fsk";
+import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
@@ -7216,10 +7217,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     label: t('spaces.sortMenu'),
                     icon: ArrowUpDown,
                     submenu: ([
-                      { id: "activity" as const, label: "Aktivität" },
-                      { id: "name" as const, label: "Name A–Z" },
-                      { id: "tags" as const, label: "Tags" },
-                      { id: "joined" as const, label: "Zuletzt beigetreten" },
+                      { id: "activity" as const, label: t('spaces.sortModeActivity') },
+                      { id: "name" as const, label: t('spaces.sortModeName') },
+                      { id: "tags" as const, label: t('spaces.sortModeTags') },
+                      { id: "joined" as const, label: t('spaces.sortModeJoined') },
                     ]).map(opt => ({
                       id: `sort-${opt.id}`,
                       label: opt.label,
@@ -7505,32 +7506,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               value={discoverSearch}
               onChange={setDiscoverSearch}
               ariaLabel={t('spaces.searchPlaceholder')}
-              placeholder="Haus suchen…"
+              placeholder={t('spaces.searchPlaceholder')}
               size="sm"
             />
 
             {/* Filter-Leiste */}
             <div className="flex gap-2 flex-wrap">
-              {/* Sprache */}
+              {/* Sprache. Die Namen der Sprachen kommen NICHT aus den
+                  Sprachdateien: „Deutsch" heißt in jeder Oberfläche „Deutsch"
+                  — ein Endonym wird nicht übersetzt, sonst suchte man in der
+                  litauischen App nach „Vokiečių" und im Haus stünde „de".
+                  Quelle ist die app-weite Liste (`lib/languages.ts`), nicht
+                  eine zweite von Hand gepflegte: die Sprache eines Hauses ist
+                  die App-Sprache seines Gründers und kann jede der 27 sein.
+                  Eine kürzere Liste hier hieße, dass ein maltesisches Haus über
+                  den Filter nie zu finden ist. */}
               <SelectField
                 value={discoverLang}
                 onChange={setDiscoverLang}
-                ariaLabel="Sprache"
+                ariaLabel={t('spaces.discoverLangAria')}
                 size="sm"
                 className="w-auto"
                 options={[
-                  { value: "", label: "Alle Sprachen" },
-                  { value: "de", label: "Deutsch" },
-                  { value: "en", label: "English" },
-                  { value: "lt", label: "Lietuvių" },
-                  { value: "fr", label: "Français" },
-                  { value: "es", label: "Español" },
-                  { value: "it", label: "Italiano" },
-                  { value: "pl", label: "Polski" },
-                  { value: "nl", label: "Nederlands" },
-                  { value: "pt", label: "Português" },
-                  { value: "ru", label: "Русский" },
-                  { value: "uk", label: "Українська" },
+                  { value: "", label: t('spaces.discoverLangAll') },
+                  ...LANGUAGES.map(l => ({ value: l.code, label: l.name })),
                 ]}
               />
 
@@ -7538,14 +7537,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <SelectField<typeof discoverSort>
                 value={discoverSort}
                 onChange={setDiscoverSort}
-                ariaLabel="Sortierung"
+                ariaLabel={t('spaces.sortMenu')}
                 size="sm"
                 className="w-auto"
                 options={[
-                  { value: "name", label: "A–Z" },
-                  { value: "mitglieder", label: "Mitglieder" },
-                  { value: "neueste", label: "Neueste" },
-                  { value: "aktivitaet", label: "Aktivität" },
+                  { value: "name", label: t('spaces.discoverSortName') },
+                  { value: "mitglieder", label: t('spaces.discoverSortMembers') },
+                  { value: "neueste", label: t('spaces.discoverSortNewest') },
+                  { value: "aktivitaet", label: t('spaces.discoverSortActivity') },
                 ]}
               />
 
@@ -7553,11 +7552,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <SelectField
                 value={discoverTag ?? ""}
                 onChange={v => setDiscoverTag(v || null)}
-                ariaLabel="Schlagwort"
+                ariaLabel={t('spaces.discoverTagAria')}
                 size="sm"
                 className="w-auto"
                 options={[
-                  { value: "", label: "Alle Tags" },
+                  { value: "", label: t('spaces.discoverTagAll') },
                   ...discoverTags.map(tag => ({ value: tag, label: tag })),
                 ]}
               />
@@ -7568,12 +7567,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <SelectField<FskLevel>
                 value={discoverFsk}
                 onChange={v => { discoverFskChosen.current = true; setDiscoverFsk(v); }}
-                ariaLabel="Alters-Filter (FSK)"
+                ariaLabel={t('spaces.discoverFskFilterAria')}
                 size="sm"
                 className="w-auto"
                 options={([0, 6, 12, 16, 18] as FskLevel[])
                   .filter(l => l <= accountFsk)
-                  .map(l => ({ value: l, label: `bis FSK ${l}` }))}
+                  // Die Stufe ist ein Platzhalter IM Schlüssel, kein
+                  // angehängtes Stück: „bis FSK 12" stellt nicht jede Sprache
+                  // in dieser Reihenfolge zusammen, und eine Zeichenkette, die
+                  // hier zusammengeklebt wird, kann keine Übersetzung mehr
+                  // umstellen.
+                  .map(l => ({ value: l, label: t('spaces.discoverFskUpTo', { level: l }) }))}
               />
             </div>
 
