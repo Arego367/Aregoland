@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 // ── Zwei Welten in einem Prozess: Annas Tablet und Bens Gerät ────────────────
 // Jede hat ihren eigenen Speicher; `useWorld` schaltet um. Ohne die Trennung
 // läge Annas Konto-Schlüssel bei Ben, und der Beleg wäre gar nicht nötig.
-const worlds = { annaTablet: new Map(), ben: new Map(), caro: new Map(), mallory: new Map() };
+const worlds = { annaTablet: new Map(), ben: new Map(), caro: new Map(), mallory: new Map(), dora: new Map(), annaLaptop: new Map() };
 let cur = worlds.annaTablet;
 const useWorld = (name) => { cur = worlds[name]; };
 
@@ -48,7 +48,10 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
   await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { saveGroupMembers, loadGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
-const { isSenderAccountBound, isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
+const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
+  await import("../src/app/lib/task-invitations.ts");
+const rosterShare = await import("../src/app/lib/device-roster-share.ts");
+const contactsStore = await import("../src/app/auth/contacts.ts");
 const { isProvenKinship, clearProvenKinship } = await import("../src/app/lib/person-identity.ts");
 const {
   buildGroupActorProof, groupPacketJson, absorbGroupActorProof,
@@ -268,8 +271,8 @@ console.log("\n── 1c. group_announce: Bootstrap nur gegen Beleg ────
 // Bens Ankündigung einer Gruppe der ALTEN Sorte, in der er ANNA als Gründerin
 // ausgibt — sein Spiegel bei Caro ist beim Bootstrap leer, die Liste im Paket
 // ist die einzige Rechte-Basis.
-const announced = [{ deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" }];
-const senderIsOwner = (sender, matches) => announced.some(
+const announcedOld = [{ deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" }];
+const senderIsOwner = (sender, matches) => announcedOld.some(
   (m) => m.role === "owner" && (m.deviceId === sender || matches(m.deviceId, sender)),
 );
 ok(
@@ -292,6 +295,153 @@ await absorbGroupActorProof(announcePacket, annaTablet.deviceId);
 ok(
   senderIsOwner(annaTablet.deviceId, isSenderAccountProven) === true,
   "Annas Zweitgerät MIT Beleg trägt sie ein — dafür ist die Lockerung da",
+);
+clearProvenKinship();
+
+// ── 1d. Derselbe Bootstrap über Hebel 693 (1477x) ───────────────────────────
+// 1c misst den Weg über die KONTAKT-LISTE, und der ist zu. Der Tester hat einen
+// zweiten gefunden, und über den ging der Angriff wieder: `isSenderAccountProven`
+// fragt den Personen-Index, nur im engeren Modus — und darin steckt weiter der
+// Konto-Schlüssel-Hebel 693. Der ist entgegen seiner eigenen Beschreibung sehr
+// wohl behauptbar: die Unterschrift unter einer geteilten Geräte-Liste deckt
+// deren INHALT (`canonicalRoster`), nicht ihren ABSENDER. Mallory reicht Annas
+// ECHTE, unveränderte Liste über IHRE Leitung weiter, bekommt Annas
+// Konto-Schlüssel an sich gebunden — und ist danach im Index Anna.
+//
+// DAS IST DIE LEHRE DIESES ABSCHNITTS: der Trennstrich läuft nicht zwischen
+// `…AccountBound` und `…AccountProven`, sondern zwischen INDEX (in jedem Modus)
+// und BELEG AN DER LEITUNG. Eine Zeile, die von geräte-exakt AUFGEMACHT wird,
+// darf darum nur auf `isSenderProvenByActorProof` stehen.
+//
+// Gemessen über die ECHTEN Wege (`buildMyDeviceRosterMessage` →
+// `handleIncomingDeviceRoster`), nicht über einen von Hand gesetzten Eintrag.
+console.log("\n── 1d. Hebel 693: weitergereichte echte Liste (1477x) ───────");
+
+// Annas echte geteilte Liste, mit ihrer echten Konto-Unterschrift.
+useWorld("annaTablet");
+const annasEchteListe = await rosterShare.buildMyDeviceRosterMessage();
+ok(!!annasEchteListe?.accountSignature, "Gegenprobe: Annas Liste trägt ihre echte Konto-Unterschrift");
+
+// Doras Lage: sie kennt Anna als Kontakt (Konto-Schlüssel gebunden) und hat
+// Mallory frisch hinzugefügt — für Mallory ist noch nichts gebunden.
+useWorld("dora");
+const dora = await makeDevice("Dora");
+installIdentity(worlds.dora, dora, await makeAccountKey());
+clearProvenKinship();
+worlds.dora.set("aregoland_contacts", JSON.stringify([
+  { deviceId: annaHandy.deviceId, name: "Anna", accountKeyJwk: annaAccount.publicKeyJwk },
+  { deviceId: mallory.deviceId, name: "Mallory" },
+]));
+saveGroupMembers(GROUP, members);
+
+// Die geprüfte Zeile, Ausdruck für Ausdruck wie im Handler.
+const bootstrapOwner = (sender, matches) => announcedOld.some(
+  (m) => m.role === "owner" && (m.deviceId === sender || matches(m.deviceId, sender)),
+);
+ok(bootstrapOwner(mallory.deviceId, isSenderProvenByActorProof) === false,
+  "Aufbau: Mallory ist (noch) nicht die Gründerin");
+
+// Der Angriff — Mallory ändert kein Byte, sie reicht nur weiter.
+const angenommen = await rosterShare.handleIncomingDeviceRoster(mallory.deviceId, annasEchteListe);
+const gebunden = contactsStore.loadContacts().find((c) => c.deviceId === mallory.deviceId)?.accountKeyJwk;
+console.log(`      · handleIncomingDeviceRoster(mallory, Annas Liste) → ${angenommen}`);
+ok(
+  JSON.stringify(gebunden) === JSON.stringify(annaAccount.publicKeyJwk),
+  "Aufbau: das Weiterreichen bindet ANNAS Konto-Schlüssel an Mallory (der Hebel steht)",
+);
+
+// Die Tatsache, auf der die korrigierte Beschreibung fußt. Wird sie eines Tages
+// falsch, ist 693 in 1500 geschlossen — dann gehört der Satz an drei Stellen
+// nachgezogen (person-identity, task-invitations, Card 11.38). Darum steht sie
+// hier als PRÜFUNG und nicht als Kommentar.
+ok(
+  isSenderAccountProven(annaHandy.deviceId, mallory.deviceId) === true,
+  "Hebel 693 ist behauptbar: der Beweis-Modus hält Mallory für Anna (Wurzel bei 1500)",
+);
+ok(
+  bootstrapOwner(mallory.deviceId, isSenderAccountProven) === true,
+  "Gegenprobe: über den INDEX wäre Mallory die Gründerin — der Angriff aus 1477x",
+);
+
+// Und der Riegel.
+ok(
+  isSenderProvenByActorProof(annaHandy.deviceId, mallory.deviceId) === false,
+  "über den BELEG nicht: kein Index, also kein Hebel 693",
+);
+ok(
+  bootstrapOwner(mallory.deviceId, isSenderProvenByActorProof) === false,
+  "Mallory trägt sich NICHT als Gründerin ein — der Phantom-Bootstrap bleibt zu",
+);
+
+// Der Riegel darf die Zeile nicht einfach tot machen — beide Fälle, für die sie da ist:
+ok(
+  bootstrapOwner(annaHandy.deviceId, isSenderProvenByActorProof) === true,
+  "Gegenprobe: Anna selbst ist die Gründerin (geräte-exaktes Bein)",
+);
+useWorld("annaTablet");
+const announcePacket693 = await groupPacketJson({ _t: "group_announce", groupId: GROUP }, GROUP);
+useWorld("dora");
+await absorbGroupActorProof(announcePacket693, annaTablet.deviceId);
+ok(
+  bootstrapOwner(annaTablet.deviceId, isSenderProvenByActorProof) === true,
+  "Annas Zweitgerät MIT Beleg trägt sie ein — die Lockerung aus 1477 überlebt den Riegel",
+);
+clearProvenKinship();
+
+// ── 1e. Das eigene dritte Gerät (der Fall OHNE Beleg) ───────────────────────
+// `isSenderProvenByActorProof` steht auf drei Beinen, und der Beleg ist nur das
+// dritte. Die beiden anderen — Kanal-Gleichheit und eigene Konto-Registry —
+// hingen bis hierher ungeprüft dran: eine Gegenprobe, die sie ganz aushängte,
+// blieb grün (gemessen, Mutant M5). Grün hieß dort nicht „hält", sondern „dieser
+// Aufbau kann den Schaden gar nicht herstellen".
+//
+// Der Schaden, den sie verhindern, hat einen Namen: MEIN EIGENES Konto mit drei
+// Geräten. Stehen Handy UND Tablet in derselben Gruppe, baut das Tablet gar
+// keinen Beleg — `buildGroupActorProof` steigt aus, sobald das sendende Gerät
+// selbst im Spiegel steht („nichts zu belegen"). Kündigt es die Gruppe dann
+// meinem Laptop an, trägt nur noch die eigene Registry. Ohne sie käme ich an
+// meinem eigenen dritten Gerät nicht mehr in meine eigene Gruppe.
+console.log("\n── 1e. Eigenes drittes Gerät, ohne Beleg ────────────────────");
+
+const annaLaptop = await makeDevice("Anna");
+useWorld("annaLaptop");
+installIdentity(worlds.annaLaptop, annaLaptop, annaAccount);
+clearProvenKinship();
+// Der eigene Geräte-Abgleich hat Handy und Tablet als eigene Geräte vermerkt.
+worlds.annaLaptop.set("aregoland_device_sync_known_devices",
+  JSON.stringify([annaHandy.deviceId, annaTablet.deviceId]));
+
+// Gegenprobe zuerst: das Tablet baut hier wirklich KEINEN Beleg, wenn es selbst
+// im Spiegel steht — sonst prüfte dieser Abschnitt am Ende doch wieder den Beleg.
+useWorld("annaTablet");
+saveGroupMembers("group-1477-eigen", [
+  { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+  { deviceId: annaTablet.deviceId, displayName: "Anna", role: "member" },
+]);
+resetGroupActorProofCacheForTests();
+ok(
+  (await buildGroupActorProof("group-1477-eigen")) === null,
+  "Gegenprobe: steht das Tablet selbst im Spiegel, entsteht kein Beleg",
+);
+
+useWorld("annaLaptop");
+ok(
+  isProvenKinship(annaHandy.deviceId, annaTablet.deviceId) === false,
+  "Gegenprobe: am Laptop ist nichts belegt — es kann nur die eigene Registry sein",
+);
+const eigenOwner = [{ deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" }];
+ok(
+  eigenOwner.some((m) => m.role === "owner"
+    && (m.deviceId === annaTablet.deviceId || isSenderProvenByActorProof(m.deviceId, annaTablet.deviceId))) === true,
+  "mein Tablet trägt meinen eigenen Gründer-Eintrag an meinem Laptop ein (eigene Registry)",
+);
+ok(
+  isSenderProvenByActorProof(annaHandy.deviceId, ben.deviceId) === false,
+  "Gegenprobe: ein FREMDES Gerät kommt über dieses Bein nicht mit (die Registry ist meine)",
+);
+ok(
+  isSenderProvenByActorProof(annaHandy.deviceId, annaHandy.deviceId) === true,
+  "Gegenprobe: die Kanal-Gleichheit trägt auch ohne Registry-Eintrag",
 );
 clearProvenKinship();
 
@@ -450,6 +600,7 @@ console.log("\n── 5. Quelltext-Riegel ────────────�
 
 const handlers = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
 const manager = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
+const invitesSrcEarly = readFileSync(new URL("../src/app/lib/task-invitations.ts", import.meta.url), "utf8");
 
 // Gegenprobe auf das Suchen selbst: ein Muster, das sicher trifft. Ohne sie
 // hieße „nicht gefunden" womöglich nur „Muster passt nicht mehr".
@@ -464,10 +615,29 @@ ok(
   handlers.includes("(m) => m.deviceId === evt.memberDeviceId || isSenderAccountProven(m.deviceId, evt.memberDeviceId!),"),
   "Austritt (`left`) geht weiter über isSenderAccountProven — eigener Riegel, eigene Zeile",
 );
+// group_announce ist die EINZIGE Zeile im Gruppen-Empfang, die von geräte-exakt
+// AUFGEMACHT wird. Sie darf an nichts lehnen, was der Personen-Index liefert —
+// auch nicht an seinem engeren Modus (1477x, oben in 1d gemessen). Geprüft wird
+// darum der Ausdruck SELBST, nicht die Datei: `isSenderAccountProven` steht
+// anderswo in derselben Datei völlig zu Recht, ein Datei-weites `!includes`
+// wäre also entweder blind oder falsch-rot.
+const iOwnerExpr = handlers.indexOf("const senderIsOwner = announced.some(");
+ok(iOwnerExpr >= 0, "Gegenprobe: der senderIsOwner-Ausdruck ist auffindbar");
+const ownerExpr = handlers.slice(iOwnerExpr, iOwnerExpr + 240);
 ok(
-  handlers.includes("isSenderAccountProven(m.deviceId, evt.senderDeviceId))") &&
-  handlers.includes("m.role === 'owner'"),
-  "group_announce prüft den Gründer konto-gebunden (Bootstrap alter Gruppen vom Zweitgerät)",
+  ownerExpr.includes("isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)"),
+  "group_announce prüft den Gründer über den BELEG (Bootstrap alter Gruppen vom Zweitgerät)",
+);
+ok(
+  !ownerExpr.includes("isSenderAccountProven") && !ownerExpr.includes("isSenderAccountBound"),
+  "group_announce lehnt an KEINER Index-Fassung — sonst kommt 1414ay über Hebel 693 zurück",
+);
+// Und die Fassung, auf der die Zeile steht, darf ihrerseits keinen Index anfassen.
+const iActorFn = invitesSrcEarly.indexOf("export function isSenderProvenByActorProof(");
+ok(iActorFn >= 0, "Gegenprobe: isSenderProvenByActorProof ist auffindbar");
+ok(
+  !invitesSrcEarly.slice(iActorFn, iActorFn + 420).includes("buildPersonIndex"),
+  "isSenderProvenByActorProof baut keinen Personen-Index — die drei Beine kommen nicht vom Draht",
 );
 ok(
   manager.includes("await absorbGroupActorProof(text, this.peerForRoom(c.roomId));"),

@@ -25,13 +25,19 @@
  *
  * Konto-Schlüssel-Hebel (693, aus 691c): Zwei Kontakte, die an denselben gebundenen
  * öffentlichen KONTO-Schlüssel (635-TOFU, `StoredContact.accountKeyJwk`) gebunden sind,
- * sind BEWEISBAR dieselbe Person — der Anker wird nur nach Besitz-Nachweis (mit dem
- * Konto-Schlüssel signierte Geräte-Liste) bzw. authentisch im Koppel-Payload gebunden.
- * Solche Kontakte werden direkt zusammengeführt, UNABHÄNGIG vom Geräte-Listen-Abgleich.
- * Das schließt die selbst-heilende Rest-Kante aus 691 sofort (zwei Geräte derselben
- * Person beide direkte Kontakte + per LWW veraltete geteilte Liste → Person kurz
- * doppelt). Kein Sicherheits-Kompromiss: der TOFU-Anker ist ein stärkerer Beweis als
- * der Listen-Abgleich, nicht schwächer.
+ * werden direkt zusammengeführt, UNABHÄNGIG vom Geräte-Listen-Abgleich. Das schließt
+ * die selbst-heilende Rest-Kante aus 691 sofort (zwei Geräte derselben Person beide
+ * direkte Kontakte + per LWW veraltete geteilte Liste → Person kurz doppelt).
+ *
+ * ⚠️ ER IST BEHAUPTBAR — anders, als hier bis 1477z stand („BEWEISBAR dieselbe
+ * Person"). Der Besitz-Nachweis ist eine Unterschrift über `canonicalRoster`, und die
+ * deckt Geräte + Zeitstempel, nicht den ABSENDER der Nachricht. Wer eine ECHTE,
+ * unveränderte Geräte-Liste über die EIGENE Leitung weiterreicht, bekommt darum den
+ * Konto-Schlüssel ihrer Eigentümerin an sich gebunden (`learnAccountKeyFromRoster`,
+ * TOFU — greift, solange für ihn noch nichts gebunden ist) und wird hier mit ihr
+ * zusammengeführt. Gemessen in 1477x; die Wurzel (Geräte-Liste ohne Beglaubigung JE
+ * GERÄT) liegt bei 1500. Für Anzeige und Zuordnung ist das tragbar, für eine
+ * BERECHTIGUNG nicht — siehe {@link PersonIndexOptions}.
  *
  * Familien-Verbund-Anker (726): Für die berechtigte, server-autoritative
  * Kind↔Verwalter-Beziehung (Kinderschutz-Ausnahme, wie 635 Schicht 1) liefert der
@@ -198,19 +204,35 @@ export interface PersonIndexOptions {
    * Nur BEWIESENE Zugehörigkeit vereinigen (1477e) — die Kontakt-Geräte-Listen
    * bleiben draußen.
    *
-   * Der Unterschied ist nicht graduell, sondern der zwischen einem Beweis und
-   * einer Behauptung. Von den vier Quellen unten ist genau EINE behauptbar: die
-   * geteilte Kontakt-Liste. Wer ein Gerät auflistet, das mir gegenüber noch nie
-   * selbst gesprochen hat, wird geglaubt — das Hebel-2-Veto verlangt `listedBy`,
-   * und eine Liste, die mich nie erreicht, kann nicht widersprechen. Gemessen
-   * (1414bn): Ben trägt ANNAS Gerät in seine eigene Liste, unterschreibt sie
-   * ECHT mit seinem Schlüssel, und ist danach bei Caro konto-gebunden zu Anna.
+   * Draußen bleibt die Quelle, die am billigsten zu behaupten ist: wer ein Gerät
+   * auflistet, das mir gegenüber noch nie selbst gesprochen hat, wird geglaubt —
+   * das Hebel-2-Veto verlangt `listedBy`, und eine Liste, die mich nie erreicht,
+   * kann nicht widersprechen. Gemessen (1414bn): Ben trägt ANNAS Gerät in seine
+   * eigene Liste, unterschreibt sie ECHT mit seinem Schlüssel, und ist danach
+   * bei Caro konto-gebunden zu Anna.
    *
-   * Die anderen drei kann eine Gegenseite nicht behaupten:
+   * ENGER JA — „BEWEIS" NEIN. Der Name des Schalters verspricht mehr, als er
+   * hält: von den vier Quellen unten sind gemessen ZWEI behauptbar, nicht eine.
+   *  - die **Kontakt-Liste** — die hier herausfällt.
    *  - **693** bindet an einen Konto-Schlüssel, der nur nach Besitz-Nachweis
-   *    gebunden wird — gleicher Schlüssel ⇒ gleicher privater Schlüssel.
+   *    gebunden wird. Der Nachweis deckt aber nur den INHALT der Liste
+   *    (`canonicalRoster`: Geräte + Zeitstempel), nicht ihren ABSENDER. Eine
+   *    echte, unveränderte Liste, über eine FREMDE Leitung weitergereicht, bindet
+   *    darum den Konto-Schlüssel ihrer Eigentümerin an die Weiterreichende
+   *    (`learnAccountKeyFromRoster`, TOFU) — und 693 führt beide danach zusammen.
+   *    Gemessen in 1477x. Die Wurzel (eine Geräte-Liste ohne Beglaubigung JE
+   *    GERÄT) liegt bei 1500; hier wird sie nicht repariert.
+   *
+   * Die anderen zwei kann eine Gegenseite nicht behaupten:
    *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr.
-   *  - **1477** ist eine geprüfte Unterschrift des Konto-Schlüssels.
+   *  - **1477** ist eine geprüfte Unterschrift des Konto-Schlüssels, gebildet mit
+   *    der an die LEITUNG gebundenen Absender-Kennung.
+   *
+   * WAS DAS FÜR AUFRUFER HEISST. Eine Prüfstelle, die vorher den vollen Index
+   * fragte, gewinnt hier — sie war über beide Wege offen. Eine Zeile, die heute
+   * GERÄTE-EXAKT ist, darf dieser Modus NICHT lockern: dort öffnet er. Dafür gibt
+   * es `isSenderProvenByActorProof` (task-invitations), das ganz ohne Index
+   * auskommt — siehe die Warnung an `senderIsOwner` in `use-p2p-handlers.ts`.
    *
    * Für Anzeige und Zuordnung bleibt der volle Index richtig: dass Ben Annas
    * Gerät neben seine stellt, macht die Liste falsch, aber nicht gefährlich.
@@ -301,13 +323,17 @@ export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
   }
 
   // 693 (Konto-Schlüssel-Hebel, aus 691c): Kontakte, die an denselben gebundenen
-  // öffentlichen Konto-Schlüssel (635-TOFU) gebunden sind, sind beweisbar dieselbe
-  // Person → direkt zusammenführen, unabhängig vom Geräte-Listen-Abgleich. Der Anker
-  // wird nur nach Besitz-Nachweis gebunden (mit dem Konto-Schlüssel signierte Liste)
-  // — gleicher Schlüssel bei zwei Kontakten ⇒ selber privater Schlüssel ⇒ selbe
-  // Person. Schließt die selbst-heilende Rest-Kante aus 691 sofort (Geräte kurz
-  // doppelt, bis der Roster-Abgleich nachzieht). Läuft ohne das Hebel-2-Veto: der
-  // TOFU-Anker ist der stärkere Beweis, der die Roster-Behauptung nicht braucht.
+  // öffentlichen Konto-Schlüssel (635-TOFU) gebunden sind, zusammenführen —
+  // unabhängig vom Geräte-Listen-Abgleich und ohne das Hebel-2-Veto. Schließt die
+  // selbst-heilende Rest-Kante aus 691 sofort (Geräte kurz doppelt, bis der
+  // Roster-Abgleich nachzieht).
+  //
+  // ⚠️ NICHT unbehauptbar: „gleicher Schlüssel ⇒ selbe Person" gilt nur, wenn der
+  // Schlüssel bei beiden aus ihrem EIGENEN Munde kam. Die Unterschrift deckt aber
+  // nur den Listen-Inhalt, nicht den Absender — eine weitergereichte echte Liste
+  // bindet den fremden Schlüssel an die Weiterreichende (1477x, Wurzel bei 1500).
+  // Darum bleibt dieser Hebel auch im `provenOnly`-Modus drin und darf dort keine
+  // geräte-exakte Zeile lockern.
   const byAccountKey = new Map<string, string[]>();
   for (const c of readContactAccountKeys()) {
     const key = accountKeyGroupKey(c.accountKeyJwk);

@@ -54,9 +54,20 @@
  *     verhält sich exakt wie bisher — das Feld ist optional, es gibt keinen
  *     Stichtag und keinen Formatwechsel (**S15**). Für sie bleibt der Befund
  *     offen, bis sie aktualisiert ist.
- *   - Ein Gerät ohne Konto-Beglaubigung (Fingerabdruck-Konto vor dem einmaligen
- *     Einrichtungs-Touch) kann keinen Beleg bauen. Es fällt auf das Verhalten
- *     von vorher zurück, nicht in einen schlechteren Zustand.
+ *   - Ohne Konto-Beglaubigung entsteht kein Beleg — und das trifft NICHT nur das
+ *     handelnde Gerät. `buildGroupActorProof` sucht seinen Anker unter den
+ *     Mitglieds-Einträgen und braucht dort Schlüssel UND Beglaubigung: fehlt sie
+ *     dem MITGLIEDS-Gerät (dem Handy, das gar nicht handelt), gibt es keinen
+ *     Beleg, obwohl beide Apps aktuell sind. Gemessen in 1477x.
+ *
+ *     Und das ist, anders als hier bis 1477z stand, KEIN Rückfall „auf das
+ *     Verhalten von vorher": vorher trug an diesen Stellen die behauptete
+ *     Kontakt-Liste, jetzt trägt dort nichts. Wo die Zeile vorher geräte-exakt
+ *     war (`senderIsOwner`), stimmt der Satz — dort ist der Stand von vorher
+ *     genau der ohne Beleg. Wo sie auf `isSenderAccountBound` stand, ist es eine
+ *     WEGNAHME, und zwar die bewusste aus 1477e: ein Weg, der wirkt, weil ihn
+ *     jeder fälschen kann, ist kein Weg. Er kommt zurück, sobald die
+ *     Beglaubigung da ist; einen Stichtag gibt es nicht.
  *   - Eine Kennung der alten 48-Bit-Sorte (`AC-…`) ist nicht selbst-zertifizierend
  *     (`isKeySelfCertifying`, 374) und kann darum weder Anker noch Handelnder
  *     sein. Dieselbe Grenze wie beim Haus-Geräte-Beweis und beim Umzugs-Beleg;

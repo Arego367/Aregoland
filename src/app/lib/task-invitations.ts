@@ -42,7 +42,7 @@ import {
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { buildPersonIndex, isProvenKinship } from "@/app/lib/person-identity";
 import {
   registerContactRebuilder,
   forgetContactSend,
@@ -456,13 +456,28 @@ export function isSenderAccountBound(
   transportPeerId: string | null | undefined,
 ): boolean {
   if (!claimedDeviceId || !transportPeerId) return false;
+  if (boundWithoutPersonIndex(claimedDeviceId, transportPeerId)) return true;
+  const persons = buildPersonIndex();
+  return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
+}
+
+/**
+ * Die zwei Beine, die keine Gegenseite vom Draht erreicht: die exakte
+ * Kanal-Gleichheit und die eigene Konto-Registry (localStorage, gefüllt vom
+ * eigenen Geräte-Abgleich). Sie stehen unter ALLEN drei Fassungen hier —
+ * unterschieden werden die Fassungen ausschließlich durch ihr DRITTES Bein.
+ *
+ * Herausgezogen, damit genau das im Code steht statt dreimal abgeschrieben:
+ * beim Abschreiben sieht der nächste Leser drei ähnliche Funktionen und nicht
+ * die eine Zeile, in der sie sich unterscheiden. Genau der Irrtum, der 1477x
+ * gekostet hat.
+ */
+function boundWithoutPersonIndex(claimedDeviceId: string, transportPeerId: string): boolean {
   if (claimedDeviceId === transportPeerId) return true;
   const me = loadIdentity();
   const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
   own.delete("");
-  if (own.has(claimedDeviceId) && own.has(transportPeerId)) return true;
-  const persons = buildPersonIndex();
-  return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
+  return own.has(claimedDeviceId) && own.has(transportPeerId);
 }
 
 /**
@@ -487,10 +502,28 @@ export function isSenderAccountBound(
  * nicht in den Aufrufern — eine Prüfstelle, die es sich selbst zusammensuchen
  * müsste, holt sich früher oder später die falsche.
  *
- * Erlaubt bleiben die drei Quellen, die eine Gegenseite nicht behaupten kann:
- * die exakte Kanal-Gleichheit, das eigene Konto (aus der eigenen Registry) und
- * der Beweis-Modus des Index (Konto-Schlüssel-Besitz 693, Familien-Verbund vom
- * eigenen Server 726, geprüfter Gruppen-Beleg 1477).
+ * WIE WEIT ES TRÄGT — UND WO DER NAME MEHR VERSPRICHT ALS DIE FUNKTION HÄLT.
+ * Draußen bleibt die geteilte Kontakt-Liste, und das war der Weg des Angriffs
+ * oben. Ein Beweis-Modus im Wortsinn ist das aber NICHT: der
+ * Konto-Schlüssel-Hebel (693) bleibt drin, und der ist gemessen ebenfalls
+ * behauptbar (1477x). Eine ECHTE, unveränderte Geräte-Liste, über eine fremde
+ * Leitung weitergereicht, bindet den Konto-Schlüssel ihrer Eigentümerin an die
+ * Weiterreichende — die Unterschrift deckt den INHALT der Liste
+ * (`canonicalRoster`), nicht ihren ABSENDER. Danach führt 693 beide zusammen.
+ * Von den vier Quellen des Index sind also ZWEI behauptbar, nicht eine.
+ *
+ * WAS DARAUS FOLGT, UND WAS NICHT:
+ *  - Eine Prüfstelle, die vorher {@link isSenderAccountBound} fragte, gewinnt
+ *    hier — sie war über BEIDE Wege offen und ist es jetzt nur noch über einen.
+ *    Diese Funktion ist für genau diese Stellen gebaut.
+ *  - Eine Zeile, die heute GERÄTE-EXAKT ist, darf sie NICHT lockern: dort öffnet
+ *    sie. Gemessen (1477x): `group_announce` so gelockert holte den
+ *    Phantom-Bootstrap aus 1414ay zurück, den 1414bn geschnitten hatte. Dafür
+ *    gibt es {@link isSenderProvenByActorProof}, das ohne Index auskommt.
+ *
+ * Die Wurzel — eine geteilte Geräte-Liste, die keine Beglaubigung JE GERÄT
+ * trägt und darum nicht sagen kann, wer sie schickt — liegt bei 1500. Sie wird
+ * hier nicht repariert.
  *
  * RESTFLÄCHE (**P14**): Ein Absender mit einer App-Fassung von vor 1477 legt
  * seinem Gruppen-Paket keinen Beleg bei. Kennt der Empfänger sein Zweitgerät
@@ -504,13 +537,55 @@ export function isSenderAccountProven(
   transportPeerId: string | null | undefined,
 ): boolean {
   if (!claimedDeviceId || !transportPeerId) return false;
-  if (claimedDeviceId === transportPeerId) return true;
-  const me = loadIdentity();
-  const own = new Set<string>([me?.deviceId ?? "", ...loadOwnLinkedDeviceIds()]);
-  own.delete("");
-  if (own.has(claimedDeviceId) && own.has(transportPeerId)) return true;
+  if (boundWithoutPersonIndex(claimedDeviceId, transportPeerId)) return true;
   const persons = buildPersonIndex({ provenOnly: true });
   return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
+}
+
+/**
+ * Konto-Zugehörigkeit AUSSCHLIESSLICH aus Dingen, die an DIESE Leitung gebunden
+ * sind — die Fassung für eine Zeile, die heute geräte-exakt ist und es nicht
+ * bleiben kann (1477z).
+ *
+ * WARUM ES EINE DRITTE FASSUNG GIBT UND NICHT NUR ZWEI. Die Fassung darüber
+ * fragt den Personen-Index, nur in einem engeren Modus — und ein Index
+ * VEREINIGT, das ist seine Aufgabe: er trägt zusammen, was über FREMDE Leitungen
+ * hereinkam. Für eine Prüfstelle, die ohnehin schon auf dem Index stand, ist der
+ * engere Modus ein Gewinn. Für eine, die auf geräte-exakt stand, ist er ein
+ * Verlust, und zwar gemessen (1477x): über den engeren Modus trug sich eine
+ * Fremde bei einem Dritten wieder als Gründerin einer alten Gruppe ein.
+ *
+ * Der Trennstrich läuft also nicht zwischen `Bound` und `Proven`, sondern
+ * zwischen INDEX (in jedem Modus) und BELEG AN DER LEITUNG. Hier ist kein Index:
+ *   1. exakte Kanal-Gleichheit — der Absender IST der Eintrag,
+ *   2. die eigene Konto-Registry — meine Geräte sprechen füreinander,
+ *   3. der geprüfte Gruppen-Beleg ({@link isProvenKinship}): eine Unterschrift
+ *      des Konto-Schlüssels über „Gerät X handelt für Eintrag M", gebildet mit
+ *      der an die Leitung gebundenen Absender-Kennung. Ein weitergereichter
+ *      Beleg fällt durch (**S17**), und eingetragen wird nur nach bestandener
+ *      Prüfung (`group-actor-proof.ts`).
+ *
+ * Keines der drei kann eine Gegenseite von außen setzen: 1 und 2 kommen gar
+ * nicht vom Draht, 3 wird bei JEDEM Eintragen frisch gegen die Leitung geprüft.
+ *
+ * NICHT ALS ALLHEILMITTEL EINSETZEN. Wo heute {@link isSenderAccountBound} oder
+ * {@link isSenderAccountProven} steht, nähme diese Fassung ehrlichen Kontakten
+ * etwas weg: deren Zweitgerät ist über den Index bekannt, schickt aber nicht in
+ * jedem Fall einen Beleg. Sie gehört an Zeilen, die sonst geräte-exakt wären.
+ *
+ * RESTFLÄCHE (**P14**): Ein Absender ohne Beleg — App-Fassung von vor 1477,
+ * Gerät ohne Konto-Beglaubigung, Kennung der alten `AC-…`-Sorte — bekommt hier
+ * nein. Das ist genau das Verhalten von VOR 1477 (geräte-exakt) und damit kein
+ * Rückschritt gegen den ausgelieferten Stand; der Zweitgerät-Fall, für den 1477
+ * gelockert hat, trägt weiter, sobald der Beleg dabei ist.
+ */
+export function isSenderProvenByActorProof(
+  claimedDeviceId: string,
+  transportPeerId: string | null | undefined,
+): boolean {
+  if (!claimedDeviceId || !transportPeerId) return false;
+  if (boundWithoutPersonIndex(claimedDeviceId, transportPeerId)) return true;
+  return isProvenKinship(claimedDeviceId, transportPeerId);
 }
 
 // ── Apply-Helper (Empfänger-Seite) ───────────────────────────────────────────

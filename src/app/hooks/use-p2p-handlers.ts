@@ -130,7 +130,7 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
-import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
+import { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
@@ -2757,12 +2757,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Gründer-Nachweis), und mein Spiegel ist beim Bootstrap leer — rein
         // geräte-genau verglichen bekam eine Neue, die vom ZWEITGERÄT der
         // Gründerin eingeladen wurde, darum gar nichts (gemessen in 1477a).
-        // Die Zugehörigkeit kommt aus dem beigelegten Beleg, den der
-        // Empfangs-Weg vor dieser Zeile geprüft hat (`group-actor-proof.ts`) —
-        // nicht aus der Liste im Paket.
+        //
+        // ⚠️ UND DARUM `isSenderProvenByActorProof` UND NICHT `…AccountProven`.
+        // Diese Zeile ist die einzige im Gruppen-Empfang, die von geräte-exakt
+        // AUFGEMACHT wird — bei allen anderen wird zugemacht. Sie darf deshalb an
+        // nichts lehnen, was der Personen-Index liefert, auch nicht an seinem
+        // engeren Modus: ein Index VEREINIGT, was über fremde Leitungen
+        // hereinkam. Gemessen (1477x): über `isSenderAccountProven` trug sich
+        // eine Fremde bei einem Dritten wieder als Gründerin ein — der
+        // Phantom-Bootstrap aus 1414ay, den 1414bn geschnitten hatte. Der Weg
+        // dorthin war der Konto-Schlüssel-Hebel 693, der entgegen seiner eigenen
+        // Beschreibung sehr wohl behauptbar ist (Wurzel bei 1500).
+        //
+        // Die Zugehörigkeit kommt hier ausschließlich aus dem beigelegten Beleg,
+        // den der Empfangs-Weg vor dieser Zeile geprüft hat
+        // (`group-actor-proof.ts`) — nicht aus der Liste im Paket und nicht aus
+        // dem Index. Wer sie zurückdreht, macht 1414ay wieder auf; der
+        // Quelltext-Riegel in `tests/group-actor-proof.smoke.mjs` (Abschnitt 5)
+        // wird dabei rot.
         const senderIsOwner = announced.some(
           (m) => m.role === 'owner'
-            && (m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId)),
+            && (m.deviceId === evt.senderDeviceId || isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)),
         );
         // Unbekannte Gruppe der ALTEN Sorte: der Owner-Nachweis kann nur aus der
         // mitgeschickten Liste kommen (Vertrauen beim ersten Kontakt — die

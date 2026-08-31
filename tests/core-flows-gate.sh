@@ -3452,17 +3452,43 @@ SMOKE_TESTS=(
   # die Rueckfrage aus 1477f am laufenden Code: kostet der Schnitt die
   # Umbenennung? Nein — ohne Beleg faellt sie durch, mit Beleg kommt sie an.
   #
+  # 1477z — die Abschnitte 1d/1e und warum group_announce eine EIGENE Fassung
+  # bekommen hat. Die Zeile stand kurzzeitig auf isSenderAccountProven, mit der
+  # Begruendung „ueber den Beleg, niemals ueber den Index". Das war falsch:
+  # isSenderAccountProven IST der Index, nur enger — und darin steckt der
+  # Konto-Schluessel-Hebel 693, der entgegen seiner eigenen Beschreibung sehr
+  # wohl behauptbar ist (eine ECHTE, weitergereichte Geraete-Liste bindet den
+  # fremden Konto-Schluessel an die Weiterreichende; canonicalRoster deckt den
+  # Absender nicht). Damit ging der Phantom-Bootstrap aus 1414ay wieder, den
+  # 1414bn geschnitten hatte — gefunden vom Tester in 1477x. Die Zeile steht
+  # jetzt auf isSenderProvenByActorProof: Kanal-Gleichheit, eigene
+  # Konto-Registry, geprueftes isProvenKinship. Kein buildPersonIndex.
+  # Abschnitt 1d faehrt den 693-Umweg ueber die ECHTEN Wege
+  # (buildMyDeviceRosterMessage -> handleIncomingDeviceRoster); Abschnitt 1e
+  # deckt die beiden index-freien Beine ueber das eigene dritte Geraet.
+  #
   # Gegenproben vor dem Eintragen, jede einzeln gemessen und jede zuerst als im
   # Baum stehend belegt: Beleg wird nicht aufgenommen (der Zustand vor 1477)
   # -> 3 rot; Pruefung immer wahr -> 5; Handelnder aus dem Paket statt von der
   # Leitung -> 1; Gruppen-Schranke weg -> 1; Sendeweg 'poll_post' ohne Stempel
-  # -> 2; group_announce wieder geraete-genau -> 1; Eintragen wirkungslos -> 9;
-  # belegte Zugehoerigkeit nicht im Personen-Index vereinigt -> 8. Dazu die vier
-  # zum Schnitt: isSenderAccountProven nimmt den vollen Index -> 4;
-  # Kontakt-Listen auch im Beweis-Modus drin -> 4; ein Gruppen-Modul faellt auf
-  # die behauptbare Fassung zurueck -> 2; belegte Zugehoerigkeit nicht
-  # vereinigt -> 9.
+  # -> 2; Eintragen wirkungslos -> 9; belegte Zugehoerigkeit nicht im
+  # Personen-Index vereinigt -> 8. Zum Schnitt: isSenderAccountProven nimmt den
+  # vollen Index -> 4; Kontakt-Listen auch im Beweis-Modus drin -> 5; ein
+  # Gruppen-Modul faellt auf die behauptbare Fassung zurueck -> 2; belegte
+  # Zugehoerigkeit nicht vereinigt -> 9. Zur group_announce-Zeile: zurueck auf
+  # isSenderAccountProven -> 2 (die Regression aus 1477x); rein geraete-exakt
+  # -> 1 (die Zeile ist nicht tot); drittes Bein doch ueber den Index -> 3;
+  # Beleg-Bein immer wahr -> 4; die beiden index-freien Beine ausgehaengt -> 1.
   # Gegen den heilen Stand 12 Laeufe: 0 von 12 rot, kein Flaky.
+  #
+  # VIERTE Gegenprobe, die beim Messen etwas gefunden hat (zu den dreien
+  # unten): „die beiden index-freien Beine ausgehaengt" blieb zuerst bei 0 rot,
+  # obwohl der Mutant im Baum stand — die Buehne konnte den Schaden nicht
+  # herstellen. Der Schaden hat einen Namen: das EIGENE Konto mit drei Geraeten.
+  # Stehen Handy und Tablet in derselben Gruppe, baut das Tablet gar keinen
+  # Beleg (buildGroupActorProof steigt aus, sobald das sendende Geraet selbst im
+  # Spiegel steht) — kuendigt es die Gruppe dem Laptop an, traegt nur noch die
+  # eigene Registry. Seit Abschnitt 1e ist derselbe Mutant 1 rot.
   #
   # DREI dieser Gegenproben haben beim Messen selbst etwas gefunden (S7):
   # (1) „Handelnder aus dem Paket" blieb zuerst bei 0 rot — der Mutant STAND im
