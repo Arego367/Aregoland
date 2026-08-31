@@ -30,9 +30,12 @@ import {
   spaceJoinBlockedKey,
   addSpaceJoinWish,
   loadSpaceJoinWishes,
+  withdrawSpaceJoinWish,
+  spaceJoinWishState,
   pruneSpaceJoinWishesIfSelfDetermined,
   isSpaceSearchHidden,
   SPACE_JOIN_WISH_EVENT,
+  type SpaceJoinWish,
 } from "@/app/lib/space-join-guardian";
 import { requestSpaceJoinApproval } from "@/app/lib/parent-inbox";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
@@ -2288,9 +2291,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // erst nach einem Neustart greift, ist keiner (Lehre aus 786).
   const [joinGate, setJoinGate] = useState(() => spaceJoinGate());
   const [spaceSearchOff, setSpaceSearchOff] = useState(() => isChildSpaceSearchOff());
-  // Offene Bitten ans Verwalter-Gerät (Haus-IDs) — daraus wird „Warte auf
-  // Verwalter" statt „Beitreten".
-  const [joinWishes, setJoinWishes] = useState<string[]>(() => loadSpaceJoinWishes());
+  // Offene Bitten ans Verwalter-Gerät — daraus wird „Verwalter gefragt" statt
+  // „Beitreten". Seit 1515 trägt jede Bitte ihre Uhr mit: läuft die Frist ab,
+  // ohne dass etwas zurückkommt, steht an der Kachel der Grund und der
+  // Beitreten-Knopf ist wieder erreichbar (**P14**).
+  const [joinWishes, setJoinWishes] = useState<SpaceJoinWish[]>(() => loadSpaceJoinWishes());
   // Die Absage im Beitritts-Dialog. Sie steht unter dessen Knopf und bleibt
   // dort, bis der nächste Versuch startet oder der Dialog zugeht (0.1.56).
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -3075,6 +3080,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       );
     }
   }, [pendingJoin, identity, joinFullNameInput, t, joinGate]);
+
+  /**
+   * 1515: Das Kind nimmt seine eigene Bitte an die Verwalter zurück. Danach
+   * steht wieder „Beitreten" da — es kann dasselbe Haus also erneut fragen oder
+   * es einfach liegen lassen.
+   *
+   * Kein Toast und keine Erfolgs-Meldung: die Kachel selbst ändert sich, und
+   * DAS ist die Rückmeldung (gleiche Bauform wie beim Stellen der Bitte). Neu
+   * eingelesen wird über `SPACE_JOIN_WISH_EVENT`, das das Ablegen selbst feuert.
+   *
+   * Nimmt der Speicher es nicht an, steht der Grund an derselben Kachel: die
+   * Bitte liegt dann WEITER bei den Verwaltern, und ein „ist zurückgezogen",
+   * das nur auf dem Schirm steht, wäre nach dem nächsten Start wieder weg
+   * (**P16**).
+   */
+  const withdrawJoinWish = useCallback((spaceId: string) => {
+    setDiscoverError(null);
+    if (!withdrawSpaceJoinWish(spaceId)) {
+      setDiscoverError({ spaceId, text: t('spaces.joinWishWithdrawFailed') });
+    }
+  }, [t]);
 
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
@@ -7604,9 +7630,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   // statt des Abzeichens der Grund da, und der Beitreten-Knopf ist
                   // wieder erreichbar (**P14**).
                   const ownRequest = pendingRequests.find(r => r.space_id === ps.space_id);
-                  const waitingGuardian = joinWishes.includes(ps.space_id);
+                  // 1515: Die eigene Bitte an die Verwalter hat drei Zustände statt
+                  // zwei. `waitingGuardian` ist nur noch die Zeit, in der sie
+                  // wirklich unterwegs sein kann; danach (`wishUnanswered`) steht
+                  // der Grund an der Kachel und der Beitreten-Knopf ist wieder da.
+                  const wishState = spaceJoinWishState(joinWishes, ps.space_id);
+                  const waitingGuardian = wishState === 'waiting';
+                  const wishUnanswered = wishState === 'unanswered';
                   const requestOpen = joinRequestSent.has(ps.space_id) || (!!ownRequest && !ownRequest.closed_at);
-                  const requestClosed = !alreadyJoined && !requestOpen && !waitingGuardian && !!ownRequest?.closed_at;
+                  // Der 1220-Grund tritt hinter die Bitte zurück, solange die
+                  // etwas zu sagen hat: „du kannst erneut anfragen" liefe ins
+                  // Leere, wenn statt des Knopfes das Abzeichen dasteht, und bei
+                  // einer überfälligen Bitte ist SIE die jüngere Geschichte. Ist
+                  // sie zurückgezogen, steht er wieder ganz normal da — bis 1515
+                  // sperrte ihn jede Bitte für immer aus.
+                  const requestClosed = !alreadyJoined && !requestOpen && wishState === 'none' && !!ownRequest?.closed_at;
                   // 1207: umbrechende Reihe statt starrer Spalten. Die Knopf-
                   // Spalte rechts ist `shrink-0` und `Button` bringt
                   // `whitespace-nowrap` mit — auf einem Handy-Schirm nahm ihr
@@ -7679,7 +7717,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ) : waitingGuardian ? (
                           // 1129a: Die Bitte liegt beim Verwalter. Beim Haus ist noch
                           // nichts angekommen — „Angefragt" wäre hier gelogen.
-                          <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
+                          //
+                          // 1515: Daneben der Weg zurück. Ohne ihn stand hier ein
+                          // Abzeichen ANSTELLE des Knopfes, und wer nie eine Antwort
+                          // bekam, kam an diesem Haus nicht mehr vorbei (**P14**).
+                          <>
+                            <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="text-[10px] font-bold"
+                              aria-label={t('spaces.joinWishWithdrawAria', { name: ps.name })}
+                              onClick={() => withdrawJoinWish(ps.space_id)}
+                            >
+                              {t('spaces.joinWishWithdraw')}
+                            </Button>
+                          </>
                         ) : (
                           // 1198: Baustein statt Eigenbau (**P3**). Der frühere
                           // Eigenbau-Knopf maß 28 px hoch — unter den 44 px, die
@@ -7694,7 +7747,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             // vorgelesen — sonst hört ein Screenreader nur wieder
                             // „Beitreten" und erfährt nie, dass hier schon einmal
                             // eine Anfrage lief.
-                            aria-describedby={requestClosed ? `join-closed-${ps.space_id}` : undefined}
+                            aria-describedby={
+                              wishUnanswered ? `join-wish-${ps.space_id}`
+                                : requestClosed ? `join-closed-${ps.space_id}`
+                                : undefined
+                            }
                             onClick={() => {
                               // 1198 (**P14**): Ohne Identität führt der Knopf
                               // nirgendwohin — dann steht wenigstens da, warum.
@@ -7780,6 +7837,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           className="w-full"
                         >
                           <span id={`join-closed-${ps.space_id}`}>{t('spaces.joinRequestClosed')}</span>
+                        </NoticeBox>
+                      )}
+                      {/* 1515 (**P14**): Die Bitte an die Verwalter ist die Frist
+                          über, und zurückgekommen ist nichts. Der Grund steht
+                          dort, wo gewartet wurde, und bleibt stehen, bis er
+                          behoben ist — kein Toast (Aras, 1138b). Der
+                          Beitreten-Knopf oben ist dann wieder erreichbar: noch
+                          einmal fragen setzt die Uhr neu. */}
+                      {wishUnanswered && (
+                        <NoticeBox
+                          tone="warning"
+                          icon={<AlertTriangle size={14} aria-hidden="true" />}
+                          className="w-full"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span id={`join-wish-${ps.space_id}`} className="flex-1 min-w-[10rem]">
+                              {t('spaces.joinWishUnanswered')}
+                            </span>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="text-[10px] font-bold shrink-0"
+                              aria-label={t('spaces.joinWishWithdrawAria', { name: ps.name })}
+                              onClick={() => withdrawJoinWish(ps.space_id)}
+                            >
+                              {t('spaces.joinWishWithdraw')}
+                            </Button>
+                          </div>
                         </NoticeBox>
                       )}
                       {discoverError?.spaceId === ps.space_id && (

@@ -856,20 +856,23 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
  * ausgeschlossen ist.
  */
 export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
-  // Eine wieder eingespielte Bitte hängt das Kind fest, statt ihm etwas
-  // zurückzugeben: Solange sie liegt, steht an der Kachel das Abzeichen
-  // „Verwalter gefragt" ANSTELLE des Beitreten-Knopfes (`SpacesScreen`), und
-  // aufgeräumt wird sie nur durch eine Zustimmung, die zu einer Jahre alten
-  // Bitte nicht mehr kommt. Sie unterdrückt dabei sogar den 1220-Ausweg für
-  // dieselbe Kachel (`waitingGuardian` schließt `requestClosed` aus). Das wäre
-  // ein „geht nicht" ohne Grund und ohne Ausweg (**P14**) — erzeugt aus einer
-  // Datei, die der Mensch zum Wiederherstellen ausgewählt hat. Verloren geht
-  // dabei nichts, was er nicht wiederbekäme: die Bitte ist ein Merker ohne
-  // Server-Seite, und der Beitreten-Knopf steht wieder da.
+  // Eine Bitte sagt, wohin dieses Konto GERADE will — sie ist ein Zustand, kein
+  // Bestand. Aus einer Sicherung eingespielt behauptete sie das über ein Haus,
+  // an dem längst niemand mehr auf eine Antwort wartet; sie stünde also als
+  // Aussage über jetzt da und wäre falsch.
+  //
+  // **Bis 1515 stand hier ein schwererer Grund, und der ist weggefallen:** die
+  // Bitte hing das Kind DAUERHAFT fest (Abzeichen statt Beitreten-Knopf, ohne
+  // Frist und ohne Rückweg, und sie sperrte sogar den 1220-Ausweg für dieselbe
+  // Kachel aus). Das gibt es nicht mehr — sie läuft nach
+  // `SPACE_JOIN_WISH_UNANSWERED_MS` in einen Grund an der Kachel und lässt sich
+  // zurückziehen. Die Entscheidung bleibt trotzdem: der Grund oben trägt sie
+  // allein, und verloren geht nichts, was ein Tipp nicht wiederholt.
   aregoland_child_space_join_wish:
     'Deine offenen Bitten an deine Verwalter stehen in der Auskunft, werden aber ' +
-    'nicht zurückgespielt. Eine alte Bitte würde das Haus dauerhaft auf „Verwalter ' +
-    'gefragt" stellen, obwohl dort nichts mehr offen ist. Frag einfach neu an.',
+    'nicht zurückgespielt. Eine Bitte sagt, wohin du GERADE willst — eine alte aus ' +
+    'einer Sicherung würde das über ein Haus behaupten, an dem niemand mehr auf ' +
+    'dich wartet. Frag dort einfach neu an.',
   // Die gehaltene Zusage ist Quarantäne, kein Bestand: sie liegt genau deshalb
   // da, weil noch NICHT feststeht, ob sie echt ist (der Inbox-Relay
   // authentifiziert den Absender nicht). Zurückgespielt wird sie wieder scharf

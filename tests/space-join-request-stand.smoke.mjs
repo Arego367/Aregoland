@@ -263,12 +263,21 @@ ok(inbox.indexOf("removePendingRequest(msg.space_id);\n            ackThisRespon
 const screen = src("src/app/components/SpacesScreen.tsx");
 ok(/const requestOpen = joinRequestSent\.has\(ps\.space_id\) \|\| \(!!ownRequest && !ownRequest\.closed_at\)/.test(screen),
   "Kachel: „Angefragt\" nur noch bei WIRKLICH offener Anfrage");
-ok(/const requestClosed = !alreadyJoined && !requestOpen && !waitingGuardian && !!ownRequest\?\.closed_at/.test(screen),
+// 1515: Aus `!waitingGuardian` wurde `wishState === 'none'`. Die Zusage ist
+// dieselbe geblieben — der 1220-Grund erscheint nur, wenn sonst nichts anderes
+// an der Kachel etwas zu sagen hat —, sie deckt jetzt nur einen Zustand mehr
+// ab: eine ÜBERFÄLLIGE Bitte an die Verwalter hat einen eigenen, jüngeren
+// Grund und geht vor. Eine ZURÜCKGEZOGENE Bitte sperrt ihn dafür nicht mehr
+// aus (bis 1515 tat das jede Bitte, für immer).
+ok(/const requestClosed = !alreadyJoined && !requestOpen && wishState === 'none' && !!ownRequest\?\.closed_at/.test(screen),
   "Kachel: der Grund erscheint nur, wenn sonst nichts anderes gilt");
 ok(/\{requestClosed && \(\s*<NoticeBox/.test(screen),
   "Kachel: der Grund steht als NoticeBox an der Kachel (kein Toast)");
 ok(screen.includes("{t('spaces.joinRequestClosed')}"), "Kachel: der Grund kommt aus den Sprach-Texten");
-ok(/aria-describedby=\{requestClosed \? `join-closed-\$\{ps\.space_id\}` : undefined\}/.test(screen),
+// 1515: aus dem Zweier- wurde ein Dreier-Ausdruck (die überfällige Bitte bringt
+// ihren eigenen Grund mit). Gemessen wird darum die Zuordnung, die 1220 zusagt:
+// steht der 1220-Grund, hängt GENAU ER am Knopf.
+ok(/aria-describedby=\{[\s\S]{0,200}?requestClosed \? `join-closed-\$\{ps\.space_id\}`/.test(screen),
   "Kachel: der Grund wird zum Beitreten-Knopf vorgelesen (R5)");
 ok(/\.then\(next => \{ if \(!cancelled && next\) setPendingRequests\(next\)/.test(screen),
   "Kachel: ohne Auskunft (null) bleibt die Anzeige unverändert");

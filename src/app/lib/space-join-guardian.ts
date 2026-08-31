@@ -25,12 +25,6 @@ import { writeLocal } from "@/app/lib/local-store";
 /** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
 const SPACES_KEY = "aregoland_spaces";
 
-/** Offene Beitritts-Bitten dieses Kindes an seine Verwalter (Liste von Haus-IDs). */
-export const SPACE_JOIN_WISH_KEY = "aregoland_child_space_join_wish";
-
-/** Feuert, wenn eine Bitte dazukommt oder wegfällt — die Haus-Liste hört darauf. */
-export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";
-
 /**
  * Wie kommt dieses Konto in ein Haus?
  *  - `free`     — selbst (ab FSK 12, und jeder Erwachsene).
@@ -105,55 +99,211 @@ export function isSpaceSearchHidden(spaceSearchOff: boolean): boolean {
 
 // ── Offene Bitten ans Verwalter-Gerät ────────────────────────────────────────
 
-export function loadSpaceJoinWishes(): string[] {
+/**
+ * Eine Bitte, die dieses Kind an seine Verwalter gestellt hat.
+ *
+ * Bis 1515 stand hier nur die nackte Haus-Kennung, und das war zu wenig: eine
+ * Bitte, die niemand beantwortet, blieb für IMMER stehen. An der Kachel stand
+ * „Verwalter gefragt" ANSTELLE des Beitreten-Knopfes — ohne Grund, ohne Frist
+ * und ohne Weg zurück (**P14**). Ein Kind kam an diesem Haus nicht mehr vorbei.
+ *
+ * Darum zwei Felder mehr. Beide leben rein auf diesem Gerät: die Bitte hat gar
+ * keine Server-Seite (**S2**), sie reist als verschlossener Umschlag zwischen
+ * Kind- und Verwalter-Gerät. Der ehrliche Grund muss also aus dem kommen, was
+ * dieses Gerät selbst weiß — wann es zuletzt gefragt hat.
+ */
+export interface SpaceJoinWish {
+  /** Das Haus, um das gebeten wurde. */
+  spaceId: string;
+  /**
+   * Wann zuletzt gefragt wurde (ms). `null` heißt: Alt-Eintrag aus der Zeit vor
+   * 1515, dessen Alter dieses Gerät nicht mehr kennt — der zählt als überfällig
+   * (siehe {@link spaceJoinWishState}).
+   */
+  askedAt: number | null;
+  /** Vom Kind selbst zurückgezogen. Der Eintrag BLEIBT trotzdem stehen, siehe
+   *  {@link withdrawSpaceJoinWish}. */
+  withdrawn?: boolean;
+}
+
+/** Haus-Speicher-Schlüssel der offenen Bitten dieses Kindes. */
+export const SPACE_JOIN_WISH_KEY = "aregoland_child_space_join_wish";
+
+/** Feuert, wenn eine Bitte dazukommt, sich ändert oder wegfällt — die Haus-Liste hört darauf. */
+export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";
+
+/**
+ * So lange gilt eine Bitte als „noch unterwegs". Danach steht an der Kachel der
+ * Grund, und der Beitreten-Knopf ist wieder erreichbar.
+ *
+ * Dieselbe Spanne wie beim Zustell-Stau (`STALL_AFTER_MS` in
+ * `outbox-stall-check.ts`, Aras dazu: „einige Tage"). Bewusst NICHT von dort
+ * importiert — dieses Blatt-Modul zieht nichts aus dem Kontakt-Code herein
+ * (Modul-Kopf); es steht als eigene Zahl da, mit dem Verweis als Bindeglied.
+ *
+ * Eine zu kurze Frist kostet hier nichts: Nach Ablauf wird NICHTS weggeräumt,
+ * nichts abgesagt und nichts widerrufen. Es kommt nur etwas dazu — der Grund
+ * und der Weg zurück. Antwortet der Verwalter danach doch noch, greift seine
+ * Zustimmung unverändert ({@link removeSpaceJoinWish}).
+ */
+export const SPACE_JOIN_WISH_UNANSWERED_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Ein gespeicherter Eintrag → Bitte. Nimmt BEIDE Formen an: die alte nackte
+ * Haus-Kennung von vor 1515 und die neue Form mit Uhr (**S15** — was einmal auf
+ * einem Gerät liegt, bleibt lesbar; ein Umbau bringt den Weg für die alten
+ * Daten mit).
+ */
+function parseWish(raw: unknown): SpaceJoinWish | null {
+  if (typeof raw === "string") return raw ? { spaceId: raw, askedAt: null } : null;
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.spaceId !== "string" || !o.spaceId) return null;
+  const askedAt = typeof o.askedAt === "number" && Number.isFinite(o.askedAt) ? o.askedAt : null;
+  return { spaceId: o.spaceId, askedAt, ...(o.withdrawn === true ? { withdrawn: true } : {}) };
+}
+
+export function loadSpaceJoinWishes(): SpaceJoinWish[] {
   try {
     const raw = localStorage.getItem(SPACE_JOIN_WISH_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    if (!Array.isArray(parsed)) return [];
+    const out: SpaceJoinWish[] = [];
+    for (const item of parsed) {
+      const wish = parseWish(item);
+      // Je Haus höchstens eine Bitte — sonst entschiede die Reihenfolge, welche
+      // Uhr gilt, und ein Doppel-Eintrag hielte die Kachel wieder fest.
+      if (wish && !out.some((w) => w.spaceId === wish.spaceId)) out.push(wish);
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
-function saveSpaceJoinWishes(list: string[]): void {
+/**
+ * Ablegen und die Änderung weitermelden. Gibt zurück, ob es WIRKLICH abgelegt
+ * wurde (**P16**): `writeLocal` lehnt bei vollem Speicher ab, und ein „ist
+ * zurückgezogen", das nur auf dem Schirm steht, wäre nach dem nächsten Start
+ * wieder da.
+ *
+ * Das Ereignis feuert in beiden Fällen. Die Haus-Liste liest daraufhin den
+ * Speicher neu — der bei einer Ablehnung eben noch den ALTEN Stand trägt, also
+ * genau das, was wirklich gilt.
+ */
+function saveSpaceJoinWishes(list: SpaceJoinWish[]): boolean {
+  let ok = true;
   try {
-    if (list.length) writeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list));
+    if (list.length) ok = writeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list));
     else localStorage.removeItem(SPACE_JOIN_WISH_KEY);
   } catch {
-    return;
+    ok = false;
   }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(SPACE_JOIN_WISH_EVENT));
   }
-}
-
-/** Merkt, dass für dieses Haus eine Bitte beim Verwalter liegt. Idempotent. */
-export function addSpaceJoinWish(spaceId: string): void {
-  if (!spaceId) return;
-  const list = loadSpaceJoinWishes();
-  if (list.includes(spaceId)) return;
-  saveSpaceJoinWishes([...list, spaceId]);
+  return ok;
 }
 
 /**
- * Nimmt die Bitte wieder weg — wenn der Verwalter zugestimmt hat (dann steht die
- * Beitrittsanfrage) oder wenn das Konto in dem Haus gelandet ist.
+ * Merkt, dass für dieses Haus eine Bitte beim Verwalter liegt.
  *
- * Eine ABLEHNUNG räumt hier bewusst nichts weg: sie läuft rein lokal auf dem
- * Verwalter-Gerät (wie bei Kontakt und Kalender), das Kind erfährt davon nichts
- * und soll auch nicht vorgeführt bekommen, dass „nein" gesagt wurde. Die Bitte
- * bleibt also stehen, bis sie zum Ziel führt oder das Kind sie selbst zurückzieht.
+ * Ein ZWEITES Fragen setzt die Uhr neu und hebt ein früheres Zurückziehen auf —
+ * es ist wirklich eine neue Bitte, und beim Verwalter ersetzt sie den alten
+ * Eintrag (`addPendingChildSpaceJoinRequest` filtert auf Kind + Haus), es
+ * entsteht dort also kein Doppel. Bis 1515 kehrte diese Funktion bei bekanntem
+ * Haus einfach um; damit liefe die Frist des ERSTEN Versuchs weiter und das
+ * erneute Fragen wäre im selben Augenblick wieder überfällig.
+ */
+export function addSpaceJoinWish(spaceId: string): boolean {
+  if (!spaceId) return false;
+  const list = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
+  return saveSpaceJoinWishes([...list, { spaceId, askedAt: Date.now() }]);
+}
+
+/**
+ * Nimmt die Bitte ganz weg — wenn der Verwalter zugestimmt hat (dann steht die
+ * Beitrittsanfrage) oder wenn das Haus lokal geräumt wird.
+ *
+ * Eine ABLEHNUNG räumt hier weiterhin nichts weg: sie läuft rein lokal auf dem
+ * Verwalter-Gerät (wie bei Kontakt und Kalender), schickt nichts zurück, und
+ * das Kind soll nicht vorgeführt bekommen, dass „nein" gesagt wurde. Sie ist
+ * seit 1515 aber keine Falle mehr: die Bitte läuft nach
+ * {@link SPACE_JOIN_WISH_UNANSWERED_MS} von selbst in einen Grund an der
+ * Kachel, und das Kind kann sie jederzeit selbst zurückziehen
+ * ({@link withdrawSpaceJoinWish}).
  */
 export function removeSpaceJoinWish(spaceId: string): void {
   const list = loadSpaceJoinWishes();
-  const next = list.filter((id) => id !== spaceId);
+  const next = list.filter((w) => w.spaceId !== spaceId);
   if (next.length !== list.length) saveSpaceJoinWishes(next);
 }
 
-/** Liegt für dieses Haus schon eine Bitte beim Verwalter? */
+/**
+ * Das Kind nimmt seine eigene Bitte zurück (1515) — der Weg, den der Kommentar
+ * an dieser Stelle schon vorher behauptete, den es im Code aber nie gab.
+ *
+ * Der Eintrag wird dabei NICHT gelöscht, sondern als zurückgezogen markiert. Er
+ * ist zugleich der Beleg „von diesem Gerät ging für dieses Haus einmal eine
+ * Bitte raus", an dem der Empfangs-Riegel für eine vorauseilende Zusage hängt
+ * ({@link hasSpaceJoinWish}, `use-inbox-listener.ts`). Löschte das Zurückziehen
+ * ihn, fiele eine ECHTE Zusage, die im selben Fenster eintrifft, endgültig
+ * unter den Tisch — der Server puffert sie nicht (379a). Der Beleg schaltet
+ * nichts frei, er begrenzt nur, was liegen bleibt; ihn stehen zu lassen öffnet
+ * also nichts.
+ *
+ * Gibt `false`, wenn der Speicher es nicht angenommen hat: dann ist die Bitte
+ * NICHT zurückgezogen, und genau das muss der Aufrufer sagen (**P16**).
+ */
+export function withdrawSpaceJoinWish(spaceId: string): boolean {
+  const list = loadSpaceJoinWishes();
+  const wish = list.find((w) => w.spaceId === spaceId);
+  if (!wish) return true;
+  if (wish.withdrawn) return true;
+  return saveSpaceJoinWishes(list.map((w) => (w.spaceId === spaceId ? { ...w, withdrawn: true } : w)));
+}
+
+/**
+ * Ging von diesem Gerät je eine Bitte für dieses Haus raus? Eine
+ * zurückgezogene zählt mit — die Frage des Empfangs-Riegels lautet „war das je
+ * meine Bitte", nicht „warte ich noch darauf".
+ */
 export function hasSpaceJoinWish(spaceId: string): boolean {
-  return loadSpaceJoinWishes().includes(spaceId);
+  return loadSpaceJoinWishes().some((w) => w.spaceId === spaceId);
+}
+
+/**
+ * Was die Kachel dieses Hauses zeigt:
+ *  - `waiting`    — die Bitte ist unterwegs, die Frist läuft: Abzeichen
+ *                   „Verwalter gefragt", daneben der Weg zurück.
+ *  - `unanswered` — die Frist ist um und nichts kam zurück: der Grund steht an
+ *                   der Kachel, der Beitreten-Knopf ist wieder erreichbar.
+ *  - `none`       — keine Bitte oder zurückgezogen: ganz normale Kachel.
+ *
+ * Zwei Fälle zählen bewusst als `unanswered`, obwohl die Frist nicht gemessen
+ * werden kann:
+ *  - **Alt-Eintrag ohne Uhr** (vor 1515). Gäben wir ihm eine frische Frist,
+ *    säßen genau die Bitten, wegen denen 1515 aufgemacht wurde, noch einmal
+ *    drei Tage fest.
+ *  - **Uhr in der Zukunft** (Gerätezeit zurückgestellt) — sonst liefe sie nie
+ *    ab; dieselbe Vorsicht wie beim Zustell-Stau (`outbox-stall-check.ts`).
+ *
+ * Beides irrt zugunsten des Auswegs, nie zugunsten der Falle, und der Satz an
+ * der Kachel bleibt in beiden Fällen wahr: zurückgekommen ist wirklich nichts.
+ */
+export type SpaceJoinWishState = "none" | "waiting" | "unanswered";
+
+export function spaceJoinWishState(
+  wishes: readonly SpaceJoinWish[],
+  spaceId: string,
+): SpaceJoinWishState {
+  const wish = wishes.find((w) => w.spaceId === spaceId);
+  if (!wish || wish.withdrawn) return "none";
+  if (wish.askedAt === null) return "unanswered";
+  const now = Date.now();
+  if (wish.askedAt > now) return "unanswered";
+  return now - wish.askedAt >= SPACE_JOIN_WISH_UNANSWERED_MS ? "unanswered" : "waiting";
 }
 
 /**
@@ -161,6 +311,12 @@ export function hasSpaceJoinWish(spaceId: string): boolean {
  * eine Anzeige, die nie mehr aufgelöst wird („warte auf Verwalter", obwohl
  * niemand mehr zuständig ist). Gerufen beim Öffnen der Haus-Liste; billig, weil
  * es im Regelfall nichts zu tun gibt.
+ *
+ * Nur auf `free`, NICHT auf `blocked`. Ein `blocked` entsteht auch, bevor
+ * Stufe und Verwalter dieses Geräts gelesen sind — es als Anlass zum Räumen zu
+ * nehmen, löschte die Bitten eines ordentlich betreuten Kindes beim Start. Der
+ * verlorene Verwalter braucht das auch nicht mehr: dort läuft die Frist ab und
+ * der Grund steht an der Kachel, sobald sie wieder erreichbar ist.
  */
 export function pruneSpaceJoinWishesIfSelfDetermined(): void {
   if (spaceJoinGate() !== "free") return;
