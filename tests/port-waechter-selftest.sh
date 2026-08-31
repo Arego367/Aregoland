@@ -24,9 +24,10 @@
 # Kein Netz, kein Server, kein Browser, kein Port wird gebunden: die Wachen lesen
 # nur Text. Darum laeuft der Selbsttest in Phase 0.
 #
-# GEMESSEN: heiler Stand 10 von 10 Laeufen gruen, ~1,6 s je Lauf (die Wache
-# selbst ~110 ms). Der Bestand, den die Wache im Gate prueft, lief dreimal
-# ganz durch — 134 Smokes, jedes Mal 0 rot.
+# GEMESSEN: die Zahlen stehen beim Aufruf im Gate (Phase 0) und nur dort — 30
+# Laeufe gegen den heilen Stand, jeder von zehn Mutanten der Wache 5x. Eine
+# zweite Kopie hier lief nach dem ersten neuen Fall prompt daneben, darum keine.
+# Der Bestand, den die Wache prueft, lief dreimal ganz durch: 134 Smokes, 0 rot.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

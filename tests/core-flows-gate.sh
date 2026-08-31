@@ -319,10 +319,25 @@ bash tests/tmp-space-guard-selftest.sh
 # etwas steht. Beide Richtungen stehen in seinen Faellen — die Zahl steht nur
 # dort, damit sie nicht an zwei Stellen auseinanderlaufen kann.
 #
-# GEMESSEN vor dem Eintragen, nicht geschaetzt: gegen den heilen Stand 10 von
-# 10 Laeufen gruen, ~1,5 s je Lauf. Gegen den kaputten Stand sind es die neun
-# roten Faelle im Selbsttest selbst — jeder baut einen echt kaputten Baum und
-# verlangt nicht nur Rot, sondern die passende Meldung dazu.
+# Gemessen vor dem Eintragen (15 Faelle je Lauf): 30 Laeufe gegen den heilen
+# Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 1843 ms.
+#
+# Gegen kaputte Staende (je eine Regel in tests/port-waechter.sh mutiert, danach
+# zurueckgedreht, jeder Mutant 5x, und jeder Mutant VOR dem Lesen des Ergebnisses
+# als im Baum stehend belegt) -> 5/5 rot bei allen 10: erste Wache entschaerft
+# (Schwelle 32768 hochgesetzt); zweite Wache entschaerft (Doppel-Pruefung nie
+# wahr); dritte Wache entschaerft (feste Zahl wird geduldet); Suchmuster zurueck
+# auf die alte, lockere Fassung (Import/Export zaehlen wieder mit); camelCase-
+# Zweig weg (bytePort unsichtbar); einzelnes Anhaengsel weg (PORT_A unsichtbar);
+# tests/ faellt aus dem Geltungsbereich; fehlender Ordner wird geduldet;
+# 1024er-Grenze weg (die zwei Schalter-Nullen zaehlen mit); spawnServer-Zweig weg.
+#
+# Ein elfter Versuch zaehlt NICHT mit und steht trotzdem hier, weil er die
+# gefaehrlichste Sorte Fehlmessung zeigt: der Muster-Mutant liess sich in der
+# ersten Fassung per sed gar nicht einsetzen. Ein Mutant, der nicht im Baum
+# steht, laeuft gruen durch und sieht damit aus wie ein Prueflauf, der nichts
+# taugt — der bequeme Schluss waere "raus damit" gewesen. Die Messung hat den
+# Mutanten deshalb VOR dem Lesen belegt und lieber gar kein Ergebnis gemeldet.
 bash tests/port-waechter-selftest.sh
 
 # Selbsttest der Frontend-Bau-Entscheidung (Aufgabe 1476). Dieselbe Klasse wie
