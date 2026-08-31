@@ -316,7 +316,8 @@ bash tests/tmp-space-guard-selftest.sh
 # verrutscht ihr Muster, bleibt sie still gruen, und die naechste Handwahl haelt
 # wieder den Deploy fuer alle auf (1177b: 21 Minuten, sechs fremde Commits).
 # Verrutscht es andersherum, haelt sie JEDEN Deploy auf, ohne dass im Commit
-# etwas steht. Beide Richtungen stehen in den 14 Faellen.
+# etwas steht. Beide Richtungen stehen in seinen Faellen — die Zahl steht nur
+# dort, damit sie nicht an zwei Stellen auseinanderlaufen kann.
 #
 # GEMESSEN vor dem Eintragen, nicht geschaetzt: gegen den heilen Stand 10 von
 # 10 Laeufen gruen, ~1,5 s je Lauf. Gegen den kaputten Stand sind es die neun

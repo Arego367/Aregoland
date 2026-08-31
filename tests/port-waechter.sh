@@ -61,6 +61,12 @@ done
 # die Wachen genau dort blind — turn-credentials kam mit 30822/30823 an beiden
 # vorbei, ein Doppel-Port waere unbemerkt durchgelaufen.
 #
+# UND HIER DER PUNKT, an dem der Ordner-Umfang das Muster mitaendert: In
+# `signaling-server/` ist „port" fast immer ein Port. In `tests/` ist es manchmal
+# nur eine Silbe — dort stehen deutsche Beschriftungen. Den Geltungsbereich eines
+# WORTMUSTERS zu erweitern heisst darum, seine Frage zu aendern, nicht bloss seine
+# Menge (der Hinweis kam vom Platz an Deckblatt 1414, beim Umbau in 1269).
+#
 # NICHT MITZAEHLEN darf dagegen ein Wort, das bloss auf „port" endet: `Import:`,
 # `Export:`, `Support:`, `Report:` — in tests/ steht genau so ein Fall
 # (`gdpr-export.smoke.mjs`: `Import: 4`). Heute traegt er eine kleine Zahl und
@@ -97,7 +103,20 @@ PORT_SITES=$( { \
   # (der `datei:zeile:`-Vorspann von grep bringt eigene Zahlen mit).
   s = $0; n = -1;
   while (match(s, /[0-9]+/)) { n = substr(s, RSTART, RLENGTH) + 0; s = substr(s, RSTART + RLENGTH); }
-  # Kleine Zahlen sind keine Ports, sondern Schalter wie PORT: 0 (Kernel waehlt).
+  # Kleine Zahlen sind keine festen Horch-Ports — uebersprungen. ABER: unter 1024
+  # stehen hier ZWEI verschiedene Schalter, und dass beide die 0 benutzen, ist eine
+  # Falle (aufgefallen bei 1269 durch den Platz an Deckblatt 1414):
+  #   * `process.env.PORT = '0'` heisst "der KERNEL waehlt" — Node horcht dann auf
+  #     einem freien Port. So machen es auto-cleanup und retention-deadlines: sie
+  #     importieren den Server nur fuers Schema und rufen ihn nie ueber HTTP.
+  #   * `bytePort: 0` heisst "der Server laeuft GAR NICHT". Nachgesehen in
+  #     daemon/nest/byte-server.js: `if (!cfg.bytePort) return { server: null }` —
+  #     und als `NEST_BYTE_PORT=0` ist das ein echter Betriebs-Schalter, kein
+  #     Test-Kniff. Gegenueber der ueblichen Bedeutung von Port 0 ist das UMGEDREHT.
+  # Wer die zweite Sorte fuer die erste haelt und ihr `await smokePort()` gibt,
+  # macht aus einem Aus-Fall einen An-Fall — und der Lauf wird davon nicht rot, er
+  # misst nur etwas anderes. Beide Schreibweisen bleiben darum unangetastet; der
+  # Selbsttest haelt beide fest.
   if (n >= 1024) { split($0, a, ":"); print n "\t" a[1] "\t" $0; }
 }')
 

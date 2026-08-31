@@ -24,7 +24,7 @@
 # Kein Netz, kein Server, kein Browser, kein Port wird gebunden: die Wachen lesen
 # nur Text. Darum laeuft der Selbsttest in Phase 0.
 #
-# GEMESSEN: heiler Stand 10 von 10 Laeufen gruen, ~1,5 s je Lauf (die Wache
+# GEMESSEN: heiler Stand 10 von 10 Laeufen gruen, ~1,6 s je Lauf (die Wache
 # selbst ~110 ms). Der Bestand, den die Wache im Gate prueft, lief dreimal
 # ganz durch — 134 Smokes, jedes Mal 0 rot.
 set -euo pipefail
@@ -184,14 +184,29 @@ const PORT_A = '30822';
 EOF
 fall "PORT_A faellt auf" ROT "von Hand gewaehlt"
 
-# 12. Ein Schalter-Nullwert (`PORT: 0` — der Kernel waehlt) ist kein fester Port.
-#     Zwei Smokes machen das absichtlich (auto-cleanup, retention-deadlines): sie
-#     importieren den Server nur fuer das Schema und rufen ihn nie ueber HTTP.
+# 12. Ein Schalter-Nullwert ist kein fester Port. `process.env.PORT = '0'` heisst
+#     "der Kernel waehlt"; zwei Smokes machen das absichtlich (auto-cleanup,
+#     retention-deadlines): sie importieren den Server nur fuer das Schema und
+#     rufen ihn nie ueber HTTP.
 frischer_baum
 cat > "$BAU/signaling-server/eins.smoke.mjs" <<'EOF'
 process.env.PORT = '0';
 EOF
 fall "PORT = '0' bleibt gruen" GRUEN
+
+# 12b. Und die ANDERE Null, die genauso aussieht und das Gegenteil bedeutet:
+#      `bytePort: 0` schaltet den Server GANZ AUS (daemon/nest/byte-server.js:
+#      `if (!cfg.bytePort) return { server: null }`; als NEST_BYTE_PORT=0 ein
+#      echter Betriebs-Schalter). Sie steht hier als eigener Fall, obwohl beide
+#      an derselben 1024er-Grenze haengen — nicht wegen der Wache, sondern wegen
+#      des naechsten Lesers: wer die zwei Nullen verwechselt und dieser hier
+#      `await smokePort()` gibt, macht aus einem Aus-Fall einen An-Fall, und der
+#      Lauf wird davon NICHT rot. Er misst dann nur etwas anderes.
+frischer_baum
+cat > "$BAU/tests/drei.smoke.mjs" <<'EOF'
+const cfg = { bytePort: 0, byteHost: '127.0.0.1' };
+EOF
+fall "bytePort: 0 bleibt gruen (Server AUS, nicht Kernel-Wahl)" GRUEN
 
 # 13. Fehlt einer der drei Ordner, ist das ROT und nicht "nichts gefunden".
 #     Ohne diese Pruefung wuerde ein Umbenennen die Wache still auf null
@@ -216,4 +231,4 @@ if [ "$fehler" -gt 0 ]; then
   echo "Selbsttest Port-Wachen ROT ($fehler Fall/Faelle)."
   exit 1
 fi
-echo "Selbsttest Port-Wachen gruen (14 Faelle)."
+echo "Selbsttest Port-Wachen gruen (15 Faelle)."
