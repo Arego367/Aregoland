@@ -98,6 +98,8 @@ const kicked = await makeIdentity();    // der Betroffene
 const attacker = await makeIdentity();
 const SPACE = "space-1197";
 const OTHER_SPACE = "space-fremd";
+/** Die Uhr der Beitritts-Bitte des ANDEREN Hauses — sie muss das Räumen überleben (1515). */
+const WISH_ASKED_AT = 1_700_000_000_000;
 const T0 = Date.parse("2026-08-19T12:00:00.000Z");
 
 /** Die Paar-Raum-Schlüssel, unter denen `seedSpaces` die Warteschlange sät. */
@@ -335,9 +337,17 @@ function seedSpaces() {
     { space_id: SPACE, held_at: 1, msg: { type: "join_response", space_name: "Klasse 7b", gruender_name: "Gruender-Geheim", sealed: "enc:pw1:blob" } },
     { space_id: OTHER_SPACE, held_at: 2, msg: { type: "join_response", space_name: "Haus b" } },
   ]));
-  // Die offene Bitte eines Kindes an seine Verwalter — reine Kennungs-Liste,
+  // Die offene Bitte eines Kindes an seine Verwalter — sie trägt keinen Inhalt,
   // aber sie treibt das „warte auf deinen Verwalter" in der Haus-Suche.
-  store.set("aregoland_child_space_join_wish", JSON.stringify([SPACE, OTHER_SPACE]));
+  // BEIDE Speicherformen liegen hier nebeneinander: die nackte Haus-Kennung von
+  // vor 1515 und die Form mit Uhr und Zurückgezogen-Marke. Ein Gerät, das seit
+  // 1515 nichts neu geschrieben hat, trägt noch die alte — das Räumen muss sie
+  // genauso finden (**S15**). Darum steht ausgerechnet das zu räumende Haus in
+  // der ALTEN Form da: fällt die Rückwärts-Lesart weg, bleibt die Bitte liegen.
+  store.set("aregoland_child_space_join_wish", JSON.stringify([
+    SPACE,
+    { spaceId: OTHER_SPACE, askedAt: WISH_ASKED_AT, withdrawn: true },
+  ]));
   // 1197t: Buchungs-ANFRAGEN tragen keine Haus-ID, nur `templateId` — nur über
   // die Vorlage auffindbar. Der Test steht und fällt mit der Reihenfolge.
   store.set("aregoland_booking_requests", JSON.stringify([
@@ -458,9 +468,20 @@ seedSpaces();
     ok(!(store.get("aregoland_held_join_responses") ?? "").includes("Gruender-Geheim"),
       "… und der Gruender-Name aus dem Blob liegt nicht mehr auf dem Geraet");
 
-    const wishes = JSON.parse(store.get("aregoland_child_space_join_wish") ?? "[]");
-    ok(!wishes.includes(SPACE) && wishes.includes(OTHER_SPACE),
+    // Beide Speicherformen zählen (1515, siehe Seed): das Räumen liest die alte
+    // nackte Kennung mit und schreibt die Liste in der neuen Form zurück. Wer
+    // hier auf eine der beiden Formen festnagelt, misst die Speicherform statt
+    // der Zusicherung — und wird beim nächsten Umbau still falsch.
+    const wishes = JSON.parse(store.get("aregoland_child_space_join_wish") ?? "[]")
+      .map(w => (typeof w === "string" ? { spaceId: w } : (w ?? {})));
+    ok(!wishes.some(w => w.spaceId === SPACE) && wishes.some(w => w.spaceId === OTHER_SPACE),
       "Beitritts-Bitte ans Verwalter-Geraet: dieses Haus weg, das andere steht");
+    // Das andere Haus bleibt UNANGETASTET — nicht nur vorhanden. Wer die Liste
+    // beim Räumen auf blosse Kennungen zurückschreibt, setzt dort die Frist neu
+    // (`askedAt` weg → gilt als überfällig) und hebt das Zurückziehen auf.
+    const rest = wishes.find(w => w.spaceId === OTHER_SPACE);
+    ok(rest?.askedAt === WISH_ASKED_AT && rest?.withdrawn === true,
+      "… und behält dabei ihre Uhr und die Zurückgezogen-Marke");
 
     // Die Reihenfolge-Falle: die Anfrage hängt NUR über `templateId` am Haus.
     const reqs = JSON.parse(store.get("aregoland_booking_requests") ?? "[]");
