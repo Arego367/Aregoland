@@ -99,12 +99,23 @@ async function publishAcl(spaceId, founder, acls, version, { signer, claimId, to
   });
 }
 
-function senderKeyShare(targetId, spaceId, channelId) {
+// 1273 Schritt C: Der Umschlag NENNT seinen Absender — und wer einen Absender
+// nennt, muss ihn seit 1273 belegen (S17). Vorher stand hier eine frei erfundene
+// Kennung (`AC-FFFF-FFFFFFFF`); genau die weist der Server jetzt ab. Der Test
+// signiert darum als der Gründer, der ohnehin online ist. Die Gegenprobe mit
+// einem erfundenen Absender steht NICHT in dieser Datei, sondern in
+// `haus-ohne-anmeldung.smoke.mjs` (Fall „C3 sender-key: erfundener Absender") —
+// dort gehört sie hin, hier geht es um die Kanal-Erlaubnisliste.
+async function senderKeyShare(targetId, spaceId, channelId, sender = founder) {
+  const timestamp = Date.now();
+  const canonical = `space-sender-key-share|${spaceId}|${sender.deviceId}|${targetId}|${timestamp}`;
+  const signature = await signCanonical(sender.privateKey, canonical);
   return fetch(`${BASE}/space-sender-key-share`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       target_user_id: targetId,
-      payload: { sender_device_id: 'AC-FFFF-FFFFFFFF', channel_id: channelId, space_id: spaceId, signal_message: { type: 3, body: 'x' } },
+      payload: { sender_device_id: sender.deviceId, channel_id: channelId, space_id: spaceId, signal_message: { type: 3, body: 'x' } },
+      signature, timestamp, sender_public_key_jwk: sender.publicKeyJwk,
     }),
   });
 }

@@ -185,8 +185,14 @@ async function run() {
     // HTTP-Aufrufe mit selbst-zertifizierendem Schlüssel; die drei Konten melden
     // sich darum einmal kurz an und gehen sofort wieder offline (an der geprüften
     // Anker-Mechanik ändert das nichts).
+    // 1273 Schritt D: Die Lese-Wege am Haus verlangen jetzt den `x-session-token`
+    // aus genau diesem Login. Er überlebt das Schließen der Leitung (er hängt am
+    // Gerät, nicht am Socket), also greifen wir ihn hier ab und benutzen ihn
+    // weiter unten.
+    const tokens = {};
     for (const who of [founder, heir, mallory]) {
-      const ws = await online(TEST_PORT, { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey });
+      const ws = await online(TEST_PORT, { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey },
+        { onAuthOk: (m) => { tokens[who.deviceId] = m.session_token ?? null; } });
       ws.close();
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -343,7 +349,14 @@ async function run() {
     });
 
     await check('Anker-Wechsel gilt auch für die Abo-Zeile', async () => {
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(privateSpace)}/subscription`);
+      // Ohne diese Zeile wäre ein leerer Token nicht von einem gültigen zu
+      // unterscheiden — beide gäben unten dasselbe her, und der Fall prüfte
+      // nur noch sich selbst.
+      assertTrue(!!tokens[heir.deviceId], 'Sitzungs-Nachweis des Erben liegt vor');
+      // Gelesen wird als der ERBE — er ist nach dem Wechsel der Gründer, also der
+      // Einzige, dem der Server die Zeile noch zeigt (1273 Schritt D).
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(privateSpace)}/subscription`,
+        { headers: { 'x-session-token': tokens[heir.deviceId] ?? '' } });
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).gruender_id, heir.deviceId, 'gruender_id');
     });
@@ -362,7 +375,12 @@ async function run() {
       // Erbfolge-Prüfung der Clients — sonst ließe sich sie über den Anker
       // umgehen. Ohne laufende Übergabe (heutiger Stand) gibt es nichts zu
       // umgehen; die Statusabfrage muss dann leer sein.
-      const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(privateSpace)}`);
+      // Mit dem Nachweis des Erben gefragt (seit 1273 Schritt D filtert der Weg
+      // je Kennung nach Zugehörigkeit) — sonst wäre das leere Ergebnis unten
+      // schon durch den Riegel erklärt und sagte über die Übergabe nichts.
+      assertTrue(!!tokens[heir.deviceId], 'Sitzungs-Nachweis des Erben liegt vor');
+      const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(privateSpace)}`,
+        { headers: { 'x-session-token': tokens[heir.deviceId] ?? '' } });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertEq(Object.keys(data.deletions ?? {}).length, 0, 'keine laufende Übergabe');

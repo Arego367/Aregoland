@@ -256,11 +256,16 @@ async function run() {
   }
 
   // — 4. Sender-User joint space-chat:<spaceId>:<CHANNEL_PUBLIC> und sendet —
-  const sender = await openWs();
-  const senderId = 'aid-sender-routing';
-  sender.send(JSON.stringify({ type: 'auth', deviceId: senderId }));
-  // Auth-Ack ignorieren (auth_ok)
-  await collectMessages(sender, 200);
+  // 1273 Schritt A: Der Beitritt zu `space-chat:`/`space-meta:` verlangt eine
+  // NACHGEWIESENE Sitzung. Bis hierher meldete sich der Sender unsigniert an
+  // (`{type:'auth', deviceId:'aid-sender-routing'}`) — eine bloß behauptete
+  // Kennung. Genau die weist der Server jetzt ab, und zwar aus dem Grund, den
+  // dieser Test selbst braucht: an einer behaupteten Kennung setzen weder
+  // Haus-Bann noch Kanal-Erlaubnisliste an. Am Gegenstand des Tests (Knoten-
+  // Fan-Out) ändert das nichts — der Sender ist jetzt nur ein echter Absender.
+  const senderIdentity = await generateDaemonIdentity();
+  const senderId = await deriveDeviceId(senderIdentity.publicKeyJwk);
+  const { ws: sender } = await signedUserAuthCapture(senderId, senderIdentity);
 
   const PUBLIC_ROOM = `space-chat:${SPACE_ID}:${CHANNEL_PUBLIC}`;
   const PRIVATE_ROOM = `space-chat:${SPACE_ID}:${CHANNEL_PRIVATE}`;

@@ -1,5 +1,13 @@
 // Smoke-Test für Aufgabe 338a — die Schreib-Endpoints des Raum-Abos sind
-// gründer-pflichtig (Signatur), Lesen bleibt offen.
+// gründer-pflichtig (Signatur).
+//
+// 1273 Schritt D: „Lesen bleibt offen" stand hier bis dahin und stimmt nicht
+// mehr. `GET /spaces/:id/subscription` verlangt den `x-session-token` und
+// antwortet nur dem, der zum Haus gehört — die Antwort trug die Gründer-Kennung,
+// den Gründungszeitpunkt und den Zahl-Stand an jeden, der irgendeine
+// Haus-Kennung kannte, und ihr 200 gegen 404 war der Existenz-Melder für private
+// Häuser. Die drei Lese-Fälle unten decken beides ab: Nachweis nötig, und die
+// Absage sieht für ein fremdes wie für ein nicht existierendes Haus gleich aus.
 //
 // Audit 6.59 (Modul Raum-Abo), Signaling-Server: POST /spaces/:id/subscription,
 // POST /spaces/:id/pay und POST /spaces/:id/auto-renew prüften nur die Gleichheit
@@ -119,7 +127,11 @@ async function run() {
     // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
     // bewiesenen Schlüssel. Nur der legitime Signierer (Gründer) geht online;
     // Mallory bleibt offline (Negativfälle).
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }));
+    // 1273 Schritt D: Der Lese-Weg verlangt jetzt den `x-session-token` aus dem
+    // signierten WS-Login — den greifen wir hier gleich ab.
+    let founderToken = null;
+    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
+      { onAuthOk: (m) => { founderToken = m.session_token ?? null; } }));
 
     const subUrl = `${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`;
     const payUrl = `${BASE}/spaces/${encodeURIComponent(spaceId)}/pay`;
@@ -180,13 +192,45 @@ async function run() {
       assertEq(data.paid_until, null, 'paid_until (kein Ablauf)');
     });
 
-    // ── GET /spaces/:id/subscription (Lesen bleibt offen) ─────────────────────
+    // ── GET /spaces/:id/subscription (1273 Schritt D: Lesen ist nicht mehr offen) ─
+    //
+    // Bis 1273 stand hier „Lesen bleibt offen → 200". Die Antwort trägt aber die
+    // Gründer-Kennung, den Gründungszeitpunkt und den Zahl-Stand — und das für
+    // JEDES Haus, auch eins, das nirgends gelistet ist. Wer irgendeine
+    // Haus-Kennung kannte (die ist kein Geheimnis, 1267), bekam sie.
 
-    await check('get: Lesen ohne Nachweis → 200', async () => {
+    await check('get: ohne Nachweis → 401 session_token_required', async () => {
       const res = await fetch(subUrl);
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'session_token_required', 'error');
+    });
+
+    await check('get: Gründer mit Sitzungs-Nachweis → 200', async () => {
+      assertTrue(!!founderToken, 'Sitzungs-Token aus dem WS-Login vorhanden');
+      const res = await fetch(subUrl, { headers: { 'x-session-token': founderToken } });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertEq(data.gruender_id, founder.deviceId, 'gruender_id');
+    });
+
+    await check('get: Fremder mit gültigem Nachweis → 404 (wie ein Haus, das es nicht gibt)', async () => {
+      // Mallory ist ein echtes, nachgewiesenes Konto — nur nicht in diesem Haus.
+      // Ihre Absage muss aussehen wie die für eine erfundene Kennung, sonst wäre
+      // der Weg weiter der Existenz-Melder für private Häuser.
+      let mallorySocket = null;
+      let malloryToken = null;
+      try {
+        mallorySocket = await online(TEST_PORT, { id: mallory.deviceId, jwk: mallory.publicKeyJwk, priv: mallory.privateKey },
+          { onAuthOk: (m) => { malloryToken = m.session_token ?? null; } });
+        assertTrue(!!malloryToken, 'Mallory hat einen Sitzungs-Token');
+        const fremd = await fetch(subUrl, { headers: { 'x-session-token': malloryToken } });
+        const gibtsNicht = await fetch(`${BASE}/spaces/space-smoke-338a-existiert-nicht/subscription`, { headers: { 'x-session-token': malloryToken } });
+        assertEq(fremd.status, 404, 'fremdes Haus');
+        assertEq(gibtsNicht.status, 404, 'nicht existierendes Haus');
+        assertEq(JSON.stringify(await fremd.json()), JSON.stringify(await gibtsNicht.json()), 'gleiche Antwort');
+      } finally {
+        try { mallorySocket?.close(); } catch {}
+      }
     });
 
     // ── POST /spaces/:id/pay ──────────────────────────────────────────────────

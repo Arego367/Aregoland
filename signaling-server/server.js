@@ -5769,7 +5769,20 @@ function loadChannelReaderSet(spaceId, channelId) {
 function memberMayReadChannel(spaceId, channelId, deviceId) {
   const readers = loadChannelReaderSet(spaceId, channelId);
   if (readers === null) return true;
-  return readers.has(deviceId);
+  // 1273 Schritt A: Konto-Auflösung wie beim Anruf-Beitritt (`callJoinerIsMember`).
+  //
+  // Bis 1273 war dieser Riegel für App-Nutzer TOT: die Kanal-Leitung meldete
+  // sich nie an, also fiel der Aufruf gar nicht erst an. Jetzt greift er — und
+  // damit fällt zum ersten Mal auf, dass er die Kennung HART vergleicht, während
+  // der Anruf-Beitritt an derselben Liste das Konto auflöst. Ein Zweitgerät
+  // desselben Menschen stünde sonst vor einem Kanal, den sein Erstgerät liest.
+  //
+  // Seit 1221 publiziert der Gründer die weiteren Geräte ausdrücklich mit, der
+  // erste Zweig deckt sie also meist schon ab. Die Auflösung bleibt als Rückfall
+  // für Häuser mit einer älteren publizierten Liste — und ENG (nur
+  // nicht-abgespaltene Geschwister), aus demselben Grund wie dort: eine
+  // Erlaubnisliste muss eng auflösen, eine Sperrliste darf breit.
+  return callJoinerIsMember(readers, deviceId);
 }
 
 // 1221 (Befund aus 1221a): Konto-Auflösung für eine ERLAUBNIS. Filtert
@@ -5818,6 +5831,71 @@ function callJoinerIsMember(readers, deviceId) {
   try {
     return collectPermittedAccountDeviceIds(deviceId).some(id => readers.has(id));
   } catch { return false; }
+}
+
+// ── 1273 Schritt D: Wer darf über dieses Haus überhaupt etwas erfahren? ──────
+//
+// Die Lese-Wege am Haus antworteten auf eine blanke Haus-Kennung — ohne Konto,
+// ohne Token, ohne Signatur. Die Kennung ist aber kein Geheimnis (sie steht in
+// jeder Einladung, in jedem Raum-Namen der Leitung, und ihre Form war ratbar,
+// 1267); ein Riegel, der sich darauf stützt, dass jemand sie nicht kennt, ist
+// keiner (S12).
+//
+// Der Aufrufer muss also erst sagen, WER er ist — und zwar nachgewiesen, nicht
+// behauptet (S17). Der Nachweis ist der `x-session-token` aus dem signierten
+// WS-Handshake, dieselbe Trag-Form wie an /space-sync und /identity/list.
+//
+// Und dann die zweite Frage: gehört er zu diesem Haus? Ein Mitglieder-Roster
+// führt der Server bewusst nicht (S2) — er kennt genau zwei Dinge:
+//
+//   1. den GRÜNDER (`getSpaceFounderId`), aufgelöst über sein Konto, damit auch
+//      das Zweitgerät desselben Menschen durchkommt (enge Auflösung wie beim
+//      Anruf-Beitritt: nicht-abgespaltene Geschwister, `collectPermittedAccount-
+//      DeviceIds`);
+//   2. die vom Gründer publizierte Anwesenheits-Allowlist des Hauses
+//      (`CALL_ACL_CHANNEL`) — dieselbe Liste, an der schon der Anruf-Beitritt
+//      hängt (202g). Sie ist das Nächste an einer Mitglieder-Liste, das es gibt.
+//
+// FAIL-CLOSED, und zwar bewusst anders als `memberMayReadChannel`: dort heißt
+// „keine Liste publiziert" = „Kanal nicht gesperrt" (fail-open, richtig für eine
+// Sperre). Hier wird nicht gesperrt, sondern eine Auskunft ERTEILT — da heißt
+// „keine Liste" schlicht „es gibt keine erkennbare Mitgliedschaft", also nein
+// (S10). Denselben Schluss zieht 1133n am Alters-Riegel des Haus-Anrufs.
+//
+// Der Preis ist bekannt und gewollt: solange der Gründer die Allowlist noch nicht
+// publiziert hat, bekommt ein Mitglied diese Auskünfte nicht. Verloren geht dabei
+// nichts, was es nicht ohnehin lokal hat — die Wege hier sind Auffrischungen, kein
+// Erstbezug. Das Fenster schließt sich, sobald der Gründer die App öffnet.
+//
+// Liefert die nachgewiesene Geräte-Id des Aufrufers oder null.
+function provenSpaceInsider(req, spaceId) {
+  const callerId = provenCallerFromSession(req);
+  if (!callerId || !spaceId) return null;
+  const founderId = getSpaceFounderId(spaceId);
+  if (founderId) {
+    if (String(callerId) === founderId) return callerId;
+    try {
+      if (collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId)) return callerId;
+    } catch {}
+  }
+  const readers = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+  if (readers && callJoinerIsMember(readers, callerId)) return callerId;
+  return null;
+}
+
+// 1273 Schritt D: derselbe Nachweis, aber nur für den Gründer — für die Wege, die
+// ausschließlich in seinen Einstellungen vorkommen (Adress-Antrag, aktive
+// Adresse). Ein Mitglied hat dort nichts zu holen, also fragt es auch niemand.
+function provenSpaceFounder(req, spaceId) {
+  const callerId = provenCallerFromSession(req);
+  if (!callerId || !spaceId) return null;
+  const founderId = getSpaceFounderId(spaceId);
+  if (!founderId) return null;
+  if (String(callerId) === founderId) return callerId;
+  try {
+    if (collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId)) return callerId;
+  } catch {}
+  return null;
 }
 
 // 202k: Sentinel-channel_id für die Call-Moderatoren-Allowlist (rollengebundene
@@ -12611,6 +12689,22 @@ const server = createServer(async (req, res) => {
   // ── POST /spaces/:id/subscribe — Anonymer Calendar-Abo (Aufgabe 1082) ──────
   // Server vergibt opaken Token. Speichert nur (token, space_id) — nie token → deviceId.
   // Nur für öffentliche Räume.
+  //
+  // 1273 Schritt D: Dieser Weg bleibt als EINZIGER der Haus-Wege ohne Nachweis,
+  // und das ist Absicht — das Kalender-Abo ist ausdrücklich anonym gedacht (Kopf
+  // dieser Datei), ein öffentliches Haus MUSS also antworten. Verlangt bleibt
+  // nur das eine: ein privates und ein nicht existierendes Haus sehen gleich aus.
+  //
+  // Nachgesehen und erfüllt, ohne Änderung: die Existenz-Frage unten stellt
+  // `WHERE space_id = ? AND oeffentlich = 1`, und beide Fälle fallen durch
+  // dieselbe Antwort (404 `public space not found`). Ein Haus verlässt das
+  // Verzeichnis ausschließlich, indem seine Zeile GELÖSCHT wird (`DELETE
+  // /spaces/:id`) — `oeffentlich` wird nirgends auf 0 gesetzt, es gibt also gar
+  // keinen Zwischenzustand, an dem sich ein privates Haus erkennen ließe.
+  //
+  // Wer hier einmal eine „privat, aber gelistet"-Zeile einführt: dann trennt das
+  // 200 gegen 404 wieder öffentliche von privaten Häusern, und die Frage muss
+  // wieder eine einzige Antwort für beide geben.
   const subscribeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/subscribe$/);
   if (subscribeMatch) {
     try {
@@ -13491,8 +13585,23 @@ const server = createServer(async (req, res) => {
 
       // Bestehenden Eintrag darf nur der eingetragene Gründer aktualisieren —
       // sonst ließe sich ein fremder Raum trotz gültiger Eigen-Signatur kapern.
-      const existingSpace = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [space_id]);
-      if (existingSpace.length && existingSpace[0].values.length && existingSpace[0].values[0][0] !== gruender_id) {
+      //
+      // 1273 Schritt B: Gefragt wird jetzt `getSpaceFounderId` statt nur der
+      // Verzeichnis-Zeile. Der Server führt ZWEI Zeilen über den Gründer eines
+      // Hauses — die Verzeichnis-Zeile hier und den Anker (`space_subscriptions`,
+      // den auch ein nie gelistetes Haus hat). Jede prüfte bisher nur sich selbst.
+      // Damit ließ sich ein Haus von ZWEI verschiedenen Fremden übernehmen, je
+      // eine Zeile, und die beiden widersprachen sich dann: `getSpaceFounderId`
+      // liest die Verzeichnis-Zeile zuerst, die Kanal-Erlaubnisliste den Anker.
+      //
+      // Eine Frage, eine Antwort (A13): wer laut Server der Gründer ist, steht an
+      // einer Stelle, und beide Zeilen richten sich danach. Was das NICHT löst:
+      // dass für ein Haus, von dem der Server noch nie gehört hat, weiterhin der
+      // erste Anrufer gewinnt — dafür fehlt eine Quelle, aus der sich ablesen
+      // ließe, dass ein privates Haus wirklich existiert (Deckblatt 1273
+      // Schritt B).
+      const bekannterGruender = getSpaceFounderId(space_id);
+      if (bekannterGruender && bekannterGruender !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
@@ -13651,7 +13760,11 @@ const server = createServer(async (req, res) => {
       if (denyIfFskTooLow(res, gruender_id, 'space:create')) return;
 
       const existing = loadSpaceSubscription(spaceId);
-      if (existing && existing.gruender_id !== gruender_id) {
+      // 1273 Schritt B: dieselbe eine Quelle wie am Verzeichnis-Weg. Vorher sah
+      // diese Stelle NUR die Anker-Zeile — ein Haus, das im Verzeichnis längst
+      // einem anderen gehört, bekam hier trotzdem einen Anker auf den Anrufer.
+      const bekannterGruender = getSpaceFounderId(spaceId);
+      if (bekannterGruender && bekannterGruender !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -13762,7 +13875,22 @@ const server = createServer(async (req, res) => {
   const subGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/subscription$/);
   if (subGetMatch) {
     const spaceId = decodeURIComponent(subGetMatch[1]);
-    const state = loadSpaceSubscription(spaceId);
+    // 1273 Schritt D: Diese Antwort trägt die Gründer-Kennung, den Gründungs-
+    // zeitpunkt und den Zahl-Stand — auch für Häuser, die nirgends gelistet
+    // sind. Sie stand jedem offen, der irgendeine Haus-Kennung kannte; das 200
+    // gegen 404 war obendrein der Existenz-Melder für jedes private Haus.
+    //
+    // Der Nachweis kommt VOR dem Nachschlagen, und die Absage sieht für ein
+    // fremdes und für ein nicht existierendes Haus gleich aus (dieselbe Linie
+    // wie 1266): erst gar kein Nachweis → 401, dann „gehört nicht dazu" und
+    // „gibt es nicht" → dasselbe 404. Wer probiert, lernt aus der Antwort nichts
+    // über das Haus.
+    if (!provenCallerFromSession(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'session_token_required' }));
+      return;
+    }
+    const state = provenSpaceInsider(req, spaceId) ? loadSpaceSubscription(spaceId) : null;
     if (!state) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'not_found' }));
@@ -13812,15 +13940,29 @@ const server = createServer(async (req, res) => {
       }
       const existing = loadSpaceSubscription(spaceId);
       if (!existing) {
-        // Wenn der Client für einen unbekannten Raum aufladen will, legen wir
-        // implizit eine Subscription an (= Erstbezahlung direkt aus dem Trial).
-        const seeded = upsertSpaceSubscription(spaceId, gruender_id);
-        if (!seeded) {
-          res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'init_failed' }));
-          return;
-        }
-      } else if (existing.gruender_id !== gruender_id) {
+        // 1273 Schritt B: Hier entstand bis jetzt eine Anker-Zeile für ein Haus,
+        // von dem der Server noch nie gehört hatte — mit dem Anrufer als Gründer.
+        //
+        // Der Kommentar direkt darüber sagt seit 338a, genau das sei behoben
+        // („pay legte für einen unbekannten Raum implizit eine Zeile mit frei
+        // wählbarer gruender_id an (Squatting)"). Behoben wurde damals aber nur
+        // die eine Hälfte: dass der Anrufer seinen EIGENEN Schlüssel besitzt.
+        // Dass ihm auch das HAUS gehört, hat nie jemand geprüft — und der
+        // Anlege-Zweig blieb stehen. Er ist obendrein der einzige Anker-Weg ohne
+        // Alters-Riegel (`space:create` steht nur am Anker-Endpunkt), also war
+        // er der leichtere von beiden.
+        //
+        // Aufladen kann man nur, was es gibt. Der Anker entsteht am Anker-Weg
+        // (`POST /spaces/:id/subscription`) — ein zweiter Weg dorthin ist eine
+        // zweite Stelle, die dieselbe Frage anders beantwortet (A13).
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_space' }));
+        return;
+      } else if (getSpaceFounderId(spaceId) !== gruender_id) {
+        // 1273 Schritt B: dieselbe eine Quelle wie an den beiden Anleger-Wegen.
+        // Vorher stand hier nur `existing.gruender_id` — bei zwei Zeilen, die
+        // sich (aus der Zeit vor diesem Deckblatt) widersprechen, hätte dieser
+        // Weg einen anderen Gründer gelten lassen als der Rest.
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
         return;
@@ -13866,8 +14008,22 @@ const server = createServer(async (req, res) => {
       // antworten. Ohne space_ids gab der Endpoint früher ALLE Räume in
       // Übergabe inkl. old_founder_id ungefiltert aus → Enumeration + Leck der
       // Gründer-IDs. Der Reconnect-Sync übergibt immer die eigene Space-Liste.
+      //
+      // 1273 Schritt D: Das schloss die Enumeration ohne Liste, nicht die MIT
+      // Liste. Wer Haus-Kennungen hat, durfte sie hier bündelweise abfragen und
+      // bekam für jedes Haus in Übergabe die alte Gründer-Kennung — eine
+      // Personen-Angabe an einen, der mit dem Haus nichts zu tun hat. Jetzt wird
+      // jede Kennung einzeln gegen die Zugehörigkeit des NACHGEWIESENEN
+      // Aufrufers geprüft; wer nicht dazugehört, bekommt den Eintrag schlicht
+      // nicht — genau wie für eine Kennung, die es nicht gibt.
+      //
+      // Kein Nachweis heißt: leeres Ergebnis, kein 401. Der Weg ist ein
+      // Nachhol-Abgleich beim Wiederverbinden, kein Bedienschritt — ein Fehler
+      // wäre hier nichts, was ein Mensch auflösen könnte, und ein leeres
+      // Ergebnis sagt dasselbe wie „nichts in Übergabe".
       const result = {};
       for (const id of ids) {
+        if (!provenSpaceInsider(req, id)) continue;
         const fd = loadFounderDeletion(id);
         if (fd && fd.status === 'awaiting_heir') {
           result[id] = fd;
@@ -16529,11 +16685,35 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/space-sender-key-share') {
     try {
       const body = await readBody(req);
-      const { target_user_id, payload } = JSON.parse(body);
+      const { target_user_id, payload, signature, timestamp, sender_public_key_jwk } = JSON.parse(body);
       if (!target_user_id || !payload) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
         return;
+      }
+
+      // 1273 Schritt C: Der Umschlag NENNT seinen Absender (`sender_device_id`,
+      // im Klartext neben dem Chiffrat) — bewiesen hat ihn bisher niemand. Damit
+      // ließ sich einem fremden Gerät ein Schlüssel-Umschlag unter beliebigem
+      // Namen zuschieben: der Empfänger sieht „Sender-Schlüssel von AC-…", und
+      // der Absender sucht sich seinen Namen selbst aus (S17).
+      //
+      // Entschlüsseln kann der Empfänger den Inhalt ohnehin nur mit einer echten
+      // 1:1-Sitzung zum wahren Absender — der Umschlag bleibt also nutzlos. Aber
+      // die NENNUNG war der Angriff: sie fälscht eine Herkunft, und der Riegel
+      // gehört an die Stelle, an der die Herkunft behauptet wird.
+      //
+      // Ohne genannten Absender (Alt-Umschlag) gibt es nichts zu beweisen und
+      // nichts zu fälschen — der Weg bleibt dann wie bisher offen; gefälscht
+      // werden kann daran keine Herkunft, weil keine dransteht.
+      const shareSenderId = typeof payload?.sender_device_id === 'string' ? payload.sender_device_id : null;
+      if (shareSenderId) {
+        const shareCanonical = `space-sender-key-share|${String(payload?.space_id ?? '')}|${shareSenderId}|${String(target_user_id)}|${timestamp}`;
+        if (!(await callerIsDevice(req, shareSenderId, shareCanonical, { signature, timestamp, public_key_jwk: sender_public_key_jwk }))) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'sender_proof_required' }));
+          return;
+        }
       }
 
       // Aufgabe 182k (Weg C, Teil 1): Sender-Key-Relay gegen die Kanal-Lese-
@@ -16561,8 +16741,14 @@ const server = createServer(async (req, res) => {
       // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.
       if (!delivered) wakeupTargetDevices(target_user_id);
 
+      // 1273 Schritt C: `delivered` steht nicht mehr in der Antwort — es war der
+      // Online-Melder des EMPFÄNGERS an jeden, der ihm etwas schicken darf. Der
+      // Wert wird oben weiter gebraucht (Weck-Ruf statt Zustellung), er verlässt
+      // nur den Server nicht mehr. Der Absender verliert dadurch nichts: er
+      // wiederholt den Schlüssel ohnehin im nächsten gemeinsamen Fenster, und
+      // ob der andere gerade da ist, war nie seine Auskunft (P9).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -16668,10 +16854,31 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/space-sync-request') {
     try {
       const body = await readBody(req);
-      const { founder_id, requester_id, space_id } = JSON.parse(body);
+      const { founder_id, requester_id, space_id, signature, timestamp, requester_public_key_jwk } = JSON.parse(body);
       if (!founder_id || !requester_id || !space_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'founder_id, requester_id, space_id erforderlich' }));
+        return;
+      }
+
+      // 1273 Schritt C: Wer anklopft, weist nach, dass ihm die Absender-Kennung
+      // gehört (S17). Vorher nahm dieser Weg eine frei erfundene `requester_id`
+      // entgegen und stellte sie beim Gründer zu — auf dessen Gerät stand dann
+      // „AC-… bittet um Abgleich" von jemandem, den es gar nicht gibt.
+      //
+      // Nachgewiesen wird die IDENTITÄT des Absenders, nicht seine Zugehörigkeit
+      // zum Haus — dieselbe Trennung wie an `POST /invite`: ein Roster hat der
+      // Server nicht, und was das Gerät des Gründers auf ein Anklopfen
+      // HERAUSGIBT, entscheidet dieses Gerät (eigenes Deckblatt 1274). Beide
+      // brauchen einander nicht: auch ein nachgewiesener Fremder bekommt den
+      // Hausstand nicht.
+      //
+      // Zwei Formen, wie überall: der `x-session-token` aus dem signierten
+      // WS-Handshake, oder eine Signatur für Aufrufer ohne offene Leitung.
+      const syncReqCanonical = `space-sync-request|${String(space_id)}|${String(requester_id)}|${timestamp}`;
+      if (!(await callerIsDevice(req, String(requester_id), syncReqCanonical, { signature, timestamp, public_key_jwk: requester_public_key_jwk }))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requester_proof_required' }));
         return;
       }
 
@@ -16689,16 +16896,21 @@ const server = createServer(async (req, res) => {
       const msg = JSON.stringify({ type: 'space_sync_request', requester_id, space_id });
 
       const founderSockets = onlineUsers.get(founder_id);
-      let delivered = false;
       if (founderSockets) {
         for (const ws of founderSockets) {
-          if (ws.readyState === 1) { ws.send(msg); delivered = true; }
+          if (ws.readyState === 1) ws.send(msg);
         }
       }
       // Nicht puffern — Sync-Requests nur wenn Founder online
 
+      // 1273 Schritt C: `delivered` ist raus. Es sagte jedem Anklopfenden, ob
+      // der Gründer in dieser Sekunde online ist — ein Anwesenheits-Melder, den
+      // der Anwesende nie eingeschaltet hat und der die Sichtbarkeits-Einstellung
+      // („Status verbergen") glatt umging. Für den Absender ändert sich nichts:
+      // der Abgleich kommt, wenn er kommt, und dass er ausbleibt, sieht er daran,
+      // dass nichts kommt.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -18227,6 +18439,23 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_id required' }));
         return;
       }
+      // 1273 Schritt D: Nachweis, dass hier der Gründer fragt. Vorher stand der
+      // Weg jedem offen, der die Haus-Kennung kannte, und gab den Antrag, seinen
+      // Wunsch-Slug, das Forgejo-Issue und die Laufzeit der Seite heraus — also
+      // die Verbindung „interne Kennung ↔ öffentliche Adresse", bevor die Adresse
+      // überhaupt steht. Der Antrag ist Sache genau eines Menschen; er ist auch
+      // der Einzige, dem die App diese Sektion zeigt.
+      //
+      // Der Kommentar, der hier bis 1273 stand, verwies auf 1422/1265: der
+      // Nachweis komme „dort" und eine zweite Baustelle sei der falsche Ort.
+      // 1422 ist erledigt — er hat die SCHREIB-Seite (`POST /space-url-request`)
+      // gründer-pflichtig gemacht; die Lese-Seite blieb offen. Damit ist dies
+      // keine zweite Baustelle mehr, sondern die verbliebene Hälfte.
+      if (!provenSpaceFounder(req, spaceId)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ request: null }));
+        return;
+      }
       // Aufgabe 1178b: nimmt jetzt auch 'rejected' zurück, damit der Client den
       // „Antrag abgelehnt"-Hinweis dauerhaft zeigen kann. Wenn parallel zu einem
       // rejected ein neuer pending/approved-Antrag existiert, gewinnt dieser
@@ -18251,11 +18480,9 @@ const server = createServer(async (req, res) => {
       // erraten — und bei einer ruhenden Seite den Knopf zum Zurückholen.
       //
       // Hier und nicht im öffentlichen Render: die Laufzeit geht einen Besucher
-      // nichts an, sie hat dort keinen Zweck (**R6**). Dass dieser Endpunkt
-      // heute ohne Nachweis offensteht, ist bekannt und liegt auf einem eigenen
-      // Deckblatt (1422/1265) — er trägt schon jetzt deutlich Sensibleres, den
-      // ganzen Impressum-Schnappschuss. Der Nachweis dort schützt beides
-      // zusammen; eine zweite Baustelle dafür hier wäre der falsche Ort.
+      // nichts an, sie hat dort keinen Zweck (**R6**). Seit 1273 steht oben der
+      // Gründer-Nachweis davor — sie erreicht also nur noch den, dessen Seite es
+      // ist.
       let laufzeit = { laeuft_bis: null, ruht_seit: null };
       try {
         const l = db.exec(
@@ -19771,6 +19998,21 @@ const server = createServer(async (req, res) => {
   if (spaceUrlActiveMatch) {
     try {
       const spaceId = decodeURIComponent(spaceUrlActiveMatch[1]);
+      // 1273 Schritt D: Diese Antwort verbindet die interne Haus-Kennung mit der
+      // öffentlichen Adresse — die eine Hälfte kennt der Besucher der Seite, die
+      // andere das Mitglied, und erst zusammen ergeben sie „dieses Haus IST jene
+      // Seite". Sie stand jedem offen, der eine der beiden Hälften hatte.
+      //
+      // Der Weg kommt allein in den Einstellungen des Gründers vor (Anzeige
+      // „Aktiv unter …" und die Sperre des Privat-Schalters). Also fragt hier
+      // nur der Gründer — nachgewiesen, nicht behauptet (S17). Für jeden anderen
+      // sieht ein fremdes Haus aus wie ein Haus ohne Adresse; ob es das Haus
+      // überhaupt gibt, verrät die Antwort damit auch nicht mehr.
+      if (!provenSpaceFounder(req, spaceId)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ active: false }));
+        return;
+      }
       const rows = db.exec(
         `SELECT slug, granted_at FROM public_space_urls WHERE space_id = ? LIMIT 1`,
         [spaceId]
@@ -25416,6 +25658,22 @@ const server = createServer(async (req, res) => {
   const callInfoMatch = req.method === 'GET' && req.url?.match(/^\/space-call\/([^/?]+)\/info(?:\?.*)?$/);
   if (callInfoMatch) {
     const spaceId = decodeURIComponent(callInfoMatch[1]);
+    // 1273 Schritt D: „Läuft in diesem Haus gerade ein Anruf, und mit wie
+    // vielen?" ist eine Auskunft über die Anwesenheit von Menschen. Sie stand
+    // jedem offen, der die Haus-Kennung kannte — daraus liest sich ein
+    // Anwesenheits-Protokoll, ohne je im Haus gewesen zu sein.
+    //
+    // Der Aufruf ist ein VORgriff des eigenen Clients (Kinderschutz: passt die
+    // Teilnehmerzahl noch unter das Limit?), also fragt ihn ohnehin nur, wer
+    // gleich beitreten will — und beim Beitritt steht das Mitglieds-Gate (202g)
+    // daneben. Fällt die Vorschau weg, geht nichts kaputt: der Client wertet
+    // ein `!res.ok` als „keine Angabe" und lässt den Server-Riegel am Beitritt
+    // entscheiden.
+    if (!provenSpaceInsider(req, spaceId)) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'not_found' }));
+      return;
+    }
     const call = spaceCalls.get(spaceId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ participantCount: call ? call.participants.size : 0 }));
@@ -25537,14 +25795,55 @@ wss.on('connection', (ws, req) => {
         .replace(/[^a-zA-Z0-9\-:_]/g, '');
       if (!roomId) return;
 
-      if (!rooms.has(roomId)) rooms.set(roomId, new Set());
-      const room = rooms.get(roomId);
-
       const isInbox = roomId.startsWith('inbox:');
       const isSpaceChat = roomId.startsWith('space-chat:');
       const isSpaceMeta = roomId.startsWith('space-meta:');
       const isSpaceCall = roomId.startsWith('space-call:');
       const isDeviceSync = roomId.startsWith('device-sync:');
+
+      // ── 1273 Schritt A: Ohne NACHGEWIESENE Sitzung kein Haus-Raum ──────────
+      //
+      // Die beiden Riegel dieses Raums hängen weiter unten beide hinter
+      // `wsSessions.get(ws)`: der Dauer-Bann (1208) und die Kanal-Erlaubnisliste
+      // (182k). Eine Verbindung, die sich NIE angemeldet hat, hat keine Sitzung
+      // und lief damit an beiden vorbei — gemessen (1273): anonym in
+      // `space-chat:<Haus>:<Kanal>` und `space-meta:<Haus>` beigetreten, obwohl
+      // die Erlaubnisliste nur den Gründer nannte und ein Dauer-Bann stand; jedes
+      // Paket kam live an, und ein selbst gesendetes kam beim Gründer an.
+      //
+      // Der Inhalt bleibt dabei verschlüsselt. Was abfällt, ist der Verkehr
+      // drumherum: wer wann mit wem spricht, in welchem Kanal, welche Geräte
+      // beteiligt sind, wer gerade da ist (die Beitritts-Antwort nennt die Zahl
+      // der Anwesenden und meldet jeden Neuzugang). Und der Bann war ein Verbot,
+      // das man umgeht, indem man NICHTS über sich sagt — genau was **S12** und
+      // **S17** ausschließen.
+      //
+      // Warum `auth_owner` und nicht bloß „irgendeine Sitzung": beide Riegel
+      // fragen nach `session.device_id`. Eine unsignierte Anmeldung darf sich
+      // diese Kennung selbst aussuchen — ein Gebannter meldete sich dann unter
+      // einer frischen an, ein Fremder unter der eines Mitglieds. „Sitzung
+      // vorhanden" wäre also ein Riegel, der aus der Ferne aussieht wie einer.
+      // Dieselbe Begründung steht seit 202g am Anruf-Beitritt.
+      //
+      // Ein KNOTEN (`wsNodeSessions`, eigene Identitäts-Schicht mit signiertem
+      // `node_auth`) kommt weiter durch: er hat gar keine Geräte-Kennung, an der
+      // Bann oder Erlaubnisliste ansetzen könnten, und sein Verkehr ist an
+      // anderer Stelle gegated (`channelReaderSetForWsRoom`/`forwardOwnerMayRead`).
+      // Er ist nachgewiesen, nur eben als Infrastruktur statt als Mensch.
+      //
+      // Steht VOR dem Anlegen des Raums: ein abgewiesener Aufrufer soll nicht
+      // einmal eine leere Raum-Menge hinterlassen.
+      if (isSpaceChat || isSpaceMeta) {
+        const joinUserSession = wsSessions.get(ws);
+        const joinNodeSession = wsNodeSessions.get(ws);
+        if (!joinNodeSession && !(joinUserSession && joinUserSession.auth_owner)) {
+          ws.close(4001, 'Not authenticated');
+          return;
+        }
+      }
+
+      if (!rooms.has(roomId)) rooms.set(roomId, new Set());
+      const room = rooms.get(roomId);
 
       // ── Space-Call Join (eigene Logik) ─────────────────────────────────────
       if (isSpaceCall) {
@@ -25880,6 +26179,13 @@ wss.on('connection', (ws, req) => {
       // space-meta:-Räumen — gebannte ID/EUDI-Hash bekommen weder gepufferte
       // Nachrichten noch Live-Relay. space-call: ist oben im eigenen Pfad
       // bereits gesperrt.
+      // 1273 Schritt A: Die `wsSessions`-Bedingung steht hier weiter — sie ist
+      // aber KEIN Riegel mehr, sondern nur noch die Frage „ist das ein Mensch
+      // oder ein Knoten?". Wer ohne nachgewiesene Sitzung ankommt, ist oben
+      // schon abgewiesen; ein Knoten hat keine Geräte-Kennung, gegen die sich ein
+      // Bann prüfen ließe. Wer diese Bedingung entfernt, lässt den Knoten-Fall
+      // auf `undefined.device_id` laufen — wer sie als Riegel LIEST, baut den
+      // Fund von 1273 nach.
       if ((isSpaceChat || isSpaceMeta) && wsSessions.get(ws)) {
         const joinSession = wsSessions.get(ws);
         const bannedSpaceId = isSpaceChat
@@ -25900,6 +26206,8 @@ wss.on('connection', (ws, req) => {
       // wird gar nicht erst in die Kanal-Leitung gelassen (keine Rolle → keine
       // Daten, weniger Verkehr). Nur space-chat-Räume tragen eine channelId;
       // space-meta sowie Kanäle ohne Allowlist (global/öffentlich) bleiben offen.
+      // 1273 Schritt A: dieselbe Lesart wie beim Bann darüber — Mensch oder
+      // Knoten, nicht Riegel. Der Riegel steht oben.
       if (isSpaceChat && wsSessions.get(ws)) {
         const gateSession = wsSessions.get(ws);
         const gateParts = roomId.slice('space-chat:'.length).split(':');
@@ -27214,9 +27522,58 @@ wss.on('connection', (ws, req) => {
     // close-Handler / space-call-Cleanup sich weiter auf sie verlassen können.
     const relayRoom = (typeof msg.room === 'string' && msg.room) ? msg.room : roomId;
     if (!relayRoom) return;
-    if (msg.room && !ws._rooms.has(relayRoom)) return;
+    // 1273 Schritt A: Gesendet wird nur in einen Raum, dem diese Leitung
+    // WIRKLICH beigetreten ist — nicht in den, den sie zuletzt genannt hat.
+    //
+    // Vorher stand hier `if (msg.room && …)`: die Mitgliedschaft wurde nur
+    // geprüft, wenn der Absender den Raum ausdrücklich adressiert. Lässt er das
+    // Feld weg (der Regelfall — ein Client mit einer Leitung pro Raum), fiel der
+    // Relay auf die Skalar-`roomId` zurück, und die steht schon, BEVOR
+    // irgendein Riegel gelaufen ist. Ein abgewiesener Beitritt konnte damit
+    // trotzdem senden: `ws.close()` setzt die Leitung nur auf CLOSING, die
+    // Rahmen-Schleife läuft bis zur 30-Sekunden-Frist weiter (`websocket-server.js`),
+    // und der Bann-/Soft-Block-Riegel weiter unten hängt an einer Sitzung, die
+    // ein anonymer Absender gerade nicht hat. Der Riegel am Beitritt war so nur
+    // eine LESE-Sperre — genau die Hälfte, die der Befund nicht meint („der
+    // Lauscher konnte selbst senden").
+    //
+    // `ws._rooms` wird zusammen mit `room.add(ws)` gesetzt, also genau bei einem
+    // gelungenen Beitritt, und beim Verlassen wieder gelöscht. Es ist damit die
+    // einzige Angabe, die einen abgewiesenen Beitritt von einem angenommenen
+    // unterscheidet — und sie deckt alle drei Abweis-Wege auf einmal ab
+    // (Anmeldung fehlt, Bann, Kanal-Erlaubnisliste), auch den nächsten, den
+    // jemand einbaut.
+    if (!ws._rooms.has(relayRoom)) return;
 
     const senderSession = wsSessions.get(ws);
+
+    // ── 1273 Schritt C: Ein Absender-Name im Rahmen gehört dem, der ihn sendet ─
+    //
+    // Zwei Rahmen in der Haus-Meta-Leitung nennen ihren eigenen Absender, und die
+    // Gegenseite HANDELT danach: `space-version-sync-request` sagt „schick mir
+    // den Hausstand, ich bin AC-…", `space-version-probe` sagt „mein Stand ist
+    // Version N, ich bin AC-…". Beide Namen waren frei erfunden.
+    //
+    // Der Beitritts-Riegel aus Schritt A allein reicht dagegen nicht: er sorgt
+    // dafür, dass in der Leitung nur nachgewiesene Sitzungen sitzen — nicht
+    // dafür, dass eine davon ihren eigenen Namen sagt. Ohne diese Zeilen könnte
+    // ein nachgewiesenes Mitglied den Gründer dazu bringen, den Hausstand an
+    // einen Dritten zu schicken, indem es dessen Kennung als `requesterId`
+    // einträgt. Der Riegel gehört genau dorthin, wo der Name behauptet wird.
+    //
+    // Nur die nachgewiesene Sitzung zählt (`auth_owner`) — eine bloß behauptete
+    // Geräte-Id als Maßstab zu nehmen wäre derselbe Fehler eine Ebene tiefer.
+    // Ein Knoten hat gar keine Geräte-Id und kommt an diesen Rahmen nicht heran:
+    // er trägt keine `wsSessions`-Sitzung, fällt also in den Ablehn-Zweig.
+    if (relayRoom.startsWith('space-meta:')) {
+      const claimedSender = typeof msg.requesterId === 'string' ? msg.requesterId
+        : typeof msg.responderId === 'string' ? msg.responderId
+          : null;
+      if (claimedSender) {
+        if (!senderSession || !senderSession.auth_owner) return;
+        if (String(claimedSender) !== String(senderSession.device_id)) return;
+      }
+    }
 
     // Aufgabe 1176/1208: Block-Wand für space-chat:/space-meta:/space-call:-
     // Räume. Permanent-Bann hat Vorrang vor Soft-Block; bei Treffer wird der

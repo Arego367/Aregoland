@@ -8,7 +8,7 @@
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
-import { loadAlId, loadIdentity } from '@/app/auth/identity';
+import { loadAlId, loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
@@ -21,6 +21,20 @@ import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { writeLocal } from "@/app/lib/local-store";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
+
+/**
+ * 1273 Schritt D: Kopfzeilen mit dem Nachweis, WER hier fragt.
+ *
+ * Die Lese-Wege am Haus antworteten auf eine blanke Haus-Kennung. Seit 1273
+ * verlangen sie den `x-session-token` (beim signierten WS-Login ausgestellt) und
+ * geben nur noch dem etwas, der zum Haus gehört. Ohne Token bleibt die Anfrage
+ * unverändert erlaubt — sie bekommt dann eben nichts; ein Abbruch hier wäre nur
+ * eine zweite Stelle, die dasselbe entscheidet.
+ */
+function spaceReadHeaders(): Record<string, string> {
+  const token = getSessionToken();
+  return token ? { 'x-session-token': token } : {};
+}
 
 /**
  * 374 (Punkt 1): Anzeigenamen einer exakten Aregoland-ID aus dem Verzeichnis
@@ -357,7 +371,7 @@ export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Re
     const url = `${BASE}/spaces/founder-deletion-status${spaceIds.length
       ? `?space_ids=${encodeURIComponent(spaceIds.join(','))}`
       : ''}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: spaceReadHeaders() });
     if (!res.ok) return {};
     const data = await res.json();
     return (data?.deletions ?? {}) as Record<string, FounderDeletionState>;
@@ -1740,17 +1754,49 @@ export async function sendSpaceSync<T extends { space_id: string }>(
 // Pfad entfernt — der Sync läuft rein P2P über den DataChannel (absence-sync.ts
 // → `aregoland-send-absence-relay` → use-calendar-sync-outbox.ts).
 
+/**
+ * Klopft beim Gründer an: „schick mir den Stand dieses Hauses."
+ *
+ * 1273 Schritt C: Der Absender weist nach, dass ihm `requesterId` gehört (S17).
+ * Vorher nahm der Server hier eine frei erfundene Kennung entgegen und stellte
+ * sie beim Gründer zu — auf dessen Gerät stand dann eine Bitte von jemandem,
+ * den es nicht gibt. Zwei Formen wie überall: der `x-session-token` aus dem
+ * signierten WS-Login, sonst eine Signatur über die kanonische Zeichenkette
+ * (bit-identisch zur Nachrechnung im Server).
+ *
+ * Die Antwort sagt seit 1273 NICHT mehr, ob der Gründer gerade online ist —
+ * `res.ok` heißt „angenommen", nicht „zugestellt" (**P16**: was nicht wirklich
+ * abgeschickt wurde, gilt nicht als geschehen; ob der andere es bekommt, war
+ * nie die Auskunft des Absenders, **P9**).
+ */
 export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
   try {
     // 1097: Aus einem toten Haus wird nichts mehr nachgefordert.
     if (isSpaceDead(spaceId)) return false;
+    const timestamp = Date.now();
+    const headers: Record<string, string> = { ...JSON_HEADERS };
+    const token = getSessionToken();
+    if (token) headers['x-session-token'] = token;
+    let proof: Record<string, unknown> = {};
+    try {
+      const identity = loadIdentity();
+      if (identity && identity.deviceId === requesterId) {
+        const canonical = `space-sync-request|${spaceId}|${requesterId}|${timestamp}`;
+        proof = {
+          signature: await signData(getSigningKey(identity), canonical),
+          timestamp,
+          requester_public_key_jwk: identity.publicKeyJwk,
+        };
+      }
+    } catch { proof = {}; }
     const res = await fetch(`${BASE}/space-sync-request`, {
       method: 'POST',
-      headers: JSON_HEADERS,
+      headers,
       body: JSON.stringify({
         founder_id: founderId,
         requester_id: requesterId,
         space_id: spaceId,
+        ...proof,
       }),
     });
     return res.ok;
@@ -1807,7 +1853,13 @@ export interface SpaceSubscriptionState {
 // 193b, siehe SpaceOwnerAuth) — sonst konnte ein Mitglied, das die gruender_id
 // aus dem Space-Sync kennt, fremde Abo-Daten setzen, und init/pay legten für
 // einen unbekannten Raum implizit eine Zeile mit frei wählbarer gruender_id an
-// (Owner-Squatting). Lesen (fetchSpaceSubscription) bleibt ohne Nachweis.
+// (Owner-Squatting).
+//
+// 1273 Schritt D: „Lesen bleibt ohne Nachweis" stimmt seitdem NICHT mehr.
+// `fetchSpaceSubscription` schickt den `x-session-token` mit, und der Server
+// antwortet nur dem Gründer und den Mitgliedern seiner Anwesenheits-Liste — die
+// Antwort trug Gründer-Kennung, Gründungszeitpunkt und Zahl-Stand an jeden, der
+// irgendeine Haus-Kennung kannte.
 
 /**
  * Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen).
@@ -1844,7 +1896,7 @@ export async function initSpaceSubscription(spaceId: string, gruenderId: string,
 /** Aktuelle Pay-Daten eines Raums lesen (für Mitglieder + Gründer). */
 export async function fetchSpaceSubscription(spaceId: string): Promise<SpaceSubscriptionState | null> {
   try {
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`);
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, { headers: spaceReadHeaders() });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -2116,7 +2168,7 @@ export interface SpaceUrlActive {
 
 export async function fetchSpaceUrlActive(spaceId: string): Promise<SpaceUrlActive> {
   try {
-    const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`);
+    const res = await fetch(`${BASE}/space-url-active/${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
     if (!res.ok) return { active: false };
     return await res.json();
   } catch {
@@ -2138,7 +2190,7 @@ export async function checkUrlSlugAvailable(slug: string): Promise<{ available: 
 /** Lädt den aktuellen URL-Antrag-Status für einen Raum (oder null). */
 export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlRequest | null> {
   try {
-    const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`);
+    const res = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(spaceId)}`, { headers: spaceReadHeaders() });
     if (!res.ok) return null;
     const data = await res.json();
     return data.request ?? null;

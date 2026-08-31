@@ -90,7 +90,7 @@
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
-import { makeIdentity } from './test-child-identity.mjs';
+import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
@@ -573,9 +573,26 @@ try {
   check(String(nachher?.[3]) === String(vorher?.[3]), '10n der Impressum-Schnappschuss bleibt stehen');
 
   // Der Gründer sieht die neue Adresse dort, wo er sie bestellt hat.
-  const sicht = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(HAUS_NACHWEIS)}`)
+  //
+  // 1273 Schritt D: „dort, wo er sie bestellt hat" heißt seitdem wörtlich NUR
+  // er. Der Lese-Weg verlangt den Sitzungs-Nachweis aus dem signierten WS-Login
+  // und antwortet sonst mit einem leeren Antrag — er verband vorher die interne
+  // Haus-Kennung mit der öffentlichen Adresse für jeden, der eine der beiden
+  // Hälften hatte.
+  let nachweisToken = null;
+  const nachweisSocket = await online(TEST_PORT, nachweis,
+    { onAuthOk: (m) => { nachweisToken = m.session_token ?? null; } });
+  const sicht = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(HAUS_NACHWEIS)}`,
+    { headers: { 'x-session-token': nachweisToken ?? '' } })
     .then((r) => r.json()).catch(() => null);
   check(sicht?.request?.slug_wish === 'aregoland', '10o der Antrag zieht mit — die App zeigt das neue Kürzel');
+
+  // Gegenprobe zum Riegel: derselbe Aufruf OHNE Nachweis darf nichts mehr
+  // hergeben — sonst wäre 10o oben grün, ohne dass der Riegel etwas hält.
+  const sichtOhne = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(HAUS_NACHWEIS)}`)
+    .then((r) => r.json()).catch(() => null);
+  check(sichtOhne?.request === null, '10o2 ohne Nachweis gibt der Weg keinen Antrag mehr heraus');
+  try { nachweisSocket.close(); } catch {}
 
   // Und die Selbstbedienung bleibt trotzdem zu: einen fremden Antrag auf
   // `aregoland` fängt weiter die Wortliste, an BEIDEN Stellen.

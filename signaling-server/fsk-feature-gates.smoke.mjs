@@ -218,7 +218,12 @@ async function run() {
     // eine AL-H-ID hinterlassen haben — sonst stünde das Haus trotzdem beim
     // Server, nur ohne Antwort.
     await check('Haus gründen: der abgewiesene Versuch hinterlässt nichts', async () => {
-      const r = await fetch(`${BASE}/spaces/space-kid-gegruendet/subscription`);
+      // 1273 Schritt D: Der Lese-Weg verlangt einen Sitzungs-Nachweis. Gefragt
+      // wird mit dem Nachweis DES KINDES — es wäre der Gründer, wenn der Versuch
+      // etwas hinterlassen hätte. Sein 404 heißt darum weiterhin „es gibt hier
+      // keine Zeile", nicht „du darfst nicht fragen".
+      const r = await fetch(`${BASE}/spaces/space-kid-gegruendet/subscription`,
+        { headers: { 'x-session-token': tokens.kid ?? '' } });
       assertEq(r.status, 404, 'status');
     });
 

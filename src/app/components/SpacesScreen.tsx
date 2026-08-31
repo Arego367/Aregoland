@@ -312,6 +312,8 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
 import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
+import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
+import { getSessionToken } from "@/app/auth/session-token";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
@@ -2617,7 +2619,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ist maxCallParticipants Infinity und der Fetch entfaellt.
     if (Number.isFinite(maxCallParticipants)) {
       try {
-        const res = await fetch(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`);
+        // 1273 Schritt D: Der Weg verlangt jetzt den Sitzungs-Nachweis und
+        // antwortet nur, wer zum Haus gehört. Ohne diese Kopfzeile bekäme dieser
+        // Aufruf IMMER ein 404 — die Kinderschutz-Vorschau wäre damit still tot,
+        // und der Riegel am Beitritt müsste allein tragen (was er auch täte,
+        // aber erst NACH dem Aufbau, also ohne den Hinweis am Bildschirm).
+        const callInfoToken = getSessionToken();
+        const res = await fetch(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`,
+          callInfoToken ? { headers: { 'x-session-token': callInfoToken } } : undefined);
         if (res.ok) {
           const info = await res.json() as { participantCount?: number };
           if (typeof info.participantCount === 'number' && info.participantCount >= maxCallParticipants) {
@@ -5637,7 +5646,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         : undefined,
     });
 
-    ws.onopen = () => {
+    // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
+    // sofort dem Raum bei. Der Server hängt aber beide Riegel dieses Raums hinter
+    // die Sitzung (Haus-Bann 1208, Kanal-Erlaubnisliste 182k); ohne Sitzung lief
+    // die Verbindung an beiden vorbei, konnte live mitlesen und selbst senden.
+    // Jetzt dieselbe Bauart wie der Haus-Anruf (202g): erst `auth` mit
+    // Eigentums-Nachweis, dann `join` — und zwar erst nach `auth_ok`.
+    const channelAuth = attachSpaceSocketAuth(ws, identity, () => {
       ws.send(JSON.stringify({ type: "join", roomId }));
       void retryPendingDecrypt();
       // Offline Catch-up: Digest senden
@@ -5672,11 +5687,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       for (const m of loadSpaceChatMessages(channel.id)) {
         if (shouldAutoRequest(channel.id, m)) void fileTransport.request(m);
       }
-    };
+    });
 
     ws.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data);
+        // 1273 Schritt A: `auth_ok`/`auth_error` gehören der Anmeldung; sie löst
+        // den Beitritt aus bzw. legt die Leitung still.
+        if (channelAuth(data)) return;
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
         // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
@@ -6040,7 +6058,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const roomId = `space-meta:${spaceId}`;
     const ws = new WebSocket(signalingWsUrl());
 
-    ws.onopen = () => {
+    // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
+    // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
+    // eigenen Absender NENNEN (`space-version-probe`/-`sync-request`); der Server
+    // lässt sie seit 1273 nur durch, wenn der genannte Name der nachgewiesenen
+    // Sitzung gehört. Ohne Anmeldung käme also nicht einmal die Versions-Probe an.
+    const metaAuth = attachSpaceSocketAuth(ws, identity, () => {
       ws.send(JSON.stringify({ type: "join", roomId }));
       // Version-Probe senden
       if (identity) {
@@ -6051,11 +6074,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
         }, 200);
       }
-    };
+    });
 
     ws.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data);
+        if (metaAuth(data)) return;
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
         // 1176: Soft-Block — gilt auch für Meta-Sync. Stille Aktion auf Meta-

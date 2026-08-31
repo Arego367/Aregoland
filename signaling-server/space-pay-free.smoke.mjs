@@ -25,6 +25,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { smokePort } from './test-port.mjs';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-pay-free-smoke.db';
@@ -59,6 +60,30 @@ const LEGACY = [
   { id: 'space-free-doomed', status: 'deleted_pending', expiredDaysAgo: 100 }, // Tag 37 überschritten
 ];
 
+// 1273 Schritt D: Der Lese-Weg verlangt jetzt einen Sitzungs-Nachweis und
+// antwortet nur dem, der zum Haus gehört. Die Bestands-Zeilen brauchen darum
+// einen Gründer, der sich auch wirklich anmelden KANN — die frühere
+// Fantasie-Kennung `AC-DEAD-BEEF-…` hat keinen Schlüssel. Am Gegenstand des
+// Tests ändert das nichts: geprüft wird weiter, was der Server über eine
+// Bestands-Zeile sagt, nicht wer sie anlegen darf.
+async function generateFounder() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId: `AC-${groups.join('-')}` };
+}
+const founder = await generateFounder();
+
 function seedLegacyDb() {
   const seed = new Database(TEST_DB);
   seed.pragma(`user_version = ${SCHEMA_GENERATION}`);
@@ -79,7 +104,7 @@ function seedLegacyDb() {
   );
   const now = new Date().toISOString();
   for (const row of LEGACY) {
-    insert.run(row.id, 'AC-DEAD-BEEF-0000-0000-0000', new Date(Date.now() - row.expiredDaysAgo * DAY_MS).toISOString(), row.status, now, now);
+    insert.run(row.id, founder.deviceId, new Date(Date.now() - row.expiredDaysAgo * DAY_MS).toISOString(), row.status, now, now);
   }
   seed.close();
 }
@@ -112,9 +137,15 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
+    // 1273 Schritt D: Sitzungs-Nachweis des Gründers holen (Lesen ist nicht mehr offen).
+    let founderToken = null;
+    const founderSocket = await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
+      { onAuthOk: (m) => { founderToken = m.session_token ?? null; } });
+    const readHeaders = { 'x-session-token': founderToken ?? '' };
+
     for (const row of LEGACY) {
       await check(`Bestands-Haus "${row.status}" liest sich als aktiv ohne Ablauf`, async () => {
-        const res = await fetch(`${BASE}/spaces/${encodeURIComponent(row.id)}/subscription`);
+        const res = await fetch(`${BASE}/spaces/${encodeURIComponent(row.id)}/subscription`, { headers: readHeaders });
         // 404 hieße: die Zeile ist weg — genau der Fall, den es nicht geben darf.
         assertEq(res.status, 200, 'status (404 = Haus wurde gelöscht)');
         const data = await res.json();
@@ -135,9 +166,11 @@ async function run() {
     });
 
     await check('unbekanntes Haus → 404 (Gegenprobe: 200 oben ist kein Zufalls-Treffer)', async () => {
-      const res = await fetch(`${BASE}/spaces/space-free-does-not-exist/subscription`);
+      const res = await fetch(`${BASE}/spaces/space-free-does-not-exist/subscription`, { headers: readHeaders });
       assertEq(res.status, 404, 'status');
     });
+
+    try { founderSocket.close(); } catch {}
   } catch (err) {
     console.error('\n' + (err?.message || err));
     for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);

@@ -33,7 +33,10 @@
 
 import {
   generateSenderKeyBase64,
+  signData,
 } from '@/app/auth/crypto';
+import { loadIdentity, getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
+import { getSessionToken } from '@/app/auth/session-token';
 import {
   loadOwnSenderKey,
   saveOwnSenderKey,
@@ -95,6 +98,42 @@ export function getOrCreateOwnSenderKey(channelId: string): OwnSenderKey | null 
   };
   saveOwnSenderKey(entry);
   return entry;
+}
+
+/**
+ * 1273 Schritt C: Absender-Nachweis für einen Sender-Key-Umschlag. Die
+ * kanonische Zeichenkette ist bit-identisch zur Nachrechnung im Server
+ * (`space-sender-key-share|<space>|<sender>|<target>|<ts>`) — läuft eine Seite
+ * aus dem Tritt, kommt kein Schlüssel mehr an.
+ *
+ * Liefert ein leeres Objekt, wenn nicht signiert werden kann oder darf; dann
+ * trägt der `x-session-token` allein (siehe Begründung an der Aufruf-Stelle).
+ *
+ * Ausgeführt (`export`) allein für den Prüflauf `tests/space-socket-auth.smoke.mjs`:
+ * die kanonische Zeichenkette wird auf beiden Seiten getrennt zusammengesetzt,
+ * und ein Zeichen Unterschied ließe die Schlüssel-Verteilung still scheitern.
+ * Ohne diesen Ausgang ließe sie sich nur gegen eine Abschrift prüfen — also
+ * gegen dieselbe Annahme, die der Prüflauf gerade widerlegen soll.
+ */
+export async function buildSenderKeyShareProof(
+  spaceId: string, senderDeviceId: string, targetUserId: string,
+): Promise<Record<string, unknown>> {
+  try {
+    const identity = loadIdentity();
+    if (!identity || identity.deviceId !== senderDeviceId) return {};
+    if (requiresTouchToSign(identity)) return {};
+    const timestamp = Date.now();
+    // `?? ''` muss auf BEIDEN Seiten stehen. Der Server rechnet mit
+    // `String(payload?.space_id ?? '')`; ohne dieselbe Behandlung hier ergäbe ein
+    // fehlendes Haus auf der einen Seite `undefined` und auf der anderen einen
+    // leeren Text — heute unerreichbar (das Feld ist Pflicht), aber die
+    // Ungleichheit sähe symmetrisch aus und wäre es nicht.
+    const canonical = `space-sender-key-share|${spaceId ?? ''}|${senderDeviceId}|${targetUserId}|${timestamp}`;
+    const signature = await signData(getSigningKey(identity), canonical);
+    return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -161,13 +200,40 @@ export async function distributeOwnSenderKey(args: {
         space_id: args.spaceId,
         signal_message: signalMessage,
       };
+      // 1273 Schritt C: Der Umschlag nennt oben `sender_device_id`. Wer einen
+      // Absender NENNT, muss belegen, dass er es ist (S17) — sonst schiebt
+      // jeder jedem einen Umschlag unter fremdem Namen zu.
+      //
+      // Zwei Formen, weil eine allein nicht trägt: der `x-session-token` ist der
+      // Regelweg (kostenlos, kein Antippen), die Signatur der Rückfall für den
+      // Moment, in dem gerade kein frischer Token liegt. Bei einem Schlüssel, der
+      // zum Signieren ein Antippen verlangt (WebAuthn/Keystore), wird NICHT
+      // signiert: die Verteilung läuft im Hintergrund und je Empfänger einmal —
+      // ein Fingerabdruck-Dialog pro Mitglied wäre unbenutzbar. Dort trägt der
+      // Token allein, und der liegt genau dann, wenn die App überhaupt verbunden
+      // ist (also immer, wenn Verteilen Sinn hat).
+      const shareProof = await buildSenderKeyShareProof(
+        args.spaceId, args.myDeviceId, target,
+      );
+      const shareHeaders: Record<string, string> = { ...JSON_HEADERS };
+      const shareToken = getSessionToken();
+      if (shareToken) shareHeaders['x-session-token'] = shareToken;
       const res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
         method: 'POST',
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ target_user_id: target, payload: envelope }),
+        headers: shareHeaders,
+        body: JSON.stringify({ target_user_id: target, payload: envelope, ...shareProof }),
       });
       if (res.ok) result.delivered.push(target);
-      else result.skipped.push(target);
+      else {
+        // 1273 Schritt C: Seit der Endpunkt einen Absender-Nachweis verlangt,
+        // gibt es einen NEUEN Grund zu scheitern — ein abgelaufener
+        // Sitzungs-Nachweis (die Marken des Servers leben nur im Arbeitsspeicher
+        // und sterben mit jedem Neustart). Der Empfänger bekommt dann keinen
+        // Kanal-Schlüssel und kann nichts entschlüsseln; ohne diese Zeile stünde
+        // dazu nirgends etwas. Der nächste Abgleich versucht es von selbst erneut.
+        console.warn('[sender-keys] Schlüssel-Umschlag abgewiesen', { target, status: res.status });
+        result.skipped.push(target);
+      }
     } catch (err) {
       console.warn('[sender-keys] share fehlgeschlagen für', target, err);
       result.skipped.push(target);

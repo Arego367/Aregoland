@@ -1297,6 +1297,45 @@ SMOKE_TESTS=(
   # Stand 24 von 24 Laeufen gruen, 0 falsch rot. Ohne Browser, ~1 s,
   # deterministisch: kein Timer, kein Netz, keine Uhr.
   tests/space-member-gate.smoke.mjs
+  # HAUS-LEITUNG: die App meldet sich an, BEVOR sie einem Haus-Raum beitritt
+  # (Deckblatt 1273 Schritt A). Der Server verlangt seit 1273 eine nachgewiesene
+  # Sitzung fuer `space-chat:`/`space-meta:` — vorher liefen Haus-Bann und
+  # Kanal-Erlaubnisliste ins Leere, weil beide hinter der Sitzung haengen und die
+  # App gar keine anlegte.
+  #
+  # WARUM DIESER LAUF ZUSAETZLICH ZUM SERVER-SMOKE: die kanonische Zeichenkette
+  # `<deviceId>auth<ts>` wird auf BEIDEN Seiten getrennt zusammengesetzt — in
+  # `space-socket-auth.ts` und in `server.js`. Ein Zeichen Unterschied, und jeder
+  # Haus-Chat laeuft in `auth_error`, waehrend beide Dateien fuer sich gelesen
+  # richtig aussehen. Der Server-Smoke merkt davon nichts: er signiert mit seinem
+  # eigenen Test-Helfer, nicht mit App-Code. Dieser Lauf nimmt die ECHTE
+  # App-Funktion gegen einen ECHTEN Server.
+  #
+  # Und er faengt eine Bruchart, die sonst voellig still ist: geht der
+  # `auth`-Rahmen raus, BEVOR die Leitung offen ist, passiert gar nichts — kein
+  # Fehler, keine Meldung, der Haus-Chat verbindet nur nie mehr. Genau so stand
+  # es im ersten Entwurf des Moduls.
+  #
+  # Er deckt dieselbe Frage fuer ZWEI weitere Zeichenketten mit ab, die in
+  # derselben Aenderung entstanden sind: den Haus-Abgleich (`spaces-api.ts`) und
+  # den Sender-Schluessel-Umschlag (`sender-key-distribution.ts`). Beide werden
+  # ebenfalls getrennt von der Server-Seite zusammengesetzt.
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt, 7 Mutanten, jeder
+  # vor dem Lauf im Baum nachgewiesen: kanonische Zeichenkette der Anmeldung
+  # verdreht -> 5 von 13 Pruefungen rot; `auth`-Rahmen vor dem Verbindungsaufbau
+  # -> 5; das Feld `proven` ignoriert -> 1; gemerkter Nachweis nicht
+  # wiederverwendet -> 1; Zeichenkette am Haus-Abgleich verdreht -> 1; Absender
+  # und Ziel im Schluessel-Umschlag vertauscht -> 1; der Client unterschreibt gar
+  # nicht mehr -> 2. Gegen den heilen Stand 12 von 12 Laeufen gruen, 0 falsch rot.
+  # Ohne Browser, ~3 s, echter Server auf einem freien Port (smokePort).
+  #
+  # ZWEI DAVON WAREN BEIM ERSTEN ANLAUF GRUEN, und das gehoert hierher, damit es
+  # niemand wieder einbaut: der Haus-Abgleich muss OHNE Sitzungs-Marke geprueft
+  # werden (mit Marke schaut der Server die Unterschrift gar nicht erst an), und
+  # Absender und Ziel des Umschlags muessen VERSCHIEDEN sein (sonst ist ihre
+  # Reihenfolge unbeobachtbar).
+  tests/space-socket-auth.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
   # Signier-Geheimnisse des Bau-Servers, `backup-annehmen.sh` nimmt die taegliche
