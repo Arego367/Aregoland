@@ -38,20 +38,11 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-protection-request-smoke.db';
-// Eigener Horch-Port im Signaling-Bereich (30717–30974); der erste Versuch lag
-// außerhalb des Bereichs UND war schon von space-al-id-backfill.smoke.mjs
-// belegt — Phase 1b des Gates hat das zu Recht rot gemeldet.
-//
-// Zwei Fallen beim Aussuchen eines freien Ports: Erstens setzen nicht alle
-// Smokes ihn über `TEST_PORT` — wer nur danach greppt, übersieht die Hälfte;
-// die Wache im Gate greppt jede Zuweisung an einen Namen, der auf „port"
-// endet. Zweitens greppt sie den reinen Text, also zählt auch eine Zahl im
-// Kommentar als Belegung — eine alte Portnummer darf hier nicht mehr als
-// Zuweisung dastehen.
-const TEST_PORT = '30965';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

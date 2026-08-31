@@ -46,11 +46,12 @@ import {
   guardStats, REDACTION,
 } from './eudi-guard.js';
 import { makeIdentity, signEudiRegister, signIdentityList } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-eudi-guard-smoke.db';
 const GUARD_DB = '/tmp/aregoland-eudi-guard-unit.db';
-const TEST_PORT = '30917';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 // Echte Anker-Form: 64 Hex, wie `generateEudiHashCandidate` sie liefert.

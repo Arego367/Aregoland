@@ -23,6 +23,7 @@ import { openNestStore } from '../daemon/nest/account-store.js';
 import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer } from '../daemon/nest/byte-server.js';
 import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
+import { smokePort } from '../signaling-server/test-port.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-recovery-'));
 const SECRET = 'account-secret-test-867';
@@ -112,7 +113,7 @@ async function main() {
   const store = openNestStore(dir);
   const nest = createNestStorage({ backend, store, limitBytes: null });
   const account = { eudiHash: 'eudi-anchor-867', deviceId: 'AC-1111-2222-3333-4444-5555-6666', deviceName: 'Nest (test)' };
-  const cfg = { bytePort: 18767, byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024 };
+  const cfg = { bytePort: await smokePort(), byteHost: '127.0.0.1', byteMaxBytes: 1024 * 1024 };
 
   const handle = startByteServer({ cfg, nestStorage: nest, accountSecret: SECRET, store, account, log: () => {} });
   assert.ok(handle.server, 'Server gestartet');

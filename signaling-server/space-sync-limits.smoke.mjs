@@ -36,6 +36,7 @@ import { dirname, resolve } from 'path';
 import { connect as tcpConnect } from 'net';
 import { randomBytes, createHash } from 'crypto';
 import { WebSocket } from './websocket-client.js';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -288,7 +289,7 @@ function smallEnc(sender) {
 
 // ── Test 1-3: Rate-Limit ──────────────────────────────────────────────────────
 async function testRateLimit() {
-  const server = spawnServer('rate', 30819, { SPACE_SYNC_RATE_LIMIT_PER_MIN: '3' });
+  const server = spawnServer('rate', await smokePort(), { SPACE_SYNC_RATE_LIMIT_PER_MIN: '3' });
   try {
     await waitForReady(server);
     const idA = await generateDaemonIdentity();
@@ -333,7 +334,7 @@ async function testRateLimit() {
 // ── Test 4: Fan-Out-Backpressure ──────────────────────────────────────────────
 async function testBackpressure() {
   // Kleine Puffer-Grenze (64 KB), hohes Rate-Limit (stört den Sende-Burst nicht).
-  const server = spawnServer('backpressure', 30820, {
+  const server = spawnServer('backpressure', await smokePort(), {
     SPACE_SYNC_SOCKET_BUFFER_LIMIT: String(64 * 1024),
     SPACE_SYNC_RATE_LIMIT_PER_MIN: '100000',
   });

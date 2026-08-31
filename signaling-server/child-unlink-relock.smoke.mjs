@@ -21,10 +21,11 @@ import {
   makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister, signGuardianSettingUpdate,
   online,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-unlink-relock-smoke.db';
-const TEST_PORT = '30898';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 

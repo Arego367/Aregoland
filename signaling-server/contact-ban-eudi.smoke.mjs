@@ -23,10 +23,11 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { subtle } from 'crypto';
 import { makeIdentity, online, signIdentityLink } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-contact-ban-eudi-smoke.db';
-const TEST_PORT = '30768';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

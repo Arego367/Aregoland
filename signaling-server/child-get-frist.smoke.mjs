@@ -41,13 +41,12 @@ import { webcrypto } from 'crypto';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { makeIdentity, makeChildIdentity, signChildLink, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-get-frist-smoke.db';
-// Eigener, mit keinem anderen Smoke geteilter Port und unter 32768, damit er
-// nicht mit einem Absender-Port kollidiert (Wache in tests/core-flows-gate.sh).
-const TEST_PORT = '31177';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

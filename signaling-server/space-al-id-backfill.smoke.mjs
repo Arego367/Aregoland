@@ -29,17 +29,17 @@
 // Lauf: `node signaling-server/space-al-id-backfill.smoke.mjs`.
 
 import { unlinkSync, existsSync } from 'fs';
+import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-space-al-id-backfill-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
-// Eigener, mit keinem anderen Smoke geteilter Port — der Import startet
-// `server.listen`, und geteilte Ports fallen mit EADDRINUSE um, wenn der
-// Vorgänger seinen noch hält (Wache in tests/core-flows-gate.sh, Phase 1b).
+// Der Import startet `server.listen`, es wird also wirklich gehorcht — darum
+// ein Port aus der Vergabe.
 process.env.DB_PATH = TEST_DB;
-process.env.PORT = '30993';
+process.env.PORT = String(await smokePort());
 
 const { backfillSpaceAlIds } = await import('./server.js');
 const { openDb } = await import('./db.js');

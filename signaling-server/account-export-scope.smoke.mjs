@@ -56,14 +56,12 @@ import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-identity.mjs';
 import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
+import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-account-export-scope-smoke.db';
-// Eigener, mit keinem anderen Smoke geteilter Port (Wache in
-// tests/core-flows-gate.sh) und unter 32768, damit er nicht mit einem
-// Absender-Port kollidiert.
-const TEST_PORT = '30967';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

@@ -40,13 +40,11 @@ import {
   makeIdentity, signIdentityLink, signChildLink, signAlIdChange, signAlIdWish,
   signAlIdVoucher, signIdentitySeparate, signWsAuth,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-al-id-guardian-notice-smoke.db';
-// Eigener, mit keinem anderen Smoke geteilter Port (Gate-Wache in
-// tests/core-flows-gate.sh) und unter 32768, damit er nicht mit einem
-// Absender-Port kollidiert.
-const TEST_PORT = '30900';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

@@ -28,10 +28,11 @@ import {
   makeChildIdentity, makeIdentity, signChildLink, signIdentityLink, online,
   signChildAccountAnchor,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-account-anchor-smoke.db';
-const TEST_PORT = '30879';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 // Anker haben die Bauart von generateEudiHashCandidate: 32 Zufalls-Bytes als Hex.
 const EUDI_PARENT = 'a'.repeat(64);

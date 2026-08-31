@@ -304,6 +304,26 @@ python3 -B tests/ssh-flut-waechter-selftest.py
 # prueft, hilft nur dem, der den Selbsttest von Hand startet.
 bash tests/tmp-space-guard-selftest.sh
 
+# Selbsttest der drei Port-Wachen (Deckblatt 1269). Dieselbe Klasse wie die sechs
+# darueber: reine Textpruefung gegen einen kleinen Wegwerf-Baum in /tmp, kein
+# Netz, kein Server, kein Browser, kein gebundener Port — Millisekunden.
+#
+# Anlass: Seit 1269 hat KEIN Smoke mehr eine von Hand gewaehlte Horch-Port-Zahl,
+# und die Wachen (tests/port-waechter.sh, Aufruf vor Phase 1b) tragen diese
+# Zusicherung seitdem ALLEIN — es gibt keinen eingefrorenen Bestand mehr, gegen
+# den man ihr Urteil noch einmal von Hand pruefen koennte. Eine Wache, die im
+# Gutfall nichts tut, sieht man aber nicht an, ob sie noch richtig urteilt:
+# verrutscht ihr Muster, bleibt sie still gruen, und die naechste Handwahl haelt
+# wieder den Deploy fuer alle auf (1177b: 21 Minuten, sechs fremde Commits).
+# Verrutscht es andersherum, haelt sie JEDEN Deploy auf, ohne dass im Commit
+# etwas steht. Beide Richtungen stehen in den 14 Faellen.
+#
+# GEMESSEN vor dem Eintragen, nicht geschaetzt: gegen den heilen Stand 10 von
+# 10 Laeufen gruen, ~1,5 s je Lauf. Gegen den kaputten Stand sind es die neun
+# roten Faelle im Selbsttest selbst — jeder baut einen echt kaputten Baum und
+# verlangt nicht nur Rot, sondern die passende Meldung dazu.
+bash tests/port-waechter-selftest.sh
+
 # Selbsttest der Frontend-Bau-Entscheidung (Aufgabe 1476). Dieselbe Klasse wie
 # die fuenf darueber: reine Rechen-Pruefung mit kleinen Wegwerf-Git-Repos und
 # einer ssh-Attrappe, kein Netz, kein Server, kein Browser.
@@ -4251,148 +4271,19 @@ echo
 bash tests/tmp-space-guard.sh
 echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ──────────────"
 
-# Vorab-Wache: kein Horch-Port im fluechtigen Bereich (>= 32768).
+# Die drei Port-Wachen — kein Smoke sucht sich seine Horch-Port-Nummer selbst aus.
 #
-# Ab 32768 beginnt `net.ipv4.ip_local_port_range` (32768-60999) — daraus zieht der
-# Kernel die Absender-Ports AUSGEHENDER Verbindungen. Die Smokes bauen hunderte
-# solcher Verbindungen zu localhost auf; ein noch offener Client-Socket kann dabei
-# zufaellig genau auf dem festen Port sitzen, den der naechste Smoke zum Horchen
-# braucht → `EADDRINUSE`, und der Smoke faellt ohne eigenes Verschulden um. Genau so
-# ist das Gate zweimal grundlos rot geworden (auf 33754 und auf 34270 — zwei
-# verschiedene Ports, weil der Treffer zufaellig ist). Unter 32768 vergibt der
-# Kernel nie von selbst, dort kann das nicht passieren.
+# Sie stehen seit 1269 in einem eigenen Skript, damit ein Selbsttest sie gegen
+# einen kuenstlichen Baum laufen lassen kann (tests/port-waechter-selftest.sh,
+# in Phase 0). Vorher standen sie hier inline und waren damit nicht pruefbar:
+# eine Wache, die im Gutfall nichts tut, sieht man nicht an, ob sie noch richtig
+# urteilt — genau die Klasse, gegen die tmp-space-guard-selftest.sh gebaut ist.
+# Begruendung jeder einzelnen Wache steht im Kopf des Skripts.
 #
-# Die Wache prueft den Bestand statt nur zu dokumentieren: ein neu angelegter Smoke
-# mit einem Port aus dem fluechtigen Bereich faellt hier sofort auf, nicht erst
-# irgendwann als Zufalls-Rot.
-# Gesucht wird nur, wo einem Port-Bezeichner wirklich eine Zahl zugewiesen wird
-# (`TEST_PORT = '30754'`, `MOCK_PORT: 30890`) bzw. der Port an `spawnServer` geht.
-# Ein EINZELNES Anhaengsel hinter `PORT` zaehlt mit (`PORT_A = '30822'`, `PORT2`):
-# so nummeriert ein Smoke seine zwei Server durch, und ohne das war die Wache
-# genau dort blind — turn-credentials.smoke.mjs kam mit 30822/30823 an beiden
-# Wachen vorbei, ein Doppel-Port waere dort unbemerkt durchgelaufen.
-# Nicht: eine Wartezeit wie `PORT_TIMEOUT_MS = 60000` — hinter `PORT` muesste dafuer
-# direkt `=`/`:` stehen (oder ein einzelnes Zeichen davor), dort steht aber
-# `_TIMEOUT_MS`; sonst gaebe die 60000 ein falsches Rot als "fluechtiger Port".
-#
-# Das `|| true` an jedem grep ist Absicht und darf nicht wegfallen: findet ein grep
-# nichts, endet es mit 1 — unter `set -euo pipefail` (Zeile 27) risse das die
-# Zuweisung und damit das ganze Gate mit, und zwar ausgerechnet im Gutfall (kein
-# schlechter Port da). Genau der Fehlalarm, gegen den die Wache gebaut ist.
-#
-# Beide Wachen decken seit 1052 AUCH `daemon/` ab (Phase 1c) — die Daemon-Smokes
-# booten denselben Signaling-Server, also gilt fuer sie dieselbe Port-Hygiene, und
-# ihre Ports duerfen mit denen aus Phase 1b nicht kollidieren. `*smoke.mjs` statt
-# `*.smoke.mjs`, weil der Haupt-Smoke des Daemons schlicht `smoke.mjs` heisst und
-# sonst genau der Datei entginge, deren Port (33919) im fluechtigen Bereich lag.
-# `--exclude-dir=node_modules`, damit die Wache nicht durch die Abhaengigkeits-
-# Baeume beider Ordner laeuft und dort auf einen fremden Treffer faellt.
-PORT_SITES=$( { \
-  grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt](_?[A-Za-z0-9])?[[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
-    --include="*smoke.mjs" --exclude-dir=node_modules signaling-server/ daemon/ || true ; \
-  grep -rnoE "spawnServer\([^,]*,[[:space:]]*[0-9]+" \
-    --include="*smoke.mjs" --exclude-dir=node_modules signaling-server/ daemon/ || true ; \
-  } 2>/dev/null | awk '
-{
-  # Die Fundstelle endet auf der Port-Zahl — also die LETZTE Zahl der Zeile nehmen
-  # (der `datei:zeile:`-Vorspann von grep bringt eigene Zahlen mit).
-  s = $0; n = -1;
-  while (match(s, /[0-9]+/)) { n = substr(s, RSTART, RLENGTH) + 0; s = substr(s, RSTART + RLENGTH); }
-  # Kleine Zahlen sind keine Ports, sondern Schalter wie PORT: 0 (Kernel waehlt).
-  if (n >= 1024) { split($0, a, ":"); print n "\t" a[1] "\t" $0; }
-}')
-BAD_PORT_LINES=$(echo "$PORT_SITES" | awk -F'\t' '$1 >= 32768 && $1 <= 65535 { print $3 }')
-if [ -n "$BAD_PORT_LINES" ]; then
-  echo "Phase 1b ROT — fester Horch-Port im fluechtigen Bereich (32768-60999):"
-  echo "$BAD_PORT_LINES" | head -20
-  echo "   Feste Horch-Ports gehoeren UNTER 32768, sonst kollidieren sie zufaellig"
-  echo "   mit den Absender-Ports ausgehender Verbindungen (EADDRINUSE)."
-  echo "   Ein neuer Smoke braucht gar keinen festen Port: await smokePort()"
-  echo "   aus signaling-server/test-port.mjs vergibt einen freien."
-  exit 1
-fi
-
-# Zweite Wache: kein Port zweimal vergeben.
-#
-# Die Smokes laufen nacheinander, aber ein Server ist nicht in derselben
-# Millisekunde weg, in der sein Smoke endet (SIGTERM + Socket im TIME_WAIT).
-# Teilen sich zwei Smokes einen Port, stirbt der naechste an EADDRINUSE — und
-# zwar unzuverlaessig, je nach Laufzeit. Das ist keine Theorie: 16 Port-Paare
-# waren doppelt vergeben, vier Smokes hingen allein auf 30758.
-# Verglichen wird pro DATEI, nicht pro Fundstelle: ein Port darf mehrfach in
-# derselben Datei stehen (`TEST_PORT` + daraus gebaute URL), nur nicht in zwei.
-DUP_PORTS=$(echo "$PORT_SITES" | awk -F'\t' 'NF >= 2 { seen[$1 "\t" $2] = 1 }
-  END { for (k in seen) { split(k, a, "\t"); n[a[1]]++; f[a[1]] = f[a[1]] " " a[2] }
-        for (p in n) if (n[p] > 1) print "   Port " p ":" f[p] }' | sort)
-if [ -n "$DUP_PORTS" ]; then
-  echo "Phase 1b ROT — derselbe Horch-Port in mehreren Smokes:"
-  echo "$DUP_PORTS" | head -20
-  echo "   Jeder Smoke braucht einen eigenen Port, sonst faellt er zufaellig mit"
-  echo "   EADDRINUSE um, wenn der Vorgaenger seinen Port noch haelt."
-  echo "   Such dir keinen neuen aus — lass ihn dir geben:"
-  echo "       import { smokePort } from './test-port.mjs';"
-  echo "       const TEST_PORT = await smokePort();"
-  exit 1
-fi
-
-# Dritte Wache: die Zahl der von Hand gewaehlten Horch-Ports waechst nicht mehr.
-#
-# Die beiden Wachen darueber fangen den Irrtum erst, wenn er schon auf main steht
-# — und dann steht das Gate fuer ALLE. Genau so ging es 1177b aus: ein neuer Smoke
-# nahm einen Port, den ein anderer seit 963a hielt, und weil diese Pruefungen VOR
-# dem ersten Test laufen, kam 21 Minuten lang kein Deploy mehr durch; sechs
-# Commits blieben liegen, die mit der Sache nichts zu tun hatten.
-#
-# Der Irrtum war nicht Nachlaessigkeit. Solange die Wahl im Kopf des Schreibenden
-# passiert, ist sie ein Ratespiel: ueber hundert feste Ports kennt niemand
-# auswendig, und die Wache sagt es einem erst hinterher.
-#
-# Darum gibt es seit 1254 eine Stelle, die vergibt (signaling-server/test-port.mjs)
-# — sie kann einen belegten Port gar nicht erst herausgeben. Diese Wache haelt
-# fest, dass niemand an ihr vorbei von Hand waehlt: der Bestand ist eingefroren.
-#
-# Verglichen wird gegen einen eingefrorenen BESTAND statt gegen eine Zahl: so
-# steht in der Meldung, WELCHE Datei es ist. Das Failure-Issue landet nicht
-# zwangslaeufig bei dem, der den Port geschrieben hat (bei 1177b sah es jemand,
-# der mit der Sache nichts zu tun hatte) — der braucht den Dateinamen, nicht die
-# Auskunft, dass irgendwo eine Zahl dazugekommen ist.
-#
-# Der Bestand darf nur SCHRUMPFEN, nie wachsen. Ein geloeschter oder umgestellter
-# Smoke laesst einen Eintrag ohne Besitzer zurueck, und das ist Absicht: wuerde
-# die Wache darauf anspringen, blockierte ausgerechnet das Aufraeumen den Deploy
-# fuer alle — derselbe Schaden, gegen den sie steht.
-# Der eingefrorene Bestand: die festen Horch-Ports, die es beim Umstellen gab.
-# Die Liste darf nur SCHRUMPFEN. Wer einen Smoke loescht oder auf die Vergabe
-# umstellt, darf seinen Port hier streichen — muss aber nicht: ein Eintrag ohne
-# Smoke stoert niemanden. Dazuschreiben ist der Fehler, den die Wache abfaengt.
-BESTAND_FESTE_PORTS="
-30717 30718 30719 30720 30721 30729 30731 30734 30741 30742 30748 30751
-30752 30753 30754 30756 30757 30758 30759 30761 30762 30763 30768 30791
-30800 30801 30802 30803 30804 30805 30806 30807 30808 30809 30810 30811
-30812 30813 30814 30815 30816 30817 30818 30819 30820 30821 30826 30829
-30861 30872 30874 30877 30879 30881 30882 30883 30889 30890 30891 30892
-30893 30894 30895 30896 30897 30898 30899 30900 30902 30907 30912 30914
-30915 30917 30921 30931 30934 30945 30948 30960 30965 30966 30967 30970
-30971 30972 30973 30974 30975 30977 30978 30980 30981 30983 30987 30993
-30994 30996 31177 31178 31245 31402
-"
-NEUE_FESTE_PORTS=$(echo "$PORT_SITES" | awk -F'\t' -v bestand="$BESTAND_FESTE_PORTS" '
-  BEGIN { n = split(bestand, b, /[ \t\n]+/); for (i = 1; i <= n; i++) if (b[i] != "") bekannt[b[i]] = 1 }
-  NF >= 2 && !($1 in bekannt) { neu[$1 "\t" $2] = 1 }
-  END { for (k in neu) { split(k, a, "\t"); print "   Port " a[1] " in " a[2] } }' | sort)
-if [ -n "$NEUE_FESTE_PORTS" ]; then
-  echo "Phase 1b ROT — hier ist ein fester Horch-Port von Hand gewaehlt worden:"
-  echo "$NEUE_FESTE_PORTS" | head -20
-  echo "   Such dir keinen aus — lass ihn dir geben:"
-  echo
-  echo "       import { smokePort } from './test-port.mjs';"
-  echo "       const TEST_PORT = await smokePort();"
-  echo
-  echo "   Die Vergabe kann keinen belegten Port herausgeben (eigenes Fenster,"
-  echo "   vor der Ausgabe frei nachgesehen). Ein Smoke mit zwei Servern ruft"
-  echo "   einfach zweimal auf."
-  exit 1
-fi
+# Und sie gehoeren genau HIERHIN, vor den ersten Smoke: sie sind eine reine
+# Textpruefung (Millisekunden), und ihr Befund macht jeden folgenden Smoke-Lauf
+# unzuverlaessig. Erst pruefen, dann 127 Server starten.
+bash tests/port-waechter.sh
 
 SIGNALING_RED=()
 SIGNALING_RUN=0

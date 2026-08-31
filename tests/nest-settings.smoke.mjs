@@ -14,6 +14,7 @@ import { openNestStore } from '../daemon/nest/account-store.js';
 import { createNestStorage } from '../daemon/nest/nest-storage.js';
 import { startByteServer } from '../daemon/nest/byte-server.js';
 import { deriveNestByteMaterial } from '../daemon/nest/nest-byte-crypto.js';
+import { smokePort } from '../signaling-server/test-port.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-settings-'));
 const SECRET = 'account-secret-test-588b';
@@ -47,8 +48,8 @@ async function main() {
   // ── 2. HTTP GET/PUT /nest/settings ─────────────────────────────────────────
   const account = { eudiHash: 'eudi-test-anchor-588b', deviceId: 'AC-1234-5678-9ABC-DEF0-1234-5678', deviceName: 'Nest (testhost)' };
   const cfg = { bytePort: 0, byteHost: '127.0.0.1', byteMaxBytes: 1024 };
-  // Auf einem freien Port lauschen: bytePort=0 schaltet den Server aus → echten Port wählen.
-  cfg.bytePort = 18765;
+  // bytePort=0 schaltet den Server aus — zum Horchen einen echten Port holen.
+  cfg.bytePort = await smokePort();
 
   // Ohne Konto-Geheimnis (Bestands-Kopplung vor 662) bleibt der Server aus.
   const noSecret = startByteServer({ cfg, nestStorage: nest, accountSecret: null, store, account, log: () => {} });

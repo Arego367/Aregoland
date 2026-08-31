@@ -13,9 +13,10 @@
 // Lauf: `node signaling-server/founder-gone-action.smoke.mjs`.
 
 import { unlinkSync, existsSync } from 'fs';
+import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-founder-gone-action-smoke.db';
-const TEST_PORT = 30973;
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

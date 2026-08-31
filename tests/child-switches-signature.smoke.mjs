@@ -27,6 +27,7 @@ import assert from "node:assert";
 import { spawn } from "node:child_process";
 import { unlinkSync, existsSync } from "node:fs";
 import { webcrypto } from "node:crypto";
+import { smokePort } from "../signaling-server/test-port.mjs";
 
 // Browser-Umgebung, die der App-Code beim Laden erwartet.
 const store = new Map();
@@ -41,7 +42,7 @@ globalThis.localStorage = {
 globalThis.window = globalThis;
 
 const TEST_DB = "/tmp/aregoland-child-switches-signature-smoke.db";
-const TEST_PORT = "30733";
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const { postChildSwitches } = await import("../src/app/lib/child-switches-send.ts");

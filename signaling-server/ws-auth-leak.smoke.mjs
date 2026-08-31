@@ -32,10 +32,11 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { makeChildIdentity, makeIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-ws-auth-leak-smoke.db';
-const TEST_PORT = '30826';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 

@@ -71,7 +71,17 @@ const SERVER = resolve(__dirname, '../signaling-server/server.js');
 // sind 12000 (call-2ctx-e2e), 15000 (p2p-renegotiate), 18000 (signaling-mux),
 // 21000 (device-sync-mesh-2ctx), 24000 (group-call-seal); im Gate laufen zwei
 // Worker parallel, ein geteiltes Band wäre ein Zufalls-Zusammenstoß.
-const PORT = String(27000 + (process.pid % 3000));
+//
+// 2000 breit statt 3000, und das ist kein Schönheitsfehler: mit 3000 reichte das
+// Band bis 29999 und lag damit zu einem Drittel IM Vergabe-Fenster der Smokes
+// (29000-29999, signaling-server/test-port.mjs). Ein fester Port und ein
+// vergebener können sich sonst treffen — und zwar einseitig zu Lasten dieser
+// Spec: der Smoke prüft vor dem Binden, ob sein Port frei ist, und weicht aus;
+// diese Spec kann das nicht, sie stirbt an EADDRINUSE. Seit 1269 zieht der
+// GANZE Smoke-Bestand aus dem Fenster (vorher 20 Dateien, jetzt 122), also ist
+// aus dem theoretischen Treffer ein wahrscheinlicher geworden. Die 2000 hält
+// `signaling-server/test-port.smoke.mjs` (Fall 1) fest.
+const PORT = String(27000 + (process.pid % 2000));
 const DB = `/tmp/aregoland-fsk-login-${process.pid}.db`;
 const HTTP_BASE = `http://127.0.0.1:${PORT}`;
 const WS_BASE = `ws://127.0.0.1:${PORT}`;

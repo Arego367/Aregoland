@@ -37,6 +37,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-al-id-assign-smoke.db';
@@ -44,10 +45,10 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
-// Eigener Port — der Import startet `server.listen` (siehe Wache in
-// tests/core-flows-gate.sh, Phase 1b).
+// Der Import startet `server.listen`, es wird also wirklich gehorcht — darum
+// ein Port aus der Vergabe.
 process.env.DB_PATH = TEST_DB;
-process.env.PORT = '30994';
+process.env.PORT = String(await smokePort());
 
 await import('./server.js');   // legt das echte Schema an
 const { openDb } = await import('./db.js');

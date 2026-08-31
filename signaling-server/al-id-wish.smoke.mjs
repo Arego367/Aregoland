@@ -42,14 +42,11 @@ import Database from 'better-sqlite3';
 import {
   makeIdentity, signIdentityLink, signAlIdWish, signAlIdChange, signWsAuth, signWhoamiQuery,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-al-id-wish-smoke.db';
-// Eigener, mit keinem anderen Smoke geteilter Port. Vorher stand hier 30894 —
-// den horcht schon account-export-auth.smoke.mjs ab. Teilen sich zwei Smokes
-// einen Port, stirbt der spaetere zufaellig an EADDRINUSE, sobald der Server des
-// frueheren seinen Socket noch in TIME_WAIT haelt.
-const TEST_PORT = '30895';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

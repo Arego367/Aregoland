@@ -35,11 +35,12 @@ import { dirname, resolve } from 'path';
 import {
   makeIdentity, online, signEudiRegister, signIdentityLink,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-device-suspend-smoke.db';
-const TEST_PORT = '30934';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 // Ein plausibler Nachweis-Fingerabdruck: 64 Hex-Zeichen, so wie ihn

@@ -38,10 +38,11 @@ import { WebSocket } from './websocket-client.js';
 import {
   makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online,
 } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-no-self-declaration-smoke.db';
-const TEST_PORT = '30803';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 

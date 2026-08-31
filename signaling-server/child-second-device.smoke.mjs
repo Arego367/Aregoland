@@ -21,10 +21,11 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink, signWsAuth } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-second-device-smoke.db';
-const TEST_PORT = '30877';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 const EUDI_PARENT = 'eudi-parent-hash-503';

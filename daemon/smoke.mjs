@@ -10,18 +10,16 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
+import { smokePort } from '../signaling-server/test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
 const SIGNALING_DIR = resolve(REPO_ROOT, 'signaling-server');
 
-// Fester Horch-Port UNTER 32768: ab dort beginnt `net.ipv4.ip_local_port_range`,
-// aus dem der Kernel die Absender-Ports ausgehender Verbindungen zieht — ein noch
-// offener Client-Socket kann sonst zufällig genau auf diesem Port sitzen und der
-// Server-Start stirbt an EADDRINUSE (Gate-Wache in tests/core-flows-gate.sh,
-// Phase 1b). Bereich 30717-30974 gehört den Signaling-Smokes, die Daemon-Smokes
-// zählen ab 30980 hoch.
-const SERVER_PORT = '30980';
+// Der Horch-Port kommt aus der Vergabe (signaling-server/test-port.mjs) — der
+// Daemon-Smoke bootet denselben Signaling-Server wie die Smokes daneben und
+// zieht darum aus demselben Fenster.
+const SERVER_PORT = await smokePort();
 const SERVER_BASE = `http://127.0.0.1:${SERVER_PORT}`;
 const SERVER_WS = `ws://127.0.0.1:${SERVER_PORT}`;
 const SERVER_DB = '/tmp/aregoland-daemon-smoke-server.db';

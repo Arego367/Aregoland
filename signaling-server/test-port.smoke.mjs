@@ -7,8 +7,10 @@
 // laufen weiter gruen, bis irgendwann wieder zwei auf denselben Port fallen.
 //
 // Geprueft:
-//   1. Das Vergabe-Fenster beruehrt keinen der bestehenden festen Ports und liegt
-//      vollstaendig unter 32768 (fluechtiger Bereich).
+//   1. Das Vergabe-Fenster liegt vollstaendig unter 32768 (fluechtiger Bereich)
+//      und beruehrt keine andere Stelle, die einen Port FEST verdrahtet: weder
+//      einen Smoke (seit 1269 gibt es dort keine feste Zahl mehr) noch eines der
+//      Bänder, aus denen die Browser-Specs ihren Port rechnen.
 //   2. Ein vergebener Port liegt im Fenster und laesst sich wirklich binden.
 //   3. Zwei Aufrufe im selben Prozess geben nie denselben Port — auch dann nicht,
 //      wenn der erste noch gar nicht gebunden ist.
@@ -58,9 +60,15 @@ function schliessen(srv) {
 }
 
 /**
- * Alle fest eingetragenen Horch-Ports des Bestands — dieselbe Fundstellen-Regel
- * wie die Wache in Phase 1b des Gates (`PORT`-Bezeichner mit hoechstens einem
- * Anhaengsel, dem eine Zahl zugewiesen wird).
+ * Alle fest eingetragenen Horch-Ports des Smoke-Bestands — dieselbe Fundstellen-
+ * Regel wie die Wache (`tests/port-waechter.sh`).
+ *
+ * SEIT 1269 FINDET DAS NICHTS MEHR, und das ist kein Fehler: alle Smokes holen
+ * ihren Port aus der Vergabe. Die Zeile bleibt trotzdem stehen — sie ist der
+ * Rueckfall-Schutz fuer den Tag, an dem doch wieder eine feste Zahl auftaucht
+ * (etwa weil jemand die Wache umbaut). Sie allein traegt aber nichts mehr, und
+ * deshalb hat Fall 1 mit den Spec-Baendern eine zweite Haelfte bekommen, die
+ * wirklich rot werden kann.
  */
 function festePortsImBestand() {
   const treffer = [];
@@ -80,6 +88,29 @@ function festePortsImBestand() {
   return treffer;
 }
 
+/**
+ * Die Port-Baender der Browser-Specs: `String(<basis> + (process.pid % <breite>))`.
+ * Es wird nur genau dieses Muster erkannt — schreibt eine Spec ihren Port anders,
+ * sieht diese Pruefung sie nicht. Darum steht darueber ein `assert`, dass ueberhaupt
+ * Baender gefunden wurden: findet das Muster gar nichts mehr, ist das ein Befund
+ * und kein stilles Gruen.
+ */
+function specBaender() {
+  const treffer = [];
+  const muster = /String\(\s*(\d{4,5})\s*\+\s*\(\s*process\.pid\s*%\s*(\d+)\s*\)\s*\)/g;
+  let namen;
+  try { namen = readdirSync(join(REPO, 'tests')); } catch { return treffer; }
+  for (const name of namen) {
+    if (!name.endsWith('.spec.ts')) continue;
+    const text = readFileSync(join(REPO, 'tests', name), 'utf8');
+    for (const m of text.matchAll(muster)) {
+      const start = Number(m[1]);
+      treffer.push({ start, ende: start + Number(m[2]) - 1, datei: `tests/${name}` });
+    }
+  }
+  return treffer;
+}
+
 const offen = [];
 let failed = false;
 try {
@@ -93,6 +124,19 @@ try {
   const kurz = kollision.slice(0, 5).map((k) => `${k.nr} (${k.datei})`).join(', ')
     + (kollision.length > 5 ? ` … und ${kollision.length - 5} weitere` : '');
   assert(kollision.length === 0, `1 kein fester Port im Fenster${kollision.length ? ': ' + kurz : ''}`);
+
+  // Und die andere Haelfte: die Browser-Specs rechnen ihren Port aus einem festen
+  // Band (`27000 + (process.pid % 2000)`). Ein Band, das ins Fenster hineinreicht,
+  // trifft die Spec EINSEITIG: der Smoke sieht vor dem Binden nach und weicht aus,
+  // die Spec kann das nicht und stirbt an EADDRINUSE. Genau so lag es bis 1269 —
+  // `fsk-login-adoption` reichte mit `% 3000` bis 29999, also 1000 Ports tief ins
+  // Fenster. Solange nur 20 Smokes daraus zogen, fiel es nicht auf; seit 122
+  // daraus ziehen, waere es ein regelmaessiges Zufalls-Rot geworden.
+  const baender = specBaender();
+  assert(baender.length > 0, `1 Spec-Baender ueberhaupt gefunden (${baender.length})`);
+  const imFenster = baender.filter((b) => b.ende >= SMOKE_PORT_BASE && b.start <= FENSTER_ENDE);
+  assert(imFenster.length === 0,
+    `1 kein Spec-Band im Fenster${imFenster.length ? ': ' + imFenster.map((b) => `${b.start}-${b.ende} (${b.datei})`).join(', ') : ''}`);
 
   // ── 2/3) Vergabe: im Fenster, bindbar, und nie zweimal dieselbe Zahl. ───────
   // Die zwei Aufrufe kommen NACHEINANDER, bevor einer der beiden gebunden ist —

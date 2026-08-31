@@ -95,10 +95,11 @@ import { dirname, resolve } from 'path';
 // Abhängigkeit; WAL erlaubt den zweiten Prozess auf derselben Datei.
 import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-space-floor-smoke.db';
-const TEST_PORT = '30902';
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const APPROVED_SPACE = 'space-floor-approved-524c';
