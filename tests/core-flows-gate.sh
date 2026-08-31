@@ -3645,10 +3645,30 @@ SMOKE_TESTS=(
   #       und die Datei sieht dabei vollstaendig aus. Dazu der Rueckweg
   #       (Wieder-Einlesen), damit ein Archiv nicht nur schreibbar, sondern auch
   #       wieder brauchbar ist (Art. 20).
+  #       (3) Seit 1272 auch der ZUSCHNITT beider Listen — was hinausgeht und was
+  #       zurueckkommt. Die Auskunft fuehrt jetzt den Weg INS Haus (eigene
+  #       Anfrage, Bitte des Kindes an seine Verwalter, zurueckgehaltene Zusage);
+  #       zurueckgespielt wird davon nur die Anfrage-Marke. Beide Richtungen
+  #       brechen still: faellt ein Schluessel aus der Export-Liste, sieht das
+  #       Archiv weiter vollstaendig aus (dieselbe falsche Auskunft wie bei (2));
+  #       kommt einer zurueck, der nicht darf, steht die Haus-Kachel dauerhaft auf
+  #       "Verwalter gefragt" oder eine gehaltene Zusage wird wieder scharf. Der
+  #       Riegel dagegen ist `gdprUnhandledExportKeys()`: zu JEDEM exportierten
+  #       Schluessel muss eine Antwort dastehen — zurueck (GDPR_KEY_MAP) oder
+  #       ausgeschlossen mit Grund (GDPR_IMPORT_EXCLUDED). Genau dieses Vergessen
+  #       ist 1375j passiert und lief zwei Aufgaben lang mit, ohne dass irgendwo
+  #       etwas rot wurde.
   #       Rein rechnerisch, kein Browser (~1 s zusammen). Gegenprobe vor dem
   #       Eintragen (jeweils zurueckgedreht -> gruen): CRC im Zentralverzeichnis
   #       auf 0 gesetzt -> gdpr-zip 2x rot; die Zeile, die `fehlende-medien.txt`
   #       ins Archiv legt, entfernt -> gdpr-export 5x rot.
+  #       Gegenproben zu (3), jeder Mutant vorher im Baum belegt, heiler Stand
+  #       0 rot: gehaltene Zusage aus der Export-Liste -> 3 rot; gehaltene Zusage
+  #       doch zurueckgespielt -> 1 rot; `verwalter_verlauf` wieder aus
+  #       GDPR_KEY_MAP -> 2 rot; ein Ausschluss-Grund geloescht -> 3 rot;
+  #       `Object.hasOwn` zurueck auf den nackten Zugriff -> 1 rot; das Sammeln
+  #       der Ausschluesse entfernt (stilles Weglassen) -> 4 rot. Faelschlich rot
+  #       wird er nicht: 20 von 20 Laeufen gegen den heilen Stand gruen.
   tests/gdpr-zip.smoke.mjs
   tests/gdpr-export.smoke.mjs
   # GERAETE-SPERRE (1029): Wird ein Geraet aus dem Konto entfernt, legt es sich

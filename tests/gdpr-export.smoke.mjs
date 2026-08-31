@@ -86,7 +86,10 @@ globalThis.window = { location: loc, addEventListener: () => {}, removeEventList
 globalThis.location = loc;
 
 const { putChatMedia, getChatMedia } = await import("../src/app/lib/chat-media.ts");
-const { analyzeGdprMedia, buildGdprArchive, importGdprData } = await import("../src/app/lib/gdpr-export.ts");
+const {
+  analyzeGdprMedia, buildGdprArchive, importGdprData,
+  collectGdprExport, importGdprExport, gdprUnhandledExportKeys, GDPR_IMPORT_EXCLUDED,
+} = await import("../src/app/lib/gdpr-export.ts");
 
 // ── Testdaten ────────────────────────────────────────────────────────────────
 const bytesOf = (seed, n) => { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * seed + 13) & 0xff; return b; };
@@ -231,6 +234,86 @@ ok("Alt-JSON: NICHT als Archiv erkannt", jsonRes.fromArchive === false);
 ok("Alt-JSON: 0 Medien (Format hat keine)", jsonRes.restoredMedia === 0);
 ok("Alt-JSON: Nachrichten trotzdem zurück", !!localStorage.getItem("aregoland_msg_room-1"));
 ok("Alt-JSON: alle referenzierten Medien als fehlend gezählt", (jsonRes.missingPhotos + jsonRes.missingVoice + jsonRes.missingFiles) === 6);
+
+// ── 1272: Der Weg ins Haus — in der Auskunft, aber nicht alles zurück ────────
+//
+// Zwei getrennte Zusagen, die verschieden brechen:
+//   (1) EXPORT: Wer seine Auskunft zieht, sieht, an welchen Häusern er anfragt
+//       und um welche ein Kind gebeten hat. Fällt ein Schlüssel aus der Liste,
+//       sieht das Archiv weiter vollständig aus — die Auskunft ist dann nicht
+//       unvollständig, sondern falsch.
+//   (2) IMPORT: Zurück kommt nur die Anfrage-Marke. Die Bitte des Kindes würde
+//       die Kachel dauerhaft auf „Verwalter gefragt" stellen (kein Beitreten-
+//       Knopf mehr, und der 1220-Ausweg ist für dieselbe Kachel ausgeschlossen),
+//       die gehaltene Zusage wäre wieder scharf. Beides muss mit GRUND
+//       dastehen — ein absichtlicher Ausschluss und ein vergessener Eintrag
+//       sehen sonst gleich aus.
+
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+
+const MARKE = [{ space_id: "haus-1", space_name: "Klasse 7b", gruender_id: "g-1", sent_at: "2026-08-01T10:00:00.000Z" }];
+const WUNSCH = ["haus-2", "haus-3"];
+const GEHALTEN = [{ space_id: "haus-2", held_at: Date.now(), msg: { type: "join_response", action: "approve", space_name: "Haus b" } }];
+
+localStorage.setItem("aregoland_pending_join_requests", JSON.stringify(MARKE));
+localStorage.setItem("aregoland_child_space_join_wish", JSON.stringify(WUNSCH));
+localStorage.setItem("aregoland_held_join_responses", JSON.stringify(GEHALTEN));
+localStorage.setItem("aregoland_child_guardian_audit", JSON.stringify([{ id: "ga-1", art: "fsk_geaendert" }]));
+
+const beitrittsExport = collectGdprExport();
+const beitritte = beitrittsExport.categories.find(c => c.category === "beitritte");
+
+ok("Auskunft: Kategorie `beitritte` da", !!beitritte);
+ok("Auskunft: die eigene Anfrage-Marke steht drin (samt Haus-Name)",
+  JSON.stringify(beitritte?.data?.aregoland_pending_join_requests) === JSON.stringify(MARKE));
+ok("Auskunft: die Bitten des Kindes an seine Verwalter stehen drin",
+  JSON.stringify(beitritte?.data?.aregoland_child_space_join_wish) === JSON.stringify(WUNSCH));
+ok("Auskunft: die zurückgehaltenen Zusagen stehen drin",
+  JSON.stringify(beitritte?.data?.aregoland_held_join_responses) === JSON.stringify(GEHALTEN));
+
+// Neues Gerät: alles weg, dann die Auskunft zurückspielen.
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+const rueck = importGdprExport(beitrittsExport);
+
+ok("Rückspielen: die Anfrage-Marke ist wieder da (1157-Beleg für eine eintreffende Zusage)",
+  localStorage.getItem("aregoland_pending_join_requests") === JSON.stringify(MARKE));
+ok("Rückspielen: die Bitte des Kindes wird NICHT wieder gesetzt",
+  localStorage.getItem("aregoland_child_space_join_wish") === null);
+ok("Rückspielen: die gehaltene Zusage wird NICHT wieder scharf",
+  localStorage.getItem("aregoland_held_join_responses") === null);
+
+const grundFuer = (k) => rueck.excludedKeys.find(e => e.key === k);
+ok("Rückspielen: der Ausschluss der Bitte steht mit Grund da, nicht als Lücke",
+  !!grundFuer("aregoland_child_space_join_wish")?.reason);
+ok("Rückspielen: der Ausschluss der gehaltenen Zusage steht mit Grund da",
+  !!grundFuer("aregoland_held_join_responses")?.reason);
+ok("Rückspielen: der Grund nennt den Ausweg (neu anfragen), statt nur Nein zu sagen",
+  /frag .*neu an/i.test(grundFuer("aregoland_child_space_join_wish")?.reason ?? ""));
+ok("Rückspielen: nur diese zwei sind ausgeschlossen — die Marke ist NICHT dabei",
+  rueck.excludedKeys.length === 2 && !grundFuer("aregoland_pending_join_requests"));
+
+// 1375j hatte den Verwalter-Verlauf in den Export gelegt und die Import-Seite
+// vergessen; er fiel danach still durch. Dass er zurückkommt, gehört zur selben
+// Zusage wie oben und hing an keiner einzigen Prüfung.
+ok("Rückspielen: der Verwalter-Verlauf kommt zurück (war seit 1375j still durchgefallen)",
+  !!localStorage.getItem("aregoland_child_guardian_audit"));
+
+// Der Riegel, der genau diese Sorte Vergessen künftig rot macht: zu JEDEM
+// exportierten Schlüssel gibt es eine Antwort — zurück oder ausgeschlossen mit
+// Grund. Ohne ihn ist eine neue Export-Zeile lautlos halb fertig.
+ok("Zu jedem exportierten Schlüssel gibt es eine Antwort beim Rückspielen",
+  gdprUnhandledExportKeys().length === 0);
+ok("Jeder Ausschluss trägt einen Satz für Menschen",
+  Object.values(GDPR_IMPORT_EXCLUDED).every(t => typeof t === "string" && t.length > 40));
+
+// Eine fremde Datei darf den Import nicht abreißen: `constructor` träfe beim
+// nackten Zugriff die Prototyp-Kette, und die Schlüssel-Schleife liefe auf etwas
+// los, das keine Liste ist.
+let prototypOk = true;
+try {
+  importGdprExport({ exportDate: "x", appVersion: "t", categories: [{ category: "constructor", data: { a: 1 } }] });
+} catch { prototypOk = false; }
+ok("Import: eine Kategorie namens `constructor` reißt nichts ab", prototypOk);
 
 console.log(failed === 0 ? "\nAlle Tests bestanden." : `\n${failed} Test(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

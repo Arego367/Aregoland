@@ -51,12 +51,47 @@ Archiv steht. Die Box hängt außerhalb der Medien-Weiche, damit sie auch bei
 nicht lesbarem Medien-Speicher steht. Beide Richtungen sind still falsch und
 darum festgenagelt: `tests/gdpr-export-two-prompts.spec.ts` (+ `.mount.ts`).
 
+## Der Weg ins Haus (Kategorie `beitritte`)
+Die Auskunft führt die eigene Beitritts-Anfrage (`aregoland_pending_join_requests`,
+samt Haus-Name), die offenen Bitten eines Kindes an seine Verwalter
+(`aregoland_child_space_join_wish`) und die zurückgehaltenen Zusagen
+(`aregoland_held_join_responses`). Eigene Kategorie statt `spaces`: dort stehen
+Häuser, in denen das Konto ist oder war, hier steht, wohin es **will** — und beim
+Rückspielen gibt es dazu drei verschiedene Antworten. Der Server-Teil deckt das
+nicht ab: `meine_beitritts_anfragen` liefert nur die **noch offenen** Zeilen aus
+`join_requests` und ohne Haus-Namen; die beiden anderen Schlüssel haben überhaupt
+keine Server-Seite.
+
 ## Datenfluss (Re-Import — nur Bibliothek, kein UI-Aufruf)
 `importGdprData(bytes)` erkennt am Datei-Typ ZIP (neu) vs. reines JSON (alt).
 ZIP: liest die `medien/`-Bytes über den ZIP-Leser und schreibt sie **zuerst** in
 die Medien-DB (`putChatMedia`), **dann** die Nachrichten (`importGdprExport`);
 zählt hinterher je Art, zu wie vielen Verweisen keine Bytes ankamen. Altes JSON:
 wie bisher, ohne Medien.
+
+**Auskunft ≠ Rückspielen.** Der Export zeigt, was da ist; der Import macht es
+wieder **wirksam**. Zwei Schlüssel kommen darum nicht zurück, und der Grund steht
+als Satz in `GDPR_IMPORT_EXCLUDED` (gemeldet über `GdprImportResult.excludedKeys`,
+nur für die tatsächlich in der Datei vorgefundenen):
+- `aregoland_child_space_join_wish` — eine alte Bitte stellt die Haus-Kachel
+  dauerhaft auf „Verwalter gefragt", ersetzt dort den Beitreten-Knopf und
+  unterdrückt sogar den `closed_at`-Ausweg für dieselbe Kachel. Ein „geht nicht"
+  ohne Ausweg, erzeugt aus einer Wiederherstellungs-Datei.
+- `aregoland_held_join_responses` — Quarantäne, kein Bestand: die Zusage liegt da,
+  weil noch nicht feststeht, ob sie echt ist. Zurückgespielt wäre sie wieder
+  scharf. Sie hat aus demselben Grund eine eigene 30-Tage-Frist und liegt bewusst
+  nicht in der Cloud-Sicherung.
+
+Die Marke selbst **muss** zurück (einziger Beleg, dass dieses Gerät gefragt hat —
+ohne sie verwirft der Empfangs-Riegel eine eintreffende Zusage still); eine alte
+löst `reconcilePendingRequests` beim Öffnen der Haus-Suche von selbst auf.
+
+`gdprUnhandledExportKeys()` rechnet aus beiden Listen ab, zu welchem exportierten
+Schlüssel **keine** Antwort dasteht — zurück oder ausgeschlossen mit Grund. Leer
+ist die Zusage, der Gate-Lauf klagt sie ein. Genau dieses Vergessen war beim
+Verwalter-Verlauf passiert (im Export seit 1375j, auf der Import-Seite liegen
+geblieben); er steht jetzt in `GDPR_KEY_MAP` — dieselbe Antwort, die der echte
+Wiederherstellungs-Weg (`restore-choice.ts`, Gruppe `basics`) längst gibt.
 
 ## Medien
 - Bytes liegen in `chat-media.ts` (IndexedDB); Nachrichten tragen nur `mediaId`.

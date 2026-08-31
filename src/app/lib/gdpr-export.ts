@@ -60,6 +60,28 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     prefix: "aregoland_msg_",
   },
   {
+    // 1272: Der Weg INS Haus — eigene Anfrage, Bitte ans Verwalter-Gerät,
+    // zurückgehaltene Zusage. Bewusst nicht unter `spaces`: dort stehen Häuser,
+    // in denen das Konto ist oder war, hier steht, wohin es gerade WILL. Drei
+    // eigene Lebensläufe, und beim Rückspielen drei verschiedene Antworten
+    // (siehe GDPR_KEY_MAP und GDPR_IMPORT_EXCLUDED) — in `spaces` ließe sich das
+    // gar nicht ausdrücken.
+    //
+    // Der Server-Teil deckt das NICHT ab, auch wenn er ähnlich klingt:
+    // `account-export.js` gibt unter `meine_beitritts_anfragen` die Zeilen aus
+    // `join_requests` heraus, also nur die NOCH OFFENEN, ohne Haus-Namen (der
+    // steht dort nur in der versiegelten Hülle). Ist die Anfrage beantwortet,
+    // ist die Server-Zeile weg und die Marke hier der einzige Beleg, dass dieser
+    // Mensch je gefragt hat. Die Bitte des Kindes und die gehaltene Zusage haben
+    // überhaupt keine Server-Seite — sie stehen nur hier.
+    category: "beitritte",
+    keys: [
+      "aregoland_pending_join_requests",
+      "aregoland_child_space_join_wish",
+      "aregoland_held_join_responses",
+    ],
+  },
+  {
     // 1375j: Der Verwalter-Verlauf. Bis dahin holte ihn `fetchOwnGuardianAuditData`
     // vom Server; seit 1375h/i liegt er auf dem Gerät, und ohne diesen Eintrag
     // fiele er still aus der Auskunft — genau das, was Card 2.6 ausschließt
@@ -796,12 +818,113 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
   chats: ['aregoland_chats'],
   einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_discoverable'],
+  // 1272: Nachgezogen — die Kategorie steht seit 1375j im Export, hier fehlte
+  // sie. Beim Rückspielen fiel der Verwalter-Verlauf damit still durch, obwohl
+  // ihn der ECHTE Wiederherstellungs-Weg längst zurückholt (`restore-choice.ts`,
+  // Gruppe `basics`: `guardian_audit` + `child_guardian_audit`, nicht abwählbar).
+  // Zwei Wiederherstellungs-Wege mit verschiedenen Antworten wären zwei
+  // Wahrheiten; die Antwort stand schon fest, sie war nur hier nicht eingetragen.
+  verwalter_verlauf: ['aregoland_child_guardian_audit', 'aregoland_guardian_audit_detail'],
+  // 1272: Von den drei Beitritts-Schlüsseln kommt NUR die Marke zurück. Warum
+  // die beiden anderen nicht, steht in GDPR_IMPORT_EXCLUDED — und zwar dort und
+  // nicht als Lücke hier, denn eine Antwort, die es nur als Abwesenheit gibt,
+  // ist von einem Versehen nicht zu unterscheiden (genau so ist der
+  // Verwalter-Verlauf oben zwei Aufgaben lang liegen geblieben).
+  //
+  // Die Marke MUSS zurück: seit 1157 ist sie der einzige Beleg, dass dieses
+  // Gerät selbst gefragt hat, und ohne sie verwirft der Empfangs-Riegel eine
+  // eintreffende Zusage des Gründers still. Aus demselben Grund liegt sie in der
+  // Cloud-Sicherung (1211). Und eine ALTE Marke hängt niemanden mehr fest: der
+  // Abgleich aus 1220 (`reconcilePendingRequests`, läuft beim Öffnen der
+  // Haus-Suche) stempelt sie mit `closed_at`, dann steht an der Kachel der Grund
+  // statt des Abzeichens und der Beitreten-Knopf ist wieder da (**P14**).
+  beitritte: ['aregoland_pending_join_requests'],
 };
+
+/**
+ * 1272 — Was in der Auskunft steht, aber NICHT zurückgespielt wird, und warum.
+ *
+ * Der Export ist eine Auskunft (Art. 15): er zeigt alles, was auf dem Gerät über
+ * diesen Menschen liegt. Der Import ist etwas anderes — er macht Daten wieder
+ * WIRKSAM. Beides fällt bei den meisten Schlüsseln zusammen; bei denen hier
+ * nicht, und dann gilt der Export.
+ *
+ * Der Text ist für Menschen: er landet in {@link GdprImportResult.excludedKeys}
+ * und ist das, was eine Oberfläche (heute gibt es keine) hinschreiben würde.
+ * Ohne ihn wäre „nicht zurückgespielt" ein stilles Weglassen — dieselbe Bauform,
+ * die auf der Export-Seite als `gaps`/`fehlende-daten.txt` ausdrücklich
+ * ausgeschlossen ist.
+ */
+export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
+  // Eine wieder eingespielte Bitte hängt das Kind fest, statt ihm etwas
+  // zurückzugeben: Solange sie liegt, steht an der Kachel das Abzeichen
+  // „Verwalter gefragt" ANSTELLE des Beitreten-Knopfes (`SpacesScreen`), und
+  // aufgeräumt wird sie nur durch eine Zustimmung, die zu einer Jahre alten
+  // Bitte nicht mehr kommt. Sie unterdrückt dabei sogar den 1220-Ausweg für
+  // dieselbe Kachel (`waitingGuardian` schließt `requestClosed` aus). Das wäre
+  // ein „geht nicht" ohne Grund und ohne Ausweg (**P14**) — erzeugt aus einer
+  // Datei, die der Mensch zum Wiederherstellen ausgewählt hat. Verloren geht
+  // dabei nichts, was er nicht wiederbekäme: die Bitte ist ein Merker ohne
+  // Server-Seite, und der Beitreten-Knopf steht wieder da.
+  aregoland_child_space_join_wish:
+    'Deine offenen Bitten an deine Verwalter stehen in der Auskunft, werden aber ' +
+    'nicht zurückgespielt. Eine alte Bitte würde das Haus dauerhaft auf „Verwalter ' +
+    'gefragt" stellen, obwohl dort nichts mehr offen ist. Frag einfach neu an.',
+  // Die gehaltene Zusage ist Quarantäne, kein Bestand: sie liegt genau deshalb
+  // da, weil noch NICHT feststeht, ob sie echt ist (der Inbox-Relay
+  // authentifiziert den Absender nicht). Zurückgespielt wird sie wieder scharf
+  // und löst beim nächsten Zustimmen des Verwalters ein Haus aus dem Inhalt
+  // aus, den sie mitbringt. Sie hat aus demselben Grund eine eigene Frist
+  // (30 Tage ab `held_at`) und liegt bewusst nicht in der Cloud-Sicherung
+  // (`cloud-backup-engine.ts`) — zwei Wiederherstellungs-Wege mit
+  // verschiedenen Antworten wären zwei Wahrheiten.
+  aregoland_held_join_responses:
+    'Zurückgehaltene Beitritts-Zusagen stehen in der Auskunft, werden aber nicht ' +
+    'zurückgespielt. Sie warten auf die Zustimmung deines Verwalters und verfallen ' +
+    'nach 30 Tagen; aus einer Datei wieder eingesetzt könnten sie dich in ein Haus ' +
+    'bringen, das du so nie angefragt hast.',
+};
+
+/**
+ * 1272 — Schlüssel, die exportiert werden, für die aber niemand entschieden hat,
+ * ob sie zurückkommen. Leer heißt: zu jedem Schlüssel im Export gibt es eine
+ * Antwort — entweder in {@link GDPR_KEY_MAP} oder in {@link GDPR_IMPORT_EXCLUDED}.
+ *
+ * Abgeleitet statt gepflegt: eine dritte, handgeschriebene Liste wäre beim
+ * nächsten neuen Schlüssel falsch. Genau das ist hier passiert — der
+ * Verwalter-Verlauf kam 1375j in den Export und blieb auf der Import-Seite
+ * liegen, ohne dass irgendwo etwas rot wurde.
+ *
+ * `server_konto` steht bewusst nicht in dieser Rechnung: es ist keine
+ * EXPORT_KEYS-Kategorie, sondern kommt zur Laufzeit vom Server dazu, und es
+ * gehört nicht in den Gerätespeicher. Es fällt sichtbar als ganze Kategorie in
+ * `skippedCategories`, nicht unbemerkt zwischen den Schlüsseln einer Kategorie,
+ * die als wiederhergestellt gilt.
+ */
+export function gdprUnhandledExportKeys(): string[] {
+  const restorable = new Set(Object.values(GDPR_KEY_MAP).flat());
+  return EXPORT_KEYS.flatMap(e => e.keys).filter(
+    k => !restorable.has(k) && !Object.hasOwn(GDPR_IMPORT_EXCLUDED, k),
+  );
+}
+
+/** Ein Schlüssel aus der Datei, der absichtlich nicht zurückgeschrieben wurde. */
+export interface GdprImportExclusion {
+  key: string;
+  /** Der Grund aus {@link GDPR_IMPORT_EXCLUDED} — für Menschen lesbar. */
+  reason: string;
+}
 
 export interface GdprImportResult {
   restoredCategories: string[];
   restoredKeys: number;
   skippedCategories: string[];
+  /**
+   * Schlüssel, die in der Datei standen und absichtlich nicht zurückgeschrieben
+   * wurden. Nur die tatsächlich vorhandenen — was gar nicht in der Datei stand,
+   * fehlt auch niemandem.
+   */
+  excludedKeys: GdprImportExclusion[];
 }
 
 /**
@@ -812,6 +935,7 @@ export interface GdprImportResult {
 export function importGdprExport(data: GdprExportResult): GdprImportResult {
   const restoredCategories: string[] = [];
   const skippedCategories: string[] = [];
+  const excludedKeys: GdprImportExclusion[] = [];
   let restoredKeys = 0;
 
   for (const cat of data.categories) {
@@ -821,8 +945,23 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
     }
 
     const catData = cat.data as Record<string, unknown>;
-    const knownKeys = GDPR_KEY_MAP[cat.category];
+    // `Object.hasOwn`, nicht der nackte Zugriff — gleiche Begründung wie bei
+    // GAP_CATEGORY_LABEL oben: eine Kategorie namens `constructor` träfe sonst
+    // die Prototyp-Kette, und die Schleife darunter liefe auf etwas los, das
+    // keine Schlüssel-Liste ist. Der Import einer fremden Datei darf daran nicht
+    // abbrechen.
+    const knownKeys = Object.hasOwn(GDPR_KEY_MAP, cat.category) ? GDPR_KEY_MAP[cat.category] : undefined;
     let restored = false;
+
+    // 1272: Erst sagen, was NICHT zurückkommt. Das sind Schlüssel, die sehr wohl
+    // in der Auskunft stehen — sie fehlen dem Menschen also nicht, sie wirken nur
+    // nicht wieder. Der Unterschied gehört ausgesprochen, sonst sieht ein
+    // absichtlicher Ausschluss aus wie ein vergessener Eintrag.
+    for (const key of Object.keys(catData)) {
+      if (Object.hasOwn(GDPR_IMPORT_EXCLUDED, key)) {
+        excludedKeys.push({ key, reason: GDPR_IMPORT_EXCLUDED[key] });
+      }
+    }
 
     if (knownKeys) {
       // Bekannte Kategorie: nur erlaubte Keys wiederherstellen
@@ -854,7 +993,7 @@ export function importGdprExport(data: GdprExportResult): GdprImportResult {
     }
   }
 
-  return { restoredCategories, restoredKeys, skippedCategories };
+  return { restoredCategories, restoredKeys, skippedCategories, excludedKeys };
 }
 
 /** Liest und parst eine GDPR-Export JSON-Datei. */
