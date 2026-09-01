@@ -731,6 +731,35 @@ await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
 ok(renameAllowed(annaTablet.deviceId) === true, "mit Beleg: die Umbenennung kommt an — der Schnitt kostet sie NICHT");
 ok(renameAllowed(ben.deviceId) === false, "Gegenprobe: ein einfaches Mitglied benennt weiterhin nicht um");
 
+// Zwei Zeilen, die 1414dq unabhängig gemessen hat und die hier fehlten. Die
+// erste ist harmlos, die zweite nicht: sie fährt **S17 auf DIESEM Weg**.
+ok(
+  renameAllowed(annaHandy.deviceId) === true,
+  "Anna von ihrem HANDY: ganz ohne Beleg, der geräte-exakte Vergleich trägt",
+);
+
+// Der Weiterreich-Versuch: ein Mitglied hängt Annas ECHTEN Beleg an sein eigenes
+// Paket. Abschnitt 4 misst das an `verifyGroupActorProof` — hier steht, dass es
+// auch am Umbenennungs-Weg abprallt, und zwar an der Aufnahme: die kanonische
+// Form wird mit der Kennung der LEITUNG gebildet, nicht mit einer aus dem Paket.
+clearProvenKinship();
+await absorbGroupActorProof(renamePacket, mallory.deviceId);
+ok(
+  isProvenKinship(annaHandy.deviceId, mallory.deviceId) === false,
+  "weitergereichter Beleg: die Zugehörigkeit wird gar nicht erst eingetragen (S17)",
+);
+ok(
+  renameAllowed(mallory.deviceId) === false,
+  "…und damit benennt die Weiterreichende auch nicht um",
+);
+// Gegenprobe, damit die beiden Zeilen nicht bloß „Fremde darf nichts" messen:
+// derselbe Beleg an der RICHTIGEN Leitung trägt weiterhin.
+await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
+ok(
+  renameAllowed(annaTablet.deviceId) === true,
+  "Gegenprobe: derselbe Beleg an Annas eigener Leitung trägt — es ist die Leitung, nicht der Beleg",
+);
+
 // ── 8. Beglaubigung veraltet: der Beleg fällt aus (1477al) ──────────────────
 // Die Restfläche sagte bis 1477al nur „ein Gerät OHNE Beglaubigung kann keinen
 // Beleg bauen". Es gibt einen zweiten Auslöser, und er trifft ausgerechnet den

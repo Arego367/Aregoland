@@ -3554,7 +3554,8 @@ SMOKE_TESTS=(
   # Leitung -> 1; Gruppen-Schranke weg -> 1; Sendeweg 'poll_post' ohne Stempel
   # -> 2; Eintragen wirkungslos -> 9; belegte Zugehoerigkeit nicht im
   # Personen-Index vereinigt -> 8; Vorab-Pruefung im Beleg-Bau ausgehaengt -> 3
-  # (Abschnitte 8/8b). Zum Schnitt: isSenderAccountProven nimmt den
+  # (Abschnitte 8/8b); actorCanonical ohne Leitungs-Bindung -> 4 (der S17-Fehler
+  # selbst — ein weitergereichter Beleg wuerde damit tragen, Abschnitt 7). Zum Schnitt: isSenderAccountProven nimmt den
   # vollen Index -> 4; Kontakt-Listen auch im Beweis-Modus drin -> 5; ein
   # Gruppen-Modul faellt auf die behauptbare Fassung zurueck -> 2; belegte
   # Zugehoerigkeit nicht vereinigt -> 9. Zur group_announce-Zeile: zurueck auf
@@ -3562,6 +3563,17 @@ SMOKE_TESTS=(
   # -> 1 (die Zeile ist nicht tot); drittes Bein doch ueber den Index -> 3;
   # Beleg-Bein immer wahr -> 5; die beiden index-freien Beine ausgehaengt -> 1.
   # Gegen den heilen Stand 12 Laeufe: 0 von 12 rot, kein Flaky.
+  #
+  # ⚠️ WER DIESE GEGENPROBEN NACHFAEHRT, MACHT ES ABBRUCHSICHER. Ein Lauf, der
+  # mitten in einer Mutation stirbt (Timeout, Kill), laesst den Mutanten im Baum
+  # stehen — und ein Mutant sieht nicht aus wie ein Fehler, sondern wie Code. Am
+  # 02.09. lag so `const rosters = getAllContactRosters();` im Arbeitsordner,
+  # also GENAU die Luecke, die dieser Test schliesst, kurz vor einem Abschluss,
+  # der veroeffentlicht haette. Gefunden hat es allein die Null-Messung des
+  # heilen Stands zu Beginn des naechsten Laufs (60 statt 0 rot). Also:
+  # Wiederherstellung per `git checkout --` in einem `trap … EXIT INT TERM`,
+  # und zu Beginn pruefen, dass src/ sauber ist — sonst misst man den Mutanten
+  # von vorhin und haelt ihn fuer den Stand.
   #
   # VIERTE Gegenprobe, die beim Messen etwas gefunden hat (zu den dreien
   # unten): „die beiden index-freien Beine ausgehaengt" blieb zuerst bei 0 rot,
