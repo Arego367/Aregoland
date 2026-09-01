@@ -23,11 +23,26 @@
 /** 3–40 Zeichen, klein, beginnt und endet alphanumerisch — wie der Antrag. */
 export const SLUG_FORMAT = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
 
-/** Ein Pfad-Abschnitt, sofern er als Haus-Kürzel durchgeht — sonst `null`. */
+/**
+ * Ein Pfad-Abschnitt, sofern er als Haus-Kürzel durchgeht — sonst `null`.
+ *
+ * **Kleingeschrieben wird VOR der Prüfung** (1545). Jedes Haus hat seine AL-H-ID
+ * als Adresse, und die schreibt Aras groß — `aregoland.eu/AL-H-1001D`, so wie
+ * sie überall in der App steht. Gegen `SLUG_FORMAT` (nur Kleinbuchstaben) fiel
+ * sie durch, `seitenZiel()` bekam `null` und schickte den Besucher in die App:
+ * die Adresse ginge genau dann nicht auf, wenn ein Mensch sie abschreibt, wie
+ * er sie sieht.
+ *
+ * Der Server faltet an derselben Stelle schon immer (`/public-space/<slug>`
+ * kleint den Pfad und sein Muster nimmt Großbuchstaben an) — hier war die
+ * einzige Stelle, an der die beiden auseinanderliefen. Bestehende Kürzel sind
+ * klein; Falten macht also nur mehr erreichbar, nie weniger.
+ */
 export function extractSlug(path: string): string | null {
   if (!path) return null;
-  if (!SLUG_FORMAT.test(path)) return null;
-  return path;
+  const klein = path.toLowerCase();
+  if (!SLUG_FORMAT.test(klein)) return null;
+  return klein;
 }
 
 /** Das Kürzel des Wurzel-Hauses, wenn es eins gibt und seine Seite trägt. */

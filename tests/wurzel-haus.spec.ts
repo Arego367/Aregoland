@@ -132,3 +132,55 @@ test.describe('Was die Seite zeigen soll', () => {
     expect(z).toBeNull();
   });
 });
+
+/**
+ * Die Adresse, wie ein Mensch sie abschreibt (Deckblatt 1545).
+ *
+ * Jedes Haus bekommt seine AL-H-ID als Adresse, und die steht überall in der App
+ * GROSS — `aregoland.eu/AL-H-1001D`. `SLUG_FORMAT` kennt nur Kleinbuchstaben,
+ * also fiel genau diese Schreibweise durch und `seitenZiel()` gab `null`.
+ *
+ * Der Fehler ist dabei still und sieht aus wie ein anderer: `null` heißt
+ * „nichts zu zeigen", die Seite geht in die App, und am HTTP-Kopf steht 200.
+ * Wer nur das Ergebnis misst, sieht eine funktionierende Weiterleitung.
+ * Darum steht hier NEBEN dem Ergebnis die zweite Messung: es darf gar nicht
+ * erst nach der Wurzel gefragt werden — ein Kürzel im Pfad ist die Antwort.
+ */
+test.describe('Grossgeschriebene Adressen', () => {
+  async function zielMitAnfragen(page: Page, pfad: string) {
+    await page.goto('/');
+    return page.evaluate(async (pf) => {
+      const m = await import('/tests/wurzel-haus.mount.ts');
+      const ziel = await m.frageZiel(pf as string, {});
+      return { ziel, angefragt: [...m.angefragt] };
+    }, pfad) as Promise<{
+      ziel: { slug: string; vonWurzel: boolean } | null;
+      angefragt: string[];
+    }>;
+  }
+
+  test('die AL-H-ID gross geschrieben oeffnet dasselbe Haus', async ({ page }) => {
+    const { ziel, angefragt } = await zielMitAnfragen(page, 'AL-H-1001D');
+    expect(ziel).toEqual({ slug: 'al-h-1001d', vonWurzel: false });
+    // Der Kern: NICHT in die Wurzel-Abfrage durchgefallen. Vor 1545 stand hier
+    // `null` und daneben ein `/public-root` in dieser Liste.
+    expect(angefragt).toEqual([]);
+  });
+
+  test('gemischte Schreibweise wird gefaltet, nicht abgewiesen', async ({ page }) => {
+    const { ziel } = await zielMitAnfragen(page, 'Tischlerei-Vogt');
+    expect(ziel).toEqual({ slug: 'tischlerei-vogt', vonWurzel: false });
+  });
+
+  test('kleingeschrieben bleibt unveraendert', async ({ page }) => {
+    const { ziel } = await zielMitAnfragen(page, 'al-h-1001d');
+    expect(ziel).toEqual({ slug: 'al-h-1001d', vonWurzel: false });
+  });
+
+  test('Falten macht nichts gueltig, was es nicht ist', async ({ page }) => {
+    // Zwei Zeichen bleiben zwei Zeichen — `al` ist unter der Mindestlaenge und
+    // darf nie ein Kuerzel werden (sonst kollidierte es mit `aregoland.de/al`).
+    const { ziel } = await zielMitAnfragen(page, 'AL');
+    expect(ziel).toBeNull();
+  });
+});

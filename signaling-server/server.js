@@ -1222,6 +1222,26 @@ const SHADOWED_URL_SLUGS = new Set([
   'al-id-regeln',
 ]);
 
+// 1545: Die FORM der automatischen Haus-Adresse — `aregoland.eu/al-h-1001d`.
+//
+// Jedes Haus bekommt seine AL-H-ID als Adresse, sobald sein Gründer den
+// Webauftritt einschaltet. Damit ist `al-h-…` ab sofort die Adresse eines
+// BESTIMMTEN Hauses, und wer sie sich selbst aussuchen dürfte, bekäme die
+// Adresse eines fremden (**S17**).
+//
+// Gesperrt wird die FORM, nicht die einzelne Kennung. Eine Liste der vergebenen
+// Kennungen wäre zweierlei falsch: sie müsste bei jeder neuen AL-H-ID
+// nachwachsen, und sie ließe `al-h-9999z` frei — eine Kennung, die es heute
+// nicht gibt und die der Zähler morgen ausgibt. Dann stünde die Adresse schon
+// jemand anderem, bevor das Haus sie bekommt.
+//
+// Nur `al-h-`, nicht `al-`: eine Personen-AL-ID ist keine Haus-Adresse, und
+// niemand hat danach gefragt. Die Sperre gilt der SELBSTBEDIENUNG (Auskunft und
+// Antrag) — der Weg von Hand sieht sie nicht, genau wie bei
+// `RESERVED_URL_SLUGS`: dort liegt ein Antrag mit Impressum vor, und wer drückt,
+// weiß mehr als die Liste (1099b).
+const AL_H_SLUG_RE = /^al-h-[0-9a-z]+$/;
+
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
 // Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
 // Aras pflegt den Wert, wenn sich Hetzner/Domains/S3-Kosten ändern. Default 0 → "—" in UI.
@@ -2984,6 +3004,30 @@ async function initDb() {
   try { db.run(`ALTER TABLE public_space_urls ADD COLUMN laeuft_bis  TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE public_space_urls ADD COLUMN ruht_seit   TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE public_space_urls ADD COLUMN gewarnt_am  TEXT DEFAULT NULL`); } catch {}
+  // ── 1545: Ein Haus hat MEHRERE Adressen, nicht eine ──────────────────────
+  //
+  // Aras: „Ich will auch diese Möglichkeit in Haus haben, das ein Haus mehrere
+  // Adressen zugewiesen bekommt." Das Schema konnte das schon immer (`slug` ist
+  // der Schlüssel, `space_id` nur ein Feld mit Index) — die Beschränkung stand
+  // allein im Code, in rund fünfzehn `WHERE space_id = ? LIMIT 1`.
+  //
+  // `art` sagt, welcher SORTE eine Adresse ist, und das ist der ganze Unterschied
+  // zwischen ihnen — nicht Kosmetik, sondern die Frage, wer sie vergeben darf:
+  //   `kuerzel`  — beantragt, gründer-unterschrieben, von Hand freigegeben
+  //                (6.66/6.67). Ein frei gewähltes Wort kann sich als jemand
+  //                anderes ausgeben, deshalb bleibt der Antrag (**S17**).
+  //   `al_h_id`  — die automatische. Sie ist die Kennung, die WIR dem Haus selbst
+  //                gegeben haben; daran ist nichts zu prüfen, also gibt es weder
+  //                Antrag noch Freigabe von Hand (**P9**, **P14**).
+  //   `domain`   — eine blanke Adresse (`aregoland.de`). Heute hat die nur unser
+  //                eigenes Haus, über die nginx-Zeile ([[6.106]]); hier steht sie,
+  //                damit „ein Haus, mehrere Adressen" eine Regel ist und kein
+  //                Sonderfall. Ihr `slug` trägt Punkte und kann darum nie mit
+  //                einem Kürzel kollidieren (`SLUG_FORMAT_RE` verbietet sie).
+  //
+  // Bestand ist `kuerzel`: alles, was es vor diesem Umbau gab, kam aus einem
+  // Antrag. Ein Umbau lässt nichts zurück (**P5**).
+  try { db.run(`ALTER TABLE public_space_urls ADD COLUMN art TEXT NOT NULL DEFAULT 'kuerzel'`); } catch {}
   // Bestands-Adressen ohne Laufzeit bekommen sie beim Start — sonst gälten sie
   // sofort als abgelaufen und ruhten beim nächsten Takt. Ein Umbau lässt nichts
   // zurück (**P5**).
@@ -7689,6 +7733,114 @@ function readSpaceAlId(spaceId) {
     return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
   } catch {
     return null;
+  }
+}
+
+// ── 1545: die automatische Adresse eines Hauses ─────────────────────────────
+//
+// Die AL-H-ID des Hauses, klein geschrieben — genau die Form, die in
+// `public_space_urls.slug` steht. Aras schreibt sie groß (`aregoland.eu/AL-H-1001D`),
+// und so steht sie auch überall in der App; klein wird sie erst hier und beim
+// Nachschlagen (`/public-space/<slug>` faltet ebenfalls). Ein Mensch, der die
+// Adresse abschreibt, soll sie tippen dürfen, wie er sie sieht.
+//
+// `null`, wenn das Haus keine Kennung hat: dann gibt es nichts einzuschalten.
+// VERGEBEN wird hier keine — das verbrennte für ein unbekanntes Haus eine Nummer
+// aus dem nur vorwärts laufenden Zähler (dieselbe Linie wie in `/public-space`).
+function alHSlugFuerHaus(spaceId) {
+  const alId = readSpaceAlId(spaceId);
+  if (!alId) return null;
+  const klein = String(alId).toLowerCase();
+  return AL_H_SLUG_RE.test(klein) ? klein : null;
+}
+
+// Alle Adressen eines Hauses — die Auskunft, auf der die Haus-Einstellungen
+// stehen (Schritt E) und auf die sich jede Stelle stützt, die früher
+// `WHERE space_id = ? LIMIT 1` fragte und damit stillschweigend eine von
+// mehreren erwischt hätte.
+//
+// Sortiert, damit die Reihenfolge nicht vom Zufall der Einfüge-Reihenfolge
+// abhängt: erst die blanken Adressen (die sind die kürzesten und die, die ein
+// Mensch nennt), dann die beantragten Kürzel, zuletzt die automatische. Die
+// automatische steht bewusst NICHT vorn — sie ist die, die immer da ist, nicht
+// die, die man herzeigt.
+// Das Impressum für eine automatische Adresse (§ 5 DDG).
+//
+// Beim Antrag kommt es aus dem Formular und wird beim Freischalten zum
+// Schnappschuss ([[6.67]]). Ohne Antrag gibt es diesen Weg nicht — dann ist der
+// Impressum-BAUSTEIN des Hauses die Quelle, und ohne ihn geht die Adresse gar
+// nicht erst auf. Das ist Recht, keine Abwägung (**G1**).
+//
+// Der zweite Zweig ist kein Aufweichen: hat das Haus schon eine freigeschaltete
+// Adresse, liegt dort ein echter, von Hand geprüfter § 5-Datensatz. Ihn NICHT zu
+// nehmen hieße, einem Haus mit gültigem Impressum die zweite Adresse zu
+// verweigern, weil der Gründer den Baustein nie angefasst hat — und genau
+// dafür füllt das Bearbeiten-Blatt ihn aus dem Schnappschuss vor (6.107).
+//
+// `null` heißt: es gibt keinen Verantwortlichen. Dann entsteht keine Adresse.
+function impressumFuerAutoAdresse(spaceId) {
+  if (!db || !spaceId) return null;
+  const fertig = (name, address, contact) => {
+    const n = String(name ?? '').trim();
+    const a = String(address ?? '').trim();
+    const k = String(contact ?? '').trim();
+    return n && a && k ? { name: n, address: a, contact: k } : null;
+  };
+  try {
+    const rows = db.exec(
+      `SELECT payload_json FROM public_space_site WHERE space_id = ? AND block_id = 'impressum' LIMIT 1`,
+      [String(spaceId)],
+    );
+    if (rows.length && rows[0].values.length) {
+      let payload;
+      try { payload = JSON.parse(rows[0].values[0][0]); } catch { payload = null; }
+      if (payload) {
+        const sauber = sanitizeSiteBlockPayload('impressum', payload);
+        const ausBaustein = fertig(sauber?.name, sauber?.address, sauber?.contact);
+        if (ausBaustein) return ausBaustein;
+      }
+    }
+  } catch {}
+  try {
+    const alt = db.exec(
+      `SELECT impressum_name, impressum_address, impressum_contact
+       FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
+      [String(spaceId)],
+    );
+    if (alt.length && alt[0].values.length) {
+      const [n, a, k] = alt[0].values[0];
+      return fertig(n, a, k);
+    }
+  } catch {}
+  return null;
+}
+
+const ADRESS_ART_REIHE = { domain: 0, kuerzel: 1, al_h_id: 2 };
+function spaceAdressen(spaceId) {
+  if (!db || !spaceId) return [];
+  try {
+    const rows = db.exec(
+      `SELECT slug, art, granted_at, ruht_seit, laeuft_bis
+       FROM public_space_urls WHERE space_id = ?`,
+      [String(spaceId)],
+    );
+    if (!rows.length || !rows[0].values.length) return [];
+    return rows[0].values
+      .map(([slug, art, granted_at, ruht_seit, laeuft_bis]) => ({
+        slug: String(slug),
+        art: String(art || 'kuerzel'),
+        granted_at,
+        ruht_seit: ruht_seit || null,
+        laeuft_bis: laeuft_bis || null,
+      }))
+      .sort((a, b) => {
+        const ra = ADRESS_ART_REIHE[a.art] ?? 9;
+        const rb = ADRESS_ART_REIHE[b.art] ?? 9;
+        if (ra !== rb) return ra - rb;
+        return a.slug.localeCompare(b.slug);
+      });
+  } catch {
+    return [];
   }
 }
 
@@ -13262,9 +13414,16 @@ const server = createServer(async (req, res) => {
       // steht, solange der Gründer das Impressum nie angefasst hat — das
       // Bearbeiten-Blatt füllt seine Felder damit vor, statt ihm drei leere
       // Zeilen zu zeigen und beim Speichern den Schnappschuss zu verdrängen.
+      // 1545: Ein Haus hat mehrere Adressen — der Schnappschuss kommt aus der
+      // BEANTRAGTEN. Sie ist die einzige, hinter der ein von Hand geprüftes
+      // Formular steht; die automatische hat ihr Impressum umgekehrt aus dem
+      // Baustein bekommen, und den damit vorzufüllen wäre ein Kreis.
+      // `ORDER BY` statt `LIMIT 1` auf gut Glück: bei zwei Adressen entschied
+      // sonst die Einfüge-Reihenfolge, welches Impressum der Gründer sieht.
       const urlRows = db.exec(
         `SELECT impressum_name, impressum_address, impressum_contact
-         FROM public_space_urls WHERE space_id = ? LIMIT 1`,
+         FROM public_space_urls WHERE space_id = ?
+         ORDER BY CASE art WHEN 'kuerzel' THEN 0 ELSE 1 END, granted_at ASC LIMIT 1`,
         [spaceId],
       );
       const [iName, iAddress, iContact] = urlRows.length && urlRows[0].values.length
@@ -13275,6 +13434,10 @@ const server = createServer(async (req, res) => {
         ok: true,
         blocks,
         impressum_snapshot: { name: iName || '', address: iAddress || '', contact: iContact || '' },
+        // Woher die Haus-Einstellungen wissen, welche Adressen das Haus hat
+        // ([[6.106]], Schritt E). Nicht aus `/public-root` — den Pfad gibt es
+        // nur auf den Wurzel-Domains, auf `app.` liefert er die App-Hülle.
+        addresses: spaceAdressen(spaceId),
       }));
     } catch {
       res.writeHead(400); res.end();
@@ -18560,7 +18723,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ available: false, reason: 'invalid_format' }));
         return;
       }
-      if (RESERVED_URL_SLUGS.has(slug)) {
+      if (RESERVED_URL_SLUGS.has(slug) || AL_H_SLUG_RE.test(slug)) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ available: false, reason: 'reserved' }));
         return;
@@ -18797,7 +18960,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'invalid_format' }));
         return;
       }
-      if (RESERVED_URL_SLUGS.has(slug)) {
+      if (RESERVED_URL_SLUGS.has(slug) || AL_H_SLUG_RE.test(slug)) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
         return;
@@ -19459,10 +19622,15 @@ const server = createServer(async (req, res) => {
     return null;
   }
 
-  // Ist der Slug schon vergeben? Der eigene Antrag zählt nicht als „belegt",
-  // eine fremde Adress-Zeile immer — auch eine, die demselben Haus gehört: zwei
-  // Adressen an einem Haus gibt es nicht, und beim Freischalten liefe das INSERT
-  // sonst in den PK-Konflikt (242b) und lieferte 500 statt einer sauberen 409.
+  // Ist DIESER SLUG schon vergeben? Der eigene Antrag zählt nicht als „belegt",
+  // jede andere Adress-Zeile immer — auch eine, die demselben Haus gehört: der
+  // Slug ist der Primärschlüssel, und beim Freischalten liefe das INSERT sonst in
+  // den PK-Konflikt (242b) und lieferte 500 statt einer sauberen 409.
+  //
+  // Gefragt wird nach dem SLUG, nicht nach dem Haus — seit 1545 hat ein Haus
+  // mehrere Adressen ([[6.111]]). Der frühere Satz „zwei Adressen an einem Haus
+  // gibt es nicht" stand hier, ist aber nie von dieser Funktion durchgesetzt
+  // worden: sie sah immer nur den einen Slug.
   function urlSlugBelegt(slug, requestId) {
     const konflikt = db.exec(
       `SELECT id FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') AND id != ? LIMIT 1`,
@@ -19471,6 +19639,92 @@ const server = createServer(async (req, res) => {
     if (konflikt.length && konflikt[0].values.length) return true;
     const belegt = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
     return !!(belegt.length && belegt[0].values.length);
+  }
+
+  // ── POST /admin/space-domain — eine blanke Adresse einem Haus zuordnen ─────
+  //
+  // 1545. `aregoland.de` ist eine Adresse unseres eigenen Hauses, genau wie
+  // `aregoland.eu/aregoland` eine ist — nur ohne Kürzel dahinter. Ohne diese
+  // Zeile bliebe „ein Haus, mehrere Adressen" ein Sonderfall: die Einstellungen
+  // müssten die drei Domains fest eingebaut kennen, statt sie zu erfahren.
+  //
+  // **Was hier NICHT passiert, und das ist der wichtigste Satz:** Diese Zeile
+  // ROUTET nichts. Welches Haus auf der Wurzel steht, entscheidet weiterhin
+  // allein die nginx-Zeile `$aregoland_wurzel_haus` ([[6.106]]) — ein zweiter
+  // Ort dafür wäre genau der Fehler, den 6.106 ausdrücklich ausschliesst. Hier
+  // steht nur, WEM die Adresse gehört, damit die Haus-Einstellungen sie nennen
+  // können. Laufen die beiden auseinander, zeigt die Oberfläche eine Adresse zu
+  // viel oder zu wenig; ausgeliefert wird darum nichts Falsches.
+  //
+  // Der Weg ist bewusst nur von Hand: eine FREMDE Adresse mitzubringen ist eine
+  // eigene Sache mit eigenem Nachweis und eigenem Zertifikat (Schritt J) — hier
+  // wird sie nur eingetragen, nicht ausgeliefert.
+  if (req.method === 'POST' && req.url === '/admin/space-domain') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const payload = JSON.parse(await readBody(req, 4096));
+      const spaceId = typeof payload.spaceId === 'string' ? payload.spaceId.trim() : '';
+      const domain = typeof payload.domain === 'string' ? payload.domain.toLowerCase().trim() : '';
+      const entfernen = payload.entfernen === true;
+      // Eine blanke Adresse trägt Punkte und keinen Schrägstrich — damit kann
+      // sie nie mit einem Kürzel kollidieren (`SLUG_FORMAT_RE` verbietet den
+      // Punkt). Geprüft wird das hier trotzdem: der Schlüssel ist derselbe wie
+      // bei den Kürzeln, und ein Wert ohne Punkt legte sich still über eines.
+      if (!spaceId || !/^[a-z0-9][a-z0-9.-]{1,60}\.[a-z]{2,}$/.test(domain)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_domain' }));
+        return;
+      }
+      if (entfernen) {
+        db.run(`DELETE FROM public_space_urls WHERE slug = ? AND art = 'domain'`, [domain]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, entfernt: true, domain, addresses: spaceAdressen(spaceId) }));
+        return;
+      }
+      const belegt = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [domain]);
+      if (belegt.length && belegt[0].values.length
+          && String(belegt[0].values[0][0]) !== String(spaceId)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+        return;
+      }
+      // § 5 DDG gilt hier genauso: ohne Verantwortlichen keine Adresse.
+      const impressum = impressumFuerAutoAdresse(spaceId);
+      if (!impressum) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'impressum_required' }));
+        return;
+      }
+      // Dieselbe Laufzeit wie die übrigen Adressen des Hauses — ein Auftritt,
+      // nicht mehrere (Begründung an `site-activate`).
+      const bestand = db.exec(
+        `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
+        [spaceId],
+      );
+      const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
+        ? bestand[0].values[0] : [null, null];
+      const jetztIso = new Date().toISOString();
+      db.run(
+        `INSERT OR REPLACE INTO public_space_urls
+           (slug, space_id, request_id, granted_at, granted_by, art,
+            impressum_name, impressum_address, impressum_contact,
+            laeuft_bis, ruht_seit, gewarnt_am)
+         VALUES (?, ?, NULL, ?, 'admin', 'domain', ?, ?, ?, ?, ?, NULL)`,
+        [domain, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
+         erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+         erbtRuht || null],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, domain, addresses: spaceAdressen(spaceId) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
   }
 
   // ── POST /admin/space-url-activate ─────────────────────────────────────────
@@ -19532,8 +19786,20 @@ const server = createServer(async (req, res) => {
       // Adresse ([[6.105]]): ein zweiter Weg wäre eine zweite Stelle mit
       // denselben Prüfungen und denselben Fristen, die auseinanderlaufen kann.
       if (currentStatus === 'approved') {
-        const existing = db.exec(`SELECT slug FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId]);
-        const existingSlug = existing.length && existing[0].values.length ? String(existing[0].values[0][0]) : null;
+        // 1545: Ein Haus hat mehrere Adressen — gemeint ist die, die AUS DIESEM
+        // ANTRAG entstanden ist. `WHERE space_id` griffe sonst irgendeine, im
+        // Zweifel die automatische, und benannte die falsche um.
+        const existing = db.exec(
+          `SELECT slug FROM public_space_urls WHERE request_id = ? LIMIT 1`, [requestId],
+        );
+        // Adressen von vor 1545 tragen keine Antrags-Nummer. Für die gilt der
+        // alte Weg — aber nur das beantragte Kürzel, nie die automatische.
+        const existingAlt = existing.length && existing[0].values.length ? null : db.exec(
+          `SELECT slug FROM public_space_urls WHERE space_id = ? AND art = 'kuerzel' LIMIT 1`, [spaceId],
+        );
+        const treffer = (existing.length && existing[0].values.length) ? existing : existingAlt;
+        const existingSlug = treffer && treffer.length && treffer[0].values.length
+          ? String(treffer[0].values[0][0]) : null;
 
         if (!finalSlugRaw || finalSlugRaw === existingSlug) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -19582,7 +19848,10 @@ const server = createServer(async (req, res) => {
         // stehen. Eine Umbenennung ist keine frische Laufzeit — sonst
         // verlängerte ein Schreibfehler im Namen nebenbei das Jahr ([[6.104]]).
         const umbenanntAm = new Date().toISOString();
-        db.run(`UPDATE public_space_urls SET slug = ? WHERE space_id = ?`, [finalSlugRaw, spaceId]);
+        // Genau DIE eine Zeile, nicht alle Adressen des Hauses (1545): `slug` ist
+        // der Schlüssel, ein `WHERE space_id` liefe bei zwei Adressen in den
+        // Schlüssel-Konflikt und nähme im besten Fall die falsche.
+        db.run(`UPDATE public_space_urls SET slug = ? WHERE slug = ?`, [finalSlugRaw, existingSlug]);
         db.run(
           `UPDATE space_url_requests SET slug_wish = ?, updated_at = ? WHERE id = ?`,
           [finalSlugRaw, umbenanntAm, requestId]
@@ -19724,6 +19993,142 @@ const server = createServer(async (req, res) => {
       console.error('[1178b] reject error:', e?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/site-activate — den Webauftritt EINSCHALTEN (1545) ────
+  //
+  // Aras: „das jedem haus zuweisen automatisch, wenn er einen Online auftritt
+  // haben will." Bis hierher war der einzige Weg zu einer Adresse der Antrag mit
+  // Freigabe von Hand — jeder Auftritt wartete also auf einen Handgriff von uns.
+  // Für ein frei gewähltes Wort ist das richtig (**S17**, [[6.66]]); für die
+  // AL-H-ID ist es sinnlos: das ist die Kennung, die WIR dem Haus gegeben haben,
+  // sie kann niemanden vortäuschen, und es gibt daran nichts zu prüfen. Also
+  // fällt hier der Flaschenhals weg (**P9**, **P14**).
+  //
+  // Was NICHT wegfällt, ist die Frage, wer einen Auftritt haben darf. Automatisch
+  // wird der NAME der Adresse, nicht der Zugang: dieselben Vorbedingungen wie
+  // beim Antrag — Gründer-Nachweis, Haus im Verzeichnis, Impressum.
+  const siteActivateMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-activate$/);
+  if (siteActivateMatch) {
+    try {
+      const spaceId = decodeURIComponent(siteActivateMatch[1]);
+
+      // Unterschrift zuerst, wie bei `site-renew`: wer sie nicht hat, hat auch
+      // die Datenbank nicht berührt.
+      const data = JSON.parse(await readBody(req, 8192));
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+
+      if (!senderId || !signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `site-activate|${spaceId}|${senderId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Wer das Haus hat, darf es einschalten — von JEDEM seiner Geräte, genau
+      // wie beim Verlängern. Ein Gründer, der sein zweites Gerät nimmt, steht
+      // sonst vor einer Absage, die er sich nicht erklären kann.
+      const gruenderId = getSpaceFounderId(spaceId);
+      const darfSchalten = !!gruenderId
+        && (String(senderId) === String(gruenderId)
+          || collectPermittedAccountDeviceIds(senderId).some(id => String(id) === String(gruenderId)));
+      if (!darfSchalten) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+
+      // Dieselbe Vorbedingung wie beim Antrag: das Haus steht im Verzeichnis
+      // ([[6.89]]). Wer nicht gefunden werden will, bekommt auch keine Adresse.
+      const oeffRows = db.exec(
+        `SELECT 1 FROM public_spaces WHERE space_id = ? AND oeffentlich = 1 LIMIT 1`, [spaceId],
+      );
+      if (!oeffRows.length || !oeffRows[0].values.length) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_public' }));
+        return;
+      }
+
+      const slug = alHSlugFuerHaus(spaceId);
+      if (!slug) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_al_h_id' }));
+        return;
+      }
+
+      // Zweiter Druck darf nichts kaputtmachen — dieselbe Wiederhol-Sicherheit
+      // wie beim Freischalten von Hand.
+      const daRows = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+      if (daRows.length && daRows[0].values.length) {
+        const gehoert = String(daRows[0].values[0][0]) === String(spaceId);
+        res.writeHead(gehoert ? 200 : 409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(gehoert
+          ? { ok: true, already_active: true, slug, url: `https://aregoland.eu/${slug}`, addresses: spaceAdressen(spaceId) }
+          : { error: 'invalid_slug', reason: 'taken' }));
+        return;
+      }
+
+      // § 5 DDG: ohne Verantwortlichen geht die Adresse nicht auf. Beim Antrag
+      // kommt das Impressum aus dem Formular und wird zum Schnappschuss
+      // ([[6.67]]) — diesen Weg gibt es hier nicht, also ist der
+      // Impressum-BAUSTEIN des Hauses die Quelle. Das ist **R**-Ebene und keine
+      // Produktentscheidung, die sich abwägen ließe (**G1**).
+      const impressum = impressumFuerAutoAdresse(spaceId);
+      if (!impressum) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'impressum_required' }));
+        return;
+      }
+
+      // Alle Adressen eines Hauses teilen EINE Laufzeit — sie sind ein Auftritt,
+      // nicht mehrere. Gibt es schon eine, erbt die neue deren Stand; sonst
+      // beginnt hier eine frische. Ohne das Erben liefe eine Seite mit zwei
+      // Adressen auf zwei Fristen zu und ruhte halb.
+      const bestand = db.exec(
+        `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
+        [spaceId],
+      );
+      const jetztIso = new Date().toISOString();
+      const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
+        ? bestand[0].values[0]
+        : [null, null];
+      const laeuftBis = erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+      db.run(
+        `INSERT INTO public_space_urls
+           (slug, space_id, request_id, granted_at, granted_by, art,
+            impressum_name, impressum_address, impressum_contact,
+            laeuft_bis, ruht_seit, gewarnt_am)
+         VALUES (?, ?, NULL, ?, 'auto', 'al_h_id', ?, ?, ?, ?, ?, NULL)`,
+        [slug, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
+         laeuftBis, erbtRuht || null],
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        slug,
+        url: `https://aregoland.eu/${slug}`,
+        laeuft_bis: laeuftBis,
+        addresses: spaceAdressen(spaceId),
+      }));
+    } catch {
+      res.writeHead(400); res.end();
     }
     return;
   }
@@ -20019,9 +20424,13 @@ const server = createServer(async (req, res) => {
   if (publicSpaceMatch) {
     try {
       const slug = decodeURIComponent(publicSpaceMatch[1]).toLowerCase();
+      // `art <> 'domain'`: eine blanke Adresse (`aregoland.de`) ist keine
+      // Kürzel-Seite. Heute kann ihr Wert das Muster oben ohnehin nicht treffen
+      // (Punkte sind darin nicht erlaubt) — der Riegel steht trotzdem hier,
+      // damit er nicht am Muster hängt, wenn das sich einmal ändert.
       const urlRows = db.exec(
         `SELECT space_id, granted_at, impressum_name, impressum_address, impressum_contact, ruht_seit
-         FROM public_space_urls WHERE slug = ? LIMIT 1`,
+         FROM public_space_urls WHERE slug = ? AND art <> 'domain' LIMIT 1`,
         [slug]
       );
       if (!urlRows.length || !urlRows[0].values.length) {

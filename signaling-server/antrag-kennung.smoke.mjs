@@ -640,6 +640,308 @@ try {
     `10t nach Gründer-Wechsel nicht umbenennbar (${nachErbe.status}/${nachErbe.json?.error})`);
   check(String(adressZeile()?.[0]) === 'aregoland', '10u und die Adresse bleibt, wie sie war');
 
+  // ── 11. Mehrere Adressen je Haus, und die automatische (Deckblatt 1545) ────
+  //
+  // Aras: „es soll dann so sein aregoland.eu/AL-H-ID also das jedem haus
+  // zuweisen automatisch, wenn er einen Online auftritt haben will. Nebenbei
+  // dann die Möglichkeit mehrere eigene Adressen."
+  //
+  // Der Punkt steht hier und nicht in einem eigenen Smoke daneben, weil dieser
+  // die Freischaltung ohnehin fährt: erst dadurch gibt es ein Haus mit einer
+  // ECHTEN beantragten Adresse, und nur daran lässt sich messen, dass die
+  // automatische danebentritt statt sie zu verdrängen.
+  //
+  // Eigenes Haus mit eigenem Gründer — die Tages-Bremsen der Punkte davor
+  // hängen an der Gründer-Kennung und wanderten sonst mit.
+  const autoG = await makeIdentity();
+  const HAUS_AUTO = 'space-smoke-1545-auto';
+  const HAUS_AUTO_ALHID = 'AL-H-1545AUTO';
+  const jetzt11 = new Date().toISOString();
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 15450, ?)`,
+    [HAUS_AUTO, HAUS_AUTO_ALHID, jetzt11],
+  );
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
+     VALUES (?, 'Auto-Haus', ?, ?, ?, 1)`,
+    [HAUS_AUTO, autoG.id, jetzt11, jetzt11],
+  );
+  seedeAnker(HAUS_AUTO, autoG.id);
+
+  const AUTO_SLUG = HAUS_AUTO_ALHID.toLowerCase();
+
+  async function aktiviereAuftritt(spaceId, identity, { alter = 0 } = {}) {
+    // Die Namen hier sind funktions-lokal — der Schlüssel im Rumpf muss aber
+    // `timestamp` heissen, sonst liest der Server ihn nicht und jede Aktivierung
+    // scheiterte an der Unterschrift statt an dem, was gemessen werden soll.
+    const zeit = Date.now() - alter;
+    const kanon = `site-activate|${spaceId}|${identity.id}|${zeit}`;
+    const unterschrift = await webcrypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(kanon),
+    );
+    return post(`/spaces/${spaceId}/site-activate`, {
+      sender_id: identity.id,
+      signature: Buffer.from(unterschrift).toString('base64'),
+      timestamp: zeit,
+      public_key_jwk: identity.jwk,
+    });
+  }
+  const adressenVon = (spaceId) => {
+    const zeilen = db.exec(`SELECT slug, art FROM public_space_urls WHERE space_id = ? ORDER BY slug`, [spaceId]);
+    return zeilen.length && zeilen[0].values.length
+      ? zeilen[0].values.map(([slug, art]) => `${slug}:${art}`) : [];
+  };
+
+  // 11a — die FORM ist gesperrt, nicht die einzelne Kennung. Gefragt wird nach
+  // einer Kennung, die es gar nicht gibt: gesperrt sein muss trotzdem, sonst
+  // stünde die Adresse jemandem, bevor der Zähler sie ausgibt.
+  const autoAuskunft = await fetch(`${BASE}/space-url-slug-available?slug=al-h-9999z`)
+    .then((r11) => r11.json()).catch(() => null);
+  check(autoAuskunft?.available === false && autoAuskunft?.reason === 'reserved',
+    `11a die AL-H-Form ist nicht zu haben, auch ungenutzt (${JSON.stringify(autoAuskunft)})`);
+  // Gegenprobe auf derselben Ebene: ein Nachbar-Wort, das die Form NICHT trifft,
+  // muss frei sein — sonst misst 11a nur, dass der Endpunkt überhaupt „nein" sagt.
+  const nachbarAuskunft = await fetch(`${BASE}/space-url-slug-available?slug=alh-9999z`)
+    .then((r11) => r11.json()).catch(() => null);
+  check(nachbarAuskunft?.available === true,
+    `11b und ein Nachbar-Wort ohne die Form bleibt frei (${JSON.stringify(nachbarAuskunft)})`);
+  const autoAntrag = await post('/space-url-request', await urlSigniert(
+    nachweisAntrag(AUTO_SLUG, { space_id: HAUS_AUTO, gruender_id: autoG.id }), autoG));
+  check(autoAntrag.status === 409 && autoAntrag.json?.reason === 'reserved',
+    `11c beantragen lässt sich die Form auch nicht (${autoAntrag.status}/${autoAntrag.json?.reason})`);
+
+  // 11d — ohne Unterschrift passiert nichts, und zwar wirklich nichts.
+  const autoOhneSig = await post(`/spaces/${HAUS_AUTO}/site-activate`, { sender_id: autoG.id });
+  check(autoOhneSig.status === 401 && autoOhneSig.json?.error === 'signature_required',
+    `11d einschalten ohne Unterschrift ist zu (${autoOhneSig.status})`);
+  check(adressenVon(HAUS_AUTO).length === 0, '11e und es entsteht keine Zeile');
+
+  // 11f — ein Fremder mit gültiger eigener Unterschrift bleibt draußen.
+  const fremdSchalten = await aktiviereAuftritt(HAUS_AUTO, fremd);
+  check(fremdSchalten.status === 403 && fremdSchalten.json?.error === 'not_space_founder',
+    `11f ein Fremder schaltet nicht ein (${fremdSchalten.status}/${fremdSchalten.json?.error})`);
+
+  // 11g — alte Unterschrift zählt nicht (Replay).
+  const autoAltSig = await aktiviereAuftritt(HAUS_AUTO, autoG, { alter: 10 * 60 * 1000 });
+  check(autoAltSig.status === 401 && autoAltSig.json?.error === 'timestamp_skew',
+    `11g eine alte Unterschrift zählt nicht (${autoAltSig.status})`);
+
+  // 11h — § 5 DDG: OHNE Impressum geht die Adresse nicht auf. Der Gründer ist
+  // hier echt und unterschrieben; es scheitert allein am Verantwortlichen.
+  const ohneImpressum = await aktiviereAuftritt(HAUS_AUTO, autoG);
+  check(ohneImpressum.status === 409 && ohneImpressum.json?.error === 'impressum_required',
+    `11h ohne Impressum keine Adresse (${ohneImpressum.status}/${ohneImpressum.json?.error})`);
+  check(adressenVon(HAUS_AUTO).length === 0, '11i und auch hier entsteht keine Zeile');
+
+  // Impressum eintragen — der Baustein ist die Quelle, wenn es keinen Antrag gibt.
+  db.run(
+    `INSERT OR REPLACE INTO public_space_site (space_id, block_id, enabled, payload_json, updated_at)
+     VALUES (?, 'impressum', 1, ?, ?)`,
+    [HAUS_AUTO, JSON.stringify({
+      name: 'Auto Verein e.V.', address: 'Autoweg 1\n12345 Autostadt', contact: 'auto@example.org',
+    }), jetzt11],
+  );
+
+  // 11j — jetzt geht sie auf, ohne Antrag und ohne Freigabe von Hand.
+  const anMachen = await aktiviereAuftritt(HAUS_AUTO, autoG);
+  check(anMachen.status === 200 && anMachen.json?.slug === AUTO_SLUG,
+    `11j mit Impressum entsteht die Adresse (${anMachen.status}/${anMachen.json?.slug})`);
+  check(adressenVon(HAUS_AUTO).join(',') === `${AUTO_SLUG}:al_h_id`,
+    `11k und sie ist als automatische geführt (${adressenVon(HAUS_AUTO).join(',')})`);
+  check(String(anMachen.json?.url || '').endsWith(`/${AUTO_SLUG}`),
+    '11l die Adresse steht in der Antwort');
+
+  // 11m — der zweite Druck macht nichts kaputt.
+  const a11Nochmal = await aktiviereAuftritt(HAUS_AUTO, autoG);
+  check(a11Nochmal.status === 200 && a11Nochmal.json?.already_active === true,
+    `11m ein zweiter Druck ist folgenlos (${a11Nochmal.status})`);
+  check(adressenVon(HAUS_AUTO).length === 1, '11n und es bleibt bei einer Zeile');
+
+  // 11o — die Seite ist unter der automatischen Adresse wirklich da, und zwar
+  // auch GROSS geschrieben: so steht die Kennung überall in der App.
+  const autoSeite = await fetch(`${BASE}/public-space/${AUTO_SLUG}`)
+    .then((r11) => r11.json()).catch(() => null);
+  check(!!autoSeite?.space, `11o die Seite trägt unter der automatischen Adresse`);
+  const autoGross = await fetch(`${BASE}/public-space/${HAUS_AUTO_ALHID}`)
+    .then((r11) => r11.json()).catch(() => null);
+  check(!!autoGross?.space, '11p und ebenso gross geschrieben');
+  check(autoSeite?.impressum?.name === 'Auto Verein e.V.',
+    `11q mit dem Impressum aus dem Baustein (${autoSeite?.impressum?.name})`);
+
+  // 11r — MEHRERE Adressen an einem Haus. Das Haus bekommt zusätzlich ein
+  // beantragtes Kürzel; beide müssen nebeneinander stehen und beide tragen.
+  const kuerzelAntrag = await post('/space-url-request', await urlSigniert(
+    nachweisAntrag('auto-verein', { space_id: HAUS_AUTO, gruender_id: autoG.id }), autoG));
+  check(kuerzelAntrag.status === 200, `11r ein Kürzel lässt sich daneben beantragen (${kuerzelAntrag.status})`);
+  const kuerzelId = kuerzelAntrag.json?.request_id;
+  const kuerzelFrei = await post('/admin/space-url-activate',
+    { requestId: kuerzelId }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(kuerzelFrei.status === 200 && kuerzelFrei.json?.slug === 'auto-verein',
+    `11s und freischalten (${kuerzelFrei.status}/${kuerzelFrei.json?.slug})`);
+  check(adressenVon(HAUS_AUTO).join(',') === `${AUTO_SLUG}:al_h_id,auto-verein:kuerzel`,
+    `11t das Haus hat jetzt ZWEI Adressen (${adressenVon(HAUS_AUTO).join(',')})`);
+  const beide = await Promise.all([AUTO_SLUG, 'auto-verein'].map((sl) =>
+    fetch(`${BASE}/public-space/${sl}`).then((r11) => r11.json()).catch(() => null)));
+  check(beide.every((b) => b?.space?.id === HAUS_AUTO),
+    '11u und beide zeigen dasselbe Haus, keine leitet auf die andere um');
+
+  // 11v — Umbenennen trifft NUR die beantragte Adresse. Vor 1545 lief das über
+  // `WHERE space_id` und hätte hier beide Zeilen erwischt (und wäre am
+  // Schlüssel gescheitert oder hätte die automatische a11Umbenannt).
+  const a11Umbenannt = await post('/admin/space-url-activate',
+    { requestId: kuerzelId, finalSlug: 'auto-verein-nord' }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(a11Umbenannt.status === 200 && a11Umbenannt.json?.renamed === true,
+    `11w die beantragte Adresse lässt sich umbenennen (${a11Umbenannt.status})`);
+  check(adressenVon(HAUS_AUTO).join(',') === `${AUTO_SLUG}:al_h_id,auto-verein-nord:kuerzel`,
+    `11x die automatische bleibt unangetastet (${adressenVon(HAUS_AUTO).join(',')})`);
+
+  // 11y — ein Haus, das NICHT im Verzeichnis steht, bekommt keine Adresse.
+  // Wer einen Auftritt haben darf, ändert sich durch 1545 nicht.
+  const stillG = await makeIdentity();
+  const HAUS_STILL = 'space-smoke-1545-still';
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, 'AL-H-1545STILL', 'space', 15451, ?)`,
+    [HAUS_STILL, jetzt11],
+  );
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
+     VALUES (?, 'Stilles Haus', ?, ?, ?, 0)`,
+    [HAUS_STILL, stillG.id, jetzt11, jetzt11],
+  );
+  seedeAnker(HAUS_STILL, stillG.id);
+  const stillSchalten = await aktiviereAuftritt(HAUS_STILL, stillG);
+  check(stillSchalten.status === 409 && stillSchalten.json?.error === 'not_public',
+    `11y ein Haus ausserhalb des Verzeichnisses bekommt keine Adresse (${stillSchalten.status}/${stillSchalten.json?.error})`);
+  check(adressenVon(HAUS_STILL).length === 0, '11z und auch dort entsteht keine Zeile');
+
+  // ── 12. Die blanke Adresse im Datenweg (1545) ──────────────────────────────
+  //
+  // `aregoland.de` ist eine Adresse unseres Hauses wie jede andere — nur ohne
+  // Kürzel dahinter. Sie steht hier, damit „ein Haus, mehrere Adressen" eine
+  // REGEL ist und kein Sonderfall: sonst müssten die Haus-Einstellungen die drei
+  // Domains fest eingebaut kennen. Geroutet wird sie weiter allein von nginx.
+  const domainOhneToken = await post('/admin/space-domain',
+    { spaceId: HAUS_AUTO, domain: 'auto-verein.de' });
+  check(domainOhneToken.status === 401 || domainOhneToken.status === 403,
+    `12a ohne Admin-Token geht das nicht (${domainOhneToken.status})`);
+
+  const domainKaputt = await post('/admin/space-domain',
+    { spaceId: HAUS_AUTO, domain: 'auto-verein' }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(domainKaputt.status === 400 && domainKaputt.json?.error === 'invalid_domain',
+    `12b ohne Punkt ist es keine Domain, sondern ein Kürzel (${domainKaputt.status})`);
+
+  const domainAn = await post('/admin/space-domain',
+    { spaceId: HAUS_AUTO, domain: 'auto-verein.de' }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(domainAn.status === 200, `12c eine blanke Adresse lässt sich zuordnen (${domainAn.status})`);
+  check(adressenVon(HAUS_AUTO).includes('auto-verein.de:domain'),
+    `12d und sie ist als blanke Adresse geführt (${adressenVon(HAUS_AUTO).join(',')})`);
+  // Die Auskunft, auf der die Haus-Einstellungen stehen: DREI Adressen, und die
+  // blanke steht vorn — sie ist die, die ein Mensch nennt.
+  check(Array.isArray(domainAn.json?.addresses) && domainAn.json.addresses.length === 3
+    && domainAn.json.addresses[0]?.art === 'domain',
+    `12e das Haus hat drei Adressen, die blanke zuerst (${JSON.stringify(domainAn.json?.addresses?.map((a) => a.slug))})`);
+
+  // 12f — eine Adresse mit Punkt erreicht den Kürzel-Weg gar nicht erst: das
+  // Routen-Muster von `/public-space/` kennt keine Punkte.
+  const domainAlsKuerzel = await fetch(`${BASE}/public-space/auto-verein.de`)
+    .then((r12) => ({ status: r12.status })).catch(() => ({ status: 0 }));
+  check(domainAlsKuerzel.status === 404,
+    `12f mit Punkt kommt sie am Kürzel-Weg nicht an (${domainAlsKuerzel.status})`);
+  // Gegenprobe auf derselben Ebene: das echte Kürzel desselben Hauses trägt dort
+  // sehr wohl — sonst misst 12f nur, dass der Endpunkt überhaupt 404 sagen kann.
+  const kuerzelWegDa = await fetch(`${BASE}/public-space/auto-verein-nord`)
+    .then((r12) => r12.json()).catch(() => null);
+  check(kuerzelWegDa?.space?.id === HAUS_AUTO,
+    '12g während das Kürzel desselben Hauses dort trägt');
+
+  // 12h — und JETZT der eigentliche Riegel (`art <> 'domain'` im Nachschlag).
+  //
+  // Gemessen an einer Zeile, die das Routen-Muster TRIFFT — sonst prüft der Fall
+  // nur das Muster und nicht den Riegel. Genau so lief es beim ersten Anlauf:
+  // die Mutation „Riegel raus" blieb grün, weil `auto-verein.de` einen Punkt
+  // trägt und die Abfrage nie erreichte. Eine Zeile ohne Punkt kann über den
+  // Endpunkt nicht entstehen (12b) — hier wird sie darum direkt gesetzt, und sie
+  // ist der Fall, den der Riegel abfangen soll: eine blanke Adresse, die
+  // aussieht wie ein Kürzel.
+  const jetzt12 = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO public_space_urls
+       (slug, space_id, request_id, granted_at, granted_by, art,
+        impressum_name, impressum_address, impressum_contact, laeuft_bis)
+     VALUES ('blankeadresse', ?, NULL, ?, 'admin', 'domain', 'X', 'Y', 'Z', ?)`,
+    [HAUS_AUTO, jetzt12, new Date(Date.now() + 86400000).toISOString()],
+  );
+  const blankeAlsKuerzel = await fetch(`${BASE}/public-space/blankeadresse`)
+    .then((r12) => ({ status: r12.status })).catch(() => ({ status: 0 }));
+  check(blankeAlsKuerzel.status === 404,
+    `12h eine blanke Adresse wird nie als Kürzel-Seite ausgeliefert (${blankeAlsKuerzel.status})`);
+  // Gegenprobe: dieselbe Zeile mit `art = 'kuerzel'` trägt sehr wohl. Damit ist
+  // belegt, dass 12h am RIEGEL hängt und nicht daran, dass die Zeile fehlt.
+  db.run(`UPDATE public_space_urls SET art = 'kuerzel' WHERE slug = 'blankeadresse'`);
+  const dieselbeAlsKuerzel = await fetch(`${BASE}/public-space/blankeadresse`)
+    .then((r12) => r12.json()).catch(() => null);
+  check(dieselbeAlsKuerzel?.space?.id === HAUS_AUTO,
+    '12i dieselbe Zeile als Kürzel geführt trägt dagegen — der Riegel ist die Ursache');
+  db.run(`DELETE FROM public_space_urls WHERE slug = 'blankeadresse'`);
+
+  const domainWeg = await post('/admin/space-domain',
+    { spaceId: HAUS_AUTO, domain: 'auto-verein.de', entfernen: true },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(domainWeg.status === 200 && !adressenVon(HAUS_AUTO).includes('auto-verein.de:domain'),
+    `12j und wieder abnehmen geht auch (${domainWeg.status})`);
+  check(adressenVon(HAUS_AUTO).length === 2,
+    `12k die beiden anderen Adressen bleiben (${adressenVon(HAUS_AUTO).join(',')})`);
+
+  // ── 13. Ein Auftritt, mehrere Adressen — sie ruhen zusammen (1545) ─────────
+  //
+  // Aras, 1545h: „das mit AL-ID ist muss und zwar immer." Die automatische
+  // Adresse ist nicht abwählbar — es gibt keinen Weg, sie EINZELN abzunehmen.
+  // Was es gibt, ist das Abgeben des ganzen Auftritts, und das nimmt alle
+  // Adressen mit: ein Haus ohne Webauftritt hat nichts zu zeigen (**P16**).
+  //
+  // Gemessen wird es, weil der Gegenfall lautlos wäre: ruhte nur eine der beiden
+  // Zeilen, bliebe die andere im Netz stehen, während der Gründer glaubt, seine
+  // Seite sei offline. Genau das passierte, wenn die Laufzeit nicht geerbt wird.
+  async function auftrittSchalten(spaceId, identity, abgeben) {
+    const zeit = Date.now();
+    const kanon = `site-renew|${spaceId}|${identity.id}|${zeit}|${abgeben ? 1 : 0}`;
+    const unterschrift = await webcrypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(kanon),
+    );
+    return post(`/spaces/${spaceId}/site-renew`, {
+      sender_id: identity.id,
+      signature: Buffer.from(unterschrift).toString('base64'),
+      timestamp: zeit,
+      public_key_jwk: identity.jwk,
+      ...(abgeben ? { abgeben: true } : {}),
+    });
+  }
+  const ruhen = () => {
+    const z = db.exec(
+      `SELECT slug, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY slug`, [HAUS_AUTO]);
+    return z.length && z[0].values.length
+      ? z[0].values.map(([slug, r]) => `${slug}:${r ? 'ruht' : 'wach'}`) : [];
+  };
+
+  check(ruhen().every((z) => z.endsWith(':wach')), `13a vorher sind beide wach (${ruhen().join(',')})`);
+  const abgegeben = await auftrittSchalten(HAUS_AUTO, autoG, true);
+  check(abgegeben.status === 200 && abgegeben.json?.abgegeben === true,
+    `13b der Auftritt lässt sich abgeben (${abgegeben.status})`);
+  check(ruhen().length === 2 && ruhen().every((z) => z.endsWith(':ruht')),
+    `13c und BEIDE Adressen ruhen, keine bleibt im Netz stehen (${ruhen().join(',')})`);
+  // Die Zeilen bleiben liegen — es gibt nichts zurückzuholen, wenn sie weg wären,
+  // und die automatische ist ohnehin nicht einzeln abnehmbar.
+  check(adressenVon(HAUS_AUTO).length === 2,
+    `13d die Adressen bleiben reserviert (${adressenVon(HAUS_AUTO).join(',')})`);
+
+  const zurueck = await auftrittSchalten(HAUS_AUTO, autoG, false);
+  check(zurueck.status === 200 && zurueck.json?.aufgeweckt === true,
+    `13e und wieder zurückholen (${zurueck.status})`);
+  check(ruhen().every((z) => z.endsWith(':wach')),
+    `13f danach sind wieder beide wach (${ruhen().join(',')})`);
+
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;
 } catch (err) {
@@ -647,8 +949,8 @@ try {
   console.error('\n✗ ' + (err?.stack || err?.message || err));
 } finally {
   try { forgejo.close(); } catch {}
-  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
-    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  for (const a11P of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(a11P)) unlinkSync(a11P); } catch {}
   }
   if (!failed) console.log('ALLE CHECKS BESTANDEN ✓');
   process.exit(failed ? 1 : 0);
