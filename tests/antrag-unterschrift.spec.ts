@@ -78,3 +78,57 @@ for (const antrag of SIGNIERTE_AUFRUFE) {
     });
   });
 }
+
+/**
+ * Der Weg zum Webauftritt (Deckblatt 1545q, Card 6.111).
+ *
+ * Steht als eigener Block, weil die Zusicherung eine andere ist als bei den drei
+ * darüber: dort geht es darum, dass die Unterschrift stimmt — hier zuerst darum,
+ * dass der Aufruf ÜBERHAUPT stattfindet.
+ *
+ * Der Fall, der ihn nötig macht: `POST /spaces/:id/site-activate` war seit 1545d
+ * fertig und richtig, und die App rief es nirgends auf. Damit hatte kein Haus
+ * eine automatische Adresse und kein Gründer konnte eine bekommen — der Server
+ * konnte alles, der Mensch kam nicht hin (**P5**). Kein Prüflauf wurde davon rot:
+ * die Server-Seite war grün, und ihre Grünfärbung sagt über den Weg dorthin
+ * nichts.
+ */
+test.describe('Webauftritt einschalten — die App ruft den Weg wirklich auf', () => {
+  async function einschalten(page: Page) {
+    await page.goto('/');
+    return page.evaluate(async () => {
+      const m = await import('/tests/antrag-unterschrift.mount.ts');
+      return m.auftrittEinschalten();
+    }) as Promise<{
+      adresse: string; adresseTraegtHaus: boolean; hatUnterschrift: boolean;
+      zeitstempelIstZahl: boolean; zeitstempelFrisch: boolean;
+      traegtUeberKanonisch: boolean; traegtUeberFremdem: boolean;
+      publicKeyMitgeschickt: boolean;
+    }>;
+  }
+
+  test('ruft site-activate an — das ist der Kern, der gefehlt hat', async ({ page }) => {
+    const b = await einschalten(page);
+    expect(b.adresse).toContain('/site-activate');
+    // Und an DEM Haus, das gemeint ist. Steht die Kennung nur im Rumpf, schaltet
+    // der Aufruf am Ende ein anderes ein.
+    expect(b.adresseTraegtHaus).toBe(true);
+  });
+
+  test('schickt Unterschrift, Zeitstempel und Schluessel mit', async ({ page }) => {
+    const b = await einschalten(page);
+    expect(b.hatUnterschrift).toBe(true);
+    expect(b.zeitstempelIstZahl).toBe(true);
+    expect(b.zeitstempelFrisch).toBe(true);
+    expect(b.publicKeyMitgeschickt).toBe(true);
+  });
+
+  test('unterschreibt genau den String, den der Server nachrechnet', async ({ page }) => {
+    const b = await einschalten(page);
+    // `site-activate|<space_id>|<sender_id>|<timestamp>` — anders als bei den
+    // Anträgen heisst das Feld `sender_id`, nicht `gruender_id`.
+    expect(b.traegtUeberKanonisch).toBe(true);
+    // Gegenprobe: über einem anderen String darf sie NICHT tragen.
+    expect(b.traegtUeberFremdem).toBe(false);
+  });
+});

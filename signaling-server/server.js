@@ -6150,6 +6150,16 @@ function siteLifecycleTick() {
   } catch { return; }
   if (!rows.length) return;
 
+  // 1545q: Ein Haus hat MEHRERE Adressen, und sie sind EIN Auftritt ([[6.111]]).
+  // Diese Schleife läuft über ZEILEN — vor dem Umbau war das dasselbe, seither
+  // nicht mehr. Ohne die Merker hier bekäme der Gründer eines Hauses mit vier
+  // Adressen VIER Ablauf-Warnungen statt einer, und das Haus würde viermal aus
+  // dem Verzeichnis genommen. Die Zeilen tragen dieselbe Laufzeit, also fällt
+  // die Entscheidung ohnehin für alle gleich aus — sie darf nur einmal wirken
+  // (**P13** — nichts ohne Zweck).
+  const schonGewarnt = new Set();
+  const schonGeruht = new Set();
+
   for (const [slug, spaceId, laeuftBis, ruhtSeit, gewarntAm] of rows[0].values) {
     if (!laeuftBis) continue;
     const ende = Date.parse(laeuftBis);
@@ -6169,8 +6179,14 @@ function siteLifecycleTick() {
 
     // ── 2. Ruhen: die Laufzeit ist abgelaufen ───────────────────────────────
     if (jetzt > ende) {
+      if (schonGeruht.has(spaceId)) continue;
+      schonGeruht.add(spaceId);
       try {
-        db.run(`UPDATE public_space_urls SET ruht_seit = ? WHERE slug = ?`, [jetztIso, slug]);
+        // ALLE Adressen des Hauses zusammen — sie sind ein Auftritt. Eine
+        // einzeln ruhen zu lassen hiesse: eine bleibt im Netz stehen, während
+        // der Gründer glaubt, seine Seite sei schlafen gegangen.
+        db.run(`UPDATE public_space_urls SET ruht_seit = ? WHERE space_id = ? AND ruht_seit IS NULL`,
+          [jetztIso, spaceId]);
         // Ein ruhendes Haus gehört nicht mehr in die Suche. Der INHALT bleibt
         // liegen — sonst gäbe es beim Zurückholen nichts zurückzuholen, und die
         // reservierte Adresse wäre eine leere Zusage.
@@ -6182,8 +6198,14 @@ function siteLifecycleTick() {
     // ── 1. Anschreiben, einmal ──────────────────────────────────────────────
     const warnAb = ende - SITE_WARN_DAYS * 24 * 60 * 60 * 1000;
     if (jetzt >= warnAb && !gewarntAm) {
+      // Einmal je HAUS, nicht je Adresse. `gewarntAm` stammt aus der Abfrage
+      // VOR der Schleife und bleibt für die Geschwister-Zeilen stale — der
+      // Merker ist also nötig, die Spalte allein genügt nicht.
+      if (schonGewarnt.has(spaceId)) continue;
+      schonGewarnt.add(spaceId);
       try {
-        db.run(`UPDATE public_space_urls SET gewarnt_am = ? WHERE slug = ?`, [jetztIso, slug]);
+        db.run(`UPDATE public_space_urls SET gewarnt_am = ? WHERE space_id = ? AND gewarnt_am IS NULL`,
+          [jetztIso, spaceId]);
         warneGruenderUeberAblauf(spaceId);
       } catch {}
     }

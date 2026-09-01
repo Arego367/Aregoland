@@ -244,6 +244,13 @@ export interface HausAdresse {
   slug: string;
   art: "al_h_id" | "kuerzel" | "domain";
   ruhtSeit?: string | null;
+  /**
+   * Wann der Auftritt ausläuft. Steht an JEDER Adresse gleich — sie sind ein
+   * Auftritt, nicht mehrere ([[6.111]]). Ein Haus ohne Antrag hat sonst keine
+   * Quelle dafür: die Laufzeit hing bis 1545q allein am Adress-Antrag, und den
+   * gibt es bei der automatischen Adresse nicht.
+   */
+  laeuftBis?: string | null;
 }
 
 /** Wie die Adresse einem Menschen hingeschrieben wird. */
@@ -288,7 +295,7 @@ export async function fetchSiteBlocks(
       ok?: boolean;
       blocks?: Record<string, { enabled?: boolean; payload?: SiteBlockPayload; updated_at?: string }>;
       impressum_snapshot?: SiteBlockPayload;
-      addresses?: { slug?: string; art?: string; ruht_seit?: string | null }[];
+      addresses?: { slug?: string; art?: string; ruht_seit?: string | null; laeuft_bis?: string | null }[];
     } | null;
     if (!json?.ok || !json.blocks) return null;
 
@@ -304,17 +311,81 @@ export async function fetchSiteBlocks(
     // geraten, sondern weggelassen: lieber eine Adresse zu wenig anzeigen als
     // eine falsche. Ein Haus ohne Auftritt hat hier schlicht eine leere Liste.
     const adressen: HausAdresse[] = (json.addresses ?? [])
-      .filter((a): a is { slug: string; art: string; ruht_seit?: string | null } =>
+      .filter((a): a is { slug: string; art: string; ruht_seit?: string | null; laeuft_bis?: string | null } =>
         typeof a?.slug === "string" && a.slug.length > 0
         && (a.art === "al_h_id" || a.art === "kuerzel" || a.art === "domain"))
       .map((a) => ({
         slug: a.slug,
         art: a.art as HausAdresse["art"],
         ruhtSeit: a.ruht_seit ?? null,
+        laeuftBis: a.laeuft_bis ?? null,
       }));
     return { blocks, impressumSnapshot: json.impressum_snapshot ?? {}, adressen };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Den Webauftritt EINSCHALTEN (Deckblatt 1545q, [[6.111]]).
+ *
+ * Damit bekommt das Haus seine automatische Adresse `aregoland.eu/<AL-H-ID>` —
+ * ohne Antrag und ohne Handgriff von uns. Aras: „das jedem haus zuweisen
+ * automatisch, wenn er einen Online auftritt haben will."
+ *
+ * **Warum es diese Funktion überhaupt braucht:** Der Server konnte das schon
+ * (`POST /spaces/:id/site-activate`), die App rief es nur nirgends auf — der
+ * Weg war also gebaut und unerreichbar, und das ist halb gebaut (**P5**).
+ *
+ * Die Absagen tragen ihren Grund mit, weil der Gründer sonst vor einem „geht
+ * nicht" ohne Grund steht (**P14**). Jede sagt auch, wer sie auflösen kann: das
+ * Impressum und die Sichtbarkeit stellt er selbst, die fehlende Kennung nicht.
+ */
+export async function activateSite(
+  spaceId: string,
+): Promise<{ ok: true; slug: string } | { ok: false; grund: string }> {
+  const identity = loadIdentity();
+  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  const base = signalingBaseUrl();
+  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+
+  const timestamp = Date.now();
+  const canonical = `site-activate|${spaceId}|${identity.deviceId}|${timestamp}`;
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), canonical);
+  } catch {
+    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+  }
+
+  try {
+    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-activate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender_id: identity.deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as
+      { ok?: boolean; slug?: string; error?: string } | null;
+    if (res.ok && json?.ok && json.slug) return { ok: true, slug: json.slug };
+    switch (json?.error) {
+      case "impressum_required":
+        return { ok: false, grund: "Trag zuerst dein Impressum ein — ohne Verantwortlichen darf die Seite nicht ins Netz (§ 5 DDG)." };
+      case "not_public":
+        return { ok: false, grund: "Dein Haus steht nicht im Verzeichnis. Stell es auf öffentlich, dann geht es." };
+      case "not_space_founder":
+        return { ok: false, grund: "Nur der Gründer dieses Hauses kann den Auftritt einschalten." };
+      case "no_al_h_id":
+        return { ok: false, grund: "Dein Haus hat noch keine Kennung. Öffne es einmal mit Internet, dann bekommt es eine." };
+      default:
+        return { ok: false, grund: "Der Server hat das Einschalten nicht angenommen. Bitte versuch es noch einmal." };
+    }
+  } catch {
+    return { ok: false, grund: "Keine Verbindung — das Einschalten ist nicht angekommen." };
   }
 }
 

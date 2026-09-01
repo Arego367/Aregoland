@@ -60,7 +60,7 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
-import { renewSite, fetchSiteBlocks, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
+import { renewSite, activateSite, fetchSiteBlocks, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -1256,6 +1256,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // zu zeigen hat (Aras, 1435m: „ja ich will es weg. Ich sehe es in der App
   // aber drin!").
   const [siteAdressen, setSiteAdressen] = useState<HausAdresse[]>([]);
+  // 1545q: Das Einschalten des Webauftritts. Bis dahin gab es dafür in der App
+  // gar keinen Weg — der Server konnte es, niemand rief es auf.
+  const [siteAnschalten, setSiteAnschalten] = useState(false);
+  const [siteAnschaltFehler, setSiteAnschaltFehler] = useState<string | null>(null);
   // 1421l: die angeschriebene Laufzeit der Seite und ob sie gerade ruht.
   const [siteLaufzeit, setSiteLaufzeit] = useState<{ laeuftBis: string | null; ruht: boolean }>({ laeuftBis: null, ruht: false });
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
@@ -2100,27 +2104,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   //
   // Nur bei freigeschalteter Adresse: ohne sie gibt es keine Seite und
   // entsprechend nichts zu lesen.
+  //
+  // 1545q: Der Lader hing bis hierher am ADRESS-ANTRAG (`status === "approved"`).
+  // Damit sah ein Haus mit der automatischen AL-H-ID-Adresse nichts — es hat
+  // keinen Antrag, und die Sektion blieb leer. Gefragt wird jetzt der Server:
+  // `fetchSiteBlocks` nimmt die Haus-Kennung, kein Kürzel, und sagt selbst,
+  // welche Adressen das Haus hat. Die öffentliche Sicht kommt nur noch dazu,
+  // WENN es ein Kürzel gibt.
   useEffect(() => {
     const slug = urlRequest?.status === "approved" ? urlRequest.slug_wish : null;
-    if (!slug || !selectedSpace || view !== "detail" || activeTab !== "settings") {
-      setSiteBlocks({});
+    if (!selectedSpace || view !== "detail" || activeTab !== "settings") {
+      setSiteBlocks({}); setSiteAdressen([]);
       return;
     }
     let cancelled = false;
     (async () => {
-      const oeffentlich = await fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null) as
-          { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null;
-      if (cancelled || !oeffentlich) return;
+      const oeffentlich = slug
+        ? await fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null) as
+              { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null
+        : null;
+      if (cancelled) return;
       // Eine RUHENDE Seite antwortet nur mit `dormant` — kein Inhalt, kein
       // Impressum. Die Sektion zeigt dann den Zurückholen-Knopf.
-      if (oeffentlich.dormant) {
+      if (oeffentlich?.dormant) {
         setSiteBlocks({}); setSiteImpressum(undefined);
         setSiteLaufzeit({ laeuftBis: null, ruht: true });
         return;
       }
-      if (!oeffentlich.site?.blocks) return;
 
       // 1435: Was die öffentliche Antwort liefert, ist die Liste der
       // EINGESCHALTETEN Bausteine — ein ausgeschalteter fehlt dort ganz, und
@@ -2129,7 +2141,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // ohne ihn blind zu überschreiben. Dafür gibt es die zweite, signierte
       // Tür — sie liest denselben Tisch, nur vollständig.
       const stand: Record<string, { enabled: boolean; payload: Record<string, unknown> }> = {};
-      for (const [id, payload] of Object.entries(oeffentlich.site.blocks)) {
+      for (const [id, payload] of Object.entries(oeffentlich?.site?.blocks ?? {})) {
         stand[id] = { enabled: true, payload };
       }
 
@@ -2141,6 +2153,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
         setSiteImpressum(eigen.impressumSnapshot);
         setSiteAdressen(eigen.adressen);
+        // Die Laufzeit hing bis 1545q allein am Adress-Antrag — den gibt es bei
+        // der automatischen Adresse nicht. Sie steht an jeder Adresse gleich
+        // (ein Auftritt, nicht mehrere), also genügt die erste. Nur setzen,
+        // wenn der Antrag nichts sagt: sonst überschriebe die eigene Auskunft
+        // den Stand, den der Antrag gerade frisch gebracht hat.
+        const ersteAdresse = eigen.adressen[0];
+        if (ersteAdresse && !urlRequest?.laeuft_bis) {
+          setSiteLaufzeit({
+            laeuftBis: ersteAdresse.laeuftBis ?? null,
+            ruht: !!ersteAdresse.ruhtSeit,
+          });
+        }
       }
       // Ohne die zweite Tür (kein Netz, älterer Server) bleibt der öffentlich
       // sichtbare Stand stehen: weniger Wissen, aber nie ein falsches (**P16**).
@@ -13284,6 +13308,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <p className="text-xs text-accent leading-relaxed">{t('spaces.publicUrlExplanation')}</p>
                           </div>
 
+                          {/* ── Den Auftritt EINSCHALTEN (1545q) ────────────────────
+                              Aras: „das jedem haus zuweisen automatisch, wenn er einen
+                              Online auftritt haben will." Das Haus bekommt damit seine
+                              AL-H-ID-Adresse — ohne Antrag und ohne Handgriff von uns.
+                              Der Antrag darunter bleibt für den WUNSCHNAMEN; dort ist
+                              sehr wohl etwas zu prüfen (**S17**).
+
+                              Steht nur da, solange das Haus noch keine Adresse hat —
+                              danach übernimmt der Webseite-Abschnitt. */}
+                          {siteAdressen.length === 0 && (
+                            <div className="space-y-2">
+                              <Button
+                                disabled={siteAnschalten}
+                                onClick={async () => {
+                                  setSiteAnschalten(true);
+                                  setSiteAnschaltFehler(null);
+                                  const a = await activateSite(selectedSpace.id);
+                                  setSiteAnschalten(false);
+                                  // 0.1.56: Die Absage steht unter dem Knopf und trägt
+                                  // ihren Grund (**P14**). Gelingt es, sagt der geänderte
+                                  // Zustand es — kein Erfolgs-Toast.
+                                  if (!a.ok) { setSiteAnschaltFehler(a.grund); return; }
+                                  setSiteReloadTick((n) => n + 1);
+                                }}
+                                block
+                              >
+                                <Globe size={14} aria-hidden="true" />
+                                {siteAnschalten ? "Wird eingeschaltet …" : "Webauftritt einschalten"}
+                              </Button>
+                              <p className="text-[11px] text-fg-muted leading-snug">
+                                Dein Haus bekommt sofort eine feste Adresse unter aregoland.eu —
+                                ohne Antrag. Einen Wunschnamen kannst du dir danach zusätzlich holen.
+                              </p>
+                              {siteAnschaltFehler && <InlineError>{siteAnschaltFehler}</InlineError>}
+                            </div>
+                          )}
+
                           {/* Antrag-Button-Bereich (kein laufender Antrag ODER vorheriger
                               wurde abgelehnt — 1178b: Reject macht den Slug wieder frei,
                               also darf der Gründer einen neuen Antrag stellen). */}
@@ -13332,11 +13393,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       ohne Adresse gibt es keine Seite, und ein Abschnitt zum
                       Einstellen von etwas, das es nicht gibt, wäre ein leeres
                       Versprechen. Der Antrag darüber ist der Weg dorthin. */}
+                  {/* 1545q: Sichtbar auch OHNE Adress-Antrag — ein Haus mit der
+                      automatischen AL-H-ID-Adresse hat eine Seite, aber nie einen
+                      Antrag gestellt. Vorher hing die ganze Sektion am Antrag, und
+                      damit war sie fuer genau diese Haeuser unerreichbar. */}
                   <SettingsSection
                     id="website"
                     icon={<Globe size={16} aria-hidden="true" />}
                     title="Webseite"
-                    visible={myRole === "founder" && urlRequest?.status === "approved" && !!urlRequest?.slug_wish}
+                    visible={myRole === "founder" && (siteAdressen.length > 0
+                      || (urlRequest?.status === "approved" && !!urlRequest?.slug_wish))}
                     isOpen={settingsOpen["website"] ?? false}
                     onToggle={() => toggleSection("website")}
                   >

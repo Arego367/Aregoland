@@ -19,6 +19,7 @@
  * Stufen-Menge) — und ohne diese Hälfte würde kein Lauf rot.
  */
 import { submitSpaceUrlRequest, submitSpaceProtectionRequest, fetchFskStatus } from '@/app/lib/spaces-api';
+import { activateSite } from '@/app/lib/space-site-publish';
 
 export interface Abgeschickt {
   url: string;
@@ -162,4 +163,70 @@ export async function fskStatusAbruf(): Promise<Befund> {
       gruender_public_key_jwk: pubkey,
     },
   }, publicKey, 'fsk-status', { alsText: true });
+}
+
+/**
+ * Den Webauftritt einschalten (`POST /spaces/:id/site-activate`, 1545q).
+ *
+ * **Warum er hier steht und nicht bei den drei darüber:** Diese Zusicherung ist
+ * eine andere. Bei den drei geht es darum, dass die Unterschrift stimmt; hier
+ * geht es zuerst darum, dass der Aufruf ÜBERHAUPT stattfindet. Genau das fehlte:
+ * der Server konnte das Einschalten seit 1545d, und die App rief es nirgends auf
+ * — der Weg war gebaut und für keinen Menschen erreichbar (**P5**). Ein Lauf,
+ * der nur die Unterschrift misst, hätte das nie bemerkt; darum misst dieser
+ * zuerst die Adresse.
+ *
+ * Der Aufruf ist auch anders GEBAUT als die drei: er nimmt keine Auth von außen,
+ * sondern lädt die Kennung des Geräts selbst. Darum wird sie hier abgelegt statt
+ * hereingereicht, und die Felder heißen `sender_id`/`public_key_jwk` statt
+ * `gruender_id`/`gruender_public_key_jwk`.
+ */
+export async function auftrittEinschalten(): Promise<Befund & { adresseTraegtHaus: boolean }> {
+  const paar = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  ) as CryptoKeyPair;
+  const deviceId = 'AL-TEST-1545Q';
+  localStorage.setItem('aregoland_identity', JSON.stringify({
+    deviceId,
+    keyType: 'jwk',
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', paar.privateKey),
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', paar.publicKey),
+    createdAt: new Date().toISOString(),
+  }));
+
+  let gesendet: Abgeschickt | null = null;
+  const echterFetch = window.fetch;
+  window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof eingabe === 'string' ? eingabe
+      : eingabe instanceof URL ? eingabe.toString() : eingabe.url;
+    let body: Record<string, unknown> = {};
+    try { body = JSON.parse(String(init?.body ?? '{}')); } catch { /* Rohform reicht nicht */ }
+    gesendet = { url, body };
+    return new Response(JSON.stringify({ ok: true, slug: 'al-h-1001d' }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof window.fetch;
+  try {
+    await activateSite('haus-1');
+  } finally {
+    window.fetch = echterFetch;
+  }
+
+  const b = (gesendet as Abgeschickt | null)?.body ?? {};
+  const ts = b.timestamp;
+  const zahl = Number(ts);
+  const kanonisch = `site-activate|haus-1|${b.sender_id}|${ts}`;
+  const adresse = (gesendet as Abgeschickt | null)?.url ?? '';
+  return {
+    adresse,
+    // Die Kennung muss im PFAD stehen — steht sie nur im Rumpf, schaltet der
+    // Aufruf am Ende ein anderes Haus ein als gemeint.
+    adresseTraegtHaus: adresse.includes('/spaces/haus-1/site-activate'),
+    hatUnterschrift: typeof b.signature === 'string' && b.signature.length > 0,
+    zeitstempelIstZahl: typeof ts === 'number' && Number.isFinite(ts),
+    zeitstempelFrisch: Number.isFinite(zahl) && Math.abs(Date.now() - zahl) < 5 * 60 * 1000,
+    traegtUeberKanonisch: await unterschriftTraegt(paar.publicKey, b.signature, kanonisch),
+    traegtUeberFremdem: await unterschriftTraegt(paar.publicKey, b.signature, `${kanonisch}|extra`),
+    publicKeyMitgeschickt: !!b.public_key_jwk,
+  };
 }
