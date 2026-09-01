@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 // ── Zwei Welten in einem Prozess: Annas Tablet und Bens Gerät ────────────────
 // Jede hat ihren eigenen Speicher; `useWorld` schaltet um. Ohne die Trennung
 // läge Annas Konto-Schlüssel bei Ben, und der Beleg wäre gar nicht nötig.
-const worlds = { annaTablet: new Map(), ben: new Map(), caro: new Map(), mallory: new Map(), dora: new Map(), annaLaptop: new Map() };
+const worlds = { annaTablet: new Map(), ben: new Map(), caro: new Map(), mallory: new Map(), dora: new Map(), annaLaptop: new Map(), scratch: new Map() };
 let cur = worlds.annaTablet;
 const useWorld = (name) => { cur = worlds[name]; };
 
@@ -46,7 +46,8 @@ if (typeof globalThis.CustomEvent !== "function") globalThis.CustomEvent = class
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
   await import("../src/app/auth/crypto.ts");
-const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate } =
+  await import("../src/app/lib/account-key-cert.ts");
 const { saveGroupMembers, loadGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
   await import("../src/app/lib/task-invitations.ts");
@@ -729,6 +730,77 @@ useWorld("ben");
 await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
 ok(renameAllowed(annaTablet.deviceId) === true, "mit Beleg: die Umbenennung kommt an — der Schnitt kostet sie NICHT");
 ok(renameAllowed(ben.deviceId) === false, "Gegenprobe: ein einfaches Mitglied benennt weiterhin nicht um");
+
+// ── 8. Beglaubigung veraltet: der Beleg fällt aus (1477al) ──────────────────
+// Die Restfläche sagte bis 1477al nur „ein Gerät OHNE Beglaubigung kann keinen
+// Beleg bauen". Es gibt einen zweiten Auslöser, und er trifft ausgerechnet den
+// Vorgang, für den dieses Deckblatt gebaut ist: eine Beglaubigung, die es GIBT,
+// zählt nach einer Konto-Schlüssel-Konvergenz nicht mehr. Und konvergiert wird
+// genau dann, wenn zwei eigene Geräte je einen Schlüssel erzeugt haben, bevor
+// sie sich das erste Mal abgleichen — also beim Verknüpfen eines Zweitgeräts.
+//
+// Gemessen wird hier auch, WELCHER Riegel fällt: `getAccountKeyCertSig` (die
+// EIGENE Beglaubigung des laufenden Geräts) oder `verifyAccountKeyCertificate`
+// (die Beglaubigung des MITGLIEDS-Geräts aus der Konto-Geräte-Liste). Die Card
+// nennt ihn beim Namen, also darf er hier nicht geraten sein.
+console.log("\n── 8. Konto-Schlüssel-Konvergenz (1477al) ───────────────────");
+
+useWorld("annaTablet");
+saveGroupMembers(GROUP, members);
+resetGroupActorProofCacheForTests();
+ok(!!(await buildGroupActorProof(GROUP)), "Ausgangslage: das Tablet baut den Beleg");
+
+// Die Konvergenz: dieses Gerät führt ab jetzt einen ANDEREN Konto-Schlüssel.
+// Die abgelegten Beglaubigungen lauten weiter auf den alten.
+const neuesKonto = await makeAccountKey();
+worlds.annaTablet.set("aregoland_account_key", JSON.stringify({
+  publicKeyJwk: neuesKonto.publicKeyJwk, privateKeyJwk: neuesKonto.privateKeyJwk,
+  createdAt: "2026-02-01T00:00:00.000Z",
+}));
+resetGroupActorProofCacheForTests();
+
+// Welcher Riegel fällt? Beide messen, statt einen zu behaupten.
+const eigeneSigWeg = getAccountKeyCertSig() === null;
+const mitgliedsCertWeg = !(await verifyAccountKeyCertificate({
+  deviceId: annaHandy.deviceId,
+  identityPublicKeyJwk: annaHandy.publicKeyJwk,
+  accountKeyJwk: neuesKonto.publicKeyJwk,
+  accountKeyCert: annaHandyCert,
+}));
+console.log(`      · eigene Beglaubigung (getAccountKeyCertSig) weg: ${eigeneSigWeg}`);
+console.log(`      · Beglaubigung des MITGLIEDS-Geräts prüft nicht mehr: ${mitgliedsCertWeg}`);
+ok(mitgliedsCertWeg, "der Riegel ist die Beglaubigung des MITGLIEDS-Geräts gegen den NEUEN Schlüssel");
+
+ok(
+  (await buildGroupActorProof(GROUP)) === null,
+  "nach der Konvergenz entsteht KEIN Beleg mehr — obwohl eine Beglaubigung vorliegt",
+);
+
+// Und die Folge beim Empfänger: genau der Zustand von vor 1477.
+useWorld("ben");
+clearProvenKinship();
+ok(
+  isSenderProvenByActorProof(annaHandy.deviceId, annaTablet.deviceId) === false,
+  "beim Empfänger heißt das: die Handlung des Zweitgeräts kommt nicht an",
+);
+
+// Gegenprobe — es heilt sich, sobald das MITGLIEDS-Gerät neu beglaubigt. Ohne
+// diese Zeile stünde oben nur eine Verschlechterung und niemand wüsste, dass
+// sie vorübergeht.
+useWorld("scratch");
+installIdentity(worlds.scratch, annaHandy, neuesKonto);
+const handyCertNeu = await ensureAccountKeyCert({ allowTouch: false });
+ok(!!handyCertNeu && handyCertNeu !== annaHandyCert, "Aufbau: das Handy beglaubigt den neuen Schlüssel");
+
+useWorld("annaTablet");
+const devs = JSON.parse(worlds.annaTablet.get("aregoland_account_devices"));
+devs[annaHandy.deviceId].accountKeyCert = handyCertNeu;
+worlds.annaTablet.set("aregoland_account_devices", JSON.stringify(devs));
+resetGroupActorProofCacheForTests();
+ok(
+  !!(await buildGroupActorProof(GROUP)),
+  "mit erneuerter Beglaubigung trägt derselbe Weg wieder — die Restfläche geht vorüber",
+);
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Prüfungen grün." : `\n${failed} Prüfung(en) rot.`);

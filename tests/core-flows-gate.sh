@@ -3532,18 +3532,29 @@ SMOKE_TESTS=(
   # (buildMyDeviceRosterMessage -> handleIncomingDeviceRoster); Abschnitt 1e
   # deckt die beiden index-freien Beine ueber das eigene dritte Geraet.
   #
+  # 1477al — Abschnitt 8 nagelt eine Restflaeche fest, die in der Card zu eng
+  # stand: eine Beglaubigung, die es GIBT, zaehlt nach einer
+  # Konto-Schluessel-Konvergenz nicht mehr (buildGroupActorProof prueft sie vor
+  # dem Ausstellen gegen den NEUEN Schluessel). Das trifft ausgerechnet das
+  # Verknuepfen eines Zweitgeraets — genau den Vorgang, fuer den der Beleg da
+  # ist; es geht vorueber, sobald das MITGLIEDS-Geraet neu beglaubigt. Gemessen
+  # ist dort auch, WELCHER Riegel faellt: die eigene Beglaubigung
+  # (getAccountKeyCertSig) faellt ebenfalls weg, gefragt wird aber die des
+  # Mitglieds-Geraets — ohne die Messung stuende in der Card ein geratener Name.
+  #
   # Gegenproben vor dem Eintragen, jede einzeln gemessen und jede zuerst als im
   # Baum stehend belegt: Beleg wird nicht aufgenommen (der Zustand vor 1477)
   # -> 3 rot; Pruefung immer wahr -> 5; Handelnder aus dem Paket statt von der
   # Leitung -> 1; Gruppen-Schranke weg -> 1; Sendeweg 'poll_post' ohne Stempel
   # -> 2; Eintragen wirkungslos -> 9; belegte Zugehoerigkeit nicht im
-  # Personen-Index vereinigt -> 8. Zum Schnitt: isSenderAccountProven nimmt den
+  # Personen-Index vereinigt -> 8; Vorab-Pruefung im Beleg-Bau ausgehaengt -> 1
+  # (Abschnitt 8). Zum Schnitt: isSenderAccountProven nimmt den
   # vollen Index -> 4; Kontakt-Listen auch im Beweis-Modus drin -> 5; ein
   # Gruppen-Modul faellt auf die behauptbare Fassung zurueck -> 2; belegte
   # Zugehoerigkeit nicht vereinigt -> 9. Zur group_announce-Zeile: zurueck auf
   # isSenderAccountProven -> 2 (die Regression aus 1477x); rein geraete-exakt
   # -> 1 (die Zeile ist nicht tot); drittes Bein doch ueber den Index -> 3;
-  # Beleg-Bein immer wahr -> 4; die beiden index-freien Beine ausgehaengt -> 1.
+  # Beleg-Bein immer wahr -> 5; die beiden index-freien Beine ausgehaengt -> 1.
   # Gegen den heilen Stand 12 Laeufe: 0 von 12 rot, kein Flaky.
   #
   # VIERTE Gegenprobe, die beim Messen etwas gefunden hat (zu den dreien
