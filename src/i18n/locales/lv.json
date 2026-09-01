@@ -2477,7 +2477,6 @@
     "title": "QR kods",
     "myCode": "Mans kods",
     "qrBoxTitle": "QR kods skenēšanai",
-    "qrBoxDesc": "Otra persona to noskenē — tieši, bez servera",
     "shortCodeBoxTitle": "Īskods nodiktēšanai",
     "shortCodeBoxDesc": "Nolasīšanai pa tālruni, ja neviens nevar skenēt",
     "scan": "Skenēt",

@@ -2474,7 +2474,6 @@
     "title": "Kod QR",
     "myCode": "Mój kod",
     "qrBoxTitle": "Kod QR do zeskanowania",
-    "qrBoxDesc": "Druga osoba go skanuje — bezpośrednio, bez serwera",
     "shortCodeBoxTitle": "Krótki kod do podania",
     "shortCodeBoxDesc": "Do odczytania przez telefon, gdy nikt nie może zeskanować",
     "scan": "Skanuj",

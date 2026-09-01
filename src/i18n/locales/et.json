@@ -2478,7 +2478,6 @@
     "title": "QR-kood",
     "myCode": "Minu kood",
     "qrBoxTitle": "Skaneerimiseks QR-kood",
-    "qrBoxDesc": "Teine inimene skaneerib selle — otse, ilma serverita",
     "shortCodeBoxTitle": "Lühikood ettelugemiseks",
     "shortCodeBoxDesc": "Telefonis ettelugemiseks, kui keegi ei saa skaneerida",
     "scan": "Skanni",

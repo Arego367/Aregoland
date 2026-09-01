@@ -2479,7 +2479,6 @@
     "title": "رمز QR",
     "myCode": "رمزي",
     "qrBoxTitle": "رمز QR للمسح",
-    "qrBoxDesc": "يمسحه الشخص الآخر — مباشرةً، دون خادم",
     "shortCodeBoxTitle": "رمز قصير للإملاء",
     "shortCodeBoxDesc": "للقراءة عبر الهاتف عندما لا يستطيع أحد المسح",
     "scan": "مسح",

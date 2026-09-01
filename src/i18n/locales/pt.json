@@ -2479,7 +2479,6 @@
     "title": "Código QR",
     "myCode": "O meu código",
     "qrBoxTitle": "Código QR para ler",
-    "qrBoxDesc": "A outra pessoa lê-o — diretamente, sem servidor",
     "shortCodeBoxTitle": "Código curto para ditar",
     "shortCodeBoxDesc": "Para ler ao telefone, quando ninguém pode ler o código",
     "scan": "Digitalizar",

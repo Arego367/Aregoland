@@ -3021,7 +3021,6 @@
     "title": "Cod QR",
     "myCode": "Codul meu",
     "qrBoxTitle": "Cod QR de scanat",
-    "qrBoxDesc": "Cealaltă persoană îl scanează — direct, fără server",
     "shortCodeBoxTitle": "Cod scurt de comunicat",
     "shortCodeBoxDesc": "Pentru a fi citit cu voce tare la telefon, când nimeni nu poate scana",
     "scan": "Scanează",

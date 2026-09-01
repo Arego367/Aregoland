@@ -2479,7 +2479,6 @@
     "title": "QR-koodi",
     "myCode": "Oma koodi",
     "qrBoxTitle": "QR-koodi skannattavaksi",
-    "qrBoxDesc": "Toinen henkilö skannaa sen — suoraan, ilman palvelinta",
     "shortCodeBoxTitle": "Lyhytkoodi sanottavaksi ääneen",
     "shortCodeBoxDesc": "Luettavaksi ääneen puhelimessa, jos kukaan ei voi skannata",
     "scan": "Skannaa",

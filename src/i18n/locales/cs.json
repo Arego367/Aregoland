@@ -2474,7 +2474,6 @@
     "title": "QR kód",
     "myCode": "Můj kód",
     "qrBoxTitle": "QR kód ke skenování",
-    "qrBoxDesc": "Druhá osoba ho naskenuje — přímo, bez serveru",
     "shortCodeBoxTitle": "Krátký kód k nadiktování",
     "shortCodeBoxDesc": "K přečtení po telefonu, když nikdo nemůže skenovat",
     "scan": "Skenovat",

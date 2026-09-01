@@ -2474,7 +2474,6 @@
     "title": "QR-kod",
     "myCode": "Min kod",
     "qrBoxTitle": "QR-kod att skanna",
-    "qrBoxDesc": "Den andra personen skannar den — direkt, utan server",
     "shortCodeBoxTitle": "Kortkod att läsa upp",
     "shortCodeBoxDesc": "För att läsas upp i telefon, när ingen kan skanna",
     "scan": "Skanna",

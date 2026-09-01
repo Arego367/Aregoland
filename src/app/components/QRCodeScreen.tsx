@@ -602,7 +602,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             animate={{ opacity: 1, x: 0 }}
             className="w-full max-w-xl mx-auto space-y-3"
           >
-            {/* Box 1 — QR-Code zum direkten Scannen (voller Kontakt-Payload, ohne Server) */}
+            {/* Box 1 — derselbe Kurzcode als QR. Der Kommentar sagte hier bis
+                zuletzt „voller Kontakt-Payload, ohne Server" und widersprach damit
+                dem Kommentar zehn Zeilen tiefer: seit 599f traegt der QR NUR den
+                6-Zeichen-Kurzcode, und Scannen loest ihn ueber `GET /code/:c` ein —
+                genau wie ein durchgesagter Code. Die zwei Boxen sind zwei
+                SITUATIONEN (Person steht vor dir / ihr telefoniert), nicht zwei
+                technische Wege; die Texte sagen das seit dem Befund des Testers
+                auch so (S7 — ein Versprechen ohne Beweis ist Werbung). */}
             <CollapsibleSection
               variant="card"
               title={t('qrScreen.qrBoxTitle')}
@@ -772,7 +779,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
               </div>
             </CollapsibleSection>
 
-            {/* Box 2 — Kurzcode zum Durchsagen am Telefon */}
+            {/* Box 2 — derselbe Kurzcode zum Vorlesen am Telefon (siehe Box 1). */}
             <CollapsibleSection
               variant="card"
               title={t('qrScreen.shortCodeBoxTitle')}

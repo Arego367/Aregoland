@@ -2477,7 +2477,6 @@
     "title": "QR kodas",
     "myCode": "Mano kodas",
     "qrBoxTitle": "QR kodas nuskaitymui",
-    "qrBoxDesc": "Kitas asmuo jį nuskaito — tiesiogiai, be serverio",
     "shortCodeBoxTitle": "Trumpasis kodas perskaitymui",
     "shortCodeBoxDesc": "Kad perskaitytumėte telefonu, kai niekas negali nuskaityti",
     "scan": "Nuskaityti",

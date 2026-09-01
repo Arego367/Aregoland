@@ -2474,7 +2474,6 @@
     "title": "QR koda",
     "myCode": "Moja koda",
     "qrBoxTitle": "QR-koda za skeniranje",
-    "qrBoxDesc": "Druga oseba jo skenira — neposredno, brez strežnika",
     "shortCodeBoxTitle": "Kratka koda za narekovanje",
     "shortCodeBoxDesc": "Za branje po telefonu, kadar nihče ne more skenirati",
     "scan": "Skeniraj",

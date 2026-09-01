@@ -2479,7 +2479,6 @@
     "title": "QR-kód",
     "myCode": "Kódom",
     "qrBoxTitle": "QR-kód beolvasáshoz",
-    "qrBoxDesc": "A másik személy beolvassa — közvetlenül, szerver nélkül",
     "shortCodeBoxTitle": "Rövidkód bemondáshoz",
     "shortCodeBoxDesc": "Telefonon felolvasáshoz, ha senki sem tud beolvasni",
     "scan": "Beolvasás",

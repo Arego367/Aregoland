@@ -2474,7 +2474,6 @@
     "title": "QR-code",
     "myCode": "Mijn code",
     "qrBoxTitle": "QR-code om te scannen",
-    "qrBoxDesc": "De andere persoon scant hem — direct, zonder server",
     "shortCodeBoxTitle": "Kortcode om door te geven",
     "shortCodeBoxDesc": "Om voor te lezen aan de telefoon, als niemand kan scannen",
     "scan": "Scannen",

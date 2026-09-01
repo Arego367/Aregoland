@@ -2538,7 +2538,6 @@
     "title": "QR Code",
     "myCode": "My Code",
     "qrBoxTitle": "QR code to scan",
-    "qrBoxDesc": "The other person scans it — directly, no server",
     "shortCodeBoxTitle": "Short code to read out",
     "shortCodeBoxDesc": "To read aloud on the phone when no one can scan",
     "scan": "Scan",
