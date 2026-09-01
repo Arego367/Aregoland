@@ -126,9 +126,10 @@ import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-haus-ohne-anmeldung-smoke.db';
+const TEST_DB = smokeDbPath('haus-ohne-anmeldung-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const JSON_H = { 'Content-Type': 'application/json' };

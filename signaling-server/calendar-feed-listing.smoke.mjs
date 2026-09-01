@@ -46,9 +46,10 @@ import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-calendar-feed-listing-smoke.db';
+const TEST_DB = smokeDbPath('calendar-feed-listing-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

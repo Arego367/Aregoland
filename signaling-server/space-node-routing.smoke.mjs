@@ -23,9 +23,10 @@ import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { verankereHaus } from './test-space-anchor.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-space-node-routing-smoke.db';
+const TEST_DB = smokeDbPath('space-node-routing-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;

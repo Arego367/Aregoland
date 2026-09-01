@@ -78,8 +78,9 @@ import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { makeIdentity } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-space-site-blocks-smoke.db';
+const TEST_DB = smokeDbPath('space-site-blocks-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

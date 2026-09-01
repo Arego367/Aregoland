@@ -87,8 +87,9 @@
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-support-marker-strip-smoke.db';
+const TEST_DB = smokeDbPath('support-marker-strip-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

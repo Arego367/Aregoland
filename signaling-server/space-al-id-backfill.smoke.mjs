@@ -30,8 +30,9 @@
 
 import { unlinkSync, existsSync } from 'fs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-space-al-id-backfill-smoke.db';
+const TEST_DB = smokeDbPath('space-al-id-backfill-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

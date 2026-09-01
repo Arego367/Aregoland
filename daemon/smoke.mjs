@@ -12,6 +12,7 @@ import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { smokePort } from '../signaling-server/test-port.mjs';
 import { verankereHaus } from '../signaling-server/test-space-anchor.mjs';
+import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -23,8 +24,8 @@ const SIGNALING_DIR = resolve(REPO_ROOT, 'signaling-server');
 const SERVER_PORT = await smokePort();
 const SERVER_BASE = `http://127.0.0.1:${SERVER_PORT}`;
 const SERVER_WS = `ws://127.0.0.1:${SERVER_PORT}`;
-const SERVER_DB = '/tmp/aregoland-daemon-smoke-server.db';
-const DAEMON_DATA = '/tmp/aregoland-daemon-smoke-data';
+const SERVER_DB = smokeDbPath('daemon-smoke-server.db');
+const DAEMON_DATA = smokeDbPath('daemon-smoke-data');
 
 for (const p of [SERVER_DB, SERVER_DB + '-wal', SERVER_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}

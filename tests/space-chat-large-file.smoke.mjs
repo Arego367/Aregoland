@@ -39,6 +39,24 @@
 //      das muss den App-Neustart überleben — sonst wird gefragt, als hätte er
 //      nie zugestimmt, und die Blase sähe aus, als finge alles von vorn an.
 //
+// GEMESSEN, Stand 1558d — zwei Pruefungen dieser Datei flackerten, und beide aus
+// demselben Grund: sie nagelten eine ZAHL fest, die der Nachfrage-Wecker des
+// Empfaengers legitim veraendert (`TIMING.idleRetryMs`, 60 ms — kommt so lange
+// kein Stueck, wird noch einmal gefragt und ab `fromIdx` noch einmal geliefert).
+// Unter Last (24 Dauerlaeufer auf 16 Kernen) waren das 14 von 20 Laeufen rot an
+// heilem Code: 6x die Stueck-Zahl der Wiederaufnahme, 13x die Wunsch-Zahl der
+// zwei gleichzeitigen Dateien (die zweite stand im Befund gar nicht). Weil die
+// Datei in Phase 1 des Gates laeuft, riss jedes Flackern den ganzen Lauf mit und
+// hielt den Deploy fuer ALLE auf.
+//
+// Umgestellt auf die Groesse, die der Wecker NICHT veraendert — verschiedene
+// Stueck-Nummern statt Frames, und die Reihenfolge der beiden Dateien statt der
+// Zahl ihrer Wuensche. Beide sind dabei schaerfer geworden, nicht weicher; die
+// Begruendung steht jeweils an der Pruefung. Danach unter derselben Last:
+// 0 von 20 Laeufen rot. Gegenprobe, dass sie noch fangen, wofuer sie da sind
+// (je Mutant im Baum belegt, danach zurueckgedreht): Wiederaufnahme faengt
+// wieder bei 0 an -> 3 von 3 rot; Warteschlange entfernt -> 3 von 3 rot.
+//
 // Lauf:  npx tsx tests/space-chat-large-file.smoke.mjs
 
 let failed = 0;
@@ -364,7 +382,30 @@ const resumed = await runPeer((peer) => { void peer.request(badMsg); });
 ok('der nächste Anlauf bringt die Datei zu Ende', resumed.ok === true);
 const wants = wire.filter((f) => f.type === 'space-chat-file-want');
 ok(`… und er fängt nicht bei 0 an, sondern beim letzten abgelegten Teil (${wants[0]?.fromIdx})`, (wants[0]?.fromIdx ?? 0) === PART_CHUNKS);
-ok('… es wurden also weniger Stücke übertragen als beim ersten Mal', wire.filter((f) => f.type === 'space-chat-file-chunk').length === TOTAL - PART_CHUNKS);
+// Gezählt werden VERSCHIEDENE Stück-Nummern, nicht Frames — und das ist kein
+// Aufweichen, sondern die schärfere Frage.
+//
+// Vorher stand hier die Frame-Zahl auf Gleichheit. Die hängt am Nachfrage-
+// Wecker: kommt 60 ms lang kein Stück (`TIMING.idleRetryMs`), fragt der
+// Empfänger erneut, und die Gegenseite schickt ab `fromIdx` noch einmal. Das
+// ist richtiges Verhalten — nur zählt es Frames dazu, die niemand steuert.
+// Unter Last ist das kein Randfall: GEMESSEN 6 von 20 Läufen rot, an heilem
+// Code, und weil die Prüfung in Phase 1 sitzt, riss sie den ganzen Gate-Lauf
+// mit und hielt den Deploy für alle auf.
+//
+// Die MENGE der Nummern hängt am Wecker dagegen nicht: der Anlauf ist fertig
+// (die Zeile darüber), der Empfänger hatte 0..PART_CHUNKS-1 schon abgelegt,
+// also muss jedes fehlende Stück in DIESEM Lauf genau einmal über die Leitung
+// gekommen sein — eine Wiederholung schickt dieselben Nummern noch einmal.
+// Zusätzlich festgenagelt: keine Nummer UNTERHALB der Teil-Grenze. Das ist die
+// eigentliche Zusicherung („fängt nicht bei 0 an"), und die Frame-Zahl hat sie
+// nur mitgemessen.
+const teileAufDerLeitung = new Set(
+  wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.idx),
+);
+const zuFrueheTeile = [...teileAufDerLeitung].filter((idx) => idx < PART_CHUNKS);
+ok(`… es wurden also weniger Stücke übertragen als beim ersten Mal (${teileAufDerLeitung.size} verschiedene, erwartet ${TOTAL - PART_CHUNKS} von ${TOTAL}; davon ${zuFrueheTeile.length} unterhalb von ${PART_CHUNKS})`,
+  teileAufDerLeitung.size === TOTAL - PART_CHUNKS && zuFrueheTeile.length === 0);
 
 // ── 5) Nur auf Anfrage, und nur was da ist ─────────────────────────────────
 wire = [];
@@ -426,8 +467,26 @@ ok('zwei gleichzeitig angeforderte Dateien kommen beide an', bothDone.length ===
 // liefert nur eine Datei auf einmal aus und bremst denselben Fragenden zusätzlich
 // mit einer Sperrzeit) — die zweite Datei käme erst nach einem Nachfrage-Wecker,
 // also acht Sekunden später. Genau das misst die Zahl der Wunsch-Frames.
-const wants2 = wire.filter((f) => f.type === 'space-chat-file-want');
-ok(`… mit genau einem Wunsch je Datei, ohne Leerlauf (${wants2.length} Wünsche für 2 Dateien)`, wants2.length === 2);
+// Gemessen wird die REIHENFOLGE, nicht die Zahl der Wunsch-Frames.
+//
+// Vorher stand hier `wants2.length === 2`. Diese Zahl misst zwei Dinge auf
+// einmal: dass es eine Warteschlange gibt UND dass kein Nachfrage-Wecker
+// dazwischenkam. Das zweite steuert niemand — unter Last fährt der Wecker
+// legitim dazwischen und die Zahl wird 3. GEMESSEN 13 von 20 Läufen rot an
+// heilem Code, mehr als die Prüfung darüber, und im Befund gar nicht erwähnt.
+//
+// Die Warteschlange selbst zeigt sich an der Reihenfolge: mit ihr geht der
+// Wunsch nach der zweiten Datei erst raus, wenn die erste durch ist. Ohne sie
+// gehen beide sofort raus — der Wunsch nach `gross-2` stünde dann VOR den
+// Stücken von `gross-1`, und die zweite Datei käme erst nach einem Wecker.
+// Nachgemessen an einem heilen Lauf: 412 Frames, `gross-1` auf 0..406,
+// `gross-2` auf 407..411 — sauber getrennt, kein Verschränken. Eine
+// Wiederholung ändert daran nichts: sie fragt nach DERSELBEN Datei noch
+// einmal, sie schiebt keine fremde dazwischen.
+const letztesEins = wire.map((f, i) => (f.msgId === 'gross-1' ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+const erstesZwei = wire.findIndex((f) => f.msgId === 'gross-2');
+ok(`… und zwar nacheinander: der Wunsch nach der zweiten geht erst raus, wenn die erste durch ist (letzter Frame der ersten ${letztesEins}, erster der zweiten ${erstesZwei})`,
+  letztesEins >= 0 && erstesZwei > letztesEins);
 // Die Stück-Frames der zweiten kommen erst nach denen der ersten.
 const order = wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.msgId);
 const firstOfSecond = order.indexOf(order[order.length - 1]);

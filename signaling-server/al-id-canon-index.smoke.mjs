@@ -47,9 +47,10 @@ import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { alIdCanonSql } from './al-id-policy.js';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-al-id-canon-index-smoke.db';
+const TEST_DB = smokeDbPath('al-id-canon-index-smoke.db');
 // Port geben lassen statt aussuchen — die Zahl der von Hand gewählten Ports
 // wächst nicht mehr (dritte Wache in tests/core-flows-gate.sh).
 const TEST_PORT = await smokePort();

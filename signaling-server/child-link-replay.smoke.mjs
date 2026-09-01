@@ -82,10 +82,11 @@ import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online, makeChildLinkTicket } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-child-link-replay-smoke.db';
+const TEST_DB = smokeDbPath('child-link-replay-smoke.db');
 // 1254: Der Port wird vergeben, nicht ausgedacht — ein selbst gewählter kollidiert
 // früher oder später mit einem der über 110 festen Ports und hält dann den Deploy
 // für alle auf.

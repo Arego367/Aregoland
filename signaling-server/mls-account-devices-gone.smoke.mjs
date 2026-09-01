@@ -42,9 +42,10 @@ import {
   signIdentitySeparate,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-mls-account-devices-gone-smoke.db';
+const TEST_DB = smokeDbPath('mls-account-devices-gone-smoke.db');
 // Horch-Port VERGEBEN statt ausgedacht (1254). Der Vorgaenger dieses Smokes
 // (mls-account-devices-auth.smoke.mjs, 1171L) hielt die feste 30829; die bleibt
 // im eingefrorenen Bestand der Port-Wache stehen und stoert dort niemanden.

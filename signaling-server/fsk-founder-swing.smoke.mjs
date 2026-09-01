@@ -35,9 +35,10 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-fsk-founder-swing-smoke.db';
+const TEST_DB = smokeDbPath('fsk-founder-swing-smoke.db');
 const TEST_PORT = await smokePort();
 // Eigener, mit keinem anderen Smoke geteilter Port für das gefälschte Forgejo —
 // geteilte Ports fallen mit EADDRINUSE um, wenn der Vorgänger seinen noch hält.

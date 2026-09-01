@@ -18,8 +18,9 @@
 // Lauf: `node signaling-server/retention-deadlines.smoke.mjs`.
 
 import { unlinkSync, existsSync } from 'fs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-retention-1018-smoke.db';
+const TEST_DB = smokeDbPath('retention-1018-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

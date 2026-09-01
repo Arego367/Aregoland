@@ -27,10 +27,11 @@ import { webcrypto } from 'crypto';
 import WebSocket from './websocket-client.js';
 import { makeIdentity, signDirectory, signDirectoryRemoval } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-directory-optin-smoke.db';
+const TEST_DB = smokeDbPath('directory-optin-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

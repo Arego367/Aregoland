@@ -14,8 +14,9 @@
 
 import { unlinkSync, existsSync } from 'fs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-founder-gone-action-smoke.db';
+const TEST_DB = smokeDbPath('founder-gone-action-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

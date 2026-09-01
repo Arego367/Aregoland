@@ -48,8 +48,9 @@ import { unlinkSync, existsSync } from 'fs';
 import { createServer } from 'http';
 import { makeIdentity } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
-const TEST_DB = '/tmp/aregoland-delete-leftovers-smoke.db';
+const TEST_DB = smokeDbPath('delete-leftovers-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

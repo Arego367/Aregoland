@@ -57,9 +57,10 @@ export CI=1
 # auf pnpms Aufruf (der meldet danach ALREADY_ENABLED und laesst seinen eigenen
 # Pfad fallen).
 #
-# WARUM DAS WEH TUT und nicht bloss unordentlich ist: Alle 117 Signaling-Smokes
-# legen ihre SQLite-Datenbank fest nach `/tmp/...db` (nicht wegkonfigurierbar,
-# steht so im Quelltext). Ist das tmpfs voll, faellt Phase 1b mit
+# WARUM DAS WEH TUT und nicht bloss unordentlich ist: Die Signaling-Smokes legen
+# ihre SQLite-Datenbank nach /tmp — seit 1558b in einen Ordner je Lauf
+# (`signaling-server/test-db.mjs`), aber weiter fest dorthin und nicht nach
+# ${TMPDIR}. Ist das tmpfs voll, faellt Phase 1b mit
 # `SqliteError: database or disk is full` um — eine Meldung, die auf die Datenbank
 # und damit auf den CODE zeigt, obwohl der Code heil ist. Genau so gesehen bei
 # 1461: im Sammellauf rot, einzeln 17/17 gruen. Die "leise falsch"-Klasse, gegen
@@ -86,8 +87,8 @@ echo "==================================================================="
 #
 # Volle Begruendung, Messverfahren und die Frage, warum der V8-Zwischenspeicher
 # der einzige Posten ist, den die Wache anfassen darf, stehen im Kopf des
-# Skripts. Kurz: /tmp ist hier ein tmpfs, alle 117 Signaling-Smokes legen ihre
-# Datenbank fest hinein, und ein volles tmpfs meldet sich als Datenbank-Fehler
+# Skripts. Kurz: /tmp ist hier ein tmpfs, die Signaling-Smokes legen ihre
+# Datenbank hinein, und ein volles tmpfs meldet sich als Datenbank-Fehler
 # — also als Aussage ueber den Code, der gar nicht schuld ist (1481/1461).
 bash tests/tmp-space-guard.sh
 
@@ -366,6 +367,47 @@ bash tests/tmp-space-guard-selftest.sh
 # taugt — der bequeme Schluss waere "raus damit" gewesen. Die Messung hat den
 # Mutanten deshalb VOR dem Lesen belegt und lieber gar kein Ergebnis gemeldet.
 bash tests/port-waechter-selftest.sh
+
+# Selbsttest der Ablage-Wache (Deckblatt 1558b). Dieselbe Klasse wie die sechs
+# darueber: reine Textpruefung gegen einen kleinen Wegwerf-Baum, kein Netz, kein
+# Server, kein Browser, keine Datenbank.
+#
+# Anlass: Zwei GLEICHZEITIGE Gate-Laeufe auf einer Maschine zerstoerten sich
+# gegenseitig. Jeder Smoke legte seine Datenbank unter einem FESTEN absoluten
+# Pfad ab (`/tmp/aregoland-<name>-smoke.db`) — innerhalb eines Laufs eindeutig,
+# ueber zwei Laeufe hinweg dieselbe Datei. Und jeder Smoke loescht sie beim Start
+# UND im `finally`, raeumt dem Nachbarn also mitten im Betrieb weg, worunter der
+# noch schreibt. Zu dritt an einem Bau-Server ist gleichzeitig der Normalfall.
+#
+# Warum das ins Netz gehoert: Der Schaden faellt NICHT bei dem auf, der ihn
+# anrichtet, sondern als roter Smoke im Lauf des Nachbarn — also als Meldung
+# ueber Code, der heil ist. Genau die "leise falsch"-Klasse. Die Wache selbst tut
+# im Gutfall nichts; verrutscht ihr Muster, bleibt sie still gruen. Verrutscht es
+# andersherum, haelt sie JEDEN Deploy auf. Beide Richtungen stehen in den Faellen.
+#
+# Gemessen vor dem Eintragen (14 Faelle je Lauf): 30 Laeufe gegen den heilen
+# Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 1323 ms.
+#
+# Gegen kaputte Staende (je eine Regel in tests/smoke-tmp-waechter.sh mutiert,
+# danach zurueckgedreht, jeder Mutant 5x, und jeder Mutant VOR dem Lesen des
+# Ergebnisses als im Baum stehend belegt) -> 5/5 rot bei allen 10: Muster
+# lockerer (Anfuehrungszeichen nicht mehr verlangt); Muster enger (nur einfache
+# Anfuehrungszeichen); Kommentar-Ausnahme entfernt; Kommentar-Ausnahme zu breit
+# (// irgendwo in der Zeile statt am Anfang); node_modules nicht mehr
+# ausgeschlossen; Ordner-Pruefung entfernt; Geltungsbereich zurueck auf
+# `*smoke.mjs`; Wache entschaerft (exit 1 -> exit 0); tests/ aus dem
+# Geltungsbereich; daemon/ aus dem Geltungsbereich.
+#
+# DERSELBE Mutant war zweimal 0/5, und beide Male lag es NICHT an der Wache,
+# sondern am Aufbau. Erst sagte der Fliesstext im Wegwerf-Baum `/tmp` ohne
+# Schraegstrich danach — auch das gelockerte Muster konnte darauf nicht
+# anspringen. Dann fing die Kommentar-Ausnahme genau diese Zeilen ab, und das
+# Lockern aenderte an ihnen nichts mehr; die Forderung nach einem
+# Anfuehrungszeichen traegt seitdem nur noch EINEN Fall (die Fortsetzungszeile
+# eines Block-Kommentars, die weder mit // noch mit * beginnt), und genau der
+# steht jetzt im Selbsttest. Steht hier, weil der bequeme Schluss beide Male
+# "die Regel taugt nichts, raus damit" gewesen waere.
+bash tests/smoke-tmp-waechter-selftest.sh
 
 # Selbsttest der Frontend-Bau-Entscheidung (Aufgabe 1476). Dieselbe Klasse wie
 # die fuenf darueber: reine Rechen-Pruefung mit kleinen Wegwerf-Git-Repos und
@@ -4744,7 +4786,7 @@ echo
 # ~450 MB). Ein Blick nur am Anfang haette genau diesen Lauf durchgewunken.
 #
 # Und er gehoert genau HIERHIN: Phase 1b ist die Phase, die daran stirbt — ihre
-# 117 Smokes legen jeder eine SQLite-Datenbank fest nach /tmp. Ein Abbruch mit
+# 130 Smokes legen jeder eine SQLite-Datenbank nach /tmp. Ein Abbruch mit
 # Klartext kostet hier die schon gelaufenen Minuten, ist aber allemal besser als
 # ein `SqliteError: database or disk is full`, den der naechste Leser dem Code
 # zuschreibt. Kostet einen `df`, also Millisekunden.
@@ -4764,6 +4806,14 @@ echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ─────�
 # Textpruefung (Millisekunden), und ihr Befund macht jeden folgenden Smoke-Lauf
 # unzuverlaessig. Erst pruefen, dann 127 Server starten.
 bash tests/port-waechter.sh
+
+# Die Ablage-Wache — kein Smoke schreibt an einen festen Pfad unter /tmp.
+#
+# Steht neben den Port-Wachen und aus demselben Grund: eine reine Textpruefung
+# (Millisekunden), deren Befund JEDEN folgenden Smoke-Lauf unzuverlaessig macht.
+# Erst pruefen, dann 130 Server starten. Die Begruendung samt Messung steht im
+# Kopf des Skripts; der Selbsttest dazu laeuft in Phase 0.
+bash tests/smoke-tmp-waechter.sh
 
 SIGNALING_RED=()
 SIGNALING_RUN=0

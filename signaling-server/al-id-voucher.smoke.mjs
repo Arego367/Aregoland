@@ -106,9 +106,10 @@ import {
   signChildLink, signWsAuth, signWhoamiQuery,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-al-id-voucher-smoke.db';
+const TEST_DB = smokeDbPath('al-id-voucher-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

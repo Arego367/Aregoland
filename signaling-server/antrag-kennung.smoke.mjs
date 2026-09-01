@@ -111,6 +111,7 @@ import { createSocket } from 'dgram';
 import { smokePort } from './test-port.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { smokeDbPath } from './test-db.mjs';
 
 // Der zweite Server (15k) wird als eigener Prozess gestartet, und sein Pfad hängt
 // am TESTFILE, nicht am Arbeitsverzeichnis des Aufrufers. Das Gate ruft
@@ -120,7 +121,7 @@ import { dirname, resolve } from 'path';
 // im Gate zu sehen. Alle übrigen Server-Smokes lösen den Pfad genauso auf.
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
+const TEST_DB = smokeDbPath('antrag-kennung-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }

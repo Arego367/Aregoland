@@ -28,9 +28,10 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-rta-delete-auth-smoke.db';
+const TEST_DB = smokeDbPath('rta-delete-auth-smoke.db');
 const TEST_PORT = await smokePort();
 const MOCK_S3_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;

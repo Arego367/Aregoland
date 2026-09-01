@@ -62,6 +62,7 @@ import { unlinkSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { smokePort } from '../signaling-server/test-port.mjs';
+import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -77,7 +78,7 @@ globalThis.localStorage = {
 };
 globalThis.window = globalThis;
 
-const TEST_DB = '/tmp/aregoland-space-socket-auth-smoke.db';
+const TEST_DB = smokeDbPath('space-socket-auth-smoke.db');
 const TEST_PORT = await smokePort();
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 const BASE = `http://127.0.0.1:${TEST_PORT}`;

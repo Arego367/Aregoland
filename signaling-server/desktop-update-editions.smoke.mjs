@@ -44,6 +44,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const FORGEJO_PORT = await smokePort();
@@ -161,7 +162,7 @@ let failed = false;
 try {
   // ── Lage A: die Fassungen laufen auseinander ──────────────────────────────
   currentReleases = LAGE_A;
-  const a = await startServer(SERVER_PORT_A, '/tmp/aregoland-desktop-update-a.db');
+  const a = await startServer(SERVER_PORT_A, smokeDbPath('desktop-update-a.db'));
   console.log('Lage A — Windows 0.0.48, Linux 0.0.47');
 
   const win = await getJson(a, '/api/desktop-update/windows/x86_64');
@@ -204,7 +205,7 @@ try {
 
   // ── Lage B: nur der alte Sammel-Release ───────────────────────────────────
   currentReleases = LAGE_B;
-  const b = await startServer(SERVER_PORT_B, '/tmp/aregoland-desktop-update-b.db');
+  const b = await startServer(SERVER_PORT_B, smokeDbPath('desktop-update-b.db'));
   console.log('Lage B — nur der abgelöste Sammel-Release desktop-v0.0.47');
 
   const winB = await getJson(b, '/api/desktop-update/windows/x86_64');
@@ -238,7 +239,7 @@ try {
         : ['Aregoland-Linux-v0.0.49.AppImage', 'Aregoland-Linux-v0.0.49.deb']),
       ...LAGE_B,
     ];
-    const c = await startServer(cPort, `/tmp/aregoland-desktop-update-c-${neu}.db`);
+    const c = await startServer(cPort, smokeDbPath(`desktop-update-c-${neu}.db`));
     const erwartet = neu === 'windows' ? '0.0.48' : '0.0.49';
     console.log(`Lage C — ${neu} umgestellt (${erwartet}), ${andere} noch im Rückfall (0.0.47)`);
 

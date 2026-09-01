@@ -166,7 +166,9 @@ pruefe "Bedarf keine Zahl -> Klartext statt Rechenfehler" \
   "$(grep -q "Bedarf ist keine Zahl" <<<"$MELD5C" && echo 0 || echo 1)"
 
 # ── Fall 5d: bewacht wird /tmp — auch wenn TMPDIR woandershin zeigt ───────
-# Die 117 Smokes schreiben FEST nach /tmp. Zeigte die Wache stattdessen auf
+# Die Smokes schreiben nach /tmp, und zwar fest — die Vergabe in
+# `signaling-server/test-db.mjs` hat /tmp eingebaut, ein TMPDIR aendert daran
+# nichts. Zeigte die Wache stattdessen auf
 # ${TMPDIR}, pruefte sie ein anderes Dateisystem, waehrend der Schaden weiter in
 # /tmp entsteht — sie waere leise falsch, also genau das, wogegen sie steht. Auf
 # dem Bau-Server ist TMPDIR nicht gesetzt; ohne diesen Fall faellt ein Rueckbau

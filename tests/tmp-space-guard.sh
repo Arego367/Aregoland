@@ -4,7 +4,7 @@
 #
 # ANLASS: /tmp ist auf dem Bau-Server ein tmpfs (`mount`: `tmpfs on /tmp`,
 # Groesse `size=50%` aus tmp.mount) — also ARBEITSSPEICHER, keine Platte. Laeuft
-# es voll, sterben Pruefungen daran, ohne es zu sagen: 117 der 125 Signaling-Smokes
+# es voll, sterben Pruefungen daran, ohne es zu sagen: 124 der 130 Signaling-Smokes
 # legen ihre SQLite-Datenbank FEST nach `/tmp/...db`, und ein volles Dateisystem
 # meldet sich dort als `SqliteError: database or disk is full`. Diese Meldung
 # zeigt auf die Datenbank und damit auf den Code. Wer sie liest, sucht im Test
@@ -27,8 +27,10 @@
 #
 set -euo pipefail
 
-# BEWUSST fest /tmp und NICHT ${TMPDIR:-/tmp}: die 117 Signaling-Smokes legen
-# ihre Datenbank fest nach /tmp (so im Quelltext). Ein gesetztes TMPDIR wuerde
+# BEWUSST fest /tmp und NICHT ${TMPDIR:-/tmp}: die Signaling-Smokes legen ihre
+# Datenbank nach /tmp — seit 1558b in einen Ordner je Lauf
+# (`signaling-server/test-db.mjs`), aber weiterhin fest dorthin und NICHT nach
+# ${TMPDIR}; die Vergabe hat /tmp fest eingebaut. Ein gesetztes TMPDIR wuerde
 # die Wache auf ein anderes Dateisystem schicken, waehrend der Schaden weiter in
 # /tmp entsteht — sie waere dann leise falsch, also genau das, wogegen sie steht.
 DIR="${1:-/tmp}"
@@ -140,9 +142,10 @@ fi
   du -skx "$DIR"/* 2>/dev/null | sort -rn | head -8 \
     | awk '{ $1 = sprintf("%8.1f MB", $1/1024); print "   " $0 }' || true
   echo
-  echo "  WARUM DIESER ABBRUCH BESSER IST ALS DER LAUF: 117 der 125 Signaling-Smokes"
-  echo "  legen ihre SQLite-Datenbank fest nach /tmp (so im Quelltext, nicht"
-  echo "  wegkonfigurierbar). Bei vollem Dateisystem faellt"
+  echo "  WARUM DIESER ABBRUCH BESSER IST ALS DER LAUF: 124 der 130 Signaling-Smokes"
+  echo "  legen ihre SQLite-Datenbank nach /tmp (seit 1558b in einen Ordner je"
+  echo "  Lauf, aber weiter fest nach /tmp und nicht nach TMPDIR). Bei vollem"
+  echo "  Dateisystem faellt"
   echo "  Phase 1b mit 'SqliteError: database or disk is full' um — eine Meldung,"
   echo "  die auf den Code zeigt, obwohl der Code heil ist (Anlass 1481/1461)."
   echo "  Dieser Commit ist NICHT schuld; suche nicht im Test und nicht im Server."

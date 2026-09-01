@@ -59,10 +59,11 @@ import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-i
 import { exportierendeTabellen, EXPORT_TABELLEN } from './account-export.js';
 import { EXPORT_FIXTURES } from './account-export-fixtures.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-account-export-wo-smoke.db';
+const TEST_DB = smokeDbPath('account-export-wo-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

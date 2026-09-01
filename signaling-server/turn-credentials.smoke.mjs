@@ -20,6 +20,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import crypto from 'crypto';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -28,8 +29,8 @@ const TURN_SECRET = 'smoke-turn-secret-1234567890';
 const TURN_HOST = 'turn.example.test';
 const TURN_TTL = 60 * 60;
 
-const TEST_DB_A = '/tmp/aregoland-turn-smoke-a.db';
-const TEST_DB_B = '/tmp/aregoland-turn-smoke-b.db';
+const TEST_DB_A = smokeDbPath('turn-smoke-a.db');
+const TEST_DB_B = smokeDbPath('turn-smoke-b.db');
 const PORT_A = await smokePort(); // mit Secret
 const PORT_B = await smokePort(); // ohne Secret
 const BASE_A = `http://127.0.0.1:${PORT_A}`;

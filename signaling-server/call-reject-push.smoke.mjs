@@ -18,10 +18,11 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-call-reject-smoke.db';
+const TEST_DB = smokeDbPath('call-reject-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

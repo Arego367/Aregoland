@@ -37,10 +37,11 @@ import Database from 'better-sqlite3';
 import {
   makeIdentity, signIdentityLink, signChildLink, signWhoamiQuery, signWsAuth, signDeviceConfirm,
 } from './test-child-identity.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const subtle = webcrypto.subtle;
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-child-remove-device-smoke.db';
+const TEST_DB = smokeDbPath('child-remove-device-smoke.db');
 // Der Horch-Port wird VERGEBEN, nicht ausgedacht (1254) — bei über 110 festen
 // Ports im Baum trifft man einen freien nicht durch Nachdenken, und die
 // Port-Wache in Phase 1b hält sonst jeden Deploy auf, nicht nur den eigenen.

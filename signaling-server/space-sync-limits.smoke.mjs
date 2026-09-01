@@ -37,6 +37,7 @@ import { connect as tcpConnect } from 'net';
 import { randomBytes, createHash } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -78,7 +79,7 @@ async function deriveDeviceId(publicKeyJwk) {
 
 // ── Server-Instanz (eigene DB + Port + env pro Test-Fall) ─────────────────────
 function spawnServer(label, port, extraEnv) {
-  const db = `/tmp/aregoland-space-sync-limits-${label}.db`;
+  const db = smokeDbPath(`space-sync-limits-${label}.db`);
   for (const p of [db, db + '-wal', db + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}
   }

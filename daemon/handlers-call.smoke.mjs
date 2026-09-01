@@ -19,8 +19,9 @@ import { mkdirSync, rmSync } from 'fs';
 import { resolve } from 'path';
 import { openDaemonStore } from './store.js';
 import { createHandlers } from './handlers.js';
+import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
-const DATA_DIR = '/tmp/aregoland-daemon-call-smoke';
+const DATA_DIR = smokeDbPath('daemon-call-smoke');
 try { rmSync(DATA_DIR, { recursive: true, force: true }); } catch {}
 mkdirSync(DATA_DIR, { recursive: true });
 

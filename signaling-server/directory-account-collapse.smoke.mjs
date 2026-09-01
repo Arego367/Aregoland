@@ -62,9 +62,10 @@ import {
   signEudiRegister, signIdentityLink,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-directory-account-collapse-smoke.db';
+const TEST_DB = smokeDbPath('directory-account-collapse-smoke.db');
 // Horch-Port VERGEBEN statt ausgedacht (1254, signaling-server/test-port.mjs).
 const TEST_PORT = String(await smokePort());
 const BASE = `http://127.0.0.1:${TEST_PORT}`;

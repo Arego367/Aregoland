@@ -31,9 +31,10 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-sym-pairing-redelivery-smoke.db';
+const TEST_DB = smokeDbPath('sym-pairing-redelivery-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 

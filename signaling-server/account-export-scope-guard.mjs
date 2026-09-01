@@ -73,9 +73,10 @@ import Database from 'better-sqlite3';
 import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
 import { EXPORT_FIXTURES } from './account-export-fixtures.mjs';
 import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const TEST_DB = '/tmp/aregoland-account-export-scope-guard.db';
+const TEST_DB = smokeDbPath('account-export-scope-guard.db');
 const DB_DATEIEN = [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm'];
 
 function raeumeDb() {

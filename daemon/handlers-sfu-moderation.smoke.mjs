@@ -24,8 +24,9 @@ import { mkdirSync, rmSync } from 'fs';
 import { openDaemonStore } from './store.js';
 import { createHandlers } from './handlers.js';
 import { verifyLiveKitToken } from './livekit-token.js';
+import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
-const DATA_DIR = '/tmp/aregoland-daemon-sfu-mod-smoke';
+const DATA_DIR = smokeDbPath('daemon-sfu-mod-smoke');
 try { rmSync(DATA_DIR, { recursive: true, force: true }); } catch {}
 mkdirSync(DATA_DIR, { recursive: true });
 
