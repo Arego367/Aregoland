@@ -28,8 +28,8 @@ import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { buildOwnMemberDevices, memberDevicesDiffer, verifyMemberDevices } from "@/app/lib/space-member-devices";
-import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { buildSyncPayload, SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
+import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+import { SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { writeLocal } from "@/app/lib/local-store";
 
@@ -78,7 +78,7 @@ function storeOwnProof(spaceId: string, myId: string, proof: SpaceMember["member
 function pushSpaceToAllMemberDevices(space: Space): void {
   for (const m of space.members ?? []) {
     if (!m?.deviceId) continue;
-    void sendSpaceSync(m.deviceId, buildSyncPayload(space, m.deviceId)).catch(() => {});
+    void sendSpaceSyncTo(m.deviceId, space);
   }
 }
 

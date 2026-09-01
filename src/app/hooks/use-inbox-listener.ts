@@ -77,7 +77,8 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, guestSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
+import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
+import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
@@ -1570,7 +1571,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // vollständigen Space-Sync an den neuen Joiner senden — sonst bleibt
                   // er im leeren Platzhalter aus der join_response-Nachricht hängen
                   // (keine Kanäle/Räume/Mitglieder/Rollen).
-                  sendSpaceSync(reqUserId, buildSyncPayload(sp, reqUserId)).catch(() => {});
+                  void sendSpaceSyncTo(reqUserId, sp);
                   // 418n: geltende raum-weite Ordner-Schlüssel nachreichen
                   // (Klein-Raum-Pendant zum MLS-Welcome) — sonst bleiben bereits
                   // abgelegte verschlüsselte Dateien/Namen für den Neuen unlesbar.
@@ -1925,10 +1926,17 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Schaufenster — vorher gingen von hier Name, Beschreibung, Vorlage,
               // Farbe, Gründer-Kennung, Schlagworte, `visibility` (auch `private`)
               // und das Aussehen an jeden hinaus, der die Haus-Kennung kannte.
-              const forRequester = isSpaceMemberDevice((space.members ?? []) as any[], msg.requester_id)
-                ? payload
-                : guestSyncPayload(payload);
-              sendSpaceSync(msg.requester_id, forRequester).catch(() => {});
+              //
+              // 1274 (Schritt J): `null` heißt, dass gar nichts hinausgeht — das
+              // Haus steht nicht im Verzeichnis und der Anfrager ist kein
+              // Mitglied. Dann wird geschwiegen (**S10**): eine Absage wäre hier
+              // selbst eine Auskunft („dieses Haus gibt es").
+              const forRequester = syncPayloadForRecipient(
+                payload as any,
+                { members: (space.members ?? []) as any[], visibility: space.visibility },
+                msg.requester_id,
+              );
+              if (forRequester) sendSpaceSync(msg.requester_id, forRequester).catch(() => {});
             }
           } catch { /* ignore */ }
           return;

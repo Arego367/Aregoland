@@ -67,7 +67,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -264,7 +264,6 @@ import {
   resizeIconImage,
   isReportSeen,
   markReportSeen,
-  buildSyncPayload,
   memberDisplayName,
   applyOrder,
   saveOrder,
@@ -289,6 +288,7 @@ import {
   clearRemovedMember,
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds } from "@/app/lib/spaces-domain";
+import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
 import {
@@ -3476,7 +3476,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }
           for (const m of sp.members) {
             if (m.deviceId !== myId) {
-              sendSpaceSync(m.deviceId, buildSyncPayload(sp, m.deviceId)).catch(() => {});
+              void sendSpaceSyncTo(m.deviceId, sp);
             }
           }
         }
@@ -4153,7 +4153,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // Toast an betroffenes Mitglied senden (via space_sync)
     if (deviceId !== identity.deviceId) {
-      sendSpaceSync(deviceId, buildSyncPayload(updated, deviceId)).catch(() => {});
+      void sendSpaceSyncTo(deviceId, updated);
     }
   };
 
@@ -4216,7 +4216,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
     // alle anderen ziehen über die Gossip-Probe aus updateSpace nach.
     if (deviceId !== identity.deviceId) {
-      sendSpaceSync(deviceId, buildSyncPayload(updated, deviceId)).catch(() => {});
+      void sendSpaceSyncTo(deviceId, updated);
     }
   };
 
@@ -4246,7 +4246,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }).catch(err => console.warn("[sender-keys] rotate after role remove failed", err));
     }
     if (deviceId !== identity.deviceId) {
-      sendSpaceSync(deviceId, buildSyncPayload(updated, deviceId)).catch(() => {});
+      void sendSpaceSyncTo(deviceId, updated);
     }
   };
 
@@ -4274,7 +4274,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // „Du siehst jetzt den Raum X"-Benachrichtigung bekommt (Empfänger-Erkennung
     // in use-inbox-listener). Die Rollen-Pfade syncen schon direkt; hier fehlte es.
     if (memberId !== identity?.deviceId) {
-      sendSpaceSync(memberId, buildSyncPayload(updated, memberId)).catch(() => {});
+      void sendSpaceSyncTo(memberId, updated);
     }
   }, [selectedSpace, t, identity]);
 
@@ -4377,7 +4377,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Mitglied fremde Meldungen erhält.
     const recipients = selectedSpace.members.filter(m => memberHasRole(m, reportTargetRole) && m.deviceId !== identity.deviceId);
     for (const r of recipients) {
-      sendSpaceSync(r.deviceId, buildSyncPayload(updated, r.deviceId)).catch(() => {});
+      void sendSpaceSyncTo(r.deviceId, updated);
     }
     // 873i: Eine Meldung soll die zuständigen Moderatoren auch bei geschlossener
     // App erreichen — vorher erfuhren sie es nur, wenn sie gerade online waren.
@@ -4806,7 +4806,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Entfernte bekommen nichts: `buildSyncPayload` filtert sie ohnehin aus
       // dem Roster: ihre Entfernung reist als Tombstone zu den Verbliebenen.
       for (const id of result.guestIds) {
-        if (id !== identity.deviceId) sendSpaceSync(id, buildSyncPayload(updated, id)).catch(() => {});
+        if (id !== identity.deviceId) void sendSpaceSyncTo(id, updated);
       }
 
       setCleanupDecisions({});
@@ -6144,7 +6144,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
           const sp = spaces.find(s => s.id === spaceId);
           if (sp) {
-            sendSpaceSync(data.requesterId, buildSyncPayload(sp, data.requesterId)).catch(() => {});
+            void sendSpaceSyncTo(data.requesterId, sp);
           }
           return;
         }
@@ -8746,7 +8746,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           updateSpace(updated);
           // Kein Erfolgs-Toast: der Mensch steht ab jetzt in der Mitglieder-Liste
           // des Hauses.
-          sendSpaceSync(contact.deviceId, buildSyncPayload(updated, contact.deviceId)).catch(() => {});
+          void sendSpaceSyncTo(contact.deviceId, updated);
         }}
       />
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -8974,7 +8974,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 updateSpace(updated);
                 for (const m of updated.members) {
                   if (m.deviceId !== myId) {
-                    sendSpaceSync(m.deviceId, buildSyncPayload(updated, m.deviceId)).catch(() => {});
+                    void sendSpaceSyncTo(m.deviceId, updated);
                   }
                 }
                 // Kein Erfolgs-Toast: das Banner verschwindet, und das Haus steht
@@ -11383,7 +11383,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     setJoinRequests(prev => prev.map(r =>
                                       r.id === req.id ? { ...r, status: 'answered', response_action: 'approve' as const } : r));
                                     // Vollständigen Space-Sync an neues Mitglied senden
-                                    sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace, req.user_id)).catch(() => {});
+                                    void sendSpaceSyncTo(req.user_id, updatedSpace);
                                     // 873i: Das neue Mitglied wecken („du bist drin")
                                     // und die übrigen Moderatoren („neues Mitglied") —
                                     // vorher erfuhr das beides niemand bei geschlossener App.

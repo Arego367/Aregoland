@@ -36,10 +36,9 @@
  */
 
 import { SpaceVersionStore } from '@/app/lib/gossip';
-import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
 import {
   addRemovedMember,
-  buildSyncPayload,
   loadSpaces,
   type Space, memberHasDevice } from '@/app/lib/spaces-domain';
 
@@ -111,7 +110,7 @@ export async function saySpaceFarewell(myDeviceId: string): Promise<void> {
       .find(m => memberHasDevice(m, myDeviceId))?.role ?? 'guest';
     SpaceVersionStore.increment(plan.spaceId, myDeviceId, myRole);
     for (const recipient of plan.recipients) {
-      sends.push(sendSpaceSync(recipient, buildSyncPayload(plan.space, recipient)).catch(() => {}));
+      sends.push(sendSpaceSyncTo(recipient, plan.space));
     }
   }
   await Promise.all(sends);

@@ -1639,18 +1639,21 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
  * Kanäle/Beiträge/Räume; Roster, Grabsteine und Meldungen kommen dort als leere
  * Liste heraus und bleiben es).
  *
- * DER LEGITIME GAST-SYNC LÄUFT WEITER, und er ist der Grund, warum hier nicht
- * einfach geschwiegen wird: Wer über Einladung oder Kurzcode beitritt, legt sein
- * Haus LOKAL an, ohne dass ein anderes Mitglied davon erfährt. Für jeden
- * Antwortenden ist so ein Gerät ein Nicht-Mitglied — bekäme es nichts, säße es
- * vor einem leeren Haus.
+ * DIESE LISTE GILT NUR FÜR EIN GELISTETES HAUS. Das ist die Korrektur aus
+ * Schritt J: Der Maßstab „steht ohnehin im Verzeichnis" trägt nur, solange das
+ * Haus wirklich dort steht. Schaltet der Gründer auf privat, nimmt die App es
+ * mit `unregisterPublicSpace` heraus — danach gibt der Server einem Fremden
+ * NICHTS mehr, und dasselbe muss dann für dieses Gerät gelten. `private` ist
+ * dabei die Vorgabe, das gelistete Haus der Sonderfall. Wer entscheidet, steht
+ * in {@link syncPayloadForRecipient}; hier steht nur, WAS im gelisteten Fall
+ * hinausgeht.
  *
  * WAS BEWUSST DRIN BLEIBT, obwohl „Nachweis" draufsteht: `fskGrant` und
  * `alIdGrant`. Beide tragen nur öffentliches Schlüssel-Material, den Wert und
- * die Unterschrift des Gründers — keine Person. Ohne `fskGrant` bliebe ein
- * frisch über Einladung beigetretenes Gerät auf der strengsten Stufe 18 stehen
- * und zeigte für ein freigegebenes Kinder-Haus die falsche; ohne `alIdGrant`
- * sähe es die Haus-Kennung nie und könnte das Haus nicht benennen.
+ * die Unterschrift des Gründers — keine Person, und der Server veröffentlicht
+ * `fsk`/`fsk_levels` und `al_id` für ein gelistetes Haus selbst mit. Ohne
+ * `fskGrant` bliebe ein Gast-Gerät auf der strengsten Stufe 18 stehen und
+ * zeigte für ein freigegebenes Kinder-Haus die falsche.
  *
  * WAS BEWUSST FEHLT, obwohl es harmlos aussieht: `visibility`. Ein privates
  * Haus, das einem Fremden sagt „ich bin privat", hat schon zu viel gesagt.
@@ -1662,7 +1665,9 @@ export function mergeSpaceRooms(local: Room[] | undefined, remote: Room[] | unde
  */
 const GUEST_SYNC_FIELDS: readonly (keyof SpaceSyncPayload)[] = [
   "space_id",
-  // Schaufenster — steht für ein gelistetes Haus ohnehin im Verzeichnis.
+  // Schaufenster. Es geht NUR an ein gelistetes Haus hinaus (Entscheidung in
+  // `syncPayloadForRecipient`) — dort veröffentlicht der Server dieselben
+  // Angaben an jeden, und ein Ausstieg aus dem Verzeichnis nimmt sie zurück.
   "name", "description", "template", "color", "founderId", "tags",
   "appearance", "spaceImages",
   // Schon auf Gast-Niveau gefiltert (Roster/Grabsteine/Meldungen: leer).
@@ -1710,7 +1715,90 @@ export function guestSyncPayload(full: SpaceSyncPayload): SpaceSyncPayload {
   return out as unknown as SpaceSyncPayload;
 }
 
-export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload {
+/**
+ * 1274 (Schritt J): Steht dieses Haus im öffentlichen Verzeichnis?
+ *
+ * `private` ist die Vorgabe (`space.visibility ?? "private"` — so liest es die
+ * ganze Datei), das gelistete Haus ist der Sonderfall. Der Wert ist derselbe,
+ * an dem `registerPublicSpace`/`unregisterPublicSpace` und der
+ * Verzeichnis-Heartbeat hängen: was hier `true` sagt, hat der Server auch.
+ *
+ * Ein Mitglied, das per Gossip antwortet, kann eine veraltete Fassung dieses
+ * Werts halten (der Gründer hat gerade auf privat geschaltet, der Sync ist noch
+ * unterwegs). Das ist ein Nachlauf von einem Sync-Umlauf, kein offenes Tor: der
+ * Wert reist im Voll-Sync mit und richtet sich von selbst. Ein Fremder kann ihn
+ * nicht setzen — er bekommt `visibility` gar nicht erst (Positivliste).
+ */
+export function spaceIsListed(space: Pick<Space, "visibility">): boolean {
+  return (space.visibility ?? "private") === "public";
+}
+
+/**
+ * 1274 — DIE EINE STELLE, an der entschieden wird, was dieses Gerät über ein
+ * Haus verlässt. Drei Fälle, in dieser Reihenfolge:
+ *
+ * 1. **Mitglied** (auch ein Geschwister-Gerät, `isSpaceMemberDevice`) → alles.
+ * 2. **Nicht-Mitglied, Haus gelistet** → die Gast-Positivliste
+ *    ({@link GUEST_SYNC_FIELDS}). Der Server gibt für ein gelistetes Haus
+ *    dieselben Angaben an jeden heraus, der danach fragt.
+ * 3. **Nicht-Mitglied, Haus NICHT gelistet** → `null`, es geht nichts hinaus.
+ *
+ * WARUM FALL 3 (Schritt J). Bis hierher hing die Auslieferung an „kennt die
+ * Haus-Kennung und hat eine Leitung" — ein Zustand, den der Gründer nicht
+ * zurücknehmen kann. Wer einmal drin war und freiwillig ging, bekam damit
+ * dauerhaft den AKTUELLEN Stand des Schaufensters: Umbenennungen, neue
+ * Beschreibung, neue öffentliche Kanäle und Räume, Jahre nach dem Weggang. Der
+ * Knopf daneben verspricht wörtlich „Nicht zu finden — Beitritt nur per
+ * Einladung"; ein Schalter, der das Finden verbietet, während das Gerät weiter
+ * ausliefert, ist kein Schutz (**S12**), und ein Widerruf, der beim Server
+ * wirkt und hier nicht, ist keiner (**R6**).
+ *
+ * Jetzt hängt sie an der Verzeichnis-Listung — und die ist ein Schalter, den
+ * der Gründer selbst umlegt. Ab dem nächsten Sync-Umlauf schweigt jedes
+ * Mitglieds-Gerät.
+ *
+ * WARUM DAS DEN BEITRITT NICHT BESCHÄDIGT (nachgesehen, nicht vermutet). Der
+ * Beitritt über Einladung, Kurzcode und QR legt das Haus NICHT vorab lokal an:
+ * `redeemInviteCode` öffnet den Beitritts-Dialog (`openJoinDialog`) und schickt
+ * eine Anfrage; erst die Zusage des Gründers legt das Haus an
+ * (`join_response` → `approve`), und da steht der Beitretende bereits im Roster
+ * — er bekommt also den VOLLEN Stand, nie diesen hier. Haus-Name und Gründer
+ * reisen dabei in der Einladung selbst mit (mit dem Kurzcode versiegelt), nicht
+ * im Sync. Was ein Nicht-Mitglied vor der Aufnahme braucht, steht damit alles
+ * schon vor ihm.
+ *
+ * WAS ES KOSTET, offen gesagt: Die zwei ALTEN Selbst-Beitritte — ein
+ * Base64-`space-invite` (die App stellt seit dem Kurzcode keinen mehr aus) und
+ * ein Registry-Code ohne `founderId` — legen das Haus ohne Zusage lokal an und
+ * füllten es aus genau dieser Antwort. Bei einem gelisteten Haus tun sie das
+ * weiter. Bei einem nicht gelisteten bleibt ihr Haus auf dem Stand, den die
+ * Einladung trug (Name, Beschreibung, Vorlage, Gründer), auf Stufe 18 und ohne
+ * Kanäle. Das ist der Preis dafür, dass ein Widerruf ankommt: eine Einladung
+ * ohne Zusage ist nichts, was der Gründer je zurücknehmen könnte.
+ */
+export function syncPayloadForRecipient(
+  full: SpaceSyncPayload,
+  space: Pick<Space, "members" | "visibility">,
+  recipientId: string | undefined,
+): SpaceSyncPayload | null {
+  // Ohne `recipientId` gibt es überhaupt keinen Nachweis von Mitgliedschaft,
+  // also gilt der Fremd-Fall: fail-closed, derselbe Maßstab wie in
+  // `filterMembersForRecipient`.
+  if (isSpaceMemberDevice(space.members, recipientId)) return full;
+  if (!spaceIsListed(space)) return null;
+  return guestSyncPayload(full);
+}
+
+/**
+ * Baut den Hausstand für einen Empfänger — und entscheidet am Ende über
+ * {@link syncPayloadForRecipient}, wie viel davon hinausgeht.
+ *
+ * `null` heißt: an diesen Empfänger geht NICHTS. Der Rückgabetyp ist Absicht
+ * und keine Bequemlichkeit — er zwingt jede Sende-Stelle, den Fall zu
+ * behandeln, statt ihn zu übersehen. Eine neue Stelle, die das Schweigen
+ * vergisst, übersetzt nicht.
+ */
+export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncPayload | null {
   // 814: Bild-Bytes reisen NICHT mehr inline im Sync. Ein Bild-Icon liegt
   // AES-GCM-verschlüsselt im Objekt-Speicher, der Sync trägt nur die Ref
   // (spaceImages, s.u.); die Custom-Emojis reisen als EIN verschlüsseltes
@@ -1896,13 +1984,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // frischere Daten ('wer zuletzt ankommt' statt versionsbasiert).
     versionMeta: SpaceVersionStore.get(space.id),
   };
-  // 1274: DIE EINE STELLE, an der entschieden wird, was dieses Gerät über ein
-  // Haus verlässt. Mitglied — auch ein Geschwister-Gerät, `isSpaceMemberDevice`
-  // — bekommt alles wie bisher; jeder andere die Gast-Positivliste. Ohne
-  // `recipientId` gibt es überhaupt keinen Nachweis von Mitgliedschaft, also
-  // gilt der Fremd-Fall: fail-closed, derselbe Maßstab wie in
-  // `filterMembersForRecipient`.
-  return isSpaceMemberDevice(space.members, recipientId) ? full : guestSyncPayload(full);
+  // 1274: Die Entscheidung steht in EINER Funktion, nicht hier — der zweite,
+  // von Hand gebaute Antwort-Pfad (`space_sync_request` in
+  // use-inbox-listener.ts) ruft dieselbe auf. Zwei Bauplätze wären die nächste
+  // Stelle, die beim nächsten Feld auseinanderläuft.
+  return syncPayloadForRecipient(full, space, recipientId);
 }
 
 /**

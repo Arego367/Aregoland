@@ -18,7 +18,29 @@
 // niemandem auf, weil die Antwort verschlüsselt ist und beim Empfänger genau so
 // aussieht wie vorher.
 //
+// DIE NACHSCHÄRFUNG AUS SCHRITT J: Der Maßstab „Schaufenster — steht ohnehin im
+// Verzeichnis" trug nur für ein GELISTETES Haus. Schaltet der Gründer auf privat,
+// nimmt die App das Haus mit `unregisterPublicSpace` heraus; danach gibt der
+// Server einem Fremden nichts mehr, das Gerät lieferte aber weiter — dauerhaft
+// und AKTUELL (Umbenennungen, neue öffentliche Räume), auch an den, der
+// freiwillig gegangen ist. Der Knopf daneben verspricht wörtlich „Nicht zu
+// finden"; ein Schalter, der das Finden verbietet, während das Gerät ausliefert,
+// ist kein Schutz (**S12**), und ein Widerruf, der beim Server wirkt und hier
+// nicht, ist keiner (**R6**). `private` ist dabei die VORGABE, das gelistete
+// Haus der Sonderfall.
+//
+// Seither hängt die Auslieferung an der Verzeichnis-Listung — einem Schalter,
+// den der Gründer selbst umlegt: Haus gelistet → Schaufenster, Haus nicht
+// gelistet → an ein Nicht-Mitglied geht GAR NICHTS (`null`, geschwiegen).
+//
 // Abgesichert (alles gegen die echten Funktionen gerechnet, kein Browser):
+//   • NICHT GELISTETES Haus → an ein Nicht-Mitglied geht `null`: kein Name,
+//     keine Beschreibung, keine Gründer-Kennung, keine öffentlichen Kanäle.
+//     Auch an den, der einmal drin war und freiwillig ging. Fehlende
+//     `visibility` zählt als nicht gelistet (die Vorgabe).
+//   • Gelistetes Haus → das Schaufenster bleibt, in genau demselben Umfang wie
+//     bisher. Ein Sync, der für ein öffentliches Haus schmaler wird als das
+//     Verzeichnis, wäre ein eigener Fehler.
 //   • Fremder → die Schul-, Erb-, Rollen-, Zahl- und Sichtbarkeits-Felder sind
 //     im Payload GAR NICHT DA (nicht bloß leer, siehe unten), und keine der
 //     konkreten Angaben (Lehrkraft-Klarname, Kind-Kennung, Bus-Zeit, Ferien-
@@ -36,18 +58,27 @@
 //     `filterMembersForRecipient`.
 //   • Die Positivlisten-Eigenschaft selbst: ein Feld, das die Liste NICHT kennt,
 //     überlebt `guestSyncPayload` nicht — auch wenn es morgen erfunden wird.
-//   • Der Gast-Sync bleibt benutzbar: Name, Beschreibung, Aussehen, öffentliche
-//     Kanäle/Beiträge, FSK-Nachweis und Beitritts-Anforderung kommen an. Wer
-//     über Einladung/Kurzcode beitritt, ist für jeden Antwortenden ein
-//     Nicht-Mitglied — bekäme er nichts, säße er vor einem leeren Haus.
+//   • Der Gast-Sync eines GELISTETEN Hauses bleibt benutzbar: Name,
+//     Beschreibung, Aussehen, öffentliche Kanäle/Beiträge, FSK-Nachweis und
+//     Beitritts-Anforderung kommen an.
 //   • `versionMeta` fährt mit (sonst fiele die LWW-Prüfung aus), aber ohne den
 //     Namen des letzten Änderers.
 //
 // QUELL-GEPRÜFT (nicht gerechnet, weil die Stellen in einem React-Hook liegen,
 // der sich nicht einzeln importieren lässt): dass der zweite, handgebaute
 // Antwort-Pfad (`space_sync_request` in use-inbox-listener.ts) durch DIESELBE
-// Funktion läuft, und dass die vier Voll-Ersetzungen auf der Empfangsseite nur
-// noch bei anwesendem Feld greifen. Beides ist im Test als „Quelle" markiert.
+// Funktion läuft, dass die vier Voll-Ersetzungen auf der Empfangsseite nur noch
+// bei anwesendem Feld greifen, und dass keine Sende-Stelle mehr an
+// `sendSpaceSyncTo` vorbei baut. Alles im Test als „Quelle" markiert.
+//
+// GEMESSEN, nicht geschätzt (Schritt J, vor dem Eintragen ins Gate): gegen den
+// heilen Stand 12 Läufe, 0-mal rot, 131 Prüfungen je Lauf. Gegen 9 Mutanten —
+// jeder vorher als „im Baum" belegt, jeder danach zurückgedreht — jedes Mal
+// rot: Listungs-Riegel ausgebaut (7), `spaceIsListed` immer true (9), Vorgabe
+// auf public (2), Inbox-Responder mit festem 'public' (1), Inbox-Responder
+// sendet trotz `null` (1), der eine Ausgang sendet trotz `null` (1),
+// Mitglieds-Frage aus (23), Geschwister-Gerät fällt raus (6), Direktversand an
+// `sendSpaceSyncTo` vorbei (1).
 //
 // Läuft als:  npx tsx tests/space-sync-stranger.smoke.mjs
 
@@ -109,8 +140,10 @@ store.set("aregoland_space_appearance", JSON.stringify({
   [SPACE_ID]: { icon: { type: "emoji", value: "🏫" }, banner: { type: "color", value: "sky" }, textColor: "dark" },
 }));
 
-const { buildSyncPayload, guestSyncPayload } = await import("../src/app/lib/spaces-domain.ts");
+const { buildSyncPayload, guestSyncPayload, syncPayloadForRecipient, spaceIsListed } = await import("../src/app/lib/spaces-domain.ts");
 const { SpaceVersionStore } = await import("../src/app/lib/gossip.ts");
+// 1274 (Schritt J): echt gerechnet statt behauptet — s.u. beim freiwillig Gegangenen.
+const { currentSpaceRemoval, rememberSpaceRemoval } = await import("../src/app/lib/space-removal-sync.ts");
 const { saveTemplates } = await import("../src/app/lib/room-task-templates.ts");
 
 let failed = 0;
@@ -180,6 +213,12 @@ const space = {
   roleDelegations: [{ deviceId: TEACHER, role: "admin", signature: "sig-deleg" }],
 };
 
+// Dasselbe Haus, nur im Verzeichnis gelistet. Ab Schritt J entscheidet dieser
+// eine Wert, ob ein Nicht-Mitglied überhaupt etwas bekommt — die Fremd-Prüfungen
+// unten laufen darum gegen DIESE Fassung, die Schweige-Prüfungen gegen die
+// private oben.
+const listedSpace = { ...space, visibility: "public" };
+
 // Aufgaben-Vorlagen liegen an ihrem eigenen Ort (`loadTemplatesForSpace`).
 store.set("aregoland_spaces", JSON.stringify([space]));
 saveTemplates(SPACE_ID, [{ id: "tpl-1", spaceId: SPACE_ID, name: "Wochendienst Lea", tasks: [] }]);
@@ -223,7 +262,11 @@ const GEHEIM = [
 // Der teurere Fehler zuerst: ein zu schmaler Sync verliert echte Daten.
 console.log("\n── Mitglied → voller Stand (der teurere Fehler) ──");
 {
-  const p = buildSyncPayload(space, TEACHER);
+  // `?? {}` ist Absicht: fiele die Antwort auf `null`, wuerde jede Zeile darunter
+  // werfen und der Lauf endete OHNE ein einziges rotes Kreuz — gemessen an den
+  // Mutanten M7/M7b, die genau das taten. So bleibt der Befund lesbar.
+  const p = buildSyncPayload(space, TEACHER) ?? {};
+  ok(buildSyncPayload(space, TEACHER) !== null, "Mitglied: es kommt ueberhaupt eine Antwort");
   ok(p.timetableEntries?.length === 1, "Mitglied: Stundenplan kommt an");
   ok(p.childScheduleConfigs?.length === 1, "Mitglied: Kind-Zeiten kommen an");
   ok(p.schoolHolidays?.length === 1, "Mitglied: Ferien kommen an");
@@ -233,9 +276,9 @@ console.log("\n── Mitglied → voller Stand (der teurere Fehler) ──");
     "Mitglied: Erbfolge, Übergabe und Vollmachten kommen an");
   ok(p.roleMatrix && p.customRoles?.length === 1, "Mitglied: Rechte-Matrix und Rollen kommen an");
   ok(p.paidUntil === space.paidUntil && p.payStatus === "active", "Mitglied: Zahlungslage kommt an");
-  ok(p.members.length === 3 && p.removedMembers?.length === 1, "Mitglied: voller Roster samt Grabsteinen");
+  ok(p.members?.length === 3 && p.removedMembers?.length === 1, "Mitglied: voller Roster samt Grabsteinen");
   ok(p.reports?.length === 1, "Mitglied mit Ziel-Rolle: Meldung kommt an");
-  ok(p.channels.some((c) => c.id === "ch-int"), "Mitglied: nicht-öffentlicher Kanal kommt an");
+  ok((p.channels ?? []).some((c) => c.id === "ch-int"), "Mitglied: nicht-öffentlicher Kanal kommt an");
   ok((p.rooms ?? []).some((r) => r.id === "r-1"), "Mitglied: Raum kommt an");
   ok(p.versionMeta?.lastChangedBy === FOUNDER, "Mitglied: Versions-Meta vollständig");
 }
@@ -243,16 +286,21 @@ console.log("\n── Mitglied → voller Stand (der teurere Fehler) ──");
 // ── 2) Geschwister-Gerät zählt als das Mitglied (1221) ──────────────────────
 console.log("\n── Zweitgerät eines Mitglieds → voller Stand ──");
 {
-  const p = buildSyncPayload(space, CHILD_PC);
+  const p = buildSyncPayload(space, CHILD_PC) ?? {};
+  ok(buildSyncPayload(space, CHILD_PC) !== null, "Zweitgerät: es kommt überhaupt eine Antwort");
   ok(p.timetableEntries?.length === 1, "Zweitgerät: Stundenplan kommt an");
   ok(p.childScheduleConfigs?.length === 1, "Zweitgerät: Kind-Zeiten kommen an");
-  ok(p.members.length === 3, "Zweitgerät: voller Roster");
+  ok(p.members?.length === 3, "Zweitgerät: voller Roster");
   ok(p.visibility === "private", "Zweitgerät: Sichtbarkeit kommt an");
 }
 
 // ── 3) Fremder → die Felder sind GAR NICHT DA ───────────────────────────────
-console.log("\n── Fremder → verbotene Felder abwesend ──");
-const fremd = buildSyncPayload(space, STRANGER);
+// Ab hier das GELISTETE Haus: nur dort bekommt ein Nicht-Mitglied überhaupt
+// etwas, und nur dort ist die Positivliste die wirksame Schranke. Das private
+// Haus schweigt (Abschnitt 12) — die Prüfungen hier wären an ihm gegenstandslos.
+console.log("\n── Fremder (gelistetes Haus) → verbotene Felder abwesend ──");
+const fremd = buildSyncPayload(listedSpace, STRANGER);
+ok(fremd !== null, "gelistetes Haus: der Gast-Sync existiert überhaupt");
 for (const feld of VERBOTEN) {
   ok(!(feld in fremd), `Fremder: \`${feld}\` ist im Payload nicht vorhanden`);
 }
@@ -312,12 +360,14 @@ console.log("\n── Fremder → Versions-Meta ohne Namen ──");
 // ── 8) Ohne recipientId gilt der Fremd-Fall ─────────────────────────────────
 console.log("\n── ohne Empfänger → fail-closed ──");
 {
-  const p = buildSyncPayload(space);
+  const p = buildSyncPayload(listedSpace) ?? {};
   for (const feld of VERBOTEN) {
     ok(!(feld in p), `ohne Empfänger: \`${feld}\` bleibt draußen`);
   }
-  ok(p.members.length === 0, "ohne Empfänger: kein Roster");
-  ok(p.name === "Klasse 3b", "ohne Empfänger: Schaufenster bleibt (der Gast-Sync ist nicht unterdrückt)");
+  ok(p.members?.length === 0, "ohne Empfänger: kein Roster");
+  ok(p.name === "Klasse 3b", "ohne Empfänger (gelistetes Haus): Schaufenster bleibt");
+  ok(buildSyncPayload(space) === null,
+    "ohne Empfänger (nicht gelistetes Haus): gar nichts — kein Nachweis von Mitgliedschaft, keine Listung");
 }
 
 // ── 9) Die Positivlisten-Eigenschaft selbst ─────────────────────────────────
@@ -337,6 +387,95 @@ console.log("\n── Positivliste: unbekanntes Feld überlebt nicht ──");
   ok(morgen.name === "Klasse 3b", "…das Schaufenster bleibt davon unberührt");
 }
 
+// ── 12) Nicht gelistetes Haus → an ein Nicht-Mitglied geht GAR NICHTS ───────
+// Der Kern von Schritt J. `private` ist die Vorgabe; ein Haus, das nicht im
+// Verzeichnis steht, gibt der Server einem Fremden nicht heraus, und dieses
+// Gerät darf es dann auch nicht. Sonst hinge die Auslieferung weiter an „kennt
+// die Kennung und hat eine Leitung" — kein Zustand, den der Gründer
+// zurücknehmen kann (**S12**/**R6**).
+console.log("\n── nicht gelistetes Haus → Schweigen ──");
+{
+  ok(spaceIsListed(space) === false, "`visibility: private` heißt: nicht gelistet");
+  ok(spaceIsListed(listedSpace) === true, "`visibility: public` heißt: gelistet");
+  ok(spaceIsListed({}) === false, "fehlende `visibility` zählt als nicht gelistet (die Vorgabe)");
+
+  ok(buildSyncPayload(space, STRANGER) === null,
+    "Fremder bekommt vom nicht gelisteten Haus NICHTS (null, nicht leer)");
+  ok(buildSyncPayload({ ...space, visibility: undefined }, STRANGER) === null,
+    "…dasselbe, wenn `visibility` gar nicht gesetzt ist");
+
+  // Die Angaben, um die es in Schritt J namentlich ging — sie dürfen nirgends
+  // mehr herauskommen, auch nicht als Schaufenster.
+  const stumm = buildSyncPayload(space, STRANGER);
+  ok(stumm === null, "…und zwar so, dass es keinen Payload zum Durchsuchen gibt");
+
+  // Wer FREIWILLIG gegangen ist: er steht nicht mehr im Roster, wird aber vom
+  // Rauswurf-Riegel (`currentSpaceRemoval`) auch nicht gefangen. Genau er bekam
+  // bisher dauerhaft den AKTUELLEN Stand des Schaufensters.
+  //
+  // Dass der Riegel ihn nicht fängt, ist hier GEMESSEN und nicht bloß gelesen:
+  // `currentSpaceRemoval` liest einen unterschriebenen Rauswurf-Nachweis, und
+  // den legt allein der Rauswurf-Pfad an (`signAndSendRemoval` →
+  // `createSpaceRemoval`, zwei Aufrufer, beide im Mitglieder-Tab). Wer selbst
+  // geht, hinterlässt keinen — also fällt der Zweig durch und es entscheidet
+  // allein die Mitgliedschaft.
+  const GEGANGEN = "ehemalig@aregoland";
+  ok(currentSpaceRemoval(SPACE_ID, GEGANGEN) === null,
+    "der Rauswurf-Riegel fängt einen freiwillig Gegangenen NICHT (kein Nachweis) …");
+  ok(currentSpaceRemoval(SPACE_ID, STRANGER) === null,
+    "… und einen Fremden erst recht nicht — den Filter tragen muss also die Listung");
+  // GEGENPROBE, ohne die die zwei Zeilen darüber nichts belegen: ein `null`
+  // könnte auch heißen, dass die Funktion in diesem Aufbau gar nicht arbeitet.
+  // Also einen echten Rauswurf-Nachweis hinterlegen und nachsehen, dass sie ihn
+  // findet. Erst dann heißt „null" wirklich „kein Nachweis vorhanden".
+  const RAUSGEWORFEN = "rausgeworfen@aregoland";
+  rememberSpaceRemoval({
+    space_id: SPACE_ID, removed_device_id: RAUSGEWORFEN, removed_at: Date.parse("2026-01-20T00:00:00.000Z"),
+    founder_id: FOUNDER, signature: "sig-removal",
+  });
+  ok(currentSpaceRemoval(SPACE_ID, RAUSGEWORFEN)?.signature === "sig-removal",
+    "Gegenprobe: einen echten Rauswurf-Nachweis findet dieselbe Funktion sehr wohl");
+  ok(buildSyncPayload(space, GEGANGEN) === null,
+    "freiwillig Gegangener bekommt vom nicht gelisteten Haus nichts mehr");
+  const spaeter = buildSyncPayload({ ...space, name: "Klasse 4b", description: "neu benannt" }, GEGANGEN);
+  ok(spaeter === null,
+    "…auch keine Umbenennung von nach seinem Weggang");
+
+  // Und die Gegenprobe, damit „null" nicht einfach heißt, dass die Funktion
+  // kaputt ist: dasselbe Haus, gelistet, antwortet ihm.
+  ok(buildSyncPayload(listedSpace, GEGANGEN)?.name === "Klasse 3b",
+    "Gegenprobe: beim gelisteten Haus bekommt er das Schaufenster (der Server auch)");
+}
+
+// ── 13) Mitglieder merkt die Listung NICHT ──────────────────────────────────
+// Der teurere Fehler ein zweites Mal: die neue Schranke darf ausschließlich
+// Nicht-Mitglieder treffen. Ein privates Haus ist der Normalfall — würde sie
+// dort auch Mitglieder erwischen, stünde der ganze Hausstand still.
+console.log("\n── Listung trifft nur Nicht-Mitglieder ──");
+{
+  for (const [wer, id] of [["Gründer", FOUNDER], ["Mitglied", TEACHER], ["Zweitgerät", CHILD_PC]]) {
+    const p = buildSyncPayload(space, id);
+    ok(p !== null && p.timetableEntries?.length === 1 && p.visibility === "private",
+      `${wer}: bekommt vom nicht gelisteten Haus weiter den vollen Stand`);
+  }
+}
+
+// ── 14) Die Entscheidung liegt in EINER Funktion ────────────────────────────
+// `syncPayloadForRecipient` ist der gemeinsame Ausgang von `buildSyncPayload`
+// und dem handgebauten Inbox-Responder. Hier direkt gerechnet, damit die drei
+// Fälle nicht nur über den Umweg der Bau-Funktion belegt sind.
+console.log("\n── eine Entscheidung, drei Fälle ──");
+{
+  const voll = buildSyncPayload(space, TEACHER);
+  ok(syncPayloadForRecipient(voll, space, TEACHER) === voll,
+    "Mitglied → unverändert derselbe Payload");
+  ok(syncPayloadForRecipient(voll, space, STRANGER) === null,
+    "Nicht-Mitglied + nicht gelistet → null");
+  const gast = syncPayloadForRecipient(voll, listedSpace, STRANGER);
+  ok(gast !== null && !("timetableEntries" in gast) && gast.name === "Klasse 3b",
+    "Nicht-Mitglied + gelistet → Gast-Positivliste");
+}
+
 // ── 10) Quelle: der zweite Weg läuft durch DIESELBE Funktion ────────────────
 // Der handgebaute Antwort-Pfad auf `space_sync_request` liegt in einem
 // React-Hook und lässt sich nicht einzeln importieren — hier wird darum die
@@ -346,12 +485,49 @@ console.log("\n── Positivliste: unbekanntes Feld überlebt nicht ──");
 console.log("\n── Quelle: zweiter Antwort-Pfad ──");
 {
   const inbox = src("src/app/hooks/use-inbox-listener.ts");
-  ok(/guestSyncPayload/.test(inbox),
-    "Quelle: der Inbox-Responder kennt die Gast-Positivliste");
-  ok(/isSpaceMemberDevice\(\(space\.members \?\? \[\]\) as any\[\], msg\.requester_id\)\s*\n?\s*\?\s*payload\s*\n?\s*:\s*guestSyncPayload\(payload\)/.test(inbox),
-    "Quelle: er stellt die Mitglieds-Frage und dampft sonst ein");
+  ok(/const forRequester = syncPayloadForRecipient\(/.test(inbox),
+    "Quelle: der Inbox-Responder ruft die gemeinsame Entscheidung");
+  // Bewusst NUR im Aufruf gesucht, nicht in der ganzen Datei: die von Hand
+  // gebaute Nutzlast 60 Zeilen darüber trägt dieselbe Zeile
+  // (`visibility: space.visibility ?? 'private'`). Ein unverankertes Muster
+  // wäre hier grün geblieben, während der Aufruf `'public'` fest verdrahtet —
+  // gemessen an einem Mutanten, der genau das tat.
+  const aufruf = (() => {
+    const i = inbox.indexOf("const forRequester = syncPayloadForRecipient(");
+    return i < 0 ? "" : inbox.slice(i, i + 300);
+  })();
+  ok(/visibility: space\.visibility\b/.test(aufruf) && !/visibility: '/.test(aufruf),
+    "Quelle: er gibt IHM die echte Listung des Hauses mit, keinen festen Wert");
+  ok(/if \(forRequester\) sendSpaceSync\(msg\.requester_id, forRequester\)/.test(inbox),
+    "Quelle: bei `null` wird geschwiegen statt leer gesendet");
   ok(!/sendSpaceSync\(msg\.requester_id, payload\)/.test(inbox),
     "Quelle: der ungefilterte Direktversand ist weg");
+}
+
+// ── 15) Quelle: kein Sende-Weg an der Entscheidung vorbei ───────────────────
+// `buildSyncPayload` gibt jetzt `SpaceSyncPayload | null` zurück. Das ist der
+// eigentliche Riegel: eine neue Sende-Stelle, die das Schweigen vergisst,
+// ÜBERSETZT NICHT. Damit das so bleibt, darf niemand den Rückgabewert direkt in
+// `sendSpaceSync` stecken — dafür gibt es `sendSpaceSyncTo`.
+console.log("\n── Quelle: ein Ausgang für den Hausstand ──");
+{
+  const dateien = [
+    "src/app/components/SpacesScreen.tsx",
+    "src/app/hooks/use-inbox-listener.ts",
+    "src/app/lib/space-farewell.ts",
+    "src/app/lib/space-member-devices-sync.ts",
+  ];
+  for (const f of dateien) {
+    const t = src(f);
+    ok(!/sendSpaceSync\([^)]*buildSyncPayload\(/.test(t),
+      `Quelle: ${f} steckt keinen ungeprüften Payload direkt in sendSpaceSync`);
+  }
+  const domain = src("src/app/lib/spaces-domain.ts");
+  ok(/export function buildSyncPayload\(space: Space, recipientId\?: string\): SpaceSyncPayload \| null/.test(domain),
+    "Quelle: der Rückgabetyp trägt das `null` — der Compiler hält das Netz");
+  const send = src("src/app/lib/space-sync-send.ts");
+  ok(/if \(!payload\) return Promise\.resolve\(\);/.test(send),
+    "Quelle: der eine Ausgang schweigt bei `null`, statt leer zu senden");
 }
 
 // ── 11) Quelle: Empfangsseite ersetzt nur bei anwesendem Feld ───────────────

@@ -2017,6 +2017,23 @@ SMOKE_TESTS=(
   #        Aufgaben-Vorlagen zurueck -> 1 rot; Stundenplan-Ersetzung wieder
   #        bedingungslos -> 1 rot. Gegen den heilen Stand 11 Laeufe, 0-mal rot
   #        (102 Pruefungen, ~3,6 s). Ohne Browser, deterministisch.
+  #        1274 Schritt J: Die Positivliste gilt nur noch fuer ein GELISTETES
+  #        Haus. Steht das Haus nicht im Verzeichnis, bekommt ein Nicht-Mitglied
+  #        gar nichts mehr (`null`, geschwiegen) — vorher hing die Auslieferung
+  #        an "kennt die Kennung und hat eine Leitung", einem Zustand, den der
+  #        Gruender nicht zuruecknehmen kann. Wer freiwillig ging, bekam damit
+  #        dauerhaft den AKTUELLEN Stand des Schaufensters. Der Test misst jetzt
+  #        auch das, samt der teureren Gegenrichtung: Mitglied, Zweitgeraet und
+  #        Gruender behalten ihren vollen Stand AUCH bei einem privaten Haus.
+  #        Gegenprobe vor dem Eintragen (9 Mutanten, jeder vorher als "im Baum"
+  #        belegt, jeder danach zurueckgedreht): Listungs-Riegel ausgebaut
+  #        -> 7 rot; `spaceIsListed` immer true -> 9 rot; Vorgabe auf public
+  #        gedreht -> 2 rot; Inbox-Responder mit fest verdrahtetem 'public'
+  #        -> 1 rot; Inbox-Responder sendet trotz `null` -> 1 rot; der eine
+  #        Ausgang sendet trotz `null` -> 1 rot; Mitglieds-Frage aus
+  #        -> 23 rot; Geschwister-Geraet faellt raus -> 6 rot; Direktversand
+  #        `sendSpaceSync(x, buildSyncPayload(...))` wieder eingebaut -> 1 rot.
+  #        Gegen den heilen Stand 12 Laeufe, 0-mal rot (131 Pruefungen).
   tests/space-sync-stranger.smoke.mjs
   # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
   # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und

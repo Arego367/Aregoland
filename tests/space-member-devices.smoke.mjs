@@ -275,7 +275,13 @@ ok(toSibling.members.length === 2, "der Sync an mein Zweitgerät trägt den Rost
 ok(toSibling.members.find(m => m.deviceId === FOUNDER)?.memberDevices?.devices?.some(d => d.deviceId === FOUNDER_PC) === true,
    "…und den Geräte-Beweis mit");
 ok(toSibling.removedMembers.length === 1, "…und die Entfernungs-Historie (es ist ja ein Mitglied)");
-ok(buildSyncPayload(space, STRANGER).members.length === 0, "ein Fremder bekommt weiterhin nichts");
+// 1274 (Schritt J): Von einem NICHT GELISTETEN Haus bekommt ein Fremder gar
+// keine Antwort mehr (`null`) — der leere Roster war die alte, schwaechere Form
+// derselben Zusicherung. Beides gemessen: gelistet → Antwort ohne Roster, nicht
+// gelistet → keine Antwort.
+ok(buildSyncPayload(space, STRANGER) === null, "vom nicht gelisteten Haus bekommt ein Fremder gar nichts");
+ok(buildSyncPayload({ ...space, visibility: "public" }, STRANGER)?.members.length === 0,
+   "und beim gelisteten Haus zwar das Schaufenster, aber weiterhin keinen Roster");
 
 // ── 4. Merge: ungeprüfte Beweise werden abgeschnitten ────────────────────────
 const forgedProof = { ...founderProof, devices: [strangerDev], sig: "AAAA" };

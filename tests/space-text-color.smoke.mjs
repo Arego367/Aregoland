@@ -113,20 +113,26 @@ assert.deepEqual(mixed, { banner: { type: "color", value: "blue" } });
 ok("der unbrauchbare Teil faellt weg, der brauchbare bleibt");
 
 // ── 4. Der Weg ans andere Geraet ────────────────────────────────────────────
-const space = { id: "sp-ink", name: "Testhaus", template: "family", color: "teal", members: [] };
+// 1274 (Schritt J): Der Payload wird pro EMPFAENGER gebaut; an ein
+// Nicht-Mitglied eines nicht gelisteten Hauses geht seither nichts mehr
+// (`null`). Die Schriftfarbe reist zu MITGLIEDERN — also hier als Mitglied
+// fragen statt ohne Empfaenger.
+const MITGLIED = "mitglied@aregoland";
+const space = { id: "sp-ink", name: "Testhaus", template: "family", color: "teal", visibility: "private",
+  members: [{ deviceId: MITGLIED, displayName: "Mitglied", role: "guest", joinedAt: "2026-01-01T00:00:00.000Z" }] };
 localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
 
 assert.equal(loadSpaceTextColor(space.id), undefined);
-assert.equal(buildSyncPayload(space).appearance, undefined);
+assert.equal(buildSyncPayload(space, MITGLIED).appearance, undefined);
 ok("ohne Wahl reist nichts mit (Bestand bleibt unveraendert)");
 
 saveAppearance(space.id, { textColor: "dark" });
 assert.equal(loadSpaceTextColor(space.id), "dark");
-assert.equal(buildSyncPayload(space).appearance?.textColor, "dark");
+assert.equal(buildSyncPayload(space, MITGLIED).appearance?.textColor, "dark");
 ok("die Wahl reist im Sync mit, auch ohne Icon und ohne Banner");
 
 // Und der Empfaenger nimmt genau das an, was der Sender geschickt hat.
-assert.equal(sanitizeAppearance(buildSyncPayload(space).appearance)?.textColor, "dark");
+assert.equal(sanitizeAppearance(buildSyncPayload(space, MITGLIED).appearance)?.textColor, "dark");
 ok("Sender und Empfaenger sind sich einig");
 
 console.log("\nspace-text-color.smoke: alles gruen");

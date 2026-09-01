@@ -108,16 +108,22 @@ assert.deepEqual(Object.keys(fremd), ["accent", "background"]);
 ok("Schrift, Groesse, Rundung, Dichte, Hell/Dunkel und Bewegung reisen NICHT mit");
 
 // ── 4. Der Weg ans andere Geraet ────────────────────────────────────────────
-const space = { id: "sp-look", name: "Testhaus", template: "family", color: "teal", members: [] };
+// 1274 (Schritt J): Der Sync-Payload wird pro EMPFAENGER gebaut, und an ein
+// Nicht-Mitglied eines nicht gelisteten Hauses geht seither gar nichts mehr
+// (`null`). Der Look reist zu MITGLIEDERN — also fragt dieser Test hier auch als
+// Mitglied, statt ohne Empfaenger.
+const MITGLIED = "mitglied@aregoland";
+const space = { id: "sp-look", name: "Testhaus", template: "family", color: "teal", visibility: "private",
+  members: [{ deviceId: MITGLIED, displayName: "Mitglied", role: "guest", joinedAt: "2026-01-01T00:00:00.000Z" }] };
 localStorage.setItem("aregoland_spaces", JSON.stringify([space]));
 
 assert.equal(loadSpaceLook(space.id), undefined);
-assert.equal(buildSyncPayload(space).appearance, undefined);
+assert.equal(buildSyncPayload(space, MITGLIED).appearance, undefined);
 ok("ein Haus ohne gesetzten Look aendert nichts und schickt nichts");
 
 saveAppearance(space.id, { look: { accent: "pink", background: "green" } });
 assert.deepEqual(loadSpaceLook(space.id), { accent: "pink", background: "green" });
-const wire = buildSyncPayload(space).appearance;
+const wire = buildSyncPayload(space, MITGLIED).appearance;
 assert.deepEqual(wire?.look, { accent: "pink", background: "green" });
 ok("der Look reist im Sync mit, auch ohne Icon, Banner und Schriftfarbe");
 
@@ -139,9 +145,9 @@ ok("der unbrauchbare Teil faellt weg, der brauchbare bleibt");
 assert.equal(isSpaceLookOff(space.id), false);
 setSpaceLookOff(space.id, true);
 assert.equal(isSpaceLookOff(space.id), true);
-assert.equal(buildSyncPayload(space).appearance?.look?.accent, "pink");
-assert.ok(!JSON.stringify(buildSyncPayload(space)).includes(SPACE_LOOK_OFF_KEY));
-assert.ok(!JSON.stringify(buildSyncPayload(space)).includes("lookOff"));
+assert.equal(buildSyncPayload(space, MITGLIED).appearance?.look?.accent, "pink");
+assert.ok(!JSON.stringify(buildSyncPayload(space, MITGLIED)).includes(SPACE_LOOK_OFF_KEY));
+assert.ok(!JSON.stringify(buildSyncPayload(space, MITGLIED)).includes("lookOff"));
 ok("„ich will mein eigenes\" bleibt lokal — das Haus erfaehrt nichts davon");
 
 setSpaceLookOff(space.id, false);
