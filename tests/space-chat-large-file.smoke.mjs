@@ -49,6 +49,14 @@
 // Datei in Phase 1 des Gates laeuft, riss jedes Flackern den ganzen Lauf mit und
 // hielt den Deploy fuer ALLE auf.
 //
+// UND ES BRAUCHT DAFUER KEINEN NACHBARN. Der Platz an Deckblatt 1501 hat
+// dieselben zwei Pruefungen unabhaengig gemessen, am Stand 1129b24c und OHNE
+// zweiten Gate-Lauf auf der Maschine: 3 von 4 Laeufen rot, einmal die eine
+// Pruefung, einmal die andere. Die Last macht es haeufiger, sie ist aber nicht
+// die Ursache — 60 ms reichen auch allein, wenn die Maschine kurz woanders ist.
+// Steht hier, damit niemand die Umstellung fuer ueberfluessig haelt, bloss weil
+// er gerade allein auf dem Bau-Server sitzt.
+//
 // Umgestellt auf die Groesse, die der Wecker NICHT veraendert — verschiedene
 // Stueck-Nummern statt Frames, und die Reihenfolge der beiden Dateien statt der
 // Zahl ihrer Wuensche. Beide sind dabei schaerfer geworden, nicht weicher; die
