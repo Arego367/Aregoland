@@ -204,11 +204,19 @@ jobs:
       # Vergleichen und NUR bei echtem Rueckstand melden. Das Skript schreibt
       # /tmp/issue.json ausschliesslich, wenn die Schwelle gerissen ist.
       #
-      # REPORT_ONLY_NEW=1: solange ein Ticket gleichen Titels OFFEN ist, sagt der
-      # Waechter gar nichts — auch keinen Kommentar. Ein Kommentar wuerde vom
-      # KZ-Poller als neuer Schritt an den Developer gespiegelt, aus einem
+      # REPORT_ONLY_NEW=1: solange ein Ticket gleichen Titels OFFEN ist, meldet
+      # der Waechter nicht erneut — auch keinen Kommentar. Ein Kommentar wuerde
+      # vom AL-Poller als neuer Schritt an den Developer gespiegelt, aus einem
       # Zustand wuerden also alle 30 Minuten Aufgaben. Ein GESCHLOSSENES Ticket
       # zaehlt weiter nicht: faellt es zurueck, geht ein neues auf.
+      #
+      # GENAU EINE Ausnahme, seit 1546: die Entwarnung. Ist der Rueckstand weg
+      # und beide Haelften sind gemessen, haengt der Waechter EINMALIG einen
+      # Kommentar mit dem Marker `<!-- deploy-wieder-ausgeliefert -->` an das
+      # offene Ticket — daran nimmt AL den zweiten Stern zurueck. Die Flut von
+      # oben entsteht dabei nicht: der Waechter sieht vorher nach, ob der
+      # Marker schon drinsteht, und AL spiegelt ihn NICHT als Schritt, sondern
+      # verbucht ihn als Maschinen-Zeichen (server/deployStufe.ts).
       - name: Vergleichen und melden
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues

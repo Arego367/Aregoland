@@ -197,6 +197,21 @@ node tests/fixed-wait-guard.mjs
 # (dann meldet er Unsinn). Genau die "leise kaputt"-Klasse, gegen die dieses
 # Netz gebaut ist. `-B`, damit auf dem Bau-Server kein __pycache__ liegen
 # bleibt.
+#
+# 1546 — dazugekommen ist die ENTWARNUNG: laeuft wieder alles, haengt der
+# Waechter einmalig einen Kommentar mit dem Marker
+# `<!-- deploy-wieder-ausgeliefert -->` an sein offenes Ticket, und AL nimmt
+# daran den zweiten Stern zurueck. Sie ist die einzige Stelle, an der der
+# Waechter etwas BEHAUPTET statt zu schweigen, und sie laeuft fast nie (vier
+# Stillstands-Tickets in vier Wochen) — man sieht ihr also nicht an, ob sie
+# noch richtig urteilt. Der gefaehrlichste Fall ist dabei nicht der falsche
+# Alarm, sondern die falsche Entwarnung: leere Befunde heissen auch „nichts
+# gesehen", eine blinde Messung waere sonst die zuversichtlichste Entwarnung.
+# Gemessen (01.09.2026): 70 Pruefpunkte, heil 0 von 4 Laeufen rot; dreizehn
+# Mutationen je 4 von 4 rot — darunter die blinde Messung, die Marker-Sperre
+# (ohne sie zweimal die Stunde ein Kommentar), die Entwarnung als NEUES Issue
+# statt als Kommentar, und der weggelassene Aufruf in main(), bei dem die
+# ganze Regel richtig bleibt und trotzdem niemand sie ruft.
 python3 -B tests/deploy-watchdog-selftest.py
 
 # Selbsttest der Deploy-SSH-Hilfe (Aufgabe 1360). Dieselbe Klasse wie die zwei

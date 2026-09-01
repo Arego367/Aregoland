@@ -79,6 +79,26 @@ _spec.loader.exec_module(melden)
 
 TITEL_STILLSTAND = "[Deploy-Failure] Stand von main ist nicht ausgeliefert"
 
+# ENTWARNUNG (Deckblatt 1546) — der Marker, an dem AL erkennt, dass der
+# Stillstand vorbei ist.
+#
+# AL legt das Deckblatt zu GENAU dieser Meldung mit zwei Sternen an statt mit
+# einem: solange nichts ausgeliefert wird, wartet jede fertige Arbeit, nicht
+# nur die an diesem Ticket. Ein Stern, der stehen bleibt, nachdem der Zustand
+# weg ist, entwertet die Stufe aber wieder — 1532 und 1538 lagen beide noch
+# oben, als ihre Deploys laengst wieder liefen. Der Rueckweg ist darum der
+# eigentliche Punkt, nicht das Hochstufen.
+#
+# WARUM DER WAECHTER DAS SAGT UND NICHT AL SELBST: AL kann den ausgelieferten
+# Stand nur zur HAELFTE messen — `checkAregolandAktuell()` in AL/server/api.ts
+# liest `build-commit.txt` der Oberflaeche und sonst nichts. Die Dateien im
+# laufenden Signaling-Container sieht es nicht, und genau die standen in
+# Fehler #101 mit im Rueckstand. Eine Entwarnung aus der halben Messung waere
+# geraten (A17); eine zweite, vollstaendige Fassung dieser Messung in AL liefe
+# frueher oder spaeter von dieser hier weg. Also sagt es der, der ohnehin
+# beides misst — die Entwarnung ist damit genauso stark wie der Alarm.
+MARKER_WIEDER_AUSGELIEFERT = "<!-- deploy-wieder-ausgeliefert -->"
+
 SIGNALING_PREFIX = "signaling-server/"
 PAGE_LIMIT = 50
 MAX_PAGES = 4  # 200 Commits ~ 11 Tage bei aktuellem Tempo (124 Commits/Woche)
@@ -482,6 +502,114 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
     return "\n".join(zeilen)
 
 
+# ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
+
+
+def messung_vollstaendig(frontend, signaling, spitzen_dateien):
+    """Wurde wirklich BEIDES gemessen — Oberflaeche und Container?
+
+    Leere Befunde heissen zweierlei: alles ausgeliefert — oder nichts gesehen.
+    Fuer die MELDUNG ist der Unterschied egal, dort ist Schweigen in beiden
+    Faellen richtig (wer nichts sieht, behauptet nichts). Fuer die ENTWARNUNG
+    ist er alles: sie ist selbst eine Behauptung, und sie nimmt einen Stern
+    zurueck, den ein Mensch sonst von Hand setzen muesste.
+
+    Konkret faellt hier die Lage durch, in der der App-Server zwar antwortet,
+    aber `unbekannt` liefert (messung_lesen macht daraus None statt einen
+    falschen Commit) oder in der die Container nicht befragbar waren. Ohne
+    diese Huerde waere die BLINDESTE Messung die, die am zuversichtlichsten
+    entwarnt.
+
+    `spitzen_dateien` gehoert dazu, weil signaling_pruefen ohne sie gar kein
+    Urteil faellt — die Container waeren dann ungeprueft.
+    """
+    if not frontend or any(commit is None for commit in frontend.values()):
+        return False
+    if not signaling or spitzen_dateien is None:
+        return False
+    for dateien in signaling.values():
+        if not dateien:
+            return False
+        if any(blob is None for blob in dateien.values()):
+            return False
+    return True
+
+
+def entwarnung_faellig(befunde, vollstaendig, issue_nummer, kommentare):
+    """Ist die Entwarnung jetzt zu schreiben? Vier Nein, jedes mit eigenem Grund.
+
+    * `befunde` nicht leer — es liegt noch etwas. Auch UNTER der Schwelle ist
+      das keine Entwarnung: die Schwelle sagt, ab wann ein Rueckstand eine
+      Meldung wert ist, nicht ab wann er weg ist.
+    * nicht vollstaendig gemessen — siehe messung_vollstaendig.
+    * kein offenes Ticket — dann gibt es nichts zurueckzunehmen. (Das ist
+      zugleich der Normalfall: an den allermeisten Tagen laeuft der Waechter
+      durch, ohne dass je ein Ticket offen war.)
+    * der Marker steht schon drin — einmal je Ticket. Der Waechter laeuft
+      zweimal die Stunde; ohne das waere die Entwarnung selbst die
+      Kommentar-Flut, gegen die REPORT_ONLY_NEW gebaut wurde.
+
+    `kommentare is None` heisst „konnte nicht nachsehen" und zaehlt wie
+    „schon drin": lieber eine Entwarnung 30 Minuten spaeter als eine zweite.
+    """
+    if befunde:
+        return False
+    if not vollstaendig:
+        return False
+    if issue_nummer is None:
+        return False
+    if kommentare is None:
+        return False
+    for k in kommentare:
+        if MARKER_WIEDER_AUSGELIEFERT in ((k or {}).get("body") or ""):
+            return False
+    return True
+
+
+def entwarnung_text(tip):
+    return "\n".join([
+        "**Es wird wieder ausgeliefert.** Der Stand von `main` (`%s`) liegt jetzt "
+        "auf dem App-Server — Oberfläche und Signaling, beides gemessen." % tip[:12],
+        "",
+        "Das Ticket bleibt **offen**: warum nichts durchkam, ist damit nicht "
+        "beantwortet, und geschlossen wird es weiterhin von Hand (Punkt 3 oben).",
+        "Zurückgenommen wird nur die Dringlichkeit — AL setzt das Deckblatt "
+        "von ★★ auf ★.",
+        "",
+        MARKER_WIEDER_AUSGELIEFERT,
+    ])
+
+
+def entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, befunde):
+    """Haengt die Entwarnung an ein offenes Stillstands-Ticket — hoechstens einmal.
+
+    Schlaegt irgendetwas davon fehl (Suche, Kommentar-Liste, POST), bleibt es
+    beim Stern. Das ist die richtige Richtung: eine verpasste Entwarnung kostet
+    einen Stern zu viel, eine falsche kostet den Sinn der Stufe.
+    """
+    nummer = melden.offenes_issue_finden(api, token, TITEL_STILLSTAND)
+    if nummer is None:
+        return False
+    kommentare = melden.read_json("%s/%s/comments" % (api, nummer), token)
+    if kommentare is not None and not isinstance(kommentare, list):
+        kommentare = None
+    vollstaendig = messung_vollstaendig(frontend, signaling, spitzen_dateien)
+    if not entwarnung_faellig(befunde, vollstaendig, nummer, kommentare):
+        if not vollstaendig:
+            print("[waechter] Entwarnung faellt aus: nicht beide Haelften gemessen.")
+        return False
+    status, _ = melden.request(
+        "POST", "%s/%s/comments" % (api, nummer), token,
+        {"body": entwarnung_text(tip)})
+    if status not in (200, 201):
+        print("[waechter] Entwarnung an #%s liess sich nicht schreiben (HTTP %s)."
+              % (nummer, status))
+        return False
+    print("[waechter] Entwarnung an #%s geschrieben — AL nimmt den zweiten Stern zurueck."
+          % nummer)
+    return True
+
+
 def main():
     mess_pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/geliefert.txt"
     ziel_pfad = sys.argv[2] if len(sys.argv) > 2 else "/tmp/issue.json"
@@ -526,6 +654,11 @@ def main():
         tip[:8], ", ".join("%s=%s" % (k, (v or "?")[:8]) for k, v in sorted(frontend.items()))))
     if not befunde:
         print("[waechter] Alles ausgeliefert (oder nur Uebersprungenes offen) — nichts zu melden.")
+        # Nichts zu MELDEN heisst nicht: nichts zu sagen. Steht noch ein
+        # Stillstands-Ticket offen, traegt sein Deckblatt in AL zwei Sterne —
+        # und die gehoeren jetzt zurueck (1546). Nur hier, nicht weiter unten
+        # bei „unter der Schwelle": dort liegt noch etwas.
+        entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, befunde)
         return 0
 
     grenze = schwelle_h * 3600

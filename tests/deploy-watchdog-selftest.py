@@ -467,6 +467,188 @@ if block_da:
     pruefe("Drossel UND anderer Fehler → keine Drossel-Behauptung",
            rc == 1 and diagnose is None)
 
+# ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
+#
+# Warum das geprueft wird: Die Entwarnung ist die einzige Stelle, an der der
+# Waechter etwas BEHAUPTET, statt zu schweigen — und an ihr haengt ein Stern,
+# den sonst ein Mensch von Hand zuruecknimmt. Sie laeuft im Betrieb fast nie
+# (vier Stillstands-Tickets in vier Wochen), man sieht ihr also nicht an, ob
+# sie noch richtig urteilt. Verrutscht eine Regel, faellt es auf zwei Arten
+# auf, beide leise: der Stern bleibt fuer immer oben, oder er faellt, waehrend
+# noch nichts ausgeliefert wird.
+#
+# Der gefaehrlichste Fall steht zuerst: leere Befunde heissen auch „nichts
+# gesehen". Eine blinde Messung waere sonst die zuversichtlichste Entwarnung.
+print()
+print("Entwarnung (nimmt den zweiten Stern zurueck):")
+
+voll_frontend = {"app": "a" * 40, "dev": "a" * 40}
+voll_signaling = {"aregoland-signaling": {"server.js": "b" * 40}}
+voll_spitze = {"server.js": "b" * 40}
+
+pruefe("beides gemessen → vollstaendig",
+       w.messung_vollstaendig(voll_frontend, voll_signaling, voll_spitze) is True)
+pruefe("ein Kanal 'unbekannt' → nicht vollstaendig",
+       w.messung_vollstaendig({"app": None, "dev": "a" * 40}, voll_signaling, voll_spitze) is False)
+pruefe("gar kein Kanal → nicht vollstaendig",
+       w.messung_vollstaendig({}, voll_signaling, voll_spitze) is False)
+pruefe("blinder Container → nicht vollstaendig",
+       w.messung_vollstaendig(voll_frontend, {"aregoland-signaling": None}, voll_spitze) is False)
+pruefe("eine Datei-Kennung unlesbar → nicht vollstaendig",
+       w.messung_vollstaendig(voll_frontend, {"aregoland-signaling": {"server.js": None}}, voll_spitze) is False)
+pruefe("Spitzen-Dateiliste fehlt → nicht vollstaendig (Container waeren ungeprueft)",
+       w.messung_vollstaendig(voll_frontend, voll_signaling, None) is False)
+
+pruefe("nichts offen, alles gemessen, Ticket da, kein Marker → Entwarnung",
+       w.entwarnung_faellig([], True, 7, []) is True)
+pruefe("noch ein Befund offen → keine Entwarnung",
+       w.entwarnung_faellig([{"art": "oberflaeche"}], True, 7, []) is False)
+pruefe("nicht vollstaendig gemessen → keine Entwarnung",
+       w.entwarnung_faellig([], False, 7, []) is False)
+pruefe("kein offenes Ticket → nichts zurueckzunehmen",
+       w.entwarnung_faellig([], True, None, []) is False)
+pruefe("Marker steht schon drin → hoechstens einmal je Ticket",
+       w.entwarnung_faellig([], True, 7, [{"body": "vorher\n" + w.MARKER_WIEDER_AUSGELIEFERT}]) is False)
+pruefe("Kommentar-Liste nicht lesbar → lieber spaeter als doppelt",
+       w.entwarnung_faellig([], True, 7, None) is False)
+pruefe("fremde Kommentare stoeren nicht",
+       w.entwarnung_faellig([], True, 7, [{"body": "ich schau mal"}, {}]) is True)
+pruefe("der Marker steht wirklich im Text, den der Waechter schreibt",
+       w.MARKER_WIEDER_AUSGELIEFERT in w.entwarnung_text("f" * 40))
+
+# Der Weg nach draussen, mit untergeschobener request()-Funktion — kein Netz.
+# Geprueft wird, dass die Entwarnung wirklich als KOMMENTAR am offenen Ticket
+# landet und nicht als neues Issue: ein zweites Ticket waere fuer AL eine
+# zweite Meldung und damit ein zweiter Stern statt keinem.
+melden = w.melden
+echtes_request = melden.request
+TITEL = w.TITEL_STILLSTAND
+
+
+def entwarnung_lauf(kommentar_antwort, befunde=(), spitzen_dateien=voll_spitze,
+                    signaling=voll_signaling, post_antwort=(201, '{"id": 9}')):
+    gerufen = []
+
+    def falsches_request(methode, url, token, payload=None):
+        gerufen.append((methode, url, payload))
+        if methode == "GET" and url.endswith("/comments"):
+            return kommentar_antwort
+        if methode == "GET":
+            return 200, '[{"number": 7, "title": "%s"}]' % TITEL
+        return post_antwort
+
+    melden.request = falsches_request
+    try:
+        ok = w.entwarnung_melden(
+            "https://example.invalid/api/v1/repos/a/b/issues", "test", "f" * 40,
+            voll_frontend, signaling, spitzen_dateien, list(befunde))
+    finally:
+        melden.request = echtes_request
+    return ok, gerufen
+
+
+ok, gerufen = entwarnung_lauf((200, "[]"))
+posts = [(u, p) for m, u, p in gerufen if m == "POST"]
+pruefe("Entwarnung geht als Kommentar ans offene Ticket, nicht als neues Issue",
+       ok is True and len(posts) == 1
+       and posts[0][0] == "https://example.invalid/api/v1/repos/a/b/issues/7/comments")
+pruefe("und traegt den Marker im Text",
+       posts and w.MARKER_WIEDER_AUSGELIEFERT in (posts[0][1] or {}).get("body", ""))
+
+ok, gerufen = entwarnung_lauf((200, '[{"body": "%s"}]' % w.MARKER_WIEDER_AUSGELIEFERT))
+pruefe("zweiter Lauf am selben Ticket schreibt nichts mehr",
+       ok is False and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+ok, gerufen = entwarnung_lauf((500, None))
+pruefe("Kommentar-Liste nicht abrufbar → kein Schreib-Ruf",
+       ok is False and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+ok, gerufen = entwarnung_lauf((200, "[]"), befunde=[{"art": "signaling"}])
+pruefe("Rueckstand noch da → kein Schreib-Ruf",
+       ok is False and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+ok, gerufen = entwarnung_lauf((200, "[]"), spitzen_dateien=None)
+pruefe("Container ungeprueft (keine Spitzen-Dateiliste) → kein Schreib-Ruf",
+       ok is False and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+ok, gerufen = entwarnung_lauf((200, "[]"), signaling={"aregoland-signaling": None})
+pruefe("blinder Container → kein Schreib-Ruf",
+       ok is False and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+# Ein Kommentar, der nicht angekommen ist, darf nicht als geschrieben gelten:
+# sonst stuende „Entwarnung geschrieben" im Lauf-Protokoll, waehrend am Ticket
+# nichts steht — und wer spaeter sucht, warum der zweite Stern oben blieb,
+# faengt an der einzigen Stelle an, die ihn belogen hat.
+ok, gerufen = entwarnung_lauf((200, "[]"), post_antwort=(500, None))
+pruefe("abgelehnter POST gilt NICHT als geschrieben", ok is False)
+
+# Und der Griff, ohne den alles darueber Deko waere: RUFT main() die Entwarnung
+# ueberhaupt? Sie sitzt im Zweig „nichts zu melden", also genau dort, wo der
+# Waechter an fast jedem Tag durchlaeuft und nie jemand hinsieht. Faellt der
+# Aufruf weg, bleibt jede Pruefung oben gruen und der Rueckweg ist trotzdem tot.
+#
+# Gefahren wird darum main() selbst, mit einer untergeschobenen request()-
+# Funktion — alle Netz-Wege des Waechters laufen ueber sie.
+SPITZE = "1" * 40
+BLOB = "9" * 40
+
+
+def main_lauf(geliefert_sha, offenes_ticket=True):
+    gerufen = []
+
+    def falsches_request(methode, url, token, payload=None):
+        gerufen.append((methode, url, payload))
+        if methode == "POST":
+            return 201, '{"id": 9}'
+        if "/branches/" in url:
+            return 200, '{"commit": {"id": "%s"}}' % SPITZE
+        if "/commits?" in url:
+            return 200, ('[{"sha": "%s", "created": "%s", "files": '
+                         '[{"filename": "src/app/App.tsx"}, '
+                         '{"filename": "signaling-server/server.js"}]}]'
+                         % (SPITZE, w.jetzt().isoformat()))
+        if "/contents/signaling-server" in url:
+            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
+        if url.endswith("/comments"):
+            return 200, "[]"
+        if "/actions/runs" in url:
+            return 200, '{"workflow_runs": []}'
+        if "/issues?" in url:
+            if not offenes_ticket:
+                return 200, "[]"
+            return 200, '[{"number": 7, "title": "%s"}]' % TITEL
+        return 200, "[]"
+
+    pfad = messung(
+        "frontend app %s\nfrontend dev %s\n"
+        "signaling aregoland-signaling server.js %s\n" % (geliefert_sha, geliefert_sha, BLOB))
+    melden.request = falsches_request
+    ziel = messung("")
+    os.environ["REPO_API"] = "https://example.invalid/api/v1/repos/a/b/issues"
+    os.environ["FORGEJO_TOKEN"] = "test"
+    alte_argv = sys.argv
+    try:
+        sys.argv = ["deploy-watchdog.py", pfad, ziel]
+        rc = w.main()
+    finally:
+        melden.request = echtes_request
+        sys.argv = alte_argv
+    return rc, gerufen
+
+
+rc, gerufen = main_lauf(SPITZE)
+posts = [u for m, u, _ in gerufen if m == "POST"]
+pruefe("main() schreibt die Entwarnung, wenn alles ausgeliefert ist",
+       rc == 0 and posts == ["https://example.invalid/api/v1/repos/a/b/issues/7/comments"])
+
+rc, gerufen = main_lauf(SPITZE, offenes_ticket=False)
+pruefe("kein offenes Ticket → main() schreibt nichts",
+       rc == 0 and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+rc, gerufen = main_lauf("7" * 40)
+pruefe("Rueckstand unter der Schwelle → main() entwarnt NICHT (nur weil er\n       schweigt, ist nichts wieder da)",
+       rc == 0 and [m for m, _, _ in gerufen if m == "POST"] == [])
+
 print()
 if FEHLER:
     print("Deploy-Waechter-Selbsttest ROT — %d Regel(n) verletzt:" % len(FEHLER))
