@@ -60,7 +60,7 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
-import { renewSite, fetchSiteBlocks, type SiteBlockPayload } from "@/app/lib/space-site-publish";
+import { renewSite, fetchSiteBlocks, type SiteBlockPayload, type HausAdresse } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -1250,6 +1250,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // angefasst hat, steht GENAU DAS auf der Seite — das Bearbeiten-Blatt fuellt
   // seine Felder damit vor.
   const [siteImpressum, setSiteImpressum] = useState<SiteBlockPayload | undefined>(undefined);
+  // 1545: Die Adressen des Hauses — ALLE, nicht die eine aus dem Antrag. Sie
+  // kommen vom Server ([[6.111]]); zusammenbauen lassen sie sich hier nicht,
+  // weil unser eigenes Haus auf der blanken Wurzel liegt und gar kein Kürzel
+  // zu zeigen hat (Aras, 1435m: „ja ich will es weg. Ich sehe es in der App
+  // aber drin!").
+  const [siteAdressen, setSiteAdressen] = useState<HausAdresse[]>([]);
   // 1421l: die angeschriebene Laufzeit der Seite und ob sie gerade ruht.
   const [siteLaufzeit, setSiteLaufzeit] = useState<{ laeuftBis: string | null; ruht: boolean }>({ laeuftBis: null, ruht: false });
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
@@ -2134,6 +2140,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           stand[id] = { enabled: eintrag.enabled, payload: eintrag.payload as Record<string, unknown> };
         }
         setSiteImpressum(eigen.impressumSnapshot);
+        setSiteAdressen(eigen.adressen);
       }
       // Ohne die zweite Tür (kein Netz, älterer Server) bleibt der öffentlich
       // sichtbare Stand stehen: weniger Wissen, aber nie ein falsches (**P16**).
@@ -13336,6 +13343,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <WebsiteSection
                       spaceId={selectedSpace.id}
                       slug={urlRequest?.slug_wish ?? ""}
+                      adressen={siteAdressen}
                       bausteine={siteBlocks}
                       impressumSchnappschuss={siteImpressum}
                       laeuftBis={urlRequest?.laeuft_bis ?? null}

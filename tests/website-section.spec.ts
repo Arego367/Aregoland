@@ -510,3 +510,78 @@ test.describe('Webseite-Sektion — der Ausgang (1421m)', () => {
     await expect(page.locator(HOST).getByRole('button', { name: 'Seite zurückholen' })).toBeVisible();
   });
 });
+
+/**
+ * Die Adressen des Hauses (Deckblatt 1545, Card 6.111).
+ *
+ * Bis dahin baute die Sektion an zwei Stellen fest `aregoland.eu/{slug}`
+ * zusammen. Für unser eigenes Haus war das schlicht falsch — es liegt auf der
+ * blanken Wurzel und hat gar kein Kürzel zu zeigen; genau daran hat Aras das
+ * Kürzel gesehen, das ein Besucher nie zu Gesicht bekommen soll (1435m: „ja ich
+ * will es weg. Ich sehe es in der App aber drin!").
+ *
+ * Gemessen wird der DOM, weil der Fehler dort sichtbar wird und sonst nirgends:
+ * der Server kann die richtigen Adressen liefern und die Sektion trotzdem ihre
+ * eigene hinschreiben.
+ */
+test.describe('Webseite-Sektion — die Adressen des Hauses (1545)', () => {
+  async function mitAdressen(page: Page, adressen: unknown[]) {
+    await page.goto('/');
+    await page.evaluate(async (a) => {
+      const m = await import('/tests/website-section.mount.ts');
+      await m.mount('teils', a as never);
+    }, adressen);
+    return page.locator('#website-section-test-host');
+  }
+
+  test('unser eigenes Haus zeigt die drei blanken Domains — und kein Kürzel', async ({ page }) => {
+    const host = await mitAdressen(page, [
+      { slug: 'aregoland.de', art: 'domain' },
+      { slug: 'aregoland.eu', art: 'domain' },
+      { slug: 'aregoland.com', art: 'domain' },
+    ]);
+    const text = await host.innerText();
+    expect(text).toContain('aregoland.de');
+    expect(text).toContain('aregoland.eu');
+    expect(text).toContain('aregoland.com');
+    // Der Kern: das Kürzel aus dem Antrag steht NICHT mehr da. Vor 1545 stand
+    // hier „aregoland.eu/tischlerei-vogt", obwohl das Haus auf der Wurzel liegt.
+    expect(text).not.toContain('aregoland.eu/tischlerei-vogt');
+  });
+
+  test('ein normales Haus zeigt seine automatische Adresse neben dem Kürzel', async ({ page }) => {
+    const host = await mitAdressen(page, [
+      { slug: 'tischlerei-vogt', art: 'kuerzel' },
+      { slug: 'al-h-1001d', art: 'al_h_id' },
+    ]);
+    const text = await host.innerText();
+    expect(text).toContain('aregoland.eu/tischlerei-vogt');
+    expect(text).toContain('aregoland.eu/al-h-1001d');
+  });
+
+  test('ohne Auskunft vom Server faellt es auf das Kuerzel zurueck, statt leer zu bleiben', async ({ page }) => {
+    // Kein Netz, älterer Server: weniger wissen, aber nie eine leere Zeile
+    // stehen lassen, wo eine Adresse hingehört (**P16**).
+    await page.goto('/');
+    await page.evaluate(async () => {
+      const m = await import('/tests/website-section.mount.ts');
+      await m.mount('teils');
+    });
+    const text = await page.locator('#website-section-test-host').innerText();
+    expect(text).toContain('aregoland.eu/tischlerei-vogt');
+  });
+
+  test('das Abgeben nennt ALLE Adressen, nicht eine', async ({ page }) => {
+    const host = await mitAdressen(page, [
+      { slug: 'tischlerei-vogt', art: 'kuerzel' },
+      { slug: 'al-h-1001d', art: 'al_h_id' },
+    ]);
+    await host.getByRole('button', { name: 'Abgeben' }).click();
+    // Der Dialog hängt am Body, nicht in der Sektion — und trägt `alertdialog`,
+    // nicht `dialog` (so machen es die Fälle darüber auch).
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('aregoland.eu/tischlerei-vogt');
+    // Der Kern: wer zwei Adressen hat, verliert beide — und muss beide lesen.
+    await expect(dialog).toContainText('aregoland.eu/al-h-1001d');
+  });
+});

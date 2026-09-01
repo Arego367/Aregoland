@@ -33,6 +33,7 @@ import InlineError from "../InlineError";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
+import { adresseText, type HausAdresse } from "@/app/lib/space-site-publish";
 import ActionRow from "../ActionRow";
 import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
@@ -108,6 +109,18 @@ const ANHAENGE: BausteinDef[] = [
 export interface WebsiteSectionProps {
   spaceId: string;
   slug: string;
+  /**
+   * ALLE Adressen des Hauses (1545, [[6.111]]) — vom Server, nicht hier
+   * zusammengebaut. Bis dahin stand an zwei Stellen fest `aregoland.eu/{slug}`,
+   * und für unser eigenes Haus war das schlicht falsch: es liegt auf der blanken
+   * Wurzel und hat gar kein Kürzel zu zeigen (Aras, 1435m: „ja ich will es weg.
+   * Ich sehe es in der App aber drin!").
+   *
+   * Leer heißt: der Server hat noch nichts gesagt (kein Netz, älterer Stand).
+   * Dann fällt die Anzeige auf `slug` zurück — weniger wissen, aber nie etwas
+   * Falsches behaupten (**P16**).
+   */
+  adressen?: HausAdresse[];
   /** Was gerade an ist — kommt aus /public-space/<slug> bzw. dem lokalen Stand. */
   bausteine: Partial<Record<string, { enabled: boolean; payload: SiteBlockPayload }>>;
   /**
@@ -126,8 +139,15 @@ export interface WebsiteSectionProps {
 }
 
 export default function WebsiteSection({
-  spaceId, slug, bausteine, onGeaendert, laeuftBis, ruht = false, impressumSchnappschuss,
+  spaceId, slug, adressen, bausteine, onGeaendert, laeuftBis, ruht = false, impressumSchnappschuss,
 }: WebsiteSectionProps) {
+  /**
+   * Was oben im Kopf steht. Kennt der Server die Adressen, gelten seine —
+   * sonst der alte Weg aus dem Antrag, damit hier nie eine leere Zeile steht.
+   */
+  const zeigeAdressen: HausAdresse[] = (adressen && adressen.length > 0)
+    ? adressen
+    : (slug ? [{ slug, art: "kuerzel" as const }] : []);
   const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean; payload?: SiteBlockPayload } | null>(null);
   /** Das offene Bearbeiten-Blatt (1435). `wollteEinschalten`: es kam aus dem Schalter. */
   const [blatt, setBlatt] = useState<{ def: BausteinDef; wollteEinschalten: boolean } | null>(null);
@@ -267,7 +287,15 @@ export default function WebsiteSection({
       <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-center gap-3">
         <Globe size={18} className="text-accent shrink-0" aria-hidden="true" />
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-accent break-all">aregoland.eu/{slug}</p>
+          {/* Alle Adressen untereinander — jede zeigt das Haus direkt, keine
+              leitet auf eine andere um (Aras: „keine Weiterleitung, gar nicht").
+              Die automatische AL-H-ID-Adresse steht zuletzt: sie ist die, die
+              immer da ist, nicht die, die man herzeigt. */}
+          {zeigeAdressen.map((a) => (
+            <p key={a.slug} className="text-sm font-semibold text-accent break-all">
+              {adresseText(a)}
+            </p>
+          ))}
           <p className="text-[11px] text-fg-muted">
             {anzahlAn === 0
               ? "Noch kein Baustein an — die Seite zeigt nur dein Impressum."
@@ -404,11 +432,23 @@ export default function WebsiteSection({
         }}
       >
         <div className="mb-5 p-3 bg-surface-2 rounded-xl text-[13px] leading-relaxed text-fg-muted">
+          {/* 1545: Ein Haus hat mehrere Adressen, und das Abgeben nimmt ALLE mit —
+              sie sind ein Auftritt, nicht mehrere. Hier stand vorher genau eine,
+              fest zusammengebaut; wer zwei hatte, las eine Zusage über die eine
+              und verlor beide. */}
           <p>
-            <span className="font-mono text-fg">aregoland.eu/{slug}</span> bleibt danach
+            {zeigeAdressen.length === 1 ? "Diese Adresse geht offline:" : "Diese Adressen gehen offline:"}
+          </p>
+          <ul className="mt-1 mb-2 space-y-0.5">
+            {zeigeAdressen.map((a) => (
+              <li key={a.slug} className="font-mono text-fg break-all">{adresseText(a)}</li>
+            ))}
+          </ul>
+          <p>
+            {zeigeAdressen.length === 1 ? "Sie bleibt" : "Sie bleiben"} danach
             <b className="text-fg"> ein halbes Jahr für dich reserviert</b>. In dieser Zeit kann sie
             niemand anders bekommen, und du holst sie mit einem Druck zurück — ohne neuen Antrag.
-            Erst danach ist sie frei.
+            Erst danach {zeigeAdressen.length === 1 ? "ist sie" : "sind sie"} frei.
           </p>
           <p className="mt-2">
             Dein Text bleibt so lange liegen. Was Suchmaschinen oder Leser schon kopiert haben,

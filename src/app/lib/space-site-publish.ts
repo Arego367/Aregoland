@@ -232,9 +232,32 @@ export interface SiteBlockStand {
  * Aufrufer bleibt dann beim öffentlich sichtbaren Stand — weniger Wissen, aber
  * nie ein falsches (**P16**).
  */
+/**
+ * Eine Adresse, unter der ein Haus im Netz steht (Deckblatt 1545, [[6.111]]).
+ *
+ * Drei Sorten, und der Unterschied ist nicht Kosmetik: `al_h_id` bekommt jedes
+ * Haus automatisch und kann sie nicht abwählen, `kuerzel` ist beantragt und
+ * freigegeben, `domain` ist eine blanke Adresse.
+ */
+export interface HausAdresse {
+  /** Das Kürzel unter `aregoland.eu/` — oder bei `domain` die Adresse selbst. */
+  slug: string;
+  art: "al_h_id" | "kuerzel" | "domain";
+  ruhtSeit?: string | null;
+}
+
+/** Wie die Adresse einem Menschen hingeschrieben wird. */
+export function adresseText(a: HausAdresse): string {
+  return a.art === "domain" ? a.slug : `aregoland.eu/${a.slug}`;
+}
+
 export async function fetchSiteBlocks(
   spaceId: string,
-): Promise<{ blocks: Record<string, SiteBlockStand>; impressumSnapshot: SiteBlockPayload } | null> {
+): Promise<{
+  blocks: Record<string, SiteBlockStand>;
+  impressumSnapshot: SiteBlockPayload;
+  adressen: HausAdresse[];
+} | null> {
   const identity = loadIdentity();
   if (!identity) return null;
   const base = signalingBaseUrl();
@@ -265,6 +288,7 @@ export async function fetchSiteBlocks(
       ok?: boolean;
       blocks?: Record<string, { enabled?: boolean; payload?: SiteBlockPayload; updated_at?: string }>;
       impressum_snapshot?: SiteBlockPayload;
+      addresses?: { slug?: string; art?: string; ruht_seit?: string | null }[];
     } | null;
     if (!json?.ok || !json.blocks) return null;
 
@@ -276,7 +300,19 @@ export async function fetchSiteBlocks(
         updatedAt: eintrag?.updated_at,
       };
     }
-    return { blocks, impressumSnapshot: json.impressum_snapshot ?? {} };
+    // Eine Adresse ohne Kürzel ist keine — und eine unbekannte Sorte wird nicht
+    // geraten, sondern weggelassen: lieber eine Adresse zu wenig anzeigen als
+    // eine falsche. Ein Haus ohne Auftritt hat hier schlicht eine leere Liste.
+    const adressen: HausAdresse[] = (json.addresses ?? [])
+      .filter((a): a is { slug: string; art: string; ruht_seit?: string | null } =>
+        typeof a?.slug === "string" && a.slug.length > 0
+        && (a.art === "al_h_id" || a.art === "kuerzel" || a.art === "domain"))
+      .map((a) => ({
+        slug: a.slug,
+        art: a.art as HausAdresse["art"],
+        ruhtSeit: a.ruht_seit ?? null,
+      }));
+    return { blocks, impressumSnapshot: json.impressum_snapshot ?? {}, adressen };
   } catch {
     return null;
   }

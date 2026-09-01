@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import WebsiteSection from '@/app/components/spaces/WebsiteSection';
-import type { SiteBlockPayload } from '@/app/lib/space-site-publish';
+import type { SiteBlockPayload, HausAdresse } from '@/app/lib/space-site-publish';
 
 export const HOST_ID = 'website-section-test-host';
 
@@ -129,12 +129,17 @@ function standAusGesendet(start: Stand): Stand {
 let nachladenFn: (() => void) | null = null;
 export function nachladen(): void { nachladenFn?.(); }
 
-function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | null; ruht: boolean }) {
+function Huelle({ start, laeuftBis, ruht, adressen }: {
+  start: Stand; laeuftBis: string | null; ruht: boolean; adressen?: HausAdresse[];
+}) {
   const [stand, setStand] = useState<Stand>(start);
   nachladenFn = () => setStand(standAusGesendet(start));
   return React.createElement(WebsiteSection, {
     spaceId: SPACE_ID,
     slug: 'tischlerei-vogt',
+    // 1545: Was der Server über die Adressen des Hauses sagt. Nicht gesetzt =
+    // der Server hat nichts gesagt; dann muss die Sektion auf `slug` zurückfallen.
+    adressen,
     bausteine: stand,
     // Der Schnappschuss aus dem Adress-Antrag — er füllt das Impressum-Blatt
     // vor, solange der Gründer es nie angefasst hat.
@@ -152,7 +157,10 @@ function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | 
  * damit der Spec das gerenderte Datum gegen den echten Wert prüfen kann, statt
  * eines mitzuraten.
  */
-export async function mount(zustand: Zustand = 'leer'): Promise<{ laeuftBis: string | null }> {
+export async function mount(
+  zustand: Zustand = 'leer',
+  adressen?: HausAdresse[],
+): Promise<{ laeuftBis: string | null }> {
   gesendet.length = 0;
   await legeKontoAn();
 
@@ -195,6 +203,7 @@ export async function mount(zustand: Zustand = 'leer'): Promise<{ laeuftBis: str
       start: zustand === 'teils' ? TEILS : LEER,
       laeuftBis,
       ruht: zustand === 'ruht',
+      adressen,
     }),
   );
   await new Promise((r) => setTimeout(r, 250));
