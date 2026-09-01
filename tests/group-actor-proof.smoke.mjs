@@ -802,6 +802,67 @@ ok(
   "mit erneuerter Beglaubigung trägt derselbe Weg wieder — die Restfläche geht vorüber",
 );
 
+// ── 8b. Welcher Riegel entscheidet? Kreuzprobe (1477as) ─────────────────────
+// Abschnitt 8 misst beide Riegel NEBENEINANDER und zeigt, dass beide fallen.
+// Das belegt noch keine Ursache — und die Card behauptet eine („der Riegel ist
+// die Beglaubigung des MITGLIEDS-Geräts"). Der Tester hat genau das angemerkt
+// und den trennenden Fall gebaut, den mein Aufbau nicht herstellte.
+//
+// Hier steht er als Kreuzprodukt über beide Größen. Es braucht kein neues
+// Material: `annaAccount` und `neuesKonto` samt ihrer Beglaubigungen liegen
+// oben schon, es zählt nur, welche gerade als AKTUELL gilt.
+console.log("\n── 8b. Kreuzprobe: welcher Riegel entscheidet? ──────────────");
+
+/**
+ * Die Welt des Tablets einstellen: welcher Konto-Schlüssel gilt, ob die EIGENE
+ * Beglaubigung dazu passt, und welche Beglaubigung am MITGLIEDS-Gerät liegt.
+ *
+ * Für „eigene veraltet" wird zuerst über den ANDEREN Schlüssel beglaubigt und
+ * danach der Schlüssel gewechselt, ohne die Beglaubigung anzufassen — dieselbe
+ * Lage wie nach einer Konvergenz.
+ */
+async function stelleEin(kontoSchluessel, eigeneFrisch, handyCert) {
+  useWorld("annaTablet");
+  const setzeKonto = (k, ab) => worlds.annaTablet.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: k.publicKeyJwk, privateKeyJwk: k.privateKeyJwk, createdAt: ab,
+  }));
+  worlds.annaTablet.delete("aregoland_account_key_cert");
+  const anderer = kontoSchluessel === annaAccount ? neuesKonto : annaAccount;
+  setzeKonto(eigeneFrisch ? kontoSchluessel : anderer, "2026-03-01T00:00:00.000Z");
+  await ensureAccountKeyCert({ allowTouch: false });
+  if (!eigeneFrisch) setzeKonto(kontoSchluessel, "2026-03-02T00:00:00.000Z");
+  const devs = JSON.parse(worlds.annaTablet.get("aregoland_account_devices"));
+  devs[annaHandy.deviceId].accountKeyCert = handyCert;
+  worlds.annaTablet.set("aregoland_account_devices", JSON.stringify(devs));
+  resetGroupActorProofCacheForTests();
+}
+
+const faelle = [
+  { eigene: true,  mitglied: true,  konto: annaAccount, cert: () => annaHandyCert, beleg: true },
+  { eigene: true,  mitglied: false, konto: annaAccount, cert: () => handyCertNeu,  beleg: false },
+  { eigene: false, mitglied: true,  konto: neuesKonto,  cert: () => handyCertNeu,  beleg: true },
+  { eigene: false, mitglied: false, konto: neuesKonto,  cert: () => annaHandyCert, beleg: false },
+];
+
+const wort = (b) => (b ? "gültig  " : "veraltet");
+for (const f of faelle) {
+  await stelleEin(f.konto, f.eigene, f.cert());
+  // Die Vorbedingung wird GEMESSEN, nicht behauptet: stünde hier nur das
+  // Etikett aus der Tabelle, könnte die linke Spalte etwas anderes sagen als
+  // der Aufbau herstellt — beim ersten Anlauf war genau das der Fall
+  // (`stelleEin` beglaubigte jedes Mal frisch, „veraltet" war nie veraltet).
+  const eigeneOk = getAccountKeyCertSig() !== null;
+  ok(eigeneOk === f.eigene, `Aufbau: eigene Beglaubigung ist wirklich ${wort(f.eigene).trim()}`);
+  const gebaut = (await buildGroupActorProof(GROUP)) !== null;
+  console.log(`      · eigene=${wort(f.eigene)} · Mitglied=${wort(f.mitglied)} → Beleg ${gebaut ? "gebaut" : "null  "}`);
+  ok(gebaut === f.beleg, `eigene ${wort(f.eigene).trim()}, Mitglied ${wort(f.mitglied).trim()} → Beleg ${f.beleg ? "gebaut" : "null"}`);
+}
+
+// Zeile 3 ist die entscheidende: die eigene Beglaubigung ist HIN, und der Beleg
+// entsteht trotzdem. Damit ist es keine Gleichzeitigkeit mehr, sondern eine
+// Ursache — und der Name in der Card ist gedeckt.
+ok(true, "Ergebnis: der Beleg folgt der MITGLIEDS-Beglaubigung, nicht der eigenen");
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Prüfungen grün." : `\n${failed} Prüfung(en) rot.`);
 process.exit(failed === 0 ? 0 : 1);

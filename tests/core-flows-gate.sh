@@ -3537,18 +3537,24 @@ SMOKE_TESTS=(
   # Konto-Schluessel-Konvergenz nicht mehr (buildGroupActorProof prueft sie vor
   # dem Ausstellen gegen den NEUEN Schluessel). Das trifft ausgerechnet das
   # Verknuepfen eines Zweitgeraets — genau den Vorgang, fuer den der Beleg da
-  # ist; es geht vorueber, sobald das MITGLIEDS-Geraet neu beglaubigt. Gemessen
-  # ist dort auch, WELCHER Riegel faellt: die eigene Beglaubigung
-  # (getAccountKeyCertSig) faellt ebenfalls weg, gefragt wird aber die des
-  # Mitglieds-Geraets — ohne die Messung stuende in der Card ein geratener Name.
+  # ist; es geht vorueber, sobald das MITGLIEDS-Geraet neu beglaubigt.
+  #
+  # Abschnitt 8b beantwortet, WELCHER der beiden Riegel das tut — 8 allein zeigt
+  # nur, dass beide zugleich fallen, und die Card behauptet eine Ursache. Die
+  # Kreuzprobe (1477as) faehrt beide Groessen: eigene Beglaubigung veraltet,
+  # Mitglieds-Beglaubigung gueltig -> der Beleg entsteht TROTZDEM. Damit ist
+  # getAccountKeyCertSig ausgeschlossen. Jede Zeile misst ihre Vorbedingung
+  # SELBST — beim ersten Anlauf beglaubigte der Aufbau jedes Mal frisch,
+  # „veraltet" war nie veraltet, und die Tabelle haette etwas anderes behauptet
+  # als sie herstellt. Wer die Kreuzprobe kuerzt, nimmt der Card ihre Ursache.
   #
   # Gegenproben vor dem Eintragen, jede einzeln gemessen und jede zuerst als im
   # Baum stehend belegt: Beleg wird nicht aufgenommen (der Zustand vor 1477)
   # -> 3 rot; Pruefung immer wahr -> 5; Handelnder aus dem Paket statt von der
   # Leitung -> 1; Gruppen-Schranke weg -> 1; Sendeweg 'poll_post' ohne Stempel
   # -> 2; Eintragen wirkungslos -> 9; belegte Zugehoerigkeit nicht im
-  # Personen-Index vereinigt -> 8; Vorab-Pruefung im Beleg-Bau ausgehaengt -> 1
-  # (Abschnitt 8). Zum Schnitt: isSenderAccountProven nimmt den
+  # Personen-Index vereinigt -> 8; Vorab-Pruefung im Beleg-Bau ausgehaengt -> 3
+  # (Abschnitte 8/8b). Zum Schnitt: isSenderAccountProven nimmt den
   # vollen Index -> 4; Kontakt-Listen auch im Beweis-Modus drin -> 5; ein
   # Gruppen-Modul faellt auf die behauptbare Fassung zurueck -> 2; belegte
   # Zugehoerigkeit nicht vereinigt -> 9. Zur group_announce-Zeile: zurueck auf
