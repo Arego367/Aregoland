@@ -114,8 +114,22 @@ export function purgeGroupContentLocal(groupId: string): void {
  * daran scheitern, dass der Versand stolpert. Der Versand läuft nach dem
  * Festhalten der Empfänger nebenher weiter und parkt sein `left` erst danach in
  * der Outbox — also NACH `leaveGroup`, das die wartenden Ereignisse dieser
- * Gruppe räumt. Wer hier auf den Rückruf wartet, dreht diese Reihenfolge um und
- * löscht das eben geparkte `left` wieder weg.
+ * Gruppe räumt. Läuft die Räumung erst, wenn der Versand durch ist, dreht sich
+ * genau diese Reihenfolge um: das `left` liegt dann schon in der Outbox, wenn
+ * `leaveGroup` sie leerräumt, und ist wieder weg.
+ *
+ * **Ein `await` an dieser Stelle bewirkt heute aber NICHTS — es fühlt sich nur
+ * so an.** Der Rückruf ist `() => void`, und beide Einstiege reichen ihn als
+ * `void sendGroupEventToMembers(…)` herein; er gibt gar kein Versprechen zurück.
+ * `await announceLeft?.()` wartet also einen Mikrotask auf `undefined`, und das
+ * `left` überlebt (gemessen vom Tester, der genau diesen Mutanten zuerst
+ * versuchte und einen Blindgänger bekam). Wer den Absatz oben „befolgt" und hier
+ * ein `await` setzt, ändert nichts und glaubt, er hätte etwas gedreht.
+ *
+ * Gefährlich wird es erst, wenn jemand die **Bauform** ändert: den Rückruf ein
+ * Versprechen zurückgeben lässt, oder die Räumung hinter einen Zeitgeber legt.
+ * Genau so steht der Fall im Prüflauf (`group-leave-fanout-ui.spec.ts`,
+ * GEGENPROBE B) — die Semantik nachgestellt, nicht das `await`.
  */
 export function removeGroupForMe(groupId: string, announceLeft?: () => void): void {
   if (!groupId) return;

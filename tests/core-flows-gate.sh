@@ -4808,6 +4808,76 @@ PLAYWRIGHT_TESTS=(
   # denselben sechs Prozessen: erste Fassung 6 von 60 rot, nach dem
   # Blatt-Anker 3 von 60, nach `ruhigerKasten` 2 von 60, danach keiner mehr.
   tests/group-remove-kreis.spec.ts
+  # DER AUSTRITT VERLAESST DAS GERAET — KLICKPFAD (11.26, Deckblatt 1484) — die
+  #       Ergaenzung zum Node-Lauf `group-leave-fanout.smoke.mjs` in Phase 1.
+  #       Der kann eines nicht: die Huelle in `App.tsx` ausfuehren. Dort wird der
+  #       Absender herausgesucht und der Fanout gerufen, und weil sie bewusst
+  #       nicht `async` ist, haelt sie die Kette synchron bis in die Lese-Zeile.
+  #       Im Node-Lauf haengt das nur an einem Quelltext-Anker — hier laeuft es
+  #       wirklich, ueber BEIDE Einstiege (Kreis-Blatt und Gruppen-Profil), mit
+  #       echter Identitaet, echter Krypto und echter Outbox.
+  #
+  #       Hinter der Test-Adresse steht nur Vite, der Versand erreicht also
+  #       niemanden -> jedes Ereignis MUSS in der Outbox landen. Das ist der
+  #       Beweis, dass es das Geraet verlassen wollte. Mitgemessen wird die
+  #       Gegenrichtung im selben Speicher: das aeltere Wartende DIESER Gruppe
+  #       ist weg (541a wirkt weiter), das einer ANDEREN Gruppe im selben Room
+  #       steht noch da. Dazu der Rauswurf (der gerade Entfernte hat sein Paket)
+  #       und eine gebundene Gruppe mit echtem Gruender-Nachweis.
+  #
+  #       DIE GEGENPROBEN LAUFEN MIT, statt einmal von Hand gemacht worden zu
+  #       sein: drei Tests schreiben das Modul auf dem Weg zum Browser um und
+  #       behaupten den KAPUTTEN Ausgang. Jede Ersetzung muss treffen, sonst
+  #       wirft der Helfer — ein Mutant, der nicht greift, meldete sonst „alles
+  #       gruen" und waere bloss ein Tippfehler. Damit haelt der Lauf dauerhaft,
+  #       dass die Messung wirklich an der Outbox haengt und dass der verworfene
+  #       Entwurf (die Raeumung wartet auf den Versand) das `left` frisst.
+  #
+  #       Verlaesslichkeit gemessen, nicht geschaetzt — und die Bedingung zaehlt
+  #       hier mehr als die Zahl:
+  #         * unbelastet, 0 Retries: 8 von 8 gruen, langsamster 111655 ms.
+  #         * wie das Gate laeuft (CI=1, 2 Worker, 2 Retries) UNTER LAST
+  #           (8 Rechen-Schleifen auf 8 Kernen, load average 8 bis 12):
+  #           6 von 6 gruen, langsamster 129158 ms.
+  #         * streng, 2 Worker OHNE Retries, unter derselben Last: 4 von 4 gruen.
+  #       DIE GRENZE, damit sie niemand neu entdecken muss: mit 4 Workern unter
+  #       derselben Last fiel er 5 von 5 Mal, immer am ERSTEN und schwersten Test
+  #       — er reisst dann die 30-s-Grenze je Test (`playwright.config.ts`).
+  #       Mit `--workers=1` unter derselben Last laeuft die ganze Datei gruen.
+  #       Es ist also keine Verschraenkung und kein Wettlauf, sondern schlichte
+  #       Ueberzeichnung der Maschine. Wer die Worker-Zahl des Gates hochsetzt,
+  #       faengt hier an zu suchen.
+  #       Gegen kaputte Staende (Reparatur von 1484 zurueckgedreht, danach wieder
+  #       hergestellt): 4 von 7 rot — genau die vier echten Klickpfade; die drei
+  #       Gegenproben bleiben dabei richtigerweise gruen, sie behaupten ja den
+  #       kaputten Ausgang.
+  tests/group-leave-fanout-ui.spec.ts
+  # DER AUSTRITT AUF DER ECHTEN LEITUNG (11.26, Deckblatt 1484) — die dritte und
+  #       letzte Ebene: zwei echte Browser-Kontexte (= zwei Geraete) ueber einen
+  #       ECHTEN Signaling-Server und echtes WebRTC. Die beiden Laeufe darueber
+  #       messen bis zur Outbox; hier steht die Frage dahinter — kommt das `left`
+  #       beim anderen Geraet AN, obwohl die Gruppe beim Absender in derselben
+  #       Zeile schon geloescht wird? Im selben Lauf wird mitgemessen, dass sie
+  #       beim Absender wirklich schon weg ist.
+  #
+  #       Dazu der Weg, den man ohne zweites Geraet gar nicht sehen kann: der
+  #       Empfaenger ist beim Austritt OFFLINE, das `left` wird geparkt, und der
+  #       Flush reicht es beim Online-Werden nach — ausgeloest von der App selbst
+  #       (`online` -> `flushAllPending`), nicht vom Test. Ohne diesen Fall waere
+  #       „liegt in der Outbox" eine Zusage, die niemand einloest.
+  #
+  #       Harness woertlich aus `call-2ctx-e2e.spec.ts` (eigener Port, eigene DB,
+  #       WS-Shim, STUN-only) — uebernommen, nicht neu erfunden. Port-Band
+  #       9000-10999, keins der schon belegten (12/15/18/21/24/27k).
+  #
+  #       Verlaesslichkeit gemessen: unbelastet 8 von 8 gruen (langsamster
+  #       62083 ms); wie das Gate laeuft (CI=1, 2 Worker, 2 Retries) unter Last
+  #       6 von 6 (langsamster 75497 ms); streng ohne Retries unter Last 4 von 4.
+  #       Grenze wie beim Lauf darueber: mit 4 Workern unter Last 4 von 5 — dort
+  #       faellt der Reconnect-Fall, der am laengsten braucht.
+  #       Gegen kaputte Staende (Reparatur zurueckgedreht): 2 von 3 rot — die
+  #       Leitung und der Reconnect; die Gegenprobe bleibt richtig gruen.
+  tests/group-leave-fanout-wire.spec.ts
   # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
   # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg
   # nur die Durchreise: er haelt die Maske, die im Kreis angestossen wurde.
