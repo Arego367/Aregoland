@@ -106,9 +106,18 @@ export function toLocalFounderDeletion(fd: FounderDeletionWire): FounderDeletion
  *
  * WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
  * offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
- * eigener, bereits erfasster Befund. Ihn öfter zu senden würde ihn verbreitern.
- * Dieser Weg sendet NICHTS Neues; er hört nur auf, wegzuwerfen, was das Gerät
- * ohnehin schon bekommt.
+ * eigener, bereits erfasster Befund (Deckblatt 1318). Ihn öfter zu senden würde
+ * ihn verbreitern. Dieser Weg sendet NICHTS Neues; er hört nur auf, wegzuwerfen,
+ * was das Gerät ohnehin schon bekommt.
+ *
+ * WER DEN RUNDRUF VERENGT, KAPPT DEN LETZTEN ZUSTELLWEG. Seit 1273 ist
+ * `broadcastToAllOnline` der einzige, auf dem ein Mitglied den Übergabe-Stand
+ * überhaupt bekommen kann: die Nachhol-Abfrage ist auf nachgewiesene Zugehörige
+ * gegated, und der P2P-Haus-Abgleich trägt ihn nicht (kein Unterschreiber — der
+ * Gründer ist gelöscht). Ein Empfänger-Filter am Rundruf (das Ziel von 1318)
+ * braucht darum einen ERSATZ, sonst sieht der Erbe sein Angebot nie und das Haus
+ * fällt nach 60 Tagen. Der Prüflauf oben wird davon rot, und das ist die
+ * richtige Antwort — nicht ein Grund, ihn abzuschwächen.
  *
  * Liefert den anzuwendenden Stand oder `null`, wenn nichts zu tun ist.
  */

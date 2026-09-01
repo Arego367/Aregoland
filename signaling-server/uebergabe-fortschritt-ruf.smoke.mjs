@@ -24,9 +24,25 @@
 //
 // WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
 // offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
-// eigener, bereits erfasster Befund. Ihn öfter zu senden würde ihn verbreitern.
-// Das eine Feld verrät dagegen nichts: der Löschzeitpunkt ist die 60-Tage-Frist
-// minus 60 Tage, und die Frist steht ohnehin im selben Ruf.
+// eigener, bereits erfasster Befund (Deckblatt 1318). Ihn öfter zu senden würde
+// ihn verbreitern. Das eine Feld verrät dagegen nichts: der Löschzeitpunkt ist
+// die 60-Tage-Frist minus 60 Tage, und die Frist steht ohnehin im selben Ruf.
+//
+// ── AN WEN AUCH IMMER DIESEN LAUF ROT SIEHT, WEIL ER DEN RUNDRUF VERENGT ────
+//
+// `broadcastToAllOnline` ist seit 1273 der EINZIGE verbliebene Weg, auf dem ein
+// Mitglied den Übergabe-Stand überhaupt bekommen kann: die Nachhol-Abfrage ist
+// auf nachgewiesene Zugehörige gegated (Schritt D), und der P2P-Haus-Abgleich
+// trägt den Stand nicht (er hätte keinen Unterschreiber — der Gründer ist
+// gelöscht). Deckblatt 1318 will genau diesen Rundruf verengen; wer das tut,
+// macht diesen Lauf rot.
+//
+// Das rote Ergebnis ist dann RICHTIG und der Lauf ist nicht das Problem. Wer ihn
+// abschwächt, nimmt dem Erben sein Angebot weg und dem Haus seine letzten 60
+// Tage. Ein Empfänger-Filter am Rundruf braucht also einen ERSATZ-Zustellweg —
+// und der scheitert bis heute an derselben Frage, an der 1318 hängt: der Server
+// führt bewusst keine Mitglieder-Liste (**S2**) und kann für ein Haus ohne
+// publizierte Anwesenheits-Liste niemanden als zugehörig erkennen.
 //
 // GEMESSEN WIRD BEIDES ZUSAMMEN, und darin liegt der Wert: dasselbe Gerät, das
 // über die ABFRAGE nichts bekommt (es ist kein nachgewiesener Zugehöriger),
