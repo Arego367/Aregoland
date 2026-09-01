@@ -7901,6 +7901,98 @@ function impressumFuerAutoAdresse(spaceId) {
   return null;
 }
 
+// ── 1545t: Ein laufender Auftritt HAT seine AL-H-ID-Adresse ────────────────
+//
+// Aras: „das mit AL-ID ist muss und zwar immer" (1545h). Die eine Stelle, die
+// dafür sorgt — und sie ist eine Stelle, weil es sonst drei würden, die
+// auseinanderlaufen.
+//
+// **Warum es nicht am Einschalt-Knopf hängen darf:** Der Knopf ist für ein Haus,
+// das noch KEINEN Auftritt hat. Ein Haus, das über den Antrags-Weg (6.66/6.67)
+// online ging, hat einen — und bekam dabei keine `al_h_id`-Zeile. Es stünde
+// danach mit Auftritt da, aber ohne die Adresse, die nicht abwählbar sein soll.
+// Das wächst von selbst nach, ist also die Bauform und kein Rückstand (**A20**).
+// Darum ruft JEDER Weg, der einem Haus eine Adresse gibt, hier durch.
+//
+// Wir wählen dabei nichts aus (**S11**): die AL-H-ID gehört dem Haus, wir legen
+// nur die Zeile dazu, die ohnehin dazugehört.
+//
+// Gibt `{ ok: true, slug, neu }` zurück — `neu: false` heißt: war schon da.
+function sorgeFuerAlHAdresse(spaceId) {
+  const slug = alHSlugFuerHaus(spaceId);
+  if (!slug) return { ok: false, error: 'no_al_h_id' };
+
+  const da = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+  if (da.length && da[0].values.length) {
+    // Fremd belegt wäre ein Widerspruch (die Form ist gesperrt, die Kennung
+    // gehört genau einem Haus) — trotzdem nicht überschreiben, sondern melden.
+    return String(da[0].values[0][0]) === String(spaceId)
+      ? { ok: true, slug, neu: false }
+      : { ok: false, error: 'invalid_slug', reason: 'taken' };
+  }
+
+  // § 5 DDG bleibt unverändert (**G1**). Für ein Haus, das seinen Auftritt über
+  // den Antrag bekam, liegt der von Hand geprüfte Schnappschuss vor — genau der
+  // zweite Zweig, den `impressumFuerAutoAdresse` zulässt. Ist gar nichts da,
+  // entsteht keine Zeile.
+  const impressum = impressumFuerAutoAdresse(spaceId);
+  if (!impressum) return { ok: false, error: 'impressum_required' };
+
+  // EINE Laufzeit für alle Adressen des Hauses ([[6.111]]).
+  const bestand = db.exec(
+    `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
+    [spaceId],
+  );
+  const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
+    ? bestand[0].values[0] : [null, null];
+  const jetztIso = new Date().toISOString();
+  db.run(
+    `INSERT INTO public_space_urls
+       (slug, space_id, request_id, granted_at, granted_by, art,
+        impressum_name, impressum_address, impressum_contact,
+        laeuft_bis, ruht_seit, gewarnt_am)
+     VALUES (?, ?, NULL, ?, 'auto', 'al_h_id', ?, ?, ?, ?, ?, NULL)`,
+    [slug, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
+     erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+     erbtRuht || null],
+  );
+  return { ok: true, slug, neu: true };
+}
+
+// Der Bestand: jedes Haus, das HEUTE einen Auftritt hat, aber keine
+// AL-H-ID-Adresse. Läuft beim Start, nach `backfillSpaceAlIds()` — vorher haben
+// Häuser aus der Zeit davor ihre Kennung noch nicht, und dann fände
+// `alHSlugFuerHaus` nichts.
+//
+// Ein Umbau lässt nichts zurück (**P5**): ohne diesen Nachzug bliebe genau das
+// eine Haus, das es heute betrifft — unser eigenes — für immer ohne die Adresse,
+// die immer da sein soll.
+function backfillAlHAdressen() {
+  if (!db) return;
+  try {
+    const rows = db.exec(
+      `SELECT DISTINCT space_id FROM public_space_urls
+       WHERE space_id NOT IN (SELECT space_id FROM public_space_urls WHERE art = 'al_h_id')`,
+    );
+    if (!rows.length || !rows[0].values.length) return;
+    let gelegt = 0;
+    const gruende = new Map();
+    for (const [spaceId] of rows[0].values) {
+      const r = sorgeFuerAlHAdresse(String(spaceId));
+      if (r.ok && r.neu) gelegt++;
+      else if (!r.ok) gruende.set(r.error, (gruende.get(r.error) || 0) + 1);
+    }
+    if (gelegt > 0) console.log(`[AL-H-Adresse-1545t] ${gelegt} Haus/Häuser haben ihre AL-H-ID-Adresse nachgeholt.`);
+    // Die Gründe stehen im Log, nicht nur die Zahl: „3 übersprungen" sagt
+    // niemandem, ob dort ein Impressum fehlt oder eine Kennung.
+    for (const [grund, n] of gruende) {
+      console.log(`[AL-H-Adresse-1545t] ${n} übersprungen (${grund}).`);
+    }
+  } catch (err) {
+    console.error('[AL-H-Adresse-1545t] Nachzug fehlgeschlagen:', err?.message || err);
+  }
+}
+
 const ADRESS_ART_REIHE = { domain: 0, kuerzel: 1, al_h_id: 2 };
 function spaceAdressen(spaceId) {
   if (!db || !spaceId) return [];
@@ -19805,6 +19897,12 @@ const server = createServer(async (req, res) => {
          erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(),
          erbtRuht || null],
       );
+      // 1545t: dieselbe Linie wie am Antrags-Weg — wer eine Adresse bekommt,
+      // bekommt die AL-H-ID-Adresse dazu.
+      const mitAlHDomain = sorgeFuerAlHAdresse(spaceId);
+      if (!mitAlHDomain.ok) {
+        console.warn(`[AL-H-Adresse-1545t] ${spaceId}: keine automatische Adresse (${mitAlHDomain.error}).`);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, domain, addresses: spaceAdressen(spaceId) }));
     } catch {
@@ -19995,6 +20093,23 @@ const server = createServer(async (req, res) => {
         `UPDATE space_url_requests SET status = 'approved', slug_wish = ?, updated_at = ? WHERE id = ?`,
         [slug, nowIso, requestId]
       );
+
+      // 1545t: Wer hier online geht, geht MIT seiner AL-H-ID-Adresse online.
+      //
+      // Ohne diese Zeile bekäme ein Haus über den Antrags-Weg seinen Auftritt
+      // und stünde danach ohne die Adresse da, die nach Aras' Entscheidung
+      // „immer" dabei ist (1545h) — und zwar jedes künftige Haus aufs Neue. Eine
+      // Lücke, die von selbst nachwächst, ist keine Lücke, sondern die Bauform
+      // (**A20**). Das Impressum ist hier gerade eben geschrieben worden, der
+      // zweite Zweig von `impressumFuerAutoAdresse` greift also.
+      //
+      // Schlägt es fehl, bleibt die beantragte Adresse trotzdem stehen: sie ist
+      // das, was der Gründer bestellt hat, und der Grund steht im Log. Ein
+      // Rückabwickeln nähme ihm die Adresse für ein Problem, das er nicht hat.
+      const mitAlH = sorgeFuerAlHAdresse(spaceId);
+      if (!mitAlH.ok) {
+        console.warn(`[AL-H-Adresse-1545t] ${spaceId}: keine automatische Adresse (${mitAlH.error}).`);
+      }
 
       const publicUrl = `https://aregoland.eu/${slug}`;
       await closeUrlRequestIssue(issueNumber, `Aktiviert unter ${publicUrl}`);
@@ -20332,67 +20447,31 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const slug = alHSlugFuerHaus(spaceId);
-      if (!slug) {
+      // Die eine Stelle, die die Zeile anlegt (1545t) — dieselbe, durch die auch
+      // der Antrags-Weg und der Bestands-Nachzug laufen. Sie prüft die Kennung
+      // und das Impressum selbst; eine zweite Prüfung davor wäre eine zweite
+      // Stelle mit denselben Bedingungen, und die laufen auseinander.
+      const gelegt = sorgeFuerAlHAdresse(spaceId);
+      if (!gelegt.ok) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_al_h_id' }));
+        res.end(JSON.stringify(gelegt.reason
+          ? { error: gelegt.error, reason: gelegt.reason }
+          : { error: gelegt.error }));
         return;
       }
 
-      // Zweiter Druck darf nichts kaputtmachen — dieselbe Wiederhol-Sicherheit
-      // wie beim Freischalten von Hand.
-      const daRows = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
-      if (daRows.length && daRows[0].values.length) {
-        const gehoert = String(daRows[0].values[0][0]) === String(spaceId);
-        res.writeHead(gehoert ? 200 : 409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(gehoert
-          ? { ok: true, already_active: true, slug, url: `https://aregoland.eu/${slug}`, addresses: spaceAdressen(spaceId) }
-          : { error: 'invalid_slug', reason: 'taken' }));
-        return;
-      }
-
-      // § 5 DDG: ohne Verantwortlichen geht die Adresse nicht auf. Beim Antrag
-      // kommt das Impressum aus dem Formular und wird zum Schnappschuss
-      // ([[6.67]]) — diesen Weg gibt es hier nicht, also ist der
-      // Impressum-BAUSTEIN des Hauses die Quelle. Das ist **R**-Ebene und keine
-      // Produktentscheidung, die sich abwägen ließe (**G1**).
-      const impressum = impressumFuerAutoAdresse(spaceId);
-      if (!impressum) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'impressum_required' }));
-        return;
-      }
-
-      // Alle Adressen eines Hauses teilen EINE Laufzeit — sie sind ein Auftritt,
-      // nicht mehrere. Gibt es schon eine, erbt die neue deren Stand; sonst
-      // beginnt hier eine frische. Ohne das Erben liefe eine Seite mit zwei
-      // Adressen auf zwei Fristen zu und ruhte halb.
-      const bestand = db.exec(
-        `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
-        [spaceId],
+      const laufzeit = db.exec(
+        `SELECT laeuft_bis FROM public_space_urls WHERE slug = ? LIMIT 1`, [gelegt.slug],
       );
-      const jetztIso = new Date().toISOString();
-      const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
-        ? bestand[0].values[0]
-        : [null, null];
-      const laeuftBis = erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString();
-
-      db.run(
-        `INSERT INTO public_space_urls
-           (slug, space_id, request_id, granted_at, granted_by, art,
-            impressum_name, impressum_address, impressum_contact,
-            laeuft_bis, ruht_seit, gewarnt_am)
-         VALUES (?, ?, NULL, ?, 'auto', 'al_h_id', ?, ?, ?, ?, ?, NULL)`,
-        [slug, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
-         laeuftBis, erbtRuht || null],
-      );
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
-        slug,
-        url: `https://aregoland.eu/${slug}`,
-        laeuft_bis: laeuftBis,
+        // Ein zweiter Druck ist folgenlos und sagt das auch — dieselbe
+        // Wiederhol-Sicherheit wie beim Freischalten von Hand.
+        ...(gelegt.neu ? {} : { already_active: true }),
+        slug: gelegt.slug,
+        url: `https://aregoland.eu/${gelegt.slug}`,
+        laeuft_bis: laufzeit.length && laufzeit[0].values.length ? laufzeit[0].values[0][0] : null,
         addresses: spaceAdressen(spaceId),
       }));
     } catch {
@@ -28784,6 +28863,11 @@ wss.on('connection', (ws, req) => {
 await initDb();
 reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
 backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch der Bestand
+// 1545t: … und jedes Haus mit laufendem Auftritt seine AL-H-ID-ADRESSE. Muss
+// NACH `backfillSpaceAlIds()` stehen: ein Haus ohne Kennung hat auch keine
+// Adresse daraus, und die Reihenfolge entscheidet darüber beim allerersten
+// Start nach dem Umbau.
+backfillAlHAdressen();
 await testStorage();
 // 651c: Große Uploads (Support-Anhänge bis 1 GB via /support/attachment, Desktop-
 // Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die

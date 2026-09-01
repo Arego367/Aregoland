@@ -91,6 +91,7 @@ import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
+import { spawn } from 'child_process';
 import { createSocket } from 'dgram';
 import { smokePort } from './test-port.mjs';
 
@@ -1098,6 +1099,127 @@ try {
   const dWeg = await domainRuf('drop', HAUS_AUTO, autoG, 'meinverein.de');
   check(dWeg.status === 200 && domainZeile('meinverein.de') === null,
     `14s abnehmen räumt die Zeile weg (${dWeg.status})`);
+
+  // ── 15. Ein laufender Auftritt HAT seine AL-H-ID-Adresse (1545t) ───────────
+  //
+  // Aras: „das mit AL-ID ist muss und zwar immer" (1545h). Der Einschalt-Knopf
+  // deckt das nur für ein Haus, das noch KEINEN Auftritt hat. Ein Haus, das über
+  // den ANTRAG online geht, hat einen — und bekam dabei keine `al_h_id`-Zeile.
+  // Es stünde danach mit Auftritt da, aber ohne die Adresse, die nicht abwählbar
+  // sein soll, und zwar jedes künftige Haus aufs Neue (**A20**).
+
+  // 15a — der Antrags-Weg legt sie mit. Eigenes Haus, eigener Gründer.
+  const antragG = await makeIdentity();
+  const HAUS_ANTRAG = 'space-smoke-1545-antrag';
+  const HAUS_ANTRAG_ALHID = 'AL-H-1545ANTRAG';
+  const jetzt15 = new Date().toISOString();
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 15452, ?)`,
+    [HAUS_ANTRAG, HAUS_ANTRAG_ALHID, jetzt15],
+  );
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
+     VALUES (?, 'Antrags-Haus', ?, ?, ?, 1)`,
+    [HAUS_ANTRAG, antragG.id, jetzt15, jetzt15],
+  );
+  seedeAnker(HAUS_ANTRAG, antragG.id);
+  const ANTRAG_ALH = HAUS_ANTRAG_ALHID.toLowerCase();
+
+  check(adressenVon(HAUS_ANTRAG).length === 0, '15a vorher hat es gar keine Adresse');
+  const antragGestellt = await post('/space-url-request', await urlSigniert(
+    nachweisAntrag('antrags-haus', { space_id: HAUS_ANTRAG, gruender_id: antragG.id }), antragG));
+  check(antragGestellt.status === 200, `15b ein Kürzel lässt sich beantragen (${antragGestellt.status})`);
+  const antragFrei = await post('/admin/space-url-activate',
+    { requestId: antragGestellt.json?.request_id }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(antragFrei.status === 200 && antragFrei.json?.slug === 'antrags-haus',
+    `15c und freischalten (${antragFrei.status}/${antragFrei.json?.slug})`);
+  // Der Kern: NICHT nur das Kürzel, sondern auch die automatische Adresse.
+  check(adressenVon(HAUS_ANTRAG).join(',') === `${ANTRAG_ALH}:al_h_id,antrags-haus:kuerzel`,
+    `15d der Antrags-Weg legt die AL-H-ID-Adresse MIT (${adressenVon(HAUS_ANTRAG).join(',')})`);
+  const antragSeite = await fetch(`${BASE}/public-space/${ANTRAG_ALH}`)
+    .then((r15) => r15.json()).catch(() => null);
+  check(antragSeite?.space?.id === HAUS_ANTRAG,
+    '15e und sie trägt sofort — ohne dass jemand einen Knopf drückt');
+  // Beide Adressen teilen EINE Laufzeit ([[6.111]]).
+  const laufzeiten = db.exec(
+    `SELECT DISTINCT laeuft_bis FROM public_space_urls WHERE space_id = ?`, [HAUS_ANTRAG]);
+  check(laufzeiten.length && laufzeiten[0].values.length === 1,
+    `15f beide Adressen teilen eine Laufzeit (${laufzeiten[0]?.values?.length} verschiedene)`);
+
+  // 15g — OHNE Impressum entsteht sie auch hier nicht (§ 5 DDG, **G1**), und der
+  // beantragte Auftritt bleibt trotzdem stehen: er ist das, was bestellt wurde.
+  //
+  // Der Antrag bringt sein Impressum selbst mit, also muss es für diesen Fall
+  // ausdrücklich weg — sonst misst 15g nur, dass eines da war.
+  const ohneG = await makeIdentity();
+  const HAUS_OHNE_IMP = 'space-smoke-1545-ohneimp';
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, 'AL-H-1545OHNEIMP', 'space', 15453, ?)`,
+    [HAUS_OHNE_IMP, jetzt15],
+  );
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich)
+     VALUES (?, 'Impressumloses Haus', ?, ?, ?, 1)`,
+    [HAUS_OHNE_IMP, ohneG.id, jetzt15, jetzt15],
+  );
+  seedeAnker(HAUS_OHNE_IMP, ohneG.id);
+  const ohneAntrag = await post('/space-url-request', await urlSigniert(
+    nachweisAntrag('impressumlos', { space_id: HAUS_OHNE_IMP, gruender_id: ohneG.id }), ohneG));
+  const ohneFrei = await post('/admin/space-url-activate',
+    { requestId: ohneAntrag.json?.request_id }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(ohneFrei.status === 200, `15g der beantragte Auftritt entsteht (${ohneFrei.status})`);
+  // Jetzt das Impressum aus BEIDEN Quellen entfernen und noch einmal versuchen.
+  db.run(`UPDATE public_space_urls SET impressum_name = '', impressum_address = '', impressum_contact = '' WHERE space_id = ?`, [HAUS_OHNE_IMP]);
+  db.run(`DELETE FROM public_space_urls WHERE space_id = ? AND art = 'al_h_id'`, [HAUS_OHNE_IMP]);
+  const ohneNochmal = await aktiviereAuftritt(HAUS_OHNE_IMP, ohneG);
+  check(ohneNochmal.status === 409 && ohneNochmal.json?.error === 'impressum_required',
+    `15h ohne jedes Impressum entsteht keine automatische Adresse (${ohneNochmal.status}/${ohneNochmal.json?.error})`);
+  check(adressenVon(HAUS_OHNE_IMP).join(',') === 'impressumlos:kuerzel',
+    `15i und der beantragte Auftritt bleibt stehen (${adressenVon(HAUS_OHNE_IMP).join(',')})`);
+
+  // 15j — DER BESTANDS-NACHZUG, echt gemessen.
+  //
+  // Er läuft beim START. Um ihn zu sehen, wird die automatische Adresse eines
+  // Hauses entfernt und ein ZWEITER Server gegen dieselbe Datenbank gestartet —
+  // eine erneute `import`-Anweisung brächte nur das gecachte Modul und liefe gar
+  // nicht noch einmal. Ohne diesen Fall wäre der Nachzug eine Behauptung: die
+  // Wege oben legen die Zeile ohnehin an, und dass der Bestand nachgezogen wird,
+  // sähe man an ihnen nie.
+  db.run(`DELETE FROM public_space_urls WHERE space_id = ? AND art = 'al_h_id'`, [HAUS_ANTRAG]);
+  check(!adressenVon(HAUS_ANTRAG).some((z) => z.endsWith(':al_h_id')),
+    `15j die automatische Adresse ist entfernt (${adressenVon(HAUS_ANTRAG).join(',')})`);
+
+  const ZWEIT_PORT = await smokePort();
+  const zweit = spawn(process.execPath, ['server.js'], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(ZWEIT_PORT) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let zweitLog = '';
+  zweit.stdout.on('data', (d) => { zweitLog += String(d); });
+  zweit.stderr.on('data', (d) => { zweitLog += String(d); });
+  // Warten, bis er antwortet — nicht blind schlafen.
+  let zweitDa = false;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r15 = await fetch(`http://127.0.0.1:${ZWEIT_PORT}/spaces`);
+      if (r15.ok) { zweitDa = true; break; }
+    } catch { /* noch nicht oben */ }
+    await new Promise((r15) => setTimeout(r15, 200));
+  }
+  check(zweitDa, '15k ein zweiter Server gegen dieselbe Datenbank ist oben');
+  // Er schreibt in dieselbe Datei; unsere Verbindung muss neu lesen.
+  await new Promise((r15) => setTimeout(r15, 400));
+  const nachzugDa = db.exec(
+    `SELECT slug FROM public_space_urls WHERE space_id = ? AND art = 'al_h_id'`, [HAUS_ANTRAG]);
+  check(nachzugDa.length && nachzugDa[0].values.length
+    && String(nachzugDa[0].values[0][0]) === ANTRAG_ALH,
+    `15l der Bestands-Nachzug hat sie beim Start wiederhergestellt (${JSON.stringify(nachzugDa[0]?.values)})`);
+  check(zweitLog.includes('AL-H-Adresse-1545t'),
+    '15m und sagt im Log, dass er es getan hat');
+  try { zweit.kill('SIGKILL'); } catch { /* egal */ }
 
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;
