@@ -4873,13 +4873,26 @@ PLAYWRIGHT_TESTS=(
   #           (8 Rechen-Schleifen auf 8 Kernen, load average 8 bis 12):
   #           6 von 6 gruen, langsamster 129158 ms.
   #         * streng, 2 Worker OHNE Retries, unter derselben Last: 4 von 4 gruen.
-  #       DIE GRENZE, damit sie niemand neu entdecken muss: mit 4 Workern unter
-  #       derselben Last fiel er 5 von 5 Mal, immer am ERSTEN und schwersten Test
-  #       — er reisst dann die 30-s-Grenze je Test (`playwright.config.ts`).
-  #       Mit `--workers=1` unter derselben Last laeuft die ganze Datei gruen.
-  #       Es ist also keine Verschraenkung und kein Wettlauf, sondern schlichte
-  #       Ueberzeichnung der Maschine. Wer die Worker-Zahl des Gates hochsetzt,
-  #       faengt hier an zu suchen.
+  #       DIE GRENZE, damit sie niemand neu entdecken muss: unter schwerer Last
+  #       faellt der ERSTE und schwerste Test an der 30-s-Grenze je Test
+  #       (`playwright.config.ts`). Was ihn faellen laesst, ist die LAST DER
+  #       MASCHINE — auf diesem Server vor allem das, was die anderen Plaetze
+  #       gerade tun. NICHT die Worker-Zahl: auf EINER Datei ist `--workers`
+  #       wirkungslos, weil `fullyParallel` nirgends gesetzt ist und keine der
+  #       beiden Dateien `describe.configure` benutzt — Playwright faehrt die
+  #       Tests einer Datei seriell in EINEM Worker und sagt es selbst
+  #       („Running 7 tests using 1 worker", auch mit `--workers=4`; gemessen,
+  #       zweimal, dazu gleiche Laufzeit mit 1 und mit 4).
+  #       Hier stand bis 1484 „mit 4 Workern fiel er 5 von 5" und „mit
+  #       `--workers=1` laeuft dieselbe Datei unter derselben Last gruen".
+  #       Das erste war eine echte Beobachtung mit falscher Ursache, das zweite
+  #       ist widerlegt: bei 24 Rechen-Schleifen (load ~30) faellt er MIT EINEM
+  #       Worker genauso wie mit vieren — gemessen vom Tester, also nicht von
+  #       dem, der den Lauf gebaut hat (A9).
+  #       Im Gate wirkt die Worker-Zahl sehr wohl, aber nur mittelbar: sie
+  #       entscheidet, wie viele DATEIEN gleichzeitig laufen, und ist damit
+  #       einer von mehreren Beitraegen zur Last. Was den Gate-Lauf traegt, sind
+  #       die Retries (CI -> 2), nicht die Worker-Zahl.
   #       Gegen kaputte Staende (Reparatur von 1484 zurueckgedreht, danach wieder
   #       hergestellt): 4 von 7 rot — genau die vier echten Klickpfade; die drei
   #       Gegenproben bleiben dabei richtigerweise gruen, sie behaupten ja den
@@ -4906,8 +4919,10 @@ PLAYWRIGHT_TESTS=(
   #       Verlaesslichkeit gemessen: unbelastet 8 von 8 gruen (langsamster
   #       62083 ms); wie das Gate laeuft (CI=1, 2 Worker, 2 Retries) unter Last
   #       6 von 6 (langsamster 75497 ms); streng ohne Retries unter Last 4 von 4.
-  #       Grenze wie beim Lauf darueber: mit 4 Workern unter Last 4 von 5 — dort
-  #       faellt der Reconnect-Fall, der am laengsten braucht.
+  #       Grenze wie beim Lauf darueber: unter schwerer Last faellt hier der
+  #       Reconnect-Fall, der am laengsten braucht. Auch hier ist es die Last der
+  #       Maschine und nicht die Worker-Zahl — Begruendung und Messung stehen
+  #       beim Lauf darueber, sie gelten fuer diese Datei genauso.
   #       Gegen kaputte Staende (Reparatur zurueckgedreht): 2 von 3 rot — die
   #       Leitung und der Reconnect; die Gegenprobe bleibt richtig gruen.
   tests/group-leave-fanout-wire.spec.ts
