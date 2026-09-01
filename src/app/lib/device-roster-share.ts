@@ -16,6 +16,27 @@
  * Software-Schlüssel, kein Touch). Seit 691 (Hebel 1) wird eine Liste NUR noch
  * akzeptiert, wenn mindestens eine dieser beiden Signaturen aufgeht; der frühere
  * unsignierte Fallback ("Kanal-Vertrauen") ist entfallen.
+ *
+ * 1500 — WAS DIESE SIGNATUREN NICHT SAGEN, und was der Beweis daneben sagt.
+ * `canonicalRoster` deckt Geräte + Zeitstempel. Nicht gedeckt sind die zwei
+ * Fragen, an denen eine BERECHTIGUNG hängt:
+ *   • Wer sind die aufgeführten Geräte? Über alle außer dem Absender war die
+ *     Liste reiner Absender-Text — Ben trägt Annas Gerät in seine eigene Liste
+ *     und unterschreibt ECHT (gemessen 1414bn).
+ *   • Wessen Liste ist das? Der Absender steht AUSSERHALB der Unterschrift, also
+ *     bleibt eine echte Liste echt, wenn ein Dritter sie über die eigene Leitung
+ *     weiterreicht (gemessen 1477x/1501d).
+ * Beides beantwortet ein EIGENER, zusätzlicher Beweis: `rosterAttestation`,
+ * gebaut in {@link buildMyDeviceRosterMessage}, geprüft in
+ * {@link verifyRosterAttestation}. Die alten Signaturen bleiben Byte für Byte,
+ * wie sie waren — ein Gerät mit älterem Stand überliest das neue Feld und
+ * verhält sich exakt wie vorher (**S15**).
+ *
+ * VERWORFEN WIRD DESWEGEN NICHTS. Eine Liste ohne Beweis wird angenommen und
+ * gespeichert wie bisher; sie zählt als Behauptung und trägt keine Berechtigung
+ * ({@link person-identity} `provenOnly`). Das ist Absicht und nicht Bequemlichkeit:
+ * eine FEHLENDE Liste ist gemessen die Lage, in der die Behauptung durchkommt
+ * (1501d, Weg 1) — Verwerfen wäre hier nicht die sichere Seite (**P14**, **P16**).
  */
 
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
@@ -25,7 +46,7 @@ import { saveContactRoster, getContactDevices } from "@/app/lib/contact-device-r
 import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
@@ -57,6 +78,75 @@ function canonicalRoster(devices: AccountDevice[], updatedAt: string): string {
     .map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d.isMain === true }))
     .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
   return JSON.stringify({ devices: sorted, updatedAt });
+}
+
+/**
+ * Domänen-Trenner des Herkunfts- und Geräte-Beweises (1500). Diese Signatur darf
+ * mit keiner anderen verwechselbar sein — insbesondere nicht mit der über
+ * {@link canonicalRoster}, die dieselben Geräte in anderer Form deckt.
+ */
+const ROSTER_ATTEST_DOMAIN = "aregoland-contact-device-roster:v1:";
+
+/**
+ * 1500: WELCHE Geräte einer Liste beglaubigt werden können — genau die, die ihre
+ * eigene Konto-Beglaubigung mitbringen. Die Menge wird auf beiden Seiten GLEICH
+ * abgeleitet (Sender beim Signieren, Empfänger beim Prüfen), darum steht sie
+ * nicht eigens in der Nachricht.
+ *
+ * Warum eine Teilmenge und nicht alles-oder-nichts: Ein einzelnes Geschwister
+ * ohne Beglaubigung (Alt-Gerät, Fingerabdruck-Konto vor seinem Einrichtungs-
+ * Moment) darf nicht den Beweis für alle anderen kosten — dieselbe Entscheidung
+ * wie in `buildOwnMemberDevices` („lieber ein Gerät zu wenig"). Es bleibt in der
+ * Liste, es ist nur nicht bewiesen.
+ *
+ * Und weil die Menge aus dem Inhalt folgt, ist sie manipulations-fest: wer eine
+ * Beglaubigung wegnimmt oder eine dazuerfindet, ändert die Menge und damit die
+ * kanonische Form — die Signatur geht dann nicht mehr auf. Das kostet den
+ * Beweis (Behauptung statt Beweis), es erschleicht keinen.
+ */
+function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
+  if (!Array.isArray(devices)) return [];
+  return devices.filter((d) => !!d?.deviceId && !!d.publicKeyJwk && !!d.accountKeyCert);
+}
+
+/**
+ * 1500: Kanonische Form des Herkunfts- und Geräte-Beweises.
+ *
+ * `sender` ist die Kennung dessen, der die Liste AUSLIEFERT. Der Empfänger setzt
+ * dort seine eigene Sicht ein — die Kennung des authentifizierten Kanal-Partners
+ * —, nicht das frei gesetzte `msg.senderDeviceId`. Eine weitergereichte Liste
+ * bildet darum beim Empfänger einen anderen String als beim Aussteller.
+ *
+ * ⚠️ ES IST NICHT DIESE ZEILE, DIE DAS WEITERREICHEN SCHLIESST — gemessen, nicht
+ * vermutet. Nimmt man `sender` aus der Form heraus, bleibt der Prüflauf
+ * VOLLSTÄNDIG GRÜN (Mutant A, 1500a). Geschlossen wird es eine Ebene früher, vom
+ * ANKER in {@link verifyRosterAttestation}: wer ausliefert, muss beglaubigt in
+ * der Liste STEHEN, die er ausliefert. Fällt der Anker weg, sind es 3 rote
+ * Prüfungen (Mutant A'). `sender` ist der zweite Riegel — er macht die
+ * Unterschrift zusätzlich auf GENAU EIN Gerät nicht-übertragbar, und das ist
+ * unter Geschwister-Geräten desselben Kontos folgenlos.
+ *
+ * Wer hier aufräumt, räumt also am Anker nichts weg, weil `sender` dastehe.
+ *
+ * Je Gerät stehen ID, Schlüssel und Beglaubigung drin — die Form aus
+ * `space-member-devices.ts` (1221k), damit an der Liste nichts austauschbar ist,
+ * ohne die Unterschrift zu brechen. `main` kommt mit, weil daran die kanonische
+ * Personen-Kennung hängt.
+ */
+function canonicalRosterAttestation(
+  senderDeviceId: string,
+  devices: AccountDevice[],
+  updatedAt: string,
+): string {
+  const sorted = devices
+    .map((d) => ({
+      id: d.deviceId,
+      key: JSON.stringify({ kty: d.publicKeyJwk?.kty, crv: d.publicKeyJwk?.crv, x: d.publicKeyJwk?.x, y: d.publicKeyJwk?.y }),
+      cert: d.accountKeyCert,
+      main: d.isMain === true,
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return ROSTER_ATTEST_DOMAIN + JSON.stringify({ sender: senderDeviceId, devices: sorted, updatedAt });
 }
 
 /**
@@ -176,6 +266,21 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
   await ensureAccountKeyCert({ allowTouch: false });
   const accountKeyCert = getAccountKeyCertSig();
 
+  // 1500: der Herkunfts- und Geräte-Beweis. Eigene kanonische Form, eigene
+  // Signatur — mit dem KONTO-Schlüssel (Software, kein Touch), denn nur der
+  // trägt die Kette bis zur Beglaubigung je Gerät. Er entsteht nur, wenn dieses
+  // Gerät selbst beglaubigt in der Liste steht: der Empfänger verankert die
+  // Prüfung auf der Kanal-Kennung, und ohne den eigenen Eintrag könnte er sie
+  // gar nicht führen. Fehlt etwas davon, geht die Liste wie bisher ohne Beweis
+  // raus — sie zählt dann als Behauptung, sie fällt nicht durch.
+  let rosterAttestation: string | null = null;
+  const attestable = attestableDevices(devices);
+  if (accountKeyJwk && attestable.some((d) => d.deviceId === identity.deviceId)) {
+    rosterAttestation = await signWithAccountKey(
+      canonicalRosterAttestation(identity.deviceId, attestable, updatedAt),
+    );
+  }
+
   // 941: die Steckbrief-Felder eigens signieren — mit demselben Schlüssel, der
   // schon die Liste trägt (Konto-Schlüssel bevorzugt: Software, kein Touch).
   // Ohne diese Signatur nimmt der Empfänger die Steckbriefe nicht an; die Liste
@@ -211,6 +316,7 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     signature,
     ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
     ...(accountKeyJwk && accountSignature && accountKeyCert ? { accountKeyCert } : {}),
+    ...(rosterAttestation ? { rosterAttestation } : {}),
     ...(profileSignature ? { profileSignature } : {}),
     ...(peerProfileSignature ? { peerProfiles, peerProfileSignature } : {}),
   };
@@ -306,6 +412,67 @@ interface RosterTrust {
 }
 
 /**
+ * 1500: DER BEWEIS. Liefert die Geräte-Kennungen, die diese Liste BELEGT — leer,
+ * wenn sie nur behauptet.
+ *
+ * Verankert wird auf `contactDeviceId`, der Kennung des authentifizierten
+ * Kanal-Partners. Was der Absender über sich selbst in die Nachricht schreibt
+ * (`msg.senderDeviceId`), geht in diese Prüfung NICHT ein — es ist eine
+ * Behauptung, und die gilt nicht (**S17**).
+ *
+ * DER ANKER IST DIE TRAGENDE ZEILE: `attestable.find(d => d.deviceId ===
+ * contactDeviceId)`. Wer ausliefert, muss beglaubigt in der Liste STEHEN, die er
+ * ausliefert — und in der Liste stehen kann nur, wer den privaten Geräte-
+ * Schlüssel zu seiner Kanal-Kennung hält (die Kennung ist dessen Fingerabdruck,
+ * und die Leitung ist daran gebunden). Damit fällt die weitergereichte Liste,
+ * ohne dass irgendetwas an ihrem Inhalt geprüft sein müsste. Gemessen: Anker
+ * weg → 3 rote Prüfungen; `sender` aus der signierten Form weg → alles grün.
+ *
+ * Vier Glieder, wie beim Haus-Beweis (`space-member-devices.ts`, 1221k):
+ *  1. Die KANAL-Kennung hasht self-zertifizierend zum Geräte-Schlüssel ihres
+ *     Eintrags — der Anker, siehe oben.
+ *  2. Dieser Geräte-Schlüssel hat GENAU DIESEN Konto-Schlüssel beglaubigt.
+ *  3. Der Konto-Schlüssel unterschreibt die kanonische Form (in der zusätzlich
+ *     die Kanal-Kennung steht).
+ *  4. JEDES aufgeführte Gerät belegt seine Konto-Zugehörigkeit SELBST. Das kann
+ *     der Aussteller nicht für ein fremdes Gerät erfinden — dafür bräuchte er
+ *     dessen privaten Geräte-Schlüssel.
+ *
+ * Glied 1 schließt das Weiterreichen (1477x/1501d), Glied 4 das Einkopieren
+ * fremder Geräte (1414bn — Glied 4 ausgebaut: 2 rote Prüfungen). Beides in EINER
+ * Signatur, weil beide Hälften dieselbe kanonische Form decken.
+ */
+async function verifyRosterAttestation(
+  contactDeviceId: string,
+  msg: DeviceRosterMessage,
+): Promise<string[]> {
+  if (!msg.rosterAttestation || !msg.accountKeyJwk || !contactDeviceId) return [];
+  const attestable = attestableDevices(msg.devices);
+  // Glied 1 braucht den Eintrag des Ausliefernden. Fehlt er, ist die Liste nicht
+  // seine — dann bleibt sie eine Behauptung (und wird trotzdem gespeichert).
+  const anchor = attestable.find((d) => d.deviceId === contactDeviceId);
+  if (!anchor) return [];
+  if (!(await verifyAccountKeyChain({
+    senderDeviceId: contactDeviceId,
+    identityPublicKeyJwk: anchor.publicKeyJwk,
+    accountKeyJwk: msg.accountKeyJwk,
+    accountKeyCert: anchor.accountKeyCert,
+    payload: canonicalRosterAttestation(contactDeviceId, attestable, msg.updatedAt),
+    accountSignature: msg.rosterAttestation,
+  }))) return [];
+  for (const d of attestable) {
+    if (d.deviceId === contactDeviceId) continue; // Anker: in Glied 1+2 schon geprüft
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: d.deviceId,
+      identityPublicKeyJwk: d.publicKeyJwk,
+      accountKeyJwk: msg.accountKeyJwk,
+      accountKeyCert: d.accountKeyCert,
+    }))) return [];
+  }
+  return attestable.map((d) => d.deviceId);
+}
+
+/**
  * 941 (Schritt C): Namen übernehmen, die der Absender für MEINE Geräte vergeben
  * hat. Drei Riegel, alle nötig:
  *
@@ -363,6 +530,32 @@ async function applyIncomingPeerProfiles(
  * Die Geräte-Liste wird in JEDEM Fall normal weiterverarbeitet — ein
  * Konto-Schlüssel-Wechsel (legitime Rotation / Konvergenz) friert einen Kontakt also
  * nie ein.
+ *
+ * 1500 — DIE BINDUNG HÄNGT SEITDEM AN DER LEITUNG, nicht mehr am Listen-Inhalt.
+ * Bis hierher genügte eine gültige Signatur über `canonicalRoster`, und die deckt
+ * Geräte + Zeitstempel, NICHT den Absender: wer eine ECHTE, unveränderte Liste
+ * über die eigene Leitung weiterreichte, bekam den Konto-Schlüssel ihrer
+ * Eigentümerin an sich gebunden — und der Konto-Schlüssel-Hebel (693) im
+ * Personen-Index führte danach beide zusammen (gemessen 1477x, Hälfte β in
+ * 1501d).
+ *
+ * DIE TRAGENDE ZEILE IST DER ANKER — `msg.devices.find(d => d.deviceId ===
+ * contactDeviceId)`: wer ausliefert, muss in der Liste stehen, die er
+ * ausliefert. Eine weitergereichte Liste kennt den Ausliefernden nicht und fällt
+ * dort durch. Gemessen (1500a): Anker + Kette weg (Stand vor 1500) → 1 rote
+ * Prüfung; nur die Kette gegen die alte Signatur getauscht, Anker stehen
+ * gelassen → alles grün. Die Kette ist der zweite Riegel (sie belegt zusätzlich,
+ * dass der Anker GENAU DIESEN Konto-Schlüssel beglaubigt hat); sie ersetzt den
+ * Anker nicht, und wer den Anker wegnimmt, macht den Weg wieder auf.
+ *
+ * RESTFLÄCHE (**P14**): Ein Absender ohne Konto-Beglaubigung — App-Fassung von
+ * vor 834, oder ein Fingerabdruck-Konto vor seinem Einrichtungs-Moment — bindet
+ * hier nicht mehr. Verloren geht damit nur, was 693 an ANZEIGE beitrug: die
+ * selbst-heilende Rest-Kante aus 691 (eine Person kurz doppelt, bis der
+ * Roster-Abgleich nachzieht). Die Liste selbst wird unverändert angenommen und
+ * gespeichert, Anruf und Chat erreichen weiter alle Geräte. Sobald die
+ * Beglaubigung da ist, bindet der nächste Empfang (`ensureAccountKeyCert` stößt
+ * das Neu-Teilen selbst an).
  */
 async function learnAccountKeyFromRoster(
   contactDeviceId: string,
@@ -371,16 +564,20 @@ async function learnAccountKeyFromRoster(
   if (!msg.accountKeyJwk || !msg.accountSignature) return;
   const stored = loadContacts().find((c) => c.deviceId === contactDeviceId)?.accountKeyJwk;
   if (stored) return; // schon gebunden → TOFU behält den ersten
-  let valid = false;
-  try {
-    valid = await verifyAnyIdentitySignature(
-      msg.accountKeyJwk,
-      msg.accountSignature,
-      canonicalRoster(msg.devices, msg.updatedAt),
-    );
-  } catch {
-    valid = false;
-  }
+  // Der Eintrag des AUSLIEFERNDEN in seiner eigenen Liste trägt die Verankerung.
+  // Seine Beglaubigung steht dort (1221k); ältere Absender legen nur die
+  // Nachricht-weite bei — die zählt genauso, `verifyAccountKeyCertificate`
+  // bindet sie ohnehin an den Schlüssel der Kanal-Kennung.
+  const anchor = msg.devices?.find((d) => d?.deviceId === contactDeviceId);
+  if (!anchor?.publicKeyJwk) return;
+  const valid = await verifyAccountKeyChain({
+    senderDeviceId: contactDeviceId,
+    identityPublicKeyJwk: anchor.publicKeyJwk,
+    accountKeyJwk: msg.accountKeyJwk,
+    accountKeyCert: anchor.accountKeyCert ?? msg.accountKeyCert,
+    payload: canonicalRoster(msg.devices, msg.updatedAt),
+    accountSignature: msg.accountSignature,
+  });
   if (valid) bindContactAccountKey(contactDeviceId, msg.accountKeyJwk);
 }
 
@@ -438,17 +635,27 @@ export async function handleIncomingDeviceRoster(
     const withProfiles = await verifyProfiles(msg, true);
     await applyIncomingPeerProfiles(contactDeviceId, msg, true);
     forgetOutdatedOwnNames(msg, withProfiles);
-    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles);
+    // 1500: Auch auf dieser Linie entscheidet der Beweis, WELCHE Geräte belegt
+    // sind. Die Verwalter-Kette oben bindet die Liste an den Verwalter, sagt
+    // aber nichts über die AUFGEFÜHRTEN Geräte — das ist Glied 4, und das steht
+    // in `verifyRosterAttestation`.
+    const attested = await verifyRosterAttestation(contactDeviceId, msg);
+    return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles, attested);
   }
 
-  // Normale Kontakt-Linie (unverändert): TOFU-Konto-Schlüssel + verifyIncoming.
+  // Normale Kontakt-Linie: TOFU-Konto-Schlüssel + verifyIncoming — beides
+  // unverändert, damit ein Absender mit älterem Stand weiter durchkommt (S15).
   await learnAccountKeyFromRoster(contactDeviceId, msg);
   const trust = await verifyIncoming(msg);
   if (!trust.ok) return false;
   const withProfiles = await verifyProfiles(msg, trust.accountKeyTrusted);
   await applyIncomingPeerProfiles(contactDeviceId, msg, trust.accountKeyTrusted);
   forgetOutdatedOwnNames(msg, withProfiles);
-  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles);
+  // 1500: Die Liste wird angenommen wie bisher — ZUSÄTZLICH wird festgehalten,
+  // welche Geräte sie BELEGT. Leer heißt „Behauptung": nichts fällt durch, es
+  // trägt nur keine Berechtigung (P14/P16, siehe `person-identity.ts`).
+  const attested = await verifyRosterAttestation(contactDeviceId, msg);
+  return saveContactRoster(contactDeviceId, msg.devices, msg.updatedAt, withProfiles, attested);
 }
 
 /**

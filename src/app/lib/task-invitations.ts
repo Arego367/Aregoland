@@ -502,15 +502,20 @@ function boundWithoutPersonIndex(claimedDeviceId: string, transportPeerId: strin
  * nicht in den Aufrufern — eine Prüfstelle, die es sich selbst zusammensuchen
  * müsste, holt sich früher oder später die falsche.
  *
- * WIE WEIT ES TRÄGT — UND WO DER NAME MEHR VERSPRICHT ALS DIE FUNKTION HÄLT.
- * Draußen bleibt die geteilte Kontakt-Liste, und das war der Weg des Angriffs
- * oben. Ein Beweis-Modus im Wortsinn ist das aber NICHT: der
- * Konto-Schlüssel-Hebel (693) bleibt drin, und der ist gemessen ebenfalls
- * behauptbar (1477x). Eine ECHTE, unveränderte Geräte-Liste, über eine fremde
- * Leitung weitergereicht, bindet den Konto-Schlüssel ihrer Eigentümerin an die
- * Weiterreichende — die Unterschrift deckt den INHALT der Liste
- * (`canonicalRoster`), nicht ihren ABSENDER. Danach führt 693 beide zusammen.
- * Von den vier Quellen des Index sind also ZWEI behauptbar, nicht eine.
+ * WIE WEIT ES TRÄGT. Bis 1500 hielt der Name nicht, was er versprach: draußen
+ * blieb die geteilte Kontakt-Liste (der Weg des Angriffs oben), drin blieb der
+ * Konto-Schlüssel-Hebel (693) — und der war gemessen ebenfalls behauptbar
+ * (1477x). Von den vier Quellen waren ZWEI behauptbar, nicht eine.
+ *
+ * SEIT 1500 SIND BEIDE ZU, auf entgegengesetztem Weg:
+ *  - Die **Kontakt-Liste ist wieder DRIN**, aber nur ihr beglaubigter Teil. Sie
+ *    trägt jetzt eine Beglaubigung je Gerät UND die Kennung dessen, der sie
+ *    ausliefert, in EINER Unterschrift des Konto-Schlüssels; was diese Prüfung
+ *    besteht, ist ein Beweis. Das ist zugleich der Weg zurück für das ehrliche
+ *    Zweitgerät, das seine eigene Liste oft gar nicht zustellen kann (1501d).
+ *  - **693 ist RAUS.** Sein Roster-Weg ist geschlossen, aber der Konto-Anker
+ *    wird auch beim Erst-Koppeln gebunden, und dort steht er ungeprüft im
+ *    Share-Payload (am Code nachgesehen, 1500a). Eigene Wurzel, eigenes Fach.
  *
  * WAS DARAUS FOLGT, UND WAS NICHT:
  *  - Eine Prüfstelle, die vorher {@link isSenderAccountBound} fragte, gewinnt
@@ -521,9 +526,9 @@ function boundWithoutPersonIndex(claimedDeviceId: string, transportPeerId: strin
  *    Phantom-Bootstrap aus 1414ay zurück, den 1414bn geschnitten hatte. Dafür
  *    gibt es {@link isSenderProvenByActorProof}, das ohne Index auskommt.
  *
- * Die Wurzel — eine geteilte Geräte-Liste, die keine Beglaubigung JE GERÄT
- * trägt und darum nicht sagen kann, wer sie schickt — liegt bei 1500. Sie wird
- * hier nicht repariert.
+ * Die Wurzel — eine geteilte Geräte-Liste, die keine Beglaubigung JE GERÄT trug
+ * und darum nicht sagen konnte, wer sie schickt — ist in 1500 zu; siehe
+ * `device-roster-share::verifyRosterAttestation`.
  *
  * RESTFLÄCHE (**P14**): Ein Absender mit einer App-Fassung von vor 1477 legt
  * seinem Gruppen-Paket keinen Beleg bei. Kennt der Empfänger sein Zweitgerät

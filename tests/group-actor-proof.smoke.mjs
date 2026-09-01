@@ -346,23 +346,40 @@ ok(bootstrapOwner(mallory.deviceId, isSenderProvenByActorProof) === false,
 const angenommen = await rosterShare.handleIncomingDeviceRoster(mallory.deviceId, annasEchteListe);
 const gebunden = contactsStore.loadContacts().find((c) => c.deviceId === mallory.deviceId)?.accountKeyJwk;
 console.log(`      · handleIncomingDeviceRoster(mallory, Annas Liste) → ${angenommen}`);
+
+// SEIT 1500 IST DIESER WEG ZU — und dieser Block stand hier vorher andersherum:
+// er hielt die Lücke als Tatsache fest ("das Weiterreichen bindet ANNAS
+// Konto-Schlüssel an Mallory") mit dem ausdrücklichen Hinweis, dass er
+// umzudrehen ist, sobald 1500 sie schließt. Genau das ist passiert; die drei
+// Stellen, die der alte Kommentar nannte (person-identity, task-invitations,
+// Card 11.38), sind mitgezogen.
+//
+// Geschlossen ist es an ZWEI Stellen:
+//  • `learnAccountKeyFromRoster` verlangt jetzt, dass der Ausliefernde in der
+//    Liste STEHT, die er ausliefert — Mallory steht nicht in Annas Liste.
+//  • Der Beweis-Modus des Personen-Index kennt Hebel 693 gar nicht mehr (der
+//    Konto-Anker wird auch beim Erst-Koppeln ungeprüft gebunden, 1500a).
+ok(angenommen === true,
+  "die weitergereichte Liste fällt NICHT still durch — sie wird angenommen wie bisher (P16)");
 ok(
-  JSON.stringify(gebunden) === JSON.stringify(annaAccount.publicKeyJwk),
-  "Aufbau: das Weiterreichen bindet ANNAS Konto-Schlüssel an Mallory (der Hebel steht)",
+  gebunden === undefined,
+  "das Weiterreichen bindet ANNAS Konto-Schlüssel NICHT mehr an Mallory (1500)",
+);
+ok(
+  isSenderAccountProven(annaHandy.deviceId, mallory.deviceId) === false,
+  "Beweis-Modus hält Mallory NICHT mehr für Anna (Hebel 693 ist dort raus, 1500)",
+);
+ok(
+  bootstrapOwner(mallory.deviceId, isSenderAccountProven) === false,
+  "auch über den INDEX wird Mallory nicht Gründerin — der Angriff aus 1477x ist zu",
 );
 
-// Die Tatsache, auf der die korrigierte Beschreibung fußt. Wird sie eines Tages
-// falsch, ist 693 in 1500 geschlossen — dann gehört der Satz an drei Stellen
-// nachgezogen (person-identity, task-invitations, Card 11.38). Darum steht sie
-// hier als PRÜFUNG und nicht als Kommentar.
-ok(
-  isSenderAccountProven(annaHandy.deviceId, mallory.deviceId) === true,
-  "Hebel 693 ist behauptbar: der Beweis-Modus hält Mallory für Anna (Wurzel bei 1500)",
-);
-ok(
-  bootstrapOwner(mallory.deviceId, isSenderAccountProven) === true,
-  "Gegenprobe: über den INDEX wäre Mallory die Gründerin — der Angriff aus 1477x",
-);
+// GEMESSEN, welche der beiden Stellen dieser Abschnitt wirklich hält (1500a):
+// Anker weg → 1 Prüfung hier rot. 693 zurück in den Beweis-Modus → hier ALLES
+// grün, weil ohne die Bindung nichts zu vereinigen ist. Die zweite Stelle hängt
+// darum an `tests/contact-roster-attestation.smoke.mjs` (erschlichener
+// Konto-Schlüssel aus dem Erst-Koppeln) — nicht hier. Wer diesen Abschnitt für
+// die Absicherung von BEIDEM hält, irrt.
 
 // Und der Riegel.
 ok(
@@ -701,9 +718,20 @@ for (const f of groupModules) {
 // Der Personen-Index selbst: die Berechtigung geht durch den Beweis-Modus, und
 // die behauptbare Quelle ist dort wirklich abgeschaltet.
 const identitySrc = readFileSync(new URL("../src/app/lib/person-identity.ts", import.meta.url), "utf8");
+// Bis 1500 stand hier, dass der Beweis-Modus die Kontakt-Listen GANZ draußen
+// lässt. Seitdem lässt er die BEHAUPTUNG draußen und den BEWEIS herein: von
+// jeder Liste bleibt nur ihr beglaubigter Teil (`attestedIds`). Ein reiner
+// Quelltext-Blick kann das nicht mehr entscheiden — was der Index wirklich tut,
+// steht oben in 1d und in `contact-roster-attestation.smoke.mjs`. Die
+// Quelltext-Zeile bleibt als Gegenprobe daneben stehen, damit "kein Treffer"
+// nicht wie "geprüft" aussieht (1375).
 ok(
-  identitySrc.includes("const rosters = provenOnly ? [] : getAllContactRosters();"),
-  "Beweis-Modus lässt die Kontakt-Listen (die einzige behauptbare Quelle) draußen",
+  identitySrc.includes("r.attestedIds.length > 0"),
+  "Gegenprobe: der Beweis-Modus filtert die Listen überhaupt auf ihren beglaubigten Teil",
+);
+ok(
+  !identitySrc.includes("const rosters = provenOnly ? [] : getAllContactRosters();"),
+  "die alte Alles-oder-nichts-Zeile ist weg (1500)",
 );
 const invitesSrc = readFileSync(new URL("../src/app/lib/task-invitations.ts", import.meta.url), "utf8");
 ok(

@@ -1567,6 +1567,31 @@ export interface DeviceRosterMessage {
    * nicht-beglaubigte Weg.
    */
   accountKeyCert?: string;
+  /**
+   * 1500: DER HERKUNFTS- UND GERÄTE-BEWEIS der Liste — eine EIGENE Signatur des
+   * Konto-Schlüssels über eine EIGENE kanonische Form, die zwei Dinge deckt, die
+   * `signature`/`accountSignature` nicht decken:
+   *
+   *  1. **WESSEN Liste das ist.** Die Absender-Kennung steckt MIT in der
+   *     signierten Form. `canonicalRoster` deckt sie nicht — darum blieb eine
+   *     ECHTE, unveränderte Liste echt, wenn ein Dritter sie über die eigene
+   *     Leitung weiterreichte (gemessen 1477x/1501d).
+   *  2. **WER die aufgeführten Geräte sind.** Je Gerät reist seine
+   *     Konto-Beglaubigung mit (`AccountDevice.accountKeyCert`, seit 1221k), und
+   *     sie steckt ebenfalls in der signierten Form. Ohne das war die Liste über
+   *     die übrigen Geräte reiner Absender-Text (gemessen 1414bn).
+   *
+   * Bewusst ein EIGENES Feld statt einer Erweiterung von `canonicalRoster` —
+   * dieselbe Bauform wie 941: ein Gerät mit älterem Stand prüft weiter nur die
+   * alten Signaturen, überliest dieses Feld und nimmt die Liste unverändert an.
+   * Kein Stichtag, kein Formatwechsel (**S15**).
+   *
+   * Fehlt es, ist die Liste eine BEHAUPTUNG statt eines Beweises — sie wird
+   * trotzdem angenommen und gespeichert wie bisher. Verworfen wird nichts: eine
+   * verworfene Liste wäre genau die Lage, in der die Behauptung durchkommt
+   * (1501d, Weg 1).
+   */
+  rosterAttestation?: string;
 }
 
 /**

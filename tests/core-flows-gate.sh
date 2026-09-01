@@ -3805,6 +3805,20 @@ SMOKE_TESTS=(
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
+  # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
+  #        die App fuer dieselbe Person haelt — und daran wiederum Berechtigungen
+  #        quer durch Aufgaben, Familie, Anrufe und Freigaben. Zweimal gemessen
+  #        durchlaessig: ein fremdes Geraet in die eigene Liste kopieren (1414bn)
+  #        und die ECHTE Liste ueber die eigene Leitung weiterreichen
+  #        (1477x/1501d). Beides bricht LEISE — die Unterschriften gehen auf, die
+  #        Liste sieht heil aus, nur die Person dahinter ist eine andere.
+  #        Der Lauf haelt zugleich die GEGENRICHTUNG: eine Liste ohne
+  #        Beglaubigung (Alt-Fassung, Fingerabdruck-Konto vor seinem
+  #        Einrichtungs-Moment) muss weiter angenommen werden — ein Riegel, der
+  #        den ehrlichen Weg mitnimmt, waere kein Ergebnis, sondern ein
+  #        getauschtes Loch. Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen
+  #        am heilen Baum, 3 rot ohne den Anker.
+  tests/contact-roster-attestation.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die

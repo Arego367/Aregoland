@@ -15,6 +15,14 @@
  * Echtheit jedes EINZELNEN Geräte-Eintrags: selbst-zertifizierend — übernommen
  * wird nur, wenn `deviceId` der Fingerabdruck von `publicKeyJwk` ist. So kann kein
  * Eintrag mit fremdem Schlüssel untergeschoben werden. LWW über `updatedAt`.
+ *
+ * 1500: Selbst-zertifizierend heißt „der Eintrag hält den Schlüssel, den er
+ * beansprucht" — es heißt NICHT „das Gerät gehört zu diesem Konto" und erst
+ * recht nicht „diese Liste gehört dem, der sie schickt". Beides sagt seit 1500
+ * der Beweis, den `device-roster-share::verifyRosterAttestation` prüft; was er
+ * trägt, steht als {@link StoredRoster.attested} neben der Liste. Eine Liste
+ * ohne Beweis wird unverändert angenommen und benutzt — sie trägt nur keine
+ * Berechtigung.
  */
 
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
@@ -27,6 +35,18 @@ const STORE_KEY = "aregoland_contact_device_rosters";
 interface StoredRoster {
   devices: AccountDevice[];
   updatedAt: string; // ISO — LWW gegen ältere Empfänge
+  /**
+   * 1500: Die Geräte-Kennungen, die diese Liste BELEGT statt nur behauptet —
+   * geprüft in `device-roster-share::verifyRosterAttestation`. Fehlt das Feld
+   * oder ist es leer, ist die Liste eine Behauptung: sie gilt weiter für
+   * Anzeige, Anruf und Chat, aber sie trägt keine Berechtigung
+   * ({@link person-identity} `provenOnly`).
+   *
+   * Eine TEILMENGE der Geräte, nicht ein Ja/Nein für die ganze Liste: ein
+   * einzelnes Geschwister ohne Konto-Beglaubigung soll den Beweis für die
+   * übrigen nicht kosten.
+   */
+  attested?: string[];
 }
 
 type RosterStore = Record<string, StoredRoster>;
@@ -75,10 +95,13 @@ export function findContactByDevice(deviceId: string): string | null {
  * Personen-Gruppierung ({@link person-identity}, Aufgabe 538): so lassen sich alle
  * Geräte EINER Person über alle Listen hinweg zu EINER Person zusammenführen.
  */
-export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: AccountDevice[] }> {
+export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: AccountDevice[]; attestedIds: string[] }> {
   return Object.entries(loadStore()).map(([knownDeviceId, entry]) => ({
     knownDeviceId,
     devices: entry.devices,
+    // 1500: leer = die Liste behauptet nur. Bestand ohne das Feld liest sich
+    // damit genau wie eine unbeglaubigte Liste — kein Formatwechsel (S15).
+    attestedIds: Array.isArray(entry.attested) ? entry.attested : [],
   }));
 }
 
@@ -128,18 +151,62 @@ export async function saveContactRoster(
   devices: AccountDevice[],
   updatedAt: string,
   withProfiles = false,
+  attestedIds: readonly string[] = [],
 ): Promise<boolean> {
   if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
   const store = loadStore();
   const existing = store[contactDeviceId];
-  if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) return false;
+  if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) {
+    return upgradeAttestation(store, contactDeviceId, existing, updatedAt, attestedIds);
+  }
 
   const verified = await keepSelfCertified(devices, withProfiles);
   if (!verified.length) return false;
+  const known = new Set(verified.map((d) => d.deviceId));
   store[contactDeviceId] = {
     devices: keepNewerProfiles(verified, existing?.devices ?? []),
     updatedAt,
+    // Nur Kennungen, die auch wirklich in der abgelegten Liste stehen — sonst
+    // stünde im Beweis ein Gerät, das die Selbst-Zertifizierung nicht bestanden
+    // hat.
+    ...(attestedIds.length ? { attested: attestedIds.filter((id) => known.has(id)) } : {}),
   };
+  saveStore(store);
+  return true;
+}
+
+/**
+ * 1500: Der NACHTRÄGLICHE Beweis zum schon abgelegten Stand.
+ *
+ * Warum es diesen Weg braucht: Ein Fingerabdruck-Konto legt seine
+ * Konto-Beglaubigung erst an einem interaktiven Einrichtungs-Moment an. Bis
+ * dahin geht seine Liste OHNE Beweis raus und liegt beim Empfänger als
+ * Behauptung. Danach teilt es neu — aber der Versions-Stempel der Liste hat sich
+ * dabei nicht zwingend geändert (`getShareUpdatedAt` steigt nur bei einer
+ * INHALTS-Änderung). Die LWW hätte den beglaubigten Nachschlag also still
+ * verworfen, und der Beweis wäre nie angekommen: ein „geht nicht" ohne Grund,
+ * das niemand je gesehen hätte (**P14**).
+ *
+ * Angehoben wird darum GENAU EINS: der Beweis, und nur bei GLEICHEM Stempel.
+ * Die Geräte-Liste selbst bleibt unangetastet — ein älterer oder gleich alter
+ * Stand darf sie weiterhin nicht überschreiben (Replay-Schutz). Und beglaubigt
+ * gilt nur, was auch in der abgelegten Liste steht.
+ */
+function upgradeAttestation(
+  store: RosterStore,
+  contactDeviceId: string,
+  existing: StoredRoster,
+  updatedAt: string,
+  attestedIds: readonly string[],
+): boolean {
+  if (!attestedIds.length) return false;
+  if (Date.parse(existing.updatedAt) !== Date.parse(updatedAt)) return false;
+  const known = new Set(existing.devices.map((d) => d.deviceId));
+  const next = attestedIds.filter((id) => known.has(id));
+  if (!next.length) return false;
+  const before = existing.attested ?? [];
+  if (before.length === next.length && next.every((id) => before.includes(id))) return false;
+  store[contactDeviceId] = { ...existing, attested: next };
   saveStore(store);
   return true;
 }

@@ -30,13 +30,12 @@
  * direkte Kontakte + per LWW veraltete geteilte Liste → Person kurz doppelt).
  *
  * ⚠️ ER IST BEHAUPTBAR — anders, als hier bis 1477z stand („BEWEISBAR dieselbe
- * Person"). Der Besitz-Nachweis ist eine Unterschrift über `canonicalRoster`, und die
- * deckt Geräte + Zeitstempel, nicht den ABSENDER der Nachricht. Wer eine ECHTE,
- * unveränderte Geräte-Liste über die EIGENE Leitung weiterreicht, bekommt darum den
- * Konto-Schlüssel ihrer Eigentümerin an sich gebunden (`learnAccountKeyFromRoster`,
- * TOFU — greift, solange für ihn noch nichts gebunden ist) und wird hier mit ihr
- * zusammengeführt. Gemessen in 1477x; die Wurzel (Geräte-Liste ohne Beglaubigung JE
- * GERÄT) liegt bei 1500. Für Anzeige und Zuordnung ist das tragbar, für eine
+ * Person"). Seit 1500 liegt er darum NUR noch im vollen Index; der Beweis-Modus
+ * kennt ihn nicht mehr. Der Roster-Weg dorthin ist zwar geschlossen (die Bindung
+ * hängt jetzt an der Leitung, `learnAccountKeyFromRoster`) — der Anker wird aber
+ * auch beim ERST-KOPPELN gebunden, und dort steht er ungeprüft im Share-Payload
+ * (QR/Kurzcode/Link/Anfrage: der GERÄTE-Schlüssel wird gegen die Kennung geprüft,
+ * der KONTO-Schlüssel nicht). Für Anzeige und Zuordnung ist das tragbar, für eine
  * BERECHTIGUNG nicht — siehe {@link PersonIndexOptions}.
  *
  * Familien-Verbund-Anker (726): Für die berechtigte, server-autoritative
@@ -201,38 +200,42 @@ export interface PersonIndex {
 
 export interface PersonIndexOptions {
   /**
-   * Nur BEWIESENE Zugehörigkeit vereinigen (1477e) — die Kontakt-Geräte-Listen
-   * bleiben draußen.
+   * Nur BEWIESENE Zugehörigkeit vereinigen (1477e) — jede Quelle, aus der eine
+   * Gegenseite etwas BEHAUPTEN kann, bleibt draußen.
    *
-   * Draußen bleibt die Quelle, die am billigsten zu behaupten ist: wer ein Gerät
-   * auflistet, das mir gegenüber noch nie selbst gesprochen hat, wird geglaubt —
-   * das Hebel-2-Veto verlangt `listedBy`, und eine Liste, die mich nie erreicht,
-   * kann nicht widersprechen. Gemessen (1414bn): Ben trägt ANNAS Gerät in seine
-   * eigene Liste, unterschreibt sie ECHT mit seinem Schlüssel, und ist danach
-   * bei Caro konto-gebunden zu Anna.
+   * SEIT 1500 HÄLT DER NAME, WAS ER VERSPRICHT. Bis dahin nicht: von den vier
+   * Quellen waren gemessen ZWEI behauptbar, und nur eine davon fiel heraus.
+   * Beide sind jetzt zu, aber auf entgegengesetztem Weg — die eine kam herein,
+   * die andere ging hinaus:
    *
-   * ENGER JA — „BEWEIS" NEIN. Der Name des Schalters verspricht mehr, als er
-   * hält: von den vier Quellen unten sind gemessen ZWEI behauptbar, nicht eine.
-   *  - die **Kontakt-Liste** — die hier herausfällt.
-   *  - **693** bindet an einen Konto-Schlüssel, der nur nach Besitz-Nachweis
-   *    gebunden wird. Der Nachweis deckt aber nur den INHALT der Liste
-   *    (`canonicalRoster`: Geräte + Zeitstempel), nicht ihren ABSENDER. Eine
-   *    echte, unveränderte Liste, über eine FREMDE Leitung weitergereicht, bindet
-   *    darum den Konto-Schlüssel ihrer Eigentümerin an die Weiterreichende
-   *    (`learnAccountKeyFromRoster`, TOFU) — und 693 führt beide danach zusammen.
-   *    Gemessen in 1477x. Die Wurzel (eine Geräte-Liste ohne Beglaubigung JE
-   *    GERÄT) liegt bei 1500; hier wird sie nicht repariert.
+   *  - **Die Kontakt-Geräte-Liste ist DRIN, aber nur ihr beglaubigter Teil.**
+   *    Sie war die billigste Behauptung: wer ein Gerät auflistet, das mir
+   *    gegenüber noch nie selbst gesprochen hat, wurde geglaubt (gemessen
+   *    1414bn — Ben trägt ANNAS Gerät in seine eigene Liste und unterschreibt
+   *    ECHT). Seit 1500 trägt sie eine Beglaubigung je Gerät UND die Kennung
+   *    dessen, der sie ausliefert, in EINER Unterschrift des Konto-Schlüssels;
+   *    was diese Prüfung besteht, ist ein Beweis. Eine Liste ohne Beglaubigung
+   *    bleibt eine Behauptung und kommt hier gar nicht erst an.
    *
-   * Die anderen zwei kann eine Gegenseite nicht behaupten:
+   *  - **693 (Konto-Schlüssel-Hebel) ist RAUS.** Der Roster-Weg zu ihm ist
+   *    geschlossen (1500), aber der Anker wird auch beim ERST-KOPPELN gebunden,
+   *    und dort steht er ungeprüft im Share-Payload — am Code nachgesehen
+   *    (1500a): QR, Kurzcode, Link und Kontakt-Anfrage prüfen den GERÄTE-
+   *    Schlüssel gegen die Kennung (`isKeySelfCertifying`), den KONTO-Schlüssel
+   *    nicht. Wer einen fremden Konto-Schlüssel in seinen eigenen Code schreibt,
+   *    würde hier mit dessen Eigentümerin vereinigt. Eigene Wurzel, eigenes
+   *    Fach; hier fällt der Hebel nur heraus.
+   *
+   * Die anderen zwei kann eine Gegenseite ohnehin nicht behaupten:
    *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr.
    *  - **1477** ist eine geprüfte Unterschrift des Konto-Schlüssels, gebildet mit
    *    der an die LEITUNG gebundenen Absender-Kennung.
    *
    * WAS DAS FÜR AUFRUFER HEISST. Eine Prüfstelle, die vorher den vollen Index
-   * fragte, gewinnt hier — sie war über beide Wege offen. Eine Zeile, die heute
-   * GERÄTE-EXAKT ist, darf dieser Modus NICHT lockern: dort öffnet er. Dafür gibt
-   * es `isSenderProvenByActorProof` (task-invitations), das ganz ohne Index
-   * auskommt — siehe die Warnung an `senderIsOwner` in `use-p2p-handlers.ts`.
+   * fragte, gewinnt hier. Eine Zeile, die heute GERÄTE-EXAKT ist, darf dieser
+   * Modus NICHT lockern: dort öffnet er. Dafür gibt es
+   * `isSenderProvenByActorProof` (task-invitations), das ganz ohne Index auskommt
+   * — siehe die Warnung an `senderIsOwner` in `use-p2p-handlers.ts`.
    *
    * Für Anzeige und Zuordnung bleibt der volle Index richtig: dass Ben Annas
    * Gerät neben seine stellt, macht die Liste falsch, aber nicht gefährlich.
@@ -277,13 +280,26 @@ export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
     if (ra < rb) parent.set(rb, ra); else parent.set(ra, rb);
   };
 
-  // Die EINE behauptbare Quelle — im Beweis-Modus bleibt sie ganz draußen.
-  // Damit fällt zugleich `mainIds` weg (es wird nur hier gefüllt): die
-  // kanonische Kennung einer Person ist dann die kleinste ihrer Geräte-Kennungen
-  // statt ihres Hauptgeräts. Für die einzige Frage, die dieser Modus beantwortet
-  // — stehen zwei Kennungen für dasselbe Konto? — ist das gleichwertig; sie
-  // vergleicht Wurzeln, sie zeigt keine an.
-  const rosters = provenOnly ? [] : getAllContactRosters();
+  // Die geteilten Kontakt-Geräte-Listen. Im Beweis-Modus bleibt von jeder Liste
+  // NUR ihr beglaubigter Teil übrig (1500): die Geräte, für die
+  // `verifyRosterAttestation` die vier Glieder durchgerechnet hat — die
+  // Kanal-Kennung steht selbst beglaubigt in der Liste, der Konto-Schlüssel
+  // unterschreibt eine kanonische Form, in der die Kanal-Kennung DRIN steht, und
+  // jedes aufgeführte Gerät hat denselben Konto-Schlüssel selbst beglaubigt.
+  //
+  // Bis 1500 blieb hier ALLES draußen (`provenOnly ? []`), weil eine Liste
+  // nichts belegen konnte. Das schnitt mit der Behauptung auch den ehrlichen
+  // Weg des Zweitgeräts ab — und der hing an nichts anderem: ein Zweitgerät,
+  // das nicht selbst Kontakt ist, kann seine eigene Liste beim Empfänger gar
+  // nicht zustellen (`isRosterPeer`, gemessen 1501d). Jetzt kommt es über den
+  // Beweis der Erstgeräte-Liste zurück, ohne dass irgendetwas Behauptetes
+  // mitkommt.
+  const stored = getAllContactRosters();
+  const rosters = provenOnly
+    ? stored
+        .filter((r) => r.attestedIds.length > 0)
+        .map((r) => ({ ...r, devices: r.devices.filter((d) => r.attestedIds.includes(d.deviceId)) }))
+    : stored;
 
   // 691 (Hebel 2): Ein Gerät, das SELBST schon eine Liste über seinen eigenen
   // authentifizierten Kanal geteilt hat ("attested" — es steht als knownDeviceId im
@@ -296,12 +312,24 @@ export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
   // noch NIE eine Liste geteilt haben (Zweitgeräte, die ich nicht direkt kenne),
   // werden weiterhin über die einzelne Behauptung des einen Kontakts zusammengeführt
   // (538o: "sobald nur EINES seine Liste geteilt hat").
+  //
+  // 1500: Im Beweis-Modus greift das Veto NICHT — dieselbe Begründung wie beim
+  // Konto-Schlüssel-Hebel und beim Gruppen-Beleg: eine geprüfte Unterschrift ist
+  // der stärkere Beweis, sie braucht die Bestätigung einer Behauptung nicht.
+  // Und sie braucht sie nicht nur nicht, das Veto SCHADETE dort: es verlangt
+  // `listedBy`, und ein Gerät, dessen eigene Liste gerade veraltet ist oder den
+  // Empfänger nie erreicht, fiele durch — also genau der ehrliche Zweitgerät-
+  // Fall, für den dieser Modus jetzt offen ist. Der Angriff, gegen den das Veto
+  // steht (ein fremdes Gerät in die eigene Liste kopieren), scheitert hier
+  // schon an Glied 4 der Beglaubigung.
   const listedBy = new Map<string, Set<string>>(); // knownDeviceId → gelistete Geräte-IDs
-  for (const r of rosters) {
-    if (!r.knownDeviceId) continue;
-    const ids = new Set<string>();
-    for (const d of r.devices) if (d?.deviceId) ids.add(d.deviceId);
-    listedBy.set(r.knownDeviceId, ids);
+  if (!provenOnly) {
+    for (const r of rosters) {
+      if (!r.knownDeviceId) continue;
+      const ids = new Set<string>();
+      for (const d of r.devices) if (d?.deviceId) ids.add(d.deviceId);
+      listedBy.set(r.knownDeviceId, ids);
+    }
   }
   const confirms = (device: string, sibling: string): boolean =>
     listedBy.get(device)?.has(sibling) === true;
@@ -328,21 +356,37 @@ export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
   // selbst-heilende Rest-Kante aus 691 sofort (Geräte kurz doppelt, bis der
   // Roster-Abgleich nachzieht).
   //
-  // ⚠️ NICHT unbehauptbar: „gleicher Schlüssel ⇒ selbe Person" gilt nur, wenn der
-  // Schlüssel bei beiden aus ihrem EIGENEN Munde kam. Die Unterschrift deckt aber
-  // nur den Listen-Inhalt, nicht den Absender — eine weitergereichte echte Liste
-  // bindet den fremden Schlüssel an die Weiterreichende (1477x, Wurzel bei 1500).
-  // Darum bleibt dieser Hebel auch im `provenOnly`-Modus drin und darf dort keine
-  // geräte-exakte Zeile lockern.
-  const byAccountKey = new Map<string, string[]>();
-  for (const c of readContactAccountKeys()) {
-    const key = accountKeyGroupKey(c.accountKeyJwk);
-    if (!key) continue;
-    const arr = byAccountKey.get(key);
-    if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);
-  }
-  for (const ids of byAccountKey.values()) {
-    for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
+  // ⚠️ BEHAUPTBAR — darum ab 1500 NUR noch im vollen Index, nicht mehr im
+  // Beweis-Modus. „Gleicher Anker ⇒ selbe Person" gilt nur, wenn der Anker bei
+  // beiden aus ihrem EIGENEN Munde kam, und der Anker wird an ZWEI Stellen
+  // gebunden:
+  //  - aus einer geteilten Geräte-Liste (`learnAccountKeyFromRoster`). Dieser
+  //    Weg ist seit 1500 an die Leitung gebunden — eine weitergereichte Liste
+  //    bindet nichts mehr (Hälfte β aus 1501d).
+  //  - beim ERST-KOPPELN, aus dem Share-Payload (QR, Kurzcode, Link,
+  //    Kontakt-Anfrage). Am Code nachgesehen (1500a): dort wird der
+  //    GERÄTE-Schlüssel gegen die Kennung geprüft (`isKeySelfCertifying`), der
+  //    KONTO-Schlüssel dagegen ungeprüft übernommen — er ist ein Feld, das der
+  //    Gegenüber frei setzt. Wer einen fremden Konto-Schlüssel in seinen eigenen
+  //    Code schreibt, wird hier mit dessen Eigentümerin vereinigt.
+  //
+  // Diese zweite Stelle ist eine EIGENE Wurzel in einem eigenen Fach (Pairing,
+  // nicht Geräte-Liste) und wird hier nicht repariert — der Hebel verlässt
+  // stattdessen den Beweis-Modus. Das kostet dort nichts Ehrliches: was 693
+  // beitrug, war die selbst-heilende Rest-Kante aus 691 (zwei Geräte derselben
+  // Person kurz doppelt), und die trägt jetzt die beglaubigte Liste selbst.
+  // Für Anzeige und Zuordnung bleibt der Hebel im vollen Index unverändert.
+  if (!provenOnly) {
+    const byAccountKey = new Map<string, string[]>();
+    for (const c of readContactAccountKeys()) {
+      const key = accountKeyGroupKey(c.accountKeyJwk);
+      if (!key) continue;
+      const arr = byAccountKey.get(key);
+      if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);
+    }
+    for (const ids of byAccountKey.values()) {
+      for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
+    }
   }
 
   // 726 (Familien-Verbund-Anker): server-autoritative Gruppen der Kind↔Verwalter-
