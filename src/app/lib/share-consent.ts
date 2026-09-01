@@ -22,7 +22,7 @@
  */
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
@@ -198,7 +198,7 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   // Verwalter-Geräte-ID kennt (im Roster sichtbar), sich als Verwalter ausgeben
   // und den Bypass auslösen. `isSenderAccountBound(gid, peerId)` deckt zugleich
   // den Verwalter ab, der von einem verknüpften Zweitgerät sendet.
-  return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountBound(gid, peerId));
+  return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
 }
 
 // ── Das Gate ─────────────────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ export function gateIncomingShare(input: {
   // AUTHENTIFIZIERTE Transport-Peer, NICHT der behauptete `fromDeviceId` — sonst
   // löste ein Angreifer, der schlicht die eigene Geräte-ID einträgt, den Bypass aus.
   const myId = loadIdentity()?.deviceId;
-  if (myId && input.peerId && isSenderAccountBound(myId, input.peerId)) return "apply";
+  if (myId && input.peerId && isSenderAccountProven(myId, input.peerId)) return "apply";
   // Verwalter → eigenes Kind: „sofort rein" gilt absolut — VOR der Ablehn-Notiz, damit
   // eine frühere Ablehnung (z.B. der Gruppen-Tafel) einen Verwalter-Beitrag nicht blockt.
   if (isSenderMyGuardian(input.fromDeviceId, input.peerId)) return "apply";

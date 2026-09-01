@@ -43,7 +43,7 @@ import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-event
 import { loadInvitations, addInvitation } from "@/app/lib/calendar-invitations";
 import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
 import { writeLocal } from "@/app/lib/local-store";
 
@@ -85,7 +85,7 @@ function todayIso(): string {
 /** Gehört diese Aregoland-ID zum Konto des Fragenden? (Zweitgeräte mitgedacht) */
 function belongsToPeer(deviceId: string, peerId: string): boolean {
   if (!deviceId || !peerId) return false;
-  return deviceId === peerId || isSenderAccountBound(deviceId, peerId);
+  return deviceId === peerId || isSenderAccountProven(deviceId, peerId);
 }
 
 // ── Gebende Seite: die Antwort bauen ─────────────────────────────────────────

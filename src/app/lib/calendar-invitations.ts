@@ -13,7 +13,7 @@ import {
 } from "@/app/lib/calendar-sync";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { writeLocal } from "@/app/lib/local-store";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
@@ -134,7 +134,7 @@ export function handleCalendarInviteCancel(
 ): boolean {
   const inv = loadInvitations().find((i) => i.eventId === msg.eventId);
   if (!inv) return false;
-  if (!isSenderAccountBound(inv.organizerDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(inv.organizerDeviceId, transportPeerId)) return false;
   const at = (msg.deletedAt && Date.parse(msg.deletedAt)) || Date.now();
   return applyRemoteCalendarCancel(msg.eventId, msg.origin ?? "deleted", at);
 }

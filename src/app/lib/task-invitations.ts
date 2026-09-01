@@ -616,9 +616,9 @@ export function handleTaskInvite(
   myName: string,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   const ownerRef = establishedTaskOwner(msg.taskId, msg.task.invitedBy, myDeviceId);
-  const senderIsOwner = !!ownerRef && isSenderAccountBound(ownerRef, transportPeerId);
+  const senderIsOwner = !!ownerRef && isSenderAccountProven(ownerRef, transportPeerId);
   applyReceivedInvite(msg.task, myDeviceId, myName, msg.senderDeviceId, senderIsOwner);
   return true;
 }
@@ -639,7 +639,7 @@ function approvalGuardAllowsDone(
 ): boolean {
   const task = loadTasks().find((t) => t.id === taskId);
   if (!task?.requiresApproval) return true;
-  return !!task.invitedBy && isSenderAccountBound(task.invitedBy, transportPeerId);
+  return !!task.invitedBy && isSenderAccountProven(task.invitedBy, transportPeerId);
 }
 
 /**
@@ -650,7 +650,7 @@ export function handleTaskStatusUpdate(
   msg: TaskStatusUpdateMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
   if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,
@@ -670,7 +670,7 @@ export function handleTaskApprovalReport(
   msg: TaskApprovalReportMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
   return applyRemoteApprovalReport(
     msg.taskId,
     { deviceId: msg.deviceId, name: msg.name, updatedAt: msg.updatedAt },
@@ -693,7 +693,7 @@ export function handleTaskApprovalDecision(
   msg: TaskApprovalDecisionMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   return applyRemoteApprovalDecision(
     msg.taskId,
     msg.senderDeviceId,
@@ -718,9 +718,9 @@ export function handleTaskListInvite(
   myName: string,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   applyReceivedListInvite(msg.list, myDeviceId, myName, msg.senderDeviceId,
-    (ownerRef) => isSenderAccountBound(ownerRef, transportPeerId));
+    (ownerRef) => isSenderAccountProven(ownerRef, transportPeerId));
   return true;
 }
 
@@ -739,10 +739,10 @@ export function handleTaskListInviteRevoke(
   msg: TaskListInviteRevokeMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   const owner = getTaskListOwner(msg.listId);
   if (!owner) return false; // kein lokaler eingeladener Listen-Treffer
-  if (!isSenderAccountBound(owner, transportPeerId)) return false; // nicht der Ersteller
+  if (!isSenderAccountProven(owner, transportPeerId)) return false; // nicht der Ersteller
   return applyRemoteListInviteRevoke(
     msg.listId,
     msg.origin,
@@ -760,7 +760,7 @@ export function handleTaskInviteRevoke(
   msg: TaskInviteRevokeMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.senderDeviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   return applyRemoteInviteRevoke(
     msg.taskId,
     msg.senderDeviceId,
@@ -773,7 +773,7 @@ export function handleTaskInviteDecline(
   msg: TaskInviteDeclineMessage,
   transportPeerId: string | null,
 ): boolean {
-  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
   return applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt);
 }
 
@@ -783,7 +783,7 @@ export function handleTaskListItemStatus(
 ): boolean {
   // Item-Status entspricht semantisch einem Member-Status auf einer Aufgabe
   // (das Listen-Item ist eine Aufgabe mit `listId`).
-  if (!isSenderAccountBound(msg.deviceId, transportPeerId)) return false;
+  if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
   if (msg.status === 'done' && !approvalGuardAllowsDone(msg.taskId, transportPeerId)) return false;
   applyRemoteMemberStatus(msg.taskId, {
     deviceId: msg.deviceId,

@@ -65,15 +65,20 @@ function ok(cond, msg) {
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Ich" }));
 localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify(["M1", "M2"]));
 const rosterStamp = "2026-01-01T00:00:00.000Z";
+// 1500: `attested` sagt, welche Geraete diese Liste BELEGT statt nur behauptet
+// (geprueft beim Empfang, `device-roster-share::verifyRosterAttestation`). Seit
+// 1500b haengen die Berechtigungs-Gates hier an `isSenderAccountProven`, und das
+// fragt genau diesen beglaubigten Teil. Eine Liste OHNE `attested` traegt keine
+// Berechtigung mehr — dafuer steht der eigene Fall weiter unten.
 localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
   I1: { devices: [
     { deviceId: "I1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
     { deviceId: "I2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp, attested: ["I1", "I2"] },
   A1: { devices: [
     { deviceId: "A1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
     { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp, attested: ["A1", "A2"] },
 }));
 
 const OLD = "2026-01-01T00:00:00.000Z";

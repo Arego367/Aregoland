@@ -130,7 +130,7 @@ import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
-import { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
+import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
@@ -1859,7 +1859,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // erst nach Annehmen. Bindung hier gespiegelt, damit kein gefälschtes Paket eine
       // Abfrage erzeugt. Ein Item einer schon angenommenen Liste ist „bekannt" (isKnown)
       // und fließt ohne Abfrage.
-      if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
       handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
       // 873n/G4+G9: Ein Listen-Eintrag reist als task_invite mit gesetzter listId.
@@ -1923,7 +1923,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       const isContact = loadContacts().some((c) => c.deviceId === msg.senderDeviceId);
       if (!isContact && !isMemberOfAnyGroup(msg.senderDeviceId)) return;
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
@@ -1961,14 +1961,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       setIncomingCall((cur) => (cur?.groupCall?.callSpaceId === msg.callSpaceId ? null : cur));
     });
     manager.onGroupCallKey((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       applyIncomingGroupCallKey(msg);
     });
 
@@ -1986,12 +1986,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return null;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(senderDeviceId, peerId)) return null;
-      if (senderDeviceId === childId || isSenderAccountBound(childId, senderDeviceId)) return 'child';
+      if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return null;
+      if (senderDeviceId === childId || isSenderAccountProven(childId, senderDeviceId)) return 'child';
       const guardianIds = isChildAccount() && childId === me.deviceId
         ? getVerwalter()
         : (getFamilyRound(childId)?.guardianIds ?? []);
-      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountBound(g, senderDeviceId))) return 'guardian';
+      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountProven(g, senderDeviceId))) return 'guardian';
       return null;
     };
     manager.onPocketMoneyConfig((roomId, msg) => {
@@ -2021,7 +2021,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!msg?.award) return;
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
       if (role !== 'guardian') return;
-      if (!isSenderAccountBound(msg.award.awardedBy, msg.senderDeviceId)) return;
+      if (!isSenderAccountProven(msg.award.awardedBy, msg.senderDeviceId)) return;
       applyReceivedFamilyReward(msg.award);
     });
 
@@ -2083,7 +2083,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (!isShoppingSenderMember(msg.senderDeviceId, msg.payload.members ?? [])) return;
       // Zustimmung beim Teilen (864): eine Einkaufsliste eines neuen Haushalts erst
       // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
@@ -2162,7 +2162,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(info.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(info.senderDeviceId, peerId)) return;
       let isMember = false;
       if (info.scope === 'task') {
         const task = loadTasks().find((t) => t.id === info.groupId);
@@ -2172,7 +2172,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           ...(task.invitedBy ? [task.invitedBy] : []),
         ];
         isMember = allowedIds.some(
-          (id) => id === info.senderDeviceId || isSenderAccountBound(id, info.senderDeviceId),
+          (id) => id === info.senderDeviceId || isSenderAccountProven(id, info.senderDeviceId),
         );
       } else {
         isMember = loadGroupMembers(info.groupId).some(
@@ -2196,13 +2196,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       const childId = msg.round.childId;
-      if (msg.senderDeviceId === childId || isSenderAccountBound(childId, msg.senderDeviceId)) {
+      if (msg.senderDeviceId === childId || isSenderAccountProven(childId, msg.senderDeviceId)) {
         if (!isMyChild(childId)) return;
       } else {
         if (childId !== me.deviceId) return;
-        if (!getVerwalter().some((g) => g === msg.senderDeviceId || isSenderAccountBound(g, msg.senderDeviceId))) return;
+        if (!getVerwalter().some((g) => g === msg.senderDeviceId || isSenderAccountProven(g, msg.senderDeviceId))) return;
       }
       applyIncomingFamilyRound(msg.round);
     });
@@ -2297,7 +2297,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const listWasAbsent = !loadTaskLists().some((l) => l.id === msg.listId);
       // Zustimmung beim Teilen (864): eine neue geteilte Liste eines Nicht-Verwalters
       // erst nach Annehmen (die mitreisenden Items kommen mit der Liste als ein Paket).
-      if (!isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       if (gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
       handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
       if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)

@@ -9,6 +9,15 @@
 //     (Zuordnung über die P2P geteilten Geräte-Listen, `buildPersonIndex`)
 //   • eigenes verknüpftes Zweitgerät spricht für den eigenen Eintrag → geht durch
 //
+// 1500b: Diese Gates fragen seit dem Umbau den BEWEIS-Modus des Personen-Index
+// (`isSenderAccountProven`) statt der behauptbaren Fassung. Für die Fälle oben
+// ändert das nichts, SOLANGE die geteilte Liste beglaubigt ist — darum tragen
+// die Roster hier `attested`. Was sich ändert, steht in den zwei Abschnitten am
+// Ende: eine UNBEGLAUBIGTE Liste trägt keine Berechtigung mehr (weder für den
+// Angreifer noch für den ehrlichen Absender mit alter App-Fassung), und keine
+// Berechtigungs-Zeile der fünf betroffenen Dateien nimmt mehr die behauptbare
+// Fassung.
+//
 // Zusätzlich: das Eigentum (`invitedBy`) einer ETABLIERTEN Aufgabe/Liste ist
 // stabil — auch ein EHRLICH über den eigenen Kanal gesendeter Invite dreht es
 // nicht auf den Absender (sonst bestünde dessen anschließender
@@ -40,6 +49,7 @@ if (typeof globalThis.CustomEvent !== "function") {
 
 const {
   isSenderAccountBound,
+  isSenderAccountProven,
   handleTaskStatusUpdate,
   handleTaskInviteDecline,
   handleTaskInviteRevoke,
@@ -63,15 +73,20 @@ function ok(cond, msg) {
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Ich" }));
 localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify(["M1", "M2"]));
 const rosterStamp = "2026-01-01T00:00:00.000Z";
+// 1500: `attested` sagt, welche Geraete diese Liste BELEGT statt nur behauptet
+// (geprueft beim Empfang, `device-roster-share::verifyRosterAttestation`). Seit
+// 1500b haengen die Berechtigungs-Gates hier an `isSenderAccountProven`, und das
+// fragt genau diesen beglaubigten Teil. Eine Liste OHNE `attested` traegt keine
+// Berechtigung mehr — dafuer steht der eigene Fall weiter unten.
 localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
   I1: { devices: [
     { deviceId: "I1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
     { deviceId: "I2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp, attested: ["I1", "I2"] },
   A1: { devices: [
     { deviceId: "A1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
     { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp, attested: ["A1", "A2"] },
 }));
 
 const OLD = "2026-01-01T00:00:00.000Z";
@@ -298,6 +313,127 @@ const listWithItem = {
 res = handleTaskListInvite(listWithItem, "M1", "Ich", "E1");
 ok(res === true, "ehrliches E1-Listen-Paket mit mitreisendem Item wird angenommen");
 ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === "I1", "Item-Urheber bleibt I1 — E1 dreht das Item-Eigentum nicht per Listen-Paket");
+
+// ── 1500b: eine UNBEGLAUBIGTE Liste trägt keine Berechtigung mehr ───────────
+// Der Kern des Umbaus. Bis 1500 fragten diese Gates den vollen Personen-Index
+// (`isSenderAccountBound`), und der glaubt jeder geteilten Liste. Gemessen
+// (1414bn): Ben trägt ANNAS Gerät in seine EIGENE Liste, unterschreibt sie ECHT
+// — und darf danach für Anna handeln. Jetzt fragen sie `isSenderAccountProven`,
+// und das sieht nur den BEGLAUBIGTEN Teil einer Liste.
+//
+// Zwei Fälle, und der zweite ist der Angriff:
+//   • Konto U: eigene Liste, aber OHNE Beglaubigung (alte App-Fassung) — sein
+//     Zweitgerät U2 darf NICHT für den U1-Eintrag sprechen. Das ist die
+//     benannte Restfläche (P14): ehrlich, und trotzdem zu, bis er aktualisiert.
+//   • Angreifer E1 führt in seiner eigenen Liste ANNAS Zweitgerät A2 auf.
+//     Beglaubigt ist sie nicht — er könnte sie gar nicht beglaubigen, dafür
+//     bräuchte er A2s privaten Geräte-Schlüssel (Glied 4).
+//
+// WARUM A2 UND NICHT A1 — der erste Versuch hier nahm A1, und die Gegenprobe
+// fiel um: A1 hat MIR selbst schon eine Liste geschickt, also greift das
+// Hebel-2-Veto (691) und der volle Index vereinigt gar nicht erst. Genau das
+// steht auch im Befund von 1414bn: der Angriff wirkt bei einem Gerät, das mir
+// gegenüber NIE selbst gesprochen hat — dessen eigene Liste kann nicht
+// widersprechen. A2 ist so ein Gerät. Ohne diesen Unterschied misst der Fall
+// den Riegel gar nicht, sondern nur das Veto daneben.
+const rostersBefore = JSON.parse(localStorage.getItem("aregoland_contact_device_rosters"));
+localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
+  ...rostersBefore,
+  U1: { devices: [
+    { deviceId: "U1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
+    { deviceId: "U2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp },                       // KEIN `attested`
+  E1: { devices: [
+    { deviceId: "E1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
+    { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
+  ], updatedAt: rosterStamp },                       // KEIN `attested` — 1414bn
+}));
+
+// Gegenprobe zuerst: der volle Index vereinigt beides weiterhin. Ohne sie hieße
+// „geht nicht" womöglich nur, dass die Welt gar nicht steht (1375).
+ok(isSenderAccountBound("U1", "U2") === true,
+  "Gegenprobe: der VOLLE Index führt U1 und U2 weiter zusammen (Anzeige bleibt)");
+ok(isSenderAccountBound("A2", "E1") === true,
+  "Gegenprobe: der VOLLE Index glaubt E1 auch Annas Zweitgerät — die Behauptung von 1414bn");
+
+ok(isSenderAccountProven("U1", "U2") === false,
+  "unbeglaubigte Liste: U2 spricht NICHT für den U1-Eintrag (Restfläche, P14)");
+ok(isSenderAccountProven("A2", "E1") === false,
+  "eingekopiertes Fremd-Gerät: E1 spricht NICHT für A2 (1414bn ist zu)");
+// Und weil A2 über Annas BEGLAUBIGTE Liste zu A1 gehört, hätte E1 damit auch
+// für den A1-Eintrag gesprochen — der Angriff geht über die Vereinigung, nicht
+// über die eine Kennung.
+ok(isSenderAccountBound("A1", "E1") === true,
+  "Gegenprobe: über die Vereinigung reichte die Behauptung bis zum A1-Eintrag");
+ok(isSenderAccountProven("A1", "E1") === false,
+  "und auch dorthin nicht mehr");
+
+// Und jetzt durch einen echten Handler — die Zeile, um die es geht.
+seedTask();
+res = handleTaskStatusUpdate({ taskId: "T1", deviceId: "A1", status: "done", updatedAt: fresh() }, "E1");
+ok(res === false, "E1 meldet Status als A1 über die eingekopierte Liste → Handler weist ab");
+ok(loadTasks().find((t) => t.id === "T1")?.invitedMembers.find((m) => m.deviceId === "A1")?.status !== "done",
+  "A1-Status ist NICHT erledigt — die Behauptung wurde keine Berechtigung");
+
+// Die Gegenrichtung im selben Atemzug: das BEGLAUBIGTE Zweitgerät trägt weiter.
+res = handleTaskStatusUpdate({ taskId: "T1", deviceId: "A1", status: "done", updatedAt: fresh() }, "A2");
+ok(res === true, "Gegenrichtung: das beglaubigte Zweitgerät A2 spricht weiter für A1");
+
+// ── 1500b: keine Berechtigungs-Zeile nimmt mehr die behauptbare Fassung ─────
+// Die Faelle oben fahren die Aufgaben-Handler wirklich. Die uebrigen
+// Berechtigungs-Gates liegen in einem React-Hook und in Modulen, die man hier
+// nicht als Einheit fahren kann — fuer sie steht diese Quelltext-Pruefung, nach
+// demselben Muster wie Abschnitt 6 in `group-actor-proof.smoke.mjs`.
+//
+// Die Liste ist die Flaeche, die in 1500b gezaehlt wurde: 32 umgestellte
+// Stellen (task-invitations 13, use-p2p-handlers 15, calendar-invitations 1,
+// calendar-resync 1, share-consent 2).
+const { readFileSync } = await import("node:fs");
+const rechteDateien = [
+  "src/app/lib/task-invitations.ts",
+  "src/app/hooks/use-p2p-handlers.ts",
+  "src/app/lib/calendar-invitations.ts",
+  "src/app/lib/calendar-resync.ts",
+];
+// Nur Code-Zeilen, und ohne die DEFINITION: `task-invitations.ts` erklaert
+// beide Fassungen, und `isSenderAccountBound` bleibt als Funktion bestehen —
+// die Anzeige braucht sie. Geprueft wird, dass sie dort nicht mehr AUFGERUFEN
+// wird. Ohne diesen Ausschluss faende die Pruefung ihre eigene Ueberschrift.
+const codeZeilen = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8")
+  .split("\n")
+  .filter((l) => {
+    const t = l.trimStart();
+    return !t.startsWith("*") && !t.startsWith("//") && !t.startsWith("/*")
+      && !t.startsWith("export function") && !t.startsWith("function");
+  });
+
+for (const f of rechteDateien) {
+  const zeilen = codeZeilen(f);
+  // Gegenprobe zuerst: die Datei muss ueberhaupt eine Bindungs-Pruefung haben.
+  // Sonst hiesse „kein Treffer" nur, dass der Pfad falsch ist (1375).
+  ok(zeilen.some((l) => l.includes("isSenderAccountProven(")),
+    `Gegenprobe: ${f} prueft ueberhaupt die Absender-Bindung`);
+  ok(!zeilen.some((l) => l.includes("isSenderAccountBound(")),
+    `${f} nimmt an KEINER Berechtigungs-Zeile die behauptbare Fassung`);
+}
+
+// `share-consent.ts` ist die AUSNAHME und darum eigens aufgefuehrt: dort sind
+// zwei Zeilen umgestellt (Verwalter-Bypass, eigenes-Konto-Bypass), und EINE
+// bleibt bewusst auf der behauptbaren Fassung — `pendingSharesFromPerson`
+// gruppiert offene Freigaben unter der Vertreter-Zeile eines Multi-Geraet-
+// Kontos. Das ist Anzeige, keine Berechtigung; enger gestellt verschwaende eine
+// ehrliche Freigabe vom Zweitgeraet aus der Liste, ohne dass es jemand saehe
+// (P14). Faellt diese Zeile um, hat jemand die Grenze verschoben — in die eine
+// oder die andere Richtung.
+{
+  const zeilen = codeZeilen("src/app/lib/share-consent.ts");
+  const behauptbar = zeilen.filter((l) => l.includes("isSenderAccountBound("));
+  ok(zeilen.some((l) => l.includes("isSenderAccountProven(")),
+    "Gegenprobe: share-consent.ts prueft ueberhaupt die Absender-Bindung");
+  ok(behauptbar.length === 1 && behauptbar[0].includes("pendingSharesFromPerson")
+     || behauptbar.length === 1 && behauptbar[0].includes("s.fromDeviceId"),
+    "share-consent.ts: GENAU EINE behauptbare Zeile, und es ist die Anzeige-Gruppierung");
+}
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);
