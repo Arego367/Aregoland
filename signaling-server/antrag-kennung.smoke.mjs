@@ -83,6 +83,21 @@
 // aus (2) · der Antrag zieht nicht mit (1) · Belegt-Prüfung weg (1) ·
 // Gründer-Nachweis beim Umbenennen weg (2).
 //
+// GEMESSEN, Stand 1554: Der Punkt 15 kam mit 1545t herein und war im Gate von
+// Anfang an rot (Fehler #104) — 144 ok, 3 gefallen (15k/15l/15m). Nicht der
+// Nachzug war kaputt, sondern der Weg zum zweiten Server: er wurde als
+// `'server.js'` relativ zum Arbeitsverzeichnis gestartet. Aus `signaling-server/`
+// heraus grün, aus dem Repo-Wurzelordner — und genau von dort ruft das Gate —
+// „Cannot find module", der Prozess starb vor dem ersten Byte. 15k maß das mit,
+// deshalb sagte kein Lauf, ob der Nachzug selbst trägt.
+// Nach der Reparatur: aus dem Wurzelordner 3 von 3 Läufen grün mit je 147
+// Checks, aus `signaling-server/` ebenfalls grün — der Test hängt jetzt an
+// keinem Arbeitsverzeichnis mehr. Gegenprobe, dass Punkt 15 auch wirklich etwas
+// misst und nicht bloß einen Serverstart: `backfillAlHAdressen()` beim Start
+// auskommentiert (Mutant im Baum nachgesehen) -> 15l und 15m rot, 15k bleibt
+// grün. Die Gegenprobe sitzt damit auf der Ebene des Nachzugs, nicht auf der des
+// Starts.
+//
 // Lauf: `node signaling-server/antrag-kennung.smoke.mjs`
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB,
 // dieser Punkt läuft also ohne eigenen Eintrag mit.
@@ -94,6 +109,16 @@ import { makeIdentity, online } from './test-child-identity.mjs';
 import { spawn } from 'child_process';
 import { createSocket } from 'dgram';
 import { smokePort } from './test-port.mjs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+// Der zweite Server (15k) wird als eigener Prozess gestartet, und sein Pfad hängt
+// am TESTFILE, nicht am Arbeitsverzeichnis des Aufrufers. Das Gate ruft
+// `node signaling-server/antrag-kennung.smoke.mjs` aus dem Repo-Wurzelordner auf —
+// dort gibt es kein `server.js`, der Prozess starb sofort, und 15k/15l/15m fielen.
+// Aus `signaling-server/` heraus lief derselbe Test grün, die Lücke war also nur
+// im Gate zu sehen. Alle übrigen Server-Smokes lösen den Pfad genauso auf.
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -1192,8 +1217,7 @@ try {
     `15j die automatische Adresse ist entfernt (${adressenVon(HAUS_ANTRAG).join(',')})`);
 
   const ZWEIT_PORT = await smokePort();
-  const zweit = spawn(process.execPath, ['server.js'], {
-    cwd: process.cwd(),
+  const zweit = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: { ...process.env, PORT: String(ZWEIT_PORT) },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
