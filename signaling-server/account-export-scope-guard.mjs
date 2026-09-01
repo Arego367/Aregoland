@@ -1,11 +1,22 @@
 // Deckblatt 1550b — Die Einordnungs-Prüfung als eigener, schneller Lauf.
 //
-// WAS HIER GEPRÜFT WIRD: dass JEDE Tabelle der Datenbank und JEDE Spalte jeder
-// exportierenden Tabelle in `EXPORT_TABELLEN` (account-export.js) eingeordnet
-// ist. Wer eine Tabelle oder Spalte anlegt, muss sagen, ob sie in die
-// Art.-15-Auskunft gehört — er kann es nicht vergessen, weil sonst dieser Lauf
-// rot wird. Das ist der Ersatz für `SELECT *` (S12: unmöglich machen statt
-// verbieten).
+// WAS HIER GEPRÜFT WIRD, ZWEIERLEI:
+//
+//   1. Dass JEDE Tabelle der Datenbank und JEDE Spalte jeder exportierenden
+//      Tabelle in `EXPORT_TABELLEN` (account-export.js) eingeordnet ist. Wer
+//      eine Tabelle oder Spalte anlegt, muss sagen, ob sie in die
+//      Art.-15-Auskunft gehört — er kann es nicht vergessen, weil sonst dieser
+//      Lauf rot wird. Das ist der Ersatz für `SELECT *` (S12: unmöglich machen
+//      statt verbieten).
+//   2. Dass für jede exportierende Tabelle eine Fixture hinterlegt ist
+//      (`account-export-fixtures.mjs`) — nur die ANWESENHEIT, eine statische
+//      Frage ohne Seed. Ob die `wo`-Klausel dahinter wirklich die richtigen
+//      Zeilen liefert, misst der langsame Lauf `account-export-wo.smoke.mjs`.
+//
+// Beides zusammen, weil „neue Tabelle" seit 1550d beides bedeutet: einordnen
+// UND Fixture schreiben. Fiele das zweite erst in Phase 1b auf, wäre das genau
+// der Stau, gegen den dieser Lauf gebaut ist — nur an einer neuen Stelle. EIN
+// Ort für die Frage „was fehlt noch", nicht zwei.
 //
 // WARUM ER HIER STEHT UND NICHT MEHR IM SMOKE. Diese Prüfung lag als Punkt 1
 // in `account-export-scope.smoke.mjs` und lief damit in Phase 1b des Gates,
@@ -60,6 +71,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
+import { EXPORT_FIXTURES } from './account-export-fixtures.mjs';
 import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -243,6 +255,46 @@ try {
     }
   }
 
+  // ── Fixture je exportierender Tabelle: ist eine hinterlegt? ──────────────
+  // NUR die Anwesenheit, und das mit Absicht hier: es ist eine statische Frage,
+  // kein Seed, keine Sekunde extra. Ob die `wo`-Klausel dahinter wirklich die
+  // richtigen Zeilen liefert, misst der langsame Lauf
+  // (`account-export-scope.smoke.mjs`, Punkt 12).
+  //
+  // Warum sie trotzdem HIER steht und nicht dort: verlangt der Smoke je
+  // exportierender Tabelle eine Fixture, dann heißt „neue Tabelle" ab sofort
+  // einordnen UND Fixture schreiben. Fiele die fehlende Fixture erst in Phase 1b
+  // hinter ~117 Smokes auf, wäre das genau der Stau, gegen den dieser Lauf
+  // gebaut ist — nur an einer neuen Stelle. Ein Ort für die Frage „was fehlt
+  // noch", nicht zwei.
+  for (const [tabelle, eintrag] of exportierendeTabellen()) {
+    const fx = EXPORT_FIXTURES[tabelle];
+    if (fx && typeof fx.anlegen === 'function' && typeof fx.markeIn === 'string') continue;
+    const echt = schema.spalten[tabelle] ?? [];
+    const vorschlag = eintrag.spalten.find((c) => echt.includes(c)) ?? '<exportierte Spalte>';
+    luecken.push([
+      `Tabelle \`${tabelle}\` exportiert, hat aber keine brauchbare Fixture`,
+      '    (signaling-server/account-export-fixtures.mjs).',
+      '',
+      fx ? '    Der Eintrag ist da, aber unvollständig — es braucht `anlegen` (Funktion) und `markeIn` (Text).'
+         : '    Es gibt gar keinen Eintrag.',
+      '',
+      '    Ohne sie prüft niemand, ob die `wo`-Klausel dieser Tabelle wirklich die',
+      '    richtigen Zeilen liefert: eine falsche `wo` bleibt hier grün (die Tabelle',
+      '    IST ja eingeordnet), und die Daten des Menschen fallen still aus seiner',
+      '    Art.-15-Auskunft (R6).',
+      '',
+      '    Trag eine Zeile ein, die dem Konto `k` gehört, und leg `k.marke` in eine',
+      '    EXPORTIERTE Spalte:',
+      '',
+      `       ${tabelle}: {`,
+      `         markeIn: '${vorschlag}',`,
+      `         anlegen: (db, k) => db.prepare(\`INSERT INTO ${tabelle} (…) VALUES (…)\`)`,
+      '           .run(/* … */ k.marke /* … */),',
+      '       },',
+    ].join('\n'));
+  }
+
   // ── Urteil ───────────────────────────────────────────────────────────────
   const exportierend = exportierendeTabellen();
   const spaltenZahl = exportierend.reduce(
@@ -263,7 +315,8 @@ try {
     console.error(strich);
   } else {
     console.log(`Export-Einordnung vollständig: ${echteTabellen.length} Tabellen geprüft, `
-      + `${exportierend.length} davon exportierend, ${spaltenZahl} Spalten eingeordnet.`);
+      + `${exportierend.length} davon exportierend, ${spaltenZahl} Spalten eingeordnet, `
+      + `${exportierend.length} Fixtures hinterlegt.`);
   }
 } catch (e) {
   fehlgeschlagen = true;

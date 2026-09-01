@@ -456,7 +456,8 @@ if [ ! -d signaling-server/node_modules/better-sqlite3 ]; then
 fi
 
 # Einordnung jeder Server-Tabelle und -Spalte in die Art.-15-Auskunft
-# (Deckblatt 1550b).
+# (Deckblatt 1550b), dazu die Anwesenheit einer Fixture je exportierender
+# Tabelle (1550d).
 #
 # Anlass A20: Dreimal hat EIN vergessener Eintrag in `EXPORT_TABELLEN`
 # (signaling-server/account-export.js) den GANZEN Deploy angehalten — Fehler #82
@@ -491,6 +492,17 @@ fi
 # Steht hier ausdruecklich, statt still unterlaufen zu werden — sonst liest der
 # Naechste oben eine Regel, die nicht mehr stimmt.
 #
+# ZWEI FRAGEN IN EINEM LAUF (1550d). Seit es je exportierender Tabelle eine
+# Fixture gibt (`signaling-server/account-export-fixtures.mjs`), heisst "neue
+# Tabelle" zweierlei: einordnen UND Fixture schreiben. Die ANWESENHEIT der
+# Fixture ist eine statische Frage — kein Seed, keine Sekunde extra —, also
+# gehoert sie hierhin und nicht in Phase 1b: sonst faellt das eine nach Sekunden
+# auf und das andere erst hinter ~117 Smokes, und der Stau waere derselbe, nur
+# an einer neuen Stelle. OB die Fixture-Zeile dann wirklich herauskommt, misst
+# der langsame Lauf `signaling-server/account-export-wo.smoke.mjs` (Phase 1b per
+# Glob): die eigene Zeile muss in der Auskunft stehen, die eines FREMDEN Kontos
+# nicht. Ein Ort fuer "was fehlt noch", ein Ort fuer "stimmt es auch".
+#
 # Gemessen vor dem Eintragen (01.09.2026): 10 Laeufe gegen den heilen Stand ->
 # 10x gruen, 0x falsch-rot, langsamster Lauf 2188 ms.
 #
@@ -510,6 +522,13 @@ fi
 #     Reihenfolge, die hier niemand erzwingt) -> 3/3 gruen, weil er auf zwei
 #     gleiche, nicht leere Schema-Lesungen wartet. Ohne diese Wartezeit 3/3
 #     Abbruch an einer Datenbank-Datei, die es noch gar nicht gab.
+#
+# Der Fixture-Teil (1550d), gleiche Methode, jeder Mutant 5x und vorher als im
+# Baum stehend belegt: eine Fixture aus `account-export-fixtures.mjs` entfernt
+# -> 5/5 rot hier in Phase 0 ("keine brauchbare Fixture", mit fertigem
+# Eintrags-Geruest), und 5/5 rot im wo-Smoke, der dann abbricht statt die
+# Tabelle still zu ueberspringen. Eine uebersprungene Tabelle saehe aus wie eine
+# gepruefte.
 node signaling-server/account-export-scope-guard.mjs
 
 echo "Phase 0 gruen."
