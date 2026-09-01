@@ -109,6 +109,18 @@ bash tests/tmp-space-guard.sh
 # (kein Browser, kein WebRTC) — dieselbe Fail-Fast-Logik wie Phase 1 vor Phase 2.
 # Lint vor Typecheck, weil schneller (~6 s vs. ~23 s) — fail-fast auch hier drin.
 #
+# WAS HIER AUFGENOMMEN WIRD: Pruefungen, deren Befund schon zu Beginn feststeht
+# und die deterministisch in Sekunden fallen. Die Wachen und Selbsttests weiter
+# unten nennen als Kriterium "weder Server noch Browser, unter einer Sekunde" —
+# das ist die REGEL und bleibt es. Genau eine Pruefung bricht seit 1550b ihren
+# Wortlaut und trifft ihren Zweck: die Einordnung jeder Server-Tabelle in die
+# Art.-15-Auskunft (`account-export-scope-guard.mjs`, ganz am Ende der Phase)
+# bootet den Signaling-Server auf eine leere Wegwerf-Datenbank, ~2 s. Sie steht
+# hier, weil es fuer das Schema keine zweite Quelle gibt und weil ihr Befund
+# dreimal in Phase 1b hinter ~117 Smokes lag und dabei den Deploy fuer alle
+# angehalten hat (Begruendung samt Messung an der Aufrufstelle). Wer eine
+# weitere Ausnahme erwaegt: der Wortlaut ist die Regel, nicht die Ausnahme.
+#
 # STRENGE — nur Fehler blockieren, Warnungen werden geduldet: eslint exitet bei
 # Warnungen mit 0, ein --max-warnings bleibt BEWUSST weg. Der Bestand hat 152
 # Warnungen; eine Obergrenze wuerde den Deploy an einem einzelnen `prefer-const`
@@ -414,6 +426,91 @@ bash tests/port-waechter-selftest.sh
 # `[ -n … ]` sagt korrekt „nichts ausserhalb". Sie bleiben trotzdem stehen: ohne
 # sie zaehlt die Meldung eine Datei zu viel und benennt den Grund falsch (P14).
 bash tests/frontend-build-needed-selftest.sh
+
+# ── Signaling-Server-Abhaengigkeiten — der Lauf darunter braucht sie ────────
+# (Der Block stand frueher vor Phase 2, dann vor Phase 1; seit 1550b steht er in
+# Phase 0, weil der Lauf direkt darunter der erste ist, der ihn braucht.) Die
+# echten Server-Tests brauchen signaling-server/node_modules (better-sqlite3,
+# AWS-SDK) — liegt NICHT in Forgejo (git-ignoriert). Wird der Host-Ordner mal
+# geleert (z.B. ein versehentliches `git clean -fdx`, Anlass 568t/572), schluege
+# der Server-Start mit ERR_MODULE_NOT_FOUND fehl und das Gate bliebe dauerhaft
+# rot, bis es jemand von Hand bemerkt. Darum selbst-heilend nachinstallieren,
+# falls die Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein
+# Datei-Check).
+#
+# Er MUSS mit umziehen und darf nicht als zweite Kopie hier stehen: eine
+# Einordnungs-Pruefung vor dem Block bekaeme genau das ERR_MODULE_NOT_FOUND, das
+# der Block beschreibt — und zwei Fassungen derselben Selbstheilung laufen
+# auseinander (gleiche Begruendung wie bei `pnpm lint` oben: eine einzige
+# Definition).
+#
+# Geprueft wird auf better-sqlite3, NICHT mehr auf `ws` (1052): 991c hat `ws`
+# durch Nodes eingebauten WebSocket ersetzt und aus Manifest und Lock geworfen.
+# Seitdem konnte der Ordner `node_modules/ws` nach einem `npm ci` gar nicht mehr
+# entstehen — die Bedingung war dauerhaft wahr und das Gate installierte bei
+# JEDEM Lauf neu. Die Sonde muss auf etwas zeigen, das im Manifest steht;
+# better-sqlite3 ist zusaetzlich das native Modul, das hier wirklich weh tut.
+if [ ! -d signaling-server/node_modules/better-sqlite3 ]; then
+  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
+  ( cd signaling-server && npm ci )
+fi
+
+# Einordnung jeder Server-Tabelle und -Spalte in die Art.-15-Auskunft
+# (Deckblatt 1550b).
+#
+# Anlass A20: Dreimal hat EIN vergessener Eintrag in `EXPORT_TABELLEN`
+# (signaling-server/account-export.js) den GANZEN Deploy angehalten — Fehler #82
+# (`device_suspension`), #98 (`al_id_swap_orders`, der Befund blieb 14 Commits
+# unsichtbar), #102 (`space_domains` + `public_space_urls.art`, drei Commits
+# standen hintereinander). Der Waechter selbst ist richtig und bleibt: er ist der
+# Ersatz fuer `SELECT *`, mit dem frueher jede neue Spalte ungeprueft den Server
+# verliess (S12 — unmoeglich machen statt verbieten). Falsch war, WO er stand.
+#
+# Er lag als Punkt 1 in `account-export-scope.smoke.mjs` und damit in Phase 1b,
+# hinter ~117 Server-Smokes: der Befund stand nach Sekunden fest und kam nach
+# Minuten heraus, und bis dahin hielt er die Arbeit ALLER anderen Deckblaetter
+# auf. Nach der dritten Reparatur an derselben Stelle wird die Bauform geaendert
+# statt noch ein Riegel gesetzt — der Lauf steht jetzt hier, und die Punkte 1a-1d
+# sind aus dem Smoke heraus (eine einzige Definition, keine zwei Fassungen, die
+# auseinanderlaufen).
+#
+# Dazu die zweite Schaerfe aus 1538: der Smoke brach beim ERSTEN Fund ab
+# (`assertEq` wirft), also sah niemand die fehlende SPALTE hinter der fehlenden
+# TABELLE — wer nur den gemeldeten Namen eintrug, pushte in dasselbe rote Gate
+# zurueck. Dieser Lauf sammelt alle Luecken und nennt zu jeder fehlenden Tabelle
+# ihre echten Spalten samt der drei Eintragsformen zum Einsetzen. Aus einem
+# stehenden Deploy wird ein Einfuegen.
+#
+# WARUM ER TROTZ DES AUFNAHME-KRITERIUMS OBEN HIER STEHT: Phase 0 sagt von sich
+# "weder Server noch Browser, unter einer Sekunde". Dieser Lauf bootet den
+# Signaling-Server auf eine leere Wegwerf-Datenbank (~2 s) und bricht damit den
+# WORTLAUT. Er trifft den ZWECK — Sekunden statt Minuten, deterministisch,
+# fail-fast — und es gibt keine zweite Quelle fuer das Schema: es entsteht in
+# `initDb()` (49 CREATE-TABLE-Bloecke plus Migrationen). Eine Muster-Suche im
+# Quelltext waere die Sorte Pruefung, die beim naechsten Umbau still falsch wird.
+# Steht hier ausdruecklich, statt still unterlaufen zu werden — sonst liest der
+# Naechste oben eine Regel, die nicht mehr stimmt.
+#
+# Gemessen vor dem Eintragen (01.09.2026): 10 Laeufe gegen den heilen Stand ->
+# 10x gruen, 0x falsch-rot, langsamster Lauf 2188 ms.
+#
+# Gegen kaputte Staende (je eine Mutation in account-export.js, danach
+# zurueckgedreht, jeder Mutant 10x, und jeder Mutant VOR dem Lesen des
+# Ergebnisses als im Baum stehend belegt) -> 10/10 rot bei allen sechs, jedes Mal
+# mit der erwarteten Meldung: Tabelle aus EXPORT_TABELLEN entfernt; erfundene
+# Tabelle eingetragen; Spalte aus `spalten` entfernt; erfundene Spalte
+# eingetragen; `weggelassen`-Grund geleert; und der 1538-Fall selbst — fehlende
+# Tabelle UND fehlende Spalte zugleich, gemeldet als "2 Lücken" in EINEM Block.
+#
+# Drei Gegenproben eigens dafuer, dass ein leeres Ergebnis nie als Entwarnung
+# durchgeht (0 Funde koennen auch heissen: nichts gemessen):
+#   * Server startet gar nicht -> rot, "Server beim Start beendet".
+#   * Datenbank gelesen, aber leer -> rot, "es wurde nichts gemessen".
+#   * `initDb()` hinter `server.listen` geschoben (der Lauf haengt sonst an einer
+#     Reihenfolge, die hier niemand erzwingt) -> 3/3 gruen, weil er auf zwei
+#     gleiche, nicht leere Schema-Lesungen wartet. Ohne diese Wartezeit 3/3
+#     Abbruch an einer Datenbank-Datei, die es noch gar nicht gab.
+node signaling-server/account-export-scope-guard.mjs
 
 echo "Phase 0 gruen."
 
@@ -4467,31 +4564,13 @@ SMOKE_TESTS=(
   tests/lese-seite.smoke.mjs
 )
 
-# ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
-# (Block stand vor Phase 2; seit space-sync-e2e in Phase 1 den Server als
-# Subprozess startet, muss er frueher laufen.) Die echten Server-Tests brauchen
-# signaling-server/node_modules (better-sqlite3, AWS-SDK) — liegt NICHT in Forgejo
-# (git-ignoriert). Wird der Host-Ordner mal geleert (z.B. ein versehentliches
-# `git clean -fdx`, Anlass 568t/572), schluege der Server-Start mit
-# ERR_MODULE_NOT_FOUND fehl und das Gate bliebe dauerhaft rot, bis es
-# jemand von Hand bemerkt. Darum selbst-heilend nachinstallieren, falls die
-# Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein Datei-Check).
-#
-# Geprueft wird auf better-sqlite3, NICHT mehr auf `ws` (1052): 991c hat `ws`
-# durch Nodes eingebauten WebSocket ersetzt und aus Manifest und Lock geworfen.
-# Seitdem konnte der Ordner `node_modules/ws` nach einem `npm ci` gar nicht mehr
-# entstehen — die Bedingung war dauerhaft wahr und das Gate installierte bei
-# JEDEM Lauf neu. Die Sonde muss auf etwas zeigen, das im Manifest steht;
-# better-sqlite3 ist zusaetzlich das native Modul, das hier wirklich weh tut.
-if [ ! -d signaling-server/node_modules/better-sqlite3 ]; then
-  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
-  ( cd signaling-server && npm ci )
-fi
-
-# Dasselbe fuer den Daemon (Phase 1c): eigene Manifest-Insel mit eigenem
-# node_modules, ebenfalls git-ignoriert. `daemon/smoke.mjs` startet Signaling-
-# Server UND Daemon als Sub-Prozesse und liest den Daemon-Store per
-# better-sqlite3 — ohne diesen Ordner faellt die ganze Phase um.
+# ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
+# Gleiche Bruchart und gleiche Selbstheilung wie beim signaling-server, dessen
+# Block seit 1550b schon in Phase 0 steht (volle Begruendung dort): eigene
+# Manifest-Insel mit eigenem node_modules, ebenfalls git-ignoriert.
+# `daemon/smoke.mjs` startet Signaling-Server UND Daemon als Sub-Prozesse und
+# liest den Daemon-Store per better-sqlite3 — ohne diesen Ordner faellt die ganze
+# Phase um.
 if [ ! -d daemon/node_modules/better-sqlite3 ]; then
   echo "→ daemon/node_modules fehlt — installiere (npm ci) ..."
   ( cd daemon && npm ci )

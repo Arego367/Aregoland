@@ -5,17 +5,15 @@
 // nicht an ein Gerät, und `SELECT *` war der Weg, auf dem der EUDI-Anker
 // hinausging — jede neue Spalte fuhr ungeprüft mit.
 //
-// Der wichtigste Test hier ist Punkt 1: er hält fest, dass JEDE Tabelle und JEDE
-// Spalte der Datenbank eingeordnet ist. Wer morgen eine Spalte hinzufügt, muss
-// sagen, ob sie in die Auskunft gehört — er kann es nicht vergessen, weil sonst
-// dieser Test rot wird. Das ist der Ersatz für `SELECT *` (S12: unmöglich
-// machen statt verbieten).
+// Die EINORDNUNG selbst — jede Tabelle und jede Spalte der Datenbank steht in
+// EXPORT_TABELLEN — steht seit 1550b nicht mehr hier, sondern in
+// `account-export-scope-guard.mjs` (Phase 0 des Gates). Sie war ein reiner
+// Schema-Vergleich ohne jedes Konto und hielt von Phase 1b aus dreimal den
+// ganzen Deploy an. Was hier bleibt, braucht wirklich ein aufgebautes Konto.
 //
 // Geprüft:
-//   1. Vollständigkeit: jede Tabelle aus `sqlite_master` steht in
-//      EXPORT_TABELLEN, und je exportierender Tabelle ergeben `spalten` +
-//      `weggelassen` GENAU die echten Spalten — keine erfundene, keine
-//      vergessene.
+//   1. — entfallen, siehe `account-export-scope-guard.mjs`. Die Nummer bleibt
+//      leer, damit 2-11 ihre behalten.
 //   2. Konto-weit: ein zweites Gerät desselben Ankers steht im Export des
 //      ersten. Vorher bekam jedes Gerät nur seine eigene Teil-Auskunft.
 //   3. Ein ABGESPALTENES Gerät (`is_separated = 1`) steht NICHT drin — das ist
@@ -37,13 +35,13 @@
 //      Entscheidung über DEIN Gerät, keine Sperre), aber ohne
 //      `proof_fingerprint` — der ist aus dem EUDI-Nachweis gerechnet.
 //
-// Gegenprobe (dass der Test nicht bloß mitläuft): in `account-export.js` eine
-// Spalte aus `spalten` streichen → 1 rot. `sammleKontoKontext` auf `[deviceId]`
-// festnageln → 2 rot. `is_separated = 0` aus der Geräte-Abfrage nehmen → 3 rot.
-// `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot. Eine `beschreibung` aus
-// einem Tabellen-Eintrag entfernen → 7 rot. In `speicherdauer` eine Frist als
-// Zahl schreiben → 8 rot. `proof_fingerprint` bei `device_suspension` aus
-// `weggelassen` nach `spalten` schieben → 10 rot (1 bliebe grün — es ist ja
+// Gegenprobe (dass der Test nicht bloß mitläuft): `sammleKontoKontext` auf
+// `[deviceId]` festnageln → 2 rot. `is_separated = 0` aus der Geräte-Abfrage
+// nehmen → 3 rot. `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot. Eine
+// `beschreibung` aus einem Tabellen-Eintrag entfernen → 7 rot. In
+// `speicherdauer` eine Frist als Zahl schreiben → 8 rot. `proof_fingerprint`
+// bei `device_suspension` aus `weggelassen` nach `spalten` schieben → 10 rot
+// (die Einordnungs-Prüfung in Phase 0 bliebe grün — die Spalte IST ja
 // eingeordnet; genau dafür gibt es 10).
 //
 // Lauf: node signaling-server/account-export-scope.smoke.mjs
@@ -55,7 +53,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-identity.mjs';
-import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
+import { exportierendeTabellen } from './account-export.js';
 import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
@@ -140,34 +138,24 @@ try {
   // Das dritte Gerät spaltet sich ab → eigenes Profil.
   withDb((s) => s.prepare(`UPDATE eudi_identity_link SET is_separated = 1 WHERE device_id = ?`).run(abgespalten.id));
 
-  // ── 1) Vollständigkeit — der eigentliche Ersatz für SELECT * ─────────────
-  const echteTabellen = withDb((s) => s
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all().map((r) => r.name));
-  const fehlend = echteTabellen.filter((t) => !(t in EXPORT_TABELLEN));
-  assertEq(fehlend.join(', '), '', '1a jede Tabelle der Datenbank ist eingeordnet');
-  const zuviel = Object.keys(EXPORT_TABELLEN).filter((t) => !echteTabellen.includes(t));
-  assertEq(zuviel.join(', '), '', '1b keine erfundene Tabelle in der Liste');
-
-  const spaltenFehler = [];
-  for (const [tabelle, eintrag] of exportierendeTabellen()) {
-    const echt = withDb((s) => s.prepare(`PRAGMA table_info(${tabelle})`).all().map((r) => r.name)).sort();
-    const eingeordnet = [...eintrag.spalten, ...Object.keys(eintrag.weggelassen ?? {})].sort();
-    const nichtEingeordnet = echt.filter((c) => !eingeordnet.includes(c));
-    const erfunden = eingeordnet.filter((c) => !echt.includes(c));
-    if (nichtEingeordnet.length) spaltenFehler.push(`${tabelle}: nicht eingeordnet → ${nichtEingeordnet.join(', ')}`);
-    if (erfunden.length) spaltenFehler.push(`${tabelle}: gibt es gar nicht → ${erfunden.join(', ')}`);
-  }
-  assertEq(spaltenFehler.join(' | '), '', '1c jede Spalte jeder exportierenden Tabelle ist eingeordnet');
-  // Jede weggelassene Spalte trägt ihren Grund — ein leeres Feld wäre eine
-  // Entscheidung, die niemand mehr nachlesen kann.
-  const ohneGrund = [];
-  for (const [tabelle, eintrag] of exportierendeTabellen()) {
-    for (const [sp, grund] of Object.entries(eintrag.weggelassen ?? {})) {
-      if (typeof grund !== 'string' || grund.trim().length < 10) ohneGrund.push(`${tabelle}.${sp}`);
-    }
-  }
-  assertEq(ohneGrund.join(', '), '', '1d jede weggelassene Spalte nennt ihren Grund');
+  // ── 1) Vollständigkeit — steht seit 1550b NICHT mehr hier ───────────────
+  // Die Einordnungs-Prüfung (jede Tabelle und jede Spalte der Datenbank steht in
+  // EXPORT_TABELLEN) ist ein reiner Schema-Vergleich: sie braucht kein einziges
+  // angelegtes Konto und stand hier nur der Platzierung nach, nicht der
+  // Notwendigkeit nach. Damit lief sie in Phase 1b hinter ~117 Server-Smokes —
+  // und dreimal hat genau sie den GANZEN Deploy angehalten, jedes Mal Minuten
+  // nachdem ihr Befund schon feststand (Fehler #82, #98, #102).
+  //
+  // Sie läuft jetzt als eigener Lauf in Phase 0:
+  //     node signaling-server/account-export-scope-guard.mjs
+  // Dort nennt sie ALLE Lücken auf einmal statt beim ersten Fund abzubrechen
+  // (`assertEq` warf hier, also sah niemand die fehlende Spalte hinter der
+  // fehlenden Tabelle) und liefert zu jeder fehlenden Tabelle die Eintragsform
+  // zum Einsetzen.
+  //
+  // Die Nummer 1 bleibt hier bewusst leer: die Punkte 2-11 behalten ihre Nummern
+  // und damit ihre Bedeutung in den Gegenproben unten und in allem, was jemals
+  // über sie geschrieben wurde.
 
   // ── 2) Konto-weit ────────────────────────────────────────────────────────
   const meiner = await exportAccount(ich);
@@ -268,9 +256,10 @@ try {
   assertEq('hinweis' in mitNamen.json.export, false, '9 der alte Freitext `hinweis` ist weg');
 
   // ── 10) Stilllegung: die Zeile ja, der Fingerabdruck nie ────────────────
-  // Punkt 1 sagt nur, dass jede Spalte EINGEORDNET ist — nicht, ob sie in
-  // `spalten` oder in `weggelassen` steht. Wer `proof_fingerprint` von der einen
-  // Liste in die andere schiebt, käme dort also grün durch. Der Fingerabdruck
+  // Die Einordnungs-Prüfung (`account-export-scope-guard.mjs`) sagt nur, dass
+  // jede Spalte EINGEORDNET ist — nicht, ob sie in `spalten` oder in
+  // `weggelassen` steht. Wer `proof_fingerprint` von der einen Liste in die
+  // andere schiebt, käme dort also grün durch. Der Fingerabdruck
   // ist aus dem EUDI-NACHWEIS gerechnet (dem Geheimnis, das Konto und
   // Nest-Tresor aufsperrt), und zwar als reines SHA-256 ohne Streckung — in
   // einer Datei, die durch fremde Hände geht, wäre er eine Probier-Auskunft
@@ -286,8 +275,8 @@ try {
   assertEq(JSON.stringify(mitStilllegung.json).includes('dd'.repeat(32)), false, '10d und er steht auch sonst nirgends in der Antwort');
 
   // ── 11) Rücknahme-Auftrag: erreicht den, den er trifft — und nur den ─────
-  // Punkt 1 sagt nur, dass `al_id_swap_orders` EINGEORDNET ist. Ob die Auswahl
-  // dahinter den Richtigen trifft, sagt er nicht: ohne eine einzige Zeile in der
+  // Die Einordnungs-Prüfung sagt nur, dass `al_id_swap_orders` EINGEORDNET ist.
+  // Ob die Auswahl dahinter den Richtigen trifft, sagt sie nicht: ohne eine einzige Zeile in der
   // Tabelle bricht `holeZeilen` vorher ab (`if (!params.length) return []`), und
   // die Abfrage liefe nie. Genau deshalb steht hier ein eigener Fall — sonst
   // wäre eine kaputte Bedingung grün.
