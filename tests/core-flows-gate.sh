@@ -1360,7 +1360,10 @@ SMOKE_TESTS=(
   # fortschreiben — wer den EINMALIGEN `space_founder_deleted` verpasst hatte,
   # kam nie wieder an einen Stand, und ohne Stand sieht der Erbe sein Angebot
   # nie. Die Server-Haelfte dazu misst Phase 1b
-  # (`signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`).
+  # (`signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`) — dort auch, WIE OFT
+  # dieser Ruf ueber die Frist wirklich feuert: gemessen genau vier Mal, an den
+  # Tagen 14/28/42/56. Das schliesst die Luecke nicht ganz, und genau deshalb
+  # steht die Zahl dort fest: sie ist die Grenze der Zusicherung (S7).
   #
   # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 4 Mutanten, jeder
   # vorher als wirklich angewendet belegt, je 3 Laeufe: der Client loescht wieder

@@ -12,10 +12,15 @@
 // Erbe sieht sein Angebot nie — und nach 60 Tagen löscht der Takt das Haus.
 //
 // DER WEG, DER NICHTS NEUES HINAUSGIBT. Neben dem Einmal-Ruf feuert ohnehin ein
-// zweiter: `space_heir_advanced`, alle ~14 Tage, solange die Übergabe läuft, an
-// dieselben Empfänger. Er konnte den Stand bisher nur FORTSCHREIBEN, nicht
-// anlegen — ihm fehlte genau ein Feld. Mit dem Feld reicht er: wer in den 60
-// Tagen einmal online ist, bekommt den Stand von selbst.
+// zweiter: `space_heir_advanced`, an dieselben Empfänger. Er konnte den Stand
+// bisher nur FORTSCHREIBEN, nicht anlegen — ihm fehlte genau ein Feld.
+//
+// WIE WEIT DAS TRÄGT, gemessen (der Lauf unten geht die ganze Frist durch):
+// **genau vier Ausrufe**, an den Tagen 14, 28, 42 und 56. Der Ruf hängt nicht an
+// einem Takt, sondern am ABLAUF eines Erben-Fensters (14 Tage je Erbe); am Tag
+// 60 baut der Takt das Haus ab, statt noch einmal auszurufen. Aus EINEM
+// Augenblick werden also vier — ein echter Gewinn, aber nicht „wer in 60 Tagen
+// einmal online ist". Wer alle vier verpasst, hat weiterhin keinen Stand.
 //
 // WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
 // offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
@@ -38,11 +43,17 @@
 //
 // VERLÄSSLICHKEIT — gemessen, nicht geschätzt:
 //   * Gegen den HEILEN Stand: 8 von 8 Läufen grün, 0 falsch rot.
-//   * Gegen den KAPUTTEN Stand: 2 Mutanten, jeder vor dem Lauf im Baum
-//     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl — das eine Feld fällt
-//     aus dem Takt-Ruf → 1 von 15 Prüfungen rot; dasselbe am Ablehn-Weg → 1.
+//   * Gegen den KAPUTTEN Stand: 3 Mutanten, jeder vor dem Lauf im Baum
+//     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl:
+//       - das eine Feld fällt aus dem Takt-Ruf      → 1 von 20 Prüfungen rot
+//       - dasselbe am Ablehn-Weg                     → 1
+//       - Erben-Fenster von 14 auf 7 Tage            → 3
+//     Der letzte belegt, dass der Frist-Durchlauf wirklich die echte Mechanik
+//     misst und nicht seine eigenen Eingaben: er meldete dann 8 Ausrufe an den
+//     Tagen 7/14/…/56 statt 4 an 14/28/42/56 — auch der ERSTE Tag wandert mit,
+//     weil die Schrittweite gemessen und nicht eingesetzt wird.
 //     Die Client-Hälfte (was der Empfänger daraus macht) hat ihren eigenen Lauf
-//     mit drei weiteren Gegenproben.
+//     mit vier weiteren Gegenproben.
 //   * Kein Timer, kein Netz nach außen, keine Uhr-Abhängigkeit: die Fristen sind
 //     relativ zum Lauf gesetzt, der Takt wird direkt gerufen. ~2 s.
 //
@@ -183,6 +194,97 @@ if (fortschritt.length) {
     expect(abgelehnt[0].founder_deleted_at === GELOESCHT_AM,
       'auch dieser Ruf trägt den Löschzeitpunkt');
   }
+}
+
+// ── WIE OFT der Ruf über die ganze Frist wirklich feuert ──────────────────
+//
+// Das ist die Zahl, an der die Zusicherung hängt, und sie darf nicht geschätzt
+// werden: „wer in 60 Tagen einmal online ist, bekommt den Stand" wäre etwas
+// ganz anderes als „wer einen von N Augenblicken trifft". Der Ruf feuert NICHT
+// periodisch — er hängt am Ablauf eines Erben-Fensters.
+//
+// Gelaufen wird die ganze Frist, indem die gespeicherten Fristen den virtuellen
+// Tag D abbilden: `grace_ends_at = jetzt + (60 - D)`. Das Fenster wird jeweils
+// auf abgelaufen gesetzt, der Takt gerufen, und aus dem NEUEN Fenster liest der
+// Lauf, wie weit die Übergabe gesprungen ist. Kein Warten, keine gestellte Uhr —
+// gemessen wird die echte Funktion.
+{
+  const HAUS_LAUF = 'space-x-ganze-frist';
+  const rufe = [];
+  const mit = (m) => { if (m.type === 'space_heir_advanced' && m.space_id === HAUS_LAUF) rufe.push(m); };
+  ws.on('message', (roh) => { try { mit(JSON.parse(roh.toString())); } catch {} });
+
+  const setze = (tagD) => {
+    const jetzt = Date.now();
+    db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [HAUS_LAUF]);
+    db.run(
+      `INSERT INTO space_founder_deleted
+         (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+          current_heir_index, current_heir_window_ends_at, status, reason)
+       VALUES (?, ?, ?, ?, ?, ?, 'awaiting_heir', 'manual')`,
+      [HAUS_LAUF, 'AC-ALTER-GRUENDER', iso(jetzt - tagD * TAG),
+       iso(jetzt + (60 - tagD) * TAG), rufe.length, iso(jetzt - 1000)],
+    );
+  };
+  const lesenFensterTage = () => {
+    const r = db.exec(
+      `SELECT current_heir_window_ends_at FROM space_founder_deleted WHERE space_id = ?`, [HAUS_LAUF]);
+    if (!r.length || !r[0].values.length) return null;   // Zeile weg = Frist abgelaufen
+    return (new Date(r[0].values[0][0]).getTime() - Date.now()) / TAG;
+  };
+
+  // Die Schrittweite wird GEMESSEN, nicht eingesetzt: ein Probelauf am Tag 0 mit
+  // abgelaufenem Fenster lässt den Takt sagen, wie weit er springt. Stünde die
+  // 14 hier als Zahl, wäre der erste Tag unten eine Eingabe statt eines
+  // Ergebnisses — und der Lauf bliebe grün, wenn jemand das Erben-Fenster
+  // ändert (nachgemessen: mit der Fenster-Länge wandert die ganze Reihe).
+  setze(0);
+  runMaintenanceTick();
+  await new Promise((r) => setTimeout(r, 250));
+  const schrittweite = Math.round(lesenFensterTage());
+  rufe.length = 0;
+
+  let tagD = 0;
+  let schritte = 0;
+  const tage = [];
+  // Der erste Ausruf kommt, wenn das Start-Fenster abläuft — und das setzt
+  // `insertFounderDeletion` mit derselben Fenster-Länge.
+  tagD = schrittweite;
+  while (schritte < 20) {
+    schritte++;
+    setze(tagD);
+    const vorher = rufe.length;
+    runMaintenanceTick();
+    await new Promise((r) => setTimeout(r, 250));
+    const sprung = lesenFensterTage();
+    if (sprung === null) break;                 // Haus wurde abgebaut
+    if (rufe.length === vorher) break;          // kein Ausruf mehr
+    tage.push(tagD);
+    tagD = tagD + Math.round(sprung);
+    if (tagD >= 60) {
+      // Letzter Schritt: die Frist selbst läuft ab — der Takt baut ab, statt
+      // fortzuschreiben. Einmal fahren, damit der Lauf das auch belegt.
+      setze(60);
+      const v2 = rufe.length;
+      runMaintenanceTick();
+      await new Promise((r) => setTimeout(r, 250));
+      expect(rufe.length === v2, 'am Ende der Frist wird nicht mehr ausgerufen, sondern abgebaut');
+      expect(lesenFensterTage() === null, 'und das Haus ist weg');
+      break;
+    }
+  }
+
+  expect(rufe.length === 4,
+    `über die ganze 60-Tage-Frist feuert der Ruf GENAU 4 Mal (gemessen: ${rufe.length})`);
+  // Und wann. Die Zahl allein sagte nichts darüber, ob sie sich gleichmäßig
+  // verteilen — für die Zusicherung zählt genau das.
+  expect(rufe.map((m) => m.current_heir_index).join(',') === '1,2,3,4',
+    `und schreibt den Erben-Index dabei lückenlos fort (war ${rufe.map((m) => m.current_heir_index).join(',')})`);
+  // WANN sie fallen. Die Zahl allein sagte nichts darüber, ob sie sich über die
+  // Frist verteilen oder am Anfang zusammenliegen — für die Zusicherung zählt
+  // genau das, und die Doku nennt diese Tage.
+  expect(tage.join(',') === '14,28,42,56',
+    `an den Tagen 14/28/42/56 der Frist (gemessen: ${tage.join(',')})`);
 }
 
 try { ws.close(); } catch {}

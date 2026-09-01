@@ -184,7 +184,9 @@ const haus = (fd) => [{ id: 'space-v', ...(fd ? { founderDeletion: { ...fd } } :
 // `space_heir_advanced` konnte ihn bisher nur fortschreiben. Wer den EINMALIGEN
 // `space_founder_deleted` verpasst hatte, kam damit nie wieder an einen Stand —
 // und ohne Stand sieht der Erbe sein Angebot nie, während die 60-Tage-Frist
-// weiterläuft. Der Fortschritts-Ruf feuert dagegen von selbst, alle ~14 Tage.
+// weiterläuft. Der Fortschritts-Ruf feuert dagegen von selbst — gemessen genau
+// vier Mal über die 60-Tage-Frist (Tage 14/28/42/56, nachgewiesen in
+// `signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`), nicht periodisch.
 const RUF = {
   old_founder_id: 'AC-ALTER-GRUENDER',
   founder_deleted_at: '2026-08-01T00:00:00.000Z',

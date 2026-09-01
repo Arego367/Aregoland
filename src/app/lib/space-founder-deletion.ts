@@ -87,10 +87,22 @@ export function toLocalFounderDeletion(fd: FounderDeletionWire): FounderDeletion
  * kein Mitglied je wieder zugehörig, der Erbe sieht sein Angebot nie, und nach
  * 60 Tagen löscht der Takt das Haus.
  *
- * Der Fortschritts-Ruf feuert dagegen von selbst — alle ~14 Tage, solange die
- * Übergabe läuft, an alle Online. Er trägt seit 1273 alle Felder, die zum
- * Anlegen nötig sind. Wer in den 60 Tagen einmal online ist, bekommt den Stand
- * also von selbst.
+ * Der Fortschritts-Ruf feuert dagegen von selbst und trägt seit 1273 alle
+ * Felder, die zum Anlegen nötig sind.
+ *
+ * WIE OFT, gemessen und nicht geschätzt: **genau vier Mal** über die ganze
+ * 60-Tage-Frist, an den Tagen 14, 28, 42 und 56. Er hängt nämlich nicht an einem
+ * Takt, sondern am ABLAUF eines Erben-Fensters (14 Tage je Erbe); am Tag 60 baut
+ * der Takt das Haus ab, statt noch einmal auszurufen. Ein Ablehnen löst
+ * zusätzlich einen aus und verschiebt die Reihe.
+ *
+ * Das ist ein echter Gewinn gegenüber EINEM Augenblick — aber es ist nicht
+ * „wer in 60 Tagen einmal online ist". Wer alle vier Momente verpasst, hat
+ * weiterhin keinen Stand, und für den bleibt die Lücke offen. Wer das hier
+ * ausbaut oder verspricht, muss diese Zahl mit ausbauen (**S7**: ein
+ * Versprechen ohne Deckung ist Werbung). Gemessen in
+ * `signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`, der die ganze Frist
+ * durchläuft und die vier Tage festnagelt.
  *
  * WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
  * offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
