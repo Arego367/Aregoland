@@ -113,6 +113,7 @@ import {
   deleteFile,
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
+import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
@@ -1241,6 +1242,43 @@ const SHADOWED_URL_SLUGS = new Set([
 // `RESERVED_URL_SLUGS`: dort liegt ein Antrag mit Impressum vor, und wer drückt,
 // weiß mehr als die Liste (1099b).
 const AL_H_SLUG_RE = /^al-h-[0-9a-z]+$/;
+
+// ── 1545j: eine eigene Adresse, die ein Haus mitbringt ──────────────────────
+//
+// Der Name des Beleg-Eintrags. Ein eigener Unter-Name statt der blanken Adresse:
+// so kann der Besitzer den Beleg setzen, OHNE seine laufende Seite anzufassen —
+// und ein TXT auf der blanken Adresse trägt bei vielen Anbietern schon etwas
+// anderes (SPF, Mail).
+const SPACE_DOMAIN_TXT_PREFIX = '_aregoland-verify';
+
+// Eine Adresse mit mindestens einem Punkt und einer Endung aus Buchstaben.
+// Bewusst eng: kein Schrägstrich, kein Doppelpunkt, kein Sternchen — was hier
+// durchkommt, wandert später in eine Zertifikats-Anfrage und in eine
+// nginx-Zeile, und beides verträgt keinen Fantasie-Wert.
+const SPACE_DOMAIN_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/;
+
+// Unsere eigenen Namen gehören niemandem sonst — auch nicht als Eintrag auf
+// Vorrat. Nachweisen könnte sie ohnehin keiner, aber der Eintrag stünde da und
+// blockierte den Namen für uns.
+const SPACE_DOMAIN_EIGEN_RE = /(^|\.)aregoland\.(de|eu|com)$/;
+
+// Obergrenze je Haus. Der Nachweis hält die Hauptlast; das hier verhindert, dass
+// jemand hundert Adressen einträgt und uns an die Ausstellungs-Grenzen fährt.
+const SPACE_DOMAIN_MAX = 10;
+
+// Wen wir nach dem Beleg fragen. Normalfall: die Namensauflösung des Systems.
+//
+// `AREGOLAND_DNS_SERVER` verstellt sie — das ist ein KONFIGURATIONS-Knopf, keine
+// Hintertür: er sagt, WEN wir fragen, nicht WAS als Antwort gilt. Der Vergleich
+// gegen den Beleg läuft in jedem Fall gleich. Gebraucht wird er, damit sich der
+// Erfolgs-Pfad überhaupt prüfen lässt — ohne ihn ließe sich nur messen, dass ein
+// fehlender Eintrag abgewiesen wird, und ausgerechnet der Erfolgs-Pfad ist der,
+// hinter dem ein Zertifikat für eine fremde Adresse steht.
+const spaceDomainResolver = new DnsResolver();
+if (process.env.AREGOLAND_DNS_SERVER) {
+  try { spaceDomainResolver.setServers([process.env.AREGOLAND_DNS_SERVER]); } catch {}
+}
+const dnsResolveTxt = (name) => spaceDomainResolver.resolveTxt(name);
 
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
 // Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
@@ -3028,6 +3066,32 @@ async function initDb() {
   // Bestand ist `kuerzel`: alles, was es vor diesem Umbau gab, kam aus einem
   // Antrag. Ein Umbau lässt nichts zurück (**P5**).
   try { db.run(`ALTER TABLE public_space_urls ADD COLUMN art TEXT NOT NULL DEFAULT 'kuerzel'`); } catch {}
+
+  // ── 1545j: Eine EIGENE Adresse mitbringen (`meinverein.de`) ────────────────
+  //
+  // Aras hat in 1545h beides bestellt: eine Adresse von uns wünschen UND eine
+  // eigene mitbringen. Die eigene steht bewusst in einer EIGENEN Tabelle und
+  // nicht gleich als `art = 'domain'` in `public_space_urls`:
+  //
+  // Eine Zeile dort ist eine Adresse, unter der das Haus WIRKLICH steht — die
+  // Haus-Einstellungen zeigen sie, und der Gründer liest sie als Zusage. Eine
+  // eingetragene fremde Adresse ist das noch lange nicht: sie braucht erst den
+  // Nachweis, dann ein Zertifikat, dann einen Ausliefer-Weg. Sie vorher als
+  // Adresse zu führen wäre genau das „Ja", das nicht wahr ist (**P16**).
+  //
+  // Der Weg ist darum zweistufig: hier wird eingetragen und nachgewiesen; erst
+  // wenn wirklich ausgeliefert wird, entsteht daneben die `public_space_urls`-
+  // Zeile mit `art = 'domain'`.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_domains (
+      domain       TEXT PRIMARY KEY,
+      space_id     TEXT NOT NULL,
+      token        TEXT NOT NULL,
+      created_at   TEXT NOT NULL,
+      verified_at  TEXT DEFAULT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_domains_space ON space_domains(space_id)`); } catch {}
   // Bestands-Adressen ohne Laufzeit bekommen sie beim Start — sonst gälten sie
   // sofort als abgelaufen und ruhten beim nächsten Takt. Ein Umbau lässt nichts
   // zurück (**P5**).
@@ -19993,6 +20057,188 @@ const server = createServer(async (req, res) => {
       console.error('[1178b] reject error:', e?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── Eigene Adresse mitbringen: eintragen und nachweisen (1545j) ────────────
+  //
+  // Aras, 1545h: „er kann gerne eine von uns wünschen … und eigene mitbringen".
+  //
+  // **Ohne Nachweis wird nichts ausgeliefert**, und das ist der Grund, warum es
+  // diesen Schritt überhaupt gibt: Ohne ihn trägt einer eine FREMDE Adresse ein,
+  // und sein Haus steht darauf, sobald sie eines Tages auf uns zeigt. Dazu
+  // zweitens: nur für eingetragene UND nachgewiesene Adressen wird je ein
+  // Zertifikat geholt — sonst lässt einer beliebig viele Adressen auf uns zeigen
+  // und fährt uns an die Ausstellungs-Grenzen. Derselbe Nachweis löst beides.
+  //
+  // Der Weg ist der Standard, den jeder große Anbieter so fährt (**A13**): ein
+  // TXT-Eintrag beim Adress-Anbieter des Besitzers. Nichts Neues kommt dafür
+  // herein — `dns/promises` ist Bordmittel.
+  const domainClaimMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/domain-claim$/);
+  const domainVerifyMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/domain-verify$/);
+  const domainListMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/domains$/);
+  const domainDropMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/domain-drop$/);
+  if (domainClaimMatch || domainVerifyMatch || domainListMatch || domainDropMatch) {
+    const treffer = domainClaimMatch || domainVerifyMatch || domainListMatch || domainDropMatch;
+    const was = domainClaimMatch ? 'claim' : domainVerifyMatch ? 'verify' : domainListMatch ? 'list' : 'drop';
+    try {
+      const spaceId = decodeURIComponent(treffer[1]);
+      const data = JSON.parse(await readBody(req, 8192));
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+
+      if (!senderId || !signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      // Die Unterschrift deckt AUCH die Adresse und WELCHE Handlung gemeint ist.
+      // Ohne beides könnte ein Zwischenglied einer gültigen Anfrage eine andere
+      // Adresse unterschieben oder aus einem Eintragen ein Entfernen machen —
+      // dieselbe Bruchart wie beim `abgeben` in `site-renew`.
+      const domain = typeof data?.domain === 'string' ? data.domain.toLowerCase().trim() : '';
+      const canonical = `space-domain|${was}|${spaceId}|${domain}|${senderId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      const gruenderId = getSpaceFounderId(spaceId);
+      const darf = !!gruenderId
+        && (String(senderId) === String(gruenderId)
+          || collectPermittedAccountDeviceIds(senderId).some(id => String(id) === String(gruenderId)));
+      if (!darf) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+
+      const liste = () => {
+        const r = db.exec(
+          `SELECT domain, token, created_at, verified_at FROM space_domains WHERE space_id = ? ORDER BY domain`,
+          [spaceId],
+        );
+        return r.length && r[0].values.length
+          ? r[0].values.map(([d, t, c, v]) => ({
+              domain: d, token: t, created_at: c, verified_at: v || null,
+              // Der Eintrag, den der Besitzer bei seinem Anbieter setzt.
+              record_name: `${SPACE_DOMAIN_TXT_PREFIX}.${d}`, record_value: t,
+            }))
+          : [];
+      };
+
+      if (was === 'list') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, domains: liste() }));
+        return;
+      }
+
+      if (!SPACE_DOMAIN_RE.test(domain) || domain.length > 253) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_domain' }));
+        return;
+      }
+      // Unsere eigenen Namen gehören niemandem sonst. Ohne diese Zeile trüge
+      // jemand `aregoland.de` ein — nachweisen könnte er es nie, aber der
+      // Eintrag stünde da und blockierte den Namen für uns.
+      if (SPACE_DOMAIN_EIGEN_RE.test(domain)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_domain', reason: 'reserved' }));
+        return;
+      }
+
+      if (was === 'drop') {
+        db.run(`DELETE FROM space_domains WHERE domain = ? AND space_id = ?`, [domain, spaceId]);
+        // Aufräumen gehört dazu (**R6**): wird die Adresse abgenommen, wird auch
+        // nichts mehr unter ihr ausgeliefert. Das Zertifikat läuft danach aus —
+        // eines, das wir für eine Adresse weiterführen, die uns nichts mehr
+        // angeht, ist Datenhaltung ohne Zweck.
+        db.run(`DELETE FROM public_space_urls WHERE slug = ? AND art = 'domain'`, [domain]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, entfernt: true, domain, domains: liste() }));
+        return;
+      }
+
+      const vorhanden = db.exec(`SELECT space_id, token FROM space_domains WHERE domain = ? LIMIT 1`, [domain]);
+      const gehoertAnderem = vorhanden.length && vorhanden[0].values.length
+        && String(vorhanden[0].values[0][0]) !== String(spaceId);
+      if (gehoertAnderem) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_domain', reason: 'taken' }));
+        return;
+      }
+
+      if (was === 'claim') {
+        if (vorhanden.length && vorhanden[0].values.length) {
+          // Zweiter Druck ändert den Beleg NICHT: der Besitzer hat ihn womöglich
+          // schon bei seinem Anbieter eingetragen, und ein frischer machte den
+          // gerade gesetzten Eintrag still wertlos.
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, domain, domains: liste() }));
+          return;
+        }
+        // Eine Obergrenze, damit niemand hundert Adressen einträgt und uns damit
+        // an die Ausstellungs-Grenzen fährt. Der Nachweis hält die Hauptlast;
+        // das hier ist die billige Versicherung davor.
+        const zahl = db.exec(`SELECT COUNT(*) FROM space_domains WHERE space_id = ?`, [spaceId]);
+        if (zahl.length && Number(zahl[0].values[0][0]) >= SPACE_DOMAIN_MAX) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'too_many_domains', max: SPACE_DOMAIN_MAX }));
+          return;
+        }
+        const token = `aregoland-verify=${nodeRandomBytes(24).toString('base64url')}`;
+        db.run(
+          `INSERT INTO space_domains (domain, space_id, token, created_at) VALUES (?, ?, ?, ?)`,
+          [domain, spaceId, token, new Date().toISOString()],
+        );
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, domain, domains: liste() }));
+        return;
+      }
+
+      // was === 'verify'
+      if (!vorhanden.length || !vorhanden[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_claimed' }));
+        return;
+      }
+      const token = String(vorhanden[0].values[0][1]);
+      let eintraege = [];
+      try {
+        eintraege = await dnsResolveTxt(`${SPACE_DOMAIN_TXT_PREFIX}.${domain}`);
+      } catch {
+        // Kein Eintrag, Adresse gibt es nicht, Anbieter gerade weg — für den
+        // Gründer ist das dasselbe: der Beleg steht (noch) nicht da. Ein
+        // genauerer Grund verriete nur, wie unsere Abfrage aussieht.
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_verified' }));
+        return;
+      }
+      // Ein TXT-Wert kommt in Stücken; zusammengesetzt wird je Eintrag, nicht
+      // über alle — sonst belegte die Summe zweier fremder Einträge den Nachweis.
+      const gefunden = eintraege.some((teile) => teile.join('').trim() === token);
+      if (!gefunden) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_verified' }));
+        return;
+      }
+      db.run(
+        `UPDATE space_domains SET verified_at = ? WHERE domain = ? AND space_id = ?`,
+        [new Date().toISOString(), domain, spaceId],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, domain, verified: true, domains: liste() }));
+    } catch {
+      res.writeHead(400); res.end();
     }
     return;
   }

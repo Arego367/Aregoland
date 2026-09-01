@@ -91,6 +91,7 @@ import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
+import { createSocket } from 'dgram';
 import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
@@ -132,6 +133,51 @@ const forgejo = createServer((req, res) => {
   });
 });
 await new Promise((r) => forgejo.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
+
+// ── 1545j: ein winziger DNS-Antworter, damit sich der ERFOLGS-Pfad des
+// Domain-Nachweises messen lässt ────────────────────────────────────────────
+//
+// Ohne ihn ließe sich nur zeigen, dass ein fehlender Beleg abgewiesen wird —
+// und ausgerechnet der Erfolgs-Pfad ist der, hinter dem ein Zertifikat für eine
+// FREMDE Adresse steht. Der Server fragt hier statt beim System, weil
+// `AREGOLAND_DNS_SERVER` gesetzt ist; WAS als Beleg gilt, entscheidet weiter er.
+const dnsAntworten = new Map(); // voller Name -> TXT-Zeichenkette
+const dnsSock = createSocket('udp4');
+function nameLesen(buf, start) {
+  const teile = []; let i = start;
+  while (i < buf.length && buf[i] !== 0) {
+    const len = buf[i];
+    if (len & 0xc0) break;
+    teile.push(buf.subarray(i + 1, i + 1 + len).toString('ascii'));
+    i += 1 + len;
+  }
+  return { name: teile.join('.'), ende: i + 1 };
+}
+dnsSock.on('message', (msg, rinfo) => {
+  if (msg.length < 12) return;
+  const id = msg.readUInt16BE(0);
+  const { name, ende } = nameLesen(msg, 12);
+  const frage = msg.subarray(12, ende + 4);
+  const wert = dnsAntworten.get(name);
+  const kopf = Buffer.alloc(12);
+  kopf.writeUInt16BE(id, 0);
+  kopf.writeUInt16BE(wert ? 0x8180 : 0x8183, 2); // 0x…83 = NXDOMAIN
+  kopf.writeUInt16BE(1, 4);
+  kopf.writeUInt16BE(wert ? 1 : 0, 6);
+  if (!wert) { dnsSock.send(Buffer.concat([kopf, frage]), rinfo.port, rinfo.address); return; }
+  const txt = Buffer.from(wert, 'ascii');
+  const rdata = Buffer.concat([Buffer.from([txt.length]), txt]);
+  const antwort = Buffer.alloc(12 + rdata.length);
+  antwort.writeUInt16BE(0xc00c, 0);          // Zeiger auf den Namen der Frage
+  antwort.writeUInt16BE(16, 2);              // TYPE = TXT
+  antwort.writeUInt16BE(1, 4);               // CLASS = IN
+  antwort.writeUInt32BE(30, 6);              // TTL
+  antwort.writeUInt16BE(rdata.length, 10);
+  rdata.copy(antwort, 12);
+  dnsSock.send(Buffer.concat([kopf, frage, antwort]), rinfo.port, rinfo.address);
+});
+await new Promise((r) => dnsSock.bind(0, '127.0.0.1', r));
+process.env.AREGOLAND_DNS_SERVER = `127.0.0.1:${dnsSock.address().port}`;
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = TEST_PORT;
@@ -942,6 +988,117 @@ try {
   check(ruhen().every((z) => z.endsWith(':wach')),
     `13f danach sind wieder beide wach (${ruhen().join(',')})`);
 
+  // ── 14. Eine eigene Adresse mitbringen (1545j) ─────────────────────────────
+  //
+  // Aras, 1545h: „er kann gerne eine von uns wünschen … und eigene mitbringen".
+  //
+  // Der Nachweis ist hier NICHT Beiwerk, sondern die ganze Sache: ohne ihn trägt
+  // einer eine fremde Adresse ein, und sein Haus steht darauf, sobald sie eines
+  // Tages auf uns zeigt — und wir holten ein Zertifikat dafür.
+  async function domainRuf(was, spaceId, identity, domain, { alter = 0 } = {}) {
+    const zeit = Date.now() - alter;
+    const kanon = `space-domain|${was}|${spaceId}|${domain}|${identity.id}|${zeit}`;
+    const unterschrift = await webcrypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(kanon),
+    );
+    const pfad = { claim: 'domain-claim', verify: 'domain-verify', list: 'domains', drop: 'domain-drop' }[was];
+    return post(`/spaces/${spaceId}/${pfad}`, {
+      sender_id: identity.id,
+      signature: Buffer.from(unterschrift).toString('base64'),
+      timestamp: zeit,
+      public_key_jwk: identity.jwk,
+      domain,
+    });
+  }
+  const domainZeile = (d) => {
+    const r = db.exec(`SELECT space_id, token, verified_at FROM space_domains WHERE domain = ?`, [d]);
+    return r.length && r[0].values.length ? r[0].values[0] : null;
+  };
+
+  // 14a — ohne Unterschrift nichts.
+  const dOhne = await post(`/spaces/${HAUS_AUTO}/domain-claim`, { sender_id: autoG.id, domain: 'meinverein.de' });
+  check(dOhne.status === 401, `14a eintragen ohne Unterschrift ist zu (${dOhne.status})`);
+  check(domainZeile('meinverein.de') === null, '14b und es entsteht keine Zeile');
+
+  // 14c — ein Fremder trägt nichts für ein fremdes Haus ein.
+  const dFremd = await domainRuf('claim', HAUS_AUTO, fremd, 'meinverein.de');
+  check(dFremd.status === 403 && dFremd.json?.error === 'not_space_founder',
+    `14c ein Fremder trägt nichts ein (${dFremd.status})`);
+
+  // 14d — unsere eigenen Namen gehören niemandem sonst, auch nicht auf Vorrat.
+  for (const eigen of ['aregoland.de', 'www.aregoland.eu', 'app.aregoland.com']) {
+    const r14 = await domainRuf('claim', HAUS_AUTO, autoG, eigen);
+    check(r14.status === 409 && r14.json?.reason === 'reserved',
+      `14d ${eigen} lässt sich nicht eintragen (${r14.status}/${r14.json?.reason})`);
+  }
+  // Gegenprobe auf derselben Ebene: eine Adresse, die unseren Namen nur ENTHÄLT,
+  // ist eine fremde und muss durchgehen — sonst misst 14d nur ein Teilstück.
+  const aehnlich = await domainRuf('claim', HAUS_AUTO, autoG, 'aregoland.example.org');
+  check(aehnlich.status === 200,
+    `14e eine bloss ähnliche fremde Adresse geht durch (${aehnlich.status})`);
+  await domainRuf('drop', HAUS_AUTO, autoG, 'aregoland.example.org');
+
+  // 14f — Unsinn wird abgewiesen, bevor er in eine Zertifikats-Anfrage wandert.
+  for (const mist of ['meinverein', 'mein verein.de', 'http://meinverein.de', '*.meinverein.de', 'meinverein..de']) {
+    const r14 = await domainRuf('claim', HAUS_AUTO, autoG, mist);
+    check(r14.status === 400 && r14.json?.error === 'invalid_domain',
+      `14f abgewiesen: ${JSON.stringify(mist)} (${r14.status})`);
+  }
+
+  // 14g — eintragen, und der Beleg steht bereit.
+  const dAn = await domainRuf('claim', HAUS_AUTO, autoG, 'meinverein.de');
+  check(dAn.status === 200, `14g eine eigene Adresse lässt sich eintragen (${dAn.status})`);
+  const eintrag = (dAn.json?.domains || []).find((x) => x.domain === 'meinverein.de');
+  check(eintrag?.record_name === '_aregoland-verify.meinverein.de'
+    && typeof eintrag?.record_value === 'string' && eintrag.record_value.startsWith('aregoland-verify='),
+    `14h und der Beleg-Eintrag steht dabei (${eintrag?.record_name})`);
+  check(eintrag?.verified_at === null, '14i nachgewiesen ist sie damit noch NICHT');
+
+  // 14j — der zweite Druck lässt den Beleg stehen. Ein frischer machte den
+  // gerade beim Anbieter gesetzten Eintrag still wertlos.
+  const tokenVorher = String(domainZeile('meinverein.de')[1]);
+  await domainRuf('claim', HAUS_AUTO, autoG, 'meinverein.de');
+  check(String(domainZeile('meinverein.de')[1]) === tokenVorher,
+    '14j ein zweiter Druck wechselt den Beleg nicht');
+
+  // 14k — OHNE Eintrag beim Anbieter bleibt sie unbewiesen. Fail-closed.
+  const dOhneTxt = await domainRuf('verify', HAUS_AUTO, autoG, 'meinverein.de');
+  check(dOhneTxt.status === 409 && dOhneTxt.json?.error === 'not_verified',
+    `14k ohne Eintrag beim Anbieter kein Nachweis (${dOhneTxt.status})`);
+  check(domainZeile('meinverein.de')[2] === null, '14l und die Zeile bleibt unbewiesen');
+
+  // 14m — ein FALSCHER Wert reicht nicht. Das ist der eigentliche Angriff: wer
+  // irgendeinen TXT-Eintrag setzen kann, darf damit keine fremde Adresse
+  // übernehmen.
+  dnsAntworten.set('_aregoland-verify.meinverein.de', 'aregoland-verify=falsch');
+  const dFalsch = await domainRuf('verify', HAUS_AUTO, autoG, 'meinverein.de');
+  check(dFalsch.status === 409 && dFalsch.json?.error === 'not_verified',
+    `14m ein falscher Beleg reicht nicht (${dFalsch.status})`);
+  check(domainZeile('meinverein.de')[2] === null, '14n und die Zeile bleibt unbewiesen');
+
+  // 14o — mit dem RICHTIGEN Wert trägt der Nachweis.
+  dnsAntworten.set('_aregoland-verify.meinverein.de', tokenVorher);
+  const dEcht = await domainRuf('verify', HAUS_AUTO, autoG, 'meinverein.de');
+  check(dEcht.status === 200 && dEcht.json?.verified === true,
+    `14o mit dem richtigen Beleg trägt der Nachweis (${dEcht.status})`);
+  check(domainZeile('meinverein.de')[2] !== null, '14p und die Zeile ist als nachgewiesen vermerkt');
+
+  // 14q — nachgewiesen heisst NOCH NICHT ausgeliefert. Solange nichts unter der
+  // Adresse steht, ist sie keine Adresse des Hauses (**P16**) — sonst läse der
+  // Gründer in seinen Einstellungen eine Zusage, die niemand einlöst.
+  check(!adressenVon(HAUS_AUTO).some((z) => z.startsWith('meinverein.de')),
+    `14q nachgewiesen ist noch nicht ausgeliefert (${adressenVon(HAUS_AUTO).join(',')})`);
+
+  // 14r — eine Adresse gehört genau einem Haus.
+  const dZweimal = await domainRuf('claim', HAUS_NACHWEIS, erbe, 'meinverein.de');
+  check(dZweimal.status === 409 && dZweimal.json?.reason === 'taken',
+    `14r ein zweites Haus bekommt sie nicht (${dZweimal.status}/${dZweimal.json?.reason})`);
+
+  // 14s — Aufräumen gehört dazu (**R6**).
+  const dWeg = await domainRuf('drop', HAUS_AUTO, autoG, 'meinverein.de');
+  check(dWeg.status === 200 && domainZeile('meinverein.de') === null,
+    `14s abnehmen räumt die Zeile weg (${dWeg.status})`);
+
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;
 } catch (err) {
@@ -949,6 +1106,7 @@ try {
   console.error('\n✗ ' + (err?.stack || err?.message || err));
 } finally {
   try { forgejo.close(); } catch {}
+  try { dnsSock.close(); } catch {}
   for (const a11P of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(a11P)) unlinkSync(a11P); } catch {}
   }
