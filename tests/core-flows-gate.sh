@@ -3344,6 +3344,16 @@ SMOKE_TESTS=(
   #   der Lauf beim Mutanten oben mit „der Schnitt ging nicht" ab: laut, aber
   #   mit der falschen Diagnose. Eine Buehnen-Zeile prueft den Aufbau, nie das
   #   Gemessene; sonst verkleidet sie einen Befund als Werkzeug-Fehler.
+  #   ZWEI ZAHLEN FUER DENSELBEN NAMEN, und das ist keine Abweichung (1414cv):
+  #   „Versand meldet immer Erfolg" gibt 3 ODER 4 rot, je nach Mutanten-FORM.
+  #   `return true;` DAVOR laesst die verankerte Zeile tot stehen -> der Anker
+  #   findet sie weiter, nur das Verhalten schlaegt an: 3. Den Aufruf ERSETZEN
+  #   nimmt den Anker mit: 4. Wer eine der beiden Zahlen nachmisst und die
+  #   andere liest, sucht sonst einen Unterschied, den es nicht gibt.
+  #   UND DER BODEN DIAGNOSTIZIERT DEN UEBERSPRUNGENEN FALL RICHTIG (gemessen,
+  #   1414cv): wird eine Pruefzeile nicht ausgefuehrt statt rot, sinkt
+  #   `pass + fail` und der Boden meldet „es ist ein Stueck ausgefallen" — was
+  #   genau zutrifft. Eine echte rote Zeile senkt ihn dagegen nicht mehr.
   #   Inhalts-Umzug ausgebaut -> 28 rot, dann sauberer Abbruch an der Buehne;
   #   Riegel gegen die Wiederkehr in `saveGroupMeta` weg -> 2; in
   #   `saveGroupMembers` -> 1; in `savePersistedChat` -> 1; im Geraete-Abgleich

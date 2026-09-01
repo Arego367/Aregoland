@@ -31,8 +31,22 @@
  *                                 herunterladen, installieren und neu starten.
  *
  * Der Inhalt der App (alle Bildschirme) aktualisiert sich davon unabhängig
- * weiter von selbst, weil er live von app.aregoland.eu geladen wird. Hier geht
- * es ausschließlich um die native Hülle.
+ * weiter von selbst. Hier geht es ausschließlich um die native Hülle.
+ *
+ * ACHTUNG, hier stand bis 1414 ein falscher GRUND: „weil er live von
+ * app.aregoland.eu geladen wird". Das stimmt seit Weg A (799v) nicht mehr — die
+ * Oberfläche ist ein EINGEBETTETES lokales Bundle (Origin tauri.localhost), der
+ * `remote.urls`-Eintrag ist weg. Aktuell bleibt der Inhalt trotzdem, aber über
+ * einen anderen Weg: den OTA-Kanal (799aa, `ota_downloader.rs`) — die Hülle holt
+ * beim Start ein SIGNIERTES Bundle (`/version` → `shellBundleUrl`) und serviert
+ * es beim nächsten Start.
+ *
+ * Warum der Unterschied zählt und nicht Wortklauberei ist: Wer „live geladen"
+ * liest, sucht bei einem veralteten Bildschirm am Web-Server; wer „eingebettet"
+ * liest (tauri.conf.json → `frontendDist`), hält die Hülle für dauerhaft
+ * eingefroren und baut einen Release, der nichts ändert. Beides ist in 1414ck
+ * passiert — aus derselben Datei, nur zwei verschiedene Stellen davon gelesen.
+ * Richtig ist: eingebettet, aber über OTA aktuell gehalten.
  */
 
 import { isTauri } from './tauri-bridge';
