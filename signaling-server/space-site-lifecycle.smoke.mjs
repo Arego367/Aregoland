@@ -144,12 +144,12 @@ async function seite() {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-async function erneuere(identity = gruender, timestamp = Date.now(), abgeben = 0) {
-  const canonical = `site-renew|${MIT}|${identity.id}|${timestamp}|${abgeben}`;
+async function erneuere(identity = gruender, timestamp = Date.now(), abgeben = 0, haus = MIT) {
+  const canonical = `site-renew|${haus}|${identity.id}|${timestamp}|${abgeben}`;
   const sig = await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
   );
-  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(MIT)}/site-renew`, {
+  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(haus)}/site-renew`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -226,8 +226,15 @@ await waitForReady();
   });
   check(ohneNachweis.status === 401, 'ohne Unterschrift: 401');
 
+  // 1273 Schritt Q: Der Fremde bekommt jetzt DIESELBE Absage wie für ein Haus,
+  // das es gar nicht gibt (404 `no_address`) — vorher war es ein eigenes 403
+  // `not_founder`, und genau dieser Unterschied bestätigte einem Fremden eine
+  // geratene Gründer-Kennung an einem Haus, das in keinem Verzeichnis steht.
   const fremd = await erneuere(fremder);
-  check(fremd.status === 403, 'ein Fremder kann die Seite nicht zurückholen: 403');
+  check(fremd.status === 404, `ein Fremder kann die Seite nicht zurückholen (war ${fremd.status})`);
+  const gibtEsNicht = await erneuere(fremder, Date.now(), 0, 'space-gibt-es-gar-nicht');
+  check(gibtEsNicht.status === 404 && JSON.stringify(gibtEsNicht.json) === JSON.stringify(fremd.json),
+    'und ein fremdes Haus sieht dabei aus wie ein nicht existierendes');
 
   const alt = await erneuere(gruender, Date.now() - 10 * 60 * 1000);
   check(alt.status === 401, 'alter Zeitstempel: 401 (Replay)');

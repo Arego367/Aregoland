@@ -28,6 +28,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { verankereHaus } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-call-sfu-token-smoke.db';
@@ -177,8 +178,18 @@ function openMember(spaceId, identity) {
 }
 
 async function run() {
+  // 1273 Schritt R: Der Server nimmt einen Knoten nur von jemandem an, der dem
+  // Haus nachweislich angehört. Der Gründer muss dafür VOR dem Start feststehen
+  // (seine Stufe kommt per Hand-Freischaltung, sonst scheitert schon der
+  // Anker-Weg am Alters-Riegel) und sein Haus verankert sein.
+  const founderIdentity = await generateIdentity();
+  const FOUNDER = founderIdentity.deviceId;
+
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -204,14 +215,14 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founderIdentity = await generateIdentity();
-    const FOUNDER = founderIdentity.deviceId;
     const SFU_SPACE = 'space-sfu-529b';      // hat einen SFU-Knoten
     const NOSFU_SPACE = 'space-nosfu-529b';  // kein Knoten
     const SFU = { url: 'wss://node.example.local:7880', threshold: 6 };
 
     // Founder online (Server prüft claim-Signaturen gegen den live-Pubkey).
     sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
+
+    await verankereHaus(BASE, SFU_SPACE, FOUNDER, founderIdentity);
 
     const { identity: nodeIdentity, node } = await pairAndClaimNode({ spaceId: SFU_SPACE, founder: FOUNDER, founderIdentity, label: 'sfu-node' });
 

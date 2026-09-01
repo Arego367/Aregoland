@@ -43,6 +43,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
+import { applyFounderDeletionAnswer, founderDeletionFromAdvance, toLocalFounderDeletion } from "@/app/lib/space-founder-deletion";
 import { ackJoinResponse, enrichSpaceIsChild, fetchFounderDeletionStatus, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
@@ -810,37 +811,18 @@ export function useInboxListener(args: InboxListenerArgs) {
             const existingSpaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const spaceIds = existingSpaces.map((s: any) => s.id).filter(Boolean);
             if (spaceIds.length) {
-              fetchFounderDeletionStatus(spaceIds).then(deletions => {
+              fetchFounderDeletionStatus(spaceIds).then(antwort => {
+                // 1273 Schritt V: Die Entscheidung „darf ich den bekannten
+                // Übergabe-Stand wegräumen?" liegt in
+                // `applyFounderDeletionAnswer` — sie hatte hier als Fließtext
+                // gestanden und war nur zu prüfen, indem man die Zeilen aus der
+                // Datei schnitt. Kurz: weggeräumt wird nur, was der Server
+                // AUSDRÜCKLICH als beantwortet nennt und trotzdem nicht als
+                // Übergabe führt; eine Abwesenheit ist keine Entwarnung.
                 const fresh: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-                let dirty = false;
-                for (const s of fresh) {
-                  const fd = deletions[s.id];
-                  if (fd) {
-                    const nextFd = {
-                      oldFounderId: fd.old_founder_id,
-                      founderDeletedAt: fd.founder_deleted_at,
-                      graceEndsAt: fd.grace_ends_at,
-                      currentHeirIndex: fd.current_heir_index ?? 0,
-                      currentHeirWindowEndsAt: fd.current_heir_window_ends_at,
-                      reason: fd.reason ?? 'unpaid',
-                    };
-                    const cur = s.founderDeletion;
-                    if (!cur
-                      || cur.currentHeirIndex !== nextFd.currentHeirIndex
-                      || cur.currentHeirWindowEndsAt !== nextFd.currentHeirWindowEndsAt
-                      || cur.graceEndsAt !== nextFd.graceEndsAt) {
-                      s.founderDeletion = nextFd;
-                      dirty = true;
-                    }
-                  } else if (s.founderDeletion) {
-                    delete s.founderDeletion;
-                    dirty = true;
-                  }
-                }
-                if (dirty) {
-                  writeLocal(SPACES_KEY, JSON.stringify(fresh));
-                  notifySpacesChanged();
-                }
+                if (!applyFounderDeletionAnswer(fresh, antwort)) return;
+                writeLocal(SPACES_KEY, JSON.stringify(fresh));
+                notifySpacesChanged();
               }).catch(() => {});
             }
           } catch {}
@@ -1108,30 +1090,38 @@ export function useInboxListener(args: InboxListenerArgs) {
             const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             if (idx >= 0) {
+              const vorher = existing[idx]?.founderDeletion;
               existing[idx] = {
                 ...existing[idx],
-                founderDeletion: {
-                  oldFounderId: msg.old_founder_id,
-                  founderDeletedAt: msg.founder_deleted_at,
-                  graceEndsAt: msg.grace_ends_at,
-                  currentHeirIndex: msg.current_heir_index ?? 0,
-                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
-                  reason: msg.reason ?? 'unpaid',
-                },
+                founderDeletion: toLocalFounderDeletion({
+                  old_founder_id: msg.old_founder_id,
+                  founder_deleted_at: msg.founder_deleted_at,
+                  grace_ends_at: msg.grace_ends_at,
+                  current_heir_index: msg.current_heir_index,
+                  current_heir_window_ends_at: msg.current_heir_window_ends_at,
+                  reason: msg.reason,
+                }),
               };
               writeLocal(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
-              const spaceName = existing[idx]?.name || 'Aregoland';
-              try {
-                const d = spaceDecision(msg.space_id);
-                if (d.show) {
-                  postAppNotification(spaceName, {
-                    body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
-                    tag: `space-founder-deleted-${msg.space_id}`,
-                    silent: !d.sound,
-                  }, targetForSpace(msg.space_id));
-                }
-              } catch {}
+              // 1273 Schritt X: Die Meldung gehört zum ERSTEN Mal, an dem dieses
+              // Gerät von der Übergabe erfährt. Seit der Fortschritts-Ruf den
+              // Stand auch anlegen kann, kann dieser Ruf hier auf einen bereits
+              // bekannten Stand treffen — dann hat der Mensch die Nachricht
+              // schon gesehen und bekommt sie nicht noch einmal (P13).
+              if (!vorher) {
+                const spaceName = existing[idx]?.name || 'Aregoland';
+                try {
+                  const d = spaceDecision(msg.space_id);
+                  if (d.show) {
+                    postAppNotification(spaceName, {
+                      body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
+                      tag: `space-founder-deleted-${msg.space_id}`,
+                      silent: !d.sound,
+                    }, targetForSpace(msg.space_id));
+                  }
+                } catch {}
+              }
             }
           } catch {}
           return;
@@ -1141,18 +1131,38 @@ export function useInboxListener(args: InboxListenerArgs) {
             const SPACES_KEY = 'aregoland_spaces';
             const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
-            if (idx >= 0 && existing[idx]?.founderDeletion) {
-              existing[idx] = {
-                ...existing[idx],
-                founderDeletion: {
-                  ...existing[idx].founderDeletion,
-                  currentHeirIndex: msg.current_heir_index,
-                  currentHeirWindowEndsAt: msg.current_heir_window_ends_at,
-                  graceEndsAt: msg.grace_ends_at ?? existing[idx].founderDeletion.graceEndsAt,
-                },
-              };
+            if (idx >= 0) {
+              // 1273 Schritt X: Dieser Zweig konnte den Übergabe-Stand bisher nur
+              // FORTSCHREIBEN (`&& existing[idx]?.founderDeletion`) — wer den
+              // einmaligen `space_founder_deleted` verpasst hatte, kam damit nie
+              // wieder an einen Stand, und ohne Stand sieht der Erbe sein
+              // Angebot nie. Die Regel steht in `founderDeletionFromAdvance`.
+              const vorher = existing[idx]?.founderDeletion;
+              const neu = founderDeletionFromAdvance(vorher, msg);
+              if (!neu) return;
+              existing[idx] = { ...existing[idx], founderDeletion: neu };
               writeLocal(SPACES_KEY, JSON.stringify(existing));
               notifySpacesChanged();
+              // Erfährt dieses Gerät hier ZUM ERSTEN MAL von der Übergabe, sagt
+              // es das auch — sonst fände der Erbe sein Angebot nur zufällig,
+              // beim nächsten Öffnen genau dieses Hauses. Wortgleich mit dem
+              // Einmal-Ruf oben (gleicher Text, gleiche Marke): es ist dieselbe
+              // Nachricht, nur auf dem anderen Weg angekommen. Ein Fortschritt
+              // in einer BEKANNTEN Übergabe meldet sich weiterhin nicht — der
+              // Ruf kommt alle ~14 Tage und hätte sonst nur genervt (P13).
+              if (!vorher) {
+                const spaceName = existing[idx]?.name || 'Aregoland';
+                try {
+                  const d = spaceDecision(msg.space_id);
+                  if (d.show) {
+                    postAppNotification(spaceName, {
+                      body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
+                      tag: `space-founder-deleted-${msg.space_id}`,
+                      silent: !d.sound,
+                    }, targetForSpace(msg.space_id));
+                  }
+                } catch {}
+              }
             }
           } catch {}
           return;

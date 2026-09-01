@@ -4242,12 +4242,24 @@ function runHeirTransitionTick() {
           current_heir_window_ends_at: nextWindowEnd,
           grace_ends_at: row.grace_ends_at,
           old_founder_id: row.old_founder_id,
+          // 1273 Schritt X: Dieser Ruf feuert ohnehin — alle ~14 Tage, solange
+          // die Übergabe läuft. Er konnte den Übergabe-Stand bisher nur
+          // FORTSCHREIBEN, nicht anlegen, weil ihm dieses eine Feld fehlte. Wer
+          // beim einmaligen `space_founder_deleted` offline war, blieb damit für
+          // immer ohne Stand — und ohne Stand sieht der Erbe sein Angebot nie.
+          //
+          // Es steht schon in `grace_ends_at`: der Löschzeitpunkt ist die Frist
+          // minus 60 Tage. Der Ruf verrät dadurch nichts, was er nicht ohnehin
+          // sagt — er spart dem Empfänger nur das Nachrechnen mit einer
+          // Konstanten, die auf beiden Seiten getrennt gepflegt werden müsste.
+          founder_deleted_at: row.founder_deleted_at,
         });
       } catch (err) {
         console.error('[Heir-1209-Tick] advance fehlgeschlagen für', row.space_id, err.message);
       }
     }
   }
+
   return { advanced, expired };
 }
 
@@ -4529,6 +4541,11 @@ function declineHeirOnServer(spaceId, declinerId) {
     current_heir_window_ends_at: nextWindowEnd,
     grace_ends_at: row.grace_ends_at,
     old_founder_id: row.old_founder_id,
+    // 1273 Schritt X: derselbe Zusatz wie am Takt-Ruf oben — dieser Weg trägt
+    // denselben Fortschritt, also muss er dem Empfänger auch dasselbe Anlegen
+    // erlauben. Zwei Rufe desselben Typs mit verschiedenem Inhalt wären die
+    // nächste Stelle, an der die eine Hälfte still nichts tut.
+    founder_deleted_at: row.founder_deleted_at,
     declined_by: declinerId,
   });
   return { ok: true, current_heir_index: nextIndex, current_heir_window_ends_at: nextWindowEnd };
@@ -5870,17 +5887,32 @@ function callJoinerIsMember(readers, deviceId) {
 // Liefert die nachgewiesene Geräte-Id des Aufrufers oder null.
 function provenSpaceInsider(req, spaceId) {
   const callerId = provenCallerFromSession(req);
-  if (!callerId || !spaceId) return null;
+  if (!callerId) return null;
+  return idIsSpaceInsider(callerId, spaceId) ? callerId : null;
+}
+
+// Dieselbe Frage, aber für einen Aufrufer, dessen Identität schon auf ANDEREM
+// Weg nachgewiesen ist — die signierten Knoten-Wege tragen keinen Sitzungs-Token,
+// sondern `x-aregoland-id` plus eine Signatur gegen den live bewiesenen
+// Schlüssel (1220b). Der Nachweis ist dort also schon geführt, wenn diese
+// Funktion gerufen wird; sie beantwortet nur noch die zweite Frage.
+//
+// Getrennt gehalten, damit es die Zugehörigkeits-Regel genau EINMAL gibt: zwei
+// Fassungen für zwei Trag-Formen wären die nächsten, die auseinanderlaufen.
+// `callerId` MUSS nachgewiesen sein — was ein Aufrufer über sich behauptet,
+// gilt nicht (S17).
+function idIsSpaceInsider(callerId, spaceId) {
+  if (!callerId || !spaceId) return false;
   const founderId = getSpaceFounderId(spaceId);
   if (founderId) {
-    if (String(callerId) === founderId) return callerId;
+    if (String(callerId) === founderId) return true;
     try {
-      if (collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId)) return callerId;
+      if (collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId)) return true;
     } catch {}
   }
   const readers = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
-  if (readers && callJoinerIsMember(readers, callerId)) return callerId;
-  return null;
+  if (readers && callJoinerIsMember(readers, callerId)) return true;
+  return false;
 }
 
 // 1273 Schritt D: derselbe Nachweis, aber nur für den Gründer — für die Wege, die
@@ -6624,25 +6656,66 @@ const helperSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 //   WS-roomId enthalten (UI darf beides liefern, der Server matched
 //   defensiv gegen beide Formen). `space-call:` ist immer Haus-weit, weil
 //   Calls pro Space laufen, nicht pro Channel — scoped Knoten überspringen.
-function getScopedNodeSocketsForWsRoom(roomId) {
-  let spaceId = null;
-  let channelId = null;
-  let callRoom = false;
-  if (typeof roomId !== 'string') return [];
+function parseNodeWsRoom(roomId) {
+  if (typeof roomId !== 'string') return null;
   if (roomId.startsWith('space-chat:')) {
     const parts = roomId.slice('space-chat:'.length).split(':');
-    spaceId = parts[0];
-    channelId = parts[1] || null;
-  } else if (roomId.startsWith('space-meta:')) {
-    spaceId = roomId.slice('space-meta:'.length);
-  } else if (roomId.startsWith('space-call:')) {
-    spaceId = roomId.slice('space-call:'.length);
-    callRoom = true;
-  } else {
-    return [];
+    return parts[0] ? { spaceId: parts[0], channelId: parts[1] || null, callRoom: false } : null;
   }
-  if (!spaceId) return [];
-  const sockets = nodeSocketsBySpaceId.get(spaceId);
+  if (roomId.startsWith('space-meta:')) {
+    const spaceId = roomId.slice('space-meta:'.length);
+    return spaceId ? { spaceId, channelId: null, callRoom: false } : null;
+  }
+  if (roomId.startsWith('space-call:')) {
+    const spaceId = roomId.slice('space-call:'.length);
+    return spaceId ? { spaceId, channelId: null, callRoom: true } : null;
+  }
+  return null;
+}
+
+// ── 1273 Schritt R: EINE Regel dafür, was ein Knoten aus einem Raum bekommt ──
+//
+// Vorher stand diese Entscheidung nur im Fan-Out. Der Beitritt (`join`) daneben
+// prüfte GAR NICHTS — und wer beigetreten ist, steckt danach in der ganz
+// normalen Raum-Menge, die das Relay ohne jede Erlaubnisliste bedient. Gemessen
+// (Tester, 1273): über den Beitritt kam ein Knoten in einen Kanal, dessen
+// Erlaubnisliste nur den Gründer nennt — derselbe Knoten, den der Fan-Out
+// korrekt aussortierte. Der Beitritt umging den Riegel also einfach.
+//
+// Darum liegt die Regel jetzt hier, und alle drei Wege lesen SIE:
+//   * der Fan-Out (`getScopedNodeSocketsForWsRoom`) — wie bisher,
+//   * das Beitritts-Gate (`join`),
+//   * die Zustell-Schleife des Relays.
+// Ein Riegel, der nur auf einem von mehreren Wegen steht, ist keiner (S12);
+// zwei getrennte Fassungen derselben Regel wären die nächsten, die auseinander-
+// laufen.
+//
+// WARUM AUCH IM RELAY, obwohl der Beitritt schon gated ist: die Erlaubnisliste
+// wird vom Gründer LAUFEND neu publiziert. Ein Knoten, der beitritt, solange
+// ein Kanal offen ist, bliebe sonst drin, wenn der Kanal danach beschränkt
+// wird — der Beitritt ist eine Momentaufnahme, die Zustellung ist der Ort, an
+// dem der Verkehr wirklich rausgeht.
+//
+// `readers` gibt der Aufrufer vor (einmal je Nachricht geladen statt je Socket).
+function nodeMayReceiveWsRoom(session, parsed, readers) {
+  if (!session || !parsed) return false;
+  if (String(session.space_id) !== String(parsed.spaceId)) return false;
+  if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) return false;
+  const rooms = session.scoped_rooms;
+  // Haus-weit (leere scoped_rooms) — bekommt alles für dieses Haus.
+  if (!Array.isArray(rooms) || rooms.length === 0) return true;
+  // Call-Verkehr ist pro Space, nicht pro Channel — scoped Knoten überspringen.
+  if (parsed.callRoom) return false;
+  if (rooms.includes(parsed.roomId)) return true;
+  if (parsed.channelId && rooms.includes(parsed.channelId)) return true;
+  return false;
+}
+
+function getScopedNodeSocketsForWsRoom(roomId) {
+  const parsed = parseNodeWsRoom(roomId);
+  if (!parsed) return [];
+  parsed.roomId = roomId;
+  const sockets = nodeSocketsBySpaceId.get(parsed.spaceId);
   if (!sockets || sockets.size === 0) return [];
   // Aufgabe 182l (Weg C, Teil 2): Lese-Allowlist des Kanals einmal laden und den
   // Knoten gegen seinen Claimer gaten — ein beschränkter Kanal wird nur an
@@ -6654,19 +6727,29 @@ function getScopedNodeSocketsForWsRoom(roomId) {
     if (ws.readyState !== 1) continue;
     const session = wsNodeSessions.get(ws);
     if (!session) continue;
-    if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) continue;
-    const rooms = session.scoped_rooms;
-    if (!Array.isArray(rooms) || rooms.length === 0) {
-      // Haus-weit
-      result.push(ws);
-      continue;
-    }
-    // Call-Verkehr ist pro Space, nicht pro Channel — scoped Knoten überspringen.
-    if (callRoom) continue;
-    if (rooms.includes(roomId)) { result.push(ws); continue; }
-    if (channelId && rooms.includes(channelId)) { result.push(ws); continue; }
+    if (nodeMayReceiveWsRoom(session, parsed, readers)) result.push(ws);
   }
   return result;
+}
+
+// Darf dieser Knoten-Socket diesen Raum bekommen? Für die beiden Wege, die
+// keinen Space-Index vor sich haben (Beitritt, Relay-Schleife).
+//
+// Ein Raum, der kein Haus-Raum ist, fällt NICHT unter diese Regel — dort gelten
+// die gewöhnlichen Raum-Mechanik und nichts sonst, wie für jeden anderen Socket
+// auch. Das ist kein Schlupfloch, sondern der gemessene Normalfall: der Daemon
+// tritt seinen Zuschnitt-Räumen mit ihrem BLOSSEN Kanal-Namen bei
+// (`joinScopedRooms`, `scoped_rooms` trägt Kanal-Kennungen, keine vollen
+// WS-Raum-Namen), und Haus-Verkehr läuft ausschließlich über `space-chat:`,
+// `space-meta:` und `space-call:`. Ein `return false` an dieser Stelle warf den
+// Daemon aus genau seinen eigenen Räumen — gefangen von `daemon/smoke.mjs`.
+function nodeSocketMayReceiveWsRoom(ws, roomId) {
+  const session = wsNodeSessions.get(ws);
+  if (!session) return true;   // kein Knoten — diese Frage stellt sich nicht
+  const parsed = parseNodeWsRoom(roomId);
+  if (!parsed) return true;    // kein Haus-Raum — diese Regel gilt hier nicht
+  parsed.roomId = roomId;
+  return nodeMayReceiveWsRoom(session, parsed, channelReaderSetForWsRoom(roomId));
 }
 
 // Aufgabe 25: Knoten-Fan-Out für space_call_*-Frames. Die Signaling-Pfade
@@ -14019,18 +14102,38 @@ const server = createServer(async (req, res) => {
       //
       // Kein Nachweis heißt: leeres Ergebnis, kein 401. Der Weg ist ein
       // Nachhol-Abgleich beim Wiederverbinden, kein Bedienschritt — ein Fehler
-      // wäre hier nichts, was ein Mensch auflösen könnte, und ein leeres
-      // Ergebnis sagt dasselbe wie „nichts in Übergabe".
+      // wäre hier nichts, was ein Mensch auflösen könnte.
+      //
+      // ── 1273 Schritt V: „übersprungen" ist NICHT „nichts in Übergabe" ─────
+      //
+      // Genau dieser letzte Satz stand hier vorher — und er war falsch. Ein
+      // übersprungenes Haus fiel in der Antwort auf dasselbe Nichts wie ein Haus
+      // ohne laufende Übergabe, und der Client räumte daraufhin seinen lokal
+      // BEKANNTEN Übergabe-Stand weg. Aus einer Abwesenheit wurde so eine
+      // Entwarnung (S10, P16): der Erbe sah sein Angebot nie wieder, die
+      // 60-Tage-Frist lief weiter, und danach war das Haus gelöscht.
+      //
+      // Der Server weiß beim Überspringen, DASS er überspringt — also sagt er
+      // es. `answered` nennt die Kennungen, für die diese Antwort wirklich eine
+      // Aussage ist. Was darin steht und nicht in `deletions`, ist echt „nichts
+      // in Übergabe"; was gar nicht darin steht, ist unbeantwortet.
+      //
+      // Es verrät nichts Neues: `answered` listet ausschließlich Kennungen, die
+      // der Aufrufer selbst mitgebracht hat, und nur solche, für die er ohnehin
+      // den vollen Eintrag bekäme. Für einen Fremden bleibt die Antwort Zeichen
+      // für Zeichen dieselbe wie für eine Kennung, die es gar nicht gibt.
       const result = {};
+      const answered = [];
       for (const id of ids) {
         if (!provenSpaceInsider(req, id)) continue;
+        answered.push(id);
         const fd = loadFounderDeletion(id);
         if (fd && fd.status === 'awaiting_heir') {
           result[id] = fd;
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ deletions: result }));
+      res.end(JSON.stringify({ deletions: result, answered }));
     } catch (err) {
       console.error('[Heir-1209] status-Endpoint Fehler:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -16341,9 +16444,9 @@ const server = createServer(async (req, res) => {
   //
   // Auth (1220b): Header `x-aregoland-id` muss == `claimed_by` sein, plus
   // ECDSA-Signatur über `claim|<token>|<space_id>|<device_id>|<timestamp>`
-  // mit dem User-Identity-Key. Skew ±60 s. Verhindert, dass ein Hausmitglied
-  // mit Sicht auf die `space_id` und den Pairing-Token den Daemon an einen
-  // fremden Space oder unter fremder Identität bindet (Audit 1218 Befund B).
+  // mit dem User-Identity-Key. Skew ±60 s. Das weist die IDENTITÄT des Setzers
+  // nach (Audit 1218 Befund B) — dass ihm das genannte Haus gehört, prüft
+  // seit 1273 Schritt R die Gründer-Frage weiter unten.
   if (req.method === 'POST' && req.url === '/space-node/claim') {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -16382,6 +16485,49 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+
+      // ── 1273 Schritt R: Ein Knoten gehört dem Haus, dessen GRÜNDER ihn
+      // aufnimmt — nicht dem, das sein Setzer in den Aufruf schreibt.
+      //
+      // Bis hier war `space_id` eine reine Behauptung: die Signatur deckte sie
+      // zwar mit ab, aber gegen sich selbst — der Anrufer unterschrieb, dass er
+      // den Knoten an ein Haus binden will, das ihm niemand zugesprochen hat.
+      // Genau S17. Gemessen (Tester, 1273): ein Fremder meldete einen eigenen
+      // Knoten an, trug die Kennung eines FREMDEN Hauses ein (200) und bekam
+      // damit dessen `space-meta:` und jeden ungegateten Kanal per Fan-Out —
+      // und über den Beitritt sogar einen Kanal, dessen Erlaubnisliste nur den
+      // Gründer nennt.
+      //
+      // Der alte Kommentar oben („Verhindert, dass ein Hausmitglied … den Daemon
+      // an einen fremden Space bindet", 1220b) beschrieb nur die halbe Miete: er
+      // band den ANRUFER an seine Identität, nicht den KNOTEN an sein Haus.
+      //
+      // WIE ENG: „nachgewiesen zugehörig" (`idIsSpaceInsider`) — der Gründer
+      // oder wer in der vom Gründer publizierten Anwesenheits-Liste des Hauses
+      // steht. Bewusst NICHT „nur der Gründer": ein Knoten, den ein Mitglied
+      // setzt, ist ausdrücklich vorgesehen, und was er bekommt, begrenzt seit
+      // 182l die Lese-Allowlist des Kanals gegen seinen Setzer
+      // (`forwardOwnerMayRead(readers, claimed_by)`). Wäre nur der Gründer
+      // zugelassen, liefe diese ganze zweite Schicht ins Leere — der Gründer
+      // liest ohnehin alles. Die Oberfläche zeigt die Knoten-Verwaltung
+      // entsprechend Gründern UND Admins.
+      //
+      // Fail-closed wie überall in 1273: kennt der Server das Haus nicht oder hat
+      // sein Gründer die Anwesenheits-Liste noch nicht publiziert, gibt es keine
+      // erkennbare Zugehörigkeit — dann nein (S10). Der Preis ist derselbe wie
+      // an den Lese-Wegen aus Schritt D und schließt sich, sobald der Gründer die
+      // App öffnet.
+      //
+      // EIN ANTWORT-CODE für alle Nein-Fälle (Haus unbekannt / nicht zugehörig):
+      // sonst wäre dieser Weg der nächste Existenz-Melder für eine blanke
+      // Haus-Kennung. Er steht VOR dem Nachschlagen des Kopplungs-Codes, damit
+      // ein Fremder auch über dessen Existenz nichts erfährt.
+      if (!idIsSpaceInsider(String(callerId), String(space_id))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_insider' }));
+        return;
+      }
+
       const rooms = parseScopedRooms(scoped_rooms);
       const nowIso = new Date().toISOString();
       let nodeRecord = null;
@@ -16610,10 +16756,28 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_active', status: node.status }));
         return;
       }
-      // Audit 248b: nur der ursprüngliche Claimer darf widerrufen. NULL =
+      // Audit 248b: der ursprüngliche Claimer darf widerrufen. NULL =
       // Altbestand vor 248b → fail-open (wie 6.34c-Altbestände).
+      //
+      // 1273 Schritt R: … und der GRÜNDER des Hauses, an dem der Knoten hängt.
+      // Ohne ihn hatte der Fund von 1273 keinen Ausgang: bis dahin konnte ein
+      // Fremder einen Knoten an ein fremdes Haus binden, und der Gründer sah ihn
+      // zwar in seiner Liste, bekam beim Entfernen aber `403 not_node_claimer` —
+      // ein Fremdkörper im eigenen Haus, den nur sein Setzer wieder abbauen
+      // konnte. Das Binden ist jetzt zu; für die Knoten, die vorher gesetzt
+      // wurden, ist DAS hier der Weg hinaus (S12: der Schutz darf nicht davon
+      // abhängen, dass niemand es vorher getan hat).
+      //
+      // Warum das nichts aufreißt: der Gründer ist ohnehin der Einzige, der
+      // einen Knoten aufnehmen darf. Wer ein Haus übernimmt (Erbe), erbt damit
+      // auch die Knoten seines Vorgängers — richtig so, sonst blieben sie
+      // unentfernbar stehen.
       const claimedBy = getNodeClaimedBy(nodeId);
-      if (claimedBy != null && String(claimedBy) !== String(callerId)) {
+      const nodeFounder = getSpaceFounderId(node.space_id);
+      const istHausGruender = !!nodeFounder
+        && (String(callerId) === nodeFounder
+          || collectPermittedAccountDeviceIds(String(callerId)).some(id => String(id) === nodeFounder));
+      if (claimedBy != null && String(claimedBy) !== String(callerId) && !istHausGruender) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_node_claimer' }));
         return;
@@ -19574,38 +19738,29 @@ const server = createServer(async (req, res) => {
   if (renewMatch) {
     try {
       const spaceId = decodeURIComponent(renewMatch[1]);
-      // Die Adress-Zeile ist die Quelle der Wahrheit, NICHT `public_spaces`:
-      // bei einer ruhenden Seite ist der Verzeichnis-Eintrag längst weg, und
-      // genau die soll dieser Weg ja zurückholen.
-      const urlRows = db.exec(
-        `SELECT slug, ruht_seit FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId],
-      );
-      if (!urlRows.length || !urlRows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_address' }));
-        return;
-      }
-      const [slug, ruhtSeit] = urlRows[0].values[0];
 
-      // Wem gehört das Haus? Bei einer ruhenden Seite steht das nicht mehr in
-      // `public_spaces`, also aus dem Antrag lesen — dort hat es die
-      // Freischaltung festgehalten.
-      const gRows = db.exec(
-        `SELECT gruender_id FROM public_spaces WHERE space_id = ? LIMIT 1`, [spaceId],
-      );
-      const antragRows = db.exec(
-        `SELECT gruender_id FROM space_url_requests WHERE space_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1`,
-        [spaceId],
-      );
-      const gruenderId = (gRows.length && gRows[0].values.length)
-        ? gRows[0].values[0][0]
-        : (antragRows.length && antragRows[0].values.length ? antragRows[0].values[0][0] : null);
-      if (!gruenderId) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'no_founder' }));
-        return;
-      }
-
+      // ── 1273 Schritt Q: erst der Nachweis, DANN das Nachschlagen ──────────
+      //
+      // Vorher stand dieser Weg genau falsch herum: er schlug die Adress-Zeile
+      // und den Gründer nach, BEVOR er den Body gelesen hatte — und antwortete
+      // dabei unterschiedlich (`401 signature_required` für ein Haus MIT
+      // ruhender Adresse, `404 no_address` für eines ohne und für eine Kennung,
+      // die es gar nicht gibt). Damit sagte er jedem, der eine Haus-Kennung
+      // raten kann, ob dahinter eine öffentliche Adresse liegt — genau die
+      // Verbindung „interne Kennung ↔ Adresse", die Schritt D an
+      // `GET /space-url-active/:id` und `GET /space-url-request` zugemacht hat.
+      // Und er traf besonders den Fall, für den es ihn überhaupt gibt: eine
+      // RUHENDE Seite steht nicht mehr in `public_spaces`, über die erfährt man
+      // sonst nirgends etwas.
+      //
+      // Zweiter Riss derselben Reihenfolge: mit einer Unsinns-Signatur
+      // unterschied die Antwort, ob die mitgeschickte `sender_id` der Gründer
+      // ist (`401 invalid_signature` gegen `403 not_founder`) — eine geratene
+      // Gründer-Kennung ließ sich so an einem Haus bestätigen, das in keinem
+      // Verzeichnis steht.
+      //
+      // Jetzt: Body lesen, Unterschrift prüfen, erst dann das Haus anfassen.
+      // Wer die Unterschrift nicht hat, hat auch die Datenbank nicht berührt.
       const body = await readBody(req);
       const data = JSON.parse(body);
       const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
@@ -19613,14 +19768,9 @@ const server = createServer(async (req, res) => {
       const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
       const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
 
-      if (!signature || !Number.isFinite(timestamp)) {
+      if (!senderId || !signature || !Number.isFinite(timestamp)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (senderId !== gruenderId) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_founder' }));
         return;
       }
       if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
@@ -19639,6 +19789,41 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+
+      // Die Adress-Zeile ist die Quelle der Wahrheit, NICHT `public_spaces`:
+      // bei einer ruhenden Seite ist der Verzeichnis-Eintrag längst weg, und
+      // genau die soll dieser Weg ja zurückholen.
+      const urlRows = db.exec(
+        `SELECT slug, ruht_seit FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId],
+      );
+      // Wem gehört das Haus? Bei einer ruhenden Seite steht das nicht mehr in
+      // `public_spaces`, also aus dem Antrag lesen — dort hat es die
+      // Freischaltung festgehalten.
+      const gRows = db.exec(
+        `SELECT gruender_id FROM public_spaces WHERE space_id = ? LIMIT 1`, [spaceId],
+      );
+      const antragRows = db.exec(
+        `SELECT gruender_id FROM space_url_requests WHERE space_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1`,
+        [spaceId],
+      );
+      const gruenderId = (gRows.length && gRows[0].values.length)
+        ? gRows[0].values[0][0]
+        : (antragRows.length && antragRows[0].values.length ? antragRows[0].values[0][0] : null);
+
+      // EINE Absage für drei Fälle — keine Adresse, kein bekannter Gründer,
+      // nicht der Gründer. Ein fremdes und ein nicht existierendes Haus sehen
+      // damit gleich aus (dieselbe Linie wie 1266). Für den ECHTEN Gründer
+      // geht dabei nichts verloren: er erreicht diesen Zweig nur, wenn sein
+      // Haus wirklich keine Adresse hat — und genau das sagt ihm die Antwort.
+      const darfRenewen = !!gruenderId
+        && (String(senderId) === String(gruenderId)
+          || collectPermittedAccountDeviceIds(senderId).some(id => String(id) === String(gruenderId)));
+      if (!urlRows.length || !urlRows[0].values.length || !darfRenewen) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_address' }));
+        return;
+      }
+      const [slug, ruhtSeit] = urlRows[0].values[0];
 
       // Aufgabe 1421m: derselbe Weg trägt auch das ABGEBEN. Aufhören muss so
       // einfach sein wie anfangen — und es ist dieselbe Mechanik, nur in die
@@ -25827,9 +26012,17 @@ wss.on('connection', (ws, req) => {
       //
       // Ein KNOTEN (`wsNodeSessions`, eigene Identitäts-Schicht mit signiertem
       // `node_auth`) kommt weiter durch: er hat gar keine Geräte-Kennung, an der
-      // Bann oder Erlaubnisliste ansetzen könnten, und sein Verkehr ist an
-      // anderer Stelle gegated (`channelReaderSetForWsRoom`/`forwardOwnerMayRead`).
-      // Er ist nachgewiesen, nur eben als Infrastruktur statt als Mensch.
+      // Bann oder Erlaubnisliste ansetzen könnten. Er ist nachgewiesen, nur eben
+      // als Infrastruktur statt als Mensch.
+      //
+      // 1273 Schritt R: „sein Verkehr ist an anderer Stelle gegated" stand hier
+      // vorher als ganze Begründung — und stimmte nur für den FAN-OUT. Der
+      // Beitritt daneben prüfte nichts, und wer beigetreten ist, wird von der
+      // Zustell-Schleife des Relays ohne Erlaubnisliste bedient. Gemessen: so
+      // kam ein Knoten in einen Kanal eines FREMDEN Hauses, dessen Liste nur den
+      // Gründer nennt. Also gilt für ihn jetzt dieselbe eine Regel wie im
+      // Fan-Out (`nodeSocketMayReceiveWsRoom`): eigenes Haus, Erlaubnisliste des
+      // Kanals, eigener Zuschnitt.
       //
       // Steht VOR dem Anlegen des Raums: ein abgewiesener Aufrufer soll nicht
       // einmal eine leere Raum-Menge hinterlassen.
@@ -25838,6 +26031,20 @@ wss.on('connection', (ws, req) => {
         const joinNodeSession = wsNodeSessions.get(ws);
         if (!joinNodeSession && !(joinUserSession && joinUserSession.auth_owner)) {
           ws.close(4001, 'Not authenticated');
+          return;
+        }
+        if (joinNodeSession && !nodeSocketMayReceiveWsRoom(ws, roomId)) {
+          // Gleiche Antwort wie für ein Mitglied ohne Leserecht (182k). Sie
+          // verrät dem Knoten nichts, was er nicht selbst behauptet hat — und
+          // ein stilles Nichts ließe den Daemon glauben, er sei drin (P14).
+          try {
+            const denyParts = isSpaceChat ? roomId.slice('space-chat:'.length).split(':') : [];
+            ws.send(JSON.stringify({
+              type: 'channel_access_denied',
+              space_id: isSpaceChat ? (denyParts[0] ?? '') : roomId.slice('space-meta:'.length),
+              channel_id: isSpaceChat ? (denyParts[1] ?? '') : '',
+            }));
+          } catch {}
           return;
         }
       }
@@ -27691,8 +27898,18 @@ wss.on('connection', (ws, req) => {
     const hasRoomTag = typeof msg.room === 'string' && msg.room;
     let taggedText = null; // lazy: erst beim ersten Mux-Empfänger ohne Tag bauen
     let delivered = 0;
+    // 1273 Schritt R: Ein beigetretener KNOTEN sitzt in derselben Raum-Menge wie
+    // ein Mensch — diese Schleife fragte aber keine Erlaubnisliste, und genau
+    // darüber lief der gemessene Weg in einen fremden geheimen Kanal. Das
+    // Beitritts-Gate steht jetzt daneben; hier fällt die Entscheidung ein
+    // zweites Mal, weil die Erlaubnisliste sich NACH dem Beitritt ändern kann
+    // (der Gründer publiziert sie laufend neu) und Zustellen der Ort ist, an dem
+    // der Verkehr wirklich rausgeht. Der Map-Lookup läuft nur an, wenn es
+    // überhaupt online Knoten gibt — sonst kostet die Zeile nichts.
+    const pruefeKnoten = wsNodeSessions.size > 0;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
+        if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           peer.send(taggedText);

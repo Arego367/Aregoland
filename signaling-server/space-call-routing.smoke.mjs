@@ -24,6 +24,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { verankereHaus } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-call-routing-smoke.db';
@@ -35,9 +36,16 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1273 Schritt R: Der Server nimmt einen Knoten nur noch vom GRÜNDER des Hauses
+// an. Der Gründer muss also VOR dem Start feststehen — seine Stufe kommt per
+// Hand-Freischaltung, sonst scheitert schon der Anker-Weg am Alters-Riegel.
+const founderIdentity = await generateDaemonIdentity();
+const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env,
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
     DB_PATH: TEST_DB,
     PORT: TEST_PORT,
     NODE_ENV: 'test',
@@ -223,12 +231,13 @@ async function run() {
   const SPACE_ID = 'sp-call-routing-25a';
   const CHANNEL_X = 'ch-some-channel';
 
-  const founderIdentity = await generateDaemonIdentity();
-  const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
+  // 1273 Schritt R: Haus verankern, bevor ein Knoten gebunden wird — ohne Anker
+  // kennt der Server keinen Gründer und lehnt das Binden ab.
   // 374: Der Gründer signiert die HTTP-/space-node/claim-Anfrage. Der Server
   // prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer online
   // bringen und Socket bis Test-Ende offen halten (statt nur kurz registrieren).
   sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
+  await verankereHaus(BASE, SPACE_ID, FOUNDER, founderIdentity);
 
   // Haus-weiter Knoten + scoped Knoten.
   const haus = await pairAndAuth({

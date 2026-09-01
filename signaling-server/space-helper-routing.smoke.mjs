@@ -26,6 +26,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
+import { verankereHaus } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-helper-routing-smoke.db';
@@ -37,8 +38,16 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1273 Schritt R: Der Server nimmt einen Knoten nur noch vom GRÜNDER des Hauses
+// an. Der Gründer muss also VOR dem Start feststehen — seine Stufe kommt per
+// Hand-Freischaltung, sonst scheitert schon der Anker-Weg am Alters-Riegel.
+const founderIdentity = await generateIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdentity.deviceId]: 18 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -240,9 +249,11 @@ async function run() {
   assertTrue(helperLog.find((m) => m._t === 'msg' && m.id === 'm-chat-1'), 'helper received chat copy (no node)');
 
   // — 6. Knoten-Vorrang: mit Haus-Knoten online erhält Helfer KEINE Chat-Kopie —
-  const founderIdentity = await generateIdentity();
   const founder = founderIdentity.deviceId;
   await (await authUser(founder, founderIdentity)); // pubkey registrieren
+  // 1273 Schritt R: Haus verankern, bevor ein Knoten gebunden wird — ohne Anker
+  // kennt der Server keinen Gründer und lehnt das Binden ab.
+  await verankereHaus(BASE, SPACE, founder, founderIdentity);
   const node = await pairNode({ spaceId: SPACE, founder, founderIdentity });
   const nodeWs = await nodeAuth(node.identity, node.node);
   const nodeLog = attachRecorder(nodeWs);

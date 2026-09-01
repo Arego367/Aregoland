@@ -1336,6 +1336,41 @@ SMOKE_TESTS=(
   # Absender und Ziel des Umschlags muessen VERSCHIEDEN sein (sonst ist ihre
   # Reihenfolge unbeobachtbar).
   tests/space-socket-auth.smoke.mjs
+  # ERBEN-UEBERGABE: eine Abwesenheit ist keine Entwarnung (Deckblatt 1273
+  # Schritt V). Die Auffrischung beim Wiederverbinden LOESCHTE den lokalen
+  # Uebergabe-Stand, sobald die Server-Antwort fuer ein Haus keinen Eintrag trug —
+  # und diese Abwesenheit hatte drei Bedeutungen, die alle auf denselben leeren
+  # Wert fielen: „nichts in Uebergabe", „der Server hat das Haus uebersprungen"
+  # (er belegt die Zugehoerigkeit des Aufrufers nicht, seit 1273 Schritt D) und
+  # „konnte gar nicht fragen" (Netz weg, HTTP-Fehler).
+  #
+  # WARUM DAS INS GATE GEHOERT: die Folge ist nicht ein fehlender Hinweis. Der
+  # ganze Erben-Block der Oberflaeche haengt an `founderDeletion`, und
+  # `space_heir_advanced` kann den Stand nur fortschreiben, nicht neu anlegen.
+  # Einmal weg heisst: der Erbe sieht sein Angebot nie, die 60-Tage-Frist laeuft
+  # weiter, danach loescht der Takt das Haus. Ein Nutzer verliert sein Haus.
+  #
+  # WARUM HIER UND NICHT IN PHASE 1b: der Lauf laedt ECHTEN App-Code
+  # (`applyFounderDeletionAnswer`, `fetchFounderDeletionStatus`), braucht also
+  # tsx. Die SERVER-Haelfte (`answered` in der Antwort) misst Phase 1b in
+  # `signaling-server/haus-ohne-anmeldung.smoke.mjs`.
+  #
+  # Er traegt eine zweite Frage mit (Schritt X): darf der Fortschritts-Ruf
+  # `space_heir_advanced` den Uebergabe-Stand auch ANLEGEN? Er konnte ihn nur
+  # fortschreiben — wer den EINMALIGEN `space_founder_deleted` verpasst hatte,
+  # kam nie wieder an einen Stand, und ohne Stand sieht der Erbe sein Angebot
+  # nie. Die Server-Haelfte dazu misst Phase 1b
+  # (`signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`).
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 4 Mutanten, jeder
+  # vorher als wirklich angewendet belegt, je 3 Laeufe: der Client loescht wieder
+  # bedingungslos -> 2 von 28 Pruefungen rot; ein HTTP-Fehler liefert wieder ein
+  # leeres Ergebnis -> 2; ein Netz-Abbruch liefert wieder ein leeres Ergebnis
+  # -> 2; der Fortschritts-Ruf darf wieder nur fortschreiben -> 1. Alle vier in
+  # 3 von 3 Laeufen rot, jedes Mal mit derselben Zahl. Gegen den heilen Stand
+  # 8 von 8 Laeufen gruen, 0 falsch rot. Ohne Server, ohne Netz, ohne Timer,
+  # ~2 s: deterministisch.
+  tests/uebergabe-stand-haelt.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
   # Signier-Geheimnisse des Bau-Servers, `backup-annehmen.sh` nimmt die taegliche

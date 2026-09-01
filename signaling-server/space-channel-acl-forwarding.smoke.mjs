@@ -238,7 +238,7 @@ async function run() {
 
   const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
   const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
-  const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer, NICHT berechtigt
+  const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Mitglied, aber NICHT lese-berechtigt für ch-mod
 
   // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
   // bewiesenen Schlüssel (kein Schlüssel-Vorrat mehr). Founder signiert
@@ -251,8 +251,16 @@ async function run() {
 
   // Founder-Anker + Lese-Allowlist für ch-mod (ch-open bleibt ungelistet = offen).
   await initSubscription(SPACE, founder);
+  // 1273 Schritt R: Die Anwesenheits-Liste (`__call__`) muss mit — der Server
+  // nimmt einen Knoten nur von jemandem an, der dem Haus nachweislich angehört,
+  // und genau diese Liste ist das Nächste an einer Mitglieder-Liste, das es gibt
+  // (der Server führt bewusst keine, S2). `guestNodeClaimer` steht darin: er ist
+  // ein MITGLIED des Hauses, das den beschränkten Kanal `ch-mod` nicht lesen
+  // darf — genau der Fall, für den es das Gate hier gibt. Vorher war er ein
+  // Wildfremder, und das entsprach keinem Weg, den die App je geht.
   await publishAcl(SPACE, founder, [
     { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId] },
+    { channel_id: '__call__', reader_ids: [founder.deviceId, readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId] },
   ], 1);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).

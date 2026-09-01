@@ -17,6 +17,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
 import { isSpaceDead } from '@/app/lib/space-death';
+import type { FounderDeletionAnswer } from '@/app/lib/space-founder-deletion';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { writeLocal } from "@/app/lib/local-store";
 
@@ -362,21 +363,43 @@ export interface FounderDeletionState {
 }
 
 /**
+ * Was der Server auf eine Übergabe-Abfrage geantwortet hat.
+ *
+ * 1273 Schritt V: `deletions` allein reicht nicht. Eine leere Antwort hatte drei
+ * verschiedene Bedeutungen — „nichts in Übergabe", „für dieses Haus gilt meine
+ * Antwort gar nicht" (der Server überspringt es, wenn er die Zugehörigkeit des
+ * Aufrufers nicht belegen kann) und „konnte nicht fragen" (Netz/HTTP). Alle drei
+ * fielen auf denselben leeren Wert, und der Aufrufer löschte daraufhin einen
+ * bekannten Übergabe-Stand. Jetzt trägt die Antwort mit, WORÜBER sie eine
+ * Aussage ist.
+ */
+export type FounderDeletionStatusResult = FounderDeletionAnswer;
+
+/**
  * Status pro Space abfragen (Reconnect-Sync — fängt verpasste WS-Pushes ab).
  * `spaceIds` leer → leeres Ergebnis (247b: kein ungefilterter Dump aller
  * Räume in Übergabe — verhinderte Enumeration der old_founder_id).
+ *
+ * Liefert `null`, wenn die Frage NICHT beantwortet wurde (Netz weg, HTTP-Fehler,
+ * kaputte Antwort). Vorher kam auch dafür `{}` heraus — dieselbe Antwort wie für
+ * „nichts in Übergabe", und der Aufrufer räumte darauf lokalen Stand weg (1273
+ * Schritt V, gemessen: Server mitten im Lauf abgeschossen → Stand gelöscht).
  */
-export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<Record<string, FounderDeletionState>> {
+export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<FounderDeletionAnswer | null> {
   try {
     const url = `${BASE}/spaces/founder-deletion-status${spaceIds.length
       ? `?space_ids=${encodeURIComponent(spaceIds.join(','))}`
       : ''}`;
     const res = await fetch(url, { headers: spaceReadHeaders() });
-    if (!res.ok) return {};
+    if (!res.ok) return null;
     const data = await res.json();
-    return (data?.deletions ?? {}) as Record<string, FounderDeletionState>;
+    if (!data || typeof data !== 'object') return null;
+    return {
+      deletions: (data.deletions ?? {}) as Record<string, FounderDeletionState>,
+      answered: Array.isArray(data.answered) ? new Set(data.answered.map(String)) : null,
+    };
   } catch {
-    return {};
+    return null;
   }
 }
 

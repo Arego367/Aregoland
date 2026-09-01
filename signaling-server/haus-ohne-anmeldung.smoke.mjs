@@ -60,6 +60,54 @@
 //       - Anleger-Zweig am `POST /spaces/:id/pay` zurück             → 1
 //       - Verzeichnis-Riegel gegen die Anker-Zeile aus               → 1
 //
+// SPÄTER DAZUGEKOMMEN (Schritte Q, R und V desselben Deckblatts):
+//
+// Schritt Q — `POST /spaces/:id/site-renew`, der eine Weg, den Schritt D
+//   übersehen hatte. Er schlug Adresse und Gründer nach, BEVOR er den Body las,
+//   und antwortete dabei unterschiedlich: er sagte jedem, ob hinter einer
+//   geratenen Haus-Kennung eine öffentliche Adresse liegt — auch eine RUHENDE,
+//   über die man sonst nirgends etwas erfährt —, und bestätigte mit einer
+//   Unsinns-Signatur eine geratene Gründer-Kennung.
+//
+// Schritt R — Knoten. Zwei getrennte Ursachen: `POST /space-node/claim` nahm die
+//   Haus-Kennung auf Zuruf (ein Fremder band seinen Knoten an ein fremdes Haus),
+//   und der Beitritt in die Haus-Räume prüfte für Knoten gar nichts — wer
+//   beigetreten war, wurde von der Zustell-Schleife ohne Erlaubnisliste bedient.
+//   Der Fan-Out gatete korrekt; der Beitritt umging ihn einfach.
+//
+// Schritt V — `GET /spaces/founder-deletion-status` sagt jetzt mit `answered`,
+//   WORÜBER seine Antwort eine Aussage ist. Vorher fiel „übersprungen" auf
+//   dasselbe Nichts wie „nichts in Übergabe", und der Client räumte daraufhin
+//   einen bekannten Übergabe-Stand weg. Die Client-Hälfte misst
+//   `tests/uebergabe-stand-haelt.smoke.mjs`.
+//
+// VERLÄSSLICHKEIT DIESER DREI BLÖCKE — gemessen, nicht geschätzt:
+//   * Gegen den HEILEN Stand: 8 von 8 Läufen grün, 0 falsch rot.
+//   * Gegen den KAPUTTEN Stand: 8 Mutanten, jeder vor dem Lauf im Baum
+//     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl:
+//       - Adresse nachgeschlagen VOR dem Body (alte Reihenfolge)     → 1 rot
+//       - unterscheidbare Gründer-Absage (`403 not_founder`) zurück  → 1
+//       - Zugehörigkeits-Prüfung beim Knoten-Binden raus             → 2
+//       - Beitritts-Gate für Knoten raus                             → 2
+//       - Zustell-Gate für Knoten im Relay raus                      → 1
+//       - dasselbe Gate greift AUCH in Nicht-Haus-Räumen (zu breit)  → 1
+//       - der Gründer darf einen fremden Knoten nicht mehr abbauen   → 1
+//       - `answered` fällt aus der Antwort                           → 2
+//
+// EIN FALL WAR BEIM ERSTEN ANLAUF GRÜN, obwohl sein Riegel ausgebaut war, und
+// die Warnung daraus gilt weit über ihn hinaus: R6 widerrief einen Knoten, den
+// der Widerrufende SELBST gesetzt hatte — da greift schon der alte Setzer-Zweig,
+// und der geprüfte Zweig wurde nie berührt. Der Aufbau konnte den Schaden gar
+// nicht herstellen. Er baut ihn jetzt auf dem echten Weg: `fremd` setzt einen
+// Knoten in sein eigenes Haus und gibt das Haus danach ab.
+//
+// UND EINEN RÜCKSCHRITT HAT DIESER LAUF NICHT GEFANGEN, sondern
+// `daemon/smoke.mjs`: das neue Zustell-Gate griff zuerst auch in Räumen, die gar
+// keine Haus-Räume sind — und warf den Daemon damit aus genau seinen eigenen
+// Zuschnitt-Räumen, denn die trägt er mit ihrem BLOSSEN Kanal-Namen. Hier
+// standen nur `space-chat:`- und `space-meta:`-Fälle, also blieb alles grün. Der
+// Fall steht jetzt als R5b da, wo die Regel wohnt.
+//
 // Was dieser Lauf NICHT prüft: den KERN von Schritt B — dass sich eine
 // Haus-Kennung besetzen lässt, BEVOR es das Haus gibt. Dagegen steht hier
 // nichts, weil dem Server die Quelle fehlt, aus der er ablesen könnte, dass ein
@@ -724,6 +772,386 @@ async function run() {
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE)}/subscribe`, { method: 'POST', headers: JSON_H, body: '{}' });
       assertEq(res.status, 200, 'status');
       assertTrue(typeof (await res.json()).sub_token === 'string', 'Abo-Marke vergeben');
+    });
+
+
+    // ══ Schritt Q — POST /spaces/:id/site-renew ════════════════════════════
+    //
+    // Der eine Weg, der Schritt D entgangen war. Er schlug die Adress-Zeile und
+    // den Gründer nach, BEVOR er den Body gelesen hatte, und antwortete dabei
+    // unterschiedlich: `401` für ein Haus mit (ruhender) Adresse, `404` für eins
+    // ohne und für eine Kennung, die es gar nicht gibt. Und mit einer
+    // Unsinns-Signatur bestätigte er eine GERATENE Gründer-Kennung
+    // (`401 invalid_signature` gegen `403 not_founder`).
+    //
+    // Steht hinter Block B: erst dort bekommt das Test-Haus seine
+    // Verzeichnis-Zeile, und ohne die kennt der Server seinen Gründer nicht —
+    // die Gegenprobe unten wäre sonst rot, ohne dass am Riegel etwas fehlt.
+
+    const renew = async (spaceId, body) => {
+      const r = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/site-renew`, {
+        method: 'POST', headers: JSON_H, body: JSON.stringify(body),
+      });
+      return { status: r.status, text: await r.text() };
+    };
+
+    await check('Q1 ohne Nachweis: mit Adresse, ohne Adresse und gar nicht vorhanden sehen gleich aus', async () => {
+      const mit = await renew(SPACE, { sender_id: fremd.deviceId });
+      const ohne = await renew(UEBERGABE, { sender_id: fremd.deviceId });   // Haus ohne Adress-Zeile
+      const weg = await renew(SPACE_WEG, { sender_id: fremd.deviceId });
+      assertEq(mit.status, 401, 'Haus MIT Adresse');
+      assertEq(ohne.status, 401, 'Haus OHNE Adresse');
+      assertEq(weg.status, 401, 'Kennung gibt es nicht');
+      assertEq(mit.text, ohne.text, 'gleicher Antwort-Text (mit/ohne Adresse)');
+      assertEq(mit.text, weg.text, 'gleicher Antwort-Text (mit Adresse / gar nicht da)');
+    });
+
+    await check('Q2 eine Unsinns-Signatur bestätigt keine geratene Gründer-Kennung mehr', async () => {
+      const ts = Date.now();
+      const alsGruender = await renew(SPACE, { sender_id: founder.deviceId, signature: 'xx', timestamp: ts });
+      const alsIrgendwer = await renew(SPACE, { sender_id: fremd.deviceId, signature: 'xx', timestamp: ts });
+      assertEq(alsGruender.status, 401, 'geratene Kennung = echter Gründer');
+      assertEq(alsIrgendwer.status, 401, 'geratene Kennung = irgendwer');
+      assertEq(alsGruender.text, alsIrgendwer.text, 'gleicher Antwort-Text');
+    });
+
+    await check('Q3 nachgewiesener Fremder: fremdes Haus sieht aus wie ein nicht existierendes', async () => {
+      const bauen = async (spaceId) => {
+        const ts = Date.now();
+        return renew(spaceId, {
+          sender_id: fremd.deviceId, timestamp: ts, abgeben: false,
+          signature: await sign(fremd.privateKey, `site-renew|${spaceId}|${fremd.deviceId}|${ts}|0`),
+          public_key_jwk: fremd.publicKeyJwk,
+        });
+      };
+      const fremdesHaus = await bauen(SPACE);
+      const garNicht = await bauen(SPACE_WEG);
+      assertEq(fremdesHaus.status, 404, 'fremdes Haus');
+      assertEq(garNicht.status, 404, 'nicht existierendes Haus');
+      assertEq(fremdesHaus.text, garNicht.text, 'gleicher Antwort-Text');
+    });
+
+    await check('Q4 Gegenprobe: der echte Gründer verlängert weiter', async () => {
+      // Ohne diesen Fall wäre Q1–Q3 auch grün, wenn der Weg gar nichts mehr
+      // täte — dann stünde die Verlängerung still und niemand merkte es.
+      const ts = Date.now();
+      const r = await renew(SPACE, {
+        sender_id: founder.deviceId, timestamp: ts, abgeben: false,
+        signature: await sign(founder.privateKey, `site-renew|${SPACE}|${founder.deviceId}|${ts}|0`),
+        public_key_jwk: founder.publicKeyJwk,
+      });
+      assertEq(r.status, 200, 'status');
+      const j = JSON.parse(r.text);
+      assertEq(j.ok, true, 'ok');
+      assertEq(j.slug, 'smoke-1273', 'slug');
+      assertTrue(typeof j.laeuft_bis === 'string', 'neue Laufzeit gesetzt');
+    });
+
+    // ══ Schritt R — Knoten ═════════════════════════════════════════════════
+    //
+    // Zwei getrennte Ursachen, beide gemessen:
+    //  (a) `POST /space-node/claim` nahm die Haus-Kennung auf Zuruf — ein
+    //      Fremder band seinen Knoten an ein fremdes Haus (S17).
+    //  (b) Der Beitritt prüfte gar nichts, und wer beigetreten war, wurde von
+    //      der Zustell-Schleife ohne Erlaubnisliste bedient. Der Fan-Out gatete
+    //      korrekt — der Beitritt umging ihn einfach (S12).
+
+    const knotenAnmelden = async () => {
+      const ident = await generateIdentity();
+      const marke = Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+      const ts = Date.now();
+      const r = await fetch(`${BASE}/space-node/announce`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          token: marke, public_key: ident.publicKeyJwk, label: 'r-knoten',
+          signature: await sign(ident.privateKey, `announce|${marke}|${ts}`), timestamp: ts,
+        }),
+      });
+      assertEq(r.status, 200, 'announce');
+      return { ident, marke };
+    };
+    const knotenBinden = async (setzer, marke, spaceId, scopedRooms = []) => {
+      const ts = Date.now();
+      const r = await fetch(`${BASE}/space-node/claim`, {
+        method: 'POST', headers: { ...JSON_H, 'x-aregoland-id': setzer.deviceId },
+        body: JSON.stringify({
+          token: marke, space_id: spaceId, scoped_rooms: scopedRooms, label: 'r-knoten',
+          claimed_by: setzer.deviceId, timestamp: ts,
+          signature: await sign(setzer.privateKey, `claim|${marke}|${spaceId}|${setzer.deviceId}|${ts}`),
+        }),
+      });
+      return { status: r.status, body: await r.json().catch(() => ({})) };
+    };
+    // Leitung eines Knotens: anmelden, in einen Raum beitreten, empfangen.
+    const knotenLeitung = (ident, nodeId) => new Promise((fertig) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
+      const zustand = { ws, joined: new Set(), denied: [], pakete: [] };
+      ws.on('open', async () => {
+        const ts = Date.now();
+        ws.send(JSON.stringify({
+          type: 'node_auth', node_id: nodeId, timestamp: ts,
+          signature: await sign(ident.privateKey, `node-auth|${nodeId}|${ts}`),
+        }));
+      });
+      ws.on('message', (m) => {
+        try {
+          const j = JSON.parse(m.toString());
+          if (j.type === 'node_auth_ok') { fertig(zustand); return; }
+          if (j.type === 'joined') zustand.joined.add(j.room);
+          if (j.type === 'channel_access_denied') zustand.denied.push(`${j.space_id}:${j.channel_id}`);
+          if (j.id) zustand.pakete.push(j.id);
+        } catch {}
+      });
+      ws.on('error', () => fertig(zustand));
+      setTimeout(() => fertig(zustand), 2500);
+    });
+
+    await check('R1 ein Fremder bindet keinen Knoten mehr an ein fremdes Haus', async () => {
+      const { marke } = await knotenAnmelden();
+      const r = await knotenBinden(fremd, marke, SPACE);
+      assertEq(r.status, 403, 'status');
+      assertEq(r.body.error, 'not_space_insider', 'error');
+      // Und der Knoten ist danach wirklich nicht da — sonst stünde er nur ohne
+      // Antwort in der Tabelle und käme über `node_auth` doch noch herein.
+      assertTrue(!r.body.node, 'kein Knoten angelegt');
+    });
+
+    await check('R2 unbekanntes Haus sieht dabei aus wie ein fremdes', async () => {
+      const a = await knotenAnmelden();
+      const b = await knotenAnmelden();
+      const fremdesHaus = await knotenBinden(fremd, a.marke, SPACE);
+      const garNicht = await knotenBinden(fremd, b.marke, SPACE_WEG);
+      assertEq(fremdesHaus.status, garNicht.status, 'gleicher Status');
+      assertEq(JSON.stringify(fremdesHaus.body), JSON.stringify(garNicht.body), 'gleicher Antwort-Text');
+    });
+
+    await check('R3 der Beitritts-Riegel: ein Knoten kommt nicht in ein FREMDES Haus', async () => {
+      // Der Knoten gehört einem zweiten Haus, dessen Gründer `fremd` ist — auf
+      // dem legitimen Weg gebaut, nicht in die Datenbank gelegt. Er darf die
+      // Räume des ERSTEN Hauses nicht betreten.
+      const SPACE2 = 'space-1273-zweites-haus';
+      const tsA = Date.now();
+      const anker = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE2)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          gruender_id: fremd.deviceId, timestamp: tsA,
+          signature: await sign(fremd.privateKey, `space-sub-init|${SPACE2}|${fremd.deviceId}|${tsA}`),
+          gruender_public_key_jwk: fremd.publicKeyJwk,
+        }),
+      });
+      assertEq(anker.status, 200, 'zweites Haus verankert');
+      const { ident, marke } = await knotenAnmelden();
+      const claim = await knotenBinden(fremd, marke, SPACE2);
+      assertEq(claim.status, 200, 'Knoten am EIGENEN Haus — geht weiter');
+
+      const leitung = await knotenLeitung(ident, claim.body.node.id);
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: `space-meta:${SPACE}` }));
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: `space-chat:${SPACE}:${KANAL}` }));
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: `space-meta:${SPACE2}` }));
+      await new Promise((r) => setTimeout(r, 500));
+      try { leitung.ws.close(); } catch {}
+      assertTrue(!leitung.joined.has(`space-meta:${SPACE}`), 'fremde Meta-Leitung: nicht drin');
+      assertTrue(!leitung.joined.has(`space-chat:${SPACE}:${KANAL}`), 'fremder Kanal: nicht drin');
+      // Gegenprobe im selben Lauf: sein EIGENES Haus bekommt er weiter.
+      assertTrue(leitung.joined.has(`space-meta:${SPACE2}`), 'eigene Meta-Leitung: drin');
+    });
+
+    await check('R4 der Riegel greift auch im EIGENEN Haus — Kanal-Erlaubnisliste beim Beitritt', async () => {
+      // Kanal `NUR_MITGLIED` steht nur dem Mitglied offen. Ein Knoten, dessen
+      // Setzer ihn nicht lesen darf, bekommt ihn im Fan-Out schon nicht — beim
+      // BEITRITT bekam er ihn trotzdem, und danach lieferte ihn die
+      // Zustell-Schleife aus. Genau das misst dieser Fall.
+      const NUR_MITGLIED = 'ch-1273-nur-mitglied';
+      const acls = [
+        { channel_id: CALL_ACL_CHANNEL, reader_ids: [founder.deviceId, member.deviceId] },
+        { channel_id: KANAL, reader_ids: [founder.deviceId, member.deviceId, nurKanal.deviceId] },
+        { channel_id: NUR_MITGLIED, reader_ids: [member.deviceId] },
+      ];
+      const version = Date.now() + 1;
+      const ts = Date.now();
+      const r = await fetch(`${BASE}/space-channel-acl`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          space_id: SPACE, gruender_id: founder.deviceId, version, timestamp: ts, acls,
+          signature: await sign(founder.privateKey, `space-channel-acl|${SPACE}|${founder.deviceId}|${version}|${await aclsHashHex(acls)}|${ts}`),
+          gruender_public_key_jwk: founder.publicKeyJwk,
+        }),
+      });
+      assertEq(r.status, 200, 'Allowlist publiziert');
+
+      const { ident, marke } = await knotenAnmelden();
+      const claim = await knotenBinden(founder, marke, SPACE);
+      assertEq(claim.status, 200, 'Gründer bindet seinen Knoten');
+      const leitung = await knotenLeitung(ident, claim.body.node.id);
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: `space-chat:${SPACE}:${NUR_MITGLIED}` }));
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: `space-chat:${SPACE}:${KANAL}` }));
+      await new Promise((r) => setTimeout(r, 500));
+      try { leitung.ws.close(); } catch {}
+      assertTrue(!leitung.joined.has(`space-chat:${SPACE}:${NUR_MITGLIED}`), 'gesperrter Kanal: nicht drin');
+      assertTrue(leitung.denied.includes(`${SPACE}:${NUR_MITGLIED}`), 'mit Begründung abgewiesen');
+      // Gegenprobe: den Kanal, den sein Setzer lesen darf, bekommt er.
+      assertTrue(leitung.joined.has(`space-chat:${SPACE}:${KANAL}`), 'erlaubter Kanal: drin');
+    });
+
+    await check('R5 die Erlaubnisliste zählt auch NACH dem Beitritt — beim Zustellen', async () => {
+      // Der Beitritt ist eine Momentaufnahme; der Gründer publiziert die Liste
+      // laufend neu. Ein Knoten, der beitritt, solange ein Kanal offen ist,
+      // bliebe ohne Riegel an der Zustell-Schleife für immer drin.
+      const SPAETER_ZU = 'ch-1273-spaeter-zu';
+      const raum = `space-chat:${SPACE}:${SPAETER_ZU}`;
+      const { ident, marke } = await knotenAnmelden();
+      const claim = await knotenBinden(founder, marke, SPACE);
+      assertEq(claim.status, 200, 'Knoten gebunden');
+      const leitung = await knotenLeitung(ident, claim.body.node.id);
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: raum }));
+      await new Promise((r) => setTimeout(r, 300));
+      assertTrue(leitung.joined.has(raum), 'offener Kanal: Knoten ist drin');
+
+      // (a) Solange der Kanal offen ist, bekommt er den Verkehr — sonst wäre
+      //     (b) auch grün, wenn die Leitung gar nichts liefert.
+      wsFounder.send(JSON.stringify({ type: 'join', roomId: raum }));
+      await new Promise((r) => setTimeout(r, 200));
+      wsFounder.send(JSON.stringify({ type: 'space_chat_msg', id: 'offen-noch', roomId: raum }));
+      await new Promise((r) => setTimeout(r, 400));
+      assertTrue(leitung.pakete.includes('offen-noch'), 'offener Kanal: Paket kommt an');
+
+      // (b) Jetzt wird der Kanal beschränkt — auf jemanden, der NICHT der
+      //     Setzer dieses Knotens ist. Der Knoten steckt weiter im Raum.
+      const acls = [
+        { channel_id: CALL_ACL_CHANNEL, reader_ids: [founder.deviceId, member.deviceId] },
+        { channel_id: SPAETER_ZU, reader_ids: [member.deviceId] },
+      ];
+      const version = Date.now() + 2;
+      const ts = Date.now();
+      const r = await fetch(`${BASE}/space-channel-acl`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          space_id: SPACE, gruender_id: founder.deviceId, version, timestamp: ts, acls,
+          signature: await sign(founder.privateKey, `space-channel-acl|${SPACE}|${founder.deviceId}|${version}|${await aclsHashHex(acls)}|${ts}`),
+          gruender_public_key_jwk: founder.publicKeyJwk,
+        }),
+      });
+      assertEq(r.status, 200, 'Kanal nachträglich beschränkt');
+      wsFounder.send(JSON.stringify({ type: 'space_chat_msg', id: 'jetzt-zu', roomId: raum }));
+      await new Promise((r) => setTimeout(r, 400));
+      try { leitung.ws.close(); } catch {}
+      assertTrue(!leitung.pakete.includes('jetzt-zu'), 'beschränkter Kanal: Paket kommt NICHT mehr an');
+    });
+
+    await check('R5b Gegenprobe: ein Raum, der KEIN Haus-Raum ist, fällt nicht unter diese Regel', async () => {
+      // Der Daemon tritt seinen Zuschnitt-Räumen mit ihrem BLOSSEN Kanal-Namen
+      // bei (`scoped_rooms` trägt Kanal-Kennungen, keine vollen WS-Raum-Namen).
+      // Ein Riegel, der dort greift, wirft ihn aus genau seinen eigenen Räumen.
+      // Genau das ist beim Bauen passiert und wurde erst vom Daemon-Prüflauf
+      // gefangen — darum steht der Fall jetzt DA, wo die Regel wohnt.
+      const BLANK = 'roh-kein-haus-raum';
+      const { ident, marke } = await knotenAnmelden();
+      const claim = await knotenBinden(founder, marke, SPACE, [BLANK]);
+      assertEq(claim.status, 200, 'Knoten mit Zuschnitt gebunden');
+      const leitung = await knotenLeitung(ident, claim.body.node.id);
+      leitung.ws.send(JSON.stringify({ type: 'join', roomId: BLANK }));
+      await new Promise((r) => setTimeout(r, 300));
+      assertTrue(leitung.joined.has(BLANK), 'Knoten ist im Roh-Raum');
+
+      const sender = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
+      await new Promise((r) => { sender.on('open', r); sender.on('error', r); });
+      sender.send(JSON.stringify({ type: 'join', roomId: BLANK }));
+      await new Promise((r) => setTimeout(r, 250));
+      sender.send(JSON.stringify({ type: 'mls_application', id: 'roh-paket', room: BLANK }));
+      await new Promise((r) => setTimeout(r, 400));
+      try { sender.close(); } catch {}
+      try { leitung.ws.close(); } catch {}
+      assertTrue(leitung.pakete.includes('roh-paket'), 'und bekommt sein Paket');
+    });
+
+    await check('R6 der Gründer bekommt einen Knoten aus seinem Haus, den ein ANDERER gesetzt hat', async () => {
+      // Das Binden ist zu — für die Knoten, die VORHER gesetzt wurden, ist das
+      // hier der einzige Weg hinaus. Vorher durfte nur ihr Setzer widerrufen
+      // (`403 not_node_claimer`), der Gründer sah sie nur.
+      //
+      // Der Knoten muss dafür einem ANDEREN gehören als dem, der widerruft —
+      // sonst greift schon der alte Setzer-Zweig und der geprüfte Riegel wird
+      // nie berührt. (Genau daran war dieser Fall beim ersten Anlauf grün,
+      // obwohl der Zweig ausgebaut war.) Hergestellt wird das auf dem echten
+      // Weg: `fremd` setzt einen Knoten in SEIN Haus und gibt das Haus danach
+      // ab — der neue Gründer erbt einen Knoten, den er nicht gesetzt hat.
+      const SPACE3 = 'space-1273-uebergebenes-haus';
+      const tsA = Date.now();
+      const anker = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE3)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          gruender_id: fremd.deviceId, timestamp: tsA,
+          signature: await sign(fremd.privateKey, `space-sub-init|${SPACE3}|${fremd.deviceId}|${tsA}`),
+          gruender_public_key_jwk: fremd.publicKeyJwk,
+        }),
+      });
+      assertEq(anker.status, 200, 'Haus verankert');
+      const { marke } = await knotenAnmelden();
+      const claim = await knotenBinden(fremd, marke, SPACE3);
+      assertEq(claim.status, 200, 'Knoten da');
+      const nodeId = claim.body.node.id;
+
+      // Haus abgeben — ab jetzt ist `founder` der Gründer, `fremd` der Setzer.
+      const tsU = Date.now();
+      const uebergabe = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE3)}/founder-anchor`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          device_id: fremd.deviceId, new_founder_id: founder.deviceId, timestamp: tsU,
+          signature: await sign(fremd.privateKey, `space-founder-anchor-give|${SPACE3}|${fremd.deviceId}|${founder.deviceId}|${tsU}`),
+          public_key_jwk: fremd.publicKeyJwk,
+        }),
+      });
+      assertEq(uebergabe.status, 200, 'Haus abgegeben');
+      // Ein Unbeteiligter darf weiterhin nicht — weder Setzer noch Gründer.
+      const tsF = Date.now();
+      const nein = await fetch(`${BASE}/space-node/${encodeURIComponent(nodeId)}`, {
+        method: 'DELETE', headers: { ...JSON_H, 'x-aregoland-id': member.deviceId },
+        body: JSON.stringify({
+          revoked_by: member.deviceId, timestamp: tsF,
+          signature: await sign(member.privateKey, `revoke|${nodeId}|${member.deviceId}|${tsF}`),
+        }),
+      });
+      assertEq(nein.status, 403, 'Unbeteiligter: 403');
+      assertEq((await nein.json().catch(() => ({}))).error, 'not_node_claimer', 'error');
+      // Der Gründer des Hauses darf.
+      const tsG = Date.now();
+      const ja = await fetch(`${BASE}/space-node/${encodeURIComponent(nodeId)}`, {
+        method: 'DELETE', headers: { ...JSON_H, 'x-aregoland-id': founder.deviceId },
+        body: JSON.stringify({
+          revoked_by: founder.deviceId, timestamp: tsG,
+          signature: await sign(founder.privateKey, `revoke|${nodeId}|${founder.deviceId}|${tsG}`),
+        }),
+      });
+      assertEq(ja.status, 200, 'Haus-Gründer: 200');
+    });
+
+    // ══ Schritt V — „übersprungen" ist nicht „nichts in Übergabe" ══════════
+
+    await check('V1 die Antwort sagt jetzt, WORÜBER sie eine Aussage ist', async () => {
+      const q = `?space_ids=${encodeURIComponent(UEBERGABE)},${encodeURIComponent(SPACE)}`;
+      const r = await fetch(`${BASE}/spaces/founder-deletion-status${q}`, { headers: hdr(founder) });
+      assertEq(r.status, 200, 'status');
+      const j = await r.json();
+      assertTrue(Array.isArray(j.answered), 'Feld `answered` vorhanden');
+      assertTrue(j.answered.includes(UEBERGABE), 'Haus in Übergabe: beantwortet');
+      // Das ist der Kern: SPACE ist beantwortet UND steht nicht in `deletions` —
+      // das ist echt „nichts in Übergabe", und nur DAS darf der Client löschen.
+      assertTrue(j.answered.includes(SPACE), 'Haus ohne Übergabe: ebenfalls beantwortet');
+      assertTrue(!j.deletions[SPACE], 'Haus ohne Übergabe: kein Eintrag');
+      assertEq(j.deletions[UEBERGABE].old_founder_id, founder.deviceId, 'Übergabe-Eintrag');
+    });
+
+    await check('V2 übersprungen und „nichts in Übergabe" sind unterscheidbar', async () => {
+      const q = `?space_ids=${encodeURIComponent(UEBERGABE)}`;
+      const fremdSicht = await fetch(`${BASE}/spaces/founder-deletion-status${q}`, { headers: hdr(fremd) }).then(r => r.json());
+      const ohne = await fetch(`${BASE}/spaces/founder-deletion-status${q}`).then(r => r.json());
+      // Genau das war der Schaden: für den Fremden sah es aus wie „nichts in
+      // Übergabe", und der Client räumte daraufhin lokal bekannte Wahrheit weg.
+      assertEq(fremdSicht.answered.length, 0, 'Fremder: nichts beantwortet');
+      assertEq(ohne.answered.length, 0, 'ohne Nachweis: nichts beantwortet');
+      assertEq(Object.keys(fremdSicht.deletions).length, 0, 'Fremder: keine Einträge');
+      // Und die Absage verrät weiterhin nichts (Schritt D bleibt stehen).
+      assertEq(JSON.stringify(fremdSicht), JSON.stringify(ohne), 'gleicher Antwort-Text');
     });
 
   } catch (err) {

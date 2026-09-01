@@ -10,8 +10,12 @@
  * Knoten haben kein EUDI-Hash und tauchen nicht in der Geräte-Liste auf.
  *
  * Auth (Aufgabe 1220b, Audit 1218 Befund B): claim + revoke laufen mit
- * `x-aregoland-id`-Header + ECDSA-Signatur des Setzers, damit niemand mit
- * Sicht auf den Pairing-Token den Daemon an einen fremden Space binden kann.
+ * `x-aregoland-id`-Header + ECDSA-Signatur des Setzers. Das weist die IDENTITÄT
+ * des Setzers nach; dass er zu dem genannten Haus GEHÖRT, prüft der Server seit
+ * 1273 zusätzlich — vorher stand die Haus-Kennung dort auf blosse Behauptung,
+ * und ein Fremder band seinen Knoten an ein fremdes Haus. Widerrufen darf neben
+ * dem Setzer auch der Gründer des Hauses: sonst bliebe ein fremd gesetzter
+ * Knoten aus der Zeit davor unentfernbar stehen.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
 
@@ -53,6 +57,11 @@ export type ClaimError =
   | 'signature_required'
   | 'timestamp_skew'
   | 'invalid_signature'
+  // 1273 Schritt R: Der Server nimmt einen Knoten nur von jemandem an, der dem
+  // Haus nachweislich angehoert (vorher stand die Haus-Kennung dort auf blosse
+  // Behauptung, S17). Denselben Code gibt er auch fuer ein Haus, das er gar
+  // nicht kennt — ein fremdes und ein nicht existierendes Haus sehen gleich aus.
+  | 'not_space_insider'
   | 'invalid'
   | 'network';
 

@@ -24,6 +24,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { verankereHaus } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-space-node-smoke.db';
@@ -35,6 +36,12 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1273 Schritt R: Der Server nimmt einen Knoten nur noch vom GRÜNDER des Hauses
+// an. Der Gründer muss also VOR dem Start feststehen — seine Stufe kommt per
+// Hand-Freischaltung, sonst scheitert schon der Anker-Weg am Alters-Riegel.
+const founderIdentity = await generateDaemonIdentity();
+const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env,
@@ -42,6 +49,7 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     PORT: TEST_PORT,
     NODE_ENV: 'test',
     S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -163,12 +171,16 @@ async function run() {
   const SPACE_ID = 'sp-smoke-1217b';
   const ROOMS = ['room-public-stream', 'room-fans-only'];
 
-  // 1. Daemon generiert Token + Keypair, Gründer eine eigene Identity (1220b)
+  // 1. Daemon generiert Token + Keypair; die Gründer-Identity steht schon (oben,
+  //    vor dem Server-Start — sie muss in der Hand-Freischaltung stehen).
   const identity = await generateDaemonIdentity();
-  const founderIdentity = await generateDaemonIdentity();
-  const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
   await registerUserPubkey(FOUNDER, founderIdentity);
   const token = generateToken();
+
+  // 1273 Schritt R: Das Haus verankern, bevor ein Knoten gebunden wird. Ohne
+  // Anker kennt der Server keinen Gründer und lehnt das Binden ab — wie in der
+  // App auch, wo `initSpaceSubscription` bei jedem Öffnen läuft.
+  await verankereHaus(BASE, SPACE_ID, FOUNDER, founderIdentity);
 
   // 2. Daemon ruft /space-node/announce auf — pending-Claim wird angelegt.
   //    Signatur über `announce|<token>|<ts>` mit dem Daemon-Identity-Key (1220b).

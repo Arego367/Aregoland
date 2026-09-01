@@ -5115,6 +5115,7 @@
     "nodesErrorTokenUsed": "Dieser Token wurde bereits verwendet. Starte den Knoten neu, um einen neuen Token zu erhalten.",
     "nodesErrorTokenExpired": "Der Token ist abgelaufen. Starte den Knoten neu, um einen neuen Token zu erhalten.",
     "nodesErrorInvalid": "Hinzufügen hat nicht geklappt. Bitte erneut versuchen.",
+    "nodesErrorNotFounder": "Der Server erkennt dich für dieses Haus nicht als zugehörig. Bitte den Gründer, das Haus einmal mit Internet-Verbindung zu öffnen — danach klappt das Hinzufügen.",
     "nodesErrorNetwork": "Verbindung zum Server fehlgeschlagen. Bitte später erneut versuchen.",
     "heirsTitle": "Erbfolge",
     "heirsDesc": "Lege fest, wer die Gründer-Rechte übernimmt, wenn du längere Zeit nicht aktiv bist. Position 1 erbt zuerst.",

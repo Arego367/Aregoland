@@ -24,6 +24,33 @@ export type PayStatus = "trial" | "active" | "grace" | "suspended" | "deleted_pe
  *   * die beiden UI-Blöcke in `SpacesScreen.tsx` (Abo-Abschnitt in den
  *     Haus-Einstellungen, Premium-Hinweis beim Haus-Erstellen) hängen bereits
  *     an dieser Konstante und kommen von selbst zurück.
+ *
+ * OFFEN, sobald hier `true` steht — und heute FOLGENLOS, weil `suspended` und
+ * `deleted_pending` mit dem Flag gar nicht erreichbar sind (siehe
+ * `computePayStatusFromExpiry` gleich unten: bei `false` kommt bedingungslos
+ * `"active"` heraus, Sperr-Banner und Sperr-Overlay in `SpacesScreen.tsx` können
+ * also nicht auslösen):
+ *
+ *   Ein Mitglied bekommt den Server-Zahlstand seines Hauses
+ *   (`GET /spaces/:id/subscription`) erst, NACHDEM der Gründer die
+ *   Anwesenheits-Liste des Hauses veröffentlicht hat — vorher gilt es dem
+ *   Server als Fremder (`provenSpaceInsider`, 1273 Schritt D; der Server führt
+ *   bewusst keinen Mitglieder-Roster, S2). In genau diesem Fenster behält es
+ *   seinen alten lokalen Stand, und wer nach der Sperre dazugekommen ist, hat
+ *   gar keinen: der Raum sieht dann unauffällig aus, obwohl er gesperrt ist,
+ *   und der Mensch erfährt keinen Grund (P14). Nach P16 müsste dort der
+ *   sichere Zustand stehen bleiben, nicht der freiere.
+ *
+ *   Das Fenster schließt sich, sobald der Gründer die App öffnet — aber nicht,
+ *   wenn er nur ein Zweitgerät benutzt (die Veröffentlichung läuft nur auf dem
+ *   Hauptgerät) oder wenn sein Konto zum Unterschreiben eine Berührung verlangt
+ *   (dann gibt es nach einem Fehlschlag ausdrücklich keine stille Wiederholung).
+ *
+ *   Wer das Flag umlegt, entscheidet das mit: entweder der Sperr-Stand bekommt
+ *   einen Weg, der nicht daran hängt, ob der Gründer zuletzt in der App war,
+ *   oder ein Haus ohne belegbaren Stand zeigt sich dem Mitglied nicht als
+ *   unauffällig. (Gemessen vom Tester in 1273; die Mechanik dahinter steht in
+ *   Card 6.59.)
  */
 export const PAY_ENFORCEMENT_ENABLED = false;
 

@@ -11,6 +11,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { smokePort } from '../signaling-server/test-port.mjs';
+import { verankereHaus } from '../signaling-server/test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -115,6 +116,22 @@ async function waitForDaemonMessage(daemonDbPath, type, timeoutMs = 8000) {
 }
 
 async function run() {
+  // 1273 Schritt R: Der Server nimmt einen Knoten nur noch von jemandem an, der
+  // dem genannten Haus nachweislich angehört — vorher stand die Haus-Kennung im
+  // Claim auf blosse Behauptung, und ein Fremder band seinen Knoten an ein
+  // fremdes Haus. Der Gründer muss darum VOR dem Server-Start feststehen (seine
+  // Stufe kommt per Hand-Freischaltung, sonst scheitert schon der Anker-Weg am
+  // Alters-Riegel) und sein Haus unten verankert werden.
+  const founderKp = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
+  );
+  const founderPubJwk = await globalThis.crypto.subtle.exportKey('jwk', founderKp.publicKey);
+  const founderPub = { kty: founderPubJwk.kty, crv: founderPubJwk.crv, x: founderPubJwk.x, y: founderPubJwk.y };
+  // Aufgabe 342: FOUNDER muss der Fingerabdruck des Founder-Pubkeys sein, sonst
+  // greift der selbst-zertifizierende WS-Auth-Pfad (288) nicht und der Schlüssel
+  // wird nie gebunden → die spätere claim-Signaturprüfung scheitert (401).
+  const FOUNDER = await deriveDeviceId(founderPub);
+
   // 1. Signaling-Server hochfahren
   const server = spawn(process.execPath, [resolve(SIGNALING_DIR, 'server.js')], {
     env: {
@@ -123,6 +140,7 @@ async function run() {
       PORT: SERVER_PORT,
       NODE_ENV: 'test',
       S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -177,15 +195,6 @@ async function run() {
   const SPACE_ID = 'sp-daemon-smoke';
   const ROOMS = ['room-test-1'];
 
-  const founderKp = await globalThis.crypto.subtle.generateKey(
-    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']
-  );
-  const founderPubJwk = await globalThis.crypto.subtle.exportKey('jwk', founderKp.publicKey);
-  const founderPub = { kty: founderPubJwk.kty, crv: founderPubJwk.crv, x: founderPubJwk.x, y: founderPubJwk.y };
-  // Aufgabe 342: FOUNDER muss der Fingerabdruck des Founder-Pubkeys sein, sonst
-  // greift der selbst-zertifizierende WS-Auth-Pfad (288) nicht und der Schlüssel
-  // wird nie gebunden → die spätere claim-Signaturprüfung scheitert (401).
-  const FOUNDER = await deriveDeviceId(founderPub);
   // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
   //
   // 374: Der Server hält KEINEN Schlüssel mehr dauerhaft. Der beim WS-Login
@@ -219,6 +228,11 @@ async function run() {
       } catch {}
     });
   });
+
+  // 1273 Schritt R: Das Haus verankern, bevor der Knoten gebunden wird — ohne
+  // Anker kennt der Server keinen Gründer und niemand gilt als zugehörig. In der
+  // App macht das `initSpaceSubscription` bei jedem Öffnen eines eigenen Hauses.
+  await verankereHaus(SERVER_BASE, SPACE_ID, FOUNDER, { privateKey: founderKp.privateKey, publicKeyJwk: founderPub });
 
   const claimTs = Date.now();
   const claimSigBuf = await globalThis.crypto.subtle.sign(
