@@ -364,7 +364,31 @@ export const EXPORT_TABELLEN = {
     spalten: ['slug', 'space_id', 'request_id', 'granted_at', 'granted_by',
       'impressum_name', 'impressum_address', 'impressum_contact',
       // Aufgabe 1421: die Laufzeit der Webseite und ihr Ruhe-Zustand.
-      'laeuft_bis', 'ruht_seit', 'gewarnt_am'],
+      'laeuft_bis', 'ruht_seit', 'gewarnt_am',
+      // 1545: welcher SORTE diese Adresse ist ('kuerzel' aus einem Antrag,
+      // 'domain' als blanke Adresse). Beschreibt deine eigene Adresse, nennt
+      // keinen Dritten und ist kein Geheimnis — geht mit hinaus.
+      'art'],
+    weggelassen: {},
+  },
+  space_domains: {
+    gruppe: 'eigene_adressen',
+    beschreibung: 'Adressen, die du selbst mitgebracht hast (z. B. `meinverein.de`), samt dem '
+      + 'Nachweis-Wert, den du dafuer bei deinem Anbieter eintraegst.',
+    // Eigene Gruppe, nicht die der `public_space_urls`: `buildAccountExport`
+    // SETZT `daten[gruppe]`, es haengt nicht an. Zwei Tabellen unter einem
+    // Namen wuerden einander still ueberschreiben — eine der beiden fiele
+    // ersatzlos aus der Auskunft, ohne dass irgendwo etwas rot wird.
+    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
+    // `token` geht MIT hinaus, anders als der EUDI-Anker und der
+    // `proof_fingerprint`. Der Unterschied ist nicht die Zufaelligkeit des
+    // Wertes, sondern wozu er dient: dieser hier ist der TXT-Wert, den der
+    // Besitzer selbst OEFFENTLICH ins DNS seiner Adresse stellt — er ist zum
+    // Veroeffentlichen gemacht. Er oeffnet auch nichts: `verify` verlangt
+    // zusaetzlich, dass der Fragende der Gruender des Hauses ist, und die App
+    // zeigt ihm den Wert ohnehin schon (`space-domain|list`). Es gibt hier
+    // also kein Geheimnis, das ein Export ausraeumen koennte.
+    spalten: ['domain', 'space_id', 'token', 'created_at', 'verified_at'],
     weggelassen: {},
   },
   calendar_feed: {
