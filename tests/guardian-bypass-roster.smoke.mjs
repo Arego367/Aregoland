@@ -34,18 +34,49 @@
 // Dieser Lauf ist der Nagel darunter: er faehrt die drei Wege aus 1501d gegen
 // die Berechtigungs-Zeile und wird rot, wenn einer davon zurueckkommt.
 //
-// WIE VERLAESSLICH — gemessen, nicht geschaetzt:
+// WIE VERLAESSLICH — gemessen gegen 9a881643, nicht geschaetzt (58 Pruefungen):
 //   heiler Baum                                     12 von 12 Laeufen gruen
-//   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (14 Pruefungen)
-//   Anker aus `verifyRosterAttestation` heraus       4 von 4 rot  ( 6 Pruefungen)
+//   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (16 Pruefungen)
 //   Filter JE GERAET auf die ganze Liste gelockert   4 von 4 rot  ( 6 Pruefungen)
 //   726 (Familien-Verbund) aus dem Index heraus      4 von 4 rot  ( 3 Pruefungen)
 //   693 zurueck in den Beweis-Modus                  4 von 4 rot  ( 2 Pruefungen)
+//   `keepSelfCertified` ohne Fingerabdruck           4 von 4 rot  ( 1 Pruefung)
+//   `learnAccountKeyFromRoster` ohne Pruefung        4 von 4 rot  ( 1 Pruefung)
+//   BEIDE Selbst-Zertifizierungen weg (Bypass OFFEN) 4 von 4 rot  ( 4 Pruefungen)
+//   Anker UND `sender` aus der Form heraus           4 von 4 rot  ( 7 Pruefungen)
+//   ⚠ Anker ALLEIN heraus                           0 von 4 rot  — Korrektur, s.u.
 // Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen —
 // ein Mutant, der nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
-// Der erste ist woertlich der Stand, den 1501d gemessen hat. Der VORLETZTE haelt
-// die Gegenrichtung: ohne ihn koennte ein Riegel gut aussehen, der den ehrlichen
-// Verwalter mitnimmt.
+// Wie noetig das ist, hat dieselbe Messung gezeigt: der `learnAccountKeyFromRoster`-
+// Mutant stand beim ersten Anlauf mit seinem Marker MITTEN in der Zeile und hat
+// den Aufruf auskommentiert statt ihn zu entschaerfen. Er meldete 0 von 4 rot —
+// dasselbe Bild wie ein Riegel, der haelt.
+// Der erste ist woertlich der Stand, den 1501d gemessen hat. Die drei mittleren
+// halten die GEGENRICHTUNG: ohne sie koennte ein Riegel gut aussehen, der den
+// ehrlichen Verwalter mitnimmt.
+//
+// KORREKTUR AN EINER ZAHL, DIE HIER BIS 1501r STAND (und die niemand nachgezaehlt
+// hatte — der Tester sagt das in 1501r ausdruecklich dazu). Hier stand „Anker aus
+// `verifyRosterAttestation` heraus → 4 von 4 rot (6 Pruefungen)". Nachgemessen ist
+// es HEUTE 0 von 4: nimmt man den Anker ganz heraus (Rueckfall auf `attestable[0]`
+// UND die Kanal-Kennung aus der Kette), bleibt der Lauf vollstaendig gruen. Denn
+// neben dem Anker steht ein ZWEITER Riegel, der dasselbe schliesst — `sender` in
+// `canonicalRosterAttestation`: die Nutzlast traegt immer die Kennung des
+// Empfaenger-Kanals, eine weitergereichte Liste bildet damit einen anderen String
+// als die ausgestellte, und Glied 3 geht nicht auf. Erst wenn BEIDE weg sind,
+// oeffnet Weg 2α — dann 7 rote Pruefungen.
+//   Die Zahl war beim Schreiben (d5a24904) nicht falsch erfunden; 1500n
+//   (53490641) hat `verifyRosterAttestation` danach umgebaut. Sie stand nur still,
+//   waehrend die Wirklichkeit weiterzog — genau die Sorte Satz, die von allein
+//   falsch wird.
+//   ⚠️ FOLGE FUER `device-roster-share.ts`: der Kommentar ueber
+//   `canonicalRosterAttestation` sagt, `sender` sei NICHT die Zeile, die das
+//   Weiterreichen schliesst, und nennt ihn „unter Geschwister-Geraeten desselben
+//   Kontos folgenlos". Beide Messungen stimmen je fuer sich (1500a nahm `sender`
+//   weg und der Anker hielt; hier faellt der Anker weg und `sender` haelt) — der
+//   SCHLUSS daraus stimmt nicht. Es sind zwei Riegel, die einander decken, und
+//   keiner von beiden ist entbehrlich. Wer einen davon wegen des jeweils anderen
+//   ausbaut, oeffnet Weg 2α, ohne dass irgendetwas rot wird.
 //
 // DER LETZTE HAENGT SEIT 1559 GANZ AN ABSCHNITT 7b — und das ist der Satz, der
 // hier fehlen wuerde, wenn ihn jemand fuer redundant haelt. Die Zeile stammt aus
@@ -77,6 +108,36 @@
 // damit erreicht auch die Fassung MIT Zertifikat den Filter. Sich darauf zu
 // verlassen waere aber Zufall: Abschnitt 4b greift an BEIDEN Staenden.
 //
+// BEIDE FASSUNGEN BLEIBEN, obwohl sie heute dasselbe Bild erzeugen — sie fallen
+// an VERSCHIEDENEN Stellen durch: die mit Zertifikat an Glied 4, die ohne schon
+// an `attestableDevices`. Ein Umbau kann die eine Stelle anfassen, ohne die
+// andere zu beruehren; dann haelt nur noch eine der beiden Fassungen etwas.
+// Wie tragend der Filter ist, hat der Tester unabhaengig nachgerechnet
+// (1501r): in VIER von acht Angriffs-Verfassungen stuende das Verwalter-Geraet
+// bei gelockertem Filter im Personen-Index. Es ist kein Randfall.
+//
+// ZWEI WEITERE WEG-1-FASSUNGEN AUS 1501r, beide nachgestellt und beide gemessen
+// (Abschnitt 4c und 4d). Der Tester hatte VIER geliefert; die anderen zwei stehen
+// bewusst NICHT hier, und auch das ist gemessen statt geraten:
+//   Muell-Zertifikat am Fremd-Geraet  → abgelegt 2, beglaubigt 1  (wie Abschnitt 4)
+//   Fremd-Geraet als `isMain`         → abgelegt 2, beglaubigt 1  (wie Abschnitt 4)
+// Beide enden Zeichen fuer Zeichen wie Abschnitt 4 und fallen an derselben
+// Stelle (Glied 4). `isMain` fuettert im Index nur `mainIds` und geht in `union`
+// gar nicht ein — nachgesehen in `person-identity.ts`. Sie brauchen also keinen
+// eigenen Abschnitt; wer sie spaeter vermisst, findet hier den Grund.
+//
+// UND EINE KORREKTUR AM URTEIL DES TESTERS, nicht an seiner Messung: die
+// untergeschobene Kennung (4c) hat er als „war nie ein Weg und braucht keinen
+// Riegel" eingeordnet, weil auch die alte Zeile dort nein sagte. Das erste stimmt,
+// das zweite nicht. Nachgemessen tragen ZWEI Zeilen diesen Fall — `keepSelfCertified`
+// und die Selbst-Zertifizierung in `verifyAccountKeyCertificate` —, und nimmt man
+// beide weg, ist der Verwalter-Bypass WIRKLICH offen. Vor 4c war das ungedeckt:
+// `keepSelfCertified` allein weggenommen machte KEINEN von 27 Laeufen rot, die
+// diese Module ueberhaupt anfassen; bei beiden weg wurden 2 der 27 rot, aber beide
+// aus einem anderen Grund (Zertifikats-Primitive, Haus-Beweis) — kein Lauf verband
+// den Griff mit dem Verwalter-Bypass. Dasselbe fuer 4d: `learnAccountKeyFromRoster`
+// ohne Pruefung machte 0 von 27 rot.
+//
 // ZWEI RESTFLAECHEN (**P14**), beide gemessen und beide NICHT von diesem Lauf
 // festgenagelt — wer hier Deckung vermutet, irrt sich:
 //
@@ -97,6 +158,12 @@
 //     heutigen Zustand wuerde beim Reparieren rot und den Deploy aufhalten.
 //     Festgehalten ist die Bedingung, die halten muss — EINE der beiden Quellen
 //     reicht, und das gilt auch beim gesperrten Kind (Abschnitt 3b).
+//     Eine SACKGASSE ist es seit 1562 nicht mehr: der Mensch kann es selbst
+//     aufloesen (`device-cert-hint.ts` / `GuardianCertBanner` weisen darauf hin,
+//     dass die Konto-Beglaubigung fehlt), und dass der Tipp wirklich wirkt,
+//     haelt ein eigener Lauf daneben (`guardian-cert-reaches-child`). **P14**
+//     ist damit erfuellt: der Grund steht da, und es steht dabei, wer ihn
+//     aufloesen kann. Der Ausfall selbst bleibt, bis er es tut.
 //     Einen DRITTEN Traeger gibt es (der Gruppen-Beleg aus `group-actor-proof`
 //     traegt das ehrliche Zweitgeraet allein, gemessen vom Tester in 1501k).
 //     Er steht hier bewusst nicht: welche Traeger man sich zurechnet, entscheidet
@@ -210,8 +277,13 @@ function canonicalAttestation(senderDeviceId, devices, updatedAt) {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return "aregoland-contact-device-roster:v1:" + JSON.stringify({ sender: senderDeviceId, devices: sorted, updatedAt });
 }
-/** `devices` sind rohe Eintraege; `signer` das Geraet, das ausliefert. */
-async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP) {
+/**
+ * `devices` sind rohe Eintraege; `signer` das Geraet, das ausliefert.
+ * `declaredAccountKeyJwk` setzt den BEHAUPTETEN Konto-Schluessel abweichend vom
+ * unterschreibenden — das ist die einzige Art, den Angriff aus Abschnitt 4d zu
+ * bauen, und ueber den ehrlichen Sende-Weg gibt es sie nicht.
+ */
+async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP, declaredAccountKeyJwk = null) {
   const canonical = canonicalRoster(devices, updatedAt);
   const asKey = (jwk) => ({ keyType: "jwk", privateKeyJwk: jwk });
   return {
@@ -220,7 +292,7 @@ async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP)
     devices,
     updatedAt,
     signature: await signData(asKey(signer.privateKeyJwk), canonical),
-    accountKeyJwk: acct.publicKeyJwk,
+    accountKeyJwk: declaredAccountKeyJwk ?? acct.publicKeyJwk,
     accountSignature: await signData(asKey(acct.privateKeyJwk), canonical),
     accountKeyCert: signerCert,
     rosterAttestation: await signData(asKey(acct.privateKeyJwk), canonicalAttestation(signer.deviceId, devices, updatedAt)),
@@ -373,6 +445,80 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w1") !== "apply", "WEG 1 → kein ap
      "Vorbedingung: der Eintrag ist beglaubigt — aber NICHT fuer das Verwalter-Geraet");
   ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 ohne Beglaubigung → KEIN Bypass (Filter je Geraet)");
   ok(gate(gHandy.deviceId, mallory.deviceId, "w1c") !== "apply", "WEG 1 ohne Beglaubigung → kein apply");
+}
+
+// ── 4c. WEG 1 mit UNTERGESCHOBENER Kennung — der Riegel, den keiner hatte ───
+// Der Angreifer schreibt die KENNUNG des Verwalters ueber seinen EIGENEN
+// Geraete-Schluessel. Der Tester hat den Fall in 1501r gefahren und ihn
+// ausdruecklich als „braucht keinen Riegel" eingeordnet — weil auch die alte
+// Zeile hier nein sagte, war es in 1501d nie ein Weg.
+//
+// NACHGEMESSEN STIMMT DIE ZWEITE HAELFTE NICHT: „war nie ein Weg" sagt nichts
+// darueber, ob heute eine Zeile ihn traegt. Es tragen ZWEI, und beide waren
+// ungedeckt:
+//   `keepSelfCertified` (contact-device-rosters.ts) haelt den Eintrag aus dem
+//   SPEICHER, `isKeySelfCertifying` in `verifyAccountKeyCertificate` haelt ihn
+//   aus dem BEWEIS. Einzeln geriegelt faellt nur der Zwischenstand — nimmt man
+//   BEIDE weg, oeffnet der Verwalter-Bypass wirklich.
+// Gemessen gegen 9a881643, jeder Mutant vorher im Baum nachgewiesen:
+//   `keepSelfCertified` weg   → 0 von 27 Laeufen rot, die diese Module anfassen
+//   beide weg                 → Bypass offen; von den 27 werden 2 rot, aber
+//                               beide aus einem anderen Grund (Zertifikats-
+//                               Primitive und Haus-Beweis). KEIN Lauf verband
+//                               den Griff mit dem Verwalter-Bypass.
+// Darum steht der Fall hier, und darum misst er den ZWISCHENSTAND mit: das
+// Ergebnis „kein Bypass" allein deckt einer der beiden Riegel dem anderen zu.
+{
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  const spoofed = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    // Die Kennung des Verwalters — aber der Schluessel des Angreifers.
+    { deviceId: gHandy.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+  ]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, spoofed), "Weg 1 untergeschoben: faellt nicht still durch (P16)");
+  const stored = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
+  ok(!(stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
+     "WEG 1 untergeschoben, ZWISCHENSTAND: die Kennung liegt gar nicht erst im Speicher (keepSelfCertified)");
+  ok(!(stored.attested ?? []).includes(gHandy.deviceId),
+     "WEG 1 untergeschoben, ZWISCHENSTAND: sie steht auch nicht im Beweis (Glied 4 self-zertifiziert)");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 untergeschoben → KEIN Bypass");
+  ok(gate(gHandy.deviceId, mallory.deviceId, "w1d") !== "apply", "WEG 1 untergeschoben → kein apply");
+}
+
+// ── 4d. WEG 1 mit FREMDEM Konto-Schluessel — wie 7b entstehen WUERDE ─────────
+// Der Angreifer behauptet das KONTO des Verwalters: `accountKeyJwk` ist der
+// echte oeffentliche Konto-Schluessel der Mutter (er stand auf der Leitung),
+// unterschrieben ist mit seinem eigenen. Das faellt an Glied 1+2, also VOR
+// Glied 4 — als einzige der Weg-1-Fassungen bleibt hier gar nichts beglaubigt.
+//
+// WARUM DIESE LAGE HIERHER GEHOERT UND NICHT IN DEN UNTERBAU: Abschnitt 7b legt
+// den erschlichenen Konto-Schluessel VON HAND daneben und sagt im Kommentar, ueber
+// den echten Weg sei das seit 1559 unerreichbar. Dieser Satz war GELESEN. Hier
+// wird er gefahren — der Weg, auf dem sich der Angreifer die Vorbedingung von 7b
+// besorgen wuerde, endet an `learnAccountKeyFromRoster`. Gemessen: laesst man
+// dort die Pruefung weg (`if (valid && cert)` → `if (cert)`), bindet sich der
+// Angreifer den Konto-Schluessel der Mutter an — und von den 27 Laeufen, die
+// diese Module anfassen, wird KEIN EINZIGER rot. Zum offenen Bypass fehlt dann
+// nur noch 693 im Beweis-Modus, und das haelt 7b.
+{
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  const claimedAccount = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: guardian.certs[gHandy.deviceId] },
+  ], STAMP, guardian.acct.publicKeyJwk);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, claimedAccount), "Weg 1 fremdes Konto: faellt nicht still durch (P16)");
+  const stored = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
+  // Die Vorbedingung messen, nicht annehmen — sonst prueft die Zeile darunter
+  // eine Lage, in der das Verwalter-Geraet gar nicht dabei ist.
+  ok((stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
+     "Vorbedingung: das Verwalter-Geraet liegt im Eintrag des Angreifers");
+  ok((stored.attested ?? []).length === 0,
+     "WEG 1 fremdes Konto, ZWISCHENSTAND: NICHTS ist beglaubigt (Glied 1+2 haelt vor Glied 4)");
+  const mine = JSON.parse(store.get("aregoland_contacts") ?? "[]").find((c) => c.deviceId === mallory.deviceId) ?? {};
+  ok(!mine.accountKeyJwk,
+     "WEG 1 fremdes Konto, ZWISCHENSTAND: der Konto-Schluessel des Verwalters wird NICHT an den Angreifer gebunden (1559)");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 fremdes Konto → KEIN Bypass");
+  ok(gate(gHandy.deviceId, mallory.deviceId, "w1e") !== "apply", "WEG 1 fremdes Konto → kein apply");
 }
 
 // ── 5. WEG 1 beim GESPERRTEN Kind (FSK 6) — die schwerste Verfassung ────────

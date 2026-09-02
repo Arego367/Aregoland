@@ -117,16 +117,31 @@ function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
  * —, nicht das frei gesetzte `msg.senderDeviceId`. Eine weitergereichte Liste
  * bildet darum beim Empfänger einen anderen String als beim Aussteller.
  *
- * ⚠️ ES IST NICHT DIESE ZEILE, DIE DAS WEITERREICHEN SCHLIESST — gemessen, nicht
- * vermutet. Nimmt man `sender` aus der Form heraus, bleibt der Prüflauf
- * VOLLSTÄNDIG GRÜN (Mutant A, 1500a). Geschlossen wird es eine Ebene früher, vom
- * ANKER in {@link verifyRosterAttestation}: wer ausliefert, muss beglaubigt in
- * der Liste STEHEN, die er ausliefert. Fällt der Anker weg, sind es 3 rote
- * Prüfungen (Mutant A'). `sender` ist der zweite Riegel — er macht die
- * Unterschrift zusätzlich auf GENAU EIN Gerät nicht-übertragbar, und das ist
- * unter Geschwister-Geräten desselben Kontos folgenlos.
+ * ⚠️ ZWEI RIEGEL, DIE EINANDER DECKEN — und keiner von beiden ist entbehrlich.
+ * Das Weiterreichen schließt hier `sender` (die Nutzlast trägt immer die Kennung
+ * des EMPFÄNGER-Kanals, eine weitergereichte Liste bildet damit einen anderen
+ * String als die ausgestellte, und Glied 3 geht nicht auf) — und eine Ebene
+ * früher der ANKER in {@link verifyRosterAttestation}: wer ausliefert, muss
+ * beglaubigt in der Liste STEHEN, die er ausliefert.
  *
- * Wer hier aufräumt, räumt also am Anker nichts weg, weil `sender` dastehe.
+ * Hier stand bis 1501r der Schluss, `sender` sei NICHT die Zeile, die es
+ * schließt, und „unter Geschwister-Geräten desselben Kontos folgenlos". Beide
+ * Messungen dahinter stimmen je für sich — nimmt man `sender` weg, hält der Anker
+ * (Mutant A, 1500a) —, aber der Schluss daraus stimmt nicht. Gegenprobe in der
+ * anderen Richtung, gemessen gegen 9a881643: nimmt man den ANKER ganz heraus
+ * (Rückfall auf `attestable[0]` UND die Kanal-Kennung aus der Kette), bleiben
+ * `contact-roster-attestation.smoke.mjs` UND `guardian-bypass-roster.smoke.mjs`
+ * vollständig grün — dann hält `sender` allein. Erst wenn BEIDE weg sind, öffnet
+ * Weg 2α: 7 rote Prüfungen im Verwalter-Bypass-Lauf.
+ *
+ * Die Zahl „Anker weg → 3 rote Prüfungen" reproduziert heute nicht mehr; das
+ * `return []` ersatzlos zu streichen läuft in einen Null-Zugriff und bricht den
+ * Lauf ab (0 Prüfungen), statt Zusicherungen umzuwerfen.
+ *
+ * WER HIER AUFRÄUMT, räumt also nicht deshalb gefahrlos, weil der jeweils andere
+ * Riegel dasteht. Genau dieser Schluss macht die Stelle gefährlich: Beide sind
+ * einzeln unsichtbar, weil der andere sie deckt — und nach dem zweiten Griff ist
+ * Weg 2α offen, ohne dass irgendetwas rot geworden wäre.
  *
  * Je Gerät stehen ID, Schlüssel und Beglaubigung drin — die Form aus
  * `space-member-devices.ts` (1221k), damit an der Liste nichts austauschbar ist,
