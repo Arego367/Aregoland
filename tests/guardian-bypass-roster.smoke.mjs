@@ -47,6 +47,20 @@
 // die Gegenrichtung: ohne ihn koennte ein Riegel gut aussehen, der den ehrlichen
 // Verwalter mitnimmt.
 //
+// DER LETZTE HAENGT SEIT 1559 GANZ AN ABSCHNITT 7b — und das ist der Satz, der
+// hier fehlen wuerde, wenn ihn jemand fuer redundant haelt. Die Zeile stammt aus
+// 1501k; damals fing der Abschnitt 7 den Mutanten selbst. Seit 1559 kann er das
+// nicht mehr: er legt seine Kontakte ohne `accountKeyCert` ab, und der Index
+// liest nur belegte Anker — der erschlichene kommt in KEINEM Modus mehr hinein.
+// 7b legt den Beleg von Hand daneben und ist damit die einzige Lage, in der der
+// volle Index ueberhaupt noch vereinigt. Gemessen 1559w: derselbe Mutant gegen
+// alle 13 Laeufe, die `provenOnly` oder `isSenderAccountProven` anfassen — genau
+// DIESER eine rot, die anderen 12 gruen (darunter
+// tests/contact-roster-attestation.smoke.mjs, das die Zeile bis 1559 mit hielt
+// und es seitdem nicht mehr tut). Wer 7b ausbaut, weil der Beleg dort
+// „unrealistisch" von Hand gesetzt ist, nimmt dem 693-Riegel seinen letzten
+// Waechter — und nichts wird dabei rot.
+//
 // DER DRITTE IST DER, DEN DIESER LAUF FAST NICHT GEHABT HAETTE (Befund 1501k).
 // Was den Bypass bei einer behaupteten Liste haelt, ist am Ende nicht der
 // Beweis selbst, sondern der Filter JE GERAET in `person-identity.ts`: die

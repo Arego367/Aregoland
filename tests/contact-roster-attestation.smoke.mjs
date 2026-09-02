@@ -30,13 +30,29 @@
 //   Glied 4 zurueck auf `return []`  4 rot  (Stand vor 1500n, davon 1 auf R2)
 //   Anker-Ausnahme weg         2 rot
 //   beglaubigte Listen aus dem Beweis-Modus  1 rot
-//   693 zurueck in den Beweis-Modus          1 rot
 //
-// UND ZWEI MUTANTEN BLIEBEN GRUEN — das gehoert hierher, nicht weggelassen:
+// UND DREI MUTANTEN BLIEBEN GRUEN — das gehoert hierher, nicht weggelassen:
 //   • `sender` aus der signierten Form nehmen  → gruen
 //   • die Kette in der Konto-Bindung gegen die alte Signatur tauschen → gruen
-// Beide sind ZWEITE Riegel hinter dem Anker, und der Anker allein haelt. Wer
-// hier aufraeumt: die gruenen Mutanten sind harmlos, der ANKER ist es nicht.
+// Diese zwei sind ZWEITE Riegel hinter dem Anker, und der Anker allein haelt.
+// Wer hier aufraeumt: sie sind harmlos, der ANKER ist es nicht.
+//
+//   • 693 zurueck in den Beweis-Modus → gruen  (bis 1559 stand hier: 1 rot)
+// Der dritte ist eine ANDERE Sorte Gruen und die gefaehrlichere zu lesen: nicht
+// „ein zweiter Riegel haelt", sondern DIESER AUFBAU KENNT DEN SCHADEN NICHT MEHR.
+// Abschnitt 10 legt seine Kontakte OHNE `accountKeyCert` ab; seit 1559 liest
+// `readContactAccountKeys` nur belegte Anker, der erschlichene kommt also in
+// KEINEM Modus mehr in den Index — die Zeile ist gruen, egal wo 693 steht.
+// Gemessen 2x2 ueber den EXIT-CODE (ein Textmuster zaehlt hier falsch):
+//   Filter an  / Hebel raus  0 rot      Filter an  / Hebel drin  0 rot
+//   Filter aus / Hebel raus  1 rot      Filter aus / Hebel drin  2 rot
+// Die untere Reihe ist die Gegenprobe, dass die Zeile NICHT tot ist — sie faellt
+// sehr wohl, nur erst, wenn der Anker ueberhaupt hineinkommt.
+// WER DIE 693-SCHRANKE BEWACHT SEHEN WILL: tests/guardian-bypass-roster.smoke.mjs,
+// Abschnitt 7b — dort wird der Beleg von Hand danebengelegt, damit der Anker in
+// den Index kommt. Derselbe Mutant gegen alle 13 Laeufe, die `provenOnly` oder
+// `isSenderAccountProven` anfassen: genau jener 1 rot, die anderen 12 gruen.
+// (Befund 1477bj, hier unabhaengig nachgemessen.)
 //
 // Laeuft als:  npx tsx tests/contact-roster-attestation.smoke.mjs
 
@@ -277,15 +293,25 @@ ok(!(await handleIncomingDeviceRoster(mallory1.deviceId, anna.msg)),
 // Schluessel gegen die Kennung, den KONTO-Schluessel NICHT — er war ein Feld,
 // das die Gegenseite frei setzt. Wer Annas Konto-Schluessel in seinen eigenen
 // Code schrieb, wurde ueber Hebel 693 mit ihr vereinigt. Darum ist 693 im
-// Beweis-Modus draussen. Faellt die erste Zeile um, ist er zurueck.
+// Beweis-Modus draussen.
+//
+// DIE ERSTE ZEILE BEWACHT DAS NICHT MEHR. Bis 1559 stand hier „faellt sie um,
+// ist er zurueck" — seitdem stimmt es nicht: 693 zurueck in den Beweis-Modus
+// laesst diesen Lauf gruen (Befund 1477bj, hier nachgemessen). Der Aufbau unten
+// legt die Kontakte ohne `accountKeyCert` ab, der erschlichene Anker kommt also
+// in KEINEM Modus mehr hinein. Voller Grund und die 2x2-Zahlen im Kopf der
+// Datei; bewacht wird die Schranke heute in
+// tests/guardian-bypass-roster.smoke.mjs, Abschnitt 7b.
 //
 // 1559 HAT DIE WURZEL GESCHLOSSEN, und die zweite Zeile sagt seitdem das
 // Gegenteil von vorher: der erschlichene Anker vereinigt auch im VOLLEN Index
 // nicht mehr. Er kommt gar nicht erst hinein — ein Anker zaehlt nur mit seinem
 // Beleg (`accountKeyCert`), und den kann sich der Angreifer nicht besorgen. Das
 // war die Anzeige-Seite aus 1500o („die App fuehrt zwei Menschen als einen").
-// Die Schranke selbst hat 1559 NICHT verschoben: 693 bleibt aus dem
-// Beweis-Modus draussen, das waere eine eigene Entscheidung.
+// Die Schranke selbst hat 1559 NICHT verschoben — und dass sie stehen bleibt,
+// ist inzwischen ENTSCHIEDEN (CEO, 1559s): 693 bleibt aus dem Beweis-Modus
+// draussen, nicht auf Abruf. Ein Zurueck gewaenne auch nichts, denn was der
+// Hebel dort beitrug, traegt seit 1500 die beglaubigte Liste selbst.
 await asReceiver([anna1.deviceId]);
 store.set("aregoland_contacts", JSON.stringify([
   { deviceId: anna1.deviceId, displayName: "Anna", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: anna.acct.publicKeyJwk },
