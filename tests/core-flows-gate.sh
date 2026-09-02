@@ -65,8 +65,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # CI=1 aktiviert in playwright.config.ts die CI-Zweige (2 Worker gegen WebRTC-
-# CPU-Stau + 2 Retries gegen Rest-Flaky). Beim lokalen Lauf ohne CI bleibt alles
-# deterministisch (0 Retries) — strenger, gut zum Pruefen vor dem Eintragen.
+# CPU-Stau + 2 Retries gegen Rest-Flaky). Ohne CI bleibt alles deterministisch
+# (0 Retries) — strenger, gut zum Einkreisen von Flaky. Ueber DIESES Skript
+# bekommst du das aber nicht: es setzt CI=1 gleich selbst (Zeile darunter), ein
+# "Lauf ohne CI" waere ein direkter Playwright-Aufruf. Und die Vor-Eintrags-
+# Pruefung ist es ohnehin nicht — die gehoert auf die Laufzeit des Gates
+# (Block oben).
 export CI=1
 
 # Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs.
