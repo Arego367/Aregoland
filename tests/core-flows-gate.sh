@@ -239,12 +239,12 @@ node tests/smoke-fixed-wait-guard.mjs
 # AL daran den zweiten Stern zurueck; das tut sie NICHT mehr — jede
 # Deploy-Meldung behaelt ihre zwei Sterne, bis ihr Deckblatt zu ist, und der
 # Kommentar ist seither reine Auskunft an den Leser des Tickets. Sie ist die
-# einzige Stelle, an der der
-# Waechter etwas BEHAUPTET statt zu schweigen, und sie laeuft fast nie (vier
-# Stillstands-Tickets in vier Wochen) — man sieht ihr also nicht an, ob sie
-# noch richtig urteilt. Der gefaehrlichste Fall ist dabei nicht der falsche
-# Alarm, sondern die falsche Entwarnung: leere Befunde heissen auch „nichts
-# gesehen", eine blinde Messung waere sonst die zuversichtlichste Entwarnung.
+# einzige Stelle, an der der Waechter etwas BEHAUPTET statt zu schweigen, und
+# sie laeuft fast nie (vier Stillstands-Tickets in vier Wochen) — man sieht
+# ihr also nicht an, ob sie noch richtig urteilt. Der gefaehrlichste Fall ist
+# dabei nicht der falsche Alarm, sondern die falsche Entwarnung: leere Befunde
+# heissen auch „nichts gesehen", eine blinde Messung waere sonst die
+# zuversichtlichste Entwarnung.
 # Gemessen (01.09.2026): 70 Pruefpunkte, heil 0 von 4 Laeufen rot; dreizehn
 # Mutationen je 4 von 4 rot — darunter die blinde Messung, die Marker-Sperre
 # (ohne sie zweimal die Stunde ein Kommentar), die Entwarnung als NEUES Issue
