@@ -22,10 +22,39 @@
 # gegen den aktuellen Code verifiziert gruen sind. Veraltete Tests (Test-Rot aus
 # alten Refactors — falsche Identity-Form, entfernte Funktionen, Quelltext-Regex
 # auf umbenannte Konstanten) gehoeren bewusst NICHT ins Gate, sonst waere es
-# dauerhaft rot und damit wertlos. Wer einen Test ergaenzt/entfernt: erst lokal
-# `bash tests/core-flows-gate.sh` gruen sehen, dann hier eintragen.
+# dauerhaft rot und damit wertlos. Wer einen Test ergaenzt/entfernt: den neuen
+# Eintrag erst gruen sehen, WO DAS GATE LAEUFT (Block darunter), dann hier
+# eintragen.
 #
-# Lokal laufen lassen (gleicher Lauf wie die CI):  bash tests/core-flows-gate.sh
+# WO "GRUEN GESEHEN" GILT: auf der Laufzeit, auf der das Gate LAEUFT — nicht auf
+# deiner. Dieses Skript laeuft nicht auf dem Arbeitsplatz, sondern auf dem
+# Bau-Server; der Runner-Container schiebt es nur an und ssht dafuer nach
+# /root/Aregoland (deploy.yml, Job core-flows-gate). GEMESSEN (02.09.2026): dort
+# Node v24.18.0, auf AL v22.22.1 — zwei Hauptfassungen auseinander. Ein Eintrag,
+# der auf dem Arbeitsplatz gruen ist, kann dort rot sein, und dann steht der
+# Deploy fuer ALLE (Fehler #105/#106: fuenf Gate-Laeufe rot, fuenf Commits
+# liegengeblieben, 2 h 23 min). NACHGESCHLAGEN, NICHT ERINNERT — welche Maschine
+# das ist, steht in der Doku (Agenten/Server.md -> Forgejo-Server); die Zahl hier
+# ist von heute, die Maschine kann morgen eine andere sein.
+#
+# ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
+# GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und
+# den Bau-Lock nimmt deploy.yml, NICHT dieses Skript — ein Hand-Lauf dort ist
+# ungeschuetzt gegen jeden gleichzeitigen Bau. Nimm dir den neuen Eintrag einzeln
+# vor.
+#
+# UND: EINE ZUSICHERUNG UEBER DIE LAUFZEIT IST KEINE UEBER UNSEREN CODE. "Ohne
+# den Helfer bricht die Anfrage" sagt etwas ueber Node, undici oder den Browser —
+# so ein Satz wird rot, sobald jemand Node hebt, ohne dass sich eine Zeile von
+# uns geaendert hat. Hart zugesichert wird nur, was ueber UNSEREN Code gilt; ob
+# die Laufzeit den Schaden ueberhaupt noch herstellt, wird gemessen und
+# hingeschrieben, nicht behauptet — und nur wo sie ihn herstellt, wird auch
+# zugesichert, dass der Helfer ihn abstellt. Sonst hast du ein Gruen, das nichts
+# belegt, und ein Rot, das nichts meint. Vorbild samt Zahlen: der Kopf von
+# signaling-server/test-fetch.smoke.mjs (1571).
+#
+# Von Hand laufen lassen (gleiches SKRIPT wie die CI, ANDERE Laufzeit — siehe
+# oben):  bash tests/core-flows-gate.sh
 #
 # Voraussetzung: Node und ein Vite-Dienst auf :5173 (Playwright nutzt ihn via
 # reuseExistingServer; sonst startet er ihn selbst). Den Playwright-Browser muss
