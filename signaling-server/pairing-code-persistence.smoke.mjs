@@ -12,12 +12,28 @@
 //   3. GET /code/:code → 200, Payload kommt zurück (überlebt den Neustart).
 //   4. GET /code/:code erneut → 404 (single-use, nach dem ersten Einlösen weg).
 //
+// 1349e: Ein Kontakt-Code trägt jetzt zwei Dinge mehr — den Anwesenheits-Nachweis
+// aus dem QR und die Marke, dass er NUR über ihn einlösbar ist (`qr_only`, gesetzt
+// für jeden Aussteller unter 12). Beide leben in derselben Zeile und müssen den
+// Neustart genauso überleben wie der Code selbst. **Ohne diese Prüfung wäre der
+// gefährlichste Ausfall still:** fielen die zwei Spalten aus dem Nachlade-Weg
+// heraus, käme ein Kind-Code nach jedem Deploy als ganz normaler tippbarer
+// Kurzcode zurück — das Gegenteil dessen, wofür er gebaut ist (**R1**, **R4**).
+// Grün wäre dabei alles: die In-Memory-Prüfungen in `fsk-feature-gates.smoke.mjs`
+// laufen ohne Neustart und sähen davon nichts.
+//
 // 1057c: Der Kontakt-Kurzcode trägt jetzt eine Altersstufe (zeigen ab 12,
 // einlösen ab 16) und verlangt dafür den Session-Token. Der lebt NUR im Speicher
 // des Servers — nach dem Neustart ist er weg, und das Gerät muss sich neu
 // anmelden (die App tut das von selbst per WS-Reconnect). Genau dieser Ablauf
 // wird hier mitgeprüft: Token holen → registrieren → Neustart → NEUEN Token
 // holen → einlösen.
+//
+// 1349e — Gegenprobe vor dem Eintragen, gemessen: faellt `presence, qr_only`
+// aus dem Nachlade-SELECT heraus, faellt dieser Lauf um („getippt nicht
+// auffindbar: expected 404, got 200") — waehrend
+// `fsk-feature-gates.smoke.mjs` bei DEMSELBEN Mutanten 53 von 53 gruen bleibt.
+// Genau dafuer stehen die zwei Faelle hier.
 //
 // Lauf: node signaling-server/pairing-code-persistence.smoke.mjs
 
@@ -46,7 +62,7 @@ function startServer() {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       // 1057c: Kurzcode zeigen braucht 12, einlösen 16 — ein Konto reicht für beides.
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [user.id]: 16 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [user.id]: 16, [kid.id]: 6 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -94,15 +110,17 @@ function assert(cond, label) {
 // 1057c: Identität VOR dem Start — ihre ID muss in die Hand-Freischalt-Liste,
 // die der Server beim Hochfahren einliest.
 const user = await makeChildIdentity();
+// 1349e: ein Konto unter 12 — sein Code ist an den QR gebunden.
+const kid = await makeChildIdentity();
 
 let child = startServer();
 let failed = false;
 const sockets = [];
 
 // Holt einen frischen Session-Token (Ausweis für die gegateten /code-Wege).
-async function freshToken() {
+async function freshToken(who = user) {
   let token = null;
-  sockets.push(await online(TEST_PORT, user, { onAuthOk: (msg) => { token = msg.session_token; } }));
+  sockets.push(await online(TEST_PORT, who, { onAuthOk: (msg) => { token = msg.session_token; } }));
   if (!token) throw new Error('FAIL kein Session-Token aus auth_ok');
   return token;
 }
@@ -124,6 +142,20 @@ try {
   const { code } = await postRes.json();
   assert(/^[A-Z2-9]{6}$/.test(code), `Code-Format ${code}`);
 
+  // 1349e: derselbe Vorgang für ein Konto unter 12 — dessen Code ist QR-gebunden.
+  const KID_PAYLOAD = Buffer.from(JSON.stringify({
+    v: 1, deviceId: kid.id, displayName: '', publicKeyJwk: kid.jwk,
+    exp: Date.now() + 300_000, n: 'kid',
+  })).toString('base64');
+  const kidRes = await fetch(`${BASE}/code`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': await freshToken(kid) },
+    body: JSON.stringify({ payload: KID_PAYLOAD }),
+  });
+  assertEq(kidRes.status, 200, 'POST /code (Konto unter 12) Status');
+  const { code: kidCode, presence: kidPresence } = await kidRes.json();
+  assert(/^[A-Z2-9]{28}$/.test(kidPresence ?? ''), `Nachweis-Format ${kidPresence}`);
+
   // ── Deploy/Neustart simulieren: killen + mit derselben DB neu starten ──
   await stopServer(child);
   console.log('server gekillt (Deploy/Neustart)');
@@ -144,7 +176,21 @@ try {
   const getRes2 = await fetch(`${BASE}/code/${code}`, { headers: { 'x-session-token': tokenAfterRestart } });
   assertEq(getRes2.status, 404, 'GET /code zweites Mal (single-use)');
 
-  console.log('\nPASS: Kurzcode überlebt Neustart und bleibt single-use.');
+  // ── 1349e: Nachweis und QR-Bindung haben den Neustart überlebt? ──
+  // Erst der Tipp-Weg: er darf den Code nach dem Neustart genauso wenig finden
+  // wie davor. Ginge die `qr_only`-Marke beim Nachladen verloren, stünde hier
+  // 200 — und ein Kind-Code wäre nach jedem Deploy frei abtippbar.
+  const kidTyped = await fetch(`${BASE}/code/${kidCode}`, { headers: { 'x-session-token': tokenAfterRestart } });
+  assertEq(kidTyped.status, 404, 'QR-gebundener Code nach Neustart: getippt nicht auffindbar');
+
+  // Und die Gegenrichtung, sonst wäre auch ein Server grün, der die Zeile beim
+  // Neustart schlicht verliert: mit dem Nachweis von vorhin geht sie auf.
+  const kidScanned = await fetch(`${BASE}/code/${kidCode}`, {
+    headers: { 'x-session-token': tokenAfterRestart, 'x-arego-presence': kidPresence },
+  });
+  assertEq(kidScanned.status, 200, 'QR-gebundener Code nach Neustart: mit Nachweis auffindbar');
+
+  console.log('\nPASS: Kurzcode überlebt Neustart, bleibt single-use, und Nachweis + QR-Bindung überleben mit.');
 } catch (err) {
   failed = true;
   console.error('\n' + err.message);

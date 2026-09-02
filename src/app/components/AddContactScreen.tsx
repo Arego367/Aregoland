@@ -375,21 +375,34 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
     onContactAdded(contact);
   };
 
-  // 554: Kurzcode einlösen — geteilt vom getippten Code-Feld UND vom QR-Scanner
-  // (der neue QR trägt nur den Kurzcode). Holt den server-hinterlegten Payload
-  // (Pubkey, kein Name), processPayload prüft die Schlüssel↔ID-Bindung lokal.
-  // OHNE den inPersonOnly-Block — der gilt nur fürs Tippen (handleShortCode),
-  // nicht fürs QR-Scannen in Person (das ist für FSK 6/12 der erlaubte Weg).
+  // 554: Kurzcode einlösen — der getippte Weg. Holt den server-hinterlegten
+  // Payload (Pubkey, kein Name), processPayload prüft die Schlüssel↔ID-Bindung
+  // lokal.
+  //
+  // 1349e: Hier kommt bewusst KEIN Anwesenheits-Nachweis mit — ein getippter
+  // Code hat keinen, das ist sein ganzes Wesen. Der Server wendet darum
+  // `contact:code-redeem` (16) an, und genau so ist es gemeint. Das Scannen
+  // liegt seit hier im einen zentralen Scanner (QRCodeScreen), der den
+  // Nachweis aus dem Bild mitschickt.
+  //
+  // Und jeder Ausgang trägt jetzt seinen Grund (**P14**): vorher wurde aus
+  // „abgelaufen", „schon benutzt", „steht dir nicht offen" und „Server
+  // unerreichbar" derselbe eine Satz.
   const redeemAndProcess = async (code: string) => {
     setLoading(true);
     setError('');
     try {
-      const payload = await redeemShortCode(code);
-      if (!payload) {
-        setError(t('addContact.codeNotFound'));
+      const res = await redeemShortCode(code);
+      if (!res.ok) {
+        setError(t(
+          res.reason === 'offline' ? 'addContact.connectionError'
+          : res.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
+          : res.reason === 'blocked' ? 'verifyWall.socialBlockedHint'
+          : 'addContact.codeNotFound',
+        ));
         return;
       }
-      await processPayload(payload);
+      await processPayload(res.payload);
     } catch {
       setError(t('addContact.connectionError'));
     } finally {
@@ -620,18 +633,25 @@ export function AddContactScreen({
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-        {childLocked ? (
-          <div className="max-w-sm mx-auto mt-6 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
+        {/* 1349e: Fuer ein Kind unter 12 stand hier eine Sackgasse — eine Karte
+            „nur dein Verwalter kann das" und sonst NICHTS. Der Bildschirm heisst
+            „Kontakt hinzufuegen" und bot dabei keinen einzigen Weg, das zu tun,
+            auch nicht den, der dem Kind zusteht: den Code des anderen vor Ort
+            scannen. Die Karte bleibt — sie sagt wahr, wer am Ende entscheidet —,
+            aber der Weg steht jetzt darunter. Gescannt wird im einen zentralen
+            Scanner, und dort wird daraus eine Bitte an den Verwalter. */}
+        {childLocked && (
+          <div className="max-w-lg mx-auto mt-2 mb-3 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
             <div className="w-14 h-14 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
               <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
             </div>
             <h3 className="text-base font-bold text-icon-pink">{t('childLock.addContactTitle')}</h3>
             <p className="text-sm text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
           </div>
-        ) : (
-          // Standard-Spalte (0.1.50) — vorher `max-w-xl`, das war 64 px breiter
-          // als jede Nachbarseite bei gleichem Rand.
-          <div className="max-w-lg mx-auto space-y-3">
+        )}
+        {/* Standard-Spalte (0.1.50) — vorher `max-w-xl`, das war 64 px breiter
+            als jede Nachbarseite bei gleichem Rand. */}
+        <div className="max-w-lg mx-auto space-y-3">
             {/* 1056n: Steht das Konto auf FSK 0, sind die drei Karten darunter
                 wirkungslos — der Hinweis sagt in einem Satz, was fehlt, nennt die
                 Kennung und führt mit einem Tipp in den Support-Chat. Er rendert
@@ -670,8 +690,7 @@ export function AddContactScreen({
                 )}
               </div>
             </CollapsibleSection>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );

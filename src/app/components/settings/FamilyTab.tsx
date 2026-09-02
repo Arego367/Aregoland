@@ -2773,7 +2773,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted font-mono truncate">{resolveContactAlId(req.fromDeviceId) ?? t('profile.idPending')}</div>
                           <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
-                            <span className="truncate">{req.kind === 'connect'
+                            {/* 1349e: Dieselbe Zeile trägt zwei verschiedene
+                                Sachen. Von draußen klopft jemand an; von innen
+                                hat das Kind jemanden vor Ort getroffen und
+                                seinen Code gescannt. Wer beides „Möchte sich
+                                verbinden" nennt, sagt dem Verwalter in der
+                                Hälfte der Fälle das Falsche. */}
+                            <span className="truncate">{req.initiatedByChild
+                              ? t('settings.parentInboxScanned', { name: childName })
+                              : req.kind === 'connect'
                               ? t('settings.parentInboxConnect', { name: childName })
                               : t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
                           </div>

@@ -44,8 +44,14 @@ export const FSK_REQUIRED: Record<string, number> = {
   "tile:discover": 18,   // Dating, Freundschaften, Reisen, Events, Networking
 
   // Menschen
-  "contact:code-show": 12,      // eigenen Kurzcode zeigen/teilen
-  "contact:code-redeem": 16,    // fremden Kurzcode einlösen
+  // 1349e: Zeigen und Einlösen sind je ZWEI Funktionen. Der QR trägt einen
+  // Anwesenheits-Nachweis, den niemand durchsagen kann — damit trennt der
+  // Server „vor Ort" vom weiterreichbaren Kurzcode, und erst dadurch kann das
+  // Scannen bei 0 liegen, während das Tippen bei 16 bleibt.
+  "contact:qr-show": 0,         // eigenen QR auf dem Schirm zeigen (nur das Bild)
+  "contact:code-show": 12,      // denselben Code auch durchsagen/teilen/herunterladen
+  "contact:qr-scan": 0,         // fremden Code vor Ort scannen
+  "contact:code-redeem": 16,    // fremden Kurzcode einlösen (getippt, durchgesagt)
   "contact:directory": 16,      // Verzeichnis-Suche und -Browse
   "contact:accept-unknown": 16, // Anfragen von Unbekannten annehmen
   "contact:group-create": 12,   // Gruppe anlegen

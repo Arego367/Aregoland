@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -12,10 +12,10 @@ import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAn
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName } from "@/app/lib/app-helpers";
-import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, type ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
@@ -26,6 +26,7 @@ import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
+import { requestContactApproval } from "@/app/lib/parent-inbox";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
@@ -83,11 +84,24 @@ interface QRCodeScreenProps {
  */
 type ScanResult =
   | { type: "device"; target: DeviceAddQr }
-  | { type: "contact"; payload: ContactSharePayload }
+  /**
+   * 1349e: `inPerson` heißt „dieser Code kam aus einem QR, der einen
+   * Anwesenheits-Nachweis trug, und der Server hat ihn anerkannt". Nur dann
+   * standen die beiden wirklich voreinander — und nur dann darf der Kontakt
+   * durch die Mauer aus 2.5.1a. Ein alter QR ohne Nachweis ist hier `false`
+   * und läuft wie bisher.
+   */
+  | { type: "contact"; payload: ContactSharePayload; inPerson: boolean }
   | { type: "child-link"; parentId: string; ticket: string }
   | { type: "recovery" }
   | { type: "space-invite"; raw: string; spaceName: string }
   | { type: "link"; url: string }
+  /**
+   * 1349e: Ein abgewiesener eigener Code ist NICHT dasselbe wie ein fremder.
+   * Vorher wurde beides zu „unknown" samt Roh-Text — der Mensch sah
+   * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
+   */
+  | { type: "contact-failed"; reason: "not-found" | "in-person-only" | "blocked" | "offline" }
   | { type: "unknown"; raw: string };
 
 function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
@@ -141,8 +155,11 @@ function classifyScan(raw: string): ScanResult {
     if (obj.type === "space-invite") {
       return { type: "space-invite", raw: trimmed, spaceName: typeof obj.spaceName === "string" ? obj.spaceName : "" };
     }
+    // Ein voll ausgeschriebenes Payload (alter QR, Teilen-Link) trägt keinen
+    // Anwesenheits-Nachweis — es ist selbst-enthaltend und damit genau das
+    // Weiterreichbare, das der Nachweis ausschließen soll. `inPerson: false`.
     const contact = decodePayload(trimmed);
-    if (contact && contact.deviceId) return { type: "contact", payload: contact };
+    if (contact && contact.deviceId) return { type: "contact", payload: contact, inPerson: false };
   }
 
   // 3. URL
@@ -171,14 +188,21 @@ async function classifyScanAsync(raw: string): Promise<ScanResult> {
   // Kurzcode, über den Server einlösen — derselbe Weg wie ein von Hand getippter
   // Code (redeemShortCode holt Pubkey+Name und verbraucht den Code einmalig). Alte
   // QR-Codes/Teilen-Links mit vollem base64-Payload laufen weiter durch classifyScan.
+  //
+  // 1349e: Der Rumpf ist jetzt `<code>.<nachweis>`. Der Nachweis geht als
+  // Kopfzeile mit; ER ist es, der diesen Aufruf vom getippten Code
+  // unterscheidet, und nur mit ihm liegt die Stufe bei 0 statt bei 16. Ein
+  // alter QR ohne Nachweis läuft unverändert weiter — dann liefert
+  // `splitContactQrBody` null, und der Server behandelt ihn wie einen
+  // getippten Code (S10: ohne Nachweis ist keine Anwesenheit bewiesen).
   const arego = parseAregoCode(trimmed);
   const body = (arego?.type === "contact" ? arego.body : trimmed).trim();
-  if (isShortCode(body)) {
-    try {
-      const payload = await redeemShortCode(body);
-      if (payload) return { type: "contact", payload };
-    } catch { /* Server nicht erreichbar → kontrollierte Fehlanzeige */ }
-    return { type: "unknown", raw: trimmed };
+  const { code, presence } = splitContactQrBody(body);
+  if (isShortCode(code)) {
+    const res = await redeemShortCode(code, presence);
+    // Ein Grund, den der Mensch lesen kann — statt „unbekannt" plus Roh-Text.
+    if (!res.ok) return { type: "contact-failed", reason: res.reason };
+    return { type: "contact", payload: res.payload, inPerson: res.inPerson };
   }
   return classifyScan(trimmed);
 }
@@ -223,9 +247,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // erst ab 12 da"). Genau das schließt der Katalog aus (Regel 1): kein
   // Hinweistext, kein gesperrtes Feld — wer die Stufe nicht hat, sieht die
   // Funktion GAR NICHT. Darum fehlt jetzt der ganze Reiter „Mein Code", und der
-  // Schirm öffnet direkt im Scannen. Entschieden wird die Grenze am Server
-  // (`contact:code-show`), das hier ist nur der Spiegel.
-  const myCodeBlocked = !hasFskFor('contact:code-show');
+  // Schirm öffnet direkt im Scannen. Entschieden wird die Grenze am Server,
+  // das hier ist nur der Spiegel.
+  //
+  // 1349e: Aus EINEM Gate sind zwei geworden, und die Trennlinie läuft mitten
+  // durch diesen Schirm.
+  //
+  //  * Das **Bild** ist die eine Hälfte (`contact:qr-show`, 0). Es zeigt sich
+  //    nur dem, der davorsteht, und trägt seit hier einen Nachweis genau dafür.
+  //    Ohne diese Hälfte fand ein Konto unter 12 nie einen Kontakt: „vor Ort
+  //    scannen ab 0" nützt niemandem, wenn keiner der beiden zeigen darf (1354).
+  //  * Das **Weiterreichbare** ist die andere (`contact:code-show`, 12) — die
+  //    sechs Zeichen als Text, Teilen, Herunterladen. Das ist der offene Weg zu
+  //    Fremden, um den es die ganze Zeit geht, und der bleibt bei 12.
+  const myCodeBlocked = !hasFskFor('contact:qr-show');
+  const shareableBlocked = !hasFskFor('contact:code-show');
 
   const [mode, setMode] = useState<"display" | "scan">(myCodeBlocked ? "scan" : initialMode);
 
@@ -272,6 +308,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // beide sind getrennte Wege zum selben Kontakt (kein gemeinsamer Nonce, damit
   // das Einlösen des einen den anderen nicht verbraucht).
   const [shortCode, setShortCode] = useState("");
+  /** 1349e: Der Anwesenheits-Nachweis zu {@link shortCode} — nur fürs QR-Bild. */
+  const [shortCodePresence, setShortCodePresence] = useState<string | null>(null);
   const [shortCodeMs, setShortCodeMs] = useState(0);
   const [shortCodeLoading, setShortCodeLoading] = useState(false);
   const [shortCodeError, setShortCodeError] = useState("");
@@ -287,10 +325,15 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setShortCodeLoading(true);
     setShortCodeError("");
     setShortCode("");
+    setShortCodePresence(null);
     try {
       const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min
       const c = await registerShortCode(p);
-      setShortCode(c);
+      setShortCode(c.code);
+      // 1349e: Der Nachweis gehört zu GENAU diesem Code. Er wird zusammen mit
+      // ihm gesetzt und zusammen mit ihm ungültig — ein Nachweis, der einen
+      // Code überlebt, wäre ein Schlüssel zu einer Tür, die es nicht mehr gibt.
+      setShortCodePresence(c.presence);
       setShortCodeMs(5 * 60 * 1000);
     } catch {
       setShortCodeError(t('addContact.serverUnreachable'));
@@ -375,6 +418,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanError, setScanError] = useState("");
   const [contactAdded, setContactAdded] = useState(false);
+  // 1349e: Ein Kind unter 12 legt den gescannten Kontakt nicht selbst an —
+  // die Bitte ist beim Verwalter, und genau das steht danach auf dem Schirm.
+  const [guardianAsked, setGuardianAsked] = useState(false);
   // 599d: Parität zu AddContactScreen — schlägt das Sym-Pairing (Rückrichtung)
   // fehl, in der Erfolgs-Karte warnen statt es still zu schlucken.
   const [contactPairingWarning, setContactPairingWarning] = useState("");
@@ -385,6 +431,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
+    setGuardianAsked(false);
     try {
       // Check for cameras first — prevents hanging on browsers without camera
       const cameras = await Promise.race([
@@ -440,15 +487,55 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
   const handleAddContact = async () => {
     if (!identity || scanResult?.type !== "contact") return;
-    if (isChildLocked()) { setScanError(t('childLock.addContactBlocked')); return; }
-    if (isAccountUnverified()) { setScanError(t('verifyWall.socialBlockedHint')); return; }
     const p = scanResult.payload;
+    // 1349e: Die Mauer aus 2.5.1a lässt einen Scan VOR ORT durch — aber nur den.
+    // Ohne diese Ausnahme fänden sich zwei frische Konten nie (1354): beide
+    // stehen auf 0 und ohne Stufe, halten sich gegenseitig die Handys hin, und
+    // keiner von beiden dürfte den anderen behalten. Ein Nachweis im QR sagt,
+    // dass sie wirklich voreinander standen; ein getippter oder weitergereichter
+    // Code sagt das nicht und bleibt darum draußen.
+    //
+    // Gehoben wird dabei nichts: wer hier durchgeht, hat einen Kontakt und
+    // weiterhin keine Stufe. Das ist etwas anderes als 1345d, wo zwei frische
+    // Konten sich gegenseitig eine STUFE setzten.
+    if (isAccountUnverified() && !scanResult.inPerson) {
+      setScanError(t('verifyWall.socialBlockedHint'));
+      return;
+    }
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }
     // 454r: ID↔Schlüssel-Bindung nachrechnen (Fingerabdruck == Arego-ID), bevor
     // gespeichert wird — fremder Schlüssel unter echter ID wird so verworfen.
+    // Steht VOR der Verwalter-Bitte: ein Kontakt, dessen Schlüssel nicht zu
+    // seiner Kennung passt, darf auch nicht beim Verwalter landen.
     if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
       setScanError(t('addContact.keyMismatch'));
+      return;
+    }
+    // Unter 12 legt das Kind den Kontakt nicht selbst an — daraus wird eine
+    // Bitte an seine Verwalter (Kind-Hardlock 437i, dieselbe Zwölfer-Grenze wie
+    // beim Haus-Beitritt). Bis hierher endete der Scan an einem abgeblendeten
+    // Knopf: das Kind sah den Menschen vor sich und konnte nichts weitergeben,
+    // der Verwalter erfuhr nie, wen es meinte.
+    if (isChildLocked()) {
+      // Ohne Verwalter gibt es niemanden zu fragen — und dieser Zustand ist
+      // erreichbar: löst der letzte Verwalter die Verknüpfung, fällt das Konto
+      // auf Stufe 0 ohne Nachweis zurück (`relockAfterGuardianLoss`), das
+      // Kind-Merkmal in der Identität bleibt aber stehen. „Bitte ist raus" wäre
+      // dort eine Zusage, die niemand einlösen kann (**P16**) — die Bitte läge
+      // für immer in der Warteschlange. Stattdessen der Weg, den es wirklich
+      // gibt: derselbe Satz wie an der Mauer, mit dem Weg in den Support.
+      if (getVerwalter().length === 0) {
+        setScanError(t('verifyWall.socialBlockedHint'));
+        return;
+      }
+      markNonceUsed(p.n);
+      requestContactApproval({
+        fromDeviceId: p.deviceId,
+        fromDisplayName: p.displayName,
+        fromPublicKeyJwk: p.publicKeyJwk,
+      });
+      setGuardianAsked(true);
       return;
     }
     markNonceUsed(p.n);
@@ -558,6 +645,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanResult(null);
     setScanError("");
     setContactAdded(false);
+    setGuardianAsked(false);
     setContactPairingWarning("");
     setChildLinkRequested(false);
     setDeviceCoupleState("idle");
@@ -665,7 +753,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   ) : shortCode ? (
                     <QrCodeTile
                       ref={qrRef}
-                      value={stampAregoCode("contact", shortCode)}
+                      value={stampAregoCode("contact", contactQrBody(shortCode, shortCodePresence))}
                       ariaLabel={t('qrScreen.myCodeQrAlt')}
                       dimmed={shortCodeExpired}
                       className="mb-6"
@@ -754,7 +842,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   <span className="text-xs">{t('qrScreen.autoRenew')}</span>
                 </p>
 
-                {/* Action Buttons */}
+                {/* 1349e: Teilen und Herunterladen erst ab 12
+                    (`contact:code-show`). Beide erzeugen etwas, das den Raum
+                    verlaesst — einen Link und ein Bild, die beliebig
+                    weiterwandern. Genau das ist der offene Weg zu Fremden, den
+                    der Katalog bei 12 haelt; das BILD auf dem eigenen Schirm
+                    ist es nicht und bleibt darum daneben stehen. Ausgeblendet,
+                    nicht abgeblendet (Katalog-Regel 1). */}
+                {!shareableBlocked && (
                 <div className="flex gap-3 w-full">
                   <Button
                     onClick={handleShare}
@@ -776,10 +871,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     <Download size={20} aria-hidden="true" />
                   </Button>
                 </div>
+                )}
               </div>
             </CollapsibleSection>
 
-            {/* Box 2 — derselbe Kurzcode zum Vorlesen am Telefon (siehe Box 1). */}
+            {/* Box 2 — derselbe Kurzcode zum Vorlesen am Telefon (siehe Box 1).
+                1349e: erst ab 12. Sechs Zeichen, die man vorliest, sind der
+                weiterreichbare Code — wer sie hoert, war nicht dabei. Die Box
+                faellt darunter ganz weg statt gesperrt dazustehen
+                (Katalog-Regel 1); der QR darueber bleibt. */}
+            {!shareableBlocked && (
             <CollapsibleSection
               variant="card"
               title={t('qrScreen.shortCodeBoxTitle')}
@@ -842,6 +943,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 </Button>
               </div>
             </CollapsibleSection>
+            )}
           </motion.div>
         )}
 
@@ -956,7 +1058,45 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   )}
 
                   {/* Contact */}
-                  {scanResult.type === "contact" && !contactAdded && (
+                  {/* 1349e: Der Scan lief bis zum Server und kam mit einem Nein
+                      zurück. Vorher landete genau das bei „Gescannter Inhalt"
+                      samt Roh-Text `AG1c:AB2CD3` — als hätte man etwas Fremdes
+                      gescannt. Jetzt steht der Grund an der Stelle, an der es
+                      nicht ging, und bleibt dort stehen (**P14**). */}
+                  {scanResult.type === "contact-failed" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-start gap-3">
+                        <AlertCircle size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                        <p className="text-sm text-fg leading-relaxed" role="alert">
+                          {t(
+                            scanResult.reason === 'offline' ? 'addContact.connectionError'
+                            : scanResult.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
+                            : scanResult.reason === 'blocked' ? 'verifyWall.socialBlockedHint'
+                            : 'addContact.codeNotFound',
+                          )}
+                        </p>
+                      </div>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="border border-line">
+                        {t('qrScreen.scanAnother')}
+                      </Button>
+                    </SettingsCard>
+                  )}
+
+                  {scanResult.type === "contact" && guardianAsked && (
+                    <div role="status" className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+                        <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
+                      </div>
+                      <div className="font-bold text-lg text-icon-pink">{t('childLock.contactAskedTitle')}</div>
+                      <div className="text-sm text-fg-muted">{scanResult.payload.displayName}</div>
+                      <p className="text-sm text-fg-muted leading-relaxed">{t('childLock.contactAskedDesc')}</p>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                        {t('qrScreen.scanAnother')}
+                      </Button>
+                    </div>
+                  )}
+
+                  {scanResult.type === "contact" && !contactAdded && !guardianAsked && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold">
@@ -972,22 +1112,24 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <div className="text-sm text-fg-muted font-mono break-all">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
                         </div>
                       </div>
-                      {isChildLocked() ? (
-                        <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-xl p-3 flex items-start gap-2">
-                          <ShieldCheck size={16} className="text-icon-pink shrink-0 mt-0.5" />
-                          <p className="text-xs text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-fg-muted">{t('qrScreen.addContactQuestion')}</p>
-                      )}
+                      {/* 1349e: Der Knopf ist NICHT mehr abgeblendet. Ein Kind
+                          unter 12 darf den Menschen vor sich weitergeben — nur
+                          eben an seinen Verwalter statt direkt in die eigene
+                          Liste. Vorher stand hier ein toter Knopf neben dem
+                          Satz „bitte deinen Verwalter", ohne einen Weg, ihn zu
+                          bitten; der Verwalter erfuhr nie, wen das Kind meinte.
+                          Ein abgeblendeter Knopf an einer Altersbedingung wäre
+                          zudem genau das, was Katalog-Regel 1 ausschließt. */}
+                      <p className="text-sm text-fg-muted">
+                        {t(isChildLocked() ? 'childLock.contactAskQuestion' : 'qrScreen.addContactQuestion')}
+                      </p>
                       <div className="flex gap-3">
                         <Button
                           onClick={handleAddContact}
-                          disabled={isChildLocked()}
                           className="flex-1"
                         >
                           <UserPlus size={18} />
-                          {t('people.addContact')}
+                          {t(isChildLocked() ? 'childLock.contactAskButton' : 'people.addContact')}
                         </Button>
                         <Button
                           variant="secondary"

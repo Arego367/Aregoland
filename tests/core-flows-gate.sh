@@ -2853,6 +2853,34 @@ SMOKE_TESTS=(
   # 802 (4.77): Empfangs-Bestaetigung zwischen Personen — Historie/Cursor/Delta/Drosseln
   # der 1:1-Kontakt-Leitung (Outbox-first, „was kam seit X?", server-blind).
   tests/contact-delivery.smoke.mjs
+  # 1349e — ANWESENHEITS-NACHWEIS im Kontakt-QR (Client-Seite).
+  #
+  # Anlass: Der QR trug nur den 6-Zeichen-Kurzcode. Scannen und Tippen riefen
+  # damit denselben Server-Aufruf exakt gleich auf — der Server konnte sie nicht
+  # unterscheiden und legte auf beide FSK 16. Ein Konto zwischen 6 und 16 hatte
+  # danach GAR KEINEN Weg mehr zu einem Kontakt (Befund des Testers, 1349d),
+  # waehrend drei Stellen ihm den Scan weiter zusagten.
+  #
+  # Warum ins Gate: Was hier bricht, bricht LEISE. Faellt der Nachweis aus dem
+  # Aufruf, sieht der Server nur noch getippte Codes — die Oberflaeche ist
+  # unveraendert, der Scan liefert eine ganz normale Absage, und niemand merkt,
+  # dass die 6-bis-16-Luecke zurueck ist. Wandert er in die ADRESSE, steht ein
+  # Fuenf-Minuten-Schluessel in jedem Zugriffs-Protokoll auf dem Weg. Und faellt
+  # der eigene Dedupe-Schluessel der Verwalter-Bitte weg, ueberschreibt der
+  # zweite gescannte Freund den ersten — der Verwalter sieht nur einen, und es
+  # sieht dabei nichts kaputt aus.
+  #
+  # Kosten: deterministisch, kein Netz, kein Server, kein Browser (`fetch` ist
+  # eine Attrappe, der Speicher eine Map). 36 Pruefungen, ~3,7 s lokal.
+  #
+  # Gegenproben vor dem Eintragen, gemessen (jeder Mutant vorher im Baum
+  # nachgewiesen, sonst waere „gruen" nur ein nicht angekommener Mutant):
+  # Nachweis in die Adresse statt in die Kopfzeile -> 2 von 36 rot; Nachweis gar
+  # nicht mitgeschickt -> 1 rot; alle Absagen wieder auf einen Grund -> 2 rot;
+  # `relayKey` ohne eigenen Fall -> 3 rot; Bitte verfaellt statt zu warten -> 5
+  # rot; verstuemmelter Nachweis durchgewinkt -> 4 rot.
+  # Gegen den heilen Stand 6 Laeufe hintereinander: 216 von 216 gruen, kein Flaky.
+  tests/contact-presence-proof.smoke.mjs
   # CHAT — Datei-Uebertragung ohne Groessen-Grenze (879). Die Stuecke werden
   # jetzt einzeln aus der Datei gelesen und beim Empfaenger sofort auf die
   # Platte gelegt, statt die ganze Datei als EINE Base64-Zeichenkette zu

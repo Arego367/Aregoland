@@ -515,7 +515,16 @@ export const EXPORT_TABELLEN = {
   server_keys: { nicht_im_export: 'Schlüssel des Servers, kein Personen-Bezug.' },
   lifetime_counters: { nicht_im_export: 'Anonyme Summen für die öffentlichen Zahlen.' },
   stats_snapshot: { nicht_im_export: 'Anonyme Summen für die öffentlichen Zahlen.' },
-  pairing_codes: { nicht_im_export: 'Kopplungs-Codes: keine Personen-Spalte, verschlüsselte Hülle, 5 Minuten Lebensdauer. Der Server kann sie keinem Menschen zuordnen.' },
+  // 1349e: Der Grund stand hier als „der Server kann sie keinem Menschen
+  // zuordnen" — das stimmte nicht. Es gibt keine Personen-SPALTE, aber die
+  // Nutzlast trägt die Geräte-ID im Klartext (der Public-Key reist offen mit,
+  // 554), und seit 1349e steht daneben `qr_only` — abgeleitet aus der Stufe des
+  // Ausstellers. Zuordenbar ist die Zeile also sehr wohl. Sie bleibt trotzdem
+  // draußen, aber aus dem Grund, der wirklich trägt: sie lebt fünf Minuten und
+  // ist beim ersten Einlösen weg. Wer exportiert, hat längst keine mehr — eine
+  // leere Spalte im Export wäre die einzige Wirkung. Nichts davon steht länger
+  // als der Code selbst, und die Stufe kennt der Server ohnehin am Anker.
+  pairing_codes: { nicht_im_export: 'Kopplungs-Codes: fünf Minuten Lebensdauer, beim ersten Einlösen weg. Zuordenbar wären sie über die Geräte-ID in der Nutzlast — aber zum Zeitpunkt eines Exports existiert keine Zeile mehr, die etwas zu sagen hätte.' },
   calendar_subscriptions: { nicht_im_export: 'Kalender-Abos sind absichtlich anonym — die Zeile trägt nur einen Zugangs-Wert und die Haus-ID, keinen Menschen. Wer abonniert hat, wissen wir nicht.' },
   support_reply_tokens: { nicht_im_export: 'Ein Prüfwert je Support-Anliegen (Ticket-Nummer + Hash). Keine Personen-Spalte — wir können die Zeile keinem Konto zuordnen.' },
   deleted_device_ids: { nicht_im_export: 'Grabstein einer gelöschten Geräte-ID. Was die ID einem Konto zuordnen würde (die Zeile in eudi_identity_link), ist bei der Löschung gerade mitgegangen — der Server kann den Grabstein also keinem lebenden Konto mehr zuordnen.' },

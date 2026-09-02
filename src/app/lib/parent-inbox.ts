@@ -145,6 +145,17 @@ export interface PendingChildRequest {
   kind: "message" | "call" | "connect";
   /** Bei kind="message": kurzer Vorschau-Text (optional). */
   preview?: string;
+  /**
+   * 1349e: true, wenn das KIND diese Bitte ausgelöst hat — es hat den Code des
+   * anderen vor Ort gescannt. Die Gegenrichtung (jemand von draußen will an
+   * das Kind heran) ist der Normalfall dieser Inbox und lässt das Feld weg.
+   *
+   * Der Unterschied gehört dem Verwalter, nicht der Mechanik: dieselbe Zeile
+   * bedeutet einmal „ein Fremder klopft an" und einmal „dein Kind hat jemanden
+   * getroffen und möchte ihn behalten". Wer beides gleich beschriftet, sagt
+   * dem Verwalter in der Hälfte der Fälle etwas Falsches.
+   */
+  initiatedByChild?: boolean;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
 }
@@ -188,6 +199,7 @@ export function addPendingChildRequest(
     fromPublicKeyJwk: req.fromPublicKeyJwk,
     kind: req.kind,
     preview: req.preview,
+    ...(req.initiatedByChild ? { initiatedByChild: true } : {}),
   };
   filtered.push(entry);
   saveInbox(filtered);
@@ -257,6 +269,41 @@ export function forwardStrangerRequestToGuardians(req: {
     from_public_key_jwk: req.fromPublicKeyJwk ?? null,
     kind: req.kind,
     preview: req.kind === "message" ? cap(req.preview, MAX_NAME_LEN) : undefined,
+  });
+}
+
+/**
+ * 1349e — Bridge (Kind-Seite): Ein Kind unter 12 hat den Kontakt-Code eines
+ * anderen VOR ORT gescannt und möchte ihn behalten. Statt den Kontakt selbst
+ * anzulegen (das darf es unter 12 nicht, Kind-Hardlock 437i), wird daraus eine
+ * Bitte an seine Verwalter — dieselbe Bauform wie der Haus-Beitritts-Wunsch
+ * (1129a) und der Kalender-Abo-Wunsch (154q).
+ *
+ * Bis hierher war das eine Sackgasse: der Scan lief bis zur Karte und endete an
+ * einem abgeblendeten Knopf mit „bitte deinen Verwalter". Das Kind konnte den
+ * Menschen vor sich also sehen, aber nichts weitergeben — der Verwalter erfuhr
+ * nie, WEN es meinte, und musste den Kontakt aus dem Nichts selbst finden.
+ *
+ * Warum Weg B (lokal warten) und nicht wie `stranger_request` verfallen: das
+ * ist eine EIGENE Meldung des Kindes, kein Fremd-Klartext (812h). Sie darf
+ * nicht still verschwinden, weil gerade kein Netz da war — die beiden stehen
+ * dann längst nicht mehr voreinander, und der Code ist eingelöst.
+ *
+ * Der Kontakt ist an dieser Stelle bereits eingelöst: das Kind hält Name und
+ * Schlüssel schon, es fehlt nur die Zustimmung. Darum reist beides mit — die
+ * Verwalter-Seite prüft es wie bei jeder Fremd-Anfrage (834R: der Umschlag ist
+ * verschlossen, aber nicht signiert; entschieden wird per Hand).
+ */
+export function requestContactApproval(req: {
+  fromDeviceId: string;
+  fromDisplayName: string;
+  fromPublicKeyJwk?: JsonWebKey;
+}): void {
+  void sendGuardianRelay({
+    t: "contact_scan_request",
+    from_device_id: cap(req.fromDeviceId, MAX_ID_LEN),
+    from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
+    from_public_key_jwk: req.fromPublicKeyJwk ?? null,
   });
 }
 

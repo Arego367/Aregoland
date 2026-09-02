@@ -124,6 +124,12 @@ export function relayKey(payload: Record<string, unknown>): string {
       return `${t}:${String(payload.space_id ?? "")}`;
     case "child_cloud_service_added":
       return `${t}:${String(payload.provider ?? "")}`;
+    // 1349e: Die Bitte um EINEN gescannten Kontakt — Schlüssel ist darum der
+    // Kontakt. Ohne diesen Fall griffe `default` und ein zweiter Scan
+    // überschriebe die Bitte um den ersten: das Kind scannt zwei Freunde
+    // hintereinander, und der Verwalter sieht nur den zweiten.
+    case "contact_scan_request":
+      return `${t}:${String(payload.from_device_id ?? "")}`;
     default:
       return t;
   }

@@ -2064,6 +2064,7 @@
     "parentInboxTitle": "Anfragen für deine Kinder",
     "parentInboxAttempt": "Will {{name}} per {{kind}} erreichen",
     "parentInboxConnect": "Möchte sich mit {{name}} verbinden",
+    "parentInboxScanned": "{{name}} hat den Code dieser Person vor Ort gescannt",
     "parentInboxMessage": "Nachricht",
     "parentInboxCall": "Anruf",
     "parentInboxAccept": "Annehmen",
@@ -5958,7 +5959,11 @@
   },
   "childLock": {
     "addContactTitle": "Geschütztes Konto",
-    "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten."
+    "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten.",
+    "contactAskQuestion": "Möchtest du deinen Verwalter fragen, ob diese Person zu deinen Kontakten darf?",
+    "contactAskButton": "Verwalter fragen",
+    "contactAskedTitle": "Bitte ist raus",
+    "contactAskedDesc": "Dein Verwalter sieht sie auf seinem Gerät. Sagt er ja, steht die Person danach in deinen Kontakten."
   },
   "verifyWall": {
     "socialBlocked": "Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts.",

@@ -170,6 +170,7 @@ export interface ChildActionHandlers {
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
   handleChildSpaceJoinRequest: (msg: any) => void;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
+  handleChildContactScanRequest: (msg: any) => void;
 }
 
 /**
@@ -1107,6 +1108,42 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  // Verwalter: Das eigene Kind (unter 12) hat den Kontakt-Code eines anderen VOR
+  // ORT gescannt und bittet um Zustimmung (1349e). Landet in derselben Inbox wie
+  // eine Fremd-Anfrage — der ganze Weg dahinter (Annehmen → approveContactForChild
+  // → Kontakt beim Kind) ist schon gebaut und wird hier nur von der anderen Seite
+  // her betreten. Nur die BESCHRIFTUNG unterscheidet sich (`initiatedByChild`):
+  // hier klopft niemand von draußen an, hier hat das Kind jemanden getroffen.
+  //
+  // Echtheit wie bei `handleStrangerRequest`: der Bridge-Umschlag ist verschlossen,
+  // aber nicht vom Absender signiert (834R). Wir akzeptieren darum nur Bitten für
+  // EIGENE verknüpfte Kinder, und der Verwalter entscheidet per Hand — eine
+  // Fälschung erzeugt höchstens einen Inbox-Eintrag, den er ablehnt. Eine
+  // Auto-Freigabe wie beim eigenen Verwalter-Gerät gibt es hier bewusst NICHT:
+  // wer hier steht, ist per Definition ein Fremder für den Verwalter.
+  const handleChildContactScanRequest: ChildActionHandlers['handleChildContactScanRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
+    if (!childId || !fromId || !isMyChild(childId)) return;
+    addPendingChildRequest({
+      childId,
+      fromDeviceId: fromId,
+      // 961: NIE auf die rohe Geräte-ID ausweichen — sie stünde beim Kind
+      // dauerhaft als Kontakt-Name in der Liste. Hier ist sie der letzte
+      // Ausweg, damit die Zeile überhaupt jemanden benennt.
+      fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
+      fromPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
+        ? msg.from_public_key_jwk as JsonWebKey : undefined,
+      kind: 'connect',
+      initiatedByChild: true,
+    });
+    showFlashToast(
+      `${getChildDisplayName(childId)} möchte jemanden als Kontakt behalten — zum Prüfen antippen.`,
+      'orange',
+      { durationMs: 5000, onClick: openFamily },
+    );
+  };
+
   // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst entschieden
   // (343d — FSK-Treppe). Der Verwalter greift nicht ein, sieht die Entscheidung aber:
   // Wir legen sie ins Entscheidungs-Log (FamilyTab) und weisen per Toast + optionaler
@@ -1289,6 +1326,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'child_cloud_service_added': handleChildCloudService(payload); break;
         case 'calendar_subscription_request': handleChildCalendarSubscriptionRequest(payload); break;
         case 'space_join_request': handleChildSpaceJoinRequest(payload); break;
+        case 'contact_scan_request': handleChildContactScanRequest(payload); break;
         default: break;
       }
     })();
@@ -1501,5 +1539,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildCalendarSubApproved,
     handleChildSpaceJoinRequest,
     handleChildSpaceJoinApproved,
+    handleChildContactScanRequest,
   };
 }

@@ -1924,6 +1924,12 @@ async function initDb() {
   // Ciphertext. Der Public-Key liegt daneben im Payload-Klartext (nicht geheim,
   // 554). NULL bei sehr alten Codes (Name lag dort noch im Payload-Klartext).
   try { db.run(`ALTER TABLE pairing_codes ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
+  // 1349e: Der Anwesenheits-Nachweis des Kontakt-QR (`presence`) und die Marke,
+  // dass dieser Code NUR über ihn einlösbar ist (`qr_only`). Beide NULL/0 bei
+  // Codes aus der Zeit davor — die verhalten sich dann wie bisher (tippbar, 16).
+  // Siehe `mintPresenceProof` und den `/code`-Endpunkt.
+  try { db.run(`ALTER TABLE pairing_codes ADD COLUMN presence TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE pairing_codes ADD COLUMN qr_only INTEGER NOT NULL DEFAULT 0`); } catch {}
   // 370: Geräte-Abgleich läuft jetzt rein P2P. Der Server ist NUR noch Relay/
   // Signaling — kein Inhalts-Puffer mehr (harte Regel „Server nie Speicher",
   // Aregoland.md). Die frühere Tabelle `pending_device_sync` (358p, 24h-Puffer)
@@ -7363,6 +7369,49 @@ function generateCode() {
   return Array.from(bytes, (b) => CHARSET[b % CHARSET.length]).join('');
 }
 
+// ── 1349e: der Anwesenheits-Nachweis des Kontakt-QR ─────────────────────────
+//
+// Dasselbe Problem wie beim Kinder-Haus eine Ecke weiter, nur bei Menschen: sechs
+// Zeichen kann man vorlesen, abtippen und in einen Link legen. Solange im QR NUR
+// der Kurzcode steht, sind „scannen" und „tippen" am Server dieselbe Sache — und
+// dann muss eine der beiden Stufen falsch sein. Sie war es: auf beiden lag die
+// 16, und ein Konto zwischen 6 und 16 kam damit an gar keinen Kontakt mehr
+// (1349d), obwohl der Katalog ihm das Scannen ausdrücklich zusagt.
+//
+// Der Nachweis ist darum das, was der Kurzcode nicht ist: **nicht durchsagbar**.
+// Er reist NEBEN dem Kurzcode im QR (`AG1c:<code>.<nachweis>`) und ersetzt ihn
+// nicht — der Code bleibt zum Vorlesen am Telefon, so wie 1356b ihn beschreibt.
+// Wer den Nachweis vorlegt, war vor dem Bildschirm; wer ihn nicht hat, hat den
+// Code gehört oder gelesen.
+//
+// Gleiches Alphabet wie der Kurzcode (ohne 0/1/I/O), damit ein `.toUpperCase()`
+// auf dem Weg nichts kaputtmacht. 28 Zeichen aus 32 = 140 Bit: nicht erratbar,
+// nicht aufzählbar. Erzeugt wird er HIER und nicht im Client — der Client wählt
+// seinen Kurzcode selbst (366x: er braucht ihn zum Versiegeln der Namen), aber
+// beim Nachweis hinge dann seine ganze Wirkung an der Zufallsquelle eines
+// Geräts, das wir nicht kennen. Zum Versiegeln wird er nicht gebraucht.
+const PRESENCE_PROOF_LEN = 28;
+const PRESENCE_PROOF_RE = new RegExp(`^[A-Z2-9]{${PRESENCE_PROOF_LEN}}$`);
+
+function mintPresenceProof() {
+  const bytes = nodeRandomBytes(PRESENCE_PROOF_LEN);
+  return Array.from(bytes, (b) => CHARSET[b % CHARSET.length]).join('');
+}
+
+/**
+ * Passt der vorgelegte Nachweis zu dem, der beim Code liegt?
+ *
+ * Fail-closed: fehlt einer von beiden oder hat er die falsche Form, ist die
+ * Antwort Nein (S10). Verglichen wird in fester Zeit — die Länge ist ohnehin
+ * öffentlich bekannt, der Inhalt darf sich nicht Zeichen für Zeichen erraten
+ * lassen.
+ */
+function presenceProofMatches(stored, offered) {
+  if (typeof stored !== 'string' || !PRESENCE_PROOF_RE.test(stored)) return false;
+  if (typeof offered !== 'string' || !PRESENCE_PROOF_RE.test(offered)) return false;
+  return timingSafeEqual(Buffer.from(stored, 'utf8'), Buffer.from(offered, 'utf8'));
+}
+
 // ── 1133i: der Vor-Ort-QR eines Kinder-Hauses ───────────────────────────────
 //
 // In ein Haus, dessen oberste Stufe unter FSK 16 liegt, kommt man nur über einen
@@ -10870,8 +10919,17 @@ const FSK_REQUIRED = {
   'space:create':         12, // Haus gründen — auch eines, das nie in der Suche steht (1133j: von 18 herunter)
   'space:publish':        16, // öffentliches Haus veröffentlichen
   // Menschen
-  'contact:code-show':    12, // eigenen Kurzcode registrieren (zeigen/teilen)
-  'contact:code-redeem':  16, // fremden Kurzcode einlösen
+  // 1349e — Zeigen und Einlösen sind je ZWEI Funktionen, nicht eine. Der QR
+  // trägt seit hier einen Anwesenheits-Nachweis, den niemand durchsagen kann
+  // (`mintPresenceProof`); damit kann der Server das Vor-Ort-Scannen vom
+  // weiterreichbaren Kurzcode unterscheiden. Vorher konnte er es nicht — beide
+  // Wege riefen `GET /code/:c` gleich auf —, und darum lag auf beiden die 16.
+  // Folge: ein Konto zwischen 6 und 16 hatte GAR KEINEN Weg zu einem Kontakt
+  // (Befund des Testers, 1349d), obwohl der Katalog ihm den Scan zusagt.
+  'contact:qr-show':       0, // eigenen QR auf dem Schirm zeigen (nur das Bild)
+  'contact:code-show':    12, // denselben Code auch durchsagen/teilen/herunterladen
+  'contact:qr-scan':       0, // fremden Code VOR ORT scannen (mit Nachweis)
+  'contact:code-redeem':  16, // fremden Kurzcode einlösen (getippt, durchgesagt)
   'contact:directory':    16, // Verzeichnis-Suche und -Browse
   'contact:accept-unknown': 16, // Anfragen von Unbekannten annehmen
   // Mein Konto
@@ -12607,11 +12665,25 @@ const server = createServer(async (req, res) => {
         if (typeof payload !== 'string' || payload.length > 4096) {
           res.writeHead(400); res.end(); return;
         }
-        // 1057c: Der Kontakt-Kurzcode trägt eine Stufe (zeigen ab 12, einlösen ab
-        // 16), der Nest-Code NICHT (Katalog: eigenes Gerät und eigenes Nest sind
-        // 0). Beide teilen sich diesen Endpunkt, also muss der Server sie
-        // auseinanderhalten — siehe isNestRendezvousPayload.
-        if (!isNestRendezvousPayload(payload)) {
+        // 1057c: Der Kontakt-Kurzcode trägt eine Stufe, der Nest-Code NICHT
+        // (Katalog: eigenes Gerät und eigenes Nest sind 0). Beide teilen sich
+        // diesen Endpunkt, also muss der Server sie auseinanderhalten — siehe
+        // isNestRendezvousPayload.
+        //
+        // 1349e: Aus EINER Stufe sind zwei geworden, und beide hängen an
+        // demselben Code. Registrieren darf jeder (`contact:qr-show`, 0) — was
+        // dabei entsteht, ist zunächst nur ein Bild auf dem eigenen Schirm.
+        // Ob derselbe Code auch DURCHSAGBAR ist, entscheidet die zweite Stufe
+        // (`contact:code-show`, 12): reicht sie nicht, wird der Code an seinen
+        // QR gebunden (`qrOnly`) und ist ohne Anwesenheits-Nachweis nicht mehr
+        // einzulösen. Gelesen wird die Stufe am Anker (`fskDenial` →
+        // `getAccountFsk`), nie aus dem Aufruf — Katalog-Regel 3. Ein
+        // verändertes Gerät, das seine sechs Zeichen trotzdem herzeigt, gewinnt
+        // damit nichts: wer sie tippt, findet den Code nicht.
+        const isNestCode = isNestRendezvousPayload(payload);
+        let presence = null;
+        let qrOnly = 0;
+        if (!isNestCode) {
           // Ausweis über den Session-Token (wie /space-sync): eine frische
           // Signatur je Code wäre bei WebAuthn ein Nutzer-Touch zu viel.
           const codeSession = resolveSessionToken(req.headers['x-session-token']);
@@ -12620,7 +12692,9 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify({ error: 'session_token_required' }));
             return;
           }
-          if (denyIfFskTooLow(res, codeSession.deviceId, 'contact:code-show')) return;
+          if (denyIfFskTooLow(res, codeSession.deviceId, 'contact:qr-show')) return;
+          presence = mintPresenceProof();
+          qrOnly = fskDenial(codeSession.deviceId, 'contact:code-show') ? 1 : 0;
         }
         // 366x: verschlüsselter Namens-Blob (`enc:sc1:`). Trägt NUR die
         // Namensfelder (Anzeige-Name + ggf. AL-ID) — der Server sieht nur
@@ -12657,11 +12731,14 @@ const server = createServer(async (req, res) => {
         // TTL 5 Min (Aras, 554). Kürzeres Fenster = weniger lingerndes Ciphertext
         // (Namens-Blob) und kleineres Zeitfenster für den Einmal-Code.
         const expires = now + 300_000;
-        codes.set(code, { payload, expires, sealed });
+        codes.set(code, { payload, expires, sealed, presence, qrOnly });
         // 358n: auch dauerhaft ablegen, damit ein Deploy den Code nicht wischt.
-        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires, sealed) VALUES (?, ?, ?, ?)`, [code, payload, expires, sealed]); } catch {}
+        try { db.run(`INSERT OR REPLACE INTO pairing_codes (code, payload, expires, sealed, presence, qr_only) VALUES (?, ?, ?, ?, ?, ?)`, [code, payload, expires, sealed, presence, qrOnly]); } catch {}
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ code }));
+        // 1349e: Der Nachweis geht NUR hier heraus — an den, der den Code
+        // registriert hat, damit er ihn in seinen QR legen kann. Aus `GET /code`
+        // kommt er nie zurück; er ist die Frage, nicht die Antwort.
+        res.end(JSON.stringify({ code, ...(presence ? { presence } : {}) }));
       } catch { res.writeHead(400); res.end(); }
     });
     return;
@@ -12675,19 +12752,23 @@ const server = createServer(async (req, res) => {
     // 358n: nach einem Neustart ist die Map leer — dann aus der DB nachladen.
     if (!entry) {
       try {
-        const rows = db.exec(`SELECT payload, expires, sealed FROM pairing_codes WHERE code = ?`, [code]);
-        if (rows[0]?.values?.length) entry = { payload: rows[0].values[0][0], expires: rows[0].values[0][1], sealed: rows[0].values[0][2] };
+        const rows = db.exec(`SELECT payload, expires, sealed, presence, qr_only FROM pairing_codes WHERE code = ?`, [code]);
+        if (rows[0]?.values?.length) entry = { payload: rows[0].values[0][0], expires: rows[0].values[0][1], sealed: rows[0].values[0][2], presence: rows[0].values[0][3], qrOnly: rows[0].values[0][4] };
       } catch {}
     }
     if (!entry || entry.expires < Date.now()) { res.writeHead(404); res.end(); return; }
-    // 1057c: Einen fremden KONTAKT-Kurzcode löst erst ein, wer FSK 16 hat —
-    // darunter geht Kontakt-Aufnahme nur per QR-Scan in Person (der Fremde müsste
-    // leibhaftig daneben stehen; ein vorgesagter Code reicht nicht). Der NEST-Code
-    // ist davon ausgenommen: das eigene Speicher-Gerät anzubinden liegt bei 0.
+    // 1057c/1349e: Einen fremden KONTAKT-Code löst ein, wer ihn VOR ORT gescannt
+    // hat (Stufe 0) — oder wer FSK 16 hat und ihn getippt bekommen hat. Welcher
+    // der beiden Fälle vorliegt, sagt der Anwesenheits-Nachweis aus dem QR
+    // (`mintPresenceProof`): er steht im Bild und nirgends sonst, also hat ihn
+    // nur, wer davorstand. Der NEST-Code ist von allem ausgenommen: das eigene
+    // Speicher-Gerät anzubinden liegt bei 0.
     //
     // Die Prüfung steht VOR dem Löschen des Codes — ein abgewiesener Versuch darf
     // den Einmal-Code nicht verbrauchen, sonst wäre eine zu niedrige Stufe ein
-    // Weg, fremde Codes reihenweise unbrauchbar zu machen.
+    // Weg, fremde Codes reihenweise unbrauchbar zu machen. Das gilt jetzt auch
+    // für den fehlenden Nachweis: sonst könnte jeder, der die sechs Zeichen
+    // kennt, den QR eines Kindes im Vorbeigehen entwerten.
     if (!isNestRendezvousPayload(entry.payload)) {
       const redeemSession = resolveSessionToken(req.headers['x-session-token']);
       if (!redeemSession || !redeemSession.authOwner) {
@@ -12695,7 +12776,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'session_token_required' }));
         return;
       }
-      if (denyIfFskTooLow(res, redeemSession.deviceId, 'contact:code-redeem')) return;
+      const inPerson = presenceProofMatches(entry.presence, req.headers['x-arego-presence']);
+      // Ein an den QR gebundener Code (Aussteller unter 12) hat keine tippbare
+      // Gestalt — für den Tipp-Weg gibt es ihn schlicht nicht. Darum 404 und
+      // nicht 403: eine eigene Absage wäre eine Alters-Auskunft über einen
+      // Dritten (Katalog-Regel 3, gemessen in 1150k), und zwar an jeden, der
+      // sechs Zeichen probiert. „Nicht gefunden" ist hier keine Notlüge,
+      // sondern wörtlich wahr.
+      if (entry.qrOnly && !inPerson) { res.writeHead(404); res.end(); return; }
+      if (denyIfFskTooLow(res, redeemSession.deviceId, inPerson ? 'contact:qr-scan' : 'contact:code-redeem')) return;
     }
     codes.delete(code);
     try { db.run(`DELETE FROM pairing_codes WHERE code = ?`, [code]); } catch {}

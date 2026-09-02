@@ -56,6 +56,40 @@ export function isShortCode(raw: string): boolean {
   return /^[A-Z2-9]{6}$/.test(raw.trim().toUpperCase());
 }
 
+/**
+ * 1349e — Der Anwesenheits-Nachweis, den der QR neben dem Kurzcode trägt.
+ *
+ * Er kommt vom Server (`POST /code` → `presence`) und steht danach NUR im
+ * QR-Bild. Sechs Zeichen kann man vorlesen; 28 nicht. Genau daran unterscheidet
+ * der Server „vor Ort gescannt" von „durchgesagt bekommen" — und erst dadurch
+ * kann der Scan die Stufe 0 tragen, die ihm der Katalog zusagt, während der
+ * getippte Code bei 16 bleibt.
+ *
+ * Der Kurzcode bleibt dabei drin (1356b: „Derselbe Code zum Vorlesen am
+ * Telefon"). Der Nachweis ersetzt ihn nicht, er kommt daneben.
+ */
+const PRESENCE_PROOF_RE = /^[A-Z2-9]{28}$/;
+
+/** Das, was im QR steht: `<code>` allein oder `<code>.<nachweis>`. */
+export function contactQrBody(code: string, presence?: string | null): string {
+  return presence && PRESENCE_PROOF_RE.test(presence) ? `${code}.${presence}` : code;
+}
+
+/**
+ * Gegenstück zu {@link contactQrBody}. Ein QR aus der Zeit vor 1349e trägt nur
+ * den Code — dann ist `presence` null und der Scan läuft wie das Tippen (16).
+ * Das ist der gewollte Rückfall: fehlt der Nachweis, ist keine Anwesenheit
+ * bewiesen (S10).
+ */
+export function splitContactQrBody(body: string): { code: string; presence: string | null } {
+  const trimmed = body.trim().toUpperCase();
+  const dot = trimmed.indexOf('.');
+  if (dot < 0) return { code: trimmed, presence: null };
+  const code = trimmed.slice(0, dot);
+  const presence = trimmed.slice(dot + 1);
+  return { code, presence: PRESENCE_PROOF_RE.test(presence) ? presence : null };
+}
+
 export interface ContactSharePayload {
   v: 1;
   deviceId: string;
@@ -210,7 +244,18 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
  * Code-Kollision: der Client wählt den Code zufällig (32^6 Raum); der Server
  * weist eine seltene Kollision mit 409 ab, dann probieren wir einen neuen Code.
  */
-export async function registerShortCode(payload: ContactSharePayload): Promise<string> {
+export interface RegisteredShortCode {
+  /** Die sechs Zeichen — zum Vorlesen und im QR. */
+  code: string;
+  /**
+   * 1349e: Der Anwesenheits-Nachweis für den QR, oder null bei einem Server aus
+   * der Zeit davor. Null heißt: der QR trägt nur den Code, und ein Scan wird
+   * dann wie ein getippter Code behandelt.
+   */
+  presence: string | null;
+}
+
+export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
   const fields = loadDiscoverableFields();
   const sealedContent = {
     displayName: payload.displayName,
@@ -236,11 +281,33 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<s
     });
     if (res.status === 409) continue; // Kollision → neuer Code
     if (!res.ok) throw new Error('Signaling-Server nicht erreichbar');
-    const { code: returned } = await res.json();
-    return (returned as string) ?? code;
+    const { code: returned, presence } = await res.json();
+    return {
+      code: (returned as string) ?? code,
+      presence: typeof presence === 'string' && PRESENCE_PROOF_RE.test(presence) ? presence : null,
+    };
   }
   throw new Error('Kurzcode konnte nicht vergeben werden');
 }
+
+/**
+ * 1349e — Warum ein Einlösen nicht geklappt hat. Vorher gab es dafür genau zwei
+ * Antworten: `null` und eine geworfene Ausnahme — und der Scanner machte aus
+ * beidem „unbekannter Code" samt Roh-Text, als hätte man etwas Fremdes
+ * gescannt. Das ist ein „geht nicht" ohne Grund (**P14**), und es war der
+ * sichtbare Teil des Befunds aus 1349d.
+ *
+ * Die vier Gründe sind danach geschnitten, was der Mensch damit anfangen kann:
+ *  - `not-found`      abgelaufen, schon benutzt, oder für den Tipp-Weg nie da
+ *                     gewesen (QR-gebundener Code) → neuen Code zeigen lassen.
+ *  - `in-person-only` der getippte Weg steht diesem Konto nicht offen, der
+ *                     gescannte schon → zusammen hinsetzen und scannen.
+ *  - `blocked`        eine Absage, die der Mensch nicht selbst auflösen kann.
+ *  - `offline`        Server nicht erreichbar → später noch einmal.
+ */
+export type ShortCodeRedeemResult =
+  | { ok: true; payload: ContactSharePayload; inPerson: boolean }
+  | { ok: false; reason: 'not-found' | 'in-person-only' | 'blocked' | 'offline' };
 
 /**
  * Löst einen Kurzcode ein — gibt das Payload zurück und löscht den Code
@@ -253,20 +320,42 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<s
  * nur die Namensfelder werden aus dem mit dem Code abgeleiteten Schlüssel
  * entsiegelt (Server sieht den Namen nie im Klartext).
  */
-export async function redeemShortCode(code: string): Promise<ContactSharePayload | null> {
+export async function redeemShortCode(
+  code: string,
+  presence?: string | null,
+): Promise<ShortCodeRedeemResult> {
   const normalized = code.toUpperCase().replace(/\s/g, '');
-  if (normalized.length !== 6) return null;
+  if (normalized.length !== 6) return { ok: false, reason: 'not-found' };
 
   const redeemToken = getSessionToken();
-  const res = await fetch(`/code/${normalized}`, {
-    headers: redeemToken ? { 'x-session-token': redeemToken } : {},
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Server-Fehler');
+  let res: Response;
+  try {
+    res = await fetch(`/code/${normalized}`, {
+      headers: {
+        ...(redeemToken ? { 'x-session-token': redeemToken } : {}),
+        // 1349e: Der Nachweis reist als Kopfzeile, nicht in der Adresse — eine
+        // Adresse landet in jedem Zugriffs-Protokoll auf dem Weg, und der
+        // Nachweis ist fünf Minuten lang der Schlüssel zu diesem Code.
+        ...(presence && PRESENCE_PROOF_RE.test(presence) ? { 'x-arego-presence': presence } : {}),
+      },
+    });
+  } catch {
+    return { ok: false, reason: 'offline' };
+  }
+  if (res.status === 404) return { ok: false, reason: 'not-found' };
+  if (res.status === 403) {
+    // Nur EIN 403 ist für den Menschen auflösbar: der getippte Weg steht ihm
+    // nicht offen, der gescannte schon. Alles andere kann er nicht selbst
+    // beheben und heißt darum auch nicht so (P14).
+    let feature = '';
+    try { feature = (await res.json())?.feature ?? ''; } catch { /* kein JSON — dann generisch */ }
+    return { ok: false, reason: feature === 'contact:code-redeem' ? 'in-person-only' : 'blocked' };
+  }
+  if (!res.ok) return { ok: false, reason: 'offline' };
 
   const { payload, sealed } = await res.json();
   const p = decodePayload(payload);
-  if (!p) return null;
+  if (!p) return { ok: false, reason: 'not-found' };
   // 366x: Namensfelder aus dem mit dem Code abgeleiteten Schlüssel entsiegeln.
   // Alt-Codes ohne `sealed` tragen den Namen weiter im Payload-Klartext.
   if (typeof sealed === 'string' && sealed) {
@@ -279,7 +368,13 @@ export async function redeemShortCode(code: string): Promise<ContactSharePayload
       /* Blob unlesbar (falscher/abweichender Code) → Payload-Werte behalten. */
     }
   }
-  return p;
+  // 1349e: `inPerson` sagt dem Aufrufer, ob dieser Kontakt aus einem Scan VOR
+  // ORT kam. Daran hängt mehr als eine Beschriftung: nur ein bewiesener Scan
+  // darf durch die Mauer für Konten ohne Stufe (2.5.1a) — ein getippter Code
+  // nicht. Der Server hat den Nachweis geprüft; hier steht nur, ob wir einen
+  // mitgeschickt haben, und ohne gültigen Nachweis hätte er bei einem
+  // QR-gebundenen Code gar nicht geantwortet.
+  return { ok: true, payload: p, inPerson: !!presence && PRESENCE_PROOF_RE.test(presence) };
 }
 
 /**

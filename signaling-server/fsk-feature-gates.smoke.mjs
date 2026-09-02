@@ -18,11 +18,30 @@
 //   3. Haus-Verkehr / Bestand (POST /space-sync)    — Stufe des Hauses
 //   4. Verzeichnis-Suche (GET /directory)           — 16
 //   5. Anfragen von Unbekannten annehmen            — 16 (nur EINschalten)
-//   6. Kontakt-Kurzcode zeigen (POST /code)         — 12
-//   7. Kontakt-Kurzcode einlösen (GET /code/:c)     — 16
+//   6. Kontakt-Code registrieren (POST /code)       — 0 (QR zeigen),
+//      und derselbe Code durchsagbar/teilbar        — 12
+//   7. Kontakt-Code einlösen (GET /code/:c)         — 0 mit Anwesenheits-
+//      Nachweis (vor Ort gescannt), sonst           — 16
 //   8. Nest-Code (derselbe Endpunkt)                — ungegated (Stufe 0)
 //   9. AL-ID wechseln (POST /identity/change-al-id) — 12
 //  10. Zweitgerät koppeln (POST /identity/link)     — bewusst OFFEN, siehe dort
+//
+// 1349e — Gegenproben vor dem Eintragen, gemessen (jeder Mutant vorher im Baum
+// nachgewiesen, sonst waere „gruen" nur ein nicht angekommener Mutant):
+//   Nachweis wird nie geprueft (immer wahr)            -> 7 von 53 rot
+//   `qr_only` wird nie gesetzt                         -> 4 rot
+//   Scan traegt wieder 16 (DER Rueckfall aus 1349d)    -> 3 rot
+//   Abgewiesener Versuch verbrennt den Code            -> 2 rot
+//   Registrieren wieder erst ab 12                     -> 5 rot
+//   Nachweis wird gegen sich selbst geprueft           -> 7 rot
+// Gegen den heilen Stand 6 Laeufe hintereinander: 318 von 318 gruen, kein Flaky.
+// ~12 s je Lauf. Deterministisch: eigener Server-Subprozess, eigene DB, eigener
+// Port, kein WebRTC.
+//
+// NICHT hier gemessen und darum anderswo abgesichert: der NACHLADE-Weg aus der
+// DB. Faellt `presence`/`qr_only` dort aus dem SELECT, bleibt dieser Lauf
+// vollstaendig gruen (gemessen: 53 von 53) — er startet den Server nie neu. Der
+// Fall steht in `pairing-code-persistence.smoke.mjs` und faellt dort um.
 //
 // Lauf: `node signaling-server/fsk-feature-gates.smoke.mjs`
 
@@ -464,26 +483,69 @@ async function run() {
       assertEq(status, 200, 'status');
     });
 
-    // ── 6/7/8) Kurzcode — zeigen 12, einlösen 16, Nest ungegated ─────────────
-    await check('Kurzcode zeigen: FSK 6 abgewiesen', async () => {
+    // ── 6/7/8) Kontakt-Code — zeigen 0/12, einlösen 0/16, Nest ungegated ─────
+    //
+    // 1349e: Hier hängt der ganze Vor-Ort-Weg. Bis dahin lag auf ZEIGEN 12 und
+    // auf EINLÖSEN 16, und beide Wege riefen denselben Endpunkt gleich auf —
+    // ein Konto zwischen 6 und 16 kam damit an gar keinen Kontakt (1349d).
+    // Jetzt trennt der Anwesenheits-Nachweis aus dem QR die beiden.
+    let kidPresence = '';
+    await check('QR zeigen: FSK 6 erlaubt (nur das Bild)', async () => {
       const { status, json } = await post('/code',
         { code: 'AAA222', payload: contactPayload(kid) },
         { 'x-session-token': tokens.kid });
-      assertEq(status, 403, 'status');
-      assertEq(json?.required, 12, 'geforderte Stufe');
+      assertEq(status, 200, 'status');
+      assertEq(typeof json?.presence, 'string', 'Nachweis-Typ');
+      assertEq(/^[A-Z2-9]{28}$/.test(json.presence), true, 'Nachweis-Form');
+      kidPresence = json.presence;
     });
 
-    await check('Kurzcode zeigen: ohne Ausweis abgewiesen', async () => {
+    await check('Code registrieren: ohne Ausweis abgewiesen', async () => {
       const { status, json } = await post('/code', { code: 'AAA333', payload: contactPayload(kid) });
       assertEq(status, 401, 'status');
       assertEq(json?.error, 'session_token_required', 'Fehlergrund');
     });
 
-    await check('Kurzcode zeigen: FSK 12 erlaubt', async () => {
-      const { status } = await post('/code',
+    // Der Kern der Trennung: derselbe Code, zwei Wege, zwei Antworten. Ohne
+    // diesen Fall wäre „QR zeigen ab 0" wortgleich mit „Kurzcode ab 0" — und
+    // damit für ein Kind der offene Weg zu Fremden (R1/R4).
+    await check('Kind-Code: getippt gibt es ihn nicht (404, keine Alters-Auskunft)', async () => {
+      const r = await fetch(`${BASE}/code/AAA222`, { headers: { 'x-session-token': tokens.adult } });
+      assertEq(r.status, 404, 'status');
+    });
+
+    await check('Kind-Code: der Fehlversuch hat ihn nicht verbraucht', async () => {
+      const r = await fetch(`${BASE}/code/AAA222`, {
+        headers: { 'x-session-token': tokens.adult, 'x-arego-presence': kidPresence },
+      });
+      assertEq(r.status, 200, 'status');
+    });
+
+    await check('Kind-Code: mit Nachweis nur EINMAL', async () => {
+      const r = await fetch(`${BASE}/code/AAA222`, {
+        headers: { 'x-session-token': tokens.adult, 'x-arego-presence': kidPresence },
+      });
+      assertEq(r.status, 404, 'status');
+    });
+
+    await check('Kind-Code: falscher Nachweis zählt wie keiner', async () => {
+      const reg = await post('/code',
+        { code: 'AAA444', payload: contactPayload(kid) },
+        { 'x-session-token': tokens.kid });
+      assertEq(reg.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/AAA444`, {
+        headers: { 'x-session-token': tokens.adult, 'x-arego-presence': 'Z'.repeat(28) },
+      });
+      assertEq(r.status, 404, 'status');
+    });
+
+    let teenPresence = '';
+    await check('Code registrieren: FSK 12 erlaubt', async () => {
+      const { status, json } = await post('/code',
         { code: 'BBB222', payload: contactPayload(teen) },
         { 'x-session-token': tokens.teen });
       assertEq(status, 200, 'status');
+      teenPresence = json?.presence ?? '';
     });
 
     await check('Kurzcode einlösen: FSK 12 abgewiesen', async () => {
@@ -497,6 +559,80 @@ async function run() {
     await check('Kurzcode einlösen: abgewiesener Versuch verbraucht den Code nicht', async () => {
       const r = await fetch(`${BASE}/code/BBB222`, { headers: { 'x-session-token': tokens.adult } });
       assertEq(r.status, 200, 'status');
+    });
+
+    // Die Gegenrichtung, und der eigentliche Auftrag von 1349e: derselbe
+    // Zwölfjährige, der eben abgewiesen wurde, kommt MIT Nachweis durch.
+    // Ohne diesen Fall wäre die Trennung nur die halbe Wahrheit — sie muss
+    // nicht nur den Tipp-Weg sperren, sondern den Scan-Weg öffnen.
+    await check('Vor Ort scannen: FSK 12 kommt mit Nachweis durch', async () => {
+      const reg = await post('/code',
+        { code: 'CCC222', payload: contactPayload(adult) },
+        { 'x-session-token': tokens.adult });
+      assertEq(reg.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/CCC222`, {
+        headers: { 'x-session-token': tokens.teen, 'x-arego-presence': reg.json.presence },
+      });
+      assertEq(r.status, 200, 'status');
+    });
+
+    await check('Vor Ort scannen: FSK 6 kommt mit Nachweis durch', async () => {
+      const reg = await post('/code',
+        { code: 'CCC333', payload: contactPayload(adult) },
+        { 'x-session-token': tokens.adult });
+      assertEq(reg.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/CCC333`, {
+        headers: { 'x-session-token': tokens.kid, 'x-arego-presence': reg.json.presence },
+      });
+      assertEq(r.status, 200, 'status');
+    });
+
+    // Ein Nachweis gehoert GENAU einem Code. Ohne diesen Fall wuerde ein
+    // Server, der den Nachweis nur auf Form statt auf Gleichheit prueft,
+    // gruen bleiben — und dann oeffnete ein einziger eigener QR jeden fremden
+    // Kind-Code, den man kennt.
+    await check('Nachweis gilt nur fuer seinen eigenen Code', async () => {
+      const fremd = await post('/code',
+        { code: 'DDD222', payload: contactPayload(kid) },
+        { 'x-session-token': tokens.kid });
+      assertEq(fremd.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/DDD222`, {
+        headers: { 'x-session-token': tokens.adult, 'x-arego-presence': kidPresence },
+      });
+      assertEq(r.status, 404, 'fremder Nachweis oeffnet nicht');
+      // Und der richtige oeffnet ihn sehr wohl — sonst waere oben auch ein
+      // Server gruen, der JEDEN Nachweis ablehnt.
+      const ok = await fetch(`${BASE}/code/DDD222`, {
+        headers: { 'x-session-token': tokens.adult, 'x-arego-presence': fremd.json.presence },
+      });
+      assertEq(ok.status, 200, 'eigener Nachweis oeffnet');
+    });
+
+    // Zwei frische Konten muessen sich finden koennen (1354) — sonst nuetzt
+    // „scannen ab 0" niemandem: einer der beiden muss zeigen duerfen. Hier
+    // zeigt das Kind und der Zwoelfjaehrige scannt, also beide unter 16.
+    await check('Zwei Konten unter 16: eines zeigt, das andere scannt', async () => {
+      const reg = await post('/code',
+        { code: 'DDD333', payload: contactPayload(kid) },
+        { 'x-session-token': tokens.kid });
+      assertEq(reg.status, 200, 'Kind registriert');
+      const r = await fetch(`${BASE}/code/DDD333`, {
+        headers: { 'x-session-token': tokens.teen, 'x-arego-presence': reg.json.presence },
+      });
+      assertEq(r.status, 200, 'status');
+    });
+
+    // Der Tipp-Weg bleibt fuer den Zwoelfjaehrigen zu — an einem FRISCHEN
+    // Code, damit nicht ein verbrauchter Code das Ergebnis erklaert.
+    await check('Ein durchgesagter Kurzcode bleibt bei 16', async () => {
+      assertEq(/^[A-Z2-9]{28}$/.test(teenPresence), true, 'Teen-Nachweis-Form');
+      const reg = await post('/code',
+        { code: 'EEE222', payload: contactPayload(adult) },
+        { 'x-session-token': tokens.adult });
+      assertEq(reg.status, 200, 'Registrierung');
+      const r = await fetch(`${BASE}/code/EEE222`, { headers: { 'x-session-token': tokens.teen } });
+      assertEq(r.status, 403, 'status');
+      assertEq((await r.json())?.required, 16, 'geforderte Stufe');
     });
 
     await check('Nest-Code: ohne Ausweis registrierbar (Stufe 0)', async () => {
