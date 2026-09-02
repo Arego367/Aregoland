@@ -213,9 +213,16 @@ sicher_neu_laden() {
   return 1
 }
 
+# Schreibt den Block — aber nur, wenn er sich vom vorhandenen unterscheidet.
+# Rueckgabe 0 = geaendert, 1 = war schon so. Daran haengt, ob nginx ueberhaupt
+# neu geladen wird.
 schreibe_block() {
-  local vorlage="$1" domain="$2" slug="$3" ziel="$4"
-  sed -e "s|__DOMAIN__|$domain|g" -e "s|__SLUG__|$slug|g" "$vorlage" > "$ziel"
+  local vorlage="$1" domain="$2" slug="$3" ziel="$4" tmp
+  tmp="$(mktemp)" || return 1
+  sed -e "s|__DOMAIN__|$domain|g" -e "s|__SLUG__|$slug|g" "$vorlage" > "$tmp"
+  if [ -f "$ziel" ] && cmp -s "$tmp" "$ziel"; then rm -f "$tmp"; return 1; fi
+  mv "$tmp" "$ziel"
+  return 0
 }
 
 abgleichen() {
@@ -231,6 +238,8 @@ abgleichen() {
   trap 'rm -rf "$sicherung"' RETURN
   cp -a "$CONF_DIR"/. "$sicherung"/ 2>/dev/null
 
+  # Hat dieser Lauf ueberhaupt etwas angefasst? Daran haengt der Reload.
+  local geaendert=0
   local gewollt=() domain slug live
   while IFS=$'\t' read -r domain slug live; do
     [ -n "$domain" ] || continue
@@ -251,6 +260,7 @@ abgleichen() {
     if [ "$behalten" -eq 0 ]; then
       log "nicht mehr gewollt, wird entfernt: $da"
       rm -f "$datei"
+      geaendert=1
       # ── Und das Zertifikat? Das hängt daran, WARUM sie herausgefallen ist ──
       # Ein certbot-Zertifikat läuft NICHT von selbst aus: der Erneuerungs-
       # Timer hält es am Leben, solange seine Erneuerungs-Datei dasteht. Für
@@ -337,10 +347,31 @@ abgleichen() {
       neue_zertifikate=$((neue_zertifikate + 1))
     fi
 
-    schreibe_block "$VORLAGEN/seite.conf.vorlage" "$domain" "$slug" "$CONF_DIR/$domain.conf"
+    schreibe_block "$VORLAGEN/seite.conf.vorlage" "$domain" "$slug" "$CONF_DIR/$domain.conf" \
+      && geaendert=1
   done <<< "$ziele"
 
-  sicher_neu_laden "$sicherung" "Abgleich" || return 1
+  # ── Neu geladen wird NUR, wenn dieser Lauf etwas angefasst hat ────────────
+  # Der Takt laeuft viertelstuendlich, und solange kein Haus eine eigene Adresse
+  # nachgewiesen hat, aendert JEDER Lauf nichts. Ohne diese Unterscheidung
+  # bekaeme nginx 96-mal am Tag einen Reload fuer nichts — beim ersten echten
+  # Lauf auf dem App-Server gemessen (02.09.2026, 21:29:54: „Reloading… Reloaded"
+  # bei null Adressen und null Aenderungen).
+  #
+  # `nginx -t` laeuft trotzdem: es kostet nichts, faellt niemandem zur Last und
+  # sagt, ob die Konfiguration ueberhaupt noch traegt. Ist sie rot, OHNE dass
+  # wir etwas angefasst haben, liegt es nicht an uns — dann wird das auch so
+  # gesagt, statt eine Ruecknahme zu melden, die nichts zurueckzunehmen hat.
+  if [ "$geaendert" -eq 0 ]; then
+    if nginx_prueft; then
+      log "nichts zu ändern — kein Reload"
+    else
+      fehler "nginx -t ist rot, aber NICHT wegen uns: dieser Lauf hat nichts geändert und nichts neu geladen."
+      return 1
+    fi
+  else
+    sicher_neu_laden "$sicherung" "Abgleich" || return 1
+  fi
 
   # Gemeldet wird ERST nach dem geglückten Reload — vorher steht nichts.
   local gemeldet=0
@@ -394,8 +425,8 @@ einrichten() {
   systemctl daemon-reload
   systemctl enable --now aregoland-space-domains.timer || return 1
   log "Timer läuft: $(systemctl is-active aregoland-space-domains.timer)"
-  log 'Die include-Zeile steht in deploy/nginx/aregoland.conf und kommt mit dem naechsten Deploy.'
-  log "und kommt mit dem nächsten Deploy — prüfe mit: nginx -T | grep space-domains"
+  log 'Die include-Zeile steht in deploy/nginx/aregoland.conf und kommt mit dem Deploy.'
+  log 'Prüfen mit: nginx -T | grep space-domains'
 }
 
 case "${1:-stand}" in

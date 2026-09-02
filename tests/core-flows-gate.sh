@@ -5198,20 +5198,18 @@ SMOKE_TESTS=(
   #        als `nginx -t` VOR jedem Reload; genau diesen Griff misst Punkt 6
   #        mitsamt der Ruecknahme. Eine Zusicherung ueber die Laufzeit waere
   #        hier keine ueber unseren Code.
-  #        Gemessen VOR dem Eintragen, gegen ec668fa0, auf BEIDEN heute
-  #        vorkommenden Node-Hauptfassungen: Bau-Server v24.18.0 12 von 12
-  #        Laeufen gruen, AL v22.22.1 8 von 8 gruen, 0 falsch-rot. Beide, weil
-  #        die Fassung des Gates gerade wechselt — 1577 zieht sie auf die
-  #        ausgelieferte 22.23.2 (Layshas Entscheidung). Die 22er-Messung ist
-  #        dieselbe Hauptfassung; welche der beiden das Gate am Ende faehrt,
-  #        aendert an dieser Zeile also nichts.
+  #        Gemessen auf der Laufzeit, auf der das Gate WIRKLICH laeuft: nach
+  #        dem Wechsel aus 1577 ist das Node v22.23.2 auf dem Bau-Server —
+  #        12 von 12 Laeufen gruen, 0 falsch-rot. Dazu AL v22.22.1 8 von 8, und
+  #        VOR dem Wechsel auf v24.18.0 ebenfalls 12 von 12. Der Lauf haelt also
+  #        ueber den Fassungswechsel hinweg, in beide Richtungen gemessen.
   #        DIESER LAUF IST VOM FASSUNGSWECHSEL NICHT BETROFFEN: er laedt kein
   #        natives Modul (nur child_process, http, fs, os, path, url). Die
   #        V8-ABI-Bindung, die better_sqlite3.node beim Wechsel unbrauchbar
   #        macht (1577), kann ihn nicht treffen.
   #        Hermetisch (eigener Sandkasten unter /tmp, eigener HTTP-Server auf
   #        zufaelligem Port, kein Netz).
-  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 17 rot:
+  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 21 rot:
   #        `default_server` im erzeugten Block (auf dem Bau-Server nachgemessen,
   #        3 von 3 rot); ein zweiter Name im `server_name`; `nginx -t`-Riegel
   #        weg (laedt dann auf einer abgelehnten Konfiguration neu); include-
@@ -5227,7 +5225,11 @@ SMOKE_TESTS=(
   #        fuer immer); Bremse laeuft nie ab; ACME-Selbsttest ganz weg;
   #        Selbsttest misst, aber ohne Folgen; Probe-Datei bleibt liegen;
   #        Selbsttest fragt unter UNSEREM Namen statt unter einem fremden (dann
-  #        prueft er den Weg, den eine Kundenadresse gar nicht nimmt).
+  #        prueft er den Weg, den eine Kundenadresse gar nicht nimmt); IMMER
+  #        neu laden (dann bekommt nginx 96-mal am Tag einen Reload fuer nichts
+  #        — beim ersten echten Lauf auf dem App-Server so gemessen); NIE neu
+  #        laden; Block immer schreiben statt nur bei Unterschied; Entfernen
+  #        zaehlt nicht als Aenderung.
   #        Und einer, der GRUEN bleiben MUSS: eine reine Umbenennung im Skript
   #        (`acme_erreichbar`, `sicher_neu_laden`, `fehlversuch_frisch`,
   #        Log-Vorspann) — alles weiter gruen. Der Lauf haengt also an der FORM

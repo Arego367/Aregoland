@@ -431,6 +431,37 @@ r = await lauf();
 check(existsSync(join(CONF_DIR, 'vierterverein.de.conf')),
   '9i Gegenprobe: ist die Prüfung wieder da, geht es sofort weiter (9d misst also sie)');
 
+console.log('\n── 10. Neu geladen wird nur, wenn sich etwas geändert hat ────');
+// Der Takt läuft viertelstündlich, und solange kein Haus eine eigene Adresse
+// nachgewiesen hat, ändert JEDER Lauf nichts. Ohne diese Unterscheidung bekäme
+// nginx 96-mal am Tag einen Reload für nichts — beim ersten echten Lauf auf dem
+// App-Server so gemessen (02.09.2026, 21:29:54 „Reloading… Reloaded" bei null
+// Adressen).
+ziele = [];
+await lauf();                       // erst alles abräumen, damit der Stand steht
+let rl = zeilen(RELOAD_LOG);
+r = await lauf();
+check(zeilen(RELOAD_LOG) === rl, '10a ein Lauf ohne Änderung lädt nicht neu');
+check(r.status === 0, `10b und er gilt trotzdem als geglückt (status ${r.status})`);
+check(/nichts zu ändern/.test(r.stdout), '10c er sagt es auch, statt still zu sein');
+
+// Gegenprobe: eine echte Änderung MUSS neu laden — sonst hieße 10a nur
+// „es wird nie neu geladen", und das wäre schlimmer als zu oft.
+ziele = [{ domain: 'meinverein.de', slug: 'al-h-1002x', live: false }];
+rl = zeilen(RELOAD_LOG);
+await lauf();
+check(zeilen(RELOAD_LOG) > rl, '10d Gegenprobe: eine neue Adresse lädt sehr wohl neu');
+// Und derselbe Stand noch einmal: jetzt ist nichts mehr zu tun.
+rl = zeilen(RELOAD_LOG);
+await lauf();
+check(zeilen(RELOAD_LOG) === rl,
+  '10e derselbe Stand ein zweites Mal lädt nicht noch einmal (die Datei wird nur bei Unterschied geschrieben)');
+// Und das Entfernen zählt ebenfalls als Änderung.
+ziele = [];
+rl = zeilen(RELOAD_LOG);
+await lauf();
+check(zeilen(RELOAD_LOG) > rl, '10f und das Entfernen einer Adresse ebenso');
+
 srv.close();
 rmSync(sand, { recursive: true, force: true });
 console.log(`\n${ok} ok, ${schlecht} fehlgeschlagen`);
