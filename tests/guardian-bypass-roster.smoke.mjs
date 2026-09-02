@@ -52,6 +52,14 @@
 // Alle dreizehn nach dem Wachsen des Laufs NEU gefahren, nicht fortgeschrieben —
 // die zwei falschen Zahlen unten sind beide dadurch entstanden, dass eine Zahl
 // stehenblieb, waehrend sich etwas anderes bewegte.
+// ZWEI DAVON NACHGEMESSEN GEGEN 04773608: nach 58a6c8fd wurden noch zwei Module
+// angefasst, durch die dieser Lauf geht — `share-consent.ts` (1562ai) und
+// `device-roster-share.ts` (1501v). Nachgefahren wurde je der Mutant, dessen
+// Rot-Werden DURCH das beruehrte Modul laeuft: der erste → unveraendert 16 rot,
+// `sender` → unveraendert 4 von 4 rot (2 Pruefungen), beide bei 69 Pruefungen.
+// Beide fremden Aenderungen waren am Ende nur Kommentar — gemessen wurde aber
+// VOR dem Nachlesen, sonst haette das Argument („kann mich nicht betreffen")
+// die Messung ersetzt, und genau dann misst man gar nicht mehr.
 //   DER VORLETZTE IST DER WAHRSCHEINLICHSTE KUENFTIGE GRIFF (Messung des Testers
 //   1501x, hier nachgestellt): den Absender-Riegel der Verwalter-Linie (834o)
 //   auch auf die normale Kontakt-Linie zu legen — genau das lag in 1501c als
@@ -720,6 +728,23 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
   // Stelle gezogen — das ist dieselbe Klasse wie ein Mutant, der nicht greift.
   // Zusaetzlich einzeln belegt: abweichender Stempel → 1 rot, vertauschtes
   // `isMain` in der Liste → 1 rot. Keine der beiden Haelften ist Deko.
+  //
+  // ⚠️ DIESE ZWEI ZAHLEN GELTEN NUR FUER REINE ZUSICHERUNGS-MUTANTEN — die, die
+  // die VERGLEICHS-Seite verdrehen und die Nachricht in Ruhe lassen. Wer den
+  // Unterschied stattdessen an der NACHRICHT SELBST erzeugt (der naheliegendere
+  // Griff), misst nichts anderes und bekommt trotzdem andere Zahlen: die
+  // veraenderte Nachricht wird dann auch nicht mehr ANGENOMMEN, und alles, was
+  // unter ihr haengt, faellt mit. Gemessen gegen 04773608:
+  //   Vergleichs-Seite verdreht (Stempel bzw. `isMain`)   je 1 rot
+  //   `eigene` veraendert (Stempel bzw. `isMain`)         je 5 rot
+  //   `weitergereicht` veraendert (Stempel)                  3 rot
+  // Der Befund ist vom Tester (1501z, dort mit 5); die 3 kam beim Nachmessen
+  // dazu, und sie ist der Grund, warum hier eine REGEL steht und keine Zahl: es
+  // sind nicht zwei Lesarten, sondern so viele, wie es Nachrichten gibt. Unter
+  // `eigene` haengen vier Zusicherungen, unter `weitergereicht` zwei — die Zahl
+  // sagt also, WO gegriffen wurde, nicht wie stark die Wache ist. Wer das nicht
+  // weiss, haelt beim naechsten Nachfahren eine der Zahlen fuer falsch und
+  // raeumt die Wache ab. Alle drei Lesarten sagen dasselbe: keine Haelfte ist Deko.
   ok(eigene.updatedAt === weitergereicht.updatedAt,
      "Aufbau-Wache: beide Nachrichten tragen denselben Stempel");
   ok(JSON.stringify(eigene.devices) === JSON.stringify(weitergereicht.devices),
