@@ -1,39 +1,32 @@
 # ERZEUGT — nicht von Hand ändern, jeder Abgleich überschreibt diese Datei.
 # Quelle: deploy/space-domains/seite.conf.vorlage (Deckblatt 1545, Schritt M).
 #
-# Die EINE Vorlage für eine mitgebrachte Haus-Adresse: sie zeigt das Haus
-# DIREKT, ohne Weiterleitung (Aras, 1545: „keine Weiterleitung, gar nicht").
+# Die EINE Vorlage für eine mitgebrachte Haus-Adresse, und sie enthält GENAU
+# EINEN server-Block: sie zeigt das Haus direkt, ohne Weiterleitung (Aras, 1545:
+# „keine Weiterleitung, gar nicht").
 #
-# Geschrieben wird sie erst, wenn das Zertifikat da ist — eine Vorstufe nur für
-# die ACME-Prüfung braucht es nicht, das erledigt der Port-80-Block, den es
-# ohnehin gibt (am App-Server gemessen, Begründung in space-domains.sh).
-# Der Port-80-Block unten steht trotzdem hier: die ERNEUERUNG soll an einem
-# eigenen Namen hängen und nicht daran, welcher Block gerade Default-Server ist.
+# KEIN PORT-80-BLOCK — Layshas Entscheidung (1545ah). Der Port-80-Block, den es
+# ohnehin gibt, erledigt für fremde Adressen bereits beides: die ACME-Prüfung
+# und die Weiterleitung auf https. Am App-Server gemessen (02.09.2026), mit zwei
+# Gegenproben: unbekannter Host + ACME-Pfad + vorhandene Datei -> 200 samt
+# Inhalt; derselbe Host auf einem anderen Pfad -> 301 nach `https://<Host>/`;
+# ACME-Pfad ohne Datei -> 404 statt 301. Ein eigener Block je Adresse wäre also
+# eine zweite Fassung derselben zwei Zeilen.
+#
+# WAS DAS KOSTET, und wie es aufgefangen ist: die Ausstellung UND die Erneuerung
+# hängen damit daran, dass unser Block der Default-Server auf Port 80 bleibt.
+# `conf.d` wird VOR `sites-enabled` eingelesen — eine dort später abgelegte
+# Datei mit `listen 80` würde beides still kippen, sichtbar erst 90 Tage später
+# an einem abgelaufenen Zertifikat. Ein Satz in der Doku wäre dagegen eine Bitte
+# und kein Schutz (S12); darum MISST der Abgleich die Erreichbarkeit bei jedem
+# Lauf selbst und meldet, wenn sie weg ist (`acme_erreichbar` in
+# space-domains.sh). Aus 90 Tagen still wird damit eine Viertelstunde laut.
 #
 # EIGENES ZERTIFIKAT, und das ist keine Ordnungsliebe: unser Haupt-Zertifikat
 # trägt 12 Namen in einer Liste, und die liest jeder Besucher jeder unserer
 # Seiten mit. Eine fremde Adresse dort anzuhängen — der naheliegende Weg, weil
 # die Einrichtung schon steht — zeigte damit jedem die vollständige Liste aller
 # Häuser mit eigener Adresse. Darum je Adresse ein eigenes ([[6.111]]).
-server {
-    listen 80;
-    listen [::]:80;
-    server_name __DOMAIN__;
-
-    access_log off;
-
-    # Die Erneuerung läuft über denselben Webroot und muss unverschlüsselt
-    # erreichbar bleiben — vor der Weiterleitung, sonst erneuert sich nichts.
-    location /.well-known/acme-challenge/ {
-        root /var/www/html;
-        default_type text/plain;
-    }
-
-    location / {
-        return 301 https://$host$request_uri;
-    }
-}
-
 server {
     listen 443 ssl;
     listen [::]:443 ssl;

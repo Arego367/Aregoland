@@ -56,6 +56,8 @@ const CERTBOT_LOG = join(sand, 'certbot-aufrufe.log');
 const CERTBOT_SCHALTER = join(sand, 'certbot-scheitert');
 const RELOAD_LOG = join(sand, 'reload.log');
 const STATE_DIR = join(sand, 'state');
+const WEBROOT = join(sand, 'webroot');
+mkdirSync(join(WEBROOT, '.well-known', 'acme-challenge'), { recursive: true });
 
 // Attrappe nginx: schreibt mit, dass sie gerufen wurde, und lehnt ab, sobald
 // der Schalter liegt. Ohne das Mitschreiben wäre jeder grüne Punkt unten
@@ -93,12 +95,15 @@ let ziele = [];
 let antwortModus = 'normal';   // 'normal' | 'kaputt' | 'fremd' | 'kaputt-mit-kopf'
 const gemeldet = [];
 const unbekannt = new Set();   // Adressen, die der Server nicht mehr kennt
+let acmeKaputt = false;        // simuliert: unser Port-80-Block ist nicht mehr Default-Server
+let acmeHostGesehen = null;
 let letzterAuthKopf = null;
 
 const srv = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  letzterAuthKopf = req.headers.authorization || null;
-  if (req.headers.authorization !== `Bearer ${TOKEN}`) {
+  if (url.pathname.startsWith('/.well-known/')) { /* kein Token: das geht an nginx, nicht an die API */ }
+  else letzterAuthKopf = req.headers.authorization || null;
+  if (!url.pathname.startsWith('/.well-known/') && req.headers.authorization !== `Bearer ${TOKEN}`) {
     res.writeHead(403, { 'Content-Type': 'application/json' }); res.end('{"error":"forbidden"}'); return;
   }
   if (req.method === 'GET' && url.pathname === '/admin/space-domains') {
@@ -119,6 +124,18 @@ const srv = createServer((req, res) => {
     const zeilen = ziele.map((z) => `${z.domain}\t${z.slug}\t${z.live}`);
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end(`# space-domains v1\n${zeilen.join('\n')}${zeilen.length ? '\n' : ''}`);
+    return;
+  }
+  if (url.pathname.startsWith('/.well-known/acme-challenge/')) {
+    // Der Selbsttest des Abgleichs. Beantwortet wird aus der ECHTEN Probe-Datei
+    // im Webroot — sonst prüfte der Punkt nur, ob irgendein Server 200 sagt.
+    if (acmeKaputt) { res.writeHead(404); res.end(); return; }
+    const name = url.pathname.split('/').pop();
+    const datei = join(WEBROOT, '.well-known', 'acme-challenge', name);
+    if (!existsSync(datei)) { res.writeHead(404); res.end(); return; }
+    acmeHostGesehen = req.headers.host || null;
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end(readFileSync(datei, 'utf-8'));
     return;
   }
   if (req.method === 'POST' && url.pathname === '/admin/space-domain-live') {
@@ -158,7 +175,8 @@ function lauf(befehl = 'abgleichen', extra = {}) {
         AREGOLAND_SD_CERTBOT: join(BIN, 'certbot'),
         AREGOLAND_SD_LIVE_DIR: LIVE_DIR,
         AREGOLAND_SD_STATE: STATE_DIR,
-        AREGOLAND_SD_WEBROOT: join(sand, 'webroot'),
+        AREGOLAND_SD_WEBROOT: WEBROOT,
+        AREGOLAND_SD_SELBSTTEST: API,
         AREGOLAND_SD_RELOAD: `echo reload >> ${RELOAD_LOG}`,
         ...extra,
       },
@@ -208,8 +226,12 @@ console.log('\n── 2. Der Block fängt NUR seinen eigenen Namen ────�
 const ohneKommentar = (t) => t.replace(/^\s*#.*$/gm, '');
 const block = ohneKommentar(lies('meinverein.de'));
 const namen = [...block.matchAll(/^\s*server_name\s+([^;]+);/gm)].map((m) => m[1].trim());
-check(namen.length === 2 && namen.every((n) => n === 'meinverein.de'),
-  `2a jeder server_name ist genau die Adresse (${namen.join(' | ')})`);
+// Seit 1545ah GENAU EIN server-Block, nur 443. Port 80 erledigt der Block, den
+// es ohnehin gibt — gemessen, siehe Punkt 9.
+check(namen.length === 1 && namen[0] === 'meinverein.de',
+  `2a genau ein server_name, und er ist die Adresse (${namen.join(' | ')})`);
+check((block.match(/^\s*server\s*\{/gm) || []).length === 1 && !/listen\s+80/.test(block),
+  '2a2 und genau ein server-Block, ohne Port 80');
 check(!/default_server/.test(block), '2b kein default_server — er würde jeden unbekannten Namen einfangen');
 // Gegenprobe zu 2b: eine Prüfung, die nie anschlägt, misst nichts. Dieselbe
 // Kette gegen einen Block, der es WIRKLICH enthält, muss ihn finden.
@@ -354,7 +376,7 @@ check(ersterServer >= 0 && ersterServer < konf.indexOf(includeZeile),
   '7c der ERSTE server-Block der Datei ist unserer, nicht ein erzeugter');
 const vorlageNamen = [...ohneKommentar(readFileSync(join(VORLAGEN, 'seite.conf.vorlage'), 'utf-8'))
   .matchAll(/^\s*server_name\s+([^;]+);/gm)].map((m) => m[1].trim());
-check(vorlageNamen.length === 2 && vorlageNamen.every((n) => n === '__DOMAIN__'),
+check(vorlageNamen.length === 1 && vorlageNamen[0] === '__DOMAIN__',
   `7d die Vorlage trägt als server_name nur den Platzhalter (${vorlageNamen.join(' | ')})`);
 
 console.log('\n── 8. Der Zugang wird wirklich verlangt ───────────────────────');
@@ -364,6 +386,50 @@ check(r.status !== 0, `8a mit falschem Token ändert der Abgleich nichts (status
 check(letzterAuthKopf === 'Bearer falsches-token',
   '8b Gegenprobe: das Token ging wirklich mit — geprüft hat der Server, nicht das Skript');
 check(confs().includes('meinverein.de.conf'), '8c und der Bestand steht unverändert');
+
+console.log('\n── 9. Der Selbsttest an der ACME-Erreichbarkeit (S12) ─────────');
+// Der erzeugte Block trägt seit 1545ah kein Port 80 mehr — Ausstellung UND
+// Erneuerung hängen damit daran, dass unser Port-80-Block der Default-Server
+// bleibt. Eine dort später eingeschobene conf.d-Datei kippte beides, sichtbar
+// erst 90 Tage später an einem abgelaufenen Zertifikat. Ein Satz in der Doku
+// wäre eine Bitte und kein Schutz — also wird es gemessen.
+acmeHostGesehen = null;
+ziele = [{ domain: 'meinverein.de', slug: 'al-h-1002x', live: true },
+         { domain: 'neuerverein.de', slug: 'al-h-1005a', live: false }];
+r = await lauf();
+check(acmeHostGesehen === 'acme-probe.invalid',
+  `9a der Selbsttest fragt unter einem FREMDEN Namen (${acmeHostGesehen}) — der Weg einer Kundenadresse`);
+check(existsSync(join(CONF_DIR, 'neuerverein.de.conf')), '9b bei erreichbarer Prüfung läuft alles normal');
+check(readdirSync(join(WEBROOT, '.well-known', 'acme-challenge')).length === 0,
+  '9c und die Probe-Datei ist wieder weg');
+
+// Jetzt kaputt: unser Block ist nicht mehr Default-Server.
+acmeKaputt = true;
+// Eine WIRKLICH neue Adresse. `dritterverein.de` hat aus Punkt 6 noch ein
+// Zertifikat (dort wurde nur der Block zurückgedreht) — mit Zertifikat ist die
+// ACME-Erreichbarkeit richtigerweise egal, und der Punkt hätte nichts gemessen.
+ziele.push({ domain: 'vierterverein.de', slug: 'al-h-1006b', live: false });
+check(!existsSync(join(LIVE_DIR, 'vierterverein.de')),
+  '9d0 Vorbedingung: diese Adresse hat wirklich noch kein Zertifikat');
+const certVor9 = zeilen(CERTBOT_LOG);
+r = await lauf();
+check(zeilen(CERTBOT_LOG) === certVor9,
+  '9d ist die Prüfung nicht erreichbar, wird gar nicht erst bei der Zertifikats-Stelle angeklopft');
+check(!existsSync(join(CONF_DIR, 'vierterverein.de.conf')),
+  '9e und die neue Adresse bekommt keinen Block');
+check(/ACME-Prüfung erreicht uns für fremde Namen NICHT/.test(r.stderr),
+  '9f gemeldet wird es laut — aus 90 Tagen still wird eine Viertelstunde laut');
+check(existsSync(join(CONF_DIR, 'meinverein.de.conf')) && existsSync(join(LIVE_DIR, 'meinverein.de')),
+  '9g bestehende Adressen bleiben unangetastet — abräumen wäre hier die falsche Reaktion');
+// Kein Warte-Merker: der Fehler liegt bei UNS, also soll der nächste Lauf sofort
+// wieder greifen und nicht erst in sechs Stunden.
+check(!existsSync(join(STATE_DIR, 'fehlversuch-vierterverein.de')),
+  '9h und kein Warte-Merker — repariert heißt sofort wieder, nicht in sechs Stunden');
+
+acmeKaputt = false;
+r = await lauf();
+check(existsSync(join(CONF_DIR, 'vierterverein.de.conf')),
+  '9i Gegenprobe: ist die Prüfung wieder da, geht es sofort weiter (9d misst also sie)');
 
 srv.close();
 rmSync(sand, { recursive: true, force: true });

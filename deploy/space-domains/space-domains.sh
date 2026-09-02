@@ -20,13 +20,17 @@
 # Besucher aus wie „diese Seite gibt es nicht". Dieses Skript entscheidet
 # nichts — es setzt um und berichtet zurück (`POST /admin/space-domain-live`).
 #
-# ERST DAS ZERTIFIKAT, DANN DER BLOCK — und kein Vorab-Block dazwischen. Die
-# ACME-Prüfung braucht die Adresse auf Port 80, aber dafür genügt der
-# Port-80-Block, den es ohnehin gibt: er ist der einzige auf diesem Port und
-# beantwortet damit auch unbekannte Namen. Am App-Server nachgemessen
-# (02.09.2026), mit Gegenproben — siehe die Stelle im Code. Eine zweite Vorlage
-# samt zusätzlichem Reload je Adresse wäre Aufwand für einen Zustand, der
-# höchstens einen Takt lang sichtbar ist.
+# ERST DAS ZERTIFIKAT, DANN DER BLOCK — und der Block trägt NUR Port 443
+# (Layshas Entscheidung, 1545ah). Port 80 erledigt für fremde Adressen bereits
+# der Block, den es ohnehin gibt: er ist der einzige auf diesem Port, beantwortet
+# damit auch unbekannte Namen, und er trägt sowohl die ACME-Prüfung als auch die
+# Weiterleitung auf https. Am App-Server nachgemessen (02.09.2026) mit zwei
+# Gegenproben — siehe `acme_erreichbar`.
+#
+# Was das kostet: Ausstellung und Erneuerung hängen damit daran, dass unser
+# Block der Default-Server bleibt. Darum misst `acme_erreichbar` das bei JEDEM
+# Lauf und meldet laut, wenn es weg ist — aus 90 Tagen still wird eine
+# Viertelstunde laut (S12: ein Satz in der Doku wäre eine Bitte, kein Schutz).
 #
 # DIE FALLE, DIE HIER WIRKLICH ZÄHLT: eine kaputte erzeugte Datei nimmt JEDE
 # Seite auf der Maschine mit, auch Aras' eigene. Darum `nginx -t` vor jedem
@@ -58,6 +62,11 @@ CERT_MAIL="${AREGOLAND_SD_MAIL:-admin@aregoland.de}"
 STATE_DIR="${AREGOLAND_SD_STATE:-/var/lib/aregoland/space-domains}"
 # Nach einem gescheiterten Zertifikats-Versuch so lange nicht erneut anklopfen.
 WARTE_NACH_FEHLVERSUCH="${AREGOLAND_SD_WARTE:-21600}"   # 6 Stunden
+# Wohin der Selbsttest fragt, und unter welchem Namen. `.invalid` ist reserviert
+# und kann nie eine echte Kundenadresse sein — genau darum taugt er als Probe
+# für den Weg, den eine FREMDE Adresse nimmt.
+SELBSTTEST_BASIS="${AREGOLAND_SD_SELBSTTEST:-http://127.0.0.1}"
+SELBSTTEST_HOST="${AREGOLAND_SD_SELBSTTEST_HOST:-acme-probe.invalid}"
 
 log() { printf '[eigene-adresse] %s\n' "$*"; }
 fehler() { printf '[eigene-adresse] FEHLER: %s\n' "$*" >&2; }
@@ -145,6 +154,33 @@ fehlversuch_frisch() {
   dann="$(cat "$d" 2>/dev/null)"; jetzt="$(date +%s)"
   case "$dann" in ''|*[!0-9]*) return 1 ;; esac
   [ $((jetzt - dann)) -lt "$WARTE_NACH_FEHLVERSUCH" ]
+}
+
+# ── Kommt die ACME-Prüfung für eine FREMDE Adresse überhaupt an? ────────────
+#
+# Seit 1545ah trägt der erzeugte Block nur noch Port 443 (Layshas Entscheidung).
+# Ausstellung UND Erneuerung hängen damit daran, dass unser Port-80-Block der
+# Default-Server bleibt. `conf.d` wird VOR `sites-enabled` eingelesen — eine
+# dort später abgelegte Datei mit `listen 80` kippt beides, und sichtbar würde
+# das erst 90 Tage später an einem abgelaufenen Zertifikat.
+#
+# Ein Satz in der Doku wäre dagegen eine Bitte und kein Schutz (S12). Also wird
+# es gemessen: eine Probe-Datei in den Webroot, einmal mit einem FREMDEN
+# Host-Namen abgeholt, Datei wieder weg. Aus 90 Tagen still wird eine
+# Viertelstunde laut.
+acme_erreichbar() {
+  local probe pfad http
+  probe="probe-$$-$(date +%s)"
+  pfad="$WEBROOT/.well-known/acme-challenge/$probe"
+  mkdir -p "$(dirname "$pfad")" 2>/dev/null || { fehler "Webroot $WEBROOT nicht beschreibbar"; return 1; }
+  printf '%s' "$probe" > "$pfad" 2>/dev/null || { fehler "Probe-Datei ließ sich nicht anlegen"; return 1; }
+  http="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+    -H "Host: $SELBSTTEST_HOST" \
+    "$SELBSTTEST_BASIS/.well-known/acme-challenge/$probe" 2>/dev/null)"
+  # Immer wieder weg — auch wenn curl scheitert. Eine liegengebliebene Probe
+  # wäre harmlos, aber sie sammelt sich.
+  rm -f "$pfad"
+  [ "$http" = "200" ]
 }
 
 nginx_prueft() { "$NGINX" -t >/dev/null 2>&1; }
@@ -237,6 +273,18 @@ abgleichen() {
   done
 
   # ── Und hin, was auf die Liste gehört ─────────────────────────────────────
+  # Einmal je Lauf gemessen, nicht je Adresse: die Frage ist für alle dieselbe.
+  local acme_ok=1
+  if [ -n "${gewollt[*]:-}" ]; then
+    if acme_erreichbar; then
+      acme_ok=0
+    else
+      # Laut, und zwar sofort. Bestehende Adressen bleiben stehen — ihre
+      # Zertifikate laufen erst in bis zu 90 Tagen ab, und ein Abräumen wäre
+      # hier genau die falsche Reaktion (P16).
+      fehler "die ACME-Prüfung erreicht uns für fremde Namen NICHT mehr — es wird kein Zertifikat geholt oder erneuert. Steht in /etc/nginx/conf.d/ eine Datei mit 'listen 80'? Sie wird vor sites-enabled gelesen und ist dann Default-Server."
+    fi
+  fi
   local neue_zertifikate=0
   while IFS=$'\t' read -r domain slug live; do
     [ -n "$domain" ] || continue
@@ -256,6 +304,14 @@ abgleichen() {
       # Ohne diese Messung stünde hier eine zweite Vorlage und ein zusätzlicher
       # Reload je Adresse — für einen Zustand, der höchstens einen Takt lang
       # sichtbar ist.
+      if [ "$acme_ok" -ne 0 ]; then
+        # Nicht bei der Zertifikats-Stelle anklopfen, wenn der Fehler bei UNS
+        # liegt: das verbrennt nur Fehlversuche an ihrem Limit. Und kein
+        # Warte-Merker — sobald es reparariert ist, soll der nächste Lauf sofort
+        # wieder greifen, nicht erst in sechs Stunden.
+        log "$domain: übersprungen, die ACME-Prüfung kommt gerade nicht an"
+        continue
+      fi
       if fehlversuch_frisch "$domain"; then
         log "$domain: letzter Versuch ist noch keine $((WARTE_NACH_FEHLVERSUCH / 3600)) h her — übersprungen"
         continue
