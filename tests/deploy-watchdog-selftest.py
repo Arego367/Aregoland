@@ -582,8 +582,11 @@ pruefe("blinder Container → kein Schreib-Ruf",
 
 # Ein Kommentar, der nicht angekommen ist, darf nicht als geschrieben gelten:
 # sonst stuende „Entwarnung geschrieben" im Lauf-Protokoll, waehrend am Ticket
-# nichts steht — und wer spaeter sucht, warum der zweite Stern oben blieb,
-# faengt an der einzigen Stelle an, die ihn belogen hat.
+# nichts steht. Seit 1558h wiegt das schwerer als vorher: der Kommentar ist der
+# EINZIGE Ort, an dem ueberhaupt noch steht, dass der Stillstand vorbei ist
+# (die Stufe bewegt sich nicht mehr). Fehlt er, erfaehrt es niemand — und wer
+# spaeter nachsieht, warum nie etwas kam, faengt an der einzigen Stelle an, die
+# ihn belogen hat.
 ok, gerufen = entwarnung_lauf((200, "[]"), post_antwort=(500, None))
 pruefe("abgelehnter POST gilt NICHT als geschrieben", ok is False)
 

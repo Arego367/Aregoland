@@ -213,10 +213,17 @@ jobs:
       # GENAU EINE Ausnahme, seit 1546: die Entwarnung. Ist der Rueckstand weg
       # und beide Haelften sind gemessen, haengt der Waechter EINMALIG einen
       # Kommentar mit dem Marker `<!-- deploy-wieder-ausgeliefert -->` an das
-      # offene Ticket — daran nimmt AL den zweiten Stern zurueck. Die Flut von
-      # oben entsteht dabei nicht: der Waechter sieht vorher nach, ob der
-      # Marker schon drinsteht, und AL spiegelt ihn NICHT als Schritt, sondern
-      # verbucht ihn als Maschinen-Zeichen (server/deployStufe.ts).
+      # offene Ticket.
+      #
+      # Bis 1558h nahm AL daran den zweiten Stern zurueck. DAS TUT SIE NICHT
+      # MEHR: jede Deploy-Meldung behaelt ihre zwei Sterne, bis ihr Deckblatt zu
+      # ist (server/deployStufe.ts im kz-Repo). Der Kommentar ist seither reine
+      # AUSKUNFT an den Menschen, der das offene Ticket liest — und der einzige
+      # Ort, an dem ueberhaupt noch steht, dass der Stillstand vorbei ist; ein
+      # Deckblatt kann tagelang offen liegen, waehrend die Sache laengst wieder
+      # laeuft. Die Flut von oben entsteht dabei nicht: der Waechter sieht
+      # vorher nach, ob der Marker schon drinsteht, und AL verschluckt ihn
+      # wortlos, statt ihn als Schritt zu spiegeln.
       - name: Vergleichen und melden
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
