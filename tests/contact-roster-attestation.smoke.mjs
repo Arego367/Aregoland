@@ -18,12 +18,17 @@
 //      erreichte ein Fingerabdruck-Konto seinen Beweis nach dem Einrichtungs-
 //      Moment nie, und niemand saehe es.
 //   6. Ein NEUERER Stand ohne Beglaubigung raeumt den alten Beweis ab.
+//   7. (1500n) Eine DURCHGEFALLENE Beglaubigung kostet nur ihr eigenes Geraet
+//      den Beweis, nicht die ganze Liste — der ANKER bleibt die Ausnahme.
+//   8. (1500p) Verwalter↔Kind in genau diesem Zustand, beide Lagen.
 //
-// WIE VERLAESSLICH — gemessen, nicht geschaetzt (1500a):
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt (1500a/1500n):
 //   heiler Baum        12 von 12 Laeufen gruen (0 Fehlalarme)
 //   Anker weg (Beweis)         3 rot   ← die tragende Zeile
 //   Anker weg (Konto-Bindung)  1 rot   ← Stand vor 1500
-//   Glied 4 weg                2 rot   (1414bn, eingekopiertes Fremd-Geraet)
+//   Glied 4 ganz weg           4 rot   (1414bn, eingekopiertes Fremd-Geraet)
+//   Glied 4 zurueck auf `return []`  4 rot  (Stand vor 1500n, davon 1 auf R2)
+//   Anker-Ausnahme weg         2 rot
 //   beglaubigte Listen aus dem Beweis-Modus  1 rot
 //   693 zurueck in den Beweis-Modus          1 rot
 //
@@ -193,8 +198,10 @@ ok(benMsg.devices.length === 2, "Vorbedingung: Bens Liste fuehrt Annas Geraet mi
 
 await asReceiver([ben1.deviceId]);
 ok(await handleIncomingDeviceRoster(ben1.deviceId, benMsg), "Bens Liste → angenommen (Unterschrift ist echt)");
-ok(attestedOf(ben1.deviceId).length === 0,
-   "eingekopiertes Fremd-Geraet → KEIN Beweis (Glied 4 faellt, 1414bn)");
+ok(!attestedOf(ben1.deviceId).includes(anna2.deviceId),
+   "eingekopiertes Fremd-Geraet → KEIN Beweis fuer dieses Geraet (Glied 4 faellt, 1414bn)");
+ok(attestedOf(ben1.deviceId).includes(ben1.deviceId),
+   "… und Bens EIGENES Geraet bleibt bewiesen — der Fremd-Eintrag kostet ihn nicht seinen Beweis (1500n)");
 {
   const proven = buildPersonIndex({ provenOnly: true });
   ok(proven.personIdOf(ben1.deviceId) !== proven.personIdOf(anna2.deviceId),
@@ -285,6 +292,136 @@ store.set("aregoland_contacts", JSON.stringify([
   ok(full.personIdOf(mallory1.deviceId) === full.personIdOf(anna1.deviceId),
      "voller Index unveraendert: 693 vereinigt dort weiterhin (Anzeige)");
 }
+
+// ── 11. Eine STEHENGEBLIEBENE Beglaubigung kostet nur ihr Geraet (1500n) ─────
+// Befund des Testers, 1500n: ein Geschwister, dessen Beglaubigung ueber einen
+// ALTEN Konto-Schluessel laeuft, faellt in Glied 4 durch — und nahm bis hierher
+// den Beweis der GANZEN Liste mit, auch den des Erstgeraets, das seine eigene
+// Beglaubigung sauber dabei hat.
+//
+// Der Zustand entsteht ueber den normalen Weg: laufen zwei Konto-Schluessel
+// zusammen (`mergeAccountKey`, aeltester gewinnt), ist die Beglaubigung des
+// unterlegenen Geraets alt-gebunden. `getAccountKeyCertSig()` liefert dann null,
+// sein neuer Eintrag geht ohne Beglaubigung raus — aber `mergeDevice` laesst die
+// ALTE im Speicher stehen (1221k, dort mit Absicht). Ein Fingerabdruck-Konto
+// kann ohne Nutzer-Geste nicht neu beglaubigen, und Verwalter wie Kind sind
+// beide Fingerabdruck-Konten: der Ausfall sitzt auf R2-Flaeche und dauert dort
+// am laengsten.
+//
+// Drei Verfassungen, gemessen — nur die Beglaubigung ist verschieden:
+store.clear();
+const conv = await buildPerson(2, [STAMP]);
+const [c1, c2] = conv.devices;
+const altAcct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+
+/** Beglaubigung EINES Geraets ueber EINEN bestimmten Konto-Schluessel. */
+async function certOver(dev, acct) {
+  store.set("aregoland_identity", JSON.stringify({ deviceId: dev.deviceId, publicKeyJwk: dev.publicKeyJwk, privateKeyJwk: dev.privateKeyJwk, keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.delete("aregoland_account_key_cert");
+  return ensureAccountKeyCert({ allowTouch: false });
+}
+const staleCert = await certOver(c2, altAcct);   // ueber den ALTEN Schluessel
+
+/** Die Liste von c1 aus bauen, mit frei gewaehlter Beglaubigung fuer c2. */
+async function convMessage(certForC2) {
+  store.set("aregoland_identity", JSON.stringify({ deviceId: c1.deviceId, publicKeyJwk: c1.publicKeyJwk, privateKeyJwk: c1.privateKeyJwk, keyType: "jwk", isMainDevice: true, createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: conv.acct.publicKeyJwk, privateKeyJwk: conv.acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_account_key_cert", JSON.stringify({ pub: JSON.stringify({ kty: conv.acct.publicKeyJwk.kty, crv: conv.acct.publicKeyJwk.crv, x: conv.acct.publicKeyJwk.x, y: conv.acct.publicKeyJwk.y }), sig: conv.certs[c1.deviceId] }));
+  store.set("aregoland_account_devices", JSON.stringify({
+    [c1.deviceId]: { deviceId: c1.deviceId, publicKeyJwk: c1.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: conv.certs[c1.deviceId] },
+    [c2.deviceId]: { deviceId: c2.deviceId, publicKeyJwk: c2.publicKeyJwk, isMain: false, updatedAt: STAMP, ...(certForC2 ? { accountKeyCert: certForC2 } : {}) },
+  }));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+  return buildMyDeviceRosterMessage();
+}
+
+const msgGut    = await convMessage(conv.certs[c2.deviceId]); // a) beide ueber denselben
+const msgOhne   = await convMessage(null);                    // b) c2 ganz ohne
+const msgVeralt = await convMessage(staleCert);               // c) c2 ueber den ALTEN
+
+for (const [name, msg, erwartet] of [
+  ["a) beide Beglaubigungen ueber denselben Schluessel", msgGut,    [c1.deviceId, c2.deviceId]],
+  ["b) Zweitgeraet ganz OHNE Beglaubigung",              msgOhne,   [c1.deviceId]],
+  ["c) Zweitgeraet mit VERALTETER Beglaubigung",         msgVeralt, [c1.deviceId]],
+]) {
+  await asReceiver([c1.deviceId]);
+  ok(await handleIncomingDeviceRoster(c1.deviceId, msg), `${name} → Liste angenommen`);
+  ok(same(attestedOf(c1.deviceId), erwartet), `${name} → beglaubigt: ${erwartet.length} Geraet(e)`);
+  const proven = buildPersonIndex({ provenOnly: true });
+  const traegt = proven.personIdOf(c2.deviceId) === proven.personIdOf(c1.deviceId);
+  ok(traegt === erwartet.includes(c2.deviceId), `${name} → Zweitgeraet traegt: ${erwartet.includes(c2.deviceId) ? "ja" : "nein"}`);
+  // DAS ist der Befund: in (c) verlor bis 1500n auch das ERSTGERAET seinen
+  // Beweis, obwohl seine eigene Beglaubigung sauber dabei ist.
+  ok(attestedOf(c1.deviceId).includes(c1.deviceId),
+     `${name} → das Erstgeraet behaelt seinen Beweis`);
+}
+
+// Der Anker ist die Ausnahme und muss es bleiben: faellt SEINE Beglaubigung
+// durch, ist die ganze Liste eine Behauptung. Wer ausliefert, muss sich
+// ausweisen — sonst waere der Weiterreich-Weg wieder offen.
+const msgAnkerKaputt = await (async () => {
+  const m = await convMessage(conv.certs[c2.deviceId]);
+  const fremd = await certOver(c1, altAcct);
+  return { ...m, devices: m.devices.map((d) => (d.deviceId === c1.deviceId ? { ...d, accountKeyCert: fremd } : d)) };
+})();
+await asReceiver([c1.deviceId]);
+ok(await handleIncomingDeviceRoster(c1.deviceId, msgAnkerKaputt), "Anker mit falscher Beglaubigung → Liste angenommen");
+ok(attestedOf(c1.deviceId).length === 0,
+   "Anker mit falscher Beglaubigung → GANZE Liste bleibt Behauptung (der Ausliefernde muss sich ausweisen)");
+
+// ── 12. Verwalter↔Kind in genau diesem Zustand (R2, aus 1500p) ──────────────
+// Der CEO hat in 1500p auf etwas hingewiesen, das noch niemand gefahren hatte:
+// 834o verwirft eine Verwalter-Liste ohne gueltige Kette weiter (unangetastet),
+// und der Verwalter-Bypass haengt seit 1500b am BEWEIS. Beides zusammen im
+// Konvergenz-Zustand aus 1500n — hier gemessen statt vermutet.
+//
+// Zwei Lagen, und sie fallen verschieden aus:
+const { isSenderMyGuardian } = await import("../src/app/lib/share-consent.ts");
+
+/** Kind-Welt mit verankertem Verwalter (der Anker ist Bedingung des Bypasses). */
+async function asChildOf(guardianId) {
+  const me = await asReceiver([], { guardians: [guardianId] });
+  store.set("aregoland_guardian_anchors", JSON.stringify([{ id: guardianId }]));
+  return me;
+}
+
+// LAGE 1 — das ZWEITGERAET des Verwalters traegt die veraltete Beglaubigung.
+// Die Kette von 834o haengt am Absender (c1), nicht am Geschwister: die Liste
+// kommt an. Ohne den Umbau aus 1500n haette das ganze Konto seinen Beweis
+// verloren und der Verwalter waere von KEINEM Geraet mehr durchgekommen.
+await asChildOf(c1.deviceId);
+ok(await handleIncomingDeviceRoster(c1.deviceId, msgVeralt),
+   "Verwalter-Linie, veraltete Beglaubigung am Zweitgeraet → Liste kommt an (834o traegt)");
+ok(same(attestedOf(c1.deviceId), [c1.deviceId]),
+   "… und das Erstgeraet des Verwalters behaelt seinen Beweis");
+ok(isSenderMyGuardian(c1.deviceId, c1.deviceId) === true,
+   "… der ehrliche Verwalter kommt von seinem Erstgeraet durch (R2)");
+ok(isSenderMyGuardian(c1.deviceId, c2.deviceId) === false,
+   "… von dem Geraet mit der veralteten Beglaubigung nicht — das ist unvermeidbar, seine Beglaubigung geht nicht auf");
+
+// Gegenprobe auf derselben Ebene: mit GUELTIGER Beglaubigung traegt genau
+// dasselbe Zweitgeraet. Ohne sie hiesse das „false" oben womoeglich nur, dass
+// der Aufbau gar nicht steht (1375).
+await asChildOf(c1.deviceId);
+ok(await handleIncomingDeviceRoster(c1.deviceId, msgGut), "Gegenprobe: dieselbe Liste mit gueltiger Beglaubigung → angenommen");
+ok(isSenderMyGuardian(c1.deviceId, c2.deviceId) === true,
+   "Gegenprobe: dann traegt das Zweitgeraet des Verwalters sehr wohl (R2)");
+
+// LAGE 2 — das ERSTGERAET (der verankerte Verwalter selbst) hat keine gueltige
+// nachrichten-weite Beglaubigung. Dann verwirft 834o die ganze Aktualisierung,
+// wie seit 834o vorgesehen. Wichtig: ein SCHON GESPEICHERTER Stand bleibt
+// stehen — der Bypass bricht dadurch nicht weg, er friert nur ein.
+await asChildOf(c1.deviceId);
+ok(await handleIncomingDeviceRoster(c1.deviceId, msgGut), "Aufbau: gueltiger Stand liegt beim Kind");
+const ohneKette = { ...msgGut, accountKeyCert: undefined };
+ok(!(await handleIncomingDeviceRoster(c1.deviceId, ohneKette)),
+   "Verwalter ohne gueltige Kette → Aktualisierung verworfen (834o, unveraendert)");
+ok(same(attestedOf(c1.deviceId), [c1.deviceId, c2.deviceId]),
+   "… der zuvor gespeicherte Stand bleibt stehen (kein Wegbrechen, S15)");
+ok(isSenderMyGuardian(c1.deviceId, c2.deviceId) === true,
+   "… und der Verwalter kommt von beiden Geraeten weiter durch");
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

@@ -460,16 +460,43 @@ async function verifyRosterAttestation(
     payload: canonicalRosterAttestation(contactDeviceId, attestable, msg.updatedAt),
     accountSignature: msg.rosterAttestation,
   }))) return [];
+  // Glied 4 je Gerät. Wer durchfällt, verliert SEINEN Beweis — nicht den der
+  // anderen (1500n). Vorher stand hier ein `return []`, und damit kostete ein
+  // einziger nicht aufgehender Eintrag die ganze Liste ihren Beweis.
+  //
+  // WARUM DAS DEN ANGRIFF NICHT ÖFFNET (gemessen, nicht abgeleitet): 1414bn ist
+  // das Einkopieren eines FREMDEN Geräts. Dessen Beglaubigung läuft über ein
+  // fremdes Konto und fällt hier durch — es kommt also gar nicht erst in die
+  // Menge hinein. Der Angreifer gewinnt durch das Weiterlaufen nichts, was er
+  // vorher nicht hatte; er behält nur den Beweis für seine EIGENEN Geräte, und
+  // der war nie strittig.
+  //
+  // WARUM ES NÖTIG IST: Ein Geschwister mit einer STEHENGEBLIEBENEN
+  // Beglaubigung über einen alten Konto-Schlüssel fällt hier ebenfalls durch —
+  // und dieser Zustand entsteht im Alltag, ohne dass jemand etwas falsch macht.
+  // Laufen zwei Konto-Schlüssel zusammen (`mergeAccountKey`, ältester gewinnt),
+  // ist die Beglaubigung des unterlegenen Geräts alt-gebunden; sein neuer
+  // Eintrag geht ohne Beglaubigung hinaus, aber `mergeDevice` lässt die alte im
+  // Speicher stehen (1221k, dort mit Absicht). Ein Fingerabdruck-Konto kann ohne
+  // Nutzer-Geste nicht neu beglaubigen — und Verwalter wie Kind sind beide
+  // Fingerabdruck-Konten. Mit dem alten `return []` verlor dort das ganze Konto
+  // seinen Beweis, bis jemand einen Finger auflegt: ein abgeschnittener
+  // EHRLICHER Weg auf **R2**-Fläche (Befund des Testers, 1500n).
+  //
+  // Der ANKER bleibt die Ausnahme — fällt SEINE Beglaubigung durch, ist oben
+  // schon `return []` passiert. Wer ausliefert, muss sich ausweisen, sonst wäre
+  // der Weiterreich-Weg wieder offen.
+  const proven: string[] = [contactDeviceId];
   for (const d of attestable) {
     if (d.deviceId === contactDeviceId) continue; // Anker: in Glied 1+2 schon geprüft
-    if (!(await verifyAccountKeyCertificate({
+    if (await verifyAccountKeyCertificate({
       deviceId: d.deviceId,
       identityPublicKeyJwk: d.publicKeyJwk,
       accountKeyJwk: msg.accountKeyJwk,
       accountKeyCert: d.accountKeyCert,
-    }))) return [];
+    })) proven.push(d.deviceId);
   }
-  return attestable.map((d) => d.deviceId);
+  return proven;
 }
 
 /**
