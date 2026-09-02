@@ -273,11 +273,19 @@ ok(!(await handleIncomingDeviceRoster(mallory1.deviceId, anna.msg)),
    "Verwalter-Linie: weitergereichte Fremd-Liste → abgelehnt (834o haelt)");
 
 // ── 10. Konto-Schluessel aus dem Erst-Koppeln traegt keine Berechtigung ───────
-// Gemessen am Code (1500a): QR/Kurzcode/Link/Anfrage pruefen den GERAETE-
-// Schluessel gegen die Kennung, den KONTO-Schluessel NICHT — er ist ein Feld,
+// Gemessen am Code (1500a): QR/Kurzcode/Link/Anfrage prueften den GERAETE-
+// Schluessel gegen die Kennung, den KONTO-Schluessel NICHT — er war ein Feld,
 // das die Gegenseite frei setzt. Wer Annas Konto-Schluessel in seinen eigenen
-// Code schreibt, wuerde ueber Hebel 693 mit ihr vereinigt. Darum ist 693 im
-// Beweis-Modus draussen. Faellt diese Zeile um, ist er zurueck.
+// Code schrieb, wurde ueber Hebel 693 mit ihr vereinigt. Darum ist 693 im
+// Beweis-Modus draussen. Faellt die erste Zeile um, ist er zurueck.
+//
+// 1559 HAT DIE WURZEL GESCHLOSSEN, und die zweite Zeile sagt seitdem das
+// Gegenteil von vorher: der erschlichene Anker vereinigt auch im VOLLEN Index
+// nicht mehr. Er kommt gar nicht erst hinein — ein Anker zaehlt nur mit seinem
+// Beleg (`accountKeyCert`), und den kann sich der Angreifer nicht besorgen. Das
+// war die Anzeige-Seite aus 1500o („die App fuehrt zwei Menschen als einen").
+// Die Schranke selbst hat 1559 NICHT verschoben: 693 bleibt aus dem
+// Beweis-Modus draussen, das waere eine eigene Entscheidung.
 await asReceiver([anna1.deviceId]);
 store.set("aregoland_contacts", JSON.stringify([
   { deviceId: anna1.deviceId, displayName: "Anna", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: anna.acct.publicKeyJwk },
@@ -289,8 +297,26 @@ store.set("aregoland_contacts", JSON.stringify([
   ok(proven.personIdOf(mallory1.deviceId) !== proven.personIdOf(anna1.deviceId),
      "Beweis-Modus: erschlichener Konto-Schluessel vereinigt NICHT (693 ist hier raus)");
   const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
-  ok(full.personIdOf(mallory1.deviceId) === full.personIdOf(anna1.deviceId),
-     "voller Index unveraendert: 693 vereinigt dort weiterhin (Anzeige)");
+  ok(full.personIdOf(mallory1.deviceId) !== full.personIdOf(anna1.deviceId),
+     "voller Index seit 1559: unbelegter Anker vereinigt auch dort nicht mehr");
+}
+// Und die Gegenprobe dazu — der EHRLICHE Anker traegt weiter. Sonst waere oben
+// nur die halbe Aussage geprueft: „vereinigt nicht" ist auch wahr, wenn 693 tot
+// ist. Der Beleg kommt hier aus der Bindung, die `handleIncomingDeviceRoster`
+// oben selbst vorgenommen hat.
+{
+  await asReceiver([anna1.deviceId, anna2.deviceId]);
+  ok(await handleIncomingDeviceRoster(anna1.deviceId, anna.msg), "Vorbedingung: Annas echte Liste bindet den Anker");
+  const bound = contactsOf().find((c) => c.deviceId === anna1.deviceId);
+  ok(!!bound?.accountKeyJwk && !!bound?.accountKeyCert,
+     "geprueft gebundener Anker traegt seinen Beleg mit (1559)");
+  store.set("aregoland_contacts", JSON.stringify([
+    bound,
+    { ...bound, deviceId: anna2.deviceId, displayName: "Anna PC" },
+  ]));
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
+  ok(full.personIdOf(anna1.deviceId) === full.personIdOf(anna2.deviceId),
+     "Gegenprobe: der BELEGTE Anker vereinigt weiterhin (693 lebt, nur ehrlich)");
 }
 
 // ── 11. Eine STEHENGEBLIEBENE Beglaubigung kostet nur ihr Geraet (1500n) ─────

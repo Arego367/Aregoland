@@ -25,6 +25,7 @@ import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
 import { requestContactApproval } from "@/app/lib/parent-inbox";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
@@ -362,7 +363,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       addedAt: new Date().toISOString(),
       ...(p.al_id ? { alId: p.al_id } : {}),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
+      // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
+      ...(await provenAccountAnchor(p)),
     };
     saveContact(contact);
     // Chat + Pair-Room anlegen — sonst ist der SCANNER unerreichbar: die Start-

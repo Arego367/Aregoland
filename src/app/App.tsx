@@ -168,6 +168,7 @@ import { initChildGuardianAuditSync } from "@/app/lib/child-guardian-audit";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
 import { initAccountDevices } from "@/app/lib/account-devices";
 import { initAccountKeySync } from "@/app/lib/account-key";
+import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { initSpaceMemberDevices } from "@/app/lib/space-member-devices-sync";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
 import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
@@ -1784,7 +1785,10 @@ export default function App() {
       publicKeyJwk: req.publicKeyJwk,
       addedAt: new Date().toISOString(),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      ...(req.accountKeyJwk ? { accountKeyJwk: req.accountKeyJwk } : {}),
+      // 1559: nur den BEWIESENEN. Die Anfrage hat den Anker ungeprüft
+      // aufgehoben; gebunden wird er erst hier, also wird er auch erst hier
+      // gegen die Kennung des Anfragenden nachgerechnet.
+      ...(await provenAccountAnchor(req)),
     });
     updateContactStatus(req.deviceId, 'mutual');
     // 454k: beim Annehmen die geprüfte Signal-Linie aus dem mit der Anfrage

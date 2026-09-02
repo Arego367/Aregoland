@@ -52,6 +52,20 @@ export interface IncomingContactRequest {
    * gebunden (stabiler Identitäts-Anker). Optional.
    */
   accountKeyJwk?: JsonWebKey;
+  /**
+   * 1559: die Beglaubigung zu {@link accountKeyJwk} aus dem Anfrage-Payload.
+   * Sie muss mit aufgehoben werden, weil erst das ANNEHMEN bindet — geprüft wird
+   * dort (`provenAccountAnchor`), und ohne Beleg gäbe es dann nichts mehr zu
+   * prüfen. Hier liegt sie nur, ungeprüft wie der Rest der Anfrage.
+   */
+  accountKeyCert?: string;
+  /**
+   * 1559: die zweite Hälfte des Nachweises (Konto-Schlüssel über die Kennung).
+   * Ohne sie geht die Kette beim Annehmen nicht auf — beide Felder müssen
+   * mitreisen, sonst verliert ausgerechnet der EHRLICHE Anfrage-Weg seinen
+   * Anker, und zwar still.
+   */
+  accountKeySignature?: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
 }

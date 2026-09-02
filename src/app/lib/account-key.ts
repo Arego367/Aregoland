@@ -227,7 +227,33 @@ function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): boolean
   if (!saveStored(rec)) return false;
   // Geteilte Geräte-Listen mit dem (neuen) Konto-Schlüssel neu signieren + teilen.
   try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
+  // 1559: Die alten Nachweise sind mit dem Wechsel wertlos — sie gelten für den
+  // Schlüssel, der eben verloren hat ({@link getAccountKeyCertSig} und
+  // {@link getAccountDeviceBindingSig} melden sie darum als fehlend). Ohne neue
+  // reist der Koppel-Payload ab jetzt ohne Anker, und niemand sähe das.
+  ensureAccountAnchorProofsSoon();
   return true;
+}
+
+/**
+ * 1559: Die zwei Nachweise touch-frei sicherstellen, mit denen der eigene
+ * Konto-Schlüssel im Koppel-Payload reist — die Beglaubigung durch den
+ * Geräte-Schlüssel (834) und die Geräte-Bindung durch den Konto-Schlüssel
+ * selbst. Nur die erste braucht auf einem Fingerabdruck-Konto einen Touch und
+ * bleibt hier darum ggf. aus; die zweite geht immer.
+ *
+ * Dynamisch geladen, weil `account-key-cert.ts` seinerseits von hier den
+ * öffentlichen Konto-Schlüssel holt — statisch wäre das ein Ring. Fehler werden
+ * geschluckt: ohne Nachweise koppelt alles weiter, es fehlt nur der Anker
+ * (benannte Restfläche, siehe `provenAccountAnchor`).
+ */
+function ensureAccountAnchorProofsSoon(): void {
+  void import("@/app/lib/account-key-cert")
+    .then(async ({ ensureAccountKeyCert, ensureAccountDeviceBinding }) => {
+      await ensureAccountKeyCert({ allowTouch: false });
+      await ensureAccountDeviceBinding();
+    })
+    .catch(() => {});
 }
 
 /** Löscht den lokalen Konto-Schlüssel — beim vollständigen Account-Reset. */
@@ -277,5 +303,13 @@ export function initAccountKeySync(): void {
   });
 
   // Eigenen Schlüssel sicherstellen (erzeugt + kündigt an, falls noch keiner da ist).
-  void ensureAccountKey().catch(() => {});
+  //
+  // 1559: und ihn im selben Zug belegen. `createSharePayload` ist synchron und
+  // liest die zwei Nachweise aus dem localStorage — sie müssen also schon
+  // daliegen, wenn jemand seinen QR öffnet oder ein Sym-Pairing hinausgeht.
+  // Genau dieselbe Vorsorge wie beim Signal-Bundle-Spiegel (454k). Ohne sie
+  // trüge der erste Koppel-Payload nach jeder Neu-Einrichtung keinen Anker, und
+  // die Gegenseite bände ihn nicht mehr — der ehrliche Weg verlöre still, was
+  // 693 an Anzeige beiträgt.
+  void ensureAccountKey().then((rec) => { if (rec) ensureAccountAnchorProofsSoon(); }).catch(() => {});
 }

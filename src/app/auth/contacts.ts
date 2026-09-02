@@ -50,6 +50,30 @@ export interface StoredContact {
    * nächsten signierten Geräte-Listen-Empfang nach).
    */
   accountKeyJwk?: JsonWebKey;
+  /**
+   * 1559: die Beglaubigung zu {@link accountKeyJwk} — die Unterschrift des
+   * GERÄTE-Schlüssels dieses Kontakts über genau diesen Konto-Schlüssel (834).
+   *
+   * SIE IST DIE BEDINGUNG, UNTER DER DER ANKER ÜBERHAUPT HIER LIEGT. Bis 1559
+   * wurde der Konto-Schlüssel beim Erst-Koppeln ungeprüft aus dem Payload
+   * übernommen — ein Feld, das die Gegenseite frei setzt (**S17**) — und der
+   * Personen-Hebel 693 führte zwei Kontakte mit demselben Anker als EINE Person
+   * zusammen. Seitdem gilt: `accountKeyJwk` liegt hier NUR zusammen mit der
+   * Beglaubigung, die es gebunden hat ({@link withProvenAnchor} räumt jedes
+   * Paar ohne sie beim Lesen UND beim Speichern weg — auch das, was der
+   * Geräte-Abgleich von einem anderen eigenen Gerät hereinreicht).
+   *
+   * Damit ist ihr Dasein für den (synchronen) Personen-Index die Antwort auf
+   * „ist dieser Anker bewiesen?", ohne dass er Krypto rechnen müsste — und weil
+   * sie der Beweis SELBST ist und nicht ein Merker darüber, kann jeder sie
+   * nachrechnen (`verifyAccountKeyCertificate`).
+   *
+   * Optional — Bestandskontakte von vor 1559 tragen sie nicht; ihr Anker fällt
+   * damit weg und wird beim nächsten geprüften Geräte-Listen-Empfang bzw. beim
+   * nächsten Koppeln neu gebunden (**S15**, benannte Restfläche in
+   * {@link provenAccountAnchor}).
+   */
+  accountKeyCert?: string;
 }
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -90,6 +114,34 @@ function withDisplayableName(contact: StoredContact): StoredContact {
 }
 
 /**
+ * 1559: Ein Konto-Anker OHNE seine Beglaubigung ist keiner — er fliegt raus.
+ *
+ * Die eine Stelle, an der die Zusicherung aus {@link StoredContact.accountKeyCert}
+ * durchgesetzt wird, und sie steht bewusst an der Tür des Speichers und nicht an
+ * den acht Wegen davor: den Anker schreiben QR, Kurzcode, Teilen-Link,
+ * Kontakt-Anfrage, Sym-Pairing, zwei contact_reverse-Zweige und der
+ * Geräte-Listen-Empfang — dazu der Geräte-Abgleich, der einen fertigen
+ * Kontakt-Satz von einem anderen eigenen Gerät hereinreicht und dabei durch
+ * KEINEN dieser acht läuft. Wer nur die Wege absichert, sichert die, die er
+ * gezählt hat.
+ *
+ * Greift in beide Richtungen: beim Lesen ({@link loadContacts}) räumt sie den
+ * Bestand von vor 1559 aus dem Weg (**S15**) — der Eintrag bleibt, nur sein
+ * unbelegter Anker zählt nicht mehr —, beim Speichern hält sie ihn draußen. Der
+ * gelesene Stand wird beim nächsten Schreiben ohnehin festgeschrieben, dann ist
+ * er auch aus dem Rohspeicher weg.
+ *
+ * Der Personen-Index liest den Rohspeicher direkt (bewusst, `person-identity.ts`)
+ * und trägt darum dieselbe Bedingung noch einmal — er hängt nicht davon ab, ob
+ * hier schon jemand aufgeräumt hat.
+ */
+function withProvenAnchor(contact: StoredContact): StoredContact {
+  if (!contact.accountKeyJwk || contact.accountKeyCert) return contact;
+  const { accountKeyJwk: _drop, ...rest } = contact;
+  return rest;
+}
+
+/**
  * 1187 (S15): Bestandskontakte, die die Kennung schon als Namen gespeichert
  * haben, beim ersten Lesen einmalig heilen. Ohne das würde nur ein NEU
  * angelegter Kontakt vom Fix profitieren und die vorhandene Liste zeigte die
@@ -119,7 +171,9 @@ function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
 export function loadContacts(): StoredContact[] {
   try {
     const raw: StoredContact[] = JSON.parse(readLocal(CONTACTS_KEY) ?? '[]');
-    const all = healDeviceIdNames(Array.isArray(raw) ? raw : []);
+    // 1559: unbelegte Konto-Anker beim Lesen abräumen (S15-Übergang) — siehe
+    // {@link withProvenAnchor}.
+    const all = healDeviceIdNames(Array.isArray(raw) ? raw : []).map(withProvenAnchor);
     // 428 (Forgejo #21): Bestands-Selbsteinträge defensiv ausblenden — so
     // verschwindet ein bereits gespeicherter eigener Kontakt sofort, ohne
     // Migration. Neuanlage verhindert der Guard in internalSaveContact.
@@ -152,7 +206,7 @@ export function saveContact(contact: StoredContact): void {
 function internalSaveContact(incoming: StoredContact): boolean {
   // 1187: EINE Stelle für alle Wege — auch der Geräte-Abgleich läuft hier durch
   // (`applyUpsert` weiter unten), nicht nur die App-seitigen Anlege-Pfade.
-  const contact = withDisplayableName(incoming);
+  const contact = withProvenAnchor(withDisplayableName(incoming));
   // 428 (Forgejo #21): Niemals sich selbst als Kontakt speichern. Zentraler
   // Guard für alle Pfade (QR/Kurzcode-Scan des eigenen Codes, reflektiertes
   // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
@@ -183,8 +237,16 @@ function internalSaveContact(incoming: StoredContact): boolean {
     // gebundener Anker wird durch ein neueres Update NICHT überschrieben oder
     // verworfen; ein abweichender neuer Schlüssel zählt nicht (Schutz vor
     // Unterschieben). Nur wenn noch keiner gebunden war, übernimmt der neue.
-    const keptAccountKey = all[idx].accountKeyJwk ?? contact.accountKeyJwk;
-    all[idx] = keptAccountKey ? { ...contact, accountKeyJwk: keptAccountKey } : contact;
+    //
+    // 1559: Anker und Beglaubigung reisen als PAAR — beide Seiten sind hier
+    // schon durch {@link withProvenAnchor} gegangen, ein Anker ohne Beleg
+    // existiert also gar nicht mehr. Zerrisse man das Paar (alter Schlüssel,
+    // neue Beglaubigung), stünde ein Beleg über einem Schlüssel, den er nicht
+    // beglaubigt — und der Personen-Index hielte das für einen Beweis.
+    const kept = all[idx].accountKeyJwk ? all[idx] : contact;
+    all[idx] = kept.accountKeyJwk
+      ? { ...contact, accountKeyJwk: kept.accountKeyJwk, accountKeyCert: kept.accountKeyCert }
+      : contact;
   } else {
     all.push(contact);
   }
@@ -288,12 +350,20 @@ export function updateContactAlId(deviceId: string, alId: string): boolean {
  * Broadcast: jedes eigene Gerät lernt den Konto-Schlüssel über seinen eigenen
  * Koppel-/Geräte-Listen-Empfang.
  */
-export function bindContactAccountKey(deviceId: string, accountKeyJwk: JsonWebKey): boolean {
-  if (!deviceId || !accountKeyJwk) return false;
+export function bindContactAccountKey(
+  deviceId: string,
+  accountKeyJwk: JsonWebKey,
+  accountKeyCert: string,
+): boolean {
+  // 1559: OHNE Beglaubigung wird nichts mehr gebunden. Der Aufrufer hat die
+  // Kette Kennung → Geräte-Schlüssel → Konto-Schlüssel geprüft und reicht den
+  // Beleg mit, unter dem sie aufging; er wird mitgespeichert, damit ihn jeder
+  // nachrechnen kann (siehe {@link StoredContact.accountKeyCert}).
+  if (!deviceId || !accountKeyJwk || !accountKeyCert) return false;
   const all = loadContacts();
   const idx = all.findIndex((c) => c.deviceId === deviceId);
   if (idx < 0 || all[idx].accountKeyJwk) return false; // unbekannt oder schon gebunden (TOFU)
-  all[idx] = { ...all[idx], accountKeyJwk };
+  all[idx] = { ...all[idx], accountKeyJwk, accountKeyCert };
   persistContacts(all);
   return true;
 }

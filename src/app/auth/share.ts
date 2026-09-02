@@ -26,6 +26,7 @@ import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-co
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
+import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/account-key-cert';
 // 1057c: Der Kurzcode trägt eine Altersstufe (zeigen ab 12, einlösen ab 16). Der
 // Server entscheidet sie am Konto-Anker und braucht dafür den Ausweis aus dem
 // signierten WS-Login. Der Nest-Code läuft über denselben Endpunkt, ist aber
@@ -130,6 +131,38 @@ export interface ContactSharePayload {
    * erzeugt), läuft der Kontakt wie bisher und lernt den Schlüssel später nach.
    */
   accountKeyJwk?: JsonWebKey;
+  /**
+   * 1559: die Beglaubigung zu {@link accountKeyJwk} — die Unterschrift des
+   * GERÄTE-Schlüssels über genau diesen Konto-Schlüssel (834,
+   * `account-key-cert.ts`). Ohne sie ist der Konto-Schlüssel ein Feld, das die
+   * Gegenseite frei setzt: der Geräte-Schlüssel wird gegen die Kennung geprüft
+   * (`isKeySelfCertifying`), der Konto-Schlüssel hing an nichts. Wer einen
+   * fremden Konto-Schlüssel in seinen eigenen Code schrieb, wurde beim
+   * Empfänger über den Personen-Hebel 693 mit dessen Eigentümerin zu EINER
+   * Person vereinigt (gemessen 1500o).
+   *
+   * Der Empfänger rechnet die Kette Kennung → Geräte-Schlüssel →
+   * Konto-Schlüssel nach ({@link provenAccountAnchor}) und bindet nur, was
+   * aufgeht. Optional: fehlt sie (Alt-Client, oder ein Fingerabdruck-Konto vor
+   * seinem Einrichtungs-Moment), koppelt der Kontakt normal — nur ohne Anker.
+   */
+  accountKeyCert?: string;
+  /**
+   * 1559: die GEGENRICHTUNG zu {@link accountKeyCert} — die Unterschrift des
+   * KONTO-Schlüssels über die Kennung des teilenden Geräts
+   * (`getAccountDeviceBindingSig`).
+   *
+   * Sie ist die Hälfte, ohne die die andere nichts hält: eine Beglaubigung ist
+   * eine Unterschrift über einen ÖFFENTLICHEN Wert, und die kann jeder leisten —
+   * wer einen fremden Konto-Schlüssel mit dem EIGENEN echten Geräte-Schlüssel
+   * beglaubigt, käme sonst durch. Erst diese verlangt den privaten
+   * Konto-Schlüssel, und weil die Kennung in der unterschriebenen Aussage steht,
+   * gilt eine weitergereichte Unterschrift nur für das Gerät, das darin steht.
+   *
+   * Optional wie die Beglaubigung: fehlt eine der beiden, bindet der Empfänger
+   * keinen Anker und koppelt trotzdem.
+   */
+  accountKeySignature?: string;
 }
 
 function randomHex(bytes: number): string {
@@ -151,6 +184,15 @@ export function createSharePayload(
   // dem localStorage), damit der neue Kontakt den stabilen Identitäts-Anker per
   // Trust-on-first-use bindet. Fehlt er (noch nicht erzeugt), bleibt das Feld weg.
   const accountKeyJwk = getAccountPublicKeyJwk();
+  // 1559: die ZWEI Nachweise dazulegen, die den Konto-Schlüssel an diese Kennung
+  // binden — ohne sie bindet der Empfänger den Anker nicht mehr. Beide synchron
+  // aus dem localStorage; erzeugt werden sie beim Start (`ensureAccountKeyCert`
+  // + `ensureAccountDeviceBinding`) bzw. am Einrichtungs-Moment eines
+  // Fingerabdruck-Kontos (nur die Beglaubigung braucht dort einen Touch, die
+  // Geräte-Bindung nie). Fehlt einer, bleiben beide Felder weg und der Kontakt
+  // koppelt ohne Anker (benannte Restfläche, P14).
+  const accountKeyCert = accountKeyJwk ? getAccountKeyCertSig() : null;
+  const accountKeySignature = accountKeyJwk ? getAccountDeviceBindingSig() : null;
   // 711 (Forgejo #59): Bei namenloser Konto-Erstellung fällt `identity.displayName`
   // auf die rohe deviceId zurück. Diese darf NICHT als Kontakt-Name in den QR-/
   // Kurzcode-Payload — sonst speichert der neue Kontakt die Geräte-ID als Namen und
@@ -167,6 +209,8 @@ export function createSharePayload(
     ...(alId ? { al_id: alId } : {}),
     ...(signalBundle ? { signalBundle } : {}),
     ...(accountKeyJwk ? { accountKeyJwk } : {}),
+    ...(accountKeyCert ? { accountKeyCert } : {}),
+    ...(accountKeySignature ? { accountKeySignature } : {}),
   };
 }
 
@@ -213,6 +257,14 @@ export function decodePayload(encoded: string): ContactSharePayload | null {
     const ak = p.accountKeyJwk as { kty?: unknown; crv?: unknown; x?: unknown; y?: unknown } | undefined;
     if (!ak || typeof ak !== 'object' || ak.kty !== 'EC' || ak.crv !== 'P-256' || typeof ak.x !== 'string' || typeof ak.y !== 'string')
       delete p.accountKeyJwk;
+    // 1559: die Beglaubigung ist ein String oder sie ist nicht da. Ohne
+    // Konto-Schlüssel trägt sie nichts (sie beglaubigt ja genau ihn) und fliegt
+    // mit raus — die echte Prüfung macht `provenAccountAnchor` beim Binden,
+    // hier steht nur Form-Hygiene. Alte Payloads ohne Feld bleiben gültig.
+    if (typeof p.accountKeyCert !== 'string' || !p.accountKeyCert || !p.accountKeyJwk)
+      delete p.accountKeyCert;
+    if (typeof p.accountKeySignature !== 'string' || !p.accountKeySignature || !p.accountKeyJwk)
+      delete p.accountKeySignature;
     return p;
   } catch {
     return null;

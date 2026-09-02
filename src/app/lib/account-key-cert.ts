@@ -29,7 +29,7 @@
 
 import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal } from "@/app/lib/local-store";
@@ -224,4 +224,205 @@ export async function verifyAccountKeyCertificate(params: {
   } catch {
     return false;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 1559 — Der Konto-Anker im Koppel-Payload
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/** localStorage-Schlüssel der Geräte-Bindung des eigenen Konto-Schlüssels. */
+const DEVICE_BINDING_KEY = "aregoland_account_device_binding";
+/** Eigener Domänen-Trenner — darf mit keiner anderen Signatur verwechselbar sein. */
+const DEVICE_BINDING_DOMAIN = "aregoland-account-device-binding:v1:";
+
+/** Die Aussage, die der KONTO-Schlüssel über ein Gerät unterschreibt. */
+function deviceBindingPayload(deviceId: string): string {
+  return DEVICE_BINDING_DOMAIN + deviceId;
+}
+
+interface StoredDeviceBinding {
+  /** Kanonischer öffentlicher Konto-Schlüssel, der unterschrieben hat. */
+  pub: string;
+  /** Die Geräte-Kennung, für die er einsteht. */
+  deviceId: string;
+  /** Signatur des Konto-Schlüssels über `DEVICE_BINDING_DOMAIN + deviceId`. */
+  sig: string;
+}
+
+function loadDeviceBinding(): StoredDeviceBinding | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEVICE_BINDING_KEY) ?? "null");
+    if (parsed && typeof parsed.pub === "string" && typeof parsed.deviceId === "string"
+      && typeof parsed.sig === "string") return parsed;
+  } catch { /* defekt → null */ }
+  return null;
+}
+
+/**
+ * Die GEGENRICHTUNG zur Beglaubigung — und ohne sie hält die Beglaubigung nichts.
+ *
+ * `ensureAccountKeyCert` lässt den GERÄTE-Schlüssel über den Konto-Schlüssel
+ * unterschreiben: „dieses Gerät steht für diesen Konto-Schlüssel". Das ist eine
+ * Aussage über einen ÖFFENTLICHEN Wert, und öffentliche Werte kann jeder
+ * unterschreiben — Mallory kann mit ihrem eigenen, echten Geräte-Schlüssel
+ * Annas Konto-Schlüssel beglaubigen. Die Beglaubigung allein sagt also nur
+ * „dieses Gerät BEHAUPTET diesen Konto-Schlüssel" (**S17**).
+ *
+ * Hier unterschreibt darum der KONTO-Schlüssel selbst — über die Geräte-Kennung:
+ * „ich stehe für Gerät X". Das kann nur, wer den privaten Konto-Schlüssel hält.
+ * Und weil die Kennung DRIN steht, nützt auch das Weiterreichen einer echten
+ * Unterschrift nichts: sie gilt für das Gerät, das darin steht, nicht für das
+ * Gerät, das sie vorzeigt.
+ *
+ * Erst BEIDE Richtungen zusammen binden Gerät und Konto aneinander — genau die
+ * Kette, die {@link verifyAccountKeyChain} prüft, und dieselbe, die die geteilte
+ * Geräte-Liste seit 1500 trägt (dort unterschreibt der Konto-Schlüssel die
+ * Liste, in der die Kanal-Kennung steht). Eine Richtung allein ist beide Male zu
+ * wenig, und in beide Fallen ist schon jemand getreten.
+ *
+ * Touch-FREI: der Konto-Schlüssel liegt als Software-Schlüssel (`jwk`) vor, auch
+ * auf einem Fingerabdruck-Konto — genau dafür gibt es ihn (834). Diese Hälfte
+ * steht also immer; die Beglaubigung ist die, die auf einen Einrichtungs-Moment
+ * warten muss.
+ *
+ * Wie die Beglaubigung ist die Aussage DAUERHAFT wahr und darum an nichts
+ * gebunden, was verfällt — sie wird einmal gebildet und liegt danach synchron
+ * bereit, damit `createSharePayload` (synchron) sie jedem Koppel-Payload
+ * beilegen kann. Ungültig wird sie nur, wenn sich der Konto-Schlüssel
+ * (Konvergenz „ältester gewinnt") oder die Kennung ändert; dann zählt sie als
+ * fehlend und wird neu gebildet.
+ */
+export function getAccountDeviceBindingSig(): string | null {
+  const stored = loadDeviceBinding();
+  if (!stored) return null;
+  const current = getAccountPublicKeyJwk();
+  const identity = loadIdentity();
+  if (!current || !identity) return null;
+  return stored.pub === canonicalAccountKeyPub(current) && stored.deviceId === identity.deviceId
+    ? stored.sig
+    : null;
+}
+
+/** Stellt die Geräte-Bindung des eigenen Konto-Schlüssels sicher (touch-frei). */
+export async function ensureAccountDeviceBinding(): Promise<string | null> {
+  const existing = getAccountDeviceBindingSig();
+  if (existing) return existing;
+  const identity = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!identity || !accountKeyJwk) return null;
+  const sig = await signWithAccountKey(deviceBindingPayload(identity.deviceId));
+  if (!sig) return null;
+  writeLocal(DEVICE_BINDING_KEY, JSON.stringify({
+    pub: canonicalAccountKeyPub(accountKeyJwk), deviceId: identity.deviceId, sig,
+  } satisfies StoredDeviceBinding));
+  return sig;
+}
+
+/**
+ * Der Konto-Anker aus einem Koppel-Payload — BEWIESEN oder gar nicht (1559).
+ *
+ * Das Erst-Koppeln (QR, Kurzcode, Teilen-Link, Kontakt-Anfrage, Sym-Pairing,
+ * contact_reverse) übergibt dem Empfänger die Felder der Gegenseite: Kennung,
+ * Geräte-Schlüssel, Konto-Schlüssel und — seit 1559 — die zwei Unterschriften,
+ * die den Konto-Schlüssel an die Kennung binden. Kennung und Geräte-Schlüssel
+ * hingen schon immer zusammen: die Kennung IST der Fingerabdruck des Schlüssels
+ * (`isKeySelfCertifying`, 454r). Der Konto-Schlüssel hing an nichts. Er wurde
+ * ungeprüft übernommen und gebunden — ein Feld, das die Gegenseite frei setzt
+ * (**S17**).
+ *
+ * Was daran hing: der Konto-Schlüssel-Hebel im Personen-Index (693) führt zwei
+ * Kontakte mit demselben gebundenen Anker als EINE Person. Wer einen fremden
+ * Konto-Schlüssel in seinen eigenen Code schrieb, wurde damit beim Opfer mit
+ * dessen Eigentümerin vereinigt (gemessen 1500o: keine Berechtigung, aber die
+ * App führte zwei Menschen als einen).
+ *
+ * GEPRÜFT WIRD DIE GANZE KETTE, nicht die halbe — {@link verifyAccountKeyChain}:
+ *   1. Kennung → Geräte-Schlüssel (self-zertifizierend),
+ *   2. Geräte-Schlüssel → Konto-Schlüssel (die Beglaubigung, 834),
+ *   3. Konto-Schlüssel → Kennung (die Geräte-Bindung,
+ *      {@link getAccountDeviceBindingSig}).
+ * Glied 2 allein genügt NICHT, und das ist die Falle an dieser Stelle: eine
+ * Beglaubigung ist eine Unterschrift über einen ÖFFENTLICHEN Wert, die jeder
+ * leisten kann. Mallory beglaubigt mit ihrem eigenen echten Geräte-Schlüssel
+ * Annas Konto-Schlüssel, und Glied 1 und 2 gehen auf. Erst Glied 3 verlangt den
+ * privaten KONTO-Schlüssel — und weil die Kennung in der unterschriebenen
+ * Aussage steht, hilft auch das Weiterreichen von Annas echter Unterschrift
+ * nicht: sie gilt für Annas Gerät.
+ *
+ * Das Weiterreichen der ECHTEN Felder einer fremden Person ist übrigens kein
+ * Angriff, sondern das Teilen ihrer Karte: gebunden wird dann SIE, unter IHRER
+ * Kennung.
+ *
+ * Liefert die Felder zum Hineinspreizen in den Kontakt — oder ein leeres Objekt.
+ * Bewusst NICHT-ablehnend, wie `learnAccountKeyFromRoster`: das Koppeln selbst
+ * gelingt weiter, es kommt nur kein Anker mit. Ein Riegel, der den ehrlichen Weg
+ * mitnimmt, wäre kein Ergebnis.
+ *
+ * RESTFLÄCHE (**P14**, dieselbe wie bei der Geräte-Liste seit 1500): Eine
+ * Gegenseite ohne Beglaubigung — App-Fassung von vor 834, oder ein
+ * Fingerabdruck-Konto vor seinem Einrichtungs-Moment — bindet hier keinen Anker
+ * mehr. Verloren geht damit nur, was 693 an ANZEIGE beitrug (eine Person kurz
+ * doppelt, bis der Geräte-Listen-Abgleich nachzieht); Kontakt, Chat und Anruf
+ * stehen unverändert. Sobald die Beglaubigung da ist, bindet der nächste
+ * Geräte-Listen-Empfang sie nach (`learnAccountKeyFromRoster`).
+ */
+export interface ProvenAccountAnchor {
+  accountKeyJwk?: JsonWebKey;
+  accountKeyCert?: string;
+}
+
+/**
+ * Die Anker-Felder eines Koppel-Payloads UNGEPRÜFT weiterreichen — für die eine
+ * Stelle, die den Anker nur ZWISCHENLAGERT, statt ihn zu binden: die abgelegte
+ * Kontakt-Anfrage. Geprüft wird beim Annehmen ({@link provenAccountAnchor}), und
+ * dafür müssen alle drei Felder heil dort ankommen.
+ *
+ * Es gibt diese Funktion, weil das Zwischenlagern die einzige Stelle ist, an der
+ * ein Nachweis unterwegs verlorengehen kann, ohne dass jemand es merkt: der
+ * Kontakt entstünde ganz normal, nur ohne Anker. Genau das ist beim Bau von 1559
+ * passiert — die Ablage nahm die Beglaubigung mit und die Geräte-Bindung nicht,
+ * und beides von Hand aufgezählt sieht vollständig aus. Hier zählt es EINE
+ * Stelle auf, und die lässt sich fahren.
+ */
+export function carriedAccountAnchor(share: {
+  accountKeyJwk?: JsonWebKey;
+  accountKeyCert?: string;
+  accountKeySignature?: string;
+}): { accountKeyJwk?: JsonWebKey; accountKeyCert?: string; accountKeySignature?: string } {
+  if (!share?.accountKeyJwk) return {};
+  return {
+    accountKeyJwk: share.accountKeyJwk,
+    ...(share.accountKeyCert ? { accountKeyCert: share.accountKeyCert } : {}),
+    ...(share.accountKeySignature ? { accountKeySignature: share.accountKeySignature } : {}),
+  };
+}
+
+export async function provenAccountAnchor(share: {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  accountKeyJwk?: JsonWebKey;
+  accountKeyCert?: string;
+  accountKeySignature?: string;
+}): Promise<ProvenAccountAnchor> {
+  if (!share?.accountKeyJwk) return {};
+  const cert = share.accountKeyCert;
+  if (!cert || !share.accountKeySignature) {
+    // Kein Angriff, sondern die benannte Restfläche — laut genug zum Nachsehen,
+    // leise genug, um kein „geht nicht" auf den Schirm zu bringen: es geht ja.
+    console.warn("[1559] Koppel-Payload ohne Konto-Nachweis — Anker nicht gebunden");
+    return {};
+  }
+  const proven = await verifyAccountKeyChain({
+    senderDeviceId: share.deviceId,
+    identityPublicKeyJwk: share.publicKeyJwk,
+    accountKeyJwk: share.accountKeyJwk,
+    accountKeyCert: cert,
+    payload: deviceBindingPayload(share.deviceId),
+    accountSignature: share.accountKeySignature,
+  });
+  if (!proven) {
+    console.warn("[1559] Konto-Schlüssel im Koppel-Payload nicht belegt — Anker verworfen");
+    return {};
+  }
+  return { accountKeyJwk: share.accountKeyJwk, accountKeyCert: cert };
 }

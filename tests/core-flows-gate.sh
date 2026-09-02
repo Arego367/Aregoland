@@ -4156,6 +4156,39 @@ SMOKE_TESTS=(
   #        beiden sind die Gegenprobe auf die Bauform-Haelfte: ohne sie koennte
   #        Abschnitt 6 gruen bleiben, waehrend er nichts mehr haelt.
   tests/delivery-targets.smoke.mjs
+  # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
+  #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
+  #        dieselbe Person. 1500 hat die geteilte Geraete-Liste zugemacht; der
+  #        Anker wird aber auch beim ERST-KOPPELN gebunden (QR, Kurzcode,
+  #        Teilen-Link, Kontakt-Anfrage, Sym-Pairing, contact_reverse), und dort
+  #        stand er ungeprueft im Payload — ein Feld, das die Gegenseite frei
+  #        setzt. Wer einen fremden Konto-Schluessel in seinen eigenen Code
+  #        schrieb, wurde beim Opfer mit dessen Eigentuemerin zu EINER Person
+  #        (gemessen 1500o). Es bricht LEISE: der Kontakt entsteht normal, die
+  #        Geraete-Signaturen gehen auf, nur die Person dahinter ist eine andere.
+  #        DIE ZWEI GLIEDER SIND BEIDE TRAGEND, und jedes sieht einzeln aus wie
+  #        eine Pruefung: eine Beglaubigung ist eine Unterschrift ueber einen
+  #        oeffentlichen Wert (jeder kann einen FREMDEN Konto-Schluessel
+  #        beglaubigen), eine Geraete-Bindung eine Aussage ueber eine
+  #        oeffentliche Kennung (jeder kann fuer ein FREMDES Geraet einstehen).
+  #        Wer eines fuer doppelt haelt und ausbaut, macht den Angriff wieder auf.
+  #        Der Lauf haelt zugleich die GEGENRICHTUNG: der ehrliche Weg koppelt
+  #        weiter (alle Eingaenge und das Zweitgeraet), und ein Payload ohne
+  #        Nachweise faellt nicht durch — er bindet nur keinen Anker.
+  #        Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen am heilen Baum;
+  #        Glied 3 weg 4/4 rot (2), Glied 2 weg 4/4 rot (2), ganze Pruefung weg
+  #        4/4 rot (8), Beleg-Bedingung im Personen-Index weg 4/4 rot (1),
+  #        Speicher-Tuer weg 4/4 rot (2), Absender ohne Nachweise 4/4 rot (8),
+  #        Zwischenlager verliert die Geraete-Bindung 4/4 rot (2), Payload ueber
+  #        die Server-Schranke 4/4 rot (1), neunte Anlege-Stelle schreibt roh
+  #        4/4 rot (1).
+  #        ER HAELT AUCH DIE GROESSE: der Server nimmt einen Koppel-Payload nur
+  #        bis 4096 Zeichen an (vier Stellen — Kurzcode, Sym-Pairing,
+  #        Kontakt-Anfrage, Empfehlung), und 1559 macht ihn um ~300 groesser.
+  #        Gemessen 1560 von 4096 mit realistischem Signal-Bundle; reisst die
+  #        Schranke spaeter, bricht nicht der Anker, sondern das KOPPELN auf
+  #        allen vier Wegen zugleich.
+  tests/pairing-account-key-proof.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die

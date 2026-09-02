@@ -597,15 +597,21 @@ async function learnAccountKeyFromRoster(
   // bindet sie ohnehin an den Schlüssel der Kanal-Kennung.
   const anchor = msg.devices?.find((d) => d?.deviceId === contactDeviceId);
   if (!anchor?.publicKeyJwk) return;
+  // 1559: Der Beleg, unter dem die Kette aufgeht, wird MIT gebunden — der
+  // Personen-Index (synchron) erkennt einen bewiesenen Anker daran, dass sein
+  // Beleg danebenliegt, und wer will, kann ihn nachrechnen. Ohne Beleg bindet
+  // `bindContactAccountKey` seit 1559 nichts mehr; hier ist er immer da, weil
+  // die Kette sonst gar nicht erst aufginge.
+  const cert = anchor.accountKeyCert ?? msg.accountKeyCert;
   const valid = await verifyAccountKeyChain({
     senderDeviceId: contactDeviceId,
     identityPublicKeyJwk: anchor.publicKeyJwk,
     accountKeyJwk: msg.accountKeyJwk,
-    accountKeyCert: anchor.accountKeyCert ?? msg.accountKeyCert,
+    accountKeyCert: cert,
     payload: canonicalRoster(msg.devices, msg.updatedAt),
     accountSignature: msg.accountSignature,
   });
-  if (valid) bindContactAccountKey(contactDeviceId, msg.accountKeyJwk);
+  if (valid && cert) bindContactAccountKey(contactDeviceId, msg.accountKeyJwk, cert);
 }
 
 /**

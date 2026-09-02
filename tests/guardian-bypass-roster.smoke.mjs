@@ -404,8 +404,13 @@ ok(isSenderMyGuardian(gHandy.deviceId, gPc.deviceId), "Gegenprobe: ehrlicher Ver
 
 // ── 7. WEG 2β — der Konto-Schluessel des Verwalters am Angreifer ────────────
 // Die Vorbedingung aus 1501d von Hand gesetzt: BEIDE Kontakte tragen denselben
-// Konto-Schluessel (beim Angreifer erschlichen — beim Erst-Koppeln wird der
+// Konto-Schluessel (beim Angreifer erschlichen — beim Erst-Koppeln wurde der
 // KONTO-Schluessel nicht gegen die Kennung geprueft, 1500a).
+//
+// SEIT 1559 IST DAS DIE WURZEL, NICHT MEHR NUR DER BYPASS: ein Anker zaehlt im
+// Personen-Index nur noch mit seinem Beleg (`accountKeyCert`), und den kann sich
+// der Angreifer nicht besorgen. Der erschlichene Anker vereinigt darum auch im
+// VOLLEN Index nicht mehr — die Zeile darunter sagte bis 1559 das Gegenteil.
 await asChild(gHandy.deviceId, [mallory.deviceId]);
 store.set("aregoland_contacts", JSON.stringify([
   { deviceId: gHandy.deviceId, displayName: "Mama", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: guardian.acct.publicKeyJwk },
@@ -413,11 +418,33 @@ store.set("aregoland_contacts", JSON.stringify([
 ]));
 {
   const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
-  ok(full.personIdOf(mallory.deviceId) === full.personIdOf(gHandy.deviceId),
-     "Vorbedingung: im VOLLEN Index sind beide dieselbe Person (Hebel 693 lebt dort)");
+  ok(full.personIdOf(mallory.deviceId) !== full.personIdOf(gHandy.deviceId),
+     "1559: der erschlichene Anker vereinigt nicht mehr, auch nicht im vollen Index");
 }
 ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2β (erschlichener Konto-Schluessel) → KEIN Bypass");
 ok(gate(gHandy.deviceId, mallory.deviceId, "w2b") !== "apply", "WEG 2β → kein apply");
+
+// ── 7b. WEG 2β, zweite Lage: der Bypass darf auch am VOLLEN Index nicht haengen
+// Die Zeile oben hat mit 1559 ihre Schaerfe verloren: „kein Bypass" ist auch
+// wahr, wenn im vollen Index ohnehin nichts mehr zusammenkommt. Was 1501 hier
+// festnagelte — dass `isSenderMyGuardian` den BEWEIS-Modus fragt und nicht den
+// vollen Index —, braucht darum weiter eine Lage, in der der volle Index sehr
+// wohl vereinigt. Der Beleg wird dafuer von Hand danebengelegt; ueber den echten
+// Weg ist das seit 1559 unerreichbar (dazu muesste Mallory den privaten
+// Geraete-Schluessel der Mutter halten), und genau darum steht diese Lage hier
+// als Waechter ueber der Zeile und nicht als Angriff.
+await asChild(gHandy.deviceId, [mallory.deviceId]);
+store.set("aregoland_contacts", JSON.stringify([
+  { deviceId: gHandy.deviceId, displayName: "Mama", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: guardian.acct.publicKeyJwk, accountKeyCert: "beleg" },
+  { deviceId: mallory.deviceId, displayName: "M", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: guardian.acct.publicKeyJwk, accountKeyCert: "beleg" },
+]));
+{
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
+  ok(full.personIdOf(mallory.deviceId) === full.personIdOf(gHandy.deviceId),
+     "Vorbedingung: im VOLLEN Index sind beide dieselbe Person (Hebel 693 lebt dort)");
+}
+ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2β am vollen Index → KEIN Bypass");
+ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am vollen Index → kein apply");
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

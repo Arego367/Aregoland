@@ -7,6 +7,7 @@ import type { ContactSharePayload } from '@/app/auth/share';
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
 import { isChildLocked } from '@/app/lib/child-lock';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
+import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -54,7 +55,9 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       publicKeyJwk: payload.publicKeyJwk,
       addedAt: new Date().toISOString(),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      ...(payload.accountKeyJwk ? { accountKeyJwk: payload.accountKeyJwk } : {}),
+      // 1559: nur den BEWIESENEN — ein weitergereichter Link ist genau der Weg,
+      // auf dem ein fremder Konto-Schlüssel am leichtesten mitreist.
+      ...(await provenAccountAnchor(payload)),
     };
     saveContact(contact);
     setAdded(true);

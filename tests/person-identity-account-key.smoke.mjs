@@ -8,6 +8,18 @@
 // (635-TOFU, StoredContact.accountKeyJwk) sind beweisbar dieselbe Person → direkt
 // zusammenführen, unabhängig vom Geräte-Listen-Abgleich.
 //
+// 1559 — DER ANKER ZÄHLT NUR MIT SEINEM BELEG. „Beweisbar dieselbe Person" galt
+// bis dahin nicht: der Anker wurde beim Erst-Koppeln ungeprüft aus dem
+// Share-Payload übernommen, und wer einen fremden Konto-Schlüssel in seinen
+// eigenen QR schrieb, wurde hier mit dessen Eigentümerin vereinigt (1500o).
+// Seitdem liest `readContactAccountKeys` nur Kontakte, die neben dem Anker seine
+// Beglaubigung tragen (`accountKeyCert`). Der Index rechnet sie nicht nach — das
+// tut `provenAccountAnchor` beim Koppeln bzw. `learnAccountKeyFromRoster` beim
+// Geräte-Listen-Empfang, und `withProvenAnchor` räumt jedes Paar ohne Beleg weg.
+// Dass die reine ANWESENHEIT hier reicht, ist genau der Grund, warum dieser Test
+// den Beleg von Hand setzen darf: er prüft die Gruppierung, nicht die Krypto.
+// Die Krypto steht in tests/pairing-account-key-proof.smoke.mjs.
+//
 // buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" }) liest ausschließlich aus localStorage:
 //   - "aregoland_contact_device_rosters"  → { [knownDeviceId]: { devices, updatedAt } }
 //   - "aregoland_contacts"                → [ { deviceId, accountKeyJwk?, … } ]
@@ -55,8 +67,16 @@ function accountKey(id) {
   return { kty: "EC", crv: "P-256", x: `x-${id}`, y: `y-${id}` };
 }
 
-function contact(deviceId, accountKeyJwk) {
-  return { deviceId, displayName: deviceId, publicKeyJwk: { kid: deviceId }, addedAt: UPDATED, ...(accountKeyJwk ? { accountKeyJwk } : {}) };
+/**
+ * Ein Kontakt-Eintrag. `beleg` = der `accountKeyCert` daneben (1559): mit ihm
+ * zählt der Anker, ohne ihn nicht. Standard ist MIT — der ehrliche Fall.
+ */
+function contact(deviceId, accountKeyJwk, beleg = "cert") {
+  return {
+    deviceId, displayName: deviceId, publicKeyJwk: { kid: deviceId }, addedAt: UPDATED,
+    ...(accountKeyJwk ? { accountKeyJwk } : {}),
+    ...(accountKeyJwk && beleg ? { accountKeyCert: beleg } : {}),
+  };
 }
 
 function seed({ rosters = {}, contacts = [] }) {
@@ -132,6 +152,33 @@ console.log("\n── Ohne Anker: keine Regression ──");
   const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") === "A" && idx.personIdOf("B") === "B",
     "ohne gebundene Schlüssel bleibt jeder Kontakt für sich");
+}
+
+// ── 6. (1559) Anker OHNE Beleg vereinigt nicht ───────────────────────────────
+// Genau die Lage aus 1500o: der Angreifer hat beim Erst-Koppeln Annas
+// Konto-Schlüssel als seinen ausgegeben. Vor 1559 wurden beide hier zu EINER
+// Person — keine Berechtigung, aber die App führte zwei Menschen als einen.
+console.log("\n── Anker ohne Beleg: kein Hebel (1559) ──");
+{
+  seed({
+    contacts: [contact("A", accountKey("K"), null), contact("B", accountKey("K"), null)],
+  });
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
+  ok(idx.personIdOf("A") !== idx.personIdOf("B"),
+    "gleicher Konto-Schlüssel OHNE Beglaubigung führt NICHT zusammen");
+}
+
+// ── 7. (1559) Ein Beleg auf der einen Seite reicht nicht ─────────────────────
+// Der Angreifer koppelt ehrlich (sein eigener Anker ist belegt) und schreibt
+// daneben den fremden Schlüssel unbelegt hin — nur die belegte Seite zählt.
+console.log("\n── Nur eine Seite belegt: kein Hebel ──");
+{
+  seed({
+    contacts: [contact("A", accountKey("K")), contact("B", accountKey("K"), null)],
+  });
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
+  ok(idx.personIdOf("A") !== idx.personIdOf("B"),
+    "ein belegter und ein unbelegter Anker bleiben getrennt");
 }
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────

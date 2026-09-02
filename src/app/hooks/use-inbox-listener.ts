@@ -107,6 +107,7 @@ import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } fr
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
+import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
@@ -2926,7 +2927,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               addedAt: new Date().toISOString(),
               ...(alId ? { alId } : {}),
               // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-              ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
+              // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
+              ...(await provenAccountAnchor(p)),
             });
             updateContactStatus(p.deviceId, 'mutual');
             // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
@@ -3040,7 +3042,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               ...(p.signalBundle ? { signalBundle: p.signalBundle } : {}),
               // 635 (Schicht 2): Konto-Schlüssel mit aufheben; beim ANNEHMEN per
               // TOFU an den Kontakt binden (stabiler Identitäts-Anker).
-              ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
+              // 1559: die NACHWEISE reisen mit, sonst wäre der Anker beim
+              // Annehmen nicht mehr prüfbar. Geprüft wird dort, wo gebunden wird
+              // (App.tsx, `handleAcceptContactRequest`) — hier liegt er nur.
+              // Aufgezählt wird in `carriedAccountAnchor` und nicht hier: von
+              // Hand aufgezählt sieht ein halber Nachweis vollständig aus.
+              ...carriedAccountAnchor(p),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
@@ -3189,7 +3196,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 addedAt: new Date().toISOString(),
                 ...(reverse.al_id ? { alId: reverse.al_id } : {}),
                 // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-                ...(reverse.accountKeyJwk ? { accountKeyJwk: reverse.accountKeyJwk } : {}),
+                // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
+                ...(await provenAccountAnchor(reverse)),
               });
             } else if ((!existingReverse.displayName?.trim() || existingReverse.displayName === reverse.deviceId) && reverseName !== reverse.deviceId) {
               // 417n: Bestands-Verwalter mit roher Geräte-ID als Name nachbessern.
@@ -3272,7 +3280,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           addedAt: new Date().toISOString(),
           ...(mergedAlId ? { alId: mergedAlId } : {}),
           // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-          ...(p.accountKeyJwk ? { accountKeyJwk: p.accountKeyJwk } : {}),
+          // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
+          ...(await provenAccountAnchor(p)),
         });
         // 454k: geprüfte Signal-Linie aus dem contact_reverse-Bundle lernen
         // (rein lokal, self-zertifizierend) — gilt für Familien-Sync wie für den

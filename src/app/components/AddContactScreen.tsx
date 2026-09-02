@@ -15,6 +15,7 @@ import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, i
 import { ensureContactChat } from '@/app/lib/contact-link';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
+import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from '@/app/lib/contact-pairing';
 import Button from './Button';
 import TextField from './TextField';
@@ -348,7 +349,9 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
       addedAt: new Date().toISOString(),
       ...(payload.al_id ? { alId: payload.al_id } : {}),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-      ...(payload.accountKeyJwk ? { accountKeyJwk: payload.accountKeyJwk } : {}),
+      // 1559: nur den BEWIESENEN — der Konto-Schlüssel im Payload ist ein Feld,
+      // das die Gegenseite frei setzt, und daran hängt der Personen-Hebel 693.
+      ...(await provenAccountAnchor(payload)),
     };
     saveContact(contact);
     setContactStatus(payload.deviceId, "mutual");

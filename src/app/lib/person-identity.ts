@@ -29,14 +29,20 @@
  * die selbst-heilende Rest-Kante aus 691 sofort (zwei Geräte derselben Person beide
  * direkte Kontakte + per LWW veraltete geteilte Liste → Person kurz doppelt).
  *
- * ⚠️ ER IST BEHAUPTBAR — anders, als hier bis 1477z stand („BEWEISBAR dieselbe
+ * ⚠️ ER WAR BEHAUPTBAR — anders, als hier bis 1477z stand („BEWEISBAR dieselbe
  * Person"). Seit 1500 liegt er darum NUR noch im vollen Index; der Beweis-Modus
- * kennt ihn nicht mehr. Der Roster-Weg dorthin ist zwar geschlossen (die Bindung
- * hängt jetzt an der Leitung, `learnAccountKeyFromRoster`) — der Anker wird aber
- * auch beim ERST-KOPPELN gebunden, und dort steht er ungeprüft im Share-Payload
- * (QR/Kurzcode/Link/Anfrage: der GERÄTE-Schlüssel wird gegen die Kennung geprüft,
- * der KONTO-Schlüssel nicht). Für Anzeige und Zuordnung ist das tragbar, für eine
- * BERECHTIGUNG nicht — siehe {@link PersonIndexOptions}.
+ * kennt ihn nicht mehr. Beide Wege zum Anker sind inzwischen zu: die Bindung aus
+ * der Geräte-Liste hängt an der Leitung (1500, `learnAccountKeyFromRoster`), und
+ * seit 1559 muss auch der Anker aus dem ERST-KOPPELN seine Beglaubigung
+ * mitbringen (QR/Kurzcode/Link/Anfrage/Sym-Pairing/contact_reverse —
+ * `provenAccountAnchor`). Was hier gelesen wird, trägt darum seinen Beleg
+ * ({@link readContactAccountKeys}).
+ *
+ * DASS ER DAMIT WIEDER IN DEN BEWEIS-MODUS DÜRFTE, IST HIER NICHT ENTSCHIEDEN.
+ * 1559 hat die Wurzel geschlossen, nicht die Schranke verschoben; wer sie
+ * verschiebt, öffnet Berechtigungen und braucht dafür seine eigene Messung
+ * (**A9**). Bis dahin bleibt der Hebel im vollen Index — siehe
+ * {@link PersonIndexOptions}.
  *
  * Familien-Verbund-Anker (726): Für die berechtigte, server-autoritative
  * Kind↔Verwalter-Beziehung (Kinderschutz-Ausnahme, wie 635 Schicht 1) liefert der
@@ -76,14 +82,40 @@ function accountKeyGroupKey(jwk: unknown): string {
   return JSON.stringify({ kty: k.kty, crv: k.crv, x: k.x, y: k.y });
 }
 
-/** Kontakte mit gebundenem Konto-Schlüssel aus dem localStorage lesen (deviceId + Anker). */
+/**
+ * Kontakte mit BEWIESEN gebundenem Konto-Schlüssel aus dem localStorage lesen
+ * (deviceId + Anker).
+ *
+ * 1559 — DIE TRAGENDE BEDINGUNG IST `accountKeyCert`. Ein Anker ohne seinen
+ * Beleg wird hier nicht gelesen, und damit vereinigt er nichts. Bis 1559 zählte
+ * jeder gebundene Anker, und gebunden wurde beim Erst-Koppeln ungeprüft aus dem
+ * Share-Payload — ein Feld, das die Gegenseite frei setzt (**S17**): wer einen
+ * fremden Konto-Schlüssel in seinen eigenen QR/Kurzcode/Link schrieb, wurde
+ * unten mit dessen Eigentümerin zu EINER Person vereinigt (gemessen 1500o).
+ *
+ * Warum die reine ANWESENHEIT des Belegs genügt und nicht nachgerechnet wird:
+ * Der Index ist synchron und läuft auf Heiß-Pfaden (Menschen-Liste); Krypto
+ * kann er nicht. Er muss auch nicht — der Beleg kommt nur zusammen mit seiner
+ * bestandenen Prüfung in den Speicher (`provenAccountAnchor` beim Koppeln,
+ * `learnAccountKeyFromRoster` beim Geräte-Listen-Empfang), und
+ * `withProvenAnchor` in {@link contacts} räumt jedes Paar ohne Beleg beim Lesen
+ * wie beim Schreiben weg. Hier steht dieselbe Bedingung ein zweites Mal, weil
+ * dieses Modul den Rohspeicher bewusst DIREKT liest und darum nicht darauf baut,
+ * dass dort schon jemand aufgeräumt hat.
+ *
+ * **S15**: Bestandskontakte von vor 1559 tragen keinen Beleg — ihr Anker zählt
+ * ab jetzt nicht mehr. Verloren ist damit nur, was 693 an ANZEIGE beitrug (eine
+ * Person kurz doppelt); der nächste beglaubigte Geräte-Listen-Empfang bzw. ein
+ * neues Koppeln bindet ihn belegt nach.
+ */
 function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unknown }> {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(CONTACTS_STORE_KEY) ?? "[]");
     if (!Array.isArray(raw)) return [];
     return raw
-      .filter((c): c is { deviceId: string; accountKeyJwk: unknown } =>
-        !!c && typeof c.deviceId === "string" && !!c.accountKeyJwk)
+      .filter((c): c is { deviceId: string; accountKeyJwk: unknown; accountKeyCert: string } =>
+        !!c && typeof c.deviceId === "string" && !!c.accountKeyJwk
+        && typeof c.accountKeyCert === "string" && c.accountKeyCert.length > 0)
       .map((c) => ({ deviceId: c.deviceId, accountKeyJwk: c.accountKeyJwk }));
   } catch {
     return [];
@@ -253,13 +285,19 @@ export interface ProvenPersonIndexOptions {
    *    bleibt eine Behauptung und kommt hier gar nicht erst an.
    *
    *  - **693 (Konto-Schlüssel-Hebel) ist RAUS.** Der Roster-Weg zu ihm ist
-   *    geschlossen (1500), aber der Anker wird auch beim ERST-KOPPELN gebunden,
-   *    und dort steht er ungeprüft im Share-Payload — am Code nachgesehen
-   *    (1500a): QR, Kurzcode, Link und Kontakt-Anfrage prüfen den GERÄTE-
-   *    Schlüssel gegen die Kennung (`isKeySelfCertifying`), den KONTO-Schlüssel
-   *    nicht. Wer einen fremden Konto-Schlüssel in seinen eigenen Code schreibt,
-   *    würde hier mit dessen Eigentümerin vereinigt. Eigene Wurzel, eigenes
-   *    Fach; hier fällt der Hebel nur heraus.
+   *    geschlossen (1500), aber der Anker wurde auch beim ERST-KOPPELN
+   *    gebunden, und dort stand er ungeprüft im Share-Payload — am Code
+   *    nachgesehen (1500a): QR, Kurzcode, Link und Kontakt-Anfrage prüften den
+   *    GERÄTE-Schlüssel gegen die Kennung (`isKeySelfCertifying`), den
+   *    KONTO-Schlüssel nicht. Wer einen fremden Konto-Schlüssel in seinen
+   *    eigenen Code schrieb, wurde hier mit dessen Eigentümerin vereinigt.
+   *    Eigene Wurzel, eigenes Fach: geschlossen in 1559
+   *    (`provenAccountAnchor` — der Anker muss seine Beglaubigung mitbringen),
+   *    hier fiel der Hebel nur heraus.
+   *
+   *    ER IST DESHALB NICHT VON SELBST WIEDER DRIN. Ihn zurückzuholen hieße
+   *    Berechtigungen öffnen, und das ist eine eigene Entscheidung mit eigener
+   *    Messung — nicht die Nebenwirkung einer geschlossenen Wurzel.
    *
    * Die anderen zwei kann eine Gegenseite ohnehin nicht behaupten:
    *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr.
@@ -400,18 +438,20 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
   //    Weg ist seit 1500 an die Leitung gebunden — eine weitergereichte Liste
   //    bindet nichts mehr (Hälfte β aus 1501d).
   //  - beim ERST-KOPPELN, aus dem Share-Payload (QR, Kurzcode, Link,
-  //    Kontakt-Anfrage). Am Code nachgesehen (1500a): dort wird der
+  //    Kontakt-Anfrage, Sym-Pairing, contact_reverse). Bis 1559 wurde dort der
   //    GERÄTE-Schlüssel gegen die Kennung geprüft (`isKeySelfCertifying`), der
-  //    KONTO-Schlüssel dagegen ungeprüft übernommen — er ist ein Feld, das der
+  //    KONTO-Schlüssel dagegen ungeprüft übernommen — ein Feld, das der
   //    Gegenüber frei setzt. Wer einen fremden Konto-Schlüssel in seinen eigenen
-  //    Code schreibt, wird hier mit dessen Eigentümerin vereinigt.
+  //    Code schrieb, wurde hier mit dessen Eigentümerin vereinigt (1500o).
+  //    Seit 1559 muss der Anker seine Beglaubigung mitbringen
+  //    (`provenAccountAnchor`), und `readContactAccountKeys` liest nur, was sie
+  //    trägt.
   //
-  // Diese zweite Stelle ist eine EIGENE Wurzel in einem eigenen Fach (Pairing,
-  // nicht Geräte-Liste) und wird hier nicht repariert — der Hebel verlässt
-  // stattdessen den Beweis-Modus. Das kostet dort nichts Ehrliches: was 693
-  // beitrug, war die selbst-heilende Rest-Kante aus 691 (zwei Geräte derselben
-  // Person kurz doppelt), und die trägt jetzt die beglaubigte Liste selbst.
-  // Für Anzeige und Zuordnung bleibt der Hebel im vollen Index unverändert.
+  // WARUM DER HEBEL TROTZDEM HIER UNTEN STEHT UND NICHT IM BEWEIS-MODUS: Die
+  // Wurzel ist zu, die Schranke ist damit nicht verschoben. Sie zu verschieben
+  // öffnet Berechtigungen quer durch Aufgaben, Familie, Anrufe und Freigaben —
+  // das ist eine eigene Entscheidung mit eigener Messung (**A9**), keine
+  // Nebenwirkung. Für Anzeige und Zuordnung greift der Hebel unverändert.
   if (!provenOnly) {
     const byAccountKey = new Map<string, string[]>();
     for (const c of readContactAccountKeys()) {
