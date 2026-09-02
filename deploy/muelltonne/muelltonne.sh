@@ -85,9 +85,13 @@ cmd_stand() {
     rest=$((AUFBEWAHRUNG_TAGE - alter))
     behalten=""
     [ -e "$d/.behalten" ] && behalten="  [.behalten — bleibt liegen]"
+    # `-type f` zählte nur Dateien: ein weggeworfener ORDNER (ein ganzer Rest wie
+    # /root/plugincheck, 1367) stand dann mit „0 Stück" da, obwohl daneben 2,4 GB
+    # in der Größenspalte standen. Gezählt wird die oberste Ebene, egal ob Datei
+    # oder Ordner — sonst liest sich eine volle Tonne wie eine leere.
     printf '  %s  %5s  %2d Stück  %s%s\n' \
       "$tag" "$(du -sh "$d" 2>/dev/null | cut -f1)" \
-      "$(find "$d" -maxdepth 1 -type f ! -name .behalten | wc -l)" \
+      "$(find "$d" -mindepth 1 -maxdepth 1 ! -name .behalten | wc -l)" \
       "$( [ "$rest" -le 0 ] && echo "fällig" || echo "noch $rest Tage" )" "$behalten"
   done
   [ "$leer" -eq 1 ] && log "leer"
