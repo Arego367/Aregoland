@@ -117,31 +117,41 @@ function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
  * —, nicht das frei gesetzte `msg.senderDeviceId`. Eine weitergereichte Liste
  * bildet darum beim Empfänger einen anderen String als beim Aussteller.
  *
- * ⚠️ ZWEI RIEGEL, DIE EINANDER DECKEN — und keiner von beiden ist entbehrlich.
- * Das Weiterreichen schließt hier `sender` (die Nutzlast trägt immer die Kennung
- * des EMPFÄNGER-Kanals, eine weitergereichte Liste bildet damit einen anderen
- * String als die ausgestellte, und Glied 3 geht nicht auf) — und eine Ebene
- * früher der ANKER in {@link verifyRosterAttestation}: wer ausliefert, muss
- * beglaubigt in der Liste STEHEN, die er ausliefert.
+ * ⚠️ DIE KANAL-KENNUNG BINDET DREIFACH. Wer eine der drei Zeilen ausbaut, weil
+ * eine andere dasteht, bekommt kein einziges Rot — und beim zweiten Griff ist
+ * Weg 2α offen. Gemessen gegen 65ff3fd2, jeder Mutant vorher im Baum belegt:
  *
- * Hier stand bis 1501r der Schluss, `sender` sei NICHT die Zeile, die es
- * schließt, und „unter Geschwister-Geräten desselben Kontos folgenlos". Beide
- * Messungen dahinter stimmen je für sich — nimmt man `sender` weg, hält der Anker
- * (Mutant A, 1500a) —, aber der Schluss daraus stimmt nicht. Gegenprobe in der
- * anderen Richtung, gemessen gegen 9a881643: nimmt man den ANKER ganz heraus
- * (Rückfall auf `attestable[0]` UND die Kanal-Kennung aus der Kette), bleiben
- * `contact-roster-attestation.smoke.mjs` UND `guardian-bypass-roster.smoke.mjs`
- * vollständig grün — dann hält `sender` allein. Erst wenn BEIDE weg sind, öffnet
- * Weg 2α: 7 rote Prüfungen im Verwalter-Bypass-Lauf.
+ *  1. **Anker-Nachschlag** ({@link verifyRosterAttestation}: `find(d.deviceId
+ *     === contactDeviceId)` + `if (!anchor) return []`) — der Kurzschluss.
+ *     ALLEIN heraus → 0 von 4 rot.
+ *  2. **`senderDeviceId: contactDeviceId` in der Kette** (Glied 1) — die Zeile,
+ *     die wirklich RECHNET: der genommene Eintrag muss zur Kanal-Kennung hashen.
+ *     ALLEIN heraus → 0 von 4 rot.
+ *  3. **`sender` in dieser kanonischen Form** — die Nicht-Übertragbarkeit.
+ *     ALLEIN heraus → 4 von 4 rot (2 Prüfungen).
  *
- * Die Zahl „Anker weg → 3 rote Prüfungen" reproduziert heute nicht mehr; das
+ * 1 und 2 sind mit Zusicherungen prinzipiell NICHT trennbar: der Nachschlag
+ * garantiert `anchor.deviceId === contactDeviceId`, beide rechnen also immer
+ * dasselbe. Wer nur „Anker und `sender`" als Paar schützt, lässt ausgerechnet 2
+ * ungedeckt — und das ist die, die rechnet.
+ *
+ * ZU 3 GEHÖRT EINE ABGRENZUNG, sonst liest der Nächste hier eine Gefahr, die es
+ * nicht gibt. Der Satz, der hier bis 1501r stand — `sender` sei „unter
+ * Geschwister-Geräten desselben Kontos folgenlos" — war RICHTIG: was er dort
+ * verhindert, ist harmlos, Handy und PC sind ohnehin dieselbe Person. Gegen den
+ * FREMDEN greifen 1 und 2. Falsch war nur der Schluss, man dürfe ihn deshalb
+ * ausbauen: fällt der Anker, hält `sender` allein (gemessen — Anker ganz heraus,
+ * beide Läufe grün; Anker UND `sender` heraus, 7 rote Prüfungen).
+ *
+ * Die einzige Lage, in der man 3 überhaupt arbeiten SIEHT, ist das
+ * Geschwister-Weiterreichen: das ZWEITgerät liefert die Liste des ERSTgeräts aus,
+ * der Anker ist dabei erfüllt, und es fällt allein an Glied 3. Genau das hält
+ * `tests/guardian-bypass-roster.smoke.mjs` (Abschnitt 8) fest — als
+ * RIEGEL-ISOLIERUNG, nicht als Angriff.
+ *
+ * Die alte Zahl „Anker weg → 3 rote Prüfungen" reproduziert nicht mehr; das
  * `return []` ersatzlos zu streichen läuft in einen Null-Zugriff und bricht den
  * Lauf ab (0 Prüfungen), statt Zusicherungen umzuwerfen.
- *
- * WER HIER AUFRÄUMT, räumt also nicht deshalb gefahrlos, weil der jeweils andere
- * Riegel dasteht. Genau dieser Schluss macht die Stelle gefährlich: Beide sind
- * einzeln unsichtbar, weil der andere sie deckt — und nach dem zweiten Griff ist
- * Weg 2α offen, ohne dass irgendetwas rot geworden wäre.
  *
  * Je Gerät stehen ID, Schlüssel und Beglaubigung drin — die Form aus
  * `space-member-devices.ts` (1221k), damit an der Liste nichts austauschbar ist,

@@ -34,7 +34,7 @@
 // Dieser Lauf ist der Nagel darunter: er faehrt die drei Wege aus 1501d gegen
 // die Berechtigungs-Zeile und wird rot, wenn einer davon zurueckkommt.
 //
-// WIE VERLAESSLICH — gemessen gegen 9a881643, nicht geschaetzt (58 Pruefungen):
+// WIE VERLAESSLICH — gemessen gegen 65ff3fd2, nicht geschaetzt (66 Pruefungen):
 //   heiler Baum                                     12 von 12 Laeufen gruen
 //   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (16 Pruefungen)
 //   Filter JE GERAET auf die ganze Liste gelockert   4 von 4 rot  ( 6 Pruefungen)
@@ -43,8 +43,9 @@
 //   `keepSelfCertified` ohne Fingerabdruck           4 von 4 rot  ( 1 Pruefung)
 //   `learnAccountKeyFromRoster` ohne Pruefung        4 von 4 rot  ( 1 Pruefung)
 //   BEIDE Selbst-Zertifizierungen weg (Bypass OFFEN) 4 von 4 rot  ( 4 Pruefungen)
-//   Anker UND `sender` aus der Form heraus           4 von 4 rot  ( 7 Pruefungen)
-//   ⚠ Anker ALLEIN heraus                           0 von 4 rot  — Korrektur, s.u.
+//   `sender` aus der kanonischen Form heraus         4 von 4 rot  ( 2 Pruefungen)
+//   Anker-Nachschlag ALLEIN heraus                   0 von 4 rot  — s.u.
+//   Kanal-Kennung ALLEIN aus der Kette               0 von 4 rot  — s.u.
 // Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen —
 // ein Mutant, der nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
 // Wie noetig das ist, hat dieselbe Messung gezeigt: der `learnAccountKeyFromRoster`-
@@ -55,28 +56,38 @@
 // halten die GEGENRICHTUNG: ohne sie koennte ein Riegel gut aussehen, der den
 // ehrlichen Verwalter mitnimmt.
 //
-// KORREKTUR AN EINER ZAHL, DIE HIER BIS 1501r STAND (und die niemand nachgezaehlt
-// hatte — der Tester sagt das in 1501r ausdruecklich dazu). Hier stand „Anker aus
-// `verifyRosterAttestation` heraus → 4 von 4 rot (6 Pruefungen)". Nachgemessen ist
-// es HEUTE 0 von 4: nimmt man den Anker ganz heraus (Rueckfall auf `attestable[0]`
-// UND die Kanal-Kennung aus der Kette), bleibt der Lauf vollstaendig gruen. Denn
-// neben dem Anker steht ein ZWEITER Riegel, der dasselbe schliesst — `sender` in
-// `canonicalRosterAttestation`: die Nutzlast traegt immer die Kennung des
-// Empfaenger-Kanals, eine weitergereichte Liste bildet damit einen anderen String
-// als die ausgestellte, und Glied 3 geht nicht auf. Erst wenn BEIDE weg sind,
-// oeffnet Weg 2α — dann 7 rote Pruefungen.
-//   Die Zahl war beim Schreiben (d5a24904) nicht falsch erfunden; 1500n
-//   (53490641) hat `verifyRosterAttestation` danach umgebaut. Sie stand nur still,
-//   waehrend die Wirklichkeit weiterzog — genau die Sorte Satz, die von allein
-//   falsch wird.
-//   ⚠️ FOLGE FUER `device-roster-share.ts`: der Kommentar ueber
-//   `canonicalRosterAttestation` sagt, `sender` sei NICHT die Zeile, die das
-//   Weiterreichen schliesst, und nennt ihn „unter Geschwister-Geraeten desselben
-//   Kontos folgenlos". Beide Messungen stimmen je fuer sich (1500a nahm `sender`
-//   weg und der Anker hielt; hier faellt der Anker weg und `sender` haelt) — der
-//   SCHLUSS daraus stimmt nicht. Es sind zwei Riegel, die einander decken, und
-//   keiner von beiden ist entbehrlich. Wer einen davon wegen des jeweils anderen
-//   ausbaut, oeffnet Weg 2α, ohne dass irgendetwas rot wird.
+// DIE KANAL-KENNUNG BINDET DREIFACH, NICHT ZWEIFACH — und hier stand bis 1501t
+// beides falsch: erst eine Zahl, dann meine eigene Korrektur daran.
+//
+// Bis 1501r stand „Anker aus `verifyRosterAttestation` heraus → 4 von 4 rot (6)".
+// Das war stehengeblieben (geschrieben in d5a24904; 1500n/53490641 hat die
+// Funktion danach umgebaut) — der Tester hatte in 1501r ausdruecklich dazugesagt,
+// dass er die Mutanten-Zahlen NICHT nachzaehlt, und genau die war es.
+//
+// In 1501s habe ich daraus „zwei Riegel, die einander decken" gemacht. Auch das
+// war zu grob. Gemessen sind es DREI Bindungen an die Kanal-Kennung:
+//   1. der ANKER-NACHSCHLAG (`find(d => d.deviceId === contactDeviceId)`) — der
+//      Kurzschluss: wer nicht in der Liste steht, faellt sofort;
+//   2. `senderDeviceId: contactDeviceId` in der KETTE (Glied 1) — die Zeile, die
+//      wirklich RECHNET: der genommene Eintrag muss zur Kanal-Kennung hashen;
+//   3. `sender` in `canonicalRosterAttestation` — die Nicht-Uebertragbarkeit:
+//      unterschrieben wird FUER genau eine Kennung.
+// 1 und 2 sind mit Zusicherungen prinzipiell nicht trennbar: der Nachschlag
+// garantiert `anchor.deviceId === contactDeviceId`, also rechnen beide immer
+// dasselbe. Jeder EINZELN heraus → 0 von 4 rot, beide gemessen. Wer nur „Anker
+// und `sender`" als Paar schuetzt, laesst ausgerechnet 2 ungedeckt.
+//
+// 3 IST trennbar, und das ist Abschnitt 8 (Befund des Testers, 1501t): das
+// ZWEITgeraet des Verwalters liefert die Liste des ERSTgeraets aus. Dort ist der
+// Anker ERFUELLT — der PC steht beglaubigt in genau dieser Liste —, und es faellt
+// allein an Glied 3. Das ist die einzige Lage, in der man `sender` arbeiten sieht.
+//   ⚠️ WAS DAS NICHT HEISST: `sender` ist damit kein Riegel gegen einen ANGRIFF.
+//   Unter Geschwistern desselben Kontos ist das, was er verhindert, harmlos —
+//   Handy und PC sind ohnehin dieselbe Person. Gegen den FREMDEN greifen 1 und 2.
+//   Der Satz aus 1500a („unter Geschwister-Geraeten folgenlos") war insofern
+//   richtig; falsch war nur der Schluss, man koenne `sender` deshalb ausbauen.
+//   Er ist die dritte Lage Farbe auf demselben Blech: einzeln entbehrlich,
+//   zusammen der Grund, warum ein einzelner Fehlgriff nichts oeffnet.
 //
 // DER LETZTE HAENGT SEIT 1559 GANZ AN ABSCHNITT 7b — und das ist der Satz, der
 // hier fehlen wuerde, wenn ihn jemand fuer redundant haelt. Die Zeile stammt aus
@@ -137,6 +148,19 @@
 // aus einem anderen Grund (Zertifikats-Primitive, Haus-Beweis) — kein Lauf verband
 // den Griff mit dem Verwalter-Bypass. Dasselbe fuer 4d: `learnAccountKeyFromRoster`
 // ohne Pruefung machte 0 von 27 rot.
+//   Der Tester hat die Korrektur in 1501t angenommen und unabhaengig bestaetigt —
+//   auf einem anderen Weg als meinem, und der Unterschied gehoert dazu: er hat
+//   die zwei Zeilen NICHT entfernt, sondern ihr ERGEBNIS von Hand in den Speicher
+//   gelegt (Verwalter-Kennung im Eintrag UND in `attested`) und dort `apply`
+//   abgelesen, auch beim gesperrten Kind. Meine Zahl oben (4 von 4 rot) kommt
+//   dagegen aus echten Mutanten. Zwei Wege, dasselbe Ergebnis.
+//
+// 4c UND 4d STEHEN AUS VERSCHIEDENEN GRUENDEN HIER — wer spaeter aufraeumt, darf
+// sie nicht als dasselbe lesen (Unterscheidung des Testers, 1501t, gemessen):
+//   4d ist eine ANGRIFFS-VERFASSUNG — die alte Zeile sagte dort ja.
+//   4c ist es NICHT: dort sagte auch die alte Zeile nein. Es steht als
+//     UNGEDECKTER RIEGEL hier, nicht als Angriff. Beides ist ein gueltiger Grund,
+//     aber nur der erste ist eine Aussage darueber, dass jemand hereinkam.
 //
 // ZWEI RESTFLAECHEN (**P14**), beide gemessen und beide NICHT von diesem Lauf
 // festgenagelt — wer hier Deckung vermutet, irrt sich:
@@ -189,7 +213,7 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } =
   await import("../src/app/auth/crypto.ts");
-const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { ensureAccountKeyCert, verifyAccountKeyCertificate } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
 const { buildPersonIndex, registerFamilyVerbund, clearFamilyVerbuende } =
@@ -239,7 +263,19 @@ async function buildPerson(deviceCount) {
   store.set("aregoland_account_devices_share_at", STAMP);
   store.delete("aregoland_account_devices_share_sig");
   const msg = await buildMyDeviceRosterMessage();
-  return { devices, acct, certs, msg };
+  // Dieselbe Liste zusaetzlich aus der Sicht jedes WEITEREN Geraets — gebraucht
+  // fuer Abschnitt 8. `msg` wird ZUERST gebaut und bleibt damit unveraendert das,
+  // was alle anderen Abschnitte schon benutzen; hier kommt nur etwas dazu.
+  const msgs = { [devices[0].deviceId]: msg };
+  for (const d of devices.slice(1)) {
+    asDevice(d);
+    store.set("aregoland_account_key_cert", certs[d.deviceId]);
+    store.delete("aregoland_account_devices_share_sig");
+    msgs[d.deviceId] = await buildMyDeviceRosterMessage();
+  }
+  asDevice(devices[0], { isMainDevice: true });
+  store.set("aregoland_account_key_cert", certs[devices[0].deviceId]);
+  return { devices, acct, certs, msg, msgs };
 }
 
 /**
@@ -605,6 +641,60 @@ store.set("aregoland_contacts", JSON.stringify([
 }
 ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2β am vollen Index → KEIN Bypass");
 ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am vollen Index → kein apply");
+
+// ── 8. GESCHWISTER-WEITERREICHEN — die einzige Lage, die `sender` ALLEIN haelt ─
+// KEIN ANGRIFF, sondern eine RIEGEL-ISOLIERUNG. Der Unterschied gehoert dazu,
+// sonst liest der Naechste hier eine Gefahr, die es nicht gibt: was `sender`
+// hier verhindert, ist unter Geschwistern desselben Kontos HARMLOS — Handy und
+// PC sind ohnehin dieselbe Person. Der Abschnitt steht trotzdem, weil er die
+// einzige Lage ist, in der man `sender` ueberhaupt arbeiten SIEHT.
+//
+// Der Aufbau (Befund des Testers, 1501t): das ZWEITgeraet des Verwalters
+// liefert die Liste des ERSTgeraets aus. Damit ist der Anker ERFUELLT — der PC
+// steht mit Beglaubigung in genau dieser Liste —, und Glied 1+2 gehen auf. Es
+// faellt allein an Glied 3, weil die Nutzlast die Kennung traegt, FUER die
+// unterschrieben wurde. Beide Nachrichten unterscheiden sich in genau EINEM:
+// wer sie signiert hat. Nachgemessen gegen 65ff3fd2:
+//   PC liefert die Liste des HANDYS aus    Anker haelt: ja   beglaubigt: 0
+//   PC liefert seine EIGENE Liste aus      Anker haelt: ja   beglaubigt: 2
+//   Fremder liefert die Handy-Liste aus    Anker haelt: NEIN beglaubigt: 0
+// Nur in der dritten Zeile greift der Anker — darum trennen die ersten beiden.
+//
+// BEIDE NACHRICHTEN KOMMEN AUS DEM ECHTEN SENDE-WEG. Das ist hier wesentlich:
+// `sender` allein wird heute schon rot, aber an der VORBEDINGUNG von 4b — meine
+// von Hand gebaute Nachricht spiegelt die kanonische Form, und die Spiegelung
+// passt dann nicht mehr. Das ist ein Formatabgleich, keine Aussage ueber
+// Verhalten. Dieser Abschnitt braucht keinen Spiegel und misst darum wirklich,
+// was die Zeile TUT.
+{
+  const eigene = guardian.msgs[gPc.deviceId];
+  const weitergereicht = guardian.msgs[gHandy.deviceId];
+
+  // Vorbedingung MESSEN statt annehmen: In BEIDEN Nachrichten steht der PC
+  // beglaubigt in der Liste, die er ausliefert. Ohne diese zwei Zeilen koennte
+  // die Zusicherung darunter am Anker haengen statt an `sender`.
+  for (const [was, m] of [["eigenen", eigene], ["weitergereichten", weitergereicht]]) {
+    const eintrag = (m.devices ?? []).find((d) => d.deviceId === gPc.deviceId);
+    ok(!!eintrag && await verifyAccountKeyCertificate({
+      deviceId: gPc.deviceId, identityPublicKeyJwk: eintrag.publicKeyJwk,
+      accountKeyJwk: m.accountKeyJwk, accountKeyCert: eintrag.accountKeyCert,
+    }), `Vorbedingung: der ANKER haelt auch in der ${was} Liste des Zweitgeraets`);
+  }
+
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(gPc.deviceId, eigene), "Zweitgeraet liefert seine eigene Liste aus");
+  const eigen = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gPc.deviceId] ?? {};
+  ok((eigen.attested ?? []).length === 2, "eigene Liste des Zweitgeraets: BEIDE Geraete beglaubigt");
+  // Gegenprobe: der ehrliche Verwalter traegt auf diesem Weg an beiden Geraeten.
+  ok(isSenderMyGuardian(gHandy.deviceId, gPc.deviceId), "Gegenprobe: ehrlicher Verwalter traegt ueber die Liste des Zweitgeraets");
+  ok(gate(gHandy.deviceId, gPc.deviceId, "g1") === "apply", "Gegenprobe: … und das Gate sagt apply");
+
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(gPc.deviceId, weitergereicht), "Zweitgeraet reicht die Erstgeraet-Liste weiter (P16)");
+  const durch = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gPc.deviceId] ?? {};
+  ok((durch.attested ?? []).length === 0,
+     "GESCHWISTER weitergereicht → NICHTS beglaubigt (haelt `sender` ALLEIN, der Anker greift hier nicht)");
+}
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);
