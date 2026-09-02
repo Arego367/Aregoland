@@ -50,6 +50,16 @@
 //     einordnet, und ein als `roh` eingeordneter braucht seine Tuer. Aus „an
 //     den Riegel denken" wird „am Riegel vorbeikommen" (**S12**, **A20**).
 //
+//     UND DIE ERHEBUNG DARF NICHT AN DER SCHREIBWEISE HAENGEN (1561ag). Die
+//     erste Fassung las `^export function` aus dem Quelltext und war blind fuer
+//     `export const rawDevicesOf = (id) => …` — gemessen vom Tester, derselbe
+//     Zugang, nur anders geschrieben, blieb gruen. Ein weiteres Muster waere
+//     derselbe Fehler eine Ebene tiefer gewesen; darum kommt die Liste jetzt
+//     aus dem Modul-Namensraum, der ueberhaupt keine Schreibweisen kennt. Die
+//     fuenf Mutanten unten sind die Probe darauf: `class` und der
+//     weitergereichte Export standen auf keiner Liste, die ich haette schreiben
+//     koennen — sie fallen trotzdem.
+//
 //  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
 //     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
 //     hielt nicht. Nicht jede Nutzlast ist eine Nachricht: hier geht ein Datum
@@ -76,7 +86,12 @@
 //   `peerProfilesFor` zurueck auf die ROHE Liste       4 von  4 rot ( 2 Pruefungen)
 //   neue Sende-Stelle ueber `getAllContactRosters`      4 von  4 rot ( 1 Pruefung)
 //   neue Sende-Stelle ueber den ROHEN Speicher          4 von  4 rot ( 1 Pruefung)
-//   ein neuer Export in der Heimat-Datei                4 von  4 rot ( 1 Pruefung)
+//   ein neuer Export in der Heimat-Datei, je Schreibweise:
+//     `export const`  (der Fall des Testers)           4 von  4 rot ( 1 Pruefung)
+//     `export function`                                4 von  4 rot ( 1 Pruefung)
+//     `export class`                                   4 von  4 rot ( 1 Pruefung)
+//     `export let`                                     4 von  4 rot ( 1 Pruefung)
+//     `export { x as y } from …` (weitergereicht)      4 von  4 rot ( 1 Pruefung)
 //   ein ROHER Zugang verliert seine Tuer                4 von  4 rot ( 2 Pruefungen)
 //
 // DER LETZTE IST DER GRUND FUER ABSCHNITT 8 UND FUER DIE DRITTE TUER. Er blieb
@@ -137,8 +152,11 @@ const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts")
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
 const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts");
-const { getContactDevices, getAttestedContactDevices } =
-  await import("../src/app/lib/contact-device-rosters.ts");
+// Als NAMENSRAUM, nicht einzeln: Abschnitt 6b zaehlt daraus die Exporte der
+// Heimat-Datei ab. Derselbe Modul-Zugriff fuer beides — was der Lauf benutzt und
+// was er zaehlt, kann so nicht auseinanderlaufen.
+const heimatNs = await import("../src/app/lib/contact-device-rosters.ts");
+const { getContactDevices, getAttestedContactDevices } = heimatNs;
 const { registerTaskContactRebuilders } = await import("../src/app/lib/task-invitations.ts");
 const { getContactRebuilder } = await import("../src/app/lib/contact-delivery.ts");
 
@@ -630,11 +648,23 @@ const INVENTAR = [
   { name: "deleteContactDeviceRosters", art: "neutral" },
 ];
 
-const heimatSrc = readFileSync(join(REPO, HEIMAT), "utf8");
-const exporte = [...heimatSrc.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)].map((m) => m[1]);
-// Gegenprobe: sieht der Scan die Exporte ueberhaupt? Ein Muster, das nicht mehr
-// passt, meldet eine leere Liste — und die saehe aus wie „nichts Neues".
-ok(exporte.length > 0, `Gegenprobe: der Scan sieht die Exporte der Heimat-Datei (${exporte.length})`);
+// DIE EXPORTE KOMMEN AUS DER LAUFZEIT, NICHT AUS EINEM MUSTER (1561ag).
+// Erst hing die Erhebung an `^export function` — und war damit blind fuer
+// `export const rawDevicesOf = (id) => …`. Gemessen vom Tester: derselbe Zugang,
+// nur anders geschrieben, blieb GRUEN; und es ist die zweite Hausschreibweise,
+// nicht eine Ausrede (32 so geschriebene Funktionen in `src/`,
+// `space-anchor-failure.ts` schreibt seine ganze Schnittstelle so).
+//
+// Ein weiteres Muster waere derselbe Fehler eine Ebene tiefer gewesen: eine
+// Aufzaehlung, so vollstaendig wie der Tag, an dem sie entstand. Der
+// Modul-Namensraum kennt dagegen ueberhaupt keine Schreibweisen — `function`,
+// `const`, `class`, `default`, weitergereichte Exporte, alles steht darin unter
+// seinem Namen. Was er NICHT sieht, sind reine TYP-Exporte; die verschwinden
+// beim Uebersetzen und koennen keine Daten herausgeben.
+const exporte = Object.keys(heimatNs);
+// Gegenprobe: sieht die Erhebung ueberhaupt etwas? Ein leerer Namensraum saehe
+// aus wie „nichts Neues".
+ok(exporte.length > 0, `Gegenprobe: die Laufzeit sieht die Exporte der Heimat-Datei (${exporte.length})`);
 
 const eingeordnet = new Set(INVENTAR.map((e) => e.name));
 const neueExporte = exporte.filter((n) => !eingeordnet.has(n));

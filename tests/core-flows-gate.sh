@@ -4352,6 +4352,15 @@ SMOKE_TESTS=(
   #        der Heimat-Datei fest: ein neuer Export wird rot, bis ihn jemand
   #        einordnet. Eine Aufzaehlung ist sonst so vollstaendig wie der Tag,
   #        an dem sie geschrieben wurde.
+  #        Mit 1561ag noch eine Ebene tiefer: die Erhebung der Exporte haengt
+  #        nicht mehr an der SCHREIBWEISE. Sie las erst `^export function` und
+  #        war blind fuer `export const rawDevicesOf = (id) => …` — gemessen
+  #        vom Tester, derselbe Zugang, nur anders geschrieben, blieb gruen.
+  #        Jetzt kommt die Liste aus dem Modul-Namensraum; fuenf Schreibweisen
+  #        gemessen (const, function, class, let, weitergereicht), jede 4/4 rot.
+  #        `class` und der weitergereichte Export standen auf keiner Liste, die
+  #        sich haette schreiben lassen — genau darum ist der Namensraum die
+  #        Erhebung und kein weiteres Muster.
   tests/delivery-targets.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
