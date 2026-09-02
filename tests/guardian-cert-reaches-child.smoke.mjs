@@ -72,6 +72,7 @@ const { getAccountRoster } = await import("../src/app/lib/account-devices.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
 const { isSenderMyGuardian, gateIncomingShare } = await import("../src/app/lib/share-consent.ts");
+const { deviceCertHintCase } = await import("../src/app/lib/device-cert-hint.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -149,6 +150,8 @@ store.set("aregoland_account_devices", JSON.stringify({
 }));
 store.set("aregoland_account_devices_share_at", STAMP);
 store.delete("aregoland_account_devices_share_sig");
+
+const pcFremd = await newDevice(); // ein Kontakt, fuer Abschnitt 6
 
 // ── 1. VOR dem Tipp: die Liste traegt keinen Beweis, das Kind sieht nichts ──
 // Vorbedingung, nicht Zusicherung: ohne Beglaubigung KANN es keinen Beweis
@@ -252,6 +255,85 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
   ok(!ownEntry(handy.deviceId)?.accountKeyCert, "abgebrochener Touch: kein Eintrag in der eigenen Liste");
   const halb = await buildMyDeviceRosterMessage();
   ok(!halb.rosterAttestation, "abgebrochener Touch: die Liste behauptet keinen Beweis");
+}
+
+// ── 6. WEM der Hinweis ueberhaupt gilt (1562, zweiter Teil) ────────────────
+// Die Bedingung ist die Aussage, die schiefgehen kann: bis 1562o verlangte sie
+// verknuepfte Kinder, und ein KINDERLOSES Konto mit Zweitgeraet sah nie etwas —
+// obwohl seit 1561 auch die Sende-Ziele am Beweis-Modus haengen und sein
+// Zweitgeraet bei Anrufen still bleibt (1561e, Zeile H5: dort gibt es kein
+// Netz). Darum steht sie in `device-cert-hint.ts` und nicht in der Komponente:
+// so ist sie ohne React pruefbar.
+//
+// Jeder Fall setzt die Welt vollstaendig neu auf, statt einen Zustand
+// weiterzudrehen — sonst prueft der zweite Fall den Rest des ersten mit.
+{
+  const zweitgeraet = { deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: pcCert };
+  const selbst = { deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: STAMP };
+
+  /** Eine Welt bauen und den Fall ablesen. `opts` sagt, was drin ist. */
+  const fall = (opts) => {
+    store.clear();
+    store.set("aregoland_account_key", JSON.stringify({
+      publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    store.set("aregoland_identity", JSON.stringify({
+      deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, privateKeyJwk: handy.privateKeyJwk,
+      // Fingerabdruck-Konto: nur dort fehlt die Beglaubigung ueberhaupt je.
+      keyType: opts.touch === false ? "jwk" : "android-keystore", keystoreAlias: "x",
+      isMainDevice: true, createdAt: "2026-01-01T00:00:00.000Z",
+      ...(opts.kindKonto ? { is_child: true, guardians: ["x".repeat(24)] } : {}),
+    }));
+    const roster = { [handy.deviceId]: selbst };
+    if (opts.zweitgeraet !== false) roster[pc.deviceId] = zweitgeraet;
+    store.set("aregoland_account_devices", JSON.stringify(roster));
+    store.set("aregoland_account_devices_share_at", STAMP);
+    // Form wie `loadLinkedChildren` sie verlangt: `childId` + `displayName`.
+    // Beim ersten Anlauf stand hier `name` — der Filter warf den Eintrag weg,
+    // und der Verwalter-Fall fiel auf "contacts" zurueck. Genau dafuer ist der
+    // Abschnitt da.
+    if (opts.kinder) store.set("aregoland_linked_children", JSON.stringify([{ childId: "k1", displayName: "Kind" }]));
+    if (opts.kontakte) store.set("aregoland_contacts", JSON.stringify([{ deviceId: pcFremd.deviceId, displayName: "Alex", addedAt: STAMP }]));
+    if (opts.beglaubigt) store.set("aregoland_account_key_cert", opts.beglaubigt);
+    return deviceCertHintCase();
+  };
+
+  // Der Fall, um den es 1562o ging — vorher stumm.
+  ok(fall({ kontakte: true }) === "contacts",
+     "kinderloses Konto mit Kontakten und Zweitgeraet: Hinweis (der Fall aus 1561)");
+  // Und der alte Fall bleibt der alte — mit seinem eigenen, schwereren Text.
+  ok(fall({ kinder: true }) === "guardian",
+     "Konto mit verknuepften Kindern: weiterhin der Verwalter-Text");
+  ok(fall({ kinder: true, kontakte: true }) === "guardian",
+     "beides: der Verwalter-Fall gewinnt (ein Hinweis, nicht zwei)");
+
+  // Die vier Vorbedingungen, jede einzeln — sonst deckt eine den Ausfall der
+  // anderen zu und der Hinweis stuende irgendwann ueberall.
+  ok(fall({ kontakte: true, kinder: true, zweitgeraet: false }) === "none",
+     "ohne Zweitgeraet: kein Hinweis (es gibt nichts zu verlieren)");
+  ok(fall({ kontakte: true, kinder: true, touch: false }) === "none",
+     "Software-Konto: kein Hinweis (es beglaubigt sich touch-frei selbst)");
+  ok(fall({ kontakte: true, kindKonto: true }) === "none",
+     "Kind-Konto: kein Hinweis");
+  ok(fall({}) === "none",
+     "weder Kinder noch Kontakte: kein Hinweis (niemand, dem gegenueber es zaehlt)");
+
+  // Und er geht wieder weg, sobald die Beglaubigung da ist — auch das ist eine
+  // Zusicherung: ein Hinweis, der stehen bleibt, waere ein zweiter Ausfall.
+  {
+    store.clear();
+    store.set("aregoland_account_key", JSON.stringify({
+      publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    store.set("aregoland_identity", JSON.stringify({
+      deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, privateKeyJwk: pc.privateKeyJwk,
+      keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    const echt = await ensureAccountKeyCert({ allowTouch: false });
+    ok(fall({ kontakte: true, beglaubigt: JSON.stringify(JSON.parse(store.get("aregoland_account_key_cert"))) }) === "none",
+       "mit gueltiger Beglaubigung: kein Hinweis mehr");
+    void echt;
+  }
 }
 
 console.log(failed ? `\n${failed} Pruefung(en) ROT` : "\nAlle Pruefungen gruen");

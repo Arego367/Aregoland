@@ -4085,13 +4085,25 @@ SMOKE_TESTS=(
   #        das Ergebnis ist auch ueber 726 und den Gruppen-Beleg herstellbar,
   #        und dann bliebe er gruen, waehrend dieser Weg gebrochen ist. Beide
   #        anderen Traeger sind im Lauf bewusst abgeschaltet.
+  #        SEIT 1562o haelt er eine ZWEITE Sache: WEM der Hinweis ueberhaupt
+  #        gilt. Die Bedingung verlangte verknuepfte Kinder — ein kinderloses
+  #        Konto mit Zweitgeraet sah nie etwas, obwohl seit 1561 auch die
+  #        Sende-Ziele am Beweis-Modus haengen und sein Zweitgeraet bei Anrufen
+  #        still bleibt (1561e, Zeile H5: dort gibt es kein Netz). Sie liegt
+  #        darum in `device-cert-hint.ts` statt in der Komponente — so ist sie
+  #        ohne React pruefbar. Jede der vier Vorbedingungen einzeln, damit
+  #        nicht eine den Ausfall der anderen zudeckt.
   #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt:
   #          heiler Baum                                    8 von 8 Laeufen gruen
-  #          `announceSelfDevice()` heraus (Stand vor 1562) 4 von 4 rot (5 Pruefungen)
+  #          `announceSelfDevice()` heraus (Stand vor 1562)  4 von 4 rot (5 Pruefungen)
   #          dieselbe Zeile VOR `saveStored` gezogen        4 von 4 rot (5 Pruefungen)
+  #          Kontakt-Fall heraus (Stand vor 1562o)          4 von 4 rot (1 Pruefung)
+  #          Vorrang der beiden Faelle vertauscht           4 von 4 rot (1 Pruefung)
   #        Der zweite Mutant haelt die REIHENFOLGE, nicht nur das Vorhandensein
   #        des Aufrufs — vor dem Ablegen angekuendigt, baut der Eintrag ohne
-  #        Beglaubigung, und der Ausfall ist derselbe.
+  #        Beglaubigung, und der Ausfall ist derselbe. Der vierte haelt, dass ein
+  #        Verwalter den SCHWEREREN Text behaelt (still verworfen schlaegt
+  #        klingelt-nicht), statt in den Kontakt-Text zu rutschen.
   #        Beide Mutanten wurden vor dem Lesen ihres Ergebnisses im Baum
   #        nachgewiesen. UND: `guardian-bypass-roster.smoke.mjs` bleibt bei
   #        BEIDEN vollstaendig gruen (0 rot, gemessen) — der Lauf deckt also

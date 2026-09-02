@@ -24,26 +24,36 @@
  * endet von selbst, sobald die Beglaubigung vorliegt. Sperrt nichts; die App
  * läuft normal weiter, die Notfall-Hilfe bleibt erreichbar (**R3**).
  *
- * VIER Bedingungen, alle nötig — sonst rendert die Komponente nichts:
- *  1. Das Konto verlangt pro Signatur einen Touch. Software-Konten beglaubigen
- *     touch-frei beim ersten Versand und sehen diesen Hinweis nie.
- *  2. Es ist kein Kind-Konto. Ein Kind ist kein Verwalter; die Zeile stand
- *     vorher an der Render-Stelle in der Familien-Sicht und wandert mit hierher,
- *     damit der Umzug niemandem etwas Neues zeigt.
- *  3. Es hat verknüpfte Kinder — sonst gibt es keine Verwalter-Linie, auf der
- *     etwas verloren ginge.
- *  4. Es hat überhaupt ein WEITERES Gerät. Mit nur einem Gerät verwirft das
- *     Kind zwar die ganze Geräte-Liste (gemessen: die Verwalter-Linie verlangt
- *     die Kette, `handleIncomingDeviceRoster` → false) — aber der WEG zum Kind
- *     bleibt offen, das Erstgerät trägt über die Kanal-Gleichheit, ganz ohne
- *     Beweis (gemessen `apply` bei FSK 6). Verloren geht nur, was in der Liste
- *     mitreist (Geräte-Steckbriefe, vom Verwalter vergebene Namen), und davon
- *     redet dieser Text nicht: er verspricht, dass „deine anderen Geräte"
- *     ankommen. Für jemanden, der keine hat, wäre er schlicht falsch — und ein
- *     app-weiter Hinweis, der für die Hälfte nicht stimmt, wird Tapete.
- *     Kommt später ein Zweitgerät dazu, wächst die Liste, das Listen-Ereignis
- *     feuert, und der Hinweis erscheint von selbst. Rein lokal gelesen, kein
- *     Server wird gefragt (**S2**).
+ * ZWEI FÄLLE, EIN HINWEIS. Seit 1561 hängen auch die SENDE-ZIELE am Beweis-Modus
+ * — ein unbewiesenes Gerät fällt damit nicht nur aus dem Verwalter-Bypass,
+ * sondern aus dem Kreis, an den überhaupt zugestellt wird. Betroffen ist also
+ * nicht mehr nur, wer Kinder hat:
+ *
+ *  * mit verknüpften Kindern → der Text oben (still verworfen beim gesperrten
+ *    Kind — der schwerere Ausfall, darum hat er Vorrang),
+ *  * sonst, mit Kontakten → es klingelt nur dort, wo die Gegenseite einen kennt.
+ *    Gemessen in 1561e (H5) und 1561s: dafür gibt es beim normalen Kontakt KEIN
+ *    Netz, anders als beim Verwalter (726) oder bei gemeinsamer Gruppe (1477).
+ *
+ * Welcher Fall greift, rechnet {@link deviceCertHintCase} aus — dort steht auch,
+ * warum es zwei Sätze sind und nicht einer. **Eine** Geste behebt beide; zwei
+ * Hinweise nebeneinander wären zweimal dieselbe Bitte (**P13**).
+ *
+ * WAS BEWUSST NICHT DRINSTEHT: dass Nachrichten auch ohne Beglaubigung ankommen.
+ * Sie tun es nach heutigem Stand (der Empfänger spiegelt sie über
+ * `chat-mirror-sync` an seine eigenen Geräte, `readOwnClusterDevices` statt
+ * behaupteter Liste) — aber das ist am Code gelesen, nicht end-to-end gefahren
+ * (1561s). Ein beruhigender Satz auf einer Lesung ist genau die Richtung, in der
+ * ein Irrtum am meisten kostet (**S7**, **P16**). Er kommt dazu, wenn jemand ihn
+ * gefahren hat.
+ *
+ * WANN ER ÜBERHAUPT STEHT, steht nicht hier, sondern in
+ * {@link deviceCertHintCase} — vier Vorbedingungen (Touch-Konto · kein
+ * Kind-Konto · mindestens ein weiteres eigenes Gerät · keine gültige
+ * Beglaubigung) und dann der Fall. Bewusst dort und nicht hier: die Bedingung
+ * ist die Aussage, die schiefgehen kann, und sie soll ohne React prüfbar sein
+ * (`tests/guardian-cert-reaches-child.smoke.mjs`). Trifft nichts zu, rendert
+ * die Komponente nichts (`null`) und kann darum gefahrlos app-weit stehen.
  *
  * Und der Tipp muss halten, was er sagt (**P16**): `ensureAccountKeyCert` zieht
  * seit 1562 den eigenen Listen-Eintrag im selben Zug nach und teilt die Liste
@@ -62,43 +72,40 @@ import { useTranslation } from "@/i18n/react";
 import NoticeBox from "./NoticeBox";
 import StatusCard from "./StatusCard";
 import Button from "./Button";
-import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
-import { isChildAccount } from "@/app/lib/child-lock";
-import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { ACCOUNT_DEVICES_UPDATED_EVENT, getAccountRoster } from "@/app/lib/account-devices";
-import { ensureAccountKeyCert, getAccountKeyCertSig } from "@/app/lib/account-key-cert";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { deviceCertHintCase } from "@/app/lib/device-cert-hint";
 
-/** Fehlt die Beglaubigung, und ginge dadurch wirklich etwas verloren? */
-function certNeeded(): boolean {
-  const identity = loadIdentity();
-  if (!identity || !requiresTouchToSign(identity)) return false;
-  if (isChildAccount()) return false;
-  if (loadLinkedChildren().length === 0) return false;
-  if (getAccountRoster().filter((d) => d.deviceId !== identity.deviceId).length === 0) return false;
-  return !getAccountKeyCertSig();
-}
+/** Was den Zustand ändern kann — alle drei Ereignisse gab es schon. */
+const HINT_EVENTS = [
+  ACCOUNT_DEVICES_UPDATED_EVENT,        // Beglaubigung da/weg, Gerät dazu/weg
+  "aregoland-linked-children-updated",  // Kind verknüpft/gelöst
+  "aregoland-contacts-changed",         // erster Kontakt (der Fall aus 1561)
+] as const;
 
 export default function GuardianCertBanner() {
   const { t } = useTranslation();
-  const [needed, setNeeded] = useState(certNeeded);
+  const [hint, setHint] = useState(deviceCertHintCase);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
   // Der Zustand ändert sich, während die App läuft: ein Kind kommt dazu, ein
-  // Zweitgerät wird verknüpft, die Beglaubigung entsteht (oder verfällt bei
-  // einer Konto-Schlüssel-Konvergenz). Beide Ereignisse gibt es schon; hier
-  // wird nur zugehört, damit der Hinweis von selbst kommt und geht.
+  // erster Kontakt, ein Zweitgerät wird verknüpft, die Beglaubigung entsteht
+  // (oder verfällt bei einer Konto-Schlüssel-Konvergenz). Alle drei Ereignisse
+  // gibt es schon; hier wird nur zugehört, damit der Hinweis von selbst kommt
+  // und geht — er hat keinen Schließen-Knopf, weil er ein ZUSTAND ist.
   useEffect(() => {
-    const handler = () => setNeeded(certNeeded());
-    window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, handler);
-    window.addEventListener("aregoland-linked-children-updated", handler);
-    return () => {
-      window.removeEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, handler);
-      window.removeEventListener("aregoland-linked-children-updated", handler);
-    };
+    const handler = () => setHint(deviceCertHintCase());
+    for (const ev of HINT_EVENTS) window.addEventListener(ev, handler);
+    return () => { for (const ev of HINT_EVENTS) window.removeEventListener(ev, handler); };
   }, []);
 
-  if (!needed) return null;
+  if (hint === "none") return null;
+
+  // Ein Hinweis, zwei Wortlaute — welcher, sagt der Fall. Der Knopf ist in
+  // beiden derselbe, weil die Geste dieselbe ist.
+  const titleKey = hint === "guardian" ? "guardianCert.bannerTitle" : "guardianCert.contactsTitle";
+  const bodyKey = hint === "guardian" ? "guardianCert.bannerBody" : "guardianCert.contactsBody";
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -106,7 +113,7 @@ export default function GuardianCertBanner() {
     const sig = await ensureAccountKeyCert({ allowTouch: true });
     setBusy(false);
     if (!sig) setError(true); // Touch abgebrochen → Hinweis bleibt, erneut möglich
-    setNeeded(certNeeded());
+    setHint(deviceCertHintCase());
   };
 
   return (
@@ -115,8 +122,8 @@ export default function GuardianCertBanner() {
         <StatusCard
           tone="warning"
           icon={<ShieldAlert size={20} aria-hidden="true" />}
-          title={t("guardianCert.bannerTitle")}
-          description={t("guardianCert.bannerBody")}
+          title={t(titleKey)}
+          description={t(bodyKey)}
           action={
             <Button size="sm" variant="warn" onClick={handleConfirm} disabled={busy}>
               {busy
