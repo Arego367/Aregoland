@@ -5199,9 +5199,16 @@ SMOKE_TESTS=(
   #        mitsamt der Ruecknahme. Eine Zusicherung ueber die Laufzeit waere
   #        hier keine ueber unseren Code.
   #        Gemessen VOR dem Eintragen, gegen ec668fa0, auf BEIDEN heute
-  #        vorkommenden Node-Hauptfassungen — die des Gates steht mit 1577 zur
-  #        Entscheidung, also gilt die Zahl so oder so: Bau-Server v24.18.0
-  #        12 von 12 Laeufen gruen, AL v22.22.1 8 von 8 gruen, 0 falsch-rot.
+  #        vorkommenden Node-Hauptfassungen: Bau-Server v24.18.0 12 von 12
+  #        Laeufen gruen, AL v22.22.1 8 von 8 gruen, 0 falsch-rot. Beide, weil
+  #        die Fassung des Gates gerade wechselt — 1577 zieht sie auf die
+  #        ausgelieferte 22.23.2 (Layshas Entscheidung). Die 22er-Messung ist
+  #        dieselbe Hauptfassung; welche der beiden das Gate am Ende faehrt,
+  #        aendert an dieser Zeile also nichts.
+  #        DIESER LAUF IST VOM FASSUNGSWECHSEL NICHT BETROFFEN: er laedt kein
+  #        natives Modul (nur child_process, http, fs, os, path, url). Die
+  #        V8-ABI-Bindung, die better_sqlite3.node beim Wechsel unbrauchbar
+  #        macht (1577), kann ihn nicht treffen.
   #        Hermetisch (eigener Sandkasten unter /tmp, eigener HTTP-Server auf
   #        zufaelligem Port, kein Netz).
   #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 17 rot:
