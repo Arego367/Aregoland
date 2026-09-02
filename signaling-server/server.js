@@ -4591,9 +4591,22 @@ async function sendFskRevocationReports() {
 
 // Heir akzeptiert die Übernahme: Server schwenkt gruender_id in public_spaces
 // + space_subscriptions auf den neuen Founder. Der Client triggert P2P-Sync an
-// alle Mitglieder (Founder-Wechsel auf der Space-Datenstruktur). Server vertraut
-// der Selbst-Auswahl — er kennt die Mitgliedschaft nicht und prüft sie auch
-// nicht (Privacy / P2P).
+// alle Mitglieder (Founder-Wechsel auf der Space-Datenstruktur).
+//
+// 1533: Hier stand „Server vertraut der Selbst-Auswahl — er kennt die
+// Mitgliedschaft nicht und prüft sie auch nicht". Der erste Halbsatz stimmt
+// weiterhin (ein Mitglieder-Roster führt der Server nicht, **S2**), der zweite
+// war der Fehler: aus „kein Roster" folgte „gar keine Frage", und damit wurde
+// jeder Anrufer mit irgendeinem Konto zum Gründer eines fremden Hauses. Der
+// Server kennt sehr wohl ETWAS — den Anker-Gründer und die vom Gründer
+// publizierte Anwesenheits-Liste —, und genau das fragt der Aufruf-Weg jetzt
+// (`idIsSpaceInsider`), bevor er hierher kommt.
+//
+// WAS WEITERHIN NICHT GEPRÜFT WIRD, und das ist kein Versehen: der RANG in der
+// Erbfolge. Die Reihenfolge kennt der Server nicht und soll sie nicht lernen;
+// sie prüfen die Geräte (`getCurrentHeirAtIndex`, fail-closed). Diese Funktion
+// verlässt sich also darauf, dass ihr Aufrufer die Zugehörigkeit schon geklärt
+// hat — wer sie von woanders ruft, bringt den Riegel selbst mit.
 //
 // 1183: Die Zeile GEHT MIT DER ANNAHME, statt auf `heir_accepted` stehen zu
 // bleiben. Ihre Frist ist damit die kürzeste, die es gibt — null. Das ist nicht
@@ -14614,6 +14627,11 @@ const server = createServer(async (req, res) => {
   // POST /spaces/:id/heir-decline body { device_id } → Heir lehnt ab.
   //   Server stuft current_heir_index hoch, frisches 14-Tage-Fenster
   //   (Restzeit-Cap bei grace_ends_at), broadcastet.
+  // BEIDE verlangen zweierlei (1533): den Besitz-Nachweis der `device_id`
+  //   (Signatur) UND die Zugehörigkeit zu diesem Haus (`idIsSpaceInsider`) —
+  //   in dieser Reihenfolge und beides VOR jeder Änderung. Den Rang in der
+  //   Erbfolge prüfen weiterhin die Geräte; der Server kennt die Reihenfolge
+  //   nicht und lernt sie auch nicht (**S2**).
   if (req.method === 'GET' && req.url?.startsWith('/spaces/founder-deletion-status')) {
     try {
       const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -14710,6 +14728,65 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // ── 1533: Der SCHREIB-Weg war weiter offen als der LESE-Weg ─────────────
+      //
+      // Bis hierher war genau eines belegt: dem Anrufer gehoert die `device_id`,
+      // die er mitschickt. Dass er mit DIESEM Haus etwas zu tun hat, fragte
+      // niemand — und dahinter schwenkt `swingFounderAnchor` ihn in beide
+      // Gruender-Zeilen (`public_spaces`, `space_subscriptions`). Ein Fremder
+      // mit einem eigenen, ganz normalen Konto brauchte also nur die
+      // Haus-Kennung, um Gruender eines fremden Hauses zu werden. Die Kennung
+      // ist kein Geheimnis (sie steht in jeder Einladung, ihre Form war ratbar,
+      // 1267) — ein Riegel, der sich darauf stuetzt, ist keiner (**S12**).
+      //
+      // Das Schiefe daran war nicht der fehlende Riegel allein, sondern das
+      // Gefaelle: WER ueber dieses Haus ueberhaupt etwas erfaehrt, ist seit 1273
+      // Schritt D gegated (`GET /spaces/founder-deletion-status`), und seit 1521
+      // Schritt C gehen auch die Erben-Rufe nur noch an Zugehoerige. Ein
+      // Nicht-Zugehoeriger kann den Uebergabe-Stand also gar nicht mehr
+      // erfragen — er durfte ihn aber weiterhin AUFLOESEN. Der zerstoerende Weg
+      // stand offen, waehrend der harmlose daneben zu war.
+      //
+      // Es gilt dieselbe EINE Regel wie an beiden Nachbar-Wegen
+      // (`idIsSpaceInsider`, Card 6.110): Gruender (konto-aufgeloest) oder in
+      // der vom Gruender publizierten Anwesenheits-Liste. Zwei Fassungen
+      // derselben Regel waeren die naechsten, die auseinanderlaufen.
+      //
+      // DIE ID IST HIER NACHGEWIESEN, NICHT BEHAUPTET (**S17**) — darum steht
+      // dieser Block HINTER `verifyIdentityOwnership` und nicht davor. Auf einer
+      // bloss behaupteten `device_id` waere die Zugehoerigkeits-Frage wertlos:
+      // der Anrufer nennt dann einfach die Kennung eines echten Mitglieds. Die
+      // getrennte Form (`idIsSpaceInsider` statt `provenSpaceInsider`) ist genau
+      // dafuer da — hier traegt die Signatur den Nachweis, nicht der
+      // Sitzungs-Token.
+      //
+      // UND ER STEHT VOR JEDER AENDERUNG. `acceptHeirOnServer` LOESCHT die
+      // Uebergabe-Zeile; ein abgewiesener Versuch darf sie nicht anfassen, sonst
+      // sperrt der erste Fehlversuch den echten Erben dauerhaft aus (sein
+      // eigener Aufruf bekaeme danach `not_found`, und einen zweiten Anlauf gibt
+      // es nicht). Wer diese Pruefung nach hinten schiebt, baut genau diesen
+      // Schaden wieder ein.
+      //
+      // ER VERRAET AUCH NICHTS: Ein Nicht-Zugehoeriger bekommt 403, EGAL ob hier
+      // eine Uebergabe laeuft, das Haus unbekannt ist oder es das Haus gar nicht
+      // gibt — die Antwort faellt Zeichen fuer Zeichen gleich aus, weil dieser
+      // Block VOR dem Laden der Zeile steht. Wer ihn hinter `loadFounderDeletion`
+      // schoebe, machte 403-gegen-404 zum Anzeiger dafuer, welches Haus gerade
+      // uebernehmbar ist.
+      //
+      // WAS ER NICHT LEISTET, ausdruecklich: Er belegt ZUGEHOERIGKEIT, nicht den
+      // RANG in der Erbfolge. „Ist an der Reihe" ist server-seitig heute nicht
+      // belegbar — die Reihenfolge (`heirOrder`) ist NIRGENDS signiert, auch
+      // client-seitig nicht, und eine Mitglieder-/Erbenliste fuehrt der Server
+      // nach **S2** bewusst nicht. Ein Zugehoeriger, der nicht an der Reihe ist,
+      // kommt hier also weiterhin durch; seine Uebernahme scheitert dann an der
+      // empfaengerseitigen Pruefung der Geraete (`getCurrentHeirAtIndex` in
+      // `use-inbox-listener`), die fail-closed ist. Offen als eigener Befund.
+      if (!idIsSpaceInsider(device_id, spaceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_member' }));
+        return;
+      }
       const result = acceptHeirOnServer(spaceId, device_id);
       if (!result.ok) {
         res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
@@ -14758,6 +14835,24 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 1533: Derselbe Riegel wie am Annehmen daneben, aus demselben Grund und
+      // in derselben Reihenfolge (nachgewiesene Id, dann Zugehoerigkeit, dann
+      // erst die Aenderung). Das Ablehnen ist NICHT der harmlosere Zwilling: es
+      // stuft `current_heir_index` hoch und ueberspringt damit einen Erben. Ein
+      // Fremder konnte die Erbfolge eines fremden Hauses durchdrehen, bis der
+      // Index hinter dem letzten Kandidaten steht — dann findet KEIN Geraet mehr
+      // einen Erben (`getCurrentHeirAtIndex` liefert `null` ausserhalb der
+      // Liste), niemand kann mehr uebernehmen, und das Haus wird am Ende der
+      // 60-Tage-Frist geloescht. Enterben per Fernbedienung.
+      //
+      // Ein Riegel nur am Annehmen waere darum keiner gewesen: das Ziel
+      // „fremdes Haus kaputt" ist ueber diesen Weg genauso erreichbar, und wer
+      // nur die eine Tuer zumacht, hat die Wege nicht gezaehlt.
+      if (!idIsSpaceInsider(device_id, spaceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_member' }));
+        return;
+      }
       const result = declineHeirOnServer(spaceId, device_id);
       if (!result.ok) {
         res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
@@ -14788,8 +14883,17 @@ const server = createServer(async (req, res) => {
   //     Gründer die Stille-Schwelle gerissen hat. Kanonisch:
   //     `space-founder-anchor-claim|<space_id>|<device_id>|<ts>`
   // Die Erbfolge selbst prüft der Server NICHT (kennt Mitglieder/`heirOrder`
-  // nicht) — genau wie bei `heir-accept` validieren die Clients lokal, wer
-  // Gründer sein darf. Der Anker sagt nur, wen der SERVER für zuständig hält.
+  // nicht) — wie bei `heir-accept` validieren die Clients lokal, wer Gründer
+  // sein darf. Der Anker sagt nur, wen der SERVER für zuständig hält.
+  //
+  // 1533, damit der Verweis nicht mehr sagt, als er deckt: `heir-accept` prüft
+  // inzwischen die ZUGEHÖRIGKEIT zum Haus (`idIsSpaceInsider`) — nur den RANG
+  // in der Erbfolge überlässt es den Geräten. Dieser Weg hier tut das NICHT:
+  // die Anspruch-Form hängt allein an der Stille des Anker-Gründers, und wo gar
+  // kein Lebenszeichen bekannt ist (`lastSeen === null`, etwa nach einer
+  // Konto-Löschung), hält sie niemanden auf. Während einer laufenden Übergabe
+  // ist der Weg gesperrt (`heir_transfer_running`), er ist also kein Vorbeiweg
+  // um den Erben-Riegel — aber ein eigener offener Punkt. Eigenes Deckblatt.
   const founderAnchorMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/founder-anchor$/);
   if (founderAnchorMatch) {
     const spaceId = decodeURIComponent(founderAnchorMatch[1]);

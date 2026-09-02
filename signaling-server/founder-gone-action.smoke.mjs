@@ -209,6 +209,25 @@ await check('„auflösen": keine Übergabe-Zeile (nichts wartet auf einen Erben
 
 const erbe = await makeIdentity();
 
+// 1533: Der Erbe muss zum Haus GEHÖREN, sonst weist ihn `heir-accept` mit 403
+// ab — die Übernahme hängt seither nicht mehr allein an seiner Signatur (die
+// belegt nur, dass ihm SEINE eigene Kennung gehört, nicht dass er mit diesem
+// Haus etwas zu tun hat). Der Server erkennt Zugehörigkeit an der vom Gründer
+// publizierten Anwesenheits-Liste; die wird hier von Hand gesetzt, weil der
+// Gründer dieses Hauses eine blosse Kennung ohne Schlüssel ist (`AC-TOT-
+// GRUENDER`) und den echten Publikations-Weg gar nicht gehen könnte.
+//
+// Das ist kein Aufweichen der Prüfung, sondern das Nachziehen einer Annahme:
+// dieser Lauf misst „was passiert mit den Häusern, wenn der Gründer weg ist" —
+// dass ein Haus eine Anwesenheits-Liste hat, ist dabei der Normalfall, nicht
+// die Ausnahme. Den Riegel selbst misst
+// `signaling-server/erbe-nur-aus-dem-haus.smoke.mjs`, in beide Richtungen.
+db.run(
+  `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at)
+   VALUES (?, '__call__', ?, 1, ?)`,
+  [H_TRANSFER, JSON.stringify([TOT, erbe.id]), NOW_ISO],
+);
+
 await check('der Erbe nimmt an (echter signierter Aufruf) → 200', async () => {
   const timestamp = Date.now();
   const canonical = `space-heir-accept|${H_TRANSFER}|${erbe.id}|${timestamp}`;

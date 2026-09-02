@@ -15,6 +15,20 @@
 // space-heir-accept / space-heir-decline | <space_id> | <device_id> | <ts>.
 // Die Erbfolge-Reihenfolge prüfen die Clients lokal (P2P) — siehe
 // empfängerseitige Validierung in src/app/hooks/use-inbox-listener.ts.
+//
+// 1533 — WAS 247b OFFEN LIESS, und es steht oben in diesem Kopf schon
+// dagestanden: „keine Signatur, keine Mitgliedschaft, kein Erbe-Rang". 247b hat
+// davon NUR die Signatur geschlossen. Die Mitgliedschaft blieb 18 Monate offen,
+// und mit ihr der ganze Schaden: wer irgendein Konto hatte und die Haus-Kennung
+// kannte, wurde Gründer eines fremden Hauses — die Signatur belegte ja nur, dass
+// ihm SEINE eigene Kennung gehört. Seit 1533 verlangen beide Wege zusätzlich die
+// Zugehörigkeit zum Haus (`idIsSpaceInsider`), geprüft VOR jeder Änderung. Der
+// Erbe-RANG bleibt bewusst offen (der Server kennt die Reihenfolge nicht, **S2**)
+// — den prüfen weiterhin die Geräte.
+//
+// Merke für den nächsten Leser: eine Aufzählung im Befund ist keine Aufzählung
+// im Fix. Wer hier „247b hat das geprüft" liest, prüft nach, WELCHEN der drei
+// Punkte.
 // founder-deletion-status antwortet nur noch für explizit abgefragte space_ids.
 //
 // Lauf: `node signaling-server/heir-takeover-auth.smoke.mjs`.
@@ -156,9 +170,23 @@ async function run() {
     });
 
     await check('accept: gültiger Nachweis passiert das Auth-Tor (kein 401)', async () => {
-      // Ohne angelegte Übergabe-Zeile antwortet acceptHeirOnServer mit 404
-      // not_found — das beweist, dass die Signatur akzeptiert wurde und der
-      // Code hinter dem Auth-Gate weiterläuft.
+      // Diese Prüfung misst NUR das Signatur-Tor: kommt eine gültige Signatur
+      // daran vorbei? Bis 1533 antwortete der Server danach `404 not_found`
+      // (keine Übergabe-Zeile angelegt). Seit 1533 steht dahinter ein zweites
+      // Tor — die Zugehörigkeit zum Haus (`idIsSpaceInsider`) —, und dieses
+      // Haus hier ist ein blosser Name: nie verankert, keine Anwesenheits-Liste
+      // publiziert. Der Erbe ist also kein Zugehöriger und bekommt `403
+      // not_space_member`.
+      //
+      // Das ist WEITERHIN der Beweis, den diese Prüfung führen will: 403 heisst,
+      // die Signatur wurde angenommen und der Code lief hinter dem Auth-Tor
+      // weiter — nur eben in das nächste Tor statt bis zur Zeile. Wer hier
+      // wieder 404 sieht, hat den Zugehörigkeits-Riegel verloren.
+      //
+      // Die andere Richtung (Zugehöriger kommt durch, Fremder nicht) misst
+      // `signaling-server/erbe-nur-aus-dem-haus.smoke.mjs` mit verankertem Haus
+      // und publizierter Liste — hier absichtlich nicht, damit dieser Lauf ohne
+      // Haus-Aufbau bleibt und genau eine Sache misst.
       const ts = Date.now();
       const canonical = `space-heir-accept|${spaceId}|${heir.deviceId}|${ts}`;
       const signature = await signCanonical(heir.privateKey, canonical);
@@ -167,8 +195,8 @@ async function run() {
         body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertTrue(res.status !== 401, `kein 401 (war ${res.status})`);
-      assertEq(res.status, 404, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'not_found', 'error');
+      assertEq(res.status, 403, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'not_space_member', 'error');
     });
 
     // ── POST /spaces/:id/heir-decline ─────────────────────────────────────────
@@ -195,6 +223,8 @@ async function run() {
     });
 
     await check('decline: gültiger Nachweis passiert das Auth-Tor (kein 401)', async () => {
+      // Gleiche Lage wie beim Annehmen oben: 403 belegt, dass die Signatur
+      // angenommen wurde und der Zugehörigkeits-Riegel aus 1533 dahinter steht.
       const ts = Date.now();
       const canonical = `space-heir-decline|${spaceId}|${heir.deviceId}|${ts}`;
       const signature = await signCanonical(heir.privateKey, canonical);
@@ -203,8 +233,8 @@ async function run() {
         body: JSON.stringify({ device_id: heir.deviceId, signature, timestamp: ts, public_key_jwk: heir.publicKeyJwk }),
       });
       assertTrue(res.status !== 401, `kein 401 (war ${res.status})`);
-      assertEq(res.status, 404, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'not_found', 'error');
+      assertEq(res.status, 403, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'not_space_member', 'error');
     });
 
     // ── GET /spaces/founder-deletion-status (Enumeration-Leck) ────────────────
