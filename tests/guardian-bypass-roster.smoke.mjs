@@ -45,12 +45,21 @@
 //   BEIDE Selbst-Zertifizierungen weg (Bypass OFFEN) 4 von 4 rot  ( 4 Pruefungen)
 //   `sender` aus der kanonischen Form heraus         4 von 4 rot  ( 2 Pruefungen)
 //   nur BEGLAUBIGTE Listen speichern (P16 gebrochen) 4 von 4 rot  ( 8 Pruefungen)
+//   834o auf die NORMALE Linie ausgeweitet           4 von 4 rot  ( 6 Pruefungen)
 //   alle DREI Bindungen zusammen heraus              4 von 4 rot  ( 8 Pruefungen)
 //   Anker-Nachschlag ALLEIN heraus                   0 von 4 rot  — s.u.
 //   Kanal-Kennung ALLEIN aus der Kette               0 von 4 rot  — s.u.
 // Alle dreizehn nach dem Wachsen des Laufs NEU gefahren, nicht fortgeschrieben —
 // die zwei falschen Zahlen unten sind beide dadurch entstanden, dass eine Zahl
 // stehenblieb, waehrend sich etwas anderes bewegte.
+//   DER VORLETZTE IST DER WAHRSCHEINLICHSTE KUENFTIGE GRIFF (Messung des Testers
+//   1501x, hier nachgestellt): den Absender-Riegel der Verwalter-Linie (834o)
+//   auch auf die normale Kontakt-Linie zu legen — genau das lag in 1501c als
+//   Vorschlag auf dem Tisch. Er wuerde den Bypass nicht sicherer machen (der ist
+//   ueber den Beweis zu), sondern **P16** brechen: eine weitergereichte Liste
+//   fiele dann still durch, statt als Behauptung ohne Beweis dazuliegen. Wer ihn
+//   baut, sieht in den sechs roten Zeilen direkt, WAS er bricht.
+//
 //   GEGENGERECHNET (1501v): der Tester hat `src/` und diesen Lauf in eine
 //   Wegwerf-Kopie unter /tmp gelegt (node_modules nur verlinkt) und die Mutanten
 //   DORT gefahren — der Aregoland-Baum blieb unberuehrt. Neun von zehn Zahlen
@@ -691,16 +700,26 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
   // und Listen-Unterschied — genau die Sorte Gruen, gegen die 4b gebaut ist.
   // Darum steht die Bedingung als Zusicherung da und nicht als Kommentar.
   //
-  // WAS SIE NICHT IST: ein Riegel gegen einen bekannten Fehlgriff. Der Tester
-  // hat in 1501v beschrieben, wie ihm der Aufbau verrutscht ist — Beglaubigung
-  // vor dem Bauen LOESCHEN statt setzen, worauf `ensureAccountKeyCert` neu
-  // signiert und ueber `announceSelfDevice()` den eigenen Listen-Eintrag neu
-  // schreibt. Nachgestellt reproduziert das HIER nicht: mit geloeschter
-  // Beglaubigung bleiben Stempel UND Liste identisch (gemessen gegen 58a6c8fd,
-  // die Falle stand dabei im Baum). Seine Messung galt seinem eigenen Aufbau.
-  // Die Wache hat also heute keinen bekannten Ausloeser — sie ist trotzdem
-  // scharf, und das ist gemessen statt behauptet: abweichender Stempel → 1 rot,
-  // vertauschtes `isMain` in der Liste → 1 rot. Keine der beiden Haelften ist Deko.
+  // IHR AUSLOESER IST EINE ZEILE ENTFERNT, und wo genau, habe ich erst im
+  // zweiten Anlauf richtig gemessen. Der Fehlgriff ist: die Beglaubigung vor dem
+  // Bauen LOESCHEN statt setzen. Dann signiert `ensureAccountKeyCert` neu und
+  // schreibt ueber `announceSelfDevice()` den eigenen Listen-Eintrag neu.
+  //
+  // ENTSCHEIDEND IST DER ERSTE BAU — der des Erstgeraets, also `msg`:
+  //   loeschen vor `const msg = …`      → 2 rot, BEIDE Haelften der Wache
+  //   loeschen nur in der `msgs`-Schleife → gruen, folgenlos
+  // Der Grund steht in `buildMyDeviceRosterMessage`: es liest `getAccountRoster()`
+  // (Zeile 292) VOR `ensureAccountKeyCert` (311). Die neu geschriebene Liste
+  // trifft also nie die Nachricht, die sie ausgeloest hat, sondern erst die
+  // NAECHSTE. Wer nur in der Schleife loescht, aendert darum gar nichts.
+  //
+  // ICH HATTE GENAU DAS GEMESSEN und daraus geschlossen, die Wache habe keinen
+  // Ausloeser (1501w). Der Tester hat den Griff eine Zeile hoeher gesetzt und
+  // beide Haelften rot bekommen (1501x, hier nachgestellt und bestaetigt). Wer
+  // eine Wache fuer triggerlos erklaert, hat womoeglich nur an der falschen
+  // Stelle gezogen — das ist dieselbe Klasse wie ein Mutant, der nicht greift.
+  // Zusaetzlich einzeln belegt: abweichender Stempel → 1 rot, vertauschtes
+  // `isMain` in der Liste → 1 rot. Keine der beiden Haelften ist Deko.
   ok(eigene.updatedAt === weitergereicht.updatedAt,
      "Aufbau-Wache: beide Nachrichten tragen denselben Stempel");
   ok(JSON.stringify(eigene.devices) === JSON.stringify(weitergereicht.devices),
@@ -734,6 +753,16 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
      "GESCHWISTER weitergereicht → NICHTS beglaubigt (nur `sender` aendert hier das Ergebnis)");
   // Und der Eintrag entsteht so oder so — `sender` entscheidet nicht ueber das
   // SPEICHERN, nur darueber, ob die Liste als BEWEIS zaehlt.
+  //
+  // AUF REINE ERKENNUNG IST DIESE ZEILE REDUNDANT, und das ist gemessen (1501x,
+  // fuenf Mutanten): sie feuert in KEINEM allein, es geht immer mindestens eine
+  // andere mit hoch. Sie bleibt trotzdem, aus einem anderen Grund — was sonst
+  // mit hochgeht, sind fast durchweg VORBEDINGUNGEN („weitergereicht,
+  // angenommen"), und die sagen „der Aufbau steht nicht mehr", nicht „die
+  // Eigenschaft ist gebrochen". Diese Zeile ist die einzige Zusicherung, die die
+  // Eigenschaft SELBST ausspricht: die Liste wird abgelegt, auch ohne Beweis.
+  // Wer sie streicht, spart eine Zeile und laesst den Naechsten aus fuenf
+  // umgefallenen Vorbedingungen rueckwaerts raten, WAS kaputt ist.
   ok((durch.devices ?? []).length === 2,
      "GESCHWISTER weitergereicht: die Liste wird trotzdem abgelegt (P16 — nichts faellt still durch)");
 }
