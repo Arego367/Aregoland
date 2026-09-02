@@ -48,6 +48,7 @@
 
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import {
   createRoomRightsGrant,
@@ -142,7 +143,12 @@ interface RoomRightsRequestMessage {
   kind: 'space-room-rights';
   op: 'request';
   space_id: string;
-  /** Wer den Schnappschuss anfragt — dorthin geht die Antwort. */
+  /**
+   * 1529: NUR NOCH BESTANDS-FELD. Geantwortet wird an den authentifizierten
+   * Absender aus dem Umschlag, nie an diese Adresse — sie ist frei behauptbar
+   * (**S17**). Gesendet wird sie weiter, damit Bestands-Geräte, die noch nach
+   * ihr antworten, die Anfrage verstehen.
+   */
   requester_id: string;
   ts: string;
 }
@@ -670,12 +676,46 @@ async function applyVerifiedRevocation(
   return true;
 }
 
-export async function applyIncomingRoomRights(message: RoomRightsMessage): Promise<void> {
+/**
+ * Der Umschlag, in dem eine Raum-Rechte-Nachricht ankommt (`space_sync_enc`).
+ *
+ * Beide Felder stammen VOM UMSCHLAG, nicht aus dem Rumpf: `spaceId` ist die
+ * Klartext-Routing-Hilfe, `senderDeviceId` die libsignal-authentifizierte
+ * Absender-Id (sie entschlüsselt nur mit der passenden 1:1-Session, ist also
+ * das Einzige, was der Absender nicht behaupten kann — **S17**).
+ */
+export interface RoomRightsEnvelope {
+  spaceId: string;
+  senderDeviceId: string;
+}
+
+export async function applyIncomingRoomRights(
+  message: RoomRightsMessage,
+  envelope: RoomRightsEnvelope,
+): Promise<void> {
   if (!message || !message.space_id) return;
-  const spaceId = message.space_id;
+  const spaceId = envelope?.spaceId ?? '';
+  const sender = (envelope?.senderDeviceId ?? '').trim();
+  // Das Haus steht im Umschlag. Die Nachricht darf es nur wiederholen — weicht
+  // sie ab, hat ein Dritter (Server) umgeleitet oder der Absender geschummelt.
+  if (!spaceId || message.space_id !== spaceId) return;
+  // 1529: DIE HAUS-GRENZE, für JEDE Nachrichten-Art dieses Verfahrens — genau
+  // dort, wo der Wolke-Index sie auch zieht.
+  //
+  // Vorher stand hier nur die Frage, WAS herausgeht („der Schnappschuss gibt nur
+  // her, was wir ohnehin schon haben"). Die Frage ist aber, WEM: wer eine
+  // libsignal-Leitung zum Antwortenden hatte und die Haus-Kennung kannte, bekam
+  // auf blosse Anfrage die internen Raum-Kennungen, die Geräte-Kennungen der
+  // Mitglieder samt ihren drei Häkchen und den vollen Gründer-Nachweis — aus
+  // einem privaten Haus (gemessen, Tester 1529). Das ist derselbe Riss wie beim
+  // Hausstand an Fremde (1274) und dieselbe Klasse wie 1051a.
+  //
+  // Der Maßstab ist `isSpaceMemberDevice`: Gründer, Mitglied ODER dessen
+  // Geschwister-Gerät (1221) — ein Mensch am PC statt am Handy ist derselbe.
+  // Ein unbekanntes Haus ist ein Nein (**S10**).
+  if (!isSpaceMemberDevice(spaceId, sender)) return;
   // Ohne lokal-vertrauten Gründer gibt es keinen Autoritäts-Anker — dann wird
-  // nichts übernommen (fail-closed). Die Schnappschuss-ANTWORT bleibt erlaubt:
-  // sie gibt nur her, was wir ohnehin schon haben.
+  // nichts übernommen (fail-closed).
   const auth = spaceAuthority(spaceId);
   const now = Date.now();
   switch (message.op) {
@@ -692,13 +732,17 @@ export async function applyIncomingRoomRights(message: RoomRightsMessage): Promi
       break;
     }
     case 'request': {
-      const target = message.requester_id;
-      if (target && target !== (loadIdentity()?.deviceId ?? '')) {
+      // 1529: Der Schnappschuss geht an den AUTHENTIFIZIERTEN Absender, nicht an
+      // die im Paket genannte Adresse (`requester_id`, nur noch Bestands-Feld) —
+      // sonst liesse ein Anfragender die ganzen Raum-Rechte an ein beliebiges,
+      // haus-fremdes Gerät schicken, das er nicht einmal selbst lesen können
+      // muss. Wortgleich zum Wolke-Index (`space-cloud-index-sync.ts`).
+      if (sender !== (loadIdentity()?.deviceId ?? '')) {
         // Vor dem Antworten Bestände nachbeglaubigen (nur auf dem Gründer-Gerät
         // wirksam) — sonst propagierten vor-898-Rechte nie wieder.
         await backfillRoomRightsGrants(spaceId).catch(() => 0);
         for (const snap of buildSnapshots(spaceId)) {
-          await sendSpaceSync(target, snap).catch(() => {});
+          await sendSpaceSync(sender, snap).catch(() => {});
         }
       }
       break;

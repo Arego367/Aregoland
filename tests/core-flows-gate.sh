@@ -2536,6 +2536,59 @@ SMOKE_TESTS=(
   # Rechte-Lesen raus -> rot (lief zunaechst gruen durch — es gab nur ein Haus im
   # Test; das zweite ist jetzt drin).
   tests/space-room-rights-sync.smoke.mjs
+  # RAUM-RECHTE — HAUS-GRENZE im Empfang (1529). Dieselbe Klasse wie 1051a beim
+  # Wolke-Index, nur eine Datei weiter: `applyIncomingRoomRights` fragte beim
+  # Beantworten einer `op:'request'`-Anfrage NUR, ob der Anfragende nicht man
+  # selbst ist. Wer eine libsignal-Leitung zum Antwortenden hatte und die
+  # Haus-Kennung kannte, bekam damit den ganzen Raum-Rechte-Schnappschuss eines
+  # PRIVATEN Hauses: interne Raum-Kennungen, Geraete-Kennungen der Mitglieder,
+  # deren drei Haekchen und den vollen Gruender-Nachweis (an zwei echten Geraeten
+  # gemessen, Tester 1529). Zweiter Riss daneben: geantwortet wurde an die im
+  # PAKET genannte Adresse — der Schnappschuss liess sich also auf ein beliebiges
+  # haus-fremdes Geraet umleiten, von einem Angreifer, der ihn selbst gar nicht
+  # lesen koennen muss.
+  #
+  # WARUM ES EIN NETZ BRAUCHT: Der Antwort-Weg hat keinen Rueckkanal. Laeuft er
+  # zu weit, sieht auf keinem Geraet etwas anders aus und die Antwort ist
+  # verschluesselt — man sieht es nur, wenn man mit zwei Geraeten danach sucht.
+  # Laeuft er zu ENG, verliert ein echtes Mitglied seine Rechte-Sicht (der
+  # teurere Fehler), und auch das faellt erst auf einem ZWEITEN Geraet auf.
+  #
+  # Der Test faehrt den ECHTEN Modul-Code mit echter Krypto fuer die Nachweise:
+  # Nicht-Mitglied bekommt gar nichts (auch nicht auf ein drittes Geraet
+  # umgeleitet); entferntes Mitglied ebenso; ein Mitglied, das eine fremde
+  # Rueckadresse nennt, bekommt die Antwort selbst; Geschwister-Geraet (1221) und
+  # Gruender behalten ihren Schnappschuss; die Grenze gilt fuer JEDE
+  # Nachrichten-Art (ein Fremder kommt auch mit ECHT signiertem add/remove/
+  # snapshot nicht mehr durch, dasselbe Paket von einem Mitglied schon);
+  # Umschlag != Nachricht -> nichts; unbekanntes Haus und leere Absender-Id sind
+  # ein Nein.
+  #
+  # DIE SCHWEIGE-PRUEFUNGEN TRAGEN IHRE GEGENPROBE MIT: "0 Sende-Versuche" waere
+  # wertlos, wenn es gar nichts zu senden gaebe. Vor ihnen wird darum belegt, dass
+  # der Schnappschuss in diesem Moment WIRKLICH Raum-Kennung, Mitglieds-Geraete-Id,
+  # Haekchen und Gruender-Nachweis traegt. Ebenso fahren die Merge-Pruefungen einen
+  # PASSENDEN Nachweis: mit einem unpassenden fielen sie schon an der Unterschrift
+  # und wuerden die Absender-Frage gar nicht messen.
+  #
+  # Gegenprobe vor dem Eintragen (jeder Mutant vorher als im Baum stehend belegt,
+  # jeder danach zurueckgedreht): Mitgliedschafts-Pruefung ganz raus -> 8 rot;
+  # Antwort an die im Paket genannte Rueckadresse -> 3 rot; Gate nur noch im
+  # 'request'-Zweig (add/remove/snapshot ungeschuetzt) -> 4 rot; naiver
+  # Gleichheits-Vergleich auf die Mitglieds-Id statt `isSpaceMemberDevice`
+  # (1221-Rueckfall) -> 1 rot; Umschlag-gegen-Rumpf-Vergleich raus -> 1 rot.
+  # Die Haus-Bindung am Datensatz (`verifyIncomingRecord` gegen den Umschlag) ist
+  # die zweite Sicherung derselben Stelle: allein entschaerft 0 rot, zusammen mit
+  # dem Umschlag-Vergleich 2 rot.
+  #
+  # DIE VERKABELUNG HAENGT NICHT AN DIESEM TEST, sondern an Phase 0: der Umschlag
+  # ist ein PFLICHT-Parameter von `applyIncomingRoomRights`. Wer ihn im Aufrufer
+  # (`use-inbox-listener.ts`) weglaesst, faellt mit `TS2554: Expected 2 arguments`
+  # im Typcheck — gemessen. Das ist die Antwort auf die Falle, an der ein
+  # Funktions-Test sonst gruen bliebe, waehrend der Fix gar nicht verkabelt ist.
+  # Gegen den heilen Stand 12 Laeufe, 0-mal rot (32 Pruefungen, ~4 s). Ohne
+  # Browser, deterministisch.
+  tests/space-room-rights-stranger.smoke.mjs
   # 925: RECHTE-MATRIX-Signatur — die dritte und letzte unsignierte Stelle im
   # Haus-Sync. `customRoles` (die eigenen Rollen MIT ihren Haekchen) wurde beim
   # Empfang ROH ersetzt; das einzige Tor davor war die Versionsnummer, die der

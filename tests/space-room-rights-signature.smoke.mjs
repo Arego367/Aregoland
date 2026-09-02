@@ -48,10 +48,22 @@ const {
   createRoomRightsGrant, verifyRoomRightsGrant, roomRightsGrantCanonical,
 } = await import("../src/app/lib/space-room-rights-signature.ts");
 const {
-  applyIncomingRoomRights, getMemberRoomRights, roomRightId,
+  applyIncomingRoomRights: applyRoomRightsRaw, getMemberRoomRights, roomRightId,
   setMemberRoomRights, removeMemberRoomRights, mayAssignRoomRights,
   backfillRoomRightsGrants, buildSnapshots,
 } = await import("../src/app/lib/space-room-rights-sync.ts");
+
+// 1529: Der Empfang verlangt jetzt den UMSCHLAG (Haus + authentifizierte
+// Absender-Id) und nimmt nur noch etwas von einem Mitglied dieses Hauses an.
+// Diese Prüfung geht um die UNTERSCHRIFT, nicht um die Haus-Grenze — der
+// Absender ist darum durchweg `other`, ein echtes Mitglied aus `seedSpace`.
+// Die Grenze selbst misst `tests/space-room-rights-stranger.smoke.mjs`.
+//
+// Das Netz gegen ein zu weites Gate liegt in dieser Datei mit drin: schlucke die
+// Grenze mehr als sie darf, fielen hier die POSITIV-Prüfungen um („echte Vergabe
+// greift", „Entzug greift"), nicht nur die Verwurfs-Prüfungen.
+const applyIncomingRoomRights = (msg, sender = other.deviceId) =>
+  applyRoomRightsRaw(msg, { spaceId: msg.space_id, senderDeviceId: sender });
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }

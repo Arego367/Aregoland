@@ -2087,8 +2087,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 524bx: Ebenso reisen die raum-gebundenen Wolke-Rechte (pro Raum,
             // pro Mitglied: sehen/hochladen/löschen) über denselben Envelope —
             // LWW-Merge bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
+            // 1529: mit dem Umschlag — Haus aus `space_id` (nie aus dem Rumpf)
+            // und die authentifizierte Absender-Id. Nur ein Mitglied dieses
+            // Hauses ändert damit etwas oder bekommt einen Schnappschuss.
             if (isRoomRightsMessage(payload)) {
-              applyIncomingRoomRights(payload).catch(() => {});
+              applyIncomingRoomRights(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
+                .catch(() => {});
               return;
             }
             // 524ca: Ebenso reist das Mitglied→Brücke-Relay (Bytes-Transfer der
