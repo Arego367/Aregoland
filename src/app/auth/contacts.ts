@@ -125,11 +125,33 @@ function withDisplayableName(contact: StoredContact): StoredContact {
  * KEINEN dieser acht läuft. Wer nur die Wege absichert, sichert die, die er
  * gezählt hat.
  *
+ * UND ES IST EINE ZEHNTE DABEI, die durch KEINE der neun geht: das Rückspielen
+ * einer Cloud-Sicherung. `applyCategory` in `cloud-backup-engine.ts` schreibt
+ * `aregoland_contacts` als Rohschlüssel direkt in den Speicher (`store.setItem`);
+ * `saveContact` kommt in der ganzen Datei nicht vor. Ein Sicherungsstand von vor
+ * 1559 landet damit unverändert im Rohspeicher, Anker ohne Beleg und alles.
+ * Befund des Testers, 1559ag — und ein gutes Beispiel für den Satz darüber: die
+ * Aufzählung war beim Schreiben vollständig gemeint und zählte trotzdem eine
+ * Tür zu wenig. Genau deshalb steht der Riegel hier und nicht an den Wegen.
+ *
  * Greift in beide Richtungen: beim Lesen ({@link loadContacts}) räumt sie den
  * Bestand von vor 1559 aus dem Weg (**S15**) — der Eintrag bleibt, nur sein
  * unbelegter Anker zählt nicht mehr —, beim Speichern hält sie ihn draußen. Der
  * gelesene Stand wird beim nächsten Schreiben ohnehin festgeschrieben, dann ist
- * er auch aus dem Rohspeicher weg.
+ * er auch aus dem Rohspeicher weg. Das Cloud-Rückspiel passiert nur die
+ * LESE-Hälfte; gemessen (1559ag) reicht sie: der zurückgespielte Anker
+ * vereinigt nicht und ist beim nächsten Lesen weg.
+ *
+ * WORAUF DER SCHUTZ WIRKLICH STEHT — der Beleg wird hier wie im Personen-Index
+ * nur auf ANWESENHEIT geprüft, nicht nachgerechnet (Grund in
+ * `person-identity.ts`: der Index ist synchron und kann keine Krypto). Ein von
+ * Hand in den Rohspeicher gelegtes Paar aus fremdem Schlüssel und irgendeinem
+ * nicht-leeren Beleg-String WÜRDE also vereinigen (gemessen, 1559ag). Dass das
+ * niemanden trifft, hängt daran, dass kein Schreiber ein solches Paar erzeugt:
+ * `provenAccountAnchor` bindet bei fehlgeschlagener Kette weder Anker noch
+ * Beleg, `learnAccountKeyFromRoster` nur den Beleg, unter dem sie aufging.
+ * Damit ist die Vollzähligkeit der Liste oben keine Fleißarbeit, sondern die
+ * Grundlage — wer einen elften Schreiber anlegt, muss ihn hier eintragen.
  *
  * Der Personen-Index liest den Rohspeicher direkt (bewusst, `person-identity.ts`)
  * und trägt darum dieselbe Bedingung noch einmal — er hängt nicht davon ab, ob
