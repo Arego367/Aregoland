@@ -1,8 +1,14 @@
 # ERZEUGT — nicht von Hand ändern, jeder Abgleich überschreibt diese Datei.
 # Quelle: deploy/space-domains/seite.conf.vorlage (Deckblatt 1545, Schritt M).
 #
-# Stufe 2 von 2 für eine mitgebrachte Haus-Adresse: die Adresse zeigt das Haus
+# Die EINE Vorlage für eine mitgebrachte Haus-Adresse: sie zeigt das Haus
 # DIREKT, ohne Weiterleitung (Aras, 1545: „keine Weiterleitung, gar nicht").
+#
+# Geschrieben wird sie erst, wenn das Zertifikat da ist — eine Vorstufe nur für
+# die ACME-Prüfung braucht es nicht, das erledigt der Port-80-Block, den es
+# ohnehin gibt (am App-Server gemessen, Begründung in space-domains.sh).
+# Der Port-80-Block unten steht trotzdem hier: die ERNEUERUNG soll an einem
+# eigenen Namen hängen und nicht daran, welcher Block gerade Default-Server ist.
 #
 # EIGENES ZERTIFIKAT, und das ist keine Ordnungsliebe: unser Haupt-Zertifikat
 # trägt 12 Namen in einer Liste, und die liest jeder Besucher jeder unserer

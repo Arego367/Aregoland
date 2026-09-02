@@ -20,10 +20,13 @@
 # Besucher aus wie „diese Seite gibt es nicht". Dieses Skript entscheidet
 # nichts — es setzt um und berichtet zurück (`POST /admin/space-domain-live`).
 #
-# ZWEI STUFEN JE ADRESSE, weil das Zertifikat sich selbst im Weg steht: für die
-# ACME-Prüfung muss die Adresse auf Port 80 schon erreichbar sein, für den
-# 443-Block muss das Zertifikat schon da sein. Also erst ein Port-80-Block
-# (`acme.conf.vorlage`), dann certbot, dann der volle Block (`seite.conf.vorlage`).
+# ERST DAS ZERTIFIKAT, DANN DER BLOCK — und kein Vorab-Block dazwischen. Die
+# ACME-Prüfung braucht die Adresse auf Port 80, aber dafür genügt der
+# Port-80-Block, den es ohnehin gibt: er ist der einzige auf diesem Port und
+# beantwortet damit auch unbekannte Namen. Am App-Server nachgemessen
+# (02.09.2026), mit Gegenproben — siehe die Stelle im Code. Eine zweite Vorlage
+# samt zusätzlichem Reload je Adresse wäre Aufwand für einen Zustand, der
+# höchstens einen Takt lang sichtbar ist.
 #
 # DIE FALLE, DIE HIER WIRKLICH ZÄHLT: eine kaputte erzeugte Datei nimmt JEDE
 # Seite auf der Maschine mit, auch Aras' eigene. Darum `nginx -t` vor jedem
@@ -52,6 +55,9 @@ CERTBOT="${AREGOLAND_SD_CERTBOT:-certbot}"
 WEBROOT="${AREGOLAND_SD_WEBROOT:-/var/www/html}"
 LIVE_DIR="${AREGOLAND_SD_LIVE_DIR:-/etc/letsencrypt/live}"
 CERT_MAIL="${AREGOLAND_SD_MAIL:-admin@aregoland.de}"
+STATE_DIR="${AREGOLAND_SD_STATE:-/var/lib/aregoland/space-domains}"
+# Nach einem gescheiterten Zertifikats-Versuch so lange nicht erneut anklopfen.
+WARTE_NACH_FEHLVERSUCH="${AREGOLAND_SD_WARTE:-21600}"   # 6 Stunden
 
 log() { printf '[eigene-adresse] %s\n' "$*"; }
 fehler() { printf '[eigene-adresse] FEHLER: %s\n' "$*" >&2; }
@@ -123,6 +129,23 @@ melden() {
 # eine geschlossene Klammer in einer Datei, die nginx liest.
 NAME_OK='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$'
 SLUG_OK='^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$'
+
+# ── Warten nach einem gescheiterten Zertifikats-Versuch ─────────────────────
+# Der Takt läuft viertelstündlich. Ohne Bremse klopft eine Adresse, die nie
+# auflöst, viermal pro Stunde bei der Zertifikats-Stelle an — für immer. Der
+# Merker liegt außerhalb des nginx-Ordners: dort gehören nur Konfigurationen
+# hin, und der Aufräum-Lauf geht über `*.conf`.
+fehlversuch_datei() { printf '%s/fehlversuch-%s' "$STATE_DIR" "$1"; }
+fehlversuch_merken() { mkdir -p "$STATE_DIR" 2>/dev/null; date +%s > "$(fehlversuch_datei "$1")"; }
+fehlversuch_loeschen() { rm -f "$(fehlversuch_datei "$1")"; }
+fehlversuch_frisch() {
+  local d; d="$(fehlversuch_datei "$1")"
+  [ -r "$d" ] || return 1
+  local dann jetzt
+  dann="$(cat "$d" 2>/dev/null)"; jetzt="$(date +%s)"
+  case "$dann" in ''|*[!0-9]*) return 1 ;; esac
+  [ $((jetzt - dann)) -lt "$WARTE_NACH_FEHLVERSUCH" ]
+}
 
 nginx_prueft() { "$NGINX" -t >/dev/null 2>&1; }
 
@@ -221,21 +244,40 @@ abgleichen() {
     printf '%s' "$slug" | grep -Eq "$SLUG_OK" || continue
 
     if [ ! -r "$LIVE_DIR/$domain/fullchain.pem" ]; then
-      # Stufe 1: Port 80, damit die ACME-Prüfung überhaupt ankommt.
-      log "$domain: kein Zertifikat — Stufe 1 (nur Port 80) und certbot"
-      schreibe_block "$VORLAGEN/acme.conf.vorlage" "$domain" "$slug" "$CONF_DIR/$domain.conf"
-      sicher_neu_laden "$sicherung" "Stufe 1 für $domain" || return 1
+      # ── Erst das Zertifikat, DANN der Block ────────────────────────────────
+      # Kein Vorab-Block für die ACME-Prüfung nötig: sie geht über den
+      # Port-80-Block, den es ohnehin gibt. Am App-Server nachgemessen
+      # (02.09.2026), mit zwei Gegenproben, weil ein einzelnes 200 hier nichts
+      # hieße: unbekannter Host + ACME-Pfad + vorhandene Datei -> 200 samt
+      # Inhalt; derselbe Host auf einem ANDEREN Pfad -> 301 nach https (der
+      # Block greift also wirklich); ACME-Pfad ohne Datei -> 404 statt 301
+      # (die ACME-Location greift, nicht die Weiterleitung).
+      #
+      # Ohne diese Messung stünde hier eine zweite Vorlage und ein zusätzlicher
+      # Reload je Adresse — für einen Zustand, der höchstens einen Takt lang
+      # sichtbar ist.
+      if fehlversuch_frisch "$domain"; then
+        log "$domain: letzter Versuch ist noch keine $((WARTE_NACH_FEHLVERSUCH / 3600)) h her — übersprungen"
+        continue
+      fi
+      log "$domain: kein Zertifikat — certbot holt eines"
       if ! "$CERTBOT" certonly --webroot -w "$WEBROOT" -d "$domain" \
              --cert-name "$domain" --non-interactive --agree-tos \
              -m "$CERT_MAIL" --keep-until-expiring >/dev/null 2>&1; then
-        # Kein Zertifikat, also kein 443-Block. Der Port-80-Block bleibt
-        # stehen (er antwortet 404 und trägt die ACME-Prüfung) — beim nächsten
-        # Lauf wird es erneut versucht. Der Grund liegt fast immer beim
-        # Besitzer: die Adresse zeigt noch nicht auf uns.
-        fehler "$domain: certbot hat kein Zertifikat geholt — bleibt auf Stufe 1"
+        # Kein Zertifikat, also KEIN Block — es wird nichts ausgeliefert und
+        # nichts gemeldet. Der Grund liegt fast immer beim Besitzer: die
+        # Adresse zeigt noch nicht auf uns.
+        #
+        # Und dann wird gewartet, statt es alle Viertelstunde erneut zu
+        # versuchen. Eine Adresse, die nie auflöst, klopfte sonst für immer
+        # bei der Zertifikats-Stelle an — und genau davor warnt der Auftrag:
+        # niemand soll uns an die Ausstellungs-Grenzen fahren.
+        fehlversuch_merken "$domain"
+        fehler "$domain: certbot hat kein Zertifikat geholt — nichts wird ausgeliefert"
         melden "$domain" false >/dev/null
         continue
       fi
+      fehlversuch_loeschen "$domain"
       neue_zertifikate=$((neue_zertifikate + 1))
     fi
 

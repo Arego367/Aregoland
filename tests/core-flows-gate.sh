@@ -5193,7 +5193,7 @@ SMOKE_TESTS=(
   #        wo das Gate laeuft — nicht auf AL, dort v22.22.1), gegen ec668fa0:
   #        12 von 12 Laeufen gruen, 0 falsch-rot, hermetisch (eigener Sandkasten
   #        unter /tmp, eigener HTTP-Server auf zufaelligem Port, kein Netz).
-  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 11 rot:
+  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 14 rot:
   #        `default_server` im erzeugten Block (auf dem Bau-Server nachgemessen,
   #        3 von 3 rot); ein zweiter Name im `server_name`; `nginx -t`-Riegel
   #        weg (laedt dann auf einer abgelehnten Konfiguration neu); Kopfzeilen-
@@ -5204,14 +5204,16 @@ SMOKE_TESTS=(
   #        das fuehrt bei einem Haus, das mehrfach ruht und aufwacht, an die
   #        Ausstellungs-Grenzen); Zertifikat NIE wegwerfen (dann haelt der
   #        Erneuerungs-Timer es fuer eine Adresse am Leben, die uns nichts mehr
-  #        angeht — R6).
+  #        angeht — R6); Block auch OHNE Zertifikat schreiben; Bremse nach einem
+  #        gescheiterten Zertifikats-Versuch weg (klopft dann viermal pro Stunde
+  #        bei der Zertifikats-Stelle an, fuer immer); Bremse laeuft nie ab.
   #        Nach dem Weiterziehen von `main` (dc1bd68e, da31c05e fassen
   #        tests/core-flows-gate.sh mit an) einen Mutanten erneut gesetzt
   #        und abgelesen — `default_server` wieder rot, 44/1. Gemessen VOR
   #        dem Nachlesen, ob die fremde Aenderung ueberhaupt durch diesen
   #        Lauf geht (sie tut es nicht: sie haengt an einer anderen Liste).
   #        Und einer, der GRUEN bleiben MUSS: eine reine Umbenennung im Skript
-  #        (`sicher_neu_laden`, `schreibe_block`, Log-Vorspann) — alles
+  #        (`sicher_neu_laden`, `fehlversuch_frisch`, Log-Vorspann) — alles
   #        weiter gruen. Der Lauf haengt also an der FORM des Erzeugten, nicht
   #        an unseren Namen; sonst hielte er beim naechsten Umbau alle auf,
   #        ohne dass etwas kaputt waere.

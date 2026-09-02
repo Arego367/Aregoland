@@ -55,6 +55,7 @@ const NGINX_SCHALTER = join(sand, 'nginx-lehnt-ab');
 const CERTBOT_LOG = join(sand, 'certbot-aufrufe.log');
 const CERTBOT_SCHALTER = join(sand, 'certbot-scheitert');
 const RELOAD_LOG = join(sand, 'reload.log');
+const STATE_DIR = join(sand, 'state');
 
 // Attrappe nginx: schreibt mit, dass sie gerufen wurde, und lehnt ab, sobald
 // der Schalter liegt. Ohne das Mitschreiben wäre jeder grüne Punkt unten
@@ -156,6 +157,7 @@ function lauf(befehl = 'abgleichen', extra = {}) {
         AREGOLAND_SD_NGINX: join(BIN, 'nginx'),
         AREGOLAND_SD_CERTBOT: join(BIN, 'certbot'),
         AREGOLAND_SD_LIVE_DIR: LIVE_DIR,
+        AREGOLAND_SD_STATE: STATE_DIR,
         AREGOLAND_SD_WEBROOT: join(sand, 'webroot'),
         AREGOLAND_SD_RELOAD: `echo reload >> ${RELOAD_LOG}`,
         ...extra,
@@ -234,23 +236,42 @@ console.log('\n── 3. Ohne Zertifikat wird NICHT ausgeliefert ─────
 writeFileSync(CERTBOT_SCHALTER, 'x');
 ziele.push({ domain: 'zweiterverein.de', slug: 'al-h-1003y', live: false });
 r = await lauf();
-check(r.status === 0, `3a ein gescheiterter Nachweis hält den ganzen Lauf nicht auf (status ${r.status})`);
-check(!lies('zweiterverein.de').includes('listen 443'),
-  '3b für die Adresse ohne Zertifikat entsteht KEIN 443-Block');
-check(lies('zweiterverein.de').includes('acme-challenge'),
-  '3c nur die ACME-Prüfung steht — beim nächsten Lauf wird es erneut versucht');
+check(r.status === 0, `3a ein gescheiterter Zertifikats-Versuch hält den ganzen Lauf nicht auf (status ${r.status})`);
+// Kein Zertifikat, also gar kein Block. Ein halber Block wäre ein Zustand, den
+// niemand geprüft hat; und der Besucher bekommt vom vorhandenen Port-80-Block
+// ohnehin dieselbe Antwort wie ohne uns.
+check(!existsSync(join(CONF_DIR, 'zweiterverein.de.conf')),
+  '3b für die Adresse ohne Zertifikat entsteht gar kein Block');
 check(!gemeldet.some((m) => m.domain === 'zweiterverein.de' && m.live === true),
-  '3d und der Server bekommt kein „ausgeliefert" gemeldet');
-check(lies('meinverein.de').includes('listen 443'), '3e die andere Adresse bleibt unberührt stehen');
+  '3c und der Server bekommt kein „ausgeliefert" gemeldet');
+check(lies('meinverein.de').includes('listen 443'), '3d die andere Adresse bleibt unberührt stehen');
+
+// 3e/3f — nach einem Fehlversuch wird GEWARTET. Ohne Bremse klopfte eine
+// Adresse, die nie auflöst, viermal pro Stunde bei der Zertifikats-Stelle an —
+// für immer. Genau davor warnt der Auftrag: niemand soll uns an die
+// Ausstellungs-Grenzen fahren.
+const certVorher = zeilen(CERTBOT_LOG);
+r = await lauf('abgleichen', { AREGOLAND_SD_WARTE: '3600' });
+check(zeilen(CERTBOT_LOG) === certVorher,
+  '3e ein zweiter Lauf kurz danach klopft NICHT erneut an');
+// Gegenprobe: mit abgelaufener Wartezeit versucht er es sehr wohl wieder —
+// sonst hieße 3e nur „certbot wird nie mehr gerufen", und das wäre schlimmer.
+r = await lauf('abgleichen', { AREGOLAND_SD_WARTE: '0' });
+check(zeilen(CERTBOT_LOG) > certVorher,
+  '3f Gegenprobe: ist die Wartezeit um, versucht er es wieder');
 rmSync(CERTBOT_SCHALTER);
 
 console.log('\n── 4. Was von der Liste fällt, fällt vom Netz (R6) ────────────');
 ziele = [{ domain: 'meinverein.de', slug: 'al-h-1002x', live: true }];
 gemeldet.length = 0;
 r = await lauf();
-check(!existsSync(join(CONF_DIR, 'zweiterverein.de.conf')), '4a die abgenommene Adresse ist weg');
-check(gemeldet.some((m) => m.domain === 'zweiterverein.de' && m.live === false),
-  '4b und der Server erfährt, dass dort nichts mehr steht');
+check(!existsSync(join(CONF_DIR, 'zweiterverein.de.conf')),
+  '4a die nie ausgelieferte Adresse hat auch nichts hinterlassen');
+// Gemeldet wird hier NICHTS für sie, und das ist richtig: es stand nie etwas,
+// also fällt auch nichts weg. Ihr „steht nicht" ging schon in Punkt 3 hinaus,
+// als der Zertifikats-Versuch scheiterte.
+check(!gemeldet.some((m) => m.domain === 'zweiterverein.de'),
+  '4b für sie geht nichts hinaus — es stand nie etwas, das wegfallen könnte');
 check(existsSync(join(CONF_DIR, 'meinverein.de.conf')), '4c die verbliebene steht weiter');
 // 4d/4e — das Zertifikat bleibt, solange die Adresse dem Haus weiter gehört
 // (der Server antwortet 200 = ruht nur). Ein weggeworfenes Zertifikat kostete
@@ -264,6 +285,11 @@ r = await lauf();
 check(existsSync(join(LIVE_DIR, 'meinverein.de', 'fullchain.pem')),
   '4e ruhend behält die Adresse ihr Zertifikat');
 check(!existsSync(join(CONF_DIR, 'meinverein.de.conf')), '4f ausgeliefert wird trotzdem nichts mehr');
+// Hier zählt die Meldung sehr wohl: diese Adresse WAR ausgeliefert. Fiele sie
+// still weg, stünde sie in den Einstellungen des Gründers weiter als „steht",
+// während sie es nicht tut.
+check(gemeldet.some((m) => m.domain === 'meinverein.de' && m.live === false),
+  '4f2 und der Server erfährt, dass dort nichts mehr steht');
 // 4g — endgültig weg (der Server kennt sie nicht mehr): dann geht auch das
 // Zertifikat. Ein certbot-Zertifikat läuft NICHT von selbst aus, der
 // Erneuerungs-Timer hält es am Leben — für eine Adresse, die uns nichts mehr
