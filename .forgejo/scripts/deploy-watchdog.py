@@ -79,15 +79,21 @@ _spec.loader.exec_module(melden)
 
 TITEL_STILLSTAND = "[Deploy-Failure] Stand von main ist nicht ausgeliefert"
 
-# ENTWARNUNG (Deckblatt 1546) — der Marker, an dem AL erkennt, dass der
+# ENTWARNUNG (Deckblatt 1546, umgewidmet mit 1558h) — die Nachricht, dass der
 # Stillstand vorbei ist.
 #
-# AL legt das Deckblatt zu GENAU dieser Meldung mit zwei Sternen an statt mit
-# einem: solange nichts ausgeliefert wird, wartet jede fertige Arbeit, nicht
-# nur die an diesem Ticket. Ein Stern, der stehen bleibt, nachdem der Zustand
-# weg ist, entwertet die Stufe aber wieder — 1532 und 1538 lagen beide noch
-# oben, als ihre Deploys laengst wieder liefen. Der Rueckweg ist darum der
-# eigentliche Punkt, nicht das Hochstufen.
+# SIE AENDERT IN AL NICHTS MEHR. Bis 1558 trug allein dieses Ticket zwei Sterne,
+# und der Marker unten nahm den zweiten zurueck, sobald wieder ausgeliefert
+# wurde. Seit 1558h traegt JEDE Deploy-Meldung zwei Sterne (erkannt am Marker
+# `[Deploy-Failure]` im Titel), und es gibt keinen Rueckweg mehr: eine
+# Deploy-Meldung behaelt sie, bis ihr Deckblatt zu ist. AL verschluckt den
+# Kommentar wortlos — er wuerde sonst zweimal die Stunde ein Schritt.
+#
+# WARUM SIE TROTZDEM GESCHRIEBEN WIRD: fuer den MENSCHEN, der das offene Ticket
+# liest. „Es laeuft wieder" ist die Auskunft, die er sonst selbst zusammensuchen
+# muesste — und der Waechter ist die einzige Stelle, die dafuer BEIDES misst,
+# Oberflaeche und Container. Was sie nicht mehr tut, ist eine Stufe aendern; das
+# darf hier auch nicht mehr behauptet werden.
 #
 # WARUM DER WAECHTER DAS SAGT UND NICHT AL SELBST: AL kann den ausgelieferten
 # Stand nur zur HAELFTE messen — `checkAregolandAktuell()` in AL/server/api.ts
@@ -511,8 +517,10 @@ def messung_vollstaendig(frontend, signaling, spitzen_dateien):
     Leere Befunde heissen zweierlei: alles ausgeliefert — oder nichts gesehen.
     Fuer die MELDUNG ist der Unterschied egal, dort ist Schweigen in beiden
     Faellen richtig (wer nichts sieht, behauptet nichts). Fuer die ENTWARNUNG
-    ist er alles: sie ist selbst eine Behauptung, und sie nimmt einen Stern
-    zurueck, den ein Mensch sonst von Hand setzen muesste.
+    ist er alles: sie ist selbst eine BEHAUPTUNG — „es wird wieder
+    ausgeliefert" —, und ein Mensch richtet sich danach. Dass sie seit 1558h
+    keine Stufe mehr aendert, macht sie nicht harmloser: eine falsche
+    Entwarnung waere weiter eine falsche Auskunft.
 
     Konkret faellt hier die Lage durch, in der der App-Server zwar antwortet,
     aber `unbekannt` liefert (messung_lesen macht daraus None statt einen
@@ -542,9 +550,9 @@ def entwarnung_faellig(befunde, vollstaendig, issue_nummer, kommentare):
       das keine Entwarnung: die Schwelle sagt, ab wann ein Rueckstand eine
       Meldung wert ist, nicht ab wann er weg ist.
     * nicht vollstaendig gemessen — siehe messung_vollstaendig.
-    * kein offenes Ticket — dann gibt es nichts zurueckzunehmen. (Das ist
-      zugleich der Normalfall: an den allermeisten Tagen laeuft der Waechter
-      durch, ohne dass je ein Ticket offen war.)
+    * kein offenes Ticket — dann gibt es niemanden, dem man es sagen wuerde.
+      (Das ist zugleich der Normalfall: an den allermeisten Tagen laeuft der
+      Waechter durch, ohne dass je ein Ticket offen war.)
     * der Marker steht schon drin — einmal je Ticket. Der Waechter laeuft
       zweimal die Stunde; ohne das waere die Entwarnung selbst die
       Kommentar-Flut, gegen die REPORT_ONLY_NEW gebaut wurde.
@@ -573,8 +581,8 @@ def entwarnung_text(tip):
         "",
         "Das Ticket bleibt **offen**: warum nichts durchkam, ist damit nicht "
         "beantwortet, und geschlossen wird es weiterhin von Hand (Punkt 3 oben).",
-        "Zurückgenommen wird nur die Dringlichkeit — AL setzt das Deckblatt "
-        "von ★★ auf ★.",
+        "An der Dringlichkeit ändert das nichts — seit 1558 behält jede "
+        "Deploy-Meldung ihre ★★, bis ihr Deckblatt zu ist.",
         "",
         MARKER_WIEDER_AUSGELIEFERT,
     ])
@@ -605,8 +613,8 @@ def entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, bef
         print("[waechter] Entwarnung an #%s liess sich nicht schreiben (HTTP %s)."
               % (nummer, status))
         return False
-    print("[waechter] Entwarnung an #%s geschrieben — AL nimmt den zweiten Stern zurueck."
-          % nummer)
+    print("[waechter] Entwarnung an #%s geschrieben — zur Kenntnis fuer den Leser; "
+          "die Stufe aendert sich seit 1558h nicht mehr." % nummer)
     return True
 
 
@@ -655,9 +663,10 @@ def main():
     if not befunde:
         print("[waechter] Alles ausgeliefert (oder nur Uebersprungenes offen) — nichts zu melden.")
         # Nichts zu MELDEN heisst nicht: nichts zu sagen. Steht noch ein
-        # Stillstands-Ticket offen, traegt sein Deckblatt in AL zwei Sterne —
-        # und die gehoeren jetzt zurueck (1546). Nur hier, nicht weiter unten
-        # bei „unter der Schwelle": dort liegt noch etwas.
+        # Stillstands-Ticket offen, wartet dort jemand auf die Auskunft, dass
+        # es wieder laeuft (1546; seit 1558h nur noch als Auskunft, nicht mehr
+        # als Stufen-Rueckgabe). Nur hier, nicht weiter unten bei „unter der
+        # Schwelle": dort liegt noch etwas.
         entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, befunde)
         return 0
 

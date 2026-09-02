@@ -470,17 +470,22 @@ if block_da:
 # ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
 #
 # Warum das geprueft wird: Die Entwarnung ist die einzige Stelle, an der der
-# Waechter etwas BEHAUPTET, statt zu schweigen — und an ihr haengt ein Stern,
-# den sonst ein Mensch von Hand zuruecknimmt. Sie laeuft im Betrieb fast nie
-# (vier Stillstands-Tickets in vier Wochen), man sieht ihr also nicht an, ob
-# sie noch richtig urteilt. Verrutscht eine Regel, faellt es auf zwei Arten
-# auf, beide leise: der Stern bleibt fuer immer oben, oder er faellt, waehrend
-# noch nichts ausgeliefert wird.
+# Waechter etwas BEHAUPTET, statt zu schweigen — „es wird wieder ausgeliefert",
+# und ein Mensch richtet sich danach. Sie laeuft im Betrieb fast nie (vier
+# Stillstands-Tickets in vier Wochen), man sieht ihr also nicht an, ob sie noch
+# richtig urteilt.
+#
+# Seit 1558h aendert sie in AL KEINE STUFE mehr (jede Deploy-Meldung behaelt
+# ihre zwei Sterne, bis ihr Deckblatt zu ist); sie ist reine Auskunft an den
+# Leser des offenen Tickets. Das macht sie nicht harmloser, es verschiebt nur
+# den Schaden: frueher waere ein Stern falsch gefallen, heute steht eine
+# falsche Auskunft im Ticket — und wer sich darauf verlaesst, hoert auf zu
+# suchen, waehrend noch nichts ausgeliefert wird.
 #
 # Der gefaehrlichste Fall steht zuerst: leere Befunde heissen auch „nichts
 # gesehen". Eine blinde Messung waere sonst die zuversichtlichste Entwarnung.
 print()
-print("Entwarnung (nimmt den zweiten Stern zurueck):")
+print("Entwarnung (Auskunft an den Leser, seit 1558h ohne Stufen-Wirkung):")
 
 voll_frontend = {"app": "a" * 40, "dev": "a" * 40}
 voll_signaling = {"aregoland-signaling": {"server.js": "b" * 40}}
@@ -505,7 +510,7 @@ pruefe("noch ein Befund offen → keine Entwarnung",
        w.entwarnung_faellig([{"art": "oberflaeche"}], True, 7, []) is False)
 pruefe("nicht vollstaendig gemessen → keine Entwarnung",
        w.entwarnung_faellig([], False, 7, []) is False)
-pruefe("kein offenes Ticket → nichts zurueckzunehmen",
+pruefe("kein offenes Ticket → niemand, dem man es sagen wuerde",
        w.entwarnung_faellig([], True, None, []) is False)
 pruefe("Marker steht schon drin → hoechstens einmal je Ticket",
        w.entwarnung_faellig([], True, 7, [{"body": "vorher\n" + w.MARKER_WIEDER_AUSGELIEFERT}]) is False)
