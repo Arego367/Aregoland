@@ -23,16 +23,21 @@
 //     Ziel-Auffaecherung der Familien-Belohnung, der Nachliefer-Rebuilder ueber
 //     die echte Registry, der 1:1-Anruf-Fan-out, und fuer die drei Stellen in
 //     `App.tsx` genau der Ausdruck, den `App.tsx` heute aufruft (dass sie ihn
-//     wirklich aufruft, haelt Abschnitt 8 am Quelltext fest — eine gruene Zeile
+//     wirklich aufruft, haelt Abschnitt 7 am Quelltext fest — eine gruene Zeile
 //     hier sagt sonst nichts darueber, ob DIE Stelle diese Tuer benutzt).
 //
 //  B) DIE BAUFORM. Der Sinn des Umbaus ist nicht, dass sieben Stellen jetzt
 //     richtig fragen — es ist, dass eine ACHTE nicht mehr aus Versehen falsch
-//     fragen kann (**S12**, **A20**). Abschnitt 9 zaehlt darum JEDE Tuer zum
+//     fragen kann (**S12**, **A20**). Abschnitt 6 zaehlt darum JEDE Tuer zum
 //     Behauptbaren im ganzen `src/`-Baum gegen eine benannte Liste. Wer eine
 //     neue aufmacht, wird rot; wer eine Liste stehen laesst, die es nicht mehr
 //     gibt, ebenfalls (eine Erlaubnis ohne Treffer ist ein Nicht-Treffer, und
 //     ein Nicht-Treffer ist keine Messung — 1375).
+//
+//  C) DER ECHTE VERSAND. Abschnitt 8 faehrt `fanOutText` gegen einen Manager,
+//     der jeden `send()` mitschreibt. A und B lesen ZIEL-MENGEN ab; das ist
+//     nicht dasselbe wie „der Text geht nur dorthin", und eine Sende-Stelle,
+//     die ihre Ziele anderswo herholt, saehe dort genauso gruen aus.
 //
 // DIE GEGENRICHTUNG STEHT IN JEDER VERFASSUNG DANEBEN (**A9**): das EHRLICHE
 // Zweitgeraet des Verwalters muss weiter im Ziel stehen. Ein Riegel, der den
@@ -50,6 +55,20 @@
 //   Anruf-Fan-out liest die rohe Liste DANEBEN           4 von  4 rot ( 3 Pruefungen)
 //   eine neue Tuer in einer nicht gelisteten Datei       4 von  4 rot ( 1 Pruefung)
 //   ein Listen-Eintrag mit falscher Anzahl               4 von  4 rot ( 1 Pruefung)
+//   `message-fanout` lenkt auf den WEITEN Satz um        4 von  4 rot ( 2 Pruefungen)
+//
+// DER LETZTE IST DER GRUND FUER ABSCHNITT 8 UND FUER DIE DRITTE TUER. Er blieb
+// bis 1561p VOLLSTAENDIG GRUEN: `resolveAllKnownRooms` reicht den weiten Satz
+// FERTIG heraus, ein Aufrufer muss keine der beiden anderen Tueren mehr
+// anfassen — und gezaehlt wurden nur die. Im Sende-Lauf landete der Text dabei
+// nachweislich in Mallorys Raum. Von den zwei Pruefungen, die ihn heute fangen,
+// kommt eine aus dem Struktur-Riegel und eine aus Abschnitt 8: die zweite ist
+// die einzige im ganzen Lauf, die den TEXT misst statt einer Ziel-Menge.
+//
+// Und einer trifft Abschnitt 8 NICHT, obwohl er ein echtes Leck ist: der
+// Beglaubigungs-Filter (Mutant 1) faellt nur ueber Abschnitt 4. Dort kommt der
+// Fremde ueber die ROHE Liste herein, in Abschnitt 8 ueber den Index — zwei
+// Wege, zwei Deckungen, keine ersetzt die andere.
 // Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen — ein
 // Mutant, der gar nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
 //
@@ -94,6 +113,7 @@ const { buildPersonIndex, clearFamilyVerbuende, clearProvenKinship } =
 const { buildDeliveryIndex, deliveryFanOut } = await import("../src/app/lib/delivery-targets.ts");
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
+const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
 const { registerTaskContactRebuilders } = await import("../src/app/lib/task-invitations.ts");
 const { getContactRebuilder } = await import("../src/app/lib/contact-delivery.ts");
 
@@ -447,6 +467,15 @@ const REPO = new URL("../", import.meta.url).pathname;
 const TUEREN = [
   { name: "voller Personen-Index", muster: /provenOnly:\s*false/g, heimat: "src/app/lib/person-identity.ts" },
   { name: "rohe Kontakt-Geraeteliste", muster: /getContactDevices\s*\(/g, heimat: "src/app/lib/contact-device-rosters.ts" },
+  // Die DRITTE Tuer, und die unauffaelligste: `resolveAllKnownRooms` reicht den
+  // weiten Satz FERTIG heraus — wer sie importiert, braucht keine der beiden
+  // Tueren oben mehr anzufassen. GEMESSEN (1561p): lenkt man `message-fanout`
+  // darauf um, geht jede 1:1-Nachricht und jede Datei wieder an den weiten
+  // Satz, im Sende-Lauf landete der Text nachweislich in Mallorys Raum — und
+  // dieser Lauf blieb dabei VOLLSTAENDIG GRUEN. Ein Riegel, der nur die
+  // Bau-Teile zaehlt und das fertige Teil nicht, haelt genau bis zum ersten
+  // `import` (**A20**).
+  { name: "weiter Satz (resolveAllKnownRooms)", muster: /resolveAllKnownRooms\s*\(/g, heimat: "src/app/lib/call-targets.ts" },
 ];
 
 /**
@@ -480,6 +509,10 @@ const ERLAUBT = [
     warum: "peerProfilesFor: welche Geraete-Namen ich einem Peer mitschicke — NICHT gemessen" },
   { datei: "src/app/hooks/use-inbox-listener.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
     warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen" },
+  { datei: "src/app/lib/native-call-gate.ts", tuer: "weiter Satz (resolveAllKnownRooms)", n: 1, art: "eingang",
+    warum: "Eingangs-Filter der nativen Huelle: welche Raeume DIESES Geraet anklingeln duerfen — einwaerts, hier waere Enge Verlust statt Gewinn" },
+  { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
+    warum: "Outbox-Aufraeumen (Text-Korrektur + Loeschen): einen Raum zu viel zu raeumen ist folgenlos, einen zu wenig nicht (S15)" },
 ];
 
 function alleQuellen(dir) {
@@ -550,6 +583,65 @@ ok(rewardsSrc.includes("deliveryFanOut([childDeviceId, ...guardianIds]"),
 const deliverySrc = readFileSync(new URL("../src/app/lib/delivery-targets.ts", import.meta.url), "utf8");
 ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnly:\s*false/.test(deliverySrc),
    "die Tuer selbst kennt nur den Beweis-Modus — sie hat keinen Schalter");
+
+// ── 8. Der ECHTE Versand: was wirklich hinausgeht ──────────────────────────
+// Alles davor liest ZIEL-MENGEN ab. Das ist nicht dasselbe wie „der Text geht
+// nur dorthin": `fanOutText` koennte seine Ziele auch woanders herholen, und
+// eine gruene Ziel-Menge saehe genauso aus. Hier laeuft darum der echte
+// Sende-Weg gegen einen Manager, der jeden `send()` mitschreibt — gemessen
+// wird, in welche RAEUME der Text tatsaechlich uebergeben wurde.
+//
+// Das schliesst die Luecke, die Platz 5 benannt hat (1561p): „was bei einem
+// echten Versand herausfaellt" war bis hierher gelesen, nicht gefahren.
+//
+// Verfassung ist Weg 2α — der schwere: Mallory reicht die ECHTE, beglaubigte
+// Liste des Verwalters unter SEINER Absender-Kennung weiter. Er heilt nicht,
+// das Hebel-2-Veto greift nie, und er verlangt kein Koennen.
+//
+// Der PREIS der Enge steht hier bewusst NICHT (ein ehrliches Zweitgeraet ohne
+// beglaubigte Liste) — er gehoert 1562, und eine Zeile auf den heutigen Zustand
+// wuerde beim Reparieren rot und haelt den Deploy auf.
+console.log("\n── 8. Der echte Versand (fanOutText) ──");
+{
+  clearFamilyVerbuende();
+  clearProvenKinship();
+  const me = await newDevice();
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Ich",
+  }));
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: gHandy.deviceId, displayName: "B", addedAt: "2026-01-01T00:00:00.000Z" },
+    { deviceId: mallory.deviceId, displayName: "M", addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg), "Vorbedingung: die echte, beglaubigte Liste liegt vor");
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, guardian.msg), "Vorbedingung Weg 2α: dieselbe Liste, weitergereicht von Mallory");
+
+  // GEGENPROBE ZUERST, und sie ist hier keine Formalie: ein Lauf, in dem der
+  // Angriff gar nicht steht, meldet dasselbe Gruen wie ein dichter Riegel.
+  // Genau das ist beim Bauen dieses Abschnitts passiert — mit der echten Liste
+  // im Speicher vetot Hebel 2 den Weg 1, und „Mallory nicht bedient" hiess nur,
+  // dass es nie einen Mallory im Ziel gab (1375).
+  const weit = resolveAllKnownRooms(me.deviceId, gHandy.deviceId);
+  const malloryRaum = weit.find((t) => t.deviceId === mallory.deviceId)?.roomId;
+  const pcRaum = weit.find((t) => t.deviceId === gPc.deviceId)?.roomId;
+  ok(!!malloryRaum, "Gegenprobe: im WEITEN Satz steht Mallory unter den Zielen fuer den Verwalter — der Angriff ist hergestellt");
+  ok(!!pcRaum, "Gegenprobe: das ehrliche Zweitgeraet steht ebenfalls im Satz");
+
+  const GEHEIM = "Kontostand 4711";
+  const geschickt = [];
+  const manager = {
+    ensureFreshConnection: () => {},
+    send: async (roomId, text) => { geschickt.push({ roomId, text }); return true; },
+  };
+  const res = await fanOutText(manager, me.deviceId, gHandy.deviceId, GEHEIM, "m-1561");
+
+  ok(geschickt.length > 0, `Gegenprobe: der Versand ist ueberhaupt gelaufen (${geschickt.length}× send)`);
+  ok(!geschickt.some((x) => x.roomId === malloryRaum), "der Text wird Mallorys Raum NICHT uebergeben");
+  ok(geschickt.some((x) => x.roomId === pcRaum), "das EHRLICHE Zweitgeraet des Verwalters bekommt ihn weiter");
+  ok(res.delivered === true, "und der Versand gilt als zugestellt (P16: kein falsches Nein)");
+}
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

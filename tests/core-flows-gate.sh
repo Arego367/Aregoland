@@ -4152,9 +4152,16 @@ SMOKE_TESTS=(
   #        Empfaenger-Tuer baut den vollen Index 4/4 rot (14), Nachliefern
   #        zurueck auf den vollen Index 4/4 rot (4), Anruf-Fan-out liest die
   #        rohe Liste daneben 4/4 rot (3), neue Tuer in nicht gelisteter Datei
-  #        4/4 rot (1), Erlaubnis mit falscher Anzahl 4/4 rot (1). Die letzten
-  #        beiden sind die Gegenprobe auf die Bauform-Haelfte: ohne sie koennte
-  #        Abschnitt 6 gruen bleiben, waehrend er nichts mehr haelt.
+  #        4/4 rot (1), Erlaubnis mit falscher Anzahl 4/4 rot (1), und
+  #        `message-fanout` auf den WEITEN Satz umgelenkt 4/4 rot (2). Die
+  #        vorletzten beiden sind die Gegenprobe auf die Bauform-Haelfte: ohne
+  #        sie koennte Abschnitt 6 gruen bleiben, waehrend er nichts mehr haelt.
+  #        Der letzte kam mit 1561p dazu und ist der Grund fuer die dritte Tuer:
+  #        `resolveAllKnownRooms` reicht den weiten Satz FERTIG heraus, sodass
+  #        ein neuer Aufrufer keine der gezaehlten Tueren mehr anfassen muss —
+  #        dieser Mutant lenkte jede 1:1-Nachricht und jede Datei zurueck auf
+  #        den behauptbaren Satz (im Sende-Lauf ging der Text nachweislich an
+  #        den Angreifer) und der Eintrag blieb VOLLSTAENDIG GRUEN.
   tests/delivery-targets.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
