@@ -11,9 +11,45 @@
 //
 // Application-Messages laufen ebenfalls über diesen Raum — Wire-Format
 // unterscheidet sie über `kind`.
+//
+// ── 1521 Schritt D: Diese Leitung meldet sich an, bevor sie beitritt ────────
+//
+// Sie tat es nicht — sie machte auf und trat sofort bei. Genau der Befund, den
+// 1273 an `space-chat:`/`space-meta:` geschlossen hat, nur an dem Raum, den
+// jene Messung nicht kannte: der Server kannte das Präfix `space-mls:`
+// überhaupt nicht, es lief als beliebiger Raum durch. Gemessen (Tester, 1521b):
+// hier kam JEDER hinein — eine nie angemeldete Leitung, ein dauerhaft
+// Gebannter, ein Knoten eines fremden Hauses.
+//
+// Der Inhalt bleibt verschlüsselt, aber der Rahmen ist es nicht: `senderDeviceId`
+// steht im Klartext darin (siehe unten). Ein Fremder erfuhr also nicht „jemand
+// hat die Gruppe geändert", sondern WER — dazu Zeitpunkt, Haus und wer gerade
+// da ist (`joined`/`peer_joined`/`peer_left` samt Anwesenheitszahl).
+//
+// Verlangt wird der NACHGEWIESENE Zutritt, nicht die Zugehörigkeit. Ein
+// angemeldeter Fremder, der die Haus-Kennung kennt, kommt weiterhin herein —
+// dieselbe Lage wie an `space-meta:`, und dieselbe eine Frage steht dafür auf
+// einem eigenen Deckblatt (1535). Zwei Deckblätter, die dieselbe Frage getrennt
+// beantworten, geben zwei verschiedene Antworten.
+//
+// DIE FALLEN beim Anhängen stehen in `space-socket-auth.ts` und gelten hier
+// wörtlich: `auth` vor `join`, `join` erst nach `auth_ok` — und `auth_ok` heißt
+// NICHT „Nachweis angenommen" (das Feld `proven` entscheidet). Wer das
+// übersieht, tritt bei, wird mit 4001 zugemacht und wundert sich über eine
+// stille Gruppe.
+//
+// WARUM DIE IDENTITÄT HIER GEHOLT WIRD statt durchgereicht: `publishMlsBroadcast`
+// wird aus `auto-switch.ts` gerufen, das keine `UserIdentity` führt, sondern nur
+// `myDeviceId`/`registrationId`/`signingKey`. Ein zusätzlicher Parameter wäre an
+// jeder dieser Stellen nachzureichen — und die eine, die ihn vergisst, bricht die
+// Schlüssel-Verteilung still. `loadIdentity()` ist dieselbe eine Identität des
+// Geräts und in `src/app/lib/` der übliche Weg; der Eigentums-Nachweis wird
+// ohnehin modulweit gemerkt, kostet also keine zweite Unterschrift.
 
 import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
+import { loadIdentity } from '@/app/auth/identity';
+import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
@@ -78,17 +114,25 @@ export interface MlsBroadcastSubscribeOptions {
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
   const ws = new WebSocket(signalingWsUrl());
-  ws.onopen = () => {
+  // Beigetreten wird erst nach `auth_ok` MIT `proven` — `attachSpaceSocketAuth`
+  // ruft `onReady` genau dann. Kommt kein Nachweis zustande, schließt es die
+  // Leitung und `onReady` fällt aus; der Aufrufer hängt seinen Neuversuch an das
+  // `close`-Ereignis (`use-mls-commit-receiver.ts`), die Gruppe bleibt also nicht
+  // still stehen.
+  const authPruefer = attachSpaceSocketAuth(ws, loadIdentity(), () => {
     try {
       ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId) }));
     } catch (err) {
       opts.onError?.(err);
     }
     opts.onOpen?.();
-  };
+  });
   ws.onmessage = (event) => {
     try {
       const data = JSON.parse(String(event.data));
+      // Erst der Anmelde-Prüfer: `auth_ok`/`auth_error` gehören ihm, und er
+      // entscheidet daran, ob überhaupt beigetreten wird.
+      if (authPruefer(data)) return;
       if (data?.algo === 'mls-rfc9420-v1' && typeof data.kind === 'string' && BROADCAST_KINDS.has(data.kind)) {
         opts.onMessage(data as MlsBroadcastMessage);
       }
@@ -115,18 +159,33 @@ export async function publishMlsBroadcast(args: {
 }): Promise<void> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(signalingWsUrl());
-    const send = () => {
+    // Genau EIN Ausgang, und er kommt genau einmal. Ohne diese Klammer bliebe
+    // das Versprechen hängen, sobald der Nachweis scheitert: `onReady` fällt dann
+    // aus, und alle Aufrufer stehen im `await` (**S10** — keine Antwort ist ein
+    // Nein, nicht ein Warten ohne Ende).
+    let fertig = false;
+    const beenden = (err?: unknown) => {
+      if (fertig) return;
+      fertig = true;
+      try { ws.close(); } catch { /* */ }
+      if (err) reject(err); else resolve();
+    };
+    const authPruefer = attachSpaceSocketAuth(ws, loadIdentity(), () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));
         ws.send(JSON.stringify(args.message));
-        setTimeout(() => { try { ws.close(); } catch { /* */ } resolve(); }, 50);
+        setTimeout(() => beenden(), 50);
       } catch (err) {
-        try { ws.close(); } catch { /* */ }
-        reject(err);
+        beenden(err);
       }
+    });
+    ws.onmessage = (event) => {
+      try { authPruefer(JSON.parse(String(event.data))); } catch { /* nicht jede Nachricht ist JSON */ }
     };
-    ws.onopen = send;
-    ws.onerror = (err) => reject(err);
+    ws.onerror = (err) => beenden(err);
+    // Schließt der Nachweis-Weg die Leitung, ist das hier der einzige Ort, an
+    // dem der Aufrufer davon erfährt.
+    ws.onclose = () => beenden(new Error('mls-broadcast: Leitung ohne anerkannten Nachweis geschlossen'));
   });
 }
 

@@ -104,20 +104,31 @@ export function toLocalFounderDeletion(fd: FounderDeletionWire): FounderDeletion
  * `signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`, der die ganze Frist
  * durchläuft und die vier Tage festnagelt.
  *
- * WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
- * offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
- * eigener, bereits erfasster Befund (Deckblatt 1318). Ihn öfter zu senden würde
- * ihn verbreitern. Dieser Weg sendet NICHTS Neues; er hört nur auf, wegzuwerfen,
- * was das Gerät ohnehin schon bekommt.
+ * WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: der Einmal-Ruf gehört zu dem
+ * EINEN Augenblick, in dem das Konto fällt; ihn zu wiederholen hieße, denselben
+ * Augenblick mehrfach zu behaupten. Dieser Weg sendet NICHTS Neues; er hört nur
+ * auf, wegzuwerfen, was das Gerät ohnehin schon bekommt.
  *
- * WER DEN RUNDRUF VERENGT, KAPPT DEN LETZTEN ZUSTELLWEG. Seit 1273 ist
- * `broadcastToAllOnline` der einzige, auf dem ein Mitglied den Übergabe-Stand
- * überhaupt bekommen kann: die Nachhol-Abfrage ist auf nachgewiesene Zugehörige
- * gegated, und der P2P-Haus-Abgleich trägt ihn nicht (kein Unterschreiber — der
- * Gründer ist gelöscht). Ein Empfänger-Filter am Rundruf (das Ziel von 1318)
- * braucht darum einen ERSATZ, sonst sieht der Erbe sein Angebot nie und das Haus
- * fällt nach 60 Tagen. Der Prüflauf oben wird davon rot, und das ist die
- * richtige Antwort — nicht ein Grund, ihn abzuschwächen.
+ * ── 1521: DER RUNDRUF IST VERENGT WORDEN, UND DAS ÄNDERT DEN GRUND HIER ─────
+ *
+ * An dieser Stelle stand die Warnung „wer den Rundruf verengt, kappt den letzten
+ * Zustellweg" — er ging an JEDEN offenen Socket, also auch an ein Mitglied, das
+ * der Server nicht als zugehörig erkennt. Genau das war ein Befund (**R6**,
+ * **P9**): Haus-Kennung und die Kennung des weggefallenen Gründers gingen an
+ * jeden, der gerade online war. Seit 1521 gehen die vier Erben-Meldungen nur
+ * noch an nachgewiesene Zugehörige — an dieselbe Menge wie die Nachhol-Abfrage.
+ *
+ * Einen ERSATZ dafür gibt es nicht, und er wurde auch nicht erfunden: für ein
+ * Haus, dessen Gründer die Anwesenheits-Liste nie publiziert hat, erkennt der
+ * Server niemanden als zugehörig, und dann erreicht die Übergabe niemanden mehr.
+ * Der Rest-Verlust ist gemessen und liegt bei Aras (1521); die Reihenfolge
+ * entscheidet **G1** — Recht schlägt Produkt.
+ *
+ * DIESER WEG BLEIBT TROTZDEM TRAGEND, nur für einen engeren Fall: die
+ * Nachhol-Abfrage läuft ausschließlich beim Anmelden. Ein Zugehöriger, der den
+ * Einmal-Ruf verpasst hat und seither durchgehend verbunden ist, bekommt seinen
+ * Stand einzig hierüber. Ohne die vollständigen Felder legt er nichts an
+ * (fail-closed, unten) und sieht sein Angebot nie.
  *
  * Liefert den anzuwendenden Stand oder `null`, wenn nichts zu tun ist.
  */

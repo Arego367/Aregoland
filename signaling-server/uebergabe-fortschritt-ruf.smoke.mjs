@@ -22,32 +22,43 @@
 // Augenblick werden also vier — ein echter Gewinn, aber nicht „wer in 60 Tagen
 // einmal online ist". Wer alle vier verpasst, hat weiterhin keinen Stand.
 //
-// WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: dass dieser Rundruf an JEDEN
-// offenen Socket geht — Haus-Kennung, alte Gründer-Kennung, Grund —, ist ein
-// eigener, bereits erfasster Befund (Deckblatt 1318). Ihn öfter zu senden würde
-// ihn verbreitern. Das eine Feld verrät dagegen nichts: der Löschzeitpunkt ist
-// die 60-Tage-Frist minus 60 Tage, und die Frist steht ohnehin im selben Ruf.
+// WARUM NICHT EINFACH DEN ERSTEN RUF WIEDERHOLEN: der Einmal-Ruf gehört zu dem
+// EINEN Augenblick, in dem das Konto fällt; ihn zu wiederholen hieße, denselben
+// Augenblick mehrfach zu behaupten. Das eine Feld verrät dagegen nichts: der
+// Löschzeitpunkt ist die 60-Tage-Frist minus 60 Tage, und die Frist steht
+// ohnehin im selben Ruf.
 //
-// ── AN WEN AUCH IMMER DIESEN LAUF ROT SIEHT, WEIL ER DEN RUNDRUF VERENGT ────
+// ── 1521 Schritt C: DIE ERSTE HÄLFTE DIESES LAUFS IST UMGEDREHT WORDEN ──────
 //
-// `broadcastToAllOnline` ist seit 1273 der EINZIGE verbliebene Weg, auf dem ein
-// Mitglied den Übergabe-Stand überhaupt bekommen kann: die Nachhol-Abfrage ist
-// auf nachgewiesene Zugehörige gegated (Schritt D), und der P2P-Haus-Abgleich
-// trägt den Stand nicht (er hätte keinen Unterschreiber — der Gründer ist
-// gelöscht). Deckblatt 1318 will genau diesen Rundruf verengen; wer das tut,
-// macht diesen Lauf rot.
+// Bis 1521 stand hier das Gegenteil, und es war der Kern des Laufs: dasselbe
+// Gerät, das über die ABFRAGE nichts bekam (es war kein nachgewiesener
+// Zugehöriger), bekam den vollständigen Stand über den Fortschritts-Ruf — weil
+// der an JEDEN offenen Socket ging. Genau das war ein Befund (Deckblatt 1521,
+// Punkt 1): Haus-Kennung und die Aregoland-Kennung des weggefallenen Gründers
+// an jeden, der gerade online ist (**R6**, **P9**). Der Ruf geht seit 1521 nur
+// noch an nachgewiesene Zugehörige, also an dieselbe Menge wie die Abfrage.
 //
-// Das rote Ergebnis ist dann RICHTIG und der Lauf ist nicht das Problem. Wer ihn
-// abschwächt, nimmt dem Erben sein Angebot weg und dem Haus seine letzten 60
-// Tage. Ein Empfänger-Filter am Rundruf braucht also einen ERSATZ-Zustellweg —
-// und der scheitert bis heute an derselben Frage, an der 1318 hängt: der Server
-// führt bewusst keine Mitglieder-Liste (**S2**) und kann für ein Haus ohne
-// publizierte Anwesenheits-Liste niemanden als zugehörig erkennen.
+// Der frühere Kopf warnte ausdrücklich: „Ein Empfänger-Filter am Rundruf braucht
+// einen ERSATZ-Zustellweg." Den gibt es nicht — der Server führt bewusst keine
+// Mitglieder-Liste (**S2**) und kann für ein Haus, dessen Gründer die
+// Anwesenheits-Liste nie publiziert hat, niemanden als zugehörig erkennen. Der
+// Verlust wurde nicht wegdefiniert, sondern gemessen und an Aras gegeben (1521,
+// Schritt „Was der Filter nicht erreicht"); die Reihenfolge entscheidet **G1**,
+// Recht schlägt Produkt. Wer das für zu teuer hält, dreht nicht diesen Lauf
+// zurück, sondern legt Aras die Frage erneut vor.
 //
-// GEMESSEN WIRD BEIDES ZUSAMMEN, und darin liegt der Wert: dasselbe Gerät, das
-// über die ABFRAGE nichts bekommt (es ist kein nachgewiesener Zugehöriger),
-// bekommt den vollständigen Stand über den Fortschritts-Ruf. Ohne die erste
-// Hälfte wäre der Lauf auch grün, wenn die Abfrage längst antwortete.
+// WAS DIESER LAUF SEITHER MISST — und es ist immer noch etwas Eigenes: für ein
+// Mitglied, das den Einmal-Ruf verpasst hat und seither DURCHGEHEND verbunden
+// ist (die Nachhol-Abfrage läuft nur beim Anmelden), ist der Fortschritts-Ruf
+// weiterhin der einzige Weg zu einem Stand. Er muss ihn also ANLEGEN können,
+// nicht nur fortschreiben — und das hängt an zwei Feldern, die leicht als
+// überflüssig durchgehen. Die erste Hälfte belegt jetzt die Gegenrichtung: das
+// messende Gerät ist wirklich ein Zugehöriger (die Abfrage antwortet ihm), sonst
+// stünde die zweite Hälfte auf einem Gerät, das ohnehin nichts bekäme.
+//
+// Dass ein FREMDES angemeldetes Konto nichts mehr bekommt, misst nicht dieser
+// Lauf, sondern `signaling-server/erben-ruf-nur-ans-haus.smoke.mjs` — dort für
+// alle vier Meldungen.
 //
 // Der Wartungs-Takt liegt hinter keinem Endpunkt, darum läuft der Server hier
 // IM SELBEN Prozess (Muster von `account-delete-leftovers.smoke.mjs`) und
@@ -57,17 +68,25 @@
 // WO DIESER LAUF LÄUFT: im Deploy-Gate, ohne Zutun — `tests/core-flows-gate.sh`
 // sammelt Phase 1b per Glob ALLE `signaling-server/*.smoke.mjs`.
 //
-// VERLÄSSLICHKEIT — gemessen, nicht geschätzt:
-//   * Gegen den HEILEN Stand: 8 von 8 Läufen grün, 0 falsch rot.
-//   * Gegen den KAPUTTEN Stand: 3 Mutanten, jeder vor dem Lauf im Baum
+// VERLÄSSLICHKEIT — gemessen, nicht geschätzt. Nach dem Umbau von 1521 (das
+// messende Gerät steht jetzt in der Anwesenheits-Liste) NEU gemessen, nicht
+// übernommen: die drei alten Mutanten liefern Zahl für Zahl dasselbe wie vorher,
+// der Umbau hat dem Lauf also nichts von seiner Kraft genommen.
+//   * Gegen den HEILEN Stand: 5 von 5 Läufen grün, 0 falsch rot.
+//   * Gegen den KAPUTTEN Stand: 4 Mutanten, jeder vor dem Lauf im Baum
 //     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl:
 //       - das eine Feld fällt aus dem Takt-Ruf      → 1 von 20 Prüfungen rot
 //       - dasselbe am Ablehn-Weg                     → 1
 //       - Erben-Fenster von 14 auf 7 Tage            → 3
-//     Der letzte belegt, dass der Frist-Durchlauf wirklich die echte Mechanik
+//       - der Empfänger-Filter (1521) liefert immer
+//         die leere Menge                            → 5
+//     Der dritte belegt, dass der Frist-Durchlauf wirklich die echte Mechanik
 //     misst und nicht seine eigenen Eingaben: er meldete dann 8 Ausrufe an den
 //     Tagen 7/14/…/56 statt 4 an 14/28/42/56 — auch der ERSTE Tag wandert mit,
 //     weil die Schrittweite gemessen und nicht eingesetzt wird.
+//     Der vierte ist neu und der Grund für die erste Hälfte: er trennt „der Ruf
+//     ist kaputt" von „das messende Gerät ist gar kein Zugehöriger". Ohne die
+//     Abfrage-Prüfung sähen beide gleich aus.
 //     Die Client-Hälfte (was der Empfänger daraus macht) hat ihren eigenen Lauf
 //     mit vier weiteren Gegenproben.
 //   * Kein Timer, kein Netz nach außen, keine Uhr-Abhängigkeit: die Fristen sind
@@ -94,10 +113,24 @@ function expect(cond, label) {
   else { fail++; console.error(`✗ ${label}`); }
 }
 
+// Die Beteiligten stehen VOR dem Server-Import: die Hand-Freischaltung der
+// FSK-Stufe (`AREGOLAND_ACCOUNT_FSK`) wird beim Start EINMAL gelesen, und ohne
+// Stufe weist der Anker-Weg das Haus-Anlegen mit 403 ab.
+//
+// `gruender` legt Anker und Anwesenheits-Liste an und verschwindet danach aus
+// dem Lauf — er steht für den Gründer, der weg ist. `mitglied` ist das messende
+// Gerät: seit 1521 muss es in der Anwesenheits-Liste stehen, sonst bekommt es
+// den Fortschritts-Ruf gar nicht mehr.
+const gruender = await makeIdentity();
+const mitglied = await makeIdentity();
+
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
+process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify({
+  [gruender.id]: 18, [mitglied.id]: 18,
+});
 
 const { runMaintenanceTick } = await import('./server.js');
 const { openDb } = await import('./db.js');
@@ -131,9 +164,9 @@ db.run(
   [HAUS, 'AC-ALTER-GRUENDER', GELOESCHT_AM, FRIST, iso(jetzt - 60_000)],
 );
 
-// Ein ganz gewöhnliches Gerät. Es ist NICHT der Gründer und steht in keiner
-// Anwesenheits-Liste — genau der Mensch aus dem Befund.
-const mitglied = await makeIdentity();
+// Ein ganz gewöhnliches Mitglied: nicht der Gründer, aber in der
+// Anwesenheits-Liste des Hauses (unten publiziert). Seit 1521 ist genau das die
+// Bedingung dafür, dass der Fortschritts-Ruf es überhaupt erreicht.
 const gerufen = [];
 let sessionToken = null;
 const ws = await online(TEST_PORT, mitglied, { onAuthOk: (m) => { sessionToken = m.session_token ?? null; } });
@@ -145,7 +178,56 @@ ws.on('message', (roh) => {
 });
 await new Promise((r) => setTimeout(r, 300));
 
-// ── Erste Hälfte: über die Abfrage bekommt dieses Gerät NICHTS ──────────────
+// ── Das Haus bekommt Anker und Anwesenheits-Liste, beide über ihre echten Wege
+//
+// Seit 1521 hängt die Zustellung der Erben-Meldungen daran: `idIsSpaceInsider`
+// liest die vom Gründer publizierte Liste. Der Gründer muss dafür kurz da sein —
+// er ist es beim Anlegen des Hauses auch, und danach fällt er weg. Von Hand
+// gesetzte Zeilen wären hier die falsche Wahl: die Publikation trägt eine
+// Unterschrift und einen kanonischen Hash, und wer die nachbildet statt zu
+// benutzen, misst am Ende seine eigene Nachbildung.
+const gruenderWs = await online(TEST_PORT, gruender);
+async function hausAnlegen(spaceId) {
+  const sig = async (text) => Buffer.from(await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, gruender.priv, new TextEncoder().encode(text),
+  )).toString('base64');
+  const ts = Date.now();
+  const r1 = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      gruender_id: gruender.id, timestamp: ts,
+      signature: await sig(`space-sub-init|${spaceId}|${gruender.id}|${ts}`),
+      gruender_public_key_jwk: gruender.jwk,
+    }),
+  });
+  if (r1.status !== 200) { console.error(`Anker nicht angelegt (${spaceId}): ${r1.status}`); process.exit(1); }
+
+  const acls = [{ channel_id: '__call__', reader_ids: [gruender.id, mitglied.id] }];
+  // Spiegel von `canonicalAclsHash` in server.js.
+  const norm = acls.map(e => ({ c: e.channel_id, r: [...e.reader_ids].sort() }));
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(JSON.stringify(norm)));
+  const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const version = Date.now();
+  const ts2 = Date.now();
+  const r2 = await fetch(`${BASE}/space-channel-acl`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: spaceId, gruender_id: gruender.id, version, timestamp: ts2, acls,
+      signature: await sig(`space-channel-acl|${spaceId}|${gruender.id}|${version}|${hash}|${ts2}`),
+      gruender_public_key_jwk: gruender.jwk,
+    }),
+  });
+  if (r2.status !== 200) { console.error(`Anwesenheits-Liste nicht publiziert (${spaceId}): ${r2.status}`); process.exit(1); }
+}
+await hausAnlegen(HAUS);
+
+// ── Erste Hälfte: dieses Gerät IST ein nachgewiesener Zugehöriger ──────────
+//
+// Die Gegenprobe zur zweiten Hälfte. Ohne sie stünde alles Folgende auf einem
+// Gerät, das den Fortschritts-Ruf seit 1521 ohnehin nicht mehr bekäme — und ein
+// roter Lauf sähe dann wie ein kaputter Ruf aus, obwohl bloß die
+// Anwesenheits-Liste nicht stand.
 {
   const r = await fetch(
     `${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(HAUS)}`,
@@ -153,10 +235,10 @@ await new Promise((r) => setTimeout(r, 300));
   );
   const j = await r.json();
   expect(r.status === 200, 'Abfrage antwortet (200)');
-  expect(Object.keys(j.deletions ?? {}).length === 0,
-    'Abfrage: das Gerät bekommt den Übergabe-Stand NICHT (kein nachgewiesener Zugehöriger)');
-  expect(Array.isArray(j.answered) && j.answered.length === 0,
-    'Abfrage: das Haus gilt ausdrücklich als UNBEANTWORTET (1273 Schritt V)');
+  expect(!!(j.deletions ?? {})[HAUS],
+    'Abfrage: das Gerät ist ein nachgewiesener Zugehöriger und bekommt den Stand');
+  expect(Array.isArray(j.answered) && j.answered.includes(HAUS),
+    'Abfrage: das Haus gilt als beantwortet (1273 Schritt V)');
 }
 
 // Der Einmal-Ruf ist längst vorbei.
@@ -227,6 +309,7 @@ if (fortschritt.length) {
 // gemessen wird die echte Funktion.
 {
   const HAUS_LAUF = 'space-x-ganze-frist';
+  await hausAnlegen(HAUS_LAUF);   // seit 1521: ohne Anwesenheits-Liste kommt kein Ruf an
   const rufe = [];
   const mit = (m) => { if (m.type === 'space_heir_advanced' && m.space_id === HAUS_LAUF) rufe.push(m); };
   ws.on('message', (roh) => { try { mit(JSON.parse(roh.toString())); } catch {} });
@@ -305,5 +388,6 @@ if (fortschritt.length) {
 }
 
 try { ws.close(); } catch {}
+try { gruenderWs.close(); } catch {}
 console.log(`\n${ok} Prüfungen bestanden, ${fail} fehlgeschlagen.`);
 process.exit(fail === 0 ? 0 : 1);

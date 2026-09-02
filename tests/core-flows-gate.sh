@@ -1538,6 +1538,17 @@ SMOKE_TESTS=(
   # Tagen 14/28/42/56. Das schliesst die Luecke nicht ganz, und genau deshalb
   # steht die Zahl dort fest: sie ist die Grenze der Zusicherung (S7).
   #
+  # 1521: Dieser Ruf ging bis dahin an JEDE angemeldete Sitzung — Haus-Kennung
+  # und die Kennung des weggefallenen Gruenders an jeden, der gerade online war
+  # (R6, P9). Er geht jetzt nur noch an nachgewiesene Zugehoerige, also an
+  # dieselbe Menge wie die Nachhol-Abfrage. Der Fortschritts-Ruf hilft damit
+  # nicht mehr dem NICHT-Zugehoerigen, sondern dem Zugehoerigen, der den
+  # Einmal-Ruf verpasst hat und seither durchgehend verbunden ist (die
+  # Auffrischung laeuft nur beim Anmelden). Dass ein fremdes angemeldetes Konto
+  # nichts mehr bekommt, misst Phase 1b in
+  # `signaling-server/erben-ruf-nur-ans-haus.smoke.mjs` — fuer alle vier
+  # Meldungen, jede mit ihrer Gegenprobe am Zugehoerigen.
+  #
   # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 4 Mutanten, jeder
   # vorher als wirklich angewendet belegt, je 3 Laeufe: der Client loescht wieder
   # bedingungslos -> 2 von 28 Pruefungen rot; ein HTTP-Fehler liefert wieder ein

@@ -3593,7 +3593,7 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
       insertFounderDeletion(spaceId, deviceId, reason);
       const fd = loadFounderDeletion(spaceId);
       if (!fd) continue;
-      broadcastToAllOnline({
+      broadcastToSpaceInsiders(spaceId, {
         type: 'space_founder_deleted',
         space_id: spaceId,
         old_founder_id: deviceId,
@@ -4295,6 +4295,19 @@ function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
 // Räumt eine Zeile + alle Spuren des Raums weg. Wird aus dem Heir-Tick gerufen,
 // wenn die 60-Tage-Frist verstrichen ist und kein Erbe übernommen hat.
 function finalDeleteSpaceAfterGrace(spaceId) {
+  // 1521 Schritt C: Die Empfänger werden VOR dem Abbau eingesammelt. Das ist
+  // hier keine Sorgfalt, sondern die einzige Reihenfolge, die überhaupt geht:
+  // `deleteSpaceCompletely` räumt über `purgeSpaceBoundRows` auch die
+  // Anwesenheits-Liste des Hauses weg (`space_channel_acl`) — und genau daran
+  // liest `idIsSpaceInsider` die Zugehörigkeit ab. Danach gefragt, kennt der
+  // Server keinen einzigen Zugehörigen mehr, die Meldung ginge an NIEMANDEN,
+  // und jedes Mitglied behielte für immer ein Haus, das es nicht mehr gibt.
+  //
+  // Rot würde davon nichts: „an niemanden" ist genau das, was der Filter im
+  // Normalfall auch tut — ein Lauf, der nur zählt, ob ein Fremder nichts
+  // bekommt, bliebe grün. Darum misst der Prüflauf dieses eine Feld
+  // ausdrücklich am ZUGEHÖRIGEN, nicht am Fremden.
+  const graceEmpfaenger = collectSpaceInsiderSockets(spaceId);
   // 1183: Die eigene Zeile räumt seit hier die gemeinsame Kette mit
   // (`purgeSpaceBoundRows` in `deleteSpaceCompletely`) — kein zweiter Weg
   // daneben (A13). Der frühere DELETE davor ist nicht nur überflüssig, er war
@@ -4305,7 +4318,7 @@ function finalDeleteSpaceAfterGrace(spaceId) {
   try { deleteSpaceCompletely(spaceId, 'unpaid'); } catch (err) {
     console.error('[Heir-1209] finalDelete fehlgeschlagen für', spaceId, err.message);
   }
-  broadcastToAllOnline({
+  sendToCollectedSockets(graceEmpfaenger, {
     type: 'space_grace_expired',
     space_id: spaceId,
     timestamp: new Date().toISOString(),
@@ -4343,7 +4356,7 @@ function runHeirTransitionTick() {
           [nextIndex, nextWindowEnd, row.space_id]
         );
         advanced += 1;
-        broadcastToAllOnline({
+        broadcastToSpaceInsiders(row.space_id, {
           type: 'space_heir_advanced',
           space_id: row.space_id,
           current_heir_index: nextIndex,
@@ -4612,7 +4625,12 @@ function acceptHeirOnServer(spaceId, newFounderId) {
   // bestehenden Server-Pfade (Pay-Top-Up, FSK-Heartbeat, Calendar-Feed etc.)
   // auf den neuen Founder zeigen.
   swingFounderAnchor(spaceId, newFounderId, row.old_founder_id);
-  broadcastToAllOnline({
+  // 1521 Schritt C: NACH dem Schwenk, und das ist die richtige Reihenfolge —
+  // anders als beim Abbau unten. Der Schwenk fasst die Anwesenheits-Liste nicht
+  // an, es verliert also niemand seine Zugehörigkeit; er FÜGT nur einen hinzu:
+  // den neuen Gründer. Steht der (noch) in keiner Liste, wäre er vor dem Schwenk
+  // kein Zugehöriger und bekäme die Meldung über seine eigene Übernahme nicht.
+  broadcastToSpaceInsiders(spaceId, {
     type: 'space_heir_accepted',
     space_id: spaceId,
     new_founder_id: newFounderId,
@@ -4642,7 +4660,7 @@ function declineHeirOnServer(spaceId, declinerId) {
   } catch (err) {
     return { ok: false, error: 'update_failed', detail: err.message };
   }
-  broadcastToAllOnline({
+  broadcastToSpaceInsiders(spaceId, {
     type: 'space_heir_advanced',
     space_id: spaceId,
     current_heir_index: nextIndex,
@@ -4654,7 +4672,17 @@ function declineHeirOnServer(spaceId, declinerId) {
     // erlauben. Zwei Rufe desselben Typs mit verschiedenem Inhalt wären die
     // nächste Stelle, an der die eine Hälfte still nichts tut.
     founder_deleted_at: row.founder_deleted_at,
-    declined_by: declinerId,
+    // 1521 Schritt C: `declined_by` ist RAUS. Es sagte jedem Empfänger, WER das
+    // Erbe ausgeschlagen hat — eine Angabe über einen Menschen, die im ganzen
+    // Baum genau eine Fundstelle hatte: diese Zeile. Kein Leser, nirgends
+    // (gemessen, Tester 1521a). Der Empfänger-Filter darüber macht sie nicht
+    // harmlos: die Meldung geht jetzt an die Zugehörigen, und auch denen gehört
+    // nicht mitgeteilt, wer abgelehnt hat (**P9** — ein Werkzeug muss einen
+    // Zweck haben; dieses hier gibt seinem Nutzer nichts, sondern nur etwas
+    // ÜBER einen anderen). Wer die Reihe weiterrücken sieht, weiß ohnehin, dass
+    // der vorige Erbe nicht übernommen hat — ob er abgelehnt oder das Fenster
+    // verstreichen lassen hat, ist seine Sache. Genau darum sehen die beiden
+    // Wege für den Empfänger jetzt gleich aus.
   });
   return { ok: true, current_heir_index: nextIndex, current_heir_window_ends_at: nextWindowEnd };
 }
@@ -4765,19 +4793,78 @@ function moveFounderAnchor(spaceId, { mode, actorId, newFounderId }) {
   return { ok: true, anchor: target, old_anchor: anchorId };
 }
 
-// Broadcast an alle Online-Sockets. Wird für die Heir-Signale benutzt: Server
-// weiß nicht, welche User Mitglied in welchem Raum sind (P2P), also breit
-// fluten — die Clients filtern lokal anhand ihrer eigenen Space-Liste.
-function broadcastToAllOnline(msg) {
-  const payload = JSON.stringify(msg);
-  for (const sockets of onlineUsers.values()) {
-    if (!sockets) continue;
-    for (const ws of sockets) {
-      try {
-        if (ws.readyState === 1) ws.send(payload);
-      } catch {}
-    }
+// ── 1521 Schritt C: Die Erben-Meldungen gehen an das Haus, nicht an alle ─────
+//
+// Hier stand `broadcastToAllOnline`: EIN Rundruf an jede angemeldete Sitzung,
+// egal welches Haus gemeint war. Die Begründung dafür war „der Server kennt die
+// Mitglieder nicht (P2P), also breit fluten — die Clients filtern lokal". Der
+// zweite Halbsatz stimmt (der Empfänger steigt aus, wenn das Haus nicht in
+// seiner Liste steht) und macht den ersten trotzdem nicht harmlos: gefiltert
+// wird ERST auf dem fremden Gerät, angekommen ist die Angabe da längst.
+//
+// Gemessen (Tester, 1521a): ein angemeldetes Konto ohne jede Beziehung zu den
+// Häusern bekam 7 von 7 Erben-Meldungen, Feld für Feld dieselben wie ein
+// Zugehöriger — drei Haus-Kennungen, drei Gründer-Kennungen, dazu `declined_by`
+// und `new_founder_id`. Eine Personen-Kennung an jeden, der gerade online ist
+// (**R6**, **P9**), und die Haus-Kennung obendrein: wer wartet, braucht gar
+// nicht zu fragen. Der ABFRAGE-Weg daneben ist seit 1273 auf nachgewiesene
+// Zugehörige gegated — dieser Weg machte diesen Riegel zur halben Tür.
+//
+// Die Zugehörigkeits-Frage wird NICHT hier zum zweiten Mal beantwortet: es gilt
+// dieselbe eine Regel wie am Abfrage-Weg (`idIsSpaceInsider`, Card 6.110) —
+// Gründer (konto-aufgelöst) oder in der vom Gründer publizierten
+// Anwesenheits-Liste. Zwei Fassungen derselben Regel wären die nächsten, die
+// auseinanderlaufen.
+//
+// FAIL-CLOSED, und der Preis steht ausdrücklich dabei: Hat der Gründer die
+// Anwesenheits-Liste seines Hauses nie publiziert, erkennt der Server niemanden
+// als zugehörig — dann geht diese Meldung an NIEMANDEN. Für so ein Haus war der
+// Rundruf der letzte Zustellweg (der Abfrage-Weg ist für dieselben Leute schon
+// seit 1273 zu, und der P2P-Abgleich trägt den Stand nicht: der Gründer, der ihn
+// unterschreiben müsste, ist gelöscht). Das ist ein gemessener Rest-Verlust und
+// keine Schätzung — er liegt bei Aras (1521, Schritt „Was der Filter nicht
+// erreicht"), nicht in dieser Zeile. **G1** entscheidet die Reihenfolge: Recht
+// schlägt Produkt, der Verlust wird nicht geduldet, weil der Ablauf daran hängt.
+//
+// Die Sitzungen in `onlineUsers` sind seit 1247 sämtlich NACHGEWIESEN (der
+// Eintrag hängt am `authOwner`-Zweig) — der Schlüssel dieser Tabelle ist also
+// eine belegte Geräte-Kennung und keine behauptete (**S17**). Ohne das wäre der
+// Filter hier nur aus der Ferne einer: wer sich seine Kennung aussuchen darf,
+// sucht sich eine aus der Anwesenheits-Liste aus.
+//
+// Sammeln und Senden sind GETRENNT, und das ist kein Stilmittel: der Abbau des
+// Hauses (`finalDeleteSpaceAfterGrace`) räumt die Anwesenheits-Liste mit weg, an
+// der die Zugehörigkeit hängt. Wer dort erst nach dem Abbau fragt, bekommt immer
+// die leere Menge. Also: erst einsammeln, dann abbauen, dann senden.
+function collectSpaceInsiderSockets(spaceId) {
+  const sid = String(spaceId ?? '');
+  const out = [];
+  if (!sid) return out;
+  for (const [deviceId, wsSet] of onlineUsers.entries()) {
+    if (!wsSet || !deviceId) continue;
+    let insider = false;
+    try { insider = idIsSpaceInsider(deviceId, sid); } catch { insider = false; }
+    if (!insider) continue;
+    for (const ws of wsSet) out.push(ws);
   }
+  return out;
+}
+
+// Liefert, wie viele Leitungen wirklich bedient wurden — die Prüfläufe messen
+// daran, statt es aus dem Verhalten zu erraten.
+function sendToCollectedSockets(sockets, msg) {
+  const payload = JSON.stringify(msg);
+  let sent = 0;
+  for (const ws of sockets) {
+    try {
+      if (ws.readyState === 1) { ws.send(payload); sent += 1; }
+    } catch {}
+  }
+  return sent;
+}
+
+function broadcastToSpaceInsiders(spaceId, msg) {
+  return sendToCollectedSockets(collectSpaceInsiderSockets(spaceId), msg);
 }
 
 // ── Aufgabe 1176: Soft-Block-Mechanik ────────────────────────────────────────
@@ -6794,6 +6881,23 @@ function parseNodeWsRoom(roomId) {
   }
   if (roomId.startsWith('space-meta:')) {
     const spaceId = roomId.slice('space-meta:'.length);
+    return spaceId ? { spaceId, channelId: null, callRoom: false } : null;
+  }
+  // 1521 Schritt D: `space-mls:<Haus>` — der dritte Haus-Raum, über den die
+  // MLS-Gruppen-Commits laufen. Er MUSS hier stehen und nicht nur im
+  // Beitritts-Gate: `nodeSocketMayReceiveWsRoom` liefert für einen Raum, den
+  // diese Funktion nicht kennt, `true` („kein Haus-Raum — diese Regel gilt hier
+  // nicht"). Wer nur das Gate erweitert, baut einen Riegel, der für Menschen
+  // steht und für Knoten nicht — und der Knoten eines FREMDEN Hauses käme
+  // weiterhin herein (gemessen, Tester 1521b).
+  //
+  // Gleiche Form wie `space-meta:` (kein `channelId`, kein `callRoom`), weil er
+  // dasselbe ist: haus-weit, nicht pro Kanal. Folge, ausgesprochen: ein Knoten
+  // mit ZUSCHNITT kommt hier nicht mehr hinein — genau wie er heute schon nicht
+  // in `space-meta:` kommt. Sein Zuschnitt nennt Kanäle, und dieser Raum ist
+  // keiner.
+  if (roomId.startsWith('space-mls:')) {
+    const spaceId = roomId.slice('space-mls:'.length);
     return spaceId ? { spaceId, channelId: null, callRoom: false } : null;
   }
   if (roomId.startsWith('space-call:')) {
@@ -26739,6 +26843,10 @@ wss.on('connection', (ws, req) => {
       const isInbox = roomId.startsWith('inbox:');
       const isSpaceChat = roomId.startsWith('space-chat:');
       const isSpaceMeta = roomId.startsWith('space-meta:');
+      // 1521 Schritt D: der dritte Haus-Raum. Er lief bis hierher als
+      // BELIEBIGER Raum durch — der Server kannte das Präfix überhaupt nicht
+      // (`grep -c space-mls server.js` → 0), es entsteht allein im Client.
+      const isSpaceMls  = roomId.startsWith('space-mls:');
       const isSpaceCall = roomId.startsWith('space-call:');
       const isDeviceSync = roomId.startsWith('device-sync:');
 
@@ -26782,7 +26890,7 @@ wss.on('connection', (ws, req) => {
       //
       // Steht VOR dem Anlegen des Raums: ein abgewiesener Aufrufer soll nicht
       // einmal eine leere Raum-Menge hinterlassen.
-      if (isSpaceChat || isSpaceMeta) {
+      if (isSpaceChat || isSpaceMeta || isSpaceMls) {
         const joinUserSession = wsSessions.get(ws);
         const joinNodeSession = wsNodeSessions.get(ws);
         if (!joinNodeSession && !(joinUserSession && joinUserSession.auth_owner)) {
@@ -26797,7 +26905,9 @@ wss.on('connection', (ws, req) => {
             const denyParts = isSpaceChat ? roomId.slice('space-chat:'.length).split(':') : [];
             ws.send(JSON.stringify({
               type: 'channel_access_denied',
-              space_id: isSpaceChat ? (denyParts[0] ?? '') : roomId.slice('space-meta:'.length),
+              space_id: isSpaceChat ? (denyParts[0] ?? '')
+                : isSpaceMls ? roomId.slice('space-mls:'.length)
+                  : roomId.slice('space-meta:'.length),
               channel_id: isSpaceChat ? (denyParts[1] ?? '') : '',
             }));
           } catch {}
@@ -27149,11 +27259,17 @@ wss.on('connection', (ws, req) => {
       // Bann prüfen ließe. Wer diese Bedingung entfernt, lässt den Knoten-Fall
       // auf `undefined.device_id` laufen — wer sie als Riegel LIEST, baut den
       // Fund von 1273 nach.
-      if ((isSpaceChat || isSpaceMeta) && wsSessions.get(ws)) {
+      if ((isSpaceChat || isSpaceMeta || isSpaceMls) && wsSessions.get(ws)) {
         const joinSession = wsSessions.get(ws);
+        // 1521 Schritt D: `space-mls:` mit hier hinein. Ein nachgewiesener
+        // Zutritt ist NICHT dasselbe wie ein erlaubter — ein dauerhaft
+        // Gebannter weist seine Kennung tadellos nach. Gemessen (Tester 1521b):
+        // er kam in `space-mls:` und wurde an `space-meta:` still abgewiesen.
         const bannedSpaceId = isSpaceChat
           ? roomId.slice('space-chat:'.length).split(':')[0]
-          : roomId.slice('space-meta:'.length).split(':')[0];
+          : isSpaceMls
+            ? roomId.slice('space-mls:'.length).split(':')[0]
+            : roomId.slice('space-meta:'.length).split(':')[0];
         if (bannedSpaceId) {
           // 1197: STILL abweisen. Vorher ging hier ein `space_ban_blocked` an
           // den Betroffenen, aus dem die App eine Meldung baute — genau die
@@ -28554,6 +28670,14 @@ wss.on('connection', (ws, req) => {
       } else if (relayRoom.startsWith('space-meta:')) {
         blockScope = 'space-post';
         blockSpaceId = relayRoom.slice('space-meta:'.length).split(':')[0];
+      } else if (relayRoom.startsWith('space-mls:')) {
+        // 1521 Schritt D: Der Beitritt ist eine Momentaufnahme, die Zustellung
+        // ist der Ort, an dem der Verkehr wirklich hinausgeht. Ein Bann, der
+        // erst gesetzt wird, NACHDEM jemand beigetreten ist, wirkte sonst nicht
+        // — und ein Riegel, der nur auf einem von mehreren Wegen steht, ist
+        // keiner (**S12**). Dieselbe Begründung wie an `nodeMayReceiveWsRoom`.
+        blockScope = 'space-post';
+        blockSpaceId = relayRoom.slice('space-mls:'.length).split(':')[0];
       } else if (relayRoom.startsWith('space-call:')) {
         blockScope = 'space-call';
         blockSpaceId = relayRoom.slice('space-call:'.length).split(':')[0];
