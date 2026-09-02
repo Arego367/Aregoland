@@ -36,16 +36,32 @@
 //
 // WIE VERLAESSLICH — gemessen, nicht geschaetzt:
 //   heiler Baum                                     12 von 12 Laeufen gruen
-//   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (8 Pruefungen)
-//   693 zurueck in den Beweis-Modus                  4 von 4 rot  (2 Pruefungen)
-//   Anker aus `verifyRosterAttestation` heraus       4 von 4 rot  (2 Pruefungen)
-//   726 (Familien-Verbund) aus dem Index heraus      4 von 4 rot  (3 Pruefungen)
+//   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (14 Pruefungen)
+//   Anker aus `verifyRosterAttestation` heraus       4 von 4 rot  ( 6 Pruefungen)
+//   Filter JE GERAET auf die ganze Liste gelockert   4 von 4 rot  ( 6 Pruefungen)
+//   726 (Familien-Verbund) aus dem Index heraus      4 von 4 rot  ( 3 Pruefungen)
+//   693 zurueck in den Beweis-Modus                  4 von 4 rot  ( 2 Pruefungen)
 // Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen —
 // ein Mutant, der nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
-// Der erste ist der wichtige: er ist woertlich der Stand, den 1501d gemessen
-// hat, und die 8 roten Pruefungen sind genau dessen Befund. Der LETZTE haelt die
-// Gegenrichtung — ohne ihn koennte ein Riegel gut aussehen, der den ehrlichen
+// Der erste ist woertlich der Stand, den 1501d gemessen hat. Der VORLETZTE haelt
+// die Gegenrichtung: ohne ihn koennte ein Riegel gut aussehen, der den ehrlichen
 // Verwalter mitnimmt.
+//
+// DER DRITTE IST DER, DEN DIESER LAUF FAST NICHT GEHABT HAETTE (Befund 1501k).
+// Was den Bypass bei einer behaupteten Liste haelt, ist am Ende nicht der
+// Beweis selbst, sondern der Filter JE GERAET in `person-identity.ts`: die
+// Liste des Angreifers IST beglaubigt — fuer seine eigenen Geraete —, und das
+// Verwalter-Geraet liegt unbeglaubigt daneben im selben Eintrag. Wer den Filter
+// auf die ganze Liste lockert (`attestedIds.length ? r.devices : []`, der
+// naheliegende Vereinfachungs-Griff), oeffnet den Bypass wieder.
+// Gemessen, an zwei Staenden, weil die Antwort davon abhaengt:
+//   * am Stand des Befunds (`d5a24904`, vor 1500n): ohne Abschnitt 4b bleibt
+//     der Lauf GRUEN, mit ihm 2 rot. Der Befund war also richtig.
+//   * auf dem Stand danach (mit 1500n): auch ohne 4b 4 rot, mit ihm 6.
+// 1500n hat die Deckung im Vorbeigehen verbreitert — es haelt seitdem ein
+// durchgefallenes Geraet nur noch SEINEN Beweis auf, nicht den der Liste, und
+// damit erreicht auch die Fassung MIT Zertifikat den Filter. Sich darauf zu
+// verlassen waere aber Zufall: Abschnitt 4b greift an BEIDEN Staenden.
 //
 // ZWEI RESTFLAECHEN (**P14**), beide gemessen und beide NICHT von diesem Lauf
 // festgenagelt — wer hier Deckung vermutet, irrt sich:
@@ -67,6 +83,10 @@
 //     heutigen Zustand wuerde beim Reparieren rot und den Deploy aufhalten.
 //     Festgehalten ist die Bedingung, die halten muss — EINE der beiden Quellen
 //     reicht, und das gilt auch beim gesperrten Kind (Abschnitt 3b).
+//     Einen DRITTEN Traeger gibt es (der Gruppen-Beleg aus `group-actor-proof`
+//     traegt das ehrliche Zweitgeraet allein, gemessen vom Tester in 1501k).
+//     Er steht hier bewusst nicht: welche Traeger man sich zurechnet, entscheidet
+//     das Deckblatt der Restflaeche, nicht dieser Lauf.
 //
 // Laeuft als:  npx tsx tests/guardian-bypass-roster.smoke.mjs
 
@@ -86,7 +106,7 @@ globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(
 globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
 
-const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } =
   await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
@@ -139,6 +159,58 @@ async function buildPerson(deviceCount) {
   store.delete("aregoland_account_devices_share_sig");
   const msg = await buildMyDeviceRosterMessage();
   return { devices, acct, certs, msg };
+}
+
+/**
+ * Eine `device_roster`-Nachricht VON HAND bauen — die kanonischen Formen aus
+ * `device-roster-share.ts` gespiegelt.
+ *
+ * WARUM ES BEIDES BRAUCHT, den echten Sende-Weg und diesen hier. Der echte Weg
+ * (`buildMyDeviceRosterMessage`) gehoert zu den EHRLICHEN Verfassungen: nur er
+ * zeigt, wenn Sende- und Empfangs-Seite auseinanderdriften. Fuer die ANGRIFFE
+ * taugt er nicht — ein Angreifer schreibt seinen eigenen Client und ist an
+ * unseren Absende-Weg nicht gebunden. Gemessen: eine Liste, in der das
+ * eingekopierte Fremd-Geraet KEINE Beglaubigung traegt, kommt aus
+ * `buildMyDeviceRosterMessage` gar nicht heraus (der Eintrag faellt vorher
+ * weg) — genau die Verfassung, die 1501k als Luecke gefunden hat. Wer nur mit
+ * dem ehrlichen Weg angreift, misst die Grenzen des eigenen Absenders, nicht
+ * die des Riegels.
+ */
+function canonicalRoster(devices, updatedAt) {
+  const sorted = [...devices]
+    .map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d.isMain === true }))
+    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+  return JSON.stringify({ devices: sorted, updatedAt });
+}
+function canonicalAttestation(senderDeviceId, devices, updatedAt) {
+  // Nur Geraete MIT Beglaubigung — `attestableDevices`. Die Menge folgt dem
+  // Inhalt und steht darum nicht in der Nachricht.
+  const sorted = devices
+    .filter((d) => !!d.deviceId && !!d.publicKeyJwk && !!d.accountKeyCert)
+    .map((d) => ({
+      id: d.deviceId,
+      key: JSON.stringify({ kty: d.publicKeyJwk?.kty, crv: d.publicKeyJwk?.crv, x: d.publicKeyJwk?.x, y: d.publicKeyJwk?.y }),
+      cert: d.accountKeyCert,
+      main: d.isMain === true,
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return "aregoland-contact-device-roster:v1:" + JSON.stringify({ sender: senderDeviceId, devices: sorted, updatedAt });
+}
+/** `devices` sind rohe Eintraege; `signer` das Geraet, das ausliefert. */
+async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP) {
+  const canonical = canonicalRoster(devices, updatedAt);
+  const asKey = (jwk) => ({ keyType: "jwk", privateKeyJwk: jwk });
+  return {
+    _t: "device_roster",
+    senderDeviceId: signer.deviceId,
+    devices,
+    updatedAt,
+    signature: await signData(asKey(signer.privateKeyJwk), canonical),
+    accountKeyJwk: acct.publicKeyJwk,
+    accountSignature: await signData(asKey(acct.privateKeyJwk), canonical),
+    accountKeyCert: signerCert,
+    rosterAttestation: await signData(asKey(acct.privateKeyJwk), canonicalAttestation(signer.deviceId, devices, updatedAt)),
+  };
 }
 
 /**
@@ -259,6 +331,36 @@ ok(await handleIncomingDeviceRoster(mallory.deviceId, claimMsg), "Weg 1: die beh
 ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 (Verwalter-Liste fehlt) → KEIN Bypass");
 ok(gate(gHandy.deviceId, mallory.deviceId, "w1") !== "apply", "WEG 1 → kein apply");
 
+// ── 4b. WEG 1 OHNE Beglaubigung am Fremd-Geraet — die Luecke aus 1501k ──────
+// Der Unterschied zu 4 ist eine einzige weggelassene Beglaubigung, und er
+// verschiebt, WAS den Riegel haelt:
+//   mit Beglaubigung  → das Fremd-Geraet faellt an Glied 4 → beglaubigt=[Angreifer]
+//   ohne Beglaubigung → es faellt schon aus `attestableDevices` → beglaubigt=[Angreifer]
+// In BEIDEN Faellen bleibt seit 1500n eine beglaubigte Liste uebrig, in der das
+// VERWALTER-Geraet unbeglaubigt mitliegt. Was die beiden auseinanderhaelt, ist
+// allein der Filter JE GERAET in `person-identity.ts` — ein auf die ganze Liste
+// gelockerter Filter (`attestedIds.length ? r.devices : []`) oeffnet den Bypass
+// wieder. Genau das misst dieser Abschnitt; ohne ihn bliebe der Lauf gruen.
+{
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  const bare = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    // Das Verwalter-Geraet OHNE jede Beglaubigung — der Angreifer laesst sie weg.
+    { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: false, updatedAt: STAMP },
+  ]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, bare), "Weg 1 ohne Beglaubigung: faellt nicht still durch (P16)");
+  const stored = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
+  // Die Vorbedingung MESSEN, nicht annehmen: liegt das Verwalter-Geraet wirklich
+  // im selben Eintrag, und ist der Eintrag wirklich beglaubigt? Sonst prueft die
+  // Zeile darunter eine Lage, die es gar nicht gibt.
+  ok((stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
+     "Vorbedingung: das Verwalter-Geraet liegt im Eintrag des Angreifers");
+  ok((stored.attested ?? []).length > 0 && !(stored.attested ?? []).includes(gHandy.deviceId),
+     "Vorbedingung: der Eintrag ist beglaubigt — aber NICHT fuer das Verwalter-Geraet");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 ohne Beglaubigung → KEIN Bypass (Filter je Geraet)");
+  ok(gate(gHandy.deviceId, mallory.deviceId, "w1c") !== "apply", "WEG 1 ohne Beglaubigung → kein apply");
+}
+
 // ── 5. WEG 1 beim GESPERRTEN Kind (FSK 6) — die schwerste Verfassung ────────
 await asChild(gHandy.deviceId, [mallory.deviceId], { fsk: 6 });
 ok(await handleIncomingDeviceRoster(mallory.deviceId, claimMsg), "Vorbedingung: behauptete Liste kommt an");
@@ -275,6 +377,30 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2a") !== "apply", "WEG 2α → kein
 // Verfassung weiter — sonst haette der Riegel ihn mitgenommen.
 ok(isSenderMyGuardian(gHandy.deviceId, gHandy.deviceId), "Gegenprobe: ehrlicher Verwalter traegt trotz Weiterreichen (Erstgeraet)");
 ok(isSenderMyGuardian(gHandy.deviceId, gPc.deviceId), "Gegenprobe: ehrlicher Verwalter traegt trotz Weiterreichen (Zweitgeraet)");
+
+// ── 6b. WEG 2α in den drei uebrigen Verfassungen (1501k) ────────────────────
+// Alle drei sind Lagen, in denen die ALTE Zeile ja sagte — sie gehoeren also
+// dazu, auch wenn sie heute gleich enden. Ohne Verwalter-Liste beim Kind, mit
+// unbeglaubigter Verwalter-Liste, und beim gesperrten Kind.
+{
+  const legacy = { ...guardian.msg };
+  delete legacy.rosterAttestation;
+
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, guardian.msg), "Weg 2α ohne Verwalter-Liste: weitergereicht, angenommen");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2α, Verwalter-Liste FEHLT → KEIN Bypass");
+
+  await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, legacy), "Vorbedingung: unbeglaubigte Verwalter-Liste liegt vor");
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, guardian.msg), "Weg 2α daneben: weitergereicht, angenommen");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2α, Verwalter-Liste UNBEGLAUBIGT → KEIN Bypass");
+
+  await asChild(gHandy.deviceId, [mallory.deviceId], { fsk: 6 });
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg), "Vorbedingung: echte Verwalter-Liste liegt vor");
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, guardian.msg), "Weg 2α beim gesperrten Kind: weitergereicht, angenommen");
+  ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 2α beim gesperrten Kind → KEIN Bypass");
+  ok(gate(gHandy.deviceId, mallory.deviceId, "w2c") === "dropped", "WEG 2α beim gesperrten Kind → dropped (nicht apply)");
+}
 
 // ── 7. WEG 2β — der Konto-Schluessel des Verwalters am Angreifer ────────────
 // Die Vorbedingung aus 1501d von Hand gesetzt: BEIDE Kontakte tragen denselben

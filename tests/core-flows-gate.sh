@@ -3967,10 +3967,15 @@ SMOKE_TESTS=(
   #        Erst- UND am Zweitgeraet durchkommen, sonst erreicht ein Kind seinen
   #        Verwalter nicht mehr — ein Riegel, der das mitnimmt, waere kein
   #        Ergebnis, sondern ein getauschtes Loch.
+  #        WAS DEN BYPASS AM ENDE HAELT, ist nicht der Beweis selbst, sondern
+  #        der Filter JE GERAET in `person-identity.ts`: die Liste des
+  #        Angreifers IST beglaubigt — fuer SEINE Geraete —, und das
+  #        Verwalter-Geraet liegt unbeglaubigt daneben im selben Eintrag. Auf
+  #        die ganze Liste gelockert, oeffnet der Bypass wieder (Befund 1501k).
   #        Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen am heilen Baum;
-  #        :201 zurueck auf `isSenderAccountBound` 4/4 rot (8 Pruefungen), 693
-  #        zurueck in den Beweis-Modus 4/4 rot, Anker heraus 4/4 rot, 726 heraus
-  #        4/4 rot (der letzte haelt die Gegenrichtung).
+  #        :201 zurueck auf `isSenderAccountBound` 4/4 rot (14 Pruefungen),
+  #        Anker heraus 4/4 rot (6), Filter gelockert 4/4 rot (6), 726 heraus
+  #        4/4 rot (3, haelt die Gegenrichtung), 693 zurueck 4/4 rot (2).
   #        ZWEI Restflaechen stehen im Kopf der Datei und sind hier NICHT
   #        gedeckt — auswaerts (Sende-Ziele) und die umgedrehte Fehlerrichtung
   #        (ehrlicher Verwalter ohne Beglaubigung und ohne 726). Wer den Lauf
