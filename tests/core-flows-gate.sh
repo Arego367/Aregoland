@@ -173,6 +173,72 @@ bash tests/tmp-space-guard.sh
 # es einen Lockfile-Drift still, hier soll er laut rot werden.
 echo
 echo "── Phase 0: Statische Pruefung (Lint + Typecheck) ──────────────────"
+# ── Gehoert `node_modules` diesem Baum ueberhaupt? (1567) ────────────────────
+#
+# Der Install eine Zeile weiter unten ist harmlos, SOLANGE `node_modules` hier
+# ein eigener Ordner ist. Ist es ein Symlink oder ein entfuehrter Baum, richtet
+# genau dieser Install den Schaden an, gegen den weiter unten (Phase 1) nur ein
+# Verbot im Kommentar stand — und ein Verbot ist kein Schutz (S12).
+#
+# WAS AM 02.09.2026 PASSIERT IST (1567): mehrere Arbeitsordner trugen statt
+# eines eigenen Baums `ln -sfn /root/Aregoland/node_modules node_modules`. Ein
+# `pnpm install` in so einem Ordner folgt dem Link, schreibt in den GETEILTEN
+# Baum und haengt dessen Top-Level-Links in den eigenen Ordner um. Als der
+# Verursacher-Ordner aufgeraeumt war, zeigten alle 35 Links des geteilten Baums
+# ins Leere — fuer JEDEN Platz, waehrend der Verursacher selbst sauber
+# durchlief.
+#
+# WAS DAS GATE DANN HEUTE SAEHE: `pnpm install --frozen-lockfile` will den
+# fremden Ordner entfernen, fragt nach und findet kein TTY —
+# `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`. Rot, aber auf die falsche
+# Ursache zeigend: die Meldung redet vom Loeschen, nicht davon, dass hier ein
+# fremder Baum liegt. Diese Wache sagt es im Klartext und nennt den Ordner, der
+# es getan hat — er steht in `virtualStoreDir`.
+#
+# ZWEI FAELLE, ZWEI ANTWORTEN:
+#   * SYMLINK -> abbrechen. Wohin er zeigt, wissen wir nicht; ein Install
+#     schriebe in einen fremden Baum. Das ist der Fall, der NICHT still
+#     repariert werden darf.
+#   * ENTFUEHRTER EIGENER BAUM -> beiseite legen und neu bauen. Der Neubau
+#     kostet Sekunden aus dem globalen Speicher, und der alte Baum kommt
+#     zurueck, falls der Neubau schiefgeht. Stehenbleiben waere hier das
+#     schlechtere Ende: das Gate blockiert den Deploy fuer ALLE, bis sich
+#     jemand per SSH einloggt — genau der Zustand, gegen den der Block direkt
+#     darueber unbedingt installiert.
+if [ -L node_modules ]; then
+  echo "FEHLER: node_modules ist ein SYMLINK auf $(readlink node_modules)."
+  echo "        Ein Install wuerde in einen FREMDEN Baum schreiben und ihn fuer"
+  echo "        alle anderen unbrauchbar machen (1567). Reparatur in $(pwd):"
+  echo "            rm node_modules && pnpm install --frozen-lockfile"
+  exit 1
+fi
+# Nur der Wert dieses einen Schluessels — der Nachbar `virtualStoreDirMaxLength`
+# darf nicht mitgelesen werden, sonst gaelte "120" als Speicherpfad und jeder
+# Baum als entfuehrt. Darum steht der Doppelpunkt unmittelbar hinter dem Namen.
+# Das `|| true` ist nicht Kosmetik: ohne node_modules (frischer Auszug) oder
+# ohne den Schluessel findet grep nichts, und `set -e` liesse das Gate GENAU
+# HIER sterben — vor dem Install, der den Ordner erst anlegt. Beim Bauen einmal
+# gemessen und rot gesehen (Fall 4 der Probe).
+nm_speicher="$( { grep -oE '"?virtualStoreDir"?[[:space:]]*:[[:space:]]*"?[^",]+' node_modules/.modules.yaml 2>/dev/null \
+                  | head -1 | sed -E 's/.*:[[:space:]]*"?//'; } || true)"
+if [ -n "$nm_speicher" ] && [ "$nm_speicher" != ".pnpm" ]; then
+  echo "node_modules ist ENTFUEHRT: sein Speicher liegt in $nm_speicher statt in .pnpm."
+  echo "  Ein fremder Ordner hat hier installiert; verschwindet er, zeigt jeder"
+  echo "  Top-Level-Link ins Leere (1567). Wird beiseite gelegt und neu gebaut."
+  nm_geparkt="node_modules.entfuehrt.$$"
+  mv node_modules "$nm_geparkt"
+  if pnpm install --frozen-lockfile; then
+    rm -rf "$nm_geparkt"
+    echo "node_modules neu gebaut — Speicher wieder lokal."
+  else
+    # Der alte Baum war kaputt, aber er koennte noch funktioniert haben (solange
+    # der fremde Ordner existiert). Ohne Neubau ist er das Bessere von zwei
+    # Schlechten — also zurueck, statt mit gar keinem dazustehen.
+    mv "$nm_geparkt" node_modules
+    echo "FEHLER: Neubau fehlgeschlagen — der alte (entfuehrte) Baum steht wieder."
+    exit 1
+  fi
+fi
 pnpm install --frozen-lockfile
 pnpm lint --quiet
 pnpm typecheck
@@ -607,19 +673,39 @@ echo "Phase 0 gruen."
 #
 # VORAUSSETZUNG, seit die Spiegel-Tests umgestellt sind (Deckblatt 1257): diese
 # Tests importieren ECHTE Module aus `src/` — sie brauchen darum `node_modules`.
-# Hier laeuft das Gate im Haupt-Checkout, wo es liegt; wer einen dieser Tests
-# dagegen in einem frischen ARBEITSORDNER von Hand faehrt, muss dort einmal
-# installieren:
-#     pnpm install --frozen-lockfile      # ~5 s, pnpm hart-verlinkt aus dem Speicher
+# Hier laeuft das Gate im Haupt-Checkout, wo es liegt. Ein ARBEITSORDNER bringt
+# seines seit 1567 selbst mit (AL installiert beim Anlegen, siehe
+# server/arbeitsordnerPakete.ts im AL-Repo) — von Hand installieren muss nur
+# noch, wer sich SELBST eine Buehne baut:
+#     pnpm install --frozen-lockfile      # 5,2 s frisch, 3,2 s wenn alles liegt
 #
 # NICHT `ln -sfn /root/Aregoland/node_modules node_modules`. Der Link
 # funktioniert zunaechst, aber Phase 0 dieses Skripts beginnt mit
-# `pnpm install --frozen-lockfile` (s.u.) — und pnpm folgt dem Link und schreibt
+# `pnpm install --frozen-lockfile` (s.o.) — und pnpm folgt dem Link und schreibt
 # die Pakete des GETEILTEN Checkouts neu, in dem der Bau-Server unter dem
 # Build-Lock arbeitet. Gemessen an Deckblatt 1253: im Protokoll stand
-# `Recreating /root/Aregoland/node_modules`. Der echte Install kostet fast
-# nichts und hat diese Nebenwirkung nicht. (`node_modules` ist gitignored,
-# wandert also so oder so nicht in den Commit.)
+# `Recreating /root/Aregoland/node_modules`. Am 02.09.2026 ist es trotzdem
+# wieder passiert (1567) — ein Verbot im Kommentar ist kein Schutz (S12).
+# Deshalb steht der Satz jetzt nicht mehr allein da: die Wache in Phase 0 bricht
+# ab, bevor durch einen Symlink hindurch installiert wird. (`node_modules` ist
+# gitignored, wandert also so oder so nicht in den Commit.)
+#
+# WO DIE BUEHNE LIEGEN SOLL — und warum `/tmp` die schlechtere Wahl ist
+# (gemessen 02.09.2026 auf der AL-Maschine, ganzer Aregoland-Baum):
+#   * Unter `/root`, also auf demselben Dateisystem wie der pnpm-Speicher
+#     (/root/.local/share/pnpm/store/v10): pnpm verlinkt hart. Der Speicher
+#     allein 440 MB, mit einer Buehne 460 MB, mit zweien 481 MB — jede Buehne
+#     kostet also rund 20 MB.
+#   * Unter `/tmp`: das ist tmpfs, also RAM, und ein anderes Dateisystem als der
+#     Speicher. Ueber die Grenze gibt es keine Hardlinks, also legt pnpm dort
+#     einen ZWEITEN Speicher an (`/tmp/.pnpm-store`, 422 MB) und verlinkt aus
+#     dem. Jede weitere Buehne kostet dann auch nur ~4 MB — der Preis ist nicht
+#     die Buehne, sondern die einmalige RAM-Kopie eines Speichers, der auf der
+#     Platte schon liegt.
+#   * Tempo ist KEIN Unterschied: 5,0 s hier wie dort.
+# Kurz: eine Buehne neben dem Speicher kostet 20 MB Platte, dieselbe Buehne in
+# `/tmp` kostet 422 MB RAM. Der Symlink spart gegenueber der ersten Variante
+# nichts, was den Ausfall aller Plaetze wert waere.
 #
 # ZWEI VERSCHIEDENE Abbrueche, beide `ERR_MODULE_NOT_FOUND` — der Specifier in
 # der Meldung sagt, welcher:
