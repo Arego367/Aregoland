@@ -300,22 +300,28 @@ ok(
 clearProvenKinship();
 
 // ── 1d. Derselbe Bootstrap über Hebel 693 (1477x) ───────────────────────────
-// 1c misst den Weg über die KONTAKT-LISTE, und der ist zu. Der Tester hat einen
-// zweiten gefunden, und über den ging der Angriff wieder: `isSenderAccountProven`
-// fragt den Personen-Index, nur im engeren Modus — und darin steckt weiter der
-// Konto-Schlüssel-Hebel 693. Der ist entgegen seiner eigenen Beschreibung sehr
-// wohl behauptbar: die Unterschrift unter einer geteilten Geräte-Liste deckt
-// deren INHALT (`canonicalRoster`), nicht ihren ABSENDER. Mallory reicht Annas
-// ECHTE, unveränderte Liste über IHRE Leitung weiter, bekommt Annas
-// Konto-Schlüssel an sich gebunden — und ist danach im Index Anna.
+// 1c misst den Weg über die KONTAKT-LISTE. 1d fährt den zweiten, den der Tester
+// gefunden hat: Mallory reicht Annas ECHTE, unveränderte Geräte-Liste über IHRE
+// eigene Leitung weiter. Über die echten Wege gefahren
+// (`buildMyDeviceRosterMessage` → `handleIncomingDeviceRoster`), nicht über
+// einen von Hand gesetzten Speicher-Eintrag.
 //
-// DAS IST DIE LEHRE DIESES ABSCHNITTS: der Trennstrich läuft nicht zwischen
-// `…AccountBound` und `…AccountProven`, sondern zwischen INDEX (in jedem Modus)
-// und BELEG AN DER LEITUNG. Eine Zeile, die von geräte-exakt AUFGEMACHT wird,
-// darf darum nur auf `isSenderProvenByActorProof` stehen.
+// WAS DER ANGRIFF HEUTE AUSRICHTET, steht unten am Block direkt vor den
+// Prüfungen — NUR dort, und das ist Absicht. Bis 1500 stand es zusätzlich hier
+// oben, und genau das ist schiefgegangen: 1500 hat die Prüfzeilen umgedreht
+// (sie waren rot und mussten angefasst werden), diesen Erklär-Text drei Zeilen
+// darüber aber nicht. Er behauptete danach das Gegenteil dessen, was zwei
+// Zeilen weiter gemessen wurde. Ein Wächter schützt die Prüfzeile, nicht die
+// Prosa daneben — deshalb wird die Geschichte hier nur noch EINMAL erzählt, und
+// zwar dort, wo sie mit den Zeilen zusammen kippt. Gefunden vom Tester, 1477bf.
 //
-// Gemessen über die ECHTEN Wege (`buildMyDeviceRosterMessage` →
-// `handleIncomingDeviceRoster`), nicht über einen von Hand gesetzten Eintrag.
+// DIE LEHRE DES ABSCHNITTS bleibt davon unberührt, weil sie nicht davon
+// abhängt, ob ein einzelner Hebel gerade offen ist: der Trennstrich läuft nicht
+// zwischen `…AccountBound` und `…AccountProven`, sondern zwischen INDEX (in
+// jedem Modus) und BELEG AN DER LEITUNG. Der Index VEREINIGT — das ist seine
+// Aufgabe —, nur der Beleg bindet an den Kanal (S17). Eine Zeile, die von
+// geräte-exakt AUFGEMACHT wird, darf darum nur auf
+// `isSenderProvenByActorProof` stehen.
 console.log("\n── 1d. Hebel 693: weitergereichte echte Liste (1477x) ───────");
 
 // Annas echte geteilte Liste, mit ihrer echten Konto-Unterschrift.
