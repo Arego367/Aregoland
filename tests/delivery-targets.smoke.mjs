@@ -39,6 +39,12 @@
 //     nicht dasselbe wie „der Text geht nur dorthin", und eine Sende-Stelle,
 //     die ihre Ziele anderswo herholt, saehe dort genauso gruen aus.
 //
+//  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
+//     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
+//     hielt nicht. Nicht jede Nutzlast ist eine Nachricht: hier geht ein Datum
+//     ueber einen DRITTEN hinaus, naemlich der Name, den ich privat fuer dessen
+//     Geraet vergeben habe.
+//
 // DIE GEGENRICHTUNG STEHT IN JEDER VERFASSUNG DANEBEN (**A9**): das EHRLICHE
 // Zweitgeraet des Verwalters muss weiter im Ziel stehen. Ein Riegel, der den
 // Fremden aussperrt und den ehrlichen Verwalter mitnimmt, ist keine Reparatur.
@@ -56,6 +62,7 @@
 //   eine neue Tuer in einer nicht gelisteten Datei       4 von  4 rot ( 1 Pruefung)
 //   ein Listen-Eintrag mit falscher Anzahl               4 von  4 rot ( 1 Pruefung)
 //   `message-fanout` lenkt auf den WEITEN Satz um        4 von  4 rot ( 2 Pruefungen)
+//   `peerProfilesFor` zurueck auf die ROHE Liste       4 von  4 rot ( 2 Pruefungen)
 //
 // DER LETZTE IST DER GRUND FUER ABSCHNITT 8 UND FUER DIE DRITTE TUER. Er blieb
 // bis 1561p VOLLSTAENDIG GRUEN: `resolveAllKnownRooms` reicht den weiten Satz
@@ -114,6 +121,9 @@ const { buildDeliveryIndex, deliveryFanOut } = await import("../src/app/lib/deli
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
+const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts");
+const { getContactDevices, getAttestedContactDevices } =
+  await import("../src/app/lib/contact-device-rosters.ts");
 const { registerTaskContactRebuilders } = await import("../src/app/lib/task-invitations.ts");
 const { getContactRebuilder } = await import("../src/app/lib/contact-delivery.ts");
 
@@ -504,11 +514,9 @@ const ERLAUBT = [
   { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "anzeige",
     warum: "rostersComplete zaehlt nur, OB jeder Verwalter eine Liste geliefert hat — der Inhalt entscheidet nichts" },
   { datei: "src/app/lib/guardian-relay-crypto.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
-    warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, und sie liegt auf dem Kinderschutz-Meldeweg (R1)" },
-  { datei: "src/app/lib/device-roster-share.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
-    warum: "peerProfilesFor: welche Geraete-Namen ich einem Peer mitschicke — NICHT gemessen" },
+    warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, liegt auf dem Kinderschutz-Meldeweg (R1); die Frage laeuft als eigenes Deckblatt 1583, wo 'nichts zu bauen' ein erlaubtes Ergebnis ist" },
   { datei: "src/app/hooks/use-inbox-listener.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
-    warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen" },
+    warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583" },
   { datei: "src/app/lib/native-call-gate.ts", tuer: "weiter Satz (resolveAllKnownRooms)", n: 1, art: "eingang",
     warum: "Eingangs-Filter der nativen Huelle: welche Raeume DIESES Geraet anklingeln duerfen — einwaerts, hier waere Enge Verlust statt Gewinn" },
   { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
@@ -641,6 +649,80 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
   ok(!geschickt.some((x) => x.roomId === malloryRaum), "der Text wird Mallorys Raum NICHT uebergeben");
   ok(geschickt.some((x) => x.roomId === pcRaum), "das EHRLICHE Zweitgeraet des Verwalters bekommt ihn weiter");
   ok(res.delivered === true, "und der Versand gilt als zugestellt (P16: kein falsches Nein)");
+}
+
+// ── 9. Die privaten Geraete-Namen (peerProfilesFor) ────────────────────────
+// Dieselbe Bauform, und diesmal stand die Zusage schon ueber der Funktion:
+// „Damit erfaehrt kein Kontakt, welche Namen ich fuer die Geraete eines anderen
+// vergeben habe." Sie hielt nicht — „seine geteilte Liste" war die ROHE, also
+// die behauptete. Gemessen (1561t): ein Kontakt schreibt die Kennung eines
+// Dritten in seine eigene Liste und bekommt meinen privaten Namen dafuer
+// mitgeschickt. Eine Zusage im Quelltext, die nicht haelt, ist schlimmer als
+// keine — sie beantwortet dem naechsten Leser genau die Frage, die er sich
+// sonst gestellt haette.
+//
+// Der Empfaenger ist hier NICHT die Deckung: seine drei Riegel
+// (`applyIncomingPeerProfiles` — nur Verwalter, nur signiert, nur eigene
+// Geraete) entscheiden, was er UEBERNIMMT. Was er SIEHT, entscheidet allein
+// diese Zeile. **S13** fragt nach dem Hinausgehen, nicht nach dem Anwenden.
+console.log("\n── 9. Private Geraete-Namen (peerProfilesFor) ──");
+{
+  clearFamilyVerbuende();
+  clearProvenKinship();
+  store.clear();
+  // Ich bin der Unbeteiligte — mit eigener Konto-Liste, sonst baut die
+  // Roster-Nachricht gar nicht erst.
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: nobody.deviceId, publicKeyJwk: nobody.publicKeyJwk, privateKeyJwk: nobody.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", isMainDevice: true,
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: bystander.acct.publicKeyJwk, privateKeyJwk: bystander.acct.privateKeyJwk,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key_cert", bystander.certs[nobody.deviceId]);
+  store.set("aregoland_account_devices", JSON.stringify({
+    [nobody.deviceId]: { deviceId: nobody.deviceId, publicKeyJwk: nobody.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: bystander.certs[nobody.deviceId] },
+  }));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: gHandy.deviceId, displayName: "D", addedAt: "2026-01-01T00:00:00.000Z" },
+    { deviceId: mallory.deviceId, displayName: "M", addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg),
+     "Vorbedingung: die echte, beglaubigte Liste des Dritten liegt vor");
+  setPeerDeviceName(gPc.deviceId, "PC in der Kanzlei");
+
+  // GEGENPROBE, ohne die der Rest nichts misst: geht der Name ueberhaupt je
+  // hinaus? Ein Abschnitt, der nur „nicht geleckt" sagt, saehe genauso aus,
+  // wenn der Steckbrief-Teil gar nicht mehr gebaut wuerde.
+  const anBesitzer = await buildMyDeviceRosterMessage(gHandy.deviceId);
+  ok((anBesitzer?.peerProfiles ?? []).some((r) => r.deviceId === gPc.deviceId),
+     "Gegenprobe: dem BESITZER selbst schicke ich den Namen weiter");
+
+  // Der Angriff: das fremde Geraet in die eigene Liste, sogar mit dessen
+  // ECHTEM Zertifikat — der haerteste Weg (1561e: beglaubigt bleibt er 1).
+  const forged = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    { deviceId: gPc.deviceId, publicKeyJwk: gPc.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: guardian.certs[gPc.deviceId] },
+  ]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, forged),
+     "die Liste mit dem fremden Geraet wird angenommen (P16)");
+  ok(getContactDevices(mallory.deviceId).some((d) => d.deviceId === gPc.deviceId),
+     "Vorbedingung: das fremde Geraet liegt in der ROHEN Liste des Angreifers");
+  ok(!getAttestedContactDevices(mallory.deviceId).some((d) => d.deviceId === gPc.deviceId),
+     "Vorbedingung: und es ist dort NICHT beglaubigt");
+
+  const anAngreifer = await buildMyDeviceRosterMessage(mallory.deviceId);
+  ok(!(anAngreifer?.peerProfiles ?? []).some((r) => r.deviceId === gPc.deviceId),
+     "der Angreifer bekommt meinen Namen fuer das FREMDE Geraet nicht");
+
+  // Und der Anker faellt auch hier nicht weg (P16): sein eigenes, von mir
+  // adressiertes Geraet ist keine Behauptung.
+  setPeerDeviceName(mallory.deviceId, "Mallorys Handy");
+  const nochmal = await buildMyDeviceRosterMessage(mallory.deviceId);
+  ok((nochmal?.peerProfiles ?? []).some((r) => r.deviceId === mallory.deviceId),
+     "den Namen fuer SEIN adressiertes Geraet bekommt er weiter (P16)");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

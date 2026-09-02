@@ -42,7 +42,7 @@
 import { loadIdentity, getSigningKey, requiresTouchToSign, getVerwalter } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster, getShareUpdatedAt, applyPeerDeviceName, type AccountDevice } from "@/app/lib/account-devices";
-import { saveContactRoster, getContactDevices } from "@/app/lib/contact-device-rosters";
+import { saveContactRoster, getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
@@ -206,10 +206,30 @@ interface PeerProfileRow { deviceId: string; name: string; profileAt: string; }
  * Nur Namen für seine eigenen Geräte — also für sein bekanntes Gerät selbst oder
  * für eines aus seiner geteilten Liste. Damit erfährt kein Kontakt, welche Namen
  * ich für die Geräte eines anderen vergeben habe.
+ *
+ * DIESE ZUSAGE HIELT NICHT, und sie stand hier schon, bevor sie hielt (gemessen
+ * 1561t). „Seine geteilte Liste" war die ROHE, also die BEHAUPTETE: ein Kontakt
+ * schreibt die Kennung eines Dritten in seine eigene Liste — ohne jedes
+ * Zertifikat, der beglaubigte Teil blieb dabei leer — und bekam den Namen
+ * mitgeschickt, den ich privat für das Gerät dieses Dritten vergeben habe. Das
+ * ist dieselbe Bauform wie der Rest von 1561 und dieselbe Regel: **S13**, hinaus
+ * geht nichts über einen Nutzer, egal wer fragt. Aufgefächert wird seither nur
+ * der BELEGTE Teil ({@link getAttestedContactDevices}).
+ *
+ * Der Anker bleibt drin (**P16**): `peerId` ist das Gerät, an das ich gerade
+ * sende — keine Behauptung, sondern die Adresse selbst. Enger wird allein der
+ * Kreis der Geschwister-Geräte, die niemand belegt hat.
+ *
+ * Was das kostet, und warum es klein ist: Teilt die Gegenseite eine Liste ohne
+ * Beglaubigung, bekommt sie meinen Namen nur noch für ihr bekanntes Gerät, nicht
+ * für die übrigen. Wirkung hat der Abschnitt beim Empfänger ohnehin nur in der
+ * VERWALTER-Beziehung ({@link applyIncomingPeerProfiles}, Riegel 1) — es fällt
+ * also nichts aus, was ein normaler Kontakt je gesehen hätte, und es heilt,
+ * sobald eine beglaubigte Liste ankommt.
  */
 function peerProfilesFor(peerId: string): PeerProfileRow[] {
   if (!peerId) return [];
-  const theirs = new Set<string>([peerId, ...getContactDevices(peerId).map((d) => d.deviceId)]);
+  const theirs = new Set<string>([peerId, ...getAttestedContactDevices(peerId).map((d) => d.deviceId)]);
   return getAllPeerDeviceNames()
     .filter((e) => theirs.has(e.deviceId))
     .map((e) => ({ deviceId: e.deviceId, name: e.name, profileAt: e.profileAt }));

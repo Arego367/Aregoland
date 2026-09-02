@@ -4190,6 +4190,12 @@ SMOKE_TESTS=(
   #        dieser Mutant lenkte jede 1:1-Nachricht und jede Datei zurueck auf
   #        den behauptbaren Satz (im Sende-Lauf ging der Text nachweislich an
   #        den Angreifer) und der Eintrag blieb VOLLSTAENDIG GRUEN.
+  #        Mit 1561t dazu: `peerProfilesFor` zurueck auf die rohe Liste 4/4 rot
+  #        (2 Pruefungen). Nicht jede Nutzlast ist eine Nachricht — dort ging
+  #        der Name hinaus, den ich privat fuer das Geraet eines DRITTEN
+  #        vergeben habe, an einen Kontakt, der dessen Kennung ohne jedes
+  #        Zertifikat in seine eigene Liste geschrieben hatte. Die Zusage stand
+  #        als Kommentar ueber der Funktion, bevor sie hielt.
   tests/delivery-targets.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
