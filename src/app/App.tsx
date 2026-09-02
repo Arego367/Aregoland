@@ -3335,9 +3335,39 @@ export default function App() {
    */
   const connectingCall = acceptedCall ?? (incomingCall?.connecting ? incomingCall : null);
 
+  /**
+   * 1562: Deckt gerade eine Vollbild-Sperre den Schirm? Nur dafür da, den
+   * Beglaubigungs-Hinweis stumm zu stellen — siehe seinen Render weiter unten.
+   *
+   * WARUM NICHT `isAppLockedNow()`, obwohl es das gibt: es spiegelt allein
+   * `appLocked` (eine Zeile weiter oben, in einem `useEffect`). Der Tester hat
+   * gemessen (1562ak), dass der Hinweis beim **Sicherheits-Gate** damit weiter
+   * im Vorlese-Baum steht, samt „dein Kind" — der Riegel deckte eine von vier
+   * Sperren. Ihn zu weiten wäre der falsche Griff: `isAppLockedNow` hängt an
+   * gebundenen Downloads (`space-download-open`, die Bild-Ansichten), die beim
+   * Offline-Gate NICHT freigegeben werden sollen.
+   *
+   * Hier steht darum die volle Menge, und zwar aus den Zuständen, die die
+   * Overlays SELBST gaten (unmittelbar darüber im Render). Das nimmt zugleich
+   * die zweite Hälfte des Befunds mit: gelesen wird beim Zeichnen, nicht in
+   * einem Effekt — der Hinweis kann also gar nicht erst kurz im Baum stehen,
+   * bevor der Riegel greift, und er kommt nach dem Entsperren von selbst
+   * zurück, ohne auf ein Listen-Ereignis zu warten (**P14**).
+   *
+   * WER HIER EINE SPERRE DAZUNIMMT, nimmt sie in diese Zeile mit.
+   */
+  const lockOverlayCoversScreen =
+    deviceLocked || appLocked || accountLocked || (securityGate.gated && !!securityGate.reason);
+
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
+    {/* ⚠️ Wer hier eine VOLLBILD-Sperre dazunimmt oder eine wegnimmt, zieht
+        `lockOverlayCoversScreen` (oben) mit. Daran haengt, ob der
+        Beglaubigungs-Hinweis stumm gestellt wird — er verraet eine BEZIEHUNG
+        und darf hinter einer Sperre nicht im Vorlese-Baum stehen (S16, 1562).
+        Vier Sperren sind es heute: diese, die PIN-Sperre, das Sicherheits-Gate
+        und die Selbst-Sperre des Kontos. */}
     {/* 1029: Geräte-Sperre ganz oben (z-[90] > PIN-Sperre z-[80] > Gate z-[75]).
         Sie legt die App still, also darf keine andere Sperre und keine
         Oberfläche davor stehen. Aufgesperrt wird über den lokal verglichenen
@@ -3422,8 +3452,22 @@ export default function App() {
           Verwalters nicht, und bei einem gesperrten Kind (FSK 6) wird daraus
           `dropped`: es sieht nichts, und der Verwalter erfaehrt nichts. Stand
           bis 1562 nur in der Familien-Sicht; wer die nie oeffnet, erfuhr es
-          nie. Traegt den Weg zurueck (ein Tipp) und geht von selbst weg. */}
-      <GuardianCertBanner />
+          nie. Traegt den Weg zurueck (ein Tipp) und geht von selbst weg.
+
+          NICHT HINTER EINER SPERRE (S16). Anders als seine beiden Nachbarn sagt
+          er etwas ueber eine BEZIEHUNG — „damit dein Kind …" verraet, dass
+          dieser Mensch ein Kind hat, der Kontakt-Wortlaut, dass er Kontakte
+          hat. Optisch deckt jede Sperre voll, im VORLESE-Baum stand er
+          trotzdem, und als `aria-live` wurde er dort sogar angesagt: kommt ein
+          Zweitgeraet dazu, waehrend das Geraet in der Tasche liegt, erfaehrt
+          das jeder, der es in der Hand haelt (gemessen, 1562ae).
+
+          FAELLT WEG, sobald 1605 gebaut ist (Sperrschirme setzen den Rest auf
+          `inert`) UND dort gemessen ist, dass `inert` die Ansage eines
+          Live-Bereichs wirklich unterdrueckt — das ist Verhalten der Umgebung
+          und keine Zusage, die wir geben koennen. 1605b fragt danach und meldet
+          es hierher zurueck. Bis dahin bleibt diese Zeile stehen. */}
+      {!lockOverlayCoversScreen && <GuardianCertBanner />}
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (

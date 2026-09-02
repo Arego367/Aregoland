@@ -225,9 +225,22 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   //    zieht den eigenen Listen-Eintrag im selben Zug nach.
   //  * 726 trägt ebenfalls, ist aber die einzige nicht-kryptografische
   //    Eingabe, die der Beweis-Modus noch annimmt, und server-abhängig. Es
-  //    bleibt, wie es ist; darauf GEBAUT wird nichts (**S9**, **S11**). Ob es
-  //    im entscheidenden Moment überhaupt da ist, ist bis heute ungemessen
-  //    (eigener Schritt in 1562).
+  //    bleibt, wie es ist; darauf GEBAUT wird nichts (**S9**, **S11**).
+  //    SEIN FENSTER IST LEER — gemessen (1562ab), nicht mehr vermutet: Der
+  //    Eintrag in die Zustelltabelle und das `auth_ok` liegen in EINEM
+  //    synchronen Block ohne `await`, und beide hängen an derselben Bedingung
+  //    (`authOwner`). Es gibt damit keinen Zustand „zustellbar, aber 726 noch
+  //    nicht gesagt": wer kein 726 hat, bekommt auch kein Paket. 20 frische
+  //    Anmeldungen im Rennen gegen eine gleichzeitige Zustellung, 0 Frames vor
+  //    dem `auth_ok` — und das Instrument war vorher an einem echten
+  //    `sym_pairing` nachgewiesen, die Null ist also eine Messung.
+  //    GRENZE: gemessen ist der SERVER-Zustellweg. Dass der P2P-Weg dasselbe
+  //    Bild ergibt, ist abgeleitet (ein Datenkanal braucht die Signalisierung
+  //    über denselben Draht, und 726 ist nur nach einem Neuladen leer — das
+  //    reißt jeden Datenkanal mit ab). Gelesen, nicht gefahren.
+  //    Was 726 wirklich fehlen lässt, ist NICHT zeitlich: eine unbewiesene
+  //    Anmeldung (dann kommt auch nichts an), ein Konto mit nur einem Gerät,
+  //    und ein abgespaltenes Zweitgerät (Absicht).
   //  * Der Gruppen-Beleg (`group-actor-proof.ts`, 1477) trägt das ehrliche
   //    Zweitgerät allein — gemessen beim gesperrten Kind, ohne beglaubigte
   //    Liste und ohne 726 (1501k). Er hängt aber an einer gemeinsamen Gruppe:

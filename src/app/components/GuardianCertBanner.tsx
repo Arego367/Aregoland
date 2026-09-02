@@ -60,6 +60,15 @@
  * neu — vorher verschwand dieser Hinweis nach dem Tipp, während die Liste
  * weiter ohne Beweis hinausging (gemessen, 1562d).
  *
+ * HINTER EINER SPERRE DARF ER NICHT STEHEN (**S16**) — und dieser Riegel sitzt
+ * NICHT hier, sondern an der Render-Stelle in `App.tsx`
+ * (`lockOverlayCoversScreen`). Dort, weil nur dort alle vier Vollbild-Sperren
+ * als Zustand vorliegen; ein Riegel in dieser Datei müsste sie sich aus einem
+ * gespiegelten Wert holen, und genau der deckte gemessen nur eine von vieren
+ * (1562ak). Wer diese Komponente an einer ZWEITEN Stelle rendert, bringt die
+ * Bedingung mit — sonst steht sie dort wieder im Vorlese-Baum, obwohl der
+ * Schirm gesperrt ist.
+ *
  * EAA: `role="status"`/`aria-live="polite"` (ein stehender Zustand, keine
  * Meldung über etwas gerade Geschehenes), Icons dekorativ, Knopf per
  * Enter/Space, Touch-Ziel ≥ 44 px über `Button`. Gebaut nur aus kanonischen
