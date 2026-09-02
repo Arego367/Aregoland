@@ -67,19 +67,47 @@ globalThis.fetch = async (url) => {
 };
 
 // Die Antworten des Empfaengers reisen libsignal-verschluesselt und sind hier
-// nicht lesbar — ZAEHLBAR sind sie aber: jeder Sendeversuch meldet sich, wenn er
-// scheitert. Das genuegt fuer die einzige Frage, die am fruehen no_cloud-Riegel
-// haengt: hat der Empfaenger EINMAL geantwortet (Absage) oder ZWEIMAL (Zusage,
-// dann Fehlschlag nach der ganzen Uebertragung)?
-let ausgehend = 0;
+// nicht lesbar — HOERBAR sind sie aber: jeder Sendeversuch meldet sich, wenn er
+// scheitert. Daraus wird kein Urteil gezogen, sondern nur eine Schranke: „die
+// Antwort ist raus" — damit der Test auf das Eintreffen warten kann statt auf
+// eine Frist. WAS geantwortet wurde, steht hier nicht drin und wird an anderen
+// Groessen gemessen (siehe Abschnitt 3a2).
+//
+// Gezaehlt wird PRO ZIEL, und das ist nicht kosmetisch (1539): in derselben
+// Datei laufen auch die Sendungen der Absender-Seite (Ziel `devPatient`), und
+// die gehen fire-and-forget raus — ihre Fehlmeldung faellt an, wann die
+// Maschine dazu kommt. Ein Zaehler ueber ALLE Ziele nahm sie mit, sobald sie
+// verspaetet ankam: aus 1 wurden 2 oder 3, ohne dass der Empfaenger je zweimal
+// geantwortet haette. Gemessen (1539a): die Nachzuegler trugen ausnahmslos
+// `ziel=devPatient`, der Empfaenger-Zaehler `devHouse` stand in denselben
+// Laeufen korrekt auf 1.
+const antwortenJeZiel = new Map();
 {
   const warn = console.warn, err = console.error;
   const zaehle = (weiter) => (...args) => {
-    if (String(args[0]).includes('[space-sync]')) { ausgehend++; return; }
+    // `space-sync-crypto.ts` meldet („[space-sync] … fehlgeschlagen fuer", ziel, fehler).
+    if (String(args[0]).includes('[space-sync]')) {
+      const ziel = String(args[1]);
+      antwortenJeZiel.set(ziel, (antwortenJeZiel.get(ziel) ?? 0) + 1);
+      return;
+    }
     weiter(...args);
   };
   console.warn = zaehle(warn);
   console.error = zaehle(err);
+}
+const antwortenAn = (ziel) => antwortenJeZiel.get(ziel) ?? 0;
+
+/** Wartet, bis das Ziel `mindestens` Antworten gemeldet hat — auf den ZUSTAND,
+ *  nicht auf die Uhr. Die Frist ist eine Notbremse gegen ein Haengen, keine
+ *  Wartezeit-Annahme: laeuft sie ab, steht der Zaehler zu niedrig und die
+ *  Pruefung danach wird rot. Sie kann also keinen Fehler zudecken. */
+async function warteAufAntworten(ziel, mindestens, grenzeMs = 20000) {
+  const bis = Date.now() + grenzeMs;
+  while (antwortenAn(ziel) < mindestens && Date.now() < bis) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return antwortenAn(ziel);
 }
 
 let failed = false;
@@ -231,18 +259,51 @@ async function angebotFuerMich(deliveryId, klartext) {
   store.set('aregoland_cloud_index_files', '[]');
   store.set('aregoland_cross_owner_received', '[]');
   const { offer, chunks } = await angebotFuerMich('d-ohne', 'GEHEIMER BEFUND');
-  ausgehend = 0;
   await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
-  await new Promise((r) => setTimeout(r, 150));
   for (const c of chunks) await applyIncomingCrossOwnerDelivery(c, HAUS_GERAET);
-  await new Promise((r) => setTimeout(r, 300));
   expect('ohne eigene Wolke wird nichts abgelegt', dateienImIndex().length, 0);
-  // Am Ergebnis allein ist der FRUEHE Riegel nicht messbar: faellt er weg, sagt
-  // der Empfaenger erst zu, nimmt die ganze Datei entgegen und meldet DANN den
-  // Fehlschlag — abgelegt wird auch dann nichts. Gemessen wird darum, wie oft er
-  // geantwortet hat: einmal (Absage) statt zweimal (Zusage + Fehlschlag).
+}
+
+{
+  // a2) Derselbe Fall, aber gemessen wird der FRUEHE Riegel — dass die Absage
+  //     schon auf das ANGEBOT faellt und die Datei erst gar nicht reist.
+  //
+  //     Am Ergebnis von (a) allein ist das nicht messbar: faellt der Riegel weg,
+  //     sagt der Empfaenger erst zu, nimmt die ganze Datei entgegen und meldet
+  //     DANN den Fehlschlag — abgelegt wird auch dann nichts.
+  //
+  //     Gemessen wurde das bis 1539 als ZAHL der Antworten (einmal statt
+  //     zweimal), abgelesen nach zwei festen Pausen. Das hing an der Uhr und
+  //     fiel im Gate um (2 von 3 Laeufen), und die Zahl war ausserdem nicht
+  //     zu retten: Antwort und Zaun sind in ihr nicht auseinanderzuhalten.
+  //
+  //     Stattdessen wird die GROESSE gewechselt, die die Maschinenlast nicht
+  //     bewegt: die Wolke geht NACH dem Angebot an — genau der Fall, den das
+  //     Modul selbst kennt („Wolke zwischenzeitlich weg", umgekehrt). Wurde das
+  //     Angebot rundheraus abgelehnt, gibt es keine laufende Sendung mehr, in
+  //     die die Stuecke fallen koennten: der Index bleibt leer, egal wie schnell
+  //     oder langsam die Maschine ist. Wurde es dagegen angenommen, setzt der
+  //     Empfaenger sie zusammen und legt sie ab — und der Index steht auf 1.
+  //     `applyIncomingCrossOwnerDelivery` wartet dabei auf `finalizeReceive`,
+  //     und die legt ab, bevor sie zurueckkehrt: der Wert ist fertig, wenn die
+  //     Zeile ihn liest.
+  eigeneWolke(false);
+  store.set('aregoland_cloud_index_files', '[]');
+  store.set('aregoland_cross_owner_received', '[]');
+  const { offer, chunks } = await angebotFuerMich('d-ohne-spaet', 'GEHEIMER BEFUND');
+
+  antwortenJeZiel.set(HAUS_GERAET, 0);
+  await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
+  // Auf das EINTREFFEN der Antwort warten, nicht auf eine Frist — dass sie schon
+  // auf das blosse Angebot faellt, vor jedem Stueck, ist die eine Haelfte.
+  expect('auf das blosse Angebot kommt schon eine Antwort',
+    await warteAufAntworten(HAUS_GERAET, 1) >= 1, true);
+
+  eigeneWolke(true);   // ab jetzt WUERDE eine Ablage gelingen
+  store.set('aregoland_cloud_index_files', '[]');
+  for (const c of chunks) await applyIncomingCrossOwnerDelivery(c, HAUS_GERAET);
   expect('… und die Absage kommt SOFORT, die Datei reist erst gar nicht',
-    ausgehend, 1);
+    dateienImIndex().length, 0);
 }
 
 {
@@ -251,12 +312,16 @@ async function angebotFuerMich(deliveryId, klartext) {
   store.set('aregoland_cloud_index_files', '[]');
   store.set('aregoland_cross_owner_received', '[]');
   const { offer, chunks } = await angebotFuerMich('d-mit', 'GEHEIMER BEFUND');
+  const vorherigeAntworten = antwortenAn(HAUS_GERAET);
   await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
   // Das letzte Stück zuerst — diese Reihenfolge steuert im Netz niemand.
   await applyIncomingCrossOwnerDelivery(chunks[1], HAUS_GERAET);
   expect('nach dem letzten Stueck allein ist noch nichts abgelegt', dateienImIndex().length, 0);
   await applyIncomingCrossOwnerDelivery(chunks[0], HAUS_GERAET);
-  await new Promise((r) => setTimeout(r, 50));
+  // Auf die Bestaetigung des Moduls warten statt auf eine Frist — sie geht erst
+  // raus, wenn die Datei abgelegt UND vermerkt ist (`markReceived` vor `ack`).
+  // Zusage aufs Angebot + Bestaetigung = zwei Meldungen an dieses Ziel.
+  await warteAufAntworten(HAUS_GERAET, vorherigeAntworten + 2);
 
   const dateien = dateienImIndex();
   expect('mit eigener Wolke landet genau eine Datei im Index', dateien.length, 1);
@@ -266,9 +331,13 @@ async function angebotFuerMich(deliveryId, klartext) {
   expect('… und dem Herkunfts-Haus-Namen im Klartext', dateien[0]?.sourceSpaceName, 'Praxis');
 
   // c) Idempotenz: dasselbe Angebot ein zweites Mal.
+  const vorWiederholung = antwortenAn(HAUS_GERAET);
   await applyIncomingCrossOwnerDelivery(offer, HAUS_GERAET);
   for (const c of chunks) await applyIncomingCrossOwnerDelivery(c, HAUS_GERAET);
-  await new Promise((r) => setTimeout(r, 50));
+  // Die erneute Bestaetigung ist der Zaun: sie geht auf DEMSELBEN serialisierten
+  // Weg raus. Wuerde die Wiederholung doch noch einmal ablegen, waere das vor
+  // ihr passiert — `applyIncomingCrossOwnerDelivery` wartet auf `finalizeReceive`.
+  await warteAufAntworten(HAUS_GERAET, vorWiederholung + 1);
   expect('dieselbe Zustellung ein zweites Mal legt NICHT doppelt ab',
     dateienImIndex().length, 1);
 }

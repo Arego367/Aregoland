@@ -104,6 +104,29 @@ getDeviceSync().sendEventTo = (target, event) => { gesendet.push({ target, paylo
 const letzte = () => gesendet[gesendet.length - 1]?.payload ?? null;
 const leeren = () => { gesendet.length = 0; };
 
+/** Wartet, bis der Sende-Puffer `mindestens` Eintraege hat — auf den ZUSTAND,
+ *  nicht auf die Uhr. Der Schreibweg des Moduls laeuft asynchron und wird
+ *  fire-and-forget angestossen (`void finishInboundUpload(...)`), es gibt also
+ *  nichts, worauf der Test von aussen warten koennte ausser dem Ergebnis selbst.
+ *
+ *  Bis 1539 stand hier eine feste Frist von 30 ms. Unter Last kam die Antwort
+ *  spaeter, die Zeile las `undefined` — nicht „falsch", sondern „noch nicht da"
+ *  — und der Deploy blieb stehen. Gemessen (1539d): mit denselben drei Fristen
+ *  auf 600 ms angehoben und sonst NICHTS geaendert, war derselbe Lauf bei
+ *  derselben Last 3 von 3 gruen statt 3 von 3 rot. Es war also die Wartezeit
+ *  und nicht der Code — und eine groessere Zahl waere derselbe Fehler.
+ *
+ *  Die Frist unten ist eine Notbremse gegen ein Haengen, keine Annahme ueber
+ *  die Geschwindigkeit: laeuft sie ab, ist der Puffer leer und die Pruefung
+ *  danach wird rot. Sie kann keinen Fehler zudecken. */
+async function warteAufAntwort(mindestens = 1, grenzeMs = 20000) {
+  const bis = Date.now() + grenzeMs;
+  while (gesendet.length < mindestens && Date.now() < bis) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return gesendet.length;
+}
+
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 let rid = 0;
 const neueId = () => `req-${++rid}`;
@@ -177,20 +200,28 @@ const angebot = (folderId, id = neueId()) => ({
   leeren();
   // Letztes Stück zuerst, dann eine Lücke lassen.
   applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 2, data: b64('CD'), last: true }, HANDY);
-  await new Promise((r) => setTimeout(r, 10));
   expect('nur das letzte Stück → keine Antwort (unvollständig)', gesendet.length, 0);
 
   applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 0, data: b64('AB'), last: false }, HANDY);
-  await new Promise((r) => setTimeout(r, 10));
   expect('Lücke bei seq 1 → immer noch keine Antwort', gesendet.length, 0);
 
   applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 1, data: b64('xy'), last: false }, HANDY);
-  await new Promise((r) => setTimeout(r, 30));
+  await warteAufAntwort(1);
   // Vollständig → das Modul schreibt. Ohne PC-Hülle wirft der Schreibweg, und
   // genau DAS zeigt, dass es bis dorthin gekommen ist (Reihenfolge egal).
   expect('vollständig → das Modul schreibt und antwortet', letzte()?.op, 'upload-result');
   expect('ohne PC-Hülle meldet es den Schreibfehler ehrlich', letzte()?.ok, false);
   expect('und nennt einen Grund', String(letzte()?.error ?? '').length > 0, true);
+  // Die beiden Zeilen weiter oben sind Aussagen ueber ein AUSBLEIBEN — darauf
+  // laesst sich nicht warten, und bis 1539 stand vor ihnen darum je eine feste
+  // Frist von 10 ms. Gebraucht wird sie nicht: `finishInboundUpload` prueft die
+  // Vollstaendigkeit VOR seinem ersten `await` und kehrt bei einer Luecke sofort
+  // zurueck — was es zu einem unvollstaendigen Stand zu sagen haette, haette es
+  // also schon gesagt, als die Zeile las. Diese Zeile hier ist der Riegel
+  // darunter: genau EIN Eintrag heisst, dass auch spaeter keiner nachgeschoben
+  // hat.
+  expect('… und zwar genau einmal — die unvollständigen Stände blieben stumm',
+    gesendet.length, 1);
 }
 
 // ── 5) Stückgröße passt in einen Mesh-Frame ─────────────────────────────────

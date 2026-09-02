@@ -198,6 +198,28 @@ pnpm typecheck
 # Ausnahme (`// feste-wartezeit-ok: <Grund>`) im Kopf der Datei.
 node tests/fixed-wait-guard.mjs
 
+# Dieselbe Krankheit auf der Node-Seite (Deckblatt 1539): eine feste Wartezeit
+# als letzte Schranke vor einer `expect`-Zeile in `tests/*.mjs`.
+#
+# Die Wache darueber sieht davon NICHTS — anderer Dateikreis (`*.spec.ts`),
+# andere Schreibweise (`page.waitForTimeout`), andere Regel (Konto-Daten).
+# Genau deshalb ist die Bauform hier vier Mal unbemerkt gewachsen und vier Mal
+# einzeln als Deploy-Stopper aufgefallen (1502, 1539, 1539d, 1558), bevor
+# jemand den gemeinsamen Nenner sah. Zwei davon in diesem Netz gemessen, gleiche
+# Last, 8 Laeufe parallel: `desktop-cloud-relay` 8 von 8 rot,
+# `space-cloud-cross-owner` 2 von 8 rot — nach dem Umbau je 0 von 16.
+#
+# Ein solcher Eintrag ist teurer als er aussieht: faellt er in Phase 1 um,
+# bricht die Phase ab, der Rest des Gates laeuft gar nicht mehr, und der Deploy
+# steht fuer ALLE — nicht nur fuer den, der ihn ausgeloest hat.
+#
+# Warum hier in Phase 0: reine Textpruefung wie die Wache darueber, kein Server,
+# kein Browser, Bruchteil einer Sekunde. In Phase 1 haette sie erst nach dem
+# ganzen Smoke-Block angeschlagen — fuer eine Meldung, die schon vorher feststeht.
+#
+# Begruendung, Grenzen und die benannte Ausnahme stehen im Kopf der Datei.
+node tests/smoke-fixed-wait-guard.mjs
+
 # Selbsttest des Deploy-Waechters (Aufgabe 1161). Gleiche Klasse wie die Wache
 # darueber: reine Rechen-Pruefung mit erfundenen Commit-Listen, kein Netz, kein
 # Server, kein Browser, Bruchteil einer Sekunde — darum hier und nicht spaeter.

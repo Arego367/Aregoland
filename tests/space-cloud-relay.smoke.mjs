@@ -61,6 +61,15 @@ globalThis.fetch = async (url, init) => {
 const speicherZugriffe = () => netz.filter((u) => u.includes('bruecke-speicher')).length;
 const netzLeeren = () => { netz.length = 0; };
 
+// 1539: Vor sechs der Pruefungen unten stand je eine feste Wartezeit (20–30 ms).
+// Gebraucht wurde keine davon: `applyIncomingSpaceCloudRelay` ist durchgehend
+// gewartet und ruft den Speicherweg mit `await bridgeDoUpload(...)` — der Zaehler
+// ist fertig, wenn der Aufruf zurueckkehrt. Gemessen unter Last (16 Kerne,
+// load 64, 10 Laeufe parallel) waren sie auch mit Wartezeit 0 von 10 rot; die
+// Bauform war hier also da, der Schaden noch nicht. Weg sind sie trotzdem: in
+// zwei Nachbardateien hat genau diese Bauform den Deploy angehalten, und ein
+// Wecker, der nur zufaellig nicht klingelt, bleibt ein Wecker.
+
 let failed = false;
 const expect = (label, actual, expected) => {
   const a = JSON.stringify(actual);
@@ -136,7 +145,6 @@ async function versuch({ von, folderId, storageKey }) {
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 0, data: b64('DATA'), last: true,
   }, von);
-  await new Promise((r) => setTimeout(r, 30));
   return { requestId, speicher: speicherZugriffe() };
 }
 
@@ -187,7 +195,6 @@ expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 0, data: b64('BOESE'), last: true,
   }, FREMD);
-  await new Promise((r) => setTimeout(r, 30));
   expect('Stück von einem fremden Gerät erreicht den Speicher nicht', speicherZugriffe(), 0);
 
   // Dasselbe Stück vom zugesagten Gerät läuft durch.
@@ -195,7 +202,6 @@ expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 0, data: b64('DATA'), last: true,
   }, MITGLIED);
-  await new Promise((r) => setTimeout(r, 30));
   expect('vom zugesagten Gerät läuft es durch', speicherZugriffe() > 0, true);
 }
 
@@ -216,13 +222,11 @@ expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 1, data: b64('CD'), last: true,
   }, MITGLIED);
-  await new Promise((r) => setTimeout(r, 20));
   expect('letztes Stück allein → noch nichts zum Speicher', speicherZugriffe(), 0);
   await applyIncomingSpaceCloudRelay({
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 0, data: b64('AB'), last: false,
   }, MITGLIED);
-  await new Promise((r) => setTimeout(r, 30));
   expect('nachgereichtes erstes Stück vollendet den Transfer', speicherZugriffe() > 0, true);
 }
 
@@ -238,7 +242,6 @@ expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
     kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
     seq: 1, data: b64('CD'), last: true,
   }, MITGLIED);
-  await new Promise((r) => setTimeout(r, 30));
   expect('Lücke bei seq 0 → nichts geht zum Speicher', speicherZugriffe(), 0);
 }
 
