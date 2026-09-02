@@ -13,7 +13,7 @@
 // bestätigt. Geräte, die nie selbst gesprochen haben, werden weiter über die einzelne
 // Behauptung zusammengeführt (538o bleibt).
 //
-// buildPersonIndex() liest ausschließlich aus localStorage (Schlüssel
+// buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" }) liest ausschließlich aus localStorage (Schlüssel
 // "aregoland_contact_device_rosters", Format { [knownDeviceId]: { devices, updatedAt } }).
 // Der Test seedet die Roster direkt.
 //
@@ -74,7 +74,7 @@ console.log("\n── Angriff: einseitig kopiertes Fremd-Gerät ──");
     ATK:  [dev("ATK", true), dev("VDEV")],   // Angreifer beansprucht VDEV
     VDEV: [dev("VDEV", true)],               // Opfer-Gerät listet ATK NICHT
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("ATK") !== idx.personIdOf("VDEV"),
     "kopiertes Fremd-Gerät wird NICHT mit der fremden Person zusammengeführt");
   ok(!idx.devicesOf("VDEV").some((d) => d.deviceId === "ATK"),
@@ -90,7 +90,7 @@ console.log("\n── Legitim: nur ein Gerät teilt seine Liste (538o) ──");
   seedRosters({
     A: [dev("A", true), dev("B")],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") === idx.personIdOf("B"),
     "Zweitgerät ohne eigene Liste wird über die einzelne Behauptung zusammengeführt");
   ok(idx.devicesOf("A").some((d) => d.deviceId === "B"),
@@ -106,7 +106,7 @@ console.log("\n── Legitim: gegenseitige Bestätigung ──");
     A: [dev("A", true), dev("B")],
     B: [dev("A", true), dev("B")],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") === idx.personIdOf("B"),
     "gegenseitig bestätigte Geräte werden zusammengeführt");
   ok(idx.devicesOf("A").length === 2,
@@ -122,7 +122,7 @@ console.log("\n── Angriff blockiert + echte Person intakt ──");
     ATK:  [dev("ATK", true), dev("VDEV")],
     VDEV: [dev("VDEV", true), dev("V2")],   // echtes Zweitgerät V2
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("VDEV") === idx.personIdOf("V2"),
     "echtes Zweitgerät der Person bleibt zusammengeführt");
   ok(idx.personIdOf("ATK") !== idx.personIdOf("VDEV"),

@@ -42,6 +42,7 @@ import {
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { buildPersonIndex, isProvenKinship } from "@/app/lib/person-identity";
 import {
   registerContactRebuilder,
@@ -244,8 +245,27 @@ export function bumpTaskPendingAttempts(
 
 /**
  * Gehört der (Transport-)Peer laut AKTUELLEM Stand noch zum Beteiligten-Kreis?
- * Konto-weit (wie {@link isSenderAccountBound}) — sonst belebte eine Nachlieferung
- * eine bereits abgelehnte/ausgetretene Aufgabe beim Ausgeschiedenen wieder.
+ * Konto-weit — sonst belebte eine Nachlieferung eine bereits abgelehnte/
+ * ausgetretene Aufgabe beim Ausgeschiedenen wieder.
+ *
+ * 1561: über die Empfänger-Tür ({@link delivery-targets}), nicht über den vollen
+ * Index. Das ist keine Zuordnungs-Frage, sondern die Entscheidung, ob ein
+ * ganzes Aufgaben-Paket NOCH EINMAL hinausgeht — gemessen (1561e) bekam ein
+ * hineinvereinigter Fremder es in jeder Angriffs-Verfassung nachgeliefert.
+ *
+ * ⚠️ HIER ÖFFNET DER ENGERE MODUS AUCH, und das ist die einzige Stelle in 1561,
+ * an der er das tut — gemessen, nicht gelesen. Verfassung: das Zweitgerät hat
+ * eine VERALTETE eigene Liste geteilt (listet nur sich selbst), das Erstgerät
+ * liefert die beglaubigte Liste mit beiden. Im vollen Index hält das
+ * Hebel-2-Veto die Vereinigung auf, im Beweis-Modus gibt es kein Veto — dort
+ * sagt die Zeile `true`, wo der volle `false` sagte. Das vereinigte Gerät ist
+ * das ECHTE Zweitgerät desselben Kontos, die Öffnung zeigt also in die richtige
+ * Richtung; ein Angreifer kommt nicht heran (ein fremdes Zertifikat läuft über
+ * ein fremdes Konto und fällt an Glied 4 der Beglaubigung). Sichtbar wird sie
+ * ohnehin nur ohne den 693-Hebel — steht der Konto-Schlüssel bei beiden
+ * Kontakten, vereinigt der volle Index sie ohnehin.
+ *
+ * Die exakte Kanal-Gleichheit steht davor und wird davon nicht berührt.
  */
 function peerStillInvolved(
   members: Array<{ deviceId: string }> | undefined,
@@ -253,9 +273,8 @@ function peerStillInvolved(
 ): boolean {
   if (!members || members.length === 0) return false;
   if (members.some((m) => m.deviceId === peerDeviceId)) return true;
-  const persons = buildPersonIndex();
-  const peerPid = persons.personIdOf(peerDeviceId);
-  return members.some((m) => persons.personIdOf(m.deviceId) === peerPid);
+  const delivery = buildDeliveryIndex();
+  return members.some((m) => delivery.sameAccount(m.deviceId, peerDeviceId));
 }
 
 /**
@@ -457,7 +476,10 @@ export function isSenderAccountBound(
 ): boolean {
   if (!claimedDeviceId || !transportPeerId) return false;
   if (boundWithoutPersonIndex(claimedDeviceId, transportPeerId)) return true;
-  const persons = buildPersonIndex();
+  const persons = buildPersonIndex({
+    provenOnly: false,
+    claimsOk: "Zuordnung \u201eist das dieselbe Person\u201c \u2014 keine Berechtigung, siehe isSenderAccountProven",
+  });
   return persons.personIdOf(claimedDeviceId) === persons.personIdOf(transportPeerId);
 }
 

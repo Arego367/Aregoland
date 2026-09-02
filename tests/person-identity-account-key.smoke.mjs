@@ -8,7 +8,7 @@
 // (635-TOFU, StoredContact.accountKeyJwk) sind beweisbar dieselbe Person → direkt
 // zusammenführen, unabhängig vom Geräte-Listen-Abgleich.
 //
-// buildPersonIndex() liest ausschließlich aus localStorage:
+// buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" }) liest ausschließlich aus localStorage:
 //   - "aregoland_contact_device_rosters"  → { [knownDeviceId]: { devices, updatedAt } }
 //   - "aregoland_contacts"                → [ { deviceId, accountKeyJwk?, … } ]
 // Der Test seedet beide Stores direkt.
@@ -80,7 +80,7 @@ console.log("\n── Rest-Kante: gleicher Konto-Schlüssel führt trotz veralte
     rosters: { A: [dev("A", true)] },              // As geteilte Liste kennt B (noch) nicht
     contacts: [contact("A", accountKey("K")), contact("B", accountKey("K"))],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") === idx.personIdOf("B"),
     "zwei Kontakte mit gleichem Konto-Schlüssel sind EINE Person");
   ok(idx.devicesOf("A").some((d) => d.deviceId === "B"),
@@ -93,7 +93,7 @@ console.log("\n── Verschiedene Konto-Schlüssel bleiben getrennt ──");
   seed({
     contacts: [contact("A", accountKey("K1")), contact("B", accountKey("K2"))],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") !== idx.personIdOf("B"),
     "unterschiedlich gebundene Kontakte werden NICHT zusammengeführt");
 }
@@ -104,7 +104,7 @@ console.log("\n── Kontakt ohne Konto-Schlüssel: Hebel greift nicht ──")
   seed({
     contacts: [contact("A", accountKey("K")), contact("B", /* kein Anker */ undefined)],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") !== idx.personIdOf("B"),
     "ein Kontakt ohne gebundenen Schlüssel bleibt eigenständig (kein leerer-Schlüssel-Merge)");
 }
@@ -118,7 +118,7 @@ console.log("\n── Hebel + Roster transitiv ──");
     rosters: { A: [dev("A", true), dev("C")] },
     contacts: [contact("A", accountKey("K")), contact("B", accountKey("K"))],
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   const p = idx.personIdOf("A");
   ok(idx.personIdOf("B") === p && idx.personIdOf("C") === p,
     "Konto-Schlüssel-Hebel und Roster-Zusammenführung greifen transitiv (A, B, C = eine Person)");
@@ -129,7 +129,7 @@ console.log("\n── Hebel + Roster transitiv ──");
 console.log("\n── Ohne Anker: keine Regression ──");
 {
   seed({ contacts: [contact("A", undefined), contact("B", undefined)] });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") === "A" && idx.personIdOf("B") === "B",
     "ohne gebundene Schlüssel bleibt jeder Kontakt für sich");
 }

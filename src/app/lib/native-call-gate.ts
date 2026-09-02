@@ -14,12 +14,20 @@
  * Signaling) plus ein „Fremde erlauben"-Flag. KEINE Kontaktliste, keine Namen,
  * keine IDs — der Server kennt nichts davon (eiserne Regel).
  *
- * Der erlaubte Raum-Satz ist exakt der, über den der Anrufer fan-outet
- * ({@link resolveCallTargets}): alle Geräte jedes Kontakts. So klingelt jedes
- * Gerät eines Kontakts, ein Fremder nie.
+ * Der erlaubte Raum-Satz ist der WEITE ({@link resolveAllKnownRooms}): alle
+ * Geräte jedes Kontakts, wie seine Listen ankommen. So klingelt jedes Gerät
+ * eines Kontakts, ein Fremder nie.
+ *
+ * Seit 1561 ist er damit WEITER als der, über den der Anrufer fan-outet — der
+ * ist auf die belegten Geräte verengt (**S13**: hinaus geht nichts über einen
+ * Nutzer). Hier wäre dieselbe Enge kein Gewinn: es geht nichts hinaus, es kommt
+ * etwas herein, und ein ehrliches Zweitgerät ohne beglaubigte Liste erreichte
+ * mein gesperrtes Gerät sonst nicht mehr. Ob der Eingang eigenständig enger
+ * werden sollte, ist die umgekehrte Richtung und ausdrücklich NICHT mit 1561
+ * beantwortet — gemessen hat sie niemand (**A17**).
  */
 
-import { resolveCallTargets } from "@/app/lib/call-targets";
+import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
@@ -44,7 +52,7 @@ export function allowedCallRooms(): string[] {
     // `aregoland_contacts`, ist eine eigene Liste). Parität zum Web-Gate, das
     // `isBlocked` vor allem anderen prüft (shouldDropIncomingFrom).
     if (isBlocked(c.deviceId)) continue;
-    for (const t of resolveCallTargets(me, c.deviceId)) rooms.add(t.roomId);
+    for (const t of resolveAllKnownRooms(me, c.deviceId)) rooms.add(t.roomId);
   }
   return [...rooms];
 }

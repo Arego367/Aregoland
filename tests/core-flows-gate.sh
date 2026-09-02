@@ -4015,10 +4015,50 @@ SMOKE_TESTS=(
   #        Anker heraus 4/4 rot (6), Filter gelockert 4/4 rot (6), 726 heraus
   #        4/4 rot (3, haelt die Gegenrichtung), 693 zurueck 4/4 rot (2).
   #        ZWEI Restflaechen stehen im Kopf der Datei und sind hier NICHT
-  #        gedeckt — auswaerts (Sende-Ziele) und die umgedrehte Fehlerrichtung
-  #        (ehrlicher Verwalter ohne Beglaubigung und ohne 726). Wer den Lauf
-  #        gruen sieht, hat sie damit nicht mitgeprueft.
+  #        gedeckt. Die erste (auswaerts, Sende-Ziele) haelt seit 1561 der
+  #        Eintrag DARUNTER; die zweite (ehrlicher Verwalter ohne Beglaubigung
+  #        und ohne 726) ist weiter offen und hat ihr eigenes Deckblatt (1562).
+  #        Wer den Lauf gruen sieht, hat die zweite nicht mitgeprueft.
   tests/guardian-bypass-roster.smoke.mjs
+  # SENDE-ZIELE AUS DEM BEHAUPTBAREN INDEX (1561, S13/R2). Die Gegenrichtung des
+  #        Eintrags darueber, und eine eigene Klasse. Einwaerts fragt seit 1500b
+  #        jede Pruefstelle den Beweis-Modus; AUSWAERTS fragte niemand. Der volle
+  #        Personen-Index vereinigt weiter ueber die behauptbare Kontakt-Liste —
+  #        das ist Absicht (Anzeige/Zuordnung) —, aber an ihm hingen auch
+  #        SENDE-ZIELE: wer sich hineinvereinigt, wurde Empfaenger, ohne dass an
+  #        dieser Stelle je eine Berechtigung gefragt wurde.
+  #        Gemessen (1561e) an SECHS Stellen ueber sechs Verfassungen, jede in
+  #        jeder Angriffs-Verfassung offen: Familien-Belohnung, die
+  #        VERWALTER-LISTE eines Kindes (R2), Gruppen-Klingeln, Klingel-Abbruch,
+  #        Nachliefern des Aufgaben-Pakets, 1:1-Anruf — und ueber
+  #        `message-fanout` damit auch jede Nachricht und jede Datei. Beim
+  #        Gruppen-Anruf blieb es nicht beim Klingeln: die Ziele wandern in die
+  #        Raum-Allowlist des Servers, der Fremde DURFTE beitreten, bekam den
+  #        Anruf-Schluessel und sah die Teilnehmer-Liste.
+  #        Der Lauf haelt BEIDE Haelften. Die Zeilen: die sechs Stellen plus die
+  #        siebte, die den Index gar nicht anfasst (`resolveCallTargets` las die
+  #        ROHE Roster-Liste daneben — `provenOnly` aenderte dort nichts; ein
+  #        Riegel nur am Index laesst sie offen). Und die BAUFORM: Abschnitt 6
+  #        zaehlt jede Tuer zum Behauptbaren im ganzen src-Baum gegen eine
+  #        benannte Liste, damit eine ACHTE Stelle nicht mehr aus Versehen
+  #        falsch fragen kann (S12/A20). Drei Stellen stehen dort ausdruecklich
+  #        als RESTFLAECHE (gelesen, nicht gemessen) — sie sind damit benannt,
+  #        nicht abgehakt.
+  #        Er haelt zugleich die GEGENRICHTUNG: der Anker faellt nie weg (was
+  #        ein Nutzer adressiert hat, bleibt adressiert, P16), und das EHRLICHE
+  #        Verwalter-Zweitgeraet steht mit beglaubigter Liste ueberall im Ziel.
+  #        Was die Enge OHNE Beglaubigung kostet, ist gemessen und gehoert nach
+  #        1562 — hier bewusst NICHT festgenagelt, eine Zeile auf den heutigen
+  #        Zustand wuerde beim Reparieren rot und den Deploy aufhalten.
+  #        Verlaesslichkeit siehe Kopf der Datei: 8/8 gruen am heilen Baum;
+  #        Beglaubigungs-Filter der rohen Liste weg 4/4 rot (2 Pruefungen),
+  #        Empfaenger-Tuer baut den vollen Index 4/4 rot (14), Nachliefern
+  #        zurueck auf den vollen Index 4/4 rot (4), Anruf-Fan-out liest die
+  #        rohe Liste daneben 4/4 rot (3), neue Tuer in nicht gelisteter Datei
+  #        4/4 rot (1), Erlaubnis mit falscher Anzahl 4/4 rot (1). Die letzten
+  #        beiden sind die Gegenprobe auf die Bauform-Haelfte: ohne sie koennte
+  #        Abschnitt 6 gruen bleiben, waehrend er nichts mehr haelt.
+  tests/delivery-targets.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die

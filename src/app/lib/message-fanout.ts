@@ -14,7 +14,14 @@
  *
  * Die Ziel-Auflösung teilt sich den Apparat mit dem Anruf-Fan-out
  * ({@link resolveCallTargets}): „alle Pair-Rooms zu den Geräten eines Kontakts" ist
- * dieselbe Frage für Anruf und Chat. Die Pro-Gerät-Verschlüsselung (X3DH/Signal)
+ * dieselbe Frage für Anruf und Chat.
+ *
+ * 1561: „alle Geräte" heißt seither die BELEGTEN. Das bekannte Gerät des
+ * Kontakts ist unverändert immer dabei — es ist der Anker, an den der Nutzer
+ * geschrieben hat. Aufgefächert wird nur noch an Geschwister-Geräte, die ihre
+ * Zugehörigkeit belegen; eine bloß behauptete Geräte-Liste trägt hier sonst
+ * einen Fremden in die Empfänger-Menge einer 1:1-Nachricht (**S13**, gemessen
+ * 1561e). Siehe {@link delivery-targets}. Die Pro-Gerät-Verschlüsselung (X3DH/Signal)
  * baut der bestehende Pair-Room-Apparat im {@link P2PManager} je Ziel-Room selbst
  * auf — hier wird kein Schlüssel durchgereicht.
  *

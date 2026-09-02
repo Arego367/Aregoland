@@ -21,7 +21,7 @@
 
 import type { Task } from "@/app/types";
 import { registerJsonArrayPot } from "@/app/lib/sync-engine";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -255,23 +255,22 @@ export function initFamilyRewardSync(): void {
   });
 }
 
-/** Sende-Ziele: die Geräte des Kindes + die der Mit-Verwalter, ohne mich. */
+/**
+ * Sende-Ziele: die Geräte des Kindes + die der Mit-Verwalter, ohne mich.
+ *
+ * 1561: über die Empfänger-Tür ({@link delivery-targets}) statt über den vollen
+ * Personen-Index. Das war die Stelle, an der der Tester den Befund GEMESSEN hat
+ * (1561, Vorlauf 1501d): ein Kontakt des Kindes, der die echte Verwalter-Liste
+ * bloß weiterreicht, stand danach in den Zielen der Taschengeld-Runde — es war
+ * kein Können nötig, nur die Bytes weiterschicken, die er ohnehin bekommen
+ * hatte. Kind und Verwalter selbst bleiben Anker und fallen nie weg.
+ */
 export function familyRewardTargets(childDeviceId: string): string[] {
   const me = loadIdentity()?.deviceId ?? "";
-  const idx = buildPersonIndex();
-  const set = new Set<string>();
-  const addDevices = (personId: string) => {
-    if (!personId) return;
-    set.add(personId);
-    for (const d of idx.devicesOf(personId)) set.add(d.deviceId);
-  };
-  addDevices(childDeviceId);
   // Auf dem Verwalter-Gerät liefert die vom Kind gesendete Runde die Mit-Verwalter;
   // ist man selbst das Kind, die eigenen Verwalter.
   const guardianIds = getFamilyRound(childDeviceId)?.guardianIds ?? (isChildAccount() ? getVerwalter() : []);
-  for (const g of guardianIds) addDevices(g);
-  set.delete(me);
-  return Array.from(set);
+  return deliveryFanOut([childDeviceId, ...guardianIds], { exclude: me });
 }
 
 /** Award an Kind + Mit-Verwalter rundsenden (Outbox-Hook fächert auf). */

@@ -377,7 +377,10 @@ export function buildMenschenEntries(): MenschenEntry[] {
  * Eintrag der Gruppe, bleibt also navigierbar (öffnet einen vorhandenen Chat).
  */
 function collapsePersons(entries: MenschenEntry[]): MenschenEntry[] {
-  const index = buildPersonIndex();
+  const index = buildPersonIndex({
+    provenOnly: false,
+    claimsOk: "Menschen-Liste: reine Anzeige \u2014 eine falsche Faltung ist \u00e4rgerlich, nicht gef\u00e4hrlich",
+  });
   const buckets = new Map<string, MenschenEntry[]>();
   const passthrough: MenschenEntry[] = [];
   for (const e of entries) {

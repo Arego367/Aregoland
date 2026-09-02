@@ -118,11 +118,10 @@ import {
   loadContactStatuses, setContactStatus, deleteContactStatus,
   type ContactStatus,
 } from "@/app/lib/chats";
-import { resolveCallTargets } from "@/app/lib/call-targets";
+import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
-import { getPersonDevices } from "@/app/lib/person-identity";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initSyncEngine } from "@/app/lib/sync-engine";
 import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
@@ -158,6 +157,7 @@ import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type 
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import { signData } from "@/app/auth/crypto";
+import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
@@ -1647,12 +1647,21 @@ export default function App() {
   // restlos tilgen — Kontakt, geteilter Status, Chat, Anruf-Log, Kategorien und
   // der lokale Verlauf je betroffener Geräte-ID. removeContact setzt die Lösch-
   // Notiz (Tombstone) und broadcastet via device-sync, sodass der Eintrag weder
-  // lokal noch auf den Schwester-Geräten wiederaufersteht. Über getPersonDevices
-  // erfasst das auch die ALTEN Geräte-IDs derselben Person (Relikte aus der Zeit
-  // vor der Multi-Device-Personen-Faltung), nicht nur die angezeigte ID.
+  // lokal noch auf den Schwester-Geräten wiederaufersteht. Über den vollen
+  // Personen-Index erfasst das auch die ALTEN Geräte-IDs derselben Person
+  // (Relikte aus der Zeit vor der Multi-Device-Personen-Faltung), nicht nur die
+  // angezeigte ID.
   const purgeContactEverywhere = (contactId: string) => {
     const me = identity ?? loadIdentity();
-    const targets = new Set<string>([contactId, ...getPersonDevices(contactId).map((d) => d.deviceId)]);
+    // Der VOLLE Index ist hier richtig (1561): es geht nichts hinaus, es wird
+    // lokal gelöscht — und gelöscht werden soll genau das, was der Nutzer als
+    // EINEN Menschen gesehen hat. Der Index hat die Zusammenfassung gemacht,
+    // die er auf dem Schirm hatte; eine engere Antwort ließe Reste stehen.
+    const index = buildPersonIndex({
+      provenOnly: false,
+      claimsOk: "Lokales Tilgen: loescht genau das, was der Nutzer als EINEN Menschen sah (1561)",
+    });
+    const targets = new Set<string>([contactId, ...index.devicesOf(contactId).map((d) => d.deviceId)]);
     for (const id of targets) {
       removeContact(id);
       deleteContactStatus(id);
@@ -2217,14 +2226,20 @@ export default function App() {
         // Nimmt ein Gerät einer Person an, verstummen die nativen Klingel-
         // Benachrichtigungen ihrer ANDEREN Geräte (analog 1:1-Fan-out; das
         // In-App-Banner der Geschwister stoppt schon über call_handled).
+        //
+        // 1561: über dieselbe Tür wie das Klingeln selbst. Beide Seiten müssen
+        // aus DERSELBEN Auffächerung kommen — käme der Abbruch aus einer
+        // engeren, bliebe ein angeklingeltes Gerät ewig läuten; käme er aus
+        // einer weiteren, ginge ein Abbruch an ein Gerät hinaus, das nie
+        // geklingelt hat (S13). Der Riegel darunter hält ohnehin: abgebrochen
+        // wird nur, was in `groupCallRungRef` steht.
         const me = loadIdentity();
         if (!me || groupCallRungRef.current.length === 0) return;
         const signingKey = getSigningKey(me);
-        const index = buildPersonIndex();
+        const index = buildDeliveryIndex();
         for (const part of parts) {
           if (part.deviceId === me.deviceId) continue;
-          for (const dev of index.devicesOf(part.deviceId)) {
-            const sib = dev.deviceId;
+          for (const sib of index.devicesOf(part.deviceId)) {
             if (sib === part.deviceId || !groupCallRungRef.current.includes(sib)) continue;
             if (groupCallCancelledRef.current.has(sib)) continue;
             groupCallCancelledRef.current.add(sib);
@@ -2339,15 +2354,19 @@ export default function App() {
     // hier NICHT mehr: die Aufrufstelle prüft dasselbe vorab und zeigt den Grund
     // an ihrer Stelle (0.1.56).
     if (areChildCallsBlocked()) return;
-    // Personen → ALLE ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
-    const index = buildPersonIndex();
-    const targets = new Set<string>();
-    for (const memberId of args.memberDeviceIds) {
-      if (!memberId || memberId === me.deviceId) continue;
-      targets.add(memberId);
-      for (const dev of index.devicesOf(memberId)) targets.add(dev.deviceId);
-    }
-    targets.delete(me.deviceId);
+    // Personen → ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
+    //
+    // 1561: über die Empfänger-Tür, nicht über den vollen Index. Das ist die
+    // Stelle, an der die Verengung am meisten trägt — gemessen (1561e) ging es
+    // hier nicht nur ums Klingeln: die aufgelösten Ziele wandern unten als
+    // `memberDeviceIds` in die Raum-Allowlist des Signaling-Servers. Wer darin
+    // steht, DARF beitreten, bekommt über `e2ee.distribute` den Anruf-Schlüssel
+    // und sieht die ganze Teilnehmer-Liste. Ein hineinvereinigter Fremder war
+    // damit nicht Zuhörer am Klingelton, sondern Mitglied im Anruf.
+    //
+    // Die gerufene Kennung selbst bleibt IMMER Ziel (sie ist der Anker, keine
+    // Behauptung) — enger wird nur der Kreis der Geschwister-Geräte.
+    const targets = new Set<string>(deliveryFanOut(args.memberDeviceIds, { exclude: me.deviceId }));
     if (targets.size === 0) return;
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...Array.from(targets), me.deviceId];
@@ -2433,16 +2452,17 @@ export default function App() {
       // bleibt darum unberührt. In den nächsten Tick verschoben: der Send-Listener
       // wird erst NACH diesem Effekt registriert.
       setTimeout(() => {
-        const index = buildPersonIndex();
         // Kind → Verwalter: die eigene Verwalter-Liste (Taschengeld-Autorität).
         if (isChildAccount()) {
           const round = computeFamilyRoundFor(identity.deviceId, identity.deviceId);
-          const targets = new Set<string>();
-          for (const pid of [identity.deviceId, ...round.guardianIds]) {
-            targets.add(pid);
-            for (const d of index.devicesOf(pid)) targets.add(d.deviceId);
-          }
-          targets.delete(identity.deviceId);
+          // 1561: über die Empfänger-Tür. Was hier hinausgeht, ist die
+          // VERWALTER-LISTE eines Minderjährigen (**R2**) — gemessen (1561e)
+          // stand ein hineinvereinigter Fremder in jeder Angriffs-Verfassung
+          // im Ziel. Die Verwalter-Kennungen selbst bleiben Anker und fallen
+          // nie weg; enger wird nur ihr Geschwister-Kreis.
+          const targets = new Set<string>(
+            deliveryFanOut([identity.deviceId, ...round.guardianIds], { exclude: identity.deviceId }),
+          );
           if (targets.size > 0) {
             window.dispatchEvent(new CustomEvent("aregoland-send-family-round", {
               // `silent`: Das hier ist der Start-Abgleich, kein Ereignis — es
@@ -2617,10 +2637,14 @@ export default function App() {
     if (!roomId || !roomId.includes(':')) return false;
     // 802 (4.77): den Text noch wartender Outbox-Einträge über ALLE Ziel-Rooms des
     // Kontakts nachziehen — sonst liefert der Flush die ALTE Fassung nach.
+    // Bewusst der WEITE Satz (1561): hier geht nichts hinaus, hier wird eine
+    // wartende Nachricht nachgezogen. Ein vor der Verengung eingereihter
+    // Eintrag läge im engen Satz nicht mehr und ginge beim nächsten Flush als
+    // ALTE Fassung raus (S15).
     const me = loadIdentity();
     const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
     if (me && peerId) {
-      for (const t of resolveCallTargets(me.deviceId, peerId)) {
+      for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
         updatePendingMessageText(t.roomId, msgId, newText);
       }
     }
@@ -2650,10 +2674,12 @@ export default function App() {
     // 802 (4.77): Queue + Sende-Historie der Nachricht über ALLE Ziel-Rooms räumen —
     // sonst erstünde die gelöschte Nachricht beim nächsten Flush aus der Outbox wieder
     // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
+    // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
+    // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
     const me = loadIdentity();
     const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
     if (me && peerId) {
-      for (const t of resolveCallTargets(me.deviceId, peerId)) {
+      for (const t of resolveAllKnownRooms(me.deviceId, peerId)) {
         removePendingMessages(t.roomId, [msgId]);
         // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
         // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.

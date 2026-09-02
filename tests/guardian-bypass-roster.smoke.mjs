@@ -412,7 +412,7 @@ store.set("aregoland_contacts", JSON.stringify([
   { deviceId: mallory.deviceId, displayName: "M", addedAt: "2026-01-01T00:00:00.000Z", accountKeyJwk: guardian.acct.publicKeyJwk },
 ]));
 {
-  const full = buildPersonIndex();
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(full.personIdOf(mallory.deviceId) === full.personIdOf(gHandy.deviceId),
      "Vorbedingung: im VOLLEN Index sind beide dieselbe Person (Hebel 693 lebt dort)");
 }

@@ -74,6 +74,33 @@ export function getContactDevices(contactDeviceId: string): AccountDevice[] {
 }
 
 /**
+ * Dieselbe Liste, aber nur die Geräte, die ihren BEWEIS mitbringen
+ * ({@link StoredRoster.attested}) — die Fassung für eine Empfänger-Liste.
+ *
+ * Warum es die als eigene Zeile braucht und der Beweis-Modus des Personen-Index
+ * dafür nicht reicht: der Index ist gar nicht die einzige Tür zu einer
+ * Geräte-Auffächerung. `resolveCallTargets` las bis 1561 die rohe Liste
+ * DANEBEN (`getContactDevices`), und die trug in jeder Verfassung, was ihr
+ * jemand hineingeschrieben hatte. Gemessen vom Tester (1561e): ein ganz
+ * normales Konto, kein Kind, kein Verwalter — Mallory schreibt die Kennung
+ * eines UNBETEILIGTEN ohne jedes Zertifikat in seine eigene Liste, und der
+ * Unbeteiligte stand danach in den Anruf-Zielen. `provenOnly` am Index änderte
+ * daran nichts, weil diese Zeile den Index nicht anfasst. Ein Riegel, der nur
+ * am Index sitzt, lässt sie offen.
+ *
+ * Für Anzeige bleibt {@link getContactDevices} richtig — dort ist eine falsche
+ * Liste ärgerlich, nicht gefährlich.
+ */
+export function getAttestedContactDevices(contactDeviceId: string): AccountDevice[] {
+  if (!contactDeviceId) return [];
+  const entry = loadStore()[contactDeviceId];
+  if (!entry) return [];
+  const attested = Array.isArray(entry.attested) ? entry.attested : [];
+  if (attested.length === 0) return [];
+  return (entry.devices ?? []).filter((d) => !!d?.deviceId && attested.includes(d.deviceId));
+}
+
+/**
  * Findet den Kontakt-Schlüssel (bekannte Geräte-ID), zu dessen geteilter Liste die
  * gegebene Geräte-ID gehört. Für die Empfangsseite in Phase 4: ein eingehender
  * Absender mit einer NICHT als Kontakt bekannten Geräte-ID wird so einem bekannten

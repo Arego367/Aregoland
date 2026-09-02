@@ -1,0 +1,555 @@
+// Sende-Ziele aus dem behauptbaren Index (Aufgabe 1561).
+//
+// DER BEFUND. Der VOLLE Personen-Index vereinigt ueber die behauptbare
+// Kontakt-Geraete-Liste — Absicht, fuer Anzeige und Zuordnung ist eine falsche
+// Liste aergerlich, nicht gefaehrlich (1500 hat ihn dafuer Zeile fuer Zeile so
+// gelassen). An ihm hingen aber auch SENDE-ZIELE: wer sich hineinvereinigt,
+// wurde zum Empfaenger, ohne dass an dieser Stelle je eine Berechtigung gefragt
+// wurde. Einwaerts fragt seit 1500b jede Pruefstelle den Beweis-Modus, auswaerts
+// fragte niemand — **S13**, nicht S17.
+//
+// GEMESSEN VOM TESTER (1561e), sechs Stellen ueber sechs Verfassungen: in JEDER
+// Angriffs-Verfassung stand der Angreifer im Ziel. Beim Gruppen-Anruf blieb es
+// dabei nicht beim Klingeln — die aufgeloesten Ziele wandern als
+// `memberDeviceIds` in die Raum-Allowlist des Signaling-Servers: der Fremde
+// DURFTE beitreten, bekam den Anruf-Schluessel und sah die Teilnehmer-Liste.
+//
+// WAS DIESER LAUF FESTNAGELT, in zwei Haelften:
+//
+//  A) DIE ZEILEN. Die sechs gemessenen Stellen plus die siebte, die der Tester
+//     beim Messen gefunden hat (`resolveCallTargets` las die ROHE Roster-Liste
+//     DANEBEN — sie fasste den Index gar nicht an, `provenOnly` aenderte dort
+//     nichts). Gefahren werden die ECHTEN Funktionen, nicht Nachbauten: die
+//     Ziel-Auffaecherung der Familien-Belohnung, der Nachliefer-Rebuilder ueber
+//     die echte Registry, der 1:1-Anruf-Fan-out, und fuer die drei Stellen in
+//     `App.tsx` genau der Ausdruck, den `App.tsx` heute aufruft (dass sie ihn
+//     wirklich aufruft, haelt Abschnitt 8 am Quelltext fest — eine gruene Zeile
+//     hier sagt sonst nichts darueber, ob DIE Stelle diese Tuer benutzt).
+//
+//  B) DIE BAUFORM. Der Sinn des Umbaus ist nicht, dass sieben Stellen jetzt
+//     richtig fragen — es ist, dass eine ACHTE nicht mehr aus Versehen falsch
+//     fragen kann (**S12**, **A20**). Abschnitt 9 zaehlt darum JEDE Tuer zum
+//     Behauptbaren im ganzen `src/`-Baum gegen eine benannte Liste. Wer eine
+//     neue aufmacht, wird rot; wer eine Liste stehen laesst, die es nicht mehr
+//     gibt, ebenfalls (eine Erlaubnis ohne Treffer ist ein Nicht-Treffer, und
+//     ein Nicht-Treffer ist keine Messung — 1375).
+//
+// DIE GEGENRICHTUNG STEHT IN JEDER VERFASSUNG DANEBEN (**A9**): das EHRLICHE
+// Zweitgeraet des Verwalters muss weiter im Ziel stehen. Ein Riegel, der den
+// Fremden aussperrt und den ehrlichen Verwalter mitnimmt, ist keine Reparatur.
+// Der Preis, den die Enge trotzdem hat (ein ehrliches Zweitgeraet OHNE
+// beglaubigte Liste), ist gemessen (1561e) und hat sein eigenes Deckblatt
+// (1562) — hier absichtlich nicht als Zusicherung festgehalten, eine Zeile auf
+// den heutigen Zustand wuerde beim Reparieren rot und den Deploy aufhalten.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt (`npx tsx` gegen den Baum):
+//   heiler Baum                                          8 von  8 Laeufen gruen
+//   Beglaubigungs-Filter der ROHEN Liste weg             4 von  4 rot ( 2 Pruefungen)
+//   die Empfaenger-Tuer baut den VOLLEN Index            4 von  4 rot (14 Pruefungen)
+//   `peerStillInvolved` zurueck auf den vollen Index     4 von  4 rot ( 4 Pruefungen)
+//   Anruf-Fan-out liest die rohe Liste DANEBEN           4 von  4 rot ( 3 Pruefungen)
+//   eine neue Tuer in einer nicht gelisteten Datei       4 von  4 rot ( 1 Pruefung)
+//   ein Listen-Eintrag mit falscher Anzahl               4 von  4 rot ( 1 Pruefung)
+// Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen — ein
+// Mutant, der gar nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
+//
+// ZWEI DAVON SIND DIE GEGENPROBE AUF HAELFTE B (die letzten beiden): ohne sie
+// koennte Abschnitt 6 gruen bleiben, waehrend er gar nichts mehr haelt.
+//
+// UND EINER TRAEGT WENIGER, ALS ER AUSSIEHT: der erste faellt nur ueber ZWEI
+// Pruefungen, beide aus Abschnitt 4. Das ist kein Versehen, sondern die Lage —
+// die rohe Liste ist der Weg, den der Personen-Index gar nicht beruehrt, und
+// genau darum sieht ihn keine der uebrigen Verfassungen. Wer Abschnitt 4
+// kuerzt, weil er 'dasselbe wie oben' aussieht, nimmt die einzige Deckung
+// dieser Zeile mit.
+//
+// Laeuft als:  npx tsx tests/delivery-targets.smoke.mjs
+
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { buildPersonIndex, clearFamilyVerbuende, clearProvenKinship } =
+  await import("../src/app/lib/person-identity.ts");
+const { buildDeliveryIndex, deliveryFanOut } = await import("../src/app/lib/delivery-targets.ts");
+const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
+const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
+const { registerTaskContactRebuilders } = await import("../src/app/lib/task-invitations.ts");
+const { getContactRebuilder } = await import("../src/app/lib/contact-delivery.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
+
+const STAMP = "2026-02-01T00:00:00.000Z";
+const FULL = { provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" };
+
+/** Ein frisches Geraet: Schluesselpaar + selbst-zertifizierende Kennung. */
+async function newDevice() {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+/**
+ * Eine ganze Person aufbauen und ihre `device_roster`-Nachricht ueber den ECHTEN
+ * Sende-Weg bauen lassen — nicht ueber eine nachgebaute kanonische Form, sonst
+ * pruefte der Lauf nur zwei Kopien derselben Idee gegeneinander. Uebernommen aus
+ * `guardian-bypass-roster.smoke.mjs` (**A13**), damit beide Laeufe dieselben
+ * Verfassungen herstellen und nicht zwei Aufbauten auseinanderdriften.
+ */
+async function buildPerson(deviceCount) {
+  const devices = [];
+  for (let i = 0; i < deviceCount; i++) devices.push(await newDevice());
+  const acct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const asDevice = (d, extra = {}) => store.set("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", ...extra,
+  }));
+
+  const certs = {};
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  for (const d of [...devices.slice(1), devices[0]]) {
+    asDevice(d);
+    store.delete("aregoland_account_key_cert");
+    certs[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
+  }
+
+  asDevice(devices[0], { isMainDevice: true });
+  const roster = {};
+  for (const [i, d] of devices.entries()) {
+    roster[d.deviceId] = { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0, updatedAt: STAMP, accountKeyCert: certs[d.deviceId] };
+  }
+  store.set("aregoland_account_devices", JSON.stringify(roster));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+  const msg = await buildMyDeviceRosterMessage();
+  return { devices, acct, certs, msg };
+}
+
+/** Kanonische Formen aus `device-roster-share.ts` gespiegelt — fuer die ANGRIFFE. */
+function canonicalRoster(devices, updatedAt) {
+  const sorted = [...devices]
+    .map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d.isMain === true }))
+    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+  return JSON.stringify({ devices: sorted, updatedAt });
+}
+function canonicalAttestation(senderDeviceId, devices, updatedAt) {
+  const sorted = devices
+    .filter((d) => !!d.deviceId && !!d.publicKeyJwk && !!d.accountKeyCert)
+    .map((d) => ({
+      id: d.deviceId,
+      key: JSON.stringify({ kty: d.publicKeyJwk?.kty, crv: d.publicKeyJwk?.crv, x: d.publicKeyJwk?.x, y: d.publicKeyJwk?.y }),
+      cert: d.accountKeyCert,
+      main: d.isMain === true,
+    }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return "aregoland-contact-device-roster:v1:" + JSON.stringify({ sender: senderDeviceId, devices: sorted, updatedAt });
+}
+/**
+ * Eine Liste VON HAND bauen. Fuer die Angriffe unverzichtbar: ein Angreifer
+ * schreibt seinen eigenen Client und ist an unseren Absende-Weg nicht gebunden —
+ * eine Liste, in der das eingekopierte Fremd-Geraet KEINE Beglaubigung traegt,
+ * kommt aus `buildMyDeviceRosterMessage` gar nicht heraus (1501k).
+ */
+async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP) {
+  const canonical = canonicalRoster(devices, updatedAt);
+  const asKey = (jwk) => ({ keyType: "jwk", privateKeyJwk: jwk });
+  return {
+    _t: "device_roster",
+    senderDeviceId: signer.deviceId,
+    devices,
+    updatedAt,
+    signature: await signData(asKey(signer.privateKeyJwk), canonical),
+    accountKeyJwk: acct.publicKeyJwk,
+    accountSignature: await signData(asKey(acct.privateKeyJwk), canonical),
+    accountKeyCert: signerCert,
+    rosterAttestation: await signData(asKey(acct.privateKeyJwk), canonicalAttestation(signer.deviceId, devices, updatedAt)),
+  };
+}
+
+/** Die Welt des KINDES: eigene Identitaet mit `is_child`, Verwalter-Anker, Kontakte. */
+async function asChild(guardianId, contactIds) {
+  clearFamilyVerbuende();
+  clearProvenKinship();
+  const me = await newDevice();
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Kind",
+    is_child: true, guardians: [guardianId],
+  }));
+  store.set("aregoland_guardian_anchors", JSON.stringify([{ id: guardianId, updatedAt: "2026-01-01T00:00:00.000Z" }]));
+  store.set("aregoland_contacts", JSON.stringify(
+    contactIds.map((id) => ({ deviceId: id, displayName: "X", addedAt: "2026-01-01T00:00:00.000Z" })),
+  ));
+  store.set("aregoland_fsk", JSON.stringify({ level: 12, verified: true }));
+  // Eine Aufgabe, zu der das Verwalter-Erstgeraet eingeladen ist — Grundlage
+  // fuer den Nachliefer-Rebuilder (Stelle 5).
+  store.set("aregoland_tasks", JSON.stringify([{
+    id: "t1", title: "Muell", done: false, createdAt: "2026-01-01T00:00:00.000Z",
+    invitedMembers: [{ deviceId: guardianId, name: "Mama", status: "accepted" }],
+  }]));
+  return me;
+}
+
+// ── Die Personen bauen (jede in ihrer eigenen localStorage-Welt) ─────────────
+store.clear();
+const guardian = await buildPerson(2);           // Verwalter: Handy + PC
+const [gHandy, gPc] = guardian.devices;
+ok(!!guardian.msg?.rosterAttestation, "Vorbedingung: der ehrliche Verwalter legt den Beweis bei");
+
+store.clear();
+const attacker = await buildPerson(1);           // ein Kontakt des Kindes
+const [mallory] = attacker.devices;
+
+store.clear();
+const bystander = await buildPerson(1);          // ein voellig Unbeteiligter
+const [nobody] = bystander.devices;
+
+// Weg 1: der Angreifer stellt das Verwalter-Geraet neben seines und
+// unterschreibt ECHT mit seinem eigenen Schluessel (1414bn).
+store.set("aregoland_account_devices", JSON.stringify({
+  [mallory.deviceId]: { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+  [gHandy.deviceId]: { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: guardian.certs[gHandy.deviceId] },
+}));
+store.delete("aregoland_account_devices_share_sig");
+const claimMsg = await buildMyDeviceRosterMessage();
+ok(claimMsg?.devices?.length === 2, "Vorbedingung Weg 1: die behauptete Liste fuehrt das Verwalter-Geraet mit");
+
+// ── Die sechs Sende-Stellen, jede einmal abgelesen ──────────────────────────
+//
+// (1)(5)(6) sind die ECHTEN Funktionen. (2)(3)(4) sind der Ausdruck, den
+// `App.tsx` heute aufruft — WORTGLEICH, und dass sie ihn wirklich aufruft haelt
+// Abschnitt 8 fest. Nachgebaut ist hier nichts.
+const rebuilder = (() => {
+  registerTaskContactRebuilders({ sendTaskInvite: async () => true });
+  return getContactRebuilder("task_invite");
+})();
+ok(typeof rebuilder === "function", "Vorbedingung: der echte task_invite-Rebuilder ist registriert");
+
+async function stellen(childId, guardianIds) {
+  const [g0] = guardianIds;
+  return {
+    // 1 — Familien-Belohnung / Taschengeld-Runde (die vom Tester gemessene).
+    belohnung: familyRewardTargets(childId).sort(),
+    // 2 — Start-Abgleich der Familien-Runde: das Kind sendet seine
+    //     VERWALTER-LISTE an seine Verwalter (App.tsx).
+    verwalterListe: deliveryFanOut([childId, ...guardianIds], { exclude: childId }).sort(),
+    // 3 — Gruppen-Anruf, Klingel-Ziele (App.tsx). Diese Menge wandert unten als
+    //     `memberDeviceIds` in die Raum-Allowlist des Servers.
+    klingeln: deliveryFanOut(guardianIds, { exclude: childId }).sort(),
+    // 4 — Klingel-Abbruch an die Geschwister eines Teilnehmers (App.tsx).
+    abbruch: buildDeliveryIndex().devicesOf(g0).filter((id) => id !== g0).sort(),
+    // 5 — Nachliefern des Aufgaben-Pakets (echter Rebuilder ueber die Registry).
+    nachliefernFremd: await rebuilder("r1", "t1", mallory.deviceId),
+    nachliefernEhrlich: await rebuilder("r2", "t1", gPc.deviceId),
+    // 6 — 1:1-Anruf-Fan-out (echte Funktion; speist ueber `message-fanout` auch
+    //     jede Nachricht und jede Datei).
+    anruf: resolveCallTargets(childId, g0).map((t) => t.deviceId).sort(),
+  };
+}
+
+/** Steht `wen` in einer der sechs Mengen? */
+function drin(s, wen) {
+  return s.belohnung.includes(wen) || s.verwalterListe.includes(wen) || s.klingeln.includes(wen)
+    || s.abbruch.includes(wen) || s.anruf.includes(wen);
+}
+function melde(name, s) {
+  console.log(`     ${name}: belohnung=${s.belohnung.length} verwalterListe=${s.verwalterListe.length} `
+    + `klingeln=${s.klingeln.length} abbruch=${s.abbruch.length} anruf=${s.anruf.length} `
+    + `nachliefern(fremd)=${s.nachliefernFremd} nachliefern(ehrlich)=${s.nachliefernEhrlich}`);
+}
+
+// ── 1. V0 — die Grundlinie, kein Angriff ────────────────────────────────────
+console.log("\n── 1. V0: Grundlinie (beglaubigte Verwalter-Liste, kein Angriff) ──");
+{
+  const child = await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg), "Vorbedingung: die echte Verwalter-Liste liegt beim Kind");
+  const s = await stellen(child.deviceId, [gHandy.deviceId]);
+  melde("V0", s);
+  ok(!drin(s, mallory.deviceId), "V0: der Angreifer steht in KEINER der Sende-Mengen");
+  // Die Gegenrichtung: das ehrliche Zweitgeraet MUSS ueberall stehen.
+  ok(s.belohnung.includes(gPc.deviceId), "V0: ehrliches Verwalter-Zweitgeraet in der Belohnung");
+  ok(s.verwalterListe.includes(gPc.deviceId), "V0: ehrliches Zweitgeraet in der Verwalter-Liste");
+  ok(s.klingeln.includes(gPc.deviceId), "V0: ehrliches Zweitgeraet im Klingeln");
+  ok(s.abbruch.includes(gPc.deviceId), "V0: ehrliches Zweitgeraet im Klingel-Abbruch");
+  ok(s.anruf.includes(gPc.deviceId), "V0: ehrliches Zweitgeraet im 1:1-Anruf");
+  ok(s.nachliefernEhrlich === "sent", "V0: dem ehrlichen Zweitgeraet wird nachgeliefert");
+  ok(s.nachliefernFremd === "gone", "V0: dem Angreifer wird nicht nachgeliefert");
+}
+
+// ── 2. V2α — die ECHTE Verwalter-Liste weitergereicht ───────────────────────
+// Der schwere Weg: er heilt nicht, das Hebel-2-Veto greift nie, und er verlangt
+// kein Koennen — nur die Bytes weiterschicken, die der Angreifer ohnehin hat.
+// Gemessen (1561e) stand der Angreifer hier an ALLEN SECHS Stellen im Ziel.
+console.log("\n── 2. V2α: die echte Verwalter-Liste weitergereicht ──");
+{
+  const child = await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg), "Vorbedingung: die echte Verwalter-Liste liegt beim Kind");
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, guardian.msg), "V2α: die weitergereichte Liste faellt nicht still durch (P16)");
+  // Die Verfassung MESSEN, nicht annehmen: im VOLLEN Index muss der Angreifer
+  // jetzt wirklich dieselbe Person sein wie der Verwalter. Ohne diese Zeile
+  // koennte der Rest gruen bleiben, weil der Angriff gar nicht stattfand.
+  const full = buildPersonIndex(FULL);
+  ok(full.personIdOf(mallory.deviceId) === full.personIdOf(gHandy.deviceId),
+     "Vorbedingung: im VOLLEN Index ist der Angreifer jetzt dieselbe Person wie der Verwalter");
+  const s = await stellen(child.deviceId, [gHandy.deviceId]);
+  melde("V2α", s);
+  ok(!s.belohnung.includes(mallory.deviceId), "V2α: Angreifer NICHT in den Belohnungs-Zielen");
+  ok(!s.verwalterListe.includes(mallory.deviceId), "V2α: Angreifer bekommt die Verwalter-Liste des Kindes NICHT (R2)");
+  ok(!s.klingeln.includes(mallory.deviceId), "V2α: Angreifer NICHT in den Klingel-Zielen (und damit nicht in der Raum-Allowlist)");
+  ok(!s.abbruch.includes(mallory.deviceId), "V2α: Angreifer NICHT im Klingel-Abbruch");
+  ok(!s.anruf.includes(mallory.deviceId), "V2α: Angreifer NICHT im 1:1-Anruf-Fan-out (und damit nicht im Chat-Fan-out)");
+  ok(s.nachliefernFremd === "gone", "V2α: dem Angreifer wird das Aufgaben-Paket NICHT nachgeliefert");
+  // Und die Gegenprobe in DERSELBEN Verfassung.
+  ok(s.anruf.includes(gPc.deviceId) && s.belohnung.includes(gPc.deviceId),
+     "V2α Gegenprobe: das ehrliche Verwalter-Zweitgeraet traegt trotz Weiterreichen");
+  ok(s.nachliefernEhrlich === "sent", "V2α Gegenprobe: dem ehrlichen Zweitgeraet wird weiter nachgeliefert");
+}
+
+// ── 3. V1 — Weg 1, die Verwalter-Liste FEHLT (das offene Fenster) ───────────
+// Jedes frische Kind-Geraet ist in dieser Verfassung. Der Angreifer traegt das
+// Verwalter-Geraet in seine EIGENE Liste und unterschreibt ECHT.
+console.log("\n── 3. V1: behauptete Liste, Verwalter-Liste fehlt ──");
+{
+  const child = await asChild(gHandy.deviceId, [mallory.deviceId]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, claimMsg), "V1: die behauptete Liste faellt nicht still durch (P16)");
+  const full = buildPersonIndex(FULL);
+  ok(full.personIdOf(mallory.deviceId) === full.personIdOf(gHandy.deviceId),
+     "Vorbedingung: im VOLLEN Index ist der Angreifer dieselbe Person wie der Verwalter");
+  const s = await stellen(child.deviceId, [gHandy.deviceId]);
+  melde("V1", s);
+  ok(!drin(s, mallory.deviceId), "V1: der Angreifer steht in KEINER der fuenf Ziel-Mengen");
+  ok(s.nachliefernFremd === "gone", "V1: dem Angreifer wird nichts nachgeliefert");
+}
+
+// ── 3b. V1c — Weg 1 OHNE Beglaubigung am Fremd-Geraet (die Luecke aus 1501k) ─
+// Der Unterschied zu V1 ist eine einzige weggelassene Beglaubigung, und er
+// verschiebt, WAS den Riegel haelt: mit Beglaubigung faellt das Fremd-Geraet an
+// Glied 4, ohne schon aus `attestableDevices`. In beiden Faellen bleibt eine
+// beglaubigte Liste uebrig, in der das Verwalter-Geraet UNbeglaubigt mitliegt —
+// wer den Filter je Geraet auf die ganze Liste lockert, oeffnet hier wieder.
+console.log("\n── 3b. V1c: Weg 1 ohne Beglaubigung am Fremd-Geraet ──");
+{
+  const child = await asChild(gHandy.deviceId, [mallory.deviceId]);
+  const bare = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: false, updatedAt: STAMP },
+  ]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, bare), "V1c: faellt nicht still durch (P16)");
+  const stored = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
+  ok((stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
+     "Vorbedingung: das Verwalter-Geraet liegt im Eintrag des Angreifers");
+  ok((stored.attested ?? []).length > 0 && !(stored.attested ?? []).includes(gHandy.deviceId),
+     "Vorbedingung: der Eintrag ist beglaubigt — aber NICHT fuer das Verwalter-Geraet");
+  const s = await stellen(child.deviceId, [gHandy.deviceId]);
+  melde("V1c", s);
+  ok(!drin(s, mallory.deviceId), "V1c: der Angreifer steht in KEINER Ziel-Menge (Filter je Geraet)");
+  ok(s.nachliefernFremd === "gone", "V1c: dem Angreifer wird nichts nachgeliefert");
+}
+
+// ── 4. Die SIEBTE Stelle: die rohe Roster-Liste, ganz ohne Index ────────────
+// Vom Tester beim Messen gefunden (1561e) und der Grund, warum ein Riegel am
+// Index allein nicht reicht: `resolveCallTargets` las `getContactDevices`
+// DANEBEN. Ein ganz normales Konto, kein Kind, kein Verwalter — Mallory schreibt
+// die Kennung eines Unbeteiligten ohne jedes Zertifikat in seine EIGENE Liste,
+// und der Unbeteiligte stand in den Anruf-Zielen. `provenOnly` am Index aenderte
+// daran NICHTS. Der 1:1-Anruf-Fan-out speist ueber `message-fanout` auch jede
+// Nachricht und jede Datei: der Unbeteiligte bekam sie mit.
+console.log("\n── 4. Die rohe Roster-Liste (normales Konto, kein Kind) ──");
+{
+  clearFamilyVerbuende();
+  clearProvenKinship();
+  const me = await newDevice();
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Ich",
+  }));
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: mallory.deviceId, displayName: "M", addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  const vorher = resolveCallTargets(me.deviceId, mallory.deviceId).map((t) => t.deviceId);
+  ok(vorher.length === 1 && vorher[0] === mallory.deviceId, "vor dem Angriff: genau ein Ziel (das bekannte Geraet)");
+
+  const forged = await forgeRoster(mallory, attacker.acct, attacker.certs[mallory.deviceId], [
+    { deviceId: mallory.deviceId, publicKeyJwk: mallory.publicKeyJwk, isMain: true, updatedAt: STAMP, accountKeyCert: attacker.certs[mallory.deviceId] },
+    { deviceId: nobody.deviceId, publicKeyJwk: nobody.publicKeyJwk, isMain: false, updatedAt: STAMP },
+  ]);
+  ok(await handleIncomingDeviceRoster(mallory.deviceId, forged), "die Liste mit dem Unbeteiligten wird angenommen (P16)");
+  // Die Vorbedingung MESSEN: liegt der Unbeteiligte wirklich in der ROHEN
+  // Liste? Sonst prueft die Zeile darunter eine Lage, die es nicht gibt — und
+  // ein Nicht-Treffer ist keine Messung (1375).
+  const roh = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
+  ok((roh.devices ?? []).some((d) => d.deviceId === nobody.deviceId),
+     "Vorbedingung: der Unbeteiligte liegt in der rohen Liste des Angreifers");
+  ok(!(roh.attested ?? []).includes(nobody.deviceId),
+     "Vorbedingung: und er ist dort NICHT beglaubigt");
+
+  const nachher = resolveCallTargets(me.deviceId, mallory.deviceId).map((t) => t.deviceId);
+  ok(!nachher.includes(nobody.deviceId), "der Unbeteiligte steht NICHT in den Anruf-/Chat-Zielen");
+  ok(nachher.length === 1, "es bleibt beim einen adressierten Geraet");
+
+  // Und die Gegenprobe, die zeigt, dass der Lauf den Angriff ueberhaupt
+  // herstellen KANN: der WEITE Satz (Eingangs-Filter, Outbox-Aufraeumen) traegt
+  // ihn weiter — dort ist das Absicht, dort geht nichts hinaus.
+  const weit = resolveAllKnownRooms(me.deviceId, mallory.deviceId).map((t) => t.deviceId);
+  ok(weit.includes(nobody.deviceId),
+     "Gegenprobe: im WEITEN Satz steht er sehr wohl — der Angriff ist hergestellt, nur die Sende-Seite ist zu");
+}
+
+// ── 5. Der Anker faellt nie weg (P16) ──────────────────────────────────────
+// Die Enge darf nur BEHAUPTETE Geschwister kosten. Was ein Nutzer adressiert
+// hat, muss adressiert bleiben — sonst waere die Reparatur ein zweites Loch.
+console.log("\n── 5. Der Anker bleibt (P16) ──");
+{
+  const child = await asChild(gHandy.deviceId, [mallory.deviceId]);
+  // Gar keine Liste: der Verwalter ist trotzdem Ziel, ueberall.
+  const s = await stellen(child.deviceId, [gHandy.deviceId]);
+  melde("ohne jede Liste", s);
+  ok(s.belohnung.includes(gHandy.deviceId), "ohne Liste: der Verwalter bleibt Belohnungs-Ziel");
+  ok(s.verwalterListe.includes(gHandy.deviceId), "ohne Liste: der Verwalter bekommt die Verwalter-Liste");
+  ok(s.klingeln.includes(gHandy.deviceId), "ohne Liste: der Verwalter wird angeklingelt");
+  ok(s.anruf.includes(gHandy.deviceId), "ohne Liste: der Verwalter ist 1:1-Anruf-Ziel");
+  ok(s.nachliefernEhrlich === "gone" || s.nachliefernEhrlich === "sent", "ohne Liste: das Nachliefern entscheidet, statt zu werfen");
+  ok((await rebuilder("r3", "t1", gHandy.deviceId)) === "sent", "ohne Liste: dem Verwalter selbst wird nachgeliefert (exakte Kanal-Gleichheit)");
+}
+
+// ── 6. Struktur: die Tueren zum Behauptbaren ───────────────────────────────
+// Der Sinn des Umbaus ist nicht, dass sieben Stellen richtig fragen — es ist,
+// dass eine achte nicht mehr aus Versehen falsch fragen kann. Hier wird darum
+// der ganze `src/`-Baum gezaehlt.
+console.log("\n── 6. Struktur-Riegel: jede Tuer zum Behauptbaren ist benannt ──");
+const SRC = new URL("../src/", import.meta.url).pathname;
+const REPO = new URL("../", import.meta.url).pathname;
+
+/** Die zwei Wege zu einer Auffaecherung, die eine Gegenseite BEHAUPTEN kann. */
+const TUEREN = [
+  { name: "voller Personen-Index", muster: /provenOnly:\s*false/g, heimat: "src/app/lib/person-identity.ts" },
+  { name: "rohe Kontakt-Geraeteliste", muster: /getContactDevices\s*\(/g, heimat: "src/app/lib/contact-device-rosters.ts" },
+];
+
+/**
+ * Wer die Tuer benutzen darf, wie oft, und WARUM. Die Anzahl steht mit dabei:
+ * eine neue Stelle in einer schon gelisteten Datei wird sonst nicht rot, und
+ * `App.tsx` ist gross genug, dass genau das passieren wuerde.
+ *
+ * `offen` heisst: gelesen, NICHT gemessen — die Stelle faechert Empfaenger aus
+ * einer behauptbaren Liste auf, aber weder ihr Leck noch der Preis ihrer Enge
+ * sind gefahren (**A17**). Sie steht hier, damit sie niemand vergisst, nicht
+ * weil sie in Ordnung waere.
+ */
+const ERLAUBT = [
+  { datei: "src/app/lib/call-targets.ts", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
+    warum: "resolveAllKnownRooms: Eingangs-Filter der nativen Huelle + Outbox-Aufraeumen — hier geht nichts hinaus" },
+  { datei: "src/app/lib/call-targets.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "aufraeumen",
+    warum: "dieselbe Funktion, dieselbe Begruendung" },
+  { datei: "src/app/lib/menschen.ts", tuer: "voller Personen-Index", n: 1, art: "anzeige",
+    warum: "Menschen-Liste: eine falsche Faltung ist aergerlich, nicht gefaehrlich" },
+  { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "anzeige",
+    warum: "Kreis-Karte: reine Anzeige" },
+  { datei: "src/app/lib/task-invitations.ts", tuer: "voller Personen-Index", n: 1, art: "zuordnung",
+    warum: "isSenderAccountBound beantwortet 'dieselbe Person?'; die BERECHTIGUNG daneben fragt isSenderAccountProven" },
+  { datei: "src/app/App.tsx", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
+    warum: "purgeContactEverywhere: loescht LOKAL genau das, was der Nutzer als EINEN Menschen sah" },
+  { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "anzeige",
+    warum: "rostersComplete zaehlt nur, OB jeder Verwalter eine Liste geliefert hat — der Inhalt entscheidet nichts" },
+  { datei: "src/app/lib/guardian-relay-crypto.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
+    warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, und sie liegt auf dem Kinderschutz-Meldeweg (R1)" },
+  { datei: "src/app/lib/device-roster-share.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
+    warum: "peerProfilesFor: welche Geraete-Namen ich einem Peer mitschicke — NICHT gemessen" },
+  { datei: "src/app/hooks/use-inbox-listener.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
+    warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen" },
+];
+
+function alleQuellen(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...alleQuellen(p));
+    else if (/\.tsx?$/.test(name)) out.push(p);
+  }
+  return out;
+}
+const quellen = alleQuellen(SRC);
+// Gegenprobe zuerst: findet der Scan ueberhaupt Dateien? Ein leerer Baum meldet
+// sonst dasselbe Gruen wie ein sauberer.
+ok(quellen.length > 100, `Gegenprobe: der Scan sieht den Baum (${quellen.length} Quelldateien)`);
+
+const gefunden = new Map();   // "datei|tuer" → Anzahl
+for (const pfad of quellen) {
+  const rel = relative(REPO, pfad);
+  const text = readFileSync(pfad, "utf8");
+  for (const tuer of TUEREN) {
+    if (rel === tuer.heimat) continue;           // die Tuer selbst
+    const n = (text.match(tuer.muster) ?? []).length;
+    if (n > 0) gefunden.set(`${rel}|${tuer.name}`, n);
+  }
+}
+
+// Gegenprobe zwei: findet der Scan die Tueren ueberhaupt? Ein Muster, das nicht
+// mehr passt, meldet "0 Treffer" und sieht aus wie ein sauberer Baum.
+ok(gefunden.size > 0, `Gegenprobe: der Scan findet Tueren (${gefunden.size} Stellen)`);
+
+const unbekannt = [];
+for (const [schluessel, n] of gefunden) {
+  const eintrag = ERLAUBT.find((e) => `${e.datei}|${e.tuer}` === schluessel);
+  if (!eintrag) unbekannt.push(`${schluessel} (${n}×)`);
+  else if (eintrag.n !== n) unbekannt.push(`${schluessel}: ${n}× statt ${eintrag.n}× — neue Stelle in gelisteter Datei?`);
+}
+ok(unbekannt.length === 0,
+   `keine unbenannte Tuer zum Behauptbaren${unbekannt.length ? ":\n     " + unbekannt.join("\n     ") : ""}`);
+
+const verwaist = ERLAUBT.filter((e) => !gefunden.has(`${e.datei}|${e.tuer}`))
+  .map((e) => `${e.datei}|${e.tuer}`);
+ok(verwaist.length === 0,
+   `keine verwaiste Erlaubnis (eine ohne Treffer haelt nichts)${verwaist.length ? ": " + verwaist.join(", ") : ""}`);
+
+const offen = ERLAUBT.filter((e) => e.art === "offen");
+console.log(`     ${ERLAUBT.length} benannte Stellen, davon ${offen.length} als RESTFLAECHE (gelesen, nicht gemessen):`);
+for (const e of offen) console.log(`       · ${e.datei} — ${e.warum}`);
+
+// ── 7. Die Sende-Stellen selbst greifen zur richtigen Tuer ──────────────────
+// Abschnitt 6 sagt, dass niemand die FALSCHE Tuer benutzt. Er sagt nicht, dass
+// die Sende-Stellen die RICHTIGE benutzen — eine Stelle, die gar nichts mehr
+// auffaechert, kaeme dort ebenso durch. Drei davon stecken in `App.tsx` und
+// lassen sich nicht importieren (React-Hooks); sie haengen darum als
+// Quelltext-Riegel dran.
+console.log("\n── 7. Die Sende-Stellen greifen zur Empfaenger-Tuer ──");
+const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+ok(appSrc.includes('deliveryFanOut(args.memberDeviceIds, { exclude: me.deviceId })'),
+   "Gruppen-Anruf: die Klingel-Ziele kommen aus deliveryFanOut");
+ok(appSrc.includes('deliveryFanOut([identity.deviceId, ...round.guardianIds], { exclude: identity.deviceId })'),
+   "Familien-Runde: die Verwalter-Liste geht an deliveryFanOut-Ziele");
+ok(appSrc.includes('const index = buildDeliveryIndex();'),
+   "Klingel-Abbruch: die Geschwister kommen aus buildDeliveryIndex");
+ok(!/buildPersonIndex\(\s*\)/.test(appSrc), "App.tsx baut nirgends mehr einen Index ohne Ansage");
+const rewardsSrc = readFileSync(new URL("../src/app/lib/family-rewards.ts", import.meta.url), "utf8");
+ok(rewardsSrc.includes("deliveryFanOut([childDeviceId, ...guardianIds]"),
+   "familyRewardTargets faechert ueber die Empfaenger-Tuer auf");
+const deliverySrc = readFileSync(new URL("../src/app/lib/delivery-targets.ts", import.meta.url), "utf8");
+ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnly:\s*false/.test(deliverySrc),
+   "die Tuer selbst kennt nur den Beweis-Modus — sie hat keinen Schalter");
+
+console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

@@ -1203,7 +1203,7 @@ function alsCaroMitKontaktBen() {
 alsCaroMitKontaktBen();
 buehne(await handleIncomingDeviceRoster(benEcht.deviceId, bensListe) === true,
   "Caro nimmt Bens Liste an — er ist ihr Kontakt, die Liste ist echt signiert");
-const caroIndex = buildPersonIndex();
+const caroIndex = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
 buehne(caroIndex.personIdOf(annaHandy.deviceId) === caroIndex.personIdOf(benEcht.deviceId),
   "und ihr Personen-Index führt Anna und Ben zusammen — die Behauptung sitzt");
 

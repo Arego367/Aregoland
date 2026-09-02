@@ -23,7 +23,8 @@
 
 import { deriveRoomId } from "@/app/auth/share";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
-import { getPersonDevices } from "@/app/lib/person-identity";
+import { buildDeliveryIndex, deliveryContactDevices } from "@/app/lib/delivery-targets";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getGuardianTargetDeviceIds } from "@/app/lib/signal/guardian-targets";
 
 /** Ein einzelnes Anruf-Ziel: ein Gerät der Gegenseite + die Pair-Room dorthin. */
@@ -38,18 +39,12 @@ export interface CallTarget {
   isKnown: boolean;
 }
 
-/**
- * Alle Anruf-Ziele für einen Kontakt: ein Eintrag je Gerät aus seiner geteilten
- * Geräte-Liste, PLUS dem bereits bekannten (Haupt-)Gerät `contactDeviceId`. Das
- * bekannte Gerät ist IMMER dabei — auch wenn (noch) keine Liste geteilt wurde; dann
- * ist es das einzige Ziel und der Fan-out fällt exakt auf das heutige Verhalten
- * zurück. Dedupe über die Geräte-ID. Das eigene Gerät (`myDeviceId`) wird nie zum
- * Ziel (man ruft sich nicht selbst an).
- *
- * Reihenfolge: das bekannte Gerät zuerst (stabiler Vorrang fürs UI / die
- * Primär-Verbindung), danach die übrigen Geräte in Listen-Reihenfolge.
- */
-export function resolveCallTargets(myDeviceId: string, contactDeviceId: string): CallTarget[] {
+/** Gemeinsamer Aufbau beider Fassungen — sie unterscheiden sich in EINER Quelle. */
+function collect(
+  myDeviceId: string,
+  contactDeviceId: string,
+  siblings: () => Array<{ deviceId: string; isMain: boolean }>,
+): CallTarget[] {
   const seen = new Set<string>();
   const targets: CallTarget[] = [];
 
@@ -59,28 +54,94 @@ export function resolveCallTargets(myDeviceId: string, contactDeviceId: string):
     targets.push({ deviceId, roomId: deriveRoomId(myDeviceId, deviceId), isMain, isKnown });
   };
 
-  // Das bekannte Gerät immer zuerst (= heutige Pair-Room des Chats).
+  // Das bekannte Gerät immer zuerst (= heutige Pair-Room des Chats). Es ist der
+  // ANKER, keine Behauptung: der Nutzer hat sich an genau diese Kennung
+  // gerichtet. Es steht darum in BEIDEN Fassungen und fällt nie weg.
   add(contactDeviceId, false, true);
-  for (const d of getContactDevices(contactDeviceId)) {
-    add(d.deviceId, d.isMain === true, d.deviceId === contactDeviceId);
-  }
-  // 538o: Zusätzlich ALLE Geräte der PERSON (Union über alle geteilten Listen). So
-  // klingelt der Anruf auch dann auf jedem Gerät der Person, wenn unter DIESER
-  // bekannten ID (noch) keine Liste empfangen wurde, ein anderes Gerät der Person
-  // seine Liste aber geteilt hat — robust für „6 Geräte, alle online".
-  for (const d of getPersonDevices(contactDeviceId)) {
-    add(d.deviceId, d.isMain, d.deviceId === contactDeviceId);
-  }
+  for (const d of siblings()) add(d.deviceId, d.isMain, d.deviceId === contactDeviceId);
   // 635 (Schicht 1): server-aufgelöste LEBENDE Verwalter-/Kind-Geräte zusätzlich
   // einspeisen (Presence für eine berechtigte, server-autoritative Beziehung). Heilt
   // #25 ohne Neu-Koppeln: wandert die lebende Identität der Person auf ein anderes
   // Gerät, ist der eingefrorene Kontakt allein tot — der aufgelöste Verbund nicht.
   // Leer für normale Kontakte (der Server liefert dort nichts), also kein
-  // Verhaltenswechsel außerhalb der Verwalter-Beziehung.
+  // Verhaltenswechsel außerhalb der Verwalter-Beziehung. Steht in BEIDEN
+  // Fassungen: die Gruppen kommen vom eigenen Server, nicht aus P2P-Verkehr —
+  // eine Gegenseite kann daran nichts behaupten.
   for (const id of getGuardianTargetDeviceIds(contactDeviceId)) {
     add(id, false, id === contactDeviceId);
   }
   return targets;
+}
+
+/**
+ * Alle Anruf-Ziele für einen Kontakt: das bereits bekannte (Haupt-)Gerät
+ * `contactDeviceId` PLUS die Geräte, die BELEGT zu ihm gehören. Hat der Kontakt
+ * (noch) keine beglaubigte Liste geteilt, ist das bekannte Gerät das einzige
+ * Ziel und der Fan-out fällt exakt auf das heutige Einzel-Geräte-Verhalten
+ * zurück. Dedupe über die Geräte-ID. Das eigene Gerät (`myDeviceId`) wird nie
+ * zum Ziel (man ruft sich nicht selbst an).
+ *
+ * Reihenfolge: das bekannte Gerät zuerst (stabiler Vorrang fürs UI / die
+ * Primär-Verbindung), danach die übrigen Geräte in Listen-Reihenfolge.
+ *
+ * DIE VORGABE IST SEIT 1561 DIE ENGE (**S12**). Diese Funktion speist den
+ * ausgehenden Anruf-Fan-out UND — über {@link message-fanout} — jede 1:1-Nachricht
+ * und jede Datei. Sie zog ihre Geschwister-Geräte bis 1561 aus zwei behauptbaren
+ * Quellen: der rohen Roster-Liste und dem vollen Personen-Index. Gemessen
+ * (1561e): ein Angreifer, der sich hineinvereinigt, stand im Ziel — und bekam
+ * damit nicht nur den Klingelton, sondern die Nachrichten. Wer den WEITEN Satz
+ * wirklich braucht, nimmt {@link resolveAllKnownRooms} und sagt dazu, wofür.
+ *
+ * 538o („robust für 6 Geräte, alle online") bleibt erhalten, solange die Listen
+ * beglaubigt sind: ein Gerät, das seine eigene Liste beim Empfänger gar nicht
+ * zustellen kann, kommt weiter über den Beweis der Erstgeräte-Liste herein.
+ */
+export function resolveCallTargets(myDeviceId: string, contactDeviceId: string): CallTarget[] {
+  return collect(myDeviceId, contactDeviceId, () => {
+    const out: Array<{ deviceId: string; isMain: boolean }> = [];
+    // Die geteilte Liste dieses Kontakts, aber nur ihr beglaubigter Teil.
+    for (const d of deliveryContactDevices(contactDeviceId)) out.push(d);
+    // 538o: zusätzlich die Geräte der PERSON über alle Listen hinweg — im
+    // Beweis-Modus, also ohne die Behauptungen fremder Listen.
+    const index = buildDeliveryIndex();
+    for (const id of index.devicesOf(contactDeviceId)) out.push({ deviceId: id, isMain: index.isMain(id) });
+    return out;
+  });
+}
+
+/**
+ * Der WEITE Satz: dieselben Rooms, aber über die Geräte-Listen, wie sie
+ * ankommen — Behauptungen eingeschlossen.
+ *
+ * NICHT ZUM SENDEN. Es gibt genau zwei Fragen, für die der weite Satz der
+ * richtige ist, und beide schicken nichts hinaus:
+ *
+ *  - **Der Eingangs-Filter der nativen Hülle** ({@link native-call-gate}):
+ *    welche Pair-Rooms dürfen dieses Gerät anklingeln. Hier ist Enge kein
+ *    Gewinn, sondern ein Verlust — ein ehrliches Zweitgerät ohne beglaubigte
+ *    Liste erreichte mich sonst nicht mehr. Ob der Satz auch dort enger werden
+ *    sollte, ist die umgekehrte Richtung (einwärts) und eine eigene Frage; sie
+ *    ist bewusst NICHT mit 1561 beantwortet, weil sie niemand gemessen hat
+ *    (**A17**).
+ *  - **Das Aufräumen der Outbox** (Text-Korrektur, Löschen): dort wird eine
+ *    wartende Nachricht aus Ziel-Rooms GERÄUMT. Ein Room zu viel zu räumen ist
+ *    folgenlos; einen zu wenig nicht — ein vor 1561 eingereihter Eintrag käme
+ *    sonst nie mehr weg und liefe beim nächsten Flush als alte Fassung hinaus
+ *    (**S15**).
+ */
+export function resolveAllKnownRooms(myDeviceId: string, contactDeviceId: string): CallTarget[] {
+  return collect(myDeviceId, contactDeviceId, () => {
+    const out: Array<{ deviceId: string; isMain: boolean }> = [];
+    for (const d of getContactDevices(contactDeviceId)) {
+      if (d?.deviceId) out.push({ deviceId: d.deviceId, isMain: d.isMain === true });
+    }
+    const full = buildPersonIndex({
+      provenOnly: false,
+      claimsOk: "Eingangs-Filter und Outbox-Aufraeumen: hier geht nichts hinaus (1561)",
+    });
+    for (const d of full.devicesOf(contactDeviceId)) out.push({ deviceId: d.deviceId, isMain: d.isMain });
+    return out;
+  });
 }
 
 /**
@@ -97,8 +158,11 @@ export function ensureCallTargetsConnected(
 }
 
 /**
- * Ob ein Kontakt überhaupt mehr als ein Gerät hat (geteilte Liste mit Zusatz-Geräten).
- * Nur dann ist ein echter Fan-out nötig; sonst bleibt der Einzel-Geräte-Pfad.
+ * Ob an einen Kontakt überhaupt mehr als ein Gerät geht. Nur dann ist ein echter
+ * Fan-out nötig; sonst bleibt der Einzel-Geräte-Pfad.
+ *
+ * Zählt seit 1561 die ENGE Fassung — die Frage ist „muss ich auffächern?", und
+ * aufgefächert wird an die belegten Geräte.
  */
 export function hasMultipleDevices(myDeviceId: string, contactDeviceId: string): boolean {
   return resolveCallTargets(myDeviceId, contactDeviceId).length > 1;

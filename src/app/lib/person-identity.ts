@@ -198,7 +198,42 @@ export interface PersonIndex {
   isMain(deviceId: string): boolean;
 }
 
-export interface PersonIndexOptions {
+/**
+ * WELCHEN Index — und die Antwort ist seit 1561 PFLICHT.
+ *
+ * Bis dahin war der volle Index die Vorgabe: `buildPersonIndex()` ohne Argument
+ * gab die Fassung MIT den Behauptungen heraus, und ob eine Stelle Anzeige oder
+ * Empfänger-Liste war, stand im Aufruf nirgends. Der Schutz lebte davon, dass
+ * der Nächste an `provenOnly` denkt — und genau das ist der Schalter, den
+ * **S12** meint. Gemessen vom Tester (1561e) an SECHS Sende-Stellen, jede über
+ * den vollen Index: in jeder Angriffs-Verfassung stand der Angreifer im Ziel,
+ * und mit dem Beweis-Modus in keiner.
+ *
+ * Darum gibt es die Fassung ohne Argument nicht mehr. Wer die volle will, sagt
+ * ausdrücklich, warum die Behauptung an SEINER Stelle richtig ist
+ * ({@link ClaimingPersonIndexOptions.claimsOk}) — ein Satz im Quelltext, den
+ * der nächste Leser gegen seinen eigenen Fall halten kann.
+ *
+ * WER SENDET, KOMMT HIER GAR NICHT VORBEI: die Empfänger-Auffächerung hat eine
+ * eigene Tür ({@link delivery-targets}), und die kennt nur den Beweis-Modus.
+ */
+export type PersonIndexOptions = ProvenPersonIndexOptions | ClaimingPersonIndexOptions;
+
+export interface ClaimingPersonIndexOptions {
+  provenOnly: false;
+  /**
+   * Warum die Behauptung an dieser Stelle richtig ist — kurz, im Quelltext.
+   *
+   * Für Anzeige und Zuordnung ist der volle Index die richtige Antwort: dass
+   * Ben Annas Gerät neben seines stellt, macht die Liste falsch, aber nicht
+   * gefährlich. Gefährlich wird sie, wenn eine BERECHTIGUNG oder ein
+   * EMPFÄNGER daran hängt. Wer hier keinen Satz zustande bringt, hat die
+   * falsche Tür erwischt.
+   */
+  claimsOk: string;
+}
+
+export interface ProvenPersonIndexOptions {
   /**
    * Nur BEWIESENE Zugehörigkeit vereinigen (1477e) — jede Quelle, aus der eine
    * Gegenseite etwas BEHAUPTEN kann, bleibt draußen.
@@ -242,7 +277,7 @@ export interface PersonIndexOptions {
    * Gefährlich wird sie erst, wenn eine BERECHTIGUNG daran hängt — und genau
    * dort steht diese Schranke ({@link isSenderAccountProven}).
    */
-  provenOnly?: boolean;
+  provenOnly: true;
 }
 
 /**
@@ -250,10 +285,11 @@ export interface PersonIndexOptions {
  * (Menschen-Liste) einmal bauen und mehrfach abfragen, statt pro Eintrag neu.
  *
  * Mit `provenOnly` antwortet er ausschließlich aus beweisbaren Quellen — siehe
- * {@link PersonIndexOptions}.
+ * {@link PersonIndexOptions}. Das Argument ist PFLICHT (1561): welche Fassung
+ * eine Stelle braucht, soll im Aufruf stehen und nicht in der Vorgabe.
  */
-export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
-  const provenOnly = opts?.provenOnly === true;
+export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
+  const provenOnly = opts.provenOnly === true;
   const parent = new Map<string, string>();
   const mainIds = new Set<string>();
 
@@ -442,14 +478,16 @@ export function buildPersonIndex(opts?: PersonIndexOptions): PersonIndex {
   };
 }
 
-/** Einzelabfrage: kanonische Personen-ID zu einer Geräte-ID. */
-export function resolvePersonId(deviceId: string): string {
-  if (!deviceId) return deviceId;
-  return buildPersonIndex().personIdOf(deviceId);
-}
-
-/** Einzelabfrage: alle Geräte der Person zu einer Geräte-ID (inkl. ihr selbst). */
-export function getPersonDevices(deviceId: string): PersonDevice[] {
-  if (!deviceId) return [];
-  return buildPersonIndex().devicesOf(deviceId);
-}
+/*
+ * KEINE argumentlosen Einzelabfragen mehr (1561). Bis dahin standen hier
+ * `resolvePersonId(id)` und `getPersonDevices(id)` — zwei Türen zum vollen
+ * Index, die ihre Fassung nicht nannten. `getPersonDevices` war genau die
+ * Zeile, über die der 1:1-Anruf-Fan-out seine Ziele zog (`call-targets.ts`),
+ * und sie sah an der Aufrufstelle aus wie eine harmlose Nachschlage-Frage.
+ *
+ * Wer eine Personen-ID oder die Geräte einer Person braucht, baut den Index
+ * ausdrücklich: `buildPersonIndex({ provenOnly: false, claimsOk: "…" })` für
+ * Anzeige und Zuordnung, `{ provenOnly: true }` für eine Berechtigung. Wer
+ * SENDEN will, nimmt {@link delivery-targets} — die Tür kennt den vollen Index
+ * gar nicht.
+ */

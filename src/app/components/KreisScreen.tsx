@@ -347,7 +347,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
   const loadSnapshot = () => ({
     groupChats: loadKreisGroupChats(),
-    personIndex: buildPersonIndex(),
+    personIndex: buildPersonIndex({
+      provenOnly: false,
+      claimsOk: "Kreis-Karte: reine Anzeige \u2014 eine falsche Faltung ist \u00e4rgerlich, nicht gef\u00e4hrlich",
+    }),
     // FSK 12 (`contact:group-create`) — die Stufe, nicht das Kind-Flag (1358).
     mayGroup: mayTakePartInGroups(),
     events: loadCalendarEvents(),

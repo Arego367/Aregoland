@@ -1,7 +1,7 @@
 // Aufgabe 538o — Unit-Tests für die Personen-Gruppierung (mehrere Geräte EINER
 // Person als EINE Person). Deckt drei Schichten ab:
 //
-//   • person-identity.buildPersonIndex(): Union-Find über die geteilten Geräte-
+//   • person-identity.buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" }): Union-Find über die geteilten Geräte-
 //     Listen — zwei Geräte einer Person ergeben EINE Gruppe; kanonische ID =
 //     Hauptgerät (sonst kleinste ID); transitiver Zusammenschluss über mehrere
 //     Listen; unbekannte ID bleibt für sich.
@@ -11,7 +11,10 @@
 //     getrennt; der Ein-Geräte-Pfad ohne geteilte Liste bleibt unverändert.
 //   • call-targets.resolveCallTargets(): der Anruf-Fan-out trifft ALLE Geräte der
 //     Person (Aras' Bug „nur ein Gerät klingelt"), auch wenn unter der bekannten
-//     ID keine Liste empfangen wurde, ein anderes Gerät der Person seine aber teilte.
+//     ID keine Liste empfangen wurde, ein anderes Gerät der Person seine aber
+//     teilte — seit 1561 aber nur ueber eine BEGLAUBIGTE Liste. Beides steht in
+//     Abschnitt 5 nebeneinander; die Sende-Seite selbst haengt in
+//     `delivery-targets.smoke.mjs`.
 //
 // Alle Module lesen ausschließlich aus localStorage — der Test stellt einen
 // localStorage-Ersatz + die nötigen Browser-Globals und seedet pro Szenario.
@@ -36,7 +39,14 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { buildPersonIndex, resolvePersonId, getPersonDevices } = await import("../src/app/lib/person-identity.ts");
+const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+// 1561: `resolvePersonId`/`getPersonDevices` gibt es nicht mehr — zwei Tueren zum
+// vollen Index, die ihre Fassung nicht nannten (ueber `getPersonDevices` zog der
+// 1:1-Anruf-Fan-out seine Ziele). Der Lauf prueft dieselben Fragen ueber den
+// ausdruecklich gebauten Index.
+const FULL = { provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" };
+const resolvePersonId = (id) => (id ? buildPersonIndex(FULL).personIdOf(id) : id);
+const getPersonDevices = (id) => (id ? buildPersonIndex(FULL).devicesOf(id) : []);
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
 const { resolveCallTargets } = await import("../src/app/lib/call-targets.ts");
 
@@ -71,6 +81,15 @@ const STRANGER = "mmm-bob";
 function roster(knownId, devices, updatedAt = "2026-01-01T00:00:00.000Z") {
   return { [knownId]: { devices, updatedAt } };
 }
+/**
+ * Dieselbe Liste, aber BEGLAUBIGT (1500: `attested` ist die Teilmenge, die die
+ * Liste belegt statt behauptet). Die Kryptographie dahinter faehrt
+ * `contact-roster-attestation.smoke.mjs`; hier zaehlt allein, wie sich die
+ * Auffaecherung mit und ohne Beleg verhaelt.
+ */
+function attestedRoster(knownId, devices, updatedAt = "2026-01-01T00:00:00.000Z") {
+  return { [knownId]: { devices, updatedAt, attested: devices.map((d) => d.deviceId) } };
+}
 const dev = (deviceId, isMain) => ({ deviceId, publicKeyJwk: {}, isMain, updatedAt: "2026-01-01T00:00:00.000Z" });
 
 // ── 1. person-identity: Gruppierung ──────────────────────────────────────────
@@ -83,7 +102,7 @@ console.log("\n── person-identity: Gruppierung ──");
   eq(resolvePersonId(PC), PHONE, "Zweitgerät mappt auf das Hauptgerät als Personen-ID");
 
   const devices = getPersonDevices(PC).map((d) => d.deviceId).sort();
-  eq(devices, [PC, PHONE].sort(), "getPersonDevices liefert beide Geräte der Person");
+  eq(devices, [PC, PHONE].sort(), "devicesOf liefert beide Geräte der Person");
 
   // Eine unbekannte/fremde ID bleibt für sich.
   eq(resolvePersonId(STRANGER), STRANGER, "unbekannte ID bleibt eigene Person");
@@ -106,7 +125,7 @@ console.log("\n── person-identity: transitiv über mehrere Listen ──");
       ...roster(PC, [dev(PHONE, true), dev(PC, false), dev(THIRD, false)]),
     },
   });
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   const pid = idx.personIdOf(THIRD);
   eq(pid, PHONE, "drittes Gerät landet transitiv beim Hauptgerät");
   eq(idx.devicesOf(THIRD).map((d) => d.deviceId).sort(), [PC, PHONE, THIRD].sort(), "alle drei Geräte = eine Person");
@@ -168,10 +187,26 @@ console.log("\n── call-targets: Anruf-Fan-out ──");
 {
   const ME = "ggg-me";
   // Anruf an das Zweitgerät PC; die Person-Liste wurde unter PHONE empfangen. Der
-  // Fan-out muss trotzdem BEIDE Geräte (PC + PHONE) als Ziel haben.
-  seed({ [K.rosters]: roster(PHONE, [dev(PHONE, true), dev(PC, false)]) });
+  // Fan-out muss trotzdem BEIDE Geräte (PC + PHONE) als Ziel haben. 538o gilt
+  // unveraendert — es haengt seit 1561 nur an einer BEGLAUBIGTEN Liste.
+  seed({ [K.rosters]: attestedRoster(PHONE, [dev(PHONE, true), dev(PC, false)]) });
   const targets = resolveCallTargets(ME, PC).map((t) => t.deviceId).sort();
   eq(targets, [PC, PHONE].sort(), "Fan-out trifft alle Geräte der Person, auch quer zur empfangenen Liste");
+
+  // 1561 — DER UNTERSCHIED, den diese Aufgabe gemacht hat. Dieselbe Liste OHNE
+  // Beglaubigung faechert nicht mehr auf: `resolveCallTargets` speist den
+  // ausgehenden Anruf UND (ueber `message-fanout`) jede 1:1-Nachricht und jede
+  // Datei, und eine unbeglaubigte Liste ist eine Behauptung — wer sich
+  // hineinschreibt, bekaeme den Klingelton und die Nachrichten (**S13**).
+  // Bis 1561 stand hier die Zeile darueber MIT `roster(...)`, also mit der
+  // unbeglaubigten Liste; genau das war der Befund.
+  seed({ [K.rosters]: roster(PHONE, [dev(PHONE, true), dev(PC, false)]) });
+  const claimed = resolveCallTargets(ME, PC).map((t) => t.deviceId);
+  eq(claimed, [PC], "unbeglaubigte Liste faechert NICHT auf — nur das adressierte Gerät (1561)");
+  // Und die Gegenprobe dazu, damit die Zeile darueber nicht bloss „nichts
+  // gefunden" heisst: fuer die ANZEIGE gilt dieselbe Liste weiter.
+  eq(buildPersonIndex(FULL).devicesOf(PC).map((d) => d.deviceId).sort(), [PC, PHONE].sort(),
+     "Gegenprobe: fuer die Anzeige faltet dieselbe unbeglaubigte Liste weiter");
 
   // Ohne Liste: genau das bekannte Gerät (heutiges Verhalten, keine Regression).
   seed({});

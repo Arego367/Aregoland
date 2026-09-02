@@ -209,7 +209,7 @@ ok(attestedOf(ben1.deviceId).includes(ben1.deviceId),
   // Der VOLLE Index bleibt unveraendert — dort ist die Behauptung weiter drin,
   // und das ist Absicht (Anzeige/Zuordnung). Faellt diese Zeile um, hat der
   // Umbau still am vollen Index gedreht.
-  const full = buildPersonIndex();
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(full.personIdOf(ben1.deviceId) === full.personIdOf(anna2.deviceId),
      "voller Index unveraendert: die Behauptung vereinigt dort weiterhin");
 }
@@ -223,7 +223,7 @@ ok(await handleIncomingDeviceRoster(anna1.deviceId, legacy),
 ok(rosters()[anna1.deviceId]?.devices?.length === 2, "Liste ohne Beweis → vollstaendig gespeichert");
 ok(attestedOf(anna1.deviceId).length === 0, "Liste ohne Beweis → gilt als Behauptung");
 {
-  const full = buildPersonIndex();
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(full.personIdOf(anna2.deviceId) === full.personIdOf(anna1.deviceId),
      "Liste ohne Beweis: der volle Index vereinigt wie vor dem Umbau");
   const proven = buildPersonIndex({ provenOnly: true });
@@ -288,7 +288,7 @@ store.set("aregoland_contacts", JSON.stringify([
   const proven = buildPersonIndex({ provenOnly: true });
   ok(proven.personIdOf(mallory1.deviceId) !== proven.personIdOf(anna1.deviceId),
      "Beweis-Modus: erschlichener Konto-Schluessel vereinigt NICHT (693 ist hier raus)");
-  const full = buildPersonIndex();
+  const full = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(full.personIdOf(mallory1.deviceId) === full.personIdOf(anna1.deviceId),
      "voller Index unveraendert: 693 vereinigt dort weiterhin (Anzeige)");
 }

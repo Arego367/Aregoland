@@ -60,14 +60,14 @@ function seedContacts(ids) {
 console.log("\n── Verwalter-Geräte G1+G2 falten über family_verbuende ──");
 {
   seedContacts(["G1", "G2"]);
-  const before = buildPersonIndex();
+  const before = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(before.personIdOf("G1") !== before.personIdOf("G2"),
     "ohne Anker erscheint der Verwalter noch DOPPELT (zwei Personen)");
 
   const changed = registerFamilyVerbund([["G1", "G2"]]);
   ok(changed === true, "registerFamilyVerbund meldet eine neue Gruppe");
 
-  const after = buildPersonIndex();
+  const after = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(after.personIdOf("G1") === after.personIdOf("G2"),
     "mit family_verbuende sind G1 und G2 EINE Person");
   ok(after.devicesOf("G1").some((d) => d.deviceId === "G2"),
@@ -88,7 +88,7 @@ console.log("\n── Einzelgerät-Gruppe wird ignoriert ──");
 {
   seedContacts(["A", "B"]);
   ok(registerFamilyVerbund([["A"]]) === false, "Gruppe mit nur einer ID ändert nichts");
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") !== idx.personIdOf("B"),
     "zwei unabhängige Geräte bleiben getrennt (kein Fehl-Merge)");
 }
@@ -100,7 +100,7 @@ console.log("\n── Transitiv über überlappende Gruppen ──");
 {
   seedContacts(["C1", "C2", "C3"]);
   registerFamilyVerbund([["C1", "C2"], ["C2", "C3"]]);
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   const p = idx.personIdOf("C1");
   ok(idx.personIdOf("C2") === p && idx.personIdOf("C3") === p,
     "C1, C2, C3 falten transitiv zu einer Person");
@@ -113,7 +113,7 @@ console.log("\n── Reset ──");
   seedContacts(["G1", "G2"]);
   registerFamilyVerbund([["G1", "G2"]]);
   clearFamilyVerbuende();
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("G1") !== idx.personIdOf("G2"),
     "nach clearFamilyVerbuende sind die Geräte wieder getrennt");
 }
@@ -125,7 +125,7 @@ console.log("\n── Robuste Eingabe-Prüfung ──");
   ok(registerFamilyVerbund("nope") === false, "Nicht-Array wird abgewiesen");
   ok(registerFamilyVerbund([[123, null, "A"]]) === false,
     "Gruppe ohne >=2 gültige String-IDs trägt nichts bei");
-  const idx = buildPersonIndex();
+  const idx = buildPersonIndex({ provenOnly: false, claimsOk: "Test: volle Fassung (Anzeige/Zuordnung)" });
   ok(idx.personIdOf("A") !== idx.personIdOf("B"), "keine Fehl-Zusammenführung durch kaputte Eingabe");
 }
 
