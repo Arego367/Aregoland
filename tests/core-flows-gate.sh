@@ -235,8 +235,11 @@ node tests/smoke-fixed-wait-guard.mjs
 #
 # 1546 — dazugekommen ist die ENTWARNUNG: laeuft wieder alles, haengt der
 # Waechter einmalig einen Kommentar mit dem Marker
-# `<!-- deploy-wieder-ausgeliefert -->` an sein offenes Ticket, und AL nimmt
-# daran den zweiten Stern zurueck. Sie ist die einzige Stelle, an der der
+# `<!-- deploy-wieder-ausgeliefert -->` an sein offenes Ticket. Bis 1558h nahm
+# AL daran den zweiten Stern zurueck; das tut sie NICHT mehr — jede
+# Deploy-Meldung behaelt ihre zwei Sterne, bis ihr Deckblatt zu ist, und der
+# Kommentar ist seither reine Auskunft an den Leser des Tickets. Sie ist die
+# einzige Stelle, an der der
 # Waechter etwas BEHAUPTET statt zu schweigen, und sie laeuft fast nie (vier
 # Stillstands-Tickets in vier Wochen) — man sieht ihr also nicht an, ob sie
 # noch richtig urteilt. Der gefaehrlichste Fall ist dabei nicht der falsche
