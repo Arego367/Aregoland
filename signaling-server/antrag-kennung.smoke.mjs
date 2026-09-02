@@ -215,7 +215,7 @@ process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 // 1422: Punkt 8/9 fahren die Freischaltung mit — sie hängt am Admin-Token.
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 
-await import('./server.js');
+const serverMod = await import('./server.js');
 const { openDb } = await import('./db.js');
 const db = openDb(TEST_DB);
 
@@ -1245,6 +1245,205 @@ try {
   check(zweitLog.includes('AL-H-Adresse-1545t'),
     '15m und sagt im Log, dass er es getan hat');
   try { zweit.kill('SIGKILL'); } catch { /* egal */ }
+
+  // ── 16. Aus nachgewiesen wird ausgeliefert (1545m) ─────────────────────────
+  //
+  // Nachgewiesen ist ausdrücklich noch nicht ausgeliefert ([[6.111]]). Dazwischen
+  // liegt Arbeit auf dem WIRT — ein eigenes Zertifikat, ein nginx-Block —, die im
+  // Container nicht passieren kann. Der Abgleich dort fragt hier, was er bedienen
+  // soll (`GET /admin/space-domains`), und meldet zurück, was wirklich steht
+  // (`POST /admin/space-domain-live`). Erst DANN entsteht die Adress-Zeile.
+  //
+  // Warum die Regeln hier liegen und nicht im Skript: „darf ausgeliefert werden"
+  // ist dieselbe Frage wie „hat einen Auftritt". Ein zweiter Ort dafür liefe
+  // auseinander, und der Unterschied sähe für den Besucher aus wie „diese Seite
+  // gibt es nicht".
+  const sorgeFuerAlHWiederherstellen = (slug) => {
+    const bestand = db.exec(
+      `SELECT laeuft_bis, ruht_seit, impressum_name, impressum_address, impressum_contact
+         FROM public_space_urls WHERE space_id = ? LIMIT 1`, [HAUS_ANTRAG]);
+    if (!bestand.length || !bestand[0].values.length) return false;
+    const [bis, ruht, iName, iAdr, iKontakt] = bestand[0].values[0];
+    db.run(
+      `INSERT INTO public_space_urls
+         (slug, space_id, request_id, granted_at, granted_by, art,
+          impressum_name, impressum_address, impressum_contact, laeuft_bis, ruht_seit, gewarnt_am)
+       VALUES (?, ?, NULL, ?, 'auto', 'al_h_id', ?, ?, ?, ?, ?, NULL)`,
+      [slug, HAUS_ANTRAG, new Date().toISOString(), iName, iAdr, iKontakt, bis, ruht]);
+    return true;
+  };
+  const zieleHolen = async (kopf = { Authorization: `Bearer ${ADMIN_TOKEN}` }) =>
+    fetch(`${BASE}/admin/space-domains`, { headers: kopf })
+      .then(async (r16) => ({ status: r16.status, json: await r16.json().catch(() => null) }))
+      .catch(() => ({ status: 0, json: null }));
+  const zielFuer = (liste, d) => (liste?.ziele || []).find((z) => z.domain === d) || null;
+  const liveRuf = (domain, live) => post('/admin/space-domain-live',
+    { domain, live }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+
+  // 16a — die Liste ist zu. Sie sagt, welche fremden Adressen wir bedienen;
+  // wer sie lesen kann, kennt jedes Haus mit eigener Adresse.
+  const zieleOhne = await zieleHolen({});
+  check(zieleOhne.status === 401 || zieleOhne.status === 403,
+    `16a die Ziel-Liste ist ohne Token zu (${zieleOhne.status})`);
+
+  // 16b — eingetragen, aber NICHT nachgewiesen: kein Ziel. Ohne diesen Riegel
+  // holten wir ein Zertifikat für eine Adresse, die uns nicht gehört.
+  const dAus = await domainRuf('claim', HAUS_ANTRAG, antragG, 'ausliefern.de');
+  check(dAus.status === 200, `16b eine eigene Adresse lässt sich eintragen (${dAus.status})`);
+  let ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de') === null,
+    '16c ohne Nachweis steht sie NICHT auf der Ziel-Liste');
+
+  // 16d — mit Nachweis schon, und sie trägt den Slug, den der Block zeigen soll:
+  // die AL-H-ID-Adresse. Ein Kürzel kann fehlen, die hat jedes Haus mit Auftritt.
+  dnsAntworten.set('_aregoland-verify.ausliefern.de', domainZeile('ausliefern.de')[1]);
+  const dAusOk = await domainRuf('verify', HAUS_ANTRAG, antragG, 'ausliefern.de');
+  check(dAusOk.status === 200, `16d der Nachweis trägt (${dAusOk.status})`);
+  ziele16 = await zieleHolen();
+  const ziel = zielFuer(ziele16.json, 'ausliefern.de');
+  check(ziel?.slug === ANTRAG_ALH && ziel?.space_id === HAUS_ANTRAG,
+    `16e jetzt steht sie drauf, mit der AL-H-ID-Adresse als Ziel (${JSON.stringify(ziel)})`);
+  check(ziel?.live === false, '16f und noch als „steht nicht" markiert');
+
+  // 16g — dieselbe Antwort zeilenweise für den Abgleich auf dem Wirt. Die
+  // Kopfzeile ist kein Schmuck: an ihr erkennt das Skript, dass die Antwort
+  // wirklich von hier kommt. Ohne sie ginge eine fremde 200-Antwort als „keine
+  // Ziele" durch — und der Abgleich räumt weg, was nicht auf der Liste steht.
+  const textForm = await fetch(`${BASE}/admin/space-domains?format=text`,
+    { headers: { Authorization: `Bearer ${ADMIN_TOKEN}` } }).then((r16) => r16.text()).catch(() => '');
+  check(textForm.startsWith('# space-domains v1\n'), '16g die Text-Form trägt ihre Kopfzeile');
+  check(textForm.split('\n').some((z) => z === `ausliefern.de\t${ANTRAG_ALH}\tfalse`),
+    `16h und je Zeile domain/slug/live mit Tabulator (${JSON.stringify(textForm)})`);
+
+  // 16i — der Riegel steht ein ZWEITES Mal am Melde-Endpunkt. Das ist keine
+  // Doppelung aus Vorsicht: was ein Aufrufer über sich behauptet, gilt nicht
+  // (**S17**) — wer hier direkt anklopft, hat die Liste oben nie gesehen.
+  const dOhneNachweis = await domainRuf('claim', HAUS_ANTRAG, antragG, 'ohne-nachweis.de');
+  check(dOhneNachweis.status === 200, `16i eine zweite Adresse eintragen (${dOhneNachweis.status})`);
+  const liveOhne = await liveRuf('ohne-nachweis.de', true);
+  check(liveOhne.status === 409 && liveOhne.json?.error === 'not_verified',
+    `16j ohne Nachweis wird nichts ausgeliefert (${liveOhne.status}/${liveOhne.json?.error})`);
+  check(!adressenVon(HAUS_ANTRAG).some((z) => z.startsWith('ohne-nachweis.de')),
+    `16k und es entsteht keine Adress-Zeile (${adressenVon(HAUS_ANTRAG).join(',')})`);
+
+  // 16l — gemeldet, dass es steht: JETZT wird sie eine Adresse des Hauses.
+  const liveAn = await liveRuf('ausliefern.de', true);
+  check(liveAn.status === 200 && liveAn.json?.live === true,
+    `16l gemeldet „steht" macht sie zur Adresse (${liveAn.status})`);
+  check(adressenVon(HAUS_ANTRAG).includes('ausliefern.de:domain'),
+    `16m und zwar als blanke Adresse (${adressenVon(HAUS_ANTRAG).join(',')})`);
+  const laufzeit16 = db.exec(
+    `SELECT DISTINCT laeuft_bis FROM public_space_urls WHERE space_id = ?`, [HAUS_ANTRAG]);
+  check(laufzeit16.length && laufzeit16[0].values.length === 1,
+    `16n sie teilt die EINE Laufzeit des Auftritts (${laufzeit16[0]?.values?.length} verschiedene)`);
+
+  // 16o — und die Ziel-Liste weiß es jetzt auch. Ohne diese Zeile könnte der
+  // Abgleich nicht unterscheiden, was er gerade erst aufgebaut hat.
+  ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de')?.live === true, '16o die Liste führt sie als stehend');
+
+  // 16p — ruht der Auftritt, ruht er GANZ. Eine Adresse, die im Netz stehen
+  // bleibt, während der Gründer seine Seite für offline hält, ist der Bruch, den
+  // 13c misst — nur diesmal auf einer fremden Adresse, wo wir ihn nicht sehen.
+  db.run(`UPDATE public_space_urls SET ruht_seit = ? WHERE space_id = ?`,
+    [new Date().toISOString(), HAUS_ANTRAG]);
+  ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de') === null,
+    '16p ein ruhender Auftritt fällt von der Ziel-Liste — der Abgleich nimmt sie vom Netz');
+  db.run(`UPDATE public_space_urls SET ruht_seit = NULL WHERE space_id = ?`, [HAUS_ANTRAG]);
+  ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de') !== null,
+    '16q Gegenprobe: wach ist sie wieder drauf (16p misst also das Ruhen)');
+
+  // 16r — dasselbe für die Laufzeit. Der Takt setzt `ruht_seit` erst beim
+  // nächsten Lauf; bis dahin wäre die Adresse sonst noch draußen.
+  const bisAlt = db.exec(`SELECT laeuft_bis FROM public_space_urls WHERE space_id = ? LIMIT 1`,
+    [HAUS_ANTRAG])[0].values[0][0];
+  db.run(`UPDATE public_space_urls SET laeuft_bis = ? WHERE space_id = ?`,
+    [new Date(Date.now() - 86400000).toISOString(), HAUS_ANTRAG]);
+  ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de') === null,
+    '16r eine abgelaufene Laufzeit fällt ebenfalls heraus, auch vor dem nächsten Takt');
+  db.run(`UPDATE public_space_urls SET laeuft_bis = ? WHERE space_id = ?`, [bisAlt, HAUS_ANTRAG]);
+
+  // 16s/16t — ein Haus OHNE AL-H-ID-Adresse fällt heraus. Ohne diesen Riegel
+  // stünde in der Liste eine Zeile mit leerem Slug: der erzeugte Block zeigte
+  // dann auf nichts, und der Besucher landete in der App statt auf dem Haus.
+  // Ohne diesen Fall wäre der Riegel ungemessen — eine Zeile, die man beim
+  // nächsten Aufräumen für überflüssig hält.
+  const alHZeile = db.exec(
+    `SELECT slug FROM public_space_urls WHERE space_id = ? AND art = 'al_h_id' LIMIT 1`, [HAUS_ANTRAG]);
+  const alHSlugGesichert = String(alHZeile[0].values[0][0]);
+  db.run(`DELETE FROM public_space_urls WHERE space_id = ? AND art = 'al_h_id'`, [HAUS_ANTRAG]);
+  ziele16 = await zieleHolen();
+  check(zielFuer(ziele16.json, 'ausliefern.de') === null,
+    '16s ohne AL-H-ID-Adresse fällt die Adresse heraus — ein Block ohne Ziel zeigt nichts');
+  const wieder = sorgeFuerAlHWiederherstellen(alHSlugGesichert);
+  ziele16 = await zieleHolen();
+  check(wieder && zielFuer(ziele16.json, 'ausliefern.de')?.slug === alHSlugGesichert,
+    '16t Gegenprobe: mit ihr ist sie wieder da (16s misst also die AL-H-ID-Adresse)');
+
+  // 16u — „steht nicht mehr" legt die Adresse SCHLAFEN, es löscht sie nicht.
+  // Gelöscht wäre sie aus den Einstellungen des Gründers verschwunden, ohne
+  // Grund und ohne Hinweis, wer ihn auflösen kann (**P14**). Ruhend steht sie
+  // da wie ein ruhendes Kürzel — die Zeile heißt „gehört diesem Haus",
+  // `ruht_seit` heißt „steht gerade".
+  const ruhtVon = (d) => {
+    const r16 = db.exec(`SELECT ruht_seit FROM public_space_urls WHERE slug = ?`, [d]);
+    return r16.length && r16[0].values.length ? r16[0].values[0][0] : undefined;
+  };
+  const liveAus = await liveRuf('ausliefern.de', false);
+  check(liveAus.status === 200 && adressenVon(HAUS_ANTRAG).includes('ausliefern.de:domain'),
+    `16u abgemeldet bleibt sie eine Adresse des Hauses (${adressenVon(HAUS_ANTRAG).join(',')})`);
+  check(!!ruhtVon('ausliefern.de'), '16v und sie ruht — sichtbar statt still verschwunden');
+  // Dass dabei EINE Adresse ruht, während die anderen wach sind, ist hier
+  // richtig: läuft das Zertifikat einer mitgebrachten Adresse ab, steht das
+  // Kürzel weiter und sie nicht. Das zu verschweigen wäre das Ja, das nicht
+  // wahr ist (**P16**).
+  check(ruhtVon('antrags-haus') === null,
+    '16w das Kürzel bleibt dabei wach — die Anzeige sagt die Wahrheit, nicht das Bequeme');
+
+  // 16x — und wieder ausgeliefert weckt sie. Ohne `slug <> ?` beim Erben erbte
+  // sie ihre EIGENE Ruhe zurück und bliebe still schlafen, obwohl unter ihr
+  // wieder etwas steht.
+  //
+  // „Womöglich die älteste Zeile" ist dabei die ganze Bedingung — also wird sie
+  // hier hergestellt, statt sie vorauszusetzen. Ohne diesen Griff ist die
+  // Domain-Zeile in diesem Aufbau immer die JÜNGSTE, das Erben trifft dann
+  // ohnehin eine andere Adresse, und der Riegel bliebe ungemessen: er sähe
+  // geprüft aus und wäre es nicht.
+  db.run(`UPDATE public_space_urls SET granted_at = '2000-01-01T00:00:00.000Z' WHERE slug = ?`,
+    ['ausliefern.de']);
+  const aeltesteVorher = db.exec(
+    `SELECT slug FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
+    [HAUS_ANTRAG]);
+  check(String(aeltesteVorher[0].values[0][0]) === 'ausliefern.de',
+    '16x0 Vorbedingung hergestellt: die ruhende Adresse ist jetzt die älteste Zeile des Hauses');
+  const liveWieder = await liveRuf('ausliefern.de', true);
+  check(liveWieder.status === 200 && ruhtVon('ausliefern.de') === null,
+    `16x wieder ausgeliefert weckt sie (ruht_seit ${JSON.stringify(ruhtVon('ausliefern.de'))})`);
+
+  // 16y — weg kommt sie über ihre eigenen Wege. Der eine: der Gründer nimmt sie
+  // ab. Dann geht BEIDES — der Nachweis und die Adress-Zeile.
+  const dropAus = await domainRuf('drop', HAUS_ANTRAG, antragG, 'ausliefern.de');
+  check(dropAus.status === 200 && domainZeile('ausliefern.de') === null
+    && !adressenVon(HAUS_ANTRAG).includes('ausliefern.de:domain'),
+    `16y abnehmen räumt Nachweis UND Adresse weg (${dropAus.status})`);
+  check(adressenVon(HAUS_ANTRAG).includes(`${ANTRAG_ALH}:al_h_id`),
+    '16z und die AL-H-ID-Adresse bleibt unberührt stehen');
+
+  // 16aa — der andere Weg: das Haus wird abgebaut. Eine mitgebrachte Adresse
+  // darf ihr Haus nicht überleben (**R6**) — sie trüge sonst samt Beleg und
+  // Haus-Bindung für immer weiter, und der Name bliebe für jeden anderen als
+  // `taken` gesperrt. Beim Bauen der Nachweis-Hälfte übersehen (1545j),
+  // gefunden beim Bauen der Ausliefer-Hälfte.
+  check(domainZeile('ohne-nachweis.de') !== null,
+    '16aa vorher steht die zweite eingetragene Adresse noch da');
+  serverMod.purgeSpaceBoundRows(HAUS_ANTRAG);
+  check(domainZeile('ohne-nachweis.de') === null,
+    '16ab der Haus-Abbau räumt die mitgebrachten Adressen mit weg');
+  check(adressenVon(HAUS_ANTRAG).length === 0,
+    `16ac und das Haus hat danach gar keine Adresse mehr (${adressenVon(HAUS_ANTRAG).join(',')})`);
 
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;

@@ -3527,6 +3527,12 @@ export function purgeSpaceBoundRows(spaceId) {
   // dürfen ein abgebautes Haus keine Sekunde überleben.
   try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM space_url_requests WHERE space_id = ?`, [sid]); } catch {}
+  // Die MITGEBRACHTEN Adressen desselben Hauses (1545j). Ohne diese Zeile
+  // überlebte die fremde Adresse samt Beleg und Haus-Bindung ihr Haus für
+  // immer — Datenhaltung ohne Zweck (**R6**), und der Name bliebe für jeden
+  // anderen als `taken` gesperrt. Beim Bauen der Nachweis-Hälfte übersehen,
+  // gefunden beim Bauen der Ausliefer-Hälfte.
+  try { db.run(`DELETE FROM space_domains WHERE space_id = ?`, [sid]); } catch {}
   // Kalender-Anhängsel und die Haus-AL-ID räumen beide Aufrufer schon selbst;
   // hier doppelt gemoppelt, damit ein dritter Aufrufer nichts vergisst.
   try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [sid]); } catch {}
@@ -8185,6 +8191,118 @@ function spaceAdressen(spaceId) {
       });
   } catch {
     return [];
+  }
+}
+
+// ── Eine blanke Adresse als Adresse des Hauses eintragen (1545, 1545m) ───────
+//
+// Eine Stelle für BEIDE Wege — den Weg von Hand für unsere eigenen Domains
+// (`/admin/space-domain`) und den Ausliefer-Abgleich für eine mitgebrachte
+// (`/admin/space-domain-live`). Dieselbe Lehre wie bei `sorgeFuerAlHAdresse`
+// (1545t): zwei Stellen mit denselben Bedingungen laufen auseinander, und die
+// Abweichung sieht man erst, wenn ein Haus dasteht, das die eine erfüllt und
+// die andere nicht.
+//
+// Was hier NICHT geprüft wird, ist der Nachweis. Der gilt nur der FREMDEN
+// Adresse; unsere eigenen bringen ihn nicht mit und brauchen ihn nicht. Er
+// steht darum am Aufrufer, der ihn angeht — nicht hier, wo er für den einen
+// Weg immer und für den anderen nie zuträfe.
+function domainAdresseAnlegen(spaceId, domain) {
+  const belegt = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [domain]);
+  if (belegt.length && belegt[0].values.length
+      && String(belegt[0].values[0][0]) !== String(spaceId)) {
+    return { ok: false, error: 'invalid_slug', reason: 'taken' };
+  }
+  // § 5 DDG gilt hier genauso: ohne Verantwortlichen keine Adresse (**G1**).
+  const impressum = impressumFuerAutoAdresse(spaceId);
+  if (!impressum) return { ok: false, error: 'impressum_required' };
+
+  // Dieselbe Laufzeit wie die übrigen Adressen des Hauses — ein Auftritt,
+  // nicht mehrere ([[6.111]]).
+  //
+  // `slug <> ?`: geerbt wird von einer ANDEREN Adresse des Hauses. Ohne das
+  // erbt eine ruhende Adresse beim Wieder-Ausliefern ihre eigene Ruhe zurück
+  // (sie ist womöglich die älteste Zeile) und bliebe still im Ruhezustand,
+  // obwohl unter ihr wieder etwas steht.
+  const bestand = db.exec(
+    `SELECT laeuft_bis, ruht_seit FROM public_space_urls
+      WHERE space_id = ? AND slug <> ? ORDER BY granted_at ASC LIMIT 1`,
+    [spaceId, domain],
+  );
+  const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
+    ? bestand[0].values[0] : [null, null];
+  const jetztIso = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO public_space_urls
+       (slug, space_id, request_id, granted_at, granted_by, art,
+        impressum_name, impressum_address, impressum_contact,
+        laeuft_bis, ruht_seit, gewarnt_am)
+     VALUES (?, ?, NULL, ?, 'admin', 'domain', ?, ?, ?, ?, ?, NULL)`,
+    [domain, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
+     erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+     erbtRuht || null],
+  );
+  // Wer eine Adresse bekommt, bekommt die AL-H-ID-Adresse dazu (1545t, 1545h:
+  // „das mit AL-ID ist muss und zwar immer").
+  const mitAlH = sorgeFuerAlHAdresse(spaceId);
+  if (!mitAlH.ok) {
+    console.warn(`[AL-H-Adresse-1545t] ${spaceId}: keine automatische Adresse (${mitAlH.error}).`);
+  }
+  return { ok: true, domain };
+}
+
+// ── Welche mitgebrachten Adressen ausgeliefert werden sollen (1545m) ─────────
+//
+// Die Antwort auf genau eine Frage: was soll auf dem Wirt gerade stehen? Der
+// Abgleich dort baut daraus seine Zertifikate und nginx-Blöcke und räumt alles
+// weg, was NICHT in dieser Liste steht. Die Liste ist damit auch die
+// Aufräum-Regel — Adresse abgenommen, Haus weg, Auftritt aus, Laufzeit
+// abgelaufen: alles fällt hier von selbst heraus (**R6**).
+//
+// Vier Bedingungen, jede aus einem anderen Grund:
+//  * `verified_at` — ohne Nachweis kein Zertifikat. Sonst lässt einer eine
+//    fremde Adresse auf uns zeigen und sein Haus steht darauf ([[6.111]]).
+//  * eine Adresse, die NICHT ruht — ruht der Auftritt, ruht er ganz. Eine
+//    Adresse, die im Netz stehen bleibt, während der Gründer seine Seite für
+//    offline hält, ist der Bruch, den 13c misst.
+//  * Laufzeit noch offen — der Takt setzt `ruht_seit` erst beim nächsten Lauf;
+//    bis dahin wäre die Adresse sonst noch draußen.
+//  * eine AL-H-ID-Adresse — sie ist der Slug, den der Block zeigt. Ohne sie
+//    gäbe es nichts zu zeigen, und ein Block mit leerem Slug schickte den
+//    Besucher in die App statt aufs Haus.
+function auslieferbareDomains() {
+  if (!db) return [];
+  try {
+    const jetztIso = new Date().toISOString();
+    const rows = db.exec(
+      `SELECT d.domain, d.space_id,
+              (SELECT slug FROM public_space_urls
+                WHERE space_id = d.space_id AND art = 'al_h_id' LIMIT 1) AS al_h_slug,
+              (SELECT COUNT(*) FROM public_space_urls
+                WHERE space_id = d.space_id AND art = 'domain' AND slug = d.domain) AS schon_live
+         FROM space_domains d
+        WHERE d.verified_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM public_space_urls
+                       WHERE space_id = d.space_id
+                         AND ruht_seit IS NULL
+                         AND (laeuft_bis IS NULL OR laeuft_bis > ?))
+        ORDER BY d.domain`,
+      [jetztIso],
+    );
+    if (!rows.length || !rows[0].values.length) return [];
+    return rows[0].values
+      .filter(([, , alHSlug]) => !!alHSlug)
+      .map(([domain, spaceId, alHSlug, schonLive]) => ({
+        domain: String(domain),
+        space_id: String(spaceId),
+        slug: String(alHSlug),
+        live: Number(schonLive) > 0,
+      }));
+  } catch (err) {
+    // Lieber eine leere Liste als eine halbe: der Abgleich räumt weg, was nicht
+    // darin steht. Eine halbe Antwort nähme Seiten vom Netz, die stehen sollen.
+    console.error('[Eigene-Adresse-1545m] Ziel-Liste fehlgeschlagen:', err?.message || err);
+    throw err;
   }
 }
 
@@ -20161,47 +20279,157 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: true, entfernt: true, domain, addresses: spaceAdressen(spaceId) }));
         return;
       }
-      const belegt = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [domain]);
-      if (belegt.length && belegt[0].values.length
-          && String(belegt[0].values[0][0]) !== String(spaceId)) {
+      // Belegung, Impressum, geerbte Laufzeit und die AL-H-ID-Adresse dazu —
+      // alles in `domainAdresseAnlegen`, gemeinsam mit dem Ausliefer-Weg
+      // (1545m). Zwei Stellen mit denselben Bedingungen laufen auseinander.
+      const gelegt = domainAdresseAnlegen(spaceId, domain);
+      if (!gelegt.ok) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
+        res.end(JSON.stringify({ error: gelegt.error, reason: gelegt.reason }));
         return;
-      }
-      // § 5 DDG gilt hier genauso: ohne Verantwortlichen keine Adresse.
-      const impressum = impressumFuerAutoAdresse(spaceId);
-      if (!impressum) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'impressum_required' }));
-        return;
-      }
-      // Dieselbe Laufzeit wie die übrigen Adressen des Hauses — ein Auftritt,
-      // nicht mehrere (Begründung an `site-activate`).
-      const bestand = db.exec(
-        `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? ORDER BY granted_at ASC LIMIT 1`,
-        [spaceId],
-      );
-      const [erbtBis, erbtRuht] = bestand.length && bestand[0].values.length
-        ? bestand[0].values[0] : [null, null];
-      const jetztIso = new Date().toISOString();
-      db.run(
-        `INSERT OR REPLACE INTO public_space_urls
-           (slug, space_id, request_id, granted_at, granted_by, art,
-            impressum_name, impressum_address, impressum_contact,
-            laeuft_bis, ruht_seit, gewarnt_am)
-         VALUES (?, ?, NULL, ?, 'admin', 'domain', ?, ?, ?, ?, ?, NULL)`,
-        [domain, spaceId, jetztIso, impressum.name, impressum.address, impressum.contact,
-         erbtBis || new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(),
-         erbtRuht || null],
-      );
-      // 1545t: dieselbe Linie wie am Antrags-Weg — wer eine Adresse bekommt,
-      // bekommt die AL-H-ID-Adresse dazu.
-      const mitAlHDomain = sorgeFuerAlHAdresse(spaceId);
-      if (!mitAlHDomain.ok) {
-        console.warn(`[AL-H-Adresse-1545t] ${spaceId}: keine automatische Adresse (${mitAlHDomain.error}).`);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, domain, addresses: spaceAdressen(spaceId) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── Die Ausliefer-Hälfte der eigenen Adresse (1545m) ───────────────────────
+  //
+  // Nachgewiesen ist ausdrücklich noch nicht ausgeliefert ([[6.111]]). Zwischen
+  // beidem liegt Arbeit, die NICHT im Container passieren kann: ein eigenes
+  // Zertifikat und ein nginx-Block je Adresse leben auf dem Wirt. Der Abgleich
+  // dort (`deploy/space-domains/space-domains.sh`) fragt hier, was er bedienen
+  // soll, und meldet hierher zurück, was wirklich steht.
+  //
+  // WARUM DIE REGELN HIER STEHEN und nicht im Skript: „darf ausgeliefert
+  // werden" ist dieselbe Frage wie „hat einen Auftritt" — Nachweis, Laufzeit,
+  // Ruhen, Impressum. Ein zweiter Ort dafür liefe irgendwann auseinander, und
+  // der Unterschied sähe für den Besucher aus wie „diese Seite gibt es nicht".
+  // Das Skript entscheidet nichts; es setzt um und berichtet.
+  //
+  // Der SLUG, den der Block zeigt, ist die AL-H-ID-Adresse des Hauses. Sie ist
+  // die einzige, die jedes Haus mit Auftritt sicher hat (1545t) — ein Kürzel
+  // kann fehlen, und die `domain`-Zeile selbst wird nie als Kürzel-Seite
+  // ausgeliefert (`art <> 'domain'`), taugt hier also nicht.
+  if (req.method === 'GET' && req.url?.split('?')[0] === '/admin/space-domains') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    // Eine kaputte Abfrage darf NICHT als leere Liste hinausgehen: der Abgleich
+    // räumt weg, was nicht in der Liste steht, und nähme damit jede Seite vom
+    // Netz. Keine Antwort ist ein Nein (**S10**) — hier heißt das: nichts tun.
+    let ziele;
+    try {
+      ziele = auslieferbareDomains();
+    } catch {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'ziel_liste_fehlgeschlagen' }));
+      return;
+    }
+    // Zeilenweise für den Abgleich auf dem Wirt: `domain<TAB>slug<TAB>live`.
+    // Das erspart dem Bash-Skript das Zerlegen von JSON — ein halb zerlegtes
+    // JSON wäre dort die schlimmste Sorte Fehler, weil der Abgleich wegräumt,
+    // was nicht in der Liste steht. Beide Formen kommen aus DERSELBEN Abfrage;
+    // eine zweite Quelle liefe auseinander.
+    //
+    // Die Kopfzeile ist kein Schmuck: an ihr erkennt das Skript, dass die
+    // Antwort wirklich von diesem Endpunkt kommt. Ohne sie ginge irgendeine
+    // fremde 200-Antwort als „keine Ziele" durch.
+    if (new URL(req.url, 'http://x').searchParams.get('format') === 'text') {
+      const zeilen = ziele.map((z) => `${z.domain}\t${z.slug}\t${z.live}`);
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(`# space-domains v1\n${zeilen.join('\n')}${zeilen.length ? '\n' : ''}`);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, ziele }));
+    return;
+  }
+
+  // ── POST /admin/space-domain-live ──────────────────────────────────────────
+  //
+  // Der Abgleich meldet: unter dieser Adresse wird jetzt wirklich ausgeliefert
+  // (`live: true`) — oder eben nicht mehr (`live: false`). Erst DANN entsteht
+  // die `public_space_urls`-Zeile mit `art = 'domain'`, denn erst dann ist sie
+  // wahr. Ein Ja, das die App gibt, bevor etwas steht, ist genau das Ja, das
+  // nicht wahr ist (**P16**).
+  //
+  // Der Riegel `verified_at` steht hier ein ZWEITES Mal, obwohl die Liste oben
+  // schon danach filtert. Das ist keine Doppelung aus Vorsicht: was ein
+  // Aufrufer über sich behauptet, gilt nicht (**S17**) — wer den Endpunkt
+  // direkt ruft, hat die Liste nie gesehen.
+  if (req.method === 'POST' && req.url === '/admin/space-domain-live') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const payload = JSON.parse(await readBody(req, 4096));
+      const domain = typeof payload.domain === 'string' ? payload.domain.toLowerCase().trim() : '';
+      const live = payload.live === true;
+      if (!SPACE_DOMAIN_RE.test(domain) || domain.length > 253) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_domain' }));
+        return;
+      }
+      const eintrag = db.exec(
+        `SELECT space_id, verified_at FROM space_domains WHERE domain = ? LIMIT 1`, [domain],
+      );
+      if (!eintrag.length || !eintrag[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_claimed' }));
+        return;
+      }
+      const [spaceId, verifiedAt] = eintrag[0].values[0];
+
+      if (!live) {
+        // „Steht nicht mehr" legt die Adresse SCHLAFEN, es löscht sie nicht.
+        //
+        // Der Unterschied entscheidet, was der Gründer in seinen Einstellungen
+        // liest. Gelöscht wäre seine Adresse einfach verschwunden — ohne Grund
+        // und ohne Hinweis, wer ihn auflösen kann (**P14**). Ruhend steht sie
+        // da wie ein ruhendes Kürzel, also genau wie jede andere Adresse: die
+        // Zeile heißt „gehört diesem Haus", `ruht_seit` heißt „steht gerade".
+        //
+        // Dass dabei EINE Adresse ruhen kann, während die anderen wach sind,
+        // ist hier richtig und kein Rückfall hinter das gemeinsame Ruhen: es
+        // ist die Wahrheit. Läuft das Zertifikat einer mitgebrachten Adresse
+        // ab, steht `aregoland.eu/verein` weiter und `meinverein.de` nicht —
+        // das zu verschweigen wäre das Ja, das nicht wahr ist (**P16**).
+        //
+        // Weg kommt sie über ihre eigenen Wege: `domain-drop` (der Gründer
+        // nimmt sie ab) und der Haus-Abbau (**R6**).
+        db.run(
+          `UPDATE public_space_urls SET ruht_seit = ?
+            WHERE slug = ? AND art = 'domain' AND ruht_seit IS NULL`,
+          [new Date().toISOString(), domain],
+        );
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, domain, live: false, addresses: spaceAdressen(String(spaceId)) }));
+        return;
+      }
+
+      if (!verifiedAt) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_verified' }));
+        return;
+      }
+      const gelegt = domainAdresseAnlegen(String(spaceId), domain);
+      if (!gelegt.ok) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: gelegt.error, reason: gelegt.reason }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, domain, live: true, addresses: spaceAdressen(String(spaceId)) }));
     } catch {
       res.writeHead(400); res.end();
     }

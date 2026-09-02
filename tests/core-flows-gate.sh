@@ -5171,6 +5171,51 @@ SMOKE_TESTS=(
   #        mit einem Topf gefunden hat: „0 Funde" darf nicht heissen koennen,
   #        dass das Muster nicht mehr trifft.
   tests/lese-seite.smoke.mjs
+  # 1545m: MITGEBRACHTE HAUS-ADRESSEN — der Abgleich, der je nachgewiesener
+  #        Adresse ein eigenes Zertifikat holt und ihren nginx-Block schreibt
+  #        (`deploy/space-domains/space-domains.sh`).
+  #        Schadensklasse in einem Satz: ein erzeugter server-Block, der MEHR
+  #        Namen einfaengt als seinen eigenen, bekommt jede Anfrage an einen
+  #        unbekannten Namen — also unsere eigenen Adressen, sobald dort etwas
+  #        nicht stimmt. Ein einzelnes fremdes Haus stuende dann vor Aras'
+  #        eigener Seite. Zweite Klasse: der Abgleich raeumt weg, was nicht auf
+  #        der Ziel-Liste steht — eine unvollstaendig gelesene Liste nimmt
+  #        darum Seiten vom Netz, die stehen sollen.
+  #        WAS ER ZUSICHERT, ist unser Skript: welche Dateien es schreibt, was
+  #        darin steht, was es wegraeumt, wann es zurueckdreht und wann es
+  #        lieber gar nichts tut. NICHT zugesichert ist, dass nginx die Datei
+  #        annimmt — nginx und certbot sind hier nicht installiert (gemessen
+  #        02.09.2026) und laufen als Attrappe. Der echte Parser laeuft auf dem
+  #        App-Server als `nginx -t` VOR jedem Reload; genau diesen Griff misst
+  #        Punkt 6 mitsamt der Ruecknahme. Eine Zusicherung ueber die Laufzeit
+  #        waere hier keine ueber unseren Code.
+  #        Gemessen VOR dem Eintragen, auf dem Bau-Server (Node v24.18.0, dort
+  #        wo das Gate laeuft — nicht auf AL, dort v22.22.1), gegen ec668fa0:
+  #        12 von 12 Laeufen gruen, 0 falsch-rot, hermetisch (eigener Sandkasten
+  #        unter /tmp, eigener HTTP-Server auf zufaelligem Port, kein Netz).
+  #        Gegenproben, je einzeln gesetzt und danach zurueckgedreht — 11 rot:
+  #        `default_server` im erzeugten Block (auf dem Bau-Server nachgemessen,
+  #        3 von 3 rot); ein zweiter Name im `server_name`; `nginx -t`-Riegel
+  #        weg (laedt dann auf einer abgelehnten Konfiguration neu); Kopfzeilen-
+  #        Pruefung der Antwort weg; HTTP-Status-Pruefung weg; Aufraeumen weg;
+  #        443-Block auch ohne Zertifikat; include-Zeile an den DATEIANFANG
+  #        (dann kann ein erzeugter Block Default-Server werden); Token nicht
+  #        mitgeschickt; Zertifikat IMMER wegwerfen (auch bei blossem Ruhen —
+  #        das fuehrt bei einem Haus, das mehrfach ruht und aufwacht, an die
+  #        Ausstellungs-Grenzen); Zertifikat NIE wegwerfen (dann haelt der
+  #        Erneuerungs-Timer es fuer eine Adresse am Leben, die uns nichts mehr
+  #        angeht — R6).
+  #        Nach dem Weiterziehen von `main` (dc1bd68e, da31c05e fassen
+  #        tests/core-flows-gate.sh mit an) einen Mutanten erneut gesetzt
+  #        und abgelesen — `default_server` wieder rot, 44/1. Gemessen VOR
+  #        dem Nachlesen, ob die fremde Aenderung ueberhaupt durch diesen
+  #        Lauf geht (sie tut es nicht: sie haengt an einer anderen Liste).
+  #        Und einer, der GRUEN bleiben MUSS: eine reine Umbenennung im Skript
+  #        (`sicher_neu_laden`, `schreibe_block`, Log-Vorspann) — alles
+  #        weiter gruen. Der Lauf haengt also an der FORM des Erzeugten, nicht
+  #        an unseren Namen; sonst hielte er beim naechsten Umbau alle auf,
+  #        ohne dass etwas kaputt waere.
+  tests/space-domains-nginx.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

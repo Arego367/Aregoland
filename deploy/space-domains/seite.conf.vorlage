@@ -1,0 +1,195 @@
+# ERZEUGT — nicht von Hand ändern, jeder Abgleich überschreibt diese Datei.
+# Quelle: deploy/space-domains/seite.conf.vorlage (Deckblatt 1545, Schritt M).
+#
+# Stufe 2 von 2 für eine mitgebrachte Haus-Adresse: die Adresse zeigt das Haus
+# DIREKT, ohne Weiterleitung (Aras, 1545: „keine Weiterleitung, gar nicht").
+#
+# EIGENES ZERTIFIKAT, und das ist keine Ordnungsliebe: unser Haupt-Zertifikat
+# trägt 12 Namen in einer Liste, und die liest jeder Besucher jeder unserer
+# Seiten mit. Eine fremde Adresse dort anzuhängen — der naheliegende Weg, weil
+# die Einrichtung schon steht — zeigte damit jedem die vollständige Liste aller
+# Häuser mit eigener Adresse. Darum je Adresse ein eigenes ([[6.111]]).
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    access_log off;
+
+    # Die Erneuerung läuft über denselben Webroot und muss unverschlüsselt
+    # erreichbar bleiben — vor der Weiterleitung, sonst erneuert sich nichts.
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+        default_type text/plain;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    # Genau dieser eine Name. Kein `default_server`, kein Platzhalter.
+    server_name __DOMAIN__;
+
+    ssl_certificate     /etc/letsencrypt/live/__DOMAIN__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__DOMAIN__/privkey.pem;
+    include             /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam         /etc/letsencrypt/ssl-dhparams.pem;
+
+    access_log off;  # 535k: keine IP-Speicherung in Zugriffsprotokollen
+
+    include /etc/nginx/snippets/hsts.conf;
+
+    root /root/Aregoland/dist-dev;
+    index public.html;
+
+    # Das Haus, das unter dieser Adresse steht — seine AL-H-ID-Adresse. Sie ist
+    # die einzige, die jedes Haus mit Auftritt sicher hat (1545t); ein Kürzel
+    # kann fehlen. Dieselbe Mechanik wie auf der Wurzel ([[6.106]]): die Seite
+    # fragt `/public-root` und schlägt den Wert unter `/public-space/` nach.
+    set $aregoland_wurzel_haus "__SLUG__";
+
+    gzip off;
+    gzip_types text/css text/plain text/javascript application/javascript image/svg+xml;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_proxied any;
+
+    location /assets/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Die Rechts-Seiten von Aregoland. Das Impressum des HAUSES steht auf der
+    # Seite selbst (PublicSpace.tsx) — hier liegt unseres, worauf die Seite
+    # verlinkt („Impressum von Aregoland"). Auf einer fremden Adresse zählt das
+    # mehr als sonst: der Besucher sieht am Namen nicht, wo er ist.
+    location = /impressum {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /impressum.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /impressum/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /impressum.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /datenschutz {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /datenschutz.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /datenschutz/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /datenschutz.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /al-id-regeln {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /al-id-regeln.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /al-id-regeln/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /al-id-regeln.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /konto-loeschen {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /konto-loeschen.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+    location = /konto-loeschen/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /konto-loeschen.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+
+    # Welches Haus hier steht — nginx beantwortet das selbst, wie auf der
+    # Wurzel. Kein Zwischenspeicher: eine Umstellung soll mit dem Reload gelten.
+    location = /public-root {
+        include /etc/nginx/snippets/hsts.conf;
+        default_type application/json;
+        add_header Cache-Control "no-cache" always;
+        return 200 '{"slug":"$aregoland_wurzel_haus"}';
+    }
+
+    # Die öffentlichen Haus-Daten. `$aregoland_signaling_backend` ist eine
+    # `map $host` mit `default 127.0.0.1:3001` — eine fremde Adresse steht dort
+    # nicht drin und landet damit richtig bei prod.
+    location /public-space/ {
+        proxy_pass http://$aregoland_signaling_backend$request_uri;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Schaufenster-Härtung wie auf der Wurzel (363u): dist-dev enthält auch die
+    # App-Hülle. Ohne diese zwei Locations könnte ein alter Service-Worker die
+    # App über diese Adresse laden und same-origin an einen Host posten, der
+    # keinen Signaling-Proxy hat.
+    location = /index.html {
+        return 301 https://app.aregoland.eu/;
+    }
+    location = /sw.js {
+        include /etc/nginx/snippets/hsts.conf;
+        default_type application/javascript;
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        return 200 "self.addEventListener('install',function(){self.skipWaiting();});self.addEventListener('activate',function(e){e.waitUntil((async function(){for(const k of await caches.keys())await caches.delete(k);await self.registration.unregister();for(const c of await self.clients.matchAll())c.navigate(c.url);})());});";
+    }
+
+    # Die Adresse selbst: das Haus, unter unveränderter Adresse.
+    location = / {
+        rewrite ^ /public.html last;
+    }
+    location = /public.html {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        add_header Cache-Control "no-cache, must-revalidate" always;
+    }
+
+    # ── Der Unterschied zur Wurzel, und der einzige ─────────────────────────
+    # Auf `aregoland.eu` ist `/<kürzel>` gewollt: dort stehen ALLE Häuser, es
+    # ist unser Name. Eine mitgebrachte Adresse gehört dagegen EINEM Haus, und
+    # der Name gehört seinem Besitzer. Fiele hier alles in den SPA-Rückfall auf
+    # `public.html`, zeigte `meinverein.de/fremdeshaus` ein fremdes Haus unter
+    # dem Namen des Vereins — sichtbar für seine Besucher, unsichtbar für uns.
+    #
+    # Darum geht alles, was KEINE Datei ist, auf die Adresse selbst zurück. Das
+    # bleibt auf der Adresse (kein Domain-Wechsel), und es scheitert LAUT statt
+    # leise: bekommt die öffentliche Seite eines Tages einen eigenen Unterpfad,
+    # fällt er sofort auf und die Zeile bekommt ihn dazu. Andersherum — stiller
+    # Rückfall auf public.html — bliebe der Fehler unsichtbar.
+    #
+    # `try_files $uri` MUSS davor stehen und ist nicht Kosmetik: `public.html`
+    # zieht Dateien aus der Wurzel nach (`public-theme.js`, `favicon.ico`,
+    # `fonts/`, die PWA-Symbole). Ein pauschales 302 hätte genau die mitgerissen
+    # und die Seite ohne Schrift und ohne Farbschema stehen lassen — nachgesehen
+    # in `public/`, nicht angenommen.
+    location / {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files $uri $uri/ @haus_wurzel;
+        add_header Cache-Control "no-cache, must-revalidate" always;
+    }
+    location @haus_wurzel {
+        return 302 https://$host/;
+    }
+}
