@@ -4219,6 +4219,16 @@ SMOKE_TESTS=(
   #        vergeben habe, an einen Kontakt, der dessen Kennung ohne jedes
   #        Zertifikat in seine eigene Liste geschrieben hatte. Die Zusage stand
   #        als Kommentar ueber der Funktion, bevor sie hielt.
+  #        Mit 1561aa (Gegenmessen des Testers) kamen vier weitere dazu, je 4/4
+  #        rot: neue Sende-Stelle ueber `getAllContactRosters` (1), ueber den
+  #        rohen Speicher (1), ein neuer Export in der Heimat-Datei (1), ein
+  #        roher Zugang ohne Tuer (2). Der erste davon ist der Anlass: der
+  #        Tester hat mit DIESEM Eintrag eine vierte Tuer gruen durchgefahren —
+  #        derselbe rohe Inhalt, nur fuer alle Kontakte auf einmal. Seither
+  #        zaehlt der Eintrag nicht nur Zugaenge, sondern nagelt das INVENTAR
+  #        der Heimat-Datei fest: ein neuer Export wird rot, bis ihn jemand
+  #        einordnet. Eine Aufzaehlung ist sonst so vollstaendig wie der Tag,
+  #        an dem sie geschrieben wurde.
   tests/delivery-targets.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer

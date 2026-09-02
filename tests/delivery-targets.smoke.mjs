@@ -39,6 +39,17 @@
 //     nicht dasselbe wie „der Text geht nur dorthin", und eine Sende-Stelle,
 //     die ihre Ziele anderswo herholt, saehe dort genauso gruen aus.
 //
+//  B2) DAS INVENTAR (Abschnitt 6b, aus dem Gegenmessen 1561aa). Haelfte B
+//     zaehlte die Zugaenge EINZELN auf — und eine Aufzaehlung ist so
+//     vollstaendig wie der Tag, an dem sie entstand. Der Tester hat mit genau
+//     diesem Riegel eine VIERTE Tuer gruen durchgefahren
+//     (`getAllContactRosters`: dieselben rohen Geraete, nur fuer alle Kontakte
+//     auf einmal — der breitere Weg, waehrend der Riegel den schmalen fing).
+//     Seither wird nicht der naechste Zugang geraten, sondern das Inventar der
+//     Heimat-Datei festgenagelt: ein neuer Export wird rot, bis ihn jemand
+//     einordnet, und ein als `roh` eingeordneter braucht seine Tuer. Aus „an
+//     den Riegel denken" wird „am Riegel vorbeikommen" (**S12**, **A20**).
+//
 //  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
 //     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
 //     hielt nicht. Nicht jede Nutzlast ist eine Nachricht: hier geht ein Datum
@@ -63,6 +74,10 @@
 //   ein Listen-Eintrag mit falscher Anzahl               4 von  4 rot ( 1 Pruefung)
 //   `message-fanout` lenkt auf den WEITEN Satz um        4 von  4 rot ( 2 Pruefungen)
 //   `peerProfilesFor` zurueck auf die ROHE Liste       4 von  4 rot ( 2 Pruefungen)
+//   neue Sende-Stelle ueber `getAllContactRosters`      4 von  4 rot ( 1 Pruefung)
+//   neue Sende-Stelle ueber den ROHEN Speicher          4 von  4 rot ( 1 Pruefung)
+//   ein neuer Export in der Heimat-Datei                4 von  4 rot ( 1 Pruefung)
+//   ein ROHER Zugang verliert seine Tuer                4 von  4 rot ( 2 Pruefungen)
 //
 // DER LETZTE IST DER GRUND FUER ABSCHNITT 8 UND FUER DIE DRITTE TUER. Er blieb
 // bis 1561p VOLLSTAENDIG GRUEN: `resolveAllKnownRooms` reicht den weiten Satz
@@ -473,10 +488,13 @@ console.log("\n── 6. Struktur-Riegel: jede Tuer zum Behauptbaren ist benannt
 const SRC = new URL("../src/", import.meta.url).pathname;
 const REPO = new URL("../", import.meta.url).pathname;
 
-/** Die zwei Wege zu einer Auffaecherung, die eine Gegenseite BEHAUPTEN kann. */
+/** Die Heimat der geteilten Kontakt-Listen — dort duerfen alle Wege stehen. */
+const HEIMAT = "src/app/lib/contact-device-rosters.ts";
+
+/** Die Wege zu einer Auffaecherung, die eine Gegenseite BEHAUPTEN kann. */
 const TUEREN = [
   { name: "voller Personen-Index", muster: /provenOnly:\s*false/g, heimat: "src/app/lib/person-identity.ts" },
-  { name: "rohe Kontakt-Geraeteliste", muster: /getContactDevices\s*\(/g, heimat: "src/app/lib/contact-device-rosters.ts" },
+  { name: "rohe Kontakt-Geraeteliste", muster: /getContactDevices\s*\(/g, heimat: HEIMAT },
   // Die DRITTE Tuer, und die unauffaelligste: `resolveAllKnownRooms` reicht den
   // weiten Satz FERTIG heraus — wer sie importiert, braucht keine der beiden
   // Tueren oben mehr anzufassen. GEMESSEN (1561p): lenkt man `message-fanout`
@@ -486,6 +504,19 @@ const TUEREN = [
   // Bau-Teile zaehlt und das fertige Teil nicht, haelt genau bis zum ersten
   // `import` (**A20**).
   { name: "weiter Satz (resolveAllKnownRooms)", muster: /resolveAllKnownRooms\s*\(/g, heimat: "src/app/lib/call-targets.ts" },
+  // Die VIERTE, und sie ist die BREITERE (Befund des Testers, 1561aa):
+  // `getAllContactRosters` liefert dieselben rohen `devices` wie
+  // `getContactDevices`, nur fuer alle Kontakte auf einmal — und ist damit der
+  // natuerliche Griff, wenn jemand ueber Kontakte laeuft statt einen einzelnen
+  // nachzuschlagen. Gemessen: eine neue Sende-Stelle darueber holt den
+  // Unbeteiligten ins Ziel (2 statt 1), und dieser Riegel blieb dabei GRUEN.
+  { name: "alle rohen Kontakt-Listen", muster: /getAllContactRosters\s*\(/g, heimat: HEIMAT },
+  // Die FUENFTE ist keine Funktion, sondern der Speicher selbst. Sie steht hier
+  // nicht als Theorie („man kann jede Abstraktion umgehen"), sondern weil es
+  // HAUSBRAUCH ist: `person-identity.ts` liest `aregoland_contacts` genau so,
+  // mit Begruendung. Heute hat sie null Aufrufer — genau darum ist jetzt der
+  // billige Moment, sie zuzunageln.
+  { name: "roher Roster-Speicher", muster: /aregoland_contact_device_rosters/g, heimat: HEIMAT },
 ];
 
 /**
@@ -519,6 +550,12 @@ const ERLAUBT = [
     warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583" },
   { datei: "src/app/lib/native-call-gate.ts", tuer: "weiter Satz (resolveAllKnownRooms)", n: 1, art: "eingang",
     warum: "Eingangs-Filter der nativen Huelle: welche Raeume DIESES Geraet anklingeln duerfen — einwaerts, hier waere Enge Verlust statt Gewinn" },
+  { datei: "src/app/lib/person-identity.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "zuordnung",
+    warum: "der Index-Bauer selbst — hier WIRD die Trennung roh/belegt getroffen, er muss beides sehen" },
+  { datei: "src/app/lib/device-directory.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "anzeige",
+    warum: "Geraete-Steckbrief (Name, Art, Version) fuer die Anzeige — ein falscher Steckbrief ist aergerlich, nicht gefaehrlich" },
+  { datei: "src/app/lib/contact-tombstone-prune.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "aufraeumen",
+    warum: "sammelt Kandidaten fuers LOKALE Aufraeumen — einer zu viel ist folgenlos, hinaus geht nichts" },
   { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
     warum: "Outbox-Aufraeumen (Text-Korrektur + Loeschen): einen Raum zu viel zu raeumen ist folgenlos, einen zu wenig nicht (S15)" },
 ];
@@ -565,6 +602,52 @@ const verwaist = ERLAUBT.filter((e) => !gefunden.has(`${e.datei}|${e.tuer}`))
   .map((e) => `${e.datei}|${e.tuer}`);
 ok(verwaist.length === 0,
    `keine verwaiste Erlaubnis (eine ohne Treffer haelt nichts)${verwaist.length ? ": " + verwaist.join(", ") : ""}`);
+
+// ── 6b. Das INVENTAR der Heimat-Datei ──────────────────────────────────────
+// Warum das hier steht und nicht noch ein Muster: die vierte Tuer (1561aa) war
+// nicht deshalb offen, weil jemand schlampig war, sondern weil der Riegel die
+// Zugaenge EINZELN aufzaehlte. Eine Aufzaehlung ist immer so vollstaendig wie
+// der Tag, an dem sie geschrieben wurde — die fuenfte schreibt jemand naechste
+// Woche, und sie waere wieder unsichtbar (**A20**).
+//
+// Darum wird hier nicht der naechste Zugang geraten, sondern das INVENTAR
+// festgenagelt: jeder Export der Heimat-Datei ist eingeordnet. Wer einen neuen
+// anlegt, wird rot und muss ihn einordnen; wer ihn `roh` nennt, braucht dafuer
+// eine Tuer in TUEREN, und die braucht ihre erlaubten Aufrufer. Aus „an den
+// Riegel denken" wird damit „am Riegel vorbeikommen".
+const INVENTAR = [
+  { name: "getContactDevices", art: "roh", tuer: "rohe Kontakt-Geraeteliste" },
+  { name: "getAllContactRosters", art: "roh", tuer: "alle rohen Kontakt-Listen" },
+  { name: "getAttestedContactDevices", art: "belegt" },
+  // Weder Liste noch neutral: sie gibt eine ZUORDNUNG heraus, die aus
+  // Behauptetem folgt (ein fremdes Geraet wird dem Behauptenden zugeschlagen —
+  // gemessen 1561aa). Heute alle fuenf Aufrufer einwaerts oder Anzeige, kein
+  // Fan-out; einwaerts ist die Frage von 1500 (**S17**), nicht die von hier
+  // (**S13**). Wer sie an einer SENDE-Stelle benutzt, macht eine neue Frage auf.
+  { name: "findContactByDevice", art: "zuordnung" },
+  { name: "saveContactRoster", art: "neutral" },
+  { name: "removeContactRoster", art: "neutral" },
+  { name: "deleteContactDeviceRosters", art: "neutral" },
+];
+
+const heimatSrc = readFileSync(join(REPO, HEIMAT), "utf8");
+const exporte = [...heimatSrc.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)].map((m) => m[1]);
+// Gegenprobe: sieht der Scan die Exporte ueberhaupt? Ein Muster, das nicht mehr
+// passt, meldet eine leere Liste — und die saehe aus wie „nichts Neues".
+ok(exporte.length > 0, `Gegenprobe: der Scan sieht die Exporte der Heimat-Datei (${exporte.length})`);
+
+const eingeordnet = new Set(INVENTAR.map((e) => e.name));
+const neueExporte = exporte.filter((n) => !eingeordnet.has(n));
+ok(neueExporte.length === 0,
+   `jeder Export der Heimat-Datei ist eingeordnet${neueExporte.length ? ": " + neueExporte.join(", ") + " — roh, belegt, zuordnung oder neutral? Ein 'roh' braucht eine Tuer in TUEREN." : ""}`);
+
+const verschwunden = INVENTAR.filter((e) => !exporte.includes(e.name)).map((e) => e.name);
+ok(verschwunden.length === 0,
+   `kein Inventar-Eintrag ohne Export (einer ohne Treffer haelt nichts)${verschwunden.length ? ": " + verschwunden.join(", ") : ""}`);
+
+const ohneTuer = INVENTAR.filter((e) => e.art === "roh" && !TUEREN.some((t) => t.name === e.tuer)).map((e) => e.name);
+ok(ohneTuer.length === 0,
+   `jeder ROHE Zugang hat seine Tuer${ohneTuer.length ? ": " + ohneTuer.join(", ") + " fehlt in TUEREN" : ""}`);
 
 const offen = ERLAUBT.filter((e) => e.art === "offen");
 console.log(`     ${ERLAUBT.length} benannte Stellen, davon ${offen.length} als RESTFLAECHE (gelesen, nicht gemessen):`);
