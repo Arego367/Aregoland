@@ -140,6 +140,12 @@ async function seed(g: Geraet, gid: string, ownerId: string, otherId: string): P
 }
 
 test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung raus', async ({ browser }) => {
+  // Wie im Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`: echtes WebRTC ueber
+  // einen echten Signaling-Server braucht mehr als die 30 s aus
+  // `playwright.config.ts`. Dieser Test meldet 95 s Geduld an (2x30 s `warteSignal`
+  // + 15 s + 20 s) und starb unter Last AM BUDGET (30,0 s), nicht an einer
+  // Zusicherung. Hausmuster, 24x im Baum (1484).
+  test.setTimeout(90_000);
   const GID = 'group-wire-1484';
   const a = await createGeraet(browser, 'Anna');
   const b = await createGeraet(browser, 'Ben');
@@ -211,6 +217,12 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
 });
 
 test('GEGENPROBE Leitung: mit dem Stand vor 1484 kommt bei Ben nichts an', async ({ browser }) => {
+  // Gleiche Klasse wie der Test darueber: echtes WebRTC ueber einen echten
+  // Signaling-Server. Er meldet 60 s Geduld an (2x30 s `warteSignal`) — mehr, als
+  // die 30 s aus `playwright.config.ts` zulassen. Unter Last ist er selbst nicht
+  // umgefallen (17,9 s), das Budget ist hier also Vorsorge, kein Befund.
+  // Hausmuster, 24x im Baum (1484).
+  test.setTimeout(90_000);
   const GID = 'group-wire-mutant';
   const a = await createGeraet(browser, 'Anna');
   const b = await createGeraet(browser, 'Ben');
@@ -303,6 +315,12 @@ async function volleApp(browser: Browser, name: string, peerId?: string): Promis
 }
 
 test('1484 Reconnect: das geparkte `left` wird spaeter zugestellt (echter Flush)', async ({ browser }) => {
+  // Der teuerste Fall der Datei: zwei echte Geraete, Austritt im Offline-Zustand,
+  // danach der echte Flush beim Online-Werden. Er meldet 92 s Geduld an (u. a. ein
+  // `expect.poll` mit 40 s) — mehr, als die 30 s aus `playwright.config.ts`
+  // ueberhaupt zulassen, die 40-s-Wartung konnte also NIE ablaufen. Budget darum
+  // ueber der angemeldeten Geduld. Hausmuster, 2x im Baum (1484).
+  test.setTimeout(120_000);
   const GID = 'group-reconnect-1484';
   const NAME = 'Reconnect-Gruppe';
 

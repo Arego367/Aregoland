@@ -5399,35 +5399,44 @@ PLAYWRIGHT_TESTS=(
   #
   #       Verlaesslichkeit gemessen, nicht geschaetzt — und die Bedingung zaehlt
   #       hier mehr als die Zahl:
-  #         * unbelastet, 0 Retries: 8 von 8 gruen, langsamster 111655 ms.
-  #         * wie das Gate laeuft (CI=1, 2 Worker, 2 Retries) UNTER LAST
-  #           (8 Rechen-Schleifen auf 8 Kernen, load average 8 bis 12):
-  #           6 von 6 gruen, langsamster 129158 ms.
-  #         * streng, 2 Worker OHNE Retries, unter derselben Last: 4 von 4 gruen.
-  #       DIE GRENZE, damit sie niemand neu entdecken muss: unter schwerer Last
-  #       faellt der ERSTE und schwerste Test an der 30-s-Grenze je Test
-  #       (`playwright.config.ts`). Was ihn faellen laesst, ist die LAST DER
-  #       MASCHINE — auf diesem Server vor allem das, was die anderen Plaetze
-  #       gerade tun. NICHT die Worker-Zahl: auf EINER Datei ist `--workers`
-  #       wirkungslos, weil `fullyParallel` nirgends gesetzt ist und keine der
-  #       beiden Dateien `describe.configure` benutzt — Playwright faehrt die
-  #       Tests einer Datei seriell in EINEM Worker und sagt es selbst
-  #       („Running 7 tests using 1 worker", auch mit `--workers=4`; gemessen,
-  #       zweimal, dazu gleiche Laufzeit mit 1 und mit 4).
+  #         * unbelastet: 10 von 10 gruen, gesamt 108,4 s, langsamster 16,7 s.
+  #         * UNTER LAST (32 Rechen-Schleifen auf 16 Kernen, load average bis 46):
+  #           3 Laeufe, 3 mal 10 von 10 gruen.
+  #       DIE FRUEHERE GRENZE IST BEHOBEN, nicht bloss beschrieben — und die
+  #       Ursache lag bei uns: jeder Test hat aus `playwright.config.ts` nur 30 s,
+  #       diese Tests haben aber MEHR GEDULD ANGEMELDET, als ihr Budget zulaesst
+  #       (Kreis 40 s, Leitung 95 s, Reconnect 92 s — darunter ein `expect.poll`
+  #       ueber 40 s, das nie ablaufen konnte). Unter Last starben sie darum AM
+  #       BUDGET statt an einer Zusicherung: gemessen 30,9 / 30,0 / 30,1 s, also
+  #       exakt an der Wand. Seit 1484 setzt jeder Test hier sein Budget selbst
+  #       (`test.setTimeout`, Hausmuster — 44x im Baum, u. a. im Geschwister-Lauf
+  #       `device-sync-mesh-2ctx.spec.ts:103`). Beleg, dass es das Budget war und
+  #       kein Haenger: dieselben Tests laufen unter derselben Last jetzt DURCH,
+  #       und zwar in 43,7 s bzw. 35,9 s — beides oberhalb der alten Wand. Sie
+  #       wurden also abgeschnitten, nicht kaputt. Normale Laufzeit unveraendert
+  #       (108,6 s vorher, 108,4 s nachher): das groessere Budget kostet nichts,
+  #       es hebt nur die Decke.
+  #       WAS ES NICHT IST, damit es niemand neu „entdeckt": die Worker-Zahl. Auf
+  #       EINER Datei ist `--workers` wirkungslos, weil `fullyParallel` nirgends
+  #       gesetzt ist und keine der beiden Dateien `describe.configure` benutzt —
+  #       Playwright faehrt die Tests einer Datei seriell in EINEM Worker und sagt
+  #       es selbst („Running 7 tests using 1 worker", auch mit `--workers=4`).
   #       Hier stand bis 1484 „mit 4 Workern fiel er 5 von 5" und „mit
-  #       `--workers=1` laeuft dieselbe Datei unter derselben Last gruen".
-  #       Das erste war eine echte Beobachtung mit falscher Ursache, das zweite
-  #       ist widerlegt: bei 24 Rechen-Schleifen (load ~30) faellt er MIT EINEM
-  #       Worker genauso wie mit vieren — gemessen vom Tester, also nicht von
-  #       dem, der den Lauf gebaut hat (A9).
-  #       Im Gate wirkt die Worker-Zahl sehr wohl, aber nur mittelbar: sie
-  #       entscheidet, wie viele DATEIEN gleichzeitig laufen, und ist damit
-  #       einer von mehreren Beitraegen zur Last. Was den Gate-Lauf traegt, sind
-  #       die Retries (CI -> 2), nicht die Worker-Zahl.
-  #       Gegen kaputte Staende (Reparatur von 1484 zurueckgedreht, danach wieder
-  #       hergestellt): 4 von 7 rot — genau die vier echten Klickpfade; die drei
-  #       Gegenproben bleiben dabei richtigerweise gruen, sie behaupten ja den
-  #       kaputten Ausgang.
+  #       `--workers=1` laeuft dieselbe Datei unter derselben Last gruen": das
+  #       erste war eine echte Beobachtung mit falscher Ursache, das zweite ist
+  #       widerlegt (gemessen vom Tester, also nicht von dem, der den Lauf gebaut
+  #       hat — A9). Im Gate wirkt die Worker-Zahl nur mittelbar: sie entscheidet,
+  #       wie viele DATEIEN gleichzeitig laufen, ist also ein Beitrag zur Last.
+  #       Gegen kaputte Staende (Reparatur von 1484 zurueckgedreht, Mutant zuvor
+  #       als im Baum belegt, danach wieder hergestellt): 6 von 10 rot — die vier
+  #       echten Klickpfade UND beide echten Leitungs-Tests; die vier Gegenproben
+  #       bleiben richtigerweise gruen, sie behaupten ja den kaputten Ausgang.
+  #       Das groessere Budget deckt einen Rueckfall also NICHT zu.
+  #       Ein Mutant, der nur `export function` -> `export async function` macht,
+  #       ist dabei ein Blindgaenger: der synchrone Teil einer async-Funktion
+  #       laeuft weiter synchron, der Defekt entsteht gar nicht — er zerschiesst
+  #       nur den Anker der Gegenproben, die daraufhin (richtig) werfen. Wer hier
+  #       mutiert, muss das LESEN DER LISTE hinter einen Microtask schieben.
   tests/group-leave-fanout-ui.spec.ts
   # DER AUSTRITT AUF DER ECHTEN LEITUNG (11.26, Deckblatt 1484) — die dritte und
   #       letzte Ebene: zwei echte Browser-Kontexte (= zwei Geraete) ueber einen
@@ -5447,15 +5456,22 @@ PLAYWRIGHT_TESTS=(
   #       WS-Shim, STUN-only) — uebernommen, nicht neu erfunden. Port-Band
   #       9000-10999, keins der schon belegten (12/15/18/21/24/27k).
   #
-  #       Verlaesslichkeit gemessen: unbelastet 8 von 8 gruen (langsamster
-  #       62083 ms); wie das Gate laeuft (CI=1, 2 Worker, 2 Retries) unter Last
-  #       6 von 6 (langsamster 75497 ms); streng ohne Retries unter Last 4 von 4.
-  #       Grenze wie beim Lauf darueber: unter schwerer Last faellt hier der
-  #       Reconnect-Fall, der am laengsten braucht. Auch hier ist es die Last der
-  #       Maschine und nicht die Worker-Zahl — Begruendung und Messung stehen
-  #       beim Lauf darueber, sie gelten fuer diese Datei genauso.
-  #       Gegen kaputte Staende (Reparatur zurueckgedreht): 2 von 3 rot — die
-  #       Leitung und der Reconnect; die Gegenprobe bleibt richtig gruen.
+  #       Verlaesslichkeit gemessen: unbelastet 3 von 3 gruen; unter Last
+  #       (32 Rechen-Schleifen auf 16 Kernen, load bis 46) 3 Laeufe je 3 von 3.
+  #       Die frueher hier beschriebene Grenze ist behoben, nicht bloss notiert:
+  #       beide echten Tests dieser Datei haben MEHR GEDULD ANGEMELDET, als die
+  #       30 s aus `playwright.config.ts` zulassen (Leitung 95 s, Gegenprobe 60 s, Reconnect 92 s —
+  #       darunter ein `expect.poll` ueber 40 s, das nie ablaufen konnte), und
+  #       starben unter Last darum AM BUDGET (30,0 / 30,1 s). Seit 1484 setzt
+  #       jeder Test sein Budget selbst: 90 s fuer die Leitungs-Faelle wie im
+  #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`, 120 s fuer den
+  #       Reconnect, dessen angemeldete Geduld (92 s) sonst weiter ueber seinem
+  #       Budget laege. Beleg: derselbe Reconnect laeuft unter derselben Last
+  #       jetzt in 35,9 s DURCH — oberhalb der alten Wand.
+  #       Gegen kaputte Staende (Reparatur zurueckgedreht, Mutant zuvor als im
+  #       Baum belegt): 2 von 3 rot — die Leitung und der Reconnect; die
+  #       Gegenprobe bleibt richtig gruen. Das groessere Budget deckt einen
+  #       Rueckfall also nicht zu.
   tests/group-leave-fanout-wire.spec.ts
   # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
   # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg

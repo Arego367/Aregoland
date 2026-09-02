@@ -141,6 +141,13 @@ async function oeffneBlatt(page: Page, name: string): Promise<void> {
 
 // ── 1. Kreis-Weg: „Gruppe entfernen" — echter Klickpfad ────────────────────
 test('1484 Kreis: Austritt verlaesst das Geraet (echter Klickpfad)', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   const GID = 'group-audit-kreis';
   const NAME = 'Wandergruppe Kreis';
   await bootApp(page);
@@ -179,6 +186,13 @@ test('1484 Kreis: Austritt verlaesst das Geraet (echter Klickpfad)', async ({ pa
 
 // ── 2. Gruppen-Profil-Weg: „Gruppe verlassen" ──────────────────────────────
 test('1484 Gruppen-Profil: Austritt verlaesst das Geraet (echter Klickpfad)', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   const GID = 'group-audit-profil';
   const NAME = 'Wandergruppe Profil';
   await bootApp(page);
@@ -210,6 +224,13 @@ test('1484 Gruppen-Profil: Austritt verlaesst das Geraet (echter Klickpfad)', as
 
 // ── 3. Rauswurf: der gerade Entfernte bekommt sein „du bist raus" ──────────
 test('1484 Rauswurf: der Entfernte bekommt sein Paket (echter Klickpfad)', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   const GID = 'group-audit-rauswurf';
   const NAME = 'Wandergruppe Rauswurf';
   await bootApp(page);
@@ -238,6 +259,13 @@ test('1484 Rauswurf: der Entfernte bekommt sein Paket (echter Klickpfad)', async
 //     Echter Konto-Schluessel, echte Krypto — hier laeuft `refreshOwnFounderProof`
 //     bis in die Ableitung hinein, statt in der ersten Zeile auszusteigen.
 test('1484 Gebundene Gruppe: die Gruenderin kommt raus (echte Krypto)', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   await bootApp(page);
   const GID = await page.evaluate(async () => {
     // Der Konto-Schluessel ist die Wurzel der Bindung — ohne ihn gibt es gar
@@ -356,6 +384,13 @@ async function kreisAustritt(page: Page, GID: string, NAME: string): Promise<str
 }
 
 test('GEGENPROBE A: mit dem Stand vor 1484 bleibt die Outbox leer', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   await bootApp(page);
   await mutantStandVor1484(page);
   const GID = 'group-mutant-a';
@@ -369,6 +404,13 @@ test('GEGENPROBE A: mit dem Stand vor 1484 bleibt die Outbox leer', async ({ pag
 });
 
 test('GEGENPROBE B: wartet die Raeumung auf den Versand, frisst sie das `left`', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   await bootApp(page);
   await mutantRaeumungWartet(page);
   const GID = 'group-mutant-b';
@@ -379,6 +421,13 @@ test('GEGENPROBE B: wartet die Raeumung auf den Versand, frisst sie das `left`',
 });
 
 test('GEGENPROBE C: parkt der Versand nicht, ist nichts da (Messung haengt wirklich an der Outbox)', async ({ page }) => {
+  // 30 s aus `playwright.config.ts` reichen dieser Klasse nicht: voller App-Start,
+  // echte Identitaet, echte Krypto. Unbelastet 8 bis 15 s, unter doppelter
+  // Ueberzeichnung des Servers 20 bis 31 s — der Lauf starb dann AM BUDGET, nicht
+  // an einer Zusicherung. Ausserdem meldet dieser Test 40 s Geduld an (20 s
+  // `oeffneBlatt` + 2x10 s `expect.poll`); eine Wartung, die groesser ist als ihr
+  // eigenes Budget, kann nie ablaufen. Hausmuster, 18x im Baum (1484).
+  test.setTimeout(60_000);
   await bootApp(page);
   await mutiere(page, '/src/app/lib/group-fanout.ts', [
     ['if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;', 'versorgt++;'],
