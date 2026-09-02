@@ -19,6 +19,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 import { isSpaceDead } from '@/app/lib/space-death';
 import type { FounderDeletionAnswer } from '@/app/lib/space-founder-deletion';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
+import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal } from "@/app/lib/local-store";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -1884,6 +1885,47 @@ export interface SpaceSubscriptionState {
 // Antwort trug Gründer-Kennung, Gründungszeitpunkt und Zahl-Stand an jeden, der
 // irgendeine Haus-Kennung kannte.
 
+export type SpaceAnchorResult =
+  | { ok: true; state: SpaceSubscriptionState }
+  | { ok: false; reason: SpaceAnchorFailureReason; status?: number; code?: string };
+
+/**
+ * Aus der Server-Antwort wird der Grund, den der Gründer zu lesen bekommt.
+ *
+ * Sortiert wird NICHT nach HTTP-Status, sondern nach der Frage aus **P14**: wer
+ * kann das auflösen? Ein 403 hat zwei völlig verschiedene Bedeutungen — „du bist
+ * zu jung" (der Mensch holt sich seine Stufe) und „der Server führt einen
+ * anderen Gründer". Beide als „verboten" zu zeigen wäre ein „geht nicht" ohne
+ * Grund.
+ *
+ * `fremd` heißt dabei ausdrücklich NICHT „gestohlen". Dieselbe Antwort bekommt
+ * der rechtmäßige **Erbe**, solange der Server den Anker noch nicht freigegeben
+ * hat, und lokal sind die beiden Lagen nicht zu unterscheiden. Der angezeigte
+ * Text sagt darum beides und behauptet keins von beiden (Card 6.112).
+ *
+ * Alles Unbekannte fällt bewusst nach unten — 403 ohne bekanntes Kürzel auf
+ * `abgelehnt`, alles andere auf `nicht_erreichbar`. Ein unbekannter Fehler ist
+ * kein Beleg dafür, dass das Haus jemand anderem gehört; `fremd` ist der einzige
+ * Grund ohne Knopf, ihn zu raten wäre die schlimmere Falschaussage (**A17**:
+ * ableiten ja, raten nie).
+ */
+function anchorReason(status: number, code: string | null): SpaceAnchorFailureReason {
+  if (status === 403) {
+    if (code === 'fsk_zu_niedrig') return 'zu_jung';
+    // `fremd` wird POSITIV erkannt, nicht als Rest. Der Server sagt genau
+    // diesen einen Satz, wenn er einen anderen Gründer führt
+    // (`server.js`, Anker-Weg). Jedes andere 403 — ein Zwischenserver, ein
+    // künftiger Riegel, eine Antwort ohne lesbaren Körper — fällt auf
+    // `abgelehnt`: es ist eine Absage, aber kein Beleg dafür, dass jemand das
+    // Haus hat. `fremd` behauptet genau das und ist der einzige Grund ohne
+    // Knopf; ihn zu raten wäre die schlimmere Falschaussage (**A17**).
+    return code === 'nicht der Gründer' ? 'fremd' : 'abgelehnt';
+  }
+  if (status === 401) return code === 'timestamp_skew' ? 'uhr_falsch' : 'abgelehnt';
+  if (status === 400) return 'abgelehnt';
+  return 'nicht_erreichbar';
+}
+
 /**
  * Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen).
  *
@@ -1893,8 +1935,16 @@ export interface SpaceSubscriptionState {
  * Entstehung, nicht erst ab dem Verzeichnis-Eintrag. Die Antwort trägt sie in
  * `al_id`; ein Zwangstausch (2.1.19) kommt hier ebenfalls an, weil ein Haus
  * ohne Verzeichnis-Eintrag `POST /spaces` nie aufruft.
+ *
+ * **Sie gibt zurück, ob es geklappt hat — und wenn nicht, warum.** Vorher war
+ * jeder Ausgang `null`: Netz weg, „gehört einem anderen" und „zu jung" fielen
+ * auf denselben Wert, und beide Aufrufstellen lasen ihn als „nichts Neues vom
+ * Server". Der Gründer erfuhr damit nie, dass sein Haus auf dem Server keinem
+ * gehört (**P14**, **P16**). Der Fehlschlag wird hier zugleich abgelegt
+ * (`space-anchor-failure.ts`) und ein gelungener Anker räumt ihn weg — an
+ * dieser einen Stelle, damit keine Aufrufstelle es vergessen kann.
  */
-export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, spaceName?: string): Promise<SpaceSubscriptionState | null> {
+export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, spaceName?: string): Promise<SpaceAnchorResult> {
   try {
     const timestamp = Date.now();
     const canonical = `space-sub-init|${spaceId}|${gruenderId}|${timestamp}`;
@@ -1904,15 +1954,54 @@ export async function initSpaceSubscription(spaceId: string, gruenderId: string,
       headers: JSON_HEADERS,
       body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Das Fehler-Kürzel des Servers, wenn es eins gibt. Es ist die einzige
+      // Stelle, an der `zu_jung` von `fremd` zu unterscheiden ist — fehlt es
+      // (Alt-Server, leerer Body), bleibt es beim gröberen Grund.
+      const code = await res.json().then(j => (j && typeof j === 'object' && typeof j.error === 'string' ? j.error : null)).catch(() => null);
+      const reason = anchorReason(res.status, code);
+      noteSpaceAnchorFailure(spaceId, spaceName, reason, res.status, code ?? undefined);
+      return { ok: false, reason, status: res.status, ...(code ? { code } : {}) };
+    }
     const json = await res.json();
+    // Eine Antwort, die kein Objekt ist, ist kein Anker. Im Zweifel bleibt der
+    // sichere Zustand stehen, nicht der freiere (**P16**) — sonst hätte ein
+    // `null` vom Server denselben Ausgang wie ein gelungener Aufruf, und der
+    // Hinweis verschwände, ohne dass irgendwo eine Zeile steht.
+    if (!json || typeof json !== 'object') {
+      noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar', res.status);
+      return { ok: false, reason: 'nicht_erreichbar', status: res.status };
+    }
     // 1099d: Tausch-Meldung ablegen wie im Verzeichnis-Pfad (`registerPublicSpace`).
-    if (json && typeof json === 'object' && json.al_id_forced) {
+    // Die Antwort NENNT den Gründer, den der Server führt — also wird er
+    // gelesen, statt dem 200 zu glauben.
+    //
+    // Ohne diese Zeile hinge die ganze Zusicherung an EINEM Riegel: dem 403 am
+    // Server, den es erst seit 1273 gibt. Fällt der aus (Rückfall, ein älterer
+    // Server, ein Weg an ihm vorbei), käme ein `ok:true` zurück, der Hinweis
+    // würde weggeräumt, und der Gründer läse „alles in Ordnung", während sein
+    // Haus einem anderen gehört — genau der Befund, den dieser Hinweis
+    // schließen soll. Zwei Wege zu derselben Aussage, und der zweite liegt hier
+    // im Client, wo der Riegel nicht regressieren kann.
+    //
+    // `typeof`-Wache, weil ein Alt-Server das Feld weglassen könnte: fehlt es,
+    // bleibt es beim bisherigen Verhalten statt in einen falschen `fremd`-Alarm
+    // zu laufen (**A17**: ableiten ja, raten nie).
+    if (typeof json.gruender_id === 'string' && json.gruender_id !== gruenderId) {
+      noteSpaceAnchorFailure(spaceId, spaceName, 'fremd', res.status);
+      return { ok: false, reason: 'fremd', status: res.status };
+    }
+    if (json.al_id_forced) {
       noteForcedSpaceAlIdNotice(spaceId, spaceName, json.al_id_forced, json.al_id ?? null);
     }
-    return json;
+    // Der Anker steht — ein etwaiger alter Hinweis hat sich damit erledigt.
+    clearSpaceAnchorFailure(spaceId);
+    return { ok: true, state: json as SpaceSubscriptionState };
   } catch {
-    return null;
+    // Netz weg, abgebrochene Verbindung, unlesbare Antwort. Kein Schlucken mehr:
+    // der Fehlschlag bleibt liegen und wird weiter versucht (**P16**).
+    noteSpaceAnchorFailure(spaceId, spaceName, 'nicht_erreichbar');
+    return { ok: false, reason: 'nicht_erreichbar' };
   }
 }
 

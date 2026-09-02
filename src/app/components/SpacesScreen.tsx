@@ -12,7 +12,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
-  Library, AlertCircle,
+  Library, AlertCircle, CloudOff,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
@@ -68,7 +68,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -97,6 +97,7 @@ import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
+import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
 import InlineError from "./InlineError";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
@@ -306,6 +307,7 @@ import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-m
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 // 1153: Beim Wegräumen eines Hauses geht seine Zwangstausch-Meldung mit (2.1.19).
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
+import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
@@ -643,6 +645,17 @@ function generateInviteCode(): string {
  * Der Riegel selbst steht im Server (`spaceNeedsQrInvite`), nicht hier — diese
  * Seite entscheidet nur, was sie anbietet.
  */
+/**
+ * Wie oft ein gescheiterter Gründer-Anker von selbst noch einmal versucht wird.
+ *
+ * Fünf Minuten, und die Zahl ist mit Absicht groß: der häufigste Grund (Netz
+ * weg) wird schon vom `online`-Ereignis abgedeckt und wirkt sofort. Dieser Takt
+ * ist nur für den Fall, den der Browser nicht meldet — der Server antwortete
+ * nicht, während das Gerät online war. Enger getaktet wäre er Lärm auf einer
+ * Leitung, die ohnehin nicht antwortet (**P13**).
+ */
+const ANCHOR_RETRY_MS = 5 * 60_000;
+
 const QR_INVITE_TOKEN_LENGTH = 26;
 function generateQrInviteToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(QR_INVITE_TOKEN_LENGTH));
@@ -1964,70 +1977,168 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return subscribeSubscriptionsChanged(refresh);
   }, []);
 
-  // 1168 Sub c: Beim Mount für jeden Raum, in dem ich Gründer bin, den
-  // Server-Stand des Raum-Abos synchronisieren. Heartbeat-Pattern — Server
-  // erkennt fehlende Subscription-Zeilen und legt einen 7-Tage-Trial an.
+  // Die Häuser, deren Anker-Aufruf gerade läuft — eine Klinke gegen Gleichlauf,
+  // keine Anzeige. Darum ein `useRef`: ein Zustand würde bei jedem Aufruf neu
+  // zeichnen und wäre für den nächsten Aufrufer im selben Wimpernschlag noch
+  // gar nicht aktuell.
+  const anchorInFlight = useRef<Set<string>>(new Set());
+
+  // 1168 Sub c: Den Server-Stand des Raum-Abos für EIN eigenes Haus abgleichen.
+  // Heartbeat-Pattern — Server erkennt fehlende Subscription-Zeilen und legt
+  // einen 7-Tage-Trial an.
+  //
+  // Als eigener Aufruf und nicht mehr nur im Mount-Effekt, weil derselbe Weg
+  // jetzt FÜNF Anlässe hat: das Anlegen des Hauses, der Mount, das Öffnen des
+  // Hauses, der Wiederholungs-Takt eines gescheiterten Ankers und der Knopf im
+  // Hinweis. Ein Fehlschlag
+  // bleibt liegen und wird weiter versucht (**P16**) — das geht nur, wenn es
+  // einen Weg gibt, der sich noch einmal gehen lässt.
+  const syncSpaceAnchor = useCallback(async (spaceId: string, spaceName?: string): Promise<SpaceAnchorResult | null> => {
+    if (!identity) return null;
+    // EIN Anker-Aufruf je Haus gleichzeitig. Vier Anlässe können denselben
+    // Aufruf auslösen (Mount, Öffnen, Takt, Knopf) — ohne Klinke liefen zwei
+    // POSTs nebeneinander, `attempts` zählte doppelt, und bei gegenläufigen
+    // Antworten gewänne die späte: die Karte bliebe nach einem Erfolg stehen
+    // oder verschwände nach einem Fehlschlag. Der Knopf-Merker (`anchorRetrying`)
+    // reicht dafür nicht, er sperrt nur den Knopf.
+    if (anchorInFlight.current.has(spaceId)) return null;
+    anchorInFlight.current.add(spaceId);
+    let result: SpaceAnchorResult;
+    try {
+      result = await initSpaceSubscription(spaceId, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, spaceName);
+    } finally {
+      anchorInFlight.current.delete(spaceId);
+    }
+    // Das Ablegen des Fehlschlags macht `initSpaceSubscription` selbst — hier
+    // gibt es dann nur nichts zu übernehmen.
+    if (!result.ok) return result;
+    const state = result.state;
+    // 1140: Die per Hand freigegebene Stufen-Menge reist in DIESER Antwort
+    // mit — sie ist der einzige Aufruf, den auch ein Haus geht, das nie im
+    // Verzeichnis steht. Bis hierher kam eine Freigabe nirgends an: jede
+    // setzende Stelle schrieb die feste 18, und der Server durfte nur
+    // senken, statt zu setzen.
+    const serverLevels = normalizeFskLevels(state.fsk_levels);
+    // 1156: Auf demselben Weg kommt die Obergrenze fürs BEANTRAGEN. Nur der
+    // Gründer erfährt sie — und nur hier. Der Grund von 1156 (`GET
+    // /fsk/status/:id` stand offen und hätte dort bei einem Haus mit Freigabe
+    // die verdeckte Gründungs-Stufe verraten) ist mit 1266 weg; geblieben ist
+    // die eine Antwort, aus der das Antrags-Formular sie liest.
+    const serverRequestable = normalizeFskLevels(state.fsk_requestable);
+    // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
+    // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
+    // kam, lief es nie; die Freigabe wäre nach 30 Tagen still verfallen.
+    //
+    // 1133g: … aber nur, wenn die Menge auch aus einer Hand-Freigabe stammt.
+    // Seit die Gründungs-Stufe die zweite Quelle ist, heißt „unter 18" nicht
+    // mehr „freigegeben": ein Haus mit der Stufe seines Gründers hat keine
+    // Freigabe-Zeile, das Lebenszeichen liefe dort auf ein 404 — und weil ein
+    // Fehlversuch nichts merkt, bei jedem Mount erneut. `!== false` statt
+    // `=== true`: ein Alt-Server ohne das Feld verhält sich wie bisher.
+    if (serverLevels && fskLevelsFloor(serverLevels) < 18 && state.fsk_approved !== false) {
+      maybeFskHeartbeat(spaceId, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    }
+    setSpaces(prev => {
+      const next = prev.map(s => s.id === spaceId ? {
+        ...s,
+        paidUntil: state.paid_until,
+        autoRenew: state.auto_renew,
+        payStatus: state.pay_status as SpacePayStatus,
+        // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
+        // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
+        ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
+        // Fehlt sie (Alt-Server), bleibt ein schon bekannter Stand stehen —
+        // das Antrags-Formular fällt sonst auf „nur was das Haus hat" zurück.
+        ...(serverRequestable ? { fskRequestable: serverRequestable } : {}),
+        // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
+        // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
+        // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
+        // `?? s.alId` statt hartem Überschreiben: bleibt die Antwort das Feld
+        // schuldig (Alt-Server), soll eine schon bekannte Kennung stehen
+        // bleiben — sie ist unveränderlich, ein Verlust wäre nie richtig.
+        ...(state.al_id ? { alId: state.al_id } : {}),
+      } : s);
+      saveSpaces(next);
+      return next;
+    });
+    return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity?.deviceId]);
+
+  // Beim Mount jedes eigene Haus einmal ankern. Nacheinander, nicht parallel:
+  // es ist ein Hintergrund-Abgleich, kein Wartevorgang, und ein Schwall
+  // gleichzeitiger Aufrufe bringt niemandem etwas.
   useEffect(() => {
     if (!identity) return;
     let cancelled = false;
     (async () => {
-      const owned = spaces.filter(s => s.founderId === identity.deviceId);
-      for (const space of owned) {
-        const state = await initSpaceSubscription(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, space.name);
-        if (cancelled || !state) continue;
-        // 1140: Die per Hand freigegebene Stufen-Menge reist in DIESER Antwort
-        // mit — sie ist der einzige Aufruf, den auch ein Haus geht, das nie im
-        // Verzeichnis steht. Bis hierher kam eine Freigabe nirgends an: jede
-        // setzende Stelle schrieb die feste 18, und der Server durfte nur
-        // senken, statt zu setzen.
-        const serverLevels = normalizeFskLevels(state.fsk_levels);
-        // 1156: Auf demselben Weg kommt die Obergrenze fürs BEANTRAGEN. Nur der
-        // Gründer erfährt sie — und nur hier. Der Grund von 1156 (`GET
-        // /fsk/status/:id` stand offen und hätte dort bei einem Haus mit Freigabe
-        // die verdeckte Gründungs-Stufe verraten) ist mit 1266 weg; geblieben ist
-        // die eine Antwort, aus der das Antrags-Formular sie liest.
-        const serverRequestable = normalizeFskLevels(state.fsk_requestable);
-        // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
-        // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
-        // kam, lief es nie; die Freigabe wäre nach 30 Tagen still verfallen.
-        //
-        // 1133g: … aber nur, wenn die Menge auch aus einer Hand-Freigabe stammt.
-        // Seit die Gründungs-Stufe die zweite Quelle ist, heißt „unter 18" nicht
-        // mehr „freigegeben": ein Haus mit der Stufe seines Gründers hat keine
-        // Freigabe-Zeile, das Lebenszeichen liefe dort auf ein 404 — und weil ein
-        // Fehlversuch nichts merkt, bei jedem Mount erneut. `!== false` statt
-        // `=== true`: ein Alt-Server ohne das Feld verhält sich wie bisher.
-        if (serverLevels && fskLevelsFloor(serverLevels) < 18 && state.fsk_approved !== false) {
-          maybeFskHeartbeat(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-        }
-        setSpaces(prev => {
-          const next = prev.map(s => s.id === space.id ? {
-            ...s,
-            paidUntil: state.paid_until,
-            autoRenew: state.auto_renew,
-            payStatus: state.pay_status as SpacePayStatus,
-            // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
-            // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
-            ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
-            // Fehlt sie (Alt-Server), bleibt ein schon bekannter Stand stehen —
-            // das Antrags-Formular fällt sonst auf „nur was das Haus hat" zurück.
-            ...(serverRequestable ? { fskRequestable: serverRequestable } : {}),
-            // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
-            // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
-            // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
-            // `?? s.alId` statt hartem Überschreiben: bleibt die Antwort das Feld
-            // schuldig (Alt-Server), soll eine schon bekannte Kennung stehen
-            // bleiben — sie ist unveränderlich, ein Verlust wäre nie richtig.
-            ...(state.al_id ? { alId: state.al_id } : {}),
-          } : s);
-          saveSpaces(next);
-          return next;
-        });
+      for (const space of spaces.filter(s => s.founderId === identity.deviceId)) {
+        if (cancelled) return;
+        await syncSpaceAnchor(space.id, space.name);
       }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identity?.deviceId]);
+  }, [identity?.deviceId, syncSpaceAnchor]);
+
+  // Die Häuser, deren Anker nicht durchging. Ein ZUSTAND, kein Ereignis: er
+  // steht am Haus und bleibt, bis er wirklich behoben ist (0.1.13, **P14**).
+  const [anchorFailures, setAnchorFailures] = useState<SpaceAnchorFailure[]>(() => loadSpaceAnchorFailures());
+  useEffect(() => {
+    const lesen = () => setAnchorFailures(loadSpaceAnchorFailures());
+    lesen();
+    return subscribeSpaceAnchorFailures(lesen);
+  }, []);
+  // Welche gerade laufen — nur damit der Knopf nicht zweimal gedrückt wird.
+  const [anchorRetrying, setAnchorRetrying] = useState<Set<string>>(new Set());
+  const retryAnchor = useCallback(async (space: Space) => {
+    setAnchorRetrying(prev => new Set(prev).add(space.id));
+    try { await syncSpaceAnchor(space.id, space.name); }
+    finally { setAnchorRetrying(prev => { const n = new Set(prev); n.delete(space.id); return n; }); }
+  }, [syncSpaceAnchor]);
+
+  // Der laufende Stand der Häuser für den Wiederholungs-Takt. Über einen Ref
+  // und nicht über die Abhängigkeiten des Effekts: sonst würde der Takt bei
+  // jeder Änderung an irgendeinem Haus neu aufgesetzt und liefe nie ab.
+  const spacesRef = useRef(spaces);
+  useEffect(() => { spacesRef.current = spaces; }, [spaces]);
+
+  // **P16**: Ein Fehlschlag bleibt liegen und wird weiter versucht, statt still
+  // zu verschwinden.
+  //
+  // Drei Anlässe, und alle drei braucht es: Der Mount-Effekt oben deckt den
+  // App-Start ab — er hilft dem nicht, bei dem es beim Anlegen schiefging und
+  // der danach stundenlang in der App bleibt. `online` deckt den häufigsten
+  // Grund ab (Netz war weg) und wirkt sofort. Der Takt deckt den Rest ab: ein
+  // Server, der nicht antwortete, während das Gerät online war — davon erfährt
+  // der Browser nichts, dort hilft nur nachfragen.
+  //
+  // Auch `fremd` wird weiter versucht, obwohl kein Versuch es von selbst löst:
+  // wenn WIR den Anker freigeben (der Weg, den der Hinweis nennt), soll das Haus
+  // von allein wieder in Ordnung kommen, statt auf einen Neustart zu warten.
+  useEffect(() => {
+    if (!identity) return;
+    let laufend = false;
+    const wiederholen = async () => {
+      if (laufend) return; // kein Stapel paralleler Läufe
+      laufend = true;
+      try {
+        for (const offen of loadSpaceAnchorFailures()) {
+          const space = spacesRef.current.find(s => s.id === offen.spaceId);
+          if (!space || space.founderId !== identity.deviceId) continue;
+          // In einem toten Haus ist der Anker gegenstandslos — die Karte ist
+          // dort ohnehin ausgeblendet. Weiter dagegen zu klopfen wäre Lärm für
+          // etwas, an dem niemand mehr etwas ändern kann (**P13**).
+          if (isSpaceDead(space.id)) continue;
+          await syncSpaceAnchor(space.id, space.name);
+        }
+      } finally { laufend = false; }
+    };
+    const takt = setInterval(wiederholen, ANCHOR_RETRY_MS);
+    window.addEventListener("online", wiederholen);
+    return () => { clearInterval(takt); window.removeEventListener("online", wiederholen); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity?.deviceId, syncSpaceAnchor]);
 
   // 1168 Sub c: Beim Öffnen eines Raums den Server-Pay-Stand neu laden, damit
   // Mitglieder den aktuellen Sperr-Status sehen (auch ohne erneute Sync via
@@ -2056,6 +2167,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } : s);
     }).catch(() => {});
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view]);
+
+  // Beim ÖFFNEN eines eigenen Hauses mit offenem Anker sofort noch einmal
+  // versuchen. Das ist der Moment, in dem der Mensch hinsieht: entweder der
+  // Hinweis verschwindet, weil es inzwischen geht, oder er steht mit seinem
+  // Grund da — statt mit einem Grund, der seit dem letzten Takt veraltet ist.
+  useEffect(() => {
+    if (!identity || !selectedSpace || view !== "detail") return;
+    if (selectedSpace.founderId !== identity.deviceId) return;
+    if (!anchorFailures.some(f => f.spaceId === selectedSpace.id)) return;
+    syncSpaceAnchor(selectedSpace.id, selectedSpace.name);
+    // Bewusst nur an der Haus-Kennung: `anchorFailures` steht mit drin, um beim
+    // Öffnen den aktuellen Stand zu sehen, darf den Effekt aber nicht bei jedem
+    // Fehlschlag neu zünden — sonst liefe er gegen sich selbst.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view]);
 
@@ -3974,20 +4100,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updated = [...spaces, space];
     setSpaces(updated);
     saveSpaces(updated);
-    // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an).
-    initSpaceSubscription(spaceId, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(state => {
-      if (!state) return;
-      setSpaces(prev => {
-        const next = prev.map(s => s.id === spaceId ? {
-          ...s,
-          paidUntil: state.paid_until,
-          autoRenew: state.auto_renew,
-          payStatus: state.pay_status as SpacePayStatus,
-        } : s);
-        saveSpaces(next);
-        return next;
-      });
-    }).catch(() => {});
+    // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an) —
+    // zugleich der GRÜNDER-ANKER: erst er hält auf dem Server fest, wem dieses
+    // Haus gehört.
+    //
+    // Hier stand `initSpaceSubscription(...).catch(() => {})`. Damit war jeder
+    // Fehlschlag geschluckt: das Haus stand fertig auf dem Schirm, während es
+    // auf dem Server keinem oder jemand anderem gehörte, und der Gründer erfuhr
+    // es nie (**P16**, **P14** — Befund aus 1273). Über `syncSpaceAnchor` legt
+    // der Fehlschlag jetzt einen Hinweis ab, der am Haus stehen bleibt und
+    // weiter versucht wird; der Erfolgsfall räumt ihn weg.
+    syncSpaceAnchor(spaceId, space.name);
     // Save appearance
     const app: SpaceAppearance = {};
     if (spaceIcon) app.icon = spaceIcon;
@@ -7181,6 +7304,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (isSpaceDead(space.id)) {
                   return <Lock size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
                 }
+                // Der Anker ging nicht durch. Steht VOR dem Abo-Stand: wem das
+                // Haus auf dem Server gehört, ist die grundlegendere Frage als
+                // ob es bezahlt ist — und ohne Anker gibt es gar nichts zu
+                // bezahlen. Ohne diese Zeile sähe ein besetztes Haus in der
+                // Liste heil aus, und genau das war der Befund („der
+                // Bestohlene merkt nichts", 1273).
+                if (space.founderId === identity?.deviceId && anchorFailures.some(f => f.spaceId === space.id)) {
+                  return <CloudOff size={12} className="text-danger shrink-0" aria-hidden="true" />;
+                }
                 const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
                 if (ps === "suspended" || ps === "deleted_pending") {
                   return <Lock size={12} className="text-danger shrink-0"  aria-hidden="true" />;
@@ -7195,6 +7327,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {(() => {
               if (isSpaceDead(space.id)) {
                 return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.deadListLabel')}</p>;
+              }
+              // Gleiche Rangfolge wie beim Zeichen oben. Zwei Texte, weil die
+              // beiden Lagen verschieden schwer sind: „gehört jemand anderem"
+              // ist endgültig und braucht uns, „nicht auf dem Server" geht von
+              // selbst vorbei (**P14**).
+              // Gleiche Gründer-Schranke wie beim Zeichen: ein Eintrag kann
+              // stehen bleiben, nachdem das Haus den Gründer gewechselt hat
+              // (der Wiederhol-Takt fasst fremde Häuser nicht an, räumt ihn
+              // dort also nie weg). Dem Nachfolger wäre er eine Auskunft über
+              // ein Haus, das nicht mehr seins ist (**P9**).
+              const anchorFail = space.founderId === identity?.deviceId
+                ? anchorFailures.find(f => f.spaceId === space.id)
+                : undefined;
+              if (anchorFail) {
+                return <p className="text-[10px] text-danger mt-0.5">{anchorFail.reason === 'fremd' ? t('spaces.anchorListForeign') : t('spaces.anchorListPending')}</p>;
               }
               const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
               if (ps === "suspended" || ps === "deleted_pending") {
@@ -9109,6 +9256,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
               return null;
             })()}
+
+            {/* Der Gründer-Anker ging nicht durch — das Haus steht lokal, aber
+                auf dem Server gehört es keinem oder jemand anderem. Der Hinweis
+                steht hier, weil der Gründer nach dem Anlegen GENAU hier landet
+                (`setView("detail")` am Ende von `createSpace`) und weil der
+                Grund dort stehen muss, wo es nicht ging (**P14**).
+
+                Nur für den GRÜNDER: nur sein Gerät geht den Anker überhaupt, und
+                nur er kann etwas daran ändern. Einem Mitglied etwas über den
+                Server-Stand eines fremden Hauses zu erzählen, wäre eine Auskunft
+                über einen anderen Menschen (**P9**).
+
+                Nicht bei einem toten Haus: dort ist der Anker gegenstandslos,
+                und die Todes-Anzeige weiter unten ist die einzige Auskunft, die
+                dann noch etwas erklärt (gleiche Rangfolge wie beim
+                Abo-Overlay, 1097). */}
+            {!spaceDead && selectedSpace.founderId === identity?.deviceId && (
+              <SpaceAnchorFailureNotice
+                spaceId={selectedSpace.id}
+                onRetry={() => { retryAnchor(selectedSpace); }}
+                retrying={anchorRetrying.has(selectedSpace.id)}
+                className="mb-2"
+              />
+            )}
 
             {/* 1197: Meine laufende Anruf-Sperre — sichtbar, weil ich Mitglied
                 BLEIBE. Das Haus steht, ich lese mit, nur diese eine Aktion ist

@@ -787,6 +787,50 @@ SMOKE_TESTS=(
   #        Punkte rot; sie schluesselweise statt eintragsweise geloescht (der
   #        naive Fix) -> "die des anderen Hauses im SELBEN Paar-Raum" rot.
   tests/space-removal.smoke.mjs
+  # GRUENDER-ANKER SCHLUCKT NICHTS MEHR (6.112, Deckblatt 1525 Schritt B) — der
+  #        Anker (`POST /spaces/:id/subscription`) ist der EINE Aufruf, mit dem
+  #        der Server festhaelt, wem ein Haus gehoert; auch ein Haus, das nie im
+  #        Verzeichnis steht, geht ihn. Er lief in
+  #        `initSpaceSubscription(...).catch(() => {})`: scheiterte er, stand das
+  #        Haus fertig auf dem Schirm, waehrend es auf dem Server keinem oder
+  #        jemand anderem gehoerte — der Bestohlene merkte nichts (Befund 1273,
+  #        gemessen 1267: 20 fremde Kennungen in 64 ms besetzt, keine abgelehnt).
+  #        Das ist die leise Sorte: nichts stuerzt ab, nichts wird rot, und der
+  #        Gruender erfaehrt es erst, wenn eine Einladung nicht traegt.
+  #        Festgenagelt wird: (1) JEDER Ausgang wird unterschieden und abgelegt —
+  #        ohne die Trennung kann P14 nicht erfuellt sein, denn wer nicht weiss
+  #        WARUM, kann nicht sagen wer es aufloest (der Mensch bei Uhr/Stufe, wir
+  #        bei „gehoert einem anderen"). `fremd` wird dabei POSITIV erkannt: es
+  #        ist der einzige Grund ohne Knopf und der einzige, der einen Diebstahl
+  #        behauptet, also darf es nicht der Rest-Topf fuer jedes 403 sein (A17).
+  #        (2) Der Hinweis ist ein ZUSTAND: `firstAt` bleibt stehen, `attempts`
+  #        zaehlt, ein Erfolg raeumt weg — aber auch nur dann (P16). (3) Er
+  #        ueberlebt das Haus nicht; er laesst sich mit Absicht nicht wegtippen,
+  #        also muss ihn der Raeum-Weg mitnehmen, sonst steht ein Haus fuer immer
+  #        in der Liste, das es nicht mehr gibt. (4) Ein Erfolg glaubt dem 200
+  #        nicht blind, sondern liest die `gruender_id` der Antwort — sonst haenge
+  #        die ganze Zusicherung an EINEM Riegel, dem 403 am Server.
+  #        Rein rechnerisch, kein Browser, kein Netz, kein Server.
+  #        WAS ER NICHT MISST (steht auch im Kopf der Datei): die ANZEIGE-Haelfte.
+  #        Karte, Listen-Zeichen, Gruender-Schranke, `RETRY_HELPS` und die fuenf
+  #        Wiederhol-Anlaesse in `SpacesScreen` sind NICHT gedeckt — wer eine
+  #        davon entfernt, bleibt hier gruen. Gedeckt ist der Topf und der eine
+  #        Aufruf.
+  #        Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x
+  #        gruen (30 Pruefpunkte), 0x falsch-rot, 4,1 s im Leerlauf / bis 9,9 s
+  #        unter Last.
+  #        Gegenprobe vor dem Eintragen — 14 Mutanten, jeder einzeln
+  #        zurueckgedreht, jeder mit Beleg dass er im Baum stand, jeder 3 von 3
+  #        Laeufen rot mit gleicher Zahl, danach byte-gleich wiederhergestellt:
+  #        `catch` gibt wieder stumm auf -> 2 rot; `!res.ok` legt nichts ab -> 9;
+  #        Erfolg prueft den genannten Gruender nicht -> 1; 403-Rest wieder auf
+  #        `fremd` -> 2; 403 `fsk_zu_niedrig` nicht erkannt -> 1; alle 401 auf
+  #        `abgelehnt` -> 1; Erfolg raeumt nicht weg -> 1; nicht-Objekt-Antwort
+  #        gilt als Erfolg -> 1; `firstAt` jedes Mal neu -> 1; `attempts` zaehlt
+  #        nicht -> 2; Topf haelt nur EINEN Eintrag -> 5; `read()` liest roh am
+  #        `localStorage` -> 1; `clearSpaceAnchorFailure` aus `space-purge.ts`
+  #        raus -> 1; `melden()` schweigt -> 2. Kein toter Mutant.
+  tests/haus-anker-gescheitert.smoke.mjs
   # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
   #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
   #        Daran haengen dreizehn Toepfe (Meta, Mitglieder, Chat-Eintrag,

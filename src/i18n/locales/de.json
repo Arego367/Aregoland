@@ -5657,7 +5657,18 @@
     "bookingRequestsPendingAria": "{{count}} offene Anfragen",
     "roomSubTabDownloads": "Downloads",
     "storageFullTitle": "An abwesende Mitglieder geht gerade nichts raus",
-    "storageFullBody": "Der Speicher dieses Geräts ist voll. Pinnwand, Umfragen, Einkauf, Kosten und die übrigen Einträge warten normalerweise hier, bis das Mitglied wieder da ist — das geht gerade nicht. Schaffe Platz, solange die App offen ist — dann wird es nachgeholt."
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Pinnwand, Umfragen, Einkauf, Kosten und die übrigen Einträge warten normalerweise hier, bis das Mitglied wieder da ist — das geht gerade nicht. Schaffe Platz, solange die App offen ist — dann wird es nachgeholt.",
+    "anchorPendingTitle": "Dieses Haus ist noch nicht auf dem Server eingetragen",
+    "anchorForeignTitle": "Dieses Haus gehört auf dem Server jemand anderem",
+    "anchorForeignBody": "Der Server führt für dieses Haus noch einen anderen Gründer. Auf deinem Gerät bleibt alles, wie es ist — aber seine AL-H-ID bekommt das Haus so nicht. Hast du das Haus übernommen, löst sich das von allein, sobald der Server die Übergabe anerkennt. War es von Anfang an deins, schreib uns im Support-Chat.",
+    "anchorTooYoungBody": "Der Server nimmt das Haus nicht an, weil deine Altersstufe dafür nicht reicht. Sobald deine Stufe steht, versuch es hier noch einmal.",
+    "anchorClockBody": "Die Uhr dieses Geräts geht falsch, darum konnte der Server deinen Nachweis nicht prüfen. Stell Datum und Uhrzeit richtig und versuch es noch einmal.",
+    "anchorRejectedBody": "Der Server hat den Nachweis für dieses Haus nicht angenommen. Wir versuchen es weiter — bleibt es stehen, schreib uns im Support-Chat.",
+    "anchorOfflineBody": "Der Server war nicht erreichbar. Auf deinem Gerät ist alles da; wir versuchen es weiter, sobald du wieder Verbindung hast.",
+    "anchorRetry": "Noch einmal",
+    "anchorRetrying": "Läuft …",
+    "anchorListForeign": "Gehört auf dem Server jemand anderem",
+    "anchorListPending": "Nicht auf dem Server"
   },
   "childProfile": {
     "title": "Kinder-Profile"

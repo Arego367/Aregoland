@@ -39,6 +39,7 @@ import { deleteChatMedia } from "@/app/lib/chat-media";
 import { forgetSpaceSubscription } from "@/app/lib/calendar-subscriptions";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
+import { clearSpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
 import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache";
@@ -437,6 +438,13 @@ export async function purgeSpaceData(
   replaceCustomEmojis(spaceId, []);
   clearSpaceImageRefs(spaceId);
   forgetForcedSpaceAlIdNotice(spaceId);
+  // Der offene Anker-Fehlschlag. MUSS hier mit weg, und zwar gerade weil der
+  // Hinweis sich bewusst nicht wegtippen lässt: er geht nur, wenn der Anker
+  // durchgeht — und für ein geräumtes Haus geht er nie mehr durch. Bliebe er
+  // liegen, stünde in der Liste für immer ein Haus, das es nicht mehr gibt,
+  // ohne jeden Weg, es loszuwerden. „Bleibt stehen, bis er behoben ist" heißt
+  // auch: nicht länger.
+  clearSpaceAnchorFailure(spaceId);
   // Datensatz UND Termine — sonst holt der Kalender das Haus beim nächsten
   // Öffnen selbst zurück (1197t).
   forgetSpaceSubscription(spaceId);
