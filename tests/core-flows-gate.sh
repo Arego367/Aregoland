@@ -2007,9 +2007,31 @@ SMOKE_TESTS=(
   # aber die ENTSCHEIDUNG nur Verwaltung; Verschieben braucht BEIDE Bereiche;
   # ein noch unbekannter Ordner laesst den Datensatz zuruecklegen und nachziehen,
   # ohne das Raum-Gate zu umgehen.
+  #
+  # 1534 — DIE ENTSCHEIDUNG UEBER EINEN LOESCH-ANTRAG HAELT. Das Gate las bis
+  # dahin `status` aus dem EINGEHENDEN Datensatz: der Absender sagte also selbst,
+  # ob er noch schreiben darf (S17). Der Antragsteller schickte seinen Antrag mit
+  # neuerem Stempel und `pending` erneut, gewann den LWW-Vergleich, und die
+  # Entscheidung des Verwalters war weg — samt `decidedByDeviceId`/`decidedAt`/
+  # `decidedReason`, beliebig oft wiederholbar (gemessen 1505d). Faellt still
+  # aus: der Antrag steht danach wieder in der offenen Liste und sieht normal
+  # aus. Geprueft wird jetzt beides, Status UND Nachweis, nach `accepted` wie
+  # nach `rejected` — und die Gegenrichtung gleich mit, denn ein zu scharfer
+  # Riegel waere schlimmer als der Befund: ein NEUER Antrag (neue UUID) muss
+  # nach der Ablehnung durchkommen (DSGVO), und der eigene noch offene Antrag
+  # muss erneut verteilbar bleiben (Offline-Nachlauf).
+  # Dazu der zweite Weg an dieselbe Stelle: WEGRAEUMEN. Ein Schreib-Riegel
+  # laeuft ins Leere, wenn der Antragsteller den entschiedenen Datensatz
+  # stattdessen loeschen darf. Zwei Wege standen offen und sind gemessen — die
+  # Datei im raumlosen Bereich (kein Raum-Gate) und eine hier unbekannte
+  # Antrag-Id (loest keinen Raum auf; die eigene kennt der Antragsteller, das
+  # genuegte als Vorsperre). ACHTUNG beim Erweitern: die Vorsperre-Pruefung
+  # braucht eine Loesch-Notiz, die NEUER ist als der Datensatz, den sie verdeckt
+  # — mit einer aelteren bleibt sie auch ohne Riegel gruen (eine nachweislich
+  # neuere Anlage gewinnt ohnehin, s. Abschnitt 5). Genau so lag sie erst hier.
   # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
   # rot): Unterschrift ungeprueft -> 4 rot; Berechtigung ungeprueft -> 12 rot;
-  # settings-Sperre raus -> 1 rot; Loesch-Antrag ohne Grenze -> 2 rot; alter
+  # settings-Sperre raus -> 1 rot; Loesch-Antrag ohne Grenze -> 4 rot; alter
   # Bereich beim Verschieben ungeprueft -> 1 rot; unaufloesbarer Bereich gilt als
   # erlaubt -> 2 rot; Zuruecklegen ohne Nachziehen -> 1 rot; fehlender Ordner
   # gilt als bekannt -> 2 rot; Zukunfts-Grenze raus -> 1 rot; Nachweis deckt den
@@ -2036,6 +2058,12 @@ SMOKE_TESTS=(
   # Loesch-Antrag gilt als eigener -> 2 rot. Der Schirm in `attachWriteProof`
   # (vorhandenen Nachweis nie ersetzen) ist die zweite Sicherung derselben Stelle
   # (allein 0 rot, zusammen mit dem Filter entschaerft 3 rot).
+  # Gegenproben zu 1534, je 20 Laeufe gegen den Mutanten und 20 gegen den heilen
+  # Stand (heil: 20 von 20 gruen; jeder Mutant: 20 von 20 rot, kein Flackern):
+  # Erlaubnis wieder aus dem eingehenden `status` -> 4 rot; Loesch-Riegel fuer
+  # `fileDeleteRequest` raus -> 2 rot. Und in der Gegenrichtung, damit ein zu
+  # scharfer Riegel nicht als richtig durchgeht: kein neuer Antrag mehr moeglich
+  # -> 4 rot; eigener offener Antrag nicht mehr erneut verteilbar -> 1 rot.
   # Ohne Browser (~6 s), deterministisch.
   #
   # ZEIT-ANKER (1203): `T0` ist relativ zur echten Uhr (`Date.now() - 11 Tage`) und

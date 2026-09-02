@@ -372,11 +372,119 @@ const snapshotMsg = (extra) => ({
   await applySafe(updateMsg("fileDeleteRequest", await signedRec(founder, "fileDeleteRequest", antrag(member.deviceId, "accepted", iso(T0 + 3 * 86_400_000)))));
   ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "accepted", "Lösch-Antrag: Verwaltung entscheidet");
 
+  // 1534 — DER RIEGEL: die Entscheidung hält. Bis hierher las das Schreib-Gate
+  // das `status`-Feld des EINGEHENDEN Datensatzes; der Antragsteller schickte
+  // seinen Antrag mit neuerem Stempel und `pending` erneut, gewann den
+  // LWW-Vergleich und die Entscheidung war weg — samt Nachweis, wer entschieden
+  // hatte, und beliebig oft wiederholbar (gemessen 1505d). Geprüft wird beides:
+  // der Status UND der Nachweis, denn ein zurückgedrehter Status ohne Nachweis
+  // ist genau der Schaden.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", antrag(member.deviceId, "pending", iso(T0 + 4 * 86_400_000)))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "accepted",
+    "Lösch-Antrag: Antragsteller dreht die Entscheidung nicht zurück");
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.decidedByDeviceId === founder.deviceId,
+    "Lösch-Antrag: der Nachweis der Entscheidung bleibt stehen");
+
+  // Dasselbe nach einer ABLEHNUNG — der Fall, in dem das Mitglied ein Motiv hat.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(founder, "fileDeleteRequest", { ...antrag(member.deviceId, "rejected", iso(T0 + 5 * 86_400_000)), decidedReason: "nein" })));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "rejected", "Lösch-Antrag: Ablehnung greift (Vorbedingung)");
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", antrag(member.deviceId, "pending", iso(T0 + 6 * 86_400_000)))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "rejected",
+    "Lösch-Antrag: auch eine Ablehnung dreht er nicht zurück");
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.decidedReason === "nein",
+    "Lösch-Antrag: der Grund der Ablehnung bleibt stehen");
+
+  // Und der Riegel sperrt den DSGVO-Weg nicht zu: nach der Ablehnung darf das
+  // Mitglied ERNEUT fragen — ein neuer Antrag trägt eine neue Id
+  // (`crypto.randomUUID` in `createSpaceCloudFileDeleteRequest`) und trifft hier
+  // auf keinen abgelegten Stand. Ohne diese Zeile wäre ein zu scharfer Riegel
+  // nicht von einem richtigen zu unterscheiden — und zu scharf wäre schlimmer
+  // als der Befund.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", {
+    ...antrag(member.deviceId, "pending", iso(T0 + 6 * 86_400_000)), id: "req-neu",
+  })));
+  ok(readSpaceRecord("fileDeleteRequest", "req-neu")?.status === "pending",
+    "Lösch-Antrag: nach der Ablehnung darf er neu fragen (DSGVO bleibt offen)");
+
+  // Der legitime Offline-Nachlauf hält ebenfalls: sein eigener, noch OFFENER
+  // Antrag darf erneut verteilt werden.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", {
+    ...antrag(member.deviceId, "pending", iso(T0 + 7 * 86_400_000)), id: "req-neu", reason: "nochmal",
+  })));
+  ok(readSpaceRecord("fileDeleteRequest", "req-neu")?.reason === "nochmal",
+    "Lösch-Antrag: der eigene offene Antrag darf erneut verteilt werden");
+
   // Ein fremder Antrag im Namen eines anderen geht nicht.
   await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", {
     ...antrag(uploader.deviceId, "pending", T_NEU), id: "req-2",
   })));
   ok(readSpaceRecord("fileDeleteRequest", "req-2") === undefined, "Lösch-Antrag: nicht im fremden Namen");
+}
+
+// ── 6b) 1534 — der Nachweis lässt sich auch nicht WEGRÄUMEN ─────────────────
+//
+// Das Schreib-Gate nebenan liefe ins Leere, wenn der Antragsteller den
+// entschiedenen Datensatz stattdessen löschen dürfte. Zwei Wege standen offen,
+// beide gemessen: die Datei im raumlosen Bereich (dort greift kein Raum-Gate)
+// und eine hier UNBEKANNTE Antrag-Id (die löst keinen Raum auf — die eigene
+// kennt der Antragsteller aber, das genügte als Vorsperre gegen die
+// Entscheidung, die gleich eintrifft).
+{
+  reset();
+  const antragFrei = (status, updatedAt) => ({
+    spaceId: SPACE, id: "req-frei", updatedAt, spaceFileId: "f-frei",
+    requestedByDeviceId: member.deviceId, reason: "bitte löschen", status,
+    decidedByDeviceId: status === "pending" ? "" : founder.deviceId,
+    decidedAt: status === "pending" ? "" : updatedAt, decidedReason: "", createdAt: T_ALT,
+  });
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(founder, "fileDeleteRequest", antragFrei("rejected", T_NEU))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-frei")?.status === "rejected",
+    "Wegräumen: entschiedener Antrag liegt (Vorbedingung)");
+
+  const rm = async (recordId, deletedAt = iso(T0 + 4 * 86_400_000)) => {
+    await signAs(member);
+    const del = await createSpaceIndexDeleteProof({
+      spaceId: SPACE, kind: "fileDeleteRequest", recordId, roomId: null, deletedAt,
+    });
+    if (!del) throw new Error("delete-proof-setup-failed");
+    await applySafe({
+      kind: "space-cloud-index", op: "remove", space_id: SPACE,
+      record_kind: "fileDeleteRequest", record_id: recordId, deletion: del, ts: del.deleted_at,
+    }, member.deviceId);
+  };
+
+  await rm("req-frei");
+  ok(readSpaceRecord("fileDeleteRequest", "req-frei")?.decidedByDeviceId === founder.deviceId,
+    "Wegräumen: raumloser Bereich schützt den Antragsteller nicht");
+
+  // Vorsperre auf eine hier unbekannte Id: danach muss die echte Entscheidung
+  // noch ankommen können. Die Lösch-Notiz ist es, die das sonst verhindert —
+  // und sie muss dafür NEUER sein als der Datensatz, den sie verdeckt (ein
+  // älterer verliert ohnehin, „nachweislich neuere Wieder-Anlage" in 5). Genau
+  // so sieht der echte Fall aus: der Verwalter entscheidet, das Mitglied löscht
+  // kurz danach, und auf dem Gerät eines Dritten, das beides erst beim
+  // Nachholen sieht, gewinnt die jüngere Lösch-Notiz.
+  await rm("req-vorsperre", iso(T0 + 6 * 86_400_000));
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(founder, "fileDeleteRequest", {
+    ...antragFrei("rejected", iso(T0 + 5 * 86_400_000)), id: "req-vorsperre",
+  })));
+  ok(readSpaceRecord("fileDeleteRequest", "req-vorsperre")?.status === "rejected",
+    "Wegräumen: keine Vorsperre auf eine unbekannte Antrag-Id");
+
+  // Gegenprobe: die Verwaltung kommt weiterhin durch — sonst prüfte der Riegel
+  // oben nur, dass gar nichts mehr geht.
+  await signAs(founder);
+  const delG = await createSpaceIndexDeleteProof({
+    spaceId: SPACE, kind: "fileDeleteRequest", recordId: "req-frei", roomId: null,
+    deletedAt: iso(T0 + 6 * 86_400_000),
+  });
+  if (!delG) throw new Error("delete-proof-setup-failed");
+  await applySafe({
+    kind: "space-cloud-index", op: "remove", space_id: SPACE,
+    record_kind: "fileDeleteRequest", record_id: "req-frei", deletion: delG, ts: delG.deleted_at,
+  }, founder.deviceId);
+  ok(readSpaceRecord("fileDeleteRequest", "req-frei") === undefined,
+    "Wegräumen: die Verwaltung darf weiterhin");
 }
 
 // ── 7) Verschieben ist ein Schreiben an ZWEI Bereichen ──────────────────────

@@ -305,6 +305,9 @@ export function resolveRoomForIndexRecord(
  *    dessen eigenem Gerät gefüllt).
  *  - Sonst nur ein MITGLIED des Hauses, und dann:
  *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
+ *    · Lösch-Antrag (`fileDeleteRequest`) → nein, ebenfalls Verwaltung: er ist
+ *      der Nachweis über eine Entscheidung, und ein Antragsteller, der ihn
+ *      abräumen darf, braucht das Schreib-Gate gar nicht erst zu überwinden.
  *    · Eintrag gehört zu keinem Raum → ja (wie `no-room` an der Brücke: nur
  *      raum-gebundene Ordner unterliegen dem Raster). AUSNAHME `download`: ein
  *      Download-Eintrag hängt immer an einem Raum (Card 6.94), „kein Raum"
@@ -343,6 +346,19 @@ export function mayDeviceDeleteIndexRecord(args: {
   if (listBridgeDeviceIds(args.spaceId).includes(signer)) return true;
   if (!(space.members ?? []).some(m => memberHasDevice(m, signer))) return false;
   if (args.kind === 'settings') return false;
+  // Ein Lösch-Antrag ist der NACHWEIS über eine Entscheidung der Verwaltung
+  // („bleibt als Audit erhalten", `decideSpaceCloudFileDeleteRequest`).
+  // Wegräumen ist darum Verwaltung — sonst liefe das Schreib-Gate nebenan (1534)
+  // ins Leere: statt die Entscheidung zu überschreiben, räumte der Antragsteller
+  // den ganzen Datensatz ab. Auf zwei Wegen ging das gemessen durch: liegt die
+  // Datei im raumlosen Bereich, greift unten kein Raum-Gate; und eine hier
+  // unbekannte Id löst gar keinen Raum auf — die eigene Antrag-Id kennt der
+  // Antragsteller aber, also genügte sie, um die Entscheidung vorbeugend zu
+  // versperren (dieselbe Falle, die `download` unten schon schließt).
+  // Es kostet nichts: KEIN Weg in der App löscht einen Antrag — ein Rückzieh-
+  // oder Storno-Weg existiert nicht, und `removeSpaceFileFromIndex` räumt beim
+  // Annehmen nur Schlagwörter und Versionen ab, den Antrag ausdrücklich nicht.
+  if (args.kind === 'fileDeleteRequest') return false;
   const area = resolveRoomForIndexRecord(args.spaceId, args.kind, args.recordId);
   const roomId = area.known ? area.roomId : (args.claimedRoomId || null);
   // Ein Download-Eintrag hängt IMMER an einem Raum (Card 6.94). Kommt hier
@@ -461,7 +477,9 @@ function downloadRecordIsWellFormed(rec: SpaceIndexDownloadRecord): boolean {
  *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
  *    · Lösch-Antrag (`fileDeleteRequest`) → sein EIGENER, noch offener Antrag ja
  *      (das ist der DSGVO-Weg: ein Mitglied ohne Rechte bittet die Verwaltung);
- *      fremde Anträge und die ENTSCHEIDUNG darüber sind Verwaltung.
+ *      fremde Anträge und die ENTSCHEIDUNG darüber sind Verwaltung. „Noch
+ *      offen" wird im ABGELEGTEN Stand nachgesehen, nie im eingehenden — sonst
+ *      sagte der Absender selbst, ob er noch schreiben darf (S17, 1534).
  *    · sonst das Häkchen „hochladen" in genau dem Raum, in dem der Eintrag landet
  *      — und, wenn er hier schon liegt, ZUSÄTZLICH in dem, wo er heute liegt.
  *      Sonst schöbe ein Mitglied mit Rechten im raumlosen Bereich einen fremden
@@ -511,10 +529,34 @@ export function mayDeviceWriteIndexRecord(args: {
   if (args.kind === 'settings') return 'deny';
   if (args.kind === 'fileDeleteRequest') {
     const req = args.record as SpaceIndexFileDeleteRequestRecord;
+    // Der Antragsteller darf nur SEINEN Antrag anfassen, und nur solange er
+    // offen ist. Beide Fragen werden getrennt beantwortet, weil sie aus
+    // verschiedenen Quellen kommen:
+    //
+    //  1. Was der EINGEHENDE Datensatz sagt, darf nur VERWEIGERN. `status` und
+    //     `requestedByDeviceId` schreibt der Absender selbst und unterschreibt
+    //     sie selbst — daraus eine Erlaubnis zu lesen hieße, er gäbe sie sich
+    //     selbst (S17). Als Schranke taugen sie: wer `accepted` schickt, will
+    //     entscheiden, und das ist Verwaltung.
+    //  2. Ob der Antrag noch OFFEN ist, kommt allein aus dem ABGELEGTEN Stand.
+    //     Das ist der Punkt, an dem das Gate hier bis 1534 falsch abbog: es
+    //     fragte den Absender, ob entschieden sei. Ein Mitglied schickte seinen
+    //     Antrag mit neuerem Stempel und `status: 'pending'` erneut, gewann den
+    //     LWW-Vergleich — und die Entscheidung des Verwalters samt
+    //     `decidedByDeviceId`/`decidedAt`/`decidedReason` war weg, beliebig oft
+    //     wiederholbar (gemessen vom Tester, 1505d).
+    //
+    // Der Weg bleibt trotzdem offen: die Id eines Antrags ist eine frische UUID
+    // (`createSpaceCloudFileDeleteRequest`). Nach einer Ablehnung fragt das
+    // Mitglied mit einem NEUEN Antrag erneut — der trifft auf `local ===
+    // undefined` und kommt durch. Gesperrt ist nur das Zurückdrehen einer schon
+    // getroffenen Entscheidung, nicht das erneute Bitten (DSGVO).
+    if (req.requestedByDeviceId !== signer) return 'deny';
+    if (req.status !== 'pending') return 'deny';
     const local = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', req.id);
-    const ownFresh = req.requestedByDeviceId === signer && req.status === 'pending'
-      && (!local || local.requestedByDeviceId === signer);
-    return ownFresh ? 'allow' : 'deny';
+    if (!local) return 'allow';   // neuer Antrag
+    // Erneutes Verteilen des eigenen, noch offenen Antrags (Offline-Nachlauf).
+    return local.requestedByDeviceId === signer && local.status === 'pending' ? 'allow' : 'deny';
   }
   const mayIn = (area: IndexRecordArea): IndexWriteVerdict => {
     if (!area.known) return 'unresolved';
