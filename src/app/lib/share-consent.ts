@@ -209,14 +209,31 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   // Fassung, die eine Behauptung von einem Beweis unterscheiden kann.
   //
   // NICHT AUF DIE BEQUEMERE FASSUNG ZURÜCKDREHEN, auch nicht, wenn ein
-  // ehrlicher Verwalter am Zweitgerät durchfällt: das ist die benannte
-  // Restfläche des Übergangs (Liste ohne Beglaubigung), und sie hat einen
-  // eigenen Weg — den Familien-Verbund (726). Der Rückdreher ist wörtlich der
-  // Stand aus 1501d und macht `guardian-bypass-roster.smoke.mjs` mit 8
+  // ehrlicher Verwalter am Zweitgerät durchfällt. Der Rückdreher ist wörtlich
+  // der Stand aus 1501d und macht `guardian-bypass-roster.smoke.mjs` mit 8
   // Prüfungen rot.
   //
-  // Der Zweitgerät-Fall trägt weiter: die beglaubigte Erstgeräte-Liste führt
-  // ihn im Beweis-Modus mit (1500), sonst 726.
+  // WAS DAS ZWEITGERÄT TRÄGT — und was hier bis 1562 zu bequem stand. Der
+  // Kommentar nannte den Familien-Verbund (726) als „den eigenen Weg" der
+  // Restfläche. Das sagte einem späteren Leser eine Sicherheit zu, die niemand
+  // gemessen hatte (**S7**). Der Stand jetzt, nach Messung:
+  //  * Die beglaubigte Liste des Erstgeräts führt das Zweitgerät im
+  //    Beweis-Modus mit (1500). Das ist der Träger, der tragen SOLL:
+  //    kryptografisch, auf dem Gerät, unabhängig von Verbindung und Zufall.
+  //    Fehlt die Beglaubigung, wird sie seit 1562 beschafft statt umgangen —
+  //    der Hinweis dazu steht app-weit (`GuardianCertBanner`), und der Tipp
+  //    zieht den eigenen Listen-Eintrag im selben Zug nach.
+  //  * 726 trägt ebenfalls, ist aber die einzige nicht-kryptografische
+  //    Eingabe, die der Beweis-Modus noch annimmt, und server-abhängig. Es
+  //    bleibt, wie es ist; darauf GEBAUT wird nichts (**S9**, **S11**). Ob es
+  //    im entscheidenden Moment überhaupt da ist, ist bis heute ungemessen
+  //    (eigener Schritt in 1562).
+  //  * Der Gruppen-Beleg (`group-actor-proof.ts`, 1477) trägt das ehrliche
+  //    Zweitgerät allein — gemessen beim gesperrten Kind, ohne beglaubigte
+  //    Liste und ohne 726 (1501k). Er hängt aber an einer gemeinsamen Gruppe:
+  //    Glück, keine Reparatur.
+  // Wer hier aufräumt, zählt also DREI Träger, nicht einen — und keiner davon
+  // rechtfertigt, diese Zeile zu lockern.
   return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
 }
 

@@ -44,6 +44,7 @@ import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
+import GuardianCertBanner from "@/app/components/GuardianCertBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
@@ -3386,6 +3387,13 @@ export default function App() {
           stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
           gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}
       <ProofMissingBanner />
+      {/* 1562 (P14/P16): Die Konto-Beglaubigung dieses Fingerabdruck-Kontos
+          fehlt — ohne sie erkennt das eigene Kind die ANDEREN Geraete des
+          Verwalters nicht, und bei einem gesperrten Kind (FSK 6) wird daraus
+          `dropped`: es sieht nichts, und der Verwalter erfaehrt nichts. Stand
+          bis 1562 nur in der Familien-Sicht; wer die nie oeffnet, erfuhr es
+          nie. Traegt den Weg zurueck (ein Tipp) und geht von selbst weg. */}
+      <GuardianCertBanner />
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (

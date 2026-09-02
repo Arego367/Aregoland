@@ -1,0 +1,258 @@
+// Der Tipp „Geraet bestaetigen" muss WIRKEN — Verwalter-Zweitgeraet beim
+// gesperrten Kind (Aufgabe 1562, P14/P16).
+//
+// DIE LAGE. Ein Fingerabdruck-Konto (Android-Keystore/Passkey) kann seinen
+// touch-freien Konto-Schluessel nicht im Hintergrund beglaubigen. Ohne
+// Beglaubigung traegt die geteilte Geraete-Liste des Verwalters keinen Beweis,
+// beim Kind gilt dann nur noch sein ERSTgeraet (Kanal-Gleichheit) — und beim
+// GESPERRTEN Kind (FSK 6) gibt es kein „Annehmen": `gateIncomingShare` verwirft
+// still (`dropped`). Der Verwalter schreibt vom PC, beim Kind kommt nichts an,
+// und keiner von beiden erfaehrt es.
+//
+// Aufloesen kann das der Mensch, mit genau einem Tipp (`GuardianCertBanner`,
+// seit 1562 app-weit). Dieser Lauf nagelt fest, dass der Tipp haelt, was er
+// sagt: nach ihm muss der Verwalter sein gesperrtes Kind vom Zweitgeraet
+// erreichen — OHNE gemeinsame Gruppe, OHNE Familien-Verbund (726) und OHNE
+// Neustart. Alle drei Traeger sind hier bewusst NICHT im Spiel; wer sie
+// mitlaufen liesse, wuerde messen, dass irgendetwas traegt, nicht dass DIESER
+// Weg traegt.
+//
+// WAS GEMESSEN KAPUTT WAR (1562d, der Anlass fuer diesen Lauf). Die
+// Beglaubigung wurde beim Tipp erzeugt und abgelegt, der Hinweis verschwand —
+// und die Liste ging weiter OHNE Beweis hinaus. Grund: die ausgehende Liste
+// liest die Beglaubigung nicht aus dem Zertifikats-Speicher, sondern aus dem
+// GESPEICHERTEN Konto-Geraete-Eintrag (`buildSelfDevice`), und der wurde erst
+// beim naechsten App-Start neu gebaut. `attestableDevices` verlangt eine
+// Beglaubigung JE GERAET, der eigene Eintrag hatte keine, also stand der
+// Absender nicht in der beglaubigten Menge — und `buildMyDeviceRosterMessage`
+// baut den `rosterAttestation` nur, wenn er selbst darin steht. Der Mensch sah
+// ein „erledigt", das keines war (**P16**).
+//
+// DARUM MISST DIESER LAUF DEN ZWISCHENSTAND MIT (Abschnitt 2b), nicht nur das
+// Ergebnis: der eigene Listen-Eintrag muss die Beglaubigung SOFORT tragen. Das
+// Endergebnis allein taugt nicht — es laesst sich auch ueber 726 oder den
+// Gruppen-Beleg herstellen, und dann bliebe der Lauf gruen, waehrend der Weg
+// darunter gebrochen ist.
+//
+// WAS HIER NICHT GEPRUEFT WIRD. Die Angriffs-Seite — dass ein Fremder den
+// Verwalter-Bypass NICHT bekommt — haengt in `guardian-bypass-roster.smoke.mjs`
+// und `contact-roster-attestation.smoke.mjs`. Dieser Lauf haelt die
+// Gegenrichtung (der EHRLICHE Weg muss offen sein); wer ihn gruen sieht, hat
+// die Angriffs-Seite damit nicht mitgeprueft. Beide zusammen, weil ein Riegel,
+// der den ehrlichen Verwalter mitnimmt, kein Ergebnis ist, sondern ein
+// getauschtes Loch.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt (Zahlen unten am Eintrag im
+// Deploy-Gate und in Card 3.x). Der Mutant ist woertlich der Stand vor 1562:
+// `announceSelfDevice()` aus `ensureAccountKeyCert` heraus.
+//
+// Laeuft als:  npx tsx tests/guardian-cert-reaches-child.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert, getAccountKeyCertSig } =
+  await import("../src/app/lib/account-key-cert.ts");
+const { getAccountRoster } = await import("../src/app/lib/account-devices.ts");
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { isSenderMyGuardian, gateIncomingShare } = await import("../src/app/lib/share-consent.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
+
+const STAMP = "2026-02-01T00:00:00.000Z";
+
+async function newDevice() {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+/** Dieses Geraet sein — `extra` setzt Schluessel-Art / Hauptgeraet-Marke. */
+function asDevice(d, extra = {}) {
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", ...extra,
+  }));
+}
+
+/** Der eigene Listen-Eintrag dieses Geraets — der ZWISCHENSTAND, um den es geht. */
+function ownEntry(deviceId) {
+  return getAccountRoster().find((d) => d.deviceId === deviceId);
+}
+
+/**
+ * Die Welt des KINDES: eigene Identitaet mit `is_child`, der bezeugte
+ * Verwalter-Anker (out-of-band, nicht faelschbar), KEINE Kontakte, FSK 6.
+ * Kein Familien-Verbund und keine gemeinsame Gruppe — die beiden anderen
+ * Traeger bleiben absichtlich draussen.
+ */
+async function asLockedChild(guardianId) {
+  const me = await newDevice();
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z",
+    is_child: true, guardians: [guardianId],
+  }));
+  store.set("aregoland_guardian_anchors", JSON.stringify([{ id: guardianId, updatedAt: "2026-01-01T00:00:00.000Z" }]));
+  store.set("aregoland_contacts", JSON.stringify([]));
+  store.set("aregoland_fsk", JSON.stringify({ level: 6, verified: true }));
+  return me;
+}
+
+/** Was das Gate zu einem Paket dieses Absenders sagt. */
+function gate(fromDeviceId, peerId, objectId) {
+  return gateIncomingShare({
+    kind: "shopping_list", objectId, fromDeviceId, peerId,
+    title: "Einkauf", payload: { id: objectId, items: [] },
+  });
+}
+
+// ── Aufbau: Verwalter mit Handy (Erstgeraet) und PC (Zweitgeraet) ────────────
+// Der PC hat seine Beglaubigung schon (Software-Konto, touch-frei) — sie steht
+// per Konto-Sync im Roster des Handys. Das HANDY hat noch keine: der Zustand
+// eines Fingerabdruck-Kontos vor seinem Einrichtungs-Moment.
+store.clear();
+const handy = await newDevice();
+const pc = await newDevice();
+const acct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+store.set("aregoland_account_key", JSON.stringify({
+  publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+}));
+
+asDevice(pc);
+const pcCert = await ensureAccountKeyCert({ allowTouch: false });
+ok(!!pcCert, "Vorbedingung: das Zweitgeraet hat seine eigene Beglaubigung");
+
+asDevice(handy, { isMainDevice: true });
+store.delete("aregoland_account_key_cert");
+store.set("aregoland_account_devices", JSON.stringify({
+  [handy.deviceId]: { deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: STAMP },
+  [pc.deviceId]: { deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: pcCert },
+}));
+store.set("aregoland_account_devices_share_at", STAMP);
+store.delete("aregoland_account_devices_share_sig");
+
+// ── 1. VOR dem Tipp: die Liste traegt keinen Beweis, das Kind sieht nichts ──
+// Vorbedingung, nicht Zusicherung: ohne Beglaubigung KANN es keinen Beweis
+// geben. Waere hier schon einer, wuerde der Rest dieses Laufs nichts messen.
+ok(!getAccountKeyCertSig(), "Vorbedingung: das Erstgeraet hat noch keine Beglaubigung");
+const vorher = await buildMyDeviceRosterMessage();
+ok(!!vorher && !vorher.rosterAttestation, "Vorbedingung: die Liste geht ohne Beweis hinaus");
+
+{
+  const merker = { ...store };
+  await asLockedChild(handy.deviceId);
+  ok(await handleIncomingDeviceRoster(handy.deviceId, vorher), "Vorbedingung: die unbewiesene Liste kommt beim Kind an");
+  ok(gate(handy.deviceId, pc.deviceId, "v1") === "dropped",
+     "Vorbedingung: gesperrtes Kind (FSK 6) verwirft das Zweitgeraet still");
+  ok(gate(handy.deviceId, handy.deviceId, "v2") === "apply",
+     "Gegenrichtung: das ERSTgeraet traegt auch ohne Beweis (Kanal-Gleichheit)");
+  void merker;
+}
+
+// ── 2. DER TIPP: „Geraet bestaetigen" im Hinweis ────────────────────────────
+// Zurueck in die Welt des Verwalter-Handys. Genau der Aufruf, den der Knopf im
+// `GuardianCertBanner` macht — nichts nachgebaut.
+store.clear();
+store.set("aregoland_account_key", JSON.stringify({
+  publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+}));
+asDevice(handy, { isMainDevice: true });
+store.set("aregoland_account_devices", JSON.stringify({
+  [handy.deviceId]: { deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: STAMP },
+  [pc.deviceId]: { deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: pcCert },
+}));
+store.set("aregoland_account_devices_share_at", STAMP);
+store.delete("aregoland_account_devices_share_sig");
+
+const sig = await ensureAccountKeyCert({ allowTouch: true });
+ok(!!sig, "der Tipp erzeugt die Beglaubigung");
+
+// 2b. DER ZWISCHENSTAND — die Zeile, die 1562 gekostet hat. Ohne sie ist alles
+// darunter noch herstellbar (726, Gruppen-Beleg), und der Lauf bliebe gruen,
+// waehrend dieser Weg gebrochen ist.
+ok(ownEntry(handy.deviceId)?.accountKeyCert === sig,
+   "der eigene Listen-Eintrag traegt die Beglaubigung SOFORT (kein Neustart noetig)");
+// Und er fasst NUR sich selbst an (Schritt F, Punkt 3): der Eintrag des
+// Zweitgeraets bleibt unveraendert, es kommt kein Geraet dazu.
+ok(ownEntry(pc.deviceId)?.accountKeyCert === pcCert,
+   "der Eintrag des Zweitgeraets bleibt unangetastet");
+ok(getAccountRoster().length === 2, "es kommt kein Geraet dazu");
+
+const nachher = await buildMyDeviceRosterMessage();
+ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus");
+
+// ── 3. Beim gesperrten Kind: aus `dropped` wird `apply` ─────────────────────
+{
+  await asLockedChild(handy.deviceId);
+  ok(await handleIncomingDeviceRoster(handy.deviceId, nachher), "die bewiesene Liste kommt beim Kind an");
+  ok(isSenderMyGuardian(handy.deviceId, pc.deviceId),
+     "das Verwalter-Zweitgeraet gilt jetzt als Verwalter");
+  ok(gate(handy.deviceId, pc.deviceId, "n1") === "apply",
+     "gesperrtes Kind (FSK 6): das Zweitgeraet traegt — ohne Gruppe, ohne 726, ohne Neustart");
+  ok(gate(handy.deviceId, handy.deviceId, "n2") === "apply",
+     "Gegenrichtung: das Erstgeraet traegt weiterhin");
+}
+
+// ── 4. Die Form, die ein FINGERABDRUCK-Konto wirklich sendet ────────────────
+// Ein Touch-Konto legt seiner Liste KEINE Geraete-Signatur bei (`signature`
+// bleibt leer — es duerfte dafuer ein Fingerabdruck-Fenster aufreissen, und das
+// darf ein Hintergrund-Lauf nicht). Getragen wird sie allein von der
+// Konto-Signatur und der Kette darunter. Hier nachgestellt, weil der Lauf sonst
+// nur die Software-Form misst — und die ist nicht die, um die es geht.
+{
+  const wieTouchKonto = { ...nachher, signature: "" };
+  await asLockedChild(handy.deviceId);
+  ok(await handleIncomingDeviceRoster(handy.deviceId, wieTouchKonto),
+     "Touch-Konto-Form (ohne Geraete-Signatur): die Liste kommt an");
+  ok(gate(handy.deviceId, pc.deviceId, "t1") === "apply",
+     "Touch-Konto-Form: das Zweitgeraet traegt beim gesperrten Kind");
+}
+
+// ── 5. Abgebrochener Touch: ein Nein bleibt ein Nein (**P16**) ──────────────
+// Scheitert das Signieren (Nutzer bricht den Fingerabdruck ab), darf NICHTS
+// halb passieren: keine Beglaubigung, kein Eintrag, kein Beweis in der Liste.
+// Nachgestellt ueber eine Identitaet ohne privaten Schluessel — `getSigningKey`
+// faellt dort genauso durch wie ein abgebrochener Touch.
+{
+  store.clear();
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, keyType: "jwk",
+    isMainDevice: true, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_devices", JSON.stringify({
+    [handy.deviceId]: { deviceId: handy.deviceId, publicKeyJwk: handy.publicKeyJwk, isMain: true, updatedAt: STAMP },
+    [pc.deviceId]: { deviceId: pc.deviceId, publicKeyJwk: pc.publicKeyJwk, isMain: false, updatedAt: STAMP, accountKeyCert: pcCert },
+  }));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+
+  ok((await ensureAccountKeyCert({ allowTouch: true })) === null, "abgebrochener Touch: keine Beglaubigung");
+  ok(!ownEntry(handy.deviceId)?.accountKeyCert, "abgebrochener Touch: kein Eintrag in der eigenen Liste");
+  const halb = await buildMyDeviceRosterMessage();
+  ok(!halb.rosterAttestation, "abgebrochener Touch: die Liste behauptet keinen Beweis");
+}
+
+console.log(failed ? `\n${failed} Pruefung(en) ROT` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

@@ -78,7 +78,6 @@ import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { CHILD_APPLIED_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
-import GuardianCertBanner from "./GuardianCertBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
@@ -2608,7 +2607,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         <div className="space-y-4 max-w-lg mx-auto">
 
           {!isChildAccount && <DeviceConfirmBanner />}
-          {!isChildAccount && <GuardianCertBanner />}
+          {/* Der Beglaubigungs-Hinweis stand hier und steht seit 1562 app-weit
+              (`App.tsx`, neben `ProofMissingBanner`): wer diese Sicht nie
+              oeffnet, erfuhr nie, dass sein Zweitgeraet sein Kind nicht
+              erreicht (P14). Hier NICHT noch einmal — er wuerde doppelt
+              stehen. Die Kind-Bedingung ist mit umgezogen und sitzt jetzt in
+              der Komponente. */}
 
           {/* 1445: Ganz oben, weil hier der teuerste Verlust sitzt. Was der
               Verwalter hier einstellt oder freigibt, wird auf DIESEM Gerät

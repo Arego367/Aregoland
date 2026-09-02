@@ -3939,6 +3939,41 @@ SMOKE_TESTS=(
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
+  # DER TIPP MUSS WIRKEN (1562, P14/P16). Der Eintrag darueber haelt die
+  #        KRYPTO der Beglaubigungs-Kette; dieser haelt, dass sie beim Menschen
+  #        ueberhaupt ankommt. Das eine sagt nichts ueber das andere — genau
+  #        dazwischen lag 1562. Gebrochen war die GEGENRICHTUNG des
+  #        Verwalter-Bypasses (`guardian-bypass-roster.smoke.mjs`, weiter
+  #        unten): ein Fingerabdruck-Konto ohne
+  #        Konto-Beglaubigung erreicht sein gesperrtes Kind (FSK 6) vom
+  #        ZWEITgeraet nicht — und weil es bei FSK 6 kein `held` gibt, wird der
+  #        Beitrag STILL verworfen. Der Verwalter schreibt vom PC, beim Kind
+  #        kommt nichts an, keiner von beiden erfaehrt es.
+  #        Aufloesen kann das der Mensch mit einem Tipp (`GuardianCertBanner`,
+  #        seit 1562 app-weit statt nur in der Familien-Sicht). Der Tipp tat es
+  #        gemessen NICHT: die Beglaubigung wurde erzeugt, der Hinweis
+  #        verschwand — und die Liste ging weiter ohne Beweis hinaus, weil sie
+  #        ihn aus dem GESPEICHERTEN Geraete-Eintrag liest und der erst beim
+  #        naechsten App-Start neu gebaut wurde. Ein „erledigt", das keines war.
+  #        Der Lauf misst darum den ZWISCHENSTAND mit (traegt der eigene
+  #        Listen-Eintrag die Beglaubigung sofort?), nicht nur das Ergebnis:
+  #        das Ergebnis ist auch ueber 726 und den Gruppen-Beleg herstellbar,
+  #        und dann bliebe er gruen, waehrend dieser Weg gebrochen ist. Beide
+  #        anderen Traeger sind im Lauf bewusst abgeschaltet.
+  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt:
+  #          heiler Baum                                    8 von 8 Laeufen gruen
+  #          `announceSelfDevice()` heraus (Stand vor 1562) 4 von 4 rot (5 Pruefungen)
+  #          dieselbe Zeile VOR `saveStored` gezogen        4 von 4 rot (5 Pruefungen)
+  #        Der zweite Mutant haelt die REIHENFOLGE, nicht nur das Vorhandensein
+  #        des Aufrufs — vor dem Ablegen angekuendigt, baut der Eintrag ohne
+  #        Beglaubigung, und der Ausfall ist derselbe.
+  #        Beide Mutanten wurden vor dem Lesen ihres Ergebnisses im Baum
+  #        nachgewiesen. UND: `guardian-bypass-roster.smoke.mjs` bleibt bei
+  #        BEIDEN vollstaendig gruen (0 rot, gemessen) — der Lauf deckt also
+  #        etwas ab, das sonst nichts abdeckt. Umgekehrt prueft er die
+  #        Angriffs-Seite NICHT; wer ihn gruen sieht, hat den Bypass nicht
+  #        mitgeprueft.
+  tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
   #        die App fuer dieselbe Person haelt — und daran wiederum Berechtigungen

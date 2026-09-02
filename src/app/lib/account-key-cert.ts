@@ -31,7 +31,7 @@ import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
@@ -114,13 +114,40 @@ export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }): Pro
   try {
     const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
     saveStored({ pub: canonicalAccountKeyPub(accountKeyJwk), sig });
-    // Erst JETZT (Beglaubigung frisch da) die geteilten Geräte-Listen neu teilen —
-    // dieselbe Auslösung wie beim Konto-Schlüssel-Wechsel ({@link account-key}
-    // `mergeAccountKey`). Wichtig für Fingerabdruck-Konten: ihre Liste ging bis zu
-    // diesem Touch OHNE Beglaubigung raus und wurde auf der Verwalter-Linie verworfen
-    // (834o) — der Re-Share bringt sie jetzt MIT Beglaubigung durch, ohne auf den
-    // nächsten Reconnect zu warten (deckt auch einen abgebrochenen Erst-Touch, der
-    // später nachgeholt wird).
+    // ZUERST den eigenen Listen-Eintrag nachziehen, DANN neu teilen. Die
+    // Reihenfolge ist der ganze Punkt: die Beglaubigung wird zwar hier abgelegt,
+    // aber die ausgehende Liste liest sie nicht von hier, sondern aus dem
+    // GESPEICHERTEN Konto-Geräte-Eintrag (`buildSelfDevice`, 1221k) — und der
+    // wird sonst erst beim nächsten App-Start neu gebaut (`initAccountDevices`
+    // → `ensureSelf`).
+    //
+    // Ohne diesen Aufruf war der Re-Share unten wirkungslos, und zwar lautlos:
+    // `attestableDevices` verlangt eine Beglaubigung JE GERÄT, der eigene
+    // Eintrag hatte noch keine, also stand der Absender nicht in der
+    // beglaubigten Menge — und `buildMyDeviceRosterMessage` baut den
+    // `rosterAttestation` nur, wenn er selbst darin steht. Gemessen (1562d, am
+    // echten Sende- und Empfangsweg bis `gateIncomingShare`): Tipp erfolgreich,
+    // Beglaubigung abgelegt, Hinweis verschwindet — und die Liste ging weiter
+    // OHNE Beweis raus, beim gesperrten Kind (FSK 6) weiter `dropped`. Der
+    // Mensch hätte ein „erledigt" gesehen, das keines war (**P16**).
+    //
+    // `announceSelfDevice` tut beides: es baut den eigenen Eintrag frisch (jetzt
+    // mit Beglaubigung) und kündigt ihn den anderen EIGENEN Geräten an — die
+    // brauchen ihn, weil auch sie ihn in ihrer Liste mitführen müssen, damit
+    // dieses Gerät bei ihren Empfängern als bewiesen gilt. Es schreibt
+    // ausschließlich den Eintrag DIESES Geräts (`loadIdentity`), nie einen
+    // fremden.
+    try { announceSelfDevice(); } catch { /* Liste nicht schreibbar → Re-Share unten greift beim nächsten Start */ }
+    // Und dann die geteilten Geräte-Listen neu teilen — dieselbe Auslösung wie
+    // beim Konto-Schlüssel-Wechsel ({@link account-key} `mergeAccountKey`).
+    // Wichtig für Fingerabdruck-Konten: ihre Liste ging bis zu diesem Touch OHNE
+    // Beglaubigung raus und wurde auf der Verwalter-Linie verworfen (834o) — der
+    // Re-Share bringt sie jetzt MIT Beglaubigung durch, ohne auf den nächsten
+    // Reconnect zu warten (deckt auch einen abgebrochenen Erst-Touch, der später
+    // nachgeholt wird). Er steht hier zusätzlich, obwohl `announceSelfDevice`
+    // dasselbe Ereignis über `notifyRosterChanged` feuert: das tut es nur, wenn
+    // sich der Eintrag inhaltlich geändert hat. Doppelt gesendet wird dieselbe
+    // Liste — folgenlos; gar nicht gesendet wäre der Ausfall von oben zurück.
     try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Test */ }
     return sig;
   } catch {
