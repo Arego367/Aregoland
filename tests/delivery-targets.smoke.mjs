@@ -39,6 +39,16 @@
 //     nicht dasselbe wie „der Text geht nur dorthin", und eine Sende-Stelle,
 //     die ihre Ziele anderswo herholt, saehe dort genauso gruen aus.
 //
+//  WAS DIESER LAUF NICHT DECKT — die andere Wand desselben Raums (1606). Alles
+//  hier bewacht, WER den behauptbaren Satz LESEN darf. Der Beweis-Index hat
+//  daneben eine SCHREIB-Seite, und die ist eine eigene Klasse: ein Riegel an den
+//  Lesern kann sie nicht fassen, egal wie vollstaendig die Leser-Liste wird.
+//  Gemessen (1561af, in 1606 nachgestellt) genuegte EIN Aufruf eines exportierten
+//  Setzers, um einen Fremden in alle fuenf Sende-Mengen zu stellen — und dieser
+//  Lauf blieb dabei vollstaendig gruen, weil an seiner Wand nichts passiert war.
+//  Die Schreib-Seite haelt seit 1606 `tests/proven-index-writes.smoke.mjs`.
+//  Wer hier gruen sieht, hat die Schreib-Seite NICHT mitgeprueft.
+//
 //  B2) DAS INVENTAR (Abschnitt 6b, aus dem Gegenmessen 1561aa). Haelfte B
 //     zaehlte die Zugaenge EINZELN auf — und eine Aufzaehlung ist so
 //     vollstaendig wie der Tag, an dem sie entstand. Der Tester hat mit genau
@@ -145,8 +155,11 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, sign
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
-const { buildPersonIndex, clearFamilyVerbuende, clearProvenKinship } =
-  await import("../src/app/lib/person-identity.ts");
+const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+// 1606: die zwei fluechtigen Toepfe des Beweis-Index liegen jetzt bei ihrer
+// Herkunft, nicht mehr im Index-Modul — dort hatten sie exportierte Setzer.
+const { clearServerVerbuende } = await import("../src/app/lib/signal/guardian-targets.ts");
+const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts");
 const { buildDeliveryIndex, deliveryFanOut } = await import("../src/app/lib/delivery-targets.ts");
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
@@ -252,7 +265,7 @@ async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP)
 
 /** Die Welt des KINDES: eigene Identitaet mit `is_child`, Verwalter-Anker, Kontakte. */
 async function asChild(guardianId, contactIds) {
-  clearFamilyVerbuende();
+  clearServerVerbuende();
   clearProvenKinship();
   const me = await newDevice();
   store.clear();
@@ -441,7 +454,7 @@ console.log("\n── 3b. V1c: Weg 1 ohne Beglaubigung am Fremd-Geraet ──");
 // Nachricht und jede Datei: der Unbeteiligte bekam sie mit.
 console.log("\n── 4. Die rohe Roster-Liste (normales Konto, kein Kind) ──");
 {
-  clearFamilyVerbuende();
+  clearServerVerbuende();
   clearProvenKinship();
   const me = await newDevice();
   store.clear();
@@ -576,6 +589,17 @@ const ERLAUBT = [
     warum: "sammelt Kandidaten fuers LOKALE Aufraeumen — einer zu viel ist folgenlos, hinaus geht nichts" },
   { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
     warum: "Outbox-Aufraeumen (Text-Korrektur + Loeschen): einen Raum zu viel zu raeumen ist folgenlos, einen zu wenig nicht (S15)" },
+  // 1606: KEIN Zugang, sondern das Gegenteil — der Schluessel steht dort auf der
+  // Sperrliste des Wiederherstellens (`RESTORE_NEVER_KEYS`). `applyCategory`
+  // schreibt sonst JEDEN `aregoland*`-Schluessel aus einem Paket roh in den
+  // Speicher, samt `attested`; ein zurueckgespieltes `attested` waere ein Beweis,
+  // den niemand nachgerechnet hat. Dass der Riegel diese Zeile trotzdem sieht, ist
+  // richtig: er zaehlt den Namen und liest nicht die Absicht — sonst koennte
+  // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
+  // stattdessen dort, wo sie wirkt: `tests/proven-index-writes.smoke.mjs`
+  // Abschnitt 6 faehrt `applyCategory` mit einem untergeschobenen Paket.
+  { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
+    warum: "RESTORE_NEVER_KEYS: der Schluessel wird beim Wiederherstellen NICHT geschrieben — Nennung als Sperre, kein Zugang (1606)" },
 ];
 
 function alleQuellen(dir) {
@@ -643,9 +667,18 @@ const INVENTAR = [
   // Fan-out; einwaerts ist die Frage von 1500 (**S17**), nicht die von hier
   // (**S13**). Wer sie an einer SENDE-Stelle benutzt, macht eine neue Frage auf.
   { name: "findContactByDevice", art: "zuordnung" },
-  { name: "saveContactRoster", art: "neutral" },
-  { name: "removeContactRoster", art: "neutral" },
-  { name: "deleteContactDeviceRosters", art: "neutral" },
+  // 1606: SCHREIBEND, nicht neutral — und die Korrektur einer Beschriftung, die
+  // zu viel versprach. `neutral` hiess hier immer nur „gibt nichts Behauptbares
+  // HERAUS"; der naechste Leser durfte es als „harmlos" lesen. Genau das war es
+  // nicht: `saveContactRoster` nahm bis 1606 die belegten Kennungen als
+  // Parameter entgegen und glaubte sie. Ein Aufruf mit frei erfundener
+  // Beglaubigung — ohne eine einzige Unterschrift — stellte einen Fremden in die
+  // Klingel- und Abbruch-Ziele, und `isSenderAccountProven` sagte ja. Dieser
+  // Riegel blieb dabei gruen, und das war richtig: er bewacht die LESE-Seite.
+  // Die Schreib-Seite haelt jetzt `tests/proven-index-writes.smoke.mjs`.
+  { name: "saveContactRoster", art: "schreibt" },
+  { name: "removeContactRoster", art: "schreibt" },
+  { name: "deleteContactDeviceRosters", art: "schreibt" },
 ];
 
 // DIE EXPORTE KOMMEN AUS DER LAUFZEIT, NICHT AUS EINEM MUSTER (1561ag).
@@ -724,7 +757,7 @@ ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnl
 // wuerde beim Reparieren rot und haelt den Deploy auf.
 console.log("\n── 8. Der echte Versand (fanOutText) ──");
 {
-  clearFamilyVerbuende();
+  clearServerVerbuende();
   clearProvenKinship();
   const me = await newDevice();
   store.clear();
@@ -780,7 +813,7 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
 // diese Zeile. **S13** fragt nach dem Hinausgehen, nicht nach dem Anwenden.
 console.log("\n── 9. Private Geraete-Namen (peerProfilesFor) ──");
 {
-  clearFamilyVerbuende();
+  clearServerVerbuende();
   clearProvenKinship();
   store.clear();
   // Ich bin der Unbeteiligte — mit eigener Konto-Liste, sonst baut die

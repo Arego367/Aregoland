@@ -244,9 +244,31 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, sign
 const { ensureAccountKeyCert, verifyAccountKeyCertificate } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
-const { buildPersonIndex, registerFamilyVerbund, clearFamilyVerbuende } =
-  await import("../src/app/lib/person-identity.ts");
+const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+const { resolveGuardianTargets, clearServerVerbuende } =
+  await import("../src/app/lib/signal/guardian-targets.ts");
+const { setSessionToken } = await import("../src/app/auth/session-token.ts");
 const { isSenderMyGuardian, gateIncomingShare } = await import("../src/app/lib/share-consent.ts");
+
+
+/**
+ * 1606: Den Familien-Verbund gibt es nur noch ueber die ECHTE Tuer — die
+ * Aufloesung beim eigenen Server. Einen Setzer, dem man eine fertige Gruppe
+ * reicht, gibt es nicht mehr (er stellte gemessen einen Fremden in alle
+ * Sende-Mengen). Der Lauf stellt darum den SERVER: er antwortet fuer `anker` mit
+ * `targets`, und daraus entsteht die Gruppe.
+ */
+async function seedVerbund(anker, targets) {
+  const meId = JSON.parse(store.get("aregoland_identity") ?? "{}").deviceId ?? "ME";
+  setSessionToken("test-token");
+  const echt = globalThis.fetch;
+  globalThis.fetch = async (url) => String(url).includes("/call/guardian-targets")
+    ? { ok: true, status: 200, json: async () => ({ ok: true, targets }) }
+    : echt(url);
+  try {
+    await resolveGuardianTargets(meId, { keyType: "jwk", privateKeyJwk: {} }, anker, { kid: meId });
+  } finally { globalThis.fetch = echt; }
+}
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -368,7 +390,7 @@ async function forgeRoster(signer, acct, signerCert, devices, updatedAt = STAMP,
  * Verwalter-Anker (out-of-band, nicht faelschbar), Kontakte, FSK-Stufe.
  */
 async function asChild(guardianId, contactIds, opts = {}) {
-  clearFamilyVerbuende();
+  clearServerVerbuende();
   const me = await newDevice();
   store.clear();
   store.set("aregoland_identity", JSON.stringify({
@@ -442,11 +464,11 @@ ok(gate(gHandy.deviceId, gPc.deviceId, "l2") === "apply", "ehrlicher Verwalter a
   // festgenagelt wird, ist die Bedingung, die halten MUSS: eine der beiden
   // Quellen reicht.
   const withoutVerbund = isSenderMyGuardian(gHandy.deviceId, gPc.deviceId);
-  registerFamilyVerbund([[gHandy.deviceId, gPc.deviceId]]);
+  await seedVerbund(gHandy.deviceId, [gPc.deviceId]);
   ok(isSenderMyGuardian(gHandy.deviceId, gPc.deviceId), "Zweitgeraet ohne Beweis: der Familien-Verbund (726) traegt");
   ok(gate(gHandy.deviceId, gPc.deviceId, "l3") === "apply", "Zweitgeraet ohne Beweis, mit 726 → apply");
   console.log(`     (ohne 726 und ohne Beweis: ${withoutVerbund ? "Bypass" : "kein Bypass"} — Restflaeche 1501e)`);
-  clearFamilyVerbuende();
+  clearServerVerbuende();
 }
 
 // ── 3b. Das GESPERRTE Kind erreicht sein Verwalter-Zweitgeraet ──────────────
@@ -464,10 +486,10 @@ ok(gate(gHandy.deviceId, gPc.deviceId, "l2") === "apply", "ehrlicher Verwalter a
   delete legacy.rosterAttestation;
   await asChild(gHandy.deviceId, [], { fsk: 6 });
   ok(await handleIncomingDeviceRoster(gHandy.deviceId, legacy), "Vorbedingung: Liste ohne Beweis kommt an");
-  registerFamilyVerbund([[gHandy.deviceId, gPc.deviceId]]);
+  await seedVerbund(gHandy.deviceId, [gPc.deviceId]);
   ok(gate(gHandy.deviceId, gPc.deviceId, "s2") === "apply",
      "gesperrtes Kind (FSK 6): Verwalter-Zweitgeraet traegt ueber 726");
-  clearFamilyVerbuende();
+  clearServerVerbuende();
 
   // Und das Erstgeraet haengt an KEINER der beiden — es traegt immer.
   await asChild(gHandy.deviceId, [], { fsk: 6 });

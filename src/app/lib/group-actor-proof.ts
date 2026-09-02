@@ -86,7 +86,6 @@ import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-ke
 import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { isProvenKinship, registerProvenKinship } from "@/app/lib/person-identity";
 
 /**
  * Domänen-Trenner. Eine Konto-Unterschrift von hier darf mit keiner anderen
@@ -217,6 +216,67 @@ export async function groupPacketJson(msg: object, groupId: string | undefined):
   return JSON.stringify(proof ? { ...msg, [GROUP_ACTOR_FIELD]: proof } : msg);
 }
 
+// ── Der Speicher: belegte Konto-Zugehörigkeit ────────────────────────────────
+
+/**
+ * Belegte Konto-Zugehörigkeit (1477): Paar-Schlüssel „a|b" (sortiert) der
+ * Geräte, die ein GEPRÜFTER Beleg als dasselbe Konto ausgewiesen hat. Gelesen
+ * wird sie vom Beweis-Index ({@link person-identity}, `provenKinshipPairs`).
+ *
+ * ER STEHT SEIT 1606 HIER UND NICHT MEHR IM INDEX-MODUL, und das ist der ganze
+ * Punkt: dort gab es einen exportierten Setzer (`registerProvenKinship`), über
+ * dem „NUR nach bestandener Prüfung aufrufen" stand. Das ist ein Kommentar, kein
+ * Riegel (**S12**) — gemessen (1561af, selbst nachgestellt in 1606) stand ein
+ * Fremder nach EINEM Aufruf in allen fünf Sende-Mengen, und `sameAccount` sagte
+ * ja. Hier gibt es keinen Setzer: geschrieben wird ausschließlich in
+ * {@link absorbGroupActorProof}, unmittelbar nachdem
+ * {@link verifyGroupActorProof} die drei Glieder durchgerechnet hat. Wer von
+ * außen etwas eintragen will, muss die Unterschrift mitbringen.
+ *
+ * FLÜCHTIG (nur Laufzeit, kein localStorage) — dieselbe bewusste Entscheidung
+ * wie beim Familien-Verbund, und hier ohne jede Lücke: gebraucht wird die
+ * Zugehörigkeit genau dann, wenn ein Gruppen-Paket beurteilt wird, und der Beleg
+ * hängt an eben diesem Paket. Nach einem Neustart steht er also wieder da, sobald
+ * er gebraucht wird.
+ *
+ * Vereinigt wird ohne Hebel-2-Veto, wie der Konto-Schlüssel-Hebel (693): eine
+ * geprüfte Unterschrift ist der stärkere Beweis, sie braucht die Bestätigung
+ * einer Roster-Behauptung nicht.
+ */
+const provenKinship = new Set<string>();
+
+/** Deckel der belegten Zugehörigkeiten — großzügig über jedem echten Bestand. */
+const PROVEN_KINSHIP_MAX = 2000;
+
+function kinshipKey(a: string, b: string): string {
+  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
+}
+
+/** Ist dieses Paar schon belegt? Spart dem Empfangs-Weg die Wiederholungs-Krypto. */
+export function isProvenKinship(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return provenKinship.has(kinshipKey(a, b));
+}
+
+/**
+ * Die belegten Paare für den Beweis-Index — je Eintrag `[a, b]`. Nur lesend;
+ * es gibt keinen Gegenpart, der von außen etwas hineinlegt.
+ */
+export function provenKinshipPairs(): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const key of provenKinship) {
+    const [a, b] = key.split("\u0000");
+    if (a && b) out.push([a, b]);
+  }
+  return out;
+}
+
+/** Belegte Zugehörigkeiten vergessen (vollständiger Account-Reset / Tests). */
+export function clearProvenKinship(): void {
+  provenKinship.clear();
+}
+
 // ── Empfänger-Seite ──────────────────────────────────────────────────────────
 
 /** Formprüfung, bevor irgendetwas Teures läuft. */
@@ -304,5 +364,18 @@ export async function absorbGroupActorProof(text: string, actorDeviceId: string 
   const known = loadGroupMembers(proof.groupId);
   if (known.length > 0 && !known.some((m) => m.deviceId === proof.memberId)) return;
   if (!(await verifyGroupActorProof(proof, actorDeviceId))) return;
-  registerProvenKinship(proof.memberId, actorDeviceId);
+  // DIE EINZIGE SCHREIB-ZEILE. Sie steht hier, weil hier — und nur hier — beide
+  // Hälften vorliegen: der Beleg und die Kennung der LEITUNG. Es gibt keinen
+  // Setzer daneben, über den sie jemand umgehen könnte (1606); wer eintragen
+  // will, kommt durch diese Prüfung oder gar nicht.
+  //
+  // Deckel gegen Flutung: eine Gegenseite kann sich beliebig viele eigene Konten
+  // bauen und für jedes einen gültigen Beleg schicken. Bei Überlauf wird
+  // komplett geleert statt einzeln verdrängt — billig, selten, und wie beim
+  // Ergebnis-Merker des Haus-Beweises (`space-member-devices.ts`). Verdrängen
+  // hieße, dass ein Fluter die Tabelle dauerhaft besetzt und ehrliche
+  // Zugehörigkeiten gar nicht mehr hineinkommen; Leeren heilt sich selbst, weil
+  // jeder Beleg an dem Paket hängt, für das er gebraucht wird.
+  if (provenKinship.size >= PROVEN_KINSHIP_MAX) provenKinship.clear();
+  provenKinship.add(kinshipKey(proof.memberId, actorDeviceId));
 }

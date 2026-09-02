@@ -19,13 +19,15 @@
  * 1500: Selbst-zertifizierend heißt „der Eintrag hält den Schlüssel, den er
  * beansprucht" — es heißt NICHT „das Gerät gehört zu diesem Konto" und erst
  * recht nicht „diese Liste gehört dem, der sie schickt". Beides sagt seit 1500
- * der Beweis, den `device-roster-share::verifyRosterAttestation` prüft; was er
+ * der Beweis, den `roster-attestation::verifyRosterAttestation` prüft; was er
  * trägt, steht als {@link StoredRoster.attested} neben der Liste. Eine Liste
  * ohne Beweis wird unverändert angenommen und benutzt — sie trägt nur keine
  * Berechtigung.
  */
 
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
+import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
 import { writeLocal } from "@/app/lib/local-store";
@@ -37,7 +39,7 @@ interface StoredRoster {
   updatedAt: string; // ISO — LWW gegen ältere Empfänge
   /**
    * 1500: Die Geräte-Kennungen, die diese Liste BELEGT statt nur behauptet —
-   * geprüft in `device-roster-share::verifyRosterAttestation`. Fehlt das Feld
+   * geprüft in `roster-attestation::verifyRosterAttestation`. Fehlt das Feld
    * oder ist es leer, ist die Liste eine Behauptung: sie gilt weiter für
    * Anzeige, Anruf und Chat, aber sie trägt keine Berechtigung
    * ({@link person-identity} `provenOnly`).
@@ -175,12 +177,29 @@ function updatedAtFallback(): string {
  */
 export async function saveContactRoster(
   contactDeviceId: string,
-  devices: AccountDevice[],
-  updatedAt: string,
+  msg: DeviceRosterMessage,
   withProfiles = false,
-  attestedIds: readonly string[] = [],
 ): Promise<boolean> {
+  const devices = msg?.devices;
+  const updatedAt = msg?.updatedAt;
   if (!contactDeviceId || !updatedAt || !Array.isArray(devices)) return false;
+  // 1606: DER BEWEIS WIRD HIER GERECHNET, NICHT ENTGEGENGENOMMEN.
+  //
+  // Bis dahin kam er als fertige Kennungs-Liste (`attestedIds`) vom Aufrufer, und
+  // die Funktion glaubte sie — geprüft wurde eine Zeile weiter oben, in
+  // {@link device-roster-share}. Das war dieselbe Bauform wie die zwei Setzer im
+  // Beweis-Index: eine Zusicherung über den Aufrufer statt über den Aufruf.
+  // Gemessen (1606): `saveContactRoster(…, [verwalter, fremd])` ohne eine
+  // einzige Unterschrift stellte den Fremden in Klingel- und Abbruch-Ziele, und
+  // `isSenderAccountProven` sagte ja.
+  //
+  // Jetzt entscheidet über `attested` allein {@link verifyRosterAttestation} —
+  // dieselbe Prüfung, dieselben vier Glieder, nur an der Stelle, an der
+  // geschrieben wird. Wer die Liste ablegen will, muss die Unterschriften
+  // mitbringen; wer keine hat, legt eine Behauptung ab (das war immer erlaubt und
+  // bleibt es, **P16**: nichts fällt still durch, es trägt nur keine
+  // Berechtigung).
+  const attestedIds = await verifyRosterAttestation(contactDeviceId, msg);
   const store = loadStore();
   const existing = store[contactDeviceId];
   if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) {

@@ -4500,6 +4500,58 @@ SMOKE_TESTS=(
   #        sich haette schreiben lassen — genau darum ist der Namensraum die
   #        Erhebung und kein weiteres Muster.
   tests/delivery-targets.smoke.mjs
+  # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
+  #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine
+  #        den anderen nicht ersetzt. 1561 bewacht, WER den behauptbaren Satz
+  #        LESEN darf; sechs Sende-Stellen sind darueber gemessen zu. Wer in den
+  #        Beweis-Index SCHREIBT, kam an dieser Wand nie vorbei: drei exportierte
+  #        Tueren nahmen eine bloße Behauptung entgegen —
+  #        `registerFamilyVerbund(groups)`, `registerProvenKinship(a,b)` (darueber
+  #        stand „NUR nach bestandener Pruefung aufrufen": ein Kommentar, kein
+  #        Riegel) und `saveContactRoster(…, attestedIds)`.
+  #        GEMESSEN (Befund des Testers 1561af, in 1606 nachgestellt): EIN Aufruf
+  #        mit `[[fremd, verwalter]]` stellte den Fremden in Belohnung,
+  #        Verwalter-Liste, Klingeln, Klingel-Abbruch und 1:1-Anruf, und
+  #        `isSenderAccountProven` sagte ja — waehrend der Roster-Speicher ihn
+  #        gar nicht kannte (0 Eintraege). Ueber `saveContactRoster` dasselbe
+  #        Bild mit frei erfundener Beglaubigung, ohne eine einzige Unterschrift.
+  #        Der Eintrag darueber blieb dabei VOLLSTAENDIG GRUEN, und das war
+  #        richtig: an seiner Wand passierte nichts.
+  #        DIE ZUSICHERUNG: ein Eingang in den Beweis-Index nimmt vom Aufrufer
+  #        nie entgegen, WER zu wem gehoert. Er nimmt einen Beleg und rechnet ihn
+  #        selbst nach (Gruppen-Beleg), oder er fragt den eigenen Server und
+  #        schreibt dessen Antwort (Familien-Verbund), oder er rechnet die
+  #        Beglaubigung beim Ablegen selbst auf (Geraete-Liste). Wer nur eine
+  #        Kennung nennt, stellt eine FRAGE — bei 403 entsteht nichts.
+  #        Er haelt zugleich die GEGENRICHTUNG (**P16**): durch alle drei Tueren
+  #        muss der ehrliche Verwalter am Zweitgeraet weiter schreiben, und in
+  #        jeder Verfassung wird das daneben abgelesen.
+  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen 2a39128d: 8/8
+  #        gruen am heilen Baum; Status der Server-Antwort ignoriert 4/4 rot (3
+  #        Pruefungen), Rueckfall feuert auch bei 403 4/4 rot (1), Beleg-Pruefung
+  #        heraus 4/4 rot (5), Handelnder aus der kanonischen Form 4/4 rot (2),
+  #        `saveContactRoster` glaubt der Liste 4/4 rot (3), ein Setzer unter
+  #        ANDEREM Namen zurueck 4/4 rot (3), Zurueckspielen der Listen wieder
+  #        erlaubt 4/4 rot (2).
+  #        DER ZWEITE HAELT DIE ANDERE RICHTUNG: der Rueckfall auf die
+  #        Unterschrift muss bei 400/401 feuern (ein Server, der den Token-Weg
+  #        noch nicht kennt — das Zeitfenster eines Ausrollens) und bei 403 NICHT
+  #        (das ist eine Antwort, kein Ausfall; sonst kostet jeder normale
+  #        Kontakt im Chat einen Fingerabdruck-Touch fuer ein Nein).
+  #        DER FUENFTE IST DER TRAGENDE, wegen der Aufteilung seiner drei roten
+  #        Pruefungen: eine kommt aus dem Inventar, ZWEI aus dem namensfreien
+  #        Abschnitt 5. Wer den neuen Setzer in die Liste eintraegt statt ihn
+  #        wegzulassen, ist immer noch rot — das ist der Unterschied zwischen
+  #        einem Riegel, den man besaenftigt, und einem, der misst.
+  #        Und einer bleibt ABSICHTLICH gruen: eine reine Umbenennung
+  #        modul-privater Namen, 0/4 rot. Ohne ihn wuesste niemand, ob der Lauf
+  #        auf die Zusicherung zeigt oder nur auf Namen (**A20**).
+  #        RESTFLAECHE, benannt und NICHT gedeckt: der Tauri-Speicher-Spiegel
+  #        (`storage-mirror-boot.ts`) schreibt beim Wiederherstellen alle
+  #        localStorage-Schluessel zurueck, auch die Geraete-Listen. Er spielt
+  #        den EIGENEN frueheren Stand dieses Geraets zurueck, nicht ein fremdes
+  #        Paket — gelesen, nicht gefahren (**A17**), eigenes Deckblatt.
+  tests/proven-index-writes.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
   #        dieselbe Person. 1500 hat die geteilte Geraete-Liste zugemacht; der

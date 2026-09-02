@@ -26773,24 +26773,46 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const { device_id, target_device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!device_id || !target_device_id || !signature || !timestamp) {
+      // 1606: ZWEI NACHWEISE, dieselben zwei wie überall sonst (`callerIsDevice`).
+      // Der Token aus dem signierten WS-Handshake ist der billige Weg — er trägt
+      // genauso weit wie eine frische Signatur (ausgestellt nur an `authOwner`,
+      // siehe `provenCallerFromSession`), kostet aber keinen Fingerabdruck-Touch.
+      // Das ist hier nicht Bequemlichkeit: der Client löst beim Start für JEDEN
+      // Verwalter und jedes verknüpfte Kind auf, und auf einem Touch-Konto war
+      // das je ein Antippen. Der signierte Weg bleibt für den Moment, in dem die
+      // Leitung noch nicht steht (Anruf-Start, 424l).
+      const gtByToken = !!device_id && provenCallerFromSession(req) === device_id;
+      if (!device_id || !target_device_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
         return;
       }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+      // Weder Token noch Signatur: EIGENE Antwort, nicht 403. Der Client kann den
+      // Token nicht auf Gültigkeit prüfen (ein Server-Neustart verwirft alle,
+      // während seiner im Speicher liegen bleibt) — er muss am Statuscode
+      // erkennen, dass er unterschreiben soll. `403` wäre dafür falsch: das heißt
+      // hier „diese Beziehung gibt es nicht", und darauf DARF er nicht neu
+      // versuchen, sonst kostet jeder normale Kontakt einen Fingerabdruck-Touch.
+      if (!gtByToken && (!signature || !timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_unproven' }));
         return;
       }
-      // Anrufer-Signatur prüfen (424l-Muster: WS-unabhängig, self-zertifizierender Key).
-      const dataToVerify = device_id + target_device_id + timestamp;
-      const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
+      if (!gtByToken) {
+        const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+        if (tsAge > 5 * 60 * 1000) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'timestamp_expired' }));
+          return;
+        }
+        // Anrufer-Signatur prüfen (424l-Muster: WS-unabhängig, self-zertifizierender Key).
+        const dataToVerify = device_id + target_device_id + timestamp;
+        const valid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
+        if (!valid) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_signature' }));
+          return;
+        }
       }
       // Rate Limiting: max 20 Auflösungen/min pro Aufrufer.
       const gtNow = Date.now();

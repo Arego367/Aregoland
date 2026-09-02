@@ -46,15 +46,18 @@
  *
  * Familien-Verbund-Anker (726): Für die berechtigte, server-autoritative
  * Kind↔Verwalter-Beziehung (Kinderschutz-Ausnahme, wie 635 Schicht 1) liefert der
- * Server Gruppen „diese Geräte-IDs sind EINE Person" (auth_ok `family_verbuende`
- * bzw. die Anruf-Ziel-Auflösung /call/guardian-targets). Ohne diesen Anker blieb
+ * Server Gruppen „diese Geräte-IDs sind EINE Person" — seit 1606 auf GENAU EINEM
+ * Weg, der Anruf-Ziel-Auflösung /call/guardian-targets. Der `auth_ok`-Weg lieferte
+ * dieselben Gruppen als fertige Liste und wurde geglaubt; er ist jetzt der Anlass,
+ * die Auflösung zu FRAGEN, statt selbst die Antwort zu sein. Ohne diesen Anker blieb
  * ein Verwalter mit zwei nur server-seitig (EUDI-Anker) verbundenen Geräten beim
  * Kind DOPPELT sichtbar: die Verwalter-Kontakte aus dem Familien-Sync tragen keinen
  * Konto-Schlüssel, und ohne Client-Kopplung teilen die Geräte keine gemeinsame
  * Roster-Liste. Die Gruppen werden wie der Konto-Schlüssel-Hebel direkt vereinigt
  * (ohne Hebel-2-Veto) und bleiben FLÜCHTIG (nur Laufzeit, kein localStorage) —
  * dieselbe bewusste Entscheidung wie bei der Anruf-Ziel-Auflösung: abgeleitetes
- * Beziehungs-Wissen, kein persistiertes Verzeichnis.
+ * Beziehungs-Wissen, kein persistiertes Verzeichnis. Der Topf selbst liegt seit
+ * 1606 in {@link signal/guardian-targets} — dort, wo der Server gefragt wird.
  *
  * Kanonische Personen-ID: stabiler Vertreter der Gruppe — das als Hauptgerät
  * markierte Gerät, sonst die lexikografisch kleinste Geräte-ID. Rein aus lokalen
@@ -63,6 +66,8 @@
  */
 
 import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
+import { provenKinshipPairs } from "@/app/lib/group-actor-proof";
+import { serverVerbundGroups } from "@/app/lib/signal/guardian-targets";
 
 /**
  * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in {@link contacts}). Direkt
@@ -123,98 +128,45 @@ function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unkn
 }
 
 /**
- * Familien-Verbund-Gruppen (726): kanonischer Gruppen-Schlüssel → Geräte-IDs.
- * Flüchtig (nur Laufzeit), gefüllt aus auth_ok `family_verbuende` und der
- * Anruf-Ziel-Auflösung ({@link signal/guardian-targets}).
- */
-const familyVerbuende = new Map<string, string[]>();
-
-/**
- * Server-autoritative Familien-Verbund-Gruppen registrieren („diese Geräte-IDs
- * sind EINE Person"). Nur Gruppen mit mindestens zwei IDs tragen etwas bei.
- * Liefert true, wenn mindestens eine NEUE Gruppe dazukam — dann sollten
- * Personen-Listen neu gebaut werden (Event `aregoland-contacts-changed`).
- */
-export function registerFamilyVerbund(groups: ReadonlyArray<ReadonlyArray<string>>): boolean {
-  let changed = false;
-  if (!Array.isArray(groups)) return false;
-  for (const group of groups) {
-    if (!Array.isArray(group)) continue;
-    const ids = [...new Set(group.filter((id): id is string => typeof id === "string" && id.length > 0))];
-    if (ids.length < 2) continue;
-    const key = [...ids].sort().join("\n");
-    if (familyVerbuende.has(key)) continue;
-    familyVerbuende.set(key, ids);
-    changed = true;
-  }
-  return changed;
-}
-
-/** Familien-Verbund-Gruppen vergessen (vollständiger Account-Reset / Abmelden). */
-export function clearFamilyVerbuende(): void {
-  familyVerbuende.clear();
-}
-
-/**
- * Belegte Konto-Zugehörigkeit (1477): Paar-Schlüssel „a|b" (sortiert) der
- * Geräte, die ein GEPRÜFTER Beleg als dasselbe Konto ausgewiesen hat.
+ * DIE SCHREIB-SEITE STEHT NICHT MEHR HIER (1606).
  *
- * Warum es diese vierte Quelle braucht: Die drei darüber lehnen alle auf
- * Kontakt-Wissen (geteilte Geräte-Listen, gebundener Konto-Schlüssel eines
- * Kontakts) oder auf dem Familien-Verbund. Wer eine Person NUR aus einer Gruppe
- * kennt, hat nichts davon — und bekommt es auch nie, denn geteilt werden die
- * Listen ausschließlich zwischen 1:1-Kontakten (`isRosterPeer`). Gefüllt wird
- * hier darum aus dem Beleg, den das handelnde Gerät seinem Gruppen-Paket selbst
- * beilegt (`group-actor-proof.ts`).
+ * Bis dahin lagen zwei Töpfe in dieser Datei — die Familien-Verbünde (726) und
+ * die belegten Zugehörigkeiten (1477) — und jeder hatte einen exportierten
+ * Setzer, der schlicht glaubte, was ihm gereicht wurde. Über dem einen stand
+ * „NUR nach bestandener Prüfung aufrufen": ein Kommentar, kein Riegel (**S12**).
+ * Gemessen (1561af, in 1606 selbst nachgestellt) genügte EIN Aufruf mit
+ * `[[fremd, verwalter]]`, und der Fremde stand in Belohnung, Verwalter-Liste,
+ * Klingeln, Klingel-Abbruch und 1:1-Anruf — während der Roster-Speicher ihn gar
+ * nicht kannte.
  *
- * FLÜCHTIG (nur Laufzeit, kein localStorage) — dieselbe bewusste Entscheidung
- * wie beim Familien-Verbund, und hier ohne jede Lücke: gebraucht wird die
- * Zugehörigkeit genau dann, wenn ein Gruppen-Paket beurteilt wird, und der Beleg
- * hängt an eben diesem Paket. Nach einem Neustart steht er also wieder da, sobald
- * er gebraucht wird.
+ * Der Riegel aus 1561 konnte das nicht fassen und war deshalb nicht falsch: er
+ * bewacht, WER den behauptbaren Satz lesen darf. Das ist eine andere Wand
+ * desselben Raums; ein Riegel an den Lesern hält die Schreiber nicht, egal wie
+ * vollständig die Leser-Liste wird.
  *
- * Ohne Hebel-2-Veto vereinigt, wie der Konto-Schlüssel-Hebel (693): eine geprüfte
- * Unterschrift ist der stärkere Beweis, sie braucht die Bestätigung einer
- * Roster-Behauptung nicht.
+ * DIE REGEL, DIE JETZT GILT — und sie ist die eigentliche Antwort, nicht die
+ * Verschiebung: **Ein Eingang in den Beweis-Index nimmt vom Aufrufer nie
+ * entgegen, WER zu wem gehört.** Er nimmt einen BELEG und rechnet ihn selbst
+ * nach, oder er fragt den eigenen Server und schreibt dessen ANTWORT. Wer nur
+ * eine Kennung nennt, stellt damit eine Frage — keine Behauptung.
+ *
+ * Darum sitzt jeder Topf jetzt dort, wo seine Herkunft feststeht, und keiner hat
+ * einen Setzer daneben:
+ *
+ *  - **726** in {@link signal/guardian-targets}: geschrieben allein aus dem
+ *    Antwort-Körper von `POST /call/guardian-targets`. Für eine Beziehung, die
+ *    es nicht gibt, antwortet der Server 403 und es wird nichts eingetragen.
+ *  - **1477** in {@link group-actor-proof}: geschrieben allein in der Zeile
+ *    hinter `verifyGroupActorProof`, wo der Beleg und die Kennung der LEITUNG
+ *    beide vorliegen.
+ *  - **die beglaubigte Geräte-Liste** in {@link contact-device-rosters}: die
+ *    Beglaubigung wird beim Ablegen selbst nachgerechnet, statt als fertige
+ *    Kennungs-Liste entgegengenommen zu werden.
+ *
+ * Diese Datei LIEST die drei nur noch. Sie hat keinen Schreibweg mehr — und das
+ * ist keine Bequemlichkeit, sondern die Zusicherung: wer hier einen anlegt,
+ * macht die Tür wieder auf, die 1606 zugemacht hat.
  */
-const provenKinship = new Set<string>();
-
-/** Deckel der belegten Zugehörigkeiten — großzügig über jedem echten Bestand. */
-const PROVEN_KINSHIP_MAX = 2000;
-
-function kinshipKey(a: string, b: string): string {
-  return a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`;
-}
-
-/**
- * Eine belegte Zugehörigkeit eintragen. NUR nach bestandener Prüfung aufrufen —
- * diese Funktion glaubt, was ihr gesagt wird; geprüft wird in
- * {@link group-actor-proof}, wo der Beleg und die Leitung beide vorliegen.
- */
-export function registerProvenKinship(a: string, b: string): void {
-  if (!a || !b || a === b) return;
-  // Deckel gegen Flutung: eine Gegenseite kann sich beliebig viele eigene Konten
-  // bauen und für jedes einen gültigen Beleg schicken. Bei Überlauf wird
-  // komplett geleert statt einzeln verdrängt — billig, selten, und wie beim
-  // Ergebnis-Merker des Haus-Beweises (`space-member-devices.ts`). Verdrängen
-  // hieße, dass ein Fluter die Tabelle dauerhaft besetzt und ehrliche
-  // Zugehörigkeiten gar nicht mehr hineinkommen; Leeren heilt sich selbst, weil
-  // jeder Beleg an dem Paket hängt, für das er gebraucht wird.
-  if (provenKinship.size >= PROVEN_KINSHIP_MAX) provenKinship.clear();
-  provenKinship.add(kinshipKey(a, b));
-}
-
-/** Ist dieses Paar schon belegt? Spart dem Empfangs-Weg die Wiederholungs-Krypto. */
-export function isProvenKinship(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  return provenKinship.has(kinshipKey(a, b));
-}
-
-/** Belegte Zugehörigkeiten vergessen (vollständiger Account-Reset / Tests). */
-export function clearProvenKinship(): void {
-  provenKinship.clear();
-}
 
 export interface PersonDevice {
   deviceId: string;
@@ -300,9 +252,12 @@ export interface ProvenPersonIndexOptions {
    *    Messung — nicht die Nebenwirkung einer geschlossenen Wurzel.
    *
    * Die anderen zwei kann eine Gegenseite ohnehin nicht behaupten:
-   *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr.
+   *  - **726** kommt ausschließlich vom eigenen Server, nicht aus P2P-Verkehr —
+   *    und seit 1606 nur noch aus dessen ANTWORT, nicht mehr aus einer Gruppe, die
+   *    ein Aufrufer mitbringt.
    *  - **1477** ist eine geprüfte Unterschrift des Konto-Schlüssels, gebildet mit
-   *    der an die LEITUNG gebundenen Absender-Kennung.
+   *    der an die LEITUNG gebundenen Absender-Kennung — seit 1606 auch nur noch
+   *    dort eintragbar, wo diese Prüfung läuft.
    *
    * WAS DAS FÜR AUFRUFER HEISST. Eine Prüfstelle, die vorher den vollen Index
    * fragte, gewinnt hier. Eine Zeile, die heute GERÄTE-EXAKT ist, darf dieser
@@ -467,10 +422,11 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
 
   // 726 (Familien-Verbund-Anker): server-autoritative Gruppen der Kind↔Verwalter-
   // Beziehung direkt vereinigen — wie der Konto-Schlüssel-Hebel ohne Hebel-2-Veto.
-  // Die Gruppen stammen ausschließlich vom eigenen Server (auth_ok nur an den
-  // nachgewiesenen Eigentümer, /call/guardian-targets nur für die berechtigte
-  // Beziehung), nicht aus fremdem P2P-Verkehr.
-  for (const ids of familyVerbuende.values()) {
+  // Die Gruppen stammen ausschließlich aus dem Antwort-Körper von
+  // `/call/guardian-targets` (nur für die berechtigte Beziehung, sonst 403), nicht
+  // aus fremdem P2P-Verkehr — und seit 1606 auch nicht mehr aus einem Setzer, dem
+  // ein Aufrufer eine fertige Gruppe reichen könnte.
+  for (const ids of serverVerbundGroups()) {
     for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
   }
 
@@ -479,10 +435,7 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
   // Gruppe kennt und deren Geräte-Liste einen darum nie erreicht. Wie der
   // Konto-Schlüssel-Hebel ohne Hebel-2-Veto: die Unterschrift ist der stärkere
   // Beweis. Was hier eingetragen ist, hat die dreigliedrige Kette bestanden.
-  for (const key of provenKinship) {
-    const [a, b] = key.split("\u0000");
-    if (a && b) union(a, b);
-  }
+  for (const [a, b] of provenKinshipPairs()) union(a, b);
 
   // Gruppen materialisieren: Wurzel → alle Mitglieder.
   const groups = new Map<string, string[]>();

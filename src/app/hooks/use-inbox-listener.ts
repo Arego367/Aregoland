@@ -76,7 +76,7 @@ import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from 
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
-import { registerFamilyVerbund } from "@/app/lib/person-identity";
+import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -679,18 +679,35 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
           };
 
-          // 726: Familien-Verbund-Gruppen aus dem auth_ok in den Personen-Index
-          // speisen. Der Server liefert pro Familien-Person (Verwalter bzw.
-          // verknüpftes Kind) die lebenden Geräte ihres EUDI-Verbunds — damit
-          // falten doppelte Kontakt-Einträge derselben Person (z.B. Verwalter mit
-          // zwei nur server-seitig verbundenen Geräten) zu EINER Menschen-Zeile.
-          // Nur an den nachgewiesenen Eigentümer geliefert (287-Gate), flüchtig
-          // im Personen-Index gehalten (kein localStorage).
-          if (Array.isArray(msg.family_verbuende)) {
-            const groups = (msg.family_verbuende as unknown[]).filter((g): g is string[] =>
-              Array.isArray(g) && g.every(id => typeof id === 'string'));
-            if (registerFamilyVerbund(groups)) {
-              window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
+          // 726: Familien-Verbünde in den Personen-Index speisen — damit doppelte
+          // Kontakt-Einträge derselben Person (z.B. Verwalter mit zwei nur
+          // server-seitig verbundenen Geräten) zu EINER Menschen-Zeile falten.
+          //
+          // 1606: DER RAHMEN IST HIER DER ANLASS, NICHT MEHR DIE ANTWORT. Bis
+          // dahin stand `msg.family_verbuende` im Paket und wurde als fertige
+          // Gruppen-Liste in den Beweis-Index gelegt — über einen exportierten
+          // Setzer, dem jeder Aufrufer eine beliebige Gruppe hätte reichen können
+          // (gemessen: ein Fremder stand danach in allen fünf Sende-Mengen). Jetzt
+          // wird für jede Familien-Person die Auflösung GEFRAGT: der Server
+          // antwortet für eine Beziehung, die es nicht gibt, mit 403, und dann
+          // wird nichts eingetragen. Die Kennungen aus dem Rahmen sind damit eine
+          // Frage, keine Behauptung.
+          //
+          // `auth_ok` ist dabei der frühere und bessere Anlass als der App-Start:
+          // beim allerersten Anmelden steht die Familie nur hier, die lokalen
+          // Caches sind noch leer. Der Merker in `resolveFamilyVerbuende` sorgt
+          // dafür, dass ein Reconnect die Arbeit nicht wiederholt.
+          if (identity && (Array.isArray(msg.guardians) || Array.isArray(msg.linked_children))) {
+            const familyIds = [
+              ...(Array.isArray(msg.guardians) ? msg.guardians : []),
+              ...(Array.isArray(msg.linked_children)
+                ? (msg.linked_children as Array<{ child_id?: unknown }>).map(c => c?.child_id)
+                : []),
+            ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+            if (familyIds.length) {
+              void resolveFamilyVerbuende(
+                identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, familyIds,
+              );
             }
           }
 

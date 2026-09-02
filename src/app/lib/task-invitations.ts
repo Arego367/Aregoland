@@ -43,7 +43,8 @@ import {
 import { loadIdentity } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { buildPersonIndex, isProvenKinship } from "@/app/lib/person-identity";
+import { isProvenKinship } from "@/app/lib/group-actor-proof";
+import { buildPersonIndex } from "@/app/lib/person-identity";
 import {
   registerContactRebuilder,
   forgetContactSend,

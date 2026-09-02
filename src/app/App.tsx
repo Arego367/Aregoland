@@ -56,7 +56,7 @@ import {
   buildWhoamiUrl,
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { resolveGuardianTargets } from "@/app/lib/signal/guardian-targets";
+import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -3269,7 +3269,7 @@ export default function App() {
   // beiden anderen Merge-Quellen (geteiltes Geräte-Roster, Konto-Schlüssel) sind
   // bei Familien-Kontakten strukturell leer. Der Anker ist bewusst flüchtig und
   // wurde bisher nur beim ANRUF (resolveGuardianTargets im ChatScreen) oder über
-  // den authOwner-gegateten auth_ok-Push befüllt — nach jedem App-Start zeigte
+  // den authOwner-gegateten auth_ok-Weg befüllt — nach jedem App-Start zeigte
   // die Liste also wieder zwei Einträge, während der Anruf korrekt fächerte.
   // Darum beim Start die berechtigten Familien-Beziehungen proaktiv auflösen:
   // beide Richtungen (Kind → Verwalter aus der Identität, Verwalter → verknüpfte
@@ -3284,10 +3284,13 @@ export default function App() {
     } catch { /* kein Kinder-Cache — nichts aufzulösen */ }
     familyIds.delete(identity.deviceId);
     if (!familyIds.size) return;
-    const signingKey = getSigningKey(identity);
-    for (const id of familyIds) {
-      void resolveGuardianTargets(identity.deviceId, signingKey, id, identity.publicKeyJwk);
-    }
+    // 1606: durch dieselbe Tür wie der `auth_ok`-Anlass, mit demselben
+    // Sitzungs-Merker — sonst liefe die Auflösung zweimal, und auf einem
+    // Fingerabdruck-Konto ohne Token wäre jeder Lauf ein Touch je Familien-
+    // Mitglied. Was zuerst kommt, macht die Arbeit; das andere ist dann still.
+    void resolveFamilyVerbuende(
+      identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, [...familyIds],
+    );
   }, [identity]);
 
   // Support #79/#64: getombstonete (gelöschte) Verwalter-/Kontakt-Geräte beim

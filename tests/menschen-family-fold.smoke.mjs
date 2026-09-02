@@ -43,23 +43,42 @@ store.set("aregoland_contacts", JSON.stringify([
 ]));
 store.set("aregoland_contact_categories", JSON.stringify({ [G1]: ["family"], [GHOST]: ["family"] }));
 
-const { registerFamilyVerbund } = await import("../src/app/lib/person-identity.ts");
+// 1606: Den Verbund gibt es nur noch ueber die ECHTE Tuer — den Server fragen.
+// Einen Setzer, dem man eine fertige Gruppe reicht, gibt es nicht mehr; der Lauf
+// stellt darum den SERVER, nicht den Speicher. Das ist naeher an Mias Lage als
+// vorher: gefaltet wird genau das, was `/call/guardian-targets` antwortet.
+const { resolveGuardianTargets } = await import("../src/app/lib/signal/guardian-targets.ts");
+const { setSessionToken } = await import("../src/app/auth/session-token.ts");
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
+
+setSessionToken("test-token"); // spart dem Lauf das Unterschreiben (der Weg mit Token)
+async function serverAntwortet(targets, fn) {
+  const echt = globalThis.fetch;
+  let gefragt = 0;
+  globalThis.fetch = async (url) => {
+    if (!String(url).includes("/call/guardian-targets")) return echt(url);
+    gefragt++;
+    return { ok: true, status: 200, json: async () => ({ ok: true, targets }) };
+  };
+  try { await fn(); } finally { globalThis.fetch = echt; }
+  return gefragt;
+}
 
 let failed = 0;
 const ok = (c, m) => { if (c) console.log(`✓ ${m}`); else { failed++; console.error(`✗ ${m}`); } };
 
-console.log("\n── VOR Verbund-Registrierung: Verwalter erscheint DOPPELT ──");
+console.log("\n── VOR der Server-Aufloesung: Verwalter erscheint DOPPELT ──");
 {
   const entries = buildMenschenEntries().filter((e) => e.kind === "person" && e.id !== MIA);
   const guardianEntries = entries.filter((e) => e.id === G1 || e.id === GHOST);
   ok(guardianEntries.length === 2, `ohne Verbund: zwei getrennte Verwalter-Einträge (ist: ${guardianEntries.length})`);
 }
 
-console.log("\n── NACH Verbund-Registrierung [G1,G2,GHOST]: faltet zu EINER Zeile ──");
+console.log("\n── NACH der Server-Aufloesung [G1,G2,GHOST]: faltet zu EINER Zeile ──");
 {
-  const changed = registerFamilyVerbund([[G1, G2, GHOST]]);
-  ok(changed === true, "registerFamilyVerbund meldet neue Gruppe");
+  const gefragt = await serverAntwortet([G2, GHOST], () =>
+    resolveGuardianTargets(MIA, { keyType: "jwk", privateKeyJwk: {} }, G1, { kid: MIA }));
+  ok(gefragt === 1, "der Verbund entsteht aus EINER Server-Antwort, nicht aus einem Setzer");
   const entries = buildMenschenEntries().filter((e) => e.kind === "person" && e.id !== MIA);
   const guardianEntries = entries.filter((e) => e.id === G1 || e.id === GHOST);
   ok(guardianEntries.length === 1, `mit Verbund: die zwei Verwalter-Kontakte falten zu EINER Zeile (ist: ${guardianEntries.length})`);

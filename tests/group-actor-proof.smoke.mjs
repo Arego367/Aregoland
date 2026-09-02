@@ -53,10 +53,12 @@ const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof 
   await import("../src/app/lib/task-invitations.ts");
 const rosterShare = await import("../src/app/lib/device-roster-share.ts");
 const contactsStore = await import("../src/app/auth/contacts.ts");
-const { isProvenKinship, clearProvenKinship } = await import("../src/app/lib/person-identity.ts");
+// 1606: der Speicher der belegten Zugehoerigkeit liegt jetzt HIER, nicht mehr im
+// Index-Modul — dort gab es einen exportierten Setzer, der ohne Beleg schrieb.
 const {
   buildGroupActorProof, groupPacketJson, absorbGroupActorProof,
   verifyGroupActorProof, resetGroupActorProofCacheForTests, GROUP_ACTOR_FIELD,
+  isProvenKinship, clearProvenKinship,
 } = await import("../src/app/lib/group-actor-proof.ts");
 const { isPollSenderMember } = await import("../src/app/lib/poll.ts");
 const { applyReceivedPinboardEntry } = await import("../src/app/lib/pinboard.ts");

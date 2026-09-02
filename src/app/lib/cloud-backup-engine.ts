@@ -815,7 +815,20 @@ export function collectCategory(store: KVStore, source: CategorySource): Record<
  * Paket kommen (siehe {@link applyCategory} `opts.allowAccountKeys`), nie aus
  * einem beliebigen Kategorie-Paket.
  */
-const RESTORE_NEVER_KEYS = new Set(['aregoland_account_secret']);
+const RESTORE_NEVER_KEYS = new Set([
+  'aregoland_account_secret',
+  // 1606: die geteilten Kontakt-Geräte-Listen. Sie stehen in KEINER
+  // `CATEGORY_SOURCES`-Quelle — dieses Gerät legt sie also nie in ein Paket.
+  // Auftauchen können sie hier darum nur in einem UNTERGESCHOBENEN Paket, und
+  // dann wären sie das Gegenteil dessen, wofür sie stehen: im Eintrag hängt das
+  // Feld `attested`, aus dem der Beweis-Index seine Berechtigungen zieht, und
+  // ein zurückgespieltes `attested` ist ein Beweis, den niemand nachgerechnet
+  // hat. Der Speicher rechnet ihn beim P2P-Empfang selbst nach
+  // (`contact-device-rosters.ts`); dieser Weg ging daran vorbei. Verloren geht
+  // dabei nichts: die Liste kommt beim nächsten Kontakt-Treffen ohnehin wieder,
+  // beglaubigt.
+  'aregoland_contact_device_rosters',
+]);
 const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
 
 /**
