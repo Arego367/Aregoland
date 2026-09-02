@@ -31,6 +31,8 @@ import QrCodeTile from "./QrCodeTile";
 import NoticeBox from "./NoticeBox";
 import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
+import { buildEpcPayload } from "@/app/lib/epc-code";
+import { DONATION_IBAN, DONATION_RECIPIENT } from "@/app/lib/donation";
 
 interface MoneyScreenProps {
   onBack: () => void;
@@ -40,36 +42,16 @@ interface MoneyScreenProps {
   onOpenHelp?: () => void;
 }
 
-// Spenden-Konto. Echte IBAN — eine Überweisung dorthin kommt an.
-const DONATION_IBAN = "DE78 2004 1177 0757 9634 00";
-
-// Empfänger-Name im Überweisungs-QR (EPC-Pflichtfeld). Muss der KONTOINHABER
-// sein, nicht der Projektname: Banken vergleichen den Namen seit Oktober 2025
-// mit dem echten Kontoinhaber und warnen den Spender bei Abweichung
-// („Name stimmt nicht überein"). Für die Zustellung zählt allein die IBAN.
-const DONATION_RECIPIENT = "Aras Wilkat";
+// 1349g: Konto und Empfänger stehen in `lib/donation.ts` — der Scanner braucht
+// dieselben Werte, um unseren eigenen Spenden-Code als solchen zu benennen.
 
 /**
- * Baut einen EPC-QR-/GiroCode-Text (Version 002, SCT) — den Standard, den
- * Banking-Apps als Überweisungs-Code lesen. Betrag bleibt leer: der Spender
- * setzt selbst, was er geben möchte. Der Verwendungszweck ist ein fester,
- * neutraler Text ohne Personenbezug (siehe Kopf dieser Datei).
+ * 1349g: Bauen UND Lesen des Überweisungs-Codes liegen jetzt zusammen in
+ * `lib/epc-code.ts`. Der Grund ist der Scanner: er zeigte auf unseren EIGENEN
+ * Spenden-Code „Gescannter Inhalt" plus elf Zeilen Roh-Text, weil es nirgends
+ * einen Leser gab (Befund des Testers, 1349d). Wer das Wire-Format anfasst,
+ * sieht dort jetzt beide Seiten zugleich. Das Format selbst ist unverändert.
  */
-function buildEpcPayload(iban: string, purpose: string): string {
-  return [
-    "BCD",            // Service-Tag
-    "002",            // Version
-    "1",              // Zeichensatz UTF-8
-    "SCT",            // SEPA Credit Transfer
-    "",               // BIC (optional, leer)
-    DONATION_RECIPIENT, // Empfänger-Name
-    iban.replace(/\s+/g, ""), // IBAN ohne Leerzeichen
-    "",               // Betrag (freiwillig → leer)
-    "",               // Zweck-Code
-    "",               // Referenz
-    purpose,          // Verwendungszweck (neutral, kein Personenbezug)
-  ].join("\n");
-}
 
 interface CopyFieldProps {
   label: string;
@@ -119,7 +101,7 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // er selbst lesen kann.
   const donationPurpose = t("money.purposeValue");
   const epcPayload = useMemo(
-    () => buildEpcPayload(DONATION_IBAN, donationPurpose),
+    () => buildEpcPayload(DONATION_RECIPIENT, DONATION_IBAN, donationPurpose),
     [donationPurpose],
   );
 

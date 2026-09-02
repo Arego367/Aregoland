@@ -2903,6 +2903,35 @@ SMOKE_TESTS=(
   # rot; verstuemmelter Nachweis durchgewinkt -> 4 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 216 von 216 gruen, kein Flaky.
   tests/contact-presence-proof.smoke.mjs
+  # 1349g — DER EINE LESER fuer gescannte Codes.
+  #
+  # Anlass: Die Klassifizierung lag IN `QRCodeScreen.tsx` und gehoerte damit
+  # einem einzigen Bildschirm. Vier weitere Stellen scannten daneben mit eigener,
+  # viel schmalerer Logik. Zwei davon verwarfen einen fremden Code STUMM und
+  # scannten weiter — wer den richtigen Code vor den falschen Scanner hielt,
+  # bekam nichts und erfuhr nicht warum (P14 in seiner schaerfsten Form). Die
+  # anderen zwei sagten „ungueltig", was auch nicht stimmte: der Code war
+  # gueltig, nur woanders zuhause. Dazu kannte der zentrale Scanner ZWEI EIGENE
+  # Codes nicht — den Design-Code und den Spenden-Code.
+  #
+  # Warum ins Gate: Die Reihenfolge in der Kette ist die ganze Sache, und sie
+  # bricht LEISE. Rutscht der Design-Zweig hinter die Adressen-Regel, ist der
+  # Design-Code wieder ein „Link oeffnen" — und bei ausgeschaltetem „Links
+  # erlauben" gibt es gar keinen Weg mehr zu ihm. Faellt umgekehrt die
+  # Traeger-Pruefung weg, reisst jede fremde Adresse mit `AT1`+10 Ziffern darin
+  # einen Design-Dialog auf. Beides sieht auf dem Schirm nach nichts aus.
+  #
+  # Kosten: deterministisch, kein Netz, kein Server, kein Browser. 46 Pruefungen,
+  # ~3,5 s lokal.
+  #
+  # Gegenproben vor dem Eintragen, gemessen (jeder Mutant vorher im Baum
+  # nachgewiesen): Design-Zweig hinter die Adressen-Regel -> 3 von 46 rot;
+  # Traeger-Pruefung weg -> 2 rot; Ueberweisungs-Zweig weg -> 7 rot; EPC-Leser
+  # ohne Kopf-Pruefung -> 1 rot. Der zweite Mutant hat dabei einen Fehler in der
+  # PRUEFDATEI aufgedeckt (Proben mit neun statt zehn Ziffern, also ein Fall der
+  # nichts pruefte) — behoben, seither faellt er um.
+  # Gegen den heilen Stand 6 Laeufe hintereinander: 276 von 276 gruen, kein Flaky.
+  tests/scan-classify.smoke.mjs
   # CHAT — Datei-Uebertragung ohne Groessen-Grenze (879). Die Stuecke werden
   # jetzt einzeln aus der Datei gelesen und beim Empfaenger sofort auf die
   # Platte gelegt, statt die ganze Datei als EINE Base64-Zeichenkette zu
@@ -7088,6 +7117,32 @@ PLAYWRIGHT_TESTS=(
   # rot; Verwalter-Hinweis ausgebaut -> 1 rot; alter EUDI-Text zurueck -> 1 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 36 von 36 gruen, kein Flaky.
   tests/device-connect-both-ways.spec.ts
+  # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
+  #
+  # Anlass: ein Fehler, den der Umbau in 1349g selbst gemacht hat. Beim
+  # Zusammenlegen der fuenf Scan-Stellen wanderte das Kamera-Leben in einen
+  # gemeinsamen Haken; der setzte `scanning` zuerst ERST, wenn die Kamera stand.
+  # Drei der fuenf Stellen rendern den Scan-Bereich aber nur, WENN dieses Feld
+  # wahr ist — die Kamera suchte also einen Knoten, den es noch nicht gab, und
+  # `QrCameraScanner` wirft dann „Scan-Bereich nicht gefunden".
+  #
+  # Warum ins Gate: Es baut, es lintet, die Typpruefung ist still, und ALLE
+  # vorhandenen Browser-Laeufe blieben gruen — sie fassen den ZEIGEN-Zweig an,
+  # keiner den SCANNEN-Zweig. Ein Fehler, der nur in der laufenden App sichtbar
+  # ist und den niemand misst, kommt bis zum Nutzer durch.
+  #
+  # Gemessen wird das Kleinste, was traegt: nach dem Tipp auf „scannen" steht der
+  # Bereich im Baum, und nach „Abbrechen" ist er wieder weg (ohne die
+  # Gegenrichtung waere auch ein Haken gruen, der das Feld nie zuruecksetzt —
+  # dann liefe die Kamera nach dem Abbruch weiter). Ob wirklich ein Kamerabild
+  # kommt, ist bewusst NICHT der Massstab: im Pruef-Browser gibt es keine echte
+  # Kamera, und ein Lauf, der darauf besteht, misst die Umgebung statt den Code.
+  #
+  # Kosten: 2 Tests, ~26 s.
+  # Gegenprobe vor dem Eintragen, gemessen (Mutant vorher im Baum nachgewiesen):
+  # Feld erst nach dem Kamerastart setzen (= der echte Fehler) -> 2 von 2 rot.
+  # Gegen den heilen Stand 6 Laeufe hintereinander: 12 von 12 gruen, kein Flaky.
+  tests/scanner-region-appears.spec.ts
   # AUSKUNFT MIT HARDWARE-SCHLUESSEL (1178, `2 Mein Konto Modul.md` 2.6.7) —
   # der Bruch, den kein Klick-Test sieht. `collectGdprExportFull` holte seine
   # beiden Server-Teile per `Promise.all`; beide signieren vorher, und bei einem

@@ -13,15 +13,32 @@
  * bewusst schlank (582a/580: Codes nicht überladen, sonst werden sie dicht und
  * schlecht scanbar). Der Rumpf bleibt das, was der jeweilige Typ ohnehin trägt:
  *
- *  - contact  base64(ContactSharePayload) (share.ts) — der eigene Kontakt-Code zum
- *             Teilen. (Der getippte 6-Zeichen-Kurzcode bleibt unmarkiert/bar — er
- *             muss von Hand eingebbar sein; nur seine QR-Darstellung wird gestempelt.)
+ *  - contact  `<kurzcode>.<nachweis>` (share.ts, `contactQrBody`) — der 6-Zeichen-
+ *             Kurzcode und daneben der Anwesenheits-Nachweis aus 1349e. **Ein
+ *             Stempel, eine Bedeutung:** `AG1c` heißt seit 599f genau das und
+ *             sonst nichts, und erzeugt wird auch nur noch das (einzige Stelle:
+ *             `QRCodeScreen`). Bis 1349g stand hier „base64(ContactSharePayload)",
+ *             und das war die alte Gestalt — beides unter demselben Stempel hieß,
+ *             dass der Leser am Inhalt raten musste, was vor ihm liegt. Diese alte
+ *             Gestalt kann nur noch von einem Gerät mit älterer App kommen; sie
+ *             wird in `scan-classify.ts` als Bestand behandelt, nicht als zweiter
+ *             gleichberechtigter Sinn. (Der getippte Kurzcode bleibt unmarkiert/bar
+ *             — er muss von Hand eingebbar sein; nur seine QR-Darstellung wird
+ *             gestempelt.)
  *  - device   `<deviceId>:<rohPunkt-b64url>` (device-pairing.ts) — Geräte-Kopplung.
  *  - space    Haus-Einladungs-Kurzcode (oder alt: base64-Payload) — Beitritt (599i).
  *  - child    nackte Eltern-Geräte-ID — Kind-Verknüpfung (599i).
  *
  * Neue Typen reihen sich ein, indem sie HIER ein Zeichen bekommen — kein Insel-QR
- * mit eigenem Präfix mehr. Legacy-Codes (alte Präfixe wie `ADP1:`, bares base64,
+ * mit eigenem Präfix mehr.
+ *
+ * **Zwei eigene Codes stehen absichtlich draußen, und das bleibt so** (1349g):
+ * der Design-Code ist eine Web-Adresse (`?theme=AT1…`), damit auch eine fremde
+ * Kamera-App etwas damit anfangen kann, und der Überweisungs-Code ist ein
+ * GiroCode/EPC, damit eine Bank-App ihn liest. Ihnen ein `AG1`-Präfix zu
+ * verpassen wäre das Gegenteil von **A13** — Standards übernehmen, nicht neu
+ * erfinden. Gelesen werden sie trotzdem: `lib/scan-classify.ts` kennt sie, der
+ * Scanner lernt sie, nicht umgekehrt. Legacy-Codes (alte Präfixe wie `ADP1:`, bares base64,
  * barer Kurzcode, `AC-…`) tragen KEIN Kennzeichen; deren Erkennung bleibt die
  * tolerante Fallback-Klassifizierung des Scanners (Schritt b), dieser Codec stempelt
  * nur das Neue.

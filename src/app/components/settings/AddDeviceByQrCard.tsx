@@ -24,7 +24,8 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react";
-import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
+import { useCodeScanner } from "@/app/hooks/use-code-scanner";
+import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
@@ -102,9 +103,6 @@ export default function AddDeviceByQrCard({
   // 1349f: Der Zeigen-Zweig gehört zu DIESEM Gerät. Der Verwalter-Weg (`deliver`)
   // handelt vom Gerät des Kindes — dort wäre der eigene Code das falsche Angebot.
   const canShowOwnCode = !deliver;
-  const scannerRef = useRef<QrCameraScanner | null>(null);
-  const scanProcessed = useRef(false);
-  const [scanActive, setScanActive] = useState(false);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'unconfirmed' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   // Manueller Pfad für Geräte ohne Bildschirm (Nest-Speicher-Gerät auf einem
@@ -153,16 +151,23 @@ export default function AddDeviceByQrCard({
     await deliverAnchor(target);
   }, [pasteCode, t, deliverAnchor]);
 
-  const stopScanner = useCallback(() => {
-    if (scannerRef.current) {
-      scannerRef.current.stop().catch(() => {});
-      scannerRef.current.clear();
-      scannerRef.current = null;
-    }
-    setScanActive(false);
-  }, []);
-
-  useEffect(() => () => stopScanner(), [stopScanner]);
+  // 1349g: Kamera-Leben und Erkennung kommen aus dem gemeinsamen Scanner. Diese
+  // Stelle erwartet einen GERÄTE-Code — alles andere wird jetzt trotzdem erkannt
+  // und benannt. Vorher stand hier `if (!target) return;`: ein Haus- oder
+  // Kontakt-Code verschwand lautlos, die Kamera lief weiter, und der Mensch hielt
+  // sein Handy hin und wartete auf etwas, das nie kam (**P14**).
+  //
+  // Der Tipp-Weg daneben (`submitPastedCode`) meldete denselben Fehlgriff sehr
+  // wohl — derselbe Code, zwei Antworten. Jetzt antworten beide.
+  const {
+    scanning: scanActive, cameraError, other: scannedOther,
+    start: startScanner, stop: stopScanner, restart: rescan,
+  } = useCodeScanner({
+    regionId: 'device-add-scan-region',
+    expect: 'device',
+    onMatch: (r) => { if (r.type === 'device') void deliverAnchor(r.target); },
+    noCameraText: t('settings.fskParentNoCamera'),
+  });
 
   // Sprung von den Status-Karten oben auf der Seite direkt an den Code (1349f).
   // Nur auf ECHTE Erhöhungen reagieren, sonst risse der erste Render das Panel
@@ -182,47 +187,6 @@ export default function AddDeviceByQrCard({
     cardRef.current?.scrollIntoView({ block: 'start' });
   }, [showCodeSignal, canShowOwnCode, stopScanner]);
 
-  const startScanner = useCallback(async () => {
-    setError(null);
-    setState('idle');
-    setScanActive(true);
-    scanProcessed.current = false;
-    await new Promise((r) => setTimeout(r, 100));
-    const el = document.getElementById('device-add-scan-region');
-    if (!el) { setError(t('settings.fskParentCameraError')); setScanActive(false); return; }
-    try {
-      const cameras = await Promise.race([
-        getCameras(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
-      ]);
-      if (!cameras.length) { setError(t('settings.fskParentNoCamera')); setScanActive(false); return; }
-      const scanner = new QrCameraScanner('device-add-scan-region');
-      scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decoded) => {
-          if (scanProcessed.current) return;
-          const target = await parseDeviceAddQrPayload(decoded.trim());
-          if (!target) return; // Kein gültiger Geräte-QR — weiter scannen.
-          scanProcessed.current = true;
-          try { await scanner.stop(); } catch { /* schon gestoppt */ }
-          try { scanner.clear(); } catch { /* schon geleert */ }
-          scannerRef.current = null;
-          setScanActive(false);
-          const ok = await deliverAnchor(target);
-          // Ohne Erfolg (Fehler ODER unbestätigt) wieder scannbar machen.
-          if (!ok) scanProcessed.current = false;
-        },
-        () => {},
-      );
-    } catch (e) {
-      console.error('Geräte-Scanner-Fehler:', e);
-      setError(t('settings.fskParentCameraError'));
-      setScanActive(false);
-    }
-  }, [t, deliverAnchor]);
-
   return (
     // Der Wrapper trägt nur das Ref für den Sprung von oben (1349f) — der
     // Baustein `SettingsCard` bleibt unangetastet (P3), ein reines `div` ohne
@@ -239,7 +203,12 @@ export default function AddDeviceByQrCard({
         </div>
       </div>
 
-      {error && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error}</p></NoticeBox>}
+      {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error || cameraError}</p></NoticeBox>}
+
+      {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher wurde er
+          lautlos verworfen und die Kamera lief weiter — der Mensch hielt sein
+          Handy hin und wartete auf etwas, das nie kam (**P14**). */}
+      {scannedOther && <ScannedElsewhereNotice result={scannedOther} onRetry={rescan} />}
 
       {state === 'sent' ? (
         <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>

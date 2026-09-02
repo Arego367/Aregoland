@@ -55,7 +55,8 @@ import {
   removeChildCloudNotice,
   type ChildCloudNotice,
 } from "@/app/lib/child-cloud-log";
-import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
+import { useCodeScanner } from "@/app/hooks/use-code-scanner";
+import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
@@ -718,7 +719,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   };
 
   // Parent-Link Scanner State
-  const [parentScanActive, setParentScanActive] = useState(false);
   const [parentScanError, setParentScanError] = useState<string | null>(null);
   // 1353d: Verknüpft ist das Konto erst, wenn der Server es bestätigt hat — der
   // Stand steht darum im Verwalter-Speicher (`setKindStatus` aus dem
@@ -754,22 +754,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener("aregoland-child-link-requests-changed", refresh);
     return () => window.removeEventListener("aregoland-child-link-requests-changed", refresh);
   }, []);
-  const parentScannerRef = useRef<QrCameraScanner | null>(null);
-  const parentScanProcessed = useRef(false);
   // Manuelle Code-Eingabe als Alternative zum Kamera-Scan (Support #84): das
   // Kind tippt/fügt den Verknüpfungscode vom Elternteil ein, wenn die Kamera
   // nicht geht oder kein QR zur Hand ist.
   const [parentManualOpen, setParentManualOpen] = useState(false);
   const [parentManualCode, setParentManualCode] = useState("");
-
-  const stopParentScanner = useCallback(() => {
-    if (parentScannerRef.current) {
-      parentScannerRef.current.stop().catch(() => {});
-      parentScannerRef.current.clear();
-      parentScannerRef.current = null;
-    }
-    setParentScanActive(false);
-  }, []);
 
   // Gemeinsamer Abschluss der Verwalter-Verknüpfung — vom Kamera-Scanner UND von
   // der manuellen Code-Eingabe genutzt. `parentId` ist die bereits dekodierte
@@ -802,44 +791,24 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setParentConfirm(code);
   }, [identity, t]);
 
-  const startParentScanner = useCallback(async () => {
-    setParentScanError(null);
-    setParentScanActive(true);
-    parentScanProcessed.current = false;
-    await new Promise(r => setTimeout(r, 100));
-    const el = document.getElementById("parent-scan-region");
-    if (!el) { setParentScanError(t('settings.fskParentCameraError')); setParentScanActive(false); return; }
-    try {
-      const cameras = await Promise.race([
-        getCameras(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
-      ]);
-      if (!cameras.length) { setParentScanError(t('settings.fskParentNoCamera')); setParentScanActive(false); return; }
-      const scanner = new QrCameraScanner("parent-scan-region");
-      parentScannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decoded) => {
-          if (parentScanProcessed.current) return;
-          const code = decodeChildLinkPayload(decoded.trim());
-          if (!code) return;
-          parentScanProcessed.current = true;
-          try { await scanner.stop(); } catch {}
-          try { scanner.clear(); } catch {}
-          parentScannerRef.current = null;
-          setParentScanActive(false);
-          // 1353e: Erst fragen, dann verknüpfen — der Scan allein entscheidet nichts.
-          askGuardianLink(code);
-        },
-        () => {}
-      );
-    } catch (e) {
-      console.error("Scanner-Fehler:", e);
-      setParentScanError(t('settings.fskParentCameraError'));
-      setParentScanActive(false);
-    }
-  }, [t, askGuardianLink]);
+  // 1349g: Kamera-Leben und Erkennung kommen aus dem gemeinsamen Scanner. Diese
+  // Stelle erwartet einen VERWALTER-Code — alles andere wird jetzt trotzdem
+  // erkannt und benannt. Vorher stand hier `if (!code) return;` ohne ein Wort:
+  // ein Haus- oder Kontakt-Code verschwand lautlos, die Kamera lief weiter
+  // (**P14**). Der Tipp-Weg darunter meldete denselben Fehlgriff sehr wohl.
+  //
+  // Nebenbei behoben: diese Stelle räumte die Kamera beim Verlassen NICHT ab —
+  // sie lief nach einem Reiter-Wechsel weiter. Der gemeinsame Haken tut es.
+  const {
+    scanning: parentScanActive, cameraError: parentCameraError, other: parentScannedOther,
+    start: startParentScanner, stop: stopParentScanner, restart: rescanParent,
+  } = useCodeScanner({
+    regionId: 'parent-scan-region',
+    expect: 'child-link',
+    // 1353e: Erst fragen, dann verknüpfen — der Scan allein entscheidet nichts.
+    onMatch: (r) => { if (r.type === 'child-link') askGuardianLink({ parentId: r.parentId, ticket: r.ticket }); },
+    noCameraText: t('settings.fskParentNoCamera'),
+  });
 
   // Manuelle Alternative zum Kamera-Scan: den Verknüpfungscode vom Elternteil
   // eintippen/einfügen (gestempelter `AG1k:…`-Code ODER bare Eltern-Geräte-ID).
@@ -3397,7 +3366,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     )}
                   </>
                 )}
-                {parentScanError && <p className="text-xs text-danger text-center">{parentScanError}</p>}
+                {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher
+                    verschwand er lautlos und die Kamera lief weiter (**P14**). */}
+                {parentScannedOther && (
+                  <ScannedElsewhereNotice result={parentScannedOther} onRetry={rescanParent} />
+                )}
+                {(parentScanError || parentCameraError) && (
+                  <p className="text-xs text-danger text-center" role="alert">{parentScanError || parentCameraError}</p>
+                )}
               </SettingsCard>
             </div>
           )}

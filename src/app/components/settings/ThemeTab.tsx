@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
-import { QrCameraScanner } from "@/app/lib/qr-scanner";
+import { useCodeScanner } from "@/app/hooks/use-code-scanner";
+import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import CollapsibleSection from "../CollapsibleSection";
 import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
 import SectionTile from "../SectionTile";
@@ -144,18 +145,7 @@ function ThemeShareSection({
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ThemeConfig | null>(null);
   const [applied, setApplied] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanRegionId = "theme-share-qr-scan";
-
-  const stopScanner = useCallback(async () => {
-    if (scannerRef.current) {
-      try { await scannerRef.current.stop(); } catch { /* ignore */ }
-      try { scannerRef.current.clear(); } catch { /* ignore */ }
-      scannerRef.current = null;
-    }
-    setScanning(false);
-  }, []);
 
   const tryDecode = (raw: string) => {
     const cfgIn = decodeThemeShare(raw);
@@ -164,34 +154,24 @@ function ThemeShareSection({
     setPreview(cfgIn);
   };
 
-  const startScanner = useCallback(async () => {
-    setError("");
-    setScanning(true);
-    await new Promise((r) => setTimeout(r, 200));
-    try {
-      const scanner = new QrCameraScanner(scanRegionId);
-      scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          const cfgIn = decodeThemeShare(decodedText.trim());
-          stopScanner();
-          if (!cfgIn) { setError(t("settings.themeShareInvalid")); return; }
-          setError("");
-          setPreview(cfgIn);
-        },
-        () => { /* Scan-Fehlschläge ignorieren */ },
-      );
-    } catch {
-      setError(t("settings.themeShareCameraError"));
-      setScanning(false);
-    }
-  }, [stopScanner, t]);
+  // 1349g: Kamera-Leben und Erkennung kommen aus dem gemeinsamen Scanner. Diese
+  // Stelle erwartet ein Erscheinungsbild — alles andere wird trotzdem ERKANNT
+  // und benannt, statt wie früher als „kein gültiger Erscheinungsbild-Code"
+  // abgetan zu werden. Ein gescannter Haus-Code war nie ungültig; er gehörte
+  // nur woanders hin.
+  const {
+    scanning, cameraError, other: scannedOther,
+    start: startScanner, stop: stopScanner, restart: rescan,
+  } = useCodeScanner({
+    regionId: scanRegionId,
+    expect: "theme",
+    onMatch: (r) => { if (r.type === "theme") { setError(""); setPreview(r.config); } },
+    noCameraText: t("settings.themeShareCameraError"),
+  });
 
-  // Beim Wechsel des Reiters / Schließen den Scanner aufräumen.
+  // Beim Wechsel des Reiters den Scanner aufräumen (das Verlassen der
+  // Komponente erledigt der Haken selbst).
   useEffect(() => { if (tab !== "receive") stopScanner(); }, [tab, stopScanner]);
-  useEffect(() => () => { stopScanner(); }, [stopScanner]);
 
   const applyPreview = () => {
     if (!preview) return;
@@ -331,10 +311,18 @@ function ThemeShareSection({
                   </Button>
                 )}
 
-                {error && (
+                {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher
+                    stand darauf „Das ist kein gültiger Erscheinungsbild-Code" —
+                    was nicht stimmte: ein Haus-Code ist gültig, nur eben
+                    woanders zuhause. Jetzt wird er benannt. */}
+                {scannedOther && (
+                  <ScannedElsewhereNotice result={scannedOther} onRetry={rescan} />
+                )}
+
+                {(error || cameraError) && (
                   <div role="alert">
                     <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                      {error}
+                      {error || cameraError}
                     </NoticeBox>
                   </div>
                 )}

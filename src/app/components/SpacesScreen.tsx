@@ -56,7 +56,8 @@ import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-co
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
-import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
+import { useCodeScanner } from "@/app/hooks/use-code-scanner";
+import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
@@ -2690,9 +2691,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Scan invite
   const [scanInput, setScanInput] = useState("");
-  const inviteScannerRef = useRef<QrCameraScanner | null>(null);
   const inviteScanContainerRef = useRef<HTMLDivElement>(null);
-  const [inviteScanning, setInviteScanning] = useState(false);
   const [inviteScanError, setInviteScanError] = useState("");
   // Die Absage zum GETIPPTEN Code. Eigener Zustand, weil sie einen eigenen Ort
   // hat: unter der Code-Zeile, nicht über dem Kamerabild (0.1.56). Vorher
@@ -3284,54 +3283,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
   }, [initialInvite]);
 
-  const startInviteScanner = useCallback(async () => {
-    if (inviteScannerRef.current) return;
-    setInviteScanError("");
-    setInviteJoined(false);
-    try {
-      const cameras = await Promise.race([
-        getCameras(),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
-      ]);
-      if (!cameras || cameras.length === 0) {
-        setInviteScanError(t('spaces.scanNoCamera'));
-        return;
-      }
-      const scanner = new QrCameraScanner("invite-scan-region");
-      inviteScannerRef.current = scanner;
-      await Promise.race([
-        scanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          async (decoded) => {
-            scanner.stop().catch(() => {});
-            inviteScannerRef.current = null;
-            setInviteScanning(false);
-            // Registry-Lookup zuerst, dann Base64-Fallback — über joinFromCode,
-            // damit die harte Mauer (441i) auch beim Kamera-Scan greift.
-            if (!(await joinFromCode(decoded))) {
-              setInviteScanError(t('spaces.inviteCodeInvalid'));
-            }
-          },
-          () => {}
-        ),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
-      ]);
-      setInviteScanning(true);
-    } catch {
-      if (inviteScannerRef.current) {
-        inviteScannerRef.current.stop().catch(() => {});
-        inviteScannerRef.current = null;
-      }
-      setInviteScanError(t('spaces.scanCameraFailed'));
-    }
-  }, [joinFromCode, t]);
-
-  const stopInviteScanner = useCallback(() => {
-    inviteScannerRef.current?.stop().catch(() => {});
-    inviteScannerRef.current = null;
-    setInviteScanning(false);
-  }, []);
+  // 1349g: Kamera-Leben und Erkennung kommen aus dem gemeinsamen Scanner. Diese
+  // Stelle erwartet eine HAUS-Einladung und darf sie darum sofort einlösen — der
+  // Zusammenhang ist bekannt (Haus → Beitreten), Nachfragen wäre Umstand ohne
+  // Gewinn. Alles andere wird jetzt BENANNT statt als „Code ungültig" abgetan:
+  // ein gescannter Kontakt-Code war nie ungültig, er gehörte nur woanders hin.
+  const {
+    scanning: inviteScanning, cameraError: inviteCameraError, other: inviteScannedOther,
+    start: startInviteScanner, stop: stopInviteScanner, restart: rescanInvite,
+  } = useCodeScanner({
+    regionId: 'invite-scan-region',
+    expect: 'space-invite',
+    // Über joinFromCode, damit die harte Mauer (441i) und das Verwalter-Tor
+    // (1129a) auch beim Kamera-Scan greifen.
+    onMatch: (r) => {
+      if (r.type !== 'space-invite') return;
+      void (async () => {
+        if (!(await joinFromCode(r.raw))) setInviteScanError(t('spaces.inviteCodeInvalid'));
+      })();
+    },
+    noCameraText: t('spaces.scanNoCamera'),
+  });
 
   // Scanner starten/stoppen wenn View wechselt
   useEffect(() => {
@@ -7978,15 +7950,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 ref={inviteScanContainerRef}
                 className="w-full aspect-square max-h-72"
               />
-              {!inviteScanning && !inviteScanError && (
+              {!inviteScanning && !inviteScanError && !inviteCameraError && !inviteScannedOther && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80">
                   <Camera size={32} className="text-fg-muted mb-2"  aria-hidden="true" />
                   <p className="text-xs text-fg-muted">{t('spaces.scanCameraStarting')}</p>
                 </div>
               )}
-              {inviteScanError && (
+              {(inviteScanError || inviteCameraError) && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/90 gap-3">
-                  <p className="text-sm text-danger text-center px-4">{inviteScanError}</p>
+                  <p className="text-sm text-danger text-center px-4" role="alert">{inviteScanError || inviteCameraError}</p>
                   {/* 1252: Hier stand ein hand-gebautes `<button>` mit eigenen
                       Klassen — samt `py-2` bei `text-xs`, also rund 32 px hoch
                       statt der 44 aus R5. Der Baustein (0.1.7) bringt die
@@ -8002,7 +7974,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => { setInviteScanError(""); startInviteScanner(); }}
+                    onClick={() => { setInviteScanError(""); rescanInvite(); }}
                   >
                     <RotateCcw size={14}  aria-hidden="true" />
                     {t('common.retry')}
@@ -8010,6 +7982,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
             </div>
+
+            {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher stand
+                darauf „Dieser Einladungscode ist ungültig" — was nicht stimmte:
+                ein Kontakt- oder Geräte-Code ist gültig, nur eben woanders
+                zuhause. Jetzt wird er benannt statt beschuldigt. */}
+            {inviteScannedOther && (
+              <ScannedElsewhereNotice result={inviteScannedOther} onRetry={rescanInvite} />
+            )}
 
             {/* Trennlinie */}
             <div className="flex items-center gap-3">

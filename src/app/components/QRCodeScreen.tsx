@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -32,7 +32,11 @@ import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
 import { LinkSafetyWarningDialog } from "@/app/components/ContentLink";
 import NoticeBox from "./NoticeBox";
-import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
+import { useCodeScanner } from "@/app/hooks/use-code-scanner";
+import { type ScanResult } from "@/app/lib/scan-classify";
+import { applyTheme, saveTheme } from "@/app/lib/theme";
+import { isOwnDonationIban } from "@/app/lib/epc-code";
+import { DONATION_IBAN } from "@/app/lib/donation";
 
 interface QRCodeScreenProps {
   onBack: () => void;
@@ -51,161 +55,15 @@ interface QRCodeScreenProps {
 }
 
 /**
- * Aregoland erzeugt mehrere QR-Code-Klassen, die hier eindeutig auseinandergehalten
- * werden müssen. Dies ist der EINE universelle Scanner (582e): er erkennt jeden
- * Aregoland-Code am Typ-Kennzeichen (arego-code.ts) und bietet automatisch das
- * Richtige an — der Nutzer muss vorher nichts wählen.
+ * 1349g: Die Klassifizierung liegt nicht mehr hier, sondern in
+ * `lib/scan-classify.ts` — dieselbe Funktion liest jetzt an JEDER Scan-Stelle.
+ * Solange sie diesem Bildschirm gehörte, hatten die vier anderen Stellen ihre
+ * eigene, viel schmalere Logik („ist das mein Typ? nein → nichts tun") und
+ * schwiegen über alles andere.
  *
- *  - "device"      Geräte-Koppel-QR — AG1d:<deviceId>:<rohPunkt-b64url> (device-pairing.ts).
- *                  Ein NEUES Gerät zeigt diesen Code; dieser (bestehende) Scanner koppelt es,
- *                  indem er den Account-Anker E2E-verschlüsselt zustellt — dieselbe Logik wie
- *                  der eigene Geräte-Scanner (AddDeviceByQrCard). Selbst-Zertifizierung wird in
- *                  parseDeviceAddQrPayload geprüft (deshalb async, siehe classifyScanAsync).
- *
- *  - "child-link"  Eltern-Verwalter-QR — Eltern-Geräte-ID, ab 599i mit Typ-Kennzeichen
- *                  AG1k:<deviceId>.<einmal-teil> (1357). Erkannt über decodeChildLinkPayload,
- *                  das den Stempel selbst abträgt und die ID-Form (Hex 12/24 bzw. AC-…) prüft.
- *
- *  - "recovery"    Wiederherstellungs-QR — Base64(JSON) mit privateKeyJwk. Wird hier NICHT
- *                  importiert (Recovery läuft in Mein Konto → Privatsphäre & Sicherheit →
- *                  Backup & Wiederherstellung, Aufgabe 19), aber sicher abgefangen,
- *                  damit private Schlüssel niemals als Roh-Text auf dem Schirm landen.
- *
- *  - "contact"     Kontakt-QR — Base64(JSON({v:1, deviceId, displayName, publicKeyJwk, exp, n})).
- *                  Erkannt durch decodePayload (validiert v=1 + Pflichtfelder).
- *
- *  - "space-invite" Haus-Einladungs-QR — Base64(JSON({type:"space-invite", spaceId, spaceName, …})).
- *                  328d: Wird hier erkannt und zum Beitritt an SpacesScreen geroutet.
- *                  (Registry-Kurzcodes laufen weiterhin über den Haus-eigenen Scanner.)
- *
- *  - "link"        Beliebige http(s)-URL.
- *
- *  - "unknown"     Alles andere — kontrollierte Fehlanzeige inkl. Roh-Text.
+ * Was dieser Bildschirm zusätzlich tut: er ist die Stelle OHNE Erwartung — hier
+ * ist jeder Typ willkommen, und zu jedem steht die passende Karte bereit.
  */
-type ScanResult =
-  | { type: "device"; target: DeviceAddQr }
-  /**
-   * 1349e: `inPerson` heißt „dieser Code kam aus einem QR, der einen
-   * Anwesenheits-Nachweis trug, und der Server hat ihn anerkannt". Nur dann
-   * standen die beiden wirklich voreinander — und nur dann darf der Kontakt
-   * durch die Mauer aus 2.5.1a. Ein alter QR ohne Nachweis ist hier `false`
-   * und läuft wie bisher.
-   */
-  | { type: "contact"; payload: ContactSharePayload; inPerson: boolean }
-  | { type: "child-link"; parentId: string; ticket: string }
-  | { type: "recovery" }
-  | { type: "space-invite"; raw: string; spaceName: string }
-  | { type: "link"; url: string }
-  /**
-   * 1349e: Ein abgewiesener eigener Code ist NICHT dasselbe wie ein fremder.
-   * Vorher wurde beides zu „unknown" samt Roh-Text — der Mensch sah
-   * `AG1c:AB2CD3` auf dem Schirm und keinen Grund (**P14**, Befund 1349d).
-   */
-  | { type: "contact-failed"; reason: "not-found" | "in-person-only" | "blocked" | "offline" }
-  | { type: "unknown"; raw: string };
-
-function tryDecodeBase64Json(raw: string): Record<string, unknown> | null {
-  try {
-    const binary = atob(raw);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const obj = JSON.parse(new TextDecoder().decode(bytes));
-    return typeof obj === "object" && obj !== null ? (obj as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-function classifyScan(raw: string): ScanResult {
-  let trimmed = raw.trim();
-
-  // 0. Einheitliches Typ-Kennzeichen (582c/599i): trägt der Code ein AG1-Präfix,
-  //    typgerecht behandeln. Haus-Codes (AG1s) und Kind-Codes (AG1k) werden hier
-  //    direkt erkannt (siehe unten); ein Kontakt-Code (AG1c) reist als
-  //    base64(ContactSharePayload) bzw. 6-Zeichen-Kurzcode im Rumpf — der wird
-  //    abgeschält und von den Base64-/Kurzcode-Tests unten gefangen. Geräte-Codes
-  //    (AG1d) brauchen async-Krypto (Selbst-Zertifizierung) und werden in
-  //    classifyScanAsync VOR dieser Funktion behandelt — hier nicht mehr ankommen.
-  const arego = parseAregoCode(trimmed);
-  if (arego?.type === "space") {
-    // 599i: Haus-Einladung (AG1s). Der Rumpf ist der Kurzcode (neu) oder ein
-    // base64-Payload (alt) — beide löst SpacesScreen über joinFromCode
-    // (Kurzcode-Lookup → Base64-Fallback). Hier nur erkennen + ggf. Haus-Namen ziehen.
-    const body = arego.body.trim();
-    const obj = tryDecodeBase64Json(body);
-    const spaceName = obj && obj.type === "space-invite" && typeof obj.spaceName === "string" ? obj.spaceName : "";
-    return { type: "space-invite", raw: body, spaceName };
-  }
-  if (arego?.type === "contact") trimmed = arego.body.trim();
-  // Kind-Codes (AG1k) trägt decodeChildLinkPayload selbst ab (siehe unten).
-
-  // 1. child-link: gestempelter `AG1k:<kennung>.<einmal-teil>`. Seit 1357 ist der
-  //    Einmal-Teil Pflicht — eine bar getippte Kennung und ein Code ohne Teil
-  //    ergeben hier nichts mehr (`decodeChildLinkPayload`).
-  const childLink = decodeChildLinkPayload(trimmed);
-  if (childLink) return { type: "child-link", parentId: childLink.parentId, ticket: childLink.ticket };
-
-  // 2. Base64+JSON-Familie: einmal dekodieren und nach Form unterscheiden
-  const obj = tryDecodeBase64Json(trimmed);
-  if (obj) {
-    if (typeof obj.privateKeyJwk === "object" && obj.privateKeyJwk !== null) {
-      return { type: "recovery" };
-    }
-    // 328d: Haus-Einladung (space-invite-Payload). Der Beitritt selbst läuft in
-    // SpacesScreen — hier nur erkennen und den Haus-Namen für die Karte ziehen.
-    if (obj.type === "space-invite") {
-      return { type: "space-invite", raw: trimmed, spaceName: typeof obj.spaceName === "string" ? obj.spaceName : "" };
-    }
-    // Ein voll ausgeschriebenes Payload (alter QR, Teilen-Link) trägt keinen
-    // Anwesenheits-Nachweis — es ist selbst-enthaltend und damit genau das
-    // Weiterreichbare, das der Nachweis ausschließen soll. `inPerson: false`.
-    const contact = decodePayload(trimmed);
-    if (contact && contact.deviceId) return { type: "contact", payload: contact, inPerson: false };
-  }
-
-  // 3. URL
-  if (/^https?:\/\//i.test(trimmed)) return { type: "link", url: trimmed };
-
-  // 4. Alles andere
-  return { type: "unknown", raw: trimmed };
-}
-
-/**
- * Async-Hülle um classifyScan (582e): Geräte-Codes (AG1d) müssen vor der synchronen
- * Klassifizierung abgefangen werden, weil ihre Selbst-Zertifizierung (deviceId ==
- * Fingerabdruck des Schlüssels) Krypto braucht und damit async ist. Ein gültiger
- * Geräte-Code wird hier geprüft; schlägt die Selbst-Zertifizierung fehl, fällt der
- * Code auf die freundliche „unknown"-Anzeige zurück. Alle anderen Typen laufen
- * unverändert durch das synchrone classifyScan.
- */
-async function classifyScanAsync(raw: string): Promise<ScanResult> {
-  const trimmed = raw.trim();
-  if (aregoCodeType(trimmed) === "device") {
-    const target = await parseDeviceAddQrPayload(trimmed);
-    return target ? { type: "device", target } : { type: "unknown", raw: trimmed };
-  }
-  // 599f: Der Kontakt-QR trägt nur den 6-Zeichen-Kurzcode (winzige Datenmenge →
-  // großer, zuverlässig scannbarer Code). Stempel abziehen; ist der Rumpf ein
-  // Kurzcode, über den Server einlösen — derselbe Weg wie ein von Hand getippter
-  // Code (redeemShortCode holt Pubkey+Name und verbraucht den Code einmalig). Alte
-  // QR-Codes/Teilen-Links mit vollem base64-Payload laufen weiter durch classifyScan.
-  //
-  // 1349e: Der Rumpf ist jetzt `<code>.<nachweis>`. Der Nachweis geht als
-  // Kopfzeile mit; ER ist es, der diesen Aufruf vom getippten Code
-  // unterscheidet, und nur mit ihm liegt die Stufe bei 0 statt bei 16. Ein
-  // alter QR ohne Nachweis läuft unverändert weiter — dann liefert
-  // `splitContactQrBody` null, und der Server behandelt ihn wie einen
-  // getippten Code (S10: ohne Nachweis ist keine Anwesenheit bewiesen).
-  const arego = parseAregoCode(trimmed);
-  const body = (arego?.type === "contact" ? arego.body : trimmed).trim();
-  const { code, presence } = splitContactQrBody(body);
-  if (isShortCode(code)) {
-    const res = await redeemShortCode(code, presence);
-    // Ein Grund, den der Mensch lesen kann — statt „unbekannt" plus Roh-Text.
-    if (!res.ok) return { type: "contact-failed", reason: res.reason };
-    return { type: "contact", payload: res.payload, inPerson: res.inPerson };
-  }
-  return classifyScan(trimmed);
-}
 
 export default function QRCodeScreen({ onBack, initialMode = "display", onOpenProfile, onOpenSettings, onOpenHelp, onJoinSpace }: QRCodeScreenProps) {
   const { t } = useTranslation();
@@ -407,78 +265,36 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   // ── Scan state ──
-  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanContainerRef = useRef<HTMLDivElement>(null);
-  // 582e: Generations-Marke — die Geräte-Klassifizierung ist async (Krypto). Wird
-  // währenddessen der Scanner gestoppt (Tab-Wechsel, Back, neuer Scan), darf das
-  // verspätete Ergebnis nicht mehr in den State; jeder Stopp/Neustart erhöht die
-  // Marke und verwirft so hängende Klassifizierungen.
-  const scanGenRef = useRef(0);
-  const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanError, setScanError] = useState("");
   const [contactAdded, setContactAdded] = useState(false);
   // 1349e: Ein Kind unter 12 legt den gescannten Kontakt nicht selbst an —
   // die Bitte ist beim Verwalter, und genau das steht danach auf dem Schirm.
   const [guardianAsked, setGuardianAsked] = useState(false);
+  // 1349g: Ein gescanntes Erscheinungsbild wird erst auf Tippen übernommen —
+  // der Scanner benennt die Folge, bevor er sie auslöst.
+  const [themeApplied, setThemeApplied] = useState(false);
   // 599d: Parität zu AddContactScreen — schlägt das Sym-Pairing (Rückrichtung)
   // fehl, in der Erfolgs-Karte warnen statt es still zu schlucken.
   const [contactPairingWarning, setContactPairingWarning] = useState("");
 
-  const startScanner = useCallback(async () => {
-    if (scannerRef.current || !scanContainerRef.current) return;
-    const gen = ++scanGenRef.current;
-    setScanResult(null);
-    setScanError("");
-    setContactAdded(false);
-    setGuardianAsked(false);
-    try {
-      // Check for cameras first — prevents hanging on browsers without camera
-      const cameras = await Promise.race([
-        getCameras(),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
-      ]);
-      if (!cameras || cameras.length === 0) {
-        setScanError(t('qrScreen.noCamera'));
-        return;
-      }
-      const scanner = new QrCameraScanner("qr-scan-region");
-      scannerRef.current = scanner;
-      await Promise.race([
-        scanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decoded) => {
-            scanner.stop().catch(() => {});
-            scannerRef.current = null;
-            setScanning(false);
-            // 582e: async, weil Geräte-Codes Krypto zum Klassifizieren brauchen.
-            // Nur übernehmen, wenn inzwischen nicht gestoppt/neu gestartet wurde.
-            classifyScanAsync(decoded).then((r) => {
-              if (scanGenRef.current === gen) setScanResult(r);
-            });
-          },
-          () => {}
-        ),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
-      ]);
-      setScanning(true);
-    } catch {
-      // Clean up scanner if it was created but start failed/timed out
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {});
-        scannerRef.current = null;
-      }
-      setScanError(t('qrScreen.noCamera'));
-    }
-  }, [t]);
-
-  const stopScanner = useCallback(() => {
-    scanGenRef.current++; // hängende async-Klassifizierung verwerfen (582e)
-    scannerRef.current?.stop().catch(() => {});
-    scannerRef.current = null;
-    setScanning(false);
-  }, []);
+  // 1349g: Kamera-Leben und Erkennung kommen aus demselben Haken wie an den vier
+  // anderen Scan-Stellen — sonst wäre „ein Scanner" nur ein Wort. Der Unterschied
+  // ist EIN Feld: hier gibt es kein `expect`, also ist jeder Typ willkommen und
+  // nichts landet in `other`. Das ist die Stelle ohne Erwartung.
+  const {
+    scanning, cameraError, start: startScanner, stop: stopScanner,
+  } = useCodeScanner({
+    regionId: 'qr-scan-region',
+    onMatch: (r) => {
+      setScanResult(r);
+      setContactAdded(false);
+      setGuardianAsked(false);
+      setThemeApplied(false);
+    },
+    noCameraText: t('qrScreen.noCamera'),
+  });
 
   useEffect(() => {
     if (mode === "scan") startScanner();
@@ -646,10 +462,24 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanError("");
     setContactAdded(false);
     setGuardianAsked(false);
+    setThemeApplied(false);
     setContactPairingWarning("");
     setChildLinkRequested(false);
     setDeviceCoupleState("idle");
     startScanner();
+  };
+
+  /**
+   * 1349g: Ein gescanntes Erscheinungsbild übernehmen. Rein lokal — es wandern
+   * nur Einstellungen mit, kein Bild, kein Name (`settings.themeSharePrivacy`).
+   * Darum hängt der Weg auch NICHT an „Links erlauben": es geht nichts nach
+   * draußen, und der Code wäre für ein Kind mit Link-Sperre sonst unerreichbar.
+   */
+  const handleApplyTheme = () => {
+    if (scanResult?.type !== "theme") return;
+    applyTheme(scanResult.config);
+    saveTheme(scanResult.config);
+    setThemeApplied(true);
   };
 
   return (
@@ -964,10 +794,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   ref={scanContainerRef}
                   className="w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden border border-line mt-4 bg-black"
                 />
-                {scanError && (
-                  <p className="text-danger text-sm mt-4 text-center" role="alert">{scanError}</p>
+                {(scanError || cameraError) && (
+                  <p className="text-danger text-sm mt-4 text-center" role="alert">{scanError || cameraError}</p>
                 )}
-                {!scanning && !scanError && (
+                {!scanning && !scanError && !cameraError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
                     <Camera size={20} aria-hidden="true" />
                     {t('qrScreen.startCamera')}
@@ -1346,6 +1176,124 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   )}
 
                   {/* Unknown */}
+                  {/* 1349g — DESIGN-CODE. Er ist eine Web-Adresse
+                      (`https://aregoland.de/?theme=AT1…`), damit auch eine
+                      fremde Kamera-App etwas damit anfangen kann. Genau darum
+                      landete er hier bisher als „Link öffnen": der Browser lud
+                      die Seite neu, und erst DANN griff der `?theme=`-Weg. Bei
+                      ausgeschaltetem „Links erlauben" gab es gar keinen Knopf,
+                      also für ein Kind mit Link-Sperre gar keinen Weg.
+
+                      Jetzt wird er hier erkannt und rein LOKAL übernommen —
+                      nichts geht nach draußen, darum hängt er auch nicht an
+                      „Links erlauben". Übernommen wird erst auf Tippen: der
+                      Scanner benennt die Folge, bevor er sie auslöst. */}
+                  {scanResult.type === "theme" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-2xl bg-icon-cyan-solid text-white flex items-center justify-center">
+                          <Palette size={26} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-lg">{t('qrScreen.themeDetected')}</div>
+                          <div className="text-sm text-fg-muted">{t('settings.themeSharePrivacy')}</div>
+                        </div>
+                      </div>
+                      {themeApplied ? (
+                        <p role="status" className="text-sm text-accent">{t('settings.themeShareApplied')}</p>
+                      ) : (
+                        <p className="text-sm text-fg-muted">{t('qrScreen.themeQuestion')}</p>
+                      )}
+                      <div className="flex gap-3">
+                        {!themeApplied && (
+                          <Button onClick={handleApplyTheme} className="flex-1">
+                            <Palette size={18} aria-hidden="true" />
+                            {t('settings.themeShareApply')}
+                          </Button>
+                        )}
+                        <Button
+                          variant="secondary"
+                          size={themeApplied ? undefined : "icon"}
+                          onClick={resetScan}
+                          className={themeApplied ? "flex-1 border border-line" : "border border-line"}
+                          aria-label={themeApplied ? undefined : t('common.cancel')}
+                        >
+                          {themeApplied ? t('qrScreen.scanAnother') : <X size={18} aria-hidden="true" />}
+                        </Button>
+                      </div>
+                    </SettingsCard>
+                  )}
+
+                  {/* 1349g — ÜBERWEISUNGS-CODE (GiroCode/EPC). Unsere eigene App
+                      zeigte auf unseren EIGENEN Spenden-Code „Gescannter Inhalt"
+                      plus elf Zeilen Roh-Text (Befund 1349d). Der Code bleibt
+                      ein Bank-Standard (**A13**) — gelesen wird er trotzdem.
+
+                      Was hier NICHT passiert: eine Überweisung. Die löst nur
+                      eine Bank-App aus. Wir zeigen, was auf dem Code steht, und
+                      machen die Felder kopierbar — mehr wäre ein Versprechen,
+                      das wir nicht halten können. */}
+                  {scanResult.type === "payment" && (
+                    <SettingsCard padding="lg" className="space-y-4">
+                      <div className="flex items-center gap-4">
+                        <div className="w-14 h-14 rounded-2xl bg-icon-green-solid text-white flex items-center justify-center">
+                          <Landmark size={26} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-lg">
+                            {t(isOwnDonationIban(scanResult.transfer.iban, DONATION_IBAN)
+                              ? 'qrScreen.paymentDonationDetected'
+                              : 'qrScreen.paymentDetected')}
+                          </div>
+                          <div className="text-sm text-fg-muted">{t('qrScreen.paymentDesc')}</div>
+                        </div>
+                      </div>
+                      <dl className="space-y-2 text-sm">
+                        {scanResult.transfer.recipient && (
+                          <div className="flex gap-2">
+                            <dt className="text-fg-muted shrink-0">{t('money.recipientLabel')}</dt>
+                            <dd className="min-w-0 break-words text-fg">{scanResult.transfer.recipient}</dd>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <dt className="text-fg-muted shrink-0">{t('money.ibanLabel')}</dt>
+                          <dd className="min-w-0 break-all font-mono text-fg">{scanResult.transfer.iban}</dd>
+                        </div>
+                        {scanResult.transfer.amount && (
+                          <div className="flex gap-2">
+                            <dt className="text-fg-muted shrink-0">{t('qrScreen.paymentAmount')}</dt>
+                            <dd className="min-w-0 break-words text-fg">{scanResult.transfer.amount}</dd>
+                          </div>
+                        )}
+                        {scanResult.transfer.purpose && (
+                          <div className="flex gap-2">
+                            <dt className="text-fg-muted shrink-0">{t('money.purposeLabel')}</dt>
+                            <dd className="min-w-0 break-words text-fg">{scanResult.transfer.purpose}</dd>
+                          </div>
+                        )}
+                      </dl>
+                      <div className="flex gap-3">
+                        <Button
+                          variant="secondary"
+                          onClick={() => { navigator.clipboard.writeText(scanResult.transfer.iban); }}
+                          className="flex-1 border border-line"
+                        >
+                          <Copy size={18} aria-hidden="true" />
+                          {t('money.copyIbanAria')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          onClick={resetScan}
+                          className="border border-line"
+                          aria-label={t('common.cancel')}
+                        >
+                          <X size={18} aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </SettingsCard>
+                  )}
+
                   {scanResult.type === "unknown" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-3 mb-2">

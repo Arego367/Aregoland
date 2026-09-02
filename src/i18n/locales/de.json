@@ -3568,6 +3568,12 @@
     "spaceInviteConfirm": "Möchtest du dem Haus „{{name}}“ beitreten?",
     "spaceInviteConfirmNoName": "Möchtest du diesem Haus beitreten?",
     "spaceInviteJoin": "Beitreten",
+    "themeDetected": "Erscheinungsbild erkannt",
+    "themeQuestion": "Möchtest du dieses Aussehen übernehmen?",
+    "paymentDetected": "Überweisungs-Code",
+    "paymentDonationDetected": "Spenden-Code von Aregoland",
+    "paymentDesc": "Wir überweisen nichts — das macht deine Bank-App. Hier steht nur, was auf dem Code steht.",
+    "paymentAmount": "Betrag",
     "openLink": "Öffnen",
     "scannedContent": "Gescannter Inhalt",
     "noNameYet": "Du hast noch keinen Namen — andere sehen nur diese Nummer. Antippen, um einen einzutragen."
@@ -6378,5 +6384,21 @@
     "offline": "Dafür braucht die App kurz Internet — sie holt ihn beim ersten Öffnen.",
     "retryHint": "Meist hilft ein Neustart der App.",
     "reload": "Neu laden"
+  },
+  "scan": {
+    "kindDevice": "ein Gerät",
+    "kindContact": "ein Kontakt",
+    "kindChildLink": "ein Verwalter-Code",
+    "kindSpaceInvite": "eine Haus-Einladung",
+    "kindTheme": "ein Erscheinungsbild",
+    "kindPayment": "ein Überweisungs-Code",
+    "kindRecovery": "ein Wiederherstellungs-Schlüssel",
+    "kindLink": "eine Web-Adresse",
+    "kindUnknown": "etwas Unbekanntes",
+    "otherTitle": "Das ist {{kind}}",
+    "otherHere": "Hier geht es um etwas anderes. Du findest den Weg dafür an der Stelle, an der er hingehört.",
+    "otherOpen": "Dahin gehen",
+    "again": "Weiter scannen",
+    "unknownHere": "Damit kann Aregoland nichts anfangen."
   }
 }
