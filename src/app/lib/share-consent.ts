@@ -196,8 +196,27 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   // AUTHENTIFIZIERTEN Transport-Peer gehören. Der im Paket behauptete
   // `senderDeviceId` allein genügt NICHT — sonst könnte ein Fremder, der die
   // Verwalter-Geräte-ID kennt (im Roster sichtbar), sich als Verwalter ausgeben
-  // und den Bypass auslösen. `isSenderAccountBound(gid, peerId)` deckt zugleich
-  // den Verwalter ab, der von einem verknüpften Zweitgerät sendet.
+  // und den Bypass auslösen.
+  //
+  // UND BEWEIS-GEBUNDEN, nicht bloß kanal-gebunden. Die Kanal-Bindung schließt
+  // den behaupteten ABSENDER; wer zum Verwalter-Gerät gehört, entschied bis
+  // 1500b der volle Personen-Index — und der ist behauptbar. Gemessen (1501d)
+  // gingen darüber DREI Wege auf, alle ohne eine einzige gefälschte
+  // Unterschrift: das Verwalter-Gerät in die eigene Liste schreiben (1414bn),
+  // die echte Verwalter-Liste über die eigene Leitung weiterreichen, und der
+  // beim Erst-Koppeln erschlichene Konto-Schlüssel. Darum steht hier
+  // {@link isSenderAccountProven} und nicht `isSenderAccountBound` — die
+  // Fassung, die eine Behauptung von einem Beweis unterscheiden kann.
+  //
+  // NICHT AUF DIE BEQUEMERE FASSUNG ZURÜCKDREHEN, auch nicht, wenn ein
+  // ehrlicher Verwalter am Zweitgerät durchfällt: das ist die benannte
+  // Restfläche des Übergangs (Liste ohne Beglaubigung), und sie hat einen
+  // eigenen Weg — den Familien-Verbund (726). Der Rückdreher ist wörtlich der
+  // Stand aus 1501d und macht `guardian-bypass-roster.smoke.mjs` mit 8
+  // Prüfungen rot.
+  //
+  // Der Zweitgerät-Fall trägt weiter: die beglaubigte Erstgeräte-Liste führt
+  // ihn im Beweis-Modus mit (1500), sonst 726.
   return guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountProven(gid, peerId));
 }
 

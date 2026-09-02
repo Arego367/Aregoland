@@ -3861,6 +3861,31 @@ SMOKE_TESTS=(
   #        getauschtes Loch. Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen
   #        am heilen Baum, 3 rot ohne den Anker.
   tests/contact-roster-attestation.smoke.mjs
+  # VERWALTER-BYPASS UEBER DIE GETEILTE LISTE (1501, R2). `isSenderMyGuardian`
+  #        loest die eine Ausnahme aus, bei der Geteiltes OHNE Rueckfrage sofort
+  #        hineingeht — auch bei einem gesperrten Kind (FSK 6), das gar keine
+  #        Rueckfrage beantworten koennte. Wer ihn bekommt, steht im geschuetzten
+  #        Bereich eines Minderjaehrigen. Gemessen in 1501d war er ueber DREI
+  #        Wege offen: das Verwalter-Geraet in die eigene Liste schreiben, die
+  #        echte Verwalter-Liste weiterreichen, und der erschlichene
+  #        Konto-Schluessel. Alle drei ueber den Personen-Index, alle drei ohne
+  #        eine einzige gefaelschte Unterschrift.
+  #        Der Eintrag daneben (1500) haelt den UNTERBAU — dass die Liste einen
+  #        Beweis traegt. Dieser haelt, dass DIESE Zeile ihn auch benutzt; das
+  #        eine sagt nichts ueber das andere, und genau dazwischen lag 1501.
+  #        Er haelt zugleich die GEGENRICHTUNG: der ehrliche Verwalter muss am
+  #        Erst- UND am Zweitgeraet durchkommen, sonst erreicht ein Kind seinen
+  #        Verwalter nicht mehr — ein Riegel, der das mitnimmt, waere kein
+  #        Ergebnis, sondern ein getauschtes Loch.
+  #        Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen am heilen Baum;
+  #        :201 zurueck auf `isSenderAccountBound` 4/4 rot (8 Pruefungen), 693
+  #        zurueck in den Beweis-Modus 4/4 rot, Anker heraus 4/4 rot, 726 heraus
+  #        4/4 rot (der letzte haelt die Gegenrichtung).
+  #        ZWEI Restflaechen stehen im Kopf der Datei und sind hier NICHT
+  #        gedeckt — auswaerts (Sende-Ziele) und die umgedrehte Fehlerrichtung
+  #        (ehrlicher Verwalter ohne Beglaubigung und ohne 726). Wer den Lauf
+  #        gruen sieht, hat sie damit nicht mitgeprueft.
+  tests/guardian-bypass-roster.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die
