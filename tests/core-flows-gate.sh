@@ -4093,23 +4093,34 @@ SMOKE_TESTS=(
   #        darum in `device-cert-hint.ts` statt in der Komponente — so ist sie
   #        ohne React pruefbar. Jede der vier Vorbedingungen einzeln, damit
   #        nicht eine den Ausfall der anderen zudeckt.
-  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt:
-  #          heiler Baum                                    8 von 8 Laeufen gruen
-  #          `announceSelfDevice()` heraus (Stand vor 1562)  4 von 4 rot (5 Pruefungen)
-  #          dieselbe Zeile VOR `saveStored` gezogen        4 von 4 rot (5 Pruefungen)
-  #          Kontakt-Fall heraus (Stand vor 1562o)          4 von 4 rot (1 Pruefung)
-  #          Vorrang der beiden Faelle vertauscht           4 von 4 rot (1 Pruefung)
+  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. JEDE Zahl traegt den
+  #        Stand, gegen den sie gilt: zwischen Messung und Auslieferung liegt die
+  #        Zusammenfuehrung, und ein fremder Commit auf einem Modul des Laufs
+  #        macht aus derselben Zahl eine Aussage ueber einen anderen Baum.
+  #          gemessen gegen d652d4f6:
+  #            heiler Baum                                  8 von 8 Laeufen gruen
+  #            `announceSelfDevice()` heraus (Stand davor)   4 von 4 rot (5 Pruefungen)
+  #            dieselbe Zeile VOR `saveStored` gezogen      4 von 4 rot (5 Pruefungen)
+  #          gemessen gegen e0b80354:
+  #            Kontakt-Fall heraus (Stand vor 1562o)        4 von 4 rot (1 Pruefung)
+  #            Vorrang der beiden Faelle vertauscht         4 von 4 rot (1 Pruefung)
+  #          WIEDERHOLT gegen 9a881643, weil der fremde Commit fd61df2b
+  #          `device-roster-share.ts` angefasst hat (`peerProfilesFor` faechert
+  #          seither nur noch den BELEGTEN Teil auf) — ein Modul, durch das
+  #          dieser Lauf geht:
+  #            heiler Baum                                  3 von 3 gruen
+  #            `announceSelfDevice()` heraus                4 von 4 rot, DIESELBEN
+  #                                                         5 Pruefungen
+  #        Wiederholt wird dabei der MUTANT, nicht der gruene Lauf: dass es nach
+  #        der Zusammenfuehrung noch gruen ist, misst der Deploy bei jedem Push
+  #        ohnehin. Was er nie wiederherstellt, ist die andere Haelfte — dass der
+  #        Lauf den Rueckfall auch FAENGT. Genau die kann eine fremde Aenderung
+  #        still kippen, und dann bleibt alles gruen.
   #        Der zweite Mutant haelt die REIHENFOLGE, nicht nur das Vorhandensein
   #        des Aufrufs — vor dem Ablegen angekuendigt, baut der Eintrag ohne
   #        Beglaubigung, und der Ausfall ist derselbe. Der vierte haelt, dass ein
   #        Verwalter den SCHWEREREN Text behaelt (still verworfen schlaegt
   #        klingelt-nicht), statt in den Kontakt-Text zu rutschen.
-  #        Beide Mutanten wurden vor dem Lesen ihres Ergebnisses im Baum
-  #        nachgewiesen. UND: `guardian-bypass-roster.smoke.mjs` bleibt bei
-  #        BEIDEN vollstaendig gruen (0 rot, gemessen) — der Lauf deckt also
-  #        etwas ab, das sonst nichts abdeckt. Umgekehrt prueft er die
-  #        Angriffs-Seite NICHT; wer ihn gruen sieht, hat den Bypass nicht
-  #        mitgeprueft.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
