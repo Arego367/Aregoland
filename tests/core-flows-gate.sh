@@ -29,13 +29,27 @@
 # WO "GRUEN GESEHEN" GILT: auf der Laufzeit, auf der das Gate LAEUFT — nicht auf
 # deiner. Dieses Skript laeuft nicht auf dem Arbeitsplatz, sondern auf dem
 # Bau-Server; der Runner-Container schiebt es nur an und ssht dafuer nach
-# /root/Aregoland (deploy.yml, Job core-flows-gate). GEMESSEN (02.09.2026): dort
-# Node v24.18.0, auf AL v22.22.1 — zwei Hauptfassungen auseinander. Ein Eintrag,
-# der auf dem Arbeitsplatz gruen ist, kann dort rot sein, und dann steht der
-# Deploy fuer ALLE (Fehler #105/#106: fuenf Gate-Laeufe rot, fuenf Commits
-# liegengeblieben, 2 h 23 min). NACHGESCHLAGEN, NICHT ERINNERT — welche Maschine
-# das ist, steht in der Doku (Agenten/Server.md -> Forgejo-Server); die Zahl hier
-# ist von heute, die Maschine kann morgen eine andere sein.
+# /root/Aregoland (deploy.yml, Job core-flows-gate). Ein Eintrag, der auf dem
+# Arbeitsplatz gruen ist, kann dort rot sein, und dann steht der Deploy fuer ALLE
+# (Fehler #105/#106: fuenf Gate-Laeufe rot, fuenf Commits liegengeblieben,
+# 2 h 23 min). NACHGESCHLAGEN, NICHT ERINNERT — welche Maschine das ist, steht in
+# der Doku (Agenten/Server.md -> Forgejo-Server); sie kann morgen eine andere sein.
+#
+# DIE HAUPTFASSUNG IST SEIT 1577 DIESELBE WIE IN PRODUKTION, und das ist keine
+# Zusage, die hier im Kommentar verrottet: `tests/node-major-guard.sh` haelt in
+# Phase 0 vier Stellen gegeneinander — signaling-server/Dockerfile (was wir
+# ausliefern), toolchain.lock, .nvmrc und den laufenden `node -v`. Bis dahin lief
+# der Bau-Server auf 24.18.0, ausgeliefert wurde 22, und der Arbeitsplatz stand
+# auf 22.22.1 — DREI Fassungen an drei Stellen. Genau daran ist Fehler #105
+# entstanden: eine Zusicherung, auf dem Arbeitsplatz gruen gesehen, war dort rot.
+# GEMESSEN NACH DER UMSTELLUNG (02.09.2026): Bau-Server v22.23.2, Arbeitsplatz
+# v22.22.1, ausgeliefert v22.23.2 — auf die Produktions-Hauptfassung 22
+# festgenagelt, die Nebenfassung kann trotzdem abweichen und tut es auch.
+# ABGERAEUMT IST DAMIT NUR DIE HAUPTNUMMER. Die Unterfassungen duerfen weiter
+# auseinanderlaufen (die Wache vergleicht bewusst nur die Hauptnummer, sonst
+# haelt eine nachgeschobene 22.23.3 den Deploy fuer alle an) — und der ARBEITS-
+# ORDNER ist ohnehin eine andere Maschine mit anderem Zwischenspeicher, anderer
+# Last und anderem /tmp. Der Satz oben gilt unveraendert weiter.
 #
 # ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
 # GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und
@@ -124,6 +138,18 @@ echo "==================================================================="
 # Datenbank hinein, und ein volles tmpfs meldet sich als Datenbank-Fehler
 # — also als Aussage ueber den Code, der gar nicht schuld ist (1481/1461).
 bash tests/tmp-space-guard.sh
+
+# ── Node-Hauptfassung: laeuft das Gate auf dem, was wir ausliefern? ─────────
+# Direkt hinter der Platz-Wache und vor allem anderen, aus demselben Grund:
+# millisekundenschnell, vollstaendig deterministisch, und der Befund steht schon
+# vor dem ersten Test fest. Er entwertet ausserdem JEDES Ergebnis dahinter —
+# laeuft das Gate auf einer anderen Hauptfassung als die Auslieferung, ist jedes
+# Gruen darunter eine Aussage ueber eine Laufzeit, die niemand ausliefert.
+#
+# Anlass 1577 (Fund unter Fehler #105), Entscheidung Laysha: "production". Volle
+# Begruendung, die vier verglichenen Stellen und die Messwerte stehen im Kopf des
+# Skripts.
+bash tests/node-major-guard.sh
 
 # ── Phase 0: Statische Pruefung (Lint + Typecheck, deterministisch, Sekunden) ─
 # Anlass 774: `eslint .` lief nirgends scharf — kein Workflow, kein Gate, und
@@ -616,10 +642,107 @@ bash tests/frontend-build-needed-selftest.sh
 # entstehen — die Bedingung war dauerhaft wahr und das Gate installierte bei
 # JEDEM Lauf neu. Die Sonde muss auf etwas zeigen, das im Manifest steht;
 # better-sqlite3 ist zusaetzlich das native Modul, das hier wirklich weh tut.
-if [ ! -d signaling-server/node_modules/better-sqlite3 ]; then
-  echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
-  ( cd signaling-server && npm ci )
-fi
+#
+# GEFRAGT WIRD SEIT 1577, OB ES BENUTZBAR IST — nicht, ob der Ordner dasteht.
+# Dieselbe Korrektur wie damals bei `ws`, nur andersherum: die Bedingung war
+# nicht dauerhaft wahr, sondern dauerhaft blind.
+#
+# WARUM DAS NOETIG WURDE. `better_sqlite3.node` ist V8-ABI-gebunden und nicht
+# ueber N-API gebaut (an der Datei auf dem Bau-Server nachgezaehlt, `nm` und
+# `nm -D` sagen dasselbe: 0 Symbole `napi_*`, 49 Symbole `_ZN2v8*`). Es traegt
+# damit die NODE_MODULE_VERSION der Fassung, mit der es gebaut wurde, und ist
+# unter einer anderen Node-HAUPTFASSUNG unbrauchbar.
+#
+# Gemessen mit DERSELBEN Datei unter zwei Hauptfassungen — die Datei aus
+# signaling-server/node_modules in einen Sandkasten kopiert und dort einmal
+# unter node:22-bookworm-slim (v22.23.2, ABI 127) und einmal unter
+# node:24-bookworm-slim (v24.20.0, ABI 137) geoeffnet. Unter 22 laedt sie
+# ("laedt sauber" als Gegenprobe, damit ein stilles Nichts nicht als Erfolg
+# durchgeht), unter 24 bricht sie mit "The module … was compiled against a
+# different Node.js version … NODE_MODULE_VERSION 127. This version of Node.js
+# requires NODE_MODULE_VERSION 137". Der ORDNER ist dabei unveraendert da —
+# `[ -d … ]` haette "alles gut" gesagt, und das Gate waere dauerhaft rot
+# gewesen, bis sich jemand per SSH einloggt. Genau der Zustand, gegen den dieser
+# Block ueberhaupt gebaut wurde.
+#
+# WER DAS NACHSTELLT, NEHME EIN glibc-ABBILD, KEIN alpine. Mit node:22-alpine /
+# node:24-alpine bricht die Datei unter BEIDEN Fassungen, aber aus einem anderen
+# Grund ("Error relocating … fcntl64: symbol not found") — alpine ist musl, der
+# Bau-Server glibc. Das sieht wie der ABI-Befund aus, ist aber die libc, und
+# beide Fassungen rot beweist gar nichts. (Produktion baut das Modul IM
+# alpine-Abbild, also gegen musl; dieser Sandkasten misst die Datei des
+# Bau-Servers.)
+#
+# UND WARUM DIE PROBE EINE DATENBANK OEFFNET UND NICHT NUR `require` RUFT — das
+# ist die eigentliche Lehre, und sie ist teuer bezahlt: beim Umstieg 24 -> 22 in
+# 1577 stand hier als erste Fassung ein blosses `node -e "require('…')"`. Die
+# Probe war GRUEN, waehrend das Modul fuer die falsche ABI gebaut war.
+# Nachgemessen mit einem Haken an `process.dlopen`: nach `require()` sind es
+# **0** dlopen-Aufrufe, erst `new Database(":memory:")` laedt die Binaerdatei
+# (dann 1). better-sqlite3 zieht sie also erst beim ersten Oeffnen. Eine
+# `require`-Probe haette denselben blinden Fleck gehabt wie `[ -d … ]`, nur
+# besser getarnt — sie SIEHT aus wie eine Ladeprobe. Der Ausdruck unten macht
+# das, was die Laeufe darunter auch tun.
+#
+# Die Probe kostet 38-52 ms (5 Messungen auf dem Bau-Server) und beantwortet
+# die Frage, um die es wirklich geht:
+# koennen die Laeufe darunter dieses Modul benutzen? Sie deckt "fehlt",
+# "falsche ABI", "Binaerdatei kaputt" und jeden vierten Grund ab, den heute noch
+# niemand kennt.
+#
+# ALLE DREI SONDEN NEBENEINANDER GEMESSEN, auf dem Bau-Server (02.09.2026,
+# Node 22.23.2), jeder Mutant vor dem Ablesen als im Baum stehend belegt
+# (Dateigroesse bzw. Existenz). GEMESSEN WURDE AN EINER KOPIE unter /tmp, NICHT
+# im geteilten Checkout /root/Aregoland: die Mutanten zerstoeren die
+# Binaerdatei, und dort haetten sie jeden anderen Platz mitgerissen. Wer das
+# nachstellt, kopiere den node_modules-Baum ebenfalls erst weg.
+#
+#   Zustand                          [ -d ] (alt)  require() (Entwurf)  diese Probe
+#   heil                    (5x)     GRUEN         GRUEN                GRUEN
+#   Binaerdatei zerstoert   (3x)     GRUEN         GRUEN                ROT
+#   Binaerdatei ganz weg    (3x)     GRUEN         GRUEN                ROT
+#   zurueckgelegt           (3x)     GRUEN         GRUEN                GRUEN
+#
+# `[ -d … ]` sagt selbst dann "alles gut", wenn die Binaerdatei GAR NICHT MEHR DA
+# ist — der Ordner steht ja. Und `require()` sagt dasselbe. Nur die Probe, die
+# eine Datenbank oeffnet, sieht es.
+#
+# DIE FUNKTION SELBST, alle drei Wege einzeln durchgefahren (Bau-Server,
+# Sandkasten-Kopie): heil -> kommt nach 40 ms zurueck, OHNE npm ci (der Weg, den
+# jeder Gate-Lauf nimmt; ein Block, der jedes Mal neu installiert, ist der Fehler
+# von damals bei `ws`). Binaerdatei zerstoert -> meldet, installiert neu, Modul
+# laedt danach wieder. Nicht heilbar (Probe auf ein Paket, das npm ci nicht
+# hinlegt) -> Meldung mit ✗ und exit 1, kein stilles Weiterlaufen.
+#
+# Der Probe-Ausdruck steht ABSICHTLICH an der Aufrufstelle und nicht als Vorgabe
+# in der Funktion: wer ein drittes natives Paket hinzunimmt, muss sich dann
+# ueberlegen, welcher Ausdruck es WIRKLICH laedt — statt eine Vorgabe zu erben,
+# die fuer sein Paket nichts anfasst.
+ensure_native_dep() {  # <ordner> <paket> <js-ausdruck, der das Modul WIRKLICH laedt>
+  local dir="$1" pkg="$2" probe="$3"
+  if ( cd "$dir" && node -e "$probe" ) >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "→ $dir/node_modules: '$pkg' ist nicht benutzbar — installiere neu (npm ci) ..."
+  ( cd "$dir" && node -e "$probe" ) 2>&1 | sed 's/^/     /' | head -4 || true
+  ( cd "$dir" && rm -rf node_modules && npm ci )
+  # Nach dem Heilen noch einmal fragen. Ohne diese zweite Probe liefe ein
+  # `npm ci`, das zwar durchlaeuft, aber wieder eine unpassende Binaerdatei
+  # hinlegt, still weiter — und der Befund kaeme erst Minuten spaeter als
+  # Fehlermeldung aus einem Test, der mit der Ursache nichts zu tun hat.
+  ( cd "$dir" && node -e "$probe" ) >/dev/null 2>&1 || {
+    echo ""
+    echo "  ✗ $dir/node_modules: '$pkg' ist auch nach 'npm ci' nicht benutzbar."
+    echo "    Meldung:"
+    ( cd "$dir" && node -e "$probe" ) 2>&1 | sed 's/^/      /' | head -6 || true
+    echo "    Steht dort NODE_MODULE_VERSION, passt die gebaute Binaerdatei nicht zur"
+    echo "    laufenden Node-Fassung — dann ist die Ursache oben in Phase 0 zu sehen"
+    echo "    (tests/node-major-guard.sh)."
+    exit 1
+  }
+}
+
+ensure_native_dep signaling-server better-sqlite3 'new (require("better-sqlite3"))(":memory:")'
 
 # Einordnung jeder Server-Tabelle und -Spalte in die Art.-15-Auskunft
 # (Deckblatt 1550b), dazu die Anwesenheit einer Fixture je exportierender
@@ -5245,10 +5368,11 @@ SMOKE_TESTS=(
 # `daemon/smoke.mjs` startet Signaling-Server UND Daemon als Sub-Prozesse und
 # liest den Daemon-Store per better-sqlite3 — ohne diesen Ordner faellt die ganze
 # Phase um.
-if [ ! -d daemon/node_modules/better-sqlite3 ]; then
-  echo "→ daemon/node_modules fehlt — installiere (npm ci) ..."
-  ( cd daemon && npm ci )
-fi
+# Eine Definition der Selbstheilung, nicht zwei: `ensure_native_dep` steht in
+# Phase 0 (dort auch, warum die Sonde LAEDT statt nur zu schauen, ob der Ordner
+# da ist). Zwei Fassungen derselben Heilung laufen auseinander — dieselbe
+# Begruendung, mit der `pnpm lint` weiter oben nur an einer Stelle definiert ist.
+ensure_native_dep daemon better-sqlite3 'new (require("better-sqlite3"))(":memory:")'
 
 # ── Playwright-Browser VOR Phase 1 sicherstellen ────────────────────────────
 # Dieselbe Bruchart wie die beiden node_modules-Bloecke darueber: eine
