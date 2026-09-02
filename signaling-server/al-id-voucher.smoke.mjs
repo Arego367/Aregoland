@@ -62,6 +62,32 @@
 // per GLOB ein — dieser Smoke steht dort seit 1042a, die Abschnitte 2b bis 2d
 // laufen also ohne einen eigenen Eintrag in `tests/core-flows-gate.sh` mit.
 //
+// WARUM DIE ANFRAGEN KEINE VERBINDUNG WIEDERVERWENDEN (1566): Dieser Smoke ruft
+// das Anlege-Skript per `spawnSync` auf — mehrfach am Stück zwischen zwei
+// Anfragen, und `spawnSync` hält den Event-Loop an. Der Server ist ein eigener
+// Prozess, seine Uhr läuft weiter, und er kappt eine liegende Verbindung nach
+// 5000 ms; der Test bekommt davon nichts mit und schickt seine nächste Anfrage
+// über eine Leitung, die es nicht mehr gibt — `TypeError: fetch failed`. Genau
+// so riss er das Gate in Phase 1b und hielt damit den Deploy für alle auf.
+// Darum kommt `fetch` hier aus `test-fetch.mjs`: jede Anfrage auf einer frischen
+// Verbindung, es liegt also nie eine herum, die veralten könnte. Mechanik,
+// Kante und Gegenproben stehen im Kopf jener Datei und in Card 0.53.
+//
+// ES IST GENAU EINE ANFRAGE, die dabei im Feuer steht. Gemessen wurde je Anfrage
+// die Pause unmittelbar davor: von 92 Anfragen liegt GENAU EINE über der Kante
+// (7821 ms) — die aus Zeile 311, also genau die, die im Gate umfiel. Die
+// nächstgrößte Pause ist 4803 ms und damit unter der 5000-ms-Frist des Servers.
+//
+// GEMESSEN (1566), heiler Stand mit test-fetch.mjs:
+//   * allein (load 2,9)          → 0 von 40 rot
+//   * unter Last (load 19 bis 33) → 0 von 40 rot
+// Und am kaputten Stand ohne test-fetch.mjs: 0 von 15 rot (allein) — im
+// Deckblatt waren es 2 von 24, einer davon der Gate-Lauf. Der Fehler ist also
+// SELTEN, grob jeder zwanzigste Lauf: über der Kante zu liegen macht ihn möglich,
+// nicht sicher (warum, steht im Kopf von `test-fetch.mjs`). Ein grüner Lauf
+// belegt hier darum nichts — und ein „geht doch" nach drei Läufen erst recht
+// nicht.
+//
 // GEMESSEN (1342dx, Abschnitt 2b), je gegen den kaputten und den heilen Stand:
 //   * Bindestrich im Kern wieder verboten  → 1 von 1 rot (erste Zusicherung 2b).
 //   * `H-`-Wache raus                      → 1 von 1 rot („AL-H-… abgelehnt").
@@ -107,6 +133,11 @@ import {
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+// Verdeckt das globale `fetch` fuer die ganze Datei — jede Anfrage laeuft auf
+// einer frischen Verbindung. Warum das hier noetig ist, steht oben unter
+// „WARUM DIE ANFRAGEN KEINE VERBINDUNG WIEDERVERWENDEN"; die Mechanik samt
+// Messungen im Kopf von test-fetch.mjs.
+import { fetch } from './test-fetch.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('al-id-voucher-smoke.db');

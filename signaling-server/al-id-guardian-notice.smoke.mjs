@@ -42,6 +42,14 @@ import {
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+// Jede Anfrage auf einer frischen Verbindung (1566). Dieser Smoke ruft ein
+// Kommandozeilen-Werkzeug per `spawnSync` auf und haelt damit den Event-Loop an;
+// eine liegende keep-alive-Verbindung kappt der Server derweil nach 5000 ms und
+// die naechste Anfrage laeuft ins Leere (`TypeError: fetch failed`).
+// Hier gemessen: groesste gemessene Luecke 508 ms — heute weit weg von der Kante.
+// Der Import verdeckt das globale `fetch` fuer die ganze Datei — Mechanik,
+// Messungen und Gegenproben stehen im Kopf von `test-fetch.mjs` und in Card 0.53.
+import { fetch } from './test-fetch.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('al-id-guardian-notice-smoke.db');
