@@ -923,6 +923,10 @@ async function applyVerifiedDeletion(
     claimedRoomId: proof.room_id,
     signerDeviceId: proof.signer_id,
     at,
+    // Der Empfangs-Zeitpunkt, NICHT der aus dem Nachweis: `deleted_at` schreibt
+    // der Löschende selbst. Ohne dieses zweite „Jetzt" datierte ein
+    // Ex-Bevollmächtigter jede Löschung in sein altes Vollmacht-Fenster zurück.
+    now,
   });
   if (!allowed) return false;
   // Gegenrichtung zum Replay-Schutz: liegt bei uns ein NEUERER Datensatz (der
@@ -986,8 +990,17 @@ function dropDeferred(entry: DeferredWrite): void {
   if (idx >= 0) deferredWrites.splice(idx, 1);
 }
 
-/** Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul (Import-Ring). */
-async function decideWrite(entry: DeferredWrite): Promise<'allow' | 'deny' | 'unresolved'> {
+/**
+ * Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul (Import-Ring).
+ *
+ * `now` ist der Empfangs-Zeitpunkt und kommt von AUSSEN, nicht aus dem
+ * Datensatz: `entry.at` ist dessen `updatedAt`, und den unterschreibt der
+ * Absender selbst. Das Gate braucht beide (siehe `delegationCarriesAt`). Ein
+ * zurückgelegter Datensatz wird beim Nachziehen gegen das DANN gültige „Jetzt"
+ * gemessen — verliert seine Vollmacht in den 10 Minuten Wartezeit ihre Deckung,
+ * fällt er auf die Rechte seines Absenders als Mitglied zurück.
+ */
+async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' | 'deny' | 'unresolved'> {
   const { mayDeviceWriteIndexRecord } = await import("@/app/lib/space-room-cloud");
   return mayDeviceWriteIndexRecord({
     spaceId: entry.spaceId,
@@ -995,6 +1008,7 @@ async function decideWrite(entry: DeferredWrite): Promise<'allow' | 'deny' | 'un
     record: entry.record,
     signerDeviceId: entry.signerId,
     at: entry.at,
+    now,
   });
 }
 
@@ -1014,7 +1028,7 @@ async function applyIncomingRecord(
   const entry: DeferredWrite = {
     spaceId, kind, record, signerId: proof.signer_id, at: ts(record.updatedAt), since: now,
   };
-  const verdict = await decideWrite(entry);
+  const verdict = await decideWrite(entry, now);
   if (verdict === 'unresolved') { deferWrite(entry); return false; }
   if (verdict !== 'allow') return false;
   return internalSaveSpaceRecord(kind, record);
@@ -1030,7 +1044,7 @@ async function drainDeferredWrites(now: number): Promise<void> {
     let progress = false;
     for (const entry of deferredWrites.slice()) {
       if (now - entry.since > DEFERRED_TTL_MS) { dropDeferred(entry); continue; }
-      const verdict = await decideWrite(entry);
+      const verdict = await decideWrite(entry, now);
       if (verdict === 'unresolved') continue;
       dropDeferred(entry);
       if (verdict === 'allow' && internalSaveSpaceRecord(entry.kind, entry.record)) progress = true;

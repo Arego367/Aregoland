@@ -38,6 +38,21 @@
 //   • Nachgezeichnet heißt NICHT berechtigt: das Rechte-Gate beim Empfänger
 //     entscheidet unverändert.
 //
+// Dazu 1600 — der ZEIT-ANKER der Vollmacht. Beide Gates prüften die Vollmacht
+// nur zu `at` (dem `updatedAt` bzw. `deleted_at` aus dem Datensatz), und den
+// schreibt und unterschreibt der Absender SELBST: ein Ex-Bevollmächtigter
+// datierte jeden frischen Eingriff in sein früheres Gültigkeitsfenster zurück
+// und gab sich die Erlaubnis damit selbst (S17). Seitdem wird — wie bei
+// `verifyRoleGrant`/`verifyRoomRightsGrant` — zu ZWEI Zeitpunkten geprüft:
+//   • Widerrufen, abgelaufen oder aus dem Haus entfernt → die Abkürzung um das
+//     Raum-Gate herum ist weg, für Schreiben UND Löschen.
+//   • Und der Riegel ist nicht zu scharf: die Mitgliedschaft läuft nicht mit der
+//     Vollmacht ab. Wer noch Mitglied ist, behält seine Räume mit Häkchen, den
+//     raumlosen Bereich und seinen eigenen Lösch-Antrag (DSGVO) — auch verspätet.
+// Gemessen gegen 94a9de2f, je 5 Läufe: heil 5/5 grün; zweiter Zeitpunkt wieder
+// heraus 5/5 mit 8 rot; an der Vollmacht-Stufe hart abweisen statt durchfallen
+// 5/5 mit 2 rot. Auf der Gate-Laufzeit (Node v24.18.0) 3/3 grün, 93 Prüfungen.
+//
 // Läuft als:  npx tsx tests/space-cloud-index-write-rights.smoke.mjs
 
 // ── Browser-Globals + localStorage-Shim (vor den Imports) ────────────────────
@@ -71,7 +86,7 @@ console.warn = (...args) => {
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
-const { createRoleDelegation, CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS } =
+const { createRoleDelegation, delegationAllowsAt, CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS } =
   await import("../src/app/lib/space-role-signature.ts");
 const { createSpaceIndexDeleteProof } =
   await import("../src/app/lib/space-cloud-index-delete-signature.ts");
@@ -658,6 +673,209 @@ const snapshotMsg = (extra) => ({
   await applySafe(updateMsg("file", vomDraht), member.deviceId);
   ok(readSpaceRecord("file", "alt-ohne-recht") === undefined,
     "Ohne Recht: der Empfänger nimmt ihn auch nachgezeichnet nicht");
+}
+
+// ── 12) 1600 — der Zeit-Anker der Vollmacht ─────────────────────────────────
+//
+// `at` kommt aus dem Datensatz, den der Absender selbst unterschreibt. Ohne
+// einen zweiten Blick auf das JETZT kam ein Ex-Bevollmächtigter durch den
+// echten Empfangsweg und konnte: die haus-weite Aufbewahrung setzen, fremde
+// Dateien in Räumen ohne Häkchen überschreiben und löschen, fremde Lösch-
+// Anträge entscheiden — und per Lösch-Notiz auf eine hier noch unbekannte Id
+// sogar den echten Datensatz des GRÜNDERS draußen halten.
+//
+// Der Bestandsschutz (`grandfathered` bei den Nachweis-Prüfungen nebenan)
+// braucht hier kein Feld: durch diese Gates läuft NUR Eingehendes. Was lokal
+// liegt, wird nie erneut gefragt — Abschnitt 5 misst das.
+{
+  const D = 86_400_000;
+  // Eigene Zeit-Achse dieses Abschnitts, alles relativ zu T0 (das seinerseits
+  // relativ zur echten Uhr liegt — siehe Zeitbomben-Wächter oben):
+  //
+  //   T_ALT (=T0-1d, der Bestand aus `reset()`)
+  //     ‖ Vollmacht T0 … Widerruf T0+4d   → Rückdatierung T0+2d
+  //     ‖ abgelaufene Vollmacht T0-27d (+30 Tage TTL, endet T0+3d) → T0+1d
+  //     ‖ JETZT T0+10d (spätester Stempel der Datei)
+  //
+  // Beide Rückdatierungen müssen IM jeweiligen Fenster liegen UND neuer sein als
+  // der Bestand. Der zweite Teil ist die Falle: `internalSaveSpaceRecord` setzt
+  // selbst LWW durch (`ts(alt.updatedAt) >= ts(neu.updatedAt)` → verworfen). Ein
+  // zu alter Stempel scheiterte also schon dort, das Gate käme nie dran, und
+  // jede Zeile hier wäre grün, ohne irgendetwas zu messen.
+  const BACK_WIDERRUFEN = iso(T0 + 2 * D);
+  const BACK_ABGELAUFEN = iso(T0 + 1 * D);
+  const JETZT = iso(T0 + 10 * D);
+
+  const exmgr = await makeIdentity();   // Vollmacht WIDERRUFEN, noch Mitglied
+  const expmgr = await makeIdentity();  // Vollmacht ABGELAUFEN, noch Mitglied
+  const gone = await makeIdentity();    // widerrufen UND aus dem Haus entfernt
+
+  await signAs(founder);
+  const mk = (delegate, caps, now, ttlDays) => createRoleDelegation({
+    spaceId: SPACE, delegateDeviceId: delegate, capabilities: caps, allowTouch: false, now, ttlDays,
+  });
+  const delEx = await mk(exmgr.deviceId, [CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS], T0);
+  const delExWiderruf = await mk(exmgr.deviceId, [], T0 + 4 * D);
+  const delAbg = await mk(expmgr.deviceId, [CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS], T0 - 27 * D);
+  const delGone = await mk(gone.deviceId, [CAP_ASSIGN_ROOM_RIGHTS], T0);
+  const delGoneWiderruf = await mk(gone.deviceId, [], T0 + 4 * D);
+  const alleDel = [delEx, delExWiderruf, delAbg, delGone, delGoneWiderruf];
+  if (alleDel.some((d) => !d)) throw new Error("delegation-setup-failed");
+
+  // VORBEDINGUNG, direkt am Vollmacht-Rechner abgelesen statt aus dem Datum
+  // erschlossen: ohne diese vier Zeilen könnte der ganze Abschnitt grün sein,
+  // weil er die Angriffslage gar nicht erst herstellt.
+  const proben = [delEx, delExWiderruf].concat([]);
+  ok(delegationAllowsAt(proben, exmgr.deviceId, Date.parse(BACK_WIDERRUFEN), CAP_ASSIGN_ROOM_RIGHTS),
+    "Zeit-Anker: die widerrufene Vollmacht GALT zum zurückdatierten Zeitpunkt");
+  ok(!delegationAllowsAt(proben, exmgr.deviceId, Date.now(), CAP_ASSIGN_ROOM_RIGHTS),
+    "Zeit-Anker: … und gilt JETZT nicht mehr (Widerruf)");
+  ok(delegationAllowsAt([delAbg], expmgr.deviceId, Date.parse(BACK_ABGELAUFEN), CAP_ASSIGN_ROOM_RIGHTS),
+    "Zeit-Anker: die abgelaufene Vollmacht GALT zum zurückdatierten Zeitpunkt");
+  ok(!delegationAllowsAt([delAbg], expmgr.deviceId, Date.now(), CAP_ASSIGN_ROOM_RIGHTS),
+    "Zeit-Anker: … und gilt JETZT nicht mehr (abgelaufen)");
+
+  /** Wie `reset()`, nur mit den drei Ex-Bevollmächtigten und älterem Bestand. */
+  const resetEx = (rechteFuerEx = false) => {
+    reset();
+    const spaces = JSON.parse(store.get("aregoland_spaces"));
+    spaces[0].members.push(
+      { deviceId: exmgr.deviceId, displayName: "X", role: "guest", roles: ["guest"] },
+      { deviceId: expmgr.deviceId, displayName: "A", role: "guest", roles: ["guest"] },
+      // `gone` bleibt bewusst draußen.
+    );
+    spaces[0].roleDelegations = [...spaces[0].roleDelegations, ...alleDel];
+    store.set("aregoland_spaces", JSON.stringify(spaces));
+    if (rechteFuerEx) {
+      const r = JSON.parse(store.get("aregoland_space_room_rights"));
+      r.push({ spaceId: SPACE, id: `${RAUM_A}:${exmgr.deviceId}`, updatedAt: T_ALT, roomId: RAUM_A,
+        memberDeviceId: exmgr.deviceId, canSee: true, canUpload: true, canDelete: true });
+      store.set("aregoland_space_room_rights", JSON.stringify(r));
+    }
+    // Die Dateien stehen schon aus `reset()` auf T_ALT; die Haus-Einstellung legt
+    // `reset()` nicht an, die kommt hier dazu — ebenfalls auf T_ALT, damit beide
+    // Rückdatierungen sie im LWW schlagen können.
+    internalSaveSpaceRecord("settings", {
+      spaceId: SPACE, id: SPACE, updatedAt: T_ALT, defaultRetentionMode: "days", defaultRetentionValue: 7,
+    });
+  };
+  const settingsRec = (updatedAt, value) => ({
+    spaceId: SPACE, id: SPACE, updatedAt, defaultRetentionMode: "days", defaultRetentionValue: value,
+  });
+  const antragRec = (by, status, updatedAt, entschiedenVon = "") => ({
+    spaceId: SPACE, id: "req-zeit", updatedAt, spaceFileId: "f-a", requestedByDeviceId: by,
+    reason: "bitte löschen", status, decidedByDeviceId: entschiedenVon,
+    decidedAt: entschiedenVon ? updatedAt : "", decidedReason: "", createdAt: T_ALT,
+  });
+  const loeschen = async (signer, kind, recordId, roomId, deletedAt, sender = signer) => {
+    await signAs(signer);
+    const del = await createSpaceIndexDeleteProof({ spaceId: SPACE, kind, recordId, roomId, deletedAt });
+    if (!del) throw new Error("delete-proof-setup-failed");
+    await applySafe({
+      kind: "space-cloud-index", op: "remove", space_id: SPACE,
+      record_kind: kind, record_id: recordId, deletion: del, ts: del.deleted_at,
+    }, sender.deviceId ?? sender);
+  };
+
+  // ── Der Riegel: die Abkürzung um das Raum-Gate ist weg ────────────────────
+  resetEx();
+  await applySafe(updateMsg("settings", await signedRec(exmgr, "settings", settingsRec(BACK_WIDERRUFEN, 1))), exmgr.deviceId);
+  ok(readSpaceRecord("settings", SPACE)?.defaultRetentionValue === 7,
+    "Zeit-Anker: widerrufen — keine haus-weite Aufbewahrung mehr");
+
+  resetEx();
+  await applySafe(updateMsg("file", await signedRec(exmgr, "file", fileRec("f-b", ORDNER_B, BACK_WIDERRUFEN, "gekapert"))), exmgr.deviceId);
+  ok(readSpaceRecord("file", "f-b")?.name === "Dokument",
+    "Zeit-Anker: widerrufen — kein Schreiben im Raum ohne Häkchen");
+
+  resetEx();
+  internalSaveSpaceRecord("fileDeleteRequest", antragRec(uploader.deviceId, "pending", T_ALT));
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(exmgr, "fileDeleteRequest", antragRec(uploader.deviceId, "rejected", BACK_WIDERRUFEN, exmgr.deviceId))), exmgr.deviceId);
+  ok(readSpaceRecord("fileDeleteRequest", "req-zeit")?.status === "pending",
+    "Zeit-Anker: widerrufen — entscheidet keinen fremden Lösch-Antrag mehr");
+
+  resetEx();
+  await loeschen(exmgr, "file", "f-b", RAUM_B, BACK_WIDERRUFEN);
+  ok(!!readSpaceRecord("file", "f-b"),
+    "Zeit-Anker: widerrufen — kein Löschen im Raum ohne Häkchen");
+
+  resetEx();
+  await loeschen(exmgr, "settings", SPACE, null, BACK_WIDERRUFEN);
+  ok(!!readSpaceRecord("settings", SPACE),
+    "Zeit-Anker: widerrufen — löscht die haus-weite Aufbewahrung nicht");
+
+  // Die VORSPERRE war die schärfste Form: eine Lösch-Notiz auf eine hier noch
+  // unbekannte Id hielt danach sogar den echten Datensatz des Gründers draußen.
+  resetEx();
+  await loeschen(exmgr, "file", "f-kommt-noch", RAUM_B, BACK_WIDERRUFEN);
+  await applySafe(updateMsg("file", await signedRec(founder, "file", fileRec("f-kommt-noch", ORDNER_B, iso(T0 + 1 * D), "echt"))), founder.deviceId);
+  ok(readSpaceRecord("file", "f-kommt-noch")?.name === "echt",
+    "Zeit-Anker: widerrufen — keine Vorsperre gegen den Datensatz des Gründers");
+
+  // Abgelaufen zählt wie widerrufen (kein Widerruf nötig, nur Zeitablauf).
+  resetEx();
+  await applySafe(updateMsg("settings", await signedRec(expmgr, "settings", settingsRec(BACK_ABGELAUFEN, 2))), expmgr.deviceId);
+  ok(readSpaceRecord("settings", SPACE)?.defaultRetentionValue === 7,
+    "Zeit-Anker: abgelaufen — keine haus-weite Aufbewahrung mehr");
+
+  // Und wer gar nicht mehr im Haus ist, kommt auch über einen Mitglieds-Boten
+  // nicht mehr durch (der Nachweis hängt am Urheber, nicht am Überbringer).
+  resetEx();
+  await applySafe(updateMsg("settings", await signedRec(gone, "settings", settingsRec(BACK_WIDERRUFEN, 3))), uploader.deviceId);
+  ok(readSpaceRecord("settings", SPACE)?.defaultRetentionValue === 7,
+    "Zeit-Anker: aus dem Haus entfernt — auch weitergereicht nichts mehr");
+
+  // ── Gegenrichtung: der Riegel darf nicht zu scharf sein ───────────────────
+  //
+  // Ohne diese Hälfte wäre ein `return false` an der Vollmacht-Stelle von einem
+  // richtigen Riegel nicht zu unterscheiden — und zu scharf hieße hier:
+  // ehrliche Index-Einträge verlieren. Die Mitgliedschaft läuft NICHT mit der
+  // Vollmacht ab.
+  resetEx(true);
+  await applySafe(updateMsg("file", await signedRec(exmgr, "file", fileRec("f-a", ORDNER_A, JETZT, "Von X"))), exmgr.deviceId);
+  ok(readSpaceRecord("file", "f-a")?.name === "Von X",
+    "Zeit-Anker (Gegenprobe): Ex-Bevollmächtigter schreibt weiter, wo er das Häkchen hat");
+
+  resetEx(true);
+  await applySafe(updateMsg("file", await signedRec(exmgr, "file", fileRec("f-a", ORDNER_A, BACK_WIDERRUFEN, "Nachzügler"))), exmgr.deviceId);
+  ok(readSpaceRecord("file", "f-a")?.name === "Nachzügler",
+    "Zeit-Anker (Gegenprobe): auch sein verspäteter Datensatz kommt an (Offline-Nachlauf)");
+
+  resetEx(true);
+  await loeschen(exmgr, "file", "f-a", RAUM_A, JETZT);
+  ok(readSpaceRecord("file", "f-a") === undefined,
+    "Zeit-Anker (Gegenprobe): und er löscht weiter, wo er das Häkchen hat");
+
+  // Dasselbe ZURÜCKDATIERT — das Lösch-Gate hat denselben Zeit-Anker, also muss
+  // hier dieselbe Antwort stehen wie beim Schreiben. Nur diese beiden
+  // zurückdatierten Zeilen laufen überhaupt in die Vollmacht-Stufe hinein: ein
+  // Stempel von JETZT scheitert schon an der Punkt-in-der-Zeit-Prüfung und fällt
+  // ohnehin durch. Sie sind damit die einzigen, die ein hartes `deny` an der
+  // Vollmacht-Stelle von einem Durchfallen unterscheiden können.
+  resetEx(true);
+  await loeschen(exmgr, "file", "f-a", RAUM_A, BACK_WIDERRUFEN);
+  ok(readSpaceRecord("file", "f-a") === undefined,
+    "Zeit-Anker (Gegenprobe): auch seine verspätete Löschung greift (Offline-Nachlauf)");
+
+  resetEx();
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(exmgr, "fileDeleteRequest", { ...antragRec(exmgr.deviceId, "pending", JETZT), id: "req-eigen" })), exmgr.deviceId);
+  ok(readSpaceRecord("fileDeleteRequest", "req-eigen")?.status === "pending",
+    "Zeit-Anker (Gegenprobe): sein EIGENER Lösch-Antrag bleibt möglich (DSGVO)");
+
+  resetEx();
+  await applySafe(updateMsg("file", await signedRec(exmgr, "file", fileRec("f-frei", ORDNER_FREI, JETZT, "Frei"))), exmgr.deviceId);
+  ok(readSpaceRecord("file", "f-frei")?.name === "Frei",
+    "Zeit-Anker (Gegenprobe): der raumlose Bereich bleibt offen (Produkt-Regel no-room)");
+
+  resetEx();
+  await applySafe(updateMsg("file", await signedRec(manager, "file", fileRec("f-b", ORDNER_B, JETZT, "Von V"))), manager.deviceId);
+  ok(readSpaceRecord("file", "f-b")?.name === "Von V",
+    "Zeit-Anker (Gegenprobe): die GÜLTIGE Vollmacht trägt unverändert");
+
+  resetEx();
+  await applySafe(updateMsg("settings", await signedRec(founder, "settings", settingsRec(JETZT, 5))), founder.deviceId);
+  ok(readSpaceRecord("settings", SPACE)?.defaultRetentionValue === 5,
+    "Zeit-Anker (Gegenprobe): der Gründer ist unberührt");
 }
 
 if (failed) { console.error(`\nFEHLGESCHLAGEN (${failed})`); process.exit(1); }

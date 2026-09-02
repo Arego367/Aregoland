@@ -2150,6 +2150,14 @@ SMOKE_TESTS=(
   # `fileDeleteRequest` raus -> 2 rot. Und in der Gegenrichtung, damit ein zu
   # scharfer Riegel nicht als richtig durchgeht: kein neuer Antrag mehr moeglich
   # -> 4 rot; eigener offener Antrag nicht mehr erneut verteilbar -> 1 rot.
+  # Gegenproben zu 1600 (Zeit-Anker der Vollmacht), je 5 Laeufe gegen jeden
+  # Mutanten und 5 gegen den heilen Stand, gemessen gegen 94a9de2f (heil: 5 von 5
+  # gruen; jeder Mutant: 5 von 5 rot, kein Flackern): den zweiten Zeitpunkt
+  # wieder heraus (Stand vor 1600) -> 8 rot. Und in der Gegenrichtung, damit ein
+  # zu scharfer Riegel nicht als richtig durchgeht: an der Vollmacht-Stufe hart
+  # abweisen statt durchfallen -> 2 rot (die beiden verspaeteten Nachzuegler).
+  # Zusaetzlich auf der Laufzeit gemessen, auf der DIESES Gate laeuft (Node
+  # v24.18.0 auf dem Bau-Server, hier v22.22.1): 3 von 3 gruen, 93 Pruefungen.
   # Ohne Browser (~6 s), deterministisch.
   #
   # ZEIT-ANKER (1203): `T0` ist relativ zur echten Uhr (`Date.now() - 11 Tage`) und

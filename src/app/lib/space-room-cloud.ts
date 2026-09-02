@@ -293,12 +293,56 @@ export function resolveRoomForIndexRecord(
 }
 
 /**
+ * Trägt die Vollmacht dieses Unterzeichners den Eingriff — ZU BEIDEN Zeitpunkten?
+ *
+ * `at` allein genügt nicht. Der Zeit-Anker (`updatedAt` beim Schreiben,
+ * `deleted_at` beim Löschen) steht im vom Absender SELBST unterschriebenen
+ * Datensatz: ein Ex-Bevollmächtigter datiert beliebig viele frische Eingriffe in
+ * sein früheres Gültigkeitsfenster ZURÜCK und gäbe sich die Erlaubnis damit
+ * selbst (**S17**). Darum dieselben zwei Zeitpunkte, die `verifyRoleGrant`,
+ * `verifyRoomRightsGrant`, `verifyRoleMatrixGrant` und `verifySpaceDownloadSeal`
+ * schon prüfen: die Vollmacht muss zum `at` gegolten haben UND jetzt noch gelten.
+ *
+ * Der Bestandsschutz, den es dort als `grandfathered` gibt, braucht hier kein
+ * Feld: durch dieses Gate läuft NUR Eingehendes (`applyIncomingRecord`,
+ * `drainDeferredWrites`, `applyVerifiedDeletion`). Was lokal liegt, wird nie
+ * erneut gefragt — es bleibt ohne Zutun liegen (**S15**).
+ *
+ * Fällt die Vollmacht weg, wird NICHT abgewiesen, sondern durchgefallen: die
+ * Mitgliedschaft läuft nicht mit der Vollmacht ab. Der Unterzeichner wird dann
+ * wie jedes andere Mitglied behandelt — sein eigener offener Lösch-Antrag (der
+ * DSGVO-Weg) und seine Räume mit Häkchen bleiben ihm, nur die Abkürzung um das
+ * Raum-Gate herum ist weg. Ein `return false` an dieser Stelle wäre der zu
+ * scharfe Riegel: er würfe auch die ehrlichen Nachzügler weg, für die dieser Weg
+ * offen bleiben soll.
+ *
+ * Gemessen am echten Empfangsweg (`applyIncomingSpaceCloudIndex`), 1600: ohne
+ * den zweiten Zeitpunkt kommt ein widerrufener, ein abgelaufener und sogar ein
+ * aus dem Haus ENTFERNTER Bevollmächtigter durch — haus-weite Aufbewahrung
+ * setzen, fremde Dateien in Räumen ohne Recht überschreiben und löschen, fremde
+ * Lösch-Anträge entscheiden, und per Lösch-Notiz auf eine noch unbekannte Id
+ * sogar den echten Datensatz des GRÜNDERS draußen halten.
+ */
+function delegationCarriesAt(
+  space: { roleDelegations?: RoleDelegation[] },
+  signer: string,
+  at: number,
+  now: number,
+): boolean {
+  const delegations = space.roleDelegations;
+  if (!Array.isArray(delegations)) return false;
+  return delegationAllowsAt(delegations, signer, at, CAP_ASSIGN_ROOM_RIGHTS)
+    && delegationAllowsAt(delegations, signer, now, CAP_ASSIGN_ROOM_RIGHTS);
+}
+
+/**
  * Darf `signerDeviceId` diesen Index-Eintrag löschen? Dieselbe Staffel wie
  * {@link evaluateRoomCloudAccess}, nur ohne den `self`-Fall (hier fragt immer
  * jemand FÜR einen anderen):
  *
  *  - Gründer → ja.
- *  - Bevollmächtigter → ja. Zwei Quellen, weil beide nur lokal-eigenes Wissen
+ *  - Bevollmächtigter → ja, solange die Vollmacht zum Zeit-Anker UND jetzt
+ *    trägt. Zwei Quellen, weil beide nur lokal-eigenes Wissen
  *    sind: die vom Gründer signierte, haus-weit synchronisierte Vollmacht
  *    (`RoleDelegation` mit `CAP_ASSIGN_ROOM_RIGHTS` — die kennt JEDES Mitglied)
  *    und die Verwalter-Notiz des Gründers (`listBridgeDeviceIds`, nur auf
@@ -314,9 +358,11 @@ export function resolveRoomForIndexRecord(
  *      heißt dort nicht „frei", sondern „hier nichts zu prüfen" → nein.
  *    · sonst das Häkchen „löschen" dieses Mitglieds in genau diesem Raum.
  *
- * `at` ist der Lösch-Zeitpunkt aus dem Nachweis — die Vollmacht wird
- * punkt-in-der-Zeit geprüft (wie bei 898), sonst verlöre eine echte alte
- * Löschung ihre Gültigkeit, sobald die Vollmacht ausläuft.
+ * `at` ist der Lösch-Zeitpunkt aus dem Nachweis. Die Vollmacht wird zu beiden
+ * Zeitpunkten geprüft ({@link delegationCarriesAt}): punkt-in-der-Zeit, sonst
+ * verlöre eine echte alte Löschung ihre Gültigkeit, sobald die Vollmacht
+ * ausläuft — und zusätzlich JETZT, sonst datierte ein Ex-Bevollmächtigter jede
+ * neue Löschung in sein altes Fenster zurück.
  *
  * Kennen wir den Eintrag nicht mehr (`known:false`), zählt der im Nachweis
  * behauptete Raum. Mehr ist nicht zu holen: der Eintrag liegt hier nicht, es
@@ -333,16 +379,16 @@ export function mayDeviceDeleteIndexRecord(args: {
   signerDeviceId: string;
   /** Lösch-Zeitpunkt (Epoch ms) aus dem Nachweis. */
   at: number;
+  /** „Jetzt" für die Vollmacht-Gegenprobe; Default `Date.now()`. */
+  now?: number;
 }): boolean {
   const signer = (args.signerDeviceId ?? '').trim();
   if (!signer) return false;
   const space = loadSpaces().find((s) => s.id === args.spaceId);
   if (!space) return false;   // Haus unbekannt → nichts anwenden (fail-closed)
+  const now = typeof args.now === 'number' ? args.now : Date.now();
   if (space.founderId && signer === space.founderId) return true;
-  const delegations = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
-  if (Array.isArray(delegations) && delegationAllowsAt(delegations, signer, args.at, CAP_ASSIGN_ROOM_RIGHTS)) {
-    return true;
-  }
+  if (delegationCarriesAt(space, signer, args.at, now)) return true;
   if (listBridgeDeviceIds(args.spaceId).includes(signer)) return true;
   if (!(space.members ?? []).some(m => memberHasDevice(m, signer))) return false;
   if (args.kind === 'settings') return false;
@@ -472,7 +518,8 @@ function downloadRecordIsWellFormed(rec: SpaceIndexDownloadRecord): boolean {
  *    ({@link downloadRecordIsWellFormed}) — das gilt auch für den Gründer —, und
  *    der Schalter für die öffentliche Seite (`publicListed`) kommt allein vom
  *    Gründer, auch nicht vom Bevollmächtigten.
- *  - Gründer, Bevollmächtigter (Vollmacht punkt-in-der-Zeit) und Brücken-Gerät → ja.
+ *  - Gründer, Bevollmächtigter (Vollmacht zum Zeit-Anker UND jetzt) und
+ *    Brücken-Gerät → ja.
  *  - Sonst nur ein MITGLIED des Hauses, und dann:
  *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
  *    · Lösch-Antrag (`fileDeleteRequest`) → sein EIGENER, noch offener Antrag ja
@@ -491,8 +538,10 @@ function downloadRecordIsWellFormed(rec: SpaceIndexDownloadRecord): boolean {
  * Aufrufer legt den Datensatz dann zurück und fragt später erneut, statt ihn zu
  * verlieren; angenommen wird er erst, wenn der Bereich feststeht.
  *
- * `at` ist der Zeit-Anker des Datensatzes (`updatedAt`) — die Vollmacht wird
- * punkt-in-der-Zeit geprüft (wie bei 898/944b).
+ * `at` ist der Zeit-Anker des Datensatzes (`updatedAt`). Die Vollmacht wird zu
+ * beiden Zeitpunkten geprüft ({@link delegationCarriesAt}) — punkt-in-der-Zeit
+ * UND jetzt; ohne den zweiten schriebe ein Ex-Bevollmächtigter weiter, indem er
+ * `updatedAt` in sein altes Fenster zurückdatiert.
  */
 export function mayDeviceWriteIndexRecord(args: {
   spaceId: string;
@@ -500,11 +549,14 @@ export function mayDeviceWriteIndexRecord(args: {
   record: SpaceIndexRecord;
   signerDeviceId: string;
   at: number;
+  /** „Jetzt" für die Vollmacht-Gegenprobe; Default `Date.now()`. */
+  now?: number;
 }): IndexWriteVerdict {
   const signer = (args.signerDeviceId ?? '').trim();
   if (!signer) return 'deny';
   const space = loadSpaces().find((s) => s.id === args.spaceId);
   if (!space) return 'deny';   // Haus unbekannt → nichts anwenden (fail-closed)
+  const now = typeof args.now === 'number' ? args.now : Date.now();
   if (args.kind === 'download') {
     // Aufbau VOR der Person: ein Datensatz, der die Achsen vermischt, kommt
     // auch vom Gründer nicht durch.
@@ -520,10 +572,7 @@ export function mayDeviceWriteIndexRecord(args: {
     }
   }
   if (space.founderId && signer === space.founderId) return 'allow';
-  const delegations = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
-  if (Array.isArray(delegations) && delegationAllowsAt(delegations, signer, args.at, CAP_ASSIGN_ROOM_RIGHTS)) {
-    return 'allow';
-  }
+  if (delegationCarriesAt(space, signer, args.at, now)) return 'allow';
   if (listBridgeDeviceIds(args.spaceId).includes(signer)) return 'allow';
   if (!(space.members ?? []).some(m => memberHasDevice(m, signer))) return 'deny';
   if (args.kind === 'settings') return 'deny';
