@@ -40,8 +40,8 @@
 # Phase 0 vier Stellen gegeneinander — signaling-server/Dockerfile (was wir
 # ausliefern), toolchain.lock, .nvmrc und den laufenden `node -v`. Bis dahin lief
 # der Bau-Server auf 24.18.0, ausgeliefert wurde 22, und der Arbeitsplatz stand
-# auf 22.22.1 — DREI Fassungen an drei Stellen. Genau daran ist Fehler #105
-# entstanden: eine Zusicherung, auf dem Arbeitsplatz gruen gesehen, war dort rot.
+# auf 22.22.1 — DREI Fassungen an drei Stellen. So ist Fehler #105 entstanden:
+# eine Zusicherung, auf dem Arbeitsplatz gruen gesehen, war dort rot.
 # GEMESSEN NACH DER UMSTELLUNG (02.09.2026): Bau-Server v22.23.2, Arbeitsplatz
 # v22.22.1, ausgeliefert v22.23.2 — auf die Produktions-Hauptfassung 22
 # festgenagelt, die Nebenfassung kann trotzdem abweichen und tut es auch.
@@ -50,6 +50,17 @@
 # haelt eine nachgeschobene 22.23.3 den Deploy fuer alle an) — und der ARBEITS-
 # ORDNER ist ohnehin eine andere Maschine mit anderem Zwischenspeicher, anderer
 # Last und anderem /tmp. Der Satz oben gilt unveraendert weiter.
+#
+# UND ER GILT SCHAERFER, ALS DIE HAUPTNUMMER VERMUTEN LAESST — der Bruch aus #105
+# haengt naemlich gar nicht an ihr. Auf DERSELBEN Maschine gemessen (1577, je 5
+# Laeufe) bricht Node 22.22.1 mit gebuendeltem undici 6.23.0 5/5, waehrend 22.23.2
+# (undici 6.28.0) und 24.20.0 je 5/5 halten: der Riss laeuft INNERHALB von 22,
+# zwischen zwei Nebenfassungen. Waere der Bau-Server damals schon auf 22 gewesen,
+# waere #105 genauso passiert. Der Arbeitsplatz, auf dem diese Zeile entstand,
+# steht auf 22.22.1 (nachgemessen) — also auf der Seite, die bricht; die Wache
+# laesst ihn durch, weil sie nur die Hauptnummer vergleicht. "Gleiche Hauptnummer"
+# ist damit kein Ersatz fuer "gruen gesehen, wo das Gate laeuft", nicht einmal ein
+# Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Modul.md`.
 #
 # ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
 # GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und
