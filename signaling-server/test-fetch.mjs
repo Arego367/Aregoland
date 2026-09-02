@@ -39,6 +39,24 @@
 // fuer die Reparatur reicht, dass es eine gibt: hier wird nichts an einer Zahl
 // entlanggebaut.
 //
+// UND AUF WELCHER MASCHINE — die Zahlen oben gelten nicht ueberall. Alle sind auf
+// einer Arbeitsplatz-Maschine mit Node 22.22.1 gemessen. Auf dem Bau-Server
+// (Node 24.18.0, undici 7) tritt der Schaden GAR NICHT ein: 0 von 27 Laeufen,
+// ueber Blockade 7,4 / 12 / 20 / 40 s und Vorlauf 1 / 2 / 4 / 8 / 20 Anfragen
+// hinweg, gegen den echten `server.js` wie gegen einen Stellvertreter (1571).
+// undici 7 reicht eine vom Server gekappte Verbindung nicht mehr aus dem Pool
+// heraus. Gegenprobe auf DERSELBEN Maschine, die „liegt an der Maschine"
+// ausschliesst: laedt man auf Node 22 zusaetzlich `undici@7.28.0` — das belegt
+// denselben globalen Verteiler, den das eingebaute `fetch` benutzt —, faellt es
+// dort ebenfalls auf 0 von 6.
+//
+// DAS NIMMT DEM HELFER NICHTS, und wer ihn deswegen ausbauen will, hat die halbe
+// Lage gesehen. Das Gate laeuft nicht nur auf dem Bau-Server: gefunden wurde
+// dieser Fehler bei einem Gate-Lauf auf einer Arbeitsplatz-Maschine, und dort ist
+// er echt (12 von 12). Ein Schutz, der davon lebt, dass jeder die richtige
+// Node-Fassung faehrt, ist keiner (S12). Wer ihn wegnehmen will, muss zuerst
+// zeigen, dass NIEMAND das Gate mehr auf Node 22 faehrt.
+//
 // UND SO NAH LIEGT DER ALLTAG DARAN. Gemessen wurde je Anfrage, wie lang der
 // Event-Loop unmittelbar VOR ihr stillstand — nicht die laengste Strecke des
 // ganzen Laufs, denn gefaehrlich ist allein die Pause direkt vor einer Anfrage:
