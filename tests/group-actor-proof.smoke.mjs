@@ -380,12 +380,29 @@ ok(
   "auch über den INDEX wird Mallory nicht Gründerin — der Angriff aus 1477x ist zu",
 );
 
-// GEMESSEN, welche der beiden Stellen dieser Abschnitt wirklich hält (1500a):
-// Anker weg → 1 Prüfung hier rot. 693 zurück in den Beweis-Modus → hier ALLES
-// grün, weil ohne die Bindung nichts zu vereinigen ist. Die zweite Stelle hängt
-// darum an `tests/contact-roster-attestation.smoke.mjs` (erschlichener
-// Konto-Schlüssel aus dem Erst-Koppeln) — nicht hier. Wer diesen Abschnitt für
-// die Absicherung von BEIDEM hält, irrt.
+// GEMESSEN, welche der beiden Stellen dieser Abschnitt wirklich hält — als
+// VOLLES Kreuzprodukt, weil zwei Einzelmessungen die Frage nicht beantworten.
+// 1500a hatte die obere Hälfte, der Tester die untere (1477bh); beide Zeilen
+// unten sind unabhängig nachgemessen, jeder Mutant vorher als im Baum stehend
+// belegt, `ANKER=aus` wörtlich in der Form von vor 1500 (69c329e7):
+//
+//   1500-Anker | 693 im Beweis-Modus | hier   | contact-roster-attestation
+//   -----------+---------------------+--------+---------------------------
+//   an         | raus   (heil)       | 0 rot  | 0 rot
+//   aus        | raus                | 1 rot  | 1 rot
+//   an         | drin                | 0 rot  | 1 rot
+//   aus        | drin                | 3 rot  | 4 rot
+//
+// ZEILE 3 ist der Grund für den Satz: wer diesen Abschnitt für die Absicherung
+// von BEIDEM hält, irrt. Die zweite Stelle — ein erschlichener Konto-Schlüssel
+// aus dem Erst-Koppeln — fällt hier NICHT auf; sie hängt an
+// `tests/contact-roster-attestation.smoke.mjs`, und der Lauf steht im Gate.
+//
+// ZEILE 4 ist der Zusatz, den niemand gemessen hatte: bei der VOLLEN Rücknahme
+// von 1500 wird hier sehr wohl rot, darunter „auch über den INDEX wird Mallory
+// nicht Gründerin — der Angriff aus 1477x ist zu". Der Abschnitt hält also
+// nicht jede Hälfte für sich, aber er hält den ANGRIFF — und der braucht beide.
+// Wer aus Zeile 3 schließt, der Abschnitt sei entbehrlich, irrt genauso.
 
 // Und der Riegel.
 ok(

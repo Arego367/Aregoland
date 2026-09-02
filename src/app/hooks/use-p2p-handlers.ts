@@ -2766,8 +2766,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // hereinkam. Gemessen (1477x): über `isSenderAccountProven` trug sich
         // eine Fremde bei einem Dritten wieder als Gründerin ein — der
         // Phantom-Bootstrap aus 1414ay, den 1414bn geschnitten hatte. Der Weg
-        // dorthin war der Konto-Schlüssel-Hebel 693, der entgegen seiner eigenen
-        // Beschreibung sehr wohl behauptbar ist (Wurzel bei 1500).
+        // dorthin lief damals über den Konto-Schlüssel-Hebel 693.
+        //
+        // WELCHE Hebel gerade offen sind, ist dabei ausdrücklich NICHT der Grund.
+        // 693 ist seit 1500 aus dem engeren Modus heraus — und die Zeile bleibt
+        // trotzdem falsch dort aufgehoben, weil der Grund zwei Zeilen weiter oben
+        // steht und an keinem Datum hängt: ein Index VEREINIGT. Wer hier lockert,
+        // sobald der zuletzt bekannte Hebel geschlossen ist, wartet nur auf den
+        // nächsten. (Bis 1477bh stand hier stattdessen, 693 SEI behauptbar —
+        // richtig zum Zeitpunkt, überholt einen Tag später, und genau die Sorte
+        // Satz, die eine geschlossene Lücke wieder aufmacht.)
         //
         // Die Zugehörigkeit kommt hier ausschließlich aus dem beigelegten Beleg,
         // den der Empfangs-Weg vor dieser Zeile geprüft hat
