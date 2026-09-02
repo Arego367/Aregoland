@@ -34,7 +34,7 @@
 // Dieser Lauf ist der Nagel darunter: er faehrt die drei Wege aus 1501d gegen
 // die Berechtigungs-Zeile und wird rot, wenn einer davon zurueckkommt.
 //
-// WIE VERLAESSLICH — gemessen gegen 65ff3fd2, nicht geschaetzt (66 Pruefungen):
+// WIE VERLAESSLICH — gemessen gegen 58a6c8fd, nicht geschaetzt (69 Pruefungen):
 //   heiler Baum                                     12 von 12 Laeufen gruen
 //   :201 zurueck auf `isSenderAccountBound`          4 von 4 rot  (16 Pruefungen)
 //   Filter JE GERAET auf die ganze Liste gelockert   4 von 4 rot  ( 6 Pruefungen)
@@ -44,8 +44,19 @@
 //   `learnAccountKeyFromRoster` ohne Pruefung        4 von 4 rot  ( 1 Pruefung)
 //   BEIDE Selbst-Zertifizierungen weg (Bypass OFFEN) 4 von 4 rot  ( 4 Pruefungen)
 //   `sender` aus der kanonischen Form heraus         4 von 4 rot  ( 2 Pruefungen)
+//   nur BEGLAUBIGTE Listen speichern (P16 gebrochen) 4 von 4 rot  ( 8 Pruefungen)
+//   alle DREI Bindungen zusammen heraus              4 von 4 rot  ( 8 Pruefungen)
 //   Anker-Nachschlag ALLEIN heraus                   0 von 4 rot  — s.u.
 //   Kanal-Kennung ALLEIN aus der Kette               0 von 4 rot  — s.u.
+// Alle dreizehn nach dem Wachsen des Laufs NEU gefahren, nicht fortgeschrieben —
+// die zwei falschen Zahlen unten sind beide dadurch entstanden, dass eine Zahl
+// stehenblieb, waehrend sich etwas anderes bewegte.
+//   GEGENGERECHNET (1501v): der Tester hat `src/` und diesen Lauf in eine
+//   Wegwerf-Kopie unter /tmp gelegt (node_modules nur verlinkt) und die Mutanten
+//   DORT gefahren — der Aregoland-Baum blieb unberuehrt. Neun von zehn Zahlen
+//   stimmten exakt; die zehnte war „alle drei Bindungen zusammen → 7", und die
+//   war nicht falsch gemessen, sondern ALT: bei 66 Pruefungen sind es 8, weil
+//   Abschnitt 8 eine Zusicherung dazugelegt hat.
 // Jeder Mutant wurde vor dem Lesen seines Ergebnisses im Baum nachgewiesen —
 // ein Mutant, der nicht greift, meldet dasselbe Gruen wie ein heiler Riegel.
 // Wie noetig das ist, hat dieselbe Messung gezeigt: der `learnAccountKeyFromRoster`-
@@ -673,6 +684,28 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
   // Vorbedingung MESSEN statt annehmen: In BEIDEN Nachrichten steht der PC
   // beglaubigt in der Liste, die er ausliefert. Ohne diese zwei Zeilen koennte
   // die Zusicherung darunter am Anker haengen statt an `sender`.
+  // WACHE UEBER DEN AUFBAU SELBST. Die ganze Trennung haengt daran, dass sich
+  // die beiden Nachrichten NUR im Unterschriften-Kopf unterscheiden. Driften
+  // Stempel oder Geraete-Liste auseinander, bliebe der Abschnitt GRUEN und
+  // wuerde nur nicht mehr `sender` isolieren, sondern eine Mischung aus `sender`
+  // und Listen-Unterschied — genau die Sorte Gruen, gegen die 4b gebaut ist.
+  // Darum steht die Bedingung als Zusicherung da und nicht als Kommentar.
+  //
+  // WAS SIE NICHT IST: ein Riegel gegen einen bekannten Fehlgriff. Der Tester
+  // hat in 1501v beschrieben, wie ihm der Aufbau verrutscht ist — Beglaubigung
+  // vor dem Bauen LOESCHEN statt setzen, worauf `ensureAccountKeyCert` neu
+  // signiert und ueber `announceSelfDevice()` den eigenen Listen-Eintrag neu
+  // schreibt. Nachgestellt reproduziert das HIER nicht: mit geloeschter
+  // Beglaubigung bleiben Stempel UND Liste identisch (gemessen gegen 58a6c8fd,
+  // die Falle stand dabei im Baum). Seine Messung galt seinem eigenen Aufbau.
+  // Die Wache hat also heute keinen bekannten Ausloeser — sie ist trotzdem
+  // scharf, und das ist gemessen statt behauptet: abweichender Stempel → 1 rot,
+  // vertauschtes `isMain` in der Liste → 1 rot. Keine der beiden Haelften ist Deko.
+  ok(eigene.updatedAt === weitergereicht.updatedAt,
+     "Aufbau-Wache: beide Nachrichten tragen denselben Stempel");
+  ok(JSON.stringify(eigene.devices) === JSON.stringify(weitergereicht.devices),
+     "Aufbau-Wache: beide Nachrichten tragen dieselbe Geraete-Liste — der Unterschied liegt NUR in der Unterschrift");
+
   for (const [was, m] of [["eigenen", eigene], ["weitergereichten", weitergereicht]]) {
     const eintrag = (m.devices ?? []).find((d) => d.deviceId === gPc.deviceId);
     ok(!!eintrag && await verifyAccountKeyCertificate({
@@ -692,8 +725,17 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
   await asChild(gHandy.deviceId, [mallory.deviceId]);
   ok(await handleIncomingDeviceRoster(gPc.deviceId, weitergereicht), "Zweitgeraet reicht die Erstgeraet-Liste weiter (P16)");
   const durch = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gPc.deviceId] ?? {};
+  // Praezisierung des Testers (1501v): Anker und Kanal-Kennung greifen hier sehr
+  // wohl — sie sind nur ERFUELLT. `sender` ist der einzige, der das ERGEBNIS
+  // aendert. Der Unterschied ist nicht Wortklauberei: „die anderen zwei versagen
+  // hier" wuerde zu einem Riegel gegen Geschwister einladen, und der waere ein
+  // zweites Loch.
   ok((durch.attested ?? []).length === 0,
-     "GESCHWISTER weitergereicht → NICHTS beglaubigt (haelt `sender` ALLEIN, der Anker greift hier nicht)");
+     "GESCHWISTER weitergereicht → NICHTS beglaubigt (nur `sender` aendert hier das Ergebnis)");
+  // Und der Eintrag entsteht so oder so — `sender` entscheidet nicht ueber das
+  // SPEICHERN, nur darueber, ob die Liste als BEWEIS zaehlt.
+  ok((durch.devices ?? []).length === 2,
+     "GESCHWISTER weitergereicht: die Liste wird trotzdem abgelegt (P16 — nichts faellt still durch)");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

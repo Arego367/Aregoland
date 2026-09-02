@@ -141,13 +141,29 @@ function attestableDevices(devices: AccountDevice[]): AccountDevice[] {
  * verhindert, ist harmlos, Handy und PC sind ohnehin dieselbe Person. Gegen den
  * FREMDEN greifen 1 und 2. Falsch war nur der Schluss, man dürfe ihn deshalb
  * ausbauen: fällt der Anker, hält `sender` allein (gemessen — Anker ganz heraus,
- * beide Läufe grün; Anker UND `sender` heraus, 7 rote Prüfungen).
+ * beide Läufe grün; alle drei zusammen heraus, 8 rote Prüfungen).
  *
  * Die einzige Lage, in der man 3 überhaupt arbeiten SIEHT, ist das
  * Geschwister-Weiterreichen: das ZWEITgerät liefert die Liste des ERSTgeräts aus,
  * der Anker ist dabei erfüllt, und es fällt allein an Glied 3. Genau das hält
  * `tests/guardian-bypass-roster.smoke.mjs` (Abschnitt 8) fest — als
  * RIEGEL-ISOLIERUNG, nicht als Angriff.
+ *
+ * ⚠️ UND DORT VERSAGEN 1 UND 2 NICHT, sie sind ERFÜLLT (Präzisierung des Testers,
+ * 1501v). `sender` ist dort nicht der einzige Riegel, der greift, sondern der
+ * einzige, der das ERGEBNIS ändert — die anderen beiden haben nichts zu
+ * beanstanden. Der Unterschied ist keine Wortklauberei: „die anderen zwei
+ * versagen hier" lädt dazu ein, einen Riegel gegen Geschwister-Geräte zu bauen,
+ * und der wäre ein zweites Loch (ein Konto erreicht seine eigenen Geräte nicht
+ * mehr).
+ *
+ * WAS DABEI AUF DEM SPIEL STEHT, ist ohnehin nur der BEWEIS, nicht die Liste:
+ * der Eintrag wird so oder so abgelegt (gemessen: 2 Geräte abgelegt, 0
+ * beglaubigt), `sender` entscheidet allein, ob er als Beweis zählt. Und was der
+ * Beweis behaupten würde, wäre wahr — beide Einträge tragen dieselbe
+ * Konto-Beglaubigung. Wer dagegen NICHT selbst beglaubigt in der ausgelieferten
+ * Liste steht, gewinnt auch ohne `sender` nichts: Fremder liefert dieselbe Liste
+ * aus → 2 abgelegt, 0 beglaubigt, kein Bypass. Dort greift der Anker.
  *
  * Die alte Zahl „Anker weg → 3 rote Prüfungen" reproduziert nicht mehr; das
  * `return []` ersatzlos zu streichen läuft in einen Null-Zugriff und bricht den
