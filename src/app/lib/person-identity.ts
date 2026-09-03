@@ -157,8 +157,10 @@ function readContactAccountKeys(): Array<{ deviceId: string; accountKeyJwk: unkn
  *    Antwort-Körper von `POST /call/guardian-targets`. Für eine Beziehung, die
  *    es nicht gibt, antwortet der Server 403 und es wird nichts eingetragen.
  *  - **1477** in {@link group-actor-proof}: geschrieben allein in der Zeile
- *    hinter `verifyGroupActorProof`, wo der Beleg und die Kennung der LEITUNG
- *    beide vorliegen.
+ *    hinter `verifyGroupActorProof`. Beide Kennungen des Paares sind dort
+ *    GERECHNET, keine genannt — bis 1606f kam der Handelnde als Argument
+ *    „von der Leitung", und wer ihn stattdessen aus einem Umschlag nahm,
+ *    schrieb ihn unverändert hinein.
  *  - **die beglaubigte Geräte-Liste** in {@link contact-device-rosters}: die
  *    Beglaubigung wird beim Ablegen selbst nachgerechnet, statt als fertige
  *    Kennungs-Liste entgegengenommen zu werden.
@@ -434,7 +436,8 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
   // dasselbe Konto ausgewiesen hat — der Weg für Menschen, die man nur aus einer
   // Gruppe kennt und deren Geräte-Liste einen darum nie erreicht. Wie der
   // Konto-Schlüssel-Hebel ohne Hebel-2-Veto: die Unterschrift ist der stärkere
-  // Beweis. Was hier eingetragen ist, hat die dreigliedrige Kette bestanden.
+  // Beweis. Was hier eingetragen ist, hat die viergliedrige Kette bestanden —
+  // beide Geräte stehen selbst für dasselbe Konto ein, in beide Richtungen.
   for (const [a, b] of provenKinshipPairs()) union(a, b);
 
   // Gruppen materialisieren: Wurzel → alle Mitglieder.

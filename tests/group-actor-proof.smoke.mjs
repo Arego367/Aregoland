@@ -185,7 +185,7 @@ ok(!!proof, "Annas Tablet baut den Beleg (Anker: ihr Handy-Eintrag im Spiegel)")
 ok(proof?.memberId === annaHandy.deviceId, "der Beleg zeigt auf GENAU den Eintrag, der bei Ben steht");
 
 useWorld("ben");
-await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP, [GROUP_ACTOR_FIELD]: proof }), annaTablet.deviceId);
+await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP, [GROUP_ACTOR_FIELD]: proof }));
 ok(isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Zwischenstand: die Zugehörigkeit ist eingetragen");
 ok(
   isSenderAccountProven(annaHandy.deviceId, annaTablet.deviceId) === true,
@@ -294,7 +294,7 @@ ok(
 useWorld("annaTablet");
 const announcePacket = await groupPacketJson({ _t: "group_announce", groupId: GROUP }, GROUP);
 useWorld("caro");
-await absorbGroupActorProof(announcePacket, annaTablet.deviceId);
+await absorbGroupActorProof(announcePacket);
 ok(
   senderIsOwner(annaTablet.deviceId, isSenderAccountProven) === true,
   "Annas Zweitgerät MIT Beleg trägt sie ein — dafür ist die Lockerung da",
@@ -424,7 +424,7 @@ ok(
 useWorld("annaTablet");
 const announcePacket693 = await groupPacketJson({ _t: "group_announce", groupId: GROUP }, GROUP);
 useWorld("dora");
-await absorbGroupActorProof(announcePacket693, annaTablet.deviceId);
+await absorbGroupActorProof(announcePacket693);
 ok(
   bootstrapOwner(annaTablet.deviceId, isSenderProvenByActorProof) === true,
   "Annas Zweitgerät MIT Beleg trägt sie ein — die Lockerung aus 1477 überlebt den Riegel",
@@ -514,7 +514,7 @@ await absorbGroupActorProof(await (async () => {
   const json = await groupPacketJson({ _t: "poll_post", poll: { groupId: GROUP } }, GROUP);
   useWorld("ben");
   return json;
-})(), annaTablet.deviceId);
+})());
 for (const [name, check] of contentChecks) {
   ok(check(GROUP, annaTablet.deviceId) === true, `${name} mit Beleg: angenommen`);
 }
@@ -560,25 +560,66 @@ useWorld("ben");
 clearProvenKinship();
 
 // (a) Mallory nimmt Annas ECHTEN Beleg und hängt ihn an ihr eigenes Paket.
-await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: proof }), mallory.deviceId);
+//
+//     ⚠️ DER GRUND HAT GEWECHSELT (1606f), das Ergebnis für Mallory nicht. Bis
+//     dahin prallte das ab, weil der Handelnde als Argument „von der Leitung"
+//     kam — und genau darin lag die Schwäche: ein Aufrufer, der die Kennung
+//     stattdessen aus dem Umschlag nahm, schrieb sie unverändert hinein
+//     (gemessen 1606d). Jetzt steht der Handelnde IM Beleg und wird aus seinem
+//     Geräte-Schlüssel abgeleitet; ein Argument, mit dem man sich vertun
+//     könnte, gibt es nicht.
+//
+//     Der weitergereichte Beleg trägt darum weiterhin — er sagt „Annas Handy
+//     und Annas Tablet sind dasselbe Konto", und das bleibt WAHR, wer immer ihn
+//     bringt. Was er nicht sagt und nie gesagt hat: irgendetwas über Mallory.
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: proof }));
 ok(
   !isProvenKinship(annaHandy.deviceId, mallory.deviceId) && !isSenderAccountBound(annaHandy.deviceId, mallory.deviceId),
-  "weitergereichter Beleg in fremder Hand: prallt ab (der Handelnde kommt von der Leitung, nicht aus dem Paket)",
-);
-
-// (a2) Derselbe Beleg, aber mit einem SELBST BEHAUPTETEN Handelnden im Paket.
-//      Das ist der Schaden, den „der Handelnde kommt von der Leitung" verhindert:
-//      wer den Beleg der Gründerin abfängt und sich selbst hineinschreibt, wäre
-//      sonst die Gründerin (**S17** — genau der Fehler aus 1414ay).
-clearProvenKinship();
-await absorbGroupActorProof(
-  JSON.stringify({ [GROUP_ACTOR_FIELD]: { ...proof, actor: annaTablet.deviceId } }),
-  mallory.deviceId,
+  "weitergereichter Beleg in fremder Hand: Mallory gewinnt daraus nichts (der Handelnde steht im Beleg, nicht im Aufruf)",
 );
 ok(
-  !isSenderAccountBound(annaHandy.deviceId, mallory.deviceId),
-  "Beleg mit selbst behauptetem Handelnden: prallt ab (Mallory wird nicht zur Gründerin)",
+  isProvenKinship(annaHandy.deviceId, annaTablet.deviceId),
+  "…und die WAHRE Aussage darin trägt trotzdem — ein Beleg über zwei Geräte EINES Kontos hängt nicht am Boten",
 );
+
+// (a2) Derselbe Beleg, mit einem selbst eingesetzten Handelnden. Das ist der
+//      Angriff aus 1606d in seiner neuen Gestalt: Annas öffentlichen
+//      Geräte-Schlüssel kann Mallory aus jedem Gruppen-Paket abschreiben — die
+//      Beglaubigung, die ANNAS Gerät über den Konto-Schlüssel leistet, nicht.
+//      Sie setzt darum ihre eigene ein und fällt an Glied 3.
+clearProvenKinship();
+await absorbGroupActorProof(JSON.stringify({
+  [GROUP_ACTOR_FIELD]: { ...proof, actorIdentityPublicKeyJwk: mallory.publicKeyJwk, actorAccountKeyCert: malloryCert },
+}));
+ok(
+  !isProvenKinship(annaHandy.deviceId, mallory.deviceId) && !isSenderAccountBound(annaHandy.deviceId, mallory.deviceId),
+  "Beleg mit selbst eingesetztem Handelnden: prallt ab (Mallory wird nicht zu Annas Konto)",
+);
+// Und die Gegenprobe darauf, damit die Zeile nicht bloß „Mallory darf nichts"
+// misst: nur den SCHLÜSSEL austauschen, die Beglaubigung von Annas Tablet
+// stehen lassen — fällt ebenfalls, und zwar an derselben Zeile.
+clearProvenKinship();
+await absorbGroupActorProof(JSON.stringify({
+  [GROUP_ACTOR_FIELD]: { ...proof, actorIdentityPublicKeyJwk: mallory.publicKeyJwk },
+}));
+ok(
+  !isProvenKinship(annaHandy.deviceId, mallory.deviceId),
+  "nur der Schlüssel des Handelnden getauscht: prallt ebenfalls ab",
+);
+// Und die dritte Verdrehung: die alte Beleg-Form ganz ohne die zwei
+// Actor-Felder. Sie ist damit eine Behauptung und trägt nichts (S15 — sie
+// fällt nicht durch, sie belegt nur nichts).
+clearProvenKinship();
+{
+  const alteForm = { ...proof };
+  delete alteForm.actorIdentityPublicKeyJwk;
+  delete alteForm.actorAccountKeyCert;
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: alteForm }));
+  ok(
+    !isProvenKinship(annaHandy.deviceId, annaTablet.deviceId),
+    "Beleg der alten Form (ohne Actor-Beglaubigung): belegt nichts mehr",
+  );
+}
 
 // (b) Mallory beglaubigt Annas Konto-Schlüssel mit ihrem EIGENEN Geräte-Schlüssel.
 useWorld("mallory");
@@ -587,7 +628,7 @@ const forgedForAnna = {
 };
 useWorld("ben");
 ok(
-  !(await verifyGroupActorProof(forgedForAnna, annaTablet.deviceId)),
+  !(await verifyGroupActorProof(forgedForAnna)),
   "fremde Beglaubigung über Annas Konto-Schlüssel: prallt ab",
 );
 
@@ -601,7 +642,7 @@ const malloryProof = await buildGroupActorProof(GROUP);
 ok(malloryProof?.memberId === malloryHandy.deviceId, "Aufbau: Mallory baut einen in sich gültigen Beleg auf ihr eigenes Handy");
 useWorld("ben");
 clearProvenKinship();
-await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: malloryProof }), mallory.deviceId);
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: malloryProof }));
 ok(
   !isProvenKinship(malloryHandy.deviceId, mallory.deviceId),
   "gültiger Beleg über einen Eintrag, den meine Gruppe nicht kennt: bleibt draußen",
@@ -615,24 +656,24 @@ ok(malloryOnAnna?.memberId !== annaHandy.deviceId, "Mallory kann für Annas Eint
 useWorld("ben");
 clearProvenKinship();
 const otherGroup = { ...proof, groupId: "group-anders" };
-await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: otherGroup }), annaTablet.deviceId);
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: otherGroup }));
 ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Beleg auf eine andere Gruppe umgebogen: prallt ab");
 
 // (e) Ein Beleg auf einen Eintrag, der in meiner Gruppe gar nicht steht.
 clearProvenKinship();
 const notAMember = { ...proof, memberId: mallory.deviceId };
-await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: notAMember }), annaTablet.deviceId);
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: notAMember }));
 ok(!isProvenKinship(mallory.deviceId, annaTablet.deviceId), "Beleg auf einen Nicht-Mitglieds-Eintrag: prallt ab");
 
 // (f) Verbogene Unterschrift.
 clearProvenKinship();
 const brokenSig = { ...proof, sig: proof.sig.slice(0, -4) + "AAAA" };
-await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: brokenSig }), annaTablet.deviceId);
+await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: brokenSig }));
 ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "verbogene Konto-Unterschrift: prallt ab");
 
 // (g) Ein Paket ganz ohne Beleg ändert nichts (Bestands-Fassungen, S15).
 clearProvenKinship();
-await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP }), annaTablet.deviceId);
+await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP }));
 ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Paket ohne Beleg: keine Wirkung, kein Fehler");
 
 // ── 5. Quelltext-Riegel ─────────────────────────────────────────────────────
@@ -683,7 +724,7 @@ ok(
   "isSenderProvenByActorProof baut keinen Personen-Index — die drei Beine kommen nicht vom Draht",
 );
 ok(
-  manager.includes("await absorbGroupActorProof(text, this.peerForRoom(c.roomId));"),
+  manager.includes("await absorbGroupActorProof(text);"),
   "der Beleg wird im Empfangs-Weg AUFGENOMMEN (eine Stelle für alle Gruppen-Wege)",
 );
 // Und zwar NACH dem Entschlüsseln und VOR der ersten Zustellung — sonst urteilte
@@ -780,7 +821,7 @@ ok(renameAllowed(annaTablet.deviceId) === false, "ohne Beleg (App-Fassung vor 14
 useWorld("annaTablet");
 const renamePacket = await groupPacketJson({ _t: "group_event", action: "renamed", groupId: GROUP }, GROUP);
 useWorld("ben");
-await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
+await absorbGroupActorProof(renamePacket);
 ok(renameAllowed(annaTablet.deviceId) === true, "mit Beleg: die Umbenennung kommt an — der Schnitt kostet sie NICHT");
 ok(renameAllowed(ben.deviceId) === false, "Gegenprobe: ein einfaches Mitglied benennt weiterhin nicht um");
 
@@ -793,24 +834,26 @@ ok(
 
 // Der Weiterreich-Versuch: ein Mitglied hängt Annas ECHTEN Beleg an sein eigenes
 // Paket. Abschnitt 4 misst das an `verifyGroupActorProof` — hier steht, dass es
-// auch am Umbenennungs-Weg abprallt, und zwar an der Aufnahme: die kanonische
-// Form wird mit der Kennung der LEITUNG gebildet, nicht mit einer aus dem Paket.
+// auch am Umbenennungs-Weg nichts einbringt. Der Grund ist seit 1606f ein
+// anderer: der Beleg nennt Annas Tablet als Handelnden und leitet es aus dessen
+// Schlüssel ab; wer ihn bringt, steht nirgends darin.
 clearProvenKinship();
-await absorbGroupActorProof(renamePacket, mallory.deviceId);
+await absorbGroupActorProof(renamePacket);
 ok(
   isProvenKinship(annaHandy.deviceId, mallory.deviceId) === false,
-  "weitergereichter Beleg: die Zugehörigkeit wird gar nicht erst eingetragen (S17)",
+  "weitergereichter Beleg: die Weiterreichende bekommt daraus keine Zugehörigkeit (S17)",
 );
 ok(
   renameAllowed(mallory.deviceId) === false,
   "…und damit benennt die Weiterreichende auch nicht um",
 );
 // Gegenprobe, damit die beiden Zeilen nicht bloß „Fremde darf nichts" messen:
-// derselbe Beleg an der RICHTIGEN Leitung trägt weiterhin.
-await absorbGroupActorProof(renamePacket, annaTablet.deviceId);
+// die WAHRE Aussage im selben Paket trägt — aus demselben Aufruf, der für
+// Mallory nichts brachte. Das ist der Unterschied zwischen „der Bote
+// entscheidet" und „der Beleg entscheidet".
 ok(
   renameAllowed(annaTablet.deviceId) === true,
-  "Gegenprobe: derselbe Beleg an Annas eigener Leitung trägt — es ist die Leitung, nicht der Beleg",
+  "Gegenprobe: derselbe Beleg trägt für Annas Tablet — es ist der Beleg, nicht der Bote",
 );
 
 // ── 8. Beglaubigung veraltet: der Beleg fällt aus (1477al) ──────────────────

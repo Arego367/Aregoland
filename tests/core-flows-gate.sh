@@ -4544,37 +4544,46 @@ SMOKE_TESTS=(
   #        Er haelt zugleich die GEGENRICHTUNG (**P16**): durch alle drei Tueren
   #        muss der ehrliche Verwalter am Zweitgeraet weiter schreiben, und in
   #        jeder Verfassung wird das daneben abgelesen.
-  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen bb6f26a6: 8/8
-  #        gruen am heilen Baum; ausgefallener Umlauf gilt als Antwort 4/4 rot (3
-  #        Pruefungen), Antwort-Status nicht gelesen 4/4 rot (3), `token &&` vor
-  #        dem Nachfassen 4/4 rot (2), Merker vor dem `await` 4/4 rot (3),
-  #        Rueckfall feuert auch bei 403 4/4 rot (5), Beleg-Pruefung heraus 4/4
-  #        rot (5), Handelnder aus der kanonischen Form 4/4 rot (2),
-  #        `saveContactRoster` glaubt der Liste 4/4 rot (3), ein Setzer unter
-  #        ANDEREM Namen zurueck 4/4 rot (3), Kontowechsel raeumt den Merker
-  #        nicht 4/4 rot (1), Zurueckspielen der Listen wieder erlaubt 4/4 rot (2).
-  #        DIE VIER IN DER MITTE SIND DIE GEGENRICHTUNG, und zwei davon sind
-  #        echte, LIVE ausgelieferte Fehler gewesen (1606e, gefunden beim
-  #        Gegenmessen): ohne Sitzungs-Token wurde gar nicht mehr unterschrieben
-  #        — die Verwalter-Aufloesung fiel still aus (0 Anruf-Ziele, 0
-  #        Verbund-Gruppen) —, und der Sitzungs-Merker stand vor dem `await`, so
-  #        dass EIN Netzfehler den Verbund fuer die ganze Sitzung kostete. Beide
-  #        waren gruen an einem Lauf, der nur die Angriffs-Seite fuhr: wer misst,
-  #        dass der Fremde draussen bleibt, hat nicht gemessen, ob der ehrliche
-  #        Weg noch hereinkommt (**P16**).
-  #        DER FUENFTE IST DER TRAGENDE, wegen der Aufteilung seiner drei roten
-  #        Pruefungen: eine kommt aus dem Inventar, ZWEI aus dem namensfreien
-  #        Abschnitt 5. Wer den neuen Setzer in die Liste eintraegt statt ihn
-  #        wegzulassen, ist immer noch rot — das ist der Unterschied zwischen
-  #        einem Riegel, den man besaenftigt, und einem, der misst.
-  #        Und einer bleibt ABSICHTLICH gruen: eine reine Umbenennung
-  #        modul-privater Namen, 0/4 rot. Ohne ihn wuesste niemand, ob der Lauf
-  #        auf die Zusicherung zeigt oder nur auf Namen (**A20**).
+  #        DAS LOCH RUTSCHTE DABEI EINE EBENE TIEFER, und das gehoert hierher,
+  #        weil es die Bauform erklaert (1606d, wieder der Tester): die drei
+  #        Setzer waren weg, aber die verbliebene Tuer nahm die Kennung des
+  #        HANDELNDEN als Argument — „von der Leitung", so stand es im Kommentar.
+  #        Ein neues Modul, das sie aus dem UMSCHLAG nahm, schrieb sie
+  #        unveraendert hinein; dieser Lauf blieb gruen, weil er die Tueren
+  #        zaehlt und sie richtig aufruft. Seit 1606f nimmt
+  #        `absorbGroupActorProof` nur noch das PAKET: der Handelnde steht darin,
+  #        bringt seine eigene Beglaubigung mit und wird aus seinem
+  #        Geraete-Schluessel abgeleitet. Damit gilt scharf: jede Kennung ist
+  #        eine FRAGE oder wird NACHGERECHNET, hingeschrieben wird keine.
+  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen 61f5ff0e: 8/8
+  #        gruen am heilen Baum; ausgefallener Umlauf gilt als Antwort 4/4 rot
+  #        (4 Pruefungen), Antwort-Status nicht gelesen 4/4 rot (3), `token &&`
+  #        vor dem Nachfassen 4/4 rot (2), Merker vor dem `await` 4/4 rot (4),
+  #        Kontowechsel raeumt den Merker nicht 4/4 rot (1), Rueckfall feuert
+  #        auch bei 403 4/4 rot (6), Beleg-Pruefung heraus 4/4 rot (6), Glied 3
+  #        heraus 4/4 rot (5), Glied 4 heraus 4/4 rot (1), kanonische Form ohne
+  #        den Handelnden 4/4 rot (2), der Handelnde wieder als Argument 4/4 rot
+  #        (1), `saveContactRoster` glaubt der Liste 4/4 rot (3), ein Setzer
+  #        unter ANDEREM Namen zurueck 4/4 rot (3), Zurueckspielen der Listen
+  #        wieder erlaubt 4/4 rot (2). Einer bleibt ABSICHTLICH gruen: eine reine
+  #        Umbenennung modul-privater Namen, 0/4.
+  #        DREI DAVON WAREN BEIM ERSTEN ANLAUF GRUEN, obwohl der Fall schon
+  #        dastand — er erreichte die gemeinte Zeile nicht (Gruppen-Schranke
+  #        davor, Paket schon an der Form gescheitert, Schaden gar nicht
+  #        hergestellt). Wer eine Zeile fuer ueberfluessig haelt, weil sein
+  #        Mutant gruen bleibt, hat vielleicht bloss den Fall nicht, der ihren
+  #        Schaden erzeugt.
+  #        DIE GEGENRICHTUNG IST TEUER BEZAHLT: zwei der Mutanten sind echte,
+  #        LIVE ausgelieferte Fehler gewesen (1606e) — ohne Sitzungs-Token wurde
+  #        gar nicht mehr unterschrieben, und der Sitzungs-Merker verbuchte einen
+  #        Versuch statt einer Antwort, sodass EIN Netzfehler den Verbund fuer
+  #        die ganze Sitzung kostete. Beide waren gruen an einem Lauf, der nur
+  #        die Angriffs-Seite fuhr (**P16**).
   #        RESTFLAECHE, benannt und NICHT gedeckt: der Tauri-Speicher-Spiegel
   #        (`storage-mirror-boot.ts`) schreibt beim Wiederherstellen alle
   #        localStorage-Schluessel zurueck, auch die Geraete-Listen. Er spielt
   #        den EIGENEN frueheren Stand dieses Geraets zurueck, nicht ein fremdes
-  #        Paket — gelesen, nicht gefahren (**A17**), eigenes Deckblatt.
+  #        Paket — gelesen, nicht gefahren (**A17**), eigenes Deckblatt 1614.
   tests/proven-index-writes.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer

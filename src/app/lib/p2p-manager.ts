@@ -4322,7 +4322,7 @@ export class P2PManager {
         // nebenher, käme das Ergebnis mal vor und mal nach dem Urteil an — der
         // Fehler wäre dann von der Laufzeit abhängig und nicht mehr reproduzierbar.
         // Ohne Beleg im Paket kostet der Aufruf eine Zeichenketten-Suche.
-        await absorbGroupActorProof(text, this.peerForRoom(c.roomId));
+        await absorbGroupActorProof(text);
 
         if (msg.t === 'id') {
           await this.processIdFrame(c, text);

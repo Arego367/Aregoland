@@ -21,21 +21,34 @@
 // bei alledem vollstaendig gruen, und das war richtig: an SEINER Wand passierte
 // nichts.
 //
+// UND DANN RUTSCHTE DAS LOCH EINE EBENE TIEFER (1606d, wieder der Tester). Die
+// drei Setzer waren weg, aber die verbliebene Tuer nahm die Kennung des
+// HANDELNDEN als Argument entgegen — „von der Leitung", so stand es im
+// Kommentar. Ein neues Modul, das sie stattdessen aus dem UMSCHLAG nahm, schrieb
+// sie unveraendert hinein, und der Fremde stand wieder in allen fuenf Mengen.
+// Dieser Lauf blieb dabei gruen: er zaehlt die Tueren und ruft sie richtig auf —
+// wer eine ERLAUBTE Tuer falsch beliefert, steht in keiner Liste.
+//
 // DIE REGEL, DIE JETZT GILT — und sie ist die Zusicherung dieses Laufs:
 //
 //   **Ein Eingang in den Beweis-Index nimmt vom Aufrufer nie entgegen, WER zu
 //   wem gehoert.** Er nimmt einen BELEG und rechnet ihn selbst nach, oder er
-//   fragt den eigenen Server und schreibt dessen ANTWORT. Wer nur eine Kennung
-//   nennt, stellt damit eine Frage — keine Behauptung.
+//   fragt den eigenen Server und schreibt dessen ANTWORT. Jede Kennung, die
+//   hineingeht, ist entweder eine FRAGE oder wird NACHGERECHNET —
+//   hingeschrieben wird keine.
 //
-// Darum sind die drei Setzer weg, und die drei Toepfe liegen dort, wo ihre
-// Herkunft feststeht:
+// Darum sind die drei Setzer weg, die drei Toepfe liegen dort, wo ihre Herkunft
+// feststeht, und die verbliebene Tuer nimmt gar keine Kennung mehr:
 //   726  → `signal/guardian-targets.ts`, geschrieben allein aus dem Antwort-
-//          Koerper von `/call/guardian-targets`
+//          Koerper von `/call/guardian-targets`. Die Kennung im Aufruf ist eine
+//          FRAGE: fuer eine Beziehung, die es nicht gibt, kommt 403.
 //   1477 → `group-actor-proof.ts`, geschrieben allein hinter
-//          `verifyGroupActorProof`
+//          `verifyGroupActorProof`. Seit 1606f nimmt `absorbGroupActorProof` nur
+//          noch das PAKET: der Handelnde steht darin und wird aus seinem
+//          Geraete-Schluessel ABGELEITET (die Kennung ist dessen Fingerabdruck).
 //   Beglaubigung → `contact-device-rosters.ts`, das sie beim Ablegen selbst
-//          nachrechnet (`roster-attestation.ts`)
+//          NACHRECHNET (`roster-attestation.ts`): wer eine Kennung nennt, muss
+//          ihren privaten Schluessel halten.
 //
 // WAS DIESER LAUF FESTNAGELT, in zwei Haelften:
 //
@@ -59,44 +72,56 @@
 // sondern ein getauschtes Loch (**P16** — der Anker faellt nie weg).
 //
 // WIE VERLAESSLICH — gemessen, nicht geschaetzt. `npx tsx` gegen den Baum,
-// gemessen gegen bb6f26a6; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
+// gemessen gegen 61f5ff0e; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
 // der gar nicht greift, meldet dasselbe Gruen wie ein heiler Riegel).
 //   heiler Baum                                          8 von  8 Laeufen gruen
-//   ausgefallener Umlauf gilt als ANTWORT                4 von  4 rot ( 3 Pruefungen)
+//   ausgefallener Umlauf gilt als ANTWORT                4 von  4 rot ( 4 Pruefungen)
 //   Antwort-Status wird nicht gelesen                    4 von  4 rot ( 3 Pruefungen)
 //   `token &&` vor dem Nachfassen  (der Fehler 1606e)    4 von  4 rot ( 2 Pruefungen)
-//   Merker vor dem `await`         (der Fehler 1606e)    4 von  4 rot ( 3 Pruefungen)
-//   der Rueckfall feuert auch bei 403                    4 von  4 rot ( 5 Pruefungen)
-//   `absorbGroupActorProof` ohne die Beleg-Pruefung      4 von  4 rot ( 5 Pruefungen)
-//   kanonische Form ohne den Handelnden (weiterreichen)  4 von  4 rot ( 2 Pruefungen)
+//   Merker vor dem `await`         (der Fehler 1606e)    4 von  4 rot ( 4 Pruefungen)
+//   Kontowechsel raeumt den Merker nicht                 4 von  4 rot ( 1 Pruefung)
+//   der Rueckfall feuert auch bei 403                    4 von  4 rot ( 6 Pruefungen)
+//   `absorbGroupActorProof` ohne die Beleg-Pruefung      4 von  4 rot ( 6 Pruefungen)
+//   Glied 3 heraus (Handelnder steht nicht fuers Konto)  4 von  4 rot ( 5 Pruefungen)
+//   Glied 4 heraus (Konto-Unterschrift ungeprueft)       4 von  4 rot ( 1 Pruefung)
+//   kanonische Form ohne den Handelnden                  4 von  4 rot ( 2 Pruefungen)
+//   der Handelnde wieder als ARGUMENT (Fehler 1606d)     4 von  4 rot ( 1 Pruefung)
 //   `saveContactRoster` glaubt der Liste statt zu rechnen 4 von 4 rot ( 3 Pruefungen)
 //   ein Setzer kommt zurueck — unter ANDEREM Namen       4 von  4 rot ( 3 Pruefungen)
-//   Kontowechsel raeumt den Merker nicht                 4 von  4 rot ( 1 Pruefung)
 //   Zurueckspielen der Listen wieder erlaubt             4 von  4 rot ( 2 Pruefungen)
 //   reine Umbenennung modul-privater Namen               0 von  4 rot  (ABSICHTLICH gruen)
 //
 // UND EINER, DER NICHT GEZAEHLT IST, WEIL ER NICHTS AENDERT: `if (!resp) return
-// nichts;` ersatzlos zu streichen bleibt gruen (0/4). Das ist kein Loch im Lauf
-// — der Null-Zugriff eine Zeile weiter faellt in denselben `catch` und liefert
-// dasselbe Ergebnis. Die Zeile ist Klarheit, keine Zusicherung; gemessen wird
-// ihre Wirkung stattdessen von den zwei Mutanten darueber, die den Wert
-// wirklich verdrehen. Er steht hier, damit niemand ihn fuer einen vergessenen
-// Riegel haelt.
+// nichts;` ersatzlos zu streichen bleibt gruen (0/4). Der Null-Zugriff eine
+// Zeile weiter faellt in denselben `catch` und liefert dasselbe Ergebnis. Die
+// Zeile ist Klarheit, keine Zusicherung; er steht hier, damit niemand ihn fuer
+// einen vergessenen Riegel haelt.
 //
-// DIE VIER IN DER MITTE SIND DIE GEGENRICHTUNG, und sie sind teuer bezahlt.
-// 1606e hat zwei davon als ECHTE, LIVE ausgelieferte Fehler gefunden — beide in
-// dem, was Schritt a selbst gebaut hatte:
-//   `token &&` — ohne Sitzungs-Token ging die erste und EINZIGE Anfrage
-//     unsigniert hinaus, der Server antwortete 401, und die Bedingung
-//     verhinderte das Nachfassen genau dann, wenn es gebraucht wurde. Gemessen:
-//     0 Anruf-Ziele, 0 Verbund-Gruppen. Betroffen war jeder Aufruf VOR dem
-//     ersten `auth_ok`.
-//   Merker vor dem `await` — EIN Netzfehler kostete den Verbund fuer die ganze
-//     Sitzung; die folgenden Anmeldungen sprangen die Kennung wortlos ueber.
-// Beide waren gruen an einem Lauf, der nur die Angriffs-Seite fuhr. Ein Riegel,
-// der nur misst, dass der Fremde draussen bleibt, sagt nichts darueber, ob der
-// ehrliche Weg noch hereinkommt (**P16**) — die vier Zeilen sind die Antwort
-// darauf und nicht Beiwerk.
+// DREI MUTANTEN SIND ERST BEIM ZWEITEN ANLAUF ROT GEWORDEN, und das ist der
+// lehrreichste Teil dieses Laufs. Jedes Mal war der Fall SCHON DA und hat die
+// gemeinte Zeile nur nicht erreicht:
+//   `Glied 4 heraus` blieb gruen, weil der Angriffs-Fall in einer BEKANNTEN
+//     Gruppe lief — die Mitglieder-Schranke (**P9**) hielt ihn vorher an, Glied 4
+//     kam nie dran. Jetzt laeuft er in einer unbekannten Gruppe, und der Lauf
+//     misst nach, dass sie unbekannt IST.
+//   `der Handelnde wieder als Argument` blieb gruen, weil das danebengelegte
+//     Paket schon an der FORM scheiterte. Ein Paket, das gar nicht bis zu der
+//     Zeile kommt, die den Handelnden festlegt, sagt ueber sie nichts.
+//   `kanonische Form ohne den Handelnden` blieb gruen, weil kein Fall den
+//     Schaden herstellte, den die Zeile verhindert: ein DRITTES Geraet, das
+//     einen fremden Konto-Schluessel beglaubigt (das darf jeder) und sich in
+//     einen ECHTEN fremden Beleg als Handelnder einsetzt.
+// Wer eine Zeile fuer ueberfluessig haelt, weil sein Mutant gruen bleibt, hat
+// vielleicht bloss den Fall nicht, der ihren Schaden erzeugt.
+//
+// DIE FUENF ZUR GEGENRICHTUNG SIND TEUER BEZAHLT. 1606e hat zwei davon als
+// ECHTE, LIVE ausgelieferte Fehler gefunden — beide in dem, was Schritt a selbst
+// gebaut hatte: ohne Sitzungs-Token wurde gar nicht mehr unterschrieben (0
+// Anruf-Ziele, 0 Verbund-Gruppen), und der Sitzungs-Merker stand vor dem
+// `await`, sodass EIN Netzfehler den Verbund fuer die ganze Sitzung kostete.
+// Beide waren gruen an einem Lauf, der nur die Angriffs-Seite fuhr. Wer misst,
+// dass der Fremde draussen bleibt, hat NICHT gemessen, ob der ehrliche Weg noch
+// hereinkommt (**P16**).
 //
 // DER VORLETZTE IST DER WICHTIGSTE, und zwar wegen der Aufteilung seiner drei
 // roten Pruefungen: EINE kommt aus dem Inventar (Abschnitt 4, „neuer Export"),
@@ -143,7 +168,7 @@ if (typeof globalThis.CustomEvent !== "function") globalThis.CustomEvent = class
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, signData } =
   await import("../src/app/auth/crypto.ts");
-const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { ensureAccountKeyCert, verifyAccountKeyCertificate } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
 const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
@@ -151,7 +176,7 @@ const { deliveryFanOut, buildDeliveryIndex } = await import("../src/app/lib/deli
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets } = await import("../src/app/lib/call-targets.ts");
 const { isSenderAccountProven } = await import("../src/app/lib/task-invitations.ts");
-const { saveGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
+const { saveGroupMembers, loadGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
 
 // Als NAMENSRAUM, nicht einzeln: Abschnitt 4 zaehlt daraus die Exporte ab.
 // Derselbe Modul-Zugriff fuer beides — was der Lauf benutzt und was er zaehlt,
@@ -378,35 +403,134 @@ console.log("\n── 1. Familien-Verbund (726): die Gruppe kommt vom Server, ni
 }
 
 // ── 2. Tuer 1477: die belegte Zugehoerigkeit ────────────────────────────────
-// Der Beleg wird HINTER der Pruefung eingetragen, nicht daneben. Ein Paket ohne
-// gueltigen Beleg — und ein Paket, dessen Beleg auf eine ANDERE Leitung lautet —
-// traegt nichts ein.
-console.log("\n── 2. Belegte Zugehoerigkeit (1477): der Beleg wird nachgerechnet ──");
+// Der Beleg wird HINTER der Pruefung eingetragen — und BEIDE Kennungen des
+// Paares sind gerechnet, keine genannt. Bis 1606f kam der Handelnde als zweites
+// Argument „von der Leitung": ein Aufrufer, der ihn aus dem Umschlag nahm statt
+// von der Leitung, schrieb ihn unveraendert hinein (gemessen vom Tester,
+// 1606d). Die Funktion nimmt jetzt nur noch das Paket.
+console.log("\n── 2. Belegte Zugehoerigkeit (1477): beide Kennungen sind gerechnet ──");
 {
   const child = await asChild();
   const GROUP = "g1";
   saveGroupMembers(GROUP, [{ deviceId: gHandy.deviceId, name: "Mama" }]);
 
   // (a) Ein Paket ohne jeden Beleg.
-  await absorbGroupActorProof(JSON.stringify({ _t: "x" }), fremd.deviceId);
+  await absorbGroupActorProof(JSON.stringify({ _t: "x" }));
   ok(!isProvenKinship(gHandy.deviceId, fremd.deviceId), "Paket ohne Beleg: nichts eingetragen");
 
-  // (b) Ein frei erfundener Beleg in der richtigen FORM. Er behauptet genau das,
-  //     was der alte Setzer geglaubt haette.
-  const erfunden = {
-    v: 1, groupId: GROUP, memberId: gHandy.deviceId,
-    identityPublicKeyJwk: gHandy.publicKeyJwk,
+  // (b) DER SECHSTE WEG (1606d), in seiner neuen Gestalt. Der Fremde belegt sich
+  //     SELBST — echte Konto-Unterschrift, echte eigene Beglaubigung — und setzt
+  //     das Verwalter-Geraet als Handelnden ein. Seinen oeffentlichen
+  //     Geraete-Schluessel kann er aus jedem Gruppen-Paket abschreiben; die
+  //     Beglaubigung, die DESSEN Geraet ueber den Konto-Schluessel leistet,
+  //     nicht. Er legt darum seine eigene bei — und faellt an Glied 3.
+  const GROUP2 = "erfunden";
+  const angriff = {
+    v: 1, groupId: GROUP2, memberId: fremd.deviceId,
+    identityPublicKeyJwk: fremd.publicKeyJwk,
     accountKeyJwk: stranger.acct.publicKeyJwk,
     accountKeyCert: stranger.certs[fremd.deviceId],
-    sig: "AAAA",
+    actorIdentityPublicKeyJwk: gHandy.publicKeyJwk,
+    actorAccountKeyCert: stranger.certs[fremd.deviceId],
+    sig: await signData({ keyType: "jwk", privateKeyJwk: stranger.acct.privateKeyJwk },
+      "aregoland-group-actor:v1:" + JSON.stringify({
+        v: 1, t: "group_actor", group_id: GROUP2, member_id: fremd.deviceId, actor: gHandy.deviceId,
+      })),
   };
-  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: erfunden }), fremd.deviceId);
-  ok(!isProvenKinship(gHandy.deviceId, fremd.deviceId), "erfundener Beleg: nichts eingetragen");
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: angriff }));
+  ok(!isProvenKinship(fremd.deviceId, gHandy.deviceId),
+     "der Fremde setzt das Verwalter-Geraet als Handelnden ein: nichts eingetragen");
   const s = stellen(child.deviceId);
-  melde("Beleg erfunden", s);
-  ok(!drin(s, fremd.deviceId), "erfundener Beleg: der Fremde steht in KEINER Sende-Menge");
+  melde("Handelnder eingesetzt", s);
+  ok(!drin(s, fremd.deviceId), "eingesetzter Handelnder: der Fremde steht in KEINER Sende-Menge");
   ok(isSenderAccountProven(gHandy.deviceId, fremd.deviceId) === false,
-     "erfundener Beleg: der Fremde gilt NICHT als dasselbe Konto");
+     "eingesetzter Handelnder: der Fremde gilt NICHT als dasselbe Konto");
+
+  // (c) Und die alte Beleg-Form ganz ohne die zwei Actor-Felder — sie ist damit
+  //     eine Behauptung und belegt nichts (S15: sie faellt nicht durch, sie
+  //     traegt nur keine Berechtigung).
+  const alteForm = { ...angriff };
+  delete alteForm.actorIdentityPublicKeyJwk;
+  delete alteForm.actorAccountKeyCert;
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: alteForm }));
+  ok(!isProvenKinship(fremd.deviceId, gHandy.deviceId), "alte Beleg-Form ohne Actor-Beglaubigung: belegt nichts");
+
+  // (d) ZWEI ECHTE BEGLAUBIGUNGEN, UND TROTZDEM EINE LUEGE. Der Fremde
+  //     beglaubigt mit seinem EIGENEN Geraete-Schluessel den KONTO-Schluessel
+  //     des Verwalters — das darf jeder, es ist eine Unterschrift ueber einen
+  //     oeffentlichen Wert. Als Handelnden setzt er das Verwalter-Zweitgeraet
+  //     mit dessen ECHTER Beglaubigung ein (die steht in jeder geteilten
+  //     Geraete-Liste, sie ist nicht geheim). Beide Beglaubigungen gehen damit
+  //     auf, und nur Glied 4 haelt: unterschreiben kann die kanonische Form
+  //     allein, wer den PRIVATEN Konto-Schluessel des Verwalters hat.
+  //
+  //     Ohne diesen Fall bliebe der Lauf gruen, wenn jemand Glied 4 ausbaut —
+  //     gemessen, nicht vermutet.
+  // Direkt gebaut, nicht ueber `ensureAccountKeyCert`: die Funktion beglaubigt
+  // nur den Konto-Schluessel der EIGENEN Welt. Ein Angreifer schreibt seinen
+  // eigenen Client und ist an unseren Weg nicht gebunden — die kanonische Form
+  // ist dieselbe (`CERT_DOMAIN + kanonischer oeffentlicher Schluessel`).
+  const kanonPub = (jwk) => JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+  const fremdCertUeberFremdesKonto = await signData(
+    { keyType: "jwk", privateKeyJwk: fremd.privateKeyJwk },
+    "aregoland-account-key-cert:v1:" + kanonPub(guardian.acct.publicKeyJwk),
+  );
+  ok(await verifyAccountKeyCertificate({
+       deviceId: fremd.deviceId,
+       identityPublicKeyJwk: fremd.publicKeyJwk,
+       accountKeyJwk: guardian.acct.publicKeyJwk,
+       accountKeyCert: fremdCertUeberFremdesKonto,
+     }),
+     "Vorbedingung: die Beglaubigung des Fremden ueber den FREMDEN Konto-Schluessel geht wirklich auf");
+  ok(await verifyAccountKeyCertificate({
+       deviceId: gPc.deviceId,
+       identityPublicKeyJwk: gPc.publicKeyJwk,
+       accountKeyJwk: guardian.acct.publicKeyJwk,
+       accountKeyCert: guardian.certs[gPc.deviceId],
+     }),
+     "Vorbedingung: und die des Verwalter-Zweitgeraets ebenfalls — beide Glieder 1 und 3 sind erfuellt");
+  // Die Gruppe muss UNBEKANNT sein, sonst haelt schon die Mitglieder-Schranke
+  // (P9) und der Fall erreicht Glied 4 gar nicht — gemessen: mit `GROUP` blieb
+  // diese Zeile gruen, auch wenn Glied 4 ausgebaut war. Ein Fall, der vor der
+  // gemeinten Zeile abbricht, misst sie nicht.
+  const UNBEKANNT = "keine-gruppe-die-ich-kenne";
+  ok(loadGroupMembers(UNBEKANNT).length === 0, "Vorbedingung: die Gruppe ist hier unbekannt (die Mitglieder-Schranke greift nicht)");
+  await absorbGroupActorProof(JSON.stringify({
+    [GROUP_ACTOR_FIELD]: {
+      v: 1, groupId: UNBEKANNT, memberId: fremd.deviceId,
+      identityPublicKeyJwk: fremd.publicKeyJwk,
+      accountKeyJwk: guardian.acct.publicKeyJwk,
+      accountKeyCert: fremdCertUeberFremdesKonto,
+      actorIdentityPublicKeyJwk: gPc.publicKeyJwk,
+      actorAccountKeyCert: guardian.certs[gPc.deviceId],
+      sig: "AAAA",
+    },
+  }));
+  ok(!isProvenKinship(fremd.deviceId, gPc.deviceId),
+     "zwei echte Beglaubigungen ueber einen fremden Konto-Schluessel: prallt an Glied 4 ab");
+
+  // (e) UND EIN ZWEITES ARGUMENT AENDERT NICHTS. Die Tuer nimmt seit 1606f nur
+  //     das Paket — wer den Handelnden wieder benennen koennte, haette den Weg
+  //     aus 1606d zurueck. Gemessen statt am Quelltext gelesen: hier wird ein
+  //     Paket ohne gueltigen Beleg gereicht UND die Kennung des Verwalters
+  //     danebengelegt. Nimmt die Funktion sie an, faellt diese Zeile.
+  //     Gereicht wird dabei ein VOLLSTAENDIG geformter Beleg, der erst an der
+  //     Krypto faellt — ein Paket, das schon an der Form scheitert, kaeme nie
+  //     bis zu der Zeile, die den Handelnden festlegt, und die Pruefung waere
+  //     wertlos (gemessen: mit der alten Beleg-Form blieb sie gruen).
+  await absorbGroupActorProof(JSON.stringify({
+    [GROUP_ACTOR_FIELD]: {
+      v: 1, groupId: UNBEKANNT, memberId: fremd.deviceId,
+      identityPublicKeyJwk: fremd.publicKeyJwk,
+      accountKeyJwk: guardian.acct.publicKeyJwk,
+      accountKeyCert: fremdCertUeberFremdesKonto,
+      actorIdentityPublicKeyJwk: gPc.publicKeyJwk,
+      actorAccountKeyCert: guardian.certs[gPc.deviceId],
+      sig: "AAAA",
+    },
+  }), gHandy.deviceId);
+  ok(!isProvenKinship(fremd.deviceId, gHandy.deviceId),
+     "eine danebengelegte Kennung wird nicht angenommen — die Tuer hat kein zweites Argument");
 }
 {
   // Die Gegenrichtung: der ECHTE Beleg des Verwalter-Zweitgeraets traegt. Gebaut
@@ -419,6 +543,8 @@ console.log("\n── 2. Belegte Zugehoerigkeit (1477): der Beleg wird nachgerec
     keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z",
   }));
   store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: guardian.acct.publicKeyJwk, privateKeyJwk: guardian.acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  store.set("aregoland_account_key_cert", JSON.stringify({ pub: "", sig: "" }));
+  store.delete("aregoland_account_key_cert");
   const roster = {};
   for (const [i, d] of guardian.devices.entries()) {
     roster[d.deviceId] = { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0, updatedAt: STAMP, accountKeyCert: guardian.certs[d.deviceId] };
@@ -428,10 +554,12 @@ console.log("\n── 2. Belegte Zugehoerigkeit (1477): der Beleg wird nachgerec
   resetGroupActorProofCacheForTests();
   const echterBeleg = await buildGroupActorProof(GROUP);
   ok(!!echterBeleg, "Vorbedingung: das Verwalter-Zweitgeraet baut einen echten Beleg");
+  ok(!!echterBeleg?.actorAccountKeyCert,
+     "Vorbedingung: und legt seine EIGENE Beglaubigung bei (die Haelfte, die 1606f verlangt)");
 
   const child = await asChild();
   saveGroupMembers(GROUP, [{ deviceId: gHandy.deviceId, name: "Mama" }]);
-  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: echterBeleg }), gPc.deviceId);
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: echterBeleg }));
   ok(isProvenKinship(gHandy.deviceId, gPc.deviceId),
      "Gegenprobe: der ECHTE Beleg des Zweitgeraets traegt (P16 — der ehrliche Weg bleibt offen)");
   const s = stellen(child.deviceId);
@@ -439,15 +567,41 @@ console.log("\n── 2. Belegte Zugehoerigkeit (1477): der Beleg wird nachgerec
   ok(s.klingeln.includes(gPc.deviceId) && s.anruf.includes(gPc.deviceId),
      "Gegenprobe: und das Zweitgeraet steht damit in den Sende-Zielen");
 
-  // Derselbe Beleg, WEITERGEREICHT von einer anderen Leitung: die kanonische
-  // Form nennt den Handelnden, also faellt er hier durch.
-  const child2 = await asChild();
-  saveGroupMembers(GROUP, [{ deviceId: gHandy.deviceId, name: "Mama" }]);
-  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: echterBeleg }), fremd.deviceId);
+  // UND DIE ANDERE HAELFTE VON GLIED 4 — warum die Kennung des Handelnden IN
+  // der unterschriebenen Form stehen muss (und nicht nur „irgendwo im Beleg").
+  //
+  // Der Fremde nimmt den ECHTEN Beleg des Verwalters und setzt sich selbst als
+  // Handelnden ein. Seine eigene Beglaubigung ueber den Konto-Schluessel des
+  // Verwalters kann er sich bauen — jeder darf einen fremden oeffentlichen Wert
+  // unterschreiben. Glied 1 und 3 gehen damit auf, und die Konto-Unterschrift
+  // ist die ECHTE des Verwalters. Was nicht aufgeht: sie nennt gPc als
+  // Handelnden, nicht ihn.
+  //
+  // Ohne diesen Fall bliebe der Lauf gruen, wenn jemand `actor` aus der
+  // kanonischen Form nimmt — gemessen, nicht vermutet. Dann koennte sich ein
+  // beliebiges drittes Geraet in ein fremdes Konto hineinschreiben.
+  const kanonPub2 = (jwk) => JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
+  const fremdCertUeberVerwalterKonto = await signData(
+    { keyType: "jwk", privateKeyJwk: fremd.privateKeyJwk },
+    "aregoland-account-key-cert:v1:" + kanonPub2(guardian.acct.publicKeyJwk),
+  );
+  clearProvenKinship();
+  await absorbGroupActorProof(JSON.stringify({
+    [GROUP_ACTOR_FIELD]: {
+      ...echterBeleg,
+      actorIdentityPublicKeyJwk: fremd.publicKeyJwk,
+      actorAccountKeyCert: fremdCertUeberVerwalterKonto,
+    },
+  }));
   ok(!isProvenKinship(gHandy.deviceId, fremd.deviceId),
-     "weitergereichter Beleg auf fremder Leitung: nichts eingetragen");
-  ok(!drin(stellen(child2.deviceId), fremd.deviceId),
-     "weitergereichter Beleg: der Fremde steht in KEINER Sende-Menge");
+     "der Fremde setzt sich in den ECHTEN Beleg des Verwalters ein: prallt ab (die Unterschrift nennt gPc, nicht ihn)");
+  ok(!drin(stellen(child.deviceId), fremd.deviceId),
+     "eingesetzter Handelnder im echten Beleg: der Fremde steht in KEINER Sende-Menge");
+  // Und die Gegenprobe, damit die zwei Zeilen nicht bloss „Fremde darf nichts"
+  // messen: derselbe Beleg UNVERAENDERT traegt weiterhin.
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: echterBeleg }));
+  ok(isProvenKinship(gHandy.deviceId, gPc.deviceId),
+     "Gegenprobe: unveraendert traegt derselbe Beleg — es ist die Verdrehung, die faellt");
 }
 
 // ── 3. Tuer Beglaubigung: der Roster-Speicher rechnet selbst nach ───────────

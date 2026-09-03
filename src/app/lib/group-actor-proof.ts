@@ -80,10 +80,10 @@
  *     noch nicht zu sehen — eigenes Deckblatt.
  */
 
-import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 
@@ -112,13 +112,37 @@ export interface GroupActorProof {
   accountKeyJwk: JsonWebKey;
   /** Die Beglaubigung von `memberId` über `accountKeyJwk`. */
   accountKeyCert: string;
+  /**
+   * 1606f: Der Geräte-Schlüssel des HANDELNDEN. Seine Kennung ist dessen
+   * Fingerabdruck — der Handelnde wird daraus abgeleitet und nirgends genannt.
+   */
+  actorIdentityPublicKeyJwk: JsonWebKey;
+  /**
+   * 1606f: Die Beglaubigung des HANDELNDEN über denselben `accountKeyJwk` —
+   * „dieses Gerät steht für dieses Konto". Zusammen mit {@link sig} (der
+   * Konto-Schlüssel steht für dieses Gerät) sind beide Richtungen gebunden;
+   * eine allein ist zu wenig, und in beide Fallen ist schon jemand getreten
+   * (dieselbe Kette wie in {@link account-key-cert} 1559, **A13**).
+   */
+  actorAccountKeyCert: string;
   /** Konto-Unterschrift über die kanonische Form. */
   sig: string;
 }
 
 /**
- * Die unterschriebene Aussage. `actor` steht MIT drin, damit ein weitergereichter
- * Beleg in einer fremden Hand nichts wert ist.
+ * Die unterschriebene Aussage. `actor` steht MIT drin — das ist die eine
+ * Richtung der Bindung: der KONTO-Schlüssel steht für dieses Gerät, und weil die
+ * Kennung in der Unterschrift liegt, gilt sie für das Gerät, das darin steht,
+ * nicht für das, welches sie vorzeigt.
+ *
+ * Die ANDERE Richtung ist `actorAccountKeyCert` (1606f): das Gerät steht für den
+ * Konto-Schlüssel. Erst beide zusammen binden Gerät und Konto aneinander —
+ * wortgleich die Begründung aus {@link account-key-cert}
+ * (`getAccountDeviceBindingSig`): eine Beglaubigung ist eine Unterschrift über
+ * einen ÖFFENTLICHEN Wert, die kann jeder über einen fremden Konto-Schlüssel
+ * leisten; und eine Aussage über eine öffentliche Kennung kann jeder über ein
+ * fremdes Gerät machen. Wer eine der beiden für doppelt hält und ausbaut, macht
+ * den Angriff wieder auf.
  */
 function actorCanonical(groupId: string, memberId: string, actorDeviceId: string): string {
   return ACTOR_DOMAIN + JSON.stringify({
@@ -185,8 +209,25 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   // Konvergenz des Konto-Schlüssels (`account-key.ts`: der ältere gewinnt) und
   // ginge weiter mit dem abgelösten Schlüssel hinaus, obwohl dieses Gerät längst
   // einen anderen führt.
+  // 1606f: Der Handelnde — also DIESES Gerät — legt seine eigene Beglaubigung
+  // bei. Sie liegt ohnehin schon vor (dieselbe, die auch in der geteilten
+  // Geräte-Liste steht) und kostet keinen Touch: erzeugt wurde sie einmal am
+  // Einrichtungs-Moment. Fehlt sie, ist kein Beleg MÖGLICH — derselbe stille
+  // Normalfall wie ein fehlender Konto-Schlüssel eine Zeile weiter oben.
+  // `ensureAccountKeyCert` statt bloßem Lesen: liegt sie schon vor, wird sie
+  // zurückgegeben (kein Touch, kein Schreiben). Fehlt sie — etwa nach einer
+  // Konto-Schlüssel-Konvergenz, wo die abgelegte auf den ALTEN Schlüssel
+  // lautet —, legt ein Software-Konto sie still nach. Ein Fingerabdruck-Konto
+  // bekommt ohne Touch-Erlaubnis `null` und baut dann keinen Beleg; das ist
+  // derselbe stille Normalfall wie beim Mitglieds-Eintrag darüber und dieselbe
+  // Restfläche, die 1477al schon benannt hat (sie geht mit dem nächsten
+  // Einrichtungs-Moment vorüber).
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!actorAccountKeyCert) return null;
+
   const cacheKey = [
-    groupId, memberId, me.deviceId, accountKeyCert, JSON.stringify(accountKeyJwk),
+    groupId, memberId, me.deviceId, accountKeyCert, actorAccountKeyCert,
+    JSON.stringify(accountKeyJwk),
   ].join("\u0000");
   const cached = buildCache.get(cacheKey);
   if (cached) return cached;
@@ -201,7 +242,8 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId));
   if (!sig) return null;
   const proof: GroupActorProof = {
-    v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, sig,
+    v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
+    actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
   };
   buildCache.set(cacheKey, proof);
   return proof;
@@ -230,8 +272,10 @@ export async function groupPacketJson(msg: object, groupId: string | undefined):
  * Fremder nach EINEM Aufruf in allen fünf Sende-Mengen, und `sameAccount` sagte
  * ja. Hier gibt es keinen Setzer: geschrieben wird ausschließlich in
  * {@link absorbGroupActorProof}, unmittelbar nachdem
- * {@link verifyGroupActorProof} die drei Glieder durchgerechnet hat. Wer von
- * außen etwas eintragen will, muss die Unterschrift mitbringen.
+ * {@link verifyGroupActorProof} die vier Glieder durchgerechnet hat. Wer von
+ * außen etwas eintragen will, muss die Unterschriften mitbringen — und seit
+ * 1606f auch die des HANDELNDEN: eine Kennung, die nur genannt wird, gibt es
+ * nicht mehr.
  *
  * FLÜCHTIG (nur Laufzeit, kein localStorage) — dieselbe bewusste Entscheidung
  * wie beim Familien-Verbund, und hier ohne jede Lücke: gebraucht wird die
@@ -288,41 +332,87 @@ function wellFormed(p: unknown): p is GroupActorProof {
     && typeof c.memberId === "string" && !!c.memberId
     && typeof c.sig === "string" && !!c.sig
     && typeof c.accountKeyCert === "string" && !!c.accountKeyCert
+    && typeof c.actorAccountKeyCert === "string" && !!c.actorAccountKeyCert
     && !!c.identityPublicKeyJwk
+    && !!c.actorIdentityPublicKeyJwk
     && !!c.accountKeyJwk;
 }
 
 /**
- * Den Beleg prüfen. `actorDeviceId` ist die an die LEITUNG gebundene Kennung des
- * Absenders — nie ein Feld aus dem Paket.
+ * Den Beleg prüfen und dabei sagen, WER gehandelt hat — oder `null`.
  *
- * Fail-closed: fehlt ein Glied oder geht eines nicht auf, ist die Antwort nein.
+ * ⚠️ DIE KENNUNG DES HANDELNDEN IST KEIN ARGUMENT MEHR (1606f). Bis dahin
+ * bekam diese Funktion sie als zweiten Parameter, „von der Leitung" — so stand
+ * es im Kommentar, und der Kommentar war die ganze Sicherung. Gemessen vom
+ * Tester: ein neues Modul, das die Kennung aus dem UMSCHLAG nahm statt von der
+ * Leitung, stellte einen Fremden in alle fünf Sende-Mengen; die Kennung wurde
+ * unverändert hingeschrieben. Wer nur eine Kennung nennt, soll damit eine Frage
+ * stellen — hier hat er behauptet.
+ *
+ * Jetzt wird sie ABGELEITET: aus dem Geräte-Schlüssel des Handelnden, dessen
+ * Fingerabdruck die Kennung IST. Ein Aufrufer kann sie also gar nicht mehr
+ * wählen; wer eine andere Kennung will, braucht deren privaten Schlüssel.
+ *
+ * Fail-closed: fehlt ein Glied oder geht eines nicht auf, ist die Antwort `null`.
  * Es gibt keinen Rückfall in dieser Funktion.
+ *
+ * VIER GLIEDER, und jedes trägt (dieselbe Kette wie beim Haus-Beweis und beim
+ * Konto-Anker, **A13**):
+ *  1. Die Kennung des Mitglieds hasht zu seinem Geräte-Schlüssel, und genau der
+ *     hat diesen Konto-Schlüssel beglaubigt.
+ *  2. Die Kennung des HANDELNDEN hasht zu seinem Geräte-Schlüssel — daraus wird
+ *     sie überhaupt erst gebildet.
+ *  3. Der Geräte-Schlüssel des Handelnden hat DENSELBEN Konto-Schlüssel
+ *     beglaubigt: „ich stehe für dieses Konto".
+ *  4. Der Konto-Schlüssel unterschreibt die kanonische Form, in der die Kennung
+ *     des Handelnden steht: „ich stehe für dieses Gerät, in dieser Gruppe".
+ *
+ * 3 UND 4 SIND DIE ZWEI RICHTUNGEN und beide nötig. Eine Beglaubigung ist eine
+ * Unterschrift über einen öffentlichen Wert — jeder kann einen FREMDEN
+ * Konto-Schlüssel beglaubigen (3 allein: wertlos). Eine Konto-Unterschrift über
+ * eine Kennung ist eine Aussage über einen öffentlichen Wert — jeder kann für
+ * ein FREMDES Gerät einstehen (4 allein: wertlos). Zusammen kann nur bestehen,
+ * wer beide privaten Schlüssel hält.
  */
-export async function verifyGroupActorProof(proof: unknown, actorDeviceId: string): Promise<boolean> {
-  if (!actorDeviceId || !wellFormed(proof)) return false;
-  // Ein Beleg über sich selbst sagt nichts — dort greift der geräte-genaue
-  // Vergleich ohnehin, und so bleibt der Beleg auf seinen einen Zweck begrenzt.
-  if (proof.memberId === actorDeviceId) return false;
+export async function verifyGroupActorProof(proof: unknown): Promise<string | null> {
+  if (!wellFormed(proof)) return null;
   try {
-    // Glied 1+2: die Mitglieds-Kennung hasht zu ihrem Geräte-Schlüssel, und
-    // genau der hat diesen Konto-Schlüssel beglaubigt.
+    // Glied 2: die Kennung des Handelnden entsteht hier — sie kommt von
+    // niemandem, sie wird gerechnet.
+    const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
+    if (!actorDeviceId) return null;
+    // Ein Beleg über sich selbst sagt nichts — dort greift der geräte-genaue
+    // Vergleich ohnehin, und so bleibt der Beleg auf seinen einen Zweck begrenzt.
+    if (proof.memberId === actorDeviceId) return null;
+    // Glied 1: die Mitglieds-Kennung hasht zu ihrem Geräte-Schlüssel, und genau
+    // der hat diesen Konto-Schlüssel beglaubigt.
     if (!(await verifyAccountKeyCertificate({
       deviceId: proof.memberId,
       identityPublicKeyJwk: proof.identityPublicKeyJwk,
       accountKeyJwk: proof.accountKeyJwk,
       accountKeyCert: proof.accountKeyCert,
-    }))) return false;
-    // Glied 3: der Konto-Schlüssel beauftragt GENAU dieses Gerät in GENAU dieser
-    // Gruppe. `actorDeviceId` kommt von der Leitung — ein weitergereichter Beleg
-    // fällt hier durch, weil die kanonische Form dann eine andere ist.
-    return await verifyAnyIdentitySignature(
+    }))) return null;
+    // Glied 3: dasselbe für den Handelnden — er steht selbst für dieses Konto.
+    // Das ist die Zeile, die aus „memberId BEHAUPTET, das Gerät sei seins" ein
+    // „das Gerät sagt es selbst" macht.
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: actorDeviceId,
+      identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
+      accountKeyJwk: proof.accountKeyJwk,
+      accountKeyCert: proof.actorAccountKeyCert,
+    }))) return null;
+    // Glied 4: der Konto-Schlüssel beauftragt GENAU dieses Gerät in GENAU dieser
+    // Gruppe. Ein weitergereichter Beleg ist damit nicht wertlos, sondern
+    // weiterhin WAHR — er sagt etwas über zwei Geräte desselben Kontos, und das
+    // bleibt es, wer immer ihn trägt. Genau darum darf die Leitung fehlen.
+    const ok = await verifyAnyIdentitySignature(
       proof.accountKeyJwk,
       proof.sig,
       actorCanonical(proof.groupId, proof.memberId, actorDeviceId),
     );
+    return ok ? actorDeviceId : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -336,10 +426,17 @@ export async function verifyGroupActorProof(proof: unknown, actorDeviceId: strin
  * abgewartet wie die Zustellung — ein Beleg, der nebenher geprüft würde, käme
  * mal vor und mal nach dem Urteil an, und der Fehler wäre nicht reproduzierbar.
  *
- * `text` ist das entschlüsselte Paket, `actorDeviceId` der Peer der Leitung.
+ * ⚠️ SIE NIMMT NUR NOCH DAS PAKET (1606f). Bis dahin bekam sie daneben die
+ * Kennung der Leitung, und die wurde ungeprüft als eine Hälfte des Paares
+ * eingetragen — ein Aufrufer, der sie aus dem Umschlag statt von der Leitung
+ * nahm, stellte damit einen Fremden in alle fünf Sende-Mengen (gemessen vom
+ * Tester). Wer handelt, steht jetzt IM Beleg und wird daraus abgeleitet; ein
+ * Argument, mit dem man sich vertun könnte, gibt es nicht mehr.
+ *
+ * `text` ist das entschlüsselte Paket.
  */
-export async function absorbGroupActorProof(text: string, actorDeviceId: string | null): Promise<void> {
-  if (!text || !actorDeviceId) return;
+export async function absorbGroupActorProof(text: string): Promise<void> {
+  if (!text) return;
   if (!text.includes(GROUP_ACTOR_FIELD)) return; // billiger Vorfilter
   let proof: unknown;
   try {
@@ -348,10 +445,6 @@ export async function absorbGroupActorProof(text: string, actorDeviceId: string 
     return;
   }
   if (!wellFormed(proof)) return;
-  // Schon bekannt? Dann ist der Zustand bereits der, den der Beleg herstellen
-  // will — nichts zu prüfen. Eingetragen wurde er nur nach bestandener Prüfung;
-  // eine Wiederholung derselben Aussage kann daran nichts ändern.
-  if (isProvenKinship(proof.memberId, actorDeviceId)) return;
   // Der Beleg gilt für eine Gruppe, in der dieser Eintrag WIRKLICH steht — oder
   // für eine, die ich noch gar nicht kenne. Der zweite Fall ist die EINLADUNG:
   // dort ist mein Spiegel leer, und die Gründerin kündigt gerade erst an. Ohne
@@ -359,15 +452,23 @@ export async function absorbGroupActorProof(text: string, actorDeviceId: string 
   // einer Gruppe der alten Sorte gar nichts (gemessen in 1477a).
   //
   // Eine Schranke gegen Missbrauch ist diese Zeile ohnehin nicht — belegen kann
-  // ein Absender nur Geräte SEINES Kontos, und das ist eine wahre Aussage. Sie
+  // ein Absender nur Geräte SEINES Kontos, und seit 1606f ist das wirklich so:
+  // das genannte Gerät steht mit seiner eigenen Beglaubigung dafür ein. Sie
   // hält nur fern, was keinen Zweck hat (**P9**).
   const known = loadGroupMembers(proof.groupId);
   if (known.length > 0 && !known.some((m) => m.deviceId === proof.memberId)) return;
-  if (!(await verifyGroupActorProof(proof, actorDeviceId))) return;
-  // DIE EINZIGE SCHREIB-ZEILE. Sie steht hier, weil hier — und nur hier — beide
-  // Hälften vorliegen: der Beleg und die Kennung der LEITUNG. Es gibt keinen
-  // Setzer daneben, über den sie jemand umgehen könnte (1606); wer eintragen
-  // will, kommt durch diese Prüfung oder gar nicht.
+  const actorDeviceId = await verifyGroupActorProof(proof);
+  if (!actorDeviceId) return;
+  // Schon bekannt? Dann ist der Zustand bereits der, den der Beleg herstellen
+  // will — nichts einzutragen. Die Abkürzung steht seit 1606f HINTER der
+  // Prüfung: sie hing vorher an der Kennung des Aufrufers, und die gibt es
+  // nicht mehr, bevor gerechnet wurde.
+  if (isProvenKinship(proof.memberId, actorDeviceId)) return;
+  // DIE EINZIGE SCHREIB-ZEILE. Beide Kennungen sind hier gerechnet, keine
+  // genannt: `memberId` hängt an seiner Beglaubigung, der Handelnde ist der
+  // Fingerabdruck seines eigenen Schlüssels. Es gibt keinen Setzer daneben, und
+  // es gibt kein Argument, über das jemand eine dritte Kennung hereinreichen
+  // könnte (1606, 1606f).
   //
   // Deckel gegen Flutung: eine Gegenseite kann sich beliebig viele eigene Konten
   // bauen und für jedes einen gültigen Beleg schicken. Bei Überlauf wird
