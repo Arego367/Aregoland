@@ -50,17 +50,22 @@
 // sehr wohl, nur erst, wenn der Anker ueberhaupt hineinkommt.
 // WER DIE 693-SCHRANKE BEWACHT SEHEN WILL: tests/guardian-bypass-roster.smoke.mjs,
 // Abschnitt 7b — dort wird der Beleg von Hand danebengelegt, damit der Anker in
-// den Index kommt. Derselbe Mutant gegen ALLE `.mjs`-Laeufe des Gates: genau
-// jener eine kippt, alle uebrigen bleiben gruen (Messung des Testers, 1613;
-// die Gate-Liste selbst nachgezaehlt, 203 Eintraege — der Tester nennt 204,
-// der Unterschied von einem aendert das Ergebnis nicht).
+// den Index kommt. Derselbe Mutant gegen ALLE 208 `.mjs`-Eintraege des Gates:
+// genau jener eine kippt, alle uebrigen bleiben gruen (Tester 1613 fuer die
+// 203 unter `tests/`, 1477bp fuer die 5 unter `signaling-server/` — dort
+// 5 von 5 gruen, mit wie ohne Mutant).
 //
-// DIE ERSTE FASSUNG DIESER ZEILE STAND AUF EINER SELBSTGEWAEHLTEN MENGE:
-// „alle 13 Laeufe, die `provenOnly` oder `isSenderAccountProven` anfassen"
-// (1559w). Die 13 hatten wir uns selbst ausgesucht — nach einem Textmuster.
-// Ein Lauf, der die Schranke prueft, ohne eines der beiden Woerter zu tragen,
-// waere nie gefahren worden, und niemand haette es gemerkt. Erst gegen das
-// GANZE Gate ist „der letzte Waechter" eine Aussage statt einer Formulierung.
+// DIE ZAHL DAVOR WAR ZWEIMAL EINE SELBSTAUSWAHL, und das ist der Grund, warum
+// sie hier so ausfuehrlich steht:
+//   „13 Laeufe, die `provenOnly`/`isSenderAccountProven` anfassen" (1559w)
+//        — ausgesucht nach einem TEXTMUSTER. Ein Lauf, der die Schranke prueft,
+//          ohne eines der beiden Woerter zu tragen, waere nie gefahren worden.
+//   „203 bzw. 204 Eintraege unter `tests/`" (1559au)
+//        — die Korrektur davon, ausgesucht nach dem VERZEICHNIS. Damit fielen
+//          die 5 signaling-server-Laeufe heraus, ohne dass es jemandem auffiel.
+// Beide Male war die Zahl richtig fuer die Menge, die sie gezaehlt hat, und
+// beide Male war die Menge enger als die Behauptung. Erst gegen das GANZE
+// Gate ist „der letzte Waechter" eine Aussage statt einer Formulierung.
 // NICHT gemessen ist die Playwright-Haelfte; das schwaecht den Satz, aendert
 // aber die Folgerung nicht (7b nicht ausbauen).
 //
