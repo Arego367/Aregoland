@@ -11,7 +11,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { smokePort } from '../signaling-server/test-port.mjs';
-import { verankereHaus } from '../signaling-server/test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung } from '../signaling-server/test-space-anchor.mjs';
 import { smokeDbPath } from '../signaling-server/test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -193,7 +193,11 @@ async function run() {
   assertTrue(!!pairingToken, 'daemon hat Pairing-Token in Konsole gedruckt');
 
   // 3. UI-Simulation ruft claim — 1220b: Founder-Pubkey registrieren + signieren
-  const SPACE_ID = 'sp-daemon-smoke';
+  // 1525 Schritt C: Dieses Haus wird ueber den Anker angelegt und ist fuer den
+  // Server neu — seine Kennung muss darum an den Gruender gebunden sein
+  // (`spaceIdBindsTo` in server.js). Eine frei gewaehlte wie `sp-daemon-smoke`
+  // weist der Anker seither mit 403 `kennung_ohne_bindung` ab.
+  const SPACE_ID = gebundeneHausKennung(FOUNDER, 'daemon-smoke');
   const ROOMS = ['room-test-1'];
 
   // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
