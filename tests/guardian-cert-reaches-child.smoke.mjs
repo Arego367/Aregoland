@@ -294,6 +294,10 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
     // Abschnitt da.
     if (opts.kinder) store.set("aregoland_linked_children", JSON.stringify([{ childId: "k1", displayName: "Kind" }]));
     if (opts.kontakte) store.set("aregoland_contacts", JSON.stringify([{ deviceId: pcFremd.deviceId, displayName: "Alex", addedAt: STAMP }]));
+    // 1606j: eine gemeinsame Gruppe, in der das ERSTgeraet dieses Kontos steht.
+    // Genau so sieht der Mitglieder-Spiegel aus: EIN Geraet je Person, und das
+    // handelnde Zweitgeraet ist nicht dieses eine.
+    if (opts.gruppe) store.set("aregoland_group_members", JSON.stringify({ g1: [{ deviceId: handy.deviceId, displayName: "ich", role: "owner" }] }));
     if (opts.beglaubigt) store.set("aregoland_account_key_cert", opts.beglaubigt);
     return deviceCertHintCase();
   };
@@ -316,7 +320,45 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
   ok(fall({ kontakte: true, kindKonto: true }) === "none",
      "Kind-Konto: kein Hinweis");
   ok(fall({}) === "none",
-     "weder Kinder noch Kontakte: kein Hinweis (niemand, dem gegenueber es zaehlt)");
+     "weder Kinder noch Kontakte noch Gruppe: kein Hinweis (niemand, dem gegenueber es zaehlt)");
+
+  // ── 1606j: die gemeinsame Gruppe zaehlt auch ────────────────────────────
+  // Bis dahin war die Gruppe ein NETZ — der Gruppen-Beleg (1477) trug das
+  // Zweitgeraet auch ohne Beglaubigung. Seit 1606f verlangt der Beleg die eigene
+  // Beglaubigung des handelnden Geraets, also genau das, was hier fehlt. Damit
+  // ist der Verlust da, und ohne diese Zeile waere er OHNE WORT: ein Konto mit
+  // Gruppe, aber ohne Kinder und ohne Kontakte, fiel auf "none" durch (**P14**).
+  ok(fall({ gruppe: true }) === "groups",
+     "Konto nur mit gemeinsamer Gruppe: Hinweis (seit 1606f ist die Gruppe kein Netz mehr)");
+  // Und die Rangfolge — ein Hinweis, nicht drei. Der schwerere gewinnt.
+  ok(fall({ gruppe: true, kontakte: true }) === "contacts",
+     "Gruppe und Kontakte: der Kontakt-Text gewinnt");
+  ok(fall({ gruppe: true, kinder: true }) === "guardian",
+     "Gruppe und Kinder: der Verwalter-Text gewinnt");
+  // Die vier Vorbedingungen gelten fuer den Gruppen-Fall genauso — sonst stuende
+  // er, wo die anderen zu Recht schweigen.
+  ok(fall({ gruppe: true, touch: false }) === "none",
+     "Gruppe, aber Software-Konto: kein Hinweis");
+  ok(fall({ gruppe: true, zweitgeraet: false }) === "none",
+     "Gruppe, aber nur ein Geraet: kein Hinweis");
+  ok(fall({ gruppe: true, beglaubigt: JSON.stringify({ pub: "x", sig: "y" }) }) === "groups",
+     "Gegenprobe: eine Beglaubigung auf einen FREMDEN Schluessel zaehlt als fehlend");
+
+  // WIE VERLAESSLICH die drei Zeilen sind — gemessen gegen 753c2630, jeder
+  // Mutant vorher im Baum nachgewiesen:
+  //   Gruppen-Fall ganz heraus        4 von 4 rot (2 Pruefungen)
+  //   Rangfolge verdreht (Gruppe vor
+  //   Kontakten)                      4 von 4 rot (1 Pruefung)
+  // Der zweite ist der wichtigere: ohne ihn koennte jemand den Fall einbauen
+  // und dabei den KONTAKT-Text verdraengen, ohne dass etwas rot wird — der
+  // Hinweis staende dann da und saehe richtig aus, waehrend er den falschen
+  // Verlust benennt.
+  //
+  // WAS HIER BEWUSST NICHT STEHT: dass in dieser Lage kein Beleg mehr gebaut
+  // wird. Das ist der heutige Zustand und ein gemessener Preis (1606j), aber
+  // eine Zusicherung darauf wuerde beim Reparieren rot und den Deploy fuer alle
+  // aufhalten. Festgenagelt ist die Eigenschaft, die in JEDEM Fall gelten muss:
+  // der Verlust hat ein Wort (**P14**).
 
   // Und er geht wieder weg, sobald die Beglaubigung da ist — auch das ist eine
   // Zusicherung: ein Hinweis, der stehen bleibt, waere ein zweiter Ausfall.

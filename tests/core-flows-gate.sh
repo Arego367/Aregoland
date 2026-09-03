@@ -4411,6 +4411,21 @@ SMOKE_TESTS=(
   #        Beglaubigung, und der Ausfall ist derselbe. Der vierte haelt, dass ein
   #        Verwalter den SCHWEREREN Text behaelt (still verworfen schlaegt
   #        klingelt-nicht), statt in den Kontakt-Text zu rutschen.
+  #        SEIT 1606j EIN DRITTER FALL, und er ist eine Reparatur an einer Zeile
+  #        aus 1606f: die gemeinsame Gruppe war ein NETZ (der Gruppen-Beleg 1477
+  #        trug das Zweitgeraet auch ohne Beglaubigung) und ist seit 1606f keines
+  #        mehr — der Beleg verlangt jetzt die eigene Beglaubigung des handelnden
+  #        Geraets. Ein Konto mit Gruppe, aber ohne Kinder und ohne Kontakte,
+  #        fiel damit auf `"none"` durch: der Verlust war da, der Hinweis nicht
+  #        (gemessen `beleg: false`, `hinweis: "none"` — genau der Ausfall ohne
+  #        Wort, den **P14** verbietet). Gemessen gegen 753c2630: Gruppen-Fall
+  #        heraus 4/4 rot (2 Pruefungen), Rangfolge verdreht 4/4 rot (1).
+  #        DER ZWEITE IST DER WICHTIGERE: ohne ihn koennte jemand den Fall
+  #        einbauen und dabei den KONTAKT-Text verdraengen, ohne dass etwas rot
+  #        wird — der Hinweis staende da und benennte den falschen Verlust.
+  #        NICHT festgenagelt ist, dass in dieser Lage kein Beleg mehr entsteht.
+  #        Das ist der heutige Zustand und ein gemessener Preis; eine Zusicherung
+  #        darauf wuerde beim Reparieren rot und den Deploy fuer alle aufhalten.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen

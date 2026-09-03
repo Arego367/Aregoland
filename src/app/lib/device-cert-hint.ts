@@ -25,12 +25,28 @@
  *    an, klingelt es nur auf dem Gerät, über das er die Person kennt; die
  *    unbewiesenen Geschwister bleiben still. Gemessen in 1561e (Zeile H5) und
  *    1561s: beim normalen Kontakt gibt es dafür KEIN Netz — der Familien-Verbund
- *    (726) greift nur in der Verwalter-Beziehung, der Gruppen-Beleg (1477) nur
- *    bei gemeinsamer Gruppe.
+ *    (726) greift nur in der Verwalter-Beziehung.
+ *  * `"groups"` — das Konto ist in einer gemeinsamen Gruppe, hat aber weder
+ *    Kinder noch Kontakte. Was von diesem Gerät aus in der Gruppe getan wird,
+ *    wird bei den anderen nicht angewendet.
  *
- * Hat jemand beides, gewinnt `"guardian"`: das ist der schwerere Ausfall (still
- * verworfen statt bloß nicht geklingelt), und **eine** Geste behebt ohnehin
- * beides. Zwei Hinweise nebeneinander wären zweimal dieselbe Bitte (**P13**).
+ * ⚠️ DIE DRITTE ZEILE IST NEU, UND SIE IST DER GRUND, WARUM DER SATZ OBEN
+ * GEKÜRZT WURDE (1606j). Bis dahin stand dort, der Gruppen-Beleg (1477) greife
+ * „bei gemeinsamer Gruppe" — also: die Gruppe sei ein Netz, das den fehlenden
+ * Beweis auffängt. **Seit 1606f ist sie keines mehr.** Der Beleg verlangt jetzt
+ * die eigene Beglaubigung des handelnden Geräts, und genau die fehlt hier; ein
+ * Fingerabdruck-Konto baut nach einer Konto-Schlüssel-Konvergenz gar keinen
+ * Beleg mehr (gemessen vom Tester in 1606j, unabhängig nachgestellt).
+ *
+ * DAMIT WAR DER AUSFALL LAUTLOS — und das ist die eigentliche Reparatur hier.
+ * Wer in einer Gruppe ist, aber weder Kinder noch Kontakte hat, fiel durch alle
+ * vier Vorbedingungen hindurch auf `"none"`: gemessen `beleg: false` und
+ * `hinweis: "none"` in derselben Lage. Der Verlust war da, der Hinweis nicht.
+ * Genau das verbietet **P14**.
+ *
+ * Hat jemand mehreres, gewinnt `"guardian"`, dann `"contacts"`: das ist die
+ * Reihenfolge des schwereren Ausfalls, und **eine** Geste behebt ohnehin alle.
+ * Zwei Hinweise nebeneinander wären zweimal dieselbe Bitte (**P13**).
  *
  * VIER VORBEDINGUNGEN, alle nötig — sonst `"none"`:
  *  1. Das Konto verlangt pro Signatur einen Touch. Sonst entsteht die
@@ -58,10 +74,11 @@ import { loadContacts } from "@/app/auth/contacts";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getAccountRoster } from "@/app/lib/account-devices";
+import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 
 /** Welcher Hinweis ist fällig — und damit, welcher Verlust droht. */
-export type CertHintCase = "none" | "guardian" | "contacts";
+export type CertHintCase = "none" | "guardian" | "contacts" | "groups";
 
 export function deviceCertHintCase(): CertHintCase {
   const identity = loadIdentity();
@@ -71,8 +88,15 @@ export function deviceCertHintCase(): CertHintCase {
   if (getAccountKeyCertSig()) return "none";
   if (loadLinkedChildren().length > 0) return "guardian";
   if (loadContacts().length > 0) return "contacts";
-  // Weder Kinder noch Kontakte: es gibt niemanden, dem gegenüber die Geräte
-  // zusammengehören müssten. Kommt später einer dazu, greift der Hinweis von
-  // selbst — die Bedingung wird bei jedem Listen-Ereignis neu gerechnet.
+  // 1606j: Eine gemeinsame Gruppe zählt genauso. Gefragt wird nach dem KONTO,
+  // nicht nach diesem Gerät — im Mitglieder-Spiegel der Gruppe steht genau EIN
+  // Gerät je Person, und das handelnde Zweitgerät ist gerade NICHT dieses eine
+  // (sonst bräuchte es den Beleg nicht). Wer hier `isMemberOfAnyGroup` mit der
+  // eigenen Kennung fragt, bekommt auf dem betroffenen Gerät immer `false` und
+  // damit nie einen Hinweis.
+  if (getAccountRoster().some((d) => isMemberOfAnyGroup(d.deviceId))) return "groups";
+  // Weder Kinder noch Kontakte noch Gruppe: es gibt niemanden, dem gegenüber die
+  // Geräte zusammengehören müssten. Kommt später jemand dazu, greift der Hinweis
+  // von selbst — die Bedingung wird bei jedem Listen-Ereignis neu gerechnet.
   return "none";
 }

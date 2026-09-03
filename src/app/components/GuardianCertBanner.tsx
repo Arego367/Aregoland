@@ -33,7 +33,17 @@
  *    Kind — der schwerere Ausfall, darum hat er Vorrang),
  *  * sonst, mit Kontakten → es klingelt nur dort, wo die Gegenseite einen kennt.
  *    Gemessen in 1561e (H5) und 1561s: dafür gibt es beim normalen Kontakt KEIN
- *    Netz, anders als beim Verwalter (726) oder bei gemeinsamer Gruppe (1477).
+ *    Netz, anders als beim Verwalter (726).
+ *  * sonst, in einer gemeinsamen Gruppe → was von hier aus getan wird, wenden
+ *    die anderen nicht an (1606j).
+ *
+ * ⚠️ DER DRITTE FALL IST NEU, UND DIE ZEILE DARÜBER IST DESHALB KÜRZER. Bis
+ * 1606j stand dort, eine gemeinsame Gruppe sei ein Netz (der Gruppen-Beleg
+ * 1477). Seit 1606f ist sie keines mehr: der Beleg verlangt die eigene
+ * Beglaubigung des handelnden Geräts — also genau das, was hier fehlt. Ein
+ * Konto mit Gruppe, aber ohne Kinder und ohne Kontakte, bekam davon gar nichts
+ * zu sehen (gemessen: Beleg faellt aus, Hinweis „none"). Das ist der Ausfall
+ * ohne Wort, den **P14** verbietet.
  *
  * Welcher Fall greift, rechnet {@link deviceCertHintCase} aus — dort steht auch,
  * warum es zwei Sätze sind und nicht einer. **Eine** Geste behebt beide; zwei
@@ -113,8 +123,12 @@ export default function GuardianCertBanner() {
 
   // Ein Hinweis, zwei Wortlaute — welcher, sagt der Fall. Der Knopf ist in
   // beiden derselbe, weil die Geste dieselbe ist.
-  const titleKey = hint === "guardian" ? "guardianCert.bannerTitle" : "guardianCert.contactsTitle";
-  const bodyKey = hint === "guardian" ? "guardianCert.bannerBody" : "guardianCert.contactsBody";
+  const titleKey = hint === "guardian" ? "guardianCert.bannerTitle"
+    : hint === "groups" ? "guardianCert.groupsTitle"
+    : "guardianCert.contactsTitle";
+  const bodyKey = hint === "guardian" ? "guardianCert.bannerBody"
+    : hint === "groups" ? "guardianCert.groupsBody"
+    : "guardianCert.contactsBody";
 
   const handleConfirm = async () => {
     setBusy(true);

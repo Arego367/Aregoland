@@ -218,10 +218,30 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   // zurückgegeben (kein Touch, kein Schreiben). Fehlt sie — etwa nach einer
   // Konto-Schlüssel-Konvergenz, wo die abgelegte auf den ALTEN Schlüssel
   // lautet —, legt ein Software-Konto sie still nach. Ein Fingerabdruck-Konto
-  // bekommt ohne Touch-Erlaubnis `null` und baut dann keinen Beleg; das ist
-  // derselbe stille Normalfall wie beim Mitglieds-Eintrag darüber und dieselbe
-  // Restfläche, die 1477al schon benannt hat (sie geht mit dem nächsten
-  // Einrichtungs-Moment vorüber).
+  // bekommt ohne Touch-Erlaubnis `null` und baut dann keinen Beleg.
+  //
+  // ⚠️ DAS IST EIN PREIS, KEINE BEKANNTE RESTFLÄCHE — hier stand bis 1606j das
+  // Gegenteil („derselbe stille Normalfall wie beim Mitglieds-Eintrag darüber
+  // und dieselbe Restfläche, die 1477al schon benannt hat"), und beides ist
+  // falsch (Befund des Testers, 1606j):
+  //  * Der Mitglieds-Eintrag darüber LIEST nur (`getAccountRoster`); diese Zeile
+  //    kann SCHREIBEN wollen. Das ist ein zusätzlicher Fall, nicht derselbe.
+  //  * Eine Restfläche ist etwas, das nie ging. Das hier GING: auf `bb6f26a6`
+  //    wurde in genau dieser Lage ein Beleg gebaut und beim Empfänger
+  //    eingetragen. Es ist ein gemessener Rückschritt an Reichweite, den Glied 3
+  //    kostet — und Glied 3 hält nachweislich etwas (ohne es landet der Angriff
+  //    aus 1606d in allen fünf Sende-Mengen).
+  //
+  // Die Lage entsteht im Alltag, ohne dass jemand etwas falsch macht: laufen
+  // zwei Konto-Schlüssel zusammen (`mergeAccountKey`, ältester gewinnt), ist die
+  // abgelegte Beglaubigung alt-gebunden, und ein Fingerabdruck-Konto kann ohne
+  // Nutzer-Geste nicht neu beglaubigen — steht wörtlich so in
+  // {@link roster-attestation} zu 1500n.
+  //
+  // WAS SIE NICHT MEHR IST: lautlos. Genau diese Verfassung lässt seit 1606j den
+  // app-weiten Hinweis stehen ({@link device-cert-hint}, Fall `"groups"`), mit
+  // einer Geste zum Auflösen — vorher fiel ein Konto mit Gruppe, aber ohne
+  // Kinder und ohne Kontakte, auf `"none"` durch (**P14**).
   const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
   if (!actorAccountKeyCert) return null;
 

@@ -26,6 +26,8 @@
     "bannerBody": "Bestätige dieses Gerät einmal, damit dein Kind deine anderen Geräte (z.B. deinen PC) sicher erkennt und Nachrichten von dort ankommen. Danach läuft alles ohne weiteres Bestätigen.",
     "contactsTitle": "Anrufe auf alle deine Geräte bringen",
     "contactsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für andere nicht sicher zusammen: Ruft dich jemand an, klingelt es nur auf dem Gerät, über das er dich kennt — die übrigen bleiben still. Bestätige dieses Gerät einmal, dann zählt es mit. Danach läuft alles ohne weiteres Bestätigen.",
+    "groupsTitle": "Gerät für eure Gruppe bestätigen",
+    "groupsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für die anderen nicht sicher zusammen: Was du von hier aus in einer gemeinsamen Gruppe tust, kommt bei ihnen nicht an. Bestätige dieses Gerät einmal, dann zählt es mit. Danach läuft alles ohne weiteres Bestätigen.",
     "confirmBtn": "Gerät bestätigen",
     "error": "Bestätigung abgebrochen. Bitte erneut versuchen."
   },
