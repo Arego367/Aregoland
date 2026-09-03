@@ -62,24 +62,32 @@ function ok(cond, msg) {
 // Inviter:  Konto I mit Geräten I1 (bekannt) + I2 (Zweitgerät, per Roster geteilt)
 // Kontakt A: Konto A mit Geräten A1 (bekannt) + A2 (Zweitgerät)
 // Angreifer E: Kontakt mit einem Gerät E1 — Mitglied der Aufgabe, fälscht IDs
+const rosterStamp = "2026-01-01T00:00:00.000Z";
+
+// Die zwei BEGLAUBIGTEN Konten entstehen echt — der Nachbau
+// (`attested: [...]` in den Speicher) geht seit 1606m nicht mehr, und er waere
+// hier auch gefaehrlich: die Angriffs-Zeilen dieses Laufs waeren mit einer
+// wirkungslosen Beglaubigung ALLE gruen, aus dem falschen Grund, weil dann gar
+// nichts belegt ist. Begruendung im Helfer.
+const { attestedAccount } = await import("./harness/attested-roster.mjs");
+const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
+const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
+
+const kontoI = await attestedAccount(rosterStamp);
+const kontoA = await attestedAccount(rosterStamp);
+const I1 = kontoI.main.deviceId, I2 = kontoI.second.deviceId;
+const A1 = kontoA.main.deviceId, A2 = kontoA.second.deviceId;
+
+// Erst JETZT die eigene Welt — `attestedAccount` raeumt den Speicher.
+localStorage.clear();
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Ich" }));
 localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify(["M1", "M2"]));
-const rosterStamp = "2026-01-01T00:00:00.000Z";
-// 1500: `attested` sagt, welche Geraete diese Liste BELEGT statt nur behauptet
-// (geprueft beim Empfang, `device-roster-share::verifyRosterAttestation`). Seit
-// 1500b haengen die Berechtigungs-Gates hier an `isSenderAccountProven`, und das
-// fragt genau diesen beglaubigten Teil. Eine Liste OHNE `attested` traegt keine
-// Berechtigung mehr — dafuer steht der eigene Fall weiter unten.
-localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
-  I1: { devices: [
-    { deviceId: "I1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
-    { deviceId: "I2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp, attested: ["I1", "I2"] },
-  A1: { devices: [
-    { deviceId: "A1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
-    { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp, attested: ["A1", "A2"] },
-}));
+
+console.log("── Vorbedingung: zwei echt beglaubigte Konten ──");
+ok(await handleIncomingDeviceRoster(I1, kontoI.msg), "Konto I: die beglaubigte Liste kommt an");
+ok(await handleIncomingDeviceRoster(A1, kontoA.msg), "Konto A: die beglaubigte Liste kommt an");
+ok(getAttestedContactDevices(I1).length === 2, "Konto I: BEIDE Geraete sind belegt");
+ok(getAttestedContactDevices(A1).length === 2, "Konto A: BEIDE Geraete sind belegt");
 
 const OLD = "2026-01-01T00:00:00.000Z";
 let tick = 0;
@@ -94,9 +102,9 @@ function seedAsMember(extra = {}) {
     createdAt: OLD,
     updatedAt: OLD,
     requiresApproval: true,
-    invitedBy: "I1",
+    invitedBy: I1,
     invitedMembers: [
-      { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
+      { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
       { deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD },
     ],
@@ -116,7 +124,7 @@ function seedAsOwner() {
     invitedBy: "M1",
     invitedMembers: [
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
-      { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+      { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
       { deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD },
     ],
   }]));
@@ -157,7 +165,7 @@ function seedAsMemberReported() {
 seedAsMemberReported();
 
 let res = handleTaskApprovalDecision(
-  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: "I1", memberDeviceId: "M1", decision: "approved", updatedAt: fresh() },
+  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: I1, memberDeviceId: "M1", decision: "approved", updatedAt: fresh() },
   "E1",
 );
 ok(res === false, "E1 fälscht Bestätigung als Urheber I1 → Kanal-Bindung weist ab");
@@ -170,8 +178,8 @@ res = handleTaskApprovalDecision(
 ok(res === false, "E1 als er selbst → invitedBy-Prüfung weist ab (nur Urheber entscheidet)");
 
 res = handleTaskApprovalDecision(
-  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: "I1", memberDeviceId: "M1", decision: "approved", updatedAt: fresh() },
-  "I2",
+  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: I1, memberDeviceId: "M1", decision: "approved", updatedAt: fresh() },
+  I2,
 );
 ok(res === true, "Urheber bestätigt über sein Zweitgerät I2 → geht durch");
 ok(member("T1", "M1")?.status === "done", "mein Mitglieds-Status ist erledigt");
@@ -181,8 +189,8 @@ ok(!!task("T1")?.completedAt, "Erledigungs-Anker erst mit der Bestätigung geste
 
 seedAsMemberReported();
 res = handleTaskApprovalDecision(
-  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: "I1", memberDeviceId: "M1", decision: "rejected", updatedAt: fresh() },
-  "I1",
+  { _t: "task_approval_decision", taskId: "T1", senderDeviceId: I1, memberDeviceId: "M1", decision: "rejected", updatedAt: fresh() },
+  I1,
 );
 ok(res === true, "Ablehnung vom Urheber → geht durch");
 ok(member("T1", "M1")?.status === "open" && member("T1", "M1")?.pendingApproval === undefined,
@@ -193,21 +201,21 @@ ok(task("T1")?.status === "open", "Master-Status wieder offen");
 console.log("\n── task_approval_report (Empfang beim Urheber) ──");
 seedAsOwner();
 res = handleTaskApprovalReport(
-  { _t: "task_approval_report", taskId: "T2", deviceId: "A1", name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
-  "A1",
+  { _t: "task_approval_report", taskId: "T2", deviceId: A1, name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
+  A1,
 );
 ok(res === true, "Meldung von A1 über eigenen Kanal → angenommen");
-ok(!!member("T2", "A1")?.pendingApproval, "A1-Eintrag trägt die Schwebe");
-ok(member("T2", "A1")?.status === "open", "A1-Status bleibt offen (nur gemeldet)");
+ok(!!member("T2", A1)?.pendingApproval, "A1-Eintrag trägt die Schwebe");
+ok(member("T2", A1)?.status === "open", "A1-Status bleibt offen (nur gemeldet)");
 
 res = handleTaskApprovalReport(
-  { _t: "task_approval_report", taskId: "T2", deviceId: "A1", name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
+  { _t: "task_approval_report", taskId: "T2", deviceId: A1, name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
   "E1",
 );
 ok(res === false, "E1 fälscht Meldung für A1 → abgewiesen");
 
 seedAsOwner();
-res = applyRemoteApprovalReport("T2", { deviceId: "A1", name: "Anna", updatedAt: OLD }, { reportedAt: OLD });
+res = applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: OLD }, { reportedAt: OLD });
 ok(res === false, "LWW: veraltete Meldung (Stempel nicht jünger) → verworfen");
 
 localStorage.setItem(TASKS_KEY, JSON.stringify([{
@@ -215,64 +223,64 @@ localStorage.setItem(TASKS_KEY, JSON.stringify([{
   invitedBy: "M1",
   invitedMembers: [
     { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
-    { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+    { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
   ],
 }]));
-res = applyRemoteApprovalReport("T3", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
+res = applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
 ok(res === false, "Aufgabe ohne Freigabe-Schalter: keine Schwebe erzeugbar");
 
 // ── 4. HÄRTUNG: direktes done wird verworfen ────────────────────────────────
 console.log("\n── Härtung: task_status_update/list_item_status done ──");
 seedAsOwner();
 res = handleTaskStatusUpdate(
-  { _t: "task_status_update", taskId: "T2", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
-  "A1",
+  { _t: "task_status_update", taskId: "T2", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
+  A1,
 );
 ok(res === false, "Mitglied schickt direktes done auf Freigabe-Aufgabe → verworfen (Umgehung zu)");
-ok(member("T2", "A1")?.status === "open", "A1-Status bleibt offen");
+ok(member("T2", A1)?.status === "open", "A1-Status bleibt offen");
 
 res = handleTaskStatusUpdate(
-  { _t: "task_status_update", taskId: "T2", deviceId: "A1", name: "Anna", status: "snoozed", updatedAt: fresh() },
-  "A1",
+  { _t: "task_status_update", taskId: "T2", deviceId: A1, name: "Anna", status: "snoozed", updatedAt: fresh() },
+  A1,
 );
-ok(res === true && member("T2", "A1")?.status === "snoozed", "snoozed bleibt frei (kein Erledigt-Behaupten)");
+ok(res === true && member("T2", A1)?.status === "snoozed", "snoozed bleibt frei (kein Erledigt-Behaupten)");
 
 res = handleTaskListItemStatus(
-  { _t: "task_list_item_status", listId: "L1", taskId: "T2", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
-  "A1",
+  { _t: "task_list_item_status", listId: "L1", taskId: "T2", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
+  A1,
 );
 ok(res === false, "gleiche Härtung auf dem Listen-Item-Weg");
 
 seedAsMember();
 res = handleTaskStatusUpdate(
-  { _t: "task_status_update", taskId: "T1", deviceId: "I1", name: "Inviter", status: "done", updatedAt: fresh() },
-  "I1",
+  { _t: "task_status_update", taskId: "T1", deviceId: I1, name: "Inviter", status: "done", updatedAt: fresh() },
+  I1,
 );
-ok(res === true && member("T1", "I1")?.status === "done",
+ok(res === true && member("T1", I1)?.status === "done",
   "der Urheber selbst hakt SEINE Aufgabe direkt ab → geht durch (bestätigt sich nicht selbst)");
 
 // ── 5. Entscheidung des Urhebers (lokal) ────────────────────────────────────
 console.log("\n── decideLocalApproval ──");
 seedAsOwner();
 handleTaskApprovalReport(
-  { _t: "task_approval_report", taskId: "T2", deviceId: "A1", name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
-  "A1",
+  { _t: "task_approval_report", taskId: "T2", deviceId: A1, name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
+  A1,
 );
-updated = decideLocalApproval("T2", "A1", "approved");
+updated = decideLocalApproval("T2", A1, "approved");
 ok(!!updated, "Bestätigung einer schwebenden Meldung");
-ok(member("T2", "A1")?.status === "done" && member("T2", "A1")?.pendingApproval === undefined,
+ok(member("T2", A1)?.status === "done" && member("T2", A1)?.pendingApproval === undefined,
   "A1 ist bestätigt erledigt, Schwebe geräumt");
 ok(task("T2")?.status === "open", "eigener Status des Urhebers bleibt unberührt");
-updated = decideLocalApproval("T2", "A1", "approved");
+updated = decideLocalApproval("T2", A1, "approved");
 ok(updated === undefined, "Doppel-Entscheidung ohne Schwebe → no-op");
 
 seedAsOwner();
 handleTaskApprovalReport(
-  { _t: "task_approval_report", taskId: "T2", deviceId: "A1", name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
-  "A1",
+  { _t: "task_approval_report", taskId: "T2", deviceId: A1, name: "Anna", reportedAt: fresh(), updatedAt: fresh() },
+  A1,
 );
-updated = decideLocalApproval("T2", "A1", "rejected");
-ok(member("T2", "A1")?.status === "open" && member("T2", "A1")?.pendingApproval === undefined,
+updated = decideLocalApproval("T2", A1, "rejected");
+ok(member("T2", A1)?.status === "open" && member("T2", A1)?.pendingApproval === undefined,
   "Ablehnung: A1 wieder offen, Schwebe geräumt");
 
 // ── 6. Invite-Merge wischt frische Meldung nicht weg ────────────────────────
@@ -288,7 +296,7 @@ localStorage.setItem(TASKS_KEY, JSON.stringify([{
   requiresApproval: true, invitedBy: "M1",
   invitedMembers: [
     { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
-    { deviceId: "A1", name: "Anna", status: "open", updatedAt: T_MID, pendingApproval: { reportedAt: T_MID } },
+    { deviceId: A1, name: "Anna", status: "open", updatedAt: T_MID, pendingApproval: { reportedAt: T_MID } },
     { deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD },
   ],
 }]));
@@ -297,11 +305,11 @@ applyReceivedInvite({
   requiresApproval: true, invitedBy: "M1",
   invitedMembers: [
     { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
-    { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+    { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
     { deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD },
   ],
 }, "M1", "Ich", "M1", true);
-ok(!!member("T2", "A1")?.pendingApproval, "Member-LWW: frische Meldung überlebt den älteren Invite-Stand");
+ok(!!member("T2", A1)?.pendingApproval, "Member-LWW: frische Meldung überlebt den älteren Invite-Stand");
 ok(task("T2")?.title === "Rasen mähen (edit)", "Inhalt folgt trotzdem dem jüngeren Sender-Edit");
 
 // ── 7. HÄRTUNG: task_invite umgeht die Freigabe NICHT ───────────────────────
@@ -317,9 +325,9 @@ handleTaskInvite({
   _t: "task_invite", taskId: "T1", senderDeviceId: "E1", senderName: "Emil",
   task: {
     id: "T1", title: "Zimmer aufräumen", status: "open", createdAt: OLD, updatedAt: fresh(),
-    requiresApproval: true, invitedBy: "I1",
+    requiresApproval: true, invitedBy: I1,
     invitedMembers: [
-      { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
+      { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
       { deviceId: "E1", name: "Emil", status: "done", updatedAt: fresh() },
     ],
@@ -338,14 +346,14 @@ handleTaskInvite({
   },
   members: [],
 }, "M1", "Ich", "E1");
-ok(task("T1")?.invitedBy === "I1", "invitedBy bleibt beim etablierten Urheber (kein Angreifer-Wechsel)");
+ok(task("T1")?.invitedBy === I1, "invitedBy bleibt beim etablierten Urheber (kein Angreifer-Wechsel)");
 
 // 7c. Angreifer schaltet per Invite die Pflicht ab (kein requiresApproval) → bleibt an.
 handleTaskInvite({
   _t: "task_invite", taskId: "T1", senderDeviceId: "E1", senderName: "Emil",
   task: {
     id: "T1", title: "Zimmer aufräumen", status: "open", createdAt: OLD, updatedAt: fresh(),
-    invitedBy: "I1",
+    invitedBy: I1,
     invitedMembers: (loadTasks().find((t) => t.id === "T1")?.invitedMembers) ?? [],
   },
   members: [],
@@ -359,18 +367,18 @@ ok(handleTaskStatusUpdate(
 
 // 7d. Der ECHTE Urheber (kanal-gebunden über sein Zweitgerät I2) darf per Invite done tragen.
 handleTaskInvite({
-  _t: "task_invite", taskId: "T1", senderDeviceId: "I1", senderName: "Inviter",
+  _t: "task_invite", taskId: "T1", senderDeviceId: I1, senderName: "Inviter",
   task: {
     id: "T1", title: "Zimmer aufräumen", status: "open", createdAt: OLD, updatedAt: fresh(),
-    requiresApproval: true, invitedBy: "I1",
+    requiresApproval: true, invitedBy: I1,
     invitedMembers: [
-      { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
+      { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
       { deviceId: "E1", name: "Emil", status: "done", updatedAt: fresh() },
     ],
   },
   members: [],
-}, "M1", "Ich", "I2");
+}, "M1", "Ich", I2);
 ok(member("T1", "E1")?.status === "done", "Urheber-Invite (über Zweitgerät I2) darf done tragen — legitimer Edit nach Bestätigung");
 
 // ── WIEDERKEHRENDE Freigabe-Aufgabe — pro Vorkommen (11.24) ──────────────────
@@ -380,56 +388,56 @@ function seedRecurringOwner() {
     requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "M1",
     invitedMembers: [
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
-      { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+      { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
     ],
   }]));
 }
 seedRecurringOwner();
-applyRemoteApprovalReport("T3", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-15");
-ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-15"], "wiederkehrend: Meldung → pendingApprovals[Vorkommen]");
-ok(!member("T3", "A1")?.pendingApproval, "wiederkehrend: Einzel-Slot pendingApproval bleibt leer");
-applyRemoteApprovalReport("T3", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-16");
-ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-15"] && !!member("T3", "A1")?.pendingApprovals?.["2026-06-16"], "zwei Vorkommen schweben gleichzeitig (kein Wholesale-Verlust)");
-decideLocalApproval("T3", "A1", "approved", "2026-06-15");
-ok(!!member("T3", "A1")?.approvedDates?.["2026-06-15"], "Bestätigung stempelt approvedDates[Montag]");
-ok(!member("T3", "A1")?.pendingApprovals?.["2026-06-15"], "bestätigtes Vorkommen ist nicht mehr in Schwebe");
-ok(!!member("T3", "A1")?.pendingApprovals?.["2026-06-16"], "Dienstag bleibt unabhängig in Schwebe");
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-15");
+ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "wiederkehrend: Meldung → pendingApprovals[Vorkommen]");
+ok(!member("T3", A1)?.pendingApproval, "wiederkehrend: Einzel-Slot pendingApproval bleibt leer");
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-16");
+ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"] && !!member("T3", A1)?.pendingApprovals?.["2026-06-16"], "zwei Vorkommen schweben gleichzeitig (kein Wholesale-Verlust)");
+decideLocalApproval("T3", A1, "approved", "2026-06-15");
+ok(!!member("T3", A1)?.approvedDates?.["2026-06-15"], "Bestätigung stempelt approvedDates[Montag]");
+ok(!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "bestätigtes Vorkommen ist nicht mehr in Schwebe");
+ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-16"], "Dienstag bleibt unabhängig in Schwebe");
 ok(!task("T3").completedDates, "completedDates bleibt LEER (Bestätigt-Stand lebt in approvedDates)");
-decideLocalApproval("T3", "A1", "rejected", "2026-06-16");
-ok(!member("T3", "A1")?.pendingApprovals?.["2026-06-16"] && !member("T3", "A1")?.approvedDates?.["2026-06-16"], "Ablehnung räumt nur die Schwebe des Vorkommens");
-ok(!!member("T3", "A1")?.approvedDates?.["2026-06-15"], "Montag bleibt bestätigt");
+decideLocalApproval("T3", A1, "rejected", "2026-06-16");
+ok(!member("T3", A1)?.pendingApprovals?.["2026-06-16"] && !member("T3", A1)?.approvedDates?.["2026-06-16"], "Ablehnung räumt nur die Schwebe des Vorkommens");
+ok(!!member("T3", A1)?.approvedDates?.["2026-06-15"], "Montag bleibt bestätigt");
 // Einmalige Aufgabe ist unberührt (kein occDate → Einzel-Slot)
 seedAsOwner();
-applyRemoteApprovalReport("T2", { deviceId: "A1", name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
-ok(!!member("T2", "A1")?.pendingApproval && !member("T2", "A1")?.pendingApprovals, "einmalig: weiterhin Einzel-Slot, keine Vorkommens-Map");
+applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
+ok(!!member("T2", A1)?.pendingApproval && !member("T2", A1)?.pendingApprovals, "einmalig: weiterhin Einzel-Slot, keine Vorkommens-Map");
 
 // ── Sub-Merge + Urheber-Guard der Vorkommens-Maps (Sicherheit) ───────────────
 // Lokal: I1 Urheber, A1 hat pending[Mo] + approved[Di]; ICH (M1) bin Mitglied.
 localStorage.setItem(TASKS_KEY, JSON.stringify([{
   id: "T4", title: "Abwasch", status: "open", createdAt: OLD, updatedAt: OLD,
-  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "I1",
+  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: I1,
   invitedMembers: [
-    { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
-    { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD, pendingApprovals: { "2026-06-15": { reportedAt: OLD } }, approvedDates: { "2026-06-16": OLD } },
+    { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
+    { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD, pendingApprovals: { "2026-06-15": { reportedAt: OLD } }, approvedDates: { "2026-06-16": OLD } },
     { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
   ],
 }]));
 const incomingT4 = (senderApproved) => ({
   id: "T4", title: "Abwasch", status: "open", createdAt: OLD, updatedAt: fresh(),
-  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: "I1",
+  requiresApproval: true, recurrence: "FREQ=DAILY", invitedBy: I1,
   invitedMembers: [
-    { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
-    { deviceId: "A1", name: "Anna", status: "open", updatedAt: fresh(), approvedDates: senderApproved },
+    { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
+    { deviceId: A1, name: "Anna", status: "open", updatedAt: fresh(), approvedDates: senderApproved },
     { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
   ],
 });
 // Urheber-Invite (I1) bringt approved[Mi] — Union, lokale Maps bleiben erhalten.
-applyReceivedInvite(incomingT4({ "2026-06-17": fresh() }), "M1", "Ich", "I1", true);
-ok(!!member("T4", "A1")?.approvedDates?.["2026-06-16"] && !!member("T4", "A1")?.approvedDates?.["2026-06-17"], "Urheber-Invite: approvedDates werden per Schlüssel UNIONIERT");
-ok(!!member("T4", "A1")?.pendingApprovals?.["2026-06-15"], "Invite überschreibt laufende pendingApprovals NICHT (Sub-Merge)");
+applyReceivedInvite(incomingT4({ "2026-06-17": fresh() }), "M1", "Ich", I1, true);
+ok(!!member("T4", A1)?.approvedDates?.["2026-06-16"] && !!member("T4", A1)?.approvedDates?.["2026-06-17"], "Urheber-Invite: approvedDates werden per Schlüssel UNIONIERT");
+ok(!!member("T4", A1)?.pendingApprovals?.["2026-06-15"], "Invite überschreibt laufende pendingApprovals NICHT (Sub-Merge)");
 // Nicht-Urheber-Invite (E1) will approved[Do] einschleusen → ABGEWIESEN.
 applyReceivedInvite(incomingT4({ "2026-06-18": fresh() }), "M1", "Ich", "E1", false);
-ok(!member("T4", "A1")?.approvedDates?.["2026-06-18"], "Nicht-Urheber kann approvedDates NICHT wachsen lassen (Härtung)");
+ok(!member("T4", A1)?.approvedDates?.["2026-06-18"], "Nicht-Urheber kann approvedDates NICHT wachsen lassen (Härtung)");
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Freigabe-Tests grün." : `\n${failed} Test(s) rot.`);

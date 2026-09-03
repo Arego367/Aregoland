@@ -58,6 +58,9 @@ const {
   handleTaskListInvite,
 } = await import("../src/app/lib/task-invitations.ts");
 const { loadTasks, TASKS_KEY, TASK_LISTS_KEY } = await import("../src/app/lib/tasks.ts");
+// 1606m: die zwei BEGLAUBIGTEN Konten entstehen echt (siehe "Feste Welt").
+const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");
+const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -70,24 +73,30 @@ function ok(cond, msg) {
 // Inviter:  Konto I mit Geräten I1 (bekannt) + I2 (Zweitgerät, per Roster geteilt)
 // Kontakt A: Konto A mit Geräten A1 (bekannt) + A2 (Zweitgerät, per Roster geteilt)
 // Angreifer E: Kontakt mit einem Gerät E1 — Mitglied der Aufgabe, fälscht fremde IDs
+const rosterStamp = "2026-01-01T00:00:00.000Z";
+
+// Der beglaubigte Nachbau geht seit 1606m nicht mehr — der Helfer baut das
+// Konto darum wirklich (Begruendung dort).
+const { attestedAccount } = await import("./harness/attested-roster.mjs");
+
+const kontoI = await attestedAccount();
+const kontoA = await attestedAccount();
+const I1 = kontoI.main.deviceId, I2 = kontoI.second.deviceId;
+const A1 = kontoA.main.deviceId, A2 = kontoA.second.deviceId;
+
+// Erst JETZT die eigene Welt — `attestedAccount` raeumt den Speicher.
+store.clear();
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "M1", displayName: "Ich" }));
 localStorage.setItem("aregoland_device_sync_known_devices", JSON.stringify(["M1", "M2"]));
-const rosterStamp = "2026-01-01T00:00:00.000Z";
-// 1500: `attested` sagt, welche Geraete diese Liste BELEGT statt nur behauptet
-// (geprueft beim Empfang, `device-roster-share::verifyRosterAttestation`). Seit
-// 1500b haengen die Berechtigungs-Gates hier an `isSenderAccountProven`, und das
-// fragt genau diesen beglaubigten Teil. Eine Liste OHNE `attested` traegt keine
-// Berechtigung mehr — dafuer steht der eigene Fall weiter unten.
-localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
-  I1: { devices: [
-    { deviceId: "I1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
-    { deviceId: "I2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp, attested: ["I1", "I2"] },
-  A1: { devices: [
-    { deviceId: "A1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
-    { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
-  ], updatedAt: rosterStamp, attested: ["A1", "A2"] },
-}));
+
+// ── Vorbedingung, und sie ist die halbe Messung ──────────────────────────────
+// Ohne diese vier Zeilen koennte der ganze Lauf gruen sein, weil NICHTS belegt
+// ist — jede Abweisung waere dann richtig aus dem falschen Grund (1375).
+console.log("── Vorbedingung: zwei echt beglaubigte Konten ──");
+ok(await handleIncomingDeviceRoster(I1, kontoI.msg), "Konto I: die beglaubigte Liste kommt an");
+ok(await handleIncomingDeviceRoster(A1, kontoA.msg), "Konto A: die beglaubigte Liste kommt an");
+ok(getAttestedContactDevices(I1).length === 2, "Konto I: BEIDE Geraete sind belegt");
+ok(getAttestedContactDevices(A1).length === 2, "Konto A: BEIDE Geraete sind belegt");
 
 const OLD = "2026-01-01T00:00:00.000Z";
 let tick = 0;
@@ -100,10 +109,10 @@ function seedTask() {
     status: "open",
     createdAt: OLD,
     updatedAt: OLD,
-    invitedBy: "I1",
+    invitedBy: I1,
     invitedMembers: [
-      { deviceId: "I1", name: "Inviter", status: "open", updatedAt: OLD },
-      { deviceId: "A1", name: "Anna", status: "open", updatedAt: OLD },
+      { deviceId: I1, name: "Inviter", status: "open", updatedAt: OLD },
+      { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
       { deviceId: "E1", name: "Emil", status: "open", updatedAt: OLD },
       { deviceId: "M1", name: "Ich", status: "open", updatedAt: OLD },
     ],
@@ -114,32 +123,32 @@ const memberStatus = (deviceId) =>
 
 // ── 1. Guard direkt ──────────────────────────────────────────────────────────
 console.log("── isSenderAccountBound ──");
-ok(isSenderAccountBound("A1", "A1"), "Kanal-Gleichheit: A1 über A1");
-ok(isSenderAccountBound("A1", "A2"), "Konto-weit: Erstgeräte-Eintrag A1 über A-Zweitgerät A2");
-ok(isSenderAccountBound("A2", "A1"), "Konto-weit auch andersrum: A2 über A1");
+ok(isSenderAccountBound(A1, A1), "Kanal-Gleichheit: A1 über A1");
+ok(isSenderAccountBound(A1, A2), "Konto-weit: Erstgeräte-Eintrag A1 über A-Zweitgerät A2");
+ok(isSenderAccountBound(A2, A1), "Konto-weit auch andersrum: A2 über A1");
 ok(isSenderAccountBound("M1", "M2"), "eigenes Konto: M1-Eintrag über eigenes Zweitgerät M2");
-ok(!isSenderAccountBound("A1", "E1"), "Fälschung: E1 behauptet A1 → abgewiesen");
-ok(!isSenderAccountBound("I1", "A2"), "Fälschung über Zweitgerät: A2 behauptet I1 → abgewiesen");
+ok(!isSenderAccountBound(A1, "E1"), "Fälschung: E1 behauptet A1 → abgewiesen");
+ok(!isSenderAccountBound(I1, A2), "Fälschung über Zweitgerät: A2 behauptet I1 → abgewiesen");
 ok(!isSenderAccountBound("M1", "E1"), "Fälschung meiner eigenen ID durch E1 → abgewiesen");
-ok(!isSenderAccountBound("A1", null), "ohne Transport-Peer → abgewiesen");
-ok(!isSenderAccountBound("", "A1"), "leere behauptete ID → abgewiesen");
+ok(!isSenderAccountBound(A1, null), "ohne Transport-Peer → abgewiesen");
+ok(!isSenderAccountBound("", A1), "leere behauptete ID → abgewiesen");
 
 // ── 2. task_status_update ────────────────────────────────────────────────────
 console.log("\n── task_status_update ──");
 seedTask();
 let res = handleTaskStatusUpdate(
-  { _t: "task_status_update", taskId: "T1", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
+  { _t: "task_status_update", taskId: "T1", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
   "E1",
 );
 ok(res === false, "E1 fälscht Status für A1 → Handler weist ab");
-ok(memberStatus("A1") === "open", "A1-Status bleibt unverändert offen");
+ok(memberStatus(A1) === "open", "A1-Status bleibt unverändert offen");
 
 res = handleTaskStatusUpdate(
-  { _t: "task_status_update", taskId: "T1", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
-  "A2",
+  { _t: "task_status_update", taskId: "T1", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
+  A2,
 );
 ok(res === true, "A-Zweitgerät A2 meldet Status für A1-Eintrag → geht durch");
-ok(memberStatus("A1") === "done", "A1-Status ist jetzt erledigt");
+ok(memberStatus(A1) === "done", "A1-Status ist jetzt erledigt");
 
 res = handleTaskStatusUpdate(
   { _t: "task_status_update", taskId: "T1", deviceId: "E1", name: "Emil", status: "done", updatedAt: fresh() },
@@ -151,32 +160,32 @@ ok(res === true && memberStatus("E1") === "done", "E1 über eigenen Kanal für s
 console.log("\n── task_invite_decline ──");
 seedTask();
 res = handleTaskInviteDecline(
-  { _t: "task_invite_decline", taskId: "T1", deviceId: "A1", name: "Anna", updatedAt: fresh() },
+  { _t: "task_invite_decline", taskId: "T1", deviceId: A1, name: "Anna", updatedAt: fresh() },
   "E1",
 );
 ok(res === false, "E1 trägt A1 aus fremder Kopie aus → abgewiesen");
-ok(memberStatus("A1") !== undefined, "A1 ist weiterhin Mitglied");
+ok(memberStatus(A1) !== undefined, "A1 ist weiterhin Mitglied");
 
 res = handleTaskInviteDecline(
-  { _t: "task_invite_decline", taskId: "T1", deviceId: "A1", name: "Anna", updatedAt: fresh() },
-  "A2",
+  { _t: "task_invite_decline", taskId: "T1", deviceId: A1, name: "Anna", updatedAt: fresh() },
+  A2,
 );
 ok(res === true, "A tritt über sein Zweitgerät A2 mit dem A1-Eintrag aus → geht durch");
-ok(memberStatus("A1") === undefined, "A1 ist ausgetragen");
+ok(memberStatus(A1) === undefined, "A1 ist ausgetragen");
 
 // ── 4. task_invite_revoke ────────────────────────────────────────────────────
 console.log("\n── task_invite_revoke ──");
 seedTask();
 res = handleTaskInviteRevoke(
-  { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: "I1", deletedAt: fresh() },
+  { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: I1, deletedAt: fresh() },
   "E1",
 );
 ok(res === false, "E1 fälscht Rückzug als Inviter I1 → abgewiesen");
 ok(loadTasks().some((t) => t.id === "T1"), "Aufgabe existiert weiterhin");
 
 res = handleTaskInviteRevoke(
-  { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: "I1", deletedAt: fresh() },
-  "I2",
+  { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: I1, deletedAt: fresh() },
+  I2,
 );
 ok(res === true, "Inviter zieht über sein Zweitgerät I2 zurück → geht durch");
 // 817g: der Rückzug löscht nicht mehr hart, sondern markiert entscheidungs-offen.
@@ -186,16 +195,16 @@ ok(loadTasks().find((t) => t.id === "T1")?.revoked?.origin === "deleted", "Aufga
 console.log("\n── task_list_item_status ──");
 seedTask();
 res = handleTaskListItemStatus(
-  { _t: "task_list_item_status", listId: "L1", taskId: "T1", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
+  { _t: "task_list_item_status", listId: "L1", taskId: "T1", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
   "E1",
 );
-ok(res === false && memberStatus("A1") === "open", "E1 fälscht Listen-Item-Status für A1 → abgewiesen");
+ok(res === false && memberStatus(A1) === "open", "E1 fälscht Listen-Item-Status für A1 → abgewiesen");
 
 res = handleTaskListItemStatus(
-  { _t: "task_list_item_status", listId: "L1", taskId: "T1", deviceId: "A1", name: "Anna", status: "done", updatedAt: fresh() },
-  "A1",
+  { _t: "task_list_item_status", listId: "L1", taskId: "T1", deviceId: A1, name: "Anna", status: "done", updatedAt: fresh() },
+  A1,
 );
-ok(res === true && memberStatus("A1") === "done", "A1 über eigenen Kanal → geht durch");
+ok(res === true && memberStatus(A1) === "done", "A1 über eigenen Kanal → geht durch");
 
 // ── 6. task_invite ───────────────────────────────────────────────────────────
 console.log("\n── task_invite ──");
@@ -220,15 +229,15 @@ const inviteMsg = (taskId, senderDeviceId, invitedBy, updatedAt) => ({
 });
 
 seedTask();
-res = handleTaskInvite(inviteMsg("T2", "I1", "I1", fresh()), "M1", "Ich", "E1");
+res = handleTaskInvite(inviteMsg("T2", I1, I1, fresh()), "M1", "Ich", "E1");
 ok(res === false, "E1 fälscht Invite als I1 → Handler weist ab");
 ok(!loadTasks().some((t) => t.id === "T2"), "gefälschter Invite legt nichts an");
 
-res = handleTaskInvite(inviteMsg("T2", "I1", "I1", fresh()), "M1", "Ich", "I1");
+res = handleTaskInvite(inviteMsg("T2", I1, I1, fresh()), "M1", "Ich", I1);
 ok(res === true, "legitimer Invite von I1 über eigenen Kanal → geht durch");
-ok(loadTasks().find((t) => t.id === "T2")?.invitedBy === "I1", "T2 angelegt, Urheber I1");
+ok(loadTasks().find((t) => t.id === "T2")?.invitedBy === I1, "T2 angelegt, Urheber I1");
 
-res = handleTaskInvite(inviteMsg("T3", "I1", "I1", fresh()), "M1", "Ich", "I2");
+res = handleTaskInvite(inviteMsg("T3", I1, I1, fresh()), "M1", "Ich", I2);
 ok(res === true && loadTasks().some((t) => t.id === "T3"), "Invite mit I1-Absender vom I-Zweitgerät I2 → geht durch");
 
 // Eigentums-Dreh (Kern-Angriff): E1 sendet EHRLICH über seinen eigenen Kanal
@@ -238,7 +247,7 @@ ok(res === true && loadTasks().some((t) => t.id === "T3"), "Invite mit I1-Absend
 seedTask();
 res = handleTaskInvite(inviteMsg("T1", "E1", "E1", fresh()), "M1", "Ich", "E1");
 ok(res === true, "ehrlicher E1-Invite auf etablierte T1 wird angenommen (Inhalt via LWW)");
-ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === "I1", "Urheber bleibt I1 — E1 dreht das Eigentum nicht auf sich");
+ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === I1, "Urheber bleibt I1 — E1 dreht das Eigentum nicht auf sich");
 res = handleTaskInviteRevoke(
   { _t: "task_invite_revoke", taskId: "T1", senderDeviceId: "E1", deletedAt: fresh() },
   "E1",
@@ -272,7 +281,7 @@ const listMsg = (senderDeviceId, updatedAt) => ({
     createdAt: OLD,
     updatedAt,
     invitedMembers: [
-      { deviceId: "I1", name: "Inviter", role: "editor" },
+      { deviceId: I1, name: "Inviter", role: "editor" },
       { deviceId: "E1", name: "Emil", role: "editor" },
       { deviceId: "M1", name: "Ich", role: "editor" },
     ],
@@ -281,19 +290,19 @@ const listMsg = (senderDeviceId, updatedAt) => ({
 });
 const storedLists = () => JSON.parse(localStorage.getItem(TASK_LISTS_KEY) ?? "[]");
 
-res = handleTaskListInvite(listMsg("I1", fresh()), "M1", "Ich", "E1");
+res = handleTaskListInvite(listMsg(I1, fresh()), "M1", "Ich", "E1");
 ok(res === false, "E1 fälscht Listen-Invite als I1 → Handler weist ab");
 ok(!storedLists().some((l) => l.id === "L1"), "gefälschter Listen-Invite legt nichts an");
 
-res = handleTaskListInvite(listMsg("I1", fresh()), "M1", "Ich", "I2");
+res = handleTaskListInvite(listMsg(I1, fresh()), "M1", "Ich", I2);
 ok(res === true, "Listen-Invite mit I1-Absender vom I-Zweitgerät I2 → geht durch");
-ok(storedLists().find((l) => l.id === "L1")?.invitedBy === "I1", "L1 angelegt, Listen-Eigentümer I1");
+ok(storedLists().find((l) => l.id === "L1")?.invitedBy === I1, "L1 angelegt, Listen-Eigentümer I1");
 
 // Eigentums-Dreh auf Listen-Ebene: E1 sendet EHRLICH einen Re-Invite mit
 // frischem Stand → Bindung besteht, das etablierte Listen-Eigentum bleibt.
 res = handleTaskListInvite(listMsg("E1", fresh()), "M1", "Ich", "E1");
 ok(res === true, "ehrlicher E1-Re-Invite auf etablierte L1 wird angenommen");
-ok(storedLists().find((l) => l.id === "L1")?.invitedBy === "I1", "Listen-Eigentümer bleibt I1 — E1 dreht das Eigentum nicht auf sich");
+ok(storedLists().find((l) => l.id === "L1")?.invitedBy === I1, "Listen-Eigentümer bleibt I1 — E1 dreht das Eigentum nicht auf sich");
 
 // Eigentums-Dreh am MITREISENDEN Item: die etablierte T1 (Urheber I1) reist in
 // E1s Listen-Paket mit `invitedBy = E1` → der Item-Urheber bleibt stabil
@@ -312,7 +321,7 @@ const listWithItem = {
 };
 res = handleTaskListInvite(listWithItem, "M1", "Ich", "E1");
 ok(res === true, "ehrliches E1-Listen-Paket mit mitreisendem Item wird angenommen");
-ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === "I1", "Item-Urheber bleibt I1 — E1 dreht das Item-Eigentum nicht per Listen-Paket");
+ok(loadTasks().find((t) => t.id === "T1")?.invitedBy === I1, "Item-Urheber bleibt I1 — E1 dreht das Item-Eigentum nicht per Listen-Paket");
 
 // ── 1500b: eine UNBEGLAUBIGTE Liste trägt keine Berechtigung mehr ───────────
 // Der Kern des Umbaus. Bis 1500 fragten diese Gates den vollen Personen-Index
@@ -345,7 +354,7 @@ localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
   ], updatedAt: rosterStamp },                       // KEIN `attested`
   E1: { devices: [
     { deviceId: "E1", publicKeyJwk: {}, isMain: true, updatedAt: rosterStamp },
-    { deviceId: "A2", publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
+    { deviceId: A2, publicKeyJwk: {}, isMain: false, updatedAt: rosterStamp },
   ], updatedAt: rosterStamp },                       // KEIN `attested` — 1414bn
 }));
 
@@ -353,30 +362,30 @@ localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
 // „geht nicht" womöglich nur, dass die Welt gar nicht steht (1375).
 ok(isSenderAccountBound("U1", "U2") === true,
   "Gegenprobe: der VOLLE Index führt U1 und U2 weiter zusammen (Anzeige bleibt)");
-ok(isSenderAccountBound("A2", "E1") === true,
+ok(isSenderAccountBound(A2, "E1") === true,
   "Gegenprobe: der VOLLE Index glaubt E1 auch Annas Zweitgerät — die Behauptung von 1414bn");
 
 ok(isSenderAccountProven("U1", "U2") === false,
   "unbeglaubigte Liste: U2 spricht NICHT für den U1-Eintrag (Restfläche, P14)");
-ok(isSenderAccountProven("A2", "E1") === false,
+ok(isSenderAccountProven(A2, "E1") === false,
   "eingekopiertes Fremd-Gerät: E1 spricht NICHT für A2 (1414bn ist zu)");
 // Und weil A2 über Annas BEGLAUBIGTE Liste zu A1 gehört, hätte E1 damit auch
 // für den A1-Eintrag gesprochen — der Angriff geht über die Vereinigung, nicht
 // über die eine Kennung.
-ok(isSenderAccountBound("A1", "E1") === true,
+ok(isSenderAccountBound(A1, "E1") === true,
   "Gegenprobe: über die Vereinigung reichte die Behauptung bis zum A1-Eintrag");
-ok(isSenderAccountProven("A1", "E1") === false,
+ok(isSenderAccountProven(A1, "E1") === false,
   "und auch dorthin nicht mehr");
 
 // Und jetzt durch einen echten Handler — die Zeile, um die es geht.
 seedTask();
-res = handleTaskStatusUpdate({ taskId: "T1", deviceId: "A1", status: "done", updatedAt: fresh() }, "E1");
+res = handleTaskStatusUpdate({ taskId: "T1", deviceId: A1, status: "done", updatedAt: fresh() }, "E1");
 ok(res === false, "E1 meldet Status als A1 über die eingekopierte Liste → Handler weist ab");
-ok(loadTasks().find((t) => t.id === "T1")?.invitedMembers.find((m) => m.deviceId === "A1")?.status !== "done",
+ok(loadTasks().find((t) => t.id === "T1")?.invitedMembers.find((m) => m.deviceId === A1)?.status !== "done",
   "A1-Status ist NICHT erledigt — die Behauptung wurde keine Berechtigung");
 
 // Die Gegenrichtung im selben Atemzug: das BEGLAUBIGTE Zweitgerät trägt weiter.
-res = handleTaskStatusUpdate({ taskId: "T1", deviceId: "A1", status: "done", updatedAt: fresh() }, "A2");
+res = handleTaskStatusUpdate({ taskId: "T1", deviceId: A1, status: "done", updatedAt: fresh() }, A2);
 ok(res === true, "Gegenrichtung: das beglaubigte Zweitgerät A2 spricht weiter für A1");
 
 // ── 1500b: keine Berechtigungs-Zeile nimmt mehr die behauptbare Fassung ─────
