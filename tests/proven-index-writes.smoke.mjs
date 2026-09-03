@@ -29,6 +29,19 @@
 // Dieser Lauf blieb dabei gruen: er zaehlt die Tueren und ruft sie richtig auf —
 // wer eine ERLAUBTE Tuer falsch beliefert, steht in keiner Liste.
 //
+// UND DER DRITTE EINGANG WAR GAR KEINE TUER (1606i, wieder der Tester). Er hat
+// nicht nach Funktionen gesucht, sondern die EINGAENGE von
+// `buildPersonIndex({provenOnly:true})` abgezaehlt — es sind drei, und der dritte
+// ist ein localStorage-Schluessel. Der Beleg der Geraete-Liste wurde beim Ablegen
+// geprueft und danach WEGGEWORFEN; auf der Platte stand nur noch sein SCHLUSS
+// (`attested: string[]`). Ein Modul, das den Schluessel roh schreibt — Import,
+// Umzug, Wiederherstellung —, brauchte keine der bewachten Funktionen.
+//
+// Der Unterschied zu den zwei Nachbarn war genau das: die sind FLUECHTIG und
+// werden jede Sitzung aus ihren geprueften Wegen neu gebaut, also ueberlebt dort
+// kein Schluss seinen Beweis. Seit 1606m liegt beim Roster das BEWEISMATERIAL auf
+// der Platte, und der Schluss entsteht fluechtig daneben.
+//
 // DIE REGEL, DIE JETZT GILT — und sie ist die Zusicherung dieses Laufs:
 //
 //   **Ein Eingang in den Beweis-Index nimmt vom Aufrufer nie entgegen, WER zu
@@ -47,8 +60,10 @@
 //          noch das PAKET: der Handelnde steht darin und wird aus seinem
 //          Geraete-Schluessel ABGELEITET (die Kennung ist dessen Fingerabdruck).
 //   Beglaubigung → `contact-device-rosters.ts`, das sie beim Ablegen selbst
-//          NACHRECHNET (`roster-attestation.ts`): wer eine Kennung nennt, muss
-//          ihren privaten Schluessel halten.
+//          NACHRECHNET (`roster-attestation.ts`) — und seit 1606m auch beim
+//          LESEN: abgelegt wird der Beleg, der Schluss liegt fluechtig daneben
+//          und wird einmal je Sitzung neu gerechnet
+//          (`verifyStoredAttestations`).
 //
 // WAS DIESER LAUF FESTNAGELT, in zwei Haelften:
 //
@@ -72,7 +87,7 @@
 // sondern ein getauschtes Loch (**P16** — der Anker faellt nie weg).
 //
 // WIE VERLAESSLICH — gemessen, nicht geschaetzt. `npx tsx` gegen den Baum,
-// gemessen gegen 61f5ff0e; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
+// gemessen gegen b311c21f; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
 // der gar nicht greift, meldet dasselbe Gruen wie ein heiler Riegel).
 //   heiler Baum                                          8 von  8 Laeufen gruen
 //   ausgefallener Umlauf gilt als ANTWORT                4 von  4 rot ( 4 Pruefungen)
@@ -87,15 +102,36 @@
 //   kanonische Form ohne den Handelnden                  4 von  4 rot ( 2 Pruefungen)
 //   der Handelnde wieder als ARGUMENT (Fehler 1606d)     4 von  4 rot ( 1 Pruefung)
 //   `saveContactRoster` glaubt der Liste statt zu rechnen 4 von 4 rot ( 3 Pruefungen)
+//   der SCHLUSS wieder von der Platte  (Fehler 1606i)    4 von  4 rot ( 4 Pruefungen)
+//   das Nachrechnen glaubt dem Beleg                     4 von  4 rot ( 3 Pruefungen)
+//   die Geraete-Beglaubigung wird nicht aufbewahrt       4 von  4 rot ( 2 Pruefungen)
 //   ein Setzer kommt zurueck — unter ANDEREM Namen       4 von  4 rot ( 3 Pruefungen)
 //   Zurueckspielen der Listen wieder erlaubt             4 von  4 rot ( 2 Pruefungen)
 //   reine Umbenennung modul-privater Namen               0 von  4 rot  (ABSICHTLICH gruen)
 //
-// UND EINER, DER NICHT GEZAEHLT IST, WEIL ER NICHTS AENDERT: `if (!resp) return
-// nichts;` ersatzlos zu streichen bleibt gruen (0/4). Der Null-Zugriff eine
-// Zeile weiter faellt in denselben `catch` und liefert dasselbe Ergebnis. Die
-// Zeile ist Klarheit, keine Zusicherung; er steht hier, damit niemand ihn fuer
-// einen vergessenen Riegel haelt.
+// UND ZWEI, DIE NICHT GEZAEHLT SIND, WEIL SIE NICHTS AENDERN — beide stehen hier,
+// damit niemand sie fuer vergessene Riegel haelt:
+//   `if (!resp) return nichts;` ersatzlos streichen (0/4): der Null-Zugriff eine
+//     Zeile weiter faellt in denselben `catch` und liefert dasselbe Ergebnis.
+//   den Beleg auch OHNE bestandene Pruefung ablegen (0/4): beim Lesen wird er
+//     ohnehin nachgerechnet und faellt dort durch. Das ist kein Loch, sondern
+//     die Probe darauf, dass die Zusicherung an der LESE-Seite haengt und nicht
+//     daran, dass die Schreib-Seite sorgfaeltig war. Auf der Platte laege dann
+//     totes Material — aergerlich, nicht gefaehrlich.
+//
+// WAS DAS NACHRECHNEN KOSTET — gemessen, nicht geschaetzt (**P10**, gegen
+// b311c21f, echte P-256-Schluessel und echte Belege):
+//   Kontakte x Geraete   Nachrechnen   Roster-Speicher   50x Index-Bau
+//    10 x 2                 79 ms          11 KB             27 ms
+//    50 x 2                392 ms          55 KB             71 ms
+//    50 x 4                648 ms          91 KB             95 ms
+//   200 x 2               1457 ms         219 KB            212 ms
+//
+// Es waechst linear (~7 ms je Kontakt-Geraet) und laeuft EINMAL je Sitzung,
+// nebenher — nicht auf dem Heiss-Pfad. Der Index-Bau selbst kostet unveraendert
+// ~1,4 ms (er liest die fertige Map, wo er vorher das Feld von der Platte las).
+// Der Speicher ist der GANZE Roster-Topf, nicht der Zuwachs; dazu kommen je
+// Kontakt die Beglaubigungen der Geraete und die Konto-Unterschrift.
 //
 // DREI MUTANTEN SIND ERST BEIM ZWEITEN ANLAUF ROT GEWORDEN, und das ist der
 // lehrreichste Teil dieses Laufs. Jedes Mal war der Fall SCHON DA und hat die
@@ -185,8 +221,8 @@ const rosterNs = await import("../src/app/lib/contact-device-rosters.ts");
 const verbundNs = await import("../src/app/lib/signal/guardian-targets.ts");
 const kinshipNs = await import("../src/app/lib/group-actor-proof.ts");
 const indexNs = await import("../src/app/lib/person-identity.ts");
-const { saveContactRoster } = rosterNs;
-const { resolveGuardianTargets, resolveFamilyVerbuende, clearServerVerbuende } = verbundNs;
+const { saveContactRoster, getAttestedContactDevices, verifyStoredAttestations, clearProvenAttestations } = rosterNs;
+const { resolveGuardianTargets, resolveFamilyVerbuende, clearServerVerbuende, clearGuardianTargets } = verbundNs;
 const { absorbGroupActorProof, buildGroupActorProof, GROUP_ACTOR_FIELD, clearProvenKinship,
         isProvenKinship, resetGroupActorProofCacheForTests } = kinshipNs;
 const { buildPersonIndex } = indexNs;
@@ -246,7 +282,12 @@ const [fremd] = stranger.devices;
 
 /** Die Welt des KINDES: eigene Identitaet mit `is_child`, Verwalter-Anker, Kontakt. */
 async function asChild() {
+  // `clearServerVerbuende` leert die Verbund-Gruppen und den Sitzungs-Merker,
+  // NICHT die Anruf-Ziel-Overrides — die sind ein eigener Topf. Ohne die zweite
+  // Zeile trug eine Aufloesung aus Abschnitt 1 bis in Abschnitt 3b hinein und
+  // faelschte dort die Anruf-Zahl (selbst gemessen: `anruf=2` statt 1).
   clearServerVerbuende();
+  clearGuardianTargets();
   clearProvenKinship();
   resetGroupActorProofCacheForTests();
   const me = await newDevice();
@@ -641,12 +682,80 @@ console.log("\n── 3. Roster-Beglaubigung: `attested` wird gerechnet, nicht e
   const child = await asChild();
   ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg),
      "Gegenprobe: die echte Verwalter-Liste kommt an");
-  const eintrag = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gHandy.deviceId] ?? {};
-  ok((eintrag.attested ?? []).includes(gPc.deviceId),
+  ok(getAttestedContactDevices(gHandy.deviceId).some((d) => d.deviceId === gPc.deviceId),
      "Gegenprobe: das Zweitgeraet ist BELEGT — die Pruefung im Speicher rechnet den echten Beweis auf");
-  const s = stellen(child.deviceId);
-  melde("echte Liste", s);
-  ok(s.klingeln.includes(gPc.deviceId) && s.anruf.includes(gPc.deviceId) && s.belohnung.includes(gPc.deviceId),
+  // 1606m: und auf der Platte liegt der BELEG, nicht sein Schluss.
+  const eintrag = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gHandy.deviceId] ?? {};
+  ok(!!eintrag.attestation && !eintrag.attested,
+     "Gegenprobe: gespeichert ist das Beweismaterial, nicht die fertige Kennungs-Liste");
+  // Und er ueberlebt den Neustart — der fluechtige Topf wird aus dem Beleg neu
+  // gerechnet. Ohne diese Zeile waere „fluechtig" nur ein Verlust.
+  clearProvenAttestations();
+  const nachNeustart = stellen(child.deviceId);
+  melde("nach Neustart", nachNeustart);
+  ok(!drin(nachNeustart, gPc.deviceId),
+     "Zwischenstand: nach dem Neustart traegt der Beleg in KEINER Menge (P16 — der sichere Zustand steht)");
+  const nachgerechnet = await verifyStoredAttestations();
+  ok(nachgerechnet.belegt === 1,
+     `nach dem Nachrechnen traegt der Beleg wieder (${JSON.stringify(nachgerechnet)})`);
+  ok(stellen(child.deviceId).klingeln.includes(gPc.deviceId),
+     "…und das ehrliche Zweitgeraet steht wieder im Ziel");
+}
+
+// ── 3b. DER DRITTE EINGANG: der Speicher-Schluessel selbst ──────────────────
+// Er ist keine Funktion, und darum fasst ihn kein Riegel an den Tueren. Ein
+// Modul, das `aregoland_contact_device_rosters` roh schreibt — ein Import-, ein
+// Umzugs-, ein Wiederherstellungs-Weg —, braucht keine der bewachten
+// Funktionen. Gemessen vom Tester (1606i): ein Fremder stand danach in allen
+// fuenf Sende-Mengen, ohne eine einzige Unterschrift.
+//
+// Seit 1606m steht auf der Platte der BELEG und nicht sein Schluss: ein
+// hingeschriebenes `attested` wird gar nicht mehr gelesen, und ein
+// `attestation`-Feld muss die Pruefung bestehen.
+console.log("\n── 3b. Der Speicher-Schluessel: ein hingeschriebener Schluss zaehlt nicht ──");
+{
+  const child = await asChild();
+  const roh = (extra) => store.set("aregoland_contact_device_rosters", JSON.stringify({
+    [gHandy.deviceId]: {
+      devices: [
+        { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: true, updatedAt: STAMP },
+        { deviceId: fremd.deviceId, publicKeyJwk: fremd.publicKeyJwk, isMain: false, updatedAt: STAMP },
+      ],
+      updatedAt: STAMP,
+      ...extra,
+    },
+  }));
+
+  // (a) Der fertige Schluss, frei erfunden — der Angriff aus 1606i.
+  roh({ attested: [gHandy.deviceId, fremd.deviceId] });
+  const s1 = stellen(child.deviceId);
+  melde("roher Schluss", s1);
+  ok(!drin(s1, fremd.deviceId), "hingeschriebener Schluss: der Fremde steht in KEINER Sende-Menge");
+  const r1 = await verifyStoredAttestations();
+  ok(r1.geprueft === 0, `ohne Beweismaterial gibt es nichts nachzurechnen (${JSON.stringify(r1)})`);
+  ok(!drin(stellen(child.deviceId), fremd.deviceId), "…auch nach dem Nachrechnen nicht");
+
+  // (b) Und ein frei erfundenes BEWEISMATERIAL faellt an der Pruefung.
+  clearProvenAttestations();
+  roh({ attestation: { sig: "AAAA", accountKeyJwk: stranger.acct.publicKeyJwk } });
+  const r2 = await verifyStoredAttestations();
+  ok(r2.geprueft === 1 && r2.belegt === 0,
+     `erfundenes Beweismaterial: geprueft, aber nicht belegt (${JSON.stringify(r2)})`);
+  const s2 = stellen(child.deviceId);
+  melde("roher Beleg", s2);
+  ok(!drin(s2, fremd.deviceId), "erfundenes Beweismaterial: der Fremde steht in KEINER Sende-Menge");
+  ok(isSenderAccountProven(gHandy.deviceId, fremd.deviceId) === false,
+     "erfundenes Beweismaterial: der Fremde gilt NICHT als dasselbe Konto");
+
+  // Die Gegenprobe in DERSELBEN Verfassung: die ECHTE Liste durch denselben
+  // Weg traegt. Ohne sie hiesse alles darueber nur „hier traegt nie etwas".
+  clearProvenAttestations();
+  store.delete("aregoland_contact_device_rosters");
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg),
+     "Gegenprobe: die echte Verwalter-Liste kommt an");
+  const echt = stellen(child.deviceId);
+  melde("echte Liste", echt);
+  ok(echt.klingeln.includes(gPc.deviceId) && echt.anruf.includes(gPc.deviceId) && echt.belohnung.includes(gPc.deviceId),
      "Gegenprobe: das ehrliche Zweitgeraet steht in den Sende-Zielen");
 }
 
@@ -675,6 +784,11 @@ const INVENTAR = {
     ["getContactDevices", "liest"],
     ["getAllContactRosters", "liest"],
     ["getAttestedContactDevices", "liest"],
+    // 1606m: Der Schluss ist fluechtig geworden — auf der Platte liegt der BELEG.
+    // `verifyStoredAttestations` ist der einzige Weg, den fluechtigen Topf beim
+    // Start zu fuellen, und es RECHNET dafuer; `clearProvenAttestations` leert ihn.
+    ["verifyStoredAttestations", "schreibt-geprueft"],
+    ["clearProvenAttestations", "schreibt-roh"],
     ["findContactByDevice", "liest"],
   ],
   "signal/guardian-targets.ts": [

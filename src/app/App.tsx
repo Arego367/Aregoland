@@ -57,6 +57,7 @@ import {
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
+import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -3257,6 +3258,22 @@ export default function App() {
    * App gar nichts dafür — das ist der Punkt: eine Sperre, um die man auf einen
    * App-Bildschirm herumgehen kann, ist keine.
    */
+
+  // 1606m: Die belegten Geräte-Listen einmal je Sitzung nachrechnen. Der
+  // Beweis-Index nimmt nur, was in DIESER Sitzung geprüft wurde — auf der Platte
+  // liegt seit 1606m der Beleg, nicht sein Schluss. Bis das hier gelaufen ist,
+  // trägt keine Liste eine Berechtigung; das ist die richtige Richtung (**P16**)
+  // und dieselbe Lage wie bei den zwei Nachbar-Eingängen, die sich ebenfalls
+  // erst im Lauf der Sitzung füllen. Danach ein Listen-Neubau, damit die
+  // Menschen-Zeilen nicht bis zur nächsten Änderung eng bleiben.
+  useEffect(() => {
+    if (!identity) return;
+    void verifyStoredAttestations()
+      .then(({ belegt }) => {
+        if (belegt > 0) window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
+      })
+      .catch(() => { /* nichts belegt → der nächste Empfang bringt es */ });
+  }, [identity]);
 
   // 574g/685: Wächter für die Geräte-Selbstlöschung — immer aktiv. Holt an
   // „jetzt online"-Momenten das signierte Widerruf-Flag und säubert dieses

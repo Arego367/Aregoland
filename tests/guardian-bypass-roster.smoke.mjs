@@ -250,6 +250,7 @@ const { ensureAccountKeyCert, verifyAccountKeyCertificate } = await import("../s
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
 const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 const { resolveGuardianTargets, clearServerVerbuende } =
   await import("../src/app/lib/signal/guardian-targets.ts");
 const { setSessionToken } = await import("../src/app/auth/session-token.ts");
@@ -532,7 +533,10 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w1") !== "apply", "WEG 1 → kein ap
   // Zeile darunter eine Lage, die es gar nicht gibt.
   ok((stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
      "Vorbedingung: das Verwalter-Geraet liegt im Eintrag des Angreifers");
-  ok((stored.attested ?? []).length > 0 && !(stored.attested ?? []).includes(gHandy.deviceId),
+  // 1606m: ueber die API gelesen — der Schluss steht nicht mehr auf der Platte,
+  // dort liegt der BELEG. Gemessen wird damit, was die App benutzt.
+  const belegtM = getAttestedContactDevices(mallory.deviceId).map((d) => d.deviceId);
+  ok(belegtM.length > 0 && !belegtM.includes(gHandy.deviceId),
      "Vorbedingung: der Eintrag ist beglaubigt — aber NICHT fuer das Verwalter-Geraet");
   ok(!isSenderMyGuardian(gHandy.deviceId, mallory.deviceId), "WEG 1 ohne Beglaubigung → KEIN Bypass (Filter je Geraet)");
   ok(gate(gHandy.deviceId, mallory.deviceId, "w1c") !== "apply", "WEG 1 ohne Beglaubigung → kein apply");
@@ -787,8 +791,8 @@ ok(gate(gHandy.deviceId, mallory.deviceId, "w2b2") !== "apply", "WEG 2β am voll
 
   await asChild(gHandy.deviceId, [mallory.deviceId]);
   ok(await handleIncomingDeviceRoster(gPc.deviceId, eigene), "Zweitgeraet liefert seine eigene Liste aus");
-  const eigen = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[gPc.deviceId] ?? {};
-  ok((eigen.attested ?? []).length === 2, "eigene Liste des Zweitgeraets: BEIDE Geraete beglaubigt");
+  ok(getAttestedContactDevices(gPc.deviceId).length === 2,
+     "eigene Liste des Zweitgeraets: BEIDE Geraete beglaubigt");
   // Gegenprobe: der ehrliche Verwalter traegt auf diesem Weg an beiden Geraeten.
   ok(isSenderMyGuardian(gHandy.deviceId, gPc.deviceId), "Gegenprobe: ehrlicher Verwalter traegt ueber die Liste des Zweitgeraets");
   ok(gate(gHandy.deviceId, gPc.deviceId, "g1") === "apply", "Gegenprobe: … und das Gate sagt apply");

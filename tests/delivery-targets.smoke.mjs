@@ -436,7 +436,10 @@ console.log("\n── 3b. V1c: Weg 1 ohne Beglaubigung am Fremd-Geraet ──");
   const stored = JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}")[mallory.deviceId] ?? {};
   ok((stored.devices ?? []).some((d) => d.deviceId === gHandy.deviceId),
      "Vorbedingung: das Verwalter-Geraet liegt im Eintrag des Angreifers");
-  ok((stored.attested ?? []).length > 0 && !(stored.attested ?? []).includes(gHandy.deviceId),
+  // 1606m: ueber die API gelesen — der Schluss steht nicht mehr auf der Platte,
+  // dort liegt der BELEG. Gemessen wird damit, was die App benutzt.
+  const belegt = getAttestedContactDevices(mallory.deviceId).map((d) => d.deviceId);
+  ok(belegt.length > 0 && !belegt.includes(gHandy.deviceId),
      "Vorbedingung: der Eintrag ist beglaubigt — aber NICHT fuer das Verwalter-Geraet");
   const s = await stellen(child.deviceId, [gHandy.deviceId]);
   melde("V1c", s);
@@ -661,6 +664,13 @@ const INVENTAR = [
   { name: "getContactDevices", art: "roh", tuer: "rohe Kontakt-Geraeteliste" },
   { name: "getAllContactRosters", art: "roh", tuer: "alle rohen Kontakt-Listen" },
   { name: "getAttestedContactDevices", art: "belegt" },
+  // 1606m: Der Schluss („welche Geraete belegt diese Liste") steht nicht mehr auf
+  // der Platte, sondern entsteht fluechtig aus der Pruefung des abgelegten
+  // BELEGS. Die zwei Neuen gehoeren zu diesem Topf und geben nichts Behauptbares
+  // heraus: die eine RECHNET (sie ist der einzige Weg, den Topf zu fuellen), die
+  // andere leert ihn.
+  { name: "verifyStoredAttestations", art: "belegt" },
+  { name: "clearProvenAttestations", art: "schreibt" },
   // Weder Liste noch neutral: sie gibt eine ZUORDNUNG heraus, die aus
   // Behauptetem folgt (ein fremdes Geraet wird dem Behauptenden zugeschlagen —
   // gemessen 1561aa). Heute alle fuenf Aufrufer einwaerts oder Anzeige, kein

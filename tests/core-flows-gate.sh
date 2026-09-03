@@ -4617,7 +4617,17 @@ SMOKE_TESTS=(
   #        bringt seine eigene Beglaubigung mit und wird aus seinem
   #        Geraete-Schluessel abgeleitet. Damit gilt scharf: jede Kennung ist
   #        eine FRAGE oder wird NACHGERECHNET, hingeschrieben wird keine.
-  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen 61f5ff0e: 8/8
+  #        DER DRITTE EINGANG WAR GAR KEINE TUER (1606i). Der Tester hat nicht
+  #        nach Funktionen gesucht, sondern die EINGAENGE des Index abgezaehlt —
+  #        es sind drei, und der dritte ist ein localStorage-Schluessel. Der
+  #        Beleg der Geraete-Liste wurde beim Ablegen geprueft und danach
+  #        WEGGEWORFEN; auf der Platte stand nur sein SCHLUSS. Wer den Schluessel
+  #        roh schreibt, brauchte keine der bewachten Funktionen. Die zwei
+  #        Nachbarn sind FLUECHTIG — dort ueberlebt kein Schluss seinen Beweis.
+  #        Seit 1606m liegt beim Roster das Beweismaterial auf der Platte, und
+  #        der Schluss entsteht fluechtig daneben (`verifyStoredAttestations`,
+  #        einmal je Sitzung).
+  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen b311c21f: 8/8
   #        gruen am heilen Baum; ausgefallener Umlauf gilt als Antwort 4/4 rot
   #        (4 Pruefungen), Antwort-Status nicht gelesen 4/4 rot (3), `token &&`
   #        vor dem Nachfassen 4/4 rot (2), Merker vor dem `await` 4/4 rot (4),
@@ -4625,10 +4635,17 @@ SMOKE_TESTS=(
   #        auch bei 403 4/4 rot (6), Beleg-Pruefung heraus 4/4 rot (6), Glied 3
   #        heraus 4/4 rot (5), Glied 4 heraus 4/4 rot (1), kanonische Form ohne
   #        den Handelnden 4/4 rot (2), der Handelnde wieder als Argument 4/4 rot
-  #        (1), `saveContactRoster` glaubt der Liste 4/4 rot (3), ein Setzer
-  #        unter ANDEREM Namen zurueck 4/4 rot (3), Zurueckspielen der Listen
-  #        wieder erlaubt 4/4 rot (2). Einer bleibt ABSICHTLICH gruen: eine reine
-  #        Umbenennung modul-privater Namen, 0/4.
+  #        (1), `saveContactRoster` glaubt der Liste 4/4 rot (3), der SCHLUSS
+  #        wieder von der Platte 4/4 rot (4), das Nachrechnen glaubt dem Beleg
+  #        4/4 rot (3), Geraete-Beglaubigung nicht aufbewahrt 4/4 rot (2), ein
+  #        Setzer unter ANDEREM Namen zurueck 4/4 rot (3), Zurueckspielen der
+  #        Listen wieder erlaubt 4/4 rot (2). Einer bleibt ABSICHTLICH gruen:
+  #        eine reine Umbenennung modul-privater Namen, 0/4.
+  #        ZWEI SIND NICHT GEZAEHLT, WEIL SIE NICHTS AENDERN — und der zweite
+  #        sagt etwas Gutes ueber die Bauform: den Beleg auch OHNE bestandene
+  #        Pruefung abzulegen bleibt gruen, weil er beim LESEN ohnehin
+  #        nachgerechnet wird. Die Zusicherung haengt an der Lese-Seite, nicht
+  #        daran, dass die Schreib-Seite sorgfaeltig war.
   #        DREI DAVON WAREN BEIM ERSTEN ANLAUF GRUEN, obwohl der Fall schon
   #        dastand — er erreichte die gemeinte Zeile nicht (Gruppen-Schranke
   #        davor, Paket schon an der Form gescheitert, Schaden gar nicht

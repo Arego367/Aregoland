@@ -49,6 +49,13 @@ const resolvePersonId = (id) => (id ? buildPersonIndex(FULL).personIdOf(id) : id
 const getPersonDevices = (id) => (id ? buildPersonIndex(FULL).devicesOf(id) : []);
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
 const { resolveCallTargets } = await import("../src/app/lib/call-targets.ts");
+// 1606m: echte Kryptographie fuer den einen Fall, der einen BELEG braucht.
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 
 // ── Test-Helfer ──────────────────────────────────────────────────────────────
 let failed = 0;
@@ -82,13 +89,53 @@ function roster(knownId, devices, updatedAt = "2026-01-01T00:00:00.000Z") {
   return { [knownId]: { devices, updatedAt } };
 }
 /**
- * Dieselbe Liste, aber BEGLAUBIGT (1500: `attested` ist die Teilmenge, die die
- * Liste belegt statt behauptet). Die Kryptographie dahinter faehrt
- * `contact-roster-attestation.smoke.mjs`; hier zaehlt allein, wie sich die
- * Auffaecherung mit und ohne Beleg verhaelt.
+ * Eine WIRKLICH beglaubigte Liste — mit echten Schluesseln, echter Unterschrift
+ * und ueber den echten Empfangs-Weg.
+ *
+ * ⚠️ HIER STAND BIS 1606m EIN NACHBAU: `{ …, attested: devices.map(d => d.deviceId) }`,
+ * also der fertige SCHLUSS, direkt in den Speicher gelegt. Das ging, weil der
+ * Schluss auf der Platte stand — und genau das war der dritte Eingang in den
+ * Beweis-Index (Befund des Testers, 1606i): wer den Speicher-Schluessel schreibt,
+ * musste den Beweis nicht fuehren. Seit 1606m liegt dort der BELEG, und der
+ * Schluss entsteht fluechtig aus seiner Pruefung.
+ *
+ * Ein Nachbau ist damit nicht mehr moeglich, und das ist die Absicht — auch ein
+ * Lauf kommt an der Pruefung nicht vorbei. Der Preis ist echte Kryptographie in
+ * einem Lauf, der sie bewusst vermieden hatte; der Gewinn ist, dass diese Zeile
+ * jetzt dasselbe misst wie die App.
  */
-function attestedRoster(knownId, devices, updatedAt = "2026-01-01T00:00:00.000Z") {
-  return { [knownId]: { devices, updatedAt, attested: devices.map((d) => d.deviceId) } };
+async function attestedPerson() {
+  const pair = async () => {
+    const kp = await generateIdentityKeyPair();
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(kp);
+    return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+  };
+  const phone = await pair(), pc = await pair();
+  const acct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const STAMP = "2026-01-01T00:00:00.000Z";
+  const asDevice = (d, extra = {}) => localStorage.setItem("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: STAMP, ...extra,
+  }));
+  store.clear();
+  localStorage.setItem("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: STAMP,
+  }));
+  const certs = {};
+  for (const d of [pc, phone]) {
+    asDevice(d); store.delete("aregoland_account_key_cert");
+    certs[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
+  }
+  asDevice(phone, { isMainDevice: true });
+  const roster = {};
+  for (const [i, d] of [phone, pc].entries()) {
+    roster[d.deviceId] = { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0, updatedAt: STAMP, accountKeyCert: certs[d.deviceId] };
+  }
+  localStorage.setItem("aregoland_account_devices", JSON.stringify(roster));
+  localStorage.setItem("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+  const msg = await buildMyDeviceRosterMessage();
+  return { phone, pc, msg };
 }
 const dev = (deviceId, isMain) => ({ deviceId, publicKeyJwk: {}, isMain, updatedAt: "2026-01-01T00:00:00.000Z" });
 
@@ -189,9 +236,16 @@ console.log("\n── call-targets: Anruf-Fan-out ──");
   // Anruf an das Zweitgerät PC; die Person-Liste wurde unter PHONE empfangen. Der
   // Fan-out muss trotzdem BEIDE Geräte (PC + PHONE) als Ziel haben. 538o gilt
   // unveraendert — es haengt seit 1561 nur an einer BEGLAUBIGTEN Liste.
-  seed({ [K.rosters]: attestedRoster(PHONE, [dev(PHONE, true), dev(PC, false)]) });
-  const targets = resolveCallTargets(ME, PC).map((t) => t.deviceId).sort();
-  eq(targets, [PC, PHONE].sort(), "Fan-out trifft alle Geräte der Person, auch quer zur empfangenen Liste");
+  // Echte Beglaubigung, echter Empfangs-Weg (1606m — nachbauen geht nicht mehr).
+  const echt = await attestedPerson();
+  store.clear();
+  ok(await handleIncomingDeviceRoster(echt.phone.deviceId, echt.msg),
+     "Vorbedingung: die ECHTE beglaubigte Liste kommt an");
+  ok(getAttestedContactDevices(echt.phone.deviceId).length === 2,
+     "Vorbedingung: und sie belegt BEIDE Geräte");
+  const targets = resolveCallTargets(ME, echt.pc.deviceId).map((t) => t.deviceId).sort();
+  eq(targets, [echt.pc.deviceId, echt.phone.deviceId].sort(),
+     "Fan-out trifft alle Geräte der Person, auch quer zur empfangenen Liste");
 
   // 1561 — DER UNTERSCHIED, den diese Aufgabe gemacht hat. Dieselbe Liste OHNE
   // Beglaubigung faechert nicht mehr auf: `resolveCallTargets` speist den

@@ -93,12 +93,17 @@ const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.t
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
 const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+const { getAttestedContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
 
 const rosters = () => JSON.parse(store.get("aregoland_contact_device_rosters") ?? "{}");
-const attestedOf = (id) => rosters()[id]?.attested ?? [];
+// 1606m: ueber die API statt von der Platte. Der Schluss steht nicht mehr im
+// Speicher — dort liegt der BELEG, und der Schluss entsteht fluechtig aus seiner
+// Pruefung. Das ist zugleich die ehrlichere Messung: gelesen wird, was die App
+// benutzt, nicht was auf der Platte steht.
+const attestedOf = (id) => getAttestedContactDevices(id).map((d) => d.deviceId);
 const contactsOf = () => JSON.parse(store.get("aregoland_contacts") ?? "[]");
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 

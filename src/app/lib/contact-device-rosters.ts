@@ -38,20 +38,50 @@ interface StoredRoster {
   devices: AccountDevice[];
   updatedAt: string; // ISO — LWW gegen ältere Empfänge
   /**
-   * 1500: Die Geräte-Kennungen, die diese Liste BELEGT statt nur behauptet —
-   * geprüft in `roster-attestation::verifyRosterAttestation`. Fehlt das Feld
-   * oder ist es leer, ist die Liste eine Behauptung: sie gilt weiter für
-   * Anzeige, Anruf und Chat, aber sie trägt keine Berechtigung
-   * ({@link person-identity} `provenOnly`).
+   * 1606m: DER BELEG, nicht sein Schluss.
    *
-   * Eine TEILMENGE der Geräte, nicht ein Ja/Nein für die ganze Liste: ein
-   * einzelnes Geschwister ohne Konto-Beglaubigung soll den Beweis für die
-   * übrigen nicht kosten.
+   * Bis dahin lag hier `attested?: string[]` — die fertige Liste der belegten
+   * Kennungen. Geprüft wurde sie beim Ablegen, und danach stand nur noch das
+   * ERGEBNIS auf der Platte. Ein Modul, das den Speicher-Schlüssel schreibt,
+   * musste den Beweis also gar nicht führen: es schrieb den Schluss hin
+   * (gemessen vom Tester, 1606i — ein Fremder in allen fünf Sende-Mengen, ohne
+   * eine einzige Unterschrift).
+   *
+   * Der Unterschied zu den zwei Nachbar-Eingängen war genau das: die sind
+   * FLÜCHTIG und werden jede Sitzung aus ihren geprüften Wegen neu gebaut, also
+   * überlebt dort kein Schluss seinen Beweis. Der Roster ist dauerhaft — und
+   * darum liegt hier jetzt das Beweismaterial, während der Schluss flüchtig
+   * daneben entsteht ({@link provenAttested}).
+   *
+   * Fehlt das Feld, ist die Liste eine Behauptung: sie gilt weiter für Anzeige,
+   * Anruf und Chat, aber sie trägt keine Berechtigung ({@link person-identity}
+   * `provenOnly`).
    */
-  attested?: string[];
+  attestation?: {
+    /** Die Konto-Unterschrift über die kanonische Form (`rosterAttestation`). */
+    sig: string;
+    /** Der Konto-Schlüssel, der sie geleistet hat. */
+    accountKeyJwk: JsonWebKey;
+  };
 }
 
 type RosterStore = Record<string, StoredRoster>;
+
+/**
+ * 1606m: Die belegten Kennungen je Kontakt — FLÜCHTIG, nur Laufzeit.
+ *
+ * Genau wie der Familien-Verbund und die belegte Zugehörigkeit: es gibt keinen
+ * Setzer, und nach einem Neustart ist der Topf leer, bis die Prüfung ihn füllt.
+ * Gefüllt wird er an zwei Stellen, und beide RECHNEN:
+ *  - {@link saveContactRoster}, direkt hinter der Prüfung des Eingangs,
+ *  - {@link verifyStoredAttestations}, das den Beleg aus dem Speicher noch
+ *    einmal durchrechnet (App-Start).
+ *
+ * Damit überlebt der Schluss seinen Beweis nicht mehr. Wer den Speicher-
+ * Schlüssel von außen schreibt, gewinnt nichts: `attested` wird dort nicht mehr
+ * gelesen, und ein `attestation`-Feld muss die Prüfung bestehen.
+ */
+const provenAttested = new Map<string, string[]>();
 
 function loadStore(): RosterStore {
   try {
@@ -97,7 +127,7 @@ export function getAttestedContactDevices(contactDeviceId: string): AccountDevic
   if (!contactDeviceId) return [];
   const entry = loadStore()[contactDeviceId];
   if (!entry) return [];
-  const attested = Array.isArray(entry.attested) ? entry.attested : [];
+  const attested = provenAttested.get(contactDeviceId) ?? [];
   if (attested.length === 0) return [];
   return (entry.devices ?? []).filter((d) => !!d?.deviceId && attested.includes(d.deviceId));
 }
@@ -128,9 +158,10 @@ export function getAllContactRosters(): Array<{ knownDeviceId: string; devices: 
   return Object.entries(loadStore()).map(([knownDeviceId, entry]) => ({
     knownDeviceId,
     devices: entry.devices,
-    // 1500: leer = die Liste behauptet nur. Bestand ohne das Feld liest sich
-    // damit genau wie eine unbeglaubigte Liste — kein Formatwechsel (S15).
-    attestedIds: Array.isArray(entry.attested) ? entry.attested : [],
+    // 1606m: aus dem FLÜCHTIGEN Topf, nicht von der Platte. Was dort steht, hat
+    // die Prüfung in dieser Sitzung bestanden — ein Schluss, den jemand in den
+    // Speicher geschrieben hat, kommt hier nicht mehr an.
+    attestedIds: provenAttested.get(knownDeviceId) ?? [],
   }));
 }
 
@@ -153,6 +184,12 @@ async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean
           publicKeyJwk: d.publicKeyJwk,
           isMain: d.isMain === true,
           updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : updatedAtFallback(),
+          // 1606m: Die Konto-Beglaubigung des Geräts bleibt liegen. Sie ist ein
+          // Teil des Beweismaterials — ohne sie ließe sich die kanonische Form
+          // beim nächsten Start nicht mehr bilden, und der Beleg wäre nicht
+          // nachrechenbar. Sie ist ohnehin öffentlich (sie reist in jeder
+          // geteilten Liste mit) und wird opak durchgereicht.
+          ...(d.accountKeyCert ? { accountKeyCert: d.accountKeyCert } : {}),
           ...(withProfiles ? sanitizeDeviceProfile(d) : {}),
         });
       }
@@ -200,10 +237,17 @@ export async function saveContactRoster(
   // bleibt es, **P16**: nichts fällt still durch, es trägt nur keine
   // Berechtigung).
   const attestedIds = await verifyRosterAttestation(contactDeviceId, msg);
+  // 1606m: Der Beleg selbst, damit er den Neustart überlebt — der SCHLUSS
+  // dagegen wandert in den flüchtigen Topf und wird beim nächsten Start neu
+  // gerechnet. Nur ein Beleg, der gerade aufgegangen ist, wird abgelegt: sonst
+  // stünde Material auf der Platte, das nichts trägt.
+  const attestation = attestedIds.length && msg.rosterAttestation && msg.accountKeyJwk
+    ? { sig: msg.rosterAttestation, accountKeyJwk: msg.accountKeyJwk }
+    : undefined;
   const store = loadStore();
   const existing = store[contactDeviceId];
   if (existing && Date.parse(existing.updatedAt) >= Date.parse(updatedAt)) {
-    return upgradeAttestation(store, contactDeviceId, existing, updatedAt, attestedIds);
+    return upgradeAttestation(store, contactDeviceId, existing, updatedAt, attestedIds, attestation);
   }
 
   const verified = await keepSelfCertified(devices, withProfiles);
@@ -212,12 +256,13 @@ export async function saveContactRoster(
   store[contactDeviceId] = {
     devices: keepNewerProfiles(verified, existing?.devices ?? []),
     updatedAt,
-    // Nur Kennungen, die auch wirklich in der abgelegten Liste stehen — sonst
-    // stünde im Beweis ein Gerät, das die Selbst-Zertifizierung nicht bestanden
-    // hat.
-    ...(attestedIds.length ? { attested: attestedIds.filter((id) => known.has(id)) } : {}),
+    ...(attestation ? { attestation } : {}),
   };
   saveStore(store);
+  // Nur Kennungen, die auch wirklich in der abgelegten Liste stehen — sonst
+  // stünde im Beweis ein Gerät, das die Selbst-Zertifizierung nicht bestanden
+  // hat.
+  noteProven(contactDeviceId, attestedIds.filter((id) => known.has(id)));
   return true;
 }
 
@@ -244,17 +289,70 @@ function upgradeAttestation(
   existing: StoredRoster,
   updatedAt: string,
   attestedIds: readonly string[],
+  attestation: StoredRoster["attestation"],
 ): boolean {
-  if (!attestedIds.length) return false;
+  if (!attestedIds.length || !attestation) return false;
   if (Date.parse(existing.updatedAt) !== Date.parse(updatedAt)) return false;
   const known = new Set(existing.devices.map((d) => d.deviceId));
   const next = attestedIds.filter((id) => known.has(id));
   if (!next.length) return false;
-  const before = existing.attested ?? [];
+  const before = provenAttested.get(contactDeviceId) ?? [];
   if (before.length === next.length && next.every((id) => before.includes(id))) return false;
-  store[contactDeviceId] = { ...existing, attested: next };
+  store[contactDeviceId] = { ...existing, attestation };
   saveStore(store);
+  noteProven(contactDeviceId, next);
   return true;
+}
+
+/**
+ * Den geprüften Schluss verbuchen. MODUL-PRIVAT und mit Absicht: das ist die
+ * einzige Zeile, die den Beweis-Index füttert, und sie wird nur von den zwei
+ * Stellen gerufen, die vorher gerechnet haben.
+ */
+function noteProven(contactDeviceId: string, ids: readonly string[]): void {
+  if (ids.length) provenAttested.set(contactDeviceId, [...ids]);
+  else provenAttested.delete(contactDeviceId);
+}
+
+/**
+ * 1606m: Den abgelegten Beleg noch einmal durchrechnen — einmal je Sitzung.
+ *
+ * Der flüchtige Topf ist nach einem Neustart leer; bis diese Funktion gelaufen
+ * ist, trägt KEINE Liste eine Berechtigung. Das ist die richtige Richtung
+ * (**P16**: im Zweifel bleibt der sichere Zustand stehen) und dieselbe Lage wie
+ * bei den zwei Nachbar-Eingängen, die sich ebenfalls erst im Lauf der Sitzung
+ * füllen.
+ *
+ * **S15 — Bestand ohne Beweismaterial.** Einträge von vor 1606m tragen nur den
+ * alten `attested`-Schluss und kein `attestation`. Der zählt nicht mehr: er ist
+ * genau das, was ein Fremder hätte hinschreiben können. Verloren ist er
+ * trotzdem nicht — die Gegenseite liefert ihre Liste bei JEDER Verbindung neu
+ * aus (`flushDeviceRoster` in {@link use-p2p-handlers}, nicht nur bei
+ * Änderung), und mit ihr kommt der Beweis. Die Heilung fällt also mit dem
+ * Moment zusammen, in dem der Beweis gebraucht wird: man sendet an jemanden,
+ * mit dem man gerade verbunden ist.
+ *
+ * Gibt zurück, wie viele Einträge geprüft wurden und wie viele davon tragen —
+ * für den Aufrufer, der es messen will, nicht für eine Anzeige.
+ */
+export async function verifyStoredAttestations(): Promise<{ geprueft: number; belegt: number }> {
+  const store = loadStore();
+  let geprueft = 0;
+  let belegt = 0;
+  for (const [contactDeviceId, entry] of Object.entries(store)) {
+    if (!entry?.attestation) continue;
+    geprueft++;
+    const ids = await verifyRosterAttestation(contactDeviceId, {
+      devices: entry.devices,
+      updatedAt: entry.updatedAt,
+      rosterAttestation: entry.attestation.sig,
+      accountKeyJwk: entry.attestation.accountKeyJwk,
+    } as DeviceRosterMessage);
+    const known = new Set(entry.devices.map((d) => d.deviceId));
+    const next = ids.filter((id) => known.has(id));
+    if (next.length) { belegt++; noteProven(contactDeviceId, next); }
+  }
+  return { geprueft, belegt };
 }
 
 /** Bekannte Steckbriefe übernehmen, wo die neue Liste keinen neueren mitbringt. */
@@ -276,16 +374,24 @@ function keepNewerProfiles(next: AccountDevice[], previous: AccountDevice[]): Ac
   });
 }
 
-/** Entfernt die geteilte Liste EINES Kontakts — mit dem Kontakt zu entfernen. */
+/** Die belegten Kennungen vergessen (Konto-Reset / Tests). */
+export function clearProvenAttestations(): void {
+  provenAttested.clear();
+}
+
 export function removeContactRoster(contactDeviceId: string): void {
   if (!contactDeviceId) return;
   const store = loadStore();
   if (!(contactDeviceId in store)) return;
   delete store[contactDeviceId];
   saveStore(store);
+  provenAttested.delete(contactDeviceId); // 1606m: der Schluss geht mit dem Beleg
 }
 
 /** Löscht alle geteilten Kontakt-Geräte-Listen — beim vollständigen Account-Reset. */
 export function deleteContactDeviceRosters(): void {
   localStorage.removeItem(STORE_KEY);
+  // 1606m: der flüchtige Topf fällt mit. Sonst trüge nach einem Konto-Reset
+  // noch die Zugehörigkeit des ALTEN Kontos, während der Speicher schon leer ist.
+  provenAttested.clear();
 }
