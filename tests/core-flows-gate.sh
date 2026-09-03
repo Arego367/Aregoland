@@ -62,6 +62,13 @@
 # ist damit kein Ersatz fuer "gruen gesehen, wo das Gate laeuft", nicht einmal ein
 # Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Modul.md`.
 #
+# WOHER DIE UNDICI-ZAHLEN KOMMEN — nicht aus dem laufenden Prozess: auf 22.22.1
+# gibt es `process.versions.undici` GAR NICHT (das Feld fehlt, es ist nicht bloss
+# leer; auf 22.23.2 ist es da, dazu `amaro`). Ablesbar sind sie im Quellbaum der
+# jeweiligen Fassung, deps/undici/src/package.json am Release-Tag. Gegenprobe fuer
+# die Methode statt Vertrauen in sie: fuer 22.23.2 liefert der Tag 6.28.0 — genau
+# die Zahl, die der laufende Bau-Server selbst meldet. (24.20.0 traegt 7.29.0.)
+#
 # ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
 # GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und
 # den Bau-Lock nimmt deploy.yml, NICHT dieses Skript — ein Hand-Lauf dort ist
