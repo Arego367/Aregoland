@@ -80,7 +80,7 @@ const ANKER_TIMEOUT = 20_000;
 
 /**
  * Reproduzierbarkeits-Knopf für die Verlässlichkeits-Messung, im Gate AUS.
- * `CERT_HINT_CPU_THROTTLE=4 npx playwright test tests/cert-hint-locked.spec.ts`
+ * `CERT_HINT_CPU_THROTTLE=6 npx playwright test tests/cert-hint-locked.spec.ts`
  * bremst den Zeichen-Faden, so wie der Tester es in 1562at gemessen hat. Er
  * steht hier, damit die Zahlen im Gate-Kommentar von jedem nachgefahren werden
  * können statt geglaubt werden zu müssen.

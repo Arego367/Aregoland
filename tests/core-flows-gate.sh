@@ -7786,6 +7786,34 @@ PLAYWRIGHT_TESTS=(
   #        Jeder Mutant vor dem Ablesen seines Ergebnisses im Baum nachgewiesen.
   #        NACHFAHRBAR: `CERT_HINT_CPU_THROTTLE=6 npx playwright test
   #        tests/cert-hint-locked.spec.ts` bremst den Zeichen-Faden wie oben.
+  #        WO ER KIPPT — und die Antwort ist der eigentliche Gewinn des
+  #        Anker-Umbaus. Gemessen vom Tester (1562ay); 12x und 16x habe ich
+  #        selbst nachgefahren, 20x ist seine Zahl. Bremse 12x noch gruen
+  #        (1,3 min je Lauf), 16x und 20x rot — und zwar JEDES Mal an Zeile 168, der VORBEDINGUNG, nie an einem
+  #        Halt. Bindend ist damit der Anker-Timeout (20 s), nicht das
+  #        Test-Budget (120 s). Auf der 2000-ms-Fassung war es UMGEKEHRT: die
+  #        Vorbedingung hatte ihr eigenes Fenster und blieb gruen, waehrend die
+  #        Halte darunter blind gegen eine leere Seite liefen. Jetzt tragen alle
+  #        vier Ablesungen denselben Anker-Typ, und der Hinweis ist der
+  #        schwerste davon — er verlangt mehr gezeichnete App als ein
+  #        Sperr-Schirm. Der Lauf wird also LAUT rot, bevor ein Halt still
+  #        bestehen kann. Dass die Reihenfolge daran haengt, ist ABGELEITET,
+  #        nicht als Bauform nachgewiesen; zwischen 12x und 16x ist nicht feiner
+  #        aufgeloest.
+  #        UND WAS DIE ZAHL NICHT SAGT: die Bremse ist nicht die Gate-Last. Sie
+  #        bremst den Zeichen-Faden der Seite, nicht Vite und nicht das Netz —
+  #        eine wirklich belastete Maschine bremst beides. „Kippt bei 16x" heisst
+  #        also NICHT „haelt eine 16x belastete Bau-Maschine aus". Auf der
+  #        Gate-Maschine gilt zudem `workers: 2` und `retries: 2` bei Bremse 0,
+  #        eine Verfassung, die keiner von uns gefahren hat.
+  #        EINMAL GESEHEN, NICHT REPRODUZIERBAR: der Tester hatte eine Serie, in
+  #        der der HEILE Baum bei 6x 11 von 12 rot wurde — gestorben an Zeile
+  #        203, dem GATE-Halt, also nach bestandener Vorbedingung. Er hat den
+  #        Befund selbst zurueckgezogen: drei Bedingungen einzeln durchprobiert
+  #        (warmer Dev-Server, kalt gestarteter, 6 parallele Arbeiter) — 14
+  #        Laeufe gruen in Folge, und jedes Rot, das heute herstellbar ist,
+  #        stirbt an 168 statt an 203. Steht hier, damit ein Flackern an genau
+  #        dieser Stelle nicht als neu gilt: es waere dann das zweite Mal.
   #        DREI von vier Sperren gefahren (PIN, Selbst-Sperre, Sicherheits-Gate).
   #        Die GERAETE-Sperre ist unter `vite dev` nicht herstellbar: ihr
   #        Netz-Riegel kappt fetch/WebSocket, und der Dev-Server laedt seine
