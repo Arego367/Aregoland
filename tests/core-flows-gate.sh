@@ -7711,6 +7711,47 @@ PLAYWRIGHT_TESTS=(
   # es im gebauten Stand nicht geben kann. (2) Gewartet wird auf den
   # Kontakt-Stempel, nie auf eine feste Frist.
   tests/security-gate-574e.spec.ts
+  # S16 AM BEGLAUBIGUNGS-HINWEIS (1562): hinter einer Sperre steht er NICHT im
+  #        Vorlese-Baum. Der `GuardianCertBanner` steht seit 1562 app-weit — und
+  #        anders als seine beiden Nachbarn (Geraet-nicht-gelistet,
+  #        Nachweis-fehlt, die nur ueber DIESES Geraet reden) sagt er etwas ueber
+  #        eine BEZIEHUNG: „damit dein Kind …" verraet, dass dieser Mensch ein
+  #        Kind hat. Gemessen: optisch deckte jede Sperre voll, im
+  #        Zugaenglichkeits-Baum stand er trotzdem, und als `aria-live` wurde er
+  #        dort ANGESAGT — auf einem Geraet, das niemand entsperrt hat. Er
+  #        entsteht dort sogar WAEHREND der Sperre (ein Zweitgeraet kommt dazu,
+  #        waehrend das Geraet in der Tasche liegt).
+  #        WARUM EIN EIGENER LAUF UND NICHT DIE FORM DER NACHBARN: alle vier
+  #        bestehenden Sperr-Laeufe (lock-screen, lock-emergency,
+  #        unlock-secret-ui, app-lock-settings) und device-unlisted-banner
+  #        montieren ihre Komponente EINZELN in einen Test-Wirt — die App bootet
+  #        dort nicht, es gibt keine Sperre, die Zusicherung liesse sich nicht
+  #        einmal stellen. Und lock-screen.spec.ts prueft den TABULATOR: der
+  #        kommt gemessen NICHT an den Knopf heran, waehrend der Vorlese-Baum ihn
+  #        trug. Das bestehende Netz misst also genau die Ebene, die durchgeht.
+  #        `ariaSnapshot` kam vor diesem Lauf in NULL aller tests/*.spec.ts vor.
+  #        KEINE QUELLTEXT-PRUEFUNG: der Lauf liest keine Zeile App.tsx, haengt
+  #        an keinem Bezeichner und an keiner JSX-Form — er fragt das Ergebnis im
+  #        Browser. Ein Umbau, der die Zusage haelt, macht ihn nicht rot.
+  #        VORBEDINGUNG OBENAN: ohne Sperre MUSS der Hinweis im Baum stehen.
+  #        Ohne die Zeile waere jede Abwesenheits-Pruefung darunter trivial wahr —
+  #        ein Aufbau, der den Hinweis gar nicht erzeugt, besteht sie alle.
+  #        VERLAESSLICHKEIT — gemessen gegen d943f3d9:
+  #          heiler Baum                              3 von 3 gruen (~25 s)
+  #          Riegel ganz heraus                       rot bei der PIN-Sperre
+  #          Riegel auf `appLocked` verengt           PIN gruen, ROT bei der
+  #            (genau das, was `isAppLockedNow()`     Selbst-Sperre
+  #             geliefert haette)
+  #        Der zweite ist der wichtigere: er faengt genau den ersten Entwurf des
+  #        Riegels, der eine von vier Sperren gedeckt haette.
+  #        DREI von vier Sperren gefahren (PIN, Selbst-Sperre, Sicherheits-Gate).
+  #        Die GERAETE-Sperre ist unter `vite dev` nicht herstellbar: ihr
+  #        Netz-Riegel kappt fetch/WebSocket, und der Dev-Server laedt seine
+  #        Bildschirm-Stuecke ueber genau dieses Netz nach — die App stirbt beim
+  #        Aufbau statt zu sperren (fuenf Anlaeufe, 1562ao). Sie steht im Riegel
+  #        als erster Term derselben Oder-Kette; dass sie darin steht, ist
+  #        ablesbar, nicht gemessen. Steht so im Kopf der Datei.
+  tests/cert-hint-locked.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung
