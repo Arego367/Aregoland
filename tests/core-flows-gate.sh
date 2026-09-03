@@ -6409,6 +6409,63 @@ PLAYWRIGHT_TESTS=(
   #       aria-describedby weg, Grund immer sichtbar, title weg — 4 von 4 rot.
   #       Ohne WebRTC, ~5 s, deterministisch.
   tests/action-row-disabled-reason.spec.ts
+  # ENTFERNEN-KNOPF UEBERLEBT DEN ABGLEICH (0.1.36, Deckblatt 1292 / P11, P14) —
+  #       dieselbe Bruchart wie die zwei Eintraege darueber: eine Zusage, die an
+  #       EINEM Baustein haengt (`EntityManagerRow`) und an sieben Aufrufstellen
+  #       wirkt (Haus-Mitglieder, Haus-Termine, Raum-Aufgaben, Kochbuch,
+  #       Geburtstage, zwei Termin-Anfrage-Listen). Der Knopf ist zweistufig;
+  #       der Merker „scharf" lag bis 1292 IM Zustand der Zeile und war damit
+  #       genau so lange scharf, wie die Liste die Zeile stehen liess. Baut der
+  #       laufende Abgleich sie ab und neu auf, war die begonnene Bestaetigung
+  #       weg — der Knopf stand wieder grau da, der zweite Druck machte ihn nur
+  #       wieder scharf, und es wurde NIE jemand entfernt. Der Gruender konnte
+  #       sein Hausrecht nicht ausueben und bekam nicht einmal ein „geht nicht"
+  #       (Tester 1197ad: bei 400 ms Abstand vier Runden lang gar keine Reaktion).
+  #       Seit 1292 haengt der Merker an der Kennung des EINTRAGS (`entryId`)
+  #       statt am Leben der Zeile; die Frist blieb bei 3 s und wurde ausdruecklich
+  #       NICHT hochgedreht — der Riegel gehoert an die Stelle, an der der Zustand
+  #       verlorenging. Dass jede Zeile eine `entryId` mitgibt, erzwingt der
+  #       Typcheck (Pflichtfeld, gemessen: Feld an EINER Aufrufstelle entfernt ->
+  #       TS2741) — eine neue Liste kann nicht stillschweigend zurueckfallen (S12).
+  #       Gemessen wird das ERGEBNIS (Mitglied ist aus dem Haus), nicht die
+  #       Beschriftung: ein Lauf am Knopftext waere rot geworden, sobald jemand
+  #       umbenennt, obwohl die Zusage haelt.
+  #       GEMESSEN gegen b311c21f (eigene Buehne auf dem Bau-Server, nicht im
+  #       geteilten Checkout): heiler Stand 12/12 gruen unter Gate-Bedingungen
+  #       (CI=1), davon 4 unter load average 12,5 — ~30 s, unter Last ~58 s, in
+  #       keinem Lauf ein Retry noetig. Auf dem Arbeitsplatz zusaetzlich 5/5.
+  #       Gegenproben, jeder Mutant vorher im Baum belegt und danach
+  #       zurueckgedreht: Rueckfall auf den Zustand IN der Zeile (der Stand vor
+  #       1292) -> 2/2 rot, und zwar beide Neuaufbau-Pruefungen; Merker global
+  #       statt am Eintrag (fester Schluessel) -> rot genau bei „Scharf ist immer
+  #       nur die eine Zeile"; Frist laeuft nie ab (`CONFIRM_MS * 1000`) -> rot
+  #       genau bei „Nach der Frist". REINE UMBENENNUNG, muss GRUEN bleiben:
+  #       Sprach-Schluessel des Knopfes getauscht -> 6/6 gruen, und der Mutant
+  #       griff nachweislich (der Papierkorb trug im DOM „Weg damit").
+  #       NACHGEMESSEN, zweimal, weil je ein fremder Commit ein Modul angefasst
+  #       hat, durch das dieser Lauf geht — je auf eigener Buehne an DEM Stand:
+  #       nach 69a009c8 (SpacesScreen.tsx) heiler Stand 3/3 gruen und der Mutant
+  #       „Rueckfall auf den Zustand in der Zeile" wieder rot mit denselben zwei
+  #       Pruefungen; gegen 5ef1526c, den heutigen Stamm (App.tsx durch 856beaf9
+  #       angefasst — der Lauf geht durch die App-Wurzel), heiler Stand 3/3 gruen
+  #       je ~31 s und derselbe Mutant rot, vorher im Baum belegt
+  #       (`setConfirmingDelete` 4x, `armedTimers`/`useSyncExternalStore` je 0x):
+  #       genau die zwei Neuaufbau-Pruefungen rot, die vier uebrigen gruen.
+  #       Rot war er beide Male durch alle DREI CI-Versuche — die Gate-Retries
+  #       decken einen echten Bruch also nicht zu.
+  #       EHRLICH DAZU: die erste Pruefung (zwei Druecke im 400-ms-Abstand) ist
+  #       KEIN Unterscheider — sie ist auch mit dem kaputten Stand gruen, weil im
+  #       Aufbau in diesem Fenster nichts neu gezeichnet wird. Sie steht als
+  #       Wache gegen einen anderen Rueckfall (Knopf verlangt einen echten
+  #       Doppelklick); gemessen wird der Befund von 1292 durch die beiden
+  #       Neuaufbau-Pruefungen.
+  #       UND WARUM DER EINTRAG CI=1 BRAUCHT: ohne die Gate-Retries fiel der Lauf
+  #       auf dem Bau-Server 2 von 21 Mal um — beide Male ein Zeitablauf im
+  #       GEMEINSAMEN Seed-Helfer (`waitForSeededSpace`, 20 s auf die
+  #       Uebersichts-Kachel) auf einem langsamen Lauf, kein Befund ueber diesen
+  #       Knopf. Das Gate setzt CI=1 selbst (oben in dieser Datei); wer die Datei
+  #       von Hand faehrt, braucht es davor. Ohne WebRTC, ohne Signaling.
+  tests/entfernen-bestaetigung.spec.ts
   # AENDERUNGSVERLAUF am Schirm (1180) — die Gegenstelle zum statischen
   #       Waechter oben: der misst, dass es fuer jede Art eine Beschriftung GIBT,
   #       dieser, dass beim Menschen auch die richtige ANKOMMT. Zwei Zusagen

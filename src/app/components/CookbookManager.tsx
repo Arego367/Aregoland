@@ -217,6 +217,7 @@ export default function CookbookManager({ onClose }: { onClose: () => void }) {
         sorted.map((r) => (
           <EntityManagerRow
             key={r.id}
+            entryId={`kochbuch:${r.id}`}
             preview={renderPreview(r)}
             onDelete={() => removeRecipe(r.id)}
             expandedContent={(close) => (

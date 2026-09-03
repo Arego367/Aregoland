@@ -11414,6 +11414,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <EntityManagerRow
                     key={member.deviceId}
+                    entryId={`haus-mitglied:${selectedSpace.id}:${member.deviceId}`}
                     preview={preview}
                     expandedContent={expanded}
                     onDelete={canRemove ? () => handleRemoveMember(member.deviceId) : undefined}

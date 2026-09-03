@@ -245,6 +245,7 @@ export default function SlotRequestManagerSheet({
           item.direction === "incoming" ? (
             <EntityManagerRow
               key={`in-${item.request.requestId}`}
+              entryId={`termin-anfrage-ein:${item.request.requestId}`}
               preview={<IncomingPreview request={item.request} />}
               onDelete={() => onRemoveIncoming(item.request.requestId)}
               expandedContent={
@@ -259,6 +260,7 @@ export default function SlotRequestManagerSheet({
           ) : (
             <EntityManagerRow
               key={`out-${item.entry.requestId}`}
+              entryId={`termin-anfrage-aus:${item.entry.requestId}`}
               preview={<OutgoingPreview entry={item.entry} />}
               onDelete={() => onRemoveOutgoing(item.entry.requestId)}
               expandedContent={

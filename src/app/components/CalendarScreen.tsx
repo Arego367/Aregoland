@@ -8232,6 +8232,7 @@ function BirthdayManagerSheet({
         sorted.map((bd) => (
           <EntityManagerRow
             key={bd.id}
+            entryId={`geburtstag:${bd.id}`}
             preview={renderPreview(bd)}
             defaultOpen={bd.id === defaultOpenId}
             onDelete={() => onDelete(bd.id)}

@@ -875,6 +875,7 @@ function RoomTaskRow({
 
   return (
     <EntityManagerRow
+      entryId={`raum-aufgabe:${task.id}`}
       preview={preview}
       expandedContent={expanded}
       onDelete={onDelete}

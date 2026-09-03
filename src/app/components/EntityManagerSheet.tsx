@@ -1,9 +1,9 @@
 import {
   type CSSProperties,
   type ReactNode,
-  useEffect,
-  useRef,
+  useCallback,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Trash2, X } from "lucide-react";
@@ -102,6 +102,87 @@ export function EntityManagerSheet({
   );
 }
 
+// ── Der scharfe Zustand des Löschen-Knopfes ─────────────────────────────────
+//
+// Er liegt bewusst NICHT im Zustand der Zeile, sondern hier daneben, und das
+// ist der Kern von 1292: Ein Merker, der mit der Zeile lebt, ist genau so lange
+// scharf, wie die LISTE die Zeile stehen lässt — und darüber entscheidet nicht
+// der Mensch, sondern der laufende Abgleich. Fällt die Zeile für einen Wimpern-
+// schlag aus dem Baum, ist die begonnene Bestätigung weg, ohne dass jemand
+// etwas sieht: der Knopf steht wieder grau da, der zweite Druck macht ihn nur
+// wieder scharf, und niemand wird je entfernt (P11, P14).
+//
+// Gemessen in 1292, Mitglieder-Liste eines Hauses, Knopf scharf gemacht und
+// dann je EIN Ereignis ausgelöst:
+//   * Abgleich ohne Änderung, alle 50 ms über 2,5 s → bleibt scharf (ein
+//     Neuzeichnen allein verliert nichts, entgegen der ersten Vermutung)
+//   * Liste umsortieren → bleibt scharf (der React-Schlüssel trägt)
+//   * Rolle des Mitglieds kommt herein → Zeile wandert aus dem Wartebereich in
+//     die Hauptliste, wird dabei ab- und neu aufgebaut → SCHARF WEG
+//   * Mitglied fehlt im Abgleich für 80 ms und ist dann wieder da → SCHARF WEG
+// Die beiden letzten sind im Betrieb der Normalfall, nicht die Ausnahme.
+//
+// Der Riegel sitzt darum an der Stelle, an der es verlorenging: der Merker
+// hängt an der Kennung des EINTRAGS statt am Leben der Zeile. Eine längere
+// Frist wäre keine Lösung gewesen — sie hätte das Fenster nur vergrößert, in
+// dem es trotzdem passieren kann.
+//
+// Die 3 s laufen weiter, während die Zeile weg ist: die Uhr steht hier und
+// nicht in der Zeile. Kommt sie innerhalb der Frist zurück, ist der Knopf noch
+// scharf; kommt sie später, ist er abgelaufen — genau wie bei einer Zeile, die
+// die ganze Zeit dastand.
+
+const CONFIRM_MS = 3000;
+
+/** Kennung → laufende Uhr, die den scharfen Zustand wieder abräumt. */
+const armedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Kennung → wer neu gezeichnet werden will, wenn sich der Zustand ändert. */
+const armedWatchers = new Map<string, Set<() => void>>();
+
+function notifyArmed(entryId: string): void {
+  const watchers = armedWatchers.get(entryId);
+  if (!watchers) return;
+  // Kopie: ein Zuhörer darf sich beim Zeichnen abmelden.
+  for (const onChange of [...watchers]) onChange();
+}
+
+function isArmed(entryId: string): boolean {
+  return armedTimers.has(entryId);
+}
+
+function armDelete(entryId: string): void {
+  const running = armedTimers.get(entryId);
+  if (running !== undefined) clearTimeout(running);
+  armedTimers.set(entryId, setTimeout(() => disarmDelete(entryId), CONFIRM_MS));
+  notifyArmed(entryId);
+}
+
+function disarmDelete(entryId: string): void {
+  const running = armedTimers.get(entryId);
+  if (running === undefined) return;
+  clearTimeout(running);
+  armedTimers.delete(entryId);
+  notifyArmed(entryId);
+}
+
+function watchArmed(entryId: string, onChange: () => void): () => void {
+  let watchers = armedWatchers.get(entryId);
+  if (!watchers) {
+    watchers = new Set();
+    armedWatchers.set(entryId, watchers);
+  }
+  watchers.add(onChange);
+  const meine = watchers;
+  return () => {
+    // Nur die eigene Menge abraeumen: waere sie zwischendurch durch eine neue
+    // ersetzt worden, loeschte ein spaetes Abmelden sonst deren Zuhoerer mit —
+    // und der Knopf hoerte still auf, sich neu zu zeichnen (S12).
+    if (armedWatchers.get(entryId) !== meine) return;
+    meine.delete(onChange);
+    if (meine.size === 0) armedWatchers.delete(entryId);
+  };
+}
+
 // ── EntityManagerRow ────────────────────────────────────────────────────────
 //
 // Optionale generische Item-Zeile passend zum Sheet-Pattern. Domänen, die das
@@ -116,6 +197,20 @@ export function EntityManagerSheet({
 
 export type EntityManagerRowProps = {
   preview: ReactNode;
+  /**
+   * Stabile Kennung DIESES Eintrags, mit dem Bereich davor
+   * (`haus-mitglied:<id>`, `kochbuch:<id>`, …) — app-weit eindeutig, damit zwei
+   * Bereiche mit gleicher Roh-Kennung sich nicht in die Quere kommen.
+   *
+   * Daran hängt der scharfe Zustand des Löschen-Knopfes. Sie muss darum über
+   * einen Neuaufbau der Liste hinweg DIESELBE bleiben — üblicherweise genau der
+   * Wert, den der Aufrufer ohnehin schon als React-`key` mitgibt.
+   *
+   * Pflicht auch ohne `onDelete`: Wer eine Zeile baut, soll sich einmal
+   * festlegen, was ihr Eintrag ist — sonst fällt die nächste neue Liste
+   * stillschweigend in den alten, verlierenden Zustand zurück (S12).
+   */
+  entryId: string;
   /**
    * Aufgeklappter Inhalt. Als Funktion erhält er ein `close`, das die Zeile
    * wieder zuklappt — so kann ein eingebetteter Editor seinen
@@ -132,6 +227,7 @@ export type EntityManagerRowProps = {
 
 export function EntityManagerRow({
   preview,
+  entryId,
   expandedContent,
   onDelete,
   dragHandle,
@@ -141,28 +237,29 @@ export function EntityManagerRow({
 }: EntityManagerRowProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(defaultOpen);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const confirmTimeoutRef = useRef<number | null>(null);
 
-  useEffect(() => () => {
-    if (confirmTimeoutRef.current) window.clearTimeout(confirmTimeoutRef.current);
-  }, []);
+  // Der scharfe Zustand kommt aus der Ablage oben — er haengt an `entryId` und
+  // nicht am Leben dieser Zeile. `useSyncExternalStore` zeichnet neu, sobald
+  // sich dort etwas aendert; der dritte Wert ist die Antwort fuers Zeichnen auf
+  // dem Server, wo es keinen scharfen Knopf geben kann.
+  const subscribe = useCallback(
+    (onChange: () => void) => watchArmed(entryId, onChange),
+    [entryId],
+  );
+  const confirmingDelete = useSyncExternalStore(
+    subscribe,
+    () => isArmed(entryId),
+    () => false,
+  );
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!onDelete) return;
     if (confirmingDelete) {
-      if (confirmTimeoutRef.current) window.clearTimeout(confirmTimeoutRef.current);
-      confirmTimeoutRef.current = null;
-      setConfirmingDelete(false);
+      disarmDelete(entryId);
       onDelete();
     } else {
-      setConfirmingDelete(true);
-      if (confirmTimeoutRef.current) window.clearTimeout(confirmTimeoutRef.current);
-      confirmTimeoutRef.current = window.setTimeout(() => {
-        setConfirmingDelete(false);
-        confirmTimeoutRef.current = null;
-      }, 3000);
+      armDelete(entryId);
     }
   };
 

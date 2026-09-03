@@ -331,6 +331,7 @@ function SpaceEventRow({ event, canManage, formatDate, onSave, onDelete }: Space
   return (
     // 229b: Papierkorb nur für Berechtigte — sonst kein onDelete, keine Trash-Aktion.
     <EntityManagerRow
+      entryId={`haus-termin:${event.id}`}
       preview={preview}
       expandedContent={expanded}
       onDelete={canManage ? onDelete : undefined}
