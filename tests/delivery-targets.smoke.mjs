@@ -100,12 +100,47 @@
 //     Zwischendatei fiel, ihr AUFRUFER nicht. Dasselbe galt fuer
 //     `export default X` und `export const Y = X`. Alle drei gefasst.
 //
-//  WAS DER GRAPH NICHT FASST (**A17**, gemessen statt behauptet): er folgt
-//  NAMEN, nicht Werten. `export const box = { f: getContactDevices }` und ein
-//  `box.f(id)` beim Aufrufer bleiben unsichtbar — die DEFINIERENDE Datei faellt
-//  weiter (sie importiert die Tuer), unsichtbar wird nur, wer von ihr weiter
-//  bezieht. Ein Wert durch Objekte und Abschluesse zu verfolgen waere eine
-//  Datenfluss-Analyse und nicht mehr dieselbe Sorte Riegel.
+//  B5) DIE ERLAUBNIS-GRENZE (Abschnitt 6c, 1561ap/aq). Der Graph folgt Namen —
+//     und wo eine ERLAUBTE Datei die Sache in einen NEUEN Namen packt, endete
+//     er. Gemessen und im Baum belegt: `allowedCallRooms` laeuft ueber alle
+//     Kontakte, ruft je Kontakt den weiten Satz und gibt die Raeume ROH heraus;
+//     ihre drei Aufrufer standen in keiner Liste. Ohne jede Mutation, heute.
+//
+//     Der Riegel fing dabei nie nichts — die erlaubte Datei selbst war immer
+//     sichtbar. Unsichtbar wurde alles DAHINTER, sobald jemand sie begruendet,
+//     und das Begruenden ist genau der Ablauf, den dieser Riegel vorschreibt:
+//     seine eigene Mechanik machte die Waesche moeglich.
+//
+//     Antwort: dasselbe Inventar wie 6b, an der Grenze der Erlaubnis. Wer eine
+//     Tuer erreicht und selbst etwas exportiert, ordnet diesen Export ein —
+//     entweder ist er SELBST eine Tuer (dann werden seine Aufrufer gezaehlt),
+//     oder er steht in GRENZE mit einem Satz, warum bei ihm nichts durchgeht.
+//     JE EXPORT, nicht je Datei: `call-targets.ts` exportiert beides, die weite
+//     und die enge Fassung; eine Ansteckung ueber die ganze Datei machte 7
+//     Importeure falsch rot.
+//
+//     UND INNERHALB DER DATEI (beim Messen selbst gefunden): eine PRIVATE
+//     Hilfsfunktion mit der Tuer und eine exportierte Huelle darueber waren
+//     4 von 4 Laeufen gruen. Der Tuer-Besitz pflanzt sich darum erst ueber
+//     beliebig viele private Zwischenschritte fort, und danach wird gefragt,
+//     welcher EXPORT ihn hat. Das brachte fuenf weitere Exporte zum Vorschein,
+//     die vorher niemand gesehen hatte.
+//
+//  WAS DER RIEGEL NICHT KANN (**A17**, gemessen statt behauptet): einen
+//  dynamischen Import mit BERECHNETEM Pfad aufloesen — den gibt es zur
+//  Uebersetzungszeit nicht. Feste Zeichenketten sind gefasst, und was ein
+//  dynamischer Import wirklich entnimmt, wird aus dem Quelltext gelesen statt
+//  ihm den ganzen Namensraum zuzuschreiben (`.then(({ x }) => …)` und
+//  `const { x } = await import(…)`); erst wenn sich das nicht ablesen laesst,
+//  gilt streng der ganze Namensraum.
+//
+//  UND WAS ER ALSO ZUSAGT — die Zusage schrumpft mit dem Wissen (1561an/aq):
+//  nicht „eine neue Sende-Stelle KANN NICHT mehr aus Versehen falsch fragen"
+//  (ein Allsatz mit Ausnahmen ist keiner), sondern: **keine Schreibweise und
+//  kein Umpacken verbirgt eine Tuer — nicht der Aufruf, nicht der Import, nicht
+//  eine Huelle in einer erlaubten Datei, nicht eine private Zwischenstufe.**
+//  Wer eine Tuer erreicht, steht in einer Liste; wer sie weiterreicht, muss es
+//  hinschreiben. Was bleibt, ist der berechnete Pfad.
 //
 //  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
 //     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
@@ -159,6 +194,12 @@
 //       Zwischendatei                                  4 von  4 rot ( 1 Pruefung)
 //     `export default X`, dann der Aufrufer            4 von  4 rot ( 1 Pruefung)
 //     `export const Y = X`, dann der Aufrufer          4 von  4 rot ( 1 Pruefung)
+//   ERLAUBNIS-GRENZE (1561aq):
+//     dem gefundenen Aufrufer die Erlaubnis nehmen      4 von  4 rot ( 1 Pruefung)
+//     Huelle in erlaubter Datei, nicht eingeordnet      4 von  4 rot ( 1 Pruefung)
+//     dieselbe Huelle als Tuer → ihr AUFRUFER faellt    4 von  4 rot ( 2 Pruefungen)
+//     Wert-Buendel in erlaubter Datei                   4 von  4 rot ( 1 Pruefung)
+//     PRIVATE Hilfsfunktion + exportierte Huelle        4 von  4 rot ( 1 Pruefung)
 //
 // DIE GEMISCHTE FORM COMPILIERT AN DER TUER SELBST HEUTE NICHT — gemessen mit
 // `tsc --noEmit`: TS1192, „has no default export". Sie ist trotzdem gefasst,
@@ -629,6 +670,13 @@ const TUEREN = [
   // mit Begruendung. Heute hat sie null Aufrufer — genau darum ist jetzt der
   // billige Moment, sie zuzunageln.
   { name: "roher Roster-Speicher", muster: /aregoland_contact_device_rosters/g, heimat: HEIMAT },
+  // UMGEPACKTE TUEREN (1561aq). Der Riegel folgt Namen; wo eine erlaubte Datei
+  // die Sache in einen neuen Namen packt, endet er. Diese drei sind die
+  // heutigen Faelle — der erste ist der gemessene Befund, die anderen zwei
+  // stehen daneben, weil sie dieselbe Form haben und heute gratis sind.
+  { name: "erlaubte Anruf-Raeume (allowedCallRooms)", modul: "src/app/lib/native-call-gate.ts", export: "allowedCallRooms" },
+  { name: "Anruf-Raum-Nutzlast (computeCallContactsPayload)", modul: "src/app/lib/native-call-gate.ts", export: "computeCallContactsPayload" },
+  { name: "Verwalter-Empfaenger (guardianRecipients)", modul: "src/app/lib/guardian-relay-crypto.ts", export: "guardianRecipients" },
 ];
 
 /**
@@ -679,6 +727,12 @@ const ERLAUBT = [
   // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
   // stattdessen dort, wo sie wirkt: `tests/proven-index-writes.smoke.mjs`
   // Abschnitt 6 faehrt `applyCategory` mit einem untergeschobenen Paket.
+  { datei: "src/app/lib/delivery-wake.ts", tuer: "erlaubte Anruf-Raeume (allowedCallRooms)", n: 1, art: "eingang",
+    warum: "candidateRooms: loest einen EINGEHENDEN Weckruf auf — einwaerts, hinaus geht dort nichts (gelesen, nicht gefahren)" },
+  { datei: "src/app/hooks/use-p2p-handlers.ts", tuer: "erlaubte Anruf-Raeume (allowedCallRooms)", n: 1, art: "eingang",
+    warum: "resolvePushCallRoom: loest die verschleierte Raum-Kennung eines eingehenden Push auf — einwaerts (gelesen, nicht gefahren)" },
+  { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 1, art: "offen",
+    warum: "der einzige Bezieher der Empfaenger-Liste; OB sie verengt wird, entscheidet 1583 — hier ist sie nur nicht mehr unsichtbar" },
   { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
     warum: "RESTORE_NEVER_KEYS: der Schluessel wird beim Wiederherstellen NICHT geschrieben — Nennung als Sperre, kein Zugang (1606)" },
 ];
@@ -750,6 +804,9 @@ function aufloesen(vonRel, spec) {
 // eine Schreibweise, die er nicht kennt, gibt es nicht.
 const ts = (await import("typescript")).default ?? (await import("typescript"));
 
+/** Die geparsten Baeume, damit Abschnitt 6c nicht ein zweites Mal parsen muss. */
+const baeume = new Map();
+
 /** Alle Modul-Bezuege einer Datei, so wie der Uebersetzer sie sieht. */
 function bezuege(rel, text) {
   const eintrag = { namen: [], ns: [], stern: [], dyn: [], vorgabe: [], lokalAus: [] };
@@ -815,14 +872,52 @@ function bezuege(rel, text) {
   // Dynamische Importe stehen irgendwo im Rumpf, nicht nur ganz oben — darum
   // der ganze Baum. Was ein BERECHNETER Pfad laedt, weiss niemand statisch;
   // das steht als Restflaeche im Kopf.
+  // WAS ein dynamischer Import wirklich entnimmt, statt ihm den ganzen
+  // Namensraum zuzuschreiben (1561aq): `import("…").then(({ x }) => …)` und
+  // `const { x } = await import("…")` nennen die Namen im Quelltext. Erst wenn
+  // sich das nicht ablesen laesst, gilt der ganze Namensraum — dann ist streng
+  // richtig, denn ein dynamischer Import gibt ihn wirklich her.
+  const istImport = (n) => ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword;
+  // Ein schon eingeordneter Import darf beim Abstieg nicht ein zweites Mal als
+  // „Entnahme unklar" gezaehlt werden — sonst hebt der strenge Zweig die
+  // gelesene Entnahme wieder auf. Genau das ist beim Bauen passiert.
+  const erledigt = new Set();
+  const namenAus = (bind) => {
+    if (!bind || !ts.isObjectBindingPattern(bind)) return null;
+    return bind.elements.map((e) => ((e.propertyName ?? e.name)).text).filter(Boolean);
+  };
   const geh = (n) => {
-    if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    // `import("…").then(({ a, b }) => …)`
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
+        && n.expression.name.text === "then" && istImport(n.expression.expression)) {
+      const ziel = spec(n.expression.expression.arguments[0]);
+      const cb = n.arguments[0];
+      const teile = cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb))
+        ? namenAus(cb.parameters[0]?.name) : null;
+      if (ziel) eintrag.dyn.push({ ziel, teile });
+      erledigt.add(n.expression.expression);
+      ts.forEachChild(n, geh);
+      return;
+    }
+    // `const { a } = await import("…")`  bzw.  `const ns = await import("…")`
+    if (ts.isVariableDeclaration(n) && n.initializer) {
+      const roh = ts.isAwaitExpression(n.initializer) ? n.initializer.expression : n.initializer;
+      if (istImport(roh)) {
+        const ziel = spec(roh.arguments[0]);
+        if (ziel) eintrag.dyn.push({ ziel, teile: namenAus(n.name) });
+        erledigt.add(roh);
+        ts.forEachChild(n, geh);
+        return;
+      }
+    }
+    if (istImport(n) && !erledigt.has(n)) {
       const ziel = spec(n.arguments[0]);
-      if (ziel) eintrag.dyn.push(ziel);
+      if (ziel) eintrag.dyn.push({ ziel, teile: null });   // Entnahme unklar → streng
     }
     ts.forEachChild(n, geh);
   };
   ts.forEachChild(sf, geh);
+  baeume.set(rel, sf);
   return eintrag;
 }
 
@@ -931,9 +1026,17 @@ for (const pfad of quellen) {
       merke(rel, tuer, (rumpf.match(new RegExp(`\\b${g.lokal}\\.${name}\\b`, "g")) ?? []).length);
     }
   }
-  for (const ziel of [...a.stern, ...a.dyn]) {
+  for (const ziel of a.stern) {
     for (const [k, tuer] of traegt) {
       if (k.split("|")[0] === ziel && rel !== TUEREN.find((t) => t.name === tuer).modul) merke(rel, tuer, 1);
+    }
+  }
+  for (const g of a.dyn) {
+    for (const [k, tuer] of traegt) {
+      const [d, name] = k.split("|");
+      if (d !== g.ziel || rel === TUEREN.find((t) => t.name === tuer).modul) continue;
+      if (g.teile && !g.teile.includes(name)) continue;    // nachweislich nicht entnommen
+      merke(rel, tuer, 1);
     }
   }
 }
@@ -1029,6 +1132,158 @@ ok(verschwunden.length === 0,
 const ohneTuer = INVENTAR.filter((e) => e.art === "roh" && !TUEREN.some((t) => t.name === e.tuer)).map((e) => e.name);
 ok(ohneTuer.length === 0,
    `jeder ROHE Zugang hat seine Tuer${ohneTuer.length ? ": " + ohneTuer.join(", ") + " fehlt in TUEREN" : ""}`);
+
+// ── 6c. Die ERLAUBNIS-GRENZE ───────────────────────────────────────────────
+// Der Riegel folgt Namen. Wo eine Datei, die eine Tuer erreicht, die Sache in
+// einen NEUEN Namen umpackt, endet er — und alles hinter dem neuen Namen ist
+// unsichtbar. Befund des Testers (1561ap), vom CEO im Baum belegt (1561aq):
+// `allowedCallRooms` (`native-call-gate.ts`) laeuft ueber ALLE Kontakte, ruft
+// je Kontakt den weiten Satz und gibt die Raum-Kennungen ROH heraus. Ihre zwei
+// Aufrufer standen in keiner Liste — ohne jede Mutation, heute, zweimal.
+//
+// Der Riegel fing dabei nie nichts: die erlaubte Datei selbst ist immer
+// sichtbar. Unsichtbar wird alles DAHINTER, sobald jemand sie begruendet — und
+// das begruenden ist genau der Ablauf, den dieser Riegel vorschreibt. Es ist
+// also seine eigene Mechanik, die die Waesche moeglich macht.
+//
+// Antwort: dasselbe Inventar wie in 6b, nur nicht mehr auf die Heimat-Datei
+// beschraenkt, sondern an der Grenze der Erlaubnis. Wer eine Tuer erreicht und
+// selbst etwas exportiert, ordnet diesen Export ein — `durchreichend` (dann ist
+// er selbst eine Tuer und seine Aufrufer werden gezaehlt) oder `endet-hier`.
+// Ein neuer solcher Export wird rot, bis ihn jemand einordnet.
+//
+// JE EXPORT, NICHT JE DATEI — gemessen, nicht gewaehlt: `call-targets.ts`
+// exportiert beides, `resolveAllKnownRooms` reicht durch und `resolveCallTargets`
+// verengt. Eine Ansteckung ueber die ganze Datei machte 7 Importeure rot, die
+// meisten davon nehmen nur die enge Fassung — ein Riegel, der so oft falsch rot
+// ist, wird weggeklickt.
+console.log("\n── 6c. Erlaubnis-Grenze: umgepackte Tueren ──");
+
+// EIN EXPORT, DER EINE TUER BERUEHRT, HAT ZWEI ERLAUBTE ZUSTAENDE: er ist
+// SELBST eine Tuer (steht in TUEREN, dann werden seine Aufrufer gezaehlt) —
+// oder er steht hier mit einem Satz, warum bei ihm nichts durchgeht. Ein
+// dritter Zustand ist der Fehler, den 1561ap gefunden hat.
+const GRENZE = [
+  { datei: "src/app/lib/person-identity.ts", exp: "buildPersonIndex", art: "wert-tuer",
+    warum: "reicht sehr wohl durch — aber das Durchreichen haengt am ARGUMENT-Wert (`provenOnly`), und der wird als Wert-Tuer gezaehlt; ein Aufrufer kann den rohen Satz nicht bekommen, ohne `provenOnly: false` hinzuschreiben" },
+  { datei: "src/app/lib/device-directory.ts", exp: "getDeviceProfile", art: "endet-hier",
+    warum: "nimmt eine Geraete-ID und gibt einen STECKBRIEF zurueck (Name, Art, Version) — nie eine Kennung, also ist daraus keine Auffaecherung baubar" },
+  { datei: "src/app/lib/contact-tombstone-prune.ts", exp: "pruneTombstonedKnownDevices", art: "endet-hier",
+    warum: "gibt `boolean` zurueck; die gesammelten Kandidaten bleiben in der Funktion und dienen dem LOKALEN Aufraeumen" },
+  { datei: "src/app/App.tsx", exp: "App", art: "endet-hier",
+    warum: "die Wurzel-Komponente gibt JSX zurueck, keine Kennungen" },
+  { datei: "src/app/hooks/use-p2p-handlers.ts", exp: "useP2PHandlers", art: "endet-hier",
+    warum: "verbraucht den Raum-Satz INTERN, um die verschleierte Kennung eines eingehenden Push aufzuloesen; der Hook gibt Rueckruf-Funktionen heraus, keine Kennungen" },
+  { datei: "src/app/lib/guardian-relay-crypto.ts", exp: "sealForGuardians", art: "endet-hier",
+    warum: "gibt VERSIEGELTE Nutzlasten zurueck (`Promise<string[]>`), keine Kennungen — daraus ist keine Auffaecherung baubar. FUER WEN versiegelt wird, entscheidet 1583" },
+  { datei: "src/app/lib/native-call-gate.ts", exp: "syncCallContactsToNative", art: "endet-hier",
+    warum: "gibt die Nutzlast an die native Huelle DIESES Geraets (`set_call_contacts`) — das ist der Zweck des Moduls, und es ist derselbe Mensch, kein Empfaenger" },
+  // Diese fuenf erreichen die Tuer erst ueber eine PRIVATE Hilfsfunktion —
+  // gefunden erst, als die Fortpflanzung innerhalb der Datei dazukam.
+  { datei: "src/app/lib/delivery-wake.ts", exp: "resolveWakeupRoom", art: "endet-hier",
+    warum: "gibt GENAU EINEN eigenen Raum zurueck (`Promise<string>`), aufgeloest aus einem eingehenden Weckruf — einwaerts, keine Empfaenger-Menge" },
+  { datei: "src/app/lib/device-directory.ts", exp: "buildDeviceCards", art: "endet-hier",
+    warum: "nimmt die Kennungen als Argument und gibt Anzeige-Karten zurueck — es kommt keine Kennung heraus, die nicht hineingegeben wurde" },
+  { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "noteGuardianPresence", art: "endet-hier",
+    warum: "gibt `void` zurueck; die Anwesenheits-Notiz bleibt lokal" },
+  { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "flushGuardianRelayOutbox", art: "endet-hier",
+    warum: "gibt `void` zurueck — der Aufrufer bekommt nichts in die Hand; FUER WEN die Outbox versiegelt und sendet, entscheidet 1583" },
+  { datei: "src/app/lib/native-call-gate.ts", exp: "setupNativeCallContactsSync", art: "endet-hier",
+    warum: "gibt eine Aufraeum-Funktion zurueck; die Nutzlast geht an die native Huelle DIESES Geraets, nicht an einen Empfaenger" },
+  { datei: "src/app/hooks/use-inbox-listener.ts", exp: "useInboxListener", art: "endet-hier",
+    warum: "Hook ohne Kennungs-Rueckgabe; was er an den SERVER schickt (watchIds), ist die andere Klasse und laeuft als 1583" },
+];
+
+/** Beruehrt dieser exportierte Knoten eine Tuer-Bindung dieser Datei? */
+function beruehrt(knoten, namen) {
+  let ja = false;
+  const geh = (n) => {
+    if (ja) return;
+    if (ts.isIdentifier(n) && namen.has(n.text)) { ja = true; return; }
+    if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression)
+        && namen.has(`${n.expression.text}.${n.name.text}`)) { ja = true; return; }
+    ts.forEachChild(n, geh);
+  };
+  ts.forEachChild(knoten, geh);
+  return ja;
+}
+
+const grenzFunde = [];
+for (const [rel, a] of anweisungen) {
+  const sf = baeume.get(rel);
+  if (!sf) continue;
+  // Tuer-Namen, die DIESE Datei in der Hand hat: importierte Bindungen …
+  const namen = new Set();
+  for (const g of a.namen) {
+    if (g.art !== "import") continue;
+    for (const teil of g.teile) if (traegt.has(`${g.ziel}|${teil.von}`)) namen.add(teil.als);
+  }
+  for (const g of a.vorgabe) if (traegt.has(`${g.ziel}|default`)) namen.add(g.lokal);
+  for (const g of a.ns) for (const [k] of traegt) {
+    const [d, name] = k.split("|");
+    if (d === g.ziel) namen.add(`${g.lokal}.${name}`);
+  }
+  // … UND die Tuer-Exporte, die sie selbst deklariert (eine Huelle im selben
+  // Modul braucht keinen Import — genau der `computeCallContactsPayload`-Fall).
+  for (const [k] of traegt) {
+    const [d, name] = k.split("|");
+    if (d === rel) namen.add(name);
+  }
+  if (!namen.size) continue;
+
+  // INNERHALB DER DATEI WEITERGEBEN — beim Messen selbst gefunden (1561aq):
+  // eine PRIVATE Hilfsfunktion, die die Tuer ruft, und eine exportierte Huelle
+  // darueber. Gemessen: 4 von 4 Laeufen gruen, der Aufrufer ging frei. Dieselbe
+  // Form wie der Befund selbst, nur eine Ebene tiefer — darum wird der
+  // Tuer-Besitz hier erst INNERHALB der Datei fortgepflanzt, ueber beliebig
+  // viele private Zwischenschritte, und danach gefragt, welcher EXPORT ihn hat.
+  const oben = [];
+  for (const st of sf.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name) oben.push({ nm: st.name.text, st });
+    else if (ts.isClassDeclaration(st) && st.name) oben.push({ nm: st.name.text, st });
+    else if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) oben.push({ nm: d.name.text, st: d });
+    }
+  }
+  for (let runde = 0; runde < 12; runde++) {
+    let neu = false;
+    for (const o of oben) {
+      if (namen.has(o.nm)) continue;
+      if (beruehrt(o.st, namen)) { namen.add(o.nm); neu = true; }
+    }
+    if (!neu) break;
+  }
+
+  for (const st of sf.statements) {
+    const mods = ts.canHaveModifiers(st) ? (ts.getModifiers(st) ?? []) : [];
+    if (!mods.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    const eigene = [];
+    if (ts.isFunctionDeclaration(st) && st.name) eigene.push(st.name.text);
+    else if (ts.isClassDeclaration(st) && st.name) eigene.push(st.name.text);
+    else if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) eigene.push(d.name.text);
+    } else continue;
+    for (const nm of eigene) if (namen.has(nm)) grenzFunde.push(`${rel}|${nm}`);
+  }
+}
+
+// Gegenprobe: findet der Durchgang ueberhaupt etwas? Eine leere Liste saehe aus
+// wie „nichts umgepackt".
+ok(grenzFunde.length > 0, `Gegenprobe: der Durchgang findet umgepackte Tueren (${grenzFunde.length})`);
+
+const istTuer = (k) => { const [d, n] = k.split("|"); return TUEREN.some((t) => t.modul === d && t.export === n); };
+const grenzUnbekannt = grenzFunde.filter((k) => !istTuer(k) && !GRENZE.some((g) => `${g.datei}|${g.exp}` === k));
+ok(grenzUnbekannt.length === 0,
+   `jeder Export, der eine Tuer beruehrt, ist eingeordnet${grenzUnbekannt.length ? ":\n     " + grenzUnbekannt.join("\n     ")
+     + "\n     → entweder SELBST eine Tuer in TUEREN (dann werden seine Aufrufer gezaehlt)"
+     + "\n       oder ein Eintrag in GRENZE mit einem Satz, warum bei ihm nichts durchgeht." : ""}`);
+
+const grenzVerwaist = GRENZE.filter((g) => !grenzFunde.includes(`${g.datei}|${g.exp}`)).map((g) => `${g.datei}|${g.exp}`);
+ok(grenzVerwaist.length === 0,
+   `kein Grenz-Eintrag ohne Treffer (einer ohne haelt nichts)${grenzVerwaist.length ? ": " + grenzVerwaist.join(", ") : ""}`);
+
+const durch = grenzFunde.filter(istTuer);
+console.log(`     ${grenzFunde.length} Exporte beruehren eine Tuer: ${durch.length} sind selbst Tuer, ${GRENZE.length} enden hier bzw. haengen an einer Wert-Tuer`);
 
 const offen = ERLAUBT.filter((e) => e.art === "offen");
 console.log(`     ${ERLAUBT.length} benannte Stellen, davon ${offen.length} als RESTFLAECHE (gelesen, nicht gemessen):`);

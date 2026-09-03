@@ -4620,6 +4620,15 @@ SMOKE_TESTS=(
   #        Weiterreichung OHNE `from` wusch die Tuer, sodass der AUFRUFER
   #        unsichtbar blieb. Was der Graph NICHT fasst, steht als benannte
   #        Restflaeche im Kopf: er folgt Namen, nicht Werten.
+  #        Mit 1561aq ist auch das zu: der Riegel bewacht jetzt die ERLAUBNIS-
+  #        GRENZE. Wer eine Tuer erreicht und selbst etwas exportiert, ordnet
+  #        diesen Export ein — selbst eine Tuer (dann werden seine Aufrufer
+  #        gezaehlt) oder mit einem Satz, warum bei ihm nichts durchgeht. Anlass
+  #        war ein Fall im Baum: `allowedCallRooms` gab die Raeume roh heraus,
+  #        drei Aufrufer standen in keiner Liste. Der Tuer-Besitz pflanzt sich
+  #        dabei auch ueber PRIVATE Hilfsfunktionen fort — das brachte fuenf
+  #        weitere Exporte zum Vorschein. Die Zusage im Kopf ist entsprechend
+  #        geschrumpft: kein Allsatz mehr, sondern was er wirklich leistet.
   tests/delivery-targets.smoke.mjs
   # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
   #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine
