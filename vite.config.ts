@@ -911,10 +911,13 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     host: '0.0.0.0',
-    // Haupt-Checkout: 5173 (daran hängen systemd-Dienst, Deploy-Gate, tauri dev).
+    // Haupt-Checkout: 5173 (daran hängen systemd-Dienst, start.sh, tauri dev).
     // Git-Worktree: eigener Port — sonst schnappt sich ein Testlauf aus dem
-    // Worktree den Server des Haupt-Checkouts und misst fremden Code. Siehe
-    // dev-server.ts.
+    // Worktree den Server des Haupt-Checkouts und misst fremden Code.
+    //
+    // Ein PLAYWRIGHT-Lauf landet hier nie auf 5173: playwright.config.ts setzt
+    // dem Kind `VITE_PORT` auf den Test-Port, und der ist immer abgeleitet.
+    // Siehe dev-server.ts.
     port: devServerPort(projectDir),
     // Ohne strictPort weicht Vite still auf den nächsten freien Port aus. Genau so
     // entstand ein zweiter, verwaister Dev-Server auf 5174, den niemand erwartete.

@@ -28,9 +28,9 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
-import { devServerPort } from '../dev-server';
+import { testDevServerPort } from '../dev-server';
 
-const ORIGIN = `http://localhost:${devServerPort(path.resolve(import.meta.dirname, '..'))}`;
+const ORIGIN = `http://localhost:${testDevServerPort(path.resolve(import.meta.dirname, '..'))}`;
 
 /**
  * Den EINEN Server-Endpunkt des Exports beantworten — und den früheren zweiten

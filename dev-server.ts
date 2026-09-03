@@ -10,22 +10,53 @@
  * `reuseExistingServer`) und maß stumm fremden Code — Ergebnis falsch rot oder,
  * schlimmer, falsch grün.
  *
- * Regel: Der Haupt-Checkout behält 5173 (daran hängen der systemd-Dienst, das
- * Deploy-Gate und `tauri dev`). Jeder verknüpfte Worktree bekommt einen eigenen,
- * aus seinem Pfad abgeleiteten Port und damit seinen eigenen Server.
+ * ZWEI PORTS, ZWEI ZWECKE — und das ist der Kern dieser Datei:
  *
- * Erkannt wird das an Git selbst statt an einem festen Pfad: im Haupt-Checkout
- * ist `.git` ein Verzeichnis, in einem verknüpften Worktree eine Datei.
+ *   devServerPort()      Der Server für MENSCHEN. Haupt-Checkout 5173 (daran
+ *                        hängen systemd-Dienst, `tauri dev` und start.sh),
+ *                        Worktree ein eigener, aus dem Pfad abgeleiteter Port.
+ *   testDevServerPort()  Der Server für einen PLAYWRIGHT-LAUF. IMMER aus dem
+ *                        Pfad abgeleitet — nie 5173, auch nicht im Haupt-Checkout.
  *
- * Der abgeleitete Port ist nur die halbe Miete — zwei Worktrees können auf
- * denselben Port fallen. Ob ein Lauf wirklich den EIGENEN Code misst, prüft
- * tests/assert-own-dev-server.ts (globalSetup), indem es den Server nach seinem
- * Checkout fragt; passt er nicht, bricht der Lauf ab.
+ * WARUM PLAYWRIGHT 5173 NICHT MEHR ANFASST (Fehler #108, Deckblatt 1620):
+ * Ein Checkout gilt hier genau dann als Haupt-Checkout, wenn er KEIN verknüpfter
+ * Worktree ist — und das ist eine Feststellung durch Ausschluss. Eine von Hand
+ * angelegte Kopie des Repos (`cp -r`, ein Bühnen-Ordner zum Nachstellen eines
+ * Fehlers) ist ebenfalls kein verknüpfter Worktree und bekommt damit 5173. Von
+ * innen ist eine Kopie vom Original nicht zu unterscheiden: bei beiden ist `.git`
+ * ein Verzeichnis, bei einer Kopie ohne `.git` erst recht. Es gibt also keine
+ * Prüfung, die den Haupt-Checkout positiv erkennt — jede Kopie beansprucht 5173.
+ *
+ * Real passiert am 03.09.2026: auf dem BAU-Server lag `/root/buehne-1292` mit
+ * einem laufenden Dev-Server auf 5173. Das Deploy-Gate lief in /root/Aregoland,
+ * nahm ihn per `reuseExistingServer`, und tests/assert-own-dev-server.ts brach
+ * richtigerweise ab. Ergebnis: Gate rot, Deploy für ALLE gestoppt — an der App
+ * war nichts. Den Preis für einen Ordner neben der Arbeit zahlten alle.
+ *
+ * Die Folgerung ist nicht ein dritter Melder, sondern: was nicht entführt werden
+ * darf, benutzt den geteilten Port gar nicht erst (S12 — Schutz wird unmöglich
+ * gemacht, nicht verboten). Ein Playwright-Lauf leitet seinen Port ab wie ein
+ * Worktree; eine fremde Kopie liegt auf einem anderen Pfad und damit auf einer
+ * anderen Nummer. Damit ist der Regelfall — irgendwer legt eine Kopie an und
+ * startet `pnpm dev` — kein Deploy-Stopper mehr.
+ *
+ * WAS DAS NICHT LEISTET, ausdrücklich: zwei Pfade können auf dieselbe abgeleitete
+ * Nummer fallen (FNV-1a über ein 500er-Fenster). Dann liegt wieder ein fremder
+ * Server auf dem Port des Laufs. Dagegen hilft hier nichts — es hilft weiterhin
+ * tests/assert-own-dev-server.ts, das den Server nach seinem Checkout fragt und
+ * abbricht statt fremden Code zu messen. Der Unterschied ist die Häufigkeit: aus
+ * „jede Kopie" wird „zwei Pfade mit gleichem Hash". Gemessen auf dem Bau-Server,
+ * auf dem das Gate läuft (03.09.2026): 0 Worktrees, 0 weitere Vite-Prozesse —
+ * dort gibt es außer solchen Hand-Kopien überhaupt keinen zweiten Checkout.
+ *
+ * Erkannt wird der Worktree an Git selbst statt an einem festen Pfad: im
+ * Haupt-Checkout ist `.git` ein Verzeichnis, in einem verknüpften Worktree eine
+ * Datei.
  */
 import { statSync } from 'node:fs';
 import path from 'node:path';
 
-/** Port des Haupt-Checkouts. Fest — systemd-Dienst, Deploy-Gate, tauri devUrl. */
+/** Port des Haupt-Checkouts. Fest — systemd-Dienst, tauri devUrl, start.sh. */
 const MAIN_DEV_PORT = 5173;
 
 /**
@@ -35,7 +66,7 @@ const MAIN_DEV_PORT = 5173;
  */
 export const DEV_SERVER_ROOT_PATH = '/__dev-server-root';
 
-/** Fenster für Worktree-Ports: 5200–5699. Hält Abstand zu 5173/5174. */
+/** Fenster für abgeleitete Ports: 5200–5699. Hält Abstand zu 5173/5174. */
 const WORKTREE_PORT_BASE = 5200;
 const WORKTREE_PORT_SPAN = 500;
 
@@ -62,25 +93,52 @@ function isLinkedWorktree(root: string): boolean {
   }
 }
 
-/**
- * Port des Dev-Servers für diesen Checkout.
- * `VITE_PORT` sticht alles — nötig, wenn ein Worktree ausnahmsweise auf einem
- * festen Port laufen muss (z.B. `tauri dev`, das 5173 erwartet).
- */
-export function devServerPort(root: string): number {
-  const override = process.env.VITE_PORT;
-  if (override !== undefined && override !== '') {
-    const port = Number(override);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new Error(`VITE_PORT ist kein gültiger Port: "${override}"`);
-    }
-    return port;
-  }
-  if (!isLinkedWorktree(root)) return MAIN_DEV_PORT;
+/** Der aus dem Pfad abgeleitete, checkout-eigene Port. */
+function derivedPort(root: string): number {
   return WORKTREE_PORT_BASE + (hashPath(root) % WORKTREE_PORT_SPAN);
 }
 
-/** Basis-Adresse des Dev-Servers für diesen Checkout. */
+/**
+ * `VITE_PORT` sticht beide Vergaben — nötig, wenn ein Checkout ausnahmsweise auf
+ * einem festen Port laufen muss (z.B. `tauri dev`, das 5173 erwartet), und der
+ * Ausweg, den tests/assert-own-dev-server.ts einem belegten Port entgegenhält.
+ */
+function portOverride(): number | null {
+  const override = process.env.VITE_PORT;
+  if (override === undefined || override === '') return null;
+  const port = Number(override);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`VITE_PORT ist kein gültiger Port: "${override}"`);
+  }
+  return port;
+}
+
+/**
+ * Port des Dev-Servers, den ein MENSCH benutzt (systemd, start.sh, `tauri dev`).
+ * Haupt-Checkout 5173, verknüpfter Worktree ein eigener.
+ */
+export function devServerPort(root: string): number {
+  return portOverride() ?? (isLinkedWorktree(root) ? derivedPort(root) : MAIN_DEV_PORT);
+}
+
+/**
+ * Port des Dev-Servers, gegen den ein PLAYWRIGHT-LAUF misst — immer abgeleitet,
+ * nie der geteilte 5173. Begründung oben im Kopf.
+ *
+ * Im verknüpften Worktree ist das dieselbe Nummer wie `devServerPort`: dort ist
+ * ein schon laufender Dev-Server der EIGENE, ihn weiterzubenutzen ist richtig.
+ * Nur im Haupt-Checkout laufen die beiden auseinander.
+ */
+export function testDevServerPort(root: string): number {
+  return portOverride() ?? derivedPort(root);
+}
+
+/** Basis-Adresse des Dev-Servers für Menschen. */
 export function devServerUrl(root: string): string {
   return `http://127.0.0.1:${devServerPort(root)}`;
+}
+
+/** Basis-Adresse des Dev-Servers für einen Playwright-Lauf. */
+export function testDevServerUrl(root: string): string {
+  return `http://127.0.0.1:${testDevServerPort(root)}`;
 }

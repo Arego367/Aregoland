@@ -25,7 +25,7 @@
  */
 import type { FullConfig } from '@playwright/test';
 import path from 'node:path';
-import { devServerUrl, DEV_SERVER_ROOT_PATH } from '../dev-server';
+import { testDevServerUrl, DEV_SERVER_ROOT_PATH } from '../dev-server';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -94,7 +94,7 @@ function noAnswer(baseURL: string): Error {
 }
 
 export default async function assertOwnDevServer(config: FullConfig): Promise<void> {
-  const baseURL = config.projects[0]?.use?.baseURL ?? devServerUrl(REPO_ROOT);
+  const baseURL = config.projects[0]?.use?.baseURL ?? testDevServerUrl(REPO_ROOT);
 
   for (let attempt = 1; attempt <= PROBE_ATTEMPTS; attempt++) {
     const serverRoot = await askServerRoot(baseURL);

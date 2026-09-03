@@ -40,7 +40,8 @@ jobs:
   #
   # Die kuratierte Test-Liste lebt in tests/core-flows-gate.sh (eine Quelle, lokal
   # mit `bash tests/core-flows-gate.sh` lauffaehig). Laeuft wie die anderen
-  # Workflows per SSH auf dem Server (Node, Playwright-Browser, Vite :5173 da).
+  # Workflows per SSH auf dem Server (Node und Playwright-Browser da; den
+  # Vite-Dienst startet Playwright selbst, auf einem eigenen abgeleiteten Port).
   core-flows-gate:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

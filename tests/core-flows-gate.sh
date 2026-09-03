@@ -99,8 +99,11 @@
 # Von Hand laufen lassen (gleiches SKRIPT wie die CI, ANDERE Laufzeit — siehe
 # oben):  bash tests/core-flows-gate.sh
 #
-# Voraussetzung: Node und ein Vite-Dienst auf :5173 (Playwright nutzt ihn via
-# reuseExistingServer; sonst startet er ihn selbst). Den Playwright-Browser muss
+# Voraussetzung: Node. Einen Vite-Dienst braucht es NICHT — Playwright startet
+# sich seinen selbst, auf einem aus dem Checkout-Pfad abgeleiteten Port. Den
+# geteilten 5173 fasst ein Lauf seit Fehler #108 nicht mehr an (dev-server.ts):
+# jede Repo-Kopie beansprucht diesen Port, und eine davon hat damit das Gate fuer
+# alle gestoppt. Den Playwright-Browser muss
 # NIEMAND mehr von Hand setzen — das Gate stellt ihn vor Phase 1 selbst sicher
 # (Anlass 1459, Block dort mit voller Begruendung).
 
@@ -923,6 +926,26 @@ SMOKE_TESTS=(
   # lag der Deploy fest, als `spaces-domain` neu auf `app-helpers`/`crypto` zeigte
   # und damit die Push-Module in `space-access-notify.smoke.mjs` zog.
   tests/module-load-no-window.smoke.mjs
+  # GLEICH DANACH, aus demselben Grund eine Ebene tiefer: misst dieser Lauf
+  #        ueberhaupt den EIGENEN Code? Ein Playwright-Lauf darf nie auf dem
+  #        geteilten Port 5173 messen. Jeder Checkout, der kein verknuepfter
+  #        Worktree ist, beansprucht diesen Port — und das ist von innen nicht
+  #        reparierbar: eine Hand-Kopie des Repos ist vom Original nicht zu
+  #        unterscheiden. Genau so ging Fehler #108 aus: auf dem Bau-Server lag
+  #        `/root/buehne-1292` mit einem Dev-Server auf 5173, das Gate nahm ihn,
+  #        assert-own-dev-server.ts brach richtig ab — Deploy fuer ALLE gestoppt,
+  #        ein Commit blieb liegen, und an der App war nichts. Seitdem leitet ein
+  #        Lauf seinen Port ab wie ein Worktree (dev-server.ts).
+  #        Geprueft wird die BEZIEHUNG zwischen den Vergaben gegen echte Ordner,
+  #        nicht eine feste Zahl und kein Bezeichner — ein durchgehendes
+  #        Umbenennen laesst den Waechter gruen (nachgemessen).
+  #        GEMESSEN gegen b311c21f, auf dem Bau-Server (Node v22.23.2, wo das
+  #        Gate laeuft) und hier: je 5 von 5 gruen am heilen Stand. Faengt er den
+  #        Rueckfall? 5 Mutanten, alle rot: Test-Port wieder 5173; webServer.env
+  #        entfernt; env ersetzt statt ergaenzt (PATH weg); dem Kind den
+  #        Menschen-Port gesagt; baseURL zurueck auf den Menschen-Port. Der
+  #        sechste — alles durchgehend umbenannt — blieb absichtlich gruen.
+  tests/dev-server-port.smoke.mjs
   # KATALOG-REGEL 1 (FSK-Stufen): wer die Stufe nicht hat, sieht die Funktion GAR
   #        NICHT — kein gesperrter Knopf, kein ausgegrautes Feld, kein Hinweistext.
   #        Anlass: dieselbe Bauform blieb in DREI Durchlaeufen dreimal uebrig

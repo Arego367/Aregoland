@@ -1,11 +1,17 @@
 import { defineConfig } from '@playwright/test';
-import { devServerUrl } from './dev-server';
+import { testDevServerPort, testDevServerUrl } from './dev-server';
 
-// Adresse aus DIESEM Checkout ableiten (Haupt-Checkout 5173, Worktree eigener
-// Port) — dieselbe Quelle, aus der auch vite.config.ts seinen Port nimmt. Sonst
-// fragt Playwright einen Port ab, auf dem der Server eines anderen Arbeitsordners
-// antwortet, und misst dessen Code. Siehe dev-server.ts.
-const DEV_SERVER_URL = devServerUrl(import.meta.dirname);
+// Adresse aus DIESEM Checkout ableiten — dieselbe Quelle, aus der auch
+// vite.config.ts seinen Port nimmt. Sonst fragt Playwright einen Port ab, auf dem
+// der Server eines anderen Arbeitsordners antwortet, und misst dessen Code.
+//
+// Bewusst der TEST-Port und nicht der Menschen-Port: ein Playwright-Lauf fasst
+// den geteilten 5173 nie an, auch nicht im Haupt-Checkout. Jede von Hand
+// angelegte Repo-Kopie beansprucht diesen Port ebenfalls — und hat damit am
+// 03.09.2026 das Deploy-Gate für alle gestoppt (Fehler #108). Volle Begründung
+// im Kopf von dev-server.ts.
+const DEV_SERVER_PORT = testDevServerPort(import.meta.dirname);
+const DEV_SERVER_URL = testDevServerUrl(import.meta.dirname);
 
 export default defineConfig({
   testDir: './tests',
@@ -56,13 +62,21 @@ export default defineConfig({
     command: 'pnpm dev',
     url: DEV_SERVER_URL,
     ignoreHTTPSErrors: true,
-    // Bleibt an: läuft im Haupt-Checkout gerade der systemd-Dienst `aregoland-vite`
-    // auf 5173, nutzt das Deploy-Gate ihn, statt einen zweiten Server zu starten.
-    // Verlassen darf man sich darauf nicht — die Unit ist `disabled` und
-    // restart-frontend.sh stoppt sie bei jedem Frontend-Deploy; dann startet
-    // Playwright sich selbst einen. Beide Wege sind richtig, solange der Server
-    // zum eigenen Checkout gehört — und genau das sichert globalSetup ab, statt
-    // wie bisher blind zu nehmen, was auf einem festen Port antwortet.
+    // Der Kind-Prozess muss auf GENAU diesen Port horchen. Ohne das läse
+    // vite.config.ts über devServerPort() den MENSCHEN-Port ab — im Haupt-Checkout
+    // also 5173 — und Playwright wartete auf einer Adresse, an der nie jemand
+    // aufmacht. `VITE_PORT` sticht beide Vergaben (dev-server.ts), ist hier auf
+    // das Kind beschränkt und lässt einen von außen gesetzten Wert unberührt:
+    // steht er schon in der Umgebung, gibt testDevServerPort() ihn ohnehin zurück.
+    env: { ...(process.env as Record<string, string>), VITE_PORT: String(DEV_SERVER_PORT) },
+    // Bleibt an, hat aber nur noch einen Fall: einen Dev-Server, der aus DIESEM
+    // Checkout auf DIESEM Port schon läuft (zwei Läufe hintereinander, oder im
+    // Worktree der eigene `pnpm dev` — dort ist der Test-Port derselbe). Der
+    // systemd-Dienst auf 5173 wird bewusst nicht mehr mitgenommen; er gehört zwar
+    // zum Haupt-Checkout, aber der Port ist der, den jede fremde Kopie ebenfalls
+    // beansprucht. Der Kaltstart kostet Sekunden, die Verwechslung kostete den
+    // Deploy für alle. Dass wirklich der eigene Server antwortet, sichert
+    // weiterhin globalSetup ab — hier wird nichts blind genommen.
     reuseExistingServer: true,
     // 1613 — DIE AUSGABE DES DEV-SERVERS GEHÖRT INS PROTOKOLL. Playwright wirft
     // seinen `stdout` sonst weg (Voreinstellung `ignore`), `stderr` nicht.
