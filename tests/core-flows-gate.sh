@@ -4544,18 +4544,24 @@ SMOKE_TESTS=(
   #        Er haelt zugleich die GEGENRICHTUNG (**P16**): durch alle drei Tueren
   #        muss der ehrliche Verwalter am Zweitgeraet weiter schreiben, und in
   #        jeder Verfassung wird das daneben abgelesen.
-  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen 2a39128d: 8/8
-  #        gruen am heilen Baum; Status der Server-Antwort ignoriert 4/4 rot (3
-  #        Pruefungen), Rueckfall feuert auch bei 403 4/4 rot (1), Beleg-Pruefung
-  #        heraus 4/4 rot (5), Handelnder aus der kanonischen Form 4/4 rot (2),
+  #        Verlaesslichkeit siehe Kopf der Datei, gemessen gegen bb6f26a6: 8/8
+  #        gruen am heilen Baum; ausgefallener Umlauf gilt als Antwort 4/4 rot (3
+  #        Pruefungen), Antwort-Status nicht gelesen 4/4 rot (3), `token &&` vor
+  #        dem Nachfassen 4/4 rot (2), Merker vor dem `await` 4/4 rot (3),
+  #        Rueckfall feuert auch bei 403 4/4 rot (5), Beleg-Pruefung heraus 4/4
+  #        rot (5), Handelnder aus der kanonischen Form 4/4 rot (2),
   #        `saveContactRoster` glaubt der Liste 4/4 rot (3), ein Setzer unter
-  #        ANDEREM Namen zurueck 4/4 rot (3), Zurueckspielen der Listen wieder
-  #        erlaubt 4/4 rot (2).
-  #        DER ZWEITE HAELT DIE ANDERE RICHTUNG: der Rueckfall auf die
-  #        Unterschrift muss bei 400/401 feuern (ein Server, der den Token-Weg
-  #        noch nicht kennt — das Zeitfenster eines Ausrollens) und bei 403 NICHT
-  #        (das ist eine Antwort, kein Ausfall; sonst kostet jeder normale
-  #        Kontakt im Chat einen Fingerabdruck-Touch fuer ein Nein).
+  #        ANDEREM Namen zurueck 4/4 rot (3), Kontowechsel raeumt den Merker
+  #        nicht 4/4 rot (1), Zurueckspielen der Listen wieder erlaubt 4/4 rot (2).
+  #        DIE VIER IN DER MITTE SIND DIE GEGENRICHTUNG, und zwei davon sind
+  #        echte, LIVE ausgelieferte Fehler gewesen (1606e, gefunden beim
+  #        Gegenmessen): ohne Sitzungs-Token wurde gar nicht mehr unterschrieben
+  #        — die Verwalter-Aufloesung fiel still aus (0 Anruf-Ziele, 0
+  #        Verbund-Gruppen) —, und der Sitzungs-Merker stand vor dem `await`, so
+  #        dass EIN Netzfehler den Verbund fuer die ganze Sitzung kostete. Beide
+  #        waren gruen an einem Lauf, der nur die Angriffs-Seite fuhr: wer misst,
+  #        dass der Fremde draussen bleibt, hat nicht gemessen, ob der ehrliche
+  #        Weg noch hereinkommt (**P16**).
   #        DER FUENFTE IST DER TRAGENDE, wegen der Aufteilung seiner drei roten
   #        Pruefungen: eine kommt aus dem Inventar, ZWEI aus dem namensfreien
   #        Abschnitt 5. Wer den neuen Setzer in die Liste eintraegt statt ihn

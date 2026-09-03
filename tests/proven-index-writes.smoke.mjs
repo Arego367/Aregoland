@@ -59,24 +59,44 @@
 // sondern ein getauschtes Loch (**P16** — der Anker faellt nie weg).
 //
 // WIE VERLAESSLICH — gemessen, nicht geschaetzt. `npx tsx` gegen den Baum,
-// gemessen gegen 2a39128d; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
+// gemessen gegen bb6f26a6; jeder Mutant vorher im Baum nachgewiesen (ein Mutant,
 // der gar nicht greift, meldet dasselbe Gruen wie ein heiler Riegel).
 //   heiler Baum                                          8 von  8 Laeufen gruen
-//   `resolveGuardianTargets` ignoriert den Status        4 von  4 rot ( 3 Pruefungen)
-//   der Rueckfall feuert auch bei 403                    4 von  4 rot ( 1 Pruefung)
+//   ausgefallener Umlauf gilt als ANTWORT                4 von  4 rot ( 3 Pruefungen)
+//   Antwort-Status wird nicht gelesen                    4 von  4 rot ( 3 Pruefungen)
+//   `token &&` vor dem Nachfassen  (der Fehler 1606e)    4 von  4 rot ( 2 Pruefungen)
+//   Merker vor dem `await`         (der Fehler 1606e)    4 von  4 rot ( 3 Pruefungen)
+//   der Rueckfall feuert auch bei 403                    4 von  4 rot ( 5 Pruefungen)
 //   `absorbGroupActorProof` ohne die Beleg-Pruefung      4 von  4 rot ( 5 Pruefungen)
 //   kanonische Form ohne den Handelnden (weiterreichen)  4 von  4 rot ( 2 Pruefungen)
 //   `saveContactRoster` glaubt der Liste statt zu rechnen 4 von 4 rot ( 3 Pruefungen)
 //   ein Setzer kommt zurueck — unter ANDEREM Namen       4 von  4 rot ( 3 Pruefungen)
+//   Kontowechsel raeumt den Merker nicht                 4 von  4 rot ( 1 Pruefung)
 //   Zurueckspielen der Listen wieder erlaubt             4 von  4 rot ( 2 Pruefungen)
 //   reine Umbenennung modul-privater Namen               0 von  4 rot  (ABSICHTLICH gruen)
 //
-// DER ZWEITE IST DIE ANDERE RICHTUNG DESSELBEN RIEGELS. Der Rueckfall auf die
-// Unterschrift MUSS bei 400/401 feuern (ein Server, der den Token-Weg noch nicht
-// kennt oder ihn nicht mehr traegt — sonst bleibt die Verwalter-Aufloesung im
-// Zeitfenster eines Ausrollens still aus) und darf bei 403 NICHT feuern (das ist
-// eine Antwort, kein Ausfall; sonst kostet jeder normale Kontakt im Chat einen
-// Fingerabdruck-Touch fuer ein Nein). Beide Haelften stehen als Zeile da.
+// UND EINER, DER NICHT GEZAEHLT IST, WEIL ER NICHTS AENDERT: `if (!resp) return
+// nichts;` ersatzlos zu streichen bleibt gruen (0/4). Das ist kein Loch im Lauf
+// — der Null-Zugriff eine Zeile weiter faellt in denselben `catch` und liefert
+// dasselbe Ergebnis. Die Zeile ist Klarheit, keine Zusicherung; gemessen wird
+// ihre Wirkung stattdessen von den zwei Mutanten darueber, die den Wert
+// wirklich verdrehen. Er steht hier, damit niemand ihn fuer einen vergessenen
+// Riegel haelt.
+//
+// DIE VIER IN DER MITTE SIND DIE GEGENRICHTUNG, und sie sind teuer bezahlt.
+// 1606e hat zwei davon als ECHTE, LIVE ausgelieferte Fehler gefunden — beide in
+// dem, was Schritt a selbst gebaut hatte:
+//   `token &&` — ohne Sitzungs-Token ging die erste und EINZIGE Anfrage
+//     unsigniert hinaus, der Server antwortete 401, und die Bedingung
+//     verhinderte das Nachfassen genau dann, wenn es gebraucht wurde. Gemessen:
+//     0 Anruf-Ziele, 0 Verbund-Gruppen. Betroffen war jeder Aufruf VOR dem
+//     ersten `auth_ok`.
+//   Merker vor dem `await` — EIN Netzfehler kostete den Verbund fuer die ganze
+//     Sitzung; die folgenden Anmeldungen sprangen die Kennung wortlos ueber.
+// Beide waren gruen an einem Lauf, der nur die Angriffs-Seite fuhr. Ein Riegel,
+// der nur misst, dass der Fremde draussen bleibt, sagt nichts darueber, ob der
+// ehrliche Weg noch hereinkommt (**P16**) — die vier Zeilen sind die Antwort
+// darauf und nicht Beiwerk.
 //
 // DER VORLETZTE IST DER WICHTIGSTE, und zwar wegen der Aufteilung seiner drei
 // roten Pruefungen: EINE kommt aus dem Inventar (Abschnitt 4, „neuer Export"),
@@ -126,7 +146,7 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, sign
 const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
 const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
   await import("../src/app/lib/device-roster-share.ts");
-const { setSessionToken } = await import("../src/app/auth/session-token.ts");
+const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
 const { deliveryFanOut, buildDeliveryIndex } = await import("../src/app/lib/delivery-targets.ts");
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets } = await import("../src/app/lib/call-targets.ts");
@@ -141,7 +161,7 @@ const verbundNs = await import("../src/app/lib/signal/guardian-targets.ts");
 const kinshipNs = await import("../src/app/lib/group-actor-proof.ts");
 const indexNs = await import("../src/app/lib/person-identity.ts");
 const { saveContactRoster } = rosterNs;
-const { resolveGuardianTargets, clearServerVerbuende } = verbundNs;
+const { resolveGuardianTargets, resolveFamilyVerbuende, clearServerVerbuende } = verbundNs;
 const { absorbGroupActorProof, buildGroupActorProof, GROUP_ACTOR_FIELD, clearProvenKinship,
         isProvenKinship, resetGroupActorProofCacheForTests } = kinshipNs;
 const { buildPersonIndex } = indexNs;
@@ -273,23 +293,77 @@ console.log("\n── 1. Familien-Verbund (726): die Gruppe kommt vom Server, ni
   // bliebe die Verwalter-Aufloesung im Zeitfenster eines Ausrollens still aus
   // (P16). Ein 403 dagegen ist eine ANTWORT und darf nichts ausloesen: sonst
   // kostete jeder normale Kontakt einen Fingerabdruck-Touch.
-  for (const [status, erwartet] of [[400, true], [401, true], [403, false]]) {
+  //
+  // UND ER HAENGT NICHT DARAN, DASS SCHON EIN TOKEN DA WAR (1606e). Genau das
+  // war der Fehler: die Bedingung las `token && …`, also fiel die Aufloesung auf
+  // einem Geraet OHNE Token — frisch gekoppelt, nach einem Wipe, Anruf vor dem
+  // Handshake — still aus. Beide Lagen stehen hier darum nebeneinander.
+  for (const mitToken of [true, false]) {
+    for (const [status, erwartet] of [[400, true], [401, true], [403, false]]) {
+      if (mitToken) setSessionToken("test-token"); else clearSessionToken();
+      const echt = globalThis.fetch;
+      let signiert = 0;
+      globalThis.fetch = async (url, init) => {
+        if (!String(url).includes("/call/guardian-targets")) return echt(url, init);
+        const body = JSON.parse(init?.body ?? "{}");
+        if (body.signature) { signiert++; return { ok: true, status: 200, json: async () => ({ ok: true, targets: [gPc.deviceId] }) }; }
+        return { ok: false, status, json: async () => ({ error: "x" }) };
+      };
+      try {
+        await resolveGuardianTargets(child.deviceId, { keyType: "jwk", privateKeyJwk: gPc.privateKeyJwk },
+                                     gHandy.deviceId, { kid: child.deviceId });
+      } finally { globalThis.fetch = echt; }
+      ok((signiert > 0) === erwartet,
+         `${mitToken ? "mit" : "OHNE"} Token, Status ${status}: ${erwartet ? "wird unterschrieben nachgefasst" : "wird NICHT nachgefasst (kein Touch fuer ein Nein)"}`);
+    }
+  }
+  setSessionToken("test-token");
+  clearServerVerbuende();
+
+  // Und der Sitzungs-Merker merkt sich eine ANTWORT, keinen VERSUCH (1606e).
+  // Er stand vor dem `await` und wurde bei Fehlschlag nie zurueckgenommen: EIN
+  // Netzfehler beim ersten `auth_ok` kostete den Verbund fuer die ganze Sitzung,
+  // und das Kind sah seinen Verwalter bis zum Neuladen doppelt.
+  {
+    clearServerVerbuende();
     const echt = globalThis.fetch;
-    let signiert = 0;
+    let rufe = 0, netz = false;
     globalThis.fetch = async (url, init) => {
       if (!String(url).includes("/call/guardian-targets")) return echt(url, init);
-      const body = JSON.parse(init?.body ?? "{}");
-      if (body.signature) { signiert++; return { ok: true, status: 200, json: async () => ({ ok: true, targets: [gPc.deviceId] }) }; }
-      return { ok: false, status, json: async () => ({ error: "x" }) };
+      rufe++;
+      if (!netz) throw new Error("kein Netz");
+      return { ok: true, status: 200, json: async () => ({ ok: true, targets: [gPc.deviceId] }) };
     };
+    const key = { keyType: "jwk", privateKeyJwk: gPc.privateKeyJwk };
     try {
-      await resolveGuardianTargets(child.deviceId, { keyType: "jwk", privateKeyJwk: gPc.privateKeyJwk },
-                                   gHandy.deviceId, { kid: child.deviceId });
+      await resolveFamilyVerbuende(child.deviceId, key, { kid: child.deviceId }, [gHandy.deviceId]);
+      ok(rufe === 1, `Vorbedingung: der erste Anlauf hat wirklich gefragt (${rufe})`);
+      ok(buildPersonIndex({ provenOnly: true }).personIdOf(gPc.deviceId) === gPc.deviceId,
+         "Vorbedingung: nach dem Netzfehler steht kein Verbund");
+      netz = true;
+      await resolveFamilyVerbuende(child.deviceId, key, { kid: child.deviceId }, [gHandy.deviceId]);
+      ok(rufe === 2, `nach einem Netzfehler wird beim naechsten auth_ok WIEDER gefragt (${rufe})`);
+      const idx = buildPersonIndex({ provenOnly: true });
+      ok(idx.personIdOf(gPc.deviceId) === idx.personIdOf(gHandy.deviceId),
+         "und der Verbund kommt zustande — ein verpasster Anlauf heilt");
+      await resolveFamilyVerbuende(child.deviceId, key, { kid: child.deviceId }, [gHandy.deviceId]);
+      ok(rufe === 2, `nach einer ANTWORT wird nicht noch einmal gefragt (${rufe}) — kein Touch je Reconnect`);
     } finally { globalThis.fetch = echt; }
-    ok((signiert > 0) === erwartet,
-       `Status ${status}: ${erwartet ? "wird unterschrieben nachgefasst" : "wird NICHT nachgefasst (kein Touch fuer ein Nein)"}`);
+
+    // Und der Merker ueberlebt keinen Kontowechsel (1606e): `deleteContacts`
+    // raeumt ihn mit. Ohne diese Zeile bliebe „fuer diese Kennung wurde schon
+    // aufgeloest" stehen, und die NEUE Familie wuerde wortlos uebersprungen.
+    const { deleteContacts } = await import("../src/app/auth/contacts.ts");
+    deleteContacts();
+    globalThis.fetch = async (url, init) => String(url).includes("/call/guardian-targets")
+      ? (rufe++, { ok: true, status: 200, json: async () => ({ ok: true, targets: [gPc.deviceId] }) })
+      : echt(url, init);
+    try {
+      await resolveFamilyVerbuende(child.deviceId, key, { kid: child.deviceId }, [gHandy.deviceId]);
+      ok(rufe === 3, `nach einem Kontowechsel wird wieder gefragt (${rufe})`);
+    } finally { globalThis.fetch = echt; }
+    clearServerVerbuende();
   }
-  clearServerVerbuende();
 
   // Die Gegenrichtung in DERSELBEN Verfassung: sagt der Server ja, traegt der
   // ehrliche Verwalter am Zweitgeraet ueberall (P16).

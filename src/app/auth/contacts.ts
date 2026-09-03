@@ -6,7 +6,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
-import { clearGuardianTarget, clearGuardianTargets } from "@/app/lib/signal/guardian-targets";
+import { clearGuardianTarget, clearGuardianTargets, clearServerVerbuende } from "@/app/lib/signal/guardian-targets";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
 import { removeCallGrantsForContact, notifyContactRevoked } from "@/app/lib/contact-grants";
@@ -323,6 +323,13 @@ export function deleteContacts(): void {
   deleteContactDeviceRosters();
   deleteAllContactNotes();
   clearGuardianTargets(); // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung
+  // 1606e: und der Familien-Verbund samt seinem Sitzungs-Merker. Der Merker ist
+  // der Grund, warum diese Zeile nicht bloß Aufräumen ist: er sagt „für diese
+  // Kennung wurde schon aufgelöst", und bliebe er über einen Kontowechsel hinweg
+  // stehen, würde die Auflösung für die NEUE Familie wortlos übersprungen. Bis
+  // 1606e hatte die Funktion gar keinen Aufrufer — der Kommentar über ihr
+  // versprach also etwas, das nie geschah (Befund des Testers).
+  clearServerVerbuende();
   notifyContactsChanged();
 }
 

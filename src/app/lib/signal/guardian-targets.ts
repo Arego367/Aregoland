@@ -26,7 +26,7 @@
  * nachgestellt).
  *
  * Hier gibt es keinen Setzer. Geschrieben wird ausschließlich in
- * {@link resolveGuardianTargets}, aus dem, was der eigene Server ANTWORTET. Der
+ * {@link resolveOnce}, aus dem, was der eigene Server ANTWORTET. Der
  * Aufrufer nennt nur eine Kennung — das ist eine FRAGE, keine Behauptung: für
  * eine Beziehung, die es nicht gibt, antwortet der Server mit 403 und es wird
  * nichts eingetragen. Das ist dieselbe Bauform wie die Override-Map darunter,
@@ -102,8 +102,14 @@ function noteServerVerbund(ids: readonly string[]): boolean {
  * Formen, die `callerIsDevice` auf dem Server ohnehin überall akzeptiert. Das ist
  * nicht nur Bequemlichkeit: auf einem Fingerabdruck-Konto kostet JEDE Signatur
  * einen Touch (`requiresTouchToSign`), und diese Auflösung läuft beim Start für
- * jeden Verwalter und jedes verknüpfte Kind. Ohne Token wird wie bisher signiert
- * — der Weg bleibt offen für den Moment, in dem die Leitung noch gar nicht steht.
+ * jeden Verwalter und jedes verknüpfte Kind. Ohne Token wird unterschrieben —
+ * der Weg bleibt offen für den Moment, in dem die Leitung noch gar nicht steht.
+ *
+ * **Wie** das passiert, steht in {@link resolveOnce}, und es ist bewusst nicht
+ * „ohne Token gleich unterschreiben": erst fragen, dann unterschreiben. Der Satz
+ * hier stand ab 1606 über einem Code, der genau das NICHT tat — der Kommentar
+ * war richtig und der Code falsch (1606e). Wer ihn liest, soll den Weg unten
+ * daneben halten, nicht ihn glauben.
  */
 export async function resolveGuardianTargets(
   deviceId: string,
@@ -111,22 +117,56 @@ export async function resolveGuardianTargets(
   contactDeviceId: string,
   publicKeyJwk: JsonWebKey,
 ): Promise<string[]> {
-  if (!deviceId || !contactDeviceId || deviceId === contactDeviceId) return [];
+  return (await resolveOnce(deviceId, signingKey, contactDeviceId, publicKeyJwk)).targets;
+}
+
+/**
+ * Dieselbe Auflösung, aber sie sagt auch, OB der Server geantwortet hat.
+ *
+ * Der Unterschied ist nicht kosmetisch (Befund des Testers, 1606e): eine leere
+ * Antwort und ein ausgefallener Aufruf sehen von außen gleich aus, und
+ * {@link resolveFamilyVerbuende} muss sie auseinanderhalten. Ein 403 ist eine
+ * ANTWORT — die Sache ist erledigt. Ein Netzfehler ist keine, und wer ihn als
+ * erledigt verbucht, verliert den Verbund für die ganze Sitzung.
+ */
+async function resolveOnce(
+  deviceId: string,
+  signingKey: SigningKey,
+  contactDeviceId: string,
+  publicKeyJwk: JsonWebKey,
+): Promise<{ answered: boolean; targets: string[] }> {
+  const nichts = { answered: false, targets: [] as string[] };
+  if (!deviceId || !contactDeviceId || deviceId === contactDeviceId) return nichts;
   try {
-    // Erst mit dem Token (billig), und NUR wenn der abgelehnt wird, unterschrieben.
+    // ERST FRAGEN, DANN UNTERSCHREIBEN — und die Reihenfolge ist der Punkt.
+    //
+    // Der Probe-Aufruf geht mit Token hinaus, wenn einer da ist, und sonst ohne.
+    // Unterschrieben wird nur, wenn der Server WIRKLICH geantwortet hat, dass er
+    // den Aufrufer nicht erkennt. Das kostet ohne Token einen Umlauf mehr — und
+    // spart dafür den Fingerabdruck-Touch in genau der Lage, in der er nichts
+    // brächte: kein Netz.
+    //
+    // ⚠️ HIER STAND BIS 1606e `token &&`, UND DAS WAR DER FEHLER (gemessen vom
+    // Tester): ohne Token ging die erste und EINZIGE Anfrage unsigniert hinaus,
+    // der Server antwortete 401, und die Bedingung verhinderte das Nachfassen
+    // genau dann, wenn es gebraucht wurde. Die Auflösung fiel still aus —
+    // gemessen 0 Anruf-Ziele, 0 Verbund-Gruppen —, während der Kommentar darüber
+    // das Gegenteil versprach. Betroffen war jeder Aufruf VOR dem ersten
+    // `auth_ok`: der Start-Effekt und der Anruf-Weg auf einem frisch gekoppelten
+    // Gerät. Vor 1606 wurde immer unterschrieben; die Ersparnis darf den
+    // ehrlichen Weg nicht kosten (**P16**).
     const token = getSessionToken();
     let resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null);
-    if (token && (resp?.status === 401 || resp?.status === 400)) {
-      // Der Token trägt nicht — genau EINMAL unterschrieben nachfassen. Zwei
-      // Gründe, und beide sind echt:
+    if (resp?.status === 401 || resp?.status === 400) {
+      // Der Nachweis trug nicht — genau EINMAL unterschrieben nachfassen. Drei
+      // Lagen, und alle drei sind echt:
+      //   kein Token — das Gerät hatte noch keinen `auth_ok` (frisch gekoppelt,
+      //     nach einem Wipe, Anruf vor dem Handshake).
       //   401 `caller_unproven` — der Token ist abgelaufen oder der Server hat
       //     neu gestartet (er hält sie im Speicher), während er hier noch liegt.
       //   400 — ein Server, der den Token-Weg noch gar nicht kennt. Das ist das
       //     Zeitfenster eines Ausrollens: die Oberfläche ist schon neu, der
-      //     Signaling-Teil noch nicht. Ohne diese Zeile bliebe die
-      //     Verwalter-Auflösung darin still aus, und ein Kind erreichte das
-      //     Zweitgerät seines Verwalters nicht (**P16** — der ehrliche Weg darf
-      //     nicht am Umbau hängen).
+      //     Signaling-Teil noch nicht.
       // Ein 403 („diese Beziehung gibt es nicht") kommt hier bewusst NICHT an:
       // sonst kostete jeder normale Kontakt im Chat einen Fingerabdruck-Touch
       // für eine Antwort, die ohnehin nein lautet.
@@ -134,7 +174,8 @@ export async function resolveGuardianTargets(
       const signature = await signData(signingKey, deviceId + contactDeviceId + timestamp);
       resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, null, { signature, timestamp });
     }
-    if (!resp?.ok) return [];
+    if (!resp) return nichts;                       // kein Umlauf zustande gekommen
+    if (!resp.ok) return { answered: true, targets: [] }; // 403 & Co. sind Antworten
     const data = (await resp.json().catch(() => null)) as { targets?: unknown } | null;
     const targets = Array.isArray(data?.targets)
       ? data!.targets.filter((id): id is string => typeof id === 'string' && id.length > 0)
@@ -148,9 +189,9 @@ export async function resolveGuardianTargets(
         window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
       }
     }
-    return targets;
+    return { answered: true, targets };
   } catch {
-    return [];
+    return nichts;
   }
 }
 
@@ -194,6 +235,21 @@ async function askServer(
  * ohne Token wären das jedes Mal so viele Touches, wie die Familie Mitglieder
  * hat.
  *
+ * ⚠️ GEMERKT WIRD EINE ANTWORT, NICHT EIN VERSUCH (1606e). Bis dahin stand der
+ * Eintrag VOR dem `await` und wurde bei einem Fehlschlag nie zurückgenommen:
+ * gemessen vom Tester kostete EIN Netzfehler beim ersten `auth_ok` den Verbund
+ * für die ganze Sitzung — die folgenden Anmeldungen sprangen die Kennung
+ * wortlos über (`rufe=0`), und für das Kind stand der Verwalter bis zum
+ * Neuladen doppelt in der Liste, ohne Belohnung, Verwalter-Liste, Klingeln und
+ * Klingel-Abbruch an seinem Zweitgerät.
+ *
+ * Das war ein Rückschritt gegenüber dem `auth_ok`-Weg von vorher: der trug die
+ * Gruppen bei JEDEM Reconnect kostenlos mit, ein verpasster Anlauf heilte von
+ * selbst. Der Merker darf diese Heilung nicht kosten — also zählt nur, was der
+ * Server beantwortet hat. Ein 403 ist eine Antwort und beendet die Sache; ein
+ * Netzfehler, ein 429 (Deckel 20/min) oder ein abgebrochener Umlauf ist keine,
+ * und beim nächsten Anlass wird es wieder versucht.
+ *
  * Bewusst NICHT in {@link resolveGuardianTargets} eingebaut: der Anruf-Weg will
  * jedes Mal den frischen Stand, das ist der Sinn der ganzen Schicht.
  */
@@ -208,8 +264,8 @@ export async function resolveFamilyVerbuende(
   if (!deviceId) return;
   for (const id of familyDeviceIds) {
     if (!id || id === deviceId || verbundResolvedThisSession.has(id)) continue;
-    verbundResolvedThisSession.add(id);
-    await resolveGuardianTargets(deviceId, signingKey, id, publicKeyJwk);
+    const { answered } = await resolveOnce(deviceId, signingKey, id, publicKeyJwk);
+    if (answered) verbundResolvedThisSession.add(id);
   }
 }
 
