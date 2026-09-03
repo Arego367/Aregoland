@@ -30,6 +30,24 @@ import { test } from './fixtures/account-fixture';
  * `App.tsx`, hängt an keinem Bezeichner und an keiner JSX-Form — er fragt das
  * Ergebnis im Browser. Ein Umbau, der die Zusage hält, macht ihn nicht rot.
  *
+ * WARUM JEDER HALT EINEN ANKER HAT (und keine feste Wartezeit). Der Lauf prüft
+ * ABWESENHEIT — und die ist an einer noch leeren Seite trivial wahr. Die erste
+ * Fassung wartete stattdessen 2000 ms; gemessen (Befund des Testers, 1562at):
+ * mit ausgebautem Riegel, der also rot werden MUSSTE, blieben **16 von 30**
+ * Läufen grün, und bei jedem Fehlgriff war der Vorlese-Baum 33 Zeichen lang —
+ * die Prüfung lief gegen nichts. Unter CPU-Bremse ab 3× fing sie in keinem Lauf
+ * mehr. Die Schadensrichtung ist dabei die stille: zu früh gemessen heißt bei
+ * einer Abwesenheits-Prüfung „bestanden", und ein leer bestandener Lauf wird von
+ * `retries` und `--last-failed` nie wieder angesehen.
+ *
+ * Darum steht vor JEDEM Ablesen ein positiver Anker: die Sperre selbst muss
+ * sichtbar sein. Ist sie es, hat React den Baum gezeichnet und den Riegel
+ * ausgewertet — die Abwesenheit wird dann an einer gezeichneten Seite gemessen
+ * und nicht an einer leeren. Fehlt die Sperre, wird der Lauf ROT statt still
+ * grün. Dieselbe Bauform wie in `security-gate-574e.spec.ts`, und dieselbe
+ * Haltung wie in `tests/fixed-wait-guard.mjs`: „Eine feste Wartezeit ist keine
+ * Lösung, sondern derselbe Fehler mit größerer Zahl."
+ *
  * GRENZEN, benannt statt zugedeckt:
  *  - Die **Geräte-Sperre** (z-90) ist unter `vite dev` nicht herstellbar: ihr
  *    Netz-Riegel (`installDeviceLockNetworkGate`) kappt `fetch`/`WebSocket`, und
@@ -51,6 +69,23 @@ import { test } from './fixtures/account-fixture';
 /** Der Wortlaut, an dem die Beziehung hängt — genau der darf nicht durchkommen. */
 const VERRAET_KIND = 'dein Kind';
 const HINWEIS_TITEL = 'Gerät für dein Kind bestätigen';
+
+/**
+ * Wie lange auf eine Sperre gewartet wird, bis der Lauf ROT wird. Grosszügig,
+ * weil ein langsamer Bau-Rechner sonst ein Rot liefert, das nichts über den
+ * Riegel sagt — und knapp genug, dass ein wirklich haengender Lauf nicht ewig
+ * steht.
+ */
+const ANKER_TIMEOUT = 20_000;
+
+/**
+ * Reproduzierbarkeits-Knopf für die Verlässlichkeits-Messung, im Gate AUS.
+ * `CERT_HINT_CPU_THROTTLE=4 npx playwright test tests/cert-hint-locked.spec.ts`
+ * bremst den Zeichen-Faden, so wie der Tester es in 1562at gemessen hat. Er
+ * steht hier, damit die Zahlen im Gate-Kommentar von jedem nachgefahren werden
+ * können statt geglaubt werden zu müssen.
+ */
+const CPU_THROTTLE = Number(process.env.CERT_HINT_CPU_THROTTLE ?? 0);
 
 /**
  * Die Welt, in der der Hinweis fällig ist: Fingerabdruck-Konto, kein
@@ -87,8 +122,42 @@ async function vorleseBaum(page: Page): Promise<string> {
   return page.locator('body').ariaSnapshot();
 }
 
+/**
+ * EIN Halt: neu laden, warten bis die SPERRE SELBST dasteht, dann ablesen.
+ *
+ * Der Anker ist der ganze Punkt (siehe Kopf): ohne ihn misst der Halt womöglich
+ * eine leere Seite, und eine Abwesenheits-Prüfung besteht dort immer. Ist die
+ * Sperre sichtbar, hat React gezeichnet und den Riegel ausgewertet — steht der
+ * Hinweis dann nicht im Baum, ist das eine Aussage. Kommt die Sperre nicht,
+ * wird der Lauf hier ROT, statt still durchzurutschen.
+ */
+async function bausteinAblesen(page: Page, sperrTitel: string): Promise<string> {
+  await page.reload();
+  await expect(
+    page.getByText(sperrTitel, { exact: false }).first(),
+    `Anker: „${sperrTitel}" muss dastehen, sonst misst der Halt darunter nichts`,
+  ).toBeVisible({ timeout: ANKER_TIMEOUT });
+  return vorleseBaum(page);
+}
+
+/** Beide Zusicherungen eines Halts an einer Stelle — Titel weg UND Beziehung weg. */
+function hinweisFehlt(baum: string, lage: string): void {
+  expect(baum, `${lage}: der Hinweis darf nicht im Vorlese-Baum stehen`).not.toContain(HINWEIS_TITEL);
+  expect(baum, `${lage}: die Beziehung darf nicht durchkommen`).not.toContain(VERRAET_KIND);
+}
+
 test('S16: der Beglaubigungs-Hinweis steht hinter keiner Sperre im Vorlese-Baum', async ({ useAccount }) => {
+  // Eigenes Budget statt der 30 s aus `playwright.config.ts`: vier Ladevorgänge
+  // mit Ankern brauchen unter Last mehr, und ein Zeitüberlauf sagt nichts über
+  // den Riegel. Grosszügig, aber begrenzt — ein haengender Lauf bleibt sichtbar.
+  test.setTimeout(120_000);
+
   const page = await useAccount('cert-hint-locked');
+
+  if (CPU_THROTTLE > 1) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE });
+  }
 
   // ── Vorbedingung: OHNE Sperre steht er da ────────────────────────────────
   // Ohne diese Zeile wäre alles darunter trivial wahr: ein Aufbau, der den
@@ -96,31 +165,23 @@ test('S16: der Beglaubigungs-Hinweis steht hinter keiner Sperre im Vorlese-Baum'
   // die Falle, an der ein Negativ-Test still grün wird.
   await hinweisFaelligMachen(page);
   await page.reload();
-  await expect(page.getByText(HINWEIS_TITEL)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(HINWEIS_TITEL)).toBeVisible({ timeout: ANKER_TIMEOUT });
   const offen = await vorleseBaum(page);
   expect(offen, 'Vorbedingung: ohne Sperre steht der Hinweis im Vorlese-Baum').toContain(VERRAET_KIND);
 
   // ── 1. PIN-Sperre (z-80) ─────────────────────────────────────────────────
   await page.evaluate(() => localStorage.setItem('aregoland_app_lock',
     JSON.stringify({ pin: { saltB64: 'c2FsdA==', hashB64: 'aGFzaA==', iters: 200000 } })));
-  await page.reload();
-  await page.waitForTimeout(2000);
-  const beiPin = await vorleseBaum(page);
-  expect(beiPin, 'PIN-Sperre: der Hinweis darf nicht im Vorlese-Baum stehen').not.toContain(HINWEIS_TITEL);
-  expect(beiPin, 'PIN-Sperre: die Beziehung darf nicht durchkommen').not.toContain(VERRAET_KIND);
+  hinweisFehlt(await bausteinAblesen(page, 'App gesperrt'), 'PIN-Sperre');
 
   // ── 2. Selbst-Sperre des Kontos (z-70) ───────────────────────────────────
-  // Die hatte niemand gemessen — sie stand im Riegel, weil ich die Overlays
-  // aufgezählt habe. Hier wird sie gefahren.
+  // Die hatte beim Bauen niemand gemessen — sie stand im Riegel, weil ich die
+  // Overlays aufgezählt habe. Der Tester hat sie in 1562ao nachgeholt.
   await page.evaluate(() => {
     localStorage.removeItem('aregoland_app_lock');
     localStorage.setItem('aregoland_self_lock', JSON.stringify({ at: Date.now() }));
   });
-  await page.reload();
-  await page.waitForTimeout(2000);
-  const beiSelbst = await vorleseBaum(page);
-  expect(beiSelbst, 'Selbst-Sperre: der Hinweis darf nicht im Vorlese-Baum stehen').not.toContain(HINWEIS_TITEL);
-  expect(beiSelbst, 'Selbst-Sperre: die Beziehung darf nicht durchkommen').not.toContain(VERRAET_KIND);
+  hinweisFehlt(await bausteinAblesen(page, 'Konto gesperrt'), 'Selbst-Sperre');
 
   // ── 3. Sicherheits-Gate (z-75, „kein Internet") ──────────────────────────
   // Das ist die Sperre, an der der erste Entwurf des Riegels durchfiel:
@@ -139,9 +200,5 @@ test('S16: der Beglaubigungs-Hinweis steht hinter keiner Sperre im Vorlese-Baum'
   await page.addInitScript(() => {
     Object.defineProperty(window.navigator, 'onLine', { get: () => false, configurable: true });
   });
-  await page.reload();
-  await page.waitForTimeout(2000);
-  const beiGate = await vorleseBaum(page);
-  expect(beiGate, 'Sicherheits-Gate: der Hinweis darf nicht im Vorlese-Baum stehen').not.toContain(HINWEIS_TITEL);
-  expect(beiGate, 'Sicherheits-Gate: die Beziehung darf nicht durchkommen').not.toContain(VERRAET_KIND);
+  hinweisFehlt(await bausteinAblesen(page, 'Keine Internet-Verbindung'), 'Sicherheits-Gate');
 });

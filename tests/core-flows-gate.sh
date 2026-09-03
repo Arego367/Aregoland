@@ -7745,14 +7745,38 @@ PLAYWRIGHT_TESTS=(
   #        VORBEDINGUNG OBENAN: ohne Sperre MUSS der Hinweis im Baum stehen.
   #        Ohne die Zeile waere jede Abwesenheits-Pruefung darunter trivial wahr —
   #        ein Aufbau, der den Hinweis gar nicht erzeugt, besteht sie alle.
-  #        VERLAESSLICHKEIT — gemessen gegen d943f3d9:
-  #          heiler Baum                              3 von 3 gruen (~25 s)
-  #          Riegel ganz heraus                       rot bei der PIN-Sperre
-  #          Riegel auf `appLocked` verengt           PIN gruen, ROT bei der
-  #            (genau das, was `isAppLockedNow()`     Selbst-Sperre
-  #             geliefert haette)
-  #        Der zweite ist der wichtigere: er faengt genau den ersten Entwurf des
-  #        Riegels, der eine von vier Sperren gedeckt haette.
+  #        UND JEDER HALT HAT EINEN ANKER — das ist die Lehre aus 1562at und
+  #        nicht Kosmetik. Die erste Fassung wartete 2000 ms fest; gemessen
+  #        blieben damit mit AUSGEBAUTEM Riegel, der rot werden MUSSTE, 16 von
+  #        30 Laeufen gruen, und bei jedem Fehlgriff war der Vorlese-Baum 33
+  #        Zeichen lang: die Pruefung lief gegen eine leere Seite. Unter
+  #        CPU-Bremse ab 3x fing sie in keinem Lauf mehr. Die Schadensrichtung
+  #        ist die stille — zu frueh gemessen heisst bei einer
+  #        Abwesenheits-Pruefung „bestanden", und ein leer bestandener Lauf wird
+  #        von `retries` und `--last-failed` nie wieder angesehen.
+  #        Jetzt steht vor JEDEM Ablesen die Sperre selbst als sichtbarer
+  #        Zustand. Ist sie da, hat React gezeichnet und den Riegel ausgewertet;
+  #        fehlt sie, wird der Lauf ROT statt still gruen. Gleiche Bauform wie
+  #        `security-gate-574e.spec.ts`, gleiche Haltung wie
+  #        `tests/fixed-wait-guard.mjs`.
+  #        VERLAESSLICHKEIT — gemessen gegen 3250b35d, mit der ANKER-Fassung:
+  #          heiler Baum          8 von 8 gruen ohne Bremse, 4 von 4 bei 6x
+  #                               (12 Laeufe, kein falsches Rot)
+  #          Riegel ganz heraus   10 von 10 rot ohne Bremse, 4 von 4 bei 4x,
+  #                               4 von 4 bei 6x — 18 von 18
+  #          auf `appLocked` verengt (genau das, was `isAppLockedNow()`
+  #                               geliefert haette)  4 von 4 rot, an der
+  #                               SELBST-Sperre
+  #          nur der Gate-Term heraus                4 von 4 rot, am
+  #                               SICHERHEITS-Gate
+  #        Zum Vergleich dieselben Mutanten auf der 2000-ms-Fassung: „Riegel
+  #        heraus" 14 von 30 rot ohne Bremse und 0 von 4 bei 4x wie bei 6x.
+  #        Die zwei letzten Mutanten sind die, die einzeln belegen, dass Halt 2
+  #        und Halt 3 wirklich messen — vorher starb jeder Mutant am ERSTEN Halt,
+  #        und der Gate-Halt war in keinem Lauf je gefahren.
+  #        Jeder Mutant vor dem Ablesen seines Ergebnisses im Baum nachgewiesen.
+  #        NACHFAHRBAR: `CERT_HINT_CPU_THROTTLE=6 npx playwright test
+  #        tests/cert-hint-locked.spec.ts` bremst den Zeichen-Faden wie oben.
   #        DREI von vier Sperren gefahren (PIN, Selbst-Sperre, Sicherheits-Gate).
   #        Die GERAETE-Sperre ist unter `vite dev` nicht herstellbar: ihr
   #        Netz-Riegel kappt fetch/WebSocket, und der Dev-Server laedt seine
