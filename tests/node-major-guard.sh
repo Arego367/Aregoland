@@ -23,6 +23,16 @@
 # liegt also zwischen zwei NEBENfassungen von 22. "Node 22 bricht, Node 24 nicht"
 # war die richtige Messung mit der falschen Erklaerung.
 #
+# DIE UNDICI-ZAHLEN STAMMEN AUS DEN OFFIZIELLEN ABBILDERN (node:<fassung>-
+# bookworm-slim, `process.versions.undici`). Auf einem Debian-/Ubuntu-Repack GIBT
+# ES DAS FELD NICHT: ein Arbeitsplatz auf 22.22.1+dfsg hat `undici` gar nicht in
+# process.versions (Debian entbuendelt mitgelieferte Abhaengigkeiten). Wer die
+# Zahl dort sucht, findet sie nicht — und darf daraus nicht schliessen, die
+# Messung sei falsch; das ist schon einem passiert (1577g). Das separat
+# paketierte `node-undici` ist auch keine Antwort: das ist das importierbare
+# Modul, nicht das, was das eingebaute `fetch` benutzt. Am VERHALTEN aendert der
+# Build nichts — der Repack-22.22.1 bricht 5/5 wie das offizielle.
+#
 # FUER DIESE WACHE IST DAS KEIN RUECKZIEHER, SONDERN EINE VERSCHAERFUNG: der
 # Bau-Server laeuft jetzt auf GENAU der Fassung von Produktion (22.23.2), das Gate
 # misst also exakt das Verhalten der Auslieferung. Aber es benennt einen blinden
