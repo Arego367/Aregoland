@@ -8238,6 +8238,44 @@ PLAYWRIGHT_TESTS=(
   #       kann ueber diesen Baustein gar nicht brechen. Die Pruefung bleibt
   #       trotzdem drin, weil sie die R5-Eigenschaft am Ergebnis misst.
   tests/storage-failure-notice.spec.ts
+  # GESCHEITERTER GRUENDER-ANKER: DIE KARTE STEHT WIRKLICH DA (6.112, Deckblatt
+  #       1525) — der Anker ist der eine Aufruf, mit dem der Server festhaelt,
+  #       wem ein Haus gehoert. Er lief in `.catch(() => {})`: scheiterte er,
+  #       stand das Haus fertig auf dem Schirm, waehrend es auf dem Server keinem
+  #       oder jemand anderem gehoerte. Das ist gebaut — aber gemessen war nur
+  #       die MODUL-Ebene (`tests/haus-anker-gescheitert.smoke.mjs`: Grund,
+  #       Speicher, Melden). Die KARTE rendert dort nie. Faellt sie aus, bleibt
+  #       jener Lauf gruen, das Gate bleibt gruen, und der Gruender erfaehrt
+  #       wieder nichts — die Form aus 1545 („Der Server konnte alles, der Mensch
+  #       kam nicht hin", P5). Befund des Testers, 1525r: gesucht nach
+  #       `SpaceAnchorFailureNotice`/`anchorForeign`/`anchorRetry` in tests/ ->
+  #       KEIN Treffer, mit Gegenprobe auf `StatusCard` (findet die zwei
+  #       Speicher-Laeufe), die Null war also gemessen.
+  #       Geprueft: alle FUENF Gruende zeigen eine Karte mit echtem deutschem
+  #       Text (ein roher Schluessel `spaces.anchorForeignBody` wuerde sonst
+  #       woertlich vorgelesen, R5); `fremd` hat KEINEN Knopf und die vier
+  #       anderen haben einen (bei `fremd` traegt kein erneuter Versuch — weder
+  #       fuer den Bestohlenen noch fuer den Erben, P14); ohne Fehlschlag steht
+  #       nichts da; angekuendigt als role=status + aria-live=polite, nie als
+  #       alert (R5/P13). 11 Tests, ~43 s.
+  #       NICHT GEDECKT, ausdruecklich: die Gruender-Schranke steht nicht in der
+  #       Karte, sondern im `SpacesScreen`
+  #       (`!spaceDead && selectedSpace.founderId === identity?.deviceId`) — wer
+  #       sie herausnimmt, bleibt hier gruen. Ebenso das Zeichen in der
+  #       Listen-Zeile und die fuenf Wiederhol-Anlaesse. Beides braucht den
+  #       `SpacesScreen` selbst und ist ein eigener Schnitt.
+  #       Gemessen vor dem Eintragen: 5 Laeufe -> 5x gruen (11 Tests), 0x
+  #       falsch-rot, langsamster 49,6 s.
+  #       Gegenprobe — 5 Mutanten, jeder einzeln zurueckgedreht, danach die Datei
+  #       byte-gleich: `RETRY_HELPS.fremd` auf true (Sackgassen-Knopf) -> 1 rot;
+  #       Melde-Bereich ohne role/aria-live -> 6 rot; roher Sprach-Schluessel
+  #       statt `t()` -> 1 rot; die Karte rendert gar nichts mehr -> 10 rot.
+  #       NICHT gefangen und nachweislich gedeckt — derselbe Fall wie beim
+  #       Speicher-Lauf darueber: `aria-hidden` am Icon entfernt -> 0 rot, weil
+  #       `StatusCard` es an seinen eigenen Rahmen haengt und die Zusage ueber
+  #       diesen Baustein gar nicht brechen kann. Die Pruefung bleibt drin, weil
+  #       sie die R5-Eigenschaft am Ergebnis misst.
+  tests/space-anchor-notice.spec.ts
   # NACHHOL-BRETT UEBER DEN NEUSTART (1445t): Was am vollen Speicher nicht
   #       abgelegt werden konnte, ist nach einem Neustart der App noch da und
   #       wird weiter versucht (**P16**).
