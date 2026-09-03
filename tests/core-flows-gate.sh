@@ -62,12 +62,23 @@
 # ist damit kein Ersatz fuer "gruen gesehen, wo das Gate laeuft", nicht einmal ein
 # Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Modul.md`.
 #
-# WOHER DIE UNDICI-ZAHLEN KOMMEN — nicht aus dem laufenden Prozess: auf 22.22.1
-# gibt es `process.versions.undici` GAR NICHT (das Feld fehlt, es ist nicht bloss
-# leer; auf 22.23.2 ist es da, dazu `amaro`). Ablesbar sind sie im Quellbaum der
-# jeweiligen Fassung, deps/undici/src/package.json am Release-Tag. Gegenprobe fuer
-# die Methode statt Vertrauen in sie: fuer 22.23.2 liefert der Tag 6.28.0 — genau
-# die Zahl, die der laufende Bau-Server selbst meldet. (24.20.0 traegt 7.29.0.)
+# WOHER DIE UNDICI-ZAHLEN KOMMEN — auf zwei unabhaengigen Wegen belegt, die
+# dieselben Zahlen liefern. (1) `process.versions.undici` im OFFIZIELLEN Build:
+# der nodejs.org-Tarball v22.22.1 meldet 6.23.0 (hier ausgefuehrt), das Abbild
+# node:22.22.1-bookworm-slim dasselbe (1577), der laufende Bau-Server 22.23.2
+# meldet 6.28.0. (2) deps/undici/src/package.json am Release-Tag: 22.22.1 ->
+# 6.23.0, 22.23.2 -> 6.28.0, 24.20.0 -> 7.29.0. Weg (2) ist an Weg (1) geeicht,
+# statt ihm zu vertrauen — fuer 22.23.2 liefern beide 6.28.0.
+#
+# ACHTUNG BEI DER GEGENPROBE, sonst haeltst du die richtige Zahl fuer falsch: auf
+# einem Debian-/Ubuntu-Repack FEHLT `process.versions.undici` ganz. Debian
+# entbuendelt mitgelieferte Abhaengigkeiten (`+dfsg` im Paketnamen) und liefert
+# undici als eigenes Paket `node-undici` nach; AL steht so (nodejs
+# 22.22.1+dfsg+~cs22.19.15-1ubuntu1, 0 undici-Dateien im Paket, node-undici 7.18.2
+# daneben). Dort ist die Zahl NICHT ABLESBAR — das ist eine Eigenschaft UNSERER
+# Paketierung, nicht der Fassung, und es macht die Zahl nicht falsch. Das
+# danebenliegende `node-undici` ist dabei die falsche Faehrte: das ist das
+# importierbare Modul, nicht das, was `fetch` benutzt.
 #
 # ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
 # GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und
