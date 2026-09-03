@@ -648,6 +648,17 @@ bash tests/smoke-tmp-waechter-selftest.sh
 # sie zaehlt die Meldung eine Datei zu viel und benennt den Grund falsch (P14).
 bash tests/frontend-build-needed-selftest.sh
 
+# ── Das Urteil ueber einen roten Phase-2-Bericht (1613) ────────────────────
+# Es entscheidet ganz unten, ob ein rotes Gate einen zweiten, zeitlich
+# getrennten Anlauf bekommt (Begruendung dort). Geprueft wird es HIER, weil es
+# im Normalfall NIE laeuft — nur bei rotem Gate. Man sieht ihm also nicht an, ob
+# es noch richtig urteilt, und beide Richtungen tun weh: zu weich wiederholt es
+# eine echte Regression weg, zu hart ist es wirkungslos. Reines Textlesen gegen
+# kuenstliche Berichte, kein Browser, kein Port. Zahlen (5 saubere Laeufe, 10
+# rote Mutanten, 1 Umbenennungs-Mutant der gruen bleiben muss) stehen im Kopf
+# des Selbsttests und nur dort.
+bash tests/gate-transport-verdict-selftest.sh
+
 # ── Signaling-Server-Abhaengigkeiten — der Lauf darunter braucht sie ────────
 # (Der Block stand frueher vor Phase 2, dann vor Phase 1; seit 1550b steht er in
 # Phase 0, weil der Lauf direkt darunter der erste ist, der ihn braucht.) Die
@@ -8168,7 +8179,95 @@ echo
 # die mit `CI=1` alle fuenfzehn auf Anhieb durchliefen. Wer daraufhin im
 # Anwendungs-Code nach der Ursache sucht, sucht etwas, das es nicht gibt.
 echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"
-npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line
+# DER JSON-BERICHT LAEUFT MIT (Deckblatt 1613). Er aendert an der Ausgabe oben
+# nichts — `line` bleibt der Reporter, den man liest — und wird nur gebraucht,
+# wenn der Lauf ROT ist: dann sagt er, OB der Lauf ueberhaupt etwas gemessen hat.
+# Er landet in test-results/ (Playwrights eigenem Ausgabe-Ordner: in .gitignore,
+# auf Platte statt im tmpfs, und beim naechsten Lauf raeumt Playwright ihn selbst
+# weg) — nicht in /tmp, das hier ein tmpfs ist und seine eigene Wache hat.
+PW_BERICHT="test-results/gate-bericht.json"
+pw_rc=0
+PLAYWRIGHT_JSON_OUTPUT_NAME="$PW_BERICHT" \
+  npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line,json || pw_rc=$?
+
+# ── Rot: hat der Lauf gemessen, oder ist der Dev-Server ausgefallen? ─────────
+#
+# ANLASS 1613 (Fehler #107), Lauf 10861 vom 02.09.2026:
+#   22:53:01  call-edge-cases.spec.ts:162 „destroy raeumt alles auf"   Versuch 1
+#   22:53:04  derselbe Test                                            Versuch 2
+#   22:53:07  derselbe Test                                            Versuch 3
+# Jedes Mal:  TypeError: Failed to fetch dynamically imported module:
+#             http://127.0.0.1:5173/src/app/lib/call-manager.ts
+# Im SELBEN Sieben-Sekunden-Fenster fielen auf dem zweiten Arbeiter
+# call-e2e.spec.ts:376 und :383 mit derselben Meldung um; die kamen als „flaky"
+# durch, weil ihr spaeterer Versuch neben dem Fenster lag. EIN Aussetzer, drei
+# Opfer, Deploy fuer alle gestoppt — und an der App war nichts kaputt: dieselbe
+# Datei lud Sekunden vorher und Sekunden danach anstandslos, und zwischen dem
+# roten Commit und der Spitze hat niemand call-manager.ts oder die Spec angefasst
+# (`git log 2579f7fd..origin/main -- …` leer). Die Spitze war gruen und ist
+# deployt; zu reparieren gab es nie etwas.
+#
+# WARUM MEHR RETRIES NICHT HELFEN: Playwright wiederholt SOFORT. Das ganze Budget
+# (1 + 2) war nach sieben Sekunden verbraucht, also genau innerhalb der Stoerung.
+# Nicht mehr Versuche helfen dagegen, sondern ANDERER ABSTAND — darum hier genau
+# EIN zeitlich getrennter zweiter Anlauf, und nur fuer die roten Tests.
+#
+# WIE HAEUFIG (gemessen im Forgejo-Archiv, 20.08.–03.09.2026): von 238 Gate-
+# Laeufen trugen 3 diese Meldung, alle drei am 02.09. In zweien fingen die
+# Retries alles ab (10 bzw. 2 flaky, Gate gruen); im dritten lagen alle drei
+# Versuche eines Tests im Fenster → rot. Der Unterschied zwischen gruen und
+# „Deploy fuer alle gestoppt" war reiner Zufall.
+#
+# WAS DAS NICHT AUFWEICHT: Das Urteil (tests/gate-transport-verdict.mjs, mit
+# Selbsttest in Phase 0) rettet NUR, wenn JEDER rote Test nachweislich nie an
+# sein Modul herankam und KEIN Versuch eine echte Zusicherung reissen laesst.
+# Ein wackeliger Test ohne diese Meldung bleibt rot wie bisher; ein kaputtes
+# Modul faellt im zweiten Anlauf genauso um und bleibt rot. Jeder Zweifel —
+# kaputter Bericht, globaler Fehler, eine Zahl, die nicht aufgeht — endet mit
+# „kein zweiter Anlauf" (P16: im Zweifel bleibt der sichere Zustand stehen).
+#
+# UND ER BLEIBT LAUT: ein Gruen, das aus dem zweiten Anlauf kommt, sagt das im
+# Klartext. Sonst verschwaende sich ein wachsendes Infrastruktur-Problem hinter
+# lauter gruenen Laeufen.
+if [ "$pw_rc" -ne 0 ]; then
+  echo
+  echo "── Phase 2 rot — hat der Lauf ueberhaupt etwas gemessen? ───────────"
+  urteil_rc=0
+  node tests/gate-transport-verdict.mjs "$PW_BERICHT" || urteil_rc=$?
+  if [ "$urteil_rc" -ne 0 ]; then
+    echo "   → Befund ueber die App. Gate bleibt rot."
+    exit "$pw_rc"
+  fi
+  # 60 s: die Stoerung, die 10861 rot machte, dauerte 7 s; die laengste
+  # beobachtete (10845, blieb gruen) rund 3 min mit Luecken. 60 s liegen klar
+  # jenseits der ersten und kosten gegen ~12 min Gate-Dauer nichts — und auch
+  # nur dann, wenn das Gate ohnehin schon rot ist.
+  # Und sie passen unter die Haenger-Bremse: deploy.yml gibt dem ganzen Skript
+  # `timeout -k 60s 2700s`, gemessene Gate-Dauer ~12,3 min. Eine Minute Warten
+  # plus ein Wiederholungslauf einzelner Tests ruehrt an diesen Abstand nicht.
+  echo
+  echo "   → Kein einziger roter Test kam an sein Modul heran. Das ist eine"
+  echo "     Stoerung des Dev-Servers, kein Befund ueber die App."
+  echo "     Playwrights eigene Wiederholungen liefen sofort und lagen im"
+  echo "     selben Fenster. Jetzt EIN zeitlich getrennter zweiter Anlauf in"
+  echo "     60 s — nur fuer die roten Tests. Faellt dabei etwas wieder um,"
+  echo "     bleibt das Gate rot."
+  sleep 60
+  echo
+  echo "── Phase 2, zweiter Anlauf (nur die roten Tests) ───────────────────"
+  zweiter_rc=0
+  npx playwright test "${PLAYWRIGHT_TESTS[@]}" --last-failed --reporter=line || zweiter_rc=$?
+  if [ "$zweiter_rc" -ne 0 ]; then
+    echo
+    echo "   Auch im zweiten Anlauf rot. Gate bleibt rot."
+    exit "$zweiter_rc"
+  fi
+  echo
+  echo "   ⚠ ZWEITER ANLAUF GRUEN — der erste Durchgang hat diese Tests nie"
+  echo "     gemessen, der Dev-Server war kurz nicht erreichbar. Kommt das"
+  echo "     haeufiger, ist die Ursache im Dev-Server zu suchen: seine Ausgabe"
+  echo "     steht seit 1613 mit [WebServer] im Lauf-Protokoll."
+fi
 
 echo
 echo "==================================================================="

@@ -64,6 +64,25 @@ export default defineConfig({
     // zum eigenen Checkout gehört — und genau das sichert globalSetup ab, statt
     // wie bisher blind zu nehmen, was auf einem festen Port antwortet.
     reuseExistingServer: true,
+    // 1613 — DIE AUSGABE DES DEV-SERVERS GEHÖRT INS PROTOKOLL. Playwright wirft
+    // seinen `stdout` sonst weg (Voreinstellung `ignore`), `stderr` nicht.
+    //
+    // Genau daran ist Fehler #107 hängengeblieben: drei Tests fielen in sieben
+    // Sekunden mit `Failed to fetch dynamically imported module` um, das Gate
+    // war rot, der Deploy für alle gestoppt — und WARUM der Dev-Server das Modul
+    // nicht lieferte, stand nirgends. Die Gegenprobe, dass dieser Weg wirklich
+    // trägt: `stderr` ist schon offen, in 111 Gate-Protokollen der letzten Woche
+    // stehen `[WebServer]`-Zeilen (die BABEL-Notiz zu SpacesScreen.tsx). Im roten
+    // Lauf war es genau EINE, eine Minute vor dem Aussetzer — Vite hat also
+    // keinen Fehler gemeldet. Was fehlt, ist der Info-Kanal: Vite schreibt
+    // Neu-Bündelung der Abhängigkeiten, Neustart nach Konfig-Änderung und
+    // „page reload" nach `stdout`. Ohne ihn ist jede Untersuchung wieder eine
+    // Vermutung (A17).
+    //
+    // Kosten: ein paar Zeilen je Lauf. Vite protokolliert im Betrieb keine
+    // einzelnen Anfragen, nur Ereignisse — und ein Ereignis ist hier genau das,
+    // was wir sehen wollen.
+    stdout: 'pipe',
     // Der Kaltstart ist der Regelfall, nicht die Ausnahme (siehe oben), und beim
     // ersten Start in einem Arbeitsordner bündelt Vite die Abhängigkeiten vor.
     // Die alten 15 s trugen nur, solange immer schon ein warmer Server lief.
