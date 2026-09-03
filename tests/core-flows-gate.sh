@@ -7810,8 +7810,12 @@ PLAYWRIGHT_TESTS=(
   #        WO ER KIPPT — und die Antwort ist der eigentliche Gewinn des
   #        Anker-Umbaus. Gemessen vom Tester (1562ay); 12x und 16x habe ich
   #        selbst nachgefahren, 20x ist seine Zahl. Bremse 12x noch gruen
-  #        (1,3 min je Lauf), 16x und 20x rot — und zwar JEDES Mal an Zeile 168, der VORBEDINGUNG, nie an einem
-  #        Halt. Bindend ist damit der Anker-Timeout (20 s), nicht das
+  #        (1,3 min je Lauf), 16x und 20x rot — und zwar JEDES Mal an der
+  #        VORBEDINGUNG, nie an einem Halt. Das ist die Zusicherung
+  #        „Vorbedingung: ohne Sperre steht der Hinweis im Vorlese-Baum" —
+  #        benannt statt mit Zeilennummer, denn die Nummer waere die einzige
+  #        Haelfte, die von allein falsch wird.
+  #        Bindend ist damit der Anker-Timeout (20 s), nicht das
   #        Test-Budget (120 s). Auf der 2000-ms-Fassung war es UMGEKEHRT: die
   #        Vorbedingung hatte ihr eigenes Fenster und blieb gruen, waehrend die
   #        Halte darunter blind gegen eine leere Seite liefen. Jetzt tragen alle
