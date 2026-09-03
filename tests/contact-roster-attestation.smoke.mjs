@@ -50,9 +50,19 @@
 // sehr wohl, nur erst, wenn der Anker ueberhaupt hineinkommt.
 // WER DIE 693-SCHRANKE BEWACHT SEHEN WILL: tests/guardian-bypass-roster.smoke.mjs,
 // Abschnitt 7b — dort wird der Beleg von Hand danebengelegt, damit der Anker in
-// den Index kommt. Derselbe Mutant gegen alle 13 Laeufe, die `provenOnly` oder
-// `isSenderAccountProven` anfassen: genau jener 1 rot, die anderen 12 gruen.
-// (Befund 1477bj, hier unabhaengig nachgemessen.)
+// den Index kommt. Derselbe Mutant gegen ALLE `.mjs`-Laeufe des Gates: genau
+// jener eine kippt, alle uebrigen bleiben gruen (Messung des Testers, 1613;
+// die Gate-Liste selbst nachgezaehlt, 203 Eintraege — der Tester nennt 204,
+// der Unterschied von einem aendert das Ergebnis nicht).
+//
+// DIE ERSTE FASSUNG DIESER ZEILE STAND AUF EINER SELBSTGEWAEHLTEN MENGE:
+// „alle 13 Laeufe, die `provenOnly` oder `isSenderAccountProven` anfassen"
+// (1559w). Die 13 hatten wir uns selbst ausgesucht — nach einem Textmuster.
+// Ein Lauf, der die Schranke prueft, ohne eines der beiden Woerter zu tragen,
+// waere nie gefahren worden, und niemand haette es gemerkt. Erst gegen das
+// GANZE Gate ist „der letzte Waechter" eine Aussage statt einer Formulierung.
+// NICHT gemessen ist die Playwright-Haelfte; das schwaecht den Satz, aendert
+// aber die Folgerung nicht (7b nicht ausbauen).
 //
 // Laeuft als:  npx tsx tests/contact-roster-attestation.smoke.mjs
 

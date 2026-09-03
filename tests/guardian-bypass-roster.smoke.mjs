@@ -123,9 +123,13 @@
 // nicht mehr: er legt seine Kontakte ohne `accountKeyCert` ab, und der Index
 // liest nur belegte Anker — der erschlichene kommt in KEINEM Modus mehr hinein.
 // 7b legt den Beleg von Hand daneben und ist damit die einzige Lage, in der der
-// volle Index ueberhaupt noch vereinigt. Gemessen 1559w: derselbe Mutant gegen
-// alle 13 Laeufe, die `provenOnly` oder `isSenderAccountProven` anfassen — genau
-// DIESER eine rot, die anderen 12 gruen (darunter
+// volle Index ueberhaupt noch vereinigt. Gemessen gegen ALLE `.mjs`-Laeufe des
+// Gates: genau DIESER eine kippt, alle uebrigen bleiben gruen (Tester, 1613;
+// Gate-Liste selbst nachgezaehlt: 203 Eintraege, der Tester nennt 204 — die
+// Abweichung von einem aendert das Ergebnis nicht). Die erste Fassung stand auf
+// den 13 Laeufen, die `provenOnly`/`isSenderAccountProven` im Text tragen
+// (1559w) — eine Menge, die wir uns selbst ausgesucht hatten. NICHT gemessen
+// ist die Playwright-Haelfte. Unter den gruenen ist auch
 // tests/contact-roster-attestation.smoke.mjs, das die Zeile bis 1559 mit hielt
 // und es seitdem nicht mehr tut). Wer 7b ausbaut, weil der Beleg dort
 // „unrealistisch" von Hand gesetzt ist, nimmt dem 693-Riegel seinen letzten
