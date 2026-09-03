@@ -5870,8 +5870,14 @@ PLAYWRIGHT_TESTS=(
   #       ueber 40 s, das nie ablaufen konnte). Unter Last starben sie darum AM
   #       BUDGET statt an einer Zusicherung: gemessen 30,9 / 30,0 / 30,1 s, also
   #       exakt an der Wand. Seit 1484 setzt jeder Test hier sein Budget selbst
-  #       (`test.setTimeout`, Hausmuster — 44x im Baum, u. a. im Geschwister-Lauf
-  #       `device-sync-mesh-2ctx.spec.ts:103`). Beleg, dass es das Budget war und
+  #       (`test.setTimeout`, Hausmuster — u. a. im Geschwister-Lauf
+  #       `device-sync-mesh-2ctx.spec.ts:103`). ALLE Tests dieser Datei bekommen
+  #       DASSELBE Budget (90 s), obwohl der erste rund doppelt so lange braucht
+  #       wie die uebrigen: die Mehrzeit ist nicht sein Gewicht, sondern seine
+  #       POSITION — wer zuerst laeuft, zahlt den App- und Vite-Warmlauf.
+  #       Gemessen: `Gruppen-Profil` braucht an Position 2 8,4 s, allein (= als
+  #       erster) 13,2 s. Wer den ersten Test darum teilt, verschiebt die Mehrzeit
+  #       nur auf den naechsten. Beleg, dass es das Budget war und
   #       kein Haenger: dieselben Tests laufen unter derselben Last jetzt DURCH,
   #       und zwar in 43,7 s bzw. 35,9 s — beides oberhalb der alten Wand. Sie
   #       wurden also abgeschnitten, nicht kaputt. Normale Laufzeit unveraendert
@@ -5924,10 +5930,14 @@ PLAYWRIGHT_TESTS=(
   #       30 s aus `playwright.config.ts` zulassen (Leitung 95 s, Gegenprobe 60 s, Reconnect 92 s —
   #       darunter ein `expect.poll` ueber 40 s, das nie ablaufen konnte), und
   #       starben unter Last darum AM BUDGET (30,0 / 30,1 s). Seit 1484 setzt
-  #       jeder Test sein Budget selbst: 90 s fuer die Leitungs-Faelle wie im
-  #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`, 120 s fuer den
-  #       Reconnect, dessen angemeldete Geduld (92 s) sonst weiter ueber seinem
-  #       Budget laege. Beleg: derselbe Reconnect laeuft unter derselben Last
+  #       jeder Test sein Budget selbst, und zwar nach EINER Regel: das Budget
+  #       muss ueber der angemeldeten Geduld liegen, sonst kann die laengste
+  #       Wartung nie ablaufen. Daraus: 120 s fuer Leitung (95 s angemeldet) und
+  #       Reconnect (92 s), 90 s fuer die Gegenprobe (60 s) — Hausmuster wie im
+  #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`.
+  #       Die Regel ist nicht theoretisch: nach der ersten Reparatur stand hier
+  #       fuer Leitung 90 s gegen 95 s angemeldete Geduld — derselbe Defekt,
+  #       kleiner. Wer eine Wartezeit erhoeht, rechnet die Summe neu. Beleg: derselbe Reconnect laeuft unter derselben Last
   #       jetzt in 35,9 s DURCH — oberhalb der alten Wand.
   #       Gegen kaputte Staende (Reparatur zurueckgedreht, Mutant zuvor als im
   #       Baum belegt): 2 von 3 rot — die Leitung und der Reconnect; die

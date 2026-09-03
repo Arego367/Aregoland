@@ -144,8 +144,14 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
   // einen echten Signaling-Server braucht mehr als die 30 s aus
   // `playwright.config.ts`. Dieser Test meldet 95 s Geduld an (2x30 s `warteSignal`
   // + 15 s + 20 s) und starb unter Last AM BUDGET (30,0 s), nicht an einer
-  // Zusicherung. Hausmuster, 24x im Baum (1484).
-  test.setTimeout(90_000);
+  // Zusicherung. Hausmuster (1484).
+  //
+  // DIE REGEL, an der dieses Budget haengt: es MUSS ueber der angemeldeten Geduld
+  // liegen (95 s), sonst kann die laengste Wartung nie ablaufen — genau der
+  // Defekt, den 1484 behoben hat. 90 s waeren hier schon wieder zu wenig; der
+  // Fehler stand nach der ersten Reparatur kurz drin. Wer eine Wartezeit in
+  // diesem Test erhoeht, rechnet die Summe neu und hebt das Budget mit.
+  test.setTimeout(120_000);
   const GID = 'group-wire-1484';
   const a = await createGeraet(browser, 'Anna');
   const b = await createGeraet(browser, 'Ben');
