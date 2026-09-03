@@ -119,6 +119,37 @@
 //     und die enge Fassung; eine Ansteckung ueber die ganze Datei machte 7
 //     Importeure falsch rot.
 //
+//  B6) DIE MUSTER-TUEREN HATTEN DIESE FORTPFLANZUNG NICHT (Befund des CEO,
+//     1561as). B5 loest die Waesche fuer MODUL-Tueren — und genau dort lag die
+//     naechste Naht: die Fortpflanzung setzte auf NAMEN auf, also begann der
+//     Tuer-Besitz bei einer MUSTER-Tuer nirgends. `provenOnly: false` ist ein
+//     Argument-WERT, der rohe Speicher-Schluessel eine ZEICHENKETTE — daran
+//     kann kein Import binden.
+//
+//     Gemessen: eine Huelle in `menschen.ts` ueber `collapsePersons` — die
+//     einzige Stelle mit `provenOnly: false` dort, und sie ist PRIVAT — gibt
+//     Kennungen heraus, ein Aufrufer bezieht von ihr: 4 von 4 Laeufen GRUEN.
+//     Dieselbe Huelle an einer Modul-Tuer war rot. Die Naht lag also nicht an
+//     einer Schreibweise, sondern an der ART der Tuer — die Stelle, an der man
+//     am wenigsten sucht, weil oben ausdruecklich steht, dass diese zwei Tueren
+//     bewusst Muster bleiben.
+//
+//     Antwort: ihr Besitz beginnt bei der DEKLARATION, in deren Quelltext das
+//     Muster steht; danach laeuft dieselbe Fortpflanzung wie bei einer
+//     Modul-Tuer. Eine Naht zwischen „Modul-Tuer" und „Muster-Tuer" waere genau
+//     die Stelle, an der der Naechste stolpert.
+//
+//     Das brachte SECHS Exporte zum Vorschein — nicht uneingeordnet,
+//     UNSICHTBAR. Zwei sind eine eigene Art (`faltung`): der behauptbare Satz
+//     entscheidet dort nur die Gruppierung, jede Kennung der Ausgabe kommt aus
+//     den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus
+//     `[...list]`, der Index dient nur als Sortier-Schluessel — nachgesehen,
+//     nicht geglaubt). Zwei sind die GEGENRICHTUNG (`sperre`): im Cloud-Backup
+//     steht der rohe Schluessel in `RESTORE_NEVER_KEYS`, also um abgewiesen zu
+//     werden. Eine Tuer zu nennen, um sie zuzuhalten, ist das Gegenteil davon,
+//     sie zu oeffnen — der Riegel kann das nicht unterscheiden, ein Leser
+//     sehr wohl, und darum steht es als Satz da statt als Ausnahme im Code.
+//
 //     UND INNERHALB DER DATEI (beim Messen selbst gefunden): eine PRIVATE
 //     Hilfsfunktion mit der Tuer und eine exportierte Huelle darueber waren
 //     4 von 4 Laeufen gruen. Der Tuer-Besitz pflanzt sich darum erst ueber
@@ -200,6 +231,32 @@
 //     dieselbe Huelle als Tuer → ihr AUFRUFER faellt    4 von  4 rot ( 2 Pruefungen)
 //     Wert-Buendel in erlaubter Datei                   4 von  4 rot ( 1 Pruefung)
 //     PRIVATE Hilfsfunktion + exportierte Huelle        4 von  4 rot ( 1 Pruefung)
+//   MUSTER-TUEREN (1561as, gemessen gegen c680053a):
+//     gesund, ohne Mutant                               8 von  8 GRUEN
+//     Huelle ueber die private Muster-Stelle + Aufrufer  1 von  1 rot
+//     zwei private Spruenge dazwischen                   1 von  1 rot
+//     ein GRENZE-Eintrag entfernt                        1 von  1 rot
+//     ein GRENZE-Eintrag OHNE Treffer                    1 von  1 rot
+//     dieselbe Huelle an einer MODUL-Tuer (Gegenprobe)   1 von  1 rot
+//     durchgehende UMBENENNUNG des Helfers          GRUEN GEBLIEBEN (Absicht)
+//
+// DER LETZTE IN DER TABELLE IST DER WICHTIGSTE: er MUSS gruen bleiben. Wer
+// `collapsePersons` durchgehend in `faltePersonen` umbenennt, macht niemandem
+// etwas kaputt — wuerde dieser Lauf davon rot, zeigte er auf einen Namen statt
+// auf die Zusage, und ein Eintrag, der bei fremden Umbauten falsch rot wird,
+// wird irgendwann weggeklickt statt gelesen. Gemessen: alt=0 neu=2 im Baum,
+// Lauf gruen.
+//
+// AN WELCHEM HALT JEDER STIRBT (1562at — zwei am selben Halt lassen den Rest
+// unbelegt): Huelle, zwei Spruenge und „Eintrag entfernt" fallen an
+// 6c-„jeder Export … ist eingeordnet"; „Eintrag OHNE Treffer" an
+// 6c-„kein Grenz-Eintrag ohne Treffer"; die Modul-Tuer-Gegenprobe an
+// 6-„keine unbenannte Tuer zum Behauptbaren" (und zusaetzlich an der Grenze).
+// Drei Halte, drei Mutanten. Die zwei Spruenge fallen bewusst am selben Halt
+// wie die Huelle — sie belegen nicht einen weiteren Halt, sondern die TIEFE
+// der Fortpflanzung. UNBELEGT bleibt die Gegenprobe „der Durchgang findet
+// ueberhaupt umgepackte Tueren (25)": die kann kein App-Mutant rot machen, sie
+// schlaegt nur an, wenn der ganze Durchgang nichts mehr findet.
 //
 // DIE GEMISCHTE FORM COMPILIERT AN DER TUER SELBST HEUTE NICHT — gemessen mit
 // `tsc --noEmit`: TS1192, „has no default export". Sie ist trotzdem gefasst,
@@ -1164,8 +1221,22 @@ console.log("\n── 6c. Erlaubnis-Grenze: umgepackte Tueren ──");
 // oder er steht hier mit einem Satz, warum bei ihm nichts durchgeht. Ein
 // dritter Zustand ist der Fehler, den 1561ap gefunden hat.
 const GRENZE = [
+  // DIE BEGRUENDUNG HIER HAT BIS 1561as ZU VIEL BEHAUPTET (CEO-Befund). Sie
+  // lautete: „ein Aufrufer kann den rohen Satz nicht bekommen, ohne
+  // `provenOnly: false` hinzuschreiben". Widerlegt von jedem Aufrufer von
+  // `loadMenschenEntries`: dort steht das Argument in einer PRIVATEN Funktion
+  // (`collapsePersons`), der Aufrufer schreibt gar nichts hin. Der Satz war
+  // also nicht bloss zu breit, er nannte ausgerechnet die Zusage, um die es
+  // geht — und ein Riegel, der eine Zusage NENNT, ist kein Beleg fuer sie.
+  //
+  // Was jetzt wirklich gilt: der Wert `provenOnly: false` ist der ANFANG des
+  // Besitzes (Abschnitt 6c saet ihn bei der Deklaration, in deren Text er
+  // steht), und von dort laeuft dieselbe Fortpflanzung wie bei einer
+  // Modul-Tuer. Ein Aufrufer kann den rohen Satz also sehr wohl bekommen, ohne
+  // ihn hinzuschreiben — nur muss die Datei, die ihn hinschreibt, ihre Exporte
+  // dann EINORDNEN. Genau das leisten die vier Eintraege unten.
   { datei: "src/app/lib/person-identity.ts", exp: "buildPersonIndex", art: "wert-tuer",
-    warum: "reicht sehr wohl durch — aber das Durchreichen haengt am ARGUMENT-Wert (`provenOnly`), und der wird als Wert-Tuer gezaehlt; ein Aufrufer kann den rohen Satz nicht bekommen, ohne `provenOnly: false` hinzuschreiben" },
+    warum: "reicht sehr wohl durch — aber das Durchreichen haengt am ARGUMENT-Wert (`provenOnly`), und dieser Wert wird selbst als Muster-Tuer gezaehlt: wer ihn hinschreibt, wird ab dieser Deklaration Tuer-Besitzer und muss seine Exporte einordnen" },
   { datei: "src/app/lib/device-directory.ts", exp: "getDeviceProfile", art: "endet-hier",
     warum: "nimmt eine Geraete-ID und gibt einen STECKBRIEF zurueck (Name, Art, Version) — nie eine Kennung, also ist daraus keine Auffaecherung baubar" },
   { datei: "src/app/lib/contact-tombstone-prune.ts", exp: "pruneTombstonedKnownDevices", art: "endet-hier",
@@ -1192,6 +1263,27 @@ const GRENZE = [
     warum: "gibt eine Aufraeum-Funktion zurueck; die Nutzlast geht an die native Huelle DIESES Geraets, nicht an einen Empfaenger" },
   { datei: "src/app/hooks/use-inbox-listener.ts", exp: "useInboxListener", art: "endet-hier",
     warum: "Hook ohne Kennungs-Rueckgabe; was er an den SERVER schickt (watchIds), ist die andere Klasse und laeuft als 1583" },
+
+  // Diese sechs erreichen die Tuer erst, seit die MUSTER-Tueren dieselbe
+  // Fortpflanzung haben wie die Modul-Tueren (1561as). Alle sechs hingen vorher
+  // an einem Argument-Wert bzw. einer Zeichenkette, und daran kann kein Import
+  // binden — sie waren nicht eingeordnet, sondern unsichtbar.
+  { datei: "src/app/lib/menschen.ts", exp: "buildMenschenEntries", art: "faltung",
+    warum: "der behauptbare Satz entscheidet hier nur die GRUPPIERUNG, nicht den Inhalt: jede Kennung der Ausgabe kommt aus den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus `[...list]`, der Index dient dort nur als Sortier-Schluessel `isMain`) — eine fremde behauptete Kennung erreicht die Ausgabe nicht" },
+  { datei: "src/app/lib/menschen.ts", exp: "loadMenschenEntries", art: "faltung",
+    warum: "wie `buildMenschenEntries`, nur zusaetzlich sortiert und um die Kind-Sperre gefiltert — filtert also HERAUS, fuegt nichts hinzu" },
+  { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "endet-hier",
+    warum: "Bildschirm-Komponente, gibt JSX zurueck — dieselbe Klasse wie `App`; der Index dient dort dem Falten der Anzeige (`claimsOk`: reine Anzeige)" },
+  { datei: "src/app/lib/task-invitations.ts", exp: "isSenderAccountBound", art: "endet-hier",
+    warum: "gibt `boolean` zurueck, keine Kennung — daraus ist keine Auffaecherung baubar. Die Berechtigungs-Fassung daneben ist `isSenderAccountProven`, und wo eine Berechtigung entschieden wird, steht auch sie (`share-consent.ts` nutzt `bound` fuer den Anzeige-Filter, `proven` fuer die Freigabe)" },
+  // Die zwei aus dem Cloud-Backup sind die GEGENRICHTUNG: dort steht der rohe
+  // Schluessel in einer SPERR-Liste. Eine Tuer zu nennen, um sie zuzuhalten,
+  // ist das Gegenteil davon, sie zu oeffnen — der Riegel kann das nicht
+  // unterscheiden, ein Leser sehr wohl.
+  { datei: "src/app/lib/cloud-backup-engine.ts", exp: "applyCategory", art: "sperre",
+    warum: "der rohe Speicher-Schluessel steht dort in `RESTORE_NEVER_KEYS`, also um beim Zurueckspielen ABGEWIESEN zu werden (Grund im Code: ein zurueckgespieltes `attested` waere ein Beweis, den niemand nachgerechnet hat). Es kommt nichts heraus, es wird etwas verweigert" },
+  { datei: "src/app/lib/cloud-backup-engine.ts", exp: "runCloudRestore", art: "sperre",
+    warum: "erreicht dieselbe Sperr-Liste ueber `applyCategory`; gibt einen Wiederherstellungs-Befund zurueck, keine Kennungen" },
 ];
 
 /** Beruehrt dieser exportierte Knoten eine Tuer-Bindung dieser Datei? */
@@ -1229,14 +1321,8 @@ for (const [rel, a] of anweisungen) {
     const [d, name] = k.split("|");
     if (d === rel) namen.add(name);
   }
-  if (!namen.size) continue;
 
-  // INNERHALB DER DATEI WEITERGEBEN — beim Messen selbst gefunden (1561aq):
-  // eine PRIVATE Hilfsfunktion, die die Tuer ruft, und eine exportierte Huelle
-  // darueber. Gemessen: 4 von 4 Laeufen gruen, der Aufrufer ging frei. Dieselbe
-  // Form wie der Befund selbst, nur eine Ebene tiefer — darum wird der
-  // Tuer-Besitz hier erst INNERHALB der Datei fortgepflanzt, ueber beliebig
-  // viele private Zwischenschritte, und danach gefragt, welcher EXPORT ihn hat.
+  const text = texte.get(rel) ?? "";
   const oben = [];
   for (const st of sf.statements) {
     if (ts.isFunctionDeclaration(st) && st.name) oben.push({ nm: st.name.text, st });
@@ -1245,6 +1331,33 @@ for (const [rel, a] of anweisungen) {
       for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) oben.push({ nm: d.name.text, st: d });
     }
   }
+
+  // DIE MUSTER-TUEREN HABEN KEINEN NAMEN (1561as). `provenOnly: false` ist ein
+  // Argument-Wert, der rohe Speicher-Schluessel eine Zeichenkette — ein Import
+  // kann daran nichts binden, und darum begann ihr Besitz bisher NIRGENDS: die
+  // Fortpflanzung setzte auf Namen auf und fand keinen Anfang. Gemessen (CEO,
+  // von mir nachgestellt): eine Huelle in `menschen.ts` ueber `collapsePersons`
+  // — die einzige Stelle mit `provenOnly: false` dort, und sie ist PRIVAT —
+  // plus ein Aufrufer, 4 von 4 Laeufen gruen.
+  //
+  // Ihr Besitz beginnt darum bei der DEKLARATION, in deren Quelltext das Muster
+  // steht; danach laeuft dieselbe Fortpflanzung wie bei den Modul-Tueren. Eine
+  // Naht zwischen „Modul-Tuer" und „Muster-Tuer" waere genau die Stelle, an der
+  // der Naechste stolpert.
+  for (const tuer of TUEREN) {
+    if (!tuer.muster || rel === tuer.heimat) continue;
+    const einzeln = new RegExp(tuer.muster.source);   // ohne /g — `test` soll nicht wandern
+    for (const o of oben) if (einzeln.test(text.slice(o.st.pos, o.st.end))) namen.add(o.nm);
+  }
+
+  if (!namen.size) continue;
+
+  // INNERHALB DER DATEI WEITERGEBEN — beim Messen selbst gefunden (1561aq):
+  // eine PRIVATE Hilfsfunktion, die die Tuer ruft, und eine exportierte Huelle
+  // darueber. Gemessen: 4 von 4 Laeufen gruen, der Aufrufer ging frei. Dieselbe
+  // Form wie der Befund selbst, nur eine Ebene tiefer — darum wird der
+  // Tuer-Besitz hier erst INNERHALB der Datei fortgepflanzt, ueber beliebig
+  // viele private Zwischenschritte, und danach gefragt, welcher EXPORT ihn hat.
   for (let runde = 0; runde < 12; runde++) {
     let neu = false;
     for (const o of oben) {
@@ -1283,7 +1396,13 @@ ok(grenzVerwaist.length === 0,
    `kein Grenz-Eintrag ohne Treffer (einer ohne haelt nichts)${grenzVerwaist.length ? ": " + grenzVerwaist.join(", ") : ""}`);
 
 const durch = grenzFunde.filter(istTuer);
-console.log(`     ${grenzFunde.length} Exporte beruehren eine Tuer: ${durch.length} sind selbst Tuer, ${GRENZE.length} enden hier bzw. haengen an einer Wert-Tuer`);
+// Die Aufzaehlung der ARTEN wird gezaehlt, nicht aufgeschrieben — sonst wird
+// diese Zeile falsch, sobald eine neue Art dazukommt (bei `faltung`/`sperre` in
+// 1561as genau passiert: hier stand „enden hier").
+const nachArt = new Map();
+for (const g of GRENZE) nachArt.set(g.art, (nachArt.get(g.art) ?? 0) + 1);
+const artenText = [...nachArt].map(([a, n]) => `${n}× ${a}`).join(", ");
+console.log(`     ${grenzFunde.length} Exporte beruehren eine Tuer: ${durch.length} sind selbst Tuer, ${GRENZE.length} eingeordnet (${artenText})`);
 
 const offen = ERLAUBT.filter((e) => e.art === "offen");
 console.log(`     ${ERLAUBT.length} benannte Stellen, davon ${offen.length} als RESTFLAECHE (gelesen, nicht gemessen):`);

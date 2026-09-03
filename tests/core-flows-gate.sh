@@ -4629,6 +4629,27 @@ SMOKE_TESTS=(
   #        dabei auch ueber PRIVATE Hilfsfunktionen fort — das brachte fuenf
   #        weitere Exporte zum Vorschein. Die Zusage im Kopf ist entsprechend
   #        geschrumpft: kein Allsatz mehr, sondern was er wirklich leistet.
+  #        Mit 1561as die letzte Naht — und sie lag nicht an einer Schreibweise,
+  #        sondern an der ART der Tuer (Befund des CEO). Die Fortpflanzung von
+  #        1561aq setzte auf NAMEN auf, also begann der Tuer-Besitz bei einer
+  #        MUSTER-Tuer nirgends: `provenOnly: false` ist ein Argument-Wert, der
+  #        rohe Speicher-Schluessel eine Zeichenkette, daran kann kein Import
+  #        binden. Gemessen: eine Huelle in `menschen.ts` ueber die PRIVATE
+  #        Stelle mit `provenOnly: false` plus ein Aufrufer blieb 4/4 GRUEN,
+  #        dieselbe Huelle an einer Modul-Tuer war rot. Der Besitz beginnt jetzt
+  #        bei der Deklaration, in deren Text das Muster steht — sechs Exporte
+  #        wurden dadurch ueberhaupt erst sichtbar, zwei davon als eigene Arten
+  #        (`faltung`: der Satz entscheidet nur die Gruppierung; `sperre`: der
+  #        rohe Schluessel steht in einer Sperr-Liste, um ABGEWIESEN zu werden).
+  #        Zugleich die alte GRENZE-Begruendung fuer `buildPersonIndex` ersetzt:
+  #        sie behauptete, ohne `provenOnly: false` hinzuschreiben komme niemand
+  #        an den rohen Satz — widerlegt von jedem Aufrufer von
+  #        `loadMenschenEntries`. Sie nannte die Zusage, um die es geht, und eine
+  #        Zeile, die eine Zusage NENNT, ist kein Beleg fuer sie.
+  #        Gemessen gegen c680053a: gesund 8/8 gruen, fuenf Mutanten je rot an
+  #        drei verschiedenen Halten, und einer absichtlich GRUEN GEBLIEBEN —
+  #        die durchgehende Umbenennung des Helfers, damit der Eintrag nicht bei
+  #        fremden Umbauten falsch rot wird.
   tests/delivery-targets.smoke.mjs
   # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
   #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine
