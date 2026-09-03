@@ -24,6 +24,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -128,7 +129,7 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const spaceId = 'space-smoke-155b';
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-155b');
 
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
     // Schlüssel geprüft. Nur der Gründer signiert (register-space + calendar-

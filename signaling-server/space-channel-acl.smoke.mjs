@@ -14,6 +14,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -168,7 +169,7 @@ async function run() {
     sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18, onAuthOk: (m) => { founderToken = m.session_token ?? null; } }));
     const reader = 'AC-1111-11111111';   // darf den Kanal lesen
     const guest = 'AC-2222-22222222';    // darf NICHT lesen
-    const spaceId = 'space-smoke-182k';
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-182k');
     const restrictedCh = 'ch-mod-board';
     const JSON_H = { 'Content-Type': 'application/json' };
 

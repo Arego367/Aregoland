@@ -37,6 +37,7 @@ import {
   signApproveSpaceJoin, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -61,10 +62,10 @@ const lonely = await makeChildIdentity();  // Konto unter 12 ohne Verwalter
 // Ein PRIVATES Haus (nicht im Verzeichnis): der Server kennt dazu keine Stufe,
 // der Alters-Riegel aus 1057c greift also nicht — geprüft wird hier allein die
 // Verwalter-Grenze. Genau der Regelfall für ein Kind (Familien-/Freundes-Haus).
-const SPACE_OPEN = 'space-1129-privat';
+const SPACE_OPEN = gebundeneHausKennung(founder.id, '1129-privat');
 // Ein gelistetes Haus. Ohne Hand-Freigabe zählt jedes gelistete Haus als FSK 18
 // (Schutz-Boden, 366ad/524c) — für ein Kind auf 6 also zu.
-const SPACE_ADULT = 'space-1129-gelistet';
+const SPACE_ADULT = gebundeneHausKennung(founder.id, '1129-gelistet');
 
 const childOutput = [];
 let child = null;

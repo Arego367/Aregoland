@@ -44,6 +44,7 @@ import {
   signIdentitySeparate,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -166,7 +167,7 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const spaceId = 'space-smoke-1221f';
+    const spaceId = gebundeneHausKennung(founder.id, 'smoke-1221f');
 
     // ── Konto aufbauen: ein Anker, drei Geräte, eines davon abgespalten ──────
     await check('setup: Konto anlegen + zwei Geräte anhängen', async () => {

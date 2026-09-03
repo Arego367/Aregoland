@@ -83,6 +83,7 @@ import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { makeIdentity, online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 // Jede Anfrage auf einer frischen Verbindung (1566). Dieser Smoke ruft ein
@@ -305,7 +306,9 @@ try {
   // 1099d: Ein echtes Haus anlegen — über denselben Weg wie die App, damit auch
   // die Meldung an den Gründer über den echten Weg prüfbar ist. Öffentlich
   // veröffentlichen darf erst ab FSK 16 (1057c), also die Stufe vorher setzen.
-  const hausId = 'AC-1099-HAUS-0001';
+  // 1525 Schritt C: gebundene Kennung — das Haus entsteht ueber den
+  // Verzeichnis-Weg und ist fuer den Server neu.
+  const hausId = gebundeneHausKennung(hausGruender.id, '1099-haus-0001');
   setFsk(hausGruender.id, 18);
   assertEq((await heartbeatHaus(hausGruender, hausId)).status, 200, '0 Test-Haus registriert');
 

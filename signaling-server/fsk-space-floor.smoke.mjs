@@ -95,6 +95,7 @@ import { dirname, resolve } from 'path';
 // Abhängigkeit; WAL erlaubt den zweiten Prozess auf derselben Datei.
 import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -103,21 +104,15 @@ const TEST_DB = smokeDbPath('fsk-space-floor-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
-const APPROVED_SPACE = 'space-floor-approved-524c';
-const UNAPPROVED_SPACE = 'space-floor-unapproved-524c';
 // 1140: Freigabe als MENGE MIT LÜCKE — ein Kinder-Haus, das ein Erwachsener nicht findet.
-const GAP_SPACE = 'space-floor-gap-1140';
 // 1156: Häuser eines ZWÖLFJÄHRIGEN Gründers. Ihre Gründungs-Stufe entsteht beim
 // allerersten Anker-Aufruf ({12}) und deckelt, was beantragbar ist. Das zweite
 // trägt zusätzlich eine Hand-Freigabe ÜBER dieser Grenze — der Fall, in dem die
 // Vereinigung mit dem, was das Haus schon hat, den Unterschied macht.
-const YOUNG_SPACE = 'space-floor-young-1156';
-const YOUNG_APPROVED_SPACE = 'space-floor-young-approved-1156';
 // 1206: Der eine Fall, in dem die Obergrenze wirklich etwas verrät — eine
 // Hand-Freigabe MIT LÜCKE über einem minderjährigen Gründer. Nach außen sieht
 // dieses Haus aus wie GAP_SPACE ({0,6,12}, Gründer 18); nur die Antwort des
 // Antrags-Endpunkts kannte den Unterschied.
-const GAP_YOUNG_SPACE = 'space-floor-gap-young-1206';
 // 1266: Eine Kennung, die es nicht gibt. Sie bekam bis 1266 eine 200 wie jedes
 // echte Haus — der Endpunkt sagte also auch, welche Häuser existieren.
 const ERFUNDENES_HAUS = 'space-floor-gibt-es-nicht-1266';
@@ -258,6 +253,16 @@ const adultViewer = await generateIdentity();
 const gapFounder = await generateIdentity();
 // 1156: Ein Zwölfjähriger darf gründen (space:create steht seit 1133j auf 12).
 const youngFounder = await generateIdentity();
+
+// 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
+// seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
+// vorher gab es den Gruender noch nicht, aus dem sie sich rechnet.
+const APPROVED_SPACE = gebundeneHausKennung(approvedFounder.deviceId, 'floor-approved-524c');
+const UNAPPROVED_SPACE = gebundeneHausKennung(unapprovedFounder.deviceId, 'floor-unapproved-524c');
+const GAP_SPACE = gebundeneHausKennung(gapFounder.deviceId, 'floor-gap-1140');
+const YOUNG_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-young-1156');
+const YOUNG_APPROVED_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-young-approved-1156');
+const GAP_YOUNG_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-gap-young-1206');
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {

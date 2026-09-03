@@ -77,6 +77,7 @@ import { existsSync, unlinkSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { makeIdentity, online } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
@@ -131,8 +132,8 @@ const db = openDb(TEST_DB);
 const iso = (ms) => new Date(ms).toISOString();
 const TAG = 24 * 60 * 60 * 1000;
 const CALL_ACL_CHANNEL = '__call__';
-const HAUS      = 'space-1533-uebergabe';   // Haus MIT laufender Übergabe
-const HAUS_OHNE = 'space-1533-ruhig';       // dasselbe Haus-Gerüst, OHNE Übergabe
+const HAUS      = gebundeneHausKennung(gruender.id, '1533-uebergabe');   // Haus MIT laufender Übergabe
+const HAUS_OHNE = gebundeneHausKennung(gruender.id, '1533-ruhig');       // dasselbe Haus-Gerüst, OHNE Übergabe
 const HAUS_NIE  = 'space-1533-gibt-es-nie'; // nie angelegt
 
 const sign = async (priv, text) => Buffer.from(await subtle.sign(

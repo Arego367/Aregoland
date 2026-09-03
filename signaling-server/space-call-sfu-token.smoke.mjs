@@ -28,7 +28,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -216,8 +216,8 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const SFU_SPACE = 'space-sfu-529b';      // hat einen SFU-Knoten
-    const NOSFU_SPACE = 'space-nosfu-529b';  // kein Knoten
+    const SFU_SPACE = gebundeneHausKennung(FOUNDER, 'sfu-529b');      // hat einen SFU-Knoten
+    const NOSFU_SPACE = gebundeneHausKennung(FOUNDER, 'nosfu-529b');  // kein Knoten
     const SFU = { url: 'wss://node.example.local:7880', threshold: 6 };
 
     // Founder online (Server prüft claim-Signaturen gegen den live-Pubkey).

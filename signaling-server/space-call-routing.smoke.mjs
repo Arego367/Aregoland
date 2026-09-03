@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -229,7 +229,7 @@ async function run() {
   r = await fetch(`${BASE}/node/abc123`, { method: 'DELETE' });
   assertTrue(r.status === 404, `DELETE /node/:id returns 404 (got ${r.status})`);
 
-  const SPACE_ID = 'sp-call-routing-25a';
+  const SPACE_ID = gebundeneHausKennung(FOUNDER, 'sp-call-routing-25a');
   const CHANNEL_X = 'ch-some-channel';
 
   // 1273 Schritt R: Haus verankern, bevor ein Knoten gebunden wird — ohne Anker

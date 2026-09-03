@@ -34,8 +34,10 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import Database from 'better-sqlite3';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('fsk-founder-swing-smoke.db');
@@ -44,7 +46,6 @@ const TEST_PORT = await smokePort();
 // geteilte Ports fallen mit EADDRINUSE um, wenn der Vorgänger seinen noch hält.
 const FORGEJO_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const SPACE_ID = 'space-smoke-1134a';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -218,9 +219,46 @@ const founder = await generateIdentity();
 const heir = await generateIdentity();
 const viewer12 = await generateIdentity();
 
+// 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
+// seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
+// vorher gab es den Gruender noch nicht, aus dem sie sich rechnet.
+const SPACE_ID = gebundeneHausKennung(founder.deviceId, 'smoke-1134a');
+
 let child = null;
 const childOutput = [];
 let childExit = null;
+
+// 1525 Schritt C: Die drei Prototyp-Namen unten sind als Haus-Kennung nicht mehr
+// ANLEGBAR — eine Kennung, die der Server noch nicht kennt, muss an ihren Gruender
+// gebunden sein, und `constructor` ist das nicht. Der Riegel steht genau richtig;
+// die Frage dieses Laufs ist aber eine andere und bleibt gueltig: faellt ein
+// GEERBTER Wert aus der Freigabe-Liste als Freigabe durch?
+//
+// Erreichbar bleibt sie ueber ein BESTANDS-Haus. Genau das saet diese Funktion:
+// drei Anker-Zeilen, die der Server beim Start schon vorfindet. Damit laeuft der
+// Rest des Falls woertlich wie vorher (der Anker-Aufruf bekommt sein 200 ueber
+// den `bekannterGruender`-Zweig) — und nebenbei haelt der Lauf die Zusage aus
+// Schritt C fest: ein Haus, das der Server schon kennt, laeuft in der alten
+// Kennungs-Form unveraendert weiter.
+const PROTOTYP_NAMEN = ['constructor', '__proto__', 'toString'];
+function saeProtoypHaeuser() {
+  const seed = new Database(TEST_DB);
+  // Ohne diese Zeile verwirft der Server beim Start alle Tabellen (server.js,
+  // 376m) und die Saat waere sofort wieder weg.
+  seed.pragma('user_version = 2');
+  seed.exec(`
+    CREATE TABLE IF NOT EXISTS space_subscriptions (
+      space_id TEXT PRIMARY KEY, gruender_id TEXT NOT NULL, paid_until TEXT DEFAULT NULL,
+      auto_renew INTEGER NOT NULL DEFAULT 1, pay_status TEXT NOT NULL DEFAULT 'trial',
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+  `);
+  const jetzt = new Date().toISOString();
+  const stmt = seed.prepare(`INSERT OR IGNORE INTO space_subscriptions
+    (space_id, gruender_id, pay_status, created_at, updated_at) VALUES (?, ?, 'active', ?, ?)`);
+  for (const name of PROTOTYP_NAMEN) stmt.run(name, founder.deviceId, jetzt, jetzt);
+  seed.close();
+}
 
 /** Server starten. `approvals` ist die Hand-Freigabe-Liste dieses Laufs. */
 async function startServer(approvals) {
@@ -283,6 +321,7 @@ async function run() {
   }
 
   try {
+    saeProtoypHaeuser();
     await startServer({ [SPACE_ID]: 12 });
     await bringOnline(founder, 'founder');
     await bringOnline(heir, 'heir');
@@ -326,7 +365,7 @@ async function run() {
     // Namen gibt es keine Zeile in `fsk_approved_spaces`, also greift die
     // Lebenszeichen-Frist und liefert 18. Sie stehen hier, damit das kein Zufall
     // bleibt, den eine spätere Umstellung still kippt.
-    for (const gemein of ['constructor', '__proto__', 'toString']) {
+    for (const gemein of PROTOTYP_NAMEN) {
       await check(`Prototyp-Name „${gemein}" ist keine Freigabe`, async () => {
         // 1266: Der Status-Endpunkt antwortet nur dem Gründer — also bekommt
         // dieses „Haus" erst einen. Die Frage bleibt danach wortgleich dieselbe:

@@ -22,7 +22,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -231,7 +231,7 @@ async function nodeAuthAndCapture(identity, node) {
 async function run() {
   await waitForReady();
 
-  const SPACE_ID = 'sp-routing-1217d';
+  const SPACE_ID = gebundeneHausKennung(FOUNDER, 'sp-routing-1217d');
   const CHANNEL_PUBLIC = 'ch-public-news';
   const CHANNEL_PRIVATE = 'ch-private-board';
 

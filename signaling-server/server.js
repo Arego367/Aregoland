@@ -4763,6 +4763,28 @@ function founderGoneActionFor(spaceId) {
 // 3-Tage-Heartbeat des Verzeichnis-Eintrags. Der JÜNGERE der beiden zählt —
 // konservativ, damit ein noch irgendwo aktiver Gründer seinen Anker behält.
 // `null` = überhaupt kein Lebenszeichen bekannt (z.B. Konto schon gelöscht).
+//
+// WAS DAS MISST, ausgeschrieben, damit niemand mehr hineinliest (S7): Der
+// Konto-Heartbeat ist GLOBAL — er sagt „dieser Mensch benutzt Aregoland", nicht
+// „dieser Mensch kümmert sich um DIESES Haus". Die zweite Quelle ist zwar
+// haus-genau, aber es gibt sie nur für ein Haus im VERZEICHNIS; ein privates
+// Haus hat sie nie. Für ein privates Haus zählt also allein der globale Wert.
+//
+// Folge, und sie ist gewollt: Dieser Weg holt ein Haus zurück, dessen Gründer
+// als KONTO verstummt ist — er ist kein Rückweg gegen jemanden, der einem das
+// Haus weggenommen hat. Wer Aregoland überhaupt weiter benutzt, hält seinen
+// Anker, auch für ein Haus, das er nie wieder öffnet.
+//
+// Bis 1525 war das eine stille Lücke: der Weg galt als DER Rückweg für den
+// bestohlenen Gründer und konnte das nie leisten. Beides ist jetzt gerade
+// gerückt — die Aneignung ist an der Quelle zu (die Kennung bindet an ihren
+// Gründer, `spaceIdBindsTo`), und dieser Weg verspricht nur noch, was er misst.
+//
+// Haus-genau zu messen (`space_subscriptions.updated_at` wäre da und würde bei
+// jedem Öffnen frisch) ist AUSDRÜCKLICH VERWORFEN und nicht aus Versehen offen:
+// es sperrte den echten Gründer nach 90 Tagen Nichtöffnen aus seinem eigenen
+// Haus aus und machte die Übernahme in der Gegenrichtung leichter, statt sie zu
+// erschweren. Wer das neu aufmachen will, braucht dafür einen eigenen Grund.
 function lastFounderSignOfLifeMs(deviceId, spaceId) {
   let newest = null;
   const consider = (value) => {
@@ -10451,6 +10473,47 @@ function deviceIdSelfCertifies(derivedFullId, claimedId) {
   return derived === claimed;
 }
 
+// ── Die Haus-Kennung traegt ihren Gruender in sich (Deckblatt 1525 Schritt C) ─
+// Gegenstueck zu `src/app/lib/space-id.ts`. Derselbe Gedanke wie oben, nur ohne
+// Schluesselpaar: ein Haus hat keins, jede Haus-Unterschrift wird mit dem
+// KONTO-Schluessel des Gruenders geleistet. Die Kennung bindet darum an die
+// Gruender-Kennung statt an einen Fingerabdruck.
+//
+//   space-<rand>-<marker>
+//          |       '- sha256("aregoland-space-id-v1|<rand>|<gruender>") -> 24 Hex
+//          '--------- 16 Byte CSPRNG -> 32 Hex
+//
+// WOZU: Fuer ein Haus, von dem der Server noch nie gehoert hat, wurde der ERSTE
+// Anrufer zum Gruender — auch fuer eine Kennung, zu der es noch gar kein Haus
+// gab (1267: 20 Kennungen in 64 ms besetzt, keine abgelehnt). Die alte Form
+// `space-<Zeitstempel>` war im Voraus ausrechenbar. Jetzt muss die Kennung eines
+// unbekannten Hauses zum NACHGEWIESENEN Anrufer passen — besetzen kann er damit
+// nur, was ohnehin auf ihn selbst zeigt (S12: unmoeglich statt verboten).
+//
+// Der Marker ist KEIN Geheimnis: jeder kann eine Kennung ausrechnen, die auf ein
+// fremdes Konto zeigt. Sie nuetzt ihm nichts — der Anker verlangt daneben den
+// Besitz-Nachweis fuer genau diese Gruender-Kennung (`verifyIdentityOwnership`).
+// Was der Marker leistet, ist die Frage "gehoert diese neue Kennung dem, der
+// hier gerade beweisbar spricht?" ohne dass der Server irgendwo nachschlagen
+// muesste.
+const BOUND_SPACE_ID_FORM = /^space-([0-9a-f]{32})-([0-9a-f]{24})$/;
+
+// Die Gruender-Kennung geht KLEIN geschrieben in den Hash — ausdruecklich hier,
+// nicht ueber `deviceIdHex`. Der gibt naemlich GROSSE Hex zurueck, waehrend der
+// gleichnamige Helfer im App-Code kleine liefert. Beide Dateien lesen sich fuer
+// sich richtig; der Unterschied faellt erst auf, wenn kein einziges neu
+// gegruendetes Haus mehr durch den Anker kommt. Das `.toLowerCase()` haelt auch
+// dann, wenn jemand spaeter an einem der beiden Helfer die Schreibweise dreht.
+function spaceIdBindsTo(spaceId, founderId) {
+  const m = typeof spaceId === 'string' ? spaceId.match(BOUND_SPACE_ID_FORM) : null;
+  if (!m) return false;
+  const founderHex = deviceIdHex(founderId);
+  if (!founderHex) return false;
+  const canonical = `aregoland-space-id-v1|${m[1]}|${founderHex.toLowerCase()}`;
+  const erwartet = nodeCreateHash('sha256').update(canonical, 'utf8').digest('hex').slice(0, 24);
+  return erwartet === m[2];
+}
+
 // ── Selbst-zertifizierender, mitgelieferter Schlüssel (Aufgabe 374) ──────────
 // Wird ein Public-Key in der Anfrage mitgeliefert (Bootstrap/Knoten/Daemon ohne
 // offene WS-Verbindung), prüfen wir ihn explizit. Liefert den Fehler-Code
@@ -14354,6 +14417,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'nicht der Gründer dieses Raums' }));
         return;
       }
+      // 1525 Schritt C: derselbe Riegel wie am Anker, aus demselben Grund.
+      // Dies ist der ZWEITE Weg, auf dem eine Gruender-Zeile entsteht — 1273 hat
+      // die beiden auf eine Quelle gezogen, aber das Anlegen fuer ein
+      // unbekanntes Haus stand hier weiter offen. Ohne diesen Zweig liesse sich
+      // das Besetzen schlicht hierher verlegen: Verzeichnis-Zeile zuerst, und
+      // `getSpaceFounderId` liest sie sogar ZUERST.
+      if (!bekannterGruender && !spaceIdBindsTo(space_id, gruender_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'kennung_ohne_bindung' }));
+        return;
+      }
 
       const now = new Date().toISOString();
       const tagsJson = JSON.stringify(Array.isArray(tags) ? tags.slice(0, 10) : []);
@@ -14515,6 +14589,32 @@ const server = createServer(async (req, res) => {
       if (bekannterGruender && bekannterGruender !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      // 1525 Schritt C: Kennt der Server das Haus NICHT, entscheidet die Kennung
+      // selbst, wem sie gehoert — sie muss zum eben nachgewiesenen Anrufer
+      // passen (`spaceIdBindsTo`).
+      //
+      // Das ist die Stelle, an der frueher der erste Anrufer gewann. Es gab
+      // nichts, woran der Server es haette ablesen koennen: ein Haus hat kein
+      // eigenes Schluesselpaar, es entsteht kein Gruendungs-Beleg, und die
+      // Verzeichnis-Zeile ist selbst besetzbar. Jetzt traegt die Kennung die
+      // Antwort mit sich.
+      //
+      // Die BESTANDS-Form wird hier abgewiesen, und das ist Absicht: liesse man
+      // sie fuer ein unbekanntes Haus durch, koennte ein Fremder einfach eine
+      // Zeitstempel-Kennung waehlen und das Besetzen liefe unveraendert weiter
+      // (der Riegel waere ein Schalter, kein Schutz — S12). Ein Bestands-Haus,
+      // das der Server SCHON kennt, laeuft davon unberuehrt weiter: fuer das
+      // greift der `bekannterGruender`-Zweig darueber. Betroffen ist allein ein
+      // Alt-Haus, das seit Einfuehrung des Ankers nie geoeffnet wurde — der
+      // Anker laeuft bei jedem Oeffnen, also ist das die einzige Luecke.
+      //
+      // Steht VOR jedem Schreiben, also auch vor `assignAlIdIfAbsent`: ein
+      // Fehlversuch darf keine AL-H-Nummer verbrauchen.
+      if (!bekannterGruender && !spaceIdBindsTo(spaceId, gruender_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'kennung_ohne_bindung' }));
         return;
       }
       const state = upsertSpaceSubscription(spaceId, gruender_id);

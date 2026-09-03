@@ -98,6 +98,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const TEST_DB = smokeDbPath('uebergabe-fortschritt-smoke.db');
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -153,7 +154,7 @@ const TAG = 24 * 60 * 60 * 1000;
 // Ein Haus in laufender Übergabe, dessen Erben-Fenster GERADE verstrichen ist —
 // der Takt stuft es also hoch und ruft den Fortschritt aus. Die 60-Tage-Frist
 // läuft noch: sonst löschte der Takt das Haus, statt fortzuschreiben.
-const HAUS = 'space-x-uebergabe';
+const HAUS = gebundeneHausKennung(gruender.id, 'x-uebergabe');
 const GELOESCHT_AM = iso(jetzt - 20 * TAG);
 const FRIST = iso(jetzt + 40 * TAG);
 db.run(
@@ -308,7 +309,8 @@ if (fortschritt.length) {
 // Lauf, wie weit die Übergabe gesprungen ist. Kein Warten, keine gestellte Uhr —
 // gemessen wird die echte Funktion.
 {
-  const HAUS_LAUF = 'space-x-ganze-frist';
+  // 1525 Schritt C: wird über `hausAnlegen` verankert, also gebundene Kennung.
+  const HAUS_LAUF = gebundeneHausKennung(gruender.id, 'x-ganze-frist');
   await hausAnlegen(HAUS_LAUF);   // seit 1521: ohne Anwesenheits-Liste kommt kein Ruf an
   const rufe = [];
   const mit = (m) => { if (m.type === 'space_heir_advanced' && m.space_id === HAUS_LAUF) rufe.push(m); };

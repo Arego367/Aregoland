@@ -54,6 +54,7 @@ import {
   signDirectorySearchQuery, signDirectory, signInviteCreate, signInviteHeartbeat,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -61,12 +62,9 @@ const TEST_DB = smokeDbPath('fsk-feature-gates-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
-const ADULT_SPACE = 'space-fsk-gates-adult';
-const KID_SPACE = 'space-fsk-gates-kid';
 // 1133h: Ein Haus mit LÜCKE ({0,6,12}) — das Kinder-Haus, das ein Erwachsener
 // nicht findet. Nur an so einem trennen sich die beiden Türen; bei jeder nach
 // oben geschlossenen Menge liefern Fenster und Untergrenze dasselbe Ergebnis.
-const GAP_SPACE = 'space-fsk-gates-gap';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -147,6 +145,21 @@ const kid = await makeChildIdentity();         // FSK 6  — fast nichts
 // Verwalter, der im Kinder-Haus seines Kindes mit drin sitzt.
 const guardian = await makeChildIdentity();    // FSK 18 — Mitglied im Kinder-Haus
 const kidSecondDevice = await makeChildIdentity();
+
+// 1525 Schritt C: Diese drei Haeuser entstehen ueber den Anker, sind fuer den
+// Server also neu — ihre Kennung muss an den jeweiligen Gruender gebunden sein.
+// Je EINE Konstante, weil jede an zwei Stellen gebraucht wird und ein zweiter
+// Aufruf eine andere Zufalls-Kennung ergaebe.
+const KID_GEGRUENDET = gebundeneHausKennung(kid.id, 'kid-gegruendet');
+const TEEN_GEGRUENDET = gebundeneHausKennung(teen.id, 'teen-gegruendet');
+const ADULT_GEGRUENDET = gebundeneHausKennung(adult.id, 'adult-gegruendet');
+
+// 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
+// seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
+// vorher gab es den Gruender noch nicht, aus dem sie sich rechnet.
+const ADULT_SPACE = gebundeneHausKennung(adult.id, 'fsk-gates-adult');
+const KID_SPACE = gebundeneHausKennung(adult.id, 'fsk-gates-kid');
+const GAP_SPACE = gebundeneHausKennung(adult.id, 'fsk-gates-gap');
 const nestDevice = await makeChildIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -218,7 +231,7 @@ async function run() {
     }
 
     await check('Haus gründen: FSK 6 bekommt keinen Anker', async () => {
-      const { status, json } = await initSubscription(kid, 'space-kid-gegruendet');
+      const { status, json } = await initSubscription(kid, KID_GEGRUENDET);
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
       assertEq(json?.required, 12, 'geforderte Stufe');
@@ -228,7 +241,7 @@ async function run() {
     // Stelle, an der 1133g greift: der Anker schreibt die Stufe des Gründers ins
     // Haus. Ein Zwölfjähriger bekommt also ein 12er-Haus, nicht ein 18er.
     await check('Haus gründen: FSK 12 bekommt den Anker (1133j)', async () => {
-      const { status, json } = await initSubscription(teen, 'space-teen-gegruendet');
+      const { status, json } = await initSubscription(teen, TEEN_GEGRUENDET);
       assertEq(status, 200, 'status');
       assertTrue(!!json?.al_id, 'AL-H-ID vergeben');
       assertEq(JSON.stringify(json?.fsk_levels ?? null), '[12]', 'Haus trägt die Stufe des Kindes');
@@ -248,7 +261,7 @@ async function run() {
     });
 
     await check('Haus gründen: FSK 18 bekommt den Anker', async () => {
-      const { status, json } = await initSubscription(adult, 'space-adult-gegruendet');
+      const { status, json } = await initSubscription(adult, ADULT_GEGRUENDET);
       assertEq(status, 200, 'status');
       assertTrue(!!json?.al_id, 'AL-H-ID vergeben');
     });
@@ -259,7 +272,7 @@ async function run() {
     // Aufrufe sind darum gültig signiert, sonst käme 401 statt des geprüften 403.
     await check('Einladungscode: FSK 6 abgewiesen', async () => {
       const { status, json } = await post('/invite',
-        await signInviteCreate(kid, 'space-kid-gegruendet', { role: 'guest', code: 'KKK222' }));
+        await signInviteCreate(kid, KID_GEGRUENDET, { role: 'guest', code: 'KKK222' }));
       assertEq(status, 403, 'status');
       assertEq(json?.required, 12, 'geforderte Stufe');
     });
@@ -270,7 +283,7 @@ async function run() {
     // 403-Riegel gleich aus, während das Kind längst teilbare Codes verteilte.
     await check('Einladungscode: FSK 12 bekommt nur den Vor-Ort-QR (1133i)', async () => {
       const { status, json } = await post('/invite',
-        await signInviteCreate(teen, 'space-teen-gegruendet', { role: 'guest', code: 'TTT222' }));
+        await signInviteCreate(teen, TEEN_GEGRUENDET, { role: 'guest', code: 'TTT222' }));
       assertEq(status, 400, 'status');
       assertEq(json?.error, 'qr_only', 'Grund');
     });
@@ -282,7 +295,7 @@ async function run() {
 
     await check('Einladungscode: FSK 18 erlaubt', async () => {
       const { status } = await post('/invite',
-        await signInviteCreate(adult, 'space-adult-gegruendet', { role: 'guest', code: 'AAA777' }));
+        await signInviteCreate(adult, ADULT_GEGRUENDET, { role: 'guest', code: 'AAA777' }));
       assertEq(status, 200, 'status');
     });
 

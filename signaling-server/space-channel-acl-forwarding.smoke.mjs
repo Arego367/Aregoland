@@ -24,6 +24,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -233,7 +234,7 @@ let passed = 0;
 async function run() {
   await waitForReady();
 
-  const SPACE = 'sp-182l';
+  const SPACE = gebundeneHausKennung(founder.deviceId, 'sp-182l');
   const MOD_ROOM = `space-chat:${SPACE}:ch-mod`;     // beschränkt
   const OPEN_ROOM = `space-chat:${SPACE}:ch-open`;    // offen (keine ACL)
 

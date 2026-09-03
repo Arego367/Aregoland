@@ -28,6 +28,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -35,7 +36,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('fsk-heartbeat-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const SPACE_ID = 'space-smoke-366ad';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -94,6 +94,14 @@ async function generateIdentity() {
 const founder = await generateIdentity();
 const mallory = await generateIdentity();
 const FOUNDER_FSK_KEY = founder.deviceId;
+// 1525 Schritt C: gebundene Kennung — EINE Konstante, weil sie an 3 Stellen
+// gebraucht wird und ein zweiter Aufruf eine andere Zufalls-Kennung ergaebe.
+const NOT_APPROVED_ID = gebundeneHausKennung(founder.deviceId, 'not-approved');
+
+// 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
+// seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
+// vorher gab es den Gruender noch nicht, aus dem sie sich rechnet.
+const SPACE_ID = gebundeneHausKennung(founder.deviceId, 'smoke-366ad');
 
 async function run() {
   // 366ad: Die Freigabe wird über die Hand-Liste gesetzt — im Test per ENV.
@@ -242,7 +250,7 @@ async function run() {
 
     await check('heartbeat: nicht freigegebene space_id → 404 not_approved', async () => {
       const ts = Date.now();
-      const unknownId = 'space-not-approved';
+      const unknownId = NOT_APPROVED_ID;
       const canonical = `fsk-heartbeat|${unknownId}|${founder.deviceId}|${ts}`;
       const signature = await signCanonical(founder.privateKey, canonical);
       const res = await fetch(`${BASE}/fsk/heartbeat`, {
@@ -262,7 +270,7 @@ async function run() {
     // Prüfung — sonst fiele der ganze Abschnitt still auf 403 zurück.
     await check('1266: der Anker macht den Gründer server-bekannt', async () => {
       assertEq(await anchor(SPACE_ID), 200, 'freigegebenes Haus');
-      assertEq(await anchor('space-not-approved'), 200, 'nicht freigegebenes Haus');
+      assertEq(await anchor(NOT_APPROVED_ID), 200, 'nicht freigegebenes Haus');
     });
 
     await check('1266: ohne Nachweis → 401, auch am eigenen Haus', async () => {
@@ -279,7 +287,7 @@ async function run() {
     });
 
     await check('status: nicht freigegebenes Haus → not approved, FSK 18', async () => {
-      const { status, json } = await fskStatus('space-not-approved');
+      const { status, json } = await fskStatus(NOT_APPROVED_ID);
       assertEq(status, 200, 'status');
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');

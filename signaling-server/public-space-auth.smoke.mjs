@@ -19,6 +19,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -144,7 +145,7 @@ async function run() {
     if (!ready) throw new Error('server not ready');
 
     const mallory = await generateIdentity();
-    const spaceId = 'space-smoke-193b';
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-193b');
     const JSON_H = { 'Content-Type': 'application/json' };
 
     // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
@@ -273,7 +274,7 @@ async function run() {
     // (fsk < 18 bei hand-freigegebenem Haus) prüft fsk-space-floor.smoke.mjs.
 
 
-    const kidSpaceId = 'space-smoke-193d-fsk6';
+    const kidSpaceId = gebundeneHausKennung(kidFounder.deviceId, 'smoke-193d-fsk6');
 
     await check('register: nicht-freigegebenes Haus mit fsk=6 → 200, aber auf 18 angehoben', async () => {
       const ts = Date.now();
@@ -289,7 +290,9 @@ async function run() {
     });
 
     await check('register: ungültige fsk=7 → restriktiv auf 18 gespeichert', async () => {
-      const bogusId = 'space-smoke-193d-bogus';
+      // 1525 Schritt C: gebundene Kennung — es geht hier um die FSK-Rueckfallregel,
+      // nicht um die Kennungsform; ohne Bindung entstuende der Eintrag gar nicht.
+      const bogusId = gebundeneHausKennung(bogusFounder.deviceId, 'smoke-193d-bogus');
       const ts = Date.now();
       const canonical = `register-space|${bogusId}|${bogusFounder.deviceId}|${ts}`;
       const signature = await signCanonical(bogusFounder.privateKey, canonical);
@@ -434,7 +437,7 @@ async function run() {
     });
 
     // Der Kern von 1182: NACHSEHEN darf nichts anschalten.
-    const freshSpaceId = 'space-smoke-1182';
+    const freshSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-1182');
     await check('caldav-status: Vorbereitung — zweites Haus ohne Feed', async () => {
       const ts = Date.now();
       const canonical = `register-space|${freshSpaceId}|${founder.deviceId}|${ts}`;

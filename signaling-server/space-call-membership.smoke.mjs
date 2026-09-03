@@ -23,6 +23,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -34,7 +35,6 @@ const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 const JSON_H = { 'Content-Type': 'application/json' };
 // 1133n: Das Kinder-Haus steht hier oben, weil die Hand-Freigabe als ENV an den
 // Server-Start geht — der Server liest sie beim Hochfahren ein.
-const KID_SPACE = 'space-smoke-1133n-kind';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -139,6 +139,11 @@ async function joinCall(spaceId, identity, { signed = true } = {}) {
 const founder = await generateIdentity();   // = Gründer + Mitglied
 const member = await generateIdentity();     // Mitglied (in Allowlist), FSK 18
 const outsider = await generateIdentity();   // Nicht-Mitglied
+
+// 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
+// seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
+// vorher gab es den Gruender noch nicht, aus dem sie sich rechnet.
+const KID_SPACE = gebundeneHausKennung(founder.deviceId, 'smoke-1133n-kind');
 // 1133n: ein ERWACHSENER Nicht-Mitglied (FSK 18) fürs Kinder-Haus. `outsider`
 // oben taugt dafür nicht: ohne Eintrag zählt er als FSK 0, und 0 steht in der
 // Menge {0,6,12} — er käme also selbst durch die strenge Tür.
@@ -182,8 +187,8 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const spaceId = 'space-smoke-202g';
-    const openSpaceId = 'space-smoke-202g-open'; // ohne publizierte Allowlist
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202g');
+    const openSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202g-open'); // ohne publizierte Allowlist
 
     // 374: Der Gründer signiert HTTP-Anfragen (subscription + ACL-Publish). Der
     // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer

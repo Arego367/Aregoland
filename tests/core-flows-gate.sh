@@ -1113,6 +1113,42 @@ SMOKE_TESTS=(
   #        `localStorage` -> 1; `clearSpaceAnchorFailure` aus `space-purge.ts`
   #        raus -> 1; `melden()` schweigt -> 2. Kein toter Mutant.
   tests/haus-anker-gescheitert.smoke.mjs
+  # HAUS-KENNUNG BINDET AN IHREN GRUENDER (6.113, Deckblatt 1525 Schritt C) — fuer
+  #        ein Haus, von dem der Server noch nie gehoert hatte, wurde der ERSTE
+  #        Anrufer zum Gruender, auch fuer eine Kennung, zu der es noch gar kein
+  #        Haus gab. Die Kennung war `space-<Zeitstempel in Basis 36>`, also im
+  #        Voraus ausrechenbar: 20 Kennungen in 64 ms besetzt, keine abgelehnt
+  #        (Tester 1267); der echte Gruender stand danach mit 403 vor seinem
+  #        eigenen Haus. Aus derselben Eigenschaft kam ein zweiter Zugriff: 2435
+  #        geratene Kennungen je Sekunde, 0 abgewiesen — ein sauberer
+  #        Existenz-Melder fuer PRIVATE Haeuser (1535). Seither traegt die Kennung
+  #        ihren Gruender (`space-<32 Hex Zufall>-<24 Hex Marker>`); kennt der
+  #        Server ein Haus nicht, muss sie zum NACHGEWIESENEN Anrufer passen
+  #        (S12: unmoeglich statt verboten, S17: Behauptungen zaehlen nicht).
+  #        WARUM DIESER LAUF IN `tests/` STEHT und nicht bei den Server-Smokes:
+  #        die kanonische Zeichenkette wird auf BEIDEN Seiten getrennt
+  #        zusammengesetzt (`src/app/lib/space-id.ts` und `server.js`). Ein
+  #        Zeichen Unterschied, und kein einziges neu gegruendetes Haus kaeme mehr
+  #        durch den Anker, waehrend beide Dateien fuer sich gelesen richtig
+  #        aussehen — genau das war fast passiert, weil die zwei gleichnamigen
+  #        `deviceIdHex`-Helfer verschiedene Schreibweisen liefern (Client klein,
+  #        Server GROSS). Ein Lauf mit eigenem Test-Helfer merkte davon nichts;
+  #        dieser nimmt die ECHTE App-Funktion gegen einen ECHTEN Server (Muster
+  #        von `space-socket-auth.smoke.mjs`, darum kuratiert und nicht im
+  #        Phase-1b-Glob).
+  #        Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x
+  #        gruen (19 Pruefpunkte), 0x falsch-rot, langsamster Lauf 4,8 s.
+  #        Gegenprobe — 8 Mutanten, jeder einzeln zurueckgedreht, jeder 3 von 3
+  #        Laeufen rot mit gleicher Zahl, danach byte-gleich wiederhergestellt:
+  #        Anker-Riegel raus -> 8 rot; Verzeichnis-Riegel raus -> 1; `spaceIdBindsTo`
+  #        sagt immer ja -> 7; Server hasht GROSS statt klein -> 7; Marker auf 20
+  #        statt 24 Hex -> 7; Server-Form nimmt auch die Bestands-Form -> 1;
+  #        Client hasht ohne Namensraum -> 7; Client nimmt 4 statt 16 Byte Zufall
+  #        -> 9. Kein toter Mutant — der sechste war beim ersten Anlauf einer und
+  #        hat eine echte Luecke gezeigt: es fehlte die Pruefung, dass der Server
+  #        die volle BREITE verlangt (eine Kennung mit kurzem Zufall und richtigem
+  #        Marker zeigt auf ihren Gruender und ist trotzdem aufzaehlbar).
+  tests/haus-kennung-bindung.smoke.mjs
   # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
   #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
   #        Daran haengen dreizehn Toepfe (Meta, Mitglieder, Chat-Eintrag,

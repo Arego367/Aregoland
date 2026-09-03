@@ -27,6 +27,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -122,7 +123,7 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const spaceId = 'space-smoke-338a';
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-338a');
     const JSON_H = { 'Content-Type': 'application/json' };
 
     // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login

@@ -26,7 +26,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -207,7 +207,7 @@ async function nodeAuth(identity, node) {
 async function run() {
   await waitForReady();
 
-  const SPACE = 'sp-helper-50';
+  const SPACE = gebundeneHausKennung(founderIdentity.deviceId, 'sp-helper-50');
   const CHAN = `space-chat:${SPACE}:ch-general`;
   const helperIdentity = await generateIdentity();
   const helperId = helperIdentity.deviceId;

@@ -32,6 +32,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -39,7 +40,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('public-space-downloads-smoke.db');
 const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const SPACE_ID = 'space-smoke-6-94';
+// 1525 Schritt C: Die Kennung bindet an ihren Gruender — den gibt es erst in
+// `run()`. Darum `let` und die Zuweisung dort; alle Nutzungen liegen ohnehin
+// in Funktionen, die erst danach laufen.
+let SPACE_ID;
 const SLUG = 'smoke-haus-694';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -182,6 +186,7 @@ async function run() {
   const ADMIN = 'smoke-admin-token-694';
   const founder = await generateIdentity();
   const stranger = await generateIdentity();
+  SPACE_ID = gebundeneHausKennung(founder.deviceId, 'smoke-6-94');
   await startServer(ADMIN, { [founder.deviceId]: 18, [stranger.deviceId]: 18 });
   const { openDb } = await import('./db.js');
   const sideDb = openDb(TEST_DB);

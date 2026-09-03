@@ -22,6 +22,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -167,8 +168,8 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const openSpaceId = 'space-smoke-202k-open'; // ohne Mod-Allowlist (fail-open)
-    const roleSpaceId = 'space-smoke-202k-role'; // mit Mod-Allowlist = [m2]
+    const openSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202k-open'); // ohne Mod-Allowlist (fail-open)
+    const roleSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202k-role'); // mit Mod-Allowlist = [m2]
 
     // 374: Der Gründer signiert HTTP-Anfragen (subscription + ACL-Publish). Der
     // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer

@@ -45,6 +45,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -139,7 +140,7 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const spaceId = 'space-smoke-1262c';
+    const spaceId = gebundeneHausKennung(founder.deviceId, 'smoke-1262c');
     sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
 
     await check('setup: oeffentliches Haus registrieren', async () => {

@@ -23,6 +23,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -235,7 +236,7 @@ async function run() {
 
     // ── Aktiver Gründer behält seinen Anker ───────────────────────────────────
 
-    const publicSpace = 'space-anchor-public';
+    const publicSpace = gebundeneHausKennung(founder.deviceId, 'anchor-public');
     await check('Vorbereitung: Verzeichnis-Eintrag angelegt', async () => {
       const res = await registerSpace(publicSpace, founder);
       assertEq(res.status, 200, 'status');
@@ -293,7 +294,7 @@ async function run() {
 
     // ── Anspruch, wenn der Server kein Lebenszeichen mehr kennt ───────────────
 
-    const privateSpace = 'space-anchor-privat';
+    const privateSpace = gebundeneHausKennung(founder.deviceId, 'anchor-privat');
     let privateSpaceAlId = null;
     await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
       // 1130a: angelegt vom angemeldeten Gründer (FSK 18) — gegründet wird ab 18.

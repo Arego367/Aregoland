@@ -127,6 +127,7 @@ import { online } from './test-child-identity.mjs';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('haus-ohne-anmeldung-smoke.db');
@@ -184,8 +185,18 @@ const fremd   = await generateIdentity();   // echtes Konto, aber nicht in diese
 // Kennung vorkommt.
 const nurKanal = await generateIdentity();
 
-const SPACE     = 'space-1273-haus';
+// 1525 Schritt C: Dieses Haus wird über den Anker-Endpunkt angelegt, ist dem
+// Server also zunächst UNBEKANNT — seine Kennung muss darum an den Gründer
+// gebunden sein. Eine von Hand getippte (`space-1273-haus`) weist der Server
+// jetzt ab.
+const SPACE     = gebundeneHausKennung(founder.deviceId, '1273-haus');
+// Bleibt bewusst in der BESTANDS-Form: dieses Haus gibt es nicht und soll es
+// nicht geben — hier wird gemessen, dass eine unbekannte Kennung nichts verrät.
 const SPACE_WEG = 'space-1273-gibt-es-nicht';
+// Ebenfalls Bestands-Form, und das ist hier der Punkt: diese Zeile wird direkt
+// in die Datenbank gesät, der Server KENNT das Haus also. Damit hält der Lauf
+// nebenbei die Zusage aus Schritt C fest — ein Haus, das der Server schon
+// kennt, läuft in der alten Kennungs-Form unverändert weiter.
 const UEBERGABE = 'space-1273-uebergabe';
 const CALL_ACL_CHANNEL = '__call__';
 const KANAL = 'ch-1273-privat';
@@ -930,7 +941,9 @@ async function run() {
       // Der Knoten gehört einem zweiten Haus, dessen Gründer `fremd` ist — auf
       // dem legitimen Weg gebaut, nicht in die Datenbank gelegt. Er darf die
       // Räume des ERSTEN Hauses nicht betreten.
-      const SPACE2 = 'space-1273-zweites-haus';
+      // 1525 Schritt C: über den Anker angelegt, also für den Server neu — die
+      // Kennung muss an `fremd` gebunden sein.
+      const SPACE2 = gebundeneHausKennung(fremd.deviceId, '1273-zweites-haus');
       const tsA = Date.now();
       const anker = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE2)}/subscription`, {
         method: 'POST', headers: JSON_H,
@@ -1076,7 +1089,10 @@ async function run() {
       // obwohl der Zweig ausgebaut war.) Hergestellt wird das auf dem echten
       // Weg: `fremd` setzt einen Knoten in SEIN Haus und gibt das Haus danach
       // ab — der neue Gründer erbt einen Knoten, den er nicht gesetzt hat.
-      const SPACE3 = 'space-1273-uebergebenes-haus';
+      // 1525 Schritt C: neu für den Server, also gebundene Kennung. Sie bindet an
+      // `fremd` — den Gründer, der das Haus anlegt und danach abgibt. Die Bindung
+      // gilt der ENTSTEHUNG; wer das Haus später führt, entscheidet der Anker.
+      const SPACE3 = gebundeneHausKennung(fremd.deviceId, '1273-uebergebenes-haus');
       const tsA = Date.now();
       const anker = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE3)}/subscription`, {
         method: 'POST', headers: JSON_H,

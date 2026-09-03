@@ -308,6 +308,8 @@ import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } fr
 // 1153: Beim Wegräumen eines Hauses geht seine Zwangstausch-Meldung mit (2.1.19).
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
+// 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
+import { createSpaceId } from "@/app/lib/space-id";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
@@ -4047,10 +4049,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return rest;
   }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
 
-  const handleCreateSpace = () => {
+  const handleCreateSpace = async () => {
     if (!name.trim() || !selectedTemplate || !identity) return;
     const tmpl = getTemplate(selectedTemplate);
-    const spaceId = `space-${Date.now().toString(36)}`;
+    // Die Kennung trägt ihren Gründer in sich (`space-id.ts`). Vorher stand hier
+    // `space-${Date.now().toString(36)}` — ein blanker Zeitstempel, im Voraus
+    // ausrechenbar, und damit war jede noch unbenutzte Kennung im Voraus
+    // besetzbar (1267: 20 in 64 ms, keine abgelehnt).
+    //
+    // Der Aufruf ist der Grund, warum diese Funktion `async` ist: der Marker
+    // kommt aus `crypto.subtle`, und das gibt es nur mit Versprechen. Was danach
+    // folgt, ist unverändert — es läuft nur einen Tick später.
+    const spaceId = await createSpaceId(identity.deviceId);
     const globalChannel = createGlobalChannel(spaceId);
     // 1168 Sub c: 7-Tage-Trial bei Erstellung. Server kriegt den Init-Aufruf
     // unten — bei Offline fällt der Client auf den lokal initialen Trial-Stand

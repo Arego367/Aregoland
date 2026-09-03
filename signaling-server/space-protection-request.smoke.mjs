@@ -40,6 +40,7 @@ import { webcrypto } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-protection-request-smoke.db');
@@ -60,7 +61,7 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 //                der Antwort nichts über den Gründer lernen.
 const gruender = await makeIdentity();
 const fremd = await makeIdentity();
-const SPACE = 'space-smoke-1103';
+const SPACE = gebundeneHausKennung(gruender.id, 'smoke-1103');
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   // FORGEJO_SUPPORT_BOT_TOKEN hart auf leer: der Test darf NIE ein echtes Issue

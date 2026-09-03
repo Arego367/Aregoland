@@ -57,6 +57,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const { subtle } = webcrypto;
 
@@ -111,7 +112,7 @@ const db = openDb(TEST_DB);
 const iso = (ms) => new Date(ms).toISOString();
 const TAG = 24 * 60 * 60 * 1000;
 const CALL_ACL_CHANNEL = '__call__';
-const HAUS = 'space-1521-uebergabe';
+const HAUS = gebundeneHausKennung(gruender.id, '1521-uebergabe');
 
 const sign = async (priv, text) => Buffer.from(await subtle.sign(
   { name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text),

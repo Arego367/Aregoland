@@ -62,6 +62,7 @@ import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { gebundeneHausKennung } from './test-space-anchor.mjs';
 
 const { subtle } = webcrypto;
 
@@ -112,8 +113,8 @@ const { openDb } = await import('./db.js');
 }
 
 const db = openDb(TEST_DB);
-const HAUS_A = 'space-1521d-haus-a';
-const HAUS_B = 'space-1521d-haus-b';
+const HAUS_A = gebundeneHausKennung(gruenderA.id, '1521d-haus-a');
+const HAUS_B = gebundeneHausKennung(gruenderB.id, '1521d-haus-b');
 const KANAL  = 'ch-1521d';
 const CALL_ACL_CHANNEL = '__call__';
 const offen = [];
