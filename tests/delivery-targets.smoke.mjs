@@ -84,6 +84,29 @@
 //     Zeichenkette — keine von beiden hat einen Namen, den ein Import binden
 //     koennte.
 //
+//  B4) UND DIE IMPORTE LIEST JETZT DER UEBERSETZER (1561al). B3 hat die Frage
+//     von „wie ist der Aufruf geschrieben" auf „wie ist der Import geschrieben"
+//     verschoben — und das war IMMER NOCH eine Aufzaehlung von Syntax. Der
+//     Beleg dafuer ist nicht, dass eine weitere Form gefunden wurde, sondern
+//     WIE: durch Lesen der Muster, in Minuten, zweimal hintereinander. Der
+//     Riegel zerlegt TypeScript darum nicht mehr selbst, sondern fragt
+//     `ts.createSourceFile` — den Parser, den dieser Baum ohnehin benutzt.
+//     `typescript` ist eine bestehende devDependency, es kommt keine neue
+//     Abhaengigkeit dazu (**P2**).
+//
+//     BEIM UMBAU SELBST GEFUNDEN, und das ist die Waesche, die eine Kette
+//     wertlos macht: eine Weiterreichung OHNE `from` (`import { X } from tuer;
+//     export { X as Y };`) trug die Tuer nicht weiter. Gemessen: die
+//     Zwischendatei fiel, ihr AUFRUFER nicht. Dasselbe galt fuer
+//     `export default X` und `export const Y = X`. Alle drei gefasst.
+//
+//  WAS DER GRAPH NICHT FASST (**A17**, gemessen statt behauptet): er folgt
+//  NAMEN, nicht Werten. `export const box = { f: getContactDevices }` und ein
+//  `box.f(id)` beim Aufrufer bleiben unsichtbar — die DEFINIERENDE Datei faellt
+//  weiter (sie importiert die Tuer), unsichtbar wird nur, wer von ihr weiter
+//  bezieht. Ein Wert durch Objekte und Abschluesse zu verfolgen waere eine
+//  Datenfluss-Analyse und nicht mehr dieselbe Sorte Riegel.
+//
 //  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
 //     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
 //     hielt nicht. Nicht jede Nutzlast ist eine Nachricht: hier geht ein Datum
@@ -128,6 +151,21 @@
 //     Stern-Reexport (`export * from`)                 4 von  4 rot ( 3 Pruefungen)
 //     dynamischer Import mit fester Zeichenkette       4 von  4 rot ( 2 Pruefungen)
 //     eine Tuer in einer Datei mit NUL-Byte            4 von  4 rot ( 1 Pruefung)
+//   TUEREN, Schreibweise des IMPORTS (1561al, Parser statt Muster):
+//     gemischt `import Helper, { … }` an der Tuer      4 von  4 rot ( 1 Pruefung)
+//     dieselbe Form MIT Alias                          4 von  4 rot ( 1 Pruefung)
+//     `export { X as Y }` ohne `from`, dann der
+//       AUFRUFER bei ausdruecklich erlaubter
+//       Zwischendatei                                  4 von  4 rot ( 1 Pruefung)
+//     `export default X`, dann der Aufrufer            4 von  4 rot ( 1 Pruefung)
+//     `export const Y = X`, dann der Aufrufer          4 von  4 rot ( 1 Pruefung)
+//
+// DIE GEMISCHTE FORM COMPILIERT AN DER TUER SELBST HEUTE NICHT — gemessen mit
+// `tsc --noEmit`: TS1192, „has no default export". Sie ist trotzdem gefasst,
+// denn der UMWEG compiliert sehr wohl: eine Zwischendatei mit Default-Export
+// gab in derselben Messung keine einzige Uebersetzer-Meldung. Ein Schutz, der
+// nur haelt, weil ein Modul heute zufaellig keinen Default-Export hat, haengt
+// vom Zufall ab.
 //
 // DER LETZTE IST KEINE SPITZFINDIGKEIT. `space-role-matrix-signature.ts` und
 // `ui/motion.tsx` enthalten ein NUL-Byte (als Schluessel-Trenner, voellig
@@ -696,22 +734,96 @@ function aufloesen(vonRel, spec) {
   return null;
 }
 
-const NAMEN = /(?:^|\n)\s*(import|export)\s+\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
-const NSIMP = /(?:^|\n)\s*import\s+\*\s+as\s+(\w+)\s+from\s*["']([^"']+)["']/g;
-const STERN = /(?:^|\n)\s*export\s+\*\s*from\s*["']([^"']+)["']/g;
-// Auch der dynamische Import mit fester Zeichenkette — heute nutzt ihn in
-// `src/` niemand fuer diese Module (nachgesehen), aber er waere der billigste
-// Weg am Scan vorbei. Was er NICHT fasst, steht als Restflaeche im Kopf: ein
-// dynamischer Import mit BERECHNETEM Pfad laesst sich statisch nicht aufloesen.
-const DYN = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
-const NURTYP = /(?:^|\n)\s*(?:import|export)\s+type\s*\{/;
+// DIE IMPORTE LIEST DER UEBERSETZER, NICHT MEHR EIN MUSTER (1561al).
+// Erst waren es Aufruf-Muster, dann handgeschriebene Import-Muster. Beide Male
+// war die Aufzaehlung so vollstaendig wie der Tag, an dem sie entstand, und
+// beide Male hat der naechste Leser in Minuten die naechste Schreibweise
+// gefunden — zuletzt `import Helper, { getContactDevices } from …`, die
+// gemischte Form (CEO, 1561al; von mir nachgestellt: der Riegel blieb GRUEN,
+// an der Tuer selbst UND beim Aufrufer einer Zwischendatei).
+//
+// Ein drittes Muster waere derselbe Fehler ein drittes Mal. TypeScript zerlegt
+// dieser Riegel darum nicht mehr selbst: `ts.createSourceFile` ist der PARSER,
+// den dieser Baum ohnehin benutzt — `typescript` steht seit jeher als
+// Abhaengigkeit da (devDependency, hier 6.0.3), es kommt also keine neue dazu
+// (**P2**). Was der Parser als Import sieht, ist per Definition ein Import;
+// eine Schreibweise, die er nicht kennt, gibt es nicht.
+const ts = (await import("typescript")).default ?? (await import("typescript"));
 
-/** `A`, `A as B`, `type A` → {von, als} oder null (reiner Typ). */
-function stueck(roh) {
-  const t = roh.trim();
-  if (!t || /^type\s/.test(t)) return null;   // Typen tragen keine Daten
-  const m = t.match(/^(\w+)(?:\s+as\s+(\w+))?$/);
-  return m ? { von: m[1], als: m[2] ?? m[1] } : null;
+/** Alle Modul-Bezuege einer Datei, so wie der Uebersetzer sie sieht. */
+function bezuege(rel, text) {
+  const eintrag = { namen: [], ns: [], stern: [], dyn: [], vorgabe: [], lokalAus: [] };
+  const sf = ts.createSourceFile(
+    rel, text, ts.ScriptTarget.Latest, false,
+    rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const spec = (n) => (n && ts.isStringLiteral(n) ? aufloesen(rel, n.text) : null);
+
+  for (const st of sf.statements) {
+    if (ts.isImportDeclaration(st)) {
+      const ziel = spec(st.moduleSpecifier);
+      const ic = st.importClause;
+      if (!ziel || !ic || ic.isTypeOnly) continue;   // Typen tragen keine Daten
+      if (ic.name) eintrag.vorgabe.push({ lokal: ic.name.text, ziel });
+      const nb = ic.namedBindings;
+      if (nb && ts.isNamespaceImport(nb)) eintrag.ns.push({ lokal: nb.name.text, ziel });
+      else if (nb && ts.isNamedImports(nb)) {
+        const teile = nb.elements.filter((e) => !e.isTypeOnly)
+          .map((e) => ({ von: (e.propertyName ?? e.name).text, als: e.name.text }));
+        if (teile.length) eintrag.namen.push({ art: "import", ziel, teile });
+      }
+      continue;
+    }
+    // WEITERREICHUNG OHNE `from` — beim Bauen selbst gefunden (1561al):
+    // `import { getContactDevices } from …; export { getContactDevices as
+    // lookup };` gibt die Tuer genauso weiter wie ein Reexport mit
+    // Spezifizierer. Gemessen: die Zwischendatei fiel, ihr AUFRUFER nicht —
+    // also genau die Waesche, die eine Kette wertlos macht. Dasselbe gilt fuer
+    // `export default lookup` und `export const y = lookup`.
+    if (ts.isExportDeclaration(st) && !st.moduleSpecifier && !st.isTypeOnly
+        && st.exportClause && ts.isNamedExports(st.exportClause)) {
+      for (const e of st.exportClause.elements) {
+        if (!e.isTypeOnly) eintrag.lokalAus.push({ von: (e.propertyName ?? e.name).text, als: e.name.text });
+      }
+      continue;
+    }
+    if (ts.isExportAssignment(st) && !st.isExportEquals && ts.isIdentifier(st.expression)) {
+      eintrag.lokalAus.push({ von: st.expression.text, als: "default" });
+      continue;
+    }
+    if (ts.isVariableStatement(st) && st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
+      for (const d of st.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.initializer && ts.isIdentifier(d.initializer)) {
+          eintrag.lokalAus.push({ von: d.initializer.text, als: d.name.text });
+        }
+      }
+      continue;
+    }
+    if (ts.isExportDeclaration(st) && st.moduleSpecifier && !st.isTypeOnly) {
+      const ziel = spec(st.moduleSpecifier);
+      if (!ziel) continue;
+      const nb = st.exportClause;
+      if (!nb) eintrag.stern.push(ziel);             // export * from "…"
+      else if (ts.isNamedExports(nb)) {
+        const teile = nb.elements.filter((e) => !e.isTypeOnly)
+          .map((e) => ({ von: (e.propertyName ?? e.name).text, als: e.name.text }));
+        if (teile.length) eintrag.namen.push({ art: "export", ziel, teile });
+      }
+    }
+  }
+
+  // Dynamische Importe stehen irgendwo im Rumpf, nicht nur ganz oben — darum
+  // der ganze Baum. Was ein BERECHNETER Pfad laedt, weiss niemand statisch;
+  // das steht als Restflaeche im Kopf.
+  const geh = (n) => {
+    if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const ziel = spec(n.arguments[0]);
+      if (ziel) eintrag.dyn.push(ziel);
+    }
+    ts.forEachChild(n, geh);
+  };
+  ts.forEachChild(sf, geh);
+  return eintrag;
 }
 
 // Anweisungen je Datei einsammeln (einmal lesen, mehrfach fragen).
@@ -721,26 +833,7 @@ for (const pfad of quellen) {
   const rel = relative(REPO, pfad);
   const text = readFileSync(pfad, "utf8");
   texte.set(rel, text);
-  const eintrag = { namen: [], ns: [], stern: [], dyn: [] };
-  for (const m of text.matchAll(NAMEN)) {
-    if (NURTYP.test(m[0])) continue;
-    const ziel = aufloesen(rel, m[3]);
-    if (!ziel) continue;
-    const teile = m[2].split(",").map(stueck).filter(Boolean);
-    eintrag.namen.push({ art: m[1], ziel, teile });
-  }
-  for (const m of text.matchAll(NSIMP)) {
-    const ziel = aufloesen(rel, m[2]);
-    if (ziel) eintrag.ns.push({ lokal: m[1], ziel });
-  }
-  for (const m of text.matchAll(STERN)) {
-    const ziel = aufloesen(rel, m[1]);
-    if (ziel) eintrag.stern.push(ziel);
-  }
-  for (const m of text.matchAll(DYN)) {
-    const ziel = aufloesen(rel, m[1]);
-    if (ziel) eintrag.dyn.push(ziel);
-  }
+  const eintrag = bezuege(rel, text);
   anweisungen.set(rel, eintrag);
 }
 
@@ -763,6 +856,18 @@ for (let runde = 0; runde < 12; runde++) {
         const [d, name] = k.split("|");
         if (d === ziel && !traegt.has(`${rel}|${name}`)) { traegt.set(`${rel}|${name}`, tuer); neu = true; }
       }
+    }
+    // Was diese Datei selbst an Tueren in der Hand haelt — daraus kann sie
+    // ohne `from` weiterreichen.
+    const lokal = new Map();
+    for (const g of a.namen) {
+      if (g.art !== "import") continue;
+      for (const teil of g.teile) { const t = traegt.get(`${g.ziel}|${teil.von}`); if (t) lokal.set(teil.als, t); }
+    }
+    for (const g of a.vorgabe) { const t = traegt.get(`${g.ziel}|default`); if (t) lokal.set(g.lokal, t); }
+    for (const re of a.lokalAus) {
+      const t = lokal.get(re.von);
+      if (t && !traegt.has(`${rel}|${re.als}`)) { traegt.set(`${rel}|${re.als}`, t); neu = true; }
     }
   }
   if (!neu) break;
@@ -811,6 +916,12 @@ for (const pfad of quellen) {
         merke(rel, tuer, Math.max(n, 1));
       }
     }
+  }
+  for (const g of a.vorgabe) {
+    const tuer = traegt.get(`${g.ziel}|default`);
+    if (!tuer || rel === TUEREN.find((t) => t.name === tuer).modul) continue;
+    const n = (rumpf.match(new RegExp(`\\b${g.lokal}\\b`, "g")) ?? []).length;
+    merke(rel, tuer, Math.max(n, 1));
   }
   for (const g of a.ns) {
     for (const [k, tuer] of traegt) {

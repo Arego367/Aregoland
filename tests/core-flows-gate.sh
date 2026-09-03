@@ -4611,6 +4611,15 @@ SMOKE_TESTS=(
   #        auch eine Tuer in einer Datei mit NUL-Byte: die faellt aus jeder
   #        baumweiten `rg`-Trefferliste STILL heraus, dieser Lauf sieht sie
   #        (er liest die Dateien selbst statt zu greppen).
+  #        Mit 1561al noch eine Ebene: die Import-Erhebung war immer noch ein
+  #        handgeschriebenes Muster und damit blind fuer `import Helper, { … }`.
+  #        Der Riegel zerlegt TypeScript seither nicht mehr selbst, sondern
+  #        fragt `ts.createSourceFile` — den Parser, den dieser Baum ohnehin
+  #        benutzt (`typescript` ist bestehende devDependency, keine neue
+  #        Abhaengigkeit). Beim Umbau selbst gefunden und mitgefasst: eine
+  #        Weiterreichung OHNE `from` wusch die Tuer, sodass der AUFRUFER
+  #        unsichtbar blieb. Was der Graph NICHT fasst, steht als benannte
+  #        Restflaeche im Kopf: er folgt Namen, nicht Werten.
   tests/delivery-targets.smoke.mjs
   # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
   #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine
