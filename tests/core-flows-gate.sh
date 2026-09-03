@@ -4602,6 +4602,15 @@ SMOKE_TESTS=(
   #        `class` und der weitergereichte Export standen auf keiner Liste, die
   #        sich haette schreiben lassen — genau darum ist der Namensraum die
   #        Erhebung und kein weiteres Muster.
+  #        Mit 1561aj dieselbe Drehung eine Tuer weiter: die Namens-Tueren
+  #        wurden als AUFRUF-Text gesucht und waren damit blind fuer einen
+  #        aliasierten Import, eine Zwischendatei und deren Aufrufer (gemessen).
+  #        Gesucht wird jetzt der WEG — die Import-Anweisung, ohne die ein Modul
+  #        in ESM gar nicht hereinkommt; wie die Bindung heisst, ist egal.
+  #        Neun Formen gemessen, je 4/4 rot, davon zwei als Gegenprobe. Dabei
+  #        auch eine Tuer in einer Datei mit NUL-Byte: die faellt aus jeder
+  #        baumweiten `rg`-Trefferliste STILL heraus, dieser Lauf sieht sie
+  #        (er liest die Dateien selbst statt zu greppen).
   tests/delivery-targets.smoke.mjs
   # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
   #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine

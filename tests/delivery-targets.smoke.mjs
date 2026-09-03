@@ -70,6 +70,20 @@
 //     weitergereichte Export standen auf keiner Liste, die ich haette schreiben
 //     koennen — sie fallen trotzdem.
 //
+//  B3) UND DIE TUEREN GENAUSO (1561aj). Dieselbe Frage eine Tuer weiter: die
+//     Namens-Tueren wurden als Aufruf-Text gesucht (`/getContactDevices\s*\(/`)
+//     und hingen damit an der Schreibweise der AUFRUF-Stelle. Gemessen (CEO,
+//     von mir nachgestellt): `import { … as lookup }`, eine Zwischendatei
+//     `export { … as lookup } from …` und deren Aufrufer waren alle drei
+//     UNSICHTBAR. Gesucht wird darum nicht mehr der Aufruf, sondern der WEG —
+//     die Import-Anweisung, die ein Modul in ESM ueberhaupt erst hereinholt.
+//     Wie die Bindung danach heisst, ist gleichgueltig.
+//
+//     Zwei Tueren bleiben Text-Muster, und das ist kein Rest: `provenOnly:
+//     false` ist ein Argument-WERT, der rohe Speicher-Schluessel eine
+//     Zeichenkette — keine von beiden hat einen Namen, den ein Import binden
+//     koennte.
+//
 //  D) DIE PRIVATEN GERAETE-NAMEN. Abschnitt 9 haelt `peerProfilesFor` fest —
 //     dieselbe Bauform, aber die Zusage stand dort schon ueber der Funktion und
 //     hielt nicht. Nicht jede Nutzlast ist eine Nachricht: hier geht ein Datum
@@ -102,6 +116,32 @@
 //     `export class`                                   4 von  4 rot ( 1 Pruefung)
 //     `export let`                                     4 von  4 rot ( 1 Pruefung)
 //     `export { x as y } from …` (weitergereicht)      4 von  4 rot ( 1 Pruefung)
+//   TUEREN, Schreibweise der Aufruf-Stelle (1561aj) — die ersten zwei sind
+//   Gegenproben: sie waren schon rot und belegen, dass die Messung misst:
+//     direkter Import + Aufruf                         4 von  4 rot ( 1 Pruefung)
+//     Namensraum-Import (`ns.getContactDevices()`)     4 von  4 rot ( 1 Pruefung)
+//     ALIASIERTER Import (`… as lookup`)               4 von  4 rot ( 1 Pruefung)
+//     Zwischendatei (`export { … as lookup } from`)    4 von  4 rot ( 1 Pruefung)
+//     deren AUFRUFER, Zwischendatei ausdruecklich
+//       erlaubt — er faellt fuer sich                  4 von  4 rot ( 1 Pruefung)
+//     zweistufige Kette, jedes Glied einzeln benannt   4 von  4 rot ( 3 Pruefungen)
+//     Stern-Reexport (`export * from`)                 4 von  4 rot ( 3 Pruefungen)
+//     dynamischer Import mit fester Zeichenkette       4 von  4 rot ( 2 Pruefungen)
+//     eine Tuer in einer Datei mit NUL-Byte            4 von  4 rot ( 1 Pruefung)
+//
+// DER LETZTE IST KEINE SPITZFINDIGKEIT. `space-role-matrix-signature.ts` und
+// `ui/motion.tsx` enthalten ein NUL-Byte (als Schluessel-Trenner, voellig
+// regulaer) und fallen damit aus jeder baumweiten `rg`-Trefferliste heraus —
+// STILL, ohne Fehler. Gemessen: `grep -rl` findet dort 0 Treffer auf ein ganz
+// normales Wort, waehrend dieser Lauf die eingebaute Tuer 4 von 4 mal rot
+// meldet. Der Scan liest die Dateien selbst (`readFileSync` ueber den
+// Verzeichnis-Gang) statt zu greppen — sonst haette er einen blinden Fleck
+// ausgerechnet in der Haus-Domaene.
+//
+// WAS DIE TUER-ERHEBUNG NICHT FASST (**A17**, Restflaeche): ein dynamischer
+// Import mit BERECHNETEM Pfad (`import(irgendeinPfad)`) laesst sich statisch
+// nicht aufloesen. Feste Zeichenketten sind gefasst (siehe oben); in `src/`
+// gibt es heute ueberhaupt keinen dynamischen Import dieser Module.
 //   ein ROHER Zugang verliert seine Tuer                4 von  4 rot ( 2 Pruefungen)
 //
 // DER LETZTE IST DER GRUND FUER ABSCHNITT 8 UND FUER DIE DRITTE TUER. Er blieb
@@ -132,7 +172,7 @@
 // Laeuft als:  npx tsx tests/delivery-targets.smoke.mjs
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, dirname } from "node:path";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -528,7 +568,7 @@ const HEIMAT = "src/app/lib/contact-device-rosters.ts";
 /** Die Wege zu einer Auffaecherung, die eine Gegenseite BEHAUPTEN kann. */
 const TUEREN = [
   { name: "voller Personen-Index", muster: /provenOnly:\s*false/g, heimat: "src/app/lib/person-identity.ts" },
-  { name: "rohe Kontakt-Geraeteliste", muster: /getContactDevices\s*\(/g, heimat: HEIMAT },
+  { name: "rohe Kontakt-Geraeteliste", modul: HEIMAT, export: "getContactDevices" },
   // Die DRITTE Tuer, und die unauffaelligste: `resolveAllKnownRooms` reicht den
   // weiten Satz FERTIG heraus — wer sie importiert, braucht keine der beiden
   // Tueren oben mehr anzufassen. GEMESSEN (1561p): lenkt man `message-fanout`
@@ -537,14 +577,14 @@ const TUEREN = [
   // dieser Lauf blieb dabei VOLLSTAENDIG GRUEN. Ein Riegel, der nur die
   // Bau-Teile zaehlt und das fertige Teil nicht, haelt genau bis zum ersten
   // `import` (**A20**).
-  { name: "weiter Satz (resolveAllKnownRooms)", muster: /resolveAllKnownRooms\s*\(/g, heimat: "src/app/lib/call-targets.ts" },
+  { name: "weiter Satz (resolveAllKnownRooms)", modul: "src/app/lib/call-targets.ts", export: "resolveAllKnownRooms" },
   // Die VIERTE, und sie ist die BREITERE (Befund des Testers, 1561aa):
   // `getAllContactRosters` liefert dieselben rohen `devices` wie
   // `getContactDevices`, nur fuer alle Kontakte auf einmal — und ist damit der
   // natuerliche Griff, wenn jemand ueber Kontakte laeuft statt einen einzelnen
   // nachzuschlagen. Gemessen: eine neue Sende-Stelle darueber holt den
   // Unbeteiligten ins Ziel (2 statt 1), und dieser Riegel blieb dabei GRUEN.
-  { name: "alle rohen Kontakt-Listen", muster: /getAllContactRosters\s*\(/g, heimat: HEIMAT },
+  { name: "alle rohen Kontakt-Listen", modul: HEIMAT, export: "getAllContactRosters" },
   // Die FUENFTE ist keine Funktion, sondern der Speicher selbst. Sie steht hier
   // nicht als Theorie („man kann jede Abstraktion umgehen"), sondern weil es
   // HAUSBRAUCH ist: `person-identity.ts` liest `aregoland_contacts` genau so,
@@ -619,14 +659,171 @@ const quellen = alleQuellen(SRC);
 // sonst dasselbe Gruen wie ein sauberer.
 ok(quellen.length > 100, `Gegenprobe: der Scan sieht den Baum (${quellen.length} Quelldateien)`);
 
-const gefunden = new Map();   // "datei|tuer" → Anzahl
+// ── Wie eine Tuer gefunden wird — und warum NICHT am Aufruf-Text ──────────
+// Die Namens-Tueren wurden bis 1561aj als `/getContactDevices\s*\(/` gesucht.
+// Damit hing die Erhebung an der SCHREIBWEISE der Aufruf-Stelle — genau das,
+// was beim Export-Inventar (6b) schon einmal abgeschafft werden musste.
+// Gemessen (CEO, 1561aj; von mir nachgestellt): `import { getContactDevices as
+// lookup }` und ein Aufruf `lookup(id)` blieben UNSICHTBAR, ebenso eine
+// Zwischendatei `export { getContactDevices as lookup } from …` und deren
+// Aufrufer. Sichtbar waren nur der direkte Import und der Namensraum-Import.
+//
+// Und es ist Hausbrauch: 16 aliasierte Importe aus `app/lib` in `src/`, unter
+// anderem `App.tsx:225` — dort wird heute schon eine FAN-OUT-Funktion beim
+// Import umbenannt (`sendGroupEventToMembers as fanoutToMembers`).
+//
+// Ein sechstes Muster waere derselbe Fehler ein drittes Mal gewesen. Gesucht
+// wird darum nicht mehr der Aufruf, sondern der WEG: welche Datei bekommt eine
+// rohe Tuer ueberhaupt in die Hand? Das steht in den Import-Anweisungen, und
+// die kann man nicht weglassen — ein Modul kommt in ESM nur so herein. Wie die
+// Bindung danach heisst, ist gleichgueltig.
+//
+// Zwei Tueren bleiben Text-Muster, und das ist kein Rest: `provenOnly: false`
+// ist ein Argument-WERT und der rohe Speicher-Schluessel eine Zeichenkette —
+// beide lassen sich nicht umbenennen, weil sie keinen Namen haben, den ein
+// Import binden koennte.
+const quellenSet = new Set(quellen.map((p) => relative(REPO, p)));
+
+/** `@/app/lib/x` bzw. `./x` → Pfad im Baum, oder null (fremdes Paket). */
+function aufloesen(vonRel, spec) {
+  let basis;
+  if (spec.startsWith("@/")) basis = join("src", spec.slice(2));
+  else if (spec.startsWith(".")) basis = join(dirname(vonRel), spec);
+  else return null;
+  for (const k of ["", ".ts", ".tsx", "/index.ts", "/index.tsx"]) {
+    if (quellenSet.has(basis + k)) return basis + k;
+  }
+  return null;
+}
+
+const NAMEN = /(?:^|\n)\s*(import|export)\s+\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
+const NSIMP = /(?:^|\n)\s*import\s+\*\s+as\s+(\w+)\s+from\s*["']([^"']+)["']/g;
+const STERN = /(?:^|\n)\s*export\s+\*\s*from\s*["']([^"']+)["']/g;
+// Auch der dynamische Import mit fester Zeichenkette — heute nutzt ihn in
+// `src/` niemand fuer diese Module (nachgesehen), aber er waere der billigste
+// Weg am Scan vorbei. Was er NICHT fasst, steht als Restflaeche im Kopf: ein
+// dynamischer Import mit BERECHNETEM Pfad laesst sich statisch nicht aufloesen.
+const DYN = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+const NURTYP = /(?:^|\n)\s*(?:import|export)\s+type\s*\{/;
+
+/** `A`, `A as B`, `type A` → {von, als} oder null (reiner Typ). */
+function stueck(roh) {
+  const t = roh.trim();
+  if (!t || /^type\s/.test(t)) return null;   // Typen tragen keine Daten
+  const m = t.match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+  return m ? { von: m[1], als: m[2] ?? m[1] } : null;
+}
+
+// Anweisungen je Datei einsammeln (einmal lesen, mehrfach fragen).
+const texte = new Map();
+const anweisungen = new Map();
 for (const pfad of quellen) {
   const rel = relative(REPO, pfad);
   const text = readFileSync(pfad, "utf8");
+  texte.set(rel, text);
+  const eintrag = { namen: [], ns: [], stern: [], dyn: [] };
+  for (const m of text.matchAll(NAMEN)) {
+    if (NURTYP.test(m[0])) continue;
+    const ziel = aufloesen(rel, m[3]);
+    if (!ziel) continue;
+    const teile = m[2].split(",").map(stueck).filter(Boolean);
+    eintrag.namen.push({ art: m[1], ziel, teile });
+  }
+  for (const m of text.matchAll(NSIMP)) {
+    const ziel = aufloesen(rel, m[2]);
+    if (ziel) eintrag.ns.push({ lokal: m[1], ziel });
+  }
+  for (const m of text.matchAll(STERN)) {
+    const ziel = aufloesen(rel, m[1]);
+    if (ziel) eintrag.stern.push(ziel);
+  }
+  for (const m of text.matchAll(DYN)) {
+    const ziel = aufloesen(rel, m[1]);
+    if (ziel) eintrag.dyn.push(ziel);
+  }
+  anweisungen.set(rel, eintrag);
+}
+
+// FIXPUNKT: welche (Datei, Exportname) reichen eine rohe Tuer weiter? Start ist
+// die Heimat selbst; jede Weiterreichung erbt — unter beliebigem neuen Namen.
+const traegt = new Map();   // "datei|exportname" → Tuer-Name
+for (const t of TUEREN) if (t.export) traegt.set(`${t.modul}|${t.export}`, t.name);
+for (let runde = 0; runde < 12; runde++) {
+  let neu = false;
+  for (const [rel, a] of anweisungen) {
+    for (const g of a.namen) {
+      if (g.art !== "export") continue;                 // nur Weiterreichungen
+      for (const teil of g.teile) {
+        const tuer = traegt.get(`${g.ziel}|${teil.von}`);
+        if (tuer && !traegt.has(`${rel}|${teil.als}`)) { traegt.set(`${rel}|${teil.als}`, tuer); neu = true; }
+      }
+    }
+    for (const ziel of a.stern) {
+      for (const [k, tuer] of [...traegt]) {
+        const [d, name] = k.split("|");
+        if (d === ziel && !traegt.has(`${rel}|${name}`)) { traegt.set(`${rel}|${name}`, tuer); neu = true; }
+      }
+    }
+  }
+  if (!neu) break;
+}
+
+const gefunden = new Map();   // "datei|tuer" → Anzahl
+const merke = (rel, tuer, n) => {
+  if (n <= 0) return;
+  const k = `${rel}|${tuer}`;
+  gefunden.set(k, (gefunden.get(k) ?? 0) + n);
+};
+
+for (const pfad of quellen) {
+  const rel = relative(REPO, pfad);
+  const text = texte.get(rel);
+  // Der Rumpf ohne die `… from "…"`-Zeilen: dort steht der Import-Name selbst
+  // und wuerde jede Zaehlung um eins verfaelschen.
+  // Und ohne Kommentarzeilen: ein `{@link resolveAllKnownRooms}` in einem
+  // Doku-Block ist keine Benutzung. Zaehlte er mit, wuerde der Riegel bei jedem
+  // neuen Kommentar falsch rot — und ein Riegel, der falsch rot wird, wird
+  // irgendwann weggeklickt statt gelesen.
+  const rumpf = text
+    .replace(/(?:^|\n)\s*(?:import|export)[^;\n]*?from\s*["'][^"']+["'];?/g, "\n")
+    .split("\n")
+    .filter((z) => !/^\s*(?:\/\/|\*|\/\*)/.test(z))
+    .join("\n");
+  const a = anweisungen.get(rel);
+
+  // 1) Text-Tueren (Wert bzw. Zeichenkette — kein Name, also nichts zu aliasen)
   for (const tuer of TUEREN) {
-    if (rel === tuer.heimat) continue;           // die Tuer selbst
-    const n = (text.match(tuer.muster) ?? []).length;
-    if (n > 0) gefunden.set(`${rel}|${tuer.name}`, n);
+    if (!tuer.muster || rel === tuer.heimat) continue;
+    merke(rel, tuer.name, (text.match(tuer.muster) ?? []).length);
+  }
+
+  // 2) Namens-Tueren ueber den Weg, nicht ueber den Aufruf
+  for (const g of a.namen) {
+    for (const teil of g.teile) {
+      const tuer = traegt.get(`${g.ziel}|${teil.von}`);
+      if (!tuer || rel === TUEREN.find((t) => t.name === tuer).modul) continue;
+      if (g.art === "export") {
+        // Eine Weiterreichung ist selbst eine Benutzung: sie gibt die rohe
+        // Sache weiter, und beim Aufrufer steht danach weder Name noch Heimat.
+        merke(rel, tuer, 1);
+      } else {
+        const n = (rumpf.match(new RegExp(`\\b${teil.als}\\b`, "g")) ?? []).length;
+        merke(rel, tuer, Math.max(n, 1));
+      }
+    }
+  }
+  for (const g of a.ns) {
+    for (const [k, tuer] of traegt) {
+      const [d, name] = k.split("|");
+      if (d !== g.ziel) continue;
+      if (rel === TUEREN.find((t) => t.name === tuer).modul) continue;
+      merke(rel, tuer, (rumpf.match(new RegExp(`\\b${g.lokal}\\.${name}\\b`, "g")) ?? []).length);
+    }
+  }
+  for (const ziel of [...a.stern, ...a.dyn]) {
+    for (const [k, tuer] of traegt) {
+      if (k.split("|")[0] === ziel && rel !== TUEREN.find((t) => t.name === tuer).modul) merke(rel, tuer, 1);
+    }
   }
 }
 
