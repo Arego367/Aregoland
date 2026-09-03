@@ -448,3 +448,206 @@ export async function renewSite(
     return { ok: false, grund: "Keine Verbindung — die Verlängerung ist nicht angekommen." };
   }
 }
+
+// ── Eine eigene Adresse mitbringen (Deckblatt 1545j/1545aq, [[6.111]]) ───────
+//
+// Aras, 1545h: „er kann gerne eine von uns wünschen … und eigene mitbringen".
+// Der Server kann den ganzen Weg seit 1545j — eintragen, nachweisen, auflisten,
+// abnehmen. Aufgerufen hat ihn nur der Prüflauf: `domain-claim` stand im ganzen
+// Baum in genau zwei Dateien, `server.js` und `antrag-kennung.smoke.mjs`. Das
+// ist dieselbe Form wie bei `site-activate` vor 1545q — gebaut, grün geprüft,
+// und für keinen Menschen erreichbar (**P5**).
+//
+// Der Weg des Gründers: eintragen → den Eintrag beim eigenen Adress-Anbieter
+// setzen → nachweisen → warten, bis der Abgleich sie ausliefert. Die drei
+// Zustände sind verschieden und werden verschieden angeschrieben; „nachgewiesen"
+// ist ausdrücklich noch nicht „steht im Netz" (**P16**).
+
+/**
+ * Eine eigene Adresse, die ein Haus mitgebracht hat.
+ *
+ * **Nicht dasselbe wie {@link HausAdresse}.** Dort steht, was ein Haus WIRKLICH
+ * hat — hier, was es eingetragen hat. Zwischen beidem liegen der Nachweis und
+ * der Abgleich auf dem Wirt; eine Zeile hier heißt noch nicht, dass unter der
+ * Adresse etwas steht.
+ */
+export interface EigeneAdresse {
+  /** Die Adresse selbst, klein geschrieben — `meinverein.de`. */
+  domain: string;
+  /** Name des Eintrags beim Adress-Anbieter (TXT), zum Abschreiben. */
+  recordName: string;
+  /** Wert des Eintrags. Wechselt nicht mehr, sobald er einmal steht. */
+  recordValue: string;
+  /** Wann der Nachweis getragen hat. `null` = noch nicht nachgewiesen. */
+  verifiedAt: string | null;
+}
+
+/** Die vier Wege. Der Server liest sie aus dem Pfad UND aus der Unterschrift. */
+type DomainHandlung = "list" | "claim" | "verify" | "drop";
+
+const DOMAIN_PFAD: Record<DomainHandlung, string> = {
+  list: "domains", claim: "domain-claim", verify: "domain-verify", drop: "domain-drop",
+};
+
+export type EigeneAdressenAntwort =
+  | { ok: true; adressen: EigeneAdresse[] }
+  | { ok: false; grund: string };
+
+/**
+ * Der eine Aufruf für alle vier Wege.
+ *
+ * **Warum EINE Stelle und nicht vier:** Rumpf, Unterschrift und die Liste der
+ * Absagen sind bei allen vieren wortgleich — vier Kopien liefen auseinander,
+ * und die Abweichung sähe man erst an dem Gründer, bei dem der eine Weg eine
+ * Absage erklärt und der andere nur „hat nicht geklappt" sagt. Der Server hat
+ * dieselbe Entscheidung getroffen (ein Zweig für alle vier), und
+ * `sorgeFuerAlHAdresse` steht aus demselben Grund an einer Stelle (1545t).
+ *
+ * **Die Unterschrift deckt die Adresse UND die Handlung mit.** Ohne beides
+ * könnte ein Zwischenglied einer gültigen Anfrage eine andere Adresse
+ * unterschieben oder aus einem Eintragen ein Entfernen machen. Der kanonische
+ * String muss darum zeichengenau der des Servers sein — er rechnet
+ * `space-domain|<handlung>|<haus>|<adresse>|<gerät>|<zeit>` nach.
+ */
+async function eigeneAdressenRuf(
+  spaceId: string,
+  handlung: DomainHandlung,
+  /** Beim Auflisten leer — der Server liest dort ebenfalls den leeren String. */
+  domain = "",
+): Promise<EigeneAdressenAntwort> {
+  const identity = loadIdentity();
+  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  const base = signalingBaseUrl();
+  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+
+  // Klein und ohne Rand, genau wie der Server es liest. Sonst trägt die
+  // Unterschrift über dem getippten Text und der Server rechnet über dem
+  // gestutzten nach — die Absage hieße dann `invalid_signature`, und das ist
+  // ein Grund, der mit der Sache nichts zu tun hat.
+  const sauber = domain.toLowerCase().trim();
+  const timestamp = Date.now();
+  const canonical = `space-domain|${handlung}|${spaceId}|${sauber}|${identity.deviceId}|${timestamp}`;
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), canonical);
+  } catch {
+    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+  }
+
+  try {
+    const res = await fetch(
+      `${base}/spaces/${encodeURIComponent(spaceId)}/${DOMAIN_PFAD[handlung]}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sender_id: identity.deviceId,
+          signature,
+          timestamp,
+          public_key_jwk: identity.publicKeyJwk,
+          domain: sauber,
+        }),
+      },
+    );
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean; error?: string; reason?: string; max?: number;
+      domains?: { domain?: string; record_name?: string; record_value?: string; verified_at?: string | null }[];
+    } | null;
+    if (res.ok && json?.ok) {
+      // Eine Zeile ohne Adresse oder ohne Beleg ist keine — sie wegzulassen ist
+      // weniger Wissen, aber nie ein falsches (**P16**). Angezeigt würde sie
+      // sonst als „eingetragen" mit leerem Eintrag zum Abschreiben.
+      const adressen: EigeneAdresse[] = (json.domains ?? [])
+        .filter((d): d is { domain: string; record_name: string; record_value: string; verified_at?: string | null } =>
+          typeof d?.domain === "string" && d.domain.length > 0
+          && typeof d?.record_name === "string" && d.record_name.length > 0
+          && typeof d?.record_value === "string" && d.record_value.length > 0)
+        .map((d) => ({
+          domain: d.domain,
+          recordName: d.record_name,
+          recordValue: d.record_value,
+          verifiedAt: d.verified_at ?? null,
+        }));
+      return { ok: true, adressen };
+    }
+
+    // **P14** — jede Absage trägt ihren Grund UND sagt, wer ihn auflösen kann.
+    // Der wichtigste ist `not_verified`: er ist kein Fehler, sondern eine
+    // Wartezeit, und der Gründer löst ihn bei seinem Anbieter, nicht bei uns.
+    switch (json?.error) {
+      case "signature_required":
+      case "invalid_signature":
+        return { ok: false, grund: "Dieses Gerät konnte sich nicht ausweisen. Melde dich neu an und versuch es noch einmal." };
+      case "timestamp_skew":
+        return { ok: false, grund: "Die Uhr dieses Geräts geht falsch. Stell sie richtig, dann geht es." };
+      case "not_space_founder":
+        return { ok: false, grund: "Nur der Gründer dieses Hauses kann Adressen eintragen." };
+      case "too_many_domains":
+        return {
+          ok: false,
+          grund: `Mehr als ${json.max ?? 10} eigene Adressen gehen nicht. Nimm eine ab, dann ist wieder Platz.`,
+        };
+      case "not_claimed":
+        return { ok: false, grund: "Diese Adresse ist bei uns nicht eingetragen." };
+      case "not_verified":
+        return {
+          ok: false,
+          grund: "Der Eintrag steht bei deinem Anbieter noch nicht — oder er steht anders da. "
+            + "Nach dem Eintragen dauert es oft Minuten, manchmal Stunden, bis er zu sehen ist. "
+            + "Prüf ihn dort und versuch es später noch einmal.",
+        };
+      case "invalid_domain":
+        if (json.reason === "reserved") {
+          return { ok: false, grund: "Diese Adresse gehört zu Aregoland selbst. Bring eine eigene mit." };
+        }
+        if (json.reason === "taken") {
+          return { ok: false, grund: "Diese Adresse ist schon einem anderen Haus zugeordnet." };
+        }
+        return {
+          ok: false,
+          grund: "Das ist keine Internet-Adresse, mit der wir etwas anfangen können. "
+            + "Schreib sie ohne https:// und ohne Schrägstrich — zum Beispiel meinverein.de.",
+        };
+      default:
+        return { ok: false, grund: "Der Server hat das nicht angenommen. Bitte versuch es noch einmal." };
+    }
+  } catch {
+    return { ok: false, grund: "Keine Verbindung — es ist nichts angekommen." };
+  }
+}
+
+/** Welche eigenen Adressen dieses Haus eingetragen hat. */
+export function fetchEigeneAdressen(spaceId: string): Promise<EigeneAdressenAntwort> {
+  return eigeneAdressenRuf(spaceId, "list");
+}
+
+/**
+ * Eine eigene Adresse eintragen. Danach steht der Eintrag bereit, den der
+ * Gründer bei seinem Adress-Anbieter setzt — ausgeliefert wird noch nichts.
+ *
+ * Ein zweiter Druck auf dieselbe Adresse ist folgenlos und wechselt den Beleg
+ * NICHT: der Gründer hat ihn womöglich schon eingetragen, und ein frischer
+ * machte den gerade gesetzten Eintrag still wertlos.
+ */
+export function claimEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
+  return eigeneAdressenRuf(spaceId, "claim", domain);
+}
+
+/**
+ * Nachweisen, dass die Adresse dem Haus gehört — der Server sieht beim
+ * Adress-Anbieter nach, ob der Eintrag dort steht.
+ *
+ * Gelingt es, ist die Adresse **nachgewiesen, aber noch nicht im Netz**: der
+ * Abgleich auf dem Wirt holt danach ihr Zertifikat und stellt sie hin.
+ */
+export function verifyEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
+  return eigeneAdressenRuf(spaceId, "verify", domain);
+}
+
+/**
+ * Die Adresse wieder abnehmen. Ab da wird nichts mehr unter ihr ausgeliefert
+ * und ihr Zertifikat wird abgeräumt (**R6**) — das Haus selbst bleibt.
+ */
+export function dropEigeneAdresse(spaceId: string, domain: string): Promise<EigeneAdressenAntwort> {
+  return eigeneAdressenRuf(spaceId, "drop", domain);
+}

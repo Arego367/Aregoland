@@ -7058,6 +7058,98 @@ PLAYWRIGHT_TESTS=(
   #       frischen Stand" lebt — in der App holt `onGeaendert` den Stand erst
   #       beim Server. Die Mutation lief so 3 von 3 Laeufen gruen durch.
   tests/website-section.spec.ts
+  # EIGENE HAUS-ADRESSE — der WEG des Gruenders dorthin (1545aq, Card 6.111).
+  #       Die Zusicherung ist hier NICHT „die Unterschrift stimmt", sondern
+  #       „der Aufruf findet ueberhaupt statt".
+  #       ANLASS: Der Server konnte seit 1545j alles — eine eigene Adresse
+  #       eintragen, nachweisen, auflisten, abnehmen —, mit 177 gruenen
+  #       Zusicherungen daneben. Trotzdem kam kein Gruender hin: `domain-claim`
+  #       stand im GANZEN Baum in genau zwei Dateien, `signaling-server/
+  #       server.js` und seinem eigenen Prueflauf. Kein Aufrufer in src/.
+  #       Dieselbe Form war in demselben Deckblatt schon einmal da (1545q,
+  #       site-activate), und beide Male wurde kein Lauf davon rot: die
+  #       Server-Seite war gruen, und ihre Gruenfaerbung sagt ueber den Weg
+  #       dorthin nichts. Ein Lauf, der bloss die Bibliotheksfunktion ruft,
+  #       faengt es auch nicht — er waere gruen, wenn die Sektion sie nirgends
+  #       anboete. Darum wird die ECHTE Sektion gemountet und wie von einem
+  #       Menschen bedient: tippen, druecken, nachsehen was hinausging.
+  #       GEPRUEFT je Weg (claim/verify/drop): der Aufruf geht wirklich hinaus;
+  #       am gemeinten Haus (Kennung im PFAD, nicht nur im Rumpf — sonst trifft
+  #       er am Ende ein anderes); genau die getippte Adresse steht im Rumpf;
+  #       Unterschrift, Zeitstempel (ZAHL, <5 min) und Public-Key reisen mit;
+  #       die Unterschrift traegt ueber
+  #       `space-domain|<handlung>|<haus>|<adresse>|<geraet>|<zeit>` und NICHT
+  #       ueber einem anderen String. Zwei Gegenproben schuetzen dabei wirklich
+  #       etwas: dieselbe Unterschrift darf ueber einer ANDEREN Adresse und
+  #       ueber einer ANDEREN Handlung nicht tragen — sonst schoebe ein
+  #       Zwischenglied eine fremde Adresse unter oder machte aus einem
+  #       Eintragen ein Entfernen. Dazu: vor dem Abnehmen kommt eine
+  #       Rueckfrage, vor den beiden anderen nicht.
+  #       UND DER ZWISCHENZUSTAND, um den es dem Auftrag ging: nachgewiesen ist
+  #       NICHT im Netz (der Abgleich auf dem Wirt laeuft viertelstuendlich).
+  #       Gemessen wird dafuer eine BEZIEHUNG, kein Wortlaut: DIESELBE Adresse
+  #       zweimal gezeichnet, einmal ohne und einmal mit Zeile in der
+  #       Adress-Liste des Hauses — ihr Satz muss sich aendern und danach dem
+  #       einer wirklich stehenden gleichen. Dazu der Anker gegen ein
+  #       VERTAUSCHEN der beiden Zustaende: eine wartende Adresse haengt an der
+  #       Ruhe des Auftritts (sie kommt nicht, solange er ruht — P14), eine
+  #       stehende nicht. Reine Ungleichheits-Pruefungen sind gegen ein
+  #       Vertauschen blind, diese Zeile nicht (Mutant M8 unten).
+  #       GESUCHT WIRD UEBER VERHALTEN, NICHT UEBER BESCHRIFTUNGEN: das Feld
+  #       ueber `inputmode="url"` (das bestimmt die Tastatur auf dem Handy, ist
+  #       also kein Name), der Knopf ueber seine WIRKUNG (der Reihe nach
+  #       druecken, bis der gesuchte Weg hinausgeht). Ein Eintrag, der beim
+  #       naechsten Umformulieren rot wird, wird weggeklickt statt gelesen.
+  #       EINE FALLE, die zwei Anlaeufe gekostet hat: eine Rueckfrage bleibt
+  #       nach dem Schliessen kurz im Dokument stehen (`data-state="closed"`,
+  #       Ausblend-Bewegung), ihr Bestaetigen-Knopf ist dann aber folgenlos.
+  #       Wer sie mitzaehlt, drueckt ins Leere und haelt das fuer „der Weg
+  #       fehlt". Und eine zerstoerende Rueckfrage meldet sich als
+  #       `alertdialog`, nicht als `dialog` (0.1.8) — wer nur nach `dialog`
+  #       sucht, findet ausgerechnet die zerstoerenden nicht.
+  #       GEMESSEN, gegen bb6f26a6 (App-Code) auf dem Bau-Server-Stand
+  #       3b035405:
+  #       - Auf der Laufzeit, auf der das Gate WIRKLICH laeuft (Bau-Server,
+  #         Node v22.23.2): 16 von 16 Laeufen gruen = 208 Faelle, dazu 4
+  #         Durchgaenge mit fuenffacher Wiederholung und 4 Arbeitern = 260
+  #         Faelle. Zusammen 468 Faelle, 0 falsch-rot. ~38 s je Lauf.
+  #       - Und rot kann er dort auch werden: mit ausgebautem Block 3 von 3
+  #         Laeufen rot (12 von 13 Faellen). Ein Lauf, der auf dieser Maschine
+  #         nicht rot werden KANN, sichert dort nichts zu.
+  #       - Hier (AL, Node v22.22.1) 13 von 13 gruen, ~60 s.
+  #       ZWOELF MUTANTEN, jeder einzeln gesetzt und zurueckgedreht, ELF rot:
+  #       (1) der ganze Block weg -> 13 von 13 rot; (2) der Eintragen-Knopf ruft
+  #       nichts auf -> 3; (3) kein Nachweisen-Knopf -> 3; (4) Abnehmen ohne
+  #       Rueckfrage -> 1; (5) Unterschrift deckt die ADRESSE nicht -> 3;
+  #       (6) sie deckt die HANDLUNG nicht -> 2; (7) wartend und stehend lesen
+  #       sich gleich -> 1; (8) die beiden Zustaende VERTAUSCHT -> 1;
+  #       (9) der Beleg zum Abschreiben fehlt -> 1; (10) er steht auch noch da,
+  #       wenn die Adresse laengst im Netz ist -> 1; (11) die feste
+  #       AL-H-ID-Adresse wird nicht mehr gezeigt -> 1.
+  #       DER ZWOELFTE BLEIBT ABSICHTLICH GRUEN und ist der eigentliche Beleg
+  #       fuer „haengt an Verhalten, nicht an Beschriftungen": Ueberschrift,
+  #       Feld-Beschriftung, Platzhalter, ALLE Knopf-Aufschriften, aria-label
+  #       und beide Zustands-Saetze durchgaengig umbenannt -> 13 von 13 weiter
+  #       gruen. Waere er rot, gehoerte der Eintrag umgeschrieben, nicht ins
+  #       Gate (1575c: ein Eintrag, der bei harmlosen Umbauten rot wird, wird
+  #       weggeklickt statt gelesen).
+  #       EIN ROTER LAUF IST OFFEN GEBLIEBEN, und das gehoert hierher statt in
+  #       eine Fussnote: in der ERSTEN Messreihe auf dem Bau-Server fiel 1 von
+  #       5 Laeufen um. Das war die Fassung mit FESTEN Wartezeiten, und die
+  #       volle Ausgabe war nicht aufgehoben — der Fall ist also nicht
+  #       diagnostiziert. Zwei Verdaechtige wurden danach gemessen und beide
+  #       ausgeschlossen: Kaltstart (Dev-Server beendet, node_modules/.vite
+  #       weggeworfen -> 3 von 3 gruen) und Parallelitaet (4 Arbeiter,
+  #       dreifache Wiederholung -> 156 Faelle gruen). Zusammen 260 Faelle der
+  #       alten Fassung mit 1 rot. Die festen Wartezeiten sind trotzdem
+  #       gefallen — nicht als Heilung eines bewiesenen Befunds, sondern weil
+  #       ein fester Schlaf eine Vorbedingung ist, die der Lauf sich selbst
+  #       legt (er reicht auf einer langsamen Maschine nicht und wartet auf
+  #       einer schnellen umsonst). Gewartet wird jetzt auf den ZUSTAND: die
+  #       Sektion steht, die Auskunft ist geholt, jede erwartete Adresse hat
+  #       ihre Zeile. Danach 0 rote in 468 Faellen. Wird er im Gate doch
+  #       einmal rot, ist das die Stelle, an der zu suchen ist.
+  tests/haus-eigene-adresse.spec.ts
   # DAS HAUS AUF DER WURZEL (1420, Card 6.106). `aregoland.de`, `.eu` und
   #       `.com` zeigen nicht mehr pauschal in die App, sondern das Haus, dessen
   #       Kuerzel in nginx steht (`$aregoland_wurzel_haus`). Damit haengt an

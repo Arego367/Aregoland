@@ -22,24 +22,27 @@
  * dort als eine `SettingsSection` wie jede andere.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
-  Lock, Pencil, Trash2, Info, Users,
+  Lock, Pencil, Trash2, Info, Users, Link2,
 } from "lucide-react";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
+import TextField from "../TextField";
+import ReadoutField from "../ReadoutField";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import { adresseText, type HausAdresse } from "@/app/lib/space-site-publish";
 import ActionRow from "../ActionRow";
 import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
   publishSiteBlock, renewSite, siteBlockBrauchtInhalt, siteBlockHatInhalt,
+  claimEigeneAdresse, dropEigeneAdresse, fetchEigeneAdressen, verifyEigeneAdresse,
   SITE_LIMITS, SITE_WARN_DAYS,
-  type SiteBlockId, type SiteBlockPayload,
+  type EigeneAdresse, type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 
 /** Ein Baustein, wie ihn der Gründer sieht. */
@@ -158,6 +161,40 @@ export default function WebsiteSection({
   const [frageAbgeben, setFrageAbgeben] = useState(false);
   const [abgebenFehler, setAbgebenFehler] = useState<string | null>(null);
 
+  // ── Eigene Adressen (1545aq) ─────────────────────────────────────────────
+  //
+  // Der Stand wird HIER geholt und nicht vom Aufrufer hereingereicht: jede der
+  // drei Handlungen gibt die frische Liste selbst zurück, und wer sie von dort
+  // nimmt, kann gar nicht auseinanderlaufen. Ein zweiter Weg über den Aufrufer
+  // wäre eine zweite Quelle für dieselbe Frage.
+  //
+  // `null` heißt „noch nicht gefragt" und ist NICHT dasselbe wie die leere
+  // Liste: solange nichts da ist, steht auch keine Aussage da (**P16**).
+  const [eigene, setEigene] = useState<EigeneAdresse[] | null>(null);
+  const [eigeneFehler, setEigeneFehler] = useState<string | null>(null);
+  const [neueAdresse, setNeueAdresse] = useState("");
+  const [neueFehler, setNeueFehler] = useState<string | null>(null);
+  const [neueLaeuft, setNeueLaeuft] = useState(false);
+  /** Welche Adresse gerade arbeitet — je Zeile, damit die anderen bedienbar bleiben. */
+  const [adressLaeuft, setAdressLaeuft] = useState<string | null>(null);
+  const [adressFehler, setAdressFehler] = useState<{ domain: string; grund: string } | null>(null);
+  const [frageAbnehmen, setFrageAbnehmen] = useState<string | null>(null);
+
+  useEffect(() => {
+    let abgebrochen = false;
+    void (async () => {
+      const a = await fetchEigeneAdressen(spaceId);
+      if (abgebrochen) return;
+      // Fehlschlag heißt NICHT „keine Adressen". Die Liste bleibt `null`, und
+      // der Grund steht da — sonst läse der Gründer eine leere Liste als
+      // „nichts eingetragen" und trüge seine Adresse ein zweites Mal ein.
+      if (!a.ok) { setEigeneFehler(a.grund); return; }
+      setEigeneFehler(null);
+      setEigene(a.adressen);
+    })();
+    return () => { abgebrochen = true; };
+  }, [spaceId]);
+
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
 
@@ -212,6 +249,103 @@ export default function WebsiteSection({
     // hat — kein Toast, der weg ist, bevor der Gründer überlegt hat.
     if (!antwort.ok) { setFehler({ id: def.id, grund: antwort.grund }); return; }
     onGeaendert();
+  }
+
+  // ── Die drei Handlungen an einer eigenen Adresse (1545aq) ────────────────
+  //
+  // Jede nimmt die frische Liste aus ihrer EIGENEN Antwort. Ein zweiter Abruf
+  // danach wäre ein zweiter Stand derselben Frage — und der eine wäre irgendwann
+  // der ältere.
+
+  async function trageEin() {
+    const wunsch = neueAdresse.trim().toLowerCase();
+    if (!wunsch) return;
+    setNeueLaeuft(true);
+    setNeueFehler(null);
+    const a = await claimEigeneAdresse(spaceId, wunsch);
+    setNeueLaeuft(false);
+    // 0.1.56: die Absage steht am Feld, das sie ausgelöst hat. Das Feld wird
+    // dabei NICHT geleert — der Gründer soll seine Adresse verbessern können,
+    // statt sie neu zu tippen.
+    if (!a.ok) { setNeueFehler(a.grund); return; }
+    setEigene(a.adressen);
+    setNeueAdresse("");
+  }
+
+  async function weiseNach(domain: string) {
+    setAdressLaeuft(domain);
+    setAdressFehler(null);
+    const a = await verifyEigeneAdresse(spaceId, domain);
+    setAdressLaeuft(null);
+    if (!a.ok) { setAdressFehler({ domain, grund: a.grund }); return; }
+    setEigene(a.adressen);
+  }
+
+  async function nimmAb(domain: string) {
+    setAdressLaeuft(domain);
+    setAdressFehler(null);
+    const a = await dropEigeneAdresse(spaceId, domain);
+    setAdressLaeuft(null);
+    if (!a.ok) { setAdressFehler({ domain, grund: a.grund }); return; }
+    setEigene(a.adressen);
+    // Stand die Adresse im Netz, ist sie auch aus der Adress-Liste oben weg —
+    // die kommt vom Aufrufer und erfährt es nur, wenn wir es sagen. Ohne das
+    // stünde dort weiter eine Adresse, die es nicht mehr gibt.
+    onGeaendert();
+  }
+
+  /** Eine eingetragene eigene Adresse mit ihrem Zustand. */
+  function eigenZeile(e: EigeneAdresse) {
+    const lage = eigenLage(e, adressen ?? []);
+    const arbeitet = adressLaeuft === e.domain;
+    return (
+      <div key={e.domain} className="border-t border-line first:border-t-0 py-3 space-y-2">
+        <div className="flex items-center gap-3">
+          <SectionTile icon={Link2} tone={EIGEN_TON[lage]} className="w-8 h-8 rounded-lg shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold break-all">{e.domain}</p>
+            {/* Der Zustand steht als SATZ da, nicht nur als Farbe — Farbe allein
+                trägt nie die Bedeutung (0.3). */}
+            <p className="text-[11px] text-fg-muted leading-snug">
+              {lage === "eingetragen" && "Eingetragen — noch nicht nachgewiesen"}
+              {lage === "nachgewiesen" && (ruht
+                ? "Nachgewiesen. Solange dein Auftritt ruht, steht sie nicht im Netz — hol die Seite oben zurück, dann kommt sie von selbst."
+                : "Nachgewiesen. Sie geht in den nächsten Minuten von selbst ins Netz — wir holen dafür noch ihr Sicherheits-Schloss.")}
+              {lage === "steht" && "Steht im Netz"}
+              {lage === "ruht" && "Steht gerade nicht im Netz. Meistens zeigt die Adresse nicht mehr auf uns — sieh bei deinem Anbieter nach. Sobald es wieder stimmt, kommt sie von selbst zurück."}
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${e.domain} abnehmen`}
+            disabled={arbeitet}
+            onClick={() => { setAdressFehler(null); setFrageAbnehmen(e.domain); }}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+          </Button>
+        </div>
+
+        {/* Der eine Handgriff, der beim Anbieter des Gründers passiert. Er muss
+            abschreibbar sein, nicht erklärt — darum der kanonische Lese-Kasten
+            mit Kopier-Knopf (0.1.46) und nicht ein Satz Fließtext. */}
+        {lage === "eingetragen" && (
+          <div className="space-y-2">
+            <p className="text-[11px] text-fg-muted leading-snug">
+              Trag das bei deinem Adress-Anbieter ein — dort, wo du diese Adresse verwaltest.
+              Danach drück auf „Nachweisen".
+            </p>
+            <ReadoutField label="Name des Eintrags (Typ TXT)" value={e.recordName} rows={1} />
+            <ReadoutField label="Wert des Eintrags" value={e.recordValue} rows={1} />
+            <Button size="sm" disabled={arbeitet} onClick={() => void weiseNach(e.domain)}>
+              {arbeitet ? "Wird geprüft …" : "Nachweisen"}
+            </Button>
+          </div>
+        )}
+
+        {adressFehler?.domain === e.domain && <InlineError>{adressFehler.grund}</InlineError>}
+      </div>
+    );
   }
 
   function zeile(def: BausteinDef) {
@@ -357,6 +491,64 @@ export default function WebsiteSection({
         </div>
       )}
 
+      {/* ── Eine eigene Adresse mitbringen (1545aq, [[6.111]]) ──────────────
+          Aras, 1545h: „er kann gerne eine von uns wünschen … und eigene
+          mitbringen". Der Server konnte den ganzen Weg seit 1545j, und die App
+          rief ihn nirgends auf — gebaut und für keinen Menschen erreichbar
+          (**P5**), dieselbe Form wie beim Einschalt-Knopf vor 1545q.
+
+          Steht HIER und nicht beim Antrag darüber: eine eigene Adresse ist eine
+          Adresse dieses Auftritts, sie erbt dessen Laufzeit und ruht mit ihm.
+          Der Antrag ist der Weg zum WUNSCHNAMEN, eine andere Sache. */}
+      <div>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">
+          Eigene Adresse
+        </p>
+        <div className="bg-surface border border-line rounded-xl px-3">
+          <div className="py-3 space-y-2">
+            <p className="text-[11px] text-fg-muted leading-snug">
+              Du kannst eine Adresse mitbringen, die dir schon gehört — dein Haus steht dann
+              direkt darunter, ohne Weiterleitung. Die Adressen oben bleiben daneben stehen.
+            </p>
+            {/* Der Haken, der nicht bei uns liegt (Aras, 1545i): die Adresse muss
+                beim Anbieter des Besitzers auf uns zeigen und dort auch bleiben.
+                Das steht VOR dem Eintragen da, nicht erst in einer Absage. */}
+            <p className="text-[11px] text-fg-muted leading-snug">
+              Dafür stellst du sie einmal bei deinem Anbieter auf uns um. Verstellst du dort
+              später etwas oder läuft sie aus, ist deine Seite unter ihr weg.
+            </p>
+          </div>
+
+          {/* Fehlschlag beim Lesen heißt NICHT „keine Adressen" — dann steht der
+              Grund da statt einer leeren Liste, die wie eine Auskunft aussieht. */}
+          {eigeneFehler && <InlineError className="pb-3">{eigeneFehler}</InlineError>}
+          {!eigeneFehler && eigene === null && (
+            <p className="text-[11px] text-fg-muted pb-3">Wird geladen …</p>
+          )}
+          {eigene?.map(eigenZeile)}
+
+          <div className="border-t border-line py-3 space-y-2">
+            <TextField
+              label={eigene && eigene.length > 0 ? "Noch eine Adresse dazunehmen" : "Deine Adresse"}
+              value={neueAdresse}
+              onChange={(v) => { setNeueAdresse(v); setNeueFehler(null); }}
+              placeholder="meinverein.de"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={253}
+              hint="Ohne https:// und ohne Schrägstrich."
+              error={neueFehler ?? undefined}
+              disabled={neueLaeuft}
+            />
+            <Button size="sm" disabled={neueLaeuft || !neueAdresse.trim()} onClick={() => void trageEin()}>
+              {neueLaeuft ? "Wird eingetragen …" : "Eintragen"}
+            </Button>
+          </div>
+        </div>
+      </div>
+
       <div>
         <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">Bausteine</p>
         <div className="bg-surface border border-line rounded-xl px-3">
@@ -457,6 +649,36 @@ export default function WebsiteSection({
         </div>
       </ConfirmDialog>
 
+      {/* Abnehmen ist umkehrbar (neu eintragen geht jederzeit), aber nicht
+          folgenlos: stand die Adresse im Netz, ist sie sofort weg, und der
+          Beleg für den nächsten Anlauf ist ein anderer. Darum eine Frage davor
+          — und eine, die sagt, was wirklich passiert. */}
+      <ConfirmDialog
+        open={!!frageAbnehmen}
+        onOpenChange={(offen: boolean) => { if (!offen) setFrageAbnehmen(null); }}
+        title="Adresse abnehmen?"
+        description="Unter dieser Adresse steht dann nichts mehr von dir. Dein Haus bleibt, und deine anderen Adressen auch."
+        confirmLabel="Abnehmen"
+        variant="destructive"
+        busy={!!frageAbnehmen && adressLaeuft === frageAbnehmen}
+        onConfirm={() => {
+          const d = frageAbnehmen;
+          setFrageAbnehmen(null);
+          if (d) void nimmAb(d);
+        }}
+      >
+        {frageAbnehmen && (
+          <div className="mb-5 p-3 bg-surface-2 rounded-xl text-[13px] leading-relaxed text-fg-muted">
+            <p className="font-mono text-fg break-all">{frageAbnehmen}</p>
+            <p className="mt-2">
+              Die Adresse gehört danach wieder dir allein — bei uns bleibt nichts von ihr
+              liegen. Du kannst sie jederzeit neu eintragen; der Eintrag bei deinem Anbieter
+              ist dann ein anderer und muss neu gesetzt werden.
+            </p>
+          </div>
+        )}
+      </ConfirmDialog>
+
       {/* ── Der Dialog vor dem Schalten (S6) ──────────────────────── */}
       {/* Der kanonische Bestätigungs-Dialog (0.1.8), kein Eigenbau: Titel,
           Beschreibung, zwei Knöpfe — und die Feld-Liste als `children`
@@ -525,6 +747,37 @@ export default function WebsiteSection({
       )}
     </div>
   );
+}
+
+/**
+ * Der Ton je Zustand einer eigenen Adresse. Reine Farbe — der Zustand selbst
+ * steht als Satz daneben (0.3: Farbe allein trägt nie die Bedeutung).
+ */
+const EIGEN_TON: Record<EigenLage, SectionTileTone> = {
+  eingetragen: "amber", nachgewiesen: "blue", steht: "green", ruht: "amber",
+};
+
+/** Die vier Zustände einer mitgebrachten Adresse (1545aq). */
+type EigenLage = "eingetragen" | "nachgewiesen" | "steht" | "ruht";
+
+/**
+ * Was mit einer eingetragenen eigenen Adresse gerade IST.
+ *
+ * **Der Unterschied zwischen den mittleren beiden ist der ganze Punkt:
+ * nachgewiesen ist NICHT im Netz.** Der Abgleich auf dem Wirt läuft
+ * viertelstündlich, holt erst das Zertifikat und stellt die Adresse dann hin.
+ * Fehlt dieser Zwischenzustand, hält der Gründer eine funktionierende Sache für
+ * kaputt und trägt sie ein zweites Mal ein.
+ *
+ * Gelesen aus ZWEI Quellen, weil keine allein die Antwort hat: die eingetragene
+ * Zeile weiß vom Nachweis, die Adress-Liste des Hauses davon, dass unter der
+ * Adresse wirklich etwas steht. Eine Zeile, die nur das eine kennt, müsste das
+ * andere behaupten (**P16**).
+ */
+function eigenLage(e: EigeneAdresse, adressen: HausAdresse[]): EigenLage {
+  const imNetz = adressen.find((a) => a.art === "domain" && a.slug === e.domain);
+  if (imNetz) return imNetz.ruhtSeit ? "ruht" : "steht";
+  return e.verifiedAt ? "nachgewiesen" : "eingetragen";
 }
 
 /** Datum in der Form, die ein Mensch liest. */
