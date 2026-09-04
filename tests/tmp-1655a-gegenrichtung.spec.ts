@@ -347,3 +347,282 @@ test('1655A-2 Leitung: kommt Bens Pinnwand-Eintrag auf Anna-PC an?', async ({ br
 
   await a1.ctx.close(); await a2.ctx.close(); await ben.ctx.close();
 });
+
+/** Alle SECHS Bereiche auf einer Leitung — Empfangs-Zweige woertlich aus use-p2p-handlers.ts. */
+async function verdrahteAlle(g: Geraet, room: string, peerId: string): Promise<void> {
+  await g.page.evaluate(async ({ peerId, room }) => {
+    const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
+    const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const alte = JSON.parse(localStorage.getItem('aregoland_contacts') ?? '[]');
+    if (!alte.some((c: { deviceId: string }) => c.deviceId === peerId)) {
+      alte.push({ deviceId: peerId, displayName: 'Peer', publicKeyJwk: {}, addedAt: new Date().toISOString() });
+      localStorage.setItem('aregoland_contacts', JSON.stringify(alte));
+    }
+    const p2p = new P2PManager();
+    p2p.setIdentityPayload(JSON.stringify({
+      deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
+    }));
+    const { getSigningKey } = await import('/src/app/auth/identity.ts');
+    const { initializeKeyManager } = await import('/src/app/lib/signal/key-manager.ts');
+    const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
+    p2p.setSignalStore(result.store);
+    if (result.bundle) p2p.setSignalBundle(result.bundle);
+    const w = window as any;
+    w.__p2p = p2p; w.__room = room; w.__roh = {}; w.__tor = {}; w.__fehler = {};
+
+    await import('/src/app/hooks/use-p2p-handlers.ts'); // registriert die Zustimm-Handler
+    const { getPeerIdFromRoomId } = await import('/src/app/lib/app-helpers.ts');
+    const { isSenderAccountProven } = await import('/src/app/lib/task-invitations.ts');
+    const { gateIncomingShare } = await import('/src/app/lib/share-consent.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const { applyReceivedPinboardEntry } = await import('/src/app/lib/pinboard.ts');
+    const { applyReceivedBringList, isBringSenderMember } = await import('/src/app/lib/bring-list.ts');
+    const { applyReceivedPoll, isPollSenderMember } = await import('/src/app/lib/poll.ts');
+    const { applyReceivedTimetablePlan, isTimetableSenderMember } = await import('/src/app/lib/group-timetable.ts');
+    const { applyReceivedCostItem, isCostSenderMember } = await import('/src/app/lib/cost-split.ts');
+    const { applyReceivedBudgetItem, isBudgetSenderMember } = await import('/src/app/lib/group-budget.ts');
+    const peer = (roomId: string) => getPeerIdFromRoomId(roomId, loadIdentity()!.deviceId);
+
+    p2p.onPinboardPost((rid: string, m: any) => { try {
+      w.__roh.pinboard = (w.__roh.pinboard ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.pinboard = 'absender'; return; }
+      const gr = gateIncomingShare({ kind: 'pinboard', objectId: m.entry.groupId, fromDeviceId: m.senderDeviceId, peerId: p, title: '', payload: { items: [{ entry: m.entry, peerId: p }] } });
+      w.__tor.pinboard = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedPinboardEntry(m.entry, p);
+    } catch (e) { w.__fehler.pinboard = String(e); } });
+
+    p2p.onBringList((rid: string, m: any) => { try {
+      w.__roh.bring = (w.__roh.bring ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.bring = 'absender'; return; }
+      if (!isBringSenderMember(m.list.groupId, m.senderDeviceId)) { w.__tor.bring = 'kein mitglied'; return; }
+      const gr = gateIncomingShare({ kind: 'bring_list', objectId: m.list.id, fromDeviceId: m.senderDeviceId, peerId: p, title: m.list.title, payload: { list: m.list } });
+      w.__tor.bring = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedBringList(m.list);
+    } catch (e) { w.__fehler.bring = String(e); } });
+
+    p2p.onPoll((rid: string, m: any) => { try {
+      w.__roh.poll = (w.__roh.poll ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.poll = 'absender'; return; }
+      if (!isPollSenderMember(m.poll.groupId, m.senderDeviceId)) { w.__tor.poll = 'kein mitglied'; return; }
+      const gr = gateIncomingShare({ kind: 'poll', objectId: m.poll.id, fromDeviceId: m.senderDeviceId, peerId: p, title: m.poll.question, payload: { poll: m.poll } });
+      w.__tor.poll = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedPoll(m.poll);
+    } catch (e) { w.__fehler.poll = String(e); } });
+
+    p2p.onTimetablePlan((rid: string, m: any) => { try {
+      w.__roh.timetable = (w.__roh.timetable ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.timetable = 'absender'; return; }
+      if (!isTimetableSenderMember(m.plan.groupId, m.senderDeviceId)) { w.__tor.timetable = 'kein mitglied'; return; }
+      const gr = gateIncomingShare({ kind: 'timetable', objectId: m.plan.id, fromDeviceId: m.senderDeviceId, peerId: p, title: m.plan.name, payload: { plan: m.plan } });
+      w.__tor.timetable = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedTimetablePlan(m.plan);
+    } catch (e) { w.__fehler.timetable = String(e); } });
+
+    p2p.onCostItem((rid: string, m: any) => { try {
+      w.__roh.cost = (w.__roh.cost ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.cost = 'absender'; return; }
+      if (!isCostSenderMember(m.item.groupId, m.senderDeviceId)) { w.__tor.cost = 'kein mitglied'; return; }
+      const gr = gateIncomingShare({ kind: 'cost', objectId: m.item.groupId, fromDeviceId: m.senderDeviceId, peerId: p, title: '', payload: { items: [{ kind: m.kind, item: m.item }] } });
+      w.__tor.cost = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedCostItem(m.kind, m.item);
+    } catch (e) { w.__fehler.cost = String(e); } });
+
+    p2p.onBudgetItem((rid: string, m: any) => { try {
+      w.__roh.budget = (w.__roh.budget ?? 0) + 1;
+      const p = peer(rid); if (!p || !isSenderAccountProven(m.senderDeviceId, p)) { w.__tor.budget = 'absender'; return; }
+      if (!isBudgetSenderMember(m.item.groupId, m.senderDeviceId)) { w.__tor.budget = 'kein mitglied'; return; }
+      const gr = gateIncomingShare({ kind: 'budget', objectId: m.item.groupId, fromDeviceId: m.senderDeviceId, peerId: p, title: '', payload: { items: [{ kind: m.kind, item: m.item, senderDeviceId: m.senderDeviceId }] } });
+      w.__tor.budget = `gate=${gr}`; if (gr !== 'apply') return;
+      applyReceivedBudgetItem(m.kind, m.item, m.senderDeviceId);
+    } catch (e) { w.__fehler.budget = String(e); } });
+
+    p2p.connect(room);
+  }, { peerId, room });
+}
+
+test('1655A-3 Alle sechs Bereiche: kommt Bens Eintrag auf Anna-PC an?', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a1 = await createGeraet(browser, 'Anna Handy');
+  const a2 = await createGeraet(browser, 'Anna PC');
+  const ben = await createGeraet(browser, 'Ben');
+  const kontoListe = [
+    { deviceId: a1.deviceId, pub: a1.pub, isMain: true },
+    { deviceId: a2.deviceId, pub: a2.pub, isMain: false },
+  ];
+  await setzeKontoListe(a1, kontoListe);
+  await setzeKontoListe(a2, kontoListe);
+  await ben.page.evaluate((peer) => {
+    localStorage.setItem('aregoland_contacts', JSON.stringify(
+      [{ deviceId: peer, displayName: 'Anna', publicKeyJwk: {}, addedAt: new Date().toISOString() }]));
+  }, a1.deviceId);
+  await seedGruppe(ben, a1.deviceId, ben.deviceId);
+  await seedGruppe(a2, a1.deviceId, ben.deviceId);
+  const msg = await a1.page.evaluate(async (peer) => {
+    const { buildMyDeviceRosterMessage } = await import('/src/app/lib/device-roster-share.ts');
+    return JSON.parse(JSON.stringify(await buildMyDeviceRosterMessage(peer)));
+  }, ben.deviceId);
+  await ben.page.evaluate(async ({ von, msg }) => {
+    const { handleIncomingDeviceRoster } = await import('/src/app/lib/device-roster-share.ts');
+    return handleIncomingDeviceRoster(von, msg as never);
+  }, { von: a1.deviceId, msg });
+
+  const room = await ben.page.evaluate(async ({ x, y }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(x, y);
+  }, { x: ben.deviceId, y: a2.deviceId });
+  await verdrahteAlle(ben, room, a2.deviceId);
+  await verdrahteAlle(a2, room, ben.deviceId);
+  expect(await warteSignal(ben.page, 40_000), 'Ben: geprüfte Leitung').toBe(true);
+  expect(await warteSignal(a2.page, 40_000), 'Anna-PC: geprüfte Leitung').toBe(true);
+
+  const gesendet = await ben.page.evaluate(async ({ gid, room }) => {
+    const w = window as any;
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const now = new Date().toISOString();
+    const D = me.deviceId;
+    const out: Record<string, boolean> = {};
+    out.pinboard = await w.__p2p.sendPinboard(room, { _t: 'pinboard_post', senderDeviceId: D, entry: { id: 'pin-1655', groupId: gid, authorDeviceId: D, authorName: 'Ben', text: 'Ben pinnt', createdAt: now, updatedAt: now } });
+    out.bring = await w.__p2p.sendBringList(room, { _t: 'bring_list_post', senderDeviceId: D, list: { id: 'bring-1655', groupId: gid, title: 'Grillfest', titleUpdatedAt: now, items: [{ id: 'i1', label: 'Salat', updatedAt: now }], createdBy: D, createdAt: now } });
+    out.poll = await w.__p2p.sendPoll(room, { _t: 'poll_post', senderDeviceId: D, poll: { id: 'poll-1655', groupId: gid, question: 'Wann?', options: [{ id: 'o1', label: 'Samstag' }, { id: 'o2', label: 'Sonntag' }], multi: false, votes: [{ voterDeviceId: D, voterName: 'Ben', optionIds: ['o1'], updatedAt: now }], createdBy: D, createdAt: now, updatedAt: now } });
+    out.timetable = await w.__p2p.sendTimetablePlan(room, { _t: 'timetable_plan', senderDeviceId: D, plan: { id: 'tt-1655', groupId: gid, name: 'Emi 5b', nameUpdatedAt: now, source: 'manual', alternating: false, settingsUpdatedAt: now, slots: [{ id: 's1', from: '08:00', to: '08:45', updatedAt: now }], lessons: [{ id: 'l1', slotId: 's1', day: 1, subject: 'Mathe', updatedAt: now }] } });
+    out.cost = await w.__p2p.sendCostItem(room, { _t: 'cost_item', senderDeviceId: D, kind: 'expense', item: { id: 'cost-1655', groupId: gid, createdBy: D, createdAt: now, updatedAt: now, note: 'Kohle', amountCents: 1250, payerDeviceId: D, payerName: 'Ben', participants: [{ deviceId: D, name: 'Ben' }], splitMode: 'equal' } });
+    out.budget = await w.__p2p.sendBudgetItem(room, { _t: 'budget_item', senderDeviceId: D, kind: 'config', item: { groupId: gid, memberDeviceId: D, updatedAt: now, amountCents: 2000, rhythm: 'monthly', dayOfMonth: 1, startDate: now.slice(0, 10), active: true } });
+    return out;
+  }, { gid: GID, room });
+  console.log('### 1655A-3 ###');
+  console.log('Bens Sende-Ergebnis:', JSON.stringify(gesendet));
+
+  let stand: any = null;
+  for (let i = 0; i < 40; i++) {
+    stand = await a2.page.evaluate(async (gid) => {
+      const w = window as any;
+      const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
+      const { loadBringLists } = await import('/src/app/lib/bring-list.ts');
+      const { loadPolls } = await import('/src/app/lib/poll.ts');
+      const { loadTimetablePlans } = await import('/src/app/lib/group-timetable.ts');
+      const { loadExpenses } = await import('/src/app/lib/cost-split.ts');
+      const { listBudgetConfigs } = await import('/src/app/lib/group-budget.ts');
+      const { loadPendingShares } = await import('/src/app/lib/share-consent.ts');
+      return {
+        roh: w.__roh, tor: w.__tor, fehler: w.__fehler,
+        inhalt: {
+          pinboard: loadPinboardEntries(gid).length, bring: loadBringLists(gid).length,
+          poll: loadPolls(gid).length, timetable: loadTimetablePlans(gid).length,
+          cost: loadExpenses(gid).length, budget: listBudgetConfigs(gid).length,
+        },
+        wartend: loadPendingShares().map((s: { kind: string }) => s.kind),
+      };
+    }, GID);
+    if (Object.keys(stand.roh).length >= 6) break;
+    await sleep(500);
+  }
+  console.log('Auf Anna-PC angekommen (roh):', JSON.stringify(stand.roh));
+  console.log('Tor-Ergebnis            :', JSON.stringify(stand.tor));
+  console.log('Fehler                  :', JSON.stringify(stand.fehler));
+  console.log('Inhalt VOR Zustimmung   :', JSON.stringify(stand.inhalt));
+  console.log('Wartet auf Zustimmung   :', JSON.stringify(stand.wartend));
+
+  const nach = await a2.page.evaluate(async (gid) => {
+    const { loadPendingShares, acceptPendingShare } = await import('/src/app/lib/share-consent.ts');
+    const offen = loadPendingShares();
+    for (const s of offen) acceptPendingShare(s.id);
+    const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
+    const { loadBringLists } = await import('/src/app/lib/bring-list.ts');
+    const { loadPolls } = await import('/src/app/lib/poll.ts');
+    const { loadTimetablePlans } = await import('/src/app/lib/group-timetable.ts');
+    const { loadExpenses } = await import('/src/app/lib/cost-split.ts');
+    const { listBudgetConfigs } = await import('/src/app/lib/group-budget.ts');
+    return {
+      angenommen: offen.length,
+      inhalt: {
+        pinboard: loadPinboardEntries(gid).length, bring: loadBringLists(gid).length,
+        poll: loadPolls(gid).length, timetable: loadTimetablePlans(gid).length,
+        cost: loadExpenses(gid).length, budget: listBudgetConfigs(gid).length,
+      },
+    };
+  }, GID);
+  console.log('NACH Zustimmung         :', JSON.stringify(nach));
+
+  await a1.ctx.close(); await a2.ctx.close(); await ben.ctx.close();
+});
+
+test('1655A-4 GRENZE: Zweitgeraet frisch verknuepft, Liste noch nicht bei Ben', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a1 = await createGeraet(browser, 'Anna Handy');
+  const a2 = await createGeraet(browser, 'Anna PC');
+  const ben = await createGeraet(browser, 'Ben');
+  // Anna hat gerade eben ihren PC verknuepft — bei ihr stehen beide Geraete.
+  const kontoListe = [
+    { deviceId: a1.deviceId, pub: a1.pub, isMain: true },
+    { deviceId: a2.deviceId, pub: a2.pub, isMain: false },
+  ];
+  await setzeKontoListe(a1, kontoListe);
+  await setzeKontoListe(a2, kontoListe);
+  await ben.page.evaluate((peer) => {
+    localStorage.setItem('aregoland_contacts', JSON.stringify(
+      [{ deviceId: peer, displayName: 'Anna', publicKeyJwk: {}, addedAt: new Date().toISOString() }]));
+  }, a1.deviceId);
+  await seedGruppe(ben, a1.deviceId, ben.deviceId);
+  await seedGruppe(a2, a1.deviceId, ben.deviceId);
+  // ── UNTERSCHIED ZU 1655A-3: die Liste reist NICHT zu Ben. ──
+
+  const ziele = await fanout(ben);
+  console.log('### 1655A-4 (Grenze) ###');
+  console.log('Bens Fanout:', ziele.length, ziele.join(', '));
+  console.log('A2 ist Ziel:', ziele.includes(a2.deviceId));
+
+  const room = await ben.page.evaluate(async ({ x, y }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(x, y);
+  }, { x: ben.deviceId, y: a2.deviceId });
+  await verdrahteAlle(ben, room, a2.deviceId);
+  await verdrahteAlle(a2, room, ben.deviceId);
+  expect(await warteSignal(ben.page, 40_000), 'Ben: geprüfte Leitung').toBe(true);
+  expect(await warteSignal(a2.page, 40_000), 'Anna-PC: geprüfte Leitung').toBe(true);
+
+  // Ben faechert ueber SEINEN Fanout — Schleife woertlich aus onSendPinboard
+  // (use-calendar-sync-outbox.ts:898-907): jedes Ziel, Raum abgeleitet, senden.
+  const gesendet = await ben.page.evaluate(async ({ gid, ziele }) => {
+    const w = window as any;
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const now = new Date().toISOString();
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    const msg = { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry: { id: 'pin-1655-grenze', groupId: gid, authorDeviceId: me.deviceId, authorName: 'Ben', text: 'Ben pinnt', createdAt: now, updatedAt: now } };
+    const out: Record<string, boolean> = {};
+    for (const target of ziele) {
+      if (!target || target === me.deviceId) continue;
+      const roomId = await deriveRoomId(me.deviceId, target);
+      w.__p2p.connect(roomId);
+      out[target] = await w.__p2p.sendPinboard(roomId, msg);
+    }
+    return out;
+  }, { gid: GID, ziele });
+  console.log('Bens Sendungen (ueber den Fanout):', JSON.stringify(gesendet));
+
+  await sleep(6000);
+  const stand = await a2.page.evaluate(async (gid) => {
+    const w = window as any;
+    const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
+    const { loadPendingShares } = await import('/src/app/lib/share-consent.ts');
+    return { roh: w.__roh, eintraege: loadPinboardEntries(gid).length, wartend: loadPendingShares().length };
+  }, GID);
+  console.log('Auf Anna-PC:', JSON.stringify(stand));
+
+  // POSITIV-KONTROLLE: die Leitung selbst traegt sehr wohl — direkt in den Raum
+  // gesendet kommt dasselbe Paket an. Ohne sie hiesse „nichts angekommen" nichts.
+  await ben.page.evaluate(async ({ gid, room }) => {
+    const w = window as any;
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const now = new Date().toISOString();
+    await w.__p2p.sendPinboard(room, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry: { id: 'pin-1655-kontrolle', groupId: gid, authorDeviceId: me.deviceId, authorName: 'Ben', text: 'Kontrolle', createdAt: now, updatedAt: now } });
+  }, { gid: GID, room });
+  let kontrolle: any = null;
+  for (let i = 0; i < 20; i++) {
+    kontrolle = await a2.page.evaluate(() => ({ roh: (window as any).__roh }));
+    if (kontrolle.roh.pinboard) break;
+    await sleep(500);
+  }
+  console.log('Positiv-Kontrolle (direkt in den Raum):', JSON.stringify(kontrolle));
+
+  await a1.ctx.close(); await a2.ctx.close(); await ben.ctx.close();
+});
