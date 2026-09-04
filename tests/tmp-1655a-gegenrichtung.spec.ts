@@ -186,3 +186,164 @@ test('1655A-1 Fanout bei Ben: ist mein Zweitgeraet Ziel?', async ({ browser }) =
 
   await a1.ctx.close(); await a2.ctx.close(); await ben.ctx.close();
 });
+
+/** P2PManager mit geprüfter Signal-Linie hochziehen (aus group-leave-fanout-wire). */
+async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void> {
+  await g.page.evaluate(async ({ peerId, room }) => {
+    const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
+    const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const alte = JSON.parse(localStorage.getItem('aregoland_contacts') ?? '[]');
+    if (!alte.some((c: { deviceId: string }) => c.deviceId === peerId)) {
+      alte.push({ deviceId: peerId, displayName: 'Peer', publicKeyJwk: {}, addedAt: new Date().toISOString() });
+      localStorage.setItem('aregoland_contacts', JSON.stringify(alte));
+    }
+    const p2p = new P2PManager();
+    p2p.setIdentityPayload(JSON.stringify({
+      deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
+    }));
+    const { getSigningKey } = await import('/src/app/auth/identity.ts');
+    const { initializeKeyManager } = await import('/src/app/lib/signal/key-manager.ts');
+    const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
+    p2p.setSignalStore(result.store);
+    if (result.bundle) p2p.setSignalBundle(result.bundle);
+    const w = window as any;
+    w.__roh = [];
+    w.__p2p = p2p;
+    w.__room = room;
+    // Der ECHTE Empfangs-Zweig, Zeile fuer Zeile aus
+    // src/app/hooks/use-p2p-handlers.ts (manager.onPinboardPost).
+    const { getPeerIdFromRoomId } = await import('/src/app/lib/app-helpers.ts');
+    const { isSenderAccountProven } = await import('/src/app/lib/task-invitations.ts');
+    const { gateIncomingShare } = await import('/src/app/lib/share-consent.ts');
+    const { applyReceivedPinboardEntry } = await import('/src/app/lib/pinboard.ts');
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    // Die Zustimm-Handler ('pinboard' → isKnown/apply) haengen als Modul-Rumpf in
+    // use-p2p-handlers.ts. Ohne dieses Modul kennt share-consent.ts sie nicht.
+    await import('/src/app/hooks/use-p2p-handlers.ts');
+    p2p.onPinboardPost((roomId: string, msg: any) => {
+      w.__roh.push({ roomId, msg });
+      try {
+      if (!msg?.entry) { w.__tor = 'kein entry'; return; }
+      const me = loadIdentity();
+      if (!me) { w.__tor = 'keine identitaet'; return; }
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) { w.__tor = 'absender nicht konto-gebunden'; return; }
+      const g = gateIncomingShare({ kind: 'pinboard', objectId: msg.entry.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ entry: msg.entry, peerId }] } });
+      w.__tor = `gate=${g}`;
+      if (g !== 'apply') return;
+      applyReceivedPinboardEntry(msg.entry, peerId);
+      } catch (err) { w.__fehler = String(err); }
+    });
+    p2p.connect(room);
+  }, { peerId, room });
+}
+
+async function warteSignal(page: Page, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(() => (window as any).__p2p.getCallChannelSecurity((window as any).__room) === 'signal')) return true;
+    await sleep(150);
+  }
+  return false;
+}
+
+test('1655A-2 Leitung: kommt Bens Pinnwand-Eintrag auf Anna-PC an?', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a1 = await createGeraet(browser, 'Anna Handy');
+  const a2 = await createGeraet(browser, 'Anna PC');
+  const ben = await createGeraet(browser, 'Ben');
+
+  // Beide Anna-Geraete kennen ihre Konto-Liste (verknuepft), Ben kennt die Gruppe.
+  const kontoListe = [
+    { deviceId: a1.deviceId, pub: a1.pub, isMain: true },
+    { deviceId: a2.deviceId, pub: a2.pub, isMain: false },
+  ];
+  await setzeKontoListe(a1, kontoListe);
+  await setzeKontoListe(a2, kontoListe);
+  await ben.page.evaluate((peer) => {
+    localStorage.setItem('aregoland_contacts', JSON.stringify(
+      [{ deviceId: peer, displayName: 'Anna', publicKeyJwk: {}, addedAt: new Date().toISOString() }]));
+  }, a1.deviceId);
+  await seedGruppe(ben, a1.deviceId, ben.deviceId);
+  // Anna-PC kennt die Gruppe ueber den Gruppen-Topf (initGroupSync, App.tsx:1311).
+  await seedGruppe(a2, a1.deviceId, ben.deviceId);
+
+  // Annas Geraete-Liste reist zu Ben (echte Erzeuger-/Aufnahme-Wege).
+  const msg = await a1.page.evaluate(async (peer) => {
+    const { buildMyDeviceRosterMessage } = await import('/src/app/lib/device-roster-share.ts');
+    return JSON.parse(JSON.stringify(await buildMyDeviceRosterMessage(peer)));
+  }, ben.deviceId);
+  await ben.page.evaluate(async ({ von, msg }) => {
+    const { handleIncomingDeviceRoster } = await import('/src/app/lib/device-roster-share.ts');
+    return handleIncomingDeviceRoster(von, msg as never);
+  }, { von: a1.deviceId, msg });
+
+  const ziele = await fanout(ben);
+  console.log('### 1655A-2 ###');
+  console.log('Bens Fanout:', ziele.length, ziele.join(', '));
+  console.log('A2 ist Ziel:', ziele.includes(a2.deviceId));
+
+  // Leitung Ben <-> Anna-PC — genau der Raum, den onSendPinboard ableitet.
+  const room = await ben.page.evaluate(async ({ x, y }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(x, y);
+  }, { x: ben.deviceId, y: a2.deviceId });
+  await verdrahte(ben, a2.deviceId, room);
+  await verdrahte(a2, ben.deviceId, room);
+  expect(await warteSignal(ben.page, 40_000), 'Ben: geprüfte Leitung steht').toBe(true);
+  expect(await warteSignal(a2.page, 40_000), 'Anna-PC: geprüfte Leitung steht').toBe(true);
+
+  // Ben legt den Eintrag an und faechert ihn — Sende-Zeilen woertlich aus
+  // use-calendar-sync-outbox.ts (onSendPinboard, Zeile 894-908).
+  const gesendet = await ben.page.evaluate(async ({ gid, ziele }) => {
+    const w = window as any;
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const eintrag = {
+      id: 'pin-1655-a', groupId: gid, authorDeviceId: me.deviceId, authorName: 'Ben',
+      text: 'Ben pinnt etwas an', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    const msg = { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry: eintrag };
+    const out: Record<string, boolean> = {};
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    for (const target of ziele) {
+      if (!target || target === me.deviceId) continue;
+      const roomId = await deriveRoomId(me.deviceId, target);
+      w.__p2p.connect(roomId);
+      out[target] = await w.__p2p.sendPinboard(roomId, msg);
+    }
+    return out;
+  }, { gid: GID, ziele });
+  console.log('Sende-Ergebnis je Ziel:', JSON.stringify(gesendet));
+
+  // Ist der Eintrag auf Anna-PC?
+  let angekommen: any = null;
+  for (let i = 0; i < 40; i++) {
+    angekommen = await a2.page.evaluate(async (gid) => {
+      const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
+      const { loadPendingShares } = await import('/src/app/lib/share-consent.ts');
+      const w = window as any;
+      return {
+        roh: w.__roh?.length ?? 0,
+        tor: w.__tor ?? null,
+        fehler: w.__fehler ?? null,
+        eintraege: loadPinboardEntries(gid).map((e: { id: string }) => e.id),
+        wartend: loadPendingShares().map((s: { id: string; kind: string }) => `${s.kind}:${s.id}`),
+      };
+    }, GID);
+    if (angekommen.roh > 0) break;
+    await sleep(500);
+  }
+  console.log('Auf Anna-PC:', JSON.stringify(angekommen));
+
+  // Und wenn Anna auf dem PC zustimmt?
+  const nachZustimmung = await a2.page.evaluate(async (gid) => {
+    const { loadPendingShares, acceptPendingShare } = await import('/src/app/lib/share-consent.ts');
+    const offen = loadPendingShares();
+    for (const s of offen) acceptPendingShare(s.id);
+    const { loadPinboardEntries } = await import('/src/app/lib/pinboard.ts');
+    return { angenommen: offen.length, eintraege: loadPinboardEntries(gid).map((e: { id: string }) => e.id) };
+  }, GID);
+  console.log('Nach Zustimmung auf Anna-PC:', JSON.stringify(nachZustimmung));
+
+  await a1.ctx.close(); await a2.ctx.close(); await ben.ctx.close();
+});
