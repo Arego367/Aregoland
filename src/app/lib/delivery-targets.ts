@@ -52,10 +52,15 @@
  * beglaubigte Liste fällt aus dem Ziel — beim Verwalter fängt es der
  * Familien-Verbund (726), beim Gruppen-Bekannten der Gruppen-Beleg (1477); ein
  * normaler Kontakt ohne gemeinsame Gruppe hat keinen Träger. Es heilt, sobald
- * eine beglaubigte Liste ankommt, und die Beglaubigung überlebt den Neustart
- * (persistent im Speicher der Liste). Was NICHT heilt: eine Gegenseite, die
- * gar keine beglaubigte Liste schickt (834o, 1221k). Der Erreichbarkeits-Preis
- * hat sein eigenes Deckblatt (1562) und wird dort entschieden, nicht hier.
+ * eine beglaubigte Liste ankommt — aber den Neustart überlebt nur das
+ * BEWEISMATERIAL, nicht der Schluss daraus (1606m). Der liegt flüchtig in
+ * {@link contact-device-rosters} (`provenAttested`, modul-privat, kein Setzer)
+ * und wird einmal je Sitzung von `verifyStoredAttestations()` neu gerechnet
+ * (App-Start). Bis das gelaufen ist, trägt keine Liste eine Berechtigung — was
+ * dieses Startfenster kostet, hat sein eigenes Deckblatt (1624). Was NICHT
+ * heilt: eine Gegenseite, die gar keine beglaubigte Liste schickt (834o,
+ * 1221k). Der Erreichbarkeits-Preis hat sein eigenes Deckblatt (1562) und wird
+ * dort entschieden, nicht hier.
  *
  * Aufgelöst ist die Abwägung nach **P16** + **P14**: eng senden, und ein Ziel,
  * das nicht erreicht wird, nicht als erreicht ausgeben. Auswärts IST das Paket

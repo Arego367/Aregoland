@@ -20,7 +20,8 @@
  * beansprucht" — es heißt NICHT „das Gerät gehört zu diesem Konto" und erst
  * recht nicht „diese Liste gehört dem, der sie schickt". Beides sagt seit 1500
  * der Beweis, den `roster-attestation::verifyRosterAttestation` prüft; was er
- * trägt, steht als {@link StoredRoster.attested} neben der Liste. Eine Liste
+ * trägt, steht seit 1606m im flüchtigen {@link provenAttested}, nicht mehr
+ * auf der Platte ({@link StoredRoster.attestation} hält nur das Material). Eine Liste
  * ohne Beweis wird unverändert angenommen und benutzt — sie trägt nur keine
  * Berechtigung.
  */
@@ -107,7 +108,8 @@ export function getContactDevices(contactDeviceId: string): AccountDevice[] {
 
 /**
  * Dieselbe Liste, aber nur die Geräte, die ihren BEWEIS mitbringen
- * ({@link StoredRoster.attested}) — die Fassung für eine Empfänger-Liste.
+ * ({@link provenAttested} — der Schluss dieser Sitzung, nicht die Platte) —
+ * die Fassung für eine Empfänger-Liste.
  *
  * Warum es die als eigene Zeile braucht und der Beweis-Modus des Personen-Index
  * dafür nicht reicht: der Index ist gar nicht die einzige Tür zu einer
