@@ -8460,19 +8460,54 @@ PLAYWRIGHT_TESTS=(
   #       anderen haben einen (bei `fremd` traegt kein erneuter Versuch — weder
   #       fuer den Bestohlenen noch fuer den Erben, P14); ohne Fehlschlag steht
   #       nichts da; angekuendigt als role=status + aria-live=polite, nie als
-  #       alert (R5/P13). 11 Tests, ~43 s.
+  #       alert (R5/P13). 12 Tests, ~54 s.
   #       NICHT GEDECKT, ausdruecklich: die Gruender-Schranke steht nicht in der
   #       Karte, sondern im `SpacesScreen`
   #       (`!spaceDead && selectedSpace.founderId === identity?.deviceId`) — wer
   #       sie herausnimmt, bleibt hier gruen. Ebenso das Zeichen in der
   #       Listen-Zeile und die fuenf Wiederhol-Anlaesse. Beides braucht den
   #       `SpacesScreen` selbst und ist ein eigener Schnitt.
-  #       Gemessen vor dem Eintragen: 5 Laeufe -> 5x gruen (11 Tests), 0x
-  #       falsch-rot, langsamster 49,6 s.
-  #       Gegenprobe — 5 Mutanten, jeder einzeln zurueckgedreht, danach die Datei
-  #       byte-gleich: `RETRY_HELPS.fremd` auf true (Sackgassen-Knopf) -> 1 rot;
-  #       Melde-Bereich ohne role/aria-live -> 6 rot; roher Sprach-Schluessel
-  #       statt `t()` -> 1 rot; die Karte rendert gar nichts mehr -> 10 rot.
+  #       NACHGERUESTET (Befund des Testers, 1525ad): Der erste Stand pruefte je
+  #       Grund nur „Deutsch und laenger als 40 Zeichen". Sein Mutant — alle vier
+  #       uebrigen Gruende auf den `fremd`-Text gelegt — blieb 11 von 11 GRUEN.
+  #       Der Lauf hiess „nennt den Grund" und mass „nennt irgendetwas
+  #       Deutsches"; ein Mensch mit falsch gehender Uhr haette gelesen „gehoert
+  #       jemand anderem … schreib uns im Support-Chat", mit dem Knopf „Noch
+  #       einmal" daneben. Seither nagelt eine Erwartungs-Tabelle die ZUORDNUNG
+  #       fest (Grund -> Schluessel, gelesen aus `de.json`, nicht abgetippt): wer
+  #       die Texte umformuliert, bleibt gruen; wer den `switch` umhaengt, wird
+  #       rot. Dazu die Gegenrichtung „alle fuenf sagen etwas Verschiedenes".
+  #       Gemessen vor dem Eintragen, gegen 58ca7d42: 5 Laeufe -> 5x gruen, 0x
+  #       falsch-rot, langsamster 54,5 s (12 Tests seit der Nachruestung).
+  #       Gegenprobe — jeder Mutant einzeln zurueckgedreht, danach die Datei
+  #       byte-gleich (sha256 gegengeprueft): `RETRY_HELPS.fremd` auf true
+  #       (Sackgassen-Knopf) -> 1 rot; Melde-Bereich ohne role/aria-live -> 6
+  #       rot; roher Sprach-Schluessel statt `t()` -> 1 rot; die Karte rendert
+  #       gar nichts mehr -> 11 rot; alle vier auf den `fremd`-Text (Mutant des
+  #       Testers) -> 5 rot (vorher 0); EIN Grund auf den `fremd`-Text -> 2 rot;
+  #       zwei Gruende VERTAUSCHT -> 2 rot.
+  #       WELCHER MUTANT AN WELCHEM HALT STIRBT — sonst waere unklar, ob beide
+  #       Richtungen ueberhaupt je ausgefuehrt wurden: der Mutant des Testers
+  #       toetet BEIDE (4x „nennt den Grund" + 1x „verschieden"), die
+  #       VERTAUSCHUNG dagegen NUR „nennt den Grund" — die
+  #       Verschiedenheits-Pruefung bleibt dabei gruen, weil vertauschte Texte
+  #       weiterhin fuenf verschiedene sind. Genau daran haengt, dass die
+  #       Erwartungs-Tabelle mehr leistet als die Gegenrichtung und keine der
+  #       beiden die andere ersetzt.
+  #       EIN MUTANT MUSS GRUEN BLEIBEN, und er wurde gefahren statt behauptet:
+  #       `anchorClockBody` in `de.json` umformuliert (anderer Wortlaut, gleiche
+  #       Aussage) -> 12 von 12 gruen. Die Tabelle liest die Texte aus `de.json`,
+  #       haengt also an der ZUORDNUNG und an keinem Wortlaut; ein Eintrag, der
+  #       bei jeder Umformulierung falsch rot wird, haelt sonst irgendwann den
+  #       Deploy fuer alle auf und wird weggeklickt statt gelesen.
+  #       Und eine Schwaeche, die dabei auffiel und behoben ist: die
+  #       Verschiedenheits-Pruefung las zuerst den GANZEN Text mitsamt der
+  #       Knopf-Beschriftung — zwei Gruende mit derselben Botschaft sahen dadurch
+  #       verschieden aus, sobald einer einen Knopf hat und der andere nicht.
+  #       Sie vergleicht jetzt die Botschaft ohne den Knopf; der Mutant „EIN
+  #       Grund auf den `fremd`-Text" ging davon von 1 auf 2 rot — er ist genau
+  #       der Fall, denn `fremd` hat keinen Knopf und der umgehaengte Grund
+  #       behaelt seinen (`RETRY_HELPS` bleibt ja unangetastet).
   #       NICHT gefangen und nachweislich gedeckt — derselbe Fall wie beim
   #       Speicher-Lauf darueber: `aria-hidden` am Icon entfernt -> 0 rot, weil
   #       `StatusCard` es an seinen eigenen Rahmen haengt und die Zusage ueber

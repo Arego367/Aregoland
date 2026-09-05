@@ -53,10 +53,13 @@ interface Befund {
   hoeflichAngekuendigt: boolean;
   draengt: boolean;
   iconVersteckt: boolean;
+  titelPasst: boolean;
+  bodyPasst: boolean;
 }
 
 interface MountModule {
   messen: (grund: Grund | null) => Promise<Befund>;
+  alleTexte: () => Promise<Record<string, string>>;
   abraeumen: () => Promise<void>;
 }
 
@@ -81,7 +84,11 @@ for (const grund of [...MIT_KNOPF, 'fremd' as Grund]) {
 
     expect(b.sichtbar, 'die Karte hat eine Fläche').toBe(true);
     expect(b.roherSchluessel, 'es steht echter Text da, kein roher Sprach-Schlüssel (R5)').toBe(false);
-    expect(b.text.length, 'und der Text ist mehr als ein Wort').toBeGreaterThan(40);
+    // Der Kern von P14: nicht „ein Grund", sondern DIESER Grund. Ohne die
+    // beiden Zeilen bleibt der Lauf grün, wenn alle fünf denselben Satz zeigen
+    // — gemessen vom Tester (1525ad).
+    expect(b.titelPasst, 'der Titel gehört zu genau diesem Grund').toBe(true);
+    expect(b.bodyPasst, 'und der Text auch (P14: DER Grund, nicht irgendeiner)').toBe(true);
     expect(b.hoeflichAngekuendigt, 'eine Sprachausgabe erfährt davon (role=status, aria-live=polite)').toBe(true);
     expect(b.draengt, 'aber wird nicht unterbrochen (kein role=alert, P13)').toBe(false);
     expect(b.iconVersteckt, 'das Icon wird nicht vorgelesen (R5)').toBe(true);
@@ -108,4 +115,19 @@ test('Gegenprobe: ohne Fehlschlag steht hier nichts', async ({ page }) => {
   const b = await messen(page, null);
   expect(b.sichtbar, 'kein Fehlschlag, keine Karte').toBe(false);
   expect(b.knopfDa).toBe(false);
+});
+
+test('Die fünf Gründe sagen fünf verschiedene Sachen', async ({ page }) => {
+  // Zweite Richtung zur Erwartungs-Tabelle: sie prüft die Zuordnung, das hier
+  // prüft eine BEZIEHUNG zwischen den Werten und hängt an keinem Wortlaut.
+  // Wer Tabelle und `switch` gemeinsam verflacht, wird hier rot.
+  await page.goto('/');
+  const texte = await page.evaluate(async (modul) => {
+    const m = (await import(modul)) as MountModule;
+    return m.alleTexte();
+  }, MODUL);
+
+  const werte = Object.values(texte);
+  expect(werte.length, 'alle fünf Gründe gemessen').toBe(5);
+  expect(new Set(werte).size, 'jeder Grund sagt etwas anderes').toBe(5);
 });

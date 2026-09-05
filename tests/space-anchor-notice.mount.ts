@@ -34,6 +34,28 @@ import {
   clearSpaceAnchorFailure,
   type SpaceAnchorFailureReason,
 } from '@/app/lib/space-anchor-failure';
+import de from '@/i18n/locales/de.json';
+
+/**
+ * Welcher Grund welchen Text bekommt — die Zuordnung, um die es geht.
+ *
+ * **Warum gegen `de.json` und nicht gegen hier hingeschriebene Sätze:** Die
+ * Zusage aus **P14** ist nicht „es steht Text da", sondern „es steht DER Grund
+ * da, der zu diesem Fall gehört". Ein Lauf, der nur auf Deutsch und Länge
+ * prüft, bleibt grün, wenn alle fünf Gründe denselben Satz zeigen — genau das
+ * hat der Tester gemessen (1525ad: alle fünf auf den `fremd`-Text gelegt →
+ * 11 von 11 grün). Diese Tabelle nagelt die ZUORDNUNG fest, nicht den Wortlaut:
+ * wer die Texte umformuliert, bleibt grün; wer den `switch` in der Karte
+ * umhängt, wird rot.
+ */
+const T = (de as { spaces: Record<string, string> }).spaces;
+export const ERWARTET: Record<SpaceAnchorFailureReason, { titel: string; body: string }> = {
+  fremd:            { titel: T.anchorForeignTitle, body: T.anchorForeignBody },
+  zu_jung:          { titel: T.anchorPendingTitle, body: T.anchorTooYoungBody },
+  uhr_falsch:       { titel: T.anchorPendingTitle, body: T.anchorClockBody },
+  abgelehnt:        { titel: T.anchorPendingTitle, body: T.anchorRejectedBody },
+  nicht_erreichbar: { titel: T.anchorPendingTitle, body: T.anchorOfflineBody },
+};
 
 export const HOST_ID = 'anchor-notice-host';
 export const SPACE_ID = 'space-pruef-1525';
@@ -55,6 +77,10 @@ export interface Befund {
   draengt: boolean;
   /** Ist das Icon vor der Sprachausgabe versteckt (R5)? */
   iconVersteckt: boolean;
+  /** Steht der Titel, der zu DIESEM Grund gehört? */
+  titelPasst: boolean;
+  /** Steht der Grund-Text, der zu DIESEM Grund gehört? */
+  bodyPasst: boolean;
 }
 
 let root: Root | null = null;
@@ -145,7 +171,33 @@ export async function messen(grund: SpaceAnchorFailureReason | null): Promise<Be
     iconVersteckt: [...host().querySelectorAll('svg')].every(
       (svg) => svg.closest('[aria-hidden="true"]') !== null || svg.getAttribute('aria-hidden') === 'true',
     ),
+    titelPasst: grund !== null && text.includes(ERWARTET[grund].titel),
+    bodyPasst: grund !== null && text.includes(ERWARTET[grund].body),
   };
+}
+
+/**
+ * Alle fünf Gründe nacheinander rendern und ihre Texte zurückgeben.
+ *
+ * Dient der zweiten Richtung: die fünf Texte müssen paarweise VERSCHIEDEN sein.
+ * Die Erwartungs-Tabelle oben allein fängt „alle gleich" schon — diese Prüfung
+ * fängt zusätzlich den Fall, dass jemand Tabelle UND `switch` gemeinsam
+ * verflacht. Sie hängt an keinem Wortlaut.
+ */
+export async function alleTexte(): Promise<Record<string, string>> {
+  const raus: Record<string, string> = {};
+  for (const grund of Object.keys(ERWARTET) as SpaceAnchorFailureReason[]) {
+    await messen(grund);
+    // NUR die Botschaft, ohne die Knopf-Beschriftung. Gemessen: nimmt man den
+    // ganzen Text, sehen zwei Gründe mit DERSELBEN Botschaft verschieden aus,
+    // sobald einer einen Knopf hat und der andere nicht („Noch einmal" hängt
+    // sonst mit drin) — dann prüft diese Zeile den Knopf statt den Grund.
+    const bereich = host().querySelector('[role="status"]');
+    const knopfText = bereich?.querySelector('button')?.textContent ?? '';
+    raus[grund] = (bereich?.textContent ?? '').replace(knopfText, '').trim();
+  }
+  await abraeumen();
+  return raus;
 }
 
 export async function abraeumen(): Promise<void> {
