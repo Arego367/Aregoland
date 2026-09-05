@@ -453,6 +453,19 @@ const MANUAL_ACCOUNT_FSK = {
   // ein bestätigtes Konto Verwalter sein kann — ohne Bestätigung könnte Aras den
   // Eltern-Ablauf nicht mehr testen.
   'AL-Arego': 18,
+  // 05.09.2026 — Support-Ticket #127, freigegeben von Aras („Mach diesen
+  // AL-1002F als FSK 18"). Wie bei 'AL-1000A' liegt die Nachweis-Prüfung beim
+  // Freigeber; der Developer sieht sie nie, und im Ticket steht sie auch nicht
+  // (der Mensch ZEIGT den Nachweis, er gibt ihn nicht ab — S2, R6). Hier steht
+  // nur das Ergebnis.
+  //
+  // Vor dem Eintrag am laufenden Server gegengelesen (nur gelesen, nichts
+  // geschrieben): die AL-ID gibt es wirklich — `al_id_registry` führt sie mit
+  // `kind='person'` —, und das Konto steht auf FSK 0. Der Eintrag hebt also
+  // wirklich etwas; ein Vertipper in der Kennung wäre ein stiller Nicht-Treffer
+  // geblieben, weil `applyManualAccountFsk` eine unbekannte Kennung einfach
+  // nicht findet und nichts meldet.
+  'AL-1002F': 18,
 };
 
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_ACCOUNT_FSK als
