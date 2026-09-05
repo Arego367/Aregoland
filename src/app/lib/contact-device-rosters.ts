@@ -64,6 +64,16 @@ interface StoredRoster {
     /** Der Konto-Schlüssel, der sie geleistet hat. */
     accountKeyJwk: JsonWebKey;
   };
+  /**
+   * NUR ALT-BESTAND (vor 1606m) — der fertige SCHLUSS ohne sein Beweismaterial.
+   *
+   * Er wird nirgends mehr gelesen, um zu entscheiden: er ist genau das, was ein
+   * Fremder hätte hinschreiben können. Er steht hier trotzdem im Typ, weil er
+   * das MERKMAL dieses Alt-Bestands ist — daran erkennt {@link legacyRosterAnchors}
+   * die Einträge, die aus eigener Kraft nie wieder beglaubigt werden können
+   * (**S15**, 1650). Sobald ein Beleg ankommt, fällt das Feld weg.
+   */
+  attested?: string[];
 }
 
 type RosterStore = Record<string, StoredRoster>;
@@ -304,6 +314,48 @@ function upgradeAttestation(
   saveStore(store);
   noteProven(contactDeviceId, next);
   return true;
+}
+
+/**
+ * **S15 (1650): der Weg für die alten Daten.**
+ *
+ * Ein vor 1606m abgelegter Eintrag trägt nur den alten `attested`-Schluss und
+ * kein `attestation`. {@link verifyStoredAttestations} übergeht ihn (gemessen vom
+ * Tester, 1650h: `geprueft=0`) — aus eigener Kraft wird er nie wieder beglaubigt.
+ * Solange er das nicht ist, kommen die ZUSATZ-Geräte dieses Kontakts durch keine
+ * der drei verengten Türen mehr (Weckruf, Anruf-Eingang, gesperrter Bildschirm).
+ * Der Kontakt selbst bleibt erreichbar — der Anker fällt nie.
+ *
+ * Diese Zeile liefert die ANKER solcher Einträge, damit der Umbau seinen Weg
+ * mitbringt statt still auf Glück zu warten: der Aufrufer zieht einmal je Sitzung
+ * die Leitung zum Anker hoch, und dessen `connected` schickt die Liste samt Beleg
+ * neu (`flushDeviceRoster`, {@link use-p2p-handlers}). Danach hebt
+ * {@link upgradeAttestation} den Beleg auch bei GLEICHEM Zeitstempel an, und das
+ * Alt-Merkmal fällt weg — der Eintrag kommt hier nie wieder vor.
+ *
+ * Es sind ausdrücklich NUR die Alt-Einträge. Ein Kontakt, der noch nie eine
+ * beglaubigte Liste geschickt hat, trägt weder `attested` noch `attestation` und
+ * steht hier nicht: bei ihm ist nichts zu heilen, und ein Anstoß bei jedem Start
+ * wäre ein Dauer-Verbrauch ohne Gegenwert. Die Menge kann darum nur schrumpfen.
+ *
+ * Gibt die bekannten Geräte-IDs (Anker) zurück — keine behauptete Kennung tritt
+ * heraus, sie sind die Schlüssel des eigenen Speichers.
+ */
+export function legacyRosterAnchors(): string[] {
+  const out: string[] = [];
+  for (const [contactDeviceId, entry] of Object.entries(loadStore())) {
+    // Das AUSSCHLUSS-Kriterium ist der Beleg, nicht das Verschwinden des alten
+    // Merkmals. Hier stand kurz eine Zeile, die `attested` beim Anheben des
+    // Belegs mit wegraeumte — sie war nicht falsch, sie aenderte nur nichts:
+    // gemessen (Mutant, 1650) blieb der Lauf ohne sie 3 von 3 gruen, weil ein
+    // Eintrag MIT Beleg ohnehin schon hier heraus faellt. Eine Zeile, deren
+    // Schaden sich nicht benennen laesst, gehoert weg.
+    if (!contactDeviceId || entry?.attestation) continue;
+    if (!Array.isArray(entry?.attested) || entry.attested.length === 0) continue;
+    if (!entry.devices?.length) continue;
+    out.push(contactDeviceId);
+  }
+  return out;
 }
 
 /**

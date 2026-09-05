@@ -99,12 +99,28 @@ export function shouldWakeBack(routing: WakeupRouting | undefined): boolean {
 
 /**
  * Die Räume, gegen die sich ein Weckruf auflösen lässt: alle Paar-Räume der
- * eigenen Kontakte (inkl. deren Zusatz-Geräte) und die Räume offener
+ * eigenen Kontakte (inkl. ihrer BELEGTEN Zusatz-Geräte) und die Räume offener
  * Unterhaltungen, dazu die gerade aktiven Anruf-Räume. OHNE blockierte —
  * `allowedCallRooms` lässt sie bewusst weg, und die Unterhaltung bleibt beim
  * Blockieren stehen, also käme der Raum sonst durch die Hintertür zurück. Ein
  * Blockierter, der einen Rück-Weckruf bekäme, wüsste damit „das Gerät ist wach
  * und kennt mich noch" — genau davor schützt das Blockieren.
+ *
+ * DIESE LISTE IST NICHT NUR EINE LESE-FRAGE, UND DAS WAR DER FEHLER BIS 1650.
+ * Ihr Ergebnis geht durch {@link resolveWakeupRoom} in `requestDeliveryFrom`
+ * (`use-p2p-handlers`) und von dort in {@link sendWakeup} — es entscheidet also,
+ * WEM dieses Gerät antwortet. Bis 1650 speiste sich `allowedCallRooms` aus der
+ * rohen Geräte-Liste der Kontakte: schrieb ein Kontakt die Kennung eines
+ * Unbeteiligten in seine eigene Liste, wuchs diese Liste von 1 auf 2, der Weckruf
+ * des Unbeteiligten wurde angenommen statt abgewiesen, und der Rück-Weckruf kam
+ * bei ihm an — gefahren vom Tester (1650e, echter Signaling-Server, echte
+ * Nutzlast; ohne die Behauptung kam nichts an). Der Satz kommt seit 1650 aus
+ * `resolveCallTargets`; der Riegel dafür sitzt in {@link native-call-gate}.
+ *
+ * Der Absender kann sich seinen Raum dabei nicht selbst aussuchen: der Server
+ * leitet ihn aus den signatur-gebundenen Kennungen ab (`pairRoom`), ein
+ * mitgeschickter Raum wird ignoriert und eine fremde Identität mit 403 abgewiesen
+ * (ebenfalls 1650e). Ein Weckruf auf den Raum ICH↔X kann darum nur von X kommen.
  *
  * Rein lokal — nichts davon verlässt das Gerät.
  */

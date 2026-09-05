@@ -124,6 +124,7 @@ import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welco
 import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/app/lib/mls/welcome-pending";
 import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
+import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
@@ -3690,6 +3691,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
     const initialFlushTimer = setTimeout(() => {
       void flushAllPending();
+      // 1650 (**S15**): der Weg für die alten Daten. Ein vor 1606m abgelegter
+      // Roster trägt nur den alten Schluss und kein Beweismaterial — er wird aus
+      // eigener Kraft nie wieder beglaubigt (gemessen 1650h: `geprueft=0`), und
+      // seit die drei Eingangs-Türen eng sind, kommen die ZUSATZ-Geräte dieses
+      // Kontakts dann nicht mehr durch. Der Kontakt selbst bleibt erreichbar, der
+      // Anker fällt nie. Statt still darauf zu warten, dass die Gegenseite von
+      // sich aus vorbeikommt, ziehen wir die Leitung zum ANKER einmal je Sitzung
+      // hoch: sein `connected` schickt die Liste samt Beleg neu
+      // (`flushDeviceRoster` oben), `upgradeAttestation` hebt den Beweis auch bei
+      // gleichem Zeitstempel an — und ein Eintrag MIT Beleg steht nicht mehr auf
+      // dieser Liste, der Anstoß erledigt sich also selbst. Nur Alt-Bestand: ein Kontakt, der noch
+      // nie beglaubigt geteilt hat, steht gar nicht in der Liste (dort ist nichts
+      // zu heilen, und ein Anstoß bei jedem Start wäre Dauer-Verbrauch ohne
+      // Gegenwert). Best-effort — klappt es nicht, steht es beim nächsten Start
+      // wieder an.
+      const meForLegacy = loadIdentity();
+      if (meForLegacy?.deviceId) {
+        for (const anchor of legacyRosterAnchors()) {
+          if (!anchor || anchor === meForLegacy.deviceId) continue;
+          try { manager.connect(deriveRoomId(meForLegacy.deviceId, anchor)); } catch { /* best effort */ }
+        }
+      }
     }, 4000);
 
     // Der Tap auf eine Benachrichtigung (nativ wie Service Worker) läuft NICHT

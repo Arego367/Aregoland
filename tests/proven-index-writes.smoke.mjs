@@ -790,6 +790,11 @@ const INVENTAR = {
     ["verifyStoredAttestations", "schreibt-geprueft"],
     ["clearProvenAttestations", "schreibt-roh"],
     ["findContactByDevice", "liest"],
+    // 1650: gibt die ANKER der Alt-Eintraege heraus (Schluss ohne Beleg, vor
+    // 1606m). Reine Lese-Zeile — sie fasst weder den Speicher noch den
+    // Beweis-Topf an; ihr Aufrufer zieht damit nur eine Leitung hoch, damit die
+    // Gegenseite ihre Liste samt Beleg neu schickt (**S15**).
+    ["legacyRosterAnchors", "liest"],
   ],
   "signal/guardian-targets.ts": [
     ["resolveGuardianTargets", "schreibt-geprueft"],

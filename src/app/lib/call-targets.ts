@@ -113,21 +113,34 @@ export function resolveCallTargets(myDeviceId: string, contactDeviceId: string):
  * Der WEITE Satz: dieselben Rooms, aber über die Geräte-Listen, wie sie
  * ankommen — Behauptungen eingeschlossen.
  *
- * NICHT ZUM SENDEN. Es gibt genau zwei Fragen, für die der weite Satz der
- * richtige ist, und beide schicken nichts hinaus:
+ * NICHT ZUM SENDEN. Es bleibt seit 1650 GENAU EINE Frage, für die der weite Satz
+ * der richtige ist:
  *
- *  - **Der Eingangs-Filter der nativen Hülle** ({@link native-call-gate}):
- *    welche Pair-Rooms dürfen dieses Gerät anklingeln. Hier ist Enge kein
- *    Gewinn, sondern ein Verlust — ein ehrliches Zweitgerät ohne beglaubigte
- *    Liste erreichte mich sonst nicht mehr. Ob der Satz auch dort enger werden
- *    sollte, ist die umgekehrte Richtung (einwärts) und eine eigene Frage; sie
- *    ist bewusst NICHT mit 1561 beantwortet, weil sie niemand gemessen hat
- *    (**A17**).
  *  - **Das Aufräumen der Outbox** (Text-Korrektur, Löschen): dort wird eine
  *    wartende Nachricht aus Ziel-Rooms GERÄUMT. Ein Room zu viel zu räumen ist
  *    folgenlos; einen zu wenig nicht — ein vor 1561 eingereihter Eintrag käme
  *    sonst nie mehr weg und liefe beim nächsten Flush als alte Fassung hinaus
- *    (**S15**).
+ *    (**S15**). Der weite Satz ist hier also nicht geduldet, sondern der
+ *    RICHTIGE: gefragt wird „was könnte je hineingeraten sein", nicht „wer darf".
+ *
+ * DIE ZWEITE FRAGE IST WEG, UND DAS IST DIE KORREKTUR. Bis 1650 stand hier als
+ * erster Punkt der Eingangs-Filter der nativen Hülle ({@link native-call-gate}),
+ * mit der Begründung „einwärts, hier geht nichts hinaus" und dem ausdrücklichen
+ * Zusatz, die Frage habe niemand gemessen (**A17**). Beides ist überholt:
+ *
+ *  - Es GING etwas hinaus. Der Satz speist über `allowedCallRooms` →
+ *    `candidateRooms` die Auflösung eingehender Weckrufe, und deren Ergebnis
+ *    geht in `requestDeliveryFrom` → `sendWakeup(…, 'deliver')`. Gefahren vom
+ *    Tester (1650e, 57 Prüfungen, echter Signaling-Server): schreibt ein Kontakt
+ *    die Kennung eines Unbeteiligten in seine eigene Liste, kommt der
+ *    Rück-Weckruf bei diesem Unbeteiligten an; ohne die Behauptung kommt nichts
+ *    an.
+ *  - Und die Enge ist bezahlbar, anders als 1583e (Tester 1650h, 47 Prüfungen):
+ *    der Anker fällt in {@link collect} nie weg, verloren geht nur ein
+ *    Zusatz-Gerät ohne beglaubigte Liste.
+ *
+ * Der Eingang läuft darum seit 1650 über {@link resolveCallTargets}. Wer ihn
+ * hierher zurückholt, öffnet den gemessenen Weg wieder.
  */
 export function resolveAllKnownRooms(myDeviceId: string, contactDeviceId: string): CallTarget[] {
   return collect(myDeviceId, contactDeviceId, () => {

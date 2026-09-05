@@ -13,7 +13,7 @@
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability } from "@/app/lib/child-lock";
-import { findContactByDevice } from "@/app/lib/contact-device-rosters";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { writeLocal } from "@/app/lib/local-store";
 
@@ -39,20 +39,55 @@ export function setUnknownPolicy(p: UnknownPolicy): void {
 }
 
 /** Sender ist „unbekannt", wenn er weder ein direkter Kontakt ist NOCH ein
- *  weiteres Gerät eines bekannten Kontakts (Multi-Device Phase 2: dessen geteilte
- *  Geräte-Liste, {@link contact-device-rosters}). Letzteres löst Aras' Symptom
+ *  BELEGT weiteres Gerät eines bekannten Kontakts. Letzteres löst Aras' Symptom
  *  „sende von Windows, keiner sieht es": die Windows-Geräte-ID steht nicht direkt in
- *  den Kontakten, aber im geteilten Roster des bekannten Kontakts (= seinem Handy),
- *  darf also nicht als Unbekannter verworfen werden. */
+ *  den Kontakten, aber sie gehört nachweisbar zum Konto des bekannten Kontakts
+ *  (= seinem Handy), darf also nicht als Unbekannter verworfen werden.
+ *
+ *  1650 — DIE ZWEITE HÄLFTE DIESES SATZES HING AN EINER FREMDEN BEHAUPTUNG.
+ *  Bis dahin fragte diese Zeile `findContactByDevice`, also die ROHE geteilte
+ *  Geräte-Liste. Wer darin eine fremde Kennung unterbrachte, machte einen
+ *  Unbeteiligten zum „bekannten Absender" — und ein bekannter Absender kommt
+ *  durch {@link shouldDropIncomingFrom} unabhängig vom Fremd-Schalter durch.
+ *  Gemessen vom Tester (1652c, streng kontakte-only Welt): `isUnknownSender`
+ *  kippte nach der Behauptung eines Dritten von `true` auf `false`, das Offer
+ *  erreichte den Klingel-Zustand, und der an die native Hülle gespiegelte Satz
+ *  trug ihn am GESPERRTEN Bildschirm mit — bei unverändert `allowStrangers=false`.
+ *  Damit hing Aras' Regel „ohne Kontakte gibt es keinen Anruf" (550n/550q) an
+ *  dem, was ein Dritter über den Anrufer behauptet hat (**S13** und **S17**).
+ *
+ *  Gefragt wird darum die Empfänger-Tür ({@link delivery-targets}), die nur den
+ *  Beweis-Modus kennt: gehören die Kennung des Absenders und die eines meiner
+ *  Kontakte BELEGBAR zum selben Konto? Der direkte Kontakt bleibt der ANKER und
+ *  wird eine Zeile darüber ohne jede Bedingung anerkannt — verloren geht nie ein
+ *  Kontakt, sondern höchstens ein Zusatz-Gerät ohne beglaubigte Liste (**P14**,
+ *  Preis gemessen 1650h).
+ *
+ *  KEIN RÜCKFALL (**S12**): ist der Beweis-Topf leer (frischer Start, bevor
+ *  `verifyStoredAttestations()` gelaufen ist), gilt der engere Zustand — das ist
+ *  die richtige Richtung (**P16**), nicht ein Notfall, in dem die rohe Liste
+ *  einspringt. */
 export function isUnknownSender(deviceId: string): boolean {
   if (!deviceId) return true;
-  if (loadContacts().some((c) => c.deviceId === deviceId)) return false;
-  return findContactByDevice(deviceId) === null;
+  const contacts = loadContacts();
+  if (contacts.some((c) => c.deviceId === deviceId)) return false;
+  const proven = buildDeliveryIndex();
+  return !contacts.some((c) => !!c.deviceId && proven.sameAccount(c.deviceId, deviceId));
 }
 
 /** True wenn ein eingehendes Paket des Senders verworfen werden soll
  *  (Policy `block` und Sender ausserhalb der Kontakte). Wird im P2P-Receiver
- *  und im Inbox-WS-Handler vor jeder Paket-Verarbeitung gecheckt. */
+ *  und im Inbox-WS-Handler vor jeder Paket-Verarbeitung gecheckt.
+ *
+ *  1650 — WAS DIE ENGE HIER ZUSÄTZLICH KOSTET, ausdrücklich benannt (**P14**):
+ *  Diese Zeile fragt dieselbe Wurzel wie das Anruf-Gate, also wirkt die
+ *  Verengung aus {@link isUnknownSender} auch hier. Bei Policy `block` (NICHT
+ *  die Vorgabe — die ist `allow`) fällt damit auch das Paket eines EHRLICHEN
+ *  Zusatz-Geräts weg, dessen Liste noch keinen Beweis trägt. Das ist der Preis
+ *  dafür, dass die Wurzel EINMAL repariert ist statt an einer Tür eng und an der
+ *  anderen weit zu sein: sonst öffnete dieselbe fremde Behauptung weiter den
+ *  Paket-Weg, und ein Unbeteiligter stünde als Gerät eines Kontakts in der
+ *  Menschen-Liste. Der Kontakt selbst ist nie betroffen (Anker). */
 export function shouldDropFromUnknown(deviceId: string): boolean {
   if (loadUnknownPolicy() !== "block") return false;
   return isUnknownSender(deviceId);

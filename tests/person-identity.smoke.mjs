@@ -135,39 +135,128 @@ console.log("\n── person-identity: transitiv über mehrere Listen ──");
 }
 
 // ── 3. menschen: zwei Geräte einer Person = EIN Eintrag ──────────────────────
+//
+// 1650 — GEFALTET WIRD NUR NOCH AUF BELEGTER ZUGEHOERIGKEIT. Bis dahin nahm
+// `collapsePersons` den VOLLEN Index, mit der Begruendung „reine Anzeige — eine
+// falsche Faltung ist aergerlich, nicht gefaehrlich". Der Satz stimmte woertlich
+// und war trotzdem falsch: die Faltung entscheidet, WELCHER von zwei ECHTEN
+// Kontakten die Zeile ist, und an der Zeilen-Kennung haengt Chat und Anruf
+// (`handleMenschenOpenChat`/`handleMenschenStartCall` nehmen `entry.id`). Der
+// Angriff dazu steht unten als eigener Abschnitt.
+//
+// 538o bleibt dort, wo es hingehoert: mit einer BEGLAUBIGTEN Liste faltet die
+// Liste unveraendert. Der Nachbau (`attested` in den Speicher legen) geht seit
+// 1606m nicht mehr — darum echte Schluessel, echte Unterschrift, echter
+// Empfangs-Weg, wie in Abschnitt 5.
 console.log("\n── menschen: Geräte-Faltung ──");
 {
+  const echt = await attestedPerson();
+  store.clear();
+  ok(await handleIncomingDeviceRoster(echt.phone.deviceId, echt.msg),
+     "Vorbedingung: die ECHTE beglaubigte Liste kommt an");
+  ok(getAttestedContactDevices(echt.phone.deviceId).length === 2,
+     "Vorbedingung: und sie belegt BEIDE Geräte");
+  // Nach dem Empfang setzen, nicht per seed() — das raeumt den Speicher und
+  // damit die gerade angekommene Liste.
+  localStorage.setItem(K.contacts, JSON.stringify([
+    { deviceId: echt.phone.deviceId, displayName: "Aras", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
+    { deviceId: echt.pc.deviceId, displayName: "Aras", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  localStorage.setItem(K.chats, JSON.stringify([
+    { id: echt.phone.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "vom Handy", sortKey: 2000, unreadCount: 1, roomId: "" },
+    { id: echt.pc.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "vom PC", sortKey: 3000, unreadCount: 2, roomId: "" },
+  ]));
+
+  const entries = buildMenschenEntries().filter((e) => e.kind === "person");
+  eq(entries.length, 1, "zwei BELEGTE Geräte → genau ein Person-Eintrag");
+  const e = entries[0];
+  eq(e.id, echt.phone.deviceId, "zusammengeführter Eintrag trägt die Hauptgerät-ID");
+  eq(e.unreadCount, 3, "ungelesene Zähler beider Geräte summiert (1+2)");
+  eq(e.lastActivity?.timestamp, 3000, "letzte Aktivität = die jüngere der beiden");
+}
+
+// ── 3b. menschen: der PREIS der Enge — und was er NICHT kostet (1650) ────────
+// Eine UNBEGLAUBIGTE Liste faltet nicht mehr. Das ist der benannte Preis
+// (**P14**): dieselbe Person erscheint als ZWEI Zeilen. Was ausdruecklich NICHT
+// passiert: dass eine Zeile verschwindet oder ihre Zaehler woandershin wandern.
+{
   seed({
-    [K.contacts]: [
-      { deviceId: PHONE, displayName: "Aras", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
-      { deviceId: PC, displayName: "Aras", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
-    ],
     [K.chats]: [
       { id: PHONE, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "vom Handy", sortKey: 2000, unreadCount: 1, roomId: "" },
       { id: PC, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "vom PC", sortKey: 3000, unreadCount: 2, roomId: "" },
     ],
     [K.rosters]: roster(PHONE, [dev(PHONE, true), dev(PC, false)]),
   });
+  const persons = buildMenschenEntries().filter((e) => e.kind === "person");
+  eq(persons.length, 2, "unbeglaubigte Liste faltet NICHT mehr — zwei ehrliche Zeilen (1650)");
+  ok(byId(persons, PHONE)?.unreadCount === 1 && byId(persons, PC)?.unreadCount === 2,
+     "und beide Zeilen behalten ihren eigenen Zähler — nichts wandert, nichts verschwindet");
+}
 
-  const entries = buildMenschenEntries().filter((e) => e.kind === "person");
-  eq(entries.length, 1, "zwei Geräte → genau ein Person-Eintrag");
-  const e = entries[0];
-  eq(e.id, PHONE, "zusammengeführter Eintrag trägt die Hauptgerät-ID");
-  eq(e.unreadCount, 3, "ungelesene Zähler beider Geräte summiert (1+2)");
-  eq(e.lastActivity?.timestamp, 3000, "letzte Aktivität = die jüngere der beiden");
+// ── 3c. menschen: die Faltung folgt keiner fremden Behauptung mehr (1650) ────
+// DER GEMESSENE ANGRIFF (Tester, 1650, Verfassung V1'). Mallory schreibt Beas
+// STILLES Zweitgeraet in seine EIGENE Liste — Beas eigene Liste kennt es
+// ohnehin, also lief die Vereinigung transitiv: BEA ~ BEA2 ~ MALLORY. Ergebnis
+// vor 1650: aus zwei Zeilen wurde EINE, Beas Zeile war weg (**P14**), und die
+// verbleibende trug Beas Ungelesen-Zaehler und Beas Vorschau bei MALLORYS
+// Kennung — also beim Handlungs-Ziel des Behauptenden.
+//
+// Die Kennungen sind mit Absicht so gewaehlt, dass MALLORY der Vertreter wuerde:
+// beide sind in ihrer je eigenen Liste Hauptgeraet, dann entscheidet die
+// kleinere Kennung — und die ist ein Schluessel-Fingerabdruck, den ein Angreifer
+// wuerfeln kann, bis sie kleiner ist. Der Angriff ist also gesteuert, nicht
+// zufaellig.
+{
+  const MALLORY = "aaa-mallory", BEA = "zzz-bea", BEA2 = "mmm-bea2";
+  seed({
+    [K.contacts]: [
+      { deviceId: BEA, displayName: "Bea", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
+      { deviceId: MALLORY, displayName: "Mallory", publicKeyJwk: {}, addedAt: "2026-01-01T00:00:00.000Z" },
+    ],
+    [K.chats]: [
+      { id: BEA, name: "Bea", avatarUrl: "", isGroup: false, lastMessage: "Bis morgen!", sortKey: 3000, unreadCount: 2, roomId: "" },
+      { id: MALLORY, name: "Mallory", avatarUrl: "", isGroup: false, lastMessage: "", sortKey: 1000, unreadCount: 0, roomId: "" },
+    ],
+    [K.rosters]: {
+      ...roster(BEA, [dev(BEA, true), dev(BEA2, false)]),
+      ...roster(MALLORY, [dev(MALLORY, true), dev(BEA2, false)]),
+    },
+  });
+
+  // Gegenprobe zuerst: der Angriff ist ueberhaupt hergestellt — im VOLLEN Index
+  // (Anzeige/Zuordnung, unveraendert) sind Bea und Mallory eine Person. Ohne
+  // diese Zeile saehe ein misslungener Aufbau genauso gruen aus wie ein
+  // haltender Riegel.
+  const voll = buildPersonIndex(FULL);
+  eq(voll.personIdOf(BEA), voll.personIdOf(MALLORY),
+     "Gegenprobe: im vollen Index vereint die Behauptung Bea und Mallory");
+
+  const persons = buildMenschenEntries().filter((e) => e.kind === "person");
+  eq(persons.length, 2, "die Behauptung faltet die Menschen-Liste NICHT mehr");
+  const bea = byId(persons, BEA);
+  ok(!!bea, "Beas Zeile ist noch da — sie verschwindet nicht (P14)");
+  ok(bea?.unreadCount === 2 && bea?.lastActivity?.preview === "Bis morgen!",
+     "Beas Ungelesen-Zähler und Vorschau hängen an BEAS Kennung");
+  const mal = byId(persons, MALLORY);
+  ok(mal?.unreadCount === 0 && !mal?.lastActivity?.preview,
+     "Mallorys Zeile trägt nichts von Bea");
 }
 
 // ── 4. menschen: fremde Person bleibt getrennt; Ein-Geräte-Pfad unverändert ──
 console.log("\n── menschen: keine Über-Faltung ──");
 {
-  seed({
-    [K.chats]: [
-      { id: PHONE, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "hi", sortKey: 2000, unreadCount: 1, roomId: "" },
-      { id: PC, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "hi", sortKey: 2500, unreadCount: 1, roomId: "" },
-      { id: STRANGER, name: "Bob", avatarUrl: "", isGroup: false, lastMessage: "moin", sortKey: 1000, unreadCount: 5, roomId: "" },
-    ],
-    [K.rosters]: roster(PHONE, [dev(PHONE, true), dev(PC, false)]),
-  });
+  // Mit BELEGTER Liste — sonst prueft dieser Abschnitt seit 1650 gar nichts
+  // mehr: ohne Beleg bleiben die Zeilen ohnehin getrennt, und „keine
+  // Ueber-Faltung" waere trivial wahr.
+  const echt = await attestedPerson();
+  store.clear();
+  ok(await handleIncomingDeviceRoster(echt.phone.deviceId, echt.msg),
+     "Vorbedingung: die beglaubigte Liste liegt vor");
+  localStorage.setItem(K.chats, JSON.stringify([
+    { id: echt.phone.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "hi", sortKey: 2000, unreadCount: 1, roomId: "" },
+    { id: echt.pc.deviceId, name: "Aras", avatarUrl: "", isGroup: false, lastMessage: "hi", sortKey: 2500, unreadCount: 1, roomId: "" },
+    { id: STRANGER, name: "Bob", avatarUrl: "", isGroup: false, lastMessage: "moin", sortKey: 1000, unreadCount: 5, roomId: "" },
+  ]));
   const persons = buildMenschenEntries().filter((e) => e.kind === "person");
   eq(persons.length, 2, "Aras (2 Geräte) + Bob (fremd) = zwei Einträge");
   const bob = byId(persons, STRANGER);

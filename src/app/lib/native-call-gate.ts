@@ -14,20 +14,48 @@
  * Signaling) plus ein „Fremde erlauben"-Flag. KEINE Kontaktliste, keine Namen,
  * keine IDs — der Server kennt nichts davon (eiserne Regel).
  *
- * Der erlaubte Raum-Satz ist der WEITE ({@link resolveAllKnownRooms}): alle
- * Geräte jedes Kontakts, wie seine Listen ankommen. So klingelt jedes Gerät
- * eines Kontakts, ein Fremder nie.
+ * DER ERLAUBTE RAUM-SATZ IST DER ENGE ({@link resolveCallTargets}) — und das ist
+ * die Antwort auf die Frage, die hier bis 1650 als offen stand.
  *
- * Seit 1561 ist er damit WEITER als der, über den der Anrufer fan-outet — der
- * ist auf die belegten Geräte verengt (**S13**: hinaus geht nichts über einen
- * Nutzer). Hier wäre dieselbe Enge kein Gewinn: es geht nichts hinaus, es kommt
- * etwas herein, und ein ehrliches Zweitgerät ohne beglaubigte Liste erreichte
- * mein gesperrtes Gerät sonst nicht mehr. Ob der Eingang eigenständig enger
- * werden sollte, ist die umgekehrte Richtung und ausdrücklich NICHT mit 1561
- * beantwortet — gemessen hat sie niemand (**A17**).
+ * Sie stand so da: „Ob der Eingang eigenständig enger werden sollte, ist die
+ * umgekehrte Richtung und ausdrücklich NICHT mit 1561 beantwortet — gemessen hat
+ * sie niemand." Inzwischen hat sie jemand gemessen, und zwar dreimal:
+ *
+ *  • Der WEG (Tester, 1650e — 57 Prüfungen, echter Signaling-Server, echte
+ *    RFC-8291-Nutzlast): schreibt ein Kontakt die Kennung eines UNBETEILIGTEN in
+ *    seine eigene Geräte-Liste, wächst dieser Satz von 1 auf 2, ein Weckruf des
+ *    Unbeteiligten wird angenommen statt abgewiesen, und der Rück-Weckruf
+ *    (`kind: 'deliver'`) kommt bei ihm nachweislich an. Ohne die Behauptung kommt
+ *    dort nichts an. Also ging über den weiten Satz sehr wohl etwas HINAUS —
+ *    einwärts war nur der erste Schritt.
+ *  • Das GEWICHT (Tester, 1652c): derselbe geweitete Satz trägt das
+ *    Empfänger-Gate für eingehende Anrufe. Nach der Behauptung eines Dritten
+ *    erreichte ein Unbeteiligter den Klingel-Zustand — bei unverändert
+ *    `allowStrangers=false`, also gegen Aras' Regel „ohne Kontakte gibt es keinen
+ *    Anruf" (550n/550q). Und weil dieser Satz an die native Hülle gespiegelt
+ *    wird, klingelte er am GESPERRTEN Bildschirm mit (**S16**).
+ *  • Der PREIS (Tester, 1650h — 47 Prüfungen, alle Verfassungen ehrlich): der
+ *    ANKER fällt nie weg, `collect()` nimmt das bekannte Kontakt-Gerät in BEIDEN
+ *    Fassungen bedingungslos auf. Verloren geht also nie der Kontakt selbst,
+ *    sondern nur ein ZUSATZ-Gerät ohne beglaubigte Liste. Genau das war der
+ *    Unterschied zu 1583e, wo dieselbe Enge einem ehrlichen Verwalter am Ende
+ *    NULL belegte Geräte ließ und darum abgelehnt wurde.
+ *
+ * WAS DIE ENGE HIER KOSTET (**P14**, gemessen 1650h): ein ehrliches Zusatz-Gerät,
+ * dessen Liste keinen Beweis trägt, klingelt bei mir nicht mehr — weder im Web
+ * noch am gesperrten Bildschirm. Auf der Seite, die es beheben kann, steht dafür
+ * seit 1562 ein app-weiter Hinweis (`GuardianCertBanner`, Fall `"contacts"`), und
+ * EINE Geste behebt es. Auf MEINER Seite bleibt es still — der stille Abwurf ist
+ * Absicht (454ar/550q: kein Existenz-/Online-Leak zum Anrufer).
+ *
+ * KEIN RÜCKFALL (**S12**): es gibt hier keinen Schalter und kein „wenn der Topf
+ * leer ist, nimm doch die rohe Liste". Ein leerer Beweis-Topf ist die RICHTIGE
+ * Antwort, nicht ein Notfall — auch im Startfenster, bevor
+ * `verifyStoredAttestations()` gelaufen ist (**P16**; der Nachzug hängt an
+ * `aregoland-contacts-changed`, siehe {@link setupNativeCallContactsSync}).
  */
 
-import { resolveAllKnownRooms } from "@/app/lib/call-targets";
+import { resolveCallTargets } from "@/app/lib/call-targets";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { strangerCallsAllowed } from "@/app/lib/menschen-unknown";
@@ -52,7 +80,12 @@ export function allowedCallRooms(): string[] {
     // `aregoland_contacts`, ist eine eigene Liste). Parität zum Web-Gate, das
     // `isBlocked` vor allem anderen prüft (shouldDropIncomingFrom).
     if (isBlocked(c.deviceId)) continue;
-    for (const t of resolveAllKnownRooms(me, c.deviceId)) rooms.add(t.roomId);
+    // 1650: die ENGE Fassung. Bis dahin stand hier `resolveAllKnownRooms` — der
+    // weite Satz, gespeist aus der rohen Geräte-Liste des Kontakts. Wer darin
+    // eine fremde Kennung unterbrachte, hängte sich damit einen Raum in MEINEN
+    // Erlaubnis-Satz. `resolveCallTargets` nimmt den Anker unverändert mit und
+    // dazu nur belegte Geschwister-Geräte (**S13**, gemessen 1650e/1652c).
+    for (const t of resolveCallTargets(me, c.deviceId)) rooms.add(t.roomId);
   }
   return [...rooms];
 }

@@ -375,12 +375,47 @@ export function buildMenschenEntries(): MenschenEntry[] {
  * Ein-Geräte-Pfad. Der zusammengeführte Eintrag erbt die ID des Vertreter-Geräts
  * (Hauptgerät, sonst kleinste ID) — diese ID stammt aus einem echten vorhandenen
  * Eintrag der Gruppe, bleibt also navigierbar (öffnet einen vorhandenen Chat).
+ *
+ * 1650 — HIER STAND DER VOLLE INDEX, MIT DEM SATZ „reine Anzeige — eine falsche
+ * Faltung ist ärgerlich, nicht gefährlich". Der Satz stimmte wörtlich und war
+ * trotzdem falsch: eine fremde behauptete Kennung erreicht die Ausgabe wirklich
+ * nicht (der Vertreter kommt immer aus einem echten Eintrag) — aber die Faltung
+ * entscheidet, WELCHER von zwei echten Kontakten die Zeile ist, und an der
+ * Zeilen-Kennung hängt die HANDLUNG: `handleMenschenOpenChat` nimmt `entry.id`,
+ * `handleMenschenStartCall` läuft durch denselben Handler (`App.tsx`). Die
+ * Ausgabe dieser Funktion IST das Handlungs-Ziel; darum fallen Anzeige und
+ * Zustellung hier zusammen, anders als bei der Kreis-Karte (1500/1648g).
+ *
+ * GEMESSEN (Tester, 1650, Verfassung V1'): Mallory schreibt Beas stilles
+ * Zweitgerät in seine EIGENE Liste. Danach wird aus zwei Zeilen eine — Beas Zeile
+ * ist weg, ohne dass etwas sagt warum (**P14**) —, und die verbleibende trägt
+ * Beas Ungelesen-Zähler und Beas Vorschau bei MALLORYS Kennung. Wer sie antippt,
+ * um Beas Nachricht zu lesen, landet bei Mallory und schreibt dorthin. Steuerbar,
+ * nicht Zufall: der Vertreter geht nach `isMain`, dann nach der kleineren
+ * Kennung — ein Schlüssel-Fingerabdruck, den ein Angreifer würfeln kann, bis er
+ * kleiner ist (2 von 2 Läufen). Mallorys eigener NAME blieb dabei stehen; der
+ * Köder ist der Zähler und die Vorschau, nicht ein falscher Name.
+ *
+ * Gefaltet wird darum nur noch auf BELEGTER Zugehörigkeit. Kein Rückfall auf die
+ * Behauptung, wenn der Beweis leer ausgeht (**S12**) — auch nicht im
+ * Startfenster, bevor `verifyStoredAttestations()` gelaufen ist; dort ist die
+ * ungefaltete Liste die richtige Antwort (**P16**), und der Nachzug hängt an
+ * `aregoland-contacts-changed` (`App.tsx`).
+ *
+ * WAS DAS KOSTET (**P14**): ein EHRLICHES Zweitgerät ohne beglaubigte Liste
+ * faltet nicht mehr — dieselbe Person erscheint dann als ZWEI Zeilen. Beide sind
+ * echt, beide navigierbar, beide tragen ihre eigene Aktivität; es verschwindet
+ * nichts und es wird nichts umgeleitet. Mit fällt der Konto-Schlüssel-Hebel (693)
+ * weg, den nur der volle Index kennt: er glättete eine selbst-heilende
+ * Rest-Kante (zwei Geräte derselben Person beide als direkter Kontakt, geteilte
+ * Liste per LWW veraltet), die jetzt bis zum nächsten beglaubigten
+ * Listen-Empfang sichtbar bleibt. Zwei ehrliche Zeilen sind der hinnehmbare
+ * Preis; eine still verschwundene wäre es nicht. Der Familien-Fall bleibt
+ * unberührt — er faltet über den server-autoritativen Verbund (726), und der
+ * steht im Beweis-Modus.
  */
 function collapsePersons(entries: MenschenEntry[]): MenschenEntry[] {
-  const index = buildPersonIndex({
-    provenOnly: false,
-    claimsOk: "Menschen-Liste: reine Anzeige \u2014 eine falsche Faltung ist \u00e4rgerlich, nicht gef\u00e4hrlich",
-  });
+  const index = buildPersonIndex({ provenOnly: true });
   const buckets = new Map<string, MenschenEntry[]>();
   const passthrough: MenschenEntry[] = [];
   for (const e of entries) {

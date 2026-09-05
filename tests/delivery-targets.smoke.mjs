@@ -61,6 +61,46 @@
 //  leitet sie darum nicht aus der Rueckgabe-Art ab, sondern misst sie —
 //  `art: "leck"` ist die Schublade fuer das, was dabei herausfaellt.
 //
+//  UND DIESELBE EBENE, DREIMAL NACHGEMESSEN (1650). Der Tester hat die uebrigen
+//  Einordnungen durchgesehen und DREI weitere Gruende gefunden, die nicht
+//  tragen — alle mit derselben Naht wie der Kreis-Fall: der Grund misst die
+//  EXPORT-GRENZE oder die RICHTUNG, waehrend die Wirkung an einer anderen
+//  Stelle DERSELBEN Datei hinausgeht. Was aus ihnen wurde, steht hier, weil die
+//  Eintraege selbst es nicht mehr koennen:
+//
+//   1. `menschen.ts` („eine falsche Faltung ist aergerlich, nicht
+//      gefaehrlich"): woertlich richtig — eine behauptete Kennung erreicht die
+//      Ausgabe nicht, der Vertreter kommt aus einem echten Eintrag. Falsch war
+//      die HARMLOSIGKEIT: die Faltung entscheidet, WELCHER von zwei ECHTEN
+//      Kontakten die Zeile ist, und an der Zeilen-Kennung haengt Chat und Anruf
+//      (`handleMenschenOpenChat`/`handleMenschenStartCall` nehmen `entry.id`).
+//      Gemessen: aus zwei Zeilen wird eine, die Zeile des anderen ist WEG, und
+//      die verbleibende traegt dessen Ungelesen-Zaehler und Vorschau bei der
+//      Kennung des Behauptenden — steuerbar ueber den gewuerfelten
+//      Fingerabdruck. Repariert in 1650b (die Faltung nimmt den Beweis-Modus);
+//      die drei Eintraege dazu sind darum GANZ WEG statt berichtigt — die Tuer
+//      ist zu.
+//   2. Der EINGANG (`native-call-gate` → `delivery-wake` → `use-p2p-handlers`,
+//      „einwaerts, hinaus geht dort nichts"): die Richtungs-Behauptung trug
+//      nicht. Das Ergebnis von `resolveWakeupRoom` geht durch
+//      `requestDeliveryFrom` in `sendWakeup(…, 'deliver')` — in DERSELBEN Datei.
+//      Ende zu Ende gefahren (1650e, echter Signaling-Server): der Rueck-Weckruf
+//      kommt beim Unbeteiligten an, ohne die Behauptung nicht. Dasselbe Set
+//      trug das Anruf-Empfaenger-Gate und den an die native Huelle gespiegelten
+//      Satz — am GESPERRTEN Bildschirm (1652c). Repariert in 1650g; auch hier
+//      sind die Eintraege weg, weil die Tuer weg ist.
+//   3. `contact-tombstone-prune` („einer zu viel ist folgenlos, hinaus geht
+//      nichts"): geht doch etwas hinaus, naemlich `GET /whoami/<id>` je
+//      Kandidat. Dieser Eintrag BLEIBT — es ist dieselbe Klasse wie `watchIds`
+//      (eigener Server, keine Nutzlast), es wird nichts umgestellt, und der
+//      Grund ist berichtigt statt entfernt.
+//
+//  DIE LEHRE UEBER DIE DREI HINAUS: eine Einordnung, die aus der RUECKGABE-ART
+//  („gibt JSX/boolean/void zurueck") oder aus der RICHTUNG („einwaerts")
+//  abgeleitet ist, belegt gar nichts. Beides beschreibt die Export-Grenze; die
+//  Wirkung sitzt daneben. Wer eine Einordnung schreibt, benennt darum, WAS an
+//  dieser Stelle hinausgeht oder sich aendert, und misst es.
+//
 //  B2) DAS INVENTAR (Abschnitt 6b, aus dem Gegenmessen 1561aa). Haelfte B
 //     zaehlte die Zugaenge EINZELN auf — und eine Aufzaehlung ist so
 //     vollstaendig wie der Tag, an dem sie entstand. Der Tester hat mit genau
@@ -348,6 +388,45 @@
 // kuerzt, weil er 'dasselbe wie oben' aussieht, nimmt die einzige Deckung
 // dieser Zeile mit.
 //
+// WIE VERLAESSLICH DIE ZWEI NEUEN ABSCHNITTE SIND (1650, gemessen gegen
+// f0ebfcc0 + diesen Umbau; `npx tsx` gegen den Baum, je 3 Laeufe):
+//   heiler Baum                                          3 von  3 GRUEN
+//   `native-call-gate` zurueck auf den WEITEN Satz        3 von  3 rot
+//   `isUnknownSender` zurueck auf die ROHE Liste          3 von  3 rot
+//   Menschen-Faltung zurueck auf den vollen Index         3 von  3 rot
+//   `legacyRosterAnchors` nennt JEDEN Eintrag ohne Beleg  3 von  3 rot
+//   der Beleg schliesst den Alt-Eintrag nicht mehr aus    3 von  3 rot
+//   private Hilfsfunktion `collect` umbenannt        GRUEN GEBLIEBEN (Absicht)
+//
+// AN WELCHEM HALT JEDER STIRBT — zwei am selben Halt lassen den Rest unbelegt
+// (1562at). Der WEITE Satz faellt dreifach: an 6-„keine unbenannte Tuer", an
+// 6c-„jeder Export … ist eingeordnet" UND an den Tueren 1/3 in Abschnitt 10.
+// `isUnknownSender` faellt AUSSCHLIESSLICH an Tuer 2 in Abschnitt 10 — und
+// genau er ist der Grund, warum es diesen Abschnitt gibt: die Entscheidung
+// „ist dieser Absender ein Fremder" beruehrt gar keine Tuer und ist strukturell
+// unsichtbar. Die Faltung faellt an 6/6c (hier) und zusaetzlich an den
+// Angriffs-Zeilen in `tests/person-identity.smoke.mjs` (Abschnitt 3c, dort 3
+// von 3 rot) — der laeuft heute allerdings in KEINEM Gate, ist also
+// Dokumentation des Effekts, nicht die Absicherung. Die zwei S15-Mutanten
+// fallen an je einer eigenen Zeile in Abschnitt 11 (Auswahl bzw. Ausschluss).
+//
+// UND EIN MUTANT IST DABEI GESTORBEN, OHNE ETWAS ZU BELEGEN: das Alt-Merkmal
+// `attested` beim Anheben des Belegs mit wegzuraeumen liess den Lauf 3 von 3
+// GRUEN — ein Eintrag MIT Beleg faellt ohnehin schon heraus. Die Zeile ist
+// darum nicht abgesichert worden, sondern entfernt (**A17**: wer den Schaden
+// nicht benennen kann, hat den Befund).
+//
+// DER LETZTE MUSS GRUEN BLEIBEN, wie oben: wer `collect` durchgehend umbenennt,
+// macht niemandem etwas kaputt. Gemessen: alt=4 neu=4 im Baum, Lauf gruen.
+//
+// NACHGEMESSEN NACH DER ZUSAMMENFUEHRUNG mit `f2d18198` (1648g — dort sind
+// `KreisScreen.tsx` und DIESE Datei angefasst worden, beide liegen im Weg
+// dieses Laufs). Die Zahlen oben beschreiben den Baum davor; wiederholt wurden
+// darum die zwei Mutanten, deren Rot-Werden durch die beruehrten Stellen laeuft:
+// der weite Satz in `native-call-gate` (rot, dieselben vier Halte) und
+// `isUnknownSender` zurueck auf die rohe Liste (rot, weiterhin nur an Tuer 2).
+// Der heile Stand bleibt gruen, 0 Einordnungen `leck`.
+//
 // Laeuft als:  npx tsx tests/delivery-targets.smoke.mjs
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -390,6 +469,11 @@ const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts"
 const heimatNs = await import("../src/app/lib/contact-device-rosters.ts");
 const { getContactDevices, getAttestedContactDevices } = heimatNs;
 const { registerTaskContactRebuilders } = await import("../src/app/lib/task-invitations.ts");
+// 1650: die drei EINGANGS-Tueren — Abschnitt 10 misst sie, statt sie nur
+// einzuordnen. `deriveRoomId` ist dieselbe Ableitung, die auch die App nimmt.
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+const { allowedCallRooms, computeCallContactsPayload } = await import("../src/app/lib/native-call-gate.ts");
+const { isUnknownSender, shouldDropIncomingFrom } = await import("../src/app/lib/menschen-unknown.ts");
 const { getContactRebuilder } = await import("../src/app/lib/contact-delivery.ts");
 
 let failed = 0;
@@ -771,11 +855,20 @@ const TUEREN = [
   // billige Moment, sie zuzunageln.
   { name: "roher Roster-Speicher", muster: /aregoland_contact_device_rosters/g, heimat: HEIMAT },
   // UMGEPACKTE TUEREN (1561aq). Der Riegel folgt Namen; wo eine erlaubte Datei
-  // die Sache in einen neuen Namen packt, endet er. Diese drei sind die
-  // heutigen Faelle — der erste ist der gemessene Befund, die anderen zwei
-  // stehen daneben, weil sie dieselbe Form haben und heute gratis sind.
-  { name: "erlaubte Anruf-Raeume (allowedCallRooms)", modul: "src/app/lib/native-call-gate.ts", export: "allowedCallRooms" },
-  { name: "Anruf-Raum-Nutzlast (computeCallContactsPayload)", modul: "src/app/lib/native-call-gate.ts", export: "computeCallContactsPayload" },
+  // die Sache in einen neuen Namen packt, endet er.
+  //
+  // HIER STANDEN BIS 1650 DREI, JETZT IST ES EINE — und der Grund ist nicht,
+  // dass die anderen zwei ueberfluessig waren, sondern dass sie GESCHLOSSEN
+  // sind. `allowedCallRooms` und `computeCallContactsPayload`
+  // (`native-call-gate.ts`) packten den WEITEN Satz um; seit 1650 speisen sie
+  // sich aus `resolveCallTargets`, also aus belegten Geraeten plus dem Anker.
+  // Damit fuehren sie zu keiner behauptbaren Auffaecherung mehr und gehoeren
+  // nicht in diese Liste — eine Tuer, die keine ist, macht den Begriff weich.
+  //
+  // Die Absicherung geht dabei nicht verloren, sie wird schaerfer: holt jemand
+  // `resolveAllKnownRooms` dorthin zurueck, hat `native-call-gate.ts` keinen
+  // ERLAUBT-Eintrag mehr und der Lauf wird ROT — statt eine bestehende
+  // Einordnung zu erben, die dann wieder das Falsche behauptet (**S12**).
   { name: "Verwalter-Empfaenger (guardianRecipients)", modul: "src/app/lib/guardian-relay-crypto.ts", export: "guardianRecipients" },
 ];
 
@@ -801,8 +894,6 @@ const ERLAUBT = [
     warum: "resolveAllKnownRooms: Eingangs-Filter der nativen Huelle + Outbox-Aufraeumen — hier geht nichts hinaus" },
   { datei: "src/app/lib/call-targets.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "aufraeumen",
     warum: "dieselbe Funktion, dieselbe Begruendung" },
-  { datei: "src/app/lib/menschen.ts", tuer: "voller Personen-Index", n: 1, art: "anzeige",
-    warum: "Menschen-Liste: eine falsche Faltung ist aergerlich, nicht gefaehrlich" },
   { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "anzeige",
     warum: "ZURUECK-ENTSTEHUNG: aus diesem Index entstanden bis 1648g INNERHALB der Komponente DREI Sende-Ziel-Mengen: die Gruppen-Bereiche ueber `devicesOfPerson` → `groupMemberDevicesById` → `memberDevicesWithMe` (Pinnwand, Bringliste, Umfrage, Stundenplan, Kosten, Budget, Momente-Beitrag), `pocketTargetsFor` und `momentFanoutTargets` — und ein Fremder, der die echte Geraete-Liste eines Mitglieds bloss WEITERREICHTE, stand in allen dreien (Tester 1648e). SEIT 1648g nicht mehr: die drei Mengen kommen aus `delivery-targets.ts`, dieser Index speist nur noch die ANZEIGE (Faltung, Namen, Zuordnung) — dort ist eine falsche Liste aergerlich, nicht gefaehrlich (1500). Gegengemessen auf beiden Formeln nebeneinander (32 Pruefungen, 0 rot, zwei Laeufe mit frischen Schluesseln): Weg 2α kommt ALT in Bereichen und Momenten durch, NEU in keiner der drei Mengen; der Anker und das belegte Zweitgeraet bleiben stehen. Abschnitt 7 haelt fest, dass die Sende-Stellen dort auch wirklich greifen" },
   { datei: "src/app/lib/task-invitations.ts", tuer: "voller Personen-Index", n: 1, art: "zuordnung",
@@ -815,14 +906,12 @@ const ERLAUBT = [
     warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, liegt auf dem Kinderschutz-Meldeweg (R1); die Frage laeuft als eigenes Deckblatt 1583, wo 'nichts zu bauen' ein erlaubtes Ergebnis ist" },
   { datei: "src/app/hooks/use-inbox-listener.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
     warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583" },
-  { datei: "src/app/lib/native-call-gate.ts", tuer: "weiter Satz (resolveAllKnownRooms)", n: 1, art: "eingang",
-    warum: "Eingangs-Filter der nativen Huelle: welche Raeume DIESES Geraet anklingeln duerfen — einwaerts, hier waere Enge Verlust statt Gewinn" },
   { datei: "src/app/lib/person-identity.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "zuordnung",
     warum: "der Index-Bauer selbst — hier WIRD die Trennung roh/belegt getroffen, er muss beides sehen" },
   { datei: "src/app/lib/device-directory.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "anzeige",
     warum: "Geraete-Steckbrief (Name, Art, Version) fuer die Anzeige — ein falscher Steckbrief ist aergerlich, nicht gefaehrlich" },
-  { datei: "src/app/lib/contact-tombstone-prune.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "aufraeumen",
-    warum: "sammelt Kandidaten fuers LOKALE Aufraeumen — einer zu viel ist folgenlos, hinaus geht nichts" },
+  { datei: "src/app/lib/contact-tombstone-prune.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "nachschlag",
+    warum: "sammelt Kandidaten fuers LOKALE Aufraeumen und fragt JEDEN einzeln beim eigenen Server nach (`isDeletedAccount` → `GET /whoami/<id>`). „HINAUS GEHT NICHTS“ STAND HIER BIS 1650 UND WAR FALSCH — gemessen mit mitschreibendem Draht (Tester, 1650): nach der Behauptung eines Dritten ist die EINZIGE verbleibende Anfrage die fuer die behauptete FREMDE Kennung (der echte Kontakt faellt heraus, er wurde gerade gesehen). Es geht also sehr wohl etwas hinaus, nur an den EIGENEN Server und ohne Nutzlast. Genau die Klasse, die `use-inbox-listener.ts | watchIds` schon als `offen` fuehrt; entschieden (CEO 1650c): dieselbe Schublade, kein Sonderfall, NICHTS wird umgestellt. Ob die Klasse etwas traegt, ist NICHT gemessen und laeuft als 1583" },
   { datei: "src/app/App.tsx", tuer: "weiter Satz (resolveAllKnownRooms)", n: 2, art: "aufraeumen",
     warum: "Outbox-Aufraeumen (Text-Korrektur + Loeschen): einen Raum zu viel zu raeumen ist folgenlos, einen zu wenig nicht (S15)" },
   // 1606: KEIN Zugang, sondern das Gegenteil — der Schluessel steht dort auf der
@@ -834,10 +923,6 @@ const ERLAUBT = [
   // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
   // stattdessen dort, wo sie wirkt: `tests/proven-index-writes.smoke.mjs`
   // Abschnitt 6 faehrt `applyCategory` mit einem untergeschobenen Paket.
-  { datei: "src/app/lib/delivery-wake.ts", tuer: "erlaubte Anruf-Raeume (allowedCallRooms)", n: 1, art: "eingang",
-    warum: "candidateRooms: loest einen EINGEHENDEN Weckruf auf — einwaerts, hinaus geht dort nichts (gelesen, nicht gefahren)" },
-  { datei: "src/app/hooks/use-p2p-handlers.ts", tuer: "erlaubte Anruf-Raeume (allowedCallRooms)", n: 1, art: "eingang",
-    warum: "resolvePushCallRoom: loest die verschleierte Raum-Kennung eines eingehenden Push auf — einwaerts (gelesen, nicht gefahren)" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 1, art: "offen",
     warum: "der einzige Bezieher der Empfaenger-Liste; OB sie verengt wird, entscheidet 1583 — hier ist sie nur nicht mehr unsichtbar" },
   { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
@@ -1191,10 +1276,27 @@ const INVENTAR = [
   { name: "clearProvenAttestations", art: "schreibt" },
   // Weder Liste noch neutral: sie gibt eine ZUORDNUNG heraus, die aus
   // Behauptetem folgt (ein fremdes Geraet wird dem Behauptenden zugeschlagen —
-  // gemessen 1561aa). Heute alle fuenf Aufrufer einwaerts oder Anzeige, kein
-  // Fan-out; einwaerts ist die Frage von 1500 (**S17**), nicht die von hier
-  // (**S13**). Wer sie an einer SENDE-Stelle benutzt, macht eine neue Frage auf.
+  // gemessen 1561aa). Ihre Aufrufer sind einwaerts oder Anzeige, kein Fan-out;
+  // einwaerts ist die Frage von 1500 (**S17**), nicht die von hier (**S13**).
+  // Wer sie an einer SENDE-Stelle benutzt, macht eine neue Frage auf.
+  //
+  // EINER IST 1650 WEGGEFALLEN, und es war der schwerste: `isUnknownSender`
+  // (`menschen-unknown.ts`) entschied damit, ob ein eingehender Anruf
+  // durchkommt — die Behauptung eines Dritten machte einen Unbeteiligten zum
+  // „bekannten Absender" (gemessen 1652c). Diese Zeile fragt jetzt die
+  // Empfaenger-Tuer; Abschnitt 10 misst es. Hier steht bewusst keine ANZAHL
+  // mehr: eine Zahl in einem Kommentar wird von allein falsch, und nichts
+  // erzwingt sie.
   { name: "findContactByDevice", art: "zuordnung" },
+  // 1650: die ANKER der Alt-Eintraege (vor 1606m: alter Schluss, kein
+  // Beweismaterial). Sie gibt die SCHLUESSEL des eigenen Speichers heraus, also
+  // genau die Kennungen, unter denen die eigenen Kontakte ohnehin stehen — keine
+  // gelistete, behauptbare Geraete-Kennung tritt heraus. Ihr einziger Aufrufer
+  // zieht damit einmal je Sitzung die Leitung zum Anker hoch, damit dessen Liste
+  // samt Beleg neu ankommt (**S15**). Wer sie an einer SENDE-Stelle benutzt,
+  // macht eine neue Frage auf — Anker sind zwar keine Behauptung, aber „an wen
+  // geht das hier" beantwortet die Empfaenger-Tuer, nicht diese Zeile.
+  { name: "legacyRosterAnchors", art: "zuordnung" },
   // 1606: SCHREIBEND, nicht neutral — und die Korrektur einer Beschriftung, die
   // zu viel versprach. `neutral` hiess hier immer nur „gibt nichts Behauptbares
   // HERAUS"; der naechste Leser durfte es als „harmlos" lesen. Genau das war es
@@ -1289,28 +1391,20 @@ const GRENZE = [
     warum: "reicht sehr wohl durch — aber das Durchreichen haengt am ARGUMENT-Wert (`provenOnly`), und dieser Wert wird selbst als Muster-Tuer gezaehlt: wer ihn hinschreibt, wird ab dieser Deklaration Tuer-Besitzer und muss seine Exporte einordnen" },
   { datei: "src/app/lib/device-directory.ts", exp: "getDeviceProfile", art: "endet-hier",
     warum: "nimmt eine Geraete-ID und gibt einen STECKBRIEF zurueck (Name, Art, Version) — nie eine Kennung, also ist daraus keine Auffaecherung baubar" },
-  { datei: "src/app/lib/contact-tombstone-prune.ts", exp: "pruneTombstonedKnownDevices", art: "endet-hier",
-    warum: "gibt `boolean` zurueck; die gesammelten Kandidaten bleiben in der Funktion und dienen dem LOKALEN Aufraeumen" },
+  { datei: "src/app/lib/contact-tombstone-prune.ts", exp: "pruneTombstonedKnownDevices", art: "nachschlag",
+    warum: "gibt `boolean` zurueck — und GENAU DARUM sagte dieser Eintrag nichts ueber die Wirkung: die Rueckgabe-Art ist die falsche Ebene. Bis 1650 stand hier „die gesammelten Kandidaten bleiben in der Funktion“; gemessen (Tester, 1650) fragt sie JEDEN Kandidaten einzeln beim eigenen Server nach (`GET /whoami/<id>`), und nach der Behauptung eines Dritten ist die einzige verbleibende Anfrage die fuer die FREMDE Kennung. Dieselbe Klasse wie `watchIds` — Nachschlag beim EIGENEN Server, keine Nutzlast an einen Dritten; entschieden 1650c, nichts umzustellen, die Klasse selbst laeuft als 1583" },
   { datei: "src/app/App.tsx", exp: "App", art: "endet-hier",
     warum: "die Wurzel-Komponente gibt JSX zurueck, keine Kennungen" },
-  { datei: "src/app/hooks/use-p2p-handlers.ts", exp: "useP2PHandlers", art: "endet-hier",
-    warum: "verbraucht den Raum-Satz INTERN, um die verschleierte Kennung eines eingehenden Push aufzuloesen; der Hook gibt Rueckruf-Funktionen heraus, keine Kennungen" },
   { datei: "src/app/lib/guardian-relay-crypto.ts", exp: "sealForGuardians", art: "endet-hier",
     warum: "gibt VERSIEGELTE Nutzlasten zurueck (`Promise<string[]>`), keine Kennungen — daraus ist keine Auffaecherung baubar. FUER WEN versiegelt wird, entscheidet 1583" },
-  { datei: "src/app/lib/native-call-gate.ts", exp: "syncCallContactsToNative", art: "endet-hier",
-    warum: "gibt die Nutzlast an die native Huelle DIESES Geraets (`set_call_contacts`) — das ist der Zweck des Moduls, und es ist derselbe Mensch, kein Empfaenger" },
   // Diese fuenf erreichen die Tuer erst ueber eine PRIVATE Hilfsfunktion —
   // gefunden erst, als die Fortpflanzung innerhalb der Datei dazukam.
-  { datei: "src/app/lib/delivery-wake.ts", exp: "resolveWakeupRoom", art: "endet-hier",
-    warum: "gibt GENAU EINEN eigenen Raum zurueck (`Promise<string>`), aufgeloest aus einem eingehenden Weckruf — einwaerts, keine Empfaenger-Menge" },
   { datei: "src/app/lib/device-directory.ts", exp: "buildDeviceCards", art: "endet-hier",
     warum: "nimmt die Kennungen als Argument und gibt Anzeige-Karten zurueck — es kommt keine Kennung heraus, die nicht hineingegeben wurde" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "noteGuardianPresence", art: "endet-hier",
     warum: "gibt `void` zurueck; die Anwesenheits-Notiz bleibt lokal" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "flushGuardianRelayOutbox", art: "endet-hier",
     warum: "gibt `void` zurueck — der Aufrufer bekommt nichts in die Hand; FUER WEN die Outbox versiegelt und sendet, entscheidet 1583" },
-  { datei: "src/app/lib/native-call-gate.ts", exp: "setupNativeCallContactsSync", art: "endet-hier",
-    warum: "gibt eine Aufraeum-Funktion zurueck; die Nutzlast geht an die native Huelle DIESES Geraets, nicht an einen Empfaenger" },
   { datei: "src/app/hooks/use-inbox-listener.ts", exp: "useInboxListener", art: "endet-hier",
     warum: "Hook ohne Kennungs-Rueckgabe; was er an den SERVER schickt (watchIds), ist die andere Klasse und laeuft als 1583" },
 
@@ -1318,10 +1412,6 @@ const GRENZE = [
   // Fortpflanzung haben wie die Modul-Tueren (1561as). Alle sechs hingen vorher
   // an einem Argument-Wert bzw. einer Zeichenkette, und daran kann kein Import
   // binden — sie waren nicht eingeordnet, sondern unsichtbar.
-  { datei: "src/app/lib/menschen.ts", exp: "buildMenschenEntries", art: "faltung",
-    warum: "der behauptbare Satz entscheidet hier nur die GRUPPIERUNG, nicht den Inhalt: jede Kennung der Ausgabe kommt aus den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus `[...list]`, der Index dient dort nur als Sortier-Schluessel `isMain`) — eine fremde behauptete Kennung erreicht die Ausgabe nicht" },
-  { datei: "src/app/lib/menschen.ts", exp: "loadMenschenEntries", art: "faltung",
-    warum: "wie `buildMenschenEntries`, nur zusaetzlich sortiert und um die Kind-Sperre gefiltert — filtert also HERAUS, fuegt nichts hinzu" },
   { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "endet-hier",
     warum: "Bildschirm-Komponente, gibt JSX zurueck — dieselbe Klasse wie `App`. UND DAS IST NICHT DER GRUND, WARUM SIE DICHT IST: bis 1648g stand genau dieser Satz hier, waehrend die Komponente drei Sende-Ziel-Mengen INNERHALB ihrer selbst auffaecherte (1648e). Eine Auffaecherung, die nie durch die Export-Grenze tritt, sagt diese Ebene nicht — was hier wirklich hinausgeht, haelt Abschnitt 7. Der Index dient seit 1648g nur noch dem Falten der Anzeige, und diesmal ist das gemessen" },
   { datei: "src/app/lib/task-invitations.ts", exp: "isSenderAccountBound", art: "endet-hier",
@@ -1707,6 +1797,166 @@ console.log("\n── 9. Private Geraete-Namen (peerProfilesFor) ──");
   const nochmal = await buildMyDeviceRosterMessage(mallory.deviceId);
   ok((nochmal?.peerProfiles ?? []).some((r) => r.deviceId === mallory.deviceId),
      "den Namen fuer SEIN adressiertes Geraet bekommt er weiter (P16)");
+}
+
+// ── 10. Der EINGANG: wem dieses Geraet antwortet (1650) ─────────────────────
+//
+// WARUM DIESER ABSCHNITT UEBERHAUPT HIER STEHT. Bis 1650 war der Eingang in
+// diesem Lauf nur EINGEORDNET, nicht gemessen: drei Eintraege mit dem Grund
+// „einwaerts, hinaus geht dort nichts". Die Richtungs-Behauptung trug nicht —
+// das Ergebnis von `resolveWakeupRoom` geht durch `requestDeliveryFrom` in
+// `sendWakeup(…, 'deliver')`, und derselbe Raum-Satz traegt das
+// Anruf-Empfaenger-Gate UND den an die native Huelle gespiegelten Satz. Gefahren
+// hat es der Tester (1650e Ende zu Ende mit echtem Signaling-Server, 1652c fuer
+// den Anruf-Eingang); hier steht der Riegel dagegen.
+//
+// UND WARUM NICHT NUR EINE EINORDNUNG: die zwei umgepackten Tueren
+// (`allowedCallRooms`, `computeCallContactsPayload`) stehen seit 1650 nicht mehr
+// in TUEREN, weil sie zu keiner behauptbaren Auffaecherung mehr fuehren. Damit
+// haelt Abschnitt 6 dort nur noch EINE Haelfte: holt jemand `resolveAllKnownRooms`
+// nach `native-call-gate.ts` zurueck, wird er rot. Die andere Haelfte — die
+// EINGANGS-ENTSCHEIDUNG selbst (`isUnknownSender` fragt die Empfaenger-Tuer statt
+// der rohen Liste) — beruehrt gar keine Tuer und waere strukturell unsichtbar.
+// Genau diese Haelfte misst dieser Abschnitt.
+console.log("\n── 10. Der Eingang: wem dieses Geraet antwortet ──");
+{
+  clearServerVerbuende();
+  clearProvenKinship();
+  const me = await newDevice();
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Ich",
+  }));
+  // Eine ganz normale Welt: EIN Kontakt (der Verwalter), sonst nichts. Der
+  // Unbeteiligte ist wirklich unbeteiligt — kein Kontakt, kein Chat, nichts.
+  store.set("aregoland_contacts", JSON.stringify([
+    { deviceId: gHandy.deviceId, displayName: "B", addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  const raum = (peer) => deriveRoomId(me.deviceId, peer);
+
+  // POSITIV-KONTROLLE ZUERST — sonst ist „kommt nicht durch" nicht von „ich
+  // messe gar nichts" zu unterscheiden (1375).
+  ok(isUnknownSender(gHandy.deviceId) === false, "Positiv-Kontrolle: der Kontakt selbst gilt als bekannt");
+  ok(shouldDropIncomingFrom(gHandy.deviceId) === false, "Positiv-Kontrolle: sein Anruf kommt durch");
+  ok(allowedCallRooms().includes(raum(gHandy.deviceId)), "Positiv-Kontrolle: sein Raum steht im gespiegelten Satz");
+  ok(isUnknownSender(nobody.deviceId) === true, "V0: der Unbeteiligte ist ein Fremder");
+  ok(shouldDropIncomingFrom(nobody.deviceId) === true, "V0: sein Anruf wird still verworfen (550q)");
+  ok(!allowedCallRooms().includes(raum(nobody.deviceId)), "V0: und sein Raum steht nicht im gespiegelten Satz");
+
+  // DER ANGRIFF: der Kontakt schreibt die Kennung des Unbeteiligten in seine
+  // EIGENE Liste — ohne jedes Zertifikat, also eine reine Behauptung. Genau die
+  // Verfassung, die der Tester gefahren hat.
+  // Der Zeitstempel ist ALT, der echte Beleg weiter unten traegt den neueren:
+  // sonst greift die LWW-Sperre und die spaetere ehrliche Liste koennte die
+  // behauptete gar nicht mehr ersetzen (`upgradeAttestation` hebt bei GLEICHEM
+  // Stempel nur den Beweis, nie die Geraete-Liste — Replay-Schutz, 1500). Das
+  // ist eine Eigenschaft des Aufbaus, nicht der Zusage: waehrend des Angriffs
+  // liegt ohnehin nur diese eine Liste da, und die zwei Gegenproben darunter
+  // belegen, dass sie wirkt.
+  const ALT = "2026-01-15T00:00:00.000Z";
+  store.set("aregoland_contact_device_rosters", JSON.stringify({
+    [gHandy.deviceId]: {
+      devices: [
+        { deviceId: gHandy.deviceId, publicKeyJwk: gHandy.publicKeyJwk, isMain: true, updatedAt: ALT },
+        { deviceId: nobody.deviceId, publicKeyJwk: nobody.publicKeyJwk, isMain: false, updatedAt: ALT },
+      ],
+      updatedAt: ALT,
+    },
+  }));
+
+  // GEGENPROBE: die Behauptung liegt wirklich vor, und sie WIRKT auch — im
+  // vollen Index (Anzeige/Zuordnung, unveraendert richtig) ist der Unbeteiligte
+  // jetzt ein Geraet des Kontakts. Ohne diese zwei Zeilen saehe ein misslungener
+  // Aufbau genauso gruen aus wie ein haltender Riegel.
+  ok(getContactDevices(gHandy.deviceId).some((d) => d.deviceId === nobody.deviceId),
+     "Gegenprobe: die behauptete Kennung liegt in der rohen Liste");
+  const vollerIndex = buildPersonIndex(FULL);
+  ok(vollerIndex.personIdOf(nobody.deviceId) === vollerIndex.personIdOf(gHandy.deviceId),
+     "Gegenprobe: im vollen Index ist der Unbeteiligte damit ein Geraet des Kontakts — der Angriff ist hergestellt");
+
+  // DIE DREI TUEREN, jede einzeln.
+  ok(isUnknownSender(nobody.deviceId) === true,
+     "Tuer 2: die fremde Behauptung macht den Unbeteiligten NICHT zum bekannten Absender");
+  ok(shouldDropIncomingFrom(nobody.deviceId) === true,
+     "Tuer 2: sein Anruf wird weiter still verworfen — Aras' Regel 550n/550q haengt nicht an einer Behauptung");
+  const raeume = allowedCallRooms();
+  ok(!raeume.includes(raum(nobody.deviceId)),
+     "Tuer 1: sein Raum loest keinen eingehenden Weckruf mehr auf (kein Rueck-Weckruf, S13)");
+  ok(!computeCallContactsPayload().includes(raum(nobody.deviceId)),
+     "Tuer 3: und er steht nicht im Satz an die native Huelle — der gesperrte Bildschirm klingelt nicht (S16)");
+  ok(raeume.includes(raum(gHandy.deviceId)),
+     "der ANKER faellt dabei nicht weg: der Raum des Kontakts steht unveraendert da (P16)");
+  ok(JSON.parse(computeCallContactsPayload()).allowStrangers === false,
+     "Vorbedingung des ganzen Abschnitts: der Fremd-Schalter stand die ganze Zeit auf AUS");
+
+  // UND DIE EHRLICHE SEITE: mit einer BEGLAUBIGTEN Liste kommt das Zweitgeraet
+  // des Kontakts weiterhin durch — sonst waere die Enge nicht bezahlt, sondern
+  // nur teuer.
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg),
+     "Vorbedingung: die echte, beglaubigte Liste des Kontakts kommt an");
+  ok(isUnknownSender(gPc.deviceId) === false,
+     "das BELEGTE Zweitgeraet gilt als bekannt");
+  ok(shouldDropIncomingFrom(gPc.deviceId) === false,
+     "sein Anruf kommt durch");
+  ok(allowedCallRooms().includes(raum(gPc.deviceId)),
+     "und sein Raum steht im gespiegelten Satz");
+  // Der Beleg hebt den Unbeteiligten NICHT mit hoch — die beglaubigte Liste
+  // fuehrt ihn gar nicht, und die alte Behauptung ist damit ueberschrieben.
+  ok(isUnknownSender(nobody.deviceId) === true,
+     "und der Unbeteiligte bleibt draussen, auch nachdem der Beleg da ist");
+}
+
+// ── 11. Der Weg fuer die alten Daten (S15, 1650) ────────────────────────────
+//
+// Die Enge aus Abschnitt 10 hat einen Preis, und er trifft auch BESTAND: ein vor
+// 1606m abgelegter Eintrag traegt nur den alten `attested`-Schluss und kein
+// Beweismaterial. `verifyStoredAttestations` uebergeht ihn (gemessen 1650h,
+// `geprueft=0`) — aus eigener Kraft wird er nie wieder beglaubigt, und die
+// ZUSATZ-Geraete dieses Kontakts kommen damit durch keine der drei Tueren mehr.
+// **S15** sagt: ein Umbau bringt den Weg fuer die alten Daten mit. Der Weg ist
+// `legacyRosterAnchors()` — der Aufrufer zieht damit einmal je Sitzung die
+// Leitung zum ANKER hoch, dessen `connected` schickt die Liste samt Beleg neu.
+//
+// Zwei Haelften, und die zweite ist die, die man vergisst: er muss die
+// Alt-Eintraege NENNEN, und er muss aufhoeren, sie zu nennen, sobald sie geheilt
+// sind. Ohne die zweite waere das ein Dauer-Verbrauch bei jedem Start.
+console.log("\n── 11. Der Weg fuer die alten Daten (S15) ──");
+{
+  clearServerVerbuende();
+  clearProvenKinship();
+  store.clear();
+  // Der Beweis-Topf ist MODUL-WEIT und fluechtig — `store.clear()` raeumt ihn
+  // nicht mit. Ohne diese Zeile traegt er noch den Schluss aus Abschnitt 10,
+  // `upgradeAttestation` sieht „nichts Neues" und schreibt gar nicht; der Lauf
+  // maesse dann den Nachhall des vorigen Abschnitts statt dieses Falls. In der
+  // App ist der Topf nach einem Neustart leer, genau das wird hier hergestellt.
+  heimatNs.clearProvenAttestations();
+  const rohesGeraet = (d, main) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: main, updatedAt: STAMP });
+
+  // Drei Eintraege nebeneinander — nur EINER ist Alt-Bestand.
+  store.set("aregoland_contact_device_rosters", JSON.stringify({
+    // (a) ALT: Schluss ohne Beleg — das ist der Migrations-Fall.
+    [gHandy.deviceId]: { devices: [rohesGeraet(gHandy, true), rohesGeraet(gPc, false)], updatedAt: STAMP,
+                         attested: [gHandy.deviceId, gPc.deviceId] },
+    // (b) Eine reine Behauptung, die nie beglaubigt war: hier ist NICHTS zu
+    //     heilen, sie gehoert nicht in die Liste (sonst waere jeder Start ein
+    //     Anstoss an alle unbeglaubigten Kontakte).
+    [mallory.deviceId]: { devices: [rohesGeraet(mallory, true)], updatedAt: STAMP },
+  }));
+  const alt1 = heimatNs.legacyRosterAnchors();
+  ok(alt1.includes(gHandy.deviceId), "der Alt-Eintrag (Schluss ohne Beleg) wird genannt");
+  ok(!alt1.includes(mallory.deviceId), "eine nie beglaubigte Behauptung wird NICHT genannt — dort ist nichts zu heilen");
+  ok(alt1.length === 1, `Gegenprobe: genau einer, nicht alle (${alt1.length})`);
+
+  // Und jetzt kommt der echte Beleg an — derselbe Weg wie in der App.
+  ok(await handleIncomingDeviceRoster(gHandy.deviceId, guardian.msg),
+     "Vorbedingung: die echte, beglaubigte Liste kommt an");
+  ok(getAttestedContactDevices(gHandy.deviceId).length === 2,
+     "Vorbedingung: und sie belegt beide Geraete");
+  const alt2 = heimatNs.legacyRosterAnchors();
+  ok(!alt2.includes(gHandy.deviceId),
+     "danach wird er NICHT mehr genannt — der Beleg schliesst ihn aus (kein Dauer-Anstoss)");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
