@@ -1,5 +1,5 @@
 /**
- * SignalingMux — EINE anonyme WebSocket, die mehrere logische Rooms multiplext.
+ * SignalingMux — EINE WebSocket ohne Sitzung, die mehrere logische Rooms multiplext.
  *
  * WARUM (Aufgabe 740): Bis hierher hielt die App pro Chat-Pair-Room (p2p-manager)
  * UND pro Eigengerät (device-sync-mesh) eine EIGENE Signaling-WS — 6-7 parallele
@@ -16,16 +16,33 @@
  * `room` demultiplext. Heartbeat, Zombie-Erkennung und Backoff-Reconnect laufen
  * EINMAL pro Leitung (übernommen aus p2p-manager 455/654/740) statt pro Room.
  *
- * ANONYM: Die Leitung sendet KEIN `auth` (wie die bisherigen Pair-Room-Sockets) —
- * sie trägt nur anonyme Pair-Rooms (Chat + Geräte-Sync). Die identitätstragenden
- * Leitungen (Inbox, Space-Call, Helfer) bleiben bewusst getrennt.
+ * OHNE SITZUNG, ABER NICHT MEHR ANONYM (1378): Die Leitung sendet weiterhin KEIN
+ * `auth` — sie legt beim Server also keine Sitzung an und bleibt aus dessen
+ * Anwesenheits-, Zustell- und Sitzungs-Tabellen heraus (`onlineUsers`,
+ * `hiddenPresenceUsers`, Sitzungs-Token). Die identitätstragenden Leitungen
+ * (Inbox, Space-Call, Helfer) bleiben dafür bewusst getrennt.
  *
- * NOCH NICHT VERDRAHTET: p2p-manager (Baustein 3) und device-sync-mesh (Baustein 4)
- * werden in Folgeschritten auf diese Klasse umgestellt. Hier: reiner Baustein + Test.
+ * Was sie seit 1378 sehr wohl tut: JEDEN `join` mit dem Eigentums-Nachweis
+ * dieses Geräts unterschreiben (`ownership-proof.ts`). Vorher war sie im
+ * Wortsinn anonym, und ein Paar-Raum `<idA>:<idB>` verlangte gar nichts — ein
+ * Fremder, der beide Kennungen kannte, setzte sich in die Leitung zweier
+ * Menschen, las ihr Signaling mit (SDP/ICE, darin die IP-Adressen) und sperrte
+ * mit dem zweiten Platz die echte Gegenseite aus. Der Nachweis gibt dem Server
+ * nichts preis, was er nicht ohnehin liest: beide Kennungen stehen im Raumnamen.
+ * Ist er nicht zu leisten (Antippen abgebrochen), geht der `join` trotzdem raus
+ * — welche Räume einen brauchen, entscheidet der Server, und seine Ablehnung ist
+ * eine Antwort, ein verschluckter Join wäre keine (**P14**).
+ *
+ * VERDRAHTET in `p2p-manager.ts` (Chat-Paar-Räume) und `device-sync-mesh.ts`
+ * (Geräte-Abgleich + Nest-Byte-Transport) über das geteilte Singleton
+ * `getSignalingMux()` — beide öffnen keine eigenen Sockets mehr.
  */
 
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
+import { loadIdentity } from '@/app/auth/identity';
+import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
+import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 
 
 // Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
@@ -74,6 +91,15 @@ export class SignalingMux {
   private heartbeatTimer?: ReturnType<typeof setInterval>;
   private pongTimer?: ReturnType<typeof setTimeout>;
   private pongPending = false;
+  /**
+   * Räume, für die auf dieser Leitung schon einmal mit einer FRISCHEN
+   * Unterschrift nachgelegt wurde (1378). Genau ein Nachschlag je Raum und
+   * Leitung: ohne diese Bremse antwortete ein Server, der den Nachweis
+   * grundsätzlich nicht annimmt (falsch gestellte Uhr), mit einer endlosen
+   * Unterschrift-Ablehnung-Schleife — bei einem Schlüssel mit Antippen sogar mit
+   * einer endlosen Reihe Fingerabdruck-Abfragen.
+   */
+  private readonly reproved = new Set<string>();
 
   /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
@@ -89,6 +115,20 @@ export class SignalingMux {
   // Stabile Handler-Referenzen, damit `destroy()` sie wieder abmelden kann.
   private readonly onVisible = () => { if (document.visibilityState === 'visible') this.wake(); };
   private readonly onOnline = () => this.wake();
+  /**
+   * „Jetzt ausweisen" aus dem stehenden Hinweis (1247) — die Leitung neu aufbauen
+   * (1378).
+   *
+   * Ohne das bliebe der Mensch vor einem Knopf stehen, der die halbe Wahrheit
+   * repariert. Ein Raum, den der Server mangels Nachweis abgelehnt hat, wird auf
+   * einer STEHENDEN Leitung nie wieder versucht: `setPeers` überspringt einen
+   * Link, den es schon gibt, und `nudgeAll` weckt nur die Leitung und versucht
+   * WebRTC bei ANWESENDEN Peers — beide joinen nichts neu. Chat und
+   * Geräte-Abgleich lägen also weiter still, obwohl der Mensch gerade das Nötige
+   * getan hat. Der Neuaufbau joint alle Räume in einer Welle, jeden mit der
+   * frisch unterschriebenen Fassung.
+   */
+  private readonly onReprove = () => { if (!this.destroyed && this.rooms.size > 0) this.killAndReconnect(); };
 
   constructor() {
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
@@ -97,6 +137,7 @@ export class SignalingMux {
     // Sturm-Kern aus 740 ist damit strukturell weg — es gibt nur noch eine WS).
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.addEventListener('online', this.onOnline);
+    if (typeof window !== 'undefined') window.addEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
   }
 
   // ── Öffentliches API ────────────────────────────────────────────────────────
@@ -176,6 +217,7 @@ export class SignalingMux {
     this.destroyed = true;
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
+    if (typeof window !== 'undefined') window.removeEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
     clearTimeout(this.reconnectTimer);
     this.stopHeartbeat();
     this.rooms.clear();
@@ -214,6 +256,16 @@ export class SignalingMux {
     // selfId-Verdrängung, ist aber ein echter Doppelaufbau).
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
+    // 1378: Eine neue Leitung ist ein neuer Anlauf, auch für den Nachweis — der
+    // Nachschlag-Merker gilt je Leitung.
+    //
+    // Er gehört HIERHIN und nicht in `onclose`: `killAndReconnect` hängt den
+    // `onclose` des alten Sockets ab, bevor es ihn schließt (sonst risse der
+    // Zombie-Abbau seine eigene Neu-Verbindung wieder ein). Stünde der Merker
+    // dort, bliebe er ausgerechnet auf dem Weg stehen, der ihn am nötigsten
+    // braucht: „Jetzt ausweisen" baut über genau diesen Pfad neu auf — und der
+    // Mensch hätte den Knopf gedrückt, ohne einen zweiten Versuch zu bekommen.
+    this.reproved.clear();
     let ws: WebSocket;
     try {
       ws = new WebSocket(signalingWsUrl());
@@ -268,11 +320,53 @@ export class SignalingMux {
     }, jitteredDelay(base));
   }
 
+  /**
+   * Einen Room joinen — mit dem Eigentums-Nachweis dieses Geräts im selben
+   * Rahmen (1378).
+   *
+   * WARUM IM `join` UND NICHT ALS `auth`: Die Leitung soll aus den Anwesenheits-,
+   * Zustell- und Sitzungs-Tabellen des Servers herausbleiben (siehe Kopf). Ein
+   * `auth`-Handshake legte dort eine Sitzung an und rührte damit an
+   * `onlineUsers` (die Inbox-Zustellung), `hiddenPresenceUsers` (die Einstellung
+   * „nicht sichtbar", die diese Leitung gar nicht kennt) und den Sitzungs-Token
+   * — viel Nebenwirkung für ein Türschloss. Der Nachweis im `join` beweist
+   * dasselbe und legt nichts an.
+   *
+   * WARUM AN JEDEM `join` UND NICHT NUR AM ERSTEN: Es gibt keine Reihenfolge, auf
+   * die man sich verlassen könnte — der Server bearbeitet Rahmen einer Leitung
+   * nebenläufig, ein „erst der Nachweis, dann die Joins" könnte sich überholen.
+   * Kosten hat es keine: unterschrieben wird nur alle vier Minuten
+   * (`ownership-proof.ts`), die übrigen Joins reichen dieselbe Unterschrift
+   * weiter, und der Server prüft sie je Leitung nur einmal.
+   *
+   * OHNE NACHWEIS WIRD TROTZDEM GESENDET. Der Server entscheidet, welche Räume
+   * einen brauchen — `cal-sub:` und `inbox:<fremd>` etwa nicht. Ein hier
+   * verschluckter Join machte aus einem klaren Nein des Servers ein stilles
+   * Nichts (**P14**).
+   */
   private sendJoin(roomId: string): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
-    try {
-      this.ws.send(JSON.stringify({ type: 'join', roomId, selfId: this.selfId, mux: true }));
-    } catch { /* Socket weg — onopen/reconnect holt es nach */ }
+    const ws = this.ws;
+    void getOwnershipProof(loadIdentity()).then((proof) => {
+      // Zwischen dem Anfordern und dem Senden liegt eine Unterschrift; die
+      // Leitung kann in der Zeit gewechselt oder zugegangen sein. Dann NICHT
+      // senden — `onopen` des Nachfolgers holt den Join ohnehin nach.
+      if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      try {
+        ws.send(JSON.stringify({
+          type: 'join',
+          roomId,
+          selfId: this.selfId,
+          mux: true,
+          ...(proof ? {
+            deviceId: proof.deviceId,
+            publicKeyJwk: proof.publicKeyJwk,
+            signature: proof.signature,
+            timestamp: proof.timestamp,
+          } : {}),
+        }));
+      } catch { /* Socket weg — onopen/reconnect holt es nach */ }
+    });
   }
 
   // ── Eingehende Frames demultiplexen ──────────────────────────────────────────
@@ -284,6 +378,10 @@ export class SignalingMux {
     // zurück (nicht schon beim TCP-`onopen`, das auch einer Ablehnung vorausgeht).
     if (msg.type === 'joined') {
       this.reconnectAttempts = 0;
+      // 1378: Der Raum steht — der Nachschlag-Merker für ihn darf wieder frei
+      // werden, sonst hätte eine später abgelaufene Unterschrift auf derselben
+      // Leitung keinen zweiten Versuch mehr.
+      if (typeof msg.room === 'string') this.reproved.delete(msg.room);
       const h = this.roomHandler(msg.room);
       if (h) { try { h.onJoined?.(this.peersOf(msg)); } catch { /* isolieren */ } }
       return;
@@ -302,8 +400,24 @@ export class SignalingMux {
     }
 
     if (msg.type === 'join_rejected') {
+      const reason = String(msg.reason ?? 'rejected');
+      const room = typeof msg.room === 'string' ? msg.room : null;
+      // 1378: `proof_required` heißt, der Server hat unseren Eigentums-Nachweis
+      // nicht gesehen oder nicht angenommen — der häufigste Grund ist ein
+      // abgelaufener Stempel (eine Leitung, die lange stand und deren Uhr sich
+      // verschoben hat). Einmal frisch unterschreiben und denselben Raum erneut
+      // versuchen; hilft das nicht, geht die Ablehnung an den Konsumenten und
+      // bleibt sichtbar, statt in einer Schleife zu verschwinden.
+      if (reason === 'proof_required' && room && !this.reproved.has(room)) {
+        this.reproved.add(room);
+        logDiag('connection', 'mux join proof abgelehnt — neu unterschreiben', `room=${room}`);
+        resetOwnershipProof();
+        this.sendJoin(room);
+        return;
+      }
+      logDiag('connection', 'mux join rejected', `room=${room ?? '?'} ${reason}`);
       const h = this.roomHandler(msg.room);
-      if (h) { try { h.onRejected?.(String(msg.reason ?? 'rejected')); } catch { /* isolieren */ } }
+      if (h) { try { h.onRejected?.(reason); } catch { /* isolieren */ } }
       return;
     }
 

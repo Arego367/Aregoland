@@ -410,6 +410,43 @@ export class DeviceSyncMesh {
         link.state = "offline";
         this.clearRetry(link);
       },
+      /**
+       * Der Server hat den Paar-Raum verweigert (1378 Schritt D).
+       *
+       * Diese Rückmeldung war bis 1378 NICHT verdrahtet — der Handler-Satz kannte
+       * `onLineDown`/`onJoined`/`onPeerJoined`/`onPeerLeft`/`onSignal`, und
+       * `onRejected` fiel unter den Tisch. Der Link blieb still auf `offline`
+       * stehen: kein WebRTC-Versuch, kein Notweg, kein Wort im Protokoll. Zwei
+       * eigene Geräte hörten damit auf, sich abzugleichen, und nichts zeigte es
+       * an — das ist die Sorte herabgesetzter Zustand, die **S6** verbietet.
+       *
+       * Was hier passiert, ist bewusst kein Reparaturversuch: den frischen
+       * Nachweis legt der Mux selbst einmal nach (`proof_required`), und wenn
+       * auch der nicht trägt, ist es ein echtes Nein. Der Link fällt dann sauber
+       * auf `offline` und sagt es im Protokoll, statt in einer engen Schleife
+       * gegen eine verschlossene Tür zu laufen.
+       *
+       * WANN ER ES WIEDER VERSUCHT, und zwar genau: erst wenn die ganze Leitung
+       * neu aufgebaut wird — dann joint der Mux alle seine Räume in einer Welle.
+       * NICHT über den Weck-Takt: `setPeers` überspringt einen Link, den es schon
+       * gibt, und `nudgeAll` weckt nur die Leitung und versucht WebRTC bei
+       * ANWESENDEN Peers; beide joinen nichts neu. Für den Fall, der einen
+       * Menschen betrifft — der Nachweis lässt sich nicht leisten —, ist das
+       * kein Warten auf Zufall: sein „Jetzt ausweisen" baut die Leitung eigens
+       * neu auf (`signaling-mux.ts`, `onReprove`).
+       */
+      onRejected: (reason) => {
+        if (link.destroyed) return;
+        logDiag(
+          "sync",
+          "Paar-Raum verweigert",
+          `peer=${diagShortId(link.peerId)} grund=${reason}`,
+        );
+        this.teardownPeer(link);
+        link.peerPresent = false;
+        link.state = "offline";
+        this.clearRetry(link);
+      },
       // Signaling-Frames (offer/answer/ice) UND der Live-Notweg-Frame (_dsrelay).
       onSignal: (msg) => { void this.handleLinkSignal(link, msg); },
     };

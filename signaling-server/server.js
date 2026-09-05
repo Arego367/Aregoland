@@ -10597,6 +10597,137 @@ function deviceIdSelfCertifies(derivedFullId, claimedId) {
   return derived === claimed;
 }
 
+// ── Der Paar-Raum verlangt einen Nachweis (Deckblatt 1378) ───────────────────
+//
+// DER BEFUND (Tester, live gemessen): Ein Paar-Raum heisst `<idA>:<idB>` — beide
+// Aregoland-Kennungen, sortiert, mit `:` verbunden (`deriveRoomId`,
+// `src/app/auth/share.ts`). Er traegt keinen Sonder-Praefix und lief darum durch
+// den allgemeinen `join`-Zweig, der GAR NICHTS verlangte: keine Signatur, keine
+// Anmeldung. Drei anonyme Verbindungen auf denselben Raum — der Fremde sass
+// drin, die echte Gegenseite bekam `1008 Room full`, und die Signaling-Rahmen
+// der einen echten Seite kamen beim Fremden woertlich an. Was dabei abfaellt,
+// sind SDP/ICE, also unter anderem ihre IP-Adressen; der Inhalt bleibt E2E
+// verschluesselt (S1 haelt). Dazu sagte `joined.peers`, ob dieses Paar gerade
+// eine offene Leitung hat — der Raumname IST die Beziehung.
+//
+// Drei Grundsaetze auf einmal: **S17** (was ein Aufrufer ueber sich behauptet,
+// gilt nicht — hier behauptete er nicht einmal etwas), **R11/S2** (die Beziehung
+// steht im Klartext auf der Leitung) und **P14** (die ausgesperrte Seite sah nur
+// „voll" und erfuhr nie, warum).
+//
+// WARUM DER NACHWEIS UND NICHT EIN VERBLENDETER RAUMNAME. Ein blinder Name
+// muesste aus lang lebendem gemeinsamem Wissen BEIDER Seiten entstehen, das eine
+// Neuinstallation uebersteht — und er muesste da sein, BEVOR der
+// Identitaets-Handshake laeuft, den ausgerechnet dieser Raum traegt. Zwischen
+// zwei Menschen gibt es vor diesem Handshake nichts als die beiden Kennungen
+// selbst; ein Name daraus ist von jedem ausrechenbar, der beide kennt — also
+// genau der heutige Zustand, nur gehasht. Dazu der Befund aus 1531x (CEO,
+// 1378c): ein verblendeter Name schuetzt gegen Unbekannte, nicht gegen
+// Ehemalige. Der Nachweis traegt gegen beide, und er laesst die Raum-Namen
+// unangetastet — der Bestand zieht ohne Umzug mit (**P5**).
+//
+// WAS ER NICHT KOSTET: der Server erfaehrt nichts Neues. Beide Kennungen stehen
+// ohnehin im Raumnamen; wer beweist, EINE davon zu sein, gibt nichts preis, was
+// der Server nicht schon liest. Der Nachweis ist derselbe wie beim `auth`
+// (Signatur ueber `<id>auth<ts>`, selbst-zertifizierender Schluessel) — er legt
+// hier aber KEINE Sitzung an: die Mux-Leitung bleibt aus Anwesenheits-,
+// Zustell- und Sitzungs-Tabellen heraus, wie sie es seit 740 ist.
+
+/** Ein `dsrtc:`/`nbrtc:`-Raum: dasselbe 1:1-Prinzip, aber der Name ist ein Hash. */
+const OPAQUE_PAIR_ROOM_PREFIXES = ['dsrtc:', 'nbrtc:'];
+
+/**
+ * Die zwei Kennungen eines Paar-Raums `<idA>:<idB>` (hex-normiert), oder null,
+ * wenn der Name kein solcher ist.
+ *
+ * Streng auf die ID-FORM geprueft, nicht auf „enthaelt ein `:`". Sonst faenge
+ * die Regel Raeume mit, die bewusst anonym sind: `cal-sub:<token>` (Kalender-Abo,
+ * `calendar-subscription-socket.ts` — „diese Leitung sendet nie `auth`") zerfaellt
+ * ebenfalls in zwei Teile. `cal-sub` ist keine Aregoland-Kennung, also faellt er
+ * hier durch und bleibt, was er ist.
+ */
+function pairRoomMembers(roomId) {
+  if (typeof roomId !== 'string') return null;
+  const parts = roomId.split(':');
+  if (parts.length !== 2) return null;
+  const a = deviceIdHex(parts[0]);
+  const b = deviceIdHex(parts[1]);
+  if (!a || !b || a.length !== 24 || b.length !== 24) return null;
+  return [a, b];
+}
+
+function isOpaquePairRoom(roomId) {
+  return typeof roomId === 'string' && OPAQUE_PAIR_ROOM_PREFIXES.some((p) => roomId.startsWith(p));
+}
+
+/**
+ * Die auf DIESER Leitung nachgewiesene Kennung, oder null.
+ *
+ * Drei Quellen, in dieser Reihenfolge:
+ *  1. eine bereits nachgewiesene Sitzung (`auth`-Handshake, `auth_owner`) —
+ *     die identitaetstragenden Leitungen (Inbox, Haus, Anruf) haben sie schon
+ *     und brauchen im `join` nichts weiter;
+ *  2. ein auf dieser Leitung schon geprueftes `join` — der Mux traegt viele
+ *     Raeume auf EINER Leitung, und jede Signatur einzeln zu pruefen hiesse bei
+ *     einem Schluessel mit Antippen (WebAuthn/Android-Keystore) ein Antippen je
+ *     Raum. Eine Unterschrift, viele Raeume;
+ *  3. der Nachweis im Rahmen selbst.
+ *
+ * Nennt der Rahmen eine ANDERE Kennung als die gemerkte, wird sie frisch
+ * geprueft und ersetzt sie: eine Leitung, die zwei Schluessel wirklich besitzt,
+ * darf beide nachweisen — geschenkt bekommt sie nichts.
+ */
+async function provenJoinDeviceId(ws, msg) {
+  const session = wsSessions.get(ws);
+  if (session && session.auth_owner && session.device_id) {
+    ws._provenJoinId = session.device_id;
+    return session.device_id;
+  }
+  const claimed = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
+  const claimedHex = deviceIdHex(claimed);
+  if (ws._provenJoinId && (!claimed || claimedHex === deviceIdHex(ws._provenJoinId))) {
+    return ws._provenJoinId;
+  }
+  // Laeuft fuer DIESE Kennung auf dieser Leitung schon eine Pruefung? Dann deren
+  // Ergebnis abwarten, statt ein zweites Mal zu rechnen.
+  //
+  // Der Merker eine Zeile hoeher allein genuegt dafuer nicht: die Rahmen einer
+  // Leitung werden NEBENLAEUFIG bearbeitet, und der Mux joint beim Verbinden
+  // alle seine Raeume in EINER Welle. Alle saehen den Merker noch leer und
+  // rechneten dieselbe Signatur parallel nach — bei ~7 Raeumen also sieben
+  // ECDSA-Pruefungen je Verbindungsaufbau je Geraet statt einer. Die Signatur
+  // ist der einzige teure Griff in diesem Zweig; der Server soll klein bleiben.
+  if (ws._provenJoinPending && ws._provenJoinPending.id === claimedHex) {
+    return ws._provenJoinPending.lauf;
+  }
+  const sig = typeof msg.signature === 'string' ? msg.signature : null;
+  const ts = msg.timestamp != null ? String(msg.timestamp) : null;
+  const tsNum = ts != null ? Number(ts) : NaN;
+  // Dasselbe Replay-Fenster wie der `auth`-Handshake (287/288): +-5 Minuten,
+  // als BETRAG gerechnet — eine zurueckgesprungene Uhr soll den Stempel nicht
+  // fuer immer frisch machen.
+  if (!claimed || !sig || !ts || !Number.isFinite(tsNum)) return null;
+  if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) return null;
+  if (!msg.publicKeyJwk) return null;
+  const lauf = (async () => {
+    try {
+      const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
+      if (!deviceIdSelfCertifies(derived, claimed)) return null;
+      if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
+    } catch {
+      return null;
+    }
+    ws._provenJoinId = claimed;
+    return claimed;
+  })();
+  const eintrag = { id: claimedHex, lauf };
+  ws._provenJoinPending = eintrag;
+  // Aufraeumen, damit ein ABGELAUFENER Stempel nicht als Dauer-Nein haengen
+  // bleibt: der naechste Anlauf soll die frische Unterschrift wirklich pruefen.
+  lauf.finally(() => { if (ws._provenJoinPending === eintrag) ws._provenJoinPending = null; });
+  return lauf;
+}
+
 // ── Die Haus-Kennung traegt ihren Gruender in sich (Deckblatt 1525 Schritt C) ─
 // Gegenstueck zu `src/app/lib/space-id.ts`. Derselbe Gedanke wie oben, nur ohne
 // Schluesselpaar: ein Haus hat keins, jede Haus-Unterschrift wird mit dem
@@ -27638,6 +27769,86 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      // ── 1378: Paar-Raum nur fuer die zwei, die drin vorkommen ──────────────
+      //
+      // Begruendung und Messung stehen bei `pairRoomMembers`. Hier steht, WIE es
+      // geprueft wird — zwei Formen desselben Riegels:
+      //
+      //  * Der Name NENNT die zwei (`<idA>:<idB>`): dann muss der Beitretende
+      //    eine der beiden nachweisen. Mitgliedschaft steht im Namen, der Server
+      //    braucht dafuer kein weiteres Wissen.
+      //  * Der Name ist ein HASH (`dsrtc:`/`nbrtc:`, Geraete-Abgleich und
+      //    Nest-Byte-Transport): dann kann der Server ihn nicht auflesen. Ein
+      //    blosser Eigentums-Nachweis traegt hier NICHT — ein aus dem Konto
+      //    entferntes Geraet weist seine eigene Kennung tadellos nach und
+      //    behaelt den `eudi_hash`, mit dem der Raumname gerechnet wird (1531b).
+      //    Darum die Regel eine Ebene hoeher: in einem solchen Raum duerfen nur
+      //    Geraete DESSELBEN Kontos sitzen. Das ist kein neues Server-Wissen
+      //    (`eudi_identity_link` haelt die Zugehoerigkeit ohnehin) und haengt
+      //    ausdruecklich NICHT an der Namens-Ableitung — wer den Namen spaeter
+      //    gegen den Server blendet (1384), laesst diesen Riegel unberuehrt.
+      //
+      // Steht VOR dem Anlegen des Raums, gleiche Begruendung wie beim Haus-Gate
+      // (1273): ein abgewiesener Aufrufer soll nicht einmal eine leere
+      // Raum-Menge hinterlassen.
+      //
+      // WAS BEWUSST DRAUSSEN BLEIBT: `inbox:<fremde Id>` (so stellt jeder
+      // Absender zu — `inbox-relay.ts`) und `cal-sub:<token>` (Kalender-Abo,
+      // absichtlich nie angemeldet). Beide sind keine Paar-Raeume: der erste
+      // traegt einen Sonder-Praefix, der zweite faellt an der ID-Form durch.
+      //
+      // UND EINER, DER NICHT GEPRUEFT IST, SONDERN NUR NICHT HIERHER GEHOERT:
+      // `device-sync:<channelId>` steht in dieser Liste, WEIL er ausserhalb
+      // meines Auftrags liegt — nicht, weil er in Ordnung waere. Er ist der
+      // Vorgaenger des Geraete-Abgleichs von vor 740: ein Rundruf-Raum (Limit
+      // 50, nicht 2), den heute KEIN Client mehr betritt — im ganzen `src/`
+      // steht nur noch ein Kommentar darueber, kein `join`. Der Server nimmt
+      // ihn aber weiter an, und zwar ohne jeden Nachweis; am Leben haelt ihn
+      // allein `device-sync-relay-only.smoke.mjs`. Zu holen ist dort heute
+      // nichts (wo niemand sendet, hoert auch niemand mit), aber wer ihn
+      // wiederbelebt, faengt bei „offen" an. Aufgeraeumt wird er auf eigenem
+      // Deckblatt (1668), nicht hier nebenbei — dieses Deckblatt schliesst die
+      // Tuer der Paar-Raeume, und ein Rundruf-Raum ist keiner (**P5**).
+      const knownPrefixRoom = isInbox || isSpaceChat || isSpaceMeta || isSpaceMls || isSpaceCall || isDeviceSync;
+      const joinPairIds = knownPrefixRoom ? null : pairRoomMembers(roomId);
+      const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(roomId);
+      /** Konto des Beitretenden bei einem `dsrtc:`/`nbrtc:`-Raum (sonst null). */
+      let opaquePairEudiHash = null;
+      /** Abweisen mit Grund, ohne die (geteilte) Leitung zu kappen — siehe unten. */
+      const joinAbweisen = (grund) => {
+        try { ws.send(JSON.stringify({ type: 'join_rejected', room: roomId, reason: grund })); } catch {}
+      };
+      if (joinPairIds || joinOpaquePair) {
+        // Abgewiesen wird IMMER mit einem Grund und OHNE die Leitung zu kappen
+        // (`joinAbweisen`, gleich oben).
+        //
+        // Ohne Grund waere es das `Room full` von vorher: die ausgesperrte Seite
+        // erfaehrt nie, warum ihr Gespraech nicht zustande kommt (**P14**). Und
+        // ohne die Leitung zu kappen, weil sie seit 740 geteilt ist — ein
+        // einzelner abgewiesener Raum darf die uebrigen nicht mitreissen. Ein
+        // Alt-Client mit einem Raum pro Leitung bekommt denselben Rahmen; seine
+        // Leitung bleibt offen und leer statt zu sterben, was gegenueber einem
+        // stillen Nichts der bessere Zustand ist.
+        const provenId = await provenJoinDeviceId(ws, msg);
+        if (!provenId) { joinAbweisen('proof_required'); return; }
+        if (joinPairIds && !joinPairIds.includes(deviceIdHex(provenId))) { joinAbweisen('not_a_member'); return; }
+        if (joinOpaquePair) {
+          // Kein Konto, keine Geschwister: dieser Raum kann nicht seiner sein.
+          // Das ist der Riegel gegen das ENTFERNTE Geraet — mit dem Entfernen
+          // faellt seine Zeile in `eudi_identity_link` (`DELETE ... WHERE
+          // eudi_hash = ? AND device_id = ?`), der Nachweis bleibt gueltig und
+          // traegt trotzdem nicht mehr hier hinein.
+          opaquePairEudiHash = findEudiHashForDeviceId(provenId);
+          if (!opaquePairEudiHash) { joinAbweisen('not_a_member'); return; }
+          // Der Vergleich mit den ANWESENDEN steht bewusst nicht hier, sondern
+          // unmittelbar vor `room.add(ws)`. Dazwischen liegt kein `await` mehr,
+          // der Griff ist dort also ungeteilt. Hier waere er es nicht: der
+          // Nachweis darueber gibt den Ablauf ab, und zwei gleichzeitige
+          // Beitritte kaemen beide an einem noch leeren Raum vorbei — beide
+          // saehen niemanden und beide traeten ein.
+        }
+      }
+
       if (!rooms.has(roomId)) rooms.set(roomId, new Set());
       const room = rooms.get(roomId);
 
@@ -28021,6 +28232,22 @@ wss.on('connection', (ws, req) => {
             ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: gateSpaceId, channel_id: gateChannelId }));
           } catch {}
           return;
+        }
+      }
+
+      // 1378: die zweite Haelfte des Riegels fuer `dsrtc:`/`nbrtc:` — in einem
+      // Raum, dessen Namen der Server nicht auflesen kann, duerfen nur Geraete
+      // DESSELBEN Kontos sitzen. Steht hier statt oben beim Nachweis, weil
+      // zwischen diesem Griff und dem Eintragen kein `await` mehr liegt: sonst
+      // kaemen zwei gleichzeitige Beitritte beide an einem noch leeren Raum
+      // vorbei. Die erste Haelfte (Nachweis + eigenes Konto) steht oben.
+      if (opaquePairEudiHash) {
+        for (const peer of room) {
+          if (peer === ws || !peer._provenJoinId) continue;
+          if (findEudiHashForDeviceId(peer._provenJoinId) !== opaquePairEudiHash) {
+            joinAbweisen('not_a_member');
+            return;
+          }
         }
       }
 

@@ -33,38 +33,16 @@
  */
 
 import type { UserIdentity } from '@/app/auth/identity';
-import { getSigningKey } from '@/app/auth/identity';
-import { signData } from '@/app/auth/crypto';
+import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { setSessionToken } from '@/app/auth/session-token';
 
-/**
- * Zwischengespeicherter Eigentums-Nachweis, modulweit.
- *
- * Ohne ihn fragte jeder geöffnete Kanal und jedes geöffnete Haus neu nach einer
- * Signatur — bei einem Schlüssel, der zum Signieren ein Antippen verlangt
- * (WebAuthn/Android-Keystore), also jedes Mal einen Fingerabdruck-Dialog. Der
- * Server nimmt einen Zeitstempel bis ±5 Minuten an; wir frischen bei 4 Minuten
- * auf und haben damit eine Minute Luft für Laufzeit und Uhr-Drift.
- *
- * Das Alter wird als BETRAG gerechnet, nicht als Differenz. Springt die Uhr des
- * Geräts zurück, wäre die Differenz negativ und der Stempel gälte für immer als
- * frisch — der Server rechnet aber ebenfalls mit dem Betrag und wiese ihn ab.
- * Das Ergebnis wäre ein Konto, das sich bis zum nächsten App-Start nicht mehr
- * an einen Haus-Raum anmelden kann.
- *
- * Der Nachweis hängt an der Kennung: wechselt die Identität, wird er verworfen,
- * statt eine fremde Unterschrift weiterzureichen.
- */
-let cachedProof: { deviceId: string; signature: string; timestamp: string } | null = null;
-/**
- * Läuft gerade eine Unterschrift? Zwei Leitungen (Kanal und Haus-Meta) gehen im
- * selben Wimpernschlag auf; ohne diese Klammer sähen beide den leeren Speicher
- * und signierten gleichzeitig. Bei einem Schlüssel mit Antippen heißt das ZWEI
- * überlappende Abfragen — die zweite bricht ab, und die Leitung, die auf sie
- * gewartet hat, macht still zu.
- */
-let inFlight: Promise<Record<string, unknown> | null> | null = null;
-const PROOF_MAX_AGE_MS = 4 * 60 * 1000;
+// Der zwischengespeicherte Eigentums-Nachweis liegt seit 1378 in
+// `@/app/auth/ownership-proof` — einmal für die ganze App statt einmal je
+// Leitungs-Sorte (Inbox, Haus, gemeinsame Signaling-Leitung hatten je einen
+// eigenen; bei einem Schlüssel mit Antippen hieß das drei Abfragen im selben
+// Wimpernschlag). Die Begründung steht dort; hier bleibt nur, was diese Leitung
+// daraus BAUT: den `auth`-Rahmen und die Reihenfolge auth → auth_ok → join.
+
 /**
  * Wie lange auf die Antwort des Servers gewartet wird. Ohne Frist bliebe eine
  * Leitung, deren `auth_ok` nie kommt, für immer offen und unbeigetreten stehen:
@@ -74,16 +52,13 @@ const PROOF_MAX_AGE_MS = 4 * 60 * 1000;
  */
 const AUTH_TIMEOUT_MS = 20_000;
 
-function proofIsFresh(proof: { deviceId: string; timestamp: string } | null, deviceId: string): boolean {
-  if (!proof || proof.deviceId !== deviceId) return false;
-  return Math.abs(Date.now() - Number(proof.timestamp)) <= PROOF_MAX_AGE_MS;
-}
-
 async function buildAuthFrame(identity: UserIdentity): Promise<Record<string, unknown> | null> {
-  const frameFromProof = (proof: { signature: string; timestamp: string }) => ({
+  const proof = await getOwnershipProof(identity);
+  if (!proof) return null;
+  return {
     type: 'auth',
-    deviceId: identity.deviceId,
-    publicKeyJwk: identity.publicKeyJwk,
+    deviceId: proof.deviceId,
+    publicKeyJwk: proof.publicKeyJwk,
     signature: proof.signature,
     timestamp: proof.timestamp,
     // Die Haus-Leitung beobachtet niemanden und meldet keine Anwesenheit —
@@ -91,34 +66,12 @@ async function buildAuthFrame(identity: UserIdentity): Promise<Record<string, un
     // Rahmen: es ist eine Einstellung des Menschen, die die Inbox-Verbindung
     // trägt, und zwei Leitungen dürfen sie nicht gegeneinander umlegen.
     watchIds: [],
-  });
-
-  if (proofIsFresh(cachedProof, identity.deviceId)) return frameFromProof(cachedProof!);
-  if (inFlight) return inFlight;
-
-  inFlight = (async () => {
-    try {
-      const timestamp = Date.now().toString();
-      const signature = await signData(getSigningKey(identity), identity.deviceId + 'auth' + timestamp);
-      cachedProof = { deviceId: identity.deviceId, signature, timestamp };
-      return frameFromProof(cachedProof);
-    } catch (err) {
-      // Nicht stumm: schlägt das Unterschreiben fehl, kommt KEINE Haus-Leitung
-      // mehr zustande — der Chat bleibt einfach leer. Ohne diese Zeile stünde
-      // dazu nirgends etwas, weder in der App noch im Protokoll.
-      console.warn('[space-socket-auth] Eigentums-Nachweis konnte nicht unterschrieben werden — Haus-Leitung kommt nicht zustande', err);
-      return null;
-    } finally {
-      inFlight = null;
-    }
-  })();
-  return inFlight;
+  };
 }
 
 /** Nur für Tests/Abmeldung: den zwischengespeicherten Nachweis wegwerfen. */
 export function resetSpaceSocketAuthCache(): void {
-  cachedProof = null;
-  inFlight = null;
+  resetOwnershipProof();
 }
 
 /**
@@ -185,7 +138,7 @@ export function attachSpaceSocketAuth(
         // Ein abgelehnter Nachweis kann ein abgelaufener sein — den gemerkten
         // wegwerfen, damit der nächste Anlauf frisch unterschreibt statt
         // denselben alten Stempel erneut vorzulegen.
-        cachedProof = null;
+        resetOwnershipProof();
         console.warn('[space-socket-auth] Der Server hat den Eigentums-Nachweis nicht anerkannt (proven=false) — Haus-Leitung wird geschlossen. Häufigste Ursache: die Uhr des Geräts geht mehr als fünf Minuten falsch.');
         zumachen();
         return true;
@@ -200,7 +153,7 @@ export function attachSpaceSocketAuth(
     }
     if (msg.type === 'auth_error') {
       clearTimeout(frist);
-      cachedProof = null;
+      resetOwnershipProof();
       zumachen();
       return true;
     }

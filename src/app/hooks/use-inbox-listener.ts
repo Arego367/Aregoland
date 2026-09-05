@@ -12,7 +12,8 @@ import {
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
-import { signData, isDeviceId } from "@/app/auth/crypto";
+import { isDeviceId } from "@/app/auth/crypto";
+import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
@@ -230,12 +231,12 @@ export function useInboxListener(args: InboxListenerArgs) {
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
-    // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake zwischenspeichern. Der
-    // Server akzeptiert die Signatur 5 Min (Replay-Fenster), also re-signieren wir
-    // bei schnellen Reconnects (Netz-Blip, Foreground) nicht jedes Mal neu — sonst
-    // würde eine WebAuthn-/Passkey-Identität bei jedem Reconnect einen Touch
-    // verlangen. Wir signieren neu, sobald der Nachweis älter als 4 Min ist.
-    let cachedAuthProof: { signature: string; timestamp: string } | null = null;
+    // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake. Der zwischen-
+    // gespeicherte Nachweis liegt seit 1378 in `@/app/auth/ownership-proof` —
+    // einmal für die ganze App statt einmal je Leitungs-Sorte. Der Grund ist
+    // derselbe wie vorher (bei einer WebAuthn-/Keystore-Identität kostet jede
+    // Signatur ein Antippen), nur reicht ihn jetzt auch die gemeinsame
+    // Signaling-Leitung mit — sonst käme beim Start eine zweite Abfrage dazu.
 
     const childActionsCtx: ChildActionsContext = {
       identity,
@@ -266,17 +267,10 @@ export function useInboxListener(args: InboxListenerArgs) {
       // abgebrochen), melden wir uns ohne Nachweis an: Login/Presence/Sync laufen
       // weiter, nur die sensiblen Familien-Felder bleiben aus — die App lädt sie
       // dann über den signierten /whoami-Pfad nach.
-      let authProof = cachedAuthProof;
-      if (!authProof || Date.now() - Number(authProof.timestamp) > 4 * 60 * 1000) {
-        try {
-          const ts = Date.now().toString();
-          const sig = await signData(getSigningKey(identity), identity.deviceId + 'auth' + ts);
-          authProof = { signature: sig, timestamp: ts };
-          cachedAuthProof = authProof;
-        } catch {
-          authProof = null;
-        }
-      }
+      const ownership = await getOwnershipProof(identity);
+      const authProof = ownership
+        ? { signature: ownership.signature, timestamp: ownership.timestamp }
+        : null;
       if (ws.readyState !== ws.OPEN) return;
 
       ws.send(JSON.stringify({
@@ -3470,7 +3464,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     // `proven:true` und der Hinweis verschwindet von selbst. Bricht der Mensch
     // wieder ab, bleibt er stehen — das ist der wahre Zustand.
     const onReprove = () => {
-      cachedAuthProof = null;
+      resetOwnershipProof();
       reconnectAttempt = 0;
       connect();
     };
