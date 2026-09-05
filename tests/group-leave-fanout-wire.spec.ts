@@ -322,7 +322,7 @@ async function volleApp(browser: Browser, name: string, peerId?: string): Promis
 
 test('1484 Reconnect: das geparkte `left` wird spaeter zugestellt (echter Flush)', async ({ browser }) => {
   // Der teuerste Fall der Datei: zwei echte Geraete, Austritt im Offline-Zustand,
-  // danach der echte Flush beim Online-Werden. Er meldet 92 s Geduld an (u. a. ein
+  // danach der echte Flush beim Online-Werden. Er meldet 90 s Geduld an (u. a. ein
   // `expect.poll` mit 40 s) — mehr, als die 30 s aus `playwright.config.ts`
   // ueberhaupt zulassen, die 40-s-Wartung konnte also NIE ablaufen. Budget darum
   // ueber der angemeldeten Geduld. Hausmuster, 2x im Baum (1484).

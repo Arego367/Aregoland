@@ -6005,7 +6005,7 @@ PLAYWRIGHT_TESTS=(
   #       DIE FRUEHERE GRENZE IST BEHOBEN, nicht bloss beschrieben — und die
   #       Ursache lag bei uns: jeder Test hat aus `playwright.config.ts` nur 30 s,
   #       diese Tests haben aber MEHR GEDULD ANGEMELDET, als ihr Budget zulaesst
-  #       (Kreis 40 s, Leitung 95 s, Reconnect 92 s — darunter ein `expect.poll`
+  #       (Kreis 40 s, Leitung 95 s, Reconnect 90 s — darunter ein `expect.poll`
   #       ueber 40 s, das nie ablaufen konnte). Unter Last starben sie darum AM
   #       BUDGET statt an einer Zusicherung: gemessen 30,9 / 30,0 / 30,1 s, also
   #       exakt an der Wand. Seit 1484 setzt jeder Test hier sein Budget selbst
@@ -6066,14 +6066,26 @@ PLAYWRIGHT_TESTS=(
   #       (32 Rechen-Schleifen auf 16 Kernen, load bis 46) 3 Laeufe je 3 von 3.
   #       Die frueher hier beschriebene Grenze ist behoben, nicht bloss notiert:
   #       beide echten Tests dieser Datei haben MEHR GEDULD ANGEMELDET, als die
-  #       30 s aus `playwright.config.ts` zulassen (Leitung 95 s, Gegenprobe 60 s, Reconnect 92 s —
+  #       30 s aus `playwright.config.ts` zulassen (Leitung 95 s, Gegenprobe 60 s, Reconnect 90 s —
   #       darunter ein `expect.poll` ueber 40 s, das nie ablaufen konnte), und
   #       starben unter Last darum AM BUDGET (30,0 / 30,1 s). Seit 1484 setzt
   #       jeder Test sein Budget selbst, und zwar nach EINER Regel: das Budget
   #       muss ueber der angemeldeten Geduld liegen, sonst kann die laengste
   #       Wartung nie ablaufen. Daraus: 120 s fuer Leitung (95 s angemeldet) und
-  #       Reconnect (92 s), 90 s fuer die Gegenprobe (60 s) — Hausmuster wie im
+  #       Reconnect (90 s), 90 s fuer die Gegenprobe (60 s) — Hausmuster wie im
   #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`.
+  #       WER DIE SUMME NACHRECHNET, hat zwei Fallen vor sich, beide gemessen:
+  #       (a) Ein Teil der Geduld steht NICHT im Testblock, sondern in geteilten
+  #           Helfern — `oeffneBlatt` traegt seine 20 s, `warteSignal` seine 30 s.
+  #           Wer nur den Block liest, kommt fuer Kreis auf 20 s statt 40 s, also
+  #           auf die Haelfte. Eine Pruefung, die den Helfern nicht folgt, meldet
+  #           „alles im Rahmen" und hat nichts gemessen.
+  #       (b) Verschachtelte Grenzen addieren sich NICHT: das
+  #           `toBeVisible({timeout: 2000})` laeuft INNERHALB des
+  #           `toPass({timeout: 20_000})`, die 20 s decken es. Wer beide addiert,
+  #           zaehlt zu hoch. Hier stand darum kurz 92 s statt 90 s fuer den
+  #           Reconnect (Tester, 1484) — ungefaehrlich, weil Ueberzaehlen die
+  #           Regel strenger macht und nie schwaecher, aber nicht nachrechenbar.
   #       Die Regel ist nicht theoretisch: nach der ersten Reparatur stand hier
   #       fuer Leitung 90 s gegen 95 s angemeldete Geduld — derselbe Defekt,
   #       kleiner. Wer eine Wartezeit erhoeht, rechnet die Summe neu. Beleg: derselbe Reconnect laeuft unter derselben Last
