@@ -49,6 +49,18 @@
 //  Die Schreib-Seite haelt seit 1606 `tests/proven-index-writes.smoke.mjs`.
 //  Wer hier gruen sieht, hat die Schreib-Seite NICHT mitgeprueft.
 //
+//  UND DIE ZWEITE BLINDE STELLE — DIE EBENE (1648). Abschnitt 6c fragt an der
+//  EXPORT-Grenze: „was gibt dieses Modul heraus". Eine Komponente, die ihre
+//  Empfaenger INNERHALB ihrer selbst auffaechert und nach aussen nur JSX gibt,
+//  laesst sich damit lueckenlos einordnen und ist trotzdem eine Sende-Stelle.
+//  GEMESSEN (1648e): aus dem vollen Index in `KreisScreen.tsx` entstehen DREI
+//  Ziel-Mengen, und ein Fremder steht in allen dreien — waehrend die beiden
+//  Einordnungen hier „reine Anzeige" und „endet hier" sagten und dieser Lauf
+//  dabei gruen blieb. Der Riegel erzwingt, DASS eingeordnet ist; ob der GRUND
+//  traegt, kann er bauartbedingt nicht sehen. Wer eine Einordnung schreibt,
+//  leitet sie darum nicht aus der Rueckgabe-Art ab, sondern misst sie —
+//  `art: "leck"` ist die Schublade fuer das, was dabei herausfaellt.
+//
 //  B2) DAS INVENTAR (Abschnitt 6b, aus dem Gegenmessen 1561aa). Haelfte B
 //     zaehlte die Zugaenge EINZELN auf — und eine Aufzaehlung ist so
 //     vollstaendig wie der Tag, an dem sie entstand. Der Tester hat mit genau
@@ -745,6 +757,13 @@ const TUEREN = [
  * einer behauptbaren Liste auf, aber weder ihr Leck noch der Preis ihrer Enge
  * sind gefahren (**A17**). Sie steht hier, damit sie niemand vergisst, nicht
  * weil sie in Ordnung waere.
+ *
+ * `leck` ist die andere Haelfte und die schwerere: nicht ungemessen, sondern
+ * GEMESSEN ERREICHBAR — an dieser Stelle kommt ein Fremder nachweislich ins
+ * Ziel. Sie wird laut genannt (Abschnitt 6c, am Ende) statt rot zu werden: die
+ * Reparatur ist beauftragt, und ein rotes Gate haelt die Auslieferung ALLER an,
+ * auch die der Reparatur selbst. Ein `leck`-Eintrag nennt darum beides — die
+ * Messung, auf der er steht, und das Deckblatt, das ihn wieder abraeumt.
  */
 const ERLAUBT = [
   { datei: "src/app/lib/call-targets.ts", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
@@ -753,8 +772,8 @@ const ERLAUBT = [
     warum: "dieselbe Funktion, dieselbe Begruendung" },
   { datei: "src/app/lib/menschen.ts", tuer: "voller Personen-Index", n: 1, art: "anzeige",
     warum: "Menschen-Liste: eine falsche Faltung ist aergerlich, nicht gefaehrlich" },
-  { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "anzeige",
-    warum: "Kreis-Karte: reine Anzeige" },
+  { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "leck",
+    warum: "aus diesem Index entstehen INNERHALB der Komponente DREI Sende-Ziel-Mengen: die Gruppen-Bereiche ueber `devicesOfPerson` → `groupMemberDevicesById` → `memberDevicesWithMe` (Pinnwand, Bringliste, Umfrage, Stundenplan, Kosten, Budget, Momente-Beitrag), `pocketTargetsFor` (Taschengeld — Kind UND Verwalter, also R2-Flaeche) und `momentFanoutTargets` (liest `personIndex.devicesOf` direkt daneben). GEMESSEN ERREICHBAR (Befund des Testers 1648e, gemessen gegen 2b1bcb76; 66 Pruefungen, 0 rot, zwei Laeufe mit frischen Schluesseln — seither hat kein Commit `KreisScreen.tsx` oder `person-identity.ts` angefasst): wer die echte Geraete-Liste eines Mitglieds bloss WEITERREICHT, steht in allen drei Mengen — ohne Mitglied des Kreises zu sein, ohne fremden Schluessel, ohne Faelschung. **S13**. Umstellung auf die Empfaenger-Tuer entschieden (1648d), laeuft als 1648g; DIESER Eintrag geht danach auf `anzeige` zurueck, denn fuer die Kreis-Karte selbst (Faltung, Namen, Zuordnung) bleibt der volle Index richtig (1500)" },
   { datei: "src/app/lib/task-invitations.ts", tuer: "voller Personen-Index", n: 1, art: "zuordnung",
     warum: "isSenderAccountBound beantwortet 'dieselbe Person?'; die BERECHTIGUNG daneben fragt isSenderAccountProven" },
   { datei: "src/app/App.tsx", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
@@ -1272,8 +1291,8 @@ const GRENZE = [
     warum: "der behauptbare Satz entscheidet hier nur die GRUPPIERUNG, nicht den Inhalt: jede Kennung der Ausgabe kommt aus den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus `[...list]`, der Index dient dort nur als Sortier-Schluessel `isMain`) — eine fremde behauptete Kennung erreicht die Ausgabe nicht" },
   { datei: "src/app/lib/menschen.ts", exp: "loadMenschenEntries", art: "faltung",
     warum: "wie `buildMenschenEntries`, nur zusaetzlich sortiert und um die Kind-Sperre gefiltert — filtert also HERAUS, fuegt nichts hinzu" },
-  { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "endet-hier",
-    warum: "Bildschirm-Komponente, gibt JSX zurueck — dieselbe Klasse wie `App`; der Index dient dort dem Falten der Anzeige (`claimsOk`: reine Anzeige)" },
+  { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "leck",
+    warum: "der Export gibt wirklich JSX zurueck — und GENAU DARUM sagt dieser Eintrag nichts ueber Sicherheit: die Auffaecherung passiert INNERHALB der Komponente und tritt nie durch die Export-Grenze. Bis 1648 stand hier „dieselbe Klasse wie `App`; der Index dient dort dem Falten der Anzeige“ — gemessen falsch (1648e): drei Sende-Ziel-Mengen, ein Fremder in allen dreien. Bei einer Komponente ist die Export-Grenze die falsche Ebene; was hier wirklich hinausgeht, steht im ERLAUBT-Eintrag derselben Datei. Geht mit 1648g auf `endet-hier` zurueck" },
   { datei: "src/app/lib/task-invitations.ts", exp: "isSenderAccountBound", art: "endet-hier",
     warum: "gibt `boolean` zurueck, keine Kennung — daraus ist keine Auffaecherung baubar. Die Berechtigungs-Fassung daneben ist `isSenderAccountProven`, und wo eine Berechtigung entschieden wird, steht auch sie (`share-consent.ts` nutzt `bound` fuer den Anzeige-Filter, `proven` fuer die Freigabe)" },
   // Die zwei aus dem Cloud-Backup sind die GEGENRICHTUNG: dort steht der rohe
@@ -1407,6 +1426,15 @@ console.log(`     ${grenzFunde.length} Exporte beruehren eine Tuer: ${durch.leng
 const offen = ERLAUBT.filter((e) => e.art === "offen");
 console.log(`     ${ERLAUBT.length} benannte Stellen, davon ${offen.length} als RESTFLAECHE (gelesen, nicht gemessen):`);
 for (const e of offen) console.log(`       · ${e.datei} — ${e.warum}`);
+
+// Und die schwerere Haelfte daneben: `leck` ist nicht ungemessen, sondern
+// GEMESSEN ERREICHBAR. Sie steht ueber BEIDE Listen (eine Stelle kann an der
+// Tuer und an der Export-Grenze zugleich eingeordnet sein — der Kreis-Fall ist
+// genau das), damit sie nicht in der einen genannt und in der anderen
+// verschwiegen wird.
+const leck = [...ERLAUBT, ...GRENZE].filter((e) => e.art === "leck");
+console.log(`     ${leck.length} Einordnungen GEMESSEN ERREICHBAR (**S13** gerissen, Reparatur beauftragt):`);
+for (const e of leck) console.log(`       · ${e.datei} | ${e.tuer ?? e.exp} — ${e.warum}`);
 
 // ── 7. Die Sende-Stellen selbst greifen zur richtigen Tuer ──────────────────
 // Abschnitt 6 sagt, dass niemand die FALSCHE Tuer benutzt. Er sagt nicht, dass
