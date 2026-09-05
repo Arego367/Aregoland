@@ -19,12 +19,25 @@
  * Einstellungen lesen dieselbe Zeile (`iAmOwner`) — vier Abfragen desselben
  * Werts messen dreimal dasselbe.
  *
- * MUTANTEN — 3 gesetzt, jeder vor dem Ablesen im Baum belegt, jeder stirbt an
- * einem ANDEREN Halt (gemessen 05.09.2026, gegen 3a031315):
+ * MUTANTEN — 4 gesetzt, jeder vor dem Ablesen im Baum belegt, jeder stirbt an
+ * einem ANDEREN Halt (N1–N3: 05.09.2026 gegen 3a031315; N3 nachgemessen und N4
+ * dazu: 05.09.2026 gegen 766626db):
  *   N1  Hinweis nie gerendert (`{false && (`)   → rot in Zeile 65 (p14: sichtbar)
  *   N2  Hinweis IMMER gerendert (Bedingung weg) → rot in Zeile 51 (ersatz-liste: keiner)
- *   N3  `iAmOwner` zurueck auf geraete-genau    → rot in Zeile 50 (ersatz-liste: Knopf)
- * Heiler Baum: 1 bestanden (~27 s).
+ *   N3  `iAmOwner` zurueck auf geraete-genau    → rot am Knopf-Halt (ersatz-liste)
+ *   N4  der Aufbau haelt den Umzug nicht auf    → Abbruch im Aufbau, mit Grund
+ * Heiler Baum: 1 bestanden (~28 s).
+ *
+ * N4 gehoert seit 1450 Schritt B dazu. Der Umzug (11.36) fragt seitdem
+ * konto-weit — 'ersatz-liste' ist damit GENAU die Lage, in der er losliefe, und
+ * er zog die Gruppe unter dem Schirm weg (gemessen: der Lauf wurde rot mit
+ * „Gruppe nicht gefunden", also aus dem falschen Grund). Der Aufbau stellt
+ * dafuer die echte Lage her, in der die Geraete-Liste allein antworten muss:
+ * ein frisch verknuepftes Geraet OHNE Konto-Schluessel, das keine Ziel-Kennung
+ * ableiten kann. Warum das keine Attrappe ist, steht im Kopf des Aufbaus. N4
+ * nimmt genau diese Stuetze weg und belegt, dass der Riegel dann spricht statt
+ * den Lauf woanders umfallen zu lassen; N3 belegt daneben, dass der Halt
+ * trotzdem noch die konto-weite Antwort misst und nicht bloss leer besteht.
  *
  * N1 und N2 sind ausdruecklich ein PAAR und decken einander ab: faellt N1 weg,
  * bliebe ein Hinweis unbemerkt, der nie erscheint; faellt N2 weg, einer, der

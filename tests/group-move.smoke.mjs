@@ -22,6 +22,12 @@
 //     sie ein zweites Mal — der Frei-Betrag verdoppelte sich still.
 //   • Eine Gruppe, die mir NICHT gehört, zieht nicht um (ich kann für sie keine
 //     gültige Kennung erzeugen). Eine schon gebundene auch nicht.
+//   • ERSATZGERÄT (1450 Schritt B): eine Gruppe, deren Gründer-Eintrag ein
+//     ANDERES Gerät MEINES Kontos nennt, zieht trotzdem um — und zwei Geräte
+//     desselben Kontos landen dabei auf DERSELBEN Kennung, weil sie abgeleitet
+//     und nicht gewürfelt wird. Zwei verschiedene Gruppen bekommen zwei
+//     verschiedene Ziele, und der Zufalls-Teil hängt am Konto-Schlüssel, nicht
+//     an der (jedem Mitglied bekannten) alten Kennung.
 //   • OHNE Konto-Schlüssel passiert GAR NICHTS — kein halber Umzug, keine
 //     Kennung mit Wegwerf-Anker.
 //   • Wiederholbar: der zweite Lauf findet nichts mehr.
@@ -35,6 +41,28 @@
 //     und räumt die alte Karte — ausgelöst über `movedFrom` im Geräte-Abgleich.
 //   • Der Empfangs-Weg glaubt das `movedFrom` nicht: er liest die Berechtigung
 //     im EIGENEN Spiegel nach (Quelltext-Anker, S17).
+//
+// MUTANTEN für den Ersatzgerät-Teil (Abschnitt 10, 1450 Schritt B) — 6 gesetzt
+// und einzeln gemessen (05.09.2026, gegen 766626db, Node v22.22.1): 5 mussten
+// rot werden, 1 musste GRÜN bleiben. Hinter jedem steht, WO er stirbt; der Lauf
+// bricht beim ersten Fehler nicht ab, es sind also alle roten Halte.
+//   M-A  Umzug wieder geräte-genau (`ownUnboundGroupIds` eng)  → 11 rot: (a) ganz,
+//        (c) beide Hälften
+//   M-B  Ziel-Kennung wieder GEWÜRFELT statt abgeleitet        →  2 rot: (c) und
+//        die Stabilität in (d)
+//   M-C  Zufalls-Teil = blanker Hash über die alte Kennung     →  1 rot: (d)
+//   M-D  Eigentümer-Frage ganz weg (jede Gruppe zieht um)      →  7 rot: (b) und
+//        die alten Halte „nur MEINE Gruppe zieht um"
+//   M-E  ohne Konto-Schlüssel doch eine Kennung (Wegwerf-Anker)→ 11 rot: (e) und
+//        der bestehende Abschnitt 5
+//   M-F  reine Umbenennung interner Bezeichner (`DERIVE_SALT`,
+//        `MOVE_DERIVE_INFO`)                                   → GRÜN, 269/269 (soll)
+// M-F ist der Riegel gegen einen Lauf, der auf NAMEN zeigt statt auf die
+// Zusicherung: eine durchgängige Umbenennung macht niemandem etwas kaputt und
+// darf diesen Lauf darum nicht rot machen. Der Zufalls-Teil wird deshalb über
+// `boundGroupBody`/`FOUNDER_ANCHOR_HEX` abgeschnitten und nicht über eine
+// eingetippte Länge — ein Format-Wechsel bewegt beides zugleich.
+// Heiler Baum: 269 bestanden, 0 fehlgeschlagen.
 //
 // Läuft als:  npx tsx tests/group-move.smoke.mjs
 
@@ -71,8 +99,9 @@ const {
   loadGroupMembers, saveGroupMembers, loadGroupMeta, saveGroupMeta, applyIncomingGroup, initGroupSync,
 } = await import("../src/app/lib/menschen-group-members.ts");
 const { tombstonedAt } = await import("../src/app/lib/device-sync-tombstones.ts");
-const { evaluateGroupFounderBinding } = await import("../src/app/lib/group-founder-binding.ts");
-const { isBoundGroupId } = await import("../src/app/lib/room-id.ts");
+const { evaluateGroupFounderBinding, isMyBoundGroup, deriveBoundGroupIdFor, FOUNDER_ANCHOR_HEX } =
+  await import("../src/app/lib/group-founder-binding.ts");
+const { isBoundGroupId, boundGroupBody } = await import("../src/app/lib/room-id.ts");
 const {
   loadHistory, saveHistory, loadPersistedChats, savePersistedChat,
   savePendingMessage, loadPendingMessages,
@@ -1813,6 +1842,150 @@ for (const [raeumt, zieht] of [
     `was das Räumen mitnimmt (${raeumt}), zieht der Umzug auch um (${zieht})`);
 }
 
+// ── 10. UMZUG VOM ERSATZGERÄT (1450 Schritt B) ──────────────────────────────
+//
+// Wer sein Handy ersetzt, konnte seine eigene Bestandsgruppe bis hierher NIE
+// mehr umziehen: der Umzug fragte geräte-genau (`isGroupOwner`), und der
+// Gründer-Eintrag nennt das Gerät, an dem die Gruppe entstand. Die Gruppe
+// behielt ihren Phantom-Bootstrap (11.35) dauerhaft — obwohl das Konto jederzeit
+// eine gültige gebundene Kennung erzeugen könnte (vom Tester gemessen, 1450:
+// `A2 kann eine gebundene Kennung würfeln: true`).
+//
+// Die Enge war ein RIEGEL gegen den Doppel-Umzug, kein Ziel: solange die
+// Ziel-Kennung GEWÜRFELT wurde, hätte jedes Gerät der Gründerin dieselbe Gruppe
+// auf eine EIGENE Kennung gezogen. Der Riegel sitzt jetzt an der Kennung selbst
+// — sie wird aus dem Konto-Schlüssel ABGELEITET (`deriveBoundGroupIdFor`), also
+// kommen alle Geräte desselben Kontos auf dieselbe, ohne sich abzusprechen.
+
+const A1 = "A1-ALTES-HANDY";   // hat gegründet, ist ersetzt worden
+const A2 = "A2-ERSATZ";        // Ersatzgerät, hat A1 nie getroffen
+const EIGENE_GERAETE = "aregoland_device_sync_known_devices";
+
+/**
+ * Eine Bestandsgruppe, deren Gründer-Eintrag ein ANDERES Gerät nennt als das,
+ * an dem wir gerade sitzen. `meineGeraete` ist die eigene Konto-Geräte-Liste —
+ * die Quelle, über die die konto-weite Eigentümer-Frage den Eintrag erreicht.
+ */
+function alsGeraetMitFremdemGruenderEintrag(id, ichBin, gruender, meineGeraete, konto = KONTO) {
+  store.clear();
+  alsGeraet(konto, ichBin);
+  store.set(EIGENE_GERAETE, JSON.stringify(meineGeraete));
+  initGroupSync();
+  legeBestandsgruppe(id, "Kegelclub", "owner");
+  saveGroupMembers(id, [
+    { deviceId: gruender, displayName: "Ich", role: "owner" },
+    { deviceId: BEN, displayName: "Ben", role: "member" },
+  ]);
+}
+
+const K_ALT = "group-6666000011112222ffff";
+
+// (a) Der Fall selbst: A2 sitzt vor der Gruppe, die A1 gegründet hat.
+alsGeraetMitFremdemGruenderEintrag(K_ALT, A2, A1, [A1]);
+buehne(loadGroupMeta(K_ALT) !== null && loadGroupMembers(K_ALT).length === 2,
+  "die Bestandsgruppe steht am Ersatzgerät");
+buehne(loadGroupMembers(K_ALT).find((m) => m.deviceId === A2) === undefined,
+  "und das Ersatzgerät steht NICHT selbst als Mitglied drin — sonst wäre der Fall gar nicht der gemessene");
+
+const vomErsatz = await migrateGroupsToBoundIds(A2);
+ok(vomErsatz.length === 1 && vomErsatz[0]?.from === K_ALT,
+  `das Ersatzgerät zieht die Gruppe seines Kontos um (fand ${vomErsatz.length})`);
+const K_NEU = vomErsatz[0]?.to ?? "";
+ok(isBoundGroupId(K_NEU), `die neue Kennung trägt den Anker (${K_NEU})`);
+ok(loadGroupMeta(K_ALT) === null && loadGroupMembers(K_ALT).length === 0,
+  "die alte Kennung ist am Ersatzgerät abgebaut");
+ok(loadHistory(K_NEU).length === 2 && loadHistory(K_ALT).length === 0,
+  "der Bestand ist mitgekommen");
+
+// Der Anker gehört MEINEM Konto. Ohne diesen Halt wäre auch ein Umzug auf eine
+// Kennung mit fremdem oder leerem Anker „erfolgreich" — ein Umzug ins Nichts.
+ok(await isMyBoundGroup(K_NEU) === true,
+  "der Anker der neuen Kennung gehört dem Konto des Ersatzgeräts");
+
+// Und der Bootstrap ist wirklich zu — das ist der ganze Zweck des Umzugs.
+const ersatzMeta = loadGroupMeta(K_NEU);
+const ersatzUrteil = await evaluateGroupFounderBinding({
+  groupId: K_NEU,
+  members: loadGroupMembers(K_NEU).map((m) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role })),
+  proof: ersatzMeta?.founderProof,
+});
+ok(ersatzUrteil.kind === "accept",
+  "der Gründer-Nachweis des Ersatzgeräts geht gegen den Anker auf — der Phantom-Bootstrap ist zu");
+ok(ersatzUrteil.kind === "accept" && ersatzUrteil.ownerMemberId === A1,
+  "er benennt weiter den GRÜNDER-Eintrag (A1), nicht das Gerät, das umgezogen hat");
+
+// Ankündigen muss es auch dürfen — ein Umzug, von dem die Mitglieder nie
+// erfahren, ist der gespaltene Zustand (P5), nicht die Reparatur.
+const ersatzAnkuendigung = pendingGroupMoveAnnouncements(A2);
+ok(ersatzAnkuendigung.length === 1 && ersatzAnkuendigung[0]?.to === K_NEU,
+  "das Ersatzgerät darf seinen eigenen Umzug auch ankündigen");
+
+// (b) DIE GEGENRICHTUNG — sonst hieße „es zieht um" nur „es zieht alles um".
+// Ein Gründer-Eintrag, der NICHT zu meinem Konto gehört, bleibt liegen. Die
+// Geräte-Liste ist hier bewusst nicht leer: eine leere ließe nicht erkennen, ob
+// die Zeile den Eintrag prüft oder bloß nie eine Liste zu fassen bekommt.
+alsGeraetMitFremdemGruenderEintrag(K_ALT, A2, "FREMDES-HANDY", [A1]);
+const fremderGruender = await migrateGroupsToBoundIds(A2);
+ok(fremderGruender.length === 0,
+  `eine Gruppe, deren Gründer-Gerät nicht zu meinem Konto gehört, zieht nicht um (zog ${fremderGruender.length})`);
+ok(loadGroupMeta(K_ALT) !== null && !groupMovedTo(K_ALT),
+  "… und steht unverändert da, ohne Eintrag im Buch");
+
+// (c) ZWEI GERÄTE, EINE GRUPPE — der Grund, warum die Enge da war.
+// Beide Geräte meines Kontos ziehen dieselbe Bestandsgruppe um, ohne
+// voneinander zu wissen: das Umzugs-Buch ist lokal und reist nicht. Sie MÜSSEN
+// auf derselben Kennung landen, sonst läge der Bestand danach auf zwei Gruppen.
+alsGeraetMitFremdemGruenderEintrag(K_ALT, A2, A1, [A1]);
+const zielA2 = (await migrateGroupsToBoundIds(A2))[0]?.to ?? "";
+alsGeraetMitFremdemGruenderEintrag(K_ALT, A1, A1, [A2]);   // dasselbe Konto, das Gründer-Gerät selbst
+const zielA1 = (await migrateGroupsToBoundIds(A1))[0]?.to ?? "";
+ok(!!zielA1 && zielA1 === zielA2,
+  `beide Geräte meines Kontos landen auf DERSELBEN Kennung (${zielA1} / ${zielA2})`);
+ok(loadGroupMeta(zielA1) !== null && loadHistory(zielA1).length === 2,
+  "und beim zweiten liegt der Bestand vollständig unter genau dieser Kennung");
+ok(loadGroupMeta(K_ALT) === null && !!groupMovedTo(K_ALT),
+  "unter der alten Kennung ist auch beim zweiten nichts liegengeblieben");
+
+// Und die Ableitung hängt an der EINZELNEN Gruppe, nicht am Konto allein: zwei
+// Bestandsgruppen desselben Kontos dürfen nicht auf dieselbe Kennung ziehen.
+alsGeraetMitFremdemGruenderEintrag(K_ALT, A2, A1, [A1]);
+const K_ZWEI = "group-7777000011112222aaaa";
+legeBestandsgruppe(K_ZWEI, "Wanderclub", "owner");
+saveGroupMembers(K_ZWEI, [
+  { deviceId: A1, displayName: "Ich", role: "owner" },
+  { deviceId: BEN, displayName: "Ben", role: "member" },
+]);
+const beide = await migrateGroupsToBoundIds(A2);
+ok(beide.length === 2, `beide Bestandsgruppen ziehen um (${beide.length})`);
+ok(beide[0]?.to !== beide[1]?.to,
+  "zwei Gruppen desselben Kontos bekommen VERSCHIEDENE Ziel-Kennungen — sonst fielen sie beim Umzug zusammen");
+
+// (d) UNVORHERSAGBAR FÜR MITGLIEDER. Die alte Kennung kennt jedes Mitglied. Wäre
+// der Zufalls-Teil ein blanker Hash über sie, könnte jedes Mitglied die künftige
+// Kennung vorher ausrechnen, sie beim Dritten selbst anlegen und dessen leeren
+// Spiegel besetzen — also genau der Bootstrap, den der Umzug schließen soll.
+// Gemessen wird der Teil HINTER dem Anker: der Anker unterscheidet sich zwischen
+// zwei Konten ohnehin, er würde einen blanken Hash mit zudecken.
+const zufallsTeil = (id) => (boundGroupBody(id) ?? "").slice(FOUNDER_ANCHOR_HEX);
+alsGeraet(KONTO, A2);
+const meinZiel = await deriveBoundGroupIdFor(K_ALT);
+const FREMD_KONTO = await neuesKonto();
+alsGeraet(FREMD_KONTO, "FREMDES-HANDY");
+const fremdesZiel = await deriveBoundGroupIdFor(K_ALT);
+ok(!!meinZiel && !!fremdesZiel && zufallsTeil(meinZiel) !== zufallsTeil(fremdesZiel),
+  "der Zufalls-Teil hängt am KONTO-SCHLÜSSEL, nicht an der alten Kennung — sonst rechnete ihn jedes Mitglied vorher aus");
+
+// Stabil muss er trotzdem sein: derselbe Aufruf zweimal, dieselbe Antwort.
+alsGeraet(KONTO, A2);
+ok(await deriveBoundGroupIdFor(K_ALT) === meinZiel,
+  "dieselbe Gruppe, dasselbe Konto: dieselbe Kennung, bei jedem Aufruf");
+
+// (e) OHNE KONTO-SCHLÜSSEL entsteht gar keine Ziel-Kennung — dieselbe Zusage wie
+// beim Würfeln, an der abgeleiteten Fassung neu gemessen.
+alsGeraet(null, A2);
+ok(await deriveBoundGroupIdFor(K_ALT) === null,
+  "ohne Konto-Schlüssel entsteht gar keine Ziel-Kennung");
+
 // ── Ergebnis ────────────────────────────────────────────────────────────────
 //
 // DER BODEN (1414ci). Die Zahl der Prüfzeilen stand bis hierher als Angabe in
@@ -1844,7 +2017,7 @@ for (const [raeumt, zieht] of [
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 251;
+const BODEN = 269;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

@@ -186,6 +186,63 @@ export async function signWithAccountKey(data: string): Promise<string | null> {
   }
 }
 
+/**
+ * Salz der Ableitung unten. Fest und eigen — es trennt diese Familie von jeder
+ * anderen HKDF-Kette in der App (`eudi-recovery.ts`, `short-code-crypto.ts`).
+ */
+const DERIVE_SALT = "aregoland/account-key/derive/v1";
+
+/**
+ * Ein STABILER, GEHEIMER Wert, abgeleitet aus dem Konto-Schlüssel — HKDF-SHA-256,
+ * je `info` eine eigene Domäne. Null, wenn dieses Gerät (noch) keinen
+ * Konto-Schlüssel hat.
+ *
+ * WOFÜR ES DAS GIBT (1450, Card 11.36). Der Gruppen-Umzug brauchte eine
+ * Ziel-Kennung, auf die ALLE Geräte eines Kontos unabhängig voneinander kommen —
+ * sonst zöge jedes Gerät dieselbe Gruppe auf eine eigene neue Kennung. Gewürfelt
+ * geht das nicht, und aus etwas Öffentlichem abgeleitet auch nicht: die alte
+ * Gruppen-Kennung kennt jedes Mitglied, ein Hash darüber wäre vorhersagbar. Der
+ * Konto-Schlüssel ist genau das Richtige dafür — auf jedem eigenen Gerät
+ * derselbe (E2E-Geräte-Sync), und außerhalb des Kontos hat ihn niemand.
+ *
+ * WARUM ES HIER STEHT UND NICHT BEIM AUFRUFER. Der private Teil verlässt dieses
+ * Modul nicht (**S3**): der Aufrufer bekommt Bytes, nie den Schlüssel. Eine
+ * Ableitung, für die man erst den privaten Teil herausreichen muss, wäre eine
+ * Tür, die beim nächsten Aufrufer offen stehen bleibt.
+ *
+ * WARUM DAS DEN SCHLÜSSEL NICHT SCHWÄCHT. HKDF-Extract ist eine
+ * Pseudozufalls-Funktion: aus dem Ergebnis lässt sich der Eingang nicht
+ * zurückrechnen, und ein Ergebnis sagt nichts über ein anderes (getrennte
+ * `info`). Der abgeleitete Wert darf darum öffentlich werden — er steht im
+ * Gruppen-Umzug sogar in einer Kennung, die jedes Mitglied sieht.
+ *
+ * ALS EINGANG DIENT DIE BASE64URL-FORM des privaten Skalars, nicht der dekodierte
+ * Wert. Für HKDF ist beides gleich gut (es zählt der Zufall im Eingang, nicht
+ * seine Kodierung), und es spart eine weitere Base64url-Dekodierung in einem
+ * Modul, das heute nichts dergleichen importiert — die vierte Kopie derselben
+ * sechs Zeilen wäre teurer als der Verzicht.
+ */
+export async function deriveFromAccountKey(
+  info: string,
+  byteLength: number,
+): Promise<Uint8Array | null> {
+  const d = loadStored()?.privateKeyJwk?.d;
+  if (typeof d !== "string" || !d) return null;
+  if (!info || !Number.isInteger(byteLength) || byteLength <= 0 || byteLength > 64) return null;
+  try {
+    const enc = new TextEncoder();
+    const ikm = await crypto.subtle.importKey("raw", enc.encode(d), "HKDF", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "HKDF", hash: "SHA-256", salt: enc.encode(DERIVE_SALT), info: enc.encode(info) },
+      ikm,
+      byteLength * 8,
+    );
+    return new Uint8Array(bits);
+  } catch {
+    return null;
+  }
+}
+
 /** Kündigt den eigenen Konto-Schlüssel an alle verknüpften Geräte an (E2E, server-blind). */
 function announceAccountKey(rec: AccountKeyRecord): void {
   syncUpsert(POT_ACCOUNT_KEY, rec);

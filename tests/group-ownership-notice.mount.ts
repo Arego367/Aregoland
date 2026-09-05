@@ -20,10 +20,17 @@ import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } fr
 
 let root: Root | null = null;
 
+/** Lagen, in denen dieses Geraet bewusst noch keinen Konto-Schluessel hat. */
+function lageOhneKontoSchluessel(lage: string): boolean {
+  return lage === 'ersatz-liste';
+}
+
 /**
  * `lage` — A1 ist das alte Geraet, an dem die Gruppe entstand; gemountet wird
  * immer am ERSATZgeraet:
  *   'ersatz-liste' — alte Kennung, A1 steht noch in der Geraete-Liste  → Gruenderin
+ *                    (OHNE Konto-Schluessel — siehe unten, sonst zieht der
+ *                    Umzug die Gruppe unter dem Schirm weg)
  *   'ersatz-anker' — gebundene Kennung, Geraete-Liste LEER             → Gruenderin
  *   'p14'          — alte Kennung, A1 abgemeldet (Liste leer)          → Hinweis
  *   'fremd'        — Ben ist Gruender, ich bin Mitglied                → nichts
@@ -39,7 +46,30 @@ export async function mount(lage: string): Promise<void> {
   const me = await deriveDeviceIdFromJwk(kp.publicKeyJwk);
   localStorage.setItem('aregoland_identity', JSON.stringify({ ...kp, deviceId: me, displayName: 'Ich' }));
   localStorage.setItem('aregoland_language', 'de');
-  await ensureAccountKey();
+
+  // WARUM 'ersatz-liste' OHNE KONTO-SCHLUESSEL steht (1450 Schritt B).
+  //
+  // Seit der Umzug (11.36) konto-weit fragt, ist genau diese Lage eine, in der
+  // er LOSLAEUFT: alte Kennung, Gruender-Eintrag auf einem verknuepften Geraet
+  // meines Kontos — das ist der Fall, fuer den Schritt B gebaut ist. Er zoege
+  // die Gruppe unter dem Schirm weg, und der Lauf waere aus dem falschen Grund
+  // rot („Gruppe nicht gefunden"). Gemessen: genau so ist er es geworden.
+  //
+  // Der Ausweg ist keine Attrappe, sondern die ECHTE Lage, in der die
+  // Geraete-Liste allein antworten muss: ein frisch verknuepftes Ersatzgeraet
+  // VOR seinem Erst-Schnappschuss. Es hat noch keinen Konto-Schluessel
+  // (`ensureAccountKey` erzeugt mit diesem Marker bewusst keinen), also kann
+  // der Umzug keine Ziel-Kennung ableiten und laeuft nicht. Seine Geraete-Liste
+  // hat es trotzdem — die fuellt `seedKnownDevices` aus der EUDI-Registry
+  // (483g), unabhaengig vom Konto-Schluessel.
+  //
+  // Und der Anker-Weg ist damit sicher tot: faellt die Geraete-Quelle aus,
+  // kann ihn hier nichts zudecken.
+  if (lageOhneKontoSchluessel(lage)) {
+    localStorage.setItem('aregoland_device_sync_needs_initial', '1');
+  } else {
+    await ensureAccountKey();
+  }
 
   const A1 = 'A1-ALTES-HANDY';
   const BEN = 'BEN-HANDY';
@@ -78,6 +108,17 @@ export async function mount(lage: string): Promise<void> {
     onOpenSettings: NOOP, onOpenHelp: NOOP,
   } as never));
   await new Promise((r) => setTimeout(r, 300));
+
+  // DERSELBE RIEGEL NOCH EINMAL — und er ist der eigentliche. Der oben prueft
+  // VOR dem Rendern und kann ein Umziehen nicht fangen, das erst danach
+  // losgeht: der Umzug haengt am Identitaets-Effekt der App, und die Identitaet
+  // setzt dieser Aufbau selbst. Genau so ist er einmal durchgerutscht — der
+  // Riegel war gruen, und der Schirm zeigte trotzdem „Gruppe nicht gefunden".
+  if (currentGroupId(groupId) !== groupId) {
+    throw new Error(`Aufbau '${lage}': der Umzug hat '${groupId}' waehrend des `
+      + 'Rendern weggezogen (11.36) — der Aufbau misst die Eigentuemer-Frage '
+      + 'damit an einer Gruppe, die es nicht mehr gibt');
+  }
 }
 
 export function unmount(): void { root?.unmount(); root = null; document.getElementById('tmp-1450')?.remove(); }

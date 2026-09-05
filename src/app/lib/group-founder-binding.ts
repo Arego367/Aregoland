@@ -68,7 +68,7 @@
  */
 
 import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { deriveFromAccountKey, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
@@ -154,6 +154,59 @@ export async function generateBoundGroupId(): Promise<string | null> {
   if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
   const random = crypto.getRandomValues(new Uint8Array(GROUP_RANDOM_HEX / 2));
   const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
+}
+
+/**
+ * Domäne der Umzugs-Ableitung unten. Eigen, damit derselbe Konto-Schlüssel
+ * anderswo nie denselben Wert liefert.
+ */
+const MOVE_DERIVE_INFO = "group-move/target/v1";
+
+/**
+ * Die Ziel-Kennung für den Umzug EINER BESTIMMTEN Bestandsgruppe — ABGELEITET,
+ * nicht gewürfelt (1450 Schritt B, Card 11.36).
+ *
+ * WARUM NICHT {@link generateBoundGroupId}. Der Umzug lief bis hierher nur am
+ * Gründer-GERÄT: fragte er konto-weit, käme jedes Gerät der Gründerin auf eine
+ * EIGENE gewürfelte Kennung, und danach stünden zwei gebundene Gruppen da, wo
+ * eine sein soll — das Umzugs-Buch ist lokal und reist nicht. Die Enge war also
+ * ein Riegel gegen den Doppel-Umzug, kein Ziel; und sie kostete: wer sein Handy
+ * ersetzt, behielt den Phantom-Bootstrap seiner Gruppe für immer.
+ *
+ * Abgeleitet fällt der Konflikt weg. Alle Geräte desselben Kontos rechnen
+ * dieselbe Kennung aus, ohne miteinander zu reden — ob sie gleichzeitig umziehen
+ * oder Wochen auseinander, ist gleichgültig.
+ *
+ * DIE ZWEI BEDINGUNGEN, DIE DABEI HALTEN MÜSSEN:
+ *
+ *  • **Unvorhersagbar für Mitglieder.** Die alte Kennung kennt jedes Mitglied;
+ *    ein blanker Hash über sie wäre geraten, bevor er gewürfelt ist — und wer
+ *    die künftige Kennung vorher kennt, legt sie beim Dritten selbst an und
+ *    besetzt den leeren Spiegel, also genau den Bootstrap, den der Umzug
+ *    schließen soll. Der Zufalls-Teil kommt darum aus dem KONTO-SCHLÜSSEL
+ *    ({@link deriveFromAccountKey}); die alte Kennung geht nur als Domäne mit
+ *    ein, damit zwei Gruppen desselben Kontos verschiedene Ziele bekommen.
+ *  • **Ohne Konto-Schlüssel entsteht GAR NICHTS.** Dieselbe Zusage wie beim
+ *    Würfeln: Anker und Zufall kommen beide aus dem Konto-Schlüssel, fehlt er,
+ *    ist die Antwort null — kein halber Umzug, keine Kennung mit Wegwerf-Anker.
+ *
+ * WAS SIE NICHT LEISTET (Restfläche, **P14**): Wechselt der Konto-Schlüssel
+ * durch die Konvergenz (`account-key.ts`, ältester gewinnt), ändern sich Anker
+ * UND Zufall. Ein Gerät, das VOR der Konvergenz umgezogen ist, hat seine Gruppe
+ * dann an einem toten Anker — dieselbe Lage, die schon beim Würfeln entstand,
+ * und dieselbe Heilung: das andere Gerät erfährt den Umzug über den
+ * Geräte-Abgleich (`movedFrom`) und folgt ihm, statt selbst zu rechnen. Das
+ * Fenster ist das eines frisch verknüpften Geräts vor seinem Erst-Schnappschuss,
+ * und in dem erzeugt `ensureAccountKey` bewusst gar keinen Schlüssel.
+ */
+export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string | null> {
+  if (!oldGroupId) return null;
+  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk());
+  if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
+  const bytes = await deriveFromAccountKey(`${MOVE_DERIVE_INFO}|${oldGroupId}`, GROUP_RANDOM_HEX / 2);
+  if (!bytes || bytes.length !== GROUP_RANDOM_HEX / 2) return null;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
 }
 

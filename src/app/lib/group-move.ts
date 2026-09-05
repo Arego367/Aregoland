@@ -74,10 +74,10 @@ import {
   deleteGroupMembers,
   deleteGroupMetaLocalOnly,
   refreshOwnFounderProof,
-  isGroupOwner,
   setGroupMoveFollowHook,
 } from "@/app/lib/menschen-group-members";
-import { generateBoundGroupId } from "@/app/lib/group-founder-binding";
+import { deriveBoundGroupIdFor } from "@/app/lib/group-founder-binding";
+import { groupOwnership } from "@/app/lib/group-ownership";
 import {
   beginGroupMove,
   finishGroupMove,
@@ -185,18 +185,23 @@ export function moveGroupContentLocal(from: string, to: string): void {
  * Umzug oder null, wenn nichts zu tun war.
  *
  * `targetId` gibt die Kennung vor (Wiederaufnahme eines abgebrochenen Umzugs);
- * ohne sie wird eine frische gewürfelt. Schlägt das fehl, hat dieses Gerät
- * (noch) keinen Konto-Schlüssel — das Fenster eines frisch verknüpften Geräts,
- * das seinen Erst-Schnappschuss erwartet. Dann passiert NICHTS: eine Kennung
- * mit einem Wegwerf-Schlüssel als Anker wäre schlimmer als die ungebundene
- * Gruppe, denn sie verlöre bei der nächsten Konvergenz ihre Gültigkeit — und
- * anders als beim Anlegen (`createGroup`) gibt es hier keinen harmlosen
- * Rückfall: der Umzug wäre dann ein Umzug ins Nichts.
+ * ohne sie wird sie AUS DEM KONTO-SCHLÜSSEL ABGELEITET
+ * ({@link deriveBoundGroupIdFor}) — nicht gewürfelt. Das ist der Grund, warum
+ * hier überhaupt mehr als ein Gerät stehen darf: alle Geräte des Kontos rechnen
+ * dieselbe Ziel-Kennung aus, ohne sich abzusprechen.
+ *
+ * Schlägt die Ableitung fehl, hat dieses Gerät (noch) keinen Konto-Schlüssel —
+ * das Fenster eines frisch verknüpften Geräts, das seinen Erst-Schnappschuss
+ * erwartet. Dann passiert NICHTS: eine Kennung mit einem Wegwerf-Schlüssel als
+ * Anker wäre schlimmer als die ungebundene Gruppe, denn sie verlöre bei der
+ * nächsten Konvergenz ihre Gültigkeit — und anders als beim Anlegen
+ * (`createGroup`) gibt es hier keinen harmlosen Rückfall: der Umzug wäre dann
+ * ein Umzug ins Nichts.
  */
 async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMoveResult | null> {
   const meta = loadGroupMeta(oldId);
   const members = loadGroupMembers(oldId);
-  const newId = targetId ?? await generateBoundGroupId();
+  const newId = targetId ?? await deriveBoundGroupIdFor(oldId);
   if (!newId) return null;
 
   // Die Absicht steht VOR dem ersten Schreibvorgang im Buch. Ein zweiter Anlauf
@@ -307,8 +312,10 @@ export function followGroupMove(from: string, to: string): void {
  *
  *  1. **Abgebrochene Umzüge wieder aufnehmen.** Was im Buch offen steht, wird zu
  *     Ende geführt — mit derselben Ziel-Kennung wie beim ersten Anlauf.
- *  2. **Eigene Bestandsgruppen umziehen.** Jede Gruppe der alten Sorte, in der
- *     ich `owner` bin.
+ *  2. **Eigene Bestandsgruppen umziehen.** Jede Gruppe der alten Sorte, die
+ *     MEINEM KONTO gehört ({@link groupOwnership}) — nicht mehr nur die, deren
+ *     Gründer-Eintrag genau DIESES Gerät nennt. Wer sein Handy ersetzt, zieht
+ *     seine Bestandsgruppen also am Ersatzgerät um (1450 Schritt B).
  *
  * Nicht angefasst: Gruppen, die mir nicht gehören (ich kann für sie keine
  * gültige Kennung erzeugen), System-Gruppen (die baut `safe-space.ts` ohnehin
@@ -330,7 +337,7 @@ export async function migrateGroupsToBoundIds(myDeviceId: string): Promise<Group
   // (2) Der eigentliche Lauf. Über die Mitglieder-Listen statt über die Meta:
   // eine Gruppe ohne Mitglieder-Eintrag hat keinen Eigentümer, den ich prüfen
   // könnte — und ohne Eigentümer bin ich es nicht.
-  for (const id of ownUnboundGroupIds(myDeviceId)) {
+  for (const id of await ownUnboundGroupIds(myDeviceId)) {
     const result = await moveOwnGroup(id);
     if (result) done.push(result);
   }
@@ -616,8 +623,28 @@ export function currentGroupId(id: string): string {
   return (id && groupMovedTo(id)) || id;
 }
 
-/** Die Kennungen der alten Sorte, in denen ich die Gründerin bin. */
-function ownUnboundGroupIds(myDeviceId: string): string[] {
+/**
+ * Die Kennungen der alten Sorte, in denen ich die Gründerin bin — KONTO-WEIT.
+ *
+ * Bis 1450 stand hier `isGroupOwner`, ein Zeichen-für-Zeichen-Vergleich gegen
+ * die Geräte-Kennung im Mitglieds-Eintrag. Diese Enge war der Riegel gegen den
+ * Doppel-Umzug: gewürfelt hätte jedes Gerät der Gründerin eine EIGENE neue
+ * Kennung erzeugt. Sie kostete aber genau den Fall, um den es geht — wer sein
+ * Handy ersetzte, konnte seine eigene Bestandsgruppe nie mehr umziehen und
+ * behielt ihren Phantom-Bootstrap dauerhaft, obwohl sein Konto jederzeit eine
+ * gültige gebundene Kennung erzeugen könnte.
+ *
+ * Der Riegel ist jetzt ein anderer und ein besserer: die Ziel-Kennung wird
+ * ABGELEITET ({@link deriveBoundGroupIdFor}), also kommen alle Geräte des Kontos
+ * auf dieselbe. Zwei Geräte, die dieselbe Gruppe umziehen, landen damit auf
+ * EINER Kennung — dieselbe Zusage, die die Wiederaufnahme eines abgebrochenen
+ * Umzugs im Buch schon hält („die erste Ziel-Kennung gewinnt"), nur eine Ebene
+ * höher: sie gilt jetzt auch zwischen Geräten, die einander nie sehen.
+ *
+ * Wer die Ableitung wieder durch ein Würfeln ersetzt, muss diese Zeile im selben
+ * Zug wieder eng machen — sonst steht die Gruppe danach doppelt da.
+ */
+async function ownUnboundGroupIds(myDeviceId: string): Promise<string[]> {
   const out: string[] = [];
   let raw: Record<string, unknown>;
   try {
@@ -632,7 +659,9 @@ function ownUnboundGroupIds(myDeviceId: string): string[] {
     // Eine System-Gruppe (geschützter Raum) wird nicht umgezogen, sondern
     // abgebaut (`safe-space.ts`). Ein Umzug hielte sie nur am Leben.
     if (loadGroupMeta(id)?.system) continue;
-    if (!isGroupOwner(id, myDeviceId)) continue;
+    // Konto-weit: der Anker-Zweig greift bei einer alten Kennung nie (sie trägt
+    // keinen), es bleibt der Mitglieds-Eintrag gegen die Geräte MEINES Kontos.
+    if (!(await groupOwnership(id, myDeviceId)).mine) continue;
     out.push(id);
   }
   return out;

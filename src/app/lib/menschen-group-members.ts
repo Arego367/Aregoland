@@ -245,27 +245,17 @@ export function deleteGroupMembers(groupId: string): void {
   dispatchChanged(groupId);
 }
 
-/**
- * GERÄTE-GENAU — und das ist hier kein Ausreißer, sondern der Riegel.
+/*
+ * HIER STAND `isGroupOwner` — geräte-genau, und zuletzt der Riegel gegen den
+ * Doppel-Umzug. Sie ist mit 1450 Schritt B weggefallen, weil ihr letzter
+ * Aufrufer weg ist: der Umzug WÜRFELT seine Ziel-Kennung nicht mehr, er leitet
+ * sie aus dem Konto-Schlüssel ab (`deriveBoundGroupIdFor`, 11.36). Damit kommen
+ * alle Geräte eines Kontos auf dieselbe Kennung, und die Enge, die das vorher
+ * verhindern musste, hat nichts mehr zu verhindern.
  *
- * Die Eigentümer-Frage der Oberfläche steht seit 1450 NICHT mehr hier: sie ist
- * konto-weit und wohnt in `group-ownership.ts` ({@link groupOwnership}, 11.41).
- * Übrig ist genau EIN Aufrufer, der Umzug (`ownUnboundGroupIds` in
- * `group-move.ts`, 11.36) — und der braucht die Enge:
- *
- * Der Umzug WÜRFELT eine neue gebundene Kennung. Fragte er konto-weit, zöge
- * JEDES Gerät der Gründerin dieselbe Gruppe auf eine EIGENE neue Kennung, und
- * danach stünden zwei Gruppen da, wo eine sein soll — das Umzugs-Buch reist
- * bewusst nicht zwischen den Geräten. Die geräte-genaue Zeile ist also der
- * Riegel gegen den Doppel-Umzug.
- *
- * Wer sie weiter macht, macht damit nicht diese Funktion weiter, sondern den
- * Umzug kaputt. Wer die Frage „gehört mir diese Gruppe?" stellen will, nimmt
- * {@link groupOwnership}.
+ * Wer sie wiederhaben will, hat vermutlich die Frage „gehört mir diese Gruppe?"
+ * — die wohnt konto-weit in `group-ownership.ts` (`groupOwnership`, 11.41).
  */
-export function isGroupOwner(groupId: string, deviceId: string): boolean {
-  return loadGroupMembers(groupId).some((m) => m.deviceId === deviceId && m.role === "owner");
-}
 
 /**
  * 301-Gruppen-Ausnahme (4.12): true, wenn `deviceId` Mitglied IRGENDEINER

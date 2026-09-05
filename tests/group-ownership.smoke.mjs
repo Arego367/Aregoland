@@ -38,24 +38,29 @@
 //                  gefallen: nein mit `reason: "device-gone"`. Das ist die
 //                  gemessene Restfläche, und sie muss BENANNT herauskommen,
 //                  sonst fehlt der Knopf wortlos.
-//   (7) UMZUG    — die Enge des Umzugs steht: `isGroupOwner` bleibt geräte-
-//                  genau, sonst würfelte jedes Gerät eine eigene Kennung.
+//   (7) UMZUG    — die Kopplung an den Umzug (11.36) steht: seine Ziel-Kennung
+//                  wird ABGELEITET, also kommen alle Geräte eines Kontos auf
+//                  dieselbe und ein fremdes Konto nie darauf. Das ist seit 1450
+//                  Schritt B sein Riegel gegen den Doppel-Umzug — vorher war es
+//                  die geräte-genaue `isGroupOwner`, die es nicht mehr gibt.
 //
 // GEGEN WELCHEN BAUM (der Wert gilt für DIESEN Stand): gemessen 05.09.2026
 // gegen 3a031315.
 //
-// MUTANTEN — 8 gesetzt und einzeln gemessen (05.09.2026, gegen 3a031315): 7
-// mussten rot werden, 1 musste GRÜN bleiben. Hinter jedem steht, an WELCHEN
-// Halten er stirbt. Der Lauf bricht beim ersten Fehler NICHT ab, es sind also
-// alle roten Halte, nicht bloß der erste — jeder Halt unten hat mindestens
-// einen Mutanten, der ihn umwirft, keiner ist ungemessen.
+// MUTANTEN — 9 gesetzt und einzeln gemessen (M1–M8: 05.09.2026 gegen 3a031315;
+// M7 neu gefasst und M9 dazu: 05.09.2026 gegen 766626db): 8 mussten rot werden,
+// 1 musste GRÜN bleiben. Hinter jedem steht, an WELCHEN Halten er stirbt. Der
+// Lauf bricht beim ersten Fehler NICHT ab, es sind also alle roten Halte, nicht
+// bloß der erste — jeder Halt unten hat mindestens einen Mutanten, der ihn
+// umwirft, keiner ist ungemessen.
 //   M1  `founderAnchorOf` immer null              → rot an (1) (4a) (4b) (5)
 //   M2  Anker-Zweig gibt immer `{mine:true}`      → rot an (2) (4a) (5)
 //   M3  `isSenderProvenByActorProof` → false      → rot an (3)
 //   M4  Anker-Zweig liest die Mitglieder-Liste mit → rot an (4a)
 //   M5  `owner`-Suche ohne Rollen-Filter          → rot an (5)
 //   M6  `device-gone`-Zweig entfernt              → rot an (6)
-//   M7  `isGroupOwner` konto-weit aufgemacht      → rot an (7)
+//   M7  Ziel-Kennung wieder GEWÜRFELT             → rot an (7), erste Zeile
+//   M9  Zufalls-Teil = Hash über die alte Kennung → rot an (7), zweite Zeile
 //   M8  `via`/`reason` durchgängig UMBENANNT      → GRÜN, 18/18 (soll)
 // Heiler Baum: 18 bestanden, 0 fehlgeschlagen.
 //
@@ -101,8 +106,10 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
 const { groupOwnership } = await import("../src/app/lib/group-ownership.ts");
-const { saveGroupMembers, saveGroupMeta, isGroupOwner } = await import("../src/app/lib/menschen-group-members.ts");
-const { generateBoundGroupId } = await import("../src/app/lib/group-founder-binding.ts");
+const { saveGroupMembers, saveGroupMeta } = await import("../src/app/lib/menschen-group-members.ts");
+const { generateBoundGroupId, deriveBoundGroupIdFor, FOUNDER_ANCHOR_HEX } =
+  await import("../src/app/lib/group-founder-binding.ts");
+const { boundGroupBody } = await import("../src/app/lib/room-id.ts");
 const { generateIdentityKeyPair, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 
 let pass = 0, fail = 0;
@@ -255,14 +262,33 @@ ok(v6.mine === false, "(6) ohne Geräte-Liste darf die alte Gruppe nicht meine s
 ok(!!zusatz(v6) && zusatz(v6) !== zusatz(v5),
    "(6) P14: die unbeantwortbare Lage kommt mit demselben Grund heraus wie der Normalfall — der Knopf fehlt dann wortlos");
 
-// ── (7) UMZUG: die Enge bleibt stehen ──────────────────────────────────────
-// `isGroupOwner` ist der Riegel gegen den Doppel-Umzug: fragte der Umzug
-// konto-weit, würfelte jedes Gerät der Gründerin eine EIGENE neue Kennung.
+// ── (7) UMZUG: der Riegel gegen den Doppel-Umzug steht — nur woanders ──────
+//
+// Diese Datei macht ein RECHT weiter, und der Umzug (11.36) hängt an derselben
+// Frage. Bis 1450 Schritt B war die geräte-genaue `isGroupOwner` sein Riegel:
+// sie hielt ihn auf EINEM Gerät fest, weil er seine Ziel-Kennung WÜRFELTE —
+// konto-weit gefragt hätte jedes Gerät der Gründerin eine EIGENE erzeugt, und
+// danach stünden zwei Gruppen da, wo eine sein soll.
+//
+// Sie ist weg, und der Riegel sitzt jetzt an der Kennung selbst: sie wird aus
+// dem Konto-Schlüssel ABGELEITET. Der Halt gehört trotzdem hierher — wer diese
+// Datei liest, um die Eigentümer-Frage anzufassen, muss die Kopplung sehen. Was
+// der Umzug daraus macht, misst `group-move.smoke.mjs` Abschnitt 10.
+alsGeraet(KONTO, A1, []);
+const zielA1 = await deriveBoundGroupIdFor(ALT);
 alsGeraet(KONTO, A2, [A1]);
-ok(isGroupOwner(ALT, A2) === false,
-   "(7) `isGroupOwner` ist konto-weit geworden — der Umzug würfelt jetzt je Gerät eine eigene Kennung");
-ok(isGroupOwner(ALT, A1) === true,
-   "(7) `isGroupOwner` erkennt das Gründer-Gerät selbst nicht mehr");
+const zielA2 = await deriveBoundGroupIdFor(ALT);
+ok(!!zielA1 && zielA1 === zielA2,
+   `(7) zwei Geräte meines Kontos leiten DIESELBE Ziel-Kennung ab (${zielA1} / ${zielA2})`);
+
+// Und ein fremdes Konto kommt nie auf meine — nicht einmal im Teil HINTER dem
+// Anker. Der Anker unterscheidet sich zwischen zwei Konten ohnehin; er würde
+// einen blanken Hash über die (jedem Mitglied bekannte) alte Kennung zudecken.
+const zufallsTeil = (id) => (boundGroupBody(id) ?? "").slice(FOUNDER_ANCHOR_HEX);
+alsGeraet(FREMD, "FREMDES-HANDY", []);
+const zielFremd = await deriveBoundGroupIdFor(ALT);
+ok(!!zielFremd && zufallsTeil(zielFremd) !== zufallsTeil(zielA1),
+   "(7) ein fremdes Konto leitet für dieselbe alte Gruppe einen anderen Zufalls-Teil ab");
 
 // ── Form statt Namen (M8) ──────────────────────────────────────────────────
 // Dieser Halt darf eine reine Umbenennung ÜBERLEBEN: er fragt nach der Form der

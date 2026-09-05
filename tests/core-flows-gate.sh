@@ -4200,10 +4200,12 @@ SMOKE_TESTS=(
   #   • ein FREMDES Konto wird nicht Gruenderin einer gebundenen Gruppe (S17),
   #   • die Mitglieder-Liste kommt ueber den Draht und darf gegen den Anker
   #     NICHTS ausrichten — in beide Richtungen (die Erschleichung aus 11.35),
-  #   • `isGroupOwner` bleibt GERAETE-genau. Sie ist der Riegel gegen den
-  #     Doppel-Umzug (11.36): fragte der Umzug konto-weit, wuerfelte jedes
-  #     Geraet der Gruenderin eine EIGENE neue Kennung.
-  # Faellt der letzte Halt, ist nicht diese Funktion kaputt, sondern der Umzug.
+  #   • der Umzug (11.36) bekommt DIESELBE Ziel-Kennung auf jedem Geraet eines
+  #     Kontos. Bis 1450 Schritt B hielt ihn dafuer die geraete-genaue
+  #     `isGroupOwner` auf EINEM Geraet fest, weil er seine Kennung WUERFELTE;
+  #     jetzt wird sie aus dem Konto-Schluessel ABGELEITET, und die Enge ist
+  #     weggefallen. Faellt dieser Halt, ist nicht die Eigentuemer-Frage kaputt,
+  #     sondern der Umzug: die Gruppe stuende danach doppelt da.
   #
   # Der teuerste Mutant war der, der GRUEN bleiben musste: eine reine
   # Umbenennung der Antwort-Felder. Sie machte den Lauf zuerst rot (8 Fehler),

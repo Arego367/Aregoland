@@ -346,8 +346,10 @@ export const CASES: AuditCases = {
    * die Box gar nicht existiert. Ein Hinweis, den nur der helle Modus lesbar
    * macht, waere ein R5-Fehler, den man erst beim Nutzer merkt.
    *
-   * Der Umzug (11.36) laesst diese Gruppe in Ruhe — ihr Gruender-Eintrag ist ein
-   * fremdes Geraet, und `isGroupOwner` ist geraete-genau.
+   * Der Umzug (11.36) laesst diese Gruppe in Ruhe — er fragt seit 1450 zwar
+   * konto-weit, aber ihr Gruender-Eintrag nennt ein Geraet, das nicht zu meinem
+   * Konto gehoert (die Geraete-Liste ist hier leer). Genau dieselbe Lage macht
+   * den P14-Hinweis sichtbar; ein Umzug wuerde ihn wegnehmen.
    */
   'menschen/gruppen-profil-geraet-weg': {
     deck: '1450',
