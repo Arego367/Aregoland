@@ -251,6 +251,37 @@
 //     ein GRENZE-Eintrag OHNE Treffer                    1 von  1 rot
 //     dieselbe Huelle an einer MODUL-Tuer (Gegenprobe)   1 von  1 rot
 //     durchgehende UMBENENNUNG des Helfers          GRUEN GEBLIEBEN (Absicht)
+//   DIE KREIS-ANKER (1648g, Abschnitt 7, gemessen gegen 0b95ba24):
+//     Taschengeld zurueck auf die Anzeige-Faltung       1 von  1 rot ( 1 Pruefung)
+//     Momente-Fanout zurueck auf den vollen Index       1 von  1 rot ( 2 Pruefungen)
+//     Bereiche zurueck auf die Anzeige-MENGE            1 von  1 rot ( 1 Pruefung)
+//     die Empfaenger-Tuer aus dem Schnappschuss         1 von  1 rot ( 2 Pruefungen)
+//     durchgehende UMBENENNUNG aller SECHS Bindungen GRUEN GEBLIEBEN (Absicht)
+//
+// DER DRITTE KREIS-MUTANT IST DER GRUND FUER DIE ERBEN-KETTE. Er ist der
+// naheliegendste Rueckfall ueberhaupt — eine Sende-Stelle greift die
+// ANZEIGE-Menge statt der Empfaenger-Menge —, und er nennt den vollen Index
+// mit keinem Wort: `memberDevicesWithMe` liest eine Menge, die ihn zwei
+// Schritte weiter liest. Ein Riegel, der nur den Koerper durchsucht, blieb
+// dabei GRUEN (beim Bauen gemessen, nicht ueberlegt). Gefragt wird darum nach
+// der KETTE: wer einen Erben des vollen Index aufruft, indiziert oder an ihm
+// eine Eigenschaft liest, ist selbst einer. 13 Bindungen haengen heute daran,
+// keine der drei Sende-Mengen.
+//
+// AN WELCHEM HALT DIE KREIS-MUTANTEN STERBEN: M1 an „Taschengeld haengt
+// nirgends am vollen Index", M3 an der Bereichs-Zeile, M4 an „beide Indizes
+// stehen im Schnappschuss" (und zusaetzlich am Tuer-Zaehler aus Abschnitt 6).
+// M2 faellt an ZWEI Halten — der Auffaecherungs-Zaehler geht auf 2 UND die
+// Momente-Zeile —, und das ist kein Ueberfluss: der Zaehler faengt eine neue
+// Auffaecherung ueberall in der Datei, die Momente-Zeile nur diese eine
+// Stelle. Keine der beiden deckt die andere.
+//
+// DIE UMBENENNUNG IST DIE PROBE AUF DEN GANZEN ABSCHNITT: `personIndex`,
+// `deliveryIndex`, die zwei Falt- und die zwei Empfaenger-Bindungen sind Namen,
+// die 1648g gerade erst vergeben hat. Stuenden sie hier fest, wuerde der Lauf
+// bei jedem Umbenennen falsch rot. Gemessen: alle sechs durchgehend umbenannt
+// (47 neue Vorkommen, 0 alte uebrig), Lauf GRUEN — der Abschnitt liest die
+// Bindungen aus der Quelle, statt sie zu kennen.
 //
 // DER LETZTE IN DER TABELLE IST DER WICHTIGSTE: er MUSS gruen bleiben. Wer
 // `collapsePersons` durchgehend in `faltePersonen` umbenennt, macht niemandem
@@ -772,8 +803,8 @@ const ERLAUBT = [
     warum: "dieselbe Funktion, dieselbe Begruendung" },
   { datei: "src/app/lib/menschen.ts", tuer: "voller Personen-Index", n: 1, art: "anzeige",
     warum: "Menschen-Liste: eine falsche Faltung ist aergerlich, nicht gefaehrlich" },
-  { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "leck",
-    warum: "aus diesem Index entstehen INNERHALB der Komponente DREI Sende-Ziel-Mengen: die Gruppen-Bereiche ueber `devicesOfPerson` → `groupMemberDevicesById` → `memberDevicesWithMe` (Pinnwand, Bringliste, Umfrage, Stundenplan, Kosten, Budget, Momente-Beitrag), `pocketTargetsFor` (Taschengeld — Kind UND Verwalter, also R2-Flaeche) und `momentFanoutTargets` (liest `personIndex.devicesOf` direkt daneben). GEMESSEN ERREICHBAR (Befund des Testers 1648e, gemessen gegen 2b1bcb76; 66 Pruefungen, 0 rot, zwei Laeufe mit frischen Schluesseln — seither hat kein Commit `KreisScreen.tsx` oder `person-identity.ts` angefasst): wer die echte Geraete-Liste eines Mitglieds bloss WEITERREICHT, steht in allen drei Mengen — ohne Mitglied des Kreises zu sein, ohne fremden Schluessel, ohne Faelschung. **S13**. Umstellung auf die Empfaenger-Tuer entschieden (1648d), laeuft als 1648g; DIESER Eintrag geht danach auf `anzeige` zurueck, denn fuer die Kreis-Karte selbst (Faltung, Namen, Zuordnung) bleibt der volle Index richtig (1500)" },
+  { datei: "src/app/components/KreisScreen.tsx", tuer: "voller Personen-Index", n: 1, art: "anzeige",
+    warum: "ZURUECK-ENTSTEHUNG: aus diesem Index entstanden bis 1648g INNERHALB der Komponente DREI Sende-Ziel-Mengen: die Gruppen-Bereiche ueber `devicesOfPerson` → `groupMemberDevicesById` → `memberDevicesWithMe` (Pinnwand, Bringliste, Umfrage, Stundenplan, Kosten, Budget, Momente-Beitrag), `pocketTargetsFor` und `momentFanoutTargets` — und ein Fremder, der die echte Geraete-Liste eines Mitglieds bloss WEITERREICHTE, stand in allen dreien (Tester 1648e). SEIT 1648g nicht mehr: die drei Mengen kommen aus `delivery-targets.ts`, dieser Index speist nur noch die ANZEIGE (Faltung, Namen, Zuordnung) — dort ist eine falsche Liste aergerlich, nicht gefaehrlich (1500). Gegengemessen auf beiden Formeln nebeneinander (32 Pruefungen, 0 rot, zwei Laeufe mit frischen Schluesseln): Weg 2α kommt ALT in Bereichen und Momenten durch, NEU in keiner der drei Mengen; der Anker und das belegte Zweitgeraet bleiben stehen. Abschnitt 7 haelt fest, dass die Sende-Stellen dort auch wirklich greifen" },
   { datei: "src/app/lib/task-invitations.ts", tuer: "voller Personen-Index", n: 1, art: "zuordnung",
     warum: "isSenderAccountBound beantwortet 'dieselbe Person?'; die BERECHTIGUNG daneben fragt isSenderAccountProven" },
   { datei: "src/app/App.tsx", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
@@ -1291,8 +1322,8 @@ const GRENZE = [
     warum: "der behauptbare Satz entscheidet hier nur die GRUPPIERUNG, nicht den Inhalt: jede Kennung der Ausgabe kommt aus den Eintraegen selbst (`mergePersonBucket` waehlt den Vertreter aus `[...list]`, der Index dient dort nur als Sortier-Schluessel `isMain`) — eine fremde behauptete Kennung erreicht die Ausgabe nicht" },
   { datei: "src/app/lib/menschen.ts", exp: "loadMenschenEntries", art: "faltung",
     warum: "wie `buildMenschenEntries`, nur zusaetzlich sortiert und um die Kind-Sperre gefiltert — filtert also HERAUS, fuegt nichts hinzu" },
-  { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "leck",
-    warum: "der Export gibt wirklich JSX zurueck — und GENAU DARUM sagt dieser Eintrag nichts ueber Sicherheit: die Auffaecherung passiert INNERHALB der Komponente und tritt nie durch die Export-Grenze. Bis 1648 stand hier „dieselbe Klasse wie `App`; der Index dient dort dem Falten der Anzeige“ — gemessen falsch (1648e): drei Sende-Ziel-Mengen, ein Fremder in allen dreien. Bei einer Komponente ist die Export-Grenze die falsche Ebene; was hier wirklich hinausgeht, steht im ERLAUBT-Eintrag derselben Datei. Geht mit 1648g auf `endet-hier` zurueck" },
+  { datei: "src/app/components/KreisScreen.tsx", exp: "KreisScreen", art: "endet-hier",
+    warum: "Bildschirm-Komponente, gibt JSX zurueck — dieselbe Klasse wie `App`. UND DAS IST NICHT DER GRUND, WARUM SIE DICHT IST: bis 1648g stand genau dieser Satz hier, waehrend die Komponente drei Sende-Ziel-Mengen INNERHALB ihrer selbst auffaecherte (1648e). Eine Auffaecherung, die nie durch die Export-Grenze tritt, sagt diese Ebene nicht — was hier wirklich hinausgeht, haelt Abschnitt 7. Der Index dient seit 1648g nur noch dem Falten der Anzeige, und diesmal ist das gemessen" },
   { datei: "src/app/lib/task-invitations.ts", exp: "isSenderAccountBound", art: "endet-hier",
     warum: "gibt `boolean` zurueck, keine Kennung — daraus ist keine Auffaecherung baubar. Die Berechtigungs-Fassung daneben ist `isSenderAccountProven`, und wo eine Berechtigung entschieden wird, steht auch sie (`share-consent.ts` nutzt `bound` fuer den Anzeige-Filter, `proven` fuer die Freigabe)" },
   // Die zwei aus dem Cloud-Backup sind die GEGENRICHTUNG: dort steht der rohe
@@ -1457,6 +1488,93 @@ ok(rewardsSrc.includes("deliveryFanOut([childDeviceId, ...guardianIds]"),
 const deliverySrc = readFileSync(new URL("../src/app/lib/delivery-targets.ts", import.meta.url), "utf8");
 ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnly:\s*false/.test(deliverySrc),
    "die Tuer selbst kennt nur den Beweis-Modus — sie hat keinen Schalter");
+
+// ── Der Kreis (1648g) ──────────────────────────────────────────────────────
+// Die Komponente haelt BEIDE Indizes: der volle faltet die Anzeige, der
+// Beweis-Index adressiert. Bis 1648g war es einer fuer beides, und ein Fremder
+// stand damit in jeder Sende-Menge des Kreises (1648e).
+//
+// DIE BINDUNGEN WERDEN AUS DER QUELLE GELESEN, NICHT HINGESCHRIEBEN (1575c).
+// `personIndex`, `deliveryIndex`, `recipientDevicesOf` sind lokale Namen, die
+// 1648g gerade erst vergeben hat — stuenden sie hier fest, wuerde dieser Lauf
+// bei einer durchgehenden Umbenennung falsch rot, und ein Eintrag, der bei
+// fremden Umbauten rot wird, wird weggeklickt statt gelesen. Gefragt wird
+// darum nach den IMPORTIERTEN Namen (die sind die Zusage) und nach der
+// BEZIEHUNG dazwischen.
+const kreisSrc = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
+const vollB = kreisSrc.match(/(\w+)\s*:\s*buildPersonIndex\(/)?.[1];
+const tuerB = kreisSrc.match(/(\w+)\s*:\s*buildDeliveryIndex\(/)?.[1];
+ok(!!vollB && !!tuerB, `Kreis: beide Indizes stehen im Schnappschuss (${vollB} / ${tuerB})`);
+// Der VOLLE Index faechert in dieser Datei genau EINMAL auf — die Anzeige-
+// Faltung. Jede weitere Auffaecherung ueber ihn ist eine neue Sende-Gefahr und
+// gehoert eingeordnet, bevor sie steht.
+const vollFan = vollB ? (kreisSrc.match(new RegExp(`\\b${vollB}\\.devicesOf\\s*\\(`, "g")) ?? []).length : -1;
+ok(vollFan === 1, `Kreis: der volle Index faechert genau 1× auf (Anzeige-Faltung) — gezaehlt ${vollFan}`);
+// Und die drei Sende-Mengen haengen an der Empfaenger-Tuer. Ihre Namen sind
+// NICHT neu (`pocketTargetsFor`, `momentFanoutTargets`, `memberDevicesWithMe`
+// standen alle schon vorher da) — gemessen wird, welcher Index in ihrem Koerper
+// vorkommt.
+// Die Deklaration endet bei der ersten Zeile, die wieder auf ihrer eigenen
+// Einrueckung beginnt — schliessende Klammern gehoeren noch dazu (dort steht die
+// Abhaengigkeits-Liste eines `useCallback`, und die nennt den Index ebenfalls).
+// Ohne diese Grenze lief `memberDevicesWithMe` (eine Zeile tief im JSX) ueber
+// 29 334 Zeichen und pruefte damit halb `KreisScreen.tsx` — zufaellig gruen,
+// und beim naechsten fremden Umbau zufaellig rot.
+const koerper = (name) => {
+  const m = kreisSrc.match(new RegExp(`^([ ]*)const ${name}\\b`, "m"));
+  if (!m) return null;
+  const zeilen = kreisSrc.slice(m.index).split("\n");
+  const tiefe = m[1].length;
+  const out = [zeilen[0]];
+  for (const z of zeilen.slice(1)) {
+    if (!z.trim()) { out.push(z); continue; }
+    if (z.length - z.trimStart().length <= tiefe) {
+      if (/^[)}\]]/.test(z.trimStart())) out.push(z);
+      break;
+    }
+    out.push(z);
+  }
+  return out.join("\n");
+};
+//
+// GEFRAGT WIRD NACH DER KETTE, NICHT NACH DEM NAMEN IM KOERPER. `memberDevicesWithMe`
+// nennt den vollen Index gar nicht — es nennt eine MENGE, die ihn zwei Schritte
+// weiter liest. Ein Riegel, der nur den Koerper durchsucht, bliebe bei genau dem
+// Rueckfall gruen, der am naechsten liegt (beim Bauen dieses Abschnitts gemessen:
+// der Mutant „Bereiche zurueck auf die Anzeige-Menge" war gruen). Darum wird die
+// Erben-Kette abgelaufen: Erbe ist, wer einen Erben AUFRUFT, INDIZIERT oder an ihm
+// eine Eigenschaft liest. Bloss `snapshot` anzufassen macht niemanden zum Erben —
+// sonst waere jede Zeile der Datei einer.
+const erbe = (koerperText, name) => new RegExp(`\\b${name}\\s*[.([]`).test(koerperText);
+const vollErben = new Set([vollB]);
+for (let runde = 0; runde < 8; runde++) {
+  let gewachsen = false;
+  for (const m of kreisSrc.matchAll(/^[ ]*const (\w+)\b/gm)) {
+    const nm = m[1];
+    if (vollErben.has(nm)) continue;
+    const k = koerper(nm);
+    if (!k) continue;
+    const rumpf = k.slice(k.indexOf("=") + 1);
+    if ([...vollErben].some((e) => erbe(rumpf, e))) { vollErben.add(nm); gewachsen = true; }
+  }
+  if (!gewachsen) break;
+}
+// Gegenprobe: die Kette findet ueberhaupt etwas. Eine leere Menge saehe aus wie
+// „nichts haengt am vollen Index" und liesse jede Zeile darunter trivial durch.
+ok(vollErben.size > 2, `Kreis: die Anzeige-Kette am vollen Index ist aufgeloest (${vollErben.size} Bindungen)`);
+for (const [was, name] of [
+  ["Taschengeld (R2-Flaeche)", "pocketTargetsFor"],
+  ["der Momente-Fanout", "momentFanoutTargets"],
+  ["die Gruppen-Bereiche", "memberDevicesWithMe"],
+]) {
+  const k = koerper(name);
+  // Gegenprobe zuerst: ein Name, den es nicht mehr gibt, laege sonst still als
+  // „haengt nicht am vollen Index" vor — also gruen aus dem falschen Grund.
+  ok(!!k && k.length > 40 && k.length < 3000,
+     `Kreis: ${was} (${name}) ist da und der Schnitt sitzt (${k ? k.length : 0} Zeichen)`);
+  if (!k) continue;
+  ok(!vollErben.has(name), `Kreis: ${was} haengt nirgends am vollen Index`);
+}
 
 // ── 8. Der ECHTE Versand: was wirklich hinausgeht ──────────────────────────
 // Alles davor liest ZIEL-MENGEN ab. Das ist nicht dasselbe wie „der Text geht

@@ -63,6 +63,7 @@ import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
@@ -347,10 +348,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // jeder Kontakt- oder Zuordnungs-Änderung (auch ferngesynct).
   const loadSnapshot = () => ({
     groupChats: loadKreisGroupChats(),
+    // ANZEIGE (1500): Namen, Faltung, Zuordnung — eine falsche Faltung ist hier
+    // ärgerlich, nicht gefährlich. Aus diesem Index entsteht seit 1648g KEIN
+    // Sende-Ziel mehr; wer eines braucht, nimmt `deliveryIndex` daneben.
     personIndex: buildPersonIndex({
       provenOnly: false,
       claimsOk: "Kreis-Karte: reine Anzeige \u2014 eine falsche Faltung ist \u00e4rgerlich, nicht gef\u00e4hrlich",
     }),
+    // ZUSTELLUNG (1648g): dieselbe Frage, aber nur aus belegten Quellen. Kein
+    // Schalter, kein Rückfall — geht ein Gerät hier nicht auf, bekommt es
+    // nichts, statt auf einer Behauptung zugestellt zu werden (**S13**).
+    deliveryIndex: buildDeliveryIndex(),
     // FSK 12 (`contact:group-create`) — die Stufe, nicht das Kind-Flag (1358).
     mayGroup: mayTakePartInGroups(),
     events: loadCalendarEvents(),
@@ -374,7 +382,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     guardians: isChildAccount() ? getVerwalter() : [],
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
-  const { personIndex } = snapshot;
+  const { personIndex, deliveryIndex } = snapshot;
   useEffect(() => {
     const refresh = () => setSnapshot(loadSnapshot());
     window.addEventListener("aregoland-contacts-changed", refresh);
@@ -429,12 +437,32 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     };
   }, []);
 
-  /** Alle Geräte einer Person (inkl. der Kennung selbst). */
-  const devicesOfPerson = useCallback((id: string): string[] => {
+  /**
+   * ANZEIGE-Faltung: alle Geräte einer Person, wie die Kreis-Karte sie zeigt —
+   * aus dem vollen Index, also auch über eine bloße Behauptung (1500).
+   *
+   * Der Name sagt, wofür sie taugt: fürs ZUSAMMENFASSEN, nicht fürs Adressieren.
+   * Bis 1648g hieß sie `devicesOfPerson` und speiste beides; gemessen (1648e)
+   * stand ein Fremder damit in jeder Ziel-Menge des Kreises, ohne Mitglied zu
+   * sein. Wer eine Empfänger-Liste braucht, nimmt {@link recipientDevicesOf}.
+   */
+  const foldedDevicesOfPerson = useCallback((id: string): string[] => {
     const out = new Set<string>([id]);
     for (const d of personIndex.devicesOf(id)) out.add(d.deviceId);
     return Array.from(out);
   }, [personIndex]);
+
+  /**
+   * ZUSTELL-Auffächerung: an welche Geräte dieser Person darf etwas HINAUS.
+   *
+   * Der Anker bleibt immer drin — die Kennung, an die der Nutzer sich richtet,
+   * ist keine Behauptung (**P16**). Enger wird nur der Kreis der Geschwister-
+   * Geräte, die niemand belegt hat.
+   */
+  const recipientDevicesOf = useCallback(
+    (id: string): string[] => deliveryIndex.devicesOf(id),
+    [deliveryIndex],
+  );
 
   // Taschengeld: fällige Gutschriften beim Öffnen materialisieren — auf JEDER
   // Seite dieselbe deterministische Rechnung, kein Hintergrund-Job. Läuft auch
@@ -469,19 +497,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Empfänger-Runde fürs Taschengeld: Safe-Space-Mitglieder des Kindes
   // (Kind + beide Verwalter) plus alle Geräte des Kindes — ohne mich.
   const pocketTargetsFor = useCallback((childId: string): string[] => {
-    const targets = new Set<string>(devicesOfPerson(childId));
+    const targets = new Set<string>(recipientDevicesOf(childId));
     // Verwalter-Seite: den Mit-Verwalter liefert die vom Kind gesendete Runde
     // (guardianIds) — kein Safe-Space-Spiegel mehr.
     for (const gid of getFamilyRound(childId)?.guardianIds ?? []) {
-      for (const d of devicesOfPerson(gid)) targets.add(d);
+      for (const d of recipientDevicesOf(gid)) targets.add(d);
     }
     // Kind-Seite: meine Verwalter kenne ich direkt.
     if (snapshot.isChild) {
-      for (const gid of snapshot.guardians) for (const d of devicesOfPerson(gid)) targets.add(d);
+      for (const gid of snapshot.guardians) for (const d of recipientDevicesOf(gid)) targets.add(d);
     }
     if (identity) targets.delete(identity.deviceId);
     return Array.from(targets);
-  }, [devicesOfPerson, identity, snapshot]);
+  }, [recipientDevicesOf, identity, snapshot]);
 
   // Einstellung speichern → Zäsur in der Lib, dann P2P an die Runde (Outbox offline).
   const savePocketMoney = (config: PocketMoneyConfig) => {
@@ -633,23 +661,51 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // für Gruppen). Jede Gruppe speist mit ihren Mitglieder-Geräten dieselbe
   // Runden-Engine (Termine/Aufgaben/Listen) + die Momente-Zuordnung wie der
   // Kinder-Bereich. Alles hängt an den Kontakt-Kennungen — kein Datenverlust.
-  const groupMemberDevicesById = useMemo(() => {
+  //
+  // ZWEI Mengen, und der Unterschied ist der ganze Punkt von 1648: die eine
+  // sagt, WAS in dieser Gruppe zusammengehört (Anzeige, Runden-Zuordnung), die
+  // andere, WOHIN etwas hinausgeht. Bis 1648g war es EINE, gespeist aus dem
+  // behauptbaren Index — und ein Fremder, der die echte Geräte-Liste eines
+  // Mitglieds bloß weiterreichte, stand damit in jeder Sende-Menge des Kreises,
+  // ohne Mitglied zu sein (gemessen 1648e).
+  /** ANZEIGE/Zuordnung: wer gehört in dieser Gruppe zusammen (voller Index). */
+  const groupFoldedDevicesById = useMemo(() => {
     const map: Record<string, Set<string>> = {};
     for (const chat of allGroups) {
       const devices = new Set<string>();
-      for (const m of loadGroupMembers(chat.id)) for (const d of devicesOfPerson(m.deviceId)) devices.add(d);
+      for (const m of loadGroupMembers(chat.id)) for (const d of foldedDevicesOfPerson(m.deviceId)) devices.add(d);
       map[chat.id] = devices;
     }
     return map;
-  }, [allGroups, devicesOfPerson]);
+  }, [allGroups, foldedDevicesOfPerson]);
 
-  // Budget-Fanout (11.23): an alle Mitglieder-Geräte der Gruppe. Die Menge enthält
-  // auch MEINE weiteren Geräte (devicesOfPerson expandiert jedes Mitglied) — der
-  // Outbox-Handler überspringt nur das sendende Gerät selbst.
+  /** ZUSTELLUNG: an wen geht in dieser Gruppe etwas hinaus (Beweis-Index). */
+  const groupRecipientDevicesById = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    for (const chat of allGroups) {
+      const devices = new Set<string>();
+      for (const m of loadGroupMembers(chat.id)) for (const d of recipientDevicesOf(m.deviceId)) devices.add(d);
+      map[chat.id] = devices;
+    }
+    return map;
+  }, [allGroups, recipientDevicesOf]);
+
+  // Budget-Fanout (11.23): an die Zustell-Geräte der Gruppen-Mitglieder.
+  //
+  // Hier stand bis 1648l, die Menge enthalte „auch MEINE weiteren Geräte". Das
+  // ist gemessen falsch (Prüfer, 1648k): mit zwei eigenen Geräten im Konto-
+  // Roster standen drei Einträge in der Menge, nicht vier — mein Zweitgerät
+  // fehlte, während das Zweitgerät eines MITGLIEDS drin war (Positiv-Kontrolle
+  // im selben Lauf). Der Grund ist die Quelle: der Index liest KONTAKT-Listen,
+  // und meine Konto-Liste ist keine davon — in keinem der beiden Modi
+  // (nachgelesen in `person-identity.ts`: Quellen sind Kontakt-Listen,
+  // Server-Verbund und belegte Zugehörigkeit, nie `getAccountRoster`).
+  // Dass die eigenen Geräte fehlen, ist ein eigenes Thema und hat sein eigenes
+  // Deckblatt (1655) — hier wird es nur nicht mehr falsch behauptet.
   const announceBudgetForGroup = useCallback(
     (groupId: string, kind: "config" | "entry", item: BudgetConfig | BudgetEntry | null) =>
-      announceBudgetItem(kind, item, Array.from(groupMemberDevicesById[groupId] ?? new Set<string>())),
-    [groupMemberDevicesById],
+      announceBudgetItem(kind, item, Array.from(groupRecipientDevicesById[groupId] ?? new Set<string>())),
+    [groupRecipientDevicesById],
   );
 
   // Extras-Runde OHNE meine eigenen Geräte: buildRoundContent matcht Aufgaben/
@@ -659,14 +715,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Grund aus (guardianShared/childShared). Die Momente-Menge behält mich.
   const groupSharedDevicesById = useMemo(() => {
     const map: Record<string, Set<string>> = {};
-    const mine = new Set(identity ? devicesOfPerson(identity.deviceId) : []);
+    const mine = new Set(identity ? foldedDevicesOfPerson(identity.deviceId) : []);
     for (const chat of allGroups) {
-      const devices = new Set(groupMemberDevicesById[chat.id] ?? new Set<string>());
+      const devices = new Set(groupFoldedDevicesById[chat.id] ?? new Set<string>());
       for (const id of mine) devices.delete(id);
       map[chat.id] = devices;
     }
     return map;
-  }, [allGroups, groupMemberDevicesById, identity, devicesOfPerson]);
+  }, [allGroups, groupFoldedDevicesById, identity, foldedDevicesOfPerson]);
 
   const groupSharedById = useMemo(() => {
     const map: Record<string, RoundContent> = {};
@@ -703,7 +759,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const groupMomentsById = useMemo(() => {
     const map: Record<string, Moment[]> = {};
     for (const chat of allGroups) {
-      const devices = new Set([...(groupMemberDevicesById[chat.id] ?? []), ...ownDeviceIds]);
+      const devices = new Set([...(groupFoldedDevicesById[chat.id] ?? []), ...ownDeviceIds]);
       map[chat.id] = snapshot.moments.filter((m) => {
         if (m.family) {
           // Alt-Bestand: ein früherer Familien-Moment. Er bleibt sichtbar, aber
@@ -724,7 +780,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       });
     }
     return map;
-  }, [allGroups, groupMemberDevicesById, ownDeviceIds, snapshot]);
+  }, [allGroups, groupFoldedDevicesById, ownDeviceIds, snapshot]);
 
   // Bestands-Momente: Gruppen-Kennung nachtragen (1076). Läuft bei jeder Änderung
   // an Gruppen oder Momenten und ist ein No-Op, sobald nichts mehr offen ist —
@@ -734,12 +790,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     () =>
       allGroups.map((chat) => ({
         groupId: chat.id,
-        roundDeviceIds: [...(groupMemberDevicesById[chat.id] ?? []), ...ownDeviceIds],
+        roundDeviceIds: [...(groupFoldedDevicesById[chat.id] ?? []), ...ownDeviceIds],
         memberDeviceIds: loadGroupMembers(chat.id)
           .filter((m) => !ownDeviceIds.has(m.deviceId))
-          .map((m) => devicesOfPerson(m.deviceId)),
+          .map((m) => foldedDevicesOfPerson(m.deviceId)),
       })),
-    [allGroups, groupMemberDevicesById, ownDeviceIds, devicesOfPerson],
+    [allGroups, groupFoldedDevicesById, ownDeviceIds, foldedDevicesOfPerson],
   );
 
   // Was zuletzt vergeblich versucht wurde — der Schnappschuss wird bei jeder
@@ -805,7 +861,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         // Kontakt-Liste steht in der Kaskade ganz vorn (732) und schlägt jeden
         // gesendeten Namen.
         let ausKaskade: string | null = null;
-        for (const kandidat of [personId, m.deviceId, ...devicesOfPerson(m.deviceId)]) {
+        for (const kandidat of [personId, m.deviceId, ...foldedDevicesOfPerson(m.deviceId)]) {
           ausKaskade = resolveKnownMemberName(kandidat, identity.deviceId);
           if (ausKaskade) break;
         }
@@ -827,7 +883,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       map[chat.id] = persons;
     }
     return map;
-  }, [allGroups, identity, ownDeviceIds, personIndex, devicesOfPerson]);
+  }, [allGroups, identity, ownDeviceIds, personIndex, foldedDevicesOfPerson]);
 
   // Der Kreis wird beim Verlassen abgebaut — seine offenen Karten sind danach
   // weg. Kommt der Nutzer aus dem Alltag zurück, weil er dort einen Termin/eine
@@ -854,7 +910,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: "event" | "task" | "list" } | null>(null);
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
-    const devices = Array.from(new Set(memberIds.flatMap((id) => devicesOfPerson(id))));
+    const devices = Array.from(new Set(memberIds.flatMap((id) => recipientDevicesOf(id))));
     // Die Gruppen-Kennung reist mit: aus ihr baut sich der Kreis nach dem
     // Anlegen wieder so auf, wie der Nutzer ihn verlassen hat.
     const groupId = assignTarget.chat.id;
@@ -923,25 +979,38 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [moderateConfirm, setModerateConfirm] = useState<Moment | null>(null);
 
   /**
-   * Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern, ohne mich.
+   * Fanout-Ziele eines Moments: die Zustell-Geräte von Autor + Empfängern, ohne
+   * mich. Anker sind Autor und die genannten Empfänger — die stehen immer drin;
+   * aufgefächert wird nur auf BELEGTE Geschwister-Geräte (1648g).
    *
    * Meine EIGENEN Zweitgeräte stehen hier bewusst NICHT drin (1060): sie sind
    * keine Kontakte, es entsteht also nie eine 1:1-Leitung zu ihnen — jedes Paket
    * dorthin landete unzustellbar in der Momente-Outbox und weckte das eigene
    * Gerät für nichts. Zwischen meinen Geräten läuft der Abgleich über den
    * Daten-Verteiler (`moments.ts`, Topf `moment`).
+   *
+   * DIE ZEILE `ids.delete` GREIFT DABEI HEUTE INS LEERE, und sie bleibt trotzdem
+   * (Entscheidung des CEO, 1648l). Gemessen (Prüfer 1648k): meine übrigen Geräte
+   * sind gar nicht erst in der Menge, weil weder der volle noch der Beweis-Index
+   * die eigene KONTO-Liste als Quelle hat — nur mein AKTUELLES Gerät kann über
+   * Autor oder Empfänger hereinkommen, und genau das entfernt sie. Sie
+   * defensiv stehen zu lassen kostet nichts und trägt, sobald sich die
+   * Zusammensetzung ändert (1655 will die eigenen Geräte gerade erreichbar
+   * machen). Bewusst NICHT auf `deliveryFanOut(…, { exclude })` umgestellt: das
+   * schließt genau EIN Gerät aus, diese Zeile alle meine — ein Unterschied in
+   * der Zusage, kein Umschreiben.
    */
   const momentFanoutTargets = useCallback(
     (moment: Moment) => {
       const ids = new Set<string>();
-      for (const d of personIndex.devicesOf(moment.authorDeviceId)) ids.add(d.deviceId);
+      for (const d of recipientDevicesOf(moment.authorDeviceId)) ids.add(d);
       for (const r of moment.recipients ?? []) {
-        for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
+        for (const d of recipientDevicesOf(r.deviceId)) ids.add(d);
       }
       for (const id of ownDeviceIds) ids.delete(id);
       return Array.from(ids);
     },
-    [personIndex, ownDeviceIds],
+    [recipientDevicesOf, ownDeviceIds],
   );
 
   /** Eigenes Herz setzen/zurücknehmen + an Autor und Empfänger fächern. */
@@ -994,7 +1063,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       if (!identity) return false;
       const ids = new Set<string>();
       for (const r of moment.recipients ?? []) {
-        for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
+        for (const d of recipientDevicesOf(r.deviceId)) ids.add(d);
       }
       // Eigene Geräte raus (1060): zu ihnen führt keine 1:1-Leitung. Der Rückzug
       // erreicht sie über die Lösch-Notiz des Verteilers (`removeMomentLocal`).
@@ -1020,7 +1089,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       );
       return true;
     },
-    [identity, personIndex, ownDeviceIds, momentBlockedText],
+    [identity, recipientDevicesOf, ownDeviceIds, momentBlockedText],
   );
 
   /**
@@ -1156,7 +1225,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   costs: costCount(chat.id) > 0,
                   budget: budgetCount(chat.id) > 0,
                 };
-                const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
+                const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
                 const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
@@ -1586,7 +1655,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             // Ein Moment, den nur die anderen haben, stünde in keinem eigenen
             // Feed und ließe sich nie zurückziehen.
             if ("blocked" in result) return momentBlockedText(result.blocked);
-            const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);
+            const targets = new Set(groupRecipientDevicesById[composeGroup.id] ?? []);
             targets.delete(identity.deviceId);
             window.dispatchEvent(
               new CustomEvent("aregoland-send-moment", {
@@ -1625,7 +1694,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <GroupAreaManagerSheet
           group={areaManagerGroup}
           identity={identity}
-          memberDeviceIds={Array.from(groupMemberDevicesById[areaManagerGroup.id] ?? new Set<string>())}
+          memberDeviceIds={Array.from(groupRecipientDevicesById[areaManagerGroup.id] ?? new Set<string>())}
           onClose={() => setAreaManagerGroup(null)}
           onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
         />
@@ -1634,7 +1703,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <PinboardComposeSheet
           group={composePinboard}
           identity={identity}
-          memberDeviceIds={Array.from(groupMemberDevicesById[composePinboard.id] ?? new Set<string>())}
+          memberDeviceIds={Array.from(groupRecipientDevicesById[composePinboard.id] ?? new Set<string>())}
           onClose={() => setComposePinboard(null)}
         />
       )}
@@ -1642,7 +1711,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <BringComposeSheet
           group={composeBring}
           identity={identity}
-          memberDeviceIds={Array.from(groupMemberDevicesById[composeBring.id] ?? new Set<string>())}
+          memberDeviceIds={Array.from(groupRecipientDevicesById[composeBring.id] ?? new Set<string>())}
           onClose={() => setComposeBring(null)}
         />
       )}
@@ -1650,7 +1719,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         <PollComposeSheet
           group={composePoll}
           identity={identity}
-          memberDeviceIds={Array.from(groupMemberDevicesById[composePoll.id] ?? new Set<string>())}
+          memberDeviceIds={Array.from(groupRecipientDevicesById[composePoll.id] ?? new Set<string>())}
           onClose={() => setComposePoll(null)}
         />
       )}
@@ -1671,7 +1740,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           group={composeCost}
           identity={identity}
           members={groupMemberPersonsById[composeCost.id] ?? []}
-          memberDeviceIds={Array.from(groupMemberDevicesById[composeCost.id] ?? new Set<string>())}
+          memberDeviceIds={Array.from(groupRecipientDevicesById[composeCost.id] ?? new Set<string>())}
           onClose={() => setComposeCost(null)}
         />
       )}
