@@ -18,14 +18,16 @@ import {
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember,
-  removeGroupMember, isGroupOwner, subscribeGroupMembersChanged,
+  removeGroupMember, subscribeGroupMembersChanged,
   type GroupMember, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
+import { groupOwnership, type GroupOwnership } from "@/app/lib/group-ownership";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import Button from "@/app/components/Button";
+import NoticeBox from "@/app/components/NoticeBox";
 import SettingRow from "@/app/components/SettingRow";
 import TextField from "@/app/components/TextField";
 
@@ -104,7 +106,27 @@ export default function GroupProfileScreen({
   }, [groupId]);
 
   const owner = useMemo(() => members.find((m) => m.role === "owner"), [members]);
-  const iAmOwner = isGroupOwner(groupId, myDeviceId);
+
+  /**
+   * Die Eigentümer-Frage (11.41) — konto-weit, nicht geräte-genau: wer sein
+   * Handy ersetzt, behält seine Gruppen. Sie ist asynchron, weil der Anker in
+   * der Kennung gegen den eigenen Konto-Schlüssel gerechnet wird (**S17**);
+   * bis die Antwort da ist, gilt der ENGERE Zustand (kein Gründer). Ein
+   * verspätet erscheinender Knopf ist harmlos, ein zu früh erscheinender wäre
+   * eine Zusage, die noch niemand geprüft hat (**P16**).
+   */
+  const [ownership, setOwnership] = useState<GroupOwnership | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void groupOwnership(groupId, myDeviceId).then((v) => { if (alive) setOwnership(v); });
+    return () => { alive = false; };
+  }, [groupId, myDeviceId, members]);
+  const iAmOwner = ownership?.mine === true;
+  // **P14**: Bei einer alten Kennung (`group-`, `fg-`) kann dieses Gerät die
+  // Frage nicht beantworten, sobald das Gerät, unter dem ich hier eingetragen
+  // bin, nicht mehr zum Konto gehört. Dann fehlen die Knöpfe aus einem Grund,
+  // und der Grund steht dort, wo sie fehlen.
+  const ownerUnknown = ownership?.mine === false && ownership.reason === "device-gone";
   // 11.11: System-Gruppe (Safe-Space Kind + Verwalter) — Mitglieder folgen der
   // Verwalter-Beziehung; Umbenennen/Hinzufügen/Entfernen/Verlassen sind gesperrt.
   const isSystem = !!meta?.system;
@@ -321,6 +343,27 @@ export default function GroupProfileScreen({
               </Button>
             )}
           </header>
+          {/* **P14**: Der Grund steht dort, wo es nicht ging. Diese Gruppe trägt
+              eine Kennung der alten Sorte (ohne Gründer-Anker), und MEIN eigener
+              Mitglieds-Eintrag darin nennt ein Gerät, das nicht mehr zum Konto
+              gehört. Damit ist nicht bloß offen, ob die Gruppe mir gehört,
+              sondern wer ich hier überhaupt bin — darum fehlen Umbenennen,
+              Aufnehmen und Entfernen.
+
+              Der Text verspricht deshalb NICHT, dass die Knöpfe zurückkommen
+              (**P16**): dieselbe Lage entsteht auch in der Gruppe eines
+              Kontakts, und dort bin ich nach dem Wiederverbinden Mitglied, nicht
+              Gründerin. Zugesagt wird nur, was sicher stimmt — dass die Gruppe
+              mich wiedererkennt. */}
+          {ownerUnknown && !isSystem && (
+            <NoticeBox
+              tone="warning"
+              icon={<UsersIcon size={16} aria-hidden="true" />}
+              className="mb-2"
+            >
+              {t("groupProfile.ownerUnknown")}
+            </NoticeBox>
+          )}
           <ul className="divide-y divide-line bg-surface rounded-xl overflow-hidden">
             {members.map((m) => {
               const isMe = m.deviceId === myDeviceId;

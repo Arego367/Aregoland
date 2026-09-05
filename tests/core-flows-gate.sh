@@ -4186,6 +4186,32 @@ SMOKE_TESTS=(
   # beide stehen liess — er verlangt jetzt, dass dazwischen gar keine Bedingung
   # steht.
   tests/group-move.smoke.mjs
+  # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
+  # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
+  # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer
+  # Zeichen, und der Mitglieds-Eintrag nennt das Geraet, an dem die Gruppe
+  # entstand. Am Ersatzgeraet war die Antwort nein — kein Umbenennen, kein
+  # Aufnehmen, kein Entfernen. Vom Tester gemessen (1450), von Aras erlebt
+  # (1597: Gruppe am Handy angelegt, am PC nicht verwaltbar).
+  #
+  # Das Recht ist damit WEITER geworden, und genau darum steht der Lauf hier:
+  # die Halte, die es nach oben belegen, sind billig — die, die es nach unten
+  # begrenzen, sind die Arbeit. Drei davon:
+  #   • ein FREMDES Konto wird nicht Gruenderin einer gebundenen Gruppe (S17),
+  #   • die Mitglieder-Liste kommt ueber den Draht und darf gegen den Anker
+  #     NICHTS ausrichten — in beide Richtungen (die Erschleichung aus 11.35),
+  #   • `isGroupOwner` bleibt GERAETE-genau. Sie ist der Riegel gegen den
+  #     Doppel-Umzug (11.36): fragte der Umzug konto-weit, wuerfelte jedes
+  #     Geraet der Gruenderin eine EIGENE neue Kennung.
+  # Faellt der letzte Halt, ist nicht diese Funktion kaputt, sondern der Umzug.
+  #
+  # Der teuerste Mutant war der, der GRUEN bleiben musste: eine reine
+  # Umbenennung der Antwort-Felder. Sie machte den Lauf zuerst rot (8 Fehler),
+  # weil die Form-Pruefung `via`/`reason` hart las — ein Eintrag, der bei
+  # fremden Umbauten falsch rot wird, haelt den Deploy fuer alle an, ohne dass
+  # etwas kaputt ist. Er liest die Antwort jetzt namenlos. Zahlen im Kopf der
+  # Datei; gruen gesehen auf dem Bau-Server (Node v22.23.2, Stand 49d67af5).
+  tests/group-ownership.smoke.mjs
   # KREIS — GRUPPEN-HANDLUNGEN VOM ZWEITGERAET (1477, Card 11.38).
   # Das Loch UNTER 11.35/11.36: jede Rechte-Frage im Kreis endet bei derselben
   # Zeile `m.deviceId === sender || isSenderAccountBound(m.deviceId, sender)`.
@@ -6044,6 +6070,26 @@ PLAYWRIGHT_TESTS=(
   #       nur den Anker der Gegenproben, die daraufhin (richtig) werfen. Wer hier
   #       mutiert, muss das LESEN DER LISTE hinter einen Microtask schieben.
   tests/group-leave-fanout-ui.spec.ts
+  # WEM GEHOERT DIE GRUPPE — IM SCHIRM (1450, Card 11.41).
+  #       Die zweite Haelfte zu `group-ownership.smoke.mjs` in Phase 1: der
+  #       Smoke nagelt die ANTWORT fest, dieser hier, dass der Schirm sie liest.
+  #       Beides ist noetig, weil die zwei Fehler entgegengesetzt aussehen und
+  #       ein Lauf, der nur eine Richtung misst, sie nicht unterscheiden kann:
+  #       ein **P14**-Grund, den niemand ausloest, ist derselbe wortlos
+  #       fehlende Knopf wie vorher — und einer, der immer steht, ist Laerm bei
+  #       jeder Gruppe eines Kontakts (**P13**). Darum vier Lagen.
+  #
+  #       Drei Mutanten, jeder vor dem Ablesen im Baum belegt: Hinweis nie
+  #       gerendert, Hinweis IMMER gerendert, `iAmOwner` zurueck auf
+  #       geraete-genau (der Stand von vor 1450) — alle drei rot, heiler Baum
+  #       gruen. Zahlen im Kopf der Datei.
+  #
+  #       Kein `waitForTimeout` und kein Umzug im Aufbau: keine der vier Lagen
+  #       ist geraete-exakt gegruendet, also laeuft der Umzug (11.36) nicht.
+  #       Der Aufbau PRUEFT das sogar und bricht laut ab, statt zu warten —
+  #       zoege er doch, zeigte der Schirm auf eine Gruppe, die es nicht mehr
+  #       gibt (die 1472-Falle), und der Lauf waere aus dem falschen Grund rot.
+  tests/group-ownership-notice.spec.ts
   # DER AUSTRITT AUF DER ECHTEN LEITUNG (11.26, Deckblatt 1484) — die dritte und
   #       letzte Ebene: zwei echte Browser-Kontexte (= zwei Geraete) ueber einen
   #       ECHTEN Signaling-Server und echtes WebRTC. Die beiden Laeufe darueber

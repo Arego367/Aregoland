@@ -5956,6 +5956,7 @@
     "members": "Mitglieder",
     "noMembers": "Keine Mitglieder",
     "addMember": "Mitglied hinzufügen",
+    "ownerUnknown": "In dieser Gruppe stehst du noch mit einem Gerät, das nicht mehr mit deinem Konto verbunden ist. Dieses Gerät kann darum nicht erkennen, wer du hier bist — deshalb kannst du an der Gruppe nichts ändern. Verbinde das alte Gerät wieder mit deinem Konto, dann erkennt die Gruppe dich wieder.",
     "removeMember": "Entfernen",
     "removeMemberTitle": "Mitglied entfernen?",
     "removeMemberDesc": "{{name}} aus der Gruppe entfernen?",

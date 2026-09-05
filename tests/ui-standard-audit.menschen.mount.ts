@@ -336,6 +336,50 @@ export const CASES: AuditCases = {
         onOpenHelp: NOOP,
       } as never),
   },
+  /**
+   * Der P14-Hinweis aus [[11.41]] — die Lage, in der dieses Geraet nicht sagen
+   * kann, wer ich in dieser Gruppe bin: alte Kennung, und mein eigener
+   * Mitglieds-Eintrag nennt ein Geraet, das nicht mehr zum Konto gehoert.
+   *
+   * Er steht hier, weil ihn sonst NICHTS auf Kontrast und Ueberlauf misst: der
+   * Fall 'menschen/gruppen-profil' daneben zeigt die Gruender-Ansicht, in der
+   * die Box gar nicht existiert. Ein Hinweis, den nur der helle Modus lesbar
+   * macht, waere ein R5-Fehler, den man erst beim Nutzer merkt.
+   *
+   * Der Umzug (11.36) laesst diese Gruppe in Ruhe — ihr Gruender-Eintrag ist ein
+   * fremdes Geraet, und `isGroupOwner` ist geraete-genau.
+   */
+  'menschen/gruppen-profil-geraet-weg': {
+    deck: '1450',
+    modus: 'ansicht',
+    seed: () => {
+      const id = 'group-' + 'a'.repeat(24);
+      localStorage.setItem('aregoland_group_meta', JSON.stringify({
+        [id]: { id, name: 'Kegelclub', createdAt: '2026-01-02T03:04:05.000Z' },
+      }));
+      localStorage.setItem('aregoland_group_members', JSON.stringify({
+        [id]: [
+          { deviceId: 'AL-TEST-ALTES-GERAET-0001', displayName: 'Ich', role: 'owner' },
+          { deviceId: CONTACT.id, displayName: CONTACT.name, role: 'member' },
+        ],
+      }));
+      localStorage.setItem('aregoland_device_sync_known_devices', '[]');
+    },
+    render: () =>
+      React.createElement(GroupProfileScreen, {
+        groupId: 'group-' + 'a'.repeat(24),
+        myDeviceId: IDENTITY.deviceId,
+        onBack: NOOP,
+        onStartChat: NOOP,
+        onStartCall: NOOP,
+        onOpenMember: NOOP,
+        onGroupLeft: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+      } as never),
+  },
   'menschen/sperrliste': {
     deck: '913',
     open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Aktive Sperren")'],
