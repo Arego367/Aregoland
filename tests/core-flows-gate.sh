@@ -6038,7 +6038,8 @@ PLAYWRIGHT_TESTS=(
   #       BUDGET statt an einer Zusicherung: gemessen 30,9 / 30,0 / 30,1 s, also
   #       exakt an der Wand. Seit 1484 setzt jeder Test hier sein Budget selbst
   #       (`test.setTimeout`, Hausmuster — u. a. im Geschwister-Lauf
-  #       `device-sync-mesh-2ctx.spec.ts:103`). ALLE Tests dieser Datei bekommen
+  #       `device-sync-mesh-2ctx.spec.ts`, dort als erste Zeile im Testblock).
+  #       ALLE Tests dieser Datei bekommen
   #       DASSELBE Budget (90 s), obwohl der erste rund doppelt so lange braucht
   #       wie die uebrigen: die Mehrzeit ist nicht sein Gewicht, sondern seine
   #       POSITION — wer zuerst laeuft, zahlt den App- und Vite-Warmlauf.
@@ -6121,7 +6122,23 @@ PLAYWRIGHT_TESTS=(
   #       muss ueber der angemeldeten Geduld liegen, sonst kann die laengste
   #       Wartung nie ablaufen. Daraus: 120 s fuer Leitung (95 s angemeldet) und
   #       Reconnect (90 s), 90 s fuer die Gegenprobe (60 s) — Hausmuster wie im
-  #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts:103`.
+  #       Geschwister-Lauf `device-sync-mesh-2ctx.spec.ts`, dort als erste Zeile
+  #       im Testblock.
+  #
+  #       DER VERWEIS NENNT KEINE ZEILENNUMMER, und das ist Absicht: hier stand
+  #       zweimal `:103`, und 1378 hat die Spec umgebaut — `test.setTimeout`
+  #       wanderte auf 149, auf 103 steht seitdem `};`. Der Symbolname trug die
+  #       Angabe ohnehin schon; die Zahl daneben war die einzige Haelfte, die
+  #       falsch werden konnte (Meldung des Deckblatts 1378, `AL Inhalt.md` →
+  #       Raus-Liste). Wer hier wieder eine Nummer eintraegt, baut die Falle neu
+  #       ein.
+  #
+  #       NICHT GEMEINT sind die Datei:Zeile-Angaben weiter unten in den
+  #       Vorfall-Protokollen (`call-edge-cases.spec.ts:162`,
+  #       `KreisScreen.tsx:2392` und die anderen): die ZEIGEN nicht irgendwohin,
+  #       sie geben wieder, was ein bestimmter Lauf ausgegeben hat. Sie
+  #       nachzuziehen hiesse eine Messung faelschen — dieselbe Trennung wie in
+  #       der Doku zwischen „wann" (raus) und „woher" (bleibt).
   #       WER DIE SUMME NACHRECHNET, hat zwei Fallen vor sich, beide gemessen:
   #       (a) Ein Teil der Geduld steht NICHT im Testblock, sondern in geteilten
   #           Helfern — `oeffneBlatt` traegt seine 20 s, `warteSignal` seine 30 s.
