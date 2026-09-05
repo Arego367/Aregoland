@@ -7033,6 +7033,117 @@ function nodeSocketMayReceiveWsRoom(ws, roomId) {
   return nodeMayReceiveWsRoom(session, parsed, channelReaderSetForWsRoom(roomId));
 }
 
+// ── 1535: Meta- und MLS-Leitung hängen an der ZUGEHÖRIGKEIT, nicht am Wissen ──
+//
+// DER BEFUND (gemessen, Tester 1535c). 1273 und 1521 haben diese beiden Räume
+// auf eine NACHGEWIESENE Sitzung gestellt — nicht auf Mitgliedschaft. Wer ein
+// beliebiges angemeldetes Konto hatte und die Haus-Kennung kannte, saß darin:
+//
+//   * Er bekam die Versions-Probe im Klartext, samt `lastChangedBy` — der
+//     Geräte-Kennung dessen, der zuletzt etwas am Haus geändert hat.
+//   * Er bekam beim Beitritt die Zahl der Anwesenden und danach jeden Zu- und
+//     Abgang: eine laufende Anwesenheitsliste des Hauses.
+//   * Er musste nicht einmal warten. Seine eigene Probe mit `version: 0` kam
+//     bei den Mitgliedern an, deren Clients mit ihrer eigenen antworten.
+//   * An `space-mls:` dasselbe, dort steht `senderDeviceId` im Klartext im
+//     Rahmen — nicht „jemand hat die Gruppe geändert", sondern WER.
+//
+// Und die Haus-Kennung ist kein Geheimnis: sie entsteht als
+// `space-<Millisekunden in Basis 36>` und ist damit durchzählbar (gemessen:
+// 2435 geratene Kennungen pro Sekunde auf EINER Leitung, 0 abgewiesen; `peers`
+// war dabei ein sauberer Existenz-Melder ohne Fehltreffer). Ein Riegel, der
+// sich darauf stützt, dass jemand eine Kennung nicht kennt, ist keiner (S12).
+//
+// WOVON DER ZUTRITT JETZT ABHÄNGT. Von derselben einen Frage wie an den
+// HTTP-Wegen seit 1273 Schritt D: `idIsSpaceInsider` — Gründer (über sein Konto
+// aufgelöst, damit Zweitgeräte durchkommen) oder in der vom Gründer
+// publizierten Anwesenheits-Liste `__call__`. Es gibt bewusst nur EINE Fassung
+// dieser Regel; zwei wären die nächsten, die auseinanderlaufen.
+//
+// UND SIE IST WIDERRUFBAR. Das war der eigentliche Kern des Befunds: Entfernen
+// aus dem Haus widerrief gar nichts (die nächste Probe kam beim Entfernten
+// weiter an, und nach Neuverbinden saß er wieder drin), und selbst der Bann
+// sperrte nur den NEUEN Beitritt — wer saß, blieb sitzen. Ein Beitritt ist eine
+// Momentaufnahme, die Mitgliedschaft ändert sich laufend. Darum fällt die
+// Entscheidung an DREI Stellen, und alle drei fragen dieselbe Funktion hier:
+//
+//   1. beim Beitritt,
+//   2. beim Zustellen (Fan-Out an jeden Empfänger — nicht nur am Sender, das
+//      war die Stelle, über die „wer sitzt, bleibt sitzen" lief),
+//   3. bei der Anwesenheit (`joined`/`peer_joined`/`peer_left`) — sonst führte
+//      ein sitzengebliebener Fremder weiter seine Anwesenheitsliste, ganz ohne
+//      dass ihm je ein Paket zugestellt wird.
+//
+// Ein Riegel, der nur auf einem von mehreren Wegen steht, ist keiner (S12).
+//
+// UNUNTERSCHEIDBAR. Ein Haus, das es nicht gibt, und ein Haus, in dem man nicht
+// Mitglied ist, müssen gleich aussehen — sonst ist die Abweisung selbst der
+// Existenz-Melder, den dieser Riegel schließt. Am Beitritt heißt das: derselbe
+// `4001`-Rahmen, den auch die nie angemeldete Leitung bekommt (Begründung dort).
+// Beim ZUSTELLEN heißt es Schweigen wie beim Dauer-Bann (1197) — kein Rahmen,
+// kein Close. NIE das `channel_access_denied` des `space-chat:`-Gates: das nennt
+// die Haus-Kennung zurück und trennt „gibt es nicht" von „darfst du nicht".
+// Das ist die eine Stelle, an der P14 („ein geht-nicht braucht seinen Grund")
+// bewusst zurücktritt — der Grund wäre hier die Auskunft selbst.
+//
+// KNOTEN sind ausgenommen und gehen weiter über ihre eigene Regel
+// (`nodeSocketMayReceiveWsRoom`): sie haben gar keine Geräte-Kennung, an der
+// eine Mitgliedschaft ansetzen könnte. Sie sind nachgewiesen, nur als
+// Infrastruktur statt als Mensch — und ihre Regel (eigenes Haus, Zuschnitt,
+// Erlaubnisliste) steht seit 1273 Schritt R an Beitritt UND Fan-Out.
+//
+// WAS HIER ABSICHTLICH NICHT STEHT: `space-chat:`. Der Raum trägt seine eigene
+// Kanal-Erlaubnisliste (182k) und ist ausdrücklich fail-OPEN für offene Kanäle
+// — dort ist „keine Liste" die Aussage „dieser Kanal ist nicht beschränkt".
+// Ihn mit demselben Riegel zu belegen ist eine andere Entscheidung mit einer
+// anderen Folge und gehört gemessen, nicht nebenbei mitgenommen (gemeldet).
+const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:'];
+
+// Haus-Kennung eines mitglieds-gegateten Raums — oder null, wenn dieser Raum
+// gar nicht darunter fällt. Bewusst eigen statt `parseSpaceIdFromWsRoom`: jene
+// kennt `space-call:` mit (eigener Beitritts-Pfad, eigene Prüfung) und `space-
+// mls:` nicht; wer sie hier nähme, gatete den Anruf mit und den MLS-Raum nicht.
+function mitgliedsGegateteHausKennung(roomId) {
+  if (typeof roomId !== 'string') return null;
+  for (const praefix of MITGLIEDS_GEGATETE_RAUM_PRAEFIXE) {
+    if (roomId.startsWith(praefix)) return roomId.slice(praefix.length).split(':')[0] || null;
+  }
+  return null;
+}
+
+// Darf dieser Socket in diesem Haus-Raum sitzen — JETZT, in diesem Moment?
+//
+// Bewusst ohne Zwischenspeicher: die Frage wird bei jedem Zustellen neu
+// gestellt, weil genau das der Unterschied zwischen „widerrufbar" und „einmal
+// hineingelassen" ist. Ein Zwischenspeicher mit Frist wäre ein Widerruf mit
+// Verzögerung, und einer mit Ereignis-Auslösern wäre nur so gut wie die Liste
+// der Ereignisse, an die jemand gedacht hat. Der Preis ist bezahlbar: an diesen
+// zwei Räumen läuft der seltene Verkehr (Versions-Probe, MLS-Commit), nicht der
+// Chat — derselbe Schluss, den 1273 Schritt R für den Knoten-Fan-Out gezogen
+// hat, der hier direkt daneben pro Empfänger dieselbe Sorte Abfrage macht.
+function socketDarfInHausRaum(peer, roomId) {
+  const spaceId = mitgliedsGegateteHausKennung(roomId);
+  if (!spaceId) return true;   // kein mitglieds-gegateter Raum
+  if (wsNodeSessions.get(peer)) return nodeSocketMayReceiveWsRoom(peer, roomId);
+  const session = wsSessions.get(peer);
+  // S17: was ein Aufrufer über sich behauptet, gilt nicht. Ohne nachgewiesene
+  // Sitzung ist die Geräte-Kennung frei gewählt — dann trüge die Zugehörigkeits-
+  // Frage darunter gar nichts.
+  if (!session || !session.auth_owner || !session.device_id) return false;
+  if (findActiveSpaceBan(spaceId, session.device_id)) return false;
+  try { return idIsSpaceInsider(session.device_id, spaceId); } catch { return false; }
+}
+
+// Die Anwesenden eines Raums, die einander sehen dürfen. `null` für jeden Raum,
+// der nicht mitglieds-gegatet ist — dort bleibt die Zählung unverändert
+// `room.size`, ohne eine einzige zusätzliche Abfrage.
+function sichtbareRaumAnwesende(room, roomId) {
+  if (!room || !mitgliedsGegateteHausKennung(roomId)) return null;
+  const sichtbar = [];
+  for (const peer of room) if (socketDarfInHausRaum(peer, roomId)) sichtbar.push(peer);
+  return sichtbar;
+}
+
 // Aufgabe 25: Knoten-Fan-Out für space_call_*-Frames. Die Signaling-Pfade
 // (SDP/ICE/Join/Leave/Mute/Kick) liefern unverändert direkt an den
 // Ziel-Teilnehmer aus — Knoten bekommen dieselbe Nachricht als Kopie und
@@ -27364,8 +27475,12 @@ wss.on('connection', (ws, req) => {
         if (room) {
           const wasMember = room.delete(ws);
           if (wasMember && !ws._evictedRooms.has(leaveRoom)) {
-            for (const peer of room) {
-              if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size, room: leaveRoom }));
+            // 1535: An der Meta-/MLS-Leitung ist der Abgang selbst eine
+            // Auskunft — er geht nur an die, die zum Haus gehören.
+            const abgangAn = sichtbareRaumAnwesende(room, leaveRoom) ?? room;
+            const abgangZahl = abgangAn === room ? room.size : abgangAn.length;
+            for (const peer of abgangAn) {
+              if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: abgangZahl, room: leaveRoom }));
             }
           }
           if (room.size === 0) rooms.delete(leaveRoom);
@@ -27454,6 +27569,58 @@ wss.on('connection', (ws, req) => {
               channel_id: isSpaceChat ? (denyParts[1] ?? '') : '',
             }));
           } catch {}
+          return;
+        }
+        // ── 1535: nachgewiesen ist nicht zugehörig ──────────────────────────
+        //
+        // Der Riegel darüber fragt „bist du wer?", dieser fragt „gehörst du
+        // hierher?". Bis hierher genügte das erste: ein beliebiges angemeldetes
+        // Konto, das die Haus-Kennung kannte, saß in der Meta- und in der
+        // MLS-Leitung und las Versions-Probe, `lastChangedBy` und die laufende
+        // Anwesenheit mit (gemessen, 1535c). Begründung und Abgrenzung stehen
+        // bei `socketDarfInHausRaum`.
+        //
+        // ── WARUM DIESELBE ANTWORT WIE OBEN, UND NICHT SCHWEIGEN ────────────
+        //
+        // Verlangt ist, dass ein Haus, das es NICHT GIBT, und ein Haus, in dem
+        // man NICHT MITGLIED ist, gleich aussehen — sonst ist die Abweisung
+        // selbst der Existenz-Melder, den dieser Riegel schließt (gemessen:
+        // 2435 geratene Haus-Kennungen pro Sekunde, `peers` fand darunter das
+        // eine echte Haus ohne einen Fehltreffer).
+        //
+        // Beides erfüllt derselbe Rahmen, den die nie angemeldete Leitung
+        // bekommt: `4001`, wortgleich. `getSpaceFounderId` findet für ein
+        // erfundenes Haus keinen Gründer und `loadChannelReaderSet` keine
+        // Liste — die Antwort ist für beide Lagen dieselbe, weil die
+        // ZUGEHÖRIGKEIT in beiden dieselbe ist: keine. Wer probiert, erfährt
+        // genau ein Bit — „ich gehöre da nicht hin" —, und das wusste er schon.
+        //
+        // Und NICHT das `channel_access_denied` des `space-chat:`-Gates zwei
+        // Blöcke weiter unten: das nennt die Haus-Kennung zurück und trennt
+        // damit „gibt es nicht" von „darfst du nicht".
+        //
+        // Geschwiegen wird trotzdem — nur an der anderen Stelle: beim
+        // ZUSTELLEN (Fan-Out und Anwesenheit) fällt kein Rahmen und kein Close,
+        // dort wird verworfen wie beim Dauer-Bann (1197).
+        //
+        // ── UND WARUM ÜBERHAUPT EIN CLOSE ──────────────────────────────────
+        //
+        // Weil ein stiller `return` den Fall bricht, den derselbe Auftrag
+        // ausdrücklich schützt: „kein echtes Mitglied verliert die Leitung".
+        // Der MLS-Empfänger hängt seinen Wiederaufbau an das `close`-Ereignis
+        // (`use-mls-commit-receiver.ts`, 3 s) — bei stiller Abweisung bliebe
+        // die Leitung OFFEN und TOT, und er versuchte es nie wieder. Der Fall
+        // ist echt und eng: zwischen dem Aufnehmen eines Mitglieds und dem
+        // Publizieren der neuen Anwesenheits-Liste liegen zwei getrennte
+        // Aufrufe desselben Gründer-Geräts. Wer in dieses Fenster fällt, kommt
+        // mit dem Close nach 3 s von selbst wieder herein; mit Schweigen erst
+        // beim nächsten App-Start.
+        //
+        // Steht wie der Riegel darüber VOR `rooms.set` — ein abgewiesener
+        // Aufrufer soll nicht einmal eine leere Raum-Menge hinterlassen, aus
+        // deren bloßer Existenz sich etwas ablesen ließe.
+        if (!joinNodeSession && !socketDarfInHausRaum(ws, roomId)) {
+          ws.close(4001, 'Not authenticated');
           return;
         }
       }
@@ -27859,10 +28026,21 @@ wss.on('connection', (ws, req) => {
       // `room`-Kennung, damit ein Mux-Client (mehrere Rooms auf einer Leitung)
       // das Event dem richtigen Room zuordnen kann. Legacy-Clients ignorieren
       // das Zusatzfeld (sie haben nur einen Room pro Socket).
-      ws.send(JSON.stringify({ type: 'joined', peers: room.size, room: roomId }));
-      for (const peer of room) {
+      //
+      // 1535: An der Meta- und der MLS-Leitung ist die ANWESENHEIT selbst die
+      // Auskunft — `peers` war ein sauberer Existenz-Melder für geratene
+      // Haus-Kennungen, und `peer_joined`/`peer_left` ergeben eine laufende
+      // Anwesenheitsliste des Hauses. Beides geht darum nur noch an die, die
+      // hierher gehören, und zählt auch nur sie. Der zweite Teil ist der, den
+      // man übersieht: ein Fremder, der aus einer alten Verbindung noch in der
+      // Raum-Menge steckt, bekäme sonst weiter jeden Zu- und Abgang gemeldet,
+      // ohne dass ihm je ein Paket zugestellt wird.
+      const anwesende = sichtbareRaumAnwesende(room, roomId) ?? room;
+      const anwesendeZahl = anwesende === room ? room.size : anwesende.length;
+      ws.send(JSON.stringify({ type: 'joined', peers: anwesendeZahl, room: roomId }));
+      for (const peer of anwesende) {
         if (peer !== ws && peer.readyState === 1)
-          peer.send(JSON.stringify({ type: 'peer_joined', peers: room.size, room: roomId }));
+          peer.send(JSON.stringify({ type: 'peer_joined', peers: anwesendeZahl, room: roomId }));
       }
 
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
@@ -29197,6 +29375,19 @@ wss.on('connection', (ws, req) => {
       }
     }
 
+    // ── 1535: Der Sender muss (noch) zum Haus gehören ─────────────────────
+    //
+    // Der Beitritt ist eine Momentaufnahme; hier fällt die Entscheidung ein
+    // zweites Mal. Gemessen (1535c): der Fremde musste nicht auf Zufall warten
+    // — seine eigene Versions-Probe mit `version: 0` kam bei den Mitgliedern
+    // an, deren Clients auf eine kleinere Version mit ihrer eigenen antworten.
+    // Er konnte also ZIEHEN statt zu warten. Ein Riegel, der nur den Empfang
+    // zumacht, hätte genau diesen Weg offen gelassen.
+    //
+    // Still verwerfen, wie beim Bann (1197) und aus demselben Grund wie am
+    // Beitritt: eine Antwort wäre die Auskunft, die dieser Riegel schließt.
+    if (mitgliedsGegateteHausKennung(relayRoom) && !socketDarfInHausRaum(ws, relayRoom)) return;
+
     // Aufgabe 1176/1208: Block-Wand für space-chat:/space-meta:/space-call:-
     // Räume. Permanent-Bann hat Vorrang vor Soft-Block; bei Treffer wird der
     // Relay-Pfad nicht ausgeführt, der Sender bekommt einen strukturierten
@@ -29330,9 +29521,19 @@ wss.on('connection', (ws, req) => {
     // der Verkehr wirklich rausgeht. Der Map-Lookup läuft nur an, wenn es
     // überhaupt online Knoten gibt — sonst kostet die Zeile nichts.
     const pruefeKnoten = wsNodeSessions.size > 0;
+    // 1535: … und dieselbe Frage für den MENSCHEN am anderen Ende. Der
+    // Relay-Pfad gatete bis hierher nur den SENDER (Bann gegen
+    // `senderSession.device_id`); der Fan-Out an die Empfänger lief ungefiltert.
+    // Das ist genau das gemessene „wer sitzt, bleibt sitzen": ein aus dem Haus
+    // entfernter Mensch bekam die nächste Versions-Probe weiter zugestellt, und
+    // selbst der Bann sperrte nur den neuen Beitritt. Läuft nur an den zwei
+    // mitglieds-gegateten Präfixen an — für jeden anderen Raum ist der Aufruf
+    // ein Präfix-Vergleich und sonst nichts.
+    const pruefeZugehoerigkeit = mitgliedsGegateteHausKennung(relayRoom) !== null;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
+        if (pruefeZugehoerigkeit && !socketDarfInHausRaum(peer, relayRoom)) continue;
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           peer.send(taggedText);
@@ -29396,8 +29597,12 @@ wss.on('connection', (ws, req) => {
       if (!room) continue;
       const wasMember = room.delete(ws);
       if (wasMember && !ws._evictedRooms.has(r)) {
-        for (const peer of room) {
-          if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: room.size, room: r }));
+        // 1535: wie im `leave`-Zweig — an der Meta-/MLS-Leitung erfährt nur der
+        // vom Abgang, der zum Haus gehört.
+        const abgangAn = sichtbareRaumAnwesende(room, r) ?? room;
+        const abgangZahl = abgangAn === room ? room.size : abgangAn.length;
+        for (const peer of abgangAn) {
+          if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: abgangZahl, room: r }));
         }
       }
       if (room.size === 0) rooms.delete(r);

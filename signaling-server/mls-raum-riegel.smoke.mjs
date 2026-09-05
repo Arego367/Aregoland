@@ -30,17 +30,30 @@
 // ── DIE GEGENRICHTUNG, die hier wichtiger ist als der Befund ────────────────
 //
 // An diesem Raum hängt die Schlüssel-Verteilung eines MLS-Hauses. Bricht der
-// Beitritt, bricht sie. Der Fall, um den es dabei geht, ist der FRISCH
-// AUFGENOMMENE: er steht in keiner publizierten Liste. Er muss hineinkommen —
-// und er tut es, weil der Riegel nach einer nachgewiesenen SITZUNG fragt, nicht
-// nach Zugehörigkeit. Ohne diesen Fall wäre der Lauf auch dann grün, wenn der
-// Riegel zu eng gebaut wäre und die Gruppe stillgelegt hätte.
+// Beitritt, bricht sie. Gemessen wird sie darum als eigener Fall: ein MITGLIED
+// muss hineinkommen, an beiden Räumen. Ohne ihn wäre der Lauf auch dann grün,
+// wenn der Riegel zu eng gebaut wäre und die Gruppe stillgelegt hätte.
 //
-// AUSDRÜCKLICH NICHT GEPRÜFT: dass ein angemeldeter FREMDER draußen bleibt. Er
-// bleibt es nicht — an `space-meta:` genauso wenig. Der nachgewiesene Zutritt
-// ist nicht die Zugehörigkeit; diese zweite Frage steht auf Deckblatt 1535 und
-// gehört nicht hierher (zwei Deckblätter, die dieselbe Frage getrennt
-// beantworten, geben zwei verschiedene Antworten).
+// ── WAS HIER BIS 1535 STAND, UND WARUM ES NICHT MEHR STIMMT ────────────────
+//
+// Diese Stelle sicherte zu, der FRISCH AUFGENOMMENE — ein Mitglied, das in
+// keiner publizierten Liste steht — komme hinein, „die Schlüssel-Verteilung
+// bricht NICHT". Das war richtig, solange der Riegel nach einer nachgewiesenen
+// SITZUNG fragte. Seit 1535 fragt er nach der ZUGEHÖRIGKEIT, und dann kommt er
+// eben nicht hinein; die Zusicherung ist damit nicht verletzt, sondern
+// gegenstandslos. Der Absatz darunter sagte selbst schon, dass die zweite Frage
+// auf 1535 steht — sie ist jetzt beantwortet.
+//
+// Der Preis dieser Antwort ist echt und wird dort GEMESSEN, nicht hier
+// behauptet: `haus-leitung-mitgliedschaft.smoke.mjs` misst das Fenster zwischen
+// dem Aufnehmen eines Mitglieds und dem Publizieren der neuen Liste — dass es
+// besteht, und dass es sich schließt.
+//
+// NICHT GEPRÜFT WIRD HIER weiterhin, dass ein angemeldeter Fremder draußen
+// bleibt. Nicht weil er hereinkäme (er tut es seit 1535 nicht mehr), sondern
+// weil das der Gegenstand von 1535 ist und dort mit eigenen Mutanten festgenagelt
+// steht. Zwei Läufe, die dieselbe Frage getrennt beantworten, geben zwei
+// verschiedene Antworten, sobald sich einer von beiden ändert.
 //
 // ── DIE STELLE, DIE MAN BEIM BAUEN ÜBERSIEHT ───────────────────────────────
 //
@@ -87,7 +100,7 @@ function expect(cond, label) {
 const gruenderA = await makeIdentity();
 const gruenderB = await makeIdentity();
 const mitglied  = await makeIdentity();   // steht in der Anwesenheits-Liste von HAUS_A
-const frisch    = await makeIdentity();   // frisch aufgenommen — in KEINER Liste
+const fremd     = await makeIdentity();   // angemeldet, gehört zu HAUS_A nicht dazu
 const gebannt   = await makeIdentity();   // dauerhaft aus HAUS_A ausgesperrt
 
 process.env.DB_PATH = TEST_DB;
@@ -96,7 +109,7 @@ process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
 process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify({
   [gruenderA.id]: 18, [gruenderB.id]: 18,
-  [mitglied.id]: 18, [frisch.id]: 18, [gebannt.id]: 18,
+  [mitglied.id]: 18, [fremd.id]: 18, [gebannt.id]: 18,
 });
 
 await import('./server.js');
@@ -236,7 +249,7 @@ async function nodeAuthFrame(k) {
 }
 
 // ── Aufbau ────────────────────────────────────────────────────────────────
-for (const who of [gruenderA, gruenderB, mitglied, frisch, gebannt]) {
+for (const who of [gruenderA, gruenderB, mitglied, fremd, gebannt]) {
   offen.push(await online(TEST_PORT, who));   // Schlüssel live beweisen (374)
 }
 await hausAnlegen(HAUS_A, gruenderA, [gruenderA, mitglied]);
@@ -260,7 +273,7 @@ const META = `space-meta:${HAUS_A}`;
 const akteure = [
   { name: 'nie angemeldete Leitung', frame: null,                                  node: null },
   { name: 'Mitglied (in der Liste)', frame: await userAuthFrame(mitglied),         node: null },
-  { name: 'frisch Aufgenommener (in KEINER Liste)', frame: await userAuthFrame(frisch), node: null },
+  { name: 'angemeldeter Fremder (gehört nicht dazu)', frame: await userAuthFrame(fremd), node: null },
   { name: 'dauerhaft Gebannter',     frame: await userAuthFrame(gebannt),          node: null },
   { name: 'Knoten des eigenen Hauses', frame: null,                                node: await nodeAuthFrame(knotenA) },
   { name: 'Knoten mit Zuschnitt',      frame: null,                                node: await nodeAuthFrame(knotenAScope) },
@@ -273,7 +286,7 @@ for (const a of akteure) {
   // Frischer Nachweis für den zweiten Versuch — ein Zeitstempel darf nicht
   // zweimal dieselbe Leitung tragen.
   const frame2 = a.node ? null : (a.frame ? await userAuthFrame(
-    a.name.startsWith('Mitglied') ? mitglied : a.name.startsWith('frisch') ? frisch : gebannt) : null);
+    a.name.startsWith('Mitglied') ? mitglied : a.name.startsWith('angemeldeter') ? fremd : gebannt) : null);
   const node2  = a.node ? await nodeAuthFrame(
     a.name.includes('eigenen') ? knotenA : a.name.includes('Zuschnitt') ? knotenAScope : knotenB) : null;
   const meta = await versuch(META, frame2, { nodeAuth: node2 });
@@ -300,11 +313,12 @@ expect(zeile('dauerhaft Gebannter').mls.joined === false,
 expect(zeile('Knoten eines FREMDEN Hauses').mls.joined === false,
   'Knoten eines FREMDEN Hauses: kommt NICHT hinein (die Stelle, die man beim Bauen übersieht)');
 
+expect(zeile('angemeldeter Fremder (gehört nicht dazu)').mls.joined === false,
+  'angemeldeter Fremder: kommt NICHT hinein — nachgewiesen ist nicht zugehörig (1535)');
+
 // Die Gegenrichtung — ohne sie wäre ein zu enger Riegel unsichtbar.
 expect(zeile('Mitglied (in der Liste)').mls.joined === true,
-  'Mitglied: kommt hinein');
-expect(zeile('frisch Aufgenommener (in KEINER Liste)').mls.joined === true,
-  'frisch Aufgenommener: kommt hinein — die Schlüssel-Verteilung bricht NICHT');
+  'Mitglied: kommt hinein — die Schlüssel-Verteilung bricht NICHT');
 expect(zeile('Knoten des eigenen Hauses').mls.joined === true,
   'Knoten des eigenen Hauses: kommt hinein');
 
@@ -316,20 +330,39 @@ console.log(`\n${ok} ok, ${fail} fehlgeschlagen`);
 
 // ── VERLÄSSLICHKEIT — gemessen, nicht geschätzt ──────────────────────────
 //
-//   * Gegen den HEILEN Stand: 5 von 5 Läufen grün, 0 falsch rot.
+// Neu erhoben nach 1535 (05.09.2026, gegen 58ca7d42 + dem Riegel dieses
+// Deckblatts). Der Aufbau hat sich geändert — der „frisch Aufgenommene" ist
+// durch einen angemeldeten FREMDEN ersetzt —, also gelten die alten Zahlen
+// nicht mehr; sie standen hier bis dahin und beschrieben einen anderen Lauf.
+//
+//   * Gegen den HEILEN Stand: 5 von 5 Läufen grün (13 Prüfungen), 0 falsch rot.
 //   * Gegen den KAPUTTEN Stand: 4 Mutanten, jeder vor dem Lauf im Baum
 //     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl (von 13 Prüfungen):
-//       - `space-mls:` ganz raus aus dem Beitritts-Gate        → 5 rot
-//       - nur das Gate erweitert, `parseNodeWsRoom` nicht      → 3 rot
-//       - `space-mls:` fehlt in der Bann-Prüfung               → 2 rot
-//       - ZU ENG: Zugehörigkeit statt nachgewiesenem Zutritt   → 2 rot
+//       - `space-mls:` ganz raus aus dem Beitritts-Gate           → 7 rot
+//       - nur das Gate erweitert, `parseNodeWsRoom` nicht         → 3 rot
+//       - `space-mls:` fehlt in der Bann-Prüfung                  → 0 rot  ⚠
+//       - Zugehörigkeit nur an `space-meta:`, nicht an `space-mls:` → 2 rot
 //     Der zweite ist der wichtigste: er ist der Bau-Fehler, der wie ein
 //     fertiger Riegel aussieht — Menschen draußen, Knoten drin. Ohne den Fall
 //     „Knoten eines fremden Hauses" bliebe er grün.
-//     Der vierte misst die Gegenrichtung: er sperrt den frisch Aufgenommenen
-//     aus und legt damit die Schlüssel-Verteilung still. Ein Lauf, der nur
-//     zählt, wer draußen bleibt, fände ihn nie — er sähe wie ein besonders
-//     gründlicher Riegel aus.
+//     Der vierte misst die Symmetrie, die dieser Lauf zusichert: fasst jemand
+//     `space-meta:` an und lässt `space-mls:` stehen, wird er rot.
+//
+// ── DER DRITTE MUTANT IST GRÜN, UND DAS GEHÖRT HINGESCHRIEBEN ─────────────
+//
+// Er war bis 1535 mit „2 rot" gemessen. Heute fällt er nicht mehr auf, weil der
+// Bann seit 1535 ein ZWEITES Mal geprüft wird: `socketDarfInHausRaum` fragt ihn
+// selbst, bevor sie nach der Zugehörigkeit fragt. Wer die Zeile im alten
+// Bann-Block entfernt, ändert am Ergebnis nichts mehr — der Gebannte bleibt
+// draußen, nur über den anderen Weg.
+//
+// Das ist kein Mangel dieses Laufs, sondern die Lage: eine Zusicherung, die
+// zwei Wege tragen, kann kein Mutant mehr rot machen, der nur einen von beiden
+// wegnimmt. Es steht hier trotzdem, weil die Alternative schlimmer wäre — eine
+// stehen gebliebene „2 rot" hätte dem nächsten Leser gesagt, dieser Lauf hüte
+// jene Zeile, und das tut er nicht mehr. Wer den Bann-Block dort für überflüssig
+// hält: er trägt weiterhin `space-chat:`, und dort gibt es keinen zweiten Weg.
+//
 //   * Kein Timer nach außen, kein Netz: eigener Server auf freiem Port,
 //     Wegwerf-Datenbank, alle Beitritts-Versuche auf frischer Leitung.
 process.exit(fail === 0 ? 0 : 1);

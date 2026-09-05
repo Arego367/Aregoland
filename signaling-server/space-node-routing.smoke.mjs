@@ -22,7 +22,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -273,8 +273,16 @@ async function run() {
   // dieser Test selbst braucht: an einer behaupteten Kennung setzen weder
   // Haus-Bann noch Kanal-Erlaubnisliste an. Am Gegenstand des Tests (Knoten-
   // Fan-Out) ändert das nichts — der Sender ist jetzt nur ein echter Absender.
+  //
+  // 1535: … und er muss jetzt auch ZUM HAUS GEHÖREN. `space-meta:` hängt nicht
+  // mehr an der nachgewiesenen Sitzung, sondern an der Zugehörigkeit (Gründer
+  // oder in der publizierten Anwesenheits-Liste). Ohne diese Zeile käme der
+  // Sender in Schritt 7 nicht mehr in die Meta-Leitung, und der Knoten-Fan-Out
+  // — der Gegenstand dieses Laufs — bekäme nichts zu tun. Der Fehlschlag sähe
+  // dabei aus wie ein kaputtes Knoten-Routing, ist aber der Absender.
   const senderIdentity = await generateDaemonIdentity();
   const senderId = await deriveDeviceId(senderIdentity.publicKeyJwk);
+  await publiziereAnwesenheitsListe(BASE, SPACE_ID, FOUNDER, founderIdentity, [senderId]);
   const { ws: sender } = await signedUserAuthCapture(senderId, senderIdentity);
 
   const PUBLIC_ROOM = `space-chat:${SPACE_ID}:${CHANNEL_PUBLIC}`;

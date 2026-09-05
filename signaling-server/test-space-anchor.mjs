@@ -126,3 +126,53 @@ export async function verankereHaus(base, spaceId, gruenderId, { privateKey, pub
     throw new Error(`Gründer-Anker für ${spaceId} nicht angelegt (${res.status}): ${text}`);
   }
 }
+
+/**
+ * Publiziert die haus-weite ANWESENHEITS-LISTE (`__call__`) über den echten,
+ * signierten Endpunkt `/space-channel-acl` — genau wie es das Gründer-Gerät bei
+ * jeder Änderung an der Mitglieder-Liste tut.
+ *
+ * Warum das seit Deckblatt 1535 mehr Prüfläufe brauchen: der Beitritt zu
+ * `space-meta:` und `space-mls:` hängt nicht mehr an einer nachgewiesenen
+ * Sitzung, sondern an der ZUGEHÖRIGKEIT — Gründer (über sein Konto aufgelöst)
+ * oder in dieser Liste. Ein Prüflauf, dessen Absender nur „irgendwer" ist,
+ * kommt in diese Räume nicht mehr hinein und bekommt dort auch nichts mehr
+ * zugestellt.
+ *
+ * Und hier statt in jedem Lauf noch einmal, weil die Normalisierung vor dem
+ * Hash BIT-IDENTISCH zu Client und Server sein muss (`aclsHash` in server.js).
+ * Drei Abschriften derselben Sortier- und Filter-Regel sind drei Stellen, die
+ * beim nächsten Umbau auseinanderlaufen — und der Fehlschlag sähe dann aus wie
+ * ein kaputter Riegel statt wie ein kaputter Prüflauf.
+ *
+ * `acls` ist wahlweise die volle Kanal-Liste oder — der Normalfall — nur die
+ * Kennungen, die in die Anwesenheits-Liste gehören.
+ */
+export async function publiziereAnwesenheitsListe(
+  base, spaceId, gruenderId, { privateKey, publicKeyJwk }, mitgliedsIds, extraAcls = [],
+) {
+  const acls = [{ channel_id: '__call__', reader_ids: mitgliedsIds.map(String) }, ...extraAcls];
+  const norm = acls
+    .map((e) => ({ c: String(e.channel_id ?? ''), r: [...(e.reader_ids ?? [])].map(String).sort() }))
+    .filter((e) => e.c)
+    .sort((a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0));
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(JSON.stringify(norm)),
+  );
+  const aclsHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const version = Date.now();
+  const timestamp = Date.now();
+  const res = await fetch(`${base}/space-channel-acl`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      space_id: spaceId, gruender_id: gruenderId, version, timestamp, acls,
+      signature: await signiere(privateKey,
+        `space-channel-acl|${spaceId}|${gruenderId}|${version}|${aclsHash}|${timestamp}`),
+      gruender_public_key_jwk: publicKeyJwk,
+    }),
+  });
+  if (res.status !== 200) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Anwesenheits-Liste für ${spaceId} nicht publiziert (${res.status}): ${text}`);
+  }
+}
