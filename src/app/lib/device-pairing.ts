@@ -331,11 +331,29 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  *  * **`guardian_ids` reisen mit.** Ein Kind-Gerät übernimmt eine server-gemeldete
  *    Verwalter-ID nur, wenn es sie OUT-OF-BAND bezeugt hat (Anker-Satz, 834).
  *    Ein frisches Ersatzgerät hat keinen Anker-Satz und — mangels Geschwister-
- *    Gerät — auch keinen Weg, ihn per Geräte-Abgleich zu lernen. Der Verwalter
- *    steht physisch am Kind-Handy und scannt dessen QR: genau dieser Akt IST das
- *    Bezeugen, wie umgekehrt beim `requestGuardianLink`-Scan. Untergeschoben werden
- *    kann damit nichts — der Empfänger übernimmt nur die SCHNITTMENGE aus
- *    bezeugten und vom Server gemeldeten Verwaltern (`use-inbox-listener`).
+ *    Gerät — auch keinen Weg, ihn per Geräte-Abgleich zu lernen. Diese Liste ist
+ *    darum das, woraus es seinen Anker-Satz überhaupt erst bildet.
+ *
+ *    HIER STAND EINE ZUSAGE, DIE NICHT TRÄGT (gemessen, Tester 1628m). Sie
+ *    lautete: „Der Verwalter steht physisch am Kind-Handy und scannt dessen QR:
+ *    genau dieser Akt IST das Bezeugen … untergeschoben werden kann damit nichts
+ *    — der Empfänger übernimmt nur die SCHNITTMENGE aus bezeugten und vom Server
+ *    gemeldeten Verwaltern." Zwei Fehler in einem Satz:
+ *     1. Der QR-Scan bezeugt das ZIELGERÄT (welches Handy den Umschlag bekommt),
+ *        nicht, WELCHE Verwalter-Kennungen echt sind. Das eine ist kein Beleg
+ *        fürs andere.
+ *     2. Die Schnittmenge trägt nur, solange ihre zwei Seiten aus verschiedenen
+ *        Quellen kommen. Hier kommen beide vom Server: `guardianIds` baut
+ *        {@link fetchChildAccountAnchor} aus `guardian_1`/`guardian_2` der
+ *        Server-Antwort, das Verwalter-Gerät reicht sie ungeprüft weiter
+ *        (`ReplaceChildDeviceCard`), und das Ersatzgerät verankert genau sie.
+ *        Ein bösartiger Server lässt den echten Verwalter stehen und setzt in
+ *        den freien zweiten Platz eine fremde Kennung — also genau den Platz,
+ *        den 834 schützen soll.
+ *    Der Umschlag selbst ist unverändert dicht (E2E ans Zielgerät); offen ist,
+ *    woher sein INHALT stammt. Was hier steht, ist die Berichtigung des
+ *    Wortlauts (**S7**) — die Tür selbst ist noch keinem Deckblatt zugeteilt,
+ *    der Befund liegt als 1628m beim CEO. Verhalten unverändert.
  */
 export async function sendChildAccountAnchorToNewDevice(
   target: DeviceAddQr,

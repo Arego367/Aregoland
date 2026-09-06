@@ -102,12 +102,21 @@ export function addGuardianAnchor(guardianId: string): boolean {
 //    `use-child-actions` `child_linked`); `setKindStatus` selbst prüft weiterhin
 //    nichts — der Riegel sitzt in jedem Aufrufer, und wer einen neuen anlegt,
 //    baut ihn mit ein.
-//  • Sie handelt vom SERVER als Absender. Sie sagt NICHT zu, dass der Anker-Satz
-//    selbst unantastbar wäre: wer ein Paket in das Cloud-Schließfach des Nutzers
-//    legen kann, setzt ihn über das Rückspiel mit (gemessen, Tester 1628d). Das
-//    ist ein anderer Angreifer und eine andere Tür; sie wird in 1629 strukturell
-//    zugemacht (Erlaubnis-Liste statt Namensliste). Hier steht sie, damit der
-//    nächste Leser die Zusage nicht breiter liest, als sie ist (**S7**).
+//  • Sie handelt vom SERVER als Absender und vom Weg über `auth_ok`/`/recover`.
+//    Sie sagt NICHT zu, dass der Anker-Satz selbst unantastbar wäre. Zwei
+//    Türen daneben, beide gemessen, damit der nächste Leser sie nicht breiter
+//    liest, als sie ist (**S7**):
+//     – Wolken-Rückspiel: war offen (Tester 1628d), ist mit 1629a zu — die
+//       Erlaubnis-Liste in `cloud-backup-engine.ts` nimmt nur an, was dieses
+//       Gerät selbst sichert, und dieser Satz steht in keiner Quelle.
+//       Nachgemessen: in beiden Paket-Arten verweigert. `aregoland_identity`
+//       bleibt über das `account`-Paket schreibbar, ein Angreifer setzt
+//       `guardians` dort also weiter DIREKT — an jedem Aufrufer-Riegel vorbei.
+//     – Ersatzgerät-Weg (`child-account-anchor.ts` → `device-pairing.ts` →
+//       `OnboardingScreen` „device"): das frische Handy bildet seinen Anker-Satz
+//       aus Verwalter-IDs, die der SERVER geliefert hat. Dort füllt der Server
+//       also beide Seiten der Schnittmenge (gemessen, Tester 1628m); offen,
+//       Befund liegt beim CEO.
 
 /**
  * 834c: Den Anker-Satz am gemeinsamen Daten-Verteiler registrieren, damit er über

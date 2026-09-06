@@ -41,9 +41,19 @@ export interface ChildAccountAnchor {
   minted: boolean;
   /**
    * Die server-seitig eingetragenen Verwalter-IDs des Kindes (`guardian_1/2`).
-   * Reisen mit ans Ersatzgerät: es übernimmt eine server-gemeldete Verwalter-ID
-   * nur, wenn es sie out-of-band bezeugt hat (Anker-Satz, 834) — und kann den
-   * Anker-Satz mangels Geschwister-Gerät nicht per Geräte-Abgleich lernen.
+   * Reisen mit ans Ersatzgerät, weil es den Anker-Satz mangels Geschwister-Gerät
+   * nicht per Geräte-Abgleich lernen kann.
+   *
+   * **Sie sind SERVER-DATEN, kein Zeugnis.** Der Satz „es übernimmt eine
+   * server-gemeldete Verwalter-ID nur, wenn es sie out-of-band bezeugt hat"
+   * stand hier und ist an dieser Stelle zirkulär: das Ersatzgerät bildet seinen
+   * Anker-Satz GENAU AUS DIESER LISTE (`OnboardingScreen`, Weg „device"), die
+   * Schnittmenge hat also beide Seiten vom Server. Das Verwalter-Gerät prüft
+   * nichts nach und zeigt die Kennungen auch nirgends an. Gemessen vom Tester
+   * (1628m); Wortlaut berichtigt (**S7**), Verhalten unverändert — die Tür
+   * liegt als Befund beim CEO. Wer sie schließt, hat hier Material: die eigene
+   * Verwalter-Kennung kennt das Gerät, und ein zweiter Verwalter entsteht seit
+   * 1586f nur mit Zustimmung der bestehenden.
    */
   guardianIds: string[];
 }
