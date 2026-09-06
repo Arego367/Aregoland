@@ -364,6 +364,49 @@ function tsMs(iso?: string): number {
   return iso ? Date.parse(iso) || 0 : 0;
 }
 
+// ── Nicht angemeldeter Topf: laut statt still ────────────────────────────────
+
+/** Schon gemeldete `<fn>|<pot>`-Paare — laut ja, Dauergeschrei nein. */
+const reportedMissingPots = new Set<string>();
+
+/**
+ * Ein Schreibversuch auf einen Topf, den nie jemand angemeldet hat.
+ *
+ * Bis 1662a stand an den vier Sende-Stellen nur `if (!spec) return;`. Das ist
+ * die stille Sorte Fehler: die Funktion läuft auf dem eigenen Gerät tadellos,
+ * die Daten verlassen es nur nie. Gemessen (Befund 1641ae, echtes Modul,
+ * derselbe Aufruf zweimal): Topf angemeldet → 1 Historie-Eintrag, Topf nicht
+ * angemeldet → 0, dabei kein Fehler, kein Log, kein Wurf. Bemerkt wurde so
+ * etwas erst, wenn ein Mensch meldet, dass ihm auf seinem Zweitgerät etwas
+ * fehlt.
+ *
+ * BEWUSST KEIN WURF, und der Grund ist gemessen: die Töpfe melden sich alle
+ * erst in ihrem `init*Sync()` an, und die ganze Kette hängt in `App.tsx` hinter
+ * `startDeviceSync().then(…)`. Bis die durchgelaufen ist, ist JEDER Topf
+ * unbekannt — und lehnt `start()` ab, schluckt das angehängte
+ * `.catch(() => {})` den Fehler und es bleibt die ganze Sitzung so. Ein Wurf
+ * träfe hier also nicht den vergessenen Topf, sondern einen echten Nutzer
+ * mitten in seiner Eingabe. `guardian-anchors.ts` schreibt dieses Fenster für
+ * seinen Anker sogar ausdrücklich hin.
+ *
+ * Hart wird es darum eine Ebene früher, wo niemand zu Schaden kommt:
+ * `tests/sync-pot-registered.smoke.mjs` liest die Quellen und wird rot, sobald
+ * ein benutzter Topf nirgends angemeldet ist. Das ist der Zeitpunkt, an dem es
+ * ein Mensch bemerken soll — beim Bauen. Hier bleibt die laute Meldung für
+ * das, was eine Quelltext-Lesung nicht sieht.
+ */
+function missingPot(fn: string, pot: string): void {
+  const seen = `${fn}|${pot}`;
+  if (reportedMissingPots.has(seen)) return; // einmal je Paar, kein Dauergeschrei
+  reportedMissingPots.add(seen);
+  console.error(
+    `[sync-engine] ${fn}("${pot}", …): Topf "${pot}" ist NICHT angemeldet — diese ` +
+      `Änderung bleibt auf DIESEM Gerät und reist zu keinem anderen. Fehlt ein ` +
+      `registerSyncPot/registerJsonArrayPot/registerSyncedValue für "${pot}", oder ` +
+      `lief der Aufruf vor der Anmelde-Kette in App.tsx?`,
+  );
+}
+
 /**
  * Eine lokal schon GESCHRIEBENE Änderung verteilen: Historie fortschreiben und
  * an die anderen Geräte senden (Outbox + Live). Der Aufrufer hat den Eintrag
@@ -371,7 +414,7 @@ function tsMs(iso?: string): number {
  */
 export function syncUpsert(pot: string, item: unknown): void {
   const spec = pots.get(pot);
-  if (!spec) return;
+  if (!spec) return missingPot("syncUpsert", pot);
   const id = spec.idOf(item);
   if (!id) return;
   // Legitimes Wieder-Anlegen überholt eine alte Lösch-Notiz.
@@ -411,7 +454,7 @@ export function syncUpsert(pot: string, item: unknown): void {
  */
 export function syncResend(pot: string, item: unknown): void {
   const spec = pots.get(pot);
-  if (!spec) return;
+  if (!spec) return missingPot("syncResend", pot);
   const id = spec.idOf(item);
   if (!id) return;
   const event: DeviceSyncEvent = {
@@ -434,7 +477,8 @@ export function syncResend(pot: string, item: unknown): void {
  */
 export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.now()): void {
   const spec = pots.get(pot);
-  if (!spec || !id) return;
+  if (!spec) return missingPot("syncRemove", pot);
+  if (!id) return;
   markTombstone(pot, id, deletedAtMs);
   recordHistory(pot, id, getOwnDeviceName(), deletedAtMs);
   getDeviceSync()
@@ -453,7 +497,7 @@ export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.n
 /** Einen Wert-Topf senden, wenn sich sein Wert seit dem letzten Senden änderte. */
 export function syncValueChanged(pot: string): void {
   const spec = values.get(pot);
-  if (!spec) return;
+  if (!spec) return missingPot("syncValueChanged", pot);
   const value = spec.read();
   const ser = serialize(value);
   if (lastValue.get(pot) === ser) return;

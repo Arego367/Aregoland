@@ -1,0 +1,319 @@
+// Riegel gegen den STILLEN No-op am Geräte-Verteiler (1662a).
+//
+// Der Befund (1641ae, echtes Modul, derselbe Aufruf zweimal):
+//
+//     Topf angemeldet       -> Historie-Eintraege: 1
+//     Topf NICHT angemeldet -> Historie-Eintraege: 0   <- kein Fehler, kein Log
+//
+// `syncUpsert` begann mit `const spec = pots.get(pot); if (!spec) return;`. Wer
+// die Anmeldung vergisst, sieht seine Funktion auf dem EIGENEN Gerät tadellos
+// laufen; bemerkt wird es erst, wenn ein Mensch meldet, dass ihm auf seinem
+// Zweitgerät etwas fehlt. Genau der Fall steht wörtlich im Kopf von
+// `tests/group-device-sync.smoke.mjs` — dort kam der Topf NACH Aras' Meldung.
+//
+// Zur Laufzeit ist das jetzt laut (`missingPot` in `sync-engine.ts`), aber
+// bewusst OHNE Wurf: alle Töpfe melden sich erst in `init*Sync()` an, und die
+// Kette hängt in App.tsx hinter `startDeviceSync().then(…)` — ein Wurf träfe
+// keinen vergessenen Topf, sondern einen Nutzer mitten in seiner Eingabe.
+//
+// DIESER Lauf ist darum die harte Hälfte, und er sitzt dort, wo niemand zu
+// Schaden kommt: er liest die Quellen und wird ROT, sobald ein Topf BENUTZT
+// (syncUpsert/syncRemove/syncResend/syncValueChanged), aber nirgends ANGEMELDET
+// (registerSyncPot/registerJsonArrayPot/registerSyncedValue) wird.
+//
+// Er misst über UNSEREN Code, nicht über die Laufzeit — keine Node-Fassung,
+// kein Browser, kein Netz geht in das Ergebnis ein.
+//
+// Was er NICHT kann (P14, ehrliche Restfläche):
+//   • Eine Funktion, die den Verteiler gar nicht ruft und still in ihren
+//     eigenen Speicher schreibt, kommt hier nie vor. Das ist die Restfläche
+//     von Schritt B, nicht von diesem Lauf.
+//   • Er liest Namen, nicht Bedeutung: ein Topf, der angemeldet ist, aber die
+//     falschen Daten führt, ist hier grün.
+//
+// Läuft als:  npx tsx tests/sync-pot-registered.smoke.mjs
+
+import fs from "node:fs";
+import path from "node:path";
+
+const WURZEL = path.resolve(new URL("..", import.meta.url).pathname);
+const SRC = path.join(WURZEL, "src");
+// Der Verteiler selbst: dort sind `pot` und die Funktionsnamen Parameter, keine
+// Anmeldung und keine Benutzung. Beide Seiten würden Unsinn einsammeln. Sein
+// Pfad hängt bewusst NICHT an SRC — sonst nimmt ein verstellter Suchraum die
+// Form-Prüfung unten mit ins Grab, und der Lauf stirbt, statt zu berichten.
+const ENGINE = path.join(WURZEL, "src/app/lib/sync-engine.ts");
+const AUSSEN_VOR = new Set([ENGINE]);
+
+// Ausdrücke, die sich nicht auf einen festen Namen zurückführen lassen. Jeder
+// braucht einen GRUND und eine strukturelle Bedingung: fällt die weg, wird
+// dieser Lauf rot und der Eintrag gehört neu geprüft — statt still weiter zu
+// gelten (S12: der Ausnahme wird der Boden entzogen, sie wird nicht verboten).
+const DYNAMISCH_ERLAUBT = [
+  {
+    datei: "src/app/lib/cloud-index-sync.ts",
+    ausdruck: "STORE[kind].pot",
+    grund:
+      "Tabellen-getrieben: Benutzung UND Anmeldung lesen dieselbe STORE-Tabelle. " +
+      "Ein Auseinanderlaufen ist damit nicht möglich — es gibt nur eine Quelle für " +
+      "beide Seiten. Geprüft wird deshalb hier die STRUKTUR statt der Namen.",
+    verlangt: ["pot: meta.pot", "for (const kind of CLOUD_INDEX_KINDS)", "const meta = STORE[kind]"],
+  },
+  {
+    datei: "src/app/lib/cloud-index-sync.ts",
+    ausdruck: "meta.pot",
+    grund:
+      "Die Anmelde-Seite derselben Tabelle: `initCloudIndexSync` läuft über " +
+      "CLOUD_INDEX_KINDS und meldet jeden Eintrag mit SEINEM `meta.pot` an. Benutzung " +
+      "(STORE[kind].pot) und Anmeldung lesen damit dieselbe Zeile derselben Tabelle.",
+    verlangt: ["pot: meta.pot", "for (const kind of CLOUD_INDEX_KINDS)", "const meta = STORE[kind]"],
+  },
+];
+
+let pass = 0;
+const fehler = [];
+const ok = (cond, msg) => { if (cond) pass++; else fehler.push(msg); };
+
+// ── Quellen einlesen ─────────────────────────────────────────────────────────
+// Über `fs`, nicht über `rg`: mehrere Quelldateien tragen NUL-Bytes (ein
+// zusammengesetzter Speicher-Schlüssel `${a}\0${b}` — regulär und richtig so),
+// und ein baumweites `rg` schneidet dort an einer Blockgrenze ab. Node liest
+// die Dateien vollständig.
+const dateien = [];
+(function lauf(d) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) lauf(p);
+    else if (/\.tsx?$/.test(e.name) && !AUSSEN_VOR.has(p)) dateien.push(p);
+  }
+})(SRC);
+
+const rel = (p) => path.relative(WURZEL, p);
+const quelle = new Map(dateien.map((f) => [f, fs.readFileSync(f, "utf8")]));
+
+ok(dateien.length > 300, `Quellen gefunden: ${dateien.length} (erwartet: mehrere hundert)`);
+
+// ── Namen auflösen: `const X = "literal"`, auch über Datei-Grenzen ───────────
+const TS_TYPEN = new Set(["string", "number", "boolean", "unknown", "any", "never", "null", "undefined"]);
+const literalCache = new Map();
+
+function lokalesLiteral(datei, name) {
+  const s = quelle.get(datei);
+  if (!s) return null;
+  const re = new RegExp(
+    `\\b(?:export\\s+)?const\\s+${name.replace(/[$]/g, "\\$$")}\\s*(?::[^=\\n]+)?=\\s*(["'])([^"']+)\\1`,
+  );
+  const m = s.match(re);
+  return m ? m[2] : null;
+}
+
+/** `import { A, B } from "./x"` → Name → Datei, in der A/B stehen. */
+function importQuelle(datei, name) {
+  const s = quelle.get(datei);
+  if (!s) return null;
+  for (const m of s.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g)) {
+    const namen = m[1].split(",").map((x) => x.trim().split(/\s+as\s+/).pop().trim());
+    if (!namen.includes(name)) continue;
+    let ziel = m[2];
+    if (ziel.startsWith("@/")) ziel = path.join(SRC, ziel.slice(2));
+    else if (ziel.startsWith(".")) ziel = path.resolve(path.dirname(datei), ziel);
+    else return null; // Paket von außen — kein Topf-Name
+    for (const endung of [".ts", ".tsx", "/index.ts", "/index.tsx"]) {
+      if (quelle.has(ziel + endung)) return ziel + endung;
+    }
+    if (quelle.has(ziel)) return ziel;
+    return null;
+  }
+  return null;
+}
+
+function aufloesen(datei, ausdruck, tiefe = 0) {
+  const a = ausdruck.trim();
+  const lit = a.match(/^(["'])([^"']+)\1$/);
+  if (lit) return lit[2];
+  if (!/^[A-Za-z_$][\w$]*$/.test(a)) return null; // z.B. STORE[kind].pot, meta.pot
+  if (tiefe > 4) return null;
+  const schluessel = `${datei}|${a}`;
+  if (literalCache.has(schluessel)) return literalCache.get(schluessel);
+  literalCache.set(schluessel, null); // Zyklus-Bremse
+  let wert = lokalesLiteral(datei, a);
+  if (wert == null) {
+    const her = importQuelle(datei, a);
+    if (her) wert = aufloesen(her, a, tiefe + 1);
+  }
+  literalCache.set(schluessel, wert);
+  return wert;
+}
+
+// ── Beide Seiten einsammeln ──────────────────────────────────────────────────
+const angemeldet = new Set();      // Topf-Namen, die irgendwo angemeldet werden
+const benutzt = new Map();         // Topf-Name → Stellen
+const unaufloesbar = [];           // {datei, ausdruck, seite}
+
+for (const datei of dateien) {
+  const s = quelle.get(datei);
+
+  // Anmelde-Seite: die `pot:`-Eigenschaft jeder Topf-Beschreibung. TYP-Stellen
+  // (`pot: string` in einer Signatur/Schnittstelle) sind keine Anmeldung — ein
+  // Topf heißt nie wie ein TS-Grundtyp.
+  for (const m of s.matchAll(/\bpot:\s*(["'][^"']+["']|[A-Za-z_$][\w$.]*)/g)) {
+    if (TS_TYPEN.has(m[1])) continue;
+    const wert = aufloesen(datei, m[1]);
+    if (wert) angemeldet.add(wert);
+    else unaufloesbar.push({ datei, ausdruck: m[1], seite: "Anmeldung" });
+  }
+
+  // Benutzungs-Seite: das erste Argument der vier Sende-Wege.
+  for (const m of s.matchAll(/\bsync(?:Upsert|Remove|Resend|ValueChanged)\(\s*([^,)]+)/g)) {
+    const wert = aufloesen(datei, m[1]);
+    if (wert) {
+      if (!benutzt.has(wert)) benutzt.set(wert, new Set());
+      benutzt.get(wert).add(rel(datei));
+    } else unaufloesbar.push({ datei, ausdruck: m[1].trim(), seite: "Benutzung" });
+  }
+}
+
+ok(angemeldet.size >= 30, `Angemeldete Töpfe gefunden: ${angemeldet.size} (erwartet: >= 30)`);
+ok(benutzt.size >= 30, `Benutzte Töpfe gefunden: ${benutzt.size} (erwartet: >= 30)`);
+
+// ── Die eigentliche Frage ────────────────────────────────────────────────────
+for (const [topf, stellen] of [...benutzt].sort()) {
+  ok(
+    angemeldet.has(topf),
+    `Topf "${topf}" wird benutzt, aber NIRGENDS angemeldet — diese Daten bleiben auf ` +
+      `dem Gerät, an dem sie entstehen, und reisen zu keinem zweiten. Fehlt ein ` +
+      `registerSyncPot/registerJsonArrayPot/registerSyncedValue? Benutzt in: ${[...stellen].join(", ")}`,
+  );
+}
+
+// ── Restfläche benennen statt verschweigen (P14) ─────────────────────────────
+for (const u of unaufloesbar) {
+  const erlaubt = DYNAMISCH_ERLAUBT.find((e) => path.join(WURZEL, e.datei) === u.datei && e.ausdruck === u.ausdruck);
+  ok(
+    erlaubt,
+    `Topf-Ausdruck "${u.ausdruck}" in ${rel(u.datei)} (${u.seite}) lässt sich nicht auf einen ` +
+      `festen Namen zurückführen — dieser Lauf kann für ihn nichts zusagen. Entweder auf eine ` +
+      `Konstante umstellen, oder mit GRUND in DYNAMISCH_ERLAUBT eintragen.`,
+  );
+}
+
+// Ein Eintrag in der Ausnahme-Liste gilt nur, solange seine strukturelle
+// Bedingung steht. Fällt sie weg, wird der Eintrag rot statt still weiter zu
+// gelten — sonst überlebt eine Ausnahme ihren Grund.
+for (const e of DYNAMISCH_ERLAUBT) {
+  const s = quelle.get(path.join(WURZEL, e.datei));
+  ok(s != null, `DYNAMISCH_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
+  if (!s) continue;
+  ok(
+    s.includes(e.ausdruck),
+    `DYNAMISCH_ERLAUBT nennt "${e.ausdruck}" in ${e.datei} — der Ausdruck steht dort nicht mehr. ` +
+      `Eintrag prüfen und entfernen, wenn er sich erledigt hat.`,
+  );
+  for (const v of e.verlangt) {
+    ok(
+      s.includes(v),
+      `Die Ausnahme für ${e.datei} steht auf "${v}" — das ist dort weg. Damit trägt der Grund ` +
+        `("${e.grund}") nicht mehr; die Ausnahme neu prüfen.`,
+    );
+  }
+}
+
+// ── Der Riegel muss auch WIRKLICH im Verteiler stehen ────────────────────────
+// Ohne diese Zeilen ist der Lauf oben eine Aussage über Namen, aber der stille
+// No-op zur Laufzeit wäre wieder still. Gefragt wird nach der FORM (ein
+// gemeinsamer Melde-Weg an allen vier Sende-Stellen), nicht nach einem Namen:
+// eine durchgängige Umbenennung darf diesen Lauf nicht rot machen.
+{
+  const engine = fs.readFileSync(ENGINE, "utf8");
+  const melder = engine.match(/if \(!spec\) return (\w+)\("sync/);
+  ok(melder != null, "sync-engine.ts: keine Sende-Stelle meldet einen unbekannten Topf — der No-op ist wieder still.");
+  if (melder) {
+    const name = melder[1];
+    const zahl = [...engine.matchAll(new RegExp(`if \\(!spec\\) return ${name}\\("sync`, "g"))].length;
+    ok(zahl === 4, `Es melden ${zahl} von 4 Sende-Stellen einen unbekannten Topf (syncUpsert/Resend/Remove/ValueChanged).`);
+    const rumpf = engine.slice(engine.indexOf(`function ${name}(`));
+    ok(
+      /console\.error\(/.test(rumpf.slice(0, 1200)),
+      `${name}() sagt nichts hörbar — ohne laute Meldung ist der No-op weiterhin still.`,
+    );
+  }
+}
+
+// ── Und jetzt das VERHALTEN, nicht nur seine Form ────────────────────────────
+// Die Form-Prüfung oben liest Quelltext: sie sähe ein `console.error`, das
+// hinter einer nie wahren Bedingung steht, als erfüllt an. Hier wird derselbe
+// Aufruf wirklich gefahren — die Messung aus dem Befund 1641ae, um die Spalte
+// „sagt es jemand?" ergänzt.
+{
+  const speicher = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (speicher.has(k) ? speicher.get(k) : null),
+    setItem: (k, v) => speicher.set(k, String(v)),
+    removeItem: (k) => speicher.delete(k),
+    clear: () => speicher.clear(),
+    key: (i) => Array.from(speicher.keys())[i] ?? null,
+    get length() { return speicher.size; },
+  };
+  globalThis.window = globalThis;
+  globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+  const horcher = new Map();
+  globalThis.addEventListener = (t, fn) => { if (!horcher.has(t)) horcher.set(t, new Set()); horcher.get(t).add(fn); };
+  globalThis.removeEventListener = (t, fn) => { horcher.get(t)?.delete(fn); };
+  globalThis.dispatchEvent = (ev) => { for (const fn of horcher.get(ev.type) ?? []) fn(ev); return true; };
+  if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
+
+  const engine = await import("../src/app/lib/sync-engine.ts");
+
+  let laut = [];
+  const echteAusgabe = console.error;
+  const mithoeren = () => { laut = []; console.error = (...a) => { laut.push(a.join(" ")); }; };
+  const zurueck = () => { console.error = echteAusgabe; };
+  /** Wie weit die Änderungs-Historie steht — rückt sie vor, ging etwas hinaus. */
+  const historie = () => engine.exportChangesSince(null).maxSeq;
+
+  // Gegenprobe zuerst: ein ORDENTLICH angemeldeter Topf muss durchgehen und
+  // dabei schweigen. Ohne diese Zeile misst der Rest nur, dass irgendetwas
+  // meckert — nicht, dass es das Richtige trifft.
+  engine.registerJsonArrayPot({ pot: "smoke_angemeldet", storageKey: "smoke_k" });
+  mithoeren();
+  const vor = historie();
+  engine.syncUpsert("smoke_angemeldet", { id: "a1", updatedAt: new Date().toISOString() });
+  const rueckteVor = historie() > vor;
+  const lautBeiAngemeldet = laut.length;
+  zurueck();
+  ok(rueckteVor, "Ein ANGEMELDETER Topf kommt nicht mehr durch — der Riegel trifft den Falschen.");
+  ok(lautBeiAngemeldet === 0, `Ein angemeldeter Topf meldet ${lautBeiAngemeldet} Mal — falscher Alarm.`);
+
+  // Und jetzt der Befund selbst: ohne Anmeldung rückt nichts vor …
+  mithoeren();
+  const vor2 = historie();
+  engine.syncUpsert("smoke_nicht_angemeldet", { id: "a2", updatedAt: new Date().toISOString() });
+  const standStill = historie() === vor2;
+  const meldung = laut[0] ?? "";
+  zurueck();
+  ok(standStill, "Ein unangemeldeter Topf verteilt plötzlich doch — dann misst diese Zeile nichts mehr.");
+  ok(laut.length === 1, `… und sagt es ${laut.length} Mal (erwartet: genau 1). Das war der stille No-op.`);
+  ok(meldung.includes("smoke_nicht_angemeldet"), "Die Meldung nennt den Topf nicht — unbrauchbar für den, der sie liest.");
+
+  // Alle vier Sende-Wege, nicht nur der erste.
+  mithoeren();
+  engine.syncRemove("smoke_unbekannt_b", "b1");
+  engine.syncResend("smoke_unbekannt_c", { id: "c1" });
+  engine.syncValueChanged("smoke_unbekannt_d");
+  const vier = laut.length;
+  zurueck();
+  ok(vier === 3, `syncRemove/syncResend/syncValueChanged melden ${vier} von 3 unbekannten Töpfen.`);
+
+  // Entdoppelt: laut ja, Dauergeschrei nein — sonst wird die Meldung weggeklickt.
+  mithoeren();
+  engine.syncUpsert("smoke_nicht_angemeldet", { id: "a3", updatedAt: new Date().toISOString() });
+  const nochmal = laut.length;
+  zurueck();
+  ok(nochmal === 0, `Derselbe unbekannte Topf meldet sich ${nochmal} Mal erneut — das wird weggeklickt statt gelesen.`);
+}
+
+// ── Ergebnis ─────────────────────────────────────────────────────────────────
+for (const f of fehler) console.error("FAIL:", f);
+console.log(`\nsync-pot-registered: ${pass} ok, ${fehler.length} Fehler`);
+console.log(`  angemeldet: ${angemeldet.size} Töpfe · benutzt: ${benutzt.size} Töpfe · dynamisch: ${unaufloesbar.length}`);
+process.exit(fehler.length ? 1 : 0);

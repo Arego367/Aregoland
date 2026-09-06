@@ -3450,6 +3450,35 @@ SMOKE_TESTS=(
   # bei Mitglieder-Aenderung nicht angehoben → 1 rot; uebernommener Stand neu
   # gestempelt (Echo) → 2 rot; Loesch-Notiz raeumt nur die Meta → 2 rot.
   tests/group-device-sync.smoke.mjs
+  # DER RIEGEL UEBER ALLEN TOEPFEN — wer die Anmeldung vergisst, merkt es beim
+  # BAUEN und nicht erst, wenn einem Menschen auf dem Zweitgeraet etwas fehlt
+  # (1662a). Genau das ist der Zeile darueber passiert: der Topf `group` kam
+  # NACH Aras' Meldung 1039a. Der Befund 1641ae, echtes Modul, derselbe Aufruf
+  # zweimal:  Topf angemeldet -> Historie rueckt vor;  nicht angemeldet -> sie
+  # steht still, dabei kein Fehler, kein Log, kein Wurf. `syncUpsert` begann mit
+  # `const spec = pots.get(pot); if (!spec) return;`. Die Funktion laeuft auf dem
+  # eigenen Geraet tadellos, die Daten verlassen es nur nie — die stille Sorte.
+  # Der Lauf liest die Quellen (alle vier Sende-Wege gegen alle drei Anmelde-
+  # Wege) und faehrt danach den Aufruf wirklich, misst also FORM und VERHALTEN.
+  # Ueber UNSEREN Code, nicht ueber die Laufzeit: keine Node-Fassung, kein Netz,
+  # kein Browser geht ins Ergebnis ein. Zur Laufzeit wird bewusst NICHT geworfen
+  # (alle Toepfe melden sich erst in `init*Sync()` hinter
+  # `startDeviceSync().then(…)` an — ein Wurf traefe keinen vergessenen Topf,
+  # sondern einen Nutzer mitten in der Eingabe); hart ist es nur hier.
+  # Gemessen gegen f9ae5c9b, auf dem Bau-Server (Node v22.23.2, wo dieses Gate
+  # laeuft): heiler Baum 5 von 5 gruen, vergessene Anmeldung 5 von 5 rot; lokal
+  # (v22.22.1) 12 von 12 gruen und je 12 von 12 rot fuer die vergessene
+  # Anmeldung und den Rueckfall auf den stillen No-op. 11 Mutanten, jeder an
+  # SEINEM Halt gestorben: Anmeldung vergessen / entfernt / `pot:`-Eigenschaft
+  # umbenannt (Kern), dynamischer Ausdruck ohne Eintrag, Ausnahme ohne ihren
+  # Grund, eine bzw. alle vier Sende-Stellen wieder still, Melder ohne laute
+  # Meldung, Meldung ohne Topf-Namen, Entdopplung ausgebaut, Melder feuert auch
+  # bei angemeldetem Topf; dazu ein leerer Suchraum fuer die drei Zaehl-Halte.
+  # ZWEI Mutanten mussten GRUEN bleiben und blieben es: Topf durchgaengig
+  # umbenannt (Konstante + Literal) und Melder durchgaengig umbenannt — der Lauf
+  # fragt nach der FORM, nicht nach Namen, sonst hielte er jeden fremden Umbau
+  # auf, ohne dass etwas kaputt ist.
+  tests/sync-pot-registered.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos
   # die ich da in Momente gepostet habe. Eines ist zu sehen, was Mia gepostet hat
