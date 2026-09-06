@@ -2,9 +2,12 @@
 #
 # Aufgabe 1481 — Platz-Wache fuer /tmp, VOR dem Gate-Lauf.
 #
-# ANLASS: /tmp ist auf dem Bau-Server ein tmpfs (`mount`: `tmpfs on /tmp`,
-# Groesse `size=50%` aus tmp.mount) — also ARBEITSSPEICHER, keine Platte. Laeuft
-# es voll, sterben Pruefungen daran, ohne es zu sagen: 124 der 130 Signaling-Smokes
+# ANLASS: /tmp ist auf dem Bau-Server knapp. Es liegt dort auf `/` (`/dev/sda1`,
+# 38 GB, davon 11 GB frei — gemessen 06.09.2026), waehrend `/root/Aregoland`
+# daneben auf dem 99-GB-Datentraeger liegt. Bis 1677 stand hier "tmpfs, also
+# Arbeitsspeicher"; das beschreibt AL, nicht den Bau-Server (beide Maschinen
+# haben ein `/dev/sda1`, nur die Groesse verraet welche). Laeuft es
+# voll, sterben Pruefungen daran, ohne es zu sagen: 124 der 130 Signaling-Smokes
 # legen ihre SQLite-Datenbank FEST nach `/tmp/...db`, und ein volles Dateisystem
 # meldet sich dort als `SqliteError: database or disk is full`. Diese Meldung
 # zeigt auf die Datenbank und damit auf den Code. Wer sie liest, sucht im Test
@@ -135,7 +138,7 @@ fi
   echo "  frei:      $(menschlich "$FREI_KB")"
   echo "  gebraucht: $(menschlich "$NEED_KB")  (geforderte Untergrenze)"
   echo
-  echo "  $DIR ist ein tmpfs — also Arbeitsspeicher, keine Platte:"
+  echo "  So sieht das Dateisystem von $DIR gerade aus:"
   df -hP "$DIR" | sed 's/^/    /'
   echo
   echo "  Die groessten Posten darin:"

@@ -31,8 +31,11 @@ set -euo pipefail
 #
 # Dieselbe Wurzel wie im Gate, nur die andere Aufrufstelle: pnpms Starter ruft
 # `enableCompileCache()` OHNE Argument, Node legt den Zwischenspeicher dann nach
-# `os.tmpdir()/node-compile-cache`. /tmp ist auf dem Bau-Server ein tmpfs (also
-# Arbeitsspeicher), und Node raeumt diesen Ordner NIE auf — er hatte sich bei
+# `os.tmpdir()/node-compile-cache`. /tmp ist auf dem Bau-Server KEIN tmpfs,
+# sondern liegt auf `/` (`/dev/sda1`, 38 GB, 11 GB frei — gemessen 06.09.2026);
+# tmpfs ist es auf AL. Bis 1677 stand hier das Gegenteil, weil 1481 an AL
+# gemessen und als Bau-Server beschriftet wurde. Node raeumt den Ordner NIE
+# auf — er hatte sich bei
 # 1481 auf 937 MB summiert. Dieses Skript baut bei JEDEM Deploy (`pnpm install`
 # + `pnpm exec vite build`) und ist damit neben dem Gate der zweite regelmaessige
 # Fueller. Wuerde nur das Gate umgestellt, waechse /tmp weiter zu, nur langsamer.

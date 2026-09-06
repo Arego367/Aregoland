@@ -11,16 +11,21 @@
 # ssh-flut-waechter-selftest.py und deploy-watchdog-selftest.py.
 #
 # WIE OHNE ECHTES VOLLES /tmp GEPRUEFT WIRD — und warum das trotzdem etwas beweist:
-# Ein tmpfs absichtlich vollzuschreiben ist auf der Bau-Maschine gefaehrlich (es
-# IST der Arbeitsspeicher) und wuerde jeden parallel laufenden Arbeitsplatz
-# mitreissen. Gebraucht wird es auch nicht: die Wache vergleicht "frei" gegen
+# /tmp absichtlich vollzuschreiben ist auf der Bau-Maschine gefaehrlich: es liegt
+# dort auf `/` (`/dev/sda1`, 38 GB, 11 GB frei — gemessen 06.09.2026), also auf
+# derselben Platte wie Forgejo, Docker und die Protokolle. Genau so ist am
+# 05.09.2026 die Maschine vollgelaufen (1677) und ein Actions-Lauf konnte seinen
+# Container nicht mehr anlegen. Auf AL waere es das tmpfs, also der
+# Arbeitsspeicher — so oder so reisst es jeden parallel laufenden Arbeitsplatz
+# mit. Gebraucht wird es auch nicht: die Wache vergleicht "frei" gegen
 # "noetig", und beide Seiten sind Eingaben. Der Bedarf ist ein normales Argument
 # ihrer Befehlszeile — ein absurd hoher Bedarf stellt denselben Zustand her wie
 # ein volles Dateisystem, ohne Backdoor und ohne Schalter, den nur der Test kennt.
 #
-# Der Fall, den das NICHT abdeckt, ist das Ablesen des freien Platzes auf einem
-# tmpfs. Der ist darum als eigener Fall drin (Fall 3): die Wache laeuft gegen das
-# echte /tmp, also gegen ein echtes tmpfs mit echtem `df`-Ausgabeformat.
+# Der Fall, den das NICHT abdeckt, ist das Ablesen des freien Platzes auf dem
+# echten Dateisystem. Der ist darum als eigener Fall drin (Fall 3): die Wache
+# laeuft gegen das echte /tmp — auf dem Bau-Server eine ext4-Platte, auf AL ein
+# tmpfs, in beiden Faellen mit echtem `df`-Ausgabeformat.
 #
 # EINMALIG VON HAND GEGENGEPRUEFT (Ergebnis im Abschluss-Schritt von 1481):
 # gegen ein eigens angelegtes 8-MB-tmpfs, wirklich bis zum Rand vollgeschrieben,

@@ -63,8 +63,12 @@ set -euo pipefail
 #
 # pnpms Starter ruft `enableCompileCache()` OHNE Argument; Node legt den
 # Zwischenspeicher dann nach `os.tmpdir()/node-compile-cache`. /tmp ist auf dem
-# Bau-Server ein tmpfs (Arbeitsspeicher, Groesse = 50% des RAM), und Node raeumt
-# diesen Ordner NIE auf — bei 1481 hatte er sich auf 937 MB summiert und Phase 1b
+# Bau-Server KEIN tmpfs, sondern liegt auf `/` (`/dev/sda1`, 38 GB, davon 11 GB
+# frei — gemessen 06.09.2026); tmpfs ist es auf AL. Bis 1677 stand hier das
+# Gegenteil, weil 1481 an AL gemessen und als Bau-Server beschriftet wurde. Dort
+# liegt ${HOME}/.cache auf DERSELBEN Platte wie /tmp — der Umzug spart also
+# keinen Platz, er haelt den Ordner nur aus dem Budget der Platz-Wache und aus
+# dem Zugriff von systemd-tmpfiles. Node raeumt diesen Ordner NIE auf — bei 1481 hatte er sich auf 937 MB summiert und Phase 1b
 # des Gates starb daran mit `SqliteError: database or disk is full`, also mit
 # einer Meldung ueber den Code, der gar nicht schuld war. Jeder Bau hier fuellt
 # ihn mit; darum steht die Zeile an JEDER Bau-Stelle und nicht nur im Gate.
