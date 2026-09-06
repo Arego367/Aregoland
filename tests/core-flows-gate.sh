@@ -8238,6 +8238,62 @@ PLAYWRIGHT_TESTS=(
   # Laeufen rot; `mayTakePartInGroups()` fest auf `false` → 10 von 10 rot;
   # heiler Stand → 0 von 20 Laeufen rot. Ohne WebRTC → ~7 s.
   tests/kreis-gruppe-fsk.spec.ts
+  # DIE ANDERE HAELFTE DERSELBEN FRAGE (1587): BEITRAGEN IN EINER GRUPPE, DIE ES
+  # SCHON GIBT, TRAEGT KEINE STUFE. Der Katalog stuft „Gruppe anlegen" (12) und
+  # sonst nichts im Kreis — was der Kreis selbst mitbringt (Kinder-Bereich,
+  # Taschengeld, Familien-Belohnung, Momente) bleibt ohne Stufe
+  # (Doku/Agenten/FSK-Stufen.md → „Alltag, Kreis, Tagebuch"), und
+  # `mayTakePartInGroups` sagt dasselbe ueber sich selbst: gestuft ist das
+  # ENTSTEHEN einer Gruppe, nicht das Reden in einer, die schon da ist.
+  #
+  # Der Befund (Aras): „Warum Mia kann nicht in der Gruppe ein Moment teilen?" —
+  # auf die Rueckfrage „Fehlt der Knopf". Der Eintrag darueber hat 1358 die Frage
+  # `canCreateGroup` von `!isChildLocked()` auf FSK 12 umgestellt; richtig fuer
+  # den Menue-Eintrag, fuer den es gebaut war, und im selben Zug fuer sieben
+  # Knoepfe INNERHALB bestehender Gruppen mit umgestellt.
+  #
+  # WARUM BEIDE EINTRAEGE NEBENEINANDER STEHEN MUESSEN: sie ziehen dieselbe Linie
+  # von entgegengesetzten Seiten. Der eine haelt fest, dass die Stufe wirkt; der
+  # hier, dass sie nur DORT wirkt. Ein Eintrag allein laedt zur jeweils anderen
+  # Uebertreibung ein — und genau die ist 1358a passiert, ohne dass etwas rot
+  # wurde. Der Gegen-Anker im Lauf („Gruppe erstellen" bleibt unter 12 weg)
+  # faellt darum rot, wenn jemand den Befund dadurch behebt, dass er die Stufe
+  # ganz aus dem Kreis nimmt.
+  #
+  # Gemessen strukturell, nicht am Einzelfall: derselbe Aufbau zweimal, einmal
+  # unter 12 und einmal darueber, beide Male dieselbe Gruppe, in der ich schon
+  # einfaches Mitglied bin. Vor jedem Ablesen ein Anker, dass der Momente-Bereich
+  # ueberhaupt rendert — sonst waere „Knopf weg" an einer zugeklappten Karte
+  # trivial wahr.
+  #
+  # Gemessen (nicht geschaetzt), gegen origin/main 1b7cdfcf, auf dem Bau-Server
+  # (Node v22.23.2), wo dieses Gate laeuft:
+  #   • `canShare` zurueck auf die Stufe (der Fehler selbst) → 3 von 3 rot
+  #     (Bau-Server) bzw. 2 von 2 rot lokal; stirbt am Halt „Unter 12: der Knopf
+  #     muss GENAUSO dastehen".
+  #   • nur die Pinnwand zurueck auf die Stufe → 1 rot, am Geschwister-Halt.
+  #   • Menue-Eintrag ohne Stufe (Befund „behoben", indem die Stufe ganz faellt)
+  #     → 1 rot, am Gegen-Anker.
+  #   • `canContribute` fest auf `false` → 3 rot, an den drei Zusicherungs-Halten.
+  #   • Aufbau schaltet den Momente-Bereich nicht ein → 4 rot, alle am ANKER
+  #     (mit Grund), nicht an einer Zusicherung.
+  #   • Aufbau macht mich zur Gruenderin statt zum Mitglied → 2 rot, an der
+  #     Vorbedingung.
+  #   • reine Umbenennung (canContribute/canCreateGroup/mayGroup durchgehend)
+  #     → 0 rot, 4 von 4 GRUEN: der Lauf haengt an der Zusicherung, nicht an Namen.
+  #   • heiler Stand → 0 von 12 Laeufen rot auf dem Bau-Server, 0 von 5 lokal.
+  #
+  # WAS DAZUGEHOERT, WEIL ES SONST DER NAECHSTE WIEDER SUCHT: mit kuerzeren
+  # Fristen war 1 von 22 Bau-Server-Laeufen rot — der allererste, Sekunden
+  # nachdem dort ein volles Gate die Maschine freigegeben hatte, und in 21
+  # weiteren Laeufen (drei mit absichtlich kaltem Vite) nicht wiederholbar. Die
+  # Ursache ist NICHT gefunden. Geaendert wurde darum nur die Geduld (60 s je
+  # Fall, 20–30 s je Halt): ein Halt, der auf ein VORHANDENES Element wartet,
+  # wird durch Warten nicht schwaecher — er loest sofort auf, und die Mutanten
+  # oben fallen unveraendert. Wird der Eintrag hier je wieder rot ohne
+  # Quelltext-Aenderung, faengt die Suche bei diesem Absatz an.
+  # Ohne WebRTC → 18–20 s auf dem Bau-Server (lokal ~46 s).
+  tests/kreis-moment-teilen.spec.ts
   # STUFE BEIM ANMELDEN — die Hand-Freischaltung kommt beim ERSTEN Start an (1079).
   # Vorher brauchte sie zwei: der Server hebt die Stufe erst IM WS-Handshake, der
   # Boot-`/whoami` laeuft davor, und das `auth_ok` trug sie zwar mit, las sie aber

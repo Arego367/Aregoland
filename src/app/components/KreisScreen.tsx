@@ -589,6 +589,26 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const canCreateGroup = identity !== null && snapshot.mayGroup;
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
+  // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
+  // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
+  // der Katalog stuft „Gruppe anlegen" (12) und sonst nichts im Kreis
+  // (`Doku/Agenten/FSK-Stufen.md` → „Alltag, Kreis, Tagebuch": was der Kreis
+  // selbst mitbringt — Kinder-Bereich, Taschengeld, Familien-Belohnung,
+  // Momente — bleibt ohne Stufe). `mayTakePartInGroups` sagt dasselbe über
+  // sich selbst: gestuft ist das ENTSTEHEN einer Gruppe, nicht das Reden in
+  // einer, die schon da ist.
+  //
+  // Es ist bewusst eine EIGENE Frage und nicht `canCreateGroup` (1587). Bis
+  // 1358 hieß die dort `!isChildLocked()` und traf für jedes Konto ohne
+  // Kind-Flag zu; 1358a hat sie auf FSK 12 umgestellt — richtig für den
+  // Menü-Eintrag, für den es gebaut war, und im selben Zug für sieben Knöpfe
+  // INNERHALB bestehender Gruppen. Gemessen (Aras, 1587): ein Mitglied unter
+  // 12 sah in seiner eigenen Gruppe keinen „Moment teilen"-Knopf mehr.
+  //
+  // Dass es keine zweite Meinung dazu gibt, sieht man an den Nachbarn in
+  // derselben Karte: Termin, Aufgabe und Liste anlegen war nie gestuft.
+  const canContribute = identity !== null;
+
 
 
 
@@ -1264,27 +1284,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     sections.push(
                       <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
                         onOpenMoment={(m) => setMomentView(m)}
-                        canShare={canCreateGroup} onShare={() => setComposeGroup(chat)}
+                        canShare={canContribute} onShare={() => setComposeGroup(chat)}
                         onHide={() => hideArea("moments")} groupName={chat.name} />,
                     );
                   } else if (area === "pinboard") {
                     sections.push(
                       <GroupPinboardSection key="pinboard" entries={loadPinboardEntries(chat.id)} myDeviceId={identity?.deviceId ?? ""}
-                        canAdd={canCreateGroup} onAdd={() => setComposePinboard(chat)} onRemove={removePinboard}
+                        canAdd={canContribute} onAdd={() => setComposePinboard(chat)} onRemove={removePinboard}
                         onHide={() => hideArea("pinboard")} groupName={chat.name} />,
                     );
                   } else if (area === "bring") {
                     sections.push(
                       <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
-                        canAdd={canCreateGroup} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
+                        canAdd={canContribute} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
                   } else if (area === "polls") {
                     sections.push(
                       <GroupPollSection key="polls" polls={loadPolls(chat.id)}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
-                        canAdd={canCreateGroup} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
+                        canAdd={canContribute} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
                     );
                   } else if (area === "timetable") {
@@ -1292,7 +1312,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
                         myDeviceId={identity?.deviceId ?? ""} memberDeviceIds={memberDevicesWithMe}
                         plans={loadTimetablePlans(chat.id)}
-                        canEdit={canCreateGroup} onAnnounce={announceTimetableTo}
+                        canEdit={canContribute} onAnnounce={announceTimetableTo}
                         onHide={() => hideArea("timetable")} />,
                     );
                   } else if (area === "budget") {
@@ -1309,7 +1329,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     sections.push(
                       <GroupCostSection key="costs" groupId={chat.id}
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
-                        canAdd={canCreateGroup} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
+                        canAdd={canContribute} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
                         onHide={() => hideArea("costs")} groupName={chat.name} />,
                     );
                   }
