@@ -6377,6 +6377,23 @@ PLAYWRIGHT_TESTS=(
   #           zaehlt zu hoch. Hier stand darum kurz 92 s statt 90 s fuer den
   #           Reconnect (Tester, 1484) — ungefaehrlich, weil Ueberzaehlen die
   #           Regel strenger macht und nie schwaecher, aber nicht nachrechenbar.
+  #       (c) Der Testblock endet am `});`, NICHT am naechsten `test(`. Zwischen
+  #           den Tests stehen Helfer-DEFINITIONEN, und die tragen selbst
+  #           Wartezeiten: `kreisAustritt` ruft in seinem Rumpf `oeffneBlatt`.
+  #           Wer bis zum naechsten `test(` liest, schluckt sie mit — fuer
+  #           „Gebundene Gruppe" kommen so 50 s heraus statt 30 s (gemessen:
+  #           30 = 20(oeffneBlatt@313) + 10@319, die dritte Zahl ist
+  #           oeffneBlatt@379 aus `kreisAustritt` und gehoert einem anderen
+  #           Test). Gemeldet vom Tester, der beim Nachrechnen selbst
+  #           hineinlief und die 50 s fast als Abweichung meldete (1484ae).
+  #       (a) UND (c) ziehen in ENTGEGENGESETZTE Richtungen — (a) zu wenig,
+  #       (c) zu viel —, und beide Zahlen sehen sauber aus. Wer die Regel je
+  #       automatisch prueft, muss also beides tun: am `});` enden UND den
+  #       Helfern in ihre Rumpfe folgen. Textuell allein geht es schief, nur in
+  #       verschiedene Richtungen. Der wire-Lauf zeigt, dass (c) an der FORM
+  #       haengt und nicht an heutigen Zahlen: dort steht `volleApp` genauso
+  #       zwischen zwei Tests, traegt aber momentan keine Wartezeit — die Falle
+  #       liegt scharf da und schlaegt zu, sobald jemand eine einbaut.
   #       Die Regel ist nicht theoretisch: nach der ersten Reparatur stand hier
   #       fuer Leitung 90 s gegen 95 s angemeldete Geduld — derselbe Defekt,
   #       kleiner. Wer eine Wartezeit erhoeht, rechnet die Summe neu. Beleg: derselbe Reconnect laeuft unter derselben Last
