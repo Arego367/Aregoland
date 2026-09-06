@@ -1,0 +1,151 @@
+/**
+ * Wie schnell darf eine Leitung wieder aufgebaut werden, die eben gefallen ist?
+ *
+ * ── DER ANLASS (Deckblatt 1535, Schritte K und L) ───────────────────────────
+ *
+ * Seit 1535 hängt der Zutritt zur Haus-Meta- und zur MLS-Leitung an der
+ * Zugehörigkeit. Wer nicht (mehr) dazugehört, bekommt am Beitritt einen
+ * `4001`-Rahmen — bewusst denselben, den auch eine nie angemeldete Leitung und
+ * ein Haus bekommt, das es gar nicht gibt. Der Rahmen ist dabei kein Zufall,
+ * sondern der Rückweg: der MLS-Empfänger hängt seinen Wiederaufbau an das
+ * `close`-Ereignis, und ohne es bliebe die Leitung eines frisch aufgenommenen
+ * Mitglieds offen und tot.
+ *
+ * Genau das hat aber eine Kehrseite, und die ist der Grund für diese Datei: der
+ * Wiederaufbau lief mit einem FESTEN Abstand von 3 s, ohne Ende. Ein dauerhaft
+ * Ausgeschlossener mit offener App versuchte es damit zwanzigmal je Minute,
+ * unbegrenzt — und traf damit genau den Menschen, für den der Riegel gebaut ist.
+ *
+ * ── WARUM NICHT AM CLOSE-CODE ENTSCHIEDEN WIRD ─────────────────────────────
+ *
+ * „Bei `4001` gar nicht mehr versuchen" ist der naheliegende Griff und er
+ * scheitert an zwei Stellen zugleich:
+ *
+ *  1. Es gibt ZWEI Sorten `4001`, und sie sehen für den Client gleich aus — „du
+ *     bist noch nicht dran" (das Fenster zwischen dem Aufnehmen eines Mitglieds
+ *     und dem Publizieren der Anwesenheits-Liste) und „du kommst hier nie wieder
+ *     rein". Dass sie gleich aussehen, ist Absicht: der Rahmen muss von „Haus
+ *     gibt es nicht" ununterscheidbar sein, sonst ist die Abweisung selbst der
+ *     Existenz-Melder. Am Code lässt sich das also nicht entscheiden.
+ *  2. Ein reiner Zähler („nach N Versuchen aufgeben") ließe das echte Mitglied
+ *     aus Fall 1 draußen, bis es die App neu startet — der 30-Sekunden-Takt des
+ *     Empfängers baut eine bestehende, tote Leitung NICHT neu auf, er schaltet
+ *     nur neue Räume zu.
+ *
+ * Und die Annahme, das Fenster gehe ohnehin gleich zu, trägt nicht: in 1672 ist
+ * gemessen, dass der Ausschluss DAUERHAFT sein kann (ein Haus, dessen einziger
+ * Verwalter der Gründer ist und dessen Liste nie publiziert wurde, hat keinen
+ * Kandidaten, der je nachrückt).
+ *
+ * ── WAS STATTDESSEN GILT ───────────────────────────────────────────────────
+ *
+ * Nachlassen, ohne aufzugeben. Der Abstand wächst mit jedem erfolglosen Versuch
+ * bis zu einem Deckel; aufgegeben wird nie. Damit tragen beide Fälle, ohne die
+ * zwei Sorten unterscheiden zu müssen:
+ *
+ *  * Das Fenster: die ersten Versuche liegen unverändert eng beieinander (3 s,
+ *    6 s, 12 s, 24 s) — wer im Publikations-Fenster steckt, ist binnen einer
+ *    knappen Minute wieder drin, ohne dass jemand etwas anfassen muss.
+ *  * Der Dauerfall: nach der Aufwärmphase steht der Abstand auf dem Deckel. Aus
+ *    zwanzig Versuchen je Minute werden zwölf je Stunde.
+ *
+ * ── DIE EINE UNTERSCHEIDUNG, DIE MAN BEOBACHTEN KANN ───────────────────────
+ *
+ * Nicht der Code, aber die LEBENSDAUER. Eine abgewiesene Leitung stirbt in
+ * Millisekunden (der Server schließt sie unmittelbar am `join`); eine Leitung,
+ * die wirklich gearbeitet hat und dann am Netz zerbricht, hat vorher gelebt.
+ * Wer lange genug stand, fängt darum wieder bei vorn an — sonst schleppte ein
+ * Gerät mit wackligem Netz seinen Abstand über Stunden mit und verpasste
+ * Commits, obwohl es willkommen ist.
+ *
+ * ── STREUUNG ──────────────────────────────────────────────────────────────
+ *
+ * Startet der Signaling-Server neu, fallen ALLE Leitungen im selben Augenblick.
+ * Ohne Streuung kämen sie danach auch alle im selben Augenblick wieder — und
+ * zwar immer wieder, weil der Takt sie synchron hält. Die Streuung ist darum
+ * nicht Kosmetik, sondern der Unterschied zwischen einer Welle und einem
+ * Regen. Sie ist ausschliesslich nach UNTEN gerichtet (`abstand * [0.75, 1]`):
+ * nach oben würde sie den Deckel überschreiten, und ein Deckel, den man
+ * überschreiten kann, ist keiner.
+ *
+ * ── WOFÜR DAS HIER STEHT UND NICHT IM MLS-EMPFÄNGER ────────────────────────
+ *
+ * Die Haus-Meta-Leitung hat heute GAR KEINEN Wiederaufbau (`connectSpaceMeta` in
+ * `SpacesScreen.tsx`) — sie stirbt bei jedem Netz-Aussetzer bis zum nächsten
+ * Öffnen des Hauses. Das ist Deckblatt 1671, und dort soll nicht derselbe Sturm
+ * ein zweites Mal gebaut werden. Darum kennt diese Datei kein MLS und kein Haus,
+ * sondern nur Zeitabstände.
+ */
+
+/** Erster Abstand nach einem Abbruch. Bewusst unverändert gegenüber dem festen
+ *  Takt von vorher: der Fall, den er trägt (das Publikations-Fenster), soll
+ *  nicht langsamer werden als er war. */
+export const WIEDERVERBINDEN_BASIS_MS = 3_000;
+
+/** Obergrenze. Bei 5 Minuten macht ein dauerhaft Ausgeschlossener zwölf
+ *  Versuche je Stunde statt zwölfhundert. */
+export const WIEDERVERBINDEN_DECKEL_MS = 300_000;
+
+/** Ab dieser Lebensdauer gilt eine Leitung als „hat wirklich gearbeitet" und
+ *  der Abstand fängt wieder von vorn an.
+ *
+ *  Die Zahl ist gemessen, nicht gegriffen: eine vom Beitritts-Gate abgewiesene
+ *  Leitung stirbt nach wenigen Millisekunden (gemessen in
+ *  `tests/mls-wiederverbinden.smoke.mjs`, Zahl im Kopf des Laufs). Zehn
+ *  Sekunden liegen weit darüber und weit unter jeder Leitung, die wirklich
+ *  etwas getan hat. */
+export const WIEDERVERBINDEN_STABIL_MS = 10_000;
+
+export interface WiederverbindePlanOptionen {
+  basisMs?: number;
+  deckelMs?: number;
+  stabilMs?: number;
+  /** Streufaktor-Quelle. Vorgabe `Math.random`; Prüfläufe geben einen festen
+   *  Wert, damit die Zahlen nicht wackeln. */
+  zufall?: () => number;
+}
+
+export interface WiederverbindePlan {
+  /**
+   * Eine Leitung ist gefallen. Liefert die Wartezeit bis zum nächsten Versuch.
+   *
+   * `lebensdauerMs` ist die Zeit zwischen dem Aufbau und dem Fall — das einzige
+   * Merkmal, an dem sich eine abgewiesene von einer abgebrochenen Leitung
+   * unterscheiden lässt.
+   */
+  nachAbbruch(lebensdauerMs: number): number;
+  /** Nur zum Nachsehen (Prüflauf, Anzeige): der aktuelle Stand, unverändert. */
+  stand(): { erfolgloseVersuche: number; letzterAbstandMs: number };
+}
+
+export function erzeugeWiederverbindePlan(opt: WiederverbindePlanOptionen = {}): WiederverbindePlan {
+  const basis = opt.basisMs ?? WIEDERVERBINDEN_BASIS_MS;
+  const deckel = opt.deckelMs ?? WIEDERVERBINDEN_DECKEL_MS;
+  const stabil = opt.stabilMs ?? WIEDERVERBINDEN_STABIL_MS;
+  const zufall = opt.zufall ?? Math.random;
+
+  let erfolglose = 0;
+  let letzter = 0;
+
+  return {
+    nachAbbruch(lebensdauerMs: number): number {
+      // Eine Leitung, die lange genug stand, war keine Abweisung. Der Zähler
+      // fängt von vorn an — sonst schleppte ein Gerät mit wackligem Netz seinen
+      // Abstand über Stunden mit, obwohl es willkommen ist.
+      if (Number.isFinite(lebensdauerMs) && lebensdauerMs >= stabil) erfolglose = 0;
+      erfolglose += 1;
+      // 2^(n-1), aber ohne die Exponentialrechnung ins Unendliche laufen zu
+      // lassen: `2 ** 2000` ist `Infinity`, und `Math.min(Infinity, deckel)`
+      // wäre zwar noch richtig, `Infinity * 0.8` aber nicht mehr. Der
+      // Deckel-Vergleich steht darum VOR der Streuung.
+      const roh = erfolglose >= 40 ? deckel : Math.min(basis * 2 ** (erfolglose - 1), deckel);
+      // Streuung nur nach unten (siehe Kopf): nach oben risse sie den Deckel.
+      const gestreut = Math.round(roh * (0.75 + zufall() * 0.25));
+      letzter = gestreut;
+      return gestreut;
+    },
+    stand() {
+      return { erfolgloseVersuche: erfolglose, letzterAbstandMs: letzter };
+    },
+  };
+}

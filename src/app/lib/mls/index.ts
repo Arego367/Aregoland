@@ -67,11 +67,13 @@ export {
 
 export {
   subscribeMlsBroadcast,
+  subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
   encodeBroadcastMessage,
   type MlsBroadcastMessage,
   type MlsBroadcastKind,
   type MlsBroadcastSubscription,
+  type MlsBroadcastPersistentSubscription,
 } from './commit-broadcast';
 
 export {

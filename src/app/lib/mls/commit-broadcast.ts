@@ -50,6 +50,7 @@ import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { loadIdentity } from '@/app/auth/identity';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
+import { erzeugeWiederverbindePlan, type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
@@ -145,6 +146,111 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
     ws,
     spaceId: opts.spaceId,
     close: () => { try { ws.close(); } catch { /* */ } },
+  };
+}
+
+/**
+ * Dieselbe Leitung, aber sie bleibt bestehen: fällt sie, wird sie nach einer
+ * wachsenden Wartezeit neu aufgebaut (`reconnect-plan.ts`).
+ *
+ * ── WARUM DAS HIER STEHT UND NICHT IM EMPFÄNGER-HAKEN ──────────────────────
+ *
+ * Es stand dort — als drei Zeilen im `close`-Ereignis von
+ * `use-mls-commit-receiver.ts`, mit einem festen Abstand von 3 s. Zwei Gründe
+ * haben es hierher gezogen:
+ *
+ *  1. **Es war nicht messbar.** Der Haken lebt in React und liest seine Räume
+ *     aus der IndexedDB; ein Prüflauf hätte einen Browser samt vorbereitetem
+ *     MLS-Stand gebraucht, um drei Zeilen Zeitrechnung zu sehen. Hier ist es ein
+ *     gewöhnliches Modul: `tests/mls-wiederverbinden.smoke.mjs` fährt es gegen
+ *     einen ECHTEN Signaling-Server und liest die Abstände am Draht ab.
+ *  2. **Der Takt gehörte dem Server, nicht dem Empfänger.** Seit 1535 weist das
+ *     Beitritts-Gate ab, wer nicht (mehr) zum Haus gehört — mit dem
+ *     `close`-Rahmen, an dem der Wiederaufbau hängt. Wie oft dagegen angeklopft
+ *     wird, ist eine Frage an die Leitung und nicht an den Empfänger.
+ *
+ * Der Haken ruft jetzt nur noch hier herein; er hält keinen Zeitgeber mehr.
+ *
+ * ── WAS „ES HAT GEKLAPPT" HEISST ──────────────────────────────────────────
+ *
+ * Nicht `onOpen`. Der feuert, sobald der `join` RAUS ist — bei einem
+ * Ausgeschlossenen also auch, unmittelbar bevor der Server zumacht. Gemessen
+ * wird darum die LEBENSDAUER der Leitung; die Begründung steht im Kopf von
+ * `reconnect-plan.ts`.
+ */
+export interface MlsBroadcastPersistentOptions extends MlsBroadcastSubscribeOptions {
+  /** Vorgabe: der gemeinsame Plan aus `reconnect-plan.ts`. Prüfläufe geben
+   *  einen eigenen mit, um ohne echtes Warten zu messen. */
+  plan?: WiederverbindePlan;
+  /** Wird vor JEDEM Aufbau-Versuch gerufen (auch dem ersten) — für Prüfläufe
+   *  und für die Fehlersuche. `wartezeitMs` ist die Pause, die vor diesem
+   *  Versuch lag (0 beim ersten). */
+  onVersuch?(nr: number, wartezeitMs: number): void;
+  /** Zeitgeber, damit ein Prüflauf nicht in Echtzeit warten muss. */
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+  jetzt?: () => number;
+}
+
+export interface MlsBroadcastPersistentSubscription {
+  /** Die AKTUELLE Leitung — wechselt bei jedem Wiederaufbau. Kann `null` sein,
+   *  solange gewartet wird. */
+  aktuelle(): MlsBroadcastSubscription | null;
+  /** Endgültig abbauen: kein weiterer Versuch, offener Zeitgeber gelöscht. */
+  close(): void;
+}
+
+export function subscribeMlsBroadcastPersistent(
+  opts: MlsBroadcastPersistentOptions,
+): MlsBroadcastPersistentSubscription {
+  const plan = opts.plan ?? erzeugeWiederverbindePlan();
+  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const jetzt = opts.jetzt ?? (() => Date.now());
+
+  let sub: MlsBroadcastSubscription | null = null;
+  let timer: unknown = null;
+  let beendet = false;
+  let versuch = 0;
+
+  const aufbauen = (wartezeitMs: number) => {
+    if (beendet) return;
+    versuch += 1;
+    opts.onVersuch?.(versuch, wartezeitMs);
+    // Der Rückruf darf abbauen — ein Prüflauf tut genau das, sobald er genug
+    // Abstände gesehen hat. Ohne diese zweite Frage bliebe danach eine Leitung
+    // stehen, die niemandem mehr gehört und die kein `close()` mehr erreicht.
+    if (beendet) return;
+    const seit = jetzt();
+    const s = subscribeMlsBroadcast({
+      spaceId: opts.spaceId,
+      onMessage: opts.onMessage,
+      onError: opts.onError,
+      onOpen: opts.onOpen,
+    });
+    sub = s;
+    // `close` kommt in JEDER Lage genau einmal: nach einem Fehler, nach dem
+    // Abweisen durch das Beitritts-Gate und beim gewöhnlichen Netz-Abbruch.
+    // Darum hängt der Wiederaufbau hier und nicht an `onError` — sonst zählte
+    // ein Fehler, der die Leitung mitnimmt, doppelt.
+    s.ws.addEventListener('close', () => {
+      if (beendet || sub !== s) return;
+      sub = null;
+      const wartezeit = plan.nachAbbruch(jetzt() - seit);
+      timer = setTimer(() => { timer = null; aufbauen(wartezeit); }, wartezeit);
+    });
+  };
+
+  aufbauen(0);
+
+  return {
+    aktuelle: () => sub,
+    close: () => {
+      beendet = true;
+      if (timer !== null) { clearTimer(timer); timer = null; }
+      sub?.close();
+      sub = null;
+    },
   };
 }
 

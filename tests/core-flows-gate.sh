@@ -5859,6 +5859,43 @@ SMOKE_TESTS=(
   #        des Erzeugten und an der Wirkung, nicht an unseren Namen; sonst hielte
   #        er beim naechsten Umbau alle auf, ohne dass etwas kaputt waere.
   tests/space-domains-nginx.smoke.mjs
+  # DER AUSGESPERRTE HAEMMERT NICHT MEHR (Deckblatt 1535, Schritte K und L).
+  #        1535 haengt den Zutritt zur MLS- und zur Meta-Leitung an die
+  #        Zugehoerigkeit. Wer nicht (mehr) dazugehoert, bekommt am Beitritt
+  #        einen 4001-Rahmen — bewusst denselben wie eine nie angemeldete
+  #        Leitung und wie ein Haus, das es gar nicht gibt. Der Rahmen ist der
+  #        RUECKWEG: der MLS-Empfaenger haengt seinen Wiederaufbau daran.
+  #        Genau das hatte eine Kehrseite: der Wiederaufbau lief mit einem
+  #        FESTEN Takt von 3 s, ohne Ende — ein dauerhaft Ausgeschlossener mit
+  #        offener App klopfte zwanzigmal je Minute an, unbegrenzt.
+  #        „Bei 4001 aufgeben" taugt NICHT: es gibt zwei Sorten 4001, und sie
+  #        sehen fuer den Client gleich aus (das ist Absicht — sonst waere die
+  #        Abweisung der Existenz-Melder). Ein reiner Zaehler liesse das frisch
+  #        aufgenommene Mitglied draussen, bis es die App neu startet; und in
+  #        1672 ist gemessen, dass der Ausschluss DAUERHAFT sein kann. Gebaut
+  #        ist darum ein wachsender Abstand mit Deckel: nachlassen, ohne
+  #        aufzugeben.
+  #        Geprueft wird gegen einen ECHTEN Signaling-Server, mit virtueller
+  #        Uhr (der Zeitgeber feuert sofort, gezaehlt wird der VERLANGTE
+  #        Abstand) — sonst liefe der Lauf ueber eine Stunde. Die Uhr hat ein
+  #        BUDGET, und das ist kein Komfort: wer „aufgeben" als sehr grossen
+  #        Abstand ausdrueckt, kaeme sonst durch, weil die verlangte Zahl
+  #        weggeworfen wird.
+  #        Gemessen vor dem Eintragen: 5 von 5 Laeufen gruen (17 Pruefungen),
+  #        langsamster 7 s. Gegen sieben Mutanten je 3 Laeufe, jeder vor dem
+  #        Lauf im Baum nachgewiesen, jedes Mal dieselbe Zahl — und jeder
+  #        stirbt an einem ANDEREN Halt: Deckel weg -> 5 rot; Wachstum weg ->
+  #        4; Ruecksetzen weg -> 1; Aufgeben nach 5 Versuchen -> 1
+  #        (Aufbau-Waechter H2); Wiederaufbau ganz weg -> 2; Stabil-Schwelle
+  #        auf 50 ms -> 1; Wiederaufbau am FALSCHEN Raum -> 2 (nur die
+  #        Fenster-Pruefung sieht ihn). Der letzte ist der wichtigste: ohne ihn
+  #        haette die Fenster-Pruefung gar keinen eigenen Mutanten, und ein
+  #        Mutant belegt nur die Zusicherungen BIS zu der, an der er stirbt.
+  #        Und einer, der GRUEN bleiben MUSS: drei Namen durchgaengig
+  #        umbenannt -> 3 von 3 gruen.
+  #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
+  #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
+  tests/mls-wiederverbinden.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

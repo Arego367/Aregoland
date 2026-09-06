@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import {
-  subscribeMlsBroadcast,
+  subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
   encodeBroadcastMessage,
   applyIncomingCommit,
@@ -12,7 +12,7 @@ import {
   deleteMlsGroupRecord,
   MLS_GROUPS_CHANGED_EVENT,
   type MlsBroadcastMessage,
-  type MlsBroadcastSubscription,
+  type MlsBroadcastPersistentSubscription,
 } from "@/app/lib/mls";
 
 // 596: MLS-Commit-Empfang. Der Sende-Pfad (publishMlsBroadcast in
@@ -67,8 +67,14 @@ import {
  *  in der Testphase nicht erreicht), also genügt ein gemächlicher Takt. */
 const REEVAL_INTERVAL_MS = 30_000;
 
-/** Wartezeit vor dem Reconnect nach einem WS-Abbruch. */
-const RECONNECT_DELAY_MS = 3_000;
+// Der Wiederaufbau nach einem Abbruch liegt seit 1535k/l nicht mehr hier,
+// sondern in `subscribeMlsBroadcastPersistent` (`mls/commit-broadcast.ts`) mit
+// wachsendem Abstand aus `reconnect-plan.ts`. Hier stand ein FESTER Takt von
+// 3 s ohne Ende — und seit 1535 weist das Beitritts-Gate ab, wer nicht (mehr)
+// zum Haus gehört. Ein dauerhaft Ausgeschlossener mit offener App klopfte damit
+// zwanzigmal je Minute an, unbegrenzt, und traf genau den Menschen, für den der
+// Riegel gebaut ist. Warum weder „bei 4001 aufgeben" noch ein reiner Zähler
+// taugt, steht im Kopf von `reconnect-plan.ts`.
 
 /** 596b — Drosselung: nicht für jeden Lücken-Commit erneut einen Resync anfragen.
  *  Ein offener Request gilt so lange als „in Bearbeitung". */
@@ -81,14 +87,13 @@ const RESYNC_RESPOND_DEBOUNCE_MS = 5_000;
 interface SpaceMlsEntry {
   spaceId: string;
   registrationId: number;
-  sub: MlsBroadcastSubscription | null;
+  sub: MlsBroadcastPersistentSubscription | null;
   /** Bewusst abgebaut — kein Reconnect mehr. */
   closed: boolean;
   /** Serialisierungs-Kette: Commits eines Raums streng nacheinander anwenden.
    *  Paralleles processPrivateMessage auf demselben State würde out-of-order
    *  laufen und der zweite Commit bräche auf der Epoch-Grenze. */
   queue: Promise<void>;
-  reconnectTimer: number | null;
   /** 596b — reine Drossel: Zeitpunkt der zuletzt GESENDETEN Resync-Anfrage
    *  (0 = nie). Verhindert Request-Spam, sagt NICHTS über offene Antworten. */
   resyncRequestedAt: number;
@@ -123,10 +128,9 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
 
     const teardown = (entry: SpaceMlsEntry) => {
       entry.closed = true;
-      if (entry.reconnectTimer !== null) {
-        clearTimeout(entry.reconnectTimer);
-        entry.reconnectTimer = null;
-      }
+      // Der Zeitgeber des Wiederaufbaus liegt seit 1535k/l im Abonnement
+      // selbst — sein `close` löscht ihn mit. Ein zweiter Merker hier wäre die
+      // Sorte Doppelbuchführung, die beim nächsten Umbau auseinanderläuft.
       entry.sub?.close();
       entry.sub = null;
     };
@@ -336,20 +340,16 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
 
     const connect = (entry: SpaceMlsEntry) => {
       if (entry.closed || !active) return;
-      const sub = subscribeMlsBroadcast({
+      // Ein Aufruf, kein Zeitgeber: das Abonnement hält sich selbst am Leben und
+      // lässt dabei nach, ohne aufzugeben (1535k/l).
+      entry.sub = subscribeMlsBroadcastPersistent({
         spaceId: entry.spaceId,
         onMessage: (msg) => handleMessage(entry, msg),
         onError: () => {
-          // close-Handler übernimmt den Reconnect — hier nichts weiter tun.
+          // Der Wiederaufbau hängt am `close`, nicht am Fehler — sonst zählte
+          // ein Fehler, der die Leitung mitnimmt, doppelt.
         },
       });
-      // subscribeMlsBroadcast handhabt keinen Reconnect (bewusst), wir hängen ihn
-      // hier an: bei jedem unbeabsichtigten close nach kurzer Pause neu verbinden.
-      sub.ws.addEventListener("close", () => {
-        if (entry.closed || !active) return;
-        entry.reconnectTimer = window.setTimeout(() => connect(entry), RECONNECT_DELAY_MS);
-      });
-      entry.sub = sub;
     };
 
     const reevaluate = async () => {
@@ -384,7 +384,6 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             sub: null,
             closed: false,
             queue: Promise.resolve(),
-            reconnectTimer: null,
             resyncRequestedAt: 0,
             resyncPending: false,
             resyncInFlight: false,
