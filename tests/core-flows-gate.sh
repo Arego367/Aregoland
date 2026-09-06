@@ -5920,18 +5920,25 @@ SMOKE_TESTS=(
   #        BUDGET, und das ist kein Komfort: wer „aufgeben" als sehr grossen
   #        Abstand ausdrueckt, kaeme sonst durch, weil die verlangte Zahl
   #        weggeworfen wird.
-  #        Gemessen vor dem Eintragen: 5 von 5 Laeufen gruen (17 Pruefungen),
-  #        langsamster 7 s. Gegen sieben Mutanten je 3 Laeufe, jeder vor dem
-  #        Lauf im Baum nachgewiesen, jedes Mal dieselbe Zahl — und jeder
-  #        stirbt an einem ANDEREN Halt: Deckel weg -> 5 rot; Wachstum weg ->
-  #        4; Ruecksetzen weg -> 1; Aufgeben nach 5 Versuchen -> 1
-  #        (Aufbau-Waechter H2); Wiederaufbau ganz weg -> 2; Stabil-Schwelle
-  #        auf 50 ms -> 1; Wiederaufbau am FALSCHEN Raum -> 2 (nur die
-  #        Fenster-Pruefung sieht ihn). Der letzte ist der wichtigste: ohne ihn
-  #        haette die Fenster-Pruefung gar keinen eigenen Mutanten, und ein
-  #        Mutant belegt nur die Zusicherungen BIS zu der, an der er stirbt.
-  #        Und einer, der GRUEN bleiben MUSS: drei Namen durchgaengig
+  #        Gemessen: 5 von 5 Laeufen gruen (19 Pruefungen), langsamster 9 s.
+  #        Gegen acht Mutanten je 3 Laeufe, jeder vor dem Lauf im Baum
+  #        nachgewiesen, jedes Mal dieselbe Zahl — und jeder stirbt an einem
+  #        ANDEREN Halt: Deckel weg -> 5 rot (H2 fester Takt); Wachstum weg ->
+  #        4 (H3); Ruecksetzen weg -> 1 (H4); Aufgeben nach 5 Versuchen -> 1
+  #        (Aufbau-Waechter H2); Wiederaufbau ganz weg -> 2 (H1); Stabil-
+  #        Schwelle auf 50 ms -> 1 (H1); Wiederaufbau am FALSCHEN Raum -> 3
+  #        (H5); Klammer um den gescheiterten Aufbau weg -> 1 (H6, als
+  #        Abbruch). Und einer, der GRUEN bleiben MUSS: drei Namen durchgaengig
   #        umbenannt -> 3 von 3 gruen.
+  #        ZWEI DAVON KAMEN ERST IM ZWEITEN ANLAUF, und beide gehoeren
+  #        hierher: „Aufgeben nach 5 Versuchen" sah aus wie der Mutant fuer die
+  #        Fenster-Pruefung — er stirbt aber schon an H2, weil die Reihe dort
+  #        21 Versuche braucht; H5 waere damit UNBELEGT geblieben, und die
+  #        Zahl „1 rot" daneben haette das verdeckt. Und der Raum-Mutant griff
+  #        beim zweiten Durchgang GAR NICHT mehr (die Einrueckung hatte sich
+  #        durch die Klammer geaendert) — er meldete nichts und fehlte still
+  #        in der Tabelle. Ein Mutant, der nicht greift, sieht aus wie einer,
+  #        der nichts findet.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
   tests/mls-wiederverbinden.smoke.mjs

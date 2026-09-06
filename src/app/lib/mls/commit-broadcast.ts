@@ -222,12 +222,30 @@ export function subscribeMlsBroadcastPersistent(
     // stehen, die niemandem mehr gehört und die kein `close()` mehr erreicht.
     if (beendet) return;
     const seit = jetzt();
-    const s = subscribeMlsBroadcast({
-      spaceId: opts.spaceId,
-      onMessage: opts.onMessage,
-      onError: opts.onError,
-      onOpen: opts.onOpen,
-    });
+    let s: MlsBroadcastSubscription;
+    try {
+      s = subscribeMlsBroadcast({
+        spaceId: opts.spaceId,
+        onMessage: opts.onMessage,
+        onError: opts.onError,
+        onOpen: opts.onOpen,
+      });
+    } catch (err) {
+      // Der AUFBAU selbst ist gescheitert — es gibt keine Leitung, also kommt
+      // auch kein `close`, an dem der Wiederaufbau sonst hängt. Ohne diese
+      // Klammer stürbe das Abonnement genau hier und für immer: still, offen
+      // für niemanden, und beim nächsten Versuch käme nichts mehr. Genau die
+      // Klasse, gegen die dieser ganze Umbau gebaut ist.
+      //
+      // Der Fall ist echt: `signalingWsUrl()` liest `window.location`, und ein
+      // `WebSocket`-Aufbau wirft bei einer unbrauchbaren Adresse sofort. Der
+      // Plan bekommt Lebensdauer 0 — ein Aufbau, der gar nicht zustande kam,
+      // hat nicht gearbeitet.
+      opts.onError?.(err);
+      const wartezeitNachFehler = plan.nachAbbruch(0);
+      timer = setTimer(() => { timer = null; aufbauen(wartezeitNachFehler); }, wartezeitNachFehler);
+      return;
+    }
     sub = s;
     // `close` kommt in JEDER Lage genau einmal: nach einem Fehler, nach dem
     // Abweisen durch das Beitritts-Gate und beim gewöhnlichen Netz-Abbruch.

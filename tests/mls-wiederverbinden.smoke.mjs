@@ -333,6 +333,44 @@ try {
     check(`H5 und zwar binnen zwei Minuten — ein Zähler, der vorher aufgäbe, verlöre genau diesen Menschen`,
       lauf.virtuellMs <= 120_000 && lauf.versuche >= 4);
   }
+  // ══ H6 — ein gescheiterter AUFBAU tötet das Abonnement nicht ═══════════
+  //
+  // Es gibt eine Lage, in der gar keine Leitung entsteht — dann kommt auch kein
+  // `close`, an dem der Wiederaufbau sonst hängt. Ohne Klammer stürbe das
+  // Abonnement genau dort, still und für immer: die Klasse, gegen die dieser
+  // ganze Umbau gebaut ist.
+  //
+  // Hergestellt wird der Schaden echt, nicht nachgestellt: `signalingWsUrl()`
+  // liest `window.location`; ohne sie wirft der Aufbau sofort. Wer den Fall nur
+  // beschriebe, statt ihn herzustellen, hätte eine Zeile ohne Beleg.
+  {
+    const echteLocation = globalThis.location;
+    delete globalThis.location;
+    let wiederDa = false;
+    const p = erzeugeWiederverbindePlan({ zufall: () => 1 });
+    const lauf = await taktMessen({
+      plan: p,
+      budgetMs: 60_000,
+      stehtNachMs: 1_200,
+      vorVersuch: (nr) => {
+        // Nach zwei gescheiterten Aufbauten ist die Adresse wieder da. Der
+        // Prüfling gehört seit H5 zum Haus, die Leitung muss also stehen.
+        if (nr === 3 && !wiederDa) { wiederDa = true; globalThis.location = echteLocation; }
+      },
+    });
+    globalThis.location = echteLocation;
+    aufbau('H6: die ersten beiden Aufbauten sind wirklich gescheitert', lauf.versuche >= 3);
+    check(`H6 ein gescheiterter Aufbau wird wiederholt statt still zu sterben `
+      + `(${lauf.versuche} Versuche, Ende: ${lauf.grund})`,
+      lauf.grund === 'steht');
+  }
+} catch (err) {
+  // Ein Abbruch soll als ROT mit Grund enden, nicht als nackter Stapel ohne
+  // Zusammenfassung: sonst liest sich ein wirklich gefundener Fehler wie ein
+  // kaputter Prüflauf, und die Zeile „n ok, m fehlgeschlagen" fehlt dem, der
+  // das Protokoll überfliegt.
+  bad++;
+  console.error(`✗ LAUF ABGEBROCHEN: ${err?.stack ?? err}`);
 } finally {
   child.kill('SIGTERM');
   await warte(200);
