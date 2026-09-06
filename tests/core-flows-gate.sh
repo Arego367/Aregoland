@@ -9239,6 +9239,63 @@ PLAYWRIGHT_TESTS=(
   #       Inhalts-Aenderung nicht; `dropLocal` meldet sie nicht; und das
   #       Zusammenfassen feuert nur einmal und verschluckt danach alles.
   tests/speicher-karte-frisch.spec.ts
+
+  # DEMO-MODUS — laesst die begehbare Fassung das ECHTE Konto in Ruhe, und
+  #       schickt sie wirklich nichts hinaus? `/?demo=1` startet die ECHTE App
+  #       mit erfundenen Daten (Card 0.59), auf demselben Geraet, auf dem Aras
+  #       sein echtes Konto hat. Laeuft die Trennung nicht, ist der Schaden
+  #       nicht „ein Bildschirm sieht falsch aus": die App schreibt die
+  #       erfundene Identitaet ueber seine eigene, und ohne Identitaet legt
+  #       App.tsx still ein NEUES Konto an. Der Server speichert nichts —
+  #       verloren ist verloren.
+  #
+  #       UND DER FEHLER WAERE STILL. Nichts wird rot, kein Bildschirm sieht
+  #       anders aus; man saehe es erst beim naechsten echten Start. Genau
+  #       dafuer steht der Eintrag hier: ein Rueckfall faellt sonst niemandem
+  #       auf, weil es nichts gibt, das auffallen koennte.
+  #
+  #       Zwei Faelle, beide pruefen eine ABWESENHEIT — und eine Abwesenheit
+  #       ist auf einer leeren Seite trivial wahr. Vor jedem Ablesen steht
+  #       darum ein Anker: dass das echte Konto wirklich liegt, dass die Demo
+  #       wirklich laeuft, und dass die Messung an der ECHTEN App ueberhaupt
+  #       etwas misst (dort muessen Server-Aufrufe auftauchen, sonst sagt die
+  #       Null im Demo-Fall nichts ueber die Demo, sondern nur ueber den
+  #       Zaehler). Nur der Dev-Server, keine Gegenstelle: 2 Tests, ~19 s.
+  #
+  #       Der Fall haengt an KEINEM Namen — nur die Adresse `?demo=1` ist
+  #       Schnittstelle. Gegengeprueft mit einem Mutanten, der GRUEN bleiben
+  #       musste und blieb: alle internen Namen der Trennung durchgaengig
+  #       umbenannt.
+  #
+  #       Was er ausdruecklich NICHT zusichert: die Signaling-Leitung. In
+  #       diesem Aufbau oeffnet die ECHTE App keine (das von Hand geschriebene
+  #       Konto traegt keinen brauchbaren Schluessel, der Posteingang kommt gar
+  #       nicht so weit; die zwei Sockets, die auftauchen, sind der
+  #       Nachlade-Kanal des Dev-Servers). Eine Zusicherung „die Demo oeffnet
+  #       keine Leitung" waere hier trivial wahr und bliebe auch dann gruen,
+  #       wenn der Riegel ganz fehlte. Gemessen von Hand, siehe Card 0.59.
+  #
+  #       Gemessen vor dem Eintragen, auf dem BAU-SERVER (dort laeuft dieses
+  #       Gate, Node 22.23.2 — Card 0.54), gegen 9f047cd7: 7 von 7 Laeufen
+  #       gruen, davon 3 mit `CI=1` wie das Gate selbst; langsamster Lauf
+  #       19,5 s, kein einziger Wiederholungs-Versuch noetig.
+  #       Gegen kaputte Staende — sechs Mutanten, jeder VOR dem Ablesen als im
+  #       Baum stehend belegt, und jeder stirbt an einem ANDEREN Halt (sonst
+  #       waeren die Halte dahinter unbelegt):
+  #         Trennung des Speichers ausgebaut -> „die Demo liest den echten
+  #           Speicher nicht"
+  #         Fassung schreibt durch -> „das echte Konto steht unveraendert da"
+  #         dasselbe, aber nicht fuer die Identitaet -> „aus der Demo ist
+  #           nichts im echten Speicher gelandet"
+  #         dasselbe, nur fuer die Kontakte -> „die erfundenen Menschen sind
+  #           nicht im echten Konto"
+  #         Netz-Riegel (fetch) ausgebaut -> „die Demo fragt keinen Server"
+  #         main-app VOR der Trennung geladen -> derselbe Halt
+  #       Die zwei tragenden davon (Speicher-Trennung, Netz-Riegel) am
+  #       aktuellen Stand noch einmal gesetzt, nachdem ein fremder Commit
+  #       (270651d7) den Wortschatz angefasst hatte, durch den dieser Lauf
+  #       geht -> beide weiterhin rot am richtigen Halt.
+  tests/demo-mode.spec.ts
 )
 
 echo
