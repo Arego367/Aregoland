@@ -138,6 +138,10 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // LWW-Zeitstempel und die offene Zustell-Liste einer laufenden Rotation
   // gehören zum selben Identitäts-Material und überleben „Lokal löschen" mit.
   'aregoland_account_secret_prev',
+  // 1531: lokaler Ablauf-Stempel der Lese-Gnadenfrist — gehört zu `_prev` und
+  // muss mit ihm zusammen überleben, sonst begänne die Frist nach „Lokal löschen"
+  // von vorn.
+  'aregoland_account_secret_prev_at',
   'aregoland_account_secret_rotated_at',
   'aregoland_account_secret_rotation_pending',
   // 1061: das Entsperr-Geheimnis (auth/unlock-secret.ts) samt LWW-Stempel. Es ist

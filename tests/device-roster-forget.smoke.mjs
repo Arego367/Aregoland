@@ -1,0 +1,160 @@
+// Wächter: ein abgelöstes Gerät fällt SOFORT aus der geteilten Geräte-Liste
+// (Deckblatt 1531, Befund 1531s).
+//
+// ANLASS: Die geteilte Liste (`getAccountRoster`) wurde nur EINMAL PRO APP-START
+// geräumt — `pruneUnlinked` hängt hinter dem Einmal-Riegel in
+// `initAccountDevices`, und `removeOtherDevice` rief danach bloß `refresh()`, was
+// die Anzeige setzt und sonst nichts. Bis zum nächsten Start stand ein soeben
+// entferntes Gerät also weiter drin.
+//
+// WARUM DAS WEH TUT und nicht bloß unordentlich ist: beim KIND ist genau diese
+// Liste die Quelle für `guardianRecipients`. Solange das entfernte Gerät dort
+// steht, versiegelt das Kind seine Kinderschutz-Meldungen weiter für dieses Gerät
+// — und es öffnet sie. Das hängt NICHT am Abgleich-Schlüssel; die Rotation aus
+// 1531c schließt diesen Weg nicht mit. Es sind zwei verschiedene Listen: die
+// Peer-Liste des Abgleichs kommt aus der Server-Registry und schrumpft sofort,
+// diese hier nicht (1531y).
+//
+// Der Mensch hat den Widerruf ausgelöst und die App hat ihn bestätigt; bis dahin
+// blieb der FREIERE Zustand stehen (**P16**: im Zweifel bleibt der sichere).
+//
+// DER TEILEN-STEMPEL IST DER TEIL, AN DEM ALLES HÄNGT: käme die geschrumpfte
+// Liste mit GLEICHEM Stempel, wiese die LWW sie ab und das entfernte Gerät bliebe
+// beim Kind Empfänger (gemessen, 1531s). Darum steht er hier als eigene Prüfung.
+//
+// Läuft als:  npx tsx tests/device-roster-forget.smoke.mjs
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.Event = class { constructor(type) { this.type = type; } };
+globalThis.CustomEvent = globalThis.Event;
+
+import { readFileSync } from 'fs';
+import { getAccountRoster, getShareUpdatedAt, forgetAccountDevice } from '../src/app/lib/account-devices.ts';
+
+const ROSTER = 'aregoland_account_devices';
+const SELF = 'AC-SELBST';
+const WEG = 'AC-ENTFERNT';
+const BLEIBT = 'AC-GESCHWISTER';
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`  ok  ${msg}`);
+  else { failed++; console.error(`  FEHLER  ${msg}`); }
+}
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+/** Konto mit drei Geräten aufsetzen: dieses hier, ein Geschwister, ein zu entfernendes. */
+function setup() {
+  store.clear();
+  store.set('aregoland_identity', JSON.stringify({
+    deviceId: SELF, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+    keyType: 'jwk', displayName: '', createdAt: '2026-01-01T00:00:00.000Z',
+  }));
+  const eintrag = (deviceId) => ({
+    deviceId, publicKeyJwk: {}, isMain: false, updatedAt: '2026-01-01T00:00:00.000Z',
+  });
+  store.set(ROSTER, JSON.stringify({
+    [SELF]: eintrag(SELF), [BLEIBT]: eintrag(BLEIBT), [WEG]: eintrag(WEG),
+  }));
+}
+const ids = () => getAccountRoster().map((d) => d.deviceId).sort();
+
+// ── 1. Das abgelöste Gerät ist sofort draußen ────────────────────────────────
+{
+  setup();
+  ok(ids().join() === [SELF, BLEIBT, WEG].sort().join(), 'Ausgangslage: drei Geräte in der Liste');
+  ok(forgetAccountDevice(WEG) === true, 'das abgelöste Gerät wird genommen');
+  ok(!ids().includes(WEG), 'und steht sofort nicht mehr drin — ohne App-Neustart');
+}
+
+// ── 2. GEGENPROBE: die echten Geschwister bleiben ────────────────────────────
+// Ohne sie misst der Lauf nur, dass die Liste kleiner wird. Eine Fassung, die die
+// ganze Liste leert, wäre genauso grün — und würde beim Kind ALLE Verwalter-Geräte
+// aus `guardianRecipients` werfen. Das wäre schlimmer als das offene Fenster (R1).
+{
+  ok(ids().includes(BLEIBT), 'das echte Geschwister steht weiter drin');
+  ok(ids().includes(SELF), 'und dieses Gerät selbst auch');
+}
+
+// ── 3. Der Teilen-Stempel steigt — sonst weist die LWW die kleinere Liste ab ──
+{
+  setup();
+  const vorher = getShareUpdatedAt();
+  ok(!!vorher, 'vorher steht ein Teilen-Stempel');
+  forgetAccountDevice(WEG);
+  const nachher = getShareUpdatedAt();
+  ok(nachher > vorher, 'nach dem Entfernen ist er neuer — die geschrumpfte Liste überholt die alte');
+}
+
+// ── 3b. Auch ZWEI Änderungen in derselben Millisekunde steigen ───────────────
+// Das ist der Fall, der die Zeile oben allein nicht abdeckt: `nowIso()` hat
+// Millisekunden-Auflösung, zwei Änderungen im selben Tick bekämen sonst denselben
+// Stempel — und die zweite, kleinere Liste würde von der LWW abgewiesen. Hier
+// laufen die Aufrufe unmittelbar hintereinander, treffen also praktisch sicher
+// dieselbe Millisekunde.
+{
+  setup();
+  const a = getShareUpdatedAt();
+  forgetAccountDevice(WEG);
+  const b = getShareUpdatedAt();
+  forgetAccountDevice(BLEIBT);
+  const c = getShareUpdatedAt();
+  ok(b > a && c > b, 'der Stempel steigt bei jeder Änderung STRENG, auch im selben Tick');
+}
+
+// ── 4. Sich selbst nimmt es nie aus der Liste ────────────────────────────────
+// Ein Gerät, das sich selbst vergisst, verschwindet aus der Liste, die es an seine
+// Geschwister verteilt — und trüge sich damit selbst aus dem eigenen Konto aus.
+{
+  setup();
+  ok(forgetAccountDevice(SELF) === false, 'das eigene Gerät wird abgewiesen');
+  ok(ids().includes(SELF), 'und steht unverändert in der Liste');
+}
+
+// ── 5. Nichts zu tun heißt nichts anfassen ───────────────────────────────────
+// Ein unbekannter Name darf weder die Liste noch den Stempel bewegen: ein
+// grundlos angehobener Stempel schickt bei jedem Aufruf eine Liste durchs Konto.
+{
+  setup();
+  const vorher = getShareUpdatedAt();
+  ok(forgetAccountDevice('AC-GIBT-ES-NICHT') === false, 'ein unbekanntes Gerät ergibt „nichts getan"');
+  ok(forgetAccountDevice('') === false, 'eine leere Kennung ebenso');
+  ok(getShareUpdatedAt() === vorher, 'und der Teilen-Stempel steht still');
+  ok(ids().length === 3, 'die Liste ist unverändert');
+}
+
+// ── 6. Das Entfernen in der Oberfläche ruft es auch wirklich ─────────────────
+// Die Zeilen oben messen die Funktion. Ob der Entfernen-Weg sie benutzt, ist eine
+// Frage an den Quelltext — ausdrücklich GELESEN, nicht gefahren. Eng geprüft: der
+// Aufruf steht INNERHALB von `removeOtherDevice` und NACH dem Ablösen; davor wäre
+// er wirkungslos, wenn das Ablösen fehlschlägt und die Funktion vorher aussteigt.
+{
+  const tab = read('src/app/components/settings/CloudDeviceBackupTab.tsx');
+  const fn = tab.slice(tab.indexOf('const removeOtherDevice ='));
+  const body = fn.slice(0, fn.indexOf('\n  };'));
+  ok(!!body && body.length < 2000, 'removeOtherDevice ist gefunden und abgegrenzt');
+  const abloesen = body.indexOf('await unlinkDevice(');
+  const vergessen = body.indexOf('forgetAccountDevice(');
+  ok(abloesen >= 0, 'der Weg löst ab');
+  ok(vergessen >= 0, 'und nimmt das Gerät aus der geteilten Liste');
+  ok(abloesen < vergessen, 'und zwar NACH dem Ablösen, nicht davor');
+}
+
+console.log(failed ? `\n${failed} Prüfung(en) rot.` : '\nAlle Prüfungen grün.');
+process.exit(failed ? 1 : 0);

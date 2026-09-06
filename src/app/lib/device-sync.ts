@@ -1109,6 +1109,19 @@ class DeviceSyncManager {
     maybeShowSyncBrokenToast();
   }
 
+  /**
+   * 1531: Den Vorgänger-Schlüssel aus dem LAUFENDEN Abgleich ziehen, sobald die
+   * Rotation fertig ist (`account-secret-rotation.ts` → `finishRotation`).
+   *
+   * `this.prevKey` wird beim Aufsetzen aus `getPrevAccountSecret()` abgeleitet und
+   * lebt danach im Arbeitsspeicher weiter. Nur den Speicher zu leeren, hieße den
+   * Schlüssel bis zum nächsten App-Start scharf zu lassen — genau in dem Fenster,
+   * das die Rotation gerade zumachen sollte.
+   */
+  dropPrevKey(): void {
+    this.prevKey = null;
+  }
+
   /** 662p: In-Memory-Fehl-Zähler verwerfen (siehe `clearSyncDecryptFailure`). */
   resetDecryptFailureCounters(): void {
     this.decryptFailCounts.clear();
@@ -1177,8 +1190,27 @@ class DeviceSyncManager {
     let event = await decryptEvent(this.key, env.iv, env.ciphertext);
     // 685: Übergangsfenster nach einer Rotation — der Absender sendet evtl. noch
     // mit dem Vorgänger-Geheimnis. Lesen ja (Gnadenfrist), senden nie damit.
+    //
+    // 1531 (Befund des Testers, 1531ae/1531z): Die Frist wird HIER entschieden, an
+    // der Stelle, an der der Schlüssel BENUTZT wird — nicht beim Aufsetzen. Sonst
+    // greift sie in einer laufenden Sitzung überhaupt nicht: `getPrevAccountSecret`
+    // hat im ganzen Baum nur diesen einen Weg, und stünde die Prüfung allein in
+    // `start()`, liefe ein offener Tab bis zum nächsten App-Start unverändert mit
+    // dem alten Schlüssel weiter. Das ist die Sorte Riegel, die im Prüflauf grün
+    // aussieht (wer mit Neustart misst, sieht ihn greifen) und im Betrieb nicht
+    // hält.
+    //
+    // `getPrevAccountSecret()` ist dabei die EINE Wahrheit: es prüft den Ablauf und
+    // räumt den Speicher im selben Zug ab. Ist die Frist vorbei, fällt zusätzlich
+    // das Feld — sonst wäre das Löschen im Speicher eine Buchhaltung ohne Wirkung.
+    // Der Speicher-Zugriff kostet nur bei einem FEHLGESCHLAGENEN Umschlag, also
+    // genau dann, wenn ohnehin ein Geschwister mit dem alten Geheimnis sendet.
     if (!event && this.prevKey) {
-      event = await decryptEvent(this.prevKey, env.iv, env.ciphertext);
+      if (getPrevAccountSecret()) {
+        event = await decryptEvent(this.prevKey, env.iv, env.ciphertext);
+      } else {
+        this.dropPrevKey();
+      }
     }
     if (!event) {
       // Nicht entschlüsselbar → NICHT quittieren. 662p: mitzählen — wiederholte

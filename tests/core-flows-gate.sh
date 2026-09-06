@@ -5263,6 +5263,51 @@ SMOKE_TESTS=(
   # pruneUnlinked auf die alte Laengen-Pruefung zurueckgedreht -> 1 rot;
   # missing-Erkennung in readOwnClusterDevices auf `listed` gedreht -> 3 rot.
   tests/own-cluster-registry.smoke.mjs
+  # LESE-GNADENFRIST NACH GERAETE-ENTFERNUNG (1531) — wird ein Geraet entfernt,
+  # wechseln die verbleibenden auf ein frisches Konto-Geheimnis; das alte bleibt als
+  # reine LESE-Gnadenfrist liegen, damit Umschlaege noch nicht rotierter Geschwister
+  # lesbar bleiben (685). Gemessen (1531a/c): sie lief NIE ab — `_prev` wurde
+  # nirgends geloescht, nur von der naechsten Rotation ueberschrieben. Genau dieses
+  # alte Geheimnis hat aber auch das ENTFERNTE Geraet noch, und die Paar-Raum-ID
+  # haengt allein am eudi_hash (vor und nach der Rotation bitgleich) — das Entfernen
+  # machte die Tuer also nur halb zu. Der Test nagelt beide Enden fest: die Frist
+  # endet PRAEZISE mit der Rotation (letztes ack -> Pendenz leer) und SPAETESTENS
+  # nach 14 Tagen. Dazu der Bestaetigungs-Text, der bis 1531 „Deine uebrigen Geraete
+  # wechseln sofort" versprach, waehrend nur EIN Geraet sofort wechselt (S7), und
+  # die Stelle, an der ein offener Wechsel ueberhaupt sichtbar ist (S6).
+  # Rein rechnerisch, kein Browser, kein Netz (<2 s).
+  # Gegenproben vor dem Eintragen (jeder Mutant erst im Baum belegt, danach
+  # zurueckgedreht und wieder gruen gesehen): Ablauf-Pruefung raus (Stand vor 1531)
+  # -> 2 rot; ack-Zweig zurueck auf `savePending(null)` (Stand vor 1531) -> 1 rot;
+  # altes „sofort"-Versprechen zurueck in de.json -> 1 rot; S6-Karte aus
+  # CloudDeviceBackupTab herausgeschnitten -> 1 rot. Dazu die GEGENRICHTUNG, damit
+  # der Lauf nicht bloss „prev verschwindet" misst: `prev` sofort wegwerfen statt
+  # Frist geben -> 8 rot. Verlaesslichkeit gemessen, nicht geschaetzt: 12 von 12
+  # Laeufen gruen gegen den heilen Stand, 12 von 12 rot gegen den kaputten.
+  tests/account-secret-grace.smoke.mjs
+  # GETEILTE GERAETE-LISTE NACH DEM ABLOESEN (1531, Befund 1531s) — ein soeben
+  # entferntes Geraet fiel aus der geteilten Liste (`getAccountRoster`) erst beim
+  # naechsten APP-START: `pruneUnlinked` haengt hinter dem Einmal-Riegel in
+  # `initAccountDevices`, und `removeOtherDevice` rief danach nur `refresh()`.
+  # Beim KIND ist genau diese Liste die Quelle fuer `guardianRecipients` — bis zum
+  # naechsten Start versiegelte es seine Kinderschutz-Meldungen weiter fuer das
+  # entfernte Geraet, und das oeffnete sie. Zwei verschiedene Listen: die
+  # Peer-Liste des Abgleichs kommt aus der Registry und schrumpft sofort, diese
+  # nicht (1531y). Der Mensch hat den Widerruf ausgeloest und die App hat ihn
+  # bestaetigt; bis dahin blieb der FREIERE Zustand stehen (P16).
+  # Mitgeprueft wird der Teilen-Stempel, an dem der ganze Widerruf haengt: kommt
+  # die geschrumpfte Liste mit GLEICHEM Stempel, weist die LWW sie ab und das
+  # entfernte Geraet bleibt Empfaenger (gemessen 1531s). `nowIso()` hat
+  # Millisekunden-Aufloesung, zwei Aenderungen im selben Tick bekamen denselben
+  # Wert — der Stempel steigt seit 1531 darum STRENG.
+  # Rein rechnerisch, kein Browser, kein Netz (<2 s).
+  # Gegenproben vor dem Eintragen (jeder Mutant erst im Baum belegt, danach
+  # zurueckgedreht und wieder gruen gesehen): Stempel nicht mehr streng (Stand
+  # vor 1531) -> 1 rot; Aufruf aus `removeOtherDevice` entfernt -> 2 rot. Dazu die
+  # GEGENRICHTUNG, damit der Lauf nicht bloss „die Liste wird kleiner" misst:
+  # `forgetAccountDevice` leert die GANZE Liste -> 3 rot (das waere schlimmer als
+  # das offene Fenster — beim Kind fielen alle Verwalter-Geraete weg, R1).
+  tests/device-roster-forget.smoke.mjs
   # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
   # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die
   # jedes Geraet ueber dieselbe Registry-Liste selbst rechnet: aeltestes
@@ -8698,6 +8743,31 @@ PLAYWRIGHT_TESTS=(
   # gesetzter localStorage-Stand. 4 Tests, ~9 s lokal. Gegenprobe vor dem
   # Eintragen: alter roher Filter wieder eingesetzt -> 2 rot.
   tests/device-list-cluster.spec.ts
+
+  # 1531 — Ein offener Schluessel-Wechsel STEHT in der Geraete-Liste (S6), am echt
+  # gerenderten CloudDeviceBackupTab. Befund (Messung 1531a/c): Nach dem Entfernen
+  # wechselt nur das Geraet sofort, an dem jemand steht; die uebrigen erst beim
+  # naechsten Treffen mit ihm. Bis dahin ist bei ihnen der alte Schluessel in
+  # Gebrauch — und den kennt auch das entfernte Geraet. Gemessen kam dieser
+  # herabgesetzte Zustand in KEINER Oberflaeche vor.
+  #
+  # WARUM ZUSAETZLICH ZUM SMOKE (account-secret-grace.smoke.mjs, Phase 1): der
+  # prueft die Verdrahtung im Quelltext — dass die Seite die Pendenz liest und den
+  # Schluessel nennt. Ob die Karte dann auch WIRKLICH auf dem Schirm steht, sagt er
+  # nicht; eine Bedingung daneben, ein ausgeblendeter Zweig, und die Verdrahtung
+  # stimmt weiter, waehrend niemand etwas sieht.
+  #
+  # Deterministisch, kein WebRTC, kein Signaling: gestubbtes /identity/list und
+  # gesetzter localStorage-Stand. 4 Tests. Zeitbudget: der Lauf setzt `test.slow()`
+  # (90 s statt 30 s), weil der ERSTE Mount gegen einen kalten Dev-Server den
+  # ganzen Abhaengigkeits-Baum von CloudDeviceBackupTab auf einmal transformiert —
+  # gemessen kalt 34,6 s, warm 4-7 s. Bewusst nicht darauf gebaut, dass eine
+  # frueher laufende Spec den Server schon warm gemacht hat.
+  # Gegenprobe vor dem Eintragen (Karte ganz herausgeschnitten, Ausbau im Baum
+  # belegt, danach zurueckgedreht): 3 von 4 rot — der vierte ist die
+  # Gegenrichtung („ohne Pendenz steht sie NICHT da") und bleibt richtigerweise
+  # gruen. Verlaesslichkeit gemessen: kalt 4/4 gruen, dazu 3 warme Laeufe 4/4.
+  tests/rotation-pending-card.spec.ts
 
   # 1349f — Der Geraete-Bereich zeigt BEIDE Richtungen ohne Umweg (Card 2.7.2).
   # Der Befund: kein eingerichtetes Geraet zeigte seinen eigenen Code. Er lag

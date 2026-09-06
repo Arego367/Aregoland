@@ -140,8 +140,26 @@ export function getShareUpdatedAt(): string {
   return ts;
 }
 
+/**
+ * Hebt den Teilen-Versionsstempel — und zwar STRENG, nie auf denselben Wert.
+ *
+ * 1531 (Befund 1531s): An diesem Stempel hängt der ganze Widerruf. Die
+ * Empfänger-Seite entscheidet per LWW; kommt die geschrumpfte Liste mit GLEICHEM
+ * Stempel, wird sie abgewiesen und ein entferntes Gerät bleibt beim Kind
+ * Empfänger seiner Kinderschutz-Meldungen. Genau das kann passieren, wenn zwei
+ * Listen-Änderungen in dieselbe Millisekunde fallen — `nowIso()` hat keine
+ * feinere Auflösung, und dann steht die neue Liste mit dem Stempel der alten da.
+ *
+ * Darum: ist der neue Wert nicht echt größer als der stehende, wird er um eine
+ * Millisekunde vorgerückt. Der Stempel ist eine Versions-Nummer, keine Uhrzeit —
+ * er muss steigen, nicht die Zeit treffen. Eine Millisekunde Vorlauf kostet
+ * nichts; ein verschluckter Widerruf schon.
+ */
 function bumpShareUpdatedAt(): void {
-  writeLocal(SHARE_AT_KEY, nowIso());
+  const jetzt = nowIso();
+  const stehend = readLocal(SHARE_AT_KEY) ?? "";
+  const naechster = jetzt > stehend ? jetzt : new Date(Date.parse(stehend) + 1).toISOString();
+  writeLocal(SHARE_AT_KEY, naechster);
 }
 
 /** Meldet eine Listen-Änderung (hebt den Teilen-Versionsstempel + feuert das Event). */
@@ -428,6 +446,47 @@ async function pruneUnlinked(): Promise<void> {
     if (!allowed.has(deviceId)) { delete map[deviceId]; changed = true; }
   }
   if (changed && saveRoster(map)) notifyRosterChanged();
+}
+
+/**
+ * 1531 (Befund 1531s): EIN Gerät sofort aus der geteilten Liste nehmen, weil wir
+ * es gerade selbst abgelöst haben.
+ *
+ * WARUM ES DAS BRAUCHT: `pruneUnlinked` läuft nur EINMAL PRO APP-START (hinter
+ * dem Riegel in `initAccountDevices`). Bis zum nächsten Start stand ein soeben
+ * entferntes Gerät weiter in `getAccountRoster()` — und diese Liste ist beim Kind
+ * die Quelle für `guardianRecipients`: es versiegelte seine Kinderschutz-Meldungen
+ * weiter FÜR DIESES GERÄT, und das Gerät öffnete sie. Das hängt nicht am
+ * Abgleich-Schlüssel, die Rotation schließt diesen Weg also nicht mit. Der Mensch
+ * hat den Widerruf ausgelöst und die App hat ihn bestätigt; bis dahin blieb der
+ * freiere Zustand stehen (**P16**).
+ *
+ * WARUM NICHT EINFACH `pruneUnlinked` HIER RUFEN: das fragte die Registry ein
+ * zweites Mal und täte bei einer unerreichbaren Registry gar nichts — der
+ * Widerruf hinge dann wieder am Netz. Hier ist nichts zu erschließen: das Ablösen
+ * ist bereits geglückt (der Aufrufer hat sein Ergebnis in der Hand), also handelt
+ * dieses Gerät auf eigene, abgeschlossene Kenntnis statt auf eine unsignierte
+ * Server-Antwort.
+ *
+ * DIE 1131a-REGEL BLEIBT UNBERÜHRT: sie schützt davor, dass eine untaugliche
+ * Registry-ANTWORT echte Geschwister aus der Liste wirft. Hier wirft keine
+ * Antwort etwas weg, sondern eine ausgeführte Handlung — und immer nur genau das
+ * eine genannte Gerät, nie eine ganze Liste.
+ *
+ * `notifyRosterChanged()` hebt dabei den Teilen-Stempel. Das ist der Teil, an dem
+ * der Widerruf hängt: käme die geschrumpfte Liste mit GLEICHEM Stempel, wiese die
+ * LWW sie ab und das entfernte Gerät bliebe beim Kind Empfänger (gemessen, 1531s).
+ * Wer das hier umbaut, nimmt den Stempel mit.
+ */
+export function forgetAccountDevice(deviceId: string): boolean {
+  if (!deviceId) return false;
+  if (deviceId === loadIdentity()?.deviceId) return false; // sich selbst nie
+  const map = loadRoster();
+  if (!(deviceId in map)) return false;
+  delete map[deviceId];
+  if (!saveRoster(map)) return false;
+  notifyRosterChanged();
+  return true;
 }
 
 /** Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an. */

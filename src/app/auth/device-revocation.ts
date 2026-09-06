@@ -31,11 +31,24 @@
  * Sperre. Abwesenheit/Unsicherheit sperrt nie.
  *
  * ── Das Entfernen hängt NICHT daran, dass dieses Signal ankommt ──────────────
- * Ein entferntes Gerät ist meistens offline (ein gestohlenes fast immer). Der
- * Teil, der wirklich schützt, ist die andere Seite: die verbleibenden Geräte
- * lösen das Konto-Geheimnis neu ab (`account-secret-rotation.ts`), das entfernte
- * kommt damit an nichts Neues mehr heran — egal, was auf ihm läuft. Die Sperre
- * hier greift zusätzlich, sobald es das nächste Mal auftaucht.
+ * Ein entferntes Gerät ist meistens offline (ein gestohlenes fast immer). Die
+ * andere Seite trägt darum das Meiste: die verbleibenden Geräte lösen das
+ * Konto-Geheimnis neu ab (`account-secret-rotation.ts`). Die Sperre hier greift
+ * zusätzlich, sobald das Gerät das nächste Mal auftaucht.
+ *
+ * WIE WEIT DIE ABLÖSUNG TRÄGT — gemessen, 1531 (früher stand hier „kommt damit an
+ * nichts Neues mehr heran, egal was auf ihm läuft"; das war zu breit):
+ *  - SOFORT wechselt nur das Gerät, an dem jemand steht. Die übrigen bekommen das
+ *    neue Geheimnis erst bei ihrem nächsten direkten Treffen mit genau diesem
+ *    Gerät (1531c). Bis dahin ist bei ihnen der alte Schlüssel in Gebrauch.
+ *  - Die Lese-Gnadenfrist nahm Umschläge des entfernten Geräts unbegrenzt an;
+ *    seit 1531 endet sie (Pendenz leer bzw. 14 Tage, `account-secret.ts`).
+ *  - Die Ablösung schließt auch nicht jeden Weg: die Paar-Raum-ID hängt allein am
+ *    `eudi_hash`, den das entfernte Gerät behält (1531x). Sie macht den Inhalt
+ *    unlesbar, nicht die Tür zu.
+ * Kurz: die Ablösung ist der Teil, der auf DIESER Seite wirkt und nicht darauf
+ * wartet, dass das entfernte Gerät je wieder auftaucht — aber sie ist kein
+ * Rundum-Riegel, und dieser Kommentar hat das lange behauptet.
  *
  * Plattform-Ehrlichkeit: auf der Android-Hülle liegt der Schlüssel im Hardware-
  * Keystore (`unlockedDeviceRequired`), im Browser/Desktop als Software-JWK. Das
@@ -79,10 +92,17 @@ function revocationData(targetDeviceId: string, issuerDeviceId: string, issuedAt
  * 1029: Das Hinterlegen ist BEMÜHEN, keine Bedingung mehr. Bis hierher brach die
  * Geräte-Liste das Entfernen ab, wenn das Flag nicht durchkam (685) — damals
  * musste es durch, weil daran der Säuberungs-Befehl hing. Jetzt trägt das Flag
- * nur noch die Sperre, und die ist der kleinere Teil des Schutzes: Wer sein
- * Gerät loswerden will, muss das auch können, wenn der Server gerade nicht
- * antwortet. Was wirklich schützt (Ablösen + neues Konto-Geheimnis), läuft
+ * nur noch die Sperre: Wer sein Gerät loswerden will, muss das auch können, wenn
+ * der Server gerade nicht antwortet. Ablösen und neues Konto-Geheimnis laufen
  * unabhängig davon.
+ *
+ * DER ZWEITE GRUND DAFÜR IST WEGGEFALLEN, die Entscheidung bleibt (1531ab): Hier
+ * stand, die Sperre sei „der kleinere Teil des Schutzes", weil die Ablösung schon
+ * alles Nötige tue. Das trägt nicht mehr — siehe oben, wie weit sie wirklich
+ * reicht. Was die Entscheidung TRÄGT, ist der erste Grund, und der ist unberührt:
+ * ein Fern-Löschbefehl wäre eine Waffe in der Hand eines übernommenen Servers
+ * (S9, Aras 1018n). Wer hier neu abwägt, wägt gegen S9 ab, nicht gegen eine
+ * Ablösung, die alles auffängt.
  *
  * Hinweis: bei Hardware-Schlüssel-Konten (WebAuthn/Android-Keystore) verlangt
  * `signData` einen bewussten Biometrie-Touch — passt, „als verloren melden" ist

@@ -28,7 +28,7 @@ import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
-  UserX, PowerOff,
+  UserX, PowerOff, KeyRound,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -60,8 +60,12 @@ import {
   POST_RESET_NOTICE_KEY,
   POST_RESET_NOTICE_DEVICE_REMOVED,
 } from "@/app/auth/device-revocation";
-import { beginAccountSecretRotation } from "@/app/auth/account-secret-rotation";
-import { renameAccountDevice } from "@/app/lib/account-devices";
+import {
+  beginAccountSecretRotation,
+  getPendingRotationTargets,
+  ACCOUNT_SECRET_ROTATION_CHANGED_EVENT,
+} from "@/app/auth/account-secret-rotation";
+import { renameAccountDevice, forgetAccountDevice } from "@/app/lib/account-devices";
 import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
@@ -220,6 +224,17 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     window.addEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
     return () => window.removeEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
   }, []);
+  // 1531 (S6): Geräte, bei denen der frische Abgleich-Schlüssel nach einem
+  // Entfernen noch aussteht. Der Wechsel geschieht NICHT überall sofort — er
+  // braucht ein Treffen mit genau diesem Gerät hier. Bis dahin ist der alte
+  // Schlüssel dort noch in Gebrauch, und das ist ein herabgesetzter Zustand:
+  // Er gehört sichtbar, statt hinter einem „sofort" zu verschwinden.
+  const [rotationPending, setRotationPending] = useState<string[]>(() => getPendingRotationTargets());
+  useEffect(() => {
+    const handler = () => setRotationPending(getPendingRotationTargets());
+    window.addEventListener(ACCOUNT_SECRET_ROTATION_CHANGED_EVENT, handler);
+    return () => window.removeEventListener(ACCOUNT_SECRET_ROTATION_CHANGED_EVENT, handler);
+  }, []);
   // 1159 (S6): dasselbe für stillgelegte Geräte. Ein stillgelegtes Gerät bleibt
   // in der Liste stehen und sieht dort aus wie jedes andere — ohne Notiz wüsste
   // an einem dritten Gerät niemand, dass es gerade nichts tut.
@@ -346,10 +361,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // 685/1029: Ein ANDERES Gerät ablösen — der EINE Weg dafür (seit 1029i gibt es
   // keine zweite Aktion mehr, siehe unten bei der Zeile):
   //  1. Ablösen (unlink) — Registry-Eintrag weg.
-  //  2. Konto-Geheimnis-Rotation der verbleibenden Geräte — das entfernte kommt
-  //     an nichts Neues mehr heran (account-secret-rotation.ts). DAS ist der
-  //     Teil, der wirklich schützt: er wirkt auf DIESER Seite und ist nicht
-  //     davon abhängig, dass das entfernte Gerät je wieder auftaucht.
+  //  2. Konto-Geheimnis-Rotation der verbleibenden Geräte
+  //     (account-secret-rotation.ts). Sie wirkt auf DIESER Seite und wartet
+  //     nicht darauf, dass das entfernte Gerät je wieder auftaucht — das ist ihr
+  //     Wert. Hier stand bis 1531 „das entfernte kommt an nichts Neues mehr
+  //     heran … DAS ist der Teil, der wirklich schützt"; gemessen trägt das
+  //     nicht so weit: sofort wechselt nur DIESES Gerät, die übrigen erst bei
+  //     ihrem nächsten Treffen mit ihm (1531c). Was noch aussteht, steht als
+  //     Karte in der Liste unten (S6), und der Bestätigungs-Text sagt es auch.
   //  3. Sperr-Flag hinterlegen — das entfernte Gerät legt sich damit still,
   //     sobald es das nächste Mal Kontakt hat (device-revocation.ts → 1029:
   //     Sperre, kein Fern-Löschen).
@@ -366,6 +385,12 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     try {
       const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
       const remaining = await unlinkDevice(device.deviceId);
+      // 1531 (Befund 1531s): im SELBEN Zug aus der geteilten Geräte-Liste nehmen.
+      // Sie wurde bis hierher nur beim App-Start geräumt — bis dahin versiegelte
+      // ein Kind seine Kinderschutz-Meldungen weiter für dieses Gerät, und das
+      // Gerät öffnete sie. Zwei verschiedene Listen: die Peer-Liste des Abgleichs
+      // kommt aus der Registry und schrumpft sofort, DIESE hier nicht.
+      forgetAccountDevice(device.deviceId);
       const rotationTargets = remaining
         .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
         .map(d => d.deviceId);
@@ -686,6 +711,30 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               />
             </div>
           ))}
+
+          {/* 1531 (S6): „Der Schlüssel-Wechsel steht noch aus." Steht NUR auf dem
+              Gerät, an dem entfernt wurde — nur dort liegt die Pendenz, und nur
+              dieses Gerät kann den neuen Schlüssel ausliefern. Ein Ziel-Gerät
+              kennt seinen eigenen Rückstand nicht (es erfährt von der Rotation
+              erst beim Übernehmen); dort etwas anzuzeigen wäre eine Behauptung
+              ohne Deckung (S7).
+
+              NICHT wegklickbar, anders als die Notizen darüber: die sind
+              Nachrichten über etwas Geschehenes, das hier ist ein LAUFENDER
+              Zustand. Es verschwindet, wenn das letzte Gerät quittiert hat — von
+              selbst, nicht auf Knopfdruck (S6: kein stilles Herabstufen). */}
+          {rotationPending.length > 0 && (
+            <div role="status">
+              <StatusCard
+                tone="warning"
+                icon={<KeyRound size={20} aria-hidden="true" />}
+                title={t('settings.deviceKeyRotationPendingTitle')}
+                description={t('settings.deviceKeyRotationPendingDesc', {
+                  devices: rotationPending.map(deviceLabel).join(', '),
+                })}
+              />
+            </div>
+          )}
 
           {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
               eigenen weiteren Geräten. Ton `warning`, nicht `danger`: nichts ist

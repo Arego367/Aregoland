@@ -5,7 +5,16 @@
  * das gemeinsame Konto-Geheimnis (`account-secret.ts`) weiterhin — es könnte
  * künftige Sync-Umschläge und Cloud-Sicherungen mitlesen, falls es sie je zu
  * sehen bekäme. Darum wechseln die VERBLEIBENDEN Geräte nach jedem Entfernen auf
- * ein frisches Geheimnis: das entfernte Gerät kommt an nichts Neues mehr heran.
+ * ein frisches Geheimnis.
+ *
+ * WIE WEIT DAS TRÄGT (gemessen, 1531 — hier stand „das entfernte Gerät kommt an
+ * nichts Neues mehr heran", und das war zu breit): Sofort wechselt nur der
+ * Entferner. Die übrigen Geräte bekommen das neue Geheimnis erst bei ihrem
+ * nächsten direkten Treffen mit ihm — bis dahin ist bei ihnen der alte Schlüssel
+ * in Gebrauch, und genau den hat auch das entfernte Gerät. Wer noch aussteht,
+ * steht in der Pendenz und ist in der Geräte-Liste sichtbar (S6). Und die
+ * Lese-Gnadenfrist unten ist die Kehrseite derselben Sache: sie muss enden,
+ * sonst bleibt der alte Schlüssel dauerhaft gültig (Befund 1531c/1583n).
  *
  * ── Warum NICHT einfach als Sync-Event verteilen ─────────────────────────────
  * Der Sync-Kanal ist mit dem ALTEN Geheimnis verschlüsselt — genau das kennt das
@@ -47,6 +56,7 @@ import {
   getAccountSecret,
   getAccountSecretRotatedAt,
   applyRotatedAccountSecret,
+  clearPrevAccountSecret,
 } from "@/app/auth/account-secret";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { bytesToBase64Url, base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
@@ -81,6 +91,58 @@ function savePending(p: PendingRotation | null): void {
     if (p) writeLocal(PENDING_KEY, JSON.stringify(p));
     else localStorage.removeItem(PENDING_KEY);
   } catch { /* Quota — nächster Versuch persistiert */ }
+  emitRotationChanged();
+}
+
+/**
+ * 1531 (S6): Feuert nach jeder Änderung an der Pendenz — die Geräte-Liste hängt
+ * daran und zeigt, solange der Wechsel noch aussteht. Ohne diesen Anstoß bliebe
+ * die Karte bis zum nächsten Öffnen der Seite stehen, obwohl der Wechsel längst
+ * durch ist: genau das stille Weiterbehaupten eines Zustands, das S6 verbietet.
+ */
+export const ACCOUNT_SECRET_ROTATION_CHANGED_EVENT = "aregoland-account-secret-rotation-changed";
+
+function emitRotationChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(ACCOUNT_SECRET_ROTATION_CHANGED_EVENT));
+  } catch { /* kein window (SSR/Test) — egal */ }
+}
+
+/**
+ * 1531 (S6): Die Geräte, die den frischen Abgleich-Schlüssel noch NICHT haben —
+ * leer, wenn nichts aussteht. Nur der Entferner weiß das: bei ihm liegt die
+ * Pendenz, er ist der Einzige, der den neuen Schlüssel ausliefern kann.
+ *
+ * Ein Ziel-Gerät kann seinen eigenen Rückstand nicht kennen — es erfährt von der
+ * Rotation erst in dem Moment, in dem es sie übernimmt. Darum steht die Karte auf
+ * dem Gerät, an dem jemand entfernt hat, und nirgends sonst; etwas anderes wäre
+ * eine Behauptung ohne Deckung (S7).
+ */
+export function getPendingRotationTargets(): string[] {
+  return loadPending()?.targets ?? [];
+}
+
+/**
+ * 1531: Rotation abgeschlossen — Pendenz weg UND die Lese-Gnadenfrist beenden.
+ *
+ * Ab hier sendet kein eigenes Gerät mehr mit dem alten Geheimnis, also braucht es
+ * niemand mehr zum Lesen. Es liegen zu lassen hieße: das entfernte Gerät, das
+ * genau dieses Geheimnis noch hat, käme auf unbegrenzte Zeit weiter mit Umschlägen
+ * durch, die dieses Gerät annimmt (Befund 1531c).
+ *
+ * `dropPrevKey` zieht denselben Schlüssel auch aus dem laufenden Abgleich — sonst
+ * bliebe er bis zum nächsten App-Start im Arbeitsspeicher scharf, und das Löschen
+ * im Speicher wäre eine Buchhaltung ohne Wirkung.
+ */
+function finishRotation(): void {
+  savePending(null);
+  clearPrevAccountSecret();
+  void (async () => {
+    try {
+      const m = await import("@/app/lib/device-sync");
+      m.getDeviceSync().dropPrevKey();
+    } catch { /* spätestens der nächste Start setzt ohne Vorgänger-Schlüssel auf */ }
+  })();
 }
 
 // ── Kanonische Signatur-Zeichenketten (Sender und Empfänger bilden exakt dieselben) ──
@@ -150,7 +212,12 @@ export async function beginAccountSecretRotation(targetDeviceIds: string[]): Pro
   const targets = Array.from(new Set(targetDeviceIds.filter((id) => id && id !== identity.deviceId)));
   const rotatedAt = new Date().toISOString();
   applyRotatedAccountSecret(generateAccountSecret(), rotatedAt);
-  savePending(targets.length ? { rotatedAt, targets } : null);
+  // 1531: Ohne Ziele ist die Rotation im selben Atemzug fertig (Zwei-Geräte-Konto)
+  // — dann braucht auch niemand die Lese-Gnadenfrist, und das entfernte Gerät ist
+  // sofort ganz draußen statt für 14 Tage halb drin. Der Reihenfolge wegen VOR dem
+  // Sync-Neustart: der liest den Vorgänger-Schlüssel beim Aufsetzen.
+  if (targets.length) savePending({ rotatedAt, targets });
+  else finishRotation();
   clusterCache = null;
   await restartDeviceSync();
 }
@@ -339,7 +406,10 @@ export async function handleRotationFrame(
     const pending = loadPending();
     if (!pending || pending.rotatedAt !== rotatedAt) return;
     const rest = pending.targets.filter((t) => t !== from);
-    savePending(rest.length ? { rotatedAt: pending.rotatedAt, targets: rest } : null);
+    // 1531: Das letzte Ziel hat quittiert → alle eigenen Geräte senden mit dem
+    // neuen Geheimnis, die Lese-Gnadenfrist hat ihren Zweck erfüllt.
+    if (rest.length) savePending({ rotatedAt: pending.rotatedAt, targets: rest });
+    else finishRotation();
     return;
   }
 }
