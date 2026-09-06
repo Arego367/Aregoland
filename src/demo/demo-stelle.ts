@@ -1,0 +1,139 @@
+/**
+ * Die Demo sagt dem Fenster, das sie eingebettet hat, WO sie gerade steht
+ * (Deckblatt 1703, Schritt Z).
+ *
+ * Aras (1703x): „Designer sieht nicht den Bild, sondern den Code, also sollte
+ * er sagen welche Seite da geöffnet ist … Dann designer kann genau nach dieser
+ * stelle suchen … nicht das er es selber suchen muss."
+ *
+ * ── WARUM ÜBERHAUPT EINE MELDUNG ───────────────────────────────────────────
+ *
+ * AL und die App liegen auf verschiedenen Ursprüngen (`aregoland.de/al` gegen
+ * `app.aregoland.eu`). Von außen ist an einem eingebetteten Fenster nichts
+ * abzulesen — der Browser lässt das nicht zu, und das ist richtig so. Die
+ * Auskunft kann darum nur von innen kommen.
+ *
+ * ── WAS GEMELDET WIRD: DER ORT, NIE DER INHALT ─────────────────────────────
+ *
+ * Genau EIN Wert verlässt dieses Modul: der Name des Bildschirms
+ * (`kreis`, `menschen`, `settings` …). Nichts von dem, was auf dem Schirm
+ * steht — kein Name, kein Termin, kein Gesprächspartner.
+ *
+ * Dass die Inhalte hier erfunden sind, ist dabei ausdrücklich NICHT der Grund.
+ * Die Grenze hängt an der Bauform und nicht daran, dass gerade eine Demo läuft:
+ * Woher der Wert kommt, kann gar keinen Inhalt tragen (siehe unten), also gibt
+ * es die Frage „ist dieser Inhalt harmlos?" hier nie.
+ *
+ * Der naheliegende Weg wäre der gemerkte Ort aus `@/app/lib/ui-restore` — und
+ * der ist genau deshalb nicht genommen: In demselben Objekt stehen der offene
+ * Chat samt Namen des Gegenübers und die Kennung des offenen Hauses. Wer
+ * daraus meldet, entscheidet bei jedem Feld neu, was Ort und was Inhalt ist.
+ * Der zweite Grund steht in `App.tsx` bei `data-screen`: jener Merker
+ * beantwortet eine andere Frage und löscht sich für einen Bildschirm, der kein
+ * Rückkehr-Ziel ist.
+ *
+ * ── KEINE ZWEITE TABELLE ───────────────────────────────────────────────────
+ *
+ * Eine von Hand gepflegte Zuordnung Bildschirm → Datei liefe mit der Zeit vom
+ * Code weg (derselbe Grund wie bei der Geräteliste, 1703m). Darum steht hier
+ * keine. Der Name kommt aus dem laufenden Aufbau (`data-screen`), und die zwei
+ * Fundstellen im Text sind aus ihm GEBAUT statt nachgeschlagen:
+ *
+ *   `currentScreen === "kreis"`      → genau die Zeile in App.tsx, die ihn zeigt
+ *   `SCREEN_CHUNKS.kreis`            → der Eintrag, der auf das Modul zeigt
+ *
+ * Ob es den zweiten überhaupt gibt, wird nicht behauptet, sondern an
+ * `SCREEN_CHUNKS` selbst nachgesehen — dem Verzeichnis, aus dem die App ihre
+ * Bildschirme lädt. Der Startbildschirm steht dort bewusst nicht drin.
+ */
+import { SCREEN_CHUNKS } from "@/app/screen-chunks";
+
+/** Woran das einbettende Fenster diese Nachricht erkennt. */
+export const STELLE_TYP = "aregoland-demo-stelle";
+
+/** Zählt hoch, wenn sich die FORM der Nachricht ändert — nicht ihr Inhalt. */
+export const STELLE_FASSUNG = 1;
+
+/** Das Attribut, unter dem die App ihren Ort an die Wurzel schreibt. */
+const ORT_ATTRIBUT = "data-screen";
+
+export interface StelleNachricht {
+  typ: typeof STELLE_TYP;
+  fassung: number;
+  /** Der Name des Bildschirms, wie ihn `currentScreen` in App.tsx trägt. */
+  bildschirm: string;
+  /** Fertiger Text für den Menschen — derselbe Ort, nur ausgeschrieben. */
+  text: string;
+}
+
+/**
+ * Der Ursprung, an den gemeldet wird.
+ *
+ * `document.referrer` ist in einem eingebetteten Fenster die Adresse dessen,
+ * der es eingebettet hat. Ohne diese Angabe wird NICHT gemeldet: `"*"` schickte
+ * die Nachricht an jeden, der die Demo einbettet, und auch wenn nur ein
+ * Bildschirmname darin steht, ist „an alle" die falsche Voreinstellung. Im
+ * Zweifel bleibt der stille Zustand stehen (**P16**) — der Knopf in AL sagt
+ * dann, dass keine Meldung vorliegt (**P14**).
+ */
+function zielUrsprung(): string | null {
+  try {
+    const ref = document.referrer;
+    if (!ref) return null;
+    const ursprung = new URL(ref).origin;
+    return ursprung === "null" ? null : ursprung;
+  } catch {
+    return null;
+  }
+}
+
+/** Aus dem Bildschirm-Namen den Text bauen, den ein Mensch liest. */
+export function stelleText(bildschirm: string): string {
+  const imVerzeichnis = Object.prototype.hasOwnProperty.call(SCREEN_CHUNKS, bildschirm);
+  const modul = imVerzeichnis
+    ? `Modul: SCREEN_CHUNKS.${bildschirm} in src/app/screen-chunks.ts`
+    : "Modul: kein Eintrag in src/app/screen-chunks.ts — dieser Bildschirm liegt fest im Start-Stück";
+  return [
+    `Demo · Bildschirm „${bildschirm}"`,
+    `App.tsx: currentScreen === "${bildschirm}"`,
+    modul,
+  ].join("\n");
+}
+
+/**
+ * Melden anfangen. Tut nichts, wenn die Demo nicht eingebettet läuft oder der
+ * Einbetter unbekannt ist.
+ *
+ * Gehorcht wird dem Attribut statt in einem Takt nachzusehen: Der Beobachter
+ * feuert genau beim Wechsel, also gibt es weder eine Verzögerung noch einen
+ * Wecker, der die ganze Sitzung über läuft.
+ */
+export function startDemoStelleMeldung(): void {
+  if (window.parent === window) return;
+  const ziel = zielUrsprung();
+  if (!ziel) return;
+
+  let zuletzt: string | null = null;
+  const melden = (): void => {
+    const bildschirm = document.documentElement.getAttribute(ORT_ATTRIBUT);
+    // Vor dem ersten Aufbau der Oberfläche steht dort nichts. Dann wird auch
+    // nichts gemeldet — ein geratener „dashboard" wäre eine Behauptung.
+    if (!bildschirm || bildschirm === zuletzt) return;
+    zuletzt = bildschirm;
+    const nachricht: StelleNachricht = {
+      typ: STELLE_TYP,
+      fassung: STELLE_FASSUNG,
+      bildschirm,
+      text: stelleText(bildschirm),
+    };
+    window.parent.postMessage(nachricht, ziel);
+  };
+
+  new MutationObserver(melden).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [ORT_ATTRIBUT],
+  });
+  // Das Attribut kann schon stehen, wenn dieses Modul dran ist — der
+  // Beobachter sähe dann nie einen Wechsel.
+  melden();
+}

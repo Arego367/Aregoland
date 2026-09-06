@@ -495,6 +495,26 @@ export default function App() {
   const currentScreenRef = useRef(currentScreen);
   useEffect(() => { currentScreenRef.current = currentScreen; }, [currentScreen]);
 
+  // 1703z: Die App schreibt ihren Ort an die Wurzel des Dokuments. Ein
+  // Attribut, kein Element — ein zusätzlicher Knoten säße im Layout und wäre
+  // damit eine Oberflächen-Änderung; ein Attribut ist keine.
+  //
+  // WOFÜR: Der Demo-Modus meldet dem Fenster, das ihn eingebettet hat, auf
+  // welchem Bildschirm er steht, damit der Designer die Stelle im Quelltext
+  // findet statt sie zu suchen. Gemeldet wird NUR in der Demo (`src/demo/
+  // demo-stelle.ts`); hier steht bloß der Wert. Lesen kann ihn ohnehin nur
+  // dieses Dokument selbst — ein fremder Ursprung kommt an das DOM nicht heran.
+  //
+  // WARUM NICHT der gemerkte Ort aus `ui-restore`: Der beantwortet eine andere
+  // Frage — „wohin darf ich zurückkehren". Er LÖSCHT sich für einen Bildschirm,
+  // der kein Rückkehr-Ziel ist (heute `qrcode`, wegen des offenen Suchers), und
+  // eine Meldung daraus wäre dort nicht etwa leer, sondern der vorletzte
+  // Bildschirm — also falsch. Wer diese Liste morgen erweitert, hat mit unserer
+  // Meldung nichts zu tun und würde sie trotzdem still kaputtmachen.
+  useEffect(() => {
+    document.documentElement.dataset.screen = currentScreen;
+  }, [currentScreen]);
+
   // Support #91: den aktuellen Ort mitschreiben, damit ein Neuaufbau der
   // Oberfläche ihn nicht kostet. Läuft bei jedem Ortswechsel — das sind
   // Nutzer-Aktionen, also selten genug für einen localStorage-Schreibvorgang.

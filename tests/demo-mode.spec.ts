@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 /**
  * Der Demo-Modus lässt das echte Konto in Ruhe und schickt nichts hinaus
@@ -215,4 +217,185 @@ test('Eine Zurück-Geste verlässt die Demo nicht', async ({ page }) => {
     expect(name, `nach Zurück Nr. ${versuch} steht immer noch die Demo da`).toBe(DEMO_NAME);
   }
 
+});
+/**
+ * Ein Rahmen auf einem FREMDEN Ursprung, der die Demo einbettet und mitschreibt,
+ * was sie ihm meldet.
+ *
+ * Der fremde Ursprung ist der Punkt und keine Bequemlichkeit: In AL läuft der
+ * Rahmen unter `aregoland.de/al`, die App unter `app.aregoland.eu`. Ein Rahmen
+ * auf DEMSELBEN Ursprung wäre der freundlichere Fall und bewiese über den
+ * echten nichts — dort dürfte das Elterndokument sogar hineinsehen.
+ *
+ * ZWEI SACHEN AM AUFBAU, die beide gemessen und nicht geraten sind:
+ *
+ * 1. EIN ECHTER SERVER, keine abgefangene Adresse. Eine mit `page.route`
+ *    erfundene Seite scheitert hier: Chrome ordnet ihr keinen Adressraum zu und
+ *    verbietet ihr darum, etwas Örtliches einzubetten
+ *    (`ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS`, gemessen mit `al.test` UND
+ *    mit `localhost`). Das ist eine Eigenheit des Prüfstands, kein Befund über
+ *    die App.
+ * 2. `localhost` GEGEN `127.0.0.1`. Beide sind örtlich, also greift die Sperre
+ *    von oben nicht — und sie gelten als verschiedene Site, der Browser teilt
+ *    dem eingebetteten Fenster also einen eigenen Speicher zu. Genau die Lage,
+ *    die in AL herrscht. Der Port ist 0: das Betriebssystem sucht einen freien
+ *    aus, damit dieser Fall keinem anderen Arbeitsordner in die Quere kommt.
+ */
+async function mitRahmen(
+  page: Page,
+  basis: string,
+  mitDemo: boolean,
+  pruefen: () => Promise<void>,
+  referrer: 'normal' | 'ohne' = 'normal',
+): Promise<void> {
+  const ziel = new URL(mitDemo ? '/?demo=1' : '/', basis).toString();
+  const politik = referrer === 'ohne' ? ' referrerpolicy="no-referrer"' : '';
+  const html =
+    `<!doctype html><meta charset="utf-8"><title>Rahmen</title>` +
+    `<script>window.__meldungen=[];addEventListener('message',e=>window.__meldungen.push(e.data))</script>` +
+    `<iframe src="${ziel}"${politik} style="width:390px;height:780px;border:0"></iframe>`;
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise<void>((fertig) => server.listen(0, fertig));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    await page.goto(`http://localhost:${port}/rahmen`);
+    await pruefen();
+  } finally {
+    await new Promise<void>((fertig) => server.close(() => fertig()));
+  }
+}
+
+test('Die Demo meldet dem Rahmen ihre Stelle — und nur sie', async ({ page, baseURL }) => {
+  await mitRahmen(page, baseURL!, true, async () => {
+  const rahmen = () => page.frames().find((f) => f.url().includes('demo=1'));
+
+  // ANKER 1: Die Demo läuft in dem eingebetteten Fenster wirklich. Ohne ihn
+  // sagte ein Ausbleiben von Meldungen nichts über die Meldung aus.
+  await expect
+    .poll(
+      async () =>
+        (await rahmen()?.evaluate(() => {
+          try {
+            return JSON.parse(localStorage.getItem('aregoland_identity') || '{}').displayName ?? null;
+          } catch {
+            return null;
+          }
+        })) ?? null,
+      { timeout: 25_000, message: 'die Demo richtet sich im Rahmen ein' },
+    )
+    .toBe(DEMO_NAME);
+
+  // Die erste Meldung: der Startbildschirm.
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__meldungen.length), {
+      timeout: 15_000,
+      message: 'die Demo meldet sich überhaupt',
+    })
+    .toBeGreaterThan(0);
+  const erste = await page.evaluate(() => (window as any).__meldungen[0]);
+  expect(erste.typ, 'die Meldung ist als solche erkennbar').toBe('aregoland-demo-stelle');
+  expect(erste.bildschirm, 'gemeldet wird der Startbildschirm').toBe('dashboard');
+  expect(erste.text, 'der Text nennt die Fundstelle in App.tsx').toContain(
+    'currentScreen === "dashboard"',
+  );
+
+  // ANKER 2 für den Wechsel: erst der Klick, dann die zweite Meldung. Ohne den
+  // Klick prüfte alles darunter nur, dass die erste Meldung noch dasteht.
+  await rahmen()!.getByRole('button', { name: /Menschen/i }).first().click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__meldungen.length), {
+      timeout: 15_000,
+      message: 'der Wechsel kommt als zweite Meldung an',
+    })
+    .toBeGreaterThan(1);
+  const zweite = await page.evaluate(() => {
+    const m = (window as any).__meldungen;
+    return m[m.length - 1];
+  });
+  expect(zweite.bildschirm, 'der Wechsel wird gemeldet').not.toBe('dashboard');
+  expect(zweite.text, 'der Text nennt auch hier die Fundstelle').toContain(
+    `currentScreen === "${zweite.bildschirm}"`,
+  );
+
+  // DER ORT, NIE DER INHALT. Die Demo trägt lauter Namen; keiner davon darf in
+  // einer Meldung stehen. Geprüft wird der GANZE Nachrichtentext, nicht ein
+  // einzelnes Feld — ein neues Feld fiele sonst durch das Netz.
+  const alles = await page.evaluate(() => JSON.stringify((window as any).__meldungen));
+  for (const name of ['Wilkat', 'Karin', 'Emma', 'Mia', 'Grabowski', 'Harz', 'AL-10024']) {
+    expect(alles, `kein Inhalt in der Meldung: ${name}`).not.toContain(name);
+  }
+  const felder = await page.evaluate(() =>
+    Array.from(new Set((window as any).__meldungen.flatMap((m: any) => Object.keys(m)))).sort(),
+  );
+  expect(felder, 'die Meldung trägt genau vier Felder').toEqual([
+    'bildschirm',
+    'fassung',
+    'text',
+    'typ',
+  ]);
+  });
+});
+
+test('Die ECHTE App meldet dem Rahmen nichts', async ({ page, baseURL }) => {
+  /**
+   * Die Gegenrichtung, und sie ist die wichtigere: Eine echte App, die jedem
+   * Einbetter ihren Ort meldet, wäre ein Weg aus dem Konto heraus.
+   *
+   * Der ANKER dafür steht im Nachbar-Fall: dort kommt in genau diesem Aufbau
+   * eine Meldung an. Bliebe es auch dort still, sagte die Null hier nichts über
+   * die echte App aus, sondern nur über den Rahmen.
+   */
+  await mitRahmen(page, baseURL!, false, async () => {
+  const echte = () => page.frames().find((f) => f !== page.mainFrame());
+  // ANKER: die echte App läuft im Rahmen wirklich — sie hat ihren Ort gesetzt.
+  await expect
+    .poll(
+      async () => (await echte()?.evaluate(() => document.documentElement.dataset.screen)) ?? null,
+      { timeout: 25_000, message: 'die echte App baut sich im Rahmen auf' },
+    )
+    .toBeTruthy();
+
+  // Der echten App dieselbe Zeit lassen, die die Demo nebenan gebraucht hat.
+  await page.waitForTimeout(5_000);
+  const meldungen = await page.evaluate(() => (window as any).__meldungen);
+  expect(meldungen, 'die echte App meldet nichts nach außen').toEqual([]);
+  });
+});
+
+test('Ohne erkennbaren Einbetter meldet die Demo gar nichts', async ({ page, baseURL }) => {
+  /**
+   * Der Ursprung, an den gemeldet wird, kommt aus `document.referrer`. Sagt der
+   * Rahmen ihn nicht (`referrerpolicy="no-referrer"`), weiß die Demo nicht, wem
+   * sie antwortet — und schweigt (**P16**). Der Knopf in AL sagt dann, dass
+   * keine Meldung vorliegt (**P14**).
+   *
+   * DIESER FALL IST DER EINZIGE, DER DIE EINSCHRÄNKUNG ÜBERHAUPT FESTNAGELT.
+   * Dass die Nachricht an einen BESTIMMTEN Ursprung geht statt an `"*"`, kann
+   * der Empfänger nicht sehen — `event.origin` nennt den Absender, nie das
+   * Ziel. Ein Riegel, der auf `"*"` zurückfiele, wäre in den zwei Fällen oben
+   * unsichtbar; hier wird er rot, weil dann auch dieser Rahmen etwas bekäme.
+   */
+  await mitRahmen(
+    page,
+    baseURL!,
+    true,
+    async () => {
+      const rahmen = () => page.frames().find((f) => f.url().includes('demo=1'));
+      // ANKER: Die Demo läuft. Ohne ihn wäre „keine Meldung" trivial wahr.
+      await expect
+        .poll(
+          async () =>
+            (await rahmen()?.evaluate(() => document.documentElement.dataset.screen)) ?? null,
+          { timeout: 25_000, message: 'die Demo baut sich auch ohne Referrer auf' },
+        )
+        .toBeTruthy();
+      await page.waitForTimeout(3_000);
+      const meldungen = await page.evaluate(() => (window as any).__meldungen);
+      expect(meldungen, 'an einen unbekannten Einbetter geht nichts').toEqual([]);
+    },
+    'ohne',
+  );
 });

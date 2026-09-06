@@ -25,6 +25,7 @@
  */
 
 import { installDemoIsolation } from "./demo-isolation";
+import { startDemoStelleMeldung } from "./demo-stelle";
 
 /** Der Parameter, an dem der Einstieg die Demo erkennt. */
 export const DEMO_MARKER = "demo";
@@ -150,10 +151,18 @@ export async function startDemoMode(): Promise<boolean> {
   // hinausführen. Festgehalten wird nur eine LAUFENDE Demo.
   try {
     installDemoBackTrap();
+    // 1703z: Meldet dem einbettenden Fenster den offenen Bildschirm. Steht
+    // hier neben dem Zurück-Riegel, weil beides dasselbe ist: Zubehör für den
+    // Rahmen, in dem die Demo gezeigt wird. Und aus demselben Grund erst NACH
+    // Trennung und Inhalten — vorher gibt es nichts zu melden, und ein
+    // Abbruch-Bildschirm hat keinen Ort.
+    startDemoStelleMeldung();
   } catch {
     // Kein Grund, die Demo deswegen nicht zu starten: Ohne den Riegel ist sie
     // vollständig und ungefährlich, sie steht dann nur wieder so da wie vor
     // 1703t. Der Schaden wäre ein hässliches Bild, kein verlorenes Konto.
+    // Dasselbe gilt für die Stellen-Meldung: ohne sie sagt der Knopf in AL,
+    // dass keine vorliegt (**P14**) — die Demo selbst ist vollständig.
   }
   return true;
 }
