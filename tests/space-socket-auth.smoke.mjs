@@ -35,20 +35,55 @@
 // `signaling-server/*.smoke.mjs`, und dieser Lauf muss App-Code laden, also über
 // `tsx` starten.
 //
-// VERLÄSSLICHKEIT — gemessen, nicht geschätzt:
-//   * Gegen den HEILEN Stand: 12 von 12 Läufen grün. Kein falsches Rot.
-//   * Gegen den KAPUTTEN Stand: 7 von 7 Rückfällen rot, jeder Mutant vor dem
-//     Lauf im Baum nachgewiesen:
-//       - kanonische Zeichenkette der Anmeldung verdreht          → 5 von 13 rot
-//       - der `auth`-Rahmen geht raus, BEVOR die Leitung offen ist → 5
-//       - das Feld `proven` wird ignoriert                        → 1
-//       - der gemerkte Nachweis wird nicht wiederverwendet        → 1
-//       - kanonische Zeichenkette am Haus-Abgleich verdreht       → 1
-//       - Absender und Ziel im Schlüssel-Umschlag vertauscht      → 1
-//       - der Client unterschreibt gar nicht mehr                 → 2
+// VERLÄSSLICHKEIT — gemessen, nicht geschätzt.
 //
-// Zwei davon waren beim ersten Anlauf GRÜN, und daran hängt eine Warnung für
-// den nächsten Leser:
+// Neu erhoben, nachdem 1535 den Aufbau geändert hat (06.09.2026, gemessen gegen
+// f9ae5c9b + dem Anker-Zusatz weiter unten). Die alten Zahlen standen hier bis
+// dahin und beschrieben einen Lauf ohne Haus; sie gelten nicht mehr. Je Mutant
+// 3 Läufe, jedes Mal dieselbe Zahl, jeder Mutant vor dem Lauf im Baum
+// nachgewiesen. In Klammern der Halt, an dem er stirbt — zwei Mutanten auf
+// demselben Halt belegen den Rest nicht:
+//   * Gegen den HEILEN Stand: 5 von 5 Läufen grün (13 Prüfungen). Kein falsches
+//     Rot.
+//   * Gegen den KAPUTTEN Stand, 8 Mutanten:
+//       - kanonische Zeichenkette der Anmeldung verdreht      → 5 von 13 rot (a)
+//       - der Client unterschreibt gar nicht mehr             → 5 (a)
+//       - Anker nennt einen FREMDEN Gründer                   → 2 (b)
+//       - das Feld `proven` wird ignoriert                    → 1 (c)
+//       - der gemerkte Nachweis wird nicht wiederverwendet    → 1 (d)
+//       - kanonische Zeichenkette am Haus-Abgleich verdreht   → 1 (e)
+//       - Absender und Ziel im Schlüssel-Umschlag vertauscht  → 1 (f)
+//       - der `auth`-Rahmen geht raus, BEVOR die Leitung
+//         offen ist                                           → 0 rot  ⚠
+//   * Einer, der GRÜN BLEIBEN MUSS: die Haus-Kennung durchgängig umbenennen
+//     (Anker und Beitritt) — 3 von 3 grün. Der Lauf hängt an der Zusicherung,
+//     nicht an einem Namen.
+//
+// Die Halte dazu:
+//   (a) „der App-Nachweis wird angenommen" + „und der Beitritt gelingt"
+//   (b) NUR „und der Beitritt gelingt" (die Anmeldung bleibt grün)
+//   (c) „ein auth_ok mit proven=false gilt als Absage"
+//   (d) „der Nachweis wurde wiederverwendet, nicht neu unterschrieben"
+//   (e) „requestSpaceSync: die Unterschrift … wird anerkannt"
+//   (f) „Sender-Schlüssel: die Unterschrift … wird anerkannt"
+//
+// ⚠ DER LETZTE FÄNGT NICHTS, UND DAS IST KEIN RÜCKSCHRITT DIESER ÄNDERUNG.
+// Hier stand für ihn „5 rot". Gegengemessen wurde er darum auch gegen den Stand
+// VOR 1535 (58ca7d42, mit dem damaligen Lauf und dem damaligen `server.js`):
+// dort ebenfalls 0 von 3 rot. Er war auf dieser Maschine also schon vorher
+// blind, die Zahl beschreibt eine andere Laufzeit. Der Grund ist eine Rennbahn:
+// der Rahmen wird erst nach dem Unterschreiben geschickt, und bis das fertig
+// ist, steht die Leitung ohnehin offen — der Mutant stellt den Schaden gar
+// nicht her, statt dass der Lauf ihn übersähe. Ein Mutant, der ihn wirklich
+// herstellt, fehlt; das ist die offene Stelle (gemeldet, Deckblatt 1682).
+//
+// Der Anker-Mutant (b) ist die Gegenprobe zum Aufbau selbst: er erzeugt genau
+// das Bild, mit dem dieser Lauf im Gate rot war (Fehler #110) — Beitritt rot,
+// Anmeldung grün. Ohne ihn wäre nicht belegt, dass der Anker den Beitritt
+// wirklich trägt und der Lauf nicht aus irgendeinem anderen Grund durchkommt.
+//
+// Zwei Mutanten — (e) und (f) — waren beim ersten Anlauf GRÜN, und daran hängt
+// eine Warnung für den nächsten Leser:
 //   * Der Haus-Abgleich muss OHNE Sitzungs-Marke geprüft werden. Liegt eine bei,
 //     nimmt der Server sie und schaut die Unterschrift gar nicht erst an — die
 //     Zeichenkette ist dann unbeobachtbar.
@@ -92,6 +127,7 @@ const { getSessionToken, setSessionToken } = await import('../src/app/auth/sessi
 const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
 const { requestSpaceSync } = await import('../src/app/lib/spaces-api.ts');
 const { buildSenderKeyShareProof } = await import('../src/app/lib/sender-key-distribution.ts');
+const { saeAnkerZeile } = await import('../signaling-server/test-space-anchor.mjs');
 
 let ok = 0, bad = 0;
 const check = (name, cond) => { if (cond) { ok++; console.log(`✓ ${name}`); } else { bad++; console.error(`✗ ${name}`); } };
@@ -113,6 +149,35 @@ async function makeIdentity() {
 
 const SPACE = 'space-1273-clientauth';
 const ROOM = `space-meta:${SPACE}`;
+
+// ── Der Prüfling gehört in sein Haus (1535) ───────────────────────────────
+//
+// Bis 1535 hing der Beitritt zu `space-meta:` allein an einer NACHGEWIESENEN
+// Sitzung — genau der Frage, die dieser Lauf stellt. Seit 1535 kommt eine zweite
+// davor: gehörst du hierher? Ein Prüfling ohne Haus fällt daran durch, und der
+// Lauf wäre rot, ohne dass an seinem Gegenstand etwas kaputt ist (gemessen: die
+// beiden Beitritts-Prüfungen rot, alle übrigen grün — Fehler #110).
+//
+// Also bekommt er sein eigenes Haus, als GRÜNDER. Der Nachweis-Riegel, um den
+// es hier geht, bleibt dabei voll wirksam: er steht VOR dem Zugehörigkeits-
+// Riegel (`join`-Zweig in `server.js`), und wer ihn nicht passiert, kommt zur
+// zweiten Frage gar nicht erst. Belegt durch die Mutanten unten — die verdrehte
+// kanonische Zeichenkette macht diesen Lauf weiterhin rot.
+//
+// WARUM DIREKT IN DIE DATENBANK und nicht über `/spaces/<id>/subscription`:
+// der Anker-Endpunkt hat einen Alters-Riegel (`space:create`, FSK 12). Die
+// Hand-Freischaltung dafür (`AREGOLAND_ACCOUNT_FSK`) wird erst beim WS-LOGIN
+// angewandt (`applyManualAccountFsk`) — also erst, nachdem dieser Lauf die
+// Anmeldung schon gemessen haben müsste. Gemessen: 403 `fsk_zu_niedrig`. Der
+// Umweg über eine Vorab-Leitung hätte die kanonische Zeichenkette der
+// Anmeldung von Hand abgeschrieben, und genau diese Abschrift ist das, was
+// dieser Lauf widerlegen soll.
+//
+// Die Identität muss dafür VOR dem Server-Start feststehen: die Anker-Zeile
+// nennt ihren Gründer, und gesät wird vor dem ersten Hochfahren (danach hält
+// `pragma user_version` den Server davon ab, die Tabellen zu verwerfen).
+const identity = await makeIdentity();
+saeAnkerZeile(TEST_DB, SPACE, identity.deviceId);
 
 /** Alle `auth`-Rahmen, die das Modul über die Leitungen geschickt hat. */
 const gesendeteAuthRahmen = [];
@@ -183,8 +248,6 @@ try {
     await new Promise((r) => setTimeout(r, 100));
   }
   if (!ready) throw new Error('Server nicht bereit');
-
-  const identity = await makeIdentity();
 
   setSessionToken('');
   resetSpaceSocketAuthCache();
