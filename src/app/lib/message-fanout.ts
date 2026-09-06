@@ -173,19 +173,17 @@ export async function fanOutFile(
       return true;
     },
     note: (t, phase) => {
-      // Der 'sent'-Marker der Datei sitzt bewusst schon beim VORMERKEN und nicht
-      // nach dem Senden: er ist die Resend-Drossel, die verhindert, dass eine
-      // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
-      // überträgt, während der (lange) Transfer noch läuft. Die Outbox hält die
-      // Datei ohnehin bis zur Quittung, ein früh gesetztes 'sent' ist hier also
-      // folgenlos. Nach dem Senden gibt es darum nichts mehr einzutragen.
-      if (phase !== "queued") return;
-      // Nur für die quittierende Gegenseite — für einen Alt-Client wird nichts
+      // NUR für die quittierende Gegenseite — für einen Alt-Client wird nichts
       // eingetragen und nichts gedrosselt (er quittiert nie, die Drossel hinge
-      // sonst für immer).
+      // sonst für immer). Die Sende-Historie hängt hier also an derselben
+      // Bedingung wie das Vormerken, und das ist eine Eigenschaft des ZIELS,
+      // keine der Sorte — darum steht sie hier und nicht in der Zeile.
       if (!acknowledges(t)) return;
-      recordContactSend(t.roomId, "file", msgId);
-      markPacketSent(packetKey(t.roomId, "file", msgId));
+      if (phase === "queued") recordContactSend(t.roomId, "file", msgId);
+      // Dass dieser Marker schon beim Vormerken fällt (Resend-Drossel gegen eine
+      // parallele Delta-Nachlieferung während des langen Transfers), sagt die
+      // Zeile: `sendHistory: "upfront"`.
+      else markPacketSent(packetKey(t.roomId, "file", msgId));
     },
     send: async (t) => {
       const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);

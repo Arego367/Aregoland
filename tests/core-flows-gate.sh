@@ -4934,6 +4934,16 @@ SMOKE_TESTS=(
   #        am ECHTEN Push-Modul gegen einen abgefangenen `fetch` ausgefuehrt
   #        (`/push/call` gegen `/push/wakeup`); und der echte `fanOutText` laeuft
   #        wirklich, samt Blick in die Warteschlange VOR dem Senden.
+  #        SEIT SCHRITT C ZWEI HALTE MEHR. Die Sende-Historie hat ZWEI
+  #        Zeitpunkte: die Nachricht bucht „gesendet" NACH dem Senden, Datei und
+  #        Aufgabe schon beim VORMERKEN (dort ist es eine Resend-Drossel, keine
+  #        Aussage ueber den Erfolg). Bis dahin war das ein `boolean`, und zwei
+  #        Zeilen mit demselben `true` taten Verschiedenes — wieder als BEZIEHUNG
+  #        gemessen, mit Gegenprobe an einer Zeile, die gar nichts bucht. Dazu
+  #        ein Quelltext-Riegel dafuer, dass Termin, Aufgabe und Liste die Tuer
+  #        wirklich rufen (sie stecken in einem React-Hook und lassen sich nicht
+  #        importieren) — gefragt wird nach dem IMPORTIERTEN Namen, ein Alias
+  #        macht ihn also nicht rot, und das ist gemessen (M13 gruen geblieben).
   #        UND ZWEI STELLEN, AN DENEN NICHT GESCHWIEGEN WIRD: ein Anruf-Push ohne
   #        Anruf-Art WIRFT (ein Klingeln, das nicht klingelt, saehe von aussen aus
   #        wie ein Empfaenger, der nicht abnimmt), und ein fehlender Spiegel
@@ -4945,7 +4955,8 @@ SMOKE_TESTS=(
   #        ist Schritt E.
   #        Gemessen gegen 0a863546 + diesem Umbau: hier (Node 22.22.1) heil 5/5
   #        gruen; auf der Gate-Maschine (Node 22.23.2) einzeln gefahren heil 3/3
-  #        gruen und ein Mutant 3/3 rot. Neun Mutanten, acht je ROT 3/3 an ACHT VERSCHIEDENEN Halten,
+  #        gruen und ein Mutant 3/3 rot. Nach Schritt C noch einmal beides: heil
+  #        3/3 gruen und ein Mutant 3/3 rot, wieder auf der Gate-Maschine. Neun Mutanten, acht je ROT 3/3 an ACHT VERSCHIEDENEN Halten,
   #        einer absichtlich GRUEN GEBLIEBEN (durchgehende Umbenennung zweier
   #        Tuer-Funktionen). Ein zehnter (`group-call` -> `anchor-fanout`) blieb
   #        ebenfalls gruen, und das ist eine Messung und keine Luecke: fuer einen

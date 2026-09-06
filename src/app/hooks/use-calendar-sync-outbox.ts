@@ -9,7 +9,29 @@ import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round'
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
+import { deliver, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
+import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import type { P2PManager } from "@/app/lib/p2p-manager";
+
+/**
+ * Ein Wert je Ziel, genau EINMAL gebaut (Deckblatt 1661, Schritt C).
+ *
+ * Die Zustell-Tür ruft `park` und `send` getrennt; beide brauchen aber DASSELBE
+ * Paket — dieselbe Ack-Kennung, dieselbe Einladung. Vorher stand es als eine
+ * lokale Variable in der Schleife; hier ist es dieselbe Zusage in einer Form,
+ * die die Tür nicht sehen muss.
+ */
+function jeZiel<T>(bauen: (target: DeliveryTarget) => T): (target: DeliveryTarget) => T {
+  const gebaut = new Map<string, T>();
+  return (target) => {
+    let wert = gebaut.get(target.deviceId);
+    if (wert === undefined) {
+      wert = bauen(target);
+      gebaut.set(target.deviceId, wert);
+    }
+    return wert;
+  };
+}
 
 /**
  * 802 (4.77): erzeugt eine Sende-Ack-ID (`_ob`) für ein Outbox-first-Aufgaben-/
@@ -121,6 +143,14 @@ export function useCalendarSyncOutbox(opts: {
       if (peerId === myDeviceId) return;
       void sendWakeup(myDeviceId, signingKey, peerId, identity.publicKeyJwk, kind);
     };
+    // 1661 (Schritt C): dasselbe Wecken, aber für die Sorten, die durch die
+    // Zustell-Tür gehen — WEN und WOMIT sagt dort die Zeile, hier steht nur
+    // noch, mit welchem Gerät und welchem Schlüssel geweckt wird.
+    const waker: DeliveryWaker = {
+      deviceId: myDeviceId,
+      publicKeyJwk: identity.publicKeyJwk,
+      signingKey,
+    };
 
     const onSendInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
@@ -162,17 +192,22 @@ export function useCalendarSyncOutbox(opts: {
           address: ev.address,
         };
       };
-      for (const inviteeId of detail.inviteeDeviceIds) {
-        if (inviteeId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, inviteeId);
-        const invite = buildInvite(inviteeId);
-        const sent = await manager.sendCalendarInvite(roomId, invite);
-        if (!sent) {
-          const item: PendingCalendarItem = { kind: 'invite', eventId: ev.id, invite };
-          addCalendarPending(roomId, item);
-          wakePeer(inviteeId, 'calendar');
-        }
-      }
+      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `calendar`. Verhalten
+      // unverändert — die Zeile sagt genau das, was hier vorher als Schleife
+      // stand: `anchor-only` (die eingebackenen Kennungen, kein Fan-out),
+      // vorgemerkt ERST nach einem Fehlschlag, keine Sende-Historie, geweckt
+      // wird nur, wen der Kanal nicht genommen hat. Dass das ein Defekt ist
+      // (`send()==true` beweist keine Zustellung), steht in der Zeile und hat
+      // sein eigenes Deckblatt — 1645. Hier wird nichts repariert.
+      const einladung = jeZiel((t) => buildInvite(t.deviceId));
+      await deliver("calendar", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds }, {
+        send: (t) => manager.sendCalendarInvite(t.roomId, einladung(t)),
+        park: (t) => {
+          const item: PendingCalendarItem = { kind: 'invite', eventId: ev.id, invite: einladung(t) };
+          addCalendarPending(t.roomId, item);
+        },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // 142b: Einladungs-Absage (Organizer → Eingeladene) — beim Löschen eines
@@ -184,25 +219,27 @@ export function useCalendarSyncOutbox(opts: {
     const onSendInviteCancel = async (e: Event) => {
       const detail = (e as CustomEvent<{ eventId: string; inviteeDeviceIds: string[]; origin?: 'deleted' | 'removed'; senderDeviceId?: string; deletedAt?: string }>).detail;
       if (!detail?.eventId || !detail?.inviteeDeviceIds) return;
-      for (const inviteeId of detail.inviteeDeviceIds) {
-        if (inviteeId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, inviteeId);
-        // 817h: origin (deleted/removed) + Organizer-Absender mitgeben, damit der
-        // Empfänger den Behalten/Löschen-Banner konto-gebunden zeigen kann.
-        const cancel = {
-          _t: 'calendar_invite_cancel' as const,
-          eventId: detail.eventId,
-          senderDeviceId: detail.senderDeviceId,
-          origin: detail.origin,
-          deletedAt: detail.deletedAt,
-        };
-        const sent = await manager.sendCalendarInviteCancel(roomId, cancel);
-        if (!sent) {
+      // 817h: origin (deleted/removed) + Organizer-Absender mitgeben, damit der
+      // Empfänger den Behalten/Löschen-Banner konto-gebunden zeigen kann.
+      const cancel = {
+        _t: 'calendar_invite_cancel' as const,
+        eventId: detail.eventId,
+        senderDeviceId: detail.senderDeviceId,
+        origin: detail.origin,
+        deletedAt: detail.deletedAt,
+      };
+      // 1661 (Schritt C): dieselbe Zeile `calendar`, nur mit `revoke: true` —
+      // daraus wählt die Tür die STILLE Weck-Sorte (`revoke`). Dass die Absage
+      // still weckt, stand vorher als getippte Zeichenkette hier; jetzt steht es
+      // in der Zeile, neben der lauten Sorte, aus der es abgegrenzt ist.
+      await deliver("calendar", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds, revoke: true }, {
+        send: (t) => manager.sendCalendarInviteCancel(t.roomId, cancel),
+        park: (t) => {
           const item: PendingCalendarItem = { kind: 'invite_cancel', eventId: detail.eventId, cancel };
-          addCalendarPending(roomId, item);
-          wakePeer(inviteeId, 'revoke');
-        }
-      }
+          addCalendarPending(t.roomId, item);
+        },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     const onSendRsvp = async (e: Event) => {
@@ -335,19 +372,36 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen; die
-        // Empfangs-Quittung (pkt_ack) räumt den Eintrag, nicht der Sende-Erfolg.
+      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task`. DIESELBE
+      // Ziel-Menge wie der Termin (`anchor-only`) und in jeder anderen Spalte das
+      // Gegenteil — vorgemerkt VOR dem Senden, Quittung räumt, Sende-Historie,
+      // Nachlieferer. Das ist der Vergleich, an dem die ganze Card hängt: er
+      // steht jetzt als zwei Zeilen nebeneinander statt als zwei Schleifen in
+      // derselben Datei, die man erst nebeneinanderlegen muss.
+      //
+      // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen;
+      // die Empfangs-Quittung (pkt_ack) räumt den Eintrag, nicht der
+      // Sende-Erfolg. Die Ack-ID muss für Vormerken UND Senden dieselbe sein,
+      // darum `jeZiel`.
+      const paket = jeZiel(() => {
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
-        addTaskPending(roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg, ackId });
-        recordContactSend(roomId, 'task_invite', detail.msg.taskId);
-        markPacketSent(packetKey(roomId, 'task_invite', detail.msg.taskId));
-        const sent = await manager.sendTaskInvite(roomId, msg);
-        if (!sent) wakePeer(peerId, 'task');
-      }
+        return { ackId, msg: { ...detail.msg, _ob: ackId } };
+      });
+      await deliver("task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        park: (t) => {
+          const { ackId, msg } = paket(t);
+          addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg, ackId });
+        },
+        note: (t, phase) => {
+          if (phase === "queued") recordContactSend(t.roomId, 'task_invite', detail.msg.taskId);
+          // `sendHistory: "upfront"` — der „gesendet"-Marker fällt schon beim
+          // Vormerken; er ist die Resend-Drossel gegen eine parallele
+          // Delta-Nachlieferung, keine Aussage über den Erfolg.
+          else markPacketSent(packetKey(t.roomId, 'task_invite', detail.msg.taskId));
+        },
+        send: (t) => manager.sendTaskInvite(t.roomId, paket(t).msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Kreis-Moment an alle Empfänger-Geräte fächern (Foto chunked im Manager);
@@ -548,18 +602,26 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        // 802 (4.77): Outbox-first mit Ack-ID.
+      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task-list`. Mechanisch
+      // die Aufgabe, aber mit eigener Weck-Sorte (`list` → „Neuer
+      // Listen-Eintrag") und eigenem Topf — genau darum ist es eine eigene Zeile
+      // und keine gemeinsame mit `task`.
+      const paket = jeZiel(() => {
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
-        addTaskPending(roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg, ackId });
-        recordContactSend(roomId, 'task_list_invite', detail.msg.listId);
-        markPacketSent(packetKey(roomId, 'task_list_invite', detail.msg.listId));
-        const sent = await manager.sendTaskListInvite(roomId, msg);
-        if (!sent) wakePeer(peerId, 'list');
-      }
+        return { ackId, msg: { ...detail.msg, _ob: ackId } };
+      });
+      await deliver("task-list", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        park: (t) => {
+          const { ackId, msg } = paket(t);
+          addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg, ackId });
+        },
+        note: (t, phase) => {
+          if (phase === "queued") recordContactSend(t.roomId, 'task_list_invite', detail.msg.listId);
+          else markPacketSent(packetKey(t.roomId, 'task_list_invite', detail.msg.listId));
+        },
+        send: (t) => manager.sendTaskListInvite(t.roomId, paket(t).msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Listen-Item-Status-Wechsel broadcasten (1108d)

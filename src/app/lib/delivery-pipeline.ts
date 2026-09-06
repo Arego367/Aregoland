@@ -241,6 +241,33 @@ export type ClearRule =
    */
   | "own-send-ok";
 
+/**
+ * Ob und WANN die Sendung in der Sende-Historie des Paar-Raums gebucht wird.
+ *
+ * DASS es sie gibt, war bis Schritt C ein `boolean` — und genau das reichte
+ * nicht: `message` bucht „gesendet", NACHDEM der Kanal die Bytes genommen hat,
+ * `file` und `task` buchen es schon beim VORMERKEN. Zwei Zeilen mit demselben
+ * `true` taten also Verschiedenes, und der Unterschied stand in keiner Spalte —
+ * dieselbe Bauform, die dieses Deckblatt einsammelt (**A20**).
+ */
+export type SendHistoryRule =
+  /** Gar keine Sende-Historie. */
+  | false
+  /**
+   * Eingereiht beim Vormerken, als GESENDET gebucht, wenn der Kanal die Bytes
+   * genommen hat. Der aufgeschriebene Weg.
+   */
+  | "on-send"
+  /**
+   * BEIDES schon beim Vormerken. Der „gesendet"-Marker ist hier keine Aussage
+   * über den Erfolg, sondern eine RESEND-DROSSEL: er verhindert, dass eine
+   * parallele Delta-Nachlieferung dieselbe Sache ein zweites Mal komplett
+   * überträgt, während der Versuch noch läuft. Folgenlos, weil die Outbox die
+   * Sendung ohnehin bis zur Quittung hält — aber es ist etwas anderes als
+   * `on-send`, und darum steht es hier statt in einem Kommentar.
+   */
+  | "upfront";
+
 /** Ob und wie eine liegengebliebene Sendung noch einmal losgeschickt wird. */
 export type ResendRule =
   /** Die lokale Warteschlange wird beim Verbinden abgearbeitet. */
@@ -265,8 +292,8 @@ export type DurabilityRule =
        */
       parkAt: "before-send" | "after-failed-send";
       clearedBy: ClearRule;
-      /** Steht die Sendung in der Sende-Historie des Paar-Raums? */
-      sendHistory: boolean;
+      /** Ob und wann die Sendung in der Sende-Historie gebucht wird. */
+      sendHistory: SendHistoryRule;
       resend: ResendRule;
     }
   | {
@@ -285,8 +312,8 @@ export type DurabilityRule =
        */
       parkAt: "before-send-if-acked";
       clearedBy: ClearRule;
-      /** Steht die Sendung in der Sende-Historie des Paar-Raums? */
-      sendHistory: boolean;
+      /** Ob und wann die Sendung in der Sende-Historie gebucht wird. */
+      sendHistory: SendHistoryRule;
       resend: ResendRule;
       why: string;
     }
@@ -391,7 +418,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   message: {
     targets: { how: "anchor-fanout" },
     wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "on-send", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
   },
@@ -411,7 +438,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     durability: {
       parkAt: "before-send-if-acked",
       clearedBy: "ack",
-      sendHistory: true,
+      sendHistory: "upfront",
       resend: "flush+delta",
       why: "Ein Alt-Client quittiert eine Datei nie (kein `msg_ack` auf die chunkId). Vorgemerkt VOR dem Senden würde sie darum bei jedem Wiederverbinden komplett neu übertragen — Megabytes, endlos. Für ihn gilt `after-failed-send`, für jede quittungsfähige Gegenseite `before-send`. Der Aufrufer sagt über `acknowledges`, welche von beiden ein Ziel ist.",
     },
@@ -454,7 +481,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       why: "Die eingebackenen `invitedMembers[].deviceId` plus `invitedBy`. Dieselbe Lücke wie beim Termin — nur ohne dessen Haltbarkeits-Loch daneben.",
     },
     wake: { via: "wakeup", kind: "task", onRevoke: "revoke", audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
   },
@@ -471,7 +498,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       why: "Wie die Aufgabe: die eingebackenen `invitedMembers[].deviceId` der Liste plus `invitedBy`.",
     },
     wake: { via: "wakeup", kind: "list", onRevoke: "revoke", audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
   },
@@ -959,6 +986,15 @@ export async function deliver(
 
   const parkAt = rule.durability.parkAt;
   const history = parkAt === "none" ? false : rule.durability.sendHistory;
+  // `upfront` bucht BEIDE Marken schon beim Vormerken — der „gesendet"-Marker ist
+  // dort eine Resend-Drossel und keine Aussage ueber den Erfolg (siehe
+  // {@link SendHistoryRule}). `on-send` bucht ihn erst, wenn der Kanal die Bytes
+  // genommen hat.
+  const bucheBeimVormerken = (target: DeliveryTarget) => {
+    if (!history) return;
+    wire.note?.(target, "queued");
+    if (history === "upfront") wire.note?.(target, "sent");
+  };
   // `before-send-if-acked` ist KEINE dritte Reihenfolge, sondern die Wahl
   // zwischen den beiden vorhandenen — je Ziel, weil sie an der Gegenseite hängt
   // und nicht an der Sorte. Ohne Antwort gilt „quittiert nicht": der vorsichtige
@@ -980,17 +1016,17 @@ export async function deliver(
     const before = parksBefore(target);
     if (before) {
       await park(target);
-      if (history) wire.note?.(target, "queued");
+      bucheBeimVormerken(target);
     }
     const ok = await wire.send(target);
     if (ok) {
       delivered = true;
-      if (history) wire.note?.(target, "sent");
+      if (history === "on-send") wire.note?.(target, "sent");
     } else {
       pendingDeviceIds.push(target.deviceId);
       if (!before && parkAt !== "none") {
         await park(target);
-        if (history) wire.note?.(target, "queued");
+        bucheBeimVormerken(target);
       }
     }
   }

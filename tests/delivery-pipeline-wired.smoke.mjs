@@ -45,6 +45,15 @@
 //     der Zeile werden bedient, VOR dem Senden liegt die Nachricht wirklich in
 //     der Warteschlange (in `localStorage` nachgesehen, nicht behauptet), und
 //     das nicht erreichte Geraet wird geweckt.
+//  7. DIE SENDE-HISTORIE HAT ZWEI ZEITPUNKTE (Schritt C). `sendHistory` war ein
+//     `boolean`, und zwei Zeilen mit demselben `true` taten Verschiedenes: die
+//     Nachricht bucht „gesendet" NACH dem Senden, Datei und Aufgabe schon beim
+//     VORMERKEN (dort ist es eine Resend-Drossel). Wieder als BEZIEHUNG
+//     gemessen, mit einer Gegenprobe an einer Zeile, die gar nichts bucht.
+//  8. TERMIN, AUFGABE UND LISTE RUFEN DIE TUER WIRKLICH. Die drei Sende-Stellen
+//     stecken in einem React-Hook und lassen sich nicht importieren; sie haengen
+//     als Quelltext-Riegel dran. Gefragt wird nach dem IMPORTIERTEN Namen, nicht
+//     nach einem hingeschriebenen — ein Alias macht den Lauf nicht rot (1575c).
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
@@ -111,10 +120,28 @@
 //                                -> ROT 3/3, Abschnitt 6 „genau das nicht erreichte Geraet wird geweckt"
 //   M9  durchgehende Umbenennung zweier Tuer-Funktionen
 //                                -> GRUEN GEBLIEBEN 3/3
+//   M10 Aufgabe -> `sendHistory: "on-send"`
+//                                -> ROT 3/3, Abschnitt 7 „Aufgabe: „gesendet" faellt schon beim Vormerken"
+//   M10b Nachricht -> `sendHistory: "upfront"`
+//                                -> ROT 3/3, Abschnitt 7 „Nachricht: „gesendet" faellt NACH dem Senden"
+//   M10c Termin bekommt eine Sende-Historie
+//                                -> ROT 3/3, Abschnitt 7 „Gegenprobe: der Termin bucht gar nichts"
+//   M11 die Vorab-Marke in `deliver` ausgebaut
+//                                -> ROT 3/3, Abschnitt 7 (derselbe Halt wie M10 — darum stehen M10b und M10c daneben)
+//   M12 der Hook faellt bei `task` an der Tuer vorbei
+//                                -> ROT 3/3, Abschnitt 8 „Sorte 'task' wird durch die Tuer geschickt"
+//   M13 die Tuer wird im Hook unter einem ALIAS importiert und durchgehend so gerufen
+//                                -> GRUEN GEBLIEBEN 3/3
 //
-// M9 wird gesetzt, um zu sehen, dass er NICHT rot wird: ein Lauf, der bei einer
-// harmlosen Umbenennung ausschlaegt, zeigt auf Namen statt auf Zusagen und wird
-// beim naechsten fremden Umbau weggeklickt (1575c).
+// M9 UND M13 werden gesetzt, um zu sehen, dass sie NICHT rot werden: ein Lauf,
+// der bei einer harmlosen Umbenennung ausschlaegt, zeigt auf Namen statt auf
+// Zusagen und wird beim naechsten fremden Umbau weggeklickt (1575c). M13 ist
+// dabei der schaerfere von beiden — Abschnitt 8 ist ein QUELLTEXT-Riegel, also
+// genau die Bauform, die sonst an Namen haengt; er liest den Namen der Tuer aus
+// dem Import der geprueften Datei, statt ihn hier zu fuehren.
+//
+// KEIN LAUF BRICHT HIER AB: jeder `ok()` wird in jedem Lauf ausgefuehrt. „Der
+// Halt, an dem er stirbt" ist der ERSTE rote — die uebrigen laufen trotzdem.
 //
 // M2 IST DER LEHRREICHE, UND ER IST KEINE LUECKE DIESES LAUFS, SONDERN EINE
 // MESSUNG. `anchor-fanout` und `person-devices` liefern fuer einen GEWOEHNLICHEN
@@ -467,6 +494,89 @@ function draht(sendResult, acked) {
      `und mit der Weck-Sorte aus der Zeile (${geweckt[0]?.body?.kind})`);
   ok(!pushes.some((p) => /\/push\/call$/.test(p.url)),
      "Gegenprobe: eine Nachricht klingelt nicht nativ");
+}
+
+// ── Abschnitt 7: die Sende-Historie hat ZWEI Zeitpunkte ─────────────────────
+//
+// Beim Umhaengen von Termin und Aufgabe (Schritt C) kam die zweite Spalte
+// heraus, die als Halbsatz nicht zu halten war: `sendHistory` war ein
+// `boolean`, und zwei Zeilen mit demselben `true` taten Verschiedenes. Die
+// Nachricht bucht „gesendet", NACHDEM der Kanal die Bytes genommen hat; Datei
+// und Aufgabe buchen es schon beim VORMERKEN (dort ist es eine Resend-Drossel,
+// keine Aussage ueber den Erfolg). Gemessen wird die BEZIEHUNG, nicht das
+// Vorkommen — eine Vertauschung traegt dieselben Werte (1575f).
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  const n = draht(true);
+  await deliver("message", anfrage, n);
+  const nSend = n.spur.findIndex((x) => x.startsWith("send:"));
+  const nSent = n.spur.findIndex((x) => x.startsWith("note:sent:"));
+  ok(nSend >= 0 && nSent >= 0 && nSend < nSent,
+     `Nachricht: „gesendet" faellt NACH dem Senden (${n.spur.join(" ")})`);
+
+  const t = draht(false);
+  await deliver("task", anfrage, t);
+  const tSend = t.spur.findIndex((x) => x.startsWith("send:"));
+  const tSent = t.spur.findIndex((x) => x.startsWith("note:sent:"));
+  ok(tSend >= 0 && tSent >= 0 && tSent < tSend,
+     `Aufgabe: „gesendet" faellt schon beim Vormerken (${t.spur.join(" ")})`);
+
+  // Die Beziehung: beide FUEHREN eine Sende-Historie, und genau EINE von beiden
+  // bucht die zweite Marke vor dem Senden.
+  ok(!!DELIVERY_RULES.message.durability.sendHistory && !!DELIVERY_RULES.task.durability.sendHistory,
+     "beide fuehren ueberhaupt eine Sende-Historie");
+  ok(DELIVERY_RULES.message.durability.sendHistory !== DELIVERY_RULES.task.durability.sendHistory,
+     `und sie tun es zu verschiedenen Zeitpunkten (${DELIVERY_RULES.message.durability.sendHistory} / ${DELIVERY_RULES.task.durability.sendHistory})`);
+  ok(DELIVERY_RULES.task.durability.sendHistory === "upfront" && DELIVERY_RULES.message.durability.sendHistory === "on-send",
+     "und zwar die Aufgabe vorab, die Nachricht danach — nicht umgekehrt");
+
+  // Gegenprobe, dass diese Halte ueberhaupt etwas sehen koennen: der Termin
+  // fuehrt gar keine, und dann faellt auch keine Marke.
+  const k = draht(false);
+  await deliver("calendar", anfrage, k);
+  ok(!k.spur.some((x) => x.startsWith("note:")),
+     `Gegenprobe: der Termin bucht gar nichts (${k.spur.join(" ")})`);
+}
+
+// ── Abschnitt 8: Termin, Aufgabe und Liste rufen die Tuer wirklich ──────────
+//
+// Die drei Sende-Stellen stecken in einem React-Hook und lassen sich nicht
+// importieren — sie haengen darum als Quelltext-Riegel dran, wie Abschnitt 7 in
+// `delivery-targets.smoke.mjs`.
+//
+// GEFRAGT WIRD NACH DEM IMPORTIERTEN NAMEN, NICHT NACH EINEM HINGESCHRIEBENEN
+// (1575c). Wer die Tuer umbenennt oder unter einem Alias importiert, macht
+// diesen Lauf nicht rot — gelesen wird, welche Namen diese Datei aus
+// `delivery-pipeline` HOLT, und dann, ob einer davon mit der Sorte gerufen wird.
+{
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync(new URL("../src/app/hooks/use-calendar-sync-outbox.ts", import.meta.url), "utf8");
+  const importBlock = hook.match(/import\s*\{([^}]*)\}\s*from\s*["']@\/app\/lib\/delivery-pipeline["']/)?.[1] ?? "";
+  const tuerNamen = importBlock
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => x.replace(/^type\s+/, "").split(/\s+as\s+/).pop().trim())
+    .filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
+  ok(tuerNamen.length > 0, `Vorbedingung: die Datei holt Namen aus der Tuer (${tuerNamen.join(", ")})`);
+
+  const ruft = (kind) =>
+    new RegExp(`\\b(${tuerNamen.join("|")})\\(\\s*["']${kind}["']`).test(hook);
+  for (const kind of ["calendar", "task", "task-list"]) {
+    ok(ruft(kind), `Sorte '${kind}' wird durch die Tuer geschickt`);
+  }
+  // Und die Gegenprobe, dass das Muster nicht auf ALLES passt: eine Sorte, die
+  // hier nicht umgehaengt ist, darf nicht gefunden werden — sonst hiesse das
+  // Gruen oben nur, dass die Suche immer etwas findet.
+  ok(!ruft("group-message"),
+     "Gegenprobe: eine hier NICHT umgehaengte Sorte wird auch nicht gefunden");
+
+  // Der Rueckzug des Termins geht als dieselbe Zeile mit `revoke` — daran
+  // haengt die STILLE Weck-Sorte. Gefragt wird nach der FORM (ein Aufruf der
+  // Tuer, in dessen Anfrage `revoke` steht), nicht nach einem Wortlaut.
+  ok(/revoke:\s*true/.test(hook),
+     "die Termin-Absage geht als Rueckzug durch dieselbe Zeile");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
