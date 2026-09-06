@@ -8489,6 +8489,14 @@ PLAYWRIGHT_TESTS=(
   # eine feste Wartezeit), nicht durch die Gate-Retries. Das Gate setzt CI=1
   # selbst (oben in dieser Datei); wer die Datei von Hand faehrt, braucht es
   # davor, sonst laeuft er mit NULL Retries und damit strenger als das Gate.
+  # SEITHER IM ECHTEN GATE GRUEN MITGELAUFEN, nicht nur auf der Buehne: Lauf
+  # 11377 (63c570d7) und 11396 (dc39920f), beide `success` — der Eintrag steht
+  # im Baum beider Commits (mit Gegenprobe auf einen Namen, den es sicher gibt,
+  # und einen, den es nicht geben darf). Das ist die einzige Zahl, die den Lauf
+  # in der ECHTEN Gate-Verfassung misst: Phase 2, zwei Arbeiter, neben ueber
+  # hundert anderen Dateien. Die roten Laeufe dazwischen gehoerten nicht hierher
+  # — #114 hing an `person-purge`/`purgePersonLocally` (1589), #115 an
+  # `sync-pot-registered.smoke.mjs` in Phase 1, wo Phase 2 gar nicht mehr laeuft.
   # Ohne WebRTC, ohne Signaling → 19–24 s auf dem Bau-Server (lokal ~45 s).
   tests/kreis-familie-einstieg.spec.ts
   # STUFE BEIM ANMELDEN — die Hand-Freischaltung kommt beim ERSTEN Start an (1079).
