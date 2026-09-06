@@ -154,6 +154,50 @@ function aufloesen(datei, ausdruck, tiefe = 0) {
   return wert;
 }
 
+/** Von `i` (Index einer offenen Klammer) bis zur passenden schliessenden. */
+function klammerBlock(s, i, auf, zu) {
+  let tiefe = 0;
+  for (let k = i; k < s.length; k++) {
+    if (s[k] === auf) tiefe++;
+    else if (s[k] === zu) { tiefe--; if (tiefe === 0) return s.slice(i, k + 1); }
+  }
+  return null; // unbalanciert — der Aufrufer behandelt das als „nichts gefunden"
+}
+
+/**
+ * Die `pot:`-Ausdrücke, die WIRKLICH eine Anmeldung sind: das Argument von
+ * `registerSyncPot` / `registerJsonArrayPot` / `registerSyncedValue`.
+ *
+ * Zwei Gestalten kommen im Baum vor — das Objekt an Ort und Stelle
+ * (`registerSyncPot<T>({ pot: X, … })`) und ein vorher gebautes Objekt unter
+ * einem Namen (`registerSyncPot(chatMirrorPot)`). Die zweite wird über ihre
+ * `const`-Definition aufgelöst; sonst fiele ein echter Topf heraus und der Lauf
+ * würde falsch rot.
+ */
+function anmeldeStellen(datei, s) {
+  const treffer = [];
+  for (const m of s.matchAll(/\bregister(?:SyncPot|JsonArrayPot|SyncedValue)\s*(?:<[^>]*>)?\s*\(/g)) {
+    const nachKlammer = m.index + m[0].length;
+    const rest = s.slice(nachKlammer);
+    const vorlauf = rest.match(/^\s*/)[0].length;
+    let block = null;
+    if (rest[vorlauf] === "{") {
+      block = klammerBlock(s, nachKlammer + vorlauf, "{", "}");
+    } else {
+      // Benannter Datensatz: `registerSyncPot(chatMirrorPot)`
+      const name = rest.slice(vorlauf).match(/^([A-Za-z_$][\w$]*)/);
+      if (name) {
+        const def = s.match(new RegExp(`\\b(?:export\\s+)?const\\s+${name[1]}\\s*(?::[^=\\n]+)?=\\s*\\{`));
+        if (def) block = klammerBlock(s, def.index + def[0].length - 1, "{", "}");
+      }
+    }
+    if (!block) continue; // z.B. `registerSyncPot(potSpecForValue(spec))` — nichts Festes
+    const pm = block.match(/\bpot:\s*(?:define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*)?(["'][^"']+["']|[A-Za-z_$][\w$.]*)/);
+    if (pm) treffer.push(pm[1]);
+  }
+  return treffer;
+}
+
 // ── Beide Seiten einsammeln ──────────────────────────────────────────────────
 const angemeldet = new Set();      // Topf-Namen, die irgendwo angemeldet werden
 const benutzt = new Map();         // Topf-Name → Stellen
@@ -162,14 +206,23 @@ const unaufloesbar = [];           // {datei, ausdruck, seite}
 for (const datei of dateien) {
   const s = quelle.get(datei);
 
-  // Anmelde-Seite: die `pot:`-Eigenschaft jeder Topf-Beschreibung. TYP-Stellen
-  // (`pot: string` in einer Signatur/Schnittstelle) sind keine Anmeldung — ein
-  // Topf heißt nie wie ein TS-Grundtyp.
-  for (const m of s.matchAll(/\bpot:\s*(?:define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*)?(["'][^"']+["']|[A-Za-z_$][\w$.]*)/g)) {
-    if (TS_TYPEN.has(m[1])) continue;
-    const wert = aufloesen(datei, m[1]);
+  // Anmelde-Seite: NUR was wirklich Argument einer der drei Anmelde-Funktionen
+  // ist — nicht jedes `pot:`-Feld im Baum.
+  //
+  // Bis 1662h stand hier ein blosses Textmuster auf `pot:`, und das war eine
+  // Lücke im Prüflauf selbst (Befund des Testers, 1662g): JEDES Objekt mit einem
+  // Feld `pot` zählte als Anmeldung. Das ist kein Konstrukt — im Bestand gibt es
+  // solche Felder wirklich, etwa den Namensraum für die Lösch-Notizen der
+  // Raum-Rechte (`space-room-rights-sync.ts`), der über einen eigenen Transport
+  // läuft und nie über `syncUpsert`. Gemessen: ein benutzter, nirgends
+  // angemeldeter Topf blieb grün (73 ok, 0 Fehler), sobald irgendwo ein
+  // gleichnamiges `pot:`-Feld stand. Ein Feature, das für einen anderen Zweck
+  // zufällig denselben Namen wählt, hätte den echten Fehler zugedeckt.
+  for (const stelle of anmeldeStellen(datei, s)) {
+    if (TS_TYPEN.has(stelle)) continue;
+    const wert = aufloesen(datei, stelle);
     if (wert) angemeldet.add(wert);
-    else unaufloesbar.push({ datei, ausdruck: m[1], seite: "Anmeldung" });
+    else unaufloesbar.push({ datei, ausdruck: stelle, seite: "Anmeldung" });
   }
 
   // Benutzungs-Seite: das erste Argument der vier Sende-Wege.

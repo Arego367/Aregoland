@@ -3489,6 +3489,32 @@ SMOKE_TESTS=(
   # NICHT kann, faengt dieser Lauf weiter: einen Topf, der deklariert und nie
   # ANGEMELDET wird (die Anmeldung geschieht zur Laufzeit in `init*Sync()`), und
   # einen mit `as` erzwungenen Cast. Darum bleibt er im Gate.
+  #
+  # 1662h — DER LAUF HATTE SELBST EINE LUECKE, gefunden vom Tester (1662g). Die
+  # Anmelde-Seite suchte baumweit nach dem TEXTMUSTER `pot: <Wert>`: jedes Objekt
+  # mit einem Feld `pot` zaehlte als Anmeldung. Kein Konstrukt — im Bestand gibt
+  # es solche Felder wirklich (der Namensraum fuer die Loesch-Notizen der
+  # Raum-Rechte laeuft ueber einen eigenen Transport, nie ueber `syncUpsert`).
+  # Gemessen: ein benutzter, nirgends angemeldeter Topf blieb GRUEN (73 ok, 0
+  # Fehler, exit 0), sobald irgendwo ein gleichnamiges `pot:`-Feld stand — der
+  # echte Fehler waere zugedeckt gewesen. Gezaehlt wird jetzt nur noch, was
+  # wirklich Argument von registerSyncPot/registerJsonArrayPot/registerSyncedValue
+  # ist (Klammer-Abgleich; ein benannter Datensatz wie `registerSyncPot(x)` wird
+  # ueber seine const-Definition aufgeloest). Dadurch faellt `angemeldet` von 67
+  # auf 52 — genau die 15 Nicht-Anmeldungen (7 `spaceidx_*`, `space_room_rights`,
+  # 7 `cloudidx_*` aus der STORE-Tabelle, deren echte Anmeldung ueber `meta.pot`
+  # laeuft und ohnehin in DYNAMISCH_ERLAUBT steht). Die 46 benutzten Toepfe sind
+  # unveraendert alle angemeldet.
+  # Nachgemessen gegen dc5baefa: heiler Baum 10 von 10 gruen (Bau-Server 5 von 5),
+  # Kollisions-Mutant 10 von 10 rot (Bau-Server 5 von 5). Gegenprobe: derselbe
+  # Topf ordentlich angemeldet -> gruen. Und ein DRITTER Gruen-Mutant kam dazu,
+  # weil die Verengung genau hier falsch rot werden koennte: der benannte
+  # Datensatz durchgaengig umbenannt -> bleibt gruen.
+  # DER PREIS, benannt statt verschwiegen: die enge Form kennt die Anmelde-
+  # Gestalten, die es HEUTE gibt. Wer eine neue baut (etwa den Datensatz per
+  # Spread zusammensetzen), macht diesen Lauf falsch ROT statt falsch gruen. Das
+  # ist die sichere Richtung — er haelt an und fragt, statt zu schweigen —, aber
+  # sie ist nicht umsonst: dann gehoert die neue Gestalt hier hinein.
   tests/sync-pot-registered.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos
