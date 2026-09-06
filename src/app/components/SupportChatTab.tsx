@@ -85,6 +85,18 @@ const SUPPORT_ATTACH_SETTINGS_KEY = "aregoland_support_attach_settings";
 // aendert den Text in allen Locales mit.
 const SUPPORT_MAX_FILES = 20;
 const SUPPORT_MAX_FILE_BYTES = 1024 * 1024 * 1024;
+// Dieselbe Grenze als Aufschrift fuer die Texte, aus der Konstante abgeleitet statt
+// noch einmal getippt. Zwei Gruende:
+//   1. Genau das lief in Support #101 auseinander (siehe oben) — eine Zahl, die in
+//      der Sprachdatei steht, wandert beim naechsten Aendern der Grenze nicht mit.
+//   2. In einer ZAHLFORM (`…_one` / `…_other`) darf ueberhaupt keine feste Ziffer
+//      stehen: der Pruefer kann eine feste GROESSE nicht von einer festen ANZAHL
+//      unterscheiden, und in sechs Sprachen gilt die Einzahl-Form auch fuer 21, 31,
+//      41 … (tests/plural-hardcoded-number.smoke.mjs). Der Text nennt die Groesse
+//      darum als `{{limit}}`.
+// Die aelteren Geschwister-Texte (`…ErrTooLargeOne`/`…Many`) tragen die Zahl noch
+// ausgeschrieben — sie sind keine Zahlformen und bleiben unberuehrt.
+const SUPPORT_MAX_FILE_LABEL = `${SUPPORT_MAX_FILE_BYTES / (1024 * 1024 * 1024)} GB`;
 
 // 657b: Zeitstempel pro Nachricht — wie in einem normalen Messenger. Uhrzeit immer,
 // zusätzlich das Datum, sobald die Nachricht nicht mehr von heute ist. `ts` ist ein
@@ -764,7 +776,7 @@ export default function SupportChatTab({
           text: nurUnreadable
             ? t("spaces.officialSupportSentLostUnreadable", { count: lostUnreadable })
             : nurTooLarge
-              ? t("spaces.officialSupportSentLostTooLarge", { count: lostTooLarge })
+              ? t("spaces.officialSupportSentLostTooLarge", { count: lostTooLarge, limit: SUPPORT_MAX_FILE_LABEL })
               : nurFailed
                 ? t("spaces.officialSupportSentLostUpload", { count: lostFailed })
                 : t("spaces.officialSupportSentLostMixed", { count: lostCount }),
