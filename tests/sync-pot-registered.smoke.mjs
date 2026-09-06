@@ -102,18 +102,38 @@ const TS_TYPEN = new Set([
 ]);
 const literalCache = new Map();
 
-function lokalesLiteral(datei, name) {
+/**
+ * Der Ausdruck, der an einem `const` steht — als ROHER Text, nicht schon als
+ * fertiger Name: `"task"`, `definePot<T>("task")` oder `definePot<T>(GROUP_POT)`.
+ * {@link aufloesen} geht ihm nach, notfalls über Datei-Grenzen.
+ *
+ * Seit 1662b steht am Bezeichner die Deklaration; davor stand dort der rohe
+ * Text. Beide Formen werden gelesen — die alte, weil Töpfe ausserhalb des
+ * Verteilers (Lösch-Notiz-Namen) sie behalten.
+ *
+ * Und das Argument darf selbst ein NAME sein. Ein Topf-Name, den sich zwei
+ * Stellen teilen, gehört in EINE Konstante — bei der Gruppe der Verteiler-Topf
+ * und die Lösch-Notiz desselben Topfes (`GROUP_POT`, Befund aus dem roten Gate
+ * zu Fehler #115). Ohne diesen Griff wird dieser Lauf falsch rot: die Anmeldung
+ * steht ordentlich da, nur nicht als Text. Ein falsches Rot ist hier nicht bloß
+ * lästig — es hält den Deploy für ALLE an, und ein Eintrag, der ohne Schaden rot
+ * wird, wird irgendwann weggeklickt statt gelesen.
+ */
+function lokalerAusdruck(datei, name) {
   const s = quelle.get(datei);
   if (!s) return null;
-  // Seit 1662b steht am Bezeichner die Deklaration (`definePot<T>("task")`),
-  // davor stand dort der rohe Text. Beide Formen werden gelesen: die alte, weil
-  // Töpfe ausserhalb des Verteilers (Lösch-Notiz-Namen) sie behalten.
+  // Ein Name, hinter dem kein `(`, `<` oder `.` steht: sonst fingen wir den
+  // Namen einer FUNKTION ein (`const P = machPot("x")`) und lösten ihn
+  // irgendwohin auf, statt zu melden, dass hier nichts Festes steht. Das
+  // `(?![\w$])` davor verhindert, dass sich die Regex den Namen dafür kürzer
+  // zurechtlegt („machPo" statt „machPot").
+  const NAME_ODER_TEXT = `(["'][^"']+["']|[A-Za-z_$][\\w$]*(?![\\w$])(?!\\s*[(<.]))`;
   const re = new RegExp(
     `\\b(?:export\\s+)?const\\s+${name.replace(/[$]/g, "\\$$")}\\s*(?::[^=\\n]+)?=\\s*` +
-      `(?:define(?:Value)?Pot\\s*(?:<[^>]*>)?\\s*\\(\\s*)?(["'])([^"']+)\\1`,
+      `(?:define(?:Value)?Pot\\s*(?:<[^>]*>)?\\s*\\(\\s*)?` + NAME_ODER_TEXT,
   );
   const m = s.match(re);
-  return m ? m[2] : null;
+  return m ? m[1] : null;
 }
 
 /** `import { A, B } from "./x"` → Name → Datei, in der A/B stehen. */
@@ -145,7 +165,11 @@ function aufloesen(datei, ausdruck, tiefe = 0) {
   const schluessel = `${datei}|${a}`;
   if (literalCache.has(schluessel)) return literalCache.get(schluessel);
   literalCache.set(schluessel, null); // Zyklus-Bremse
-  let wert = lokalesLiteral(datei, a);
+  let wert = null;
+  const roh = lokalerAusdruck(datei, a);
+  // `roh !== a` bremst den geraden Selbstbezug; alles Weitere fängt der
+  // Zyklus-Eintrag ab, den diese Funktion oben in den Cache gelegt hat.
+  if (roh != null && roh !== a) wert = aufloesen(datei, roh, tiefe + 1);
   if (wert == null) {
     const her = importQuelle(datei, a);
     if (her) wert = aufloesen(her, a, tiefe + 1);
