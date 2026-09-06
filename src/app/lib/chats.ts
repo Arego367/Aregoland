@@ -2,6 +2,7 @@
 
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
 import { isMovedAwayGroupId } from '@/app/lib/group-move-log';
+import { groupRemovedByMe } from '@/app/lib/group-removal';
 import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
@@ -56,6 +57,11 @@ export function savePersistedChat(chat: PersistedChat): void {
   // eine sichtbare Zeile in der Liste an, die zu einer Gruppe gehört, die es
   // hier nicht mehr gibt — ein Chat, in dem nichts geht und der nichts erklärt.
   if (isMovedAwayGroupId(chat.id)) return;
+  // 1599: Und dasselbe für die ENTFERNTE Gruppe, aus demselben Grund. Meta und
+  // Mitglieder weisen sie schon ab; ohne diese Zeile bliebe die Karte übrig —
+  // im Kreis steht die Gruppe damit weiter in der Liste (`loadKreisGroupChats`
+  // filtert nur System-Gruppen), und genau das war zu sehen.
+  if (groupRemovedByMe(chat.id)) return;
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === chat.id);
   if (idx >= 0) {

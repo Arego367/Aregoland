@@ -34,6 +34,7 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
+import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import { followGroupMove, mayAnnounceGroupMove } from "@/app/lib/group-move";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
@@ -2383,6 +2384,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // das sie im Dispatch erzwingt) — ein Paket ohne Gruppe früh raus.
       if (!msg.groupId) return;
 
+      // 1599: Eine Gruppe, die ich ENTFERNT habe, baut eine Nachricht nicht
+      // wieder auf. Der Bootstrap darunter legt aus einem einzigen Paket Meta,
+      // Mitglieder und Karte an — genau daran stand sie auf einem Gerät wieder
+      // da, während sie auf dem anderen weg blieb (der Fanout erreicht je
+      // Person EIN Gerät). Zurück in die Gruppe komme ich mit einer Einladung,
+      // nicht dadurch, dass jemand darin redet (`readmitGroup`).
+      if (groupRemovedByMe(msg.groupId)) return;
+
       // 860: Absender-Mitgliedschaft durchsetzen, BEVOR irgendetwas gespeichert
       // wird (Meta, Mitglieder-Bootstrap, Kontaktname, Verlauf). Ein aus der
       // Gruppe entferntes Mitglied darf nicht länger in den Verlauf aller
@@ -2672,6 +2681,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const transportPeer = getPeerIdFromRoomId(connRoomId, me.deviceId);
       if (!transportPeer || transportPeer !== evt.senderDeviceId) return;
 
+      // 1599: Habe ich diese Gruppe entfernt, kommt sie über den Draht nur mit
+      // einer EINLADUNG zurück. Alles andere (`meta_updated`, `member_added`,
+      // `left`, `member_removed`) legte hier sonst Meta, Spiegel und Karte neu
+      // an — und `syncUpsert` räumte im selben Zug die Lösch-Notiz weg, sodass
+      // die Gruppe von diesem Gerät aus auch noch an meine übrigen zurückfloss.
+      // Aufgehoben wird die Notiz erst unten, NACH den Rechte- und
+      // Stufen-Schranken der Einladung (**S17**).
+      if (groupRemovedByMe(evt.groupId) && evt.action !== 'group_announce') return;
+
       // (2) Rolle des Absenders im eigenen Spiegel nachschlagen — KONTO-gebunden
       // (1039g): der Eintrag trägt die kanonische Kennung der Person, gehandelt
       // wird aber von irgendeinem ihrer Geräte. Rein geräte-exakt verglichen
@@ -2817,6 +2835,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // das Deckblatt ausschließt (**P5**).
         const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null || isMove;
         if (!groupKnown && !mayTakePartInGroups()) return;
+        // 1599: Ab HIER ist die Einladung durch — Absender gebunden, Nachweis
+        // bzw. Eigentümer-Rolle geprüft, Stufe geprüft. Erst jetzt fällt die
+        // Lösch-Notiz einer von mir entfernten Gruppe; vorher hübe sie eine
+        // bloße Behauptung vom Draht auf, und der nächste Streuner legte die
+        // Gruppe wieder an. Für eine Gruppe, die ich nie entfernt habe, ist der
+        // Aufruf folgenlos.
+        readmitGroup(evt.groupId);
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({
             id: evt.groupId,

@@ -815,6 +815,9 @@ const gruppenModul = await import("../src/app/lib/menschen-group-members.ts");
 const chatModul = await import("../src/app/lib/chats.ts");
 const raumModul = await import("../src/app/lib/room-id.ts");
 const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
+// 1599: Das Gedaechtnis „diese Gruppe habe ich entfernt" — der Empfangs-Zweig
+// fragt es gleich zu Beginn ab, also muss es in der Buehne stehen.
+const entferntModul = await import("../src/app/lib/group-removal.ts");
 
 /** Den Empfangs-Zweig aus dem Hook schneiden — Klammern gezählt, nicht geraten. */
 function schneideEmpfangsWeg() {
@@ -834,7 +837,7 @@ function schneideEmpfangsWeg() {
 const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
-  ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul,
+  ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul,
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,

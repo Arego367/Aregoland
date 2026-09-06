@@ -29,6 +29,7 @@ import {
   type WireMember,
 } from "@/app/lib/group-founder-binding";
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
+import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
@@ -184,6 +185,11 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
   // der Anlass war. Ein VORHANDENER Spiegel darf sich weiter ändern — dann läuft
   // der Umzug noch und schreibt selbst.
   if (!all[groupId] && isMovedAwayGroupId(groupId)) return;
+  // 1599: und derselbe Riegel für die ENTFERNTE Gruppe, aus demselben Grund wie
+  // eine Zeile höher — die Meta allein reicht nicht. Wird sie dort abgewiesen,
+  // schreibt der Bootstrap trotzdem weiter MITGLIEDER, und dann stünde die
+  // entfernte Gruppe wieder da, nur ohne Karte.
+  if (!all[groupId] && groupRemovedByMe(groupId)) return;
   all[groupId] = members;
   writeAllMembers(all);
   // Der LWW-Anker sitzt an der META, die Mitglieder reisen mit ihr — eine
@@ -391,6 +397,10 @@ export function saveGroupMeta(meta: GroupMeta): void {
   // Ein bereits vorhandener Eintrag darf sich weiter ändern — dann ist der Umzug
   // noch am Laufen und schreibt selbst.
   if (!all[meta.id] && isMovedAwayGroupId(meta.id)) return;
+  // 1599: Dieselbe Bauform für die ENTFERNTE Gruppe. Steht ihre Lösch-Notiz
+  // noch, ist sie bei mir weg — auf allen meinen Geräten, so sagt es
+  // `group-teardown.ts` zu. Der Draht baut sie nicht wieder auf.
+  if (!all[meta.id] && groupRemovedByMe(meta.id)) return;
   all[meta.id] = {
     ...keepFounderBinding(all[meta.id], meta),
     updatedAt: new Date().toISOString(),
@@ -454,7 +464,7 @@ export function deleteGroupMetaLocalOnly(groupId: string): void {
 // Der Chat-Eintrag (`PersistedChat`) wird beim Empfang mitgezogen: ohne ihn
 // stünde die Gruppe zwar im Speicher, aber in keiner Liste.
 
-const POT_GROUP = definePot<SyncedGroup>("group");
+const POT_GROUP = definePot<SyncedGroup>(GROUP_POT);
 
 /** Was zwischen meinen Geräten reist: die Meta samt ihrer Mitglieder-Liste. */
 export interface SyncedGroup extends GroupMeta {
@@ -545,6 +555,14 @@ export function applyIncomingGroup(raw: unknown): boolean {
   const { members, ...meta } = g;
   applying = true;
   try {
+    // 1599: Ein legitimes Wieder-Anlegen überholt die alte Lösch-Notiz — dieselbe
+    // Regel, die `syncUpsert` seit je anwendet. Hier ist sie NÖTIG und nicht nur
+    // hübsch: der Verteiler räumt die Notiz erst NACH diesem Aufruf weg
+    // (`applyIncomingUpsert`), und solange sie steht, weist `savePersistedChat`
+    // die Karte ab — die Gruppe stünde dann im Speicher, aber in keiner Liste.
+    // Sicher ist es, weil der Verteiler direkt davor `isResurrection` gefragt
+    // hat: hereingelassen wird nur ein Stand, der JÜNGER ist als die Löschung.
+    readmitGroup(g.id);
     // Der behauptete Stempel fällt hier weg; `keepFounderBinding` behält damit
     // den lokalen, und der geprüfte kommt gleich darunter nach.
     metaMap[g.id] = keepFounderBinding(local, { ...meta, founderProofAt: undefined });

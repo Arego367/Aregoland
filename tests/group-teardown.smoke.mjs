@@ -35,7 +35,8 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 // — genau der dokumentierte Pfad, der Rest der Räumung darf nicht daran hängen.
 
 const { purgeGroupContentLocal, removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
-const { loadGroupMeta, loadGroupMembers, saveGroupMeta, saveGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
+const { loadGroupMeta, loadGroupMembers, saveGroupMeta, saveGroupMembers, initGroupSync } = await import("../src/app/lib/menschen-group-members.ts");
+const { groupRemovedByMe, readmitGroup } = await import("../src/app/lib/group-removal.ts");
 const { loadPersistedChats, savePersistedChat, loadHistory, saveHistory } = await import("../src/app/lib/chats.ts");
 const { loadPinboardEntries, loadPinboardPending } = await import("../src/app/lib/pinboard.ts");
 const { loadPolls, loadPollPending } = await import("../src/app/lib/poll.ts");
@@ -194,6 +195,66 @@ ok(!loadPersistedChats().some((c) => c.id === K), "purgeGroupContentLocal nimmt 
 removeGroupForMe("");
 purgeGroupContentLocal("group-gibt-es-nicht");
 ok(true, "leere/unbekannte Kennung wirft nicht");
+
+// ── 8. Die Entfernung bleibt ENTFERNT (1599) ─────────────────────────────────
+// Aras: „Auf Handy habe ich Gruppe gelöscht aber am Windows PC ist es nicht
+// angekommen." Die Zustellung war es nicht — die ist an zwei echten Geräten
+// über alle drei Formen gemessen (Live, Delta, Voll-Stand) und heil. Was
+// fehlte, war die DAUER: ein einziges Paket eines verbliebenen Mitglieds legte
+// Meta, Mitglieder und Karte wieder an, und `syncUpsert` räumte dabei die
+// Lösch-Notiz mit weg. Getroffen hat das genau EIN Gerät, weil der
+// Mitglieder-Fanout je Person ein Gerät wählt — von aussen sieht das aus wie
+// „auf dem PC nicht angekommen".
+//
+// Gefahren wird über die Schreib-Stellen selbst, nicht über den Hook: dort
+// sitzt der Riegel (**S12**), und die drei Wege zurück (Meta, Mitglieder,
+// Karte) sind genau die drei, die eine Gruppe sichtbar machen.
+initGroupSync(); // ohne angemeldeten Topf entsteht gar keine Lösch-Notiz
+
+const W = "group-1599entfernt0000000";
+const wieder = () => {
+  saveGroupMeta({ id: W, name: "Familie", createdAt: "2026-01-01T00:00:00.000Z" });
+  saveGroupMembers(W, [{ deviceId: "ICH", displayName: "Ich", role: "owner" }]);
+  savePersistedChat({ id: W, name: "Familie", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: W });
+};
+const steht = () => ({
+  meta: loadGroupMeta(W) !== null,
+  mitglieder: loadGroupMembers(W).length > 0,
+  karte: loadPersistedChats().some((c) => c.id === W),
+});
+
+wieder();
+const vorher = steht();
+// Anker: ohne ihn wäre jede Abwesenheits-Prüfung darunter trivial wahr.
+ok(vorher.meta && vorher.mitglieder && vorher.karte, "8: die Gruppe steht vor dem Entfernen");
+
+removeGroupForMe(W);
+ok(groupRemovedByMe(W), "8: die Lösch-Notiz steht — Anker für alles Folgende");
+
+wieder(); // genau das, was der Empfangs-Weg bei einem Paket eines Mitglieds tut
+const danach = steht();
+ok(!danach.meta, "8: die Meta bleibt weg");
+ok(!danach.mitglieder, "8: die Mitglieder bleiben weg — sonst stünde sie ohne Karte da");
+ok(!danach.karte, "8: die Karte bleibt weg — sie allein zeigt die Gruppe im Kreis");
+
+// Gegenprobe A — der Riegel greift NUR bei der entfernten Gruppe. Ohne sie
+// wäre oben auch ein Riegel grün, der schlicht jede Gruppe abweist.
+const F = "group-1599unbeteiligt0000";
+saveGroupMeta({ id: F, name: "Andere", createdAt: "2026-01-01T00:00:00.000Z" });
+saveGroupMembers(F, [{ deviceId: "ICH", displayName: "Ich", role: "owner" }]);
+savePersistedChat({ id: F, name: "Andere", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: F });
+ok(loadGroupMeta(F) !== null && loadGroupMembers(F).length > 0 && loadPersistedChats().some((c) => c.id === F),
+   "8: eine Gruppe ohne Lösch-Notiz entsteht unverändert");
+
+// Gegenprobe B — der Weg zurück. Eine echte Wieder-Aufnahme (Einladung, nach
+// allen Rechte- und Stufen-Schranken) hebt die Notiz auf, und danach entsteht
+// die Gruppe ganz normal. Ohne diese Prüfung wäre ein Riegel grün, der einen
+// Menschen für 180 Tage aus seiner eigenen Gruppe aussperrt.
+readmitGroup(W);
+ok(!groupRemovedByMe(W), "8: die Wieder-Aufnahme hebt die Lösch-Notiz auf");
+wieder();
+const zurueck = steht();
+ok(zurueck.meta && zurueck.mitglieder && zurueck.karte, "8: nach der Wieder-Aufnahme entsteht die Gruppe wieder");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
