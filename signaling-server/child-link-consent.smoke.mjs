@@ -60,10 +60,17 @@
 // laufen in jedem Lauf mit; einen eigenen Mutanten, der genau dort zuerst
 // stirbt, gibt es für sie nicht.
 //
-// Gemessen gegen a65cda44 (`origin/main` zum Zeitpunkt der Messung, 06.09.2026),
-// Node v22.22.1. Berührt ein fremder Commit danach `signaling-server/server.js`,
-// wird EIN Mutant von oben noch einmal gesetzt und abgelesen — dass der Lauf
-// grün bleibt, misst das Deploy-Gate ohnehin bei jedem Push.
+// Gemessen gegen a65cda44 (06.09.2026), lokal Node v22.22.1 und auf dem
+// Bau-Server (wo das Gate läuft) v22.23.2, dort 3 von 3 grün.
+//
+// **Nach der Zusammenführung auf 8882f69c noch einmal gemessen** — dort landeten
+// fremde Commits, bevor dieser Lauf auf `main` kam. Alle Fälle grün, und zwei
+// Mutanten neu gesetzt und abgelesen (Gate ganz weg → rot an 1a; gültige
+// Zustimmung abgelehnt → rot an 7a), also dieselben Halte wie oben. Berührt ein
+// fremder Commit später wieder `signaling-server/server.js`, wird EIN Mutant von
+// oben erneut gesetzt und abgelesen — dass der Lauf grün BLEIBT, misst das
+// Deploy-Gate ohnehin bei jedem Push; dass er den Rückfall noch FÄNGT, misst es
+// nicht.
 //
 // Lauf: node signaling-server/child-link-consent.smoke.mjs
 

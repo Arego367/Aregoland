@@ -48,8 +48,10 @@
 // Nicht eigens belegt: 1b/1c, 5b, 6c, 7c–7e, 8b/8c, 9a/9c, 10a/10b/10d/10f —
 // Begleit-Behauptungen ihrer Fälle.
 //
-// Gemessen gegen a65cda44 (`origin/main` zum Zeitpunkt der Messung, 06.09.2026),
-// Node v22.22.1.
+// Gemessen gegen a65cda44 (06.09.2026), lokal Node v22.22.1 und auf dem
+// Bau-Server (wo das Gate läuft) v22.23.2, dort 3 von 3 grün. Nach der
+// Zusammenführung auf 8882f69c erneut gefahren: alle Fälle grün, und der
+// Bestätigt-Riegel-Mutant noch einmal gesetzt — rot an 2a, derselbe Halt.
 //
 // Lauf: node signaling-server/child-co-guardian.smoke.mjs
 
