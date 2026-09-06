@@ -8709,6 +8709,39 @@ PLAYWRIGHT_TESTS=(
   # Endungs-Erkennung in isVideoFile entfernt → Video rot; je zurueckgedreht →
   # gruen.
   tests/support-attach.spec.ts
+  # SUPPORT — was passiert, wenn ein ANHANG nicht rausgeht (1595). Hier log die
+  # App ihren Nutzer an: der ausgewaehlte Screenshot liess sich beim Senden nicht
+  # mehr lesen, der Browser WIRFT dann (NotReadableError) statt einen Status zu
+  # liefern, und der Wurf verliess den ganzen Sende-Weg ueber den aeusseren catch
+  # — unten stand „Server nicht erreichbar". Auf dem Server standen die Anliegen
+  # da laengst: /support/open legt ein NEUES Anliegen mit der Nachricht als Rumpf
+  # an, bevor die erste Datei ueberhaupt gestreamt wird. Drei Anliegen entstanden
+  # so, waehrend das Geraet sagte, es sei nichts rausgegangen. Vier Zusicherungen,
+  # jede fuer sich brechbar und keine sichtbar kaputt: die Nachricht geht trotz
+  # unlesbarem Anhang bis /support/finalize durch und wird mit ihrem echten Grund
+  # gemeldet (P16/P14); die GEGENRICHTUNG bleibt ein Fehler, wenn an einem
+  # BESTEHENDEN Anliegen der Abschluss scheitert (dort entsteht die Nachricht erst
+  # dabei — ohne diesen Fall waere die Reparatur ein Freibrief, jeden Fehlschlag
+  # als Erfolg zu melden); die Datei wird beim AUSWAEHLEN gelesen, damit die
+  # Referenz bis zum Senden gar nicht erst verfallen kann; und ohne Verlust steht
+  # KEINE Warnung da. Ohne WebRTC → ~16 s auf dieser Maschine.
+  #
+  # Gegenproben vor dem Eintragen, elf Stueck, je mit dem Halt, an dem sie sterben
+  # (gemessen gegen eb5b8775, hier UND auf dem Bau-Server, wo das Gate laeuft):
+  # Anhang-Schleife wieder mit `return` → Fall 1 an „finalize nie gerufen"; Wurf
+  # nicht abgefangen (aeusserer catch) → derselbe Halt; Warn-Text durch den alten
+  # Netz-Text ersetzt → Fall 1 an „Server nicht erreichbar"; ursachenblinder Text
+  # statt des passenden → Fall 1 an „nicht mehr lesen"; onSent ohne die echte
+  # Anhang-Zahl → Fall 1 an der Sprechblase; `!finalizeOk && !isNew`-Rueckgabe
+  # entfernt → Fall 2 an „Fehler-Box fehlt"; Entwurf im Fehlerfall geleert → Fall 2
+  # am stehengebliebenen Text; Vorlesen beim Auswaehlen entfernt → Fall 3 am
+  # Lese-Zaehler; Vorlesen kuerzt die Datei → Fall 3 an der Byte-Zahl; Warnung
+  # immer gesetzt → Fall 4 an „Warnung ohne Verlust"; onSent mit 0 → Fall 4 an
+  # „1 Anhang". Je zurueckgedreht → gruen. Und einer, der GRUEN bleiben MUSS:
+  # alle eingefuehrten Namen durchgaengig umbenannt (lostUnreadable,
+  # uploadSupportAttachment, readFileIntoMemory …) → 4 von 4 gruen; der Test haengt
+  # an der Zusicherung, nicht an unseren Namen.
+  tests/support-attach-failure.spec.ts
   # SUPPORT — der Chat beginnt aus dem Menue IMMER neu (1189, Support #112). An
   # derselben Komponente haengen ZWEI Wege, und beide brechen still: Hilfe →
   # Support-Chat (und jeder Deep-Link, der eine Meldung vorbereitet) oeffnet einen

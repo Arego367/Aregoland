@@ -134,6 +134,103 @@ const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3gpp|ogv|ogg|mpg|mpeg|ts)$
 const isVideoFile = (file: File): boolean =>
   (file.type || "").startsWith("video/") || VIDEO_EXT_RE.test(file.name || "");
 
+// ── Anhänge: spätes Lesen war die Ursache ────────────────────────────────────
+// Anhänge gehen als ROHER Datei-Körper an /support/attachment (651c: Stream statt
+// base64, ein Video darf 1 GB groß sein und passt nicht in den Speicher). Genau
+// daran zerbrach der Screenshot auf einem Gerät, während derselbe Weg auf einem
+// zweiten zur selben Zeit durchlief: `fetch(…, { body: file })` liest die Datei
+// NICHT beim Aufruf, sondern erst während der Übertragung. Der Browser prüft dabei
+// den Schnappschuss nach, den die Auswahl festgehalten hat (Größe, Änderungszeit,
+// Leserecht auf die content://-Adresse). Passt er nicht mehr — die Galerie hat das
+// Bild nach dem Auswählen noch einmal geschrieben, das Leserecht ist mit dem
+// Wechsel in den Hintergrund erloschen —, wirft er `NotReadableError`.
+//
+// JEDE andere Datei-Stelle der App liest die Bytes im Moment des Zugriffs
+// (`file.arrayBuffer()` in Wolke, Chat, Haus-Wolke); der Support-Anhang war die
+// einzige mit spätem Lesen und die einzige, die diesen Fehler kennt. Zwei Riegel
+// dagegen, beide hier:
+//   1. beim AUSWÄHLEN sofort lesen (kleine Dateien) — dann gibt es zwischen Wahl
+//      und Senden nichts mehr, was verfallen könnte;
+//   2. beim SENDEN einen Nachlese-Versuch aus dem Speicher, falls Riegel 1 nicht
+//      gegriffen hat.
+// Große Dateien (Videos) bleiben beim Streamen — dort ist der Speicher die
+// größere Gefahr.
+const SUPPORT_PREREAD_MAX_FILE_BYTES = 32 * 1024 * 1024;
+// Deckel über ALLE vorgelesenen Anhänge eines Feldes zusammen: 20 × 32 MiB wären
+// sonst 640 MiB im Speicher eines Telefons.
+const SUPPORT_PREREAD_BUDGET_BYTES = 96 * 1024 * 1024;
+
+/** Wirft der Browser, weil er die AUSGEWÄHLTE DATEI nicht (mehr) lesen kann? */
+const isUnreadableFileError = (e: unknown): boolean => {
+  const err = e as { name?: unknown; message?: unknown } | null;
+  if (typeof err?.name === "string" && err.name === "NotReadableError") return true;
+  // Ältere WebViews werfen einen nackten Error ohne `name`; der Wortlaut ist dann
+  // das einzige Merkmal ("The requested file could not be read").
+  return /not\s*readable|could not be read/i.test(String(err?.message ?? ""));
+};
+
+/** Bytes JETZT lesen und als reine Speicher-Datei zurückgeben (gleicher Name/MIME). */
+const readFileIntoMemory = async (f: File): Promise<File> => {
+  const buf = await f.arrayBuffer();
+  // `type` bewusst durchreichen, auch wenn es leer ist: der Android-content://-Fall
+  // (File.type === "") wird erst im Sende-Weg ersetzt (651a), nicht hier.
+  return new File([buf], f.name, { type: f.type, lastModified: f.lastModified });
+};
+
+/** Wie EIN Anhang ausging — der Grund zählt, nicht nur „ging nicht" (P14). */
+type SupportUploadResult =
+  | { kind: "ok"; markdown: string | null }
+  /** Die Datei ließ sich auf DIESEM Gerät nicht lesen. Nur ein neues Auswählen hilft. */
+  | { kind: "unreadable" }
+  | { kind: "too_large" }
+  /** Server/Leitung beim Hochladen — nicht das Gerät. */
+  | { kind: "failed" };
+
+/**
+ * EINEN Anhang hochladen. Wirft nie — jeder Ausgang kommt als Ergebnis zurück,
+ * damit ein einzelner Anhang nicht den ganzen Sende-Weg aus der Bahn wirft (genau
+ * das machte aus einem unlesbaren Screenshot die Meldung „Server nicht erreichbar",
+ * obwohl die Nachricht längst am Server stand).
+ */
+const uploadSupportAttachment = async (args: {
+  file: File;
+  contentType: string;
+  issueNumber: number;
+  token: string;
+}): Promise<SupportUploadResult> => {
+  const url = `/support/attachment?issue_number=${args.issueNumber}&token=${encodeURIComponent(args.token)}`;
+  const send = (body: File) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": args.contentType, "x-filename": encodeURIComponent(args.file.name) },
+      body,
+    });
+
+  let res: Response;
+  try {
+    res = await send(args.file);
+  } catch (e) {
+    if (!isUnreadableFileError(e)) return { kind: "failed" };
+    // Riegel 2: die Bytes jetzt selbst holen und den Körper daraus schicken. Große
+    // Dateien NICHT — dort wäre der Speicher der größere Schaden.
+    if (args.file.size > SUPPORT_PREREAD_MAX_FILE_BYTES) return { kind: "unreadable" };
+    try {
+      res = await send(await readFileIntoMemory(args.file));
+    } catch {
+      return { kind: "unreadable" };
+    }
+  }
+  if (!res.ok) return res.status === 413 ? { kind: "too_large" } : { kind: "failed" };
+  try {
+    const data = await res.json();
+    return { kind: "ok", markdown: typeof data?.markdown === "string" ? data.markdown : null };
+  } catch {
+    // Hochgeladen ist hochgeladen — nur die Markdown-Zeile fehlt. Der Anhang hängt
+    // am Anliegen (Forgejo-Anlage), er ist im Text bloß nicht verlinkt.
+    return { kind: "ok", markdown: null };
+  }
+};
+
 // 566b: Support-Chat als echtes Hin-und-Her. Das Gerät merkt sich LOKAL, welches
 // Ticket „seins" ist (Ticket-Nummer + Geheimnis/Token) und den Gesprächsverlauf.
 // 570b: Der Verlauf liegt jetzt in der gemeinsamen Anliegen-Liste (supportTickets.ts);
@@ -212,10 +309,18 @@ export default function SupportChatTab({
   );
   const [supportResult, setSupportResult] = useState<
     | { kind: "error"; text: string }
+    // 1595: „angekommen, aber nicht ganz" — die Nachricht steht am Anliegen, ein
+    // Anhang blieb zurück. Weder rot (es ging etwas raus) noch grün (es fehlt
+    // etwas): ein eigener Ton, sonst wäre eine der beiden Aussagen unwahr (P16).
+    | { kind: "warn"; text: string }
     | { kind: "success"; text: string }
     | null
   >(null);
   const supportFileInputRef = useRef<HTMLInputElement>(null);
+  // 1595: Was vom Vorlese-Deckel dieses Chats noch übrig ist (siehe
+  // SUPPORT_PREREAD_BUDGET_BYTES). Als Ref, nicht als State: es steuert nichts an
+  // der Anzeige, ein Neuzeichnen deswegen wäre reine Arbeit.
+  const preReadBudgetRef = useRef(SUPPORT_PREREAD_BUDGET_BYTES);
 
   // 1189: Ohne `initialIssueNumber` beginnt der Chat mit einem LEEREN Faden. Vorher
   // wurde hier das jüngste Anliegen fortgeführt (`latestSupportTicket()`); Aras in
@@ -277,7 +382,7 @@ export default function SupportChatTab({
     setSupportHintDismissed(true);
   };
 
-  const handlePickSupportFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickSupportFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? []);
     e.target.value = ""; // zuerst zuruecksetzen: erlaubt erneute Auswahl derselben Datei
     if (!picked.length) return;
@@ -289,7 +394,30 @@ export default function SupportChatTab({
     // filtern.
     const valid = picked.filter((f) => f.size <= SUPPORT_MAX_FILE_BYTES);
     const tooLargeCount = picked.length - valid.length;
-    setSupportPendingFiles((prev) => [...prev, ...valid].slice(0, SUPPORT_MAX_FILES));
+    // 1595, Riegel 1: die Bytes SOFORT lesen, solange die Auswahl frisch ist. Danach
+    // hängt der Anhang an nichts mehr, was verfallen kann — der Fall aus 1595 (die
+    // Datei war beim Senden nicht mehr lesbar, die App meldete „Server nicht
+    // erreichbar") entsteht dann gar nicht erst.
+    //
+    // Best-Effort, ausdrücklich KEINE Hürde: geht das Lesen jetzt schon nicht, wird die
+    // Datei trotzdem übernommen und der Sende-Weg meldet es später mit Grund. Ein
+    // stilles Verwerfen im Auswahl-Handler ist der Fehler aus Aufgabe 34 (der Anhang
+    // verschwand ohne ein Wort) — der darf hier nicht zurückkommen.
+    const held: File[] = [];
+    for (const f of valid) {
+      if (f.size <= SUPPORT_PREREAD_MAX_FILE_BYTES && f.size <= preReadBudgetRef.current) {
+        try {
+          const inMemory = await readFileIntoMemory(f);
+          preReadBudgetRef.current -= f.size;
+          held.push(inMemory);
+          continue;
+        } catch {
+          /* Nicht lesbar → unverändert übernehmen, der Sende-Weg sagt Bescheid. */
+        }
+      }
+      held.push(f);
+    }
+    setSupportPendingFiles((prev) => [...prev, ...held].slice(0, SUPPORT_MAX_FILES));
     if (tooLargeCount > 0) {
       setSupportResult({
         kind: "error",
@@ -387,7 +515,10 @@ export default function SupportChatTab({
     // Gemeinsamer Erfolgs-Abschluss: lokales Ticket fortschreiben, Eingabe/Anhänge
     // leeren, Diagnose-Wasserzeichen setzen. `replyToken` überschreibt das lokale Token
     // nur, wenn der Server (neu/Alt-Ticket) eines vergeben hat.
-    const onSent = (issueNumber: number, replyToken: string | null) => {
+    // 1595: `attachedCount` ist die Zahl der Anhänge, die WIRKLICH am Anliegen
+    // liegen — nicht die Zahl der ausgewählten. Ohne den Unterschied stünde in der
+    // eigenen Sprechblase „📎 2 Anhänge", während beim Team keiner ankam (P16).
+    const onSent = (issueNumber: number, replyToken: string | null, attachedCount = filesSnapshot.length) => {
       // `clearSupportDraft` statt `setSupportInput("")`: `onSent` läuft nach dem
       // Netz-Weg (samt Bild-Upload). Hat der Nutzer inzwischen den Reiter
       // gewechselt, ist diese Komponente ausgehängt und ein State-Setzer liefe
@@ -395,12 +526,12 @@ export default function SupportChatTab({
       // stehen. Der direkte Weg in den Speicher wirkt auch dann.
       clearSupportDraft();
       setSupportPendingFiles([]);
-      const shotNote = filesSnapshot.length
-        ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: filesSnapshot.length })}`
+      const shotNote = attachedCount
+        ? `${trimmed ? "\n" : ""}📎 ${t("spaces.officialSupportScreenshotCount", { count: attachedCount })}`
         : "";
       const attachNote =
         diag.text || techBlock || settingsBlock
-          ? `${trimmed || filesSnapshot.length ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
+          ? `${trimmed || attachedCount ? "\n" : ""}🔧 ${t("spaces.officialSupportAttachedNote")}`
           : "";
       const meMsg: SupportMsg = {
         id: `me-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -550,50 +681,95 @@ export default function SupportChatTab({
         setSupportTicket(getSupportTicket(issueNumber));
       }
 
+      // 1595: EIN gescheiterter Anhang beendet den Sende-Weg NICHT mehr. Vorher stieg
+      // die Schleife hier aus (`return`) — und wenn der Browser statt eines Status
+      // eine Ausnahme warf (`NotReadableError`, siehe oben), fiel sie sogar in den
+      // äußeren `catch` und meldete „Server nicht erreichbar". Beides ist unwahr: bei
+      // einem NEUEN Anliegen steht die Nachricht seit `/support/open` als Issue-Rumpf
+      // auf dem Server, bei einem bestehenden holt sie das `finalize` unten nach.
+      // Gezählt wird darum je Grund, gemeldet wird danach EINMAL mit Grund (P14/P16).
       const attachmentLines: string[] = [];
+      let lostUnreadable = 0;
+      let lostTooLarge = 0;
+      let lostFailed = 0;
       for (const f of filesSnapshot) {
         // 651a: fehlt der MIME (Android content://), aus der Endung ableiten.
         const ct = f.type || (isVideoFile(f) ? "video/mp4" : "image/png");
-        const upRes = await fetch(
-          `/support/attachment?issue_number=${issueNumber}&token=${encodeURIComponent(uploadToken)}`,
-          { method: "POST", headers: { "Content-Type": ct, "x-filename": encodeURIComponent(f.name) }, body: f },
+        const out = await uploadSupportAttachment({
+          file: f,
+          contentType: ct,
+          issueNumber,
+          token: uploadToken,
+        });
+        if (out.kind === "ok") {
+          if (out.markdown) attachmentLines.push(out.markdown);
+        } else if (out.kind === "unreadable") lostUnreadable += 1;
+        else if (out.kind === "too_large") lostTooLarge += 1;
+        else lostFailed += 1;
+      }
+      const lostCount = lostUnreadable + lostTooLarge + lostFailed;
+
+      // 1595: Auch das Abschließen darf den Weg nicht mehr über den äußeren `catch`
+      // verlassen. Bei einem NEUEN Anliegen ist die Nachricht hier bereits am Server
+      // — was danach kommt, ergänzt nur noch die Anhang-Links im Rumpf.
+      let finalizeOk = false;
+      let finalizeClosed = false;
+      try {
+        const finRes = await fetch(
+          `/support/finalize?issue_number=${issueNumber}&token=${encodeURIComponent(uploadToken)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: text,
+              attachments: attachmentLines,
+              is_new: isNew,
+              locale,
+              ...(alId ? { al_id: alId } : {}),
+            }),
+          },
         );
-        if (!upRes.ok) {
-          setSupportResult({
-            kind: "error",
-            text:
-              upRes.status === 413
-                ? t("spaces.officialSupportErrTooLargeOne")
-                : t("spaces.officialSupportErrScreenshot"),
-          });
-          setSupportSending(false);
-          return;
-        }
-        const upData = await upRes.json();
-        if (typeof upData.markdown === "string") attachmentLines.push(upData.markdown);
+        finalizeOk = finRes.ok;
+        finalizeClosed = finRes.status === 409;
+      } catch {
+        finalizeOk = false;
       }
 
-      const finRes = await fetch(
-        `/support/finalize?issue_number=${issueNumber}&token=${encodeURIComponent(uploadToken)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: text,
-            attachments: attachmentLines,
-            is_new: isNew,
-            locale,
-            ...(alId ? { al_id: alId } : {}),
-          }),
-        },
-      );
-      if (!finRes.ok) {
-        if (finRes.status === 409) onFinalClosedRejected();
-        else setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+      if (finalizeClosed) {
+        onFinalClosedRejected();
         setSupportSending(false);
         return;
       }
-      onSent(issueNumber, uploadToken);
+      if (!finalizeOk && !isNew) {
+        // Nur HIER ist wirklich nichts angekommen: an einem BESTEHENDEN Anliegen
+        // entsteht die Nachricht erst durch `finalize` (`/support/open` öffnet es nur
+        // wieder). Also echter Fehler, Eingabe und Anhänge bleiben stehen, erneutes
+        // Senden hängt an dasselbe Anliegen an.
+        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        setSupportSending(false);
+        return;
+      }
+
+      // Ab hier gilt die Nachricht als angekommen (P16) — auch wenn `finalize` bei
+      // einem neuen Anliegen ausfiel: der Rumpf steht seit `/support/open`.
+      onSent(issueNumber, uploadToken, attachmentLines.length);
+      if (lostCount > 0) {
+        // Ein Grund, nicht „ging nicht" (P14). Genau EINE Ursache → ihr Satz mit ihrer
+        // Zahl; mehrere gemischt → der gemeinsame Satz mit der Gesamtzahl.
+        const nurUnreadable = lostUnreadable === lostCount;
+        const nurTooLarge = lostTooLarge === lostCount;
+        const nurFailed = lostFailed === lostCount;
+        setSupportResult({
+          kind: "warn",
+          text: nurUnreadable
+            ? t("spaces.officialSupportSentLostUnreadable", { count: lostUnreadable })
+            : nurTooLarge
+              ? t("spaces.officialSupportSentLostTooLarge", { count: lostTooLarge })
+              : nurFailed
+                ? t("spaces.officialSupportSentLostUpload", { count: lostFailed })
+                : t("spaces.officialSupportSentLostMixed", { count: lostCount }),
+        });
+      }
     } catch {
       setSupportResult({ kind: "error", text: t("spaces.officialSupportErrNetwork") });
     }
@@ -1202,23 +1378,27 @@ export default function SupportChatTab({
             </div>
           )}
 
-          {/* Fehler */}
+          {/* Fehler — nichts ist rausgegangen. */}
           {supportResult?.kind === "error" && (
-            <div
-              role="alert"
-              className="bg-danger-soft border border-danger/30 rounded-xl px-3 py-2.5 text-xs text-danger leading-relaxed"
-            >
-              {supportResult.text}
+            <div role="alert">
+              <NoticeBox tone="danger">{supportResult.text}</NoticeBox>
+            </div>
+          )}
+
+          {/* 1595: Angekommen, aber ein Anhang blieb zurück. Eigener Ton zwischen den
+              beiden anderen — rot wäre unwahr (die Nachricht steht am Anliegen), grün
+              genauso (etwas fehlt). `role="status"`, nicht `alert`: es ist kein
+              Fehlschlag, aber die Sprachausgabe muss es trotzdem vorlesen. */}
+          {supportResult?.kind === "warn" && (
+            <div role="status">
+              <NoticeBox tone="warning">{supportResult.text}</NoticeBox>
             </div>
           )}
 
           {/* 569b: Bestätigung nach „gesendet und gelöscht" */}
           {supportResult?.kind === "success" && (
-            <div
-              role="status"
-              className="bg-accent-soft border border-accent/30 rounded-xl px-3 py-2.5 text-xs text-accent leading-relaxed"
-            >
-              {supportResult.text}
+            <div role="status">
+              <NoticeBox tone="accent">{supportResult.text}</NoticeBox>
             </div>
           )}
         </div>
