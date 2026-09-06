@@ -44,7 +44,7 @@
 
 import { isChildLinkTicket } from "@/app/auth/identity";
 import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
-import { dropLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 
 const KEY = "aregoland_child_link_tickets";
 
@@ -74,6 +74,20 @@ const TICKET_BYTES = 6;
  */
 const MAX_TICKETS = 64;
 
+/**
+ * Was das Ausstellen zurueckgibt (1589): der Teil UND ob er wirklich liegt.
+ *
+ * Zwei Felder statt eines, weil der Aufrufer beides braucht und nur eins davon
+ * raten koennte. `stored: false` bedeutet nicht „vielleicht" — es bedeutet, dass
+ * dieses Geraet den Teil beim Eintreffen der Bitte nicht wiederfinden wird.
+ */
+export interface IssuedChildLinkTicket {
+  /** Der ausgestellte Wert; gehoert in den Code (`createChildLinkPayload`). */
+  ticket: string;
+  /** Liegt er ab (Speicher oder Nachhol-Brett)? Sonst ist der Code tot. */
+  stored: boolean;
+}
+
 interface IssuedTicket {
   /** Der ausgestellte Wert (Form: `CHILD_LINK_TICKET_RE`, 12 Hex-Zeichen). */
   ticket: string;
@@ -92,9 +106,20 @@ interface IssuedTicket {
   usedBy?: string;
 }
 
+/**
+ * Lesen — ueber {@link readLocal}, nicht am Speicher vorbei (1589).
+ *
+ * Der Unterschied ist der ganze Fall: `writeLocal` legt einen abgelehnten Stand
+ * aufs Nachhol-Brett (`local-store.ts`), damit er die Sitzung und den Neustart
+ * uebersteht. Ein `localStorage.getItem` findet das Brett nicht. Der
+ * ausgestellte Teil lag damit nirgends, wo ihn jemand wiederfindet — der
+ * Verwalter zeigte einen QR, und JEDE Bitte darauf fiel stumm bei
+ * {@link claimChildLinkTicket} durch. Gemessen in 1589: Speicher lehnt ab →
+ * ausstellen liefert einen Teil, `claimChildLinkTicket` sagt `false`.
+ */
 function readAll(): IssuedTicket[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readLocal(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -142,15 +167,27 @@ function isLive(entry: IssuedTicket, now: number): boolean {
  *
  * Alt werden die Teile trotzdem: nach {@link CHILD_LINK_REQUEST_TTL_MS} — exakt
  * dann, wenn auch die Bitte selbst nicht mehr gilt. Kein zweiter Zeitgeber.
+ *
+ * **`stored: false` heisst: den Code NICHT zeigen** (1589). Nahm der Speicher den
+ * Teil nicht an — auch nicht aufs Nachhol-Brett —, kann dieses Geraet ihn spaeter
+ * nicht wiedererkennen: die Bitte des Kindes prallt stumm ab
+ * ({@link claimChildLinkTicket}), und zwar fuer immer und ohne dass irgendwo
+ * etwas dazu steht. Genau das ist „ich scanne und es passiert nichts". Der
+ * Aufrufer sagt dann, was fehlt und wer es aufloesen kann (**P14**), statt einen
+ * QR hinzustellen, den er nicht einloesen wird (**P16**).
  */
-export function issueChildLinkTicket(): string {
+export function issueChildLinkTicket(): IssuedChildLinkTicket {
   const bytes = new Uint8Array(TICKET_BYTES);
   crypto.getRandomValues(bytes);
   const ticket = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   const now = Date.now();
   const live = readAll().filter((e) => isLive(e, now));
-  writeAll([...live, { ticket, issuedAt: now }].slice(-MAX_TICKETS));
-  return ticket;
+  // 1589: Das Ergebnis wird GELESEN und weitergereicht. Vorher fiel es hier auf
+  // den Boden — der Rueckgabewert war der Teil allein, also konnte der Aufrufer
+  // gar nichts anderes tun als ihn zu zeigen. Ein QR, dessen Teil nirgends
+  // liegt, ist ein „Ja" der App, das nicht wahr ist (**P16**).
+  const stored = writeAll([...live, { ticket, issuedAt: now }].slice(-MAX_TICKETS));
+  return { ticket, stored };
 }
 
 /**
