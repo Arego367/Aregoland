@@ -1634,6 +1634,27 @@ SMOKE_TESTS=(
   #        nicht — darum prueft der Test die Quelle plus, dass der Waechter noch
   #        eingehaengt ist.
   tests/bundle-split.smoke.mjs
+  # DEMO-SPRACHE — der Demo-Modus stellt den laufenden Wortschatz UM, statt ihn
+  #        nur in den Speicher zu schreiben. Der alte Weg (`writeLocal
+  #        ("aregoland_language","de")` als Erstes im Demo-Einstieg) kam im
+  #        GEBAUTEN Buendel immer zu spaet: i18n.ts legt seine Sprache beim
+  #        Modul-Import fest und liegt im Stueck `unterbau`, das der Einstieg
+  #        STATISCH zieht — es laeuft, ehe main.tsx seine erste eigene Zeile
+  #        ausfuehrt. Auf dem Schirm standen eingedeutschte Schluessel
+  #        („Weather teaser title" statt „Wetter"), `lang="en"`, kein einziges
+  #        Sprach-Stueck geladen. Live gemessen und lokal am selben Stand
+  #        nachgebaut; im Dev-Server tritt es NICHT auf.
+  #        DARUM DIE QUELLE UND NICHT DAS VERHALTEN: Phase 2 misst den
+  #        Dev-Server, und `dist/` gibt es zur Gate-Zeit noch nicht — dieselbe
+  #        Lage wie beim Nachbarn darueber. Am Buendel von Hand gemessen: heil
+  #        5 von 5 gruen; Umstellung ausgebaut 3 von 3 rot; zurueck auf den
+  #        alten Schreibvorgang 3 von 3 rot; alles umbenannt 3 von 3 gruen.
+  #        Der Quell-Lauf selbst: heil 5 von 5 gruen, VIER Mutanten rot an drei
+  #        verschiedenen Halten (Modul nicht geholt, geholt aber nicht gerufen,
+  #        vor der Trennung angefasst), einer muss GRUEN bleiben (Umbenennung
+  #        samt `as`-Alias) — und der hat beim ersten Anlauf einen Fehler im
+  #        Pruefstand selbst gefunden. Zahlen im Kopf von tests/demo-sprache.smoke.mjs.
+  tests/demo-sprache.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das

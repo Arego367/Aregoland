@@ -156,13 +156,52 @@ test('Der Demo-Modus fragt keinen Server', async ({ page }) => {
     .poll(() => calls.length, { timeout: 20_000, message: 'die echte App fragt den Server' })
     .toBeGreaterThan(0);
 
-  calls.length = 0;
-  await openDemo(page);
+  /*
+   * DIE ECHTE SEITE WIRD GESCHLOSSEN, und das ist der Kern dieses Aufbaus.
+   *
+   * Vorher stand hier `calls.length = 0` und danach die Demo IM SELBEN Fenster.
+   * Das zählt fremden Verkehr mit: Die echte App pollt (`/version`,
+   * `/identity/…`), und ein Aufruf, den sie noch vor dem Wechsel losgeschickt
+   * hat, wird erst danach gemeldet — also nach dem Nullsetzen. Gemessen mit der
+   * Gegenprobe, die es entscheidet: wechselt man statt zur Demo auf
+   * `about:blank`, erscheinen dieselben drei Pfade
+   * (`/identity/revocation-check`, `/whoami/<id>`, `/identity/suspension-check`),
+   * und sie tragen die Geräte-Kennung des ECHTEN Kontos — eine Kennung, die die
+   * Demo gar nicht kennt. Der Fall war damit nicht bloß flatterhaft, er hat die
+   * falsche Menge gemessen; dass er lange grün blieb, lag an der Zeitlage.
+   *
+   * Ein eigenes Fenster für die Demo schneidet das ab: Was hier gezählt wird,
+   * kann nur aus ihrem eigenen Dokument kommen. Der Speicher bleibt derselbe
+   * (gleicher Kontext), das echte Konto liegt also weiter da.
+   */
+  await page.close();
+  const demoSeite = await page.context().newPage();
+  const demoCalls: string[] = [];
+  demoSeite.on('request', (r) => {
+    const pfad = new URL(r.url()).pathname;
+    if (!MODULE.test(pfad) && API.test(pfad)) demoCalls.push(pfad);
+  });
+
+  await openDemo(demoSeite);
   // Der Demo dieselbe Zeit lassen, die die echte App oben gebraucht hat — sonst
   // misst der Fall nur, dass sie noch nicht so weit war.
-  await page.waitForTimeout(8_000);
+  await demoSeite.waitForTimeout(8_000);
 
-  expect(calls, 'die Demo fragt keinen Server').toEqual([]);
+  expect(demoCalls, 'die Demo fragt keinen Server').toEqual([]);
+
+  // ANKER FÜR DIESES FENSTER, und zwar NACH dem Ablesen: Der Zähler oben hing
+  // an der geschlossenen Seite; dass der hier überhaupt etwas misst, ist damit
+  // noch nicht gezeigt — und eine Null aus einem toten Zähler sieht aus wie
+  // eine Null aus einer stillen Demo. Nachher statt vorher, weil Verkehr aus
+  // diesem Schritt die Ablesung darüber sonst verunreinigte; rückwärts in der
+  // Zeit kann er sie nicht mehr treffen.
+  await demoSeite.goto('/');
+  await expect
+    .poll(() => demoCalls.length, {
+      timeout: 20_000,
+      message: 'der Zähler dieses Fensters misst überhaupt etwas',
+    })
+    .toBeGreaterThan(0);
 });
 test('Eine Zurück-Geste verlässt die Demo nicht', async ({ page }) => {
   /**

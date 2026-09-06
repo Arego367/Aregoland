@@ -122,20 +122,54 @@ export async function startDemoMode(): Promise<boolean> {
     return false;
   }
   try {
-    // DIE SPRACHE ZUERST, und zwar vor dem ersten App-Modul — nicht aus
-    // Ordnungsliebe, sondern weil `src/i18n/i18n.ts` seine Sprache beim
-    // MODUL-IMPORT festlegt (`i18n.init({ lng: resolveInitialLanguage() })`).
-    // Steht dann noch nichts im Speicher, startet der Wortschatz als
-    // „unentschieden" und bleibt es die ganze Sitzung: die App sähe deutsch
-    // aus, aber jeder Text, den diese Notfassung nicht kennt, käme als
-    // eingedeutschter Schlüssel heraus („Title" statt „Kreis").
+    // ── DIE SPRACHE: UMSTELLEN, NICHT HINSCHREIBEN ───────────────────────
     //
-    // Gemessen genau so passiert: kaum zog `demo-data` über die Kreis-Inhalte
-    // ein App-Modul herein, das seinerseits den Wortschatz anfasst, stand im
-    // Kreis „Title", „Children title", „Children summary". Der Speicher war
-    // dabei tadellos gefüllt — sichtbar wurde es nur auf dem Schirm.
-    const { writeLocal } = await import("@/app/lib/local-store");
-    writeLocal("aregoland_language", "de");
+    // Hier stand `writeLocal("aregoland_language", "de")` — und das kam im
+    // GEBAUTEN Bündel immer zu spät. `src/i18n/i18n.ts` legt seine Sprache beim
+    // MODUL-IMPORT fest (`i18n.init({ lng: resolveInitialLanguage() })`), und
+    // dieses Modul liegt im Stück `unterbau`, das der Einstieg STATISCH zieht:
+    // es läuft, bevor `main.tsx` seine erste eigene Zeile ausführt. Kein
+    // Schreibvorgang in dieser Datei kann früh genug sein — gleich welche
+    // Schnittstelle er benutzt und gleich, an welcher Stelle er steht.
+    //
+    // Die Folge war nicht etwa halbes Deutsch, sondern ein Wortschatz, der die
+    // ganze Sitzung „unentschieden" blieb: auf dem Schirm eingedeutschte
+    // Schlüssel („Weather teaser title" statt „Wetter"), im Dokument
+    // `lang="en"`, und kein einziges Sprach-Stück geladen.
+    //
+    // IM DEV-SERVER PASSIERT DAS NICHT. Dort ist jedes Modul für sich, und der
+    // Wortschatz kommt erst mit dem App-Rumpf. Genau deshalb ist der Fehler
+    // durch sechs grüne Prüffälle gelaufen: die messen den Dev-Server, gefilmt
+    // wird das Bündel.
+    //
+    // ES BRAUCHT BEIDE HÄLFTEN, und jede fällt in einer anderen Umgebung aus:
+    //
+    //   (1) Der Schlüssel im Speicher. Ohne ihn ist `hasChosenLanguage()`
+    //       falsch, und die App zeigt die SPRACHWAHL statt sich selbst
+    //       (Card 0.31). Gemessen im Dev-Server: `aregoland_language` blieb
+    //       leer und auf dem Schirm stand „Choose your language".
+    //   (2) Die Umstellung des laufenden Wortschatzes. Ohne sie die rohen
+    //       Schlüssel von oben. Gemessen am gebauten Bündel.
+    //
+    // Dass (1) überflüssig sei, war eine Fehlmessung von mir: `setLanguage`
+    // schreibt den Schlüssel zwar selbst — aber nur, wenn es überhaupt läuft.
+    // Im Dev-Server steht der Wortschatz schon auf `de` (er hat die ECHTE
+    // Ablage gelesen, bevor die Trennung stand), die Umstellung entfällt also,
+    // und dann schreibt niemand. Gemessen war nur das Bündel, und dort läuft
+    // sie immer. Eine Zahl gilt für die Menge, in der sie erhoben wurde.
+    //
+    // `setLanguage` lädt das Sprach-Stück per dynamischem Import nach — kein
+    // Netz-Aufruf, der Riegel der Trennung greift also nicht. Scheitert es
+    // doch, bricht der Start ab und sagt warum; eine Demo, die still in rohen
+    // Schlüsseln dasteht, ist genau der Zustand, den dieser Griff beendet.
+    //
+    // Dass das echte Konto nichts abbekommt, hängt an der Reihenfolge eine
+    // Ebene höher: `installDemoIsolation` hat Speicher und Datenbanken längst
+    // ersetzt. Diese Zeilen VOR die Trennung zu ziehen wäre der eine Fall, in
+    // dem die Demo ins echte Konto schriebe.
+    localStorage.setItem("aregoland_language", "de");
+    const { default: i18n, setLanguage } = await import("@/i18n/i18n");
+    if (i18n.language !== "de") await setLanguage("de");
 
     const { seedDemoAccount } = await import("./demo-data");
     await seedDemoAccount();
