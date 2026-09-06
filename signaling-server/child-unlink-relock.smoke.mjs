@@ -121,7 +121,8 @@ try {
   // ── 3) Zwei Verwalter, nur einer löst → Stufe bleibt ────────────────────────
   const kid2 = await makeIdentityWide();
   await post('/child-link', await signChildLink(kid2, g1));
-  await post('/child-link', await signChildLink(kid2, g2));
+  // 1586: zweiter Platz nur mit Zustimmung des ersten.
+  await post('/child-link', await signChildLink(kid2, g2, { consentFrom: g1 }));
   await setFskViaGuardian(g1, kid2.id, 6);
   assertEq(await whoamiFsk(kid2.id), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
   const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));

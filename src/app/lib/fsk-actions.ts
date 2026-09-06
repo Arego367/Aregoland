@@ -5,13 +5,16 @@
  * sowie von FskTab (EUDI) und FamilyTab (Verwalter-Anbinden), damit die
  * Netzwerk-/Krypto-Logik nur an einer Stelle lebt.
  */
-import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { loadFsk } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { savePendingChildLink, flushChildLinkRequests, childLinkSignedData } from "@/app/lib/child-link-pending";
+import {
+  savePendingChildLink, flushChildLinkRequests, childLinkSignedData,
+  childLinkConsentRequestSignedData, type ChildLinkConsentRequest,
+} from "@/app/lib/child-link-pending";
 
 /**
  * 1056b — `upgradeFskViaEudi` ist WEG.
@@ -105,6 +108,31 @@ export async function requestGuardianLink(
   } catch {
     return { ok: false, errorCode: 'sign' };
   }
+  // 1586: Sitzt schon ein Verwalter auf diesem Konto, muss ER dem zweiten Platz
+  // zustimmen — sonst entsteht keiner (`/child-link`). Die Frage an ihn wird HIER
+  // unterschrieben, im selben Moment wie die Bitte: nachträglich ginge es bei
+  // schlüssel-gebundenen Konten nicht ohne Fingerabdruck-Abfrage aus dem Nichts
+  // (derselbe Grund wie oben).
+  //
+  // Der lokale Stand entscheidet NICHTS — er sagt nur, WEN dieses Gerät fragt
+  // (**S17**: der Riegel liegt am Server, und der liest die Verwalter kontoweit).
+  // Steht hier versehentlich niemand, weist der Server die Bitte ab, statt sie
+  // durchzulassen; steht hier einer zu viel, wird eine Frage gestellt, die
+  // niemand beantwortet, und die Bitte läuft ab. Beides ist sichtbar (**P14**).
+  const consentRequests: ChildLinkConsentRequest[] = [];
+  try {
+    for (const guardianId of getVerwalter().filter((g) => g && g !== parentId)) {
+      consentRequests.push({
+        guardianId,
+        signature: await signData(
+          getSigningKey(identity),
+          childLinkConsentRequestSignedData(childId, guardianId, parentId, timestamp),
+        ),
+      });
+    }
+  } catch {
+    return { ok: false, errorCode: 'sign' };
+  }
   // 834: Den gescannten/getippten Verwalter OUT-OF-BAND verankern. Der Anker ist
   // die Wahrheitsquelle dafür, wer Verwalter sein darf — nur eine hier bezeugte
   // ID darf das server-autoritative `child_linked` später lokal nachziehen. Er
@@ -118,6 +146,7 @@ export async function requestGuardianLink(
     signature,
     timestamp,
     ticket,
+    ...(consentRequests.length ? { consentRequests } : {}),
   });
   flushChildLinkRequests();
   // 834 (Weg a): Das Scannen ist der interaktive Einrichtungs-Moment — hier den

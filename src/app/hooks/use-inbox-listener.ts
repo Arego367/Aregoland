@@ -32,6 +32,11 @@ import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { acceptIncomingChildLinkRequest, verifyChildLinkDecline } from "@/app/lib/child-link-requests";
+import {
+  acceptIncomingConsentRequest,
+  applyIncomingChildLinkConsent,
+  applyIncomingChildLinkConsentDecline,
+} from "@/app/lib/child-link-consent";
 import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import {
@@ -1060,6 +1065,39 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (parentId) markPendingChildLinkDeclined(parentId);
             })();
           }
+          return;
+        }
+
+        // ── 1586: Der VORHANDENE Verwalter wird um Zustimmung gefragt ─────────
+        //
+        // Sitzt schon jemand auf dem Kind-Konto, entsteht ein zweiter Platz nur
+        // mit seiner Zustimmung (`/child-link`). Das Kind fragt ihn hierüber; der
+        // Rahmen kommt über denselben blinden Relay wie die Bitte oben, also
+        // rechnet `acceptIncomingConsentRequest` nach — an mich gerichtet, für
+        // eines MEINER Kinder, Schlüssel und Unterschrift passen. Sonst fliegt er
+        // stumm weg (fail-closed). Entschieden wird nichts, die Frage wartet im
+        // Familien-Tab.
+        if (msg.type === 'child_link_consent_request') {
+          const me = identity?.deviceId;
+          if (me) void acceptIncomingConsentRequest(me, msg as Record<string, unknown>);
+          return;
+        }
+
+        // 1586: Die Antwort darauf, zurück beim KIND. Zugestimmt — die
+        // Unterschrift hängt sich an die wartende Bitte und reist ab jetzt zum
+        // neuen Verwalter mit. Auch hier gilt die Unterschrift, nicht der Rahmen.
+        if (msg.type === 'child_link_consent') {
+          const me = identity?.deviceId;
+          if (me) void applyIncomingChildLinkConsent(me, msg as Record<string, unknown>);
+          return;
+        }
+
+        // 1586: Abgelehnt — es entsteht kein zweiter Platz. Der wartende Eintrag
+        // bleibt sichtbar stehen und trägt den Grund, statt dass das Kind rät,
+        // warum nichts passiert (**P14**).
+        if (msg.type === 'child_link_consent_declined') {
+          const me = identity?.deviceId;
+          if (me) void applyIncomingChildLinkConsentDecline(me, msg as Record<string, unknown>);
           return;
         }
 

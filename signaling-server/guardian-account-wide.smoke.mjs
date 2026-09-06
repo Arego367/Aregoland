@@ -208,7 +208,8 @@ try {
   const verwalter3 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(verwalter2, EUDI_V2, { device_name: 'Zweiter Verwalter' }));
   await post('/identity/link', await signIdentityLink(verwalter3, EUDI_V3, { device_name: 'Dritter Verwalter' }));
-  assertEq((await post('/child-link', await signChildLink(kind2, verwalter2))).status, 200,
+  // 1586: zweiter Platz nur mit Zustimmung des ersten (`verwalter`, Schritt 1).
+  assertEq((await post('/child-link', await signChildLink(kind2, verwalter2, { consentFrom: verwalter }))).status, 200,
     '5 zweiter Verwalter über das Zweitgerät verknüpft');
   assertEq(zeile(kind1.id).g2, verwalter2.id, '5 und steht auch auf der Erstgerät-Zeile');
   const dritter = await post('/child-link', await signChildLink(kind2, verwalter3));

@@ -123,7 +123,7 @@ export function makeChildLinkTicket() {
 // `{ guardian: false }` setzt, bekommt einen Body OHNE Verwalter-Teil — genau
 // das, was der Server mit `guardian_confirmation_required` abweist (dafür gibt es
 // den Weg).
-export async function signChildLink(childIdentity, parent, { guardian = true, ticket = makeChildLinkTicket() } = {}) {
+export async function signChildLink(childIdentity, parent, { guardian = true, ticket = makeChildLinkTicket(), consentFrom = null, consentOverrides = null } = {}) {
   const parentId = typeof parent === 'string' ? parent : parent.id;
   const timestamp = new Date().toISOString();
   // 1357: Der Einmal-Teil hängt hinten dran, durch einen Punkt getrennt —
@@ -149,6 +149,60 @@ export async function signChildLink(childIdentity, parent, { guardian = true, ti
     body.guardian_timestamp = guardianTs;
     body.guardian_public_key_jwk = parent.jwk;
   }
+  // 1586: Sitzt schon ein Verwalter auf dem Kind-Konto, braucht es SEINE
+  // Zustimmung — eine DRITTE Unterschrift. `consentFrom` ist die Identität des
+  // vorhandenen Verwalters; `consentOverrides` verbiegt einzelne Felder für die
+  // Gegenproben (falscher Empfänger, falscher Zeitstempel, fremder Unterzeichner).
+  if (consentFrom?.priv) {
+    Object.assign(body, await signChildLinkConsent(consentFrom, childIdentity.id, parentId, timestamp, consentOverrides ?? {}));
+  }
+  return body;
+}
+
+/**
+ * 1586 — Die Zustimmung des VORHANDENEN Verwalters als die vier Felder, die
+ * `/child-link` erwartet. Zeichengleich mit `childLinkConsentSignedData` in
+ * `server.js` und `src/app/lib/child-link-pending.ts`.
+ *
+ * Die Gegenproben entstehen, indem der Aufrufer hier ANDERE Werte unterschreiben
+ * lässt, als im Body stehen (signiert für Verwalter A, gesendet an B → der Server
+ * muss ablehnen); `sentGuardianId` verbiegt zusätzlich die gesendete Kennung.
+ */
+export async function signChildLinkConsent(guardianIdentity, childId, newParentId, childTimestamp, {
+  sentGuardianId = null, withKey = true, consentTimestamp = null,
+} = {}) {
+  const ts = consentTimestamp ?? new Date().toISOString();
+  const data = guardianIdentity.id + 'child_link_consent' + childId + newParentId + childTimestamp + ts;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  const out = {
+    existing_guardian_id: sentGuardianId ?? guardianIdentity.id,
+    existing_guardian_signature: Buffer.from(sig).toString('base64'),
+    existing_guardian_timestamp: ts,
+  };
+  if (withKey) out.existing_guardian_public_key_jwk = guardianIdentity.jwk;
+  return out;
+}
+
+/**
+ * 1586 — Body für `POST /child-remove-co-guardian`: ein Verwalter räumt den
+ * PLATZ DES ANDEREN. Spiegelbild von `handleRemoveCoGuardian` (FamilyTab.tsx),
+ * signiert über `<child_id>child_remove_co_guardian<target><ts>`.
+ *
+ * `signedTarget` überschreibt NUR den signierten Teil (Manipulations-Gegenprobe:
+ * signiert wird Platz A, gesendet Platz B → muss ablehnen).
+ */
+export async function signRemoveCoGuardian(guardianIdentity, childId, targetGuardianId, { withKey = true, signedTarget = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'child_remove_co_guardian' + (signedTarget ?? targetGuardianId) + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  const body = {
+    child_id: childId,
+    guardian_id: guardianIdentity.id,
+    target_guardian_id: targetGuardianId,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.guardian_public_key_jwk = guardianIdentity.jwk;
   return body;
 }
 

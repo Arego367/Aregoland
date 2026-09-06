@@ -35,7 +35,8 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData } from "@/app/lib/child-link-pending";
+import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData, type ChildLinkConsent } from "@/app/lib/child-link-pending";
+import { readConsentFields, verifyChildLinkConsent } from "@/app/lib/child-link-consent";
 import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
 import { dropLocal, writeLocal } from "@/app/lib/local-store";
 
@@ -61,6 +62,17 @@ export interface IncomingChildLinkRequest {
   ticket: string;
   /** Empfangs-Zeitpunkt (Unix-ms) — nur für die Anzeige. */
   receivedAt: number;
+  /**
+   * 1586: Die Zustimmung des VORHANDENEN Verwalters, falls das Kind schon einen
+   * hat. Sie reist mit der Bitte und wird unverändert an `/child-link`
+   * weitergereicht. Fehlt sie, weist der Server ab
+   * (`existing_guardian_consent_required`) — und das ist kein endgültiges Nein:
+   * dieselbe Bitte trägt, sobald das Kind die Zustimmung nachliefert.
+   *
+   * Dieses Gerät kann NICHT prüfen, ob der Unterzeichner wirklich Verwalter des
+   * Kindes ist (das weiß nur der Server, **S17**); geprüft wird die Unterschrift.
+   */
+  consent?: ChildLinkConsent;
 }
 
 function emitChanged(): void {
@@ -159,8 +171,13 @@ export async function acceptIncomingChildLinkRequest(
   // (**S12**).
   if (!claimChildLinkTicket(ticket, childId)) return false;
 
+  // 1586: Bringt die Bitte eine Zustimmung mit, wird sie geprüft und mitgeführt.
+  // Prallt sie ab, fällt NUR sie weg — die Bitte selbst bleibt gültig, sie
+  // scheitert dann eben am Server, und das Kind liefert die Zustimmung nach.
+  const consent = await verifyChildLinkConsent(childId, parentId, timestamp, readConsentFields(msg)) ?? undefined;
+
   const entry: IncomingChildLinkRequest = {
-    childId, parentId, childPublicKeyJwk: jwk, signature, timestamp, ticket, receivedAt: Date.now(),
+    childId, parentId, childPublicKeyJwk: jwk, signature, timestamp, ticket, receivedAt: Date.now(), consent,
   };
   // Mehrfach zugestellte Bitten desselben Kindes fassen wir zusammen — der Sender
   // wiederholt absichtlich, bis sie ankommt (die jüngste gewinnt). Darum lässt
@@ -217,6 +234,14 @@ export async function confirmChildLinkRequest(
         guardian_signature: guardianSig,
         guardian_timestamp: guardianTs,
         guardian_public_key_jwk: identity.publicKeyJwk,
+        // 1586: Die Zustimmung des vorhandenen Verwalters reist unverändert
+        // durch — dieses Gerät hat sie nur getragen, geprüft wird sie am Server.
+        ...(req.consent ? {
+          existing_guardian_id: req.consent.guardianId,
+          existing_guardian_public_key_jwk: req.consent.publicKeyJwk,
+          existing_guardian_signature: req.consent.signature,
+          existing_guardian_timestamp: req.consent.timestamp,
+        } : {}),
       }),
     });
   } catch {

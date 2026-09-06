@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass, Users, UserCog } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
@@ -8,6 +8,12 @@ import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import {
+  loadIncomingConsentRequests,
+  grantChildLinkConsent,
+  declineChildLinkConsent,
+  type IncomingConsentRequest,
+} from "@/app/lib/child-link-consent";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
 import { issueChildLinkTicket } from "@/app/lib/child-link-tickets";
 import {
@@ -100,7 +106,7 @@ import {
   CHILD_AUDIT_UPDATED_EVENT,
   type ChildGuardianAuditEntry,
 } from "@/app/lib/child-guardian-audit";
-import { childUnlinkSignedData, childExportSignedData } from "@/app/lib/guardian-grant-signing";
+import { childUnlinkSignedData, childExportSignedData, childRemoveCoGuardianSignedData } from "@/app/lib/guardian-grant-signing";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
 import { resolveContactAlId, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
@@ -366,6 +372,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   // 417k: „Verknüpfung lösen" (Kind aus der Familie entfernen) + Bestätigungsdialog.
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
+  // 1586: Der andere Verwalter-Platz — wen räume ich gerade, und was ging schief.
+  const [coGuardianTarget, setCoGuardianTarget] = useState<string | null>(null);
+  const [coGuardianBusy, setCoGuardianBusy] = useState(false);
+  const [coGuardianError, setCoGuardianError] = useState<string | null>(null);
   const [unlinking, setUnlinking] = useState(false);
   // 987h: Kind-Seite — einen Verwalter selbst entfernen (ab FSK 12). Ziel öffnet
   // den Bestätigungs-Dialog; das Lösen ist endgültig, darum nie ohne Rückfrage.
@@ -420,7 +430,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [langQuery, setLangQuery] = useState("");
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
-  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "unlink";
+  type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "coGuardians" | "unlink";
   const [openChildSection, setOpenChildSection] = useState<ChildSection | null>(null);
   const toggleChildSection = (key: ChildSection) => setOpenChildSection((cur) => (cur === key ? null : key));
 
@@ -569,6 +579,25 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       await declineChildLinkRequest(identity, req);
     } finally {
       setChildLinkBusy(null);
+    }
+  };
+
+  // 1586: Über den zweiten Verwalter entscheiden. Zustimmung wie Ablehnung sind
+  // unterschrieben und gehen zurück an das Kind — es trägt die Bitte weiter, und
+  // ein stummes Verschwinden ließe es raten, warum nichts passiert (**P14**).
+  const consentKey = (req: IncomingConsentRequest) => req.childId + "|" + req.newParentId + "|" + req.childTimestamp;
+  const handleConsent = async (req: IncomingConsentRequest, granted: boolean) => {
+    if (!identity) return;
+    setConsentBusy(consentKey(req));
+    setConsentError(null);
+    try {
+      // `false` heißt: die Unterschrift kam nicht zustande, also ist NICHTS
+      // entschieden — die Frage bleibt stehen (**P16**).
+      if (!await (granted ? grantChildLinkConsent : declineChildLinkConsent)(identity, req)) {
+        setConsentError(t('settings.childLinkConsentSignError'));
+      }
+    } finally {
+      setConsentBusy(null);
     }
   };
 
@@ -752,6 +781,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const refresh = () => setChildLinkRequests(loadIncomingChildLinkRequests());
     window.addEventListener("aregoland-child-link-requests-changed", refresh);
     return () => window.removeEventListener("aregoland-child-link-requests-changed", refresh);
+  }, []);
+  // 1586: Fragen an MICH als vorhandenen Verwalter — „soll dieser Mensch zweiter
+  // Verwalter deines Kindes werden?". Ohne meine Zustimmung entsteht kein zweiter
+  // Platz (der Riegel liegt am Server, `/child-link`).
+  const [consentRequests, setConsentRequests] = useState<IncomingConsentRequest[]>(
+    () => loadIncomingConsentRequests(),
+  );
+  const [consentBusy, setConsentBusy] = useState<string | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  useEffect(() => {
+    const refresh = () => setConsentRequests(loadIncomingConsentRequests());
+    window.addEventListener("aregoland-child-link-consent-changed", refresh);
+    return () => window.removeEventListener("aregoland-child-link-consent-changed", refresh);
   }, []);
   // Manuelle Code-Eingabe als Alternative zum Kamera-Scan (Support #84): das
   // Kind tippt/fügt den Verknüpfungscode vom Elternteil ein, wenn die Kamera
@@ -1513,6 +1555,61 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       } catch (err) {
         console.error('child-settings calls_enabled Fehler:', err);
         setCallsSwitchError(t('settings.childSwitchNetworkError'));
+      }
+    };
+
+    // ── 1586: Den PLATZ DES ANDEREN räumen ─────────────────────────────────
+    //
+    // Bis 1586 gab es diesen Griff nicht, und das war die Hälfte des gemessenen
+    // Risses (1586c): `/child-unlink` löst nur MICH — der Fremde rückte danach auf
+    // Platz 1 nach und das Kind blieb allein bei ihm zurück. Unter Altersfreigabe
+    // 12 gab es überhaupt keinen Weg.
+    //
+    // Der Riegel liegt am Server (nur ein bestätigtes Konto räumt einen fremden
+    // Platz, **S17**); hier steht der Weg dorthin und, wenn es nicht geht, der
+    // Grund samt dem, wer ihn auflösen kann (**P14**).
+    const coGuardians = activeChild.co_guardians;
+    const handleRemoveCoGuardian = async (targetId: string) => {
+      if (!identity) return;
+      setCoGuardianBusy(true);
+      setCoGuardianError(null);
+      try {
+        const ts = new Date().toISOString();
+        const sig = await signData(
+          getSigningKey(identity),
+          childRemoveCoGuardianSignedData(activeChild.child_id, targetId, ts),
+        );
+        const resp = await fetch('/child-remove-co-guardian', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: activeChild.child_id,
+            guardian_id: identity.deviceId,
+            target_guardian_id: targetId,
+            signature: sig,
+            timestamp: ts,
+            guardian_public_key_jwk: identity.publicKeyJwk,
+          }),
+        });
+        if (!resp.ok) {
+          const code = (await resp.json().catch(() => ({})))?.error ?? '';
+          setCoGuardianError(
+            code === 'guardian_not_confirmed' ? t('settings.coGuardianRemoveErrorNotConfirmed')
+            : code === 'child_self_verified' ? t('settings.coGuardianRemoveErrorSelfVerified', { name: childDisplayName })
+            : code === 'target_not_guardian' ? t('settings.coGuardianRemoveErrorNotGuardian')
+            : code === 'target_is_self' ? t('settings.coGuardianRemoveErrorSelf')
+            : t('settings.coGuardianRemoveError'),
+          );
+          return;
+        }
+        setCoGuardianTarget(null);
+        // Der Stand kommt vom Server, nicht aus einer Bildschirm-Variablen:
+        // sonst behauptete die Liste „Platz frei", während er vielleicht steht.
+        setFamilyRefreshBump(v => v + 1);
+      } catch {
+        setCoGuardianError(t('settings.coGuardianRemoveNetworkError'));
+      } finally {
+        setCoGuardianBusy(false);
       }
     };
 
@@ -2317,6 +2414,88 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 </div>
               </CollapsibleSection>
 
+              {/* ── 1586: Weitere Verwalter — sehen und räumen ────────────────
+                  Bis 1586 stand NIRGENDS in der Oberfläche, wer sonst noch auf
+                  dem Konto sitzt; der einzige Weg war die heruntergeladene Datei
+                  aus „Datenexport" (gemessen 1586c). Ein Verwalter konnte einen
+                  Fremden neben sich also weder sehen noch loswerden — sein
+                  einziger Hebel („Verknüpfung lösen") machte es schlimmer, weil
+                  danach das Kind allein bei dem Fremden zurückblieb.
+                  Struktur A: aufklappbare Karte, Gefahr-Aktion als ActionRow. */}
+              <CollapsibleSection
+                variant="card"
+                title={t('settings.coGuardianTitle')}
+                leading={<SectionTile icon={UserCog} tone="pink" />}
+                isOpen={openChildSection === 'coGuardians'}
+                onToggle={() => toggleChildSection('coGuardians')}
+              >
+                <div className="p-3 space-y-3">
+                  <p className="text-xs text-fg-muted">{t('settings.coGuardianDesc', { name: childDisplayName })}</p>
+                  {coGuardians === undefined ? (
+                    /* Noch nichts vom Server gehört (der Sofort-Stand kommt aus
+                       dem Zwischenspeicher und kennt das Feld nicht). „Niemand
+                       sonst" wäre hier eine Behauptung, die wir nicht belegen
+                       können (**P16**). */
+                    <div className="flex items-center gap-2 text-xs text-fg-muted py-2">
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      {t('common.loading')}
+                    </div>
+                  ) : coGuardians.length === 0 ? (
+                    <NoticeBox tone="info" icon={<Check size={16} aria-hidden="true" />}>
+                      {t('settings.coGuardianNone')}
+                    </NoticeBox>
+                  ) : (
+                    <>
+                      {/* Ab 12 entscheidet das Kind über seine Verwalter (987), und
+                          der Server weist den Verwalter-Auftrag ab. Der Knopf wird
+                          dann nicht GESPERRT, sondern ist gar nicht da — ein
+                          gesperrtes Bedienelement an einer Altersstufe verbietet
+                          FSK-Katalog-Regel 1 (Wächter `tests/fsk-no-age-hints.smoke.mjs`).
+                          Die Liste bleibt: SEHEN, wer draufsitzt, hängt an keiner
+                          Stufe. Warum es nicht geht und wer es kann, steht darüber
+                          (**P14**) — gleiche Bauform wie die „Meine Verwalter"-Liste
+                          des Kindes weiter unten.
+                          Den Bestätigt-Riegel spiegeln wir dagegen NICHT: was dieses
+                          Gerät über seine eigene Stufe glaubt, ist eine Vermutung;
+                          die Antwort gibt der Server und steht dann unter dem Knopf. */}
+                      {childFsk >= 12 && (
+                        <NoticeBox tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                          {t('settings.coGuardianSelfDeterminedHint', { name: childDisplayName })}
+                        </NoticeBox>
+                      )}
+                      <SettingsCard padding="none" className="divide-y divide-line">
+                        {coGuardians.map((other) => {
+                          const otherLabel = resolveContactAlId(other) ?? other;
+                          return childFsk < 12 ? (
+                            <ActionRow
+                              key={other}
+                              icon={<UserCog size={16} aria-hidden="true" />}
+                              iconTone="danger"
+                              title={otherLabel}
+                              subtitle={t('settings.coGuardianRowSubtitle', { name: childDisplayName })}
+                              actionLabel={t('settings.coGuardianRemove')}
+                              actionAriaLabel={t('settings.coGuardianRemoveAria', { other: otherLabel, name: childDisplayName })}
+                              actionVariant="danger"
+                              onAction={() => { setCoGuardianError(null); setCoGuardianTarget(other); }}
+                            />
+                          ) : (
+                            <div key={other} className="p-4 flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center shrink-0">
+                                <UserCog size={18} className="text-white" aria-hidden="true" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-medium break-all">{otherLabel}</div>
+                                <div className="text-xs text-fg-muted">{t('settings.coGuardianRowSubtitle', { name: childDisplayName })}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </SettingsCard>
+                    </>
+                  )}
+                </div>
+              </CollapsibleSection>
+
               {/* 417k/510i: Verknüpfung lösen — aufklappbare Karte (Struktur A),
                   Gefahr-Aktion als kanonische ActionRow. */}
               <CollapsibleSection
@@ -2546,12 +2725,48 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         {/* 469: „Sichtbarkeit"-Dialog (Online-Status des Kindes verbergen) entfernt —
             den Online-Status gibt es nicht mehr. */}
 
+        {/* 1586: Den fremden Platz räumen — Bestätigung. Eigener Dialog neben dem
+            Lösen darunter, weil es eine ANDERE Handlung ist: hier geht der andere,
+            dort gehe ich. */}
+        <CenteredDialog open={!!coGuardianTarget} onClose={() => { setCoGuardianTarget(null); setCoGuardianError(null); }} size="sm" ariaLabel={t('settings.coGuardianConfirmAria')}>
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.coGuardianConfirmTitle')}</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-4">
+            {t('settings.coGuardianConfirmDesc', {
+              other: coGuardianTarget ? (resolveContactAlId(coGuardianTarget) ?? coGuardianTarget) : '',
+              name: childDisplayName,
+            })}
+          </DialogDescription>
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={() => { setCoGuardianTarget(null); setCoGuardianError(null); }} disabled={coGuardianBusy}>{t('common.cancel')}</Button>
+            <Button
+              variant="danger"
+              onClick={() => { if (coGuardianTarget) void handleRemoveCoGuardian(coGuardianTarget); }}
+              disabled={coGuardianBusy || !trusted}
+              title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
+              aria-describedby={coGuardianError ? "platz-raeumen-absage" : undefined}
+            >{coGuardianBusy ? '...' : t('settings.coGuardianRemove')}</Button>
+          </div>
+          {coGuardianError && <InlineError id="platz-raeumen-absage">{coGuardianError}</InlineError>}
+        </CenteredDialog>
+
         {/* 417k: Verknüpfung lösen — Bestätigung */}
         <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel={t('settings.childUnlinkConfirmAria')}>
           <DialogTitle className="text-lg font-bold mb-1">{t('settings.childUnlinkConfirmTitle')}</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-4">
             {t('settings.childUnlinkConfirmDesc', { name: childDisplayName })}
           </DialogDescription>
+          {/* 1586: Was ZURÜCKBLEIBT, steht vor dem Knopf. Wer löst und glaubt, das
+              Kind sei danach frei, hat ein falsches Ja bekommen (**P16**) — in
+              Wahrheit rückt der andere auf Platz 1 nach und das Kind bleibt allein
+              bei ihm. */}
+          {!!coGuardians?.length && (
+            <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />} className="mb-4">
+              {t('settings.childUnlinkConfirmCoGuardian', {
+                other: resolveContactAlId(coGuardians[0]) ?? coGuardians[0],
+                name: childDisplayName,
+              })}
+            </NoticeBox>
+          )}
           <div className="flex gap-2 justify-end">
             <Button variant="secondary" onClick={() => { setShowUnlinkConfirm(false); setUnlinkError(null); }} disabled={unlinking}>{t('common.cancel')}</Button>
             <Button
@@ -2698,6 +2913,76 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {childLinkError && <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>}
                   </div>
                 ))}
+              </SettingsCard>
+            </div>
+          )}
+
+          {/* 1586: „Soll dieser Mensch zweiter Verwalter deines Kindes werden?"
+              Bis 1586 wurde diese Frage NIE gestellt — ein Fremder mit dem
+              entsperrten Kind-Handy kam als zweiter Verwalter durch, der echte
+              Elternteil wurde nicht gefragt und erfuhr es nicht (gemessen 1586c).
+              Ohne die Zustimmung hier entsteht kein zweiter Platz; der Riegel
+              liegt am Server (`/child-link`), diese Karte ist der Weg dorthin. */}
+          {!isChildAccount && consentRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Users size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.childLinkConsentTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={consentRequests.length}
+                  ariaLabel={`${t('settings.childLinkConsentTitle')}: ${consentRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {consentRequests.map((req) => {
+                  const name = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  const key = consentKey(req);
+                  return (
+                    <div key={key} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center shrink-0">
+                          <Users size={18} className="text-white" aria-hidden="true" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg">{t('settings.childLinkConsentFrom', { name })}</div>
+                          <div className="text-[11px] text-fg-muted font-mono break-all">{req.newParentId}</div>
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
+                        </div>
+                      </div>
+                      <NoticeBox tone="warning" icon={<Shield size={16} aria-hidden="true" />}>
+                        {t('settings.childLinkConsentHint', { name })}
+                      </NoticeBox>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="flex-1"
+                          disabled={consentBusy === key}
+                          onClick={() => void handleConsent(req, true)}
+                          aria-describedby={consentError ? "zweitverwalter-fehler" : undefined}
+                        >
+                          {consentBusy === key
+                            ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                            : <Check size={14} aria-hidden="true" />}
+                          {t('settings.childLinkConsentAccept')}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="flex-1"
+                          disabled={consentBusy === key}
+                          onClick={() => void handleConsent(req, false)}
+                        >
+                          <X size={14} aria-hidden="true" /> {t('settings.childLinkConsentReject')}
+                        </Button>
+                      </div>
+                      {consentError && <InlineError id="zweitverwalter-fehler">{consentError}</InlineError>}
+                    </div>
+                  );
+                })}
               </SettingsCard>
             </div>
           )}
@@ -3273,17 +3558,27 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                      ab, wechselt derselbe Block auf den Grund und bietet einen
                      neuen Anlauf an. */
                   <div className="space-y-2 py-1" role="status">
+                    {/* 1586: Sitzt schon ein Verwalter auf diesem Konto, wartet die
+                        Bitte auf SEINE Zustimmung — und das ist ein anderer Grund
+                        als „der Neue hat noch nicht bestätigt". Wer beides gleich
+                        benennt, schickt das Kind zum Falschen (**P14**: der Grund
+                        sagt, wer ihn auflösen kann). Verknüpft ist in beiden Fällen
+                        nichts (**P16**). */}
                     <NoticeBox
-                      tone={parentPending.declinedAt ? "warning" : "info"}
-                      icon={parentPending.declinedAt
+                      tone={(parentPending.declinedAt || parentPending.consentDeclinedBy) ? "warning" : "info"}
+                      icon={(parentPending.declinedAt || parentPending.consentDeclinedBy)
                         ? <X size={16} aria-hidden="true" />
                         : <Hourglass size={16} aria-hidden="true" />}
                     >
                       {parentPending.declinedAt
                         ? t('settings.fskParentDeclined')
-                        : isChildLinkExpired(parentPending)
-                          ? t('settings.fskParentRequestExpired')
-                          : t('settings.fskParentRequestPending', { name: parentPending.parentId })}
+                        : parentPending.consentDeclinedBy
+                          ? t('settings.fskParentConsentDeclined', { name: parentPending.consentDeclinedBy })
+                          : isChildLinkExpired(parentPending)
+                            ? t('settings.fskParentRequestExpired')
+                            : (!parentPending.consent && parentPending.consentRequests?.length)
+                              ? t('settings.fskParentConsentPending', { name: parentPending.consentRequests[0].guardianId })
+                              : t('settings.fskParentRequestPending', { name: parentPending.parentId })}
                     </NoticeBox>
                     {/* 1357: Kein „Bitte neu stellen" mehr. Die Bitte trägt den
                         Einmal-Teil aus dem Code, den das Kind gescannt hat — der ist

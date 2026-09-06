@@ -101,6 +101,24 @@ export function childUnlinkSignedData(childId: string, timestamp: string): strin
 }
 
 /**
+ * 1586 — Womit ein Verwalter den PLATZ DES ANDEREN räumt
+ * (`POST /child-remove-co-guardian`).
+ *
+ * Der Geräumte steht IM String: sonst ließe sich ein abgefangener Aufruf im
+ * 5-Minuten-Fenster auf den anderen Platz ummünzen (gleiche Härtung wie
+ * `/child-settings/remove-guardian`, 986). Eigenes Verb, nicht `child_unlink` —
+ * die beiden Handlungen tragen verschiedene Riegel: den eigenen Platz löst jeder
+ * (**R12**), einen fremden nur ein bestätigtes Konto.
+ */
+export function childRemoveCoGuardianSignedData(
+  childId: string,
+  targetGuardianId: string,
+  timestamp: string,
+): string {
+  return childId + "child_remove_co_guardian" + targetGuardianId + timestamp;
+}
+
+/**
  * `POST /child-settings/account-anchor` — der Verwalter holt den Konto-Anker
  * seines Kindes (`account_anchor_read` / `account_anchor_created`).
  *

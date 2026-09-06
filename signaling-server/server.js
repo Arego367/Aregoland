@@ -12385,6 +12385,32 @@ function childLinkSignedData(childId, parentId, timestamp, ticket) {
 }
 
 /**
+ * 1586 — Der String, mit dem ein VORHANDENER Verwalter einem ZWEITEN zustimmt.
+ *
+ * Zeichengleich mit `childLinkConsentSignedData` in
+ * `src/app/lib/child-link-consent.ts`; wer den einen ändert, ändert den anderen
+ * mit, sonst prallt jede Zustimmung an `invalid_existing_guardian_signature` ab.
+ *
+ * Vier Felder binden die Zustimmung an GENAU diese eine Bitte, damit sie sich
+ * nicht auf eine andere ummünzen lässt (gleiche Härtung wie beim
+ * Verwalter-Confirm darüber und bei `/child-settings/remove-guardian`, 986):
+ *  - `childId` — für welches Kind,
+ *  - `newParentId` — WEM zugestimmt wird; ohne dieses Feld trüge dieselbe
+ *    Unterschrift für jeden beliebigen Zweiten,
+ *  - `childTimestamp` — der Zeitstempel der Kind-Bitte; damit stirbt die
+ *    Zustimmung mit ihr und kann keine zweite, spätere Bitte tragen,
+ *  - `consentTimestamp` — wann zugestimmt wurde (eigenes Fenster).
+ *
+ * **Der Server hält nichts vor** (**S2**): Die Zustimmung entsteht auf dem Gerät
+ * des vorhandenen Verwalters, reist über den blinden Inbox-Relay zum neuen und
+ * kommt erst mit dessen `/child-link`-Aufruf hier an. Sie wird geprüft und
+ * nirgends abgelegt — genau wie der Einmal-Teil daneben.
+ */
+function childLinkConsentSignedData(existingGuardianId, childId, newParentId, childTimestamp, consentTimestamp) {
+  return existingGuardianId + 'child_link_consent' + childId + newParentId + childTimestamp + consentTimestamp;
+}
+
+/**
  * 1353j — Ist diese Bitte des Kindes schon verbraucht?
  *
  * Der Riss, den das schließt (gemessen in 1353i): Die Bitte gilt 24 h, weil sie
@@ -22036,6 +22062,25 @@ const server = createServer(async (req, res) => {
             // sondern was wirklich gilt. Die Karte ist dort ohnehin nur noch Anzeige.
             ...effectiveChildSwitches(cid, r[2], r[3], r[4]),
             al_id: r[5] ?? null,
+            // 1586: Wer sitzt sonst noch auf diesem Konto? Bis hierher stand das
+            // NIRGENDS in der Oberfläche — der einzige Weg zu einem zweiten
+            // Verwalter war die heruntergeladene Datei aus „Datenexport"
+            // (gemessen 1586c), und wer gezielt nachfragte, bekam 403. Ein
+            // Verwalter konnte also nicht sehen, dass ein Fremder neben ihm sitzt,
+            // und darum auch nicht handeln (**P14**).
+            //
+            // KEIN neues Server-Wissen (**S2**): `guardian_1`/`guardian_2` hält der
+            // Server ohnehin (benannte Ausnahme), gelesen wird kontoweit wie
+            // überall (1046). Und es ist keine Auskunft über Dritte (**R4**): die
+            // Liste kommt nur im Eigentümer-Zweig, und in ihr stehen nur Kinder,
+            // deren Verwalter der Fragende selbst ist.
+            //
+            // Der Fragende selbst steht NICHT darin — herausgerechnet über seine
+            // eigenen Geräte (`guardianIds`), nicht über die eine Kennung, mit der
+            // er gerade fragt. Sonst sähe ein Verwalter, der von seinem ZWEITEN
+            // Gerät aus schaut, sich selbst als Fremden neben sich sitzen und
+            // räumte womöglich seinen eigenen Platz.
+            co_guardians: getAccountGuardians(cid).guardians.filter(g => !guardianIds.includes(g)),
             // 503c: Gruppen-Schlüssel (child_id des primären Geräts). Gleicher Wert
             // = dasselbe Kind, mehrere Geräte. Ohne Anker = eigene Gruppe (= child_id).
             group_id: h ? (repByHash.get(h) ?? cid) : cid,
@@ -22103,6 +22148,10 @@ const server = createServer(async (req, res) => {
       const {
         child_id, parent_id, child_public_key_jwk, signature, timestamp, link_ticket,
         guardian_signature, guardian_timestamp, guardian_public_key_jwk,
+        // 1586: Die Zustimmung des schon sitzenden Verwalters. Fehlt sie, entsteht
+        // kein zweiter Platz — geprüft weiter unten, hinter allen Unterschriften.
+        existing_guardian_id, existing_guardian_signature, existing_guardian_timestamp,
+        existing_guardian_public_key_jwk,
       } = JSON.parse(body);
       if (!child_id || !parent_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -22273,6 +22322,116 @@ const server = createServer(async (req, res) => {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'max_parents', message: 'Maximal 2 Elternteile pro Kind' }));
         return;
+      }
+      // ── 1586: Sitzt schon ein Verwalter, entscheidet ER über den zweiten ────
+      //
+      // Der Riss, den das schließt (gemessen in 1586c gegen `origin/main`): Bis
+      // hierher genügten zwei Unterschriften — die des Kindes und die des NEUEN.
+      // Beide bekommt, wer das entsperrte Kind-Handy einen Moment in der Hand hat
+      // (bei Software-Schlüssel-Konten unterschreibt es dabei still, ohne
+      // Fingerabdruck). Ein Fremder saß danach als zweiter Verwalter auf dem
+      // Konto, der echte Elternteil wurde nicht gefragt und erfuhr es nicht, und
+      // unter Altersfreigabe 12 bekam ihn niemand mehr weg. Er kann zwar nichts
+      // ÖFFNEN (`denyIfGuardianUnconfirmed`), aber das Kind enger stellen — und
+      // er blockiert den Platz des echten zweiten Elternteils (409 max_parents).
+      //
+      // **Warum zustimmen und nicht zumachen** (Aras, 1586e): Der Weg ganz zu
+      // nähme dem echten zweiten Elternteil den Einstieg, und dem Kind, das den
+      // Fremden schon draufhat, hülfe er nicht (**P5**). Das Räumen des fremden
+      // Platzes ist die andere Hälfte (`/child-remove-co-guardian`).
+      //
+      // **Der Riegel steht hier, nicht in der Oberfläche** (**S17**): Eine Prüfung,
+      // die der Aufrufer selbst fährt, ist keine Regel.
+      //
+      // **Er steht hinter beiden Unterschriften**, aus demselben Grund wie
+      // `child_is_adult` darüber: davor verriete die Absage jedem Fremden, ob
+      // hinter einer bekannten Kennung ein Konto mit Verwalter steht (**R4**,
+      // Katalog-Regel 3 „der Nachweis kommt vor der Stufe"). Er steht auch hinter
+      // `max_parents`, damit der ehrliche dritte Elternteil weiter seine gewohnte
+      // Absage bekommt statt einer über eine Zustimmung, die ihm nichts nützte.
+      //
+      // **Am Neuen wird weiterhin KEINE Stufe geprüft.** Dass ein unbestätigtes
+      // Konto sich verknüpfen darf, ist Absicht und aus demselben R4-Grund gebaut
+      // (2.5.1c, `guardian-confirmed.smoke.mjs` Fall 7) — das ist nicht der
+      // Defekt und darf nicht die Reparatur werden.
+      if (v1 || v2) {
+        // Auf Typ geprüft, nicht nur auf „da": ein Aufrufer schickt, was er will,
+        // und ein Objekt statt einer Kennung liefe sonst bis in die
+        // Schlüssel-Prüfung hinein. Fehlt oder passt der Typ nicht, ist es keine
+        // Zustimmung (**S10**).
+        if (typeof existing_guardian_id !== 'string' || !existing_guardian_id
+          || typeof existing_guardian_signature !== 'string' || !existing_guardian_signature
+          || typeof existing_guardian_timestamp !== 'string' || !existing_guardian_timestamp) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'existing_guardian_consent_required',
+            message: 'Der vorhandene Verwalter muss dem zweiten Platz zustimmen',
+          }));
+          return;
+        }
+        // Sich selbst zustimmen ist keine Zustimmung — und diese Frage steht VOR
+        // „bist du überhaupt Verwalter?", weil sie allein von den Kennungen des
+        // Aufrufers handelt und über das Kind-Konto damit nichts verrät.
+        //
+        // Ohne sie könnte, wer schon auf Platz 1 sitzt, mit einem ZWEITEN Gerät
+        // desselben Kontos auch noch Platz 2 nehmen und sich dabei selbst
+        // absegnen — der Platz des echten zweiten Elternteils wäre weg, ohne dass
+        // jemand zugestimmt hat.
+        const newParentLinked = getLinkedDeviceIds(parent_id);
+        if (existing_guardian_id === parent_id || newParentLinked.has(existing_guardian_id)) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'existing_guardian_is_self',
+            message: 'Ein Verwalter kann sich den zweiten Platz nicht selbst zusprechen',
+          }));
+          return;
+        }
+        // Die Zustimmung muss von einem Verwalter kommen, der JETZT sitzt —
+        // slot-genau und geräteübergreifend über denselben Menschen, wie in
+        // `/child-unlink`. Wer zwischendurch gelöst hat, stimmt nichts mehr zu.
+        const consentLinked = getLinkedDeviceIds(existing_guardian_id);
+        const consentIsGuardian =
+          (v1 != null && (v1 === existing_guardian_id || consentLinked.has(v1)))
+          || (v2 != null && (v2 === existing_guardian_id || consentLinked.has(v2)));
+        if (!consentIsGuardian) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'existing_guardian_not_guardian',
+            message: 'Diese Zustimmung stammt nicht vom vorhandenen Verwalter',
+          }));
+          return;
+        }
+        // Eigenes Fenster, aber dasselbe Maß wie die Bitte des Kindes: Die
+        // Zustimmung entsteht, während das Kind schon wartet, und reist danach
+        // über den Relay zum neuen Verwalter — die fünf Minuten des
+        // Verwalter-Confirms wären hier zu kurz. Länger als die Bitte lebt sie
+        // trotzdem nie: sie trägt deren Zeitstempel im signierten String, und der
+        // fällt oben schon nach CHILD_LINK_REQUEST_TTL_MS durch.
+        const cTsDelta = Date.now() - new Date(existing_guardian_timestamp).getTime();
+        if (!Number.isFinite(cTsDelta) || cTsDelta > CHILD_LINK_REQUEST_TTL_MS || cTsDelta < -5 * 60 * 1000) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'existing_guardian_timestamp_expired' }));
+          return;
+        }
+        const cKeyErr = await suppliedKeyAnchorError(existing_guardian_id, existing_guardian_public_key_jwk);
+        if (cKeyErr) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: cKeyErr, message: suppliedKeyAnchorMessage(cKeyErr) }));
+          return;
+        }
+        const cData = childLinkConsentSignedData(
+          existing_guardian_id, child_id, parent_id, timestamp, existing_guardian_timestamp
+        );
+        if (!await verifyIdentityOwnership(
+          existing_guardian_id, existing_guardian_signature, cData, existing_guardian_public_key_jwk
+        )) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'invalid_existing_guardian_signature',
+            message: 'Zustimmung nicht vom vorhandenen Verwalter unterschrieben',
+          }));
+          return;
+        }
       }
       // Freien Platz belegen und den Stand auf allen Konto-Zeilen festschreiben.
       const linkedRowIds = setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2);
@@ -22557,6 +22716,158 @@ const server = createServer(async (req, res) => {
         if (!childDelivered) wakeupTargetDevices(id);
       }
 
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /child-remove-co-guardian — den ANDEREN Verwalter-Platz räumen ─────
+  //
+  // 1586 (zweite Hälfte). Bis hierher gab es diesen Griff nicht, und das war der
+  // gemessene Riss (1586c): `/child-unlink` ist platz-genau auf einen SELBST —
+  // der echte Elternteil entfernte damit sich, der Fremde rückte auf Platz 1 nach
+  // und das Kind blieb ALLEIN bei ihm zurück. Sein einziger Hebel machte es also
+  // schlimmer. Unter Altersfreigabe 12 gab es überhaupt keinen Weg: das Kind darf
+  // erst ab 12 selbst entfernen (`/child-settings/remove-guardian`).
+  //
+  // Die Zustimmungs-Pflicht in `/child-link` hilft nur den Konten, auf denen noch
+  // niemand sitzt. Dieser Endpunkt ist die Hälfte für die Kinder, bei denen der
+  // Fremde SCHON draufsitzt (**P5**: ein Umbau lässt nichts zurück).
+  //
+  // **Asymmetrisch — das ist der Kern.** Heute kann der Fremde den echten
+  // Elternteil NICHT hinauswerfen (gemessen, hält), und dabei muss es bleiben:
+  // ein symmetrischer Weg wäre eine Verschlimmbesserung. Wer räumt, braucht
+  // deshalb mehr Nachweis als der Geräumte — `denyIfGuardianUnconfirmed`, also
+  // dasselbe Modell wie überall, wo ein Verwalter etwas ENTSCHEIDET (1346). Der
+  // unbestätigte Zweite prallt damit ab, der bestätigte Erste kommt durch.
+  //
+  // **Der vorhandene Ausweg bleibt ungeriegelt** (**R12**, **P4**): `/child-unlink`
+  // (sich selbst lösen) und `/child-settings/remove-guardian` (Kind ab 12) tragen
+  // bewusst KEINEN Bestätigt-Riegel — „der Ausweg muss immer offen sein; er nimmt
+  // nur weg" (2.5.1c). Einen FREMDEN Platz zu räumen ist eine ANDERE Handlung,
+  // darum ein eigener Endpunkt mit eigenem Riegel. Wer beides über dieselbe
+  // Prüfung laufen ließe, risse R12.
+  //
+  // **Ab 12 entscheidet das Kind.** Dann weist der Endpunkt ab (`child_self_verified`)
+  // — wie `/child-remove-device` (987). Das ist keine Sackgasse: ab 12 räumt das
+  // Kind jeden Platz selbst (`/child-settings/remove-guardian`), und genau darunter
+  // lag ja die Lücke.
+  //
+  // Body: { child_id, guardian_id (der Räumende), target_guardian_id (der Geräumte),
+  //         signature, timestamp, guardian_public_key_jwk? }
+  if (req.method === 'POST' && req.url === '/child-remove-co-guardian') {
+    try {
+      const body = await readBody(req);
+      const {
+        child_id, guardian_id, target_guardian_id, signature, timestamp, guardian_public_key_jwk,
+      } = JSON.parse(body);
+      // Auf Typ geprüft, nicht nur auf „da" — ein Objekt statt einer Kennung liefe
+      // sonst bis in die Slot-Auflösung hinein (**S10**).
+      if (![child_id, guardian_id, target_guardian_id, signature, timestamp].every(
+        (v) => typeof v === 'string' && v
+      )) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_id, guardian_id, target_guardian_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const cgTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(cgTsAge) || cgTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Der zu räumende Platz hängt IM signierten String — sonst ließe sich ein
+      // abgefangener Aufruf im 5-Minuten-Fenster auf den ANDEREN Verwalter
+      // ummünzen (gleiche Härtung wie `/child-settings/remove-guardian`, 986).
+      const cgData = child_id + 'child_remove_co_guardian' + target_guardian_id + timestamp;
+      if (!await verifyIdentityOwnership(guardian_id, signature, cgData, guardian_public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 593a: Verwalter-Beziehung ändern ist eine kritische Aktion — dasselbe Maß
+      // wie `/child-unlink` und `/child-remove-device`.
+      if (!isDeviceEudiVerified(guardian_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
+      const cgRows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!cgRows.length || !cgRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      // 1046: kontoweit lesen und schreiben. Slot-genau matchen wie überall —
+      // derselbe Mensch kann mit mehreren Geräten im Platz stehen.
+      const { v1: cgV1, v2: cgV2 } = getAccountGuardians(child_id);
+      const cgOwnLinked = getLinkedDeviceIds(guardian_id);
+      const cgOwn1 = cgV1 != null && (cgV1 === guardian_id || cgOwnLinked.has(cgV1));
+      const cgOwn2 = cgV2 != null && (cgV2 === guardian_id || cgOwnLinked.has(cgV2));
+      if (!cgOwn1 && !cgOwn2) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      // Der Riegel, der die Richtung festlegt: Nur ein BESTÄTIGTES Konto räumt
+      // einen fremden Platz. Steht hinter dem Eigentümer-Nachweis, sonst wäre der
+      // Endpunkt eine Alters-Auskunft über Dritte (siehe `denyIfGuardianUnconfirmed`).
+      if (denyIfGuardianUnconfirmed(res, guardian_id)) return;
+      // Ab 12 bestimmt das Kind über seine Verwalter (987) — dann ist das hier
+      // kein Weg, und der Grund steht da (**P14**).
+      if (isChildSelfDetermined(child_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_self_verified', message: 'Ab 12 entscheidet das Kind über seine Verwalter' }));
+        return;
+      }
+      const cgTargetLinked = getLinkedDeviceIds(target_guardian_id);
+      const cgTarget1 = cgV1 != null && (cgV1 === target_guardian_id || cgTargetLinked.has(cgV1));
+      const cgTarget2 = cgV2 != null && (cgV2 === target_guardian_id || cgTargetLinked.has(cgV2));
+      if (!cgTarget1 && !cgTarget2) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_not_guardian', message: 'Dieser Mensch ist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      // Sich selbst räumt man nicht hier — das ist `/child-unlink`, und der Weg
+      // bleibt bewusst ungeriegelt (**R12**). Ohne diese Zeile liefe das Lösen
+      // still durch den Bestätigt-Riegel darüber, und ein unbestätigter Verwalter
+      // käme über diesen Endpunkt nicht mehr heraus.
+      //
+      // Geräumt wird darum genau, was dem ZIEL und nicht zugleich mir gehört.
+      // Bleibt dabei nichts übrig, war das Ziel ich selbst — dann 400 statt eines
+      // stillen Selbst-Lösens durch den Bestätigt-Riegel hindurch.
+      const cgClear1 = cgTarget1 && !cgOwn1;
+      const cgClear2 = cgTarget2 && !cgOwn2;
+      if (!cgClear1 && !cgClear2) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_is_self', message: 'Den eigenen Platz löst „Verknüpfung lösen"' }));
+        return;
+      }
+      const cgChildRowIds = setAccountGuardians(child_id, cgClear1 ? null : cgV1, cgClear2 ? null : cgV2);
+      // 1375c: Replay-Riegel — ein alter, noch gültiger Antrag des gerade
+      // Geräumten darf ihn nicht zurückbringen. Gleicher Griff wie in
+      // `/child-unlink` und `/child-settings/remove-guardian`.
+      markChildLinkRequestsSpent(child_id);
+      // Die Rück-Sperre auf FSK 0 aus `/child-unlink` (441l) braucht es hier
+      // nicht: der Räumende bleibt Verwalter, das Konto steht also nie ohne.
+      //
+      // Zustellung wie beim Lösen, damit die vorhandenen Handler ohne Sonderfall
+      // greifen: der Geräumte verliert das Kind aus seiner Liste, jedes Gerät des
+      // Kindes räumt diesen Verwalter lokal (1046 — der Platz ist auf JEDER
+      // Konto-Zeile gefallen).
+      pushToGuardianDevices(target_guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      const cgChildNotify = JSON.stringify({ type: 'child_unlinked', parent_id: target_guardian_id });
+      for (const id of cgChildRowIds) {
+        const cgSockets = onlineUsers.get(id);
+        let cgDelivered = false;
+        if (cgSockets) {
+          for (const ws of cgSockets) { if (ws.readyState === 1) { ws.send(cgChildNotify); cgDelivered = true; } }
+        }
+        if (!cgDelivered) wakeupTargetDevices(id);
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {

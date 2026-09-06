@@ -138,7 +138,9 @@ try {
     await online(TEST_PORT, childIdent),
   ];
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, 'child-link (Verwalter 1)');
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian2))).status, 200, 'child-link (Verwalter 2)');
+  // 1586: Der ZWEITE Platz entsteht nur mit Zustimmung des ersten — sonst
+  // weist `/child-link` mit `existing_guardian_consent_required` ab.
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian2, { consentFrom: guardian }))).status, 200, 'child-link (Verwalter 2)');
 
   // 1056b: FSK 6 kommt jetzt vom Verwalter — die im WS-Login gemeldete Stufe
   // zählt nicht mehr. Das ist ohnehin der einzige Weg, auf dem ein Kind je zu

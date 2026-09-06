@@ -52,6 +52,25 @@ export function childLinkErrorMessage(t: Translate, status: number, code: string
     // einem Knopf, der nie mehr klappen kann (**P14**).
     case 'link_ticket_required':
       return t('qrScreen.childLinkErrTicketRequired');
+    // ── 1586: Auf dem Konto sitzt schon ein Verwalter ──────────────────────────
+    //
+    // KEIN endgültiges Nein — darum steht keiner dieser Fälle in der Räum-Liste
+    // von `confirmChildLinkRequest`. Die Bitte bleibt gültig; sobald das Kind die
+    // Zustimmung des vorhandenen Verwalters nachliefert (sie reist über den Relay
+    // und hängt sich an), trägt genau dieselbe Bestätigung. Was zu tun ist, sagt
+    // die Meldung — und wer es auflösen kann, ist der vorhandene Verwalter, nicht
+    // der hier Lesende (**P14**).
+    case 'existing_guardian_consent_required':
+      return t('qrScreen.childLinkErrConsentRequired');
+    // Die mitgereiste Zustimmung trägt nicht: falsch unterschrieben, abgelaufen,
+    // oder der Unterzeichner ist (nicht mehr) Verwalter dieses Kindes. Für den
+    // Lesenden ist das dasselbe Bild wie eine fehlende — er kann keinen der Fälle
+    // auflösen, und welcher es war, geht ihn nichts an (**R4**).
+    case 'existing_guardian_not_guardian':
+    case 'existing_guardian_is_self':
+    case 'existing_guardian_timestamp_expired':
+    case 'invalid_existing_guardian_signature':
+      return t('qrScreen.childLinkErrConsentInvalid');
     default:
       return t('qrScreen.childLinkErrGeneric', { status });
   }

@@ -313,6 +313,16 @@ export interface LinkedChild {
    * gesetzt ist. Kann null sein, falls das Kind-Konto noch keine AL-ID trägt.
    */
   al_id?: string | null;
+  /**
+   * 1586: Wer AUSSER mir auf dem Konto dieses Kindes sitzt — der Server rechnet
+   * meine eigenen Geräte heraus. Höchstens ein Eintrag (zwei Plätze insgesamt).
+   *
+   * `undefined` heißt NICHT „niemand", sondern „noch nicht vom Server gehört"
+   * (der Sofort-Stand kommt aus dem Cache und kennt das Feld nicht). Die
+   * Oberfläche muss beides unterscheiden — sonst behauptet sie „außer dir sitzt
+   * niemand", bevor sie es weiß (**P16**).
+   */
+  co_guardians?: string[];
   firstName?: string;
   lastName?: string;
   nickname?: string;

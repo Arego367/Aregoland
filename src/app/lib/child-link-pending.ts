@@ -29,6 +29,15 @@
  *     der Eintrag bleibt mit `declined` stehen, damit der Mensch den Grund sieht
  *     statt endlos zu warten (**P14**).
  *
+ * **1586: Sitzt schon ein Verwalter, kommt ein zweiter Weg dazu.** Dann genügen
+ * die zwei Unterschriften nicht mehr — der VORHANDENE Verwalter muss zustimmen,
+ * sonst entsteht kein zweiter Platz (`/child-link`, dort steht der Riss, den das
+ * schließt). Dieses Gerät fragt ihn beim Scannen (`consentGuardians`, Schritt 2
+ * schickt die Frage bei jedem Anlauf mit), seine unterschriebene Antwort kommt
+ * hierher zurück (`child-link-consent.ts`), und ab da reist sie mit der Bitte
+ * zum neuen Verwalter. Kommt keine Antwort, entsteht nichts und die Bitte sagt,
+ * auf wen sie wartet (**P14**, **P16**).
+ *
  * **Unterschrieben wird genau einmal, beim Scannen.** Ein Nach-Unterschreiben im
  * Hintergrund ginge bei schlüssel-gebundenen Konten (WebAuthn / Android-Keystore)
  * nicht ohne Fingerabdruck-Abfrage aus dem Nichts. Darum gilt die Bitte nur
@@ -72,6 +81,21 @@ export interface PendingChildLink {
   ticket: string;
   /** Der Verwalter hat abgelehnt (Unix-ms). Der Eintrag bleibt sichtbar stehen. */
   declinedAt?: number;
+  /**
+   * 1586: Die Verwalter, die diesem Konto SCHON gehören — sie müssen dem zweiten
+   * Platz zustimmen, sonst entsteht keiner (`/child-link`). Leer/fehlend heißt:
+   * beim Scannen saß niemand auf dem Konto, es braucht keine Zustimmung.
+   *
+   * Je Verwalter eine EIGENE Unterschrift: seine Kennung steckt im
+   * unterschriebenen String, eine geteilte trüge also nur beim ersten. Der Server
+   * entscheidet ohnehin noch einmal selbst (**S17**) — diese Liste sagt nur, WEN
+   * dieses Gerät fragt und wessen Kennung es anzeigt (**P14**).
+   */
+  consentRequests?: ChildLinkConsentRequest[];
+  /** Die eingetroffene, geprüfte Zustimmung. Fehlt sie, ist NICHTS verknüpft (**P16**). */
+  consent?: ChildLinkConsent;
+  /** Ein vorhandener Verwalter hat die Zustimmung verweigert (seine Kennung). */
+  consentDeclinedBy?: string;
 }
 
 /**
@@ -95,6 +119,78 @@ export function childLinkSignedData(
   ticket: string,
 ): string {
   return childId + "child_link" + parentId + timestamp + "." + ticket;
+}
+
+/**
+ * 1586 — Der String, mit dem ein VORHANDENER Verwalter einem ZWEITEN zustimmt.
+ *
+ * Zeichengleich mit `childLinkConsentSignedData` in `signaling-server/server.js`.
+ * Drei Seiten bilden ihn: der vorhandene Verwalter beim Unterschreiben
+ * (`grantChildLinkConsent`), das Kind beim Prüfen der eingetroffenen Zustimmung
+ * und der Server bei `/child-link`.
+ *
+ * Vier Felder binden sie an GENAU diese eine Bitte — Kind, WEM zugestimmt wird,
+ * der Zeitstempel der Kind-Bitte (damit stirbt sie mit ihr) und der eigene
+ * Zeitstempel. Ohne `newParentId` trüge dieselbe Unterschrift für jeden
+ * beliebigen Zweiten.
+ */
+export function childLinkConsentSignedData(
+  guardianId: string,
+  childId: string,
+  newParentId: string,
+  childTimestamp: string,
+  consentTimestamp: string,
+): string {
+  return guardianId + "child_link_consent" + childId + newParentId + childTimestamp + consentTimestamp;
+}
+
+/**
+ * 1586 — Womit das KIND seinen vorhandenen Verwalter um die Zustimmung bittet.
+ *
+ * Der Relay ist blind, in einen Inbox-Raum kann jeder schreiben: ohne diese
+ * Unterschrift könnte jeder Fremde einem Verwalter „dein Kind will einen zweiten
+ * Verwalter" vorlegen und ihn zu einer Zustimmung verleiten, die es nie gab.
+ * Unterschrieben wird beim Scannen, im selben Moment wie die Bitte selbst —
+ * nachträglich ginge es bei schlüssel-gebundenen Konten nicht ohne
+ * Fingerabdruck-Abfrage aus dem Nichts.
+ *
+ * Kein eigener Zeitstempel: `childTimestamp` ist der der Bitte, und die lebt
+ * ohnehin nur {@link CHILD_LINK_REQUEST_TTL_MS}. Eine zweite Uhr wäre nur eine
+ * weitere Art, wie eine gültige Bitte stirbt (1357).
+ */
+export function childLinkConsentRequestSignedData(
+  childId: string,
+  guardianId: string,
+  newParentId: string,
+  childTimestamp: string,
+): string {
+  return childId + "child_link_consent_request" + guardianId + newParentId + childTimestamp;
+}
+
+/**
+ * 1586 — Die unterschriebene Zustimmung eines vorhandenen Verwalters, so wie sie
+ * über den Relay reist und an `/child-link` mitgeht.
+ */
+export interface ChildLinkConsentRequest {
+  /** Der vorhandene Verwalter, der gefragt wird. */
+  guardianId: string;
+  /** Unterschrift des Kindes über {@link childLinkConsentRequestSignedData}. */
+  signature: string;
+}
+
+/**
+ * 1586 — Die unterschriebene Zustimmung eines vorhandenen Verwalters, so wie sie
+ * über den Relay reist und an `/child-link` mitgeht.
+ */
+export interface ChildLinkConsent {
+  /** Geräte-Kennung des zustimmenden (vorhandenen) Verwalters. */
+  guardianId: string;
+  /** Sein öffentlicher Schlüssel — sein Fingerabdruck IST `guardianId`. */
+  publicKeyJwk: JsonWebKey;
+  /** Unterschrift über {@link childLinkConsentSignedData}. */
+  signature: string;
+  /** ISO-Zeitstempel der Zustimmung (Teil des unterschriebenen Strings). */
+  timestamp: string;
 }
 
 function emitChanged(): void {
@@ -190,7 +286,62 @@ function sendOne(entry: PendingChildLink): void {
     signature: entry.signature,
     timestamp: entry.timestamp,
     link_ticket: entry.ticket,
+    // 1586: Liegt die Zustimmung des vorhandenen Verwalters schon vor, reist sie
+    // mit — der neue Verwalter reicht sie unverändert an `/child-link` weiter.
+    // Fehlt sie, geht die Bitte trotzdem raus: der Server sagt dann, was fehlt,
+    // und dieselbe Bitte trägt, sobald die Zustimmung nachkommt.
+    ...(entry.consent ? {
+      existing_guardian_id: entry.consent.guardianId,
+      existing_guardian_public_key_jwk: entry.consent.publicKeyJwk,
+      existing_guardian_signature: entry.consent.signature,
+      existing_guardian_timestamp: entry.consent.timestamp,
+    } : {}),
   });
+  // 1586: Solange die Zustimmung fehlt, fragen wir sie bei JEDEM Anlauf erneut an.
+  // Der Weg ist derselbe blinde Relay wie oben (**S2**), also kann eine einzelne
+  // Zustellung verlorengehen; die Wiederholung ist der ganze Schutz dagegen. Der
+  // gefragte Verwalter antwortet auf eine schon beantwortete Frage aus seinem
+  // Gedächtnis (`child-link-consent.ts`), zeigt sie also nicht zweimal an.
+  if (entry.consent || entry.consentDeclinedBy) return;
+  for (const ask of entry.consentRequests ?? []) {
+    relayToInbox(ask.guardianId, {
+      type: "child_link_consent_request",
+      guardian_id: ask.guardianId,
+      child_id: entry.childId,
+      parent_id: entry.parentId,
+      child_timestamp: entry.timestamp,
+      child_public_key_jwk: entry.publicKeyJwk,
+      signature: ask.signature,
+    });
+  }
+}
+
+/**
+ * 1586: Die geprüfte Zustimmung an der wartenden Bitte ablegen. Beim nächsten
+ * Zustell-Versuch reist sie mit; einen eigenen Anlauf stößt das Ereignis unten
+ * ohnehin an. Liefert `false`, wenn keine passende Bitte (mehr) da ist.
+ */
+export function attachChildLinkConsent(parentId: string, consent: ChildLinkConsent): boolean {
+  const items = readAll();
+  const hit = items.find((e) => e.parentId === parentId);
+  if (!hit || hit.consent) return false;
+  hit.consent = consent;
+  hit.consentDeclinedBy = undefined;
+  writeAll(items);
+  return true;
+}
+
+/**
+ * 1586: Ein vorhandener Verwalter hat die Zustimmung verweigert. Der Eintrag
+ * bleibt stehen und trägt den Grund — ein stummes Verschwinden ließe das Kind
+ * raten, warum nichts passiert (**P14**).
+ */
+export function markChildLinkConsentDeclined(parentId: string, guardianId: string): void {
+  const items = readAll();
+  const hit = items.find((e) => e.parentId === parentId);
+  if (!hit || hit.consent || hit.consentDeclinedBy) return;
+  hit.consentDeclinedBy = guardianId;
+  writeAll(items);
 }
 
 let flusherStarted = false;

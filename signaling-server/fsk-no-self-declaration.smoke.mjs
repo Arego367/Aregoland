@@ -206,7 +206,10 @@ try {
   //    dann wäre der Endpunkt eine Alters-Auskunft über Dritte (R4, dieselbe
   //    Falle wie bei `founderFskLevels`). Wirkungslos ist sie trotzdem.
   sockets.push(await online(TEST_PORT, unbestaetigt));
-  const zweiterLink = await post('/child-link', await signChildLink(kind, unbestaetigt));
+  // 1586: Der zweite Platz braucht die Zustimmung des vorhandenen Verwalters.
+  // Am Neuen prüft `/child-link` weiterhin KEINE Stufe — genau das misst dieser
+  // Fall, und daran ändert die Zustimmung nichts.
+  const zweiterLink = await post('/child-link', await signChildLink(kind, unbestaetigt, { consentFrom: verwalter }));
   assertEq(zweiterLink.status, 200, '5 unbestätigtes Konto darf sich eintragen');
   const versuch = await post('/child-settings/update',
     await signGuardianSettingUpdate(unbestaetigt, kind.id, 'fsk', { fsk_level: 6 }));

@@ -217,7 +217,10 @@ try {
   // Das Kind hat schon einen bestätigten Verwalter (Schritt 1). Sein eigenes
   // Zweitkonto in den freien Platz zu setzen ist erlaubt — es soll daraus nur
   // keine Vollmacht entstehen.
-  assertEq((await post('/child-link', await signChildLink(kind, zweitkonto))).status, 200,
+  // 1586: Der zweite Platz entsteht nur mit Zustimmung des vorhandenen
+  // Verwalters (`bestaetigt`, Schritt 1). Am Neuen prüft `/child-link` weiter
+  // keine Stufe — das misst dieser Fall, und daran ändert die Zustimmung nichts.
+  assertEq((await post('/child-link', await signChildLink(kind, zweitkonto, { consentFrom: bestaetigt }))).status, 200,
     '3a Zweitkonto belegt den zweiten Platz');
   // Jede neue Verknüpfung setzt die Stufe kontoweit auf 0 zurück — das tut
   // `/child-link` seit 1046 von sich aus, unabhängig von 1346. Wer sich also
@@ -311,7 +314,9 @@ try {
   // B hat A als Verwalter (Schritt 2f). A ist unbestätigt — aber `bestaetigt`
   // ist es, und derselbe Aufruf, der oben abgewiesen wurde, geht für ihn durch,
   // ohne dass jemand neu verknüpfen musste.
-  assertEq((await post('/child-link', await signChildLink(a, bestaetigt))).status, 200,
+  // 1586: A hat seit Schritt 2f B als Verwalter — der zweite Platz braucht
+  // dessen Zustimmung.
+  assertEq((await post('/child-link', await signChildLink(a, bestaetigt, { consentFrom: b }))).status, 200,
     '8b A holt sich zusätzlich einen bestätigten Verwalter');
   assertEq((await setFsk(bestaetigt, a, 6)).status, 200, '8c derselbe Aufruf kommt jetzt durch');
   assertEq((await whoami(a)).json?.fsk_stufe, 6, '8d A steht auf 6');
