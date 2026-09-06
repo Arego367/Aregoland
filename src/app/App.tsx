@@ -49,6 +49,7 @@ import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScr
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
 import SecurityGateScreen from "@/app/components/SecurityGateScreen";
+import LockShield from "@/app/components/LockShield";
 import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
@@ -3495,6 +3496,36 @@ export default function App() {
         <SecurityGateScreen reason={securityGate.reason} />
       )
     )}
+    {/* 1011c/1258: Die Selbst-Sperre des Kontos (z-[70]). Stand bis 1605 mitten
+        im App-Rumpf — dort wäre sie von der Stillstellung gleich mit erwischt
+        worden, und niemand käme mehr an seine eigene Entsperrung. Sie gehört
+        hierher zu den anderen Sperren: außerhalb von `LockShield`. */}
+    {accountLocked && (
+      <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
+    )}
+
+    {/* ── Ab hier ist alles hinter einer Sperre STILL (1605, S16, Card 0.60) ─
+        `LockShield` nimmt seinen ganzen Inhalt aus dem Zugänglichkeits-Baum,
+        aus dem Fokus und aus der Ereignis-Verteilung, solange eine der vier
+        Vollbild-Sperren oben steht. Vorher deckte der Sperr-Schirm nur optisch:
+        gemessen stand die ganze Navigation im Vorlese-Baum, und ein erzwungenes
+        Ereignis erreichte den Handler eines Knopfs darunter (Befund 1562ae).
+
+        WAS BEWUSST DRAUSSEN BLEIBT — und der Grund ist bei allen derselbe:
+        diese Ebenen stehen NICHT unter der Sperre, sondern ÜBER ihr, und sie
+        stillzulegen hieße, eine sichtbare Oberfläche unbedienbar zu machen.
+          - die zwei Update-Zwänge (z-[80]/z-[81]): der einzige Weg aus einer
+            veralteten Fassung. Sie zeigen Fassungsstand und Bauzeit, nichts
+            über einen Menschen.
+          - Anruf-Fenster (z-[100]), Anruf-Streifen (z-[200]) und die Meldungen
+            (z-[300]): sie liegen seit jeher über jeder Sperre, ein Anruf ist
+            am gesperrten Gerät also weiter anzunehmen. OB das so bleiben soll,
+            ist eine Produkt-Frage und liegt bei Aras (1605d) — hier wird das
+            heutige Verhalten nicht angetastet.
+        Wer eine Ebene hier heraus- oder hineinnimmt, beantwortet dieselben zwei
+        Fragen: Steht sie über der Sperre? Und verrät sie etwas über einen
+        Menschen? */}
+    <LockShield locked={lockOverlayCoversScreen}>
     {showOnboarding && identity && !appLocked && !profilePicker && (
       <OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
@@ -3560,11 +3591,6 @@ export default function App() {
           und keine Zusage, die wir geben koennen. 1605b fragt danach und meldet
           es hierher zurueck. Bis dahin bleibt diese Zeile stehen. */}
       {!lockOverlayCoversScreen && <GuardianCertBanner />}
-      <UpdateRequiredScreen />
-      <NativeUpdateRequiredScreen />
-      {accountLocked && (
-        <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
-      )}
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
           Boot-Kritische (Sperre, Anruf, Update-Zwang, Meldungen) steht bewusst
@@ -4275,9 +4301,6 @@ export default function App() {
         />
       )}
 
-      {/* In-App Toast-Benachrichtigung — Host des zentralen Toast-Bausteins */}
-      <AppToastHost />
-
       {/* 869: Neuverbinden-Abfrage — „was willst du zurückholen?". Zeigt sich
           nur auf einem frisch mit dem Profil verbundenen Gerät und hält den
           Bestand zurück, bis der Nutzer gewählt hat. Während des Onboardings
@@ -4285,82 +4308,104 @@ export default function App() {
           nach dem Neustart, den die Kopplung ohnehin auslöst). */}
       {!showOnboarding && !appLocked && <RestoreChoiceDialog />}
 
-      {/* 955: Angenommen heißt Anruf — nicht Startseite mit Streifen obendrüber.
-          Sobald der Nutzer „Annehmen" getippt hat (an der Handy-Benachrichtigung
-          oder im Banner), füllt das Anruf-Fenster den Bildschirm und zeigt den
-          Verbindungsaufbau dort. Aras: „bei drucken auf Annehmen ein Anrufs
-          Fenster sofort angezeigt wird, nicht App Startseite, dann der Anruf
-          selbst." Beim Kaltstart steht dieser Zustand schon vor dem ersten Bild
-          (bootConnectingCall), es blitzt also nichts anderes auf.
-          Es KLINGELT hier nichts mehr — darum bleibt der Banner (mit Annehmen/
-          Ablehnen/Vorlage) genau das, was er war: die Meldung über einen Anruf,
-          über den der Nutzer noch nicht entschieden hat. */}
-      {connectingCall && (
-        <CallOverlay
-          callState="connecting"
-          callType={connectingCall.callType}
-          contactName={connectingCall.chatName}
-          contactAvatar={connectingCall.chatAvatar}
-          onAccept={() => {}}
-          onReject={cancelConnectingCall}
-          onHangup={cancelConnectingCall}
-          localStream={null}
-          remoteStream={null}
-          instant
-        />
-      )}
-
-      {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist.
-          955: Nur für einen Anruf, über den noch NICHT entschieden ist. Der
-          gerade angenommene liegt als Anruf-Fenster darüber; sein Banner (mit
-          Klingelton und zweitem „Annehmen") wäre dort nur Rückschritt. Ein
-          ANDERER Anruf klingelt weiter ganz normal — der Banner liegt mit
-          z-[200] über dem Fenster, sonst käme ein zweiter Anrufer während des
-          Aufbaus weder zu sehen noch zu hören. */}
-      <IncomingCallBanner
-        incomingCall={incomingCall && incomingCall.roomId !== connectingCall?.roomId ? incomingCall : null}
-        onAccept={acceptIncomingCall}
-        onReject={rejectIncomingCall}
-        onRejectWithMessage={rejectIncomingCallWithMessage}
-        acceptError={incomingCallError}
-      />
-
-      {/* Gruppen-Anruf (11.12): laufender Mesh-Call — gleiche Oberfläche wie
-          der Haus-Anruf, App-weit gerendert (Kreis, Gruppen-Chat, Profil). */}
-      {groupCallState !== "idle" && identity && (
-        <SpaceCallOverlay
-          callState={groupCallState}
-          mediaType={groupCallMediaType}
-          spaceName={groupCallName}
-          participants={groupCallParticipants}
-          localStream={groupCallLocalStream}
-          localScreenStream={groupCallLocalScreenStream}
-          isScreenSharing={groupCallIsScreenSharing}
-          reconnecting={groupCallReconnecting}
-          callError={groupCallError}
-          moderatorIds={groupCallModeratorIds}
-          myDeviceId={identity.deviceId}
-          getDisplayName={(deviceId) => {
-            const resolved = resolveSenderDisplayName(deviceId);
-            return resolved !== deviceId ? resolved : i18n.t("call.unknownCaller");
-          }}
-          onLeave={() => groupCallManagerRef.current?.leave()}
-          onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
-          onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}
-          onSwitchCamera={() => { groupCallManagerRef.current?.switchCamera(); }}
-          onToggleScreenShare={() => {
-            const mgr = groupCallManagerRef.current;
-            if (!mgr) return;
-            if (mgr.isScreenSharing()) mgr.stopScreenShare();
-            else void mgr.startScreenShare();
-          }}
-          onMuteRemote={(id) => groupCallManagerRef.current?.muteRemote(id)}
-          onKick={(id) => groupCallManagerRef.current?.kick(id)}
-        />
-      )}
-
       </div>
     </div>
+    </LockShield>
+
+    {/* ── Ab hier steht alles ÜBER jeder Sperre (1605) ───────────────────────
+        Diese Ebenen liegen seit jeher über den Sperr-Schirmen (z-[80] bis
+        z-[300]) und bleiben darum AUSSERHALB von `LockShield`: sie
+        stillzulegen hieße, eine sichtbare Oberfläche unbedienbar zu machen.
+        Sie standen bis 1605 mitten im App-Rumpf; dort hätte die Stillstellung
+        sie mitgenommen — ein klingelnder Anruf, den niemand annehmen kann, und
+        ein Update-Zwang über einer Sperre, der die einzige Tür aus einer
+        veralteten Fassung zuhält. Beides wäre schlimmer als der Befund.
+
+        Dass ein gesperrtes Gerät einen Anruf zeigt und annehmen lässt, ist das
+        HEUTIGE Verhalten und hier bewusst unangetastet. Ob es so bleiben soll,
+        ist eine Produkt-Frage (S16) und liegt bei Aras — 1605d. */}
+    {/* 1261b/38: Versions-Drift — Hard-Block nach Frist. Zeigt Fassungsstand
+        und Bauzeit, nichts über einen Menschen. */}
+    <UpdateRequiredScreen />
+    {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android). */}
+    <NativeUpdateRequiredScreen />
+
+    {/* In-App Toast-Benachrichtigung — Host des zentralen Toast-Bausteins */}
+    <AppToastHost />
+
+    {/* 955: Angenommen heißt Anruf — nicht Startseite mit Streifen obendrüber.
+        Sobald der Nutzer „Annehmen" getippt hat (an der Handy-Benachrichtigung
+        oder im Banner), füllt das Anruf-Fenster den Bildschirm und zeigt den
+        Verbindungsaufbau dort. Aras: „bei drucken auf Annehmen ein Anrufs
+        Fenster sofort angezeigt wird, nicht App Startseite, dann der Anruf
+        selbst." Beim Kaltstart steht dieser Zustand schon vor dem ersten Bild
+        (bootConnectingCall), es blitzt also nichts anderes auf.
+        Es KLINGELT hier nichts mehr — darum bleibt der Banner (mit Annehmen/
+        Ablehnen/Vorlage) genau das, was er war: die Meldung über einen Anruf,
+        über den der Nutzer noch nicht entschieden hat. */}
+    {connectingCall && (
+      <CallOverlay
+        callState="connecting"
+        callType={connectingCall.callType}
+        contactName={connectingCall.chatName}
+        contactAvatar={connectingCall.chatAvatar}
+        onAccept={() => {}}
+        onReject={cancelConnectingCall}
+        onHangup={cancelConnectingCall}
+        localStream={null}
+        remoteStream={null}
+        instant
+      />
+    )}
+
+    {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist.
+        955: Nur für einen Anruf, über den noch NICHT entschieden ist. Der
+        gerade angenommene liegt als Anruf-Fenster darüber; sein Banner (mit
+        Klingelton und zweitem „Annehmen") wäre dort nur Rückschritt. Ein
+        ANDERER Anruf klingelt weiter ganz normal — der Banner liegt mit
+        z-[200] über dem Fenster, sonst käme ein zweiter Anrufer während des
+        Aufbaus weder zu sehen noch zu hören. */}
+    <IncomingCallBanner
+      incomingCall={incomingCall && incomingCall.roomId !== connectingCall?.roomId ? incomingCall : null}
+      onAccept={acceptIncomingCall}
+      onReject={rejectIncomingCall}
+      onRejectWithMessage={rejectIncomingCallWithMessage}
+      acceptError={incomingCallError}
+    />
+
+    {/* Gruppen-Anruf (11.12): laufender Mesh-Call — gleiche Oberfläche wie
+        der Haus-Anruf, App-weit gerendert (Kreis, Gruppen-Chat, Profil). */}
+    {groupCallState !== "idle" && identity && (
+      <SpaceCallOverlay
+        callState={groupCallState}
+        mediaType={groupCallMediaType}
+        spaceName={groupCallName}
+        participants={groupCallParticipants}
+        localStream={groupCallLocalStream}
+        localScreenStream={groupCallLocalScreenStream}
+        isScreenSharing={groupCallIsScreenSharing}
+        reconnecting={groupCallReconnecting}
+        callError={groupCallError}
+        moderatorIds={groupCallModeratorIds}
+        myDeviceId={identity.deviceId}
+        getDisplayName={(deviceId) => {
+          const resolved = resolveSenderDisplayName(deviceId);
+          return resolved !== deviceId ? resolved : i18n.t("call.unknownCaller");
+        }}
+        onLeave={() => groupCallManagerRef.current?.leave()}
+        onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
+        onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}
+        onSwitchCamera={() => { groupCallManagerRef.current?.switchCamera(); }}
+        onToggleScreenShare={() => {
+          const mgr = groupCallManagerRef.current;
+          if (!mgr) return;
+          if (mgr.isScreenSharing()) mgr.stopScreenShare();
+          else void mgr.startScreenShare();
+        }}
+        onMuteRemote={(id) => groupCallManagerRef.current?.muteRemote(id)}
+        onKick={(id) => groupCallManagerRef.current?.kick(id)}
+      />
+    )}
     </MotionConfig>
     </AppErrorBoundary>
   );

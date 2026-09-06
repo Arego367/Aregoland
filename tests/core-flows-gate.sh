@@ -8669,6 +8669,68 @@ PLAYWRIGHT_TESTS=(
   #        als erster Term derselben Oder-Kette; dass sie darin steht, ist
   #        ablesbar, nicht gemessen. Steht so im Kopf der Datei.
   tests/cert-hint-locked.spec.ts
+  # S16 AN DER VOLLBILD-SPERRE SELBST (1605): hinter ihr ist NICHTS erreichbar —
+  #        weder zu lesen noch auszuloesen. Der Lauf darueber sichert EINEN
+  #        Hinweis zu; das hier ist die Ursache darunter, und sie betrifft jeden
+  #        Bildschirm. Gemessen an der echten App (Befund 1562ae): hinter der
+  #        aktiven PIN-Sperre stand die ganze Navigation im Vorlese-Baum, die
+  #        Wetter-Kachel mit „Standort waehlen" ebenso — und ein erzwungenes
+  #        Ereignis auf einen Knopf darunter erreichte seinen Handler und
+  #        feuerte eine Fingerabdruck-Abfrage. Optisch deckte die Sperre voll.
+  #        WARUM VIER HALTE UND NICHT EINER: Lesen, Fokus und Ausloesen haengen
+  #        an DREI verschiedenen Riegeln, und keiner traegt allein. Gemessen in
+  #        Chromium: `inert` nimmt den Zweig aus dem ECHTEN Zugaenglichkeits-Baum
+  #        (CDP getFullAXTree: der Knopf ist danach `ignored`), aber Playwrights
+  #        `ariaSnapshot` kennt `inert` gar nicht (0 Fundstellen im
+  #        eingespritzten Skript) — mit `inert` allein waere die Zusage nicht
+  #        messbar. `aria-hidden` deckt das Lesen, laesst aber den Fokus zu.
+  #        Und WEDER `inert` NOCH `aria-hidden` NOCH `display:none` halten ein
+  #        von Hand ausgeloestes Ereignis auf: `el.click()` und
+  #        `dispatchEvent(new MouseEvent('click'))` fuhren in allen drei Lagen
+  #        bis in den Handler. Dafuer steht der Ereignis-Fang. Der vierte Halt
+  #        ist die GEGENRICHTUNG — der Notfall-Knopf der Sperre muss aufgehen:
+  #        wer zu weit sperrt, sperrt die Entsperrung mit aus, und das waere
+  #        schlimmer als der Befund (R3, R5).
+  #        VORBEDINGUNG OBENAN: ohne Sperre MUSS die Kopfzeile im Baum stehen,
+  #        MUSS der Fokus haften und MUSS das erzwungene Ereignis ankommen. Ohne
+  #        diese drei Zeilen waere jeder Halt darunter trivial wahr.
+  #        UND JEDER HALT HAT ZWEI ANKER: die Sperre selbst muss sichtbar sein,
+  #        und das Ziel muss im Dokument liegen. Der zweite ist nicht Kosmetik —
+  #        gemessen fiel der erste Entwurf genau daran: der Sperr-Schirm stand
+  #        sofort da, der Bildschirm darunter noch nicht, und beide Halte waeren
+  #        gegen eine leere Seite gelaufen und still bestanden.
+  #        KEINE MARKE, DIE ES NUR AUF EINEM BILDSCHIRM GIBT: gemessen lag nach
+  #        dem zweiten Neuladen nicht die Startseite unter der Sperre, sondern
+  #        der Wetter-Bildschirm. Gefragt wird darum nach der Kopfzeile und
+  #        ihrem Menue-Knopf — die stehen auf jedem Bildschirm.
+  #        KEINE QUELLTEXT-PRUEFUNG: der Lauf liest keine Zeile App.tsx und
+  #        haengt an keinem Bezeichner — er fragt das Ergebnis im Browser.
+  #        VERLAESSLICHKEIT — gemessen 06.09.2026 gegen 135daa80, je 5 Laeufe,
+  #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
+  #          heiler Baum                                    5 von 5 gruen
+  #          Riegel ganz aus (`locked={false}`)             5 von 5 rot, am LESE-Halt
+  #          kein `aria-hidden` (inert + Fang bleiben)      5 von 5 rot, am LESE-Halt
+  #          kein `inert` (aria-hidden + Fang bleiben)      5 von 5 rot, am FOKUS-Halt
+  #          kein Ereignis-Fang (beide Attribute bleiben)   5 von 5 rot, am AUSLOESE-Halt
+  #        Die vier sterben an DREI verschiedenen Halten — kein Halt ist
+  #        unbelegt. Absichtlich GRUEN gebliebener Mutant: `LockShield` samt
+  #        Datei durchgaengig in `Stillsteller` umbenannt -> 5 von 5 gruen (der
+  #        Lauf haengt am Ergebnis, nicht am Namen).
+  #        AUF DER GATE-LAUFZEIT GEMESSEN, nicht nur hier: eigene Buehne auf dem
+  #        Bau-Server (`ssh forgejo`, /root/buehne-1605, eigene Paket-Kopie,
+  #        danach entfernt), node v22.23.2 — 5 von 5 gruen, und derselbe Mutant
+  #        „Riegel ganz aus" dort 5 von 5 rot.
+  #        NACHFAHRBAR: `LOCK_SHIELD_CPU_THROTTLE=6 npx playwright test
+  #        tests/lock-shield.spec.ts` bremst den Zeichen-Faden.
+  #        DREI von vier Sperren gefahren (PIN, Selbst-Sperre, Sicherheits-Gate).
+  #        Die GERAETE-Sperre ist unter `vite dev` nicht herstellbar (derselbe
+  #        Grund wie beim Lauf darueber, 1562ao); sie zieht dieselbe eine
+  #        Stillstellung — dass sie darin steht, ist ablesbar, nicht gemessen.
+  #        VIER EBENEN BLEIBEN BEWUSST BEDIENBAR, weil sie UEBER der Sperre
+  #        liegen: die zwei Update-Zwaenge, das Anruf-Fenster samt Streifen und
+  #        die Meldungen. Sie stillzulegen hiesse, eine sichtbare Oberflaeche
+  #        unbedienbar zu machen. Die Produkt-Frage dazu liegt bei Aras (1605d).
+  tests/lock-shield.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung

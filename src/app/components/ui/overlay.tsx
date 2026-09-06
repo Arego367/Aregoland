@@ -23,7 +23,9 @@
  * Marke {@link OVERLAY_HOST_ATTR}.
  */
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -65,12 +67,44 @@ export function mergeRefs<T>(
 // ------------------------------------------------------------ Portal-Ebene -
 
 /**
+ * Steht der Baum, aus dem diese Ebene stammt, gerade hinter einer Vollbild-Sperre
+ * (1605)? Eine Portal-Ebene hängt am Dokument-Rumpf und liegt damit AUSSERHALB
+ * der Stillstellung — im Baum ist sie aber ein Kind dessen, der sie aufgemacht
+ * hat. Genau diese Zugehörigkeit reicht der Zusammenhang durch.
+ *
+ * Warum nicht einfach alle Ebenen am Rumpf stilllegen, wenn gesperrt ist: dann
+ * träfe es auch eine Ebene, die der SPERR-SCHIRM SELBST aufmacht — und wer zu
+ * weit sperrt, sperrt die Entsperrung mit aus. Am Zusammenhang ist die
+ * Unterscheidung geschenkt: was unter der Sperre gezeichnet wird, steht im
+ * Anbieter; was die Sperre selbst zeichnet, steht daneben und bleibt frei.
+ */
+export const ShieldedContext = createContext(false);
+
+/**
  * Legt eine Portal-Ebene am Dokument-Rumpf an, solange `active` gilt, und räumt
  * sie danach weg. Rückgabe ist der Knoten für `createPortal` — solange er `null`
  * ist, wird nichts gezeichnet.
+ *
+ * Ist der aufmachende Baum stillgelegt (1605), bekommt die Ebene dieselben zwei
+ * Riegel wie er: `inert` (raus aus Fokus, Zeiger und dem echten
+ * Zugänglichkeits-Baum) und `aria-hidden` (raus aus dem Baum, den ein
+ * Prüfwerkzeug liest). Das ist der Fall „ein Dialog stand offen, als die Sperre
+ * zuging" — die App legt sich von selbst schlafen (`useAutoLock`), der Dialog
+ * bliebe sonst am Rumpf hängen und läge vor der Sperre offen da.
  */
 export function useOverlayHost(active: boolean): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const abgeschirmt = useContext(ShieldedContext);
+
+  useEffect(() => {
+    if (!host || !abgeschirmt) return;
+    host.setAttribute("inert", "");
+    host.setAttribute("aria-hidden", "true");
+    return () => {
+      host.removeAttribute("inert");
+      host.removeAttribute("aria-hidden");
+    };
+  }, [host, abgeschirmt]);
 
   useLayoutEffect(() => {
     if (!active) {
