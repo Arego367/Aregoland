@@ -13,6 +13,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter } from "@/app/auth/identity";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName } from "@/app/lib/app-helpers";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
@@ -429,6 +430,38 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // nimmt ihm seine Stufe nicht mehr (1353c) und es löst sie selbst wieder. Der
   // Bestätigungs-Text muss darum in beiden Fällen die WAHRHEIT sagen.
   const childLinkSelfDetermined = (loadFsk()?.level ?? 0) >= SELF_DETERMINATION_FSK;
+
+  /**
+   * 1589 (Aras, aus 1595): Wer muss bestätigen — als NAME, nie als Kennung.
+   *
+   * Hier stand die rohe Geräte-Kennung im Satz: „54asd6f54asd… muss die
+   * Verknüpfung auf seinem Gerät bestätigen". Aras dazu: „wieso immer wieder
+   * muss es angezeigt, verstehe ich es nicht." Er hat recht — eine Kennung sagt
+   * keinem Menschen, WER da bestätigen muss, und damit erfüllt der Hinweis
+   * **P14** nicht: er benennt den Auflöser nicht.
+   *
+   * `guardianName` ist dieselbe Kaskade wie beim Sperr-Hinweis (1588): eigener
+   * Spitzname, Kontakt/Profil, notfalls die AL-ID — die rohe Kennung kommt dort
+   * nie heraus, sie liefert stattdessen `null` (439k).
+   *
+   * **Und `null` ist hier der Normalfall, nicht die Ausnahme.** Wer einen
+   * fremden Code scannt, hat den Menschen dahinter meist noch nicht als
+   * Kontakt; es gibt schlicht keinen Namen. Dann wird nicht die Kennung
+   * schöner formatiert, sondern der Satz kommt ohne Bezeichner aus und
+   * beschreibt den Menschen über das, was gerade passiert ist — er hat den
+   * Code gezeigt, den das Kind gescannt hat. Das ist die Auskunft, die das
+   * Kind wiedererkennt.
+   *
+   * **Die Verwalter-Liste bleibt hier bewusst LEER.** `guardianName` hat einen
+   * dritten Anlauf: gibt es genau einen Verwalter, war er es. Für einen
+   * Sperr-Hinweis stimmt das; hier wäre es falsch — der gescannte Mensch ist
+   * per Definition noch KEIN Verwalter. Ein Kind, das seinen zweiten Verwalter
+   * hinzufügt, bekäme sonst den Namen des ersten zu sehen, und ein falscher
+   * Name ist schlimmer als gar keiner (**A17**).
+   */
+  const scannedParentName = scanResult?.type === "child-link"
+    ? guardianName(scanResult.parentId, [])
+    : null;
 
   const handleLinkParent = async () => {
     if (!identity || scanResult?.type !== "child-link" || childLinking) return;
@@ -1024,7 +1057,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                             Text — sie begründet hier keine verborgene Funktion
                             (FSK-Katalog Regel 1). */
                         <div className="text-sm text-fg-muted">
-                          {t(childLinkSelfDetermined ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}
+                          {scannedParentName
+                            ? t(childLinkSelfDetermined ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { name: scannedParentName })
+                            : t(childLinkSelfDetermined ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}
                         </div>
                       )}
                       <div className="flex gap-3 pt-2">
@@ -1060,7 +1095,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <Hourglass size={28} className="text-icon-pink" aria-hidden="true" />
                       </div>
                       <div className="font-bold text-lg">{t('qrScreen.childLinkPending')}</div>
-                      <div className="text-sm text-fg-muted">{t('qrScreen.childLinkPendingDesc', { parentId: scanResult.parentId })}</div>
+                      <div className="text-sm text-fg-muted">
+                        {scannedParentName
+                          ? t('qrScreen.childLinkPendingDesc', { name: scannedParentName })
+                          : t('qrScreen.childLinkPendingDescNoName')}
+                      </div>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>

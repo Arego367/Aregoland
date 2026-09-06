@@ -25,7 +25,8 @@ import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
+import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { ownKnownDisplayName, resolveKnownSenderName } from "@/app/lib/app-helpers";
 import { guardianName } from "@/app/hooks/use-guardian-lock";
@@ -654,9 +655,31 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       } else {
         clearGuardianDeliveriesForChild(msg.child_id);
       }
+      // 1589: Die Geraete des Kindes einsammeln, SOLANGE der Cache noch steht —
+      // aus demselben Grund wie der Abschied darueber. Ein Kind hat oft mehrere
+      // Geraete (gleiche `group_id`); nach `removeLinkedChildFromCache` waeren
+      // die Geschwister-Kennungen nicht mehr aufloesbar, und genau die sind es,
+      // die Aras als „deren Alte Geraete" in der Gruppen-Auswahl gesehen hat.
+      const alle = loadLinkedChildren();
+      const meineGruppe = alle.find((c) => c.childId === msg.child_id);
+      const gruppe = meineGruppe?.groupId ?? msg.child_id;
+      const kindGeraete = alle
+        .filter((c) => (c.groupId ?? c.childId) === gruppe)
+        .map((c) => c.childId);
+
       removeLinkedChildFromCache(msg.child_id);
       removeChildProfile(msg.child_id);
+      // 1589 (Support #122 / 1596): „Entfernt" muss entfernt heissen. Bis hier
+      // raeumte dieser Weg nur Verwalter-Cache und Kind-Profil — die
+      // KONTAKT-Zeilen des Kindes blieben liegen, eine je Geraet, und standen
+      // weiter in jeder Menschen-Auswahl (`NewGroupModal` liest `loadContacts`).
+      // Aras: „getrennt aber die Daten sind immer noch da" (**R6**), und
+      // versteckt statt weg ist kein Schutz (**S12**). Die Loesch-Notiz aus
+      // `removeContact` haelt sie auch auf den Schwester-Geraeten unten.
+      const meinGeraet = abschiedIdentity?.deviceId ?? null;
+      purgePersonLocally(msg.child_id, { meDeviceId: meinGeraet, zusaetzlicheIds: kindGeraete });
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+      window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
       showFlashToast('Kind wurde aus deiner Familie entfernt.', 'blue');
       return;
     }

@@ -68,7 +68,7 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
-  loadContacts, removeContact, initContactSync, saveContact, blockContact,
+  loadContacts, initContactSync, saveContact, blockContact,
 } from "@/app/auth/contacts";
 import { isAppLockActive, setAppLockedNow } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
@@ -110,19 +110,19 @@ import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
 import { adoptStoredRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
-  removePersistedChat, clearChatUnread, getTotalUnread, getGroupUnread,
+  clearChatUnread, getTotalUnread, getGroupUnread,
   CHATS_CHANGED_EVENT,
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, savePendingFile,
   removePendingMessages, removePendingFiles, updatePendingMessageText,
-  savePendingChatClear, clearChatLocal,
-  loadContactStatuses, setContactStatus, deleteContactStatus,
+  savePendingChatClear,
+  loadContactStatuses, setContactStatus,
   type ContactStatus,
 } from "@/app/lib/chats";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
-import { markMissedCallsSeen, removeCallLogEntriesFor, clearCallsSeenFor, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
+import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 import { startDeviceSync } from "@/app/lib/device-sync";
 import { initSyncEngine } from "@/app/lib/sync-engine";
 import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
@@ -134,7 +134,7 @@ import { initFamilyRewardSync } from "@/app/lib/family-rewards";
 import { initRecipesSync } from "@/app/lib/recipes";
 import { initMealPlanSync } from "@/app/lib/meal-plan";
 import { initShoppingListSync } from "@/app/lib/shopping-list";
-import { initContactCategoriesSync, removeContactCategories } from "@/app/lib/contact-categories";
+import { initContactCategoriesSync } from "@/app/lib/contact-categories";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initDiarySync } from "@/app/lib/diary";
@@ -171,7 +171,7 @@ import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 function waker(me: { deviceId: string; publicKeyJwk: JsonWebKey } & Parameters<typeof getSigningKey>[0]): DeliveryWaker {
   return { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) };
 }
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { purgePersonLocally } from "@/app/lib/person-purge";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
@@ -1666,36 +1666,19 @@ export default function App() {
   };
 
   // Forgejo #24: Einen Menschen-Eintrag samt aller Geräte-IDs dieser Person
-  // restlos tilgen — Kontakt, geteilter Status, Chat, Anruf-Log, Kategorien und
-  // der lokale Verlauf je betroffener Geräte-ID. removeContact setzt die Lösch-
-  // Notiz (Tombstone) und broadcastet via device-sync, sodass der Eintrag weder
-  // lokal noch auf den Schwester-Geräten wiederaufersteht. Über den vollen
-  // Personen-Index erfasst das auch die ALTEN Geräte-IDs derselben Person
-  // (Relikte aus der Zeit vor der Multi-Device-Personen-Faltung), nicht nur die
-  // angezeigte ID.
+  // restlos tilgen. Das Tilgen selbst liegt in `person-purge.ts` — siehe dort,
+  // warum es seit 1589 eine eigene Datei ist (der Kind-Weg lief daran vorbei).
   const purgeContactEverywhere = (contactId: string) => {
     const me = identity ?? loadIdentity();
-    // Der VOLLE Index ist hier richtig (1561): es geht nichts hinaus, es wird
-    // lokal gelöscht — und gelöscht werden soll genau das, was der Nutzer als
-    // EINEN Menschen gesehen hat. Der Index hat die Zusammenfassung gemacht,
-    // die er auf dem Schirm hatte; eine engere Antwort ließe Reste stehen.
-    const index = buildPersonIndex({
-      provenOnly: false,
-      claimsOk: "Lokales Tilgen: loescht genau das, was der Nutzer als EINEN Menschen sah (1561)",
-    });
-    const targets = new Set<string>([contactId, ...index.devicesOf(contactId).map((d) => d.deviceId)]);
-    for (const id of targets) {
-      removeContact(id);
-      deleteContactStatus(id);
-      removePersistedChat(id);
-      removeCallLogEntriesFor(id);
-      clearCallsSeenFor(id);
-      if (me) {
-        const roomId = deriveRoomId(me.deviceId, id);
-        clearChatLocal(roomId);
-        manager.disconnect(roomId);
-      }
-      removeContactCategories(id);
+    // 1589: Das Tilgen selbst liegt jetzt in `person-purge.ts` — dieselbe Stelle,
+    // die auch das Entfernen eines Kindes benutzt. Vorher stand es nur hier, und
+    // der Kind-Weg lief daran vorbei: die Kontakt-Zeilen des Kindes blieben
+    // liegen und standen weiter in jeder Menschen-Auswahl (Support #122).
+    // Hier bleibt, was NUR diese Stelle kann: offene Räume trennen und die
+    // React-Stände auffrischen.
+    const { deviceIds } = purgePersonLocally(contactId, { meDeviceId: me?.deviceId ?? null });
+    for (const id of deviceIds) {
+      if (me) manager.disconnect(deriveRoomId(me.deviceId, id));
       setContactStatusMap((prev) => { const next = { ...prev }; delete next[id]; return next; });
     }
     setContactsVersion((v) => v + 1);

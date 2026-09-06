@@ -825,11 +825,11 @@ ok("am vollen Speicher gilt sie NICHT als zugelassen",
 //    demselben abfotografierten Code einloesen (**S12**).
 const tickets = await import("../src/app/lib/child-link-tickets.ts");
 speicherFrei();
-const teil = tickets.issueChildLinkTicket();
+const teil = tickets.issueChildLinkTicket().ticket;   // 1589: Ausstellen liefert {ticket, stored}
 ok("(Gegenprobe) mit Platz laesst sich der Teil einloesen",
    tickets.claimChildLinkTicket(teil, "kind-1") === true);
 speicherFrei();
-const teil2 = tickets.issueChildLinkTicket();
+const teil2 = tickets.issueChildLinkTicket().ticket;
 localStorage.setItem("ballast", "b".repeat(2000));
 quotaLimit = localStorage.getItem("aregoland_child_link_tickets") === null
   ? "ballast".length + 2000

@@ -1006,6 +1006,30 @@ SMOKE_TESTS=(
   #        der Uhr-Fall ist als einziger NICHT endgueltig, die Bitte bleibt stehen.
   #        Gemessen: beide wieder zusammengelegt -> 1 rot.
   tests/child-link-request-gate.smoke.mjs
+  # DER EINMAL-TEIL AM VOLLEN SPEICHER (1589) — die Schwester des Eintrags
+  #        darueber, und der Fall, den Aras als „Nun versuche ich es zu scannen
+  #        und passiert nichts" gemeldet hat (Support #122). `issueChildLinkTicket`
+  #        legt den Teil ab und gab ihn bis 1589 auch dann zurueck, wenn der
+  #        Speicher das ABGELEHNT hatte — das Ergebnis des Schreibens fiel auf den
+  #        Boden. Der Verwalter zeigte dann einen QR, den sein eigenes Geraet nie
+  #        wiedererkennt: das Kind scannt, unterschreibt, sieht „warte auf
+  #        Bestaetigung", und beim Verwalter faellt die Bitte stumm durch
+  #        (`claimChildLinkTicket`) — stumm ist dort ABSICHT (**S12**). Kein
+  #        Hinweis auf keiner der beiden Seiten, und das fuer immer. Ein „Ja" der
+  #        App, das nicht wahr ist (**P16**).
+  #        Dazu die zweite Haelfte: `readAll` las am Nachhol-Brett vorbei
+  #        (`localStorage.getItem` statt `readLocal`), also half auch das
+  #        Wiederholen aus `local-store.ts` (1445) nicht — der Teil war weg,
+  #        obwohl der Mensch laengst Platz geschaffen hatte.
+  #        Reine Rechnung, kein Browser, kein Netz, kein fetch (<1 s).
+  #        GEMESSEN vor dem Eintragen, und zwar DORT, WO DAS GATE LAEUFT
+  #        (/root/Aregoland auf dem App-Server, node v24.14.1, Stand 0ebf9073):
+  #        5 Laeufe heil -> 5x gruen, 0x falsch rot; Mutant `readLocal` ->
+  #        `localStorage.getItem` dort -> rot (Fall C2). Lokal zusaetzlich je 10
+  #        Laeufe: heil 10x gruen; Mutant `readLocal` -> 10x rot, GENAU C2;
+  #        Mutant `stored: true` fest -> 10x rot, GENAU B1+C1. Zwei Mutanten,
+  #        drei verschiedene Halte.
+  tests/child-link-ticket-speicher.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
   #        die erste Umsetzung der Regel. Die Liste haengt seither an ZWEI Stellen

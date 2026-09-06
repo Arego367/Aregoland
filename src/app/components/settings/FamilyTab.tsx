@@ -8,6 +8,7 @@ import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
 import {
   loadIncomingConsentRequests,
   grantChildLinkConsent,
@@ -29,7 +30,7 @@ import {
   declineChildLinkRequest,
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
-import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
@@ -97,7 +98,8 @@ import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-s
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
-import { persistChildProfile } from "@/app/lib/child-profile-sync";
+import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
+import { purgePersonLocally } from "@/app/lib/person-purge";
 import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
 import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending, rescueAuditNotesBeforeDeviceRemoval, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
 import {
@@ -413,6 +415,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [addChildError, setAddChildError] = useState<string | null>(null);
   // Der kopierte Verknüpfungs-Code sagt es am Knopf selbst („Kopiert", 2 s).
   const [linkCodeCopied, setLinkCodeCopied] = useState(false);
+  /**
+   * 1589: Der Speicher hat den Einmal-Teil nicht angenommen — es gibt keinen
+   * zeigbaren Code. Eigener Zustand statt `!childLinkCode`, weil das auch der
+   * Zustand VOR dem ersten Ausstellen ist; die beiden dürfen nicht dasselbe
+   * sagen.
+   */
+  const [childLinkCodeUnstored, setChildLinkCodeUnstored] = useState(false);
   // 503c: ein EINZELNES Gerät eines Kindes entfernen (Verwalter-Slot nur dieses
   // Geräts lösen). removeDeviceTarget öffnet den Bestätigungs-Dialog.
   const [removeDeviceTarget, setRemoveDeviceTarget] = useState<{ deviceId: string; label: string } | null>(null);
@@ -1005,7 +1014,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // eine Bitte. Rein lokal, kein Netz nötig: der Verwalter kann den Code auch
     // offline zeigen (warum die früheren Teile dabei gültig bleiben, steht bei
     // `issueChildLinkTicket`).
-    setChildLinkCode(createChildLinkPayload(identity, issueChildLinkTicket()));
+    // 1589: Das Ausstellen sagt jetzt, ob der Einmal-Teil wirklich abgelegt
+    // wurde. Liegt er nicht, kann DIESES Gerät ihn beim Eintreffen der Bitte
+    // nicht wiedererkennen — `claimChildLinkTicket` wirft sie stumm weg
+    // (**S12**, so gewollt), und zwar jede und für immer. Genau das ist Aras'
+    // „ich scanne und es passiert nichts" (Support #122). Der Code wird darum
+    // gar nicht erst gezeigt; stattdessen steht da, was fehlt und wer es
+    // auflösen kann (**P14**), statt eines QR, den wir nie einlösen (**P16**).
+    const ausgestellt = issueChildLinkTicket();
+    setChildLinkCode(ausgestellt.stored ? createChildLinkPayload(identity, ausgestellt.ticket) : null);
+    setChildLinkCodeUnstored(!ausgestellt.stored);
     setShowAddChild(true);
   };
 
@@ -1679,6 +1697,25 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           if (r.ok) anyOk = true; else lastErr = r.code ?? '';
         }
         if (anyOk) {
+          // 1589 (Support #122 / 1596): Hier stand NUR React-State — der lokale
+          // Bestand blieb liegen. Der Server-Push `child_unlinked` raeumt zwar
+          // auf und erreicht auch dieses Geraet, aber nur mit offener
+          // Verbindung; im Zweifel gilt der sichere Zustand (**P16**), also
+          // raeumt der Knopf selbst. Beide Wege rufen dieselben Griffe, und die
+          // sind idempotent — zweimal ist so gut wie einmal.
+          //
+          // Aras hat den Unterschied gesehen: „das aber nur fuer sehr kurze Zeit
+          // und es ist weg" — der Verwalter-Cache wurde erst beim naechsten
+          // Anmelden ueberschrieben, das Aufblitzen war der Cache selbst.
+          for (const d of groupDevices) {
+            removeLinkedChildFromCache(d.child_id);
+            removeChildProfile(d.child_id);
+          }
+          purgePersonLocally(activeChild.child_id, {
+            meDeviceId: identity.deviceId,
+            zusaetzlicheIds: groupDevices.map(d => d.child_id),
+          });
+          window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
           setLinkedChildren(prev => prev.filter(c => (c.group_id ?? c.child_id) !== groupId));
           setShowUnlinkConfirm(false);
           setSelectedChild(null);
@@ -3496,42 +3533,90 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                <button onClick={() => { setShowAddChild(false); setChildLinkCode(null); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
+                <button onClick={() => { setShowAddChild(false); setChildLinkCode(null); setChildLinkCodeUnstored(false); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
               </div>
-              <NoticeBox tone="accent" icon={<Shield size={16} aria-hidden="true" />}>
-                {t('settings.addChildFskHint')}
+              {/* 1589 (Aras, Support #122): Der FSK-Hinweis stand hier und ist weg
+                  — „ist nicht nötig, der kann weg". Kein **P14**-Verlust: auf
+                  diesem Blatt wird nichts abgelehnt, die Absage samt Auflöser
+                  steht weiter dort, wo abgelehnt wird (`childFskGuardianSetsHint`,
+                  `childFskLimitHint`). An seinen Platz und in seine Deutlichkeit
+                  rückt die Anleitung, die vorher klein und grau unter dem Code
+                  stand: was der Verwalter hier braucht, ist nicht die Stufe,
+                  sondern was sein Kind jetzt tun soll. */}
+              <NoticeBox tone="accent" icon={<QrCode size={16} aria-hidden="true" />}>
+                {t('settings.addChildScanInstruction')}
               </NoticeBox>
+              {/* 1589: Eine eingetroffene Bitte steht AUCH hier — dort, wo der
+                  Verwalter gerade hinsieht. Die Karte zum Bestätigen liegt weit
+                  oben auf derselben Seite, hinter sechs weiteren Abschnitten;
+                  wer den QR hinhält und wartet, sieht sein Blatt unverändert und
+                  schließt daraus, dass nichts passiert ist. Bestätigt wird
+                  weiterhin nur an der einen Karte — hier steht der Weg dorthin,
+                  kein zweiter Knopf mit derselben Wirkung. */}
+              {childLinkRequests.length > 0 && (
+                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <div className="space-y-2">
+                    <p>{t('settings.addChildRequestArrived', { count: childLinkRequests.length })}</p>
+                    <Button variant="secondary" size="sm" onClick={() => { setShowAddChild(false); setChildLinkCode(null); setChildLinkCodeUnstored(false); }}>
+                      <Inbox size={14} aria-hidden="true" /> {t('settings.addChildRequestOpen')}
+                    </Button>
+                  </div>
+                </NoticeBox>
+              )}
+              {/* 1589: Der Speicher hat den Einmal-Teil nicht angenommen. Dann
+                  gibt es hier keinen Code zu zeigen — ein QR, dessen Teil dieses
+                  Gerät nicht wiedererkennt, sähe genauso aus und würde jede Bitte
+                  stumm verschlucken. Der Grund steht statt seiner da und sagt,
+                  wer ihn auflösen kann (**P14**): der Mensch, mit Platz auf dem
+                  Gerät. Er bleibt stehen, bis es geht — ein neuer Versuch ist
+                  einen Knopfdruck entfernt. */}
+              {childLinkCodeUnstored && (
+                <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                  <div className="space-y-2">
+                    <p>{t('settings.addChildCodeNotStored')}</p>
+                    <Button variant="secondary" size="sm" onClick={handleGenerateQR}>
+                      <QrCode size={14} aria-hidden="true" /> {t('settings.addChildNewCode')}
+                    </Button>
+                  </div>
+                </NoticeBox>
+              )}
               {childLinkCode && (
                 <div className="flex flex-col items-center space-y-3">
                   <QrCodeTile value={childLinkCode} ariaLabel={t('settings.addChild')} maxWidthClass="max-w-[240px]" />
-                  <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} aria-hidden="true" /><span>{t('settings.addChildScanInstruction')}</span></div>
-                  {/* Fallback ohne Kamera (Support #84): das Kind kann diesen Code auch
-                      abtippen/einfügen (FamilyTab → „Kein QR? Code eingeben"). */}
-                  {/* Kopieren ist eine leichte Aktion → `ghost` (0.1.7). Der Code
-                      selbst ist die Aufschrift und muss umbrechen dürfen, darum
-                      `whitespace-normal` gegen die Vorgabe des Bausteins. */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(childLinkCode).then(
-                        () => {
-                          setLinkCodeCopied(true);
-                          setTimeout(() => setLinkCodeCopied(false), 2000);
-                        },
-                        () => {},
-                      );
-                    }}
-                    className="max-w-full whitespace-normal py-2 text-xs"
-                    aria-label={t('settings.fskParentShareCode')}
-                  >
-                    {linkCodeCopied
-                      ? <Check size={13} aria-hidden="true" className="shrink-0" />
-                      : <LinkIcon size={13} aria-hidden="true" className="shrink-0" />}
-                    <span className="font-mono break-all">
-                      {linkCodeCopied ? t('common.copied') : childLinkCode}
-                    </span>
-                  </Button>
+                  {/* 1589: Zwei Knöpfe statt der Roh-Zeichenkette.
+                      „Neu erstellen" hat Aras verlangt; es würfelt einen frischen
+                      Einmal-Teil, der alte bleibt gültig (Begründung bei
+                      `issueChildLinkTicket`).
+                      Kopieren bleibt der Weg OHNE Kamera (Support #84) — das Kind
+                      löst den Code unter „Kein QR? Code eingeben" ein. Sichtbar
+                      ist der Code dabei nicht mehr: Aras hat gefragt, wozu
+                      „AG1k:…" dasteht, und für den Menschen ist er nichts als
+                      Rauschen. Er wandert in die Zwischenablage, nicht auf den
+                      Schirm. */}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button variant="secondary" size="sm" onClick={handleGenerateQR}>
+                      <QrCode size={14} aria-hidden="true" /> {t('settings.addChildNewCode')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(childLinkCode).then(
+                          () => {
+                            setLinkCodeCopied(true);
+                            setTimeout(() => setLinkCodeCopied(false), 2000);
+                          },
+                          () => {},
+                        );
+                      }}
+                      aria-label={t('settings.fskParentShareCode')}
+                    >
+                      {linkCodeCopied
+                        ? <Check size={14} aria-hidden="true" />
+                        : <LinkIcon size={14} aria-hidden="true" />}
+                      {linkCodeCopied ? t('common.copied') : t('settings.addChildCopyCode')}
+                    </Button>
+                  </div>
                 </div>
               )}
               </SettingsCard>
@@ -3577,8 +3662,22 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           : isChildLinkExpired(parentPending)
                             ? t('settings.fskParentRequestExpired')
                             : (!parentPending.consent && parentPending.consentRequests?.length)
-                              ? t('settings.fskParentConsentPending', { name: parentPending.consentRequests[0].guardianId })
-                              : t('settings.fskParentRequestPending', { name: parentPending.parentId })}
+                              /* 1589: Hier ist die volle Kaskade richtig — anders als
+                                 bei der wartenden Bitte IST der Gefragte schon Verwalter.
+                                 Der dritte Anlauf („gibt es genau einen, war er es")
+                                 trifft damit genau den, der zustimmen muss. */
+                              ? (guardianName(parentPending.consentRequests[0].guardianId, getVerwalter())
+                                  ? t('settings.fskParentConsentPending', { name: guardianName(parentPending.consentRequests[0].guardianId, getVerwalter()) })
+                                  : t('settings.fskParentConsentPendingNoName'))
+                              /* 1589: Name statt roher Kennung — und ohne Namen ein
+                                 Satz, der keinen braucht. Leere Verwalter-Liste, damit
+                                 der „gibt es nur einen"-Anlauf von `guardianName` hier
+                                 nicht den FALSCHEN Menschen benennt: der Erbetene ist
+                                 noch kein Verwalter. Begründung im Kopf von
+                                 `scannedParentName` (QRCodeScreen). */
+                              : (guardianName(parentPending.parentId, []) 
+                                  ? t('settings.fskParentRequestPending', { name: guardianName(parentPending.parentId, []) })
+                                  : t('settings.fskParentRequestPendingNoName'))}
                     </NoticeBox>
                     {/* 1357: Kein „Bitte neu stellen" mehr. Die Bitte trägt den
                         Einmal-Teil aus dem Code, den das Kind gescannt hat — der ist
@@ -3604,7 +3703,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                      selbst steht nicht im Text (FSK-Katalog Regel 1). */
                   <div className="space-y-2 py-1">
                     <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
-                      {t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: parentConfirm.parentId })}
+                      {guardianName(parentConfirm.parentId, [])
+                        ? t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { name: guardianName(parentConfirm.parentId, []) })
+                        : t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}
                     </NoticeBox>
                     <div className="flex gap-2">
                       <Button className="flex-1" onClick={() => void finishGuardianLink(parentConfirm)}>

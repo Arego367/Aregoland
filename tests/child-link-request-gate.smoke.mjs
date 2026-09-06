@@ -130,7 +130,7 @@ function signierterString(childId, parentId, timestamp, ticket) {
 async function bitte(child, parentId, {
   timestamp = new Date().toISOString(),
   signer = child,
-  ticket = issueChildLinkTicket(),
+  ticket = issueChildLinkTicket().ticket,
 } = {}) {
   return {
     type: "child_link_request",
@@ -213,7 +213,7 @@ ok(!await acceptIncomingChildLinkRequest(verwalter.id, ohneTeil),
 //      Ein Rahmen, der nach dem alten Muster (ohne Teil) unterschrieben wurde und
 //      den echten Teil bloß danebenlegt, muss abprallen — sonst tauschte ihn der
 //      blinde Relay unterwegs aus.
-const teilFuerAlt = issueChildLinkTicket();
+const teilFuerAlt = issueChildLinkTicket().ticket;
 const tsAlt = new Date().toISOString();
 ok(!await acceptIncomingChildLinkRequest(verwalter.id, {
     type: "child_link_request",
@@ -235,7 +235,7 @@ ok(!await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kind, verwalt
 // 12. Zwei Öffnungen hintereinander: der ältere Teil bleibt gültig. Sonst
 //     verlöre ein Verwalter, der das Blatt fürs zweite Kind aufmacht, still die
 //     noch unterwegs befindliche Bitte des ersten.
-const teilErstesOeffnen = issueChildLinkTicket();
+const teilErstesOeffnen = issueChildLinkTicket().ticket;
 issueChildLinkTicket(); // zweites Öffnen
 const kindZwei = await makeIdentity();
 ok(await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindZwei, verwalter.id, { ticket: teilErstesOeffnen })),
@@ -250,7 +250,7 @@ ok(!await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindDrei, ver
 // 14. Reihenfolge: Unterschrift VOR Einlösen. Ein Fremder mit echtem Teil und
 //     gefälschter Unterschrift darf ihn nicht verbrennen — sonst kommt das echte
 //     Kind danach nicht mehr durch.
-const teilFuerVier = issueChildLinkTicket();
+const teilFuerVier = issueChildLinkTicket().ticket;
 const kindVier = await makeIdentity();
 ok(!await acceptIncomingChildLinkRequest(verwalter.id,
     await bitte(kindVier, verwalter.id, { ticket: teilFuerVier, signer: fremder })),
@@ -263,7 +263,7 @@ ok(await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindVier, verw
 //     abweichendes Trennzeichen zwischen Erzeugen und Lesen die App still —
 //     beide Seiten liegen in `identity.ts` und niemand sonst schaut hin.
 const { createChildLinkPayload, decodeChildLinkPayload } = await import("../src/app/auth/identity.ts");
-const gezeigterTeil = issueChildLinkTicket();
+const gezeigterTeil = issueChildLinkTicket().ticket;
 const gezeigterCode = createChildLinkPayload({ deviceId: verwalter.id }, gezeigterTeil);
 const gelesen = decodeChildLinkPayload(gezeigterCode);
 ok(gelesen?.parentId === verwalter.id && gelesen?.ticket === gezeigterTeil,
