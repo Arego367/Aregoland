@@ -1551,6 +1551,14 @@ export async function runCloudRestore(
   const ranked = rankPerContentType(metas);
   const loadState = readLoadState(deps.store);
   const standState = readStandState(deps.store);
+  // 1629u: Für welche Inhalts-Typen ist hier schon einmal ein Paket MIT
+  // Beipackzettel angekommen? Abgeleitet aus dem Höchststand-Merker, damit es
+  // keinen zweiten Speicher-Schlüssel braucht, der auseinanderlaufen kann.
+  const zettelGesehen = new Set<string>();
+  for (const key of Object.keys(standState)) {
+    const parsed = parseBackupObjectKey(key);
+    if (parsed) zettelGesehen.add(parsed.category);
+  }
 
   for (const [contentType, candidates] of ranked) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
@@ -1580,10 +1588,33 @@ export async function runCloudRestore(
         const plain = await deps.decrypt(blob, { allowLegacyEudiKey: meta.legacyEudiEligible === true });
         const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
 
-        // 1629j: Der Beipackzettel sagt selbst, wohin das Paket gehört und wann
-        // sein Inhalt entstand. Passt er nicht zum Pfad, ist das Paket an eine
-        // Stelle gelegt worden, für die es nicht geschrieben wurde.
         const packet = readPacketMeta(payload);
+        // 1629u: Ein Paket OHNE Zettel übergeht beide Prüfungen darunter — sie
+        // hängen ja an ihm. Und dorthin kommt ein Angreifer OHNE JEDEN SCHLÜSSEL:
+        // er kopiert die Bytes eines Alt-Pakets aus dem Schließfach und legt sie
+        // später zurück; der Anbieter schenkt ihnen einen frischen Zeitstempel.
+        // Gefahren vom Prüfer: `aregoland_fsk` fiel damit von 6 auf 16 zurück,
+        // nachdem der Verwalter die Stufe gerade gesenkt hatte.
+        //
+        // Hier stand als Restfläche „läuft von selbst aus, weil jedes Gerät seinen
+        // nächsten Stand mit Zettel schreibt". Das gilt für den TRESOR und nicht
+        // für eine aufgehobene KOPIE — das Auslaufen nimmt dem Angreifer die Beute
+        // nicht weg. Der Satz war zu optimistisch, nicht der Riegel zu schwach.
+        //
+        // Der Riegel hängt darum nicht an einem Stichtag, den niemand raten kann,
+        // sondern an einer Beobachtung: Ist für DIESEN Inhalts-Typ hier schon
+        // einmal ein Zettel angekommen, dann sichert mindestens ein eigenes Gerät
+        // bereits modern — ein zettel-loses Paket kann dann keine frische Sicherung
+        // mehr sein, sondern nur eine Wiedervorlage. Er wirkt sofort und braucht
+        // keine Rollout-Frist; der ehrliche „PC verbrannt"-Tresor, in dem noch nie
+        // ein Zettel lag, kommt unverändert ganz zurück.
+        if (!packet && zettelGesehen.has(contentType)) {
+          problems.push(`${seenKey}: paket_ohne_beipackzettel`);
+          continue;
+        }
+        // Der Beipackzettel sagt selbst, wohin das Paket gehört und wann sein
+        // Inhalt entstand. Passt er nicht zum Pfad, ist das Paket an eine Stelle
+        // gelegt worden, für die es nicht geschrieben wurde.
         if (packet && (packet.deviceId !== meta.deviceId || packet.category !== contentType)) {
           problems.push(`${seenKey}: paket_gehoert_nicht_hierher`);
           continue;
@@ -1616,6 +1647,12 @@ export async function runCloudRestore(
           break;
         }
         loadState[seenKey] = meta.updatedAt;
+        // `zettelGesehen` wird hier bewusst NICHT nachgeführt: je Inhalts-Typ wird
+        // genau ein Kandidat angenommen, danach ist der Typ fertig — die Menge
+        // käme innerhalb desselben Laufs nie wieder zum Zug. Der nächste Lauf
+        // leitet sie ohnehin frisch aus dem Merker ab. Ein Mutant, der die Zeile
+        // entfernt, blieb darum grün (M11): sie war tot, und eine tote Zeile, die
+        // wie ein Riegel aussieht, ist schlechter als keine.
         if (packet) standState[seenKey] = packet.writtenAt;
         result.restored.push(contentType);
         settled = true;

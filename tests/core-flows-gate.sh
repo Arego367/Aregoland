@@ -2039,6 +2039,13 @@ SMOKE_TESTS=(
   # unveraendert) -> 0 rot. Der Lauf zeigt also auf die Zusicherung, nicht auf
   # Namen, und haelt den Deploy bei einem sauberen Umbau nicht auf.
   #
+  # 1629u nachgelegt (Befund des Pruefers): ein Paket OHNE Beipackzettel uebergeht
+  # Bindung UND Hoechststand — beide haengen ja an ihm —, und dorthin kommt ein
+  # Angreifer OHNE JEDEN SCHLUESSEL, indem er alte Bytes kopiert und spaeter
+  # zuruecklegt. Gemessen fiel `aregoland_fsk` damit von 6 auf 16 zurueck. Drei
+  # weitere Mutanten: Zettel-Pflicht raus -> 4 rot; Riegel am Pfad statt am
+  # Inhalts-Typ -> 4 rot; nur umbenannt -> 0 rot.
+  #
   # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
   # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports
