@@ -32,6 +32,21 @@ export interface GuardianSettingSendResult {
   /** Anzahl Kind-Geräte, an die die Einstellung tatsächlich rausging. */
   delivered: number;
   /**
+   * Anzahl der Ziel-Geräte, die der Aufrufer übergeben hat. `delivered < targets`
+   * heißt: mindestens ein Gerät des Kindes hat die Einstellung NICHT bekommen.
+   * Ohne diese Zahl kann der Aufrufer den Teil-Fall gar nicht bemerken — genau
+   * daran war die Zustellung bisher still (**P16**).
+   */
+  targets: number;
+  /**
+   * Geräte, die übersprungen wurden, weil ihr Identitäts-Schlüssel noch fehlt.
+   * Genau diese gehören in die Nachlieferung (`child-settings-resend.ts`) — sie
+   * bekommen die Einstellung, sobald Verwalter und Gerät einmal gleichzeitig
+   * online waren. Ein Netz-/Server-Fehler steht NICHT hier drin: der ist eine
+   * andere Frage und heilt anders.
+   */
+  keylessDevices: string[];
+  /**
    * true = es gab Ziel-Geräte, aber von KEINEM lag ein Schlüssel vor, obwohl ein
    * `payload` verschlüsselt werden musste. Der Aufrufer meldet das dem Nutzer
    * (die Einstellung ist NICHT angekommen) bzw. versucht es später erneut.
@@ -50,9 +65,18 @@ export async function sendGuardianSettingToChildDevices(
   kategorie: string,
   aktion: string,
   payload?: string,
+  /**
+   * Zusätzliche Klartext-Felder für den Server-POST — heute genau eins:
+   * `fsk_level` bei der Kategorie `fsk`. Die Stufe ist der eine server-
+   * autoritative Anker (Verzeichnis-Band + Inbox-Routing), der Wert selbst reist
+   * trotzdem verschlossen im `payload`. Absichtlich NUR im POST und nicht im
+   * Outbox-Paket: was das Kind übernimmt, kommt aus dem verschlossenen Wert.
+   */
+  extra?: Record<string, unknown>,
 ): Promise<GuardianSettingSendResult> {
   let delivered = 0;
   let anyKey = false;
+  const keylessDevices: string[] = [];
   // 1375h: EIN Zeitpunkt für den ganzen Vorgang, nicht einer je Gerät. Er geht
   // in den signierten String und damit in die Verlaufs-Kennung, die das Kind
   // daraus rechnet — mit einem eigenen Zeitpunkt je Gerät stünde dieselbe
@@ -64,7 +88,7 @@ export async function sendGuardianSettingToChildDevices(
       let payloadEncrypted = '';
       if (payload) {
         const childKey = getChildPublicKey(childId);
-        if (!childKey) continue; // kein Schlüssel → kein Klartext-Versand
+        if (!childKey) { keylessDevices.push(childId); continue; } // kein Schlüssel → kein Klartext-Versand
         anyKey = true;
         payloadEncrypted = await encryptGuardianSettingPayload(childId, childKey, payload);
       } else {
@@ -82,6 +106,7 @@ export async function sendGuardianSettingToChildDevices(
           payload_encrypted: payloadEncrypted,
           signature: sig,
           timestamp: ts,
+          ...(extra ?? {}),
         }),
       });
       if (!resp.ok) {
@@ -119,5 +144,5 @@ export async function sendGuardianSettingToChildDevices(
   if (delivered > 0) {
     noteGuardianAction(identity, childDeviceIds[0] ?? '', kategorie, aktion, { signedTimestamp: ts });
   }
-  return { delivered, missingKey: !!payload && !anyKey };
+  return { delivered, targets: childDeviceIds.length, keylessDevices, missingKey: !!payload && !anyKey };
 }

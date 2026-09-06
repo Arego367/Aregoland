@@ -4618,6 +4618,28 @@ SMOKE_TESTS=(
   # die Geraete-ID hatte gar keinen Fall (richtiger Schluessel, falsche ID). Der
   # fehlt jetzt nicht mehr.
   tests/guardian-settings-crypto.smoke.mjs
+  # WAS DER VERWALTER SETZT, KOMMT AN — ODER ER ERFAEHRT ES (1601, Support #126,
+  # P16/P14). Der Eintrag darueber haelt die KRYPTO der Verwalter->Kind-Zustellung;
+  # dieser haelt, dass sie ueberhaupt jemanden erreicht. Aras hatte zwei Kinder
+  # frisch verknuepft, Namen und Altersfreigabe gesetzt — beim Kind kam nichts an.
+  # Ursache: ein Kind-Geraet, dessen Identitaets-Schluessel der Verwalter noch
+  # nicht kannte (frisch verknuepft), fiel im Sende-Weg still heraus. Richtig war
+  # nur die Haelfte davon: kein Klartext-Rueckfall. Falsch war der Rest — nichts
+  # wurde vorgemerkt, nichts erneut versucht, und der Verwalter sah den neuen
+  # Namen trotzdem in seiner Liste stehen.
+  # Der Rueckfall waere unsichtbar: alles meldet Erfolg, nur beim Kind steht das
+  # Alte. Genau darum gehoert er ins Netz.
+  # Verlaesslichkeit: heil 5 von 5 gruen; 9 Mutanten je an IHREM Halt gefangen
+  # (uebersprungenes Geraet nicht genannt / `fsk_level` nicht im POST / FSK aus
+  # der Nachlieferung / `dev:`-Merker weckt die ganze Gruppe / stummes Geraet
+  # ohne eigenen Merker / frischer statt gehaltener Zeitstempel / Unterschrift
+  # fehlt im Outbox-Paket / Profil nicht nachgeliefert / `targets` meldet nur die
+  # Erreichten). Ein zehnter Mutant muss GRUEN bleiben und tut es: das Format der
+  # Outbox-Schluessel durchgaengig umbenannt — der Lauf fragt ueber
+  # `settingDeliveryKey()`, nicht ueber die Zeichenkette.
+  # Gemessen gegen 516b98dd, auf dem Bau-Server (Node 22.23.2), wo dieses Gate
+  # laeuft — nicht auf AL.
+  tests/guardian-change-reaches-child.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs

@@ -2614,6 +2614,8 @@
     "childFskSet": "FSK {{level}} fürs Kind gesetzt",
     "childFskSetFailed": "FSK konnte nicht gesetzt werden.",
     "childFskSetNetworkError": "Keine Verbindung — die Stufe ist nicht rausgegangen. Versuch es noch einmal, sobald du wieder online bist.",
+    "childChangeHeldAll": "Gespeichert, aber noch nicht bei deinem Kind. Dafür müssen dein Gerät und seins einmal gleichzeitig online sein — wir versuchen es weiter und stellen es dann von selbst zu.",
+    "childChangeHeldSome": "Gespeichert. Bei {{offen}} von {{alle}} Geräten deines Kindes fehlt es noch — wir stellen es zu, sobald sie online sind.",
     "childSwitchFailed": "Schalter konnte nicht gesetzt werden.",
     "childSwitchNetworkError": "Keine Verbindung — der Schalter ist nicht rausgegangen. Versuch es noch einmal, sobald du wieder online bist.",
     "childNotifApplied": "Benachrichtigungen ans Kind übernommen",

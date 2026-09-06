@@ -152,7 +152,15 @@ ok(
 );
 
 // ── 5) Kind nicht mehr verknüpft → Merker fällt weg ────────────────────────
+// 1601: Die Liste wird VORHER geleert. Aus Fall 4 bleibt seit 1601 zu Recht ein
+// eigener Merker für das stumme Gerät stehen (`dev:…` — es soll ja nachgeliefert
+// bekommen, sobald sein Schlüssel da ist). Dieser Fall fragt aber etwas anderes:
+// fällt der Merker eines nicht mehr verknüpften Kindes weg? Gemessen wurde das
+// über den GLOBALEN Stand `hasChildSettingsResend()`, und der trägt jetzt eben
+// noch den fremden Eintrag. Das Leeren misst die Frage, die hier gemeint ist,
+// genauer als vorher — es macht sie nicht kleiner.
 posted.length = 0;
+localStorage.removeItem("aregoland_child_resend_pending");
 markChildForSettingsResend("nicht-mehr-verknuepft");
 await flushChildSettingsResend();
 ok(!hasChildSettingsResend(), "ein nicht mehr verknüpftes Kind fällt aus dem Merker");

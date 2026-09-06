@@ -46,7 +46,7 @@ import {
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
-import { sendGuardianDelivery, settingDeliveryKey, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -95,6 +95,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
+import { markChildDeviceForResend } from "@/app/lib/child-settings-resend";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
@@ -143,6 +144,12 @@ interface ChildGuardianSettings {
   allow_links?: boolean;
   // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
   space_search?: boolean;
+  // 1601: Zuletzt vom Verwalter gesetzte Altersfreigabe samt Setz-Zeitpunkt. Sie
+  // war die einzige Vorgabe, die NICHT gehalten wurde — ein Gerät, dessen
+  // Schlüssel beim Setzen noch fehlte, bekam sie nie. Der Zeitstempel gehört
+  // dazu: das Kind entscheidet an ihm, ob ein nachgelieferter Auftrag noch
+  // aktuell ist (Stale-Schutz, 694).
+  fsk?: { level: 0 | 6; ts: string };
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
@@ -399,6 +406,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [settingDeliveryError, setSettingDeliveryError] = useState<string | null>(null);
   // Absage beim Setzen der Alters-Stufe — unter der Stufen-Auswahl.
   const [fskError, setFskError] = useState<string | null>(null);
+  // 1601: „Gespeichert, aber noch nicht beim Kind" — steht unter dem Speichern-
+  // Knopf des Profils, dort wo gespeichert wurde (**P14**).
+  const [profileHeldNotice, setProfileHeldNotice] = useState<string | null>(null);
   // Absagen an den beiden Kind-Schaltern (Spitzname selbst ändern, Anrufe). Der
   // Schalter springt bei einem Fehlschlag zurück — warum, steht seit dem Umbau
   // darunter und bleibt dort (0.1.56).
@@ -987,6 +997,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     } catch { setChildGuardianSettings({}); }
   }, [selectedChild, linkedChildren]);
 
+  // 1601: Ein Kind-Wechsel nimmt die Absage des vorigen Kindes mit. Sie hängt an
+  // DIESEM Kind ("noch nicht bei seinen Geräten") — stehen geblieben, stünde sie
+  // beim nächsten über einem Profil, für das sie nie galt.
+  useEffect(() => { setProfileHeldNotice(null); }, [selectedChild]);
+
   // Live-Updates from child/other manager
   useEffect(() => {
     if (!selectedChild) return;
@@ -1241,74 +1256,58 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setFskError(null);
       // FSK ist kontoweit; childFsk ist die höchste Stufe über alle Geräte.
       if (childFsk === level) return;
-      // 417e: Server liefert seit 374 keinen Kind-Schlüssel in linked_children —
-      // auf den live gelernten/Kontakt-Schlüssel zurückfallen, sonst meldet das
-      // FSK-Setzen „Schlüssel des Kindes fehlt", obwohl der Schlüssel da ist.
-      // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      if (kindSchluesselFehlt) {
-        setFskError(t('settings.childFskNoKey'));
-        return;
-      }
       setChildSettingSaving(true);
+      // 694: Der FSK-Auftrag trägt seinen Setz-Zeitstempel im E2E-Payload mit
+      // (JSON {level, ts}), damit das Kind einen veralteten, nie quittierten
+      // Auftrag erkennt und einen neueren/EUDI-verbürgten Zustand nicht mehr
+      // herunterstufen lässt (isStaleGuardianFsk). Server-`fsk_level` bleibt die
+      // blanke Stufe.
+      const ts = new Date().toISOString();
+      // 1601: Die Stufe wird verwalter-seitig GEHALTEN, bevor sie rausgeht — wie
+      // jede andere Vorgabe. Erst dadurch kann das Nachliefern sie überhaupt
+      // finden (`child-settings-resend.ts`); vorher lag sie nirgends, und ein
+      // Gerät ohne bekannten Schlüssel bekam sie nie mehr.
+      const naechste: ChildGuardianSettings = { ...childGuardianSettings, fsk: { level, ts } };
+      setChildGuardianSettings(naechste);
+      try {
+        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+        const safeMap = map && typeof map === 'object' ? map : {};
+        safeMap[activeChild.child_id] = naechste;
+        writeLocal(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
+      } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
       try {
         // 503d: FSK an ALLE Geräte des Kindes (gleiche group_id). FSK ist
         // serverseitig kontoweit, muss aber je Geräte-Zeile als Klartext-Feld
         // `fsk_level` gesetzt UND der E2E-Payload je Gerät mit dessen eigenem
         // Schlüssel verschlüsselt werden.
-        let anyOk = false;
-        for (const d of groupDevices) {
-          const childKey = getChildPublicKey(d.child_id);
-          if (!childKey) continue;
-          const ts = new Date().toISOString();
-          // 694: Der FSK-Auftrag trägt seinen Setz-Zeitstempel im E2E-Payload mit
-          // (JSON {level, ts}), damit das Kind einen veralteten, nie quittierten
-          // Auftrag erkennt und einen neueren/EUDI-verbürgten Zustand nicht mehr
-          // herunterstufen lässt (isStaleGuardianFsk). Server-`fsk_level` bleibt die
-          // blanke Stufe.
-          const payloadEncrypted = await encryptGuardianSettingPayload(d.child_id, childKey, JSON.stringify({ level, ts }));
-          const sig = await signData(getSigningKey(identity), d.child_id + 'fsk' + ts);
-          const resp = await fetch('/child-settings/update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              guardian_id: identity.deviceId,
-              child_id: d.child_id,
-              kategorie: 'fsk',
-              aktion: 'update',
-              fsk_level: level,
-              payload_encrypted: payloadEncrypted,
-              signature: sig,
-              timestamp: ts,
-            }),
-          });
-          if (resp.ok) {
-            anyOk = true;
-            // 483h: FSK ist server-autoritativer Anker (greift dort sofort), die
-            // lokale Übernahme am Kind-Gerät läuft über dieselbe Hold-und-Pull-Outbox
-            // wie die übrigen Einstellungen (kein Server-Offline-Puffer).
-            sendGuardianDelivery(
-              d.child_id,
-              settingDeliveryKey('fsk'),
-              {
-                type: 'child_settings_update',
-                guardian_id: identity.deviceId,
-                child_id: d.child_id,
-                kategorie: 'fsk',
-                aktion: 'update',
-                payload_encrypted: payloadEncrypted,
-              },
-            );
-          } else {
-            const err = await resp.json().catch(() => ({}));
-            console.error('child-settings/update FSK Fehler:', err);
-          }
-        }
-        if (anyOk) {
+        // 1601: … und zwar über DENSELBEN Weg wie jede andere Kategorie. Der
+        // eigene Nachbau hier hatte drei Löcher, die der gemeinsame Weg nicht
+        // hat: ein Gerät ohne Schlüssel fiel still heraus (`continue`), ein
+        // einziges gelungenes Gerät galt als Erfolg (`anyOk`), und dem Kind
+        // fehlten Unterschrift und Zeitpunkt in der Zustellung — also gab es
+        // für die Altersfreigabe nie einen Verlaufs-Eintrag (1375h).
+        const zielIds = groupDevices.map(d => d.child_id);
+        const res = await sendGuardianSettingToChildDevices(
+          identity, zielIds, 'fsk', 'update', JSON.stringify({ level, ts }), { fsk_level: level },
+        );
+        // Geräte ohne bekannten Schlüssel warten jetzt, statt verloren zu gehen:
+        // sie bekommen die Stufe, sobald Verwalter und Gerät einmal gleichzeitig
+        // online waren (Backoff-Treiber in App.tsx).
+        for (const offen of res.keylessDevices) markChildDeviceForResend(offen);
+        if (res.delivered > 0) {
           // Kein Erfolgs-Toast: die gewählte Stufe steht sichtbar in der Auswahl.
-          setFskError(null);
+          // Ist sie nur bei EINEM von mehreren Geräten angekommen, steht das hier
+          // — ein Teil-Erfolg sah bisher aus wie ein ganzer (**P16**).
+          setFskError(res.delivered < res.targets
+            ? t('settings.childChangeHeldSome', { offen: res.targets - res.delivered, alle: res.targets })
+            : null);
           setLinkedChildren(prev => prev.map(c =>
             (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
           ));
+        } else if (res.missingKey) {
+          // Kein einziger Schlüssel: die Stufe wartet vollständig. Sie ist NICHT
+          // gesetzt — die Auswahl bleibt darum stehen, wo sie stand.
+          setFskError(t('settings.childChangeHeldAll'));
         } else {
           setFskError(t('settings.childFskSetFailed'));
         }
@@ -1386,6 +1385,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleSaveChildProfile = () => {
       if (!identity) return;
       setChildNameSaving(true);
+      setProfileHeldNotice(null);
       const profile = {
         firstName: childFirstName.trim(),
         lastName: childLastName.trim(),
@@ -1442,6 +1442,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               c.deviceId, c.publicKeyJwk, profileJson,
             );
           } catch { /* Kontakt-Schlüssel unbrauchbar — überspringen */ }
+        }
+        // 1601: Kein einziger Empfänger-Schlüssel — bisher endete das Speichern
+        // hier mit einem nackten `return`: nichts ging raus, nichts wurde
+        // gehalten, und der Verwalter sah trotzdem den neuen Namen in seiner
+        // Liste. Genau Aras' „Namen geändert, kam nicht an" (Support #126).
+        // Jetzt: die Geräte warten vorgemerkt, und es steht am Knopf (**P16**).
+        const keineZiele = kindZiele.filter((id) => !encrypted[id]);
+        for (const offen of keineZiele) markChildDeviceForResend(offen);
+        if (kindZiele.length && keineZiele.length) {
+          setProfileHeldNotice(keineZiele.length === kindZiele.length
+            ? t('settings.childChangeHeldAll')
+            : t('settings.childChangeHeldSome', { offen: keineZiele.length, alle: kindZiele.length }));
+        } else {
+          setProfileHeldNotice(null);
         }
         if (Object.keys(encrypted).length === 0) return;
         const sendSync = (syncMsg: string, attempt: number) => {
@@ -2036,6 +2050,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 </Button>
               )}
 
+              {/* 1601: Der Name ist gespeichert, aber (noch) nicht beim Kind. Das
+                  gehört DORTHIN, wo gespeichert wurde — direkt unter den Knopf
+                  (**P14**). Vorher endete dieser Fall in einem stillen `return`,
+                  und die Liste zeigte den neuen Namen, als wäre er angekommen. */}
+              {!isSelfDetermined && profileHeldNotice && (
+                <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                  <p role="status">{profileHeldNotice}</p>
+                </NoticeBox>
+              )}
+
               {!isSelfDetermined && (
                 <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
                   {t('settings.childActionInfo')}
@@ -2088,7 +2112,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
                       <ChoicePills<'0' | '6'>
                         ariaLabel={t('settings.childFskChoiceAria')}
-                        value={(String(activeChild.fsk_stufe ?? 0)) as '0' | '6'}
+                        // 1601: dieselbe Zahl, gegen die `pushFskLevel` vergleicht.
+                        // Vorher zeigte die Auswahl die Stufe des GERÄTS und
+                        // verglichen wurde die kontoweite — bei zwei Geräten mit
+                        // verschiedenem Stand tat ein Tipp darum gar nichts, ohne
+                        // ein Wort zu sagen.
+                        value={(String(childFsk)) as '0' | '6'}
                         onChange={(v) => void pushFskLevel(Number(v) as 0 | 6)}
                         options={[
                           { value: '0', label: t('settings.childFskOption0') },
