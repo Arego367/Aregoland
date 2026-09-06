@@ -2505,3 +2505,173 @@ export async function enrichSpaceIsChild(
     return false;
   }
 }
+
+// ══ 1617 Schritt D: Gründer-Übertragung beantragen ═══════════════════════════
+//
+// Aras (1617c): „Wenn ein Gründer weg will, soll er dann das bei uns beantragen,
+// nicht einfach selber machen. … Es geht um die Sicherheit z.b. eines Gemeindes,
+// wir sollten es bestätigen und nicht bestätigung von App kommen."
+//
+// Vier Aufrufe, vier Schritte, und keiner lässt sich überspringen:
+//   Antrag stellen → (ein Mensch bei uns gibt frei) → der künftige Gründer nimmt
+//   selbst an → der Anker wandert. Dazu das Zurückziehen, solange nichts
+//   passiert ist.
+
+/** Was `GET /space-founder-transfer` über einen Antrag herausgibt. */
+export interface FounderTransferRequest {
+  id: number;
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'completed';
+  /** `abgebend` = ich habe ihn gestellt, `empfangend` = mir wird das Haus angeboten. */
+  rolle: 'abgebend' | 'empfangend';
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  completed_at: string | null;
+  rejection_reason: string | null;
+  /**
+   * Nur für den Abgebenden: die Kennung des künftigen Gründers. Daraus rechnet
+   * seine App „beantragt für <Name>" aus der EIGENEN Mitglieder-Liste aus — den
+   * Namen legt der Server dafür nicht ab (**R6**). Name, Institution,
+   * Rückfrage-Adresse und Begründung stehen im Forgejo-Issue und nur dort; da
+   * liegt der Fall, und da liest ein Mensch.
+   */
+  neuer_gruender_id?: string;
+  forgejo_issue_number?: number | null;
+  /**
+   * Nur für den künftigen Gründer und nur bei `approved`: die vom abgebenden
+   * Gründer unterschriebene P2P-Übergabe. Ohne sie verwerfen die Mitglieder den
+   * `founderId`-Wechsel (863) — der neue Gründer hätte einen Server-Anker, den
+   * sein eigenes Haus nicht kennt.
+   */
+  uebergabe?: import('./space-role-signature').FounderTransfer | null;
+}
+
+/**
+ * Der Stand der Übertragung an diesem Haus — oder `null`.
+ *
+ * Der Server antwortet nur den beiden Beteiligten und jedem nur das, was ihn
+ * angeht; ein unbeteiligtes Mitglied bekommt `null` und erfährt so wenig, ob es
+ * einen Antrag gibt, wie ein Fremder. Gefragt wird nach der Sitzung, nicht nach
+ * der aktuellen Gründerschaft — nach dem Vollzug ist der Antragsteller nicht
+ * mehr Gründer und muss den Ausgang trotzdem lesen können (**S11**).
+ */
+export async function fetchFounderTransfer(spaceId: string): Promise<FounderTransferRequest | null> {
+  try {
+    const res = await fetch(`${BASE}/space-founder-transfer?space_id=${encodeURIComponent(spaceId)}`, {
+      headers: spaceReadHeaders(),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.request ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Stellt den Antrag. Gründer-signiert wie die beiden Antrags-Zwillinge
+ * (1206/1422) — `gruender_id` wäre sonst eine blanke Behauptung, und
+ * `GET /spaces` gibt Haus- und Gründer-Kennung jedes Hauses ohne Konto heraus.
+ *
+ * Der KÜNFTIGE Gründer steht mit im signierten String: sonst ließe sich eine
+ * abgefangene Unterschrift auf einen anderen Empfänger umhängen.
+ */
+export async function submitFounderTransferRequest(data: {
+  space_id: string;
+  gruender_id: string;
+  neuer_gruender_id: string;
+  uebergabe: import('./space-role-signature').FounderTransfer;
+  empfaenger_name: string;
+  institution: string;
+  email: string;
+  begruendung: string;
+  al_id?: string;
+  version?: string;
+  platform?: string;
+}, auth: SpaceOwnerAuth): Promise<
+  | { ok: true; request_id: number; issue_number: number | null; html_url: string | null }
+  | { ok: false; error: string; fields?: string[]; field?: string }
+> {
+  try {
+    const timestamp = Date.now();
+    const canonical =
+      `space-founder-transfer-request|${data.space_id}|${data.gruender_id}|${data.neuer_gruender_id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/space-founder-transfer-request`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}`, fields: json.fields, field: json.field };
+    return { ok: true, request_id: json.request_id, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
+/**
+ * Zieht den eigenen Antrag zurück — auch einen schon freigegebenen, solange der
+ * künftige Gründer noch nicht angenommen hat.
+ *
+ * Das ist die zweite Hälfte von **S11**: der Gründer sieht den Antrag an seinem
+ * Haus, sobald er steht — auch einen, den er nicht gestellt hat —, und hat einen
+ * Weg dagegen. Ohne ihn wäre die Freigabe eine Einbahnstraße.
+ */
+export async function withdrawFounderTransfer(
+  spaceId: string, requestId: number, gruenderId: string, auth: SpaceOwnerAuth,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-transfer-withdraw|${spaceId}|${requestId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/space-founder-transfer-withdraw`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        space_id: spaceId, request_id: requestId, gruender_id: gruenderId,
+        signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
+/**
+ * Der künftige Gründer nimmt an. Erst dieser Aufruf lässt den Anker wandern.
+ *
+ * Warum er selbst unterschreiben MUSS (1521ag): Eine gespeicherte Kennung bei
+ * der Eintragung aufzulösen wäre keine Prüfung — sie beantwortet nur, wer das
+ * Etikett gerade hält. Eine Live-Unterschrift stellt den Menschen fest, nicht
+ * das Etikett.
+ *
+ * Liefert die Übergabe-Urkunde gleich mit zurück, damit der Aufrufer sie ohne
+ * zweiten Umlauf in sein Haus eintragen und an die Mitglieder weiterreichen
+ * kann.
+ */
+export async function acceptFounderTransfer(
+  spaceId: string, requestId: number, deviceId: string, auth: SpaceOwnerAuth,
+): Promise<{ ok: true; uebergabe: import('./space-role-signature').FounderTransfer | null } | { ok: false; error: string }> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-transfer-accept|${spaceId}|${requestId}|${deviceId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/space-founder-transfer-accept`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        space_id: spaceId, request_id: requestId, device_id: deviceId,
+        signature, timestamp, public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
+    return { ok: true, uebergabe: json.uebergabe ?? null };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}

@@ -154,6 +154,19 @@ export const EXPORT_FIXTURES = {
       VALUES (?, ?, ?, 'N', 'A', 'K', ?, ?, ?, ?)`)
       .run(k.haus, k.geraet, `wunsch-${k.geraet.slice(-6)}`, k.marke, jetzt(), jetzt(), jetzt()),
   },
+  // 1617 Schritt D: der Antrag auf Gründer-Übertragung (Card 6.117).
+  // Die Marke liegt im Ablehnungs-Grund — die einzige freie Textspalte, die
+  // wirklich exportiert wird. `uebergabe_json` taugt dafür nicht: sie ist
+  // bewusst weggelassen (unterschriebener Nachweis), eine Marke darin käme nie
+  // in der Datei an und der Lauf wäre still grün, ohne etwas zu messen.
+  space_founder_transfer_requests: {
+    markeIn: 'rejection_reason',
+    anlegen: (db, k) => db.prepare(`INSERT INTO space_founder_transfer_requests
+      (space_id, gruender_id, neuer_gruender_id, uebergabe_json, status, rejection_reason,
+       founder_verified_at, created_at, updated_at)
+      VALUES (?, ?, ?, '{}', 'rejected', ?, ?, ?, ?)`)
+      .run(k.haus, k.geraet, `AC-FREMD-${k.geraet.slice(-6)}`, k.marke, jetzt(), jetzt(), jetzt()),
+  },
   invite_registry: {
     markeIn: 'space_name',
     anlegen: (db, k) => db.prepare(`INSERT INTO invite_registry

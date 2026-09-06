@@ -1,0 +1,652 @@
+// Gründer-Übertragung beantragen (Deckblatt 1617 Schritt D, Card 6.117).
+//
+// Aras (1617c): „nieder damit komplett und ein Button Gründer Übertragung
+// beantragen. Das wars dann. Keine Automatisierung, keine Erbfolge, nichts der
+// gleichen. Damit schließen wir diese Tür zu, damit kann keiner manipulieren
+// oder hacken oder sonst noch was machen." Und: „Es geht um die Sicherheit z.b.
+// eines Gemeindes, wir sollten es bestätigen und nicht bestätigung von App
+// kommen."
+//
+// WAS DIESER LAUF ZUSICHERT — über UNSEREN Code, nicht über die Laufzeit:
+//
+//   A. Der Antrag verlangt den Gründer-Nachweis, und zwar VOR allem, was über
+//      das Haus entscheidet: ohne Unterschrift 401 und KEINE Zeile, fremde
+//      Unterschrift auf echte Kennungen 401, gültig unterschriebener
+//      Nicht-Gründer 403 und keine Zeile.
+//   B. Aus dem Antrag geht KEINE Geräte-Kennung hinaus — weder die des
+//      Abgebenden noch die des künftigen Gründers, weder im Titel noch im Body
+//      (1146a). Sichtbar steht die AL-H-ID des Hauses da, unsichtbar im Fuß die
+//      AL-ID des Antragstellers (daran erkennt AL das Profil).
+//   C. Die Freigabe ÜBERTRÄGT NICHTS. Nach ihr steht der Anker unverändert; erst
+//      die Annahme durch den künftigen Gründer schwenkt ihn. Das ist der Kern
+//      der ganzen Mechanik: eine gespeicherte Kennung bei der Eintragung
+//      AUFZULÖSEN wäre keine Prüfung — sie beantwortet nur, wer ein Etikett
+//      gerade hält (1521ag). Angenommen wird mit einer LIVE-Unterschrift.
+//   D. Annehmen kann nur der BENANNTE, und nur nach der Freigabe: ein Antrag im
+//      Zustand `pending` wird abgewiesen (sonst ließe sich unsere Bestätigung
+//      überspringen), ein Fremder ebenso — der Anker bleibt in beiden Fällen
+//      stehen.
+//   E. Der Anker wandert über `swingFounderAnchor` und damit an EINER Stelle
+//      (`space_subscriptions` + `public_spaces`) — keine zweite Antwort auf
+//      „wer ist Gründer" (das ist der Defekt, den 1569 meldet).
+//   F. Hat das Haus zwischen Freigabe und Annahme den Gründer gewechselt, geht
+//      die Annahme nicht mehr durch (`not_anchor`) — dieselbe Sperre, die der
+//      Adress-Weg als `urlAntragSchreibsperre` trägt.
+//   G. **P14**: eine Ablehnung trägt ihren Grund, und zwar dort, wo der
+//      Antragsteller ihn sieht — der künftige Gründer bekommt ihn NICHT.
+//   H. **S11**: der Antragsteller kann zurückziehen, auch nach der Freigabe.
+//      Ein zurückgezogener Antrag lässt sich nicht mehr freigeben.
+//   I. Höchstens ein offener Antrag je Haus.
+//   J. **R6**: die Zeile stirbt mit dem Haus (`purgeSpaceBoundRows`) und mit dem
+//      Konto — auf BEIDEN Kennungs-Spalten.
+//   K. Der Weg von Hand hängt am Admin-Token, und der Prüf-Satz ist Pflicht.
+//
+// WAS ER NICHT ZUSICHERT, ausdrücklich: Ob die Übergabe-Urkunde kryptografisch
+// aufgeht. Das kann der Server nicht prüfen — er kennt keine Konto-Schlüssel und
+// soll keine kennen (**S2**). Er prüft nur, dass sie von DIESEM Antrag handelt
+// (gleiches Haus, gleicher Abgebender, gleicher Empfänger); das fängt den
+// Vertipper, nicht den Angreifer. Der Angreifer scheitert eine Ebene tiefer, an
+// den Empfänger-Geräten, die die Kette wirklich rechnen — dort gemessen wird in
+// den App-Läufen, nicht hier.
+//
+// GEMESSEN (nicht geschätzt), gegen `7201678` (origin/main, 06.09.2026), Node
+// v22.22.1:
+//
+//   Heiler Stand: 5 von 5 Läufen grün, jedes Mal alle 82 Zusicherungen. Kein
+//   Flackern beobachtet.
+//
+//   24 Mutanten, jeder EINZELN gesetzt und abgelesen — und dahinter der Halt, an
+//   dem er STIRBT. Der steht dabei, weil ein Mutant nur die Zusicherungen bis
+//   dorthin belegt: stürben zwei auf demselben Halt, wäre der Rest unbelegt.
+//   Hier stirbt jeder an einem anderen.
+//
+//     1  Antrags-Signatur nicht geprüft ................ 20 rot, stirbt an A2
+//     2  Gründerschaft am Antrag nicht geprüft .......... 6 rot, stirbt an A4
+//     3  Urkunden-Formprüfung weg ...................... 18 rot, stirbt an A6
+//     4  Übertragung an sich selbst erlaubt ............ 20 rot, stirbt an A5
+//     5  Geräte-Kennung wieder ins Issue ................ 1 rot, stirbt an B2
+//     6  GET ohne Beteiligungs-Filter ................... 1 rot, stirbt an C3
+//     7  Urkunde schon bei `pending` herausgeben ........ 1 rot, stirbt an C2b
+//     8  Empfänger bekommt den Vorgang des anderen ...... 2 rot, stirbt an C2c
+//     9  Annehmen ohne unsere Freigabe erlaubt ......... 13 rot, stirbt an D1
+//     10 Annehmen ohne Empfänger-Vergleich .............. 4 rot, stirbt an D2
+//     11 Annahme schwenkt den Anker nicht ............... 4 rot, stirbt an E2
+//     12 Weg von Hand ohne Token ........................ 3 rot, stirbt an K1
+//     13 Prüf-Satz nicht mehr Pflicht ................... 2 rot, stirbt an K3
+//     14 Entschiedenen Antrag noch einmal freigeben ..... 1 rot, stirbt an H5
+//     15 Ablehnung ohne Grund gespeichert ............... 1 rot, stirbt an G2
+//     16 Zurückziehen ohne Eigentümer-Vergleich ......... 4 rot, stirbt an H1
+//     17 Lösch-Kette am Haus weg ........................ 1 rot, stirbt an J1
+//     18 Konto-Löschung fragt nur die Antragsteller-Spalte 1 rot, stirbt an J3
+//     19 Tote Anträge bleiben stehen .................... 2 rot, stirbt an F3
+//     20 Nachweis-Riegel am Antrag ganz weg ............ 22 rot, stirbt an A1
+//     21 LIVE-Unterschrift der Annahme nicht geprüft .... 5 rot, stirbt an D4
+//     22 Annahme verlangt gar keine Unterschrift ........ 1 rot, stirbt an D3
+//     23 Unterschrift beim Zurückziehen nicht geprüft ... 4 rot, stirbt an H1b
+//     24 Klar-Angaben doch in der Zeile abgelegt ........ 5 rot, stirbt an B6
+//
+//   EINER muss GRÜN BLEIBEN und tut es: alle zehn neu eingeführten Bezeichner
+//   durchgängig umbenannt (41 Vorkommen — `notifyFounderTransfer`,
+//   `retireDeadFounderTransfers`, `offenerFounderTransfer`, `FOUNDER_TRANSFER_COLS`
+//   und Geschwister) → 3 von 3 Läufen grün, 82 von 82. Der Lauf hängt damit an
+//   der Zusicherung und nicht an Namen; ein fremder Umbau, der nichts kaputt
+//   macht, hält ihn nicht auf.
+//
+//   Die Mutanten 21 und 22 sind die wichtigsten: sie messen die Zusicherung, auf
+//   der die ganze Bauform steht — dass die Annahme eine LIVE-Unterschrift
+//   verlangt und nicht bloß die passende Kennung im Rumpf. Die Prüfläufe D3/D4
+//   und H1b/H1c gab es in der ERSTEN Fassung dieses Laufs nicht; bis dahin war
+//   der Kern der Mechanik unbelegt, und beide Mutanten wären grün geblieben.
+//   Dasselbe gilt für 24: die B6-Halte kamen erst dazu, als die Zeile abgespeckt
+//   wurde — ohne sie ließe sich ein Rückfall auf gespeicherte Klar-Angaben nicht
+//   sehen.
+//
+//   Was diese Zahlen NICHT sind: eine Aussage über die Laufzeit. Sie handeln von
+//   unserem Code — nicht davon, ob Node oder undici den Schaden überhaupt noch
+//   herstellen.
+//
+// Lauf: `node signaling-server/space-founder-transfer.smoke.mjs`
+// Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB,
+// dieser Punkt läuft also ohne eigenen Eintrag mit. Ein eigener Eintrag in
+// `SMOKE_TESTS` wäre eine zweite Fassung derselben Angabe.
+
+import { createServer } from 'http';
+import { unlinkSync, existsSync } from 'fs';
+import { webcrypto } from 'crypto';
+import { makeIdentity, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+
+const TEST_DB = smokeDbPath('founder-transfer-smoke.db');
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const TEST_PORT = await smokePort();
+const FORGEJO_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const ADMIN_TOKEN = 'smoke-admin-1617';
+
+// ── Gefälschtes Forgejo ──────────────────────────────────────────────────────
+// Ohne es entsteht gar keine Antrags-Zeile (die Zeile wird bei einem
+// Forgejo-Fehler wieder gelöscht) — und ohne Zeile ließe sich nichts freigeben,
+// annehmen oder zurückziehen. `/labels` antwortet 404; `resolveLabelIds` fängt
+// das ab und legt das Issue ohne Etikett an.
+const gesendet = [];
+const forgejo = createServer((req, res) => {
+  let roh = '';
+  req.on('data', (c) => { roh += c; });
+  req.on('end', () => {
+    if (req.method === 'POST' && req.url.endsWith('/issues')) {
+      let geparst = {};
+      try { geparst = JSON.parse(roh || '{}'); } catch {}
+      gesendet.push({ url: req.url, ...geparst });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        number: gesendet.length,
+        html_url: `http://127.0.0.1:${FORGEJO_PORT}/issues/${gesendet.length}`,
+      }));
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end('[]');
+  });
+});
+await new Promise((r) => forgejo.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
+
+process.env.DB_PATH = TEST_DB;
+process.env.PORT = TEST_PORT;
+process.env.NODE_ENV = 'test';
+process.env.S3_BUCKET = '';
+process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
+process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
+process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
+
+const serverMod = await import('./server.js');
+const { openDb } = await import('./db.js');
+const db = openDb(TEST_DB);
+
+let ok = 0;
+let bad = 0;
+function check(cond, msg) {
+  if (cond) { ok++; console.log(`✓ ${msg}`); }
+  else { bad++; console.error(`✗ ${msg}`); }
+}
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+// Jede Anfrage mit eigener Absender-IP: die Pro-IP-Bremse (20/Minute) darf der
+// Messung nicht in die Quere kommen — sonst schlüge sie zuerst zu und die
+// Punkte dahinter wären blind.
+let ipZaehler = 0;
+async function ruf(methode, pfad, body, kopf = {}) {
+  ipZaehler++;
+  const r = await fetch(`${BASE}${pfad}`, {
+    method: methode,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': `203.0.113.${ipZaehler % 250}`,
+      ...kopf,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const post = (pfad, body, kopf) => ruf('POST', pfad, body, kopf);
+const get = (pfad, kopf) => ruf('GET', pfad, undefined, kopf);
+
+async function signiere(identity, canonical) {
+  const sig = await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+// Der Server erfährt erst über den Gründer-Anker, wem ein Haus gehört. Im
+// Betrieb legt ihn der Gründer bei jedem Mount an; hier wird die Zeile geseedet
+// — der Anker selbst ist anderswo end-to-end geprüft, und ein direkter Seed hält
+// diesen Lauf bei seiner Frage.
+function seedeAnker(spaceId, gruenderId) {
+  const jetzt = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO space_subscriptions
+       (space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at)
+     VALUES (?, ?, NULL, 0, 'active', ?, ?)`,
+    [spaceId, gruenderId, jetzt, jetzt],
+  );
+}
+function ankerVon(spaceId) {
+  const r = db.exec(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [spaceId]);
+  return r.length && r[0].values.length ? r[0].values[0][0] : null;
+}
+function zeilenFuer(spaceId) {
+  const r = db.exec(`SELECT id, status, founder_verified_at FROM space_founder_transfer_requests WHERE space_id = ?`, [spaceId]);
+  return r.length ? r[0].values : [];
+}
+// Welche Spalten die Zeile überhaupt hat. Gemessen wird damit die andere
+// Richtung von **R6**: dass Name, Institution, Rückfrage-Adresse und Begründung
+// NICHT abgelegt werden — sie stehen im Forgejo-Issue und nur dort.
+function spaltenDerZeile() {
+  const r = db.exec(`SELECT * FROM space_founder_transfer_requests LIMIT 1`);
+  return r.length ? r[0].columns : [];
+}
+
+// Die Urkunde, die der abgebende Gründer normalerweise mit seinem KONTO-Schlüssel
+// unterschreibt (`createFounderTransfer`). Hier steht eine formgleiche Attrappe:
+// der Server prüft die Kette bewusst nicht (er kennt keine Konto-Schlüssel), er
+// prüft nur, dass sie von diesem Antrag handelt. Genau das wird unten gemessen.
+function urkunde(spaceId, alt, neu, extra = {}) {
+  return {
+    v: 1,
+    space_id: spaceId,
+    old_founder_id: alt,
+    new_founder_id: neu,
+    transferred_at: Date.now(),
+    old_founder_identity_public_key_jwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+    old_founder_account_key_jwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+    old_founder_account_key_cert: 'cert',
+    account_signature: 'sig',
+    ...extra,
+  };
+}
+
+const sockets = [];
+async function anmelden(identity) {
+  let token = null;
+  const ws = await online(TEST_PORT, identity, { onAuthOk: (m) => { token = m.session_token ?? null; } });
+  sockets.push(ws);
+  return token ? { 'x-session-token': token } : {};
+}
+
+let failed = false;
+try {
+  await waitForReady();
+
+  const gruender = await makeIdentity();   // abgebender Gründer
+  const nachfolger = await makeIdentity(); // künftiger Gründer
+  const fremd = await makeIdentity();      // gültiger Schlüssel, kein Haus
+  const dritter = await makeIdentity();    // Mitglied ohne Beteiligung
+
+  const HAUS = 'space-1617-haupt';
+  const HAUS_ALHID = 'AL-H-1617HAUPT';
+  const HAUS_ABLEHN = 'space-1617-ablehnung';
+  const HAUS_RUECK = 'space-1617-ruecknahme';
+  const HAUS_WECHSEL = 'space-1617-wechsel';
+  const ANTRAGSTELLER_ALID = 'AL-1617ANTRAG';
+
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 16170, ?)`,
+    [HAUS, HAUS_ALHID, new Date().toISOString()],
+  );
+  for (const h of [HAUS, HAUS_ABLEHN, HAUS_RUECK, HAUS_WECHSEL]) seedeAnker(h, gruender.id);
+
+  const antragCanonical = (spaceId, alt, neu, ts) =>
+    `space-founder-transfer-request|${spaceId}|${alt}|${neu}|${ts}`;
+
+  async function antrag(spaceId, absender, altId, neuId, extra = {}) {
+    const timestamp = Date.now();
+    const koerper = {
+      space_id: spaceId,
+      gruender_id: altId,
+      neuer_gruender_id: neuId,
+      uebergabe: urkunde(spaceId, altId, neuId),
+      empfaenger_name: 'Maria Muster',
+      institution: 'Gemeinde Musterstadt',
+      email: 'kontakt@musterstadt.de',
+      begruendung: 'Wechsel im Vorstand, Uebergabe an die Nachfolge.',
+      al_id: ANTRAGSTELLER_ALID,
+      ...extra,
+    };
+    const signature = extra.signature !== undefined ? extra.signature
+      : await signiere(absender, antragCanonical(spaceId, altId, neuId, timestamp));
+    if (signature === null) {
+      delete koerper.signature; delete koerper.timestamp;
+      return post('/space-founder-transfer-request', koerper);
+    }
+    return post('/space-founder-transfer-request', {
+      ...koerper, signature, timestamp: extra.timestamp ?? timestamp,
+      gruender_public_key_jwk: absender.jwk,
+    });
+  }
+
+  // ══ A. Der Nachweis steht vor allem, was über das Haus entscheidet ═════════
+  const ohneSig = await antrag(HAUS, gruender, gruender.id, nachfolger.id, { signature: null });
+  check(ohneSig.status === 401 && ohneSig.json?.error === 'signature_required',
+    `A1 ohne Unterschrift 401 signature_required (${ohneSig.status}/${ohneSig.json?.error})`);
+  check(zeilenFuer(HAUS).length === 0, 'A1b ohne Unterschrift entsteht KEINE Zeile');
+
+  // Der Angriff aus dem Befund: alle Kennungen echt, fremd unterschrieben.
+  const fremdSig = await antrag(HAUS, fremd, gruender.id, nachfolger.id);
+  check(fremdSig.status === 401 && fremdSig.json?.error === 'invalid_signature',
+    `A2 fremde Unterschrift auf echte Kennungen 401 (${fremdSig.status}/${fremdSig.json?.error})`);
+  check(zeilenFuer(HAUS).length === 0, 'A2b und es entsteht KEINE Zeile');
+
+  const alteSig = (async () => {
+    const timestamp = Date.now() - 10 * 60 * 1000;
+    const signature = await signiere(gruender, antragCanonical(HAUS, gruender.id, nachfolger.id, timestamp));
+    return post('/space-founder-transfer-request', {
+      space_id: HAUS, gruender_id: gruender.id, neuer_gruender_id: nachfolger.id,
+      uebergabe: urkunde(HAUS, gruender.id, nachfolger.id),
+      empfaenger_name: 'Maria Muster', institution: 'Gemeinde Musterstadt',
+      email: 'kontakt@musterstadt.de', begruendung: 'Alt unterschrieben.',
+      signature, timestamp, gruender_public_key_jwk: gruender.jwk,
+    });
+  });
+  const alt = await alteSig();
+  check(alt.status === 401 && alt.json?.error === 'timestamp_skew',
+    `A3 alte Unterschrift 401 timestamp_skew (${alt.status}/${alt.json?.error})`);
+
+  // Gültig unterschrieben, aber nicht der Gründer DIESES Hauses.
+  const nichtGruender = await antrag(HAUS, fremd, fremd.id, nachfolger.id);
+  check(nichtGruender.status === 403 && nichtGruender.json?.error === 'not_space_founder',
+    `A4 Nicht-Gründer 403 not_space_founder (${nichtGruender.status}/${nichtGruender.json?.error})`);
+  check(zeilenFuer(HAUS).length === 0, 'A4b und es entsteht KEINE Zeile');
+
+  // An sich selbst geht nicht.
+  const anSichSelbst = await antrag(HAUS, gruender, gruender.id, gruender.id);
+  check(anSichSelbst.status === 400 && anSichSelbst.json?.error === 'same_founder',
+    `A5 Übertragung an sich selbst 400 same_founder (${anSichSelbst.status}/${anSichSelbst.json?.error})`);
+
+  // Urkunde, die von einem ANDEREN Empfänger handelt.
+  const falscheUrkunde = await antrag(HAUS, gruender, gruender.id, nachfolger.id, {
+    uebergabe: urkunde(HAUS, gruender.id, fremd.id),
+  });
+  check(falscheUrkunde.status === 400 && falscheUrkunde.json?.error === 'invalid_handover',
+    `A6 Urkunde auf fremden Empfänger 400 invalid_handover (${falscheUrkunde.status}/${falscheUrkunde.json?.error})`);
+  check(zeilenFuer(HAUS).length === 0, 'A6b und es entsteht KEINE Zeile');
+
+  // ══ B. Der Antrag geht durch — und was hinausgeht ═════════════════════════
+  const gut = await antrag(HAUS, gruender, gruender.id, nachfolger.id);
+  check(gut.status === 200 && gut.json?.ok === true, `B1 Antrag des Gründers angenommen (${gut.status})`);
+  const antragId = gut.json?.request_id;
+  check(Number.isInteger(antragId), `B1b Antrag hat eine Nummer (${antragId})`);
+  const zeile = zeilenFuer(HAUS);
+  check(zeile.length === 1 && zeile[0][1] === 'pending', 'B1c genau eine Zeile, Zustand pending');
+  check(!!zeile[0][2], 'B1d die Zeile hält fest, DASS der Nachweis geführt wurde');
+
+  const issue = gesendet.at(-1) || {};
+  const text = `${issue.title || ''}\n${issue.body || ''}`;
+  check(!text.includes(gruender.id), 'B2 die Geräte-Kennung des Abgebenden steht nirgends im Issue');
+  check(!text.includes(nachfolger.id), 'B2b die Geräte-Kennung des künftigen Gründers steht nirgends im Issue');
+  check(text.includes(`| **AL-H-ID des Hauses** | \`${HAUS_ALHID}\` |`),
+    'B3 die AL-H-ID des Hauses steht sichtbar in der Tabelle');
+  check(text.includes(`| **Haus-ID** | \`${HAUS}\` |`), 'B3b die Haus-ID bleibt sichtbar');
+  check(text.includes(`<!-- al-id:${ANTRAGSTELLER_ALID} -->`),
+    'B4 die AL-ID des Antragstellers läuft unsichtbar im Fuß mit (daran erkennt AL das Profil)');
+  check(text.includes('Maria Muster') && text.includes('Gemeinde Musterstadt'),
+    'B5 woran ein Mensch prüft, steht wirklich drin');
+  check(text.includes('kontakt@musterstadt.de') && text.includes('Wechsel im Vorstand'),
+    'B5b Rückfrage-Adresse und Begründung ebenso');
+
+  // ── R6: was NICHT abgelegt wird ──────────────────────────────────────────
+  // Die Angaben über Menschen gehen ins Issue und nur dorthin. Sie zusätzlich in
+  // der Zeile zu halten hieße, Klar-Angaben zu speichern, die der Server nie
+  // wieder liest — und die dann sechs Monate lang irgendwo liegen.
+  const spalten = spaltenDerZeile();
+  check(spalten.length > 0, 'B6 die Zeile ist lesbar (Anker der Messung)');
+  for (const verboten of ['empfaenger_name', 'institution', 'email', 'begruendung']) {
+    check(!spalten.includes(verboten), `B6 die Zeile hat KEINE Spalte \`${verboten}\` (R6)`);
+  }
+  const roh = JSON.stringify(db.exec(`SELECT * FROM space_founder_transfer_requests`));
+  check(!roh.includes('Maria Muster') && !roh.includes('kontakt@musterstadt.de') && !roh.includes('Wechsel im Vorstand'),
+    'B6b und in keiner Zeile steht der Name, die Adresse oder die Begründung');
+
+  // ══ I. Höchstens ein offener Antrag je Haus ═══════════════════════════════
+  const zweiter = await antrag(HAUS, gruender, gruender.id, fremd.id);
+  check(zweiter.status === 409 && zweiter.json?.error === 'request_open',
+    `I1 zweiter Antrag am selben Haus 409 request_open (${zweiter.status}/${zweiter.json?.error})`);
+
+  // ══ Wer den Stand sehen darf ══════════════════════════════════════════════
+  const kopfGruender = await anmelden(gruender);
+  const kopfNachfolger = await anmelden(nachfolger);
+  const kopfDritter = await anmelden(dritter);
+
+  const sichtGruender = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfGruender);
+  check(sichtGruender.json?.request?.rolle === 'abgebend' && sichtGruender.json?.request?.status === 'pending',
+    'C1 der Antragsteller sieht seinen Antrag');
+  check(sichtGruender.json?.request?.neuer_gruender_id === nachfolger.id,
+    'C1b und wem er ihn gestellt hat — daraus rechnet seine App den Namen aus seiner eigenen Liste aus');
+  check(sichtGruender.json?.request?.begruendung === undefined && sichtGruender.json?.request?.email === undefined,
+    'C1c der Server gibt keine Klar-Angaben zurück, weil er sie gar nicht hat (R6)');
+
+  const sichtNachfolger = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfNachfolger);
+  check(sichtNachfolger.json?.request?.rolle === 'empfangend',
+    'C2 der künftige Gründer sieht, dass ihm das Haus angeboten werden soll');
+  check(sichtNachfolger.json?.request?.uebergabe === undefined,
+    'C2b bekommt die Urkunde aber NICHT, solange nicht freigegeben ist');
+  check(sichtNachfolger.json?.request?.neuer_gruender_id === undefined
+      && sichtNachfolger.json?.request?.forgejo_issue_number === undefined,
+    'C2c und nichts, was den Vorgang des anderen betrifft (P9)');
+
+  const sichtDritter = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfDritter);
+  check(sichtDritter.json?.request === null,
+    'C3 ein Unbeteiligter erfährt nicht einmal, DASS es einen Antrag gibt');
+
+  const sichtOhneSitzung = await get(`/space-founder-transfer?space_id=${HAUS}`);
+  check(sichtOhneSitzung.json?.request === null, 'C3b ohne Sitzung erst recht nichts');
+
+  // ══ D. Annehmen vor der Freigabe geht nicht ═══════════════════════════════
+  // `unterschreiber` trennt, WER unterschreibt, von der Kennung, die BEHAUPTET
+  // wird. Ohne diese Trennung ließe sich der Kern der Mechanik gar nicht messen:
+  // dass die Annahme eine LIVE-Unterschrift mit genau diesem Schlüssel verlangt
+  // und nicht bloß die passende Kennung im Rumpf (**S17**).
+  async function annehmen(spaceId, id, identity, { unterschreiber = null, ohneSignatur = false } = {}) {
+    const timestamp = Date.now();
+    const koerper = { space_id: spaceId, request_id: id, device_id: identity.id };
+    if (ohneSignatur) return post('/space-founder-transfer-accept', koerper);
+    const wer = unterschreiber ?? identity;
+    const signature = await signiere(wer,
+      `space-founder-transfer-accept|${spaceId}|${id}|${identity.id}|${timestamp}`);
+    return post('/space-founder-transfer-accept', {
+      ...koerper, signature, timestamp, public_key_jwk: wer.jwk,
+    });
+  }
+  const zuFrueh = await annehmen(HAUS, antragId, nachfolger);
+  check(zuFrueh.status === 409 && zuFrueh.json?.error === 'not_approved',
+    `D1 Annehmen ohne unsere Freigabe 409 not_approved (${zuFrueh.status}/${zuFrueh.json?.error})`);
+  check(ankerVon(HAUS) === gruender.id, 'D1b und der Anker steht unverändert');
+
+  // ══ K. Der Weg von Hand hängt am Token, der Prüf-Satz ist Pflicht ═════════
+  const ohneToken = await post('/admin/space-founder-transfer', { request_id: antragId, aktion: 'freigeben', notiz: 'geprueft und in Ordnung' });
+  check(ohneToken.status === 401, `K1 Freigabe ohne Token 401 (${ohneToken.status})`);
+  const falschesToken = await post('/admin/space-founder-transfer',
+    { request_id: antragId, aktion: 'freigeben', notiz: 'geprueft und in Ordnung' },
+    { Authorization: 'Bearer falsch' });
+  check(falschesToken.status === 403, `K2 falsches Token 403 (${falschesToken.status})`);
+  const kurzerSatz = await post('/admin/space-founder-transfer',
+    { request_id: antragId, aktion: 'freigeben', notiz: 'ok' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(kurzerSatz.status === 400 && kurzerSatz.json?.error === 'notiz_zu_kurz',
+    `K3 zu kurzer Prüf-Satz 400 notiz_zu_kurz (${kurzerSatz.status}/${kurzerSatz.json?.error})`);
+  check(ankerVon(HAUS) === gruender.id, 'K3b nach keinem dieser Versuche hat sich der Anker bewegt');
+
+  // ══ C. Die Freigabe überträgt NICHTS ══════════════════════════════════════
+  const freigabe = await post('/admin/space-founder-transfer',
+    { request_id: antragId, aktion: 'freigeben', notiz: 'Registerauszug lag vor, Rueckruf bestaetigt' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(freigabe.status === 200 && freigabe.json?.status === 'approved', `C4 Freigabe angenommen (${freigabe.status})`);
+  check(ankerVon(HAUS) === gruender.id,
+    'C5 NACH der Freigabe steht der Anker immer noch beim alten Gründer — sie überträgt nichts');
+
+  const jetztSichtbar = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfNachfolger);
+  check(jetztSichtbar.json?.request?.status === 'approved', 'C6 der künftige Gründer sieht die Freigabe');
+  check(jetztSichtbar.json?.request?.uebergabe?.new_founder_id === nachfolger.id,
+    'C6b und bekommt jetzt die Urkunde, die er in sein Haus einträgt');
+
+  // ══ D. Annehmen kann nur der Benannte — und nur er SELBST ════════════════
+  //
+  // Das ist der Kern der ganzen Mechanik (1521ag): Eine gespeicherte Kennung
+  // NACHZUSCHLAGEN wäre keine Prüfung. Wer die Kennung des Benannten in den
+  // Rumpf schreibt, hat noch gar nichts bewiesen — erst die Unterschrift mit
+  // genau dessen Schlüssel stellt den Menschen fest.
+  const ohneUnterschrift = await annehmen(HAUS, antragId, nachfolger, { ohneSignatur: true });
+  check(ohneUnterschrift.status === 401 && ohneUnterschrift.json?.error === 'signature_required',
+    `D3 Annehmen ohne Unterschrift 401 (${ohneUnterschrift.status}/${ohneUnterschrift.json?.error})`);
+  check(ankerVon(HAUS) === gruender.id, 'D3b und der Anker steht unverändert');
+  const gefaelscht = await annehmen(HAUS, antragId, nachfolger, { unterschreiber: fremd });
+  check(gefaelscht.status === 401 && gefaelscht.json?.error === 'invalid_signature',
+    `D4 die Kennung des Benannten behaupten reicht nicht — fremd unterschrieben 401 (${gefaelscht.status}/${gefaelscht.json?.error})`);
+  check(ankerVon(HAUS) === gruender.id, 'D4b und der Anker steht unverändert');
+
+  const falscherAnnehmer = await annehmen(HAUS, antragId, fremd);
+  check(falscherAnnehmer.status === 404 && falscherAnnehmer.json?.error === 'unknown_request',
+    `D2 ein Fremder kann nicht annehmen (${falscherAnnehmer.status}/${falscherAnnehmer.json?.error})`);
+  check(ankerVon(HAUS) === gruender.id, 'D2b und der Anker steht weiter beim alten Gründer');
+
+  // ══ E. Die Annahme schwenkt den Anker — an EINER Stelle ═══════════════════
+  const angenommen = await annehmen(HAUS, antragId, nachfolger);
+  check(angenommen.status === 200 && angenommen.json?.status === 'completed',
+    `E1 der Benannte nimmt an (${angenommen.status})`);
+  check(ankerVon(HAUS) === nachfolger.id, 'E2 jetzt erst wandert der Anker');
+  check(angenommen.json?.uebergabe?.new_founder_id === nachfolger.id,
+    'E2b die Urkunde kommt in derselben Antwort zurück — ohne sie kennt sein Haus den Wechsel nicht');
+  const nachher = zeilenFuer(HAUS);
+  check(nachher.length === 1 && nachher[0][1] === 'completed', 'E3 die Zeile steht auf completed');
+
+  const nochmal = await annehmen(HAUS, antragId, nachfolger);
+  check(nochmal.status === 409 && nochmal.json?.error === 'not_approved',
+    `E4 ein zweites Mal annehmen geht nicht (${nochmal.status}/${nochmal.json?.error})`);
+
+  const sichtDanach = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfGruender);
+  check(sichtDanach.json?.request?.status === 'completed',
+    'E5 der alte Gründer liest den Ausgang, obwohl er nicht mehr Gründer ist (S11)');
+
+  // ══ G. Eine Ablehnung trägt ihren Grund — für den Antragsteller ═══════════
+  const zurAblehnung = await antrag(HAUS_ABLEHN, gruender, gruender.id, nachfolger.id);
+  check(zurAblehnung.status === 200, `G0 Antrag am Ablehn-Haus gestellt (${zurAblehnung.status})`);
+  const ablehnung = await post('/admin/space-founder-transfer',
+    { request_id: zurAblehnung.json.request_id, aktion: 'ablehnen', notiz: 'Die Einrichtung war unter der Nummer nicht erreichbar.' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(ablehnung.status === 200 && ablehnung.json?.status === 'rejected', `G1 Ablehnung angenommen (${ablehnung.status})`);
+  const grundBeimGruender = await get(`/space-founder-transfer?space_id=${HAUS_ABLEHN}`, kopfGruender);
+  check(grundBeimGruender.json?.request?.rejection_reason === 'Die Einrichtung war unter der Nummer nicht erreichbar.',
+    'G2 der Antragsteller liest den Grund (P14)');
+  const grundBeimNachfolger = await get(`/space-founder-transfer?space_id=${HAUS_ABLEHN}`, kopfNachfolger);
+  check(grundBeimNachfolger.json?.request?.status === 'rejected',
+    'G3 der künftige Gründer erfährt, dass das Angebot weg ist (P16)');
+  check(ankerVon(HAUS_ABLEHN) === gruender.id, 'G4 abgelehnt heißt: nichts hat sich bewegt');
+  const nachAblehnung = await antrag(HAUS_ABLEHN, gruender, gruender.id, nachfolger.id);
+  check(nachAblehnung.status === 200, `G5 nach einer Ablehnung ist ein neuer Antrag möglich (${nachAblehnung.status})`);
+
+  // ══ H. Zurückziehen — auch nach der Freigabe ══════════════════════════════
+  const zurRuecknahme = await antrag(HAUS_RUECK, gruender, gruender.id, nachfolger.id);
+  const rueckId = zurRuecknahme.json?.request_id;
+  async function zurueckziehen(spaceId, id, identity, { unterschreiber = null } = {}) {
+    const timestamp = Date.now();
+    const wer = unterschreiber ?? identity;
+    const signature = await signiere(wer,
+      `space-founder-transfer-withdraw|${spaceId}|${id}|${identity.id}|${timestamp}`);
+    return post('/space-founder-transfer-withdraw', {
+      space_id: spaceId, request_id: id, gruender_id: identity.id,
+      signature, timestamp, gruender_public_key_jwk: wer.jwk,
+    });
+  }
+  const fremdZurueck = await zurueckziehen(HAUS_RUECK, rueckId, fremd);
+  check(fremdZurueck.status === 404 && fremdZurueck.json?.error === 'unknown_request',
+    `H1 ein Fremder kann den Antrag nicht zurückziehen (${fremdZurueck.status}/${fremdZurueck.json?.error})`);
+  // Die Kennung des Gründers zu behaupten reicht nicht — auch hier wird
+  // unterschrieben (**S17**).
+  const gefaelschtZurueck = await zurueckziehen(HAUS_RUECK, rueckId, gruender, { unterschreiber: fremd });
+  check(gefaelschtZurueck.status === 401 && gefaelschtZurueck.json?.error === 'invalid_signature',
+    `H1b die Kennung des Gründers behaupten reicht nicht (${gefaelschtZurueck.status}/${gefaelschtZurueck.json?.error})`);
+  const zeileNochOffen = zeilenFuer(HAUS_RUECK);
+  check(zeileNochOffen.length === 1 && zeileNochOffen[0][1] === 'pending',
+    'H1c und der Antrag steht danach noch offen');
+  const freigegeben = await post('/admin/space-founder-transfer',
+    { request_id: rueckId, aktion: 'freigeben', notiz: 'Nachweis lag vor, alles in Ordnung' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(freigegeben.status === 200, `H2 der Antrag ist freigegeben (${freigegeben.status})`);
+  const zurueck = await zurueckziehen(HAUS_RUECK, rueckId, gruender);
+  check(zurueck.status === 200 && zurueck.json?.status === 'withdrawn',
+    `H3 der Gründer zieht ihn auch nach der Freigabe zurück (${zurueck.status})`);
+  const spaeteAnnahme = await annehmen(HAUS_RUECK, rueckId, nachfolger);
+  check(spaeteAnnahme.status === 409 && spaeteAnnahme.json?.error === 'not_approved',
+    `H4 danach kann der Benannte nicht mehr annehmen (${spaeteAnnahme.status}/${spaeteAnnahme.json?.error})`);
+  check(ankerVon(HAUS_RUECK) === gruender.id, 'H4b und der Anker steht unverändert');
+  const nachRuecknahmeFreigabe = await post('/admin/space-founder-transfer',
+    { request_id: rueckId, aktion: 'freigeben', notiz: 'zweiter Anlauf trotz Ruecknahme' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(nachRuecknahmeFreigabe.status === 409 && nachRuecknahmeFreigabe.json?.error === 'not_pending',
+    `H5 ein zurückgezogener Antrag lässt sich nicht mehr freigeben (${nachRuecknahmeFreigabe.status}/${nachRuecknahmeFreigabe.json?.error})`);
+
+  // ══ F. Gründer-Wechsel zwischen Freigabe und Annahme ══════════════════════
+  const zumWechsel = await antrag(HAUS_WECHSEL, gruender, gruender.id, nachfolger.id);
+  const wechselId = zumWechsel.json?.request_id;
+  await post('/admin/space-founder-transfer',
+    { request_id: wechselId, aktion: 'freigeben', notiz: 'geprueft, Freigabe erteilt' },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  // Das Haus wechselt inzwischen den Gründer (im Betrieb: ein anderer Weg hat
+  // den Anker geschwenkt). Der freigegebene Antrag darf jetzt nicht mehr ziehen
+  // — das Haus gehört dem, der es HEUTE hat.
+  seedeAnker(HAUS_WECHSEL, dritter.id);
+  const nachWechsel = await annehmen(HAUS_WECHSEL, wechselId, nachfolger);
+  check(nachWechsel.status === 409 && nachWechsel.json?.error === 'not_anchor',
+    `F1 nach einem Gründer-Wechsel geht die Annahme nicht mehr durch (${nachWechsel.status}/${nachWechsel.json?.error})`);
+  check(ankerVon(HAUS_WECHSEL) === dritter.id, 'F1b der neue Anker bleibt stehen');
+  // Und der tote Antrag darf das Haus nicht dauerhaft sperren: er ist nie mehr
+  // vollziehbar, und zurückziehen könnte ihn nur der, der weg ist. Der heutige
+  // Gründer stellt einen neuen — der alte wird dabei stillgelegt.
+  //
+  // Ohne diesen Riegel stand das Haus in einer Sackgasse: die Annahme fiel auf
+  // `not_anchor`, jeder neue Antrag auf `request_open` (gemessen 1617d).
+  const totVorher = zeilenFuer(HAUS_WECHSEL);
+  check(totVorher.length === 1 && totVorher[0][1] === 'approved',
+    'F2 der tote Antrag steht noch als freigegeben da (Anker der Messung)');
+  const freigabeNachWechsel = await antrag(HAUS_WECHSEL, dritter, dritter.id, nachfolger.id);
+  check(freigabeNachWechsel.status === 200,
+    `F3 der HEUTIGE Gründer kommt trotzdem an seinen Weg heran (${freigabeNachWechsel.status}/${freigabeNachWechsel.json?.error})`);
+  const totNachher = zeilenFuer(HAUS_WECHSEL)
+    .filter(([id]) => id !== freigabeNachWechsel.json?.request_id);
+  check(totNachher.length === 1 && totNachher[0][1] === 'withdrawn',
+    'F3b und der tote Antrag ist dabei stillgelegt, nicht bloß übergangen');
+
+  // ══ J. R6 — die Zeile stirbt mit dem Haus und mit dem Konto ═══════════════
+  //
+  // Gemessen an der EINEN Funktion, die beide Abbau-Pfade rufen. Eine
+  // haus-gebundene Tabelle, die dort nicht eingetragen ist, überlebt jedes
+  // abgebaute Haus — genau so ist es `space_channel_acl` (1018c) und der
+  // Erben-Übergabe-Zeile (1183) ergangen.
+  check(zeilenFuer(HAUS_WECHSEL).length > 0, 'J0 vor dem Abbau steht die Zeile da (Anker der Messung)');
+  serverMod.purgeSpaceBoundRows(HAUS_WECHSEL);
+  check(zeilenFuer(HAUS_WECHSEL).length === 0, 'J1 der Abbau des Hauses nimmt den Antrag mit (R6)');
+  check(zeilenFuer(HAUS).length === 1, 'J1b und rührt die Anträge anderer Häuser nicht an');
+
+  // Die Konto-Löschung fragt BEIDE Kennungs-Spalten. Gemessen am künftigen
+  // Gründer — also an der Spalte, die eine Zeile mit nur `gruender_id` liegen
+  // ließe.
+  //
+  // EIGENER Gründer für dieses Haus: die Tages-Bremse hängt am Antragsteller
+  // (5 pro Tag), und `gruender` hat seine fünf oben aufgebraucht. Mit ihm
+  // gemessen fiele J2 an der Bremse und J3 wäre blind — grün, weil gar keine
+  // Zeile da war, die hätte überleben können.
+  const kontoGruender = await makeIdentity();
+  const HAUS_KONTO = 'space-1617-konto';
+  seedeAnker(HAUS_KONTO, kontoGruender.id);
+  const kontoAntrag = await antrag(HAUS_KONTO, kontoGruender, kontoGruender.id, nachfolger.id);
+  check(kontoAntrag.status === 200 && zeilenFuer(HAUS_KONTO).length === 1,
+    'J2 Antrag für die Konto-Messung steht (Anker der Messung)');
+  await serverMod.purgeSingleDeviceId(nachfolger.id, { reason: "smoke-1617" });
+  check(zeilenFuer(HAUS_KONTO).length === 0,
+    'J3 das gelöschte Konto des KÜNFTIGEN Gründers nimmt den Antrag mit — nicht nur die Antragsteller-Spalte');
+
+} catch (e) {
+  failed = true;
+  console.error('FEHLER:', e?.stack || e?.message || e);
+} finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  try { forgejo.close(); } catch {}
+  console.log(`\n${ok} ok, ${bad} gefallen`);
+  setTimeout(() => process.exit(bad > 0 || failed ? 1 : 0), 200).unref?.();
+  if (bad > 0 || failed) process.exitCode = 1;
+  process.exit(bad > 0 || failed ? 1 : 0);
+}

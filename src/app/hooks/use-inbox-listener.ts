@@ -1322,6 +1322,24 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1617 Schritt D: Bewegung an einer Gründer-Übertragung — freigegeben,
+        // abgelehnt, zurückgezogen, vollzogen. SpacesScreen lauscht auf das
+        // CustomEvent und liest den Stand neu.
+        //
+        // Die Meldung trägt bewusst KEINE Geräte-Kennung und keinen Grund-Text
+        // an den künftigen Gründer: sie sagt nur, dass sich etwas bewegt hat.
+        // Was ihn angeht, gibt der Server ihm am Antrag heraus — dort steht der
+        // Riegel, wer was sehen darf, und zwei Fassungen davon liefen
+        // auseinander.
+        if (msg.type === 'space_founder_transfer' && msg.space_id) {
+          try {
+            window.dispatchEvent(new CustomEvent('aregoland-space-founder-transfer', {
+              detail: { space_id: msg.space_id, status: msg.status ?? null },
+            }));
+          } catch {}
+          return;
+        }
+
         // Aufgabe 1178b: Slug-Aktivierung/Ablehnung. SpacesScreen lauscht auf das
         // CustomEvent und refetcht den URL-Antrag-Stand für den passenden Space.
         if (msg.type === 'space_url_status' && msg.space_id) {

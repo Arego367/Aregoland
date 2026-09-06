@@ -1152,6 +1152,12 @@ const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
 // öffentlich sein, weil ein Impressum von Rechts wegen öffentlich IST; ein
 // Schutz-Antrag ist es nicht.
 const PROTECTION_REQUEST_LABEL_DEFAULTS = ['triage', 'schutz-antrag'];
+// 1617 Schritt D: Der Gründer-Übertragungs-Antrag geht ins PRIVATE Support-Repo,
+// nicht ins anonym lesbare Code-Repo: er nennt eine Institution, eine
+// Kontakt-Adresse und eine Begründung im Klartext. Eigenes Etikett neben
+// `schutz-antrag`, damit die beiden Anträge in der Warteschlange auseinander
+// zu halten sind — sie brauchen verschiedene Prüfungen.
+const FOUNDER_TRANSFER_LABEL_DEFAULTS = ['triage', 'gruender-uebertragung'];
 // Welche Schalter beantragbar sind und welche Zielwerte je Schalter erlaubt
 // sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
 // gebaut, es darf nichts frei Getipptes in die Betreffzeile wandern.
@@ -3028,6 +3034,79 @@ async function initDb() {
                AND (impressum_name != '' OR impressum_address != '' OR impressum_contact != '' OR anmerkung != '')`);
   } catch {}
 
+  // ── 1617 Schritt D: Gründer-Übertragung beantragen ────────────────────────
+  //
+  // Aras (1617c): „Wenn ein Gründer weg will, soll er dann das bei uns
+  // beantragen, nicht einfach selber machen. Das wir das bei uns eintragen, das
+  // der und der ein Gründer ist. Es geht um die Sicherheit z.b. eines
+  // Gemeindes, wir sollten es bestätigen und nicht bestätigung von App kommen."
+  //
+  // Diese Zeile ist der Antrag — nicht die Übertragung. Sie entsteht beim
+  // abgebenden Gründer, wartet auf einen MENSCHEN bei uns, und erst wenn der
+  // künftige Gründer sie danach SELBST annimmt, wandert der Anker.
+  //
+  // WARUM DIE GERÄTE-KENNUNG UND NICHT DIE AL-ID (1521ac/1521ag, Befund des
+  // Developers): Ein Antrag liegt zwischen Stellen und Eintragen; in dieser
+  // Zeit kann sich ändern, wen eine Kennung meint. Die beiden Kennungen haben
+  // dabei entgegengesetzte Krankheiten. Eine AL-ID übersteht den Gerätewechsel,
+  // ist aber WIEDER VERGEBBAR — sie kann still auf einen Fremden zeigen, und
+  // das sieht von außen aus wie der richtige Eintrag. Eine Geräte-Kennung ist
+  // der Fingerabdruck ihres eigenen Schlüssels (`deriveDeviceIdFromJwk`) und
+  // damit keinem anderen Menschen zuteilbar; sie kann nur INS LEERE zeigen,
+  // wenn das Gerät weg ist. Bei einem Antrag, den ein Mensch abschließt, ist
+  // der Ausfall auffällig und heilbar (der Empfänger meldet sich nie, wir
+  // stellen neu aus), die Ersetzung unauffällig und endgültig.
+  //
+  // UND SIE WIRD NICHT NACHGESCHLAGEN, SONDERN BEWIESEN: Die Eintragung
+  // beantwortet nicht „wer hält dieses Etikett jetzt", sondern verlangt vom
+  // künftigen Gründer eine LIVE-Unterschrift mit genau diesem Schlüssel
+  // (`POST /space-founder-transfer-accept`). Eine Kennung aufzulösen wäre keine
+  // Prüfung — im Ersetzungs-Fall löste sie genau den Falschen auf.
+  //
+  // WAS HIER NICHT STEHT, obwohl der Antrag es trägt: der Name des künftigen
+  // Gründers, die Institution, die Rückfrage-Adresse und die Begründung. Die
+  // gehen ins Forgejo-Issue und NUR dorthin — dort liegt der Fall, dort liest
+  // ein Mensch, dort wird entschieden. Sie hier zusätzlich abzulegen hieße,
+  // Klar-Angaben über Menschen zu speichern, die der Server nie wieder liest
+  // (**R6**: nur so lange wie nötig — und nötig ist hier gar nicht). Der Weg
+  // von Hand arbeitet ohnehin am Issue; diese Zeile trägt nur die Mechanik.
+  //
+  // Was der Gründer in seiner App als „beantragt für …" liest, rechnet seine App
+  // selbst aus: `neuer_gruender_id` steht in seiner eigenen Mitglieder-Liste. Es
+  // gibt keinen Grund, ihm einen Namen zurückzugeben, den er uns gegeben hat.
+  //
+  // `uebergabe_json` ist die vom ABGEBENDEN Gründer signierte P2P-Übergabe
+  // (`FounderTransfer`, `space-role-signature.ts`). Der Server verwahrt sie nur
+  // — prüfen kann er die Konto-Kette nicht (er kennt keine Konto-Schlüssel), das
+  // tun die Empfänger-Geräte. Ohne sie verwerfen alle Mitglieder den
+  // `founderId`-Wechsel (863), und der neue Gründer stünde mit einem
+  // Server-Anker da, den sein Haus nicht kennt.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_founder_transfer_requests (
+      id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+      space_id             TEXT NOT NULL,
+      gruender_id          TEXT NOT NULL,
+      neuer_gruender_id    TEXT NOT NULL,
+      uebergabe_json       TEXT NOT NULL,
+      forgejo_issue_number INTEGER DEFAULT NULL,
+      status               TEXT NOT NULL DEFAULT 'pending',
+      rejection_reason     TEXT DEFAULT NULL,
+      founder_verified_at  TEXT DEFAULT NULL,
+      approved_at          TEXT DEFAULT NULL,
+      completed_at         TEXT DEFAULT NULL,
+      created_at           TEXT NOT NULL,
+      updated_at           TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_space ON space_founder_transfer_requests(space_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_gruender ON space_founder_transfer_requests(gruender_id)`); } catch {}
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_neuer ON space_founder_transfer_requests(neuer_gruender_id)`); } catch {}
+  // Höchstens EIN offener Antrag je Haus. Zwei offene Anträge wären zwei
+  // Antworten auf „wer soll dieses Haus bekommen" — und der zweite könnte den
+  // ersten überholen, ohne dass jemand es sieht. Partiell, damit entschiedene
+  // Anträge kein Haus dauerhaft sperren.
+  try { db.run(`CREATE UNIQUE INDEX IF NOT EXISTS uq_sftr_offen ON space_founder_transfer_requests(space_id) WHERE status IN ('pending','approved')`); } catch {}
+
   // Aufgabe 1178b: aktive Slugs — die Aras-bestätigten Aufschalt-Einträge zum
   // Render-Pfad aregoland.eu/<slug>. Wird beim Admin-Activate angelegt; das
   // Impressum wird zum Zeitpunkt der Aktivierung aus space_url_requests
@@ -3540,6 +3619,14 @@ export function purgeSpaceBoundRows(spaceId) {
   // dürfen ein abgebautes Haus keine Sekunde überleben.
   try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM space_url_requests WHERE space_id = ?`, [sid]); } catch {}
+  // 1617 Schritt D: Der Übertragungs-Antrag. Er trägt zwei Geräte-Kennungen, eine
+  // Kontakt-Adresse und eine Begründung im Klartext — ohne das Haus, um das es
+  // ging, hat er keinen Gegenstand mehr und darf es keine Sekunde überleben
+  // (**R6**). Er MUSS in dieser Kette stehen und nicht bloß in der Frist unten:
+  // ein abgebautes Haus lässt seinen Antrag sonst sechs Monate stehen. Das ist
+  // genau der Rest, den `space_channel_acl` (1018c) und die Erben-Übergabe-Zeile
+  // (1183) hier lange offengelassen haben.
+  try { db.run(`DELETE FROM space_founder_transfer_requests WHERE space_id = ?`, [sid]); } catch {}
   // Die MITGEBRACHTEN Adressen desselben Hauses (1545j). Ohne diese Zeile
   // überlebte die fremde Adresse samt Beleg und Haus-Bindung ihr Haus für
   // immer — Datenhaltung ohne Zweck (**R6**), und der Name bliebe für jeden
@@ -3559,7 +3646,7 @@ export function purgeSpaceBoundRows(spaceId) {
 }
 
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
-async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
+export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
   try {
     const rows = db.exec(
@@ -3720,6 +3807,14 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // `pending`/`approved` Name, Anschrift und Kontakt und darf unter keinen
   // Umständen ohne sein Konto weiterleben.
   try { db.run(`DELETE FROM space_url_requests WHERE gruender_id = ?`, [deviceId]); } catch {}
+  // 1617 Schritt D: Übertragungs-Anträge dieses Kontos — auf BEIDEN Seiten.
+  // Der haus-gebundene Abbau oben erwischt sie über die `space_id`; hier steht
+  // der Fall, dass der Server das Haus gar nicht (mehr) kennt. Beide Spalten
+  // müssen gefragt werden: ein Antrag hält die Kennung des abgebenden UND die
+  // des künftigen Gründers, und ein gelöschtes Konto darf in keiner der beiden
+  // stehen bleiben. Eine Zeile, die nur `gruender_id` fragte, ließe genau die
+  // Hälfte liegen, die der Antragsteller nicht selbst ist.
+  try { db.run(`DELETE FROM space_founder_transfer_requests WHERE gruender_id = ? OR neuer_gruender_id = ?`, [deviceId, deviceId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE device_id = ?`, [deviceId]); } catch {}
 
@@ -4836,10 +4931,22 @@ function moveFounderAnchor(spaceId, { mode, actorId, newFounderId }) {
   if (deletion && deletion.status === 'awaiting_heir') {
     return { ok: false, error: 'heir_transfer_running' };
   }
-  const target = mode === 'give' ? newFounderId : actorId;
+  // 1617 Schritt D: `grant` ist die Übertragung, die ein MENSCH bei uns
+  // freigegeben hat und die der künftige Gründer selbst annimmt. Sie schwenkt
+  // wie `give`, kommt aber nicht aus der App: der Aufrufer ist der Antrags-Weg,
+  // `actorId` der abgebende Gründer aus der Antrags-Zeile. Eigener Name und
+  // nicht `give` mitbenutzt, damit der Ausbau der Selbst-Übergabe (1617 Schritt
+  // E — Aras: „nicht einfach selber machen") diesen Weg nicht mitnimmt.
+  const gibtWeiter = mode === 'give' || mode === 'grant';
+  const target = gibtWeiter ? newFounderId : actorId;
   if (!target) return { ok: false, error: 'bad_input' };
   if (target === anchorId) return { ok: true, anchor: anchorId, unchanged: true };
-  if (mode === 'give') {
+  if (gibtWeiter) {
+    // Der Abgebende MUSS heute noch der Anker sein. Beim Antrags-Weg ist das
+    // der Riegel gegen den Alt-Antrag: hat das Haus zwischen Freigabe und
+    // Annahme den Gründer gewechselt, gehört es dem, der es heute hat — nicht
+    // dem, der damals unterschrieben hat (dieselbe Sperre wie
+    // `urlAntragSchreibsperre`).
     if (actorId !== anchorId) return { ok: false, error: 'not_anchor' };
   } else {
     // Anspruch-Form: `target` ist der Absender, der Gleichstand mit dem Anker ist
@@ -4908,6 +5015,147 @@ function collectSpaceInsiderSockets(spaceId) {
     for (const ws of wsSet) out.push(ws);
   }
   return out;
+}
+
+// ── 1617 Schritt D: Antrags-Zeilen lesen ────────────────────────────────────
+//
+// EINE Spaltenliste für alle drei Leser. Zwei Listen liefen beim nächsten Feld
+// auseinander, und dann liest ein Weg etwas anderes als der andere.
+const FOUNDER_TRANSFER_COLS =
+  'id, space_id, gruender_id, neuer_gruender_id, uebergabe_json, ' +
+  'forgejo_issue_number, status, rejection_reason, ' +
+  'founder_verified_at, approved_at, completed_at, created_at, updated_at';
+
+function founderTransferRow(values) {
+  const [
+    id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
+    forgejo_issue_number, status, rejection_reason,
+    founder_verified_at, approved_at, completed_at, created_at, updated_at,
+  ] = values;
+  return {
+    id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
+    forgejo_issue_number, status, rejection_reason,
+    founder_verified_at, approved_at, completed_at, created_at, updated_at,
+  };
+}
+
+// Der jüngste Antrag dieses Hauses, an dem der Aufrufer BETEILIGT ist — als
+// Abgebender oder als künftiger Gründer. Ein offener Antrag gewinnt gegen einen
+// entschiedenen; unter gleichen Vorzeichen der jüngere.
+function findFounderTransferForCaller(spaceId, callerId) {
+  if (!db || !spaceId || !callerId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT ${FOUNDER_TRANSFER_COLS} FROM space_founder_transfer_requests
+        WHERE space_id = ? AND (gruender_id = ? OR neuer_gruender_id = ?)
+        ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC
+        LIMIT 1`,
+      [String(spaceId), String(callerId), String(callerId)]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    return founderTransferRow(rows[0].values[0]);
+  } catch { return null; }
+}
+
+function loadFounderTransferById(requestId) {
+  if (!db || requestId == null) return null;
+  try {
+    const rows = db.exec(
+      `SELECT ${FOUNDER_TRANSFER_COLS} FROM space_founder_transfer_requests WHERE id = ? LIMIT 1`,
+      [Number(requestId)]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    return founderTransferRow(rows[0].values[0]);
+  } catch { return null; }
+}
+
+// Ein offener Antrag, dessen Antragsteller HEUTE nicht mehr Gründer ist, ist tot:
+// die Annahme weist ihn ab (`not_anchor`, siehe `moveFounderAnchor`), und
+// zurückziehen kann ihn nur der, der nicht mehr da ist. Er würde das Haus
+// trotzdem dauerhaft für neue Anträge sperren — der heutige Gründer käme nie an
+// seinen eigenen Weg heran.
+//
+// Also wird er stillgelegt, und zwar NUR von einem Aufrufer, der schon als
+// heutiger Gründer nachgewiesen ist (der einzige Aufrufer steht hinter
+// `isSpaceFounderActor`). Das ist der Grund, warum das hier keine eigene
+// Aufräum-Runde ist: ein Tick müsste die Frage „wer ist heute Gründer" für jedes
+// Haus neu stellen, und eine falsche Antwort darauf würde einen LEBENDEN Antrag
+// stilllegen.
+//
+// Gemessen in 1617d: ohne diese Zeile blieb ein Haus nach einem Gründer-Wechsel
+// dauerhaft ohne Weg — der freigegebene Antrag stand, die Annahme fiel auf
+// `not_anchor`, und jeder neue Antrag auf `request_open`.
+function retireDeadFounderTransfers(spaceId) {
+  if (!db || !spaceId) return;
+  try {
+    const rows = db.exec(
+      `SELECT id, gruender_id FROM space_founder_transfer_requests
+        WHERE space_id = ? AND status IN ('pending','approved')`,
+      [String(spaceId)]
+    );
+    if (!rows.length) return;
+    const nowIso = new Date().toISOString();
+    for (const [id, gruenderId] of rows[0].values) {
+      if (isSpaceFounderActor(spaceId, gruenderId)) continue;
+      db.run(
+        `UPDATE space_founder_transfer_requests SET status = 'withdrawn', updated_at = ? WHERE id = ?`,
+        [nowIso, id]
+      );
+      // Der Benannte hat womöglich ein Angebot gesehen, das es nicht mehr gibt.
+      // Ein Angebot, das still verschwindet, ist genau die Sorte Ausfall, die
+      // niemand bemerkt (**P16**).
+      try {
+        const r = db.exec(`SELECT neuer_gruender_id FROM space_founder_transfer_requests WHERE id = ?`, [id]);
+        if (r.length && r[0].values.length) {
+          notifyFounderTransfer(r[0].values[0][0], { space_id: String(spaceId), status: 'withdrawn' });
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
+// Läuft für dieses Haus schon ein Antrag? Fail-CLOSED: Kann der Server die Frage
+// nicht beantworten, sagt er „ja, es läuft einer" — lieber ein Antrag zu wenig
+// als zwei offene, die sich gegenseitig überholen.
+function offenerFounderTransfer(spaceId) {
+  if (!db || !spaceId) return true;
+  try {
+    const rows = db.exec(
+      `SELECT id FROM space_founder_transfer_requests
+        WHERE space_id = ? AND status IN ('pending','approved') LIMIT 1`,
+      [String(spaceId)]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch { return true; }
+}
+
+// ── 1617 Schritt D: Der Betroffene erfährt es ───────────────────────────────
+//
+// **S11** verlangt bei einer Entscheidung, die wir treffen, dass der Mensch
+// davon erfährt — beim Namens-Zwangstausch genauso wie hier. Niemand wird still
+// umgestellt: der abgebende Gründer bekommt jede Bewegung an seinem Antrag,
+// der künftige Gründer die Freigabe und den Vollzug.
+//
+// Das ist nicht Formsache, sondern die Kehrseite genau der Tür, die 1617
+// zumacht. Fällt der automatische Weg weg, ist der verbleibende Angriff Social
+// Engineering GEGEN UNS — jemand gibt sich als der Gründer aus. Merkt der echte
+// Gründer davon nichts, ist die Hintertür nicht geschlossen, sondern verlegt.
+//
+// Zustellung wie beim Adress-Antrag (`notifyFounderSpaceUrlChanged`): an alle
+// offenen Leitungen dieses Geräts, sonst ein Weck-Ruf. KEIN Puffer — verpasst
+// er die Meldung, steht der Stand weiter am Haus (`GET /space-founder-transfer`),
+// die Meldung ist die Abkürzung und nicht der einzige Weg.
+function notifyFounderTransfer(deviceId, payload) {
+  if (!deviceId) return;
+  const msg = JSON.stringify({ type: 'space_founder_transfer', ...payload });
+  const sockets = onlineUsers.get(String(deviceId));
+  let delivered = false;
+  if (sockets) {
+    for (const ws of sockets) {
+      if (ws.readyState === 1) { try { ws.send(msg); delivered = true; } catch {} }
+    }
+  }
+  if (!delivered) { try { wakeupTargetDevices(String(deviceId)); } catch {} }
 }
 
 // Liefert, wie viele Leitungen wirklich bedient wurden — die Prüfläufe messen
@@ -5160,6 +5408,29 @@ export function runRetentionSweep1018() {
     );
   } catch (err) {
     console.error('[Retention-1018] Offene Adress-Anträge räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── 1617 Schritt D: Gründer-Übertragungs-Anträge: sechs Monate ─────────────
+  //
+  // Dieselbe Frist und derselbe Grund wie beim Adress-Antrag darüber: der
+  // Antrag trägt eine Kontakt-Adresse, eine Begründung im Klartext und zwei
+  // Geräte-Kennungen. Entschieden (abgelehnt, zurückgezogen, ausgeführt) zählt
+  // ab `updated_at`; ein NIE entschiedener Antrag zählt ab seiner letzten
+  // Bewegung — sonst trüge genau der, den niemand anfasst, seine Angaben
+  // unbefristet weiter (**R6**).
+  //
+  // Ein `approved`-Antrag ist hier bewusst NICHT ausgenommen: er wartet darauf,
+  // dass der künftige Gründer annimmt. Meldet der sich ein halbes Jahr nicht,
+  // ist die Übertragung tot und der Antrag ist Datenhaltung ohne Zweck — dann
+  // wird neu beantragt. Ein zweiter Ausgang steht daneben: die Lösch-Kette (mit
+  // dem Haus) und `purgeSingleDeviceId` über beide Kennungs-Spalten.
+  try {
+    db.run(
+      `DELETE FROM space_founder_transfer_requests WHERE updated_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Übertragungs-Anträge räumen fehlgeschlagen:', err.message);
   }
 
   // ── Support-Antwort-Schlüssel: 30 Tage ──────────────────────────────────────
@@ -6712,6 +6983,12 @@ const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 // Rotieren der frei wählbaren gruender_id ab.
 const protectionRequestRateLimit = new Map();   // gruender_id → [timestamp, ...]
 const protectionRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+// 1617 Schritt D: dieselben zwei Bremsen wie an den beiden Antrags-Zwillingen.
+// Der Tages-Schlüssel ist eine NACHGEWIESENE Gründer-Kennung (der Nachweis steht
+// vor der Bremse) — eine behauptete wäre durch Rotieren zu umgehen und die
+// Bremse damit nur Zierde (1206/1422).
+const founderTransferRateLimit = new Map();   // gruender_id → [timestamp, ...]
+const founderTransferIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
 // Aufgabe 1421: Meldungen zu einer öffentlichen Haus-Seite (DSA Art. 16). Hier
 // gibt es NUR die IP als Schlüssel — der Melder hat kein Konto, und das ist
@@ -7401,6 +7678,20 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > dayAgo);
     if (fresh.length === 0) protectionRequestRateLimit.delete(k);
     else                    protectionRequestRateLimit.set(k, fresh);
+  }
+  // 1617 Schritt D: dieselben zwei Töpfe für den Übertragungs-Antrag. Sie MÜSSEN
+  // hier mitgeräumt werden — ein liegengebliebener Eintrag verriete, welche
+  // Kennung sich wann um die Übertragung eines Hauses bemüht hat (**R6**),
+  // derselbe Grund wie beim Gutschein-Topf darunter.
+  for (const [k, stamps] of founderTransferIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) founderTransferIpRateLimit.delete(k);
+    else                    founderTransferIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of founderTransferRateLimit) {
+    const fresh = stamps.filter(t => t > dayAgo);
+    if (fresh.length === 0) founderTransferRateLimit.delete(k);
+    else                    founderTransferRateLimit.set(k, fresh);
   }
   // 1042a: Gutschein-Fehlversuche (Stunden-Fenster). Muss mit weg — nicht nur
   // wegen des Speichers, sondern weil ein liegengebliebener Eintrag verriete,
@@ -20504,6 +20795,593 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ══ 1617 Schritt D: Gründer-Übertragung beantragen ═════════════════════════
+  //
+  // Aras (1617c): „nieder damit komplett und ein Button Gründer Übertragung
+  // beantragen. Das wars dann. Keine Automatisierung, keine Erbfolge, nichts der
+  // gleichen." Und der Grund, warum die Bestätigung von UNS kommen muss: „Es
+  // geht um die Sicherheit z.b. eines Gemeindes, wir sollten es bestätigen und
+  // nicht bestätigung von App kommen."
+  //
+  // Der Weg hat vier Schritte und genau einen Menschen darin:
+  //   1. Der Gründer stellt den Antrag (signiert) und legt die von ihm
+  //      unterschriebene P2P-Übergabe dazu.       → POST /space-founder-transfer-request
+  //   2. Ein Mensch bei uns prüft und gibt frei.   → POST /admin/space-founder-transfer
+  //   3. Der künftige Gründer nimmt SELBST an.     → POST /space-founder-transfer-accept
+  //   4. Erst dann wandert der Anker.
+  //
+  // Nichts davon läuft von allein, und keiner der vier Schritte lässt sich
+  // überspringen: ohne Antrag keine Freigabe, ohne Freigabe keine Annahme, ohne
+  // Annahme kein Anker. Das ist **S12** — der Weg wird unmöglich gemacht, nicht
+  // verboten.
+  //
+  // Zurückziehen kann der Gründer jederzeit (Schritt 1b). Das ist die andere
+  // Hälfte von **S11**: er sieht den Antrag an seinem Haus, sobald er steht —
+  // auch einen, den er nicht gestellt hat —, und hat einen Weg dagegen.
+
+  // ── GET /space-founder-transfer?space_id=<x> ───────────────────────────────
+  //
+  // Antwortet nur den beiden BETEILIGTEN — dem abgebenden und dem künftigen
+  // Gründer —, und jedem nur das, was ihn angeht. Ein Mitglied, das mit dem
+  // Antrag nichts zu tun hat, bekommt `null`; es erfährt so wenig, ob es einen
+  // Antrag gibt, wie ein Fremder (**P9**, **R6**).
+  //
+  // Gefragt wird nach der SITZUNG (`provenCallerFromSession`), nicht nach der
+  // aktuellen Gründerschaft: nach dem Vollzug ist der Antragsteller nicht mehr
+  // Gründer — genau dann muss er den Ausgang aber noch lesen können (**S11**:
+  // niemand wird still umgestellt).
+  // Genau dieser Pfad, mit oder ohne Frage-Teil — NICHT per Präfix. Ein
+  // `startsWith('/space-founder-transfer')` würde auch ein GET auf
+  // `/space-founder-transfer-accept` einfangen und ihm eine Antwort geben, die
+  // von etwas anderem handelt.
+  if (req.method === 'GET' && (req.url === '/space-founder-transfer' || req.url?.startsWith('/space-founder-transfer?'))) {
+    try {
+      const u = new URL(req.url, 'http://localhost');
+      const spaceId = (u.searchParams.get('space_id') || '').trim();
+      if (!spaceId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id required' }));
+        return;
+      }
+      const callerId = provenCallerFromSession(req);
+      const row = callerId ? findFounderTransferForCaller(spaceId, String(callerId)) : null;
+      if (!row) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ request: null }));
+        return;
+      }
+      const abgebend = String(row.gruender_id) === String(callerId);
+      const antwort = {
+        id: row.id,
+        status: row.status,
+        rolle: abgebend ? 'abgebend' : 'empfangend',
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        approved_at: row.approved_at,
+        completed_at: row.completed_at,
+        rejection_reason: row.rejection_reason || null,
+      };
+      if (abgebend) {
+        // Die Kennung des künftigen Gründers — damit seine App „beantragt für
+        // <Name>" aus der EIGENEN Mitglieder-Liste ausrechnen kann. Sie verrät
+        // ihm nichts Neues: es ist ein Mitglied seines eigenen Hauses. Den Namen
+        // legen wir dafür nicht ab (**R6**).
+        antwort.neuer_gruender_id = row.neuer_gruender_id;
+        antwort.forgejo_issue_number = row.forgejo_issue_number ?? null;
+      } else {
+        // Der künftige Gründer bekommt NICHT die Kontakt-Adresse, die
+        // Begründung oder die Vorgangsnummer des anderen: er braucht sie nicht,
+        // und was nicht rausgeht, kann auch nicht verrutschen. Die
+        // ÜBERGABE-URKUNDE bekommt er — aber erst mit der Freigabe, und nur er:
+        // sie ist der P2P-Nachweis, ohne den seine Mitglieder den Wechsel
+        // verwerfen (863).
+        if (row.status === 'approved') {
+          try { antwort.uebergabe = JSON.parse(row.uebergabe_json); } catch { antwort.uebergabe = null; }
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ request: antwort }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_request' }));
+    }
+    return;
+  }
+
+  // ── POST /space-founder-transfer-request ───────────────────────────────────
+  //
+  // Body (JSON):
+  //   space_id, gruender_id, neuer_gruender_id  — Pflicht (Geräte-Kennungen)
+  //   uebergabe        — Pflicht, die vom abgebenden Gründer signierte
+  //                      P2P-Übergabe (`FounderTransfer`)
+  //   empfaenger_name  — Pflicht, Klartext: wer das sein soll. Das ist das,
+  //                      woran ein Mensch bei uns prüft — eine Geräte-Kennung
+  //                      sagt niemandem, wer dahintersteckt.
+  //   institution, email, begruendung — Pflicht
+  //   signature, timestamp            — Pflicht, ECDSA über
+  //     `space-founder-transfer-request|<space_id>|<gruender_id>|<neuer_gruender_id>|<ts>`
+  //   gruender_public_key_jwk, version, platform — optional
+  // Antwort: { ok, request_id, issue_number, html_url }
+  if (req.method === 'POST' && req.url === '/space-founder-transfer-request') {
+    try {
+      // Pro-IP-Bremse ZUERST, vor dem Body-Read — wörtlich wie an den beiden
+      // Antrags-Zwillingen (241b). Sie deckelt die Flut, die gar nicht erst bis
+      // zum Nachweis kommt; jeder Versuch zählt, auch ein fehlgeschlagener.
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (founderTransferIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      founderTransferIpRateLimit.set(clientIp, ipHits);
+
+      // 32 KB: die Begründung ist Freitext, und die Übergabe-Urkunde trägt drei
+      // öffentliche Schlüssel plus Zertifikat. Der 8-KB-Default von `readBody`
+      // wäre zu knapp.
+      const body = await readBody(req, 32 * 1024);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const {
+        space_id, gruender_id, neuer_gruender_id, uebergabe, empfaenger_name,
+        institution, email, begruendung, version, platform,
+        signature, timestamp, gruender_public_key_jwk,
+      } = payload;
+
+      // Jede Absage nennt ihr Feld (**P14**). Leerzeichen zählen als leer —
+      // sonst erfüllt ein Leerschlag die Prüfung und der Antrag geht mit leerer
+      // Begründung raus.
+      const fehlt = (v) => typeof v !== 'string' ? !v : v.trim() === '';
+      const fehlendeFelder = Object.entries({
+        space_id, gruender_id, neuer_gruender_id, empfaenger_name, institution, email, begruendung,
+      }).filter(([, v]) => fehlt(v)).map(([k]) => k);
+      if (!uebergabe || typeof uebergabe !== 'object') fehlendeFelder.push('uebergabe');
+      if (fehlendeFelder.length) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields', fields: fehlendeFelder }));
+        return;
+      }
+
+      // ── Gründer-Nachweis, und er steht VOR allem, was über das Haus sagt ────
+      //
+      // Dieselbe Mechanik wie an den beiden Antrags-Zwillingen (1206/1422):
+      // Signatur über einen kanonischen String mit Zeitstempel, ±5 min gegen
+      // Replay, geprüft via `verifyIdentityOwnership` (Live-Schlüssel der
+      // offenen WS-Verbindung ODER mitgelieferter selbst-zertifizierender
+      // Public-Key). Der Server legt dabei keinen Schlüssel ab (374).
+      //
+      // Warum er hier besonders schwer wiegt: `GET /spaces` gibt Haus- und
+      // Gründer-Kennung jedes Hauses ohne jedes Konto heraus. Ohne Nachweis
+      // könnte ein Fremder einen Antrag stellen, in dem alle Kennungen echt
+      // sind und nur der künftige Gründer er selbst ist — und dann hinge alles
+      // daran, dass ein Mensch bei uns es merkt. Genau das wäre die Hintertür,
+      // die dieses Deckblatt zumacht.
+      //
+      // Der KÜNFTIGE Gründer steht mit im kanonischen String. Sonst ließe sich
+      // eine abgefangene Unterschrift auf einen anderen Empfänger umhängen.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const antragCanonical =
+        `space-founder-transfer-request|${String(space_id)}|${String(gruender_id)}|${String(neuer_gruender_id)}|${timestamp}`;
+      const antragJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object'
+        ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(String(gruender_id), signature, antragCanonical, antragJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Die Signatur belegt nur den Schlüsselbesitz — noch nicht, dass diese
+      // Kennung dieses Haus gegründet hat. Das sagt allein der Server-Stand.
+      // Fail-closed: kennt der Server das Haus nicht, ist niemand sein Gründer.
+      if (!isSpaceFounderActor(space_id, gruender_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+      if (String(neuer_gruender_id) === String(gruender_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'same_founder', field: 'neuer_gruender_id' }));
+        return;
+      }
+
+      // ── Die Übergabe-Urkunde: Form geprüft, Kette NICHT ────────────────────
+      //
+      // Der Server kann die Konto-Kette nicht nachrechnen — er kennt keine
+      // Konto-Schlüssel und soll auch keine kennen (**S2**). Was er prüft, ist,
+      // dass die Urkunde von DIESEM Antrag handelt: gleiches Haus, gleicher
+      // Abgebender, gleicher Empfänger. Läuft eines auseinander, verwürfen die
+      // Empfänger-Geräte sie später ohnehin — nur stünde die Übertragung dann
+      // schon als freigegeben da und niemand wüsste, warum nichts passiert.
+      //
+      // Ehrlich gesagt: diese Prüfung ersetzt die Krypto-Prüfung nicht. Sie
+      // fängt den VERTIPPER, nicht den Angreifer. Der Angreifer scheitert eine
+      // Ebene tiefer — an den Geräten, die die Kette wirklich rechnen.
+      const u = uebergabe;
+      const urkundeFalsch =
+        u.v !== 1 ||
+        String(u.space_id ?? '') !== String(space_id) ||
+        String(u.old_founder_id ?? '') !== String(gruender_id) ||
+        String(u.new_founder_id ?? '') !== String(neuer_gruender_id) ||
+        typeof u.transferred_at !== 'number' || !Number.isFinite(u.transferred_at) ||
+        typeof u.account_signature !== 'string' || !u.account_signature ||
+        typeof u.old_founder_account_key_cert !== 'string' || !u.old_founder_account_key_cert ||
+        !u.old_founder_identity_public_key_jwk || typeof u.old_founder_identity_public_key_jwk !== 'object' ||
+        !u.old_founder_account_key_jwk || typeof u.old_founder_account_key_jwk !== 'object';
+      const uebergabeJson = urkundeFalsch ? '' : JSON.stringify(u);
+      if (urkundeFalsch || uebergabeJson.length > 16 * 1024) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_handover', field: 'uebergabe' }));
+        return;
+      }
+
+      // Erst tote Anträge stilllegen (Antragsteller ist nicht mehr Gründer),
+      // dann fragen, ob wirklich einer läuft. Ohne diese Reihenfolge sperrte ein
+      // Antrag, der nie mehr vollzogen werden kann, das Haus für immer.
+      retireDeadFounderTransfers(space_id);
+
+      // Höchstens ein offener Antrag je Haus. Der UNIQUE-Index unten hält das
+      // auch im Wettlauf; hier steht die saubere Antwort davor.
+      if (offenerFounderTransfer(space_id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_open' }));
+        return;
+      }
+
+      // E-Mail-Form. Wortgleich mit `isEmailShaped` (`spaces-api.ts`) und mit
+      // dem Schutz-Antrag: genau ein @, keine Leerzeichen, rechts davon ein
+      // Punkt mit etwas dahinter. Laufen die Fassungen auseinander, sperrt die
+      // eine Seite, was die andere durchlässt (1103p).
+      const emailStr = String(email).trim();
+      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(emailStr)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_email', field: 'email' }));
+        return;
+      }
+
+      // Tages-Limit pro NACHGEWIESENEM Gründer. Nur prüfen — verbraucht wird
+      // der Slot erst nach erfolgreich angelegtem Issue (241b), damit ein
+      // Server-Fehler dem Gründer keinen Versuch wegnimmt.
+      const now = Date.now();
+      const dayAgo = now - 24 * 60 * 60 * 1000;
+      const stamps = (founderTransferRateLimit.get(String(gruender_id)) ?? []).filter(t => t > dayAgo);
+      if (stamps.length >= 5) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+
+      // Nichts Getipptes wird zum AL-Marker. Der Antrag ist ein Anliegen im
+      // Support-Repo wie jedes andere — AL ordnet ihn über den ERSTEN
+      // `al-id`-Marker im Text einem Profil zu. Ohne den Schnitt reicht ein
+      // untergeschobenes `<!-- al-id:AL-FREMD -->` in der Begründung (oder als
+      // E-Mail-Ortsteil, der Prüf-Ausdruck lässt spitze Klammern durch), und der
+      // Antrag stünde unter dem Namen eines anderen Menschen (**S13**, **S17**).
+      // Der Marker, der gilt, kommt aus `buildSupportFooter` — von uns.
+      const cell = (v, max) => stripKzMarkers(v).replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
+      const empfaengerStr = cell(empfaenger_name, 200);
+      const institutionStr = cell(institution, 200);
+      const begruendungStr = stripKzMarkers(begruendung).trim().slice(0, 4000);
+      // Nach dem Schnitt darf kein Pflichtfeld leer sein — ein Feld aus nichts
+      // als einem Marker käme oben durch und stünde hier leer im Antrag.
+      const leerNachSchnitt = Object.entries({
+        empfaenger_name: empfaengerStr, institution: institutionStr, begruendung: begruendungStr,
+      }).filter(([, v]) => !v).map(([k]) => k);
+      if (leerNachSchnitt.length) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields', fields: leerNachSchnitt }));
+        return;
+      }
+      const alId = sanitizeSupportAlId(payload.al_id);
+      // 1146a: KEINE Geräte-Kennung ins Issue — weder die des Abgebenden noch
+      // die des künftigen Gründers. Sie belegen nichts, wir sprechen sie
+      // niemandem zu, und geprüft wird an dem, was ein Mensch nachvollziehen
+      // kann: Institution, Name des Empfängers, Begründung. Sichtbar steht die
+      // AL-H-ID des Hauses da, unsichtbar im Fuß die AL-ID des Antragstellers.
+      const spaceAlId = readSpaceAlId(space_id);
+      const nowIso = new Date(now).toISOString();
+
+      // Zeile ZUERST, Issue danach — wie beim Adress-Antrag. Scheitert Forgejo,
+      // wird die Zeile wieder gelöscht: kein Waisen-Eintrag, der das Haus für
+      // weitere Anträge sperrt.
+      let requestId = null;
+      try {
+        db.run(
+          `INSERT INTO space_founder_transfer_requests
+             (space_id, gruender_id, neuer_gruender_id, uebergabe_json,
+              status, founder_verified_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
+          [String(space_id), String(gruender_id), String(neuer_gruender_id), uebergabeJson,
+           nowIso, nowIso, nowIso]
+        );
+        const idRows = db.exec(`SELECT last_insert_rowid()`);
+        requestId = idRows.length && idRows[0].values.length ? idRows[0].values[0][0] : null;
+      } catch {
+        // UNIQUE-Kollision im Wettlauf: inzwischen steht ein offener Antrag.
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_open' }));
+        return;
+      }
+
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+      const issueTitle = `Gründer-Übertragung: Haus ${cell(space_id, 60)}`;
+      const issueBody = [
+        `## Antrag auf Gründer-Übertragung`,
+        ``,
+        `| Feld | Wert |`,
+        `|------|------|`,
+        `| **Haus-ID** | \`${cell(space_id, 100)}\` |`,
+        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
+        `| **Künftiger Gründer (Angabe des Antragstellers, ungeprüft)** | ${empfaengerStr} |`,
+        `| **Institution** | ${institutionStr} |`,
+        // Deckel 254 = RFC-Obergrenze einer Adresse, kappt also keine gültige.
+        // Auch sie läuft durch `cell`: die Formprüfung oben lässt `|` durch
+        // (`[^\s@]+` vor dem `@`), eine Zelle mit Pipe zerlegt die Tabelle.
+        `| **E-Mail für Rückfragen** | ${cell(emailStr, 254)} |`,
+        `| **Antrag-ID** | ${requestId} |`,
+        `| **Datum** | ${nowIso} |`,
+        ``,
+        `### Begründung (Angabe des Antragstellers, ungeprüft)`,
+        ``,
+        begruendungStr,
+        ``,
+        `---`,
+        `**Wie es weitergeht.** Freigabe von Hand:`,
+        '',
+        '```',
+        `docker exec aregoland-signaling node space-founder-transfer.mjs freigeben ${requestId} "<worauf die Prüfung stand>"`,
+        `docker exec aregoland-signaling node space-founder-transfer.mjs ablehnen  ${requestId} "<Grund, den der Gründer lesen soll>"`,
+        '```',
+        '',
+        `Die Freigabe überträgt noch nichts: sie legt die Übergabe für den künftigen Gründer bereit,`,
+        `und der muss sie in seiner App selbst annehmen. Erst dann wandert der Anker.`,
+        `Ein abgelehnter Antrag zeigt seinen Grund im Haus des Antragstellers — er wird also gelesen.`,
+        buildSupportFooter({ version, platform, locale: undefined, alId }).trimStart(),
+      ].join('\n');
+
+      const labelIds = await resolveLabelIds(FOUNDER_TRANSFER_LABEL_DEFAULTS, authHeaders, repoUrl);
+      let issueNumber = null;
+      let htmlUrl = null;
+      try {
+        const createRes = await fetch(`${repoUrl}/issues`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
+        });
+        if (!createRes.ok) {
+          const errText = await createRes.text();
+          try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+        const issue = await createRes.json();
+        issueNumber = issue.number;
+        htmlUrl = issue.html_url;
+      } catch (e) {
+        try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
+        return;
+      }
+      try {
+        db.run(`UPDATE space_founder_transfer_requests SET forgejo_issue_number = ?, updated_at = ? WHERE id = ?`,
+          [issueNumber, new Date().toISOString(), requestId]);
+      } catch {}
+
+      stamps.push(now);
+      founderTransferRateLimit.set(String(gruender_id), stamps);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, request_id: requestId, issue_number: issueNumber, html_url: htmlUrl }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── POST /space-founder-transfer-withdraw ──────────────────────────────────
+  //
+  // Der abgebende Gründer zieht seinen Antrag zurück. Das ist die zweite Hälfte
+  // von **S11**: der Betroffene erfährt nicht nur davon, er kann sich auch
+  // wehren. Signiert über
+  // `space-founder-transfer-withdraw|<space_id>|<request_id>|<gruender_id>|<ts>`.
+  //
+  // Zurückziehen geht auch nach der FREIGABE — solange der künftige Gründer
+  // noch nicht angenommen hat. Umgekehrt wäre die Freigabe eine Einbahnstraße,
+  // in der ein Gründer seinem Haus beim Wegrutschen zusieht.
+  if (req.method === 'POST' && req.url === '/space-founder-transfer-withdraw') {
+    try {
+      const body = await readBody(req);
+      const { space_id, request_id, gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
+      if (!space_id || !request_id || !gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical =
+        `space-founder-transfer-withdraw|${String(space_id)}|${String(request_id)}|${String(gruender_id)}|${timestamp}`;
+      const jwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(String(gruender_id), signature, canonical, jwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const row = loadFounderTransferById(request_id);
+      // Der Antrag muss zu diesem Haus UND zu diesem Antragsteller gehören. Die
+      // Signatur allein sagt nur, wem der Schlüssel gehört — nicht, dass ihm
+      // dieser Antrag gehört (**S17**).
+      if (!row || String(row.space_id) !== String(space_id) || String(row.gruender_id) !== String(gruender_id)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_request' }));
+        return;
+      }
+      if (row.status !== 'pending' && row.status !== 'approved') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_open', status: row.status }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(`UPDATE space_founder_transfer_requests SET status = 'withdrawn', updated_at = ? WHERE id = ?`,
+        [nowIso, row.id]);
+      // Der künftige Gründer erfährt es — ihm war eine Übergabe angeboten
+      // worden, die es jetzt nicht mehr gibt. Ein Angebot, das still
+      // verschwindet, wäre genau die Sorte Ausfall, die niemand bemerkt
+      // (**P14**, **P16**).
+      notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'withdrawn' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, status: 'withdrawn' }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  // ── POST /space-founder-transfer-accept ────────────────────────────────────
+  //
+  // Der künftige Gründer nimmt an — und das ist der Kern der ganzen Mechanik.
+  //
+  // WARUM ER SELBST ETWAS TUN MUSS (1521ag): Eine gespeicherte Kennung bei der
+  // Eintragung AUFZULÖSEN wäre keine Prüfung. Sie beantwortet nur, wer das
+  // Etikett gerade hält — und wenn zwischendurch jemand anders es bekommen hat,
+  // ist das genau der Falsche, und niemand sieht etwas Auffälliges. Festzustellen
+  // ist der MENSCH, nicht das Etikett. In unserem System heißt das: eine
+  // Live-Unterschrift mit genau dem Schlüssel, dessen Fingerabdruck in der
+  // Antrags-Zeile steht. Eine Geräte-Kennung ist selbst-zertifizierend
+  // (`deriveDeviceIdFromJwk`) und keinem anderen Menschen zuteilbar; wer sie
+  // unterschreiben kann, IST sie.
+  //
+  // Signiert über
+  // `space-founder-transfer-accept|<space_id>|<request_id>|<device_id>|<ts>`.
+  if (req.method === 'POST' && req.url === '/space-founder-transfer-accept') {
+    try {
+      const body = await readBody(req);
+      const { space_id, request_id, device_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
+      if (!space_id || !request_id || !device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical =
+        `space-founder-transfer-accept|${String(space_id)}|${String(request_id)}|${String(device_id)}|${timestamp}`;
+      const jwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(String(device_id), signature, canonical, jwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const row = loadFounderTransferById(request_id);
+      if (!row || String(row.space_id) !== String(space_id) || String(row.neuer_gruender_id) !== String(device_id)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_request' }));
+        return;
+      }
+      // NUR ein freigegebener Antrag. Ein `pending` anzunehmen hieße, unsere
+      // Bestätigung zu überspringen — und die ist der ganze Punkt (Aras: „wir
+      // sollten es bestätigen und nicht bestätigung von App kommen").
+      if (row.status !== 'approved') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_approved', status: row.status }));
+        return;
+      }
+      // Der Anker wandert über dieselbe eine Funktion wie jeder andere
+      // Gründer-Wechsel (`space_subscriptions` + `public_spaces` + offene
+      // Beitritts-Anfragen, dazu der Widerruf der FSK-Freigabe). KEINE zweite
+      // Stelle, an der „wer ist Gründer" steht — sonst gäbe es zwei Antworten
+      // darauf, und das ist der Defekt, den 1569 meldet.
+      //
+      // `mode: 'grant'` prüft dabei, dass der Abgebende HEUTE noch der Anker
+      // ist: hat das Haus zwischen Freigabe und Annahme den Gründer gewechselt,
+      // gehört es dem, der es heute hat (`not_anchor`).
+      const ergebnis = moveFounderAnchor(String(space_id), {
+        mode: 'grant',
+        actorId: String(row.gruender_id),
+        newFounderId: String(row.neuer_gruender_id),
+      });
+      if (!ergebnis.ok) {
+        const status = ergebnis.error === 'unknown_space' ? 404
+          : ergebnis.error === 'not_anchor' ? 409
+          : ergebnis.error === 'bad_input' ? 400
+          : 409;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: ergebnis.error }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      db.run(
+        `UPDATE space_founder_transfer_requests SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?`,
+        [nowIso, nowIso, row.id]
+      );
+      // BEIDE erfahren es. Der Abgebende ist ab jetzt nicht mehr Gründer seines
+      // Hauses — das ist die Sorte Änderung, die **S11** ausdrücklich nicht
+      // still passieren lässt.
+      notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'completed' });
+      notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'completed' });
+      let uebergabe = null;
+      try { uebergabe = JSON.parse(row.uebergabe_json); } catch {}
+      // Die Urkunde kommt in derselben Antwort zurück — der neue Gründer trägt
+      // sie sofort in sein Haus ein und schickt sie an die Mitglieder weiter.
+      // Ohne sie hätte er einen Server-Anker, den sein eigenes Haus nicht kennt:
+      // die Anwesenheits-Liste bliebe unpubliziert, Fremde kämen in die
+      // Anruf-Leitung und Mitglieder blieben aus `space-meta:` ausgesperrt
+      // (Befund 1672, weitergereicht in 1617k).
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, status: 'completed', anchor: ergebnis.anchor, uebergabe }));
+    } catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
   // ── Aufgabe 1178b: Slug-Aktivierung / Reject / Public-Render ─────────────────
   //
   // /admin/space-url-activate und /admin/space-url-reject sind Aras-only.
@@ -21029,6 +21907,158 @@ const server = createServer(async (req, res) => {
       console.error('[1178b] activate error:', e?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ══ 1617 Schritt D: Gründer-Übertragung von Hand entscheiden ═══════════════
+  //
+  // Der Antrag ist eine Sackgasse, solange ihn niemand ausführen kann — deshalb
+  // gehört dieses Werkzeug zum selben Bau wie der Knopf und nicht in einen
+  // späteren Schritt.
+  //
+  // WAS HIER NICHT STEHT: wie geprüft wird. Das ist Aras' Sache und keine, die
+  // sich in Code gießen ließe — ein Registerauszug, ein Anruf bei der Gemeinde,
+  // ein Blick ins Impressum. Gebaut ist allein der Weg, den GEPRÜFTEN Wechsel
+  // einzutragen; das Urteil bringt der Mensch mit.
+  //
+  // UND SIE ÜBERTRÄGT NICHTS. Die Freigabe legt die Übergabe für den künftigen
+  // Gründer bereit — annehmen muss er selbst, mit seiner eigenen Unterschrift
+  // (`POST /space-founder-transfer-accept`). Das ist kein Umstand, sondern der
+  // Riegel: eine gespeicherte Kennung nachzuschlagen wäre keine Prüfung, sie
+  // beantwortet nur, wer ein Etikett gerade hält (1521ag).
+  //
+  // Auth wie bei den Adress-Wegen: Bearer `AREGOLAND_ADMIN_TOKEN`. Ohne
+  // gesetzten Token 503 — es gibt keinen Weg ohne Token.
+  //
+  // GET  /admin/space-founder-transfer            → offene Anträge auflisten
+  // POST /admin/space-founder-transfer            → { request_id, aktion: 'freigeben'|'ablehnen', notiz }
+  if (req.method === 'GET' && req.url?.startsWith('/admin/space-founder-transfer')) {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const u = new URL(req.url, `http://localhost:${PORT}`);
+      const alle = u.searchParams.get('alle') === '1';
+      const rows = db.exec(
+        `SELECT ${FOUNDER_TRANSFER_COLS} FROM space_founder_transfer_requests
+          ${alle ? '' : `WHERE status IN ('pending','approved')`}
+          ORDER BY id DESC LIMIT 100`
+      );
+      const liste = (rows.length ? rows[0].values : []).map(founderTransferRow).map(r => ({
+        id: r.id,
+        space_id: r.space_id,
+        status: r.status,
+        forgejo_issue_number: r.forgejo_issue_number,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        // Mehr steht hier nicht, und das ist kein Sparen an der falschen Stelle:
+        // WORAN geprüft wird — Name, Institution, Rückfrage-Adresse, Begründung
+        // — steht im Forgejo-Issue, dort liegt der Fall. Diese Liste sagt nur,
+        // welche Anträge offen sind und zu welchem Issue sie gehören.
+        //
+        // Die beiden Geräte-Kennungen stehen ebenfalls nicht da (1146a): sie
+        // sagen einem Menschen nichts, und was nicht rausgeht, kann auch nicht
+        // in einen Screenshot rutschen.
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ requests: liste }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && req.url === '/admin/space-founder-transfer') {
+    const auth = checkAdminAuth(req);
+    if (!auth.ok) {
+      res.writeHead(auth.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: auth.error }));
+      return;
+    }
+    try {
+      const body = await readBody(req, 32 * 1024);
+      const { request_id, aktion, notiz } = JSON.parse(body || '{}');
+      if (!request_id || (aktion !== 'freigeben' && aktion !== 'ablehnen')) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'request_id und aktion (freigeben|ablehnen) erforderlich' }));
+        return;
+      }
+      // Der Satz ist Pflicht, und zwar bei BEIDEN Ausgängen — aus zwei
+      // verschiedenen Gründen. Beim Ablehnen liest ihn der Gründer an seinem
+      // Haus: ein „geht nicht" ohne Grund ist keine Antwort (**P14**). Beim
+      // Freigeben liest ihn in einem Jahr der, der wissen will, worauf die
+      // Prüfung stand — dieselbe Auflage wie am Freibrief-Skript
+      // (`al-id-exemption.mjs`): eine Zeile mit „x" wäre formal ausgefüllt und
+      // in einem Jahr wertlos.
+      const notizStr = typeof notiz === 'string' ? notiz.trim() : '';
+      if (notizStr.length < 10) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'notiz_zu_kurz', min: 10 }));
+        return;
+      }
+      const row = loadFounderTransferById(request_id);
+      if (!row) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_request' }));
+        return;
+      }
+      if (row.status !== 'pending') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_pending', status: row.status }));
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      if (aktion === 'ablehnen') {
+        db.run(
+          `UPDATE space_founder_transfer_requests
+              SET status = 'rejected', rejection_reason = ?, updated_at = ? WHERE id = ?`,
+          [notizStr.slice(0, 1000), nowIso, row.id]
+        );
+        notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'rejected', reason: notizStr.slice(0, 1000) });
+        // Der künftige Gründer bekommt den GRUND nicht. Er ist über den Antrag
+        // eines anderen abgelehnt worden; warum, ist zwischen uns und dem
+        // Antragsteller (**P9**). Dass das Angebot weg ist, muss er trotzdem
+        // erfahren — sonst wartet er auf etwas, das nie kommt (**P16**).
+        notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'rejected' });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, status: 'rejected' }));
+        return;
+      }
+      // Freigeben. Vor dem Schreiben noch einmal messen, ob der Antragsteller
+      // HEUTE noch der Gründer dieses Hauses ist — genau die Sperre, die der
+      // Adress-Weg als `urlAntragSchreibsperre` trägt, und aus demselben Grund:
+      // zwischen Antrag und Freigabe kann das Haus den Gründer gewechselt haben,
+      // dann gehört es dem, der es heute hat. Die zweite Bedingung dort
+      // (`founder_verified_at`) trägt hier ebenso — ohne geführten Nachweis
+      // entsteht bei uns gar keine Zeile, aber ein Alt-Bestand aus einer
+      // früheren Fassung dürfte sich daran nicht vorbeischieben.
+      if (!row.founder_verified_at) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_unverified' }));
+        return;
+      }
+      if (!isSpaceFounderActor(row.space_id, row.gruender_id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_mismatch' }));
+        return;
+      }
+      db.run(
+        `UPDATE space_founder_transfer_requests
+            SET status = 'approved', approved_at = ?, updated_at = ? WHERE id = ?`,
+        [nowIso, nowIso, row.id]
+      );
+      notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'approved' });
+      notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'approved' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, status: 'approved' }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
     return;
   }

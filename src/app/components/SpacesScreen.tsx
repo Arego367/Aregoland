@@ -68,7 +68,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -294,7 +294,7 @@ import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
 import {
-  createRoleGrant, createFounderTransfer,
+  createRoleGrant, createFounderTransfer, verifyFounderTransfer,
   // 863f: Rollen-Vollmacht (Weg b) — automatische Ausstellung/Erneuerung/Widerruf
   // durch den Gründer, Vollmacht-Pfad beim Vergeben durch Bevollmächtigte.
   createRoleDelegation, mergeRoleDelegations, delegationAllowsAt, planDelegationChanges,
@@ -1292,6 +1292,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // bestätigt. Die Adresse darüber ändert sich zwar, aber ein Fremd-Token sieht
   // aus wie das vorige — ohne dieses Zeichen bliebe der Tipp ohne Antwort.
   const [caldavRegenerated, setCaldavRegenerated] = useState(false);
+  // ── 1617 Schritt D: Gründer-Übertragung beantragen ──────────────────────
+  // Der Stand kommt vom Server und wird nirgends lokal gespiegelt: es gibt genau
+  // eine Wahrheit darüber, ob eine Übertragung läuft, und das ist seine Zeile.
+  const [founderTransfer, setFounderTransfer] = useState<FounderTransferRequest | null>(null);
+  const [founderTransferLoading, setFounderTransferLoading] = useState(false);
+  const [ftSheetOpen, setFtSheetOpen] = useState(false);
+  const [ftTarget, setFtTarget] = useState<string>("");
+  const [ftName, setFtName] = useState("");
+  const [ftInstitution, setFtInstitution] = useState("");
+  const [ftEmail, setFtEmail] = useState("");
+  const [ftReason, setFtReason] = useState("");
+  const [ftSubmitting, setFtSubmitting] = useState(false);
+  // Die Absage steht unter dem Knopf, an dem sie entstanden ist (0.1.56) —
+  // darum drei getrennte Felder und nicht eines für alles: der Antrag, das
+  // Zurückziehen und das Annehmen sind drei Knöpfe an drei Stellen.
+  const [ftError, setFtError] = useState<string | null>(null);
+  const [ftWithdrawError, setFtWithdrawError] = useState<string | null>(null);
+  const [ftAcceptError, setFtAcceptError] = useState<string | null>(null);
+  const [ftBusy, setFtBusy] = useState(false);
+  const [ftReloadTick, setFtReloadTick] = useState(0);
+
   // Absage im Erbfolge-Banner — sie steht unter dessen Knöpfen (0.1.56).
   const [heirError, setHeirError] = useState<string | null>(null);
   // Absage an EINEM Mitglied (Kontakt-Anfrage) — sie steht unter dessen Knopf,
@@ -2358,6 +2379,39 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab]);
+
+  // ── 1617 Schritt D: Stand der Gründer-Übertragung holen ──────────────────
+  //
+  // Gefragt wird für JEDE Rolle, nicht nur für den Gründer — und das ist keine
+  // Bequemlichkeit: Nach dem Vollzug ist der Antragsteller nicht mehr Gründer
+  // und muss den Ausgang trotzdem lesen können, und der künftige Gründer ist es
+  // noch nicht, wenn ihm das Haus angeboten wird. Wer mit dem Antrag nichts zu
+  // tun hat, bekommt vom Server `null` und sieht nichts (**P9**).
+  useEffect(() => {
+    if (!selectedSpace?.id || view !== "detail" || activeTab !== "settings") return;
+    let abgebrochen = false;
+    setFounderTransferLoading(true);
+    fetchFounderTransfer(selectedSpace.id).then(r => {
+      if (abgebrochen) return;
+      setFounderTransfer(r);
+      setFounderTransferLoading(false);
+    });
+    return () => { abgebrochen = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, activeTab, ftReloadTick]);
+
+  // WS-Push „space_founder_transfer" → nachlesen. Die Meldung ist die Abkürzung,
+  // nicht der einzige Weg: verpasst sie jemand, steht der Stand beim nächsten
+  // Öffnen der Einstellungen weiterhin da (kein Puffer auf dem Server).
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (!detail || !selectedSpace || detail.space_id !== selectedSpace.id) return;
+      setFtReloadTick(t => t + 1);
+    };
+    window.addEventListener('aregoland-space-founder-transfer', handler);
+    return () => window.removeEventListener('aregoland-space-founder-transfer', handler);
+  }, [selectedSpace?.id]);
 
   // 1178b: WS-Push „space_url_status" triggert ein Re-Fetch — der Settings-Tab
   // soll den neuen Stand ohne Reload zeigen, sobald Aras aktiviert/ablehnt.
@@ -6987,6 +7041,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return isEmailShaped(trimmed) ? null : t('spaces.protectionEmailInvalid');
   })();
 
+  // 1617 Schritt D: Formfehler der Rückfrage-Adresse, direkt am Feld — Muster
+  // wie `fskAntragEmailError` darüber. Solange nichts getippt ist: kein Fehler.
+  const ftEmailError = (() => {
+    const trimmed = ftEmail.trim();
+    if (!trimmed) return null;
+    return isEmailShaped(trimmed) ? null : t('spaces.protectionEmailInvalid');
+  })();
+
   const roleNameError = (() => {
     const trimmed = newRoleName.trim();
     if (!trimmed) return null;
@@ -7002,6 +7064,175 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (dup) return t('spaces.roleNameDuplicate');
     return null;
   })();
+
+  // ══ 1617 Schritt D: Gründer-Übertragung beantragen ═════════════════════════
+  //
+  // Aras (1617c): „ein Button Gründer Übertragung beantragen. Das wars dann.
+  // Keine Automatisierung, keine Erbfolge, nichts der gleichen."
+  //
+  // Der Antrag trägt zwei Dinge zum Server: die Angaben, an denen ein MENSCH bei
+  // uns prüft (wer soll es werden, welche Institution, warum), und die vom
+  // abgebenden Gründer unterschriebene P2P-Übergabe.
+  //
+  // WARUM DIE UNTERSCHRIFT SCHON HIER ENTSTEHT und nicht erst beim Vollzug: Sie
+  // kann nur der abgebende Gründer geben, und der ist JETZT da — er stellt ja
+  // gerade den Antrag. Später ist er womöglich nicht mehr erreichbar; genau
+  // deshalb überträgt er ja. Ohne sie verwerfen alle Mitglieder den
+  // `founderId`-Wechsel (863), und der neue Gründer stünde mit einem
+  // Server-Anker da, den sein eigenes Haus nicht kennt (Befund 1672).
+  //
+  // Scheitert die Unterschrift (kein Konto-Zertifikat, Touch abgebrochen), wird
+  // KEIN Antrag gestellt. Ein Antrag ohne Urkunde ließe sich zwar freigeben,
+  // aber nie vollziehen — er wäre eine Zusage, die niemand einlöst (**P16**).
+  const handleFounderTransferRequest = async () => {
+    if (!selectedSpace || !identity) return;
+    if (identity.deviceId !== selectedSpace.founderId) return;
+    setFtError(null);
+    setFtSubmitting(true);
+    try {
+      const urkunde = await createFounderTransfer({
+        spaceId: selectedSpace.id, newFounderId: ftTarget, allowTouch: true,
+      });
+      if (!urkunde) { setFtError(t('spaces.founderHandoverSignFailed')); return; }
+      const ergebnis = await submitFounderTransferRequest({
+        space_id: selectedSpace.id,
+        gruender_id: identity.deviceId,
+        neuer_gruender_id: ftTarget,
+        uebergabe: urkunde,
+        empfaenger_name: ftName.trim(),
+        institution: ftInstitution.trim(),
+        email: ftEmail.trim(),
+        begruendung: ftReason.trim(),
+        al_id: loadAlId() ?? undefined,
+        version: window.__APP_VERSION ?? '',
+        platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
+      }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+      if (!ergebnis.ok) {
+        // Was der Gründer ÄNDERN kann, wird benannt; was an uns liegt, sagt das
+        // ausdrücklich und verlangt keine Änderung an den Feldern (**P14**,
+        // Muster wie beim Schutz-Antrag 1103p). Der Code steht dabei, damit ein
+        // Screenshot weiterhilft.
+        const nachSorte: Record<string, string> = {
+          rate_limited: t('spaces.founderHandoverRateLimited'),
+          not_space_founder: t('spaces.founderHandoverNotFounder'),
+          signature_required: t('spaces.founderHandoverNotFounder'),
+          invalid_signature: t('spaces.founderHandoverNotFounder'),
+          timestamp_skew: t('spaces.founderHandoverNotFounder'),
+          request_open: t('spaces.founderHandoverRequestOpen'),
+          same_founder: t('spaces.founderHandoverSameFounder'),
+          invalid_handover: t('spaces.founderHandoverInvalidHandover'),
+          invalid_email: t('spaces.protectionEmailInvalid'),
+          missing_fields: t('spaces.founderHandoverMissingFields'),
+          network_error: t('spaces.founderHandoverNoConnection'),
+        };
+        setFtError(nachSorte[ergebnis.error] ?? t('spaces.founderHandoverServerProblem', { code: ergebnis.error }));
+        return;
+      }
+      setFtSheetOpen(false);
+      setFtReloadTick(x => x + 1);
+    } finally {
+      setFtSubmitting(false);
+    }
+  };
+
+  // Zurückziehen — die andere Hälfte von **S11**. Der Gründer sieht den Antrag
+  // an seinem Haus, sobald er steht (auch einen, den er nicht gestellt hat), und
+  // hat einen Weg dagegen. Geht auch nach der Freigabe, solange der künftige
+  // Gründer nicht angenommen hat: sonst wäre die Freigabe eine Einbahnstraße, in
+  // der ein Gründer seinem Haus beim Wegrutschen zusieht.
+  const handleFounderTransferWithdraw = async () => {
+    if (!selectedSpace || !identity || !founderTransfer) return;
+    setFtWithdrawError(null);
+    setFtBusy(true);
+    try {
+      const r = await withdrawFounderTransfer(
+        selectedSpace.id, founderTransfer.id, identity.deviceId,
+        { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk },
+      );
+      if (!r.ok) {
+        setFtWithdrawError(r.error === 'not_open'
+          ? t('spaces.founderHandoverWithdrawTooLate')
+          : t('spaces.founderHandoverWithdrawFailed'));
+        // Auch wenn es schiefging: nachlesen. „Zu spät" heißt, dass sich der
+        // Stand bewegt hat — dann soll er ihn sehen und nicht raten.
+        setFtReloadTick(x => x + 1);
+        return;
+      }
+      setFtReloadTick(x => x + 1);
+    } finally {
+      setFtBusy(false);
+    }
+  };
+
+  // Der künftige Gründer nimmt an. ERST dieser Griff lässt den Anker wandern —
+  // vorher hat ein Mensch bei uns freigegeben, und ohne diese Unterschrift
+  // passiert trotzdem nichts.
+  //
+  // Danach wird die Urkunde lokal eingetragen: `founderId` auf mich, die beiden
+  // Rollen-Wechsel gestempelt, die Urkunde ans Haus geheftet. Von dort reist sie
+  // im normalen Haus-Abgleich zu den Mitgliedern — nur mit ihr nehmen die den
+  // Wechsel an (863). Und weil `founderId` jetzt meine Kennung ist, greift der
+  // Publikations-Effekt weiter oben und schickt die Anwesenheits-Liste raus;
+  // ohne sie kämen Fremde in die Anruf-Leitung und Mitglieder blieben aus
+  // `space-meta:` ausgesperrt, wortlos (Befund 1672, weitergereicht in 1617k).
+  const handleFounderTransferAccept = async () => {
+    if (!selectedSpace || !identity || !founderTransfer) return;
+    setFtAcceptError(null);
+    setFtBusy(true);
+    try {
+      const r = await acceptFounderTransfer(
+        selectedSpace.id, founderTransfer.id, identity.deviceId,
+        { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk },
+      );
+      if (!r.ok) {
+        const nachSorte: Record<string, string> = {
+          not_approved: t('spaces.founderHandoverNotApproved'),
+          unknown_request: t('spaces.founderHandoverGone'),
+          not_anchor: t('spaces.founderHandoverFounderChanged'),
+          heir_transfer_running: t('spaces.founderHandoverBusy'),
+          network_error: t('spaces.founderHandoverNoConnection'),
+        };
+        setFtAcceptError(nachSorte[r.error] ?? t('spaces.founderHandoverServerProblem', { code: r.error }));
+        setFtReloadTick(x => x + 1);
+        return;
+      }
+      const urkunde = r.uebergabe ?? founderTransfer.uebergabe ?? null;
+      // Die Urkunde wird HIER noch einmal nachgerechnet, obwohl der Server sie
+      // ausgeliefert hat. Der Server kann die Konto-Kette nicht prüfen (er kennt
+      // keine Konto-Schlüssel, **S2**) — er verwahrt sie nur. Trüge ich sie
+      // ungeprüft ein, stünde bei mir ein Gründer-Wechsel, den meine Mitglieder
+      // gleich darauf verwerfen: ein gespaltenes Haus, und niemand sagt es mir
+      // (**P16** — ein Ja der App muss wahr sein).
+      const gilt = urkunde ? await verifyFounderTransfer(urkunde, {
+        spaceId: selectedSpace.id,
+        currentFounderId: selectedSpace.founderId,
+        newFounderId: identity.deviceId,
+      }) : false;
+      if (!urkunde || !gilt) {
+        setFtAcceptError(t('spaces.founderHandoverHandoverBroken'));
+        setFtReloadTick(x => x + 1);
+        return;
+      }
+      const stempel = new Date().toISOString();
+      updateSpace({
+        ...selectedSpace,
+        founderId: identity.deviceId,
+        founderTransfer: urkunde,
+        // Frischer Lebenszeichen-Stempel wie im Erstell- und Übergabe-Pfad —
+        // sonst erbt der neue Gründer den alten Stand und gilt bis zum nächsten
+        // Heartbeat als inaktiv.
+        founderLastSeen: stempel,
+        members: applyFounderHandover(selectedSpace.members, {
+          newFounderId: identity.deviceId,
+          oldFounderId: urkunde.old_founder_id,
+          stamp: stempel,
+        }),
+      });
+      setFtReloadTick(x => x + 1);
+    } finally {
+      setFtBusy(false);
+    }
+  };
 
   const handleTransferFounder = async (toDeviceId: string) => {
     if (!selectedSpace || !identity) return;
@@ -14759,6 +14990,283 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             />
                             <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
                           </div>
+                        </div>
+                      );
+                    })()}
+                  </SettingsSection>
+                  </div>
+
+                  {/* ══ 1617 Schritt D: Gründer-Übertragung beantragen ══════════
+                      Aras (1617c): „Wenn ein Gründer weg will, soll er dann das
+                      bei uns beantragen, nicht einfach selber machen. … Es geht
+                      um die Sicherheit z.b. eines Gemeindes, wir sollten es
+                      bestätigen und nicht bestätigung von App kommen."
+
+                      SICHTBAR FÜR BEIDE SEITEN, und das ist kein Zufall: der
+                      abgebende Gründer sieht seinen Antrag hier (auch einen, den
+                      er NICHT gestellt hat — **S11**: niemand wird still
+                      umgestellt), und der künftige Gründer bekommt hier das
+                      Angebot. Wer mit dem Antrag nichts zu tun hat, bekommt vom
+                      Server `null` und sieht diesen Abschnitt gar nicht. */}
+                  <div>
+                  <SettingsSection
+                    id="founderHandover"
+                    icon={<Crown size={16} aria-hidden="true" />}
+                    title={t('spaces.founderHandoverTitle')}
+                    visible={myRole === "founder" || !!founderTransfer}
+                    isOpen={settingsOpen["founderHandover"] ?? false}
+                    onToggle={() => toggleSection("founderHandover")}
+                  >
+                    {(() => {
+                      const status = founderTransfer?.status ?? null;
+                      const abgebend = founderTransfer?.rolle !== 'empfangend';
+                      // Den Namen rechnet die App aus ihrer EIGENEN Mitglieder-Liste
+                      // aus — der Server legt ihn nicht ab (**R6**). Kennt sie das
+                      // Mitglied nicht mehr, steht die Kennung da; das ist ehrlicher
+                      // als ein erfundener Name (**A17**).
+                      const empfaengerName = founderTransfer?.neuer_gruender_id
+                        ? ((selectedSpace.members ?? []).find(m => m.deviceId === founderTransfer.neuer_gruender_id)?.displayName
+                            ?? founderTransfer.neuer_gruender_id)
+                        : '';
+                      // Übertragen wird an einen Verwalter des Hauses. Das ist
+                      // dieselbe Menge wie beim bestehenden Übergabe-Abschnitt —
+                      // und sie ist der Grund, warum wir überhaupt einen Namen in
+                      // den Antrag schreiben können, an dem ein Mensch prüft.
+                      const kandidaten = (selectedSpace.members ?? []).filter(
+                        m => m.role === "admin" && m.deviceId !== identity?.deviceId,
+                      );
+                      return (
+                        <div className="space-y-4">
+                          {/* Die Bedingungen stehen VORHER da, nicht erst in der
+                              Absage. **S11** verlangt das ausdrücklich: wer etwas
+                              trägt, muss vorher wissen können, unter welchen
+                              Umständen es ihm genommen wird — und **P14** verlangt
+                              ohnehin, dass ein „geht nicht" seinen Grund trägt. */}
+                          {/* Nur für den Gründer: der Text spricht IHN an („Du
+                              beantragst …"). Dem künftigen Gründer sagt das
+                              Angebot weiter unten, was ihn angeht — ein Text über
+                              einen Weg, den er gar nicht gehen kann, wäre kein
+                              Hinweis, sondern Lärm (**P13**). */}
+                          {myRole === "founder" && (
+                            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
+                              <p className="text-xs text-accent leading-relaxed whitespace-pre-line">
+                                {t('spaces.founderHandoverExplain')}
+                              </p>
+                            </div>
+                          )}
+
+                          {founderTransferLoading && !founderTransfer && (
+                            <div className="flex items-center gap-2 bg-background rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-surface-2 animate-pulse" />
+                              <p className="text-sm text-fg-muted">{t('spaces.founderHandoverStatusLoading')}</p>
+                            </div>
+                          )}
+
+                          {!founderTransferLoading && !founderTransfer && myRole === "founder" && (
+                            <div className="flex items-center gap-3 bg-background rounded-xl p-3">
+                              <div className="w-3 h-3 rounded-full bg-surface-2" />
+                              <p className="text-sm font-medium">{t('spaces.founderHandoverStatusNone')}</p>
+                            </div>
+                          )}
+
+                          {founderTransfer && status === "pending" && (
+                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-1">
+                              <p className="text-sm font-medium text-warning">{t('spaces.founderHandoverStatusPending')}</p>
+                              <p className="text-[11px] text-warning leading-relaxed">
+                                {t(abgebend ? 'spaces.founderHandoverStatusPendingHint' : 'spaces.founderHandoverStatusPendingReceiver',
+                                  { name: empfaengerName })}
+                              </p>
+                            </div>
+                          )}
+
+                          {founderTransfer && status === "approved" && abgebend && (
+                            <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 space-y-1">
+                              <p className="text-sm font-medium text-warning">{t('spaces.founderHandoverStatusApproved')}</p>
+                              <p className="text-[11px] text-warning leading-relaxed">
+                                {t('spaces.founderHandoverStatusApprovedHint', { name: empfaengerName })}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Das Angebot an den künftigen Gründer. Annehmen muss
+                              er selbst — eine gespeicherte Kennung nachzuschlagen
+                              wäre keine Prüfung (1521ag), erst seine eigene
+                              Unterschrift stellt ihn fest. */}
+                          {founderTransfer && status === "approved" && !abgebend && (
+                            <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 space-y-3">
+                              <div>
+                                <p className="text-sm font-medium text-accent">{t('spaces.founderHandoverOfferTitle')}</p>
+                                <p className="text-[11px] text-accent leading-relaxed mt-0.5">{t('spaces.founderHandoverOfferDesc')}</p>
+                              </div>
+                              <Button
+                                block
+                                disabled={ftBusy}
+                                aria-describedby={ftAcceptError ? "uebertragung-annahme-absage" : undefined}
+                                onClick={() => {
+                                  if (ftBusy) return;
+                                  if (confirm(t('spaces.founderHandoverOfferConfirm'))) void handleFounderTransferAccept();
+                                }}
+                              >
+                                <Crown size={14} aria-hidden="true" />
+                                {ftBusy ? t('spaces.founderHandoverOfferAccepting') : t('spaces.founderHandoverOfferAccept')}
+                              </Button>
+                              {ftAcceptError && <InlineError id="uebertragung-annahme-absage">{ftAcceptError}</InlineError>}
+                            </div>
+                          )}
+
+                          {founderTransfer && status === "rejected" && (
+                            <div className="bg-danger-soft border border-danger/30 rounded-xl p-3 space-y-1">
+                              <p className="text-sm font-medium text-danger">{t('spaces.founderHandoverStatusRejected')}</p>
+                              {/* Der Grund steht dort, wo es nicht ging, und
+                                  bleibt stehen (**P14**). Ihn bekommt nur der
+                                  Antragsteller — warum wir abgelehnt haben, ist
+                                  zwischen uns und ihm (**P9**). */}
+                              {abgebend && founderTransfer.rejection_reason && (
+                                <p className="text-[11px] text-danger leading-relaxed">{founderTransfer.rejection_reason}</p>
+                              )}
+                              {abgebend && !founderTransfer.rejection_reason && (
+                                <p className="text-[11px] text-danger leading-relaxed">{t('spaces.founderHandoverStatusRejectedHint')}</p>
+                              )}
+                            </div>
+                          )}
+
+                          {founderTransfer && status === "withdrawn" && (
+                            <NoticeBox tone="info">{t('spaces.founderHandoverStatusWithdrawn')}</NoticeBox>
+                          )}
+
+                          {founderTransfer && status === "completed" && (
+                            <NoticeBox tone="info">
+                              {t(abgebend ? 'spaces.founderHandoverStatusHandedOver' : 'spaces.founderHandoverStatusTakenOver',
+                                { name: empfaengerName })}
+                            </NoticeBox>
+                          )}
+
+                          {/* Zurückziehen — solange nichts vollzogen ist. */}
+                          {founderTransfer && abgebend && (status === "pending" || status === "approved") && (
+                            <div className="space-y-2">
+                              <Button
+                                variant="secondary"
+                                block
+                                disabled={ftBusy}
+                                aria-describedby={ftWithdrawError ? "uebertragung-ruecknahme-absage" : undefined}
+                                onClick={() => {
+                                  if (ftBusy) return;
+                                  if (confirm(t('spaces.founderHandoverWithdrawConfirm'))) void handleFounderTransferWithdraw();
+                                }}
+                              >
+                                {t('spaces.founderHandoverWithdraw')}
+                              </Button>
+                              {ftWithdrawError && <InlineError id="uebertragung-ruecknahme-absage">{ftWithdrawError}</InlineError>}
+                            </div>
+                          )}
+
+                          {/* Der Antrag selbst — nur für den Gründer und nur,
+                              wenn gerade keiner läuft. Ein abgelehnter oder
+                              zurückgezogener Antrag gibt den Weg wieder frei. */}
+                          {myRole === "founder" && (!founderTransfer || status === "rejected" || status === "withdrawn" || status === "completed") && (
+                            <>
+                              {kandidaten.length === 0 && (
+                                <NoticeBox tone="warning">{t('spaces.founderHandoverNoAdmins')}</NoticeBox>
+                              )}
+                              {!ftSheetOpen && kandidaten.length > 0 && (
+                                <Button
+                                  block
+                                  onClick={() => {
+                                    setFtError(null);
+                                    setFtTarget("");
+                                    setFtName("");
+                                    setFtInstitution("");
+                                    setFtEmail("");
+                                    setFtReason("");
+                                    setFtSheetOpen(true);
+                                  }}
+                                >
+                                  <Send size={14} aria-hidden="true" />
+                                  {t('spaces.founderHandoverRequestButton')}
+                                </Button>
+                              )}
+                              {ftSheetOpen && (
+                                <div className="bg-surface rounded-xl border border-line p-4 space-y-3">
+                                  <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.founderHandoverSheetIntro')}</p>
+                                  {/* Sichtbare Beschriftung statt bloßem `aria-label`:
+                                      auch ein sehender Nutzer soll lesen, wofür die
+                                      Auswahl da ist — die Textfelder darunter tragen
+                                      ihre Beschriftung ebenfalls sichtbar (**R5**). */}
+                                  <p id="uebertragung-empfaenger-label" className="text-xs font-medium text-fg-muted">
+                                    {t('spaces.founderHandoverReceiverLabel')}
+                                  </p>
+                                  <SelectField
+                                    value={ftTarget}
+                                    onChange={v => setFtTarget(v)}
+                                    ariaLabelledBy="uebertragung-empfaenger-label"
+                                    options={[
+                                      { value: "", label: t('spaces.selectMember') },
+                                      ...kandidaten.map(m => ({ value: m.deviceId, label: m.displayName })),
+                                    ]}
+                                  />
+                                  <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.founderHandoverReceiverHint')}</p>
+                                  <TextField
+                                    value={ftName}
+                                    onChange={setFtName}
+                                    label={t('spaces.founderHandoverNameLabel')}
+                                    placeholder={t('spaces.founderHandoverNamePlaceholder')}
+                                    size="sm"
+                                  />
+                                  <TextField
+                                    value={ftInstitution}
+                                    onChange={setFtInstitution}
+                                    label={t('spaces.founderHandoverInstitutionLabel')}
+                                    placeholder={t('spaces.founderHandoverInstitutionPlaceholder')}
+                                    size="sm"
+                                  />
+                                  <TextField
+                                    value={ftEmail}
+                                    onChange={setFtEmail}
+                                    label={t('spaces.founderHandoverEmailLabel')}
+                                    placeholder="kontakt@institution.de"
+                                    inputMode="email"
+                                    autoComplete="email"
+                                    size="sm"
+                                    // Formfehler direkt am Feld und erst ab dem
+                                    // ersten Tippen (Muster 1103p) — sonst ist das
+                                    // leere Formular sofort rot.
+                                    error={ftEmailError ?? undefined}
+                                  />
+                                  <TextField
+                                    form="multiline"
+                                    value={ftReason}
+                                    onChange={setFtReason}
+                                    label={t('spaces.founderHandoverReasonLabel')}
+                                    placeholder={t('spaces.founderHandoverReasonPlaceholder')}
+                                    rows={3}
+                                    size="sm"
+                                  />
+                                  <div className="flex gap-2">
+                                    <Button
+                                      variant="secondary"
+                                      className="flex-1"
+                                      disabled={ftSubmitting}
+                                      onClick={() => { setFtSheetOpen(false); setFtError(null); }}
+                                    >
+                                      {t('common.cancel')}
+                                    </Button>
+                                    <Button
+                                      className="flex-1"
+                                      disabled={
+                                        !ftTarget || !ftName.trim() || !ftInstitution.trim() ||
+                                        !ftEmail.trim() || !!ftEmailError || !ftReason.trim() || ftSubmitting
+                                      }
+                                      aria-describedby={ftError ? "uebertragung-antrag-absage" : undefined}
+                                      onClick={() => { if (!ftSubmitting) void handleFounderTransferRequest(); }}
+                                    >
+                                      {ftSubmitting ? t('spaces.founderHandoverSubmitting') : t('spaces.founderHandoverSubmit')}
+                                    </Button>
+                                  </div>
+                                  {ftError && <InlineError id="uebertragung-antrag-absage">{ftError}</InlineError>}
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
                       );
                     })()}

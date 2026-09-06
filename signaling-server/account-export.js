@@ -355,6 +355,57 @@ export const EXPORT_TABELLEN = {
       'founder_verified_at'],
     weggelassen: {},
   },
+  // 1617 Schritt D: der Antrag auf Gründer-Übertragung eines Hauses (Card 6.117).
+  //
+  // BEIDE SEITEN, und das ist der Unterschied zum Adress-Antrag darüber: an
+  // dieser Zeile hängen ZWEI Menschen. Wer sie gestellt hat, hat eine
+  // Entscheidung über sein Haus getroffen; wer darin benannt ist, dem ist ein
+  // Haus angeboten worden — beides ist ein Datum über den jeweiligen Menschen,
+  // und Art. 15 fragt nicht danach, wer den Vorgang ausgelöst hat.
+  //
+  // Die Kennung des ANDEREN geht dabei nicht mit hinaus. Maßstab 2, wortgleich
+  // zum Verwalter oben: die Beziehung ist dein Datum, die Kennung des anderen
+  // ist seins. `nachbereiten` leert darum die Gegenseite und setzt stattdessen
+  // hin, welche Rolle DU in diesem Vorgang hattest — die Tatsache bleibt, die
+  // Kennung fällt.
+  //
+  // Was ein Mensch bei uns zur Prüfung liest — Name des künftigen Gründers,
+  // Institution, Rückfrage-Adresse, Begründung — steht in dieser Tabelle gar
+  // nicht (**R6**, Card 6.117): es liegt nur im Forgejo-Vorgang. Es kann hier
+  // also weder eingeordnet werden noch fehlen.
+  space_founder_transfer_requests: {
+    gruppe: 'gruender_uebertragungen',
+    beschreibung: 'Anträge auf Gründer-Übertragung eines Hauses: die du gestellt hast und die, in denen du als künftiger Gründer benannt bist — mit Zustand, Zeitpunkten und dem Grund einer Ablehnung.',
+    wo: (ctx) => ({
+      sql: `(${inListe('gruender_id', ctx.geraete)} OR ${inListe('neuer_gruender_id', ctx.geraete)})`,
+      params: [...ctx.geraete, ...ctx.geraete],
+    }),
+    spalten: ['id', 'space_id', 'gruender_id', 'neuer_gruender_id', 'forgejo_issue_number',
+      'status', 'rejection_reason', 'founder_verified_at', 'approved_at', 'completed_at',
+      'created_at', 'updated_at'],
+    weggelassen: {
+      // Kein Verwaltungs-Feld, sondern ein GÜLTIGER NACHWEIS: die vom
+      // abgebenden Gründer mit seinem Konto-Schlüssel unterschriebene Übergabe.
+      // Wer sie hat, hält das Stück, mit dem die Mitglieder eines Hauses den
+      // Gründer-Wechsel annehmen — derselbe Maßstab wie beim Kalender-Zugang
+      // und beim Freischaltcode: so etwas gehört nicht in eine Datei, die durch
+      // fremde Hände geht. Sie trägt außerdem die öffentlichen Schlüssel des
+      // anderen Menschen.
+      uebergabe_json: 'Unterschriebener Übergabe-Nachweis. Wer ihn hat, hält das Stück, mit dem ein Haus den Gründer wechselt — er gehört nicht in eine Datei, die durch fremde Hände geht. Dass und wann übertragen wurde, steht daneben.',
+    },
+    nachbereiten: (zeilen, ctx) => zeilen.map((z) => {
+      const meins = (id) => ctx.geraete.includes(id);
+      const gestellt = meins(z.gruender_id);
+      return {
+        ...z,
+        // Die Gegenseite fällt weg — ihre Kennung ist das Datum des anderen
+        // Menschen. Was DU in diesem Vorgang warst, steht stattdessen da.
+        gruender_id: gestellt ? z.gruender_id : null,
+        neuer_gruender_id: gestellt ? null : z.neuer_gruender_id,
+        deine_rolle: gestellt ? 'du hast die Übertragung beantragt' : 'du bist als künftiger Gründer benannt',
+      };
+    }),
+  },
   public_space_urls: {
     gruppe: 'adressen',
     beschreibung: 'Freigeschaltete Haus-Adressen samt der Impressum-Angaben, die dabei festgehalten wurden.',

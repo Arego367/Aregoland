@@ -330,6 +330,61 @@ try {
   assertEq(JSON.stringify(beimNaechsten.json).includes('Fremder-Grund-XYZ'), false,
     '11i und der fremde Grund steht auch sonst nirgends in seiner Auskunft');
 
+  // ── 12) 1617: Gründer-Übertragung — die Beziehung ja, die Kennung des
+  //        anderen nein ────────────────────────────────────────────────────
+  //
+  // An dieser Zeile hängen ZWEI Menschen, und das ist der Fall, den es sonst
+  // nirgends gibt: wer sie gestellt hat, hat über sein Haus entschieden; wer
+  // darin benannt ist, dem ist ein Haus angeboten worden. Beides ist ein Datum
+  // über den jeweiligen Menschen — Art. 15 fragt nicht danach, wer den Vorgang
+  // ausgelöst hat. Also müssen BEIDE Richtungen in der Auskunft stehen.
+  //
+  // Und genau deshalb braucht es diesen Punkt: die Gegenseite darf dabei NICHT
+  // mit hinausgehen (Maßstab 2, wortgleich zum Verwalter in `user_auth`). Das
+  // leistet `nachbereiten` in `EXPORT_TABELLEN`, und ohne diese Messung wäre es
+  // unbelegt — der allgemeine Riegel 3c oben deckt es nicht, weil er nur
+  // greift, wenn eine fremde Kennung überhaupt in einer geseedeten Zeile steht.
+  //
+  // GEMESSEN gegen `7201678` (origin/main, 06.09.2026), Node v22.22.1: 3 von 3
+  // Läufen grün. Drei Mutanten, jeder einzeln gesetzt, jeder an einem ANDEREN
+  // Halt gestorben — ein Mutant belegt nur die Zusicherungen bis dorthin:
+  //   * `nachbereiten` ganz weg (Gegenseite geht mit hinaus) → stirbt an 12c
+  //   * `uebergabe_json` doch exportiert                     → stirbt an 12i
+  //   * `wo` nur auf `gruender_id` (eine Richtung fehlt)     → stirbt an 12a
+  withDb((s) => {
+    // (a) Ich habe gestellt — der künftige Gründer ist ein Fremder.
+    s.prepare(`INSERT INTO space_founder_transfer_requests
+      (space_id, gruender_id, neuer_gruender_id, uebergabe_json, status, rejection_reason,
+       founder_verified_at, created_at, updated_at)
+      VALUES ('haus-uebertragung-a', ?, ?, '{"geheim":"Urkunde-XYZ"}', 'pending', NULL, ?, ?, ?)`)
+      .run(ich.id, fremder.id, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
+    // (b) Mir wurde angeboten — gestellt hat ein Fremder.
+    s.prepare(`INSERT INTO space_founder_transfer_requests
+      (space_id, gruender_id, neuer_gruender_id, uebergabe_json, status, rejection_reason,
+       founder_verified_at, created_at, updated_at)
+      VALUES ('haus-uebertragung-b', ?, ?, '{"geheim":"Urkunde-XYZ"}', 'approved', NULL, ?, ?, ?)`)
+      .run(fremder.id, ich.id, new Date().toISOString(), new Date().toISOString(), new Date().toISOString());
+  });
+  const mitUebertragung = await exportAccount(ich);
+  const uebertragungen = mitUebertragung.json?.export?.daten?.gruender_uebertragungen ?? [];
+  assertEq(uebertragungen.length, 2, '12a beide Richtungen stehen in der Auskunft');
+  const gestellt = uebertragungen.find((z) => z.space_id === 'haus-uebertragung-a');
+  const angeboten = uebertragungen.find((z) => z.space_id === 'haus-uebertragung-b');
+  assertEq(gestellt?.gruender_id, ich.id, '12b im selbst gestellten Antrag steht die eigene Kennung');
+  assertEq(gestellt?.neuer_gruender_id, null, '12c die des künftigen Gründers NICHT');
+  assertEq(gestellt?.deine_rolle, 'du hast die Übertragung beantragt', '12d dafür, welche Rolle du hattest');
+  assertEq(angeboten?.neuer_gruender_id, ich.id, '12e im angebotenen Antrag steht die eigene Kennung');
+  assertEq(angeboten?.gruender_id, null, '12f die des Antragstellers NICHT');
+  assertEq(angeboten?.deine_rolle, 'du bist als künftiger Gründer benannt', '12g auch hier steht die Rolle da');
+  const rohUebertragung = JSON.stringify(mitUebertragung.json);
+  assertEq(rohUebertragung.includes(fremder.id), false,
+    '12h und die fremde Kennung steht auch sonst nirgends in seiner Auskunft');
+  // Der unterschriebene Übergabe-Nachweis ist ein GÜLTIGES Stück: wer ihn hat,
+  // kann einen Gründer-Wechsel vollziehen. Er gehört nicht in eine Datei, die
+  // durch fremde Hände geht — derselbe Maßstab wie beim Kalender-Zugang.
+  assertEq(rohUebertragung.includes('Urkunde-XYZ'), false,
+    '12i der unterschriebene Übergabe-Nachweis geht NICHT mit hinaus');
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;
