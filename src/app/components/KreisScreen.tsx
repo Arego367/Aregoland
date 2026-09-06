@@ -290,6 +290,17 @@ interface KreisScreenProps {
   onOpenPersonChat: (deviceId: string, displayName: string) => void;
   /** Nach dem Anlegen: P2P-Einladung + Chat öffnen (gleicher Pfad wie in Menschen). */
   onGroupCreated: (groupId: string) => void;
+  /**
+   * Öffnet das Gruppen-Profil (Mitglieder aufnehmen/entfernen, umbenennen).
+   *
+   * 1597: Die Gruppe entsteht hier und lebt hier — die Mitglieder-Verwaltung lag
+   * aber ausschließlich hinter einem unbeschrifteten Tipp auf den Chat-Kopf.
+   * Wer im Kreis „Gruppe verwalten" öffnete, fand Bereichs-Schalter und
+   * „Gruppe entfernen" und schloss daraus, dass es die Mitglieder-Verwaltung
+   * nicht gibt — im Wortlaut von Aras: „Die gibt es gar nicht, nicht mal Liste
+   * von Mitgliedern oder so."
+   */
+  onOpenGroupProfile: (groupId: string) => void;
   /** Öffnet den Kalender. Mit Ziel schlägt er den angetippten Eintrag auf
    *  (Termin-Detail bzw. Aufgaben-/Listen-Editor), ohne Ziel nur den Alltag. */
   onOpenCalendar: (target?: CircleOpenTarget) => void;
@@ -339,7 +350,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -1716,6 +1727,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupRecipientDevicesById[areaManagerGroup.id] ?? new Set<string>())}
           onClose={() => setAreaManagerGroup(null)}
+          onOpenMembers={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onOpenGroupProfile(id); }}
           onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
         />
       )}
@@ -3734,12 +3746,14 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
  * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
  * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
-function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRemoveGroup }: {
+function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
   memberDeviceIds: string[];
   onClose: () => void;
+  /** „Mitglieder" — führt ins Gruppen-Profil. Das Blatt schließt der Aufrufer. */
+  onOpenMembers: () => void;
   /** „Gruppe entfernen" — bestätigt. Das Blatt schließt der Aufrufer. */
   onRemoveGroup: () => void;
 }) {
@@ -3752,6 +3766,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
   // nicht (`loadKreisGroupChats`) — das Tor hier ist die Sicherung, falls doch
   // einmal eine hereinkommt.
   const isSystem = !!loadGroupMeta(group.id)?.system;
+  const memberCount = loadGroupMembers(group.id).length;
   const enabled = new Set(enabledGroupAreas(group.id));
   const hidden = new Set(hiddenGroupAreas(group.id));
   const areaText: Record<GroupAreaKey, { label: string; desc: string }> = {
@@ -3803,6 +3818,20 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
             <X size={20} aria-hidden="true" />
           </button>
         </div>
+        {/* Mitglieder — GANZ OBEN, weil hier gesucht wird, was hier bisher nicht
+            stand (1597). Das Blatt heißt „Gruppe verwalten"; wer es öffnet, will
+            zuerst wissen, wer drin ist. Die Verwaltung selbst bleibt im
+            Gruppen-Profil (4.15): ein zweiter Bau derselben Liste liefe
+            unweigerlich auseinander — hier steht der WEG dorthin, beschriftet
+            statt hinter einem unbeschrifteten Tipp auf den Chat-Kopf. */}
+        <ActionRow
+          icon={<UsersRound size={18} aria-hidden="true" />}
+          title={t("kreis.membersRow")}
+          subtitle={t("kreis.membersRowCount", { count: memberCount })}
+          actionLabel={t("kreis.membersRowOpen")}
+          actionAriaLabel={t("kreis.membersRowAria", { name: group.name })}
+          onAction={onOpenMembers}
+        />
         <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>
         <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
         {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein

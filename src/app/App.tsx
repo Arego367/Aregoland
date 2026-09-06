@@ -322,8 +322,16 @@ export default function App() {
   const [returnTo, setReturnTo] = useState<"dashboard" | "menschen" | "spaces" | "calendar" | "discover" | "world" | "cloud" | "weather" | "chatConversation">("dashboard");
   const [qrCodeMode, setQrCodeMode] = useState<"display" | "scan">("display");
   const [activeChatData, setActiveChatData] = useState<{ id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string } | null>(notificationStart?.chat ?? null);
-  /** 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen). */
-  const [groupProfileData, setGroupProfileData] = useState<{ groupId: string } | null>(null);
+  /**
+   * 1188: Aktuell offene Gruppen-Profil-Ansicht (groupId, Rückkehr-Screen).
+   *
+   * `from` ist der Schirm, von dem aus geöffnet wurde. 1597: Zurück ging immer
+   * nach „menschen" — dort stehen seit 1039e aber gar keine Gruppen mehr
+   * (`buildMenschenEntries` überspringt sie). Wer aus dem Kreis kam, landete
+   * damit auf einem Schirm ohne seine Gruppe: der Weg zurück war nicht der Weg
+   * hin. Ohne Angabe bleibt es beim bisherigen Ziel.
+   */
+  const [groupProfileData, setGroupProfileData] = useState<{ groupId: string; from?: "kreis" } | null>(null);
   /** 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus MenschenScreen. */
   const [contactDetail, setContactDetail] = useState<import("@/app/types").Contact | null>(null);
   /** 343a: Offene Kontakt-Anfrage im Antwort-Dialog (Ja/Nein/Blockieren). */
@@ -1742,8 +1750,8 @@ export default function App() {
   }, []);
 
   // 1188: Avatar-Tap auf einen Gruppen-Eintrag öffnet das Gruppen-Profil.
-  const handleOpenGroupProfile = useCallback((groupId: string) => {
-    setGroupProfileData({ groupId });
+  const handleOpenGroupProfile = useCallback((groupId: string, from?: "kreis") => {
+    setGroupProfileData({ groupId, from });
     setCurrentScreen("groupProfile");
   }, []);
 
@@ -3795,7 +3803,7 @@ export default function App() {
           <GroupProfileScreen
             groupId={groupProfileData.groupId}
             myDeviceId={identity.deviceId}
-            onBack={() => setCurrentScreen("menschen")}
+            onBack={() => setCurrentScreen(groupProfileData.from ?? "menschen")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -3867,8 +3875,9 @@ export default function App() {
               // Chat-Eintrags. Hier bleibt nur, die Liste neu zu lesen und den
               // Schirm zu verlassen, auf dem die Gruppe stand.
               setChatListVersion((v) => v + 1);
+              const back = groupProfileData.from ?? "menschen";
               setGroupProfileData(null);
-              setCurrentScreen("menschen");
+              setCurrentScreen(back);
             }}
             onMemberAdded={(member) => {
               void sendGroupEventToMembers(groupProfileData.groupId, {
@@ -4070,6 +4079,7 @@ export default function App() {
               }
             }}
             onGroupCreated={handleGroupCreated}
+            onOpenGroupProfile={(groupId) => handleOpenGroupProfile(groupId, "kreis")}
             onOpenCalendar={(target) => {
               // Eine Zeile der Gruppen-Karte verspricht „Termin … öffnen". Ohne
               // Ziel landete der Tap im Alltag von HEUTE — ein Termin an einem

@@ -343,3 +343,97 @@ test('Kreis: Bereiche im Verwalten-Blatt mit der Maus umsortieren', async ({ pag
   await expect.poll(() => page.locator('h4').evaluateAll((n) => n.map((e) => e.textContent?.trim() ?? '')))
     .toEqual(['Aufgaben', 'Termine', 'Pinnwand']);
 });
+
+/**
+ * 1597: Der Weg vom Verwalten-Blatt zu den MITGLIEDERN.
+ *
+ * Aras: „Also ich habe Gruppe erstellt aber ich kann keine Mitglieder einfügen
+ * oder entfernen" — und auf die Rückfrage, ob die Knöpfe fehlen oder nichts
+ * tun: „Die gibt es gar nicht, nicht mal Liste von Mitgliedern oder so."
+ *
+ * Gemessen war die Lage danach eindeutig: die Mitglieder-Liste im Gruppen-Profil
+ * ist UNBEDINGT — sie steht, sobald die Meta da ist, notfalls mit „Keine
+ * Mitglieder". Wer keine Liste sieht, ist also nicht auf diesem Schirm. Und in
+ * den Kreis, wo die Gruppe entsteht und lebt, führte kein Weg dorthin: der
+ * einzige lebende Einstieg war ein unbeschrifteter Tipp auf den Chat-Kopf
+ * (`4 Menschen Modul.md` 4.15), und das Verwalten-Blatt daneben trug
+ * Bereichs-Schalter und „Gruppe entfernen", aber nichts über Mitglieder.
+ *
+ * Das ist derselbe Befund wie oben im Kopf dieser Datei, eine Tür weiter — und
+ * darum steht der Lauf hier und nicht in einer eigenen Datei: es ist dasselbe
+ * Blatt, derselbe Aufbau, dieselbe Sorte Fehler (ein Weg, den niemand findet,
+ * ist keiner). Die Logik dahinter steht anderswo: die Eigentümer-Frage in
+ * `group-ownership.smoke.mjs` und `group-ownership-notice.spec.ts`, der
+ * Mitglieder-Speicher in `group-device-sync.smoke.mjs`. Hier hängt allein die
+ * VERDRAHTUNG dran — Zeile im Blatt → Prop → App → Gruppen-Profil —, und genau
+ * die sieht kein Smoke-Test.
+ *
+ * Der Rückweg gehört mit dazu und ist die zweite Hälfte des Befunds: „Zurück"
+ * ging immer nach Menschen, und dort stehen seit 1039e keine Gruppen mehr. Wer
+ * aus dem Kreis kam, landete auf einem Schirm ohne seine Gruppe.
+ *
+ * MUTANTEN — 3 gesetzt, jeder vor dem Ablesen im Baum belegt, jeder stirbt an
+ * einem ANDEREN Halt (Zahlen im Schritt zu 1597a):
+ *   M1  Mitglieder-Zeile aus dem Blatt genommen   → rot am Zeilen-Halt
+ *   M2  `onOpenMembers` ruft nichts (leerer Rumpf) → rot am Profil-Halt
+ *   M3  `onBack` fest auf "menschen"               → rot am Rückweg-Halt
+ * Ein vierter, der GRÜN bleiben muss: `membersRow`/`membersRowOpen` samt
+ * Sprach-Schlüsseln durchgängig umbenannt — der Lauf fragt nach der ZEILE und
+ * ihrem Ziel, nicht nach einem Namen.
+ */
+test('Kreis: aus dem Verwalten-Blatt zu den Mitgliedern und zurück', async ({ page }) => {
+  const NAME = 'Kegelclub';
+  await bootApp(page);
+
+  // Die Gruppe entsteht über den ECHTEN Weg (`createGroup`), nicht von Hand:
+  // nur so trägt sie die an mein Konto gebundene Kennung, und nur dann
+  // antwortet die Eigentümer-Frage über den Anker (11.41) statt über die
+  // Geräte-Liste. Von Hand gesetzt wäre es eine alte Kennung — dann liefe der
+  // Umzug (11.36) mitten im Lauf los und zöge die Gruppe unter dem Schirm weg.
+  const groupId = await page.evaluate(async (gname) => {
+    const { ensureAccountKey } = await import('/src/app/lib/account-key.ts');
+    await ensureAccountKey();
+    const { loadIdentity } = await import('/src/app/auth/identity.ts');
+    const me = loadIdentity();
+    const { createGroup } = await import('/src/app/lib/menschen-group-members.ts');
+    const meta = await createGroup({
+      name: gname,
+      owner: { deviceId: me!.deviceId, displayName: 'Ich', role: 'owner' },
+      members: [{ deviceId: 'AC-BEA-1', displayName: 'Bea', role: 'member' }],
+    });
+    const { savePersistedChat } = await import('/src/app/lib/chats.ts');
+    savePersistedChat({
+      id: meta.id, name: meta.name, avatarUrl: '', isGroup: true, lastMessage: '',
+      roomId: meta.id, time: '10:00', sortKey: Date.now(), unreadCount: 0,
+    });
+    return meta.id;
+  }, NAME);
+  expect(groupId).toBeTruthy();
+
+  await openManageSheet(page, NAME);
+  const blatt = page.getByRole('dialog', { name: 'Gruppe verwalten' });
+  await expect(blatt).toBeVisible();
+
+  // 1. Die Zeile steht im Blatt — mit der Zahl, die im Speicher liegt. Die Zahl
+  //    ist kein Zierat: sie belegt, dass die Zeile die ECHTE Liste dieser Gruppe
+  //    meint und nicht bloß eine Beschriftung ist.
+  await expect(blatt.getByText('Mitglieder', { exact: true })).toBeVisible();
+  await expect(blatt.getByText('2 Mitglieder')).toBeVisible();
+
+  // 2. Und sie führt wirklich ins Gruppen-Profil: dort steht die Liste, und
+  //    dort stehen die Gründer-Knöpfe, die Aras gesucht hat.
+  await blatt.getByRole('button', { name: `Mitglieder von ${NAME} ansehen und verwalten` }).click();
+  await expect(blatt).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mitglied hinzufügen' })).toBeVisible();
+  await expect(page.getByText('Bea', { exact: false }).first()).toBeVisible();
+
+  // 3. Zurück führt dorthin, wo es losging — in den Kreis. Zwei Halte, weil
+  //    einer allein nicht trennt: die Überschrift sagt, WELCHER Schirm es ist
+  //    (in Menschen hieße sie „Menschen"), die Karte sagt, dass die Gruppe dort
+  //    auch steht — und genau das tut sie in Menschen seit 1039e nicht mehr.
+  //    Der Verwalten-Knopf taugt hier NICHT als Anker: die Karte kommt
+  //    zugeklappt zurück, er steht dann gar nicht im DOM (gemessen).
+  await page.getByRole('button', { name: 'Zurück' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Kreis', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: new RegExp(NAME) }).first()).toBeVisible();
+});
