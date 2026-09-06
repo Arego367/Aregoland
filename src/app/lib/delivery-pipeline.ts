@@ -1,0 +1,884 @@
+/**
+ * Die Zustell-Tür — EIN Weg hinaus, und die Inhalts-Sorte ist Pflicht
+ * (Deckblatt 1661, Sollform in Card 0.56).
+ *
+ * DAS PROBLEM, gezählt statt behauptet. Ein Feature, das etwas an einen anderen
+ * Menschen schickt, beantwortet heute FÜNF Fragen an fünf verschiedenen Stellen:
+ * wer bekommt es · was weckt ihn · was passiert, wenn niemand da ist · was
+ * bekommen meine anderen Geräte · was bekommen seine. Genau EINE davon ist als
+ * TÜR gebaut ({@link delivery-targets}, „wer bekommt es") — und die ist von
+ * sieben verstreuten Sende-Stellen auf eine gefallen und bei einer geblieben.
+ * Die vier anderen sind LISTEN, in die ein Feature seinen Eintrag schreibt oder
+ * eben nicht: die Weck-Sorten sind von 7 auf 12 gewachsen (eine davon tot), und
+ * Termin und Aufgabe stehen im Menü nebeneinander und sind in drei von fünf
+ * Spalten verschieden. Dieselben Menschen haben beides geschrieben — der
+ * Unterschied liegt nicht an der Sorgfalt, sondern an der Bauform (**S12**: ein
+ * Schalter ist kein Schutz).
+ *
+ * DIE SOLLFORM IST DARUM KEINE SECHSTE LISTE. Der naheliegende Griff wäre eine
+ * Deklarations-Tabelle daneben, in die jedes Feature seine Zeile einträgt — das
+ * ist genau die Bauform, die bei den Weck-Sorten versagt hat: wer seine Zeile
+ * vergisst, verschickt trotzdem. Hier ist stattdessen **die Deklaration der
+ * Sende-Aufruf**: ein Feature ruft nicht erst einen Sende-Weg und meldet daneben
+ * seine Sorte an, es ruft {@link deliver} mit der Sorte als Pflicht-Argument.
+ * Alles Weitere leitet die Tür aus der Sorte ab.
+ *
+ * ZWEI BAUTEILE MACHEN DARAUS EINEN RIEGEL STATT EINER BITTE:
+ *
+ *  1. **{@link DELIVERY_RULES} ist ein vollständiger Datensatz, keine Union.**
+ *     `Record<DeliveryKind, DeliveryRule>` verlangt vom Übersetzer bei JEDER
+ *     neuen Sorte JEDE Spalte. Eine Union verlangt nichts — wer `| 'moment'`
+ *     anhängt, ist fertig, und genau so wurden aus 7 Weck-Sorten 12. Eine halb
+ *     deklarierte Sorte übersetzt hier gar nicht erst.
+ *  2. **Kein Schalter.** Dieselbe Form, die {@link delivery-targets} schon trägt
+ *     und die dort gemessen gehalten hat (**A13** — die Bauform ist da und wird
+ *     übernommen, nicht neu erfunden). Wo eine Spalte LEER ist, verlangt ihr
+ *     Datentyp einen Satz (`why`), statt ein `false` durchzulassen: ein „gibt es
+ *     hier nicht" ohne Grund ist keine Antwort (**P14**).
+ *
+ * WAS DIE TÜR TUT UND WAS DER AUFRUFER TUT. Die Tür macht die POLITIK — sie löst
+ * die Ziele auf, entscheidet die Reihenfolge (vormerken vor oder nach dem
+ * Senden), weckt die nicht erreichten und stößt den eigenen Spiegel an. Der
+ * Aufrufer liefert nur die BYTES und die feature-eigenen Speicher-Griffe
+ * ({@link DeliveryWire}). Das ist die eigentliche Reduktion: die fünf Spalten
+ * kommen aus der Tabelle, nicht aus dem Feature.
+ *
+ * DIE ZEILEN SIND DER IST-ZUSTAND, NICHT DER WUNSCH. Jede Zeile sagt, was ihre
+ * Sorte HEUTE tut — samt der bekannten Defekte. Das ist Absicht und die
+ * Reihenfolge des Umbaus: erst die Tür samt vollständiger Tabelle, dann Sorte
+ * für Sorte umhängen, ohne jede Verhaltensänderung. Danach ist ein Defekt eine
+ * GEÄNDERTE ZEILE statt eines neuen Riegels (**A20**). Die bekannten Defekte
+ * haben eigene Deckblätter und werden dort entschieden, nicht hier: Termin 1645,
+ * Kreis-Live-Spiegel 1649, Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen
+ * 1648.
+ *
+ * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
+ *
+ *  - **Noch ruft diese Tür niemand.** Sie steht, die Tabelle ist vollständig,
+ *    der Verkehr läuft weiter an ihr vorbei. Das Umhängen ist der nächste
+ *    Schritt und ändert am Verhalten nichts.
+ *  - **Das Haus ist ausgenommen.** Seine Zeile steht in der Tabelle (der
+ *    gemessene Ist-Zustand gehört dazu), aber es wird hier nicht umgehängt: Aras
+ *    hat den Haus-Transport grundsätzlich in Frage gestellt („der Haus-Beitrag
+ *    geht an den Server, also an uns — das will ich grundsätzlich nicht", 1641v)
+ *    und das Thema nach 1646 gegeben. Wer es hier mit umhängt, baut womöglich
+ *    weg, was danach ohnehin wegfällt.
+ *  - **Der Stream gehört nicht hierher.** Live-Bild und -Ton an viele ist keine
+ *    Nachricht: es gibt nichts nachzuholen, und diese Tür trüge es auch nicht.
+ *    Er hat keine Sorte und bekommt keine.
+ *  - **Nicht jede Sendung im Baum steht in dieser Tabelle.** Gemessen sind die
+ *    Sorten aus Card 0.56. Daneben gibt es Sendungen, die dort nicht gemessen
+ *    wurden — die Kontakt-Anfrage (Weck-Sorte `contact`), die Verwalter-Bridge
+ *    in beide Richtungen, die Familien-Belohnung. Sie sind hier ABSICHTLICH
+ *    nicht deklariert: eine geratene Zeile ist schlimmer als keine, sie sagt dem
+ *    nächsten Leser, worauf er sich verlassen darf, und liegt daneben
+ *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre fünf Spalten
+ *    vorher und trägt sie ein.
+ *
+ * DREI ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
+ * hat zehn Zeilen; hier stehen dreizehn. Nichts davon ist eine neue Sorte: Beim
+ * Nachmessen für Schritt A hat sich jedes Mal gezeigt, dass EINE Card-Zeile für
+ * eine Spalte ZWEI Antworten geben müsste. In einer Prosa-Tabelle geht das (dort
+ * steht der Halbsatz daneben); in einem `Record` geht es nicht — die Tabelle
+ * müsste sich für eine Antwort entscheiden und die andere still verlieren.
+ * Genau diese Sorte Verlust hat das Deckblatt eingesammelt, darum sind es drei
+ * Zeilen geworden:
+ *
+ *  - **`call` / `group-call`** — die Card führt „Anruf / Klingeln" als eine
+ *    Zeile. Gemessen unterscheiden sie sich in ZWEI Spalten: der 1:1-Anruf löst
+ *    über {@link resolveCallTargets} auf und weckt allein mit dem nativen
+ *    Anruf-Push, das Gruppen-Klingeln löst über {@link deliveryFanOut} auf und
+ *    schickt Anruf-Push UND gewöhnlichen Weckruf.
+ *  - **`task` / `task-list`** — die Card führt „Aufgabe" mit „`task` / `list`"
+ *    in einer Zelle. Zwei Weck-Sorten und zwei Töpfe (`task`, `task_list`).
+ *  - **`group-area` / `group-moment`** — die Card führt die sieben Kreis-Bereiche
+ *    als eine Zeile und muss für den Spiegel „nur Momente" dazuschreiben.
+ *    Gemessen ist der Moment der einzige angemeldete Bereich UND hat eine eigene
+ *    Weck-Sorte samt stillem Rückzug.
+ *
+ * Zwei Angaben der Card sind dabei schärfer geworden, beide am Code nachgelesen:
+ * der Aufgaben-Topf heißt `task`/`task_list` (nicht `tasks`), und der Spiegel
+ * der Kreis-Nachricht ist nicht bloß „gedeckelt und spät", sondern
+ * `full-state-only` — sie trägt sich nie in die Änderungs-Historie ein, aus der
+ * das Delta gebaut wird, also bekommt ein Gerät, das schon einmal abgeglichen
+ * hat, sie gar nicht mehr.
+ */
+
+import { deriveRoomId } from "@/app/auth/share";
+import { resolveCallTargets } from "@/app/lib/call-targets";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Die Sorten
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Die Inhalts-Sorte — das Pflicht-Argument von {@link deliver}.
+ *
+ * Eine neue Sorte hier anzuhängen genügt NICHT: {@link DELIVERY_RULES} ist ein
+ * `Record` über genau diese Union, also verlangt der Übersetzer im selben Zug
+ * eine vollständige Zeile mit allen fünf Spalten. Genau das ist der Punkt.
+ */
+export type DeliveryKind =
+  | "message"
+  | "file"
+  | "calendar"
+  | "task"
+  | "task-list"
+  | "call"
+  | "group-call"
+  | "space"
+  | "group-message"
+  | "group-file"
+  | "group-timeline"
+  | "group-area"
+  | "group-moment";
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 1 — wer bekommt es
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Wie aus den ANKERN des Aufrufers Ziel-Geräte werden.
+ *
+ * Anker heißt: an wen der Nutzer sich gerichtet hat. Das ist keine Behauptung
+ * und fällt nie weg (**P16**) — enger oder weiter wird ausschließlich der Kreis
+ * der Geschwister-Geräte, die niemand genannt hat.
+ */
+export type TargetRule =
+  /**
+   * Anker + seine BELEGTEN Geschwister-Geräte, aufgelöst über die Empfänger-Tür
+   * ({@link resolveCallTargets} → {@link delivery-targets}). Der aufgeschriebene
+   * Weg.
+   */
+  | { how: "anchor-fanout" }
+  /**
+   * Genau die übergebenen Kennungen, kein Fan-out. Zeigt eine davon auf ein
+   * totes Gerät, erreicht die Sendung niemanden, und einen zweiten Weg gibt es
+   * nicht — darum verlangt diese Form einen Satz, warum das hier so ist.
+   */
+  | { how: "anchor-only"; why: string }
+  /**
+   * Jedes BELEGTE Gerät jeder übergebenen Person, aufgelöst über die
+   * Empfänger-Tür. Anders als `anchor-fanout` sind die Anker hier mehrere
+   * Menschen, nicht einer.
+   */
+  | { how: "person-devices" }
+  /**
+   * Kein Geräte-Fan-out beim Absender — die Sendung geht einmal hinaus, ein
+   * Relay fächert auf. Verlangt einen Satz, weil damit ein Dritter zwischen
+   * Absender und Empfänger steht.
+   */
+  | { how: "server-relay"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 2 — was weckt ihn
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** An wen der Weckruf geht. */
+export type WakeAudience =
+  /** Nur an Ziele, die live nicht erreicht wurden. Der Regelfall. */
+  | "unreached"
+  /** An jedes Ziel, unabhängig vom Live-Erfolg. */
+  | "all";
+
+/** Was diese Sorte auslöst, wenn sie ein Gerät wecken will. */
+export type WakeRule =
+  /**
+   * Der inhaltsfreie Weckruf über `/push/wakeup`. `onRevoke` ist die Sorte für
+   * einen Rückzug/eine Absage — `null` heißt: diese Sorte kennt keinen Rückzug.
+   * `capPerSend` deckelt, wie viele Empfänger EINE Sendung überhaupt weckt.
+   */
+  | {
+      via: "wakeup";
+      kind: WakeupKind;
+      onRevoke: WakeupKind | null;
+      audience: WakeAudience;
+      capPerSend: number | null;
+    }
+  /** Der native Anruf-Push (`/push/call`) statt des Weckrufs. */
+  | { via: "call-push"; audience: WakeAudience; why: string }
+  /**
+   * BEIDES nebeneinander — der native Anruf-Push für das gesperrte Gerät und
+   * zusätzlich der gewöhnliche Weckruf für die Web-Seite. Verlangt einen Satz,
+   * weil zwei Wege für dieselbe Sache zwei Drosseln und zwei Fehlerbilder
+   * bedeuten.
+   */
+  | { via: "call-push+wakeup"; kind: WakeupKind; audience: WakeAudience; why: string }
+  /** Gar kein Weckruf. */
+  | { via: "none"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 3 — Haltbarkeit beim Absender
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Was den Outbox-Eintrag wieder wegnimmt. */
+export type ClearRule =
+  /** Die Empfangs-Quittung der Gegenseite. Der einzige echte Beleg. */
+  | "ack"
+  /**
+   * Der eigene Sende-Erfolg — „gesendet = raus". Das ist KEIN Beleg: der
+   * Rückgabewert sagt nur, dass der Datenkanal die Bytes genommen hat.
+   */
+  | "own-send-ok";
+
+/** Ob und wie eine liegengebliebene Sendung noch einmal losgeschickt wird. */
+export type ResendRule =
+  /** Die lokale Warteschlange wird beim Verbinden abgearbeitet. */
+  | "flush"
+  /** Zusätzlich das Delta „was kam seit X?" über einen Rebuilder. */
+  | "flush+delta"
+  /** Nichts — was liegenbleibt, bleibt liegen. */
+  | "none";
+
+/** Wann und wie lange die Sendung beim Absender aufgehoben wird. */
+export type DurabilityRule =
+  | {
+      /**
+       * `before-send` — vorgemerkt, BEVOR gesendet wird. Zuckt die Leitung
+       * danach oder stirbt die App im Quittungs-Fenster, liegt die Sendung
+       * bereits sicher da.
+       *
+       * `after-failed-send` — nur vorgemerkt, wenn der Sende-Aufruf `false`
+       * gab. Und der gibt `true` zurück, sobald der Datenkanal die Bytes
+       * angenommen hat, nicht wenn die Gegenseite sie hat: es gibt also einen
+       * Halb-Erfolg, der als Voll-Erfolg gebucht wird.
+       */
+      parkAt: "before-send" | "after-failed-send";
+      clearedBy: ClearRule;
+      /** Steht die Sendung in der Sende-Historie des Paar-Raums? */
+      sendHistory: boolean;
+      resend: ResendRule;
+    }
+  | { parkAt: "none"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 4 — was meine eigenen Geräte bekommen
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** WANN die Sendung auf den eigenen weiteren Geräten ankommt. */
+export type MirrorTiming =
+  /** Im selben Moment. Der aufgeschriebene Weg. */
+  | "live"
+  /**
+   * Erst beim nächsten Stand-Austausch. Es kommt nach, aber es ist nicht da —
+   * genau das ist „nicht flüssig".
+   */
+  | "next-exchange"
+  /**
+   * Nur im VOLL-Stand, nicht im Delta. Ein Gerät, das schon einmal abgeglichen
+   * hat, bekommt es damit gar nicht mehr — die Sendung trägt sich nie in die
+   * Änderungs-Historie ein, aus der das Delta gebaut wird. Sieht von außen aus
+   * wie „kommt später", ist aber „kommt nie".
+   */
+  | "full-state-only";
+
+/** WAS vom Spiegel wirklich mitreist. */
+export type MirrorPayload =
+  /** Alles, was die Sorte ausmacht. */
+  | "full"
+  /**
+   * Die Bytes laufen nur LIVE mit; wer gerade nicht da war, bekommt sie nie
+   * nach. Absicht — die Warteschlange ist ein Speicher-Topf, und eine 5-MB-Datei
+   * sprengt ihn.
+   */
+  | "live-bytes-only";
+
+/** Ob und wie die Sendung auf den EIGENEN weiteren Geräten landet. */
+export type MirrorRule =
+  | {
+      via: "pot";
+      /** Die Töpfe am Geräte-Abgleich, unter denen diese Sorte reist. */
+      pots: string[];
+      timing: MirrorTiming;
+      payload: MirrorPayload;
+    }
+  | { via: "none"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 5 — was passiert, wenn niemand da ist
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Was mit der Sendung geschieht, wenn kein Ziel live erreicht wird. */
+export type OfflineRule =
+  /** Sie wartet lokal, das Ziel wird geweckt, der Nachlieferer schickt sie. */
+  | { then: "queue-and-wake" }
+  /** Das Ziel wird geweckt, aber es wartet nichts — der Weckruf ist alles. */
+  | { then: "wake-only"; why: string }
+  /** Sie wird verworfen. */
+  | { then: "drop"; why: string }
+  /** Das Relay puffert nicht — was niemand hört, ist weg. */
+  | { then: "relay-drops"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Die Zeile
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Eine vollständige Sorten-Zeile: alle fünf Spalten, keine optional.
+ *
+ * Kein Feld ist `?`. Das ist der Riegel — wer eine Sorte anlegt und eine Spalte
+ * offen lässt, bekommt einen Übersetzungsfehler, keine stille Vorgabe.
+ */
+export interface DeliveryRule {
+  targets: TargetRule;
+  wake: WakeRule;
+  durability: DurabilityRule;
+  mirror: MirrorRule;
+  offline: OfflineRule;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Die Tabelle — der Ist-Zustand, Zeile für Zeile
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Was jede Sorte heute tut. Gemessen an den echten Modulen (Deckblatt 1661,
+ * Schritt A), nicht aus Card 0.56 abgeschrieben — die Card war die Vorlage, die
+ * Zeilen sind nachgefahren.
+ *
+ * ZUERST DIE BEDIENUNGSANLEITUNG FÜR DIE NÄCHSTE SORTE. Wer hier eine Zeile
+ * anlegt, misst ihre fünf Spalten, statt sie zu schätzen — eine geratene Zeile
+ * ist schlimmer als keine (**A17**). Und wo eine Spalte leer bleibt, verlangt
+ * ihr Datentyp einen Satz: nicht als Formalie, sondern weil genau diese Sätze
+ * die Stellen sind, an denen bisher niemand hingesehen hat.
+ */
+export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
+  /**
+   * 1:1-Text. Der aufgeschriebene Weg — die einzige Sorte, bei der alle fünf
+   * Spalten so aussehen, wie man es sich denken würde.
+   */
+  message: {
+    targets: { how: "anchor-fanout" },
+    wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * 1:1-Datei. Wie die Nachricht, mit einer Ausnahme in der Haltbarkeit: gegen
+   * eine Gegenseite, die Dateien nicht quittiert (Alt-Client), wird erst NACH
+   * einem Fehlschlag vorgemerkt — sonst würde die Datei bei jedem Verbinden
+   * komplett neu übertragen. Für jede quittungsfähige Gegenseite gilt die Zeile
+   * wie sie dasteht.
+   */
+  file: {
+    targets: { how: "anchor-fanout" },
+    wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Termin. Die Zeile, an der die ganze Card hängt — sie steht im Menü neben
+   * der Aufgabe und ist in drei von fünf Spalten anders. Sie wird hier NICHT
+   * repariert; der Defekt hat sein eigenes Deckblatt (1645). Was danebensteht,
+   * ist der Gewinn: der Unterschied ist jetzt eine sichtbare Zeile statt einer
+   * Eigenheit, die man nur findet, wenn man zwei Dateien nebeneinanderlegt.
+   */
+  calendar: {
+    targets: {
+      how: "anchor-only",
+      why: "Die eingebackenen Kennungen aus dem Termin-Datensatz (`CalendarEvent.invitees`), so wie sie beim Anlegen in der Kontaktliste standen. Zeigt eine davon auf ein totes Gerät, erreicht der Termin niemanden, und einen zweiten Weg gibt es nicht — der Rückhol-Weg (`calendar-resync`) löst Geschwister-Geräte sehr wohl auf, der Sende-Weg nicht. Defekt, 1645.",
+    },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: "revoke", audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Aufgabe. Dieselbe enge Ziel-Menge wie der Termin — und sonst in jeder
+   * Spalte das Gegenteil: vorgemerkt vor dem Senden, mit Quittungs-Kennung, in
+   * der Sende-Historie, mit Nachlieferer auf beiden Wegen (Warteschlange und
+   * Delta-Rebuilder).
+   */
+  task: {
+    targets: {
+      how: "anchor-only",
+      why: "Die eingebackenen `invitedMembers[].deviceId` plus `invitedBy`. Dieselbe Lücke wie beim Termin — nur ohne dessen Haltbarkeits-Loch daneben.",
+    },
+    wake: { via: "wakeup", kind: "task", onRevoke: "revoke", audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Listen-Eintrag. Mechanisch die Aufgabe, aber mit eigener Weck-Sorte
+   * (`list` → „Neuer Listen-Eintrag") und eigenem Topf. Steht darum als eigene
+   * Zeile: eine gemeinsame Zeile müsste sich für eine der beiden Weck-Sorten
+   * entscheiden und die andere still verlieren.
+   */
+  "task-list": {
+    targets: {
+      how: "anchor-only",
+      why: "Wie die Aufgabe: die eingebackenen `invitedMembers[].deviceId` der Liste plus `invitedBy`.",
+    },
+    wake: { via: "wakeup", kind: "list", onRevoke: "revoke", audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
+  call: {
+    targets: { how: "anchor-fanout" },
+    wake: {
+      via: "call-push",
+      audience: "all",
+      why: "Der native Anruf-Push (`/push/call`) weckt das gesperrte Gerät mit Klingelton — ein gewöhnlicher Weckruf könnte das nicht. Er geht an JEDES Ziel, nicht nur an nicht erreichte: es soll überall klingeln, bis einer abnimmt. Er ist bewusst nicht gedrosselt.",
+    },
+    durability: {
+      parkAt: "none",
+      why: "Ein Anruf, der zehn Minuten später klingelt, ist schlimmer als keiner. Absicht, kein Mangel.",
+    },
+    mirror: {
+      via: "none",
+      why: "Das Anruf-Ereignis ist rein lokal (`calls.ts`, Anruf-Log auf diesem Gerät). Die Anruf-ZEILE im Chat reist als `chat_message` mit — der Anruf selbst nie.",
+    },
+    offline: {
+      then: "drop",
+      why: "20 s Vormerk-Fenster, dann „nicht erreichbar“ und die Klingel-Meldung wird per Anruf-Rücknahme weggeräumt. Nichts wird aufgehoben.",
+    },
+  },
+
+  /**
+   * Gruppen-/Kreis-Klingeln. In Card 0.56 steht es mit dem 1:1-Anruf in EINER
+   * Zeile; gemessen unterscheiden sich beide in zwei von fünf Spalten (Ziele
+   * und Weckruf), darum hier zwei Zeilen. Genau dafür ist die Tabelle da.
+   */
+  "group-call": {
+    targets: { how: "person-devices" },
+    wake: {
+      via: "call-push+wakeup",
+      kind: "message",
+      audience: "all",
+      why: "BEIDES nebeneinander: der native Anruf-Push für das gesperrte Gerät, und zusätzlich der gewöhnliche Weckruf für die Web-Seite. Der zweite unterliegt der 20-s-Drossel, der erste nicht — dieselbe Sendung hat damit zwei Fehlerbilder.",
+    },
+    durability: {
+      parkAt: "none",
+      why: "Live-only, ausdrücklich ohne Warteschlange (`sendGroupCallRing`). Wiederholt wird nur innerhalb des Klingel-Fensters.",
+    },
+    mirror: { via: "none", why: "Wie beim 1:1-Anruf: kein Topf am Geräte-Abgleich." },
+    offline: {
+      then: "drop",
+      why: "Der Empfänger verwirft jeden Ring, der älter als 45 s ist (Reconnect-Nachzügler); der Anrufer räumt nach 35 s die Klingel-Meldungen der Nie-Beigetretenen weg.",
+    },
+  },
+
+  /**
+   * Haus-Beitrag. STEHT HIER, WIRD ABER NICHT UMGEHÄNGT — Aras hat den
+   * Haus-Transport grundsätzlich in Frage gestellt (1641v), das Thema liegt in
+   * 1646. Die Zeile ist der gemessene Ist-Zustand, damit der Vergleich
+   * vollständig ist; sie ist keine Zusage, dass die Tür ihn heute trüge.
+   *
+   * Was ihr dafür fehlt: der Weck-Deckel wird beim Haus NACH einer
+   * Vorlieben-Auswahl angewandt (wer will überhaupt geweckt werden), die diese
+   * Tür nicht kennt. `capPerSend` allein bildet das nicht ab.
+   */
+  space: {
+    targets: {
+      how: "server-relay",
+      why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v).",
+    },
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: 3 },
+    durability: {
+      parkAt: "none",
+      why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server.",
+    },
+    mirror: {
+      via: "none",
+      why: "Gemessen: in den 74 `space*`-Modulen steht KEINE Anmeldung am Geräte-Abgleich (0 von 35 anmeldenden Dateien). Ein Haus liegt auf meinem zweiten Gerät nicht, weil mein erstes es dorthin gibt, sondern weil irgendein anderes Mitglied einen Haus-Sync schickt. Ein stilles Haus hat keinen Anlass zu senden.",
+    },
+    offline: {
+      then: "relay-drops",
+      why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646).",
+    },
+  },
+
+  /**
+   * Kreis-Nachricht. Der Kreis ist der Beweis der Card an einem Bildschirm:
+   * dieselbe Gruppe, dieselbe Sekunde, drei verschiedene Antworten auf „was
+   * bekommen die anderen Geräte" — vollständig (Lebenslauf), halb (Chat), gar
+   * nicht (die Bereiche).
+   */
+  "group-message": {
+    targets: {
+      how: "anchor-only",
+      why: "Ein Paar-Raum je MITGLIED (`buildGroupRecipients`). Ein Mitglieds-Eintrag ist die kanonische Kennung einer PERSON, nicht eines Geräts — der Fanout adressiert Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich selbst über seinen eigenen Verteiler. Saubere Arbeitsteilung; sie steht und fällt damit, dass jede Sorte am Verteiler wirklich angemeldet ist.",
+    },
+    wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: {
+      via: "pot",
+      pots: ["chat_message"],
+      timing: "full-state-only",
+      payload: "full",
+    },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Kreis-Datei. Die einzige Sorte, die auf dem eigenen Zweitgerät ÜBERHAUPT
+   * KEINEN Weg hat: der Live-Spiegel ist für Gruppen abgeriegelt, und Bytes
+   * reisen bewusst nie über die Warteschlange. Im 1:1 kommt dasselbe Bild an,
+   * solange das zweite Gerät gerade da ist.
+   */
+  "group-file": {
+    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
+    wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: {
+      via: "none",
+      why: "Kein Weg: der Live-Spiegel steigt bei Gruppen-Räumen aus, und der Voll-Stand filtert Medien-Nachrichten heraus. Das ist der Unterschied zur Absichts-Zeile bei der 1:1-Datei — dort kommt sie nie NACH, hier kommt sie gar nicht.",
+    },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Kreis-Lebenslauf (Meta, Mitglieder, Karten-Eintrag). Der einzige der vier
+   * Kreis-Wege, der auf den eigenen Geräten vollständig ankommt — der
+   * aufgeschriebene Weg.
+   */
+  "group-timeline": {
+    targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
+    wake: {
+      via: "wakeup",
+      kind: "message",
+      onRevoke: null,
+      audience: "unreached",
+      capPerSend: null,
+    },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: { via: "pot", pots: ["group"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Kreis-Bereich: Stundenplan, Kosten, Pinnwand, Abstimmung, Bringliste,
+   * Budget. SECHS Bereiche, und keiner davon hat einen Weg zum eigenen
+   * Zweitgerät — nicht über den Fanout (meine Geschwister-Geräte sind nicht in
+   * der Menge) und nicht über den Verteiler (keine Anmeldung). Hier NICHT
+   * repariert, eigenes Deckblatt (1655).
+   */
+  "group-area": {
+    targets: { how: "person-devices" },
+    wake: {
+      via: "wakeup",
+      kind: "family",
+      onRevoke: null,
+      audience: "unreached",
+      capPerSend: null,
+    },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: {
+      via: "none",
+      why: "Der SCHALTER reist (Topf `group_areas` — welche Bereiche die Gruppe eingeschaltet hat), der INHALT nicht: die sechs Bereichs-Module melden sich nirgends am Verteiler an. Auf dem zweiten Gerät steht der Bereich also da und ist leer — die unangenehmste Gestalt der Lücke, denn ein leerer Bereich sieht aus wie „da war halt noch nichts“. Defekt, 1655.",
+    },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Kreis-Moment. Steht getrennt von den übrigen Bereichen, weil er sich in
+   * zwei Spalten von ihnen unterscheidet: eigene Weck-Sorte (`moment`, mit
+   * stillem Rückzug) und als EINZIGER Bereich am Verteiler angemeldet. In Card
+   * 0.56 stehen beide in einer Zeile, die dort für den Spiegel zwei Antworten
+   * geben muss — hier kann sie das nicht, und das ist der Gewinn.
+   */
+  "group-moment": {
+    targets: { how: "person-devices" },
+    wake: {
+      via: "wakeup",
+      kind: "moment",
+      onRevoke: "revoke",
+      audience: "unreached",
+      capPerSend: null,
+    },
+    durability: {
+      parkAt: "after-failed-send",
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: { via: "pot", pots: ["moment"], timing: "live", payload: "live-bytes-only" },
+    offline: { then: "queue-and-wake" },
+  },
+};
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Die Tür
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Ein einzelnes Ziel-Gerät samt dem Paar-Raum dorthin. */
+export interface DeliveryTarget {
+  /** Kennung des Ziel-Geräts. */
+  deviceId: string;
+  /** Der Paar-Raum `sort([meinGerät, Ziel-Gerät])` — eine Aushandlung je Raum. */
+  roomId: string;
+  /** Hauptgerät-Marker der Gegenseite. Reine Beschriftung, entscheidet kein Ziel. */
+  isMain: boolean;
+  /**
+   * Der ANKER — die Kennung, an die der Nutzer sich gerichtet hat. Sie ist keine
+   * Behauptung und fällt nie weg (**P16**).
+   */
+  isAnchor: boolean;
+}
+
+/** Was der Aufrufer über SEINE Sendung sagt — nie, wie sie zugestellt wird. */
+export interface DeliveryRequest {
+  /** Das eigene Gerät. Es wird nie zum Ziel — man schickt sich nichts selbst. */
+  fromDeviceId: string;
+  /**
+   * An WEN sich der Nutzer gerichtet hat. Je nach Sorte: die eine Kennung des
+   * Kontakts, die eingebackenen Kennungen des Termins, die Mitglieder des
+   * Kreises. Was daraus wird, sagt die Sorte — nicht der Aufrufer.
+   */
+  anchors: string[];
+  /**
+   * Ein Rückzug/eine Absage statt einer neuen Sache. Wählt die stille
+   * Weck-Sorte, wenn die Zeile eine hat.
+   */
+  revoke?: boolean;
+}
+
+/** In welcher Phase die Buchhaltung angestoßen wird. */
+export type DeliveryPhase =
+  /** Vorgemerkt, noch nicht raus — der Eintrag in der Sende-Historie. */
+  | "queued"
+  /** Der Kanal hat die Bytes genommen — die Bremse gegen doppeltes Senden. */
+  | "sent";
+
+/** Wie ein einzelnes Ziel geweckt werden soll. Die Tür rechnet es aus der Zeile aus. */
+export type WakeInstruction =
+  | { via: "wakeup"; kind: WakeupKind }
+  | { via: "call-push" }
+  | { via: "call-push+wakeup"; kind: WakeupKind };
+
+/**
+ * Die feature-eigenen Griffe: BYTES und Speicher, sonst nichts.
+ *
+ * Was hier NICHT steht, ist die Politik — wann vorgemerkt wird, wer geweckt
+ * wird, ob gespiegelt wird. Das entscheidet die Zeile in {@link DELIVERY_RULES}.
+ * Ein Aufrufer, der die Reihenfolge selbst in die Hand nimmt, hat die Tür
+ * umgangen, auch wenn er sie ruft.
+ */
+export interface DeliveryWire {
+  /**
+   * Die Bytes an EIN Ziel geben.
+   *
+   * `true` heißt NUR: der Datenkanal hat sie angenommen. Es heißt nicht, dass
+   * die Gegenseite sie hat — genau diese Verwechslung ist der Termin-Defekt.
+   */
+  send(target: DeliveryTarget): Promise<boolean>;
+  /** Die Leitung anstoßen, bevor gesendet wird (lazy mesh, idempotent). */
+  ensure?(target: DeliveryTarget): void;
+  /** Die Sendung für dieses Ziel dauerhaft vormerken (Outbox). */
+  park?(target: DeliveryTarget): void | Promise<void>;
+  /** In die Sende-Historie eintragen bzw. als gesendet markieren. */
+  note?(target: DeliveryTarget, phase: DeliveryPhase): void;
+  /** Ein Ziel wecken, das live nicht erreicht wurde. */
+  wake?(target: DeliveryTarget, how: WakeInstruction): void | Promise<void>;
+  /**
+   * Auf die EIGENEN weiteren Geräte spiegeln. Genau EINMAL je Sendung, nicht je
+   * Ziel — und vor dem Senden: was ich geschrieben habe, gehört auf meine
+   * eigenen Geräte, ob die Gegenseite erreichbar ist oder nicht.
+   */
+  mirror?(): void | Promise<void>;
+}
+
+/** Was aus einer Zustellung geworden ist. */
+export interface DeliveryOutcome {
+  /** Mindestens ein Ziel hat die Sendung live angenommen. */
+  delivered: boolean;
+  /** An wen es überhaupt ging — die aufgelösten Ziele. */
+  targets: DeliveryTarget[];
+  /** Ziele, die live nicht erreicht wurden. */
+  pendingDeviceIds: string[];
+  /** Ziele, für die wirklich etwas vorgemerkt wurde. */
+  parkedDeviceIds: string[];
+  /** Ziele, die wirklich geweckt wurden. */
+  wokenDeviceIds: string[];
+}
+
+/**
+ * Die Ziel-Menge einer Sorte — Spalte 1, ohne zu senden.
+ *
+ * Steht getrennt, weil die Frage „wer bekommt das" auch außerhalb einer
+ * Zustellung vorkommt (Anzeige der Empfänger, Vorab-Prüfung) und weil sie sich
+ * so einzeln gegenmessen lässt.
+ */
+export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): DeliveryTarget[] {
+  const rule = DELIVERY_RULES[kind].targets;
+  const seen = new Set<string>();
+  const out: DeliveryTarget[] = [];
+  const add = (deviceId: string, isMain: boolean, isAnchor: boolean) => {
+    if (!deviceId || deviceId === req.fromDeviceId || seen.has(deviceId)) return;
+    seen.add(deviceId);
+    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId), isMain, isAnchor });
+  };
+
+  switch (rule.how) {
+    case "anchor-fanout":
+      // Die Empfänger-Tür macht die Auffächerung samt Anker-Vorrang selbst.
+      for (const anchor of req.anchors) {
+        for (const t of resolveCallTargets(req.fromDeviceId, anchor)) {
+          add(t.deviceId, t.isMain, t.isKnown);
+        }
+      }
+      return out;
+    case "anchor-only":
+      for (const anchor of req.anchors) add(anchor, false, true);
+      return out;
+    case "person-devices": {
+      // Ebenfalls die Empfänger-Tür — nur mit mehreren Menschen als Anker.
+      const index = buildDeliveryIndex();
+      for (const anchor of req.anchors) {
+        for (const id of index.devicesOf(anchor)) add(id, index.isMain(id), id === anchor);
+      }
+      return out;
+    }
+    case "server-relay":
+      // Kein Geräte-Fan-out beim Absender: die Sendung geht einmal hinaus.
+      return out;
+  }
+}
+
+/** Wie ein nicht erreichtes Ziel dieser Sorte geweckt wird — oder gar nicht. */
+function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstruction | null {
+  const wake = DELIVERY_RULES[kind].wake;
+  switch (wake.via) {
+    case "wakeup": {
+      const which = revoke ? wake.onRevoke : wake.kind;
+      return which ? { via: "wakeup", kind: which } : null;
+    }
+    case "call-push":
+      return { via: "call-push" };
+    case "call-push+wakeup":
+      return { via: "call-push+wakeup", kind: wake.kind };
+    case "none":
+      return null;
+  }
+}
+
+/**
+ * DIE TÜR. Eine Sendung hinaus — die Sorte ist Pflicht, alles Weitere folgt aus
+ * ihr.
+ *
+ * Die Reihenfolge steht hier und nicht beim Feature, weil genau sie
+ * auseinandergelaufen ist (Termin gegen Aufgabe, drei von fünf Spalten):
+ *
+ *  1. **Spiegeln** — vor dem Senden und unabhängig davon. Was ich geschrieben
+ *     habe, gehört auf meine eigenen Geräte, ob die Gegenseite erreichbar ist
+ *     oder nicht.
+ *  2. **Je Ziel:** Leitung anstoßen → bei `before-send` vormerken und in die
+ *     Sende-Historie eintragen → senden → bei Erfolg als gesendet markieren,
+ *     sonst bei `after-failed-send` vormerken.
+ *  3. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
+ *     womit (Weckruf, Anruf-Push, beides, gar nicht), und wie viele höchstens.
+ *
+ * Ein `park`, das der Aufrufer nicht anbietet, wird nicht ersatzweise erfunden:
+ * die Zeile sagt, was passieren SOLL, der Aufrufer liefert das Werkzeug dafür.
+ * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
+ * stillen Erfolg.
+ */
+export async function deliver(
+  kind: DeliveryKind,
+  req: DeliveryRequest,
+  wire: DeliveryWire,
+): Promise<DeliveryOutcome> {
+  const rule = DELIVERY_RULES[kind];
+
+  // EINE SORTE, DIE DIESE TUER NICHT TRAEGT, WIRFT — sie tut nicht so, als sei
+  // sie zugestellt worden. `server-relay` faechert beim Absender gar nicht auf;
+  // ohne diese Zeile liefe `deliver` durch, faende null Ziele und meldete
+  // `delivered: false` — also genau das stille Nichts, das dieses Deckblatt
+  // eingesammelt hat (**P16**: ein Ja der App muss wahr sein, und ein „nichts
+  // passiert" darf nicht wie ein Sende-Versuch aussehen). Der Haus-Transport
+  // liegt in 1646 und braucht mehr als eine Zeile hier.
+  if (rule.targets.how === "server-relay") {
+    throw new Error(
+      `delivery-pipeline: '${kind}' geht nicht ueber diese Tuer (server-relay). ` +
+        `Grund: ${rule.targets.why}`,
+    );
+  }
+
+  const targets = deliveryTargetsFor(kind, req);
+  const pendingDeviceIds: string[] = [];
+  const parkedDeviceIds: string[] = [];
+  const wokenDeviceIds: string[] = [];
+  let delivered = false;
+
+  if (rule.mirror.via === "pot" && wire.mirror) await wire.mirror();
+
+  const parkBefore = rule.durability.parkAt === "before-send";
+  const parkAfterFailure = rule.durability.parkAt === "after-failed-send";
+  const history = rule.durability.parkAt === "none" ? false : rule.durability.sendHistory;
+
+  for (const target of targets) {
+    wire.ensure?.(target);
+    if (parkBefore && wire.park) {
+      await wire.park(target);
+      parkedDeviceIds.push(target.deviceId);
+    }
+    if (parkBefore && history) wire.note?.(target, "queued");
+    const ok = await wire.send(target);
+    if (ok) {
+      delivered = true;
+      if (history) wire.note?.(target, "sent");
+    } else {
+      pendingDeviceIds.push(target.deviceId);
+      if (parkAfterFailure && wire.park) {
+        await wire.park(target);
+        parkedDeviceIds.push(target.deviceId);
+      }
+      if (parkAfterFailure && history) wire.note?.(target, "queued");
+    }
+  }
+
+  const how = wakeInstructionFor(kind, req.revoke === true);
+  if (how && wire.wake) {
+    const audience =
+      rule.wake.via === "none"
+        ? []
+        : rule.wake.audience === "all"
+          ? targets
+          : targets.filter((t) => pendingDeviceIds.includes(t.deviceId));
+    const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
+    const chosen = cap === null ? audience : audience.slice(0, cap);
+    for (const target of chosen) {
+      await wire.wake(target, how);
+      wokenDeviceIds.push(target.deviceId);
+    }
+  }
+
+  return { delivered, targets, pendingDeviceIds, parkedDeviceIds, wokenDeviceIds };
+}

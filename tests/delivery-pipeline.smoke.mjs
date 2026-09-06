@@ -1,0 +1,509 @@
+// Die Zustell-Tuer: die Sorte ist Pflicht, und alles Weitere folgt aus ihr
+// (Deckblatt 1661, Sollform in Card 0.56).
+//
+// DER BEFUND, DEN DIESER LAUF FESTNAGELT. Ein Feature, das etwas an einen
+// anderen Menschen schickt, beantwortet fuenf Fragen. Genau EINE davon war als
+// TUER gebaut (`delivery-targets.ts`) — und die ist von sieben verstreuten
+// Sende-Stellen auf eine gefallen und bei einer geblieben. Die vier anderen
+// waren LISTEN und sind gewachsen (Weck-Sorten 7 -> 12) oder auseinandergelaufen
+// (Termin und Aufgabe stehen im Menue nebeneinander und sind in drei von fuenf
+// Spalten verschieden). Dieselben Menschen haben beides geschrieben — der
+// Unterschied liegt an der BAUFORM (**S12**).
+//
+// WAS DIESER LAUF PRUEFT, in vier Haelften:
+//
+//  A) DASS DIE TABELLE VOLLSTAENDIG IST — und zwar dort, wo der Uebersetzer
+//     BLIND ist. Dass eine Zeile fehlt oder eine Spalte fehlt, faengt
+//     `Record<DeliveryKind, DeliveryRule>` selbst; das ist gemessen (unten) und
+//     braucht keinen Lauf. Was tsc NICHT sieht: eine LEERE Begruendung. `why: ""`
+//     uebersetzt tadellos und ist trotzdem genau das „geht nicht" ohne Grund,
+//     das **P14** verbietet. Abschnitt 1 ist der Halt dafuer.
+//
+//  B) DASS DIE ZIEL-MENGE AUS DER ZEILE KOMMT. Abschnitt 2 faehrt
+//     `deliveryTargetsFor` gegen ECHTE P-256-Schluessel und eine echte,
+//     beglaubigte Geraete-Liste (derselbe Aufbau wie
+//     `delivery-targets.smoke.mjs`, **A13**) — nicht gegen einen Nachbau.
+//     Mit Gegenprobe in beide Richtungen: das Zweitgeraet IST erreichbar (die
+//     `anchor-fanout`-Sorte holt es), und die `anchor-only`-Sorte daneben holt
+//     es nicht. Ohne die erste Haelfte hiesse die 1 vielleicht nur, dass das
+//     Messinstrument kein Zweitgeraet sieht.
+//
+//  C) DASS DIE REIHENFOLGE AUS DER ZEILE KOMMT UND NICHT VOM AUFRUFER.
+//     Abschnitte 3 bis 5. Das ist der eigentliche Gewinn: Termin und Aufgabe
+//     unterscheiden sich heute darin, WANN vorgemerkt wird — und diese
+//     Entscheidung liegt jetzt in der Tabelle, nicht in zwei Dateien, die man
+//     nebeneinanderlegen muss.
+//
+//     Dazu gehoert der Halt, dass eine Sorte, die diese Tuer NICHT traegt
+//     (`server-relay`, das Haus), WIRFT statt still nichts zu tun. Ohne ihn
+//     liefe `deliver` durch, faende null Ziele und meldete „nicht zugestellt" —
+//     ununterscheidbar von einem echten Fehlschlag, und genau diese Sorte
+//     Schweigen hat 1641 zwei Dutzend Mal eingesammelt (**P16**).
+//
+//  D) DASS DER GEMESSENE UNTERSCHIED STEHEN BLEIBT. Abschnitt 6 prueft die
+//     BEZIEHUNG zwischen zwei Zeilen (Termin gegen Aufgabe: genau drei von fuenf
+//     Spalten verschieden, und welche), nicht das Vorkommen einzelner Werte.
+//     Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen.
+//
+// WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
+//
+//  * ER SAGT NICHTS DARUEBER, OB DIE APP DIESE TUER BENUTZT. Zum Zeitpunkt
+//    dieses Laufs ruft sie niemand; das Umhaengen ist der naechste Schritt.
+//    Solange die tieferliegenden Sende-Funktionen von ueberall erreichbar sind,
+//    ist die Tuer eine Bitte und kein Riegel — dieser Lauf misst, dass sie
+//    richtig antwortet, nicht dass niemand an ihr vorbeigeht.
+//  * ER SAGT NICHTS DARUEBER, OB DIE ZEILEN STIMMEN. Sie sind an den echten
+//    Modulen gemessen worden (Schritt A), aber dieser Lauf vergleicht sie nicht
+//    gegen die heutigen Sende-Stellen. Das tut das Umhaengen selbst: faellt dort
+//    ein Unterschied auf, den die Tabelle nicht abbildet, ist die TABELLE falsch.
+//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
+//    beim zweiten Geraet ankommt, ist hier nicht gefahren.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt. Gemessen gegen `f9ae5c9b`
+// (origin/main) plus diesen Umbau.
+//
+//   hier, Node v22.22.1:            heil 5 von 5 GRUEN   ·  M5 5 von 5 ROT
+//   auf der Gate-Maschine,
+//   Node v22.23.2 (einzeln,
+//   nicht das ganze Gate):          heil 3 von 3 GRUEN   ·  M5 3 von 3 ROT
+//
+// Die zweite Zeile steht da, weil eine Zahl von HIER nichts darueber sagt, wie
+// der Lauf DORT ausfaellt: das Gate laeuft auf dem Bau-Server, und die
+// Nebenfassung weicht ab (Card 0.54). Gemessen ist beides, nicht nur das
+// naheliegende.
+//
+// UND JEDER MUTANT MIT DEM HALT, AN DEM ER STIRBT — zwei Mutanten am selben
+// Halt sagen nichts ueber die Halte dahinter (1562at):
+//
+//   M1  eine ZEILE fehlt (`task-list` geloescht)            -> tsc ROT, dieser Lauf startet gar nicht
+//   M2  eine SPALTE fehlt (`calendar.mirror` geloescht)     -> tsc ROT, dieser Lauf startet gar nicht
+//   M3  neue Sorte ohne Zeile (`| "moment-neu"`)            -> tsc ROT, dieser Lauf startet gar nicht
+//   M4  leere Begruendung (`call.durability.why = ""`)      -> tsc GRUEN, hier ROT an Abschnitt 1
+//   M5  `anchor-only` faechert doch auf                     -> ROT an Abschnitt 2
+//   M6  `before-send` merkt erst nach dem Fehlschlag vor    -> ROT an Abschnitt 3
+//   M7  Spiegel laeuft NACH dem Senden                      -> ROT an Abschnitt 4
+//   M8  `audience: "unreached"` weckt doch alle             -> ROT an Abschnitt 5
+//   M9  Termin und Aufgabe tauschen ihre Haltbarkeit        -> ROT an Abschnitt 3 UND 6 (s.u.)
+//   M10 durchgehende Umbenennung einer Hilfsfunktion        -> GRUEN GEBLIEBEN
+//   M11 der Wurf fuer `server-relay` ausgebaut               -> ROT an Abschnitt 2 (3 von 3)
+//
+// M1 bis M3 sind der eigentliche Riegel, und sie sterben VOR diesem Lauf — das
+// ist Absicht und der Grund, warum die Tabelle ein `Record` ist und keine Liste:
+// eine halb deklarierte Sorte uebersetzt gar nicht erst. M4 ist die Luecke, die
+// genau darum bleibt: der Uebersetzer zaehlt Felder, er liest keine Saetze.
+// M10 wird gesetzt, um zu sehen, dass er NICHT rot wird — ein Lauf, der bei
+// einer harmlosen Umbenennung ausschlaegt, zeigt auf Namen statt auf Zusagen und
+// wird beim naechsten fremden Umbau weggeklickt (1575c).
+//
+// M9 IST DER LEHRREICHE, UND ZWAR AN EINEM HALT, DER GRUEN BLIEB. Die
+// Vertauschung laesst „genau drei von fuenf Spalten verschieden" UNBERUEHRT —
+// nach dem Tausch sind es wieder drei, nur im falschen Amt. Gefangen haben sie
+// allein die zwei RICHTUNGS-Halte am Ende von Abschnitt 6 („die Aufgabe merkt
+// vor, der Termin erst nach dem Fehlschlag — nicht umgekehrt"). Genau das ist
+// der Unterschied zwischen einer Zaehlung und einer Beziehung (1575f): eine
+// Vertauschung traegt dieselben Werte.
+//
+// UND ZWEI SACHEN, DIE DIESER LAUF AN SICH SELBST GEFUNDEN HAT — beide standen
+// in seiner ersten Fassung und waren gruen bzw. falsch rot:
+//
+//  * Der Parser der Weck-Union schnitt bis zum ersten `;` und lief in ein
+//    KOMMENTAR-Semikolon; zwei echte Sorten fehlten, dafuer stand eine aus dem
+//    Kommentar drin. Die Gegenprobe „mindestens zehn gefunden" war dabei gruen —
+//    9 echte plus 1 aus dem Kommentar sind auch zehn. Sie fragt jetzt nicht mehr
+//    nach einer Zahl, sondern danach, ob die GANZE Union verbraucht wurde.
+//  * Der Spalten-Vergleich in Abschnitt 6 zaehlte VIER statt drei, weil er die
+//    Begruendungs-Saetze mitverglich. `why` ist Prosa, keine Politik — jetzt
+//    wird ohne sie verglichen, und damit haengt die Zusage auch nicht mehr am
+//    Wortlaut.
+//
+// UND EINE, DIE BEIM MESSEN AUFFIEL: der erste Anlauf von M8 griff GAR NICHT
+// (das Suchmuster passte in der Einrueckung nicht), und der Lauf blieb gruen —
+// ununterscheidbar von „der Halt taugt nichts". Erst der Beleg, DASS der Mutant
+// im Baum steht, macht sein Ergebnis lesbar (1375).
+//
+// Laeuft als:  npx tsx tests/delivery-pipeline.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { clearServerVerbuende } = await import("../src/app/lib/signal/guardian-targets.ts");
+const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts");
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+// Als NAMENSRAUM, damit Abschnitt 1 die Sorten aus DERSELBEN Quelle zaehlt, aus
+// der die Tuer sie liest — sonst koennten Lauf und Tabelle auseinanderlaufen.
+const tuer = await import("../src/app/lib/delivery-pipeline.ts");
+const { DELIVERY_RULES, deliveryTargetsFor, deliver } = tuer;
+
+let failed = 0;
+function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
+
+const STAMP = "2026-02-01T00:00:00.000Z";
+
+/** Ein frisches Geraet: Schluesselpaar + selbst-zertifizierende Kennung. */
+async function newDevice() {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+/**
+ * Eine ganze Person aufbauen und ihre `device_roster`-Nachricht ueber den ECHTEN
+ * Sende-Weg bauen lassen — nicht ueber eine nachgebaute kanonische Form, sonst
+ * pruefte der Lauf nur zwei Kopien derselben Idee gegeneinander. Uebernommen aus
+ * `delivery-targets.smoke.mjs` (**A13**).
+ */
+async function buildPerson(deviceCount) {
+  const devices = [];
+  for (let i = 0; i < deviceCount; i++) devices.push(await newDevice());
+  const acct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const asDevice = (d, extra = {}) => store.set("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", ...extra,
+  }));
+
+  const certs = {};
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  for (const d of [...devices.slice(1), devices[0]]) {
+    asDevice(d);
+    store.delete("aregoland_account_key_cert");
+    certs[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
+  }
+
+  asDevice(devices[0], { isMainDevice: true });
+  const roster = {};
+  for (const [i, d] of devices.entries()) {
+    roster[d.deviceId] = { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0, updatedAt: STAMP, accountKeyCert: certs[d.deviceId] };
+  }
+  store.set("aregoland_account_devices", JSON.stringify(roster));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+  const msg = await buildMyDeviceRosterMessage();
+  return { devices, acct, certs, msg };
+}
+
+// ── Abschnitt 1: die Tabelle ist vollstaendig — auch dort, wo tsc blind ist ──
+//
+// Dass jede Sorte eine Zeile und jede Zeile alle fuenf Spalten hat, faengt der
+// Uebersetzer (M1/M2/M3 oben, alle drei tsc-rot). Hier steht der Halt fuer das,
+// was er NICHT sieht: eine leere Begruendung. Wo eine Spalte leer ist, verlangt
+// ihr Datentyp einen Satz — aber `why: ""` erfuellt `string` tadellos.
+{
+  const SORTEN = Object.keys(DELIVERY_RULES);
+  ok(SORTEN.length >= 10, `Vorbedingung: die Tabelle traegt Zeilen (${SORTEN.length})`);
+
+  // Ein Satz, der traegt, ist laenger als ein Achselzucken. 40 Zeichen ist die
+  // Untergrenze, nicht das Ziel — sie faengt `""`, `"—"` und `"n/a"`.
+  const MIN = 40;
+  const spalten = ["targets", "wake", "durability", "mirror", "offline"];
+  let leer = 0;
+  let saetze = 0;
+  for (const sorte of SORTEN) {
+    const zeile = DELIVERY_RULES[sorte];
+    for (const spalte of spalten) {
+      ok(zeile[spalte] !== undefined && zeile[spalte] !== null,
+         `${sorte}.${spalte} ist da`);
+      const why = zeile[spalte]?.why;
+      if (why === undefined) continue;
+      saetze++;
+      if (typeof why !== "string" || why.trim().length < MIN) {
+        leer++;
+        console.error("FAIL:", `${sorte}.${spalte}.why ist kein Satz: ${JSON.stringify(why)}`);
+      }
+    }
+  }
+  ok(saetze > 0, `Gegenprobe: es gibt ueberhaupt Begruendungen zu pruefen (${saetze})`);
+  ok(leer === 0, `jede leere Spalte traegt einen Satz (${saetze} geprueft, ${leer} ohne)`);
+
+  // Und die Weck-Sorten, die eine Zeile nennt, muessen es wirklich geben — sonst
+  // ist die Tabelle mit der Union `WakeupKind` auseinandergelaufen, also genau
+  // der Fehler, gegen den sie gebaut ist. Gegen die ECHTE Union gemessen, nicht
+  // gegen eine Abschrift.
+  //
+  // KOMMENTARE ZUERST WEG. Die erste Fassung dieser Zeilen schnitt bis zum
+  // ersten `;` NACH `export type WakeupKind` — und in der Union steht ein
+  // Kommentar, der selbst ein Semikolon enthaelt („nie gesendet; die
+  // Empfangsseite …"). Der Schnitt fiel also mitten hinein: zwei echte Sorten
+  // fehlten, dafuer stand eine aus dem Kommentar drin. Die Gegenprobe
+  // („mindestens zehn gefunden") sagte dazu GRUEN — 9 echte plus 1 aus dem
+  // Kommentar sind auch zehn. Ein Suchmuster, das etwas findet, ist noch keine
+  // Messung (1375).
+  const pushQuelle = await import("node:fs").then((fs) =>
+    fs.readFileSync(new URL("../src/app/lib/signal/push-wakeup.ts", import.meta.url), "utf8"));
+  const ohneKommentar = pushQuelle.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const abUnion = ohneKommentar.slice(ohneKommentar.indexOf("export type WakeupKind"));
+  const unionText = abUnion.slice(abUnion.indexOf("=") + 1, abUnion.indexOf(";"));
+  const echteSorten = new Set((unionText.match(/'([a-z]+)'/g) ?? []).map((x) => x.slice(1, -1)));
+
+  // DIE GEGENPROBE AUF DEN PARSER, und sie fragt nicht nach einer ZAHL, sondern
+  // danach, ob wirklich die GANZE Union verbraucht wurde: nimmt man jedes
+  // `| 'name'` heraus, darf nichts als Leerraum uebrigbleiben. Ein abgeschnittener
+  // Schnitt faellt hier auf, eine gewachsene Union nicht — sie soll ja wachsen.
+  const rest = unionText.replace(/\|\s*'[a-z]+'/g, "").trim();
+  ok(rest === "", `Gegenprobe: die ganze Weck-Union ist gelesen (Rest: ${JSON.stringify(rest)})`);
+  ok(!echteSorten.has("gibtesnicht"), "Gegenprobe: die Menge ist nicht einfach alles");
+  ok(echteSorten.size >= SORTEN.length - 4,
+     `die Union traegt genug Sorten fuer die Tabelle (${echteSorten.size})`);
+
+  let unbekannt = 0;
+  for (const sorte of SORTEN) {
+    const w = DELIVERY_RULES[sorte].wake;
+    for (const k of [w.kind, w.onRevoke]) {
+      if (k && !echteSorten.has(k)) { unbekannt++; console.error("FAIL:", `${sorte}: Weck-Sorte '${k}' gibt es nicht`); }
+    }
+  }
+  ok(unbekannt === 0, "jede genannte Weck-Sorte steht wirklich in der Union");
+}
+
+// ── Die Personen bauen (jede in ihrer eigenen localStorage-Welt) ─────────────
+store.clear();
+const bea = await buildPerson(2);                // Bea: Handy + PC
+const [beaHandy, beaPc] = bea.devices;
+ok(!!bea.msg?.rosterAttestation, "Vorbedingung: Bea legt den Beweis fuer ihre Liste bei");
+
+clearServerVerbuende();
+clearProvenKinship();
+store.clear();
+const ich = await newDevice();
+store.set("aregoland_identity", JSON.stringify({
+  deviceId: ich.deviceId, publicKeyJwk: ich.publicKeyJwk, privateKeyJwk: ich.privateKeyJwk,
+  keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Ich",
+}));
+store.set("aregoland_contacts", JSON.stringify([
+  { deviceId: beaHandy.deviceId, displayName: "Bea", addedAt: "2026-01-01T00:00:00.000Z" },
+]));
+ok(await handleIncomingDeviceRoster(beaHandy.deviceId, bea.msg),
+   "Vorbedingung: Beas beglaubigte Geraete-Liste kommt an");
+
+// ── Abschnitt 2: die Ziel-Menge kommt aus der Zeile ──────────────────────────
+//
+// Vier Sorten, vier Formen von Spalte 1 — an derselben Person, in derselben
+// Sekunde. Die Gegenprobe steht dabei nicht daneben, sie ist die erste Zeile:
+// dass Beas PC ueberhaupt erreichbar IST, muss belegt sein, bevor eine 1 etwas
+// bedeutet.
+{
+  const ids = (kind, anchors) =>
+    deliveryTargetsFor(kind, { fromDeviceId: ich.deviceId, anchors }).map((t) => t.deviceId).sort();
+
+  const nachricht = ids("message", [beaHandy.deviceId]);
+  ok(nachricht.length === 2,
+     `anchor-fanout holt Beas belegtes Zweitgeraet dazu (${nachricht.length})`);
+  ok(nachricht.includes(beaPc.deviceId), "Gegenprobe: Beas PC IST erreichbar");
+
+  const termin = ids("calendar", [beaHandy.deviceId]);
+  ok(termin.length === 1 && termin[0] === beaHandy.deviceId,
+     `anchor-only bleibt bei der eingebackenen Kennung (${termin.length}) — dieselbe Person, dieselbe Sekunde`);
+
+  const bereich = ids("group-area", [beaHandy.deviceId]);
+  ok(bereich.length === 2, `person-devices holt jedes belegte Geraet (${bereich.length})`);
+
+  const haus = ids("space", [beaHandy.deviceId]);
+  ok(haus.length === 0, "server-relay faechert beim Absender gar nicht auf");
+
+  // Und die Tuer sagt es LAUT, statt still nichts zu tun. Ohne diesen Halt
+  // liefe `deliver("space", …)` durch, faende null Ziele und meldete
+  // „nicht zugestellt" — ununterscheidbar von einem echten Fehlschlag. Genau
+  // diese Sorte Schweigen hat 1641 zwei Dutzend Mal eingesammelt.
+  let geworfen = null;
+  try {
+    await deliver("space", { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] }, draht(true));
+  } catch (e) { geworfen = e; }
+  ok(geworfen instanceof Error && /server-relay/.test(String(geworfen.message)),
+     `eine Sorte, die diese Tuer nicht traegt, wirft — statt still nichts zu tun (${geworfen?.message ?? "nichts geworfen"})`);
+
+  // Der Anker faellt nie weg (**P16**), und das eigene Geraet wird nie zum Ziel.
+  ok(nachricht.includes(beaHandy.deviceId) && bereich.includes(beaHandy.deviceId),
+     "der Anker steht in jeder auffaechernden Menge");
+  const mitMir = ids("message", [beaHandy.deviceId, ich.deviceId]);
+  ok(!mitMir.includes(ich.deviceId), "das eigene Geraet wird nie zum Ziel");
+
+  // Und der Paar-Raum ist der echte, nicht irgendeine Zeichenkette.
+  const ziel = deliveryTargetsFor("message", { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] })
+    .find((t) => t.deviceId === beaPc.deviceId);
+  ok(ziel?.roomId === deriveRoomId(ich.deviceId, beaPc.deviceId),
+     "jedes Ziel traegt seinen echten Paar-Raum");
+}
+
+/** Eine Leitung, die jeden Griff der Tuer in der Reihenfolge mitschreibt. */
+function draht(sendResult) {
+  const spur = [];
+  return {
+    spur,
+    send: async (t) => { spur.push(`send:${t.deviceId}`); return typeof sendResult === "function" ? sendResult(t) : sendResult; },
+    ensure: (t) => { spur.push(`ensure:${t.deviceId}`); },
+    park: (t) => { spur.push(`park:${t.deviceId}`); },
+    note: (t, phase) => { spur.push(`note:${phase}:${t.deviceId}`); },
+    wake: (t, how) => { spur.push(`wake:${how.via}:${how.kind ?? "-"}:${t.deviceId}`); },
+    mirror: () => { spur.push("mirror"); },
+  };
+}
+
+// ── Abschnitt 3: WANN vorgemerkt wird, entscheidet die Zeile ─────────────────
+//
+// Das ist der Kern. Termin und Aufgabe gehen an dieselbe Sorte Ziel und
+// unterscheiden sich genau hier — und die Entscheidung liegt jetzt an EINER
+// Stelle statt in zwei Dateien.
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  // Aufgabe, Leitung steht: trotzdem vorgemerkt, denn `before-send`.
+  const a = draht(true);
+  await deliver("task", anfrage, a);
+  const parkA = a.spur.findIndex((s) => s.startsWith("park:"));
+  const sendA = a.spur.findIndex((s) => s.startsWith("send:"));
+  ok(parkA >= 0 && sendA >= 0 && parkA < sendA,
+     `Aufgabe: vorgemerkt VOR dem Senden (${a.spur.join(" ")})`);
+
+  // Termin, Leitung steht: NICHT vorgemerkt — der Sende-Aufruf gab `true`, und
+  // genau das ist der gemessene Defekt (1645). Er wird hier nicht repariert,
+  // sondern festgehalten.
+  const b = draht(true);
+  const erg = await deliver("calendar", anfrage, b);
+  ok(!b.spur.some((s) => s.startsWith("park:")),
+     `Termin: bei gelungenem Sende-Aufruf wird NICHTS vorgemerkt (${b.spur.join(" ")})`);
+  ok(erg.delivered === true && erg.parkedDeviceIds.length === 0,
+     "Termin: das Ergebnis sagt dasselbe wie die Spur");
+
+  // Termin, Leitung tot: jetzt erst vorgemerkt, und zwar NACH dem Sende-Versuch.
+  const c = draht(false);
+  await deliver("calendar", anfrage, c);
+  const sendC = c.spur.findIndex((s) => s.startsWith("send:"));
+  const parkC = c.spur.findIndex((s) => s.startsWith("park:"));
+  ok(sendC >= 0 && parkC >= 0 && sendC < parkC,
+     `Termin: erst nach dem Fehlschlag vorgemerkt (${c.spur.join(" ")})`);
+
+  // Die Sende-Historie haengt an derselben Zeile: die Aufgabe traegt ein, der
+  // Termin nicht.
+  ok(a.spur.some((s) => s.startsWith("note:")), "Aufgabe: steht in der Sende-Historie");
+  ok(!c.spur.some((s) => s.startsWith("note:")), "Termin: steht in keiner Sende-Historie");
+}
+
+// ── Abschnitt 4: der eigene Spiegel — einmal, und vor dem Senden ─────────────
+//
+// Was ich geschrieben habe, gehoert auf meine eigenen Geraete, ob die Gegenseite
+// erreichbar ist oder nicht. Eine Sorte ohne Topf spiegelt gar nicht — auch dann
+// nicht, wenn der Aufrufer den Griff anbietet.
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  const a = draht(false);
+  await deliver("message", anfrage, a);
+  ok(a.spur[0] === "mirror", `Nachricht: gespiegelt VOR dem ersten Griff nach aussen (${a.spur[0]})`);
+  ok(a.spur.filter((s) => s === "mirror").length === 1,
+     "genau einmal je Sendung, nicht je Ziel (zwei Ziele, ein Spiegel)");
+
+  const b = draht(true);
+  await deliver("call", anfrage, b);
+  ok(!b.spur.includes("mirror"),
+     "Anruf: kein Topf, also kein Spiegel — obwohl der Aufrufer einen anbietet");
+}
+
+// ── Abschnitt 5: wen die Tuer weckt und womit ────────────────────────────────
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  // Nur das eine Ziel ist offline: geweckt wird genau dieses, nicht beide.
+  const a = draht((t) => t.deviceId === beaHandy.deviceId);
+  const erg = await deliver("message", anfrage, a);
+  const geweckt = a.spur.filter((s) => s.startsWith("wake:"));
+  ok(geweckt.length === 1 && geweckt[0] === `wake:wakeup:message:${beaPc.deviceId}`,
+     `Nachricht: nur das nicht erreichte Ziel wird geweckt (${geweckt.join(",")})`);
+  ok(erg.delivered === true && erg.pendingDeviceIds.length === 1,
+     "Gegenprobe: das andere Ziel hat live angenommen");
+
+  // Anruf: an JEDES Ziel, auch an das erreichte — es soll ueberall klingeln.
+  const b = draht(true);
+  await deliver("call", anfrage, b);
+  const klingeln = b.spur.filter((s) => s.startsWith("wake:"));
+  ok(klingeln.length === 2 && klingeln.every((s) => s.startsWith("wake:call-push:")),
+     `Anruf: jedes Ziel, ueber den Anruf-Push (${klingeln.join(",")})`);
+
+  // Ein Rueckzug waehlt die STILLE Sorte — wo die Zeile eine hat.
+  const c = draht(false);
+  await deliver("calendar", { ...anfrage, revoke: true }, c);
+  ok(c.spur.some((s) => s.startsWith("wake:wakeup:revoke:")),
+     `Termin-Absage weckt still (${c.spur.filter((s) => s.startsWith("wake:")).join(",")})`);
+
+  // Und wo sie keine hat, wird gar nicht geweckt — statt ersatzweise laut.
+  const d = draht(false);
+  await deliver("message", { ...anfrage, revoke: true }, d);
+  ok(!d.spur.some((s) => s.startsWith("wake:")),
+     "Nachricht kennt keinen Rueckzug: dann weckt sie auch nicht ersatzweise laut");
+}
+
+// ── Abschnitt 6: der gemessene Unterschied Termin/Aufgabe bleibt stehen ──────
+//
+// Geprueft wird die BEZIEHUNG zwischen zwei Zeilen, nicht das Vorkommen
+// einzelner Werte: „genau drei von fuenf Spalten verschieden, und diese drei".
+// Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen — beide Zeilen
+// trugen dann immer noch dieselben Werte, nur im falschen Amt (1575f).
+{
+  const t = DELIVERY_RULES.calendar;
+  const a = DELIVERY_RULES.task;
+
+  // OHNE DIE BEGRUENDUNGEN VERGLEICHEN. `why` ist Prosa, keine Politik — zwei
+  // Zeilen, die dieselbe Form der Ziel-Menge haben und sie verschieden
+  // BEGRUENDEN, sind in dieser Spalte gleich. Die erste Fassung verglich die
+  // ganzen Spalten und zaehlte darum vier statt drei: `targets.how` ist bei
+  // beiden `anchor-only`, nur die Saetze daneben unterscheiden sich. So gemessen
+  // haengt die Zusage ausserdem nicht mehr am Wortlaut — wer eine Begruendung
+  // umformuliert, macht diesen Lauf nicht rot (1575c).
+  const ohneProsa = (x) => {
+    if (Array.isArray(x)) return x.map(ohneProsa);
+    if (x && typeof x === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(x)) if (k !== "why") out[k] = ohneProsa(v);
+      return out;
+    }
+    return x;
+  };
+  const gleich = (x, y) => JSON.stringify(ohneProsa(x)) === JSON.stringify(ohneProsa(y));
+
+  ok(gleich(t.targets, a.targets),
+     "Termin und Aufgabe: dieselbe Form der Ziel-Menge (beide `anchor-only`)");
+  ok(gleich(t.offline, a.offline), "dieselbe Antwort auf Offline");
+  ok(!gleich(t.wake.kind, a.wake.kind), "verschiedene Weck-Sorte");
+  ok(!gleich(t.durability, a.durability), "verschiedene Haltbarkeit");
+  ok(!gleich(t.mirror.pots, a.mirror.pots), "verschiedene Toepfe");
+
+  const spalten = ["targets", "wake", "durability", "mirror", "offline"];
+  const verschieden = spalten.filter((s) => !gleich(t[s], a[s]));
+  ok(verschieden.length === 3,
+     `genau drei von fuenf Spalten verschieden (${verschieden.join(", ")})`);
+
+  // Und die Gegenprobe, dass dieser Vergleich ueberhaupt Unterschiede SEHEN
+  // kann: eine Zeile gegen sich selbst ist in null Spalten verschieden, gegen
+  // eine dritte Sorte in mehr als dreien. Ohne das hiesse die 3 vielleicht nur,
+  // dass `ohneProsa` alles wegwirft.
+  ok(spalten.filter((s) => !gleich(t[s], t[s])).length === 0,
+     "Gegenprobe: eine Zeile gegen sich selbst ist nirgends verschieden");
+  ok(spalten.filter((s) => !gleich(t[s], DELIVERY_RULES.call[s])).length === 5,
+     "Gegenprobe: gegen den Anruf ist der Termin in ALLEN fuenf Spalten verschieden");
+
+  // Und die Richtung: die Aufgabe ist die haltbarere von beiden. Eine
+  // Vertauschung erfuellt das nicht, obwohl sie dieselben Werte traegt.
+  ok(a.durability.parkAt === "before-send" && t.durability.parkAt === "after-failed-send",
+     "die Aufgabe merkt vor, der Termin erst nach dem Fehlschlag — nicht umgekehrt");
+  ok(a.durability.clearedBy === "ack" && t.durability.clearedBy === "own-send-ok",
+     "die Aufgabe wartet auf die Quittung, der Termin glaubt dem eigenen Sende-Erfolg");
+}
+
+console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

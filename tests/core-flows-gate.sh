@@ -4796,6 +4796,52 @@ SMOKE_TESTS=(
   #        Schranke spaeter, bricht nicht der Anker, sondern das KOPPELN auf
   #        allen vier Wegen zugleich.
   tests/pairing-account-key-proof.smoke.mjs
+  # DIE ZUSTELL-TUER UND IHRE SORTEN-TABELLE (1661, S12/A20). `delivery-targets.smoke.mjs`
+  #        bewacht EINE der fuenf Fragen, die eine Sendung beantwortet
+  #        („wer bekommt es") — und die ist als TUER gebaut, darum von sieben
+  #        Sende-Stellen auf eine gefallen und bei einer geblieben. Die vier
+  #        anderen waren LISTEN und sind gewachsen (Weck-Sorten 7 -> 12) oder
+  #        auseinandergelaufen: Termin und Aufgabe stehen im Menue nebeneinander
+  #        und sind in drei von fuenf Spalten verschieden. Dieselben Menschen
+  #        haben beides geschrieben; der Unterschied liegt an der Bauform.
+  #        DIE ZUSICHERUNG: eine Sorte, die nicht ALLE fuenf Spalten deklariert,
+  #        kommt gar nicht erst durch. Der Riegel dafuer ist der Uebersetzer
+  #        (`Record<DeliveryKind, DeliveryRule>`, keine Spalte optional) und
+  #        nicht dieser Lauf — gemessen: fehlende Zeile, fehlende Spalte und
+  #        neue Sorte ohne Zeile sind je tsc-ROT, der heile Stand gruen, eine
+  #        durchgehende Umbenennung bleibt gruen.
+  #        WOFUER DANN DIESER LAUF: fuer die Stelle, an der der Uebersetzer
+  #        BLIND ist. `why: ""` erfuellt `string` tadellos und ist trotzdem
+  #        genau das „geht nicht" ohne Grund, das **P14** verbietet — gemessen
+  #        tsc GRUEN, hier ROT. Dazu die Spalten selbst: dass die Ziel-Menge aus
+  #        der ZEILE kommt (echte P-256-Schluessel, echte beglaubigte
+  #        Geraete-Liste, mit Gegenprobe dass das Zweitgeraet erreichbar IST),
+  #        und dass die REIHENFOLGE aus der Zeile kommt und nicht vom Aufrufer —
+  #        vormerken vor oder nach dem Senden, spiegeln vor dem Senden, wecken
+  #        nur der nicht erreichten.
+  #        WAS ER NICHT KANN, und das gehoert dazu: er sagt NICHTS darueber, ob
+  #        die App diese Tuer benutzt. Zum Zeitpunkt des Eintrags ruft sie
+  #        niemand; das Umhaengen ist der naechste Schritt. Solange die
+  #        tieferliegenden Sende-Funktionen von ueberall erreichbar sind, ist die
+  #        Tuer eine Bitte und kein Riegel.
+  #        UND SIE SCHWEIGT NICHT, WO SIE NICHT TRAEGT: eine Sorte, die diese
+  #        Tuer nicht nimmt (`server-relay`, das Haus — es liegt in 1646), WIRFT.
+  #        Ohne das liefe der Aufruf durch, faende null Ziele und meldete „nicht
+  #        zugestellt" — ununterscheidbar von einem echten Fehlschlag, und genau
+  #        diese Sorte Schweigen hat 1641 zwei Dutzend Mal eingesammelt (**P16**).
+  #        Gemessen gegen f9ae5c9b: hier (Node 22.22.1) heil 5/5 gruen, ein
+  #        Mutant 5/5 rot; auf der Gate-Maschine (Node 22.23.2) einzeln
+  #        gefahren 3/3 gruen und derselbe Mutant 3/3 rot. Neun Mutanten je rot
+  #        an sechs verschiedenen Halten, einer absichtlich GRUEN GEBLIEBEN
+  #        (durchgehende Umbenennung), und einer — die Vertauschung von Termin
+  #        und Aufgabe — laesst den ZAEHL-Halt gruen und stirbt allein an den
+  #        Richtungs-Halten: eine Vertauschung traegt dieselben Werte.
+  #        WARUM ER NICHT BEI SEINEN VERWANDTEN STEHT: die Eintraege um
+  #        `delivery-targets.smoke.mjs` verweisen aufeinander mit „der Eintrag
+  #        darueber"/„darunter". Ein Eintrag dazwischen macht jeden dieser
+  #        Verweise still falsch — sie zeigen dann auf den Neuen. Darum steht
+  #        dieser hier und nennt seinen Verwandten beim NAMEN.
+  tests/delivery-pipeline.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die
