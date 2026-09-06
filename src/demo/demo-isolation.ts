@@ -198,6 +198,15 @@ function isolateNetwork(): void {
     readonly readyState = 0;
     readonly status = 0;
     readonly responseText = "";
+    // Die Felder `on…` gibt es hier aus demselben Grund wie unten bei
+    // `BlockedWebSocket`: Ein echtes `XMLHttpRequest` verdrahtet sie als
+    // Ereignis-Empfänger, eine selbst gebaute `EventTarget`-Klasse tut das
+    // NICHT. Wer `xhr.onerror = …` schreibt — die übliche Schreibweise, und in
+    // Fremd-Bibliotheken die häufigere —, würde sonst nie geweckt und wartete
+    // ewig. Das wäre kein Abweisen mehr, sondern ein Hängen, und der Kopf
+    // dieser Datei verspricht ausdrücklich das Erste (Befund des Testers).
+    onerror: ((event: Event) => void) | null = null;
+    onloadend: ((event: Event) => void) | null = null;
     open(): void {}
     setRequestHeader(): void {}
     abort(): void {}
@@ -209,8 +218,12 @@ function isolateNetwork(): void {
     }
     send(): void {
       setTimeout(() => {
-        this.dispatchEvent(new Event("error"));
-        this.dispatchEvent(new Event("loadend"));
+        const error = new Event("error");
+        this.onerror?.(error);
+        this.dispatchEvent(error);
+        const done = new Event("loadend");
+        this.onloadend?.(done);
+        this.dispatchEvent(done);
       }, 0);
     }
   }

@@ -33,11 +33,6 @@
  * des Kreises, nicht an einer Gruppe — sie sind darum gesetzt, aber nicht als
  * Bereich der Gruppe.
  *
- * **Die drei übrigen Mitglieder von „Wochenende Harz" haben keinen Namen.** Das
- * Datenblatt schreibt „Aras, Karin + 3" und nennt sie nicht. Erfunden werden
- * sie hier nicht (Regel des Deckblatts); bis der Designer sie nachreicht,
- * stehen sie in der Kosten-Übersicht als „Unbekannt". Die Zahlen brauchen sie:
- * 353,40 € gehen nur durch fünf auf.
  */
 
 import { generateGroupId } from "@/app/lib/menschen-group-members";
@@ -76,6 +71,13 @@ const VOTES: Record<string, "nordsee" | "harz" | "berlin"> = {
   "Katrin Wolter": "harz",
   "Jens Hoffmann": "nordsee",
 };
+
+/**
+ * Die drei übrigen Mitreisenden im „Wochenende Harz" (Datenblatt, Abschnitt
+ * Gruppen). Freunde, keine Verwandten — und ausdrücklich ohne die Kinder: die
+ * Abrechnung teilt 353,40 € durch FÜNF, mit Emma und Mia ginge sie nicht auf.
+ */
+const HARZ_OTHERS = ["Tobias Grabowski", "Lena Barth", "Deniz Kaya"] as const;
 
 // ── Zeit ───────────────────────────────────────────────────────────────────
 //
@@ -250,9 +252,8 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   };
   const parents: Member[] = [];
   for (const displayName of PARENTS) parents.push({ deviceId: await freshId(), displayName });
-  // Ohne Namen (Datenblatt): sie stehen in der Kosten-Rechnung, nicht im Bild.
   const harzOthers: Member[] = [];
-  for (let i = 0; i < 3; i++) harzOthers.push({ deviceId: await freshId(), displayName: "" });
+  for (const displayName of HARZ_OTHERS) harzOthers.push({ deviceId: await freshId(), displayName });
 
   const meta: Record<string, unknown> = {};
   const memberMap: Record<string, unknown> = {};

@@ -162,3 +162,57 @@ test('Der Demo-Modus fragt keinen Server', async ({ page }) => {
 
   expect(calls, 'die Demo fragt keinen Server').toEqual([]);
 });
+test('Eine Zurück-Geste verlässt die Demo nicht', async ({ page }) => {
+  /**
+   * Der gemessene Fall aus 1703r: Das echte Konto stand vorher im selben Tab,
+   * die Demo wird danach aufgerufen — und EIN Schritt zurück landete ohne
+   * Zwischenhalt in Aras' echtem Konto. Am Schutz ist dabei nichts kaputt (das
+   * echte Konto bleibt unberührt); kaputt ist der Zweck, denn die Bilder aus
+   * dieser Fassung gehen als Video nach außen.
+   *
+   * WARUM DREIMAL ZURÜCK und nicht einmal: Ein einzelner zusätzlicher
+   * Verlaufs-Eintrag schluckt die erste Geste ganz von allein — ein Fall mit nur
+   * einem Zurück bliebe darum auch dann grün, wenn der Empfänger fehlt, der den
+   * Eintrag jedes Mal neu anlegt. Gemessen: ohne Empfänger geht der ZWEITE
+   * Schritt hinaus, mit einem Empfänger, der nur einmal anspricht, der DRITTE.
+   * Nach jeder einzelnen Geste wird darum abgelesen, nicht erst am Ende.
+   *
+   * Abgelesen wird der NAME des Kontos, nicht die Adresse: er unterscheidet die
+   * beiden Welten von sich aus (`Aras Wilkat` gegen `Echtes Konto`) und wäre
+   * auch dann falsch, wenn die Adresse noch stimmte.
+   *
+   * HIER STAND EIN HALT AUF DIE ADRESSE, und er ist wieder raus, weil er nichts
+   * gemessen hat: `keepDemoMarkerInUrl` (in `demo-isolation.ts`) hängt `demo=1`
+   * bei jedem `pushState` von selbst wieder an. Gemessen — ein Riegel, der die
+   * Kennung ausdrücklich streicht, kam trotzdem mit `?demo=1` heraus, der Halt
+   * blieb grün. Er hätte über die Zurück-Geste also nie etwas sagen können.
+   */
+  await seedRealAccount(page);
+
+  // ANKER 1 — Zurück tut in diesem Aufbau überhaupt etwas. Ohne ihn wäre alles
+  // darunter auch dann grün, wenn die Geste ins Leere ginge.
+  await page.goto('/');
+  await page.goto('/?anker=1');
+  await page.goBack();
+  expect(new URL(page.url()).search, 'Zurück wechselt hier wirklich die Seite').toBe('');
+
+  // Die gemessene Verfassung: erst die echte App im selben Tab, dann die Demo.
+  await page.goto('/');
+  await openDemo(page); // ANKER 2: die Demo läuft wirklich.
+
+  for (const versuch of [1, 2, 3]) {
+    await page.goBack();
+    // Ein Atemzug: `goBack()` wartet zwar auf die Bewegung, aber der Fall soll
+    // auch eine VERZÖGERTE Umleitung noch sehen statt vorher abzulesen.
+    await page.waitForTimeout(500);
+    const name = await page.evaluate(() => {
+      try {
+        return JSON.parse(localStorage.getItem('aregoland_identity') || '{}').displayName ?? null;
+      } catch {
+        return null;
+      }
+    });
+    expect(name, `nach Zurück Nr. ${versuch} steht immer noch die Demo da`).toBe(DEMO_NAME);
+  }
+
+});

@@ -64,6 +64,51 @@ function showAbort(reason: unknown): void {
 }
 
 /**
+ * Die Zurück-Geste bleibt in der Demo.
+ *
+ * DER GEMESSENE FALL (Befund des Testers, 1703r): Stand das echte Konto vorher
+ * im selben Tab, führte EIN Schritt zurück aus der Demo heraus — ohne
+ * Zwischenhalt, direkt in Aras' echtes Konto mit echten Kontakten, echten Chats
+ * und echter AL-ID. Der Grund ist kein Fehler in der Navigation, sondern ihr
+ * Fehlen: Die App legt für ihre Bildschirm-Wechsel gar keinen Verlaufs-Eintrag
+ * an (in ganz `src/` steht kein `pushState` für Navigation und kein
+ * `popstate`-Empfänger). Zurück hat in der App darum überhaupt keine Bedeutung
+ * — es verlässt sie. Auf dem Handy ist Zurück eine Wischgeste und die häufigste
+ * überhaupt, und in genau dem Moment läuft die Aufnahme: echte Nutzerdaten in
+ * einem Video, das nach außen geht.
+ *
+ * DER GRIFF: Beim Start kommt ein zweiter Verlaufs-Eintrag auf DIESELBE Adresse
+ * dazu. Zurück springt damit auf den ersten — das ist eine Bewegung INNERHALB
+ * desselben Dokuments, also fällt sie hier als `popstate` an, und der Eintrag
+ * wird sofort wieder angelegt. Sichtbar passiert nichts.
+ *
+ * Ohne diesen zweiten Eintrag ginge es gar nicht: Der Sprung von `/?demo=1` auf
+ * `/` wechselt das Dokument, und dabei ist diese Seite schon abgeräumt, ehe ein
+ * Empfänger von uns liefe. Aufhalten lässt sich ein Sprung nur, solange er im
+ * eigenen Dokument bleibt.
+ *
+ * WAS ER NICHT FÄNGT, und das gehört dazu: das Verlaufs-MENÜ (langer Druck auf
+ * Zurück, „Verlauf" im Browser). Wer dort einen Eintrag von vor der Demo
+ * auswählt, überspringt beide Demo-Einträge auf einmal und wechselt das
+ * Dokument — dagegen hilft von hier aus nichts. Das ist eine ausgesuchte
+ * Bewegung und keine Wischgeste; den gemessenen Fall trifft sie nicht.
+ *
+ * Um die Demo-Kennung in der Adresse kümmert sich der Riegel hier NICHT, obwohl
+ * es naheliegt: `keepDemoMarkerInUrl` in `demo-isolation.ts` hängt sie bei jedem
+ * `pushState` von selbst wieder an. Gemessen — ein Eintrag, der die Kennung
+ * ausdrücklich streicht, kommt trotzdem mit `?demo=1` heraus. Sie hier ein
+ * zweites Mal zu setzen wäre also nicht doppelt gesichert, sondern dieselbe
+ * Sache an zwei Stellen, die auseinanderlaufen können.
+ */
+function installDemoBackTrap(): void {
+  // Dieselbe Adresse, neuer Eintrag — der Vorrat, aus dem die erste Geste geht.
+  window.history.pushState({ aregolandDemo: true }, "", window.location.href);
+  window.addEventListener("popstate", () => {
+    window.history.pushState({ aregolandDemo: true }, "", window.location.href);
+  });
+}
+
+/**
  * Demo-Modus vorbereiten. `true` heißt: der Aufrufer darf jetzt den App-Rumpf
  * laden. `false` heißt: es steht schon eine Erklärung auf dem Schirm, und es
  * wird nichts mehr geladen.
@@ -99,6 +144,16 @@ export async function startDemoMode(): Promise<boolean> {
     // leeres Konto sähe im Bildschirmfoto aus wie eine kaputte App.
     showAbort(reason);
     return false;
+  }
+  // ERST HIER, nicht früher: Solange einer der Schritte oben schiefgehen kann,
+  // steht am Ende der Abbruch-Bildschirm — und aus einer Sackgasse muss Zurück
+  // hinausführen. Festgehalten wird nur eine LAUFENDE Demo.
+  try {
+    installDemoBackTrap();
+  } catch {
+    // Kein Grund, die Demo deswegen nicht zu starten: Ohne den Riegel ist sie
+    // vollständig und ungefährlich, sie steht dann nur wieder so da wie vor
+    // 1703t. Der Schaden wäre ein hässliches Bild, kein verlorenes Konto.
   }
   return true;
 }
