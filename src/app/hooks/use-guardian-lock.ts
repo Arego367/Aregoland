@@ -76,8 +76,11 @@ export function useGuardianLock(kategorie: GuardianLockCategory): GuardianLockIn
  *     schickt vom Zweitgerät, kennt das Kind nur sein Erstgerät als Kontakt.
  *  3. gibt es genau EINEN Verwalter, war er es ohnehin — dann sein Name, egal
  *     von welchem seiner Geräte der Auftrag kam.
+ *
+ * Exportiert, weil die flüchtigen Hinweise beim Kind (`use-child-actions.ts`)
+ * dieselbe Frage stellen: dort steht der Name statt des Rollenworts im Satz.
  */
-function guardianName(setterId: string | null, guardians: string[]): string | null {
+export function guardianName(setterId: string | null, guardians: string[]): string | null {
   if (setterId) {
     const direct = resolveKnownSenderName(setterId);
     if (direct) return direct;

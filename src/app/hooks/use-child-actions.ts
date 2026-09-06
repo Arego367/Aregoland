@@ -27,7 +27,8 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { ownKnownDisplayName, resolveKnownSenderName } from "@/app/lib/app-helpers";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
@@ -119,6 +120,30 @@ function showFlashToast(
  */
 function openFamily() {
   window.dispatchEvent(new Event('aregoland-open-family'));
+}
+
+/**
+ * 1588: Satzanfang eines Hinweises AN DAS KIND — „Papa hat …" statt „Dein
+ * Verwalter hat …".
+ *
+ * Aras' Anlass: „das es dort Verwalter steht, kling wie ein Sklavenhändler. Das
+ * sollte Freundliche sein". Ein Kind kennt den Menschen, nicht seine Rolle; die
+ * Rolle bleibt Beschriftung in den Einstellungen, in einem Zuruf hat sie nichts
+ * zu suchen.
+ *
+ * Den Namen löst {@link guardianName} auf — dieselbe Kaskade wie der
+ * Sperr-Hinweis: eigener Spitzname zuerst, dann Kontakt/Profil, notfalls die
+ * AL-ID. Die rohe Geräte-Kennung kommt dort nie heraus (439k), sie liefert
+ * stattdessen `null`.
+ *
+ * Ohne Namen ein freundlicher Einschub ohne Rollenwort, der auch für Schule und
+ * Verein trägt — nicht nur für die Familie. Das Komma gehört zum Einschub und
+ * fehlt darum beim Namen; das „hat" steckt mit drin, damit an der Aufrufstelle
+ * nur noch der Rest des Satzes steht.
+ */
+function guardianDid(setterId?: unknown, guardians: string[] = getVerwalter()): string {
+  const name = guardianName(typeof setterId === 'string' && setterId ? setterId : null, guardians);
+  return name ? `${name} hat` : 'Jemand, der auf dich aufpasst, hat';
 }
 
 export interface ChildActionsContext {
@@ -302,12 +327,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     recordVerifiedGuardianAction(parentId, 'contact_approval', 'approve_contact', timestamp);
 
     // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
-    // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. Schlägt
-    // das fehl oder fehlt das Feld, bleibt die Kontakt-ID stehen. KEIN
-    // Klartext-Rückfall mehr: ein Klartext-Name wäre von der Signatur nicht gedeckt
+    // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. KEIN
+    // Klartext-Rückfall: ein Klartext-Name wäre von der Signatur nicht gedeckt
     // (der Verwalter sendet ihn seit 811b ohnehin nicht mehr), der Server könnte
     // ihn also frei erfinden und das Kind vertraut anhand des Namens.
-    let displayName = contactId;
+    //
+    // 1588: Schlägt das Entschlüsseln fehl oder fehlt das Feld, bleibt der Name
+    // LEER — bis dahin stand hier die Kontakt-ID, und die landete über
+    // `saveContact`/`savePersistedChat` DAUERHAFT als Name beim Kind. Die rohe
+    // Kennung ist nirgends ein Anzeigename (439k/711); leer ist die ehrliche
+    // Form, und die Anzeige-Kaskaden lösen sie beim Rendern auf (AL-ID, sonst
+    // „Unbekannt" — `menschen.ts`, `resolveKnownSenderName`). Gleiche Regel wie
+    // beim Auto-Freigeben eines eigenen Verwalter-Geräts weiter unten.
+    let displayName = '';
     if (encName && identity.privateKeyJwk) {
       try {
         const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
@@ -347,7 +379,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // kann den Namen nicht sealen und landet nur blind in der Outbox — sie würde
       // erst zugestellt, wenn das Kind die Gegenseite zufällig online-werden sieht.
       // Mit dem gelernten Schlüssel sealt+liefert die Rück-Anfrage sofort.
-      storeLearnedIdentityKey(contactId, publicKeyJwk, displayName !== contactId ? displayName : undefined);
+      storeLearnedIdentityKey(contactId, publicKeyJwk, displayName || undefined);
     }
 
     markVerwalterApproved(contactId);
@@ -629,6 +661,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return;
     }
     if (msg.parent_id) {
+      // 1588: Den Namen VOR `removeVerwalter` holen. Danach steht der Mensch
+      // nicht mehr in `getVerwalter()`, und der dritte Anlauf von `guardianName`
+      // („es gibt nur einen — dann war er es") liefe ins Leere.
+      const wer = guardianDid(msg.parent_id);
       removeVerwalter(msg.parent_id);
       // 1353j: Die wartenden Bitten werden hier BEWUSST NICHT geräumt, obwohl der
       // Server sie nach einem Lösen abweist (`link_request_spent`). `child_unlinked`
@@ -660,7 +696,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         clearGuardianLocks();
       }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
-      showFlashToast('Ein Verwalter hat die Verknüpfung gelöst.', 'blue');
+      showFlashToast(`${wer} die Verknüpfung gelöst.`, 'blue');
     }
   };
 
@@ -685,8 +721,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Kind bekommt Antwort auf Aktionsanfrage
   const handleChildActionResponse: ChildActionHandlers['handleChildActionResponse'] = (msg) => {
+    // 1588: `child_action_response` trägt keine Verwalter-Kennung — ohne sie
+    // greift der dritte Anlauf von `guardianName` (gibt es genau einen, war er
+    // es), sonst der namenlose Einschub.
     showFlashToast(
-      msg.approved ? 'Dein Verwalter hat die Aktion erlaubt.' : 'Dein Verwalter hat die Aktion abgelehnt.',
+      `${guardianDid()} die Aktion ${msg.approved ? 'erlaubt' : 'abgelehnt'}.`,
       msg.approved ? 'green' : 'red',
     );
   };
@@ -736,7 +775,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }
       window.dispatchEvent(new Event('aregoland-profile-updated'));
     } catch {}
-    showFlashToast('Dein Verwalter hat deinen Namen geändert.', 'blue');
+    showFlashToast(`${guardianDid()} deinen Namen geändert.`, 'blue');  // 1588: keine Kennung in der Nachricht — siehe guardianDid
   };
 
   // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
@@ -829,7 +868,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
     }
     if (isMe && stored) {
-      showFlashToast('Dein Verwalter hat dein Profil aktualisiert.', 'blue');
+      showFlashToast(`${guardianDid(fromGuardian)} dein Profil aktualisiert.`, 'blue');
     }
   };
 
@@ -918,26 +957,35 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // (gefälschte/unsignierte Freigabe) keinen Toast und keine Übernahme.
     void applyApprovedContact(msg).then(async (accepted) => {
       if (!accepted || !identity) return;
-      // 368c: Name für den Toast aus dem PWCv1-Ciphertext entschlüsseln (E2E); ohne
-      // ihn zeigt der Toast die Kontakt-ID. KEIN Klartext-Rückfall — der wäre von
-      // der Signatur nicht gedeckt (siehe applyApprovedContact); sonst zeigte der
-      // Toast einen server-erfundenen Namen, während der gespeicherte Kontakt
-      // längst die ID trägt.
-      let name = msg.contact_device_id;
+      // 368c: Name für den Hinweis aus dem PWCv1-Ciphertext entschlüsseln (E2E).
+      // KEIN Klartext-Rückfall — der wäre von der Signatur nicht gedeckt (siehe
+      // applyApprovedContact); sonst zeigte der Hinweis einen server-erfundenen
+      // Namen.
+      //
+      // 1588: Kommt kein Name heraus, steht hier KEIN Ersatz mit Kennung mehr —
+      // Aras: „das mit Geräte ID anzeigen, das ist auch kacke, Toast sollte
+      // sowas nicht anzeigen." Zweiter Anlauf ist der kanonische Resolver (der
+      // Kontakt ist eine Zeile vorher gespeichert worden, er kennt evtl. schon
+      // die AL-ID) — auch der gibt die rohe Kennung nie heraus (439k). Bleibt
+      // beides leer, heißt es schlicht „einen Kontakt": die Meldung selbst muss
+      // ankommen (**P14**).
+      let name: string | null = null;
       const encName = typeof msg.display_name_encrypted === 'string' ? msg.display_name_encrypted : '';
       if (encName && identity.privateKeyJwk) {
         try {
           const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
           if (dec) name = dec;
-        } catch { /* Kontakt-ID als Rückfall */ }
+        } catch { /* ohne Namen — siehe unten */ }
       }
+      const contactId = typeof msg.contact_device_id === 'string' ? msg.contact_device_id : '';
+      if (!name && contactId) name = resolveKnownSenderName(contactId);
       // 437i: Das Kind soll es klar mitbekommen, wenn der Verwalter einen Kontakt
       // einfügt — nicht „still und leise" wie früher (Aras' ursprünglicher Ärger).
       // Breiter, länger sichtbarer Hinweis. Entscheiden muss ein unter-12-Kind
       // nicht (nur Bescheid); ab FSK 12 läuft das Einfügen ohnehin nicht über
       // diesen Pfad, sondern über eine normale, vom Kind selbst entschiedene Anfrage.
       showFlashToast(
-        `Dein Verwalter hat ${name} für dich hinzugefügt.`,
+        `${guardianDid(msg.parent_id)} ${name ?? 'einen Kontakt'} für dich hinzugefügt.`,
         'green',
         { durationMs: 6000 },
       );
@@ -1414,7 +1462,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
       void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
-      showFlashToast('Dein Verwalter hat den Kalender freigegeben.', 'green', { durationMs: 5000 });
+      showFlashToast(`${guardianDid(parentId)} den Kalender freigegeben.`, 'green', { durationMs: 5000 });
     }
   };
 
@@ -1506,7 +1554,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (localWriteRejections() === rejectionsAtStart) {
       void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
     }
-    showFlashToast('Dein Verwalter hat zugestimmt — deine Anfrage ist beim Haus.', 'green', { durationMs: 5000 });
+    showFlashToast(`${guardianDid(parentId)} zugestimmt — deine Anfrage ist beim Haus.`, 'green', { durationMs: 5000 });
   };
 
   // 987b: handleGuardianAccessChanged ENTFERNT. Der Schalter „Verwalter-

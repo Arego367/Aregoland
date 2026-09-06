@@ -40,6 +40,10 @@
 //   9) Blob nachgeschoben, wo der Verwalter keinen sendete  → verworfen
 //  10) Absender ist kein Verwalter des Kindes               → verworfen
 //  11) 987: ab FSK 12 entscheidet das Kind selbst           → verworfen
+//  12) 1588: ohne Namen wird LEER gespeichert, nie die Kennung
+//  13) 1588: Gegenprobe — mit Namen steht der Name im Kontakt
+//  14) 1588: Hinweis ohne Rollenwort und ohne jede Kennung
+//  15) 1588: Gegenprobe — bekannter Verwalter steht mit Namen im Satz
 //
 // Gegenproben am ECHTEN Code gefahren: siehe Gate-Eintrag.
 //
@@ -263,6 +267,96 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
   parent_public_key_jwk: guardian.publicKeyJwk,
   signature: await signAs(guardian.privateKey, canonical(CONTACT, TS)), timestamp: TS,
 }), false);
+
+// ── 12-15) 1588: Was das KIND davon zu sehen bekommt ────────────────────────
+// Zwei Zusagen, beide von Aras ausgelöst („Kind bekam ein Toast, das verwalter
+// hat ein kontakt iuho2o3476h98nv2134... eingefügt"):
+//   (a) Die rohe Geräte-Kennung steht in KEINEM Hinweis und in KEINEM
+//       gespeicherten Namen — auch nicht als Rückfall, wenn der verschlüsselte
+//       Name fehlt. Der gespeicherte Wert bleibt dann leer; die Anzeige-Kaskade
+//       (`resolveKnownSenderName`) löst leer beim Rendern auf.
+//   (b) Der Hinweis nennt den MENSCHEN beim Namen, nicht die Rolle. „Verwalter"
+//       kommt darin nicht mehr vor.
+//
+// Zur Verlässlichkeit dieser vier: siehe Gate-Eintrag (Mutanten + Gegenproben).
+{
+  const { subscribeAppToast } = await import('../src/app/lib/app-toast.ts');
+  const gesehen = [];
+  subscribeAppToast((liste) => { for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text); });
+
+  /** Fährt den ECHTEN Hinweis-Pfad und wartet, bis ein Hinweis da ist. */
+  async function hinweisFuer(payload) {
+    const vorher = gesehen.length;
+    const identity = JSON.parse(store.get('aregoland_identity'));
+    createChildActionHandlers({
+      identity,
+      manager: { ensureFreshConnection() {}, connect() {}, disconnect() {} },
+      updateContactStatus: () => {},
+      setContactsVersion: () => {},
+      setChatListVersion: () => {},
+    }).handleChildContactApproved(payload);
+    // Anker: ohne einen NEUEN Hinweis misst die Abwesenheits-Prüfung darunter
+    // nichts (ein leerer Text enthält keine Kennung und kein „Verwalter").
+    const frist = Date.now() + 5000;
+    while (gesehen.length === vorher && Date.now() < frist) await new Promise((r) => setTimeout(r, 10));
+    return gesehen.length > vorher ? gesehen[gesehen.length - 1] : null;
+  }
+
+  const echteFreigabe = async (encName = '') => ({
+    contact_device_id: CONTACT, parent_id: guardian.deviceId, child_id: CHILD,
+    contact_public_key_jwk: contact.publicKeyJwk,
+    parent_public_key_jwk: guardian.publicKeyJwk,
+    ...(encName ? { display_name_encrypted: encName } : {}),
+    signature: await signAs(guardian.privateKey, canonical(CONTACT, TS, encName)), timestamp: TS,
+  });
+  const gespeicherterName = () => {
+    const c = JSON.parse(store.get('aregoland_contacts') ?? '[]').find((x) => x.deviceId === CONTACT);
+    const chat = JSON.parse(store.get('aregoland_chats') ?? '[]').find((x) => x.id === CONTACT);
+    // Vorbedingung: ist gar nichts gespeichert, wäre „trägt nicht die Kennung"
+    // trivial wahr. Dann sagt der Rückgabewert `null` statt eines leeren Namens.
+    if (!c || !chat) return null;
+    return { kontakt: c.displayName, chat: chat.name };
+  };
+
+  // 12) Ohne entschlüsselbaren Namen: gespeichert wird LEER, nie die Kennung.
+  resetChild();
+  await apply(await echteFreigabe());
+  expect('1588: ohne Namen steht die Kennung NICHT im Kontakt', JSON.stringify(gespeicherterName()), JSON.stringify({ kontakt: '', chat: '' }));
+
+  // 13) Gegenprobe: mit Namen steht der Name da — sonst wäre 12 auch grün,
+  //     wenn gar kein Name mehr durchkäme.
+  resetChild();
+  {
+    const blob = await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'Oma');
+    await apply(await echteFreigabe(blob));
+    expect('1588: mit Namen steht der Name im Kontakt', JSON.stringify(gespeicherterName()), JSON.stringify({ kontakt: 'Oma', chat: 'Oma' }));
+  }
+
+  // 14) Der Hinweis: kein Rollenwort, keine Kennung — weder die des Kontakts
+  //     noch die des Verwalters. Ohne Namen ein freundlicher Ersatz.
+  resetChild();
+  {
+    const text = await hinweisFuer(await echteFreigabe());
+    expect('1588: Hinweis kam an (Anker für die drei Prüfungen darunter)', typeof text, 'string');
+    expect('1588: Hinweis nennt nicht die Rolle', String(text).includes('Verwalter'), false);
+    expect('1588: Hinweis zeigt keine Kontakt-Kennung', String(text).includes(CONTACT), false);
+    expect('1588: Hinweis zeigt keine Verwalter-Kennung', String(text).includes(guardian.deviceId), false);
+  }
+
+  // 15) Gegenprobe: kennt das Kind den Verwalter beim Namen, steht DER im Satz.
+  //     Ohne diese Zeile wäre 14 auch mit einem festen Text ohne jeden Namen
+  //     grün — geprüft wäre dann nur, dass „Verwalter" fehlt.
+  resetChild();
+  store.set('aregoland_contacts', JSON.stringify([{
+    deviceId: guardian.deviceId, displayName: 'Papa',
+    publicKeyJwk: guardian.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z',
+  }]));
+  {
+    const blob = await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'Oma');
+    const text = await hinweisFuer(await echteFreigabe(blob));
+    expect('1588: Hinweis nennt den Verwalter beim Namen', text, 'Papa hat Oma für dich hinzugefügt.');
+  }
+}
 
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
 console.log('\nAlle Kind-Freigabe-Checks bestanden.');

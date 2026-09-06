@@ -4543,6 +4543,21 @@ SMOKE_TESTS=(
   # rot (blieb mit dem alten Nachbau gruen); `isKeySelfCertifying` auf `return
   # true` -> 1 rot (blieb ebenfalls gruen); Verwalter-Listen-Riegel raus -> 1 rot;
   # 987-Riegel raus -> 1 rot; Namens-Blob nicht mitsigniert -> 2 rot.
+  # 1588 dazu: was das KIND davon zu sehen bekommt. Kein Hinweis nennt die Rolle
+  # ("Verwalter") und keiner eine rohe Geraete-Kennung — auch nicht als Rueckfall,
+  # wenn der verschluesselte Name fehlt; dann bleibt der gespeicherte Name LEER
+  # (die Kennung stand sonst DAUERHAFT als Kontakt-Name beim Kind, nicht nur im
+  # Hinweis). Sechs Mutanten, jeder stirbt an einem ANDEREN Halt: Kennung als
+  # gespeicherter Name zurueck -> Halt 12; entschluesselter Name kommt nie durch
+  # -> Halt 13; Hinweis faellt ganz aus -> Halt 14a (der Anker; 14b-d blieben
+  # gruen, ein fehlender Text enthaelt kein "Verwalter"); Rollenwort zurueck ->
+  # Halt 14b+15; Kontakt-Kennung im Hinweis -> Halt 14c; Verwalter-Kennung im
+  # Hinweis -> Halt 14d. Ein siebter Mutant benennt `guardianDid` durch und muss
+  # GRUEN bleiben (der Lauf fragt die Zusage, nicht den Namen) -> 0 rot.
+  # Verlaesslichkeit: heil 5 von 5 gruen, Mutant "Kontakt-Kennung im Hinweis"
+  # 5 von 5 gefangen, Mutant "Hinweis faellt aus" 5 von 5 gefangen. Gemessen
+  # gegen 17702a4a auf Node 22.22.1; die vier neuen Halte zusaetzlich 5 von 5
+  # gruen auf dem Bau-Server (Node 22.23.2, wo dieses Gate laeuft).
   tests/child-contact-approval.smoke.mjs
   # VERWALTER->KIND-EINSTELLUNGEN (154f, S1) — welche Raeume ein Verwalter dem Kind
   # freigibt, welche Sprache, welcher Start-Bildschirm: das laeuft ueber das
