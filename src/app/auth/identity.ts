@@ -16,6 +16,12 @@ import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { writeLocal } from "@/app/lib/local-store";
+// Nur die LESE-Seite des Anker-Satzes, und darum aus dem importlosen Modul:
+// `guardian-anchors.ts` haengt am Daten-Verteiler, und der holt sich
+// `getOwnDeviceName` von hier — der Zyklus identity ↔ guardian-anchors waere
+// sonst geschlossen (1628, gleiche Lage wie beim Vertrauens-Zwischenspeicher
+// weiter unten). Gelesen wird trotzdem an genau EINER Stelle.
+import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
 
 /**
  * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
@@ -1568,13 +1574,62 @@ export function setOwnDisplayName(name: string): void {
   } catch { /* defekter Speicher / Quota — der Name bleibt änderbar in Mein Konto */ }
 }
 
-/** Persistiert FSK + Kind-Status aus dem Recover-Result lokal. */
+/**
+ * Persistiert FSK + Kind-Status aus dem Recover-Result lokal.
+ *
+ * 1628 — ANKER-RIEGEL, und die beiden Hälften laufen bewusst AUSEINANDER.
+ *
+ * In diesem einen Block stehen zwei Dinge mit entgegengesetzter Richtung, und
+ * genau darum darf er nicht als Ganzes hinter eine Bedingung:
+ *  • `is_child = true` SPERRT. Fiele es weg, wäre ein Kind entsperrt — das wäre
+ *    schlimmer als die Lücke, die hier geschlossen wird (**R1**). Es bleibt
+ *    darum bedingungslos: der Server darf zum Kind MACHEN, nicht davon befreien.
+ *  • `guardians` SCHALTET FREI. Wer dort steht, ist Roster-Peer
+ *    (`isRosterPeer`), Empfänger der Kinderschutz-Meldung (`guardianRecipients`)
+ *    und wird in der Anwesenheit beobachtet (`watchIds`). Dafür genügt eine
+ *    Server-Behauptung nicht (**S17**).
+ *
+ * Bis 1628 stand hier `stored.guardians = existing.guardianIds` roh aus der
+ * `/recover`-Antwort. Das war der EINE Weg zur Verwalter-Liste, der den Anker
+ * nicht fragte — `setKindStatus` wird aus `use-child-actions` (`child_linked`)
+ * und `use-inbox-listener` (`auth_ok`) nur hinter `isGuardianAnchored` gerufen,
+ * und `setKindStatus` selbst prüft nichts. Ein bösartiger Server konnte über
+ * `addThisDeviceToEudi` eine FREMDE, nie bezeugte Kennung als Verwalter
+ * eintragen und damit die Kinderschutz-Meldung des Kindes mitlesen (gefahren,
+ * Tester 1583d/1628). Die Zusage in `guardian-anchors.ts` („nie aber einen
+ * fremden, nie bezeugten") war damit falsch, nicht bloß unvollständig (**S7**).
+ *
+ * Eine leere Schnittmenge LEERT die Liste nicht — genommen wird nur, was der
+ * Server ohnehin nicht geben durfte. Auf DIESEM Weg kann sie das gar nicht:
+ * `addThisDeviceToEudi` hat den Identitäts-Blob kurz vorher durch die frische
+ * Identität ERSETZT (`storeIdentityOrThrow`), eine alte Liste steht also nie
+ * mehr da (gemessen: der Halt „bestehende Liste bleibt stehen" ließ sich auf
+ * diesem Weg nicht herstellen). Der Zweig bleibt trotzdem stehen und ist
+ * bewusst kein Versprechen, sondern die sichere Richtung für den Fall, dass
+ * jemand diese Funktion später von einer Stelle mit gefülltem Blob ruft: ein
+ * `guardians = []` aus einer Server-Antwort wäre ein neuer Hebel dort, wo ihm
+ * gerade einer genommen wird.
+ *
+ * Woher der Anker beim Wiederherstellen kommt: Die ehrlichen Wege bringen ihn
+ * OUT-OF-BAND mit — der Verwalter-Umschlag beim Ersatzgerät (876,
+ * `OnboardingScreen` „device") und die Verwalter-IDs aus dem Nest-Tresor
+ * (`OnboardingScreen` „recover"). Beide verankern jetzt VOR dieser Stelle;
+ * vorher tat es nur der erste. Restfläche (**P14**): ein Kind, dessen Tresor
+ * oder Umschlag aus einer App-Fassung vor 876 stammt und die Verwalter-IDs
+ * darum gar nicht trägt, kommt hier gesperrt, aber ohne Verwalter an. Es ist
+ * nicht verloren — ein zweites eigenes Gerät reicht den Anker per Abgleich
+ * nach (`initGuardianAnchorSync`), sonst löst der erneute Scan des
+ * Verwalter-Codes es auf (`addGuardianAnchor` aus `fsk-actions`). Das ist
+ * dieselbe Rechnung, die 834 an jeder anderen Stelle schon getroffen hat.
+ */
 function applyRecoverState(hash: string, existing: RecoverFoundResult, identity: UserIdentity): void {
   writeLocal(EUDI_HASH_KEY, hash);
   if (existing.isChild && existing.guardianIds.length) {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
     stored.is_child = true;
-    stored.guardians = existing.guardianIds;
+    const bezeugt = existing.guardianIds.filter((g) => isGuardianAnchored(g));
+    if (bezeugt.length) stored.guardians = bezeugt;
+    else if (!Array.isArray(stored.guardians)) stored.guardians = [];
     writeLocal(STORAGE_KEY, JSON.stringify(stored));
   }
   const recoveredVerified = existing.fskLevel > 0;

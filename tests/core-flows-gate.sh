@@ -4642,6 +4642,34 @@ SMOKE_TESTS=(
   tests/guardian-change-reaches-child.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
+  # DER ANKER GILT AUCH BEIM WIEDERHERSTELLEN (1628, S7/S17/R1). Der Eintrag
+  #        darueber haelt den Anker-Satz selbst; dieser haelt den EINEN Weg zur
+  #        Verwalter-Liste, der ihn bis 1628 nicht fragte. `applyRecoverState`
+  #        (`auth/identity.ts`) schrieb `guardians` roh aus der `/recover`-
+  #        Antwort — ein boesartiger Server trug damit eine FREMDE, nie bezeugte
+  #        Kennung als Verwalter ein, und deren Zweitgeraet las die
+  #        Kinderschutz-Meldung des Kindes im Klartext (gefahren, Tester
+  #        1583d/1628). Alle anderen Wege (`auth_ok`, `child_linked`) fragten
+  #        den Anker laengst; `setKindStatus` selbst prueft nichts.
+  #        WARUM EIN EIGENER EINTRAG UND NICHT EINE ZEILE MEHR IM ANKER-LAUF:
+  #        der misst das Modul, dieser die ENTSCHEIDUNG eines Aufrufers und ihre
+  #        Wirkung bei den Lesern (`isRosterPeer`, `guardianRecipients`). Genau
+  #        dazwischen lag die Luecke — ein gruener Anker-Lauf sagte 834 Tage
+  #        lang nichts darueber.
+  #        Der Lauf haelt BEIDE Richtungen, und das ist der Punkt: `guardians`
+  #        schaltet frei (nur Bezeugtes), `is_child` sperrt (bedingungslos). Wer
+  #        den ganzen Block hinter den Anker legt, entsperrt genau das Kind, das
+  #        er schuetzen soll — das faengt Halt H3.
+  #        Verlaesslichkeit: heil 12 von 12 gruen; 5 Mutanten je an IHREM Halt
+  #        gefangen (Riegel zurueckgedreht / ganzer Block hinter den Anker /
+  #        Riegel wirft alles weg / Anker nur als Tor / der Leser `isRosterPeer`
+  #        fragt die Liste nicht mehr). Ein sechster muss GRUEN bleiben und tut
+  #        es: interne Namen durchgaengig umbenannt — der Lauf fragt ueber die
+  #        Wirkung, nicht ueber eine Zeichenkette.
+  #        Gemessen gegen b5fba02a, auf dem Bau-Server (Node 22.23.2), wo dieses
+  #        Gate laeuft — nicht auf AL: dort 5 von 5 gruen, der Rueckdreher 5 von
+  #        5 rot.
+  tests/recover-guardian-anchor.smoke.mjs
   tests/account-key-cert.smoke.mjs
   # DER TIPP MUSS WIRKEN (1562, P14/P16). Der Eintrag darueber haelt die
   #        KRYPTO der Beglaubigungs-Kette; dieser haelt, dass sie beim Menschen

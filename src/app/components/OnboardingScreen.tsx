@@ -360,14 +360,22 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // Den Nachweis lokal behalten: dieses Gerät kann die Rettung später selbst
       // wieder auffrischen (nach einer Geheimnis-Rotation nötig, 685).
       setLocalEudiProof(proof);
-      await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName());
-      // 876: Verwalter-IDs eines Kind-Kontos als OUT-OF-BAND bezeugt eintragen —
-      // nach dem geglückten Verknüpfen (scheitert das, sollen auch keine Anker
-      // liegen bleiben), aber lange vor dem ersten `auth_ok`. Ohne sie bliebe ein
-      // wiederhergestelltes Kind-Handy server-seitig ein Kind, lokal aber ohne
-      // Verwalter — der Kinderschutz griffe nicht, und ohne Geschwister-Gerät
-      // kann es die IDs auch nicht per Geräte-Abgleich lernen.
+      // 876: Verwalter-IDs eines Kind-Kontos als OUT-OF-BAND bezeugt eintragen.
+      // Ohne sie bliebe ein wiederhergestelltes Kind-Handy server-seitig ein Kind,
+      // lokal aber ohne Verwalter — der Kinderschutz griffe nicht, und ohne
+      // Geschwister-Gerät kann es die IDs auch nicht per Geräte-Abgleich lernen.
+      //
+      // 1628 — VOR dem Verknüpfen, nicht danach. Bis dahin stand die Schleife
+      // hinter `addThisDeviceToEudi`, mit dem Grund „scheitert das, sollen auch
+      // keine Anker liegen bleiben". Der trägt nicht mehr: `applyRecoverState`
+      // legt die Verwalter-Liste INNERHALB dieses Aufrufs an und nimmt seitdem
+      // nur bezeugte IDs — ein danach gesetzter Anker käme also zu spät und das
+      // Kind stünde bis zum nächsten `auth_ok` ohne Verwalter da. Der alte Grund
+      // beschreibt zudem keinen Schaden: ein Anker erlaubt für sich genommen
+      // nichts (er ist eine Schnittmenge mit dem, was der Server meldet), und
+      // der Kopplungs-Weg daneben verankert seit 876 ebenfalls vorher.
       for (const gid of vault.guardian_ids) addGuardianAnchor(gid);
+      await addThisDeviceToEudi(vault.eudi_hash, recovered.existing, defaultDeviceName());
       // Adresse des Nests übernehmen — von dort zieht das Gerät gleich seine
       // Daten (Abgleich-Speicher + Byte-Rückholweg).
       const transport = getNestByteTransport();

@@ -65,6 +65,7 @@ import {
   type RecoverFoundResult,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
+import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import {
   buildDeviceAddQrPayload,
@@ -102,6 +103,13 @@ interface PendingSwitch {
   /** Geräte-ID aus dem gezeigten QR — der Ack muss sie tragen, nicht die neue. */
   ackDeviceId: string | undefined;
   existing: RecoverFoundResult;
+  /**
+   * 876/1628: Die Verwalter-IDs aus dem E2E-Umschlag — out-of-band bezeugt, weil
+   * sie nicht vom Server kommen. Sie MUESSEN vor dem Verknuepfen verankert sein:
+   * `applyRecoverState` nimmt seit 1628 nur bezeugte Verwalter an. Leer, wenn das
+   * Zielkonto kein Kind-Konto ist oder der Sender eine App-Fassung vor 876 faehrt.
+   */
+  guardianIds: string[];
   targetName: string | null;
   targetAlId: string | null;
 }
@@ -168,7 +176,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         setError(null);
         try {
           const self = loadIdentity();
-          const { eudiHash, accountSecret } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds } = await decodeReceivedAccountAnchor(sealed);
           // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
@@ -198,6 +206,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               from: typeof from === "string" && from ? from : null,
               ackDeviceId: self?.deviceId,
               existing: recovered.existing,
+              guardianIds,
               targetName,
               targetAlId,
             };
@@ -313,6 +322,12 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         for (const [k, v] of Object.entries(kept)) {
           writeLocal(k, v);
         }
+        // 876/1628: Die mitgereisten Verwalter-IDs VOR dem Verknüpfen verankern —
+        // `addThisDeviceToEudi` legt die Verwalter-Liste in seinem Lauf an und nimmt
+        // dabei nur bezeugte IDs. Steht der Anker erst danach, käme das übernommene
+        // Kind-Gerät gesperrt, aber ohne erreichbaren Verwalter an. Leere Liste =
+        // kein Kind-Konto / Sender vor 876; dann ändert die Schleife nichts.
+        for (const gid of p.guardianIds) addGuardianAnchor(gid);
         // Dem gescannten Konto beitreten — exakt der Tür-C-Pfad des Onboardings.
         await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName());
         // Konto-Geheimnis VOR dem Reload persistieren, sonst erzeugt die

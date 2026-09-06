@@ -25,50 +25,25 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { writeLocal } from "@/app/lib/local-store";
+import {
+  GUARDIAN_ANCHORS_KEY, loadAnchors, getGuardianAnchorIds, isGuardianAnchored,
+  type GuardianAnchor,
+} from "@/app/lib/guardian-anchors-read";
+
+// Die LESE-Seite liegt in `guardian-anchors-read.ts` — importlos, damit
+// `auth/identity.ts` den Anker fragen kann, ohne den Zyklus identity ↔
+// sync-engine ↔ identity zu schließen (1628). Hier weitergereicht, damit jeder
+// bestehende Importeur unverändert `@/app/lib/guardian-anchors` nutzen kann;
+// gelesen wird trotzdem an genau EINER Stelle.
+export { getGuardianAnchorIds, isGuardianAnchored, type GuardianAnchor };
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
-const STORAGE_KEY = "aregoland_guardian_anchors";
+const STORAGE_KEY = GUARDIAN_ANCHORS_KEY;
 /** Topf-Name am gemeinsamen Daten-Verteiler (Geräte-Abgleich). */
 const POT_GUARDIAN_ANCHOR = definePot<GuardianAnchor>("guardian_anchor");
 /** App-weites Signal: der bezeugte Anker-Satz hat sich geändert. */
 export const GUARDIAN_ANCHORS_CHANGED_EVENT = "aregoland-guardian-anchors-changed";
-
-/** Ein bezeugter Verwalter-Anker: die gescannte/getippte Verwalter-Geräte-ID. */
-export interface GuardianAnchor {
-  /** Die out-of-band bezeugte Verwalter-Geräte-ID (Fingerabdruck des Schlüssels). */
-  id: string;
-  /** Zeitpunkt des Bezeugens (ISO) — trägt Last-Write-Wins/Lösch-Notiz im Sync. */
-  updatedAt: string;
-}
-
-/**
- * Den Anker-Satz lesen — **bewusst OHNE Nachhol-Brett** (1409z).
- *
- * Der Anker-Satz ist eine ERLAUBNIS, keine Warteschlange: an ihm haengt, wer
- * ueberhaupt lokal zum Verwalter werden darf ({@link isGuardianAnchored}). Ein
- * Satz, den der Speicher nicht angenommen hat, darf darum nichts freischalten —
- * dieselbe Begruendung wie bei `loadFsk()` in `auth/fsk.ts` (**P16**, **R1**).
- *
- * **1409n hatte das falsch herum.** Dort wurde diese Stelle auf `readLocal`
- * gezogen, weil die Datei einen Topf am Verteiler hat — und damit galt ein
- * Verwalter, den das Geraet nie abgelegt hat, fuer diese Sitzung als bezeugt
- * (gemessen in 1409z: `addGuardianAnchor` meldete ehrlich `false`, waehrend
- * `isGuardianAnchored` fuer dieselbe ID `true` sagte). Die Trennlinie laeuft
- * nicht zwischen „hat einen Topf" und „hat keinen", sondern zwischen ERLAUBNIS
- * und WARTESCHLANGE.
- */
-function loadAnchors(): GuardianAnchor[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr)
-      ? arr.filter((a): a is GuardianAnchor => !!a && typeof a.id === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 /** Ablegen — `false` heisst, der Anker-Satz liegt NICHT so da (1409m). */
 function saveAnchors(list: GuardianAnchor[]): boolean {
@@ -78,21 +53,6 @@ function saveAnchors(list: GuardianAnchor[]): boolean {
 function notifyChanged(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(GUARDIAN_ANCHORS_CHANGED_EVENT)); } catch { /* SSR/Test */ }
-}
-
-/** Alle bezeugten Verwalter-IDs dieses Geräts (samt geräte-synchron gelernten). */
-export function getGuardianAnchorIds(): string[] {
-  return loadAnchors().map((a) => a.id);
-}
-
-/**
- * Ist `guardianId` ein bezeugter Anker? Die EINE Prüfung, an der das
- * server-autoritative Verwalter-Nachziehen hängt: nur eine hier bekannte ID darf
- * überhaupt lokal zum Verwalter werden.
- */
-export function isGuardianAnchored(guardianId: string): boolean {
-  if (!guardianId) return false;
-  return loadAnchors().some((a) => a.id === guardianId);
 }
 
 /**
@@ -132,6 +92,22 @@ export function addGuardianAnchor(guardianId: string): boolean {
 // bösartiger Server kann einen FRÜHEREN, einmal bezeugten Verwalter wieder melden
 // (nie aber einen fremden, nie bezeugten) — deutlich harmloser als ein Kind still
 // zu ent-sperren.
+//
+// „NIE ABER EINEN FREMDEN, NIE BEZEUGTEN" — was dieser Satz deckt und was nicht.
+// Er galt bis 1628 nicht: `applyRecoverState` (`auth/identity.ts`) schrieb die
+// Verwalter-Liste roh aus der `/recover`-Antwort, ohne hier zu fragen. Er ist
+// seitdem wieder wahr, und die Zusage bleibt bewusst eng gefasst:
+//  • Sie handelt von der Verwalter-LISTE dieses Geräts. Jeder Schreiber dorthin
+//    fragt jetzt den Anker (`applyRecoverState`, `use-inbox-listener` `auth_ok`,
+//    `use-child-actions` `child_linked`); `setKindStatus` selbst prüft weiterhin
+//    nichts — der Riegel sitzt in jedem Aufrufer, und wer einen neuen anlegt,
+//    baut ihn mit ein.
+//  • Sie handelt vom SERVER als Absender. Sie sagt NICHT zu, dass der Anker-Satz
+//    selbst unantastbar wäre: wer ein Paket in das Cloud-Schließfach des Nutzers
+//    legen kann, setzt ihn über das Rückspiel mit (gemessen, Tester 1628d). Das
+//    ist ein anderer Angreifer und eine andere Tür; sie wird in 1629 strukturell
+//    zugemacht (Erlaubnis-Liste statt Namensliste). Hier steht sie, damit der
+//    nächste Leser die Zusage nicht breiter liest, als sie ist (**S7**).
 
 /**
  * 834c: Den Anker-Satz am gemeinsamen Daten-Verteiler registrieren, damit er über
