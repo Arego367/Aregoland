@@ -70,9 +70,20 @@ zählt hinterher je Art, zu wie vielen Verweisen keine Bytes ankamen. Altes JSON
 wie bisher, ohne Medien.
 
 **Auskunft ≠ Rückspielen.** Der Export zeigt, was da ist; der Import macht es
-wieder **wirksam**. Zwei Schlüssel kommen darum nicht zurück, und der Grund steht
+wieder **wirksam**. Drei Schlüssel kommen darum nicht zurück, und der Grund steht
 als Satz in `GDPR_IMPORT_EXCLUDED` (gemeldet über `GdprImportResult.excludedKeys`,
 nur für die tatsächlich in der Datei vorgefundenen):
+- `aregoland_identity` — der Export **entkernt** sie (Allowlist + `stripPrivateJwksDeep`,
+  S3), sie trägt in der Datei nur noch `key_ops: ["verify"]`. Zurückgeschrieben
+  überbügelt sie die echte Identität des Geräts, und die App kommt gar nicht mehr
+  hoch: weißer Schirm, 0 Elemente im DOM, `software_identity_missing_private_key`
+  — ein Neuladen heilt es nicht. Gemessen als Gegenprobenpaar (1714n): dasselbe
+  Archiv, ein Unterschied — mit Identität 0 Elemente, ohne Identität 6 Kacheln,
+  Kontakte in beiden Läufen zurück. Nur die schlüsselfreien Felder zu übernehmen
+  wäre schlechter: `displayName` steht ohnehin in `aregoland_profile`, alles
+  Übrige beschreibt genau das Schlüsselpaar, das nicht mitkommt. Der Ausweg steht
+  im Grund-Satz (P14): Geräte-Kopplung („Vorhandenes Konto hinzufügen") oder die
+  Cloud-Sicherung, wo der Konto-Anker als nicht abwählbare Kategorie liegt.
 - `aregoland_child_space_join_wish` — eine alte Bitte stellt die Haus-Kachel
   dauerhaft auf „Verwalter gefragt", ersetzt dort den Beitreten-Knopf und
   unterdrückt sogar den `closed_at`-Ausweg für dieselbe Kachel. Ein „geht nicht"

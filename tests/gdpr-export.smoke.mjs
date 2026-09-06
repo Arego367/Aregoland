@@ -10,6 +10,26 @@
 //   * Bytes kommen unverändert wieder heraus (CRC + Byte-Vergleich).
 //   * Ein Verweis ohne Bytes landet sichtbar in fehlende-medien.txt, nicht still weg.
 //   * Abgewählte Fotos fehlen im Archiv; Sprachnachrichten/Anhänge bleiben.
+//   * Die Konto-Identität kommt NICHT zurück (1714n) — der Export entkernt sie,
+//     zurückgeschrieben macht sie das Konto auf diesem Gerät unbrauchbar.
+//
+// Verlässlichkeit der 1714n-Halte, gemessen gegen 6b787720, je 5 Läufe:
+//   heiler Baum 0/5 rot (davor und danach gemessen, beide 0/5).
+//   Je Halt ein eigener Mutant, jeder stirbt an einem ANDEREN:
+//     `aregoland_identity` wieder in GDPR_KEY_MAP     -> 5/5 rot, allein an
+//       „die eigene Identität bleibt unangetastet" (der Kern-Halt).
+//     Ausschluss-Eintrag entfernt                     -> rot an „Ausschluss mit
+//       Grund" + am bestehenden `gdprUnhandledExportKeys`-Halt.
+//     privateKeyJwk auf die Allowlist + isPrivateJwk
+//       entschärft                                    -> rot allein am S3-Halt.
+//     `profil`-Liste geleert                          -> rot an „der Rest des
+//       Profils kommt zurück" (Gegenrichtung: Ausschluss nicht zu breit).
+//     `aregoland_identity` aus EXPORT_KEYS            -> rot an der Vorbedingung;
+//       sie ist also kein Zierrat, ohne sie prüften die Halte gegen eine leere
+//       Datei und wären trivial wahr.
+//   Und einer, der GRÜN bleiben muss: der Grund-Text komplett umformuliert
+//     -> 0/5 rot. Der Lauf hängt an der FORM (Ausschluss vorhanden, Satz für
+//     Menschen), nicht am Wortlaut — eine Umformulierung darf ihn nie rot machen.
 //
 // Lauf:  npx tsx tests/gdpr-export.smoke.mjs
 
@@ -305,6 +325,53 @@ ok("Zu jedem exportierten Schlüssel gibt es eine Antwort beim Rückspielen",
   gdprUnhandledExportKeys().length === 0);
 ok("Jeder Ausschluss trägt einen Satz für Menschen",
   Object.values(GDPR_IMPORT_EXCLUDED).every(t => typeof t === "string" && t.length > 40));
+
+// ── 1714n: Die Identität darf beim Rückspielen NICHT über die echte ─────────
+// Der Export entkernt sie (S3: privater Schlüssel bleibt auf dem Gerät). Wird
+// diese Hülle zurückgeschrieben, überbügelt sie die echte Identität des Geräts
+// und die App kommt gar nicht mehr hoch (`software_identity_missing_private_key`,
+// weißer Schirm). Gemessen als Gegenprobenpaar: mit Identität 0 Elemente im
+// DOM, ohne Identität 6 Kacheln — Kontakte kamen in beiden Läufen zurück.
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+
+const ALTE_IDENTITAET = {
+  deviceId: "dev-alt", displayName: "Alt", keyType: "software",
+  publicKeyJwk: { kty: "EC", crv: "P-256", x: "AA", y: "BB" },
+  privateKeyJwk: { kty: "EC", crv: "P-256", x: "AA", y: "BB", d: "GEHEIM" },
+};
+localStorage.setItem("aregoland_identity", JSON.stringify(ALTE_IDENTITAET));
+localStorage.setItem("aregoland_profile", JSON.stringify({ name: "Alt", about: "hallo" }));
+
+const identExport = collectGdprExport();
+const profil = identExport.categories.find(c => c.category === "profil");
+const identInDatei = profil?.data?.aregoland_identity;
+
+// Vorbedingung: ohne sie prüfen die Halte darunter gegen eine leere Datei und
+// wären trivial wahr. Muss also VOR jedem Ablesen stehen und selbst rot werden.
+ok("Vorbedingung: die Identität steht überhaupt in der Auskunft",
+  !!identInDatei && identInDatei.deviceId === "dev-alt");
+ok("Auskunft: der private Schlüssel ist raus, die öffentliche Seite bleibt (S3)",
+  !!identInDatei && !("privateKeyJwk" in identInDatei) && !!identInDatei.publicKeyJwk);
+
+// Neues Gerät: es hat seine EIGENE, echte Identität. Genau die darf der Import
+// nicht anfassen.
+const EIGENE_IDENTITAET = {
+  deviceId: "dev-neu", displayName: "Neu", keyType: "software",
+  publicKeyJwk: { kty: "EC", crv: "P-256", x: "CC", y: "DD" },
+  privateKeyJwk: { kty: "EC", crv: "P-256", x: "CC", y: "DD", d: "MEIN-GEHEIMNIS" },
+};
+for (const k of Object.keys(localStorage)) localStorage.removeItem(k);
+localStorage.setItem("aregoland_identity", JSON.stringify(EIGENE_IDENTITAET));
+const identRueck = importGdprExport(identExport);
+
+ok("Rückspielen: die eigene Identität des Geräts bleibt unangetastet",
+  localStorage.getItem("aregoland_identity") === JSON.stringify(EIGENE_IDENTITAET));
+ok("Rückspielen: der Ausschluss der Identität steht mit Grund da, nicht als Lücke",
+  (identRueck.excludedKeys.find(e => e.key === "aregoland_identity")?.reason ?? "").length > 40);
+// Gegenrichtung: nicht die ganze Kategorie wegwerfen — der Rest von `profil`
+// muss weiter ankommen, sonst wäre der Ausschluss zu breit geraten.
+ok("Rückspielen: der Rest des Profils kommt trotzdem zurück",
+  !!localStorage.getItem("aregoland_profile"));
 
 // Eine fremde Datei darf den Import nicht abreißen: `constructor` träfe beim
 // nackten Zugriff die Prototyp-Kette, und die Schlüssel-Schleife liefe auf etwas

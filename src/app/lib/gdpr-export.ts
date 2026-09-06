@@ -812,7 +812,10 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   // 1347h: spiegelt die Export-Liste oben — was exportiert wird, muss sich auch
   // wieder einspielen lassen, sonst fehlt nach dem Rückspielen genau die
   // Zuordnung, an der Profil und Taschengeld der Kinder hängen.
-  profil: ['aregoland_identity', 'aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
+  // `aregoland_identity` fehlt hier mit Absicht — der Grund steht in
+  // GDPR_IMPORT_EXCLUDED, damit der Ausschluss dem Menschen gegenüber begründet
+  // dasteht und nicht wie ein vergessener Eintrag aussieht.
+  profil: ['aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
   kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
   kalender: ['aregoland_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
@@ -856,6 +859,36 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
  * ausgeschlossen ist.
  */
 export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
+  // 1714n: Die Identität ist im Export ABSICHTLICH entkernt — `sanitizeExport`
+  // lässt über IDENTITY_EXPORT_ALLOWLIST nur nicht-geheime Felder durch, und
+  // `stripPrivateJwksDeep` wirft jeden privaten JWK weg (**S3**). Was in der
+  // Datei steht, trägt darum nur noch `key_ops: ["verify"]`.
+  //
+  // Zurückgeschrieben überbügelte diese Hülle die ECHTE Identität des Geräts,
+  // und danach kam die App nicht mehr hoch: weißer Schirm, 0 Elemente im DOM,
+  // `software_identity_missing_private_key` — ein Neuladen heilt es nicht, der
+  // Zustand liegt ja im Speicher. Gemessen vom Tester als Gegenprobenpaar,
+  // dasselbe Archiv, ein Unterschied: mit Identität 0 Elemente, ohne Identität
+  // 6 Kacheln, und die Kontakte kamen in BEIDEN Läufen zurück. Es hing allein
+  // an diesem Schlüssel.
+  //
+  // Nur die Felder ohne Schlüsselbezug zu übernehmen wäre der schlechtere
+  // Griff: `displayName` steht ohnehin in `aregoland_profile` (kommt zurück),
+  // und alles Übrige — deviceId, publicKeyJwk, credentialId, keystoreAlias —
+  // beschreibt genau das Schlüsselpaar, das nicht mitkommt. Eine halb
+  // übernommene Identität wäre wieder eine, deren öffentliche Seite nicht zu
+  // ihrer privaten passt, nur leiser.
+  //
+  // Die Auskunft behält sie: was auf dem Gerät über diesen Menschen liegt,
+  // gehört hinein (Art. 15). Der Import macht Daten wieder WIRKSAM — hier
+  // fallen die beiden auseinander, und dann gilt der Export.
+  aregoland_identity:
+    'Deine Konto-Identität steht in der Auskunft, wird aber nicht zurückgespielt. ' +
+    'Der Export lässt deinen privaten Schlüssel bewusst weg — er darf dein Gerät ' +
+    'nicht verlassen. Zurückgeschrieben würde diese Hülle die echte Identität ' +
+    'dieses Geräts überschreiben, und danach ließe sich dein Konto hier gar nicht ' +
+    'mehr aufschließen. Dein Konto holst du dir stattdessen über „Vorhandenes ' +
+    'Konto hinzufügen" auf dieses Gerät oder aus deiner Cloud-Sicherung zurück.',
   // Eine Bitte sagt, wohin dieses Konto GERADE will — sie ist ein Zustand, kein
   // Bestand. Aus einer Sicherung eingespielt behauptete sie das über ein Haus,
   // an dem längst niemand mehr auf eine Antwort wartet; sie stünde also als
@@ -932,8 +965,11 @@ export interface GdprImportResult {
 
 /**
  * Importiert Daten aus einem GDPR-Export zurück in localStorage.
- * Achtung: Private Keys werden beim Export entfernt — Identität kann
- * nur teilweise wiederhergestellt werden (Aregoland-ID, DisplayName etc.).
+ *
+ * Die Konto-Identität kommt dabei NICHT zurück — sie steht mit Grund in
+ * {@link GDPR_IMPORT_EXCLUDED} (1714n). Der Export entkernt sie (**S3**), und
+ * eine entkernte Identität über die echte zu schreiben macht das Konto auf
+ * diesem Gerät unbrauchbar. Alles andere aus der Datei wird wirksam.
  */
 export function importGdprExport(data: GdprExportResult): GdprImportResult {
   const restoredCategories: string[] = [];
