@@ -44,6 +44,9 @@
 //  13) 1588: Gegenprobe — mit Namen steht der Name im Kontakt
 //  14) 1588: Hinweis ohne Rollenwort und ohne jede Kennung
 //  15) 1588: Gegenprobe — bekannter Verwalter steht mit Namen im Satz
+//  16) 1588: alle zwölf Einstellungs-Sätze sind Satz-ENDEN ohne Rollenwort
+//  17) 1588: der echte Einstellungs-Weg zeigt überhaupt einen Hinweis (Anker)
+//  18) 1588: und er nennt den Verwalter beim Namen
 //
 // Gegenproben am ECHTEN Code gefahren: siehe Gate-Eintrag.
 //
@@ -355,6 +358,61 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
     const blob = await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'Oma');
     const text = await hinweisFuer(await echteFreigabe(blob));
     expect('1588: Hinweis nennt den Verwalter beim Namen', text, 'Papa hat Oma für dich hinzugefügt.');
+  }
+}
+
+// ── 16-18) 1588 (Teil 2): die zwölf Einstellungs-Hinweise ───────────────────
+// Dieselbe Zusage eine Datei weiter: `childSettingToastText` trug zwölfmal den
+// ganzen Satz samt „Dein Verwalter hat …". Jetzt liefert es nur noch das
+// Satz-ENDE, den Anfang setzt die Aufrufstelle mit dem NAMEN.
+//
+// Gefahren wird der ECHTE `handleChildSettingsUpdate` — nicht die Text-Funktion
+// allein: geprüft werden soll, was das Kind sieht, und das entsteht erst an der
+// Aufrufstelle. Die Prüfung über alle Kategorien steht daneben, weil ein Satz
+// pro Lauf nur EINE der zwölf abdeckt.
+{
+  const { subscribeAppToast } = await import('../src/app/lib/app-toast.ts');
+  const { childSettingToastText, GUARDIAN_SETTING_CATEGORIES } = await import('../src/app/lib/guardian-settings.ts');
+  const gesehen = [];
+  subscribeAppToast((liste) => { for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text); });
+
+  // 16) Alle zwölf Rückgaben (elf Kategorien + der Standard-Zweig) sind
+  //     Satz-ENDEN: kein Rollenwort, kein Satzanfang. Fängt eine wieder groß an,
+  //     hat jemand den Satzanfang zurückgeschrieben — dann stünde er doppelt.
+  {
+    const alle = [...GUARDIAN_SETTING_CATEGORIES, 'gibt-es-nicht'].map((k) => childSettingToastText(k));
+    expect('1588: alle Einstellungs-Sätze geprüft (Anker)', alle.length, 12);
+    expect('1588: kein Einstellungs-Satz nennt die Rolle', alle.filter((t) => t.includes('Verwalter')).length, 0);
+    expect('1588: jeder Einstellungs-Satz ist ein Satz-ENDE', alle.filter((t) => t[0] !== t[0].toLowerCase()).length, 0);
+  }
+
+  // 17+18) Der echte Weg: Verwalter stellt den Start-Bildschirm um. Das Kind
+  //        kennt ihn als „Papa" — genau das muss im Satz stehen.
+  resetChild();
+  store.set('aregoland_contacts', JSON.stringify([{
+    deviceId: guardian.deviceId, displayName: 'Papa',
+    publicKeyJwk: guardian.publicKeyJwk, addedAt: '2026-01-01T00:00:00.000Z',
+  }]));
+  {
+    const identity = JSON.parse(store.get('aregoland_identity'));
+    const vorher = gesehen.length;
+    createChildActionHandlers({
+      identity,
+      manager: { ensureFreshConnection() {}, connect() {}, disconnect() {} },
+      updateContactStatus: () => {},
+      setContactsVersion: () => {},
+      setChatListVersion: () => {},
+    }).handleChildSettingsUpdate({
+      kategorie: 'start_screen',
+      payload_encrypted: await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'menschen'),
+      guardian_id: guardian.deviceId,
+    });
+    // Anker: ohne einen NEUEN Hinweis prüft die Zeile darunter nichts.
+    const frist = Date.now() + 5000;
+    while (gesehen.length === vorher && Date.now() < frist) await new Promise((r) => setTimeout(r, 10));
+    const text = gesehen.length > vorher ? gesehen[gesehen.length - 1] : null;
+    expect('1588: Einstellungs-Hinweis kam an (Anker)', typeof text, 'string');
+    expect('1588: Einstellungs-Hinweis nennt den Verwalter beim Namen', text, 'Papa hat deinen Start-Bildschirm geändert.');
   }
 }
 

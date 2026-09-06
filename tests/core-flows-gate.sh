@@ -4558,6 +4558,26 @@ SMOKE_TESTS=(
   # 5 von 5 gefangen, Mutant "Hinweis faellt aus" 5 von 5 gefangen. Gemessen
   # gegen 17702a4a auf Node 22.22.1; die vier neuen Halte zusaetzlich 5 von 5
   # gruen auf dem Bau-Server (Node 22.23.2, wo dieses Gate laeuft).
+  # 1588 Teil 2: dieselbe Zusage fuer die ZWOELF Einstellungs-Hinweise
+  # (`childSettingToastText` in `lib/guardian-settings.ts` trug den ganzen Satz
+  # samt Rollenwort; jetzt nur noch das Satz-ENDE, den Anfang setzt die
+  # Aufrufstelle mit `guardianDid(guardianId)`). Gefahren wird der ECHTE
+  # `handleChildSettingsUpdate`, nicht die Text-Funktion allein — was das Kind
+  # sieht, entsteht erst an der Aufrufstelle. Fuenf Mutanten, jeder an einem
+  # anderen Halt: Rollenwort in einen Satz zurueck -> Halt 16b+16c; Satzanfang
+  # gross ohne Rollenwort -> nur 16c; Aufrufstelle ohne Namen -> Halt 18;
+  # Hinweis faellt aus -> Halt 17 (Anker) + 18; eine Kategorie aus der Liste
+  # -> Halt 16a (der Anker ueber die Zahl der geprueften Saetze).
+  # Der Mutant "eine Kategorie fehlt" war beim ersten Lauf scheinbar gruen —
+  # er stand gar nicht im Baum (das Setz-Skript hatte nicht geschrieben). Von
+  # Hand gesetzt, im Baum belegt und nachgemessen: 1 rot. Genau der Fall, vor
+  # dem `Agenten/Developer.md` warnt; darum steht er hier und nicht die erste
+  # Zahl. Der Rename-Mutant (`guardianDid` durchbenannt, 9 Stellen, im Baum
+  # belegt) bleibt GRUEN. `childSettingToastText` wird dagegen importiert —
+  # ein Umbenennen macht diesen Lauf rot; das ist ein Import-Bruch mit klarer
+  # Meldung, kein Namens-Test.
+  # Verlaesslichkeit: heil 5 von 5 gruen, Mutant "Aufrufstelle ohne Namen"
+  # 5 von 5 gefangen. Gemessen gegen cf62cdc3 auf Node 22.22.1.
   tests/child-contact-approval.smoke.mjs
   # VERWALTER->KIND-EINSTELLUNGEN (154f, S1) — welche Raeume ein Verwalter dem Kind
   # freigibt, welche Sprache, welcher Start-Bildschirm: das laeuft ueber das

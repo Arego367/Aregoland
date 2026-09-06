@@ -449,32 +449,48 @@ export async function applyGuardianSettingEncrypted(
   return applyGuardianSetting(kategorie, plaintext, guardianId);
 }
 
-/** Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie. */
+/**
+ * Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie — **nur das
+ * Satz-ENDE**, ohne Satzanfang und ohne Punkt davor.
+ *
+ * 1588: Bis dahin stand hier der ganze Satz, und der begann zwölfmal mit „Dein
+ * Verwalter hat …". Ein Kind kennt den Menschen, nicht sein Amt (Aras: „kling
+ * wie ein Sklavenhändler"). Den Satzanfang setzt darum die Aufrufstelle in
+ * `hooks/use-child-actions.ts` über `guardianDid(guardianId)` — sie kennt die
+ * Kennung des Absenders und löst daraus den Namen auf: „Papa hat deine
+ * App-Sprache geändert." Ohne bekannten Namen „Jemand, der auf dich aufpasst,
+ * hat …". Das „hat" bringt `guardianDid` mit, hier fängt es nach dem Leerzeichen
+ * an.
+ *
+ * Wer hier einen neuen Fall ergänzt, schreibt also KEINEN Satzanfang hin. Als
+ * Beschriftung an einer gesperrten Einstellung bleibt das Rollenwort dagegen
+ * stehen (`settings.guardianLock.*`) — das ist ein Etikett, kein Zuruf.
+ */
 export function childSettingToastText(kategorie: string): string {
   switch (kategorie) {
     case "language":
-      return "Dein Verwalter hat deine App-Sprache geändert.";
+      return "deine App-Sprache geändert.";
     case "start_screen":
-      return "Dein Verwalter hat deinen Start-Bildschirm geändert.";
+      return "deinen Start-Bildschirm geändert.";
     case "notifications":
-      return "Dein Verwalter hat deine Benachrichtigungen angepasst.";
+      return "deine Benachrichtigungen angepasst.";
     case "quiet_hours":
-      return "Dein Verwalter hat deine Ruhezeiten angepasst.";
+      return "deine Ruhezeiten angepasst.";
     case "visible_spaces":
-      return "Dein Verwalter hat deine sichtbaren Kalender angepasst.";
+      return "deine sichtbaren Kalender angepasst.";
     case "fsk":
-      return "Dein Verwalter hat deine Altersfreigabe (FSK) angepasst.";
+      return "deine Altersfreigabe (FSK) angepasst.";
     case "room_likes":
-      return "Dein Verwalter hat die Gefällt-mir-Knöpfe im Haus angepasst.";
+      return "die Gefällt-mir-Knöpfe im Haus angepasst.";
     case "world":
-      return "Dein Verwalter hat die Welt für dich angepasst.";
+      return "die Welt für dich angepasst.";
     case "calls":
-      return "Dein Verwalter hat das Anrufen für dich angepasst.";
+      return "das Anrufen für dich angepasst.";
     case "allow_links":
-      return "Dein Verwalter hat das Öffnen von Links für dich angepasst.";
+      return "das Öffnen von Links für dich angepasst.";
     case "space_search":
-      return "Dein Verwalter hat das Suchen nach Häusern für dich angepasst.";
+      return "das Suchen nach Häusern für dich angepasst.";
     default:
-      return "Dein Verwalter hat eine Einstellung geändert.";
+      return "eine Einstellung geändert.";
   }
 }

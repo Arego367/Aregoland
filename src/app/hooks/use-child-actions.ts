@@ -1019,7 +1019,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (falscher
           // "Verwalter hat die FSK angepasst"-Toast, obwohl nichts geändert wurde).
           if (result.changed) {
-            showFlashToast(childSettingToastText(kategorie), 'blue');
+            // 1588: Satzanfang mit dem NAMEN des Verwalters, Satz-Ende aus der
+            // Kategorie — `childSettingToastText` liefert seit 1588 nur noch
+            // dieses Ende. `guardianId` steht hier ohnehin schon (zwei Zeilen
+            // darüber quittieren wir damit), die Kaskade findet den Namen hier
+            // also zuverlässiger als bei den Hinweisen ohne Absender-Kennung.
+            showFlashToast(`${guardianDid(guardianId)} ${childSettingToastText(kategorie)}`, 'blue');
           }
         });
     }
