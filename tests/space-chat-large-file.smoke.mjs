@@ -65,6 +65,43 @@
 // (je Mutant im Baum belegt, danach zurueckgedreht): Wiederaufnahme faengt
 // wieder bei 0 an -> 3 von 3 rot; Warteschlange entfernt -> 3 von 3 rot.
 //
+// NACHGEMESSEN, Stand 1556 (gegen c2019b0e). Offen geblieben war die Frage, ob
+// die doppelt geschickten Stuecke ein echter Mangel sind — Bandbreite, die der
+// Nutzer zahlt — oder nur der Wecker DIESES Tests. Es ist der Wecker, und das
+// ist gemessen und nicht geschlossen (24 bzw. 12 Laeufe, sechsfache Last, jeder
+// Lauf zugleich Lastfaktor):
+//
+//   Test-Zeiten   (idleRetryMs 60 ms):   Wiederaufnahme 6..10 Frames bei 1..3
+//                                        Wuenschen — VERSCHIEDENE Nummern immer 6.
+//   Betriebs-Zeiten (IDLE_RETRY_MS 8 s,  12 von 12 Laeufen: genau 6 Frames, EIN
+//                    SERVE_COOLDOWN 2 s) Wunsch, kein einziges Doppel.
+//
+// Der Grund steht im Wecker selbst: er schlaegt nur an, wenn `idleRetryMs` lang
+// GAR nichts ankam (`armRetry` stellt sich neu, solange `lastChunkAt` frisch
+// ist). 60 ms sind kuerzer als eine Runde Versiegeln+Oeffnen auf einer
+// belasteten Maschine; 8 s heissen im Betrieb, dass die Leitung tot ist — dann
+// ist Nachfragen die Rettung und nicht Verschwendung, und die Doppel enden am
+// Schwanz, weil der Empfaenger `idx < nextIdx` wegwirft
+// (`appendIncomingChunk`). Also war weder am Code noch an der Zusicherung noch
+// etwas zu tun. Dass die Aufstellung den Effekt ueberhaupt zeigen KANN, belegt
+// dieselbe Messung mit 60 ms: dort schlug der Wecker in 15 von 24 Laeufen an
+// (mehr als ein Wunsch) und kostete in 7 davon wirklich Doppel (mehr als 6
+// Frames). Mit 8 s war es 0 von 12 in beidem — und zwar schon beim ERSTEN
+// Durchgang der Datei, nicht erst bei der Wiederaufnahme.
+//
+// UND DIE BAUFORM WURDE ABGEZAEHLT, statt dem Rot zu folgen. Eine Frame-ZAHL
+// auf Gleichheit steht noch an zwei weiteren Stellen dieser Datei; beide
+// gemessen, 24 Laeufe unter derselben Last:
+//   * Pruefung 1, `chunkFrames.length === TOTAL` — 24 von 24 mal genau 406,
+//     obwohl der Wecker in ALLEN 24 Laeufen einmal anschlug. Die Nachfrage
+//     faellt in die laufende Auslieferung und wird uebergangen (`serving`), und
+//     bei 406 Stuecken laeuft die die ganze Zeit. Anders als bei der
+//     Wiederaufnahme, wo die 6 Stuecke durch sind, bevor der Empfaenger sie
+//     verarbeitet hat.
+//   * Pruefung 11, `… .length < TOTAL` — 24 von 24 mal 400 von 406.
+// Beide bleiben, wie sie sind; die Zahlen stehen hier, damit der Naechste sie
+// nicht neu erheben muss.
+//
 // Lauf:  npx tsx tests/space-chat-large-file.smoke.mjs
 
 let failed = 0;
