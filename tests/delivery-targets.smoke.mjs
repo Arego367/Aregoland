@@ -882,6 +882,29 @@ const TUEREN = [
   // ERLAUBT-Eintrag mehr und der Lauf wird ROT — statt eine bestehende
   // Einordnung zu erben, die dann wieder das Falsche behauptet (**S12**).
   { name: "Verwalter-Empfaenger (guardianRecipients)", modul: "src/app/lib/guardian-relay-crypto.ts", export: "guardianRecipients" },
+  // Die SIEBTE, dazugekommen mit 1589: `purgePersonLocally` faltet den vollen
+  // Index selbst auf (`provenOnly: false` steht in ihrem Rumpf, nicht beim
+  // Aufrufer) und gibt die getilgten Geraete-Kennungen als `deviceIds` HERAUS.
+  // Sie ist damit dieselbe Bauform wie `allowedCallRooms` es bis 1650 war: eine
+  // erlaubte Datei packt die rohe Sache in einen neuen Namen, und dahinter
+  // endet der Riegel (1561ap).
+  //
+  // WARUM NICHT `endet-hier` IN DER GRENZE: dort steht der Satz „es kommt keine
+  // Kennung heraus". Hier kommt eine heraus — eine Behauptung eines Dritten
+  // faltet ein fremdes Geraet in `devicesOf` und damit in die Rueckgabe. Was
+  // die drei heutigen Aufrufer damit tun, ist lokal (Raeume trennen, React-
+  // Staende auffrischen); dass es lokal BLEIBT, sagt aber nicht die Funktion,
+  // sondern der Aufrufer — und genau darum werden die Aufrufer gezaehlt statt
+  // der Funktion eine Zusage zu geben, die sie nicht halten kann (**S13**).
+  //
+  // GEMESSEN (1719, gegen 1d3d2806): heiler Baum gruen. Erlaubnis fuer `App.tsx`
+  // entfernt -> ROT am Halt „keine unbenannte Tuer". Ein neuer Aufrufer in einer
+  // nicht gelisteten Datei, der die Kennungen weiterreicht
+  // (`device-directory.ts`) -> ROT an ZWEI verschiedenen Halten: „keine
+  // unbenannte Tuer" (die Datei) und „jeder Export, der eine Tuer beruehrt" (der
+  // neue Export). Den dritten Halt („keine verwaiste Erlaubnis") belegt der
+  // Anlass selbst: mit dem alten `App.tsx`-Eintrag war genau er rot.
+  { name: "getilgte Geraete-Kennungen (purgePersonLocally)", modul: "src/app/lib/person-purge.ts", export: "purgePersonLocally" },
 ];
 
 /**
@@ -910,8 +933,8 @@ const ERLAUBT = [
     warum: "ZURUECK-ENTSTEHUNG: aus diesem Index entstanden bis 1648g INNERHALB der Komponente DREI Sende-Ziel-Mengen: die Gruppen-Bereiche ueber `devicesOfPerson` → `groupMemberDevicesById` → `memberDevicesWithMe` (Pinnwand, Bringliste, Umfrage, Stundenplan, Kosten, Budget, Momente-Beitrag), `pocketTargetsFor` und `momentFanoutTargets` — und ein Fremder, der die echte Geraete-Liste eines Mitglieds bloss WEITERREICHTE, stand in allen dreien (Tester 1648e). SEIT 1648g nicht mehr: die drei Mengen kommen aus `delivery-targets.ts`, dieser Index speist nur noch die ANZEIGE (Faltung, Namen, Zuordnung) — dort ist eine falsche Liste aergerlich, nicht gefaehrlich (1500). Gegengemessen auf beiden Formeln nebeneinander (32 Pruefungen, 0 rot, zwei Laeufe mit frischen Schluesseln): Weg 2α kommt ALT in Bereichen und Momenten durch, NEU in keiner der drei Mengen; der Anker und das belegte Zweitgeraet bleiben stehen. Abschnitt 7 haelt fest, dass die Sende-Stellen dort auch wirklich greifen" },
   { datei: "src/app/lib/task-invitations.ts", tuer: "voller Personen-Index", n: 1, art: "zuordnung",
     warum: "isSenderAccountBound beantwortet 'dieselbe Person?'; die BERECHTIGUNG daneben fragt isSenderAccountProven" },
-  { datei: "src/app/App.tsx", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
-    warum: "purgeContactEverywhere: loescht LOKAL genau das, was der Nutzer als EINEN Menschen sah" },
+  { datei: "src/app/lib/person-purge.ts", tuer: "voller Personen-Index", n: 1, art: "aufraeumen",
+    warum: "purgePersonLocally: loescht LOKAL genau das, was der Nutzer als EINEN Menschen sah. BIS 1589 STAND HIER `App.tsx` — derselbe Griff hiess dort `purgeContactEverywhere` und war die einzige Stelle; das Entfernen eines KINDES lief daran vorbei und liess die Kontakt-Zeilen liegen (Support #122). Seit 1589 ist er eine eigene Datei, die BEIDE Wege benutzen. Der weite Index ist hier richtig und nicht geduldet: es geht nichts hinaus, und geloescht werden soll genau das, was der Nutzer als EINEN Menschen sah — eine engere Antwort liesse Reste stehen (**R6**)" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "anzeige",
     warum: "rostersComplete zaehlt nur, OB jeder Verwalter eine Liste geliefert hat — der Inhalt entscheidet nichts" },
   { datei: "src/app/lib/guardian-relay-crypto.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
@@ -939,6 +962,14 @@ const ERLAUBT = [
     warum: "der einzige Bezieher der Empfaenger-Liste; OB sie verengt wird, entscheidet 1583 — hier ist sie nur nicht mehr unsichtbar" },
   { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
     warum: "RESTORE_NEVER_KEYS: der Schluessel wird beim Wiederherstellen NICHT geschrieben — Nennung als Sperre, kein Zugang (1606)" },
+  // Die drei Bezieher der getilgten Kennungen (1589). Gemeinsam ist ihnen, dass
+  // die Kennungen NUR EINWAERTS gehen: es wird etwas abgebaut, nichts adressiert.
+  { datei: "src/app/App.tsx", tuer: "getilgte Geraete-Kennungen (purgePersonLocally)", n: 1, art: "aufraeumen",
+    warum: "purgeContactEverywhere: nimmt die Rueckgabe fuer das, was nur der Aufrufer kann — offene Raeume trennen (`manager.disconnect`) und den React-Stand auffrischen. Beides baut ab; es wird keine Nutzlast adressiert. Ein zu weiter Satz trennt hier einen Raum zu viel — folgenlos, ein zu enger liesse eine offene Verbindung zu einem gerade geloeschten Kontakt stehen" },
+  { datei: "src/app/hooks/use-child-actions.ts", tuer: "getilgte Geraete-Kennungen (purgePersonLocally)", n: 1, art: "aufraeumen",
+    warum: "der Server-Push `child_unlinked` raeumt das entfernte Kind restlos; die Rueckgabe wird gar nicht entgegengenommen, es geht nichts weiter" },
+  { datei: "src/app/components/settings/FamilyTab.tsx", tuer: "getilgte Geraete-Kennungen (purgePersonLocally)", n: 1, art: "aufraeumen",
+    warum: "der Knopf „Kind entfernen“ im Familien-Tab; die Rueckgabe wird ebenfalls nicht entgegengenommen — die Geraete-Kennungen der Gruppe gehen HINEIN (`zusaetzlicheIds`), keine kommt heraus" },
 ];
 
 function alleQuellen(dir) {
@@ -1436,6 +1467,23 @@ const GRENZE = [
     warum: "der rohe Speicher-Schluessel steht dort in `RESTORE_NEVER_KEYS`, also um beim Zurueckspielen ABGEWIESEN zu werden (Grund im Code: ein zurueckgespieltes `attested` waere ein Beweis, den niemand nachgerechnet hat). Es kommt nichts heraus, es wird etwas verweigert" },
   { datei: "src/app/lib/cloud-backup-engine.ts", exp: "runCloudRestore", art: "sperre",
     warum: "erreicht dieselbe Sperr-Liste ueber `applyCategory`; gibt einen Wiederherstellungs-Befund zurueck, keine Kennungen" },
+
+  // Die zwei aus dem Kind-Weg (1589). Sie beruehren die siebte Tuer
+  // (`purgePersonLocally`), und bei beiden ist der Grund derselbe und er ist
+  // ABLESBAR, nicht behauptet: die Rueckgabe wird an der einzigen Aufruf-Stelle
+  // GAR NICHT ENTGEGENGENOMMEN — kein `const { deviceIds } = …`, keine Bindung,
+  // aus der sich spaeter etwas adressieren liesse. Nur der dritte Bezieher
+  // (`App.tsx`) nimmt sie, und der ist an der Tuer selbst eingeordnet.
+  //
+  // Und ausdruecklich NICHT „gibt JSX zurueck, also dicht": genau dieser Satz
+  // stand bis 1648g bei `KreisScreen`, waehrend die Komponente INNERHALB ihrer
+  // selbst auffaecherte. Eine Auffaecherung, die nie durch die Export-Grenze
+  // tritt, sieht diese Ebene nicht — hier gibt es keine, weil es nichts gibt,
+  // was aufzufaechern waere.
+  { datei: "src/app/components/settings/FamilyTab.tsx", exp: "FamilyTab", art: "endet-hier",
+    warum: "der Knopf „Kind entfernen“ ruft die Tuer und verwirft ihre Rueckgabe; hinein gehen die Gruppen-Kennungen (`zusaetzlicheIds`), heraus kommt nichts, was die Komponente in die Hand bekaeme" },
+  { datei: "src/app/hooks/use-child-actions.ts", exp: "createChildActionHandlers", art: "endet-hier",
+    warum: "gibt Handler zurueck (`void` bzw. `Promise`), keine Kennungen; der eine Aufruf der Tuer steht in `handleChildUnlinked` und verwirft die Rueckgabe ebenfalls" },
 ];
 
 /** Beruehrt dieser exportierte Knoten eine Tuer-Bindung dieser Datei? */
