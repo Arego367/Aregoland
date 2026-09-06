@@ -5651,6 +5651,43 @@ SMOKE_TESTS=(
   #       wird er nicht: 20 von 20 Laeufen gegen den heilen Stand gruen.
   tests/gdpr-zip.smoke.mjs
   tests/gdpr-export.smoke.mjs
+  # AUSKUNFT GEGEN SICHERUNG (1726): Die App fuehrte ZWEI Listen, die beide "die
+  #       Daten dieses Menschen" meinen — `CATEGORY_SOURCES`
+  #       (cloud-backup-engine.ts, gepflegt und kommentiert) und `EXPORT_KEYS`
+  #       (gdpr-export.ts). Niemand hielt sie gegeneinander, und sie sind auf 28
+  #       Schluessel auseinandergelaufen: Tagebuch, Aufgaben, Momente,
+  #       Taschengeld, Welt-Listen, sechs von sieben Kalender-Schluesseln und der
+  #       ganze Wolke-Index standen in der Sicherung und nicht in der Auskunft.
+  #       Zwoelf davon hat der Pruefer als echten Inhalt angelegt und im Archiv
+  #       nicht wiedergefunden (1714m). Nichts davon war je rot geworden — und
+  #       das Archiv sah dabei vollstaendig aus, waehrend auf dem Knopf "Alle
+  #       Daten exportieren" stand (S7, P16).
+  #       Ein einmaliges Nachtragen haelt nicht; genau so sind die Listen ja
+  #       auseinandergelaufen. Dieser Lauf verlangt zu JEDEM gesicherten
+  #       Schluessel eine Einordnung — im Export ODER mit Grund in
+  #       GDPR_EXPORT_OMISSIONS —, dieselbe Bauform, die die Server-Haelfte seit
+  #       1550b hat (account-export-scope-guard.mjs). Wer einen Schluessel zur
+  #       Sicherung hinzufuegt und den Export vergisst, wird rot statt still
+  #       (S12: unmoeglich machen statt verbieten).
+  #       Reine Rechnung: kein Server, kein Browser, kein Netz.
+  #       GEMESSEN VOR DEM EINTRAGEN, auf dem Bau-Server (Node v22.23.2, WO DAS
+  #       GATE LAEUFT — Checkout ef2e3103, die vier geaenderten Dateien
+  #       voruebergehend eingespielt und danach zurueckgesetzt) und hier
+  #       (v22.22.1, gegen faf777a9): je 5 von 5 gruen am heilen Stand.
+  #       Die Mutanten liefen HIER, nicht dort — sie messen den Lauf, nicht die
+  #       Laufzeit. Faengt er den Rueckfall? Acht Mutanten, jeder
+  #       vor dem Ablesen als im Baum stehend belegt, jeder 5/5 rot und jeder an
+  #       einem ANDEREN Halt: `aregoland_diary_entries` aus EXPORT_KEYS;
+  #       erfundener Schluessel in CATEGORY_SOURCES; Ausschluss auf einen
+  #       Schluessel, den die Sicherung gar nicht fuehrt; Ausschluss-Grund
+  #       verkuerzt; Feld-Ausschluss ohne `keepFields`; Entkernung in
+  #       `sanitizeExport` ausgebaut; Praefix `aregoland_msg_` aus EXPORT_KEYS;
+  #       und — fuer die Vorbedingung — alle `keys`-Listen in CATEGORY_SOURCES
+  #       geleert: dabei ist der Kern-Halt GRUEN ("0 geprueft, 0 offen") und
+  #       allein die Vorbedingung faengt es. Der neunte blieb absichtlich gruen:
+  #       Kategorie `wolke` in `cloud` umbenannt -> 0/5 rot, der Lauf haengt an
+  #       den Schluesseln, nicht an Kategorie-Namen.
+  tests/gdpr-export-scope.smoke.mjs
   # GERAETE-SPERRE (1029): Wird ein Geraet aus dem Konto entfernt, legt es sich
   #       still — "gar keine Verbindung mit Internet oder Funktionen" (Aras
   #       1018b). Das ist genau die Sorte Versprechen, die still brechen kann:

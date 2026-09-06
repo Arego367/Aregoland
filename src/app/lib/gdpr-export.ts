@@ -39,20 +39,41 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
   {
     category: "kontakte",
+    // 1726: `aregoland_contact_categories_at` gehört dazu — der Zeitstempel je
+    // Kontakt, WANN dieser Mensch die Kreis-Zuordnung zuletzt geändert hat
+    // (`contact-categories.ts`). Ohne ihn steht die Zuordnung ohne ihre eigene
+    // Geschichte da, und beim Rückspielen gewinnt jeder fremde Stand (LWW).
     keys: [
       "aregoland_contacts",
       "aregoland_contact_status",
       "aregoland_blocked",
       "aregoland_contact_categories",
+      "aregoland_contact_categories_at",
     ],
   },
   {
+    // 1726: Bis dahin stand hier NUR `aregoland_calendar_events` — Geburtstage,
+    // Etiketten, Ebenen, Zeitblöcke, Tages-Aufbau und die Termin-Vorgaben
+    // fehlten der Auskunft still, obwohl die Sicherung sie längst führt. Der
+    // Tester hat sechs davon als echten Inhalt angelegt und im Archiv nicht
+    // wiedergefunden (1714m).
     category: "kalender",
-    keys: ["aregoland_calendar_events"],
+    keys: [
+      "aregoland_calendar_events",
+      "aregoland_calendar_time_blocks",
+      "aregoland_calendar_labels",
+      "aregoland_calendar_birthdays",
+      "aregoland_calendar_days_config",
+      "aregoland_calendar_layers",
+      "aregoland_calendar_event_defaults",
+    ],
   },
   {
     category: "spaces",
-    keys: ["aregoland_spaces", "aregoland_deleted_spaces", "aregoland_space_deaths", "aregoland_space_appearance", "aregoland_space_custom_emojis", "aregoland_space_image_refs", "aregoland_space_chats", "aregoland_space_versions"],
+    // 1726: `aregoland_spaces_order` dazu — die selbst gewählte Reihenfolge der
+    // Häuser. Sie steht nirgends sonst; ohne sie kommt der Bestand zurück und
+    // die Ordnung, die dieser Mensch hergestellt hat, ist weg.
+    keys: ["aregoland_spaces", "aregoland_spaces_order", "aregoland_deleted_spaces", "aregoland_space_deaths", "aregoland_space_appearance", "aregoland_space_custom_emojis", "aregoland_space_image_refs", "aregoland_space_chats", "aregoland_space_versions"],
   },
   {
     category: "chats",
@@ -94,6 +115,12 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   },
   {
     category: "einstellungen",
+    // 1726: `aregoland_fsk` und `aregoland_child_settings` gehören in die
+    // AUSKUNFT — die Stufe und die vom Verwalter zugestellten Kind-Einstellungen
+    // (`visibleSpaceIds`, `calls_enabled`) sind Angaben über diesen Menschen,
+    // und zwar die folgenreichsten, die die App über ihn führt. Was sie
+    // BEWIRKEN, lässt sich aus der Datei nicht wieder scharf machen: beide
+    // stehen mit Grund in GDPR_IMPORT_EXCLUDED.
     keys: [
       "aregoland_tabs",
       "aregoland_language",
@@ -102,6 +129,74 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
       "aregoland_notifications",
       "aregoland_privacy_visibility",
       "aregoland_discoverable",
+      "aregoland_fsk",
+      "aregoland_child_settings",
+    ],
+  },
+  {
+    // 1726: Aufgaben und Aufgaben-Listen. Standen in der Sicherung, nicht in der
+    // Auskunft — vom Tester angelegt und im Archiv nicht wiedergefunden (1714m).
+    category: "aufgaben",
+    keys: ["aregoland_tasks", "aregoland_task_lists"],
+  },
+  {
+    // 1726: Tagebuch — Einträge (Text, Stimmung, Datum) und die eigenen
+    // täglichen Fragen. Die Fotos und Sprachnotizen dazu liegen in der
+    // Medien-Datenbank und sind ein eigener Weg; hier steht der Text.
+    category: "tagebuch",
+    keys: ["aregoland_diary_entries", "aregoland_diary_settings"],
+  },
+  {
+    // 1726: Kreis — die Momente dieses Menschen.
+    category: "kreis",
+    keys: ["aregoland_moments"],
+  },
+  {
+    // 1726: Taschengeld — Einstellung (Betrag/Rhythmus), Kassenbuch und offene
+    // Anfragen. Die Outbox (`aregoland_pocket_money_pending_*`) steht bewusst
+    // nicht dabei: sie gehört dem Sende-Weg, nicht dem Bestand — dieselbe
+    // Grenze, die auch die Sicherung zieht.
+    category: "taschengeld",
+    keys: [
+      "aregoland_pocket_money_config",
+      "aregoland_pocket_money_ledger",
+      "aregoland_pocket_money_requests",
+    ],
+  },
+  {
+    // 1726: Der Wolke-INDEX. Der schwerste der 28 Schlüssel, und der Quelltext
+    // der Sicherung sagt selbst warum: die Datei-Bytes liegen beim Anbieter
+    // dieses Menschen als verschlüsselte Blobs, „deren Namen und Zuordnung nur
+    // der Index kennt". Ohne den Index ist sein Bestand dort wertlos — eine
+    // Auskunft, die ihn weglässt, händigt einen Schlüsselbund ohne Schlösser aus.
+    //
+    // `aregoland_cloud_index_replicas` steht hier so wenig wie in der Sicherung:
+    // es ist Laufzeit-Buchführung darüber, welches Gerät welche Datei gerade
+    // vorhält, keine Angabe über den Menschen.
+    //
+    // Aus `aregoland_cloud_index_providers` fällt das Feld `config` heraus — es
+    // trägt bei PKCE-Konten den lebenden OAuth-Zugang. Steht mit Grund in
+    // GDPR_EXPORT_OMISSIONS und im Archiv, nicht nur hier.
+    category: "wolke",
+    keys: [
+      "aregoland_cloud_index_folders",
+      "aregoland_cloud_index_files",
+      "aregoland_cloud_index_versions",
+      "aregoland_cloud_index_tags",
+      "aregoland_cloud_index_settings",
+      "aregoland_cloud_index_providers",
+    ],
+  },
+  {
+    // 1726: Welt — die eigenen Filter, Listen, Einstellungen und was dieser
+    // Mensch schon gesehen hat. `world_seen` ist die Sorte Angabe, die man
+    // besonders ungern still weglässt: sie beschreibt sein Verhalten.
+    category: "welt",
+    keys: [
+      "aregoland_world_filters",
+      "aregoland_world_lists",
+      "aregoland_world_seen",
+      "aregoland_world_settings",
     ],
   },
 ];
@@ -196,28 +291,147 @@ function stripPrivateJwksDeep(value: unknown): unknown {
   return value;
 }
 
-/** Strip private keys and crypto material from export */
+/**
+ * 1726: Die Felder eines Anbieter-Kontos, die in die Auskunft dürfen.
+ *
+ * Wie bei {@link IDENTITY_EXPORT_ALLOWLIST} bewusst eine ALLOWLIST und keine
+ * Liste verbotener Namen: `config` ist ein `Record<string, unknown>`, dessen
+ * Inhalt je Anbieter frei ist — welche Felder darin ein Geheimnis sind, lässt
+ * sich gar nicht abschließend aufzählen. Beim PKCE-Weg stehen dort heute
+ * `refresh_token` und `access_token` im Klartext (`cloud-oauth-pkce.ts`), also
+ * ein lebender Vollzugriff auf die fremde Cloud dieses Menschen. Ein ZIP im
+ * Download-Ordner ist dafür der falsche Ort.
+ *
+ * Was bleibt, beantwortet die Auskunfts-Frage trotzdem: WELCHE Anbieter-Konten
+ * dieser Mensch angebunden hat, wie er sie genannt hat, wie groß sie sind und
+ * wann sie zuletzt erreichbar waren.
+ */
+const PROVIDER_EXPORT_ALLOWLIST = [
+  "id",
+  "provider",
+  "label",
+  "quotaBytes",
+  "lastTestAt",
+  "lastTestOk",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+/**
+ * 1726 — Was die Auskunft bewusst NICHT enthält, und warum
+ * ({@link GDPR_EXPORT_OMISSIONS}, direkt unter diesem Typ).
+ *
+ * Zwei Formen, und der Unterschied entscheidet, wer davon betroffen ist:
+ *  - `scope: "key"` — der ganze localStorage-Schlüssel bleibt draußen.
+ *  - `scope: "field"` — der Schlüssel ist in der Auskunft, aber entkernt: nur
+ *    die Felder aus `keepFields` kommen mit.
+ *
+ * DREI DINGE HÄNGEN AN DIESER EINEN LISTE, und das ist der Zweck:
+ *  1. Sie ENTKERNT (siehe {@link sanitizeExport}) — es gibt keine zweite Stelle,
+ *     an der ein Feld wegfällt, die man vergessen könnte.
+ *  2. Sie steht im ARCHIV (`nicht-im-export.txt`) — ein Ausschluss, den nur der
+ *     Quelltext kennt, ist für den Menschen dasselbe wie ein stilles Weglassen,
+ *     und genau das ist bei einer Auskunft der schlimmere Fehler (dieselbe Linie
+ *     wie `fehlende-daten.txt` und `fehlende-medien.txt`).
+ *  3. Sie ist die zweite Hälfte der WACHE: `tests/gdpr-export-scope.smoke.mjs`
+ *     verlangt, dass jeder Schlüssel aus `CATEGORY_SOURCES`
+ *     (`cloud-backup-engine.ts`) entweder in {@link EXPORT_KEYS} steht ODER hier
+ *     mit `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung
+ *     hinzufügt und den Export vergisst, wird rot statt still (**S12**).
+ *
+ * Kein Eintrag mit `scope: "key"` heißt: es gibt keinen gesicherten Schlüssel,
+ * den die Auskunft weglässt. Das ist eine Aussage, kein leerer Platz.
+ */
+export interface GdprExportOmission {
+  /** Der localStorage-Schlüssel, um den es geht. */
+  key: string;
+  scope: "key" | "field";
+  /** Nur bei `scope: "field"`: die Felder, die bleiben. Alles andere fällt. */
+  keepFields?: readonly string[];
+  /** Ein Satz für Menschen — er landet wortwörtlich im Archiv. */
+  reason: string;
+}
+
+/** Die Liste selbst — Begründung und die drei Verwendungen stehen darüber. */
+export const GDPR_EXPORT_OMISSIONS: readonly GdprExportOmission[] = [
+  {
+    key: "aregoland_identity",
+    scope: "field",
+    keepFields: IDENTITY_EXPORT_ALLOWLIST,
+    // Einfache Anführungszeichen wie in GDPR_IMPORT_EXCLUDED, damit das deutsche
+    // Zitat-Paar „…" im Text stehen kann, ohne die Zeichenkette zu schließen.
+    reason:
+      'Deine Konto-Identität steht in der Auskunft, aber ohne deinen privaten ' +
+      'Schlüssel. Er darf dein Gerät nicht verlassen — das ist die Zusage, auf ' +
+      'der die ganze Verschlüsselung steht. Ohne ihn kann niemand deine ' +
+      'Nachrichten mitlesen, auch wir nicht. Dein Konto holst du dir über ' +
+      '„Vorhandenes Konto hinzufügen" oder aus deiner Sicherung auf ein neues ' +
+      'Gerät, nicht aus dieser Datei.',
+  },
+  {
+    key: "aregoland_cloud_index_providers",
+    scope: "field",
+    keepFields: PROVIDER_EXPORT_ALLOWLIST,
+    reason:
+      "Deine angebundenen Cloud-Konten stehen in der Auskunft — welcher " +
+      "Anbieter, wie du sie genannt hast, wie groß sie sind. Die Zugangsdaten " +
+      "dazu stehen NICHT darin: das sind lebende Schlüssel zu deiner Cloud, und " +
+      "jeder, der diese Datei in die Hand bekäme, käme damit an all deine " +
+      "Dateien dort. Sie bleiben auf deinem Gerät.",
+  },
+];
+
+/** Nur die Felder aus `keep` behalten — bei einer Liste je Eintrag. */
+function keepOnly(value: unknown, keep: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map((v) => keepOnly(v, keep));
+  if (typeof value !== "object" || value === null) return value;
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const field of keep) if (field in src) out[field] = src[field];
+  return out;
+}
+
+/**
+ * Entkernt die Schlüssel aus {@link GDPR_EXPORT_OMISSIONS} und wirft danach
+ * jedes private Schlüsselmaterial weg.
+ *
+ * Bis 1726 stand die Identitäts-Entkernung hier fest verdrahtet und nur für die
+ * Kategorie `profil`. Sie kommt jetzt aus der Liste — dieselbe Wirkung, aber
+ * derselbe Satz, den auch das Archiv hinschreibt. Zwei Fassungen einer Zusage
+ * laufen auseinander; eine kann es nicht.
+ */
 function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
   return categories.map((cat) => {
     let data = cat.data;
 
-    if (cat.category === "profil" && typeof data === "object" && data !== null) {
+    if (typeof data === "object" && data !== null && !Array.isArray(data)) {
       const d = { ...(data as Record<string, unknown>) };
-      const identity = d["aregoland_identity"];
-      if (identity && typeof identity === "object" && !Array.isArray(identity)) {
-        const src = identity as Record<string, unknown>;
-        const safe: Record<string, unknown> = {};
-        for (const field of IDENTITY_EXPORT_ALLOWLIST) {
-          if (field in src) safe[field] = src[field];
-        }
-        d["aregoland_identity"] = safe;
+      let touched = false;
+      for (const om of GDPR_EXPORT_OMISSIONS) {
+        if (!om.keepFields || !Object.hasOwn(d, om.key)) continue;
+        d[om.key] = keepOnly(d[om.key], om.keepFields);
+        touched = true;
       }
-      data = d;
+      if (touched) data = d;
     }
 
     // Defensive Netz: privates Schlüsselmaterial darf nirgendwo im Export landen.
     return { ...cat, data: stripPrivateJwksDeep(data) };
   });
+}
+
+/**
+ * Die localStorage-Schlüssel, die die Auskunft ausdrücklich einsammelt (ohne die
+ * Präfix-Sammlung). Für die Wache in `tests/gdpr-export-scope.smoke.mjs` — eine
+ * zweite, handgeschriebene Liste wäre beim nächsten neuen Schlüssel falsch.
+ */
+export function gdprExportedKeys(): string[] {
+  return EXPORT_KEYS.flatMap((e) => e.keys);
+}
+
+/** Die Präfixe, unter denen die Auskunft zusätzlich alles einsammelt. */
+export function gdprExportedPrefixes(): string[] {
+  return EXPORT_KEYS.flatMap((e) => (e.prefix ? [e.prefix] : []));
 }
 
 /**
@@ -253,6 +467,18 @@ export interface GdprExportResult {
    * einer, der die Lücke benennt.
    */
   gaps?: GdprExportGap[];
+  /**
+   * 1726 — Was aus {@link GDPR_EXPORT_OMISSIONS} auf DIESES Archiv wirklich
+   * zutrifft (der Schlüssel liegt auf diesem Gerät). Landet zusätzlich als
+   * `nicht-im-export.txt`. Fehlt das Feld, wurde nichts weggelassen.
+   *
+   * Getrennt von {@link gaps} und das mit Absicht: eine Lücke ist ein Unfall,
+   * den ein zweiter Versuch heilen kann („der Server war nicht erreichbar");
+   * das hier ist eine Entscheidung, die bei jedem Versuch gleich ausfällt. Beides
+   * in einer Liste hieße, dem Menschen ein „versuch es später nochmal"
+   * hinzuschreiben, das nie eintritt (**P14**).
+   */
+  omissions?: GdprExportOmission[];
 }
 
 /**
@@ -270,10 +496,16 @@ export interface GdprServerPart {
 export function collectGdprExport(): GdprExportResult {
   const raw = EXPORT_KEYS.map(collectCategory);
   const sanitized = sanitizeExport(raw);
+  // 1726: Nur die Auslassungen nennen, die diesen Menschen wirklich betreffen —
+  // wer nie ein Cloud-Konto angebunden hat, soll nicht lesen, dass dessen
+  // Zugangsdaten fehlen. Gefragt wird der Gerätespeicher, nicht `sanitized`:
+  // ein ganz weggelassener Schlüssel steht dort per Definition nicht drin.
+  const omissions = GDPR_EXPORT_OMISSIONS.filter((om) => localStorage.getItem(om.key) !== null);
   return {
     exportDate: new Date().toISOString(),
     appVersion: appStateLabel(),
     categories: sanitized,
+    ...(omissions.length ? { omissions: [...omissions] } : {}),
   };
 }
 
@@ -646,6 +878,44 @@ function renderGapList(gaps: GdprExportGap[]): string {
   ].join("\n");
 }
 
+/**
+ * 1726 — Was bewusst nicht im Archiv steht, im Klartext. Der Gegenpol zu
+ * `fehlende-daten.txt`: dort steht, was schiefging, hier steht, was wir
+ * entschieden haben. Beides gehört ins Archiv, denn wer es öffnet, sieht sonst
+ * ein vollständig aussehendes Archiv und hat keinen Weg, den Unterschied zu
+ * bemerken.
+ */
+function renderOmissionList(omissions: GdprExportOmission[]): string {
+  const lines: string[] = [];
+  for (const om of omissions) {
+    const art = om.scope === "key"
+      ? "gar nicht im Archiv"
+      : "im Archiv, aber ohne einzelne Angaben";
+    lines.push(`- ${om.key} — ${art}`);
+    lines.push(`  ${om.reason}`);
+    lines.push("");
+  }
+  return [
+    "Nicht im Export",
+    "===============",
+    "",
+    "Das Folgende steht bewusst nicht (oder nicht vollständig) in diesem Archiv.",
+    "Kein Fehler — zu jedem Punkt steht der Grund dabei. Es steht hier, damit du",
+    "weißt, was in dieser Datei NICHT steht; nichts wurde stillschweigend",
+    "weggelassen.",
+    "",
+    "Anders als bei fehlenden Daten hilft ein zweiter Versuch hier nicht — die",
+    "Entscheidung fällt jedes Mal gleich aus.",
+    "",
+    `Anzahl: ${omissions.length}`,
+    "",
+    ...lines,
+    "Ging beim Export zusätzlich etwas schief, steht das in fehlende-daten.txt",
+    "und fehlende-medien.txt.",
+    "",
+  ].join("\n");
+}
+
 /** Hinweis fürs Archiv, wenn der Medien-Speicher beim Export gar nicht lesbar war. */
 function renderMediaUnavailableNote(): string {
   return [
@@ -740,6 +1010,13 @@ export async function buildGdprArchive(
   // ohnehin schon etwas schiefgeht.
   if (exportData.gaps?.length) zip.addText("fehlende-daten.txt", renderGapList(exportData.gaps));
 
+  // 1726: Was bewusst weggelassen wurde — ebenfalls VOR dem Medien-Ausstieg
+  // unten, aus demselben Grund: der Hinweis darf nicht genau dann verschwinden,
+  // wenn ohnehin schon etwas schiefgeht.
+  if (exportData.omissions?.length) {
+    zip.addText("nicht-im-export.txt", renderOmissionList(exportData.omissions));
+  }
+
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.
   if (analysis.mediaUnavailable) {
@@ -816,9 +1093,33 @@ const GDPR_KEY_MAP: Record<string, string[]> = {
   // GDPR_IMPORT_EXCLUDED, damit der Ausschluss dem Menschen gegenüber begründet
   // dasteht und nicht wie ein vergessener Eintrag aussieht.
   profil: ['aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
-  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
-  kalender: ['aregoland_calendar_events'],
-  spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
+  kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories', 'aregoland_contact_categories_at'],
+  // 1726: Die sechs neuen Kalender-Schlüssel spiegeln die Export-Liste — sonst
+  // käme der Termin zurück und sein Etikett, seine Ebene und sein Zeitblock
+  // nicht, und der Mensch hielte einen halben Kalender für einen ganzen.
+  kalender: [
+    'aregoland_calendar_events', 'aregoland_calendar_time_blocks', 'aregoland_calendar_labels',
+    'aregoland_calendar_birthdays', 'aregoland_calendar_days_config', 'aregoland_calendar_layers',
+    'aregoland_calendar_event_defaults',
+  ],
+  // 1726: Was seit dieser Aufgabe zusätzlich in der Auskunft steht, kommt auch
+  // zurück — dieselbe Antwort, die der ECHTE Wiederherstellungs-Weg schon gibt
+  // (`cloud-backup-engine.ts`, CATEGORY_SOURCES). Zwei Wege mit verschiedenen
+  // Antworten wären zwei Wahrheiten.
+  aufgaben: ['aregoland_tasks', 'aregoland_task_lists'],
+  tagebuch: ['aregoland_diary_entries', 'aregoland_diary_settings'],
+  kreis: ['aregoland_moments'],
+  taschengeld: [
+    'aregoland_pocket_money_config', 'aregoland_pocket_money_ledger', 'aregoland_pocket_money_requests',
+  ],
+  wolke: [
+    'aregoland_cloud_index_folders', 'aregoland_cloud_index_files', 'aregoland_cloud_index_versions',
+    'aregoland_cloud_index_tags', 'aregoland_cloud_index_settings', 'aregoland_cloud_index_providers',
+  ],
+  welt: [
+    'aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings',
+  ],
+  spaces: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],
   chats: ['aregoland_chats'],
   einstellungen: ['aregoland_tabs', 'aregoland_language', 'aregoland_dark_mode', 'aregoland_start_screen', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_discoverable'],
   // 1272: Nachgezogen — die Kategorie steht seit 1375j im Export, hier fehlte
@@ -889,6 +1190,35 @@ export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
     'dieses Geräts überschreiben, und danach ließe sich dein Konto hier gar nicht ' +
     'mehr aufschließen. Dein Konto holst du dir stattdessen über „Vorhandenes ' +
     'Konto hinzufügen" auf dieses Gerät oder aus deiner Cloud-Sicherung zurück.',
+  // 1726: Die FSK-Stufe steht in der Auskunft (sie ist die folgenreichste
+  // Angabe, die die App über diesen Menschen führt), kommt aber NICHT aus einer
+  // Datei zurück. Der Unterschied ist der von **S17**: was ein Aufrufer über
+  // sich behauptet, gilt nicht — die Stufe wird dort gelesen, wo sie hinterlegt
+  // ist, sonst hat er sie sich selbst gegeben. Ein DSGVO-Archiv ist ein
+  // unverschlüsseltes ZIP im Download-Ordner; wer es zurückspielen darf, darf
+  // die Zeile vorher ändern.
+  //
+  // Der Schaden ist gemessen, nicht ausgedacht: derselbe Rückfall über den
+  // Sicherungs-Weg liess `aregoland_fsk` von 6 auf 16 springen, nachdem der
+  // Verwalter die Stufe gerade gesenkt hatte (Befund des Prüfers, 1629u). Dort
+  // brauchte es dafür ein aufgehobenes altes Paket — hier genügte ein Texteditor.
+  //
+  // Verloren geht nichts: die Stufe hängt am Konto-Anker, nicht an dieser Datei.
+  // Auf einem neuen Gerät steht sie nach dem Anmelden wieder da.
+  aregoland_fsk:
+    'Deine Schutzstufe steht in der Auskunft, wird aber nicht zurückgespielt. Sie ' +
+    'gehört zu deinem Konto, nicht zu dieser Datei — sonst könnte sie jeder ändern, ' +
+    'der die Datei öffnet. Auf einem neuen Gerät ist sie nach dem Anmelden von ' +
+    'selbst wieder da.',
+  // 1726: Dieselbe Linie, andere Seite: die Kind-Einstellungen stellt der
+  // VERWALTER zu (`child-lock.ts`, `applyGuardianSetting`) — sichtbare Räume,
+  // Anrufe erlaubt. Aus der eigenen Datei zurückgeschrieben wäre das die
+  // Entscheidung eines anderen Menschen, die dieser hier über sich selbst neu
+  // setzt. Sie kommt beim nächsten Zustellen des Verwalters ohnehin wieder.
+  aregoland_child_settings:
+    'Die Einstellungen, die deine Verwalter für dich gesetzt haben, stehen in der ' +
+    'Auskunft, werden aber nicht zurückgespielt. Sie kommen von ihnen, nicht aus ' +
+    'dieser Datei — dein Gerät bekommt sie von selbst wieder zugestellt.',
   // Eine Bitte sagt, wohin dieses Konto GERADE will — sie ist ein Zustand, kein
   // Bestand. Aus einer Sicherung eingespielt behauptete sie das über ein Haus,
   // an dem längst niemand mehr auf eine Antwort wartet; sie stünde also als

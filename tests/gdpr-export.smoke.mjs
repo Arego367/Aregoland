@@ -31,6 +31,26 @@
 //     -> 0/5 rot. Der Lauf hängt an der FORM (Ausschluss vorhanden, Satz für
 //     Menschen), nicht am Wortlaut — eine Umformulierung darf ihn nie rot machen.
 //
+// 1726 — dazu: was BEWUSST weggelassen wurde, steht als `nicht-im-export.txt`
+// im Archiv. Die Entkernung selbst und der Abgleich der beiden Schlüssel-Listen
+// liegen nebenan in `tests/gdpr-export-scope.smoke.mjs`; hier geht es nur um die
+// andere Hälfte — dass der Mensch die Auslassung LESEN kann. Ein Ausschluss, den
+// nur der Quelltext kennt, ist für ihn dasselbe wie ein stilles Weglassen.
+//
+// Verlässlichkeit dieser vier Halte, gemessen gegen faf777a9, je 5 Läufe, jeder
+// Mutant vor dem Ablesen als im Baum stehend belegt:
+//   heiler Baum (davor und danach)                 -> je 0/5 rot.
+//   `zip.addText("nicht-im-export.txt", ...)` tot
+//     geschaltet                                   -> 5/5 rot an allen vier
+//     Halten des Blocks (der Zettel fehlt ganz).
+//   Grund-Zeile durch „(kein Grund)" ersetzt       -> 5/5 rot, ALLEIN am Halt
+//     „trägt den Grund im Wortlaut": der Zettel liegt da und nennt den
+//     Schlüssel, er sagt nur nicht mehr warum.
+//   Datei unbedingt geschrieben, auch mit leerer
+//     Liste                                        -> 5/5 rot, allein an der
+//     Gegenrichtung „Ohne Auslassung fehlt die Datei". Läge der Zettel in jedem
+//     Archiv, läse ihn niemand mehr, wenn er einmal etwas sagt.
+//
 // Lauf:  npx tsx tests/gdpr-export.smoke.mjs
 
 let failed = 0;
@@ -211,6 +231,29 @@ ok("kaputtes Base64: gute Medien bleiben im Archiv", !!robust["medien/cm-p1.jpg"
 ok("kaputtes Base64: cm-bad NICHT im Archiv", !robust["medien/cm-bad.html"]);
 const robustMiss = robust["fehlende-medien.txt"] ? new TextDecoder().decode(robust["fehlende-medien.txt"].data) : "";
 ok("kaputtes Base64: cm-bad sichtbar in fehlende-medien.txt", robustMiss.includes("cm-bad"));
+
+// ── 1726: Was bewusst weggelassen wurde, steht IM ARCHIV ─────────────────────
+// Die Entkernung selbst prüft tests/gdpr-export-scope.smoke.mjs. Hier geht es um
+// die andere Hälfte: dass der Mensch sie auch LESEN kann. Ein Ausschluss, den
+// nur der Quelltext kennt, ist für ihn dasselbe wie ein stilles Weglassen —
+// dieselbe Linie wie fehlende-daten.txt und fehlende-medien.txt.
+const mitAusschluss = {
+  exportDate: "2026-07-17T00:00:00.000Z", appVersion: "test", categories: [],
+  omissions: [{
+    key: "aregoland_cloud_index_providers", scope: "field",
+    keepFields: ["id", "provider", "label"],
+    reason: "Deine angebundenen Cloud-Konten stehen in der Auskunft, die Zugangsdaten dazu nicht.",
+  }],
+};
+const mitZip = parseZip(Buffer.from(await (await buildGdprArchive(mitAusschluss, a2, { photos: true, voice: true })).arrayBuffer()));
+const omTxt = mitZip["nicht-im-export.txt"] ? new TextDecoder().decode(mitZip["nicht-im-export.txt"].data) : "";
+ok("nicht-im-export.txt liegt im Archiv", !!mitZip["nicht-im-export.txt"]);
+ok("nicht-im-export.txt nennt den Schlüssel", omTxt.includes("aregoland_cloud_index_providers"));
+ok("nicht-im-export.txt trägt den Grund im Wortlaut", omTxt.includes("Zugangsdaten dazu nicht"));
+ok("nicht-im-export.txt sagt, dass ein zweiter Versuch nicht hilft", omTxt.includes("zweiter Versuch"));
+// Gegenrichtung: ohne Auslassung keine Datei — sonst läge in jedem Archiv ein
+// Zettel, der nichts sagt, und niemand läse ihn mehr, wenn er einmal etwas sagt.
+ok("Ohne Auslassung fehlt die Datei", !full["nicht-im-export.txt"]);
 
 // ── Rückspielen (832c): Export → neues Gerät → Import stellt Medien wieder her ─
 const eqB64 = (dataUrl, bytes) => {

@@ -215,7 +215,19 @@ export function __clearBackupBinarySources(): void {
  */
 const ACCOUNT_KEYS = ['aregoland_identity', 'aregoland_eudi_hash', 'aregoland_al_id'];
 
-const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
+/**
+ * Welche localStorage-Schlüssel je Kategorie gesichert werden.
+ *
+ * EXPORTIERT, weil diese Liste die MESSLATTE der DSGVO-Auskunft ist: was die App
+ * als Bestand dieses Menschen sichert, muss sie ihm auch herausgeben können.
+ * `tests/gdpr-export-scope.smoke.mjs` hält sie gegen `EXPORT_KEYS`
+ * (`gdpr-export.ts`) — jeder Schlüssel hier ist dort entweder im Export oder mit
+ * Grund in `GDPR_EXPORT_OMISSIONS` ausgeschlossen. Wer hier einen Schlüssel
+ * hinzufügt und den Export vergisst, wird rot; genau so sind die beiden Listen
+ * bis 1726 auf 28 Schlüssel auseinandergelaufen, ohne dass irgendwo etwas rot
+ * wurde.
+ */
+export const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   profile: { keys: ['aregoland_profile'] },
   people: { keys: ['aregoland_contacts', 'aregoland_contact_categories', 'aregoland_contact_categories_at', 'aregoland_contact_status', 'aregoland_blocked'] },
   calendar: {
