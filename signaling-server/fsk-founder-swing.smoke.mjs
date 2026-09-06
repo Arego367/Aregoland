@@ -45,6 +45,7 @@ const TEST_PORT = await smokePort();
 // Eigener, mit keinem anderen Smoke geteilter Port für das gefälschte Forgejo —
 // geteilte Ports fallen mit EADDRINUSE um, wenn der Vorgänger seinen noch hält.
 const FORGEJO_PORT = await smokePort();
+const ADMIN_TOKEN = 'fsk-swing-admin-1617';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -160,19 +161,56 @@ async function fskHeartbeat(who) {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-/** Abgabe-Form des Anker-Schwenks: der eingetragene Gründer gibt weiter. */
-async function giveAnchor(who, newFounderId) {
-  const timestamp = Date.now();
-  const canonical = `space-founder-anchor-give|${SPACE_ID}|${who.deviceId}|${newFounderId}|${timestamp}`;
-  const signature = await signCanonical(who.privateKey, canonical);
-  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE_ID)}/founder-anchor`, {
+/**
+ * Der Gründer-Wechsel, wie es ihn seit 1617 gibt: der Gründer BEANTRAGT, ein
+ * Mensch bei uns gibt frei, der Benannte nimmt SELBST an ([[6.117]]).
+ *
+ * Drei Aufrufe statt einem — und das ist kein Umstand, sondern die Sache: die
+ * frühere Abgabe (`founder-anchor`, Form `give`) lief ohne uns, und genau die
+ * hat 1617 zugemacht. Ein Test, der den Wechsel weiter über den alten Weg
+ * auslöste, prüfte einen Weg, den es nicht mehr gibt.
+ */
+async function uebertragungDurchfuehren(alt, neu) {
+  const ts = Date.now();
+  const canonical = `space-founder-transfer-request|${SPACE_ID}|${alt.deviceId}|${neu.deviceId}|${ts}`;
+  const antrag = await fetch(`${BASE}/space-founder-transfer-request`, {
     method: 'POST', headers: JSON_H,
     body: JSON.stringify({
-      device_id: who.deviceId, new_founder_id: newFounderId, signature, timestamp,
-      public_key_jwk: who.publicKeyJwk,
+      space_id: SPACE_ID, gruender_id: alt.deviceId, neuer_gruender_id: neu.deviceId,
+      uebergabe: {
+        v: 1, space_id: SPACE_ID, old_founder_id: alt.deviceId, new_founder_id: neu.deviceId,
+        transferred_at: ts,
+        old_founder_identity_public_key_jwk: alt.publicKeyJwk,
+        old_founder_account_key_jwk: alt.publicKeyJwk,
+        old_founder_account_key_cert: 'cert', account_signature: 'sig',
+      },
+      empfaenger_name: 'Nachfolger', institution: 'Beispiel-Träger e.V.',
+      email: 'kontakt@beispiel.de', begruendung: 'Wechsel im Vorstand.',
+      signature: await signCanonical(alt.privateKey, canonical), timestamp: ts,
+      gruender_public_key_jwk: alt.publicKeyJwk,
     }),
   });
-  return { status: res.status, json: await res.json().catch(() => ({})) };
+  const antragJson = await antrag.json().catch(() => ({}));
+  if (!antrag.ok) return { schritt: 'antrag', status: antrag.status, json: antragJson };
+
+  const frei = await fetch(`${BASE}/admin/space-founder-transfer`, {
+    method: 'POST',
+    headers: { ...JSON_H, Authorization: `Bearer ${ADMIN_TOKEN}` },
+    body: JSON.stringify({ request_id: antragJson.request_id, aktion: 'freigeben', notiz: 'Nachweis lag vor, geprueft' }),
+  });
+  if (!frei.ok) return { schritt: 'freigabe', status: frei.status, json: await frei.json().catch(() => ({})) };
+
+  const ts2 = Date.now();
+  const canonical2 = `space-founder-transfer-accept|${SPACE_ID}|${antragJson.request_id}|${neu.deviceId}|${ts2}`;
+  const res = await fetch(`${BASE}/space-founder-transfer-accept`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      space_id: SPACE_ID, request_id: antragJson.request_id, device_id: neu.deviceId,
+      signature: await signCanonical(neu.privateKey, canonical2), timestamp: ts2,
+      public_key_jwk: neu.publicKeyJwk,
+    }),
+  });
+  return { schritt: 'annahme', status: res.status, json: await res.json().catch(() => ({})) };
 }
 
 /** Gründer-Anker: der eine Aufruf, den jedes eigene Haus geht. */
@@ -271,6 +309,9 @@ async function startServer(approvals) {
       // Punkt 4 blind.
       FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
       FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
+      // 1617 Schritt E: Der Gründer-Wechsel läuft seither über den
+      // Übertragungs-Antrag, und dessen Freigabe hängt am Admin-Token.
+      AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN,
       // Veröffentlichen setzt FSK 16 voraus; der Betrachter steht für ein Konto,
       // das das Haus nur sehen darf, solange die Freigabe gilt.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
@@ -388,8 +429,9 @@ async function run() {
 
     // ── 2) Gründer-Wechsel → Freigabe erlischt SOFORT ─────────────────────────
 
-    await check('Anker-Abgabe an den neuen Gründer → 200', async () => {
-      const { status, json } = await giveAnchor(founder, heir.deviceId);
+    await check('Übertragung an den neuen Gründer (Antrag → Freigabe → Annahme) → 200', async () => {
+      const { schritt, status, json } = await uebertragungDurchfuehren(founder, heir);
+      assertEq(schritt, 'annahme', `bis zur Annahme gekommen (blieb bei ${schritt}, status ${status})`);
       assertEq(status, 200, 'status');
       assertEq(json.anchor, heir.deviceId, 'neuer Anker');
     });

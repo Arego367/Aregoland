@@ -115,15 +115,14 @@ const seedSpaceRows = (sid, founder) => {
     `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 1, ?)`,
     [sid, `AL-H-${sid}`, ago(10)]
   );
-  // 1183: Erben-Übergabe-Zeile. Bewusst mit LAUFENDER Frist (`awaiting_heir`,
-  // Ende in der Zukunft) geseedet — die räumt kein Timer, sie kann also nur
-  // über die Kette fallen. Sie trägt die Arego-ID eines gelöschten Kontos.
+  // 1617 Schritt E: Die Erben-Übergabe-Zeile (1183) gibt es nicht mehr. An ihre
+  // Stelle ist die 60-Tage-Frist an der Abo-Zeile getreten (`founder_gone_at`),
+  // und die fällt mit dieser — sie braucht also keinen eigenen Ketten-Eintrag
+  // mehr. Bewusst mit LAUFENDER Frist gesetzt: die räumt kein Timer, sie kann
+  // nur über die Kette fallen.
   db.run(
-    `INSERT INTO space_founder_deleted
-       (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-        current_heir_index, current_heir_window_ends_at, status, reason)
-     VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'manual')`,
-    [sid, `AL-TOT-${sid}`, ago(5), ahead(55), ahead(9)]
+    `UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
+    [ago(5), sid]
   );
 };
 
@@ -141,7 +140,6 @@ const CHAIN_TABLES = [
   ['space_url_requests', 'Raum-Adress-Antrag (Impressum!)'],
   ['public_space_urls', 'vergebene Raum-Adresse'],
   ['calendar_subscriptions', 'Kalender-Abo'],
-  ['space_founder_deleted', 'Erben-Übergabe (Arego-ID des gelöschten Gründers!)'],
 ];
 
 // Vorbedingung: alles wirklich geseedet — sonst prüfte ein grüner Test nichts.
@@ -364,33 +362,15 @@ seedJoinRequest('JR-VERFALLEN', 'haus-4', 50, 40);
 // frische Zusage weg, und zwar die eines Menschen, der lange gewartet hat.
 seedJoinRequest('JR-SPAET-BEANTWORTET', 'haus-5', 300, 1);
 
-// — Erben-Übergabe-Zeilen (1183) —
-// Die einzige Frist im Lauf, die nicht an einem Zeitstempel hängt: aufgelöst =
-// zweckfrei = weg. Beide Richtungen, sonst fiele ein Lauf nicht auf, der stumpf
-// alles räumt — und ausgerechnet die LAUFENDE Übergabe zu killen wäre der
-// teuerste Fehler (das Haus verlöre seinen Weg zu einem Erben).
-const seedUebergabe = (sid, status, graceAheadDays) => {
-  db.run(
-    `INSERT INTO space_founder_deleted
-       (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-        current_heir_index, current_heir_window_ends_at, status, resolved_at, resolved_by, reason)
-     VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'manual')`,
-    [
-      sid, `AL-TOT-${sid}`, ago(5), ahead(graceAheadDays), ahead(Math.min(9, graceAheadDays)),
-      status,
-      status === 'awaiting_heir' ? null : ago(1),
-      status === 'awaiting_heir' ? null : `AL-ERBE-${sid}`,
-    ]
-  );
-};
-// Läuft noch → bleibt, der Erben-Tick steuert sie weiter.
-seedUebergabe('UEBERGABE-LAEUFT', 'awaiting_heir', 30);
-// Frist längst abgelaufen, aber noch nicht abgebaut → bleibt AUCH. Sie ist der
-// Auslöser, an dem `runHeirTransitionTick` den Haus-Abbau nachholt; hier
-// vorweggelöscht wäre das Haus für immer halb abgebaut.
-seedUebergabe('UEBERGABE-UEBERFAELLIG', 'awaiting_heir', -30);
-// Aufgelöst (Bestands-Zeile von vor 1183) → weg, samt `old_founder_id`.
-seedUebergabe('UEBERGABE-ANGENOMMEN', 'heir_accepted', 30);
+// 1617 Schritt E: Hier standen die Erben-Übergabe-Zeilen (1183) mit ihrer
+// eigenen Frist-Regel „aufgelöst = zweckfrei = weg". Die Tabelle gibt es nicht
+// mehr; ihr Rest wird beim Serverstart in einem Zug weggeworfen (`DROP TABLE`)
+// statt Zeile für Zeile.
+//
+// Die 60-Tage-Frist, die an ihre Stelle getreten ist, hat KEINEN eigenen
+// Aufräum-Lauf und braucht keinen: sie ist ein Feld an der Abo-Zeile und fällt
+// mit ihr über die Lösch-Kette (oben in diesem Lauf gemessen). Wer ihr je einen
+// eigenen Timer gibt, misst ihn hier.
 
 runRetentionSweep1018();
 
@@ -451,16 +431,6 @@ expect(!alive('join_requests', 'user_id', 'JR-OFFEN-ALT'), 'Beitritts-Anfrage, 4
 expect(alive('join_requests', 'user_id', 'JR-WARTET'), 'Antwort wartet seit 3 Tagen auf Abholung: bleibt');
 expect(!alive('join_requests', 'user_id', 'JR-VERFALLEN'), 'Antwort seit 40 Tagen nie abgeholt: weg');
 expect(alive('join_requests', 'user_id', 'JR-SPAET-BEANTWORTET'), 'alt gestellt, gestern beantwortet: bleibt (ab der Antwort gezählt)');
-
-expect(alive('space_founder_deleted', 'space_id', 'UEBERGABE-LAEUFT'), 'Übergabe läuft: bleibt');
-expect(
-  alive('space_founder_deleted', 'space_id', 'UEBERGABE-UEBERFAELLIG'),
-  'Übergabe überfällig, aber nicht abgebaut: bleibt (Auslöser für den Erben-Tick)',
-);
-expect(
-  !alive('space_founder_deleted', 'space_id', 'UEBERGABE-ANGENOMMEN'),
-  'Übergabe angenommen: weg (Bestands-Zeile von vor 1183, samt old_founder_id)',
-);
 
 // Zweiter Lauf: idempotent, und der frisch gestempelte 106 darf NICHT sofort
 // nachfallen (sein Stempel ist von jetzt, nicht von vor 182 Tagen).

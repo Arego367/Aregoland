@@ -322,7 +322,18 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'gruender_id', 'paid_until', 'auto_renew', 'pay_status',
       'created_at', 'updated_at', 'founder_gone_action'],
-    weggelassen: {},
+    weggelassen: {
+      // 1617 Schritt E: Der Zeitstempel „ab hier laufen die 60 Tage, dann fällt
+      // dieses Haus". Er wird gesetzt, WENN das Gründer-Konto weggefallen ist —
+      // und ein weggefallenes Konto exportiert nichts mehr. In einer Auskunft
+      // steht er also entweder gar nicht (der Regelfall) oder auf NULL, und ein
+      // Feld, das immer leer ist, sagt dem Leser nichts. Er ist außerdem kein
+      // Datum ÜBER den Menschen, sondern über das Schicksal seines Hauses.
+      //
+      // Der Eintrag steht hier und nicht in `spalten`, damit die Entscheidung
+      // nachlesbar ist — der Wächter verlangt für jede Spalte eine.
+      founder_gone_at: 'Frist-Stempel „dieses Haus fällt in 60 Tagen". Er entsteht erst, wenn das Gründer-Konto weg ist — dann kann es nichts mehr exportieren; in einer lebenden Auskunft steht er immer auf NULL.',
+    },
   },
   fsk_approved_spaces: {
     gruppe: 'haus_freigaben',
@@ -580,7 +591,6 @@ export const EXPORT_TABELLEN = {
   support_reply_tokens: { nicht_im_export: 'Ein Prüfwert je Support-Anliegen (Ticket-Nummer + Hash). Keine Personen-Spalte — wir können die Zeile keinem Konto zuordnen.' },
   deleted_device_ids: { nicht_im_export: 'Grabstein einer gelöschten Geräte-ID. Was die ID einem Konto zuordnen würde (die Zeile in eudi_identity_link), ist bei der Löschung gerade mitgegangen — der Server kann den Grabstein also keinem lebenden Konto mehr zuordnen.' },
   deleted_eudi_traces: { nicht_im_export: 'Spur eines GELÖSCHTEN Kontos. Existiert das Konto noch, gibt es die Zeile nicht; existiert die Zeile, gibt es kein Konto, das exportieren könnte.' },
-  space_founder_deleted: { nicht_im_export: 'Erben-Übergabe nach einer KONTO-LÖSCHUNG. Die Zeile entsteht erst, wenn das Gründer-Konto weg ist — es kann dann nichts mehr exportieren.' },
 };
 
 /** Alle Tabellen, die eine echte Zeilen-Ausgabe haben (der Rest ist Kategorie/Grund). */

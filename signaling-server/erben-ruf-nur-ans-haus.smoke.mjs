@@ -1,17 +1,29 @@
-// Deckblatt 1521 Schritt C — die Erben-Meldungen gehen an das Haus, nicht an alle.
+// Die Meldungen am Haus gehen an das Haus, nicht an alle (1521 Schritt C).
 //
-// DER BEFUND. Die vier Meldungen der Erben-Übergabe gingen über
+// DER BEFUND. Die Meldungen der Erben-Übergabe gingen über
 // `broadcastToAllOnline` an JEDE angemeldete Sitzung. Gemessen (Tester, 1521a):
 // ein angemeldetes Konto ohne jede Beziehung zu den Häusern bekam 7 von 7
 // Meldungen, Feld für Feld dieselben wie ein Zugehöriger — Haus-Kennungen, die
 // Aregoland-Kennung des weggefallenen Gründers, wer abgelehnt und wer
 // übernommen hat. Eine Personen-Kennung an jeden, der gerade online ist
-// (**R6**, **P9**). Der ABFRAGE-Weg daneben ist seit 1273 auf nachgewiesene
+// (**R6**, **P9**). Der ABFRAGE-Weg daneben war seit 1273 auf nachgewiesene
 // Zugehörige gegated — dieser Weg machte den Riegel zur halben Tür: wer warten
 // kann, braucht gar nicht zu fragen.
 //
-// WAS DIESER LAUF EINKLAGT, in einem Satz: an einem Haus in Übergabe bekommt der
-// ZUGEHÖRIGE alles und der Fremde nichts — bei allen vier Meldungen.
+// 1617 Schritt E: AUS VIER MELDUNGEN SIND ZWEI GEWORDEN. Die Erbfolge ist
+// ausgebaut (Aras: „nieder damit komplett"), und mit ihr `space_heir_advanced`
+// und `space_heir_accepted`. Was bleibt:
+//   * `space_founder_gone`  — der Gründer ist weg, das Haus fällt am Tag X.
+//     (Hieß bis 1617 `space_founder_deleted` und trug einen Erben-Index.)
+//   * `space_grace_expired` — die Frist ist um, das Haus ist gefallen.
+//
+// DER GEGENSTAND DIESES LAUFS ÄNDERT SICH DADURCH NICHT. Beide Meldungen tragen
+// weiterhin eine Haus-Kennung, und beide sagen etwas über das Schicksal eines
+// Hauses — das geht einen Fremden so wenig an wie vorher.
+//
+// WAS DIESER LAUF EINKLAGT, in einem Satz: an einem Haus, dessen Gründer weg
+// ist, bekommt der ZUGEHÖRIGE alles und der Fremde nichts — bei beiden
+// Meldungen.
 //
 // ── WARUM BEIDE HÄLFTEN, und warum die zweite die wichtigere ist ────────────
 //
@@ -130,8 +142,18 @@ async function aclsHashHex(acls) {
 }
 
 const eingang = new Map();               // Kennung → empfangene Erben-Meldungen
+// 1617 Schritt E: Aus vier Meldungen sind zwei geworden. `space_heir_advanced`
+// und `space_heir_accepted` gab es nur, solange eine Erbfolge lief — die ist
+// ausgebaut. `space_founder_deleted` heißt jetzt `space_founder_gone` und sagt
+// nur noch, DASS der Gründer weg ist und wann das Haus fällt; ein Erben-Index
+// steht nicht mehr drin, weil niemand mehr nachrückt.
 const ERBEN_TYPEN = new Set([
-  'space_founder_deleted', 'space_heir_advanced', 'space_heir_accepted', 'space_grace_expired',
+  'space_founder_gone', 'space_grace_expired',
+  // Die alten Namen bleiben in der Menge stehen, und das ist Absicht: käme einer
+  // davon je wieder, würde er hier eingesammelt und die Fremd-Prüfung darunter
+  // fiele über ihn. Eine Meldung, die niemand mehr erwartet, ist gefährlicher
+  // als eine, die man kennt.
+  'space_founder_deleted', 'space_heir_advanced', 'space_heir_accepted',
 ]);
 const offen = [];
 
@@ -208,7 +230,7 @@ function fall(typ, label) {
     `${label}: die nie angemeldete Leitung bekommt sie NICHT`);
 }
 
-// ══ Fall 1 — `space_founder_deleted` (der Einmal-Ruf) ══════════════════════
+// ══ Fall 1 — `space_founder_gone` (der Einmal-Ruf) ═════════════════════════
 //
 // Das Gründer-Konto fällt über den echten Auto-Cleanup: keine EUDI-Verknüpfung,
 // Lebenszeichen älter als die 180-Tage-Grenze. Der Löschpfad ist derselbe wie
@@ -218,98 +240,46 @@ db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`, [iso(Da
 await runAutoCleanup1137c();
 await warte();
 
-fall('space_founder_deleted', 'Einmal-Ruf');
+fall('space_founder_gone', 'Einmal-Ruf');
 {
-  const m = von(mitleser, 'space_founder_deleted')[0];
-  // Die Kennung des weggefallenen Gründers ist die EINE Personen-Angabe, die der
-  // Empfänger wirklich braucht: an ihr hängt lokal `isCurrentHeir` und damit das
-  // Übergabe-Banner mit Annehmen/Ablehnen. Sie bleibt drin — sie geht jetzt nur
-  // noch an das Haus. Ohne diese Prüfung wäre der Lauf auch grün, wenn jemand
-  // sie streicht und dem Erben damit sein Angebot nimmt.
-  expect(!!m && m.old_founder_id === gruender.id,
-    'Einmal-Ruf: der Zugehörige bekommt die alte Gründer-Kennung (das Banner hängt daran)');
+  const m = von(mitleser, 'space_founder_gone')[0];
+  // Was der Zugehörige wirklich braucht, ist das ENDE — bis wann sein Haus noch
+  // steht. Daran hängt, ob jemand die schon freigegebene Übertragung noch
+  // annimmt, bevor das Haus fällt. Ohne diese Prüfung wäre der Lauf auch grün,
+  // wenn jemand die Frist aus der Meldung nimmt und das Haus damit ohne
+  // Vorwarnung verschwindet (**P14**, **P16**).
+  expect(!!m && typeof m.grace_ends_at === 'string' && !Number.isNaN(new Date(m.grace_ends_at).getTime()),
+    'Einmal-Ruf: der Zugehörige erfährt, bis wann sein Haus noch steht');
+  // 1617 Schritt E: Die Kennung des weggefallenen Gründers ist RAUS. Bis dahin
+  // hing das Erben-Banner daran (`isCurrentHeir`); es gibt kein Banner mehr und
+  // keinen Erben. Damit ist sie eine Personen-Angabe über einen gelöschten
+  // Menschen, die niemandem mehr dient (**R6**, **P9**).
+  expect(!!m && m.old_founder_id === undefined,
+    'Einmal-Ruf: die Kennung des weggefallenen Gründers ist raus — auch beim Zugehörigen');
+  // Und der GRUND ist ebenfalls raus: „selbst gelöscht" gegen „wegen
+  // Inaktivität" ist eine Angabe über einen Menschen, mit der der Empfänger
+  // nichts anfangen kann — was er tun kann, hängt allein an der Frist (**P9**).
+  expect(!!m && m.reason === undefined,
+    'Einmal-Ruf: warum das Konto wegfiel, steht NICHT drin');
 }
 
-// ══ Fall 2 — `space_heir_advanced` aus dem Takt ════════════════════════════
-leeren();
-db.run(`UPDATE space_founder_deleted SET current_heir_window_ends_at = ? WHERE space_id = ?`,
-  [iso(Date.now() - 60_000), HAUS]);
-runMaintenanceTick();
-await warte();
-
-fall('space_heir_advanced', 'Fortschritts-Ruf (Takt)');
-{
-  const m = von(mitleser, 'space_heir_advanced')[0];
-  // 1273 Schritt X: dieser Ruf muss den Übergabe-Stand auch ANLEGEN können —
-  // dafür braucht er `old_founder_id` UND `founder_deleted_at`. Fehlt eines,
-  // legt der Empfänger nichts an (fail-closed) und der Erbe sieht sein Angebot
-  // nie. Der Empfänger-Filter darf daran nichts ändern.
-  expect(!!m && m.old_founder_id === gruender.id && typeof m.founder_deleted_at === 'string',
-    'Fortschritts-Ruf: trägt weiterhin alles zum Anlegen (1273 Schritt X bleibt heil)');
-}
-
-// ══ Fall 3 — `space_heir_advanced` aus dem Ablehnen ════════════════════════
-leeren();
-{
-  const ts = Date.now();
-  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS)}/heir-decline`, {
-    method: 'POST', headers: JSON_H,
-    body: JSON.stringify({
-      device_id: erbe.id, timestamp: ts, public_key_jwk: erbe.jwk,
-      signature: await sign(erbe.priv, `space-heir-decline|${HAUS}|${erbe.id}|${ts}`),
-    }),
-  });
-  expect(r.status === 200, `Ablehnen angenommen (war ${r.status})`);
-}
-await warte();
-
-fall('space_heir_advanced', 'Fortschritts-Ruf (Ablehnen)');
-{
-  const m = von(mitleser, 'space_heir_advanced')[0];
-  // `declined_by` sagte jedem Empfänger, WER ausgeschlagen hat. Es hatte im
-  // ganzen Baum genau eine Fundstelle — die Schreibstelle. Auch dem Zugehörigen
-  // gehört das nicht mitgeteilt (**P9**): der Ruf gibt ihm nichts, sondern nur
-  // etwas ÜBER einen anderen. Beide Wege sehen für ihn jetzt gleich aus.
-  expect(!!m && m.declined_by === undefined,
-    'Ablehnen: die Kennung des Ablehnenden ist RAUS — auch beim Zugehörigen');
-  expect(!!m && von(mitleser, 'space_heir_advanced').length === 1,
-    'Ablehnen: derselbe Ruf-Typ wie der Takt, der Empfänger sieht keinen Unterschied');
-}
-
-// ══ Fall 4 — `space_heir_accepted` ═════════════════════════════════════════
-leeren();
-{
-  const ts = Date.now();
-  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS)}/heir-accept`, {
-    method: 'POST', headers: JSON_H,
-    body: JSON.stringify({
-      device_id: erbe.id, timestamp: ts, public_key_jwk: erbe.jwk,
-      signature: await sign(erbe.priv, `space-heir-accept|${HAUS}|${erbe.id}|${ts}`),
-    }),
-  });
-  expect(r.status === 200, `Annehmen angenommen (war ${r.status})`);
-}
-await warte();
-
-fall('space_heir_accepted', 'Annahme-Ruf');
-expect(von(erbe, 'space_heir_accepted').length === 1,
-  'Annahme-Ruf: der neue Gründer bekommt ihn — der Anker-Schwenk davor nimmt ihm nichts');
+// 1617 Schritt E: Hier standen drei weitere Fälle — der Fortschritts-Ruf aus dem
+// Takt, derselbe Ruf aus dem Ablehnen, und der Annahme-Ruf. Alle drei gehörten
+// zur Erbfolge und sind mit ihr ausgebaut. Dass keiner von ihnen zurückkommt,
+// misst `founder-anchor.smoke.mjs` an der Wirkung (der Anker bewegt sich nicht);
+// dass sie hier nicht mehr AUFTAUCHEN, misst die Typen-Menge oben.
 
 // ══ Fall 5 — `space_grace_expired`, und mit ihm die Reihenfolge ════════════
 //
-// Die Übergabe von oben ist mit der Annahme aufgelöst; für den Fristablauf steht
-// hier eine frische Zeile mit abgelaufener Frist. Das Haus fällt dabei ganz —
-// samt seiner Anwesenheits-Liste. Wer die Empfänger erst DANACH einsammelt,
-// fragt eine Liste, die es nicht mehr gibt.
+// Die Frist aus Fall 1 läuft noch; sie wird hier auf abgelaufen zurückgedreht.
+// Das Haus fällt dabei ganz — samt seiner Anwesenheits-Liste. Wer die Empfänger
+// erst DANACH einsammelt, fragt eine Liste, die es nicht mehr gibt.
 leeren();
-db.run(
-  `INSERT INTO space_founder_deleted
-     (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-      current_heir_index, current_heir_window_ends_at, status, reason)
-   VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'manual')`,
-  [HAUS, gruender.id, iso(Date.now() - 61 * TAG), iso(Date.now() - 60_000),
-   iso(Date.now() - 60_000)],
-);
+// 1617 Schritt E: Die Frist steht an der Abo-Zeile, nicht mehr in einer eigenen
+// Tabelle. Sie wird auf 61 Tage zurückgedreht — der stündliche Lauf findet sie
+// dann als abgelaufen und baut das Haus ab.
+db.run(`UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
+  [iso(Date.now() - 61 * TAG), HAUS]);
 runMaintenanceTick();
 await warte();
 
@@ -327,20 +297,37 @@ console.log(`\n${ok} ok, ${fail} fehlgeschlagen`);
 
 // ── VERLÄSSLICHKEIT — gemessen, nicht geschätzt ────────────────────────────
 //
-//   * Gegen den HEILEN Stand: 5 von 5 Läufen grün, 0 falsch rot.
-//   * Gegen den KAPUTTEN Stand: 4 Mutanten, jeder vor dem Lauf im Baum
-//     nachgewiesen, je 3 Läufe, jedes Mal dieselbe Zahl (von 23 Prüfungen):
-//       - Filter ganz raus (Rundruf an alle wie vorher)   → 5 von 23 rot
-//       - Filter liefert immer die leere Menge             → 10 von 23 rot
-//       - `space_grace_expired` erst NACH dem Abbau
-//         eingesammelt (die Reihenfolge)                   → 1 von 23 rot
-//       - `declined_by` wieder mitgesendet                 → 1 von 23 rot
-//     Die ersten beiden sind das Paar, um das es geht: 5 gegen 10. Ein Lauf, der
-//     nur den Fremden zählt, fiele beim ersten Mutanten um und beim zweiten
-//     nicht — der leere Filter sähe für ihn richtig aus.
-//     Der dritte ist der Grund, warum jeder Fall seine Zugehörigen-Hälfte hat:
-//     er dreht NUR die Reihenfolge an einer Stelle, und gegen ihn bleibt eine
-//     reine „der Fremde bekommt nichts"-Messung vollständig grün.
-//   * Kein Timer, kein Netz nach außen, keine Uhr-Abhängigkeit: die Fristen sind
-//     relativ zum Lauf gesetzt, Takt und Auto-Cleanup werden direkt gerufen.
+// Gegen `4c7d142` (main, 06.09.2026), Node v22.22.1: 5 von 5 Läufen grün, je 10
+// Prüfungen, kein Flackern — und jedes Mal mit Ausgang 0. Der Ausgang gehört
+// ausdrücklich dazu: siehe ganz unten.
+//
+// Mutanten (im Server gesetzt, jeder einzeln, mit seinem Sterbe-Halt):
+//   * die Frist läuft nie ab (der stündliche Lauf feuert nicht)  → stirbt an „Fristablauf"
+//   * die Kennung des weggefallenen Gründers wieder im Ruf       → stirbt an „Einmal-Ruf"
+//   * der GRUND des Konto-Wegfalls wieder im Ruf                 → stirbt an „Einmal-Ruf" 
+//
+// DIE ZWEI MUTANTEN, UM DIE ES BEIM FILTER GEHT, sind gegen die frühere Fassung
+// gemessen und gelten unverändert — sie hängen am Filter, nicht an der Zahl der
+// Meldungen: „Filter ganz raus" (Rundruf an alle wie vorher) und „Filter liefert
+// immer die leere Menge". Ein Lauf, der nur den Fremden zählt, fiele beim ersten
+// um und beim zweiten NICHT — der leere Filter sähe für ihn richtig aus. Genau
+// darum hat hier jede Prüfung ihr Gegenstück am ZUGEHÖRIGEN, und der Zugehörige
+// ist ein Konto, das ausschließlich in der Anwesenheits-Liste steht
+// (`mitleser`): weder Gründer noch Empfänger, es tut selbst nichts.
+//
+// Und die Reihenfolge bei `space_grace_expired` hat weiterhin ihren eigenen
+// Halt: die Empfänger müssen VOR dem Abbau feststehen, sonst geht die Meldung an
+// niemanden — und „an niemanden" ist genau das, was ein richtiger Filter im
+// Normalfall auch tut. Gegen eine reine „der Fremde bekommt nichts"-Messung
+// bliebe dieser Fehler vollständig grün.
+//
+// Kein Timer, kein Netz nach außen, keine Uhr-Abhängigkeit: die Fristen sind
+// relativ zum Lauf gesetzt, Takt und Auto-Cleanup werden direkt gerufen.
+//
+// UND ER MUSS SICH SELBST BEENDEN. Der Server läuft IN DIESEM Prozess und hält
+// eigene Leitungen offen; ohne diesen Aufruf läuft der Lauf nach der letzten
+// Prüfung weiter, bis die Hänger-Bremse des Gates ihn abschneidet — und ein
+// Lauf, der alle Halte besteht und trotzdem als Fehlschlag zählt, hält den
+// Deploy für alle auf. Beim Umbau in 1617 ist genau diese eine Zeile
+// verlorengegangen: „10 ok, 0 fehlgeschlagen" stand da, und der Lauf war rot.
 process.exit(fail === 0 ? 0 : 1);

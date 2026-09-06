@@ -7189,7 +7189,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           not_approved: t('spaces.founderHandoverNotApproved'),
           unknown_request: t('spaces.founderHandoverGone'),
           not_anchor: t('spaces.founderHandoverFounderChanged'),
-          heir_transfer_running: t('spaces.founderHandoverBusy'),
           network_error: t('spaces.founderHandoverNoConnection'),
         };
         setFtAcceptError(nachSorte[r.error] ?? t('spaces.founderHandoverServerProblem', { code: r.error }));

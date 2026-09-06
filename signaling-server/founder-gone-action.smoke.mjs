@@ -4,11 +4,39 @@
 // stehen, bei `manual`/`auto_cleanup` gingen sie mit weg. Der `unpaid`-Pfad hatte
 // keinen Aufrufer mehr — die Erben-Übergabe konnte also nie auslösen.
 // Jetzt entscheidet die Einstellung AM HAUS, und der Grund spielt keine Rolle:
-//   * `transfer` (Standard, auch für Bestands-Häuser) → das Haus bleibt stehen
-//     und geht in die 60-Tage-Erben-Übergabe.
+//   * `transfer` (Standard, auch für Bestands-Häuser) → das Haus bleibt die
+//     zugesagten 60 Tage stehen und fällt dann.
 //   * `dissolve` → das Haus geht mit dem Konto weg, wie bisher.
+//
+// 1617 Schritt E: IN DIESEN 60 TAGEN RÜCKT NIEMAND NACH. Bis dahin lief hier
+// eine Erbfolge — Index, 14-Tage-Fenster pro Erbe, Annehmen und Ablehnen. Aras
+// (1617c): „nieder damit komplett … Keine Automatisierung, keine Erbfolge,
+// nichts der gleichen." Was in der Frist noch geschehen kann, ist die Annahme
+// einer schon FREIGEGEBENEN Gründer-Übertragung ([[6.117]]); neu beantragen
+// kann sie dort niemand, denn der Antrag verlangt die Unterschrift des
+// eingetragenen Gründers — und dessen Konto ist gerade weggefallen.
+//
+// Die Frist ist damit keine Übergabe-Zeitachse mehr, sondern ein Zeitstempel an
+// der Abo-Zeile (`founder_gone_at`). Sie hat keine eigene Tabelle mehr und
+// braucht keine: sie fällt mit dem Haus über die Lösch-Kette.
 // Der Server braucht dafür einen eigenen Spiegel der Einstellung: er entscheidet
 // im Moment der Konto-Löschung und kennt die P2P-Haus-Daten nicht.
+//
+// GEMESSEN gegen `4c7d142` (main, 06.09.2026), Node v22.22.1: 5 von 5 Läufen
+// grün, je 16 Prüfungen, kein Flackern. Mutanten im Server, jeder einzeln, mit
+// seinem Sterbe-Halt:
+//   * `heir-accept` wieder eingebaut ......... 2 rot, stirbt an „in der Frist: ein
+//     Zugehöriger kann das Haus nicht an sich nehmen"
+//   * die Frist wird beim Konto-Wegfall nie gesetzt ... 1 rot, stirbt an
+//     „weitergeben: die 60-Tage-Frist steht an der Abo-Zeile"
+//   * die Frist läuft nie ab (der stündliche Lauf feuert nicht) ... 1 rot,
+//     stirbt an „in der Frist steht das Haus — nach der Frist fällt es"
+//   * der Rückfall auf „auflösen" fehlt, wenn es keine Abo-Zeile gibt ... 1 rot,
+//     stirbt an „ohne Abo-Zeile gibt es keine Frist"
+//
+// Und die Gegenprobe zum Anker der Messung: läuft der Konto-Abbau über gar kein
+// Haus (`ownSpaceIds` leer), fallen 3 Halte — die Läufe messen also wirklich den
+// Abbau und nicht bloß einen leeren Zustand.
 //
 // Lauf: `node signaling-server/founder-gone-action.smoke.mjs`.
 
@@ -28,7 +56,7 @@ process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
 process.env.S3_BUCKET = '';
 
-const { runAutoCleanup1137c } = await import('./server.js');
+const { runAutoCleanup1137c, runMaintenanceTick } = await import('./server.js');
 const { openDb } = await import('./db.js');
 
 {
@@ -55,6 +83,9 @@ async function check(name, fn) {
 function assertEq(actual, expected, label) {
   const a = JSON.stringify(actual); const e = JSON.stringify(expected);
   if (a !== e) throw new Error(`${label}: expected ${e}, got ${a}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(label);
 }
 function rows(sql, params = []) {
   const res = db.exec(sql, params);
@@ -158,6 +189,11 @@ await check('und wieder zurück auf „weitergeben"', async () => {
 const TOT = 'AC-TOT-GRUENDER';
 const H_TRANSFER = 'haus-weitergeben';
 const H_DISSOLVE = 'haus-aufloesen';
+// 1617 Schritt E: ein Haus, das der Server NUR aus dem Verzeichnis kennt —
+// eingetragen, aber seither nie wieder verankert. Es steht damit auf dem
+// Standard „weitergeben", hat aber keine Abo-Zeile, und die trägt seit 1617 die
+// Frist.
+const H_OHNE_ANKER = 'haus-ohne-ankerzeile';
 
 db.run(`INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, 18, ?)`, [TOT, iso(400 * D)]);
 for (const [spaceId, action] of [[H_TRANSFER, 'transfer'], [H_DISSOLVE, 'dissolve']]) {
@@ -166,6 +202,9 @@ for (const [spaceId, action] of [[H_TRANSFER, 'transfer'], [H_DISSOLVE, 'dissolv
   db.run(`INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_action, created_at, updated_at)
           VALUES (?, ?, 'active', ?, ?, ?)`, [spaceId, TOT, action, NOW_ISO, NOW_ISO]);
 }
+
+db.run(`INSERT INTO public_spaces (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet) VALUES (?, ?, ?, ?, ?)`,
+  [H_OHNE_ANKER, H_OHNE_ANKER, TOT, NOW_ISO, NOW_ISO]);
 
 await check('Auto-Cleanup räumt das stille Konto weg', async () => {
   await runAutoCleanup1137c();
@@ -177,17 +216,29 @@ await check('„weitergeben": das Haus steht noch — Verzeichnis und Anker', ()
   assertEq(exists('space_subscriptions', H_TRANSFER), true, 'Abo-Zeile als Anker');
 });
 
-await check('„weitergeben": die 60-Tage-Übergabe läuft, Frist und Fenster stehen', () => {
-  const r = rows(`SELECT old_founder_id, status, current_heir_index, grace_ends_at, current_heir_window_ends_at
-                  FROM space_founder_deleted WHERE space_id = ?`, [H_TRANSFER]);
-  assertEq(r.length, 1, 'Übergabe-Zeile');
-  const [oldFounder, status, heirIndex, graceEnds, windowEnds] = r[0];
-  assertEq(oldFounder, TOT, 'alter Gründer');
-  assertEq(status, 'awaiting_heir', 'Status');
-  assertEq(heirIndex, 0, 'erster Erbe ist dran');
-  const tage = (iso) => Math.round((new Date(iso).getTime() - Date.now()) / D);
-  assertEq(tage(graceEnds), 60, 'Frist in Tagen');
-  assertEq(tage(windowEnds), 14, 'Fenster des ersten Erben in Tagen');
+await check('„weitergeben": die 60-Tage-Frist steht an der Abo-Zeile', () => {
+  // 1617 Schritt E: Sie stand bis dahin in einer eigenen Erben-Tabelle, mit
+  // Erben-Index und 14-Tage-Fenster pro Erbe. Beides ist weg — es rückt niemand
+  // mehr nach. Was bleibt, ist der Zeitstempel „ab hier laufen die 60 Tage".
+  const r = rows(`SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER]);
+  assertEq(r.length, 1, 'Abo-Zeile');
+  const gesetztAm = r[0][0];
+  assertTrue(typeof gesetztAm === 'string' && !Number.isNaN(new Date(gesetztAm).getTime()),
+    `Frist-Stempel erwartet, bekam ${JSON.stringify(gesetztAm)}`);
+  const minutenHer = Math.abs(Date.now() - new Date(gesetztAm).getTime()) / 60_000;
+  assertTrue(minutenHer < 5, `Stempel steht auf jetzt (war ${minutenHer.toFixed(1)} min her)`);
+});
+
+await check('„weitergeben": die Kennung des weggefallenen Gründers wird NICHT aufbewahrt', () => {
+  // Die alte Übergabe-Zeile trug sie als `old_founder_id` — die Arego-ID eines
+  // Kontos, das es nicht mehr gibt (**R6**). Gebraucht wurde sie für die
+  // Erbfolge; die gibt es nicht mehr, also gibt es auch die Kennung nicht mehr.
+  //
+  // Der ANKER trägt sie weiter, und das ist etwas anderes: er sagt, wem das Haus
+  // gehört, und daran misst sich, wer die Übertragung annehmen darf. Er ist
+  // keine Aufbewahrung über den Zweck hinaus, sondern der Zweck selbst.
+  assertEq(rows(`SELECT name FROM sqlite_master WHERE type='table' AND name='space_founder_deleted'`).length, 0,
+    'die Erben-Tabelle gibt es nicht mehr');
 });
 
 await check('„auflösen": das Haus ist weg — Verzeichnis und Anker', () => {
@@ -195,40 +246,44 @@ await check('„auflösen": das Haus ist weg — Verzeichnis und Anker', () => {
   assertEq(exists('space_subscriptions', H_DISSOLVE), false, 'Abo-Zeile');
 });
 
-await check('„auflösen": keine Übergabe-Zeile (nichts wartet auf einen Erben)', () => {
-  assertEq(exists('space_founder_deleted', H_DISSOLVE), false, 'keine Übergabe-Zeile');
+await check('ohne Abo-Zeile gibt es keine Frist — das Haus wird aufgelöst', () => {
+  // Der Server kennt dieses Haus nur aus dem Verzeichnis. Die Frist hängt an der
+  // Abo-Zeile; ohne sie hätte ein blankes UPDATE still nichts getroffen, und das
+  // Haus stünde für immer — ohne Zeitstempel, ohne Endpunkt, ohne dass etwas rot
+  // wird (**R6**). Aufgelöst statt stehengelassen ist die ehrlichere Wahl: ohne
+  // Anker kann dieses Haus den Gründer ohnehin nie wechseln.
+  //
+  // Anker der Messung: die anderen beiden Häuser sind wie erwartet behandelt
+  // worden. Ohne diesen Halt wäre die Zeile darunter auch dann grün, wenn der
+  // Auto-Cleanup gar nicht gelaufen wäre.
+  assertEq(exists('public_spaces', H_TRANSFER), true, 'Gegenprobe: das Haus MIT Anker steht noch');
+  assertEq(exists('public_spaces', H_OHNE_ANKER), false, 'Verzeichnis-Eintrag weg');
+  assertEq(exists('space_subscriptions', H_OHNE_ANKER), false, 'keine Abo-Zeile entstanden');
 });
 
-// ── 1183: Nimmt ein Erbe an, geht die Zeile mit ──────────────────────────────
+// ── 1617 Schritt E: In der Frist rückt NIEMAND nach ─────────────────────────
 //
-// Vorher blieb sie als `heir_accepted` stehen — dauerhaft, ohne Frist und ohne
-// Leser: `GET /spaces/founder-deletion-status` gibt ausdrücklich nur
-// `awaiting_heir` heraus. Sie trug damit für immer die Arego-ID eines
-// GELÖSCHTEN Kontos (`old_founder_id`) weiter (**R6**). Der Zweck endet mit der
-// Annahme, also endet auch die Zeile dort.
+// Bis hierher konnte ein Erbe in diesem Fenster annehmen — mit seiner eigenen
+// Unterschrift, ohne dass ein Mensch bei uns etwas davon wusste. Aras (1617c):
+// „Wenn ein Gründer weg will, soll er dann das bei uns beantragen, nicht einfach
+// selber machen." Der Weg ist weg; dass er weg BLEIBT, misst
+// `founder-anchor.smoke.mjs` an der Wirkung.
+//
+// Hier wird die andere Hälfte gemessen: was in der Frist wirklich passiert.
 
 const erbe = await makeIdentity();
 
-// 1533: Der Erbe muss zum Haus GEHÖREN, sonst weist ihn `heir-accept` mit 403
-// ab — die Übernahme hängt seither nicht mehr allein an seiner Signatur (die
-// belegt nur, dass ihm SEINE eigene Kennung gehört, nicht dass er mit diesem
-// Haus etwas zu tun hat). Der Server erkennt Zugehörigkeit an der vom Gründer
-// publizierten Anwesenheits-Liste; die wird hier von Hand gesetzt, weil der
-// Gründer dieses Hauses eine blosse Kennung ohne Schlüssel ist (`AC-TOT-
-// GRUENDER`) und den echten Publikations-Weg gar nicht gehen könnte.
-//
-// Das ist kein Aufweichen der Prüfung, sondern das Nachziehen einer Annahme:
-// dieser Lauf misst „was passiert mit den Häusern, wenn der Gründer weg ist" —
-// dass ein Haus eine Anwesenheits-Liste hat, ist dabei der Normalfall, nicht
-// die Ausnahme. Den Riegel selbst misst
-// `signaling-server/erbe-nur-aus-dem-haus.smoke.mjs`, in beide Richtungen.
-db.run(
-  `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at)
-   VALUES (?, '__call__', ?, 1, ?)`,
-  [H_TRANSFER, JSON.stringify([TOT, erbe.id]), NOW_ISO],
-);
-
-await check('der Erbe nimmt an (echter signierter Aufruf) → 200', async () => {
+await check('in der Frist: ein Zugehöriger kann das Haus nicht an sich nehmen', async () => {
+  // Er gehört zum Haus (Anwesenheits-Liste) und unterschreibt korrekt — vor
+  // 1617 wäre er damit durchgekommen. Der Server erkennt Zugehörigkeit an der
+  // vom Gründer publizierten Liste; sie wird hier von Hand gesetzt, weil der
+  // Gründer dieses Hauses eine blosse Kennung ohne Schlüssel ist (`AC-TOT-
+  // GRUENDER`) und den echten Publikations-Weg gar nicht gehen könnte.
+  db.run(
+    `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at)
+     VALUES (?, '__call__', ?, 1, ?)`,
+    [H_TRANSFER, JSON.stringify([TOT, erbe.id]), NOW_ISO],
+  );
   const timestamp = Date.now();
   const canonical = `space-heir-accept|${H_TRANSFER}|${erbe.id}|${timestamp}`;
   const signature = await sign(erbe.privateKey, canonical);
@@ -236,26 +291,23 @@ await check('der Erbe nimmt an (echter signierter Aufruf) → 200', async () => 
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ device_id: erbe.id, signature, timestamp, public_key_jwk: erbe.publicKeyJwk }),
   });
-  assertEq(res.status, 200, 'status');
+  assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+  assertEq(rows(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER])[0][0], TOT,
+    'der Anker steht unverändert auf dem weggefallenen Gründer');
 });
 
-await check('nach der Annahme: die Übergabe-Zeile ist weg (kein `heir_accepted`-Rest)', () => {
-  assertEq(exists('space_founder_deleted', H_TRANSFER), false, 'Übergabe-Zeile');
-  // Die Gegenprobe zur Wurzel: nirgends auf dem Server steht danach noch die
-  // Arego-ID des gelöschten Gründers als alter Gründer eines Hauses.
-  assertEq(rows(`SELECT space_id FROM space_founder_deleted WHERE old_founder_id = ?`, [TOT]).length, 0,
-    'keine Zeile mehr mit dem gelöschten Gründer');
-});
+await check('in der Frist steht das Haus — nach der Frist fällt es', () => {
+  // Die zugesagten 60 Tage sind keine Zierde: solange sie laufen, bleibt das
+  // Haus. Erst danach baut der stündliche Lauf es ab.
+  assertEq(exists('public_spaces', H_TRANSFER), true, 'vor Ablauf: Verzeichnis-Eintrag steht');
+  runMaintenanceTick();
+  assertEq(exists('public_spaces', H_TRANSFER), true, 'ein Lauf mitten in der Frist ändert nichts');
 
-await check('die Annahme wirkt trotzdem: der Anker steht auf dem Erben', () => {
-  assertEq(rows(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [H_TRANSFER])[0][0], erbe.id, 'Verzeichnis');
-  assertEq(rows(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER])[0][0], erbe.id, 'Abo-Zeile');
-});
-
-await check('die Statusabfrage sagt danach nichts mehr (wie vorher schon)', async () => {
-  const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(H_TRANSFER)}`);
-  assertEq(res.status, 200, 'status');
-  assertEq((await res.json()).deletions, {}, 'kein Eintrag');
+  db.run(`UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
+    [new Date(Date.now() - 61 * D).toISOString(), H_TRANSFER]);
+  runMaintenanceTick();
+  assertEq(exists('public_spaces', H_TRANSFER), false, 'nach Ablauf: Verzeichnis-Eintrag weg');
+  assertEq(exists('space_subscriptions', H_TRANSFER), false, 'nach Ablauf: Abo-Zeile weg');
 });
 
 await check('ein zweiter Annahme-Versuch wird abgewiesen', async () => {

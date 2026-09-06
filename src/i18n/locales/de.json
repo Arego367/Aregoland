@@ -5778,7 +5778,6 @@
     "founderHandoverNotApproved": "Diese Übertragung ist noch nicht freigegeben.",
     "founderHandoverGone": "Diese Übertragung gibt es nicht mehr.",
     "founderHandoverFounderChanged": "Das Haus hat inzwischen einen anderen Gründer. Die Übertragung muss neu beantragt werden.",
-    "founderHandoverBusy": "Am Haus läuft gerade eine andere Übergabe. Bitte später noch einmal.",
     "founderHandoverHandoverBroken": "Die Übergabe-Urkunde geht nicht auf. Wir haben nichts geändert — bitte melde dich beim Support."
   },
   "childProfile": {

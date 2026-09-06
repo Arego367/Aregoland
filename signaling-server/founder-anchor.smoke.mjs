@@ -1,22 +1,46 @@
-// Smoke-Test für den Server-Anker eines Hauses (Card 6.83).
+// Der Server-Anker eines Hauses — und die Tür, die 1617 zugemacht hat (Card 6.83).
 //
 // Der Server führt den Gründer in eigenen Zeilen — `public_spaces.gruender_id`
 // (Verzeichnis-Eintrag) und `space_subscriptions.gruender_id` (Anker auch für
-// private Häuser). Wechselt der Gründer auf den Geräten (manuelle Übergabe oder
-// Inaktivitäts-Nachfolge), erfuhr der Server davon nie: der Anker blieb auf dem
-// alten Gründer stehen, und der neue konnte weder den Verzeichnis-Eintrag
-// pflegen noch sonst eine Gründer-Aktion ausführen.
+// private Häuser). Wer dort steht, pflegt den Verzeichnis-Eintrag, setzt das
+// Abo, veröffentlicht die Anwesenheits-Liste. Der Anker ist also die Antwort auf
+// „wem gehört dieses Haus".
 //
-// `POST /spaces/:id/founder-anchor` zieht den Anker nach. Zwei Formen:
-//   * Abgabe   — signiert vom EINGETRAGENEN Anker-Gründer (Body mit
-//     `new_founder_id`). Wer den Anker hält, darf ihn weitergeben.
-//   * Anspruch — signiert vom neuen Gründer (ohne `new_founder_id`), aber nur,
-//     wenn der Anker-Gründer nachweislich lange still ist. Solange er
-//     Lebenszeichen sendet, ist der Anker unbeweglich.
-// Die Erbfolge selbst prüft der Server NICHT (er kennt weder Mitglieder noch
-// `heirOrder` — P2P); das validieren die Clients lokal, wie bei `heir-accept`.
+// BIS 1617 GAB ES VIER WEGE, IHN OHNE UNSER ZUTUN ZU BEWEGEN:
+//   * `POST /spaces/:id/founder-anchor` mit `new_founder_id`  — Abgabe (`give`)
+//   * `POST /spaces/:id/founder-anchor` ohne `new_founder_id` — Anspruch (`claim`)
+//   * `POST /spaces/:id/heir-accept`                          — der Erbe nimmt an
+//   * `POST /spaces/:id/heir-decline`                         — der nächste rückt
+//
+// Aras (1617c): „nieder damit komplett und ein Button Gründer Übertragung
+// beantragen. Das wars dann. Keine Automatisierung, keine Erbfolge, nichts der
+// gleichen. Damit schließen wir diese Tür zu, damit kann keiner manipulieren
+// oder hacken oder sonst noch was machen."
+//
+// DIESER LAUF IST DER TÜRWÄCHTER. Er wird rot, sobald einer der vier Wege
+// wieder etwas bewegt.
+//
+// UND ER MISST NICHT DIE ANTWORT, SONDERN DIE WIRKUNG. Ein Lauf, der „404"
+// zusichert, ist grün, sobald der Server gar nicht läuft — 404 ist auch das,
+// was ein abgestürzter Prozess über einen Reverse-Proxy hinterlässt. Darum
+// zweierlei:
+//
+//   1. EIN ANKER DER MESSUNG ganz oben: ein Weg, den es SICHER gibt
+//      (`POST /space-founder-transfer-request`), antwortet wie erwartet. Ohne
+//      ihn sagt kein einziges „geht nicht" darunter etwas aus.
+//   2. Jeder ausgebaute Weg wird KORREKT UNTERSCHRIEBEN versucht — genau so,
+//      wie er vor 1617 funktioniert hätte — und danach wird der Anker
+//      NACHGELESEN. Zugesichert ist nicht „der Endpunkt sagt nein", sondern
+//      „das Haus gehört danach noch demselben Menschen".
+//
+// Was an ihre Stelle getreten ist, misst `space-founder-transfer.smoke.mjs`:
+// der Gründer beantragt, ein Mensch bei uns gibt frei, der Benannte nimmt
+// selbst an ([[6.117]]).
+//
+// GEMESSEN — die Zahlen stehen am Ende dieser Datei.
 //
 // Lauf: `node signaling-server/founder-anchor.smoke.mjs`.
+// Im Deploy-Gate: ja, Phase 1b sammelt `signaling-server/*.smoke.mjs` per Glob.
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -111,6 +135,26 @@ async function give(spaceId, who, newFounderId) {
   });
 }
 
+/** Der Erben-Weg, wie er vor 1617 aussah — korrekt unterschrieben. */
+async function heirAccept(spaceId, who) {
+  const timestamp = Date.now();
+  const canonical = `space-heir-accept|${spaceId}|${who.deviceId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  return fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ device_id: who.deviceId, signature, timestamp, public_key_jwk: who.publicKeyJwk }),
+  });
+}
+async function heirDecline(spaceId, who) {
+  const timestamp = Date.now();
+  const canonical = `space-heir-decline|${spaceId}|${who.deviceId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  return fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({ device_id: who.deviceId, signature, timestamp, public_key_jwk: who.publicKeyJwk }),
+  });
+}
+
 /** Verzeichnis-Eintrag anlegen/auffrischen — nur der eingetragene Gründer darf das. */
 async function registerSpace(spaceId, who, name = 'Anker-Testhaus') {
   const timestamp = Date.now();
@@ -201,106 +245,113 @@ async function run() {
 
 
 
-    // ── Auth-Tor ──────────────────────────────────────────────────────────────
-
-    await check('unsigniert → 401 signature_required', async () => {
-      const res = await fetch(anchorUrl('space-anchor-auth'), {
+    // ── ANKER DER MESSUNG: ein Weg, den es SICHER gibt ───────────────────────
+    //
+    // Ohne diesen Punkt sagt kein „geht nicht" weiter unten etwas aus: ein
+    // abgestürzter Server antwortet auf ALLES mit nichts, und der Lauf wäre
+    // grün, während in Wahrheit gar nichts gemessen wurde. Gefragt wird der
+    // Weg, der die vier ausgebauten ERSETZT — er muss antworten, und zwar mit
+    // seiner eigenen Absage, nicht mit „gibt es nicht".
+    await check('Anker der Messung: der Antrags-Weg antwortet (ohne Unterschrift 401)', async () => {
+      // Vollständiger Rumpf bis auf die Unterschrift: so antwortet der Endpunkt
+      // mit SEINEM eigenen Riegel (401), nicht mit der Pflichtfeld-Absage davor.
+      // Ein 400 „missing_fields" wäre auch eine Antwort, sagte aber nur, dass
+      // irgendetwas den Pfad annimmt — nicht, dass der Nachweis-Riegel steht.
+      const res = await fetch(`${BASE}/space-founder-transfer-request`, {
         method: 'POST', headers: JSON_H,
-        body: JSON.stringify({ device_id: heir.deviceId }),
+        body: JSON.stringify({
+          space_id: 'egal', gruender_id: 'egal', neuer_gruender_id: 'egal2',
+          uebergabe: { v: 1 }, empfaenger_name: 'X', institution: 'Y',
+          email: 'a@b.de', begruendung: 'Anker der Messung',
+        }),
       });
       assertEq(res.status, 401, 'status');
       assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
     });
 
-    await check('fremde Signatur (ID-Spoofing) → 401 invalid_signature', async () => {
-      // Mallory behauptet, der Erbe zu sein, signiert aber mit SEINEM Schlüssel.
-      const ts = Date.now();
-      const canonical = `space-founder-anchor-claim|space-anchor-auth|${heir.deviceId}|${ts}`;
-      const signature = await signCanonical(mallory.privateKey, canonical);
-      const res = await claim('space-anchor-auth', heir, { timestamp: ts, signature });
-      assertEq(res.status, 401, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
-    });
-
-    await check('veralteter Zeitstempel → 401 timestamp_skew', async () => {
-      const res = await claim('space-anchor-auth', heir, { timestamp: Date.now() - 6 * 60 * 1000 });
-      assertEq(res.status, 401, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
-    });
-
-    await check('Haus ohne Anker → 404 unknown_space (legt KEINE Zeile an)', async () => {
-      const res = await claim('space-anchor-unbekannt', heir);
-      assertEq(res.status, 404, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'unknown_space', 'error');
-    });
-
-    // ── Aktiver Gründer behält seinen Anker ───────────────────────────────────
+    // ── Das Haus, an dem gemessen wird ───────────────────────────────────────
 
     const publicSpace = gebundeneHausKennung(founder.deviceId, 'anchor-public');
     await check('Vorbereitung: Verzeichnis-Eintrag angelegt', async () => {
       const res = await registerSpace(publicSpace, founder);
       assertEq(res.status, 200, 'status');
     });
-
-    await check('Anspruch bei aktivem Gründer → 409 founder_active', async () => {
-      // Der Verzeichnis-Eintrag wurde eben aufgefrischt — das ist ein frisches
-      // Lebenszeichen, also bleibt der Anker unbeweglich.
-      const res = await claim(publicSpace, heir);
-      assertEq(res.status, 409, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'founder_active', 'error');
-    });
-
-    await check('Abgabe durch Nicht-Anker → 403 not_anchor', async () => {
-      const res = await give(publicSpace, mallory, mallory.deviceId);
-      assertEq(res.status, 403, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'not_anchor', 'error');
-    });
-
-    await check('Anspruch des Ankers auf sich selbst → 200 unchanged', async () => {
-      const res = await claim(publicSpace, founder);
+    await check('Vorbereitung: die Abo-Zeile trägt den Gründer als Anker', async () => {
+      const res = await initSubscription(publicSpace, founder);
       assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(data.unchanged, true, 'unchanged');
-      assertEq(data.anchor, founder.deviceId, 'anchor');
     });
 
-    // ── Abgabe durch den eingetragenen Gründer ────────────────────────────────
+    // Der Anker wird an ZWEI Stellen nachgelesen, und beide müssen zusammen
+    // stimmen: die Abo-Zeile (die Wahrheit für jedes Haus) und die Wirkung im
+    // Verzeichnis (nur der eingetragene Gründer darf ihn auffrischen). Eine
+    // Stelle allein könnte auseinanderlaufen, ohne dass es auffällt — genau
+    // dieser Riss ist der Defekt, den 1569 meldet.
+    async function ankerIst(wer, label) {
+      assertTrue(!!tokens[founder.deviceId], 'Sitzungs-Nachweis des Gründers liegt vor');
+      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(publicSpace)}/subscription`,
+        { headers: { 'x-session-token': tokens[wer.deviceId] ?? tokens[founder.deviceId] ?? '' } });
+      assertEq(res.status, 200, `${label}: Abo-Zeile lesbar`);
+      assertEq((await res.json()).gruender_id, wer.deviceId, `${label}: gruender_id`);
+      const dir = await registerSpace(publicSpace, wer);
+      assertEq(dir.status, 200, `${label}: er pflegt den Verzeichnis-Eintrag`);
+    }
 
-    await check('Abgabe durch den Anker → 200, Anker steht auf dem Nachfolger', async () => {
+    await check('Vorbereitung: der Anker steht wirklich auf dem Gründer', async () => {
+      await ankerIst(founder, 'Ausgangslage');
+    });
+
+    // ── TÜRWÄCHTER: die vier ausgebauten Wege bewegen nichts ─────────────────
+    //
+    // Jeder Versuch ist KORREKT UNTERSCHRIEBEN und genau so gebaut, wie er vor
+    // 1617 funktioniert hätte. Gemessen wird nicht die Antwort, sondern der
+    // Anker danach.
+
+    await check('AUSGEBAUT: Abgabe durch den Anker-Gründer bewegt nichts (give)', async () => {
       const res = await give(publicSpace, founder, heir.deviceId);
-      assertEq(res.status, 200, 'status');
-      assertEq((await res.json()).anchor, heir.deviceId, 'anchor');
+      assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+      await ankerIst(founder, 'nach give');
     });
 
-    await check('nach der Abgabe: der Nachfolger pflegt den Verzeichnis-Eintrag', async () => {
-      // Das ist der eigentliche Zweck — vorher antwortete `POST /spaces` dem
-      // neuen Gründer mit 403 „nicht der Gründer dieses Raums", und der Eintrag
-      // wäre 30 Tage nach dem letzten Lebenszeichen des ALTEN Gründers aus dem
-      // Verzeichnis gefallen.
-      const res = await registerSpace(publicSpace, heir, 'Anker-Testhaus (Nachfolger)');
-      assertEq(res.status, 200, 'status');
+    await check('AUSGEBAUT: Anspruch eines anderen bewegt nichts (claim)', async () => {
+      const res = await claim(publicSpace, heir);
+      assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+      await ankerIst(founder, 'nach claim');
     });
 
-    await check('nach der Abgabe: der alte Gründer ist raus → 403 beim Verzeichnis', async () => {
-      const res = await registerSpace(publicSpace, founder);
-      assertEq(res.status, 403, 'status');
+    await check('AUSGEBAUT: der Erbe kann nicht annehmen (heir-accept)', async () => {
+      const res = await heirAccept(publicSpace, heir);
+      assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+      await ankerIst(founder, 'nach heir-accept');
     });
 
-    await check('nach der Abgabe: der alte Gründer kann den Anker nicht zurückholen', async () => {
-      const res = await give(publicSpace, founder, founder.deviceId);
-      assertEq(res.status, 403, 'status');
-      assertEq((await res.json().catch(() => ({}))).error, 'not_anchor', 'error');
+    await check('AUSGEBAUT: der Erbe kann nicht ablehnen (heir-decline)', async () => {
+      const res = await heirDecline(publicSpace, heir);
+      assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+      await ankerIst(founder, 'nach heir-decline');
     });
 
-    // ── Anspruch, wenn der Server kein Lebenszeichen mehr kennt ───────────────
+    await check('AUSGEBAUT: die Übergabe-Statusabfrage gibt es nicht mehr', async () => {
+      // Sie war der Weg, auf dem ein Gerät erfuhr, dass es an der Reihe ist.
+      // Ohne sie fängt keine Übernahme mehr an.
+      assertTrue(!!tokens[heir.deviceId], 'Sitzungs-Nachweis des Erben liegt vor');
+      const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(publicSpace)}`,
+        { headers: { 'x-session-token': tokens[heir.deviceId] ?? '' } });
+      assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+    });
 
-    const privateSpace = gebundeneHausKennung(founder.deviceId, 'anchor-privat');
-    let privateSpaceAlId = null;
-    await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
-      // 1130a: angelegt vom angemeldeten Gründer (FSK 18) — gegründet wird ab 18.
-      const res = await initSubscription(privateSpace, founder);
-      assertEq(res.status, 200, 'status');
-      privateSpaceAlId = (await res.json()).al_id ?? null;
+    await check('und der Fremde kommt auf keinem der Wege an den Anker', async () => {
+      // Mallory gehört zu diesem Haus überhaupt nicht. Vor 1617 war er der
+      // Angreifer aus 1582: der Anspruch-Weg fragte weder nach Zugehörigkeit
+      // noch nach Rang.
+      for (const versuch of [
+        () => claim(publicSpace, mallory),
+        () => give(publicSpace, mallory, mallory.deviceId),
+        () => heirAccept(publicSpace, mallory),
+      ]) {
+        const res = await versuch();
+        assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
+      }
+      await ankerIst(founder, 'nach den Fremd-Versuchen');
     });
 
     // ── 1101c: JEDES Haus bekommt seine AL-H-ID, immer ───────────────────────
@@ -309,6 +360,17 @@ async function run() {
     // hing vorher am Verzeichnis (`POST /spaces`) — ein Haus, das nicht in der
     // Suche steht, bekam nie eine. Jetzt vergibt der Gründer-Anker sie: derselbe
     // Aufruf, den der Gründer beim Mount für JEDES seiner Häuser macht.
+    //
+    // Steht hier und nicht bei den Türen darüber, weil es dieselbe Zeile
+    // betrifft und denselben Aufruf — nicht, weil es dazugehört.
+
+    const privateSpace = gebundeneHausKennung(founder.deviceId, 'anchor-privat');
+    let privateSpaceAlId = null;
+    await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
+      const res = await initSubscription(privateSpace, founder);
+      assertEq(res.status, 200, 'status');
+      privateSpaceAlId = (await res.json()).al_id ?? null;
+    });
 
     await check('1101c: das Haus bekommt seine AL-H-ID ohne Verzeichnis-Eintrag', async () => {
       assertTrue(typeof privateSpaceAlId === 'string' && privateSpaceAlId.startsWith('AL-H-'),
@@ -331,62 +393,10 @@ async function run() {
       assertEq((await res.json()).al_id, privateSpaceAlId, 'al_id');
     });
 
-    await check('Vorbereitung: Anker liegt auf einer ID ohne jedes Lebenszeichen', async () => {
-      // 1130a: Die Übergabe ist der Weg, auf dem ein Anker heute auf einer ID
-      // landen kann, von der der Server nie etwas gehört hat.
-      const res = await give(privateSpace, founder, deadFounder.deviceId);
-      assertEq(res.status, 200, 'status');
-      assertEq((await res.json()).anchor, deadFounder.deviceId, 'anchor');
-    });
+    // „Die AL-H-ID überlebt den Gründer-Wechsel" stand bis 1617 hier und ist
+    // nach `space-founder-transfer.smoke.mjs` gewandert: dort gibt es einen
+    // echten Gründer-Wechsel, hier keinen mehr.
 
-    await check('Anspruch ohne jedes Lebenszeichen → 200, Anker wandert', async () => {
-      // Kein Verzeichnis-Eintrag und kein Konto-Heartbeat: der Server kennt vom
-      // Anker-Gründer überhaupt kein Lebenszeichen mehr. Bliebe der Anker dann
-      // stehen, wäre er für immer auf einer toten ID eingefroren.
-      const res = await claim(privateSpace, heir);
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(data.anchor, heir.deviceId, 'anchor');
-      assertEq(data.unchanged, false, 'unchanged');
-    });
-
-    await check('Anker-Wechsel gilt auch für die Abo-Zeile', async () => {
-      // Ohne diese Zeile wäre ein leerer Token nicht von einem gültigen zu
-      // unterscheiden — beide gäben unten dasselbe her, und der Fall prüfte
-      // nur noch sich selbst.
-      assertTrue(!!tokens[heir.deviceId], 'Sitzungs-Nachweis des Erben liegt vor');
-      // Gelesen wird als der ERBE — er ist nach dem Wechsel der Gründer, also der
-      // Einzige, dem der Server die Zeile noch zeigt (1273 Schritt D).
-      const res = await fetch(`${BASE}/spaces/${encodeURIComponent(privateSpace)}/subscription`,
-        { headers: { 'x-session-token': tokens[heir.deviceId] ?? '' } });
-      assertEq(res.status, 200, 'status');
-      assertEq((await res.json()).gruender_id, heir.deviceId, 'gruender_id');
-    });
-
-    await check('1101c: die AL-H-ID überlebt den Gründer-Wechsel', async () => {
-      // Sie gehört dem HAUS, nicht dem Menschen — ein Erbe erbt sie mit.
-      const res = await initSubscription(privateSpace, heir);
-      assertEq(res.status, 200, 'status');
-      assertEq((await res.json()).al_id, privateSpaceAlId, 'al_id');
-    });
-
-    // ── Laufende Erben-Übergabe hat Vorrang ──────────────────────────────────
-
-    await check('Erben-Übergabe bleibt dem Erben-Weg vorbehalten', async () => {
-      // Solange eine Übergabe läuft, entscheidet `heir-accept` samt lokaler
-      // Erbfolge-Prüfung der Clients — sonst ließe sich sie über den Anker
-      // umgehen. Ohne laufende Übergabe (heutiger Stand) gibt es nichts zu
-      // umgehen; die Statusabfrage muss dann leer sein.
-      // Mit dem Nachweis des Erben gefragt (seit 1273 Schritt D filtert der Weg
-      // je Kennung nach Zugehörigkeit) — sonst wäre das leere Ergebnis unten
-      // schon durch den Riegel erklärt und sagte über die Übergabe nichts.
-      assertTrue(!!tokens[heir.deviceId], 'Sitzungs-Nachweis des Erben liegt vor');
-      const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(privateSpace)}`,
-        { headers: { 'x-session-token': tokens[heir.deviceId] ?? '' } });
-      assertEq(res.status, 200, 'status');
-      const data = await res.json();
-      assertEq(Object.keys(data.deletions ?? {}).length, 0, 'keine laufende Übergabe');
-    });
   } catch (err) {
     console.error('\n' + (err?.message || err));
     for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
@@ -399,6 +409,32 @@ async function run() {
   console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
   process.exit(checksFail === 0 ? 0 : 1);
 }
+
+// ── GEMESSEN, nicht geschätzt ───────────────────────────────────────────────
+//
+// Gegen `4c7d142` (main, 06.09.2026), Node v22.22.1: 5 von 5 Läufen grün, je 13
+// Prüfungen, kein Flackern.
+//
+// DER MUTANT, UM DEN ES HIER GEHT, ist nicht ein weggenommener Riegel, sondern
+// ein WIEDER EINGEBAUTER WEG — genau das, was ein späterer Umbau tun würde:
+//
+//   * `POST /spaces/:id/heir-accept` neu angelegt, so schlicht wie möglich
+//     (Kennung aus dem Rumpf, `swingFounderAnchor`, 200) → 3 Halte rot, stirbt
+//     an „AUSGEBAUT: der Erbe kann nicht annehmen". Rot wird dabei auch
+//     `founder-gone-action.smoke.mjs` (2 Halte).
+//
+// Dazu der Riegel, der den Weg heute zuhält:
+//   * `GET /spaces` wieder per Präfix statt exakt (Phantom-Akzeptanz)
+//     → 1 rot, stirbt an „AUSGEBAUT: die Übergabe-Statusabfrage gibt es nicht
+//     mehr". Das ist kein erfundener Fall: genau so stand es beim Bauen da, und
+//     die ausgebaute Statusabfrage antwortete mit 200 samt Haus-Verzeichnis.
+//
+// WAS DIESER LAUF NICHT MISST, ausdrücklich: den Modus-Riegel IN
+// `moveFounderAnchor`. Er ist über HTTP nicht erreichbar, solange die Endpunkte
+// weg sind — ein Mutant darauf bleibt hier grün. Gemessen wird er direkt an der
+// Funktion, in `space-founder-transfer.smoke.mjs` (Halte M1/M2). Beides zusammen
+// ist der doppelte Boden: der Weg ist zu, und falls jemand einen neuen daneben
+// baut, hält die Funktion.
 
 run().catch((err) => {
   console.error('smoke runner crashed:', err);

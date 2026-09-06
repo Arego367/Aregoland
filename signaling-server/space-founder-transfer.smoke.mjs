@@ -52,8 +52,11 @@
 // GEMESSEN (nicht geschätzt), gegen `7201678` (origin/main, 06.09.2026), Node
 // v22.22.1:
 //
-//   Heiler Stand: 5 von 5 Läufen grün, jedes Mal alle 82 Zusicherungen. Kein
-//   Flackern beobachtet.
+//   Heiler Stand: 5 von 5 Läufen grün, jedes Mal alle 91 Zusicherungen. Kein
+//   Flackern beobachtet. (82 waren es bis 1617 Schritt E; dazu kamen der
+//   Modus-Riegel am Anker (M1/M2), das Erlöschen der 60-Tage-Frist bei der
+//   Annahme samt seiner Vorbedingung (E0/E2c) und die AL-H-ID über den
+//   Gründer-Wechsel (E2d).)
 //
 //   24 Mutanten, jeder EINZELN gesetzt und abgelesen — und dahinter der Halt, an
 //   dem er STIRBT. Der steht dabei, weil ein Mutant nur die Zusicherungen bis
@@ -100,6 +103,13 @@
 //   Dasselbe gilt für 24: die B6-Halte kamen erst dazu, als die Zeile abgespeckt
 //   wurde — ohne sie ließe sich ein Rückfall auf gespeicherte Klar-Angaben nicht
 //   sehen.
+//
+//   NACHGETRAGEN IN 1617 SCHRITT E, drei Mutanten am ausgebauten Erbfolge-Weg:
+//     * Modus-Riegel in `moveFounderAnchor` weg (`give` geht wieder) → stirbt an M1
+//     * die 60-Tage-Frist erlischt bei der Annahme nicht ............ stirbt an E2c
+//     * (E0 ist die Vorbedingung dazu: ohne sie prüft E2c einen Wert, der
+//       ohnehin NULL ist. Genau so war die erste Fassung — der Mutant blieb
+//       grün, obwohl der Halt dastand.)
 //
 //   Was diese Zahlen NICHT sind: eine Aussage über die Laufzeit. Sie handeln von
 //   unserem Code — nicht davon, ob Node oder undici den Schaden überhaupt noch
@@ -504,6 +514,19 @@ try {
   check(ankerVon(HAUS) === gruender.id, 'D2b und der Anker steht weiter beim alten Gründer');
 
   // ══ E. Die Annahme schwenkt den Anker — an EINER Stelle ═══════════════════
+  //
+  // VORBEDINGUNG für E2c weiter unten: das Haus steht in der 60-Tage-Frist. Ohne
+  // sie prüfte E2c einen Wert, der ohnehin schon NULL ist — grün, ohne etwas
+  // gemessen zu haben. (Genau so war es in der ersten Fassung: der Mutant, der
+  // das Löschen der Frist ausbaut, blieb grün.) Das ist zugleich der echte Fall:
+  // die Annahme ist der EINE Weg, der in der Frist noch offensteht.
+  db.run(`UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
+    [new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(), HAUS]);
+  {
+    const vorher = db.exec(`SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [HAUS]);
+    check(vorher.length > 0 && !!vorher[0].values[0][0],
+      'E0 Anker der Messung: das Haus steht wirklich in der Frist');
+  }
   const angenommen = await annehmen(HAUS, antragId, nachfolger);
   check(angenommen.status === 200 && angenommen.json?.status === 'completed',
     `E1 der Benannte nimmt an (${angenommen.status})`);
@@ -512,6 +535,24 @@ try {
     'E2b die Urkunde kommt in derselben Antwort zurück — ohne sie kennt sein Haus den Wechsel nicht');
   const nachher = zeilenFuer(HAUS);
   check(nachher.length === 1 && nachher[0][1] === 'completed', 'E3 die Zeile steht auf completed');
+
+  // 1617 Schritt E: Die 60-Tage-Frist endet mit der Annahme. Bliebe der
+  // Zeitstempel stehen, würde der stündliche Lauf ein Haus abbauen, das gerade
+  // einen frischen, lebenden Gründer bekommen hat — still und ohne Vorwarnung.
+  // Der Fall ist echt: die Annahme ist genau der Weg, der in der Frist noch
+  // offensteht.
+  const fristNachAnnahme = db.exec(
+    `SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [HAUS]);
+  check(fristNachAnnahme.length > 0 && fristNachAnnahme[0].values[0][0] === null,
+    'E2c die 60-Tage-Frist ist mit der Annahme erloschen — sonst fiele das Haus trotz Gründer');
+
+  // Die AL-H-ID gehört dem HAUS, nicht dem Menschen. Sie stand bis 1617 in
+  // `founder-anchor.smoke.mjs`; dort gibt es keinen Gründer-Wechsel mehr, hier
+  // schon.
+  const alIdNachher = db.exec(
+    `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [HAUS]);
+  check(alIdNachher.length > 0 && alIdNachher[0].values[0][0] === HAUS_ALHID,
+    'E2d die AL-H-ID des Hauses überlebt den Gründer-Wechsel unverändert');
 
   const nochmal = await annehmen(HAUS, antragId, nachfolger);
   check(nochmal.status === 409 && nochmal.json?.error === 'not_approved',
@@ -609,6 +650,33 @@ try {
     .filter(([id]) => id !== freigabeNachWechsel.json?.request_id);
   check(totNachher.length === 1 && totNachher[0][1] === 'withdrawn',
     'F3b und der tote Antrag ist dabei stillgelegt, nicht bloß übergangen');
+
+  // ══ Der Modus-Riegel am Anker selbst ══════════════════════════════════════
+  //
+  // `moveFounderAnchor` nimmt seit 1617 nur noch `grant`. Über HTTP ist das
+  // heute nicht erreichbar — die Endpunkte, die `give` und `claim` schickten,
+  // sind ausgebaut, und `founder-anchor.smoke.mjs` misst genau das an der
+  // Wirkung. Der Riegel IN der Funktion bliebe damit aber unbelegt: ein Mutant,
+  // der ihn herausnimmt, machte dort keinen einzigen Halt rot.
+  //
+  // Er ist die letzte Linie, wenn jemand je wieder einen Aufrufer daneben baut.
+  // Also wird er hier direkt gefragt, an derselben Funktion, die der
+  // Antrags-Weg benutzt.
+  const ANKER_HAUS = 'space-1617-modus';
+  seedeAnker(ANKER_HAUS, gruender.id);
+  for (const modus of ['give', 'claim', undefined, 'GRANT']) {
+    const r = serverMod.moveFounderAnchor(ANKER_HAUS, {
+      mode: modus, actorId: gruender.id, newFounderId: nachfolger.id,
+    });
+    check(r.ok === false && r.error === 'bad_mode',
+      `M1 Modus ${JSON.stringify(modus)} wird abgewiesen (bekam ${JSON.stringify(r)})`);
+  }
+  check(ankerVon(ANKER_HAUS) === gruender.id, 'M1b und der Anker hat sich dabei nicht bewegt');
+  const echt = serverMod.moveFounderAnchor(ANKER_HAUS, {
+    mode: 'grant', actorId: gruender.id, newFounderId: nachfolger.id,
+  });
+  check(echt.ok === true && ankerVon(ANKER_HAUS) === nachfolger.id,
+    'M2 der eine erlaubte Modus schwenkt — sonst prüfte M1 nur einen toten Weg');
 
   // ══ J. R6 — die Zeile stirbt mit dem Haus und mit dem Konto ═══════════════
   //

@@ -1418,8 +1418,8 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_2 TO guardian_2`); } catch {}
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_einstellungen_erlaubt TO guardian_settings_allowed`); } catch {}
   // Aufgabe 198b: inactivity_policy ('delete'|'transfer') war eine tote Attrappe —
-  // gespeichert + gelistet, aber nie ausgewertet. Die echte Erbfolge lebt client-
-  // seitig in Modul 6.26 (heirOrder, 90 Tage) bzw. server-getrieben in 6.72. Spalte
+  // gespeichert + gelistet, aber nie ausgewertet. (Die Erbfolge, auf die dieser
+  // Kommentar bis 1617 verwies, gibt es inzwischen selbst nicht mehr.) Spalte
   // (unter altem wie neuem Namen) ersatzlos entfernen. 6.21 ist reine Verzeichnis-
   // Hygiene: inaktive öffentliche Einträge fallen nach 30 Tagen aus der Liste.
   try { db.run(`ALTER TABLE public_spaces DROP COLUMN inactivity_policy`); } catch {}
@@ -1507,28 +1507,42 @@ async function initDb() {
       console.error('[Space-Pay] Entschärfen der Bestands-Abos fehlgeschlagen:', err.message);
     }
   }
-  // Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos.
-  // Wenn purgeSingleDeviceId(reason='unpaid') läuft, gehen die Räume des
-  // Gründers NICHT direkt weg. Stattdessen landet pro Raum eine Zeile hier mit
-  // 60-Tage-Frist und 14-Tage-Pro-Erbe-Fenster (Restzeit am letzten). Der
-  // Cron-Tick stuft den Heir-Index hoch oder löscht endgültig wenn die Frist
-  // abläuft. Server kennt heirOrder + Mitglieder nicht (P2P) — Clients
-  // entscheiden lokal anhand `current_heir_index`, ob sie selbst dran sind.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS space_founder_deleted (
-      space_id                     TEXT PRIMARY KEY,
-      old_founder_id               TEXT NOT NULL,
-      founder_deleted_at           TEXT NOT NULL,
-      grace_ends_at                TEXT NOT NULL,
-      current_heir_index           INTEGER NOT NULL DEFAULT 0,
-      current_heir_window_ends_at  TEXT NOT NULL,
-      status                       TEXT NOT NULL DEFAULT 'awaiting_heir',
-      resolved_at                  TEXT DEFAULT NULL,
-      resolved_by                  TEXT DEFAULT NULL,
-      reason                       TEXT NOT NULL DEFAULT 'unpaid'
-    )
-  `);
-  try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_founder_deleted_status ON space_founder_deleted(status)`); } catch {}
+  // ── 1617 Schritt E: die Erbfolge ist AUSGEBAUT ─────────────────────────────
+  //
+  // Hier stand `space_founder_deleted` — die 60-Tage-Frist mit 14-Tage-Fenstern
+  // pro Erbe, dazu `current_heir_index`, `status`, `resolved_by`. Aras (1617c):
+  // „Also das mit Erbe sollte komplett weg, das ganze System. … Keine
+  // Automatisierung, keine Erbfolge, nichts der gleichen. Damit schließen wir
+  // diese Tür zu, damit kann keiner manipulieren oder hacken oder sonst noch
+  // was machen."
+  //
+  // WEGGEWORFEN, NICHT NUR NICHT MEHR ANGELEGT. Ein `CREATE TABLE IF NOT
+  // EXISTS` zu streichen räumt gar nichts: auf jeder bestehenden Datenbank
+  // stünde die Tabelle weiter da, mit den Geräte-Kennungen gelöschter Gründer
+  // (`old_founder_id`) und ohne jeden Leser — eine Datenart, die niemandem mehr
+  // dient und keine Frist mehr hat (**R6**). Der DROP ist idempotent und läuft
+  // bei jedem Start; auf einer frischen Datenbank findet er nichts.
+  try { db.run(`DROP TABLE IF EXISTS space_founder_deleted`); } catch {}
+
+  // Die 60 Tage BLEIBEN, sie ziehen nur um. Sie sind eine öffentlich zugesagte
+  // Frist (`aregoland.eu/konto-loeschen`), und ohne sie stünde ein Haus nach
+  // dem Wegfall seines Gründers entweder sofort ohne Gründer da oder
+  // unbefristet herrenlos — das zweite reißt **R6**.
+  //
+  // WARUM EIN FELD AN DER ANKER-ZEILE UND KEINE EIGENE TABELLE: Die Zeile gibt
+  // es ohnehin, sie ist haus-gebunden, sie steht schon in der Lösch-Kette
+  // (`purgeSpaceBoundRows`) und sie hat ihre Zeile in der Aufbewahrungs-Tabelle.
+  // Eine eigene Tabelle bräuchte all das noch einmal — und genau daran ist die
+  // alte gescheitert: sie stand in keinem Abbau-Pfad und überlebte jedes
+  // abgebaute Haus (1183).
+  //
+  // Was in den 60 Tagen passieren kann, ist NICHT mehr eine Erbfolge, sondern
+  // eine schon freigegebene Gründer-Übertragung, die der Benannte noch annimmt
+  // ([[6.117]]). Neu BEANTRAGEN kann in diesem Fenster niemand: der Antrag
+  // verlangt die Unterschrift des eingetragenen Gründers, und dessen Konto ist
+  // gerade weggefallen. Das ist ein gemessener Rest und keine Schätzung — er
+  // steht als Frage am Deckblatt.
+  try { db.run(`ALTER TABLE space_subscriptions ADD COLUMN founder_gone_at TEXT DEFAULT NULL`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS join_requests (
       id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3555,31 +3569,15 @@ export function purgeSpaceBoundRows(spaceId) {
   const sid = String(spaceId);
   // Gründer-Anker (trägt auch rein private Häuser).
   try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [sid]); } catch {}
-  // 1183: Die Erben-Übergabe-Zeile — die Zeitachse, auf der der Anker oben an
-  // einen Erben wandert. Sie hat über die `space_id` überhaupt erst einen
-  // Gegenstand: ohne das Haus ist sie eine Frist für nichts, trägt aber weiter
-  // die Arego-ID eines GELÖSCHTEN Gründer-Kontos (`old_founder_id`) — genau der
-  // Rest, den R6 nicht durchgehen lässt. Bis hierher stand sie in keinem
-  // Abbau-Pfad: der einzige DELETE lag in `finalDeleteSpaceAfterGrace`, und der
-  // läuft nur im Gegenfall (niemand hat geerbt).
+  // 1617 Schritt E: Hier stand die Erben-Übergabe-Zeile (`space_founder_deleted`,
+  // seit 1183). Die Tabelle ist weg — sie wird beim Start weggeworfen, nicht bloß
+  // nicht mehr angelegt. Ein DELETE auf eine Tabelle, die es nicht gibt, wäre
+  // hier zwar folgenlos (try/catch), aber eine tote Zeile in einer
+  // Aufräum-Funktion lädt den nächsten Leser ein, sie für gepflegt zu halten.
   //
-  // NICHT OFFENSICHTLICH — eine LAUFENDE Übergabe (`awaiting_heir`) darf hier
-  // nicht sterben. Sie stirbt auch nicht, weil jeder Aufrufer dieser Kette das
-  // Haus WIRKLICH abbaut, und alle drei den laufenden Fall schon vorher
-  // aussortieren:
-  //   * Pay-Tick (`runSpacePayStatusTickSubC`) überspringt jedes Haus mit
-  //     `awaiting_heir` (`heirGraceSet`) — es kommt gar nicht erst hierher.
-  //   * Erben-Tick (`finalDeleteSpaceAfterGrace`) räumt genau die Zeile, deren
-  //     Frist abgelaufen ist; das ist ihr eigenes Ende.
-  //   * Konto-Löschung (`purgeSingleDeviceId`) ruft die Kette nur für die Häuser
-  //     auf „auflösen"; die auf „weitergeben" bekommen die Übergabe-Zeile und
-  //     laufen hier nie durch (beide Listen sind disjunkt).
-  //   * `POST /spaces/<id>/purge` (1153) ist der Gründer selbst, der sein Haus
-  //     zumacht — dann ist die Übergabe gegenstandslos.
-  // Wer einen VIERTEN Aufrufer anhängt, der nur räumt, was zum LEBENDEN Haus
-  // gehört (Verzeichnis-Abgang, Inaktivität), gehört ohnehin nicht in diese
-  // Kette — die ist der Abbau des Hauses, nicht sein Aufräumen.
-  try { db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [sid]); } catch {}
+  // Was an ihre Stelle getreten ist, braucht hier KEINE eigene Zeile: die
+  // 60-Tage-Frist steht als `founder_gone_at` an der Abo-Zeile, und die wird
+  // gleich oben schon gelöscht.
   // FSK-Freigabe. Ein Wiederbeleben durch `reconcileFskApprovals` droht nur,
   // solange die Haus-ID noch in der per Hand gepflegten Freigabe-Liste steht;
   // dann legt der nächste Server-Start eine Zeile für ein Haus an, das es nicht
@@ -3681,12 +3679,13 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // HAUS — nicht mehr der Löschgrund. Ob das Konto über `manual` (Konto
   // zurücksetzen), `auto_cleanup` (Inaktivität) oder `unpaid` verschwindet,
   // spielt keine Rolle (Aras: „Grund egal").
-  //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt stehen
-  //     und geht in die 60-Tage-Erben-Übergabe mit 14-Tage-Fenster pro Erbe.
-  //     Erster Erbe laut Erbfolge bzw. Verwalter-Fallback bekommt das Angebot;
-  //     der Cron-Tick stuft weiter oder löscht nach 60 Tagen. Der Server kennt
-  //     Erbfolge + Mitglieder nicht (P2P) — die Clients entscheiden lokal
-  //     anhand des `current_heir_index`.
+  //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt die
+  //     zugesagten 60 Tage stehen und fällt dann. Seit 1617 rückt in dieser
+  //     Zeit NIEMAND nach — es gibt keine Erbfolge, kein Fenster, keinen Index.
+  //     Was in der Frist noch geschehen kann, ist die Annahme einer schon
+  //     freigegebenen Gründer-Übertragung ([[6.117]]); neu beantragen kann sie
+  //     dort niemand, weil der Antrag die Unterschrift des eingetragenen
+  //     Gründers verlangt und dessen Konto gerade weggefallen ist.
   //   * `dissolve`: das Haus geht mit dem Konto weg, wie bisher.
   // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
   // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
@@ -3700,25 +3699,69 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   }
 
   // ── Weitergeben ───────────────────────────────────────────────────────────
+  //
+  // 1617 Schritt E: Das Haus geht NICHT mit dem Konto — es steht die
+  // zugesagten 60 Tage und fällt dann. Was in dieser Zeit passieren kann, ist
+  // eine schon freigegebene Gründer-Übertragung, die der Benannte noch annimmt
+  // ([[6.117]]); die Erbfolge, die hier bis 1617 lief, gibt es nicht mehr.
+  //
+  // KEINE Kennung des gelöschten Gründers wird dabei aufbewahrt. Die alte Zeile
+  // trug `old_founder_id` — die Arego-ID eines Kontos, das es nicht mehr gibt.
+  // Gebraucht wird sie für nichts: der Anker in derselben Zeile führt den
+  // Gründer ohnehin, und wer die Übertragung annimmt, misst sich an IHM.
+  //
+  // OHNE ABO-ZEILE GIBT ES KEINE FRIST — und dann wird das Haus aufgelöst.
+  //
+  // `collectFounderSpaceIds` liest aus ZWEI Quellen: dem Verzeichnis und dem
+  // Anker. Ein Haus, das nur im Verzeichnis steht (eingetragen, aber seither nie
+  // wieder verankert), hat keine Abo-Zeile — und die trägt seit 1617 die Frist.
+  // Ein blankes UPDATE hätte dort still nichts getroffen: kein Zeitstempel, kein
+  // Endpunkt, das Haus stünde für immer. Genau die Sorte Auslassung, die niemand
+  // bemerkt, weil nichts rot wird (**R6**).
+  //
+  // Aufgelöst statt stehengelassen, und das ist die ehrlichere Wahl: ohne Anker
+  // kann dieses Haus den Gründer ohnehin nie wechseln (`moveFounderAnchor`
+  // antwortet `unknown_space`). Die 60 Tage sind die Zeit, in der eine
+  // freigegebene Übertragung noch angenommen werden kann — für ein Haus, das
+  // keine annehmen KANN, wären sie eine Frist für nichts.
+  const ohneAnker = [];
   for (const spaceId of spacesToTransfer) {
     try {
-      insertFounderDeletion(spaceId, deviceId, reason);
-      const fd = loadFounderDeletion(spaceId);
-      if (!fd) continue;
+      const jetztIso = new Date().toISOString();
+      db.run(
+        `UPDATE space_subscriptions SET founder_gone_at = ?, updated_at = ? WHERE space_id = ?`,
+        [jetztIso, jetztIso, spaceId]
+      );
+      if (!founderGoneAtFor(spaceId)) {
+        console.warn(`[Gründer-weg] ${spaceId} hat keine Abo-Zeile — keine Frist möglich, das Haus wird aufgelöst.`);
+        ohneAnker.push(spaceId);
+        continue;
+      }
+      // Die Mitglieder erfahren, dass ihr Haus einen Endpunkt hat. Ohne diese
+      // Meldung verschwände es in 60 Tagen, ohne dass irgendjemand es kommen
+      // sah (**P14**, **P16**) — und nur wer es weiß, kann die Übertragung
+      // beim Benannten anstoßen.
+      //
+      // An die ZUGEHÖRIGEN, nicht an alle Online-Sitzungen (1521 Schritt C):
+      // eine Haus- und Gründer-Kennung an jeden, der gerade angemeldet ist,
+      // wäre eine Auskunft über Menschen, die niemanden angeht.
+      // KEIN `reason`. Er sagte, WARUM das Konto wegfiel — selbst gelöscht,
+      // wegen Inaktivität, unbezahlt. Das ist eine Angabe über einen Menschen,
+      // und der Empfänger fängt damit nichts an: was er tun kann, hängt allein
+      // an der Frist. Derselbe Maßstab, mit dem 1521 `declined_by` herausnahm
+      // (**P9** — ein Werkzeug muss seinem Nutzer etwas geben, nicht ihm etwas
+      // ÜBER einen anderen erzählen).
       broadcastToSpaceInsiders(spaceId, {
-        type: 'space_founder_deleted',
+        type: 'space_founder_gone',
         space_id: spaceId,
-        old_founder_id: deviceId,
-        founder_deleted_at: fd.founder_deleted_at ?? new Date().toISOString(),
-        grace_ends_at: fd.grace_ends_at,
-        current_heir_index: fd.current_heir_index,
-        current_heir_window_ends_at: fd.current_heir_window_ends_at,
-        reason,
+        founder_gone_at: jetztIso,
+        grace_ends_at: new Date(Date.now() + FOUNDER_GONE_GRACE_DAYS * DAY_MS).toISOString(),
       });
     } catch (err) {
-      console.error('[Heir] Übergabe-Zeile fehlgeschlagen für', spaceId, err.message);
+      console.error('[Gründer-weg] Frist setzen fehlgeschlagen für', spaceId, err.message);
     }
   }
+  for (const spaceId of ohneAnker) spacesToDissolve.push(spaceId);
 
   // ── Auflösen ──────────────────────────────────────────────────────────────
   if (spacesToDissolve.length) {
@@ -4249,18 +4292,22 @@ async function runSpacePayStatusTickSubC() {
     console.error('[Space-Pay-Tick-1168c] Read fehlgeschlagen:', err.message);
     return { transitions: 0, deleted: 0 };
   }
-  // Aufgabe 1209: Spaces in der Erben-Übergabe-Frist überspringen — paid_until
-  // bleibt eingefroren bis ein Erbe übernimmt oder die 60-Tage-Frist abläuft.
-  // Verhindert, dass der Raum durch die eigene Pay-Sperr-Achse gelöscht wird,
-  // während er auf einen Erben wartet.
-  const heirGraceSet = new Set();
+  // Häuser in der 60-Tage-Frist überspringen: ihr Gründer ist weg, sie haben
+  // ihren eigenen Endpunkt (`runFounderGoneTick`). Ohne das würden sie von ZWEI
+  // Achsen gleichzeitig abgebaut — und die Pay-Achse käme zuerst, womit die
+  // zugesagte Frist stillschweigend verkürzt wäre.
+  //
+  // 1617 Schritt E: gefragt wird an derselben Zeile wie alles andere hier
+  // (`space_subscriptions.founder_gone_at`), nicht mehr an einer eigenen
+  // Erben-Tabelle.
+  const fristSet = new Set();
   try {
-    const heirRows = db.exec(
-      `SELECT space_id FROM space_founder_deleted WHERE status = 'awaiting_heir'`
+    const fristRows = db.exec(
+      `SELECT space_id FROM space_subscriptions WHERE founder_gone_at IS NOT NULL`
     );
-    if (heirRows.length) {
-      for (const row of heirRows[0].values) {
-        if (row[0]) heirGraceSet.add(row[0]);
+    if (fristRows.length) {
+      for (const row of fristRows[0].values) {
+        if (row[0]) fristSet.add(row[0]);
       }
     }
   } catch {}
@@ -4271,7 +4318,7 @@ async function runSpacePayStatusTickSubC() {
 
   for (const [spaceId, payStatus, paidUntil] of rows) {
     if (!spaceId) continue;
-    if (heirGraceSet.has(spaceId)) continue;
+    if (fristSet.has(spaceId)) continue;
     const target = computePayStatusFromExpiry(payStatus, paidUntil, now);
     if (target === 'deleted_pending') {
       toDelete.push(spaceId);
@@ -4300,143 +4347,70 @@ async function runSpacePayStatusTickSubC() {
   return { transitions, deleted };
 }
 
-// ── Aufgabe 1209: Erbe-Übergabe nach Hard-Delete des Gründer-Kontos ──────────
-// 60-Tage-Frist mit 14-Tage-Pro-Erbe-Fenstern. Server pflegt nur Zeitachse +
-// current_heir_index. Welcher User der aktuelle Erbe ist, entscheiden die
-// Clients lokal anhand ihrer heirOrder (6.26) + Admin-Fallback. Server fragt
-// keine Mitgliedschaft ab (Privacy / P2P-Architektur).
+// ── 1617 Schritt E: Der Gründer ist weg — das Haus steht 60 Tage ────────────
+//
+// Hier stand die Erbfolge: `loadFounderDeletion`, `listFounderDeletions`,
+// `insertFounderDeletion`, `computeNextHeirWindowEnd`, `runHeirTransitionTick`
+// mit seinem 14-Tage-Fenster pro Erbe, `acceptHeirOnServer`,
+// `declineHeirOnServer`. Alles weg (Aras, 1617c: „nieder damit komplett … Keine
+// Automatisierung, keine Erbfolge, nichts der gleichen").
+//
+// WAS BLEIBT, IST DIE FRIST — und nur sie. Fällt das Konto des Gründers weg und
+// steht sein Haus auf „weitergeben", bekommt die Abo-Zeile einen Zeitstempel
+// (`founder_gone_at`); 60 Tage später fällt das Haus. Kein Index, kein Fenster,
+// keine Reihenfolge, niemand rückt nach.
+//
+// WAS IN DIESEM FENSTER GEHT UND WAS NICHT — der Unterschied ist wichtig:
+//   * Eine schon FREIGEGEBENE Gründer-Übertragung kann der Benannte noch
+//     annehmen ([[6.117]]). Der Anker zeigt in dieser Zeit weiter auf den
+//     weggefallenen Gründer, `moveFounderAnchor` findet also seinen `actorId`
+//     und schwenkt. Die Annahme löscht die Frist mit — das Haus hat wieder
+//     einen lebenden Gründer.
+//   * NEU BEANTRAGEN kann in diesem Fenster niemand. Der Antrag verlangt die
+//     Unterschrift des eingetragenen Gründers (`isSpaceFounderActor`), und
+//     dessen Konto ist gerade weggefallen. Wer die Übertragung retten will,
+//     muss sie VORHER beantragt haben.
+const FOUNDER_GONE_GRACE_DAYS = 60;
 
-const HEIR_GRACE_DAYS = 60;
-const HEIR_WINDOW_DAYS = 14;
-
-function founderDeletionRowToObject(row) {
-  return {
-    space_id: row[0],
-    old_founder_id: row[1],
-    founder_deleted_at: row[2],
-    grace_ends_at: row[3],
-    current_heir_index: row[4],
-    current_heir_window_ends_at: row[5],
-    status: row[6],
-    resolved_at: row[7] ?? null,
-    resolved_by: row[8] ?? null,
-    reason: row[9] ?? 'unpaid',
-  };
-}
-
-function loadFounderDeletion(spaceId) {
+// Steht für dieses Haus die Frist? Liefert den Zeitstempel oder null.
+// Fail-CLOSED im Fehlerfall (`null` = keine Frist): eine falsch behauptete Frist
+// hielte den Pay-Tick von einem Haus fern, das er abbauen soll.
+function founderGoneAtFor(spaceId) {
   if (!db || !spaceId) return null;
   try {
     const rows = db.exec(
-      `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-              current_heir_index, current_heir_window_ends_at, status,
-              resolved_at, resolved_by, reason
-       FROM space_founder_deleted WHERE space_id = ?`,
-      [spaceId]
+      `SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [String(spaceId)]
     );
     if (!rows.length || !rows[0].values.length) return null;
-    return founderDeletionRowToObject(rows[0].values[0]);
-  } catch (err) {
-    console.error('[Heir-1209] Read fehlgeschlagen:', err.message);
-    return null;
-  }
+    return rows[0].values[0][0] || null;
+  } catch { return null; }
 }
 
-function listFounderDeletions({ statusFilter } = {}) {
-  if (!db) return [];
-  const sql = statusFilter
-    ? `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-              current_heir_index, current_heir_window_ends_at, status,
-              resolved_at, resolved_by, reason
-       FROM space_founder_deleted WHERE status = ?`
-    : `SELECT space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-              current_heir_index, current_heir_window_ends_at, status,
-              resolved_at, resolved_by, reason
-       FROM space_founder_deleted`;
-  try {
-    const rows = statusFilter ? db.exec(sql, [statusFilter]) : db.exec(sql);
-    if (!rows.length) return [];
-    return rows[0].values.map(founderDeletionRowToObject);
-  } catch (err) {
-    console.error('[Heir-1209] List fehlgeschlagen:', err.message);
-    return [];
-  }
-}
-
-// Pro-Erbe-Fenster: 14 Tage, am letzten Erben Restzeit bis grace_ends_at.
-function computeNextHeirWindowEnd(nowMs, graceEndsAtIso) {
-  const graceMs = new Date(graceEndsAtIso).getTime();
-  const fourteenDaysOut = nowMs + HEIR_WINDOW_DAYS * DAY_MS;
-  return new Date(Math.min(fourteenDaysOut, graceMs)).toISOString();
-}
-
-// Trägt eine Zeile ein. Wird aus purgeSingleDeviceId aufgerufen, wenn der
-// gelöschte User Gründer eines Raums war (public_spaces oder space_subscriptions).
-function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
-  if (!db || !spaceId || !oldFounderId) return null;
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  const graceEndsAt = new Date(nowMs + HEIR_GRACE_DAYS * DAY_MS).toISOString();
-  const windowEndsAt = computeNextHeirWindowEnd(nowMs, graceEndsAt);
-  try {
-    // Bei einem erneuten Hard-Delete desselben Raums (z.B. ein Erbe hat
-    // übernommen → status='heir_accepted' → wird später selbst unpaid gelöscht)
-    // muss die alte, bereits aufgelöste Zeile durch eine frische 60-Tage-Frist
-    // ersetzt werden. Ein simples DO NOTHING würde die veraltete Zeile (alter
-    // Gründer, abgelaufene Frist, falscher Erben-Index) stehen lassen und der
-    // Broadcast + Cron-Tick liefen auf Müll. Daher: DO UPDATE, aber nur wenn die
-    // bestehende Zeile NICHT mehr 'awaiting_heir' ist — eine laufende Übergabe
-    // wird nicht überschrieben.
-    db.run(
-      `INSERT INTO space_founder_deleted
-         (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-          current_heir_index, current_heir_window_ends_at, status, reason)
-       VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', ?)
-       ON CONFLICT(space_id) DO UPDATE SET
-         old_founder_id = excluded.old_founder_id,
-         founder_deleted_at = excluded.founder_deleted_at,
-         grace_ends_at = excluded.grace_ends_at,
-         current_heir_index = 0,
-         current_heir_window_ends_at = excluded.current_heir_window_ends_at,
-         status = 'awaiting_heir',
-         resolved_at = NULL,
-         resolved_by = NULL,
-         reason = excluded.reason
-       WHERE space_founder_deleted.status != 'awaiting_heir'`,
-      [spaceId, oldFounderId, nowIso, graceEndsAt, windowEndsAt, reason]
-    );
-    return loadFounderDeletion(spaceId);
-  } catch (err) {
-    console.error('[Heir-1209] Insert fehlgeschlagen für', spaceId, err.message);
-    return null;
-  }
-}
-
-// Räumt eine Zeile + alle Spuren des Raums weg. Wird aus dem Heir-Tick gerufen,
-// wenn die 60-Tage-Frist verstrichen ist und kein Erbe übernommen hat.
+// Die Frist ist vorbei — das Haus fällt. Wortgleich der frühere
+// `finalDeleteSpaceAfterGrace`, samt seiner einen nicht offensichtlichen
+// Reihenfolge:
+//
+// Die Empfänger werden VOR dem Abbau eingesammelt (1521 Schritt C). Das ist
+// keine Sorgfalt, sondern die einzige Reihenfolge, die überhaupt geht:
+// `deleteSpaceCompletely` räumt über `purgeSpaceBoundRows` auch die
+// Anwesenheits-Liste des Hauses weg (`space_channel_acl`) — und genau daran
+// liest `idIsSpaceInsider` die Zugehörigkeit ab. Danach gefragt, kennt der
+// Server keinen einzigen Zugehörigen mehr, die Meldung ginge an NIEMANDEN, und
+// jedes Mitglied behielte für immer ein Haus, das es nicht mehr gibt.
+//
+// Rot würde davon nichts: „an niemanden" ist genau das, was der Filter im
+// Normalfall auch tut — ein Lauf, der nur zählt, ob ein Fremder nichts bekommt,
+// bliebe grün. Darum misst der Prüflauf dieses eine Feld ausdrücklich am
+// ZUGEHÖRIGEN, nicht am Fremden.
 function finalDeleteSpaceAfterGrace(spaceId) {
-  // 1521 Schritt C: Die Empfänger werden VOR dem Abbau eingesammelt. Das ist
-  // hier keine Sorgfalt, sondern die einzige Reihenfolge, die überhaupt geht:
-  // `deleteSpaceCompletely` räumt über `purgeSpaceBoundRows` auch die
-  // Anwesenheits-Liste des Hauses weg (`space_channel_acl`) — und genau daran
-  // liest `idIsSpaceInsider` die Zugehörigkeit ab. Danach gefragt, kennt der
-  // Server keinen einzigen Zugehörigen mehr, die Meldung ginge an NIEMANDEN,
-  // und jedes Mitglied behielte für immer ein Haus, das es nicht mehr gibt.
-  //
-  // Rot würde davon nichts: „an niemanden" ist genau das, was der Filter im
-  // Normalfall auch tut — ein Lauf, der nur zählt, ob ein Fremder nichts
-  // bekommt, bliebe grün. Darum misst der Prüflauf dieses eine Feld
-  // ausdrücklich am ZUGEHÖRIGEN, nicht am Fremden.
   const graceEmpfaenger = collectSpaceInsiderSockets(spaceId);
-  // 1183: Die eigene Zeile räumt seit hier die gemeinsame Kette mit
-  // (`purgeSpaceBoundRows` in `deleteSpaceCompletely`) — kein zweiter Weg
-  // daneben (A13). Der frühere DELETE davor ist nicht nur überflüssig, er war
-  // auch die falsche Reihenfolge: bricht `deleteSpaceCompletely` ab, wäre die
-  // Zeile schon weg gewesen und der stündliche Tick hätte den halb abgebauten
-  // Raum nie wieder gefunden. So bleibt sie stehen und der nächste Lauf
-  // versucht es erneut.
+  // Die Frist selbst steht an der Abo-Zeile, und die räumt `purgeSpaceBoundRows`
+  // in `deleteSpaceCompletely` mit weg — kein zweiter Weg daneben (**A13**).
+  // Bricht der Abbau ab, bleibt die Frist stehen und der nächste stündliche Lauf
+  // versucht es erneut; ein vorgezogener DELETE hätte das Haus halb abgebaut
+  // zurückgelassen und der Tick fände es nie wieder (1183).
   try { deleteSpaceCompletely(spaceId, 'unpaid'); } catch (err) {
-    console.error('[Heir-1209] finalDelete fehlgeschlagen für', spaceId, err.message);
+    console.error('[Gründer-weg] Abbau nach Frist fehlgeschlagen für', spaceId, err.message);
   }
   sendToCollectedSockets(graceEmpfaenger, {
     type: 'space_grace_expired',
@@ -4445,63 +4419,33 @@ function finalDeleteSpaceAfterGrace(spaceId) {
   });
 }
 
-// Cron-Tick: stündlich (im runMaintenanceTick). Stuft heir-Index hoch wenn das
-// Fenster verstrichen ist. Löscht den Raum endgültig wenn grace_ends_at < now.
-function runHeirTransitionTick() {
-  if (!db) return { advanced: 0, expired: 0 };
-  const rows = listFounderDeletions({ statusFilter: 'awaiting_heir' });
-  const nowMs = Date.now();
-  let advanced = 0;
+// Stündlich im `runMaintenanceTick`: welche Häuser haben ihre 60 Tage voll?
+//
+// Gefragt wird an der Abo-Zeile, nicht an einer eigenen Tabelle — sie ist die
+// EINE Stelle, an der steht, dass der Gründer weg ist. Zwei Stellen wären zwei
+// Antworten auf dieselbe Frage.
+function runFounderGoneTick() {
+  if (!db) return { expired: 0 };
   let expired = 0;
-  for (const row of rows) {
-    const graceMs = new Date(row.grace_ends_at).getTime();
-    if (graceMs <= nowMs) {
-      try {
-        finalDeleteSpaceAfterGrace(row.space_id);
-        expired += 1;
-      } catch (err) {
-        console.error('[Heir-1209-Tick] finalDelete fehlgeschlagen:', err.message);
-      }
-      continue;
-    }
-    const windowMs = new Date(row.current_heir_window_ends_at).getTime();
-    if (windowMs <= nowMs) {
-      const nextIndex = row.current_heir_index + 1;
-      const nextWindowEnd = computeNextHeirWindowEnd(nowMs, row.grace_ends_at);
-      try {
-        db.run(
-          `UPDATE space_founder_deleted
-             SET current_heir_index = ?, current_heir_window_ends_at = ?
-           WHERE space_id = ?`,
-          [nextIndex, nextWindowEnd, row.space_id]
-        );
-        advanced += 1;
-        broadcastToSpaceInsiders(row.space_id, {
-          type: 'space_heir_advanced',
-          space_id: row.space_id,
-          current_heir_index: nextIndex,
-          current_heir_window_ends_at: nextWindowEnd,
-          grace_ends_at: row.grace_ends_at,
-          old_founder_id: row.old_founder_id,
-          // 1273 Schritt X: Dieser Ruf feuert ohnehin — alle ~14 Tage, solange
-          // die Übergabe läuft. Er konnte den Übergabe-Stand bisher nur
-          // FORTSCHREIBEN, nicht anlegen, weil ihm dieses eine Feld fehlte. Wer
-          // beim einmaligen `space_founder_deleted` offline war, blieb damit für
-          // immer ohne Stand — und ohne Stand sieht der Erbe sein Angebot nie.
-          //
-          // Es steht schon in `grace_ends_at`: der Löschzeitpunkt ist die Frist
-          // minus 60 Tage. Der Ruf verrät dadurch nichts, was er nicht ohnehin
-          // sagt — er spart dem Empfänger nur das Nachrechnen mit einer
-          // Konstanten, die auf beiden Seiten getrennt gepflegt werden müsste.
-          founder_deleted_at: row.founder_deleted_at,
-        });
-      } catch (err) {
-        console.error('[Heir-1209-Tick] advance fehlgeschlagen für', row.space_id, err.message);
-      }
+  const grenze = new Date(Date.now() - FOUNDER_GONE_GRACE_DAYS * DAY_MS).toISOString();
+  let rows = [];
+  try {
+    const r = db.exec(
+      `SELECT space_id FROM space_subscriptions
+        WHERE founder_gone_at IS NOT NULL AND founder_gone_at < ?`,
+      [grenze]
+    );
+    rows = r.length ? r[0].values.map((v) => v[0]) : [];
+  } catch (err) {
+    console.error('[Gründer-weg-Tick] Lesen fehlgeschlagen:', err.message);
+    return { expired: 0 };
+  }
+  for (const spaceId of rows) {
+    try { finalDeleteSpaceAfterGrace(spaceId); expired += 1; } catch (err) {
+      console.error('[Gründer-weg-Tick] Abbau fehlgeschlagen für', spaceId, err.message);
     }
   }
-
-  return { advanced, expired };
+  return { expired };
 }
 
 // Schwenkt den Server-Anker eines Hauses auf einen neuen Gründer. Der Anker
@@ -4702,123 +4646,22 @@ async function sendFskRevocationReports() {
     } catch {}
   }
 }
-
-// Heir akzeptiert die Übernahme: Server schwenkt gruender_id in public_spaces
-// + space_subscriptions auf den neuen Founder. Der Client triggert P2P-Sync an
-// alle Mitglieder (Founder-Wechsel auf der Space-Datenstruktur).
+// 1617 Schritt E: Hier standen `acceptHeirOnServer` und `declineHeirOnServer` —
+// der Erbe nimmt an, der Erbe lehnt ab, der Index rückt weiter. Beide sind weg,
+// samt ihren Rufen `space_heir_accepted` und `space_heir_advanced`.
 //
-// 1533: Hier stand „Server vertraut der Selbst-Auswahl — er kennt die
-// Mitgliedschaft nicht und prüft sie auch nicht". Der erste Halbsatz stimmt
-// weiterhin (ein Mitglieder-Roster führt der Server nicht, **S2**), der zweite
-// war der Fehler: aus „kein Roster" folgte „gar keine Frage", und damit wurde
-// jeder Anrufer mit irgendeinem Konto zum Gründer eines fremden Hauses. Der
-// Server kennt sehr wohl ETWAS — den Anker-Gründer und die vom Gründer
-// publizierte Anwesenheits-Liste —, und genau das fragt der Aufruf-Weg jetzt
-// (`idIsSpaceInsider`), bevor er hierher kommt.
+// WAS AN IHRE STELLE TRITT, ist nicht ein zweiter Erben-Weg mit anderem Namen,
+// sondern der Antrag: eine Übertragung, die ein MENSCH bei uns freigegeben hat
+// und die der Benannte selbst annimmt ([[6.117]]). Sie geht über
+// `POST /space-founder-transfer-accept` und schwenkt den Anker über dieselbe
+// eine Funktion, die auch hier stand — `swingFounderAnchor`, gerufen aus
+// `moveFounderAnchor`.
 //
-// WAS WEITERHIN NICHT GEPRÜFT WIRD, und das ist kein Versehen: der RANG in der
-// Erbfolge. Die Reihenfolge kennt der Server nicht und soll sie nicht lernen;
-// sie prüfen die Geräte (`getCurrentHeirAtIndex`, fail-closed). Diese Funktion
-// verlässt sich also darauf, dass ihr Aufrufer die Zugehörigkeit schon geklärt
-// hat — wer sie von woanders ruft, bringt den Riegel selbst mit.
-//
-// 1183: Die Zeile GEHT MIT DER ANNAHME, statt auf `heir_accepted` stehen zu
-// bleiben. Ihre Frist ist damit die kürzeste, die es gibt — null. Das ist nicht
-// gewählt, sondern nachgesehen: NIEMAND liest eine aufgelöste Zeile.
-//   * `GET /spaces/founder-deletion-status` liefert ausdrücklich nur
-//     `status === 'awaiting_heir'` aus — ein Gerät, das beim Annehmen offline
-//     war, bekam die aufgelöste Zeile beim Reconnect also noch nie zu sehen. Es
-//     bekommt gar keine Zeile, löscht daraufhin sein lokales `founderDeletion`
-//     und das Übergabe-Banner verschwindet. Genau das passiert weiterhin, Wort
-//     für Wort dasselbe Verhalten — nur ohne Rest in der Datenbank.
-//   * Wer der neue Gründer ist, sagt der Anker (`swingFounderAnchor`, direkt
-//     unten) und der P2P-Space-Sync des Erben; `resolved_by` war dafür nie die
-//     Quelle. `old_founder_id` ist die Arego-ID eines GELÖSCHTEN Kontos und
-//     nach der Übergabe zweckfrei (**R6**).
-//   * Der einzige Leser eines Nicht-`awaiting_heir`-Zustands ist der
-//     `ON CONFLICT … WHERE status != 'awaiting_heir'`-Zweig in
-//     `insertFounderDeletion`. Der bleibt unangetastet: eine FEHLENDE Zeile
-//     erfüllt ihn von selbst (dann greift der reine INSERT), und für Zeilen aus
-//     der Zeit vor dieser Änderung ist er weiter der doppelte Boden.
-// Ein zweiter Annahme-Versuch antwortet dadurch `404 not_found` statt vorher
-// `409 not_awaiting` — beides ist für den Client dasselbe (`acceptHeir` liest
-// nur `res.ok`), und abgewiesen wird er wie vorher.
-function acceptHeirOnServer(spaceId, newFounderId) {
-  if (!db || !spaceId || !newFounderId) return { ok: false, error: 'bad_input' };
-  const row = loadFounderDeletion(spaceId);
-  if (!row) return { ok: false, error: 'not_found' };
-  if (row.status !== 'awaiting_heir') return { ok: false, error: 'not_awaiting' };
-  const nowIso = new Date().toISOString();
-  try {
-    db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [spaceId]);
-  } catch (err) {
-    return { ok: false, error: 'update_failed', detail: err.message };
-  }
-  // gruender_id-Swap in public_spaces + space_subscriptions, damit die
-  // bestehenden Server-Pfade (Pay-Top-Up, FSK-Heartbeat, Calendar-Feed etc.)
-  // auf den neuen Founder zeigen.
-  swingFounderAnchor(spaceId, newFounderId, row.old_founder_id);
-  // 1521 Schritt C: NACH dem Schwenk, und das ist die richtige Reihenfolge —
-  // anders als beim Abbau unten. Der Schwenk fasst die Anwesenheits-Liste nicht
-  // an, es verliert also niemand seine Zugehörigkeit; er FÜGT nur einen hinzu:
-  // den neuen Gründer. Steht der (noch) in keiner Liste, wäre er vor dem Schwenk
-  // kein Zugehöriger und bekäme die Meldung über seine eigene Übernahme nicht.
-  broadcastToSpaceInsiders(spaceId, {
-    type: 'space_heir_accepted',
-    space_id: spaceId,
-    new_founder_id: newFounderId,
-    old_founder_id: row.old_founder_id,
-    resolved_at: nowIso,
-  });
-  return { ok: true };
-}
-
-// Heir lehnt ab: Server springt sofort auf den nächsten Index + frisches
-// 14-Tage-Fenster (Restzeit-Cap). Broadcast wie beim Cron-Tick.
-function declineHeirOnServer(spaceId, declinerId) {
-  if (!db || !spaceId || !declinerId) return { ok: false, error: 'bad_input' };
-  const row = loadFounderDeletion(spaceId);
-  if (!row) return { ok: false, error: 'not_found' };
-  if (row.status !== 'awaiting_heir') return { ok: false, error: 'not_awaiting' };
-  const nowMs = Date.now();
-  const nextIndex = row.current_heir_index + 1;
-  const nextWindowEnd = computeNextHeirWindowEnd(nowMs, row.grace_ends_at);
-  try {
-    db.run(
-      `UPDATE space_founder_deleted
-         SET current_heir_index = ?, current_heir_window_ends_at = ?
-       WHERE space_id = ?`,
-      [nextIndex, nextWindowEnd, spaceId]
-    );
-  } catch (err) {
-    return { ok: false, error: 'update_failed', detail: err.message };
-  }
-  broadcastToSpaceInsiders(spaceId, {
-    type: 'space_heir_advanced',
-    space_id: spaceId,
-    current_heir_index: nextIndex,
-    current_heir_window_ends_at: nextWindowEnd,
-    grace_ends_at: row.grace_ends_at,
-    old_founder_id: row.old_founder_id,
-    // 1273 Schritt X: derselbe Zusatz wie am Takt-Ruf oben — dieser Weg trägt
-    // denselben Fortschritt, also muss er dem Empfänger auch dasselbe Anlegen
-    // erlauben. Zwei Rufe desselben Typs mit verschiedenem Inhalt wären die
-    // nächste Stelle, an der die eine Hälfte still nichts tut.
-    founder_deleted_at: row.founder_deleted_at,
-    // 1521 Schritt C: `declined_by` ist RAUS. Es sagte jedem Empfänger, WER das
-    // Erbe ausgeschlagen hat — eine Angabe über einen Menschen, die im ganzen
-    // Baum genau eine Fundstelle hatte: diese Zeile. Kein Leser, nirgends
-    // (gemessen, Tester 1521a). Der Empfänger-Filter darüber macht sie nicht
-    // harmlos: die Meldung geht jetzt an die Zugehörigen, und auch denen gehört
-    // nicht mitgeteilt, wer abgelehnt hat (**P9** — ein Werkzeug muss einen
-    // Zweck haben; dieses hier gibt seinem Nutzer nichts, sondern nur etwas
-    // ÜBER einen anderen). Wer die Reihe weiterrücken sieht, weiß ohnehin, dass
-    // der vorige Erbe nicht übernommen hat — ob er abgelehnt oder das Fenster
-    // verstreichen lassen hat, ist seine Sache. Genau darum sehen die beiden
-    // Wege für den Empfänger jetzt gleich aus.
-  });
-  return { ok: true, current_heir_index: nextIndex, current_heir_window_ends_at: nextWindowEnd };
-}
+// Der Riegel, den `acceptHeirOnServer` zuletzt trug (1533: der Annehmende muss
+// dem Haus ZUGEHÖREN, `idIsSpaceInsider`), fällt nicht ersatzlos weg: der
+// Antrags-Weg ist enger. Dort steht nicht „irgendein Zugehöriger", sondern
+// genau der eine, den der abgebende Gründer benannt und ein Mensch bei uns
+// geprüft hat — und er muss es mit seinem eigenen Schlüssel unterschreiben.
 
 // ── Server-Anker folgt dem Gründer-Wechsel ──────────────────────────────────
 // Ein Haus wechselt den Gründer auf drei Wegen: manuelle Übergabe (der Gründer
@@ -4832,24 +4675,16 @@ function declineHeirOnServer(spaceId, declinerId) {
 // Verzeichnis-Eintrag fiel 30 Tage nach dem letzten Lebenszeichen des ALTEN
 // Gründers aus der Suche, obwohl das Haus einen aktiven Gründer hat.
 //
-// Der Server kann die Erbfolge nicht prüfen (er kennt weder Mitglieder noch
-// `heirOrder` — P2P). Er prüft darum nur, was er selbst weiß, und lässt die
-// Legitimität wie bei `heir-accept` von den Clients validieren:
-//   * Abgabe  — signiert vom EINGETRAGENEN Anker-Gründer. Wer den Anker hält,
-//     darf ihn weitergeben; gleiche Autorität wie beim Verzeichnis-Eintrag.
-//   * Anspruch — signiert vom neuen Gründer, aber nur, wenn der Anker-Gründer
-//     nachweislich lange still ist. Solange er Lebenszeichen sendet, ist der
-//     Anker unbeweglich.
-// Läuft gerade eine Erben-Übergabe (`awaiting_heir`), bleibt der Anker diesem
-// Weg vorbehalten — dafür ist `heir-accept` da.
-//
-// Schwelle: der Standard der Inaktivitäts-Nachfolge (`inactivitySuccessionDays`,
-// 90 Tage). Die ist eine Haus-Einstellung, die der Server nicht kennt — er
-// nimmt darum den Standardwert. Hat ein Haus eine KÜRZERE Frist eingestellt,
-// übernimmt der Erbe auf den Geräten früher und der Anker zieht am Tag 90 nach
-// (der Client versucht es weiter); eine längere Frist verschiebt nur, wann die
-// Geräte überhaupt wechseln.
-const FOUNDER_ANCHOR_SILENCE_DAYS = 90;
+// 1617 Schritt E: Der Anker wandert nur noch auf EINEM Weg — der Übertragung,
+// die ein Mensch bei uns freigegeben hat ([[6.117]]). Die beiden Wege, die hier
+// beschrieben standen, sind ausgebaut:
+//   * ABGABE (`give`) — der Gründer gab selbst weiter. Aras (1617c): „nicht
+//     einfach selber machen. Das wir das bei uns eintragen."
+//   * ANSPRUCH (`claim`) — jemand beanspruchte den Anker nach 90 Tagen Stille
+//     des Gründers, ohne Zugehörigkeit und ohne Rang. Das war die offene Tür
+//     aus 1582; sie ist jetzt keine Tür mehr, sondern Wand (**S12**).
+// Mit dem Anspruch fällt auch seine Schwelle (`FOUNDER_ANCHOR_SILENCE_DAYS`,
+// 90 Tage) und die Frage, was ein Lebenszeichen des Gründers überhaupt misst.
 
 // Server-Spiegel der Haus-Einstellung „was passiert, wenn der Gründer weg ist".
 // Die Entscheidung fällt im Moment der Konto-Löschung HIER, und der Server kennt
@@ -4866,95 +4701,60 @@ function founderGoneActionFor(spaceId) {
   return 'transfer';
 }
 
-// Letztes Lebenszeichen, das der Server dem Anker-Gründer zuordnen kann:
-// Konto-Heartbeat (dieselbe Spalte, an der auch der Auto-Cleanup misst) und der
-// 3-Tage-Heartbeat des Verzeichnis-Eintrags. Der JÜNGERE der beiden zählt —
-// konservativ, damit ein noch irgendwo aktiver Gründer seinen Anker behält.
-// `null` = überhaupt kein Lebenszeichen bekannt (z.B. Konto schon gelöscht).
-//
-// WAS DAS MISST, ausgeschrieben, damit niemand mehr hineinliest (S7): Der
-// Konto-Heartbeat ist GLOBAL — er sagt „dieser Mensch benutzt Aregoland", nicht
-// „dieser Mensch kümmert sich um DIESES Haus". Die zweite Quelle ist zwar
-// haus-genau, aber es gibt sie nur für ein Haus im VERZEICHNIS; ein privates
-// Haus hat sie nie. Für ein privates Haus zählt also allein der globale Wert.
-//
-// Folge, und sie ist gewollt: Dieser Weg holt ein Haus zurück, dessen Gründer
-// als KONTO verstummt ist — er ist kein Rückweg gegen jemanden, der einem das
-// Haus weggenommen hat. Wer Aregoland überhaupt weiter benutzt, hält seinen
-// Anker, auch für ein Haus, das er nie wieder öffnet.
-//
-// Bis 1525 war das eine stille Lücke: der Weg galt als DER Rückweg für den
-// bestohlenen Gründer und konnte das nie leisten. Beides ist jetzt gerade
-// gerückt — die Aneignung ist an der Quelle zu (die Kennung bindet an ihren
-// Gründer, `spaceIdBindsTo`), und dieser Weg verspricht nur noch, was er misst.
-//
-// Haus-genau zu messen (`space_subscriptions.updated_at` wäre da und würde bei
-// jedem Öffnen frisch) ist AUSDRÜCKLICH VERWORFEN und nicht aus Versehen offen:
-// es sperrte den echten Gründer nach 90 Tagen Nichtöffnen aus seinem eigenen
-// Haus aus und machte die Übernahme in der Gegenrichtung leichter, statt sie zu
-// erschweren. Wer das neu aufmachen will, braucht dafür einen eigenen Grund.
-function lastFounderSignOfLifeMs(deviceId, spaceId) {
-  let newest = null;
-  const consider = (value) => {
-    if (!value) return;
-    const ts = new Date(value).getTime();
-    if (!Number.isFinite(ts)) return;
-    if (newest === null || ts > newest) newest = ts;
-  };
-  try {
-    const rows = db.exec(`SELECT letzter_heartbeat FROM user_auth WHERE device_id = ?`, [deviceId]);
-    if (rows.length && rows[0].values.length) consider(rows[0].values[0][0]);
-  } catch {}
-  try {
-    const rows = db.exec(
-      `SELECT letzte_aktivitaet FROM public_spaces WHERE space_id = ? AND gruender_id = ?`,
-      [spaceId, deviceId]
-    );
-    if (rows.length && rows[0].values.length) consider(rows[0].values[0][0]);
-  } catch {}
-  return newest;
-}
+// 1617 Schritt E: Hier stand `lastFounderSignOfLifeMs` — das letzte
+// Lebenszeichen des Anker-Gründers, gemessen am Konto-Heartbeat und am
+// Verzeichnis-Heartbeat. Sein einziger Leser war der Anspruch-Weg, und der ist
+// weg. Mit ihm fällt eine Messung, die nie das gemessen hat, wonach sie klang:
+// der Konto-Heartbeat sagt „dieser Mensch benutzt Aregoland", nicht „dieser
+// Mensch kümmert sich um DIESES Haus" (1525).
 
-// Führt den Anker-Wechsel aus. `mode` ist 'give' (Absender ist der eingetragene
-// Anker-Gründer) oder 'claim' (Absender behauptet, Nachfolger zu sein).
-// Die Signatur des Absenders ist VOR dem Aufruf geprüft.
-function moveFounderAnchor(spaceId, { mode, actorId, newFounderId }) {
+// Führt den Anker-Wechsel aus. Seit 1617 gibt es genau einen `mode`: 'grant' —
+// die von einem Menschen bei uns freigegebene Übertragung, die der künftige
+// Gründer selbst angenommen hat. Alles andere wird abgewiesen.
+// Die Unterschrift des Annehmenden ist VOR dem Aufruf geprüft.
+export function moveFounderAnchor(spaceId, { mode, actorId, newFounderId }) {
   if (!db || !spaceId || !actorId) return { ok: false, error: 'bad_input' };
   const anchorId = getSpaceFounderId(spaceId);
   // Kein Anker = der Server kennt das Haus nicht. Dann gibt es auch nichts zu
   // schwenken; eine Zeile anzulegen würde ein bisher unbekanntes (privates)
   // Haus erst auf dem Server sichtbar machen.
   if (!anchorId) return { ok: false, error: 'unknown_space' };
-  // Eine laufende Erben-Übergabe hat Vorrang — sonst ließe sich der Erben-Weg
-  // samt Erbfolge-Prüfung der Clients über den Anker umgehen.
-  const deletion = loadFounderDeletion(spaceId);
-  if (deletion && deletion.status === 'awaiting_heir') {
-    return { ok: false, error: 'heir_transfer_running' };
-  }
-  // 1617 Schritt D: `grant` ist die Übertragung, die ein MENSCH bei uns
-  // freigegeben hat und die der künftige Gründer selbst annimmt. Sie schwenkt
-  // wie `give`, kommt aber nicht aus der App: der Aufrufer ist der Antrags-Weg,
-  // `actorId` der abgebende Gründer aus der Antrags-Zeile. Eigener Name und
-  // nicht `give` mitbenutzt, damit der Ausbau der Selbst-Übergabe (1617 Schritt
-  // E — Aras: „nicht einfach selber machen") diesen Weg nicht mitnimmt.
-  const gibtWeiter = mode === 'give' || mode === 'grant';
-  const target = gibtWeiter ? newFounderId : actorId;
+  // 1617 Schritt E: Es gibt nur noch EINEN Modus. `give` (der Gründer gibt
+  // selbst weiter) und `claim` (jemand beansprucht nach 90 Tagen Stille) sind
+  // ausgebaut — Aras (1617c): „Wenn ein Gründer weg will, soll er dann das bei
+  // uns beantragen, nicht einfach selber machen."
+  //
+  // `grant` ist die Übertragung, die ein MENSCH bei uns freigegeben hat und die
+  // der künftige Gründer selbst annimmt ([[6.117]]). Ihr Aufrufer ist der
+  // Antrags-Weg, `actorId` der abgebende Gründer aus der Antrags-Zeile.
+  //
+  // ABGEWIESEN STATT STILL UMGEDEUTET: Ein unbekannter Modus bekommt eine
+  // Absage. Fiele er in einen Vorgabewert, hieße jeder Tippfehler und jeder
+  // Rückfall auf `'give'` heimlich „schwenke den Anker" — genau die Tür, die
+  // dieses Deckblatt zumacht (**S12**).
+  if (mode !== 'grant') return { ok: false, error: 'bad_mode' };
+  const target = newFounderId;
   if (!target) return { ok: false, error: 'bad_input' };
   if (target === anchorId) return { ok: true, anchor: anchorId, unchanged: true };
-  if (gibtWeiter) {
-    // Der Abgebende MUSS heute noch der Anker sein. Beim Antrags-Weg ist das
-    // der Riegel gegen den Alt-Antrag: hat das Haus zwischen Freigabe und
-    // Annahme den Gründer gewechselt, gehört es dem, der es heute hat — nicht
-    // dem, der damals unterschrieben hat (dieselbe Sperre wie
-    // `urlAntragSchreibsperre`).
-    if (actorId !== anchorId) return { ok: false, error: 'not_anchor' };
-  } else {
-    // Anspruch-Form: `target` ist der Absender, der Gleichstand mit dem Anker ist
-    // oben schon als `unchanged` beantwortet.
-    const lastSeen = lastFounderSignOfLifeMs(anchorId, spaceId);
-    if (lastSeen !== null && Date.now() - lastSeen < FOUNDER_ANCHOR_SILENCE_DAYS * DAY_MS) {
-      return { ok: false, error: 'founder_active' };
-    }
+  // Der Abgebende MUSS heute noch der Anker sein. Das ist der Riegel gegen den
+  // Alt-Antrag: hat das Haus zwischen Freigabe und Annahme den Gründer
+  // gewechselt, gehört es dem, der es heute hat — nicht dem, der damals
+  // unterschrieben hat (dieselbe Sperre wie `urlAntragSchreibsperre`).
+  if (actorId !== anchorId) return { ok: false, error: 'not_anchor' };
+  // Die 60-Tage-Frist endet mit dem Schwenk. Sie sagt „dieses Haus hat keinen
+  // Gründer mehr"; nach der Annahme hat es einen, und ein stehengebliebener
+  // Zeitstempel ließe der stündliche Lauf ein LEBENDES Haus abbauen.
+  //
+  // VOR dem Schwenk, nicht danach: `swingFounderAnchor` schreibt dieselbe Zeile,
+  // und bräche es dazwischen ab, stünde der neue Gründer mit einer laufenden
+  // Todesfrist da. So ist die schlechtere Reihenfolge die, die gar nichts tut.
+  try {
+    db.run(
+      `UPDATE space_subscriptions SET founder_gone_at = NULL, updated_at = ? WHERE space_id = ?`,
+      [new Date().toISOString(), String(spaceId)]
+    );
+  } catch (err) {
+    console.error('[Gründer-weg] Frist löschen fehlgeschlagen für', spaceId, err.message);
   }
   swingFounderAnchor(spaceId, target, anchorId);
   return { ok: true, anchor: target, old_anchor: anchorId };
@@ -5461,28 +5261,10 @@ export function runRetentionSweep1018() {
     console.error('[Retention-1018] Support-Schlüssel räumen fehlgeschlagen:', err.message);
   }
 
-  // ── Aufgelöste Erben-Übergabe: sofort (1183) ────────────────────────────────
-  // Eine Übergabe-Zeile hat genau einen Zweck: die LAUFENDE Übergabe zu steuern
-  // (Zeitachse + Erben-Index). Ist sie aufgelöst, liest sie niemand mehr — die
-  // Statusabfrage gibt ausdrücklich nur `awaiting_heir` heraus, und wer der neue
-  // Gründer ist, sagt der Anker. Der Zweck endet also mit der Auflösung, und
-  // damit ist die Frist null; sie zu strecken hieße, die Arego-ID eines
-  // gelöschten Kontos (`old_founder_id`) ohne Grund weiterzutragen (**R6**).
-  //
-  // Im laufenden Betrieb ist das ein Nulltreffer: `acceptHeirOnServer` löscht
-  // seine Zeile selbst, und der abgelaufene Fall geht über die Lösch-Kette. Der
-  // Lauf hier ist der BESTANDS-Aufräumer für die Zeilen, die vor 1183 als
-  // `heir_accepted` liegen geblieben sind — und der doppelte Boden, falls je ein
-  // weiterer Weg eine Zeile auflöst, ohne sie zu räumen.
-  //
-  // Ein `awaiting_heir`-Rest bleibt hier bewusst unangetastet, auch mit längst
-  // abgelaufener Frist: den holt `runHeirTransitionTick` samt Haus-Abbau, und
-  // ihn hier vorweg zu löschen nähme dem Tick genau den Auslöser dafür.
-  try {
-    db.run(`DELETE FROM space_founder_deleted WHERE status != 'awaiting_heir'`);
-  } catch (err) {
-    console.error('[Retention-1018] Aufgelöste Übergabe-Zeilen räumen fehlgeschlagen:', err.message);
-  }
+  // 1617 Schritt E: Hier stand der Bestands-Aufräumer für aufgelöste
+  // Erben-Übergabe-Zeilen (1183). Die Tabelle gibt es nicht mehr — sie wird
+  // beim Start weggeworfen (`DROP TABLE`, initDb), was denselben Rest in einem
+  // Zug und endgültig räumt statt Zeile für Zeile.
 
   // ── Beitritts-Anfragen und die Antworten darauf: 30 Tage (1220) ─────────────
   // Bis 1220 verschwand eine Anfrage, sobald der Gründer entschied — eine
@@ -5706,7 +5488,8 @@ function normalizeRetention(modeRaw, valueRaw) {
 // `public_spaces.gruender_id` (öffentlich gelistete Häuser) bzw.
 // `space_subscriptions.gruender_id` (jedes Haus legt beim ersten Mount eine
 // Abo-Zeile an, auch private — siehe initSpaceSubscription in SpacesScreen.tsx).
-// Beide werden bei Erbübernahme synchron geschwenkt (acceptHeirOnServer). Gibt
+// Beide werden bei einem Gründer-Wechsel synchron geschwenkt
+// (`swingFounderAnchor`, gerufen aus `moveFounderAnchor`). Gibt
 // `null` zurück, wenn der Gründer nicht bekannt ist → die destruktiven
 // Verwalter-Aktionen fallen dann fail-closed (kein Gründer = niemand darf).
 function getSpaceFounderId(spaceId) {
@@ -6774,10 +6557,11 @@ export function runMaintenanceTick() {
   runSpacePayStatusTickSubC().catch((err) => {
     console.error('[Space-Pay-Tick-1168c] unerwarteter Fehler:', err.message);
   });
-  // Aufgabe 1209: Erben-Übergabe-Tick — 14-Tage-Fenster pro Erbe weitersteuern,
-  // 60-Tage-Frist final löschen.
-  try { runHeirTransitionTick(); } catch (err) {
-    console.error('[Heir-1209-Tick] unerwarteter Fehler:', err.message);
+  // 1617 Schritt E: Häuser, deren Gründer weg ist und deren 60 Tage voll sind.
+  // Der frühere Erben-Tick steuerte hier zusätzlich ein 14-Tage-Fenster pro
+  // Erbe weiter — das gibt es nicht mehr, es bleibt der eine Endpunkt.
+  try { runFounderGoneTick(); } catch (err) {
+    console.error('[Gründer-weg-Tick] unerwarteter Fehler:', err.message);
   }
   // Aufgabe 1176: Soft-Blocks mit abgelaufenem expires_at auf 'expired' setzen.
   try { markExpiredSoftBlocks(); } catch (err) {
@@ -15406,339 +15190,34 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── Aufgabe 1209: Erben-Übergabe-Endpoints ───────────────────────────────
-  // GET /spaces/founder-deletion-status?space_ids=A,B,C → liefert für jede
-  //   übergebene space_id den aktuellen Übergabe-Stand (awaiting_heir). Wird
-  //   vom Client beim Reconnect oder beim ersten Öffnen genutzt, um den WS-
-  //   Push nachzuholen, der ggf. verpasst wurde.
-  // POST /spaces/:id/heir-accept body { device_id } → Heir akzeptiert.
-  //   Server schwenkt gruender_id in public_spaces + space_subscriptions auf
-  //   den neuen Founder, markiert status='heir_accepted', broadcastet.
-  // POST /spaces/:id/heir-decline body { device_id } → Heir lehnt ab.
-  //   Server stuft current_heir_index hoch, frisches 14-Tage-Fenster
-  //   (Restzeit-Cap bei grace_ends_at), broadcastet.
-  // BEIDE verlangen zweierlei (1533): den Besitz-Nachweis der `device_id`
-  //   (Signatur) UND die Zugehörigkeit zu diesem Haus (`idIsSpaceInsider`) —
-  //   in dieser Reihenfolge und beides VOR jeder Änderung. Den Rang in der
-  //   Erbfolge prüfen weiterhin die Geräte; der Server kennt die Reihenfolge
-  //   nicht und lernt sie auch nicht (**S2**).
-  if (req.method === 'GET' && req.url?.startsWith('/spaces/founder-deletion-status')) {
-    try {
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const ids = (url.searchParams.get('space_ids') ?? '')
-        .split(',')
-        .map(s => s.trim())
-        .filter(Boolean);
-      // Aufgabe 247b (Audit 6.72): Nur für explizit abgefragte space_ids
-      // antworten. Ohne space_ids gab der Endpoint früher ALLE Räume in
-      // Übergabe inkl. old_founder_id ungefiltert aus → Enumeration + Leck der
-      // Gründer-IDs. Der Reconnect-Sync übergibt immer die eigene Space-Liste.
-      //
-      // 1273 Schritt D: Das schloss die Enumeration ohne Liste, nicht die MIT
-      // Liste. Wer Haus-Kennungen hat, durfte sie hier bündelweise abfragen und
-      // bekam für jedes Haus in Übergabe die alte Gründer-Kennung — eine
-      // Personen-Angabe an einen, der mit dem Haus nichts zu tun hat. Jetzt wird
-      // jede Kennung einzeln gegen die Zugehörigkeit des NACHGEWIESENEN
-      // Aufrufers geprüft; wer nicht dazugehört, bekommt den Eintrag schlicht
-      // nicht — genau wie für eine Kennung, die es nicht gibt.
-      //
-      // Kein Nachweis heißt: leeres Ergebnis, kein 401. Der Weg ist ein
-      // Nachhol-Abgleich beim Wiederverbinden, kein Bedienschritt — ein Fehler
-      // wäre hier nichts, was ein Mensch auflösen könnte.
-      //
-      // ── 1273 Schritt V: „übersprungen" ist NICHT „nichts in Übergabe" ─────
-      //
-      // Genau dieser letzte Satz stand hier vorher — und er war falsch. Ein
-      // übersprungenes Haus fiel in der Antwort auf dasselbe Nichts wie ein Haus
-      // ohne laufende Übergabe, und der Client räumte daraufhin seinen lokal
-      // BEKANNTEN Übergabe-Stand weg. Aus einer Abwesenheit wurde so eine
-      // Entwarnung (S10, P16): der Erbe sah sein Angebot nie wieder, die
-      // 60-Tage-Frist lief weiter, und danach war das Haus gelöscht.
-      //
-      // Der Server weiß beim Überspringen, DASS er überspringt — also sagt er
-      // es. `answered` nennt die Kennungen, für die diese Antwort wirklich eine
-      // Aussage ist. Was darin steht und nicht in `deletions`, ist echt „nichts
-      // in Übergabe"; was gar nicht darin steht, ist unbeantwortet.
-      //
-      // Es verrät nichts Neues: `answered` listet ausschließlich Kennungen, die
-      // der Aufrufer selbst mitgebracht hat, und nur solche, für die er ohnehin
-      // den vollen Eintrag bekäme. Für einen Fremden bleibt die Antwort Zeichen
-      // für Zeichen dieselbe wie für eine Kennung, die es gar nicht gibt.
-      const result = {};
-      const answered = [];
-      for (const id of ids) {
-        if (!provenSpaceInsider(req, id)) continue;
-        answered.push(id);
-        const fd = loadFounderDeletion(id);
-        if (fd && fd.status === 'awaiting_heir') {
-          result[id] = fd;
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ deletions: result, answered }));
-    } catch (err) {
-      console.error('[Heir-1209] status-Endpoint Fehler:', err.message);
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'status_failed' }));
-    }
-    return;
-  }
-
-  const heirAcceptMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/heir-accept$/);
-  if (heirAcceptMatch) {
-    const spaceId = decodeURIComponent(heirAcceptMatch[1]);
-    try {
-      const body = await readBody(req);
-      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
-        return;
-      }
-      // Aufgabe 247b (Audit 6.72): Der Annehmende muss den Besitz der
-      // device_id per Signatur nachweisen — sonst kann jeder, der die
-      // space_id kennt, eine fremde ID server-seitig zum Gründer schwenken
-      // (gruender_id in public_spaces/space_subscriptions = Abo-Kontrolle).
-      // Die Erbfolge-Reihenfolge prüfen die Clients lokal (P2P, Server kennt
-      // sie nicht) — siehe empfängerseitige Validierung in use-inbox-listener.
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const acceptCanonical = `space-heir-accept|${spaceId}|${device_id}|${timestamp}`;
-      const acceptJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(device_id, signature, acceptCanonical, acceptJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // ── 1533: Der SCHREIB-Weg war weiter offen als der LESE-Weg ─────────────
-      //
-      // Bis hierher war genau eines belegt: dem Anrufer gehoert die `device_id`,
-      // die er mitschickt. Dass er mit DIESEM Haus etwas zu tun hat, fragte
-      // niemand — und dahinter schwenkt `swingFounderAnchor` ihn in beide
-      // Gruender-Zeilen (`public_spaces`, `space_subscriptions`). Ein Fremder
-      // mit einem eigenen, ganz normalen Konto brauchte also nur die
-      // Haus-Kennung, um Gruender eines fremden Hauses zu werden. Die Kennung
-      // ist kein Geheimnis (sie steht in jeder Einladung, ihre Form war ratbar,
-      // 1267) — ein Riegel, der sich darauf stuetzt, ist keiner (**S12**).
-      //
-      // Das Schiefe daran war nicht der fehlende Riegel allein, sondern das
-      // Gefaelle: WER ueber dieses Haus ueberhaupt etwas erfaehrt, ist seit 1273
-      // Schritt D gegated (`GET /spaces/founder-deletion-status`), und seit 1521
-      // Schritt C gehen auch die Erben-Rufe nur noch an Zugehoerige. Ein
-      // Nicht-Zugehoeriger kann den Uebergabe-Stand also gar nicht mehr
-      // erfragen — er durfte ihn aber weiterhin AUFLOESEN. Der zerstoerende Weg
-      // stand offen, waehrend der harmlose daneben zu war.
-      //
-      // Es gilt dieselbe EINE Regel wie an beiden Nachbar-Wegen
-      // (`idIsSpaceInsider`, Card 6.110): Gruender (konto-aufgeloest) oder in
-      // der vom Gruender publizierten Anwesenheits-Liste. Zwei Fassungen
-      // derselben Regel waeren die naechsten, die auseinanderlaufen.
-      //
-      // DIE ID IST HIER NACHGEWIESEN, NICHT BEHAUPTET (**S17**) — darum steht
-      // dieser Block HINTER `verifyIdentityOwnership` und nicht davor. Auf einer
-      // bloss behaupteten `device_id` waere die Zugehoerigkeits-Frage wertlos:
-      // der Anrufer nennt dann einfach die Kennung eines echten Mitglieds. Die
-      // getrennte Form (`idIsSpaceInsider` statt `provenSpaceInsider`) ist genau
-      // dafuer da — hier traegt die Signatur den Nachweis, nicht der
-      // Sitzungs-Token.
-      //
-      // UND ER STEHT VOR JEDER AENDERUNG. `acceptHeirOnServer` LOESCHT die
-      // Uebergabe-Zeile; ein abgewiesener Versuch darf sie nicht anfassen, sonst
-      // sperrt der erste Fehlversuch den echten Erben dauerhaft aus (sein
-      // eigener Aufruf bekaeme danach `not_found`, und einen zweiten Anlauf gibt
-      // es nicht). Wer diese Pruefung nach hinten schiebt, baut genau diesen
-      // Schaden wieder ein.
-      //
-      // ER VERRAET AUCH NICHTS: Ein Nicht-Zugehoeriger bekommt 403, EGAL ob hier
-      // eine Uebergabe laeuft, das Haus unbekannt ist oder es das Haus gar nicht
-      // gibt — die Antwort faellt Zeichen fuer Zeichen gleich aus, weil dieser
-      // Block VOR dem Laden der Zeile steht. Wer ihn hinter `loadFounderDeletion`
-      // schoebe, machte 403-gegen-404 zum Anzeiger dafuer, welches Haus gerade
-      // uebernehmbar ist.
-      //
-      // WAS ER NICHT LEISTET, ausdruecklich: Er belegt ZUGEHOERIGKEIT, nicht den
-      // RANG in der Erbfolge. „Ist an der Reihe" ist server-seitig heute nicht
-      // belegbar — die Reihenfolge (`heirOrder`) ist NIRGENDS signiert, auch
-      // client-seitig nicht, und eine Mitglieder-/Erbenliste fuehrt der Server
-      // nach **S2** bewusst nicht. Ein Zugehoeriger, der nicht an der Reihe ist,
-      // kommt hier also weiterhin durch; seine Uebernahme scheitert dann an der
-      // empfaengerseitigen Pruefung der Geraete (`getCurrentHeirAtIndex` in
-      // `use-inbox-listener`), die fail-closed ist. Offen als eigener Befund.
-      if (!idIsSpaceInsider(device_id, spaceId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_member' }));
-        return;
-      }
-      const result = acceptHeirOnServer(spaceId, device_id);
-      if (!result.ok) {
-        res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: result.error }));
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, space_id: spaceId, new_founder_id: device_id }));
-    } catch (err) {
-      console.error('[Heir-1209] accept error:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'bad_request' }));
-    }
-    return;
-  }
-
-  const heirDeclineMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/heir-decline$/);
-  if (heirDeclineMatch) {
-    const spaceId = decodeURIComponent(heirDeclineMatch[1]);
-    try {
-      const body = await readBody(req);
-      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
-        return;
-      }
-      // Aufgabe 247b (Audit 6.72): Ablehnen stuft den heir-Index hoch und
-      // überspringt damit einen Erben. Ohne Signatur konnte ein Außenstehender
-      // per decline-Spam die ganze Erbfolge leeren (Enterben/DoS). Der
-      // Ablehnende weist daher den Besitz seiner device_id nach.
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const declineCanonical = `space-heir-decline|${spaceId}|${device_id}|${timestamp}`;
-      const declineJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(device_id, signature, declineCanonical, declineJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // 1533: Derselbe Riegel wie am Annehmen daneben, aus demselben Grund und
-      // in derselben Reihenfolge (nachgewiesene Id, dann Zugehoerigkeit, dann
-      // erst die Aenderung). Das Ablehnen ist NICHT der harmlosere Zwilling: es
-      // stuft `current_heir_index` hoch und ueberspringt damit einen Erben. Ein
-      // Fremder konnte die Erbfolge eines fremden Hauses durchdrehen, bis der
-      // Index hinter dem letzten Kandidaten steht — dann findet KEIN Geraet mehr
-      // einen Erben (`getCurrentHeirAtIndex` liefert `null` ausserhalb der
-      // Liste), niemand kann mehr uebernehmen, und das Haus wird am Ende der
-      // 60-Tage-Frist geloescht. Enterben per Fernbedienung.
-      //
-      // Ein Riegel nur am Annehmen waere darum keiner gewesen: das Ziel
-      // „fremdes Haus kaputt" ist ueber diesen Weg genauso erreichbar, und wer
-      // nur die eine Tuer zumacht, hat die Wege nicht gezaehlt.
-      if (!idIsSpaceInsider(device_id, spaceId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_member' }));
-        return;
-      }
-      const result = declineHeirOnServer(spaceId, device_id);
-      if (!result.ok) {
-        res.writeHead(result.error === 'not_found' ? 404 : 409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: result.error }));
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        space_id: spaceId,
-        current_heir_index: result.current_heir_index,
-        current_heir_window_ends_at: result.current_heir_window_ends_at,
-      }));
-    } catch (err) {
-      console.error('[Heir-1209] decline error:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'bad_request' }));
-    }
-    return;
-  }
-
-  // Server-Anker dem Gründer-Wechsel nachziehen. Zwei Formen, beide mit
-  // Besitz-Nachweis der `device_id` (ECDSA-P-256, Skew ±5 min):
-  //   * Abgabe   — Body mit `new_founder_id`; Absender MUSS der eingetragene
-  //     Anker-Gründer sein. Kanonisch:
-  //     `space-founder-anchor-give|<space_id>|<device_id>|<new_founder_id>|<ts>`
-  //   * Anspruch — Body ohne `new_founder_id`; greift nur, wenn der Anker-
-  //     Gründer die Stille-Schwelle gerissen hat. Kanonisch:
-  //     `space-founder-anchor-claim|<space_id>|<device_id>|<ts>`
-  // Die Erbfolge selbst prüft der Server NICHT (kennt Mitglieder/`heirOrder`
-  // nicht) — wie bei `heir-accept` validieren die Clients lokal, wer Gründer
-  // sein darf. Der Anker sagt nur, wen der SERVER für zuständig hält.
+  // ── 1617 Schritt E: die drei Erben-Endpunkte und der Anker-Endpunkt sind weg ─
   //
-  // 1533, damit der Verweis nicht mehr sagt, als er deckt: `heir-accept` prüft
-  // inzwischen die ZUGEHÖRIGKEIT zum Haus (`idIsSpaceInsider`) — nur den RANG
-  // in der Erbfolge überlässt es den Geräten. Dieser Weg hier tut das NICHT:
-  // die Anspruch-Form hängt allein an der Stille des Anker-Gründers, und wo gar
-  // kein Lebenszeichen bekannt ist (`lastSeen === null`, etwa nach einer
-  // Konto-Löschung), hält sie niemanden auf. Während einer laufenden Übergabe
-  // ist der Weg gesperrt (`heir_transfer_running`), er ist also kein Vorbeiweg
-  // um den Erben-Riegel — aber ein eigener offener Punkt. Eigenes Deckblatt.
-  const founderAnchorMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/founder-anchor$/);
-  if (founderAnchorMatch) {
-    const spaceId = decodeURIComponent(founderAnchorMatch[1]);
-    try {
-      const body = await readBody(req);
-      const { device_id, new_founder_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
-      if (!device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
-        return;
-      }
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const mode = new_founder_id ? 'give' : 'claim';
-      const anchorCanonical = mode === 'give'
-        ? `space-founder-anchor-give|${spaceId}|${device_id}|${new_founder_id}|${timestamp}`
-        : `space-founder-anchor-claim|${spaceId}|${device_id}|${timestamp}`;
-      const anchorJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(device_id, signature, anchorCanonical, anchorJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      const result = moveFounderAnchor(spaceId, { mode, actorId: device_id, newFounderId: new_founder_id });
-      if (!result.ok) {
-        const status = result.error === 'unknown_space' ? 404
-          : result.error === 'not_anchor' ? 403
-          : result.error === 'bad_input' ? 400
-          : 409;
-        res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: result.error }));
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        space_id: spaceId,
-        anchor: result.anchor,
-        unchanged: result.unchanged === true,
-      }));
-    } catch (err) {
-      console.error('[Founder-Anchor] Fehler:', err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'bad_request' }));
-    }
-    return;
-  }
+  // Hier standen vier Wege, auf denen ein Haus ohne unser Zutun den Gründer
+  // wechseln konnte:
+  //   * `GET  /spaces/founder-deletion-status` — wer ist gerade dran?
+  //   * `POST /spaces/:id/heir-accept`         — der Erbe nimmt an.
+  //   * `POST /spaces/:id/heir-decline`        — der Erbe lehnt ab, der nächste rückt.
+  //   * `POST /spaces/:id/founder-anchor`      — Abgabe (`give`) und Anspruch (`claim`).
+  //
+  // Aras (1617c): „nieder damit komplett und ein Button Gründer Übertragung
+  // beantragen. Das wars dann. Keine Automatisierung, keine Erbfolge, nichts der
+  // gleichen. Damit schließen wir diese Tür zu, damit kann keiner manipulieren
+  // oder hacken oder sonst noch was machen."
+  //
+  // DAS IST DIE REPARATUR von 1582, nicht ihr Ersatz: der Anspruch-Weg hing
+  // allein an 90 Tagen Stille des Gründers — keine Zugehörigkeit, kein Rang.
+  // Und wo gar kein Lebenszeichen bekannt war (etwa nach einer Konto-Löschung),
+  // hielt er niemanden auf. Ein Weg, den es nicht gibt, kann niemand
+  // manipulieren (**S12**).
+  //
+  // WAS AN IHRE STELLE TRITT, steht in [[6.117]]: der Gründer beantragt, ein
+  // Mensch bei uns gibt frei, der Benannte nimmt selbst an. Vier Stationen,
+  // keine davon überspringbar — und keine läuft ohne einen Menschen bei uns.
+  //
+  // KEIN 404-PLATZHALTER hier. Ein Endpunkt, der ausdrücklich „gibt es nicht"
+  // antwortet, ist wieder ein Endpunkt: er verrät, dass es ihn einmal gab, und
+  // lädt den nächsten Umbau ein, ihn „nur kurz" wieder scharf zu schalten. Die
+  // Anfragen fallen jetzt in dieselbe Antwort wie jeder andere unbekannte Pfad.
 
   // Server-Spiegel der Haus-Einstellung „was passiert, wenn der Gründer weg
   // ist" setzen. Nur der eingetragene Gründer, signiert (Muster `register-space`):
@@ -16030,7 +15509,21 @@ const server = createServer(async (req, res) => {
   // für jeden lesbar gemacht. `gruender_id` bleibt im Listing (der JoinRequest-
   // Flow braucht sie) — die damit möglich gewesenen Lösch-/Überschreib-Angriffe
   // sind über die Signatur-Bindung von POST/DELETE /spaces (Befund 1+2) zu.
-  if (req.method === 'GET' && req.url?.startsWith('/spaces')) {
+  // 1617 Schritt E: GENAU `/spaces` bzw. `/spaces?…`, nicht mehr per Präfix.
+  //
+  // Vorher stand hier `startsWith('/spaces')`, und weil dieser Block der letzte
+  // `/spaces`-Leser ist, verschluckte er JEDEN GET darunter, für den es keinen
+  // eigenen Ausdruck (mehr) gibt. Ein Aufruf auf einen ausgebauten Weg bekam
+  // dann `200` samt dem öffentlichen Haus-Verzeichnis zurück — eine Antwort,
+  // die mit der Frage nichts zu tun hat.
+  //
+  // Aufgefallen ist das beim Ausbau der Erbfolge: `GET /spaces/founder-deletion-status`
+  // war entfernt und antwortete trotzdem `200`. Verraten wurde dabei nichts (das
+  // Verzeichnis ist ohnehin öffentlich), aber es ist genau das Muster, an dem
+  // schon 1103, 1186e, 1203, 1220a und 1243 hingen: ein Pfad, der nicht mehr da
+  // ist, sagt trotzdem Ja. Unbekannte `/spaces/…`-Pfade fallen jetzt in dieselbe
+  // Antwort wie jeder andere unbekannte Pfad.
+  if (req.method === 'GET' && (req.url === '/spaces' || req.url?.startsWith('/spaces?'))) {
     try {
       const url = new URL(req.url, `http://localhost:${PORT}`);
       const sprache = url.searchParams.get('sprache');

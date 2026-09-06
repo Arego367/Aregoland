@@ -28,7 +28,9 @@
 //   * `GET /space-url-active/:id` verband die interne Kennung mit der
 //     öffentlichen Adresse.
 //   * `GET /spaces/founder-deletion-status` gab bei Häusern in Übergabe die alte
-//     Gründer-Kennung heraus.
+//     Gründer-Kennung heraus. (Diesen Weg gibt es seit 1617 nicht mehr — die
+//     Erbfolge ist ausgebaut. Der Fall dazu steht darum nicht mehr unten; dass
+//     der Weg nicht zurückkommt, misst `founder-anchor.smoke.mjs`.)
 //   * `POST /spaces/:id/subscribe` bleibt bewusst anonym (Kalender-Abo) — dort
 //     gilt nur: privat und nicht existierend sehen gleich aus.
 //
@@ -75,11 +77,24 @@
 //   beigetreten war, wurde von der Zustell-Schleife ohne Erlaubnisliste bedient.
 //   Der Fan-Out gatete korrekt; der Beitritt umging ihn einfach.
 //
-// Schritt V — `GET /spaces/founder-deletion-status` sagt jetzt mit `answered`,
-//   WORÜBER seine Antwort eine Aussage ist. Vorher fiel „übersprungen" auf
-//   dasselbe Nichts wie „nichts in Übergabe", und der Client räumte daraufhin
-//   einen bekannten Übergabe-Stand weg. Die Client-Hälfte misst
-//   `tests/uebergabe-stand-haelt.smoke.mjs`.
+// Schritt V — entfallen mit 1617. Er sicherte zu, dass
+//   `GET /spaces/founder-deletion-status` mit `answered` sagt, WORÜBER seine
+//   Antwort eine Aussage ist: „übersprungen" fiel sonst auf dasselbe Nichts wie
+//   „nichts in Übergabe", und der Client räumte daraufhin einen bekannten
+//   Übergabe-Stand weg. Weg ist der Endpunkt, weg ist der Übergabe-Stand, weg
+//   ist die Erbfolge. Der GEDANKE bleibt richtig — eine Abwesenheit ist keine
+//   Entwarnung — und trägt unverändert jeden anderen Fall dieses Laufs.
+//
+// 1617 Schritt E — dazugekommen: E1, der Bestands-Aufräumer. Dieser Lauf ist der
+//   einzige hier, der mit einer VORGEFÜLLTEN Datenbank startet, und nur an so
+//   einer lässt sich messen, dass der Server die alte Erben-Tabelle beim Start
+//   wirklich wegwirft. Auf einer frischen wäre der Halt grün, ohne den
+//   Aufräumer je berührt zu haben.
+//
+// VERLÄSSLICHKEIT VON E1 (1617 Schritt E) — gemessen gegen `4c7d142`, Node
+// v22.22.1: 5 von 5 Läufen grün, je 39 Prüfungen. Ein Mutant: der `DROP TABLE`
+// beim Serverstart weg → 1 rot, stirbt an E1. Er wäre auf einer FRISCHEN
+// Datenbank nicht zu fangen — dort ist die Tabelle so oder so nicht da.
 //
 // VERLÄSSLICHKEIT DIESER DREI BLÖCKE — gemessen, nicht geschätzt:
 //   * Gegen den HEILEN Stand: 8 von 8 Läufen grün, 0 falsch rot.
@@ -119,6 +134,7 @@
 // Lauf:  node signaling-server/haus-ohne-anmeldung.smoke.mjs
 
 import { spawn } from 'child_process';
+import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -132,6 +148,25 @@ import { gebundeneHausKennung } from './test-space-anchor.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('haus-ohne-anmeldung-smoke.db');
 const TEST_PORT = await smokePort();
+const FORGEJO_PORT = await smokePort();
+const ADMIN_TOKEN = 'haus-ohne-anmeldung-admin-1617';
+
+// Gefälschtes Forgejo — ohne angelegtes Anliegen entsteht keine Antrags-Zeile,
+// und ohne Zeile ließe sich der Gründer-Wechsel in R6 nicht herstellen.
+const forgejoStub = createServer((req, res) => {
+  let roh = '';
+  req.on('data', (c) => { roh += c; });
+  req.on('end', () => {
+    if (req.method === 'POST' && req.url.endsWith('/issues')) {
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ number: 1, html_url: 'x' }));
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end('[]');
+  });
+});
+await new Promise((r) => forgejoStub.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const JSON_H = { 'Content-Type': 'application/json' };
 
@@ -198,6 +233,10 @@ const SPACE_WEG = 'space-1273-gibt-es-nicht';
 // nebenbei die Zusage aus Schritt C fest — ein Haus, das der Server schon
 // kennt, läuft in der alten Kennungs-Form unverändert weiter.
 const UEBERGABE = 'space-1273-uebergabe';
+// 1617 Schritt E: die Kennung eines Gründers, dessen Konto weg ist — so trägt
+// sie eine Bestands-Datenbank in der alten Erben-Tabelle.
+const ALTER_GRUENDER_BESTAND = 'AC-BESTAND-ALTER-GRUENDER';
+let bestandsZeilen = 0;
 const CALL_ACL_CHANNEL = '__call__';
 const KANAL = 'ch-1273-privat';
 
@@ -218,12 +257,6 @@ function seedDb() {
       granted_at TEXT NOT NULL, granted_by TEXT NOT NULL,
       impressum_name TEXT NOT NULL, impressum_address TEXT NOT NULL, impressum_contact TEXT NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS space_founder_deleted (
-      space_id TEXT PRIMARY KEY, old_founder_id TEXT NOT NULL, founder_deleted_at TEXT NOT NULL,
-      grace_ends_at TEXT NOT NULL, current_heir_index INTEGER NOT NULL DEFAULT 0,
-      current_heir_window_ends_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'awaiting_heir',
-      resolved_at TEXT DEFAULT NULL, resolved_by TEXT DEFAULT NULL, reason TEXT NOT NULL DEFAULT 'unpaid'
-    );
     CREATE TABLE IF NOT EXISTS space_subscriptions (
       space_id TEXT PRIMARY KEY, gruender_id TEXT NOT NULL, paid_until TEXT DEFAULT NULL,
       auto_renew INTEGER NOT NULL DEFAULT 1, pay_status TEXT NOT NULL DEFAULT 'trial',
@@ -231,17 +264,41 @@ function seedDb() {
     );
   `);
   const now = new Date().toISOString();
-  const spaeter = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   seed.prepare(`INSERT INTO public_space_urls (slug, space_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
                 VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run('smoke-1273', SPACE, now, 'hand', 'Test', 'Teststrasse 1', 'test@example.org');
-  // Das Haus in Übergabe braucht eine Anker-Zeile, sonst kennt der Server
-  // seinen Gründer nicht und die Zugehörigkeits-Frage fiele schon daran.
+  // Die Anker-Zeile bleibt: `UEBERGABE` ist weiter das Haus ohne Adress-Zeile,
+  // an dem der Verlängerungs-Weg unten misst.
   seed.prepare(`INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, created_at, updated_at)
                 VALUES (?, ?, 'active', ?, ?)`).run(UEBERGABE, founder.deviceId, now, now);
+
+  // ── 1617 Schritt E: die Erben-Tabelle eines BESTANDS-Servers ──────────────
+  //
+  // Sie wird hier bewusst angelegt und gefüllt — mit der Geräte-Kennung eines
+  // Gründers, dessen Konto weg ist. Genau so sieht heute jede Datenbank aus, auf
+  // der Aregoland schon lief.
+  //
+  // WARUM DAS HIERHER GEHÖRT UND NICHT IN EINEN LAUF AUF FRISCHER DATENBANK: Das
+  // `CREATE TABLE` zu streichen räumt nichts. Auf einer frischen Datenbank ist
+  // die Tabelle so oder so nicht da, und ein Lauf dort wäre grün, ohne den
+  // Aufräumer je berührt zu haben. Der `DROP TABLE` beim Serverstart lässt sich
+  // ÜBERHAUPT NUR an einer Datenbank messen, die sie schon hat — und dieser Lauf
+  // ist der einzige hier, der mit einer vorgefüllten startet.
+  seed.exec(`
+    CREATE TABLE IF NOT EXISTS space_founder_deleted (
+      space_id TEXT PRIMARY KEY, old_founder_id TEXT NOT NULL, founder_deleted_at TEXT NOT NULL,
+      grace_ends_at TEXT NOT NULL, current_heir_index INTEGER NOT NULL DEFAULT 0,
+      current_heir_window_ends_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'awaiting_heir',
+      resolved_at TEXT DEFAULT NULL, resolved_by TEXT DEFAULT NULL, reason TEXT NOT NULL DEFAULT 'unpaid'
+    );
+  `);
   seed.prepare(`INSERT INTO space_founder_deleted (space_id, old_founder_id, founder_deleted_at, grace_ends_at, current_heir_index, current_heir_window_ends_at, status, reason)
                 VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'unpaid')`)
-    .run(UEBERGABE, founder.deviceId, now, spaeter, spaeter);
+    .run(UEBERGABE, ALTER_GRUENDER_BESTAND, now, now, now);
+  // Anker der Messung: sie steht wirklich da, BEVOR der Server startet. Ohne
+  // diese Zeile wäre die Prüfung unten auch dann grün, wenn der Seed still
+  // fehlgeschlagen wäre.
+  bestandsZeilen = seed.prepare(`SELECT COUNT(*) AS n FROM space_founder_deleted`).get().n;
   seed.close();
 }
 
@@ -257,6 +314,13 @@ async function run() {
       // unten schon am Alters-Riegel (`space:publish`, FSK 16) und der Fall
       // wäre grün, ohne den geprüften Riegel je berührt zu haben.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [fremd.deviceId]: 18 }),
+      // 1617 Schritt E: Ein Haus wechselt den Gründer seither NUR über den
+      // Übertragungs-Antrag ([[6.117]]) — und der legt ein Forgejo-Anliegen an
+      // und braucht eine Freigabe von Hand. R6 unten fährt genau diesen Weg;
+      // ohne diese drei Werte entstünde gar keine Antrags-Zeile.
+      FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
+      FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
+      AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -690,25 +754,11 @@ async function run() {
       assertEq(gut.slug, 'smoke-1273', 'slug');
     });
 
-    await check('D4 Übergabe: die alte Gründer-Kennung bekommt nur, wer zum Haus gehört', async () => {
-      const q = `?space_ids=${encodeURIComponent(UEBERGABE)}`;
-      const hole = async (h) => {
-        const r = await fetch(`${BASE}/spaces/founder-deletion-status${q}`, h ? { headers: h } : undefined);
-        assertEq(r.status, 200, 'status');
-        const j = await r.json();
-        // `?? {}` würde eine geänderte Antwort-Form (Fehler statt Ergebnis) in
-        // ein bestandenes „nichts gefunden" verwandeln.
-        assertTrue(j && typeof j.deletions === 'object' && j.deletions !== null, 'Feld `deletions` vorhanden');
-        return j;
-      };
-      const ohne = await hole(null);
-      const fremdSicht = await hole(hdr(fremd));
-      const gut = await hole(hdr(founder));
-      assertEq(Object.keys(ohne.deletions ?? {}).length, 0, 'ohne Nachweis');
-      assertEq(Object.keys(fremdSicht.deletions ?? {}).length, 0, 'Fremder');
-      assertEq(Object.keys(gut.deletions ?? {}).length, 1, 'Gründer sieht seine Übergabe');
-      assertEq(gut.deletions[UEBERGABE].old_founder_id, founder.deviceId, 'old_founder_id');
-    });
+    // 1617 Schritt E: Hier stand D4 — `GET /spaces/founder-deletion-status` gab
+    // die Kennung des weggefallenen Gründers nur an Zugehörige heraus. Den Weg
+    // gibt es nicht mehr (die Erbfolge ist ausgebaut), also auch die Frage nach
+    // seinem Filter nicht. Dass er nicht zurückkommt, misst
+    // `founder-anchor.smoke.mjs` — und zwar an der Wirkung, nicht am Statuscode.
 
     // D5 steht VOR dem B-Block: dessen Gegenprobe trägt das Test-Haus ins
     // Verzeichnis ein, und ein öffentliches Haus MUSS dem Kalender-Abo antworten
@@ -1108,17 +1158,51 @@ async function run() {
       assertEq(claim.status, 200, 'Knoten da');
       const nodeId = claim.body.node.id;
 
-      // Haus abgeben — ab jetzt ist `founder` der Gründer, `fremd` der Setzer.
+      // Haus übertragen — ab jetzt ist `founder` der Gründer, `fremd` der Setzer.
+      //
+      // 1617 Schritt E: über den ECHTEN Weg, den es seither gibt — Antrag,
+      // Freigabe von Hand, Annahme durch den Benannten ([[6.117]]). Die frühere
+      // Selbst-Abgabe (`founder-anchor`, Form `give`) ist ausgebaut; ein Test,
+      // der sie weiter benutzte, führte den Wechsel gar nicht mehr herbei und
+      // wäre an einer ganz anderen Stelle rot geworden.
       const tsU = Date.now();
-      const uebergabe = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE3)}/founder-anchor`, {
+      const antrag = await fetch(`${BASE}/space-founder-transfer-request`, {
         method: 'POST', headers: JSON_H,
         body: JSON.stringify({
-          device_id: fremd.deviceId, new_founder_id: founder.deviceId, timestamp: tsU,
-          signature: await sign(fremd.privateKey, `space-founder-anchor-give|${SPACE3}|${fremd.deviceId}|${founder.deviceId}|${tsU}`),
-          public_key_jwk: fremd.publicKeyJwk,
+          space_id: SPACE3, gruender_id: fremd.deviceId, neuer_gruender_id: founder.deviceId,
+          uebergabe: {
+            v: 1, space_id: SPACE3, old_founder_id: fremd.deviceId, new_founder_id: founder.deviceId,
+            transferred_at: tsU,
+            old_founder_identity_public_key_jwk: fremd.publicKeyJwk,
+            old_founder_account_key_jwk: fremd.publicKeyJwk,
+            old_founder_account_key_cert: 'cert', account_signature: 'sig',
+          },
+          empfaenger_name: 'Nachfolger', institution: 'Beispiel e.V.',
+          email: 'kontakt@beispiel.de', begruendung: 'Uebergabe an die Nachfolge.',
+          timestamp: tsU, gruender_public_key_jwk: fremd.publicKeyJwk,
+          signature: await sign(fremd.privateKey,
+            `space-founder-transfer-request|${SPACE3}|${fremd.deviceId}|${founder.deviceId}|${tsU}`),
         }),
       });
-      assertEq(uebergabe.status, 200, 'Haus abgegeben');
+      assertEq(antrag.status, 200, 'Übertragung beantragt');
+      const antragId = (await antrag.json()).request_id;
+      const frei = await fetch(`${BASE}/admin/space-founder-transfer`, {
+        method: 'POST',
+        headers: { ...JSON_H, Authorization: `Bearer ${ADMIN_TOKEN}` },
+        body: JSON.stringify({ request_id: antragId, aktion: 'freigeben', notiz: 'Nachweis lag vor, geprueft' }),
+      });
+      assertEq(frei.status, 200, 'Übertragung freigegeben');
+      const tsAn = Date.now();
+      const uebergabe = await fetch(`${BASE}/space-founder-transfer-accept`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          space_id: SPACE3, request_id: antragId, device_id: founder.deviceId, timestamp: tsAn,
+          signature: await sign(founder.privateKey,
+            `space-founder-transfer-accept|${SPACE3}|${antragId}|${founder.deviceId}|${tsAn}`),
+          public_key_jwk: founder.publicKeyJwk,
+        }),
+      });
+      assertEq(uebergabe.status, 200, 'Übertragung angenommen');
       // Ein Unbeteiligter darf weiterhin nicht — weder Setzer noch Gründer.
       const tsF = Date.now();
       const nein = await fetch(`${BASE}/space-node/${encodeURIComponent(nodeId)}`, {
@@ -1142,34 +1226,36 @@ async function run() {
       assertEq(ja.status, 200, 'Haus-Gründer: 200');
     });
 
-    // ══ Schritt V — „übersprungen" ist nicht „nichts in Übergabe" ══════════
-
-    await check('V1 die Antwort sagt jetzt, WORÜBER sie eine Aussage ist', async () => {
-      const q = `?space_ids=${encodeURIComponent(UEBERGABE)},${encodeURIComponent(SPACE)}`;
-      const r = await fetch(`${BASE}/spaces/founder-deletion-status${q}`, { headers: hdr(founder) });
-      assertEq(r.status, 200, 'status');
-      const j = await r.json();
-      assertTrue(Array.isArray(j.answered), 'Feld `answered` vorhanden');
-      assertTrue(j.answered.includes(UEBERGABE), 'Haus in Übergabe: beantwortet');
-      // Das ist der Kern: SPACE ist beantwortet UND steht nicht in `deletions` —
-      // das ist echt „nichts in Übergabe", und nur DAS darf der Client löschen.
-      assertTrue(j.answered.includes(SPACE), 'Haus ohne Übergabe: ebenfalls beantwortet');
-      assertTrue(!j.deletions[SPACE], 'Haus ohne Übergabe: kein Eintrag');
-      assertEq(j.deletions[UEBERGABE].old_founder_id, founder.deviceId, 'Übergabe-Eintrag');
+    await check('E1 die alte Erben-Tabelle wird beim Start weggeworfen (Bestands-Server)', () => {
+      // Der DROP ist der einzige Weg, auf dem der Rest einer Bestands-Datenbank
+      // wirklich verschwindet. Ohne ihn stünde dort für immer die Geräte-Kennung
+      // eines gelöschten Gründer-Kontos, ohne Leser und ohne Frist (**R6**).
+      assertEq(bestandsZeilen, 1, 'Anker der Messung: die Zeile stand vor dem Start da');
+      const lesen = new Database(TEST_DB, { readonly: true });
+      try {
+        const tab = lesen.prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name='space_founder_deleted'`).all();
+        assertEq(tab.length, 0, 'die Tabelle ist weg');
+        // Gegenprobe: der Blick funktioniert überhaupt — eine Tabelle, die es
+        // sicher gibt, wird gefunden. Sonst wäre die Null oben auch dann wahr,
+        // wenn die Abfrage ins Leere liefe.
+        const gegen = lesen.prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name='space_subscriptions'`).all();
+        assertEq(gegen.length, 1, 'Gegenprobe: eine bestehende Tabelle wird gefunden');
+      } finally { lesen.close(); }
     });
 
-    await check('V2 übersprungen und „nichts in Übergabe" sind unterscheidbar', async () => {
-      const q = `?space_ids=${encodeURIComponent(UEBERGABE)}`;
-      const fremdSicht = await fetch(`${BASE}/spaces/founder-deletion-status${q}`, { headers: hdr(fremd) }).then(r => r.json());
-      const ohne = await fetch(`${BASE}/spaces/founder-deletion-status${q}`).then(r => r.json());
-      // Genau das war der Schaden: für den Fremden sah es aus wie „nichts in
-      // Übergabe", und der Client räumte daraufhin lokal bekannte Wahrheit weg.
-      assertEq(fremdSicht.answered.length, 0, 'Fremder: nichts beantwortet');
-      assertEq(ohne.answered.length, 0, 'ohne Nachweis: nichts beantwortet');
-      assertEq(Object.keys(fremdSicht.deletions).length, 0, 'Fremder: keine Einträge');
-      // Und die Absage verrät weiterhin nichts (Schritt D bleibt stehen).
-      assertEq(JSON.stringify(fremdSicht), JSON.stringify(ohne), 'gleicher Antwort-Text');
-    });
+    // 1617 Schritt E: Hier stand Schritt V — „übersprungen" ist nicht „nichts in
+    // Übergabe". Die Unterscheidung hing an `GET /spaces/founder-deletion-status`
+    // und daran, dass ein Client aus einer leeren Antwort seinen lokalen
+    // Übergabe-Stand löschte. Beides gibt es nicht mehr: kein Endpunkt, kein
+    // Übergabe-Stand, keine Erbfolge.
+    //
+    // Der GEDANKE dahinter bleibt richtig und steht anderswo weiter unter Beweis:
+    // eine Abwesenheit ist keine Entwarnung. Wer ihn hier sucht, findet ihn in
+    // den übrigen Fällen dieses Laufs, die alle nach demselben Muster gebaut
+    // sind — Fremder, ohne Nachweis, Gründer, und jedes Mal die Gegenprobe am
+    // Berechtigten.
 
   } catch (err) {
     console.error('\n' + (err?.message || err));

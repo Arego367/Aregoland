@@ -243,16 +243,22 @@ const fremderGruender = await makeIdentity();
 // weg (INACTIVITY_DAYS). Das Haus selbst lebt P2P weiter.
 seedSpace(SCHLAF_HAUS, 'Haus Schlaf', FREMD, iso(40 * D));
 
-// Erben-Übergabe mit abgelaufener 60-Tage-Frist: der Erben-Tick im Wartungs-Tick
-// ruft `finalDeleteSpaceAfterGrace` → `deleteSpaceCompletely`. Das ist der ECHTE
+// Gründer weg, 60-Tage-Frist abgelaufen: der Frist-Lauf im Wartungs-Tick ruft
+// `finalDeleteSpaceAfterGrace` → `deleteSpaceCompletely`. Das ist der ECHTE
 // Abbau — hier muss die AL-H-ID fallen.
+//
+// 1617 Schritt E: Die Frist steht seither als `founder_gone_at` an der Abo-Zeile
+// (die `seedSpace` ohnehin anlegt), nicht mehr in einer eigenen Erben-Tabelle.
+// 70 Tage zurück = die 60 sind um.
 seedSpace(ERBE_HAUS, 'Haus Erbe', ERBE_ALT_GRUENDER);
+// Die Frist hängt an der ABO-Zeile, und `seedSpace` legt nur den
+// Verzeichnis-Eintrag an — sie muss hier also mit angelegt werden. Ein blankes
+// UPDATE hätte still nichts getroffen, und der Lauf wäre grün geblieben, ohne
+// den Abbau je auszulösen.
 db.run(
-  `INSERT INTO space_founder_deleted
-     (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
-      current_heir_index, current_heir_window_ends_at, status, reason)
-   VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'unpaid')`,
-  [ERBE_HAUS, ERBE_ALT_GRUENDER, iso(70 * D), iso(10 * D), iso(10 * D)]
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_at, created_at, updated_at)
+   VALUES (?, ?, 'active', ?, ?, ?)`,
+  [ERBE_HAUS, ERBE_ALT_GRUENDER, iso(70 * D), NOW_ISO, NOW_ISO]
 );
 
 const K_SCHLIESS = `room-task-attachments/${SCHLIESS_HAUS}/att6`;
@@ -366,12 +372,13 @@ expect(!spacesNachher.has(SCHLAF_HAUS), '30-Tage-Tick: Verzeichnis-Eintrag weg')
 expect(alIdsNachher.has(SCHLAF_HAUS), '30-Tage-Tick: AL-H-ID BLEIBT (Haus lebt P2P weiter)');
 expect(!spacesNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: Verzeichnis-Eintrag weg');
 expect(!alIdsNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: AL-H-ID weg (deleteSpaceCompletely)');
-// 1183: Die Übergabe-Zeile selbst geht mit — sie räumt seither die gemeinsame
-// Kette (`purgeSpaceBoundRows`), nicht mehr ein eigener DELETE in
-// `finalDeleteSpaceAfterGrace`. Sie trägt die Arego-ID eines gelöschten Kontos.
-const uebergabeZeilen = (sid) =>
-  (db.exec(`SELECT COUNT(*) FROM space_founder_deleted WHERE space_id = ?`, [sid])[0]?.values?.[0]?.[0] | 0);
-expect(uebergabeZeilen(ERBE_HAUS) === 0, 'Erben-Frist abgelaufen: Übergabe-Zeile weg (Kette)');
+// 1617 Schritt E: Die Frist selbst geht mit — sie ist ein Feld an der Abo-Zeile,
+// und die räumt die gemeinsame Kette (`purgeSpaceBoundRows`). Gemessen wird die
+// ZEILE, nicht nur das Feld: bliebe sie stehen, trüge sie weiter die
+// Geräte-Kennung eines gelöschten Gründer-Kontos (**R6**).
+const ankerZeilen = (sid) =>
+  (db.exec(`SELECT COUNT(*) FROM space_subscriptions WHERE space_id = ?`, [sid])[0]?.values?.[0]?.[0] | 0);
+expect(ankerZeilen(ERBE_HAUS) === 0, 'Frist abgelaufen: die Abo-Zeile samt Frist ist weg (Kette)');
 
 // ── 1153: Der Gründer schließt sein Haus — der Server baut es ab ─────────────
 //
