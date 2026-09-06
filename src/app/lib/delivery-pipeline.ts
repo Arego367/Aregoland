@@ -54,9 +54,27 @@
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
  *
- *  - **Noch ruft diese Tür niemand.** Sie steht, die Tabelle ist vollständig,
- *    der Verkehr läuft weiter an ihr vorbei. Das Umhängen ist der nächste
- *    Schritt und ändert am Verhalten nichts.
+ *  - **Anruf und Klingeln gehen nur mit ZWEI Spalten durch.** Für beide sind
+ *    Haltbarkeit, Spiegel und Offline in der Tabelle `none`/`drop` — es bleiben
+ *    Ziele und Weckruf, und genau die kommen seit dem Umhängen aus der Zeile
+ *    ({@link deliveryTargetsFor}, {@link deliveryWakeChannels}). Der Transport
+ *    selbst läuft weiter beim Feature, und das ist gemessen und nicht bequem:
+ *    ein Anruf legt ALLE Ziel-Manager an, bevor der erste Offer hinausgeht, und
+ *    fächert die Offers dann gleichzeitig auf; das Gruppen-Klingeln schickt
+ *    seinen Weckruf VOR dem ersten Ring und wiederholt ihn in einem eigenen
+ *    Fenster. Die Schleife von {@link deliver} sendet je Ziel nacheinander und
+ *    weckt danach — sie durch sie hindurchzuzwingen wäre keine Umhängung,
+ *    sondern eine Verhaltensänderung an einem klingelnden Telefon. Was daran
+ *    fehlt, ist keine fünfte Spalte, sondern eine sechste Frage, die die Card
+ *    nicht stellt: **wird je Ziel nacheinander gesendet oder alles auf einmal?**
+ *    Sie ist hier benannt und nicht beantwortet.
+ *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
+ *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
+ *    Sende-Weg, sondern eine Ebene höher beim Ablegen der Nachricht
+ *    (`ChatScreen` → `mirrorChatMessage`), zusammen mit dem Gruppen-Fall, den
+ *    dieser Sende-Weg gar nicht sieht. Wer hier `mirror()` nicht mitgibt,
+ *    bekommt darum kein stilles Ja: {@link DeliveryOutcome.mirrored} bleibt
+ *    `false`, obwohl die Zeile einen Spiegel deklariert (**P16**).
  *  - **Das Haus ist ausgenommen.** Seine Zeile steht in der Tabelle (der
  *    gemessene Ist-Zustand gehört dazu), aber es wird hier nicht umgehängt: Aras
  *    hat den Haus-Transport grundsätzlich in Frage gestellt („der Haus-Beitrag
@@ -251,6 +269,27 @@ export type DurabilityRule =
       sendHistory: boolean;
       resend: ResendRule;
     }
+  | {
+      /**
+       * `before-send-if-acked` — vorgemerkt VOR dem Senden, aber nur gegenüber
+       * einer Gegenseite, die diese Sorte auch quittiert; die übrigen erst nach
+       * einem Fehlschlag. Ob ein Ziel quittiert, weiß nur der Aufrufer — er
+       * sagt es über {@link DeliveryWire.acknowledges}.
+       *
+       * DIESE FORM IST BEIM UMHÄNGEN ENTSTANDEN (Schritt B), und sie ist der
+       * Ertrag der Tabelle in der anderen Richtung: die Datei stand als
+       * `before-send` da, mit dem Alt-Client-Vorbehalt als HALBSATZ im
+       * Kommentar daneben. Genau diese Bauform sammelt das Deckblatt ein — was
+       * als Prosa neben einer Spalte steht, verliert der Nächste. Jetzt trägt
+       * es die Spalte.
+       */
+      parkAt: "before-send-if-acked";
+      clearedBy: ClearRule;
+      /** Steht die Sendung in der Sende-Historie des Paar-Raums? */
+      sendHistory: boolean;
+      resend: ResendRule;
+      why: string;
+    }
   | { parkAt: "none"; why: string };
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -358,16 +397,24 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
-   * 1:1-Datei. Wie die Nachricht, mit einer Ausnahme in der Haltbarkeit: gegen
-   * eine Gegenseite, die Dateien nicht quittiert (Alt-Client), wird erst NACH
-   * einem Fehlschlag vorgemerkt — sonst würde die Datei bei jedem Verbinden
-   * komplett neu übertragen. Für jede quittungsfähige Gegenseite gilt die Zeile
-   * wie sie dasteht.
+   * 1:1-Datei. Wie die Nachricht, mit einer Ausnahme in der Haltbarkeit — und
+   * die Ausnahme steht seit dem Umhängen in der SPALTE statt daneben: gegen eine
+   * Gegenseite, die Dateien nicht quittiert (Alt-Client), wird erst NACH einem
+   * Fehlschlag vorgemerkt, sonst würde die Datei bei jedem Verbinden komplett
+   * neu übertragen. In Schritt A stand hier `before-send` und der Vorbehalt als
+   * Halbsatz in diesem Kommentar; das ist genau die Bauform, die das Deckblatt
+   * einsammelt (**A20**).
    */
   file: {
     targets: { how: "anchor-fanout" },
     wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: true, resend: "flush+delta" },
+    durability: {
+      parkAt: "before-send-if-acked",
+      clearedBy: "ack",
+      sendHistory: true,
+      resend: "flush+delta",
+      why: "Ein Alt-Client quittiert eine Datei nie (kein `msg_ack` auf die chunkId). Vorgemerkt VOR dem Senden würde sie darum bei jedem Wiederverbinden komplett neu übertragen — Megabytes, endlos. Für ihn gilt `after-failed-send`, für jede quittungsfähige Gegenseite `before-send`. Der Aufrufer sagt über `acknowledges`, welche von beiden ein Ziel ist.",
+    },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
   },
@@ -701,8 +748,24 @@ export interface DeliveryWire {
   send(target: DeliveryTarget): Promise<boolean>;
   /** Die Leitung anstoßen, bevor gesendet wird (lazy mesh, idempotent). */
   ensure?(target: DeliveryTarget): void;
-  /** Die Sendung für dieses Ziel dauerhaft vormerken (Outbox). */
-  park?(target: DeliveryTarget): void | Promise<void>;
+  /**
+   * Die Sendung für dieses Ziel dauerhaft vormerken (Outbox).
+   *
+   * `false` heißt ausdrücklich „hier wurde NICHTS vorgemerkt" und steht dann so
+   * im Ergebnis. Ein Aufrufer, der aus eigenem Grund nicht vormerken kann (die
+   * Bytes liegen nirgends, die Gegenseite quittiert nicht), sagt es damit,
+   * statt ein stilles Ja zu hinterlassen (**P16**). Alles andere — auch
+   * `undefined` — gilt als vorgemerkt.
+   */
+  park?(target: DeliveryTarget): void | boolean | Promise<void | boolean>;
+  /**
+   * Quittiert dieses Ziel diese Sorte überhaupt? Nur für
+   * `parkAt: "before-send-if-acked"` — dort entscheidet die Antwort, ob vor dem
+   * Senden oder erst nach einem Fehlschlag vorgemerkt wird. Fehlt sie, gilt
+   * „quittiert nicht": der vorsichtige Fall ist der, der nichts mehrfach
+   * überträgt.
+   */
+  acknowledges?(target: DeliveryTarget): boolean;
   /** In die Sende-Historie eintragen bzw. als gesendet markieren. */
   note?(target: DeliveryTarget, phase: DeliveryPhase): void;
   /** Ein Ziel wecken, das live nicht erreicht wurde. */
@@ -727,6 +790,15 @@ export interface DeliveryOutcome {
   parkedDeviceIds: string[];
   /** Ziele, die wirklich geweckt wurden. */
   wokenDeviceIds: string[];
+  /**
+   * Ob der eigene Spiegel in DIESEM Aufruf gelaufen ist.
+   *
+   * `false` bei einer Sorte, deren Zeile einen Topf deklariert, heißt: der
+   * Spiegel läuft woanders (oder gar nicht). Es steht hier, damit ein fehlender
+   * Spiegel eine ablesbare Antwort ist und kein Schweigen — dieselbe Bewegung
+   * wie `parkedDeviceIds` (**P16**).
+   */
+  mirrored: boolean;
 }
 
 /**
@@ -772,6 +844,48 @@ export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): De
   }
 }
 
+/**
+ * Wie ein Ziel dieser Sorte geweckt wird — oder gar nicht. Spalte 2, ohne zu
+ * senden.
+ *
+ * Steht offen, weil nicht jede Sorte durch {@link deliver} geht: Anruf und
+ * Klingeln orchestrieren ihren Transport selbst (Grund im Modulkopf), sollen
+ * die WAHL des Weckrufs aber trotzdem aus der Zeile nehmen und nicht aus dem
+ * Gedächtnis dessen, der die Stelle zuletzt angefasst hat.
+ */
+export function deliveryWakeFor(
+  kind: DeliveryKind,
+  opts?: { revoke?: boolean },
+): WakeInstruction | null {
+  return wakeInstructionFor(kind, opts?.revoke === true);
+}
+
+/**
+ * Dieselbe Antwort, aufgeteilt in die zwei Kanäle, die es wirklich gibt: der
+ * native Anruf-Push und der inhaltsfreie Weckruf.
+ *
+ * Für eine Aufrufstelle, die beides selbst schickt (Anruf, Gruppen-Klingeln),
+ * ist das die brauchbare Form — sie fragt nicht „welche der vier Varianten ist
+ * es", sondern „schicke ich den Anruf-Push? und welchen Weckruf?". Ändert eine
+ * Zeile ihren Weckruf, ändert sich damit die Stelle mit, statt sie zu
+ * überleben.
+ */
+export function deliveryWakeChannels(
+  kind: DeliveryKind,
+  opts?: { revoke?: boolean },
+): { callPush: boolean; wakeup: WakeupKind | null } {
+  const how = deliveryWakeFor(kind, opts);
+  if (!how) return { callPush: false, wakeup: null };
+  switch (how.via) {
+    case "wakeup":
+      return { callPush: false, wakeup: how.kind };
+    case "call-push":
+      return { callPush: true, wakeup: null };
+    case "call-push+wakeup":
+      return { callPush: true, wakeup: how.kind };
+  }
+}
+
 /** Wie ein nicht erreichtes Ziel dieser Sorte geweckt wird — oder gar nicht. */
 function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstruction | null {
   const wake = DELIVERY_RULES[kind].wake;
@@ -808,7 +922,7 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
  * Ein `park`, das der Aufrufer nicht anbietet, wird nicht ersatzweise erfunden:
  * die Zeile sagt, was passieren SOLL, der Aufrufer liefert das Werkzeug dafür.
  * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
- * stillen Erfolg.
+ * stillen Erfolg. Dasselbe gilt für den Spiegel ({@link DeliveryOutcome.mirrored}).
  */
 export async function deliver(
   kind: DeliveryKind,
@@ -837,30 +951,47 @@ export async function deliver(
   const wokenDeviceIds: string[] = [];
   let delivered = false;
 
-  if (rule.mirror.via === "pot" && wire.mirror) await wire.mirror();
+  let mirrored = false;
+  if (rule.mirror.via === "pot" && wire.mirror) {
+    await wire.mirror();
+    mirrored = true;
+  }
 
-  const parkBefore = rule.durability.parkAt === "before-send";
-  const parkAfterFailure = rule.durability.parkAt === "after-failed-send";
-  const history = rule.durability.parkAt === "none" ? false : rule.durability.sendHistory;
+  const parkAt = rule.durability.parkAt;
+  const history = parkAt === "none" ? false : rule.durability.sendHistory;
+  // `before-send-if-acked` ist KEINE dritte Reihenfolge, sondern die Wahl
+  // zwischen den beiden vorhandenen — je Ziel, weil sie an der Gegenseite hängt
+  // und nicht an der Sorte. Ohne Antwort gilt „quittiert nicht": der vorsichtige
+  // Fall ist der, der nichts mehrfach ueberträgt.
+  const parksBefore = (target: DeliveryTarget): boolean =>
+    parkAt === "before-send" ||
+    (parkAt === "before-send-if-acked" && wire.acknowledges?.(target) === true);
+
+  const park = async (target: DeliveryTarget): Promise<void> => {
+    if (!wire.park) return;
+    // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
+    // Ergebnis; alles andere (auch `undefined`) gilt als vorgemerkt.
+    if ((await wire.park(target)) === false) return;
+    parkedDeviceIds.push(target.deviceId);
+  };
 
   for (const target of targets) {
     wire.ensure?.(target);
-    if (parkBefore && wire.park) {
-      await wire.park(target);
-      parkedDeviceIds.push(target.deviceId);
+    const before = parksBefore(target);
+    if (before) {
+      await park(target);
+      if (history) wire.note?.(target, "queued");
     }
-    if (parkBefore && history) wire.note?.(target, "queued");
     const ok = await wire.send(target);
     if (ok) {
       delivered = true;
       if (history) wire.note?.(target, "sent");
     } else {
       pendingDeviceIds.push(target.deviceId);
-      if (parkAfterFailure && wire.park) {
-        await wire.park(target);
-        parkedDeviceIds.push(target.deviceId);
+      if (!before && parkAt !== "none") {
+        await park(target);
+        if (history) wire.note?.(target, "queued");
       }
-      if (parkAfterFailure && history) wire.note?.(target, "queued");
     }
   }
 
@@ -880,5 +1011,5 @@ export async function deliver(
     }
   }
 
-  return { delivered, targets, pendingDeviceIds, parkedDeviceIds, wokenDeviceIds };
+  return { delivered, targets, pendingDeviceIds, parkedDeviceIds, wokenDeviceIds, mirrored };
 }

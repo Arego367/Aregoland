@@ -165,7 +165,9 @@ export function resolveAllKnownRooms(myDeviceId: string, contactDeviceId: string
  */
 export function ensureCallTargetsConnected(
   connect: (roomId: string) => void,
-  targets: CallTarget[],
+  // Nur die Room-Kennung — seit 1661 kommen die Ziele als `DeliveryTarget` aus
+  // der Zeile `call`. Beide Formen tragen sie, und mehr braucht es hier nicht.
+  targets: Array<{ roomId: string }>,
 ): void {
   for (const t of targets) connect(t.roomId);
 }

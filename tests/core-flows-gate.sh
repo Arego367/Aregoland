@@ -4860,10 +4860,15 @@ SMOKE_TESTS=(
   #        vormerken vor oder nach dem Senden, spiegeln vor dem Senden, wecken
   #        nur der nicht erreichten.
   #        WAS ER NICHT KANN, und das gehoert dazu: er sagt NICHTS darueber, ob
-  #        die App diese Tuer benutzt. Zum Zeitpunkt des Eintrags ruft sie
-  #        niemand; das Umhaengen ist der naechste Schritt. Solange die
-  #        tieferliegenden Sende-Funktionen von ueberall erreichbar sind, ist die
-  #        Tuer eine Bitte und kein Riegel.
+  #        die App diese Tuer benutzt — er misst, dass sie richtig ANTWORTET.
+  #        Das ist seit 1661b die Zusage des Laufs
+  #        `delivery-pipeline-wired.smoke.mjs` (BEIM NAMEN genannt, nicht als
+  #        „der Eintrag darunter"): Nachricht, Datei, Anruf und Klingeln gehen
+  #        durch die Tuer, und die Ziel-Mengen haben sich dabei nicht
+  #        verschoben. Die uebrigen Sorten noch nicht, und ein zweiter Weg
+  #        hinaus ist weiter offen — solange die tieferliegenden Sende-
+  #        Funktionen von ueberall erreichbar sind, ist die Tuer eine Bitte und
+  #        kein Riegel.
   #        UND SIE SCHWEIGT NICHT, WO SIE NICHT TRAEGT: eine Sorte, die diese
   #        Tuer nicht nimmt (`server-relay`, das Haus — es liegt in 1646), WIRFT.
   #        Ohne das liefe der Aufruf durch, faende null Ziele und meldete „nicht
@@ -4882,6 +4887,50 @@ SMOKE_TESTS=(
   #        Verweise still falsch — sie zeigen dann auf den Neuen. Darum steht
   #        dieser hier und nennt seinen Verwandten beim NAMEN.
   tests/delivery-pipeline.smoke.mjs
+  # DIE ZUSTELL-TUER WIRD BENUTZT (1661b, S12/P16). Der Eintrag ueber diesem
+  #        (`delivery-pipeline.smoke.mjs`, BEIM NAMEN, damit ein spaeter
+  #        eingeschobener Eintrag diesen Verweis nicht still umbiegt) misst, dass
+  #        die Tuer richtig ANTWORTET. Dieser hier misst, dass der Verkehr
+  #        wirklich durch sie laeuft — und die eine Frage, an der ein
+  #        verhaltenserhaltendes Umhaengen scheitert: hat sich dabei eine
+  #        ZIEL-MENGE verschoben?
+  #        DIE ZUSICHERUNG: fuer `message`/`file`/`call` ist die Menge Feld fuer
+  #        Feld dieselbe wie die des alten Aufloesers (`resolveCallTargets`),
+  #        fuer `group-call` dieselbe wie die von `deliveryFanOut` — an echten
+  #        P-256-Schluesseln und echten beglaubigten Geraete-Listen, nicht gegen
+  #        eine Abschrift. Mit Gegenprobe in beide Richtungen: die Menge traegt
+  #        wirklich ein Zweitgeraet (sonst hiesse „gleich" nur, dass beide leer
+  #        sind), und eine Sorte mit anderer Spalte 1 (`calendar`) ist ungleich
+  #        (sonst hiesse „gleich" nur, dass der Vergleich nichts sieht). Dazu:
+  #        der Weck-Kanal kommt aus der Zeile — als BEZIEHUNG zwischen Anruf und
+  #        Klingeln („beide klingeln nativ, genau EINES weckt zusaetzlich"), denn
+  #        eine Vertauschung traegt dieselben Werte (1575f); die Anweisung wird
+  #        am ECHTEN Push-Modul gegen einen abgefangenen `fetch` ausgefuehrt
+  #        (`/push/call` gegen `/push/wakeup`); und der echte `fanOutText` laeuft
+  #        wirklich, samt Blick in die Warteschlange VOR dem Senden.
+  #        UND ZWEI STELLEN, AN DENEN NICHT GESCHWIEGEN WIRD: ein Anruf-Push ohne
+  #        Anruf-Art WIRFT (ein Klingeln, das nicht klingelt, saehe von aussen aus
+  #        wie ein Empfaenger, der nicht abnimmt), und ein fehlender Spiegel
+  #        steht als `mirrored:false` im Ergebnis statt als stilles Ja (**P16**).
+  #        WAS ER NICHT KANN: die Aufrufstellen von Anruf und Klingeln sind hier
+  #        nicht gefahren (React-/Orchestrator-Ebene) — gemessen wird, dass die
+  #        Zeile richtig antwortet, nicht dass jene Stellen sie fragen. Und er
+  #        sagt nichts darueber, ob es noch einen zweiten Weg hinaus gibt; das
+  #        ist Schritt E.
+  #        Gemessen gegen 0a863546 + diesem Umbau: hier (Node 22.22.1) heil 5/5
+  #        gruen; auf der Gate-Maschine (Node 22.23.2) einzeln gefahren heil 3/3
+  #        gruen und ein Mutant 3/3 rot. Neun Mutanten, acht je ROT 3/3 an ACHT VERSCHIEDENEN Halten,
+  #        einer absichtlich GRUEN GEBLIEBEN (durchgehende Umbenennung zweier
+  #        Tuer-Funktionen). Ein zehnter (`group-call` -> `anchor-fanout`) blieb
+  #        ebenfalls gruen, und das ist eine Messung und keine Luecke: fuer einen
+  #        gewoehnlichen Kontakt liefern beide Formen dieselbe Menge — dieser
+  #        Lauf nagelt fuers Klingeln fest, DASS und WIE WEIT aufgefaechert wird,
+  #        nicht ueber welchen der beiden Wege.
+  #        Nach dem fremden Commit dc5baefa (1662b, u.a. `sync-engine.ts` — ein
+  #        Modul, durch das dieser Lauf geht) noch einmal gefahren, VOR dem
+  #        Nachlesen ob es greifen kann (1562aa): heil 3/3 gruen, ein Mutant 3/3
+  #        rot (1562v).
+  tests/delivery-pipeline-wired.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die

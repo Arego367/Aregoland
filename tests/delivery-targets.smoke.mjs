@@ -39,6 +39,17 @@
 //     nicht dasselbe wie „der Text geht nur dorthin", und eine Sende-Stelle,
 //     die ihre Ziele anderswo herholt, saehe dort genauso gruen aus.
 //
+//  ABSCHNITT 7 IST SEIT 1661b EINE KETTE, NICHT EIN AUFRUF. Der Gruppen-Anruf
+//  fragt nicht mehr `deliveryFanOut` selbst, sondern die ZEILE `group-call` der
+//  Zustell-Tabelle, und deren Spalte 1 (`person-devices`) loest ueber diese Tuer
+//  auf. Die Zusage ist unveraendert; sie wird ueber zwei Glieder eingeloest, und
+//  beide werden geprueft — das zweite aus dem ECHTEN Modul, nicht aus einer
+//  Abschrift. Gemessen (je 3 Laeufe, jeder an SEINEM Halt):
+//    N1  App.tsx faellt auf `deliveryFanOut` zurueck   -> ROT 3/3, „…aus der Zeile `group-call`"
+//    N2  die Zeile `group-call` -> `anchor-only`       -> ROT 3/3, „…faechert ueber die Empfaenger-Tuer auf"
+//    N3  `person-devices` holt einen anderen Index     -> ROT 3/3, „…holt seinen Index wirklich aus dieser Tuer"
+//  heil davor und danach je 3/3 gruen.
+//
 //  WAS DIESER LAUF NICHT DECKT — die andere Wand desselben Raums (1606). Alles
 //  hier bewacht, WER den behauptbaren Satz LESEN darf. Der Beweis-Index hat
 //  daneben eine SCHREIB-Seite, und die ist eine eigene Klasse: ein Riegel an den
@@ -459,6 +470,7 @@ const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
 const { clearServerVerbuende } = await import("../src/app/lib/signal/guardian-targets.ts");
 const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts");
 const { buildDeliveryIndex, deliveryFanOut } = await import("../src/app/lib/delivery-targets.ts");
+const { DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
@@ -1565,8 +1577,26 @@ for (const e of leck) console.log(`       · ${e.datei} | ${e.tuer ?? e.exp} —
 // Quelltext-Riegel dran.
 console.log("\n── 7. Die Sende-Stellen greifen zur Empfaenger-Tuer ──");
 const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
-ok(appSrc.includes('deliveryFanOut(args.memberDeviceIds, { exclude: me.deviceId })'),
-   "Gruppen-Anruf: die Klingel-Ziele kommen aus deliveryFanOut");
+// SEIT 1661b IST DIE KETTE HIER EINE STUFE LAENGER, UND DAS IST DER GRUND, WARUM
+// SIE ALS KETTE GEPRUEFT WIRD. `App.tsx` fragt nicht mehr `deliveryFanOut`
+// selbst, sondern die ZEILE `group-call` der Zustell-Tabelle — und deren Spalte 1
+// (`person-devices`) loest ueber genau diese Empfaenger-Tuer auf. Die Zusage ist
+// unveraendert („die Klingel-Ziele kommen aus der Tuer, nicht aus dem vollen
+// Index"), sie wird nur ueber zwei Glieder statt ueber eines eingeloest. Ein
+// Riegel, der weiter nach dem alten Aufruf faende, waere seit dem Umhaengen
+// falsch rot — und ein Eintrag, der bei einem fremden Umbau ausschlaegt, wird
+// weggeklickt statt gelesen (1575c). Also beide Glieder, und das zweite aus dem
+// ECHTEN Modul statt aus einer Abschrift.
+ok(/deliveryTargetsFor\(\s*["']group-call["']/.test(appSrc),
+   "Gruppen-Anruf: die Klingel-Ziele kommen aus der Zeile `group-call`");
+ok(DELIVERY_RULES["group-call"].targets.how === "person-devices",
+   `und diese Zeile faechert ueber die Empfaenger-Tuer auf (${DELIVERY_RULES["group-call"].targets.how})`);
+const pipelineSrc = readFileSync(new URL("../src/app/lib/delivery-pipeline.ts", import.meta.url), "utf8");
+ok(/case "person-devices"[\s\S]{0,400}buildDeliveryIndex\(\)/.test(pipelineSrc),
+   "und `person-devices` holt seinen Index wirklich aus dieser Tuer");
+// Die Gegenprobe auf das letzte Muster: es darf nicht auf JEDEN Zweig passen.
+ok(!/case "anchor-only"[\s\S]{0,200}buildDeliveryIndex\(\)/.test(pipelineSrc),
+   "Gegenprobe: `anchor-only` faechert NICHT ueber die Tuer auf — das Muster misst wirklich");
 ok(appSrc.includes('deliveryFanOut([identity.deviceId, ...round.guardianIds], { exclude: identity.deviceId })'),
    "Familien-Runde: die Verwalter-Liste geht an deliveryFanOut-Ziele");
 ok(appSrc.includes('const index = buildDeliveryIndex();'),
@@ -1717,7 +1747,11 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
     ensureFreshConnection: () => {},
     send: async (roomId, text) => { geschickt.push({ roomId, text }); return true; },
   };
-  const res = await fanOutText(manager, me.deviceId, gHandy.deviceId, GEHEIM, "m-1561");
+  // 1661b: `fanOutText` geht durch die Zustell-Tuer und weckt seither selbst —
+  // der Weck-Griff ist darum Pflicht. Hier wird er nie gebraucht (der Manager
+  // nimmt jede Sendung an), er gehoert aber zum Aufruf.
+  const waker = { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: { keyType: "jwk", privateKeyJwk: me.privateKeyJwk } };
+  const res = await fanOutText(manager, me.deviceId, gHandy.deviceId, GEHEIM, "m-1561", waker);
 
   ok(geschickt.length > 0, `Gegenprobe: der Versand ist ueberhaupt gelaufen (${geschickt.length}× send)`);
   ok(!geschickt.some((x) => x.roomId === malloryRaum), "der Text wird Mallorys Raum NICHT uebergeben");

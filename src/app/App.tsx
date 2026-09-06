@@ -159,6 +159,7 @@ import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import { signData } from "@/app/auth/crypto";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
+import { deliveryTargetsFor, deliveryWakeChannels } from "@/app/lib/delivery-pipeline";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
@@ -2371,7 +2372,18 @@ export default function App() {
     //
     // Die gerufene Kennung selbst bleibt IMMER Ziel (sie ist der Anker, keine
     // Behauptung) — enger wird nur der Kreis der Geschwister-Geräte.
-    const targets = new Set<string>(deliveryFanOut(args.memberDeviceIds, { exclude: me.deviceId }));
+    //
+    // 1661 (Schritt B): gefragt wird das über die Zeile `group-call` statt über
+    // `deliveryFanOut` von Hand. Dieselbe Auflösung (`person-devices` → dieselbe
+    // Empfänger-Tür, dasselbe Ausschließen des eigenen Geräts), nur kommt sie
+    // jetzt aus der Tabelle. Der Transport darunter bleibt hier: ein Klingeln
+    // weckt VOR dem ersten Ring und wiederholt in einem eigenen Fenster —
+    // `deliver` sendet je Ziel nacheinander und weckt danach (Grund im Kopf von
+    // `delivery-pipeline.ts`).
+    const targets = new Set<string>(
+      deliveryTargetsFor("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds })
+        .map((t) => t.deviceId),
+    );
     if (targets.size === 0) return;
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...Array.from(targets), me.deviceId];
@@ -2388,15 +2400,21 @@ export default function App() {
       contextName: args.contextName,
       memberDeviceIds: allDeviceIds,
     };
+    // Nativer System-Klingelton (wie 1:1): der Anruf-Push klingelt auch ein
+    // gesperrtes/geschlossenes Gerät; die Annahme dort wird über den 84b-Puffer
+    // angewandt, sobald der P2P-Ring das Banner gesetzt hat (gleicher
+    // Pair-Room). Zusätzlich der inhaltslose Weck-Ruf fürs Web.
+    //
+    // 1661: WELCHE dieser beiden Kanäle das Klingeln benutzt, steht in der Zeile
+    // `group-call` (`call-push+wakeup`) und nicht mehr hier. Das ist der
+    // gemessene Unterschied zum 1:1-Anruf, der allein den Anruf-Push schickt —
+    // vorher stand er als zwei Zeilen Code in zwei Dateien.
+    const wake = deliveryWakeChannels("group-call");
     for (const target of Array.from(targets)) {
       const rid = deriveRoomId(me.deviceId, target);
       manager.connect(rid);
-      // Nativer System-Klingelton (wie 1:1): der Anruf-Push klingelt auch ein
-      // gesperrtes/geschlossenes Gerät; die Annahme dort wird über den
-      // 84b-Puffer angewandt, sobald der P2P-Ring das Banner gesetzt hat
-      // (gleicher Pair-Room). Zusätzlich der inhaltslose Weck-Ruf fürs Web.
-      void sendCallPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk, args.mediaType);
-      void sendMessageWakeup(me.deviceId, signingKey, target, me.publicKeyJwk);
+      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk, args.mediaType);
+      if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, target, me.publicKeyJwk, wake.wakeup);
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
@@ -2561,11 +2579,13 @@ export default function App() {
     // genau einem bekannten Gerät = exakt der heutige Einzel-send (keine Regression).
     // Nicht live erreichte Geräte warten pro Ziel-Room in der Pending-Queue; wir
     // wecken sie per inhaltslosem Push (350c), der Reconnect-Flush sendet dann nach.
-    const { delivered, pendingDeviceIds } = await fanOutText(manager, me.deviceId, data.id, text, msgId);
-    if (pendingDeviceIds.length > 0) {
-      const signingKey = getSigningKey(me);
-      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
-    }
+    // 1661: Wecken entscheidet die Zeile `message`, nicht diese Stelle — der
+    // Fan-out geht durch die Zustell-Tür und weckt die nicht erreichten Ziele
+    // selbst. Hier steht nur noch, WOMIT geweckt werden darf (eigenes Gerät +
+    // Schlüssel), nicht mehr, wen und mit welcher Sorte.
+    const { delivered } = await fanOutText(manager, me.deviceId, data.id, text, msgId, {
+      deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
+    });
     return delivered ? 'delivered' : 'pending';
   }, [manager, identity]);
 
@@ -2627,12 +2647,12 @@ export default function App() {
     // still verlieren — pro Ziel-Room in die Datei-Wiederhol-Queue (IndexedDB) legen
     // und das Gerät wecken; der Reconnect-/Signal-Konvergenz-Flush sendet sie nach,
     // sobald die geprüfte Leitung steht. 'delivered' = mind. ein Gerät hat sie live.
-    const { delivered, pendingDeviceIds } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId, mediaId);
-    if (pendingDeviceIds.length > 0) {
-      const signingKey = getSigningKey(me);
-      // 873h/G2: 1:1-Datei weckt mit kind 'file' → „Neue Datei".
-      for (const deviceId of pendingDeviceIds) void sendWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk, 'file');
-    }
+    // 1661: 873h/G2 („die Datei weckt mit kind 'file'") steht jetzt als Spalte in
+    // der Zeile `file` und nicht mehr hier — die Tür weckt die nicht erreichten
+    // Ziele selbst und nimmt die Weck-Sorte aus der Tabelle.
+    const { delivered } = await fanOutFile(manager, me.deviceId, data.id, fileData, fileName, fileMime, msgId, {
+      deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
+    }, mediaId);
     return delivered;
   }, [manager, identity]);
 
@@ -2931,14 +2951,13 @@ export default function App() {
     // 506 Multi-Device Phase 4b: auch die Ablehn-Nachricht an ALLE Geräte des Anrufers
     // fächern (Fast-Path bei einem Gerät = heutiger Einzel-send). Nicht erreichte Geräte
     // warten pro Ziel-Room in der Pending-Queue und werden geweckt (350c).
-    const { pendingDeviceIds } = await fanOutText(manager, me.deviceId, chatId, trimmed, msgId);
     // 802 (4.77): KEIN optimistisches 'delivered' mehr — send()==true beweist keine
     // Zustellung (Kanal kann eingefroren sein). Die Nachricht liegt seit Outbox-first
     // in der Queue; der Status wechselt erst mit der Empfangs-Quittung (onDeliveryAck).
-    if (pendingDeviceIds.length > 0) {
-      const signingKey = getSigningKey(me);
-      for (const deviceId of pendingDeviceIds) void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
-    }
+    // 1661: Wecken macht die Tür aus der Zeile `message`.
+    await fanOutText(manager, me.deviceId, chatId, trimmed, msgId, {
+      deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
+    });
   }, [incomingCall, rejectIncomingCall, manager, identity]);
 
   // 84b: Annehmen/Ablehnen aus der nativen Anruf-Benachrichtigung. Die native

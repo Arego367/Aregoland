@@ -1,0 +1,473 @@
+// Die Zustell-Tuer wird BENUTZT: Nachricht, Datei, Anruf und Klingeln gehen
+// durch sie hindurch — und die Ziel-Mengen haben sich dabei nicht verschoben
+// (Deckblatt 1661, Schritt B).
+//
+// WARUM DIESER LAUF NEBEN `delivery-pipeline.smoke.mjs` STEHT. Der dortige Lauf
+// sagt ausdruecklich, was er NICHT deckt: „er sagt nichts darueber, ob die App
+// diese Tuer benutzt" — zum Zeitpunkt von Schritt A rief sie niemand. Genau das
+// ist die Zusage von Schritt B, und sie ist eine andere: dort wird gemessen,
+// dass die Tuer richtig ANTWORTET, hier, dass der Verkehr wirklich durch sie
+// laeuft und sich dabei nichts verschoben hat.
+//
+// DIE EINE FRAGE, DIE ALLES TRAEGT: hat sich beim Umhaengen eine ZIEL-MENGE
+// verschoben? Ein Umhaengen, das mehr oder weniger Geraete erreicht, ist keine
+// Umhaengung, sondern eine Verhaltensaenderung — und zwar an der Stelle, an der
+// 1561 sieben Sende-Stellen auf eine gezogen hat. Abschnitt 1 misst das gegen
+// die ALTEN Aufloeser (`resolveCallTargets`, `deliveryFanOut`), Feld fuer Feld,
+// nicht gegen eine Abschrift ihrer Ergebnisse.
+//
+// WAS DIESER LAUF PRUEFT:
+//
+//  1. GLEICHHEIT DER ZIEL-MENGEN. Fuer `message`/`file`/`call` gegen
+//     `resolveCallTargets`, fuer `group-call` gegen `deliveryFanOut` — an echten
+//     P-256-Schluesseln und echten, beglaubigten Geraete-Listen (**A13**,
+//     derselbe Aufbau wie `delivery-targets.smoke.mjs`). Mit Gegenprobe in beide
+//     Richtungen: die Menge traegt wirklich ein Zweitgeraet (sonst hiesse
+//     „gleich" nur, dass beide leer sind), und eine Sorte mit ANDERER Spalte 1
+//     (`calendar`, `anchor-only`) ist ungleich — sonst hiesse „gleich" nur, dass
+//     der Vergleich nichts sieht.
+//  2. DER WECK-KANAL KOMMT AUS DER ZEILE. Und zwar als BEZIEHUNG zwischen
+//     Anruf und Klingeln („beide klingeln nativ, genau EINES weckt zusaetzlich"),
+//     nicht als Vorkommen einzelner Werte: eine Vertauschung traegt dieselben
+//     Werte (1575f).
+//  3. DIE ANWEISUNG WIRD AUSGEFUEHRT — gemessen am ECHTEN Push-Modul gegen
+//     einen abgefangenen `fetch`, also an den wirklich gerufenen Endpunkten
+//     (`/push/call`, `/push/wakeup`), nicht an einem Nachbau. Dazu der Wurf,
+//     wenn ein Anruf-Push ohne Anruf-Art verlangt wird: ein Klingeln, das nicht
+//     klingelt, saehe von aussen aus wie ein Empfaenger, der nicht abnimmt
+//     (**P16**).
+//  4. DIE DATEI-SPALTE, DIE BEIM UMHAENGEN ENTSTANDEN IST. `parkAt:
+//     "before-send-if-acked"` — in Schritt A stand dort `before-send` und der
+//     Alt-Client-Vorbehalt als HALBSATZ im Kommentar daneben. Gemessen wird die
+//     Beziehung: dieselbe Sorte, zwei Gegenseiten, zwei Reihenfolgen.
+//  5. EIN FEHLENDER SPIEGEL SAGT NEIN STATT ZU SCHWEIGEN (`mirrored`).
+//  6. DER ECHTE FAN-OUT. `fanOutText` gegen eine Attrappen-Leitung: die Ziele
+//     der Zeile werden bedient, VOR dem Senden liegt die Nachricht wirklich in
+//     der Warteschlange (in `localStorage` nachgesehen, nicht behauptet), und
+//     das nicht erreichte Geraet wird geweckt.
+//
+// WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
+//
+//  * ER SAGT NICHT, DASS ES KEINEN ZWEITEN WEG HINAUS GIBT. Die tieferliegenden
+//    Sende-Funktionen sind weiter von ueberall erreichbar; das ist Schritt E.
+//    Dieser Lauf misst, dass die vier Sorten durch die Tuer gehen, nicht dass
+//    niemand an ihr vorbeigeht.
+//  * ANRUF UND KLINGELN GEHEN NUR MIT ZWEI SPALTEN DURCH (Ziele und Weckruf).
+//    Ihr Transport bleibt beim Feature, mit Grund im Kopf von
+//    `delivery-pipeline.ts` — dieser Lauf misst darum ihre Ziel-Menge und ihren
+//    Weck-Kanal, nicht ihre Sende-Schleife.
+//  * DIE AUFRUFSTELLEN VON ANRUF UND KLINGELN SIND HIER NICHT GEFAHREN. Sie
+//    liegen in `ChatScreen`, `App` und dem Anruf-Orchestrator, also auf
+//    React-/Orchestrator-Ebene; dieser Lauf misst, dass die ZEILE die richtige
+//    Antwort gibt, nicht dass jene drei Stellen sie auch fragen. Der Fan-out von
+//    Text und Datei ist dagegen ECHT gefahren (Abschnitt 6) — das ist der
+//    Unterschied, und er steht hier, damit ihn niemand ueberliest.
+//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene; `fetch` ist
+//    abgefangen. Dass wirklich ein Telefon klingelt, ist hier nicht gefahren.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt. Gegen `0a863546` (origin/main)
+// plus diesen Umbau, und jeder Mutant mit dem HALT, an dem er stirbt (zwei
+// Mutanten am selben Halt sagen nichts ueber die Halte dahinter, 1562at):
+//
+//   hier, Node v22.22.1:            heil 5 von 5 GRUEN
+//   auf der Gate-Maschine,
+//   Node v22.23.2 (einzeln,
+//   nicht das ganze Gate):          heil 3 von 3 GRUEN  ·  M1 3 von 3 ROT
+//
+// Die zweite Zeile steht da, weil eine Zahl von HIER nichts darueber sagt, wie
+// der Lauf DORT ausfaellt: das Gate laeuft auf dem Bau-Server, und die
+// Nebenfassung weicht ab (Card 0.54). Gemessen ist beides, nicht nur das
+// naheliegende.
+//
+// UND NOCH EINMAL NACH EINEM FREMDEN COMMIT. Waehrend dieser Umbau lief, kam
+// `dc5baefa` (1662b) auf `main` und fasste u.a. `sync-engine.ts` an — ein
+// Modul, durch das dieser Lauf geht (der Aufbau der Geraete-Listen laeuft
+// darueber, sichtbar an seiner Warnung im Protokoll). Also gemessen und nicht
+// geschlossen, und zwar VOR dem Nachlesen, ob es ueberhaupt greifen kann
+// (1562aa): mit den Dateien von `dc5baefa` im Baum blieb heil 3 von 3 GRUEN,
+// und M1 wurde 3 von 3 ROT — die andere Haelfte der Zahl, die eine fremde
+// Aenderung still kippen koennte (1562v).
+//
+// UND JEDER MUTANT MIT DEM HALT, AN DEM ER STIRBT — zwei Mutanten am selben
+// Halt sagen nichts ueber die Halte dahinter (1562at):
+//
+//   M1  `call` faechert nicht mehr auf (-> `anchor-only`)
+//                                -> ROT 3/3, Abschnitt 1 „call: Ziel-Menge unveraendert …"
+//   M2  `group-call` -> `anchor-fanout`
+//                                -> GRUEN GEBLIEBEN 3/3 (s.u., das ist eine Messung)
+//   M2b `group-call` -> `anchor-only` (gar kein Fan-out)
+//                                -> ROT 3/3, Abschnitt 1 „group-call: Ziel-Menge unveraendert …"
+//   M3  Klingeln weckt nur noch nativ (-> `call-push`)
+//                                -> ROT 3/3, Abschnitt 2 „genau EINES von beiden weckt zusaetzlich …"
+//   M4  Datei -> `before-send` (die Alt-Client-Spalte wieder weg)
+//                                -> ROT 3/3, Abschnitt 4 „Datei an einen Alt-Client …"
+//   M5  `mirrored` immer `true`
+//                                -> ROT 3/3, Abschnitt 5 „ohne Spiegel-Griff … `mirrored:false`"
+//   M6  Anruf-Push ohne Anruf-Art still ueberspringen statt werfen
+//                                -> ROT 3/3, Abschnitt 3 „ein Anruf-Push ohne Anruf-Art wirft"
+//   M7  `fanOutText` merkt nicht mehr vor (`park` weg)
+//                                -> ROT 3/3, Abschnitt 6 „vor dem Senden liegt die Nachricht … in der Warteschlange"
+//   M8  `fanOutText` weckt nicht mehr (`wake` weg)
+//                                -> ROT 3/3, Abschnitt 6 „genau das nicht erreichte Geraet wird geweckt"
+//   M9  durchgehende Umbenennung zweier Tuer-Funktionen
+//                                -> GRUEN GEBLIEBEN 3/3
+//
+// M9 wird gesetzt, um zu sehen, dass er NICHT rot wird: ein Lauf, der bei einer
+// harmlosen Umbenennung ausschlaegt, zeigt auf Namen statt auf Zusagen und wird
+// beim naechsten fremden Umbau weggeklickt (1575c).
+//
+// M2 IST DER LEHRREICHE, UND ER IST KEINE LUECKE DIESES LAUFS, SONDERN EINE
+// MESSUNG. `anchor-fanout` und `person-devices` liefern fuer einen GEWOEHNLICHEN
+// Kontakt dieselbe Menge — beide loesen ueber die Empfaenger-Tuer auf, und der
+// zweite Weg von `anchor-fanout` (die beglaubigte Kontakt-Liste, die
+// server-aufgeloesten Verwalter-Geraete) traegt hier nichts bei, was der
+// Personen-Index nicht ohnehin haette. Abschnitt 1 nagelt fuer das Klingeln
+// darum fest, DASS aufgefaechert wird und WIE WEIT (M2b faellt), nicht ueber
+// WELCHEN der beiden Wege. Wer das braucht, misst es an einer Verfassung, in der
+// die beiden auseinandergehen — die gibt es (Verwalter-Verbund), und sie steht
+// hier bewusst nicht, weil eine ungemessene Zeile schlimmer ist als keine
+// (**A17**).
+//
+// Laeuft als:  npx tsx tests/delivery-pipeline-wired.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+// Jeder Netz-Griff wird abgefangen und MITGESCHRIEBEN — Abschnitt 3 und 6 lesen
+// daran ab, welcher Push wirklich gerufen wurde. Kein Nachbau des Push-Moduls:
+// gemessen wird an seinem echten Ausgang.
+const pushes = [];
+globalThis.fetch = async (url, init) => {
+  pushes.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+  return { ok: true, status: 200, json: async () => ({ ok: true }) };
+};
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
+  await import("../src/app/lib/device-roster-share.ts");
+const { clearServerVerbuende } = await import("../src/app/lib/signal/guardian-targets.ts");
+const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts");
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+// DIE ALTEN AUFLOESER — gegen sie wird die Gleichheit gemessen. Sie stehen
+// unveraendert im Baum; wer sie eines Tages ausbaut, macht diesen Lauf rot, und
+// das ist richtig so: dann ist die Vergleichszahl weg.
+const { resolveCallTargets } = await import("../src/app/lib/call-targets.ts");
+const { deliveryFanOut } = await import("../src/app/lib/delivery-targets.ts");
+const tuer = await import("../src/app/lib/delivery-pipeline.ts");
+const { DELIVERY_RULES, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor, deliver } = tuer;
+const { sendDeliveryWake } = await import("../src/app/lib/delivery-push.ts");
+const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
+const { loadPendingMessages } = await import("../src/app/lib/chats.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
+
+const STAMP = "2026-02-01T00:00:00.000Z";
+
+async function newDevice() {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+/**
+ * Eine ganze Person aufbauen und ihre `device_roster`-Nachricht ueber den ECHTEN
+ * Sende-Weg bauen lassen — nicht ueber eine nachgebaute kanonische Form, sonst
+ * pruefte der Lauf nur zwei Kopien derselben Idee gegeneinander. Uebernommen aus
+ * `delivery-pipeline.smoke.mjs` (**A13**).
+ */
+async function buildPerson(deviceCount) {
+  const devices = [];
+  for (let i = 0; i < deviceCount; i++) devices.push(await newDevice());
+  const acct = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const asDevice = (d, extra = {}) => store.set("aregoland_identity", JSON.stringify({
+    deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, privateKeyJwk: d.privateKeyJwk,
+    keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", ...extra,
+  }));
+
+  const certs = {};
+  store.set("aregoland_account_key", JSON.stringify({ publicKeyJwk: acct.publicKeyJwk, privateKeyJwk: acct.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z" }));
+  for (const d of [...devices.slice(1), devices[0]]) {
+    asDevice(d);
+    store.delete("aregoland_account_key_cert");
+    certs[d.deviceId] = await ensureAccountKeyCert({ allowTouch: false });
+  }
+
+  asDevice(devices[0], { isMainDevice: true });
+  const roster = {};
+  for (const [i, d] of devices.entries()) {
+    roster[d.deviceId] = { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0, updatedAt: STAMP, accountKeyCert: certs[d.deviceId] };
+  }
+  store.set("aregoland_account_devices", JSON.stringify(roster));
+  store.set("aregoland_account_devices_share_at", STAMP);
+  store.delete("aregoland_account_devices_share_sig");
+  const msg = await buildMyDeviceRosterMessage();
+  return { devices, msg };
+}
+
+// ── Die Welt aufbauen: ich, Bea (Handy+PC), Cem (Handy+PC) ──────────────────
+store.clear();
+const bea = await buildPerson(2);
+const [beaHandy, beaPc] = bea.devices;
+store.clear();
+const cem = await buildPerson(2);
+const [cemHandy, cemPc] = cem.devices;
+
+clearServerVerbuende();
+clearProvenKinship();
+store.clear();
+const ich = await newDevice();
+store.set("aregoland_identity", JSON.stringify({
+  deviceId: ich.deviceId, publicKeyJwk: ich.publicKeyJwk, privateKeyJwk: ich.privateKeyJwk,
+  keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z", displayName: "Ich",
+}));
+store.set("aregoland_contacts", JSON.stringify([
+  { deviceId: beaHandy.deviceId, displayName: "Bea", addedAt: "2026-01-01T00:00:00.000Z" },
+  { deviceId: cemHandy.deviceId, displayName: "Cem", addedAt: "2026-01-01T00:00:00.000Z" },
+]));
+ok(await handleIncomingDeviceRoster(beaHandy.deviceId, bea.msg), "Vorbedingung: Beas beglaubigte Liste kommt an");
+ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: Cems beglaubigte Liste kommt an");
+
+// ── Abschnitt 1: die Ziel-Mengen haben sich NICHT verschoben ─────────────────
+{
+  // Feld fuer Feld, Reihenfolge inbegriffen. `isKnown` heisst an der Tuer
+  // `isAnchor` — derselbe Begriff, und genau das wird hier mitgeprueft.
+  const alt = (anchor) => resolveCallTargets(ich.deviceId, anchor)
+    .map((t) => `${t.deviceId}|${t.roomId}|${t.isMain}|${t.isKnown}`);
+  const neu = (kind, anchor) => deliveryTargetsFor(kind, { fromDeviceId: ich.deviceId, anchors: [anchor] })
+    .map((t) => `${t.deviceId}|${t.roomId}|${t.isMain}|${t.isAnchor}`);
+
+  const vorher = alt(beaHandy.deviceId);
+  ok(vorher.length === 2, `Vorbedingung: der alte Aufloeser holt Beas Zweitgeraet dazu (${vorher.length})`);
+  ok(vorher.some((z) => z.startsWith(beaPc.deviceId)), "Gegenprobe: Beas PC ist wirklich in der ALTEN Menge");
+
+  for (const kind of ["message", "file", "call"]) {
+    ok(JSON.stringify(neu(kind, beaHandy.deviceId)) === JSON.stringify(vorher),
+       `${kind}: Ziel-Menge unveraendert gegenueber resolveCallTargets (${neu(kind, beaHandy.deviceId).length})`);
+  }
+
+  // Die Gegenprobe, dass dieser Vergleich UEBERHAUPT einen Unterschied sehen
+  // kann: der Termin loest dieselbe Person ueber `anchor-only` auf und ist
+  // darum ungleich. Ohne sie hiesse „gleich" vielleicht nur, dass beide Seiten
+  // dasselbe Nichts liefern.
+  ok(JSON.stringify(neu("calendar", beaHandy.deviceId)) !== JSON.stringify(vorher),
+     "Gegenprobe: eine Sorte mit anderer Spalte 1 ist ungleich — der Vergleich sieht Unterschiede");
+
+  // Das Klingeln: mehrere Menschen als Anker, gegen `deliveryFanOut` gemessen.
+  const mitglieder = [beaHandy.deviceId, cemHandy.deviceId];
+  const altRing = [...deliveryFanOut(mitglieder, { exclude: ich.deviceId })].sort();
+  const neuRing = deliveryTargetsFor("group-call", { fromDeviceId: ich.deviceId, anchors: mitglieder })
+    .map((t) => t.deviceId).sort();
+  ok(altRing.length === 4, `Vorbedingung: der alte Fan-out holt beide Geraete beider Menschen (${altRing.length})`);
+  ok(JSON.stringify(neuRing) === JSON.stringify(altRing),
+     `group-call: Ziel-Menge unveraendert gegenueber deliveryFanOut (${neuRing.length})`);
+
+  // Und die Beziehung, die eine reine Zaehlung nicht sieht: das Klingeln
+  // erreicht MEHR Geraete als der 1:1-Anruf an einen der beiden, weil es zwei
+  // Menschen adressiert — nicht, weil es weiter aufloest.
+  ok(neuRing.length === neu("call", beaHandy.deviceId).length + neu("call", cemHandy.deviceId).length,
+     "Klingeln = Anruf an Bea + Anruf an Cem, ohne Ueberschuss");
+}
+
+// ── Abschnitt 2: der Weck-Kanal kommt aus der Zeile ──────────────────────────
+{
+  const anruf = deliveryWakeChannels("call");
+  const klingeln = deliveryWakeChannels("group-call");
+  const nachricht = deliveryWakeChannels("message");
+  const datei = deliveryWakeChannels("file");
+
+  // BEZIEHUNG statt Vorkommen: eine Vertauschung der beiden Zeilen traegt
+  // dieselben Werte und muesste hier durchfallen.
+  ok(anruf.callPush && klingeln.callPush, "Anruf und Klingeln klingeln beide nativ");
+  ok([anruf, klingeln].filter((x) => x.wakeup !== null).length === 1,
+     "genau EINES von beiden weckt zusaetzlich gewoehnlich");
+  ok(klingeln.wakeup !== null && anruf.wakeup === null,
+     "und zwar das Klingeln, nicht der Anruf — nicht umgekehrt");
+  ok(!nachricht.callPush && !datei.callPush, "Nachricht und Datei klingeln nie nativ");
+  ok(nachricht.wakeup !== datei.wakeup,
+     `Nachricht und Datei wecken mit verschiedenen Sorten (${nachricht.wakeup} / ${datei.wakeup})`);
+
+  // Die Kanaele sind aus der TABELLE abgeleitet und nicht daneben getippt:
+  // dieselbe Zeile, dieselbe Antwort.
+  for (const kind of Object.keys(DELIVERY_RULES)) {
+    const k = deliveryWakeChannels(kind);
+    const w = DELIVERY_RULES[kind].wake;
+    const erwartetPush = w.via === "call-push" || w.via === "call-push+wakeup";
+    ok(k.callPush === erwartetPush, `${kind}: Anruf-Push folgt der Zeile (${k.callPush})`);
+  }
+}
+
+// ── Abschnitt 3: die Anweisung wird wirklich ausgefuehrt ─────────────────────
+{
+  const waker = { deviceId: ich.deviceId, publicKeyJwk: ich.publicKeyJwk, signingKey: { keyType: "jwk", privateKeyJwk: ich.privateKeyJwk } };
+  const ziel = (d) => ({ deviceId: d.deviceId, roomId: deriveRoomId(ich.deviceId, d.deviceId) });
+
+  pushes.length = 0;
+  sendDeliveryWake(waker, ziel(beaHandy), deliveryWakeFor("group-call"), { callType: "audio" });
+  await new Promise((r) => setTimeout(r, 50));
+  const wege = pushes.map((p) => p.url.replace(/^.*\/push\//, "push/"));
+  ok(wege.includes("push/call") && wege.includes("push/wakeup"),
+     `Klingeln schickt BEIDE Pushes (${wege.join(",")})`);
+
+  // Gegenprobe: der 1:1-Anruf schickt nur den einen. Anderes Ziel, damit die
+  // 20-s-Drossel des Weckrufs die Aussage nicht traegt statt der Zeile.
+  pushes.length = 0;
+  sendDeliveryWake(waker, ziel(cemHandy), deliveryWakeFor("call"), { callType: "video" });
+  await new Promise((r) => setTimeout(r, 50));
+  const wege2 = pushes.map((p) => p.url.replace(/^.*\/push\//, "push/"));
+  ok(wege2.includes("push/call") && !wege2.includes("push/wakeup"),
+     `Anruf schickt nur den Anruf-Push (${wege2.join(",")})`);
+  ok(pushes.some((p) => p.body?.call_type === "video" || p.body?.callType === "video" || JSON.stringify(p.body).includes("video")),
+     "die Anruf-Art reist mit");
+
+  // Und ohne Anruf-Art wird geworfen statt still nur den halben Weckruf zu
+  // schicken (**P16**).
+  let geworfen = null;
+  try { sendDeliveryWake(waker, ziel(beaPc), { via: "call-push" }); } catch (e) { geworfen = e; }
+  ok(geworfen instanceof Error && /Anruf-Art/.test(String(geworfen.message)),
+     `ein Anruf-Push ohne Anruf-Art wirft (${geworfen?.message ?? "nichts geworfen"})`);
+}
+
+/** Eine Leitung, die jeden Griff der Tuer in der Reihenfolge mitschreibt. */
+function draht(sendResult, acked) {
+  const spur = [];
+  const w = {
+    spur,
+    send: async (t) => { spur.push(`send:${t.deviceId}`); return typeof sendResult === "function" ? sendResult(t) : sendResult; },
+    ensure: (t) => { spur.push(`ensure:${t.deviceId}`); },
+    park: (t) => { spur.push(`park:${t.deviceId}`); },
+    note: (t, phase) => { spur.push(`note:${phase}:${t.deviceId}`); },
+    wake: (t, how) => { spur.push(`wake:${how.via}:${how.kind ?? "-"}:${t.deviceId}`); },
+  };
+  if (acked !== undefined) w.acknowledges = () => acked;
+  return w;
+}
+
+// ── Abschnitt 4: die Datei-Spalte, die beim Umhaengen entstanden ist ─────────
+//
+// `before-send-if-acked`: dieselbe Sorte, zwei Gegenseiten, zwei Reihenfolgen.
+// In Schritt A stand hier `before-send` und der Vorbehalt als Halbsatz im
+// Kommentar — genau die Bauform, die dieses Deckblatt einsammelt.
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  const a = draht(true, true);
+  await deliver("file", anfrage, a);
+  const parkA = a.spur.findIndex((s) => s.startsWith("park:"));
+  const sendA = a.spur.findIndex((s) => s.startsWith("send:"));
+  ok(parkA >= 0 && parkA < sendA, `Datei an eine quittierende Gegenseite: vorgemerkt VOR dem Senden (${a.spur.join(" ")})`);
+
+  const b = draht(false, false);
+  await deliver("file", anfrage, b);
+  const sendB = b.spur.findIndex((s) => s.startsWith("send:"));
+  const parkB = b.spur.findIndex((s) => s.startsWith("park:"));
+  ok(parkB >= 0 && sendB < parkB, `Datei an einen Alt-Client: erst nach dem Fehlschlag (${b.spur.join(" ")})`);
+
+  const c = draht(true, false);
+  await deliver("file", anfrage, c);
+  ok(!c.spur.some((s) => s.startsWith("park:")),
+     `Datei an einen Alt-Client, die durchgeht: gar nicht vorgemerkt (${c.spur.join(" ")})`);
+
+  // Und die Beziehung zur Nachricht: dieselbe Sorte Ziel, dieselbe Weck-Politik,
+  // GENAU EINE Spalte verschieden. Eine Vertauschung der beiden Zeilen traegt
+  // dieselben Werte und faellt hier durch.
+  const ohneProsa = (x) => {
+    if (Array.isArray(x)) return x.map(ohneProsa);
+    if (x && typeof x === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(x)) if (k !== "why") out[k] = ohneProsa(v);
+      return out;
+    }
+    return x;
+  };
+  const gleich = (x, y) => JSON.stringify(ohneProsa(x)) === JSON.stringify(ohneProsa(y));
+  const m = DELIVERY_RULES.message, f = DELIVERY_RULES.file;
+  ok(gleich(m.targets, f.targets) && gleich(m.offline, f.offline),
+     "Nachricht und Datei: dieselbe Ziel-Form, dieselbe Antwort auf Offline");
+  ok(f.durability.parkAt === "before-send-if-acked" && m.durability.parkAt === "before-send",
+     "die Datei fragt, die Nachricht nicht — nicht umgekehrt");
+}
+
+// ── Abschnitt 5: ein fehlender Spiegel sagt Nein statt zu schweigen ──────────
+{
+  const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
+
+  const ohne = await deliver("message", anfrage, draht(true));
+  ok(ohne.mirrored === false,
+     "Nachricht ohne Spiegel-Griff: das Ergebnis sagt `mirrored:false`, obwohl die Zeile einen Topf deklariert");
+  ok(DELIVERY_RULES.message.mirror.via === "pot",
+     "Gegenprobe: die Zeile deklariert wirklich einen Topf — sonst hiesse das false gar nichts");
+
+  const mit = draht(true);
+  mit.mirror = () => { mit.spur.push("mirror"); };
+  const erg = await deliver("message", anfrage, mit);
+  ok(erg.mirrored === true, "mit Griff: `mirrored:true`");
+
+  const anruf = draht(true);
+  anruf.mirror = () => { anruf.spur.push("mirror"); };
+  const ergAnruf = await deliver("call", anfrage, anruf);
+  ok(ergAnruf.mirrored === false && !anruf.spur.includes("mirror"),
+     "Anruf: kein Topf, also kein Spiegel — obwohl der Aufrufer einen anbietet");
+}
+
+// ── Abschnitt 6: der ECHTE Fan-out geht durch die Tuer ───────────────────────
+//
+// Nicht „die Tabelle sagt X", sondern „der Sende-Weg tut X". Die Attrappe ist
+// die LEITUNG (der P2P-Manager), nicht der Fan-out: gemessen wird der echte
+// `fanOutText` samt echter Warteschlange in `localStorage`.
+{
+  const gesehen = [];
+  const manager = {
+    ensureFreshConnection: (rid) => gesehen.push(`ensure:${rid}`),
+    send: async (rid) => {
+      gesehen.push(`send:${rid}`);
+      // Beim Senden an Beas Handy muss die Nachricht schon in der
+      // Warteschlange liegen — `before-send` ist keine Behauptung, sondern hier
+      // im Speicher nachgesehen.
+      gesehen.push(`queue:${rid}:${loadPendingMessages(rid).length}`);
+      return rid !== deriveRoomId(ich.deviceId, beaPc.deviceId);
+    },
+    sendFile: async () => true,
+    peerSupportsDelivery: () => true,
+  };
+  const waker = { deviceId: ich.deviceId, publicKeyJwk: ich.publicKeyJwk, signingKey: { keyType: "jwk", privateKeyJwk: ich.privateKeyJwk } };
+
+  pushes.length = 0;
+  const erg = await fanOutText(manager, ich.deviceId, beaHandy.deviceId, "hallo", "m-1", waker);
+  await new Promise((r) => setTimeout(r, 50));
+
+  const raumHandy = deriveRoomId(ich.deviceId, beaHandy.deviceId);
+  const raumPc = deriveRoomId(ich.deviceId, beaPc.deviceId);
+  ok(gesehen.includes(`send:${raumHandy}`) && gesehen.includes(`send:${raumPc}`),
+     `beide Ziel-Raeume der Zeile werden bedient (${gesehen.filter((x) => x.startsWith("send:")).length})`);
+  ok(gesehen.includes(`queue:${raumHandy}:1`),
+     `vor dem Senden liegt die Nachricht wirklich in der Warteschlange (${gesehen.filter((x) => x.startsWith("queue:")).join(",")})`);
+  ok(erg.delivered === true && erg.pendingDeviceIds.length === 1 && erg.pendingDeviceIds[0] === beaPc.deviceId,
+     `nur das nicht erreichte Geraet bleibt offen (${erg.pendingDeviceIds.length})`);
+
+  const geweckt = pushes.filter((p) => /\/push\/wakeup$/.test(p.url));
+  ok(geweckt.length === 1 && geweckt[0].body?.target_device_id === beaPc.deviceId,
+     `genau das nicht erreichte Geraet wird geweckt (${geweckt.length})`);
+  ok(geweckt[0]?.body?.kind === "message",
+     `und mit der Weck-Sorte aus der Zeile (${geweckt[0]?.body?.kind})`);
+  ok(!pushes.some((p) => /\/push\/call$/.test(p.url)),
+     "Gegenprobe: eine Nachricht klingelt nicht nativ");
+}
+
+console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

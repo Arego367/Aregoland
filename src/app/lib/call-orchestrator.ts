@@ -30,7 +30,8 @@
 
 import { CallManager, type CallState, type CallType } from "@/app/lib/call-manager";
 import { MediaStreamManager } from "@/app/lib/media-stream-manager";
-import { resolveCallTargets, ensureCallTargetsConnected } from "@/app/lib/call-targets";
+import { ensureCallTargetsConnected } from "@/app/lib/call-targets";
+import { deliveryTargetsFor } from "@/app/lib/delivery-pipeline";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { nativeSetCallAudioMode } from "@/app/lib/native/bridge";
 import type { CallSignal } from "@/app/lib/p2p-manager";
@@ -116,7 +117,21 @@ export class CallOrchestrator {
     }
     this.type = type;
 
-    const targets = resolveCallTargets(this.localDeviceId, this.peerDeviceId);
+    // 1661 (Schritt B): die Ziel-Menge kommt aus der Zeile `call`
+    // (`anchor-fanout` → dieselbe Empfänger-Tür wie bisher), nicht mehr aus
+    // einem eigenen Aufruf hier. Dasselbe Ergebnis, dieselbe Reihenfolge (der
+    // Anker zuerst) — nur ist die Frage jetzt an EINER Stelle beantwortet, an
+    // der auch das Klingeln und die Start-Room-Wahl sie stellen.
+    //
+    // Der Transport bleibt hier, und das ist gemessen: ALLE Ziel-Manager müssen
+    // stehen, bevor der erste Offer hinausgeht, und die Offers gehen danach
+    // GLEICHZEITIG raus. `deliver` sendet je Ziel nacheinander — dadurch zu
+    // gehen wäre keine Umhängung, sondern eine Verhaltensänderung an einem
+    // klingelnden Telefon (Grund im Kopf von `delivery-pipeline.ts`).
+    const targets = deliveryTargetsFor("call", {
+      fromDeviceId: this.localDeviceId,
+      anchors: [this.peerDeviceId],
+    });
     ensureCallTargetsConnected(this.opts.connect, targets);
     // Bis ein Gewinner feststeht speist die UI aus dem bekannten (Haupt-)Gerät.
     this.provisionalRoom = targets[0]?.roomId ?? null;

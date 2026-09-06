@@ -1,6 +1,21 @@
 /**
  * Nachrichten-Fan-out über mehrere Geräte — Multi-Device Phase 4b (Aufgabe 506).
  *
+ * SEIT 1661 (Schritt B) IST DAS HIER KEIN EIGENER SENDE-WEG MEHR, sondern die
+ * BYTES-Seite von zwei Zeilen der Zustell-Tabelle: `message` und `file`. Wer
+ * bekommt es, was weckt ihn, wann wird vorgemerkt, was steht in der
+ * Sende-Historie — all das steht jetzt in {@link DELIVERY_RULES} und wird von
+ * {@link deliver} ausgeführt; diese Datei liefert nur noch die Griffe dafür
+ * (senden, vormerken, eintragen, wecken). Verhalten unverändert: die
+ * Reihenfolge, die vorher hier als Schleife stand, steht jetzt dort als Zeile.
+ *
+ * Was das ändert: der Unterschied zwischen Text und Datei ist keine Eigenheit
+ * zweier Funktionen mehr, die man nebeneinanderlegen muss, sondern eine
+ * sichtbare Spalte. Er hat beim Umhängen auch gleich eine Korrektur an der
+ * Tabelle erzwungen — die Datei merkt nur gegenüber einer QUITTIERENDEN
+ * Gegenseite vor dem Senden vor (`parkAt: "before-send-if-acked"`); in Schritt A
+ * stand dort `before-send` mit dem Vorbehalt als Halbsatz im Kommentar.
+ *
  * Heute geht eine 1:1-Nachricht an GENAU EINE Pair-Room `deriveRoomId(meinGerät,
  * kontaktBekanntesGerät)` — nur das eine bekannte (Haupt-)Gerät der Gegenseite
  * bekommt sie. Schreibt der Nutzer von einem Zweitgerät (PC) oder hat der Kontakt
@@ -14,7 +29,9 @@
  *
  * Die Ziel-Auflösung teilt sich den Apparat mit dem Anruf-Fan-out
  * ({@link resolveCallTargets}): „alle Pair-Rooms zu den Geräten eines Kontakts" ist
- * dieselbe Frage für Anruf und Chat.
+ * dieselbe Frage für Anruf und Chat. Gefragt wird sie seit 1661 über
+ * {@link deliveryTargetsFor} — dieselbe Auflösung, nur aus der Zeile statt aus
+ * dem Aufruf.
  *
  * 1561: „alle Geräte" heißt seither die BELEGTEN. Das bekannte Gerät des
  * Kontakts ist unverändert immer dabei — es ist der Anker, an den der Nutzer
@@ -35,9 +52,10 @@
  * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
  */
 
-import { resolveCallTargets } from "@/app/lib/call-targets";
 import { savePendingMessage, savePendingFile, type PendingFile } from "@/app/lib/chats";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
+import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/delivery-pipeline";
+import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 
@@ -47,11 +65,19 @@ export interface FanoutResult {
   delivered: boolean;
   /**
    * Geräte-IDs, die NICHT live erreicht wurden — die Nachricht wartet pro Ziel-Room
-   * in der Pending-Queue. Der Aufrufer weckt diese Geräte per inhaltslosem Push, der
-   * Reconnect-Flush sendet die wartende Nachricht dann über die geprüfte Leitung nach.
+   * in der Pending-Queue. Diese Geräte sind bereits geweckt (die Zeile sagt
+   * `audience: "unreached"`), der Reconnect-Flush sendet die wartende Nachricht
+   * dann über die geprüfte Leitung nach.
    */
   pendingDeviceIds: string[];
 }
+
+/**
+ * Wer weckt. PFLICHT und nicht optional: ein Aufrufer, der ihn weglässt,
+ * verschickt sonst still ohne Weckruf — und genau diese Sorte Auslassung sammelt
+ * Deckblatt 1661 ein. Fehlt er, meldet der Übersetzer es (**S12**).
+ */
+export type FanoutWaker = DeliveryWaker;
 
 /**
  * Sendet eine Text-Nachricht an ALLE Geräte des Kontakts. Bei genau einem Ziel
@@ -65,37 +91,37 @@ export async function fanOutText(
   contactDeviceId: string,
   text: string,
   msgId: string,
+  waker: FanoutWaker,
 ): Promise<FanoutResult> {
-  const targets = resolveCallTargets(myDeviceId, contactDeviceId);
-  let delivered = false;
-  const pendingDeviceIds: string[] = [];
-  for (const t of targets) {
+  const wire: DeliveryWire = {
     // JEDE Ziel-Leitung anstoßen — auch die des bekannten Geräts. „Ohnehin
     // verbunden" galt nicht mehr, sobald die WebRTC-Schicht nach einem Netz-Blip
     // weg war (Room hing dauerhaft in 'waiting', Nachricht nur noch in der
     // Queue). ensureFreshConnection ist idempotent: gesunde Leitung = nur ein
     // Liveness-Ping, tote Schicht = Wiederaufbau (Re-Offer/reoffer-Stups).
-    manager.ensureFreshConnection(t.roomId);
-    // 802 (4.77): Outbox-first — VOR dem Senden persistent vormerken (idempotent pro
-    // msgId) und in die Sende-Historie eintragen. Erst die Empfangs-Quittung des
-    // Empfängers (`msg_ack` → onDeliveryAck) räumt den Eintrag; zuckt die Verbindung
-    // direkt nach `send()` oder stirbt die App im Quittungs-Fenster, liegt die
-    // Nachricht bereits sicher in der Queue (kein „send()==true = weg" mehr).
-    savePendingMessage(t.roomId, msgId, text);
-    recordContactSend(t.roomId, "msg", msgId);
-    const ok = await manager.send(t.roomId, text, msgId);
-    if (ok) {
-      delivered = true;
-      markPacketSent(packetKey(t.roomId, "msg", msgId));
+    ensure: (t) => manager.ensureFreshConnection(t.roomId),
+    // 802 (4.77): Outbox-first — die Zeile sagt `before-send`, also merkt die
+    // Tür VOR dem Senden vor (idempotent pro msgId). Erst die Empfangs-Quittung
+    // des Empfängers (`msg_ack` → onDeliveryAck) räumt den Eintrag; zuckt die
+    // Verbindung direkt nach `send()` oder stirbt die App im Quittungs-Fenster,
+    // liegt die Nachricht bereits sicher in der Queue.
+    park: (t) => savePendingMessage(t.roomId, msgId, text),
+    note: (t, phase) => {
+      if (phase === "queued") recordContactSend(t.roomId, "msg", msgId);
+      else markPacketSent(packetKey(t.roomId, "msg", msgId));
+    },
+    send: async (t) => {
+      const ok = await manager.send(t.roomId, text, msgId);
       // 571 chat-Sonde: belegt „direkt P2P, nichts am Server" — nur die Tatsache,
       // niemals der Text (Inhaltsfreiheit, eiserne Regel).
-      logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);
-    } else {
-      pendingDeviceIds.push(t.deviceId);
-      logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
-    }
-  }
-  return { delivered, pendingDeviceIds };
+      if (ok) logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);
+      else logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
+      return ok;
+    },
+    wake: (t, how) => sendDeliveryWake(waker, t, how),
+  };
+  const out = await deliver("message", { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
 }
 
 /**
@@ -111,6 +137,7 @@ export async function fanOutFile(
   fileName: string,
   fileMime: string,
   msgId: string,
+  waker: FanoutWaker,
   /**
    * 879: Wo die Bytes im Medien-Speicher liegen. Gesetzt ⟹ die Wiederhol-Queue
    * merkt sich nur diesen Verweis statt die Datei je Ziel-Gerät ein weiteres Mal
@@ -119,9 +146,6 @@ export async function fanOutFile(
    */
   mediaId?: string,
 ): Promise<FanoutResult> {
-  const targets = resolveCallTargets(myDeviceId, contactDeviceId);
-  let delivered = false;
-  const pendingDeviceIds: string[] = [];
   const bytes = typeof fileData === 'string' ? fileData.length : fileData.size;
   // Was in der Wiederhol-Queue landet: der Verweis, wenn die Bytes im
   // Medien-Speicher liegen — sonst die Bytes selbst (kleiner/alter Weg). Ein
@@ -132,33 +156,46 @@ export async function fanOutFile(
     : typeof fileData === 'string'
       ? { fileData, fileName, fileMime }
       : null;
-  for (const t of targets) {
+  // 802 (4.77): Outbox-first NUR bei quittungs-fähiger Gegenseite — ein alter
+  // Client quittiert Dateien nie (kein `msg_ack` auf die chunkId), die Datei
+  // würde sonst bei jedem Wiederverbinden komplett neu übertragen. Genau das ist
+  // seit 1661 die Spalte `parkAt: "before-send-if-acked"`, und dies ist die
+  // Antwort darauf.
+  const acknowledges = (t: DeliveryTarget) => !!queued && manager.peerSupportsDelivery(t.roomId);
+
+  const wire: DeliveryWire = {
     // Wie bei fanOutText: auch die Leitung des bekannten Geräts anstoßen.
-    manager.ensureFreshConnection(t.roomId);
-    // 802 (4.77): Outbox-first NUR bei quittungs-fähiger Gegenseite — ein alter Client
-    // quittiert Dateien nie (kein `msg_ack` auf die chunkId), die Datei würde sonst bei
-    // jedem Wiederverbinden komplett neu übertragen. Für Alt-Peers bleibt es beim
-    // bisherigen Verhalten (erst bei Sende-Fehler vormerken).
-    const capable = manager.peerSupportsDelivery(t.roomId);
-    if (capable && queued) {
+    ensure: (t) => manager.ensureFreshConnection(t.roomId),
+    acknowledges,
+    park: async (t) => {
+      if (!queued) return false;
       await savePendingFile(t.roomId, { msgId, ...queued });
+      return true;
+    },
+    note: (t, phase) => {
+      // Der 'sent'-Marker der Datei sitzt bewusst schon beim VORMERKEN und nicht
+      // nach dem Senden: er ist die Resend-Drossel, die verhindert, dass eine
+      // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
+      // überträgt, während der (lange) Transfer noch läuft. Die Outbox hält die
+      // Datei ohnehin bis zur Quittung, ein früh gesetztes 'sent' ist hier also
+      // folgenlos. Nach dem Senden gibt es darum nichts mehr einzutragen.
+      if (phase !== "queued") return;
+      // Nur für die quittierende Gegenseite — für einen Alt-Client wird nichts
+      // eingetragen und nichts gedrosselt (er quittiert nie, die Drossel hinge
+      // sonst für immer).
+      if (!acknowledges(t)) return;
       recordContactSend(t.roomId, "file", msgId);
-      // 802 (4.77): Resend-Drossel VOR dem (langen) Transfer setzen — verhindert, dass
-      // eine parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal KOMPLETT
-      // überträgt. Die Outbox hält die Datei ohnehin bis zur Quittung, ein false-'sent'
-      // im Delta ist hier folgenlos.
       markPacketSent(packetKey(t.roomId, "file", msgId));
-    }
-    const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
-    if (ok) {
-      delivered = true;
+    },
+    send: async (t) => {
+      const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
       // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
-      logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${bytes}`);
-    } else {
-      if (!capable && queued) await savePendingFile(t.roomId, { msgId, ...queued });
-      pendingDeviceIds.push(t.deviceId);
-      logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);
-    }
-  }
-  return { delivered, pendingDeviceIds };
+      if (ok) logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${bytes}`);
+      else logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);
+      return ok;
+    },
+    wake: (t, how) => sendDeliveryWake(waker, t, how),
+  };
+  const out = await deliver("file", { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
 }

@@ -50,7 +50,8 @@ import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
-import { resolveCallTargets } from '@/app/lib/call-targets';
+import { deliveryTargetsFor, deliveryWakeFor } from '@/app/lib/delivery-pipeline';
+import { sendDeliveryWake } from '@/app/lib/delivery-push';
 import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
 import { isChatMuted, setChatMuted } from '@/app/lib/chat-mute';
@@ -60,7 +61,7 @@ import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
 import { loadIdentity, loadAlId, getSigningKey } from "@/app/auth/identity";
-import { sendCallPush, sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
+import { sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
@@ -1166,7 +1167,7 @@ export default function ChatScreen({
   }, [roomId, p2pStatus, getRoomP2PStatus]);
 
   // 635 (Schicht 3): Wählt die Pair-Room, über die der Anruf JETZT starten kann —
-  // verbunden UND geprüfte Signal-Linie. Das eingefrorene Haupt-Gerät (isKnown)
+  // verbunden UND geprüfte Signal-Linie. Das eingefrorene Haupt-Gerät (der Anker)
   // hat Vorrang (heutiges Verhalten, FAST-PATH), aber JEDES aufgelöste Geräte-Ziel
   // der Person zählt: ist das Haupt-Gerät tot, aber ein Geschwister-Gerät online,
   // startet der Anruf über dessen Room statt still hängenzubleiben (633i). Der
@@ -1175,7 +1176,10 @@ export default function ChatScreen({
     if (isGroup) return roomStatus(roomId) === 'connected' ? roomId : null;
     const identity = loadIdentity();
     if (!identity) return null;
-    const targets = resolveCallTargets(identity.deviceId, chatId);
+    // 1661: dieselbe Ziel-Menge wie das Klingeln und der Orchestrator — aus der
+    // Zeile `call`. Sie hier getrennt aufzulösen hieße, dass drei Stellen über
+    // dieselbe Frage abstimmen.
+    const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
     let fallback: string | null = null;
     for (const tgt of targets) {
       // Anruf-Schnellstart: bereit, sobald Anruf-Signale ZUSTELLBAR sind —
@@ -1188,7 +1192,7 @@ export default function ChatScreen({
         ? isCallPathReady(tgt.roomId)
         : (roomStatus(tgt.roomId) === 'connected' && getCallChannelSecurity?.(tgt.roomId) === 'signal');
       if (ready) {
-        if (tgt.isKnown) return tgt.roomId; // bekanntes/Haupt-Gerät bevorzugt
+        if (tgt.isAnchor) return tgt.roomId; // bekanntes/Haupt-Gerät bevorzugt
         if (!fallback) fallback = tgt.roomId;
       }
     }
@@ -1646,13 +1650,23 @@ export default function ChatScreen({
         const signingKey = getSigningKey(identity);
         // 538o: Den Weck-Push an ALLE Geräte der Person fan-outen, nicht nur an das
         // eine bekannte (Aras' Bug „nur ein Gerät klingelt / Handy weckt nicht").
-        // resolveCallTargets liefert je Geräte-ID die eigene Pair-Room; ohne geteilte
-        // Liste ist das genau das bekannte Gerät (kein Verhaltenswechsel).
-        const targets = resolveCallTargets(identity.deviceId, chatId);
+        //
+        // 1661 (Schritt B): Ziele UND Weck-Kanal kommen aus der Zeile `call`
+        // statt aus zwei Aufrufen von Hand. `anchor-fanout` ist dieselbe
+        // Auflösung wie das bisherige `resolveCallTargets` (ohne geteilte Liste
+        // genau das bekannte Gerät, kein Verhaltenswechsel), und `call-push`
+        // sagt: NUR der native Anruf-Push, kein gewöhnlicher Weckruf daneben —
+        // das ist der gemessene Unterschied zum Gruppen-Klingeln.
+        const waker = { deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk, signingKey };
+        // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
+        // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
+        const how = deliveryWakeFor("call");
+        const ring = (tgt: { deviceId: string; roomId: string }) => {
+          if (how) sendDeliveryWake(waker, tgt, how, { callType: type });
+        };
+        const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
         for (const tgt of targets) {
-          // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
-          // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
-          void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, type);
+          ring(tgt);
           // 635 (Schicht 3): Pair-Room JEDES Ziel-Geräts sofort wärmen (lazy mesh),
           // nicht erst beim startCall. So kann ein lebendes Geschwister-Gerät schon
           // verbinden, WÄHREND das eingefrorene Haupt-Gerät tot bleibt — sein
@@ -1669,17 +1683,17 @@ export default function ChatScreen({
         // die LEBENDEN Geräte des Verbunds auflösen (Presence) und ebenfalls
         // wecken+wärmen. Heilt #25 ohne Neu-Koppeln: ist der eingefrorene Kontakt
         // tot, aber ein lebendes Verwalter-Gerät erreichbar, kommt der Anruf trotzdem
-        // an. Async + best-effort — der Override fließt über resolveCallTargets in
+        // an. Async + best-effort — der Override fließt über die Zeile `call` in
         // pickReadyTargetRoom/Orchestrator ein, sobald aufgelöst. Bei normalen
         // Kontakten liefert der Server 403 → kein Override, kein Verhaltenswechsel.
         void resolveGuardianTargets(identity.deviceId, signingKey, chatId, identity.publicKeyJwk)
           .then((extra) => {
             if (!extra.length) return;
             const known = new Set(outgoingWokenTargetsRef.current.map((t) => t.deviceId));
-            const expanded = resolveCallTargets(identity.deviceId, chatId);
+            const expanded = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
             for (const tgt of expanded) {
               if (known.has(tgt.deviceId)) continue;
-              void sendCallPush(identity.deviceId, signingKey, tgt.deviceId, tgt.roomId, identity.publicKeyJwk, type);
+              ring(tgt);
               connectCallRoom(tgt.roomId);
             }
             outgoingWokenTargetsRef.current = expanded.map((t) => ({ deviceId: t.deviceId, room: t.roomId }));
