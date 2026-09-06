@@ -4185,6 +4185,10 @@ export default function App() {
       <ContactLinkDialog
         payload={linkContactPayload}
         onClose={() => setLinkContactPayload(null)}
+        // 1563: Steht das Konto ohne Nachweis vor der Mauer, führt der Hinweis im
+        // Dialog in den Support — sonst wäre der Grund da und der Ausgang nicht
+        // (**P14**). Der Dialog schließt sich selbst, bevor er hierher wechselt.
+        onOpenHelp={() => navigateTo("help")}
         onAdded={() => {
           // Kein Erfolgs-Toast: der Dialog zeigt seine eigene Bestätigung
           // („Kontakt hinzugefügt" samt Haken und Fertig-Knopf) und bleibt

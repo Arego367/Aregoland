@@ -8172,6 +8172,50 @@ PLAYWRIGHT_TESTS=(
   # Dazu die Gegenrichtung: der Hinweis verschwindet, sobald eine Stufe da ist.
   # Ohne WebRTC → ~10 s.
   tests/fsk0-wall-way-out.spec.ts
+  # KONTAKT-TEILEN-LINK — dieselben Schranken wie jeder Kontakt-Weg (1563).
+  # Der Link `https://aregoland.de/?qr=<payload>` traegt das volle Kontakt-Payload,
+  # laeuft an keinem Server vorbei und landet ueber App.tsx im ContactLinkDialog.
+  # Der fragte als EINZIGER Kontakt-Weg nur nach dem Kind-Hardlock; die Mauer ohne
+  # Nachweis (isAccountUnverified) und „unter 16 nur vor Ort" (isInPersonContactOnly)
+  # fehlten. Gemessen im Browser (Tester, 1563c): ein frisches Konto ohne jede Stufe
+  # UND ein 12-jaehriges Kind-Konto nahmen darueber einen wildfremden Erwachsenen
+  # auf — waehrend derselbe Mensch in derselben Minute unter „Kontakt hinzufuegen"
+  # gar kein Eingabefeld mehr vorfand.
+  #
+  # Warum im Gate: Das ist Kinderschutz (R1, R4) an einem Weg, den von Hand
+  # niemand faehrt — man muss sich den Link erst schicken lassen. Der Katalog
+  # stuft „Kurzcode einloesen (getippt, durchgesagt, WEITERGEREICHT)" auf 16;
+  # dass die drei Schranken an DIESER Stelle stehen, ist eine Eigenschaft, die
+  # beim naechsten Umbau des Dialogs lautlos wegfallen kann.
+  #
+  # Neun Faelle, und die Gegenproben sind die Haelfte des Wertes: FSK 16 und 18
+  # muessen weiterhin DURCHkommen, sonst greift der Riegel zu weit. Die drei
+  # „Griff im Handler"-Faelle erreichen den Riegel im Code selbst (Stufe faellt bei
+  # offenem Dialog) — einen gesperrten oder gar nicht vorhandenen Knopf kann
+  # Playwright nicht druecken, sonst waere nur die Oberflaeche gemessen und
+  # Katalog-Regel 2 („Ausblenden ist Hoeflichkeit, kein Schutz") gar nicht.
+  #
+  # Das Payload ist ECHT: es entsteht aus der Identitaet eines zuerst angelegten
+  # Kontos, der Speicher wird danach geleert. Ein gebasteltes Schluessel-Paar fiele
+  # schon an `isKeySelfCertifying` durch, und der Lauf waere gruen, ohne die
+  # Schranke je beruehrt zu haben.
+  #
+  # Gemessen (nicht geschaetzt), gegen origin/main c2019b0e, Node 22.22.1:
+  #   • `linkBlock` ohne die `wall`-Zeile        → 2 von 9 rot (Mauer-Satz; Handler „ohne Nachweis")
+  #   • ohne die `inPerson`-Zeile                → 3 rot (beide FSK-12-Faelle; Handler „unter 16")
+  #   • ohne die `child`-Zeile                   → 2 rot (Verwalter-Satz; Handler „Kind-Hardlock")
+  #   • `linkBlock` immer 'inPerson'             → 7 rot (die Gegenproben 16/18 fallen zuerst)
+  #   • nur der Griff im Handler raus, UI heil   → 3 rot (genau die drei Handler-Halte)
+  #   • nur die UI-Sperre raus, Handler heil     → 4 rot (die vier Schirm-Halte)
+  #   • VerifyWallNotice ohne `onOpenHelp`       → 1 rot (der Ausgang in den Support)
+  #   • reine Umbenennung (linkBlock/block/grund
+  #     durchgehend) → 0 rot, 9 von 9 GRUEN — der Lauf haengt an der Zusicherung,
+  #     nicht an Namen.
+  #   • heiler Stand → 0 von 4 Laeufen rot lokal, dazu 1 gruener Lauf auf dem
+  #     Bau-Server (Node 22.23.2), wo dieses Gate laeuft.
+  # Ohne WebRTC → 40 s auf dem Bau-Server gemessen (lokal ~2 min; neun Faelle,
+  # jeder legt zwei eigene Konten an).
+  tests/contact-link-fsk.spec.ts
   # GRUPPE ANLEGEN = STUFE 12, NICHT KIND-FLAG (1358). Der Katalog stuft „Gruppe
   # anlegen" auf 12 (`contact:group-create`); der Code fragte
   # `canCreateGroup = !isChildLocked()` — und das verlangt ein KIND-Konto auf

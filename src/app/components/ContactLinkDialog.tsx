@@ -5,7 +5,8 @@ import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@
 import Button from './Button';
 import type { ContactSharePayload } from '@/app/auth/share';
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
-import { isChildLocked } from '@/app/lib/child-lock';
+import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
+import VerifyWallNotice from './VerifyWallNotice';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 
@@ -15,6 +16,39 @@ interface ContactLinkDialogProps {
   onClose: () => void;
   /** Wird nach erfolgreichem Hinzufügen gerufen (Kontaktliste auffrischen). */
   onAdded: (displayName: string) => void;
+  /**
+   * 1563: Weg in den Support für ein Konto ohne Nachweis (`VerifyWallNotice`).
+   * Ohne ihn steht an der Mauer nur ein Satz und kein Ausgang (**P14**).
+   */
+  onOpenHelp?: () => void;
+}
+
+/**
+ * Warum dieser Link gerade nicht eingelöst werden darf — `null` heißt: er darf.
+ *
+ * 1563: Bis dahin fragte dieser Dialog als einziger Kontakt-Weg NUR nach dem
+ * Kind-Hardlock. Gemessen (1563c) kam darüber ein wildfremder Erwachsener sowohl
+ * in ein frisches Konto ohne jede Stufe als auch in ein 12-jähriges Kind-Konto —
+ * während derselbe Mensch, dieselbe Minute, über „Kontakt hinzufügen" gar kein
+ * Eingabefeld mehr vorfand. Der Katalog stuft „Kurzcode einlösen (getippt,
+ * durchgesagt, **weitergereicht**)" auf 16 und sagt dazu, der Scan sei die
+ * Schranke und nicht die Stufe: „der Scan verlangt, dass beide zusammen im
+ * selben Raum stehen". Ein weitergeleiteter Link verlangt das gerade nicht — er
+ * ist der offene Weg zu Fremden, um den es im Kind-Hardlock die ganze Zeit geht
+ * (**R1**, **R4**).
+ *
+ * Dieselben drei Schranken wie in `AddContactScreen.processPayload`, in
+ * derselben Reihenfolge: der engste Grund gewinnt. Ein Konto auf Stufe 0 ist
+ * gleichzeitig ohne Nachweis UND unter 16 — es soll die Mauer lesen, die einen
+ * Ausgang nennt, nicht den QR-Hinweis.
+ */
+type LinkBlock = 'child' | 'wall' | 'inPerson' | null;
+
+function linkBlock(): LinkBlock {
+  if (isChildLocked()) return 'child';
+  if (isAccountUnverified()) return 'wall';
+  if (isInPersonContactOnly()) return 'inPerson';
+  return null;
 }
 
 function initial(name: string): string {
@@ -30,16 +64,31 @@ function initial(name: string): string {
  * Kind-Konten (FSK-Hardlock, siehe child-lock.ts) dürfen keinen Kontakt direkt
  * aufnehmen: gespiegelt zum QR-Scanner zeigt der Dialog die Verwalter-Hinweis-Box
  * und der Hinzufügen-Knopf bleibt gesperrt.
+ *
+ * 1563: Daneben stehen seitdem die beiden anderen Schranken, die jeder andere
+ * Kontakt-Weg schon hatte — die Mauer ohne Nachweis und „unter 16 nur vor Ort"
+ * (siehe {@link linkBlock}). Wie sie gezeigt werden, folgt Katalog-Regel 1 und
+ * **P14**: Einen Zustand, den der Mensch selbst auflösen kann (Verwalter fragen,
+ * uns schreiben), erklärt die App an einem gesperrten Knopf — dort ist der Grund
+ * die Hilfe. An einer reinen Altersgrenze kann er heute nichts ändern; dort
+ * verschwindet der Knopf ganz, und stehen bleibt der Weg, den es WIRKLICH gibt
+ * („Scanne den QR-Code der anderen Person"). Kein stummes Nein und keine
+ * Altersangabe — der Wächter `tests/fsk-no-age-hints.smoke.mjs` hält beides.
  */
-export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDialogProps) {
+export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: ContactLinkDialogProps) {
   const { t } = useTranslation();
   const [added, setAdded] = useState(false);
   const [error, setError] = useState('');
-  const locked = isChildLocked();
+  const block = linkBlock();
 
   const handleAdd = async () => {
     if (!payload) return;
-    if (locked) { setError(t('childLock.addContactBlocked')); return; }
+    // Der Riegel sitzt hier und nicht am Knopf: eine ausgeblendete oder
+    // gesperrte Schaltfläche ist Höflichkeit, kein Schutz (Katalog-Regel 2).
+    const grund = linkBlock();
+    if (grund === 'child') { setError(t('childLock.addContactBlocked')); return; }
+    if (grund === 'wall') { setError(t('verifyWall.socialBlockedHint')); return; }
+    if (grund === 'inPerson') { setError(t('addContact.qrOnlyHint')); return; }
     if (Date.now() > payload.exp) { setError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(payload.n)) { setError(t('addContact.codeUsed')); return; }
     // 454r: ID↔Schlüssel-Bindung nachrechnen (Fingerabdruck == Arego-ID), bevor
@@ -102,12 +151,27 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                 </div>
               </div>
 
-              {locked ? (
+              {block === 'child' && (
                 <div className="flex items-start gap-2 bg-icon-pink-soft border border-icon-pink/30 rounded-xl p-3">
                   <ShieldCheck size={15} className="text-icon-pink shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="text-xs text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
                 </div>
-              ) : (
+              )}
+              {/* 1563: dieselbe Box wie an der Mauer in „Kontakt hinzufügen"
+                  (1056n) — ein Satz, die eigene Kennung, ein Knopf in den
+                  Support. Sie rendert sich selbst weg, sobald eine Stufe da ist. */}
+              {block === 'wall' && (
+                <VerifyWallNotice onOpenHelp={onOpenHelp ? () => { close(); onOpenHelp(); } : undefined} />
+              )}
+              {/* 1563: wortgleich zur Stelle in `AddContactScreen` (441k) — sie
+                  beschreibt, was DA ist, und nennt keine Altersgrenze. */}
+              {block === 'inPerson' && (
+                <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
+                  <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-xs text-accent leading-relaxed">{t('addContact.qrOnlyHint')}</p>
+                </div>
+              )}
+              {block === null && (
                 <div className="flex items-start gap-2 bg-icon-cyan-soft border border-icon-cyan/30 rounded-xl p-3">
                   <Link2 size={15} className="text-icon-cyan shrink-0 mt-0.5" aria-hidden="true" />
                   <AlertDialogDescription className="text-xs text-icon-cyan leading-relaxed">
@@ -119,10 +183,16 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
               {error && <p className="text-danger text-sm text-center">{error}</p>}
 
               <div className="space-y-2">
-                <Button variant="primary" block size="lg" onClick={handleAdd} disabled={locked}>
-                  <UserPlus size={18} aria-hidden="true" />
-                  {t('people.addContact')}
-                </Button>
+                {/* 1563: Bei einer reinen Altersgrenze („nur vor Ort") gibt es den
+                    Knopf gar nicht — Katalog-Regel 1. Beim Kind-Hardlock und an
+                    der Mauer bleibt er stehen und gesperrt: beides kann der
+                    Mensch auflösen, und daneben steht wie. */}
+                {block !== 'inPerson' && (
+                  <Button variant="primary" block size="lg" onClick={handleAdd} disabled={block !== null}>
+                    <UserPlus size={18} aria-hidden="true" />
+                    {t('people.addContact')}
+                  </Button>
+                )}
                 <Button variant="secondary" block onClick={close}>
                   <XCircle size={18} aria-hidden="true" />
                   {t('common.cancel')}
