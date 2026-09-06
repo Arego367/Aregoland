@@ -11,7 +11,33 @@
 
 import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 
+/**
+ * Der Demo-Modus (Deckblatt 1703) hängt an derselben Stelle wie die Rückholung
+ * — aus demselben Grund: was den Speicher betrifft, muss VOR dem ersten
+ * App-Modul geschehen sein.
+ *
+ * Die Prüfung steht hier ausgeschrieben und der Rest wird NACHGELADEN. Damit
+ * wächst das Start-Bündel um diese eine Zeile und um sonst nichts (**P10**):
+ * Der Bau-Wächter zählt nur statisch verkettete Stücke, und der Vorrat des
+ * Service Workers nimmt genau dieselbe Liste. Wer die App normal öffnet, lädt
+ * vom Demo-Modus nie eine Zeile und hat auch nichts davon auf dem Gerät.
+ *
+ * Erreichbar, aber von nirgends verlinkt: `?demo=1` steht in keiner Oberfläche
+ * und in keinem Menü.
+ */
+const demoRequested = new URLSearchParams(window.location.search).has("demo");
+
 void (async () => {
+  if (demoRequested) {
+    const { startDemoMode } = await import("./demo/demo-boot");
+    // Steht die Trennung vom echten Konto nicht, wird der App-Rumpf gar nicht
+    // erst geladen — der Abbruch-Bildschirm steht dann schon.
+    if (!(await startDemoMode())) return;
+    // Die Rückholung wird übersprungen: sie holt den Stand des ECHTEN Kontos
+    // aus der nativen Ablage zurück, und genau der soll hier nicht auftauchen.
+    await import("./main-app");
+    return;
+  }
   try {
     await restoreLocalStorageIfWiped();
   } catch {
