@@ -269,7 +269,7 @@ export function bumpTaskPendingAttempts(
  *
  * Die exakte Kanal-Gleichheit steht davor und wird davon nicht berührt.
  */
-function peerStillInvolved(
+export function peerStillInvolved(
   members: Array<{ deviceId: string }> | undefined,
   peerDeviceId: string,
 ): boolean {

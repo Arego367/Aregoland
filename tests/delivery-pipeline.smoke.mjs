@@ -40,28 +40,42 @@
 //     ununterscheidbar von einem echten Fehlschlag, und genau diese Sorte
 //     Schweigen hat 1641 zwei Dutzend Mal eingesammelt (**P16**).
 //
-//  D) DASS DER GEMESSENE UNTERSCHIED STEHEN BLEIBT. Abschnitt 6 prueft die
-//     BEZIEHUNG zwischen zwei Zeilen (Termin gegen Aufgabe: genau drei von fuenf
-//     Spalten verschieden, und welche), nicht das Vorkommen einzelner Werte.
-//     Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen.
+//  D) DASS DER GEMESSENE UNTERSCHIED TERMIN/AUFGABE VERSCHWUNDEN IST — und der
+//     Rest STEHEN GEBLIEBEN. Abschnitt 6 prueft die BEZIEHUNG zwischen zwei
+//     Zeilen, nicht das Vorkommen einzelner Werte. BIS 1645a stand hier das
+//     Gegenteil: „genau drei von fuenf Spalten verschieden, und welche". Der
+//     Defekt ist als GEAENDERTE ZEILE behoben (**A20**), also misst dieser
+//     Abschnitt jetzt die Gegenrichtung derselben Frage — zwei von fuenf
+//     Spalten, und die Haltbarkeit NICHT darunter. Dass „gleich" dabei nicht
+//     bloss heisst, dass alle Zeilen dasselbe sagen, haelt die Gegenprobe auf
+//     den Kreis-Chat fest, der die alte Form noch traegt (1645c).
 
 //  E) DASS DER MASSSTAB FUER RUECKZUEGE HAELT. Abschnitt 7, seit Schritt M
 //     (Entscheidung 1661m): ein Rueckzug teilt die Zeile seiner Einladung nur,
-//     wenn er sich in KEINER Spalte von ihr unterscheidet. Die Termin-Absage tut
-//     das und hat darum keine eigene Zeile; der Aufgaben- und der
-//     Listen-Rueckzug tun es nicht und haben je eine. Gemessen wird wieder eine
-//     BEZIEHUNG und diesmal eine abgeleitete GROESSE: in wie vielen
-//     Haltbarkeits-Feldern jeder Rueckzug von seiner Einladung abweicht (4 gegen
-//     2), und WELCHER von beiden mehr. Eine Vertauschung traegt dieselben Werte
-//     und erfuellt das nicht — gemessen an M14.
+//     wenn er sich in KEINER Spalte von ihr unterscheidet. SEIT 1645a sind es
+//     DREI Rueckzuege mit eigener Zeile statt zwei, und genau das ist der Beleg,
+//     dass der Massstab MISST statt zu beschreiben: die Termin-Absage teilte die
+//     Zeile ihrer Einladung zu Recht, solange beide gleich schlecht gehalten
+//     waren; sobald die Einladung einen Delta-Nachlieferer bekam, den die Absage
+//     nicht haben kann, fielen sie auseinander. Die Gegenprobe zum Massstab ist
+//     jetzt die Momente-Ruecknahme. Gemessen wird wieder eine BEZIEHUNG und eine
+//     abgeleitete MENGE: WELCHE Haltbarkeits-Felder jeder Rueckzug von seiner
+//     Einladung abweicht (bei allen dreien genau `sendHistory`+`resend`), und in
+//     welche RICHTUNG. Eine Vertauschung traegt dieselben Werte und erfuellt das
+//     nicht — gemessen an N4.
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
-//  * ER SAGT NICHTS DARUEBER, OB DIE APP DIESE TUER BENUTZT. Zum Zeitpunkt
-//    dieses Laufs ruft sie niemand; das Umhaengen ist der naechste Schritt.
-//    Solange die tieferliegenden Sende-Funktionen von ueberall erreichbar sind,
-//    ist die Tuer eine Bitte und kein Riegel — dieser Lauf misst, dass sie
-//    richtig antwortet, nicht dass niemand an ihr vorbeigeht.
+//  * ER SAGT NICHTS DARUEBER, OB DIE APP DIESE TUER BENUTZT. Das misst der
+//    Lauf daneben (`delivery-pipeline-wired.smoke.mjs`, Abschnitt 8). Solange
+//    die tieferliegenden Sende-Funktionen von ueberall erreichbar sind, ist die
+//    Tuer eine Bitte und kein Riegel — dieser Lauf misst, dass sie richtig
+//    antwortet, nicht dass niemand an ihr vorbeigeht.
+//  * ER SAGT NICHTS UEBER DIE VERDRAHTUNG UNTER DER ZEILE. Dass die
+//    Quittungs-Kennung wirklich ins Paket kommt, dass die Quittung den
+//    Warteschlangen-Eintrag raeumt und der Deckel greift, wenn sie ausbleibt —
+//    das misst `termin-haltbarkeit.smoke.mjs` (1645a). Eine richtige Zeile ohne
+//    Verdrahtung waere hier gruen und beim Nutzer trotzdem kaputt.
 //  * ER SAGT NICHTS DARUEBER, OB DIE ZEILEN STIMMEN. Sie sind an den echten
 //    Modulen gemessen worden (Schritt A), aber dieser Lauf vergleicht sie nicht
 //    gegen die heutigen Sende-Stellen. Das tut das Umhaengen selbst: faellt dort
@@ -136,6 +150,27 @@
 // eine vierte abweichende Spalte am Termin 3/3 ROT an Abschnitt 6 selbst
 // („dieselbe Antwort auf Offline"). Der zweite Mutant war noetig, weil der erste
 // Abschnitt 6 gar nicht erreicht — er stirbt vorher.
+//
+//   — SEIT 1645a (Abschnitte 3, 5, 6 und 7 umgeschrieben), je 3 von 3, gemessen
+//     gegen `faf777a9` plus diesem Umbau, hier auf Node v22.22.1. Der heile
+//     Stand: 3 von 3 GRUEN. Die HISTORISCHEN Mutanten M9, M14, M15, M16 und M19
+//     oben zeigen auf Halte, die es in dieser Form nicht mehr gibt — sie bleiben
+//     als Protokoll stehen, nicht als heutige Zusage. —
+//
+//   N1  `calendar` zurueck auf die alte Termin-Form (alle vier Felder)
+//                     -> ROT, Abschnitt 6 „DIESELBE Haltbarkeit (1645a)" und
+//                        Abschnitt 3 „TROTZDEM vorgemerkt, und zwar vorher"
+//   N2  `calendar-revoke` zurueck auf die alte Termin-Form
+//                     -> ROT, Abschnitt 3 „Termin-Absage: ebenfalls vorgemerkt VOR dem Senden"
+//   N3  `task-list-revoke` zurueck auf die alte Termin-Form (1645d)
+//                     -> ROT, Abschnitt 7 „Liste-Rueckzug: vorgemerkt vor dem Senden"
+//                        UND „der Unterschied sind genau Sende-Historie und Nachlieferer"
+//   N4  Einladung und Absage TAUSCHEN ihre Haltbarkeit
+//                     -> ROT, Abschnitt 7 „Termin: der Unterschied sind genau
+//                        Sende-Historie und Nachlieferer (keiner)" — eine Vertauschung
+//                        traegt dieselben Werte und faellt trotzdem durch
+//   N5  reine Umbenennung an der Tuer (`ackFuer`, `wartetAufQuittung`)
+//                     -> GRUEN GEBLIEBEN 3/3, wie es sein muss
 //
 // DREI HALTE IN ABSCHNITT 7 HABEN KEINEN EIGENEN MUTANTEN, und der Grund gehoert
 // dazu (1562at — ein Mutant belegt nur die Zusicherungen BIS zu der, an der er
@@ -443,28 +478,50 @@ function draht(sendResult) {
   ok(parkA >= 0 && sendA >= 0 && parkA < sendA,
      `Aufgabe: vorgemerkt VOR dem Senden (${a.spur.join(" ")})`);
 
-  // Termin, Leitung steht: NICHT vorgemerkt — der Sende-Aufruf gab `true`, und
-  // genau das ist der gemessene Defekt (1645). Er wird hier nicht repariert,
-  // sondern festgehalten.
+  // TERMIN, LEITUNG STEHT: seit 1645a genauso vorgemerkt. Bis dahin nicht — der
+  // Sende-Aufruf gab `true`, und das galt als Beleg. `true` heisst aber nur, dass
+  // der Datenkanal die Bytes genommen hat: zuckte die Leitung danach, war der
+  // Termin weg, und der Absender sah ein Ja (**P16**).
   const b = draht(true);
   const erg = await deliver("calendar", anfrage, b);
-  ok(!b.spur.some((s) => s.startsWith("park:")),
-     `Termin: bei gelungenem Sende-Aufruf wird NICHTS vorgemerkt (${b.spur.join(" ")})`);
-  ok(erg.delivered === true && erg.parkedDeviceIds.length === 0,
+  const parkB = b.spur.findIndex((s) => s.startsWith("park:"));
+  const sendB = b.spur.findIndex((s) => s.startsWith("send:"));
+  ok(parkB >= 0 && sendB >= 0 && parkB < sendB,
+     `Termin: bei gelungenem Sende-Aufruf TROTZDEM vorgemerkt, und zwar vorher (${b.spur.join(" ")})`);
+  ok(erg.delivered === true && erg.parkedDeviceIds.length === 1,
      "Termin: das Ergebnis sagt dasselbe wie die Spur");
 
-  // Termin, Leitung tot: jetzt erst vorgemerkt, und zwar NACH dem Sende-Versuch.
-  const c = draht(false);
-  await deliver("calendar", anfrage, c);
-  const sendC = c.spur.findIndex((s) => s.startsWith("send:"));
-  const parkC = c.spur.findIndex((s) => s.startsWith("park:"));
-  ok(sendC >= 0 && parkC >= 0 && sendC < parkC,
-     `Termin: erst nach dem Fehlschlag vorgemerkt (${c.spur.join(" ")})`);
+  // Und die Termin-ABSAGE genauso. Eine verlorene Absage laesst beim Empfaenger
+  // einen Termin stehen, der nicht mehr gilt — dieselbe Klasse Fehler.
+  const r = draht(true);
+  await deliver("calendar-revoke", anfrage, r);
+  const parkR = r.spur.findIndex((s) => s.startsWith("park:"));
+  const sendR = r.spur.findIndex((s) => s.startsWith("send:"));
+  ok(parkR >= 0 && sendR >= 0 && parkR < sendR,
+     `Termin-Absage: ebenfalls vorgemerkt VOR dem Senden (${r.spur.join(" ")})`);
 
-  // Die Sende-Historie haengt an derselben Zeile: die Aufgabe traegt ein, der
-  // Termin nicht.
+  // DIE GEGENPROBE, DASS DIESE MESSUNG DIE ANDERE REIHENFOLGE UEBERHAUPT SEHEN
+  // KANN. Ohne sie hiesse „vorher" oben vielleicht nur, dass `draht` immer
+  // zuerst `park` schreibt. Der Kreis-Chat merkt weiter erst NACH einem
+  // Fehlschlag vor (1645c, nicht in diesem Deckblatt behoben) — bei stehender
+  // Leitung wird dort gar nichts vorgemerkt.
+  const g = draht(true);
+  const ergG = await deliver("group-message", anfrage, g);
+  ok(!g.spur.some((s) => s.startsWith("park:")) && ergG.parkedDeviceIds.length === 0,
+     `Gegenprobe: der Kreis-Chat merkt bei gelungenem Sende-Aufruf NICHTS vor (${g.spur.join(" ")})`);
+  const g2 = draht(false);
+  await deliver("group-message", anfrage, g2);
+  const sendG = g2.spur.findIndex((s) => s.startsWith("send:"));
+  const parkG = g2.spur.findIndex((s) => s.startsWith("park:"));
+  ok(sendG >= 0 && parkG >= 0 && sendG < parkG,
+     `Gegenprobe: und bei toter Leitung erst NACH dem Sende-Versuch (${g2.spur.join(" ")})`);
+
+  // Die Sende-Historie haengt an derselben Zeile: Aufgabe und Termin-Einladung
+  // tragen ein, die Absage nicht — sie hat keinen Delta-Nachlieferer, dem eine
+  // Vorab-Marke etwas ersparen muesste.
   ok(a.spur.some((s) => s.startsWith("note:")), "Aufgabe: steht in der Sende-Historie");
-  ok(!c.spur.some((s) => s.startsWith("note:")), "Termin: steht in keiner Sende-Historie");
+  ok(b.spur.some((s) => s.startsWith("note:")), "Termin-Einladung: steht in der Sende-Historie");
+  ok(!r.spur.some((s) => s.startsWith("note:")), "Termin-Absage: steht in keiner Sende-Historie");
 }
 
 // ── Abschnitt 4: der eigene Spiegel — einmal, und vor dem Senden ─────────────
@@ -507,11 +564,28 @@ function draht(sendResult) {
   ok(klingeln.length === 2 && klingeln.every((s) => s.startsWith("wake:call-push:")),
      `Anruf: jedes Ziel, ueber den Anruf-Push (${klingeln.join(",")})`);
 
-  // Ein Rueckzug waehlt die STILLE Sorte — wo die Zeile eine hat.
+  // Ein Rueckzug waehlt die STILLE Sorte — wo die Zeile eine hat. Beispiel ist
+  // seit 1645a die Momente-Ruecknahme: sie teilt die Zeile ihrer Einladung, denn
+  // ihr Unterschied steckt ALLEIN im Weckruf, und dafuer hat `wake` mit
+  // `onRevoke` einen Platz IN der Zeile. Die Termin-Absage war bis dahin der
+  // zweite solche Fall; seit ihre Einladung einen Delta-Nachlieferer hat, den
+  // sie nicht haben kann, hat sie eine eigene Zeile.
   const c = draht(false);
-  await deliver("calendar", { ...anfrage, revoke: true }, c);
+  await deliver("group-moment", { ...anfrage, revoke: true }, c);
   ok(c.spur.some((s) => s.startsWith("wake:wakeup:revoke:")),
-     `Termin-Absage weckt still (${c.spur.filter((s) => s.startsWith("wake:")).join(",")})`);
+     `Momente-Ruecknahme weckt still (${c.spur.filter((s) => s.startsWith("wake:")).join(",")})`);
+
+  // Und die eigene Zeile weckt genauso still, nur aus ihrem eigenen `kind`
+  // statt aus dem `onRevoke` der Einladung. Gemessen wird die BEZIEHUNG: die
+  // Einladung weckt laut, ihre Absage still — eine Vertauschung traegt dieselben
+  // zwei Werte und erfuellt das nicht.
+  const c2 = draht(false);
+  await deliver("calendar-revoke", anfrage, c2);
+  const laut = draht(false);
+  await deliver("calendar", anfrage, laut);
+  const sorte = (d) => (d.spur.find((s) => s.startsWith("wake:wakeup:")) ?? "").split(":")[2];
+  ok(sorte(c2) === "revoke" && sorte(laut) === "calendar",
+     `Termin: die Einladung weckt laut, die Absage still (${sorte(laut)} / ${sorte(c2)})`);
 
   // Und wo sie keine hat, wird gar nicht geweckt — statt ersatzweise laut.
   const d = draht(false);
@@ -548,12 +622,21 @@ const haltbarkeitDiff = (a, b) => {
   return [...felder].filter((f) => !gleich(a.durability[f], b.durability[f]));
 };
 
-// ── Abschnitt 6: der gemessene Unterschied Termin/Aufgabe bleibt stehen ──────
+// ── Abschnitt 6: Termin und Aufgabe tragen DIESELBE Haltbarkeit ─────────────
+//
+// BIS 1645a STAND HIER DAS GEGENTEIL, und das ist der Punkt: der Abschnitt hiess
+// „der gemessene Unterschied bleibt stehen" und nagelte fest, dass Termin und
+// Aufgabe in DREI von fuenf Spalten verschieden sind. Behoben ist der
+// Unterschied als GEAENDERTE ZEILE (**A20**) — nicht als Riegel an zwei
+// Sende-Stellen. Was hier jetzt steht, ist die Gegenrichtung derselben Frage:
+// dass die Haltbarkeit wirklich zusammengefallen ist und die uebrigen
+// Unterschiede STEHEN GEBLIEBEN sind (ein Termin ist keine Aufgabe — anderer
+// Weckruf, andere Toepfe).
 //
 // Geprueft wird die BEZIEHUNG zwischen zwei Zeilen, nicht das Vorkommen
-// einzelner Werte: „genau drei von fuenf Spalten verschieden, und diese drei".
+// einzelner Werte: „genau zwei von fuenf Spalten verschieden, und diese zwei".
 // Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen — beide Zeilen
-// trugen dann immer noch dieselben Werte, nur im falschen Amt (1575f).
+// truegen dann immer noch dieselben Werte, nur im falschen Amt (1575f).
 {
   const t = DELIVERY_RULES.calendar;
   const a = DELIVERY_RULES.task;
@@ -569,13 +652,15 @@ const haltbarkeitDiff = (a, b) => {
      "Termin und Aufgabe: dieselbe Form der Ziel-Menge (beide `anchor-only`)");
   ok(gleich(t.offline, a.offline), "dieselbe Antwort auf Offline");
   ok(!gleich(t.wake.kind, a.wake.kind), "verschiedene Weck-Sorte");
-  ok(!gleich(t.durability, a.durability), "verschiedene Haltbarkeit");
+  ok(gleich(t.durability, a.durability), "DIESELBE Haltbarkeit (1645a)");
   ok(!gleich(t.mirror.pots, a.mirror.pots), "verschiedene Toepfe");
 
   const spalten = SPALTEN;
   const verschieden = spaltenDiff(t, a);
-  ok(verschieden.length === 3,
-     `genau drei von fuenf Spalten verschieden (${verschieden.join(", ")})`);
+  ok(verschieden.length === 2,
+     `nur noch zwei von fuenf Spalten verschieden (${verschieden.join(", ")})`);
+  ok(!verschieden.includes("durability"),
+     "und die Haltbarkeit ist NICHT mehr darunter");
 
   // Und die Gegenprobe, dass dieser Vergleich ueberhaupt Unterschiede SEHEN
   // kann: eine Zeile gegen sich selbst ist in null Spalten verschieden, gegen
@@ -586,92 +671,142 @@ const haltbarkeitDiff = (a, b) => {
   ok(spalten.filter((s) => !gleich(t[s], DELIVERY_RULES.call[s])).length === 5,
      "Gegenprobe: gegen den Anruf ist der Termin in ALLEN fuenf Spalten verschieden");
 
-  // Und die Richtung: die Aufgabe ist die haltbarere von beiden. Eine
-  // Vertauschung erfuellt das nicht, obwohl sie dieselben Werte traegt.
-  ok(a.durability.parkAt === "before-send" && t.durability.parkAt === "after-failed-send",
-     "die Aufgabe merkt vor, der Termin erst nach dem Fehlschlag — nicht umgekehrt");
-  ok(a.durability.clearedBy === "ack" && t.durability.clearedBy === "own-send-ok",
-     "die Aufgabe wartet auf die Quittung, der Termin glaubt dem eigenen Sende-Erfolg");
+  // UND WELCHE Haltbarkeit es ist — nicht nur, dass sie gleich ist. Zwei Zeilen,
+  // die BEIDE auf `after-failed-send`/`own-send-ok` faellen, waeren hier auch
+  // gleich; die Zusage ist die HALTBARE Form, nicht die Uebereinstimmung.
+  ok(a.durability.parkAt === "before-send" && t.durability.parkAt === "before-send",
+     "beide merken VOR dem Senden vor");
+  ok(a.durability.clearedBy === "ack" && t.durability.clearedBy === "ack",
+     "beide warten auf die Empfangs-Quittung, nicht auf den eigenen Sende-Erfolg");
+  ok(t.durability.sendHistory === "upfront" && t.durability.resend === "flush+delta",
+     "und der Termin fuehrt eine Sende-Historie samt Delta-Nachlieferer");
+
+  // DIE RICHTUNG, DIE JETZT ZAEHLT: der Termin ist haltbarer als der Kreis-Chat
+  // daneben, der die alte Form noch traegt (1645c). Ohne diesen Halt hiesse die
+  // Gleichheit oben vielleicht nur, dass alle Zeilen dasselbe sagen.
+  const kreis = DELIVERY_RULES["group-message"];
+  ok(kreis.durability.parkAt === "after-failed-send" && kreis.durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Chat traegt die alte Form noch — die Tabelle sagt nicht ueberall dasselbe");
+  ok(!gleich(t.durability, kreis.durability),
+     "und der Termin unterscheidet sich von ihm");
 }
 
-// ── Abschnitt 7: warum die zwei Rueckzuege EIGENE Zeilen sind ───────────────
+// ── Abschnitt 7: warum die DREI Rueckzuege EIGENE Zeilen sind ──────────────
 //
 // DER MASSSTAB (Entscheidung 1661m): ein Rueckzug teilt die Zeile seiner
-// Einladung nur, wenn er sich in KEINER Spalte von ihr unterscheidet. Die
-// Termin-Absage tut das — ihr Unterschied steckt allein in der Weck-Sorte, und
-// dafuer hat `wake` mit `onRevoke` schon einen Platz IN der Zeile. Der
-// Aufgaben- und der Listen-Rueckzug tun es nicht.
+// Einladung nur, wenn er sich in KEINER Spalte von ihr unterscheidet.
 //
-// GEMESSEN WIRD DIE BEZIEHUNG, NICHT DER WERT (1575f). „Beide Rueckzuege
-// weichen ab" waere auch dann wahr, wenn sie in der falschen Spalte abwichen
-// oder wenn beide dasselbe taeten — dann waere die Aufteilung in ZWEI Zeilen
-// unbegruendet und koennte still zu einer zusammenfallen. Gefragt wird darum
-// nach einer abgeleiteten GROESSE (wie viele Haltbarkeits-Felder weichen ab)
-// und nach ihrer RICHTUNG (welcher von beiden mehr).
+// SEIT 1645a SIND ES DREI STATT ZWEI, und das ist der Beleg, dass der Massstab
+// MISST statt zu beschreiben. Die Termin-Absage teilte die Zeile ihrer Einladung
+// zu Recht — beide waren gleich schlecht gehalten. Sobald die Einladung einen
+// Delta-Nachlieferer bekam, den die Absage nicht haben kann (nach dem Loeschen
+// fehlt der Termin, aus dem sie sich rekonstruieren liesse), fielen sie
+// auseinander. Eine Zeile mehr, weil eine Spalte sich geaendert hat — nicht,
+// weil jemand die Einteilung neu empfunden hat.
+//
+// GEMESSEN WIRD DIE BEZIEHUNG, NICHT DER WERT (1575f). „Alle drei weichen ab"
+// waere auch dann wahr, wenn sie in der falschen Spalte abwichen. Gefragt wird
+// darum nach der abgeleiteten MENGE der abweichenden Haltbarkeits-Felder und
+// danach, in welche RICHTUNG die Abweichung zeigt.
 {
-  const einladung = { task: DELIVERY_RULES.task, liste: DELIVERY_RULES["task-list"] };
-  const rueckzug = { task: DELIVERY_RULES["task-revoke"], liste: DELIVERY_RULES["task-list-revoke"] };
+  const PAARE = [
+    { name: "Aufgabe", einladung: "task", rueckzug: "task-revoke" },
+    { name: "Liste", einladung: "task-list", rueckzug: "task-list-revoke" },
+    { name: "Termin", einladung: "calendar", rueckzug: "calendar-revoke" },
+  ];
 
-  // (1) Die Vorbedingung des Maszstabs: es gibt ueberhaupt einen Unterschied.
-  //     Waere er null, gehoerten sie in EINE Zeile — so wie der Termin.
-  for (const [name, paar] of [["Aufgabe", "task"], ["Liste", "liste"]]) {
-    const d = spaltenDiff(einladung[paar], rueckzug[paar]);
+  // (1) Die Vorbedingung des Maszstabs: es gibt ueberhaupt einen Unterschied,
+  //     und er sitzt in der HALTBARKEIT — nicht nur im Weckruf. Waere er null,
+  //     gehoerten sie in EINE Zeile.
+  for (const paar of PAARE) {
+    const e = DELIVERY_RULES[paar.einladung];
+    const r = DELIVERY_RULES[paar.rueckzug];
+    const d = spaltenDiff(e, r);
     ok(d.length > 0,
-       `${name}: Einladung und Rueckzug weichen ueberhaupt voneinander ab (${d.join(", ")})`);
+       `${paar.name}: Einladung und Rueckzug weichen ueberhaupt voneinander ab (${d.join(", ")})`);
     ok(d.includes("durability"),
-       `${name}: und der Unterschied sitzt in der HALTBARKEIT — nicht nur im Weckruf`);
+       `${paar.name}: und der Unterschied sitzt in der HALTBARKEIT — nicht nur im Weckruf`);
   }
 
-  // (2) Die Gegenprobe zum Maszstab: der Termin ist der Fall, in dem er zur
-  //     ANDEREN Antwort fuehrt. Es gibt keine Zeile `calendar-revoke`, WEIL die
-  //     Absage in keiner Spalte abweicht — der Unterschied steckt in `onRevoke`.
-  //     Ohne diesen Halt hiesse (1) nur, dass irgendetwas irgendwo abweicht.
-  ok(!("calendar-revoke" in DELIVERY_RULES),
-     "Gegenprobe: die Termin-Absage hat KEINE eigene Zeile");
-  ok(DELIVERY_RULES.calendar.wake.onRevoke !== null,
-     "…weil sie in der Zeile des Termins schon einen Platz hat (`onRevoke`)");
+  // (2) Die Gegenprobe zum Maszstab: der Fall, in dem er zur ANDEREN Antwort
+  //     fuehrt. Die Momente-Ruecknahme weicht in KEINER Spalte ab — ihr
+  //     Unterschied steckt allein in `onRevoke` —, also hat sie keine eigene
+  //     Zeile. Ohne diesen Halt hiesse (1) nur, dass irgendetwas irgendwo
+  //     abweicht. (Bis 1645a stand hier die Termin-Absage; sie ist die
+  //     Gegenprobe zur Gegenprobe: derselbe Massstab, andere Antwort, weil sich
+  //     eine Spalte geaendert hat.)
+  ok(!("group-moment-revoke" in DELIVERY_RULES),
+     "Gegenprobe: die Momente-Ruecknahme hat KEINE eigene Zeile");
+  ok(DELIVERY_RULES["group-moment"].wake.onRevoke !== null,
+     "…weil sie in der Zeile des Moments schon einen Platz hat (`onRevoke`)");
 
-  // (3) DIE ABGELEITETE GROESSE. Der Listen-Rueckzug weicht von seiner
-  //     Einladung in STRIKT MEHR Haltbarkeits-Feldern ab als der
-  //     Aufgaben-Rueckzug von seiner. Eine Vertauschung der beiden Zeilen traegt
-  //     dieselben Werte und erfuellt das NICHT.
-  const nTask = haltbarkeitDiff(einladung.task, rueckzug.task);
-  const nListe = haltbarkeitDiff(einladung.liste, rueckzug.liste);
-  ok(nListe.length > nTask.length,
-     `der Listen-Rueckzug weicht in MEHR Haltbarkeits-Feldern ab als der Aufgaben-Rueckzug (${nListe.length} gegen ${nTask.length}: ${nListe.join("+")} / ${nTask.join("+")})`);
+  // (3) DIE ABGELEITETE MENGE, und sie ist bei allen drei DIESELBE: ein Rueckzug
+  //     kann keinen Delta-Nachlieferer haben, also faellt mit ihm auch die
+  //     Vorab-Marke in der Sende-Historie weg, der er etwas ersparen wuerde.
+  //     Genau ZWEI Felder, und welche.
+  for (const paar of PAARE) {
+    const felder = haltbarkeitDiff(DELIVERY_RULES[paar.einladung], DELIVERY_RULES[paar.rueckzug]).sort();
+    ok(JSON.stringify(felder) === JSON.stringify(["resend", "sendHistory"]),
+       `${paar.name}: der Unterschied sind genau Sende-Historie und Nachlieferer (${felder.join("+") || "keiner"})`);
+  }
 
-  // (4) UND WARUM ES ZWEI ZEILEN SIND UND NICHT EINE GEMEINSAME `*-revoke`:
-  //     die beiden Rueckzuege unterscheiden sich UNTEREINANDER, obwohl beide
-  //     „Rueckzug" heiszen. Genau das koennte still zusammenfallen.
-  const untereinander = haltbarkeitDiff(rueckzug.task, rueckzug.liste);
-  ok(untereinander.length > 0,
-     `die beiden Rueckzuege sind untereinander verschieden (${untereinander.join(", ")})`);
+  // (4) UND DIE RICHTUNG, damit eine Vertauschung der beiden Zeilen nicht
+  //     durchgeht: die EINLADUNG hat den Nachlieferer, nicht der Rueckzug. Eine
+  //     Vertauschung traegt dieselben Werte und erfuellt das nicht.
+  for (const paar of PAARE) {
+    const e = DELIVERY_RULES[paar.einladung];
+    const r = DELIVERY_RULES[paar.rueckzug];
+    ok(e.durability.resend === "flush+delta" && r.durability.resend === "flush",
+       `${paar.name}: die Einladung hat den Delta-Nachlieferer, der Rueckzug nicht — nicht umgekehrt`);
+    ok(e.durability.sendHistory !== false && r.durability.sendHistory === false,
+       `${paar.name}: und die Sende-Historie fuehrt die Einladung, nicht der Rueckzug`);
+  }
 
-  // (5) Und die RICHTUNG, damit eine Vertauschung nicht durchgeht: der
-  //     Aufgaben-Rueckzug ist der haltbarere. Er merkt vor dem Senden vor und
-  //     wartet auf die Quittung; der Listen-Rueckzug traegt die volle
-  //     TERMIN-Form (1645d — hier aufgeschrieben, nicht geheilt).
-  ok(rueckzug.task.durability.parkAt === "before-send" &&
-     rueckzug.liste.durability.parkAt === "after-failed-send",
-     "der Aufgaben-Rueckzug merkt vor, der Listen-Rueckzug erst nach dem Fehlschlag");
-  ok(rueckzug.task.durability.clearedBy === "ack" &&
-     rueckzug.liste.durability.clearedBy === "own-send-ok",
-     "der Aufgaben-Rueckzug wartet auf die Quittung, der Listen-Rueckzug glaubt dem eigenen Sende-Erfolg");
+  // (5) WARUM ES DREI ZEILEN SIND UND NICHT EINE GEMEINSAME `*-revoke`: die drei
+  //     unterscheiden sich UNTEREINANDER, obwohl alle „Rueckzug" heiszen. Seit
+  //     1645d nicht mehr in der Haltbarkeit (die ist bei allen dreien dieselbe
+  //     und das ist Absicht), sondern im TOPF, unter dem sie auf den eigenen
+  //     Geraeten reisen. Genau das koennte still zusammenfallen.
+  const rueckzuege = PAARE.map((x) => x.rueckzug);
+  for (let i = 0; i < rueckzuege.length; i++) {
+    for (let j = i + 1; j < rueckzuege.length; j++) {
+      const d = spaltenDiff(DELIVERY_RULES[rueckzuege[i]], DELIVERY_RULES[rueckzuege[j]]);
+      ok(d.length > 0,
+         `${rueckzuege[i]} und ${rueckzuege[j]} sind untereinander verschieden (${d.join(", ")})`);
+    }
+  }
+  // Und WORIN: jeder Rueckzug reist im Topf SEINER Einladung. Eine Vertauschung
+  // der drei Zeilen erfuellt das nicht — sie truege dieselben drei Topf-Listen,
+  // nur am falschen Rueckzug.
+  for (const paar of PAARE) {
+    ok(gleich(DELIVERY_RULES[paar.einladung].mirror, DELIVERY_RULES[paar.rueckzug].mirror),
+       `${paar.name}: der Rueckzug reist im Topf SEINER Einladung (${DELIVERY_RULES[paar.rueckzug].mirror.pots?.join("+")})`);
+  }
 
-  // (6) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
+  // (6) UND DIE HALTBARKEIT, DIE ALLE DREI TEILEN — das ist die 1645-Zusage in
+  //     ihrer schaerfsten Form: kein Rueckzug glaubt mehr seinem eigenen
+  //     Sende-Erfolg. Mit Gegenprobe, dass die Tabelle das nicht ueberall sagt.
+  for (const paar of PAARE) {
+    const r = DELIVERY_RULES[paar.rueckzug];
+    ok(r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack",
+       `${paar.name}-Rueckzug: vorgemerkt vor dem Senden, geraeumt von der Empfangs-Quittung`);
+  }
+  ok(DELIVERY_RULES["group-message"].durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Chat glaubt weiter dem eigenen Sende-Erfolg (1645c) — die Zusage oben ist keine Tautologie");
+
+  // (7) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
   //     WOMIT ein Rueckzug dieser Sorte weckt; die eigene Zeile sagt es noch
   //     einmal in ihrem `kind`. Zwei Antworten auf eine Frage laufen
   //     auseinander, sobald jemand eine davon anfasst — also werden sie hier
   //     aneinandergebunden, statt eine zu loeschen: eine geloeschte liesze einen
   //     Aufrufer, der weiter `revoke: true` gibt, STILL ohne Weckruf dastehen.
-  ok(rueckzug.task.wake.kind === einladung.task.wake.onRevoke,
-     `Aufgabe: Rueckzugs-Zeile und \`onRevoke\` der Einladung sagen dasselbe (${rueckzug.task.wake.kind})`);
-  ok(rueckzug.liste.wake.kind === einladung.liste.wake.onRevoke,
-     `Liste: Rueckzugs-Zeile und \`onRevoke\` der Einladung sagen dasselbe (${rueckzug.liste.wake.kind})`);
-  // Und ein Rueckzug kennt selbst keinen — sonst gaebe es eine Ruecknahme der
-  // Ruecknahme, die niemand sendet.
-  for (const [name, r] of [["Aufgabe", rueckzug.task], ["Liste", rueckzug.liste]]) {
-    ok(r.wake.onRevoke === null, `${name}-Rueckzug kennt selbst keinen Rueckzug`);
+  for (const paar of PAARE) {
+    ok(DELIVERY_RULES[paar.rueckzug].wake.kind === DELIVERY_RULES[paar.einladung].wake.onRevoke,
+       `${paar.name}: Rueckzugs-Zeile und \`onRevoke\` der Einladung sagen dasselbe (${DELIVERY_RULES[paar.rueckzug].wake.kind})`);
+    // Und ein Rueckzug kennt selbst keinen — sonst gaebe es eine Ruecknahme der
+    // Ruecknahme, die niemand sendet.
+    ok(DELIVERY_RULES[paar.rueckzug].wake.onRevoke === null,
+       `${paar.name}-Rueckzug kennt selbst keinen Rueckzug`);
   }
 }
 

@@ -5236,6 +5236,45 @@ SMOKE_TESTS=(
   #        heil 3/3 gruen, auf der Gate-Maschine heil 3/3 gruen und M22 3/3 rot,
   #        danach wieder gruen.
   tests/delivery-pipeline-wired.smoke.mjs
+  # EIN TERMIN HAELT JETZT SO LANGE WIE EINE AUFGABE (1645, Schritte A und D).
+  #        DER BEFUND: Termin und Aufgabe stehen im Menue nebeneinander, und in
+  #        der Zustellung war der Termin in drei von vier Spalten anders —
+  #        eingereiht erst NACH einem Fehlschlag, geraeumt vom eigenen
+  #        Sende-Erfolg, keine Sende-Historie. `send()` gibt aber `true` zurueck,
+  #        sobald der Datenkanal die Bytes ANGENOMMEN hat, nicht wenn die
+  #        Gegenseite sie HAT. Zuckte die Leitung im Quittungs-Fenster, war der
+  #        Termin weg: nichts in der Warteschlange, nichts in der Historie, kein
+  #        Nachlieferer — und der Absender sah ein Ja (**P16**). Gemessen vom
+  #        Pruefer (1641h): Termin mit `send() = true` -> Warteschlange 0,
+  #        Sende-Historie 0; 1:1-Text in derselben Lage -> 1 und 1.
+  #        WARUM DIESER EINTRAG NEBEN DIE ZWEI DARUEBER GEHOERT: die messen die
+  #        ZEILE der Zustell-Tuer und dass die App sie ruft. Eine richtige Zeile
+  #        ohne Verdrahtung waere dort gruen und beim Nutzer trotzdem kaputt —
+  #        dieser Lauf misst, was unter der Zeile haengt: dass die
+  #        Quittungs-Kennung ins Paket UND in den Warteschlangen-Eintrag kommt
+  #        (dieselbe, sonst faende die zurueckkommende Quittung ihren Eintrag
+  #        nie), dass sie den Eintrag raeumt und der eigene Sende-Erfolg es
+  #        NICHT tut, dass der Deckel greift, wenn die Gegenseite nie quittiert
+  #        (Alt-Client — sonst waere aus dem stillen Verlust eine Outbox
+  #        geworden, die nie leer wird), dass die EINE Flush-Kette alle Sorten
+  #        kennt, und dass der Delta-Nachlieferer wirklich nachliefert.
+  #        WIE VERLAESSLICH, gemessen gegen origin/main faf777a9 samt Umbau:
+  #        hier (Node v22.22.1) heil 5/5 gruen; 13 Mutanten, die je EIN Stueck
+  #        des Umbaus zurueckdrehen, alle 3/3 ROT — jeder mit dem Halt, an dem er
+  #        stirbt, im Kopf der Datei (1562at). Auf der GATE-MASCHINE
+  #        (Node v22.23.2, einzeln, nicht das ganze Gate): heil 3/3 gruen, M9
+  #        („der Flush raeumt wieder auf den Sende-Erfolg hin") 3/3 ROT, nach
+  #        Ruecknahme wieder 3/3 gruen.
+  #        UND EINER, DER GRUEN BLEIBEN MUSS: M14 benennt `sendPacketAck`
+  #        durchgehend um — reine Umbenennung, kein Verhalten, 3/3 GRUEN
+  #        GEBLIEBEN (1575c). Der Quelltext-Halt in Abschnitt 8 liest den Namen
+  #        darum aus der Deklaration der Datei statt ihn zu tippen.
+  #        EIN MUTANT HAT DEN LAUF SELBST KORRIGIERT: M13 (das Empfangs-Echo
+  #        ausgebaut) blieb zuerst GRUEN — Abschnitt 8 las ein festes Fenster von
+  #        700 Zeichen und reichte damit vom `calendar_invite`-Zweig in den
+  #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
+  #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
+  tests/termin-haltbarkeit.smoke.mjs
   # DER ZWEITE WEG HINAUS IST ZU (1661, Schritt E). Die Zustell-Tuer war bis
   #        dahin eine BITTE: sie haelt, solange alle sie benutzen, und der
   #        Naechste, der sie nicht kennt, leitet sich aus einer Geraete-Kennung

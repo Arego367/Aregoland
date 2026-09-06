@@ -70,8 +70,9 @@ import {
   loadInvitations,
   updateRsvp,
   handleCalendarInviteCancel,
-  removeCalendarPending,
-  loadCalendarPending,
+  removeCalendarPendingByAckIds,
+  flushCalendarPendingQueue,
+  registerCalendarContactRebuilders,
 } from "@/app/lib/calendar-invitations";
 import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
@@ -1157,33 +1158,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (result === 'done') logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)}`);
     }
 
+    // 1645a: die EINE Flush-Kette, dieselbe wie beim Mount-Durchgang. Vorher
+    // hielt jeder Aufrufer seine eigene, und sie waren verschieden: diese hier
+    // kannte `slot_request`/`slot_response` nicht — ein solcher Eintrag am
+    // Anfang der Warteschlange blieb auf `ok = false` stehen und blockierte beim
+    // Wiederverbinden den ganzen Room.
     async function flushPendingCalendar(roomId: SendRoom) {
-      const items = loadCalendarPending(roomId);
-      for (const item of items) {
-        let ok = false;
-        let key = '';
-        if (item.kind === 'invite') {
-          ok = await manager.sendCalendarInvite(roomId, item.invite);
-          key = item.eventId;
-        } else if (item.kind === 'invite_cancel') {
-          ok = await manager.sendCalendarInviteCancel(roomId, item.cancel);
-          key = item.eventId;
-        } else if (item.kind === 'rsvp') {
-          ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
-          key = item.eventId;
-        } else if (item.kind === 'proposal') {
-          ok = await manager.sendCalendarProposal(roomId, item.proposal);
-          key = item.proposalId;
-        } else if (item.kind === 'proposal_response') {
-          ok = await manager.sendCalendarProposalResponse(roomId, item.response);
-          key = item.proposalId;
-        } else if (item.kind === 'event_alternative_proposal') {
-          ok = await manager.sendEventAlternativeProposal(roomId, item.message);
-          key = item.proposalId;
-        }
-        if (ok) removeCalendarPending(roomId, item.kind, key);
-        else break;
-      }
+      await flushCalendarPendingQueue(manager, roomId);
     }
 
     // Pro Room höchstens EIN Flush gleichzeitig. Ohne diesen Riegel könnten zwei
@@ -3225,11 +3206,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk);
     });
 
-    // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Empfänger hat das
-    // `_ob`-Paket verarbeitet. removeTaskPendingByAckIds räumt Queue-Eintrag UND
-    // Sende-Historie (bestätigt = angekommen = nie wieder nachliefern).
+    // 802 (4.77): generische Paket-Quittung — der Empfänger hat das `_ob`-Paket
+    // verarbeitet. Räumt Queue-Eintrag UND Sende-Historie (bestätigt =
+    // angekommen = nie wieder nachliefern).
+    //
+    // ZWEI WARTESCHLANGEN, EINE QUITTUNG (1645a). Die Kennung ist generisch, die
+    // Töpfe sind es nicht: eine quittierte Termin-Einladung liegt in der
+    // Termin-Warteschlange, eine quittierte Aufgabe in der Aufgaben-. Beide
+    // werden gefragt; die, in der die Kennung nicht steht, tut nichts. Wer eine
+    // Sorte auf `clearedBy: "ack"` umstellt und ihren Topf hier vergisst, bekäme
+    // eine Warteschlange, die nie leer wird — genau davor steht der Rückfall im
+    // Flush („ohne `ackId` gilt gesendet = raus").
     manager.onPacketAck((roomId, ackIds) => {
       removeTaskPendingByAckIds(roomId, ackIds);
+      removeCalendarPendingByAckIds(roomId, ackIds);
     });
 
     // 802 (4.77): „was kam seit X?" — die Gegenseite fragt das Delta ab ihrem Cursor
@@ -3310,6 +3300,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return ok ? 'sent' : 'failed';
     });
     registerTaskContactRebuilders(manager);
+    // 1645a: derselbe Weg für die Termin-Einladung — sie hat seitdem eine
+    // Sende-Historie, also gehört ihr auch der Nachlieferer, der sie liest.
+    registerCalendarContactRebuilders(manager);
 
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
     manager.onMessageEdit((roomId, msgId, newText) => {

@@ -10,10 +10,12 @@
  * sieben verstreuten Sende-Stellen auf eine gefallen und bei einer geblieben.
  * Die vier anderen sind LISTEN, in die ein Feature seinen Eintrag schreibt oder
  * eben nicht: die Weck-Sorten sind von 7 auf 12 gewachsen (eine davon tot), und
- * Termin und Aufgabe stehen im Menü nebeneinander und sind in drei von fünf
+ * Termin und Aufgabe standen im Menü nebeneinander und waren in drei von fünf
  * Spalten verschieden. Dieselben Menschen haben beides geschrieben — der
  * Unterschied liegt nicht an der Sorgfalt, sondern an der Bauform (**S12**: ein
- * Schalter ist kein Schutz).
+ * Schalter ist kein Schutz). Der Termin-Unterschied ist mit 1645a behoben, und
+ * zwar als geänderte ZEILE; dass das ging, ohne zwei Sende-Stellen
+ * nebeneinanderzulegen, ist der Ertrag dieser Tabelle.
  *
  * DIE SOLLFORM IST DARUM KEINE SECHSTE LISTE. Der naheliegende Griff wäre eine
  * Deklarations-Tabelle daneben, in die jedes Feature seine Zeile einträgt — das
@@ -47,10 +49,12 @@
  * Sorte HEUTE tut — samt der bekannten Defekte. Das ist Absicht und die
  * Reihenfolge des Umbaus: erst die Tür samt vollständiger Tabelle, dann Sorte
  * für Sorte umhängen, ohne jede Verhaltensänderung. Danach ist ein Defekt eine
- * GEÄNDERTE ZEILE statt eines neuen Riegels (**A20**). Die bekannten Defekte
- * haben eigene Deckblätter und werden dort entschieden, nicht hier: Termin 1645,
- * Kreis-Live-Spiegel 1649, Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen
- * 1648.
+ * GEÄNDERTE ZEILE statt eines neuen Riegels (**A20**) — und genau so ist 1645
+ * behoben worden: die Termin-Haltbarkeit und die des Listen-Rückzugs sind
+ * GEÄNDERTE ZEILEN, kein neuer Riegel an zwei Sende-Stellen. Die übrigen
+ * bekannten Defekte haben eigene Deckblätter und werden dort entschieden, nicht
+ * hier: Termin-Ziele 1645b, Kreis-Haltbarkeit 1645c, Kreis-Live-Spiegel 1649,
+ * Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen 1648.
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
  *
@@ -104,8 +108,9 @@
  *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre fünf Spalten
  *    vorher und trägt sie ein.
  *
- * FÜNF ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
- * hat zehn Zeilen; hier stehen fünfzehn. Nichts davon ist eine neue Sorte: Beim
+ * SECHS ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
+ * hat zehn Zeilen; hier stehen sechzehn (die sechste kam mit 1645a dazu, siehe
+ * `calendar-revoke` unten). Nichts davon ist eine neue Sorte: Beim
  * Nachmessen hat sich jedes Mal gezeigt, dass EINE Card-Zeile für eine Spalte
  * ZWEI Antworten geben müsste. In einer Prosa-Tabelle geht das (dort steht der
  * Halbsatz daneben); in einem `Record` geht es nicht — die Tabelle müsste sich
@@ -124,17 +129,24 @@
  *    als eine Zeile und muss für den Spiegel „nur Momente" dazuschreiben.
  *    Gemessen ist der Moment der einzige angemeldete Bereich UND hat eine eigene
  *    Weck-Sorte samt stillem Rückzug.
- *  - **`task` / `task-revoke`** und **`task-list` / `task-list-revoke`** — die
- *    zwei jüngsten, und sie haben einen ausgesprochenen MASSSTAB statt eines
- *    Einzelfall-Urteils (Entscheidung 1661m): *ein Rückzug teilt die Zeile
- *    seiner Einladung nur, wenn er sich in KEINER Spalte von ihr unterscheidet.*
- *    Die Termin-Absage tut das — ihr Unterschied steckt allein in der
- *    Weck-Sorte, und dafür hat `wake` mit `onRevoke` schon einen Platz IN der
- *    Zeile; sie geht darum weiter als `deliver("calendar", …, revoke: true)`
- *    hinaus, ebenso die Momente-Rücknahme. Diese zwei nicht: gemessen weicht der
- *    Aufgaben-Rückzug in ZWEI Haltbarkeits-Feldern von seiner Einladung ab, der
- *    Listen-Rückzug in VIER — und die beiden Rückzüge weichen auch
- *    UNTEREINANDER ab, obwohl beide „Rückzug" heißen.
+ *  - **`task` / `task-revoke`**, **`task-list` / `task-list-revoke`** und (seit
+ *    1645a) **`calendar` / `calendar-revoke`** — sie haben einen
+ *    ausgesprochenen MASSSTAB statt eines Einzelfall-Urteils (Entscheidung
+ *    1661m): *ein Rückzug teilt die Zeile seiner Einladung nur, wenn er sich in
+ *    KEINER Spalte von ihr unterscheidet.* Die Momente-Rücknahme tut das — ihr
+ *    Unterschied steckt allein in der Weck-Sorte, und dafür hat `wake` mit
+ *    `onRevoke` schon einen Platz IN der Zeile; sie geht darum weiter als
+ *    `deliver("group-moment", …, revoke: true)` hinaus. Die drei anderen nicht:
+ *    jeder von ihnen weicht in der Haltbarkeit von seiner Einladung ab (keine
+ *    Sende-Historie, kein Delta-Nachlieferer — nach dem Löschen fehlt der
+ *    Absender-Kontext, aus dem sich ein Paket rekonstruieren ließe).
+ *
+ *    DIE TERMIN-ABSAGE IST DABEI ERST 1645a HERÜBERGEWANDERT, und das ist der
+ *    Beleg, dass der Maßstab misst statt zu beschreiben: bis dahin teilte sie
+ *    die Zeile ihrer Einladung zu Recht — beide waren gleich schlecht gehalten.
+ *    Sobald die Einladung einen Delta-Nachlieferer bekam, den die Absage nicht
+ *    haben kann, fielen sie auseinander. Eine Zeile mehr, weil eine Spalte sich
+ *    geändert hat, nicht weil jemand die Einteilung neu empfunden hat.
  *
  *    Kein Rückzugs-WERT in der Haltbarkeits-Spalte, und das ist der Grund: bei
  *    `wake` ist `onRevoke` ein kleiner Wert aus einer Handvoll Sorten, bei
@@ -157,6 +169,33 @@ import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 
+/**
+ * Die Sende-Ack-Kennung (`_ob`) EINER Zustellung an EIN Ziel — oder `null`.
+ *
+ * `null` heißt nicht „vergessen", sondern: die Zeile dieser Sorte räumt ihren
+ * Warteschlangen-Eintrag NICHT über die Empfangs-Quittung
+ * ({@link ClearRule} `own-send-ok`). Ein Aufrufer, der trotzdem eine Kennung ins
+ * Paket schriebe, behauptete eine Haltbarkeit, die seine Zeile nicht hat.
+ */
+export type AckId = string | null;
+
+/**
+ * Erzeugt eine Sende-Ack-Kennung. Der Empfänger echot sie im generischen
+ * `pkt_ack` zurück, der Absender räumt daraufhin den Warteschlangen-Eintrag
+ * (802/4.77).
+ *
+ * STEHT SEIT 1645a HIER UND NICHT MEHR BEI DEN SENDE-STELLEN. Vorher mintete
+ * jede Stelle ihre Kennung selbst — und ob sie das tat, war eine Eigenschaft
+ * der STELLE statt der Sorte. Genau daran ist der Termin gescheitert: die
+ * Aufgabe daneben mintete, der Termin nicht, und man sah es nur, wenn man beide
+ * Blöcke nebeneinanderlegte. Jetzt entscheidet {@link deliver} anhand der Zeile,
+ * OB es eine Kennung gibt, und reicht dieselbe an `park` und `send` durch —
+ * beide bekommen damit bauartbedingt dieselbe.
+ */
+export function makeAckId(): string {
+  return `ob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Sorten
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -172,6 +211,7 @@ export type DeliveryKind =
   | "message"
   | "file"
   | "calendar"
+  | "calendar-revoke"
   | "task"
   | "task-list"
   | "task-revoke"
@@ -479,21 +519,66 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
-   * Termin. Die Zeile, an der die ganze Card hängt — sie steht im Menü neben
-   * der Aufgabe und ist in drei von fünf Spalten anders. Sie wird hier NICHT
-   * repariert; der Defekt hat sein eigenes Deckblatt (1645). Was danebensteht,
-   * ist der Gewinn: der Unterschied ist jetzt eine sichtbare Zeile statt einer
-   * Eigenheit, die man nur findet, wenn man zwei Dateien nebeneinanderlegt.
+   * Termin-Einladung. Die Zeile, an der die ganze Card hing — sie stand im Menü
+   * neben der Aufgabe und war in drei von fünf Spalten anders. SEIT 1645a IST
+   * DIE HALTBARKEIT DIESELBE wie bei der Aufgabe; verschieden sind nur noch
+   * Weckruf und Töpfe, und das ist gewollt (ein Termin ist keine Aufgabe).
+   *
+   * Was sich geändert hat und warum: `send()` gibt `true` zurück, sobald der
+   * Datenkanal die Bytes angenommen hat — nicht, wenn die Gegenseite sie hat.
+   * Vorgemerkt wurde aber erst NACH einem Fehlschlag und geräumt auf ebendieses
+   * `true` hin. Zuckte die Leitung im Quittungs-Fenster, war der Termin weg:
+   * nichts in der Warteschlange, nichts in der Sende-Historie, kein
+   * Nachlieferer. Jetzt wie die Aufgabe — vorgemerkt VOR dem Senden, geräumt
+   * allein von der Empfangs-Quittung (`_ob` → `pkt_ack`).
+   *
+   * Die Ziel-Menge bleibt der offene Rest: `anchor-only` heißt weiterhin, dass
+   * eine tote Kennung niemanden erreicht (1645b).
    */
   calendar: {
     targets: {
       how: "anchor-only",
-      why: "Die eingebackenen Kennungen aus dem Termin-Datensatz (`CalendarEvent.invitees`), so wie sie beim Anlegen in der Kontaktliste standen. Zeigt eine davon auf ein totes Gerät, erreicht der Termin niemanden, und einen zweiten Weg gibt es nicht — der Rückhol-Weg (`calendar-resync`) löst Geschwister-Geräte sehr wohl auf, der Sende-Weg nicht. Defekt, 1645.",
+      why: "Die eingebackenen Kennungen aus dem Termin-Datensatz (`CalendarEvent.invitees`), so wie sie beim Anlegen in der Kontaktliste standen. Zeigt eine davon auf ein totes Gerät, erreicht der Termin niemanden, und einen zweiten Weg gibt es nicht — der Rückhol-Weg (`calendar-resync`) löst Geschwister-Geräte sehr wohl auf, der Sende-Weg nicht. Offen, 1645b.",
     },
+    // `onRevoke` bleibt gesetzt, obwohl die Absage seit 1645a eine eigene Zeile
+    // hat — genau wie bei `task`/`task-list`. Es geloescht zu haben hiesse: ein
+    // Aufrufer, der weiter `revoke: true` gaebe, stuende STILL ohne Weckruf da.
     wake: { via: "wakeup", kind: "calendar", onRevoke: "revoke", audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Termin-Absage (der Organizer hat den Termin gelöscht oder mich entfernt).
+   *
+   * EIGENE ZEILE SEIT 1645a — vorher teilte sie die Zeile der Einladung und ging
+   * als `revoke: true` hinaus. Der Maßstab dafür ist unverändert (Entscheidung
+   * 1661m): ein Rückzug teilt die Zeile seiner Einladung nur, wenn er sich in
+   * KEINER Spalte von ihr unterscheidet. Bis 1645a stimmte das für die Absage;
+   * seitdem nicht mehr, denn die Einladung hat einen Delta-Nachlieferer bekommen
+   * und die Absage kann keinen haben: nach dem Löschen fehlt der
+   * Absender-Kontext, aus dem sich das Paket rekonstruieren ließe (genau die
+   * Begründung, mit der auch der Aufgaben-Rückzug ohne Rebuilder dasteht).
+   *
+   * Die Haltbarkeit ist darum die des Aufgaben-Rückzugs, Feld für Feld — und
+   * das ist Absicht (**A13**): eine Absage, die verlorengeht, lässt beim
+   * Empfänger einen Termin stehen, der nicht mehr gilt. Dieselbe Klasse Fehler
+   * wie die verlorene Einladung.
+   */
+  "calendar-revoke": {
+    targets: {
+      how: "anchor-only",
+      why: "Die eingebackenen Kennungen des Termins, so wie sie beim Löschen/Entfernen dastanden. Dieselbe Lücke wie bei der Einladung: zeigt eine auf ein totes Gerät, erreicht die Absage niemanden — und dort bleibt der abgesagte Termin stehen (1645b).",
+    },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "after-failed-send",
-      clearedBy: "own-send-ok",
+      parkAt: "before-send",
+      clearedBy: "ack",
+      // Kein Eintrag in der Sende-Historie — anders als bei der Einladung. Die
+      // Absage ist queue-gedeckt: sie hat keinen Delta-Rebuilder, dem eine
+      // Vorab-Marke etwas ersparen müsste. Ein etwaiger Historie-Eintrag der
+      // Einladung rebuildet sich als 'gone', weil der Termin lokal weg ist.
       sendHistory: false,
       resend: "flush",
     },
@@ -574,17 +659,25 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * Rückzug einer geteilten Liste (der Ersteller hat sie gelöscht oder ein
    * Mitglied entfernt).
    *
-   * Die fünfte Aufteilung, und die deutlichste: er weicht von `task-list` in
-   * VIER Spalten ab und trägt damit die volle TERMIN-Form — vorgemerkt erst
-   * nach einem Fehlschlag, ohne Quittungs-Kennung, ohne Sende-Historie, ohne
-   * Delta-Nachlieferer. Gegen den Aufgaben-Rückzug daneben ist er in zwei
-   * Spalten anders, obwohl beide „Rückzug" heißen.
+   * Bis 1645d die deutlichste Aufteilung: er wich von `task-list` in VIER
+   * Spalten ab und trug die volle TERMIN-Form — vorgemerkt erst nach einem
+   * Fehlschlag, ohne Quittungs-Kennung, ohne Sende-Historie, ohne
+   * Delta-Nachlieferer. Der Begründungs-Satz über den Rebuildern („die Rückzüge
+   * sind queue-gedeckt") trug für die fehlende Quittung nicht: er stimmte für
+   * `task_invite_revoke` (der wird VOR dem Senden mit Ack-ID eingereiht) und
+   * nicht für diesen hier. Zwei Zeilen unter einer Begründung, und für eine
+   * trug sie nicht.
    *
-   * DASS DAS SO IST, IST HIER NUR AUFGESCHRIEBEN UND NICHT GEHEILT. Der
-   * Begründungs-Satz im Code („die Rückzüge sind queue-gedeckt") trägt für die
-   * fehlende Quittung nicht — das ist die vierte Fundstelle derselben
-   * Haltbarkeits-Frage nach Termin, Kreis-Chat und Aufgabe und liegt darum bei
-   * 1645 (dort als 1645d), nicht als vierter Einzel-Riegel hier (**A20**).
+   * SEIT 1645d TRÄGT ER DIE HALTBARKEIT DES AUFGABEN-RÜCKZUGS, Feld für Feld.
+   * Er bleibt trotzdem eine eigene Zeile: von SEINER Einladung weicht er
+   * weiterhin ab (keine Sende-Historie, kein Delta-Nachlieferer), und vom
+   * Aufgaben-Rückzug daneben trennt ihn der Topf, in dem er auf den eigenen
+   * Geräten reist.
+   *
+   * Was der Nutzer davon hat: der Rückzug räumt zuerst den noch liegenden
+   * Einladungs-Eintrag weg und geht dann raus. Nahm der Kanal die Bytes und
+   * kamen sie nie an, war beim Mitglied die zurückgezogene Liste WEITER DA und
+   * die Einladung, die sie noch hätte nachliefern können, weg.
    */
   "task-list-revoke": {
     targets: {
@@ -593,11 +686,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
-      parkAt: "after-failed-send",
-      // Kein `_ob` im Paket, also auch keine Quittung, auf die zu warten wäre —
-      // der Eintrag geht auf den eigenen Sende-Erfolg hin weg, und der sagt nur,
-      // dass der Datenkanal die Bytes genommen hat. 1645d.
-      clearedBy: "own-send-ok",
+      parkAt: "before-send",
+      clearedBy: "ack",
+      // Kein Eintrag in der Sende-Historie — wie beim Aufgaben-Rückzug: er hat
+      // keinen Delta-Rebuilder, dem eine Vorab-Marke etwas ersparen müsste.
       sendHistory: false,
       resend: "flush",
     },
@@ -879,9 +971,16 @@ export interface DeliveryWire {
    * Die Bytes an EIN Ziel geben.
    *
    * `true` heißt NUR: der Datenkanal hat sie angenommen. Es heißt nicht, dass
-   * die Gegenseite sie hat — genau diese Verwechslung ist der Termin-Defekt.
+   * die Gegenseite sie hat — genau diese Verwechslung war der Termin-Defekt
+   * (1645a).
+   *
+   * `ack` ist die Kennung, die ins Paket gehört (`_ob`) — sie kommt aus der
+   * ZEILE und nicht vom Aufrufer: `string`, wenn die Zeile ihren Eintrag über
+   * die Empfangs-Quittung räumt, sonst `null`. `park` bekommt für dasselbe Ziel
+   * dieselbe; das ist der Punkt, denn nur so kann der Eintrag in der
+   * Warteschlange zu der Quittung passen, die zurückkommt.
    */
-  send(target: DeliveryTarget): Promise<boolean>;
+  send(target: DeliveryTarget, ack: AckId): Promise<boolean>;
   /**
    * Was vor dem Senden je Ziel sichergestellt sein muss — idempotent, ohne
    * Rückgabe.
@@ -896,13 +995,17 @@ export interface DeliveryWire {
   /**
    * Die Sendung für dieses Ziel dauerhaft vormerken (Outbox).
    *
+   * `ack` ist dieselbe Kennung, die auch `send` für dieses Ziel bekommt (oder
+   * `null`, wenn die Zeile keine Quittung erwartet) — sie gehört in den
+   * Warteschlangen-Eintrag, sonst findet die zurückkommende Quittung ihn nicht.
+   *
    * `false` heißt ausdrücklich „hier wurde NICHTS vorgemerkt" und steht dann so
    * im Ergebnis. Ein Aufrufer, der aus eigenem Grund nicht vormerken kann (die
    * Bytes liegen nirgends, die Gegenseite quittiert nicht), sagt es damit,
    * statt ein stilles Ja zu hinterlassen (**P16**). Alles andere — auch
    * `undefined` — gilt als vorgemerkt.
    */
-  park?(target: DeliveryTarget): void | boolean | Promise<void | boolean>;
+  park?(target: DeliveryTarget, ack: AckId): void | boolean | Promise<void | boolean>;
   /**
    * Quittiert dieses Ziel diese Sorte überhaupt? Nur für
    * `parkAt: "before-send-if-acked"` — dort entscheidet die Antwort, ob vor dem
@@ -1067,6 +1170,13 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
  *  3. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
  *     womit (Weckruf, Anruf-Push, beides, gar nicht), und wie viele höchstens.
  *
+ * UND DIE QUITTUNGS-KENNUNG GEHÖRT ZU DIESER REIHENFOLGE (1645a). Ob es eine
+ * gibt, sagt die Zeile (`clearedBy: "ack"`), nicht der Aufrufer; er bekommt sie
+ * als zweites Argument von `park` und `send` gereicht und schreibt sie ins
+ * Paket. Vorher war das Minten Sache jeder einzelnen Sende-Stelle — die Aufgabe
+ * tat es, der Termin daneben nicht, und sichtbar wurde der Unterschied nur, wenn
+ * man beide Blöcke nebeneinanderlegte.
+ *
  * Ein `park`, das der Aufrufer nicht anbietet, wird nicht ersatzweise erfunden:
  * die Zeile sagt, was passieren SOLL, der Aufrufer liefert das Werkzeug dafür.
  * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
@@ -1107,6 +1217,25 @@ export async function deliver(
 
   const parkAt = rule.durability.parkAt;
   const history = parkAt === "none" ? false : rule.durability.sendHistory;
+  // DIE QUITTUNGS-KENNUNG KOMMT AUS DER ZEILE, NICHT VOM AUFRUFER (1645a).
+  // Eine Sorte, deren Eintrag der eigene Sende-Erfolg räumt (`own-send-ok`),
+  // bekommt `null` — sie hätte für eine Quittung gar keinen Empfänger. Eine
+  // Sorte mit `clearedBy: "ack"` bekommt je Ziel GENAU EINE, und `park` und
+  // `send` bekommen dieselbe: das Paket, das hinausgeht, und der Eintrag, der
+  // liegen bleibt, tragen damit bauartbedingt denselben Wert. Vorher mintete
+  // jede Sende-Stelle selbst, und ob sie es tat, war eine Eigenschaft der
+  // Stelle statt der Sorte.
+  const wartetAufQuittung = parkAt !== "none" && rule.durability.clearedBy === "ack";
+  const ackJeZiel = new Map<string, string>();
+  const ackFuer = (target: DeliveryTarget): AckId => {
+    if (!wartetAufQuittung) return null;
+    let id = ackJeZiel.get(target.deviceId);
+    if (id === undefined) {
+      id = makeAckId();
+      ackJeZiel.set(target.deviceId, id);
+    }
+    return id;
+  };
   // `upfront` bucht BEIDE Marken schon beim Vormerken — der „gesendet"-Marker ist
   // dort eine Resend-Drossel und keine Aussage ueber den Erfolg (siehe
   // {@link SendHistoryRule}). `on-send` bucht ihn erst, wenn der Kanal die Bytes
@@ -1128,7 +1257,7 @@ export async function deliver(
     if (!wire.park) return;
     // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
     // Ergebnis; alles andere (auch `undefined`) gilt als vorgemerkt.
-    if ((await wire.park(target)) === false) return;
+    if ((await wire.park(target, ackFuer(target))) === false) return;
     parkedDeviceIds.push(target.deviceId);
   };
 
@@ -1139,7 +1268,7 @@ export async function deliver(
       await park(target);
       bucheBeimVormerken(target);
     }
-    const ok = await wire.send(target);
+    const ok = await wire.send(target, ackFuer(target));
     if (ok) {
       delivered = true;
       if (history === "on-send") wire.note?.(target, "sent");

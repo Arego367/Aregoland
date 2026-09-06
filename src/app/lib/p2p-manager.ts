@@ -107,7 +107,11 @@ export interface P2PIdentityInfo {
 }
 
 /**
- * 802 (4.77): Ein quittungs-fähiges Aufgaben-/Listen-Paket. `_ob` ist eine
+ * 802 (4.77): Ein quittungs-fähiges Paket. Seit 1645a auch der Termin (Einladung
+ * und Absage) und der Listen-Rückzug — WELCHE Sorte quittiert, steht nicht hier,
+ * sondern in ihrer Zeile der Zustell-Tür (`clearedBy: "ack"`).
+ *
+ * `_ob` ist eine
  * Sende-Ack-ID, die vor dem Senden an den Warteschlangen-Eintrag gebunden wird; der
  * Empfänger echot sie im generischen `pkt_ack` zurück, der Absender räumt daraufhin
  * den Eintrag (`removeTaskPendingByAckIds`). Alte Clients ignorieren das Feld — dann
@@ -721,7 +725,7 @@ type MlsWelcomeCb = (roomId: string, inner: MlsWelcomeInner) => void;
 
 // ── Calendar Invitation Messages ──────────────────────────────────────────────
 
-export interface CalendarInviteMessage {
+export interface CalendarInviteMessage extends AckablePacket {
   _t: 'calendar_invite';
   eventId: string;
   /** Bei `blocked === true` Platzhalter (Sender lässt leer / setzt lokalisierten Geblockt-Text). */
@@ -747,7 +751,7 @@ export interface CalendarRsvpMessage {
 }
 
 // 142b — Einladungs-Absage (Organizer → Eingeladener) bei Löschen/Entfernen.
-export interface CalendarInviteCancelMessage {
+export interface CalendarInviteCancelMessage extends AckablePacket {
   _t: 'calendar_invite_cancel';
   eventId: string;
   /** Der Organizer-Absender (817h) — konto-gebunden gegen den lokal gespeicherten
@@ -902,7 +906,7 @@ export interface TaskListItemStatusMessage extends AckablePacket {
  * Behalten/Löschen-Banner. Bei `removed` geht das Paket nur an das entfernte
  * Mitglied, bei `deleted` an alle Mitglieder.
  */
-export interface TaskListInviteRevokeMessage {
+export interface TaskListInviteRevokeMessage extends AckablePacket {
   _t: 'task_list_invite_revoke';
   listId: string;
   /** Der Listen-Eigentümer (`list.invitedBy`) — konto-gebunden geprüft. */
@@ -4390,12 +4394,18 @@ export class P2PManager {
         } else if (msg.t === 'calendar_invite') {
           try {
             const invite = JSON.parse(text) as CalendarInviteMessage;
-            if (invite._t === 'calendar_invite') this.calendarInviteCb?.(c.roomId, invite);
+            if (invite._t === 'calendar_invite') {
+              this.calendarInviteCb?.(c.roomId, invite);
+              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 1645a
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_invite_cancel') {
           try {
             const cancel = JSON.parse(text) as CalendarInviteCancelMessage;
-            if (cancel._t === 'calendar_invite_cancel') this.calendarInviteCancelCb?.(c.roomId, cancel);
+            if (cancel._t === 'calendar_invite_cancel') {
+              this.calendarInviteCancelCb?.(c.roomId, cancel);
+              if (cancel._ob) void this.sendPacketAck(c.roomId, [cancel._ob]); // 1645a
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_rsvp') {
           try {
@@ -4638,7 +4648,10 @@ export class P2PManager {
         } else if (msg.t === 'task_list_invite_revoke') {
           try {
             const revoke = JSON.parse(text) as TaskListInviteRevokeMessage;
-            if (revoke._t === 'task_list_invite_revoke') this.taskListInviteRevokeCb?.(c.roomId, revoke);
+            if (revoke._t === 'task_list_invite_revoke') {
+              this.taskListInviteRevokeCb?.(c.roomId, revoke);
+              if (revoke._ob) void this.sendPacketAck(c.roomId, [revoke._ob]); // 1645d
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite_revoke') {
           try {

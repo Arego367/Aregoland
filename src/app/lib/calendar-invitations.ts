@@ -13,8 +13,21 @@ import {
 } from "@/app/lib/calendar-sync";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
+import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { writeLocal } from "@/app/lib/local-store";
+import { loadIdentity } from "@/app/auth/identity";
+import { sendRoomForReplay } from "@/app/lib/send-room";
+import {
+  forgetContactSend,
+  markPacketSent,
+  packetKey,
+  registerContactRebuilder,
+  wasRecentlySent,
+  MAX_UNACKED_SEND_ATTEMPTS,
+  type RebuildResult,
+} from "@/app/lib/contact-delivery";
+import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } from "@/app/lib/p2p-manager";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
@@ -270,36 +283,22 @@ function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"
 
 const PENDING_PREFIX = "aregoland_calendar_pending_";
 
+/**
+ * Die WIRE-Form selbst, nicht eine zweite Abschrift davon (1645a). Vorher stand
+ * hier eine eigene Feld-Liste; sobald das Paket ein Feld dazubekam — die
+ * Quittungs-Kennung `_ob` —, hätte sie es still verloren, und der Eintrag in der
+ * Warteschlange hätte nicht mehr zu der Quittung gepasst, die zurückkommt.
+ */
 export interface PendingInvite {
   kind: "invite";
   eventId: string;
-  invite: {
-    _t: "calendar_invite";
-    eventId: string;
-    title: string;
-    date: string;
-    startTime: string;
-    duration: string;
-    organizerDeviceId: string;
-    organizerName: string;
-    note?: string;
-    /** Privacy-Shield Voll (1179): optionaler Ort, bei blocked-Invite weggelassen. */
-    address?: string;
-    /** Privacy-Shield Voll (1179): blocked-only Invite (nur Zeitfenster, kein Title/Ort/Note). */
-    blocked?: boolean;
-  };
+  invite: CalendarInviteMessage;
 }
 
 export interface PendingInviteCancel {
   kind: "invite_cancel";
   eventId: string;
-  cancel: {
-    _t: "calendar_invite_cancel";
-    eventId: string;
-    senderDeviceId?: string;
-    origin?: RevokeOrigin;
-    deletedAt?: string;
-  };
+  cancel: CalendarInviteCancelMessage;
 }
 
 export interface PendingRsvp {
@@ -392,7 +391,23 @@ export interface PendingEventAlternativeProposal {
   };
 }
 
-export type PendingCalendarItem =
+/**
+ * Quittungs-Buchhaltung, die JEDER Warteschlangen-Eintrag zusätzlich tragen kann
+ * (1645a — dieselbe Form wie bei den Aufgaben, **A13**).
+ *
+ * `ackId` ist die Sende-Ack-Kennung (`_ob`), die der Empfänger im `pkt_ack`
+ * zurückechot. NUR Einträge MIT `ackId` sind Outbox-first: sie bleiben liegen,
+ * bis die Quittung kommt oder der Deckel greift. Einträge ohne `ackId` gelten
+ * wie bisher „gesendet = raus" — das ist der sichere Rückfall, nicht ein
+ * vergessener Fall: eine Sorte, die ihre Kennung nicht mitgibt, bekäme sonst
+ * eine Warteschlange, die nie leer wird.
+ */
+interface PendingCalendarMeta {
+  ackId?: string;
+  attempts?: number;
+}
+
+export type PendingCalendarItem = (
   | PendingInvite
   | PendingInviteCancel
   | PendingRsvp
@@ -400,7 +415,8 @@ export type PendingCalendarItem =
   | PendingProposalResponse
   | PendingSlotRequest
   | PendingSlotResponse
-  | PendingEventAlternativeProposal;
+  | PendingEventAlternativeProposal
+) & PendingCalendarMeta;
 
 function pendingItemKey(item: PendingCalendarItem): string {
   if (item.kind === "invite" || item.kind === "rsvp" || item.kind === "invite_cancel") return item.eventId;
@@ -441,4 +457,212 @@ export function listPendingRooms(): string[] {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;
+}
+
+
+// ── 1645a: Quittungs-Deckung für die Termin-Warteschlange ────────────────────
+//
+// DIESELBE FORM WIE BEI DEN AUFGABEN (**A13**). Der Termin-Zweig stand daneben
+// und war in drei Feldern anders: eingereiht wurde erst NACH einem Fehlschlag,
+// geräumt hat der eigene Sende-Erfolg, und eine Sende-Historie gab es nicht.
+// `send()` gibt aber `true` zurück, sobald der Datenkanal die Bytes angenommen
+// hat — nicht, wenn die Gegenseite sie hat. Zuckte die Leitung danach, war der
+// Termin weg, und der Absender sah ein Ja (**P16**).
+
+/** Welche Sorte des Termin-Zweigs unter welchem Namen in der Sende-Historie steht. */
+function histKindOf(item: PendingCalendarItem): string | null {
+  return item.kind === "invite" ? "calendar_invite" : null;
+}
+
+/**
+ * Entfernt die per `pkt_ack` quittierten Einträge (Abgleich über die
+ * `ackId`/`_ob`) und räumt im selben Zug ihre Sende-Historie — die Gegenseite
+ * hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
+ */
+export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]): void {
+  const set = new Set(ackIds);
+  const queue = loadCalendarPending(roomId);
+  const removed = queue.filter((q) => q.ackId != null && set.has(q.ackId));
+  if (removed.length === 0) return;
+  for (const item of removed) {
+    const hist = histKindOf(item);
+    if (hist) forgetContactSend(roomId, hist, pendingItemKey(item));
+  }
+  const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
+  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+}
+
+/**
+ * Zählt einen ERFOLGREICHEN Sende-Durchlauf OHNE Quittung für einen
+ * Outbox-first-Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden).
+ * Der Flush wirft den Eintrag bei {@link MAX_UNACKED_SEND_ATTEMPTS} raus — eine
+ * still schluckende Gegenseite (Alt-Client, der `_ob` gar nicht kennt) füllt die
+ * Warteschlange sonst ewig.
+ */
+export function bumpCalendarPendingAttempts(
+  roomId: string,
+  kind: PendingCalendarItem["kind"],
+  key: string,
+): number {
+  const queue = loadCalendarPending(roomId);
+  let next = 0;
+  const updated = queue.map((q) => {
+    if (q.kind === kind && pendingItemKey(q) === key) {
+      next = (q.attempts ?? 0) + 1;
+      return { ...q, attempts: next };
+    }
+    return q;
+  });
+  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  return next;
+}
+
+/**
+ * Die Wire-Form einer Termin-Einladung für EINEN Empfänger — die eine Stelle,
+ * die entscheidet, WAS beim Eingeladenen ankommt.
+ *
+ * Sie steht hier und nicht im Sende-Hook, weil der Delta-Nachlieferer dieselbe
+ * Form braucht: er rekonstruiert das Paket aus dem aktuellen Termin-Stand. Zwei
+ * Bauplätze für dasselbe Paket liefen auseinander, sobald jemand einen anfasst —
+ * und der Privacy-Shield (1179) ist genau die Stelle, an der ein Auseinanderlaufen
+ * teuer wäre: die eine Fassung gäbe Titel und Ort preis, die andere nicht.
+ *
+ * Privacy-Shield Voll (1179): `shielded` + gesetzte `shieldedRecipients`
+ * entscheiden je Empfänger über Voll-Invite oder blocked-only (kein Titel, kein
+ * Ort, keine Notiz — nur das Zeitfenster). `shielded` OHNE `shieldedRecipients`
+ * fällt schon im aufrufenden Pfad auf Lite zurück und wird gar nicht gesendet.
+ */
+export function buildCalendarInviteMessage(
+  ev: CalendarEvent,
+  recipientDeviceId: string,
+  organizerName: string,
+  myDeviceId: string,
+): CalendarInviteMessage {
+  const whitelist = ev.shielded && ev.shieldedRecipients !== undefined
+    ? new Set(ev.shieldedRecipients)
+    : null;
+  const blocked = whitelist !== null && !whitelist.has(recipientDeviceId);
+  const base = {
+    _t: "calendar_invite" as const,
+    eventId: ev.id,
+    date: ev.date,
+    startTime: ev.startTime,
+    duration: ev.duration,
+    organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
+    organizerName,
+  };
+  if (blocked) return { ...base, title: "", blocked: true };
+  return { ...base, title: ev.title, note: ev.note, address: ev.address };
+}
+
+/**
+ * Reicht die wartenden Termin-Pakete EINES Rooms in Reihenfolge nach — die EINE
+ * Flush-Kette für den Reconnect-Flush (`use-p2p-handlers`) UND den
+ * Mount-Durchgang (`use-calendar-sync-outbox`).
+ *
+ * ES WAREN ZWEI KETTEN, UND SIE WAREN VERSCHIEDEN: der Mount-Durchgang kannte
+ * `slot_request`/`slot_response`, der Reconnect-Flush nicht. Ein solcher Eintrag
+ * am Anfang der Warteschlange blieb dort auf `ok = false` stehen und blockierte
+ * beim Wiederverbinden den ganzen Room — dieselbe Divergenz, die bei den
+ * Aufgaben schon einmal aufgeräumt wurde (**A13**). Der `never`-Wächter unten
+ * macht die nächste zum Übersetzungs-Fehler statt zur klemmenden Warteschlange.
+ *
+ * `break` bei der ersten Nicht-Zustellung ist Absicht (FIFO je Room): ein später
+ * eingereihtes Paket darf ein früheres nicht überholen — sonst käme eine Absage
+ * vor der Einladung an, die sie absagt.
+ */
+export async function flushCalendarPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  // WIEDERHOLUNG, keine neue Ziel-Entscheidung: was hier liegt, hat die
+  // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
+  const raum = sendRoomForReplay(roomId);
+  const items = loadCalendarPending(roomId);
+  for (const item of items) {
+    let ok = false;
+    let key = "";
+    if (item.kind === "invite") {
+      ok = await manager.sendCalendarInvite(raum, item.invite);
+      key = item.eventId;
+    } else if (item.kind === "invite_cancel") {
+      ok = await manager.sendCalendarInviteCancel(raum, item.cancel);
+      key = item.eventId;
+    } else if (item.kind === "rsvp") {
+      ok = await manager.sendCalendarRsvp(raum, item.rsvp);
+      key = item.eventId;
+    } else if (item.kind === "proposal") {
+      ok = await manager.sendCalendarProposal(raum, item.proposal);
+      key = item.proposalId;
+    } else if (item.kind === "proposal_response") {
+      ok = await manager.sendCalendarProposalResponse(raum, item.response);
+      key = item.proposalId;
+    } else if (item.kind === "slot_request") {
+      ok = await manager.sendSlotRequest(raum, item.request);
+      key = item.requestId;
+    } else if (item.kind === "slot_response") {
+      ok = await manager.sendSlotResponse(raum, item.response);
+      key = item.requestId;
+    } else if (item.kind === "event_alternative_proposal") {
+      ok = await manager.sendEventAlternativeProposal(raum, item.message);
+      key = item.proposalId;
+    } else {
+      // Übersetzungs-Wächter: eine neue Sorte MUSS hier verdrahtet werden.
+      const _exhaustive: never = item;
+      void _exhaustive;
+    }
+    if (!ok) break;
+    if (item.ackId) {
+      // Outbox-first (1645a): NICHT der Sende-Erfolg räumt den Eintrag, sondern
+      // die Empfangs-Quittung (`pkt_ack` → removeCalendarPendingByAckIds). Hier
+      // nur den Zähler der unquittierten Durchläufe hochsetzen und beim Deckel
+      // rauswerfen.
+      const n = bumpCalendarPendingAttempts(roomId, item.kind, key);
+      if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
+        removeCalendarPending(roomId, item.kind, key);
+        const hist = histKindOf(item);
+        if (hist) forgetContactSend(roomId, hist, key);
+      }
+    } else {
+      // Ohne Quittungs-Deckung (RSVP, Vorschlag, Slot-Anfrage …): wie bisher
+      // „gesendet = raus". Das ist der Rückfall, nicht die Absicht — welche
+      // Sorten ihn noch tragen, steht in 1645e.
+      removeCalendarPending(roomId, item.kind, key);
+    }
+  }
+}
+
+/**
+ * 1645a: der Delta-Nachlieferer der Termin-Einladung — die zweite Hälfte von
+ * „Nachlieferer beim Wiedersehen".
+ *
+ * Die Warteschlange ist die erste (sie hält das Paket, bis die Quittung kommt);
+ * dieser hier antwortet auf „was kam seit X?" und rekonstruiert die Einladung
+ * aus dem AKTUELLEN Termin-Stand statt aus einem alten Schnappschuss. Er greift
+ * also auch dann noch, wenn der Warteschlangen-Eintrag am Deckel verloren ging.
+ *
+ * Die ABSAGE bekommt bewusst keinen: nach dem Löschen fehlt der Termin, aus dem
+ * sich das Paket bauen ließe. Sie bleibt über die quittungs-gehaltene
+ * Warteschlange gedeckt — genau die Begründung, mit der auch der
+ * Aufgaben-Rückzug ohne Rebuilder dasteht, nur steht sie hier an der Sorte und
+ * nicht als Prosa neben zwei Fällen.
+ */
+export function registerCalendarContactRebuilders(manager: P2PManager): void {
+  registerContactRebuilder("calendar_invite", async (roomId, domKey, peerDeviceId): Promise<RebuildResult> => {
+    const me = loadIdentity();
+    if (!me) return "failed";
+    const ev = loadCalendarEvents().find((e) => e.id === domKey);
+    if (!ev) return "gone";
+    // Privacy-Shield Lite: ein Termin, der nachträglich abgeschirmt wurde, geht
+    // nicht noch einmal hinaus.
+    if (ev.shielded && ev.shieldedRecipients === undefined) return "gone";
+    if (!peerStillInvolved(ev.invitees, peerDeviceId)) return "gone";
+    const key = packetKey(roomId, "calendar_invite", domKey);
+    if (wasRecentlySent(key)) return "sent";
+    const ok = await manager.sendCalendarInvite(
+      roomId,
+      // 1187: derselbe Name wie im Sende-Weg — eigener Name, sonst AL-ID.
+      buildCalendarInviteMessage(ev, peerDeviceId, ownKnownDisplayName() ?? "", me.deviceId),
+    );
+    if (ok) markPacketSent(key);
+    return ok ? "sent" : "failed";
+  });
 }

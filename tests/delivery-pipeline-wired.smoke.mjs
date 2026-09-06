@@ -92,6 +92,26 @@
 //   dieselbe Maschine nach D:       heil 3 von 3 GRUEN  ·  M14 3 von 3 ROT
 //   dieselbe Maschine nach M:       heil 3 von 3 GRUEN  ·  M19 3 von 3 ROT
 //
+//   — SEIT 1645a, gemessen gegen `faf777a9` plus diesem Umbau, hier auf
+//     Node v22.22.1. Geaendert haben sich zwei Halte in Abschnitt 7 (die
+//     Gegenprobe „bucht gar nichts" steht jetzt auf der Termin-ABSAGE, denn die
+//     Einladung fuehrt seitdem eine Sende-Historie) und die Sorten-Liste in
+//     Abschnitt 8 (`calendar-revoke` kam dazu). —
+//
+//   hier, Node v22.22.1:            heil 3 von 3 GRUEN
+//   N1  `calendar` zurueck auf die alte Termin-Form
+//                     -> ROT 3/3, Abschnitt 7 „Termin-Einladung: bucht schon beim Vormerken"
+//   N4  Einladung und Absage tauschen ihre Haltbarkeit
+//                     -> ROT 3/3, derselbe Halt — die Vertauschung traegt dieselben
+//                        Werte und faellt trotzdem durch
+//   N5  reine Umbenennung an der Tuer (`ackFuer`, `wartetAufQuittung`)
+//                     -> GRUEN GEBLIEBEN 3/3
+//
+//   Und die ehrliche Grenze dazu: N2/N3 (die zwei Rueckzugs-Zeilen zurueck auf
+//   die alte Form) lassen DIESEN Lauf gruen — er misst sie nicht. Rot werden sie
+//   in `delivery-pipeline.smoke.mjs`; hier stuende sonst ein Gruen, das mehr
+//   verspricht, als der Lauf traegt.
+//
 // Die zweite Zeile steht da, weil eine Zahl von HIER nichts darueber sagt, wie
 // der Lauf DORT ausfaellt: das Gate laeuft auf dem Bau-Server, und die
 // Nebenfassung weicht ab (Card 0.54). Gemessen ist beides, nicht nur das
@@ -579,12 +599,24 @@ function draht(sendResult, acked) {
   ok(DELIVERY_RULES.task.durability.sendHistory === "upfront" && DELIVERY_RULES.message.durability.sendHistory === "on-send",
      "und zwar die Aufgabe vorab, die Nachricht danach — nicht umgekehrt");
 
-  // Gegenprobe, dass diese Halte ueberhaupt etwas sehen koennen: der Termin
-  // fuehrt gar keine, und dann faellt auch keine Marke.
+  // Gegenprobe, dass diese Halte ueberhaupt etwas sehen koennen: eine Sorte
+  // OHNE Sende-Historie bucht auch keine Marke. Bis 1645a war das der Termin;
+  // seitdem fuehrt er eine (dieselbe wie die Aufgabe), und die Gegenprobe steht
+  // auf der Termin-ABSAGE — die kann keine fuehren, weil sie keinen
+  // Delta-Nachlieferer hat, dem eine Vorab-Marke etwas ersparen wuerde.
   const k = draht(false);
-  await deliver("calendar", anfrage, k);
+  await deliver("calendar-revoke", anfrage, k);
   ok(!k.spur.some((x) => x.startsWith("note:")),
-     `Gegenprobe: der Termin bucht gar nichts (${k.spur.join(" ")})`);
+     `Gegenprobe: die Termin-Absage bucht gar nichts (${k.spur.join(" ")})`);
+  // Und die Richtung dazu, damit die Null oben nicht bloss heisst, dass `draht`
+  // keine Marke schreiben kann: die Einladung derselben Sorte bucht sehr wohl,
+  // und zwar VOR dem Senden (`upfront`).
+  const kEin = draht(false);
+  await deliver("calendar", anfrage, kEin);
+  const kQueued = kEin.spur.findIndex((x) => x.startsWith("note:queued:"));
+  const kSend = kEin.spur.findIndex((x) => x.startsWith("send:"));
+  ok(kQueued >= 0 && kSend >= 0 && kQueued < kSend,
+     `Termin-Einladung: bucht schon beim Vormerken (${kEin.spur.join(" ")})`);
 }
 
 // ── Abschnitt 8: Termin, Aufgabe und Liste rufen die Tuer wirklich ──────────
@@ -614,7 +646,7 @@ function draht(sendResult, acked) {
     // 1661m: die zwei Rueckzuege stehen hier als EIGENE Sorten und nicht als
     // `revoke: true` an ihrer Einladung — sie weichen in der Haltbarkeit ab
     // (Beziehung gemessen in `delivery-pipeline.smoke.mjs`, Abschnitt 7).
-    { pfad: "hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
+    { pfad: "hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "calendar-revoke", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
     { pfad: "App.tsx", sorten: ["group-message", "group-file", "group-timeline"] },
   ];
 
@@ -633,11 +665,13 @@ function draht(sendResult, acked) {
     ok(!ruft("space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
   }
 
-  // Der Rueckzug geht als dieselbe Zeile mit `revoke` — daran haengt die STILLE
-  // Weck-Sorte. Gefragt wird nach der FORM (ein Aufruf der Tuer, in dessen
-  // Anfrage `revoke` steht), nicht nach einem Wortlaut.
+  // Ein Rueckzug, der die Zeile seiner Einladung TEILT, geht mit `revoke` durch
+  // sie — daran haengt die STILLE Weck-Sorte. Gefragt wird nach der FORM (ein
+  // Aufruf der Tuer, in dessen Anfrage `revoke` steht), nicht nach einem
+  // Wortlaut. Beispiel ist seit 1645a die Momente-Ruecknahme allein; die
+  // Termin-Absage hat eine eigene Zeile bekommen und steht oben in der Liste.
   ok(/revoke:\s*true/.test(quelle("hooks/use-calendar-sync-outbox.ts")),
-     "Termin-Absage und Momente-Ruecknahme gehen als Rueckzug durch dieselbe Zeile");
+     "die Momente-Ruecknahme geht als Rueckzug durch die Zeile ihrer Einladung");
 }
 
 // ── Abschnitt 9: `person-devices` ueber schon aufgefaecherte Kennungen ───────

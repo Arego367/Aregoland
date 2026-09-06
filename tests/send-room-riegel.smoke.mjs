@@ -107,8 +107,11 @@ const NACHLIEFERER = new Set([
   "src/app/hooks/use-p2p-handlers.ts",
   // Die Task-Warteschlange (`flushTaskPendingQueue`).
   "src/app/lib/task-invitations.ts",
-  // Die Kalender-Warteschlange beim Mount des Hooks.
-  "src/app/hooks/use-calendar-sync-outbox.ts",
+  // Die Termin-Warteschlange (`flushCalendarPendingQueue`) und ihr
+  // Delta-Nachlieferer. Stand bis 1645a im Hook (`use-calendar-sync-outbox.ts`)
+  // und ist mit der Flush-Kette hierher gewandert — es waren zwei Ketten, und
+  // die eine kannte zwei Sorten nicht, die die andere kannte.
+  "src/app/lib/calendar-invitations.ts",
 ]);
 
 const rufer = quellen.filter((p) => /\bsendRoomForReplay\s*\(/.test(inhalt.get(p)) && !p.endsWith("lib/send-room.ts"));

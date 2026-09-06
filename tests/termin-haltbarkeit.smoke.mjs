@@ -1,0 +1,526 @@
+// Ein Termin haelt jetzt so lange wie eine Aufgabe (Deckblatt 1645, Schritte A und D).
+//
+// DER BEFUND, DEN DIESER LAUF FESTNAGELT. Termin und Aufgabe stehen im Menue
+// nebeneinander, und in der Zustellung war der Termin in drei von vier Spalten
+// anders: eingereiht wurde er erst NACH einem Fehlschlag, geraeumt hat ihn der
+// eigene Sende-Erfolg, und eine Sende-Historie hatte er nicht.
+// `sendCalendarInvite` gibt aber `true` zurueck, sobald der Datenkanal die Bytes
+// ANGENOMMEN hat — nicht, wenn die Gegenseite sie HAT. Zuckte die Leitung im
+// Quittungs-Fenster oder starb die App, war der Termin weg: nichts in der
+// Warteschlange, nichts in der Historie, kein Nachlieferer. Der Absender sah ein
+// Ja (**P16**: ein Ja der App muss wahr sein).
+//
+// Gemessen hatte das der Pruefer (1641h):
+//   1:1-Text, send() = true   -> Warteschlange 1   Sende-Historie 1
+//   Termin,   send() = true   -> Warteschlange 0   Sende-Historie 0
+//   Termin,   send() = false  -> Warteschlange 1   Sende-Historie 0
+//
+// WAS DIESER LAUF PRUEFT, in sechs Haelften:
+//
+//  A) DIE ZEILE (Abschnitt 1). Behoben ist der Defekt als GEAENDERTE ZEILE in
+//     der Zustell-Tuer, nicht als Riegel an der Sende-Stelle (**A20**) — also
+//     wird zuerst die Zeile gemessen, und als BEZIEHUNG zur Aufgabe, nicht als
+//     Vorkommen einzelner Werte (1575f).
+//
+//  B) DASS DIE SENDE-STELLE SIE WIRKLICH LEBT (Abschnitte 2 und 3). Eine Zeile,
+//     die niemand befolgt, ist eine Bitte. Gefahren wird `deliver` mit demselben
+//     Draht, den der Hook baut: das Paket geht mit `_ob` hinaus, der Eintrag
+//     liegt VOR dem Senden da und traegt DIESELBE Kennung — und geraeumt wird er
+//     erst von der Quittung.
+//
+//  C) DASS DIE OUTBOX NICHT ZUR EWIGEN WIRD (Abschnitt 4). Das ist die andere
+//     Richtung derselben Frage, und sie ist der Grund, warum „park einfach nach
+//     vorn ziehen" allein falsch waere: eine Gegenseite, die `_ob` gar nicht
+//     kennt (Alt-Client), quittiert nie. Der Deckel raeumt dann statt der
+//     Quittung. Gemessen mit beiden Enden: bei 7 Durchlaeufen liegt er noch,
+//     beim 8. ist er weg.
+//
+//  D) DASS DIE FLUSH-KETTE ALLE SORTEN KENNT (Abschnitt 5). Es waren zwei
+//     Ketten — Mount-Durchgang und Reconnect-Flush —, und sie waren verschieden:
+//     die zweite kannte `slot_request`/`slot_response` nicht. Ein solcher
+//     Eintrag am Anfang blieb dort auf `ok = false` stehen und blockierte den
+//     ganzen Room. Dieselbe Divergenz, die bei den Aufgaben schon einmal
+//     aufgeraeumt wurde (**A13**).
+//
+//  E) DASS DER NACHLIEFERER WIRKLICH NACHLIEFERT (Abschnitt 6). Die
+//     Sende-Historie ist nur die halbe Zusage; ohne einen Rebuilder, der sie
+//     liest, ist ihr Eintrag totes Gewicht.
+//
+//  F) DASS DER PRIVACY-SHIELD DEN GEMEINSAMEN BAUPLATZ UEBERLEBT (Abschnitt 7).
+//     Die Wire-Form der Einladung wird jetzt an EINER Stelle gebaut, weil der
+//     Nachlieferer dieselbe braucht. Zwei Bauplaetze fuer dasselbe Paket liefen
+//     auseinander, sobald jemand einen anfasst — und hier waere das teuer: die
+//     eine Fassung gaebe Titel und Ort preis, die andere nicht.
+//
+// WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
+//
+//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
+//    beim zweiten Geraet ankommt, ist hier nicht gefahren; dass der Empfaenger
+//    die Quittung ueberhaupt zurueckechot, steht als Quelltext-Halt in
+//    Abschnitt 8 und nicht als gefahrene Runde.
+//  * ER SAGT NICHTS UEBER DIE ZIEL-MENGE. Ein Termin geht weiter an die
+//    eingebackenen Geraete-Kennungen; zeigt eine auf ein totes Geraet, erreicht
+//    er niemanden. Das ist 1645b und hier weder gemessen noch behoben.
+//  * ER SAGT NICHTS UEBER DEN KREIS-CHAT. Dieselbe Luecke steht dort ein
+//    drittes Mal (1645c) — hier nur als Gegenprobe benutzt, damit die Zusagen
+//    oben nicht bloss heissen, dass die Tabelle ueberall dasselbe sagt.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt. Gemessen gegen `faf777a9`
+// (origin/main) plus diesen Umbau, hier auf Node v22.22.1.
+//
+//   heil: 5 von 5 GRUEN
+//
+// DIE MUTANTEN, je 3 Laeufe, und WO jeder stirbt. Jeder von ihnen dreht GENAU
+// EIN Stueck des Umbaus zurueck; M1 bis M4 zusammen sind die alte Termin-Zeile,
+// M7 bis M13 die fehlende Verdrahtung darunter. Es steht dabei, an welchem Halt
+// jeder faellt: zwei Mutanten am selben Halt liessen den Rest unbelegt.
+//
+//   M1  `calendar.parkAt` zurueck auf `after-failed-send`
+//                          -> ROT 3/3, Abschnitt 1 „dieselbe Haltbarkeit" + Abschnitt 2 „liegt TROTZDEM"
+//   M2  `calendar.clearedBy` zurueck auf `own-send-ok`
+//                          -> ROT 3/3, Abschnitt 3 „die eigene Quittung raeumt" + Abschnitt 4 Deckel
+//   M3  `calendar.sendHistory` zurueck auf `false`
+//                          -> ROT 3/3, Abschnitt 2 „steht in der Sende-Historie"
+//   M4  `calendar.resend` zurueck auf `flush` (kein Delta-Nachlieferer)
+//                          -> ROT 3/3, Abschnitt 1 „samt Sende-Historie und Delta-Nachlieferer"
+//   M5  `calendar-revoke` zurueck auf die alte Termin-Form
+//                          -> ROT 3/3, Abschnitt 1 „Termin-Absage und Aufgaben-Rueckzug"
+//   M6  `task-list-revoke` zurueck auf die alte Termin-Form (1645d)
+//                          -> ROT 3/3, Abschnitt 1 „Listen-Rueckzug: dieselbe Haltbarkeit"
+//   M7  die Tuer reicht `park` die Kennung NICHT durch (`null` statt `ackFuer`)
+//                          -> ROT 3/3, Abschnitt 2 „das gesendete Paket und der Eintrag tragen DIESELBE Kennung"
+//   M8  `removeCalendarPendingByAckIds` raeumt nichts mehr
+//                          -> ROT 3/3, Abschnitt 3 „die eigene Quittung raeumt den Eintrag"
+//   M9  der Flush raeumt wieder auf den Sende-Erfolg hin („gesendet = raus")
+//                          -> ROT 3/3, Abschnitt 4 „nach 7 unquittierten Durchlaeufen liegt er noch"
+//   M10 der Flush kennt `slot_request`/`slot_response` nicht (die alte Reconnect-Kette)
+//                          -> ROT 3/3, Abschnitt 5 „was HINTER ihr liegt auch"
+//   M11 der Delta-Nachlieferer wird unter einem anderen Namen registriert
+//                          -> ROT 3/3, Abschnitt 6 „ist ein Nachlieferer registriert"
+//   M12 `buildCalendarInviteMessage` ignoriert den Privacy-Shield
+//                          -> ROT 3/3, Abschnitt 7 „bekommt nur das Zeitfenster"
+//   M13 der Empfangs-Zweig von `calendar_invite` echot nicht mehr
+//                          -> ROT 3/3, Abschnitt 8 „echot seine Quittung zurueck"
+//
+//   M14 REINE UMBENENNUNG: `sendPacketAck` heisst ueberall anders
+//                          -> GRUEN 3/3, wie es sein muss. Dieser eine wird
+//                             gesetzt, um zu sehen, dass er NICHT rot wird: ein
+//                             Lauf, der auf einen NAMEN zeigt statt auf eine
+//                             Zusicherung, haelt jeden fremden Umbau auf, ohne
+//                             dass etwas kaputt ist (1575c). Abschnitt 8 liest
+//                             den Namen darum aus der Deklaration der Datei.
+//
+// UND EIN MUTANT HAT EINEN FEHLER IM LAUF SELBST GEFUNDEN, was hier stehen
+// bleibt, weil es die Sorte zeigt: M13 blieb zuerst GRUEN. Abschnitt 8 las ein
+// festes Fenster von 700 Zeichen ab dem Sorten-Zweig — und das reichte vom
+// `calendar_invite`-Zweig in den `calendar_invite_cancel`-Zweig hinein, dessen
+// Echo den Halt gruen hielt. Der Halt haette den Ausbau also nie gefangen. Er
+// schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
+//
+// Laeuft als:  npx tsx tests/termin-haltbarkeit.smoke.mjs
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+if (typeof globalThis.CustomEvent !== "function") {
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+}
+if (typeof globalThis.Event !== "function") {
+  globalThis.Event = class Event { constructor(type) { this.type = type; } };
+}
+globalThis.dispatchEvent = () => true;
+
+const { deliver, DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
+const {
+  addCalendarPending, loadCalendarPending, removeCalendarPendingByAckIds,
+  bumpCalendarPendingAttempts, flushCalendarPendingQueue,
+  buildCalendarInviteMessage, registerCalendarContactRebuilders,
+} = await import("../src/app/lib/calendar-invitations.ts");
+const { recordContactSend, markPacketSent, packetKey, getContactRebuilder, MAX_UNACKED_SEND_ATTEMPTS } =
+  await import("../src/app/lib/contact-delivery.ts");
+const { saveCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`ok: ${msg}`);
+  else { failed++; console.log(`FAIL: ${msg}`); }
+}
+
+const ICH = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const BEA = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const CEM = "cccccccccccccccccccccccc";
+
+/** Der Termin, um den es geht — so wie ihn `CalendarScreen` dispatcht. */
+const TERMIN = {
+  id: "ev-1", title: "Zahnarzt", date: "2026-09-10", startTime: "09:00",
+  duration: "1h", reminder: "none", color: "purple",
+  organizerDeviceId: ICH, address: "Hauptstr. 1", note: "Karte mitnehmen",
+  invitees: [{ deviceId: BEA, displayName: "Bea", status: "pending" }],
+};
+
+/**
+ * Derselbe Draht, den der Hook baut — Bytes und Speicher, sonst nichts. Die
+ * Reihenfolge macht die Tuer, nicht er; genau das wird hier gemessen.
+ */
+function terminDraht(sendResult) {
+  const gesendet = [];
+  return {
+    gesendet,
+    send: async (t, ack) => {
+      const msg = ack
+        ? { ...buildCalendarInviteMessage(TERMIN, t.deviceId, "Ich", ICH), _ob: ack }
+        : buildCalendarInviteMessage(TERMIN, t.deviceId, "Ich", ICH);
+      gesendet.push({ deviceId: t.deviceId, msg });
+      return typeof sendResult === "function" ? sendResult(t) : sendResult;
+    },
+    park: (t, ack) => {
+      const msg = ack
+        ? { ...buildCalendarInviteMessage(TERMIN, t.deviceId, "Ich", ICH), _ob: ack }
+        : buildCalendarInviteMessage(TERMIN, t.deviceId, "Ich", ICH);
+      addCalendarPending(t.roomId, { kind: "invite", eventId: TERMIN.id, invite: msg, ackId: ack ?? undefined });
+    },
+    note: (t, phase) => {
+      if (phase === "queued") recordContactSend(t.roomId, "calendar_invite", TERMIN.id);
+      else markPacketSent(packetKey(t.roomId, "calendar_invite", TERMIN.id));
+    },
+    wake: () => {},
+  };
+}
+
+// DER ECHTE Paar-Raum, nicht eine nachgebaute Zeichenkette: die Tuer merkt in
+// `deriveRoomId(mein, dein)` vor, und ein selbst zusammengesetzter Name faende
+// dort nie etwas — die Warteschlange saehe leer aus, obwohl sie voll ist.
+const raumVon = (a, b) => deriveRoomId(a, b);
+const histVon = (roomId) => {
+  try { return JSON.parse(localStorage.getItem(`aregoland_contact_hist_${roomId}`) ?? "null"); }
+  catch { return null; }
+};
+
+// ── Abschnitt 1: die ZEILE, als Beziehung zur Aufgabe ───────────────────────
+//
+// Behoben ist der Defekt in der Tabelle der Zustell-Tuer. Gefragt wird darum
+// nicht „steht `before-send` irgendwo", sondern die Beziehung: der Termin traegt
+// FELD FUER FELD dieselbe Haltbarkeit wie die Aufgabe. Eine Vertauschung der
+// beiden Zeilen erfuellt das auch — darum steht die RICHTUNG daneben, und eine
+// Gegenprobe auf eine Sorte, die sie NICHT teilt.
+{
+  const termin = DELIVERY_RULES.calendar.durability;
+  const aufgabe = DELIVERY_RULES.task.durability;
+  ok(JSON.stringify(termin) === JSON.stringify(aufgabe),
+     `Termin und Aufgabe: dieselbe Haltbarkeit (${JSON.stringify(termin)})`);
+  ok(termin.parkAt === "before-send" && termin.clearedBy === "ack",
+     "und es ist die HALTBARE Form — vorgemerkt vor dem Senden, geraeumt von der Quittung");
+  ok(termin.sendHistory === "upfront" && termin.resend === "flush+delta",
+     "samt Sende-Historie und Delta-Nachlieferer");
+
+  const absage = DELIVERY_RULES["calendar-revoke"].durability;
+  const aufgabenRueckzug = DELIVERY_RULES["task-revoke"].durability;
+  ok(JSON.stringify(absage) === JSON.stringify(aufgabenRueckzug),
+     `Termin-Absage und Aufgaben-Rueckzug: dieselbe Haltbarkeit (${JSON.stringify(absage)})`);
+  ok(absage.parkAt === "before-send" && absage.clearedBy === "ack",
+     "eine verlorene Absage laesst einen Termin stehen, der nicht mehr gilt — also haelt sie genauso");
+
+  const listenRueckzug = DELIVERY_RULES["task-list-revoke"].durability;
+  ok(JSON.stringify(listenRueckzug) === JSON.stringify(aufgabenRueckzug),
+     `Listen-Rueckzug: dieselbe Haltbarkeit wie der Aufgaben-Rueckzug (1645d)`);
+
+  // DIE GEGENPROBE, dass dieser Vergleich ueberhaupt Unterschiede sieht: der
+  // Kreis-Chat traegt die alte Form noch (1645c, eigenes Deckblatt). Ohne sie
+  // hiesse jede Gleichheit oben vielleicht nur, dass alle Zeilen dasselbe sagen.
+  const kreis = DELIVERY_RULES["group-message"].durability;
+  ok(kreis.parkAt === "after-failed-send" && kreis.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Chat traegt die alte Form noch");
+  ok(JSON.stringify(kreis) !== JSON.stringify(termin),
+     "…und unterscheidet sich damit wirklich vom Termin");
+}
+
+// ── Abschnitt 2: gelungener Sende-Aufruf raeumt NICHTS mehr ─────────────────
+//
+// Der Kern des Befunds. `send()` gibt `true` — und der Eintrag liegt trotzdem
+// da, mit derselben Kennung, die im Paket steht.
+{
+  store.clear();
+  const draht = terminDraht(true);
+  const erg = await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, draht);
+  const raum = raumVon(ICH, BEA);
+  const queue = loadCalendarPending(raum);
+
+  ok(erg.delivered === true, "Vorbedingung: der Sende-Aufruf hat `true` gegeben");
+  ok(queue.length === 1, `bei send() === true liegt der Termin TROTZDEM in der Warteschlange (${queue.length})`);
+  ok(typeof queue[0]?.ackId === "string" && queue[0].ackId.length > 0,
+     `und traegt eine Quittungs-Kennung (${queue[0]?.ackId})`);
+
+  // DIE BEZIEHUNG, die eine reine Vorkommens-Pruefung nicht sieht: das PAKET,
+  // das hinausgegangen ist, traegt DIESELBE Kennung wie der Eintrag, der liegen
+  // bleibt. Zwei verschiedene waeren beide „vorhanden" und trotzdem wertlos —
+  // die zurueckkommende Quittung fuende ihren Eintrag nie.
+  ok(draht.gesendet.length === 1 && draht.gesendet[0].msg._ob === queue[0]?.ackId,
+     `das gesendete Paket und der Eintrag tragen DIESELBE Kennung (${draht.gesendet[0]?.msg?._ob} / ${queue[0]?.ackId})`);
+  ok(queue[0]?.invite?._ob === queue[0]?.ackId,
+     "auch das vorgemerkte Paket selbst — sonst ginge beim Nachliefern eine andere Kennung hinaus");
+
+  // Die Sende-Historie, der dritte Riegel.
+  const hist = histVon(raum);
+  ok(hist?.entries?.some((e) => e.kind === "calendar_invite" && e.domKey === TERMIN.id),
+     `der Termin steht in der Sende-Historie (${hist?.entries?.length ?? 0} Eintraege)`);
+
+  // GEGENPROBE, dass dieser Aufbau ein „nichts vorgemerkt" ueberhaupt zeigen
+  // koennte: dieselbe Runde mit der Kreis-Chat-Zeile merkt bei `true` nichts vor
+  // und bekommt keine Kennung.
+  store.clear();
+  const kreisDraht = terminDraht(true);
+  await deliver("group-message", { fromDeviceId: ICH, anchors: [BEA] }, kreisDraht);
+  ok(loadCalendarPending(raumVon(ICH, BEA)).length === 0,
+     "Gegenprobe: die Kreis-Zeile merkt bei gelungenem Sende-Aufruf nichts vor");
+  ok(kreisDraht.gesendet[0]?.msg?._ob === undefined,
+     "Gegenprobe: und ihr Paket traegt gar keine Quittungs-Kennung — die Kennung kommt aus der ZEILE");
+}
+
+// ── Abschnitt 3: die Quittung raeumt, und nur die richtige ──────────────────
+{
+  store.clear();
+  const draht = terminDraht(true);
+  await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, draht);
+  const raum = raumVon(ICH, BEA);
+  const ackId = loadCalendarPending(raum)[0]?.ackId;
+
+  // Eine FREMDE Kennung raeumt nichts. Ohne diesen Halt hiesse das Leerwerden
+  // unten vielleicht nur, dass die Funktion die Warteschlange loescht.
+  removeCalendarPendingByAckIds(raum, ["ob-fremd-000000"]);
+  ok(loadCalendarPending(raum).length === 1, "eine fremde Quittung raeumt nichts");
+  ok(histVon(raum)?.entries?.length === 1, "…und laesst auch die Sende-Historie stehen");
+
+  removeCalendarPendingByAckIds(raum, [ackId]);
+  ok(loadCalendarPending(raum).length === 0, "die eigene Quittung raeumt den Eintrag");
+  ok((histVon(raum)?.entries?.length ?? 0) === 0,
+     "…und im selben Zug die Sende-Historie — bestaetigt heisst: nie wieder nachliefern");
+}
+
+// ── Abschnitt 4: die Outbox wird nicht zur ewigen ───────────────────────────
+//
+// Die andere Richtung. Ein Alt-Client kennt `_ob` nicht und quittiert nie; ohne
+// Deckel laege der Termin dann fuer immer da und ginge bei jedem Verbinden noch
+// einmal hinaus. Gemessen an BEIDEN Enden: bei MAX-1 Durchlaeufen liegt er, beim
+// MAX-ten ist er weg.
+{
+  store.clear();
+  const raum = raumVon(ICH, BEA);
+  await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
+  ok(loadCalendarPending(raum).length === 1, "Vorbedingung: ein Termin liegt vor");
+
+  // Ein Manager, der immer erfolgreich sendet und NIE quittiert.
+  let versuche = 0;
+  const stummerManager = {
+    sendCalendarInvite: async () => { versuche++; return true; },
+    sendCalendarInviteCancel: async () => true,
+    sendCalendarRsvp: async () => true,
+    sendCalendarProposal: async () => true,
+    sendCalendarProposalResponse: async () => true,
+    sendSlotRequest: async () => true,
+    sendSlotResponse: async () => true,
+    sendEventAlternativeProposal: async () => true,
+  };
+
+  for (let i = 1; i < MAX_UNACKED_SEND_ATTEMPTS; i++) await flushCalendarPendingQueue(stummerManager, raum);
+  ok(loadCalendarPending(raum).length === 1,
+     `nach ${MAX_UNACKED_SEND_ATTEMPTS - 1} unquittierten Durchlaeufen liegt der Termin noch`);
+  ok(versuche === MAX_UNACKED_SEND_ATTEMPTS - 1,
+     `Gegenprobe: er ist dabei wirklich jedes Mal losgeschickt worden (${versuche})`);
+
+  await flushCalendarPendingQueue(stummerManager, raum);
+  ok(loadCalendarPending(raum).length === 0,
+     `beim ${MAX_UNACKED_SEND_ATTEMPTS}. wirft der Deckel ihn raus`);
+  ok((histVon(raum)?.entries?.length ?? 0) === 0,
+     "…samt seiner Sende-Historie — sonst liefe der Delta-Nachlieferer ewig weiter");
+
+  // UND DIE GEGENPROBE ZUM DECKEL: ein Eintrag OHNE Quittungs-Kennung (RSVP,
+  // Vorschlag, Slot-Anfrage) faellt weiter beim ERSTEN Erfolg raus. Ohne sie
+  // hiesse die 8 oben vielleicht nur, dass der Flush ueberhaupt irgendwann
+  // aufraeumt.
+  store.clear();
+  addCalendarPending(raum, {
+    kind: "rsvp", eventId: "ev-9",
+    rsvp: { _t: "calendar_rsvp", eventId: "ev-9", responderDeviceId: ICH, responderName: "Ich", status: "accepted" },
+  });
+  await flushCalendarPendingQueue(stummerManager, raum);
+  ok(loadCalendarPending(raum).length === 0,
+     "Gegenprobe: ein Eintrag ohne Quittungs-Kennung faellt beim ERSTEN Erfolg raus");
+
+  // Und dass der Zaehler wirklich am Eintrag haengt und nicht an einer Variablen
+  // im Flush: er ueberlebt das Neuladen aus dem Speicher.
+  store.clear();
+  await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
+  ok(bumpCalendarPendingAttempts(raum, "invite", TERMIN.id) === 1, "der Zaehler startet bei 1");
+  ok(bumpCalendarPendingAttempts(raum, "invite", TERMIN.id) === 2, "…und zaehlt am gespeicherten Eintrag weiter");
+  ok(loadCalendarPending(raum)[0]?.attempts === 2, "…und steht wirklich im Speicher");
+}
+
+// ── Abschnitt 5: EINE Flush-Kette, die alle Sorten kennt ────────────────────
+//
+// Es waren zwei, und die Reconnect-Kette kannte `slot_request`/`slot_response`
+// nicht: dort blieb ein solcher Eintrag auf `ok = false` stehen und blockierte
+// per `break` alles dahinter. Gemessen wird die FOLGE — was hinter dem
+// Slot-Eintrag liegt, geht raus.
+{
+  store.clear();
+  const raum = raumVon(ICH, CEM);
+  const geschickt = [];
+  const manager = {
+    sendSlotRequest: async () => { geschickt.push("slot_request"); return true; },
+    sendSlotResponse: async () => { geschickt.push("slot_response"); return true; },
+    sendCalendarInvite: async () => { geschickt.push("invite"); return true; },
+    sendCalendarInviteCancel: async () => { geschickt.push("invite_cancel"); return true; },
+    sendCalendarRsvp: async () => { geschickt.push("rsvp"); return true; },
+    sendCalendarProposal: async () => { geschickt.push("proposal"); return true; },
+    sendCalendarProposalResponse: async () => { geschickt.push("proposal_response"); return true; },
+    sendEventAlternativeProposal: async () => { geschickt.push("alt"); return true; },
+  };
+  addCalendarPending(raum, {
+    kind: "slot_request", requestId: "sr-1",
+    request: { _t: "slot_request", requestId: "sr-1", requesterDeviceId: ICH, requesterName: "Ich", candidates: [] },
+  });
+  addCalendarPending(raum, {
+    kind: "rsvp", eventId: "ev-2",
+    rsvp: { _t: "calendar_rsvp", eventId: "ev-2", responderDeviceId: ICH, responderName: "Ich", status: "accepted" },
+  });
+  await flushCalendarPendingQueue(manager, raum);
+  ok(geschickt.includes("slot_request"), "die Slot-Anfrage wird ueberhaupt geschickt");
+  ok(geschickt.includes("rsvp"),
+     `und was HINTER ihr liegt auch — sie blockiert den Room nicht mehr (${geschickt.join(",")})`);
+  ok(loadCalendarPending(raum).length === 0, "die Warteschlange ist danach leer");
+}
+
+// ── Abschnitt 6: der Delta-Nachlieferer liefert wirklich nach ───────────────
+//
+// Die Sende-Historie ist die halbe Zusage; ohne einen Rebuilder, der sie liest,
+// ist ihr Eintrag totes Gewicht („ohne Rebuilder = queue-gedeckt").
+{
+  store.clear();
+  const nachgeliefert = [];
+  registerCalendarContactRebuilders({
+    sendCalendarInvite: async (_r, msg) => { nachgeliefert.push(msg); return true; },
+  });
+  const rebuilder = getContactRebuilder("calendar_invite");
+  ok(typeof rebuilder === "function", "fuer die Termin-Einladung ist ein Nachlieferer registriert");
+  ok(getContactRebuilder("calendar_invite_cancel") === null,
+     "…und fuer die Absage bewusst KEINER — nach dem Loeschen fehlt der Termin, aus dem sie sich bauen liesse");
+
+  // Eigene Identitaet + Termin-Stand, aus dem rekonstruiert wird.
+  //
+  // EIGENE TERMIN-KENNUNG, und das ist kein Kosmetik-Griff: die Resend-Drossel
+  // (`markPacketSent`/`wasRecentlySent`) lebt im Modul-Speicher und ueberlebt
+  // `store.clear()`. Mit `ev-1` antwortete der Nachlieferer `'sent'`, OHNE etwas
+  // zu schicken — die Marke aus Abschnitt 2 stand noch. Das Gruen haette dann
+  // die Drossel gemessen und nicht den Nachlieferer.
+  const NACHTERMIN = { ...TERMIN, id: "ev-6", title: "Sehtest" };
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ich" }));
+  saveCalendarEvents([NACHTERMIN]);
+
+  ok(await rebuilder(raumVon(ICH, BEA), NACHTERMIN.id, BEA, {}) === "sent",
+     "der Eingeladene bekommt den Termin nachgeliefert");
+  ok(nachgeliefert.length === 1 && nachgeliefert[0].eventId === NACHTERMIN.id && nachgeliefert[0].title === "Sehtest",
+     `und zwar aus dem AKTUELLEN Stand rekonstruiert (${nachgeliefert[0]?.title})`);
+
+  // 'gone' statt 'sent' in beiden Richtungen — jede fuer sich, sonst hiesse ein
+  // 'gone' nur, dass irgendetwas fehlt.
+  ok(await rebuilder(raumVon(ICH, CEM), NACHTERMIN.id, CEM, {}) === "gone",
+     "wer nicht (mehr) eingeladen ist, bekommt nichts nachgeliefert");
+  ok(await rebuilder(raumVon(ICH, BEA), "ev-weg", BEA, {}) === "gone",
+     "und ein geloeschter Termin liefert gar nichts nach");
+  ok(nachgeliefert.length === 1, "Gegenprobe: in beiden Faellen ist wirklich nichts hinausgegangen");
+}
+
+// ── Abschnitt 7: EIN Bauplatz fuer die Wire-Form, Privacy-Shield inbegriffen ─
+//
+// Die Form steht jetzt an einer Stelle, weil Sende-Weg und Nachlieferer dieselbe
+// brauchen. Gemessen wird, dass der Shield sie ueberlebt hat — als BEZIEHUNG
+// zwischen zwei Empfaengern desselben Termins, nicht als Vorkommen.
+{
+  const geschirmt = { ...TERMIN, shielded: true, shieldedRecipients: [BEA] };
+  const fuerBea = buildCalendarInviteMessage(geschirmt, BEA, "Ich", ICH);
+  const fuerCem = buildCalendarInviteMessage(geschirmt, CEM, "Ich", ICH);
+
+  ok(fuerBea.title === "Zahnarzt" && fuerBea.address === "Hauptstr. 1" && !fuerBea.blocked,
+     "wer auf der Liste steht, bekommt den vollen Termin");
+  ok(fuerCem.blocked === true && fuerCem.title === "" && fuerCem.address === undefined && fuerCem.note === undefined,
+     "wer nicht darauf steht, bekommt nur das Zeitfenster — kein Titel, kein Ort, keine Notiz");
+  ok(fuerBea.date === fuerCem.date && fuerBea.startTime === fuerCem.startTime,
+     "Gegenprobe: das Zeitfenster ist bei beiden dasselbe — es wird nicht einfach alles geleert");
+
+  // Und ohne Shield bekommen beide dasselbe. Ohne diesen Halt hiesse der
+  // Unterschied oben vielleicht nur, dass die Funktion je Empfaenger etwas
+  // anderes baut.
+  const offenBea = buildCalendarInviteMessage(TERMIN, BEA, "Ich", ICH);
+  const offenCem = buildCalendarInviteMessage(TERMIN, CEM, "Ich", ICH);
+  ok(JSON.stringify(offenBea) === JSON.stringify(offenCem),
+     "ohne Shield bauen beide Empfaenger dasselbe Paket");
+}
+
+// ── Abschnitt 8: der Empfaenger echot die Quittung zurueck ──────────────────
+//
+// Ohne das Echo waere alles darueber eine Warteschlange, die nur noch am Deckel
+// leer wird. Das Echo steckt im Empfangs-Zweig des P2P-Managers und laesst sich
+// hier nicht fahren — es haengt darum als QUELLTEXT-Halt dran, wie die
+// Sende-Stellen in `delivery-pipeline-wired.smoke.mjs`.
+//
+// GEFRAGT WIRD NACH DER FORM, NICHT NACH EINEM WORTLAUT (1575c): ob im
+// Empfangs-Zweig einer Sorte ihr `_ob` an den Quittungs-Weg weitergereicht wird.
+// Wer eine Variable umbenennt, macht diesen Lauf nicht rot.
+{
+  const { readFileSync } = await import("node:fs");
+  const quelle = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
+
+  // Der Name, unter dem der Quittungs-Weg in DIESER Datei steht — aus ihrer
+  // eigenen Deklaration gelesen statt hier hingeschrieben.
+  const wegName = quelle.match(/private\s+async\s+(\w+)\s*\(\s*roomId:\s*string,\s*ackIds:\s*string\[\]\s*\)/)?.[1];
+  ok(typeof wegName === "string", `Vorbedingung: der Quittungs-Weg ist auffindbar (${wegName})`);
+
+  /**
+   * Echot der Empfangs-Zweig dieser Sorte sein `_ob` zurueck?
+   *
+   * `null` heisst „diese Sorte gibt es hier gar nicht" und ist ausdruecklich
+   * etwas anderes als `false` — sonst waere ein Tippfehler im Sorten-Namen von
+   * einem fehlenden Echo nicht zu unterscheiden.
+   */
+  const echot = (sorte) => {
+    const i = quelle.indexOf(`msg.t === '${sorte}'`);
+    if (i < 0) return null;
+    // NUR BIS ZUM NAECHSTEN ZWEIG. Ein festes Fenster von ein paar hundert
+    // Zeichen war zu weit: es reichte vom `calendar_invite`-Zweig in den
+    // `calendar_invite_cancel`-Zweig hinein, und das Echo des Nachbarn machte
+    // den Halt gruen. Gemessen (M13): mit festem Fenster blieb der Lauf grün,
+    // obwohl das Echo ausgebaut war — der Halt hätte den Ausbau nie gefangen.
+    const rest = quelle.slice(i + 10);
+    const naechster = rest.indexOf("msg.t === '");
+    const block = naechster < 0 ? rest : rest.slice(0, naechster);
+    return /\._ob\b/.test(block) && block.includes(`${wegName}(`);
+  };
+
+  for (const sorte of ["calendar_invite", "calendar_invite_cancel", "task_list_invite_revoke"]) {
+    ok(echot(sorte) === true, `der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
+  }
+  // Die Gegenprobe, dass dieses Muster nicht auf ALLES passt: eine Sorte ohne
+  // Quittung darf hier nicht anschlagen — sonst hiesse das Gruen oben nur, dass
+  // die Suche immer etwas findet.
+  ok(echot("calendar_rsvp") === false,
+     "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (das Muster passt nicht auf alles)");
+  ok(echot("gibt_es_nicht") === null, "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
+}
+
+console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

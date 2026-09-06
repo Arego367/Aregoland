@@ -1,4 +1,3 @@
-import { sendRoomForReplay } from "@/app/lib/send-room";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
@@ -10,7 +9,7 @@ import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round'
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
-import { deliver, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
+import { deliver, makeAckId, type AckId, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 
@@ -34,19 +33,14 @@ function jeZiel<T>(bauen: (target: DeliveryTarget) => T): (target: DeliveryTarge
   };
 }
 
-/**
- * 802 (4.77): erzeugt eine Sende-Ack-ID (`_ob`) für ein Outbox-first-Aufgaben-/
- * Listen-Paket. Der Empfänger echot sie im `pkt_ack`, der Absender räumt daraufhin
- * den Warteschlangen-Eintrag.
- */
-function makeAckId(): string {
-  return `ob-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
+// 1645a: `makeAckId` steht jetzt an der Zustell-Tür. Wer durch sie geht, bekommt
+// die Kennung aus seiner ZEILE gereicht; hier wird sie nur noch für die Sorten
+// selbst gemintet, die (noch) nicht durch die Tür laufen.
 import type { CalendarEvent } from "@/app/types";
 import {
   addCalendarPending,
-  removeCalendarPending,
-  loadCalendarPending,
+  buildCalendarInviteMessage,
+  flushCalendarPendingQueue,
   listPendingRooms,
   type PendingCalendarItem,
 } from "@/app/lib/calendar-invitations";
@@ -79,6 +73,7 @@ import {
 } from "@/app/lib/absence-pending";
 import type { BookingRelayMessage, AbsenceRelayMessage } from "@/app/types";
 import type {
+  CalendarInviteMessage,
   TaskInviteMessage,
   TaskStatusUpdateMessage,
   TaskListInviteMessage,
@@ -157,55 +152,46 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
       if (!detail?.event || !detail?.inviteeDeviceIds) return;
       const ev = detail.event;
-      // Privacy-Shield Voll (1179): wenn shielded + shieldedRecipients gesetzt,
-      // entscheidet die Whitelist pro Empfänger über Voll-Invite vs blocked-only.
-      // shielded ohne shieldedRecipients fällt im aufrufenden Pfad (CalendarScreen)
-      // bereits auf Lite zurück (kein Dispatch). Voll-Invite ist identisch zur
-      // bisherigen Form, blocked-only droppt Title/Address/Note und setzt blocked=true.
-      const shieldedWhitelist = ev.shielded && ev.shieldedRecipients !== undefined
-        ? new Set(ev.shieldedRecipients)
-        : null;
-      const buildInvite = (recipientId: string): import('@/app/lib/p2p-manager').CalendarInviteMessage => {
-        const isBlocked = shieldedWhitelist !== null && !shieldedWhitelist.has(recipientId);
-        if (isBlocked) {
-          return {
-            _t: 'calendar_invite' as const,
-            eventId: ev.id,
-            title: '',
-            date: ev.date,
-            startTime: ev.startTime,
-            duration: ev.duration,
-            organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-            organizerName: myName,
-            blocked: true,
-          };
-        }
-        return {
-          _t: 'calendar_invite' as const,
-          eventId: ev.id,
-          title: ev.title,
-          date: ev.date,
-          startTime: ev.startTime,
-          duration: ev.duration,
-          organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-          organizerName: myName,
-          note: ev.note,
-          address: ev.address,
-        };
-      };
-      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `calendar`. Verhalten
-      // unverändert — die Zeile sagt genau das, was hier vorher als Schleife
-      // stand: `anchor-only` (die eingebackenen Kennungen, kein Fan-out),
-      // vorgemerkt ERST nach einem Fehlschlag, keine Sende-Historie, geweckt
-      // wird nur, wen der Kanal nicht genommen hat. Dass das ein Defekt ist
-      // (`send()==true` beweist keine Zustellung), steht in der Zeile und hat
-      // sein eigenes Deckblatt — 1645. Hier wird nichts repariert.
-      const einladung = jeZiel((t) => buildInvite(t.deviceId));
+      // Was beim Eingeladenen ankommt, entscheidet `buildCalendarInviteMessage`
+      // — samt Privacy-Shield (1179). Die Form steht bei der Warteschlange und
+      // nicht hier, weil der Delta-Nachlieferer dieselbe braucht (1645a).
+      //
+      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `calendar`.
+      //
+      // 1645a: die Zeile trägt jetzt die HALTBARKEIT der Aufgabe — vorgemerkt
+      // VOR dem Senden, mit Quittungs-Kennung, in der Sende-Historie, mit
+      // Delta-Nachlieferer. Was hier steht, ist deshalb nicht die Reihenfolge:
+      // die entscheidet die Tür aus der Zeile. Hier stehen nur die Bytes und die
+      // Speicher-Griffe.
+      //
+      // `ack` kommt von der Tür, weil die ZEILE sagt, dass es eine gibt
+      // (`clearedBy: "ack"`) — `park` und `send` bekommen für dasselbe Ziel
+      // dieselbe. Genau das war der Defekt: das Minten war Sache der
+      // Sende-Stelle, die Aufgabe daneben tat es, der Termin nicht.
+      //
+      // Das Paket wird je Ziel EINMAL gebaut (`jeZiel`) — die Privacy-Shield-
+      // Whitelist (1179) macht es je Empfänger verschieden, und der Eintrag in
+      // der Warteschlange muss genau das Paket tragen, das hinausgegangen ist.
+      const einladung = jeZiel((t): CalendarInviteMessage => ({
+        ...buildCalendarInviteMessage(ev, t.deviceId, myName, myDeviceId),
+      }));
+      const mitAck = (t: DeliveryTarget, ack: AckId): CalendarInviteMessage =>
+        ack ? { ...einladung(t), _ob: ack } : einladung(t);
       await deliver("calendar", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds }, {
-        send: (t) => manager.sendCalendarInvite(t.roomId, einladung(t)),
-        park: (t) => {
-          const item: PendingCalendarItem = { kind: 'invite', eventId: ev.id, invite: einladung(t) };
+        send: (t, ack) => manager.sendCalendarInvite(t.roomId, mitAck(t, ack)),
+        park: (t, ack) => {
+          const item: PendingCalendarItem = {
+            kind: 'invite', eventId: ev.id, invite: mitAck(t, ack), ackId: ack ?? undefined,
+          };
           addCalendarPending(t.roomId, item);
+        },
+        // Die Sende-Historie — der dritte Riegel. Ohne sie findet der
+        // Delta-Nachlieferer beim Wiedersehen nichts, was er nachreichen
+        // müsste; die Zeile sagt `upfront`, gebucht wird also schon beim
+        // Vormerken (der „gesendet"-Marker ist dort die Resend-Drossel).
+        note: (t, phase) => {
+          if (phase === "queued") recordContactSend(t.roomId, 'calendar_invite', ev.id);
+          else markPacketSent(packetKey(t.roomId, 'calendar_invite', ev.id));
         },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -229,14 +215,29 @@ export function useCalendarSyncOutbox(opts: {
         origin: detail.origin,
         deletedAt: detail.deletedAt,
       };
-      // 1661 (Schritt C): dieselbe Zeile `calendar`, nur mit `revoke: true` —
-      // daraus wählt die Tür die STILLE Weck-Sorte (`revoke`). Dass die Absage
-      // still weckt, stand vorher als getippte Zeichenkette hier; jetzt steht es
-      // in der Zeile, neben der lauten Sorte, aus der es abgegrenzt ist.
-      await deliver("calendar", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds, revoke: true }, {
-        send: (t) => manager.sendCalendarInviteCancel(t.roomId, cancel),
-        park: (t) => {
-          const item: PendingCalendarItem = { kind: 'invite_cancel', eventId: detail.eventId, cancel };
+      // 1645a: EIGENE Zeile `calendar-revoke` statt `calendar` mit `revoke: true`.
+      // Der Maßstab dafür ist unverändert (1661m) — ein Rückzug teilt die Zeile
+      // seiner Einladung nur, wenn er sich in KEINER Spalte von ihr
+      // unterscheidet. Bis 1645a stimmte das; seitdem hat die Einladung einen
+      // Delta-Nachlieferer, den die Absage nicht haben kann (nach dem Löschen
+      // fehlt der Termin, aus dem sie sich rekonstruieren ließe).
+      //
+      // Die STILLE Weck-Sorte kommt weiter aus der Zeile (`kind: "revoke"`),
+      // jetzt aus der eigenen statt aus dem `onRevoke` der Einladung.
+      //
+      // Die Haltbarkeit ist die des Aufgaben-Rückzugs: vorgemerkt VOR dem
+      // Senden, geräumt von der Empfangs-Quittung. Eine verlorene Absage lässt
+      // beim Empfänger einen Termin stehen, der nicht mehr gilt — dieselbe
+      // Klasse Fehler wie die verlorene Einladung.
+      await deliver("calendar-revoke", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds }, {
+        send: (t, ack) => manager.sendCalendarInviteCancel(t.roomId, ack ? { ...cancel, _ob: ack } : cancel),
+        park: (t, ack) => {
+          const item: PendingCalendarItem = {
+            kind: 'invite_cancel',
+            eventId: detail.eventId,
+            cancel: ack ? { ...cancel, _ob: ack } : cancel,
+            ackId: ack ?? undefined,
+          };
           addCalendarPending(t.roomId, item);
         },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
@@ -382,16 +383,16 @@ export function useCalendarSyncOutbox(opts: {
       //
       // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen;
       // die Empfangs-Quittung (pkt_ack) räumt den Eintrag, nicht der
-      // Sende-Erfolg. Die Ack-ID muss für Vormerken UND Senden dieselbe sein,
-      // darum `jeZiel`.
-      const paket = jeZiel(() => {
-        const ackId = makeAckId();
-        return { ackId, msg: { ...detail.msg, _ob: ackId } };
-      });
+      // Sende-Erfolg. 1645a: DASS es eine Ack-ID gibt, sagt jetzt die ZEILE
+      // (`clearedBy: "ack"`), und die Tür reicht dieselbe an `park` und `send` —
+      // vorher mintete diese Stelle sie selbst, und ob sie es tat, war eine
+      // Eigenschaft der Stelle statt der Sorte. Genau daran ist der Termin
+      // nebenan hängengeblieben.
+      const paket = (ack: AckId): TaskInviteMessage =>
+        ack ? { ...detail.msg, _ob: ack } : detail.msg;
       await deliver("task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        park: (t) => {
-          const { ackId, msg } = paket(t);
-          addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg, ackId });
+        park: (t, ack) => {
+          addTaskPending(t.roomId, { kind: 'task_invite', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
         },
         note: (t, phase) => {
           if (phase === "queued") recordContactSend(t.roomId, 'task_invite', detail.msg.taskId);
@@ -400,7 +401,7 @@ export function useCalendarSyncOutbox(opts: {
           // Delta-Nachlieferung, keine Aussage über den Erfolg.
           else markPacketSent(packetKey(t.roomId, 'task_invite', detail.msg.taskId));
         },
-        send: (t) => manager.sendTaskInvite(t.roomId, paket(t).msg),
+        send: (t, ack) => manager.sendTaskInvite(t.roomId, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -513,20 +514,17 @@ export function useCalendarSyncOutbox(opts: {
       // 802 (4.77): Outbox-first mit Ack-ID (kein Delta-Rebuilder — der Rückzug ist
       // queue-gedeckt; ein etwaiger alter Invite-Historie-Eintrag rebuildet sich als
       // 'gone', weil das Mitglied/die Aufgabe lokal schon weg ist).
-      const paket = jeZiel(() => {
-        const ackId = makeAckId();
-        return { ackId, msg: { ...detail.msg, _ob: ackId } };
-      });
+      const paket = (ack: AckId): TaskInviteRevokeMessage =>
+        ack ? { ...detail.msg, _ob: ack } : detail.msg;
       await deliver("task-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         // Der überholte Invite fliegt VOR dem Senden aus der Warteschlange, je
         // Ziel und unabhängig davon, ob gesendet werden kann — sonst überholte
         // er den Rückzug.
         ensure: (t) => { removeTaskPending(t.roomId, 'task_invite', detail.msg.taskId); },
-        park: (t) => {
-          const { ackId, msg } = paket(t);
-          addTaskPending(t.roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg, ackId });
+        park: (t, ack) => {
+          addTaskPending(t.roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
         },
-        send: (t) => manager.sendTaskInviteRevoke(t.roomId, paket(t).msg),
+        send: (t, ack) => manager.sendTaskInviteRevoke(t.roomId, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -539,17 +537,32 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-list-revoke`. Sie
-      // steht getrennt vom Aufgaben-Rückzug daneben, weil beide sich in zwei
-      // Spalten unterscheiden, obwohl beide „Rückzug" heißen: dieser hier merkt
-      // erst nach einem Fehlschlag vor und wartet auf keine Quittung — die volle
-      // Termin-Form. Nicht geheilt, nur sichtbar gemacht (1645d).
+      // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-list-revoke`.
+      //
+      // 1645d: die Zeile trägt jetzt die Haltbarkeit des Aufgaben-Rückzugs —
+      // vorgemerkt VOR dem Senden, geräumt von der Empfangs-Quittung. Vorher
+      // stand hier die volle Termin-Form, und die Begründung über den
+      // Rebuildern („die Rückzüge sind queue-gedeckt") deckte zwei Fälle, von
+      // denen nur einer sie erfüllte. Was der Nutzer davon hatte: der Rückzug
+      // räumt zuerst den noch liegenden Einladungs-Eintrag weg und ging dann
+      // raus — nahm der Kanal die Bytes und kamen sie nie an, blieb beim
+      // Mitglied die zurückgezogene Liste stehen, und die Einladung, die sie
+      // noch hätte nachliefern können, war weg.
+      //
+      // Eine eigene Zeile bleibt es trotzdem: von SEINER Einladung weicht er
+      // weiter ab (keine Sende-Historie, kein Delta-Nachlieferer).
+      const rueckzug = (ack: AckId): TaskListInviteRevokeMessage =>
+        ack ? { ...detail.msg, _ob: ack } : detail.msg;
       await deliver("task-list-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         // Wie beim Aufgaben-Rückzug: der überholte Listen-Invite fliegt vor dem
         // Senden aus der Warteschlange.
         ensure: (t) => { removeTaskPending(t.roomId, 'task_list_invite', detail.msg.listId); },
-        send: (t) => manager.sendTaskListInviteRevoke(t.roomId, detail.msg),
-        park: (t) => { addTaskPending(t.roomId, { kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: detail.msg }); },
+        send: (t, ack) => manager.sendTaskListInviteRevoke(t.roomId, rueckzug(ack)),
+        park: (t, ack) => {
+          addTaskPending(t.roomId, {
+            kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: rueckzug(ack), ackId: ack ?? undefined,
+          });
+        },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -620,20 +633,17 @@ export function useCalendarSyncOutbox(opts: {
       // die Aufgabe, aber mit eigener Weck-Sorte (`list` → „Neuer
       // Listen-Eintrag") und eigenem Topf — genau darum ist es eine eigene Zeile
       // und keine gemeinsame mit `task`.
-      const paket = jeZiel(() => {
-        const ackId = makeAckId();
-        return { ackId, msg: { ...detail.msg, _ob: ackId } };
-      });
+      const paket = (ack: AckId): TaskListInviteMessage =>
+        ack ? { ...detail.msg, _ob: ack } : detail.msg;
       await deliver("task-list", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        park: (t) => {
-          const { ackId, msg } = paket(t);
-          addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg, ackId });
+        park: (t, ack) => {
+          addTaskPending(t.roomId, { kind: 'task_list_invite', listId: detail.msg.listId, msg: paket(ack), ackId: ack ?? undefined });
         },
         note: (t, phase) => {
           if (phase === "queued") recordContactSend(t.roomId, 'task_list_invite', detail.msg.listId);
           else markPacketSent(packetKey(t.roomId, 'task_list_invite', detail.msg.listId));
         },
-        send: (t) => manager.sendTaskListInvite(t.roomId, paket(t).msg),
+        send: (t, ack) => manager.sendTaskListInvite(t.roomId, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1144,27 +1154,13 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-absence-relay', onSendAbsenceRelay);
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
+    // — über die gemeinsame Flush-Kette in `calendar-invitations.ts`, dieselbe
+    // wie beim Reconnect-Flush (`use-p2p-handlers`). Es waren zwei Ketten, und
+    // sie waren verschieden: der Reconnect-Flush kannte `slot_request`/
+    // `slot_response` nicht, ein solcher Eintrag am Anfang blockierte dort den
+    // ganzen Room (1645a, dieselbe Aufräumung wie bei den Aufgaben).
     for (const roomId of listPendingRooms()) {
-      // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): die Räume kommen
-      // aus der Warteschlange, in die `deliver` vorgemerkt hat.
-      const raum = sendRoomForReplay(roomId);
-      const items = loadCalendarPending(roomId);
-      (async () => {
-        for (const item of items) {
-          let ok = false;
-          let key = '';
-          if (item.kind === 'invite') { ok = await manager.sendCalendarInvite(raum, item.invite); key = item.eventId; }
-          else if (item.kind === 'invite_cancel') { ok = await manager.sendCalendarInviteCancel(raum, item.cancel); key = item.eventId; }
-          else if (item.kind === 'rsvp') { ok = await manager.sendCalendarRsvp(roomId, item.rsvp); key = item.eventId; }
-          else if (item.kind === 'proposal') { ok = await manager.sendCalendarProposal(roomId, item.proposal); key = item.proposalId; }
-          else if (item.kind === 'proposal_response') { ok = await manager.sendCalendarProposalResponse(roomId, item.response); key = item.proposalId; }
-          else if (item.kind === 'slot_request') { ok = await manager.sendSlotRequest(roomId, item.request); key = item.requestId; }
-          else if (item.kind === 'slot_response') { ok = await manager.sendSlotResponse(roomId, item.response); key = item.requestId; }
-          else if (item.kind === 'event_alternative_proposal') { ok = await manager.sendEventAlternativeProposal(roomId, item.message); key = item.proposalId; }
-          if (ok) removeCalendarPending(roomId, item.kind, key);
-          else break;
-        }
-      })();
+      void flushCalendarPendingQueue(manager, roomId);
     }
 
     // Beim Mount: alle gepufferten Task-Pakete nachreichen (1108d) — über die
