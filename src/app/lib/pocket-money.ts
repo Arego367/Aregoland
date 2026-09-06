@@ -32,7 +32,7 @@
  * (Rollen-Matrix in `applyPocketMoneyEntryFromPeer`: Gutschriften NIE über
  * P2P — die errechnet jede Seite nur selbst).
  */
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
@@ -44,10 +44,10 @@ const LEDGER_KEY = "aregoland_pocket_money_ledger";
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const POCKET_MONEY_PENDING_PREFIX = "aregoland_pocket_money_pending_";
 const PENDING_PREFIX = POCKET_MONEY_PENDING_PREFIX;
-const POT_CONFIG = "pocket_money_config";
-const POT_ENTRY = "pocket_money_entry";
+const POT_CONFIG = definePot<PocketMoneyConfig>("pocket_money_config");
+const POT_ENTRY = definePot<PocketMoneyEntry>("pocket_money_entry");
 const REQUESTS_KEY = "aregoland_pocket_money_requests";
-const POT_REQUEST = "pocket_money_request";
+const POT_REQUEST = definePot<PocketMoneyRequest>("pocket_money_request");
 
 export const POCKET_MONEY_EVENT = "aregoland-pocket-money-changed";
 

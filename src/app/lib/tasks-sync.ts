@@ -14,7 +14,7 @@
  */
 
 import type { Task, TaskList } from "@/app/types";
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   scheduleTaskNudge,
@@ -30,8 +30,8 @@ export type TaskListSync = Omit<TaskList, "items">;
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe). Exportiert, weil auch der
 // Invite-Empfangspfad in `tasks.ts` gegen dieselben Notizen prüft.
-export const POT_TASK = "task";
-export const POT_TASK_LIST = "task_list";
+export const POT_TASK = definePot<Task>("task");
+export const POT_TASK_LIST = definePot<TaskListSync>("task_list");
 
 // ── Storage Keys (gleiche Konstanten wie tasks.ts verwendet) ─────────────────
 

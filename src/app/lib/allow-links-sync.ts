@@ -13,11 +13,11 @@
  * sondern über den generischen guardian-settings-Kanal (kein Eintrag hier).
  */
 
-import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { isSelfLinksAllowed, applySelfAllowLinks, writeSelfLinks } from "@/app/lib/allow-links";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler (sync-engine.ts). */
-const POT_ALLOW_LINKS = "allow_links";
+const POT_ALLOW_LINKS = defineValuePot("allow_links");
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
 const SYNC_AT_KEY = "aregoland_allow_links_at";
 

@@ -13,7 +13,7 @@
  * keinem Kreis" und fällt nicht auf den Default zurück.
  */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /** Die zwei festen Kreise (weitere Kategorie-Werte der Menschen-Reiter bleiben daneben gültig). */
@@ -22,7 +22,7 @@ export const CIRCLE_IDS: readonly CircleId[] = ["family", "friends"];
 
 const CATEGORIES_KEY = "aregoland_contact_categories";
 const CATEGORIES_AT_KEY = "aregoland_contact_categories_at";
-const POT_CONTACT_CATEGORY = "contact_category";
+const POT_CONTACT_CATEGORY = definePot<ContactCategoryEntry>("contact_category");
 
 /** DOM-Event nach jeder Änderung (lokal wie ferngesynct) — UI lädt neu. */
 export const CONTACT_CATEGORIES_EVENT = "aregoland-contact-categories-changed";

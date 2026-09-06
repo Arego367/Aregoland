@@ -19,6 +19,7 @@
 
 import type { Recipe } from "@/app/types";
 import {
+  definePot,
   registerJsonArrayPot,
   syncUpsert,
   syncRemove,
@@ -27,8 +28,8 @@ import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 export const RECIPES_KEY = "aregoland_recipes";
 
-/** Topf-Name am Verteiler (zugleich Lösch-Notiz-Topf). */
-export const POT_RECIPE = "recipe";
+/** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
+export const POT_RECIPE = definePot<Recipe>("recipe");
 
 /** UI-Reaktivitäts-Event — feuert bei jedem lokalen `saveRecipes()`-Call. */
 export const RECIPES_CHANGED_EVENT = "aregoland-recipes-changed";

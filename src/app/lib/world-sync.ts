@@ -7,7 +7,7 @@
  * Modul liefert nur die Speicher-Anbindung (world-storage.ts).
  */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import {
   listFilters,
   listLists,
@@ -32,7 +32,7 @@ import type {
 } from "./world-types";
 
 /** Welt-Einstellungen sind ein Singleton-Topf mit fester ID. */
-const POT_WORLD_SETTINGS = "world_settings";
+const POT_WORLD_SETTINGS = definePot<WorldSettings>("world_settings");
 const SETTINGS_ID = "v";
 
 // ── Broadcast-Helfer (Schreibseite — Aufrufer haben lokal schon gespeichert) ─

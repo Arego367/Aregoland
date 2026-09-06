@@ -30,7 +30,14 @@
  * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
  */
 import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
-import { registerSyncPot, registerSyncedValue, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import {
+  definePot,
+  defineValuePot,
+  registerSyncPot,
+  registerSyncedValue,
+  syncRemove,
+  syncUpsert,
+} from "@/app/lib/sync-engine";
 import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -41,10 +48,10 @@ export const DIARY_ENTRIES_KEY = "aregoland_diary_entries";
 const ENTRIES_KEY = DIARY_ENTRIES_KEY;
 const SETTINGS_KEY = "aregoland_diary_settings";
 const WANTS_KEY = "aregoland_diary_media_wants";
-const POT_ENTRY = "diary_entry";
-const POT_SETTINGS = "diary_settings";
-const POT_MEDIA = "diary_media";
-const POT_MEDIA_WANT = "diary_media_want";
+const POT_ENTRY = definePot<DiaryEntry>("diary_entry");
+const POT_SETTINGS = defineValuePot("diary_settings");
+const POT_MEDIA = definePot<DiaryMediaWire>("diary_media");
+const POT_MEDIA_WANT = definePot<DiaryMediaWant>("diary_media_want");
 
 export const DIARY_EVENT = "aregoland-diary-changed";
 

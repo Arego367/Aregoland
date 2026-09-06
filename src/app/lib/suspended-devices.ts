@@ -23,11 +23,11 @@
  * Speicher (localStorage): aregoland_suspended_devices
  */
 
-import { registerJsonArrayPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { readLocalList, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_suspended_devices";
-const POT_SUSPENDED_DEVICE = "suspended_device";
+const POT_SUSPENDED_DEVICE = definePot<SuspendedDeviceNote>("suspended_device");
 
 /** Feuert nach jeder Änderung (lokal wie über den Abgleich) — die Liste hängt daran. */
 export const SUSPENDED_DEVICES_CHANGED_EVENT = "aregoland-suspended-devices-changed";

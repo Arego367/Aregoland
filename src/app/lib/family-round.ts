@@ -14,7 +14,7 @@
  * bekommen die Runde über den Sync-Topf `family_round`. Kein Server (eiserne
  * Regel) — reine Geräte-Kennungen zwischen Kind und Verwaltern.
  */
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
@@ -27,7 +27,7 @@ const ROUND_KEY = "aregoland_family_round";
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const FAMILY_ROUND_PENDING_PREFIX = "aregoland_family_round_pending_";
 const PENDING_PREFIX = FAMILY_ROUND_PENDING_PREFIX;
-const POT_ROUND = "family_round";
+const POT_ROUND = definePot<FamilyRound>("family_round");
 
 export const FAMILY_ROUND_EVENT = "aregoland-family-round-changed";
 

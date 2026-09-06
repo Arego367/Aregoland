@@ -31,7 +31,7 @@
  * durch den Schnappschuss eines wieder-erreichbaren Geräts wiederbelebt wird.
  */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import {
   clearTombstone,
   isResurrection,
@@ -39,7 +39,7 @@ import {
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const STORE_KEY = "aregoland_cloud_folder_secrets";
-const POT = "cloud_folder_secret"; // Topf-Name (zugleich Lösch-Notiz-Topf)
+const POT = definePot<FolderProviderSecretRecord>("cloud_folder_secret"); // Topf-Name (zugleich Lösch-Notiz-Topf)
 const NOTIFY = "aregoland-cloud-folder-secrets-changed"; // UI-Reaktivität
 
 /**

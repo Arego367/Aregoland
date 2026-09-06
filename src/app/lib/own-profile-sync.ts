@@ -28,7 +28,7 @@
  * → keine Schleife.
  */
 
-import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import {
   readBirthdayParts,
   readAgeUnits,
@@ -49,7 +49,7 @@ const IDENTITY_KEY = "aregoland_identity";
 const SYNC_AT_KEY = "aregoland_own_profile_sync_at";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_OWN_PROFILE = "own_profile";
+const POT_OWN_PROFILE = defineValuePot("own_profile");
 
 /**
  * Eigenes Profil (Konto-Inhaber) auf der Wire — die Felder aus

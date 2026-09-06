@@ -29,7 +29,7 @@ import {
   type WireMember,
 } from "@/app/lib/group-founder-binding";
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
@@ -454,7 +454,7 @@ export function deleteGroupMetaLocalOnly(groupId: string): void {
 // Der Chat-Eintrag (`PersistedChat`) wird beim Empfang mitgezogen: ohne ihn
 // stünde die Gruppe zwar im Speicher, aber in keiner Liste.
 
-const POT_GROUP = "group";
+const POT_GROUP = definePot<SyncedGroup>("group");
 
 /** Was zwischen meinen Geräten reist: die Meta samt ihrer Mitglieder-Liste. */
 export interface SyncedGroup extends GroupMeta {

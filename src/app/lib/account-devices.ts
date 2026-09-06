@@ -23,7 +23,7 @@
  * — daran hängt Phase 2 das Neu-Teilen an die Kontakte.
  */
 
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
@@ -79,7 +79,7 @@ export interface AccountDevice extends DeviceProfile {
 
 const ROSTER_KEY = "aregoland_account_devices";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_ACCOUNT_DEVICE = "account_device";
+const POT_ACCOUNT_DEVICE = definePot<AccountDevice>("account_device");
 /** Versions-Zeitstempel der eigenen Liste fürs Teilen an Kontakte (Phase 2, LWW). */
 const SHARE_AT_KEY = "aregoland_account_devices_share_at";
 /** 941: Steckbrief DIESES Geräts (Name, Art, App-Version + eigener Stempel). */

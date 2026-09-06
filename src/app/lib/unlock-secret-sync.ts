@@ -27,7 +27,7 @@
  * steht, liest ihn am Nachbargerät ab. Ein Einzel-Gerät hat den Fall gar nicht.
  */
 
-import { registerSyncedValue } from "@/app/lib/sync-engine";
+import { registerSyncedValue, defineValuePot } from "@/app/lib/sync-engine";
 import {
   UNLOCK_SECRET_AT_KEY,
   UNLOCK_SECRET_EVENT,
@@ -36,7 +36,7 @@ import {
 } from "@/app/auth/unlock-secret";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler (sync-engine.ts). */
-const POT_UNLOCK_SECRET = "unlock_secret";
+const POT_UNLOCK_SECRET = defineValuePot("unlock_secret");
 
 let unlockSecretSyncWired = false;
 

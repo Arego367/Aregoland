@@ -15,7 +15,7 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { registerSyncPot, syncUpsert, syncResend, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure } from "@/app/lib/local-store";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
@@ -1653,7 +1653,7 @@ export function revetClaimedMomentGroups(): number {
 // Zeichen (≈ 22 Fotos); dass der Feed jetzt 200 Momente fassen kann, hätte er
 // nie bedient. Der Nachreiche-Lauf hält genau dieses Budget bei.
 
-const POT_MOMENT = "moment";
+const POT_MOMENT = definePot<Moment>("moment");
 
 /**
  * Medien-Budget eines Nachreiche-Laufs (Zeichen der Data-URLs, neueste zuerst).

@@ -14,7 +14,7 @@
  * Einstellung (welche Orte).
  */
 
-import { registerSyncedValue } from "@/app/lib/sync-engine";
+import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import {
   syncableLocations,
   internalApplySyncableLocations,
@@ -38,7 +38,7 @@ export function initSettingsSync(): void {
     // Wetter-Heimstandort + manuell gesuchte Städte (GPS bleibt gerätegebunden,
     // siehe weather.ts). Aras' konkreter Fall: Heimstandort kam nicht aufs andere
     // Gerät, weil die Standorte nur lokal lagen (kein Sync).
-    pot: "setting_weather_locations",
+    pot: defineValuePot("setting_weather_locations"),
     // Bestehender LWW-Stempel-Schlüssel bleibt erhalten (kein Stempel-Verlust).
     atKey: "aregoland_app_setting_at_weather_locations",
     read: () => syncableLocations(),
@@ -54,7 +54,7 @@ export function initSettingsSync(): void {
     // aber „dir", und seit die Suche je Konto nur eine Zeile ausliefert, entschied
     // sonst allein das kanonische Gerät, was sichtbar ist. Begründung und die
     // schützende Erst-Zusammenführung stehen in `directory.ts`.
-    pot: "setting_discoverable_fields",
+    pot: defineValuePot("setting_discoverable_fields"),
     atKey: DISCOVERABLE_FIELDS_SYNC_AT_KEY,
     read: () => loadDiscoverableFields(),
     apply: (value) => internalApplyDiscoverableFields(value),

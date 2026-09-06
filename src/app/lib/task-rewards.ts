@@ -26,7 +26,7 @@
 import type { Task } from "@/app/types";
 import { loadTasks } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
-import { registerSyncedValue } from "@/app/lib/sync-engine";
+import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const CONFIG_KEY = "aregoland_reward_config";
@@ -132,7 +132,7 @@ export function initRewardSync(): void {
   if (rewardSyncWired) return;
   rewardSyncWired = true;
   registerSyncedValue({
-    pot: "reward_config",
+    pot: defineValuePot("reward_config"),
     read: () => loadRewardConfig(),
     apply: (value) => applyIncomingRewardConfig(value),
     changeEvents: [REWARD_EVENT],

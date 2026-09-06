@@ -94,14 +94,23 @@ const quelle = new Map(dateien.map((f) => [f, fs.readFileSync(f, "utf8")]));
 ok(dateien.length > 300, `Quellen gefunden: ${dateien.length} (erwartet: mehrere hundert)`);
 
 // ── Namen auflösen: `const X = "literal"`, auch über Datei-Grenzen ───────────
-const TS_TYPEN = new Set(["string", "number", "boolean", "unknown", "any", "never", "null", "undefined"]);
+// Typ-Stellen, keine Anmeldung: `pot: string` in einer Signatur, `pot: SyncPot<T>`
+// im Datensatz einer Tabelle. Ein Topf heisst nie wie ein Typ.
+const TS_TYPEN = new Set([
+  "string", "number", "boolean", "unknown", "any", "never", "null", "undefined",
+  "SyncPot", "SyncValuePot",
+]);
 const literalCache = new Map();
 
 function lokalesLiteral(datei, name) {
   const s = quelle.get(datei);
   if (!s) return null;
+  // Seit 1662b steht am Bezeichner die Deklaration (`definePot<T>("task")`),
+  // davor stand dort der rohe Text. Beide Formen werden gelesen: die alte, weil
+  // Töpfe ausserhalb des Verteilers (Lösch-Notiz-Namen) sie behalten.
   const re = new RegExp(
-    `\\b(?:export\\s+)?const\\s+${name.replace(/[$]/g, "\\$$")}\\s*(?::[^=\\n]+)?=\\s*(["'])([^"']+)\\1`,
+    `\\b(?:export\\s+)?const\\s+${name.replace(/[$]/g, "\\$$")}\\s*(?::[^=\\n]+)?=\\s*` +
+      `(?:define(?:Value)?Pot\\s*(?:<[^>]*>)?\\s*\\(\\s*)?(["'])([^"']+)\\1`,
   );
   const m = s.match(re);
   return m ? m[2] : null;
@@ -156,7 +165,7 @@ for (const datei of dateien) {
   // Anmelde-Seite: die `pot:`-Eigenschaft jeder Topf-Beschreibung. TYP-Stellen
   // (`pot: string` in einer Signatur/Schnittstelle) sind keine Anmeldung — ein
   // Topf heißt nie wie ein TS-Grundtyp.
-  for (const m of s.matchAll(/\bpot:\s*(["'][^"']+["']|[A-Za-z_$][\w$.]*)/g)) {
+  for (const m of s.matchAll(/\bpot:\s*(?:define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*)?(["'][^"']+["']|[A-Za-z_$][\w$.]*)/g)) {
     if (TS_TYPEN.has(m[1])) continue;
     const wert = aufloesen(datei, m[1]);
     if (wert) angemeldet.add(wert);

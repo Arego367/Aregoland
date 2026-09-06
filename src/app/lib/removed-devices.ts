@@ -20,11 +20,11 @@
  * Speicher (localStorage): aregoland_removed_devices
  */
 
-import { registerJsonArrayPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { readLocalList, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_removed_devices";
-const POT_REMOVED_DEVICE = "removed_device";
+const POT_REMOVED_DEVICE = definePot<RemovedDeviceNote>("removed_device");
 
 /** Feuert nach jeder Änderung (lokal wie über den Abgleich) — die Liste hängt daran. */
 export const REMOVED_DEVICES_CHANGED_EVENT = "aregoland-removed-devices-changed";

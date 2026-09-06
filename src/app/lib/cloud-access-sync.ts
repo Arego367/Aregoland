@@ -34,7 +34,7 @@
  * der App. Auf der Wire ist er durch den device-sync-Umschlag verschlüsselt.
  */
 
-import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const ACCESS_KEY = "aregoland_backup_cloud_access";
@@ -42,7 +42,7 @@ const ACCESS_KEY = "aregoland_backup_cloud_access";
 const SYNC_AT_KEY = "aregoland_backup_cloud_access_at";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_CLOUD_ACCESS = "cloud_access";
+const POT_CLOUD_ACCESS = defineValuePot("cloud_access");
 
 /**
  * Cloud-Zugang für den Geräteabgleich (Aufgabe 486k). Das ist der Anbieter-Zugang

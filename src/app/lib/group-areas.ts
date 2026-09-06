@@ -21,7 +21,7 @@
  * eingeschaltet — so bleibt eine Gruppe aufgeräumt und konvergiert trotzdem
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
@@ -60,7 +60,7 @@ const ORDER_KEY = "aregoland_group_area_order";   // Record<groupId, GroupAreaKe
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const GROUP_AREAS_PENDING_PREFIX = "aregoland_group_areas_pending_";
 const PENDING_PREFIX = GROUP_AREAS_PENDING_PREFIX;
-const POT_CONFIG = "group_areas";
+const POT_CONFIG = definePot<GroupAreaConfig>("group_areas");
 
 export const GROUP_AREAS_EVENT = "aregoland-group-areas-changed";
 

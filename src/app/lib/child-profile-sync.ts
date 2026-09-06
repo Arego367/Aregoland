@@ -22,7 +22,7 @@
  * (sync-engine.ts, Topf `child_profile`).
  */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import {
   loadChildProfiles,
   writeChildProfileEntry,
@@ -33,7 +33,7 @@ import {
 } from "@/app/lib/guardian-children";
 
 // Topf-Name (zugleich Lösch-Notiz-Topf).
-const POT_CHILD = "child_profile";
+const POT_CHILD = definePot<ChildProfileItem>("child_profile");
 
 /** Wire-Gestalt: das Profil reist mit seiner Kind-ID als Topf-Eintrag. */
 interface ChildProfileItem {

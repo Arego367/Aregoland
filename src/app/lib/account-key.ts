@@ -29,7 +29,7 @@
  */
 
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
@@ -47,7 +47,7 @@ export interface AccountKeyRecord {
 
 const ACCOUNT_KEY_STORE = "aregoland_account_key";
 /** Topf-Name am gemeinsamen Daten-Verteiler (Singleton mit fester ID). */
-const POT_ACCOUNT_KEY = "account_key";
+const POT_ACCOUNT_KEY = definePot<AccountKeyRecord>("account_key");
 const ACCOUNT_KEY_ID = "v";
 
 /**

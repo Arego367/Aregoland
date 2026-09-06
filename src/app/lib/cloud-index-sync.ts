@@ -36,7 +36,7 @@
  * Daten-Verteiler (sync-engine.ts); dieses Modul registriert die sieben Töpfe.
  */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPot } from "@/app/lib/sync-engine";
 import {
   clearTombstone,
   isResurrection,
@@ -201,18 +201,18 @@ export type CloudIndexSnapshotRecords = Partial<Record<CloudIndexKind, CloudInde
 
 interface StoreMeta {
   key: string;
-  pot: string;     // Lösch-Notiz-Topf (Aufgabe 370)
+  pot: SyncPot<CloudIndexRecord>;     // Lösch-Notiz-Topf (Aufgabe 370)
   notify: string;  // UI-Reaktivitäts-Event
 }
 
 const STORE: Record<CloudIndexKind, StoreMeta> = {
-  folder:             { key: 'aregoland_cloud_index_folders',    pot: 'cloudidx_folder',    notify: 'aregoland-cloud-index-folders-changed' },
-  file:               { key: 'aregoland_cloud_index_files',      pot: 'cloudidx_file',      notify: 'aregoland-cloud-index-files-changed' },
-  fileVersion:        { key: 'aregoland_cloud_index_versions',   pot: 'cloudidx_version',   notify: 'aregoland-cloud-index-versions-changed' },
-  fileTag:            { key: 'aregoland_cloud_index_tags',       pot: 'cloudidx_tag',       notify: 'aregoland-cloud-index-tags-changed' },
-  replica:            { key: 'aregoland_cloud_index_replicas',   pot: 'cloudidx_replica',   notify: 'aregoland-cloud-index-replicas-changed' },
-  settings:           { key: 'aregoland_cloud_index_settings',   pot: 'cloudidx_settings',  notify: 'aregoland-cloud-index-settings-changed' },
-  providerAccountRef: { key: 'aregoland_cloud_index_providers',  pot: 'cloudidx_provider',  notify: 'aregoland-cloud-index-providers-changed' },
+  folder:             { key: 'aregoland_cloud_index_folders',    pot: definePot<CloudIndexRecord>('cloudidx_folder'),    notify: 'aregoland-cloud-index-folders-changed' },
+  file:               { key: 'aregoland_cloud_index_files',      pot: definePot<CloudIndexRecord>('cloudidx_file'),      notify: 'aregoland-cloud-index-files-changed' },
+  fileVersion:        { key: 'aregoland_cloud_index_versions',   pot: definePot<CloudIndexRecord>('cloudidx_version'),   notify: 'aregoland-cloud-index-versions-changed' },
+  fileTag:            { key: 'aregoland_cloud_index_tags',       pot: definePot<CloudIndexRecord>('cloudidx_tag'),       notify: 'aregoland-cloud-index-tags-changed' },
+  replica:            { key: 'aregoland_cloud_index_replicas',   pot: definePot<CloudIndexRecord>('cloudidx_replica'),   notify: 'aregoland-cloud-index-replicas-changed' },
+  settings:           { key: 'aregoland_cloud_index_settings',   pot: definePot<CloudIndexRecord>('cloudidx_settings'),  notify: 'aregoland-cloud-index-settings-changed' },
+  providerAccountRef: { key: 'aregoland_cloud_index_providers',  pot: definePot<CloudIndexRecord>('cloudidx_provider'),  notify: 'aregoland-cloud-index-providers-changed' },
 };
 
 export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];

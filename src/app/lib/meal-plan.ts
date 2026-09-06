@@ -17,6 +17,7 @@
 
 import type { MealPlanEntry, Recipe } from "@/app/types";
 import {
+  definePot,
   registerJsonArrayPot,
   syncUpsert,
   syncRemove,
@@ -25,8 +26,8 @@ import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 export const MEAL_PLAN_KEY = "aregoland_meal_plan";
 
-/** Topf-Name am Verteiler (zugleich Lösch-Notiz-Topf). */
-export const POT_MEAL_PLAN = "meal_plan";
+/** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
+export const POT_MEAL_PLAN = definePot<MealPlanEntry>("meal_plan");
 
 /** UI-Reaktivitäts-Event — feuert bei jedem lokalen `saveMealPlan()`-Call. */
 export const MEAL_PLAN_CHANGED_EVENT = "aregoland-meal-plan-changed";

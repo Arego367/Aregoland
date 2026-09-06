@@ -19,7 +19,7 @@
  */
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
-import { registerSyncPot, syncUpsert, setPotEmitFilter } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, setPotEmitFilter, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
@@ -37,7 +37,7 @@ import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
 
 const PLACEMENTS_KEY = "aregoland_nest_placements";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_NEST_PLACEMENT = "nest_placement";
+const POT_NEST_PLACEMENT = definePot<NestDevicePlacement>("nest_placement");
 
 /** Feuert bei jeder Wahl-Änderung — die Nest-Oberfläche (Schritt B) hört darauf. */
 export const NEST_PLACEMENTS_CHANGED_EVENT = "aregoland-nest-placements-changed";

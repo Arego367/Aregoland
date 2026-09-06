@@ -3478,6 +3478,17 @@ SMOKE_TESTS=(
   # umbenannt (Konstante + Literal) und Melder durchgaengig umbenannt — der Lauf
   # fragt nach der FORM, nicht nach Namen, sonst hielte er jeden fremden Umbau
   # auf, ohne dass etwas kaputt ist.
+  #
+  # SEIT 1662b IST DIESER LAUF DAS ZWEITE NETZ, NICHT DAS ERSTE. Ein Topf ist
+  # kein roher Text mehr: `syncUpsert` nimmt nur noch eine Marke aus
+  # `definePot<T>(name)`, `syncUpsert("task", x)` uebersetzt gar nicht erst.
+  # Gemessen am Uebersetzer (jede Probe einzeln, mit Gegenprobe): roher Text rot,
+  # Marke aus einem Text erfunden rot, falsche Datenart am richtigen Topf rot,
+  # ordentlich deklariert gruen, und die Marke bleibt ein Text (Loesch-Notizen
+  # und `string`-Zuweisung gruen) — 5 von 5 wie erwartet. Was der Uebersetzer
+  # NICHT kann, faengt dieser Lauf weiter: einen Topf, der deklariert und nie
+  # ANGEMELDET wird (die Anmeldung geschieht zur Laufzeit in `init*Sync()`), und
+  # einen mit `as` erzwungenen Cast. Darum bleibt er im Gate.
   tests/sync-pot-registered.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos

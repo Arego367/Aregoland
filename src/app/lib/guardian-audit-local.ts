@@ -36,12 +36,12 @@
  * für die alten Daten mit).
  */
 
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 const STORAGE_KEY = "aregoland_guardian_audit_detail";
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_GUARDIAN_AUDIT = "guardian_audit";
+const POT_GUARDIAN_AUDIT = definePot<GuardianAuditEntry>("guardian_audit");
 /** FIFO-Cap, damit der lokale Speicher nicht unbegrenzt wächst. */
 const MAX_ENTRIES = 200;
 

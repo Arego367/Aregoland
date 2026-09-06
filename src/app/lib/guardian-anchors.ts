@@ -24,13 +24,13 @@
  * Verwalter-ID vom Server.
  */
 
-import { registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerJsonArrayPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
 const STORAGE_KEY = "aregoland_guardian_anchors";
 /** Topf-Name am gemeinsamen Daten-Verteiler (Geräte-Abgleich). */
-const POT_GUARDIAN_ANCHOR = "guardian_anchor";
+const POT_GUARDIAN_ANCHOR = definePot<GuardianAnchor>("guardian_anchor");
 /** App-weites Signal: der bezeugte Anker-Satz hat sich geändert. */
 export const GUARDIAN_ANCHORS_CHANGED_EVENT = "aregoland-guardian-anchors-changed";
 

@@ -30,11 +30,12 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { isPaletteTone, toPaletteTone, type PaletteTone } from "./palette-color";
 import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { definePot } from "@/app/lib/sync-engine";
 
 // Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
-export const POT_WORLD_FILTER = "world_filter";
-export const POT_WORLD_LIST = "world_list";
-export const POT_WORLD_SEEN = "world_seen";
+export const POT_WORLD_FILTER = definePot<WorldFilter>("world_filter");
+export const POT_WORLD_LIST = definePot<WorldList>("world_list");
+export const POT_WORLD_SEEN = definePot<WorldSeenRecord>("world_seen");
 
 // ── Storage-Keys ─────────────────────────────────────────────────────────────
 

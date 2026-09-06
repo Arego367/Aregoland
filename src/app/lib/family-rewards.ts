@@ -20,7 +20,7 @@
  */
 
 import type { Task } from "@/app/types";
-import { registerJsonArrayPot } from "@/app/lib/sync-engine";
+import { definePot, registerJsonArrayPot } from "@/app/lib/sync-engine";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
 import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
@@ -246,7 +246,7 @@ export function initFamilyRewardSync(): void {
   if (wired) return;
   wired = true;
   registerJsonArrayPot<FamilyRewardAward>({
-    pot: "family_reward",
+    pot: definePot<FamilyRewardAward>("family_reward"),
     storageKey: KEY,
     idOf: (a) => a.id,
     updatedAtOf: (a) => a.updatedAt,

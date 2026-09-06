@@ -49,7 +49,7 @@
  * Transport nach.
  */
 
-import { registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { hasMedia, resolveMediaDataUrl, internalizeMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
@@ -68,7 +68,7 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_CHAT_MESSAGE = "chat_message";
+const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
 
 /** Höchstens so viele Nachrichten je Room im Backfill-Voll-Stand (Größe/Kosten). */
 const SNAPSHOT_PER_ROOM = 50;

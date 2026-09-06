@@ -52,6 +52,7 @@ import { loadMealPlan } from "@/app/lib/meal-plan";
 import { loadRecipes } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
 import {
+  definePot,
   registerSyncPot,
   registerJsonArrayPot,
   syncUpsert,
@@ -63,10 +64,10 @@ export const SHOPPING_ITEMS_KEY = "aregoland_shopping_items";
 export const SHOPPING_PANTRY_KEY = "aregoland_shopping_pantry";
 export const SHOPPING_MEMBERS_KEY = "aregoland_shopping_members";
 
-/** Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe). */
-export const POT_SHOPPING_ITEM = "shopping_item";
-export const POT_SHOPPING_PANTRY = "shopping_pantry";
-export const POT_SHOPPING_MEMBER = "shopping_member";
+/** Topf-Marken am Verteiler (zugleich Lösch-Notiz-Töpfe). */
+export const POT_SHOPPING_ITEM = definePot<ShoppingItem>("shopping_item");
+export const POT_SHOPPING_PANTRY = definePot<PantryEntry>("shopping_pantry");
+export const POT_SHOPPING_MEMBER = definePot<ShoppingMember>("shopping_member");
 
 /** UI-Reaktivitäts-Event — feuert bei jeder lokalen Änderung (Einträge/Vorrat/Roster). */
 export const SHOPPING_CHANGED_EVENT = "aregoland-shopping-changed";

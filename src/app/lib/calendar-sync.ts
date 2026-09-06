@@ -34,7 +34,7 @@ import type {
   BlockTypeDef,
 } from "@/app/types";
 import { BLOCK_TYPES_KEY } from "@/app/lib/block-types";
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
   loadInvitations,
@@ -57,13 +57,13 @@ import {
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
-export const POT_EVENT = "cal_event";
-const POT_BLOCK = "cal_block";
-const POT_BIRTHDAY = "cal_birthday";
-const POT_LAYER = "cal_layer";
-const POT_LABEL = "cal_label";
-export const POT_INVITATION = "cal_invitation";
-const POT_BLOCK_TYPE = "cal_block_type"; // Upsert-only (Soft-Delete via `deleted`-Flag)
+export const POT_EVENT = definePot<CalendarEvent>("cal_event");
+const POT_BLOCK = definePot<TimeBlock>("cal_block");
+const POT_BIRTHDAY = definePot<CalendarBirthday>("cal_birthday");
+const POT_LAYER = definePot<CalendarLayer>("cal_layer");
+const POT_LABEL = definePot<CalendarLabel>("cal_label");
+export const POT_INVITATION = definePot<ReceivedInvitation>("cal_invitation");
+const POT_BLOCK_TYPE = definePot<BlockTypeDef>("cal_block_type"); // Upsert-only (Soft-Delete via `deleted`-Flag)
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
 

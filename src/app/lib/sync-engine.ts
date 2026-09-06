@@ -33,6 +33,17 @@
  *
  * Werte (Singletons wie das eigene Profil oder eine kleine Einstellung) laufen
  * über `registerSyncedValue` — intern derselbe Topf-Mechanismus mit fester ID.
+ *
+ * EIN TOPF IST KEIN ROHER TEXT (1662). Ein Feature, das etwas speichert, was
+ * einem Menschen gehört, kann die Frage „reist das auf meine anderen Geräte,
+ * oder bleibt es hier?" nicht mehr offen lassen: `syncUpsert` nimmt nur eine
+ * {@link SyncPot}-Marke an, und die gibt es allein über {@link definePot}.
+ * `syncUpsert("task", item)` übersetzt gar nicht erst — vorher war das ein
+ * stiller No-op, der die Daten auf dem Gerät liegen ließ, ohne dass irgendetwas
+ * es sagte. Drei Netze zu drei Zeitpunkten: der Übersetzer beim Schreiben, das
+ * Deploy-Gate beim Ausliefern (`tests/sync-pot-registered.smoke.mjs` — es fängt,
+ * was ein Typ nicht verlangen kann: dass eine Marke auch ANGEMELDET wird), und
+ * {@link missingPot} zur Laufzeit für alles, was durch beide durchkommt.
  */
 
 import {
@@ -66,14 +77,67 @@ import {
 // ── Registrierung ─────────────────────────────────────────────────────────────
 
 /**
+ * Ein Topf-BEZEICHNER — und den gibt es nur durch eine Deklaration (1662b).
+ *
+ * Bis hierher war ein Topf ein roher Text: `syncUpsert("task", item)` übersetzte
+ * anstandslos, egal ob es den Topf gab. Wer die Anmeldung vergaß, sah seine
+ * Funktion auf dem eigenen Gerät tadellos laufen — die Daten verließen es nur
+ * nie, und gesagt hat es niemand (Befund 1641ae, Schritt 1662a).
+ *
+ * Zur Laufzeit ist das seit 1662a laut, und das Deploy-Gate wird rot
+ * (`tests/sync-pot-registered.smoke.mjs`). Beides fängt den Fehler NACHDEM er
+ * geschrieben ist. Hier kann er gar nicht mehr geschrieben werden: `syncUpsert`
+ * nimmt keinen Text mehr an, sondern nur diese Marke, und eine Marke entsteht
+ * allein über {@link definePot}. Ein Feature muss die Frage „reist das auf
+ * meine anderen Geräte, oder bleibt es hier?" also BEANTWORTEN, statt sie
+ * beantworten zu können — sonst übersetzt es nicht (**S12**: Schutz wird
+ * unmöglich gemacht, nicht verboten).
+ *
+ * Die Marke IST der Text (`definePot<T>("task")` ist zur Laufzeit `"task"`) —
+ * darum nimmt jede Stelle, die einen Topf-NAMEN will, sie unverändert an: die
+ * Lösch-Notizen (`markTombstone`/`isResurrection`), die Nest-Filter, die
+ * Wiederherstell-Wahl. Gesperrt ist nur die Gegenrichtung, und genau die ist
+ * der Fehler: aus einem beliebigen Text wird keine Marke.
+ *
+ * Der Typ-Parameter bindet zusätzlich die DATENART an den Topf. `syncUpsert`
+ * eines Kalender-Eintrags in den Aufgaben-Topf ist damit ebenfalls ein
+ * Übersetzungsfehler — vorher war das Feld schlicht `unknown`.
+ */
+declare const potBrand: unique symbol;
+export type SyncPot<T> = string & { readonly [potBrand]: T };
+
+/** Dasselbe für einen Einzel-Wert-Topf ({@link registerSyncedValue}). */
+declare const valuePotBrand: unique symbol;
+export type SyncValuePot = string & { readonly [valuePotBrand]: true };
+
+/**
+ * Einen Topf-Bezeichner deklarieren — der einzige Weg zu einer {@link SyncPot}.
+ *
+ * Deklarieren ist noch nicht anmelden: das Verhalten (lesen/schreiben/LWW)
+ * kommt mit {@link registerSyncPot}. Wer deklariert und nie anmeldet, wird vom
+ * Deploy-Gate rot gemacht — der Übersetzer kann eine Anmeldung, die erst zur
+ * LAUFZEIT in `init*Sync()` geschieht, nicht verlangen. Das ist die eine Naht,
+ * die hier bleibt, und sie ist gemessen abgedeckt statt verschwiegen (**P14**).
+ */
+export function definePot<T>(name: string): SyncPot<T> {
+  return name as SyncPot<T>;
+}
+
+/** Wie {@link definePot}, für einen Einzel-Wert-Topf. */
+export function defineValuePot(name: string): SyncValuePot {
+  return name as SyncValuePot;
+}
+
+
+/**
  * Ein Topf (eine Datenart) am Verteiler. Die Engine übernimmt zentral: LWW über
  * `updatedAtOf`, Lösch-Notizen, Historie, Voll-/Delta-Antworten, UI-Events.
  * Der Topf liefert nur die Speicher-Anbindung (lesen/schreiben) und optionale
  * Haken für seine Sonderfälle.
  */
 export interface SyncPotSpec<T = unknown> {
-  /** Stabiler Topf-Name (Wire + Lösch-Notizen-Pot). */
-  pot: string;
+  /** Stabiler Topf-Bezeichner (Wire + Lösch-Notizen-Pot), aus {@link definePot}. */
+  pot: SyncPot<T>;
   idOf(item: T): string;
   /** ISO-Zeitstempel der letzten ECHTEN Änderung; ''/fehlend zählt als Epoche. */
   updatedAtOf(item: T): string;
@@ -117,8 +181,8 @@ export interface SyncApplyContext {
 
 /** Ein synchronisierter Einzel-Wert (Singleton) — z.B. eigenes Profil, Einstellung. */
 export interface SyncedValueSpec {
-  /** Stabiler Topf-Name. */
-  pot: string;
+  /** Stabiler Topf-Bezeichner, aus {@link defineValuePot}. */
+  pot: SyncValuePot;
   /** Aktueller Wert (JSON-serialisierbar) oder null, wenn nicht gesetzt. */
   read(): unknown;
   /** Wert lokal übernehmen — OHNE erneut zu broadcasten (Schleifen-Schutz). */
@@ -178,7 +242,7 @@ export function registerSyncedValue(spec: SyncedValueSpec): void {
  * Zeile und wird automatisch überall gespiegelt.
  */
 export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
-  pot: string;
+  pot: SyncPot<T>;
   storageKey: string;
   idOf?: (item: T) => string;
   updatedAtOf?: (item: T) => string;
@@ -412,7 +476,7 @@ function missingPot(fn: string, pot: string): void {
  * an die anderen Geräte senden (Outbox + Live). Der Aufrufer hat den Eintrag
  * bereits in seinem Speicher — die Engine schreibt ihn NICHT erneut.
  */
-export function syncUpsert(pot: string, item: unknown): void {
+export function syncUpsert<T>(pot: SyncPot<T>, item: T): void {
   const spec = pots.get(pot);
   if (!spec) return missingPot("syncUpsert", pot);
   const id = spec.idOf(item);
@@ -452,7 +516,7 @@ export function syncUpsert(pot: string, item: unknown): void {
  * Keine Lösch-Notiz wird dabei aufgehoben: ein Nachreichen darf einen
  * zurückgezogenen Eintrag nicht wiederbeleben.
  */
-export function syncResend(pot: string, item: unknown): void {
+export function syncResend<T>(pot: SyncPot<T>, item: T): void {
   const spec = pots.get(pot);
   if (!spec) return missingPot("syncResend", pot);
   const id = spec.idOf(item);
@@ -475,7 +539,7 @@ export function syncResend(pot: string, item: unknown): void {
  * Eine lokale Löschung verteilen. Hinterlässt AUCH lokal die Lösch-Notiz —
  * sonst belebt ein späterer Voll-Stand eines Dritt-Geräts den Eintrag wieder.
  */
-export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.now()): void {
+export function syncRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: number = Date.now()): void {
   const spec = pots.get(pot);
   if (!spec) return missingPot("syncRemove", pot);
   if (!id) return;
@@ -495,7 +559,7 @@ export function syncRemove(pot: string, id: string, deletedAtMs: number = Date.n
 }
 
 /** Einen Wert-Topf senden, wenn sich sein Wert seit dem letzten Senden änderte. */
-export function syncValueChanged(pot: string): void {
+export function syncValueChanged(pot: SyncValuePot): void {
   const spec = values.get(pot);
   if (!spec) return missingPot("syncValueChanged", pot);
   const value = spec.read();
@@ -516,7 +580,7 @@ export function syncValueChanged(pot: string): void {
   // `lastValue` erst hier: sonst gaelte die Aenderung als gesendet, und derselbe
   // Wert kaeme nie wieder zum Senden, wenn spaeter wieder Platz ist.
   lastValue.set(pot, ser);
-  syncUpsert(pot, { id: VALUE_ID, value, updatedAt });
+  syncUpsert(pot as unknown as SyncPot<ValueItem>, { id: VALUE_ID, value, updatedAt });
 }
 
 // ── Wert-Töpfe (Singletons) — intern als Topf mit fester ID ──────────────────
@@ -558,7 +622,11 @@ function serialize(value: unknown): string {
 /** Wert-Spec als Topf-Spec einhängen (LWW über den eigenen Änderungs-Stempel). */
 function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
   return {
-    pot: spec.pot,
+    // Die einzige erlaubte Umdeutung im Haus: ein Wert-Topf IST intern ein
+    // gewöhnlicher Topf mit fester ID. Beide Marken sind derselbe Text — die
+    // Trennung besteht nur, damit ein Aufrufer die beiden Anmelde-Wege nicht
+    // verwechselt. Sie hier aufzulösen ist die Aufgabe dieser Funktion.
+    pot: spec.pot as unknown as SyncPot<ValueItem>,
     idOf: () => VALUE_ID,
     updatedAtOf: (item) => item.updatedAt ?? "",
     applyUpsert(item) {

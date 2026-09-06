@@ -13,11 +13,11 @@
  * Schalter also an, lädt aber erst, wenn der Nutzer es dort anstößt.
  */
 
-import { registerSyncedValue, syncValueChanged } from "@/app/lib/sync-engine";
+import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { isLinkSafetyEnabled, applySelfLinkSafety, writeSelfLinkSafety } from "@/app/lib/link-safety";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler (sync-engine.ts). */
-const POT_LINK_SAFETY = "link_safety";
+const POT_LINK_SAFETY = defineValuePot("link_safety");
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
 const SYNC_AT_KEY = "aregoland_link_safety_at";
 

@@ -1,6 +1,6 @@
 /** Lokaler Kontaktspeicher — lokal in localStorage, P2P-gespiegelt über den Daten-Verteiler (sync-engine.ts). */
 
-import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -18,8 +18,8 @@ import {
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
-const POT_CONTACT = "contact";
-const POT_BLOCKED = "blocked";
+const POT_CONTACT = definePot<StoredContact>("contact");
+const POT_BLOCKED = definePot<BlockedItem>("blocked");
 
 /** Block-Eintrag auf der Wire — trägt den Block-Zeitpunkt für die LWW-Auflösung. */
 interface BlockedItem {
