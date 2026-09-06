@@ -3510,11 +3510,27 @@ SMOKE_TESTS=(
   # Topf ordentlich angemeldet -> gruen. Und ein DRITTER Gruen-Mutant kam dazu,
   # weil die Verengung genau hier falsch rot werden koennte: der benannte
   # Datensatz durchgaengig umbenannt -> bleibt gruen.
-  # DER PREIS, benannt statt verschwiegen: die enge Form kennt die Anmelde-
-  # Gestalten, die es HEUTE gibt. Wer eine neue baut (etwa den Datensatz per
-  # Spread zusammensetzen), macht diesen Lauf falsch ROT statt falsch gruen. Das
-  # ist die sichere Richtung — er haelt an und fragt, statt zu schweigen —, aber
-  # sie ist nicht umsonst: dann gehoert die neue Gestalt hier hinein.
+  # 1662i — DER PREIS DER VERENGUNG, jetzt GEMESSEN statt geschaetzt. Hier stand
+  # erst, ein per Spread zusammengesetzter Datensatz mache den Lauf falsch ROT.
+  # Der Tester hat die Grenze nachgemessen, und der Satz war ZU BREIT: `{ ...basis,
+  # pot: FOO }` bleibt gruen, denn das `pot:` steht ja im Anmelde-Block. Falsch rot
+  # wurde nur, wenn im Anmelde-Block gar KEIN `pot:` vorkommt. Wer den alten Satz
+  # las, haette einen harmlosen Spread fuer gefaehrlich gehalten — und den echten
+  # Fall nicht erkannt.
+  # Der haeufigste davon ist seitdem behoben: ein eingestreuter Datensatz
+  # (`registerJsonArrayPot({ ...spec })`) wird ueber seine const-Definition
+  # aufgeloest. Das war keine Kosmetik — ein falsches Rot haelt den Deploy fuer
+  # ALLE an, und die Meldung schickte den Leser eine Anmeldung suchen, die es gibt.
+  # Gemessen (gegen c34d5b1a): eingestreute Spec, echt angemeldet -> 10 von 10
+  # GRUEN (vorher rot); Kollisions-Mutant aus 1662g -> weiter 10 von 10 rot;
+  # NEU M13, ein `pot:`-Objekt, das in KEINE Anmeldung eingestreut wird -> rot.
+  # Die Aufloesung macht also kein neues Loch: gezaehlt wird nur, was wirklich in
+  # einen Anmelde-Aufruf fliesst.
+  # WAS JETZT NOCH falsch rot wird, beide Faelle gemessen und im Baum heute
+  # nirgends vorhanden: ZWEI Spread-Ebenen (`{...aussen}` mit `aussen = {...innen}`)
+  # und eine Spec, die eine FUNKTION zurueckgibt. Passiert das, sagt die
+  # Fehlermeldung es selbst — sie nennt seit 1662i ausdruecklich die Moeglichkeit,
+  # dass nicht der Topf kaputt ist, sondern dieser Lauf zu eng.
   tests/sync-pot-registered.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos

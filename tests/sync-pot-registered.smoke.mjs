@@ -192,7 +192,28 @@ function anmeldeStellen(datei, s) {
       }
     }
     if (!block) continue; // z.B. `registerSyncPot(potSpecForValue(spec))` — nichts Festes
-    const pm = block.match(/\bpot:\s*(?:define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*)?(["'][^"']+["']|[A-Za-z_$][\w$.]*)/);
+    const potIn = (text) =>
+      text.match(/\bpot:\s*(?:define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*)?(["'][^"']+["']|[A-Za-z_$][\w$.]*)/);
+    let pm = potIn(block);
+    // Der Datensatz kann auch EINGESTREUT sein (`{ ...spec }`) — dann steht das
+    // `pot:` nicht im Anmelde-Block, sondern in dem Objekt, das hineinfliesst.
+    // Ohne diesen Griff wuerde ein WIRKLICH angemeldeter Topf falsch rot, und
+    // die Meldung schickte den Leser eine Anmeldung suchen, die es gibt
+    // (gemessen 1662i, nachdem der Tester die Grenze nachgemessen hatte). Ein
+    // falsches Rot ist hier nicht bloss laestig: es haelt den Deploy fuer ALLE
+    // an, und ein Eintrag, der ohne Schaden rot wird, wird irgendwann
+    // weggeklickt statt gelesen.
+    // Ein Loch reisst das nicht: aufgeloest wird nur, was in einen ECHTEN
+    // Anmelde-Aufruf eingestreut ist — ein beliebiges `pot:`-Feld irgendwo im
+    // Baum zaehlt weiterhin nicht (das war die Luecke aus 1662g).
+    if (!pm) {
+      for (const sp of block.matchAll(/\.\.\.\s*([A-Za-z_$][\w$]*)/g)) {
+        const def = s.match(new RegExp(`\\b(?:export\\s+)?const\\s+${sp[1]}\\s*(?::[^=\\n]+)?=\\s*\\{`));
+        if (!def) continue;
+        const inner = klammerBlock(s, def.index + def[0].length - 1, "{", "}");
+        if (inner && (pm = potIn(inner))) break;
+      }
+    }
     if (pm) treffer.push(pm[1]);
   }
   return treffer;
@@ -244,7 +265,10 @@ for (const [topf, stellen] of [...benutzt].sort()) {
     angemeldet.has(topf),
     `Topf "${topf}" wird benutzt, aber NIRGENDS angemeldet — diese Daten bleiben auf ` +
       `dem Gerät, an dem sie entstehen, und reisen zu keinem zweiten. Fehlt ein ` +
-      `registerSyncPot/registerJsonArrayPot/registerSyncedValue? Benutzt in: ${[...stellen].join(", ")}`,
+      `registerSyncPot/registerJsonArrayPot/registerSyncedValue? Benutzt in: ${[...stellen].join(", ")}. ` +
+      `(Steht doch eine Anmeldung da: dieser Lauf findet das \`pot:\` im Anmelde-Aufruf selbst ` +
+      `oder in einem dort eingestreuten Datensatz. Steht es woanders, ist nicht der Topf kaputt, ` +
+      `sondern dieser Lauf zu eng — dann hier erweitern, nicht die Anmeldung umbauen.)`,
   );
 }
 
