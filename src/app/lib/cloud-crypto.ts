@@ -355,7 +355,50 @@ export async function encryptBackupBlob(plaintext: ArrayBuffer): Promise<Blob> {
   return new Blob([out], { type: 'application/octet-stream' });
 }
 
-export async function decryptBackupBlob(blob: Blob): Promise<ArrayBuffer> {
+/**
+ * Ende des 662-Übergangs (1629b). Der eudi_hash-Schlüssel unten ist aus dem
+ * eudi_hash ableitbar, und den kennt der Server im Klartext (`user_auth.eudi_hash`)
+ * — ebenso jedes einmal verknüpfte, später entfernte Gerät (`device-revocation.ts`
+ * löscht bewusst nichts). Wer damit ein Paket verschlüsselt, konnte es bis hierher
+ * jedem eigenen Gerät unterschieben; die Geheimnis-Ablösung nach dem Entfernen
+ * (685) griff daran vorbei, weil sie nur das LESEN abschneidet.
+ *
+ * Der Übergang hatte keinen Ausgang: der Rückfall war unbedingt und lief seit 662.
+ * Er trägt genau EINE ehrliche Sache — Bestands-Pakete, die VOR 662 hochgeladen und
+ * seitdem nie neu geschrieben wurden. Dass ein Objekt vor 662 hochgeladen wurde,
+ * sagt allein der Anbieter (`LastModified` aus dem Cloud-Listing); den Wert setzt
+ * er beim Ablegen selbst, ein Schreiber kann ihn nicht in die Vergangenheit legen.
+ * Genau daran hängt der Rückfall jetzt.
+ *
+ * 662 wurde am 03.07.2026 festgeschrieben (`a0411a54`, gemessen über
+ * `git log -S loadLegacyEudiBackupKey`). Die Grenze liegt bewusst einen Monat
+ * dahinter: ein zu weiter Rand kostet nichts (er reicht nur in die Vergangenheit,
+ * die niemand mehr beschreiben kann), ein zu enger verlöre echte Alt-Pakete.
+ */
+const LEGACY_EUDI_CUTOFF_MS = Date.parse('2026-08-01T00:00:00.000Z');
+
+/**
+ * Darf für ein Objekt mit diesem ANBIETER-Zeitstempel noch der 662-Übergangs-
+ * Schlüssel versucht werden? Nur der Zeitstempel aus dem Cloud-Listing taugt hier
+ * — ein Zeitstempel aus einem Pfad oder aus einer P2P-Antwort ist vom Schreiber
+ * gewählt und beantwortet die Frage nicht.
+ */
+export function isLegacyEudiWindow(providerLastModified: string | null | undefined): boolean {
+  if (!providerLastModified) return false;
+  const ms = Date.parse(providerLastModified);
+  return Number.isFinite(ms) && ms < LEGACY_EUDI_CUTOFF_MS;
+}
+
+/**
+ * `opts.allowLegacyEudiKey` öffnet den 662-Übergangs-Rückfall — NUR für Objekte,
+ * die der Anbieter nachweislich vor der Grenze abgelegt hat (s.
+ * {@link isLegacyEudiWindow}). Voreinstellung ist AUS: wer die Frage nicht
+ * beantworten kann, bekommt den Rückfall nicht.
+ */
+export async function decryptBackupBlob(
+  blob: Blob,
+  opts: { allowLegacyEudiKey?: boolean } = {},
+): Promise<ArrayBuffer> {
   const key = await loadBackupKey();
   const buf = new Uint8Array(await blob.arrayBuffer());
   if (buf.length < BACKUP_MAGIC.length + IV_BYTES + 16) throw new Error('cloud_backup_blob_too_small');
@@ -367,12 +410,9 @@ export async function decryptBackupBlob(blob: Blob): Promise<ArrayBuffer> {
   try {
     return await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
   } catch {
-    // 662: REIN LESENDER Übergangs-Fallback. Bestands-Pakete in der Cloud wurden
-    // noch mit dem alten eudi_hash-Schlüssel geschrieben; bis der nächste
-    // Sicherungs-Lauf sie mit dem Konto-Geheimnis neu verschlüsselt hochlädt
-    // (der Geheimnis-Wechsel verwirft den Upload-Zustand, account-secret.ts),
-    // bleiben sie hierüber wiederherstellbar. Geschrieben wird NIE mit dem
-    // Legacy-Schlüssel.
+    // 662/1629b: REIN LESENDER Übergangs-Fallback, und nur noch innerhalb des
+    // Übergangs-Fensters. Geschrieben wird NIE mit dem Legacy-Schlüssel.
+    if (!opts.allowLegacyEudiKey) throw new Error('cloud_backup_decrypt_failed');
     const legacy = await loadLegacyEudiBackupKey();
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacy, cipher);
   }

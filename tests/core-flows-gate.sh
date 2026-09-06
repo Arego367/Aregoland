@@ -2022,6 +2022,28 @@ SMOKE_TESTS=(
   tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
+  # RUeCKSPIEL AUS DER WOLKE (1629): Wer EIN Paket ins Cloud-Schliessfach des
+  # Nutzers legen konnte, setzte damit fast jeden lokalen Zustand seines Geraets
+  # — Verwalter-Anker, App-Sperre, Freigabe-Merker. Drei Verengungen sind hier
+  # festgenagelt: die Erlaubnis-Liste (zurueck kommt nur, was dieses Geraet selbst
+  # sichert), das Ende des 662-Uebergangsschluessels (der ist aus dem eudi_hash
+  # ableitbar, den der Server im Klartext kennt) und die Frische (ein altes, echt
+  # verschluesseltes Paket neu abzulegen machte es zum neuesten — ohne Schluessel).
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt (8 Mutanten, je ein
+  # Lauf, jeder stirbt an einem ANDEREN Halt): Erlaubnis-Liste immer true -> 6 rot;
+  # `dropped` nicht mehr gemeldet -> 3 rot; Legacy-Rueckfall wieder unbedingt ->
+  # 1 rot; Uebergangs-Fenster immer offen -> 3 rot; Pfad-Bindung raus -> 2 rot;
+  # Hoechststand-Pruefung raus -> 2 rot; Erlaubnis am `decrypt`-Aufruf weggelassen
+  # -> 1 rot. Der achte ist der wichtige: NUR umbenannt (interne Namen, Werte
+  # unveraendert) -> 0 rot. Der Lauf zeigt also auf die Zusicherung, nicht auf
+  # Namen, und haelt den Deploy bei einem sauberen Umbau nicht auf.
+  #
+  # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
+  # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
+  # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports
+  # fuer den Lauf, keine Uhr und kein Netz.
+  tests/cloud-rueckspiel-verengung.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs
   # „Auch im Mobilfunk hochladen": Standard WLAN, aber unbekanntes Netz darf NIE

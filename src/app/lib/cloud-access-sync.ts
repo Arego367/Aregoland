@@ -10,9 +10,16 @@
  * Treffen per Snapshot.
  *
  * EISERNE REGEL: Der device-sync-Umschlag ist bereits E2E-verschlüsselt (AES-GCM,
- * Schlüssel aus dem EUDI-Hash, nur auf den eigenen Geräten) — der Signaling-Server
- * relayt also nur Ciphertext und sieht den Cloud-Zugang NIE. Reichweite: nur die
- * eigenen Geräte (ein Kontakt hat den EUDI-Hash nicht). KEIN Server-Puffer.
+ * Schlüssel aus dem KONTO-GEHEIMNIS, `device-sync.ts` → `deriveSyncMaterial`) — der
+ * Signaling-Server relayt also nur Ciphertext und sieht den Cloud-Zugang NIE.
+ * Reichweite: nur die eigenen Geräte — das Konto-Geheimnis reist ausschließlich über
+ * die E2E-Geräte-Kopplung, ein Kontakt hat es nicht.
+ *
+ * Hier stand bis 1629d „Schlüssel aus dem EUDI-Hash". Das war seit 662 falsch: aus
+ * dem EUDI-Hash kommt allein die KANAL-Kennung, das Schlüsselmaterial kommt aus dem
+ * Konto-Geheimnis. Der Satz behauptete damit weniger Schutz, als da ist — und nannte
+ * ausgerechnet den Wert, den der Server im Klartext kennt (`user_auth.eudi_hash`).
+ * Wer ihn liest, entscheidet über diesen Kanal falsch (Befund des Testers, 1628e).
  *
  * FALLBACK (Aras' „Variante A bleibt"): Hat ein neues/einziges Gerät keinen Partner
  * zum Treffen (z.B. „PC verbrannt, alle anderen Geräte weg"), trägt der Nutzer den

@@ -95,7 +95,7 @@ import {
   downloadChunkedBinary,
   uploadChunkedBinary,
 } from '@/app/lib/cloud-backup-chunks';
-import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable } from '@/app/lib/cloud-crypto';
+import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable, isLegacyEudiWindow } from '@/app/lib/cloud-crypto';
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -357,6 +357,56 @@ const ENABLED_KEY = 'aregoland_cloud_backup_enabled';
  */
 const BINARY_STATE_KEY = 'aregoland_cloud_backup_binary_state';
 /**
+ * 1629j — Der höchste Stand, der aus einem Paket-Pfad je hier angekommen ist:
+ * `{ [pfad]: writtenAt }`. Getrennt von {@link LOAD_STATE_KEY}: der trägt den
+ * ANBIETER-Zeitstempel und beantwortet „schon geholt?", dieser hier trägt den
+ * Zeitstempel AUS dem Paket und beantwortet „schon dagewesen?".
+ *
+ * Er steht in keiner `CATEGORY_SOURCES`-Quelle und ist damit seit 1629a selbst
+ * nicht mehr zurückspielbar — sonst hätte ein untergeschobenes Paket erst den
+ * Merker und danach den Rückfall setzen können.
+ */
+const STAND_STATE_KEY = 'aregoland_cloud_backup_stand_state';
+
+/**
+ * 1629j — Der Beipackzettel IM Paket: von welchem Gerät, für welche Kategorie und
+ * wann geschrieben. Er liegt INNERHALB der Verschlüsselung, also kann ihn nur
+ * setzen, wer den Schlüssel hat.
+ *
+ * WARUM ES IHN BRAUCHT: Welches Paket „das neueste" ist, entschied allein der
+ * Anbieter-Zeitstempel — und der wird beim Ablegen frisch vergeben. Wer ins
+ * Schließfach schreiben darf, legt ein ALTES, echt verschlüsseltes Paket einfach
+ * neu ab und macht es damit zum neuesten, ganz ohne Schlüssel (gemessen, 1629g).
+ * Der Beipackzettel dreht das um: der Stand sagt selbst, wann er entstanden ist
+ * und wohin er gehört.
+ *
+ * Der Name beginnt bewusst NICHT mit `aregoland` — so übergeht ihn
+ * {@link applyCategory} von selbst, auch in einer App-Fassung, die ihn noch
+ * nicht kennt.
+ */
+const PACKET_META_KEY = '__aregoland_backup_meta';
+
+interface PacketMeta {
+  v: 1;
+  /** Wann dieser INHALT entstanden ist (nicht, wann das Objekt abgelegt wurde). */
+  writtenAt: string;
+  /** Welches eigene Gerät ihn geschrieben hat — muss zum Pfad passen. */
+  deviceId: string;
+  /** Für welchen Inhalts-Typ er gilt — muss zum Pfad passen. */
+  category: string;
+}
+
+/** Liest den Beipackzettel, oder `null` bei einem Paket aus der Zeit davor. */
+function readPacketMeta(payload: Record<string, unknown>): PacketMeta | null {
+  const raw = payload[PACKET_META_KEY];
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Partial<PacketMeta>;
+  if (m.v !== 1) return null;
+  if (typeof m.writtenAt !== 'string' || !Number.isFinite(Date.parse(m.writtenAt))) return null;
+  if (typeof m.deviceId !== 'string' || typeof m.category !== 'string') return null;
+  return { v: 1, writtenAt: m.writtenAt, deviceId: m.deviceId, category: m.category };
+}
+/**
  * Nach je so vielen hochgeladenen Stücken wird der Fortschritt auf die Platte
  * geschrieben. Jedes Schreiben serialisiert den ganzen Binär-Zustand — nach
  * JEDEM Stück wäre das bei einer Riesen-Datei zehntausendfacher Aufwand. Der
@@ -455,6 +505,14 @@ export interface BackupObjectMeta {
   /** „letzte Änderung" (ISO) — P2P-Änderungs-Zeitstempel bzw. Cloud-`LastModified`. */
   updatedAt: string;
   sizeBytes: number;
+  /**
+   * 1629b: Hat der ANBIETER dieses Objekt nachweislich vor dem Ende des
+   * 662-Übergangs abgelegt? Nur dann darf der eudi_hash-Rückfall überhaupt
+   * versucht werden. Wird ausschließlich am direkten Cloud-Listing gesetzt —
+   * eine P2P-Antwort trägt den Zeitstempel des antwortenden Geräts, und der
+   * beantwortet die Frage nicht (`isLegacyEudiWindow`).
+   */
+  legacyEudiEligible?: boolean;
 }
 
 // ── Injizierbarer I/O-Rand (Default = echte Module) ───────────────────────────
@@ -483,7 +541,12 @@ export interface CloudBackupDeps {
   context(): BackupContext | null;
   ready(): boolean;
   encrypt(plain: ArrayBuffer): Promise<Blob>;
-  decrypt(blob: Blob): Promise<ArrayBuffer>;
+  /**
+   * `opts.allowLegacyEudiKey` (1629b) gibt den 662-Übergangs-Schlüssel frei — nur
+   * für Objekte, die der Anbieter vor dem Ende des Übergangs abgelegt hat. Ohne
+   * die Angabe bleibt er zu.
+   */
+  decrypt(blob: Blob, opts?: { allowLegacyEudiKey?: boolean }): Promise<ArrayBuffer>;
   upload(storageKey: string, blob: Blob): Promise<void>;
   download(storageKey: string): Promise<Blob>;
   /**
@@ -558,7 +621,7 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
     },
     ready: () => isCloudBackupKeyAvailable() && isBackupTransferAvailable(),
     encrypt: (plain) => encryptBackupBlob(plain),
-    decrypt: (blob) => decryptBackupBlob(blob),
+    decrypt: (blob, opts) => decryptBackupBlob(blob, opts),
     upload: (storageKey, blob) => uploadBackupObject(storageKey, blob),
     download: (storageKey) => downloadBackupObject(storageKey),
     list: (prefix) => listBackupObjects(prefix),
@@ -587,7 +650,12 @@ async function discoverBackupObjects(
     try {
       const { requestBackupManifest } = await import('@/app/lib/cloud-backup-manifest');
       const peer = await requestBackupManifest(null);
-      if (peer) return peer;
+      // 1629b: Die Erlaubnis für den Übergangs-Schlüssel kommt NIE aus einer
+      // P2P-Antwort — die schreibt ein anderes Gerät, und genau das ist die
+      // Stelle, an der ein entferntes Gerät noch mitreden kann (1531). Hier
+      // ausdrücklich abgeräumt statt sich darauf zu verlassen, dass die
+      // Manifest-Schicht das Feld nicht durchreicht.
+      if (peer) return peer.map((m) => ({ ...m, legacyEudiEligible: false }));
     } catch { /* P2P nicht verfügbar → direktes Cloud-Listing */ }
   }
 
@@ -604,6 +672,7 @@ async function discoverBackupObjects(
       deviceId: parsed.deviceId,
       updatedAt: obj.lastModified,
       sizeBytes: obj.sizeBytes,
+      legacyEudiEligible: isLegacyEudiWindow(obj.lastModified),
     });
   }
   return out;
@@ -817,13 +886,10 @@ export function collectCategory(store: KVStore, source: CategorySource): Record<
  */
 const RESTORE_NEVER_KEYS = new Set([
   'aregoland_account_secret',
-  // 1606: die geteilten Kontakt-Geräte-Listen. Sie stehen in KEINER
-  // `CATEGORY_SOURCES`-Quelle — dieses Gerät legt sie also nie in ein Paket.
-  // Auftauchen können sie hier darum nur in einem UNTERGESCHOBENEN Paket, und
-  // dann wären sie das Gegenteil dessen, wofür sie stehen: im Eintrag hängt das
-  // Feld `attested`, aus dem der Beweis-Index seine Berechtigungen zieht, und
-  // ein zurückgespieltes `attested` ist ein Beweis, den niemand nachgerechnet
-  // hat. Der Speicher rechnet ihn beim P2P-Empfang selbst nach
+  // 1606: die geteilten Kontakt-Geräte-Listen. Im Eintrag hängt das Feld
+  // `attested`, aus dem der Beweis-Index seine Berechtigungen zieht, und ein
+  // zurückgespieltes `attested` ist ein Beweis, den niemand nachgerechnet hat.
+  // Der Speicher rechnet ihn beim P2P-Empfang selbst nach
   // (`contact-device-rosters.ts`); dieser Weg ging daran vorbei. Verloren geht
   // dabei nichts: die Liste kommt beim nächsten Kontakt-Treffen ohnehin wieder,
   // beglaubigt.
@@ -831,29 +897,90 @@ const RESTORE_NEVER_KEYS = new Set([
 ]);
 const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
 
+// ── 1629a: Erlaubnis-Liste statt Namensliste ─────────────────────────────────
+//
+// Die Frage lautet nicht mehr „welche Namen sperren wir", sondern „welche dürfen
+// überhaupt". Beide Sperren oben beantworten eine ALLGEMEINE Eigenschaft von
+// hunderten Schlüsseln — „dieses Gerät legt sie nie in ein Paket, also können sie
+// hier nur aus einem untergeschobenen kommen" — mit einer Aufzählung von Namen.
+// 662 hat sie mit drei Namen beantwortet, 1606 mit einem vierten; der fünfte wäre
+// die dritte Reparatur an derselben Stelle gewesen (**A20**). Eine Verbots-Liste
+// wird beim nächsten neuen Schlüssel vergessen, eine Erlaubnis-Liste nicht: ein
+// neuer Name steht schlicht nicht darin (**S12** — unmöglich statt verboten).
+//
+// Die Liste ist keine zweite Aufzählung, sondern die ABLEITUNG aus dem, was dieses
+// Gerät sichert (`CATEGORY_SOURCES` + `ACCOUNT_KEYS`). Wer künftig einen Schlüssel
+// in die Sicherung aufnimmt, macht ihn damit im selben Zug wiederherstellbar; wer
+// es nicht tut, kann ihn auch nicht zurückspielen. Vergessen ist hier nichts mehr.
+//
+// WARUM DIE VEREINIGUNG ALLER KATEGORIEN und nicht je Kategorie ihre eigene: Der
+// Angreifer wählt den PFAD, und im Pfad steht die Kategorie. Wer einen
+// `settings`-Schlüssel unterschieben will, legt sein Paket eben unter `settings`
+// ab — eine Prüfung „gehört der Schlüssel zu SEINER Kategorie" kostet ihn nichts
+// und nähme dafür ehrliche Fälle mit, in denen ein Schlüssel die Kategorie
+// gewechselt hat (die Haus-Chats lagen bis zur Trennung in `chats`, alte Pakete
+// tragen sie darum noch dort — der Kommentar bei `spaceChats` sagt es).
+//
+// GEMESSEN, ob ein ehrlicher Fall herausfällt (1629a): über die ganze Geschichte
+// dieser Datei (26 Fassungen, ab `edfa4833` vom 17.06.2026) waren je 60 Namen in
+// einer Quelle, heute sind es 57. Die drei Abgänge sind `aregoland_chatbg_`
+// (Chat-Hintergründe; `legacy-storage-migration.ts` löscht Altbestände aktiv) und
+// `aregoland_group_circles`/`_at` (kommt im ganzen Baum nicht mehr vor). Ein altes
+// Paket, das sie noch trägt, verliert damit nichts Lebendiges.
+const RESTORABLE_KEYS = new Set<string>(ACCOUNT_KEYS);
+const RESTORABLE_PREFIXES: string[] = [];
+for (const source of Object.values(CATEGORY_SOURCES)) {
+  for (const k of source.keys) RESTORABLE_KEYS.add(k);
+  for (const p of source.prefixes ?? []) RESTORABLE_PREFIXES.push(p);
+}
+
+/**
+ * Darf dieser Speicher-Schlüssel überhaupt aus einem Cloud-Paket kommen? Wahr
+ * genau dann, wenn dieses Gerät ihn selbst in ein Paket legen würde.
+ */
+export function isRestorableBackupKey(key: string): boolean {
+  return RESTORABLE_KEYS.has(key) || RESTORABLE_PREFIXES.some((p) => key.startsWith(p));
+}
+
 /**
  * Schreibt ein Kategorie-Klartext-Objekt lokal zurück (Wiederherstellung).
- * `opts.allowAccountKeys` nur für das `account`-Paket setzen — sonst werden
- * Identitäts-/Anker-Schlüssel übersprungen (662-Härtung, s.o.).
+ * Zurück kommt nur, was dieses Gerät selbst sichert ({@link isRestorableBackupKey});
+ * `opts.allowAccountKeys` schaltet zusätzlich die drei Konto-Anker frei und gehört
+ * ausschließlich an das `account`-Paket (662-Härtung, s.o.).
+ *
+ * Drei Ausgänge, und der dritte ist neu (1629a): `written` liegt wirklich,
+ * `rejected` hat der Speicher abgelehnt (das Paket ist unvollständig, **P16**),
+ * `dropped` hat DIESE Stelle verweigert. Bis 1629a fiel der dritte Fall mit einem
+ * nackten `continue` heraus — der Aufrufer las allein `rejected` und konnte einen
+ * verweigerten Schlüssel von einem gar nicht vorhandenen nicht unterscheiden
+ * (gemessen, 1629q). Solange nur fünf benannte Namen wegfielen, war das harmlos;
+ * mit einer Erlaubnis-Liste wäre „still verschwinden" sonst eingebaut gewesen.
  */
 export function applyCategory(
   store: KVStore,
   payload: Record<string, unknown>,
   opts: { allowAccountKeys?: boolean } = {},
-): { written: string[]; rejected: string[] } {
+): { written: string[]; rejected: string[]; dropped: string[] } {
   const written: string[] = [];
   const rejected: string[] = [];
+  const dropped: string[] = [];
   for (const [k, v] of Object.entries(payload)) {
     if (typeof k !== 'string' || !k.startsWith('aregoland')) continue;
-    if (RESTORE_NEVER_KEYS.has(k)) continue;
-    if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) continue;
+    // Die beiden Namen aus 662/1606 stehen ABSICHTLICH weiter da, obwohl die
+    // Erlaubnis-Liste sie ohnehin nicht kennt (der Prüflauf zeigt das eigens):
+    // sie fangen den Fall, dass jemand einen dieser Schlüssel versehentlich in
+    // eine `CATEGORY_SOURCES`-Quelle aufnimmt. Beim Konto-Geheimnis wäre das der
+    // teuerste Irrtum überhaupt — danach wäre der gesamte Abgleich mitlesbar.
+    if (RESTORE_NEVER_KEYS.has(k)) { dropped.push(k); continue; }
+    if (!opts.allowAccountKeys && RESTORE_ACCOUNT_ONLY_KEYS.has(k)) { dropped.push(k); continue; }
+    if (!isRestorableBackupKey(k)) { dropped.push(k); continue; }
     // Nur zaehlen, was WIRKLICH liegt (1409g). `rejected` ist keine Nebensache:
     // ein halb zurueckgeholtes Paket darf nicht als erledigt vermerkt werden,
     // sonst holt es niemand je nach.
     if (store.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))) written.push(k);
     else rejected.push(k);
   }
-  return { written, rejected };
+  return { written, rejected, dropped };
 }
 
 /** SHA-256-Hex eines Strings (Änderungs-Erkennung, keine kryptografische Rolle). */
@@ -873,11 +1000,32 @@ async function hashString(s: string): Promise<string> {
  */
 export function pickNewestPerContentType(metas: BackupObjectMeta[]): Map<string, BackupObjectMeta> {
   const map = new Map<string, BackupObjectMeta>();
+  for (const [category, list] of rankPerContentType(metas)) {
+    map.set(category, list[0]);
+  }
+  return map;
+}
+
+/**
+ * Dasselbe, aber mit ALLEN Kandidaten je `category`, neuester zuerst (1629j).
+ *
+ * Der Rückspiel-Lauf braucht die Reihenfolge und nicht nur den Sieger: fällt der
+ * neueste Kandidat aus — er lässt sich nicht entschlüsseln, sein Beipackzettel
+ * passt nicht zu seinem Pfad, oder er trägt einen Stand, der hier schon war —,
+ * ist die Kategorie sonst für diesen Lauf verloren, obwohl das Paket eines
+ * anderen eigenen Geräts danebenliegt und in Ordnung ist. Das trifft nicht nur
+ * den untergeschobenen Fall: ein Gerät, das mit einem abgelösten Konto-Geheimnis
+ * geschrieben hat, hinterlässt genau so ein unlesbares Paket.
+ */
+export function rankPerContentType(metas: BackupObjectMeta[]): Map<string, BackupObjectMeta[]> {
+  const map = new Map<string, BackupObjectMeta[]>();
   for (const m of metas) {
-    const cur = map.get(m.category);
-    if (!cur || Date.parse(m.updatedAt) > Date.parse(cur.updatedAt)) {
-      map.set(m.category, m);
-    }
+    const list = map.get(m.category);
+    if (list) list.push(m);
+    else map.set(m.category, [m]);
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   }
   return map;
 }
@@ -894,6 +1042,13 @@ function readUploadState(store: KVStore): Record<string, UploadEntry> {
 function readLoadState(store: KVStore): Record<string, string> {
   try {
     const raw = store.getItem(LOAD_STATE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch { return {}; }
+}
+
+function readStandState(store: KVStore): Record<string, string> {
+  try {
+    const raw = store.getItem(STAND_STATE_KEY);
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch { return {}; }
 }
@@ -1037,7 +1192,13 @@ export async function runCloudBackup(
       }
 
       const changeTs = new Date(deps.now()).toISOString();
-      const blob = await deps.encrypt(new TextEncoder().encode(json).buffer as ArrayBuffer);
+      // 1629j: Der Beipackzettel geht MIT ins Paket, aber NICHT in den Hash — der
+      // vergleicht den Inhalt, und ein Zeitstempel darin würde bei jedem Lauf
+      // jede Kategorie neu hochladen. Damit wächst `writtenAt` genau dann, wenn
+      // sich wirklich etwas geändert hat.
+      const meta: PacketMeta = { v: 1, writtenAt: changeTs, deviceId: ctx.deviceId, category: item.category };
+      const sealed = JSON.stringify({ ...payload, [PACKET_META_KEY]: meta });
+      const blob = await deps.encrypt(new TextEncoder().encode(sealed).buffer as ArrayBuffer);
       await deps.upload(storageKey, blob);
 
       uploadState[item.category] = { hash, changeTs, storageKey };
@@ -1344,6 +1505,14 @@ export interface CloudRestoreResult {
   restored: string[];
   skipped: string[];
   failed: { category: string; error: string }[];
+  /**
+   * 1629a — Schlüssel, die aus einem Paket kamen und hier NICHT angenommen wurden,
+   * weil dieses Gerät sie selbst nie sichert. Bis 1629a fielen sie stumm heraus:
+   * der Lauf meldete dasselbe wie bei einem Paket, das ganz durchging, und setzte
+   * den Erledigt-Merker (gemessen, 1629q). Ehrlich passiert das nach heutigem
+   * Stand nicht — es steht hier, damit es nicht wieder still werden kann.
+   */
+  dropped: { category: string; keys: string[] }[];
   /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
   binary: { restored: number; skipped: number };
 }
@@ -1368,7 +1537,7 @@ export async function runCloudRestore(
   const respectScope = opts.respectScope ?? true;
   const force = opts.force ?? false;
   const result: CloudRestoreResult = {
-    ran: false, restored: [], skipped: [], failed: [],
+    ran: false, restored: [], skipped: [], failed: [], dropped: [],
     binary: { restored: 0, skipped: 0 },
   };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
@@ -1379,10 +1548,11 @@ export async function runCloudRestore(
   // 486u: Voll-Abgleich (kein Scope) → Cloud direkt als Vollquelle listen, P2P-Abkürzung
   // überspringen. Laufender, inkrementeller Abgleich darf die P2P-Optimierung nutzen.
   const metas = await deps.discover(ctx, { full: !respectScope });
-  const newest = pickNewestPerContentType(metas);
+  const ranked = rankPerContentType(metas);
   const loadState = readLoadState(deps.store);
+  const standState = readStandState(deps.store);
 
-  for (const [contentType, meta] of newest) {
+  for (const [contentType, candidates] of ranked) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
     if (!isAccount) {
       const known = CLOUD_BACKUP_CATEGORY_IDS.some((id) => id === contentType);
@@ -1392,36 +1562,80 @@ export async function runCloudRestore(
         continue;
       }
     }
-    const seenKey = meta.storageKey;
-    if (!force && loadState[seenKey] && Date.parse(loadState[seenKey]) >= Date.parse(meta.updatedAt)) {
-      result.skipped.push(contentType);
-      continue;
-    }
-    try {
-      const blob = await deps.download(meta.storageKey);
-      const plain = await deps.decrypt(blob);
-      const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
-      // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
-      // annehmen; das Konto-Geheimnis nimmt applyCategory grundsätzlich nie an.
-      const { rejected } = applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
-      // 1409g: Nur ein VOLLSTAENDIG zurueckgeschriebenes Paket gilt als
-      // wiederhergestellt. Sonst stuende der Merker auf „erledigt", waehrend
-      // Schluessel fehlen — und beim naechsten Lauf uebersprungen wuerde, was nie
-      // ankam. Ohne Merker versucht es der naechste Lauf erneut (**P16**).
-      if (rejected.length) {
-        result.failed.push({ category: contentType, error: `Speicher voll: ${rejected.length} Schluessel nicht abgelegt` });
-        continue;
+    // 1629j: der Reihe nach, neuester zuerst — bis einer sitzt. Ein Kandidat, der
+    // ausfällt, darf die Kategorie nicht mitnehmen.
+    let settled = false;
+    const problems: string[] = [];
+    for (const meta of candidates) {
+      const seenKey = meta.storageKey;
+      if (!force && loadState[seenKey] && Date.parse(loadState[seenKey]) >= Date.parse(meta.updatedAt)) {
+        result.skipped.push(contentType);
+        settled = true;
+        break;
       }
-      loadState[seenKey] = meta.updatedAt;
-      result.restored.push(contentType);
-    } catch (err) {
-      result.failed.push({ category: contentType, error: err instanceof Error ? err.message : String(err) });
+      try {
+        const blob = await deps.download(meta.storageKey);
+        // 1629b: Der 662-Übergangs-Schlüssel nur für Objekte, die der Anbieter
+        // selbst vor dem Ende des Übergangs abgelegt hat.
+        const plain = await deps.decrypt(blob, { allowLegacyEudiKey: meta.legacyEudiEligible === true });
+        const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
+
+        // 1629j: Der Beipackzettel sagt selbst, wohin das Paket gehört und wann
+        // sein Inhalt entstand. Passt er nicht zum Pfad, ist das Paket an eine
+        // Stelle gelegt worden, für die es nicht geschrieben wurde.
+        const packet = readPacketMeta(payload);
+        if (packet && (packet.deviceId !== meta.deviceId || packet.category !== contentType)) {
+          problems.push(`${seenKey}: paket_gehoert_nicht_hierher`);
+          continue;
+        }
+        // Und: ein Stand, der aus diesem Pfad schon einmal hier war, kommt nicht
+        // noch einmal — auch nicht bei `force`. Sonst genügt es, ein altes, echt
+        // verschlüsseltes Paket neu abzulegen, um es zum neuesten zu machen.
+        if (packet) {
+          const seenStand = standState[seenKey];
+          if (seenStand && Date.parse(packet.writtenAt) <= Date.parse(seenStand)) {
+            problems.push(`${seenKey}: stand_schon_dagewesen`);
+            continue;
+          }
+        }
+
+        // 662-Härtung: Identitäts-/Anker-Schlüssel nur aus dem `account`-Paket
+        // annehmen; das Konto-Geheimnis nimmt applyCategory grundsätzlich nie an.
+        const { rejected, dropped } = applyCategory(deps.store, payload, { allowAccountKeys: isAccount });
+        if (dropped.length) result.dropped.push({ category: contentType, keys: dropped });
+        // 1409g: Nur ein VOLLSTAENDIG zurueckgeschriebenes Paket gilt als
+        // wiederhergestellt. Sonst stuende der Merker auf „erledigt", waehrend
+        // Schluessel fehlen — und beim naechsten Lauf uebersprungen wuerde, was nie
+        // ankam. Ohne Merker versucht es der naechste Lauf erneut (P16).
+        //
+        // Kein Ausweichen auf den naechsten Kandidaten: der Speicher ist voll, der
+        // naechste schriebe genauso halb — und dann laegen zwei Staende gemischt.
+        if (rejected.length) {
+          result.failed.push({ category: contentType, error: `Speicher voll: ${rejected.length} Schluessel nicht abgelegt` });
+          settled = true;
+          break;
+        }
+        loadState[seenKey] = meta.updatedAt;
+        if (packet) standState[seenKey] = packet.writtenAt;
+        result.restored.push(contentType);
+        settled = true;
+        break;
+      } catch (err) {
+        problems.push(`${seenKey}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (!settled) {
+      // Alle Kandidaten waren Staende, die hier schon einmal ankamen: dann ist
+      // nichts kaputt, es ist nur nichts Neues da.
+      if (problems.length && problems.every((x) => x.endsWith('stand_schon_dagewesen'))) result.skipped.push(contentType);
+      else result.failed.push({ category: contentType, error: problems.join('; ') || 'kein_kandidat' });
     }
   }
 
   // `setItem` wirft seit 1445 nicht mehr, es meldet (1409h). Geht der Merker
   // nicht hinein, wird beim naechsten Lauf eben noch einmal geholt — harmlos.
   deps.store.setItem(LOAD_STATE_KEY, JSON.stringify(loadState));
+  deps.store.setItem(STAND_STATE_KEY, JSON.stringify(standState));
 
   await restoreBinaryItems(deps, respectScope, force, result);
   return result;
@@ -1466,6 +1680,8 @@ async function restoreBinaryItems(
       const newest = new Map<string, {
         storageKey: string; updatedAt: string; sizeBytes: number;
         deviceId: string; kind?: BinaryMediaKind; chunked?: true;
+        /** ANBIETER-Zeitstempel — nur er beantwortet die Übergangs-Frage (1629b). */
+        lastModified: string;
       }>();
       for (const obj of listing) {
         const parsed = parseBinaryObjectKey(obj.storageKey);
@@ -1484,6 +1700,7 @@ async function restoreBinaryItems(
             updatedAt: parsed.updatedAt,
             sizeBytes: obj.sizeBytes,
             deviceId: parsed.deviceId,
+            lastModified: obj.lastModified,
             ...(parsed.kind ? { kind: parsed.kind } : {}),
             ...(parsed.chunked ? { chunked: true as const } : {}),
           });
@@ -1512,7 +1729,12 @@ async function restoreBinaryItems(
             ? await downloadChunkedBinary(deps, meta.storageKey, {
                 itemId, updatedAt: meta.updatedAt, deviceId: meta.deviceId,
               })
-            : new Blob([await deps.decrypt(await deps.download(meta.storageKey))]);
+            : new Blob([await deps.decrypt(
+                await deps.download(meta.storageKey),
+                // 1629b: Der Zeitstempel IM Pfad taugt hier nicht — den setzt das
+                // schreibende Gerät. Gefragt ist der des Anbieters.
+                { allowLegacyEudiKey: isLegacyEudiWindow(meta.lastModified) },
+              )]);
           // Die Größe aus dem Klartext, NICHT `meta.sizeBytes` aus dem Listing:
           // das ist die Größe des verschlüsselten Objekts (Magic + IV + Tag obendrauf)
           // und das Modul bekäme sonst eine andere Größe zurück, als es gesichert hat.
@@ -1556,7 +1778,7 @@ export async function fetchBinaryItemFromCloud(
   if (!deps.ready()) return null;
   const folderName = CATEGORY_FOLDER[category];
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
-  let best: { storageKey: string; ms: number; updatedAt: string; deviceId: string; chunked?: true } | null = null;
+  let best: { storageKey: string; ms: number; updatedAt: string; deviceId: string; chunked?: true; lastModified: string } | null = null;
   for (const obj of listing) {
     const parsed = parseBinaryObjectKey(obj.storageKey);
     if (!parsed || parsed.itemId !== itemId) continue;
@@ -1564,7 +1786,7 @@ export async function fetchBinaryItemFromCloud(
     if (!Number.isFinite(ms)) continue;
     if (!best || ms > best.ms) {
       best = {
-        storageKey: obj.storageKey, ms,
+        storageKey: obj.storageKey, ms, lastModified: obj.lastModified,
         updatedAt: parsed.updatedAt, deviceId: parsed.deviceId,
         ...(parsed.chunked ? { chunked: true as const } : {}),
       };
@@ -1579,7 +1801,8 @@ export async function fetchBinaryItemFromCloud(
     });
   }
   const sealed = await deps.download(best.storageKey);
-  const plain = await deps.decrypt(sealed);
+  // 1629b: Übergangs-Schlüssel nur im Anbieter-Fenster, nicht nach dem Pfad-Stempel.
+  const plain = await deps.decrypt(sealed, { allowLegacyEudiKey: isLegacyEudiWindow(best.lastModified) });
   return new Blob([plain]);
 }
 
