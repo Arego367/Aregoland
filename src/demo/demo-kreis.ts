@@ -1,0 +1,588 @@
+/**
+ * Die Kreis-Inhalte der Demo — Gruppen, Termine, Aufgaben, Listen, Taschengeld,
+ * Belohnung, Pinnwand, Abstimmung, Kosten teilen (Deckblatt 1703).
+ *
+ * Quelle ist wie überall das Datenblatt `Doku/Designer/Familie-Wilkat.md`,
+ * Abschnitt für Abschnitt. Was dort steht, steht hier; was dort nicht steht,
+ * steht hier auch nicht.
+ *
+ * ── DREI SACHEN, DIE MAN HIER WISSEN MUSS ──────────────────────────────────
+ *
+ * 1. **Termine, Aufgaben und Listen haben keine Gruppen-Kennung.** Sie liegen in
+ *    den persönlichen Töpfen (`aregoland_calendar_events`, `aregoland_tasks`,
+ *    `aregoland_task_lists`), und der Kreis zeigt in einer Gruppe genau das,
+ *    dessen Eingeladene ein MITGLIED dieser Gruppe sind. Die Zuordnung ist also
+ *    die Eingeladenen-Liste, nicht ein Feld.
+ *
+ * 2. **Die eigenen Geräte zählen dabei NICHT mit** (`groupSharedDevicesById` in
+ *    `KreisScreen.tsx`). Ein Eintrag, zu dem nur Aras selbst eingeladen ist,
+ *    steht darum in keiner Gruppen-Runde — er ist seine eigene Sache und steht
+ *    im Alltag. Genau ein Punkt des Datenblatts fällt darunter, und er ist
+ *    unten benannt.
+ *
+ * 3. **Ein Bereich erscheint, sobald er Inhalt hat** (`visibleGroupAreas`:
+ *    „eingeschaltet ODER Aktivität"). Die Bereichs-Schalter werden trotzdem
+ *    gesetzt — das Datenblatt nennt sie ausdrücklich je Gruppe, und ohne sie
+ *    stünde ein Bereich ohne Inhalt (die Momente) gar nicht da.
+ *
+ * ── WAS BEWUSST FEHLT ──────────────────────────────────────────────────────
+ *
+ * **Taschengeld ist kein Gruppen-Bereich.** Das Datenblatt führt es bei
+ * „Familie Wilkat" unter den aktiven Bereichen; im Code gibt es diesen Bereich
+ * nicht (`GROUP_AREA_KEYS`). Taschengeld und Belohnung hängen am Kinder-Bereich
+ * des Kreises, nicht an einer Gruppe — sie sind darum gesetzt, aber nicht als
+ * Bereich der Gruppe.
+ *
+ * **Die drei übrigen Mitglieder von „Wochenende Harz" haben keinen Namen.** Das
+ * Datenblatt schreibt „Aras, Karin + 3" und nennt sie nicht. Erfunden werden
+ * sie hier nicht (Regel des Deckblatts); bis der Designer sie nachreicht,
+ * stehen sie in der Kosten-Übersicht als „Unbekannt". Die Zahlen brauchen sie:
+ * 353,40 € gehen nur durch fünf auf.
+ */
+
+import { generateGroupId } from "@/app/lib/menschen-group-members";
+import { writeLocal, writeLocalList } from "@/app/lib/local-store";
+
+/** Wer in der Demo vorkommt — die Kennungen kommen aus `demo-data.ts`. */
+export interface DemoPeople {
+  aras: string;
+  karin: string;
+  emma: string;
+  mia: string;
+}
+
+/** Ein Mensch in einer Gruppe: Kennung und Anzeigename. */
+interface Member {
+  deviceId: string;
+  displayName: string;
+}
+
+/** Die sechs übrigen Eltern der „Klasse 7b" (Datenblatt, Abschnitt Gruppen). */
+const PARENTS = [
+  "Sabine Reuter",
+  "Thomas Ehlert",
+  "Nadine Kowalski",
+  "Murat Demir",
+  "Katrin Wolter",
+  "Jens Hoffmann",
+] as const;
+
+/** Wer wofür gestimmt hat (Datenblatt, Abstimmung). */
+const VOTES: Record<string, "nordsee" | "harz" | "berlin"> = {
+  "Sabine Reuter": "nordsee",
+  "Thomas Ehlert": "berlin",
+  "Nadine Kowalski": "nordsee",
+  "Murat Demir": "nordsee",
+  "Katrin Wolter": "harz",
+  "Jens Hoffmann": "nordsee",
+};
+
+// ── Zeit ───────────────────────────────────────────────────────────────────
+//
+// Alles wird RELATIV zum Start gerechnet, nie als festes Datum. Das Datenblatt
+// nennt die Termine bewusst als Wochentage — ein festes Datum machte die Demo
+// in vier Wochen zu einer Ansicht voller vergangener Termine.
+//
+// Gerechnet wird in UTC-Tagen, weil der Kreis genau so vergleicht
+// (`new Date().toISOString().slice(0, 10)`). Ein eigener, örtlicher Kalender
+// daneben liefe an der Tagesgrenze auseinander.
+
+const DAY_MS = 86_400_000;
+
+/** `YYYY-MM-DD` eines Zeitpunkts. */
+function day(at: number): string {
+  return new Date(at).toISOString().slice(0, 10);
+}
+
+/** Heute, 0 Uhr UTC. */
+function todayStart(): number {
+  return Date.parse(`${day(Date.now())}T00:00:00.000Z`);
+}
+
+/** Der nächste Wochentag (0 = So … 6 = Sa) ab heute, heute eingeschlossen. */
+function nextWeekday(weekday: number): number {
+  const start = todayStart();
+  const diff = (weekday - new Date(start).getUTCDay() + 7) % 7;
+  return start + diff * DAY_MS;
+}
+
+/** Der letzte Wochentag bis heute, heute eingeschlossen. */
+function lastWeekday(weekday: number): number {
+  const start = todayStart();
+  const diff = (new Date(start).getUTCDay() - weekday + 7) % 7;
+  return start - diff * DAY_MS;
+}
+
+const iso = (at: number) => new Date(at).toISOString();
+const daysAgo = (n: number) => iso(Date.now() - n * DAY_MS);
+
+// ── Gruppen ────────────────────────────────────────────────────────────────
+
+/**
+ * Eine Gruppe anlegen: Stammdaten, Mitglieder, Karte in der Liste, Bereiche.
+ *
+ * Die Karte in `aregoland_chats` ist nicht Beiwerk, sondern Bedingung: der
+ * Kreis läuft ausschließlich über sie (`loadKreisGroupChats`). Ohne sie stünde
+ * die Gruppe im Speicher und in keiner Liste.
+ *
+ * Die Kennung kommt aus `generateGroupId()` der App — eine ungebundene
+ * `group-…`-Kennung. Beim Start zieht die App eine eigene Gruppe von selbst auf
+ * eine gebundene `group-g…`-Kennung um und nimmt dabei alle Inhalte mit
+ * (`moveGroupContentLocal`). Das ist der echte Weg der App; eine von Hand
+ * gebaute gebundene Kennung wäre eine erfundene Ableitung.
+ */
+function makeGroup(
+  name: string,
+  members: Member[],
+  areas: string[],
+  sortKey: number,
+  meta: Record<string, unknown>,
+  memberMap: Record<string, unknown>,
+  chats: unknown[],
+  areaConfig: Record<string, unknown>,
+  ownerId: string,
+): string {
+  const id = generateGroupId();
+  const now = iso(Date.now());
+  meta[id] = { id, name, createdAt: daysAgo(120), updatedAt: daysAgo(120) };
+  memberMap[id] = members.map((m) => ({
+    deviceId: m.deviceId,
+    displayName: m.displayName,
+    role: m.deviceId === ownerId ? "owner" : "member",
+  }));
+  chats.push({
+    id,
+    name,
+    avatarUrl: "",
+    isGroup: true,
+    lastMessage: "",
+    time: "",
+    sortKey,
+    unreadCount: 0,
+    roomId: id,
+  });
+  areaConfig[id] = { groupId: id, enabled: areas, updatedAt: now, setBy: ownerId };
+  return id;
+}
+
+/** Ein Termin, wie ihn `aregoland_calendar_events` trägt. */
+function event(
+  title: string,
+  at: number,
+  startTime: string,
+  duration: string,
+  color: string,
+  invitees: Member[],
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    date: day(at),
+    startTime,
+    duration,
+    reminder: "none",
+    color,
+    invitees: invitees.map((m) => ({
+      deviceId: m.deviceId,
+      displayName: m.displayName,
+      status: "accepted",
+    })),
+    updatedAt: iso(Date.now()),
+    ...extra,
+  };
+}
+
+/** Eine Aufgabe bzw. ein Listen-Eintrag. */
+function task(
+  title: string,
+  members: Member[],
+  opts: {
+    done?: boolean;
+    createdDaysAgo?: number;
+    completedDaysAgo?: number;
+    listId?: string;
+    description?: string;
+  } = {},
+): Record<string, unknown> {
+  const created = daysAgo(opts.createdDaysAgo ?? 7);
+  const status = opts.done ? "done" : "open";
+  return {
+    id: crypto.randomUUID(),
+    title,
+    status,
+    createdAt: created,
+    updatedAt: created,
+    ...(opts.done ? { completedAt: daysAgo(opts.completedDaysAgo ?? 0) } : {}),
+    ...(opts.listId ? { listId: opts.listId } : {}),
+    ...(opts.description ? { description: opts.description } : {}),
+    ...(members.length
+      ? {
+          invitedMembers: members.map((m) => ({
+            deviceId: m.deviceId,
+            name: m.displayName,
+            status,
+            updatedAt: created,
+          })),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Alle Kreis-Inhalte in den (bereits abgetrennten) Speicher legen.
+ */
+export async function seedDemoKreis(people: DemoPeople): Promise<void> {
+  const aras: Member = { deviceId: people.aras, displayName: "Aras Wilkat" };
+  const karin: Member = { deviceId: people.karin, displayName: "Karin Wilkat" };
+  const emma: Member = { deviceId: people.emma, displayName: "Emma Wilkat" };
+  const mia: Member = { deviceId: people.mia, displayName: "Mia Wilkat" };
+
+  // Die sechs Eltern und die drei übrigen Harz-Mitreisenden bekommen echte
+  // Schlüsselpaare wie alle anderen — eine Geräte-Kennung ist der Fingerabdruck
+  // eines öffentlichen Schlüssels und wird nicht ausgedacht.
+  const { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } = await import(
+    "@/app/auth/crypto"
+  );
+  const freshId = async (): Promise<string> => {
+    const { publicKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    return deriveDeviceIdFromJwk(publicKeyJwk);
+  };
+  const parents: Member[] = [];
+  for (const displayName of PARENTS) parents.push({ deviceId: await freshId(), displayName });
+  // Ohne Namen (Datenblatt): sie stehen in der Kosten-Rechnung, nicht im Bild.
+  const harzOthers: Member[] = [];
+  for (let i = 0; i < 3; i++) harzOthers.push({ deviceId: await freshId(), displayName: "" });
+
+  const meta: Record<string, unknown> = {};
+  const memberMap: Record<string, unknown> = {};
+  const chats: unknown[] = [];
+  const areaConfig: Record<string, unknown> = {};
+
+  const familyId = makeGroup(
+    "Familie Wilkat",
+    [aras, karin, emma, mia],
+    ["events", "tasks", "lists", "moments", "pinboard"],
+    Date.now(),
+    meta, memberMap, chats, areaConfig, aras.deviceId,
+  );
+  const classId = makeGroup(
+    "Klasse 7b Eltern",
+    [aras, ...parents],
+    ["events", "bring", "polls"],
+    Date.now() - 60_000,
+    meta, memberMap, chats, areaConfig, aras.deviceId,
+  );
+  const harzId = makeGroup(
+    "Wochenende Harz",
+    [aras, karin, ...harzOthers],
+    ["events", "costs", "lists"],
+    Date.now() - 120_000,
+    meta, memberMap, chats, areaConfig, aras.deviceId,
+  );
+
+  writeLocal("aregoland_group_meta", JSON.stringify(meta));
+  writeLocal("aregoland_group_members", JSON.stringify(memberMap));
+  writeLocalList("aregoland_chats", chats);
+  writeLocal("aregoland_group_area_config", JSON.stringify(areaConfig));
+
+  // ── Termine ───────────────────────────────────────────────────────────────
+  const events: Record<string, unknown>[] = [
+    // Familie Wilkat
+    event("Klavierstunde Mia", nextWeekday(1), "15:30", "1h", "purple", [mia], {
+      // „Erinnerung 3× gestellt" (Datenblatt). Der PLAN dazu liegt in
+      // IndexedDB und entsteht erst beim Speichern eines Termins — vorgefüllte
+      // Termine legen keinen an. Hier steht die Einstellung, und die ist es,
+      // was der Mensch im Termin sieht.
+      reminders: [{ preset: "1day" }, { preset: "1h" }, { preset: "10min" }],
+    }),
+    event("Emma Schwimmen", nextWeekday(3), "17:00", "1h", "teal", [emma, karin], {
+      note: "Karin bringt sie",
+    }),
+    // Der Pizza-Abend steht seit acht Wochen jede Woche drin: Startdatum acht
+    // Wochen zurück, Serie ohne Ende. Ein `COUNT=8` wäre genau falsch — die
+    // Serie wäre abgelaufen und der Termin stünde in keiner Runde mehr.
+    event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", [emma, mia], {
+      rrule: "FREQ=WEEKLY;INTERVAL=1",
+    }),
+    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", [emma, mia]),
+    // Klasse 7b Eltern
+    event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", parents),
+    event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", parents),
+    // Wochenende Harz — Freitag bis Sonntag in drei Wochen
+    event(
+      "Wochenende Harz",
+      nextWeekday(5) + 21 * DAY_MS,
+      "16:00",
+      "allday",
+      "teal",
+      [karin, ...harzOthers],
+      { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous" },
+    ),
+  ];
+  writeLocalList("aregoland_calendar_events", events);
+
+  // ── Aufgaben ──────────────────────────────────────────────────────────────
+  //
+  // „Emmas Schwimmsachen suchen" ist Aras zugewiesen — und damit SEINE Aufgabe:
+  // sie hat keine anderen Eingeladenen und steht deshalb im Alltag, nicht in der
+  // Familien-Runde. Das ist die Sprache der App (Card 11.13: „die Empfänger sind
+  // die Eingeladenen"), nicht eine Auslassung.
+  const tasks: Record<string, unknown>[] = [
+    task("Zimmer aufräumen", [emma], { createdDaysAgo: 4 }),
+    task("Spülmaschine ausräumen", [mia], { done: true, createdDaysAgo: 1, completedDaysAgo: 0 }),
+    task("Emmas Schwimmsachen suchen", [], { createdDaysAgo: 2 }),
+    task("Geschenk für Schulfest besorgen", [karin], { createdDaysAgo: 6 }),
+    task("Müll rausbringen", [emma], { done: true, createdDaysAgo: 3, completedDaysAgo: 1 }),
+  ];
+
+  // ── Listen ────────────────────────────────────────────────────────────────
+  const shoppingId = crypto.randomUUID();
+  const packingId = crypto.randomUUID();
+  const shoppingMembers = [emma, mia];
+  const harzMembers = [karin, ...harzOthers];
+
+  // Die EINTRÄGE einer Liste bekommen bewusst keine Eingeladenen. Sie sind
+  // Aufgaben im selben Topf, und die Gruppen-Runde zieht ihre Aufgaben aus
+  // ebendiesem Topf (`loadTasks()`, ohne Listen-Filter): mit Eingeladenen stünde
+  // „Milch" in derselben Gruppe unter AUFGABEN. Die Liste selbst wird dadurch
+  // nicht weniger geteilt — sie trägt ihre Mitglieder, und die Einträge zählt
+  // sie über ihre Kennung.
+  tasks.push(
+    task("Milch", [], { listId: shoppingId }),
+    task("Brot", [], { listId: shoppingId }),
+    task("Klopapier", [], {
+      listId: shoppingId,
+      description: "Mia sagt es ist alle, Papa glaubt ihr nicht",
+    }),
+    task("Nudeln", [], { listId: shoppingId }),
+    task("Apfelsaft", [], { listId: shoppingId, done: true, completedDaysAgo: 1 }),
+    task("Zahnpasta", [], { listId: shoppingId, done: true, completedDaysAgo: 2 }),
+    task("Regenjacken (alle vier)", [], { listId: packingId }),
+    task("Emmas Wanderschuhe", [], { listId: packingId, description: "passen die noch?" }),
+    task("Kartenspiel", [], { listId: packingId }),
+    task("Ladekabel", [], { listId: packingId, description: "letztes Mal vergessen" }),
+  );
+  writeLocalList("aregoland_tasks", tasks);
+
+  writeLocalList("aregoland_task_lists", [
+    {
+      id: shoppingId,
+      title: "Einkaufen",
+      createdAt: daysAgo(30),
+      updatedAt: daysAgo(1),
+      invitedBy: aras.deviceId,
+      invitedMembers: shoppingMembers.map((m) => ({
+        deviceId: m.deviceId, name: m.displayName, role: "editor",
+      })),
+    },
+    {
+      id: packingId,
+      title: "Packliste Harz",
+      createdAt: daysAgo(10),
+      updatedAt: daysAgo(2),
+      invitedBy: aras.deviceId,
+      invitedMembers: harzMembers.map((m) => ({
+        deviceId: m.deviceId, name: m.displayName, role: "editor",
+      })),
+    },
+  ]);
+
+  // ── „Wer bringt was" (Klasse 7b) ──────────────────────────────────────────
+  const bringNow = iso(Date.now());
+  writeLocalList("aregoland_bring_lists", [
+    {
+      id: `bring-${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      groupId: classId,
+      title: "Wer bringt was — Schulfest",
+      titleUpdatedAt: daysAgo(5),
+      createdBy: aras.deviceId,
+      createdAt: daysAgo(5),
+      items: [
+        // „beansprucht von Aras" bzw. „beansprucht" (Datenblatt). Wer den
+        // zweiten beansprucht hat, steht dort nicht — also bleibt er bei dem,
+        // der die Liste angelegt hat, statt eine Person zu erfinden.
+        { id: "bi-kuchen", label: "Kuchen", claimedByDeviceId: aras.deviceId, claimedByName: "Aras Wilkat", updatedAt: daysAgo(4) },
+        { id: "bi-getraenke", label: "Getränke", claimedByDeviceId: aras.deviceId, claimedByName: "Aras Wilkat", updatedAt: daysAgo(3) },
+        { id: "bi-teller", label: "Pappteller", updatedAt: bringNow },
+        { id: "bi-grill", label: "Grill", updatedAt: bringNow },
+      ],
+    },
+  ]);
+
+  // ── Pinnwand (Familie Wilkat) ─────────────────────────────────────────────
+  //
+  // „angepinnt" ist kein Schalter, sondern die Reihenfolge: der größte `order`
+  // steht oben.
+  writeLocalList("aregoland_pinboard", [
+    { id: "pin-wlan", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+      text: "WLAN-Passwort", order: 3, createdAt: daysAgo(90), updatedAt: daysAgo(90) },
+    { id: "pin-notfall", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+      text: "Notfallnummern — Kinderarzt, Oma", order: 2, createdAt: daysAgo(60), updatedAt: daysAgo(60) },
+    { id: "pin-vertretung", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+      text: "Schul-Vertretungsplan", link: "https://example.com/vertretungsplan",
+      order: 1, createdAt: daysAgo(20), updatedAt: daysAgo(20) },
+  ]);
+
+  // ── Abstimmung (Klasse 7b) ────────────────────────────────────────────────
+  //
+  // Die Prozente rechnet der Balken selbst — sie gehören nicht in die Daten.
+  const options = { nordsee: "po-nordsee", harz: "po-harz", berlin: "po-berlin" };
+  const voters = [
+    { member: aras, choice: "harz" as const },
+    ...parents.map((p) => ({ member: p, choice: VOTES[p.displayName] })),
+  ];
+  writeLocalList("aregoland_polls", [
+    {
+      id: "poll-klassenfahrt",
+      groupId: classId,
+      question: "Wohin auf Klassenfahrt?",
+      options: [
+        { id: options.nordsee, label: "Nordsee" },
+        { id: options.harz, label: "Harz" },
+        { id: options.berlin, label: "Berlin-Stadtführung" },
+      ],
+      multi: false,
+      votes: voters.map((v) => ({
+        voterDeviceId: v.member.deviceId,
+        voterName: v.member.displayName,
+        optionIds: [options[v.choice]],
+        updatedAt: daysAgo(7),
+      })),
+      createdBy: aras.deviceId,
+      createdAt: daysAgo(9),
+      updatedAt: daysAgo(9),
+    },
+  ]);
+
+  // ── Kosten teilen (Wochenende Harz) ───────────────────────────────────────
+  //
+  // Beträge in CENT, ganzzahlig. Fünf Teilnehmer, gleich geteilt: 353,40 € →
+  // 70,68 € je Person, und die drei Posten gehen ohne Restcent auf
+  // (24000/5, 6840/5, 4500/5). Die Ausgleichs-Zahlen rechnet `computeDebts`
+  // selbst — hier stehen nur die Posten.
+  const costMembers = [aras, karin, ...harzOthers];
+  const participants = costMembers.map((m) => ({ deviceId: m.deviceId, name: m.displayName }));
+  const expense = (note: string, cents: number, payer: Member, daysBack: number) => ({
+    id: `exp-${note.toLowerCase()}`,
+    groupId: harzId,
+    note,
+    amountCents: cents,
+    payerDeviceId: payer.deviceId,
+    payerName: payer.displayName,
+    participants,
+    splitMode: "equal",
+    createdBy: payer.deviceId,
+    createdAt: daysAgo(daysBack),
+    updatedAt: daysAgo(daysBack),
+  });
+  writeLocalList("aregoland_cost_expenses", [
+    expense("Hütte", 24000, aras, 12),
+    expense("Einkauf", 6840, karin, 8),
+    expense("Benzin", 4500, aras, 8),
+  ]);
+
+  // ── Taschengeld und Belohnung ─────────────────────────────────────────────
+  seedPocketMoney(people, aras.deviceId);
+  seedRewards(people, aras.deviceId);
+}
+
+/**
+ * Taschengeld (Datenblatt): Emma 5,00 € je Woche, Stand 18,50 €; Mia 2,50 € je
+ * Woche, Stand 7,00 €.
+ *
+ * Der STAND liegt nirgends als Zahl — er wird aus dem Kassenbuch gerechnet
+ * (`pocketMoneyBalanceCents`). Er entsteht hier also aus Gutschriften minus
+ * einer Ausgabe; anders käme kein Stand heraus, der kein Vielfaches des
+ * Wochenbetrags ist.
+ *
+ * Die Gutschriften tragen die ABGELEITETE Kennung `pm-<kind>-<tag>` und liegen
+ * genau auf den Tagen, die die App selbst nachtragen würde. Sonst legte
+ * `ensurePocketMoneyCredits` beim ersten Öffnen eine zweite Gutschrift für
+ * denselben Tag an und der Stand stimmte nicht mehr.
+ *
+ * Die Ausgabe trägt keinen Zweck: das Datenblatt nennt keinen, und ein
+ * erfundener wäre genau das, was hier nicht sein soll.
+ */
+function seedPocketMoney(people: DemoPeople, guardian: string): void {
+  const WEEKDAY = 6; // Samstag
+  const configs: Record<string, unknown> = {};
+  const ledger: Record<string, unknown>[] = [];
+
+  const plan = [
+    { childId: people.emma, weekly: 500, credits: 4, adjust: 150 }, // 4×5,00 − 1,50 = 18,50
+    { childId: people.mia, weekly: 250, credits: 3, adjust: 50 },   // 3×2,50 − 0,50 = 7,00
+  ];
+
+  for (const p of plan) {
+    const last = lastWeekday(WEEKDAY);
+    const dates: string[] = [];
+    for (let i = p.credits - 1; i >= 0; i--) dates.push(day(last - i * 7 * DAY_MS));
+    configs[p.childId] = {
+      childId: p.childId,
+      amountCents: p.weekly,
+      rhythm: "weekly",
+      weekday: WEEKDAY,
+      startDate: dates[0],
+      active: true,
+      configuredBy: guardian,
+      updatedAt: iso(last),
+    };
+    for (const d of dates) {
+      ledger.push({
+        id: `pm-${p.childId}-${d}`,
+        childId: p.childId,
+        kind: "credit",
+        amountCents: p.weekly,
+        date: d,
+        createdBy: guardian,
+        createdAt: `${d}T06:00:00.000Z`,
+      });
+    }
+    ledger.push({
+      id: `pmx-${p.childId}`,
+      childId: p.childId,
+      kind: "expense",
+      amountCents: p.adjust,
+      date: day(todayStart() - 2 * DAY_MS),
+      createdBy: guardian,
+      createdAt: daysAgo(2),
+    });
+  }
+
+  writeLocal("aregoland_pocket_money_config", JSON.stringify(configs));
+  writeLocalList("aregoland_pocket_money_ledger", ledger);
+}
+
+/**
+ * Belohnungs-Punkte (Datenblatt): Emma 12, Mia 15.
+ *
+ * Ein Punkt ist ein Eintrag — `points` wird beim Lesen ohnehin hart auf 1
+ * gesetzt. Wofür der Punkt vergeben wurde, sagt das Datenblatt nicht, also
+ * bleibt `taskTitle` leer statt erfunden.
+ */
+function seedRewards(people: DemoPeople, guardian: string): void {
+  const awards: Record<string, unknown>[] = [];
+  // Die Tage liegen mit Lücken, nicht am Stück — und das ist Absicht. Die
+  // App rechnet daraus eine TAGES-Serie („lückenlose Kette bis heute oder
+  // gestern", `deriveRewardStreak`), beschriftet sie aber als „{{count}} Wochen
+  // in Folge". Fünfzehn Punkte an fünfzehn Tagen ergäben damit den Satz
+  // „15 Wochen in Folge" — eine falsche Aussage, mitten im Bild eines Videos.
+  // Der Fehler gehört der App und ist gemeldet; die Demo führt ihn nicht vor.
+  const add = (childDeviceId: string, count: number) => {
+    for (let i = 0; i < count; i++) {
+      const d = day(todayStart() - (3 + i * 2) * DAY_MS);
+      awards.push({
+        id: `reward-${childDeviceId}-${i}`,
+        childDeviceId,
+        points: 1,
+        day: d,
+        awardedBy: guardian,
+        updatedAt: `${d}T18:00:00.000Z`,
+      });
+    }
+  };
+  add(people.emma, 12);
+  add(people.mia, 15);
+  writeLocalList("aregoland_family_rewards", awards);
+}

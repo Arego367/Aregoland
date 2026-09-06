@@ -35,6 +35,7 @@
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
 import { generateEudiHashCandidate } from "@/app/auth/identity";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { seedDemoKreis } from "./demo-kreis";
 
 /** Ein frisches Schlüsselpaar samt abgeleiteter Kennung. */
 interface DemoKeys {
@@ -64,6 +65,7 @@ const ARAS = {
   firstName: "Aras",
   lastName: "Wilkat",
   birthday: "1988-03-14",
+  alId: "AL-10024",
   mobile: "0171 3920042",
   landline: "030 23125447",
   email: "aras.wilkat@example.com",
@@ -76,15 +78,16 @@ const ARAS = {
  *
  * `fskLevel` ist aus dem Geburtsdatum abgeleitet, nicht gewählt: die Stufen
  * sind 0, 6, 12, 16, 18 und nennen jeweils die Mindeststufe
- * (`Agenten/FSK-Stufen.md`). Emma (11) und Mia (7) liegen damit beide auf 6 —
- * das Datenblatt vermutet an dieser Stelle zwei verschiedene Stufen; gemeldet
- * an den Designer, hier steht die abgeleitete Wahrheit.
+ * (`Agenten/FSK-Stufen.md`). Emma ist 12 und liegt damit auf 12, Mia ist 7 und
+ * liegt auf 6 — zwei Stufen an genau der Grenze, an der etwas umschlägt. Bis
+ * zur Berichtigung des Datenblatts war Emma 11, also lagen beide auf 6.
  */
 const OTHERS = [
   {
     firstName: "Karin",
     lastName: "Wilkat",
     birthday: "1958-02-02",
+    alId: "AL-1017M",
     mobile: "0176 04069017",
     email: "karin.wilkat@example.com",
     child: null,
@@ -92,15 +95,17 @@ const OTHERS = [
   {
     firstName: "Emma",
     lastName: "Wilkat",
-    birthday: "2015-06-22",
+    birthday: "2014-06-22",
+    alId: "AL-102J8",
     mobile: "0172 9925904",
     email: "emma.wilkat@example.com",
-    child: { deviceName: "Emmas Handy", fskLevel: 6 },
+    child: { deviceName: "Emmas Handy", fskLevel: 12 },
   },
   {
     firstName: "Mia",
     lastName: "Wilkat",
     birthday: "2018-11-09",
+    alId: "AL-103RQ",
     // Mia hat keine Nummer — sie ist 7 und nutzt ein Tablet (Datenblatt).
     mobile: null,
     email: null,
@@ -137,11 +142,6 @@ function germanDate(iso: string): string {
 export async function seedDemoAccount(): Promise<void> {
   const now = new Date().toISOString();
 
-  // Die Sprache steht als Erstes: ohne sie legt `main-app.tsx` die Sprachwahl
-  // VOR die App (`hasChosenLanguage()`), und die Demo begänne mit einem
-  // Bildschirm, den Aras nie sieht.
-  writeLocal("aregoland_language", "de");
-
   // ── Aras selbst ────────────────────────────────────────────────────────────
   const ownDeviceKeys = await Promise.all(OWN_DEVICES.map(() => createKeys()));
   const self = ownDeviceKeys[0];
@@ -160,6 +160,12 @@ export async function seedDemoAccount(): Promise<void> {
   );
   writeLocal("aregoland_elected_main_device", self.deviceId);
   writeLocal("aregoland_own_device_name", OWN_DEVICES[0].name);
+  // Die AL-ID. Sie ist nicht ausgedacht, sondern aus dem Vorrat freigehalten
+  // (`signaling-server/al-id-reserved-vorrat.js`) — dieselbe Vorsorge wie bei
+  // den Rufnummern: was im Video steht, bekommt nie ein echter Mensch. Ohne sie
+  // steht in der Profil-Karte dauerhaft „Wird geladen …", denn den Wert holte
+  // die App sonst vom Server.
+  writeLocal("aregoland_al_id", ARAS.alId);
 
   // Bestätigtes Erwachsenen-Konto. Ohne das legt sich der Erst-Start-Bildschirm
   // über alles (`App.tsx`: `!isOnboardingDone() && !fsk.verified`), und die
@@ -245,16 +251,22 @@ export async function seedDemoAccount(): Promise<void> {
   const linkedChildren: unknown[] = [];
   const childProfiles: Record<string, unknown> = {};
   const peerDeviceNames: Record<string, unknown> = {};
+  // Die Kreis-Inhalte brauchen dieselben Kennungen — eine Gruppe ordnet ihre
+  // Termine und Aufgaben über die Geräte ihrer Mitglieder zu, nicht über ein
+  // Feld. Darum werden sie hier eingesammelt statt ein zweites Mal erzeugt.
+  const byFirstName: Record<string, string> = {};
 
   for (const person of OTHERS) {
     const keys = await createKeys();
     const fullName = `${person.firstName} ${person.lastName}`;
+    byFirstName[person.firstName] = keys.deviceId;
 
     contacts.push({
       deviceId: keys.deviceId,
       displayName: fullName,
       publicKeyJwk: keys.publicKeyJwk,
       addedAt: daysAgo(300),
+      alId: person.alId,
     });
 
     // Was der Mensch selbst über sich geteilt hat — daraus baut die
@@ -263,6 +275,7 @@ export async function seedDemoAccount(): Promise<void> {
       displayName: fullName,
       firstName: person.firstName,
       lastName: person.lastName,
+      alId: person.alId,
       birthday: { ...birthdayParts(person.birthday), ageUnits: ["years"] },
       updatedAt: daysAgo(300),
       avatarBase64: null,
@@ -283,6 +296,7 @@ export async function seedDemoAccount(): Promise<void> {
         displayName: fullName,
         firstName: person.firstName,
         lastName: person.lastName,
+        alId: person.alId,
         fsk_stufe: person.child.fskLevel,
         groupId: keys.deviceId,
       });
@@ -309,4 +323,12 @@ export async function seedDemoAccount(): Promise<void> {
   writeLocal("aregoland_child_profiles", JSON.stringify(childProfiles));
   writeLocal("aregoland_peer_device_names", JSON.stringify(peerDeviceNames));
   writeLocal("aregoland_device_last_seen", JSON.stringify(lastSeen));
+
+  // ── Der Kreis ─────────────────────────────────────────────────────────────
+  await seedDemoKreis({
+    aras: self.deviceId,
+    karin: byFirstName.Karin,
+    emma: byFirstName.Emma,
+    mia: byFirstName.Mia,
+  });
 }

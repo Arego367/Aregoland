@@ -76,6 +76,21 @@ export async function startDemoMode(): Promise<boolean> {
     return false;
   }
   try {
+    // DIE SPRACHE ZUERST, und zwar vor dem ersten App-Modul — nicht aus
+    // Ordnungsliebe, sondern weil `src/i18n/i18n.ts` seine Sprache beim
+    // MODUL-IMPORT festlegt (`i18n.init({ lng: resolveInitialLanguage() })`).
+    // Steht dann noch nichts im Speicher, startet der Wortschatz als
+    // „unentschieden" und bleibt es die ganze Sitzung: die App sähe deutsch
+    // aus, aber jeder Text, den diese Notfassung nicht kennt, käme als
+    // eingedeutschter Schlüssel heraus („Title" statt „Kreis").
+    //
+    // Gemessen genau so passiert: kaum zog `demo-data` über die Kreis-Inhalte
+    // ein App-Modul herein, das seinerseits den Wortschatz anfasst, stand im
+    // Kreis „Title", „Children title", „Children summary". Der Speicher war
+    // dabei tadellos gefüllt — sichtbar wurde es nur auf dem Schirm.
+    const { writeLocal } = await import("@/app/lib/local-store");
+    writeLocal("aregoland_language", "de");
+
     const { seedDemoAccount } = await import("./demo-data");
     await seedDemoAccount();
   } catch (reason) {

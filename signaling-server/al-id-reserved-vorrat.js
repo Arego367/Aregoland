@@ -38,8 +38,18 @@
  *     AL-ID — nur ein künftiger Wunsch wird abgelehnt.
  *   * Fremde Marken. Uferlos, und dafür gibt es den Melde-Weg (2.1.13) und den
  *     Freibrief (1099c).
- *   * Schöne Zahlen (`11111`, `12345`). Die lägen mitten im Zähler-Bereich —
- *     Smoke-Prüfung 10 lässt sie gar nicht zu.
+ *   * Schöne Zahlen (`11111`, `12345`). Sie lägen mitten im Zähler-Bereich und
+ *     nähmen ihn jemandem weg, der sie nie verlangt hat — ein Vorrat-Eintrag
+ *     ist dafür da, dass wir etwas SPÄTER VERGEBEN, nicht dafür, dass wir uns
+ *     hübsche Nummern beiseitelegen.
+ *     **Es ist eine Regel, kein Riegel** — hier stand „Smoke-Prüfung 10 lässt
+ *     sie gar nicht zu", und das trägt nicht (nachgelesen in
+ *     `al-id-policy.smoke.mjs`, Abschnitt 10): Prüfung 10 wirft nur bei einem
+ *     Muster, das den BESTAND TAUSCHT, und ein Vorrat-Eintrag tauscht nie.
+ *     Ein Vorrat-Wort im Zähler-Fenster ist dort sogar ausdrücklich gewollt
+ *     („der Zähler geht um die Nummer herum und hält sie damit frei", Beispiel
+ *     `LIBRI` → `11BR1`). Gezählt wird es von 10b, und erst ab 1000 solchen
+ *     Nummern in den ersten 300 000 wird es rot.
  *
  * Ein Wort steht nur EINMAL da: doppelte Wörter weist der Lader ab
  * (`assertKeineDoppeltenWoerter`), weil sonst die Reihenfolge entschiede, welcher
@@ -408,6 +418,36 @@ export const AL_ID_VORRAT_GATTUNG = [
   'PINTURA', 'PITTURA', 'SCHILDEREN', 'SLIKARSTVO', 'TAPYBA', 'ZOGRAFIKI',
 ];
 
+// ── 1703: die vier AL-IDs der Demo-Familie ─────────────────────────────────
+//
+// Der Demo-Modus (`0 App Modul.md` 0.59) zeigt Familie Wilkat, und aus seinen
+// Bildschirmfotos entstehen Videos, die nach außen gehen. Die AL-IDs darin
+// stehen also öffentlich da — und eine AL-ID ist kein Requisit, sondern ein
+// echter Namensraum: ohne diese vier Zeilen bekäme sie irgendwann ein echter
+// Mensch, und der sähe sich in einem Video wieder, das er nie gedreht hat.
+//
+// Es ist derselbe Gedanke wie bei den Rufnummern im Datenblatt: nicht eine
+// „unauffällige" Nummer wählen, sondern eine FREIGEHALTENE. Die Rufnummern sind
+// die Drama Numbers der Bundesnetzagentur; hier ist der Vorrat unser Gegenstück
+// dazu.
+//
+// SIE LIEGEN IM ZÄHLER-BEREICH, und das ist hier richtig statt falsch (siehe
+// oben bei den schönen Zahlen): ein Vorrat-Eintrag tauscht nichts, der Zähler
+// geht um ihn herum und hält ihn damit frei — genau das ist der Zweck. Vier
+// Nummern von 300 000, Prüfung 10b wird rot ab 1000.
+//
+// Was das NICHT leistet, und es gehört dazu: Wer eine dieser IDs heute schon
+// trägt, behält sie (`swaps` fehlt hier, wie bei jedem Vorrat-Wort). Die vier
+// liegen an Position 69, 1.269, 2.633 und 3.864 des Zählers — steht er schon
+// darüber, kann eine davon längst vergeben sein. Nachsehen lässt sich das nur
+// in der Registry, nicht hier.
+export const AL_ID_VORRAT_DEMO = [
+  '10024',   // Aras Wilkat
+  '1017M',   // Karin Wilkat
+  '102J8',   // Emma Wilkat
+  '103RQ',   // Mia Wilkat
+];
+
 /**
  * Alles zusammen, in EINER Liste — das ist der Wert, den `al-id-policy.js`
  * anhängt. Die Blöcke oben sind nur die Ordnung beim Pflegen; nach außen gibt es
@@ -416,4 +456,5 @@ export const AL_ID_VORRAT_GATTUNG = [
 export const AL_ID_VORRAT_WORDS = [
   ...AL_ID_VORRAT_NAMEN_ORTE,
   ...AL_ID_VORRAT_GATTUNG,
+  ...AL_ID_VORRAT_DEMO,
 ];
