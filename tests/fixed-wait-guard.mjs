@@ -62,6 +62,58 @@
  * Helfer zusätzlich namentlich in der Liste: Der Weg, auf dem ein Rückfall
  * realistisch hereinkommt, ist abgedeckt, nicht jeder denkbare.
  *
+ * NAMEN GELTEN NICHT BAUMWEIT, SONDERN JE SPEC (1674).
+ *
+ * Bis dahin lag EIN Namenstopf über dem ganzen Ordner: hiess irgendwo eine
+ * Funktion `mount` und schrieb Konto-Daten, galt `mount(` in JEDER Spec als
+ * Konto-Schreibvorgang. Die Annahme dahinter stand ausgeschrieben da — „ein
+ * Helfer wie `setFskVerified` heisst im ganzen Ordner nur an einer Stelle so".
+ * Für `setFskVerified` stimmt sie; für `mount` und `seed` nicht: die sind die
+ * gewöhnlichsten Helfer-Namen im Ordner überhaupt.
+ *
+ * Aufgefallen ist es als Deploy-Stopper. `group-ownership-notice.mount.ts` kam
+ * mit einem `mount` dazu, das die Identität schreibt — ab da meldete die Wache
+ * sieben Fundstellen in `group-timetable-ui.spec.ts`, einer Datei, die ihr
+ * eigenes, völlig anderes `mount` mitbringt (es lädt selbst, ist also gar kein
+ * Schreibvorgang). Phase 0 rot, Deploy für ALLE gestoppt — an einem Test, an
+ * dem nichts kaputt war. Bis der Grund gefunden war, lagen 15 Commits fest.
+ *
+ * Dahinter steckt eine Kategorien-Verwechslung: Von den 20 so gefundenen
+ * „Schreibern" waren 16 gar keine Playwright-Helfer, sondern IN-DER-SEITE
+ * laufende `*.mount.ts`-Module, die eine Spec über eine URL lädt
+ * (`await import('/tests/x.mount.ts')`). Deren Funktionsnamen haben mit den
+ * Namen auf der Playwright-Seite nichts zu tun — und es sind die
+ * gewöhnlichsten überhaupt: `mount` einmal, `seed` in vier Dateien.
+ *
+ * Jetzt gilt für jede Spec nur, was sie WIRKLICH ERREICHT:
+ *   1. was sie selbst definiert — und das verdeckt jeden gleichen Namen von
+ *      auswärts, genau wie in JavaScript auch;
+ *   2. was in Dateien steht, auf die sie zeigt: statischer Import (`from
+ *      './seed-account'`) oder geladene Modul-URL (`'/tests/x.mount.ts'`);
+ *   3. `KNOWN_ACCOUNT_WRITERS` — der benannte Riegel, unbedingt.
+ * Alles andere im Ordner geht sie nichts an.
+ *
+ * DER PREIS, benannt statt verschwiegen: Wer einen Konto-Helfer über einen Weg
+ * hereinholt, den diese zwei Formen nicht abbilden (Barrel-Datei, `require`,
+ * zusammengesetzter Modulpfad), fällt jetzt durch statt aufzufallen — die Wache
+ * wird dort falsch GRÜN, nicht falsch rot. Im Bestand kommt nichts auf einem
+ * dritten Weg herein — gemessen über alle 158 Specs: 71 laden ihre
+ * `*.mount.ts` über die Modul-URL, 2 über den statischen Import
+ * (`chat-theme-roles`, `group-chat-persist`), und die geteilten
+ * Playwright-Helfer (`seed-account.ts`, `ui-standard-audit.base.ts`) ebenfalls
+ * über den statischen Import. Kommt eine dritte Form dazu, gehört sie hier
+ * hinein.
+ *
+ * Nachgemessen (06.09.2026, gegen 18ceb7c8):
+ *   heiler Baum  -> 0 Fundstellen (vorher 7 falsche in group-timetable-ui)
+ *   Stand vor 1069 (6721510a^) -> unverändert genau 8 Specs / 14 Fundstellen
+ *   Mutanten je einzeln, danach zurückgedreht: direkter Rückfall rot;
+ *   Rückfall über `setFskVerified` rot; Schlüssel hinter einer Konstante rot;
+ *   Freigabe-Marker OHNE Grund rot; echter Konto-Schreiber in einer per URL
+ *   geladenen `*.mount.ts` rot (der Weg, den die Verengung tragen muss).
+ *   Grün-Mutant, der grün bleiben MUSS: das spec-eigene `mount` durchgängig
+ *   umbenannt -> grün (die Wache hängt an der Erreichbarkeit, nicht am Namen).
+ *
  * Geprüft beim Bauen (jeder Fall einzeln, danach zurückgedreht):
  * rot bei direktem Rückfall, bei Rückfall über `setFskVerified`, bei über eine
  * Konstante verstecktem Schlüssel und bei Freigabe-Marker OHNE Grund;
@@ -128,13 +180,6 @@ function functionBodies(lines) {
 }
 
 /**
- * Helfer-Namen aus ALLEN Test-Dateien einsammeln — die Seed-Bausteine liegen
- * seit 1069 in `tests/seed-account.ts`, also reicht ein Blick in die eigene
- * Datei nicht. Über den Namen statt über die Import-Zeile: Ein Helfer wie
- * `setFskVerified` heißt im ganzen Ordner nur an einer Stelle so, und ein
- * Import-Parser wäre für den Gewinn zu viel Mechanik.
- */
-/**
  * Konto-Schreibvorgang in EINER Datei: der ausgeschriebene Schlüssel — oder
  * eine Konstante, die auf ihn zeigt (`const FSK_KEY = 'aregoland_fsk'` →
  * `localStorage.setItem(FSK_KEY, …)`).
@@ -148,24 +193,50 @@ function accountWriteFor(source) {
     : ACCOUNT_WRITE;
 }
 
-function collectHelpers(files) {
-  const writers = new Set(KNOWN_ACCOUNT_WRITERS);
+function definitionsIn(file) {
+  const source = readFileSync(file, 'utf8');
+  const lines = source.split('\n');
+  const accountWrite = accountWriteFor(source);
+  // `defined` traegt JEDEN hier definierten Namen — auch die uebersprungenen
+  // Selbstlader. Nur so kann eine eigene Definition eine gleichnamige von
+  // auswaerts verdecken: `group-timetable-ui.spec.ts` bringt ein eigenes
+  // `mount` mit, das selbst laedt, und genau deshalb darf das fremde `mount`
+  // dort nicht gelten.
+  const defined = new Set();
+  const writers = new Set();
   const staters = new Set();
-  for (const file of files) {
-    const source = readFileSync(file, 'utf8');
-    const lines = source.split('\n');
-    const accountWrite = accountWriteFor(source);
-    for (const fn of functionBodies(lines)) {
-      const body = lines.slice(fn.from, fn.to + 1).join('\n');
-      // Wer selbst lädt, richtet seine Schranken selbst ein — so ein Helfer ist
-      // kein „Schreibvorgang, dem eine Wartezeit vorausgeht", sondern ein
-      // eigener Abschnitt (z.B. `openDiary`, `setupApp`).
-      if (PAGE_LOAD.test(body)) continue;
-      if (accountWrite.test(body)) writers.add(fn.name);
-      else if (STATE_WAIT.test(body)) staters.add(fn.name);
-    }
+  for (const fn of functionBodies(lines)) {
+    defined.add(fn.name);
+    const body = lines.slice(fn.from, fn.to + 1).join('\n');
+    // Wer selbst lädt, richtet seine Schranken selbst ein — so ein Helfer ist
+    // kein „Schreibvorgang, dem eine Wartezeit vorausgeht", sondern ein
+    // eigener Abschnitt (z.B. `openDiary`, `setupApp`).
+    if (PAGE_LOAD.test(body)) continue;
+    if (accountWrite.test(body)) writers.add(fn.name);
+    else if (STATE_WAIT.test(body)) staters.add(fn.name);
   }
-  return { writers, staters };
+  return { defined, writers, staters };
+}
+
+/** Statischer Import auf eine Nachbardatei: `from './seed-account'`. */
+const REF_IMPORT = /from\s*['"]\.\/([A-Za-z0-9_.-]+)['"]/g;
+/** Modul-URL, wie eine Spec ihre `*.mount.ts` in der SEITE laedt. */
+const REF_URL = /['"]\/tests\/([A-Za-z0-9_.-]+\.ts)['"]/g;
+
+/**
+ * Die Nachbardateien, die eine Spec wirklich erreicht. Beides sind Textformen,
+ * kein Modul-Aufloeser: was hier nicht steht, gilt fuer diese Spec nicht.
+ */
+function referencedFiles(source, known) {
+  const out = new Set();
+  for (const m of source.matchAll(REF_IMPORT)) {
+    const name = m[1].endsWith('.ts') ? m[1] : `${m[1]}.ts`;
+    if (known.has(name)) out.add(name);
+  }
+  for (const m of source.matchAll(REF_URL)) {
+    if (known.has(m[1])) out.add(m[1]);
+  }
+  return out;
 }
 
 const files = readdirSync(TESTS_DIR)
@@ -173,10 +244,9 @@ const files = readdirSync(TESTS_DIR)
   .sort()
   .map((f) => path.join(TESTS_DIR, f));
 
-const { writers, staters } = collectHelpers(files);
+const defs = new Map(files.map((f) => [path.basename(f), definitionsIn(f)]));
+const known = new Set(defs.keys());
 const asCall = (names) => (names.size ? new RegExp(`\\b(?:${[...names].join('|')})\\s*\\(`) : null);
-const writerCall = asCall(writers);
-const staterCall = asCall(staters);
 
 const findings = [];
 
@@ -185,6 +255,22 @@ for (const file of files.filter((f) => f.endsWith('.spec.ts'))) {
   const source = readFileSync(file, 'utf8');
   const lines = source.split('\n');
   const accountWrite = accountWriteFor(source);
+
+  // Namenstopf NUR fuer diese Spec: der benannte Riegel, dann was sie an
+  // Nachbardateien erreicht, zuletzt ihre eigenen Definitionen — und ein
+  // eigener Name verdeckt jeden gleichen von auswaerts.
+  const own = defs.get(path.basename(file));
+  const writers = new Set(KNOWN_ACCOUNT_WRITERS);
+  const staters = new Set();
+  for (const ref of referencedFiles(source, known)) {
+    const d = defs.get(ref);
+    for (const n of d.writers) if (!own.defined.has(n)) writers.add(n);
+    for (const n of d.staters) if (!own.defined.has(n)) staters.add(n);
+  }
+  for (const n of own.writers) writers.add(n);
+  for (const n of own.staters) staters.add(n);
+  const writerCall = asCall(writers);
+  const staterCall = asCall(staters);
 
   let sinceLoad = false;      // Steht seit dem letzten Laden der Seite etwas an?
   let pendingFixed = 0;       // Zeile der letzten festen Wartezeit (1-basiert), 0 = keine
