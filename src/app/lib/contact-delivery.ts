@@ -18,6 +18,7 @@
  * use-p2p-handlers (Text/Datei) und task-invitations (Aufgaben/Listen).
  */
 
+import type { SendRoom } from "@/app/lib/send-room";
 import { writeLocal } from "@/app/lib/local-store";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = 'aregoland_contact_peer_seq';
@@ -211,7 +212,15 @@ export type RebuildResult =
   | 'failed';
 
 export type ContactRebuilder = (
-  roomId: string,
+  /**
+   * Der Paar-Raum, an den nachgeliefert wird — mit der SENDE-MARKE (1661,
+   * Schritt E). Ein Rebuilder ist per Definition die Wiederholung einer
+   * Zustellung, die schon durch die Tür ging: den Raum hat nicht er gewählt,
+   * sondern der Peer, der die Nachlieferung anfordert. Die Marke steht darum im
+   * VERTRAG und nicht in jedem einzelnen Rebuilder — sonst müsste jeder von
+   * ihnen sie sich selbst geben, und genau das ist die Liste statt der Tür.
+   */
+  roomId: SendRoom,
   domKey: string,
   peerDeviceId: string,
   entry: ContactHistEntry,

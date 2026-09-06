@@ -160,7 +160,7 @@ import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-ma
 import { signData } from "@/app/auth/crypto";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
 import { base64StringToBlob } from "@/app/lib/file-chunk-store";
-import { deliver, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor } from "@/app/lib/delivery-pipeline";
+import { deliver, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 
 /**
@@ -2210,8 +2210,17 @@ export default function App() {
   const [groupCallName, setGroupCallName] = useState("");
   const groupCallManagerRef = useRef<SpaceCallManager | null>(null);
   const groupCallSpaceIdRef = useRef<string | null>(null);
-  /** Vom Initiator geklingelte Geräte — für das cancel an Nie-Beigetretene. */
-  const groupCallRungRef = useRef<string[]>([]);
+  /**
+   * Vom Initiator geklingelte ZIELE — für das cancel an Nie-Beigetretene.
+   *
+   * 1661 (Schritt E): hier stehen die Ziele der Tür und nicht mehr bloß ihre
+   * Geräte-Kennungen. Der Grund ist der Abbruch: er muss aus DERSELBEN
+   * Auffächerung kommen wie das Klingeln (1561), und solange hier nur Kennungen
+   * lagen, musste jede Abbruch-Stelle sich ihren Paar-Raum selbst ableiten —
+   * also genau der Handgriff, den die Sende-Marke unmöglich macht. Jetzt reist
+   * der Raum mit, den die Zeile `group-call` entschieden hat.
+   */
+  const groupCallRungRef = useRef<DeliveryTarget[]>([]);
   const groupCallJoinedRef = useRef<Set<string>>(new Set());
   /** Geräte, deren native Klingel-Benachrichtigung schon weggeräumt wurde. */
   const groupCallCancelledRef = useRef<Set<string>>(new Set());
@@ -2233,15 +2242,15 @@ export default function App() {
           if (me && groupCallRungRef.current.length > 0) {
             const joined = groupCallJoinedRef.current;
             const signingKey = getSigningKey(me);
-            for (const target of groupCallRungRef.current) {
-              if (joined.has(target)) continue;
-              const rid = deriveRoomId(me.deviceId, target);
+            for (const ziel of groupCallRungRef.current) {
+              if (joined.has(ziel.deviceId)) continue;
+              const rid = ziel.roomId;
               void manager.sendGroupCallCancel(rid, { _t: "group_call_cancel", callSpaceId, senderDeviceId: me.deviceId });
               // Auch die NATIVE Klingel-Benachrichtigung wegräumen (wie 1:1) —
               // sonst klingelt ein gesperrtes Gerät endlos weiter.
-              if (!groupCallCancelledRef.current.has(target)) {
-                groupCallCancelledRef.current.add(target);
-                void sendCallCancelPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk);
+              if (!groupCallCancelledRef.current.has(ziel.deviceId)) {
+                groupCallCancelledRef.current.add(ziel.deviceId);
+                void sendCallCancelPush(me.deviceId, signingKey, ziel.deviceId, rid, me.publicKeyJwk);
               }
             }
           }
@@ -2278,10 +2287,12 @@ export default function App() {
         for (const part of parts) {
           if (part.deviceId === me.deviceId) continue;
           for (const sib of index.devicesOf(part.deviceId)) {
-            if (sib === part.deviceId || !groupCallRungRef.current.includes(sib)) continue;
+            if (sib === part.deviceId) continue;
+            const geklingelt = groupCallRungRef.current.find((t) => t.deviceId === sib);
+            if (!geklingelt) continue;
             if (groupCallCancelledRef.current.has(sib)) continue;
             groupCallCancelledRef.current.add(sib);
-            void sendCallCancelPush(me.deviceId, signingKey, sib, deriveRoomId(me.deviceId, sib), me.publicKeyJwk);
+            void sendCallCancelPush(me.deviceId, signingKey, sib, geklingelt.roomId, me.publicKeyJwk);
           }
         }
       },
@@ -2412,16 +2423,19 @@ export default function App() {
     // weckt VOR dem ersten Ring und wiederholt in einem eigenen Fenster —
     // `deliver` sendet je Ziel nacheinander und weckt danach (Grund im Kopf von
     // `delivery-pipeline.ts`).
-    const targets = new Set<string>(
-      deliveryTargetsFor("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds })
-        .map((t) => t.deviceId),
-    );
-    if (targets.size === 0) return;
+    //
+    // 1661 (Schritt E): die ZIELE bleiben stehen, statt auf ihre Kennungen
+    // einzudampfen. Vorher wurde daraus unten je Ziel wieder ein Paar-Raum
+    // abgeleitet — die Tür hatte ihn schon entschieden, und die Ableitung von
+    // Hand war genau der zweite Weg hinaus. Ein `Set` braucht es dafür nicht:
+    // die Tür gibt jede Geräte-Kennung ohnehin nur einmal heraus (`seen`).
+    const ziele = deliveryTargetsFor("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds });
+    if (ziele.length === 0) return;
     const callSpaceId = generateGroupCallSpaceId();
-    const allDeviceIds = [...Array.from(targets), me.deviceId];
+    const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
     const abgelehnt = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
     if (abgelehnt) return;
-    groupCallRungRef.current = Array.from(targets);
+    groupCallRungRef.current = ziele;
     const signingKey = getSigningKey(me);
     const baseRing: Omit<GroupCallRingMessage, "ts"> = {
       _t: "group_call_ring",
@@ -2442,11 +2456,11 @@ export default function App() {
     // gemessene Unterschied zum 1:1-Anruf, der allein den Anruf-Push schickt —
     // vorher stand er als zwei Zeilen Code in zwei Dateien.
     const wake = deliveryWakeChannels("group-call");
-    for (const target of Array.from(targets)) {
-      const rid = deriveRoomId(me.deviceId, target);
+    for (const ziel of ziele) {
+      const rid = ziel.roomId;
       manager.connect(rid);
-      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, target, rid, me.publicKeyJwk, args.mediaType);
-      if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, target, me.publicKeyJwk, wake.wakeup);
+      if (wake.callPush) void sendCallPush(me.deviceId, signingKey, ziel.deviceId, rid, me.publicKeyJwk, args.mediaType);
+      if (wake.wakeup) void sendWakeup(me.deviceId, signingKey, ziel.deviceId, me.publicKeyJwk, wake.wakeup);
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
@@ -2466,11 +2480,11 @@ export default function App() {
       const meNow = loadIdentity();
       if (!meNow) return;
       const keyNow = getSigningKey(meNow);
-      for (const target of Array.from(targets)) {
-        if (groupCallJoinedRef.current.has(target)) continue;
-        if (groupCallCancelledRef.current.has(target)) continue;
-        groupCallCancelledRef.current.add(target);
-        void sendCallCancelPush(meNow.deviceId, keyNow, target, deriveRoomId(meNow.deviceId, target), meNow.publicKeyJwk);
+      for (const ziel of ziele) {
+        if (groupCallJoinedRef.current.has(ziel.deviceId)) continue;
+        if (groupCallCancelledRef.current.has(ziel.deviceId)) continue;
+        groupCallCancelledRef.current.add(ziel.deviceId);
+        void sendCallCancelPush(meNow.deviceId, keyNow, ziel.deviceId, ziel.roomId, meNow.publicKeyJwk);
       }
     }, 35_000);
   }, [identity, manager, beginGroupCall]);

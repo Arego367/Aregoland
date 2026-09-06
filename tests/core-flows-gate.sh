@@ -5060,7 +5060,84 @@ SMOKE_TESTS=(
   #        Modul, durch das dieser Lauf geht) noch einmal gefahren, VOR dem
   #        Nachlesen ob es greifen kann (1562aa): heil 3/3 gruen, ein Mutant 3/3
   #        rot (1562v).
+  #        SEIT SCHRITT E EIN ABSCHNITT MEHR (Abschnitt 10, 1661): die zwei
+  #        Ersetzungen, auf denen das Umhaengen des Klingelns steht. Damit
+  #        `sendGroupCallRing` die Sende-Marke nehmen konnte, musste der
+  #        Gruppen-Anruf aufhoeren, sich seine Paar-Raeume selbst abzuleiten — er
+  #        hielt nur die Geraete-Kennungen der Tuer fest und machte daraus je
+  #        Ziel wieder ein `deriveRoomId`. Zwei Griffe sind dabei WEGGEFALLEN,
+  #        und beide waren eine Behauptung ueber die Tuer: die eigene
+  #        Entdopplung (`new Set(...)`) und die eigene Raum-Ableitung. Waere eine
+  #        der beiden falsch, haette Schritt E das Verhalten GEAENDERT statt es
+  #        umzuhaengen — und der Pruefer faende es erst nach dem
+  #        Veroeffentlichen als verschobene Ziel-Menge. Darum hier, und als
+  #        BEZIEHUNG statt als Werte-Vorkommen: die Tuer gibt jede Kennung nur
+  #        einmal heraus, und ihr Raum IST der von Hand abgeleitete — beides mit
+  #        Gegenprobe, dass die Pruefung einen Unterschied ueberhaupt sehen
+  #        koennte.
+  #        ZWEI HALTE, ZWEI MUTANTEN, UND EINER DAVON MUSSTE ZWEIMAL GEBAUT
+  #        WERDEN. Der Halt „der Raum der Tuer IST der von Hand abgeleitete"
+  #        stirbt an M22 (die Fanout-Sorten bekommen einen gruppen-eigenen Raum)
+  #        — 3/3 rot hier UND auf der Gate-Maschine, an genau diesem Halt und an
+  #        keinem frueheren. Der Halt „die Tuer gibt jede Kennung nur EINMAL
+  #        heraus" hat dagegen KEINEN eigenen Mutanten, und das ist gemessen und
+  #        nicht uebersehen: zwei Anlaeufe (M21 „Entdopplung ganz raus", M21b
+  #        „Entdopplung nur innerhalb eines Ankers") starben beide 3/3 rot an
+  #        Abschnitt 9, der dieselbe Zeile mit dem SCHAERFEREN Fall nagelt
+  #        (ueberlappende Anker). Zwei Mutanten am selben Halt sagen nichts ueber
+  #        den dahinter (1562at) — der Halt bleibt trotzdem stehen, damit
+  #        Abschnitt 10 seine Vorbedingung LOKAL nennt und nicht aus Abschnitt 9
+  #        geborgt.
+  #        UND EINER, DER GRUEN BLEIBEN MUSS: M23 tauscht die Argument-
+  #        Reihenfolge in `deriveRoomId` — die Funktion sortiert, also aendert
+  #        das nichts an der Sache und darf den Lauf nicht rot machen (1575c).
+  #        3/3 GRUEN GEBLIEBEN. Damit misst der Halt den RAUM und nicht die
+  #        Aufruf-Form.
+  #        Gegen origin/main 9693be8c samt Umbau noch einmal ganz gefahren, VOR
+  #        dem Nachlesen ob die fremden Commits greifen koennen (1562aa): hier
+  #        heil 3/3 gruen, auf der Gate-Maschine heil 3/3 gruen und M22 3/3 rot,
+  #        danach wieder gruen.
   tests/delivery-pipeline-wired.smoke.mjs
+  # DER ZWEITE WEG HINAUS IST ZU (1661, Schritt E). Die Zustell-Tuer war bis
+  #        dahin eine BITTE: sie haelt, solange alle sie benutzen, und der
+  #        Naechste, der sie nicht kennt, leitet sich aus einer Geraete-Kennung
+  #        selbst einen Paar-Raum ab und ruft den Bytes-Weg direkt. Genau diese
+  #        Bauform hat das Deckblatt eingesammelt — dieselben Menschen haben
+  #        beides geschrieben, der Unterschied lag nie an der Sorgfalt (**S12**).
+  #        SEITDEM nehmen die Sende-Wege, die zu einer Zeile der Tabelle
+  #        gehoeren, keinen `string` mehr, sondern `SendRoom` — zur Laufzeit
+  #        derselbe String, die Marke lebt allein im Uebersetzer.
+  #        DIESER LAUF IST NICHT DER RIEGEL, DER RIEGEL IST tsc. Ein Lauf kann
+  #        das nicht besser belegen als der Uebersetzer selbst; gemessen ist es
+  #        als tsc-Mutanten T1/T2/T3 (Kreis-Nachricht, Klingeln, Kreis-Lebenslauf
+  #        je mit rohem Raum -> `TS2322`/`TS2345`, alle drei ROT), sie stehen im
+  #        Kopf von `src/app/lib/send-room.ts`.
+  #        WAS ER STATTDESSEN BEWACHT: die EINE Stelle, die der Uebersetzer
+  #        bewusst offen laesst. Es gibt zwei Quellen fuer die Marke — die Tuer,
+  #        und `sendRoomForReplay` fuers Nachliefern. Die zweite ist ein NAME,
+  #        kein Riegel: wer sie auf einen frisch abgeleiteten Raum anwendet,
+  #        kommt durch und hat dabei behauptet, es sei eine Wiederholung. Die
+  #        Ausnahme-Liste ist darum eine Ausnahme-Liste und keine
+  #        Vollstaendigkeits-Liste: sie muss nicht alles nennen, um richtig zu
+  #        sein, sie soll nur nicht WACHSEN. Kommt eine vierte Datei dazu, wird
+  #        das hier rot — nicht weil vier falsch waere, sondern damit jemand
+  #        hinsieht, OB es wirklich eine Wiederholung ist.
+  #        ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein
+  #        einziges NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei,
+  #        sie faellt dann ganz aus der Trefferliste oder wird nur halb
+  #        durchsucht (Card 0.56, gemessen an `spaces-domain.ts`). Ein Riegel,
+  #        der genau die Datei uebersieht, in der jemand vorbeigeht, waere
+  #        schlimmer als keiner.
+  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. Gemessen gegen
+  #        origin/main 9693be8c samt Umbau: hier (Node 22.22.1) heil 3/3 gruen;
+  #        auf der Gate-Maschine (Node 22.23.2, einzeln gefahren) heil 3/3 gruen
+  #        und der Mutant S1 3/3 rot, danach wieder 3/3 gruen.
+  #        JEDER MUTANT MIT SEINEM HALT steht im Kopf des Laufs, nicht hier —
+  #        darunter einer, der ABSICHTLICH gruen bleibt (durchgehende Umbenennung
+  #        des Erzeugers): der Lauf haengt an einem NAMEN, weil der Name hier die
+  #        Zusicherung IST, er darf aber nicht an der Schreibweise haengen
+  #        (1575c). Hier steht bewusst keine Gesamtzahl (**A20**, 1661l).
+  tests/send-room-riegel.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die

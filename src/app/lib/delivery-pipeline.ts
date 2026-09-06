@@ -152,6 +152,7 @@
  */
 
 import { deriveRoomId } from "@/app/auth/share";
+import type { SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
@@ -817,8 +818,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
 export interface DeliveryTarget {
   /** Kennung des Ziel-Geräts. */
   deviceId: string;
-  /** Der Paar-Raum `sort([meinGerät, Ziel-Gerät])` — eine Aushandlung je Raum. */
-  roomId: string;
+  /**
+   * Der Paar-Raum `sort([meinGerät, Ziel-Gerät])` — eine Aushandlung je Raum.
+   *
+   * TRÄGT DIE SENDE-MARKE ({@link SendRoom}, Schritt E). Die gebrandeten
+   * Sende-Wege des {@link P2PManager} nehmen nur solche Räume; ein Feature kann
+   * sich also keinen bauen, sondern muss hier durch. Zur Laufzeit ist es
+   * derselbe String wie vorher.
+   */
+  roomId: SendRoom;
   /** Hauptgerät-Marker der Gegenseite. Reine Beschriftung, entscheidet kein Ziel. */
   isMain: boolean;
   /**
@@ -952,7 +960,10 @@ export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): De
   const add = (deviceId: string, isMain: boolean, isAnchor: boolean) => {
     if (!deviceId || deviceId === req.fromDeviceId || seen.has(deviceId)) return;
     seen.add(deviceId);
-    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId), isMain, isAnchor });
+    // HIER WIRD DIE SENDE-MARKE GESETZT, und nur hier: Der Raum entsteht in
+    // demselben Ausdruck, in dem die Zeile der Sorte gerade entschieden hat, dass
+    // dieses Gerät ein Ziel ist. Genau das ist die Zusage, die die Marke trägt.
+    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId) as SendRoom, isMain, isAnchor });
   };
 
   switch (rule.how) {

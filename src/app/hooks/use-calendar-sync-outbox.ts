@@ -1,3 +1,4 @@
+import { sendRoomForReplay } from "@/app/lib/send-room";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
@@ -1144,13 +1145,16 @@ export function useCalendarSyncOutbox(opts: {
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     for (const roomId of listPendingRooms()) {
+      // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): die Räume kommen
+      // aus der Warteschlange, in die `deliver` vorgemerkt hat.
+      const raum = sendRoomForReplay(roomId);
       const items = loadCalendarPending(roomId);
       (async () => {
         for (const item of items) {
           let ok = false;
           let key = '';
-          if (item.kind === 'invite') { ok = await manager.sendCalendarInvite(roomId, item.invite); key = item.eventId; }
-          else if (item.kind === 'invite_cancel') { ok = await manager.sendCalendarInviteCancel(roomId, item.cancel); key = item.eventId; }
+          if (item.kind === 'invite') { ok = await manager.sendCalendarInvite(raum, item.invite); key = item.eventId; }
+          else if (item.kind === 'invite_cancel') { ok = await manager.sendCalendarInviteCancel(raum, item.cancel); key = item.eventId; }
           else if (item.kind === 'rsvp') { ok = await manager.sendCalendarRsvp(roomId, item.rsvp); key = item.eventId; }
           else if (item.kind === 'proposal') { ok = await manager.sendCalendarProposal(roomId, item.proposal); key = item.proposalId; }
           else if (item.kind === 'proposal_response') { ok = await manager.sendCalendarProposalResponse(roomId, item.response); key = item.proposalId; }

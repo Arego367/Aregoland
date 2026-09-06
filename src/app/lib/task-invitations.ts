@@ -13,6 +13,7 @@
  *     die anderen Eingeladenen + den ursprünglichen Sender.
  */
 
+import { sendRoomForReplay } from "@/app/lib/send-room";
 import type {
   P2PManager,
   TaskInviteMessage,
@@ -394,27 +395,30 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
  * Einladung an und verpuffte beim Empfänger ohne bekannte Liste.
  */
 export async function flushTaskPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): was hier liegt, hat
+  // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
+  const raum = sendRoomForReplay(roomId);
   const items = loadTaskPending(roomId);
   for (const item of items) {
     let ok = false;
     let key = "";
     if (item.kind === "task_invite") {
-      ok = await manager.sendTaskInvite(roomId, item.msg);
+      ok = await manager.sendTaskInvite(raum, item.msg);
       key = item.taskId;
     } else if (item.kind === "task_status_update") {
       ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
       key = item.taskId;
     } else if (item.kind === "task_list_invite") {
-      ok = await manager.sendTaskListInvite(roomId, item.msg);
+      ok = await manager.sendTaskListInvite(raum, item.msg);
       key = item.listId;
     } else if (item.kind === "task_list_item_status") {
       ok = await manager.sendTaskListItemStatus(roomId, item.msg);
       key = `${item.listId}:${item.taskId}`;
     } else if (item.kind === "task_list_invite_revoke") {
-      ok = await manager.sendTaskListInviteRevoke(roomId, item.msg);
+      ok = await manager.sendTaskListInviteRevoke(raum, item.msg);
       key = item.listId;
     } else if (item.kind === "task_invite_revoke") {
-      ok = await manager.sendTaskInviteRevoke(roomId, item.msg);
+      ok = await manager.sendTaskInviteRevoke(raum, item.msg);
       key = item.taskId;
     } else if (item.kind === "task_invite_decline") {
       ok = await manager.sendTaskInviteDecline(roomId, item.msg);

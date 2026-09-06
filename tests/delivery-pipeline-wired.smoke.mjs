@@ -682,5 +682,46 @@ function draht(sendResult, acked) {
      `Gegenprobe: die Kreis-NACHRICHT bleibt bei einem Geraet je Mensch (${eng.length} gegen ${durchDieTuer.length})`);
 }
 
+// ── Abschnitt 10: die zwei Ersetzungen, auf denen Schritt E steht ────────────
+//
+// Das Klingeln liess sich nur deshalb an die Sende-Marke haengen, weil es seine
+// Paar-Raeume nicht mehr selbst ableitet. Zwei Griffe sind dabei WEGGEFALLEN,
+// und beide waren eine Behauptung ueber die Tuer:
+//
+//   1. `new Set(ziele.map(t => t.deviceId))` — das Klingeln entdoppelte selbst.
+//      Faellt nur weg, wenn die Tuer jede Geraete-Kennung ohnehin nur einmal
+//      herausgibt.
+//   2. `deriveRoomId(ich, zielKennung)` je Ziel — von Hand abgeleitet. Faellt
+//      nur weg, wenn der Raum der Tuer DERSELBE ist.
+//
+// Waere eine der beiden falsch, haette Schritt E das Verhalten geaendert statt
+// es umzuhaengen — und Schritt F wuerde es als verschobene Ziel-Menge finden,
+// aber erst nach dem Veroeffentlichen. Darum hier, als Beziehung.
+{
+  const doppelt = [beaHandy.deviceId, beaHandy.deviceId, cemHandy.deviceId];
+  const ziele = deliveryTargetsFor("group-call", { fromDeviceId: ich.deviceId, anchors: doppelt });
+  ok(ziele.length > 0, `Vorbedingung: die Tuer antwortet auf den doppelten Anker ueberhaupt (${ziele.length})`);
+
+  // (1) Entdopplung: so viele Eintraege wie verschiedene Kennungen.
+  const verschieden = new Set(ziele.map((t) => t.deviceId));
+  ok(verschieden.size === ziele.length,
+     `die Tuer gibt jede Geraete-Kennung nur EINMAL heraus — das eigene \`Set\` war ueberfluessig (${ziele.length})`);
+  // Gegenprobe, dass diese Zeile ueberhaupt etwas sehen kann: die rohe
+  // Anker-Liste ist wirklich doppelt. Ohne sie hiesse „eindeutig" auch dann
+  // alles gut, wenn nie ein Doppel drin war.
+  ok(new Set(doppelt).size < doppelt.length,
+     "Gegenprobe: die Anker-Liste ist wirklich doppelt (sonst misst (1) nichts)");
+
+  // (2) Derselbe Raum: Feld gegen Feld, nicht Vorkommen.
+  const abweichend = ziele.filter((t) => t.roomId !== deriveRoomId(ich.deviceId, t.deviceId));
+  ok(abweichend.length === 0,
+     `der Raum der Tuer IST der von Hand abgeleitete${abweichend.length ? " — NEU: " + abweichend.map((t) => t.deviceId).join(", ") : ""}`);
+  // Und die Gegenprobe dazu: mit der FALSCHEN Kennung kommt ein anderer Raum
+  // heraus. Sonst hiesse die Gleichheit oben vielleicht nur, dass `deriveRoomId`
+  // seine Eingabe gar nicht liest.
+  ok(ziele.every((t) => t.roomId !== deriveRoomId(ich.deviceId, t.deviceId + "x")),
+     "Gegenprobe: eine andere Ziel-Kennung ergibt einen anderen Raum");
+}
+
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

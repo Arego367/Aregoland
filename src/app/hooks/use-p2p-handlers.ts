@@ -1,3 +1,4 @@
+import { sendRoomForReplay, type SendRoom } from "@/app/lib/send-room";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -744,7 +745,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // abgewiesen.
         // Alle Pending-Typen nachreichen (Roster ZUERST, dann roster-abhängige Typen
         // gekettet, Rest unabhängig) — eine Quelle, siehe flushAllPendingTypes.
-        flushAllPendingTypes(roomId);
+        // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): dieser Room
+        // steht in einer Warteschlange, weil `deliver` ihn dort vorgemerkt hat.
+        flushAllPendingTypes(sendRoomForReplay(roomId));
         // 802 (4.77): „was kam seit X?" — die Pull-Seite zum Flush (Push). Nur an
         // quittungs-fähige 1:1-Gegenseiten, 60s/Room gedrosselt. Der Peer-Cursor sagt,
         // ab welchem Sequenz-Stand die Gegenseite nachliefern soll (null = frisch).
@@ -765,7 +768,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // MLS-Welcome-Outbox (380a) — pro Peer-Room nachreichen. Ist das neue Gerät
     // beim Bootstrap/Abgleich offline gewesen, holt der (Re-)Connect das Welcome
     // direkt P2P nach; der Empfänger tritt der Gruppe bei (onMlsWelcome unten).
-    async function flushPendingWelcome(roomId: string) {
+    async function flushPendingWelcome(roomId: SendRoom) {
       const items = loadWelcomePending(roomId);
       for (const item of items) {
         const ok = await manager.sendMlsWelcome(roomId, item.inner);
@@ -831,7 +834,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Meta-Update, Austritt) an offline gewesene Mitglieder nachreichen.
     // Reihenfolge der Queue beibehalten (z.B. add vor remove), darum bei der
     // ersten Nicht-Zustellung abbrechen statt weiterzuspringen.
-    async function flushGroupEvents(roomId: string) {
+    async function flushGroupEvents(roomId: SendRoom) {
       if (!roomId.includes(':')) return;
       const me = loadIdentity();
       if (!me) return;
@@ -850,12 +853,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Task-Pakete: EINE Flush-Kette, geteilt mit dem Initial-Mount-Pass der
     // Outbox (use-calendar-sync-outbox) — Typ-Verdrahtung + Reihenfolge-Regel
     // leben in task-invitations.ts (flushTaskPendingQueue).
-    async function flushPendingTasks(roomId: string) {
+    async function flushPendingTasks(roomId: SendRoom) {
       await flushTaskPendingQueue(manager, roomId);
     }
 
     // Momente-Outbox (Kreis) — pro Peer-Room nachreichen
-    async function flushPendingMoments(roomId: string) {
+    async function flushPendingMoments(roomId: SendRoom) {
       const items = loadMomentPending(roomId);
       for (const item of items) {
         let ok = false;
@@ -879,7 +882,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Taschengeld (11.14) — Einstellungen, Buchungen + Anfragen nachreichen
-    async function flushPendingPocketMoney(roomId: string) {
+    async function flushPendingPocketMoney(roomId: SendRoom) {
       const items = loadPocketMoneyPending(roomId);
       for (const item of items) {
         const me = loadIdentity();
@@ -898,7 +901,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Bereichs-Einschalt-Stand (11.17) — pro Peer-Room nachreichen
-    async function flushPendingGroupAreas(roomId: string) {
+    async function flushPendingGroupAreas(roomId: SendRoom) {
       const items = loadGroupAreasPending(roomId);
       for (const config of items) {
         const me = loadIdentity();
@@ -910,7 +913,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Pinnwand-Einträge (11.18) — pro Peer-Room nachreichen
-    async function flushPendingPinboard(roomId: string) {
+    async function flushPendingPinboard(roomId: SendRoom) {
       const items = loadPinboardPending(roomId);
       for (const entry of items) {
         const me = loadIdentity();
@@ -922,7 +925,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Anhänge (11.20) — je Peer-Room nachreichen: Id aus der Outbox, Blob aus IndexedDB.
-    async function flushPendingAttachments(roomId: string) {
+    async function flushPendingAttachments(roomId: SendRoom) {
       const ids = loadAttachmentPending(roomId);
       for (const attachmentId of ids) {
         const me = loadIdentity();
@@ -936,7 +939,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // „Wer bringt was"-Listen (11.19) — pro Peer-Room nachreichen
-    async function flushPendingBring(roomId: string) {
+    async function flushPendingBring(roomId: SendRoom) {
       const items = loadBringPending(roomId);
       for (const list of items) {
         const me = loadIdentity();
@@ -948,7 +951,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
-    async function flushPendingShoppingList(roomId: string) {
+    async function flushPendingShoppingList(roomId: SendRoom) {
       const items = loadShoppingPending(roomId);
       if (items.length === 0) return;
       const me = loadIdentity();
@@ -961,7 +964,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
-    async function flushPendingPoll(roomId: string) {
+    async function flushPendingPoll(roomId: SendRoom) {
       const items = loadPollPending(roomId);
       for (const poll of items) {
         const me = loadIdentity();
@@ -973,7 +976,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Stundenpläne (11.28) — pro Peer-Room nachreichen
-    async function flushPendingTimetable(roomId: string) {
+    async function flushPendingTimetable(roomId: SendRoom) {
       const items = loadTimetablePending(roomId);
       for (const plan of items) {
         const me = loadIdentity();
@@ -985,7 +988,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Kosten-Items (11.22) — Ausgaben/Ausgleiche pro Peer-Room nachreichen
-    async function flushPendingCost(roomId: string) {
+    async function flushPendingCost(roomId: SendRoom) {
       const items = loadCostPending(roomId);
       for (const p of items) {
         const me = loadIdentity();
@@ -997,7 +1000,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Budget-Items (11.23) — pro Peer-Room nachreichen
-    async function flushPendingBudget(roomId: string) {
+    async function flushPendingBudget(roomId: SendRoom) {
       const items = loadBudgetPending(roomId);
       for (const p of items) {
         const me = loadIdentity();
@@ -1009,7 +1012,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
-    async function flushPendingFamilyRound(roomId: string) {
+    async function flushPendingFamilyRound(roomId: SendRoom) {
       const items = loadFamilyRoundPending(roomId);
       for (const round of items) {
         const me = loadIdentity();
@@ -1021,7 +1024,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
-    async function flushPendingRoomTasks(roomId: string) {
+    async function flushPendingRoomTasks(roomId: SendRoom) {
       const items = loadRoomTaskPending(roomId);
       for (const item of items as PendingRoomTaskItem[]) {
         let ok = false;
@@ -1042,7 +1045,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Abwesenheits-Outbox (379d) — pro Peer-Room nachreichen
-    async function flushPendingAbsence(roomId: string) {
+    async function flushPendingAbsence(roomId: SendRoom) {
       const items = loadAbsencePending(roomId);
       for (const item of items) {
         const ok = await manager.sendAbsenceRelay(roomId, item.msg);
@@ -1058,7 +1061,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
      * raus. Gleiche Break-on-Fail-Semantik wie beim Text: bricht einer ab,
      * stoppen wir — der nächste Auslöser reicht den Rest nach.
      */
-    async function flushPendingEdit(roomId: string) {
+    async function flushPendingEdit(roomId: SendRoom) {
       for (const item of loadEditPending(roomId)) {
         const ok = await manager.sendEdit(roomId, item.msgId, item.text);
         if (ok) removeEditPending(roomId, item.msgId);
@@ -1067,7 +1070,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
-    async function flushPendingBooking(roomId: string) {
+    async function flushPendingBooking(roomId: SendRoom) {
       const items = loadBookingPending(roomId);
       for (const item of items) {
         const ok = await manager.sendBookingRelay(roomId, item.msg);
@@ -1153,7 +1156,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (result === 'done') logDiag('day', 'calendar resync → peer', `room=${shortId(roomId)}`);
     }
 
-    async function flushPendingCalendar(roomId: string) {
+    async function flushPendingCalendar(roomId: SendRoom) {
       const items = loadCalendarPending(roomId);
       for (const item of items) {
         let ok = false;
@@ -1187,7 +1190,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // dieselbe Warteschlange parallel laden und jede Nachricht doppelt schicken.
     const flushingRooms = new Set<string>();
 
-    async function flushPending(roomId: string) {
+    async function flushPending(roomId: SendRoom) {
       if (flushingRooms.has(roomId)) return;
       flushingRooms.add(roomId);
       try {
@@ -1390,7 +1393,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // bereits verbundenen Guardian↔Kind-Room (nach dem Familien-Austausch verbunden)
     // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
     // roster-abhängigen Typen gekettet; der Rest unabhängig.
-    function flushAllPendingTypes(roomId: string) {
+    function flushAllPendingTypes(roomId: SendRoom) {
       flushDeviceRoster(roomId)
         .catch(() => { /* Roster-Fehler blockiert die Folge-Pakete nicht */ })
         .then(() => flushPendingTasks(roomId))
@@ -1445,7 +1448,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       checkStalledOutboxAccounts(roomsWithPending, loadIdentity()?.deviceId)
         .catch(() => { /* die Frage ist Beiwerk — ihr Scheitern hält nichts auf */ });
       for (const roomId of roomsWithPending) {
-        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
+        // Wie oben: `roomsWithPending` kommt aus den Warteschlangen selbst.
+        if (manager.isConnected(roomId)) flushAllPendingTypes(sendRoomForReplay(roomId));
         else manager.ensureFreshConnection(roomId);
       }
     }
@@ -3220,7 +3224,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         for (const entry of entries) {
           const rebuilder = getContactRebuilder(entry.kind);
           if (!rebuilder) { lastOk = entry.seq; continue; } // ohne Rebuilder = queue-gedeckt
-          const result = await rebuilder(roomId, entry.domKey, peerDeviceId, entry).catch(() => 'failed' as const);
+          // Der Peer hat NACH DIESEM Room gefragt („was kam seit X?"), die
+          // Ziel-Entscheidung ist also längst gefallen — Wiederholung, nicht
+          // Auswahl (Schritt E).
+          const result = await rebuilder(sendRoomForReplay(roomId), entry.domKey, peerDeviceId, entry).catch(() => 'failed' as const);
           if (result === 'failed') break;       // Leitung zu → Runde hier abbrechen
           lastOk = entry.seq;                    // 'sent' ODER 'gone' (gelöscht) = abgedeckt
         }

@@ -50,7 +50,7 @@ import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
-import { deliveryTargetsFor, deliveryWakeFor } from '@/app/lib/delivery-pipeline';
+import { deliveryTargetsFor, deliveryWakeFor, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { sendDeliveryWake } from '@/app/lib/delivery-push';
 import { resolveGuardianTargets } from '@/app/lib/signal/guardian-targets';
 import { getEffectiveDndForSender } from '@/app/lib/block-dnd';
@@ -1661,7 +1661,10 @@ export default function ChatScreen({
         // 448ab: callType (audio/video) mitgeben → native Anruf-Benachrichtigung
         // des geschlossenen Empfänger-Geräts zeigt „Eingehender Videoanruf".
         const how = deliveryWakeFor("call");
-        const ring = (tgt: { deviceId: string; roomId: string }) => {
+        // Der Zuschnitt kommt aus der TÜR und ist nicht hier nachgebaut: der
+        // Raum trägt die Sende-Marke, und ein von Hand geschriebenes
+        // `{ deviceId, roomId: string }` würde sie verlieren (Schritt E).
+        const ring = (tgt: Pick<DeliveryTarget, "deviceId" | "roomId">) => {
           if (how) sendDeliveryWake(waker, tgt, how, { callType: type });
         };
         const targets = deliveryTargetsFor("call", { fromDeviceId: identity.deviceId, anchors: [chatId] });
