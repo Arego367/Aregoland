@@ -199,8 +199,6 @@ export function moveGroupContentLocal(from: string, to: string): void {
  * ein Umzug ins Nichts.
  */
 async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMoveResult | null> {
-  const meta = loadGroupMeta(oldId);
-  const members = loadGroupMembers(oldId);
   const newId = targetId ?? await deriveBoundGroupIdFor(oldId);
   if (!newId) return null;
 
@@ -209,6 +207,16 @@ async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMove
   // läge der halb umgezogene Bestand danach auf zwei Gruppen.
   const to = beginGroupMove(oldId, newId);
   if (!to) return null;
+
+  // Die Stammdaten werden HIER gelesen und nicht oben: zwischen dem Anfang
+  // dieser Funktion und dieser Zeile liegt ein `await`, und in genau dem Fenster
+  // kann {@link followGroupMove} über den Geräte-Abgleich dazwischenfahren —
+  // dasselbe Gerät, dieselbe Gruppe, ausgelöst davon, dass ein anderes Gerät
+  // meines Kontos denselben (weil abgeleiteten) Umzug schon gemeldet hat. Oben
+  // gelesen wären Meta und Mitglieder danach ein Stand, den es nicht mehr gibt;
+  // hier gelesen ist es der von jetzt (Befund des Testers, 1450 Schritt L).
+  const meta = loadGroupMeta(oldId);
+  const members = loadGroupMembers(oldId);
 
   // Stammdaten zuerst: ohne Meta ist die Gruppe für jeden Inhalts-Topf eine
   // Waise, und `saveGroupMembers` würde den Gründer-Nachweis auf eine Gruppe
@@ -249,7 +257,11 @@ async function moveOwnGroup(oldId: string, targetId?: string): Promise<GroupMove
   purgeGroupContentLocal(oldId);
 
   finishGroupMove(oldId);
-  return { from: oldId, to, name: meta?.name ?? "" };
+  // Der Name kommt aus der LEBENDEN Gruppe. Ist der Umzug im Fenster oben schon
+  // von {@link followGroupMove} erledigt worden, steht unter der alten Kennung
+  // nichts mehr — und ein leerer Name hier hieße beim Aufrufer „ohne
+  // Umbenennungs-Hinweis ankündigen" (`runGroupMoves` prüft `move.name`).
+  return { from: oldId, to, name: loadGroupMeta(to)?.name ?? meta?.name ?? "" };
 }
 
 /**
@@ -271,6 +283,49 @@ export function followGroupMove(from: string, to: string): void {
   // Schon gefolgt? Dann ist nichts mehr zu tun — aber das Buch wird trotzdem
   // geführt, damit der Riegel gegen die Wiederkehr der alten Kennung steht.
   beginGroupMove(from, to);
+  // DIE GRUPPE MUSS AM ZIEL EIN ZUHAUSE HABEN, BEVOR HIER ETWAS ABGERÄUMT WIRD.
+  //
+  // Darunter stehen vier Zeilen, die die alte Kennung ABBAUEN — Stammdaten,
+  // wartende Ereignisse, Inhalt. Steht am Ziel keine Meta, ist die Gruppe danach
+  // NIRGENDS mehr: nicht unter der alten Kennung (gerade gelöscht) und nicht
+  // unter der neuen (nie angelegt). Der Verlauf liegt zwar umgeschrieben da,
+  // aber ohne Meta, ohne Mitglieder und ohne Karte ist er unerreichbar — und
+  // nichts sagt es (**P16**: was nicht abgelegt wurde, gilt als nicht geschehen;
+  // hier gälte das Umgekehrte als geschehen).
+  //
+  // Gemessen (1450, Befund des Testers, nachgemessen gegen f091c39c): mit einem
+  // Ziel ohne Meta bleiben `loadGroupMeta` für BEIDE Kennungen null und beide
+  // Mitglieder-Listen leer — und zwar OHNE jede Verschränkung, der bloße Aufruf
+  // genügt. Beide heutigen Aufruf-Stellen legen die Meta vorher an (der
+  // Geräte-Abgleich in `applyIncomingGroup`, der Empfangs-Weg in
+  // `use-p2p-handlers.ts` — dort verlangt `isMove` ein `accept`-Urteil, und das
+  // gibt es nur mit `evt.groupMeta.founderProof`). Die Zusage hing damit an der
+  // REIHENFOLGE bei zwei fremden Aufrufern, nicht an dieser Funktion; ein
+  // dritter Aufrufer oder eine Umstellung dort hätte sie still gekippt
+  // (**S12**: unmöglich machen, nicht verbieten).
+  //
+  // Mitgenommen wird ausschließlich MEIN EIGENER lokaler Stand unter der alten
+  // Kennung — nichts aus dem Paket, nichts vom Draht (**S17**). Das ist genau
+  // das, was der Kopf dieser Funktion zusagt („bewegt ausschließlich, was hier
+  // schon liegt"); bisher galt es für den Inhalt und nicht für die Stammdaten.
+  const quellMeta = loadGroupMeta(from);
+  const quellMitglieder = loadGroupMembers(from);
+  if (quellMeta && !loadGroupMeta(to)) {
+    saveGroupMeta({
+      id: to,
+      name: quellMeta.name,
+      avatar: quellMeta.avatar,
+      // Das Anlege-Datum ist das der GRUPPE, nicht das des Umzugs — dieselbe
+      // Regel wie in `moveOwnGroup`.
+      createdAt: quellMeta.createdAt,
+      movedFrom: from,
+    });
+  }
+  if (quellMitglieder.length > 0 && loadGroupMembers(to).length === 0) {
+    // `saveGroupMembers` zieht den Gründer-Nachweis selbst nach, wenn es meine
+    // eigene gebundene Gruppe ist (`refreshOwnFounderProof`, 1380).
+    saveGroupMembers(to, quellMitglieder);
+  }
   moveGroupContentLocal(from, to);
   deleteGroupMembers(from);
   deleteGroupMetaLocalOnly(from);

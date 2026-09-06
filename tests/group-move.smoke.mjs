@@ -96,7 +96,7 @@ const {
 const { beginGroupMove, finishGroupMove, groupMovedTo, openGroupMoves, allGroupMoves } =
   await import("../src/app/lib/group-move-log.ts");
 const {
-  loadGroupMembers, saveGroupMembers, loadGroupMeta, saveGroupMeta, applyIncomingGroup, initGroupSync,
+  loadGroupMembers, saveGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, applyIncomingGroup, initGroupSync,
 } = await import("../src/app/lib/menschen-group-members.ts");
 const { tombstonedAt } = await import("../src/app/lib/device-sync-tombstones.ts");
 const { evaluateGroupFounderBinding, isMyBoundGroup, deriveBoundGroupIdFor, FOUNDER_ANCHOR_HEX } =
@@ -2001,6 +2001,179 @@ alsGeraet(null, A2);
 ok(await deriveBoundGroupIdFor(K_ALT) === null,
   "ohne Konto-Schlüssel entsteht gar keine Ziel-Kennung");
 
+// ── 11. DAS FOLGEN RÄUMT NIE AB, OHNE EIN ZUHAUSE ZU GEBEN (1450 Schritt L) ──
+//
+// Der Tester hat einen Endzustand gemeldet, in dem die Gruppe NIRGENDS mehr
+// steht: `loadGroupMeta` null für die alte UND für die neue Kennung, beide
+// Mitglieder-Listen leer, der Verlauf umgeschrieben und damit unerreichbar (kein
+// Meta, keine Mitglieder, keine Karte — die 1472-Falle). Nichts sagt es; der
+// Umzug meldet Erfolg.
+//
+// SEINE DIAGNOSE WAR EIN WETTLAUF, GEMESSEN IST ES KEINER. Nachgemessen gegen
+// f091c39c, drei Lagen nebeneinander:
+//
+//   Lage 1  `followGroupMove` mitten im Lauf, Ziel ohne Meta  → beide null
+//   Lage 2  `followGroupMove` allein,          Ziel ohne Meta  → beide null
+//   Lage 3  `followGroupMove` mitten im Lauf, Ziel MIT Meta   → Gruppe steht
+//
+// Lage 2 ist die Antwort: der bloße Aufruf mit einem Ziel ohne Meta genügt, es
+// braucht keine Verschränkung. Und Lage 3 zeigt, dass die Verschränkung für sich
+// genommen harmlos ist. Die Ursache ist also nicht das Timing, sondern dass
+// `followGroupMove` die alte Kennung ABBAUT, ohne dass am Ziel eine Gruppe steht.
+//
+// WARUM ES TROTZDEM NIE PASSIERT IST. Beide heutigen Aufruf-Stellen legen die
+// Meta vorher an: der Geräte-Abgleich (`applyIncomingGroup` schreibt Meta und
+// Mitglieder, dann erst den Haken) und der Empfangs-Weg (`use-p2p-handlers.ts` —
+// dort verlangt `isMove` ein `accept`-Urteil, und das gibt es nur mit
+// `evt.groupMeta.founderProof`, also nur mit Meta im Paket). Die Zusage hing
+// damit an der REIHENFOLGE bei zwei fremden Aufrufern und an nichts in dieser
+// Funktion. Ein dritter Aufrufer hätte sie still gekippt, und der Ausgang wäre
+// eine verschwundene Gruppe ohne ein Wort gewesen (**S12**: unmöglich machen,
+// nicht verbieten).
+//
+// MUTANTEN — 6 gesetzt und einzeln gemessen (06.09.2026, gegen f091c39c,
+// Node v22.22.1): 5 mussten rot werden, 1 musste GRÜN bleiben. Hinter jedem
+// steht, an WELCHEM Halt er stirbt; der Lauf bricht beim ersten Fehler nicht ab,
+// es sind also alle roten Halte. Jeder Mutant wurde vor dem Ablesen daraufhin
+// geprüft, dass er wirklich im Baum steht (Muster-Treffer erzwungen).
+//   M-G  Meta-Übertrag in `followGroupMove` weg    → 4 rot: H1, H3, H8, H13
+//   M-H  Mitglieder-Übertrag weg                   → 2 rot: H4, H9
+//   M-I  Stammdaten-Lesen zurück VOR das `await`   → 3 rot: H10, H11, H12
+//   M-J  Rückgabe-Name wieder `meta?.name ?? ""`   → 1 rot: H13
+//   M-L  Abbau der alten Kennung weg               → 11 rot, darunter H2
+//        (die zehn übrigen sind ältere Abschnitte — der Abbau ist nicht neu)
+//   M-K  Umbenennung `quellMeta`/`quellMitglieder` → GRÜN, 283/283 (soll)
+// M-K ist der Riegel gegen einen Lauf, der auf NAMEN zeigt statt auf die
+// Zusicherung: eine durchgängige Umbenennung macht niemandem etwas kaputt und
+// darf diesen Abschnitt nicht rot machen.
+//
+// M-L ist der Riegel gegen die BEQUEME Reparatur: wer den Verlust dadurch
+// „behebt", dass er die alte Kennung einfach stehen lässt, hat die Gruppe danach
+// doppelt statt gar nicht — auch ein Ausgang, den es nicht geben darf.
+//
+// WAS HIER NICHT MEIN VERDIENST IST: H5 (Verlauf), H6 (Karte) und H7 (Wegweiser)
+// prüfen Verhalten, das `followGroupMove` schon vorher hatte — sie stehen hier,
+// weil sie in DIESER Verfassung (Ziel ohne Meta) noch nie gemessen waren. Ihre
+// eigenen Mutanten sitzen in den älteren Abschnitten.
+
+// (a) DER FALL OHNE WETTLAUF. Ziel leer, ein einziger Aufruf.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const L_ALT = "group-7777000011112222aaaa";
+legeBestandsgruppe(L_ALT, "Kegelclub", "owner");
+const L_NEU = await deriveBoundGroupIdFor(L_ALT);
+buehne(!!L_NEU && loadGroupMeta(L_ALT) !== null && loadGroupMembers(L_ALT).length === 2,
+  "die Bestandsgruppe steht und eine Ziel-Kennung ist ableitbar");
+buehne(loadGroupMeta(L_NEU) === null && loadGroupMembers(L_NEU).length === 0,
+  "und am ZIEL steht nichts — sonst prüfte dieser Abschnitt gar nicht den gemeldeten Fall");
+
+followGroupMove(L_ALT, L_NEU);
+
+// H1 + H2: die zwei Ausgänge, die schiefgehen können — nirgends, oder doppelt.
+ok(loadGroupMeta(L_NEU) !== null,
+  "nach dem Folgen hat die Gruppe am Ziel ein Zuhause (sonst ist sie NIRGENDS)");
+ok(loadGroupMeta(L_ALT) === null,
+  "und nur dort — die alte Kennung ist abgebaut, die Gruppe steht nicht doppelt");
+// H3: es ist DIESELBE Gruppe, nicht eine leere Hülle unter neuem Namen.
+ok(loadGroupMeta(L_NEU)?.name === "Kegelclub" && loadGroupMeta(L_NEU)?.createdAt === "2026-01-02T03:04:05.000Z",
+  "Name und Anlege-Datum sind die der alten Gruppe — die Gruppe heißt nur anders");
+// H4: ohne Mitglieder gäbe es keine Gründerin, und die Eigentümer-Frage (11.41)
+// fände unter der neuen Kennung niemanden.
+const gefolgteMitglieder = loadGroupMembers(L_NEU);
+ok(gefolgteMitglieder.length === 2 && gefolgteMitglieder.find((m) => m.role === "owner")?.deviceId === ICH,
+  `die Mitglieder samt Gründer-Eintrag sind mitgekommen (fand ${gefolgteMitglieder.length})`);
+// H5 + H6: Inhalt und Karte. Ohne Karte steht die Gruppe in keiner Liste — dann
+// ist der Verlauf zwar da und trotzdem unerreichbar.
+ok(loadHistory(L_NEU).length === 2 && loadHistory(L_ALT).length === 0,
+  "der Verlauf ist mitgekommen");
+ok(loadPersistedChats().some((c) => c.id === L_NEU) && !loadPersistedChats().some((c) => c.id === L_ALT),
+  "die Chat-Karte steht unter der neuen Kennung — sonst stünde die Gruppe in keiner Liste");
+// H7: der Wegweiser. Ohne ihn käme die alte Kennung über ein spätes Paket zurück.
+ok(groupMovedTo(L_ALT) === L_NEU,
+  "der Wegweiser im Umzugs-Buch steht — die alte Kennung ist verbraucht");
+
+// (b) VERSCHRÄNKT AUF EINEM GERÄT (Frage 3 des Testers). Der eigene Lauf und das
+// Folgen greifen zeitlich ineinander: `migrateGroupsToBoundIds` läuft an, und
+// bevor es zum Zug kommt, meldet der Geräte-Abgleich denselben — weil
+// abgeleiteten und darum identischen — Umzug von einem anderen Gerät desselben
+// Kontos. Danach muss die Gruppe unter GENAU EINER Kennung stehen, vollständig.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const LV_ALT = "group-8888000011112222bbbb";
+legeBestandsgruppe(LV_ALT, "Kegelclub", "owner");
+const LV_NEU = await deriveBoundGroupIdFor(LV_ALT);
+buehne(!!LV_NEU && loadGroupMeta(LV_ALT) !== null, "die Bühne für die Verschränkung steht");
+
+const verschraenkt = migrateGroupsToBoundIds(ICH);   // BEWUSST nicht abgewartet
+followGroupMove(LV_ALT, LV_NEU);                        // fährt in den laufenden Umzug
+const [verschraenktesErgebnis] = await verschraenkt;
+
+// H8: genau eine Kennung trägt die Gruppe, und es ist die abgeleitete. Als
+// BEZIEHUNG gefragt (Summe), nicht als Vorkommen: „steht irgendwo" wäre auch
+// dann wahr, wenn sie doppelt stünde.
+const traegerZahl = (loadGroupMeta(LV_ALT) ? 1 : 0) + (loadGroupMeta(LV_NEU) ? 1 : 0);
+ok(traegerZahl === 1 && loadGroupMeta(LV_NEU) !== null,
+  `nach der Verschränkung steht die Gruppe unter GENAU EINER Kennung, der abgeleiteten (fand ${traegerZahl})`);
+// H9: und vollständig — nichts verloren, nichts gedoppelt.
+ok(loadGroupMembers(LV_NEU).length === 2 && loadGroupMembers(LV_ALT).length === 0,
+  `die Mitglieder stehen genau einmal am Ziel (fand ${loadGroupMembers(LV_NEU).length})`);
+ok(loadHistory(LV_NEU).length === 2 && loadHistory(LV_ALT).length === 0,
+  "und der Verlauf ebenso");
+// H13: der gemeldete Name. Hier ist das Folgen dem eigenen Lauf zuvorgekommen —
+// unter der alten Kennung steht nichts mehr, aus der ist also kein Name mehr zu
+// holen. Er muss aus der LEBENDEN Gruppe kommen: `runGroupMoves` kündigt die
+// Umbenennung der alten Karte nur an, wenn `move.name` gefüllt ist. Leer hieße,
+// die Mitglieder erfahren nie, dass ihre alte Karte tot ist.
+ok(verschraenktesErgebnis?.name === "Kegelclub",
+  `auch der zuvorgekommene Umzug meldet den Namen der lebenden Gruppe (war "${verschraenktesErgebnis?.name}")`);
+
+// (c) DAS ABLEITUNGS-FENSTER. Zwischen dem Anfang von `moveOwnGroup` und seinem
+// ersten Schreibvorgang liegt ein `await` (`deriveBoundGroupIdFor`). Was in
+// diesem Fenster an der alten Gruppe passiert — eine Umbenennung, ein neues
+// Mitglied aus einem eintreffenden Paket —, muss mitkommen; Stammdaten, die VOR
+// dem `await` gelesen wurden, sind danach ein Stand, den es nicht mehr gibt.
+//
+// Das Fenster wird über `crypto.subtle.deriveBits` genau getroffen: es ist im
+// ganzen Lauf der EINZIGE Aufruf davon und er sitzt in `deriveFromAccountKey`,
+// also mitten in der Ableitung. Feuert der Riegel nicht (weil die Ableitung
+// einmal anders gebaut wird), wird dieser Lauf ROT statt still grün — ein
+// Halt, der sein eigenes Fenster nicht mehr trifft, misst sonst nichts.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+const LW_ALT = "group-9999000011112222cccc";
+legeBestandsgruppe(LW_ALT, "Kegelclub", "owner");
+buehne(loadGroupMeta(LW_ALT)?.name === "Kegelclub", "die Bühne fürs Ableitungs-Fenster steht");
+
+let imFensterGefeuert = false;
+const echteDeriveBits = globalThis.crypto.subtle.deriveBits.bind(globalThis.crypto.subtle);
+globalThis.crypto.subtle.deriveBits = async (...args) => {
+  const bits = await echteDeriveBits(...args);
+  if (!imFensterGefeuert) {
+    imFensterGefeuert = true;
+    saveGroupMeta({ ...loadGroupMeta(LW_ALT), name: "Kegelclub Süd" });
+    addGroupMember(LW_ALT, { deviceId: "SPAET-DAZU", displayName: "Spät dazu", role: "member" });
+  }
+  return bits;
+};
+const [imFenster] = await migrateGroupsToBoundIds(ICH);
+globalThis.crypto.subtle.deriveBits = echteDeriveBits;
+
+buehne(imFensterGefeuert && !!imFenster,
+  "der Riegel hat wirklich im Ableitungs-Fenster zugeschlagen und der Umzug lief");
+// H10 + H11: der Stand von JETZT zieht um, nicht der von vor dem `await`.
+ok(loadGroupMeta(imFenster.to)?.name === "Kegelclub Süd",
+  "eine Umbenennung im Ableitungs-Fenster kommt mit");
+ok(loadGroupMembers(imFenster.to).some((m) => m.deviceId === "SPAET-DAZU"),
+  "und ein im Fenster aufgenommenes Mitglied ebenso");
+// H12: der gemeldete Name. `runGroupMoves` kündigt die Umbenennung der alten
+// Karte nur an, wenn `move.name` gefüllt ist — ein leerer Name heißt hier also
+// „die Mitglieder sehen nie, dass ihre alte Karte tot ist".
+ok(imFenster.name === "Kegelclub Süd",
+  `der gemeldete Umzug trägt den Namen der lebenden Gruppe (war "${imFenster.name}")`);
+
 // ── Ergebnis ────────────────────────────────────────────────────────────────
 //
 // DER BODEN (1414ci). Die Zahl der Prüfzeilen stand bis hierher als Angabe in
@@ -2032,7 +2205,7 @@ ok(await deriveBoundGroupIdFor(K_ALT) === null,
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 269;
+const BODEN = 283;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;
