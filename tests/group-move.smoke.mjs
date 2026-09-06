@@ -1402,6 +1402,7 @@ ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 // überschreibt. Wer diesen Abschnitt später kürzt, muss (B) behalten.
 
 const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
+const { deliveryTargetsFor, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
 const { buildGroupRecipients } = await import("../src/app/lib/app-helpers.ts");
 
 // ── (A) Die Auskunft: wer gilt als versorgt? ────────────────────────────────
@@ -1621,7 +1622,14 @@ function baueVersandMantel(ergebnisse) {
     },
     getSigningKey: () => "signier-schluessel",
     settleGroupFanout,                    // die ECHTE Auskunft
-    sendMessageWakeup: (_von, _key, an) => { mProtokoll.geweckt.push(an); },
+    // 1661: Der Mantel fragt seit Schritt D die Zustell-Tuer nach ZWEI Spalten —
+    // Ziel-Menge und Weck-Kanal. Beide ECHT, aus demselben Grund wie
+    // `settleGroupFanout`: gemessen werden soll, was wirklich herauskommt, nicht
+    // ein Nachbau. Der Weck-Ruf selbst bleibt gestellt (er ginge sonst ins Netz).
+    deliveryTargetsFor,
+    deliveryWakeFor,
+    waker: () => ({ deviceId: ICH, publicKeyJwk: {}, signingKey: "signier-schluessel" }),
+    sendDeliveryWake: (_wer, ziel) => { mProtokoll.geweckt.push(ziel.deviceId); },
   };
   return new Function(
     ...Object.keys(bausteine),
@@ -1789,7 +1797,14 @@ ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorg
   "der Versand liest, OB das Parken in der Outbox gelungen ist");
 ok(/return versorgt === recipients\.length;/.test(fanoutSrc),
   "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
-ok(/return settleGroupFanout\(evt, recipients, results,/.test(appSrc),
+// 1661 (Schritt D): der zweite Wert heißt hier seit dem Umhängen `targets` — die
+// Ziel-Menge kommt jetzt aus der Zeile `group-timeline` statt roh aus dem
+// Parameter. Gefragt wird darum nach der FORM (dieselbe Menge, an die gesendet
+// wurde, und dieselben Ergebnisse), nicht nach dem Namen: ein Anker, der bei
+// einer Umbenennung ausschlägt, wird beim nächsten fremden Umbau weggeklickt
+// statt gelesen (1575c). Die Zusage selbst ist unberührt — App.tsx gibt weiter
+// genau diese Auskunft zurück.
+ok(/return settleGroupFanout\(evt, \w+, results,/.test(appSrc),
   "und `dispatchGroupEvent` in App.tsx gibt genau diese Auskunft zurück (sonst hinge der Anker in der Luft)");
 
 // DER BELEG WIRD BEIGELEGT (1414an). Der Empfangs-Weg wird oben ausgeführt, der

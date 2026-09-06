@@ -4903,26 +4903,40 @@ SMOKE_TESTS=(
   #        nur der nicht erreichten.
   #        WAS ER NICHT KANN, und das gehoert dazu: er sagt NICHTS darueber, ob
   #        die App diese Tuer benutzt — er misst, dass sie richtig ANTWORTET.
-  #        Das ist seit 1661b die Zusage des Laufs
-  #        `delivery-pipeline-wired.smoke.mjs` (BEIM NAMEN genannt, nicht als
-  #        „der Eintrag darunter"): Nachricht, Datei, Anruf und Klingeln gehen
-  #        durch die Tuer, und die Ziel-Mengen haben sich dabei nicht
-  #        verschoben. Die uebrigen Sorten noch nicht, und ein zweiter Weg
-  #        hinaus ist weiter offen — solange die tieferliegenden Sende-
-  #        Funktionen von ueberall erreichbar sind, ist die Tuer eine Bitte und
-  #        kein Riegel.
+  #        Das ist die Zusage des Laufs `delivery-pipeline-wired.smoke.mjs`
+  #        (BEIM NAMEN genannt, nicht als „der Eintrag darunter"): die dort
+  #        aufgezaehlten Sorten gehen durch die Tuer, und die Ziel-Mengen haben
+  #        sich dabei nicht verschoben. WELCHE das sind, steht in seiner Tabelle
+  #        `STELLEN` und NICHT hier — die Menge waechst mit jedem Umhaenge-
+  #        Schritt (1661b/c/d/m), eine Aufzaehlung an dieser Stelle waere beim
+  #        naechsten still falsch (1661l). Ein zweiter Weg hinaus ist weiter
+  #        offen: solange die tieferliegenden Sende-Funktionen von ueberall
+  #        erreichbar sind, ist die Tuer eine Bitte und kein Riegel (Schritt E).
   #        UND SIE SCHWEIGT NICHT, WO SIE NICHT TRAEGT: eine Sorte, die diese
   #        Tuer nicht nimmt (`server-relay`, das Haus — es liegt in 1646), WIRFT.
   #        Ohne das liefe der Aufruf durch, faende null Ziele und meldete „nicht
   #        zugestellt" — ununterscheidbar von einem echten Fehlschlag, und genau
   #        diese Sorte Schweigen hat 1641 zwei Dutzend Mal eingesammelt (**P16**).
-  #        Gemessen gegen f9ae5c9b: hier (Node 22.22.1) heil 5/5 gruen, ein
-  #        Mutant 5/5 rot; auf der Gate-Maschine (Node 22.23.2) einzeln
-  #        gefahren 3/3 gruen und derselbe Mutant 3/3 rot. Neun Mutanten je rot
-  #        an sechs verschiedenen Halten, einer absichtlich GRUEN GEBLIEBEN
-  #        (durchgehende Umbenennung), und einer — die Vertauschung von Termin
-  #        und Aufgabe — laesst den ZAEHL-Halt gruen und stirbt allein an den
-  #        Richtungs-Halten: eine Vertauschung traegt dieselben Werte.
+  #        SEIT SCHRITT M EIN ABSCHNITT MEHR (1661m): der Maszstab fuer
+  #        Rueckzuege. Ein Rueckzug teilt die Zeile seiner Einladung nur, wenn er
+  #        sich in KEINER Spalte von ihr unterscheidet — die Termin-Absage tut
+  #        das, der Aufgaben- und der Listen-Rueckzug nicht und haben je eine
+  #        eigene Zeile. Gemessen als abgeleitete GROESSE (in wie vielen
+  #        Haltbarkeits-Feldern jeder von seiner Einladung abweicht: 4 gegen 2)
+  #        samt Richtung, denn eine Vertauschung traegt dieselben Werte.
+  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. Gegen f9ae5c9b: hier
+  #        (Node 22.22.1) heil 5/5 gruen, ein Mutant 5/5 rot; auf der
+  #        Gate-Maschine (Node 22.23.2) einzeln gefahren 3/3 gruen, derselbe
+  #        Mutant 3/3 rot. Nach Schritt M dort noch einmal beides: heil 3/3
+  #        gruen, die Vertauschung der zwei Rueckzuege 3/3 rot.
+  #        JEDER EINZELNE MUTANT MIT SEINEM HALT STEHT IM KOPF DES LAUFS, nicht
+  #        hier — und hier steht bewusst keine Gesamtzahl mehr: sie waechst mit
+  #        jedem Abschnitt, wird von allein falsch und sieht dabei aus wie
+  #        Ordnung (**A20**). Zwei Sachen, die man dort nachlesen soll: einer
+  #        bleibt absichtlich GRUEN (durchgehende Umbenennung bzw. umformulierte
+  #        Begruendung — ein Lauf, der darauf ausschlaegt, zeigt auf Namen statt
+  #        auf Zusagen), und drei Halte haben KEINEN eigenen Mutanten, mit Grund
+  #        je Halt.
   #        WARUM ER NICHT BEI SEINEN VERWANDTEN STEHT: die Eintraege um
   #        `delivery-targets.smoke.mjs` verweisen aufeinander mit „der Eintrag
   #        darueber"/„darunter". Ein Eintrag dazwischen macht jeden dieser
@@ -4950,6 +4964,17 @@ SMOKE_TESTS=(
   #        am ECHTEN Push-Modul gegen einen abgefangenen `fetch` ausgefuehrt
   #        (`/push/call` gegen `/push/wakeup`); und der echte `fanOutText` laeuft
   #        wirklich, samt Blick in die Warteschlange VOR dem Senden.
+  #        SEIT SCHRITT D mehrere Sorten in ZWEI Dateien statt drei in einer
+  #        (welche, sagt die Tabelle `STELLEN` im Lauf selbst — sie waechst), und
+  #        ein Abschnitt fuer die eine Stelle, an der das Umhaengen des Kreises
+  #        eine Ziel-Menge verschieben koennte: die Bereiche geben der Tuer schon
+  #        AUFGEFAECHERTE Geraete-Kennungen, `person-devices` darueber ist nur
+  #        dann verhaltenserhaltend, wenn die Auffaecherung idempotent ist —
+  #        gemessen statt angenommen, mit Gegenproben in beide Richtungen. Dazu
+  #        zwei Halte auf den Unterschied zwischen dem Moment und den uebrigen
+  #        sechs Bereichen (eigene Weck-Sorte, stiller Rueckzug): genau darauf
+  #        gab es keinen, und der erste Mutant dagegen blieb GRUEN — die
+  #        Aufteilung haette still zusammenfallen koennen.
   #        SEIT SCHRITT C ZWEI HALTE MEHR. Die Sende-Historie hat ZWEI
   #        Zeitpunkte: die Nachricht bucht „gesendet" NACH dem Senden, Datei und
   #        Aufgabe schon beim VORMERKEN (dort ist es eine Resend-Drossel, keine
@@ -4969,16 +4994,29 @@ SMOKE_TESTS=(
   #        Zeile richtig antwortet, nicht dass jene Stellen sie fragen. Und er
   #        sagt nichts darueber, ob es noch einen zweiten Weg hinaus gibt; das
   #        ist Schritt E.
-  #        Gemessen gegen 0a863546 + diesem Umbau: hier (Node 22.22.1) heil 5/5
-  #        gruen; auf der Gate-Maschine (Node 22.23.2) einzeln gefahren heil 3/3
-  #        gruen und ein Mutant 3/3 rot. Nach Schritt C noch einmal beides: heil
-  #        3/3 gruen und ein Mutant 3/3 rot, wieder auf der Gate-Maschine. Neun Mutanten, acht je ROT 3/3 an ACHT VERSCHIEDENEN Halten,
-  #        einer absichtlich GRUEN GEBLIEBEN (durchgehende Umbenennung zweier
-  #        Tuer-Funktionen). Ein zehnter (`group-call` -> `anchor-fanout`) blieb
-  #        ebenfalls gruen, und das ist eine Messung und keine Luecke: fuer einen
-  #        gewoehnlichen Kontakt liefern beide Formen dieselbe Menge — dieser
-  #        Lauf nagelt fuers Klingeln fest, DASS und WIE WEIT aufgefaechert wird,
-  #        nicht ueber welchen der beiden Wege.
+  #        SEIT SCHRITT M ZWEI SORTEN MEHR (1661m): die zwei Rueckzuege stehen
+  #        als EIGENE Zeilen da und nicht als `revoke: true` an ihrer Einladung —
+  #        sie weichen in der Haltbarkeit ab. Warum das eine eigene Zeile
+  #        rechtfertigt, misst `delivery-pipeline.smoke.mjs`; hier steht nur,
+  #        DASS der Hook sie durch die Tuer schickt.
+  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. Gegen 0a863546 + dem
+  #        Umbau: hier (Node 22.22.1) heil 5/5 gruen; auf der Gate-Maschine
+  #        (Node 22.23.2, einzeln gefahren) heil 3/3 gruen und ein Mutant 3/3
+  #        rot. Nach Schritt C, D und M dort je noch einmal beides: heil 3/3
+  #        gruen und ein Mutant 3/3 rot.
+  #        JEDER EINZELNE MUTANT MIT SEINEM HALT STEHT IM KOPF DES LAUFS, nicht
+  #        hier — und hier steht bewusst keine Gesamtzahl mehr. Sie ist mit jedem
+  #        Umhaenge-Schritt gewachsen, und genau an dieser Stelle standen darum
+  #        zwei einander widersprechende Zaehlungen nebeneinander, ohne dass ein
+  #        Lauf davon rot geworden waere: eine falsche Aufzaehlung faellt beim
+  #        Lesen auf, eine falsche Summe sieht aus wie Ordnung (**A20**, 1661l).
+  #        Zwei Sachen dort nachlesen: zwei Mutanten bleiben ABSICHTLICH gruen
+  #        (Umbenennungen, davon eine per Alias in der quelltext-geprueften
+  #        Datei), und einer (`group-call` -> `anchor-fanout`) blieb gruen, ohne
+  #        dass es eine Luecke ist — fuer einen gewoehnlichen Kontakt liefern
+  #        beide Formen dieselbe Menge; dieser Lauf nagelt fuers Klingeln fest,
+  #        DASS und WIE WEIT aufgefaechert wird, nicht ueber welchen der zwei
+  #        Wege.
   #        Nach dem fremden Commit dc5baefa (1662b, u.a. `sync-engine.ts` — ein
   #        Modul, durch das dieser Lauf geht) noch einmal gefahren, VOR dem
   #        Nachlesen ob es greifen kann (1562aa): heil 3/3 gruen, ein Mutant 3/3

@@ -54,8 +54,9 @@
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
  *
- *  - **Anruf und Klingeln gehen nur mit ZWEI Spalten durch.** Für beide sind
- *    Haltbarkeit, Spiegel und Offline in der Tabelle `none`/`drop` — es bleiben
+ *  - **Drei Sorten gehen nur mit ZWEI Spalten durch: Anruf, Klingeln und der
+ *    Kreis-Lebenslauf.** Beim Anruf und beim Klingeln sind Haltbarkeit, Spiegel
+ *    und Offline in der Tabelle ohnehin `none`/`drop` — es bleiben
  *    Ziele und Weckruf, und genau die kommen seit dem Umhängen aus der Zeile
  *    ({@link deliveryTargetsFor}, {@link deliveryWakeChannels}). Der Transport
  *    selbst läuft weiter beim Feature, und das ist gemessen und nicht bequem:
@@ -68,6 +69,16 @@
  *    fehlt, ist keine fünfte Spalte, sondern eine sechste Frage, die die Card
  *    nicht stellt: **wird je Ziel nacheinander gesendet oder alles auf einmal?**
  *    Sie ist hier benannt und nicht beantwortet.
+ *  - **Der Kreis-Lebenslauf ist der dritte Fall, aus einem anderen Grund.**
+ *    Seine Haltbarkeit ist kein bloßes „park bei Fehlschlag", sondern ein
+ *    eigener Abrechnungs-Schritt (`settleGroupFanout`) mit einer **P16**-Zusage
+ *    aus 1414s — ist JEDER Empfänger versorgt, zugestellt oder verlässlich
+ *    geparkt? —, mit dem Räumen überholter Warteschlangen-Einträge, mit einer
+ *    Reihenfolge, an der der Austritt aus 1484 hängt, und mit drei eigenen
+ *    Prüfläufen samt Quelltext-Anker. Ihn hierher zu falten wäre kein Umhängen,
+ *    sondern ein Umbau an genau der Wand, an der 1484 einen Austritt ganz
+ *    verloren hat. Ziele und Weckruf kommen aus der Zeile, der Rest bleibt —
+ *    als eigener Schritt, nicht als Nebenzug.
  *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
  *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
  *    Sende-Weg, sondern eine Ebene höher beim Ablegen der Nachricht
@@ -93,14 +104,14 @@
  *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre fünf Spalten
  *    vorher und trägt sie ein.
  *
- * DREI ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
- * hat zehn Zeilen; hier stehen dreizehn. Nichts davon ist eine neue Sorte: Beim
- * Nachmessen für Schritt A hat sich jedes Mal gezeigt, dass EINE Card-Zeile für
- * eine Spalte ZWEI Antworten geben müsste. In einer Prosa-Tabelle geht das (dort
- * steht der Halbsatz daneben); in einem `Record` geht es nicht — die Tabelle
- * müsste sich für eine Antwort entscheiden und die andere still verlieren.
- * Genau diese Sorte Verlust hat das Deckblatt eingesammelt, darum sind es drei
- * Zeilen geworden:
+ * FÜNF ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
+ * hat zehn Zeilen; hier stehen fünfzehn. Nichts davon ist eine neue Sorte: Beim
+ * Nachmessen hat sich jedes Mal gezeigt, dass EINE Card-Zeile für eine Spalte
+ * ZWEI Antworten geben müsste. In einer Prosa-Tabelle geht das (dort steht der
+ * Halbsatz daneben); in einem `Record` geht es nicht — die Tabelle müsste sich
+ * für eine Antwort entscheiden und die andere still verlieren. Genau diese Sorte
+ * Verlust hat das Deckblatt eingesammelt, darum sind es fünf Aufteilungen
+ * geworden:
  *
  *  - **`call` / `group-call`** — die Card führt „Anruf / Klingeln" als eine
  *    Zeile. Gemessen unterscheiden sie sich in ZWEI Spalten: der 1:1-Anruf löst
@@ -113,7 +124,25 @@
  *    als eine Zeile und muss für den Spiegel „nur Momente" dazuschreiben.
  *    Gemessen ist der Moment der einzige angemeldete Bereich UND hat eine eigene
  *    Weck-Sorte samt stillem Rückzug.
+ *  - **`task` / `task-revoke`** und **`task-list` / `task-list-revoke`** — die
+ *    zwei jüngsten, und sie haben einen ausgesprochenen MASSSTAB statt eines
+ *    Einzelfall-Urteils (Entscheidung 1661m): *ein Rückzug teilt die Zeile
+ *    seiner Einladung nur, wenn er sich in KEINER Spalte von ihr unterscheidet.*
+ *    Die Termin-Absage tut das — ihr Unterschied steckt allein in der
+ *    Weck-Sorte, und dafür hat `wake` mit `onRevoke` schon einen Platz IN der
+ *    Zeile; sie geht darum weiter als `deliver("calendar", …, revoke: true)`
+ *    hinaus, ebenso die Momente-Rücknahme. Diese zwei nicht: gemessen weicht der
+ *    Aufgaben-Rückzug in ZWEI Haltbarkeits-Feldern von seiner Einladung ab, der
+ *    Listen-Rückzug in VIER — und die beiden Rückzüge weichen auch
+ *    UNTEREINANDER ab, obwohl beide „Rückzug" heißen.
  *
+ *    Kein Rückzugs-WERT in der Haltbarkeits-Spalte, und das ist der Grund: bei
+ *    `wake` ist `onRevoke` ein kleiner Wert aus einer Handvoll Sorten, bei
+ *    `durability` müsste er eine ganze {@link DurabilityRule} sein — eine zweite
+ *    vollständige Zeile, versteckt in einer Zeile. Dieselbe Bauform, die aus der
+ *    Datei-Spalte herausgeholt wurde, nur eine Ebene höher (**A20**).
+ *
+
  * Zwei Angaben der Card sind dabei schärfer geworden, beide am Code nachgelesen:
  * der Aufgaben-Topf heißt `task`/`task_list` (nicht `tasks`), und der Spiegel
  * der Kreis-Nachricht ist nicht bloß „gedeckelt und spät", sondern
@@ -144,6 +173,8 @@ export type DeliveryKind =
   | "calendar"
   | "task"
   | "task-list"
+  | "task-revoke"
+  | "task-list-revoke"
   | "call"
   | "group-call"
   | "space"
@@ -503,6 +534,76 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
   },
 
+  /**
+   * Rückzug einer geteilten Aufgabe (der Sender hat sie gelöscht).
+   *
+   * EIGENE ZEILE, NICHT `task` MIT `revoke: true` — und der Maßstab dahinter
+   * gilt für jeden künftigen Rückzug (Entscheidung 1661m): ein Rückzug teilt
+   * die Zeile seiner Einladung nur, wenn er sich in KEINER Spalte von ihr
+   * unterscheidet. Die Termin-Absage tut das (der Unterschied steckt allein in
+   * der Weck-Sorte, und dafür hat `wake` mit `onRevoke` schon einen Platz in
+   * der Zeile); dieser hier nicht.
+   *
+   * Gemessen weicht er in ZWEI Spalten von `task` ab: er führt keine
+   * Sende-Historie, und sein Nachlieferer ist die Warteschlange allein, ohne
+   * Delta-Rebuilder. Eine gemeinsame Zeile müsste sich für je eine der beiden
+   * Antworten entscheiden und die andere still verlieren — genau der Verlust,
+   * den dieses Deckblatt einsammelt.
+   */
+  "task-revoke": {
+    targets: {
+      how: "anchor-only",
+      why: "Die übrigen Mitglieder-Kennungen der Aufgabe, so wie sie beim Löschen dastanden (`dispatchInviteRemovalMessages`). Dieselbe Lücke wie bei der Einladung: zeigt eine auf ein totes Gerät, erreicht der Rückzug niemanden — und dort bleibt die gelöschte Aufgabe stehen.",
+    },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack",
+      // Kein Eintrag in der Sende-Historie — anders als bei der Einladung. Der
+      // Rückzug ist queue-gedeckt: er hat keinen Delta-Rebuilder, dem eine
+      // Vorab-Marke etwas ersparen müsste.
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
+  /**
+   * Rückzug einer geteilten Liste (der Ersteller hat sie gelöscht oder ein
+   * Mitglied entfernt).
+   *
+   * Die fünfte Aufteilung, und die deutlichste: er weicht von `task-list` in
+   * VIER Spalten ab und trägt damit die volle TERMIN-Form — vorgemerkt erst
+   * nach einem Fehlschlag, ohne Quittungs-Kennung, ohne Sende-Historie, ohne
+   * Delta-Nachlieferer. Gegen den Aufgaben-Rückzug daneben ist er in zwei
+   * Spalten anders, obwohl beide „Rückzug" heißen.
+   *
+   * DASS DAS SO IST, IST HIER NUR AUFGESCHRIEBEN UND NICHT GEHEILT. Der
+   * Begründungs-Satz im Code („die Rückzüge sind queue-gedeckt") trägt für die
+   * fehlende Quittung nicht — das ist die vierte Fundstelle derselben
+   * Haltbarkeits-Frage nach Termin, Kreis-Chat und Aufgabe und liegt darum bei
+   * 1645 (dort als 1645d), nicht als vierter Einzel-Riegel hier (**A20**).
+   */
+  "task-list-revoke": {
+    targets: {
+      how: "anchor-only",
+      why: "Die betroffenen Mitglieder-Kennungen der Liste (`dispatchListRevokeMessages`: bei `deleted` alle außer den eigenen Geräten, bei `removed` die Rausgeworfenen). Wie bei der Einladung ohne Auflösung der Geschwister-Geräte.",
+    },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: {
+      parkAt: "after-failed-send",
+      // Kein `_ob` im Paket, also auch keine Quittung, auf die zu warten wäre —
+      // der Eintrag geht auf den eigenen Sende-Erfolg hin weg, und der sagt nur,
+      // dass der Datenkanal die Bytes genommen hat. 1645d.
+      clearedBy: "own-send-ok",
+      sendHistory: false,
+      resend: "flush",
+    },
+    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+  },
+
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
   call: {
     targets: { how: "anchor-fanout" },
@@ -773,7 +874,16 @@ export interface DeliveryWire {
    * die Gegenseite sie hat — genau diese Verwechslung ist der Termin-Defekt.
    */
   send(target: DeliveryTarget): Promise<boolean>;
-  /** Die Leitung anstoßen, bevor gesendet wird (lazy mesh, idempotent). */
+  /**
+   * Was vor dem Senden je Ziel sichergestellt sein muss — idempotent, ohne
+   * Rückgabe.
+   *
+   * Zwei gemessene Anlässe: die Leitung anstoßen (lazy mesh), und einen
+   * ÜBERHOLTEN Warteschlangen-Eintrag räumen, den diese Sendung ersetzt (die
+   * Rückzüge tun das, damit die Einladung sie nicht überholt). Beides läuft vor
+   * dem Vormerken, also unabhängig davon, ob die Zeile `before-send` oder
+   * `after-failed-send` sagt.
+   */
   ensure?(target: DeliveryTarget): void;
   /**
    * Die Sendung für dieses Ziel dauerhaft vormerken (Outbox).

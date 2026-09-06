@@ -417,23 +417,23 @@ export function useCalendarSyncOutbox(opts: {
       // zu landen, die nie wieder gefüllt wird.
       const wire = await inlineMomentMedia(detail.moment);
       if (!wire) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-moment`. Sie steht
+      // getrennt von den übrigen sechs Bereichen, weil der Moment sich in zwei
+      // Spalten von ihnen unterscheidet: eigene Weck-Sorte (`moment`, mit stillem
+      // Rückzug) und als EINZIGER Bereich am Geräte-Abgleich angemeldet.
+      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         // Room betreten wie bei JEDEM anderen Gruppen-Inhalt (Pinnwand/Bring/Poll/
         // Kosten/Budget) — der Momente-Versand war als einziger ohne. Steht die
         // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
-        manager.connect(roomId);
-        const sent = await manager.sendMoment(roomId, wire);
-        if (!sent) {
-          // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
-          // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
-          // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
-          // angehängt (`flushPendingMoments`).
-          addMomentPending(roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment });
-          wakePeer(peerId, 'moment');
-        }
-      }
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendMoment(t.roomId, wire),
+        // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
+        // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
+        // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
+        // angehängt (`flushPendingMoments`).
+        park: (t) => { addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
     // Weck-Ruf mit 'revoke' (STILL), nicht 'moment': der Moment verschwindet beim
     // Empfänger — „Neuer Moment" für eine Rücknahme wäre eine falsche Meldung
@@ -441,41 +441,32 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMomentRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentRevoke(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
-        if (!sent) {
-          addMomentPending(roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'revoke');
-        }
-      }
+      // 1661 (Schritt D): dieselbe Zeile `group-moment`, nur mit `revoke: true` —
+      // daraus wählt die Tür die STILLE Weck-Sorte. Der Satz darüber stand
+      // vorher als getippte Zeichenkette `'revoke'` daneben.
+      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
+        send: (t) => manager.sendMomentRevoke(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        park: (t) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
     const onSendMomentReact = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentReactMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentReact(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
-        if (!sent) {
-          addMomentPending(roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'moment');
-        }
-      }
+      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        send: (t) => manager.sendMomentReact(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        park: (t) => { addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
     const onSendMomentComment = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: MomentCommentMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        const sent = await manager.sendMomentComment(roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId));
-        if (!sent) {
-          addMomentPending(roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg });
-          wakePeer(peerId, 'moment');
-        }
-      }
+      await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        send: (t) => manager.sendMomentComment(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        park: (t) => { addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Aufgaben-Status-Wechsel an alle Eingeladenen + Sender broadcasten (1108d)
@@ -505,19 +496,38 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        removeTaskPending(roomId, 'task_invite', detail.msg.taskId);
-        // 802 (4.77): Outbox-first mit Ack-ID (kein Delta-Rebuilder — der Rückzug ist
-        // queue-gedeckt; ein etwaiger alter Invite-Historie-Eintrag rebuildet sich als
-        // 'gone', weil das Mitglied/die Aufgabe lokal schon weg ist).
+      // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-revoke` — eine
+      // EIGENE Zeile und kein `revoke: true` an der Einladung. Er weicht von ihr
+      // in zwei HALTBARKEITS-Feldern ab (keine Sende-Historie, kein
+      // Delta-Nachlieferer); eine gemeinsame Zeile müsste sich für je eine
+      // Antwort entscheiden und die andere still verlieren.
+      //
+      // Verhalten unverändert — mit EINER benannten Ausnahme, die für jede
+      // `anchor-only`-Sorte gilt: die Tür wirft doppelte Anker weg, die Schleife
+      // hier tat das nicht. Sie kann damit keinen Empfänger verlieren, nur einen
+      // doppelten Versand verhindern; `dispatchInviteRemovalMessages` baut die
+      // Liste je Mitglied einmal, und der Austritts-Zweig daneben entdoppelt
+      // ohnehin von Hand.
+      //
+      // 802 (4.77): Outbox-first mit Ack-ID (kein Delta-Rebuilder — der Rückzug ist
+      // queue-gedeckt; ein etwaiger alter Invite-Historie-Eintrag rebuildet sich als
+      // 'gone', weil das Mitglied/die Aufgabe lokal schon weg ist).
+      const paket = jeZiel(() => {
         const ackId = makeAckId();
-        const msg = { ...detail.msg, _ob: ackId };
-        addTaskPending(roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg, ackId });
-        const sent = await manager.sendTaskInviteRevoke(roomId, msg);
-        if (!sent) wakePeer(peerId, 'revoke');
-      }
+        return { ackId, msg: { ...detail.msg, _ob: ackId } };
+      });
+      await deliver("task-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        // Der überholte Invite fliegt VOR dem Senden aus der Warteschlange, je
+        // Ziel und unabhängig davon, ob gesendet werden kann — sonst überholte
+        // er den Rückzug.
+        ensure: (t) => { removeTaskPending(t.roomId, 'task_invite', detail.msg.taskId); },
+        park: (t) => {
+          const { ackId, msg } = paket(t);
+          addTaskPending(t.roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg, ackId });
+        },
+        send: (t) => manager.sendTaskInviteRevoke(t.roomId, paket(t).msg),
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Rückzug einer geteilten LISTE (Ersteller hat gelöscht / Mitglied entfernt,
@@ -528,16 +538,19 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskListInviteRevoke = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskListInviteRevokeMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      for (const peerId of detail.recipientDeviceIds) {
-        if (peerId === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, peerId);
-        removeTaskPending(roomId, 'task_list_invite', detail.msg.listId);
-        const sent = await manager.sendTaskListInviteRevoke(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: detail.msg });
-          wakePeer(peerId, 'revoke');
-        }
-      }
+      // 1661 (Schritt M): durch die Zustell-Tür, Zeile `task-list-revoke`. Sie
+      // steht getrennt vom Aufgaben-Rückzug daneben, weil beide sich in zwei
+      // Spalten unterscheiden, obwohl beide „Rückzug" heißen: dieser hier merkt
+      // erst nach einem Fehlschlag vor und wartet auf keine Quittung — die volle
+      // Termin-Form. Nicht geheilt, nur sichtbar gemacht (1645d).
+      await deliver("task-list-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        // Wie beim Aufgaben-Rückzug: der überholte Listen-Invite fliegt vor dem
+        // Senden aus der Warteschlange.
+        ensure: (t) => { removeTaskPending(t.roomId, 'task_list_invite', detail.msg.listId); },
+        send: (t) => manager.sendTaskListInviteRevoke(t.roomId, detail.msg),
+        park: (t) => { addTaskPending(t.roomId, { kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: detail.msg }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Austritt aus einer geteilten Aufgabe (Empfänger hat gelöscht) an Sender +
@@ -957,16 +970,24 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ entry: PinboardEntry; recipientDeviceIds: string[] }>).detail;
       if (!detail?.entry || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: PinboardMessage = { _t: 'pinboard_post', senderDeviceId: myDeviceId, entry: detail.entry };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendPinboard(roomId, msg);
-        if (!sent) {
-          addPinboardPending(roomId, detail.entry);
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area`. Verhalten
+      // unverändert — die Zeile sagt, was hier vorher als Schleife stand:
+      // `person-devices` (jedes belegte Gerät jeder übergebenen Person, über die
+      // Empfänger-Tür), vorgemerkt erst nach einem Fehlschlag, keine
+      // Sende-Historie, geweckt mit `family`. Dass diese sechs Bereiche keinen
+      // Weg zum EIGENEN Zweitgerät haben, steht in der Zeile (`mirror: none`) und
+      // hat sein eigenes Deckblatt — 1655. Hier wird nichts repariert.
+      //
+      // Die Anker sind schon Geräte-Kennungen (`recipientDevicesOf` hat je
+      // Mitglied bereits aufgefächert); `person-devices` darüber ist idempotent —
+      // die Geschwister eines Geschwister-Geräts sind dieselbe Person. Gemessen
+      // in `tests/delivery-pipeline-wired.smoke.mjs`.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendPinboard(t.roomId, msg),
+        park: (t) => { addPinboardPending(t.roomId, detail.entry); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // „Wer bringt was"-Liste (11.19): P2P an alle Gruppen-Mitglieder-Geräte.
@@ -974,16 +995,14 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ list: BringList; recipientDeviceIds: string[] }>).detail;
       if (!detail?.list || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: BringListMessage = { _t: 'bring_list_post', senderDeviceId: myDeviceId, list: detail.list };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendBringList(roomId, msg);
-        if (!sent) {
-          addBringPending(roomId, detail.list);
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
+      // Pinnwand oben.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendBringList(t.roomId, msg),
+        park: (t) => { addBringPending(t.roomId, detail.list); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Einkaufsliste (5.62): kontakt-basiert an alle Haushalts-Mitglieder-Geräte —
@@ -1010,16 +1029,14 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ poll: Poll; recipientDeviceIds: string[] }>).detail;
       if (!detail?.poll || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: PollMessage = { _t: 'poll_post', senderDeviceId: myDeviceId, poll: detail.poll };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendPoll(roomId, msg);
-        if (!sent) {
-          addPollPending(roomId, detail.poll);
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
+      // Pinnwand oben.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendPoll(t.roomId, msg),
+        park: (t) => { addPollPending(t.roomId, detail.poll); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Stundenplan (11.28): P2P an alle Gruppen-Mitglieder-Geräte.
@@ -1027,16 +1044,14 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ plan: TimetablePlan; recipientDeviceIds: string[] }>).detail;
       if (!detail?.plan || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: TimetablePlanMessage = { _t: 'timetable_plan', senderDeviceId: myDeviceId, plan: detail.plan };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendTimetablePlan(roomId, msg);
-        if (!sent) {
-          addTimetablePending(roomId, detail.plan);
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
+      // Pinnwand oben.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendTimetablePlan(t.roomId, msg),
+        park: (t) => { addTimetablePending(t.roomId, detail.plan); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Kosten-Item (11.22): Ausgabe/Ausgleich P2P an alle Gruppen-Mitglieder-Geräte.
@@ -1044,16 +1059,14 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ kind: CostItemKind; item: Expense | Settlement; recipientDeviceIds: string[] }>).detail;
       if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: CostItemMessage = { _t: 'cost_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendCostItem(roomId, msg);
-        if (!sent) {
-          addCostPending(roomId, detail.kind, detail.item);
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
+      // Pinnwand oben.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendCostItem(t.roomId, msg),
+        park: (t) => { addCostPending(t.roomId, detail.kind, detail.item); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     // Budget-Item (11.23): Einstellung/Ausgabe des persönlichen Frei-Betrags P2P an
@@ -1063,16 +1076,14 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ kind: BudgetItemKind; item: BudgetConfig | BudgetEntry; recipientDeviceIds: string[] }>).detail;
       if (!detail?.item || !detail?.kind || !Array.isArray(detail.recipientDeviceIds)) return;
       const msg: BudgetItemMessage = { _t: 'budget_item', senderDeviceId: myDeviceId, kind: detail.kind, item: detail.item };
-      for (const target of detail.recipientDeviceIds) {
-        if (!target || target === myDeviceId) continue;
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        const sent = await manager.sendBudgetItem(roomId, msg);
-        if (!sent) {
-          addBudgetPending(roomId, { kind: detail.kind, item: detail.item });
-          wakePeer(target, 'family');
-        }
-      }
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-area` — siehe die
+      // Pinnwand oben.
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        send: (t) => manager.sendBudgetItem(t.roomId, msg),
+        park: (t) => { addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
+        wake: (t, how) => sendDeliveryWake(waker, t, how),
+      });
     };
 
     window.addEventListener('aregoland-send-budget-item', onSendBudgetItem);

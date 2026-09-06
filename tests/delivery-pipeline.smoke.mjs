@@ -44,6 +44,16 @@
 //     BEZIEHUNG zwischen zwei Zeilen (Termin gegen Aufgabe: genau drei von fuenf
 //     Spalten verschieden, und welche), nicht das Vorkommen einzelner Werte.
 //     Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen.
+
+//  E) DASS DER MASSSTAB FUER RUECKZUEGE HAELT. Abschnitt 7, seit Schritt M
+//     (Entscheidung 1661m): ein Rueckzug teilt die Zeile seiner Einladung nur,
+//     wenn er sich in KEINER Spalte von ihr unterscheidet. Die Termin-Absage tut
+//     das und hat darum keine eigene Zeile; der Aufgaben- und der
+//     Listen-Rueckzug tun es nicht und haben je eine. Gemessen wird wieder eine
+//     BEZIEHUNG und diesmal eine abgeleitete GROESSE: in wie vielen
+//     Haltbarkeits-Feldern jeder Rueckzug von seiner Einladung abweicht (4 gegen
+//     2), und WELCHER von beiden mehr. Eine Vertauschung traegt dieselben Werte
+//     und erfuellt das nicht — gemessen an M14.
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
@@ -67,6 +77,13 @@
 //   Node v22.23.2 (einzeln,
 //   nicht das ganze Gate):          heil 3 von 3 GRUEN   ·  M5 3 von 3 ROT
 //
+// UND NACH SCHRITT M NOCH EINMAL BEIDES, weil Abschnitt 7 und zwei Zeilen
+// dazugekommen sind (gemessen gegen `34f9fda9` plus diesem Umbau):
+//
+//   hier, Node v22.22.1:            heil 3 von 3 GRUEN   ·  M14 3 von 3 ROT
+//   auf der Gate-Maschine,
+//   Node v22.23.2 (einzeln):        heil 3 von 3 GRUEN   ·  M14 3 von 3 ROT
+//
 // Die zweite Zeile steht da, weil eine Zahl von HIER nichts darueber sagt, wie
 // der Lauf DORT ausfaellt: das Gate laeuft auf dem Bau-Server, und die
 // Nebenfassung weicht ab (Card 0.54). Gemessen ist beides, nicht nur das
@@ -86,6 +103,61 @@
 //   M9  Termin und Aufgabe tauschen ihre Haltbarkeit        -> ROT an Abschnitt 3 UND 6 (s.u.)
 //   M10 durchgehende Umbenennung einer Hilfsfunktion        -> GRUEN GEBLIEBEN
 //   M11 der Wurf fuer `server-relay` ausgebaut               -> ROT an Abschnitt 2 (3 von 3)
+//
+//   — SEIT SCHRITT M (Abschnitt 7), je 3 von 3 —
+//
+//   M12  Aufgaben-Rueckzug traegt die Haltbarkeit seiner Einladung
+//                     -> ROT, „Aufgabe: und der Unterschied sitzt in der HALTBARKEIT"
+//   M12b Aufgaben-Rueckzug wird in JEDER Spalte zur Einladung
+//                     -> ROT, „Aufgabe: Einladung und Rueckzug weichen ueberhaupt voneinander ab"
+//   M13  Listen-Rueckzug traegt die Haltbarkeit seiner Einladung
+//                     -> ROT, „Liste: und der Unterschied sitzt in der HALTBARKEIT"
+//   M14  die beiden Rueckzuege TAUSCHEN ihre Haltbarkeit
+//                     -> ROT, „der Listen-Rueckzug weicht in MEHR Haltbarkeits-Feldern ab" (2 gegen 4)
+//   M15  nur die Richtung gekippt (`task-revoke` merkt erst nach dem Fehlschlag vor)
+//                     -> ROT, „der Aufgaben-Rueckzug merkt vor, der Listen-Rueckzug erst nach dem Fehlschlag"
+//   M16  jemand legt der Termin-Absage doch eine eigene Zeile an (Union + Tabelle)
+//                     -> ROT, „Gegenprobe: die Termin-Absage hat KEINE eigene Zeile"
+//   M17  die Rueckzugs-Zeile weckt wie eine Einladung (`kind: "task"`)
+//                     -> ROT, „Rueckzugs-Zeile und `onRevoke` der Einladung sagen dasselbe"
+//   M18  der Rueckzug kennt selbst einen Rueckzug (`onRevoke: "revoke"`)
+//                     -> ROT, „Aufgabe-Rueckzug kennt selbst keinen Rueckzug"
+//   M19  `calendar.wake.onRevoke` faellt weg
+//                     -> ROT, aber an einem BESTEHENDEN Halt („Termin-Absage weckt still"),
+//                        NICHT am Anker in Abschnitt 7 (s.u.)
+//   M20  beide neuen Begruendungs-Saetze umformuliert
+//                     -> GRUEN GEBLIEBEN 3/3
+//
+// DER VERGLEICHS-HELFER IST DABEI AUS ABSCHNITT 6 HERAUSGEHOBEN WORDEN, damit
+// Abschnitt 7 dieselbe Messung benutzt statt einer zweiten Kopie. Ein Refactor
+// an der eigenen Messtechnik kann einen Halt stumpf machen, ohne dass etwas rot
+// wird — also gegengeprueft, dass Abschnitt 6 danach weiter beisst: die
+// Vertauschung von Termin und Aufgabe 3/3 ROT (an Abschnitt 3, wie gehabt), und
+// eine vierte abweichende Spalte am Termin 3/3 ROT an Abschnitt 6 selbst
+// („dieselbe Antwort auf Offline"). Der zweite Mutant war noetig, weil der erste
+// Abschnitt 6 gar nicht erreicht — er stirbt vorher.
+//
+// DREI HALTE IN ABSCHNITT 7 HABEN KEINEN EIGENEN MUTANTEN, und der Grund gehoert
+// dazu (1562at — ein Mutant belegt nur die Zusicherungen BIS zu der, an der er
+// stirbt):
+//
+//  * „die beiden Rueckzuege sind untereinander verschieden" laesst sich nicht
+//    einzeln rot machen. Einladung und Listen-Einladung tragen dieselbe
+//    Haltbarkeit; macht man die beiden Rueckzuege gleich, wird die Zaehlung
+//    davor zwangslaeufig auch gleich, und der Halt darueber stirbt zuerst. Der
+//    Halt bleibt stehen, weil er direkt sagt, was gemeint ist — und weil er
+//    eigenstaendig wird, sobald die zwei Einladungen auseinandergehen.
+//  * Der ANKER der Abwesenheits-Pruefung („…weil sie in der Zeile des Termins
+//    schon einen Platz hat") wird von M19 nicht erreicht: ein bestehender Halt
+//    weiter oben faengt dieselbe Aenderung frueher. Er steht trotzdem hier,
+//    damit Abschnitt 7 seine Vorbedingung LOKAL nennt und nicht darauf
+//    angewiesen ist, dass jemand den anderen Abschnitt mitliest.
+//
+// M20 WIRD GESETZT, UM ZU SEHEN, DASS ER NICHT ROT WIRD. `ohneProsa` wirft die
+// `why`-Saetze weg; ein Lauf, der bei einer Umformulierung ausschlaegt, zeigt auf
+// Wortlaut statt auf die Zusicherung (1575c). Die SORTEN-NAMEN (`task-revoke`)
+// sind dagegen bewusst festgenagelt — sie sind das, was die Aufrufstelle der Tuer
+// uebergibt, also die Zusicherung selbst und kein beilaeufiger Name.
 //
 // M1 bis M3 sind der eigentliche Riegel, und sie sterben VOR diesem Lauf — das
 // ist Absicht und der Grund, warum die Tabelle ein `Record` ist und keine Liste:
@@ -448,6 +520,34 @@ function draht(sendResult) {
      "Nachricht kennt keinen Rueckzug: dann weckt sie auch nicht ersatzweise laut");
 }
 
+// OHNE DIE BEGRUENDUNGEN VERGLEICHEN — von Abschnitt 6 UND 7 benutzt. `why` ist
+// Prosa, keine Politik: zwei Zeilen, die dieselbe Form der Ziel-Menge haben und
+// sie verschieden BEGRUENDEN, sind in dieser Spalte gleich. Die erste Fassung
+// verglich die ganzen Spalten und zaehlte darum vier statt drei: `targets.how`
+// ist bei beiden `anchor-only`, nur die Saetze daneben unterscheiden sich. So
+// gemessen haengt die Zusage ausserdem nicht am Wortlaut — wer eine Begruendung
+// umformuliert, macht diesen Lauf nicht rot (1575c).
+const ohneProsa = (x) => {
+  if (Array.isArray(x)) return x.map(ohneProsa);
+  if (x && typeof x === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(x)) if (k !== "why") out[k] = ohneProsa(v);
+    return out;
+  }
+  return x;
+};
+const gleich = (x, y) => JSON.stringify(ohneProsa(x)) === JSON.stringify(ohneProsa(y));
+
+const SPALTEN = ["targets", "wake", "durability", "mirror", "offline"];
+/** In WELCHEN der fuenf Spalten sich zwei Zeilen unterscheiden. */
+const spaltenDiff = (a, b) => SPALTEN.filter((s) => !gleich(a[s], b[s]));
+/** Und eine Ebene feiner: welche Felder der Haltbarkeits-Spalte abweichen. */
+const haltbarkeitDiff = (a, b) => {
+  const felder = new Set([...Object.keys(a.durability), ...Object.keys(b.durability)]);
+  felder.delete("why");
+  return [...felder].filter((f) => !gleich(a.durability[f], b.durability[f]));
+};
+
 // ── Abschnitt 6: der gemessene Unterschied Termin/Aufgabe bleibt stehen ──────
 //
 // Geprueft wird die BEZIEHUNG zwischen zwei Zeilen, nicht das Vorkommen
@@ -465,17 +565,6 @@ function draht(sendResult) {
   // beiden `anchor-only`, nur die Saetze daneben unterscheiden sich. So gemessen
   // haengt die Zusage ausserdem nicht mehr am Wortlaut — wer eine Begruendung
   // umformuliert, macht diesen Lauf nicht rot (1575c).
-  const ohneProsa = (x) => {
-    if (Array.isArray(x)) return x.map(ohneProsa);
-    if (x && typeof x === "object") {
-      const out = {};
-      for (const [k, v] of Object.entries(x)) if (k !== "why") out[k] = ohneProsa(v);
-      return out;
-    }
-    return x;
-  };
-  const gleich = (x, y) => JSON.stringify(ohneProsa(x)) === JSON.stringify(ohneProsa(y));
-
   ok(gleich(t.targets, a.targets),
      "Termin und Aufgabe: dieselbe Form der Ziel-Menge (beide `anchor-only`)");
   ok(gleich(t.offline, a.offline), "dieselbe Antwort auf Offline");
@@ -483,8 +572,8 @@ function draht(sendResult) {
   ok(!gleich(t.durability, a.durability), "verschiedene Haltbarkeit");
   ok(!gleich(t.mirror.pots, a.mirror.pots), "verschiedene Toepfe");
 
-  const spalten = ["targets", "wake", "durability", "mirror", "offline"];
-  const verschieden = spalten.filter((s) => !gleich(t[s], a[s]));
+  const spalten = SPALTEN;
+  const verschieden = spaltenDiff(t, a);
   ok(verschieden.length === 3,
      `genau drei von fuenf Spalten verschieden (${verschieden.join(", ")})`);
 
@@ -503,6 +592,87 @@ function draht(sendResult) {
      "die Aufgabe merkt vor, der Termin erst nach dem Fehlschlag — nicht umgekehrt");
   ok(a.durability.clearedBy === "ack" && t.durability.clearedBy === "own-send-ok",
      "die Aufgabe wartet auf die Quittung, der Termin glaubt dem eigenen Sende-Erfolg");
+}
+
+// ── Abschnitt 7: warum die zwei Rueckzuege EIGENE Zeilen sind ───────────────
+//
+// DER MASSSTAB (Entscheidung 1661m): ein Rueckzug teilt die Zeile seiner
+// Einladung nur, wenn er sich in KEINER Spalte von ihr unterscheidet. Die
+// Termin-Absage tut das — ihr Unterschied steckt allein in der Weck-Sorte, und
+// dafuer hat `wake` mit `onRevoke` schon einen Platz IN der Zeile. Der
+// Aufgaben- und der Listen-Rueckzug tun es nicht.
+//
+// GEMESSEN WIRD DIE BEZIEHUNG, NICHT DER WERT (1575f). „Beide Rueckzuege
+// weichen ab" waere auch dann wahr, wenn sie in der falschen Spalte abwichen
+// oder wenn beide dasselbe taeten — dann waere die Aufteilung in ZWEI Zeilen
+// unbegruendet und koennte still zu einer zusammenfallen. Gefragt wird darum
+// nach einer abgeleiteten GROESSE (wie viele Haltbarkeits-Felder weichen ab)
+// und nach ihrer RICHTUNG (welcher von beiden mehr).
+{
+  const einladung = { task: DELIVERY_RULES.task, liste: DELIVERY_RULES["task-list"] };
+  const rueckzug = { task: DELIVERY_RULES["task-revoke"], liste: DELIVERY_RULES["task-list-revoke"] };
+
+  // (1) Die Vorbedingung des Maszstabs: es gibt ueberhaupt einen Unterschied.
+  //     Waere er null, gehoerten sie in EINE Zeile — so wie der Termin.
+  for (const [name, paar] of [["Aufgabe", "task"], ["Liste", "liste"]]) {
+    const d = spaltenDiff(einladung[paar], rueckzug[paar]);
+    ok(d.length > 0,
+       `${name}: Einladung und Rueckzug weichen ueberhaupt voneinander ab (${d.join(", ")})`);
+    ok(d.includes("durability"),
+       `${name}: und der Unterschied sitzt in der HALTBARKEIT — nicht nur im Weckruf`);
+  }
+
+  // (2) Die Gegenprobe zum Maszstab: der Termin ist der Fall, in dem er zur
+  //     ANDEREN Antwort fuehrt. Es gibt keine Zeile `calendar-revoke`, WEIL die
+  //     Absage in keiner Spalte abweicht — der Unterschied steckt in `onRevoke`.
+  //     Ohne diesen Halt hiesse (1) nur, dass irgendetwas irgendwo abweicht.
+  ok(!("calendar-revoke" in DELIVERY_RULES),
+     "Gegenprobe: die Termin-Absage hat KEINE eigene Zeile");
+  ok(DELIVERY_RULES.calendar.wake.onRevoke !== null,
+     "…weil sie in der Zeile des Termins schon einen Platz hat (`onRevoke`)");
+
+  // (3) DIE ABGELEITETE GROESSE. Der Listen-Rueckzug weicht von seiner
+  //     Einladung in STRIKT MEHR Haltbarkeits-Feldern ab als der
+  //     Aufgaben-Rueckzug von seiner. Eine Vertauschung der beiden Zeilen traegt
+  //     dieselben Werte und erfuellt das NICHT.
+  const nTask = haltbarkeitDiff(einladung.task, rueckzug.task);
+  const nListe = haltbarkeitDiff(einladung.liste, rueckzug.liste);
+  ok(nListe.length > nTask.length,
+     `der Listen-Rueckzug weicht in MEHR Haltbarkeits-Feldern ab als der Aufgaben-Rueckzug (${nListe.length} gegen ${nTask.length}: ${nListe.join("+")} / ${nTask.join("+")})`);
+
+  // (4) UND WARUM ES ZWEI ZEILEN SIND UND NICHT EINE GEMEINSAME `*-revoke`:
+  //     die beiden Rueckzuege unterscheiden sich UNTEREINANDER, obwohl beide
+  //     „Rueckzug" heiszen. Genau das koennte still zusammenfallen.
+  const untereinander = haltbarkeitDiff(rueckzug.task, rueckzug.liste);
+  ok(untereinander.length > 0,
+     `die beiden Rueckzuege sind untereinander verschieden (${untereinander.join(", ")})`);
+
+  // (5) Und die RICHTUNG, damit eine Vertauschung nicht durchgeht: der
+  //     Aufgaben-Rueckzug ist der haltbarere. Er merkt vor dem Senden vor und
+  //     wartet auf die Quittung; der Listen-Rueckzug traegt die volle
+  //     TERMIN-Form (1645d — hier aufgeschrieben, nicht geheilt).
+  ok(rueckzug.task.durability.parkAt === "before-send" &&
+     rueckzug.liste.durability.parkAt === "after-failed-send",
+     "der Aufgaben-Rueckzug merkt vor, der Listen-Rueckzug erst nach dem Fehlschlag");
+  ok(rueckzug.task.durability.clearedBy === "ack" &&
+     rueckzug.liste.durability.clearedBy === "own-send-ok",
+     "der Aufgaben-Rueckzug wartet auf die Quittung, der Listen-Rueckzug glaubt dem eigenen Sende-Erfolg");
+
+  // (6) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
+  //     WOMIT ein Rueckzug dieser Sorte weckt; die eigene Zeile sagt es noch
+  //     einmal in ihrem `kind`. Zwei Antworten auf eine Frage laufen
+  //     auseinander, sobald jemand eine davon anfasst — also werden sie hier
+  //     aneinandergebunden, statt eine zu loeschen: eine geloeschte liesze einen
+  //     Aufrufer, der weiter `revoke: true` gibt, STILL ohne Weckruf dastehen.
+  ok(rueckzug.task.wake.kind === einladung.task.wake.onRevoke,
+     `Aufgabe: Rueckzugs-Zeile und \`onRevoke\` der Einladung sagen dasselbe (${rueckzug.task.wake.kind})`);
+  ok(rueckzug.liste.wake.kind === einladung.liste.wake.onRevoke,
+     `Liste: Rueckzugs-Zeile und \`onRevoke\` der Einladung sagen dasselbe (${rueckzug.liste.wake.kind})`);
+  // Und ein Rueckzug kennt selbst keinen — sonst gaebe es eine Ruecknahme der
+  // Ruecknahme, die niemand sendet.
+  for (const [name, r] of [["Aufgabe", rueckzug.task], ["Liste", rueckzug.liste]]) {
+    ok(r.wake.onRevoke === null, `${name}-Rueckzug kennt selbst keinen Rueckzug`);
+  }
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

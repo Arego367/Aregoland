@@ -50,10 +50,16 @@
 //     Nachricht bucht „gesendet" NACH dem Senden, Datei und Aufgabe schon beim
 //     VORMERKEN (dort ist es eine Resend-Drossel). Wieder als BEZIEHUNG
 //     gemessen, mit einer Gegenprobe an einer Zeile, die gar nichts bucht.
-//  8. TERMIN, AUFGABE UND LISTE RUFEN DIE TUER WIRKLICH. Die drei Sende-Stellen
-//     stecken in einem React-Hook und lassen sich nicht importieren; sie haengen
-//     als Quelltext-Riegel dran. Gefragt wird nach dem IMPORTIERTEN Namen, nicht
-//     nach einem hingeschriebenen — ein Alias macht den Lauf nicht rot (1575c).
+//  8. DIE SENDE-STELLEN RUFEN DIE TUER WIRKLICH — zehn Sorten in zwei Dateien
+//     (React-Hook und `App.tsx`, beide nicht importierbar), darum ein
+//     Quelltext-Riegel. Gefragt wird nach dem IMPORTIERTEN Namen, nicht nach
+//     einem hingeschriebenen — ein Alias macht den Lauf nicht rot (1575c) —, mit
+//     Gegenprobe, dass das Haus in KEINER der beiden Dateien auftaucht.
+//  9. DIE EINE STELLE, AN DER SCHRITT D EINE ZIEL-MENGE VERSCHIEBEN KOENNTE.
+//     Die Kreis-Bereiche geben der Tuer keine Mitglieder-Kennungen, sondern
+//     SCHON AUFGEFAECHERTE Geraete-Kennungen; `person-devices` darueber ist nur
+//     dann verhaltenserhaltend, wenn die Auffaecherung idempotent ist. Gemessen
+//     statt angenommen, mit Gegenproben in beide Richtungen.
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
@@ -82,6 +88,9 @@
 //   auf der Gate-Maschine,
 //   Node v22.23.2 (einzeln,
 //   nicht das ganze Gate):          heil 3 von 3 GRUEN  ·  M1 3 von 3 ROT
+//   dieselbe Maschine nach C:       heil 3 von 3 GRUEN  ·  M10 3 von 3 ROT
+//   dieselbe Maschine nach D:       heil 3 von 3 GRUEN  ·  M14 3 von 3 ROT
+//   dieselbe Maschine nach M:       heil 3 von 3 GRUEN  ·  M19 3 von 3 ROT
 //
 // Die zweite Zeile steht da, weil eine Zahl von HIER nichts darueber sagt, wie
 // der Lauf DORT ausfaellt: das Gate laeuft auf dem Bau-Server, und die
@@ -132,6 +141,29 @@
 //                                -> ROT 3/3, Abschnitt 8 „Sorte 'task' wird durch die Tuer geschickt"
 //   M13 die Tuer wird im Hook unter einem ALIAS importiert und durchgehend so gerufen
 //                                -> GRUEN GEBLIEBEN 3/3
+//   M14 Kreis-Bereich -> `anchor-only` (die Auffaecherung faellt weg)
+//                                -> ROT 3/3, Abschnitt 9 „dieselbe Menge auch aus den Mitglieds-Kennungen allein"
+//   M15 der Hook faellt bei `group-area` an der Tuer vorbei
+//                                -> ROT 3/3, Abschnitt 8 „Sorte 'group-area' wird durch die Tuer geschickt"
+//   M16 `App.tsx` faellt bei `group-message` an der Tuer vorbei
+//                                -> ROT 3/3, Abschnitt 8 „Sorte 'group-message' wird durch die Tuer geschickt"
+//   M17 Kreis-Nachricht -> `person-devices` (sie faechert doch auf)
+//                                -> ROT 3/3, Abschnitt 9 „Gegenprobe: die Kreis-NACHRICHT bleibt bei einem Geraet je Mensch"
+//   M18 der Moment weckt wie die uebrigen Bereiche (`family`)
+//                                -> ROT 3/3, Abschnitt 2 „Kreis-Bereich und Moment wecken mit verschiedenen Sorten"
+//   M18b der Moment verliert seinen stillen Rueckzug
+//                                -> ROT 3/3, Abschnitt 2 „genau der Moment kennt einen stillen Rueckzug"
+//   M19 der Hook faellt bei `task-revoke` an der Tuer vorbei
+//                                -> ROT 3/3, Abschnitt 8 „Sorte 'task-revoke' wird durch die Tuer geschickt"
+//   M20 der Hook faellt bei `task-list-revoke` an der Tuer vorbei
+//                                -> ROT 3/3, Abschnitt 8 „Sorte 'task-list-revoke' wird durch die Tuer geschickt"
+//
+// M18 UND M18b SIND NACHTRAEGLICH DAZUGEKOMMEN, und der Grund gehoert dazu: der
+// erste Anlauf von M18 blieb GRUEN. Der Moment hat eine eigene Zeile, WEIL er
+// eine eigene Weck-Sorte und einen stillen Rueckzug hat — und genau darauf gab
+// es keinen Halt. Die Aufteilung haette still zusammenfallen koennen. Beide
+// Halte fragen darum nach der BEZIEHUNG zu den uebrigen sechs Bereichen, nicht
+// nach einem Wert (1575f).
 //
 // M9 UND M13 werden gesetzt, um zu sehen, dass sie NICHT rot werden: ein Lauf,
 // der bei einer harmlosen Umbenennung ausschlaegt, zeigt auf Namen statt auf
@@ -328,6 +360,22 @@ ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: 
   ok(!nachricht.callPush && !datei.callPush, "Nachricht und Datei klingeln nie nativ");
   ok(nachricht.wakeup !== datei.wakeup,
      `Nachricht und Datei wecken mit verschiedenen Sorten (${nachricht.wakeup} / ${datei.wakeup})`);
+
+  // Und dasselbe Paar im Kreis: die sechs Bereiche gegen den Moment. Genau
+  // dieser Unterschied ist der Grund, warum der Moment eine eigene Zeile hat und
+  // nicht mit den Bereichen in einer steht — ohne einen Halt darauf koennte die
+  // Aufteilung still zusammenfallen.
+  const bereich = deliveryWakeChannels("group-area");
+  const moment = deliveryWakeChannels("group-moment");
+  ok(bereich.wakeup !== moment.wakeup,
+     `Kreis-Bereich und Moment wecken mit verschiedenen Sorten (${bereich.wakeup} / ${moment.wakeup})`);
+  // Und die zweite Haelfte der Aufteilung: genau EINER von beiden kennt einen
+  // stillen Rueckzug. Als BEZIEHUNG gefragt — eine Vertauschung traegt dieselben
+  // Werte (1575f).
+  const mitRueckzug = ["group-area", "group-moment"]
+    .filter((k) => deliveryWakeChannels(k, { revoke: true }).wakeup !== null);
+  ok(mitRueckzug.length === 1 && mitRueckzug[0] === "group-moment",
+     `genau der Moment kennt einen stillen Rueckzug (${mitRueckzug.join(",") || "keiner"})`);
 
   // Die Kanaele sind aus der TABELLE abgeleitet und nicht daneben getippt:
   // dieselbe Zeile, dieselbe Antwort.
@@ -551,32 +599,87 @@ function draht(sendResult, acked) {
 // `delivery-pipeline` HOLT, und dann, ob einer davon mit der Sorte gerufen wird.
 {
   const { readFileSync } = await import("node:fs");
-  const hook = readFileSync(new URL("../src/app/hooks/use-calendar-sync-outbox.ts", import.meta.url), "utf8");
-  const importBlock = hook.match(/import\s*\{([^}]*)\}\s*from\s*["']@\/app\/lib\/delivery-pipeline["']/)?.[1] ?? "";
-  const tuerNamen = importBlock
-    .split(",")
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .map((x) => x.replace(/^type\s+/, "").split(/\s+as\s+/).pop().trim())
-    .filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
-  ok(tuerNamen.length > 0, `Vorbedingung: die Datei holt Namen aus der Tuer (${tuerNamen.join(", ")})`);
+  const quelle = (pfad) => readFileSync(new URL(`../src/app/${pfad}`, import.meta.url), "utf8");
 
-  const ruft = (kind) =>
-    new RegExp(`\\b(${tuerNamen.join("|")})\\(\\s*["']${kind}["']`).test(hook);
-  for (const kind of ["calendar", "task", "task-list"]) {
-    ok(ruft(kind), `Sorte '${kind}' wird durch die Tuer geschickt`);
+  /** Die Namen, unter denen DIESE Datei die Tuer holt — aus ihrem Import gelesen. */
+  const tuerNamenIn = (text) =>
+    (text.match(/import\s*\{([^}]*)\}\s*from\s*["']@\/app\/lib\/delivery-pipeline["']/)?.[1] ?? "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .map((x) => x.replace(/^type\s+/, "").split(/\s+as\s+/).pop().trim())
+      .filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
+
+  const STELLEN = [
+    // 1661m: die zwei Rueckzuege stehen hier als EIGENE Sorten und nicht als
+    // `revoke: true` an ihrer Einladung — sie weichen in der Haltbarkeit ab
+    // (Beziehung gemessen in `delivery-pipeline.smoke.mjs`, Abschnitt 7).
+    { pfad: "hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
+    { pfad: "App.tsx", sorten: ["group-message", "group-file", "group-timeline"] },
+  ];
+
+  for (const stelle of STELLEN) {
+    const text = quelle(stelle.pfad);
+    const namen = tuerNamenIn(text);
+    ok(namen.length > 0, `Vorbedingung: ${stelle.pfad} holt Namen aus der Tuer (${namen.join(", ")})`);
+    const ruft = (kind) => new RegExp(`\\b(${namen.join("|")})\\(\\s*["']${kind}["']`).test(text);
+    for (const kind of stelle.sorten) {
+      ok(ruft(kind), `${stelle.pfad}: Sorte '${kind}' wird durch die Tuer geschickt`);
+    }
+    // Und die Gegenprobe, dass das Muster nicht auf ALLES passt: das Haus geht
+    // ausdruecklich NICHT durch diese Tuer (1646) und darf hier nirgends
+    // auftauchen — sonst hiesse das Gruen oben nur, dass die Suche immer etwas
+    // findet.
+    ok(!ruft("space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
   }
-  // Und die Gegenprobe, dass das Muster nicht auf ALLES passt: eine Sorte, die
-  // hier nicht umgehaengt ist, darf nicht gefunden werden — sonst hiesse das
-  // Gruen oben nur, dass die Suche immer etwas findet.
-  ok(!ruft("group-message"),
-     "Gegenprobe: eine hier NICHT umgehaengte Sorte wird auch nicht gefunden");
 
-  // Der Rueckzug des Termins geht als dieselbe Zeile mit `revoke` — daran
-  // haengt die STILLE Weck-Sorte. Gefragt wird nach der FORM (ein Aufruf der
-  // Tuer, in dessen Anfrage `revoke` steht), nicht nach einem Wortlaut.
-  ok(/revoke:\s*true/.test(hook),
-     "die Termin-Absage geht als Rueckzug durch dieselbe Zeile");
+  // Der Rueckzug geht als dieselbe Zeile mit `revoke` — daran haengt die STILLE
+  // Weck-Sorte. Gefragt wird nach der FORM (ein Aufruf der Tuer, in dessen
+  // Anfrage `revoke` steht), nicht nach einem Wortlaut.
+  ok(/revoke:\s*true/.test(quelle("hooks/use-calendar-sync-outbox.ts")),
+     "Termin-Absage und Momente-Ruecknahme gehen als Rueckzug durch dieselbe Zeile");
+}
+
+// ── Abschnitt 9: `person-devices` ueber schon aufgefaecherte Kennungen ───────
+//
+// DAS IST DIE EINE STELLE, AN DER SCHRITT D EINE ZIEL-MENGE VERSCHIEBEN
+// KOENNTE. Die Kreis-Bereiche geben der Tuer keine Mitglieder-Kennungen,
+// sondern SCHON AUFGEFAECHERTE Geraete-Kennungen (`recipientDevicesOf` hat je
+// Mitglied bereits ueber die Empfaenger-Tuer aufgeloest). Die Zeile
+// `group-area` faechert darueber noch einmal auf — das ist nur dann
+// verhaltenserhaltend, wenn die Auffaecherung IDEMPOTENT ist: die Geschwister
+// eines Geschwister-Geraets muessen dieselbe Person ergeben. Gemessen statt
+// angenommen.
+{
+  const { buildDeliveryIndex } = await import("../src/app/lib/delivery-targets.ts");
+  const index = buildDeliveryIndex();
+
+  // So bauen die Kreis-Bereiche ihre Liste: je Mitglied einmal auffaechern.
+  const wieDerKreis = [...new Set([beaHandy.deviceId, cemHandy.deviceId].flatMap((id) => index.devicesOf(id)))];
+  ok(wieDerKreis.length === 4,
+     `Vorbedingung: die Kreis-Liste traegt schon beide Geraete beider Menschen (${wieDerKreis.length})`);
+  ok(wieDerKreis.includes(beaPc.deviceId) && wieDerKreis.includes(cemPc.deviceId),
+     "Gegenprobe: die Zweitgeraete sind wirklich drin — sonst hiesse die Gleichheit unten nichts");
+
+  // Und was die Tuer daraus macht: dieselbe Menge, ohne mein eigenes Geraet.
+  const durchDieTuer = deliveryTargetsFor("group-area", { fromDeviceId: ich.deviceId, anchors: wieDerKreis })
+    .map((t) => t.deviceId).sort();
+  ok(JSON.stringify(durchDieTuer) === JSON.stringify([...wieDerKreis].sort()),
+     `group-area: die Auffaecherung ueber schon aufgefaecherte Kennungen aendert nichts (${durchDieTuer.length})`);
+
+  // Die Gegenprobe in die andere Richtung: aus den MITGLIEDS-Kennungen allein
+  // waere es dieselbe Menge — daran haengt, dass der Kreis nichts verliert,
+  // wenn er der Tuer nur die Mitglieder gaebe. Und aus einer `anchor-only`-Zeile
+  // waeren es weniger; ohne diesen Halt hiesse „gleich" nur, dass der Vergleich
+  // nichts sieht.
+  const nurMitglieder = deliveryTargetsFor("group-area", { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId, cemHandy.deviceId] })
+    .map((t) => t.deviceId).sort();
+  ok(JSON.stringify(nurMitglieder) === JSON.stringify(durchDieTuer),
+     `dieselbe Menge auch aus den Mitglieds-Kennungen allein (${nurMitglieder.length})`);
+  const eng = deliveryTargetsFor("group-message", { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId, cemHandy.deviceId] })
+    .map((t) => t.deviceId);
+  ok(eng.length === 2 && eng.length < durchDieTuer.length,
+     `Gegenprobe: die Kreis-NACHRICHT bleibt bei einem Geraet je Mensch (${eng.length} gegen ${durchDieTuer.length})`);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

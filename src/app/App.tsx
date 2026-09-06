@@ -159,7 +159,18 @@ import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import { signData } from "@/app/auth/crypto";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
-import { deliveryTargetsFor, deliveryWakeChannels } from "@/app/lib/delivery-pipeline";
+import { base64StringToBlob } from "@/app/lib/file-chunk-store";
+import { deliver, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor } from "@/app/lib/delivery-pipeline";
+import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
+
+/**
+ * Wer weckt — für die Sorten, die durch die Zustell-Tür gehen (1661). WEN und
+ * WOMIT sagt dort die Zeile; hier steht nur, mit welchem Gerät und welchem
+ * Schlüssel.
+ */
+function waker(me: { deviceId: string; publicKeyJwk: JsonWebKey } & Parameters<typeof getSigningKey>[0]): DeliveryWaker {
+  return { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) };
+}
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
@@ -217,7 +228,7 @@ import { flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audi
 import { flushSpaceDeaths } from "@/app/lib/space-death-sync";
 import { hasPendingSpaceDeaths } from "@/app/lib/space-death";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
-import { sendMessageWakeup, sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
+import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, ownDisplayName } from "@/app/lib/app-helpers";
@@ -1970,12 +1981,33 @@ export default function App() {
     evt: import("@/app/lib/p2p-manager").P2PGroupEvent,
     recipients: Array<{ deviceId: string; roomId: string }>,
   ): Promise<boolean> => {
+    // 1661 (Schritt D): der Kreis-Lebenslauf geht mit ZWEI Spalten durch die
+    // Tür — Ziel-Menge (`anchor-only`, ein Paar-Raum je Mitglied) und
+    // Weck-Kanal (`message`) kommen aus der Zeile `group-timeline`.
+    //
+    // WAS BEWUSST NICHT DURCHGEHT, und warum: Haltbarkeit und Zusage bleiben bei
+    // `settleGroupFanout`. Es ist kein bloßes „park bei Fehlschlag", sondern ein
+    // eigener Abrechnungs-Schritt mit einer **P16**-Zusage aus 1414s (ist JEDER
+    // Empfänger versorgt — zugestellt oder verlässlich geparkt?), mit dem
+    // Räumen überholter Warteschlangen-Einträge, mit einer Reihenfolge, an der
+    // der Austritt aus 1484 hängt, und mit drei eigenen Prüfläufen samt
+    // Quelltext-Anker. Ihn in die Tür zu falten wäre kein Umhängen, sondern ein
+    // Umbau an genau der Wand, an der 1484 einen Austritt ganz verloren hat.
+    // Das ist ein eigener Schritt, kein Nebenzug hier.
+    const targets = deliveryTargetsFor("group-timeline", {
+      fromDeviceId: me.deviceId,
+      anchors: recipients.map((r) => r.deviceId),
+    });
     // Sicherstellen, dass die Pair-Rooms verbunden sind.
-    for (const r of recipients) manager.connect(r.roomId);
-    const results = await manager.sendGroupEvent({ evt, perMemberRoomIds: recipients });
-    const signingKey = getSigningKey(me);
-    return settleGroupFanout(evt, recipients, results, (deviceId) => {
-      void sendMessageWakeup(me.deviceId, signingKey, deviceId, me.publicKeyJwk);
+    for (const t of targets) manager.connect(t.roomId);
+    const results = await manager.sendGroupEvent({
+      evt,
+      perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, roomId: t.roomId })),
+    });
+    const how = deliveryWakeFor("group-timeline");
+    return settleGroupFanout(evt, targets, results, (deviceId) => {
+      const t = targets.find((x) => x.deviceId === deviceId);
+      if (t && how) sendDeliveryWake(waker(me), t, how);
     });
   }, [manager]);
 
@@ -2546,32 +2578,39 @@ export default function App() {
       const members = loadGroupMembers(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return 'delivered'; // niemand außer mir
-      const results = await manager.sendGroupText({
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-message`.
+      // Verhalten unverändert — die Zeile sagt, was hier stand: `anchor-only`
+      // (ein Paar-Raum je MITGLIED, kein Geräte-Fan-out; der Fanout adressiert
+      // Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich
+      // selbst über seinen Verteiler), vorgemerkt erst nach einem Fehlschlag,
+      // keine Sende-Historie, geweckt mit `message`.
+      //
+      // 664: Nicht erreichte Mitglieder (offline ODER fail-closed auf der noch
+      // ungeprüften Leitung) bekommen die Nachricht pro Ziel-Room in die
+      // Pending-Queue — der Reconnect-/Signal-Konvergenz-Flush schickt sie als
+      // group_msg nach. 350c: zusätzlich per inhaltsfreiem Wecksignal wecken.
+      //
+      // Der Manager nimmt seine Ziele als Liste; die Tür fragt je Ziel. Das
+      // Paket baut er je Aufruf neu — der Gruppen-Beleg darin ist zwischenge-
+      // speichert, es bleibt ein `JSON.stringify`.
+      const gruppe = {
         groupId: data.roomId,
         msgId,
         text,
         senderDeviceId: me.deviceId,
         senderName: me.displayName,
-        perMemberRoomIds: recipients,
         groupMeta: groupWireMeta(data.roomId),
         members,
+      };
+      const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
+        send: async (t) => {
+          const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, roomId: t.roomId }] });
+          return r[0]?.delivered === true;
+        },
+        park: (t) => { savePendingMessage(t.roomId, msgId, text, data.roomId); },
+        wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });
-      // 664: Nicht erreichte Mitglieder (offline ODER fail-closed auf der noch
-      // ungeprüften Leitung) bekommen die Nachricht pro Ziel-Room in die
-      // Pending-Queue — der Reconnect-/Signal-Konvergenz-Flush schickt sie als
-      // group_msg nach. Vorher stand das nur im Kommentar; es gab keine Queue,
-      // die Nachricht ging für diese Mitglieder still verloren.
-      // 350c: zusätzlich per inhaltsfreiem Wecksignal wecken (best-effort).
-      if (results.some((r) => !r.delivered)) {
-        const signingKey = getSigningKey(me);
-        for (const r of results) {
-          if (r.delivered) continue;
-          const target = recipients.find((x) => x.deviceId === r.deviceId);
-          if (target) savePendingMessage(target.roomId, msgId, text, data.roomId);
-          void sendMessageWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk);
-        }
-      }
-      return results.some((r) => r.delivered) ? 'delivered' : 'pending';
+      return out.delivered ? 'delivered' : 'pending';
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
@@ -2606,39 +2645,48 @@ export default function App() {
       const members = loadGroupMembers(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return true;
-      const results = await manager.sendGroupFile({
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-file` — die
+      // einzige Sorte, die auf dem eigenen Zweitgerät ÜBERHAUPT keinen Weg hat
+      // (`mirror: none`). Hier nicht repariert; eigenes Deckblatt (1649).
+      //
+      // EINMAL ZUM BLOB, hier statt im Manager. Der Manager wandelt eine
+      // Base64-Zeichenkette selbst um und tut das je Aufruf — bei einem Aufruf
+      // je Ziel wäre das je Empfänger. Umgewandelt wird darum vorher, genau
+      // einmal; der Manager bekommt einen Blob und reicht ihn durch. Damit
+      // bleibt die Zusage seines Kommentars stehen: die Datei liegt nie
+      // mehrfach am Stück im Speicher.
+      const blobFuerGruppe = typeof fileData === 'string'
+        ? base64StringToBlob(fileData, fileMime)
+        : fileData;
+      const gruppe = {
         groupId: data.roomId,
         msgId,
-        fileData,
+        fileData: blobFuerGruppe,
         fileName,
         fileMime,
         senderDeviceId: me.deviceId,
         senderName: me.displayName,
-        perMemberRoomIds: recipients,
         groupMeta: groupWireMeta(data.roomId),
         members,
-      });
+      };
       // 664: wie beim Gruppen-Text — nicht erreichte Mitglieder (offline ODER
       // fail-closed) pro Ziel-Room in die Datei-Wiederhol-Queue legen + wecken;
-      // der Flush sendet als group_file nach. Vorher gingen Gruppen-Dateien
-      // für diese Mitglieder still verloren.
-      if (results.some((r) => !r.delivered)) {
-        const signingKey = getSigningKey(me);
-        for (const r of results) {
-          if (r.delivered) continue;
-          const target = recipients.find((x) => x.deviceId === r.deviceId);
-          if (target) {
-            // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen
-            // dort schon), kleine wie bisher mit ihren Bytes.
-            void savePendingFile(target.roomId, mediaId
-              ? { msgId, mediaId, fileName, fileMime, groupId: data.roomId }
-              : { msgId, fileData: typeof fileData === 'string' ? fileData : undefined, fileName, fileMime, groupId: data.roomId });
-          }
-          // 873h/G2: Datei weckt mit kind 'file' → „Neue Datei" statt „Neue Nachricht".
-          void sendWakeup(me.deviceId, signingKey, r.deviceId, me.publicKeyJwk, 'file');
-        }
-      }
-      return results.some((r) => r.delivered);
+      // der Flush sendet als group_file nach.
+      const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
+        send: async (t) => {
+          const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, roomId: t.roomId }] });
+          return r[0]?.delivered === true;
+        },
+        // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen dort
+        // schon), kleine wie bisher mit ihren Bytes.
+        park: (t) => {
+          void savePendingFile(t.roomId, mediaId
+            ? { msgId, mediaId, fileName, fileMime, groupId: data.roomId }
+            : { msgId, fileData: typeof fileData === 'string' ? fileData : undefined, fileName, fileMime, groupId: data.roomId });
+        },
+        wake: (t, how) => sendDeliveryWake(waker(me), t, how),
+      });
+      return out.delivered;
     }
     const roomId = data.roomId;
     if (!roomId.includes(':')) return false;
