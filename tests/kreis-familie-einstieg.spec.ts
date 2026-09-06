@@ -69,21 +69,20 @@ import { test, expect, type Page } from '@playwright/test';
  * Der Lauf hängt an keinem Bezeichner und an keiner JSX-Form — er fragt das
  * Ergebnis im Browser.
  *
- * WO ER LÄUFT — und warum (noch) NICHT im Deploy-Gate. Die Kreis-Geschwister
- * stehen dort (`kreis-moment-teilen`, `kreis-gruppe-fsk`, …), dieser hier
- * gehörte nach dem Hausbrauch also dazu. Er steht trotzdem draußen, aus einem
- * benannten Grund: „grün gesehen" heißt auf der Laufzeit, auf der das Gate
- * LÄUFT — dem Bau-Server —, und dorthin bekommt man diesen Stand nur über den
- * GETEILTEN Checkout `/root/Aregoland`, den der Deploy unter einem her
- * zurücksetzt. Diese Messung fehlt also, und genau ein Eintrag ohne sie hat
- * schon mehrfach den Deploy für alle angehalten. Dazu kommt: der Lauf hat in
- * dieser Arbeitskopie einen echten Flatterer gehabt (siehe `tippenBis`) — 1 von
- * 11 Läufen rot, bevor er behoben war. Nach der Behebung 10 von 10 grün
- * (06.09.2026, gegen `origin/main` 270651d7).
+ * WO ER LÄUFT: im Deploy-Gate (`tests/core-flows-gate.sh`, bei den übrigen
+ * Kreis-Einträgen). Die Zahlen, die ihn dorthin getragen haben, stehen im
+ * Kommentar über dem Eintrag — gemessen auf dem BAU-SERVER (Node v22.23.2), wo
+ * das Gate läuft, auf eigener Bühne statt im geteilten Checkout: 16 von 16
+ * grün, davon 6 unter absichtlicher Last, in keinem Lauf ein Retry nötig; dazu
+ * die beiden Mutanten an dem Stand nachgemessen, den 1589 hinterlassen hat
+ * (`FamilyTab.tsx` angefasst — ein Modul, durch das dieser Lauf geht).
  *
- * Damit er nicht verrottet: er wird als Gate-Eintrag VORGESCHLAGEN, sobald ihn
- * jemand einmal dort laufen lassen kann, wo das Gate läuft. Bis dahin ist er
- * der Beleg für den Umbau aus 1596 und mit dem Aufruf unten von Hand zu fahren.
+ * VON HAND FAHREN: `CI=1` davorsetzen. Ohne die Variable gibt
+ * `playwright.config.ts` NULL Retries statt der zwei, mit denen das Gate fährt
+ * — man misst dann strenger als das Gate und liest einen Flatterer als Befund.
+ *
+ * WARUM DIESER LAUF EINEN FLATTERER HATTE, und wo er behoben ist: siehe
+ * `tippenBis` weiter unten. Nicht durch die Gate-Retries — im Lauf selbst.
  *
  * Läuft als:  npx playwright test tests/kreis-familie-einstieg.spec.ts
  */

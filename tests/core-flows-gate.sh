@@ -8375,6 +8375,72 @@ PLAYWRIGHT_TESTS=(
   # Quelltext-Aenderung, faengt die Suche bei diesem Absatz an.
   # Ohne WebRTC → 18–20 s auf dem Bau-Server (lokal ~46 s).
   tests/kreis-moment-teilen.spec.ts
+  # DER NORMALE EINSTIEG IN „FAMILIE & KINDER" IM KREIS (1596). Aras: „Drauf zu
+  # kommen muss ich erst im Kreis unter Kind hinzufuegen gehen dann sehe ich die
+  # Kinder Verwaltung." Gemessen war das genau so: aus der VERWALTER-Sicht fuehrte
+  # kein Einstieg auf den Bildschirm `family` ohne Vorauswahl. Es gab drei —
+  # `onManageChildren` (Kind aufgeschlagen), `onAddChild` (QR sofort auf) und
+  # `onLinkGuardian` (ohne Vorauswahl, aber nur in der KIND-Sicht benutzt).
+  #
+  # WAS FESTGENAGELT WIRD, und es ist nicht „es gibt eine Zeile": DERSELBE
+  # BILDSCHIRM, ZWEI ZUSTAENDE. Die neue Option muss die UEBERSICHT zeigen
+  # (`settings.addChild` steht als KNOPF bereit), das Kopf-Menue weiterhin den QR
+  # (derselbe Wortlaut als UEBERSCHRIFT ueber dem Code). Gefragt wird darum die
+  # ROLLE und nicht der Text — ein Lauf am Wortlaut waere blind fuer genau die
+  # Verwechslung, um die es geht.
+  #
+  # WARUM DER GEGEN-ANKER (Fall 3) DAZUGEHOERT: wer den Befund dadurch „behebt",
+  # dass er das Kopf-Menue auf die Uebersicht umbiegt, hat den QR-Einstieg
+  # GENOMMEN statt einen dazugelegt. Ohne diese Haelfte waere das gruen. Fall 4
+  # haelt Aras' Ansage 609cu (Card 11.10): ohne verknuepftes Kind gibt es den
+  # Kinder-Bereich nicht, also auch nicht seinen Einstieg — kein Leer-Zustand.
+  #
+  # ZWEI HALTE STEHEN BEWUSST NICHT DRIN, weil kein Mutant sie allein toeten
+  # koennte: „kein Kind vorgewaehlt" (jede Vorauswahl toetet zuerst den
+  # Seiten-Anker, der Titel ist dann der Kindername) und „der QR steht nicht
+  # offen" (Knopf und QR schliessen einander aus). Ein Halt, den keiner toeten
+  # kann, sieht geprueft aus, ohne es zu sein.
+  #
+  # GEMESSEN auf dem BAU-SERVER (Node v22.23.2), wo dieses Gate laeuft, auf
+  # eigener Buehne statt im geteilten Checkout — waehrend eines Teils der Laeufe
+  # lief dort ein echtes Gate:
+  #   • heiler Stand gegen ae0beea0 → 9 von 9 gruen (21–24 s) bei load 6,0–9,8.
+  #   • heiler Stand gegen 516b98dd (Stamm nach 1589, das `FamilyTab.tsx`
+  #     angefasst hat — ein Modul, durch das dieser Lauf geht) → 7 von 7 gruen,
+  #     davon 6 unter absichtlicher Last (8 Rechen-Schleifen auf 8 Kernen, load
+  #     bis 11,0): unbelastet 19 s, unter Last 33–35 s.
+  #   • In KEINEM dieser 16 Laeufe war ein Retry noetig (kein „flaky").
+  # Mutanten, jeder vorher im Baum belegt und danach zurueckgedreht — an DEM
+  # Stand nachgemessen, den 1589 hinterlassen hat:
+  #   • Option ruft `onAddChild` (springt in den QR) → rot am Halt „Ohne
+  #     Vorauswahl gehoert die Uebersicht auf den Schirm".
+  #   • Kopf-Menue ruft `onOpenFamily` (der alte Weg ERSETZT statt ergaenzt) →
+  #     rot in Fall 3, und zwar durch ALLE CI-Versuche: die Gate-Retries decken
+  #     einen echten Bruch nicht zu.
+  # Auf dem Arbeitsplatz zusaetzlich (gegen 270651d7, dort noch ohne 1589):
+  # heiler Stand 10 von 10 gruen; sechs Mutanten, jeder an SEINEM Halt gestorben
+  # (Option ausgebaut → Fall 1; Option ruft `onAddChild` → Fall 2, Uebersicht;
+  # Option waehlt das erste Kind vor → Fall 2, Seiten-Anker; Kopf-Menue ruft
+  # `onOpenFamily` → Fall 3; Option ausserhalb des Kinder-Bereichs → Fall 4);
+  # REINE UMBENENNUNG, muss GRUEN bleiben: Prop `onOpenFamily` und der
+  # Sprach-Schluessel durchgehend umbenannt → 4 von 4 gruen.
+  #
+  # WAS DER EINTRAG DAFUER FESTLEGT: den sichtbaren Seitennamen „Familie &
+  # Kinder" (`settings.familyChildren`). Wird die Seite umbenannt, wird der Lauf
+  # rot — richtig so, die Option traegt bewusst den Namen ihres Ziels; beides
+  # zusammen umzubenennen ist dann ein Handgriff, kein Bruch.
+  #
+  # UND WARUM DER EINTRAG CI=1 BRAUCHT: der Lauf hatte auf dem Arbeitsplatz
+  # einen echten Flatterer — 1 von 11 Laeufen rot, weil der erste Tipp in die
+  # 0,18-s-Aufklapp-Bewegung des Kinder-Bereichs fiel und verlorenging
+  # (nachgewiesen: Option danach unveraendert da, Seite noch der Kreis, kein
+  # Nachlade-Merker, ZWEITER Tipp navigierte sofort). Behoben ist er im Lauf
+  # selbst (`tippenBis` — Tippen wird wiederholt, bis die ZUSICHERUNG steht, nie
+  # eine feste Wartezeit), nicht durch die Gate-Retries. Das Gate setzt CI=1
+  # selbst (oben in dieser Datei); wer die Datei von Hand faehrt, braucht es
+  # davor, sonst laeuft er mit NULL Retries und damit strenger als das Gate.
+  # Ohne WebRTC, ohne Signaling → 19–24 s auf dem Bau-Server (lokal ~45 s).
+  tests/kreis-familie-einstieg.spec.ts
   # STUFE BEIM ANMELDEN — die Hand-Freischaltung kommt beim ERSTEN Start an (1079).
   # Vorher brauchte sie zwei: der Server hebt die Stufe erst IM WS-Handshake, der
   # Boot-`/whoami` laeuft davor, und das `auth_ok` trug sie zwar mit, las sie aber
