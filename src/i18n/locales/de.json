@@ -217,6 +217,7 @@
     "openPostAria": "Beitrag von {{author}} öffnen",
     "childrenTitle": "Kinder",
     "childrenSubHint": "Taschengeld und Verwaltung je Kind. Zum Schreiben, für gemeinsame Termine, Aufgaben, Listen und Momente legst du oben eine Gruppe an und wählst aus, wer dabei ist.",
+    "familyManageHint": "Kind hinzufügen, Profil und Schutz, Freigaben, Geräte",
     "childrenSummary_one": "{{count}} Kind",
     "childrenSummary_other": "{{count}} Kinder",
     "guardiansEmpty": "Noch keine Verwalter verknüpft.",

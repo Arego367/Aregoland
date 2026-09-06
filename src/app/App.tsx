@@ -4125,6 +4125,16 @@ export default function App() {
               setFamilyInitialShowAddChild(true);
               setCurrentScreen("family");
             }}
+            /* Der normale Einstieg im Kreis: „Familie & Kinder" ohne Vorauswahl
+               — weder ein Kind aufgeschlagen noch der Verknüpfungs-QR (1596).
+               Gleiche Bewegung wie `onLinkGuardian`, aber ein eigener Name:
+               eine Verwalter-Seite zu öffnen ist etwas anderes, als ein Kind
+               seinen Verwalter suchen zu lassen. */
+            onOpenFamily={() => {
+              setFamilyInitialChildId(null);
+              setFamilyInitialShowAddChild(false);
+              setCurrentScreen("family");
+            }}
             onLinkGuardian={() => {
               setFamilyInitialChildId(null);
               setFamilyInitialShowAddChild(false);

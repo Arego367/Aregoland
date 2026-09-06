@@ -28,6 +28,7 @@ import {
   Settings2,
   ShoppingCart,
   Trash2,
+  UserCog,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/Dra
 import NoticeBox from "./NoticeBox";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
+import EntityCard from "./EntityCard";
 import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -321,6 +323,8 @@ interface KreisScreenProps {
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
   onAddChild: () => void;
+  /** Öffnet „Familie & Kinder" ohne Vorauswahl — der normale Einstieg im Kreis. */
+  onOpenFamily: () => void;
   /** Kind-Konto: „Elternteil verknüpfen" — öffnet die Familie-Sicht mit dem
    *  Verwalter-Verknüpfungs-Flow (Scan + Code). Für ein Kind der einzige
    *  Einstieg, seit 609cm die Settings-„Familie"-Zeile entfiel. */
@@ -350,7 +354,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -1462,6 +1466,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     />
                   ))}
                 </div>
+                {/* Der normale Einstieg in „Familie & Kinder" (11.16). Bis hierher
+                    kam ein Verwalter nur über „Kind hinzufügen" im Kopf-Menü
+                    dorthin — also über eine Aktion, die den Verknüpfungs-QR
+                    aufschlägt, statt die Seite zu öffnen (Aras 1596). Der
+                    Einstieg kommt DAZU: „Kind hinzufügen" und die
+                    „Verwalten"-Knöpfe je Kind bleiben, was sie sind.
+                    Ohne Vorauswahl — die Seite zeigt dann ihre Übersicht
+                    (offene Anfragen, Zustimmungen, Prüfspur, Datenausgabe),
+                    nicht ein einzelnes Kind. */}
+                <EntityCard
+                  className="bg-surface-2"
+                  icon={<UserCog size={22} aria-hidden="true" />}
+                  tone="green"
+                  title={t("settings.familyChildren")}
+                  subtitle={t("kreis.familyManageHint")}
+                  onClick={onOpenFamily}
+                />
               </div>
             </CollapsibleSection>
           ) : null}
