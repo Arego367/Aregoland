@@ -88,6 +88,8 @@ import { getCurrentHeirAtIndex, normalizeFounderGoneAction, normalizeHeirMode } 
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
+import { admitSpaceSync } from "@/app/lib/space-sync-admission";
+import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
@@ -419,7 +421,17 @@ export function useInboxListener(args: InboxListenerArgs) {
       } catch { /* ignore */ }
     };
 
-    const handleMessage = (ws: WebSocket, e: MessageEvent) => {
+    /**
+     * 1536: `auth` ist die vom Umschlag BEGLAUBIGTE Absender-Kennung — und sie
+     * reist bewusst AUSSERHALB der Nachricht. Ein Feld im Rumpf wäre kein
+     * Nachweis: der Server stellt einen Klartext-`space_sync` als
+     * `{type:'space_sync', ...payload}` zu, ein Absender könnte sich also jedes
+     * Rumpf-Feld selbst geben (**S17**). Ein Parameter dieser lokalen Funktion
+     * ist von der Leitung aus nicht erreichbar. Wer hier nichts mitgibt —
+     * `ws.onmessage` und die zwei Beitritts-Antworten — hat keinen beglaubigten
+     * Absender, und das heißt „keinen", nicht „unbekannt".
+     */
+    const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: { senderDeviceId: string }) => {
       try {
         const msg = JSON.parse(e.data as string);
 
@@ -2150,9 +2162,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               applyIncomingMemberAlId(payload, encSender);
               return;
             }
+            // 1536: Die beglaubigte Absender-Kennung reist als eigener Parameter
+            // mit, statt hier — wie bis 1536 — fallen gelassen zu werden. Der
+            // Merge-Zweig unten hatte danach überhaupt keine Absender-Kennung
+            // mehr, die er hätte prüfen können.
             handleMessage(ws, {
               data: JSON.stringify({ ...payload, type: 'space_sync', space_id: encSpaceId }),
-            } as unknown as MessageEvent);
+            } as unknown as MessageEvent, encSender ? { senderDeviceId: encSender } : undefined);
             enrichSpaceIsChild(encSpaceId, myId, getSigningKey(id)).then((changed) => {
               if (changed) notifySpacesChanged();
             }).catch(() => {});
@@ -2172,6 +2188,38 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Schreiber (z.B. `space_heir_accepted`).
             const snapAll863: any[] = (() => { try { return JSON.parse(readLocal('aregoland_spaces') ?? '[]'); } catch { return []; } })();
             const snap863 = snapAll863.find((s: any) => s.id === msg.space_id);
+            // 1536: DER EINGANGS-RIEGEL — vor jeder Krypto und vor jedem
+            // Schreiben. Ein Sync ändert diesen Hausstand nur, wenn der
+            // BEGLAUBIGTE Absender bei mir zu diesem Haus gehört; der Erstbezug
+            // hängt an meiner eigenen Beitritts-Absicht bzw. daran, dass mein
+            // eigenes Konto schon Mitglied ist. Begründung und Abgrenzung
+            // stehen am Modul-Kopf von `space-sync-admission.ts`.
+            //
+            // Hier oben und nicht weiter unten, aus drei Gründen: (1) es deckt
+            // ALLES ab, was dieser Zweig anfasst — Roster-Merge, den
+            // Alt-Sender-Pfad, der die Mitgliederliste ERSETZT, den
+            // Versions-Anker (`SpaceVersionStore.set`), das Aussehen; (2) ein
+            // Fremder kostet damit keine einzige Signatur-Prüfung; (3) es läuft
+            // VOR den await-Punkten, es kann also nichts dazwischen schreiben.
+            //
+            // Abgewiesen wird STILL (**S10**) — dem Absender geht nichts zurück,
+            // eine Absage wäre selbst eine Auskunft.
+            const admission1536 = await admitSpaceSync({
+              spaceId: msg.space_id,
+              senderDeviceId: auth?.senderDeviceId ?? '',
+              myDeviceId: identity?.deviceId ?? '',
+              myAccountKeyJwk: getAccountPublicKeyJwk(),
+              localSpace: snap863 ? { members: snap863.members, founderId: snap863.founderId } : undefined,
+              incomingMembers: Array.isArray(msg.members) ? msg.members : undefined,
+              // Der Anker aus 1157: die offene Anfrage, die dieses Gerät beim
+              // Absenden hinterlegt hat — plus der Wunsch, der beim Kind unter
+              // FSK 12 auf die Verwalter-Zustimmung wartet (1211).
+              hasOwnJoinIntent:
+                loadPendingRequests().some(r => r.space_id === msg.space_id)
+                || hasSpaceJoinWish(msg.space_id),
+              now: Date.now(),
+            });
+            if (!admission1536.ok) return;
             const founderRes863 = await resolveIncomingFounderId({
               spaceId: msg.space_id,
               localFounderId: snap863?.founderId,

@@ -2528,7 +2528,23 @@ export function mergeSpaceRoster(
   if (!Array.isArray(incoming.removedMembers)) {
     const clampedIncoming = (incoming.members as SpaceMember[] | undefined)?.map(m => sanitizeIncomingMember(m, nowMs));
     const replaced = mergeSpaceMembers(local.members, clampedIncoming);
-    return applyMemberTombstones(replaced, localRemoved);
+    // 1536: Der Gründer und das eigene Gerät überleben auch die VOLL-ERSETZUNG.
+    // Bis hierher galt der `guarded`-Schutz nur den Tombstones — auf diesem Pfad
+    // ist Abwesenheit aber selbst die Entfernung, und dieselben zwei fielen
+    // deshalb genau hier durch. Gemessen (1536, Schritt C): eine einzige
+    // Nachricht ohne `removedMembers`-Feld warf den Gründer aus seiner eigenen
+    // Mitgliederliste, das hielt über den Neustart, und danach hielt sein Gerät
+    // die echten Mitglieder für Fremde und schickte ihnen die Gast-Antwort
+    // (28 → 19 Felder, Stundenplan weg). Der Eingangs-Riegel (1536,
+    // `space-sync-admission.ts`) hält dafür heute den Fremden ab; dieser Schutz
+    // steht daneben und gilt auch dem MITGLIED, das einen Alt-Payload schickt —
+    // ein Haus ohne seinen Gründer ist kein Stand, den irgendein Sender
+    // behaupten darf.
+    const rescued = (local.members ?? []).filter(m =>
+      memberDeviceIds(m).some(id => guarded.has(id))
+      && !replaced.some(r => memberDeviceIds(r).includes(m.deviceId)),
+    );
+    return applyMemberTombstones(rescued.length ? [...replaced, ...rescued] : replaced, localRemoved);
   }
 
   // Leerer Roster = keine Aussage über Mitglieder — dann auch keine über

@@ -2668,6 +2668,45 @@ SMOKE_TESTS=(
   #        `sendSpaceSync(x, buildSyncPayload(...))` wieder eingebaut -> 1 rot.
   #        Gegen den heilen Stand 12 Laeufe, 0-mal rot (131 Pruefungen).
   tests/space-sync-stranger.smoke.mjs
+  # ROSTER AUS FREMDER HAND (1536) — die Gegenrichtung zu 1274: dort geht es
+  #        darum, was HINAUS geht, hier darum, was HEREIN darf. Ein ankommender
+  #        `space_sync` wurde angewendet, ohne dass irgendwo gefragt wurde, ob
+  #        der Absender ueberhaupt zum Haus gehoert: die vom Umschlag
+  #        BEGLAUBIGTE Kennung wurde eine Zeile vor dem Merge fallen gelassen,
+  #        geglaubt wurde dem Rumpf (S17). Gemessen (Schritt C, echte
+  #        Browser-Geraete): ein Fremder mit einer EINSEITIGEN libsignal-Leitung
+  #        schrieb sich als `guest` in den Roster des Ziels — und bekam damit
+  #        genau das, was 1274 zugemacht hat, durch die andere Tuer: 29 Felder
+  #        statt der Gast-Antwort, mit Klarname der Lehrkraft, Bus-Ankunft und
+  #        Kind-Kennung (R1/R2). Zweite, groessere Wirkung: ohne
+  #        `removedMembers` ersetzt der Alt-Sender-Pfad die Mitgliederliste —
+  #        EINE Nachricht warf den Gruender aus seinem eigenen Haus, das hielt
+  #        ueber den Neustart, und danach bekamen die echten Mitglieder nur noch
+  #        die Gast-Antwort (28 -> 19 Felder).
+  #        Warum es ein Netz braucht: der Riegel ist eine Eingangs-Pruefung an
+  #        EINER Stelle (`space-sync-admission.ts`) und bricht lautlos in BEIDE
+  #        Richtungen — zu offen (der Befund kommt zurueck) oder zu dicht (kein
+  #        Haus synct mehr, und DAS ist der teurere Fehler: Erstbezug und
+  #        Zweitgeraet stehen deshalb als eigene Pruefungen drin).
+  #        Gegenprobe vor dem Eintragen (11 Mutanten, jeder einzeln gesetzt und
+  #        abgelesen, jeder danach zurueckgedreht; dahinter der Halt, an dem er
+  #        stirbt): Absender gar nicht pruefen -> 11 rot; Erstbezug
+  #        bedingungslos -> 7 rot; Roster-Pruefung bei bekanntem Haus weg
+  #        -> 3 rot (Gruender/Mitglied/Geschwister); nur die Mitglieds-ID
+  #        vergleichen -> 1 rot (Geschwister-Geraet); Gruender-Anker weg
+  #        -> 1 rot; `verifyMemberDevices` ueberspringen -> 4 rot;
+  #        `guarded`-Rettung im Alt-Sender-Pfad ausbauen -> 2 rot;
+  #        Alt-Pfad vereinigt statt zu ersetzen -> 1 rot; Alt-Pfad uebernimmt
+  #        gar nichts -> 2 rot. Zwei ABSICHTLICH gruene: die Vorsortierung auf
+  #        den Konto-Schluessel weglassen -> 0 rot (sie spart Rechenzeit, sie
+  #        ist kein Riegel), und alle Bezeichner durchgaengig umbenennen
+  #        -> 0 rot (der Lauf haengt an der Zusicherung, nicht an Namen).
+  #        Jeder der 18 Halte wird von mindestens einem Mutanten rot gemacht.
+  #        Gegen den heilen Stand 12 Laeufe, 0-mal rot (18 Pruefungen, ~3,7 s
+  #        je Lauf). Zusaetzlich dort gruen gesehen, WO das Gate laeuft
+  #        (Bau-Server, Node v22.23.2), gemessen gegen origin/main 696cd32f.
+  #        Echte WebCrypto, kein Browser, kein Netz, deterministisch.
+  tests/space-sync-admission.smoke.mjs
   # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
   # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und
   # Kanal-ACL auf alle Geraete derselben Person auf. Zwei Bruch-Arten, beide
