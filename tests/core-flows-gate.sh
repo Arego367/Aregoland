@@ -3704,6 +3704,19 @@ SMOKE_TESTS=(
   # dass ein Stand vom Zweitgeraet lokal ankommt, dass er nicht postwendend
   # zurueckgeht, und dass der Austritt raeumt UND Loesch-Notizen hinterlaesst.
   #
+  # ZWEI WEITERE WEGE seit 1655j (Befund des Pruefers: beide waren gebaut, trugen
+  # — und kein Lauf mass sie; seine Mutanten blieben ueber die GANZE Batterie
+  # gruen, einer davon nahm SIEBEN von acht Bereichen den Weg zum Zweitgeraet):
+  #   • DER NACHTRAG des Altbestands (`syncBackfillOnce`). Das ist der Weg, der
+  #     Aras' eigene Lage repariert: wer schon abgleicht, haelt einen Zeiger und
+  #     bekommt nur Deltas — was dalag, ALS ein Topf neu angemeldet wurde, hat
+  #     keine Historie-Zeile. Ein FRISCH verknuepftes Geraet holt dagegen den
+  #     Voll-Stand und merkt von dem Loch nichts; darum faellt es nirgends auf.
+  #     Der Lauf legt dafuer Bestand DIREKT in den Speicher, VOR der Anmeldung.
+  #   • DER WEG VOM KONTAKT. Ben schickt an mein Handy; sein Fanout erreicht
+  #     meinen PC nur, soweit meine Geraete-Liste bei ihm angekommen ist. Darum
+  #     reicht jeder `applyReceived…` den Stand an den Verteiler weiter.
+  #
   # Die harte Haelfte gegen den Rueckfall ist der UEBERSETZER, nicht dieser Lauf:
   # `GROUP_AREA_CONTENT_SYNC` ist ein `Record<GroupAreaKey, …>` und verlangt fuer
   # jeden Bereich einen Eintrag (S12). Gemessen: ein siebter Bereich in
@@ -3711,8 +3724,13 @@ SMOKE_TESTS=(
   # Dieser Lauf misst die andere Haelfte — ob hinter dem Eintrag wirklich eine
   # Anmeldung steht.
   #
-  # Gegenproben vor dem Eintragen (gemessen gegen 52aa30aa, je 1 Lauf ausser wo
-  # anders vermerkt; „stirbt an" = der Halt, der rot wird):
+  # PRAEZISIERUNG (Pruefer, 1655i, selbst nachgemessen): der Riegel greift erst,
+  # wenn der Schluessel im TYP steht. Nur in `GROUP_AREA_KEYS` eintragen stirbt
+  # schon vorher — `error TS2322` in group-areas.ts(52,3). Wer den Riegel
+  # nachfahren will, aendert also BEIDES; sonst misst er die falsche Schranke.
+  #
+  # Gegenproben vor dem Eintragen (gemessen gegen 52aa30aa bzw. 49ffd77d, je 1
+  # Lauf ausser wo anders vermerkt; „stirbt an" = der Halt, der rot wird):
   #   Tabellen-Eintrag meldet nichts an     → 5 rot (Anmeldung, Voll-Stand, Delta, Empfang, Notiz)
   #   `announce` spiegelt nicht             → 1 rot, stirbt am DELTA (Voll-Stand bleibt gruen)
   #   `readState` gibt nichts heraus        → 3 rot, stirbt an Anmeldung + Voll-Stand
@@ -3722,8 +3740,24 @@ SMOKE_TESTS=(
   #   ein Bereich faellt aus GROUP_AREA_KEYS → 1 rot, stirbt an der TABELLE
   #   zweiter Topf eines Bereichs fehlt     → 5 rot (die Begleichung wird eigenstaendig gemessen)
   #   Echo eingebaut (3 von 3 Laeufen)      → 1 rot, stirbt am ECHO-Halt
+  #   Nachtrag ganz abgeschaltet            → 8 rot + der Gutschrift-ANKER = 9
+  #   EIN Merker statt einer je Topf        → 7 rot (nur der erste Topf reicht nach)
+  #   Gutschrift wird mitgereicht (3 von 3) → 1 rot, stirbt am GUTSCHRIFT-Halt
+  #   `applyReceivedPoll` spiegelt nicht    → 1 rot, stirbt am KONTAKT-Halt der Abstimmung
+  #   dito Pinnwand / Kosten-Begleichung    → je 1 rot, je am eigenen Kontakt-Halt
+  #   dito Budget                           → 2 rot (Einstellung UND Zeile, ein Aufruf)
+  #   Aufbau: Mitglieder fehlen             → 2 rot, ANKER zuerst — mit Grund, keine Zusicherung
   # GRUEN-Probe (muss gruen BLEIBEN): `initPinboardSync` durchgehend umbenannt
-  # → 69 ok, 0 rot. Der Lauf haengt also nicht an Funktions-NAMEN.
+  # → 0 rot. Der Lauf haengt also nicht an Funktions-NAMEN.
+  #
+  # ZWEI Halte sind an ihrem Mutanten GRUEN geblieben und mussten umgebaut
+  # werden — beide messen jetzt am AUSGANG (`onBroadcast`), und der Grund ist
+  # beide Male derselbe: eine Zwischenschicht deckte die Spur zu.
+  #   • Der Gutschrift-Halt fragte das DELTA. Eine Gutschrift kann dort gar nicht
+  #     auftauchen, weil `readState` sie ohnehin herausfiltert — gemessen war der
+  #     Filter, nicht der Nachtrag, und der Halt waere gruen gewesen, was immer
+  #     der Nachtrag tut.
+  #   • Der Echo-Halt: siehe unten.
   #
   # Woran er sehr wohl haengt, und das ist Absicht: an den TOPF-Namen
   # (`pinboard_entry`, `poll`, …). Die sind Wire-Form, kein interner Bezeichner —
@@ -3737,10 +3771,12 @@ SMOKE_TESTS=(
   # ist raus oder es ist nicht raus, da deckt nichts zu.
   #
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (`ssh forgejo`,
-  # Node v22.23.2, 03.09.2026-Regel), 5 von 5 Laeufen 69 ok / 0 rot, dazu die
-  # Positiv-Kontrolle `group-device-sync.smoke.mjs` (20 gruen) und EIN Mutant
-  # („announce spiegelt nicht") dort ebenfalls rot — das Rot ist also echt und
-  # kein Geist der Kopie. Kein Netz, kein `fetch`, kein Browser geht ein.
+  # Node v22.23.2, 03.09.2026-Regel), 5 von 5 Laeufen 95 ok / 0 rot, dazu die
+  # Positiv-Kontrolle `group-device-sync.smoke.mjs` (20 gruen) und je EIN Mutant
+  # dort ebenfalls rot — beim ersten Eintragen „announce spiegelt nicht" (1 rot),
+  # beim Nachtrag-Ausbau (1655j) „Nachtrag ganz abgeschaltet" (9 rot). Das Rot
+  # ist also echt und kein Geist der Kopie. Kein Netz, kein `fetch`, kein
+  # Browser geht ein.
   tests/group-area-sync.smoke.mjs
   # DER RIEGEL UEBER ALLEN TOEPFEN — wer die Anmeldung vergisst, merkt es beim
   # BAUEN und nicht erst, wenn einem Menschen auf dem Zweitgeraet etwas fehlt

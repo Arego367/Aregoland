@@ -67,6 +67,12 @@ const { createTimetablePlan, announceTimetablePlan, loadTimetablePlans } = await
 const { createExpense, announceCostItem, loadExpenses, loadSettlements, claimSettlement } = await import("../src/app/lib/cost-split.ts");
 const { setBudgetConfig, addBudgetExpense, announceBudgetItem, listBudgetConfigs, loadBudgetLedger, budgetConfigKey } = await import("../src/app/lib/group-budget.ts");
 const { purgeGroupContentLocal } = await import("../src/app/lib/group-teardown.ts");
+const { applyReceivedPinboardEntry } = await import("../src/app/lib/pinboard.ts");
+const { applyReceivedPoll } = await import("../src/app/lib/poll.ts");
+const { applyReceivedBringList } = await import("../src/app/lib/bring-list.ts");
+const { applyReceivedTimetablePlan } = await import("../src/app/lib/group-timetable.ts");
+const { applyReceivedCostItem } = await import("../src/app/lib/cost-split.ts");
+const { applyReceivedBudgetItem } = await import("../src/app/lib/group-budget.ts");
 const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
 
 // Was dieses Geraet WIRKLICH an seine anderen Geraete hinausgibt. Ueber den
@@ -92,7 +98,87 @@ for (const [key, init] of Object.entries(GROUP_AREA_CONTENT_SYNC)) {
   ok(typeof init === "function", `Bereich "${key}" nennt eine Anmeldung`);
 }
 
+// ── 1b) Der NACHTRAG des Altbestands ────────────────────────────────────────
+//
+// **Das ist der Weg, der Aras' eigene Lage repariert, und er muss VOR der
+// Anmeldung aufgebaut werden — deshalb steht dieser Abschnitt hier oben.**
+//
+// Der Verteiler baut seine Deltas aus der Aenderungs-Historie, und die beginnt
+// mit dem ersten `syncUpsert`. Wer schon abgleicht, haelt einen Zeiger und
+// bekommt nur noch Deltas: was dalag, ALS ein Topf neu angemeldet wurde, hat
+// keine Historie-Zeile und bliebe fuer immer unsichtbar. Genau Aras' Lage —
+// seine zwei Geraete kennen sich laengst. Ein FRISCH verknuepftes Geraet holt
+// dagegen den Voll-Stand aus `readState()` und merkt von dem Loch nichts; darum
+// faellt es nirgends von selbst auf.
+//
+// Befund des Pruefers (1655j): dieser Weg war gebaut, trug — und kein Lauf
+// mass ihn. Zwei Mutanten blieben ueber die ganze Batterie gruen, einer davon
+// nahm SIEBEN von acht Bereichen den Weg zum Zweitgeraet (ein gemeinsamer
+// Merker statt einer je Topf). Der Grund war dieser Aufbau selbst: er meldete
+// die Toepfe auf einem LEEREN Speicher an, wo der Nachtrag nichts zu tun hat.
+//
+// Darum wird hier Bestand DIREKT in den Speicher gelegt — an der Anmeldung
+// vorbei, so wie er dalag, bevor es die Toepfe gab.
+const ALT = "group-altbestand0022";
+const damals = "2026-08-01T09:00:00.000Z";
+const legeHin = (key, wert) => localStorage.setItem(key, JSON.stringify(wert));
+legeHin("aregoland_pinboard", [{ id: "pin-alt", groupId: ALT, authorDeviceId: ME, authorName: "Ich", text: "lag schon da", order: 1, createdAt: damals, updatedAt: damals }]);
+legeHin("aregoland_polls", [{ id: "poll-alt", groupId: ALT, question: "Schon lange offen?", options: [], votes: [], createdBy: ME, createdAt: damals, updatedAt: damals }]);
+legeHin("aregoland_bring_lists", [{ id: "bring-alt", groupId: ALT, title: "Alt", titleUpdatedAt: damals, items: [], createdBy: ME, createdAt: damals }]);
+legeHin("aregoland_group_timetable", [{ id: "tt-alt", groupId: ALT, name: "Alt", nameUpdatedAt: damals, source: "own", alternating: false, settingsUpdatedAt: damals, slots: [], lessons: [], createdBy: ME, createdAt: damals }]);
+legeHin("aregoland_cost_expenses", [{ id: "exp-alt", groupId: ALT, note: "Alt", amountCents: 100, payerDeviceId: ME, payerName: "Ich", participants: [], splitMode: "equal", createdBy: ME, createdAt: damals, updatedAt: damals }]);
+legeHin("aregoland_cost_settlements", [{ id: "set-alt", groupId: ALT, fromDeviceId: "DU", fromName: "Du", toDeviceId: ME, toName: "Ich", amountCents: 50, status: "claimed", createdBy: ME, createdAt: damals, updatedAt: damals }]);
+legeHin("aregoland_budget_config", { [`${ALT}:${ME}`]: { groupId: ALT, memberDeviceId: ME, amountCents: 500, rhythm: "monthly", dayOfMonth: 1, startDate: damals.slice(0, 10), active: true, updatedAt: damals } });
+// Die Gutschrift daneben ist ABSICHT und kein Beiwerk: sie darf NICHT
+// nachgereicht werden (jedes Geraet rechnet sie selbst aus der Einstellung),
+// und der Halt unten prueft das mit.
+legeHin("aregoland_budget_ledger", [
+  { id: "gbe-alt", groupId: ALT, memberDeviceId: ME, kind: "expense", amountCents: 200, date: damals.slice(0, 10), createdAt: damals, updatedAt: damals },
+  { id: `gb-${ALT}-${ME}-${damals.slice(0, 10)}`, groupId: ALT, memberDeviceId: ME, kind: "credit", amountCents: 500, date: damals.slice(0, 10), createdAt: damals },
+]);
+
+const vorInit = exportChangesSince(null).maxSeq;
+const vorInitRaus = gesendet.length;
 initGroupAreaContentSync();
+const nachtrag = exportChangesSince(vorInit).changes;
+const nachtragRaus = gesendet.slice(vorInitRaus);
+
+const NACHTRAG_ERWARTET = [
+  ["pinboard_entry", "pin-alt", "Pinnwand"],
+  ["poll", "poll-alt", "Abstimmung"],
+  ["bring_list", "bring-alt", "Wer-bringt-was"],
+  ["timetable_plan", "tt-alt", "Stundenplan"],
+  ["cost_expense", "exp-alt", "Kosten (Ausgabe)"],
+  ["cost_settlement", "set-alt", "Kosten (Begleichung)"],
+  ["budget_config", `${ALT}:${ME}`, "Budget (Einstellung)"],
+  ["budget_entry", "gbe-alt", "Budget (Ausgabe)"],
+];
+// Je Topf ein eigener Halt, nicht ein Sammel-Halt ueber alle acht: ein Mutant,
+// der nur den ERSTEN Topf nachreichen laesst, muss die uebrigen sieben rot
+// machen und nicht bloss einen.
+for (const [pot, id, name] of NACHTRAG_ERWARTET) {
+  ok(nachtrag.some((c) => c.pot === pot && c.op === "upsert" && c.id === id),
+    `Nachtrag: ${name} — was schon dalag, wird beim Anmelden nachgereicht (Topf ${pot})`);
+}
+// Und die Gegenrichtung: die Gutschrift bleibt draussen. Ohne diesen Halt waere
+// „acht von acht" auch dann erfuellt, wenn der Nachtrag stur ALLES verschickt.
+//
+// Gemessen am AUSGANG und ausdruecklich NICHT am Delta. Die erste Fassung fragte
+// das Delta und blieb an ihrem Mutanten gruen: eine Gutschrift kann dort gar
+// nicht auftauchen, weil `readState` sie schon herausfiltert — der Halt mass
+// diesen Filter und nicht den des Nachtrags, und er waere gruen gewesen, was
+// immer der Nachtrag tut. Auf der LEITUNG ist der Unterschied sichtbar:
+// `syncUpsert` sendet, bevor irgendein `readState` gefragt wird.
+ok(!nachtragRaus.some((ev) => ev?.pot === "budget_entry" && String(ev?.id ?? "").startsWith("gb-")),
+  "Nachtrag: die GUTSCHRIFT geht nicht hinaus (jedes Geraet rechnet sie selbst)");
+// Der Anker dazu: die AUSGABE geht sehr wohl hinaus. Ohne ihn waere die Zeile
+// darueber auch dann erfuellt, wenn ueberhaupt nichts gesendet wird.
+ok(nachtragRaus.some((ev) => ev?.pot === "budget_entry" && ev?.id === "gbe-alt"),
+  "Nachtrag: die AUSGABE geht hinaus (Anker — sonst misst die Zeile darueber nichts)");
+
+// Den Altbestand wieder wegraeumen — die Halte weiter unten messen je Topf auf
+// LEER, und was hier liegen bliebe, machte sie grundlos rot.
+purgeGroupContentLocal(ALT);
 
 /** Was dieses Geraet zu einem Topf hinausgibt (Voll-Stand). */
 const stateOf = (pot) => buildFullState((p) => p === pot).pots[pot] ?? [];
@@ -216,6 +302,63 @@ await receive("pinboard_entry", { id: "pin-vomPC2", groupId: G, authorDeviceId: 
 ok(loadPinboardEntries(G).some((e) => e.id === "pin-vomPC2"), "Kein Echo: der Empfang hat wirklich stattgefunden");
 ok(!gesendet.slice(vorEmpfang).some((ev) => ev?.pot === "pinboard_entry" && ev?.id === "pin-vomPC2"),
   "Kein Echo: der uebernommene Stand geht nicht postwendend zurueck");
+
+// ── 4b) Was ein KONTAKT schickt, geht an meine eigenen Geraete weiter ───────
+//
+// Der dritte Weg, und er ist keiner von beiden oben: Ben schickt etwas an mein
+// HANDY. Sein Fanout erreicht meinen PC nur, soweit meine Geraete-Liste bei ihm
+// angekommen ist — und ein gerade offline gewesenes eigenes Geraet erreicht er
+// gar nicht. Darum reicht jeder `applyReceived…` den zusammengefuehrten Stand
+// an den Verteiler weiter (Muster `applyReceivedMoment`).
+//
+// Befund des Pruefers (1655j): auch dieser Weg war gebaut, trug — und kein Lauf
+// mass ihn. Sein Mutant (den `mirrorPoll`-Aufruf aus `applyReceivedPoll`
+// genommen) blieb ueber die ganze Batterie gruen. Die Halte oben gehen nur ueber
+// `announce…` (ich lege selbst an) und ueber den Empfang vom eigenen Geraet.
+//
+// Gemessen wird am AUSGANG (`onBroadcast`), nicht an der Historie: der Empfang
+// schreibt ohnehin eine Historie-Zeile, und die Engine ueberschreibt darin die
+// Spur eines Spiegels mit dem Absender-Namen (derselbe Grund wie beim
+// Echo-Halt darueber).
+const BEN = "BEN-GERAET";
+// Die Pinnwand prueft die Absender-Bindung SELBST (Autor konto-gebunden zum
+// Transport-Peer + Mitgliedschaft) — ohne diese zwei Zeilen faellt ihr Eintrag
+// fail-closed durch, und der Halt waere aus dem falschen Grund rot.
+localStorage.setItem("aregoland_group_members", JSON.stringify({
+  [G]: [{ deviceId: ME, displayName: "Ich", role: "owner" }, { deviceId: BEN, displayName: "Ben" }],
+}));
+
+const vonBen = gesendet.length;
+const nunmehr = new Date().toISOString();
+applyReceivedPinboardEntry({ id: "pin-vonBen", groupId: G, authorDeviceId: BEN, authorName: "Ben", text: "von Ben", order: 20, createdAt: nunmehr, updatedAt: nunmehr }, BEN);
+applyReceivedPoll({ id: "poll-vonBen", groupId: G, question: "Von Ben?", options: [{ id: "a", label: "Ja" }], multi: false, votes: [], createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
+applyReceivedBringList({ id: "bring-vonBen", groupId: G, title: "Von Ben", titleUpdatedAt: nunmehr, items: [], createdBy: BEN, createdAt: nunmehr });
+applyReceivedTimetablePlan({ id: "tt-vonBen", groupId: G, name: "Von Ben", nameUpdatedAt: nunmehr, source: "own", alternating: false, settingsUpdatedAt: nunmehr, slots: [], lessons: [], createdBy: BEN, createdAt: nunmehr });
+applyReceivedCostItem("expense", { id: "exp-vonBen", groupId: G, note: "Von Ben", amountCents: 700, payerDeviceId: BEN, payerName: "Ben", participants: [], splitMode: "equal", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
+applyReceivedCostItem("settlement", { id: "set-vonBen", groupId: G, fromDeviceId: BEN, fromName: "Ben", toDeviceId: ME, toName: "Ich", amountCents: 300, status: "claimed", createdBy: BEN, createdAt: nunmehr, updatedAt: nunmehr });
+applyReceivedBudgetItem("config", { groupId: G, memberDeviceId: BEN, amountCents: 800, rhythm: "monthly", dayOfMonth: 1, startDate: nunmehr.slice(0, 10), active: true, updatedAt: nunmehr }, BEN);
+applyReceivedBudgetItem("entry", { id: "gbe-vonBen", groupId: G, memberDeviceId: BEN, kind: "expense", amountCents: 400, date: nunmehr.slice(0, 10), createdAt: nunmehr, updatedAt: nunmehr }, BEN);
+
+const raus = gesendet.slice(vonBen);
+const KONTAKT_ERWARTET = [
+  ["pinboard_entry", "pin-vonBen", "Pinnwand"],
+  ["poll", "poll-vonBen", "Abstimmung"],
+  ["bring_list", "bring-vonBen", "Wer-bringt-was"],
+  ["timetable_plan", "tt-vonBen", "Stundenplan"],
+  ["cost_expense", "exp-vonBen", "Kosten (Ausgabe)"],
+  ["cost_settlement", "set-vonBen", "Kosten (Begleichung)"],
+  ["budget_config", `${G}:${BEN}`, "Budget (Einstellung)"],
+  ["budget_entry", "gbe-vonBen", "Budget (Ausgabe)"],
+];
+for (const [pot, id, name] of KONTAKT_ERWARTET) {
+  // Anker VOR der Zusicherung: liegt der Eintrag hier gar nicht, hat die
+  // Uebernahme nicht stattgefunden — dann sagt ein rotes „geht nicht raus"
+  // etwas ueber meinen Aufbau und nichts ueber den Spiegel.
+  ok(stateOf(pot).some((x) => (x?.id ?? `${x?.groupId}:${x?.memberDeviceId}`) === id),
+    `Vom Kontakt: ${name} liegt nach der Uebernahme lokal (Aufbau, keine Zusicherung)`);
+  ok(raus.some((ev) => ev?.pot === pot && ev?.id === id),
+    `Vom Kontakt: ${name} geht an meine eigenen Geraete weiter (Topf ${pot})`);
+}
 
 // ── 5) Austritt raeumt weg UND hinterlaesst Loesch-Notizen ──────────────────
 const vorAustritt = exportChangesSince(null).maxSeq;
