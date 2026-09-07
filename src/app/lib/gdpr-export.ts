@@ -36,30 +36,37 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     // „diese Geräte-Kennungen gehören diesem Kind", also Kennungen, die wir auf
     // dem Gerät halten. Was wir halten, gehört in die Auskunft.
     //
-    // 1726f: `aregoland_eudi_hash` und `aregoland_al_id` dazu — die beiden
-    // Konto-Anker, die `backupItems()` bei JEDER Sicherung mit ablegt
-    // (`ACCOUNT_KEYS`). Sie standen weder im Export noch als Ausschluss, also
-    // still draußen; gefunden vom Prüfer, als er die Reichweite der Wache maß.
+    // 1726f: `aregoland_al_id` dazu — einer der drei Konto-Anker, die
+    // `backupItems()` bei JEDER Sicherung mit ablegt (`ACCOUNT_KEYS`). Er stand
+    // weder im Export noch als Ausschluss, also still draußen; gefunden vom
+    // Prüfer, als er die Reichweite der Wache maß. Die AL-ID ist die öffentliche
+    // Kennung, die dieser Mensch anderen ohnehin zeigt, und die Server-Hälfte
+    // gibt ihren Wert selbst heraus (`al_id_registry.spalten`, `weggelassen: {}`)
+    // — zwei Hälften derselben Auskunft sagen damit dasselbe.
     //
-    // Beide gehören hinein, und das ist am Quelltext abgelesen, nicht abgewogen:
-    //  * Der EUDI-Anker ist ausdrücklich der ÖFFENTLICHE Konto-Anker (662,
-    //    `identity.ts`): er geht im Klartext an den Server und liegt dort
-    //    dauerhaft, und er darf „NIE als Schlüsselzeug dienen" — alles
-    //    E2E-Material kommt aus dem Konto-Geheimnis, das gar nicht gesichert
-    //    wird. Er ist damit kein Geheimnis, sondern die stärkste einzelne Angabe,
-    //    die die App über diesen Menschen führt: sie hält seine Geräte und
-    //    Profile als EIN Konto zusammen.
-    //  * Die AL-ID ist seine öffentliche Kennung, die er anderen zeigt.
+    // DER ZWEITE ANKER, `aregoland_eudi_hash`, STEHT HIER NICHT MEHR (1726n).
+    // Er kam in 1726f mit hinein, weil er am Quelltext gelesen ausdrücklich der
+    // ÖFFENTLICHE Konto-Anker ist (`identity.ts`) und die Server-Hälfte mit „Den
+    // Wert selbst hat nur dein Gerät" hierher zu verweisen schien. Für DIESES
+    // Archiv war die Frage aber längst entschieden, und zwar von Aras (1142):
+    // „Das mit EUDI hat da nichts verloren." — Herleitung in 1142f Punkt 5: der
+    // Anker wirkt an anderer Stelle wie ein Losungswort, und ein Export ist eine
+    // Datei, die durch fremde Hände geht. Der Server lässt ihn deshalb an drei
+    // Stellen ausdrücklich weg (`user_auth`, `eudi_identity_link`,
+    // `al_id_account_anchor`), und `exportGdprData` legt genau diese Antwort als
+    // Kategorie `server_konto` in DIESELBE `daten.json`. Stünde der Wert zwei
+    // Kategorien weiter, widerspräche das Archiv sich selbst.
     //
-    // UND DIE SERVER-HÄLFTE VERWEIST HIERHER. `EUDI_KATEGORIE`
-    // (`account-export.js`) nennt den Anker als Kategorie ohne Wert und endet mit
-    // „Den Wert selbst hat nur dein Gerät." Bliebe er auch hier draußen, zeigten
-    // zwei Hälften einer Auskunft aufeinander und dazwischen läge nichts.
+    // Der Satz der Server-Hälfte ist kein Verweis („schlag ihn drüben nach"),
+    // sondern der Trost: du verlierst nichts, er liegt in deiner App. Die
+    // richtige Antwort auf die Beobachtung des Prüfers — zwei Hälften zeigen
+    // aufeinander und dazwischen liegt nichts — ist darum die BENANNTE Lücke in
+    // GDPR_EXPORT_OMISSIONS, nicht der Wert. Nicht das Weglassen war der Fehler
+    // dieses Deckblatts, das Schweigen war es.
     //
-    // Zurück kommt trotzdem keiner von beiden — Gründe in GDPR_IMPORT_EXCLUDED.
+    // Zurück kommt die AL-ID trotzdem nicht — Grund in GDPR_IMPORT_EXCLUDED.
     keys: [
       "aregoland_identity",
-      "aregoland_eudi_hash",
       "aregoland_al_id",
       "aregoland_profile",
       "aregoland_child_profiles",
@@ -369,8 +376,12 @@ const PROVIDER_EXPORT_ALLOWLIST = [
  *     `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung hinzufügt und
  *     den Export vergisst, wird rot statt still (**S12**).
  *
- * Kein Eintrag mit `scope: "key"` heißt: es gibt keinen gesicherten Schlüssel,
- * den die Auskunft weglässt. Das ist eine Aussage, kein leerer Platz.
+ * Bis 1726n stand hier kein einziger `scope: "key"`-Eintrag, und das war eine
+ * Aussage und kein leerer Platz: es gab keinen gesicherten Schlüssel, den die
+ * Auskunft weglässt. Seit 1726n gibt es genau einen — den EUDI-Anker —, und die
+ * Aussage ist damit nicht schwächer geworden, sondern wahr: der Ausschluss steht
+ * jetzt im Archiv, statt still zu fehlen. Wer den nächsten hinzufügt, schreibt
+ * seinen Grund so, dass ein Mensch ihn ohne Quelltext versteht.
  */
 export interface GdprExportOmission {
   /** Der localStorage-Schlüssel, um den es geht. */
@@ -384,6 +395,37 @@ export interface GdprExportOmission {
 
 /** Die Liste selbst — Begründung und die drei Verwendungen stehen darüber. */
 export const GDPR_EXPORT_OMISSIONS: readonly GdprExportOmission[] = [
+  {
+    // 1726n — der EINZIGE `scope: "key"`-Eintrag, und er ist keine Abwägung von
+    // hier: Aras hat sie 1142 für dieses Archiv getroffen („Das mit EUDI hat da
+    // nichts verloren."), Herleitung in 1142f Punkt 5. Die Server-Hälfte
+    // desselben Archivs hält den Wert an drei Stellen zurück und nennt statt
+    // seiner die Kategorie mit Zweck und Frist (`EUDI_KATEGORIE`,
+    // `account-export.js`) — sie landet als Kategorie `server_konto` in
+    // derselben `daten.json`. Stünde der Wert zwei Kategorien weiter, sagte eine
+    // Datei zweimal Verschiedenes. Art. 15 ist mit der Kategorie gedeckt.
+    //
+    // Der Satz unten und der der Server-Hälfte werden zusammen gelesen und
+    // müssen zusammenpassen: dort steht, WAS der Anker ist, wozu es ihn gibt und
+    // wie lange er bleibt; hier steht, warum sein WERT nicht in der Datei liegt.
+    // Keiner der beiden wiederholt den anderen, und keiner widerspricht ihm.
+    //
+    // Zurückgespielt wird er ohnehin nicht — eigener Grund in
+    // GDPR_IMPORT_EXCLUDED, der stehen bleibt: ein Archiv aus der Zeit vor 1726n
+    // trägt den Wert noch, und dann muss der Import ihn benennen statt ihn still
+    // zu übergehen.
+    key: "aregoland_eudi_hash",
+    scope: "key",
+    reason:
+      'Dein Konto-Anker steht nicht in diesem Archiv. Er schließt an anderer ' +
+      'Stelle etwas auf, und eine Datei wie diese geht durch fremde Hände: über ' +
+      'deinen Download-Ordner, deine Mail, deine Cloud. Deshalb bleibt sein Wert ' +
+      'auf deinem Gerät. Was er ist, wozu es ihn gibt und wie lange er bleibt, ' +
+      'steht trotzdem in deiner Auskunft — bei den Konto-Daten vom Server ' +
+      '(Kategorie „server_konto" in daten.json). Verloren geht dir nichts: du ' +
+      'brauchst ihn aus dieser Datei nicht, er kommt von selbst wieder, wenn du ' +
+      'dein Konto auf ein Gerät zurückholst.',
+  },
   {
     key: "aregoland_identity",
     scope: "field",
@@ -1220,8 +1262,7 @@ export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
     'dieses Geräts überschreiben, und danach ließe sich dein Konto hier gar nicht ' +
     'mehr aufschließen. Dein Konto holst du dir stattdessen über „Vorhandenes ' +
     'Konto hinzufügen" auf dieses Gerät oder aus deiner Cloud-Sicherung zurück.',
-  // 1726f: Die beiden Konto-Anker stehen in der Auskunft (sie sind öffentlich und
-  // gehören diesem Menschen), kommen aber NICHT aus einer Datei zurück. Beides
+  // 1726f: Die beiden Konto-Anker kommen NICHT aus einer Datei zurück. Beides
   // sind Werte, die dort gelesen werden, wo sie hinterlegt sind — der Anker am
   // Server (`eudi_identity_link`), die AL-ID in der Registry, die sie fortlaufend
   // vergibt; das Gerät hält von der AL-ID ausdrücklich „nur eine Kopie lokal vor"
@@ -1236,6 +1277,13 @@ export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
   // Server-Kontakt über `/whoami`. Dieselbe Trennung fährt auch die Sicherung:
   // dort kommen die Anker ausschließlich aus dem `account`-Paket
   // (`RESTORE_ACCOUNT_ONLY_KEYS`), nie aus einem Kategorie-Paket.
+  //
+  // 1726n: Der Anker steht seitdem gar nicht mehr im Export
+  // (GDPR_EXPORT_OMISSIONS, `scope: "key"`). Der Eintrag hier bleibt trotzdem,
+  // und sein Satz auch — er wird nur noch bei einem Archiv AUS DER ZEIT DAVOR
+  // gelesen, und in dem steht der Anker wirklich drin. Ihn zu streichen hieße,
+  // eine alte Datei still zu übergehen; ihn umzuschreiben hieße, dem Menschen
+  // über das Archiv in seiner Hand etwas Falsches zu sagen.
   aregoland_eudi_hash:
     'Dein Konto-Anker steht in der Auskunft, wird aber nicht zurückgespielt. Er ist ' +
     'die Marke, an der deine Geräte als EIN Konto zusammenfinden — aus einer Datei ' +

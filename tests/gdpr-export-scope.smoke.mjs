@@ -7,6 +7,14 @@
 // hinzufügt und den Export vergisst, wird rot statt still (S12 — unmöglich
 // machen statt verbieten).
 //
+// 1726n: Der EUDI-Anker steht seither auf der ANDEREN Seite dieser Wahl — mit
+// Grund in GDPR_EXPORT_OMISSIONS statt in EXPORT_KEYS (Aras, 1142: „Das mit EUDI
+// hat da nichts verloren."). Für diesen Lauf ändert das nichts an der Frage,
+// sondern nur an der Antwort, und genau darauf ist er gebaut: er verlangt eine
+// Einordnung, er schreibt keine vor. Er wird trotzdem rot, wenn der Ausschluss
+// verschwindet — das ist der Mutant unten, und ohne ihn wäre der zweite Zweig
+// eine Tür, die man aufmachen kann, ohne dass es jemand merkt.
+//
 // „WAS DIESES GERÄT SICHERT" IST EINE VEREINIGUNG, und das ist die Lehre aus
 // 1726f. Der Lauf fragte zuerst nur `CATEGORY_SOURCES`. Die Sicherung legt aber
 // zusätzlich `ACCOUNT_KEYS` ab, mit `always: true`, also bei JEDEM Lauf — drei
@@ -53,8 +61,15 @@
 //     ist der Beleg, dass die Vereinigung wirklich gefragt wird und nicht nur
 //     im Kommentar steht.
 //   frischer Schlüssel in `CATEGORY_SOURCES`         -> 5/5 rot, ebenda.
-//   `aregoland_eudi_hash` aus EXPORT_KEYS            -> 5/5 rot, ebenda
-//     („56 geprüft, 1 offen") — die Einordnung der Anker ist kein Zierrat.
+//   der `scope: "key"`-Ausschluss des EUDI-Ankers aus
+//     GDPR_EXPORT_OMISSIONS entfernt                  -> 5/5 rot am Kern-Halt
+//     („56 geprüft, 1 offen", `aregoland_eudi_hash` im Klartext genannt).
+//     GEGEN 1726n GEMESSEN, und er ist dort der tragende: seit dem steht der
+//     Anker NICHT mehr in EXPORT_KEYS, sondern mit Grund draußen — der Halt darf
+//     den Ausschluss-Zweig also anerkennen, ohne dass daraus ein Schlupfloch
+//     wird. Bis 1726n lautete derselbe Mutant „`aregoland_eudi_hash` aus
+//     EXPORT_KEYS" und war ebenfalls 5/5 rot; die Einordnung der Anker ist in
+//     beiden Fassungen kein Zierrat, nur die Antwort hat gewechselt.
 //   `aregoland_diary_entries` aus EXPORT_KEYS        -> 5/5 rot, ebenda.
 //   `scope: "key"`-Ausschluss auf einen Schlüssel, den die
 //     Sicherung gar nicht führt                      -> 5/5 rot, ALLEIN am Halt
@@ -79,8 +94,11 @@
 // SCHLÜSSELN, nicht an Kategorie-Namen; ein Umbenennen darf ihn nie rot machen.
 //
 // Die letzten fünf Mutanten sind aus dem Stand vor 1726f übernommen und dort
-// gegen faf777a9 gemessen; die vier darüber und der grüne sind nach dem Umbau
-// gegen 7fb15b56 neu gefahren.
+// gegen faf777a9 gemessen. Nach 1726n gegen 9fc44ab0 neu gefahren: der
+// EUDI-Mutant in seiner neuen Fassung, die beiden frischen Schlüssel, der heile
+// Baum und der grüne — je 5 Läufe, Ergebnisse wie oben. Die drei übrigen
+// stammen aus 7fb15b56 und sind vom Umbau nicht berührt (sie hängen an den
+// Feld-Ausschlüssen und am Präfix, nicht an den Konto-Ankern).
 //
 // Lauf:  npx tsx tests/gdpr-export-scope.smoke.mjs
 
