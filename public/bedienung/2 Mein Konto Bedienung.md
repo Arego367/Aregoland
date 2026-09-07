@@ -11,7 +11,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
-* **Altersstufe sehen** — welche Stufe dein Konto hat und wie du eine höhere bekommst (setzen kannst du sie nicht selbst)
+* **Altersstufe sehen und wählen** — welche Stufe dein Konto hat, was sie freischaltet, und wie du sie änderst
 * **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Daten löschen und Backup & Wiederherstellung liegen bei der Wolke)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
@@ -95,28 +95,25 @@ Avatar → „QR-Code". Zwei Tabs:
 
 ### Alter bestätigen (Alters-Verifizierung / FSK)
 
-**Deine Altersstufe setzt du nicht selbst.** Du kannst sie nirgends auswählen und nirgends eintippen — es gibt genau zwei Wege, wie ein Konto eine Stufe bekommt:
+**Solange Aregoland gebaut wird, wählst du deine Stufe selbst.** Beim Anlegen des Kontos wirst du gefragt, und danach kannst du sie jederzeit ändern — hoch wie runter, unter **Einstellungen → FSK Verifizierung → „Deine Stufe"**. Es steht auch in der App dabei: *Entwicklungsphase — deine Stufe ist Selbstauskunft, keine Alters-Prüfung.*
 
-* **Dein Kind:** Bist du Verwalter, setzt du für dein Kind **FSK 0 oder 6** (Kreis-Kachel → Kinder-Bereich → „Verwalten"). Ab FSK 12 greifst du nicht mehr ein — die Bestätigung gehört dann zur Person.
-* **Alle höheren Stufen:** Die setzen **wir** von Hand, nachdem wir deinen Nachweis geprüft haben.
+**Eine Ausnahme: ein Kind mit Verwalter.** Steht dein Konto unter FSK 12 und hat einen Verwalter, wählt der die Stufe (**0** oder **6**, Kreis-Kachel → Kinder-Bereich → „Verwalten"). Du siehst die Wahl trotzdem: was er erlaubt hat, stellst du normal ein, und für **FSK 12** wird aus dem Knopf ein **„Fragen"** — deine Verwalter bekommen die Bitte und entscheiden. Sagen sie ja, bist du ab 12 frei und fragst niemanden mehr.
 
-**Neues Konto:** Du bist sofort drin — ohne Namen, ohne Warten. Dein Konto beginnt auf **FSK 0**: die sozialen Bereiche (Menschen, Haus, Welt) bleiben zu, bis deine Stufe geprüft ist. Alles andere kannst du von Anfang an nutzen.
+**Neues Konto:** Du bist sofort drin — ohne Namen, ohne Warten. Wählst du nichts, beginnt dein Konto auf **FSK 0**: die sozialen Bereiche (Menschen, Haus, Welt) bleiben dann zu. Alles andere kannst du von Anfang an nutzen.
 
-**So läuft die Prüfung.** Du meldest dich bei uns und **zeigst** deinen Nachweis — im Videoanruf oder persönlich. Du gibst ihn nicht ab: **kein Foto, keine Datei, kein Dokument** landet bei uns oder auf einem Server. Gespeichert wird nur das Ergebnis, also deine Stufe. Was wir dafür brauchen, ist deine **AL-ID** — die steht in deinem Profil ganz oben.
+**Und später?** Wenn die EU-Wallet angebunden ist, wird aus der Selbstauskunft ein echter Nachweis, und jedes Konto macht ihn einmal. Dafür bekommst du Zeit — es passiert nicht über Nacht.
 
-**Wo du uns erreichst.** Am einfachsten genau dort, wo du merkst, dass etwas fehlt. Willst du einen Kontakt hinzufügen, steht dort: „Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts." Darunter deine Nummer und der Knopf **„Uns schreiben"** — der bringt dich direkt in den Support-Chat, und was du dort schreibst, kommt bei uns an. Beim QR-Scannen und beim Haus-Beitritt steht derselbe Satz mit dem Weg dorthin: **Hilfe → Support-Chat**.
-
-Du kannst den Support-Chat auch jederzeit von dir aus öffnen — er ist für jedes Konto offen, auch auf FSK 0.
+**Wo du uns erreichst.** Wenn etwas nicht geht und du nicht weißt warum, steht an der Stelle, woran es liegt — dazu der Knopf **„Uns schreiben"**, der dich direkt in den Support-Chat bringt. Du kannst ihn auch jederzeit von dir aus öffnen: **Hilfe → Support-Chat**, für jedes Konto, auch auf FSK 0.
 
 Die FSK-Stufen:
 
 | Stufe | Wer setzt sie | Was schaltet frei |
 |---|---|---|
-| **FSK 0** *(unbestätigt)* | Start-Stufe für alle neuen Konten | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
-| **FSK 6** | Verwalter fürs Kind, oder wir nach geprüftem Nachweis | Kommunikation mit von Eltern freigegebenen Kontakten |
-| **FSK 12** | wir, nach geprüftem Nachweis | eigener QR-Code, erweiterte Räume |
-| **FSK 16** | wir, nach geprüftem Nachweis | soziale Profil-Felder, Bildschirm teilen |
-| **FSK 18** | wir, nach geprüftem Nachweis | volle Funktion |
+| **FSK 0** | du selbst; Start-Stufe, wenn du nichts wählst | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
+| **FSK 6** | du selbst — bei einem Kind mit Verwalter: der Verwalter | Kommunikation mit von Eltern freigegebenen Kontakten |
+| **FSK 12** | du selbst — ein Kind fragt dafür seine Verwalter | eigener QR-Code, erweiterte Räume, Haus erstellen |
+| **FSK 16** | du selbst | soziale Profil-Felder, Bildschirm teilen |
+| **FSK 18** | du selbst | volle Funktion |
 
 Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
 
