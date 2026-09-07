@@ -658,10 +658,27 @@ export function moveGroupChatLocal(from: string, to: string): number {
   // dann doppelt im Chat (Befund des Testers, 1414g: der eine von 27
   // Absturzpunkten, der nicht sauber heilte). Umgekehrt geht nichts verloren:
   // was schon drüben liegt, ist dieselbe Nachricht unter derselben Id.
+  //
+  // NICHT an die eigenen Geräte spiegeln (1649n, Befund des Testers). Hier wird
+  // keine Nachricht GESCHRIEBEN, hier wechselt ein vorhandener Block die
+  // Kennung — unter `to` liegt in der Regel noch nichts, der Spiegel am
+  // Speicher-Punkt sähe also jede einzelne Nachricht als neu. Gemessen: ein
+  // Verlauf mit 40 Nachrichten ergab 40 Pakete, ein Verlauf mit drei Bildern
+  // drei Pakete MIT den vollen Bytes; der Deckel liegt bei MAX_MESSAGES (500).
+  //
+  // Verloren geht dabei nichts: jedes Gerät zieht seinen eigenen Bestand selbst
+  // um (`group-move.ts` → `followGroupMove`, ausgelöst über `movedFrom` an der
+  // Meta aus dem Geräte-Abgleich). Was hier losführe, hat das andere Gerät also
+  // ohnehin — und schickte beim eigenen Umzug denselben Block zurück.
+  //
+  // Dieselbe Absage aus demselben Grund wie bei der Rückholung des Verlaufs
+  // (`history-restore.ts`, dort bis zu RESTORE_MAX_MESSAGES = 200). Sie trägt
+  // hier zusätzlich die Zusage aus dem Kopf von `group-move.ts`: „Es wird nichts
+  // kopiert und nichts verschickt."
   const history = loadHistory(from);
   if (history.length > 0) {
     const kommtMit = new Set(history.map((m) => m.id));
-    saveHistory(to, [...history, ...loadHistory(to).filter((m) => !kommtMit.has(m.id))]);
+    saveHistory(to, [...history, ...loadHistory(to).filter((m) => !kommtMit.has(m.id))], { mirror: false });
     moved += history.length;
   }
   clearHistory(from);

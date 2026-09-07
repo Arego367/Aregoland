@@ -42,6 +42,7 @@ function makeLocalStorage() {
         t[key] = String(v);
       };
       if (k === "removeItem") return (key) => { delete t[key]; };
+      if (k === "key") return (i) => Object.keys(t)[i] ?? null;
       if (k === "length") return Object.keys(t).length;
       return t[k];
     },
@@ -91,7 +92,7 @@ globalThis.window = {
 };
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
-const { saveHistory, loadHistory } = await import("../src/app/lib/chats.ts");
+const { saveHistory, loadHistory, moveGroupChatLocal } = await import("../src/app/lib/chats.ts");
 const { externalizeMedia } = await import("../src/app/lib/chat-media.ts");
 const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
 const { initChatMirrorSync, chatMirrorPot } = await import("../src/app/lib/chat-mirror-sync.ts");
@@ -224,6 +225,57 @@ const PAAR = "a1:b2";
   saveHistory(PAAR, [...loadHistory(PAAR), msg("p9")], { mirror: false });
   ok("`{ mirror: false }` hält den Spiegel wirklich zurück", neu().length === 0);
   ok("… und speichert trotzdem", loadHistory(PAAR).some((m) => m.id === "p9"));
+}
+
+// ── 8) Der Umzug einer Gruppe verschickt ihren Alt-Block NICHT ─────────────
+// `moveGroupChatLocal` schreibt den ganzen alten Verlauf unter der neuen
+// Kennung. Unter der neuen liegt in der Regel noch nichts — der Spiegel am
+// Speicher-Punkt sähe also JEDE Nachricht als neu und schickte sie los
+// (gemessen vor der Absage: 40 Nachrichten → 40 Pakete, drei Bilder → drei
+// Pakete MIT den vollen Bytes; Deckel ist MAX_MESSAGES = 500). Verloren geht
+// dadurch nichts: jedes Gerät zieht seinen eigenen Bestand selbst um
+// (`group-move.ts` → `followGroupMove`, ausgelöst über `movedFrom`).
+//
+// Die Vorbedingung steht VOR jedem Ablesen und ist hier das Wichtigste: „nichts
+// gefahren" ist trivial wahr, wenn der Umzug gar nichts bewegt hat.
+{
+  const ALT = "group-umzug-alt", ZIEL = "group-umzug-neu";
+  saveHistory(ALT, Array.from({ length: 40 }, (_, i) => msg("u" + i)), { mirror: false });
+
+  const neu = seit();
+  const bewegt = moveGroupChatLocal(ALT, ZIEL);
+  ok("Vorbedingung: der Umzug hat den Verlauf wirklich bewegt",
+    bewegt === 40 && loadHistory(ZIEL).length === 40 && loadHistory(ALT).length === 0);
+  ok("der umgezogene Alt-Block fährt NICHT an die eigenen Geräte", neu().length === 0);
+
+  // Die Gegenprobe zur Absage: der Ziel-Raum ist dadurch nicht stumm geworden.
+  const neu2 = seit();
+  saveHistory(ZIEL, [...loadHistory(ZIEL), msg("u-danach")]);
+  ok("… und eine danach geschriebene Nachricht fährt sehr wohl",
+    neu2().length === 1 && neu2()[0]?.item?.message?.id === "u-danach");
+}
+
+// Dasselbe mit Bildern — der teure Teil: die Bytes hängen an der Medien-Id und
+// würden beim Spiegeln nachgeladen und mitgeschickt.
+{
+  const ALT = "group-umzug-bild-alt", ZIEL = "group-umzug-bild-neu";
+  const bilder = [];
+  for (let i = 0; i < 3; i++) {
+    bilder.push(await externalizeMedia({
+      ...msg("ub" + i), type: "image", fileMime: "image/jpeg",
+      fileData: "data:image/jpeg;base64,AAAA",
+    }, "direct"));
+  }
+  saveHistory(ALT, bilder, { mirror: false });
+  ok("Vorbereitung: die drei Bilder liegen mit Bytes im Medien-Speicher",
+    bilder.every((b) => !!b.mediaId && !b.fileData && rows.has(b.mediaId)));
+
+  const neu = seit();
+  const bewegt = moveGroupChatLocal(ALT, ZIEL);
+  await new Promise((r) => setTimeout(r, 30)); // Bytes würden asynchron nachgeladen
+  ok("Vorbedingung: die Bilder sind wirklich umgezogen",
+    bewegt === 3 && loadHistory(ZIEL).length === 3);
+  ok("kein umgezogenes Bild fährt an die eigenen Geräte", neu().length === 0);
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

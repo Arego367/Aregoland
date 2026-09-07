@@ -41,6 +41,13 @@
  * „diese Gruppe heißt jetzt so"; WAS daraufhin bewegt wird, entscheidet allein
  * das empfangende Gerät aus seinem eigenen Bestand (**S13**, **S17**).
  *
+ * Diese Zusage steht nicht von selbst: seit der Geräte-Spiegel am Speicher-Punkt
+ * hängt (1649), meldet JEDE neu geschriebene Verlaufs-Zeile sich an die eigenen
+ * Geräte — und der Umzug schreibt den ganzen Alt-Block unter der neuen Kennung.
+ * Getragen wird sie darum von einer ausdrücklichen Absage (`{ mirror: false }`
+ * in `moveGroupChatLocal`, Begründung dort). Wer sie entfernt, verschickt wieder
+ * bis zu 500 Nachrichten samt Bild-Bytes je Umzug (1649n, Befund des Testers).
+ *
  * DER UMZUG IST ERST FERTIG, WENN DIE ANDEREN ES WISSEN. „Hier umgezogen" und
  * „angekündigt" sind zwei verschiedene Stufen, und beide stehen im Buch
  * (`group-move-log.ts`). Sonst wäre die Einladung ein Einmal-Schuss: zwischen
