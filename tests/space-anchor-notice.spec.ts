@@ -20,10 +20,11 @@ import { test, expect } from '@playwright/test';
  *      der Fehler, gegen den `tests/i18n-missing-keys.smoke.mjs` gebaut ist,
  *      hier am gerenderten Bild statt am Quelltext.
  *   2. `fremd` hat KEINEN Knopf, die vier anderen haben einen. Bei `fremd`
- *      führt kein erneuter Versuch zum Ziel — weder für den Bestohlenen (nur
- *      wir können den Anker freigeben) noch für den Erben (er muss die
- *      Stille-Frist abwarten). Ein Knopf, der sicher wieder scheitert, ist kein
- *      Ausweg, sondern eine Sackgasse (**P14**).
+ *      führt kein erneuter Versuch zum Ziel: nur wir können den Anker
+ *      freigeben. Ein Knopf, der sicher wieder scheitert, ist kein Ausweg,
+ *      sondern eine Sackgasse (**P14**). (Bis 1617 stand hier eine zweite Lage
+ *      — der Erbe, der die Stille-Frist abwarten musste. Die Erbfolge ist
+ *      ausgebaut; ein Gerät kann dem Server nicht mehr voraus sein.)
  *   3. OHNE Fehlschlag steht nichts da. Ohne diese Richtung wäre „zeig sie
  *      immer" grün, und ein Hinweis, der immer steht, sagt nichts mehr.
  *   4. HÖFLICH: angekündigt als `role="status"` mit `aria-live="polite"`, nie

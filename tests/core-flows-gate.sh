@@ -1964,55 +1964,48 @@ SMOKE_TESTS=(
   # Absender und Ziel des Umschlags muessen VERSCHIEDEN sein (sonst ist ihre
   # Reihenfolge unbeobachtbar).
   tests/space-socket-auth.smoke.mjs
-  # ERBEN-UEBERGABE: eine Abwesenheit ist keine Entwarnung (Deckblatt 1273
-  # Schritt V). Die Auffrischung beim Wiederverbinden LOESCHTE den lokalen
-  # Uebergabe-Stand, sobald die Server-Antwort fuer ein Haus keinen Eintrag trug —
-  # und diese Abwesenheit hatte drei Bedeutungen, die alle auf denselben leeren
-  # Wert fielen: „nichts in Uebergabe", „der Server hat das Haus uebersprungen"
-  # (er belegt die Zugehoerigkeit des Aufrufers nicht, seit 1273 Schritt D) und
-  # „konnte gar nicht fragen" (Netz weg, HTTP-Fehler).
+  # DIE ERBFOLGE IST AUSGEBAUT — UND SIE KOMMT NICHT ZURUECK (Deckblatt 1617).
+  # Aras hat das ganze Erben-System ersatzlos abbestellt: „nieder damit komplett
+  # und ein Button Gruender Uebertragung beantragen. Das wars dann. Keine
+  # Automatisierung, keine Erbfolge, nichts der gleichen."
   #
-  # WARUM DAS INS GATE GEHOERT: die Folge ist nicht ein fehlender Hinweis. Der
-  # ganze Erben-Block der Oberflaeche haengt an `founderDeletion`, und
-  # `space_heir_advanced` kann den Stand nur fortschreiben, nicht neu anlegen.
-  # Einmal weg heisst: der Erbe sieht sein Angebot nie, die 60-Tage-Frist laeuft
-  # weiter, danach loescht der Takt das Haus. Ein Nutzer verliert sein Haus.
+  # WARUM DAS INS GATE GEHOERT — nicht wegen des Ausbaus, sondern wegen der zwei
+  # WEGE ZURUECK, und beide sind still:
+  #   (1) DER BESTAND. Auf jedem Geraet, das die App vorher benutzt hat, liegen
+  #       `heirOrder`, `heirEligibility`, `inactivitySuccessionDays` und ein
+  #       laufender `founderDeletion`-Stand im Haus-Speicher. Kein Code liest sie
+  #       mehr, also faellt niemandem auf, dass sie noch da sind (S15: ein Umbau
+  #       bringt den Weg fuer die alten Daten mit). `heirOrder` traegt
+  #       Geraete-Kennungen von Mitgliedern.
+  #   (2) DER EINGEHENDE SYNC. Ein Alt-Client schickt die Felder weiter. Der
+  #       Empfaenger baut seinen Stand als `{ ...bisheriger, ...neuer }` — ein
+  #       Feld, das niemand mehr UEBERNIMMT, ueberlebt trotzdem, wenn es niemand
+  #       ENTFERNT. Dann haette (1) es genau einmal weggeraeumt.
+  # Dazu der ANKER in jedem Block: was bleiben MUSS (Haus-Name, Roster,
+  # Gruender-Heartbeat, die Wahl weitergeben/aufloesen). Ohne ihn waere jede
+  # Zeile auch dann gruen, wenn der Aufraeumer den ganzen Haus-Stand leerte.
   #
-  # WARUM HIER UND NICHT IN PHASE 1b: der Lauf laedt ECHTEN App-Code
-  # (`applyFounderDeletionAnswer`, `fetchFounderDeletionStatus`), braucht also
-  # tsx. Die SERVER-Haelfte (`answered` in der Antwort) misst Phase 1b in
-  # `signaling-server/haus-ohne-anmeldung.smoke.mjs`.
+  # Der letzte Block fragt die FORM statt des Namens: gesucht wird der Aufruf
+  # unter dem Namen, den die Funktion zur LAUFZEIT traegt (`.name`). Wer sie
+  # durchgaengig umbenennt, bleibt gruen; wer den Aufruf aus dem Sync-Empfaenger
+  # nimmt, wird rot. Ein Namens-Vergleich waere bei jeder Umbenennung falsch rot
+  # geworden — und ein Eintrag, der bei fremden Umbauten rot wird, wird
+  # weggeklickt (1575c).
   #
-  # Er traegt eine zweite Frage mit (Schritt X): darf der Fortschritts-Ruf
-  # `space_heir_advanced` den Uebergabe-Stand auch ANLEGEN? Er konnte ihn nur
-  # fortschreiben — wer den EINMALIGEN `space_founder_deleted` verpasst hatte,
-  # kam nie wieder an einen Stand, und ohne Stand sieht der Erbe sein Angebot
-  # nie. Die Server-Haelfte dazu misst Phase 1b
-  # (`signaling-server/uebergabe-fortschritt-ruf.smoke.mjs`) — dort auch, WIE OFT
-  # dieser Ruf ueber die Frist wirklich feuert: gemessen genau vier Mal, an den
-  # Tagen 14/28/42/56. Das schliesst die Luecke nicht ganz, und genau deshalb
-  # steht die Zahl dort fest: sie ist die Grenze der Zusicherung (S7).
-  #
-  # 1521: Dieser Ruf ging bis dahin an JEDE angemeldete Sitzung — Haus-Kennung
-  # und die Kennung des weggefallenen Gruenders an jeden, der gerade online war
-  # (R6, P9). Er geht jetzt nur noch an nachgewiesene Zugehoerige, also an
-  # dieselbe Menge wie die Nachhol-Abfrage. Der Fortschritts-Ruf hilft damit
-  # nicht mehr dem NICHT-Zugehoerigen, sondern dem Zugehoerigen, der den
-  # Einmal-Ruf verpasst hat und seither durchgehend verbunden ist (die
-  # Auffrischung laeuft nur beim Anmelden). Dass ein fremdes angemeldetes Konto
-  # nichts mehr bekommt, misst Phase 1b in
-  # `signaling-server/erben-ruf-nur-ans-haus.smoke.mjs` — fuer alle vier
-  # Meldungen, jede mit ihrer Gegenprobe am Zugehoerigen.
-  #
-  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 4 Mutanten, jeder
-  # vorher als wirklich angewendet belegt, je 3 Laeufe: der Client loescht wieder
-  # bedingungslos -> 2 von 28 Pruefungen rot; ein HTTP-Fehler liefert wieder ein
-  # leeres Ergebnis -> 2; ein Netz-Abbruch liefert wieder ein leeres Ergebnis
-  # -> 2; der Fortschritts-Ruf darf wieder nur fortschreiben -> 1. Alle vier in
-  # 3 von 3 Laeufen rot, jedes Mal mit derselben Zahl. Gegen den heilen Stand
-  # 8 von 8 Laeufen gruen, 0 falsch rot. Ohne Server, ohne Netz, ohne Timer,
-  # ~2 s: deterministisch.
-  tests/uebergabe-stand-haelt.smoke.mjs
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt; 6 Mutanten, jeder
+  # vorher als wirklich im Baum belegt, je 3 Laeufe mit derselben Zahl, und zu
+  # jedem der Halt, an dem er stirbt:
+  #   * das Aufraeumen tut nichts (`return false` vorn)      -> 13 rot (alle vier Bloecke)
+  #   * Bestands-Aufraeumung laeuft nicht beim Modul-Load    ->  5 rot (nur „Bestand")
+  #   * `loadSpaces` raeumt nicht auf                        ->  4 rot (nur „Lese-Pfad")
+  #   * `buildSyncPayload` traegt `heirOrder` wieder mit     ->  1 rot (Sende-Pfad)
+  #   * der Sync-Empfaenger ruft das Aufraeumen nicht mehr   ->  1 rot (Empfangs-Pfad, Form)
+  #   * der tote Anker-Merker bleibt liegen                  ->  1 rot (Bestand)
+  # Kein Mutant stirbt an demselben Halt wie ein anderer. Dazu der siebte, der
+  # GRUEN BLEIBEN MUSS: die Funktion durchgaengig umbenannt (Modul, Empfaenger,
+  # Test) -> 3 von 3 Laeufen gruen. Gegen den heilen Stand 3 von 3 gruen, 0
+  # falsch rot. Ohne Server, ohne Netz, ohne Timer, ~2 s: deterministisch.
+  tests/erbfolge-raus.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
   # Signier-Geheimnisse des Bau-Servers, `backup-annehmen.sh` nimmt die taegliche
@@ -2702,7 +2695,7 @@ SMOKE_TESTS=(
   # HAUSSTAND AN FREMDE (1274) — die zweite Haelfte davon. Der Test darueber
   #        deckt den ROSTER ab; alles daneben fuhr ungeprueft mit, weil es keinen
   #        eigenen Filter hatte: der Stundenplan samt Klarnamen der Lehrkraft,
-  #        die Kind-Konfigs mit OGS-Zeiten und BUS-ANKUNFT, Ferien, die ganze
+  #        die Kind-Konfigs mit OGS-Zeiten und BUS-ANKUNFT, Ferien, die damalige
   #        Erbfolge, Rechte-Matrix, Vollmachten, Zahlungslage — und `visibility`,
   #        also die Auskunft "ich bin privat". Wer eine Haus-Kennung erriet oder
   #        noch kannte, bekam das auf Anfrage zugestellt, versiegelt an ihn
@@ -2870,10 +2863,13 @@ SMOKE_TESTS=(
   # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
   # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
   # kippen, und alle drei gehen lautlos kaputt:
-  #   (1) Gruender, Erbfolge und das eigene Geraet sind unantastbar — und zwar
-  #       nicht nur in der Anzeige, sondern auch beim Anwenden: eine veraltete
-  #       Entscheidungs-Liste darf sie nicht treffen. Ein Haus ohne Gruender und
-  #       ohne Erben hat niemanden mehr, der es verwalten kann.
+  #   (1) Gruender und das eigene Geraet sind unantastbar — und zwar nicht nur
+  #       in der Anzeige, sondern auch beim Anwenden: eine veraltete
+  #       Entscheidungs-Liste darf sie nicht treffen. Ein Haus ohne Gruender hat
+  #       niemanden mehr, der es verwalten kann. (1617: Hier stand die Erbfolge
+  #       als dritter Schutz. Sie ist ausgebaut — ein ehemaliger Erbe ist heute
+  #       ein Verwalter wie jeder andere und steht ganz normal zur Wahl. Der
+  #       Test misst das als eigene Zeile, damit ein Wiedereinbau auffaellt.)
   #   (2) "Kein Lebenszeichen bekannt" ist NICHT "inaktiv". Faellt der eigene
   #       Topf weg, steht am Tag der Einfuehrung das ganze Haus als "seit
   #       Ewigkeiten inaktiv" da und EIN Klick raeumt es leer.
@@ -2881,10 +2877,13 @@ SMOKE_TESTS=(
   #       Primaer-Rolle: `normalizeMemberRoles` leitet `role` aus `roles` ab —
   #       wer nur `role` setzt, dessen Herabstufung ist beim naechsten Laden
   #       wieder weg, und der signierte Rollen-Nachweis traegt die alte Rolle.
-  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
-  # rot): Guards beim Anwenden raus -> 5 rot; nur `role` statt `roles` -> 4 rot;
-  # "ohne Lebenszeichen" in den Zeitraum-Topf -> 5 rot; Tombstone weggelassen ->
-  # 1 rot. Ohne Browser (~2 s).
+  # Gegenprobe (jede Grenze einzeln entschaerft, jedes Mal rot, je 2 Laeufe mit
+  # derselben Zahl, jeder Mutant vorher als im Baum belegt): Guards beim
+  # Anwenden raus -> 4 rot; nur `role` statt `roles` -> 4 rot; "ohne
+  # Lebenszeichen" in den Zeitraum-Topf -> 5 rot; Tombstone weggelassen -> 1 rot.
+  # Ohne Browser (~2 s). Nachgemessen in 1617, nachdem der Erbfolge-Schutz
+  # ausgebaut wurde — der erste Mutant faerbte davor 5 statt 4 (die weggefallene
+  # Zeile war „ein Erbe ueberlebt eine Entscheidung gegen ihn").
   tests/space-member-cleanup.smoke.mjs
   # HAUS — Rolle zuweisen (1004): Das Auswahl-Feld „Rolle zuweisen" im
   # Mitglieder-Tab ist eine EINFACH-Auswahl, also heisst es Ersetzen — was dort
@@ -2965,8 +2964,23 @@ SMOKE_TESTS=(
   # Ohne Browser (~1 s).
   tests/group-sender-name.smoke.mjs
   # 863: Rollen-/Gründer-Signatur — Rollen-/Gründer-Änderungen tragen die Gründer-
-  # Unterschrift (bzw. re-derivierte Nachfolge); ein Empfänger verwirft jede
-  # unberechtigte Rollen-/Gründer-Änderung, echte greifen weiter.
+  # Unterschrift; ein Empfänger verwirft jede unberechtigte Rollen-/Gründer-
+  # Änderung, echte greifen weiter.
+  #
+  # 1617: `resolveIncomingFounderId` sagte auf VIER Wegen ja — `first-sync`,
+  # `transfer`, `succession-a` (Inaktivitaet, re-deriviert) und `succession-b`
+  # (der vom Server gefuehrte Erbe). Die letzten zwei sind ausgebaut, und sie
+  # waren die EINZIGEN, die einen Gruenderwechsel ohne Unterschrift des
+  # Abgebenden durchliessen. Gemessen wird die Lage, in der sie frueher GRIFFEN:
+  # sie muss jetzt verworfen werden, und daneben steht der Anker, dass die
+  # unterschriebene Uebergabe weiter traegt (ohne ihn waeren beide Zeilen auch
+  # dann gruen, wenn die Funktion GAR nichts mehr durchliesse).
+  # Gegenprobe vor dem Eintragen, je 2 Laeufe, jeder Mutant vorher als im Baum
+  # belegt, mit dem Halt, an dem er stirbt: Inaktivitaets-Nachfolge wieder
+  # eingebaut -> 2 rot (beide Nachfolge-Halte — die Server-Lage erfuellt die
+  # Inaktivitaets-Bedingung mit); NUR die Server-Erben-Uebergabe wieder
+  # eingebaut -> 1 rot (genau ihr Halt). Der zweite Mutant trennt also, was der
+  # erste zusammenwirft. Gegen den heilen Stand 2 von 2 gruen.
   tests/space-role-signature.smoke.mjs
   # 898: Raum-Rechte-Signatur — dieselbe Regel eine Ebene tiefer, und hier haengen
   # DATEIEN dran: die raum-gebundenen Wolke-Rechte (sehen/hochladen/loeschen)

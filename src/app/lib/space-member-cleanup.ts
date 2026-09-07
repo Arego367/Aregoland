@@ -50,16 +50,14 @@ export interface CleanupCandidates {
   unknown: SpaceMember[];
   /**
    * Wie viele Mitglieder in einem der beiden Töpfe gelandet WÄREN, aber
-   * geschützt sind (Gründer, Erbfolge, eigenes Gerät). Nur diese zählen — sonst
-   * meldete ein Haus mit fünf aktiven Erben dauernd „5 übersprungen".
+   * geschützt sind (Gründer, eigenes Gerät). Nur diese zählen — sonst meldete
+   * ein Haus mit fünf geschützten Mitgliedern dauernd „5 übersprungen".
    */
   protectedCount: number;
 }
 
 interface GuardArgs {
   founderId?: string;
-  /** Die vom Gründer gepflegte Erbfolge (`Space.heirOrder`, Card 6.26). */
-  heirOrder?: readonly string[];
   /** Das eigene Gerät — man räumt sich nicht selbst weg. */
   selfDeviceId?: string;
 }
@@ -76,7 +74,9 @@ function guardedIds(members: readonly SpaceMember[], args: GuardArgs): Set<strin
   const guarded = new Set<string>();
   if (args.founderId) guarded.add(args.founderId);
   if (args.selfDeviceId) guarded.add(args.selfDeviceId);
-  for (const id of args.heirOrder ?? []) if (id) guarded.add(id);
+  // 1617: Hier stand zusätzlich die Erbfolge (`Space.heirOrder`). Sie ist
+  // ersatzlos ausgebaut — geschützt sind seitdem der Gründer (Feld UND Rolle)
+  // und das eigene Gerät.
   for (const m of members) {
     if (m?.role === 'founder' || (Array.isArray(m?.roles) && m.roles.includes('founder'))) {
       guarded.add(m.deviceId);

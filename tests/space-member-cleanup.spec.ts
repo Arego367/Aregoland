@@ -39,9 +39,6 @@ function buildSpace(ownerId: string) {
     createdAt: now,
     visibility: 'private',
     fsk: 18,
-    // Erbfolge: Erika erbt — sie darf im Blatt nicht auftauchen, obwohl sie
-    // genauso lange still ist wie die anderen.
-    heirOrder: ['user-erika'],
     members: [
       { deviceId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now, lastSeen: seen(400) },
       { deviceId: 'user-erika', displayName: 'Erika', role: 'admin', roles: ['admin'], joinedAt: now, lastSeen: seen(300) },
@@ -124,7 +121,7 @@ async function roster(page: Page) {
   });
 }
 
-test('Aufräum-Blatt zeigt die Stillen, schont Gründer und Erbfolge', async ({ page }) => {
+test('Aufräum-Blatt zeigt die Stillen, schont den Gründer', async ({ page }) => {
   test.setTimeout(90_000);
   await seedAndOpenMembers(page);
   await openCleanup(page);
@@ -134,10 +131,19 @@ test('Aufräum-Blatt zeigt die Stillen, schont Gründer und Erbfolge', async ({ 
   await expect(page.getByRole('radiogroup', { name: 'Was soll mit Carl passieren?' })).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Was soll mit Dora passieren?' })).toHaveCount(0);
 
-  // Gründer und Erbin stehen nicht zur Wahl — obwohl beide länger still sind.
+  // Der Gründer steht nicht zur Wahl — obwohl er am längsten still ist.
   await expect(page.getByRole('radiogroup', { name: 'Was soll mit Aras passieren?' })).toHaveCount(0);
-  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Erika passieren?' })).toHaveCount(0);
-  await expect(page.getByText(/stehen hier nicht zur Wahl|steht hier nicht zur Wahl/)).toBeVisible();
+  // 1617: Erika stand bis dahin in der Erbfolge und war damit unantastbar. Die
+  // Erbfolge ist ausgebaut — sie steht jetzt wie jede andere Verwalterin da.
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Erika passieren?' })).toBeVisible();
+  // Der Hinweis „… ist geschützt und steht nicht zur Wahl" steht hier NICHT — und
+  // das ist richtig: gezählt wird nur, wer sonst im Blatt stünde. Aras ist zwar
+  // geschützt (Gründer und eigenes Gerät), aber sein Lebenszeichen wird beim
+  // Öffnen des Hauses frisch gestempelt, also wäre er ohnehin nicht gelistet.
+  // Bis 1617 stand der Hinweis da, weil Erika als Erbin geschützt UND 300 Tage
+  // still war; die Erbfolge ist ausgebaut. Die Zählung selbst misst
+  // `tests/space-member-cleanup.smoke.mjs` mit beiden Fällen.
+  await expect(page.getByText(/(ist|sind) geschützt und (steht|stehen) nicht zur Wahl/)).toHaveCount(0);
 
   // Wer kein Lebenszeichen hat, steht getrennt und mit eigener Erklärung da.
   await expect(page.getByText('Ohne Lebenszeichen')).toBeVisible();

@@ -43,11 +43,18 @@ import {
 
 /** Bei welchem Grund ein erneuter Versuch überhaupt etwas ausrichten kann. */
 const RETRY_HELPS: Record<SpaceAnchorFailureReason, boolean> = {
-  // Der Server führt einen ANDEREN Gründer. In BEIDEN Lagen bringt ein Druck
-  // jetzt nichts: dem Bestohlenen hilft nur, dass wir den Anker freigeben, und
-  // der Erbe muss die Stille-Frist des Servers abwarten. Ein Knopf, der sicher
-  // wieder scheitert, ist kein Ausweg. Im Hintergrund wird trotzdem weiter
-  // versucht — genau daran kommt das Erben-Haus von allein in Ordnung.
+  // Der Server führt einen ANDEREN Gründer. Ein Druck bringt nichts: helfen kann
+  // nur, dass wir den Anker freigeben. Ein Knopf, der sicher wieder scheitert,
+  // ist kein Ausweg.
+  //
+  // 1617: Hier stand eine zweite Lage — der Erbe, dessen Übernahme auf dem Gerät
+  // schon galt, während der Server noch die Stille-Frist des alten Gründers
+  // abwartete. Sie kam von allein in Ordnung, weil der Takt den Anker immer
+  // wieder beanspruchte. Beides ist ausgebaut: es gibt keine Übernahme auf dem
+  // Gerät mehr, und den Anker schwenkt der Server selbst, wenn ein Mensch bei
+  // uns die Übertragung freigibt. Der angezeigte Text nennt darum nur noch den
+  // einen Weg, der wirklich hilft (**P14**), statt eine Selbstheilung zu
+  // versprechen, die niemand mehr einlöst (**P16**).
   fremd: false,
   // Sobald die Stufe steht, trägt derselbe Aufruf.
   zu_jung: true,

@@ -2,8 +2,7 @@
 //
 // Sichert ab, dass Rollen- und Gründer-Änderungen die Unterschrift der
 // BERECHTIGTEN Quelle tragen und ein Empfänger jede unberechtigte Änderung
-// verwirft, während echte Gründer-Änderungen und die legitime Nachfolge weiter
-// greifen:
+// verwirft, während echte Gründer-Änderungen weiter greifen:
 //   • RoleGrant: der Gründer signiert die Rollen eines Mitglieds (Konto-Kette 834);
 //     Manipulation / fremder Gründer / falsches Ziel → abgelehnt.
 //   • computeBestGrants + applyRosterRoles: eine GEFÄLSCHTE Rollen-Änderung von
@@ -12,8 +11,11 @@
 //     signierte Rolle greift. Die `founder`-Rolle ist am `founderId` verankert.
 //   • FounderTransfer: eine vom abgebenden Gründer signierte manuelle Übergabe
 //     wird akzeptiert; eine unsignierte/gefälschte NICHT.
-//   • Nachfolge (System A): der Erbe an seiner Staffel-Position übernimmt NACH
-//     Ablauf der Inaktivitätsfrist (Re-Derivation), vorher / als Nicht-Erbe nicht.
+//   • 1617: Die zwei NACHFOLGE-Wege sind ausgebaut (Aras: „Keine Automatisierung,
+//     keine Erbfolge, nichts der gleichen"). Gemessen wird das an der Lage, in
+//     der sie früher griffen — sie muss jetzt verworfen werden. Das ist die
+//     eigentliche Wirkung des Ausbaus: die zwei waren die einzigen Wege, auf
+//     denen ein Gründerwechsel OHNE Unterschrift des Abgebenden durchkam.
 //   • monotonicFounderLastSeen: der spätere Stempel gewinnt (kein Rückdrehen).
 //
 // Läuft als:  npx tsx tests/space-role-signature.smoke.mjs
@@ -41,7 +43,7 @@ const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.t
 const {
   roleGrantCanonical, createRoleGrant, verifyRoleGrant,
   createFounderTransfer, verifyFounderTransfer,
-  isLegitimateSuccessionA, resolveIncomingFounderId,
+  resolveIncomingFounderId,
   computeBestGrants, applyRosterRoles, monotonicFounderLastSeen,
   // 863f: Rollen-Vollmacht (Weg b)
   createRoleDelegation, verifyRoleDelegation, delegationAllowsAt,
@@ -181,64 +183,75 @@ const roster = [
 ];
 const NOW = Date.UTC(2026, 6, 1);
 {
-  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: founder.deviceId, localMembers: roster, heirOrder: [HEIR], founderLastSeen: new Date(NOW).toISOString(), inactivityDays: 90, now: NOW });
+  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: founder.deviceId, localMembers: roster, now: NOW });
   ok(r.founderId === founder.deviceId && !r.changed, "unveränderter Gründer bleibt");
 }
 {
   // GEFÄLSCHT: Angreifer behauptet founderId = er selbst, ohne Übergabe/Nachfolge.
-  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: attacker.deviceId, localMembers: roster, heirOrder: [HEIR], founderLastSeen: new Date(NOW).toISOString(), inactivityDays: 90, now: NOW });
+  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: attacker.deviceId, localMembers: roster, now: NOW });
   ok(r.founderId === founder.deviceId && !r.changed, "gefälschter Gründer-Wechsel (kein Nachweis) → verworfen (lokaler Gründer bleibt)");
 }
 {
   // ECHT: signierte manuelle Übergabe.
   await signAs(founder);
   const t = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
-  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER, incomingTransfer: t, localMembers: roster, heirOrder: [HEIR], founderLastSeen: new Date(NOW).toISOString(), inactivityDays: 90, now: NOW });
+  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER, incomingTransfer: t, localMembers: roster, now: NOW });
   ok(r.founderId === NEW_FOUNDER && r.changed && r.via === "transfer" && r.oldFounderId === founder.deviceId, "gültige Übergabe wechselt den Gründer (alt → admin merkbar)");
 }
 
-// ── 5) Nachfolge (System A): Re-Derivation ───────────────────────────────────
-console.log("\n── Nachfolge (System A) ──");
+// ── 5) 1617: Die zwei Nachfolge-Wege sind ausgebaut ──────────────────────────
+//
+// Bis 1617 sagte `resolveIncomingFounderId` auf VIER Wegen ja: `first-sync`,
+// `transfer`, `succession-a` (Inaktivität, re-deriviert aus `heirOrder` +
+// `founderLastSeen`) und `succession-b` (der vom Server geführte Erbe). Übrig
+// sind die ersten beiden. Gemessen wird hier die Lage, in der die zwei
+// entfallenen früher GRIFFEN — genau die muss jetzt verworfen werden.
+//
+// Die Alt-Angaben stehen absichtlich noch in den Aufrufen: ein Alt-Client
+// schickt sie weiter mit, und sie dürfen nichts mehr bewirken.
+console.log("\n── keine Nachfolge mehr (1617) ──");
 const DAY = 24 * 60 * 60 * 1000;
 const seenLongAgo = new Date(NOW - 100 * DAY).toISOString(); // 100 Tage weg (> 90)
-const seenRecently = new Date(NOW - 10 * DAY).toISOString();  // 10 Tage weg (< 90)
 {
-  ok(isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "Erbe (Pos 0) nach Fristablauf → Nachfolge legitim");
-  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenRecently, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "Gründer noch aktiv (Frist nicht gerissen) → keine Nachfolge");
-  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: attacker.deviceId, now: NOW }), "Nicht-Erbe (nicht in heirOrder/kein Admin) → keine Nachfolge");
-  // Leere Erbfolge-Liste: was dann gilt, entscheidet die Haus-Einstellung „wer
-  // darf übernehmen". Standard ist „Erbfolge, dann alle Verwalter" — dann rückt
-  // der Verwalter-Fallback nach (früher tat eine leere Liste gar nichts, und ein
-  // neu erstelltes Haus startet mit leerer Liste; die Umstellung ist gewollt).
-  // Bei „nur die benannte Erbfolge" bleibt es beim alten Verhalten.
-  ok(isLegitimateSuccessionA({ localMembers: roster, heirOrder: [], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "leere Erbfolge + Standard → Verwalter-Fallback greift");
-  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, heirEligibility: "listOnly", newFounderId: HEIR, now: NOW }), "leere Erbfolge + „nur die benannte Erbfolge“ → keine Nachfolge");
-  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, founderGoneAction: "dissolve", newFounderId: HEIR, now: NOW }), "Haus auf „auflösen“ → keine Nachfolge");
+  const r = await resolveIncomingFounderId({
+    spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: HEIR,
+    localMembers: roster, heirOrder: [HEIR], founderLastSeen: seenLongAgo,
+    inactivityDays: 90, now: NOW,
+  });
+  ok(r.founderId === founder.deviceId && !r.changed && r.via === "rejected",
+    "Inaktivitäts-Nachfolge (Erbe Pos 0, Gründer 100 Tage still) → verworfen");
 }
 {
-  // Über resolveIncomingFounderId: legitime Nachfolge greift, applyRosterRoles schwenkt die Rollen.
-  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: HEIR, localMembers: roster, heirOrder: [HEIR], founderLastSeen: seenLongAgo, inactivityDays: 90, now: NOW });
-  ok(r.founderId === HEIR && r.via === "succession-a", "legitime Nachfolge greift (founderId → Erbe)");
+  const r = await resolveIncomingFounderId({
+    spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: HEIR,
+    localMembers: roster, heirOrder: [HEIR], founderLastSeen: seenLongAgo,
+    inactivityDays: 90,
+    founderDeletion: { oldFounderId: founder.deviceId, currentHeirIndex: 0 },
+    now: NOW,
+  });
+  ok(r.founderId === founder.deviceId && !r.changed && r.via === "rejected",
+    "Erben-Übergabe des Servers (vollständiger Übergabe-Stand) → verworfen");
+}
+{
+  // DER ANKER zu den zwei Zeilen darüber. Ohne ihn wären sie auch dann grün,
+  // wenn die Funktion GAR nichts mehr durchließe — dann stünde hier ein Haus,
+  // das keine Übergabe mehr annimmt, und niemand sähe es.
+  await signAs(founder);
+  const t2 = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
+  const r = await resolveIncomingFounderId({
+    spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER,
+    incomingTransfer: t2, localMembers: roster, heirOrder: [HEIR],
+    founderLastSeen: seenLongAgo, inactivityDays: 90, now: NOW,
+  });
+  ok(r.founderId === NEW_FOUNDER && r.changed && r.via === "transfer",
+    "der EINE verbliebene Weg trägt weiter: unterschriebene Übergabe");
+  // Und der Rollen-Schwenk hängt daran, nicht an der Nachfolge.
   const authed = applyRosterRoles(
-    [ { deviceId: founder.deviceId, role: "founder", roles: ["founder"] }, { deviceId: HEIR, role: "founder", roles: ["founder"] } ],
+    [ { deviceId: founder.deviceId, role: "founder", roles: ["founder"] }, { deviceId: NEW_FOUNDER, role: "founder", roles: ["founder"] } ],
     { founderId: r.founderId, oldFounderId: r.oldFounderId, bestGrants: new Map(), localById: new Map(roster.map((m) => [m.deviceId, m])) },
   );
-  ok(authed.find((x) => x.deviceId === HEIR)?.role === "founder", "neuer Gründer trägt founder");
+  ok(authed.find((x) => x.deviceId === NEW_FOUNDER)?.role === "founder", "neuer Gründer trägt founder");
   ok(authed.find((x) => x.deviceId === founder.deviceId)?.role === "admin", "alter Gründer wird admin");
-}
-{
-  // Staffelung: Erbe an Position 1 erst nach zusätzlicher Stagger-Frist.
-  const HEIR2 = "1111222233334444aaaabbbb";
-  const roster2 = [
-    { deviceId: founder.deviceId, role: "founder", roles: ["founder"] },
-    { deviceId: HEIR, role: "admin", roles: ["admin"] },
-    { deviceId: HEIR2, role: "admin", roles: ["admin"] },
-  ];
-  const seen95 = new Date(NOW - 95 * DAY).toISOString(); // > 90, < 90+7
-  ok(isLegitimateSuccessionA({ localMembers: roster2, heirOrder: [HEIR, HEIR2], localFounderId: founder.deviceId, founderLastSeen: seen95, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "Pos 0 übernimmt bei 95 Tagen");
-  ok(!isLegitimateSuccessionA({ localMembers: roster2, heirOrder: [HEIR, HEIR2], localFounderId: founder.deviceId, founderLastSeen: seen95, inactivityDays: 90, newFounderId: HEIR2, now: NOW }), "Pos 1 noch nicht (Staffel-Frist 90+7 nicht erreicht)");
-  const seen100 = new Date(NOW - 100 * DAY).toISOString(); // > 90+7
-  ok(isLegitimateSuccessionA({ localMembers: roster2, heirOrder: [HEIR, HEIR2], localFounderId: founder.deviceId, founderLastSeen: seen100, inactivityDays: 90, newFounderId: HEIR2, now: NOW }), "Pos 1 übernimmt bei 100 Tagen (Staffel-Frist erreicht)");
 }
 
 // ── 6) monotonicFounderLastSeen ──────────────────────────────────────────────

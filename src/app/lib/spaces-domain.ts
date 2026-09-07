@@ -11,8 +11,8 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName } from "@/app/lib/app-helpers";
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
-import type { HeirMode, FounderGoneAction } from "@/app/lib/space-heirs";
-import { normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
+import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
+import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward } from "@/app/types";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
@@ -676,23 +676,22 @@ export interface Space {
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
   // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
   reports?: SpaceReport[];
-  // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
-  // `founderLastSeen` ISO-Timestamp des letzten Gründer-Sync-Heartbeats.
-  // `heirOrder` Pos 0 = erster Erbe; nur Admins, alte/entfernte Einträge
-  // werden im Tick gefiltert. `inactivitySuccessionDays` Schwelle in Tagen.
+  // ISO-Stempel des letzten Gründer-Heartbeats. Der Gründer frischt ihn alle 6h
+  // auf; der Sync, der ihn trägt, verteilt beiläufig den ganzen Roster samt der
+  // `lastSeen`-Stempel aller Mitglieder (siehe `space-member-seen.ts`). Der
+  // Stempel selbst löst seit 1617 NICHTS mehr aus — die Inaktivitäts-Nachfolge,
+  // die ihn als Zähler benutzte, ist ersatzlos ausgebaut. Er bleibt, weil er den
+  // 6h-Takt drosselt (nur auffrischen, wenn älter) und weil er beim Empfang
+  // MONOTON gehalten wird (`monotonicFounderLastSeen`).
   founderLastSeen?: string;
-  heirOrder?: string[];
-  inactivitySuccessionDays?: number;
   // Was passiert, wenn der Gründer weg ist — vom Gründer gesetzt, Sync wie
   // andere Space-Felder (LWW über versionMeta). `transfer` (Standard, auch für
-  // Bestands-Häuser): das Haus bleibt stehen und wird weitergegeben — auf den
-  // Geräten nach Inaktivität, auf dem Server nach Konto-Löschung. `dissolve`:
-  // das Haus geht mit dem Gründer weg, und auch die Inaktivitäts-Nachfolge
-  // greift nicht (sonst wäre die Wahl wirkungslos).
+  // Bestands-Häuser): das Haus bleibt nach dem Wegfall des Gründer-Kontos die
+  // Frist über stehen und kann in dieser Zeit über einen bei uns freigegebenen
+  // Antrag einen neuen Gründer bekommen. `dissolve`: das Haus geht sofort mit
+  // dem Konto weg. Entschieden wird auf dem SERVER im Moment der Konto-Löschung
+  // — dorthin gespiegelt über `maybeMirrorFounderGoneAction`.
   founderGoneAction?: FounderGoneAction;
-  // Wer übernehmen darf. Füttert die EINE Erben-Ableitung in `space-heirs.ts`
-  // und gilt damit für beide Wege. Standard `listThenAdmins`.
-  heirEligibility?: HeirMode;
   // Aufgabe 863: Vom ABGEBENDEN Gründer signierte manuelle Übergabe. Reist im
   // Sync mit; der Empfänger akzeptiert den `founderId`-Wechsel nur mit gültiger
   // Übergabe ODER re-derivierter Nachfolge (`resolveIncomingFounderId` in
@@ -710,18 +709,6 @@ export interface Space {
   // eingehende Matrix OHNE gültigen Nachweis wandert nicht mehr ein, die lokale
   // bleibt stehen (`resolveIncomingRoleMatrix` in space-role-matrix-signature.ts).
   roleMatrix?: RoleMatrixGrant;
-  // Aufgabe 1209: Erben-Übergabe-Stand nach Hard-Delete des Gründer-Kontos.
-  // Server-getrieben: setzt sich beim Empfang von `space_founder_deleted` /
-  // `space_heir_advanced`, geht weg beim `space_heir_accepted` /
-  // `space_grace_expired`. Banner-UI im Detail-View liest daraus.
-  founderDeletion?: {
-    oldFounderId: string;
-    founderDeletedAt: string;
-    graceEndsAt: string;
-    currentHeirIndex: number;
-    currentHeirWindowEndsAt: string;
-    reason?: string;
-  };
   // Aufgabe 1215 (Foundation): Verschluesselungs-Protokoll des Raums.
   //   'sender-keys' — libsignal + Sender Keys (heute live, Default fuer
   //     Bestand und Neuanlage unter der MLS-Schwelle).
@@ -817,19 +804,6 @@ export interface SpaceInvitePayload {
   n: string;
 }
 
-// Aufgabe 1173a: Default-Schwelle bis Auto-Succession greift (in Tagen).
-export const DEFAULT_INACTIVITY_SUCCESSION_DAYS = 90;
-
-// Aufgabe 203d: Gestaffeltes Nachrücken in der Erbfolge. Erbe an Position N
-// (0-basiert in der gefilterten Admin-Erbenliste) darf erst N * dieser Frist
-// NACH Ablauf der Gründer-Inaktivitätsschwelle übernehmen. Position 0 übernimmt
-// sofort; ein inaktiver vorrangiger Erbe übernimmt nie, also rückt der nächste
-// nach seiner Staffel-Frist automatisch nach. Großzügig (Tage, nicht Minuten),
-// damit Uhren-Drift zwischen Geräten keinen Doppel-Übernahme-Spalt öffnet und
-// die Übernahme eines vorrangigen Erben sicher ankommt, bevor der nächste dran
-// wäre. Deterministisch an die Erbfolge-Position gekoppelt → nie zwei Gründer.
-export const SUCCESSION_HEIR_STAGGER_DAYS = 7;
-
 // ── Storage ──
 
 export const SPACES_KEY = "aregoland_spaces";
@@ -911,6 +885,70 @@ export function migrateSpaceFeaturesV1(): void {
 // Migration läuft beim Modul-Load (einmalig pro Tab/Session, dann gesperrt
 // durch den Marker). Muss vor dem ersten loadSpaces() laufen.
 migrateSpaceFeaturesV1();
+
+// ── 1617: Die Erbfolge ist ausgebaut — ihre Reste gehen mit ──────────────────
+//
+// Auf jedem Gerät, das die App vor diesem Umbau benutzt hat, liegen im Haus-
+// Stand noch `heirOrder`, `heirEligibility`, `inactivitySuccessionDays` und ein
+// laufender `founderDeletion`-Übergabestand. Kein Code liest sie mehr — aber
+// liegenlassen ist keine Antwort (**S15**: ein Umbau bringt den Weg für die
+// alten Daten mit). `heirOrder` trägt Geräte-Kennungen von Mitgliedern; ein
+// Feld, das niemand mehr pflegt und niemand mehr anzeigt, ist genau die Sorte
+// Leiche, die zwei Jahre später jemand findet und für gültig hält.
+//
+// DREI STELLEN, EINE FUNKTION — und das ist Absicht, nicht Gürtel-und-Hosen-
+// träger. Die drei beantworten drei verschiedene Fragen:
+//   1. hier, beim Modul-Load: räumt den BESTAND weg und schreibt ihn zurück;
+//   2. `loadSpaces`: hält den Lese-Pfad sauber, auch bevor (1) gelaufen ist
+//      oder wenn ein Aufrufer den Rohspeicher an (1) vorbei gefüllt hat;
+//   3. der Empfangs-Pfad im `use-inbox-listener`: ein ALT-CLIENT schickt
+//      `heirOrder` weiter mit. Ohne (3) käme die Liste über den Sync zurück,
+//      und (1) hätte sie genau einmal weggeräumt.
+// Ohne (3) wäre der Ausbau nicht dicht, ohne (1) bliebe der Bestand liegen.
+//
+// KEIN MARKER, anders als bei `migrateSpaceFeaturesV1`: die Auffüll-Migration
+// dort darf nur einmal laufen (sie SETZT Werte, ein zweiter Lauf könnte etwas
+// überschreiben). Diese hier ENTFERNT nur und schreibt nur, wenn wirklich etwas
+// weg war — sie ist damit idempotent, und ein Marker würde sie ausgerechnet in
+// dem Fall stillsetzen, für den sie da ist (Feld kommt später doch noch einmal
+// herein). Kostet einen JSON-Durchlauf pro Tab.
+export const ERBFOLGE_ALTFELDER = [
+  "heirOrder", "heirEligibility", "inactivitySuccessionDays", "founderDeletion",
+] as const;
+
+/** Entfernt die Erbfolge-Reste an einem Haus. `true` = es war etwas da. */
+export function stripErbfolgeAltfelder(space: unknown): boolean {
+  if (!space || typeof space !== "object") return false;
+  const rec = space as Record<string, unknown>;
+  let entfernt = false;
+  for (const feld of ERBFOLGE_ALTFELDER) {
+    if (feld in rec) { delete rec[feld]; entfernt = true; }
+  }
+  return entfernt;
+}
+
+// Die Merker der ausgebauten Server-Aufrufe. `aregoland_space_anchor_claims`
+// gehörte zu `maybeClaimFounderAnchor` (der `claim`-Modus des Anker-Endpunkts
+// ist mit 1617 weg); der Schlüssel wüchse sonst als toter Eintrag mit jedem
+// Haus weiter.
+export const ERBFOLGE_ALTSCHLUESSEL = ["aregoland_space_anchor_claims"] as const;
+
+export function migrateErbfolgeRausV1(): void {
+  try {
+    for (const key of ERBFOLGE_ALTSCHLUESSEL) {
+      if (localStorage.getItem(key) !== null) localStorage.removeItem(key);
+    }
+    const raw = localStorage.getItem(SPACES_KEY);
+    if (!raw) return;
+    const spaces: unknown[] = JSON.parse(raw);
+    if (!Array.isArray(spaces)) return;
+    let changed = false;
+    for (const s of spaces) if (stripErbfolgeAltfelder(s)) changed = true;
+    if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
+  } catch { /* ignore */ }
+}
+
+migrateErbfolgeRausV1();
 
 // ── 187i: Mehrere Rollen pro Mitglied (Foundation) ──
 // Ein Mitglied trägt eine Rollen-LISTE (`roles`). `role` bleibt die abgeleitete
@@ -1119,7 +1157,7 @@ export function loadSpaces(): Space[] {
       // Aufgabe 415: Beitritts-Anforderung — Bestand ohne Feld erbt das heutige
       // Verhalten 'displayName' (Anzeigename reist mit der Anfrage).
       joinIdentityRequirement: s.joinIdentityRequirement ?? 'displayName',
-    }));
+    })).map(s => { stripErbfolgeAltfelder(s); return s; });
   }
   catch { return []; }
 }
@@ -1962,14 +2000,12 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `replaceConfigsForSpace` (LWW über `versionMeta` wie timetableEntries).
     schoolHolidays: getHolidaysBySpace(space.id),
     childScheduleConfigs: getConfigsBySpace(space.id),
-    // Aufgabe 1173a: Erbfolge-Felder mitschicken.
+    // Der Gründer-Heartbeat reist mit (er trägt den Roster).
     founderLastSeen: space.founderLastSeen,
-    heirOrder: space.heirOrder ?? [],
-    inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-    // Die zwei Erbfolge-Einstellungen reisen mit — beide Wege müssen auf allen
-    // Geräten dieselbe Antwort geben.
+    // Die Wahl „weitergeben oder auflösen" reist mit, damit sie auf allen
+    // Geräten des Gründers gleich steht — gespiegelt wird sie von dort auf den
+    // Server, der sie im Moment der Konto-Löschung anwendet.
     founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
-    heirEligibility: normalizeHeirMode(space.heirEligibility),
     // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
     // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
     founderTransfer: space.founderTransfer,

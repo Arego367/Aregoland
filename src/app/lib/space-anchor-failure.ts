@@ -42,20 +42,18 @@ export type SpaceAnchorFailureReason =
    * es ausdrücklich sagt (403), oder weil seine Antwort eine fremde
    * `gruender_id` trägt.
    *
-   * **Das heißt ausdrücklich nicht „gestohlen".** Zwei Lagen fallen hier
-   * zusammen, und lokal sind sie nicht zu unterscheiden:
+   * **Das heißt ausdrücklich nicht „gestohlen".** Der häufige Fall: die
+   * Haus-Kennung war `space-<Zeitstempel>` und damit im Voraus ausrechenbar,
+   * ein Fremder hat sie besetzt. Da kann der Mensch gar nichts tun, nur wir.
    *
-   * 1. Der Diebstahl: die Haus-Kennung war `space-<Zeitstempel>` und damit im
-   *    Voraus ausrechenbar, ein Fremder hat sie besetzt. Hier kann der Mensch
-   *    gar nichts tun, nur wir.
-   * 2. Der **Erbe**: die Übernahme setzt auf dem Gerät sofort um, der Server
-   *    gibt den Anker aber erst nach der Stille-Frist frei. Das löst sich von
-   *    allein — und der Anker-Anspruch scheitert in beiden Lagen gleich, weil
-   *    auch ein Dieb ein lebendes Konto ist.
+   * 1617: Daneben stand hier eine zweite Lage — der **Erbe**, dessen Übernahme
+   * auf dem Gerät schon galt, während der Server noch die Stille-Frist des alten
+   * Gründers abwartete. Die gibt es nicht mehr: die Erbfolge ist ausgebaut, und
+   * den Anker schwenkt der Server selbst, sobald ein Mensch bei uns die
+   * Übertragung freigibt. Ein Gerät kann dem Server also nicht mehr voraus sein.
    *
-   * Darum trägt dieser Grund keinen Knopf (er hülfe in Lage 1 nie) und der
-   * angezeigte Text behauptet keine der beiden Lagen, sondern nennt beide
-   * (Card 6.112).
+   * Darum trägt dieser Grund keinen Knopf (er hülfe nie) und der angezeigte Text
+   * nennt den einen Weg, der wirklich hilft (Card 6.112).
    */
   | 'fremd'
   /** 403 `fsk_zu_niedrig` — ein Haus gründet nur, wer die Stufe hat (1130a). */

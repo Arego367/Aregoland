@@ -21,11 +21,15 @@
  * **Häuser, in denen ich Gründer bin, werden ausgelassen.** Ein Tombstone auf
  * den Gründer wird beim Empfänger verworfen — ein Haus verliert seinen Gründer
  * nie per Tombstone (`mergeSpaceRoster`), sonst könnte ein Mit-Mitglied ein
- * ganzes Haus enthaupten. Für diesen Fall gibt es die Erbfolge: entweder
- * server-getrieben nach einem Hard-Delete (Card 6.72) oder nach Ablauf der
- * Inaktivitäts-Frist über das ausbleibende Lebenszeichen (Card 6.26/6.81).
- * Hier etwas zu senden wäre wirkungslos — und ein Weg, der es doch könnte,
- * bräuchte eine Unterschrift, sonst behauptet jeder „der Gründer ist weg".
+ * ganzes Haus enthaupten. Wer sein Haus abgeben will, stellt dafür einen Antrag
+ * bei uns; ein Mensch gibt ihn frei (1617). Hier etwas zu senden wäre wirkungslos
+ * — und ein Weg, der es doch könnte, bräuchte eine Unterschrift, sonst behauptet
+ * jeder „der Gründer ist weg".
+ *
+ * 1617: Hier stand die Erbfolge als Antwort auf diesen Fall — server-getrieben
+ * nach einem Hard-Delete oder nach Ablauf einer Inaktivitäts-Frist. Beides ist
+ * ersatzlos ausgebaut (Aras: „Keine Automatisierung, keine Erbfolge, nichts der
+ * gleichen").
  *
  * **Best-Effort, mit Absicht.** Erreicht wird nur, wer gerade erreichbar ist;
  * beim automatischen Aufräumen nach 180/365 Tagen läuft gar kein Gerät mehr,

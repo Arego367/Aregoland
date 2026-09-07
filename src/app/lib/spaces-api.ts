@@ -17,7 +17,6 @@ import { logDiag } from '@/app/lib/diagnostics';
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
 import { isSpaceDead } from '@/app/lib/space-death';
-import type { FounderDeletionAnswer } from '@/app/lib/space-founder-deletion';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal } from "@/app/lib/local-store";
@@ -346,160 +345,18 @@ export async function searchPublicSpaces(params?: {
   }
 }
 
-// ── Aufgabe 1209: Erben-Übergabe nach Hard-Delete des Gründer-Kontos ────────
-// Server hält pro Raum eine Zeile in `space_founder_deleted`, wenn der
-// Gründer hart gelöscht wurde. 60-Tage-Frist, 14-Tage-Pro-Erbe-Fenster.
-// Welcher User der aktuelle Erbe ist, entscheiden die Clients lokal anhand
-// von heirOrder (6.26) + Admin-Fallback (siehe lib/space-heirs.ts).
-
-export interface FounderDeletionState {
-  space_id: string;
-  old_founder_id: string;
-  founder_deleted_at: string;
-  grace_ends_at: string;
-  current_heir_index: number;
-  current_heir_window_ends_at: string;
-  status: 'awaiting_heir' | 'heir_accepted' | 'expired';
-  reason?: string;
-}
-
-/**
- * Was der Server auf eine Übergabe-Abfrage geantwortet hat.
- *
- * 1273 Schritt V: `deletions` allein reicht nicht. Eine leere Antwort hatte drei
- * verschiedene Bedeutungen — „nichts in Übergabe", „für dieses Haus gilt meine
- * Antwort gar nicht" (der Server überspringt es, wenn er die Zugehörigkeit des
- * Aufrufers nicht belegen kann) und „konnte nicht fragen" (Netz/HTTP). Alle drei
- * fielen auf denselben leeren Wert, und der Aufrufer löschte daraufhin einen
- * bekannten Übergabe-Stand. Jetzt trägt die Antwort mit, WORÜBER sie eine
- * Aussage ist.
- */
-export type FounderDeletionStatusResult = FounderDeletionAnswer;
-
-/**
- * Status pro Space abfragen (Reconnect-Sync — fängt verpasste WS-Pushes ab).
- * `spaceIds` leer → leeres Ergebnis (247b: kein ungefilterter Dump aller
- * Räume in Übergabe — verhinderte Enumeration der old_founder_id).
- *
- * Liefert `null`, wenn die Frage NICHT beantwortet wurde (Netz weg, HTTP-Fehler,
- * kaputte Antwort). Vorher kam auch dafür `{}` heraus — dieselbe Antwort wie für
- * „nichts in Übergabe", und der Aufrufer räumte darauf lokalen Stand weg (1273
- * Schritt V, gemessen: Server mitten im Lauf abgeschossen → Stand gelöscht).
- */
-export async function fetchFounderDeletionStatus(spaceIds: string[]): Promise<FounderDeletionAnswer | null> {
-  try {
-    const url = `${BASE}/spaces/founder-deletion-status${spaceIds.length
-      ? `?space_ids=${encodeURIComponent(spaceIds.join(','))}`
-      : ''}`;
-    const res = await fetch(url, { headers: spaceReadHeaders() });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || typeof data !== 'object') return null;
-    return {
-      deletions: (data.deletions ?? {}) as Record<string, FounderDeletionState>,
-      answered: Array.isArray(data.answered) ? new Set(data.answered.map(String)) : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-// Aufgabe 247b (Audit 6.72): Heir-Accept/Decline verlangen jetzt einen Besitz-
-// Nachweis der device_id (kanonische Zeichenkette + ECDSA-Signatur, wie bei
-// auto-renew/pay). Sonst kann jeder, der die space_id kennt, eine fremde ID zum
-// Gründer schwenken oder per Decline-Spam die Erbfolge leeren.
-
-/** Heir bestätigt die Übernahme — Server schwenkt gruender_id. */
-export async function acceptHeir(spaceId: string, deviceId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-heir-accept|${spaceId}|${deviceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-accept`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Heir lehnt ab — Server stuft current_heir_index hoch. */
-export async function declineHeir(spaceId: string, deviceId: string, auth: SpaceOwnerAuth): Promise<{ ok: boolean; currentHeirIndex?: number; currentHeirWindowEndsAt?: string }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-heir-decline|${spaceId}|${deviceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/heir-decline`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
-    });
-    if (!res.ok) return { ok: false };
-    const data = await res.json();
-    return {
-      ok: true,
-      currentHeirIndex: data?.current_heir_index,
-      currentHeirWindowEndsAt: data?.current_heir_window_ends_at,
-    };
-  } catch {
-    return { ok: false };
-  }
-}
-
-// ── Server-Anker dem Gründer-Wechsel nachziehen ──────────────────────────────
-// Der Server führt den Gründer eines Hauses in eigenen Zeilen (Verzeichnis-
-// Eintrag + Abo-Zeile). Wechselt der Gründer auf den Geräten — manuelle
-// Übergabe oder Inaktivitäts-Nachfolge —, erfährt der Server davon nichts und
-// hält weiter den alten fest; der neue Gründer verliert dadurch alle
-// Gründer-Rechte auf dem Server. Diese beiden Aufrufe ziehen den Anker nach.
-
-/** Anker abgeben: der aktuelle Gründer übergibt ihn an `newFounderId`. */
-export async function giveFounderAnchor(
-  spaceId: string, deviceId: string, newFounderId: string, auth: SpaceOwnerAuth,
-): Promise<boolean> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-anchor-give|${spaceId}|${deviceId}|${newFounderId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-anchor`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ device_id: deviceId, new_founder_id: newFounderId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Anker beanspruchen: ich bin auf den Geräten Gründer geworden. Der Server gibt
- * ihn nur frei, wenn der eingetragene Gründer nachweislich lange still ist —
- * bis dahin antwortet er `409 founder_active`. `false` heißt also „noch nicht",
- * nicht „endgültig gescheitert"; der Aufrufer versucht es später erneut.
- */
-export async function claimFounderAnchor(
-  spaceId: string, deviceId: string, auth: SpaceOwnerAuth,
-): Promise<boolean> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-founder-anchor-claim|${spaceId}|${deviceId}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-anchor`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
-    });
-    // 404 = der Server kennt das Haus nicht (rein privat, nie registriert) —
-    // dann gibt es auch nichts nachzuziehen, das gilt als erledigt.
-    return res.ok || res.status === 404;
-  } catch {
-    return false;
-  }
-}
+// ── 1617: Hier standen die Erben-Übergabe und der Server-Anker-Nachzug ──────
+//
+// Weg sind `fetchFounderDeletionStatus`, `acceptHeir`, `declineHeir`,
+// `giveFounderAnchor`, `claimFounderAnchor` und `maybeClaimFounderAnchor` samt
+// ihren Endpunkten (`/spaces/founder-deletion-status`, `heir-accept`,
+// `heir-decline`, `founder-anchor` in beiden Modi). Aras (1617c): „nieder damit
+// komplett und ein Button Gründer Übertragung beantragen."
+//
+// Der Anker wandert seitdem NUR über den freigegebenen Antrag — er wird auf dem
+// Server geschwenkt (`moveFounderAnchor`), nicht von einem Gerät angefordert.
+// Das ist der Punkt, nicht ein Umbau: `claim` war die offene Tür aus 1582, und
+// `give` war die Selbst-Übergabe, die Aras ausdrücklich ersetzt hat.
 
 /**
  * Spiegelt „was passiert, wenn der Gründer weg ist" auf den Server. Der Server
@@ -544,28 +401,6 @@ export async function maybeMirrorFounderGoneAction(
   if (!await pushFounderGoneAction(spaceId, deviceId, action, auth)) return;
   map[spaceId] = action;
   writeLocal(GONE_ACTION_MIRROR_KEY, JSON.stringify(map));
-}
-
-const ANCHOR_CLAIM_KEY = 'aregoland_space_anchor_claims';
-const ANCHOR_CLAIM_RETRY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Beansprucht den Anker höchstens einmal am Tag und merkt sich den Erfolg, damit
- * ein Haus mit längst passendem Anker nicht bei jedem Takt anklopft. Nötig, weil
- * der Server den Anker erst freigibt, wenn der alte Gründer die Stille-Schwelle
- * gerissen hat — das kann nach der Übernahme auf den Geräten noch dauern.
- */
-export async function maybeClaimFounderAnchor(
-  spaceId: string, deviceId: string, auth: SpaceOwnerAuth,
-): Promise<void> {
-  let map: Record<string, string> = {};
-  try { map = JSON.parse(localStorage.getItem(ANCHOR_CLAIM_KEY) ?? '{}'); } catch { map = {}; }
-  const entry = map[spaceId];
-  if (entry === 'ok') return;
-  if (entry && Date.now() - new Date(entry).getTime() < ANCHOR_CLAIM_RETRY_MS) return;
-  const ok = await claimFounderAnchor(spaceId, deviceId, auth);
-  map[spaceId] = ok ? 'ok' : new Date().toISOString();
-  writeLocal(ANCHOR_CLAIM_KEY, JSON.stringify(map));
 }
 
 /** Alle einzigartigen Tags aus öffentlichen Spaces abrufen */
@@ -1507,20 +1342,16 @@ export interface SpaceSyncPayload {
   // Aufgabe 415: Beitritts-Anforderung des Gründers (none/displayName/fullName),
   // LWW über versionMeta wie andere Space-Felder. Fehlend = 'displayName'.
   joinIdentityRequirement?: import('./spaces-domain').JoinIdentityRequirement;
-  // Aufgabe 1173a: Admin-/Erben-Modell mit manueller Succession.
-  // `founderLastSeen` wird vom aktuellen Gründer bei jedem Sync mitgeschickt
-  // und ist der Inaktivitäts-Counter für den Auto-Transfer.
-  // `heirOrder` ist die geordnete Liste der Admin-deviceIds, in der Reihenfolge,
-  // in der sie nach Inaktivität die Gründerschaft erben (Pos 0 = erster Erbe).
-  // `inactivitySuccessionDays` ist die Schwelle in Tagen (Default 90).
+  // Heartbeat des Gründers (alle 6h). Er trägt den Roster mit; empfangsseitig
+  // wird er monoton gehalten. Seit 1617 löst er nichts mehr aus — die
+  // Inaktivitäts-Nachfolge, die ihn als Zähler las, ist ausgebaut.
   founderLastSeen?: string;
-  heirOrder?: string[];
-  inactivitySuccessionDays?: number;
-  // Die zwei Erbfolge-Einstellungen des Gründers. Reisen mit, damit beide Wege
-  // auf ALLEN Geräten dieselbe Antwort geben — läuft eines auseinander, verwirft
-  // die Empfänger-Prüfung eine legitime Übernahme (fail-closed).
-  founderGoneAction?: import('./space-heirs').FounderGoneAction;
-  heirEligibility?: import('./space-heirs').HeirMode;
+  // Die Wahl „weitergeben oder auflösen". Reist mit, damit sie auf allen Geräten
+  // des Gründers gleich steht; angewendet wird sie auf dem Server.
+  // `heirOrder`, `heirEligibility` und `inactivitySuccessionDays` standen hier
+  // bis 1617 daneben — ein Alt-Client schickt sie weiter, der Empfänger wirft
+  // sie weg (`stripErbfolgeAltfelder`), statt sie zu übernehmen.
+  founderGoneAction?: import('./space-founder-gone').FounderGoneAction;
   // Aufgabe 863: Vom abgebenden Gründer signierte manuelle Übergabe. Der Empfänger
   // akzeptiert einen `founderId`-Wechsel nur mit gültiger Übergabe ODER
   // re-derivierter Nachfolge (`resolveIncomingFounderId`).

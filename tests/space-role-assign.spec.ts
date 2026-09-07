@@ -35,7 +35,6 @@ function buildSpace(ownerId: string) {
     createdAt: now,
     visibility: 'private',
     fsk: 18,
-    heirOrder: [],
     members: [
       { deviceId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now },
       // Eine Rolle → Zuweisen läuft ohne Rückfrage durch.

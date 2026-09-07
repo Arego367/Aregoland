@@ -49,8 +49,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { applyFounderDeletionAnswer, founderDeletionFromAdvance, toLocalFounderDeletion } from "@/app/lib/space-founder-deletion";
-import { ackJoinResponse, enrichSpaceIsChild, fetchFounderDeletionStatus, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -83,13 +82,13 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
+import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
-import { getCurrentHeirAtIndex, normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
+import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
@@ -834,28 +833,9 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Kind jetzt rein P2P nach: der Kind-Pull oben (child_pull_guardian_settings)
           // lässt den Verwalter seine lokal gehaltene Outbox erneut zustellen.
 
-          // Aufgabe 1209: Beim Reconnect Erben-Übergabe-Status für alle bekannten
-          // Spaces synchronisieren — fängt Offline-verpasste Server-Pushes ab.
-          try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const existingSpaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            const spaceIds = existingSpaces.map((s: any) => s.id).filter(Boolean);
-            if (spaceIds.length) {
-              fetchFounderDeletionStatus(spaceIds).then(antwort => {
-                // 1273 Schritt V: Die Entscheidung „darf ich den bekannten
-                // Übergabe-Stand wegräumen?" liegt in
-                // `applyFounderDeletionAnswer` — sie hatte hier als Fließtext
-                // gestanden und war nur zu prüfen, indem man die Zeilen aus der
-                // Datei schnitt. Kurz: weggeräumt wird nur, was der Server
-                // AUSDRÜCKLICH als beantwortet nennt und trotzdem nicht als
-                // Übergabe führt; eine Abwesenheit ist keine Entwarnung.
-                const fresh: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-                if (!applyFounderDeletionAnswer(fresh, antwort)) return;
-                writeLocal(SPACES_KEY, JSON.stringify(fresh));
-                notifySpacesChanged();
-              }).catch(() => {});
-            }
-          } catch {}
+          // 1617: Hier stand die Auffrischung des Erben-Übergabe-Stands beim
+          // Wiederverbinden. Der Endpunkt `/spaces/founder-deletion-status` ist
+          // mit dem ganzen Erbfolge-System ausgebaut.
 
           return;
         }
@@ -1152,161 +1132,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Aufgabe 1209: Erben-Übergabe-Push vom Server. Broadcasts gehen an
-        // alle Online-User — wir filtern lokal anhand der eigenen Space-Liste.
-        // Vier Push-Typen, alle mit space_id:
-        //   - space_founder_deleted: 60-Tage-Frist beginnt
-        //   - space_heir_advanced:   nächster Erbe ist dran (Window verstrichen
-        //                             oder vorheriger hat abgelehnt)
-        //   - space_heir_accepted:   neuer Founder steht fest
-        //   - space_grace_expired:   60 Tage vorbei, Raum wird gelöscht
-        if (msg.type === 'space_founder_deleted' && msg.space_id) {
-          try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
-            if (idx >= 0) {
-              const vorher = existing[idx]?.founderDeletion;
-              existing[idx] = {
-                ...existing[idx],
-                founderDeletion: toLocalFounderDeletion({
-                  old_founder_id: msg.old_founder_id,
-                  founder_deleted_at: msg.founder_deleted_at,
-                  grace_ends_at: msg.grace_ends_at,
-                  current_heir_index: msg.current_heir_index,
-                  current_heir_window_ends_at: msg.current_heir_window_ends_at,
-                  reason: msg.reason,
-                }),
-              };
-              writeLocal(SPACES_KEY, JSON.stringify(existing));
-              notifySpacesChanged();
-              // 1273 Schritt X: Die Meldung gehört zum ERSTEN Mal, an dem dieses
-              // Gerät von der Übergabe erfährt. Seit der Fortschritts-Ruf den
-              // Stand auch anlegen kann, kann dieser Ruf hier auf einen bereits
-              // bekannten Stand treffen — dann hat der Mensch die Nachricht
-              // schon gesehen und bekommt sie nicht noch einmal (P13).
-              if (!vorher) {
-                const spaceName = existing[idx]?.name || 'Aregoland';
-                try {
-                  const d = spaceDecision(msg.space_id);
-                  if (d.show) {
-                    postAppNotification(spaceName, {
-                      body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
-                      tag: `space-founder-deleted-${msg.space_id}`,
-                      silent: !d.sound,
-                    }, targetForSpace(msg.space_id));
-                  }
-                } catch {}
-              }
-            }
-          } catch {}
-          return;
-        }
-        if (msg.type === 'space_heir_advanced' && msg.space_id) {
-          try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
-            if (idx >= 0) {
-              // 1273 Schritt X: Dieser Zweig konnte den Übergabe-Stand bisher nur
-              // FORTSCHREIBEN (`&& existing[idx]?.founderDeletion`) — wer den
-              // einmaligen `space_founder_deleted` verpasst hatte, kam damit nie
-              // wieder an einen Stand, und ohne Stand sieht der Erbe sein
-              // Angebot nie. Die Regel steht in `founderDeletionFromAdvance`.
-              const vorher = existing[idx]?.founderDeletion;
-              const neu = founderDeletionFromAdvance(vorher, msg);
-              if (!neu) return;
-              existing[idx] = { ...existing[idx], founderDeletion: neu };
-              writeLocal(SPACES_KEY, JSON.stringify(existing));
-              notifySpacesChanged();
-              // Erfährt dieses Gerät hier ZUM ERSTEN MAL von der Übergabe, sagt
-              // es das auch — sonst fände der Erbe sein Angebot nur zufällig,
-              // beim nächsten Öffnen genau dieses Hauses. Wortgleich mit dem
-              // Einmal-Ruf oben (gleicher Text, gleiche Marke): es ist dieselbe
-              // Nachricht, nur auf dem anderen Weg angekommen. Ein Fortschritt
-              // in einer BEKANNTEN Übergabe meldet sich weiterhin nicht — der
-              // Ruf kommt alle ~14 Tage und hätte sonst nur genervt (P13).
-              if (!vorher) {
-                const spaceName = existing[idx]?.name || 'Aregoland';
-                try {
-                  const d = spaceDecision(msg.space_id);
-                  if (d.show) {
-                    postAppNotification(spaceName, {
-                      body: `Der Gründer wurde gelöscht. 60-Tage-Übergabe-Frist gestartet.`,
-                      tag: `space-founder-deleted-${msg.space_id}`,
-                      silent: !d.sound,
-                    }, targetForSpace(msg.space_id));
-                  }
-                } catch {}
-              }
-            }
-          } catch {}
-          return;
-        }
-        if (msg.type === 'space_heir_accepted' && msg.space_id) {
-          try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-            const idx = existing.findIndex((s: any) => s.id === msg.space_id);
-            if (idx >= 0) {
-              const newFounderId = msg.new_founder_id;
-              const fd = existing[idx]?.founderDeletion;
-              const oldFounderId = msg.old_founder_id ?? fd?.oldFounderId;
-              // Aufgabe 247b (Audit 6.72): Der Server kann die Erbfolge nicht
-              // prüfen (P2P — er kennt Mitglieder/Reihenfolge nicht), also
-              // validiert JEDER empfangende Client selbst, dass new_founder_id
-              // wirklich der aktuelle Erbe laut lokal berechneter Reihenfolge
-              // ist, bevor er ihn zum Gründer befördert. Sonst kann ein
-              // beliebiges Mitglied (oder Außenstehender) per heir-accept einen
-              // Nicht-Erben auf allen Clients zum Gründer machen.
-              // Trifft die Prüfung nicht zu (oder fehlen die founderDeletion-
-              // Daten — z.B. weil der eigene Accept den Block lokal schon
-              // aufgelöst hat), wird der Broadcast ignoriert; ein legitimer
-              // Wechsel kommt zusätzlich über den P2P-Space-Sync des neuen
-              // Gründers an.
-              const expectedHeir = (oldFounderId && fd && typeof fd.currentHeirIndex === 'number')
-                ? getCurrentHeirAtIndex(
-                    existing[idx].members, existing[idx].heirOrder, oldFounderId, fd.currentHeirIndex,
-                    // Einstellung des Hauses aus dem lokalen Stand — der Server
-                    // kennt sie nicht und schickt sie im Broadcast auch nicht mit.
-                    normalizeHeirMode(existing[idx].heirEligibility),
-                  )
-                : null;
-              if (!expectedHeir || expectedHeir !== newFounderId) {
-                return;
-              }
-              existing[idx] = {
-                ...existing[idx],
-                founderId: newFounderId,
-                // Rolle UND Rollen-Liste setzen: `roles` ist die Wahrheit, aus
-                // der `loadSpaces` die `role` neu ableitet — sonst steht nach
-                // dem nächsten Laden wieder der alte Gründer als Gründer da.
-                // Ohne `stamp`: dieser Pfad wendet einen fremden Broadcast an
-                // und fasst den LWW-Anker bewusst nicht an.
-                members: applyFounderHandover(existing[idx].members ?? [], { newFounderId, oldFounderId }),
-                founderDeletion: undefined,
-              };
-              delete existing[idx].founderDeletion;
-              writeLocal(SPACES_KEY, JSON.stringify(existing));
-              notifySpacesChanged();
-              const spaceName = existing[idx]?.name || 'Aregoland';
-              const isMe = identity?.deviceId === newFounderId;
-              try {
-                const d = spaceDecision(msg.space_id);
-                if (d.show) {
-                  postAppNotification(spaceName, {
-                    body: isMe
-                      ? `Du hast die Gründerschaft von ${spaceName} übernommen.`
-                      : `Die Gründerschaft von ${spaceName} wurde übergeben.`,
-                    tag: `space-heir-accepted-${msg.space_id}`,
-                    silent: !d.sound,
-                  }, targetForSpace(msg.space_id));
-                }
-              } catch {}
-            }
-          } catch {}
-          return;
-        }
+        // 1617: Hier standen drei Erben-Rufe — `space_founder_deleted`,
+        // `space_heir_advanced` und `space_heir_accepted`. Der Server sendet sie
+        // nicht mehr; das Erbfolge-System ist ersatzlos ausgebaut (Aras, 1617c).
+        // `space_grace_expired` bleibt: das Haus fällt weiterhin, wenn nach dem
+        // Wegfall des Gründer-Kontos in der Frist niemand übernimmt.
         if (msg.type === 'space_grace_expired' && msg.space_id) {
           try {
             const SPACES_KEY = 'aregoland_spaces';
@@ -2001,10 +1831,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 schoolHolidays: getHolidaysBySpace(space.id),
                 childScheduleConfigs: getConfigsBySpace(space.id),
                 founderLastSeen: space.founderLastSeen,
-                heirOrder: space.heirOrder ?? [],
-                inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
                 founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
-                heirEligibility: normalizeHeirMode(space.heirEligibility),
                 // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
@@ -2294,16 +2121,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               localFounderId: snap863?.founderId,
               incomingFounderId: msg.founderId,
               incomingTransfer: (msg as any).founderTransfer,
-              localMembers: snap863?.members ?? [],
-              heirOrder: snap863?.heirOrder,
-              founderLastSeen: snap863?.founderLastSeen,
-              inactivityDays: snap863?.inactivitySuccessionDays,
-              // Erbfolge-Einstellungen aus dem LOKALEN Stand — nicht aus der
-              // eingehenden Nachricht: sonst könnte ein Absender die Prüfung mit
-              // einer selbst gewählten Einstellung weich machen.
-              founderGoneAction: snap863?.founderGoneAction,
-              heirEligibility: snap863?.heirEligibility,
-              founderDeletion: snap863?.founderDeletion ? { oldFounderId: snap863.founderDeletion.oldFounderId, currentHeirIndex: snap863.founderDeletion.currentHeirIndex } : null,
               now: Date.now(),
             });
             const resolvedFounderId863 = founderRes863.founderId;
@@ -2738,13 +2555,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Angreifer kann ihn so nicht zurückdrehen und keine Früh-Nachfolge
               // auslösen; echte Gründer-Heartbeats halten ihn frisch.
               founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, msg.founderLastSeen),
-              heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
-              inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-              // Erbfolge-Einstellungen: was mitkommt gewinnt, sonst der lokale
-              // Stand. Ein unbekannter Wert fällt in der Normalisierung auf den
-              // Standard — ein Alt-Client ohne die Felder ändert nichts.
+              // Die Wahl „weitergeben oder auflösen": was mitkommt gewinnt, sonst
+              // der lokale Stand. Ein unbekannter Wert fällt in der Normalisierung
+              // auf den Standard — ein Alt-Client ohne das Feld ändert nichts.
               founderGoneAction: normalizeFounderGoneAction(msg.founderGoneAction ?? existing[idx]?.founderGoneAction),
-              heirEligibility: normalizeHeirMode(msg.heirEligibility ?? existing[idx]?.heirEligibility),
               // 863: Signierte Übergabe nur behalten/propagieren, wenn sie den
               // aktuellen Wechsel begründet hat; eine Nachfolge (oder ein anderer
               // Wechsel) räumt eine veraltete Übergabe ab.
@@ -2758,6 +2572,15 @@ export function useInboxListener(args: InboxListenerArgs) {
               // neue Gründer stellt seine eigenen aus.
               roleDelegations: founderIdToStore863 === resolvedFounderId863 ? delegations863 : [],
             };
+            // 1617, Bedingung 3 des Ausbaus: Ein ALT-CLIENT schickt `heirOrder`,
+            // `heirEligibility`, `inactivitySuccessionDays` und einen laufenden
+            // `founderDeletion`-Stand weiter mit. Keine Zeile oben übernimmt sie
+            // noch — aber `...existing[idx]` ganz oben spreizt den lokalen Stand
+            // hinein, und der kann sie von früher tragen. Hier fallen sie weg,
+            // damit die Erbfolge nicht über den Sync zurückkommt: sie WEGLASSEN
+            // genügt nicht, sie müssen ENTFERNT werden. Dieselbe Funktion räumt
+            // beim Modul-Load den Bestand weg (`migrateErbfolgeRausV1`).
+            stripErbfolgeAltfelder(mergedSpace);
             // 814: Refs auf die verschlüsselten Haus-Bilder übernehmen (Bild-Icon
             // + Emoji-Bündel im Objekt-Speicher). Nachgeladen wird am Ende des
             // Handlers (ensureSpaceImagesLoaded) — hier nur den Soll-Stand merken.

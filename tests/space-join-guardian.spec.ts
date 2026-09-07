@@ -223,7 +223,7 @@ test.describe('Haus-Suche im Kopf-Menü (1154)', () => {
     // zurück auf die Liste, nicht auf „Neues Haus" (der Schirm, von dem dieses
     // Konto nie kam).
     await page.getByRole('menuitem', { name: /Häuser entdecken/i }).click();
-    await expect(page.getByPlaceholder('Haus suchen…')).toBeVisible();
+    await expect(page.getByPlaceholder('Haus suchen...')).toBeVisible();
 
     await page.getByRole('button', { name: 'Zurück' }).click();
     await expect(page.getByRole('button', { name: 'Menü' })).toBeVisible();

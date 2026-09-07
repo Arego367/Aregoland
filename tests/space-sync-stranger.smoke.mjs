@@ -205,9 +205,13 @@ const space = {
   joinIdentityRequirement: "fullName",
   restrictReactions: true,
   founderLastSeen: "2026-02-20T09:00:00.000Z",
+  founderGoneAction: "transfer",
+  // 1617: Erbfolge-Reste, wie sie auf einem Gerät aus der Zeit davor noch im
+  // Speicher liegen. Sie stehen hier ABSICHTLICH: der Payload-Bauer darf sie
+  // weder an einen Fremden noch an ein Mitglied weiterreichen — sonst käme die
+  // Erbfolge über den Sync zurück, obwohl sie ausgebaut ist.
   heirOrder: [TEACHER],
   inactivitySuccessionDays: 90,
-  founderGoneAction: "transfer",
   heirEligibility: "admins",
   founderTransfer: { from: FOUNDER, to: TEACHER, signature: "sig-transfer" },
   roleDelegations: [{ deviceId: TEACHER, role: "admin", signature: "sig-deleg" }],
@@ -272,8 +276,16 @@ console.log("\n── Mitglied → voller Stand (der teurere Fehler) ──");
   ok(p.schoolHolidays?.length === 1, "Mitglied: Ferien kommen an");
   ok(p.taskTemplates?.length === 1, "Mitglied: Aufgaben-Vorlagen kommen an");
   ok(p.visibility === "private", "Mitglied: Sichtbarkeit kommt an");
-  ok(p.heirOrder?.length === 1 && p.founderTransfer && p.roleDelegations?.length === 1,
-    "Mitglied: Erbfolge, Übergabe und Vollmachten kommen an");
+  ok(p.founderTransfer && p.roleDelegations?.length === 1,
+    "Mitglied: Übergabe und Vollmachten kommen an");
+  // 1617: Die Gegenrichtung — die Erbfolge-Felder liegen im Bestand des Absenders
+  // (oben geseedet), reisen aber NICHT mehr mit. Ein Alt-Bestand darf sie nicht
+  // an frische Geräte weitertragen; die Liste `VERBOTEN` misst dasselbe für den
+  // Fremden, diese Zeile für das Mitglied (der schwerere Fall: er bekommt sonst
+  // alles).
+  ok(p.heirOrder === undefined && p.heirEligibility === undefined
+     && p.inactivitySuccessionDays === undefined,
+    "Mitglied: die Erbfolge-Felder reisen gar nicht mehr mit");
   ok(p.roleMatrix && p.customRoles?.length === 1, "Mitglied: Rechte-Matrix und Rollen kommen an");
   ok(p.paidUntil === space.paidUntil && p.payStatus === "active", "Mitglied: Zahlungslage kommt an");
   ok(p.members?.length === 3 && p.removedMembers?.length === 1, "Mitglied: voller Roster samt Grabsteinen");

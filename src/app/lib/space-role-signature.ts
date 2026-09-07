@@ -29,20 +29,25 @@
  *  - Die `founder`-ROLLE selbst ist NICHT signiert, sondern am `founderId` verankert
  *    (`applyRosterRoles`): genau das Mitglied mit `deviceId === founderId` trägt sie.
  *
- * NACHFOLGE (Aras-Vorgabe: bleibt erhalten und muss weiter greifen): Bei der
- * Auto-Nachfolge (Gründer lange offline) signiert der ERBE mit seinem EIGENEN
- * Schlüssel — der Gründer ist ja weg. „Nur der Gründer signiert Gründer-Wechsel"
- * würde die Nachfolge also brechen. Stattdessen RE-DERIVIERT der Empfänger die
- * Berechtigung deterministisch aus dem lokalen Stand ({@link isLegitimateSuccessionA},
- * Spiegel des Nachfolge-Ticks in `SpacesScreen`) — wie es der Server-Deletion-Pfad
- * (System B) mit `getCurrentHeirAtIndex` schon tut. Der `founderLastSeen`-Zeitanker
- * wird empfangsseitig MONOTON (max) gehalten (`monotonicFounderLastSeen`): so kann
- * ein Angreifer ihn nicht zurückdrehen und keine Früh-Nachfolge auslösen.
+ * KEINE NACHFOLGE MEHR (1617): Bis dahin gab es zwei WEITERE Wege, auf denen ein
+ * `founderId`-Wechsel durchkam — die Inaktivitäts-Nachfolge (der Empfänger
+ * re-derivierte sie aus `heirOrder` + `founderLastSeen`) und die server-getriebene
+ * Erben-Übergabe. Aras hat beide ersatzlos abbestellt (1617c): „Keine
+ * Automatisierung, keine Erbfolge, nichts der gleichen." Ein Gründerwechsel geht
+ * seitdem NUR über eine unterschriebene Übergabe, und die entsteht nur, wenn ein
+ * Mensch bei uns den Antrag freigegeben hat.
  *
- * ABGRENZUNG (bewusst NICHT hier, Folge-Themen): Der `founderLastSeen`-Heartbeat
- * ist nicht selbst signiert (Rest-DoS „Haus einfrieren" durch einen Zukunfts-Stempel
- * — Verfügbarkeit, nicht Integrität); die REIHENFOLGE in `heirOrder` ist nicht
- * signiert (nur Admins sind überhaupt wählbar, da Admin-Rollen grant-geprüft sind).
+ * Damit sagt {@link resolveIncomingFounderId} noch auf ZWEI Wegen ja, und beide
+ * hängen an etwas Nachprüfbarem: `first-sync` (es gibt lokal noch keinen Gründer
+ * — TOFU, wie beim Beitritt) und `transfer` (Unterschrift des LOKAL bekannten
+ * Gründers über genau diesen Wechsel). Jeder andere eingehende Wechsel wird
+ * verworfen. Das ist keine Verschärfung nebenbei, sondern die ganze Wirkung des
+ * Ausbaus: die zwei entfallenen Wege waren die einzigen, die einen Wechsel OHNE
+ * Unterschrift des Abgebenden durchließen.
+ *
+ * ABGRENZUNG: Der `founderLastSeen`-Heartbeat ist nicht signiert. Er entscheidet
+ * seit 1617 auch nichts mehr — er wird nur noch monoton gehalten
+ * ({@link monotonicFounderLastSeen}) und trägt den Roster.
  *
  * EINE EBENE TIEFER (898): Die raum-gebundenen Wolke-Rechte nutzen dieselbe
  * Vollmacht ({@link RoleDelegation} mit {@link CAP_ASSIGN_ROOM_RIGHTS}) und
@@ -54,13 +59,6 @@ import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-k
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import {
-  getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt,
-  normalizeFounderGoneAction, normalizeHeirMode,
-  type FounderGoneAction, type HeirMode,
-} from "@/app/lib/space-heirs";
-import {
-  DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-  SUCCESSION_HEIR_STAGGER_DAYS,
   primaryRole,
   memberRoleList,
   type SpaceMember,
@@ -778,84 +776,25 @@ export async function verifyFounderTransfer(
   });
 }
 
-// ── Nachfolge-Re-Derivation (System A, Inaktivität) ───────────────────────────
-
 type RoleMember = { deviceId: string; role?: string; roles?: (string | undefined)[] };
-
-/**
- * Re-Derivation der Inaktivitäts-Nachfolge (System A) — EXAKTER Spiegel des
- * Nachfolge-Ticks in `SpacesScreen` (`heirOrder` gefiltert auf aktuelle Admins,
- * Staffelung `days + k*SUCCESSION_HEIR_STAGGER_DAYS`). Der Empfänger akzeptiert
- * einen `founderId`-Wechsel auf `newFounderId` nur, wenn dieser genau der Erbe an
- * seiner Staffel-Position wäre und die (lokal-monotone) Gründer-Inaktivität die
- * Schwelle reißt. `founderLastSeen` fehlt → false (fail-closed: ohne Zeitanker
- * keine Nachfolge). Die Admin-Rollen sind grant-geprüft, also kann sich kein
- * Nicht-Admin über einen gefälschten `heirOrder` einschleusen.
- */
-export function isLegitimateSuccessionA(args: {
-  localMembers: RoleMember[];
-  heirOrder: string[] | undefined;
-  localFounderId: string;
-  founderLastSeen: string | undefined;
-  inactivityDays: number | undefined;
-  founderGoneAction?: FounderGoneAction;
-  heirEligibility?: HeirMode;
-  newFounderId: string;
-  now: number;
-}): boolean {
-  const { localMembers, heirOrder, localFounderId, founderLastSeen, newFounderId, now } = args;
-  if (!newFounderId || newFounderId === localFounderId) return false;
-  // Steht das Haus auf „auflösen", gibt es keine Nachfolge — auch nicht auf den
-  // Geräten. Sonst wäre die Wahl des Gründers wirkungslos.
-  if (normalizeFounderGoneAction(args.founderGoneAction) === "dissolve") return false;
-  // Ohne Zeitanker keine Nachfolge (fail-closed).
-  if (!founderLastSeen) return false;
-  const lastTs = Date.parse(founderLastSeen);
-  if (!Number.isFinite(lastTs)) return false;
-  const ageMs = now - lastTs;
-  const days = args.inactivityDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
-  if (ageMs < days * DAY_MS) return false;
-  // Erbenliste und Staffel kommen aus derselben Ableitung wie im Nachfolge-Takt
-  // (`space-heirs.ts`) — hier NICHTS nachbauen, sonst laufen Takt und Prüfung
-  // auseinander und der Empfänger verwirft legitime Übernahmen.
-  return isHeirDueAt({
-    staggerIndex: heirStaggerIndex({
-      members: localMembers,
-      heirOrder,
-      founderId: localFounderId,
-      candidateId: newFounderId,
-      mode: normalizeHeirMode(args.heirEligibility),
-    }),
-    founderSilentMs: ageMs,
-    inactivityDays: days,
-    staggerDays: SUCCESSION_HEIR_STAGGER_DAYS,
-  });
-}
 
 /**
  * Entscheidet den zu übernehmenden `founderId`. Lokalen Gründer behalten, AUSSER:
  *  - Erst-Sync (kein lokaler Gründer) → dem eingehenden vertrauen (TOFU, wie beim
  *    Beitritt über die Gründer-Freigabe).
  *  - gültige signierte Übergabe vom lokalen Gründer → wechseln.
- *  - re-derivierte Inaktivitäts-Nachfolge (System A) → wechseln.
- *  - Server-Deletion-Nachfolge (System B): lokaler `founderDeletion`-Stand + der
- *    erwartete Erbe (`getCurrentHeirAtIndex`) — spiegelt den `space_heir_accepted`-
- *    Guard, damit ein bereits server-bestätigter Wechsel auch über den Voll-Sync
- *    an Dritt-Geräte propagiert.
  * Sonst: lokalen Gründer BEHALTEN (der eingehende Wechsel wird verworfen).
+ *
+ * 1617: Hier standen zwei weitere Ausnahmen — die re-derivierte Inaktivitäts-
+ * Nachfolge und der Server-Deletion-Erbe. Beide sind ausgebaut. Wer eine davon
+ * wieder einbaut, baut damit einen Gründerwechsel OHNE Unterschrift des
+ * Abgebenden ein; das ist genau das, was Aras abbestellt hat.
  */
 export async function resolveIncomingFounderId(args: {
   spaceId: string;
   localFounderId: string | undefined;
   incomingFounderId: string | undefined;
   incomingTransfer?: FounderTransfer | null;
-  localMembers: RoleMember[];
-  heirOrder: string[] | undefined;
-  founderLastSeen: string | undefined;
-  inactivityDays: number | undefined;
-  founderGoneAction?: FounderGoneAction;
-  heirEligibility?: HeirMode;
-  founderDeletion?: { oldFounderId: string; currentHeirIndex: number } | null;
   now: number;
 }): Promise<{ founderId: string; changed: boolean; oldFounderId?: string; via: string }> {
   const local = args.localFounderId;
@@ -871,33 +810,6 @@ export async function resolveIncomingFounderId(args: {
     }))
   ) {
     return { founderId: incoming, changed: true, oldFounderId: local, via: "transfer" };
-  }
-  if (
-    isLegitimateSuccessionA({
-      localMembers: args.localMembers,
-      heirOrder: args.heirOrder,
-      localFounderId: local,
-      founderLastSeen: args.founderLastSeen,
-      inactivityDays: args.inactivityDays,
-      founderGoneAction: args.founderGoneAction,
-      heirEligibility: args.heirEligibility,
-      newFounderId: incoming,
-      now: args.now,
-    })
-  ) {
-    return { founderId: incoming, changed: true, oldFounderId: local, via: "succession-a" };
-  }
-  if (args.founderDeletion) {
-    const expected = getCurrentHeirAtIndex(
-      args.localMembers,
-      args.heirOrder,
-      args.founderDeletion.oldFounderId,
-      args.founderDeletion.currentHeirIndex,
-      normalizeHeirMode(args.heirEligibility),
-    );
-    if (expected && expected === incoming) {
-      return { founderId: incoming, changed: true, oldFounderId: local, via: "succession-b" };
-    }
   }
   return { founderId: local, changed: false, via: "rejected" };
 }

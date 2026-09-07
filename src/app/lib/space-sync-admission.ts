@@ -12,7 +12,8 @@
  * in dessen Roster; ab da beantwortete `isSpaceMemberDevice` — die Frage, an der
  * 1274 alles aufhängt — für ihn mit Ja, und er bekam beim nächsten Anklopfen den
  * vollen Hausstand: Stundenplan samt Klarnamen der Lehrkraft, Kind-Zeiten mit
- * Bus-Ankunft, Ferien, Erbfolge (29 Felder statt der Gast-Antwort). Der Filter
+ * Bus-Ankunft, Ferien, die damalige Erbfolge (29 Felder statt der Gast-Antwort;
+ * seit 1617 sind es drei weniger — die Erbfolge ist ausgebaut). Der Filter
  * aus 1274 war nicht falsch — er hing nur an einer Angabe, die von außen
  * beschreibbar war.
  *

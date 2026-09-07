@@ -9,11 +9,14 @@
 //   • „Kein Lebenszeichen bekannt" landet in einem EIGENEN Topf und NIE im
 //     Zeitraum-Filter. Sonst stünde am Tag der Einführung das ganze Haus als
 //     „seit Ewigkeiten inaktiv" da und ein Klick räumte es leer.
-//   • Gründer, Erbfolge (`heirOrder`) und das eigene Gerät sind unantastbar —
-//     in BEIDEN Richtungen: sie werden gar nicht erst angeboten UND eine
-//     (veraltete/manipulierte) Entscheidungs-Liste trifft sie trotzdem nicht.
-//     Ein Haus ohne Gründer und ohne Erben hätte niemanden mehr, der es
-//     verwalten kann.
+//   • Gründer und eigenes Gerät sind unantastbar — in BEIDEN Richtungen: sie
+//     werden gar nicht erst angeboten UND eine (veraltete/manipulierte)
+//     Entscheidungs-Liste trifft sie trotzdem nicht. Ein Haus ohne Gründer
+//     hätte niemanden mehr, der es verwalten kann.
+//   • 1617: Hier stand die Erbfolge (`heirOrder`) als dritter Schutz. Sie ist
+//     ersatzlos ausgebaut — ein ehemaliger Erbe ist seitdem ein Verwalter wie
+//     jeder andere und steht ganz normal zur Wahl. Der Test misst das als
+//     eigene Zeile, damit ein Wiedereinbau auffällt.
 //   • Herabstufen setzt die ROLLEN-LISTE auf genau ['guest'], nicht nur die
 //     abgeleitete Primär-Rolle: `normalizeMemberRoles` leitet `role` aus
 //     `roles` ab, wer nur `role` setzt, dessen Herabstufung ist beim nächsten
@@ -59,7 +62,7 @@ const NOW = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
 
 const FOUNDER = "founder@a";
-const HEIR = "heir@a";
+const EXHEIR = "exheir@a";   // vor 1617 in der Erbfolge, heute ein Verwalter wie jeder andere
 const SELF = "self@a";
 const STILL = "still@a";        // 300 Tage nichts gehört
 const LAUWARM = "lauwarm@a";    // 100 Tage
@@ -69,7 +72,7 @@ const OHNE = "ohne@a";          // kein Lebenszeichen
 function members() {
   return [
     { deviceId: FOUNDER, displayName: "Gründerin", role: "founder", roles: ["founder"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 400 * DAY) },
-    { deviceId: HEIR, displayName: "Erbin", role: "admin", roles: ["admin"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 400 * DAY) },
+    { deviceId: EXHEIR, displayName: "Ehemalige Erbin", role: "admin", roles: ["admin"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 400 * DAY) },
     { deviceId: SELF, displayName: "Ich", role: "admin", roles: ["admin"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 400 * DAY) },
     { deviceId: STILL, displayName: "Still", role: "admin", roles: ["admin", "Lehrer"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 300 * DAY) },
     { deviceId: LAUWARM, displayName: "Lauwarm", role: "admin", roles: ["admin"], joinedAt: iso(NOW - 500 * DAY), lastSeen: iso(NOW - 100 * DAY) },
@@ -78,25 +81,27 @@ function members() {
   ];
 }
 
-const guards = { founderId: FOUNDER, heirOrder: [HEIR], selfDeviceId: SELF };
+const guards = { founderId: FOUNDER, selfDeviceId: SELF };
 
 // ── 1. Auswahl: Zeitraum filtert die Ansicht ────────────────────────────────
 
 {
+  // EXHEIR ist seit 400 Tagen still und seit 1617 nicht mehr geschützt — er
+  // steht in den Zeitraum-Töpfen ganz normal mit drin, vor dem 300 Tage stillen.
   const r = collectCleanupCandidates({ members: members(), thresholdDays: 180, nowMs: NOW, ...guards });
   const ids = r.inactive.map(m => m.deviceId);
-  ok(ids.length === 1 && ids[0] === STILL, "6 Monate: nur wer wirklich so lange still war");
+  ok(ids.join(",") === `${EXHEIR},${STILL}`, "6 Monate: nur wer wirklich so lange still war");
   ok(!ids.includes(LAUWARM) && !ids.includes(FRISCH), "6 Monate: 100 Tage und gestern fallen raus");
 
   const r90 = collectCleanupCandidates({ members: members(), thresholdDays: 90, nowMs: NOW, ...guards });
-  ok(r90.inactive.map(m => m.deviceId).join(",") === `${STILL},${LAUWARM}`, "3 Monate: mehr Treffer, längste Stille zuerst");
+  ok(r90.inactive.map(m => m.deviceId).join(",") === `${EXHEIR},${STILL},${LAUWARM}`, "3 Monate: mehr Treffer, längste Stille zuerst");
 }
 
 // ── 2. „Kein Lebenszeichen" ist ein eigener Topf ────────────────────────────
 
 {
   const r = collectCleanupCandidates({ members: members(), thresholdDays: 365, nowMs: NOW, ...guards });
-  ok(r.inactive.length === 0, "1 Jahr: niemand ist so lange still (der Stille ist erst 300 Tage weg)");
+  ok(r.inactive.map(m => m.deviceId).join(",") === EXHEIR, "1 Jahr: nur der 400 Tage stille (der andere ist erst 300 Tage weg)");
   ok(r.unknown.map(m => m.deviceId).join(",") === OHNE, "Ohne Stempel steht im EIGENEN Topf, nicht bei den Inaktiven");
 
   // Und der Topf hängt NICHT am Zeitraum — sonst würde ein kurzer Zeitraum ihn
@@ -105,21 +110,24 @@ const guards = { founderId: FOUNDER, heirOrder: [HEIR], selfDeviceId: SELF };
   ok(r90.unknown.map(m => m.deviceId).join(",") === OHNE, "Der Topf „ohne Lebenszeichen\" ist vom Zeitraum unabhängig");
 }
 
-// ── 3. Gründer, Erbfolge und eigenes Gerät stehen nicht zur Wahl ────────────
+// ── 3. Gründer und eigenes Gerät stehen nicht zur Wahl ─────────────────────
 
 {
   const r = collectCleanupCandidates({ members: members(), thresholdDays: 180, nowMs: NOW, ...guards });
   const listed = [...r.inactive, ...r.unknown].map(m => m.deviceId);
   ok(!listed.includes(FOUNDER), "Gründer wird nicht angeboten");
-  ok(!listed.includes(HEIR), "Erbfolge wird nicht angeboten");
   ok(!listed.includes(SELF), "Man räumt sich nicht selbst weg");
-  ok(r.protectedCount === 3, "Übersprungene werden gezählt (nur die, die sonst gelistet wären)");
+  // 1617: Die Gegenrichtung zur ausgebauten Erbfolge. Wer früher auf der Liste
+  // stand, war unantastbar; heute ist er ein Verwalter wie jeder andere. Diese
+  // Zeile wird rot, wenn jemand den Erbfolge-Schutz wieder einbaut.
+  ok(listed.includes(EXHEIR), "Ein ehemaliger Erbe steht ganz normal zur Wahl");
+  ok(r.protectedCount === 2, "Übersprungene werden gezählt (nur die, die sonst gelistet wären)");
 
   // Aktive Mitglieder zählen NICHT als übersprungen — sonst meldete ein Haus
-  // mit lauter aktiven Erben dauernd „übersprungen".
-  const aktivGuards = { founderId: FOUNDER, heirOrder: [FRISCH], selfDeviceId: SELF };
+  // mit lauter aktiven Verwaltern dauernd „übersprungen".
+  const aktivGuards = { founderId: FOUNDER, selfDeviceId: FRISCH };
   const r2 = collectCleanupCandidates({ members: members(), thresholdDays: 180, nowMs: NOW, ...aktivGuards });
-  ok(r2.protectedCount === 2, "Ein aktiver Erbe zählt nicht als übersprungen");
+  ok(r2.protectedCount === 1, "Ein aktives geschütztes Gerät zählt nicht als übersprungen");
 }
 
 // ── 4. Anwenden: Herabstufen setzt die ROLLEN-LISTE ─────────────────────────
@@ -179,22 +187,28 @@ const guards = { founderId: FOUNDER, heirOrder: [HEIR], selfDeviceId: SELF };
 // ── 7. Die Guards greifen AUCH beim Anwenden ───────────────────────────────
 
 {
-  // Eine veraltete oder manipulierte Entscheidungs-Liste darf Gründer, Erbfolge
-  // und eigenes Gerät nicht treffen — sonst räumt ein Haus seine Verwaltung weg.
+  // Eine veraltete oder manipulierte Entscheidungs-Liste darf Gründer und
+  // eigenes Gerät nicht treffen — sonst räumt ein Haus seine Verwaltung weg.
   const res = applyMemberCleanup({
     members: members(), removedMembers: [], nowMs: NOW, ...guards,
-    decisions: { [FOUNDER]: "remove", [HEIR]: "remove", [SELF]: "guest" },
+    decisions: { [FOUNDER]: "remove", [SELF]: "guest" },
   });
   ok(res.members.some(m => m.deviceId === FOUNDER), "Gründer überlebt eine Entscheidung gegen ihn");
-  ok(res.members.some(m => m.deviceId === HEIR), "Erbe überlebt eine Entscheidung gegen ihn");
   ok(res.members.find(m => m.deviceId === SELF)?.role === "admin", "Das eigene Gerät wird nicht herabgestuft");
   ok(res.removedIds.length === 0 && res.guestIds.length === 0 && res.removedMembers.length === 0, "Gegen Geschützte entsteht auch kein Tombstone");
+
+  // 1617, andere Richtung: gegen den ehemaligen Erben greift die Entscheidung.
+  const resEx = applyMemberCleanup({
+    members: members(), removedMembers: [], nowMs: NOW, ...guards,
+    decisions: { [EXHEIR]: "remove" },
+  });
+  ok(!resEx.members.some(m => m.deviceId === EXHEIR), "Ein ehemaliger Erbe wird entfernt wie jeder andere");
 
   // Zweiter Anker: wer die founder-ROLLE trägt, ist auch dann geschützt, wenn
   // `founderId` (ein einzelnes, vom Sync gesetztes Feld) auf jemand anderen zeigt.
   const res2 = applyMemberCleanup({
     members: members(), removedMembers: [], nowMs: NOW,
-    founderId: "irgendwer@a", heirOrder: [], selfDeviceId: SELF,
+    founderId: "irgendwer@a", selfDeviceId: SELF,
     decisions: { [FOUNDER]: "remove" },
   });
   ok(res2.members.some(m => m.deviceId === FOUNDER), "Die founder-ROLLE schützt auch bei umgebogenem founderId");

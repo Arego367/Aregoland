@@ -6,7 +6,7 @@ import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
   Heart, Home, Clock, Globe,
-  Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown, ChevronUp,
+  Info, Check, X, UserPlus, UserMinus, Crown, Eye, ChevronDown,
   Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers,
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
@@ -15,7 +15,6 @@ import {
   Library, AlertCircle, CloudOff,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
@@ -68,10 +67,9 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
-import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
-  DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
-  type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
+  type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
@@ -227,8 +225,6 @@ import {
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import {
   // Konstanten
-  DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-  SUCCESSION_HEIR_STAGGER_DAYS,
   SPACES_KEY,
   ALL_FEATURES_ON,
   ALL_FEATURES_OFF,
@@ -864,10 +860,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 204d: sichtbare Warnung, wenn in einem MLS-gelockten Raum nicht
   // verschluesselt gesendet werden kann (fail-closed statt Klartext).
   const [sendError, setSendError] = useState<string | null>(null);
-  // Aufgabe 1173a: Hinweis-Banner nach Raum-Erstellung mit Erbfolge-Empfehlung.
-  // Wird einmalig direkt nach handleCreateSpace gesetzt und vom „Verstanden"-
-  // Knopf geschlossen. Default: bei jeder Erstellung anzeigen (kein Skip-Flag).
-  const [successionHint, setSuccessionHint] = useState<{ spaceId: string; spaceName: string } | null>(null);
   // Space appearance
   const [spaceIcon, setSpaceIcon] = useState<{ type: "emoji" | "image"; value: string } | null>(null);
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color"; value: string } | null>(null);
@@ -1208,7 +1200,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // CreateRoomSheet — kein separater "room"-Branch mehr.)
   const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
-  const [transferToMember, setTransferToMember] = useState<string | null>(null);
   // 1266: Schutz-Schalter-Antrag (generisches Schema). Ersetzt den reinen FSK-
   // Antrag aus 1258d — selber Forgejo-Pfad, erweitert um den FSK-Modul-Toggle.
   // States `fskAntragInstitution`/`fskAntragWebsite`/`fskAntragEmail`/
@@ -1394,8 +1385,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [ftBusy, setFtBusy] = useState(false);
   const [ftReloadTick, setFtReloadTick] = useState(0);
 
-  // Absage im Erbfolge-Banner — sie steht unter dessen Knöpfen (0.1.56).
-  const [heirError, setHeirError] = useState<string | null>(null);
   // Absage an EINEM Mitglied (Kontakt-Anfrage) — sie steht unter dessen Knopf,
   // darum die Geräte-Kennung dazu (0.1.56).
   const [memberActionError, setMemberActionError] = useState<{ deviceId: string; text: string } | null>(null);
@@ -1412,11 +1401,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // — darum bleibt das Blatt offen und trägt die Bestätigung, statt sie einem
   // Toast mitzugeben, der nach sechs Sekunden weg ist (0.1.56).
   const [cleanupResult, setCleanupResult] = useState<string | null>(null);
-  // Zwei Absagen in den Gründer-Einstellungen: die Unterschrift fürs Schließen
-  // bzw. fürs Übergeben kam nicht zustande (Touch abgebrochen, Schlüssel-Chip
-  // sagt nein). Beide stehen unter ihrem eigenen Knopf und bleiben (0.1.56).
+  // Absage in den Gründer-Einstellungen: die Unterschrift fürs Schließen kam
+  // nicht zustande (Touch abgebrochen, Schlüssel-Chip sagt nein). Sie steht
+  // unter ihrem eigenen Knopf und bleibt (0.1.56).
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [transferError, setTransferError] = useState<string | null>(null);
   // Das Emoji-Bündel geht NACH dem Speichern in den Objekt-Speicher. Scheitert
   // das, ist das Formular längst leer und kein Knopf mehr im Spiel — die Meldung
   // gehört darum an den Abschnitt und bleibt dort stehen (0.1.56, „Zustand statt
@@ -3579,156 +3567,69 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { if (view === "scanInvite") stopInviteScanner(); };
   }, [view]);
 
-  // Aufgabe 1173a: Heartbeat des Gründers + Auto-Succession-Tick.
-  // — Heartbeat: für jeden Space, in dem ich Gründer bin, setze founderLastSeen
-  //   auf jetzt und broadcaste via Sync (updateSpace inkrementiert versionMeta).
-  // — Auto-Succession: für jeden Space, wo ich NICHT Gründer bin, prüfe ob der
-  //   Gründer-Heartbeat über `inactivitySuccessionDays` alt ist. Wenn ja,
-  //   übernimmt der erste verbleibende Admin in `heirOrder`. Wer nicht mehr
-  //   Admin ist, fällt komplett raus. 203d: Ein vorrangiger Erbe, der zwar noch
-  //   Admin, aber selbst verschwunden ist, wird gestaffelt übersprungen — Erbe
-  //   an Position N darf erst N * SUCCESSION_HEIR_STAGGER_DAYS nach Ablauf der
-  //   Gründer-Frist übernehmen, deterministisch an die Position gekoppelt.
-  // Läuft beim Mount + alle 5 Minuten. Beim Auto-Übernehmen wird ein Toast
-  // angezeigt; die Browser-Notification feuert auf der Empfänger-Seite im
-  // space_sync-Handler von use-inbox-listener.ts (1173a).
+  // Heartbeat des Gründers — alle 6 Stunden.
+  //
+  // Für jedes Haus, in dem ich Gründer bin, wird `founderLastSeen` auf jetzt
+  // gesetzt; `updateSpace` zählt die Version hoch und der Sync geht an die
+  // Mitglieder. Der Stempel selbst entscheidet seit 1617 NICHTS mehr — die
+  // Inaktivitäts-Nachfolge, die ihn als Zähler las, ist ersatzlos ausgebaut
+  // (Aras, 1617c). Der Takt bleibt trotzdem, und zwar aus einem eigenen Grund:
+  // der Sync, den er auslöst, verteilt den ganzen Roster samt der `lastSeen`-
+  // Stempel aller Mitglieder. Das ist der Weg, auf dem das Lebenszeichen im
+  // Haus herumkommt (`space-member-seen.ts`, Verkehr 2N statt N² pro Takt).
+  //
+  // WEG IST damit die Schonfrist von 203b, die eine ÜBERNAHME beim App-Start
+  // verhinderte — sie schützte die Nachfolge davor, auf einem noch nicht
+  // synchronisierten Stempel loszulaufen. Ohne Nachfolge schützt sie nichts.
+  //
+  // DIE VERZÖGERUNG DES HEARTBEATS BLEIBT — mit einem anderen, eigenen Grund,
+  // und der ist gemessen: der Heartbeat schreibt `founderLastSeen`, das zählt
+  // die Haus-Version hoch und funkt einen Voll-Sync an ALLE Mitglieder. Liefe er
+  // im Mount-Takt, löste JEDER App-Start eines Gründers sofort diesen Fan-Out
+  // aus (der Stempel ist beim Start fast immer älter als 6 h). Das ist genau die
+  // Fan-Out-Grenze aus Card 6.23, an der auch das Lebenszeichen hängt — und
+  // `tests/space-member-seen.spec.ts` nagelt sie fest („Öffnen … ohne die
+  // Space-Version zu bumpen"): ohne diese Zeilen wird der Lauf rot.
+  //
+  // Der Preis ist nichts: der Takt läuft alle 5 Minuten weiter, der Heartbeat
+  // ohnehin nur alle 6 Stunden. Es verschiebt die erste Auffrischung um <= 2 min.
   useEffect(() => {
     if (!identity) return;
     const myId = identity.deviceId;
-    // 203b/BEFUND A: Beim App-Start ist der lokale `founderLastSeen` evtl. veraltet,
-    // weil die frische Synchronisierung (WS/Inbox) erst NACH dem Mount eintrifft.
-    // Würde die Auto-Übernahme schon beim Mount-Tick greifen, könnte ein lange
-    // offline gewesener Erbe den noch aktiven Gründer fälschlich absetzen (die
-    // Übernahme zählt versionMeta hoch und gewinnt per LWW). Darum erst eine
-    // Sync-Runde abwarten: bis zu dieser Schwelle nach Mount wird der Heartbeat
-    // für eigene Spaces weiter gepflegt, aber keine fremde Übernahme ausgelöst.
-    const SUCCESSION_STARTUP_GRACE_MS = 2 * 60 * 1000;
+    const HEARTBEAT_STARTUP_DELAY_MS = 2 * 60 * 1000;
     const mountedAt = Date.now();
     const tick = () => {
       const HEARTBEAT_REFRESH_MS = 6 * 60 * 60 * 1000; // Heartbeat-Refresh nur, wenn >6h alt — vermeidet Sync-Spam.
       const now = Date.now();
       const current = (() => { try { return JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
       let mutated = false;
+      const startklar = now - mountedAt >= HEARTBEAT_STARTUP_DELAY_MS;
       const next: Space[] = current.map(space => {
-        if (space.founderId === myId) {
-          const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
-          // 863: In der Startup-Schonfrist den Heartbeat NICHT auffrischen. Kam ein
-          // Gründer nach langer Inaktivität zurück (ein Erbe hat inzwischen legitim
-          // übernommen), würde er sich sonst sofort wieder „aktiv" stempeln und den
-          // eingehenden Nachfolge-Sync per Re-Derivation (`resolveIncomingFounderId`,
-          // gegen den lokalen `founderLastSeen`) ablehnen → gespaltenes Haus. Solange
-          // sein alter Stempel steht, erkennt die Re-Derivation ihn noch als „zu
-          // lange weg" und der Zurückgekehrte übernimmt den neuen Gründer. Spiegelt
-          // die Erben-Schonfrist unten (203b). Nur eine Verzögerung der ersten
-          // Auffrischung um <=2 min — der Heartbeat läuft ohnehin im 6h-Takt.
-          if (now - mountedAt >= SUCCESSION_STARTUP_GRACE_MS && now - lastTs >= HEARTBEAT_REFRESH_MS) {
-            mutated = true;
-            return { ...space, founderLastSeen: new Date(now).toISOString() };
-          }
-          return space;
-        }
-        // Auto-Succession-Prüfung — erst nach der Start-Schonfrist (203b/BEFUND A),
-        // damit die frische Synchronisierung vor einer möglichen Übernahme da ist.
-        if (now - mountedAt < SUCCESSION_STARTUP_GRACE_MS) return space;
-        // Steht das Haus auf „auflösen", gibt es keine Nachfolge — auch nicht
-        // hier auf den Geräten. Sonst wäre die Wahl des Gründers wirkungslos:
-        // das Haus würde weitergegeben, statt mit ihm zu verschwinden.
-        if (normalizeFounderGoneAction(space.founderGoneAction) === "dissolve") return space;
-        const days = space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
-        const heirOrder = space.heirOrder ?? [];
-        if (!space.founderLastSeen) return space;
-        const ageMs = now - new Date(space.founderLastSeen).getTime();
-        const DAY_MS = 24 * 60 * 60 * 1000;
-        if (ageMs < days * DAY_MS) return space;
-        // 203d: Gestaffeltes Nachrücken. Nur Admin-Erben kommen in Frage; ihre
-        // Reihenfolge ist die in heirOrder. Position 0 darf sofort übernehmen,
-        // sobald die Gründer-Frist gerissen ist; Position N wartet zusätzlich
-        // N * SUCCESSION_HEIR_STAGGER_DAYS. So wird ein verschwundener (aber noch
-        // als Admin eingetragener) vorrangiger Erbe nach seiner Staffel-Frist
-        // automatisch übersprungen, ohne dass er ein eigenes Lebenszeichen
-        // funken muss. Die Frist ist deterministisch an die Position gekoppelt
-        // (bei allen Clients identisch berechnet) → nie zwei gleichzeitige
-        // Übernahmen, kein gespaltenes Haus. Übernimmt ein vorrangiger Erbe,
-        // setzt das founderLastSeen frisch und alle nachrangigen sehen wieder
-        // einen aktiven Gründer.
-        // Erbenliste und Staffel kommen aus der gemeinsamen Ableitung in
-        // `space-heirs.ts` — dieselbe, die die Empfänger-Prüfung beim Sync
-        // benutzt (`isLegitimateSuccessionA`) und die Erben-Übergabe. Hier
-        // NICHTS nachbauen: liefen die Stellen auseinander, verwürfen die
-        // Empfänger eine legitime Übernahme und das Haus zerfiele in zwei Stände.
-        const myIndex = heirStaggerIndex({
-          members: space.members, heirOrder, founderId: space.founderId, candidateId: myId,
-          mode: normalizeHeirMode(space.heirEligibility),
-        });
-        if (!isHeirDueAt({
-          staggerIndex: myIndex, founderSilentMs: ageMs,
-          inactivityDays: days, staggerDays: SUCCESSION_HEIR_STAGGER_DAYS,
-        })) return space;
-        // Ich übernehme.
-        const oldFounderId = space.founderId;
+        if (space.founderId !== myId) return space;
+        if (!startklar) return space;
+        const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
+        if (now - lastTs < HEARTBEAT_REFRESH_MS) return space;
         mutated = true;
-        // 873i: folgt Master + Kategorie „Haus & Räume" + pro-Haus-Modus.
-        const succD = spaceEventAllowed(space.id, 'important')
-          ? decideNotif('spaces', { chatId: space.id })
-          : null;
-        // Der In-App-Hinweis hängt an `enabled` (Master + Kategorie), NICHT an der
-        // Ruhezeit: „ich bin jetzt Gründer dieses Hauses" ist eine Rollen-Änderung,
-        // die man nicht verpassen darf — eine Ruhezeit soll sie nicht verschlucken.
-        // Wer Haus-Benachrichtigungen ganz abschaltet, bekommt aber auch das nicht.
-        if (succD?.enabled) {
-          // Ereignis von woanders (der alte Gründer ist weg, die Nachfolge hat
-          // gegriffen) — das darf ein Toast sein. Aber nur, wenn er an seine
-          // Stelle führt (0.1.20): Antippen öffnet das Haus, um das es geht.
-          showAppToast({
-            text: t('spaces.successionAutoTakeover', { name: space.name }),
-            type: 'info',
-            onClick: () => { setSelectedSpace(space); setActiveTab('overview'); setView('detail'); },
-          });
-        }
-        try {
-          if (succD?.show) {
-            postAppNotification(space.name || 'Aregoland', {
-              body: i18n.t('spaces.successionAutoTakeover', { name: space.name }) as string,
-              tag: `space-succession-${space.id}`,
-              silent: !succD.sound,
-            }, targetForSpace(space.id));
-          }
-        } catch { /* ignore */ }
-        return {
-          ...space,
-          founderId: myId,
-          founderLastSeen: new Date(now).toISOString(),
-          // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-          members: applyFounderHandover(space.members ?? [], {
-            newFounderId: myId, oldFounderId, stamp: new Date(now).toISOString(),
-          }),
-        };
+        return { ...space, founderLastSeen: new Date(now).toISOString() };
       });
-      // Server-Anker nachziehen: Der Server führt den Gründer in eigenen Zeilen
-      // (Verzeichnis-Eintrag + Abo-Zeile) und erfährt von einem Wechsel auf den
-      // Geräten sonst nie. Läuft für JEDES Haus, in dem ich Gründer bin — nicht
-      // nur für eine gerade erfolgte Übernahme: der Server gibt den Anker erst
-      // frei, wenn der alte Gründer die Stille-Schwelle gerissen hat, und ein
-      // vor dieser Änderung übernommenes Haus hätte sonst nie eine Gelegenheit.
-      // `maybeClaimFounderAnchor` klopft höchstens einmal am Tag an und hört
-      // nach dem ersten Erfolg ganz auf (bei passendem Anker also genau einmal).
+      // Die Einstellung „was passiert, wenn ich weg bin" muss der Server kennen —
+      // er entscheidet danach im Moment der Konto-Löschung und kennt die
+      // P2P-Haus-Daten nicht. Der Abgleich läuft hier mit, damit auch ein
+      // fehlgeschlagener Aufruf aus der Oberfläche nachgeholt wird; gespiegelt
+      // wird nur bei Abweichung.
+      //
       // Der try/catch ist Absicht: `getSigningKey` wirft bei einer unvollständigen
-      // Identität. Das darf den Takt NICHT abbrechen — sonst risse ein Anker-
-      // Nachzug den Gründer-Heartbeat und die Nachfolge gleich mit.
+      // Identität. Das darf den Takt NICHT abbrechen — sonst risse der Abgleich
+      // den Gründer-Heartbeat gleich mit.
       try {
         const anchorAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
         for (const sp of next) {
           if (sp.founderId !== myId) continue;
-          maybeClaimFounderAnchor(sp.id, myId, anchorAuth).catch(() => {});
-          // Die Einstellung „was passiert, wenn ich weg bin" muss der Server
-          // kennen — er entscheidet danach im Moment der Konto-Löschung. Der
-          // Abgleich läuft hier mit, damit auch ein fehlgeschlagener Aufruf aus
-          // der Oberfläche nachgeholt wird; gespiegelt wird nur bei Abweichung.
           maybeMirrorFounderGoneAction(
             sp.id, myId, normalizeFounderGoneAction(sp.founderGoneAction), anchorAuth,
           ).catch(() => {});
         }
-      } catch { /* ohne Signier-Schlüssel kein Anker-Nachzug — der Takt läuft weiter */ }
+      } catch { /* ohne Signier-Schlüssel kein Abgleich — der Takt läuft weiter */ }
       if (!mutated) return;
       saveSpaces(next);
       setSpaces(next);
@@ -3751,7 +3652,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     tick();
     const handle = setInterval(tick, 5 * 60 * 1000);
     return () => clearInterval(handle);
-  }, [identity, t]);
+  }, [identity]);
 
   // 863: Bestands-Migration (nur Gründer). Für jedes ELEVIERTE Mitglied (nicht
   // guest, nicht der Gründer) OHNE gültigen Rollen-Grant einen touch-frei
@@ -4231,16 +4132,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // entweder direkt vom Vorlagen-Default (Schnellpfad „Sofort erstellen")
       // oder vom Gründer in der Häkchen-Sicht angepasst.
       features: { ...selectedFeatures },
-      // Aufgabe 1173a: Erbfolge-Initialwerte. founderLastSeen = jetzt (frischer
-      // Heartbeat), heirOrder leer (Gründer pflegt das in Settings, sobald er
-      // Admins ernannt hat), Default-Schwelle 90 Tage.
+      // Frischer Heartbeat-Stempel (er trägt den Roster, siehe Takt oben).
       founderLastSeen: new Date().toISOString(),
-      heirOrder: [],
-      inactivitySuccessionDays: DEFAULT_INACTIVITY_SUCCESSION_DAYS,
-      // Ein neues Haus wird weitergegeben und lässt notfalls jeden Verwalter
-      // übernehmen — so überlebt es den Gründer. Beides kann er umstellen.
+      // Ein neues Haus bleibt stehen, wenn der Gründer wegfällt — es kann dann
+      // über einen Antrag bei uns einen neuen Gründer bekommen. Umstellbar in
+      // den Haus-Einstellungen.
       founderGoneAction: DEFAULT_FOUNDER_GONE_ACTION,
-      heirEligibility: DEFAULT_HEIR_MODE,
     };
     const updated = [...spaces, space];
     setSpaces(updated);
@@ -4278,12 +4175,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceIcon(null); setSpaceBanner(null); setSelectedTags(new Set());
     setSelectedFeatures({ ...ALL_FEATURES_OFF });
     setExpandedTemplate(null);
-    // Kein Erfolgs-Toast: die Ansicht steht danach IM neuen Haus, und der
-    // Erbfolge-Hinweis liegt sichtbar obendrauf.
-
-    // Aufgabe 1173a: Hinweis-Banner mit Erbfolge-Empfehlung. Default-immer-anzeigen
-    // (Spec). Wird via „Verstanden"-Knopf geschlossen.
-    setSuccessionHint({ spaceId: space.id, spaceName: space.name });
+    // Kein Erfolgs-Toast: die Ansicht steht danach IM neuen Haus.
+    //
+    // 1617: Hier stand ein Hinweis-Banner „lege eine Erbfolge fest". Es gibt
+    // keine Erbfolge mehr, also auch keinen Rat, eine anzulegen.
   };
 
   // Persistiert eine Space-Änderung lokal OHNE Gossip (kein Versions-Inkrement,
@@ -5016,7 +4911,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         removedMembers: selectedSpace.removedMembers,
         decisions,
         founderId: selectedSpace.founderId,
-        heirOrder: selectedSpace.heirOrder,
         selfDeviceId: identity.deviceId,
       });
       if (result.guestIds.length === 0 && result.removedIds.length === 0) return;
@@ -7314,61 +7208,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleTransferFounder = async (toDeviceId: string) => {
-    if (!selectedSpace || !identity) return;
-    // 863: Eine manuelle Übergabe muss vom ABGEBENDEN Gründer signiert sein —
-    // sonst verwerfen die Empfänger den founderId-Wechsel (er ist ja keine
-    // Nachfolge). Nur der aktuelle Gründer kann sie ausstellen; scheitert die
-    // Signatur (kein Konto-Zertifikat / Touch abgebrochen), wird NICHT übergeben,
-    // sonst stünde der Wechsel nur lokal und die anderen Geräte lehnten ihn ab
-    // (gespaltenes Haus).
-    if (identity.deviceId !== selectedSpace.founderId) return;
-    setTransferError(null);
-    const transfer = await createFounderTransfer({ spaceId: selectedSpace.id, newFounderId: toDeviceId, allowTouch: true });
-    // Die Wahl bleibt stehen: wer die Unterschrift abgebrochen hat, will sie
-    // gleich noch einmal geben — und nicht erst wieder das Mitglied heraussuchen.
-    if (!transfer) { setTransferError(t('spaces.founderTransferFailed')); return; }
-    const updated = {
-      ...selectedSpace,
-      founderId: toDeviceId,
-      founderTransfer: transfer,
-      // 203b/BEFUND C: Heartbeat-Stempel auf jetzt frischen — wie Erstell- und
-      // Auto-Übernahme-Pfad. Sonst erbt der neue Gründer einen evtl. alten
-      // founderLastSeen und heilt sich erst beim nächsten 6h-Heartbeat.
-      founderLastSeen: new Date().toISOString(),
-      // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-      members: applyFounderHandover(selectedSpace.members, {
-        newFounderId: toDeviceId, oldFounderId: identity.deviceId, stamp: new Date().toISOString(),
-      }),
-    };
-    updateSpace(updated);
-    // Server-Anker mit übergeben: Verzeichnis-Eintrag und Abo-Zeile führen den
-    // Gründer server-seitig. Ohne diesen Aufruf behielte der ABGEBENDE die
-    // Gründer-Rechte auf dem Server, und der neue könnte den Verzeichnis-
-    // Eintrag nicht mehr pflegen. Ich bin hier noch der eingetragene Anker,
-    // also darf ich ihn weitergeben.
-    // Gekapselt, damit ein fehlender Signier-Schlüssel nicht die Sender-Key-
-    // Rotation darunter verschluckt — die Übergabe selbst steht schon.
-    try {
-      giveFounderAnchor(selectedSpace.id, identity.deviceId, toDeviceId, {
-        signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
-      }).catch(() => {});
-    } catch { /* ohne Signier-Schlüssel bleibt der Anker stehen; der Takt des Nachfolgers holt ihn nach */ }
-    // 182j: Die Gründer-Übergabe stuft den alten Gründer auf admin herab — verliert
-    // er dadurch Lese-Zugriff auf founder-only-Kanäle, rotieren deren Sender-Keys.
-    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
-    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
-    if (identity) {
-      rotateSenderKeysForRevokedReaders({
-        myDeviceId: identity.deviceId,
-        spaceId: updated.id,
-        before: { channels: selectedSpace.channels, members: selectedSpace.members },
-        after: { channels: updated.channels, members: updated.members },
-      }).catch(err => console.warn("[sender-keys] rotate after founder transfer failed", err));
-    }
-    setTransferToMember(null);
-  };
-
   const handleDeleteChannel = (channelId: string) => {
     if (!selectedSpace) return;
     const updated = {
@@ -8886,26 +8725,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const spaceContentBlocked = spacePayMemberBlocked || spaceDead;
     return (
       <>
-      {/* Aufgabe 1173a: Hinweis-Banner direkt nach Raum-Erstellung mit Erbfolge-Empfehlung. */}
-      {successionHint && successionHint.spaceId === selectedSpace.id && (
-        <AdaptiveSheet
-          open
-          onClose={() => setSuccessionHint(null)}
-          layer="stacked"
-          size="md"
-          className="space-y-3"
-        >
-          <DialogTitle className="flex items-center gap-2 text-warning text-sm font-bold">
-            <Crown size={18} aria-hidden="true" />
-            {t('spaces.successionHintTitle')}
-          </DialogTitle>
-          <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.successionHintBody', { name: successionHint.spaceName })}</p>
-          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.successionHintAdvice')}</p>
-          <Button variant="warn" block onClick={() => setSuccessionHint(null)}>
-            {t('spaces.successionHintAck')}
-          </Button>
-        </AdaptiveSheet>
-      )}
       {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
           Mitglieder-Liste mit Hinzufügen/Entfernen. Trigger nur aus der (gegateten)
           Settings-Sektion „Rollen & Rechte". */}
@@ -9005,8 +8824,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           members: selectedSpace.members,
           thresholdDays: cleanupThreshold,
           founderId: selectedSpace.founderId,
-          heirOrder: selectedSpace.heirOrder,
-          selfDeviceId: identity.deviceId,
+            selfDeviceId: identity.deviceId,
         });
         const visibleIds = [...inactive, ...unknown].map(m => m.deviceId);
         const chosenCount = visibleIds.filter(id => (cleanupDecisions[id] ?? "keep") !== "keep").length;
@@ -9072,7 +8890,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {protectedCount > 0 && (
-              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtected', { count: protectedCount })}</p>
+              <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtectedNote', { count: protectedCount })}</p>
             )}
 
             {cleanupResult ? (
@@ -9407,117 +9225,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {/* Aufgabe 1209: Erben-Übergabe-Banner. Sichtbar in allen Tabs des
-                Detail-Views, solange founderDeletion gesetzt ist. Zwei Varianten:
-                — Ich bin der aktuelle Heir (laut buildEffectiveHeirOrder +
-                  currentHeirIndex) → Bestätigen/Ablehnen-Buttons + Resttage.
-                — Sonst → reiner Info-Banner mit Restzeit der 60-Tage-Frist. */}
-            {selectedSpace.founderDeletion && identity && (() => {
-              const fd = selectedSpace.founderDeletion!;
-              const myId = identity.deviceId;
-              const heirMode = normalizeHeirMode(selectedSpace.heirEligibility);
-              const amHeir = isCurrentHeir(
-                myId,
-                selectedSpace.members,
-                selectedSpace.heirOrder,
-                fd.oldFounderId,
-                fd.currentHeirIndex,
-                heirMode,
-              );
-              const nowMs = Date.now();
-              const graceMs = new Date(fd.graceEndsAt).getTime();
-              const windowMs = new Date(fd.currentHeirWindowEndsAt).getTime();
-              const daysToGrace = Math.max(0, Math.ceil((graceMs - nowMs) / (24 * 60 * 60 * 1000)));
-              const daysToWindow = Math.max(0, Math.ceil((windowMs - nowMs) / (24 * 60 * 60 * 1000)));
-              const effectiveHeirs = buildEffectiveHeirOrder(selectedSpace.members, selectedSpace.heirOrder, fd.oldFounderId, heirMode);
-              const noHeirsAtAll = effectiveHeirs.length === 0;
-              const handleAccept = async () => {
-                if (!confirm(t('spaces.heirAcceptConfirm', { name: selectedSpace.name }))) return;
-                setHeirError(null);
-                const ok = await acceptHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                if (!ok) {
-                  setHeirError(t('spaces.heirAcceptFailed'));
-                  return;
-                }
-                const updated: Space = {
-                  ...selectedSpace,
-                  founderId: myId,
-                  founderLastSeen: new Date().toISOString(),
-                  // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-                  members: applyFounderHandover(selectedSpace.members, {
-                    newFounderId: myId, oldFounderId: fd.oldFounderId, stamp: new Date().toISOString(),
-                  }),
-                  founderDeletion: undefined,
-                };
-                delete updated.founderDeletion;
-                updateSpace(updated);
-                for (const m of updated.members) {
-                  if (m.deviceId !== myId) {
-                    void sendSpaceSyncTo(m.deviceId, updated);
-                  }
-                }
-                // Kein Erfolgs-Toast: das Banner verschwindet, und das Haus steht
-                // ab jetzt mit dir als Gründer da — das ist die Rückmeldung.
-              };
-              const handleDecline = async () => {
-                if (!confirm(t('spaces.heirDeclineConfirm', { name: selectedSpace.name }))) return;
-                setHeirError(null);
-                const result = await declineHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                if (!result.ok) {
-                  setHeirError(t('spaces.heirDeclineFailed'));
-                  return;
-                }
-                // Kein Erfolgs-Toast: das Banner ist danach weg bzw. nennt den
-                // nächsten Erben — der geänderte Stand sagt es.
-              };
-              if (amHeir) {
-                return (
-                  <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 space-y-3">
-                    <div className="flex gap-3 items-start">
-                      <Crown size={20} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
-                      <div className="flex-1 text-sm">
-                        <p className="font-semibold text-warning">{t('spaces.heirBannerTitle')}</p>
-                        <p className="text-xs text-warning mt-0.5 leading-relaxed">
-                          {t('spaces.heirBannerHeirDesc', { name: selectedSpace.name, days: daysToWindow })}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="warn"
-                        onClick={handleAccept}
-                        className="flex-1"
-                        aria-describedby={heirError ? "erbe-absage" : undefined}
-                      >
-                        {t('spaces.heirAcceptButton')}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        onClick={handleDecline}
-                        className="flex-1"
-                        aria-describedby={heirError ? "erbe-absage" : undefined}
-                      >
-                        {t('spaces.heirDeclineButton')}
-                      </Button>
-                    </div>
-                    {heirError && <InlineError id="erbe-absage">{heirError}</InlineError>}
-                  </div>
-                );
-              }
-              return (
-                <div className="bg-surface border border-line rounded-xl p-3 flex gap-3 items-start">
-                  <Crown size={16} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
-                  <div className="flex-1 text-xs text-fg-muted leading-relaxed">
-                    <p className="font-medium text-fg-muted">{t('spaces.heirBannerObserverTitle')}</p>
-                    <p className="mt-0.5">
-                      {noHeirsAtAll
-                        ? t('spaces.heirBannerNoCandidates', { days: daysToGrace })
-                        : t('spaces.heirBannerObserverDesc', { days: daysToGrace })}
-                    </p>
-                  </div>
-                </div>
-              );
-            })()}
+            {/* 1617: Hier stand das Erben-Übergabe-Banner (Bestätigen/Ablehnen
+                bzw. Restzeit der Frist). Das Erbfolge-System ist ersatzlos
+                ausgebaut — ein Banner, das eine Übernahme anbietet, die es nicht
+                mehr gibt, wäre eine Zusage, die niemand einlöst (**P16**). */}
 
             {(() => {
               // 1168 Sub c: Raum-Abo Banner / Overlay
@@ -14924,46 +14635,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div>
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupSecurity')}</p>
                     <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
-                  {/* Aufgabe 1173a: Erbfolge-Section (nur Gründer). Pflegt
-                      sortierte Admin-Liste + Inaktivitäts-Tage. */}
+                  {/* Was passiert mit dem Haus, wenn der Gründer wegfällt.
+                      1617: Hier stand der ganze Erbfolge-Abschnitt — Reihenfolge
+                      der Erben, „wer darf übernehmen", Inaktivitäts-Schwelle.
+                      Alles ausgebaut (Aras, 1617c). Übrig bleibt die EINE Wahl,
+                      die der Server im Moment der Konto-Löschung anwendet. */}
                   <div>
-                  <SettingsSection id="heirs" icon={<Users size={16} aria-hidden="true" />} title={t('spaces.heirsTitle')} visible={myRole === "founder"} isOpen={settingsOpen["heirs"] ?? false} onToggle={() => toggleSection("heirs")}>
+                  <SettingsSection id="founderGone" icon={<Crown size={16} aria-hidden="true" />} title={t('spaces.founderGoneTitle')} visible={myRole === "founder"} isOpen={settingsOpen["founderGone"] ?? false} onToggle={() => toggleSection("founderGone")}>
                     {(() => {
-                      const adminIds = selectedSpace.members
-                        .filter(m => m.role === "admin")
-                        .map(m => m.deviceId);
-                      const adminSet = new Set(adminIds);
-                      const currentOrder = (selectedSpace.heirOrder ?? []).filter(id => adminSet.has(id));
-                      const missing = adminIds.filter(id => !currentOrder.includes(id));
-                      const effective = [...currentOrder, ...missing];
-                      const days = selectedSpace.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
-                      const updateHeirOrder = (next: string[]) => {
-                        updateSpace({ ...selectedSpace, heirOrder: next });
-                      };
-                      const moveUp = (idx: number) => {
-                        if (idx === 0) return;
-                        const next = [...effective];
-                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                        updateHeirOrder(next);
-                      };
-                      const moveDown = (idx: number) => {
-                        if (idx >= effective.length - 1) return;
-                        const next = [...effective];
-                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                        updateHeirOrder(next);
-                      };
-                      const setDays = (val: number) => {
-                        const clamped = Math.max(1, Math.min(3650, Math.round(val)));
-                        updateSpace({ ...selectedSpace, inactivitySuccessionDays: clamped });
-                      };
                       const goneAction = normalizeFounderGoneAction(selectedSpace.founderGoneAction);
-                      const heirMode = normalizeHeirMode(selectedSpace.heirEligibility);
                       const setGoneAction = (next: FounderGoneAction) => {
                         if (next === goneAction) return;
                         updateSpace({ ...selectedSpace, founderGoneAction: next });
                         // Der Server entscheidet danach im Moment der Konto-Löschung und
                         // kennt die Haus-Daten nicht — die Wahl muss zu ihm. Klappt der
-                        // Aufruf gerade nicht (offline), holt der Nachfolge-Takt ihn nach.
+                        // Aufruf gerade nicht (offline), holt der Heartbeat-Takt ihn nach.
                         if (!identity) return;
                         try {
                           maybeMirrorFounderGoneAction(selectedSpace.id, identity.deviceId, next, {
@@ -14971,119 +14657,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           }).catch(() => {});
                         } catch { /* ohne Signier-Schlüssel bleibt die lokale Wahl stehen */ }
                       };
-                      const setHeirMode = (next: HeirMode) => {
-                        if (next === heirMode) return;
-                        updateSpace({ ...selectedSpace, heirEligibility: next });
-                      };
                       return (
                         <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
-                          <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.heirsDesc')}</p>
-
-                          <div className="space-y-2">
-                            <p className="text-xs font-semibold text-fg">{t('spaces.founderGoneTitle')}</p>
-                            <RadioCardGroup<FounderGoneAction>
-                              ariaLabel={t('spaces.founderGoneTitle')}
-                              value={goneAction}
-                              onChange={setGoneAction}
-                              options={[
-                                {
-                                  value: "transfer",
-                                  label: t('spaces.founderGoneTransfer'),
-                                  description: t('spaces.founderGoneTransferDesc', { grace: HEIR_GRACE_DAYS, window: HEIR_WINDOW_DAYS }),
-                                },
-                                {
-                                  value: "dissolve",
-                                  label: t('spaces.founderGoneDissolve'),
-                                  description: t('spaces.founderGoneDissolveDesc'),
-                                },
-                              ]}
-                            />
-                            {goneAction === "dissolve" && (
-                              <NoticeBox tone="warning">{t('spaces.founderGoneDissolveWarn')}</NoticeBox>
-                            )}
-                          </div>
-
-                          <div className="pt-2 border-t border-line space-y-2">
-                            <p className="text-xs font-semibold text-fg">{t('spaces.heirEligibilityTitle')}</p>
-                            <RadioCardGroup<HeirMode>
-                              ariaLabel={t('spaces.heirEligibilityTitle')}
-                              value={heirMode}
-                              onChange={setHeirMode}
-                              options={[
-                                {
-                                  value: "listThenAdmins",
-                                  label: t('spaces.heirEligibilityListThenAdmins'),
-                                  description: t('spaces.heirEligibilityListThenAdminsDesc'),
-                                },
-                                {
-                                  value: "listOnly",
-                                  label: t('spaces.heirEligibilityListOnly'),
-                                  description: t('spaces.heirEligibilityListOnlyDesc'),
-                                },
-                              ]}
-                            />
-                            {/* Die leere Liste ist eine Falle in beide Richtungen — der
-                                Hinweis hängt darum am Zustand und steht direkt an der
-                                Wahl, nicht als Dauer-Text daneben. */}
-                            {goneAction === "transfer" && effective.length === 0 && (
-                              <NoticeBox tone={heirMode === "listOnly" ? "warning" : "info"}>
-                                {heirMode === "listOnly"
-                                  ? t('spaces.heirEligibilityEmptyWarn')
-                                  : t('spaces.heirEligibilityEmptyInfo')}
-                              </NoticeBox>
-                            )}
-                            {goneAction === "dissolve" && (
-                              <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirEligibilityMoot')}</p>
-                            )}
-                          </div>
-
-                          <div className="pt-2 border-t border-line space-y-2">
-                          <p className="text-xs font-semibold text-fg">{t('spaces.heirsOrderTitle')}</p>
-                          {effective.length === 0 ? (
-                            <p className="text-xs text-fg-muted italic">{t('spaces.heirsEmpty')}</p>
-                          ) : (
-                            <ol className="space-y-2">
-                              {effective.map((aid, idx) => {
-                                const m = selectedSpace.members.find(mm => memberHasDevice(mm, aid));
-                                const name = m ? memberDisplayName(m) : aid;
-                                return (
-                                  <li key={aid} className="flex items-center gap-2 bg-background border border-line rounded-xl px-3 py-2">
-                                    <span className="text-xs font-bold text-warning w-5 text-center">{idx + 1}</span>
-                                    <span className="flex-1 text-sm text-fg truncate">{name}</span>
-                                    <button
-                                      onClick={() => moveUp(idx)}
-                                      disabled={idx === 0}
-                                      aria-label={t('spaces.heirsMoveUp')}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface text-fg-muted hover:bg-surface-2 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                                    >
-                                      <ChevronUp size={14} aria-hidden="true" />
-                                    </button>
-                                    <button
-                                      onClick={() => moveDown(idx)}
-                                      disabled={idx >= effective.length - 1}
-                                      aria-label={t('spaces.heirsMoveDown')}
-                                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-surface text-fg-muted hover:bg-surface-2 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                                    >
-                                      <ChevronDown size={14} aria-hidden="true" />
-                                    </button>
-                                  </li>
-                                );
-                              })}
-                            </ol>
+                          <RadioCardGroup<FounderGoneAction>
+                            ariaLabel={t('spaces.founderGoneTitle')}
+                            value={goneAction}
+                            onChange={setGoneAction}
+                            options={[
+                              {
+                                value: "transfer",
+                                label: t('spaces.founderGoneTransfer'),
+                                description: t('spaces.founderGoneTransferKeep', { grace: FOUNDER_GONE_GRACE_DAYS }),
+                              },
+                              {
+                                value: "dissolve",
+                                label: t('spaces.founderGoneDissolve'),
+                                description: t('spaces.founderGoneDissolveDesc'),
+                              },
+                            ]}
+                          />
+                          {goneAction === "dissolve" && (
+                            <NoticeBox tone="warning">{t('spaces.founderGoneDissolveTakesAll')}</NoticeBox>
                           )}
-                          </div>
-                          <div className="pt-2 border-t border-line space-y-2">
-                            <label htmlFor="space-heirs-days" className="block text-xs text-fg-muted">{t('spaces.heirsDaysLabel')}</label>
-                            <NumberField
-                              id="space-heirs-days"
-                              ariaLabel={t('spaces.heirsDaysLabel')}
-                              min={1}
-                              max={3650}
-                              value={days}
-                              onChange={n => setDays(n ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS)}
-                            />
-                            <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirsDaysHint', { days })}</p>
-                          </div>
                         </div>
                       );
                     })()}
@@ -15367,37 +14962,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </SettingsSection>
                   </div>
 
-                  <div>
-                  <SettingsSection id="transfer" icon={<Crown size={16} aria-hidden="true" />} title={t('spaces.transferFounder')} visible={myRole === "founder"} isOpen={settingsOpen["transfer"] ?? false} onToggle={() => toggleSection("transfer")}>
-                    <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
-                        <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.transferFounderDesc')}</p>
-                        <SelectField
-                          value={transferToMember ?? ""}
-                          onChange={v => setTransferToMember(v || null)}
-                          ariaLabel={t('spaces.selectMember')}
-                          options={[
-                            { value: "", label: t('spaces.selectMember') },
-                            ...selectedSpace.members
-                              .filter(m => m.role === "admin")
-                              .map(m => ({ value: m.deviceId, label: m.displayName })),
-                          ]}
-                        />
-                        {transferToMember && (
-                          <>
-                          <Button
-                            variant="warn"
-                            block
-                            onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}
-                            aria-describedby={transferError ? "uebergabe-absage" : undefined}
-                          >
-                            {t('spaces.transferFounderButton')}
-                          </Button>
-                          {transferError && <InlineError id="uebergabe-absage">{transferError}</InlineError>}
-                          </>
-                        )}
-                      </div>
-                  </SettingsSection>
-                  </div>
+                  {/* 1617: Hier stand „Gründerschaft übergeben" — ein Auswahlfeld
+                      mit den Verwaltern des Hauses und ein Knopf, der sie sofort
+                      übergab. Aras (1617c): „Wenn ein Gründer weg will, soll er
+                      dann das bei uns beantragen, nicht einfach selber machen.
+                      … Es geht um die Sicherheit z.b. eines Gemeindes, wir
+                      sollten es bestätigen und nicht bestätigung von App
+                      kommen." An seine Stelle tritt der Antrag darüber; der
+                      Server-Modus `give`, den dieser Knopf brauchte, ist mit
+                      Schritt E ausgebaut. */}
 
                   {/* ── Space löschen — mehrstufig — nur Gründer (221b Befund 1) ──
                       Analog zu heirs/transfer hinter myRole === "founder". Ein
@@ -15437,10 +15010,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex gap-2">
                           <Button size="sm" onClick={() => {
                             setDeleteStep(0);
-                            // Scroll to transfer section
-                            if (myRole === "founder") {
-                              setTransferToMember(null);
-                            }
+                            // 1617: „Ja, übertragen" führt jetzt an die STELLE, an
+                            // der das geht — den Antrag. Der Knopf schloss vorher
+                            // nur den Löschen-Ablauf und setzte ein Auswahlfeld
+                            // zurück, das der Mensch danach selbst suchen musste;
+                            // seit die Selbst-Übergabe weg ist, gäbe es dort auch
+                            // nichts mehr zu finden (0.1.20: ein Hinweis führt an
+                            // seine Stelle).
+                            if (myRole === "founder") setSettingsOpen({ founderHandover: true });
                           }} variant="warn" className="flex-1 text-xs font-medium">{t('spaces.deleteTransferYes')}</Button>
                           <Button variant="secondary" size="sm" onClick={() => setDeleteStep(3)} className="flex-1 text-fg-muted text-xs font-medium">{t('spaces.deleteTransferNo')}</Button>
                         </div>
