@@ -45,6 +45,10 @@ globalThis.dispatchEvent = () => true;
 const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, applySelfChosenFsk, saveFsk, loadFsk, initFsk } =
   await import("../src/app/auth/fsk.ts");
 const { applyGuardianSetting } = await import("../src/app/lib/guardian-settings.ts");
+const {
+  requestFskApproval, loadPendingChildFskRequests, addPendingChildFskRequest,
+  removePendingChildFskRequest,
+} = await import("../src/app/lib/parent-inbox.ts");
 const { loadChildWorldMode } = await import("../src/app/lib/child-lock.ts");
 
 let failed = 0;
@@ -257,6 +261,104 @@ console.log("\n── die zwei Schreiber (1714) ──");
   ok(applyAccountFsk(6) === false, "der verbürgte Weg senkt NICHT (1079 bleibt)");
   eq(loadFsk().level, 18, "die Stufe bleibt auf 18");
   ok(applyAccountFsk(18) === false, "und er hebt auch nicht auf denselben Wert");
+}
+
+// ── 7. 1714w: Das betreute Kind BITTET, es setzt nicht ──────────────────────
+//
+// Aras, Deckblatt 1714: „diese Höherstufung soll einfach als anfrage an
+// Verwalter kommen. Nicht mit EUDI oder sonst noch was."
+//
+// Zwei Hälften, und beide gehören hierher, weil sie zusammen die Zusage tragen:
+// die Bitte geht raus (sonst tippt das Kind ins Leere), und beim Verwalter
+// entsteht daraus ein Eintrag, den er wirklich entscheiden KANN (sonst hätte er
+// zwei Knöpfe, von denen einer am Server abprallt — **P16**).
+//
+// Verlässlichkeit, gemessen gegen 814bc5b7, je 5 Läufe: heiler Baum 0/5 rot
+// (davor und danach). Je Halt ein eigener Mutant, jeder stirbt an einem ANDEREN:
+//   `requestFskApproval` sendet nichts        -> „die Bitte geht auf den Weg"
+//   die Stufe reist nicht mit                 -> „…trägt die erbetene Stufe mit"
+//   Bitten stapeln statt ersetzen             -> „eine zweite ERSETZT die erste"
+//   Ersetzen trifft ALLE Kinder               -> „ein anderes Kind bekommt seinen
+//                                                 eigenen Eintrag"
+//   Stufen-Riegel entfernt                    -> „16/18/0 werden gar nicht erst
+//                                                 zur Bitte", 5/5 rot
+//   Riegel sperrt ALLES (auch die 12)         -> „die Bitte steht in der Inbox"
+// Und einer, der GRÜN bleiben muss: die Kennungs-Vorsilbe und der interne
+// Speicher-Helfer durchgängig umbenannt -> grün. Der Lauf hängt am Verhalten,
+// nicht an Namen.
+//
+// **Ein Fehlversuch gehört dazu**, weil er die Grenze zeigt: der erste
+// Grün-Mutant benannte `PendingChildFskRequest` um — und `addPendingChildFskRequest`
+// ENTHÄLT diesen Namen. Damit war die öffentliche Funktion umbenannt, also der
+// Vertrag, nicht ein interner Name; der Lauf stürzte zu Recht ab. Ein
+// Grün-Mutant, der den Vertrag anfasst, misst nichts.
+console.log("\n── die Bitte an den Verwalter (1714w) ──");
+{
+  store.clear();
+  initFsk();
+  // Unter 12 — sonst greift die FSK-Treppe und es ginge gar nichts raus.
+  applyGuardianFsk(6);
+
+  // Was auf die Leitung geht, fangen wir am Warteschlangen-Schlüssel ab: ohne
+  // Verwalter-Schlüssel wartet die Meldung lokal, und genau dort steht sie dann.
+  requestFskApproval(12);
+  const wartend = localStorage.getItem("aregoland_pending_guardian_relays") ?? "";
+  ok(wartend.includes("fsk_request"), "die Bitte geht als `fsk_request` auf den Weg");
+  ok(wartend.includes("12"), "…und trägt die erbetene Stufe mit");
+
+  // Gegenprobe: ohne Aufruf steht dort nichts. Ohne sie misst der Halt oben
+  // auch dann grün, wenn irgendetwas anderes denselben Schlüssel füllt.
+  store.clear();
+  initFsk();
+  applyGuardianFsk(6);
+  const leer = localStorage.getItem("aregoland_pending_guardian_relays") ?? "";
+  ok(!leer.includes("fsk_request"), "ohne Bitte steht dort nichts");
+}
+
+console.log("\n── die Verwalter-Inbox nimmt sie auf ──");
+{
+  store.clear();
+  const kind = "aabbccddeeff001122334455";
+  addPendingChildFskRequest({ childId: kind, level: 12 });
+  eq(loadPendingChildFskRequests().length, 1, "die Bitte steht in der Inbox");
+  eq(loadPendingChildFskRequests()[0].level, 12, "mit der erbetenen Stufe");
+
+  // JE KIND HÖCHSTENS EINE. Ohne Verfallsdatum (Aras: „bis es zustimmt oder eben
+  // ablehnt") sammelten sich sonst beliebig viele Bitten desselben Kindes, und
+  // der Verwalter entschiede über eine Stufe, die das Kind längst nicht mehr
+  // will. Was zählt, ist die letzte.
+  addPendingChildFskRequest({ childId: kind, level: 6 });
+  eq(loadPendingChildFskRequests().length, 1, "eine zweite Bitte ERSETZT die erste");
+  eq(loadPendingChildFskRequests()[0].level, 6, "…und die letzte gilt");
+
+  // Ein anderes Kind steht daneben, nicht statt dessen. Ohne diesen Halt wäre
+  // die Zeile darüber auch mit „es steht immer nur EINE Bitte da" grün.
+  addPendingChildFskRequest({ childId: "bbccddeeff00112233445566", level: 12 });
+  eq(loadPendingChildFskRequests().length, 2, "ein anderes Kind bekommt seinen eigenen Eintrag");
+
+  const eine = loadPendingChildFskRequests()[0];
+  removePendingChildFskRequest(eine.id);
+  eq(loadPendingChildFskRequests().length, 1, "Ablehnen räumt genau eine weg");
+
+  // Nur was der Verwalter SETZEN kann, wird überhaupt zur Bitte. Sonst stünde
+  // beim Verwalter ein Eintrag mit zwei Knöpfen, von denen einer am Server
+  // abprallt — ein „Erlauben", das nicht erlaubt (**P16**). Der Riegel steht an
+  // der Ablage und nicht am Empfänger: dort ist er unumgehbar UND messbar.
+  store.clear();
+  for (const zuHoch of [16, 18]) {
+    ok(addPendingChildFskRequest({ childId: kind, level: zuHoch }) === null,
+      `Stufe ${zuHoch} wird gar nicht erst zur Bitte`);
+  }
+  // Und die 0 auch nicht: „stell mich strenger" trägt dieser Weg bewusst nicht.
+  ok(addPendingChildFskRequest({ childId: kind, level: 0 }) === null,
+    "Stufe 0 wird gar nicht erst zur Bitte");
+  eq(loadPendingChildFskRequests().length, 0, "…und keine davon liegt in der Inbox");
+
+  // Gegenprobe: der eine Wert, um den es geht, kommt durch. Ohne sie wäre der
+  // Riegel auch mit „nichts geht durch" grün.
+  ok(addPendingChildFskRequest({ childId: kind, level: 12 }) !== null,
+    "die 12 — der Ausgang — kommt durch");
+  eq(loadPendingChildFskRequests().length, 1, "…und liegt dann auch da");
 }
 
 console.log(failed === 0 ? "\n✅ alle Tests grün" : `\n❌ ${failed} Test(s) rot`);

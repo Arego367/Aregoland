@@ -268,6 +268,11 @@ const GAP_YOUNG_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-gap-y
 // hineinschreibt, macht ihre Messung zu einer über seinen eigenen Aufbau.
 const SET_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-set-1714');
 const SET_APPROVED_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-set-approved-1714');
+// 1714ao: Zwei EIGENE Häuser für die Verzeichnis-Prüfung. Der Gründer ist ein
+// 18er, damit sie ohne Hand-Freigabe und ohne Gründungs-Stufe im Verzeichnis
+// stehen — genau die Lage, in der der Vorfilter allein auf `ps.fsk` schaut.
+const DIR_SPACE = gebundeneHausKennung(approvedFounder.deviceId, 'floor-dir-1714');
+const DIR_KIND_SPACE = gebundeneHausKennung(approvedFounder.deviceId, 'floor-dir-kind-1714');
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -648,6 +653,67 @@ async function run() {
       assertEq(json.error, 'not_space_founder', 'error');
       const nach = await fskStatus(SET_SPACE, youngFounder);
       assertLevels(nach.json.fsk_stufen, [0, 6, 12], 'die Stufen sind unverändert');
+    });
+
+    // ── 7c) 1714ao: Die Einstellung erreicht auch das VERZEICHNIS ───────────
+    //
+    // Das war der Ausfall. `GET /spaces` hat einen SQL-Vorfilter auf `ps.fsk` —
+    // einen gespeicherten Wert, den der Verzeichnis-Heartbeat alle 3 Tage
+    // schreibt. Stellte ein Gründer sein Haus tiefer, fiel es dort heraus, BEVOR
+    // `clampFskLevelsToApproval` beim Ausliefern überhaupt gelesen wurde. Für die
+    // Hand-Freigabe und die Gründungs-Stufe gab es je eine Ausweichklausel, für
+    // die eigene Einstellung keine (Befund des Prüfers, 1714ao).
+    //
+    // Der Halt steht hier und nicht bei den Türen, weil das Verzeichnis die
+    // EINZIGE Stelle mit einem Vorfilter ist: Beitritt, Verkehr und Anruf lesen
+    // die Menge direkt und griffen darum von Anfang an.
+    //
+    // Verlässlichkeit, gemessen gegen 814bc5b7, je 5 Läufe: heiler Baum 0/5 rot
+    // (davor und danach). Zwei Mutanten fangen beide Halte, 5/5 rot —
+    // Ausweichklausel wieder entfernt (der Zustand vor 1714ao), und `fsk_floor`
+    // beim Schreiben nicht gefüllt.
+    //
+    // **Ein dritter Mutant bleibt GRÜN, und das ist richtig, kein schwacher
+    // Lauf:** die Ausweichklausel als Blanko-Fassung („alle Häuser mit eigener
+    // Einstellung durchlassen") statt mit `fsk_floor <= ?`. Beide Fassungen
+    // liefern dem Menschen dasselbe, denn hinter dem Vorfilter steht die
+    // Zeilen-Prüfung `fskLevelAllowed(levels, accountFskCap)` und wirft alles
+    // wieder heraus, was zu viel durchkam. Der Unterschied ist, wie viele Zeilen
+    // die Abfrage anfasst — eine Eigenschaft ohne Verhalten, und was kein
+    // Verhalten hat, kann kein Prüflauf messen. Wer sie festhalten will, misst
+    // die Zeilenzahl, nicht das Ergebnis.
+    await check('1714ao: ein tiefer gestelltes Haus steht sofort im Verzeichnis', async () => {
+      await registerSpace(approvedFounder, DIR_SPACE, 18, 'Verzeichnis-Haus');
+      await anchor(approvedFounder, DIR_SPACE);
+      // Vorbedingung: OHNE Einstellung sieht das Kind es nicht. Ohne sie wäre
+      // der Halt darunter auch dann grün, wenn der Vorfilter gar nicht greift.
+      const vorher = await listSpaces(tokens.child);
+      assertTrue(!vorher.some((sp) => sp.space_id === DIR_SPACE),
+        'Vorbedingung: FSK 6 sieht das 18er-Haus nicht');
+
+      const gesetzt = await setzeStufen(DIR_SPACE, [0, 6, 12, 16, 18], approvedFounder);
+      assertEq(gesetzt.status, 200, 'Einstellung angenommen');
+
+      const nachher = await listSpaces(tokens.child);
+      assertTrue(nachher.some((sp) => sp.space_id === DIR_SPACE),
+        'FSK 6 sieht es jetzt — ohne dass ein Heartbeat gelaufen wäre');
+    });
+
+    await check('1714ao: ein Kinder-Haus ist für die Kinder da — und nicht für Erwachsene', async () => {
+      // Die zweite Gestalt des Ausfalls: ein Haus auf `[0,6]` war für NIEMANDEN
+      // sichtbar — unten am Vorfilter, oben an der Sperre nach oben (1133h).
+      await registerSpace(approvedFounder, DIR_KIND_SPACE, 18, 'Kinder-Haus');
+      await anchor(approvedFounder, DIR_KIND_SPACE);
+      const gesetzt = await setzeStufen(DIR_KIND_SPACE, [0, 6], approvedFounder);
+      assertEq(gesetzt.status, 200, 'Einstellung angenommen');
+
+      const kind = await listSpaces(tokens.child);
+      assertTrue(kind.some((sp) => sp.space_id === DIR_KIND_SPACE), 'FSK 6 sieht es');
+      // Die Gegenrichtung gehört dazu: sähe der Erwachsene es auch, hätte der
+      // Vorfilter nur alles durchgelassen statt richtig zu filtern.
+      const erwachsen = await listSpaces(tokens.adult);
+      assertTrue(!erwachsen.some((sp) => sp.space_id === DIR_KIND_SPACE),
+        'FSK 18 sieht es NICHT (die Sperre nach oben bleibt)');
     });
 
     // ── 8) 1206/1714: Nichts verrät mehr, wie alt der Gründer ist ────────────

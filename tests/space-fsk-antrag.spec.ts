@@ -24,6 +24,10 @@
  *     nicht das Drinbleiben.
  *  5. Der Antrag trägt keine Stufen-Wahl mehr — beantragt wird nur das Modul-Aus.
  *  6. EAA (R5): Tap-Ziele >= 44 px, die Felder sind benannt, Tastatur trägt.
+ *  7. 1714ap: Beide Enden stehen beim Aufklappen auf dem, was JETZT gilt — nie
+ *     leer. Sonst muss der Gründer, der nur ein Ende ändern will, das andere aus
+ *     dem Gedächtnis nachtippen, und ein Vertipper ändert still etwas, das er
+ *     nicht ändern wollte.
  *
  * Im Deploy-Gate: ja, als `tests/space-fsk-antrag.spec.ts` in der kuratierten
  * Liste von Phase 2 — der Eintrag steht dort schon, die Datei ändert nur ihren
@@ -206,6 +210,25 @@ test('der Antrag trägt keine Stufen-Wahl mehr', async ({ page }) => {
   // nur, dass die ganze Sektion fehlt.
   await expect(page.getByLabel('Name der Institution')).toBeVisible();
   console.log('✓ Antrag ohne Stufen-Wahl, aber vorhanden');
+});
+
+test('1714ap: beide Enden sind beim Aufklappen vorbelegt, nicht leer', async ({ page }) => {
+  test.setTimeout(60_000);
+  // Das geseedete Haus steht auf `[12]`. Beide Enden müssen darum „FSK 12"
+  // zeigen, und „Übernehmen" muss von Anfang an gehen.
+  await seedAndOpenFskSection(page, [0, 6, 12]);
+
+  await expect(abFeld(page)).toHaveText(/FSK 12/);
+  await expect(bisFeld(page)).toHaveText(/FSK 12/);
+  // Der Knopf ist der Punkt: leer war er aus, und damit war jede Änderung an
+  // EINEM Ende eine Neueingabe von beiden.
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled();
+
+  // Gegenprobe, damit der Halt nicht bloß „irgendein Text steht da" misst: der
+  // Satz darunter nennt denselben Stand. Liefen Feld und Satz auseinander,
+  // stünde eine der beiden Zahlen falsch da.
+  await expect(page.getByText(/Wer FSK 12 hat, findet dein Haus/)).toBeVisible();
+  console.log('✓ ab/bis auf FSK 12 vorbelegt, Knopf an, Satz stimmt überein');
 });
 
 test('EAA: beide Felder benannt, >= 44 px, Tastatur trägt', async ({ page }) => {

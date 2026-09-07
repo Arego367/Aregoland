@@ -360,7 +360,12 @@ export const EXPORT_TABELLEN = {
     gruppe: 'haus_eigene_stufe',
     beschreibung: 'Die Altersstufen, die du deinen Häusern selbst gegeben hast, und wann.',
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
-    spalten: ['space_id', 'fsk_stufen', 'gesetzt_am'],
+    // 1714ao: `fsk_floor` ist die mitgeschriebene Untergrenze von `fsk_stufen`
+    // (`fskLevelsFloor`), gegen die der SQL-Vorfilter in `GET /spaces` vergleicht.
+    // Abgeleitet — `weggelassen` waere vertretbar; sie steht trotzdem in der
+    // Auskunft, weil eine Zeile, die den gespeicherten Wert verschweigt, den
+    // Leser fragen laesst, ob es noch mehr gibt.
+    spalten: ['space_id', 'fsk_stufen', 'gesetzt_am', 'fsk_floor'],
     weggelassen: {},
   },
   space_url_requests: {

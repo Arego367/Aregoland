@@ -737,9 +737,10 @@ function setOwnSpaceFskLevels(spaceId, levels) {
   if (!menge || !isContiguousFskRange(menge)) return null;
   try {
     db.run(
-      `INSERT INTO space_own_fsk (space_id, fsk_stufen, gesetzt_am) VALUES (?, ?, ?)
-       ON CONFLICT(space_id) DO UPDATE SET fsk_stufen = excluded.fsk_stufen, gesetzt_am = excluded.gesetzt_am`,
-      [String(spaceId), JSON.stringify(menge), new Date().toISOString()]
+      `INSERT INTO space_own_fsk (space_id, fsk_stufen, gesetzt_am, fsk_floor) VALUES (?, ?, ?, ?)
+       ON CONFLICT(space_id) DO UPDATE SET fsk_stufen = excluded.fsk_stufen,
+         gesetzt_am = excluded.gesetzt_am, fsk_floor = excluded.fsk_floor`,
+      [String(spaceId), JSON.stringify(menge), new Date().toISOString(), fskLevelsFloor(menge)]
     );
   } catch (err) {
     console.error('[Haus-Stufe] konnte nicht gesetzt werden für', spaceId, err?.message || err);
@@ -2188,6 +2189,24 @@ async function initDb() {
       gesetzt_am TEXT NOT NULL
     )
   `);
+  // 1714ao: Die UNTERGRENZE der Menge als eigene Spalte — abgeleitet, nicht
+  // zweite Wahrheit. Sie steht hier, damit der SQL-Vorfilter in `GET /spaces`
+  // vergleichen kann, ohne JSON zu lesen; entschieden wird weiter an der Menge.
+  // Ohne sie bliebe dem Vorfilter nur eine Blanko-Ausnahme („alle Häuser mit
+  // eigener Einstellung durchlassen"), und die wäre nach einiger Zeit keine
+  // Schranke mehr — anders als bei `space_founder_fsk`, das nur Häuser UNTER 18
+  // führt, landet hier jedes Haus, dessen Gründer je etwas eingestellt hat.
+  try { db.run(`ALTER TABLE space_own_fsk ADD COLUMN fsk_floor INTEGER`); } catch {}
+  // Nachtrag für Zeilen aus der ersten Fassung (1714ab), die die Spalte noch
+  // nicht hatten. Ohne das fielen genau diese Häuser aus dem Vorfilter — der
+  // Vergleich `fsk_floor <= ?` ist bei NULL nie wahr.
+  try {
+    const ohneFloor = db.exec(`SELECT space_id, fsk_stufen FROM space_own_fsk WHERE fsk_floor IS NULL`);
+    for (const [sid, roh] of (ohneFloor.length ? ohneFloor[0].values : [])) {
+      const menge = normalizeFskLevels(JSON.parse(roh));
+      if (menge) db.run(`UPDATE space_own_fsk SET fsk_floor = ? WHERE space_id = ?`, [fskLevelsFloor(menge), sid]);
+    }
+  } catch { /* kaputtes JSON: die Zeile bleibt ohne Untergrenze und fällt aus dem Vorfilter (S10) */ }
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
   db.run(`
     CREATE TABLE IF NOT EXISTS user_auth (
@@ -15761,14 +15780,32 @@ const server = createServer(async (req, res) => {
       // Zwölfjährigen heraus, denen es gehört. Die Tabelle führt nur Häuser unter
       // 18 (ein FSK-18-Gründer legt keine Zeile an), der Vorfilter bleibt also
       // eine wirksame Schranke.
+      //
+      // 1714ao: Häuser mit einer EIGENEN Einstellung des Gründers ebenso — und
+      // das war ein echter Ausfall, kein Vorsorge-Fall. `ps.fsk` entsteht beim
+      // Verzeichnis-Heartbeat (alle 3 Tage); stellt ein Gründer sein Haus tiefer,
+      // fiel es hier heraus, bevor `clampFskLevelsToApproval` unten überhaupt
+      // gelesen wurde. Gemessen vom Prüfer (1714ao), mit Gegenprobe: dieselbe
+      // Einstellung wirkte sofort, sobald `ps.fsk` von Hand nachgezogen war.
+      // Zweite Gestalt: ein Haus auf `[0,6]` war für NIEMANDEN sichtbar — unten
+      // am Vorfilter, oben an der Sperre nach oben.
+      //
+      // ANDERS ALS die zwei Ausnahmen darüber ist diese KEINE Blanko-Ausnahme.
+      // `space_founder_fsk` führt nur Häuser unter 18 und ist darum von selbst
+      // klein; hier landet jedes Haus, dessen Gründer je etwas eingestellt hat.
+      // Verglichen wird deshalb gegen die gespeicherte Untergrenze: durchgelassen
+      // wird nur, was der Live-Filter auch zeigen KÖNNTE. Wer über der Grenze
+      // liegt, wird ohnehin unten verworfen — der Vorfilter darf zu viel
+      // durchlassen, nur nichts wegnehmen, und genau das hält diese Form ein.
       const approvedIds = Object.keys(FSK_APPROVALS);
       const founderLevelEscape = ' OR ps.space_id IN (SELECT space_id FROM space_founder_fsk)';
+      const ownLevelEscape = ' OR ps.space_id IN (SELECT space_id FROM space_own_fsk WHERE fsk_floor <= ?)';
       if (approvedIds.length) {
-        query += ` AND (ps.fsk <= ?${founderLevelEscape} OR ps.space_id IN (${approvedIds.map(() => '?').join(',')}))`;
-        params.push(effectiveFskCap, ...approvedIds);
+        query += ` AND (ps.fsk <= ?${founderLevelEscape}${ownLevelEscape} OR ps.space_id IN (${approvedIds.map(() => '?').join(',')}))`;
+        params.push(effectiveFskCap, effectiveFskCap, ...approvedIds);
       } else {
-        query += ` AND (ps.fsk <= ?${founderLevelEscape})`;
-        params.push(effectiveFskCap);
+        query += ` AND (ps.fsk <= ?${founderLevelEscape}${ownLevelEscape})`;
+        params.push(effectiveFskCap, effectiveFskCap);
       }
 
       if (sprache) {

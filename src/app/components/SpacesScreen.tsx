@@ -1250,6 +1250,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceFskSaving, setSpaceFskSaving] = useState(false);
   const [spaceFskError, setSpaceFskError] = useState<string | null>(null);
   const [spaceFskRaiseAsk, setSpaceFskRaiseAsk] = useState<FskLevel | null>(null);
+
+  // 1714ap: Beide Enden stehen auf dem, was JETZT gilt — nicht leer.
+  //
+  // Der Entwurf verlangt es wörtlich: „Es steht immer ein echter Wert da, nie
+  // ein leeres Feld. Der Gründer soll lesen können, was gerade gilt — auch wenn
+  // er nie etwas eingestellt hat." Es ist nicht nur Schönheit: leer bleibt der
+  // Übernehmen-Knopf aus, wer also nur EIN Ende ändern will, muss das andere aus
+  // dem Gedächtnis nachtippen. Greift er dabei daneben, ändert er still etwas,
+  // das er nicht ändern wollte — und beim unteren Ende ist genau das die
+  // Richtung, für die der Bestätigungs-Dialog gebaut ist.
+  //
+  // Gelesen wird dieselbe Quelle wie für den Satz darunter (`spaceFskLevels`),
+  // damit Feld und Satz nicht auseinanderlaufen können. Der Effekt läuft am
+  // HAUS, nicht bei jedem Rendern: sonst setzte er die Wahl des Gründers
+  // zwischen zwei Tastendrücken wieder auf den alten Stand zurück.
+  useEffect(() => {
+    if (!selectedSpace) return;
+    const gilt = spaceFskLevels(selectedSpace);
+    if (!gilt.length) return;
+    setSpaceFskFrom(gilt[0]);
+    setSpaceFskTo(gilt[gilt.length - 1]);
+    setSpaceFskError(null);
+    // Nur an der Haus-Kennung: `spaceFskLevels(selectedSpace)` änderte sich auch
+    // durch das eigene Übernehmen und drehte die Felder dann sofort zurück.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id]);
   const [protectionJustification, setProtectionJustification] = useState("");
   /**
    * 1714 — Der Grund, den die Oberfläche hinschreibt (**P14**). Ein „geht nicht"
@@ -1281,11 +1307,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
       });
       if (!res.ok) { setSpaceFskError(res.error); return; }
-      // Der Stand am Haus zieht mit, damit der Satz darunter sofort das Neue sagt.
-      setSpaces((prev) => prev.map((sp) => (sp.id === selectedSpace.id ? { ...sp, fskLevels: res.fsk_stufen } : sp)));
+      // 1714ao: `persistSpace` statt `setSpaces`, und `fsk` zieht MIT.
+      //
+      // Beides war falsch und beides still. `setSpaces` schreibt nur den
+      // Zustand — nach einem Neuladen stand die alte Menge wieder da, obwohl der
+      // Server die neue führte. Und `fsk` ist die Zahl, die der
+      // Verzeichnis-Heartbeat meldet: blieb sie stehen, meldete das Gerät alle
+      // drei Tage weiter den alten Wert, und der SQL-Vorfilter in `GET /spaces`
+      // ließ das Haus für die neuen Stufen nie durch. Der Gründer sah seine
+      // Einstellung, das Verzeichnis tat etwas anderes (**P16**).
+      //
+      // Genau so machen es die vier anderen Stellen, die eine Stufen-Menge
+      // übernehmen (Anker-Antwort, `fetchFskStatus`, Haus-Sync, Verzeichnis-
+      // Registrierung): immer beide Felder, immer über den einen Schreib-Weg.
+      persistSpace({ ...selectedSpace, fskLevels: res.fsk_stufen, fsk: fskLevelsFloor(res.fsk_stufen) });
     } finally {
       setSpaceFskSaving(false);
     }
+    // `persistSpace` wird bei jedem Rendern neu gebaut und gehört darum nicht in
+    // die Abhängigkeiten — dieselbe Ausnahme wie an den vier anderen Stellen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace, identity, spaceFskFrom, spaceFskTo]);
 
   // 1134a: Die FSK-Freigabe erlischt, wenn das Haus den Gründer wechselt. Der

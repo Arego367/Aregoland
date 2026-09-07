@@ -2888,7 +2888,19 @@
     "fskChoiceErrOffline": "Wir haben den Server gerade nicht erreicht. Deine Stufe ist unverändert — versuch es später noch einmal.",
     "fskChoiceErrSign": "Die Bestätigung auf deinem Gerät kam nicht zustande. Deine Stufe ist unverändert.",
     "fskChoiceErrOther": "Das hat gerade nicht geklappt. Deine Stufe ist unverändert.",
-    "fskChoiceContinueAnyway": "Ohne Änderung weiter"
+    "fskChoiceContinueAnyway": "Ohne Änderung weiter",
+    "fskChoiceAskBadge": "fragen",
+    "fskChoiceAsk": "Fragen",
+    "fskChoiceAsked": "Deine Verwalter wurden gefragt",
+    "fskChoiceAskedBody": "Sie sehen deine Frage nach Stufe {{level}} in ihren Einstellungen. Du bekommst Bescheid, sobald jemand antwortet — du musst nichts weiter tun.",
+    "fskOwnLevelRowHintGuardian": "Deine Verwalter stellen deine Stufe ein. Für eine höhere fragst du sie — danach stellst du selbst ein.",
+    "fskRequestTitle": "Stufen-Anfragen",
+    "fskRequestWants": "{{name}} möchte auf Stufe {{level}}",
+    "fskRequestWhatChanges": "Ab Stufe {{level}} entscheidet dein Kind über seine eigenen Kontakte. Fremde, die es unaufgefordert erreichen wollen, kommen weiterhin zu dir.",
+    "fskRequestFailed": "Die Stufe kam auf keinem Gerät deines Kindes an. Die Anfrage bleibt stehen — versuch es später noch einmal.",
+    "fskRequestNetworkError": "Wir haben den Server gerade nicht erreicht. Die Anfrage bleibt stehen.",
+    "fskRequestNoDevices": "Zu dieser Anfrage ist kein Gerät deines Kindes bekannt. Die Anfrage bleibt stehen.",
+    "childFskOption12": "Ab 12"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

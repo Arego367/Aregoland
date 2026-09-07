@@ -1,6 +1,10 @@
 import { useCallback, useState } from "react";
-import { Info } from "lucide-react";
-import { FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { Info, Check } from "lucide-react";
+import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { requestFskApproval } from "@/app/lib/parent-inbox";
+
+/** Ab dieser Stufe entscheidet das Kind selbst (`isChildSelfDetermined`, 12). */
+const SELF_DETERMINATION_LEVEL = 12;
 import { loadIdentity } from "@/app/auth/identity";
 import { setOwnFskLevel } from "@/app/lib/fsk-actions";
 import Button from "./Button";
@@ -56,21 +60,58 @@ interface Props {
    * passiert (**P16**).
    */
   allowContinueOnError?: boolean;
+  /**
+   * 1714w: Ein betreutes Kind unter Stufe 12 **wählt nicht, es bittet**.
+   *
+   * Die Wahl steht trotzdem da — sie verschwindet nicht. Was der Verwalter
+   * erlaubt hat, ist normal wählbar; was darüber liegt, führt nicht ins Leere,
+   * sondern zur Bitte, und das steht als Schildchen daneben statt als
+   * ausgegrauter Eintrag (Entwurf des Designers, Abschnitt 1).
+   *
+   * Der Wert ist die höchste Stufe, die der Verwalter setzen kann — alles
+   * darüber ist gar keine Bitte, die dieser Weg trägt.
+   */
+  guardianAsks?: boolean;
   /** Überschrift + Vorspann zeigen (Eingang ja, Einstellungen nein — dort trägt sie der Header). */
   withHeading?: boolean;
   className?: string;
 }
 
-export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, className }: Props) {
+export default function FskLevelChoice({ t, onDone, continueLabel, withHeading = true, allowContinueOnError = false, guardianAsks = false, className }: Props) {
   const [level, setLevel] = useState<FskLevel>(() => loadFsk()?.level ?? 0);
   const [busy, setBusy] = useState(false);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  /** Die Stufe, um die gerade gebeten wurde — `null`, solange keine offen ist. */
+  const [asked, setAsked] = useState<number | null>(null);
 
-  const options: RadioCardOption<string>[] = FSK_LEVELS.map((l) => ({
+  // 1714w: Für ein betreutes Kind unter 12 endet die eigene Wahl bei der Stufe
+  // darunter — darüber wird gebeten. Angeboten wird trotzdem ALLES, was der
+  // Verwalter setzen kann: was er nicht setzen darf (16, 18), erscheint für ein
+  // betreutes Kind gar nicht erst, denn dafür gibt es weder Wahl noch Bitte
+  // (Katalog-Regel 1 — kein Eintrag, der ins Leere führt).
+  const sichtbar = guardianAsks
+    ? FSK_LEVELS.filter((l) => (GUARDIAN_FSK_LEVELS as readonly number[]).includes(l))
+    : FSK_LEVELS;
+  const bittenAb = SELF_DETERMINATION_LEVEL;
+
+  const options: RadioCardOption<string>[] = sichtbar.map((l) => ({
     value: String(l),
-    label: t(`settings.fskChoice${l}`),
+    // Das Schildchen sagt, dass es eine BITTE wird — es graut nichts aus. Der
+    // Unterschied ist der ganze Entwurf: „führt nicht ins Leere, sondern zur
+    // Anfrage — erkennbar am Schildchen, nicht am Ausgrauen."
+    label: guardianAsks && l >= bittenAb
+      ? `${t(`settings.fskChoice${l}`)} · ${t("settings.fskChoiceAskBadge")}`
+      : t(`settings.fskChoice${l}`),
     description: t(`settings.fskChoice${l}Desc`),
   }));
+
+  /** Wird aus der Wahl eine Bitte? Genau dann, wenn ein Verwalter zuständig ist. */
+  const wirdBitte = guardianAsks && level >= bittenAb;
+
+  /** Beschriftung UND vorgelesener Name des Knopfes — bewusst dieselbe (**R5**). */
+  const knopfName = wirdBitte
+    ? t("settings.fskChoiceAsk")
+    : (continueLabel ?? t("settings.fskChoiceContinue"));
 
   const submit = useCallback(async () => {
     if (busy) return;
@@ -79,13 +120,21 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
     setBusy(true);
     setErrorCode(null);
     try {
+      // 1714w: Über der Verwalter-Grenze wird gebeten, nicht gesetzt. Der Server
+      // wiese das Setzen ohnehin ab (`guardian_sets_fsk`) — die App fragt hier
+      // also nicht anders, sie fragt jemand anderen.
+      if (wirdBitte) {
+        requestFskApproval(level);
+        setAsked(level);
+        return;
+      }
       const res = await setOwnFskLevel(identity, level);
       if (!res.ok) { setErrorCode(res.errorCode); return; }
       onDone?.();
     } finally {
       setBusy(false);
     }
-  }, [busy, level, onDone]);
+  }, [busy, level, onDone, wirdBitte]);
 
   return (
     <div className={`space-y-4 ${className ?? ""}`}>
@@ -103,7 +152,7 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       <RadioCardGroup
         options={options}
         value={String(level)}
-        onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); }}
+        onChange={(v) => { setLevel(Number(v) as FskLevel); setErrorCode(null); setAsked(null); }}
         ariaLabel={t("settings.fskChoiceAria")}
         disabled={busy}
       />
@@ -113,8 +162,23 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
         <p role="alert" className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
       )}
 
-      <Button block disabled={busy} aria-label={continueLabel ?? t("settings.fskChoiceContinue")} onClick={submit}>
-        {busy ? t("settings.fskChoiceSaving") : (continueLabel ?? t("settings.fskChoiceContinue"))}
+      {/* Nach dem Bitten: eine ruhige Bestätigung, kein Dialog, der etwas
+          verlangt. Der letzte Satz ist der wichtige — das Kind soll wissen, dass
+          jetzt nichts weiter zu tun ist (Entwurf des Designers). */}
+      {asked !== null && (
+        <NoticeBox tone="accent" icon={<Check size={20} aria-hidden="true" />}>
+          <p className="font-medium">{t("settings.fskChoiceAsked")}</p>
+          <p className="mt-1">{t("settings.fskChoiceAskedBody", { level: asked })}</p>
+        </NoticeBox>
+      )}
+
+      {/* **R5**: der vorgelesene Name ist derselbe wie der sichtbare — sonst
+          hörte ein betreutes Kind „Speichern", während „Fragen" dasteht, und
+          bekäme die Handlung falsch angesagt. Der Name folgt darum demselben
+          Zweig wie der Text; nur der Arbeits-Zustand steht allein im Text, denn
+          benannt wird die HANDLUNG, nicht der Zustand. */}
+      <Button block disabled={busy} aria-label={knopfName} onClick={submit}>
+        {busy ? t("settings.fskChoiceSaving") : knopfName}
       </Button>
 
       {/* Erst NACH einem Fehlschlag, nie vorher: ein „später" neben einer Wahl,

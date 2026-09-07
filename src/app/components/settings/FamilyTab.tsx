@@ -5,7 +5,7 @@ import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { guardianName } from "@/app/hooks/use-guardian-lock";
@@ -43,6 +43,9 @@ import {
   loadPendingChildSpaceJoinRequests,
   removePendingChildSpaceJoinRequest,
   type PendingChildSpaceJoinRequest,
+  loadPendingChildFskRequests,
+  removePendingChildFskRequest,
+  type PendingChildFskRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
@@ -149,7 +152,10 @@ interface ChildGuardianSettings {
   // Schlüssel beim Setzen noch fehlte, bekam sie nie. Der Zeitstempel gehört
   // dazu: das Kind entscheidet an ihm, ob ein nachgelieferter Auftrag noch
   // aktuell ist (Stale-Schutz, 694).
-  fsk?: { level: 0 | 6; ts: string };
+  // 1714w: {0,6} → {0,6,12}. Die 12 ist der Ausgang aus der Verwalter-
+  // Zuständigkeit, kein Einstellwert — sie wird einmal gesetzt, danach
+  // entscheidet das Kind (`isChildSelfDetermined`).
+  fsk?: { level: GuardianFskLevel; ts: string };
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
@@ -486,6 +492,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener("aregoland-parent-space-join-inbox-updated", refresh);
   }, [isChildAccount]);
 
+  // 1714w: Stufen-Bitten der betreuten Kinder. Kein Verfallsdatum (Aras) — die
+  // Bitte steht, bis der Verwalter antwortet.
+  const [pendingFskRequests, setPendingFskRequests] = useState<PendingChildFskRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingFskRequests(loadPendingChildFskRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-fsk-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-fsk-inbox-updated", refresh);
+  }, [isChildAccount]);
+
   // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
   // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
   const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
@@ -763,6 +780,58 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   };
   const handleRejectSpaceJoinRequest = (req: PendingChildSpaceJoinRequest) => {
     removePendingChildSpaceJoinRequest(req.id);
+  };
+
+  /**
+   * 1714w — „Erlauben" an der Stufen-Bitte: dieselbe Zustellung wie die
+   * Stufen-Auswahl daneben (`pushFskLevel`), nur für das bittende Kind statt für
+   * das gerade geöffnete. Die Geräte-Liste kommt aus derselben Quelle
+   * (`linkedChildren`, gleiche `group_id`) — FSK ist kontoweit, also müssen alle
+   * Geräte des Kindes die Stufe bekommen.
+   *
+   * Scheitert die Zustellung, bleibt die Bitte LIEGEN und der Grund steht an
+   * ihr. Sie vorher wegzuräumen wäre die Falle aus der Haus-Bitte: der Verwalter
+   * stünde ohne Bitte und ohne Erklärung da (**P14**).
+   */
+  const handleAcceptFskRequest = async (req: PendingChildFskRequest) => {
+    if (!identity) return;
+    setInboxError(null);
+    const eintrag = linkedChildren.find(c => c.child_id === req.childId);
+    const groupId = eintrag?.group_id ?? req.childId;
+    const zielIds = linkedChildren
+      .filter(c => (c.group_id ?? c.child_id) === groupId)
+      .map(c => c.child_id);
+    if (!zielIds.length) {
+      setInboxError({ id: req.id, text: t('settings.fskRequestNoDevices') });
+      return;
+    }
+    const ts = new Date().toISOString();
+    try {
+      const res = await sendGuardianSettingToChildDevices(
+        identity, zielIds, 'fsk', 'update', JSON.stringify({ level: req.level, ts }),
+        { fsk_level: req.level },
+      );
+      // Geräte ohne bekannten Schlüssel warten, statt verloren zu gehen — wie
+      // überall auf diesem Weg (1601).
+      for (const offen of res.keylessDevices) markChildDeviceForResend(offen);
+      if (res.delivered === 0) {
+        setInboxError({ id: req.id, text: t('settings.fskRequestFailed') });
+        return;
+      }
+      removePendingChildFskRequest(req.id);
+    } catch {
+      setInboxError({ id: req.id, text: t('settings.fskRequestNetworkError') });
+    }
+  };
+
+  /**
+   * „Ablehnen" — ohne Begründungsfeld. Aras, 06.09.2026: „Begründen oder so ein
+   * Verwalter muss nicht, weil das Kind ehe vor ihm steht und nicht tausende
+   * Kilometer entfernt ist." Ein Textfeld ersetzte hier ein Gespräch, das
+   * ohnehin am Küchentisch stattfindet.
+   */
+  const handleRejectFskRequest = (req: PendingChildFskRequest) => {
+    removePendingChildFskRequest(req.id);
   };
 
   // Parent-Link Scanner State
@@ -1246,12 +1315,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       void confirmMsg;
     };
 
-    // Aufgabe 369: Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Die Stufe
+    // 1714w: Die Menge wächst um GENAU einen Wert — {0,6} → {0,6,12}
+    // ({@link GUARDIAN_FSK_LEVELS}). Die 12 ist dabei kein Einstellwert, sondern
+    // der AUSGANG aus der Zuständigkeit des Verwalters: ab dort greift
+    // `isChildSelfDetermined`, das Kind stellt selbst ein und fragt niemanden
+    // mehr. Aras, 06.09.2026: „das Kind soll dann selber alles weiter machen."
+    // 16 und 18 bleiben draußen — dafür gäbe es keinen Empfänger.
+    //
+    // Aufgabe 369: Verwalter setzt die Stufe fürs Kind — OHNE EUDI. Die Stufe
     // läuft Ende-zu-Ende verschlüsselt ans Kind (lokale Übernahme via
     // applyGuardianSetting 'fsk' → applyGuardianFsk) UND als Klartext-Feld
     // `fsk_level` an den Server, der damit Verzeichnis-Band + Inbox-Routing
     // aktualisiert. 12/16/18 bleiben EUDI-pflichtig (Kind selbst).
-    const pushFskLevel = async (level: 0 | 6) => {
+    const pushFskLevel = async (level: GuardianFskLevel) => {
       if (!identity || childSettingSaving) return;
       setFskError(null);
       // FSK ist kontoweit; childFsk ist die höchste Stufe über alle Geräte.
@@ -2110,18 +2186,22 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     <>
                       {mayVerwaltenFsk && <>
                       <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
-                      <ChoicePills<'0' | '6'>
+                      <ChoicePills<'0' | '6' | '12'>
                         ariaLabel={t('settings.childFskChoiceAria')}
                         // 1601: dieselbe Zahl, gegen die `pushFskLevel` vergleicht.
                         // Vorher zeigte die Auswahl die Stufe des GERÄTS und
                         // verglichen wurde die kontoweite — bei zwei Geräten mit
                         // verschiedenem Stand tat ein Tipp darum gar nichts, ohne
                         // ein Wort zu sagen.
-                        value={(String(childFsk)) as '0' | '6'}
-                        onChange={(v) => void pushFskLevel(Number(v) as 0 | 6)}
+                        value={(String(childFsk)) as '0' | '6' | '12'}
+                        onChange={(v) => void pushFskLevel(Number(v) as GuardianFskLevel)}
                         options={[
                           { value: '0', label: t('settings.childFskOption0') },
                           { value: '6', label: t('settings.childFskOption6') },
+                          // 1714w: der Ausgang. Er steht in derselben Reihe, weil
+                          // er dieselbe Handlung ist — der Verwalter entscheidet
+                          // ihn, und danach entscheidet das Kind.
+                          { value: '12', label: t('settings.childFskOption12') },
                         ]}
                       />
                       {/* Die Absage zur Stufe steht unter der Auswahl, an der sie
@@ -3244,6 +3324,69 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.spaceJoinRequestHint')}</p>
+            </div>
+          )}
+
+          {/* ── 1714w: Stufen-Bitten ──
+              Keine neue Oberfläche: dieselbe Karte, derselbe Avatar, dieselben
+              zwei Knöpfe wie bei der Haus-Bitte darüber. Nur die Zeile in der
+              Mitte sagt etwas anderes (Entwurf des Designers). */}
+          {!isChildAccount && pendingFskRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <ShieldCheck size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.fskRequestTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingFskRequests.length}
+                  ariaLabel={`${t('settings.fskRequestTitle')}: ${pendingFskRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {pendingFskRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-green-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <ShieldCheck size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg truncate">{childName}</div>
+                          <div className="text-xs text-accent mt-1">{t('settings.fskRequestWants', { name: childName, level: req.level })}</div>
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
+                        </div>
+                      </div>
+                      {/* Wer „Erlauben" tippt, muss wissen, was er weggibt UND was
+                          bleibt (4.9): ab Stufe 12 fällt der Hardlock, der
+                          Fremd-Schirm bleibt bis 16. Ohne diesen Satz ist es eine
+                          Entscheidung im Blindflug. Dieselbe Bauform steht in
+                          derselben Karte schon einmal
+                          (`settings.parentInboxSelfDetermined`). */}
+                      <NoticeBox tone="info">{t('settings.fskRequestWhatChanges', { level: req.level })}</NoticeBox>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => void handleAcceptFskRequest(req)}
+                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                        >
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectFskRequest(req)}>
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </Button>
+                      </div>
+                      {inboxError?.id === req.id && (
+                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
+                      )}
+                    </div>
+                  );
+                })}
+              </SettingsCard>
             </div>
           )}
 

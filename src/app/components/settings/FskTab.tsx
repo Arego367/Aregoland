@@ -79,33 +79,40 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             <p className="mt-1">{t('settings.fskWhoSetsText')}</p>
           </NoticeBox>
 
-          {/* 1714: Die eigene Stufe — frei wählbar, solange Entwicklungsphase ist.
-              Hier stand seit 1056b nur noch der Satz darüber („die Selbstwahl ist
-              weg"); mit 1715 ist sie zurück, hoch wie runter.
+          {/* 1714: Die eigene Stufe — frei wählbar, solange Entwicklungsphase
+              ist. Hier stand seit 1056b nur noch der Satz darüber („die
+              Selbstwahl ist weg"); mit 1715 ist sie zurück, hoch wie runter.
 
-              Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**): entschieden
-              wird am Server, der die Verwalter-Ausnahme selbst prüft und mit
-              `guardian_sets_fsk` antwortet. Wer den Zweig hier umgeht, bekommt
-              vom Server dieselbe Absage — nur ohne den Weg zur Bitte daneben.
+              1714w: Für ein betreutes Kind unter 12 verschwindet die Karte
+              NICHT mehr — dort wird aus „wählen" ein „bitten". Bis dahin war sie
+              ausgeblendet, und das war die falsche Antwort: das Kind sah gar
+              keinen Weg zu einer höheren Stufe, obwohl es einen gibt. Was der
+              Verwalter erlaubt hat, ist normal wählbar; was darüber liegt, trägt
+              ein Schildchen und führt zur Bitte statt ins Leere.
 
-              Steht ein Verwalter dahinter, sagt das schon `GuardianLockNotice`
-              oben; hier zu wählen wäre ein Knopf, der nichts tut (**P14**). Ab
-              Stufe 12 hat der Verwalter nichts mehr zu sagen
-              (`isGuardianFskLocked`), dort wählt auch dieses Kind. */}
-          {!guardianSetsLevel && (
-            <CollapsibleSection
-              variant="card"
-              title={t('settings.fskOwnLevelRow')}
-              leading={<SectionTile icon={SlidersHorizontal} tone="teal" />}
-              isOpen={openSection === 'choice'}
-              onToggle={() => toggleSection('choice')}
-            >
-              <div className="p-3 space-y-3">
-                <p className="text-xs text-fg-muted">{t('settings.fskOwnLevelRowHint')}</p>
-                <FskLevelChoice t={t} withHeading={false} continueLabel={t('common.save')} />
-              </div>
-            </CollapsibleSection>
-          )}
+              Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**):
+              entschieden wird am Server, der die Verwalter-Ausnahme selbst prüft
+              und mit `guardian_sets_fsk` antwortet. Wer ihn umgeht, bekommt
+              dieselbe Absage — nur ohne den Weg zur Bitte daneben. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.fskOwnLevelRow')}
+            leading={<SectionTile icon={SlidersHorizontal} tone="teal" />}
+            isOpen={openSection === 'choice'}
+            onToggle={() => toggleSection('choice')}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {guardianSetsLevel ? t('settings.fskOwnLevelRowHintGuardian') : t('settings.fskOwnLevelRowHint')}
+              </p>
+              <FskLevelChoice
+                t={t}
+                withHeading={false}
+                guardianAsks={guardianSetsLevel}
+                continueLabel={t('common.save')}
+              />
+            </div>
+          </CollapsibleSection>
 
           {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
           <CollapsibleSection

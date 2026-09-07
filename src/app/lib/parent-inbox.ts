@@ -38,6 +38,7 @@ import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { writeLocal } from "@/app/lib/local-store";
+import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 
 const INBOX_KEY = "aregoland_parent_inbox";
 
@@ -607,4 +608,97 @@ export function requestSpaceJoinApproval(req: {
     gruender_id: cap(req.gruenderId, MAX_ID_LEN),
     sealed,
   });
+}
+
+// ── 1714w: Das Kind bittet um eine höhere Stufe ─────────────────────────────
+//
+// Aras, Deckblatt 1714: „diese Höherstufung soll einfach als anfrage an
+// Verwalter kommen. Nicht mit EUDI oder sonst noch was." Und am 06.09.2026
+// nachgeschärft: der Verwalter setzt 0, 6 und 12 — die 12 ist dabei der AUSGANG
+// aus seiner Zuständigkeit, kein Einstellwert.
+//
+// Kein Verfallsdatum (Aras: „In diesem fall wird ein Kind den Elternteil auf die
+// nerven gehen, bis es zustimmt oder eben ablehnt") und keine Begründung beim
+// Ablehnen („weil das Kind ehe vor ihm steht und nicht tausende Kilometer
+// entfernt ist"). Beides ist eine Entscheidung, kein Weglassen.
+const FSK_INBOX_KEY = "aregoland_parent_fsk_inbox";
+
+export interface PendingChildFskRequest {
+  /** Eindeutige ID der Bitte. */
+  id: string;
+  /** Aregoland-ID des Kindes, das um eine Stufe bittet. */
+  childId: string;
+  /** Die erbetene Stufe. Nur, was der Verwalter überhaupt setzen darf. */
+  level: number;
+  /** Empfangs-Zeitpunkt (Unix-ms). */
+  requestedAt: number;
+}
+
+export function loadPendingChildFskRequests(): PendingChildFskRequest[] {
+  try {
+    const raw = localStorage.getItem(FSK_INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveFskInbox(list: PendingChildFskRequest[]): void {
+  writeLocal(FSK_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-fsk-inbox-updated"));
+}
+
+/**
+ * Fügt eine Stufen-Bitte hinzu. **Je Kind steht höchstens eine** — bittet es
+ * erneut, ersetzt die neue die alte.
+ *
+ * Das ist nicht Bequemlichkeit: ohne Verfallsdatum sammelten sich sonst beliebig
+ * viele Bitten desselben Kindes an, und der Verwalter entschiede über eine
+ * Stufe, die das Kind längst nicht mehr will. Was zählt, ist die letzte Bitte.
+ */
+export function addPendingChildFskRequest(
+  req: Omit<PendingChildFskRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
+): PendingChildFskRequest | null {
+  // Angenommen wird nur, was der Verwalter überhaupt SETZEN darf — und die 0
+  // fällt zusätzlich heraus. Sonst entstünde ein Eintrag mit zwei Knöpfen, von
+  // denen einer beim Tippen am Server abprallt; ein „Erlauben", das nicht
+  // erlaubt, ist schlimmer als kein Eintrag (**P16**).
+  //
+  // Der Riegel steht HIER und nicht beim Empfänger: die Regel gehört zu den
+  // Daten, nicht zur Ansicht. Beim Empfänger wäre sie eine Bitte an den
+  // nächsten Bauenden — hier ist sie unumgehbar (**S12**), und messbar ist sie
+  // obendrein. „Stell mich strenger" trägt dieser Weg bewusst nicht: das sagt
+  // ein Kind am Küchentisch, und der Verwalter stellt es ohnehin selbst ein.
+  if (!(GUARDIAN_FSK_LEVELS as readonly number[]).includes(req.level) || req.level === 0) return null;
+  const list = loadPendingChildFskRequests();
+  const id = req.id ?? `fskreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const requestedAt = req.requestedAt ?? Date.now();
+  const filtered = list.filter((r) => r.childId !== req.childId);
+  const entry: PendingChildFskRequest = { id, requestedAt, childId: req.childId, level: req.level };
+  filtered.push(entry);
+  saveFskInbox(filtered);
+  return entry;
+}
+
+export function removePendingChildFskRequest(id: string): void {
+  saveFskInbox(loadPendingChildFskRequests().filter((r) => r.id !== id));
+}
+
+/**
+ * 1714w — Bridge (Kind-Seite): Ein betreutes Kind unter Stufe 12 bittet um eine
+ * höhere Stufe. Es SETZT sie nicht selbst — der Server weist das ab
+ * (`guardian_sets_fsk`) —, sondern schickt die Bitte über den verschlossenen
+ * Verwalter-Relay. Derselbe Weg wie die Haus-Beitritts-Bitte (1129a).
+ *
+ * Sie wartet lokal, bis sie raus kann (Weg B, 812h): die Bitte ist eine EIGENE
+ * Meldung des Kindes, kein Fremd-Klartext. Sie darf also nicht still verfallen,
+ * sonst tippt das Kind ohne Netz auf „Ab 12" und niemand erfährt davon.
+ *
+ * Die Stufe reist als Zahl, nicht als Text: es gibt genau fünf, und was der
+ * Verwalter damit darf, prüft der Server beim Setzen noch einmal (**S17**).
+ */
+export function requestFskApproval(level: number): void {
+  void sendGuardianRelay({ t: "fsk_request", level });
 }

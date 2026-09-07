@@ -16,7 +16,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -195,6 +195,8 @@ export interface ChildActionHandlers {
   handleChildCalendarSubscriptionRequest: (msg: any) => void;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
   handleChildSpaceJoinRequest: (msg: any) => void;
+  /** 1714w: Ein betreutes Kind bittet um eine höhere Stufe. */
+  handleChildFskRequest: (msg: any) => void;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
   handleChildContactScanRequest: (msg: any) => void;
 }
@@ -1369,6 +1371,30 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  /**
+   * 1714w — Verwalter: Ein betreutes Kind bittet um eine höhere Stufe.
+   *
+   * Hier steht nur, WEM geglaubt wird (`isMyChild`) — WAS zulässig ist,
+   * entscheidet die Ablage (`addPendingChildFskRequest`). Zwei Fassungen
+   * derselben Regel laufen auseinander; die an den Daten ist obendrein
+   * unumgehbar und messbar.
+   */
+  const handleChildFskRequest: ChildActionHandlers['handleChildFskRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const level = Number(msg.level);
+    if (!childId || !isMyChild(childId)) return;
+    // Welche Stufen überhaupt zulässig sind, entscheidet die Ablage selbst
+    // (`addPendingChildFskRequest`) — hier stünde die Regel ein zweites Mal, und
+    // zwei Fassungen laufen auseinander. `null` heißt: die Bitte war keine, die
+    // dieser Weg trägt; dann entsteht auch kein Toast.
+    if (!addPendingChildFskRequest({ childId, level })) return;
+    showFlashToast(
+      `${getChildDisplayName(childId)} möchte auf Stufe ${level} — zum Prüfen antippen.`,
+      'orange',
+      { durationMs: 5000, onClick: openFamily },
+    );
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1402,6 +1428,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'child_cloud_service_added': handleChildCloudService(payload); break;
         case 'calendar_subscription_request': handleChildCalendarSubscriptionRequest(payload); break;
         case 'space_join_request': handleChildSpaceJoinRequest(payload); break;
+        case 'fsk_request': handleChildFskRequest(payload); break;
         case 'contact_scan_request': handleChildContactScanRequest(payload); break;
         default: break;
       }
@@ -1614,6 +1641,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,
     handleChildSpaceJoinRequest,
+    handleChildFskRequest,
     handleChildSpaceJoinApproved,
     handleChildContactScanRequest,
   };
