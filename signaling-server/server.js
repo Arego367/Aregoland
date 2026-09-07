@@ -6966,6 +6966,42 @@ const onlineUsers      = new Map(); // deviceId → Set<WebSocket>
 const presenceWatchers = new Map(); // deviceId → Set<WebSocket>  (wer beobachtet diesen User?)
 const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
 
+/**
+ * 1659 — Hat diese Nachricht überhaupt etwas über die Sichtbarkeit GESAGT?
+ *
+ * Ein Gerät hält mehrere Leitungen zum selben Server: die Inbox-Verbindung
+ * (`use-inbox-listener.ts`), den Haus-Helfer (`space-helper.ts`), je eine
+ * Haus-/Kanal-/MLS-Leitung (`space-socket-auth.ts`) und den Anruf
+ * (`space-call-manager.ts`). Die Sichtbarkeits-Einstellung gehört dem MENSCHEN
+ * und wird von genau EINER dieser Leitungen getragen (der Inbox-Verbindung, seit
+ * 469 immer `true`). Die anderen wissen von ihr nichts und schweigen darum.
+ *
+ * Bis 1659 las der Handshake das Schweigen als „nein, nicht verstecken":
+ * `!!msg.hideOnlineStatus` macht aus einem fehlenden Feld ein `false`, und der
+ * `else`-Zweig löschte den Menschen aus `hiddenPresenceUsers`. Wer ein Haus
+ * ÖFFNETE oder einem Haus-Anruf beitrat, wurde damit für jeden Beobachter
+ * sichtbar — ohne es zu wollen und ohne es zu sehen (S6), und es heilte nicht
+ * von selbst: der Aufräum-Zweig am Verbindungsende fasst das Set nur an, wenn
+ * gar kein Socket mehr offen ist, und die Inbox-Verbindung bleibt ja offen.
+ * Gemessen vom Tester (1659 Schritt A) an einem echt gestarteten Server: nur
+ * Inbox → `null`; plus Haus-Leitung → `true`; Haus-Leitung wieder zu → `true`.
+ *
+ * DIE REGEL SEITDEM: Nur eine AUSSAGE legt den Zustand um. Schweigen ändert
+ * nichts. Das ist die Bauart, die auch die nächste, noch nicht geschriebene
+ * Leitungsart trägt — sie muss das Feld nicht kennen, um nichts kaputtzumachen
+ * (S12: Schutz wird unmöglich gemacht, nicht verboten). Die Gegenrichtung —
+ * jede Leitung trägt das Feld richtig mit — wäre ein Verbot gewesen, das die
+ * nächste neue Leitung wieder vergisst.
+ *
+ * `null` gilt dabei als Schweigen und nicht als „nein": ein Feld, das jemand
+ * leer mitschickt, ist keine Wahl des Menschen. Ein ausdrückliches `false`
+ * bleibt dagegen eine Aussage und macht sichtbar — sonst wäre der Riegel hier
+ * das Spiegelbild des Fehlers und niemand käme je aus dem Versteck heraus.
+ */
+function nenntVersteckZustand(msg) {
+  return msg.hideOnlineStatus !== undefined && msg.hideOnlineStatus !== null;
+}
+
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
 const wsSessions       = new Map(); // WebSocket → { device_id, fsk_stufe }
 const sessionsByDeviceId = new Map(); // deviceId → { device_id, fsk_stufe }
@@ -29720,14 +29756,23 @@ wss.on('connection', (ws, req) => {
       // könnte eine fremde Sitzung den Sichtbarkeits-Zustand eines anderen
       // umlegen (`delete` macht einen versteckten Menschen sichtbar). Darum
       // fasst eine unbewiesene Sitzung das Set gar nicht an.
-      const hideOnline = !!msg.hideOnlineStatus;
-      if (authOwner) {
-        if (hideOnline) {
+      //
+      // 1659: Und nur eine AUSSAGE legt ihn um. Eine Leitung, die zur
+      // Sichtbarkeit schweigt (Haus, Kanal, MLS, Anruf), lässt den Zustand
+      // stehen, statt den Menschen aus dem Versteck zu holen — Begründung samt
+      // Messung an `nenntVersteckZustand`.
+      if (authOwner && nenntVersteckZustand(msg)) {
+        if (msg.hideOnlineStatus) {
           hiddenPresenceUsers.add(presenceId);
         } else {
           hiddenPresenceUsers.delete(presenceId);
         }
       }
+      // Ab hier zählt der GESPEICHERTE Zustand, nicht der behauptete: eine
+      // schweigende Leitung soll sich auch bei der Gegenseitigkeit unten so
+      // verhalten, wie der Mensch eingestellt ist, statt sich als sichtbar zu
+      // lesen und Beobachtungs-Abos zu sammeln.
+      const hideOnline = hiddenPresenceUsers.has(presenceId);
 
       // 1332: `onlineUsers` ist die Routing-Tabelle für Inbox-Delivery
       // (deliverLiveOnly, Familien-Pushes, etc.) — nicht die Sichtbarkeits-
@@ -30234,7 +30279,14 @@ wss.on('connection', (ws, req) => {
       // selbst treffen darf (S17). Ohne den Riegel wäre der Riegel oben umsonst:
       // eine unbewiesene Sitzung käme über diese zweite Tür an dieselbe Wirkung.
       if (!wsSessions.get(ws)?.auth_owner) return;
-      const hide = !!msg.hideOnlineStatus;
+      // 1659: Dieselbe Regel wie im Auth-Zweig — nur eine AUSSAGE legt den
+      // Zustand um. Eine `update_presence`, die bloß ihre Beobachtungs-Liste
+      // nachreicht und zur Sichtbarkeit schweigt, lässt sie stehen. Ohne das
+      // wäre der Riegel oben halb: dieselbe Wirkung stünde über die zweite
+      // Tür offen (Begründung an `nenntVersteckZustand`).
+      const hide = nenntVersteckZustand(msg)
+        ? !!msg.hideOnlineStatus
+        : hiddenPresenceUsers.has(presenceId);
 
       if (hide) {
         // Verstecken: nur als hidden markieren + Watcher-Abos auflösen.

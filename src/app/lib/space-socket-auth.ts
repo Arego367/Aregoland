@@ -65,6 +65,16 @@ async function buildAuthFrame(identity: UserIdentity): Promise<Record<string, un
     // sie will nur in ihren Raum. `hideOnlineStatus` bleibt darum aus dem
     // Rahmen: es ist eine Einstellung des Menschen, die die Inbox-Verbindung
     // trägt, und zwei Leitungen dürfen sie nicht gegeneinander umlegen.
+    //
+    // 1659: Bis dahin war das eine Annahme, und der Server hielt sie nicht.
+    // Sein `auth`-Zweig las das fehlende Feld als `false` und LÖSCHTE den
+    // Menschen damit aus `hiddenPresenceUsers` — wer ein Haus öffnete, war für
+    // Beobachter sichtbar, bis die nächste Inbox-Anmeldung ihn wieder versteckte
+    // (gemessen, 1659 Schritt A). Getragen wird die Annahme jetzt vom Server:
+    // nur eine ausdrückliche Aussage legt den Zustand um, Schweigen ändert
+    // nichts (`nenntVersteckZustand` in `signaling-server/server.js`,
+    // nachgehalten von `signaling-server/versteck-zweite-leitung.smoke.mjs`).
+    // Diese Leitung schweigt darum weiterhin bewusst — und darf es auch.
     watchIds: [],
   };
 }
