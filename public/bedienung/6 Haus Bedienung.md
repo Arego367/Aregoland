@@ -41,7 +41,7 @@ Tippe oben auf **„Neues Haus"**. Es öffnet sich zuerst ein **Menü mit drei E
 * **Spaces entdecken** — öffentliche Häuser suchen und beitreten
 * **Einladung annehmen** — einen Einladungs-Kurzcode einlösen
 
-**Voraussetzung fürs Erstellen: Du musst FSK 18 verifiziert sein** (also nach geprüftem Nachweis auf FSK 18 stehen — später läuft die Prüfung über die EU-Wallet). Bist du noch nicht verifiziert, ist „Haus erstellen" gesperrt mit einem Hinweis. Häuser für Kinder entstehen über den Antrags-Pfad einer berechtigten Institution (Schule, Verein, Gemeinde), nicht durch ein Kind selbst.
+**Voraussetzung fürs Erstellen: FSK 12.** Stehst du darunter, ist „Haus erstellen" gesperrt — mit einem Hinweis, woran es liegt. Solange Aregoland gebaut wird, wählst du deine Stufe selbst (Einstellungen → FSK Verifizierung); später kommt dafür der Nachweis über die EU-Wallet, und du bekommst Zeit dafür.
 
 Tippst du **„Haus erstellen"**, kommt die **Vorlagen-Auswahl** (7 Stück, jede mit kurzem Beschreibungstext):
 
@@ -60,11 +60,17 @@ Tippst du eine Vorlage an, klappen **zwei Knöpfe** auf:
 
 Du bist automatisch der **Gründer**.
 
-**Jedes Haus entsteht mit den strengsten Schutz-Schaltern:** FSK 18, nur Spitznamen erlaubt, FSK-Schutz und Anzeigename-Schutz immer an. Möchtest du einen Schalter lockern (Haus für jüngere Nutzer öffnen, Klarnamen erlauben, FSK-Schutz ausschalten), gehst du **nach dem Erstellen** in den Haus-Einstellungen den Antrags-Pfad **„Schutz-Schalter beantragen"** (siehe unten). Eine direkte Lockerung beim Anlegen ist bewusst nicht möglich — das ist das gemeinsame Schutzschild für Kinder.
+**Jedes Haus startet auf der strengsten Stufe: FSK 18**, und das FSK-Modul ist an. Beim Anlegen lässt sich daran nichts ändern — beides stellst du **nach dem Erstellen** in den Haus-Einstellungen ein, unter **„Altersfreigabe & Schutz-Schalter"** (siehe unten).
 
-### Schutz-Schalter beantragen
+### Altersfreigabe & Schutz-Schalter
 
-In den Haus-Einstellungen → **„Schutz-Schalter beantragen"**. Das Formular fragt: **Welcher Schalter?** (FSK-Stufe senken / FSK-Modul ausschalten), **Gewünschter Wert** (FSK 6 / 12 / 16), **Name der Institution**, **Webseite**, **Offizielle E-Mail**, **Begründung** — dann **„Antrag absenden"**. Aregoland prüft jeden Antrag von Hand (das Team sieht ihn sich an). Wird ein gelockerter Schutz 30 Tage nicht bestätigt, fällt das Haus automatisch auf FSK 18 zurück.
+In den Haus-Einstellungen unter **„Altersfreigabe & Schutz-Schalter"**. Dort stehen zwei Sachen, und sie funktionieren verschieden.
+
+**Für wen dein Haus offen ist, stellst du selbst ein — es gilt sofort.** Du wählst zwei Enden, **ab** und **bis**: „ab FSK 12 bis FSK 18" heißt, wer 12, 16 oder 18 hat, findet dein Haus und kann beitreten. Eine Lücke lässt sich gar nicht erst einstellen. Nur der Gründer darf das.
+
+**Hebst du das untere Ende an, fragt die App vorher nach** — wer darunter liegt, kommt dann nicht mehr herein, auch wer schon dabei ist. Senkst du das obere Ende, fällt niemand heraus: nach oben sperrt es das Finden, nicht das Drinbleiben.
+
+**Das FSK-Modul deines Hauses ganz auszuschalten ist weiterhin ein Antrag bei uns.** Dafür fragt das Formular nach **Name der Institution**, **Webseite**, **Offizieller E-Mail** und einer **Begründung** — dann **„Antrag absenden"**. Aregoland sieht sich jeden Antrag von Hand an.
 
 ### Andere einladen — per QR-Code / Kurzcode
 
