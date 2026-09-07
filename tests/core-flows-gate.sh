@@ -1432,6 +1432,25 @@ SMOKE_TESTS=(
   #        dieser hier deckt den zweiten Schritt und laeuft ueberall.
   #        Gegenprobe: Kapitel-Text geaendert, nicht gebaut -> rot.
   tests/bedienung-index-aktuell.smoke.mjs
+  # ERZEUGTE DATEIEN VOLLZAEHLIG REGISTRIERT (1737) — `scripts/erzeugte-dateien.json`
+  #        ist die Liste, aus der von AUSSEN gerechnet wird: nach einem Rebase
+  #        bessert AL genau die Erzeugnisse nach, deren Eingaben von der anderen
+  #        Seite hereingekommen sind. Der Fall dahinter: aendern ZWEI Deckblaetter
+  #        dieselbe Eingabe, bauen beide und committen beide ihr Erzeugnis, nimmt
+  #        der Rebase EINE der beiden Fassungen — ohne Konflikt und ohne ein Wort,
+  #        weil aus git-Sicht nur eine Seite die Datei angefasst hat (gemessen
+  #        07.09.2026: 11 von 27 Sprachen um 255/256 Byte daneben). Eine von Hand
+  #        gepflegte Liste ist beim dritten Mal unvollstaendig, und die Luecke ist
+  #        still: das nicht eingetragene Erzeugnis wird einfach nie nachgebessert.
+  #        Der Riegel sitzt DARUM hier, wo die Dateien entstehen — AL kann diese
+  #        Frage nicht stellen, es sieht die Datei erst, wenn sie schon falsch auf
+  #        main liegt (S12).
+  #        Er prueft NUR die Vollzaehligkeit, nicht die Aktualitaet — die messen
+  #        die beiden Wachen darueber, und dass jede davon hier im Gate haengt,
+  #        prueft er mit.
+  #        Gegenprobe: eine getrackte *.generated.* ohne Eintrag -> rot (auf dem
+  #        Bau-Server gemessen, Node v22.23.2).
+  tests/erzeugte-dateien-registriert.smoke.mjs
   # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
   #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
   #        wer dort klickt, hat noch kein Konto, die Hilfe IN der App erreicht
