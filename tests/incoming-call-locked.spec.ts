@@ -14,24 +14,59 @@ import { test, expect, type Page } from '@playwright/test';
  * Aras hat entschieden (1605g): „Wir haben dafür die Einstellung gemacht, das
  * der Nutzer selber entscheidet was und wo er sehen will." Der Anruf kommt also
  * durch; WAS dabei dasteht, entscheidet „Anruf: wer anruft" (Einstellungen →
- * Benachrichtigungen, `notif-content.ts`, Vorgabe AUS).
+ * Benachrichtigungen, `notif-content.ts`).
  *
- * DIE LÜCKE, DIE ER SCHLIESST — gemessen am Quelltext vor dem Bau: `showCallerName()`
- * hatte drei Fundstellen, alle drei in `use-p2p-handlers.ts` und alle drei für
- * die Meldung des BETRIEBSSYSTEMS (`nativeSetIncomingCallerName`,
- * `nativeNotifyMissedCallCaller`). Der eigene Streifen der App fragte den
- * Schalter nirgends — die Einstellung galt also überall außer dort, wo die App
- * selbst über der eigenen Sperre steht.
+ * DIE VORGABE IST AN, NICHT AUS — und das ist die wichtigste Zahl hier, weil sie
+ * bestimmt, für wen sich überhaupt etwas ändert. Gemessen (Befund des Prüfers,
+ * 1605m): `NOTIF_CONTENT_DEFAULTS.caller_name` steht auf `true`, und gelesen
+ * wird `raw.caller_name !== false` — unberührt heißt also AN, mit Grund (459,
+ * Aras: „zuverlässig, zumindest anonym"). Wer den Schalter nie angefasst hat —
+ * das ist fast jeder — sieht den Namen hinter der Sperre weiterhin. Die erste
+ * Fassung dieses Kopfes behauptete „Vorgabe AUS"; das war falsch und las sich
+ * wie „hinter der Sperre steht normalerweise kein Name". DER UNBERÜHRTE FALL
+ * STEHT DARUM ALS EIGENER HALT UNTEN — ein Aufbau, der den Schalter in jedem
+ * Fall setzt, bekommt den häufigsten Zustand überhaupt nie zu Gesicht.
+ *
+ * DIE LÜCKE, DIE ER SCHLIESST — gemessen am Quelltext vor dem Bau (`44dff464^`,
+ * `git grep` über `src`): `showCallerName()` hatte VIER Aufrufe, alle vier in
+ * `use-p2p-handlers.ts` und alle vier für die Meldung des BETRIEBSSYSTEMS
+ * (`nativeSetIncomingCallerName` zweimal, `nativeNotifyMissedCallCaller`, dazu
+ * eine Abfrage in einem `if`). Der eigene Streifen der App fragte den Schalter
+ * nirgends — die Einstellung galt also überall außer dort, wo die App selbst
+ * über der eigenen Sperre steht. (Die erste Fassung sagte „drei"; der Schluss
+ * blieb derselbe, die Zahl nicht.)
  *
  * WAS DIESER LAUF NICHT IST: eine Quelltext-Prüfung. Er lädt die ECHTE
  * Komponente über den Prüfstand und liest, was auf dem Schirm steht.
  *
+ * WAS SICH AM SICHTBAREN TEXT GEÄNDERT HAT, damit es niemand für nichts hält:
+ * die zwei Zeilen standen vorher als deutscher Festtext im Bauteil
+ * („Eingehender Anruf …") und stehen jetzt als `call.incomingAudio` /
+ * `call.incomingVideo`. Kein NEUER Schlüssel — beide gibt es in allen 27
+ * Sprachen (nachgezählt), und `CallOverlay` benutzt genau dieselben. Zwei
+ * Folgen, beide gemessen: der Streifen ist ab jetzt übersetzt statt deutsch,
+ * und die drei Punkte am Ende fallen weg (sie standen im Festtext, nicht im
+ * Schlüssel). Die erste Fassung schrieb „es entsteht kein neuer Text" — richtig
+ * war daran nur der Teil über die Schlüssel.
+ *
  * WARUM AM PRÜFSTAND UND NICHT AN DER ECHTEN APP: ein eingehender Anruf entsteht
  * aus einem P2P-Signal; ihn herzustellen hieße, eine zweite echte Gegenstelle
  * aufzubauen (`call-2ctx-e2e.spec.ts` tut das, mit WebRTC und Minuten). Gemessen
- * ist hier der Vertrag der Komponente — Zustand rein, Oberfläche raus. Dass der
- * Aufrufer `locked` wirklich mitgibt, misst dieser Lauf NICHT; das ist der
- * benannte Rest, und `App.tsx` trägt den Grund an der Stelle.
+ * ist hier der Vertrag der Komponente — Zustand rein, Oberfläche raus.
+ *
+ * DASS DER AUFRUFER `locked` WIRKLICH MITGIBT, misst dieser Lauf nicht. Er ist
+ * deshalb aber keine offene Frage mehr: der Prüfer hat es an der ECHTEN App
+ * nachgeholt (1605m) — echter Sperr-Schirm, echter Streifen, nur der Zustand
+ * eingespeist, die Verdrahtung unangetastet; alle sechs Verfassungen wie hier,
+ * und sein Instrument wird mit einem Mutanten rot. Steht hier, damit der
+ * Nächste den Rest nicht für ungemessen hält.
+ *
+ * DER AUFBAU-MODUS IST EIN RANDFALL, KEIN NORMALFALL — auch das aus 1605m: bei
+ * nur EINEM Anruf gibt `App.tsx` dem Streifen `null` (`incomingCall.roomId !==
+ * connectingCall?.roomId`), es steht dann das Anruf-Fenster da. Der Streifen
+ * erreicht diesen Zustand nur, wenn daneben ein anderer Anruf im Aufbau ist.
+ * Erreichbar ist er, also wird er hier gemessen; wer ihn an der echten App
+ * sucht, braucht zwei Anrufe.
  *
  * JEDER HALT HAT EINEN ANKER. Der Lauf prüft an drei Stellen ABWESENHEIT (der
  * Name steht NICHT da) — und die ist an einem leeren Wirt trivial wahr. Vor
@@ -42,19 +77,37 @@ import { test, expect, type Page } from '@playwright/test';
  * gesetzt, und ein Aufbau, bei dem das stillschweigend misslingt, bestünde jede
  * Abwesenheits-Prüfung.
  *
- * ZAHLEN — gemessen am 07.09.2026 gegen `c11bf6ff`, je 5 Läufe, jeder Mutant
+ * ZAHLEN — gemessen am 07.09.2026 gegen `4728c45a`, je 5 Läufe, jeder Mutant
  * einzeln gesetzt und danach zurückgedreht:
- *   heiler Baum                                         5/5 GRÜN (20 von 20 Fällen)
+ *   heiler Baum                                         5/5 GRÜN (25 von 25 Fällen)
  *   `nameZeigen` fest auf `true` (der Stand VOR 1605g)  5/5 ROT — „Sperre + Schalter AUS" UND „Video/Aufbau"
- *   `nameZeigen` fest auf `false`                       5/5 ROT — „ohne Sperre" UND „Schalter AN"
- *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — NUR „Schalter AN"
- * Zusammen sterben sie an allen VIER Fällen; jeder Fall wird von mindestens
+ *   `nameZeigen` fest auf `false`                       5/5 ROT — „ohne Sperre", „unberührt" UND „Schalter AN"
+ *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — „unberührt" UND „Schalter AN"
+ * Zusammen sterben sie an allen fünf Fällen; jeder Fall wird von mindestens
  * einem Mutanten getroffen, es bleibt also keiner unbelegt.
  * Der dritte ist der, der sonst gefehlt hätte: ohne ihn wäre „hinter der Sperre
  * kein Name" auch dann grün, wenn der Schalter überhaupt nicht gelesen wird —
  * und dann stünde dort eine Regel von uns statt der Wahl des Nutzers.
  * Absichtlich GRÜN gebliebener Mutant: `nameZeigen` durchgängig in `zeigeName`
- * umbenannt → 5/5 grün (der Lauf hängt am Ergebnis, nicht am Namen).
+ * umbenannt → 5/5 grün, 25 von 25 Fällen (der Lauf hängt am Ergebnis, nicht am
+ * Namen).
+ *
+ * AUF DER GATE-LAUFZEIT GEMESSEN: eigene Bühne auf dem Bau-Server (`ssh
+ * forgejo`, `/root/buehne-1605`, eigene Paket-Kopie, danach entfernt), Node
+ * v22.23.2 statt v22.22.1 — elf Runden à 25 Fällen.
+ *
+ * EINMAL GESEHEN, NICHT REPRODUZIERBAR, und das steht hier, damit ein Rot an
+ * dieser Stelle nicht als neu gilt: die ERSTE Runde dort war 20 grün / 5 rot —
+ * also EIN Fall in allen fünf Wiederholungen, mithin nicht zufällig, sondern
+ * für diesen Moment fest. WELCHER Fall, weiß ich nicht: die Ausgabe war auf die
+ * Zusammenfassung gefiltert, und die Artefakte hat der nächste Lauf
+ * weggeräumt — das ist mein Fehler und der Grund, warum hier eine Lücke steht
+ * statt einer Ursache. Danach 10 Runden = 250 Fälle grün, darunter: mit
+ * gelöschtem Vite-Zwischenspeicher, mit frisch kopiertem `node_modules`, und
+ * einmal die Startfolge Zeichen für Zeichen nachgestellt (Bühne gelöscht, neu
+ * übertragen, Pakete neu kopiert, sofort gefahren). Macht 275 von 280 Fällen
+ * grün, alle fünf roten in EINER Runde. Wer hier ein Rot sieht: es wäre das
+ * zweite Mal — dann ist die Ursache zu suchen, nicht der Lauf zu wiederholen.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
@@ -123,6 +176,28 @@ test.describe('Anruf-Streifen hinter der Sperre (1605g)', () => {
       }),
       'Annehmen muss weiter gehen',
     ).toContain('accept');
+  });
+
+  test('UNBERÜHRT verhält sich wie die Vorgabe — und die ist AN', async ({ page }) => {
+    // Der häufigste Zustand überhaupt: der Schalter wurde nie angefasst. Ein
+    // Aufbau, der ihn in jedem Fall setzt, bekommt ihn nie zu Gesicht — und
+    // genau daran ist die erste Fassung dieses Laufs vorbeigegangen, die
+    // „Vorgabe AUS" in den Kopf schrieb, während sie AN ist.
+    //
+    // Der Halt sagt bewusst nichts darüber, ob das RICHTIG ist. Er hält fest,
+    // was gilt: unberührt steht der Name hinter der Sperre. Kippt jemand die
+    // Vorgabe, wird dieser Lauf rot — und das ist der Punkt, denn das wäre eine
+    // Produkt-Entscheidung und keine, die still passieren darf.
+    await mount(page, { locked: true, callerName: null });
+    expect(
+      await text(page),
+      'unberührt + Sperre: der Name steht da, weil die Vorgabe AN ist',
+    ).toContain(NAME);
+
+    // Ohne Sperre erst recht — sonst hinge die Zeile darüber an der Sperre
+    // statt an der Vorgabe.
+    await mount(page, { locked: false, callerName: null });
+    expect(await text(page), 'unberührt ohne Sperre: der Name steht da').toContain(NAME);
   });
 
   test('MIT Sperre und Schalter AN steht der Name da', async ({ page }) => {

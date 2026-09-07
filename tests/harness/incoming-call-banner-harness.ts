@@ -25,15 +25,26 @@ import i18n from '@/i18n/i18n';
 // Dieselbe Stil-Wurzel wie main.tsx — ohne sie haetten die Knoepfe keine Groesse.
 import '@/styles/index.css';
 import IncomingCallBanner, { type IncomingCallInfo } from '@/app/components/IncomingCallBanner';
-import { saveNotifContentSettings, loadNotifContentSettings } from '@/app/lib/notif-content';
+import {
+  saveNotifContentSettings,
+  loadNotifContentSettings,
+  NOTIF_CONTENT_DEFAULTS,
+  NOTIF_CONTENT_KEY,
+} from '@/app/lib/notif-content';
 
 const HOST_ID = 'incoming-call-host';
 
 export interface MountProps {
   /** Deckt gerade eine Vollbild-Sperre den Schirm? */
   locked: boolean;
-  /** Schalter „Anruf: wer anruft" — über den echten Speicher-Weg gesetzt. */
-  callerName: boolean;
+  /**
+   * Schalter „Anruf: wer anruft".
+   *   true/false — über den echten Speicher-Weg gesetzt (`saveNotifContentSettings`).
+   *   null       — UNBERÜHRT: der Eintrag wird weggeräumt, es gilt die Vorgabe.
+   *                Das ist der häufigste Zustand überhaupt und der einzige, den
+   *                ein Aufbau, der immer schreibt, nie zu Gesicht bekommt.
+   */
+  callerName: boolean | null;
   chatName?: string;
   callType?: 'audio' | 'video';
   /** Aufbau-Modus (739): an der System-Meldung schon angenommen. */
@@ -48,7 +59,12 @@ export interface BannerProbe {
   events(): string[];
   /** Der sichtbare Text des Banners, zusammengezogen. */
   text(): string;
-  /** Steht der Schalter wirklich so, wie der Aufbau ihn wollte? */
+  /**
+   * Steht der Schalter wirklich so, wie der Aufbau ihn wollte? Beim unberührten
+   * Fall heißt das zweierlei: der Eintrag ist WIRKLICH weg, und die Vorgabe
+   * greift. Ohne die erste Hälfte würde ein liegengebliebener Eintrag aus einem
+   * früheren Fall den Halt still zu einem anderen machen.
+   */
   settingIsSet(): boolean;
 }
 
@@ -61,7 +77,7 @@ declare global {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let events: string[] = [];
-let gewollt = false;
+let gewollt: boolean | null = false;
 
 function cleanup() {
   root?.unmount();
@@ -76,9 +92,16 @@ const probe: BannerProbe = {
     events = [];
     await i18n.changeLanguage(props.language ?? 'de');
 
-    // Über den Weg der Einstellungs-Seite, nicht über den rohen Schlüssel.
+    // Über den Weg der Einstellungs-Seite, nicht über den rohen Schlüssel — der
+    // Lauf soll die Schreibweise der App prüfen und nicht die eigene.
+    // `null` heißt: gar nichts schreiben, sondern den Eintrag WEGRÄUMEN. Dann
+    // greift die Vorgabe, und die ist das, was fast jeder Mensch anliegen hat.
     gewollt = props.callerName;
-    saveNotifContentSettings({ ...loadNotifContentSettings(), caller_name: props.callerName });
+    if (props.callerName === null) {
+      localStorage.removeItem(NOTIF_CONTENT_KEY);
+    } else {
+      saveNotifContentSettings({ ...loadNotifContentSettings(), caller_name: props.callerName });
+    }
 
     const incomingCall: IncomingCallInfo = {
       roomId: 'raum-1',
@@ -115,7 +138,11 @@ const probe: BannerProbe = {
   unmount: cleanup,
   events: () => [...events],
   text: () => (host?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-  settingIsSet: () => loadNotifContentSettings().caller_name === gewollt,
+  settingIsSet: () =>
+    gewollt === null
+      ? localStorage.getItem(NOTIF_CONTENT_KEY) === null &&
+        loadNotifContentSettings().caller_name === NOTIF_CONTENT_DEFAULTS.caller_name
+      : loadNotifContentSettings().caller_name === gewollt,
 };
 
 window.__bannerProbe = probe;

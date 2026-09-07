@@ -72,6 +72,13 @@ interface Props {
    * diese Einstellung nicht ankam: es liegt mit `z-[200]` ÜBER jeder Sperre und
    * zeigte den Namen unabhängig davon. Der Anruf selbst bleibt unangetastet —
    * er klingelt, und angenommen wird er auch weiterhin am gesperrten Gerät.
+   *
+   * DIE VORGABE DES SCHALTERS IST AN, nicht aus (`NOTIF_CONTENT_DEFAULTS`,
+   * gelesen als `raw.caller_name !== false`). Für den, der nie etwas eingestellt
+   * hat — also fast jeden — ändert dieser Riegel darum NICHTS; er gibt dem, der
+   * sich entschieden hat, seine Entscheidung auch hier. Wer das für zu wenig
+   * hält, ändert die Vorgabe und nicht diese Zeile: das ist Produkt und liegt
+   * bei Aras (Befund des Prüfers, 1605m).
    */
   locked?: boolean;
 }
@@ -156,8 +163,18 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
               </div>
               <div className="flex-1 min-w-0">
                 {/* Ohne Namen rückt die Art des Anrufs auf die erste Zeile — sonst
-                    stünde dort eine leere fette Zeile. Es entsteht kein neuer Text:
-                    dieselben Schlüssel, nur eine Zeile höher. */}
+                    stünde dort eine leere fette Zeile. KEIN NEUER SCHLÜSSEL: die
+                    zwei Zeilen standen vorher als deutscher Festtext hier drin und
+                    kommen jetzt aus denselben Schlüsseln, die `CallOverlay` schon
+                    benutzt (in allen 27 Sprachen vorhanden). Der sichtbare Text
+                    ändert sich dabei sehr wohl: übersetzt statt deutsch (A14), und
+                    die drei Punkte am Ende fallen weg — die standen im Festtext,
+                    nicht im Schlüssel (1605m).
+                    Ohne `defaultValue`, anders als beim Nachbarn `call.connecting`
+                    eine Zeile tiefer: beide Schlüssel gibt es in allen 27 Sprachen
+                    (nachgezählt), ein Rückfalltext würde ein fehlendes Wort also
+                    nur verdecken statt es sichtbar zu machen. `CallOverlay` ruft
+                    dieselben zwei ebenfalls ohne. */}
                 {nameZeigen && <p className="text-fg font-bold truncate">{incomingCall.chatName}</p>}
                 <p className={nameZeigen ? "text-fg-muted text-sm" : "text-fg font-bold"}>
                   {connecting

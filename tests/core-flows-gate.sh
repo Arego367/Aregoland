@@ -8869,18 +8869,40 @@ PLAYWRIGHT_TESTS=(
   #        ARAS HAT ENTSCHIEDEN (1605g): „Wir haben dafuer die Einstellung
   #        gemacht, das der Nutzer selber entscheidet was und wo er sehen will."
   #        Der Anruf kommt also durch; WAS dabei dasteht, entscheidet „Anruf: wer
-  #        anruft" (Einstellungen -> Benachrichtigungen, Vorgabe AUS).
-  #        DIE LUECKE, DIE ER SCHLIESST — am Quelltext vor dem Bau gemessen:
-  #        `showCallerName()` hatte DREI Fundstellen, alle drei in
-  #        use-p2p-handlers.ts und alle drei fuer die Meldung des
-  #        BETRIEBSSYSTEMS. Der eigene Streifen der App fragte den Schalter
-  #        nirgends — die Einstellung galt ueberall ausser dort, wo die App
-  #        selbst ueber der eigenen Sperre steht.
-  #        VIER FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
-  #        ohne Sperre (Schalter egal), mit Sperre + Schalter AUS, mit Sperre +
-  #        Schalter AN, sowie Video-Anruf und Aufbau-Modus (739). Die letzten
-  #        zwei tauschen die Textzeile aus und waeren an einer Fassung
-  #        vorbeigegangen, die nur den Audio-Fall abdeckt.
+  #        anruft" (Einstellungen -> Benachrichtigungen).
+  #        DIE VORGABE IST AN, NICHT AUS — die wichtigste Zahl hier, weil sie
+  #        bestimmt, fuer wen sich ueberhaupt etwas aendert. Gemessen (Befund
+  #        des Pruefers, 1605m): `NOTIF_CONTENT_DEFAULTS.caller_name` ist `true`,
+  #        gelesen wird `raw.caller_name !== false` — unberuehrt heisst AN, mit
+  #        Grund (459). Wer den Schalter nie angefasst hat, also fast jeder,
+  #        sieht den Namen hinter der Sperre weiterhin. Die erste Fassung dieses
+  #        Eintrags sagte „Vorgabe AUS"; das las sich wie „hinter der Sperre
+  #        steht normalerweise kein Name" und war falsch.
+  #        DIE LUECKE, DIE ER SCHLIESST — am Quelltext vor dem Bau gemessen
+  #        (44dff464^, git grep ueber src): `showCallerName()` hatte VIER
+  #        Aufrufe, alle vier in use-p2p-handlers.ts und alle vier fuer die
+  #        Meldung des BETRIEBSSYSTEMS. Der eigene Streifen der App fragte den
+  #        Schalter nirgends — die Einstellung galt ueberall ausser dort, wo die
+  #        App selbst ueber der eigenen Sperre steht. (Erste Fassung: „drei" —
+  #        der Schluss blieb, die Zahl nicht.)
+  #        WAS SICH AM SICHTBAREN TEXT GEAENDERT HAT, damit es niemand fuer
+  #        nichts haelt: die zwei Zeilen standen vorher als deutscher Festtext im
+  #        Bauteil und stehen jetzt als call.incomingAudio/call.incomingVideo.
+  #        Kein NEUER Schluessel — beide gibt es in allen 27 Sprachen
+  #        (nachgezaehlt), und CallOverlay benutzt dieselben. Zwei Folgen, beide
+  #        gemessen: der Streifen ist ab jetzt uebersetzt statt deutsch, und die
+  #        drei Punkte am Ende fallen weg. „Es entsteht kein neuer Text" stimmte
+  #        nur fuer die Schluessel.
+  #        FUENF FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
+  #        ohne Sperre (Schalter egal), mit Sperre + Schalter AUS, UNBERUEHRT,
+  #        mit Sperre + Schalter AN, sowie Video-Anruf und Aufbau-Modus (739).
+  #        Der UNBERUEHRTE Fall ist der wichtigste und kam erst mit 1605m dazu:
+  #        ein Aufbau, der den Schalter in jedem Fall setzt, bekommt den
+  #        haeufigsten Zustand ueberhaupt nie zu Gesicht. Kippt jemand die
+  #        Vorgabe, wird dieser Lauf rot — und genau das soll er, denn das waere
+  #        eine Produkt-Entscheidung und keine, die still passieren darf. Die
+  #        letzten zwei Faelle tauschen die Textzeile aus und waeren an einer
+  #        Fassung vorbeigegangen, die nur den Audio-Fall abdeckt.
   #        DIE GEGENRICHTUNG STEHT IM SELBEN HALT: mit ausgeschaltetem Schalter
   #        muss die Anruf-Zeile stehenbleiben UND „Annehmen" weiter melden. Ein
   #        Streifen, der gar nichts mehr sagt, waere kein Schutz, sondern ein
@@ -8892,29 +8914,50 @@ PLAYWRIGHT_TESTS=(
   #        ueber den echten Speicher-Weg (`saveNotifContentSettings`), und ein
   #        Aufbau, bei dem das stillschweigend misslingt, bestuende jede
   #        Abwesenheits-Pruefung.
-  #        VERLAESSLICHKEIT — gemessen 07.09.2026 gegen c11bf6ff, je 5 Laeufe,
+  #        VERLAESSLICHKEIT — gemessen 07.09.2026 gegen 4728c45a, je 5 Laeufe,
   #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
-  #          heiler Baum                          5 von 5 gruen (20 von 20 Faellen)
+  #          heiler Baum                          5 von 5 gruen (25 von 25 Faellen)
   #          `nameZeigen` fest `true` (Stand VOR 1605g)  5 von 5 rot — „Sperre +
   #                                               Schalter AUS" UND „Video/Aufbau"
-  #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre" UND
-  #                                               „Schalter AN"
+  #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre",
+  #                                               „unberuehrt" UND „Schalter AN"
   #          `nameZeigen = !locked` (Schalter gar
-  #           nicht gelesen)                      5 von 5 rot — NUR „Schalter AN"
+  #           nicht gelesen)                      5 von 5 rot — „unberuehrt" UND
+  #                                               „Schalter AN"
   #        Der dritte Mutant ist der, der sonst gefehlt haette: ohne ihn waere
   #        „hinter der Sperre kein Name" auch dann gruen, wenn der Schalter
   #        ueberhaupt nicht gelesen wird — und dann staende dort eine Regel von
   #        uns statt der Wahl des Nutzers. Absichtlich GRUEN gebliebener Mutant:
-  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 20 von 20 gruen.
+  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 25 von 25 gruen.
   #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
   #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
-  #        node v22.23.2 — 20 von 20 gruen, Mutant „immer Name" dort 5 von 5 rot.
-  #        WAS ER NICHT MISST, benannt: dass der AUFRUFER `locked` wirklich
-  #        mitgibt. Der Lauf montiert die Komponente im Pruefstand
+  #        node v22.23.2 — elf Runden a 25 Faellen.
+  #        EINMAL GESEHEN, NICHT REPRODUZIERBAR — und das steht hier, damit ein
+  #        Rot an dieser Stelle nicht als neu gilt: die ERSTE Runde auf dem
+  #        Bau-Server war 20 gruen / 5 rot, also EIN Fall in allen fuenf
+  #        Wiederholungen. Welcher, weiss ich nicht — die Ausgabe war auf die
+  #        Zusammenfassung gefiltert, und die Artefakte hat der naechste Lauf
+  #        weggeraeumt. Danach 10 Runden = 250 Faelle gruen, darunter: mit
+  #        geloeschtem Vite-Zwischenspeicher, mit frisch kopiertem
+  #        node_modules, und einmal die Startfolge Zeichen fuer Zeichen
+  #        nachgestellt (Buehne geloescht, neu uebertragen, Pakete neu kopiert,
+  #        sofort gefahren) — gruen. Macht 275 von 280 Faellen gruen, alle fuenf
+  #        roten in EINER Runde. Wer hier ein Rot sieht: es waere das zweite Mal,
+  #        und dann ist die Ursache zu suchen statt zu wiederholen.
+  #        WAS ER NICHT MISST: dass der AUFRUFER `locked` wirklich mitgibt. Der
+  #        Lauf montiert die Komponente im Pruefstand
   #        (tests/harness/incoming-call-banner-harness.ts) und misst ihren
-  #        Vertrag — Zustand rein, Oberflaeche raus. Ein eingehender Anruf an der
-  #        echten App braeuchte eine zweite echte Gegenstelle (call-2ctx-e2e,
-  #        WebRTC und Minuten). Der Grund steht in App.tsx an der Stelle.
+  #        Vertrag — Zustand rein, Oberflaeche raus. Offen ist das aber NICHT
+  #        mehr: der Pruefer hat es an der ECHTEN App nachgeholt (1605m) —
+  #        echter Sperr-Schirm, echter Streifen, nur der Zustand eingespeist,
+  #        alle sechs Verfassungen wie hier, und sein Instrument wird mit einem
+  #        Mutanten rot.
+  #        DER AUFBAU-MODUS IST EIN RANDFALL, ebenfalls aus 1605m: bei nur EINEM
+  #        Anruf gibt App.tsx dem Streifen `null` (roomId-Vergleich mit
+  #        connectingCall), es steht dann das Anruf-Fenster da. Der Streifen
+  #        erreicht den Zustand nur, wenn daneben ein anderer Anruf im Aufbau
+  #        ist — erreichbar, also gemessen; an der echten App braucht man dafuer
+  #        zwei Anrufe.
   tests/incoming-call-locked.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
