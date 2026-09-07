@@ -4316,10 +4316,6 @@
         "a": "Each session generates new ECDH keys (P-256). An AES-256-GCM session key is derived from them. Every message gets its own random IV. This provides forward secrecy per session — a compromised key doesn't affect past sessions."
       },
       {
-        "q": "What happens to my data when I reset my account?",
-        "a": "Everything that identifies you on the server is deleted: your Aregoland profile entry, your push tokens, your directory entry. Spaces you founded are handed on instead of deleted: they stay for 60 days, the first heir is asked and has 14 days, then the next one. If nobody accepts, the Space is deleted afterwards. You can set each Space to „dissolve\" — then it goes right away with you. Spaces where you were only a member stay anyway (you are just removed). Locally the whole app storage is cleared. Your AL-ID assignment is deleted along with it — the server does not remember which number belonged to you. All that is left, for 30 days, is your old Aregoland ID as a „tombstone\" (without any data), so that offline devices coming online later recognise „this account no longer exists\" and clean themselves up automatically. After 30 days that is gone too."
-      },
-      {
         "q": "What is kept, what is gone for good?",
         "a": "Gone for good: AL-ID, your profile, push tokens, directory entry, the EUDI-to-AL-ID link. Spaces you founded are handed on instead — only if you set them to „dissolve\" or nobody takes over are they gone too. Kept: messages you sent in the past stay on the recipients' devices — Aregoland cannot recall them. Anyone who saved you as a contact sees your old profile data until they delete it themselves. Rooms where you were only a member carry on without you. A trace of your EUDI hash stays on the server — only the note that this hash once had an account, without any data attached; it disappears by itself after 6 months, and sooner as soon as you sign up again with the same hash. Your EUDI hash stays yours — you can create a new Aregoland account with the same EUDI wallet at any time (new ID, no link to the old one)."
       },
