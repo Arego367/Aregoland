@@ -29411,7 +29411,27 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
+      // 1658: `space-mls:` gehoert in dieselbe Klammer wie die beiden anderen
+      // Haus-Raeume. Er stand hier nicht drin und fiel in den Rest-Zweig — der
+      // dritte Haus-Raum fasste damit ZWEI Leitungen, waehrend `space-chat:` und
+      // `space-meta:` desselben Hauses 500 durften. Gemessen (Tester, 1665, bei
+      // der Gegenprobe zu 1535): Geraet 1 und 2 kamen hinein, Geraet 3, 4 und 5
+      // bekamen `close 1008 Room full`; an `space-meta:` kamen dieselben fuenf
+      // alle hinein. Alle fuenf waren nachgewiesene Zugehoerige desselben Hauses.
+      //
+      // Die Zahl ist nicht frei gewaehlt: sie misst, wieviele Geraete ein Haus
+      // haben kann, und diese Frage ist an `space-chat:` schon beantwortet. Jedes
+      // Mitglieds-Geraet haengt in allen drei Raeumen — eine kleinere Zahl hier
+      // waere eine zweite, stillere Antwort auf dieselbe Frage.
+      //
+      // WARUM DAS MEHR IST ALS EINE SCHIEFE ZAHL: `commit-broadcast.ts` meldet
+      // sich OHNE `mux: true` an (beide `join`-Rahmen, im `onReady` von
+      // `attachSpaceSocketAuth`). Fuer eine Nicht-Mux-Leitung kappt ein voller
+      // Raum unten nicht den Beitritt, sondern die ganze Leitung mit `1008`. In
+      // einem Haus mit mehr als zwei MLS-Geraeten kam das dritte damit gar nicht
+      // in die Schluessel-Verteilung — und diese Leitungen verbinden sich nicht
+      // von selbst neu.
+      const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta || isSpaceMls) ? 500 : 2;
       if (room.size >= limit) {
         // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
         // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
