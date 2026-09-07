@@ -2069,6 +2069,13 @@ SMOKE_TESTS=(
   # einem anderen Halt: Fenster immer offen -> 11 rot; Zettel-Pflicht raus -> 6;
   # Fenster immer zu -> 5; Riegel wird still -> 1; nur umbenannt -> 0.
   #
+  # 1629ab: die Abweisung war nur im EIN-GERAETE-Haushalt laut. Die Gruende gingen
+  # allein ueber `failed`, und das fuellt sich nur, wenn am Ende gar nichts sass —
+  # kam ein zweites eigenes Geraet zum Zug, fiel der Sammler weg und der Nutzer
+  # bekam still einen anderen Stand. Jeder abgewiesene Kandidat steht jetzt mit
+  # Grund in `unusedCandidates` (P16). Zwei weitere Mutanten, je 1 rot und an
+  # verschiedenen Halten: nicht mehr melden; immer melden.
+  #
   # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
   # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports

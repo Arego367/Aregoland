@@ -1602,6 +1602,22 @@ export interface CloudRestoreResult {
    * Stand nicht — es steht hier, damit es nicht wieder still werden kann.
    */
   dropped: { category: string; keys: string[] }[];
+  /**
+   * 1629ab — JEDER Kandidat, der hier nicht genommen wurde, mit dem Grund. Auch
+   * dann, wenn ein späterer Kandidat derselben Kategorie danach durchging.
+   *
+   * WARUM ES DAS BRAUCHT: Die Gründe wurden bis dahin nur gemeldet, wenn am Ende
+   * GAR NICHTS saß (`if (!settled)`). Kam ein zweites eigenes Gerät zum Zug, fiel
+   * der ganze Sammler weg — der Nutzer bekam einen ANDEREN Stand als den, den das
+   * abgewiesene Paket trug, und nichts sagte es ihm (gemessen vom Prüfer, 1629ab:
+   * ein Gerät mit alter App-Fassung trug den neuesten Stand, ein zweites einen
+   * älteren; angekommen ist der ältere, `failed`/`skipped`/`dropped` alle leer).
+   *
+   * Die Abweisung selbst ist richtig und bleibt. Falsch war die Zusage darüber:
+   * „das ist laut" galt nur, solange das abgewiesene Gerät die EINZIGE Quelle war
+   * (**P16**).
+   */
+  unusedCandidates: { category: string; storageKey: string; reason: string }[];
   /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
   binary: { restored: number; skipped: number };
 }
@@ -1626,7 +1642,7 @@ export async function runCloudRestore(
   const respectScope = opts.respectScope ?? true;
   const force = opts.force ?? false;
   const result: CloudRestoreResult = {
-    ran: false, restored: [], skipped: [], failed: [], dropped: [],
+    ran: false, restored: [], skipped: [], failed: [], dropped: [], unusedCandidates: [],
     binary: { restored: 0, skipped: 0 },
   };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
@@ -1655,6 +1671,14 @@ export async function runCloudRestore(
     // ausfällt, darf die Kategorie nicht mitnehmen.
     let settled = false;
     const problems: string[] = [];
+    // 1629ab: Ein Grund geht IMMER nach außen, nicht nur wenn am Ende gar nichts
+    // saß. `problems` speist weiterhin die `failed`-Meldung für den Fall, dass die
+    // ganze Kategorie ausfällt; `unusedCandidates` sagt daneben, welcher Kandidat
+    // warum nicht genommen wurde — auch wenn ein späterer durchging.
+    const verwirf = (storageKey: string, reason: string) => {
+      problems.push(`${storageKey}: ${reason}`);
+      result.unusedCandidates.push({ category: contentType, storageKey, reason });
+    };
     for (const meta of candidates) {
       const seenKey = meta.storageKey;
       if (!force && loadState[seenKey] && Date.parse(loadState[seenKey]) >= Date.parse(meta.updatedAt)) {
@@ -1701,19 +1725,39 @@ export async function runCloudRestore(
         //
         // WAS DAS NICHT KANN, und darum steht es hier: eine Kopie, die schon VOR dem
         // Rollout im Schließfach lag, behält ihren alten Anbieter-Stempel und bleibt
-        // damit dauerhaft berechtigt. Sie kann ein neueres ehrliches Paket aber nicht
-        // überholen — dafür müsste sie neu abgelegt werden, und genau das kostet sie
-        // die Berechtigung. Der Rest heilt also mit dem nächsten Sicherungs-Lauf
-        // irgendeines eigenen Geräts (als eigener Halt gemessen).
+        // damit dauerhaft berechtigt.
+        //
+        // Hier stand dazu „sie kann ein neueres ehrliches Paket aber nicht überholen
+        // — dafür müsste sie neu abgelegt werden" und „der Rest heilt mit dem
+        // nächsten Sicherungs-Lauf irgendeines eigenen Geräts". BEIDES IST FALSCH,
+        // gemessen vom Prüfer (1629ab):
+        //
+        //   • Überholen muss sie nicht. Der Angreifer LÖSCHT das ehrliche Objekt —
+        //     er darf ja in dasselbe Schließfach schreiben, und das schließt das
+        //     Aufräumen ein. Danach ist seine Kopie der einzige Kandidat: `fsk` fiel
+        //     von 6 auf 16, wiederholbar, `failed: []`, und auch ohne `force`.
+        //   • Heilen kann es diesen Pfad nie. Ein Pfad wird nur von SEINEM Gerät
+        //     überschrieben (`backupObjectKey` ist stabil je Gerät und Kategorie) —
+        //     und das entfernte Gerät sichert nicht mehr. Genau dieses Gerät ist der
+        //     Angreifer, den dieses Deckblatt misst.
+        //
+        // Der Höchststand fängt es auch nicht: er steht unter `if (packet)`, ein
+        // zettel-loses Objekt wird also weder gegen ihn gehalten noch setzt es einen.
+        //
+        // Die Fläche schrumpft, sobald jedes eigene Geräte-Paket einmal modern
+        // geschrieben wurde; die Pfade stillgelegter Geräte bleiben. Sie zu schließen
+        // hieße, an DIESEN Riegel eine dritte Bedingung zu hängen — nach A20 ist das
+        // der Punkt, an dem entschieden statt gebolzt wird. Die Entscheidung liegt
+        // beim CEO, nicht hier.
         if (!packet && meta.preZettelEligible !== true) {
-          problems.push(`${seenKey}: paket_ohne_beipackzettel`);
+          verwirf(seenKey, 'paket_ohne_beipackzettel');
           continue;
         }
         // Der Beipackzettel sagt selbst, wohin das Paket gehört und wann sein
         // Inhalt entstand. Passt er nicht zum Pfad, ist das Paket an eine Stelle
         // gelegt worden, für die es nicht geschrieben wurde.
         if (packet && (packet.deviceId !== meta.deviceId || packet.category !== contentType)) {
-          problems.push(`${seenKey}: paket_gehoert_nicht_hierher`);
+          verwirf(seenKey, 'paket_gehoert_nicht_hierher');
           continue;
         }
         // Und: ein Stand, der aus diesem Pfad schon einmal hier war, kommt nicht
@@ -1722,7 +1766,7 @@ export async function runCloudRestore(
         if (packet) {
           const seenStand = standState[seenKey];
           if (seenStand && Date.parse(packet.writtenAt) <= Date.parse(seenStand)) {
-            problems.push(`${seenKey}: stand_schon_dagewesen`);
+            verwirf(seenKey, 'stand_schon_dagewesen');
             continue;
           }
         }
@@ -1749,7 +1793,7 @@ export async function runCloudRestore(
         settled = true;
         break;
       } catch (err) {
-        problems.push(`${seenKey}: ${err instanceof Error ? err.message : String(err)}`);
+        verwirf(seenKey, err instanceof Error ? err.message : String(err));
       }
     }
     if (!settled) {

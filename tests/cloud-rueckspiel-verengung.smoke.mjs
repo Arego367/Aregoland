@@ -15,7 +15,10 @@
 //      einem Wert ableitbar, den der Server im Klartext kennt und jedes entfernte
 //      Gerät behält. Er öffnet nur noch, was der ANBIETER vor dem Ende des Übergangs
 //      abgelegt hat — und das kann kein Schreiber nachträglich herstellen.
-//   c) FRISCHE (Beipackzettel im Paket + Höchststand je Pfad). „Das neueste gewinnt"
+//   c) FRISCHE (Beipackzettel im Paket + Höchststand je Pfad). Und daneben: JEDER
+//      abgewiesene Kandidat wird gemeldet (`unusedCandidates`), auch wenn ein
+//      späterer durchging — sonst gilt „die Abweisung ist laut" nur im
+//      Ein-Geräte-Haushalt (1629ab). „Das neueste gewinnt"
 //      entschied allein der Anbieter-Zeitstempel, und den bekommt jeder neu Abgelegte
 //      geschenkt: ein altes, echt verschlüsseltes Paket wieder abzulegen machte es zum
 //      neuesten, ganz ohne Schlüssel (gemessen, 1629g). Und weil beide Prüfungen am
@@ -57,7 +60,15 @@
 //     — und die Listing-Meta-Halte bleiben GRÜN; daran unterscheidet er sich von 13.
 //  15 `isPreZettelWindow` gibt immer false → ✗ „ehrlicher Alt-Tresor: beide …" (5)
 //  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (1)
-//  17 NUR umbenannt: Grenz-Konstante, Parameter UND der Grund-Text → GRÜN (0)
+//  17 NUR umbenannt: Grenz-Konstante, Parameter, Grund-Text, Helfer → GRÜN (0)
+// Nachgelegt mit 1629ab (Befund des Prüfers), gemessen 07.09.2026 gegen dcf6ea08:
+//  18 abgewiesener Kandidat wird nicht mehr nach außen gemeldet
+//                                          → ✗ „der abgewiesene Kandidat steht …" (1)
+//  19 meldet IMMER einen unbenutzten Kandidaten
+//                                          → ✗ „Gegenprobe: ein glatter Lauf …" (1)
+// 18 und 19 sind die zwei Richtungen desselben Halts: einer prüft, dass gemeldet
+// wird, der andere, dass nicht IMMER gemeldet wird. Ohne den zweiten wäre der erste
+// auch bei einem Sammler wahr, der bei jedem Lauf etwas hineinschreibt.
 //
 // Was 17 abdeckt und was nicht, damit sich niemand darauf verlässt: der GRUND-TEXT
 // (`paket_ohne_beipackzettel`) darf frei umbenannt werden — der Halt darunter fragt,
@@ -499,6 +510,72 @@ expect('Preis: das zettel-lose Paket einer alten App-Fassung kommt nicht an', st
 // Grund-Text zu prüfen hinge an einem Namen, den ein sauberer Umbau ändern darf.
 ok('… und der Lauf sagt, WELCHES Objekt er abgewiesen hat',
   rV.failed.some((f) => f.category === 'people' && f.error.includes(pfadVeraltet)));
+
+// UND DER PREIS IST NUR DANN LAUT, WENN NIEMAND SONST LIEFERT (Befund 1629ab).
+// Die Gründe gingen bis dahin allein über `failed`, und das wird nur gefüllt, wenn
+// am Ende GAR NICHTS saß. Kommt ein zweites eigenes Gerät zum Zug, fiel der ganze
+// Sammler weg: der Nutzer bekam einen ANDEREN Stand als den des abgewiesenen
+// Pakets, und kein Kanal sagte es. Genau der Zwei-Geräte-Haushalt ist der
+// Normalfall — die G1-Abwägung für den Preis hängt aber an „laut" (P16).
+const cloudZwei = makeCloud(T_NACH);
+const pfadAltFassung = backupObjectKey('Menschen', 'people', 'geraet-ALT');
+// ALT fährt eine ältere App-Fassung und trägt den NEUESTEN Stand …
+cloudZwei.objects.set(pfadAltFassung,
+  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_contacts: '["stand-ALT-11uhr"]' })).buffer,
+    lastModified: '2026-09-07T11:00:00.000Z' });
+// … NEU sichert modern, aber einen ÄLTEREN Stand.
+cloudZwei.objects.set(backupObjectKey('Menschen', 'people', 'geraet-NEU'),
+  { bytes: new TextEncoder().encode(JSON.stringify({
+      aregoland_contacts: '["stand-NEU-9uhr"]',
+      __aregoland_backup_meta: { v: 1, writtenAt: '2026-09-07T09:00:00.000Z', deviceId: 'geraet-NEU', category: 'people' },
+    })).buffer, lastModified: '2026-09-07T09:01:00.000Z' });
+const storeZwei = mapStore();
+const rZwei = await runCloudRestore(depsFor(cloudZwei, storeZwei, { deviceId: 'frisch5', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Anker: der Lauf nimmt hier wirklich den Stand des ZWEITEN Geräts',
+  storeZwei._get('aregoland_contacts'), '["stand-NEU-9uhr"]');
+ok('… und `failed` bleibt dabei leer — die alte Meldung hätte hier geschwiegen',
+  rZwei.failed.length === 0);
+ok('der abgewiesene Kandidat steht trotzdem mit Grund im Bericht',
+  rZwei.unusedCandidates.some((c) => c.category === 'people' && c.storageKey === pfadAltFassung && c.reason.length > 0));
+// Gegenprobe, damit der Bericht nicht einfach immer etwas nennt: geht alles glatt
+// durch, ist er LEER. Sonst wäre der Halt darüber auch bei einem kaputten Sammler wahr.
+const cloudGlatt = makeCloud(T_NACH);
+cloudGlatt.objects.set(backupObjectKey('Menschen', 'people', 'geraet-NEU'),
+  { bytes: new TextEncoder().encode(JSON.stringify({
+      aregoland_contacts: '["glatt"]',
+      __aregoland_backup_meta: { v: 1, writtenAt: '2026-09-07T09:00:00.000Z', deviceId: 'geraet-NEU', category: 'people' },
+    })).buffer, lastModified: '2026-09-07T09:01:00.000Z' });
+const storeGlatt = mapStore();
+const rGlatt = await runCloudRestore(depsFor(cloudGlatt, storeGlatt, { deviceId: 'frisch6', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Gegenprobe: ein glatter Lauf nennt keinen unbenutzten Kandidaten', rGlatt.unusedCandidates, []);
+
+// DIE RESTFLÄCHE, GEMESSEN STATT BEHAUPTET (Befund 1629ab). Hier stand, die
+// Vor-Rollout-Kopie könne ein neueres ehrliches Paket „nicht überholen" und heile
+// mit dem nächsten Sicherungs-Lauf. Beides ist falsch: der Angreifer muss nicht
+// überholen — er LÖSCHT das ehrliche Objekt —, und ein Pfad wird nur von SEINEM
+// Gerät überschrieben, das entfernte sichert aber nicht mehr.
+const cloudRaeum = makeCloud(T_VOR);
+const pfadEhrlich = backupObjectKey('Backups', 'settings', 'geraet-Z');
+cloudRaeum.objects.set(pfadEhrlich,
+  { bytes: zettelPaket('6', '2026-09-07T08:00:00.000Z'), lastModified: '2026-09-07T08:01:00.000Z' });
+cloudRaeum.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'),
+  { bytes: ohneZettel, lastModified: '2026-08-20T00:00:00.000Z' });
+const storeRaeum = mapStore();
+await runCloudRestore(depsFor(cloudRaeum, storeRaeum, { deviceId: 'frisch7', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Anker: solange das ehrliche Objekt daliegt, gilt sein Stand', storeRaeum._get('aregoland_fsk'), '6');
+cloudRaeum.objects.delete(pfadEhrlich); // der Angreifer schreibt nichts, er räumt nur
+const rRaeum = await runCloudRestore(depsFor(cloudRaeum, storeRaeum, { deviceId: 'frisch7', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Restfläche: räumt der Angreifer das ehrliche Objekt weg, gewinnt die Vor-Rollout-Kopie',
+  storeRaeum._get('aregoland_fsk'), '16');
+ok('… und der Höchststand hält sie nicht auf — er steht unter `if (packet)`',
+  rRaeum.restored.includes('settings'));
+// Gegenprobe: dieselbe Kopie mit FRISCHEM Anbieter-Stempel wird sehr wohl
+// abgewiesen. Der Riegel ist in Ordnung, er wird über den alten Stempel umgangen.
+cloudRaeum.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'),
+  { bytes: ohneZettel, lastModified: '2026-09-08T00:00:00.000Z' });
+const storeFrisch = mapStore({ aregoland_fsk: '6' });
+await runCloudRestore(depsFor(cloudRaeum, storeFrisch, { deviceId: 'frisch8', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Gegenprobe: mit frischem Stempel greift der Riegel', storeFrisch._get('aregoland_fsk'), '6');
 console.log('── Teil 4: der Lauf sagt, was er verworfen hat (P16, 1629q) ───────');
 
 // Ein verworfener Schlüssel fiel mit einem nackten `continue` heraus: der Aufrufer
