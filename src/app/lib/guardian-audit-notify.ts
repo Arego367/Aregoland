@@ -608,24 +608,27 @@ export function rescueAuditNotesBeforeDeviceRemoval(childDeviceId: string): void
  * **`null` heißt „weiß ich noch nicht", nicht „nichts da".** Der Verwalter-Cache
  * `aregoland_linked_children` füllt sich im laufenden Betrieb ausschließlich aus
  * `auth_ok` (`saveLinkedChildrenFromServer`) — es gibt keinen Einzel-Schreiber,
- * der beim `child_linked`-Push eine Zeile nachträgt.
- *
- * „Im laufenden Betrieb" ist dabei keine Weichmacherei: auf den Schlüssel
- * schreiben mehrere Stellen, und eine davon (`seedDemoAccount`) legt sehr wohl
- * Zeilen AN. Sie kann hier nur nicht ankommen, weil der Demo-Modus vor dem
- * ersten App-Modul einen eigenen Speicher unterschiebt — der Satz trägt also
- * wegen der Isolation, nicht weil es nur einen Anleger gäbe. Wer beim nächsten
- * Umbau von „nur `save` legt an" ausgeht, zählt in einem anderen Zusammenhang
- * falsch; die vollständige Schreiber-Liste steht in Card 2.4.13. Unmittelbar nach dem Koppeln steht
- * das frische Gerät also noch NICHT im Cache, und der Verwalter hängt bereits an
- * einer offenen Verbindung, bekommt vor dem nächsten Reconnect somit auch kein
- * neues `auth_ok`.
+ * der beim `child_linked`-Push eine Zeile nachträgt. Unmittelbar nach dem
+ * Koppeln steht das frische Gerät also noch NICHT im Cache, und der Verwalter
+ * hängt bereits an einer offenen Verbindung, bekommt vor dem nächsten Reconnect
+ * somit auch kein neues `auth_ok`.
  *
  * Würden wir das mit „nichts umzuhängen" verwechseln, räumte der Hintergrund-Takt
  * den Merker binnen 30 s ab und die Notizen wären für immer verwaist — und zwar
  * ausgerechnet im Ein-Geräte-Fall, für den dieser ganze Weg gebaut ist
  * (gemessen: 0 Pakete, Merker weg, Notiz liegt weiter für das tote Gerät).
  * Darum die Unterscheidung: unbekanntes Gerät → warten, der Cache holt auf.
+ *
+ * NACHTRAG zu „im laufenden Betrieb" im ersten Absatz — die Einschränkung ist
+ * keine Weichmacherei: auf den Schlüssel schreiben mehrere Stellen, und eine
+ * davon (`seedDemoAccount`) legt sehr wohl Zeilen AN. Sie kann hier nur nicht
+ * ankommen, weil der Demo-Modus vor dem ersten App-Modul einen eigenen Speicher
+ * unterschiebt — der Satz oben trägt also wegen der Isolation, nicht weil es nur
+ * einen Anleger gäbe. Wer beim nächsten Umbau von „nur `save` legt an" ausgeht,
+ * zählt in einem anderen Zusammenhang falsch; die vollständige Schreiber-Liste
+ * steht in Card 2.4.13. (Dieser Absatz steht bewusst am ENDE und nennt seinen
+ * Bezug: eingeschoben trug der Schluss „also noch NICHT im Cache" plötzlich
+ * seine letzte Zeile statt seiner Prämisse.)
  */
 function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
   kategorie: string;
