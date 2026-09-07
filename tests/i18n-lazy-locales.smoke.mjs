@@ -20,6 +20,17 @@
 //   * Die Sprach-Stücke bleiben aus dem Vorrat des Service Workers draußen.
 //     Ohne die Ausnahme lägen wieder alle 27 vorab auf dem Gerät.
 //
+// WER SPRACHDATEIEN ANFASST, erzeugt die Liste NACH dem Rebase neu — nicht
+// vorher. Die Liste ist eine erzeugte Datei: ändert ein zweites Deckblatt einen
+// Text und erzeugt die Liste nicht mit, hat euer Commit als einziger eine
+// Fassung davon, und der Rebase nimmt eure — ohne Konflikt, ohne ein Wort. Die
+// fremde Textänderung bleibt in der Sprachdatei stehen, ihre Größe verschwindet
+// aus der Liste, und rot wird erst der nächste Gate-Lauf. Gemessen am
+// 07.09.2026: 1714v hat die Liste ordentlich neu erzeugt, nur eben gegen eine
+// `de.json` ohne die zwei Werte aus 1726 (`cf34d95d`) — danach wichen 11 der 27
+// Sprachen um 255/256 Byte ab, dieser Lauf 5 von 5 rot. Nach dem Neuerzeugen
+// gegen denselben Baum: 5 von 5 grün (gemessen gegen `b3c2d140`).
+//
 // Läuft als:  npx tsx tests/i18n-lazy-locales.smoke.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";

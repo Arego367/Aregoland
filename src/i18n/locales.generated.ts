@@ -23,23 +23,23 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "bg",
-    "bytes": 511104,
-    "gzipBytes": 140988
+    "bytes": 511359,
+    "gzipBytes": 141086
   },
   {
     "code": "cs",
-    "bytes": 394359,
-    "gzipBytes": 129184
+    "bytes": 394614,
+    "gzipBytes": 129281
   },
   {
     "code": "da",
-    "bytes": 382686,
-    "gzipBytes": 123159
+    "bytes": 382941,
+    "gzipBytes": 123255
   },
   {
     "code": "de",
-    "bytes": 400098,
-    "gzipBytes": 122388
+    "bytes": 400354,
+    "gzipBytes": 122473
   },
   {
     "code": "el",
@@ -73,8 +73,8 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "hr",
-    "bytes": 386763,
-    "gzipBytes": 126145
+    "bytes": 387018,
+    "gzipBytes": 126245
   },
   {
     "code": "hu",
@@ -103,18 +103,18 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "nl",
-    "bytes": 391022,
-    "gzipBytes": 124395
+    "bytes": 391277,
+    "gzipBytes": 124492
   },
   {
     "code": "no",
-    "bytes": 382898,
-    "gzipBytes": 122838
+    "bytes": 383153,
+    "gzipBytes": 122936
   },
   {
     "code": "pl",
-    "bytes": 399701,
-    "gzipBytes": 130051
+    "bytes": 399956,
+    "gzipBytes": 130151
   },
   {
     "code": "pt",
@@ -133,18 +133,18 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "sk",
-    "bytes": 395233,
-    "gzipBytes": 129878
+    "bytes": 395488,
+    "gzipBytes": 129972
   },
   {
     "code": "sl",
-    "bytes": 383732,
-    "gzipBytes": 125658
+    "bytes": 383987,
+    "gzipBytes": 125757
   },
   {
     "code": "sv",
-    "bytes": 386937,
-    "gzipBytes": 123652
+    "bytes": 387192,
+    "gzipBytes": 123751
   },
   {
     "code": "uk",
