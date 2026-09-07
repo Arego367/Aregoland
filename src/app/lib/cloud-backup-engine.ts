@@ -442,14 +442,28 @@ interface PacketMeta {
  * sich damit noch nichts geaendert.
  *
  * Ob dafuer etwas auf den Bildschirm gehoert, ist eine Produkt-Frage und liegt
- * beim CEO — nicht hier. Wer es verdrahtet, braucht diese Messung vorher: ein
- * ZWEITER Druck auf denselben Knopf fuellt den Sammler auch bei einem ehrlichen,
- * unangegriffenen Konto (`stand_schon_dagewesen`, weil der Knopf immer `force`
- * faehrt und den eigenen Stand von eben noch einmal ansieht). Ein naives „zeig
- * alles, was drinsteht" meldete also jedem beim zweiten Druck etwas. Genau dieser
- * eine Grund heisst definitionsgemaess KEIN Verlust — der Stand ist aus diesem
- * Pfad schon einmal hier angekommen; alle anderen Gruende heissen, dass der
- * Inhalt dieses Kandidaten nie ankam.
+ * beim CEO — nicht hier.
+ *
+ * HIER STAND EINE ANLEITUNG, UND SIE WAR FALSCH. Sie sagte dem, der die
+ * Oberflaeche verdrahtet, `stand_schon_dagewesen` heisse „definitionsgemaess KEIN
+ * Verlust" und koenne verschwiegen werden. Das war eine Aussage ueber die
+ * VERGANGENHEIT (der Stand kam schon einmal an) — der Rettungs-Knopf handelt aber
+ * von der GEGENWART (er ist jetzt weg). Wer der Zeile gefolgt waere, haette die
+ * Anzeige ausgerechnet in dem Fall schweigen lassen, in dem der Nutzer wirklich
+ * etwas verloren hat (Pruefer 1629am). Die drei zu optimistischen Zeilen davor
+ * standen still da; diese hier haette einen Nachfolger aktiv in die Irre gefuehrt.
+ *
+ * Der Grund darunter ist mit dem `<` oben behoben: `stand_schon_dagewesen` faellt
+ * jetzt nur noch bei einem STRIKT AELTEREN Stand, also bei einem echten
+ * Rueckdreh-Versuch — nicht mehr beim zweiten Druck auf den Rettungs-Knopf.
+ *
+ * WAS TROTZDEM NICHT GILT, damit die Zeile nicht ein zweites Mal zu weit greift:
+ * „kein Verlust" ist auch jetzt nicht allgemein wahr. Traegt das Schliessfach aus
+ * diesem Pfad nur noch einen aelteren Stand als den, der hier schon einmal ankam
+ * (weil ein Angreifer den neueren geloescht hat oder das Geraet zurueckgegangen
+ * ist), dann wird er abgewiesen — und wer lokal nichts mehr hat, bekommt nichts.
+ * Wer die Gruende fuer eine Anzeige sortiert, misst das selbst nach, statt sich
+ * auf einen Satz von hier zu verlassen.
  */
 const PACKET_META_CUTOFF_MS = Date.parse('2026-09-06T19:17:07.000Z');
 
@@ -1788,12 +1802,36 @@ export async function runCloudRestore(
           verwirf(seenKey, 'paket_gehoert_nicht_hierher');
           continue;
         }
-        // Und: ein Stand, der aus diesem Pfad schon einmal hier war, kommt nicht
-        // noch einmal — auch nicht bei `force`. Sonst genügt es, ein altes, echt
-        // verschlüsseltes Paket neu abzulegen, um es zum neuesten zu machen.
+        // Und: ein ÄLTERER Stand als der, der aus diesem Pfad schon einmal hier
+        // war, kommt nicht durch — auch nicht bei `force`. Sonst genügt es, ein
+        // altes, echt verschlüsseltes Paket neu abzulegen, um es zum neuesten zu
+        // machen.
+        //
+        // ÄLTER, NICHT „NICHT NEUER" — hier stand `<=`, und das war eine
+        // Verwechslung mit Folgen (Prüfer 1629am, von mir nachgefahren). Der
+        // Riegel soll ein ZURÜCKDREHEN verhindern; `<=` verhindert zusätzlich das
+        // ERNEUTE ANWENDEN desselben Stands — und genau das ist die Rettung.
+        //
+        // Gemessen: ehrlicher Nutzer, EIN Gerät. 1. Rettung holt die Kontakte,
+        // der Nutzer verliert sie lokal, die Wolke trägt sie unverändert weiter —
+        // 2. Rettung brachte NICHTS zurück und der Knopf zeigte grünes Fertig.
+        // Auf einem Ein-Geräte-Konto war der Rettungs-Knopf damit ein EINMAL-Knopf,
+        // und er versagte genau bei dem, der ihn braucht. Gegen die Fassung VOR
+        // 1629j gemessen: dort kam der Stand zurück. Es war also nicht die alte
+        // Grenze, sondern mein eigener Rückschritt (A16).
+        //
+        // Der Riegel sieht den lokalen Zustand NICHT an — es war darum egal, WIE
+        // der Nutzer verloren hat (ganz weg, leerer Speicher, nur geändert).
+        //
+        // `<` trennt beides sauber: ein strikt ÄLTERER Stand bleibt abgewiesen
+        // (der Angriff aus 1629g legt ein altes Paket neu ab, sein `writtenAt`
+        // liegt strikt davor), ein GLEICHER kommt wieder durch (die Rettung bietet
+        // dasselbe Paket noch einmal an). Ein Angreifer, der das AKTUELLE Paket
+        // wiedervorlegt, erreicht damit nur, dass derselbe Stand noch einmal
+        // geschrieben wird — kein Zurückdrehen.
         if (packet) {
           const seenStand = standState[seenKey];
-          if (seenStand && Date.parse(packet.writtenAt) <= Date.parse(seenStand)) {
+          if (seenStand && Date.parse(packet.writtenAt) < Date.parse(seenStand)) {
             verwirf(seenKey, 'stand_schon_dagewesen');
             continue;
           }

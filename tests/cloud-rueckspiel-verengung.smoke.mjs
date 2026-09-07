@@ -59,25 +59,31 @@
 // mit ihr die vier Mutanten; ihre Nummern bleiben leer, damit ältere Verweise nicht
 // auf etwas anderes zeigen. An ihrer Stelle, gemessen 07.09.2026 gegen origin/main
 // 8ec49277, je 1 Lauf (in Klammern die Zahl roter Halte insgesamt):
-//  13 `isPreZettelWindow` gibt immer true  → ✗ „Listing-Meta: frisches Objekt …" (11)
-//  14 Zettel-Pflicht im Motor ganz raus    → ✗ „frisches Gerät: die zettel-lose …" (6)
+//  13 `isPreZettelWindow` gibt immer true  → ✗ „Listing-Meta: frisches Objekt …" (14)
+//  14 Zettel-Pflicht im Motor ganz raus    → ✗ „frisches Gerät: die zettel-lose …" (9)
 //     — und die Listing-Meta-Halte bleiben GRÜN; daran unterscheidet er sich von 13.
 //  15 `isPreZettelWindow` gibt immer false → ✗ „ehrlicher Alt-Tresor: beide …" (8)
-//     — war 5, bis 1629ai drei Restflächen-Halte dazukamen. Dieser Mutant SCHLIESST
-//     die Restfläche, also werden auch die Halte rot, die sie als offen festhalten.
-//     Das ist gewollt: wer sie eines Tages wirklich schließt, muss sie bewusst
-//     umschreiben statt sie stillschweigend stehenzulassen.
-//  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (1)
-//  17 NUR umbenannt: Grenz-Konstante, Parameter, Grund-Text, Helfer → GRÜN (0)
-// Nachgelegt mit 1629ab (Befund des Prüfers), gemessen 07.09.2026 gegen dcf6ea08:
-//  18 abgewiesener Kandidat wird nicht mehr nach außen gemeldet
-//                                          → ✗ „der abgewiesene Kandidat steht …" (1)
-//  19 meldet IMMER einen unbenutzten Kandidaten
-//                                          → ✗ „Gegenprobe: ein glatter Lauf …" (1)
-// 18 und 19 sind die zwei Richtungen desselben Halts: einer prüft, dass gemeldet
-// wird, der andere, dass nicht IMMER gemeldet wird. Ohne den zweiten wäre der erste
-// auch bei einem Sammler wahr, der bei jedem Lauf etwas hineinschreibt.
+//     Dieser Mutant SCHLIESST die Restfläche, also werden auch die Halte rot, die
+//     sie als offen festhalten. Gewollt: wer sie eines Tages wirklich schließt,
+//     muss sie bewusst umschreiben statt sie stillschweigend stehenzulassen.
+//  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (2)
+//  17 NUR umbenannt: Grenz-Konstante, Parameter, BEIDE Grund-Texte, Helfer → GRÜN (0)
+//  18 abgewiesener Kandidat nicht mehr gemeldet → ✗ „der abgewiesene Kandidat …" (2)
+//  19 meldet IMMER einen unbenutzten Kandidaten → ✗ „Gegenprobe: ein glatter …" (1)
+//  20 Höchststand zurück auf `<=`          → ✗ „die ZWEITE Rettung holt ihn …" (4)
+//  21 Höchststand ganz raus                → ✗ „Wiedervorlage des alten Stands …" (4)
 //
+// 20 und 21 sind das Paar, auf das es an dieser Stelle ankommt: sie sterben an
+// DISJUNKTEN Halten. 20 rötet nur die Rettungs-Halte und lässt die Rückdreh-Halte
+// grün, 21 genau umgekehrt. Damit ist gemessen, dass beide Richtungen unabhängig
+// gehalten werden — „die Rettung geht wieder" ist nicht dadurch erkauft, dass der
+// Riegel nichts mehr tut.
+//
+// ALLE ZAHLEN sind am 07.09.2026 gegen `045700d9` NEU gemessen, nicht fortgeschrieben.
+// Drei standen überholt da (13: 11→14, 14: 6→9, 16: 1→2), gefunden vom Prüfer
+// (1629am); 18 hat sich beim Nachmessen ebenfalls bewegt (1→2). Der Grund ist immer
+// derselbe: neue Halte treffen alte Mutanten mit. Wer hier einen Halt hinzufügt,
+// misst die Mutanten nach — fortschreiben geht nicht.
 // Was 17 abdeckt und was nicht, damit sich niemand darauf verlässt: der GRUND-TEXT
 // (`paket_ohne_beipackzettel`) darf frei umbenannt werden — der Halt darunter fragt,
 // ob die Meldung das abgewiesene OBJEKT nennt, nicht wie der Grund heißt. Die beiden
@@ -317,6 +323,51 @@ cloud.objects.set(pfadA, { bytes: altBytes, lastModified: cloud.tick() });
 const rB3 = await runCloudRestore(depsFor(cloud, storeB, ctxB, nowB), { respectScope: false, force: true });
 expect('Wiedervorlage des alten Stands setzt NICHTS zurück', storeB._get('aregoland_contacts'), '["stand-2"]');
 ok('… und der Lauf meldet die Kategorie nicht als wiederhergestellt', !rB3.restored.includes('people'));
+
+// DIE RETTUNG MUSS ZWEIMAL GEHEN (Befund des Prüfers, 1629am). Der Höchststand
+// hier stand auf `<=` und hat damit nicht nur das ZURÜCKDREHEN verhindert, sondern
+// auch das ERNEUTE ANWENDEN desselben Stands — und genau das ist die Rettung. Auf
+// einem Ein-Geräte-Konto war der Knopf damit ein Einmal-Knopf: erste Rettung holt,
+// Nutzer verliert lokal, zweite Rettung bringt NICHTS und meldet grünes Fertig.
+// Gegen die Fassung VOR 1629j gemessen kam der Stand dort zurück — es war mein
+// eigener Rückschritt, keine alte Grenze (A16).
+const cloudR = makeCloud('2026-09-07T00:00:00.000Z');
+const pfadR = backupObjectKey('Menschen', 'people', 'mein-pc');
+const paketR = (wert, wann) => new TextEncoder().encode(JSON.stringify({
+  aregoland_contacts: wert,
+  __aregoland_backup_meta: { v: 1, writtenAt: wann, deviceId: 'mein-pc', category: 'people' },
+})).buffer;
+cloudR.objects.set(pfadR, { bytes: paketR('["Anna","Bert","Cem"]', '2026-09-07T09:00:00.000Z'), lastModified: '2026-09-07T09:01:00.000Z' });
+const ctxR = { deviceId: 'mein-pc', alId: 'al-1', signingKey: {} };
+const nowR = { t: Date.parse('2026-09-08T00:00:00.000Z') };
+// Der Riegel sieht den lokalen Zustand NICHT an — darum alle drei Verlust-Gestalten,
+// nicht nur die naheliegende. Vorher blieben alle drei leer.
+for (const [wie, verlieren] of [
+  ['ganz weg', (st) => st.setItem('aregoland_contacts', '')],
+  ['nur geändert', (st) => st.setItem('aregoland_contacts', '["Anna"]')],
+]) {
+  const storeR = mapStore();
+  await runCloudRestore(depsFor(cloudR, storeR, ctxR, nowR), { respectScope: false, force: true });
+  expect(`Anker: die erste Rettung holt den Stand (${wie})`, storeR._get('aregoland_contacts'), '["Anna","Bert","Cem"]');
+  verlieren(storeR);
+  const rR = await runCloudRestore(depsFor(cloudR, storeR, ctxR, nowR), { respectScope: false, force: true });
+  expect(`die ZWEITE Rettung holt ihn wieder (${wie})`, storeR._get('aregoland_contacts'), '["Anna","Bert","Cem"]');
+  ok(`… und meldet die Kategorie als wiederhergestellt (${wie})`, rR.restored.includes('people'));
+}
+// Die Gegenrichtung, damit `<` nicht einfach alles durchlässt: ein STRIKT ÄLTERER
+// Stand bleibt abgewiesen. Das ist der Angriff aus 1629g, und er darf nicht
+// zurückkommen, nur weil die Rettung wieder geht.
+const storeRoll = mapStore();
+await runCloudRestore(depsFor(cloudR, storeRoll, ctxR, nowR), { respectScope: false, force: true });
+cloudR.objects.set(pfadR, { bytes: paketR('["neuer-stand"]', '2026-09-07T11:00:00.000Z'), lastModified: '2026-09-07T11:01:00.000Z' });
+await runCloudRestore(depsFor(cloudR, storeRoll, ctxR, nowR), { respectScope: false, force: true });
+expect('Anker: der neuere Stand kommt an', storeRoll._get('aregoland_contacts'), '["neuer-stand"]');
+cloudR.objects.set(pfadR, { bytes: paketR('["Anna","Bert","Cem"]', '2026-09-07T09:00:00.000Z'), lastModified: '2026-09-07T23:00:00.000Z' });
+const rRoll = await runCloudRestore(depsFor(cloudR, storeRoll, ctxR, nowR), { respectScope: false, force: true });
+expect('ein STRIKT älterer Stand bleibt abgewiesen — das Zurückdrehen ist weiter zu',
+  storeRoll._get('aregoland_contacts'), '["neuer-stand"]');
+ok('… und der Grund steht im Bericht',
+  rRoll.unusedCandidates.some((c) => c.storageKey === pfadR && c.reason.length > 0));
 
 // Und der zweite Weg, den derselbe Angreifer nähme: dieselben Bytes an einem
 // FREMDEN Pfad ablegen, damit kein Höchststand dagegensteht. Der Beipackzettel im

@@ -2105,9 +2105,22 @@ SMOKE_TESTS=(
   # Leser — der Rettungs-Knopf zeigt in dieser Lage gruenes Fertig. Die Halte hier
   # messen das ERGEBNIS-OBJEKT, nicht die Oberflaeche; ob dort etwas hingehoert,
   # entscheidet der CEO. Dazu drei Restflaechen-Halte mehr (Angreifer raeumt das
-  # ehrliche Objekt weg; auch ohne `force`), darum steht Mutant 15 jetzt auf 8 rot
-  # statt 5 — er SCHLIESST die Restflaeche und macht damit auch die Halte rot, die
-  # sie als offen festhalten.
+  # ehrliche Objekt weg; auch ohne `force`).
+  #
+  # 1629am: der Hoechststand aus 1629j stand auf `<=` und hat damit nicht nur das
+  # ZURUECKDREHEN verhindert, sondern auch das ERNEUTE ANWENDEN desselben Stands —
+  # also die Rettung selbst. Gemessen: Ein-Geraete-Konto, erste Rettung holt, der
+  # Nutzer verliert lokal, zweite Rettung bringt NICHTS und der Knopf zeigt gruenes
+  # Fertig. Gegen die Fassung VOR 1629j gemessen kam der Stand dort zurueck, es war
+  # also ein Rueckschritt und keine alte Grenze (A16). Jetzt `<`: strikt aelter
+  # bleibt abgewiesen, gleich kommt wieder durch.
+  #
+  # ALLE Mutanten-Zahlen sind am 07.09.2026 NEU gemessen statt fortgeschrieben —
+  # drei standen ueberholt da, weil neue Halte alte Mutanten mittreffen. Die zwei
+  # neuen (20/21) sind das Paar, auf das es hier ankommt: sie sterben an DISJUNKTEN
+  # Halten, 20 nur an den Rettungs-, 21 nur an den Rueckdreh-Halten. Damit ist
+  # gemessen, dass die wiederhergestellte Rettung nicht durch einen zahnlosen
+  # Riegel erkauft ist.
   #
   # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
