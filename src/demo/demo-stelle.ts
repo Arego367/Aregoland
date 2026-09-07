@@ -39,8 +39,14 @@
  * keine. Der Name kommt aus dem laufenden Aufbau (`data-screen`), und die zwei
  * Fundstellen im Text sind aus ihm GEBAUT statt nachgeschlagen:
  *
- *   `currentScreen === "kreis"`      → genau die Zeile in App.tsx, die ihn zeigt
- *   `SCREEN_CHUNKS.kreis`            → der Eintrag, der auf das Modul zeigt
+ *   `currentScreen === "beispiel"`   → genau die Zeile in App.tsx, die ihn zeigt
+ *   `SCREEN_CHUNKS.beispiel`         → der Eintrag, der auf das Modul zeigt
+ *
+ * Das Beispiel trägt bewusst einen Namen, den es NICHT gibt. Stand hier ein
+ * echter (`kreis`), war dieser Absatz selbst ein zweiter Suchtreffer für genau
+ * den Bildschirm, den er erklärt — und die Suche, die er beschreibt, fand für
+ * einen von 18 Bildschirmen zwei Zeilen statt einer. Folgenlos, aber es hebelt
+ * den Zweck an: der Designer soll nicht suchen müssen (Befund des Testers).
  *
  * Ob es den zweiten überhaupt gibt, wird nicht behauptet, sondern an
  * `SCREEN_CHUNKS` selbst nachgesehen — dem Verzeichnis, aus dem die App ihre

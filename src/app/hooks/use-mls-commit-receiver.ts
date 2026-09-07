@@ -51,7 +51,7 @@ import {
 // Schreibern prinzipiell nicht.
 //
 // Warum hier (App.tsx-Init-Kette) und nicht in SpacesScreen: SpacesScreen ist nur
-// gemountet, solange das Haus-Modul offen ist (`currentScreen === "spaces"`). Ein
+// gemountet, solange das Haus-Modul offen ist (Bildschirm `spaces`). Ein
 // dort lebender Subscriber stürbe bei jedem Modulwechsel — das Mitglied verpasste
 // dann alle Commits, die kommen, während es woanders ist, und fiele still zurück.
 // App.tsx bleibt über alle Module gemountet, also läuft der Empfang durchgehend.
