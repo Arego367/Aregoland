@@ -3257,9 +3257,19 @@ export class P2PManager {
   private dispatchCallSignal(c: Conn, signal: CallSignal): void {
     // 454ar: Einheitliches Empfänger-Gate — ein blockierter, unbekannter oder
     // (beim Kind) nicht-mehr-freigegebener Anrufer wird hier sofort verworfen,
-    // genau wie eingehende Nachrichten. Kein Klingeln, kein Banner, kein Wecken.
-    // Greift für BEIDE Eingangs-Wege (direkter DataChannel + Notweg-Relay), weil
+    // genau wie eingehende Nachrichten. Kein Klingeln, kein Banner.
+    // Greift für BEIDE SIGNAL-Wege (direkter DataChannel + Notweg-Relay), weil
     // dies der einzige Dispatch-Pfad ist. Sender-ID aus der Pair-Room `id1:id2`.
+    //
+    // 1654 BERICHTIGT: Hier stand zusätzlich „kein Wecken". Das war zu breit —
+    // GEWECKT wird vor diesem Dispatch, und zwar über den Push-Vermittler
+    // (`POST /push/call`): der weckt das Gerät, bevor je ein Signal ankommt, also
+    // bevor diese Zeile läuft. Gemessen (Tester 1652c/1654d) erreichte ein
+    // Unbeteiligter im Browser darüber die volle Anruf-Meldung. Das Wecken gatet
+    // darum an seiner eigenen Stelle, aus derselben Quelle: die native Hülle seit
+    // 550q, der Service Worker seit 1654 (native-call-gate.ts →
+    // `computeCallContactsPayload`). Diese Zeile hier deckt die SIGNALE ab, nicht
+    // den Weckruf davor.
     try {
       const me = loadIdentity();
       if (me?.deviceId && c.roomId.includes(':')) {

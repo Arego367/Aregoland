@@ -171,7 +171,7 @@ import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-conte
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
 // 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
 import { resolveCallRoomToken, recentCallRooms, noteCallRoom } from "@/app/lib/signal/call-room-token";
-import { allowedCallRooms } from "@/app/lib/native-call-gate";
+import { allowedCallRooms, callRoomAllowed } from "@/app/lib/native-call-gate";
 // 956: Rück-Weckruf „ich bin wach, schick jetzt" — der Weckruf sagt jetzt auch,
 // WER uns erreichen will, damit wir den Absender aufwecken können.
 import {
@@ -3456,6 +3456,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const data = ev.data;
       if (!data || typeof data !== 'object') return;
       if (data.type === 'push-call' && typeof data.room === 'string' && data.room) {
+        // 1654: Beziehungs-Gate, bevor die Leitung hochgeht — sonst zieht ein
+        // Fremder, der nur die Arego-ID kennt, mit einem Anruf-Push eine Leitung
+        // zu sich hoch (Aras 550n/550q, gemessen 1652c/1654d). Der Service
+        // Worker weist so einen Push seit 1654 selbst ab; dieser Riegel greift,
+        // wenn ein NOCH NICHT ERNEUERTER Worker die Meldung geschickt hat — er
+        // lebt getrennt von der Seite und kann einen Ladevorgang älter sein.
+        // Dieselbe Quelle wie dort (`computeCallContactsPayload`), kein zweiter Satz.
+        if (!callRoomAllowed(data.room)) return;
         // 666: urgent — Anruf-Wecken trifft fast immer einen aufgetauten Zombie-Socket.
         manager.ensureFreshConnection(data.room, true);
       } else if (data.type === 'push-call-reject' && typeof data.room === 'string' && data.room) {
@@ -3473,6 +3481,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         typeof data.payload?.room === 'string' &&
         data.payload.room
       ) {
+        // 1654: derselbe Riegel wie oben. Eine Anruf-Meldung für einen nicht
+        // erlaubten Raum entsteht seit 1654 gar nicht mehr — eine von einem
+        // älteren Worker stehengelassene aber schon, und ein Klick darauf ist
+        // der dritte Mund (Fund des Testers, 1654d).
+        if (!callRoomAllowed(data.payload.room)) return;
         manager.ensureFreshConnection(data.payload.room, true);
       } else if (data.type === 'push-wakeup') {
         // Hintergrund-Empfang (PWA mit lebendem Fenster): der SW reicht den

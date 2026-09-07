@@ -28194,10 +28194,24 @@ const server = createServer(async (req, res) => {
   // 905a: Über Google geht die Raum-ID nur noch als kurzlebige Zufalls-Kennung
   // (`rn`/`rt`, siehe blindCallRoom); der Web-Push-Weg trägt sie weiter im
   // Klartext, dort ist die Nutzlast nach RFC 8291 ohnehin unlesbar.
-  // KINDERSCHUTZ (550a): Wer wen anrufen DARF (Kontakt-/FSK-Treppe) entscheidet das
-  // EMPFÄNGER-Gerät — der Server kennt keine Kontakte und gatet nicht nach Beziehung.
-  // Ein Unbekannter, der die ID kennt, kann zwar wecken — das Kind-Gerät verwirft den
-  // Anruf bei FSK 0/6 aber sofort (kein Klingeln).
+  // KINDERSCHUTZ (550a): Wer wen anrufen DARF entscheidet das EMPFÄNGER-Gerät —
+  // der Server kennt keine Kontakte und gatet nicht nach Beziehung (**S2**). Ein
+  // Unbekannter, der die ID kennt, kann also wecken; abgewiesen wird erst drüben.
+  // 1654 BERICHTIGT: Hier stand „das Kind-Gerät verwirft den Anruf bei FSK 0/6
+  // aber sofort (kein Klingeln)". Das stimmte gemessen NICHT — und zwar für JEDES
+  // Konto, nicht nur fürs Kind. Am Handy wies die native Hülle einen Nicht-Kontakt
+  // seit 550q ab (CallContactsStore/AregolandFcmService), im Browser/PWA wies
+  // NIEMAND ab: der Service Worker las nur `room` und den eigenen Anruf-Schalter.
+  // Der Tester hat es gefahren (1652c/1654d, echter Worker, echte RFC-8291-
+  // Nutzlast): ein Unbeteiligter erreichte „Eingehender Anruf" mit
+  // `requireInteraction` auf dem gesperrten Bildschirm — beim Erwachsenen wie beim
+  // Kind mit FSK 0, ununterscheidbar vom echten Kontakt, und die App zog die
+  // Leitung hoch. Eine FSK-Treppe war dabei nie der Punkt: 550q hat den
+  // FSK-Sonderweg abgeschafft, ein Kind ist geschützt, WEIL ein Fremder kein
+  // Kontakt ist. Seit 1654 gatet auch der Web-Weg (src/sw.ts, `isCallRoomAllowed`
+  // gegen den aus `computeCallContactsPayload` gespiegelten Satz). Der Satz oben
+  // trägt damit wieder — dieser Absatz bleibt stehen, weil er sagt, WARUM der
+  // Server nicht gatet, und was passiert, wenn die andere Seite es auch nicht tut.
   // Der Server respektiert hier nur den Verwalter-Hauptschalter `calls_enabled` — und
   // zwar für BEIDE Seiten (786): fürs angerufene Kind (wird nicht geweckt) wie fürs
   // anrufende (kann nicht wecken). Das ist je ein Bit über das Kind selbst, KEINE

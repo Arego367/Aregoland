@@ -1,0 +1,239 @@
+// Wächter: Auf dem BROWSER-Weg klingelt kein Fremder (Deckblatt 1654).
+//
+// Wer anrufen DARF, entscheidet das Empfänger-Gerät — der Push-Vermittler gatet
+// bewusst nicht nach Beziehung (er kennt keine Kontakte, **S2**). Am Handy hielt
+// diese Hälfte seit 550q (CallContactsStore/AregolandFcmService); im Browser
+// hielt sie NIEMAND: der `_t:'call'`-Zweig in `src/sw.ts` las nur `data.room`
+// und den eigenen Anruf-Schalter des Nutzers.
+//
+// Der gemessene Schaden (Tester 1652c/1654d, echter Service Worker, echte
+// RFC-8291-Nutzlast): ein Unbeteiligter, der nur die Arego-ID kannte, erreichte
+// ohne jede Behauptung „Eingehender Anruf" mit `requireInteraction` auf dem
+// GESPERRTEN Bildschirm (**S16**) — Zeichen für Zeichen dieselbe Meldung wie ein
+// echter Kontakt, beim Erwachsenen wie beim Kind-Konto mit FSK 0 — und die App
+// zog die Leitung zu ihm hoch. Aras' Regel „ohne Kontakte gibt es keinen Anruf"
+// (550n/550q) war auf diesem Weg gebrochen.
+//
+// Die Asymmetrie, die es so lange verdeckt hat: der SCHWERERE Weg gatete. Über
+// Google geht die Raum-ID nur verschleiert (`rn`/`rt`) und wurde trotzdem gegen
+// den gespiegelten Satz aufgelöst und geprüft; der Web-Push trägt sie im
+// Klartext und wurde gar nicht geprüft.
+//
+// Läuft als:  npx tsx tests/call-stranger-gate.smoke.mjs
+
+import { readFileSync } from 'fs';
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+
+/**
+ * Kommentare raus, bevor über CODE geurteilt wird. Wer eine Stelle erklärt,
+ * nennt dabei fast immer den Namen, um den es geht — die Erklärung „hier steht
+ * KEIN notifyOpenClients" enthält das Wort und macht die Prüfung darunter still
+ * falsch. Zeichenketten bleiben stehen: sie sind hier der gemessene Gegenstand
+ * (Meldungstexte, Nachrichten-Typen).
+ */
+const nurCode = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+
+// ── localStorage-Attrappe, BEVOR die App-Module geladen werden ───────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => void store.set(k, String(v)),
+  removeItem: (k) => void store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => [...store.keys()][i] ?? null,
+  get length() { return store.size; },
+};
+
+const { callRoomAllowed, allowedCallRooms, computeCallContactsPayload } =
+  await import('../src/app/lib/native-call-gate.ts');
+const { deriveRoomId } = await import('../src/app/auth/share.ts');
+
+const ME = 'aaaa1111';
+const FREUND = 'bbbb2222';
+const FREMD = 'cccc3333';
+const ERLAUBT = deriveRoomId(ME, FREUND);
+const FREMDRAUM = deriveRoomId(ME, FREMD);
+
+function welt({ fsk } = {}) {
+  store.clear();
+  store.set('aregoland_identity', JSON.stringify({ deviceId: ME, publicKey: 'x' }));
+  store.set('aregoland_contacts', JSON.stringify([
+    { id: FREUND, name: 'Freund', categories: [], avatar: '', deviceId: FREUND },
+  ]));
+  if (fsk) store.set('aregoland_fsk', JSON.stringify(fsk));
+}
+
+// ── 1. Die Rechnung selbst — echt gefahren, nicht am Text abgelesen ──────────
+{
+  welt();
+  // Positiv-Kontrolle zuerst: ohne sie ist „der Fremde kommt nicht durch" nicht
+  // von „ich messe gar nichts" zu unterscheiden. Ein leerer Erlaubnis-Satz macht
+  // JEDE Abweisung darunter trivial wahr.
+  const rooms = allowedCallRooms();
+  ok(rooms.includes(ERLAUBT), `Aufbau trägt: der Kontakt-Raum steht im Satz (${rooms.length} Raum/Räume)`);
+
+  ok(callRoomAllowed(ERLAUBT) === true, 'Kontakt darf klingeln');
+  ok(callRoomAllowed(FREMDRAUM) === false, 'Unbeteiligter darf NICHT klingeln');
+  ok(callRoomAllowed('') === false, 'leerer Raum darf nicht klingeln');
+  // Der Raum ist die ganze Eingabe des Angreifers: er darf sich nicht durch eine
+  // andere Schreibweise desselben Paares hineinrechnen.
+  ok(callRoomAllowed(`${ME}:${FREMD}`) === false, 'auch die andere Reihenfolge des Fremd-Paars nicht');
+}
+
+// ── 2. Das ZWEITE Feld: wer sich für Fremde geöffnet hat, klingelt weiter ────
+// `allowStrangers` (`strangerCallsAllowed`) ist lebendig — FSK 16+ mit
+// bestätigtem Alter, `SELF_UNLOCK_TESTPHASE_ENABLED = true`. Wer nur den
+// Raum-Satz prüft, macht diesen Nutzer ohne Grund und ohne Hinweis taub
+// (**P14** / **P16**), und zwar STILL: nichts wird rot, es klingelt bloß nicht mehr.
+{
+  welt({ fsk: { level: 16, verified: true, method: 'eudi' } });
+  const p = JSON.parse(computeCallContactsPayload());
+  ok(p.allowStrangers === true, 'Aufbau trägt: die Fremd-Erreichbarkeit ist offen');
+  ok(callRoomAllowed(FREMDRAUM) === true, 'geöffnetes Konto: der Fremde klingelt weiter');
+
+  // Gegenprobe, damit das Grün nicht bloß „die Prüfung fragt nichts" heißt:
+  // dieselbe Stufe OHNE bestätigtes Alter schließt wieder zu.
+  welt({ fsk: { level: 16, verified: false } });
+  ok(JSON.parse(computeCallContactsPayload()).allowStrangers === false, 'ohne EUDI-Beleg wieder zu');
+  ok(callRoomAllowed(FREMDRAUM) === false, 'ohne EUDI-Beleg klingelt der Fremde nicht');
+}
+
+// ── Gate-Namen ABLEITEN statt eintippen ─────────────────────────────────────
+// Ein Wächter, der auf Namen zeigt, wird bei einer sauberen Umbenennung rot,
+// obwohl nichts kaputt ist — und ein Eintrag, der bei fremden Umbauten falsch rot
+// wird, wird irgendwann weggeklickt statt gelesen. Der Vertrag ist hier das
+// gespiegelte Feld: die Funktion, die es liest UND die der Anruf-Zweig ruft, IST
+// das Gate. (Gegenprobe: zwei konsequente Umbenennungen halten diesen Wächter
+// grün, siehe Card 0.55.)
+const swQuelle = read('src/sw.ts');
+const swCode = nurCode(swQuelle);
+const anrufZweigRoh = swCode.slice(swCode.indexOf('data._t === "call"'));
+const anrufZweig = anrufZweigRoh.slice(0, anrufZweigRoh.indexOf('\n    if (data.kind === "deliver")'));
+const swFunktionen = [...swCode.matchAll(/\n(?:async )?function (\w+)\(/g)]
+  .map((m, i, all) => [m[1], m.index, all[i + 1]?.index ?? swCode.length]);
+const [gateName, gateVon, gateBis] =
+  swFunktionen.find(([n, a, b]) => swCode.slice(a, b).includes('allowStrangers') && anrufZweig.includes(n)) ?? [];
+const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
+
+// ── 3. Die Naht zum Service Worker: EIN Satz, zwei Empfänger ────────────────
+// Der Worker sieht den localStorage nicht und bekommt den Satz gespiegelt. Die
+// Nutzlast ist dieselbe wie für die native Hülle — baut sich eine Seite ihren
+// eigenen Satz, muss jede Verengung von `allowedCallRooms` (zuletzt 1650)
+// zweimal nachgezogen werden, und die zweite vergisst man.
+{
+  welt();
+  const gate = read('src/app/lib/native-call-gate.ts');
+  const sw = read('src/sw.ts');
+
+  const felder = Object.keys(JSON.parse(computeCallContactsPayload())).sort();
+  ok(felder.join(',') === 'allowStrangers,rooms', `Nutzlast trägt genau beide Felder (${felder.join(',')})`);
+  // Die Empfänger-Seite muss BEIDE lesen — und zwar IM GATE, nicht irgendwo in
+  // der Datei: `rooms` ist ein Allerweltswort, das in `src/sw.ts` auch sonst
+  // vorkommt. Eine Suche über die ganze Datei bleibt darum grün, während das
+  // Gate das Feld gar nicht mehr befragt und jeden Raum durchlässt (gemessen als
+  // Mutant M9 — er überlebte die Datei-weite Fassung dieser Zeile).
+  ok(!!gateKoerper, `Gate im Worker gefunden (${gateName ?? '-'})`);
+  for (const f of felder) ok(gateKoerper.includes(f), `das Gate im Worker liest \`${f}\``);
+  // Und es muss sie BENUTZEN, nicht bloß erwähnen. Das Feld `rooms` steht auch in
+  // der Form-Prüfung („ist überhaupt eine Liste da"), die Zeile darüber bleibt
+  // also grün, wenn die Entscheidung selbst nur noch `!!room` fragt und jeden
+  // Raum durchlässt — genau so gemessen (Mutant M9). Gefragt ist deshalb die
+  // BEZIEHUNG: eine Mitgliedschafts-Prüfung des Raums im gespiegelten Satz.
+  ok(/rooms(\.includes|\.indexOf|\.some)\(/.test(gateKoerper) || /new Set\([^)]*rooms/.test(gateKoerper),
+    'und entscheidet über die Mitgliedschaft des Raums im gespiegelten Satz');
+  // Dasselbe fürs zweite Feld: es muss die Antwort ändern können.
+  ok(/allowStrangers[^\n]*(===|!==|\?|\)\s*return|&&|\|\|)/.test(gateKoerper),
+    'und das Fremd-Flag darf die Antwort umdrehen');
+
+  // EINE Quelle: was an die Hülle geht, geht auch an den Worker — derselbe Wert,
+  // nicht zwei Aufrufe, die auseinanderlaufen können.
+  const sync = gate.slice(gate.indexOf('export function syncCallContactsToNative'));
+  const koerper = sync.slice(0, sync.indexOf('\n}\n'));
+  ok((koerper.match(/computeCallContactsPayload\(\)/g) ?? []).length === 1,
+    'die Nutzlast wird EINMAL berechnet');
+  ok(/postMessage\(\{[^}]*type: "SET_CALL_CONTACTS"/.test(koerper) && /nativeSetCallContacts\(/.test(koerper),
+    'und an beide Empfänger gereicht — Hülle und Service Worker');
+}
+
+// ── 4. Im Worker: das Gate steht VOR beiden Mündern ─────────────────────────
+// Es gibt zwei: die Meldung, und der `push-call` an die Seite, der dort die
+// Leitung zu diesem Raum hochzieht. Ein Gate, das nur die Meldung abfängt,
+// lässt die Leitung stehen — und die ist die stillere Hälfte.
+{
+  const sw = read('src/sw.ts');
+  const zweig = sw.slice(sw.indexOf('data._t === "call"'));
+  const koerper = nurCode(zweig.slice(0, zweig.indexOf('\n    // 956:')));
+  ok(koerper.length > 200 && koerper.length < 4000, `Anruf-Zweig geschnitten (${koerper.length} Zeichen Code)`);
+  // Gegenprobe aufs Instrument: der Schnitt hat wirklich den Anruf-Zweig erwischt
+  // und nicht irgendein Stück Datei — sonst wäre jede Abwesenheit darunter trivial.
+  ok(/showNotification/.test(koerper) && /data\.callType/.test(koerper), 'und trägt den Anruf-Zweig');
+
+  // Den Namen des Gates NICHT eintippen, sondern aus dem Vertrag ableiten: die
+  // Funktion, die das gespiegelte `allowStrangers` liest, IST das Gate. Sonst
+  // wird dieser Wächter bei einer sauberen Umbenennung rot, an der nichts kaputt
+  // ist — und ein Eintrag, der bei fremden Umbauten falsch rot wird, wird
+  // irgendwann weggeklickt statt gelesen.
+  ok(!!gateName, `das Gate ist über das gespiegelte Feld auffindbar (${gateName ?? '-'})`);
+  const iGate = koerper.indexOf(gateName ?? '\u0000');
+  const iMund = koerper.indexOf('type: "push-call"');
+  const iMeldung = koerper.indexOf('Eingehender');
+  ok(iGate > 0, 'der Anruf-Zweig fragt die Erlaubnis');
+  ok(iGate > 0 && iGate < iMund, 'die Erlaubnis wird vor dem Anstoß an die Seite gefragt');
+  ok(iGate > 0 && iGate < iMeldung, 'die Erlaubnis wird vor der Anruf-Meldung gefragt');
+
+  // Die Abfuhr darf sich von der eines abgeschalteten Anruf-Schalters nicht
+  // unterscheiden — sonst ist die Meldung selbst die Auskunft „du stehst nicht
+  // in ihrer Liste". Zwei Textblöcke driften beim nächsten Anfassen auseinander;
+  // deshalb steht im ganzen Zweig genau EIN eigener showNotification-Aufruf (der
+  // klingelnde), alles Abweisende geht durch dieselbe Stelle.
+  const eigene = (koerper.match(/self\.registration\.showNotification\(/g) ?? []).length;
+  ok(eigene === 1, `nur der klingelnde Fall baut seine Meldung selbst (${eigene})`);
+
+  const abfuhr = koerper.slice(iGate, koerper.indexOf('const visible'));
+  ok(!/notifyOpenClients/.test(abfuhr), 'die Abfuhr stößt die Seite NICHT an');
+  // userVisibleOnly: irgendetwas Sichtbares muss der Push zeigen, sonst entzieht
+  // der Browser die Berechtigung. Ein stilles `return` wäre der Rückfall.
+  // Auch das ohne Namen: die Abfuhr muss DIESELBE Stelle rufen wie der
+  // abgeschaltete Anruf-Schalter. Damit ist die Ununterscheidbarkeit die
+  // gemessene Eigenschaft und nicht ein Wortlaut, den eine Umbenennung kippt —
+  // und ein stilles `return` ohne jede Meldung (userVisibleOnly!) fällt mit.
+  const gerufen = (t) => (t.match(/await (\w+)\(\)/g) ?? []).map((x) => x.slice(6, -2));
+  const schalterAus = koerper.slice(koerper.indexOf('!prefs.calls'));
+  const gemeinsam = gerufen(abfuhr).filter((n) => gerufen(schalterAus.slice(0, schalterAus.indexOf('return'))).includes(n));
+  ok(gemeinsam.length === 1,
+    `die Abfuhr zeigt WORTGLEICH die Meldung des abgeschalteten Schalters (${gemeinsam.join(', ') || 'keine gemeinsame Stelle'})`);
+}
+
+// ── 5. In der App: beide Wege zur Leitung sind gegated ──────────────────────
+// Der Worker weist seit 1654 selbst ab — aber er lebt getrennt von der Seite und
+// kann einen Ladevorgang ÄLTER sein als sie. Ein noch nicht erneuerter Worker
+// schickt weiter jeden `push-call` herein und lässt seine Anruf-Meldung stehen;
+// ein Klick darauf ist der dritte Mund (Fund des Testers, 1654d).
+{
+  const h = nurCode(read('src/app/hooks/use-p2p-handlers.ts'));
+  // Auch hier der Name aus dem Vorhandenen statt aus dem Gedächtnis: was aus der
+  // gemeinsamen Quelle importiert wird, ist der Satz zulässiger Riegel. Damit
+  // hält der Wächter jede Umbenennung aus und fällt trotzdem, wenn jemand den
+  // Riegel entfernt oder sich einen eigenen zusammenbaut.
+  const imp = (h.match(/import \{([^}]*)\} from "@\/app\/lib\/native-call-gate"/) ?? [])[1] ?? '';
+  const riegel = imp.split(',').map((x) => x.trim()).filter(Boolean);
+  ok(riegel.length > 0, `Riegel aus der gemeinsamen Quelle importiert (${riegel.join(', ') || '-'})`);
+  const gegated = (t) => riegel.some((r) => new RegExp(`\\b${r}\\(`).test(t));
+
+  const swZweig = h.slice(h.indexOf("data.type === 'push-call'"));
+  const bisLeitung = swZweig.slice(0, swZweig.indexOf('ensureFreshConnection'));
+  ok(gegated(bisLeitung), 'push-call zieht die Leitung erst nach der Erlaubnis hoch');
+
+  const klick = h.slice(h.indexOf("data.type === 'notification-click'"));
+  const bisKlick = klick.slice(0, klick.indexOf('ensureFreshConnection'));
+  ok(gegated(bisKlick), 'auch der Klick auf die Anruf-Meldung fragt die Erlaubnis');
+}
+
+console.log(failed === 0 ? '\nAlle Prüfungen bestanden.' : `\n${failed} Prüfung(en) fehlgeschlagen.`);
+process.exit(failed === 0 ? 0 : 1);

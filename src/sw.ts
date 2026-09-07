@@ -414,6 +414,76 @@ async function isDeviceLocked(): Promise<boolean> {
   }
 }
 
+// ── Anruf-Erlaubnis (1654) ────────────────────────────────────────
+// Wer anrufen DARF, entscheidet das Empfänger-Gerät (Aras 550n/550q) — am Handy
+// tut das die native Hülle (CallContactsStore/AregolandFcmService), im Browser
+// bis 1654 NIEMAND: der Anruf-Zweig unten las nur `data.room` und den eigenen
+// Schalter des Nutzers. Ein Fremder, der die Arego-ID kannte, legte damit ohne
+// jede Behauptung eine „Eingehender Anruf"-Meldung mit `requireInteraction` auf
+// den GESPERRTEN Bildschirm (**S16**) und ließ die App die Leitung hochziehen
+// (gemessen, Tester 1652c/1654d — auch beim Kind-Konto mit FSK 0).
+//
+// Der Worker sieht den localStorage nicht. Er bekommt darum denselben Satz
+// gespiegelt, den die native Hülle bekommt (`computeCallContactsPayload`,
+// native-call-gate.ts) — zwei Empfänger, EINE Quelle: die Verengung aus 1650
+// wirkt hier automatisch mit, statt ein zweites Mal nachgezogen werden zu müssen.
+// Inhaltsfrei: nur opake Paar-Raum-IDs, die ohnehin durchs Signaling laufen,
+// plus das Fremd-Flag. Der Server erfährt davon nichts (**S2**) — und genau
+// darum trägt der server-seitige Weg aus 1197 (Sperr-Liste) hier NICHT.
+const CALL_CONTACTS_STORE_KEY = "callContacts";
+
+interface CallContactsLite {
+  /** Fremd-Erreichbarkeit selbst freigeschaltet (`strangerCallsAllowed`). */
+  allowStrangers: boolean;
+  /** Erlaubte Anruf-Paar-Räume dieses Geräts (`allowedCallRooms`). */
+  rooms: string[];
+}
+
+async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
+  const db = await openNpDB();
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(contacts, CALL_CONTACTS_STORE_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Darf ein Anruf-Wecksignal für diesen Raum durch?
+ *
+ * Wort für Wort dieselbe Rechnung wie `CallContactsStore.resolveIncoming` in der
+ * nativen Hülle, EINSCHLIESSLICH ihres Fail-Open, wenn noch nie gespiegelt wurde
+ * (dort `configured`): Seite und Worker werden zwar zusammen ausgeliefert, aber
+ * ein Worker übernimmt sofort, während ein offener Tab noch die alte Seite von
+ * vor 1654 fährt — die spiegelt nicht und das Gerät wäre bis zum nächsten Laden
+ * für JEDEN Anruf taub, auch für den eigenen Verwalter. Das Fenster ist EIN
+ * Seitenaufbau lang; die Seite spiegelt beim Start (`setupNativeCallContactsSync`).
+ * Ein kaputter Speicher darf ebenso wenig aussperren (gleiche Linie wie
+ * {@link isDeviceLocked}).
+ *
+ * Kein Fail-Open dagegen, sobald der Satz einmal da ist: ein LEERER Raum-Satz ist
+ * die richtige Antwort und kein Notfall (**S12** — kein „wenn der Topf leer ist,
+ * nimm doch alles", siehe native-call-gate.ts).
+ */
+async function isCallRoomAllowed(room: string): Promise<boolean> {
+  let stored: CallContactsLite | undefined;
+  try {
+    const db = await openNpDB();
+    const tx = db.transaction(NP_STORE, "readonly");
+    stored = await new Promise((resolve, reject) => {
+      const req = tx.objectStore(NP_STORE).get(CALL_CONTACTS_STORE_KEY);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return true;
+  }
+  if (!stored || !Array.isArray(stored.rooms)) return true; // nie gespiegelt
+  if (stored.allowStrangers === true) return true;
+  return !!room && stored.rooms.includes(room);
+}
+
 function openNpDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(NP_DB_NAME, 1);
@@ -570,6 +640,21 @@ self.addEventListener("message", (event) => {
     }
   }
 
+  // 1654: Erlaubte Anruf-Räume + Fremd-Flag cachen — derselbe Satz, den die
+  // native Hülle bekommt (`computeCallContactsPayload`). `contacts` ist ein
+  // JSON-String { allowStrangers, rooms }.
+  if (data.type === "SET_CALL_CONTACTS") {
+    try {
+      const parsed = JSON.parse(data.contacts ?? "{}");
+      event.waitUntil(saveCallContacts({
+        allowStrangers: parsed.allowStrangers === true,
+        rooms: Array.isArray(parsed.rooms) ? parsed.rooms.filter((r: unknown) => typeof r === "string") : [],
+      }));
+    } catch {
+      /* ungültige Nutzlast — ignorieren */
+    }
+  }
+
   // 448aj: Master-Schalter der Benachrichtigungen cachen (push/messages/calls/
   // sounds), damit der Push-Handler sie auch ohne offene App lesen kann.
   // `prefs` ist ein JSON-String { push, messages, calls, sounds }.
@@ -631,6 +716,38 @@ async function notifyOpenClients(message: unknown): Promise<boolean> {
   const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   for (const client of clients) client.postMessage(message);
   return clients.some((c) => c.visibilityState === "visible");
+}
+
+/**
+ * 1654: Nur die Frage „ist ein Fenster SICHTBAR" — ohne etwas hineinzureichen.
+ * Für einen Push, der die Seite gerade NICHT anstoßen darf (abgewiesener Anruf),
+ * dessen sichtbare Reaktion aber weiterhin an derselben Bedingung hängt wie beim
+ * durchgelassenen: eine sichtbare App IST die Reaktion (userVisibleOnly).
+ */
+async function hasVisibleClient(): Promise<boolean> {
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return clients.some((c) => c.visibilityState === "visible");
+}
+
+/**
+ * Die stille, NICHTSSAGENDE Meldung — userVisibleOnly verlangt eine sichtbare
+ * Reaktion, auch wo es nichts zu zeigen gibt.
+ *
+ * 1654: EINE Stelle für beide Anruf-Abweisungen (abgeschalteter Anruf-Schalter
+ * und nicht erlaubter Raum). Ständen sie doppelt da, driften sie beim nächsten
+ * Anfassen auseinander — und der Unterschied wäre genau die Auskunft, die keiner
+ * bekommen darf: „du stehst nicht in ihrer Liste". Wortgleich mit der Meldung
+ * eines gewöhnlichen Weckrufs, damit auch DAS niemanden verrät.
+ */
+async function showQuietWakeup(): Promise<void> {
+  await self.registration.showNotification("Aregoland", {
+    body: "Es liegt etwas für dich an.",
+    icon: "/favicon.ico",
+    badge: "/pwa-192x192.png",
+    tag: "wakeup",
+    silent: true,
+    data: { type: "wakeup" },
+  });
 }
 
 /**
@@ -767,6 +884,21 @@ self.addEventListener("push", (event) => {
 
     if (data._t === "call") {
       const room = typeof data.room === "string" ? data.room : "";
+      // 1654: BEZIEHUNGS-GATE, und zwar vor beiden Mündern — vor der Meldung UND
+      // vor dem `push-call` an die Seite, das dort die Leitung zu diesem Raum
+      // hochzieht (use-p2p-handlers.ts). Wer anrufen darf, entscheidet das
+      // Empfänger-Gerät (Aras 550n/550q); der Vermittler gatet bewusst nicht.
+      // Am Handy tut es die native Hülle seit 550q, im Browser bis hier niemand.
+      if (!(await isCallRoomAllowed(room))) {
+        // Kein `notifyOpenClients` — das wäre der zweite Mund. Die sichtbare
+        // Reaktion, die userVisibleOnly verlangt, hängt trotzdem an derselben
+        // Bedingung wie unten: eine sichtbare App zählt als Reaktion.
+        // Was ein nicht sichtbares Fenster zu sehen bekommt, ist Wort für Wort
+        // die Meldung des abgeschalteten Anruf-Schalters (`showQuietWakeup`) —
+        // ein eigener Text wäre die Auskunft „du stehst nicht in ihrer Liste".
+        if (!(await hasVisibleClient())) await showQuietWakeup();
+        return;
+      }
       // Ist die App sichtbar offen, zeigt sie das eigene Klingel-Banner sobald der
       // Offer über den verschlüsselten Kanal ankommt — dann KEINE zusätzliche
       // System-Benachrichtigung (sonst doppelt: Toast + Banner). Nur bei nicht
@@ -784,14 +916,7 @@ self.addEventListener("push", (event) => {
         // erreichbar. Gegenstück zur nativen Hülle (AregolandFcmService).
         const prefs = await loadNotifPrefs();
         if (!prefs.calls) {
-          await self.registration.showNotification("Aregoland", {
-            body: "Es liegt etwas für dich an.",
-            icon: "/favicon.ico",
-            badge: "/pwa-192x192.png",
-            tag: "wakeup",
-            silent: true,
-            data: { type: "wakeup" },
-          });
+          await showQuietWakeup();
           return;
         }
         // 448ab: Anruf-Art aus dem Push lesen → Video-Anruf sichtbar machen.

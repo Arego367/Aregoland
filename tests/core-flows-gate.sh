@@ -1682,6 +1682,31 @@ SMOKE_TESTS=(
   #        am Master haengen. Gegenprobe: pushEnabled zurueck ins Anruf-Gate
   #        -> rot.
   tests/call-not-notification.smoke.mjs
+  # ANRUF-FREMDER — auf dem BROWSER-Weg klingelte jeder, der die Arego-ID kannte.
+  #        Wer anrufen darf, entscheidet das Empfaenger-Geraet; der Vermittler
+  #        gatet bewusst nicht nach Beziehung (er kennt keine Kontakte, S2). Am
+  #        Handy hielt das seit 550q, im Browser hielt es NIEMAND: der
+  #        `_t:'call'`-Zweig in sw.ts las nur `data.room` und den Anruf-Schalter.
+  #        Gemessen (Tester 1652c/1654d, echter Service Worker, echte
+  #        RFC-8291-Nutzlast): ein Unbeteiligter erreichte OHNE jede Behauptung
+  #        "Eingehender Anruf" mit requireInteraction auf dem GESPERRTEN
+  #        Bildschirm (S16) — Zeichen fuer Zeichen wie beim echten Kontakt, beim
+  #        Kind mit FSK 0 ebenso — und die App zog die Leitung hoch.
+  #        Der Wachter zeigt auf den VERTRAG, nicht auf Namen: er findet das Gate
+  #        als "die Funktion, die das gespiegelte allowStrangers liest und die der
+  #        Anruf-Zweig ruft", die Riegel in der App als "was aus native-call-gate
+  #        importiert ist". Zwei konsequente Umbenennungen halten ihn gruen —
+  #        sonst wuerde er bei fremden, harmlosen Umbauten rot und irgendwann
+  #        weggeklickt.
+  #        Gemessen gegen 9be6da92, 22 Mutanten: 20 rot, 2 absichtlich gruen,
+  #        keine Luecke; 29 Pruefungen. Jede Pruefung hat einen Mutanten, der an
+  #        IHR stirbt — bis auf zwei Paare, die sich einen Halt teilen (M1/M19 am
+  #        "Unbeteiligter darf NICHT klingeln"). Zwei Fassungen
+  #        sind an eigenen Mutanten gescheitert und wurden geschaerft — "das Gate
+  #        liest rooms" ueberlebte, weil das Feld auch in der Form-Pruefung steht;
+  #        gefragt wird jetzt die BEZIEHUNG (Mitgliedschaft), nicht das Vorkommen.
+  #        Gruen gesehen auf v22.23.2 (Bau-Server), nicht nur auf AL.
+  tests/call-stranger-gate.smoke.mjs
   # MELDUNG — eine angetippte Meldung fuehrt an ihr Ziel und meldet sich nur
   #        einmal. Zwei Regeln haengen dran, die man beide leicht wieder
   #        verliert: das grobe Nachrichten-Ziel wird REIN LOKAL zum genauen Chat

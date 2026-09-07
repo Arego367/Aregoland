@@ -95,12 +95,48 @@ export function computeCallContactsPayload(): string {
   return JSON.stringify({ allowStrangers: strangerCallsAllowed(), rooms: allowedCallRooms() });
 }
 
-/** Spiegelt den aktuellen Stand in die native Hülle. No-Op im Browser. */
+/**
+ * Darf ein Anruf-Wecksignal für DIESEN Raum durch? Genau die Frage, die die
+ * native Hülle in `CallContactsStore.resolveIncoming` stellt — hier für die
+ * Web-Seite, aus derselben Quelle gespeist.
+ *
+ * BEIDE Felder der Nutzlast zählen, nicht nur der Raum-Satz: `allowStrangers`
+ * ({@link strangerCallsAllowed}) ist lebendig (FSK 16+ mit bestätigtem Alter,
+ * `SELF_UNLOCK_TESTPHASE_ENABLED`). Wer sich bewusst für Fremde geöffnet hat,
+ * würde sonst ohne Grund und ohne Hinweis nicht mehr klingeln (**P14** / **P16**).
+ */
+export function callRoomAllowed(room: string): boolean {
+  if (strangerCallsAllowed()) return true;
+  if (!room) return false;
+  return allowedCallRooms().includes(room);
+}
+
+/**
+ * Spiegelt den aktuellen Stand in die Hintergrund-Pfade:
+ *  - Android-Hülle (SharedPreferences via NativeBridge) — Gate am gesperrten Gerät.
+ *  - Web-Service-Worker (IndexedDB) — 1654: derselbe Effekt für Browser/PWA.
+ * No-Op, wo es die jeweilige Hülle nicht gibt.
+ *
+ * 1654: Der Service Worker ist der ZWEITE Empfänger desselben Satzes, kein
+ * zweiter Satz. Er baut sich seine Erlaubnis nicht selbst zusammen — sonst
+ * müsste jede Verengung von {@link allowedCallRooms} (zuletzt 1650) an zwei
+ * Stellen nachgezogen werden, und die zweite vergisst man.
+ */
 export function syncCallContactsToNative(): void {
+  const payload = computeCallContactsPayload();
   try {
-    nativeSetCallContacts(computeCallContactsPayload());
+    nativeSetCallContacts(payload);
   } catch {
     /* keine native Hülle */
+  }
+  try {
+    if (typeof navigator !== "undefined" && navigator.serviceWorker) {
+      void navigator.serviceWorker.ready.then((reg) => {
+        reg.active?.postMessage({ type: "SET_CALL_CONTACTS", contacts: payload });
+      });
+    }
+  } catch {
+    /* kein Service-Worker */
   }
 }
 
