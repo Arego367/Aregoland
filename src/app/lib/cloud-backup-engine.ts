@@ -418,10 +418,38 @@ interface PacketMeta {
  * Vergangenheit reicht, die niemand mehr beschreiben kann). Jede Minute Rand ist
  * darum eine Minute, in der ein Angreifer seine Kopie noch zuruecklegen darf.
  * Der Preis dafuer steht daneben und ist die andere Richtung: ein Geraet, das die
- * neue Fassung noch nicht geladen hat, traegt ab sofort nichts mehr bei — LAUT
- * (`paket_ohne_beipackzettel` im `failed`-Kanal, P16), und behoben, sobald es
- * aktualisiert und neu sichert. Ein stilles Loch in einer R1-Flaeche waere
- * teurer als ein lautes, heilbares Nein (G1: Sicherheit vor Produkt).
+ * neue Fassung noch nicht geladen hat, traegt ab sofort nichts mehr bei — und es
+ * ist behoben, sobald es aktualisiert und neu sichert.
+ *
+ * WIE LAUT DAS IST, GEMESSEN — hier stand pauschal „LAUT (P16)", und die
+ * G1-Abwaegung ruhte auf dem Wort. Es traegt nur zur Haelfte (Pruefer 1629ab und
+ * 1629ai, beides nachgefahren):
+ *
+ *   • Ist das veraltete Geraet die EINZIGE Quelle, faellt die Kategorie ganz aus
+ *     und steht mit Grund in `failed`. Das ist laut, bis in die Oberflaeche:
+ *     der Knopf zeigt dann seinen Fehler-Text.
+ *   • Liefert ein ZWEITES eigenes Geraet die Kategorie, wird still der andere
+ *     Stand genommen — und wenn das veraltete Geraet den neueren trug, bekommt
+ *     der Nutzer den aelteren. Der Grund steht seit 1629ab in
+ *     {@link CloudRestoreResult.unusedCandidates}, aber `failed` bleibt leer, und
+ *     die Bedingung des Knopfes (`CloudOffloadViews.tsx`) zeigt GRUENES Fertig.
+ *     Gegenprobe: bei einem ganz ausgefallenen Lauf sagt dieselbe Bedingung
+ *     Fehler — der Zweig steckt also nicht fest.
+ *
+ * `unusedCandidates` hat heute im ganzen `src/`-Baum genau einen Leser: die
+ * Datei, die es schreibt (gezaehlt mit drei NUL-immunen Werkzeugen, Gegenprobe an
+ * `res.restored`, das seinen Verbraucher sofort findet). Fuer den MENSCHEN hat
+ * sich damit noch nichts geaendert.
+ *
+ * Ob dafuer etwas auf den Bildschirm gehoert, ist eine Produkt-Frage und liegt
+ * beim CEO — nicht hier. Wer es verdrahtet, braucht diese Messung vorher: ein
+ * ZWEITER Druck auf denselben Knopf fuellt den Sammler auch bei einem ehrlichen,
+ * unangegriffenen Konto (`stand_schon_dagewesen`, weil der Knopf immer `force`
+ * faehrt und den eigenen Stand von eben noch einmal ansieht). Ein naives „zeig
+ * alles, was drinsteht" meldete also jedem beim zweiten Druck etwas. Genau dieser
+ * eine Grund heisst definitionsgemaess KEIN Verlust — der Stand ist aus diesem
+ * Pfad schon einmal hier angekommen; alle anderen Gruende heissen, dass der
+ * Inhalt dieses Kandidaten nie ankam.
  */
 const PACKET_META_CUTOFF_MS = Date.parse('2026-09-06T19:17:07.000Z');
 

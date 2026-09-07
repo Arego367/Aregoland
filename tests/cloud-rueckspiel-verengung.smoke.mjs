@@ -18,7 +18,11 @@
 //   c) FRISCHE (Beipackzettel im Paket + Höchststand je Pfad). Und daneben: JEDER
 //      abgewiesene Kandidat wird gemeldet (`unusedCandidates`), auch wenn ein
 //      späterer durchging — sonst gilt „die Abweisung ist laut" nur im
-//      Ein-Geräte-Haushalt (1629ab). „Das neueste gewinnt"
+//      Ein-Geräte-Haushalt (1629ab). ACHTUNG beim Lesen dieser Halte: sie messen
+//      das ERGEBNIS-OBJEKT. Bis in die Oberfläche ist es damit noch nicht laut —
+//      `unusedCandidates` hat heute keinen Leser, und der Rettungs-Knopf zeigt in
+//      dieser Lage grünes Fertig (gemessen, 1629ai). Ob dort etwas hingehört,
+//      entscheidet der CEO; kein Halt hier behauptet es. „Das neueste gewinnt"
 //      entschied allein der Anbieter-Zeitstempel, und den bekommt jeder neu Abgelegte
 //      geschenkt: ein altes, echt verschlüsseltes Paket wieder abzulegen machte es zum
 //      neuesten, ganz ohne Schlüssel (gemessen, 1629g). Und weil beide Prüfungen am
@@ -58,7 +62,11 @@
 //  13 `isPreZettelWindow` gibt immer true  → ✗ „Listing-Meta: frisches Objekt …" (11)
 //  14 Zettel-Pflicht im Motor ganz raus    → ✗ „frisches Gerät: die zettel-lose …" (6)
 //     — und die Listing-Meta-Halte bleiben GRÜN; daran unterscheidet er sich von 13.
-//  15 `isPreZettelWindow` gibt immer false → ✗ „ehrlicher Alt-Tresor: beide …" (5)
+//  15 `isPreZettelWindow` gibt immer false → ✗ „ehrlicher Alt-Tresor: beide …" (8)
+//     — war 5, bis 1629ai drei Restflächen-Halte dazukamen. Dieser Mutant SCHLIESST
+//     die Restfläche, also werden auch die Halte rot, die sie als offen festhalten.
+//     Das ist gewollt: wer sie eines Tages wirklich schließt, muss sie bewusst
+//     umschreiben statt sie stillschweigend stehenzulassen.
 //  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (1)
 //  17 NUR umbenannt: Grenz-Konstante, Parameter, Grund-Text, Helfer → GRÜN (0)
 // Nachgelegt mit 1629ab (Befund des Prüfers), gemessen 07.09.2026 gegen dcf6ea08:
@@ -569,6 +577,16 @@ expect('Restfläche: räumt der Angreifer das ehrliche Objekt weg, gewinnt die V
   storeRaeum._get('aregoland_fsk'), '16');
 ok('… und der Höchststand hält sie nicht auf — er steht unter `if (packet)`',
   rRaeum.restored.includes('settings'));
+// UND ES HÄNGT NICHT AM KNOPF. Ich hatte in 1629ae geschrieben, die Restflächen-
+// Halte seien „inklusive auch ohne `force`" — im Prüflauf kam `force: false`
+// überhaupt nicht vor (gezählt vom Prüfer, 1629ai: 0 Treffer). Die Tatsache stimmt,
+// nur stand die eine Hälfte der Aussage ohne Halt da. Jetzt nicht mehr: der
+// laufende Abgleich ist heute nirgends verdrahtet, aber wer ihn verdrahtet, muss
+// wissen, dass die Wiedervorlage auch dort durchkommt.
+const storeOhneForce = mapStore({ aregoland_fsk: '6' });
+const rOhneForce = await runCloudRestore(depsFor(cloudRaeum, storeOhneForce, { deviceId: 'frisch7b', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false });
+expect('… und auch ohne `force` — es hängt nicht am Rettungs-Knopf',
+  storeOhneForce._get('aregoland_fsk'), '16');
 // Gegenprobe: dieselbe Kopie mit FRISCHEM Anbieter-Stempel wird sehr wohl
 // abgewiesen. Der Riegel ist in Ordnung, er wird über den alten Stempel umgangen.
 cloudRaeum.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'),

@@ -2101,6 +2101,14 @@ SMOKE_TESTS=(
   # Grund in `unusedCandidates` (P16). Zwei weitere Mutanten, je 1 rot und an
   # verschiedenen Halten: nicht mehr melden; immer melden.
   #
+  # 1629ai: `unusedCandidates` meldet richtig, hat aber im ganzen src/-Baum keinen
+  # Leser — der Rettungs-Knopf zeigt in dieser Lage gruenes Fertig. Die Halte hier
+  # messen das ERGEBNIS-OBJEKT, nicht die Oberflaeche; ob dort etwas hingehoert,
+  # entscheidet der CEO. Dazu drei Restflaechen-Halte mehr (Angreifer raeumt das
+  # ehrliche Objekt weg; auch ohne `force`), darum steht Mutant 15 jetzt auf 8 rot
+  # statt 5 — er SCHLIESST die Restflaeche und macht damit auch die Halte rot, die
+  # sie als offen festhalten.
+  #
   # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
   # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports
