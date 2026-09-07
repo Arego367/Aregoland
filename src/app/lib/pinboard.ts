@@ -11,6 +11,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export interface PinboardEntry {
   id: string;
@@ -41,6 +43,8 @@ const PINBOARD_CAP = 300;
 export const PINBOARD_PENDING_PREFIX = "aregoland_pinboard_pending_";
 const PENDING_PREFIX = PINBOARD_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 40;
+/** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
+const POT_PINBOARD = definePot<PinboardEntry>("pinboard_entry");
 
 export const PINBOARD_EVENT = "aregoland-pinboard-changed";
 
@@ -120,16 +124,14 @@ export function removeOwnPinboardEntry(id: string): PinboardEntry | null {
 }
 
 /**
- * Eingehenden Eintrag übernehmen — Absender-Bindung (Autor konto-gebunden zum
- * Transport-Peer) + Gruppen-Mitgliedschaft + LWW über `updatedAt`.
+ * Der reine MERGE — LWW über `updatedAt`, ohne jede Absender-Frage.
+ *
+ * Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom eigenen Gerät
+ * dieselbe Zusammenführung benutzen. Zwei Fassungen liefen sonst auseinander,
+ * und die Pinnwand stünde je nach Weg anders da.
  */
-export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPeerId: string): boolean {
+function mergeIncomingPinboardEntry(incoming: PinboardEntry): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
-  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
-  const isMember = loadGroupMembers(incoming.groupId).some(
-    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountProven(m.deviceId, incoming.authorDeviceId),
-  );
-  if (!isMember) return false;
   const all = readAll();
   const idx = all.findIndex((e) => e.id === incoming.id);
   if (idx >= 0) {
@@ -144,12 +146,65 @@ export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPee
 }
 
 /**
+ * Eingehenden Eintrag übernehmen — Absender-Bindung (Autor konto-gebunden zum
+ * Transport-Peer) + Gruppen-Mitgliedschaft + LWW über `updatedAt`.
+ */
+export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPeerId: string): boolean {
+  if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
+  if (!isSenderAccountProven(incoming.authorDeviceId, transportPeerId)) return false;
+  const isMember = loadGroupMembers(incoming.groupId).some(
+    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountProven(m.deviceId, incoming.authorDeviceId),
+  );
+  if (!isMember) return false;
+  if (!mergeIncomingPinboardEntry(incoming)) return false;
+  // Auch ein FREMDER Eintrag geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
+  // meine Geräte-Liste bei ihm angekommen ist — und ein gerade offline
+  // gewesenes eigenes Gerät bekommt ihn so beim nächsten Treffen.
+  mirrorPinboardEntry(incoming);
+  return true;
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel und bei den Momenten).
+ */
+export function applySyncedPinboardEntry(incoming: PinboardEntry): boolean {
+  return mergeIncomingPinboardEntry(incoming);
+}
+
+/**
+ * Den Stand eines Eintrags an meine anderen Geräte geben.
+ *
+ * **Was hier NICHT mitreist: die Foto-BYTES.** Am Eintrag hängt nur `photoId`;
+ * der Blob liegt in der IndexedDB dieses Geräts (`group-attachments.ts`) und
+ * wandert in Chunks über die Mitglieder-Leitungen. Drüben steht darum dieselbe
+ * Verfassung, die ein Mitglied hat, solange die Chunks unterwegs sind: Text und
+ * Link stehen, an der Bild-Stelle ein Platzhalter. Das ist der ehrliche Rest
+ * dieses Baus (**P14**) und ein eigenes Thema, kein stiller Verlust.
+ */
+function mirrorPinboardEntry(entry: PinboardEntry | null | undefined): void {
+  if (!entry) return;
+  syncUpsert(POT_PINBOARD, entry);
+}
+
+/**
  * Einen Eintrag (neu oder gelöscht) an die Gruppen-Mitglieder-Geräte fächern
  * (der Outbox-Hook fängt das Event, sendet je Gerät, offline → Pending +
  * Weck-Ruf). `recipientDeviceIds` = alle Mitglieder-Geräte. Kein Server.
  */
 export function announcePinboardEntry(entry: PinboardEntry | null, recipientDeviceIds: string[]): void {
-  if (!entry || typeof window === "undefined") return;
+  if (!entry) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655): die Menge
+  // kommt aus dem Personen-Index, und der löst Kontakte auf — mein Konto ist
+  // kein Kontakt von mir. Sie gehen darum über den Verteiler, und zwar HIER:
+  // durch diese eine Stelle läuft jede Änderung an einem Eintrag auf ihrem Weg
+  // nach draußen. Damit ist „erreicht die Mitglieder" und „erreicht meine
+  // anderen Geräte" EINE Entscheidung statt zweier, die auseinanderlaufen.
+  mirrorPinboardEntry(entry);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-pinboard", { detail: { entry, recipientDeviceIds } }));
   } catch { /* noop */ }
@@ -199,6 +254,12 @@ export function removeGroupPinboardLocal(groupId: string): string[] {
   if (gone.length > 0) {
     writeAll(all.filter((e) => e.groupId !== groupId));
     notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`).
+    // Sie ist nicht nur Bequemlichkeit: ein Schwestergerät, das die Räumung noch
+    // nicht mitbekommen hat, bietet seinen Bestand beim nächsten Treffen an —
+    // ohne Notiz käme die Pinnwand der verlassenen Gruppe hier zurück und läge
+    // als unsichtbare Waise da (**R6**).
+    if (!applyingSynced) for (const e of gone) syncRemove(POT_PINBOARD, e.id);
   }
   for (const roomId of listPinboardPendingRooms()) {
     const items = loadPinboardPending(roomId);
@@ -226,5 +287,41 @@ export function moveGroupPinboardLocal(from: string, to: string): number {
   if (n === 0) return 0;
   writeAll(next);
   notify();
+  if (!applyingSynced) for (const e of next) { if (e?.groupId === to) mirrorPinboardEntry(e); }
   return n;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Einen Eintrag LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropEntryLocal(id: string): boolean {
+  const all = readAll();
+  const rest = all.filter((e) => e.id !== id);
+  if (rest.length === all.length) return false;
+  if (!writeAll(rest)) return false;
+  notify();
+  return true;
+}
+
+let pinboardSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initPinboardSync(): void {
+  if (pinboardSyncWired) return;
+  pinboardSyncWired = true;
+  registerSyncPot<PinboardEntry>({
+    pot: POT_PINBOARD,
+    idOf: (e) => e?.id ?? "",
+    updatedAtOf: (e) => e?.updatedAt ?? e?.createdAt ?? "",
+    applyUpsert: (e) => applySyncedPinboardEntry(e),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropEntryLocal(id); } finally { applyingSynced = false; }
+    },
+    readState: () => readAll(),
+  });
+  syncBackfillOnce(POT_PINBOARD, () => readAll());
 }

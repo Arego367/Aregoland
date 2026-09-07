@@ -26,6 +26,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
 export type TimetableSource = "own" | "image" | "space";
@@ -193,6 +195,8 @@ const PLAN_CAP = 60;
 export const TIMETABLE_PENDING_PREFIX = "aregoland_group_timetable_pending_";
 const PENDING_PREFIX = TIMETABLE_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 20;
+/** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
+const POT_TIMETABLE = definePot<TimetablePlan>("timetable_plan");
 
 export const TIMETABLE_EVENT = "aregoland-group-timetable-changed";
 
@@ -881,11 +885,14 @@ function sanitizeSpaceLink(raw: unknown): TimetableSpaceLink | undefined {
 }
 
 /**
- * Eingehenden Plan übernehmen — PRO FELD, PRO RASTER-ZEILE und PRO EINTRAG per
- * LWW. Die Absender-/Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers).
- * Liefert true, wenn sich etwas geändert hat.
+ * Der reine MERGE — je Feld ein eigener Stempel (Name, Einstellungen, Bild,
+ * Haus-Verweis, Löschung) und Union nach Id für Raster-Zeilen, Einträge und
+ * Wochentage. Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom
+ * eigenen Gerät dieselbe Zusammenführung benutzen: ein „neuester Stempel
+ * gewinnt" über den ganzen Plan würde beim Zusammenführen zweier Geräte eine
+ * Stunde wegwerfen, die nur auf einem eingetragen wurde.
  */
-export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
+function mergeIncomingTimetablePlan(incoming: TimetablePlan): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
   const clean: TimetablePlan = {
     id: incoming.id,
@@ -970,9 +977,53 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
   return true;
 }
 
+/**
+ * Eingehenden Plan eines MITGLIEDS übernehmen — PRO FELD, PRO RASTER-ZEILE und
+ * PRO EINTRAG per LWW. Die Absender-/Mitglieds-Bindung prüft der Aufrufer
+ * (use-p2p-handlers). Liefert true, wenn sich etwas geändert hat.
+ */
+export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
+  if (!mergeIncomingTimetablePlan(incoming)) return false;
+  // Auch ein FREMDER Plan geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
+  // das eingegangene Paket: sonst verlöre das Zweitgerät meine eigenen Stunden.
+  mirrorTimetablePlan(readAll().find((p) => p.id === incoming?.id) ?? null);
+  return true;
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
+ */
+export function applySyncedTimetablePlan(incoming: TimetablePlan): boolean {
+  return mergeIncomingTimetablePlan(incoming);
+}
+
+/**
+ * Den Stand eines Plans an meine anderen Geräte geben.
+ *
+ * **Was hier NICHT mitreist: die Foto-BYTES.** Am Plan hängt nur
+ * `image.attachmentId`; der Blob liegt in der IndexedDB dieses Geräts
+ * (`group-attachments.ts`) und wandert in Chunks über die Mitglieder-Leitungen.
+ * Drüben steht darum dieselbe Verfassung, die ein Mitglied hat, solange die
+ * Chunks unterwegs sind — Raster und Stunden stehen, an der Bild-Stelle ein
+ * Platzhalter (**P14**).
+ */
+function mirrorTimetablePlan(plan: TimetablePlan | null | undefined): void {
+  if (!plan) return;
+  syncUpsert(POT_TIMETABLE, plan);
+}
+
 /** Einen Plan an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event). */
 export function announceTimetablePlan(plan: TimetablePlan | null, recipientDeviceIds: string[]): void {
-  if (!plan || typeof window === "undefined") return;
+  if (!plan) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
+  // über den Verteiler, und zwar HIER: durch diese eine Stelle läuft jede
+  // Änderung an einem Plan auf ihrem Weg nach draußen.
+  mirrorTimetablePlan(plan);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-timetable", { detail: { plan, recipientDeviceIds } }));
   } catch { /* noop */ }
@@ -1119,11 +1170,17 @@ function removePackedForPlans(planIds: string[]): void {
 
 export function removeGroupTimetableLocal(groupId: string): void {
   const all = readAll();
-  removePackedForPlans(all.filter((p) => p.groupId === groupId).map((p) => p.id));
+  const gone = all.filter((p) => p.groupId === groupId);
+  removePackedForPlans(gone.map((p) => p.id));
   const rest = all.filter((p) => p.groupId !== groupId);
   if (rest.length !== all.length) {
     writeAll(rest);
     notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+    // und die Pläne der verlassenen Gruppe lägen hier wieder als unsichtbare
+    // Waisen (**R6**).
+    if (!applyingSynced) for (const p of gone) syncRemove(POT_TIMETABLE, p.id);
   }
   for (const roomId of listTimetablePendingRooms()) {
     const items = loadTimetablePending(roomId);
@@ -1152,5 +1209,56 @@ export function moveGroupTimetableLocal(from: string, to: string): number {
   // sie bleiben unangetastet liegen und gehören danach zum umgezogenen Plan.
   writeAll(next);
   notify();
+  if (!applyingSynced) for (const p of next) { if (p?.groupId === to) mirrorTimetablePlan(p); }
   return n;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Einen Plan LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropTimetablePlanLocal(id: string): boolean {
+  const all = readAll();
+  const rest = all.filter((p) => p.id !== id);
+  if (rest.length === all.length) return false;
+  if (!writeAll(rest)) return false;
+  removePackedForPlans([id]);
+  notify();
+  return true;
+}
+
+/** Der jüngste Stempel eines Plans — Kopf-Felder, Zeilen, Stunden, Wochentage. */
+function timetableStamp(plan: TimetablePlan): string {
+  let at = plan?.nameUpdatedAt ?? "";
+  for (const cand of [plan?.settingsUpdatedAt, plan?.imageUpdatedAt, plan?.deletedAt, plan?.spaceLink?.updatedAt]) {
+    if ((cand ?? "") > at) at = cand ?? "";
+  }
+  for (const s2 of plan?.slots ?? []) if ((s2.updatedAt ?? "") > at) at = s2.updatedAt ?? "";
+  for (const l of plan?.lessons ?? []) if ((l.updatedAt ?? "") > at) at = l.updatedAt ?? "";
+  for (const d of plan?.days ?? []) if ((d.updatedAt ?? "") > at) at = d.updatedAt ?? "";
+  return at || plan?.createdAt || "";
+}
+
+let timetableSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initTimetableSync(): void {
+  if (timetableSyncWired) return;
+  timetableSyncWired = true;
+  registerSyncPot<TimetablePlan>({
+    pot: POT_TIMETABLE,
+    idOf: (p) => p?.id ?? "",
+    // Kein `updatedAt` am Kopf: der Plan trägt seine Stempel je Feld und je
+    // Zeile. Genommen wird der jüngste, den er trägt.
+    updatedAtOf: (p) => timetableStamp(p),
+    applyUpsert: (p) => applySyncedTimetablePlan(p),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropTimetablePlanLocal(id); } finally { applyingSynced = false; }
+    },
+    readState: () => readAll(),
+  });
+  syncBackfillOnce(POT_TIMETABLE, () => readAll());
 }

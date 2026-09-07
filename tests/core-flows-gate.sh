@@ -3650,6 +3650,57 @@ SMOKE_TESTS=(
   # bei Mitglieder-Aenderung nicht angehoben → 1 rot; uebernommener Stand neu
   # gestempelt (Echo) → 2 rot; Loesch-Notiz raeumt nur die Meta → 2 rot.
   tests/group-device-sync.smoke.mjs
+  # DASSELBE FUER DIE KREIS-BEREICHE — was ich anlege, liegt auf meinen anderen
+  # Geraeten (1655). Aras' Befund 1641v: „Zwischen meinen eigenen Geraeten laeuft
+  # es eben nicht." Gemessen (1647e): SECHS der zehn Bereiche hatten am
+  # Verteiler GAR KEINEN Topf — Pinnwand, Kosten, Budget, Abstimmung,
+  # Wer-bringt-was, Stundenplan. Die Bruchart ist die leiseste, die es hier gibt:
+  # der SCHALTER reiste die ganze Zeit (`group_areas`), also stand der Bereich
+  # drueben da und war leer — und ein leerer Bereich sieht aus wie „da war halt
+  # noch nichts". Prueft die Tabelle (`GROUP_AREA_CONTENT_SYNC` deckt genau die
+  # Bereichs-Schluessel ab), dass jeder der acht Toepfe angemeldet ist und seinen
+  # Bereich in den Voll-Stand gibt, dass eine eigene Aenderung im Delta landet,
+  # dass ein Stand vom Zweitgeraet lokal ankommt, dass er nicht postwendend
+  # zurueckgeht, und dass der Austritt raeumt UND Loesch-Notizen hinterlaesst.
+  #
+  # Die harte Haelfte gegen den Rueckfall ist der UEBERSETZER, nicht dieser Lauf:
+  # `GROUP_AREA_CONTENT_SYNC` ist ein `Record<GroupAreaKey, …>` und verlangt fuer
+  # jeden Bereich einen Eintrag (S12). Gemessen: ein siebter Bereich in
+  # `GroupAreaKey` ohne Tabellen-Eintrag → `error TS2741` in group-area-sync.ts.
+  # Dieser Lauf misst die andere Haelfte — ob hinter dem Eintrag wirklich eine
+  # Anmeldung steht.
+  #
+  # Gegenproben vor dem Eintragen (gemessen gegen 52aa30aa, je 1 Lauf ausser wo
+  # anders vermerkt; „stirbt an" = der Halt, der rot wird):
+  #   Tabellen-Eintrag meldet nichts an     → 5 rot (Anmeldung, Voll-Stand, Delta, Empfang, Notiz)
+  #   `announce` spiegelt nicht             → 1 rot, stirbt am DELTA (Voll-Stand bleibt gruen)
+  #   `readState` gibt nichts heraus        → 3 rot, stirbt an Anmeldung + Voll-Stand
+  #   Empfang nimmt nichts an               → 1 rot, stirbt am EMPFANG
+  #   Austritt ohne Loesch-Notiz            → 1 rot, stirbt an der NOTIZ (Topf-leer bleibt gruen)
+  #   Austritt raeumt nicht weg             → 2 rot, stirbt an Topf-leer + Notiz
+  #   ein Bereich faellt aus GROUP_AREA_KEYS → 1 rot, stirbt an der TABELLE
+  #   zweiter Topf eines Bereichs fehlt     → 5 rot (die Begleichung wird eigenstaendig gemessen)
+  #   Echo eingebaut (3 von 3 Laeufen)      → 1 rot, stirbt am ECHO-Halt
+  # GRUEN-Probe (muss gruen BLEIBEN): `initPinboardSync` durchgehend umbenannt
+  # → 69 ok, 0 rot. Der Lauf haengt also nicht an Funktions-NAMEN.
+  #
+  # Woran er sehr wohl haengt, und das ist Absicht: an den TOPF-Namen
+  # (`pinboard_entry`, `poll`, …). Die sind Wire-Form, kein interner Bezeichner —
+  # ein Zweitgeraet mit aelterem Stand hoert nur unter diesem Namen zu. Einen
+  # umzubenennen ist kein Refactoring, sondern ein Bruch, und dass dieser Lauf
+  # dann rot wird, ist das Gewollte.
+  #
+  # ZWEI Fassungen des Echo-Halts sind an ihrem Mutanten GRUEN geblieben, beide
+  # aus einem eigenen Grund; sie stehen im Kopf des Laufs, damit sie niemand
+  # wieder einsetzt. Gemessen wird jetzt am AUSGANG (`onBroadcast`) — ein Paket
+  # ist raus oder es ist nicht raus, da deckt nichts zu.
+  #
+  # GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (`ssh forgejo`,
+  # Node v22.23.2, 03.09.2026-Regel), 5 von 5 Laeufen 69 ok / 0 rot, dazu die
+  # Positiv-Kontrolle `group-device-sync.smoke.mjs` (20 gruen) und EIN Mutant
+  # („announce spiegelt nicht") dort ebenfalls rot — das Rot ist also echt und
+  # kein Geist der Kopie. Kein Netz, kein `fetch`, kein Browser geht ein.
+  tests/group-area-sync.smoke.mjs
   # DER RIEGEL UEBER ALLEN TOEPFEN — wer die Anmeldung vergisst, merkt es beim
   # BAUEN und nicht erst, wenn einem Menschen auf dem Zweitgeraet etwas fehlt
   # (1662a). Genau das ist der Zeile darueber passiert: der Topf `group` kam

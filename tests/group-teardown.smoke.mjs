@@ -45,6 +45,8 @@ const { loadExpenses, loadSettlements, loadCostPending } = await import("../src/
 const { listBudgetConfigs, loadBudgetPending } = await import("../src/app/lib/group-budget.ts");
 const { enabledGroupAreas, hiddenGroupAreas, loadGroupAreasPending } = await import("../src/app/lib/group-areas.ts");
 const { loadMoments } = await import("../src/app/lib/moments.ts");
+const { loadTimetablePlans, loadTimetablePending } = await import("../src/app/lib/group-timetable.ts");
+const { initGroupAreaContentSync } = await import("../src/app/lib/group-area-sync.ts");
 const { getGroupSettings, setGroupSettings } = await import("../src/app/lib/menschen-groups.ts");
 const { isChatMuted, setChatMuted } = await import("../src/app/lib/chat-mute.ts");
 const { readDraft, writeDraft } = await import("../src/app/lib/drafts.ts");
@@ -52,6 +54,13 @@ const { loadCallLog } = await import("../src/app/lib/calls.ts");
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+
+// Die Bereichs-Toepfe anmelden (1655): seit dort raeumt jeder Bereich mit einer
+// Loesch-Notiz an die EIGENEN Geraete. Ohne Anmeldung ist die Notiz ein No-op,
+// und der Verteiler schreibt das laut auf stderr — ein gruener Lauf saehe dann
+// aus wie ein kaputter. Geprueft wird die Notiz selbst in
+// `group-area-sync.smoke.mjs`; hier geht es weiter um die Raeumung.
+initGroupAreaContentSync();
 
 // Echte Gruppen-Kennungen: der Verlauf wird nur für erkannte Raum-Sorten
 // geschrieben (`isStorableRoom`, Präfix `group-`).
@@ -79,6 +88,7 @@ function seed(gid) {
   put("aregoland_cost_expenses", [{ id: `exp-${gid}`, groupId: gid, note: "Pizza", amountCents: 900, payerDeviceId: "me", payerName: "Ich", participants: [], splitMode: "equal", createdBy: "me", createdAt: now, updatedAt: now }]);
   put("aregoland_cost_settlements", [{ id: `set-${gid}`, groupId: gid, fromDeviceId: "du", fromName: "Du", toDeviceId: "me", toName: "Ich", amountCents: 450, status: "claimed", createdBy: "du", createdAt: now, updatedAt: now }]);
   put("aregoland_budget_ledger", [{ id: `bud-${gid}`, groupId: gid, memberDeviceId: "me", kind: "expense", amountCents: 200, date: "2026-08-18", createdAt: now, updatedAt: now }]);
+  put("aregoland_group_timetable", [{ id: `tt-${gid}`, groupId: gid, name: "4b", nameUpdatedAt: now, source: "own", alternating: false, settingsUpdatedAt: now, slots: [], lessons: [], createdBy: "me", createdAt: now }]);
   put("aregoland_moments", [{ id: `mom-${gid}`, groupId: gid, authorDeviceId: "me", authorName: "Ich", text: "Moment", recipients: [], createdAt: now, updatedAt: now }]);
 
   const configs = JSON.parse(localStorage.getItem("aregoland_budget_config") ?? "{}");
@@ -114,6 +124,7 @@ function seed(gid) {
   push(`aregoland_cost_pending_${ROOM}`, { kind: "expense", item: { id: `exp-${gid}`, groupId: gid } });
   push(`aregoland_budget_pending_${ROOM}`, { kind: "entry", item: { id: `bud-${gid}`, groupId: gid } });
   push(`aregoland_group_areas_pending_${ROOM}`, { groupId: gid, enabled: [], updatedAt: now, setBy: "me" });
+  push(`aregoland_group_timetable_pending_${ROOM}`, { id: `tt-${gid}`, groupId: gid, nameUpdatedAt: now });
   push(`aregoland_moments_pending_${ROOM}`, { kind: "post", momentId: `mom-${gid}`, moment: { id: `mom-${gid}` } });
 }
 
@@ -121,7 +132,7 @@ seed(G);
 seed(K);
 
 // Vorbedingung: alles da (sonst prüft der Test unten nichts).
-ok(loadPinboardEntries(G).length === 1 && loadPolls(G).length === 1, "Aufbau: Inhalte der Gruppe liegen");
+ok(loadPinboardEntries(G).length === 1 && loadPolls(G).length === 1 && loadTimetablePlans(G).length === 1, "Aufbau: Inhalte der Gruppe liegen");
 ok(loadGroupAreasPending(ROOM).length === 2, "Aufbau: beide Gruppen warten in derselben Leitung");
 
 // ── 1. Aufruf-Reihenfolge: der Rückruf läuft VOR dem Räumen ─────────────────
@@ -146,6 +157,7 @@ ok(loadHistory(G).length === 0, "Chat-Verlauf weg");
 ok(loadPinboardEntries(G).length === 0, "Pinnwand weg");
 ok(loadPolls(G).length === 0, "Abstimmungen weg");
 ok(loadBringLists(G).length === 0, "Wer-bringt-was weg");
+ok(loadTimetablePlans(G).length === 0, "Stundenplan weg");
 ok(loadExpenses(G).length === 0, "Kosten weg");
 ok(loadSettlements(G).length === 0, "Ausgleiche weg");
 ok(listBudgetConfigs(G).length === 0, "Budget-Konfiguration weg");
@@ -160,6 +172,7 @@ ok(!loadCallLog().some((e) => e.contactId === G), "Anruf-Einträge weg");
 ok(!loadPinboardPending(ROOM).some((e) => e.groupId === G), "wartende Pinnwand weg");
 ok(!loadPollPending(ROOM).some((p) => p.groupId === G), "wartende Abstimmung weg");
 ok(!loadBringPending(ROOM).some((l) => l.groupId === G), "wartende Bring-Liste weg");
+ok(!loadTimetablePending(ROOM).some((pl) => pl.groupId === G), "wartender Stundenplan weg");
 ok(!loadCostPending(ROOM).some((p) => p.item?.groupId === G), "wartende Kosten weg");
 ok(!loadBudgetPending(ROOM).some((p) => p.item?.groupId === G), "wartendes Budget weg");
 ok(!loadGroupAreasPending(ROOM).some((c) => c.groupId === G), "wartender Bereichs-Stand weg");
@@ -172,6 +185,7 @@ ok(loadPersistedChats().some((c) => c.id === K), "zweite Gruppe: Chat-Eintrag bl
 ok(loadPinboardEntries(K).length === 1, "zweite Gruppe: Pinnwand bleibt");
 ok(loadPolls(K).length === 1, "zweite Gruppe: Abstimmung bleibt");
 ok(loadBringLists(K).length === 1, "zweite Gruppe: Bring-Liste bleibt");
+ok(loadTimetablePlans(K).length === 1, "zweite Gruppe: Stundenplan bleibt");
 ok(loadExpenses(K).length === 1 && loadSettlements(K).length === 1, "zweite Gruppe: Kosten bleiben");
 ok(listBudgetConfigs(K).length === 1, "zweite Gruppe: Budget bleibt");
 ok(loadMoments().some((m) => m.groupId === K), "zweite Gruppe: Momente bleiben");

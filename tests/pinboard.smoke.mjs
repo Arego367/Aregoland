@@ -38,6 +38,15 @@ const {
   removePinboardPending,
   announcePinboardEntry,
 } = await import("../src/app/lib/pinboard.ts");
+const { initGroupAreaContentSync } = await import("../src/app/lib/group-area-sync.ts");
+
+// Die Bereichs-Toepfe am Daten-Verteiler anmelden (1655): seit dort spiegelt
+// jede Aenderung an einem Kreis-Bereich auch auf die EIGENEN Geraete. Ohne
+// Anmeldung ist der Spiegel ein No-op, und der Verteiler schreibt das laut auf
+// stderr — ein gruener Lauf saehe im Gate-Protokoll aus wie ein kaputter.
+// Gemessen wird der Spiegel selbst in `group-area-sync.smoke.mjs`.
+initGroupAreaContentSync();
+
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };

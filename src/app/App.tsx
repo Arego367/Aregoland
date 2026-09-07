@@ -128,8 +128,6 @@ import { startDeviceSync } from "@/app/lib/device-sync";
 import { initSyncEngine } from "@/app/lib/sync-engine";
 import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
 import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
-import { initCalendarSync } from "@/app/lib/calendar-sync";
-import { initTasksSync } from "@/app/lib/tasks-sync";
 import { initRewardSync } from "@/app/lib/task-rewards";
 import { initFamilyRewardSync } from "@/app/lib/family-rewards";
 import { initRecipesSync } from "@/app/lib/recipes";
@@ -140,6 +138,7 @@ import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initDiarySync } from "@/app/lib/diary";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
+import { initGroupAreaContentSync } from "@/app/lib/group-area-sync";
 import { initGroupSync } from "@/app/lib/menschen-group-members";
 import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
 import {
@@ -150,7 +149,6 @@ import {
   currentGroupId,
   buildGroupMoveProof,
 } from "@/app/lib/group-move";
-import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
@@ -1349,7 +1347,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
     // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
     // der des Verwalters, nur auf der anderen Seite.
     initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});

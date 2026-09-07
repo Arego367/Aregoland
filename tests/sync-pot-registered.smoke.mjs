@@ -60,6 +60,17 @@ const DYNAMISCH_ERLAUBT = [
     verlangt: ["pot: meta.pot", "for (const kind of CLOUD_INDEX_KINDS)", "const meta = STORE[kind]"],
   },
   {
+    datei: "src/app/lib/sync-backfill.ts",
+    ausdruck: "pot",
+    grund:
+      "Durchreiche-Helfer: `pot` ist der PARAMETER von `syncBackfillOnce`, kein Name — " +
+      "der Helfer kann gar keinen Topf nennen. Benannt wird er beim Aufrufer, und der " +
+      "meldet ihn in DERSELBEN Funktion an (`init*Sync`: erst `registerSyncPot`, dann " +
+      "`syncBackfillOnce`). Geprüft wird deshalb die STRUKTUR: der Topf kommt als Marke " +
+      "herein und geht unverändert weiter.",
+    verlangt: ["export function syncBackfillOnce<T>(pot: SyncPot<T>", "for (const item of items().slice(0, cap)) syncUpsert(pot, item);"],
+  },
+  {
     datei: "src/app/lib/cloud-index-sync.ts",
     ausdruck: "meta.pot",
     grund:

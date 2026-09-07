@@ -28,6 +28,8 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export type BudgetRhythm = PocketMoneyRhythm;
 
@@ -92,6 +94,12 @@ const EXPENSE_ID_PREFIX = "gbe-";
  * Statt zu deckeln begrenzen wir, was ein FREMDES Mitglied einkippen kann.
  */
 const MAX_INCOMING_ENTRIES_PER_MEMBER = 150;
+/** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
+ *  weil hier zwei Datenarten unter zwei Schluesseln liegen: die Einstellung des
+ *  Frei-Betrags und die Zeile im Kassenbuch. */
+const POT_BUDGET_CONFIG = definePot<BudgetConfig>("budget_config");
+const POT_BUDGET_ENTRY = definePot<BudgetEntry>("budget_entry");
+
 export const BUDGET_EVENT = "aregoland-budget-changed";
 
 function notify(): void {
@@ -396,9 +404,14 @@ export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, sen
   const owner = (item as { memberDeviceId?: unknown })?.memberDeviceId;
   if (typeof owner !== "string" || !owner) return false;
   if (owner !== senderDeviceId && !isSenderAccountProven(owner, senderDeviceId)) return false;
-  if (kind === "config") return applyIncomingBudgetConfig(item);
-  if (kind === "entry") return applyIncomingBudgetEntry(item);
-  return false;
+  if (kind !== "config" && kind !== "entry") return false;
+  const applied = kind === "config" ? applyIncomingBudgetConfig(item) : applyIncomingBudgetEntry(item);
+  if (!applied) return false;
+  // Auch ein FREMDER Posten geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
+  // meine Geräte-Liste bei ihm angekommen ist.
+  mirrorBudgetItem(kind, item as BudgetConfig | BudgetEntry);
+  return true;
 }
 
 /** Ist der Absender Mitglied dieser Gruppe? (wie beim Kosten-Strang). */
@@ -416,6 +429,34 @@ export function budgetCount(groupId: string): number {
 // ── Fanout ──────────────────────────────────────────────────────────────────
 
 /**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
+ *
+ * Die EIGENTÜMER-Regel fällt damit NICHT weg: `applyIncomingBudgetEntry` prüft
+ * sie weiter gegen die GESPEICHERTE Zeile (Gruppe + Eigentümer + Art), und
+ * Gutschriften nimmt es überhaupt nicht an. Was hier entfällt, ist allein die
+ * Frage nach dem ABSENDER — und die ist auf diesem Kanal beantwortet.
+ */
+export function applySyncedBudgetItem(kind: BudgetItemKind, item: unknown): boolean {
+  if (kind === "config") return applyIncomingBudgetConfig(item);
+  if (kind === "entry") return applyIncomingBudgetEntry(item);
+  return false;
+}
+
+/** Den Stand eines Budget-Postens an meine anderen Geräte geben. */
+function mirrorBudgetItem(kind: BudgetItemKind, item: BudgetConfig | BudgetEntry | null | undefined): void {
+  if (!item) return;
+  if (kind === "config") syncUpsert(POT_BUDGET_CONFIG, item as BudgetConfig);
+  // Gutschriften reisen NIE — jedes Gerät materialisiert sie selbst aus der
+  // Einstellung (`ensureBudgetCredits`), und `applyIncomingBudgetEntry` lehnt
+  // sie ohnehin ab. Sie mitzuschicken hieße, denselben Betrag zweimal in
+  // Umlauf zu bringen.
+  else if ((item as BudgetEntry).kind === "expense") syncUpsert(POT_BUDGET_ENTRY, item as BudgetEntry);
+}
+
+/**
  * Einstellung/Ausgabe an die Gruppen-Mitglieder-Geräte melden. Detail-Schlüssel ist
  * `recipientDeviceIds` — die Konvention von Momente/Pinnwand/Kosten (NICHT
  * `targetDeviceIds`); der Outbox-Handler liest denselben Schlüssel, die Smokes
@@ -426,7 +467,12 @@ export function announceBudgetItem(
   item: BudgetConfig | BudgetEntry | null,
   recipientDeviceIds: string[],
 ): void {
-  if (!item || typeof window === "undefined") return;
+  if (!item) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
+  // über den Verteiler, und zwar HIER: durch diese eine Stelle läuft jede
+  // Änderung an einem Budget-Posten auf ihrem Weg nach draußen.
+  mirrorBudgetItem(kind, item);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-budget-item", {
       detail: { kind, item, recipientDeviceIds },
@@ -480,19 +526,35 @@ function listBudgetPendingRooms(): string[] {
 export function removeGroupBudgetLocal(groupId: string): void {
   const configs = readConfigs();
   let touched = false;
+  const goneConfigKeys: string[] = [];
   for (const [key, config] of Object.entries(configs)) {
     if (config?.groupId !== groupId) continue;
     delete configs[key];
+    goneConfigKeys.push(key);
     touched = true;
   }
   if (touched) writeConfigs(configs);
   const ledger = readLedger();
+  // Nur AUSGABEN: Gutschriften haben nie einen Topf gesehen (sie reisen nicht),
+  // eine Lösch-Notiz für sie wäre eine Notiz über etwas, das drüben gar nicht
+  // aus diesem Topf stammt.
+  const goneEntries = ledger.filter((e) => e.groupId === groupId && e.kind === "expense");
   const rest = ledger.filter((e) => e.groupId !== groupId);
   if (rest.length !== ledger.length) {
     writeLedger(rest);
     touched = true;
   }
-  if (touched) notify();
+  if (touched) {
+    notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+    // und das Budget der verlassenen Gruppe läge hier wieder als unsichtbare
+    // Waise (**R6**).
+    if (!applyingSynced) {
+      for (const key of goneConfigKeys) syncRemove(POT_BUDGET_CONFIG, key);
+      for (const e of goneEntries) syncRemove(POT_BUDGET_ENTRY, e.id);
+    }
+  }
   for (const roomId of listBudgetPendingRooms()) {
     const queue = loadBudgetPending(roomId);
     const keep = queue.filter((p) => p.item?.groupId !== groupId);
@@ -544,5 +606,70 @@ export function moveGroupBudgetLocal(from: string, to: string): number {
   });
   if (m > 0) writeLedger(nextLedger);
   if (n + m > 0) notify();
+  if (!applyingSynced) {
+    for (const c of Object.values(nextConfigs)) if (c?.groupId === to) mirrorBudgetItem("config", c);
+    for (const e of nextLedger) if (e?.groupId === to) mirrorBudgetItem("entry", e);
+  }
   return n + m;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Eine Einstellung LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropBudgetConfigLocal(key: string): boolean {
+  const map = readConfigs();
+  if (!(key in map)) return false;
+  delete map[key];
+  if (!writeConfigs(map)) return false;
+  notify();
+  return true;
+}
+
+/** Eine Kassenbuch-Zeile LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropBudgetEntryLocal(id: string): boolean {
+  const ledger = readLedger();
+  const rest = ledger.filter((e) => e.id !== id);
+  if (rest.length === ledger.length) return false;
+  if (!writeLedger(rest)) return false;
+  notify();
+  return true;
+}
+
+let budgetSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initGroupBudgetSync(): void {
+  if (budgetSyncWired) return;
+  budgetSyncWired = true;
+  registerSyncPot<BudgetConfig>({
+    pot: POT_BUDGET_CONFIG,
+    idOf: (c) => (c?.groupId && c?.memberDeviceId ? budgetConfigKey(c.groupId, c.memberDeviceId) : ""),
+    updatedAtOf: (c) => c?.updatedAt ?? "",
+    applyUpsert: (c) => applySyncedBudgetItem("config", c),
+    applyRemove: (key) => {
+      applyingSynced = true;
+      try { return dropBudgetConfigLocal(key); } finally { applyingSynced = false; }
+    },
+    readState: () => listAllBudgetConfigs(),
+  });
+  registerSyncPot<BudgetEntry>({
+    pot: POT_BUDGET_ENTRY,
+    idOf: (e) => e?.id ?? "",
+    updatedAtOf: (e) => e?.updatedAt ?? e?.createdAt ?? "",
+    applyUpsert: (e) => applySyncedBudgetItem("entry", e),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropBudgetEntryLocal(id); } finally { applyingSynced = false; }
+    },
+    // Nur AUSGABEN: Gutschriften rechnet jedes Gerät selbst aus der Einstellung
+    // (`ensureBudgetCredits`), und die Empfangs-Seite lehnt sie ab. Sie in den
+    // Voll-Stand zu legen hieße, bei jedem Treffen Zeilen anzubieten, die der
+    // Gegenüber garantiert verwirft.
+    readState: () => readLedger().filter((e) => e.kind === "expense"),
+  });
+  syncBackfillOnce(POT_BUDGET_CONFIG, () => listAllBudgetConfigs());
+  syncBackfillOnce(POT_BUDGET_ENTRY, () => readLedger().filter((e) => e.kind === "expense"));
 }

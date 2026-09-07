@@ -102,6 +102,16 @@ const { tombstonedAt } = await import("../src/app/lib/device-sync-tombstones.ts"
 const { evaluateGroupFounderBinding, isMyBoundGroup, deriveBoundGroupIdFor, FOUNDER_ANCHOR_HEX } =
   await import("../src/app/lib/group-founder-binding.ts");
 const { isBoundGroupId, boundGroupBody } = await import("../src/app/lib/room-id.ts");
+const { initGroupAreaContentSync } = await import("../src/app/lib/group-area-sync.ts");
+
+// Die Bereichs-Toepfe am Daten-Verteiler anmelden (1655): der Umzug schreibt die
+// Inhalte auf eine neue Gruppen-Kennung um und spiegelt sie seitdem auch auf die
+// EIGENEN Geraete. Ohne Anmeldung ist der Spiegel ein No-op, und der Verteiler
+// schreibt das laut auf stderr — ein gruener Lauf saehe im Gate-Protokoll aus
+// wie ein kaputter. Der Aufruf steht HIER OBEN und nicht bei den spaeteren
+// Importen: die Umzuege laufen dazwischen, eine Anmeldung danach kaeme zu spaet.
+initGroupAreaContentSync();
+
 const {
   loadHistory, saveHistory, loadPersistedChats, savePersistedChat,
   savePendingMessage, loadPendingMessages,

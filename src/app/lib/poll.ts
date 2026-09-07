@@ -14,6 +14,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export interface PollOption {
   id: string;
@@ -56,6 +58,8 @@ const POLL_CAP = 200;
 export const POLL_PENDING_PREFIX = "aregoland_poll_pending_";
 const PENDING_PREFIX = POLL_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 40;
+/** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
+const POT_POLL = definePot<Poll>("poll");
 
 export const POLL_EVENT = "aregoland-poll-changed";
 
@@ -216,11 +220,16 @@ function sanitizeVotes(votes: unknown): PollVote[] {
 }
 
 /**
- * Eingehende Abstimmung übernehmen — Meta per LWW (Ersteller-Autorität),
- * Stimmen PRO WÄHLER per LWW (Union). Die Absender-/Mitglieds-Bindung prüft der
- * Aufrufer (use-p2p-handlers). Liefert true, wenn etwas übernommen wurde.
+ * Der reine MERGE — Meta per LWW (Ersteller-Autorität), Stimmen PRO WÄHLER per
+ * LWW (Union). Herausgelöst (1655), damit der Weg vom Kontakt und der Weg vom
+ * eigenen Gerät dieselbe Zusammenführung benutzen.
+ *
+ * **Warum das gerade hier zählt:** ein reines „neuester Stempel gewinnt" über
+ * die ganze Abstimmung würde beim Zusammenführen zweier Geräte eine STIMME
+ * wegwerfen. Die Union nach `voterDeviceId` unten tut das nicht — und weil der
+ * Geräte-Weg denselben Merge benutzt, gilt das dort genauso wie beim Mitglied.
  */
-export function applyReceivedPoll(incoming: Poll): boolean {
+function mergeIncomingPoll(incoming: Poll): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
   const clean: Poll = {
     id: incoming.id,
@@ -270,9 +279,44 @@ export function applyReceivedPoll(incoming: Poll): boolean {
   return true;
 }
 
+/**
+ * Eingehende Abstimmung eines MITGLIEDS übernehmen. Die Absender-/Mitglieds-
+ * Bindung prüft der Aufrufer (use-p2p-handlers). Liefert true, wenn etwas
+ * übernommen wurde.
+ */
+export function applyReceivedPoll(incoming: Poll): boolean {
+  if (!mergeIncomingPoll(incoming)) return false;
+  // Auch eine FREMDE Abstimmung geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
+  // das eingegangene Paket: sonst verlöre das Zweitgerät meine eigene Stimme.
+  mirrorPoll(readAll().find((p) => p.id === incoming.id) ?? null);
+  return true;
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
+ */
+export function applySyncedPoll(incoming: Poll): boolean {
+  return mergeIncomingPoll(incoming);
+}
+
+/** Den Stand einer Abstimmung an meine anderen Geräte geben. */
+function mirrorPoll(poll: Poll | null | undefined): void {
+  if (!poll) return;
+  syncUpsert(POT_POLL, poll);
+}
+
 /** Eine Abstimmung an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event). */
 export function announcePoll(poll: Poll | null, recipientDeviceIds: string[]): void {
-  if (!poll || typeof window === "undefined") return;
+  if (!poll) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
+  // über den Verteiler, und zwar HIER: durch diese eine Stelle läuft jede
+  // Änderung an einer Abstimmung auf ihrem Weg nach draußen.
+  mirrorPoll(poll);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-poll", { detail: { poll, recipientDeviceIds } }));
   } catch { /* noop */ }
@@ -322,10 +366,16 @@ export function isPollSenderMember(groupId: string, senderDeviceId: string): boo
  */
 export function removeGroupPollsLocal(groupId: string): void {
   const all = readAll();
+  const gone = all.filter((p) => p.groupId === groupId);
   const rest = all.filter((p) => p.groupId !== groupId);
   if (rest.length !== all.length) {
     writeAll(rest);
     notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+    // ohne sie böte ein Schwestergerät, das die Räumung noch nicht kennt, seinen
+    // Bestand beim nächsten Treffen an, und die Abstimmungen der verlassenen
+    // Gruppe lägen hier wieder als unsichtbare Waisen (**R6**).
+    if (!applyingSynced) for (const p of gone) syncRemove(POT_POLL, p.id);
   }
   for (const roomId of listPollPendingRooms()) {
     const items = loadPollPending(roomId);
@@ -352,5 +402,52 @@ export function moveGroupPollsLocal(from: string, to: string): number {
   if (n === 0) return 0;
   writeAll(next);
   notify();
+  if (!applyingSynced) for (const p of next) { if (p?.groupId === to) mirrorPoll(p); }
   return n;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Eine Abstimmung LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropPollLocal(id: string): boolean {
+  const all = readAll();
+  const rest = all.filter((p) => p.id !== id);
+  if (rest.length === all.length) return false;
+  if (!writeAll(rest)) return false;
+  notify();
+  return true;
+}
+
+let pollSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initPollSync(): void {
+  if (pollSyncWired) return;
+  pollSyncWired = true;
+  registerSyncPot<Poll>({
+    pot: POT_POLL,
+    idOf: (p) => p?.id ?? "",
+    // Der Stempel für die Wiederbelebungs-Sperre: die Abstimmung ändert sich
+    // auch, wenn nur eine STIMME dazukommt — dann rührt sich `updatedAt` nicht.
+    // Genommen wird darum der jüngste Stempel, den der Eintrag trägt.
+    updatedAtOf: (p) => pollStamp(p),
+    applyUpsert: (p) => applySyncedPoll(p),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropPollLocal(id); } finally { applyingSynced = false; }
+    },
+    readState: () => readAll(),
+  });
+  syncBackfillOnce(POT_POLL, () => readAll());
+}
+
+/** Der jüngste Stempel einer Abstimmung — Meta, Löschung oder eine Stimme. */
+function pollStamp(poll: Poll): string {
+  let at = poll?.updatedAt ?? "";
+  if ((poll?.deletedAt ?? "") > at) at = poll.deletedAt ?? "";
+  for (const v of poll?.votes ?? []) if ((v.updatedAt ?? "") > at) at = v.updatedAt ?? "";
+  return at || poll?.createdAt || "";
 }

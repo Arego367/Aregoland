@@ -18,6 +18,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export interface CostParticipant {
   deviceId: string;
@@ -80,6 +82,13 @@ const CAP = 400;
 export const COST_PENDING_PREFIX = "aregoland_cost_pending_";
 const PENDING_PREFIX = COST_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 60;
+/** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
+ *  weil hier zwei Datenarten unter zwei Schluesseln liegen: die Ausgabe und die
+ *  Begleichung. Ein gemeinsamer Topf muesste die Art im Eintrag mitfuehren und
+ *  beim Anwenden wieder auseinandersortieren — genau die Stelle, an der zwei
+ *  Bestaende auseinanderlaufen. */
+const POT_EXPENSE = definePot<Expense>("cost_expense");
+const POT_SETTLEMENT = definePot<Settlement>("cost_settlement");
 
 export const COST_EVENT = "aregoland-cost-changed";
 
@@ -383,7 +392,12 @@ export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolea
       receiptId: typeof i.receiptId === "string" ? i.receiptId : undefined,
       receiptMime: typeof i.receiptMime === "string" ? i.receiptMime : undefined,
     };
-    return mergeById(EXPENSE_KEY, clean);
+    if (!mergeById(EXPENSE_KEY, clean)) return false;
+    // Auch ein FREMDER Posten geht an meine anderen Geräte weiter (Muster
+    // `applyReceivedMoment`): der Absender kennt meine Zweitgeräte nur, soweit
+    // meine Geräte-Liste bei ihm angekommen ist.
+    if (!applyingSynced) mirrorCostItem("expense", clean);
+    return true;
   }
   const clean: Settlement = {
     ...base,
@@ -394,12 +408,50 @@ export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolea
     amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
     status: i.status === "confirmed" ? "confirmed" : "claimed",
   };
-  return mergeById(SETTLE_KEY, clean);
+  if (!mergeById(SETTLE_KEY, clean)) return false;
+  if (!applyingSynced) mirrorCostItem("settlement", clean);
+  return true;
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel). Der MERGE ist
+ * derselbe wie beim Weg vom Mitglied (`applyReceivedCostItem`), damit die
+ * Kosten nicht je nach Weg anders dastehen.
+ */
+export function applySyncedCostItem(kind: CostItemKind, item: unknown): boolean {
+  // Die Flagge WÄHREND des Anwendens: `applyReceivedCostItem` spiegelt sonst den
+  // eben empfangenen Posten postwendend zurück. Kaputt wäre das nicht (der
+  // Gegenüber verwirft ihn als nicht neuer), aber es ist eine Runde Verkehr, für
+  // die es keinen Grund gibt.
+  applyingSynced = true;
+  try { return applyReceivedCostItem(kind, item); } finally { applyingSynced = false; }
+}
+
+/**
+ * Den Stand eines Kosten-Postens an meine anderen Geräte geben.
+ *
+ * **Was hier NICHT mitreist: die Beleg-BYTES.** An der Ausgabe hängt nur
+ * `receiptId`; der Blob liegt in der IndexedDB dieses Geräts
+ * (`group-attachments.ts`) und wandert in Chunks über die Mitglieder-Leitungen
+ * (**P14**).
+ */
+function mirrorCostItem(kind: CostItemKind, item: Expense | Settlement | null | undefined): void {
+  if (!item) return;
+  if (kind === "expense") syncUpsert(POT_EXPENSE, item as Expense);
+  else syncUpsert(POT_SETTLEMENT, item as Settlement);
 }
 
 /** Ein Kosten-Item an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event). */
 export function announceCostItem(kind: CostItemKind, item: Expense | Settlement | null, recipientDeviceIds: string[]): void {
-  if (!item || typeof window === "undefined") return;
+  if (!item) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
+  // über den Verteiler, und zwar HIER: durch diese eine Stelle läuft jede
+  // Änderung an einem Posten auf ihrem Weg nach draußen.
+  mirrorCostItem(kind, item);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-cost-item", { detail: { kind, item, recipientDeviceIds } }));
   } catch { /* noop */ }
@@ -457,7 +509,18 @@ export function removeGroupCostsLocal(groupId: string): string[] {
   const settlements = readArr<Settlement>(SETTLE_KEY);
   const restSettlements = settlements.filter((s) => s.groupId !== groupId);
   if (restSettlements.length !== settlements.length) writeArr(SETTLE_KEY, restSettlements);
-  if (goneExpenses.length > 0 || restSettlements.length !== settlements.length) notify();
+  const goneSettlements = settlements.filter((s) => s.groupId === groupId);
+  if (goneExpenses.length > 0 || restSettlements.length !== settlements.length) {
+    notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+    // und die Kosten der verlassenen Gruppe lägen hier wieder als unsichtbare
+    // Waisen (**R6**).
+    if (!applyingSynced) {
+      for (const e of goneExpenses) syncRemove(POT_EXPENSE, e.id);
+      for (const st of goneSettlements) syncRemove(POT_SETTLEMENT, st.id);
+    }
+  }
   for (const roomId of listCostPendingRooms()) {
     const items = loadCostPending(roomId);
     const keep = items.filter((p) => p.item?.groupId !== groupId);
@@ -487,5 +550,56 @@ export function moveGroupCostsLocal(from: string, to: string): number {
   const nextSettlements = settlements.map((s) => (s?.groupId === from ? (m++, { ...s, groupId: to }) : s));
   if (m > 0) writeArr(SETTLE_KEY, nextSettlements);
   if (n + m > 0) notify();
+  if (!applyingSynced) {
+    for (const e of nextExpenses) if (e?.groupId === to) mirrorCostItem("expense", e);
+    for (const st of nextSettlements) if (st?.groupId === to) mirrorCostItem("settlement", st);
+  }
   return n + m;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Einen Posten LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropCostItemLocal(key: string, id: string): boolean {
+  const all = readArr<{ id: string }>(key);
+  const rest = all.filter((x) => x.id !== id);
+  if (rest.length === all.length) return false;
+  writeArr(key, rest);
+  notify();
+  return true;
+}
+
+let costSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initCostSync(): void {
+  if (costSyncWired) return;
+  costSyncWired = true;
+  registerSyncPot<Expense>({
+    pot: POT_EXPENSE,
+    idOf: (e) => e?.id ?? "",
+    updatedAtOf: (e) => e?.updatedAt ?? e?.createdAt ?? "",
+    applyUpsert: (e) => applySyncedCostItem("expense", e),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropCostItemLocal(EXPENSE_KEY, id); } finally { applyingSynced = false; }
+    },
+    readState: () => readArr<Expense>(EXPENSE_KEY),
+  });
+  registerSyncPot<Settlement>({
+    pot: POT_SETTLEMENT,
+    idOf: (st) => st?.id ?? "",
+    updatedAtOf: (st) => st?.updatedAt ?? st?.createdAt ?? "",
+    applyUpsert: (st) => applySyncedCostItem("settlement", st),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropCostItemLocal(SETTLE_KEY, id); } finally { applyingSynced = false; }
+    },
+    readState: () => readArr<Settlement>(SETTLE_KEY),
+  });
+  syncBackfillOnce(POT_EXPENSE, () => readArr<Expense>(EXPENSE_KEY));
+  syncBackfillOnce(POT_SETTLEMENT, () => readArr<Settlement>(SETTLE_KEY));
 }

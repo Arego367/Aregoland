@@ -14,6 +14,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
+import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export interface BringItem {
   id: string;
@@ -47,6 +49,8 @@ const BRING_CAP = 200;
 export const BRING_PENDING_PREFIX = "aregoland_bring_pending_";
 const PENDING_PREFIX = BRING_PENDING_PREFIX;
 const PENDING_CAP_PER_ROOM = 40;
+/** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
+const POT_BRING = definePot<BringList>("bring_list");
 
 export const BRING_EVENT = "aregoland-bring-changed";
 
@@ -185,11 +189,13 @@ function sanitizeItems(items: unknown): BringItem[] {
 }
 
 /**
- * Eingehende Liste übernehmen — PRO FELD + PRO POSTEN per LWW. Die Absender-/
- * Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers). Liefert true, wenn
- * sich etwas geändert hat.
+ * Der reine MERGE — Titel per LWW, Löschung per LWW, POSTEN per Union nach Id
+ * (je Posten LWW). Herausgelöst (1655), damit der Weg vom Kontakt und der Weg
+ * vom eigenen Gerät dieselbe Zusammenführung benutzen: ein „neuester Stempel
+ * gewinnt" über die ganze Liste würde beim Zusammenführen zweier Geräte einen
+ * Claim wegwerfen.
  */
-export function applyReceivedBringList(incoming: BringList): boolean {
+function mergeIncomingBringList(incoming: BringList): boolean {
   if (!incoming || typeof incoming.id !== "string" || typeof incoming.groupId !== "string") return false;
   const clean: BringList = {
     id: incoming.id,
@@ -233,11 +239,46 @@ export function applyReceivedBringList(incoming: BringList): boolean {
 }
 
 /**
+ * Eingehende Liste eines MITGLIEDS übernehmen — PRO FELD + PRO POSTEN per LWW.
+ * Die Absender-/Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers).
+ * Liefert true, wenn sich etwas geändert hat.
+ */
+export function applyReceivedBringList(incoming: BringList): boolean {
+  if (!mergeIncomingBringList(incoming)) return false;
+  // Auch eine FREMDE Liste geht an meine anderen Geräte weiter (Muster
+  // `applyReceivedMoment`) — gespiegelt wird der zusammengeführte Stand, nicht
+  // das eingegangene Paket: sonst verlöre das Zweitgerät meinen eigenen Claim.
+  mirrorBringList(readAll().find((l) => l.id === incoming?.id) ?? null);
+  return true;
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. KEINE Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt, sein
+ * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
+ * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
+ */
+export function applySyncedBringList(incoming: BringList): boolean {
+  return mergeIncomingBringList(incoming);
+}
+
+/** Den Stand einer Liste an meine anderen Geräte geben. */
+function mirrorBringList(list: BringList | null | undefined): void {
+  if (!list) return;
+  syncUpsert(POT_BRING, list);
+}
+
+/**
  * Eine Liste an die Gruppen-Mitglieder-Geräte fächern (Outbox fängt das Event).
  * Kein Server.
  */
 export function announceBringList(list: BringList | null, recipientDeviceIds: string[]): void {
-  if (!list || typeof window === "undefined") return;
+  if (!list) return;
+  // Meine eigenen Geräte sind NICHT in `recipientDeviceIds` (1655) — sie gehen
+  // über den Verteiler, und zwar HIER: durch diese eine Stelle läuft jede
+  // Änderung an einer Liste auf ihrem Weg nach draußen.
+  mirrorBringList(list);
+  if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-bring-list", { detail: { list, recipientDeviceIds } }));
   } catch { /* noop */ }
@@ -287,10 +328,16 @@ export function isBringSenderMember(groupId: string, senderDeviceId: string): bo
  */
 export function removeGroupBringListsLocal(groupId: string): void {
   const all = readAll();
+  const gone = all.filter((l) => l.groupId === groupId);
   const rest = all.filter((l) => l.groupId !== groupId);
   if (rest.length !== all.length) {
     writeAll(rest);
     notify();
+    // Lösch-Notiz an meine EIGENEN Geräte (Muster `removeGroupMomentsLocal`):
+    // ohne sie böte ein Schwestergerät seinen Bestand beim nächsten Treffen an,
+    // und die Listen der verlassenen Gruppe lägen hier wieder als unsichtbare
+    // Waisen (**R6**).
+    if (!applyingSynced) for (const l of gone) syncRemove(POT_BRING, l.id);
   }
   for (const roomId of listBringPendingRooms()) {
     const items = loadBringPending(roomId);
@@ -317,5 +364,52 @@ export function moveGroupBringListsLocal(from: string, to: string): number {
   if (n === 0) return 0;
   writeAll(next);
   notify();
+  if (!applyingSynced) for (const l of next) { if (l?.groupId === to) mirrorBringList(l); }
   return n;
+}
+
+// ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+/** Eine Liste LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
+function dropBringListLocal(id: string): boolean {
+  const all = readAll();
+  const rest = all.filter((l) => l.id !== id);
+  if (rest.length === all.length) return false;
+  if (!writeAll(rest)) return false;
+  notify();
+  return true;
+}
+
+/** Der jüngste Stempel einer Liste — Titel, Löschung oder ein Posten. */
+function bringStamp(list: BringList): string {
+  let at = list?.titleUpdatedAt ?? "";
+  if ((list?.deletedAt ?? "") > at) at = list.deletedAt ?? "";
+  for (const i of list?.items ?? []) if ((i.updatedAt ?? "") > at) at = i.updatedAt ?? "";
+  return at || list?.createdAt || "";
+}
+
+let bringSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initBringListSync(): void {
+  if (bringSyncWired) return;
+  bringSyncWired = true;
+  registerSyncPot<BringList>({
+    pot: POT_BRING,
+    idOf: (l) => l?.id ?? "",
+    // Kein `updatedAt` am Kopf: die Liste ändert sich auch, wenn nur ein Posten
+    // dazukommt oder jemand einen Claim setzt. Genommen wird darum der jüngste
+    // Stempel, den sie trägt.
+    updatedAtOf: (l) => bringStamp(l),
+    applyUpsert: (l) => applySyncedBringList(l),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return dropBringListLocal(id); } finally { applyingSynced = false; }
+    },
+    readState: () => readAll(),
+  });
+  syncBackfillOnce(POT_BRING, () => readAll());
 }
