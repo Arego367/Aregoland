@@ -167,7 +167,22 @@ export async function startDemoMode(): Promise<boolean> {
     // Ebene höher: `installDemoIsolation` hat Speicher und Datenbanken längst
     // ersetzt. Diese Zeilen VOR die Trennung zu ziehen wäre der eine Fall, in
     // dem die Demo ins echte Konto schriebe.
-    localStorage.setItem("aregoland_language", "de");
+    //
+    // Geschrieben wird über den ehrlichen Weg (1409), nicht mit einem direkten
+    // `setItem`: Diese Stelle muss nicht blind bleiben. Der direkte Griff war
+    // hier ein Versehen — an der Zeitfrage oben ändert die Schnittstelle
+    // nichts, das sagt der Absatz darüber selbst. Also gilt der Riegel aus
+    // `eslint.config.js` wie überall, und die Ausnahme-Liste bleibt kurz.
+    //
+    // Der Rückgabewert wird gelesen, weil er hier etwas Sichtbares bedeutet:
+    // ohne den Schlüssel ist `hasChosenLanguage()` falsch, und statt der Demo
+    // steht die Sprachwahl da — Fall (1) von oben. Nach **P16** gilt, was
+    // nicht abgelegt wurde, als nicht geschehen; also Abbruch mit Erklärung
+    // statt einer Demo, die aussieht wie eine kaputte App.
+    const { writeLocal } = await import("@/app/lib/local-store");
+    if (!writeLocal("aregoland_language", "de")) {
+      throw new Error("Die Sprache der Demo ließ sich nicht ablegen.");
+    }
     const { default: i18n, setLanguage } = await import("@/i18n/i18n");
     if (i18n.language !== "de") await setLanguage("de");
 

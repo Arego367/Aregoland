@@ -352,6 +352,17 @@ export const EXPORT_TABELLEN = {
     spalten: ['space_id', 'fsk_stufen'],
     weggelassen: {},
   },
+  // Der bewegliche Teil neben der Gründungs-Stufe darüber (1714): was der
+  // Gründer seinem Haus SELBST gegeben hat, mit UPDATE statt einmalig. Beides
+  // steht über IHN — welche Altersstufen er für sein Haus gewählt hat und wann
+  // —, also gehört es genauso in die Auskunft und mit demselben `wo`.
+  space_own_fsk: {
+    gruppe: 'haus_eigene_stufe',
+    beschreibung: 'Die Altersstufen, die du deinen Häusern selbst gegeben hast, und wann.',
+    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
+    spalten: ['space_id', 'fsk_stufen', 'gesetzt_am'],
+    weggelassen: {},
+  },
   space_url_requests: {
     gruppe: 'adress_antraege',
     beschreibung: 'Deine Anträge auf eine eigene Haus-Adresse samt der gesetzlich verlangten Impressum-Angaben (Name, Anschrift, Kontakt).',

@@ -207,6 +207,11 @@ export const EXPORT_FIXTURES = {
     anlegen: (db, k) => db.prepare(`INSERT INTO space_founder_fsk (space_id, fsk_stufen)
       VALUES (?, ?)`).run(k.haus, k.marke),
   },
+  space_own_fsk: {
+    markeIn: 'fsk_stufen',
+    anlegen: (db, k) => db.prepare(`INSERT INTO space_own_fsk (space_id, fsk_stufen, gesetzt_am)
+      VALUES (?, ?, ?)`).run(k.haus, k.marke, jetzt()),
+  },
   public_space_urls: {
     markeIn: 'impressum_name',
     anlegen: (db, k) => db.prepare(`INSERT INTO public_space_urls
