@@ -1619,6 +1619,33 @@ SMOKE_TESTS=(
   #        Selbstpruefung: Such-Regex verstellt -> rot ("0 Aufrufe"), sonst
   #        waere der Punkt fuer immer still gruen.
   tests/i18n-missing-keys.smoke.mjs
+  # WEGWEISER ZEIGT AUF EINEN ABSCHNITT, DEN ES GIBT (1714co): Ein Satz, der den
+  #        Menschen woandershin schickt ("in den Haus-Einstellungen unter X"),
+  #        wird still falsch, sobald X umbenannt wird. Deckblatt 1714 hat genau
+  #        das DREIMAL erzeugt — Erstellen-Assistent (1714bn), Haus-Hilfe
+  #        (1714cf), zwei weitere Bedienungs-Kapitel (1714cs) — und jedes Mal hat
+  #        es ein MENSCH beim Lesen gefunden, nie ein Lauf. Nichts wird rot,
+  #        nichts stuerzt ab; nur gibt es die Stelle unter dem genannten Namen
+  #        nicht mehr (P14, P16).
+  #        Geprueft wird eine BEZIEHUNG, kein Wortlaut: der Hinweis-Text enthaelt
+  #        den Abschnitts-Titel. Beide Seiten duerfen umformuliert werden, solange
+  #        sie zueinander passen — sonst zeigte der Lauf auf einen Text und wuerde
+  #        beim naechsten Feilen des Designers rot, ohne dass etwas kaputt ist.
+  #        Reine Rechnung ueber de.json: kein Server, kein Browser, kein Netz.
+  #        GEMESSEN VOR DEM EINTRAGEN, auf dem Bau-Server (Node v22.23.2, WO DAS
+  #        GATE LAEUFT) und hier (v22.22.1): je gruen am heilen Stand.
+  #        Faengt er den Rueckfall? Vier Mutanten, je 3 Laeufe, gegen 1e1815c6:
+  #        Abschnitt auf "Schutz-Schalter beantragen" zurueckbenannt und der
+  #        Wegweiser stehen gelassen (GENAU der Bruch von 1714bn) -> 3/3 rot;
+  #        Wegweiser umformuliert und der Verweis dabei verloren -> 3/3 rot
+  #        (beide sterben am selben Halt, der zweite ist die Gegenrichtung des
+  #        ersten); Ziel-Schluessel geloescht -> 3/3 rot an der VORBEDINGUNG,
+  #        ohne die alles darunter trivial waere. Der vierte musste GRUEN
+  #        bleiben und blieb: beide Seiten stimmig auf "Alter & Schutz"
+  #        umformuliert -> 0/3 rot.
+  #        Was er NICHT misst: dass der Hinweis am Schirm erscheint und der
+  #        Abschnitt dort so heisst — das hat der Pruefer in 1714ce bedient.
+  tests/wegweiser-abschnitt.smoke.mjs
   # SPRACHEN NACHLADEN (888c, Card 0.30) — die App buendelt nicht mehr alle 27
   #        Sprachen vorab, sondern laedt genau die eingestellte. Drei Dinge
   #        koennen dabei still zurueckfallen, ohne dass etwas rot wird: EIN

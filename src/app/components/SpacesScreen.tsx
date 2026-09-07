@@ -8432,11 +8432,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 Der Wortlaut kommt vom Designer (1714bt) und ist derselbe wie in
                 `protectionExplanation` — zwei Formulierungen für dieselbe Sache liefen
                 beim nächsten Umbau auseinander. Der Abschnitts-Name im Verweis ist
-                `protectionRequestTitle`, kein getippter Klickpfad (A4). */}
-            <div className="bg-warning-soft border border-warning/30 rounded-2xl p-3 flex items-start gap-2">
-              <Shield size={14} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
-              <p className="text-xs text-warning leading-relaxed">{t('spaces.featuresStep_protectionHint')}</p>
-            </div>
+                `protectionRequestTitle`, kein getippter Klickpfad (A4).
+
+                TON: `info`, NICHT `warning` (Designer, 1714co). Der alte Text war eine
+                Einschraenkung ("eine direkte Lockerung beim Anlegen ist bewusst nicht
+                moeglich") — dafuer war Amber richtig. Dieser Satz ist ein WEGWEISER, und
+                der Umbau hat dem Gruender etwas ERLAUBT, was vorher ueber Aras lief: Amber
+                kuendigte eine Erlaubnis in der Farbe eines Verbots an. Stehen darf die Box
+                trotzdem dauerhaft, weil sie nach 0.1.12 einen ZUSTAND traegt — zwei der
+                Haekchen hier gehoeren dem Gruender nicht, und der Satz sagt zu beiden, wem
+                sie gehoeren. Ohne ihn waere das gesperrte FSK-Haekchen ein wortloses Nein
+                (**P14**).
+
+                Symbol `Info` statt `Shield`: ein Schild traegt die Warn-Bedeutung mit,
+                unabhaengig von der Farbe. Und NICHT weglassen, obwohl 42 der 94
+                `info`-Boxen der App keins haben — `tone="info"` ist `bg-surface-2
+                border-line`, und direkt darunter beginnen die `FEATURE_GROUPS` als
+                `bg-surface border-line`: ohne Symbol liest sich die Box als erste Karte
+                der Liste statt als Notiz ueber ihr.
+
+                KEINE `opacity` auf diese Box: `text-fg-muted` ist die muteste Text-Rolle
+                und haelt AA gerade noch (0.1.2). Leiser wird eine Zeile ueber den
+                Schriftgrad, nie ueber die Deckkraft. */}
+            <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+              <p className="text-xs leading-relaxed">{t('spaces.featuresStep_protectionHint')}</p>
+            </NoticeBox>
             {FEATURE_GROUPS.map(group => (
               <div key={group.titleKey} className="space-y-2">
                 <div className="text-[11px] uppercase tracking-wider text-fg-muted px-1 font-bold">{t(group.titleKey)}</div>

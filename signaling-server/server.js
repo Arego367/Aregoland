@@ -565,7 +565,9 @@ function reconcileFskApprovals() {
       for (const [spaceId] of offen[0].values) {
         console.warn(
           `[FSK-Widerruf] Haus ${spaceId}: Freigabe ist beim Gründer-Wechsel erloschen, ` +
-          `steht aber noch in MANUAL_FSK_APPROVALS. Eintrag entfernen (das Haus gilt bereits als FSK 18).`
+          `steht aber noch in MANUAL_FSK_APPROVALS. Eintrag entfernen — die Freigabe wirkt ` +
+          `ohnehin nicht mehr. Welche Stufen jetzt gelten, sagt spaceBaseFskLevels(): ` +
+          `die eigene Einstellung des Gründers, sonst die Gründungs-Stufe, sonst {18}.`
         );
       }
     }
@@ -4721,8 +4723,15 @@ async function sendFskRevocationReports() {
       `## FSK-Freigabe erloschen (Gründer-Wechsel)`,
       ``,
       `Das Haus hat einen neuen Gründer. Die Freigabe hing an der Person, die den`,
-      `Schutz-Antrag gestellt hat — sie ist deshalb **sofort erloschen**; das Haus`,
-      `gilt seit dem Wechsel wieder als FSK 18. Diese Meldung entsteht automatisch.`,
+      `Schutz-Antrag gestellt hat — sie ist deshalb **sofort erloschen**.`,
+      ``,
+      `**Auf welche Stufen das Haus dadurch fällt, sagt diese Meldung bewusst NICHT.**`,
+      `Seit 1714 steht die eigene Einstellung des Gründers VOR der Freigabe`,
+      `(\`spaceBaseFskLevels\`: eigene Einstellung ?? Freigabe ?? Gründungs-Stufe ?? {18}).`,
+      `Hat der Gründer selbst etwas eingestellt, ändert der Widerruf an den Stufen`,
+      `gar nichts; sonst greift die Gründungs-Stufe, und erst ohne die gilt FSK 18.`,
+      `Den geltenden Stand liefert \`GET /fsk/status/:id\`. Diese Meldung entsteht`,
+      `automatisch.`,
       ``,
       `| Feld | Wert |`,
       `|------|------|`,
