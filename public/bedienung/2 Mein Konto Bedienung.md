@@ -437,7 +437,7 @@ Daraus folgt das, was du wirklich wissen musst:
 * **Der Schutz ist simpel: koppel ein zweites Gerät.** Ein alter Laptop, ein Tablet, irgendwas. Solange eines übrig ist, holst du dir alles zurück.
 * **Die EU-Wallet (EUDI-Hash) findet dein Konto wieder, aber öffnet deine Daten nicht.** Ein Gerät, das nur über den Hash reinkommt, hängt am Konto, sieht aber die alten Inhalte nicht — bis du es einmal sauber mit einem Bestandsgerät koppelst.
 
-**Alle Daten exportieren** (DSGVO Art. 15 und 20) und der **Re-Import** liegen woanders: Einstellungen → MODULE → **Wolke**.
+**Meine Daten exportieren** (DSGVO Art. 15 und 20) und der **Re-Import** liegen woanders: Einstellungen → MODULE → **Wolke**.
 
 ### Mehrere Geräte verwenden
 
@@ -461,7 +461,7 @@ In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten lösc
 
 **Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID und EUDI-Hash bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
-**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online und auf einem vertrauten (EUDI-bestätigten) Gerät** erforderlich — sonst ist der Knopf grau. Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Alle Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
+**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online und auf einem vertrauten (EUDI-bestätigten) Gerät** erforderlich — sonst ist der Knopf grau. Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Meine Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
 
 **Profildaten löschen.** Löscht nur dein lokales Profil-Objekt (Foto, Name, Adressen, Links). AL-ID und Konto bleiben. Eine reine Datenschutz-Aktion.
 

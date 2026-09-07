@@ -91,9 +91,9 @@ Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das *
 
 Zusätzlich zu deinen Geräten kannst du eine Cloud als dauerhafte Sicherung einbinden; Fotos/Videos und Sprachnachrichten lassen sich dabei getrennt schalten. Warum ein zweites Gerät dein wichtigster Rettungsanker ist, steht in `Bedienung/2 Mein Konto Bedienung.md`.
 
-## Alle Daten exportieren (DSGVO)
+## Meine Daten exportieren (DSGVO)
 
-Du kannst jederzeit eine vollständige Kopie deiner Daten herunterladen — dein Recht auf Auskunft und Datenübertragbarkeit. In der **Wolke** unter **„Datenexport (DSGVO)"**, Knopf **„Alle Daten exportieren"**.
+Du kannst jederzeit eine vollständige Kopie deiner Daten herunterladen — dein Recht auf Auskunft und Datenübertragbarkeit. In der **Wolke** unter **„Datenexport (DSGVO)"**, Knopf **„Meine Daten exportieren"**.
 
 Bevor es losgeht, zeigt dir die App, **was rausgeht** — getrennt nach **Fotos & Videos** und **Sprachnachrichten**, jeweils mit Anzahl und Größe. Du hakst ab, was mitkommen soll (dieselbe Wahl wie bei der Sicherung). So entscheidest **du** über die Größe: nur die Texte, oder auch alle Bilder und Sprachnachrichten.
 
@@ -103,6 +103,8 @@ Du bekommst eine **ZIP-Datei**. Darin:
 * Ein Ordner **`medien`** — deine Fotos, Videos und Sprachnachrichten als echte Dateien, die du direkt ansehen und anhören kannst.
 
 Ist zu einer Nachricht ein Bild oder eine Sprachnachricht **nicht mehr da** (gelöscht, verdrängt), steht das schwarz auf weiß in einer Liste **`fehlende-medien.txt`** im Archiv — nichts wird still weggelassen.
+
+Ein paar Sachen bleiben mit Absicht draußen — deine Schlüssel etwa, die dein Gerät nie verlassen dürfen. Auch die stehen im Archiv, in **`nicht-im-export.txt`**, jede mit dem Grund dabei. Anders als bei fehlenden Medien hilft dort ein zweiter Versuch nicht: die Entscheidung fällt jedes Mal gleich aus.
 
 Der ganze Export läuft **auf deinem Gerät**. Nichts davon geht über einen Server.
 
