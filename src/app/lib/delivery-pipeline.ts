@@ -534,6 +534,25 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    *
    * Die Ziel-Menge bleibt der offene Rest: `anchor-only` heißt weiterhin, dass
    * eine tote Kennung niemanden erreicht (1645b).
+   *
+   * WER DIESE SPALTE AUF `person-devices` UMSTELLT, MUSS DEN RÜCKWEG MITNEHMEN
+   * (1740) — sonst tauscht er einen stillen Verlust gegen den nächsten, und das
+   * ist die Bewegung, die 1645a am Hinweg gerade beendet hat. Gemessen am
+   * Quelltext in 1645b, nicht gefahren: `applyReceivedRsvp`
+   * (`calendar-events-store.ts`) sucht den Antwortenden GERÄTE-GENAU
+   * (`invitees.find((i) => i.deviceId === responderDeviceId)`), und eine RSVP
+   * trägt als `responderDeviceId` immer das ANTWORTENDE Gerät
+   * (`use-calendar-sync-outbox.ts`). Ein Geschwister-Gerät, das die Einladung
+   * erst durch den Fan-out bekäme, antwortet damit an der Einladung vorbei: der
+   * Organisator verwirft still (`return false`, der Rückgabewert wird am
+   * Aufrufer nicht gelesen), der Antwortende sieht bei sich „zugesagt".
+   *
+   * Der Rückweg ist dabei nicht erst DANACH kaputt — er ist es heute schon, und
+   * genau darum hat er ein eigenes Deckblatt statt einer Zeile in diesem: der
+   * Rückhol-Weg gibt eine Einladung ausdrücklich auch einem Geschwister-Gerät
+   * (`calendar-resync.ts`, `belongsToPeer` — „Zweitgeräte mitgedacht"), und
+   * dessen Antwort fällt schon jetzt in dieselbe Lücke. Diese Spalte umzustellen
+   * macht den vorhandenen Defekt zum Regelfall, sie erzeugt ihn nicht.
    */
   calendar: {
     targets: {
