@@ -57,6 +57,7 @@ import {
   listHistoryRoomIds,
   applyMirroredChatPreview,
   isPersistableRoom,
+  setHistoryMirror,
   type StoredMessage,
 } from "@/app/lib/chats";
 import { loadIdentity } from "@/app/auth/identity";
@@ -143,7 +144,13 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
   const history = loadHistory(canonicalRoomId);
   if (history.some((m) => m.id === message.id)) return false;
   history.push(message);
-  saveHistory(canonicalRoomId, history);
+  // NICHT weiterspiegeln: der Eintrag KOMMT von einem eigenen Gerät, und der
+  // Verteiler trägt ihn nach dem Übernehmen selbst in seine Änderungs-Historie
+  // (`applyIncomingUpsert` → `recordHistory`) — ein drittes Gerät bekommt ihn
+  // also ohnehin. Ohne die Absage ginge jeder Spiegel-Eintrag ein zweites Mal
+  // auf die Leitung und stünde doppelt in der Änderungs-Historie, deren Deckel
+  // (4000) damit doppelt so schnell reißt.
+  saveHistory(canonicalRoomId, history, { mirror: false });
   return true;
 }
 
@@ -151,9 +158,11 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
 
 /**
  * Spiegelt eine soeben lokal gespeicherte Nachricht an die eigenen verknüpften
- * Geräte. Aufgerufen aus dem Sende-Pfad (ChatScreen, eigene 'me'-Nachrichten) und
- * dem Empfangs-Pfad (use-p2p-handlers, eingehende 'them'-Nachrichten) NACH dem
- * lokalen saveHistory. `canonicalRoomId` muss bereits kanonisch sein.
+ * Geräte. Gerufen wird sie seit 1649 an EINER Stelle — vom Speicher-Punkt selbst
+ * ({@link mirrorNewlyStored} am `setHistoryMirror`-Anschluss), für jede Nachricht,
+ * die neu in einen Verlauf kommt. Vorher rief jeder Bildschirm sie einzeln, und
+ * wer es vergaß, verlor die Nachricht für das andere Gerät still.
+ * `canonicalRoomId` muss bereits kanonisch sein.
  *
  * Bei einer Medien-Nachricht werden die Bytes für die Reise wieder angehängt —
  * die `mediaId` allein wäre drüben wertlos (siehe Kopf). Das Nachladen aus dem
@@ -249,8 +258,37 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
     ),
 };
 
+/**
+ * Der Anschluss an den Speicher-Punkt (1649): JEDE Nachricht, die neu in einen
+ * Verlauf geschrieben wird, geht von hier an die eigenen Geräte — 1:1 wie
+ * Gruppe, gesendet wie empfangen, aus welchem Bildschirm auch immer.
+ *
+ * Vorher hing das an einem Effekt im `ChatScreen`, und der stieg an einem
+ * `isPairRoom`-Riegel aus: eine im Kreis geschriebene Nachricht wurde nie
+ * gespiegelt, ein im Kreis geteiltes Bild kam auf dem eigenen Zweitgerät
+ * überhaupt nie an (der Voll-Stand trägt keine Bytes, der Live-Weg war zu).
+ * Vier weitere Schreiber spiegelten gar nicht — siehe {@link setHistoryMirror}.
+ *
+ * KANONISCH: gespiegelt wird unter der kanonischen Room-Id. Für einen
+ * Gruppen-Raum ist das die Kennung selbst (kein `:` → `resolveCanonicalRoomId`
+ * gibt sie unverändert zurück); sie ist auf allen Geräten dieselbe, es gibt für
+ * die Gruppe also nichts zu übersetzen.
+ *
+ * ANRUF-ZEILEN sind die eine Ausnahme, und zwar nur die eingehenden: ein Anruf
+ * wird „aus Sicht des jeweiligen Geräts protokolliert" (`calls.ts`), und eine
+ * verpasste Ansage protokolliert JEDES klingelnde Gerät für sich — mit eigener
+ * Zufalls-Id. Gespiegelt stünde dieselbe verpasste Ansage auf jedem Gerät so oft
+ * im Verlauf, wie das Konto Geräte hat. Die AUSGEHENDE Zeile entsteht nur auf
+ * dem Gerät, von dem aus angerufen wurde, und reist wie bisher mit.
+ */
+function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
+  if (message.type === "call" && message.sender !== "me") return;
+  mirrorChatMessage(resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId), message);
+}
+
 export function initChatMirrorSync(): void {
   if (chatMirrorWired) return;
   chatMirrorWired = true;
   registerSyncPot(chatMirrorPot);
+  setHistoryMirror(mirrorNewlyStored);
 }

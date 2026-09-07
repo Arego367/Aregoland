@@ -85,11 +85,14 @@
  *    als eigener Schritt, nicht als Nebenzug.
  *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
  *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
- *    Sende-Weg, sondern eine Ebene höher beim Ablegen der Nachricht
- *    (`ChatScreen` → `mirrorChatMessage`), zusammen mit dem Gruppen-Fall, den
- *    dieser Sende-Weg gar nicht sieht. Wer hier `mirror()` nicht mitgibt,
- *    bekommt darum kein stilles Ja: {@link DeliveryOutcome.mirrored} bleibt
- *    `false`, obwohl die Zeile einen Spiegel deklariert (**P16**).
+ *    Sende-Weg, sondern eine Ebene tiefer beim ABLEGEN der Nachricht: seit
+ *    1649a am Speicher-Punkt selbst (`chats.ts` → `saveHistory` meldet jede neu
+ *    geschriebene Nachricht an `chat-mirror-sync`), vorher an einem Effekt im
+ *    `ChatScreen`, den vier andere Schreiber schlicht nicht hatten. Damit ist
+ *    auch der Gruppen-Fall gedeckt, den dieser Sende-Weg gar nicht sieht. Wer
+ *    hier `mirror()` nicht mitgibt, bekommt darum kein stilles Ja:
+ *    {@link DeliveryOutcome.mirrored} bleibt `false`, obwohl die Zeile einen
+ *    Spiegel deklariert (**P16**).
  *  - **Das Haus ist ausgenommen.** Seine Zeile steht in der Tabelle (der
  *    gemessene Ist-Zustand gehört dazu), aber es wird hier nicht umgehängt: Aras
  *    hat den Haus-Transport grundsätzlich in Frage gestellt („der Haus-Beitrag
@@ -157,10 +160,13 @@
 
  * Zwei Angaben der Card sind dabei schärfer geworden, beide am Code nachgelesen:
  * der Aufgaben-Topf heißt `task`/`task_list` (nicht `tasks`), und der Spiegel
- * der Kreis-Nachricht ist nicht bloß „gedeckelt und spät", sondern
- * `full-state-only` — sie trägt sich nie in die Änderungs-Historie ein, aus der
- * das Delta gebaut wird, also bekommt ein Gerät, das schon einmal abgeglichen
- * hat, sie gar nicht mehr.
+ * der Kreis-Nachricht war nicht bloß „gedeckelt und spät", sondern
+ * `full-state-only` — sie trug sich nie in die Änderungs-Historie ein, aus der
+ * das Delta gebaut wird, also bekam ein Gerät, das schon einmal abgeglichen
+ * hatte, sie gar nicht mehr. **Seit 1649a ist diese Zeile `live`**, und
+ * `full-state-only` steht heute in keiner Zeile mehr — die Stufe bleibt in der
+ * Sorten-Liste stehen, weil sie den Unterschied benennt, den die nächste Sorte
+ * wieder haben kann.
  */
 
 import { deriveRoomId } from "@/app/auth/share";
@@ -793,10 +799,13 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
-   * Kreis-Nachricht. Der Kreis ist der Beweis der Card an einem Bildschirm:
+   * Kreis-Nachricht. Der Kreis war der Beweis der Card an einem Bildschirm:
    * dieselbe Gruppe, dieselbe Sekunde, drei verschiedene Antworten auf „was
    * bekommen die anderen Geräte" — vollständig (Lebenslauf), halb (Chat), gar
-   * nicht (die Bereiche).
+   * nicht (die Bereiche). Die HALBE ist seit 1649a ganz: der Spiegel hängt am
+   * Speicher-Punkt statt am `ChatScreen`, eine Kreis-Nachricht geht damit live
+   * hinaus und steht im Delta wie jede 1:1-Nachricht. Die Bereiche bleiben
+   * offen (1655).
    */
   "group-message": {
     targets: {
@@ -810,20 +819,16 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       sendHistory: false,
       resend: "flush",
     },
-    mirror: {
-      via: "pot",
-      pots: ["chat_message"],
-      timing: "full-state-only",
-      payload: "full",
-    },
+    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
   },
 
   /**
-   * Kreis-Datei. Die einzige Sorte, die auf dem eigenen Zweitgerät ÜBERHAUPT
-   * KEINEN Weg hat: der Live-Spiegel ist für Gruppen abgeriegelt, und Bytes
-   * reisen bewusst nie über die Warteschlange. Im 1:1 kommt dasselbe Bild an,
-   * solange das zweite Gerät gerade da ist.
+   * Kreis-Datei. WAR die einzige Sorte, die auf dem eigenen Zweitgerät
+   * ÜBERHAUPT KEINEN Weg hatte: der Live-Spiegel war für Gruppen abgeriegelt,
+   * und Bytes reisen bewusst nie über die Warteschlange — beides zu heißt
+   * keiner. Seit 1649a ist der Live-Weg offen, die Zeile steht damit auf
+   * derselben wie die 1:1-Datei: die Bytes reisen live oder gar nicht.
    */
   "group-file": {
     targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
@@ -834,10 +839,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       sendHistory: false,
       resend: "flush",
     },
-    mirror: {
-      via: "none",
-      why: "Kein Weg: der Live-Spiegel steigt bei Gruppen-Räumen aus, und der Voll-Stand filtert Medien-Nachrichten heraus. Das ist der Unterschied zur Absichts-Zeile bei der 1:1-Datei — dort kommt sie nie NACH, hier kommt sie gar nicht.",
-    },
+    mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
   },
 

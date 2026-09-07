@@ -23,7 +23,6 @@ import { useDraft } from "@/app/hooks/use-draft";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
-import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import NoticeBox from "@/app/components/NoticeBox";
 import InlineError from "@/app/components/InlineError";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -1931,36 +1930,25 @@ export default function ChatScreen({
     if (isPersistableRoom(roomId)) saveHistory(roomId, messages);
   }, [messages, roomId]);
 
-  // 506 Phase 4c: EIGENE gesendete Nachrichten an die eigenen verknüpften Geräte
-  // spiegeln (der Kontakt schickt sie nicht an meine anderen Geräte zurück).
-  // Eingehende 'them'-Nachrichten spiegelt der Empfangspfad (use-p2p-handlers).
-  // `seededRoom` markiert die initial geladene Historie als „schon gespiegelt",
-  // damit beim Öffnen nicht die ganze Alt-Historie neu broadcastet wird (nur ab
-  // jetzt). IDs aus dem Live-Merge (Schwestergerät → history-changed) werden dort
-  // vorab eingetragen, damit ein gespiegelter eigener Eintrag nicht zurück-echot.
-  const mirroredIdsRef = useRef<Set<string>>(new Set());
-  const seededRoomRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isPairRoom(roomId)) return;
-    const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
-    if (seededRoomRef.current !== roomId) {
-      seededRoomRef.current = roomId;
-      mirroredIdsRef.current = new Set(messages.map((m) => m.id));
-      return;
-    }
-    for (const m of messages) {
-      if (m.sender !== "me" || mirroredIdsRef.current.has(m.id)) continue;
-      mirroredIdsRef.current.add(m.id);
-      mirrorChatMessage(canonical, m as StoredMessage);
-    }
-  }, [messages, roomId]);
-
   // 506 Phase 4c: ein gespiegelter Eintrag eines Schwestergeräts landet im lokalen
   // Verlauf (chat-mirror-sync) und feuert 'aregoland-chat-history-changed'. Ist der
   // betroffene Chat gerade offen, fehlende Einträge live aus dem Verlauf in den
   // State mischen (Entdopplung über die msgId).
+  //
+  // 1649: `isPersistableRoom` und nicht `isPairRoom` — dieselbe Verwechslung wie
+  // beim Persist-Effekt darüber. Am Pair-Room-Riegel sah ein offener KREIS nichts
+  // von dem, was gerade auf dem anderen eigenen Gerät geschrieben wurde; es lag
+  // im Speicher und erschien erst beim nächsten Öffnen.
+  //
+  // Die GEGENRICHTUNG (eigene Nachricht an die eigenen Geräte schicken) steht
+  // nicht mehr hier: sie hängt seit 1649 am Speicher-Punkt selbst
+  // (`chats.ts` → `setHistoryMirror`), damit sie kein Schreiber mehr vergessen
+  // kann. Der frühere Effekt brauchte dafür zwei Merker (`seededRoom`,
+  // `mirroredIds`) gegen das Zurück-Echoen; der Speicher-Punkt vergleicht
+  // stattdessen mit dem, was schon dasteht — ein hereingespiegelter Eintrag ist
+  // beim Zurückschreiben längst gespeichert und kann darum nicht zurücklaufen.
   useEffect(() => {
-    if (!isPairRoom(roomId)) return;
+    if (!isPersistableRoom(roomId)) return;
     const canonical = resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId);
     const onHistoryChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<{ roomId?: string }>).detail;
@@ -1970,9 +1958,6 @@ export default function ChatScreen({
         const have = new Set(prev.map((m) => m.id));
         const fresh = stored.filter((m) => !have.has(m.id));
         if (fresh.length === 0) return prev;
-        // Vor dem Einfügen als „gespiegelt" merken — sonst würde der Mirror-Send-
-        // Effekt einen eigenen ('me') Eintrag von einem anderen Gerät zurück-echoen.
-        for (const m of fresh) mirroredIdsRef.current.add(m.id);
         // Die REIHENFOLGE aus dem Speicher übernehmen, nicht nur hinten anhängen.
         // Eine Chat-Nachricht trägt bloß die Uhrzeit („14:32"), kein Datum — die
         // Reihenfolge IST die Zeitangabe. Der Spiegel hängt zwar immer hinten an

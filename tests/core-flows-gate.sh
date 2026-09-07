@@ -3563,6 +3563,38 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: Roh-Stueckgroesse nicht mehr durch 3 teilbar
   # → 3 rot; Wiederaufnahme fest auf 0 → 3 rot; Teil-Ablegen entfernt → 4 rot.
   tests/chat-file-transfer.smoke.mjs
+  # CHAT — DER GERAETE-SPIEGEL HAENGT AM SPEICHER-PUNKT (1649, S12/A20). Der
+  #        Befund: eine im KREIS geschriebene Nachricht wurde nie live auf die
+  #        eigenen Geraete gespiegelt, ein im Kreis geteiltes Bild kam dort
+  #        UEBERHAUPT NIE an (Medien reisen bewusst nur live, nie ueber die
+  #        Outbox — Live zu und Puffer gesperrt heisst: kein Weg). Ursache war
+  #        ein `isPairRoom`-Riegel im `ChatScreen`; beim Reparieren kam heraus,
+  #        dass VIER weitere Schreiber das Spiegeln gar nicht erst riefen
+  #        (Mini-Chat der Alltag-Blase, Ablehnungs-Text der Aufgaben-Freigabe,
+  #        Absage mit Text beim eingehenden Anruf, dazu der Gruppen-Zweig). Ein
+  #        fuenfter Riegel an der fuenften Stelle waere die falsche Reparatur
+  #        gewesen — der Spiegel haengt jetzt an `saveHistory`.
+  #        DIE ZUSICHERUNG, und sie ist auf der LEITUNG gemessen (abgefangenes
+  #        `broadcast` des Verteilers), nicht am Speicher: was ginge wirklich an
+  #        die eigenen Geraete? Kreis-Nachricht und Kreis-Bild (mit Bytes und
+  #        `vol`), 1:1 unveraendert, kein Doppel, kein Echo eines
+  #        hereingespiegelten Eintrags, kein Alt-Historie-Schwall beim Oeffnen,
+  #        nur GESCHRIEBENES wird gemeldet (das Kontingent kuerzt — P16), die
+  #        Absage `{ mirror: false }` haelt, und eine EINGEHENDE Anruf-Zeile
+  #        reist nicht mit (jedes klingelnde Geraet protokolliert sie fuer sich,
+  #        mit eigener Zufalls-Id — gespiegelt staende sie so oft im Verlauf,
+  #        wie das Konto Geraete hat).
+  #        GEMESSEN gegen 9be6da92, AUF DEM BAU-SERVER (Node v22.23.2, wo dieses
+  #        Gate laeuft) und hier (v22.22.1): je 5 von 5 gruen am heilen Stand.
+  #        Faengt er den Rueckfall? 8 Mutanten, alle rot, jeder an einem
+  #        ANDEREN Halt: alter isPairRoom-Riegel (dort auch 5 von 5 rot auf dem
+  #        Bau-Server); Vergleich mit dem Speicher weg; Absage im
+  #        Spiegel-Empfang weg; Anruf-Regel weg; nach dem Kuerzen alles statt
+  #        des Geschriebenen melden; `{ mirror: false }` ignoriert; Bytes nicht
+  #        angehaengt; `volatileItem` auf false. Der neunte — Seam und Handler
+  #        durchgehend umbenannt — blieb absichtlich gruen: der Lauf fragt nach
+  #        der Form, nicht nach Namen. Ohne Browser, ohne Netz (~2 s).
+  tests/chat-mirror-writers.smoke.mjs
   # CHAT — Familien-Rueckbau mit Bestandsschutz (1039f, Aras 1039b): es gibt
   # keine automatisch gebildete Familien-Gruppe mehr, bestehende Familien laufen
   # als NORMALE Gruppen weiter und behalten dabei ihre Kennung (`fg-…`). Zwei

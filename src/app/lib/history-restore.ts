@@ -679,7 +679,14 @@ function applyBuffer(canonicalRoomId: string, buf: RestoreBuffer): number {
   clearBuffer(canonicalRoomId);
   finishRestore(canonicalRoomId);
   if (restored.length === 0) return 0;
-  saveHistory(canonicalRoomId, [...restored.slice(-RESTORE_MAX_MESSAGES), ...local]);
+  // 1649: NICHT an die eigenen Geräte spiegeln. Der Spiegel trägt, was in dieser
+  // Unterhaltung gerade GESCHIEHT; das hier ist ein ganzer alter Block vom
+  // Kontakt, den dieses Gerät angefordert hat — bis zu RESTORE_MAX_MESSAGES
+  // Nachrichten, die als ebenso viele Pakete auf die Leitung gingen und die
+  // Änderungs-Historie der Geräte-Sync füllten. Ein Schwestergerät mit leerem
+  // Verlauf holt sich seinen Stand über den eigenen Weg (Voll-Stand des
+  // Spiegels oder eine eigene Rückhol-Frage).
+  saveHistory(canonicalRoomId, [...restored.slice(-RESTORE_MAX_MESSAGES), ...local], { mirror: false });
   if (typeof window !== "undefined") {
     try {
       window.dispatchEvent(

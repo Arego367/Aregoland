@@ -2671,9 +2671,11 @@ export default function App() {
       const members = loadGroupMembers(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return true;
-      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-file` — die
-      // einzige Sorte, die auf dem eigenen Zweitgerät ÜBERHAUPT keinen Weg hat
-      // (`mirror: none`). Hier nicht repariert; eigenes Deckblatt (1649).
+      // 1661 (Schritt D): durch die Zustell-Tür, Zeile `group-file`. Sie WAR die
+      // einzige Sorte, die auf dem eigenen Zweitgerät überhaupt keinen Weg hatte
+      // (`mirror: none`); seit 1649a spiegelt der Speicher-Punkt sie mit, die
+      // Zeile sagt jetzt `pot chat_message` mit `live-bytes-only` wie die
+      // 1:1-Datei — die Bytes reisen live oder gar nicht.
       //
       // EINMAL ZUM BLOB, hier statt im Manager. Der Manager wandelt eine
       // Base64-Zeichenkette selbst um und tut das je Aufruf — bei einem Aufruf

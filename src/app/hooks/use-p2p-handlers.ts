@@ -169,7 +169,6 @@ import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
 import { effectiveChatPreviewLevel, showCallerName } from "@/app/lib/notif-content";
 import { buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
-import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 // 905a: Anruf-Weckrufe tragen die Raum-ID nur noch als Zufalls-Kennung.
 import { resolveCallRoomToken, recentCallRooms, noteCallRoom } from "@/app/lib/signal/call-room-token";
 import { allowedCallRooms } from "@/app/lib/native-call-gate";
@@ -548,9 +547,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const history = loadHistory(roomId);
         if (!history.some((m) => m.id === msgId)) {
           history.push(stored);
+          // 506 Phase 4c: das Spiegeln an die eigenen verknüpften Geräte hängt
+          // seit 1649 am Speicher-Punkt (`chats.ts` → `setHistoryMirror`) — hier
+          // nichts mehr zu rufen. Ein zweiter Aufruf schickte dasselbe Paket ein
+          // zweites Mal auf die Leitung.
           saveHistory(roomId, history);
-          // 506 Phase 4c: an die eigenen verknüpften Geräte spiegeln.
-          mirrorChatMessage(roomId, stored);
         }
         activeChatHandlerRef.current!(stored);
         // 454az: KEINE Lese-/Zustell-Quittung mehr an die Gegenseite — app-weit
@@ -567,9 +568,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const history = loadHistory(roomId);
         if (history.some((m) => m.id === msgId)) return;
         history.push(stored);
+        // 506 Phase 4c: gespiegelt wird am Speicher-Punkt, siehe oben.
         saveHistory(roomId, history);
-        // 506 Phase 4c: an die eigenen verknüpften Geräte spiegeln.
-        mirrorChatMessage(roomId, stored);
       }
 
       // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-

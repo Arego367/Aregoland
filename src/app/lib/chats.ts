@@ -302,6 +302,37 @@ function writeLargestFittingHistory(key: string, capped: StoredMessage[]): numbe
 }
 
 /**
+ * Der Geräte-Spiegel, wie er sich hier anmeldet (`chat-mirror-sync.ts` →
+ * `initChatMirrorSync`). Gerufen für JEDE Nachricht, die durch
+ * {@link saveHistory} NEU in einen Verlauf kommt.
+ *
+ * Warum am Speicher-Punkt und nicht bei jedem Bildschirm: Das Spiegeln hing
+ * bis 1649 an EINEM Effekt im `ChatScreen`. Jeder andere Schreiber musste
+ * daran denken — und vier haben es nicht getan (gemessen am Baum, `grep -i
+ * mirror` je Datei): der Mini-Chat der Alltag-Blase (`MiniChat.tsx`), der
+ * Ablehnungs-Text aus der Aufgaben-Freigabe (`DayView.tsx`), die Absage mit
+ * Text beim eingehenden Anruf (`App.tsx`) und der Gruppen-Zweig des
+ * `ChatScreen` selbst, den ein `isPairRoom`-Riegel aussperrte. Ein fünfter
+ * Riegel an der fünften Stelle wäre die falsche Reparatur (**A20**); hier
+ * kommt kein Verlauf-Eintrag mehr vorbei, ohne dass der Spiegel ihn sieht
+ * (**S12**: unmöglich statt verboten).
+ *
+ * Die Gegenrichtung — ein Schreiber, der NICHT spiegeln darf — sagt es
+ * ausdrücklich (`{ mirror: false }`). Die Schieflage ist Absicht: wer das
+ * Absagen vergisst, erzeugt ein doppeltes Paket, das drüben an der
+ * Entdopplung stirbt; wer das Spiegeln vergisst, verliert die Nachricht für
+ * das andere Gerät dauerhaft.
+ */
+type HistoryMirror = (roomId: string, message: StoredMessage) => void;
+
+let historyMirror: HistoryMirror | null = null;
+
+/** Meldet den Geräte-Spiegel an (nur `chat-mirror-sync.ts`). */
+export function setHistoryMirror(mirror: HistoryMirror | null): void {
+  historyMirror = mirror;
+}
+
+/**
  * Speichert bis zu MAX_MESSAGES Nachrichten pro Room — quota-sicher.
  *
  * Der Schreibvorgang ist alles-oder-nichts pro Raum-Schlüssel: reißt das
@@ -322,7 +353,20 @@ function writeLargestFittingHistory(key: string, capped: StoredMessage[]): numbe
  * davor, den Fall „Medien-Speicher nicht verfügbar" (dann bleiben die Bytes
  * inline) und einen von anderer Stelle vollgeschriebenen Origin.
  */
-export function saveHistory(roomId: string, messages: StoredMessage[]): void {
+export function saveHistory(
+  roomId: string,
+  messages: StoredMessage[],
+  opts?: {
+    /**
+     * `false` = dieser Schreibvorgang geht NICHT an die eigenen Geräte. Nur für
+     * Schreiber, bei denen der Spiegel falsch wäre: der Spiegel-Empfang selbst
+     * (der Eintrag KOMMT von dort, und der Verteiler hat ihn schon in seiner
+     * Änderungs-Historie) und die Verlaufs-Rückholung (ein ganzer Block vom
+     * Kontakt, der drüben nichts zu suchen hat).
+     */
+    mirror?: boolean;
+  },
+): void {
   if (!isStorableRoom(roomId) || messages.length === 0) return;
 
   // Laut werden, wenn Medien-Bytes inline durchrutschen. Anders als der
@@ -350,19 +394,47 @@ export function saveHistory(roomId: string, messages: StoredMessage[]): void {
 
   const key = HISTORY_PREFIX + roomId;
   const capped = messages.slice(-MAX_MESSAGES);
+
+  // Was ist an diesem Schreibvorgang NEU? Gefragt wird der Speicher, nicht ein
+  // Merker: der Aufrufer reicht immer den ganzen Verlauf herein, und was schon
+  // dasteht, ist entweder alt oder gerade erst von einem eigenen Gerät
+  // hereingespiegelt worden. Damit sät sich der Spiegel von selbst — ein
+  // geöffneter alter Chat schickt nicht seine ganze Historie los, und ein
+  // gespiegelter Eintrag kann nicht zurück-echoen, weil er beim Zurückschreiben
+  // längst im Speicher steht.
+  const mirror = opts?.mirror === false ? null : historyMirror;
+  const knownIds = mirror ? new Set(loadHistory(roomId).map((m) => m.id)) : null;
+  /**
+   * Spiegelt, was wirklich geschrieben wurde — `kept` ist die Zahl der am Ende
+   * stehenden Nachrichten. Was das Kürzen unten weggeworfen hat, liegt nicht da
+   * und wird darum auch nicht behauptet (**P16**). Der Spiegel darf das
+   * Speichern nie zu Fall bringen: er läuft NACH dem Schreiben und in einem
+   * Fangnetz.
+   */
+  const mirrorWritten = (kept: number): void => {
+    if (!mirror || !knownIds) return;
+    for (const m of capped.slice(capped.length - kept)) {
+      if (knownIds.has(m.id)) continue;
+      try { mirror(roomId, m); } catch { /* Spiegeln ist best-effort */ }
+    }
+  };
+
   if (writeLocal(key, JSON.stringify(capped))) {
     // Es passt wieder — ein früherer Engpass ist damit vorbei.
     clearChatStorageState(roomId);
+    mirrorWritten(capped.length);
     return;
   }
   // Kontingent voll — stufenweise kürzen, siehe unten.
 
   // Lieber die ältesten Nachrichten verlieren als den ganzen Raum: ohne das
   // Kürzen käme auch die GERADE eingetroffene Nachricht nie an.
-  if (writeLargestFittingHistory(key, capped) > 0) {
+  const kept = writeLargestFittingHistory(key, capped);
+  if (kept > 0) {
     // Der Zustand wird gemerkt, nicht eingeblendet: angezeigt wird er über dem
     // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
     noteChatStorageTrimmed(roomId);
+    mirrorWritten(kept);
     return;
   }
 
