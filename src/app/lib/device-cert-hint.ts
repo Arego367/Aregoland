@@ -48,19 +48,56 @@
  * Reihenfolge des schwereren Ausfalls, und **eine** Geste behebt ohnehin alle.
  * Zwei Hinweise nebeneinander wären zweimal dieselbe Bitte (**P13**).
  *
- * VIER VORBEDINGUNGEN, alle nötig — sonst `"none"`:
+ * ⚠️ EIN KIND-KONTO SCHWEIGT NUR NOCH BEIM VERWALTER-FALL (1657). Bis dahin war
+ * „kein Kind-Konto" eine VIERTE Vorbedingung und schnitt alle drei Fälle ab. Der
+ * Grund trug nur für einen davon: ein Kind ist kein Verwalter, also darf ihm der
+ * Verwalter-Text nicht erscheinen — die Bedingung stand vor 1562 an der
+ * Render-Stelle in der Familien-Sicht und ist beim Umzug unbesehen mitgewandert,
+ * eine Ebene zu weit oben. `"contacts"` und `"groups"` handeln von etwas ganz
+ * anderem: ob dieses Gerät für die Gegenseite überhaupt zum Konto gehört. Daran
+ * ändert das Alter nichts (**R12**).
+ *
+ * WAS DAS KOSTETE, ist gemessen (1657, echte Module, Fall H5b des Prüfers) — und
+ * es ist der EINZIGE Fall, der auf heutigem Code still ausfällt UND nicht von
+ * selbst heilt. Die Tabelle ist die ganze Begründung, darum steht sie hier:
+ *
+ *   Konto (je mit Zweitgerät, ohne Beglaubigung)  Hinweis   heilt ohne Touch?
+ *   ───────────────────────────────────────────────────────────────────────────
+ *   Software (`jwk`), Kontakt oder Kreis          "none"    JA — von selbst
+ *   Kind + Software (`jwk`), im Kreis             "none"    JA — von selbst
+ *   Erwachsen + Fingerabdruck, im Kreis           "groups"  nein → EIN Tipp
+ *   KIND + Fingerabdruck, im Kreis                "none"    nein  ← der Ausfall
+ *   KIND + Fingerabdruck, mit Kontakt             "none"    nein  ← der Ausfall
+ *
+ * Ein SOFTWARE-Konto schweigt zu Recht: `ensureAccountKeyCert` legt dort
+ * touch-frei an, und der App-Start nimmt diesen Weg auch wirklich
+ * (`initSpaceMemberDevices`, ebenso jeder Listen-Versand) — der Zustand schließt
+ * sich also von selbst, ein Hinweis darüber wäre Tapete. Ein
+ * Fingerabdruck-Konto kann es nicht: dort heilt NICHTS ohne die eine Geste. Das
+ * Kind auf Android ist genau so ein Konto (834: Verwalter UND Kind sind
+ * Fingerabdruck-Konten) — es fiel aus den Kreis-Zielen, und niemand sagte es ihm.
+ *
+ * UND DER AUFLÖSE-WEG IST GEMESSEN, NICHT ANGENOMMEN (**A17**, **P14** verlangt
+ * eine WAHRE Angabe, wer auflösen kann): es ist derselbe eine Tipp wie beim
+ * Erwachsenen, auf dem eigenen Gerät, ohne Verwalter dazwischen. Gäbe es ihn
+ * nicht, müsste hier ein anderer Text stehen — ein erfundener Weg schickt
+ * jemanden los.
+ *
+ * WAS DAMIT NICHT GEDECKT IST, und das gehört danebengeschrieben: eine
+ * Gegenseite, die gar keine Beglaubigung KENNT (App-Fassung vor 834). Dort läuft
+ * dieser Code nicht, also kann er dort auch nichts sagen — kein Hinweis von uns
+ * erreicht ein fremdes Alt-Gerät. Das ist der ehrliche Rest von H5b.
+ *
+ * DREI VORBEDINGUNGEN, alle nötig — sonst `"none"`:
  *  1. Das Konto verlangt pro Signatur einen Touch. Sonst entsteht die
  *     Beglaubigung ohnehin von selbst.
- *  2. Kein Kind-Konto. Ein Kind ist kein Verwalter; die Bedingung stand vor 1562
- *     an der Render-Stelle in der Familien-Sicht und ist mit hierher gewandert,
- *     damit der Umzug niemandem etwas Neues zeigt.
- *  3. Es gibt überhaupt ein WEITERES eigenes Gerät. Mit nur einem Gerät ist
+ *  2. Es gibt überhaupt ein WEITERES eigenes Gerät. Mit nur einem Gerät ist
  *     nichts zu verlieren, was dieser Text verspricht: der Weg zum Gegenüber
  *     läuft über die Kanal-Gleichheit und braucht keinen Beweis. (Verworfen wird
  *     dann zwar die geteilte Geräte-LISTE als ganze — gemessen —, aber darin
  *     reisen nur Steckbriefe und vergebene Namen.) Ein app-weiter Hinweis, der
  *     für einen Teil der Leute nicht stimmt, wird Tapete.
- *  4. Es liegt keine gültige Beglaubigung vor. Nach einer Konto-Schlüssel-
+ *  3. Es liegt keine gültige Beglaubigung vor. Nach einer Konto-Schlüssel-
  *     Konvergenz zählt eine alt-gebundene als fehlend — der Fall aus 1500n
  *     landet also von selbst hier.
  *
@@ -83,10 +120,14 @@ export type CertHintCase = "none" | "guardian" | "contacts" | "groups";
 export function deviceCertHintCase(): CertHintCase {
   const identity = loadIdentity();
   if (!identity || !requiresTouchToSign(identity)) return "none";
-  if (isChildAccount()) return "none";
   if (getAccountRoster().filter((d) => d.deviceId !== identity.deviceId).length === 0) return "none";
   if (getAccountKeyCertSig()) return "none";
-  if (loadLinkedChildren().length > 0) return "guardian";
+  // 1657: `isChildAccount` gehoert an DIESE Zeile, nicht nach oben. Es sagt „ein
+  // Kind ist kein Verwalter" — eine Aussage ueber den Verwalter-Text, nicht
+  // darueber, ob dieses Geraet erreichbar ist. Oben schnitt es die beiden
+  // anderen Faelle mit ab, und ein Kind auf Android (Fingerabdruck-Konto) fiel
+  // damit still aus den Zielen.
+  if (!isChildAccount() && loadLinkedChildren().length > 0) return "guardian";
   if (loadContacts().length > 0) return "contacts";
   // 1606j: Eine gemeinsame Gruppe zählt genauso. Gefragt wird nach dem KONTO,
   // nicht nach diesem Gerät — im Mitglieder-Spiegel der Gruppe steht genau EIN

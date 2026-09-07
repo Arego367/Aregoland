@@ -88,9 +88,12 @@ const ANKER_TIMEOUT = 20_000;
 const CPU_THROTTLE = Number(process.env.CERT_HINT_CPU_THROTTLE ?? 0);
 
 /**
- * Die Welt, in der der Hinweis fällig ist: Fingerabdruck-Konto, kein
- * Kind-Konto, ein verknüpftes Kind, ein ZWEITES eigenes Gerät, keine gültige
- * Beglaubigung. Genau die vier Vorbedingungen aus `device-cert-hint.ts`.
+ * Die Welt, in der der Hinweis fällig ist: Fingerabdruck-Konto, ein
+ * verknüpftes Kind, ein ZWEITES eigenes Gerät, keine gültige Beglaubigung —
+ * die drei Vorbedingungen aus `device-cert-hint.ts` plus der Verwalter-Fall.
+ * `is_child` wird zusätzlich gelöscht, weil ein Kind-Konto seit 1657 zwar
+ * einen Hinweis bekommt, aber nie den VERWALTER-Text — und genau den misst
+ * dieser Lauf.
  */
 async function hinweisFaelligMachen(page: Page): Promise<void> {
   await page.evaluate(() => {

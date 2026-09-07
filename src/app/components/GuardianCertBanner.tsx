@@ -57,13 +57,26 @@
  * ein Irrtum am meisten kostet (**S7**, **P16**). Er kommt dazu, wenn jemand ihn
  * gefahren hat.
  *
+ * ⚠️ UND SEIT 1657 STEHT ER AUCH BEI EINEM KIND — in den Fällen `"contacts"`
+ * und `"groups"`, nicht im Verwalter-Fall. Das Kind auf Android ist ein
+ * Fingerabdruck-Konto (834), sein Zweitgerät fiel damit aus den Kreis-Zielen,
+ * und es heilt dort NICHTS ohne die eine Geste (gemessen 1657; ein
+ * Software-Konto legt touch-frei nach und schweigt weiter zu Recht). Die zwei
+ * Wortlaute sind altersneutral und tragen unverändert — sie sagen, dass die
+ * eigenen Geräte für andere nicht zusammengehören, und das ist keine Aussage
+ * über einen Verwalter. Der Verwalter-Text bleibt dem Kind erspart, weil ein
+ * Kind kein Verwalter ist; die Begründung samt Tabelle steht in
+ * {@link deviceCertHintCase}.
+ *
  * WANN ER ÜBERHAUPT STEHT, steht nicht hier, sondern in
- * {@link deviceCertHintCase} — vier Vorbedingungen (Touch-Konto · kein
- * Kind-Konto · mindestens ein weiteres eigenes Gerät · keine gültige
- * Beglaubigung) und dann der Fall. Bewusst dort und nicht hier: die Bedingung
+ * {@link deviceCertHintCase} — drei Vorbedingungen (Touch-Konto · mindestens ein
+ * weiteres eigenes Gerät · keine gültige Beglaubigung) und dann der Fall.
+ * Bewusst dort und nicht hier: die Bedingung
  * ist die Aussage, die schiefgehen kann, und sie soll ohne React prüfbar sein
- * (`tests/guardian-cert-reaches-child.smoke.mjs`). Trifft nichts zu, rendert
- * die Komponente nichts (`null`) und kann darum gefahrlos app-weit stehen.
+ * (`tests/guardian-cert-reaches-child.smoke.mjs`). Trifft nichts zu, bleibt nur
+ * ein LEERER `role="status"`-Bereich stehen (kein `null`, siehe unten am
+ * Render) — sichtbar ist dann nichts, und die Komponente kann darum gefahrlos
+ * app-weit stehen.
  *
  * Und der Tipp muss halten, was er sagt (**P16**): `ensureAccountKeyCert` zieht
  * seit 1562 den eigenen Listen-Eintrag im selben Zug nach und teilt die Liste
@@ -95,11 +108,20 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { deviceCertHintCase } from "@/app/lib/device-cert-hint";
 
-/** Was den Zustand ändern kann — alle drei Ereignisse gab es schon. */
+/**
+ * Was den Zustand ändern kann. Die ersten drei gab es schon; das vierte kam mit
+ * 1657 dazu und schließt eine Lücke, die seit 1606j offenstand: der Fall
+ * `"groups"` hing an einer Gruppen-Mitgliedschaft, aber an KEINEM Ereignis. Wer
+ * mitten in der Sitzung in einen Kreis kam, sah den Hinweis darum erst beim
+ * nächsten Geräte- oder Kontakt-Ereignis — oder bis dahin gar nicht. Der Name
+ * steht wörtlich da wie bei den beiden Nachbarn und wie in `KreisScreen.tsx`
+ * (`menschen-group-members.ts` exportiert ihn nicht).
+ */
 const HINT_EVENTS = [
   ACCOUNT_DEVICES_UPDATED_EVENT,        // Beglaubigung da/weg, Gerät dazu/weg
   "aregoland-linked-children-updated",  // Kind verknüpft/gelöst
   "aregoland-contacts-changed",         // erster Kontakt (der Fall aus 1561)
+  "aregoland-group-members-changed",    // erster Kreis (der Fall aus 1606j/1657)
 ] as const;
 
 export default function GuardianCertBanner() {
@@ -109,17 +131,32 @@ export default function GuardianCertBanner() {
   const [error, setError] = useState(false);
 
   // Der Zustand ändert sich, während die App läuft: ein Kind kommt dazu, ein
-  // erster Kontakt, ein Zweitgerät wird verknüpft, die Beglaubigung entsteht
-  // (oder verfällt bei einer Konto-Schlüssel-Konvergenz). Alle drei Ereignisse
-  // gibt es schon; hier wird nur zugehört, damit der Hinweis von selbst kommt
-  // und geht — er hat keinen Schließen-Knopf, weil er ein ZUSTAND ist.
+  // erster Kontakt, ein Kreis, ein Zweitgerät wird verknüpft, die Beglaubigung
+  // entsteht (oder verfällt bei einer Konto-Schlüssel-Konvergenz). Alle vier
+  // Ereignisse gibt es schon; hier wird nur zugehört, damit der Hinweis von
+  // selbst kommt und geht — er hat keinen Schließen-Knopf, weil er ein ZUSTAND
+  // ist.
   useEffect(() => {
     const handler = () => setHint(deviceCertHintCase());
     for (const ev of HINT_EVENTS) window.addEventListener(ev, handler);
     return () => { for (const ev of HINT_EVENTS) window.removeEventListener(ev, handler); };
   }, []);
 
-  if (hint === "none") return null;
+  // Der Melde-Bereich steht IMMER, auch ohne Fall — er ist darum leer statt weg.
+  // Eine Sprachausgabe liest eine Live-Region nur vor, wenn sich deren INHALT
+  // ändert, während sie schon im Baum steht; kommt sie zusammen mit ihrem Text
+  // herein, sagt NVDA/JAWS/VoiceOver in aller Regel nichts (**R5**). Genau das
+  // ist hier seit 1657 der Regelfall und nicht mehr die Ausnahme: der Hinweis
+  // erscheint mitten in der Sitzung, sobald jemand in einen Kreis kommt
+  // (`aregoland-group-members-changed`). Übernommen von
+  // [[SpaceAnchorFailureNotice]], das denselben Griff und dieselbe Begründung
+  // trägt (**A13**).
+  //
+  // **S16 bleibt unberührt:** der leere Bereich trägt keinen Text, verrät also
+  // keine Beziehung — und hinter einer Sperre rendert `App.tsx` diese Komponente
+  // ohnehin gar nicht (`lockOverlayCoversScreen`). Was `tests/cert-hint-locked.spec.ts`
+  // misst, ist der TEXT im Vorlese-Baum, und der ist hier keiner.
+  if (hint === "none") return <div role="status" aria-live="polite" className="sr-only" />;
 
   // Ein Hinweis, zwei Wortlaute — welcher, sagt der Fall. Der Knopf ist in
   // beiden derselbe, weil die Geste dieselbe ist.

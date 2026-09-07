@@ -311,14 +311,41 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
   ok(fall({ kinder: true, kontakte: true }) === "guardian",
      "beides: der Verwalter-Fall gewinnt (ein Hinweis, nicht zwei)");
 
-  // Die vier Vorbedingungen, jede einzeln — sonst deckt eine den Ausfall der
-  // anderen zu und der Hinweis stuende irgendwann ueberall.
+  // Die drei Vorbedingungen, jede einzeln — sonst deckt eine den Ausfall der
+  // anderen zu und der Hinweis stuende irgendwann ueberall. (Es waren vier;
+  // `kein Kind-Konto` ist mit 1657 zum Verwalter-Fall gewandert, wo sein Grund
+  // hingehoert — die Zeilen dazu stehen unten.)
   ok(fall({ kontakte: true, kinder: true, zweitgeraet: false }) === "none",
      "ohne Zweitgeraet: kein Hinweis (es gibt nichts zu verlieren)");
   ok(fall({ kontakte: true, kinder: true, touch: false }) === "none",
      "Software-Konto: kein Hinweis (es beglaubigt sich touch-frei selbst)");
-  ok(fall({ kontakte: true, kindKonto: true }) === "none",
-     "Kind-Konto: kein Hinweis");
+  // 1657: HIER STAND BIS DAHIN `=== "none"` MIT DEM TITEL „Kind-Konto: kein
+  // Hinweis" — und genau die Zeile war der Ausfall. `isChildAccount` sass als
+  // VIERTE Vorbedingung ganz oben und schnitt alle drei Faelle ab, obwohl sein
+  // Grund nur fuer einen traegt (ein Kind ist kein Verwalter). Ein Kind auf
+  // Android ist ein Fingerabdruck-Konto (834): sein Zweitgeraet fiel aus den
+  // Kreis-Zielen, und niemand sagte es ihm — **P14**, und das Alter aendert an
+  // der Erreichbarkeit nichts (**R12**).
+  ok(fall({ kontakte: true, kindKonto: true }) === "contacts",
+     "Kind-Konto mit Kontakten: Hinweis (der Fall aus 1657)");
+  ok(fall({ gruppe: true, kindKonto: true }) === "groups",
+     "Kind-Konto im Kreis: Hinweis (der Fall aus 1657)");
+  // Die GEGENRICHTUNG, und sie ist die Haelfte, die den Rest der Zeile traegt:
+  // der Verwalter-Text bleibt dem Kind erspart. Ohne diese Zeile koennte jemand
+  // `isChildAccount` ganz ausbauen, und einem Kind erschiene „damit dein Kind
+  // deine anderen Geraete erkennt".
+  ok(fall({ kinder: true, kindKonto: true }) === "none",
+     "Kind-Konto mit (fremd gesetzten) verknuepften Kindern: KEIN Verwalter-Text");
+  ok(fall({ kinder: true, kontakte: true, kindKonto: true }) === "contacts",
+     "Kind-Konto: der Verwalter-Fall faellt aus, der Kontakt-Fall bleibt");
+  ok(fall({ kindKonto: true }) === "none",
+     "Kind-Konto ohne Kontakt und ohne Kreis: kein Hinweis (niemand, dem gegenueber es zaehlt)");
+  // Und die drei Vorbedingungen gelten fuer das Kind unveraendert — sonst
+  // stuende der Hinweis dort, wo er fuer alle anderen zu Recht schweigt.
+  ok(fall({ kontakte: true, kindKonto: true, zweitgeraet: false }) === "none",
+     "Kind-Konto ohne Zweitgeraet: kein Hinweis");
+  ok(fall({ kontakte: true, kindKonto: true, touch: false }) === "none",
+     "Kind-Konto als Software-Konto: kein Hinweis (es beglaubigt sich touch-frei selbst)");
   ok(fall({}) === "none",
      "weder Kinder noch Kontakte noch Gruppe: kein Hinweis (niemand, dem gegenueber es zaehlt)");
 
@@ -335,7 +362,7 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
      "Gruppe und Kontakte: der Kontakt-Text gewinnt");
   ok(fall({ gruppe: true, kinder: true }) === "guardian",
      "Gruppe und Kinder: der Verwalter-Text gewinnt");
-  // Die vier Vorbedingungen gelten fuer den Gruppen-Fall genauso — sonst stuende
+  // Die drei Vorbedingungen gelten fuer den Gruppen-Fall genauso — sonst stuende
   // er, wo die anderen zu Recht schweigen.
   ok(fall({ gruppe: true, touch: false }) === "none",
      "Gruppe, aber Software-Konto: kein Hinweis");

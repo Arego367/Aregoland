@@ -4963,7 +4963,7 @@ SMOKE_TESTS=(
   #        Sende-Ziele am Beweis-Modus haengen und sein Zweitgeraet bei Anrufen
   #        still bleibt (1561e, Zeile H5: dort gibt es kein Netz). Sie liegt
   #        darum in `device-cert-hint.ts` statt in der Komponente — so ist sie
-  #        ohne React pruefbar. Jede der vier Vorbedingungen einzeln, damit
+  #        ohne React pruefbar. Jede Vorbedingung einzeln, damit
   #        nicht eine den Ausfall der anderen zudeckt.
   #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. JEDE Zahl traegt den
   #        Stand, gegen den sie gilt: zwischen Messung und Auslieferung liegt die
@@ -5008,6 +5008,48 @@ SMOKE_TESTS=(
   #        NICHT festgenagelt ist, dass in dieser Lage kein Beleg mehr entsteht.
   #        Das ist der heutige Zustand und ein gemessener Preis; eine Zusicherung
   #        darauf wuerde beim Reparieren rot und den Deploy fuer alle aufhalten.
+  #        SEIT 1657 EIN VIERTER TEIL: WEM der Hinweis gilt, wenn der Mensch ein
+  #        KIND ist. `isChildAccount` sass als vierte Vorbedingung ganz oben und
+  #        schnitt alle drei Faelle ab, obwohl sein Grund nur fuer einen traegt
+  #        (ein Kind ist kein Verwalter). Ein Kind auf Android ist ein
+  #        Fingerabdruck-Konto (834): sein Zweitgeraet fiel aus den Kreis-Zielen,
+  #        und niemand sagte es ihm — waehrend der Erwachsene in derselben Lage
+  #        seinen Hinweis bekam. Gemessen (1657, echte Module) ist das der
+  #        EINZIGE Fall, der auf heutigem Code still ausfaellt UND nicht von
+  #        selbst heilt: ein Software-Konto legt touch-frei nach
+  #        (`initSpaceMemberDevices` beim Start, ebenso jeder Listen-Versand)
+  #        und schweigt weiter zu Recht.
+  #        Die Zeile `Kind-Konto: kein Hinweis` ist darum ERSETZT, nicht
+  #        gestrichen — der Verwalter-Text bleibt dem Kind erspart, und genau das
+  #        haelt jetzt eine eigene Zeile fest. Ohne sie koennte jemand
+  #        `isChildAccount` ganz ausbauen und einem Kind erschiene „damit dein
+  #        Kind deine anderen Geraete erkennt".
+  #        VERLAESSLICHKEIT — gemessen gegen a5f8a233, jeder Mutant vorher im
+  #        Baum nachgewiesen, und JEDER an SEINEM Halt (zwei Mutanten auf
+  #        demselben Halt liessen den Rest unbelegt):
+  #          heiler Baum                                 3 von 3 Laeufen gruen
+  #          Stand VOR 1657 (Kind-Riegel wieder oben)    3 von 3 rot (3 Pruefungen:
+  #                                                       Kontakt-, Kreis- und
+  #                                                       Vorrang-Halt)
+  #          `!isChildAccount()` am Verwalter-Fall raus  3 von 3 rot (2 Pruefungen:
+  #                                                       Verwalter-Text und
+  #                                                       Vorrang-Halt)
+  #          Zweitgeraet-Vorbedingung heraus             3 rot, darunter der
+  #                                                       Kind-Halt
+  #          Touch-Vorbedingung heraus                   3 rot, darunter der
+  #                                                       Kind-Halt
+  #          Schluss-Rueckfall meldet statt zu schweigen 3 von 3 rot, darunter
+  #                                                       der Kind-Halt
+  #        UND EINER, DER GRUEN BLEIBEN MUSS: `isChildAccount` durchgehend
+  #        umbenannt (reine Umbenennung, niemandem geht etwas kaputt) — 3 von 3
+  #        gruen. Der Lauf fragt also nach dem VERHALTEN, nicht nach einem Namen;
+  #        sonst hielte er beim naechsten Umbau den Deploy fuer alle auf, ohne
+  #        dass etwas kaputt ist.
+  #        GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (Node v22.23.2,
+  #        Basis a5f8a233) 3 von 3 gruen, und dort auch die Gegenprobe — der
+  #        Mutant „Kind-Riegel wieder oben" wird auf DERSELBEN Laufzeit rot
+  #        (3 Pruefungen). Ein Grün, das dort nicht auch rot werden kann, belegt
+  #        nichts.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
