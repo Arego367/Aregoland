@@ -103,10 +103,11 @@ function rid(prefix: string): string {
 }
 
 function readArr<T>(key: string): T[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch { return []; }
+  // Ueber `readLocalList` (1409n) — eine Sicht auf den Bestand, nicht zwei.
+  // Roh gelesen saehe `readState()` am Verteiler das Nachhol-Brett nicht und
+  // boete einem Geschwistergeraet einen Posten an, den der Mensch auf seinem
+  // eigenen Schirm nicht hat. Festgenagelt in `tests/lese-seite.smoke.mjs`.
+  return readLocalList<T>(key);
 }
 
 function writeArr<T>(key: string, items: T[]): void {
