@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite'
 import path from 'path'
 import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs'
-import { gzipSync } from 'zlib'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
 // Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
@@ -12,10 +11,12 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import type { Plugin } from 'vite'
 import { devServerPort, DEV_SERVER_ROOT_PATH } from './dev-server'
-import { completeLocale, GZIP_SIZE_TOLERANCE, type LocaleNode } from './src/i18n/locale-complete'
+import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
+// Die erzeugte Sprach-Liste — eine Quelle für Bau und Prüfung (Card 0.30).
+import { schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE } from './scripts/gen-locales'
 // Projekt-Ordner. `__dirname` gibt es nur, wenn diese Datei als CommonJS
 // geladen wird — Vite tut das, ein Node-Import nicht. Der Rückfall hält die
-// Konfiguration importierbar, damit eine Pruefung nachsehen kann, ob die
+// Konfiguration importierbar, damit eine Prüfung nachsehen kann, ob die
 // Plugins wirklich haengen (tests/i18n-lazy-locales.smoke.mjs).
 const projectDir = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
@@ -148,102 +149,18 @@ export default bedienungIndex;
  */
 function i18nLocalesPlugin(): Plugin {
   const localesDir = path.resolve(projectDir, 'src/i18n/locales');
-  const outFile = path.resolve(projectDir, 'src/i18n/locales.generated.ts');
-  const SOURCE = 'de';
+
+  // Die Rechnung steht in scripts/gen-locales.ts, nicht hier. Grund: sie wird
+  // von zwei Seiten gebraucht — vom Bau (hier) und von jeder Prüfung, die
+  // wissen will, ob die eingecheckte Liste noch zu den Sprachdateien passt.
+  // Zwei Fassungen derselben Rechnung laufen auseinander, und dann gilt keine.
+  // Die Reparatur einer veralteten Liste ist damit `npx tsx scripts/gen-locales.ts`
+  // (eine Sekunde) statt eines vollen `vite build` (eine Minute, und sie kann
+  // an jeder unbeteiligten Stelle scheitern).
+  const generateManifest = () => { schreibeLocalesManifest(projectDir); };
 
   const readLocale = (code: string): LocaleNode =>
     JSON.parse(readFileSync(path.join(localesDir, `${code}.json`), 'utf-8')) as LocaleNode;
-
-  const codes = (): string[] =>
-    readdirSync(localesDir)
-      .filter(f => f.endsWith('.json'))
-      .map(f => f.replace(/\.json$/, ''))
-      .sort();
-
-  /**
-   * Die schon geschriebene Liste — ihre gzip-Zahlen werden behalten, solange sie
-   * stimmen können (siehe unten). Fehlt die Datei oder ist sie unlesbar, wird
-   * alles frisch gemessen.
-   */
-  function previousInfos(): Map<string, { bytes: number; gzipBytes: number }> {
-    const out = new Map<string, { bytes: number; gzipBytes: number }>();
-    if (!existsSync(outFile)) return out;
-    const match = /LOCALE_INFOS: LocaleInfo\[\] = (\[[\s\S]*?\n\]);/.exec(readFileSync(outFile, 'utf-8'));
-    if (!match) return out;
-    try {
-      for (const info of JSON.parse(match[1]) as { code: string; bytes: number; gzipBytes: number }[]) {
-        if (typeof info?.code === 'string' &&
-            Number.isFinite(info.bytes) && Number.isFinite(info.gzipBytes)) {
-          out.set(info.code, { bytes: info.bytes, gzipBytes: info.gzipBytes });
-        }
-      }
-    } catch {
-      // Unlesbare Liste: dann eben alles neu messen.
-    }
-    return out;
-  }
-
-  function generateManifest() {
-    if (!existsSync(localesDir)) return;
-    const base = readLocale(SOURCE);
-    const vorher = previousInfos();
-
-    const infos = codes().map(code => {
-      const merged = code === SOURCE ? base : completeLocale(base, readLocale(code)).merged;
-      const text = Buffer.from(JSON.stringify(merged), 'utf-8');
-      const bytes = text.byteLength;
-      const gemessen = gzipSync(text).byteLength;
-
-      // `bytes` ist eine Eigenschaft des Textes und auf jeder Maschine dieselbe
-      // Zahl. `gzipBytes` ist eine MESSUNG: dieselben Bytes ergeben je nach
-      // zlib-Bau eine andere Länge (Node 22 gegen Node 24 0,17–0,62 % über die
-      // 27 Sprachen). Schriebe hier jede Maschine ihre eigene Messung hinein,
-      // ergäbe jeder Dev-Start auf einem anderen Rechner einen Diff über alle
-      // 27 Sprachen, ohne dass ein Text sich geändert hätte — und genau dieses
-      // Hin und Her hat den Deploy angehalten (Fehler #96, Deckblatt 1451).
-      //
-      // Darum bleibt die vorhandene Zahl stehen, solange sie stimmen KANN: der
-      // Text ist unverändert und die eigene Messung liegt innerhalb der Spanne,
-      // die zwei zlib-Bauten auseinanderliegen dürfen. Ändert sich ein Text
-      // (`bytes` weicht ab) oder reißt die Messung die Spanne, wird die neue
-      // Zahl geschrieben. Die Prüfung in tests/i18n-lazy-locales.smoke.mjs
-      // benutzt dieselbe Spanne.
-      const alt = vorher.get(code);
-      const behalten =
-        alt !== undefined &&
-        alt.bytes === bytes &&
-        Math.abs(alt.gzipBytes - gemessen) / gemessen <= GZIP_SIZE_TOLERANCE;
-
-      return { code, bytes, gzipBytes: behalten ? alt.gzipBytes : gemessen };
-    });
-
-    const code = `/**
- * AUTO-GENERATED — Do not edit manually.
- * Generated by vite-plugin-i18n-locales from src/i18n/locales/*.json
- *
- * Je Sprache ein dynamischer Import (eigenes Stück im Bündel) und die Größe,
- * die der Nutzer dafür wirklich lädt — gemessen an der VERVOLLSTÄNDIGTEN Datei
- * (siehe locale-complete.ts), nicht an der Rohdatei.
- */
-
-export interface LocaleInfo {
-  code: string;
-  /** Bündel-Größe in Bytes. */
-  bytes: number;
-  /** Übertragene Größe in Bytes (gzip) — das ist die ehrliche Download-Zahl. */
-  gzipBytes: number;
-}
-
-export const LOCALE_INFOS: LocaleInfo[] = ${JSON.stringify(infos, null, 2)};
-
-export const LOCALE_LOADERS: Record<string, () => Promise<{ default: Record<string, unknown> }>> = {
-${infos.map(i => `  ${i.code}: () => import('./locales/${i.code}.json'),`).join('\n')}
-};
-`;
-
-    if (existsSync(outFile) && readFileSync(outFile, 'utf-8') === code) return;
-    writeFileSync(outFile, code);
-  }
 
   return {
     name: 'vite-plugin-i18n-locales',
@@ -253,8 +170,8 @@ ${infos.map(i => `  ${i.code}: () => import('./locales/${i.code}.json'),`).join(
     },
     transform(source, id) {
       const match = /\/src\/i18n\/locales\/([a-z-]+)\.json(\?.*)?$/.exec(id);
-      if (!match || match[1] === SOURCE) return null;
-      const { merged } = completeLocale(readLocale(SOURCE), JSON.parse(source) as LocaleNode);
+      if (!match || match[1] === LOCALE_SOURCE) return null;
+      const { merged } = completeLocale(readLocale(LOCALE_SOURCE), JSON.parse(source) as LocaleNode);
       return { code: JSON.stringify(merged), map: null };
     },
     configureServer(server) {
@@ -486,7 +403,7 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
   const stuecke = allChunkFiles ?? new Set<string>();
   const behalten = entries.filter((e) => {
     const pfad = e.url.replace(/^\/+/, '').split('?')[0];
-    // Nur ueber BAU-Stuecke wird geurteilt. Alles andere — die Seite selbst,
+    // Nur über BAU-Stuecke wird geurteilt. Alles andere — die Seite selbst,
     // Stile, Symbole, Schriften und die Skripte aus `public/` — bleibt drin.
     return !stuecke.has(pfad) || start.has(pfad);
   });
@@ -706,7 +623,7 @@ function alIdRegelnSeitePlugin(): Plugin {
  */
 // Die statischen Rechts-Seiten, die live an `public.html` vorbeilaufen (je eine
 // eigene `location =` in deploy/nginx/aregoland.conf). Wer hier eine vergisst,
-// merkt es nur beim Entwickeln: der Pfad faellt dann in den Kuerzel-Rueckfall
+// merkt es nur beim Entwickeln: der Pfad fällt dann in den Kuerzel-Rueckfall
 // und die Seite meldet „Diese Seite existiert nicht" — live steht sie da.
 // `al-id-regeln` steht hier BEWUSST nicht mit drin, obwohl es eine eigene
 // `location =` hat: die Seite ist nicht abgelegt, sondern erzeugt, und
@@ -880,9 +797,9 @@ export default defineConfig(({ command }) => ({
   },
   esbuild: {
     // Nur der Produktions-Build wirft console.*- und debugger-Aufrufe weg, darum
-    // die Bindung an `command`. Die `esbuild`-Option gilt naemlich fuer JEDE
-    // TS/TSX-Umwandlung — auch fuer die des Dev-Servers. Global gesetzt war sie
-    // deshalb ein stiller Maulkorb fuer die Entwicklung: ein console.log kam nie
+    // die Bindung an `command`. Die `esbuild`-Option gilt naemlich für JEDE
+    // TS/TSX-Umwandlung — auch für die des Dev-Servers. Global gesetzt war sie
+    // deshalb ein stiller Maulkorb für die Entwicklung: ein console.log kam nie
     // an, und man sucht den Fehler an der falschen Stelle.
     drop: command === 'build' ? ['console', 'debugger'] : [],
   },
@@ -946,12 +863,12 @@ export default defineConfig(({ command }) => ({
     },
     watch: {
       // Die schweren Bau-Ordner NICHT ueberwachen. Sie gehoeren keinem
-      // Frontend-Modul, aendern sich nur beim Bauen — und `target/` allein traegt
+      // Frontend-Modul, ändern sich nur beim Bauen — und `target/` allein traegt
       // im geteilten Checkout des Bau-Servers ~27 GB in zehntausenden Dateien.
       // Ohne diese Ausnahme frisst der Watcher das inotify-Kontingent auf und der
       // Dev-Server stirbt beim Start mit `ENOSPC: System limit for number of file
       // watchers reached` — Playwright bekommt dann keinen Server auf 5173 und
-      // JEDER Browser-Test faellt mit ERR_CONNECTION_REFUSED um. Auf dem
+      // JEDER Browser-Test fällt mit ERR_CONNECTION_REFUSED um. Auf dem
       // App-Server fiel das nie auf: dort steht das Kernel-Limit auf 524288 und
       // ein systemd-Vite lief ohnehin schon.
       ignored: [
@@ -1020,7 +937,7 @@ export default defineConfig(({ command }) => ({
         ],
       },
       injectManifest: {
-        // 2 MiB — knapp ueber dem groessten Stueck, das wirklich in den Vorrat
+        // 2 MiB — knapp über dem groessten Stueck, das wirklich in den Vorrat
         // geht (`unterbau`, ~1,58 MiB). Die Grenze wurde in kurzer Folge zweimal
         // hochgeschraubt (8 → 12 MiB), weil alle 27 Sprachen mit im App-Stueck
         // lagen und es mit jeder uebersetzten Sprache weiterwuchs. Seit die

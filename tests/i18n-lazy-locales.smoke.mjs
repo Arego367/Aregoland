@@ -129,6 +129,17 @@ for (const info of LOCALE_INFOS) {
       + ` (gzip ${(gzipAbweichung * 100).toFixed(2)} % ab, erlaubt ${(GZIP_SIZE_TOLERANCE * 100).toFixed(0)} %)`);
   }
 }
+if (groessenAbweichungen > 0) {
+  // Die Reparatur dazuschreiben, nicht nur die Zahlen. Wer diesen Lauf rot
+  // sieht, sieht ihn fast immer am Gate — und dort kostet er alle. Ohne diese
+  // zwei Zeilen ist das Nächste, was er tut, ein voller `vite build` (eine
+  // Minute, kann an jeder unbeteiligten Stelle scheitern) oder das Suchen nach
+  // dem Deckblatt, auf dem schon einmal stand, was zu tun ist.
+  console.error("     Reparatur: npx tsx scripts/gen-locales.ts   (danach src/i18n/locales.generated.ts mit committen)");
+  console.error("     Ursache ist meist NICHT vergessenes Bauen, sondern der Rebase:");
+  console.error("     zwei Deckblätter ändern de.json, beide bauen — und das Zusammenführen");
+  console.error("     nimmt EINE der beiden erzeugten Listen, ohne Konflikt und ohne ein Wort.");
+}
 ok(groessenAbweichungen === 0, "die angegebenen Größen sind die echten (Bau-Liste nicht veraltet)");
 
 // Und der Lader lädt wirklich etwas.
