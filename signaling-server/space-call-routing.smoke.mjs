@@ -24,7 +24,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -43,10 +43,29 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const founderIdentity = await generateDaemonIdentity();
 const FOUNDER = await deriveDeviceId(founderIdentity.publicKeyJwk);
 
+// 1660: Der Anruf-Beitritt haengt seitdem an der ZUGEHOERIGKEIT und ist
+// fail-closed (Card 6.120) — ein frei getippter `aid-…`-Name kommt nicht mehr
+// hinein, weil er sich nicht selbst zertifiziert (`auth_owner`, Fingerabdruck
+// == ID) und in keiner Anwesenheits-Liste steht. Die Nutzer dieses Laufs sind
+// darum echte Identitaeten und stehen VOR dem Server-Start fest: die
+// Hand-Freischaltung der FSK-Stufe liest der Server beim Hochfahren einmal ein.
+async function nutzerIdentitaet() {
+  const ident = await generateDaemonIdentity();
+  return { ...ident, id: await deriveDeviceId(ident.publicKeyJwk) };
+}
+const userAId = await nutzerIdentitaet();
+const userBId = await nutzerIdentitaet();
+const capIds = [];
+for (let i = 0; i < 9; i++) capIds.push(await nutzerIdentitaet());
+const ID_A = userAId.id;
+const ID_B = userBId.id;
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env,
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify(Object.fromEntries(
+      [[FOUNDER, 18], ...[userAId, userBId, ...capIds].map((x) => [x.id, 18])],
+    )),
     DB_PATH: TEST_DB,
     PORT: TEST_PORT,
     NODE_ENV: 'test',
@@ -204,9 +223,17 @@ async function nodeAuth(identity, node) {
   return ws;
 }
 
-async function authUser(deviceId) {
+// 1660: signiert statt behauptet. Ohne `auth_owner` weist der Anruf-Beitritt mit
+// `ownership_required` ab — und zwar fuer JEDE Haus-Kennung gleich, damit die
+// Antwort nicht verraet, ob es das Haus gibt.
+async function authUser(ident) {
   const ws = await openWs();
-  ws.send(JSON.stringify({ type: 'auth', deviceId }));
+  const timestamp = String(Date.now());
+  ws.send(JSON.stringify({
+    type: 'auth', deviceId: ident.id, timestamp,
+    publicKeyJwk: ident.publicKeyJwk,
+    signature: await signWithDaemonKey(ident.privateKey, ident.id + 'auth' + timestamp),
+  }));
   await collectMessages(ws, 150);
   return ws;
 }
@@ -239,6 +266,9 @@ async function run() {
   // bringen und Socket bis Test-Ende offen halten (statt nur kurz registrieren).
   sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
   await verankereHaus(BASE, SPACE_ID, FOUNDER, founderIdentity);
+  // 1660: Anwesenheits-Liste — ohne sie kommt seit diesem Deckblatt niemand
+  // ausser dem Gruender in den Anruf, und die Abweisung ist STILL.
+  await publiziereAnwesenheitsListe(BASE, SPACE_ID, FOUNDER, founderIdentity, [ID_A, ID_B]);
 
   // Haus-weiter Knoten + scoped Knoten.
   const haus = await pairAndAuth({
@@ -257,7 +287,7 @@ async function run() {
 
   // — 2. User A joint Call → Knoten erhält space_call_joined + (kein Broadcast,
   //      ist ja allein im Call). Mode ist 'mesh'. —
-  const userA = await authUser('aid-call-user-a');
+  const userA = await authUser(userAId);
   const userALog = attachRecorder(userA);
   await joinCall(userA, SPACE_ID);
   await new Promise(r => setTimeout(r, 150));
@@ -274,14 +304,14 @@ async function run() {
   hausLog.length = 0;
   scopedLog.length = 0;
   userALog.length = 0;
-  const userB = await authUser('aid-call-user-b');
+  const userB = await authUser(userBId);
   const userBLog = attachRecorder(userB);
   await joinCall(userB, SPACE_ID);
   await new Promise(r => setTimeout(r, 150));
-  const pjForA = userALog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === 'aid-call-user-b');
+  const pjForA = userALog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === ID_B);
   assertTrue(!!pjForA, 'user A received participant_joined for B');
   assertEq(pjForA.mode, 'mesh', 'participant_joined mode is mesh');
-  const pjForHaus = hausLog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === 'aid-call-user-b');
+  const pjForHaus = hausLog.find(m => m.type === 'space_call_participant_joined' && m.deviceId === ID_B);
   assertTrue(!!pjForHaus, 'haus-weit node got participant_joined copy');
   assertTrue(!scopedLog.find(m => m.type === 'space_call_participant_joined'),
     'scoped node did NOT get participant_joined');
@@ -290,11 +320,11 @@ async function run() {
   hausLog.length = 0;
   userBLog.length = 0;
   userA.send(JSON.stringify({
-    type: 'space_call_sdp', spaceId: SPACE_ID, targetId: 'aid-call-user-b',
+    type: 'space_call_sdp', spaceId: SPACE_ID, targetId: ID_B,
     sdp: 'v=0\r\no=test', sdpType: 'offer',
   }));
   await new Promise(r => setTimeout(r, 150));
-  const sdpAtB = userBLog.find(m => m.type === 'space_call_sdp' && m.fromId === 'aid-call-user-a');
+  const sdpAtB = userBLog.find(m => m.type === 'space_call_sdp' && m.fromId === ID_A);
   assertTrue(!!sdpAtB, 'user B got SDP direct relay');
   const sdpAtHaus = hausLog.find(m => m.type === 'space_call_sdp' && m.spaceId === SPACE_ID);
   assertTrue(!!sdpAtHaus, 'haus-weit node got SDP copy');
@@ -302,11 +332,11 @@ async function run() {
   hausLog.length = 0;
   userBLog.length = 0;
   userA.send(JSON.stringify({
-    type: 'space_call_ice', spaceId: SPACE_ID, targetId: 'aid-call-user-b',
+    type: 'space_call_ice', spaceId: SPACE_ID, targetId: ID_B,
     candidate: 'candidate:1 1 udp 1 1.2.3.4 1234 typ host',
   }));
   await new Promise(r => setTimeout(r, 150));
-  const iceAtB = userBLog.find(m => m.type === 'space_call_ice' && m.fromId === 'aid-call-user-a');
+  const iceAtB = userBLog.find(m => m.type === 'space_call_ice' && m.fromId === ID_A);
   assertTrue(!!iceAtB, 'user B got ICE direct relay');
   const iceAtHaus = hausLog.find(m => m.type === 'space_call_ice' && m.spaceId === SPACE_ID);
   assertTrue(!!iceAtHaus, 'haus-weit node got ICE copy');
@@ -316,10 +346,10 @@ async function run() {
   userBLog.length = 0;
   userA.send(JSON.stringify({ type: 'space_call_leave', spaceId: SPACE_ID }));
   await new Promise(r => setTimeout(r, 150));
-  const leaveAtB = userBLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === 'aid-call-user-a');
+  const leaveAtB = userBLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === ID_A);
   assertTrue(!!leaveAtB, 'user B got participant_left for A');
   assertEq(leaveAtB.mode, 'mesh', 'participant_left mode is mesh');
-  const leaveAtHaus = hausLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === 'aid-call-user-a');
+  const leaveAtHaus = hausLog.find(m => m.type === 'space_call_participant_left' && m.deviceId === ID_A);
   assertTrue(!!leaveAtHaus, 'haus-weit node got participant_left copy');
 
   userA.close();
@@ -327,16 +357,21 @@ async function run() {
   await new Promise(r => setTimeout(r, 100));
 
   // — 6. 8er-Cap: 8 Teilnehmer joinen, 9. bekommt call_full. —
-  const CAP_SPACE = 'sp-call-cap-25a';
+  // 1660: eigenes, verankertes Haus mit Anwesenheits-Liste — der Cap-Riegel
+  // sitzt HINTER dem Zugehoerigkeits-Riegel, sonst maesse dieser Abschnitt nur
+  // noch den neuen und nicht mehr die 8er-Grenze.
+  const CAP_SPACE = gebundeneHausKennung(FOUNDER, 'sp-call-cap-25a');
+  await verankereHaus(BASE, CAP_SPACE, FOUNDER, founderIdentity);
+  await publiziereAnwesenheitsListe(BASE, CAP_SPACE, FOUNDER, founderIdentity, capIds.map((x) => x.id));
   const capUsers = [];
   for (let i = 0; i < 8; i++) {
-    const id = `aid-cap-${i}`;
-    const ws = await authUser(id);
+    const id = capIds[i].id;
+    const ws = await authUser(capIds[i]);
     await joinCall(ws, CAP_SPACE);
     capUsers.push({ ws, id });
   }
   await new Promise(r => setTimeout(r, 200));
-  const ninth = await authUser('aid-cap-9');
+  const ninth = await authUser(capIds[8]);
   const ninthLog = attachRecorder(ninth);
   ninth.send(JSON.stringify({ type: 'join', roomId: `space-call:${CAP_SPACE}` }));
   await new Promise(r => setTimeout(r, 250));

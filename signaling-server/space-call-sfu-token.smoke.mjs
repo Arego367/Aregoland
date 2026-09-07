@@ -28,7 +28,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -224,12 +224,38 @@ async function run() {
     sockets.push(await online(TEST_PORT, { id: FOUNDER, jwk: founderIdentity.publicKeyJwk, priv: founderIdentity.privateKey }, { fsk: 18 }));
 
     await verankereHaus(BASE, SFU_SPACE, FOUNDER, founderIdentity);
+    await verankereHaus(BASE, NOSFU_SPACE, FOUNDER, founderIdentity);
+
+    // ── 1660: der Anruf-Beitritt haengt an der ZUGEHOERIGKEIT ───────────────
+    //
+    // Seit Card 6.120 ist er fail-closed: ohne publizierte Anwesenheits-Liste
+    // kommt ausser dem Gruender niemand hinein, und die Abweisung ist STILL —
+    // `waitJoined` unten wartete sonst unbegrenzt. Die Mitglieder dieses Laufs
+    // sind darum ein VORRAT, der vor dem ersten Beitritt einmal publiziert
+    // wird; jeder Beitritt zieht das naechste. Ein Nachpublizieren je Mitglied
+    // waere derselbe Aufbau, nur mit einer Versions-Zahl, die in derselben
+    // Millisekunde zweimal vergeben werden koennte.
+    //
+    // Der Vorrat ist bewusst knapp bemessen und wirft, wenn er leer ist: ein
+    // stilles Nachlegen machte aus einem vergessenen Mitglied wieder das
+    // unbegrenzte Warten von oben.
+    const mitgliedsVorrat = [];
+    for (let i = 0; i < 32; i++) mitgliedsVorrat.push(await generateIdentity());
+    const naechstesMitglied = () => {
+      const m = mitgliedsVorrat.shift();
+      if (!m) throw new Error('Mitglieds-Vorrat leer — mehr Beitritte als publizierte Anwesende (1660)');
+      return m;
+    };
+    for (const raum of [SFU_SPACE, NOSFU_SPACE]) {
+      await publiziereAnwesenheitsListe(BASE, raum, FOUNDER, founderIdentity,
+        mitgliedsVorrat.map((m) => m.deviceId));
+    }
 
     const { identity: nodeIdentity, node } = await pairAndClaimNode({ spaceId: SFU_SPACE, founder: FOUNDER, founderIdentity, label: 'sfu-node' });
 
     // ── 1a. Ohne SFU-Knoten: space_call_joined → sfuAvailable:false ──────────
     await check('ohne SFU-Knoten: space_call_joined trägt sfuAvailable=false', async () => {
-      const a = openMember(NOSFU_SPACE, await generateIdentity());
+      const a = openMember(NOSFU_SPACE, naechstesMitglied());
       const jm = await a.waitJoined;
       assertTrue(jm.type === 'space_call_joined', 'space_call_joined erwartet');
       assertTrue(jm.sfuAvailable === false, `sfuAvailable=false erwartet, war ${jm.sfuAvailable}`);
@@ -239,7 +265,7 @@ async function run() {
 
     // ── 4. Ohne SFU-Knoten: Token-Anfrage → sfu_unavailable ─────────────────
     await check('ohne SFU-Knoten: Token-Anfrage → sfu_unavailable', async () => {
-      const a = openMember(NOSFU_SPACE, await generateIdentity());
+      const a = openMember(NOSFU_SPACE, naechstesMitglied());
       await a.waitJoined;
       a.send({ type: 'space_call_sfu_token_request', spaceId: NOSFU_SPACE, requestId: 'r-nosfu' });
       await sleep(250);
@@ -255,7 +281,7 @@ async function run() {
 
     // ── 1b. Mit SFU-Knoten: space_call_joined → sfuAvailable/threshold ──────
     await check('mit SFU-Knoten: space_call_joined trägt sfuAvailable=true + threshold', async () => {
-      const a = openMember(SFU_SPACE, await generateIdentity());
+      const a = openMember(SFU_SPACE, naechstesMitglied());
       const jm = await a.waitJoined;
       assertTrue(jm.sfuAvailable === true, `sfuAvailable=true erwartet, war ${jm.sfuAvailable}`);
       assertTrue(jm.sfuThreshold === SFU.threshold, `sfuThreshold=${SFU.threshold} erwartet, war ${jm.sfuThreshold}`);
@@ -265,7 +291,7 @@ async function run() {
 
     // ── 2+3. Identity-Stempelung + Relay-Round-Trip ─────────────────────────
     await check('Token-Anfrage: identity server-gestempelt (Spoofing verworfen) + Round-Trip', async () => {
-      const member = await generateIdentity();
+      const member = naechstesMitglied();
       const a = openMember(SFU_SPACE, member);
       await a.waitJoined;
       const before = daemon.relayedRequests.length;
@@ -288,7 +314,7 @@ async function run() {
     await check('mit SFU-Knoten: 9. Joiner wird aufgenommen (Cap > 8)', async () => {
       const members = [];
       for (let i = 0; i < 9; i++) {
-        const m = openMember(SFU_SPACE, await generateIdentity());
+        const m = openMember(SFU_SPACE, naechstesMitglied());
         const jm = await m.waitJoined;
         members.push(m);
         assertTrue(jm.type === 'space_call_joined', `Joiner ${i + 1} sollte joinen (SFU aktiv), war ${jm.type}/${jm.error}`);
@@ -311,7 +337,7 @@ async function run() {
     // NICHT Moderator und das Relay würde stillschweigend übersprungen (das war
     // der frühere Flake: „0 relayte Mutes"). Den Moderator-Status bestätigen wir
     // deterministisch über `moderatorId` im space_call_joined.
-    const mod = openMember(SFU_SPACE, await generateIdentity());
+    const mod = openMember(SFU_SPACE, naechstesMitglied());
     {
       const jm = await mod.waitJoined;
       assertTrue(jm.type === 'space_call_joined' && jm.moderatorId === mod.identity.deviceId,
@@ -319,7 +345,7 @@ async function run() {
     }
 
     await check('Moderator-Kick im SFU-Space wird an den SFU-Knoten relayt (identity=Ziel)', async () => {
-      const victim = openMember(SFU_SPACE, await generateIdentity());
+      const victim = openMember(SFU_SPACE, naechstesMitglied());
       await victim.waitJoined;
       await sleep(100);
       const beforeKicks = daemon.relayedKicks.length;
@@ -337,7 +363,7 @@ async function run() {
     });
 
     await check('Moderator-Mute im SFU-Space wird an den SFU-Knoten relayt (track)', async () => {
-      const target = openMember(SFU_SPACE, await generateIdentity());
+      const target = openMember(SFU_SPACE, naechstesMitglied());
       await target.waitJoined;
       await sleep(100);
       const beforeMutes = daemon.relayedMutes.length;
@@ -359,7 +385,7 @@ async function run() {
       const members = [];
       let ninth = null;
       for (let i = 0; i < 9; i++) {
-        const m = openMember(NOSFU_SPACE, await generateIdentity());
+        const m = openMember(NOSFU_SPACE, naechstesMitglied());
         const jm = await m.waitJoined;
         members.push(m);
         if (i < 8) assertTrue(jm.type === 'space_call_joined', `Joiner ${i + 1} sollte joinen, war ${jm.type}`);

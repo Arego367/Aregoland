@@ -7327,6 +7327,15 @@ function nodeSocketMayReceiveWsRoom(ws, roomId) {
 // — dort ist „keine Liste" die Aussage „dieser Kanal ist nicht beschränkt".
 // Ihn mit demselben Riegel zu belegen ist eine andere Entscheidung mit einer
 // anderen Folge und gehört gemessen, nicht nebenbei mitgenommen (gemeldet).
+//
+// 1660: gemessen, und die Ausnahme hält — mit EINER Naht. Der Sentinel
+// `space-chat:<Haus>:__call__` ist kein Kanal, sondern der Ort der
+// Anwesenheits-Allowlist selbst; er ist nie offen, also trägt der Grund der
+// Ausnahme bei ihm nicht. Er fällt darum doch unter diese Regel — nicht über
+// die Präfix-Liste hier, sondern über den Nachsatz in
+// `mitgliedsGegateteHausKennung`, wo auch die Messung steht. Die allgemeine
+// `space-chat:`-Frage (soll der GLOBALE Kanal ein Vorraum bleiben, den jeder
+// Angemeldete betritt?) ist davon unberührt und liegt auf eigenem Deckblatt.
 const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:'];
 
 // Haus-Kennung eines mitglieds-gegateten Raums — oder null, wenn dieser Raum
@@ -7337,6 +7346,30 @@ function mitgliedsGegateteHausKennung(roomId) {
   if (typeof roomId !== 'string') return null;
   for (const praefix of MITGLIEDS_GEGATETE_RAUM_PRAEFIXE) {
     if (roomId.startsWith(praefix)) return roomId.slice(praefix.length).split(':')[0] || null;
+  }
+  // ── 1660: der Sentinel-Kanal ist kein Kanal ────────────────────────────────
+  //
+  // Die Ausnahme fuer `space-chat:` weiter oben gilt dem fail-OPEN fuer OFFENE
+  // Kanaele — dort ist "keine Liste" die Aussage "nicht beschraenkt". Genau das
+  // machte diese eine Tuer zum Existenz-Melder: an einem echten Haus liegt unter
+  // `__call__` immer eine Liste (der Gruender publiziert sie bei jeder Aenderung
+  // an der Mitglieder-Liste), an einem erfundenen nie. Gemessen (Tester, 1660c):
+  // echtes Haus -> `channel_access_denied`, Phantom -> `joined`; 5000 geratene
+  // Kennungen in 2046 ms, 0 abgewiesen, 1 Treffer, 0 Fehltreffer.
+  //
+  // `__call__` ist aber gar kein Kanal, sondern der Sentinel, unter dem die
+  // Anwesenheits-Allowlist des Hauses liegt (`CALL_ACL_CHANNEL`) — er ist nie
+  // offen, und kein Client tritt ihm je bei: client-seitig steht die Konstante
+  // NUR da, wo die ACL-Zeile gebaut wird (`spaces-domain.ts`). Also faellt er
+  // nicht unter die `space-chat:`-Ausnahme, sondern unter dieselbe Regel wie
+  // `space-meta:` — und damit auf dieselbe Antwort fuer beide Lagen.
+  //
+  // (Wer das nachmisst: `spaces-domain.ts` traegt ein NUL-Byte, ripgrep und
+  // `grep` ohne `-a` schneiden sie still ab. Ohne `-a` sieht es aus, als gaebe
+  // es die Konstante client-seitig nicht.)
+  if (roomId.startsWith('space-chat:')) {
+    const teile = roomId.slice('space-chat:'.length).split(':');
+    if (teile[1] === CALL_ACL_CHANNEL) return teile[0] || null;
   }
   return null;
 }
@@ -29055,6 +29088,84 @@ wss.on('connection', (ws, req) => {
         if (!joinNodeSession && !socketDarfInHausRaum(ws, roomId)) {
           ws.close(4001, 'Not authenticated');
           return;
+        }
+      }
+
+      // ── 1660: die Anruf-Leitung eines Hauses, das es nicht gibt ────────────
+      //
+      // DER BEFUND (gemessen, Tester 1660c). Der Anruf-Beitritt weiter unten
+      // haengt an `loadChannelReaderSet`, und das ist fail-OPEN: ohne
+      // publizierte Allowlist kommt JEDER durch. An einem ECHTEN Haus liegt die
+      // Liste vor (der Gruender publiziert sie bei jeder Aenderung an der
+      // Mitglieder-Liste), ein Fremder wird dort STILL abgewiesen (1197). An
+      // einem erfundenen Haus liegt sie nie vor — der Fremde bekam
+      // `space_call_joined` und wurde nebenbei Moderator eines frisch
+      // erzeugten Anrufs. Damit war die Antwort selbst der Existenz-Melder, den
+      // 1535 an der Meta-Leitung geschlossen hat: 5000 geratene Kennungen,
+      // 0 abgewiesen, 1 Treffer, 0 Fehltreffer. Und die Bestands-Form der
+      // Haus-Kennung ist durchzaehlbar (1525 bindet nur NEUE Haeuser).
+      //
+      // DIE ANTWORT IST NICHT NEU, sie wird angewendet (A6): dieselbe eine
+      // Frage wie an der Meta-Leitung und an den HTTP-Wegen —
+      // `idIsSpaceInsider`, fail-CLOSED. Fuer das Phantom findet sie keinen
+      // Gruender und keine Liste, fuer den Nicht-Mitglied-Fall eine Liste ohne
+      // ihn: BEIDE Lagen antworten mit derselben Zugehoerigkeit, naemlich
+      // keiner — und darum mit demselben Schweigen, das der still
+      // Rausgeworfene seit 1197 bekommt.
+      //
+      // WARUM SCHWEIGEN UND NICHT DER 4001-CLOSE DER META-LEITUNG: dort haengt
+      // der MLS-Empfaenger seinen Wiederaufbau am `close`, hier tut das
+      // niemand — und die Leitung ist seit 740 geteilt, ein Close riss die
+      // uebrigen Raeume mit ab. Geschwiegen wird also genau so, wie an dieser
+      // Tuer ohnehin schon geschwiegen wird.
+      //
+      // ZWEI MELDER, NICHT EINER. Dieselbe Tuer antwortete auch dem UNSIGNIERTEN
+      // Aufrufer verschieden: `ownership_required` nur dort, wo eine Liste lag,
+      // und `space_call_joined` am erfundenen Haus. Der Rahmen bleibt darum —
+      // er sagt nichts ueber das Haus und der Fall ist echt (abgebrochenes
+      // Signieren) —, geht jetzt aber fuer JEDE Haus-Kennung raus.
+      //
+      // DER PREIS, BEKANNT UND GEWOLLT: solange der Gruender die Allowlist noch
+      // nicht publiziert hat, ist ein MITGLIED (nicht der Gruender) hier nicht
+      // als zugehoerig erkennbar — ein brandneues echtes Haus sieht fuer ihn
+      // kurz aus wie ein Phantom. Derselbe Preis steht seit 1273 Schritt D bei
+      // `provenSpaceInsider`; das Fenster schliesst sich, sobald der Gruender
+      // die App oeffnet. Der GRUENDER selbst kommt durch (Konto-aufgeloest), der
+      // Anruf eines neuen Hauses laesst sich also anfangen.
+      //
+      // NICHT der Gruppen-Anruf (`space-call:group:<callId>`): der hat kein
+      // Haus, seine Allowlist lebt im RAM am Call-Objekt, und `spaceId` ist dort
+      // eine Call-Kennung, fuer die es gar keine Zugehoerigkeit zu fragen gibt.
+      // Er wird unveraendert unten gegated (Eigentums-Nachweis + Allowlist).
+      //
+      // Steht VOR `rooms.set`, aus demselben Grund wie die zwei Riegel darueber.
+      if (isSpaceCall) {
+        const callSpaceId = roomId.slice('space-call:'.length);
+        // Ein KNOTEN faellt nicht hierunter: er tritt Anruf-Raeumen gar nicht bei
+        // (`space-call:<Haus>` ist bei ihm ein LiveKit-Raumname, kein WS-Raum),
+        // und die Zeile darunter im eigenen Zweig weist ihn seit jeher mit
+        // 4001 ab. Ihn hier still abzuweisen aenderte an der Sache nichts und
+        // truebe nur die Frage, wo seine Antwort entsteht.
+        if (callSpaceId && !callSpaceId.startsWith('group:') && !wsNodeSessions.get(ws)) {
+          const callSession = wsSessions.get(ws);
+          // Ohne Sitzung faellt er unten in den `4001`-Close des eigenen Zweigs.
+          // Der haengt an gar keinem Haus und ist darum kein Melder.
+          if (callSession) {
+            // S17: ohne Eigentums-Nachweis ist die Geraete-Kennung frei
+            // gewaehlt — dann truege die Zugehoerigkeits-Frage darunter nichts.
+            // Der Rahmen geht fuer JEDE Haus-Kennung raus, auch fuer eine
+            // erfundene; bis 1660 kam er nur an einem Haus mit publizierter
+            // Liste, und genau das machte ihn zum zweiten Melder derselben Tuer.
+            // Er bleibt sprechend (P14): der Fall ist echt (ein abgebrochenes
+            // Signieren, `space-call-manager.ts`) und sagt nichts ueber das Haus.
+            if (!callSession.auth_owner || !callSession.device_id) {
+              try { ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: callSpaceId })); } catch {}
+              return;
+            }
+            let zugehoerig = false;
+            try { zugehoerig = idIsSpaceInsider(callSession.device_id, callSpaceId); } catch {}
+            if (!zugehoerig) return;
+          }
         }
       }
 

@@ -3,6 +3,14 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { webcrypto } from 'node:crypto';
+// 1660: echte, selbst-zertifizierende Identitäten statt frei getippter Kennungen
+// — der Anruf-Beitritt hängt seitdem an der ZUGEHÖRIGKEIT (Card 6.120), und die
+// setzt einen Eigentums-Nachweis voraus (`auth_owner`, Fingerabdruck == ID).
+import { makeIdentity, online } from '../signaling-server/test-child-identity.mjs';
+import {
+  gebundeneHausKennung, verankereHaus, publiziereAnwesenheitsListe,
+} from '../signaling-server/test-space-anchor.mjs';
 
 /**
  * 448bs — Gruppen-Anruf: SDP/ICE versiegelt über den Server.
@@ -30,13 +38,34 @@ const DB = `/tmp/aregoland-groupseal-${process.pid}.db`;
 const WS_BASE = `ws://127.0.0.1:${PORT}`;
 
 let server: ChildProcess;
+type Ident = { id: string; jwk: JsonWebKey; priv: CryptoKey; privJwk: JsonWebKey };
+/** Gründer des Hauses + die zwei Teilnehmer. Stehen VOR dem Server-Start fest:
+ *  die Hand-Freischaltung der FSK-Stufe liest der Server beim Hochfahren einmal
+ *  ein, und ohne Stufe weist der Anker-Weg das Anlegen des Hauses ab. */
+let gruender: Ident, identA: Ident, identB: Ident;
+let SPACE_ID = '';
+const offeneSockets: Array<{ close: () => void }> = [];
+
+async function ident(): Promise<Ident> {
+  const i = await makeIdentity();
+  return { ...i, privJwk: await webcrypto.subtle.exportKey('jwk', i.priv) };
+}
 
 test.beforeAll(async () => {
   for (const p of [DB, DB + '-wal', DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch { /* egal */ }
   }
+  gruender = await ident();
+  identA = await ident();
+  identB = await ident();
+  SPACE_ID = gebundeneHausKennung(gruender.id, `groupseal-${process.pid}`);
   server = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, DB_PATH: DB, PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: DB, PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify(
+        Object.fromEntries([gruender, identA, identB].map((x) => [x.id, 18])),
+      ),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const errOut: string[] = [];
@@ -44,13 +73,31 @@ test.beforeAll(async () => {
 
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
-    try { if ((await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok) return; } catch { /* retry */ }
+    let bereit = false;
+    try { bereit = (await fetch(`http://127.0.0.1:${PORT}/api/health`)).ok; } catch { /* retry */ }
+    if (bereit) {
+      // 374: Der Gründer signiert die HTTP-Wege; der Server prüft gegen den im
+      // WS-Login LIVE bewiesenen Schlüssel. Also erst online bringen, dann
+      // verankern und die Anwesenheits-Liste publizieren — ohne sie kommt seit
+      // 1660 niemand in den Anruf, und die Abweisung ist STILL.
+      const base = `http://127.0.0.1:${PORT}`;
+      for (const who of [gruender, identA, identB]) {
+        offeneSockets.push(await online(Number(PORT), who));
+      }
+      await verankereHaus(base, SPACE_ID, gruender.id, { privateKey: gruender.priv, publicKeyJwk: gruender.jwk });
+      await publiziereAnwesenheitsListe(
+        base, SPACE_ID, gruender.id, { privateKey: gruender.priv, publicKeyJwk: gruender.jwk },
+        [identA.id, identB.id],
+      );
+      return;
+    }
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`Signaling-Server nicht bereit auf ${PORT}\n${errOut.join('')}`);
 });
 
 test.afterAll(async () => {
+  for (const ws of offeneSockets) { try { ws.close(); } catch { /* egal */ } }
   server?.kill('SIGKILL');
   for (const p of [DB, DB + '-wal', DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch { /* egal */ }
@@ -67,11 +114,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 async function setupParticipant(
   browser: Browser,
-  deviceId: string,
+  wer: Ident,
   spaceId: string,
   ownKey: number[],
   peerKey: number[],
 ): Promise<{ ctx: BrowserContext; page: Page }> {
+  const deviceId = wer.id;
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], ignoreHTTPSErrors: true });
   // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
   // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
@@ -101,7 +149,7 @@ async function setupParticipant(
   );
   await page.goto('/e2e-groupseal-blank');
 
-  await page.evaluate(async ({ deviceId, spaceId, ownKey, peerKey }) => {
+  await page.evaluate(async ({ deviceId, spaceId, ownKey, peerKey, privJwk, pubJwk }) => {
     const { SpaceCallManager } = await import('/src/app/lib/space-call-manager.ts');
 
     localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId, displayName: deviceId, createdAt: new Date().toISOString() }));
@@ -132,8 +180,25 @@ async function setupParticipant(
       onReconnectingChange: () => {},
     });
     w.__mgr = mgr;
-    void mgr.join(spaceId, deviceId, 'audio', e2ee);
-  }, { deviceId, spaceId, ownKey, peerKey });
+    // 1660/202g: Eigentums-Nachweis für die WS-auth. Ohne ihn ist die
+    // Geräte-Kennung frei gewählt (S17) und der Anruf-Beitritt wird abgewiesen —
+    // vorher trug ihn das fail-open des Beitritts-Gates, das es nicht mehr gibt.
+    const priv = await crypto.subtle.importKey(
+      'jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'],
+    );
+    const authProvider = async () => {
+      const timestamp = String(Date.now());
+      const sig = await crypto.subtle.sign(
+        { name: 'ECDSA', hash: 'SHA-256' }, priv,
+        new TextEncoder().encode(deviceId + 'auth' + timestamp),
+      );
+      let bin = '';
+      for (const byte of new Uint8Array(sig)) bin += String.fromCharCode(byte);
+      return { signature: btoa(bin), timestamp, publicKeyJwk: pubJwk };
+    };
+
+    void mgr.join(spaceId, deviceId, 'audio', e2ee, authProvider);
+  }, { deviceId, spaceId, ownKey, peerKey, privJwk: wer.privJwk as any, pubJwk: wer.jwk as any });
 
   return { ctx, page };
 }
@@ -157,13 +222,13 @@ test.describe('Gruppen-Anruf: SDP/ICE versiegelt über den Server (448bs)', () =
   test.describe.configure({ timeout: 90_000 });
 
   test('Zwei Teilnehmer: Mesh verbindet über versiegelte SDP/ICE — Server sieht nur unlesbare Blöcke', async ({ browser }) => {
-    const spaceId = `gs-${process.pid}`;
+    const spaceId = SPACE_ID;   // 1660: verankertes Haus, Anwesenheits-Liste steht
     // Feste, unterschiedliche 32-Byte-Keys.
     const KEY_A = Array.from({ length: 32 }, (_, i) => (i * 7 + 1) & 0xff);
     const KEY_B = Array.from({ length: 32 }, (_, i) => (i * 13 + 5) & 0xff);
 
-    const a = await setupParticipant(browser, 'GS-AAA', spaceId, KEY_A, KEY_B);
-    const b = await setupParticipant(browser, 'GS-BBB', spaceId, KEY_B, KEY_A);
+    const a = await setupParticipant(browser, identA, spaceId, KEY_A, KEY_B);
+    const b = await setupParticipant(browser, identB, spaceId, KEY_B, KEY_A);
 
     try {
       // KERN: beide sehen den jeweils anderen mit fließendem Stream — das geht nur,

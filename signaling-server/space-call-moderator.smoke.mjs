@@ -168,13 +168,34 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const openSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202k-open'); // ohne Mod-Allowlist (fail-open)
+    const openSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202k-open'); // ohne MOD-Allowlist (fail-open); Beitritts-Liste hat es seit 1660
     const roleSpaceId = gebundeneHausKennung(founder.deviceId, 'smoke-202k-role'); // mit Mod-Allowlist = [m2]
 
     // 374: Der Gründer signiert HTTP-Anfragen (subscription + ACL-Publish). Der
     // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer
     // online bringen und Socket bis Test-Ende offen halten.
     sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }, { fsk: 18 }));
+
+    // 1660: Der BEITRITT haengt seit diesem Deckblatt an der Zugehoerigkeit und
+    // ist fail-CLOSED — ein Haus ohne Anker und ohne `__call__`-Liste ist fuer
+    // den Server nicht von einem erfundenen zu unterscheiden, und niemand kommt
+    // mehr hinein. Der Gegenstand DIESES Laufs ist aber die MODERATIONS-Liste
+    // (`__call_mod__`) und deren fail-open, nicht die Beitritts-Liste. Also
+    // bekommt `openSpaceId` beides, was ein normales Haus hat — Anker und
+    // `__call__` —, und laesst `__call_mod__` weg. Ohne diese Vorbereitung
+    // wartete `waitJoined` unten unbegrenzt: die Abweisung ist STILL, es kommt
+    // weder `space_call_joined` noch `space_call_error`.
+    await check('setup 1660: openSpaceId verankern + __call__=[m1,m2], KEIN __call_mod__ → 200', async () => {
+      const ts = Date.now();
+      const signature = await signCanonical(founder.privateKey, `space-sub-init|${openSpaceId}|${founder.deviceId}|${ts}`);
+      const anchor = await fetch(`${BASE}/spaces/${encodeURIComponent(openSpaceId)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertTrue(anchor.status === 200, `Anker-Status ${anchor.status}`);
+      const res = await publishAcl(openSpaceId, founder, [{ channel_id: '__call__', reader_ids: [m1.deviceId, m2.deviceId] }], 1);
+      assertTrue(res.status === 200, `ACL-Status ${res.status}`);
+    });
 
     // ── A. Fail-open: erster Joiner = Moderator ──────────────────────────────
     await check('fail-open: erster Joiner (m1) ist Moderator (moderatorIds=[m1])', async () => {

@@ -5,11 +5,14 @@
 // publiziert die Call-Beitritts-Allowlist (alle Mitglieder) unter dem Sentinel-
 // channel_id `__call__` an `/space-channel-acl`; der Server gated den WS-Join
 // `space-call:<spaceId>` dagegen. Zwei Riegel: Eigentums-Nachweis (signierter
-// auth) UND Allowlist-Mitgliedschaft. Fail-open, solange keine Allowlist da ist.
+// auth) UND Allowlist-Mitgliedschaft. Seit 1660 fail-CLOSED, solange keine
+// Allowlist da ist — der Gründer kommt über den Anker durch, sonst niemand.
 //
 // Bringt den Signaling-Server in einem Sub-Prozess auf einem freien Port hoch
 // und prüft:
-//  1. Ohne publizierte Allowlist (fail-open) → fremde ID mit signiertem auth joint.
+//  1. Ohne publizierte Allowlist → fremde ID bleibt STILL draußen (1660: bis
+//     dahin kam sie durch, und genau das trennte „gibt es nicht" von „darfst
+//     du nicht" — der Beitritt hängt jetzt an `idIsSpaceInsider`, fail-closed).
 //  2. Mit Allowlist → Mitglied (signiert) joint → space_call_joined.
 //  3. Mit Allowlist → Nicht-Mitglied (signiert) → still abgewiesen, ohne jede
 //     Auskunft (1197: der Grund verriet einem still Rausgeworfenen seinen Zustand).
@@ -206,11 +209,25 @@ async function run() {
       assertEq(res.status, 200, 'status');
     });
 
-    // ── 1. Fail-open: keine Allowlist im offenen Space → fremde ID joint ──────
-    await check('fail-open: kein __call__-ACL → Außenstehender (signiert) joint', async () => {
+    // ── 1. 1660: das Fail-open-Fenster ist KEINE offene Tür mehr ─────────────
+    //
+    // Bis 1660 stand hier das Gegenteil: „kein `__call__`-ACL → Außenstehender
+    // joint". Genau das war der Existenz-Melder — an einem eingerichteten Haus
+    // wurde der Fremde still abgewiesen (1197), an einem Haus ohne publizierte
+    // Liste kam er durch. Und ein Haus, das es GAR NICHT GIBT, hat nie eine
+    // Liste; die Antwort trennte also „gibt es nicht" von „darfst du nicht"
+    // (gemessen, Tester 1660c: 5000 geratene Kennungen, 1 Treffer, 0 Fehltreffer).
+    //
+    // Der Beitritt hängt jetzt an `idIsSpaceInsider` und ist fail-CLOSED —
+    // dieselbe eine Frage wie an der Meta-Leitung (1535) und an den HTTP-Wegen
+    // (1273 Schritt D). `openSpaceId` ist nicht verankert und hat keine Liste,
+    // für den Server also ununterscheidbar von einem erfundenen Haus.
+    //
+    // Die Ununterscheidbarkeit selbst misst `haus-tuer-existenz.smoke.mjs`.
+    await check('1660: kein __call__-ACL → Außenstehender bleibt draußen, still', async () => {
       const log = await joinCall(openSpaceId, outsider, { signed: true });
-      assertTrue(log.some(m => m.type === 'space_call_joined'), 'space_call_joined erwartet (fail-open)');
-      assertTrue(!log.some(m => m.type === 'space_call_error'), 'kein space_call_error erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'KEINE Auskunft erwartet');
     });
 
     // ── Allowlist publizieren: nur founder + member dürfen in den Call ───────
@@ -279,8 +296,23 @@ async function run() {
       assertEq(JSON.stringify(json.fsk_levels), JSON.stringify([0, 6, 12]), 'fsk_levels');
     });
 
-    await check('1133n: Kinder-Haus OHNE Allowlist → Erwachsener kommt NICHT in den Anruf', async () => {
+    // 1660: Der FREMDE erreicht diese Tür nicht mehr — er scheitert eine Stufe
+    // früher am Zugehörigkeits-Riegel und bekommt darum gar keine Auskunft. Die
+    // Zusicherung von 1133n („im Fail-open-Fenster steht am Anruf eines
+    // Kinder-Hauses eine Tür") ist damit nicht weg, sondern schärfer geworden.
+    await check('1133n/1660: Kinder-Haus OHNE Allowlist → Erwachsener kommt NICHT in den Anruf, still', async () => {
       const log = await joinCall(KID_SPACE, adultOutsider, { signed: true });
+      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'KEINE Auskunft erwartet');
+    });
+
+    // …und die Tür von 1133n steht weiter. Sie wird jetzt nur noch von einem
+    // ZUGEHÖRIGEN erreicht, und im Fail-open-Fenster ist das genau einer: der
+    // Gründer (über den Anker aufgelöst). Ohne diese Zeile wäre der Rückfall auf
+    // die ganze Menge nach 1660 unbelegt — der Lauf misst dann nur noch den
+    // neuen Riegel und der alte könnte still ausgebaut werden.
+    await check('1133n: die Tür steht weiter — Zugehöriger trifft im Fenster auf die ganze Menge', async () => {
+      const log = await joinCall(KID_SPACE, founder, { signed: true });
       const err = log.find(m => m.type === 'space_call_error');
       assertTrue(!!err, 'space_call_error erwartet');
       assertEq(err.error, 'fsk_zu_niedrig', 'error');

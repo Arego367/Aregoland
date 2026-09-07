@@ -26,7 +26,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
-import { verankereHaus, gebundeneHausKennung } from './test-space-anchor.mjs';
+import { verankereHaus, gebundeneHausKennung, publiziereAnwesenheitsListe } from './test-space-anchor.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -255,6 +255,16 @@ async function run() {
   // 1273 Schritt R: Haus verankern, bevor ein Knoten gebunden wird — ohne Anker
   // kennt der Server keinen Gründer und lehnt das Binden ab.
   await verankereHaus(BASE, SPACE, founder, founderIdentity);
+  // 1660: Der Anruf-Beitritt haengt seitdem an der ZUGEHOERIGKEIT und ist
+  // fail-closed (Card 6.120) — ohne publizierte Anwesenheits-Liste kommt
+  // ausser dem Gruender niemand hinein, und die Abweisung ist STILL. Die zwei
+  // Anrufer stehen darum hier schon fest und in der Liste; ihr Beitritt ist der
+  // AUFBAU fuer die Knoten-/Helfer-Zusicherungen weiter unten, nicht ihr
+  // Gegenstand.
+  const callerIdentity = await generateIdentity();
+  const caller2Identity = await generateIdentity();
+  await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity,
+    [callerIdentity.deviceId, caller2Identity.deviceId]);
   const node = await pairNode({ spaceId: SPACE, founder, founderIdentity });
   const nodeWs = await nodeAuth(node.identity, node.node);
   const nodeLog = attachRecorder(nodeWs);
@@ -265,7 +275,6 @@ async function run() {
   assertTrue(!helperLog.find((m) => m._t === 'msg' && m.id === 'm-chat-2'), 'helper did NOT receive chat copy when node present (node precedence)');
 
   // — 8. Call-Knoten-Vorrang: User joint Call, Knoten erhält, Helfer nicht —
-  const callerIdentity = await generateIdentity();
   const caller = await authUser(callerIdentity.deviceId, callerIdentity);
   helperLog.length = 0;
   nodeLog.length = 0;
@@ -279,7 +288,6 @@ async function run() {
   await sleep(120);
 
   // — 7. Call-Fan-Out ohne Knoten: Helfer erhält space_call_joined-Kopie —
-  const caller2Identity = await generateIdentity();
   const caller2 = await authUser(caller2Identity.deviceId, caller2Identity);
   helperLog.length = 0;
   await joinRoom(caller2, `space-call:${SPACE}`);
