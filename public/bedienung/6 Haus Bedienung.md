@@ -237,13 +237,22 @@ Unter **Mein Konto → Einstellungen → Haus → [Haus]** kannst du als Gründe
 
 **Mein Konto → Einstellungen → Haus → [Haus]** → unten **„Haus verlassen"**. Bestätigung, dann bist du raus. Wieder rein nur per neuer Einladung.
 
-### Gründer-Rechte übertragen
+### Gründer-Übertragung beantragen
 
-Einstellungen → **„Gründer-Rechte übertragen"** (nur für den Gründer sichtbar). Du wählst einen Admin aus, bestätigst — die Person wird neuer Gründer, du wirst Admin. Unwiderruflich. Wichtig vor allem für Übergaben in Vereinen, Schulen, Firmen.
+In den Haus-Einstellungen → **„Gründer-Übertragung beantragen"** (nur für den Gründer sichtbar). Du wählst einen Admin des Hauses aus, schreibst dazu, warum übertragen werden soll, und gibst eine Adresse an, unter der wir dich erreichen. Dann **„Antrag senden"**.
 
-### Erbfolge festlegen
+Wir prüfen den Antrag **von Hand**. Geben wir frei, muss der künftige Gründer die Übertragung **in seiner App selbst annehmen** („Übertragung annehmen") — erst dann wechselt das Haus. Bis dahin bleibst du Gründer und kannst mit **„Antrag zurückziehen"** jederzeit abbrechen. Lehnen wir ab, steht der Grund an derselben Stelle.
 
-Einstellungen → **„Erbfolge"** (eigener Punkt). Du pflegst eine Reihenfolge möglicher Nachfolger — **Position 1 erbt zuerst**. Dazu eine **Inaktivitätsschwelle** (Standard 90 Tage), nach der der erste in der Liste automatisch nachrückt. Hinweis in der App: „Füge zuerst Admins hinzu" (nur Admins können erben).
+Warum das über uns läuft und nicht per Knopf: Ein Haus kann eine Gemeinde, ein Verein oder eine Firma sein. Wer dort Gründer wird, ist nichts, was in der App allein entschieden werden sollte.
+
+### Wenn du als Gründer nicht mehr da bist
+
+In den Haus-Einstellungen → **„Wenn du als Gründer nicht mehr da bist"** (nur Gründer). Du wählst zwischen zwei Möglichkeiten für den Fall, dass du dein Konto löschst:
+
+* **Weitergeben** — das Haus bleibt noch 60 Tage stehen und läuft normal weiter. In dieser Zeit kann eine Übertragung, die du **vorher** beantragt hast und die wir freigegeben haben, noch angenommen werden. Passiert nichts, wird das Haus danach gelöscht.
+* **Auflösen** — das Haus geht sofort mit deinem Konto.
+
+Eine automatische Erbfolge gibt es nicht. Wer sein Haus weitergeben will, beantragt die Übertragung, solange er da ist.
 
 ### Haus löschen
 
@@ -276,13 +285,13 @@ Kann jedes Haus öffentlich werden?
 Ja, der Gründer kann „Öffentlich auffindbar" anschalten. Default ist privat. Privates Haus = nur per Einladung.
 
 Was ist der Unterschied zwischen Gründer und Admin?
-Beide haben technisch dieselben Rechte. Gründer ist der Schöpfer des Hauses (unveränderlich, außer Übergabe). Es gibt nur **einen** Gründer, aber mehrere Admins.
+Beide haben technisch dieselben Rechte. Gründer ist der Schöpfer des Hauses — er wechselt nur über einen Übertragungs-Antrag, den wir prüfen. Es gibt nur **einen** Gründer, aber mehrere Admins.
 
 Kann ich mehrere Admins haben?
 Ja, beliebig viele. Der Gründer ernennt sie.
 
 Was passiert wenn der Gründer aufhört aktiv zu sein?
-Aregoland hat eine **Erbfolge-Logik**: der Gründer pflegt eine Reihenfolge möglicher Nachfolger; nach der Inaktivitätsschwelle (Standard 90 Tage) rückt der erste in der Liste automatisch nach. Empfehlung trotzdem: rechtzeitig Übergabe und mehrere Admins ernennen.
+Nichts. Es gibt **keine** Erbfolge und kein automatisches Nachrücken — ein Haus wechselt seinen Gründer nur über einen Antrag, den wir von Hand prüfen. Nur wenn der Gründer sein **Konto löscht**, greift seine Wahl unter „Wenn du als Gründer nicht mehr da bist": weitergeben (Haus bleibt 60 Tage stehen) oder auflösen (Haus geht sofort mit). Empfehlung: rechtzeitig übertragen und mehrere Admins ernennen.
 
 Sind Häuser privat — wer kann mitlesen?
 Mitlesen kann nur, wer dem Haus beigetreten ist und für den jeweiligen Kanal Lese-Rolle hat. Die Inhalte sind Ende-zu-Ende verschlüsselt (Sender Keys bei kleinen Häusern, MLS-Standard bei größeren) — Aregoland-Server sehen nur die verschlüsselten Pakete, nie den Klartext.
