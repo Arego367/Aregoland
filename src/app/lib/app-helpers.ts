@@ -295,10 +295,33 @@ export function resolveContactRequestName(req: {
   deviceId: string;
   displayName?: string;
 }): string {
+  return resolveKnownContactRequestName(req) ?? i18n.t("menschen.unknownLabel");
+}
+
+/**
+ * Wie {@link resolveContactRequestName}, liefert aber `null` statt des
+ * Platzhalters, wenn nirgends ein Name zu holen ist. Dieselbe Aufteilung wie
+ * {@link resolveSenderDisplayName} / {@link resolveKnownSenderName}, und aus
+ * demselben Grund: wer den Unterschied braucht, fragt hier, statt den
+ * uebersetzten Platzhalter-Text zu vergleichen (der ist in 27 Sprachen ein
+ * anderer).
+ *
+ * Die Kette steht bewusst nur EINMAL da: `resolveContactRequestName` ruft
+ * diese Funktion und haengt nur den Platzhalter an. Zwei Fassungen derselben
+ * Reihenfolge laufen beim naechsten Umbau auseinander, und die eine bliebe
+ * dann still auf Aras' alter Regel stehen.
+ *
+ * Wer `null` bekommt, zeigt NICHT die rohe Geraete-Kennung — die ist seit
+ * 1101a nirgends mehr ein Name (Fall C, 1714bt).
+ */
+export function resolveKnownContactRequestName(req: {
+  deviceId: string;
+  displayName?: string;
+}): string | null {
   const localNick = localContactNickname(req.deviceId);
   if (localNick) return localNick;
   if (req.displayName && req.displayName !== req.deviceId) return req.displayName;
-  return resolveSenderDisplayName(req.deviceId);
+  return resolveKnownSenderName(req.deviceId);
 }
 
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */

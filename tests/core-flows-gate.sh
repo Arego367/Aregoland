@@ -7555,6 +7555,44 @@ PLAYWRIGHT_TESTS=(
   #       den lokalen Topf. Dazu ein achter Fall: die KIND-Sicht, ab Stufe 6
   #       statt erst ab 12, und ohne dass der Server dafuer gefragt wird.
   tests/child-audit-entries.spec.ts
+  # DER NAME IN DER VERWALTER-INBOX (1714bt, Fall C) — dieselbe Bruchart wie
+  #       der Verlauf darueber, eine Zeile hoeher: die Karte nannte den
+  #       Anklopfenden mit dem ROHEN Leitungs-Namen. Faellt der leer aus, setzt
+  #       das Anlegen in `use-child-actions.ts` die Geraete-Kennung ein — und die
+  #       stand als Name da, ihr erster Buchstabe im Kreis. Das ist NICHT der
+  #       Randfall: das Onboarding fragt nicht nach einem Namen, und
+  #       `createSharePayload` LEERT den Namen sogar absichtlich, wenn er die
+  #       Kennung waere (711/Forgejo #59) — genau damit ihn niemand als Namen
+  #       speichert. Die Inbox baute aus dieser Absicht die Kennung wieder auf.
+  #       Dazu die zweite Haelfte, die schwerere: ohne AL-ID stand darunter
+  #       „Wird geladen …" (`profile.idPending`) — eine Unwahrheit (P16),
+  #       `resolveContactAlId` sieht nur in verknuepften Kindern und im
+  #       Kontaktspeicher nach, bei einem FREMDEN ist die Antwort immer null. Es
+  #       laedt nichts und es kommt nichts nach. Warum ein Lauf und kein
+  #       Code-Blick: die Zeile SIEHT in jedem Fall vollstaendig und freundlich
+  #       aus — es hat niemand bemerkt, und drei Menschen haben den Wortlaut der
+  #       ID-Zeile davor ungeprueft weitergereicht.
+  #       Gemessen werden fuenf Verfassungen an ZWEI Karten (offene Anfrage und
+  #       Entscheidungs-Protokoll — dieselbe Form zweimal in derselben Datei; am
+  #       Protokoll stand die Kennung sogar dauerhaft).
+  #       MUTANTEN (je 1 Lauf, gegen 460f800d): 10 gesetzt, 9 rot an je eigenem
+  #       Halt — Karte-1-Name roh -> 6 rot; Karte-2-Name roh -> dieselben 6, aber
+  #       an der ZWEITEN Karte (ohne diesen waere sie unbelegt); Kreis auf den
+  #       ersten Buchstaben zurueck -> nur „C: Fragezeichen"; ID-Text zurueck auf
+  #       idPending -> nur „C: ID-Zeile"; `font-mono` immer -> derselbe Test,
+  #       anderer Halt; `font-mono` nie -> nur die Gegenprobe; displayName aus der
+  #       Kette -> nur „D"; Kennung als Rueckfall statt null -> „unbekannt" +
+  #       „C". Der zehnte MUSSTE gruen bleiben und blieb es: durchgaengige
+  #       Umbenennung aller vier Bezeichner -> 12 von 12 gruen. Der Lauf zeigt
+  #       damit auf die Zusicherung, nicht auf Namen.
+  #       UND EIN MUTANT BLIEB ZUERST FAELSCHLICH GRUEN, darum steht Fall A+D
+  #       ueberhaupt drin: die Spitznamen-Zeile aus der Kette genommen (732,
+  #       Forgejo #70) faellt an Fall A NICHT auf — `resolveKnownSenderName`
+  #       findet den Spitznamen dort trotzdem, nur eine Stufe spaeter. Der
+  #       Schaden entsteht erst, wenn der Absender AUCH einen Selbst-Namen
+  #       schickt. Mit dem Fall: rot an genau diesem Halt.
+  #       Mount statt Anmeldung, kein Signaling, kein WebRTC -> ~40 s.
+  tests/verwalter-inbox-name.spec.ts
   # KIND-VERLAUF: DIE TUER (1375h) — wer darf in den Verlauf eines Kindes
   #       schreiben. Der Verlauf ist seit 1375h die EINZIGE Stelle, an der ein
   #       Kind erfaehrt, was Verwalter an seinem Konto getan haben; er kommt

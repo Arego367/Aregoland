@@ -114,7 +114,7 @@ import {
 } from "@/app/lib/child-guardian-audit";
 import { childUnlinkSignedData, childExportSignedData, childRemoveCoGuardianSignedData } from "@/app/lib/guardian-grant-signing";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
-import { resolveContactAlId, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -3153,7 +3153,23 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 {pendingRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
                   const Icon = req.kind === 'call' ? Phone : req.kind === 'connect' ? UserPlus : MessageSquare;
-                  const initial = (req.fromDisplayName[0] || '?').toUpperCase();
+                  // 1714bt (Fall C): Der Name laeuft durch dieselbe Kette wie
+                  // ueberall sonst (Aras 363z: eigener Spitzname -> Name des
+                  // Kontakts -> lokal Bekanntes -> AL-ID). Vorher stand hier der
+                  // ROHE Leitungs-Name, und wo der leer ankam, setzte das Anlegen
+                  // die Geraete-Kennung ein — bei einem frisch angelegten Konto
+                  // der Normalfall, denn `createSharePayload` leert den Namen
+                  // absichtlich (711/Forgejo #59), damit ihn niemand als Namen
+                  // speichert. Die Kennung ist seit 1101a nirgends ein Name.
+                  // Ist gar nichts bekannt, steht „Unbekannt" da und im Kreis ein
+                  // Fragezeichen statt dessen erstem Buchstaben — „U" liesse den
+                  // Platzhalter wie einen Namen aussehen. Was die Zeilen
+                  // auseinanderhaelt, ist nicht der Name: beide Knoepfe sitzen IN
+                  // der Zeile, dazu Kind, Art, Vorschau und Datum.
+                  const knownName = resolveKnownContactRequestName({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName });
+                  const fromName = knownName ?? t('menschen.unknownLabel');
+                  const initial = knownName ? knownName[0].toUpperCase() : '?';
+                  const fromAlId = resolveContactAlId(req.fromDeviceId);
                   // 987a: Ab FSK 12 entscheidet das Kind selbst über seine Kontakte.
                   // Der Fremd-Schutz bleibt (437i: unaufgeforderte Kontaktversuche
                   // von Unbekannten laufen bis FSK 16 über die Verwalter), aber der
@@ -3173,8 +3189,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex items-start gap-3">
                         <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-fg truncate">{req.fromDisplayName}</div>
-                          <div className="text-[11px] text-fg-muted font-mono truncate">{resolveContactAlId(req.fromDeviceId) ?? t('profile.idPending')}</div>
+                          <div className="font-medium text-sm text-fg truncate">{fromName}</div>
+                          {/* 1714bt: Ohne AL-ID stand hier `profile.idPending`
+                              („Wird geladen …") — eine Unwahrheit (P16):
+                              `resolveContactAlId` sieht nur in verknuepften
+                              Kindern und im Kontaktspeicher nach, bei einem
+                              FREMDEN ist die Antwort immer null. Es laedt nichts
+                              und es kommt nichts nach. „Keine AL-ID" waere die
+                              zweite Falle: eine hat er, wir kennen sie nicht.
+                              `font-mono` gehoert dem Bezeichner, nicht dem Platz —
+                              der Satz daneben ist keine Kennung. */}
+                          <div className={`text-[11px] text-fg-muted truncate ${fromAlId ? 'font-mono' : ''}`}>{fromAlId ?? t('profile.alIdUnknown')}</div>
                           <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
                             {/* 1349e: Dieselbe Zeile trägt zwei verschiedene
@@ -3406,7 +3431,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <SettingsCard padding="none" className="divide-y divide-line">
                 {decisionLog.map((n) => {
                   const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
-                  const initial = (n.fromDisplayName[0] || '?').toUpperCase();
+                  // 1714bt: Dieselbe Zeile ein zweites Mal — an einer
+                  // abgelegten Entscheidung stand die rohe Kennung sogar
+                  // DAUERHAFT da, samt „Wird geladen …" darunter. Beide Karten
+                  // gehoeren zusammen geaendert, sonst zeigt dieselbe App
+                  // dieselbe Person zweimal verschieden.
+                  const knownName = resolveKnownContactRequestName({ deviceId: n.fromDeviceId, displayName: n.fromDisplayName });
+                  const fromName = knownName ?? t('menschen.unknownLabel');
+                  const initial = knownName ? knownName[0].toUpperCase() : '?';
+                  const fromAlId = resolveContactAlId(n.fromDeviceId);
                   const decisionKey =
                     n.decision === 'accepted' ? 'settings.childDecisionLogAccepted'
                     : n.decision === 'blocked' ? 'settings.childDecisionLogBlocked'
@@ -3419,8 +3452,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     <div key={n.id} className="p-4 flex items-start gap-3">
                       <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0" aria-hidden="true">{initial}</div>
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-fg truncate">{n.fromDisplayName}</div>
-                        <div className="text-[11px] text-fg-muted font-mono truncate">{resolveContactAlId(n.fromDeviceId) ?? t('profile.idPending')}</div>
+                        <div className="font-medium text-sm text-fg truncate">{fromName}</div>
+                        <div className={`text-[11px] text-fg-muted truncate ${fromAlId ? 'font-mono' : ''}`}>{fromAlId ?? t('profile.alIdUnknown')}</div>
                         <div className={`text-xs mt-1 ${tone}`}>{t(decisionKey, { child: childName })}</div>
                         <div className="text-[11px] text-fg-muted mt-0.5">{t('settings.activityOnDate', { date: formatActivityDate(n.decidedAt) })}</div>
                       </div>
