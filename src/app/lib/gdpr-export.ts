@@ -35,7 +35,36 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     // 1347h: `aregoland_child_alias_memory` gehört dazu — es ist eine Zuordnung
     // „diese Geräte-Kennungen gehören diesem Kind", also Kennungen, die wir auf
     // dem Gerät halten. Was wir halten, gehört in die Auskunft.
-    keys: ["aregoland_identity", "aregoland_profile", "aregoland_child_profiles", "aregoland_child_alias_memory"],
+    //
+    // 1726f: `aregoland_eudi_hash` und `aregoland_al_id` dazu — die beiden
+    // Konto-Anker, die `backupItems()` bei JEDER Sicherung mit ablegt
+    // (`ACCOUNT_KEYS`). Sie standen weder im Export noch als Ausschluss, also
+    // still draußen; gefunden vom Prüfer, als er die Reichweite der Wache maß.
+    //
+    // Beide gehören hinein, und das ist am Quelltext abgelesen, nicht abgewogen:
+    //  * Der EUDI-Anker ist ausdrücklich der ÖFFENTLICHE Konto-Anker (662,
+    //    `identity.ts`): er geht im Klartext an den Server und liegt dort
+    //    dauerhaft, und er darf „NIE als Schlüsselzeug dienen" — alles
+    //    E2E-Material kommt aus dem Konto-Geheimnis, das gar nicht gesichert
+    //    wird. Er ist damit kein Geheimnis, sondern die stärkste einzelne Angabe,
+    //    die die App über diesen Menschen führt: sie hält seine Geräte und
+    //    Profile als EIN Konto zusammen.
+    //  * Die AL-ID ist seine öffentliche Kennung, die er anderen zeigt.
+    //
+    // UND DIE SERVER-HÄLFTE VERWEIST HIERHER. `EUDI_KATEGORIE`
+    // (`account-export.js`) nennt den Anker als Kategorie ohne Wert und endet mit
+    // „Den Wert selbst hat nur dein Gerät." Bliebe er auch hier draußen, zeigten
+    // zwei Hälften einer Auskunft aufeinander und dazwischen läge nichts.
+    //
+    // Zurück kommt trotzdem keiner von beiden — Gründe in GDPR_IMPORT_EXCLUDED.
+    keys: [
+      "aregoland_identity",
+      "aregoland_eudi_hash",
+      "aregoland_al_id",
+      "aregoland_profile",
+      "aregoland_child_profiles",
+      "aregoland_child_alias_memory",
+    ],
   },
   {
     category: "kontakte",
@@ -334,10 +363,11 @@ const PROVIDER_EXPORT_ALLOWLIST = [
  *     und genau das ist bei einer Auskunft der schlimmere Fehler (dieselbe Linie
  *     wie `fehlende-daten.txt` und `fehlende-medien.txt`).
  *  3. Sie ist die zweite Hälfte der WACHE: `tests/gdpr-export-scope.smoke.mjs`
- *     verlangt, dass jeder Schlüssel aus `CATEGORY_SOURCES`
- *     (`cloud-backup-engine.ts`) entweder in {@link EXPORT_KEYS} steht ODER hier
- *     mit `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung
- *     hinzufügt und den Export vergisst, wird rot statt still (**S12**).
+ *     verlangt, dass jeder Schlüssel, den dieses Gerät sichert
+ *     (`backedUpStorageKeys()` in `cloud-backup-engine.ts` — die Kategorien UND
+ *     die Konto-Anker), entweder in {@link EXPORT_KEYS} steht ODER hier mit
+ *     `scope: "key"` und Grund. Wer einen Schlüssel zur Sicherung hinzufügt und
+ *     den Export vergisst, wird rot statt still (**S12**).
  *
  * Kein Eintrag mit `scope: "key"` heißt: es gibt keinen gesicherten Schlüssel,
  * den die Auskunft weglässt. Das ist eine Aussage, kein leerer Platz.
@@ -1190,6 +1220,32 @@ export const GDPR_IMPORT_EXCLUDED: Record<string, string> = {
     'dieses Geräts überschreiben, und danach ließe sich dein Konto hier gar nicht ' +
     'mehr aufschließen. Dein Konto holst du dir stattdessen über „Vorhandenes ' +
     'Konto hinzufügen" auf dieses Gerät oder aus deiner Cloud-Sicherung zurück.',
+  // 1726f: Die beiden Konto-Anker stehen in der Auskunft (sie sind öffentlich und
+  // gehören diesem Menschen), kommen aber NICHT aus einer Datei zurück. Beides
+  // sind Werte, die dort gelesen werden, wo sie hinterlegt sind — der Anker am
+  // Server (`eudi_identity_link`), die AL-ID in der Registry, die sie fortlaufend
+  // vergibt; das Gerät hält von der AL-ID ausdrücklich „nur eine Kopie lokal vor"
+  // (`identity.ts`). Aus einer Datei zurückgeschrieben wäre beides eine
+  // Behauptung des Aufrufers über sich selbst (**S17**), und beim Anker wäre es
+  // dieselbe Bruchart wie bei der Identität (1714n): eine fremde oder veraltete
+  // Kennung überschreibt die echte, und danach findet das Gerät sein eigenes
+  // Konto nicht mehr.
+  //
+  // Verloren geht nichts. Der Anker kommt über die Konto-Rettung bzw. die
+  // Geräte-Kopplung zurück (`RecoveryVault.eudi_hash`), die AL-ID beim nächsten
+  // Server-Kontakt über `/whoami`. Dieselbe Trennung fährt auch die Sicherung:
+  // dort kommen die Anker ausschließlich aus dem `account`-Paket
+  // (`RESTORE_ACCOUNT_ONLY_KEYS`), nie aus einem Kategorie-Paket.
+  aregoland_eudi_hash:
+    'Dein Konto-Anker steht in der Auskunft, wird aber nicht zurückgespielt. Er ist ' +
+    'die Marke, an der deine Geräte als EIN Konto zusammenfinden — aus einer Datei ' +
+    'eingesetzt würde er die echte Marke dieses Geräts überschreiben, und danach ' +
+    'fände es dein Konto nicht mehr. Er kommt von selbst wieder, wenn du dein Konto ' +
+    'auf ein Gerät zurückholst.',
+  aregoland_al_id:
+    'Deine Aregoland-ID steht in der Auskunft, wird aber nicht zurückgespielt. Sie ' +
+    'wird dir zugeteilt und liegt hier nur als Kopie; dein Gerät holt sie sich beim ' +
+    'nächsten Kontakt zum Server von selbst wieder.',
   // 1726: Die FSK-Stufe steht in der Auskunft (sie ist die folgenreichste
   // Angabe, die die App über diesen Menschen führt), kommt aber NICHT aus einer
   // Datei zurück. Der Unterschied ist der von **S17**: was ein Aufrufer über

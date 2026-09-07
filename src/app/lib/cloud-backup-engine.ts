@@ -218,16 +218,14 @@ const ACCOUNT_KEYS = ['aregoland_identity', 'aregoland_eudi_hash', 'aregoland_al
 /**
  * Welche localStorage-Schlüssel je Kategorie gesichert werden.
  *
- * EXPORTIERT, weil diese Liste die MESSLATTE der DSGVO-Auskunft ist: was die App
- * als Bestand dieses Menschen sichert, muss sie ihm auch herausgeben können.
- * `tests/gdpr-export-scope.smoke.mjs` hält sie gegen `EXPORT_KEYS`
- * (`gdpr-export.ts`) — jeder Schlüssel hier ist dort entweder im Export oder mit
- * Grund in `GDPR_EXPORT_OMISSIONS` ausgeschlossen. Wer hier einen Schlüssel
- * hinzufügt und den Export vergisst, wird rot; genau so sind die beiden Listen
- * bis 1726 auf 28 Schlüssel auseinandergelaufen, ohne dass irgendwo etwas rot
- * wurde.
+ * NICHT exportiert — wer von außen wissen will, was dieses Gerät sichert, nimmt
+ * {@link backedUpStorageKeys}. Diese Liste ist nur die eine HÄLFTE davon; die
+ * andere sind die Konto-Anker in {@link ACCOUNT_KEYS}, die `backupItems()` mit
+ * `always: true` in jedes Sicherungs-Paket legt. 1726 hat die Wache der
+ * DSGVO-Auskunft zuerst an diese Hälfte gehängt, und genau die zwei Anker, die
+ * dabei durchfielen, waren unklassifiziert (Befund des Prüfers, 1726f).
  */
-export const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
+const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
   profile: { keys: ['aregoland_profile'] },
   people: { keys: ['aregoland_contacts', 'aregoland_contact_categories', 'aregoland_contact_categories_at', 'aregoland_contact_status', 'aregoland_blocked'] },
   calendar: {
@@ -939,12 +937,35 @@ const RESTORE_ACCOUNT_ONLY_KEYS = new Set(ACCOUNT_KEYS);
 // (Chat-Hintergründe; `legacy-storage-migration.ts` löscht Altbestände aktiv) und
 // `aregoland_group_circles`/`_at` (kommt im ganzen Baum nicht mehr vor). Ein altes
 // Paket, das sie noch trägt, verliert damit nichts Lebendiges.
-const RESTORABLE_KEYS = new Set<string>(ACCOUNT_KEYS);
-const RESTORABLE_PREFIXES: string[] = [];
-for (const source of Object.values(CATEGORY_SOURCES)) {
-  for (const k of source.keys) RESTORABLE_KEYS.add(k);
-  for (const p of source.prefixes ?? []) RESTORABLE_PREFIXES.push(p);
+/**
+ * Was dieses Gerät wirklich sichert: die Konto-Anker ({@link ACCOUNT_KEYS},
+ * `always: true` in `backupItems()`) PLUS jede Kategorie ({@link CATEGORY_SOURCES}).
+ *
+ * DIE EINE TÜR, und das ist der Zweck. Zwei Stellen brauchen diese Menge — die
+ * Erlaubnis-Liste des Rückspiels direkt darunter und die Wache der DSGVO-Auskunft
+ * (`tests/gdpr-export-scope.smoke.mjs`) —, und beide haben sie bis 1726f je
+ * selbst zusammengesetzt. Die Wache griff dabei nur zu `CATEGORY_SOURCES`; die
+ * drei Konto-Anker sah sie nicht, und zwei davon (`aregoland_eudi_hash`,
+ * `aregoland_al_id`) standen deshalb weder im Export noch als Ausschluss —
+ * derselbe stille Zustand, gegen den 1726 gebaut ist, eine Tür weiter. Der
+ * Mutant sagt es am schärfsten: ein frischer Schlüssel in `CATEGORY_SOURCES`
+ * machte die Wache 5/5 rot, derselbe in `ACCOUNT_KEYS` 3/3 grün.
+ *
+ * Wer künftig eine DRITTE Quelle anlegt, trägt sie hier ein und ist damit in
+ * beiden Verwendungen drin, statt in einer vergessen zu werden (**S12**).
+ */
+export function backedUpStorageKeys(): { keys: string[]; prefixes: string[] } {
+  const keys = new Set<string>(ACCOUNT_KEYS);
+  const prefixes: string[] = [];
+  for (const source of Object.values(CATEGORY_SOURCES)) {
+    for (const k of source.keys) keys.add(k);
+    for (const p of source.prefixes ?? []) prefixes.push(p);
+  }
+  return { keys: [...keys], prefixes };
 }
+
+const { keys: RESTORABLE_KEY_LIST, prefixes: RESTORABLE_PREFIXES } = backedUpStorageKeys();
+const RESTORABLE_KEYS = new Set<string>(RESTORABLE_KEY_LIST);
 
 /**
  * Darf dieser Speicher-Schlüssel überhaupt aus einem Cloud-Paket kommen? Wahr

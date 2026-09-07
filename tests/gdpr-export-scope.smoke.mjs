@@ -1,15 +1,27 @@
 // Deckblatt 1726 — Die Auskunft muss halten, was die Sicherung führt.
 //
-// WAS HIER GEPRÜFT WIRD: dass JEDER localStorage-Schlüssel aus
-// `CATEGORY_SOURCES` (src/app/lib/cloud-backup-engine.ts) in der DSGVO-Auskunft
-// entweder DRIN ist (`EXPORT_KEYS`, src/app/lib/gdpr-export.ts) oder mit Grund
-// DRAUSSEN (`GDPR_EXPORT_OMISSIONS`, `scope: "key"`). Wer einen Schlüssel zur
-// Sicherung hinzufügt und den Export vergisst, wird rot statt still (S12 —
-// unmöglich machen statt verbieten).
+// WAS HIER GEPRÜFT WIRD: dass JEDER localStorage-Schlüssel, den dieses Gerät
+// sichert, in der DSGVO-Auskunft entweder DRIN ist (`EXPORT_KEYS`,
+// src/app/lib/gdpr-export.ts) oder mit Grund DRAUSSEN
+// (`GDPR_EXPORT_OMISSIONS`, `scope: "key"`). Wer einen Schlüssel zur Sicherung
+// hinzufügt und den Export vergisst, wird rot statt still (S12 — unmöglich
+// machen statt verbieten).
 //
-// WARUM ES IHN BRAUCHT. Die App führte ZWEI Listen, die beide „die Daten dieses
-// Menschen" meinen, und niemand hielt sie gegeneinander: gemessen standen 28
-// Schlüssel in der Sicherung und nicht in der Auskunft — Tagebuch, Aufgaben,
+// „WAS DIESES GERÄT SICHERT" IST EINE VEREINIGUNG, und das ist die Lehre aus
+// 1726f. Der Lauf fragte zuerst nur `CATEGORY_SOURCES`. Die Sicherung legt aber
+// zusätzlich `ACCOUNT_KEYS` ab, mit `always: true`, also bei JEDEM Lauf — drei
+// Konto-Anker, von denen zwei (`aregoland_eudi_hash`, `aregoland_al_id`) weder
+// im Export noch als Ausschluss standen. Also genau der stille Zustand, gegen
+// den dieser Lauf gebaut ist, eine Tür weiter; gefunden hat es der Prüfer, weil
+// er nicht die Zeilen las, sondern den Mutanten setzte: frischer Schlüssel in
+// `CATEGORY_SOURCES` 5/5 rot, derselbe in `ACCOUNT_KEYS` 3/3 grün.
+// Gefragt wird darum `backedUpStorageKeys()` — EINE Ableitung, aus der auch die
+// Erlaubnis-Liste des Rückspiels gebaut ist. Eine dritte Quelle wäre damit von
+// selbst mitgeprüft, statt in einer der beiden Verwendungen vergessen zu werden.
+//
+// WARUM ES DEN LAUF BRAUCHT. Die App führte zwei Listen, die beide „die Daten
+// dieses Menschen" meinen, und niemand hielt sie gegeneinander: gemessen standen
+// 28 Schlüssel in der Sicherung und nicht in der Auskunft — Tagebuch, Aufgaben,
 // Momente, Taschengeld, Welt-Listen, sechs von sieben Kalender-Schlüsseln und
 // der ganze Wolke-Index. Zwölf davon hat der Prüfer als echten Inhalt angelegt
 // und im Archiv nicht wiedergefunden (1714m). Nichts davon war je rot geworden.
@@ -17,28 +29,33 @@
 // auseinandergelaufen. Vorbild ist die Server-Hälfte, die diese Bauform seit
 // 1550b hat (`signaling-server/account-export-scope-guard.mjs`).
 //
-// MENGE, damit die Zahl oben nachrechenbar bleibt: gezählt werden die
-// verschiedenen localStorage-SCHLÜSSEL in den `keys`-Listen von
-// CATEGORY_SOURCES (zur Laufzeit, nicht am Quelltext) — Präfixe zählen getrennt,
-// die beiden Medien-Kategorien tragen gar keine Schlüssel. Gegen origin/main vor
-// dieser Aufgabe: 53 Schlüssel + 1 Präfix in der Sicherung, 30 + derselbe Präfix
-// in der Auskunft, 28 nur in der Sicherung. Das Deckblatt nennt 57/31/30; wie
-// dort gezählt wurde, steht nicht dabei und ist hier nicht nachgestellt — die
-// Zahlen oben gelten für die eben benannte Menge, nicht gegen jene.
+// MENGE, damit die Zahlen nachrechenbar bleiben: gezählt werden die
+// verschiedenen localStorage-SCHLÜSSEL, zur Laufzeit erhoben, nicht am
+// Quelltext — Präfixe zählen getrennt, die beiden Medien-Kategorien tragen gar
+// keine Schlüssel. Gegen origin/main vor dieser Aufgabe: 53 in
+// `CATEGORY_SOURCES`, dazu 3 Konto-Anker = 56 gesichert, 1 Präfix; in der
+// Auskunft 30 + derselbe Präfix; 28 nur in der Sicherung, plus die 2
+// unklassifizierten Anker aus 1726f. Das Deckblatt nennt 57/31/30 — die 57 ist
+// dieselbe Vereinigung samt Präfix (53+3+1) und war damit von Anfang an richtig;
+// der Unterschied zu den 53 war kein Zählfehler, sondern genau diese Naht.
 //
 // VORBEDINGUNG STATT LEER-GRÜN: eine Abwesenheits-Prüfung ist trivial wahr,
 // wenn beide Listen leer sind — und ein kaputter Import lieferte genau das.
 // Darum steht vor jedem Urteil ein Anker, der sagt, dass wirklich gemessen wurde.
 //
-// VERLÄSSLICHKEIT — gemessen gegen faf777a9, je 5 Läufe, jeder Mutant vor dem
+// VERLÄSSLICHKEIT — gemessen gegen 7fb15b56, je 5 Läufe, jeder Mutant vor dem
 // Ablesen als im Baum stehend belegt. Je Halt ein eigener Mutant, und jeder
 // stirbt an einem ANDEREN — ein Mutant, der am ersten Halt stirbt, sagt über die
 // Halte dahinter nichts:
 //   heiler Baum (davor und danach gemessen)          -> je 0/5 rot.
-//   `aregoland_diary_entries` aus EXPORT_KEYS        -> 5/5 rot, allein am
-//     Kern-Halt, mit dem Namen im Klartext ("53 geprüft, 1 offen").
-//   erfundener Schlüssel in CATEGORY_SOURCES         -> 5/5 rot, ebenda
-//     ("54 geprüft, 1 offen") — die Gegenrichtung.
+//   frischer Schlüssel in `ACCOUNT_KEYS`             -> 5/5 rot am Kern-Halt
+//     („57 geprüft, 1 offen"). GENAU DIESER MUTANT WAR VOR 1726f 3/3 GRÜN — er
+//     ist der Beleg, dass die Vereinigung wirklich gefragt wird und nicht nur
+//     im Kommentar steht.
+//   frischer Schlüssel in `CATEGORY_SOURCES`         -> 5/5 rot, ebenda.
+//   `aregoland_eudi_hash` aus EXPORT_KEYS            -> 5/5 rot, ebenda
+//     („56 geprüft, 1 offen") — die Einordnung der Anker ist kein Zierrat.
+//   `aregoland_diary_entries` aus EXPORT_KEYS        -> 5/5 rot, ebenda.
 //   `scope: "key"`-Ausschluss auf einen Schlüssel, den die
 //     Sicherung gar nicht führt                      -> 5/5 rot, ALLEIN am Halt
 //     „kein Ausschluss ins Leere". Der Kern-Halt merkt davon nichts: ein
@@ -53,12 +70,17 @@
 //   Präfix `aregoland_msg_` aus EXPORT_KEYS          -> 5/5 rot, allein am
 //     Präfix-Halt.
 //   ALLE `keys`-Listen in CATEGORY_SOURCES geleert   -> 5/5 rot AN DER
-//     VORBEDINGUNG, und der Kern-Halt daneben ist GRÜN ("0 geprüft, 0 offen").
-//     Genau dafür steht sie da: ohne sie wäre dieser Stand still bestanden.
+//     VORBEDINGUNG, und der Kern-Halt daneben ist GRÜN („3 geprüft, 0 offen" —
+//     die drei Konto-Anker bleiben ja). Genau dafür steht sie da: ohne sie wäre
+//     dieser Stand still bestanden.
 //
 // Und einer, der GRÜN bleiben muss: die Kategorie `wolke` in `cloud` umbenannt
 // (in EXPORT_KEYS und GDPR_KEY_MAP) -> 0/5 rot. Der Lauf hängt an den
 // SCHLÜSSELN, nicht an Kategorie-Namen; ein Umbenennen darf ihn nie rot machen.
+//
+// Die letzten fünf Mutanten sind aus dem Stand vor 1726f übernommen und dort
+// gegen faf777a9 gemessen; die vier darüber und der grüne sind nach dem Umbau
+// gegen 7fb15b56 neu gefahren.
 //
 // Lauf:  npx tsx tests/gdpr-export-scope.smoke.mjs
 
@@ -91,10 +113,14 @@ globalThis.location = loc;
 const {
   gdprExportedKeys, gdprExportedPrefixes, GDPR_EXPORT_OMISSIONS, collectGdprExport,
 } = await import("../src/app/lib/gdpr-export.ts");
-const { CATEGORY_SOURCES } = await import("../src/app/lib/cloud-backup-engine.ts");
+const { backedUpStorageKeys } = await import("../src/app/lib/cloud-backup-engine.ts");
 
-const gesichert = new Set(Object.values(CATEGORY_SOURCES).flatMap((c) => c.keys ?? []));
-const gesichertePraefixe = new Set(Object.values(CATEGORY_SOURCES).flatMap((c) => c.prefixes ?? []));
+// 1726f: die VEREINIGUNG, nicht `CATEGORY_SOURCES` allein — `ACCOUNT_KEYS` legt
+// `backupItems()` mit `always: true` bei jeder Sicherung dazu. Bis dahin fragte
+// diese Zeile nur die eine Hälfte, und die drei Konto-Anker fielen durch.
+const gesichertRoh = backedUpStorageKeys();
+const gesichert = new Set(gesichertRoh.keys);
+const gesichertePraefixe = new Set(gesichertRoh.prefixes);
 const inAuskunft = new Set(gdprExportedKeys());
 const auskunftsPraefixe = gdprExportedPrefixes();
 const ganzDraussen = new Map(
@@ -114,7 +140,8 @@ ok(`Jeder gesicherte Schlüssel ist eingeordnet (${gesichert.size} geprüft, ${o
   offen.length === 0);
 if (offen.length) {
   console.log("");
-  console.log(`  ${offen.length} Schlüssel stehen in CATEGORY_SOURCES (cloud-backup-engine.ts),`);
+  console.log(`  ${offen.length} Schlüssel sichert dieses Gerät (backedUpStorageKeys(),`);
+  console.log("  cloud-backup-engine.ts — CATEGORY_SOURCES ODER ACCOUNT_KEYS),");
   console.log("  aber weder in EXPORT_KEYS noch in GDPR_EXPORT_OMISSIONS (gdpr-export.ts):");
   for (const k of offen) console.log(`    ${k}`);
   console.log("");
