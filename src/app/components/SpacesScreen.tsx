@@ -8424,8 +8424,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto pb-24">
             <p className="text-xs text-fg-muted px-1">{t('spaces.featuresStep_subtitle')}</p>
-            {/* 1266: Pflicht-Features-Hinweis. FSK-Schutz und Anzeigename-Schutz
-                sind in jedem Haus aktiv und über den Antrags-Pfad lockerbar. */}
+            {/* Wegweiser auf die Haus-Einstellungen. Der Satz nennt ZWEI verschiedene Wege,
+                und die Trennung ist der ganze Punkt: die FSK-STUFE stellt der Gründer seit
+                1714ab selbst ein (`POST /fsk/space-set`), das FSK-MODUL auszuschalten bleibt
+                ein Antrag bei uns (`PROTECTED_FEATURES` oben). Wer beides wieder "Antrag"
+                nennt, schickt den Gründer an eine Stelle, die es für die Stufe nicht gibt.
+                Der Wortlaut kommt vom Designer (1714bt) und ist derselbe wie in
+                `protectionExplanation` — zwei Formulierungen für dieselbe Sache liefen
+                beim nächsten Umbau auseinander. Der Abschnitts-Name im Verweis ist
+                `protectionRequestTitle`, kein getippter Klickpfad (A4). */}
             <div className="bg-warning-soft border border-warning/30 rounded-2xl p-3 flex items-start gap-2">
               <Shield size={14} className="text-warning shrink-0 mt-0.5"  aria-hidden="true" />
               <p className="text-xs text-warning leading-relaxed">{t('spaces.featuresStep_protectionHint')}</p>
