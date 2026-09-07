@@ -124,6 +124,17 @@ const CODE_ERLAUBT = [
     muster: /^fskAntrag/,
     grund: 'Feld-Prüfung des FSK-Antrags-Formulars (sind die Pflichtfelder gefüllt) — keine Stufen-Prüfung.',
   },
+  {
+    // 1714: Der Gründer stellt die Altersfreigabe seines Hauses ein. Der Knopf
+    // ist zu, solange er noch nicht BEIDE Enden gewählt hat — das ist die
+    // Abgrenzung aus dem Kopf dieses Wächters: ein Zustand, den der Mensch
+    // selbst auflöst, bleibt ein deaktivierter Knopf. Er hängt an der eigenen
+    // EINGABE, nicht an der Stufe des Lesers; hier ist nichts verborgen, was
+    // eine Begehrlichkeit wecken könnte. Was er nicht wählen DARF (eine Lücke),
+    // erscheint gar nicht erst.
+    muster: /^spaceFsk(From|To|Saving)$/,
+    grund: 'Der Übernehmen-Knopf der Haus-Altersfreigabe: beide Enden gewählt? Läuft gerade ein Versuch? — keine Stufen-Prüfung des Lesers.',
+  },
 ];
 
 function tsxDateien(dir) {

@@ -11,7 +11,7 @@ import { setLanguage } from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked } from "@/app/auth/fsk";
+import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked, GUARDIAN_FSK_LEVELS, type GuardianFskLevel } from "@/app/auth/fsk";
 import {
   loadChildCallsEnabled,
   saveChildCallsEnabled,
@@ -243,9 +243,12 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         return { applied: true, changed };
       }
       case "fsk": {
-        // Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind (ohne EUDI).
-        // Nur diese beiden Stufen sind über diesen Weg erlaubt — 12/16/18 laufen
-        // über EUDI. FSK 6 entsperrt die sozialen Bereiche, FSK 0 ist dicht.
+        // Aufgabe 369: Der Verwalter setzt die Stufe seines Kindes (ohne EUDI).
+        // 1714: Erlaubt sind 0, 6 und 12 ({@link GUARDIAN_FSK_LEVELS}) — 12 ist
+        // dabei kein Einstellwert, sondern der AUSGANG: ab dort greift
+        // `isGuardianFskLocked` und das Kind entscheidet selbst. 16/18 laufen
+        // weiter nicht über den Verwalter. FSK 6 entsperrt die sozialen
+        // Bereiche, FSK 0 ist dicht.
         // 694: Der Auftrag trägt jetzt seinen Setz-Zeitstempel im Payload
         // (JSON {level, ts}); ältere/in-flight-Aufträge kommen noch als blanke
         // Stufe ("0"/"6") ohne Zeitstempel.
@@ -387,16 +390,19 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
  * ohne Zeitstempel. Nur 0/6 sind über diesen Weg erlaubt (12/16/18 laufen über
  * EUDI). Ungültiges → null.
  */
-function parseGuardianFskPayload(payload: string): { level: 0 | 6; ts?: string } | null {
+function parseGuardianFskPayload(payload: string): { level: GuardianFskLevel; ts?: string } | null {
   const raw = (payload ?? "").trim();
-  if (raw === "0" || raw === "6") return { level: raw === "6" ? 6 : 0 };
+  const asLevel = (v: string): GuardianFskLevel | null =>
+    (GUARDIAN_FSK_LEVELS as readonly number[]).includes(Number(v)) ? (Number(v) as GuardianFskLevel) : null;
+  const direct = asLevel(raw);
+  if (direct !== null) return { level: direct };
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    const lvl = String((parsed as { level?: unknown }).level ?? "").trim();
-    if (lvl !== "0" && lvl !== "6") return null;
+    const lvl = asLevel(String((parsed as { level?: unknown }).level ?? "").trim());
+    if (lvl === null) return null;
     const tsRaw = (parsed as { ts?: unknown }).ts;
-    return { level: lvl === "6" ? 6 : 0, ts: typeof tsRaw === "string" ? tsRaw : undefined };
+    return { level: lvl, ts: typeof tsRaw === "string" ? tsRaw : undefined };
   } catch {
     return null;
   }

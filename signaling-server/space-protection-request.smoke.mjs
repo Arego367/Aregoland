@@ -142,11 +142,13 @@ async function ankern(identity, spaceId) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 // Vollständiger, gültiger Antrag — einzelne Felder werden je Fall überschrieben.
+// 1714: `featureFsk` statt `fsk` — die Stufe wird nicht mehr beantragt, sondern
+// eingestellt (`POST /fsk/space-set`, siehe `fsk-space-set.smoke.mjs`).
 const valid = {
   space_id: SPACE,
   gruender_id: gruender.id,
-  field: 'fsk',
-  target_value: '6',
+  field: 'featureFsk',
+  target_value: 'off',
   institution: 'Beispiel-Träger e.V.',
   email: 'kontakt@beispiel-traeger.de',
   justification: 'Betreute Gruppe, Kinder ab 6.',
@@ -260,25 +262,29 @@ try {
   // Eigener Code `invalid_target`: die App soll sagen können, ob der SCHALTER
   // oder der WERT nicht passt — beides in einen Topf zu werfen ergibt wieder
   // eine Absage, aus der niemand schlau wird.
-  for (const [i, bad] of ['6; rm -rf /', '9', '6,9'].entries()) {
+  for (const [i, bad] of ['off; rm -rf /', 'on', '6'].entries()) {
     const r = i === 0
-      ? await send({ ...valid, field: 'fsk', target_value: bad })
-      : await submit({ ...valid, field: 'fsk', target_value: bad }, `203.0.113.${i}`);
+      ? await send({ ...valid, target_value: bad })
+      : await submit({ ...valid, target_value: bad }, `203.0.113.${i}`);
     assert(r.status === 400 && r.json?.error === 'invalid_target' && r.json?.field === 'target_value',
-      `4 fsk mit Zielwert "${bad}" → 400 invalid_target`);
+      `4 featureFsk mit Zielwert "${bad}" → 400 invalid_target`);
   }
-  const featureMitStufe = await send({ ...valid, field: 'featureFsk', target_value: '6' });
-  assert(featureMitStufe.status === 400 && featureMitStufe.json?.error === 'invalid_target',
-    '4b featureFsk mit FSK-Zielwert → 400 invalid_target');
 
-  // 1156: Die Menge kommt KANONISCH — aufsteigend, doppelfrei, ohne Leerzeichen.
-  // Die Allowlist zählt alle 31 Teilmengen auf; alles andere ist kein Zielwert,
-  // auch wenn es dieselben Stufen meint. Sonst stünde in der Betreffzeile des
-  // Issues eine Schreibweise, die niemand vorhergesehen hat.
-  for (const [i, bad] of ['12,6', '6,6', '0, 6', '6,', ',6', '6,,12'].entries()) {
-    const r = await submit({ ...valid, field: 'fsk', target_value: bad }, `203.0.113.${10 + i}`);
-    assert(r.status === 400 && r.json?.error === 'invalid_target' && r.json?.field === 'target_value',
-      `4c nicht-kanonische Menge "${bad}" → 400 invalid_target`);
+  // ── 4b. 1714: `fsk` ist als ANTRAGS-Feld weg ─────────────────────────────
+  //
+  // Bis 1714 war es der Hauptfall dieses Endpunkts. Die Stufe wird jetzt
+  // eingestellt statt beantragt (`POST /fsk/space-set`). Ein alter Client
+  // bekommt `invalid_field` — und das ist die richtige Antwort: sein Antrag
+  // hätte auf einen Prüfer gewartet, den es nicht mehr gibt, und wäre still
+  // liegengeblieben (**P16**).
+  //
+  // Die Zeile steht hier und nicht nur im neuen Lauf, weil sie den ÜBERGANG
+  // festnagelt: dass der neue Weg trägt, sagt der andere Lauf; dass der alte
+  // wirklich zu ist, nur diese.
+  for (const [i, ziel] of ['6', '0,6,12', '18'].entries()) {
+    const r = await submit({ ...valid, field: 'fsk', target_value: ziel }, `203.0.113.${10 + i}`);
+    assert(r.status === 400 && r.json?.error === 'invalid_field' && r.json?.field === 'field',
+      `4b fsk-Antrag mit "${ziel}" → 400 invalid_field (seit 1714 keine Antrags-Sache mehr)`);
   }
 
   // ── 5. E-Mail-Form ────────────────────────────────────────────────────────
@@ -302,20 +308,6 @@ try {
   const gueltig = await send(valid);
   assert(gueltig.status === 503 && gueltig.json?.error === 'forgejo_token_missing',
     '6 gültiger Antrag ohne Token → 503 forgejo_token_missing');
-  const gueltigFeature = await send({ ...valid, field: 'featureFsk', target_value: 'off' });
-  assert(gueltigFeature.status === 503 && gueltigFeature.json?.error === 'forgejo_token_missing',
-    '6b featureFsk/off ist ein gültiger Antrag');
-
-  // 1156: FSK 0 ist beantragbar — es war der Auslöser dieses Modells (die alte
-  // Pillen-Reihe kannte nur 6/12/16, ein Haus für die Jüngsten war damit gar
-  // nicht beantragbar). Dazu die Menge in beiden Formen: einzeln und alle fünf
-  // („alle auf einmal"). Dieses Haus hat keine Gründungs-Stufe, also deckelt
-  // hier nichts — die Obergrenze steht in `fsk-space-floor.smoke.mjs`.
-  for (const [i, ziel] of ['0', '0,6,12', '0,6,12,16,18', '18'].entries()) {
-    const r = await submit({ ...valid, field: 'fsk', target_value: ziel }, `203.0.113.${20 + i}`);
-    assert(r.status === 503 && r.json?.error === 'forgejo_token_missing',
-      `6c fsk-Zielmenge "${ziel}" ist ein gültiger Antrag`);
-  }
 
   // ── 7. Pro-IP-Bremse ──────────────────────────────────────────────────────
   // Sie zählt JEDEN Versuch, auch die abgelehnten oben — sonst könnte man mit

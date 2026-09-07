@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Shield, ShieldCheck, Check, KeyRound, Info } from "lucide-react";
-import { loadFsk } from "@/app/auth/fsk";
-import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
+import { Shield, ShieldCheck, Check, KeyRound, Info, SlidersHorizontal } from "lucide-react";
+import { loadFsk, isGuardianFskLocked } from "@/app/auth/fsk";
+import { registerEudiHash, getEudiHash, generateEudiHashCandidate, getVerwalter } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
@@ -11,6 +11,7 @@ import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import FskLevelChoice from "../FskLevelChoice";
 
 interface FskTabProps {
   onBack: () => void;
@@ -24,13 +25,16 @@ interface FskTabProps {
 
 export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
-  const [openSection, setOpenSection] = useState<"overview" | "eudi" | null>(null);
-  const toggleSection = (key: "overview" | "eudi") =>
+  const [openSection, setOpenSection] = useState<"choice" | "overview" | "eudi" | null>(null);
+  const toggleSection = (key: "choice" | "overview" | "eudi") =>
     setOpenSection((cur) => (cur === key ? null : key));
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
 
   const fsk = loadFsk();
+  // Die Verwalter-Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis
+  // Stufe 12. Genau die Linie, die `isGuardianFskLocked` schon zieht.
+  const guardianSetsLevel = getVerwalter().length > 0 && !isGuardianFskLocked(fsk);
   // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
   // ziehen ihre Farbe aus den Funktions-/Palette-Rollen, nicht aus Sonder-Hex.
   const fskLevels = [
@@ -70,14 +74,38 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               nach geprüftem Nachweis. */}
           <GuardianLockNotice kategorie="fsk" />
 
-          {/* 1056b: Hier stand der Testphasen-Hinweis „du kannst deine Stufe frei
-              wählen". Das stimmt nicht mehr — die Selbstwahl ist weg (P1). An
-              seiner Stelle steht jetzt, wer die Stufe setzt und wie man an eine
-              höhere kommt. */}
           <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
             <p className="font-semibold">{t('settings.fskWhoSetsTitle')}</p>
             <p className="mt-1">{t('settings.fskWhoSetsText')}</p>
           </NoticeBox>
+
+          {/* 1714: Die eigene Stufe — frei wählbar, solange Entwicklungsphase ist.
+              Hier stand seit 1056b nur noch der Satz darüber („die Selbstwahl ist
+              weg"); mit 1715 ist sie zurück, hoch wie runter.
+
+              Der Zweig ist eine Anzeige-Sache, kein Riegel (**S12**): entschieden
+              wird am Server, der die Verwalter-Ausnahme selbst prüft und mit
+              `guardian_sets_fsk` antwortet. Wer den Zweig hier umgeht, bekommt
+              vom Server dieselbe Absage — nur ohne den Weg zur Bitte daneben.
+
+              Steht ein Verwalter dahinter, sagt das schon `GuardianLockNotice`
+              oben; hier zu wählen wäre ein Knopf, der nichts tut (**P14**). Ab
+              Stufe 12 hat der Verwalter nichts mehr zu sagen
+              (`isGuardianFskLocked`), dort wählt auch dieses Kind. */}
+          {!guardianSetsLevel && (
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.fskOwnLevelRow')}
+              leading={<SectionTile icon={SlidersHorizontal} tone="teal" />}
+              isOpen={openSection === 'choice'}
+              onToggle={() => toggleSection('choice')}
+            >
+              <div className="p-3 space-y-3">
+                <p className="text-xs text-fg-muted">{t('settings.fskOwnLevelRowHint')}</p>
+                <FskLevelChoice t={t} withHeading={false} continueLabel={t('common.save')} />
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
           <CollapsibleSection

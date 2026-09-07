@@ -6,21 +6,35 @@
  * Spaces, Kontakte, World) gesperrt.
  *
  * Hochstufung (Aufgabe 369, neu gefasst mit 1056b):
- *  - FSK 0 / 6: Der Verwalter wählt für sein Kind 0 oder 6 (`applyGuardianFsk`,
- *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt.
- *  - FSK 12 / 16 / 18: setzen WIR, nach geprüftem Nachweis. Der Mensch zeigt ihn
+ *  - FSK 0 / 6 / 12: Der Verwalter wählt für sein Kind ({@link GUARDIAN_FSK_LEVELS},
+ *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt; die
+ *    12 ist der Ausgang aus seiner Zuständigkeit, kein Einstellwert (1714).
+ *  - FSK 16 / 18: setzen WIR, nach geprüftem Nachweis. Der Mensch zeigt ihn
  *    uns, er gibt ihn nicht ab — gespeichert wird nur die Stufe (S2, R6). Der
  *    Server trägt sie beim nächsten WS-Login des Kontos ein.
  *
- * KEIN Konto stuft sich selbst ein (P1). Die App hat dafür kein Bedienelement
- * mehr, und der Server nimmt keine vom Gerät gemeldete Stufe entgegen — sie
- * kommt herein, nie hinaus. Genau DREI Wege bringen sie herein:
+ * SOLANGE ENTWICKLUNGSPHASE IST, WÄHLT JEDER SEINE STUFE SELBST (1714/1715) —
+ * beim Anlegen und danach jederzeit, hoch wie runter. Ausnahme: ein Konto mit
+ * Verwalter wählt nicht, bis Stufe 12. Hier stand bis 1714 das Gegenteil („KEIN
+ * Konto stuft sich selbst ein"); wer den Satz noch im Kopf hat, meldet etwas,
+ * das jetzt gewollt ist.
+ *
+ * **Ausgesetzt ist allein, WOHER die Stufe kommt — nie, was sie bewirkt.** Und
+ * auch die Herkunft ist nicht freigegeben, sondern verlegt: der Server nimmt
+ * weiterhin keine vom Gerät im Vorbeigehen gemeldete Stufe entgegen (das war
+ * 1056, unser eigener gemessener Fehler — damals hob jeder Fremde ein fremdes
+ * Konto auf 18). Sie kommt aus einem eigenen, unterschriebenen Aufruf
+ * (`POST /fsk/self-set`), und wer unterschrieben hat, liest der Server am Anker.
+ * Genau VIER Wege bringen sie herein:
  *  - der Boot-`/whoami` in `App.tsx` (`saveFsk`) — der Abgleich beim Start, und
  *    der einzige, der auch SENKT,
  *  - das `auth_ok` des WS-Handshakes (`applyAccountFsk`, 1079) — der Weg für das
  *    Gerät, dessen eigene Anmeldung die Stufe gerade gehoben hat,
  *  - der Push `account_fsk_synced` (`applyAccountFsk`) — der Weg für die ANDEREN
- *    Geräte desselben Kontos; `propagateFskToAccount` überspringt das auslösende.
+ *    Geräte desselben Kontos; `propagateFskToAccount` überspringt das auslösende,
+ *  - derselbe Push mit `self_set: true` ({@link applySelfChosenFsk}) — der Weg
+ *    für die anderen Geräte nach einer freien Wahl. Getrennt, weil nur er auch
+ *    SENKEN darf.
  *
  * Warum es den mittleren Weg braucht: Der Server wendet eine Hand-Freischaltung
  * erst IM Handshake an, der Boot-`/whoami` läuft aber davor. Ohne ihn hob die
@@ -316,23 +330,76 @@ export function isGuardianFskLocked(current: FskStatus | null): boolean {
 }
 
 /**
- * Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind. Wird beim Kind
- * angewendet, sobald die (Ende-zu-Ende verschlüsselte) Verwalter-Einstellung der
- * Kategorie `fsk` ankommt (siehe guardian-settings.ts). FSK 6 entsperrt die
- * sozialen Bereiche (verified, method "parent"); FSK 0 ist der dichte Default.
- * Höhere Stufen (12/16/18) setzen wir nach geprüftem Nachweis (applyAccountFsk).
+ * 1714 — Was ein Verwalter für sein Kind setzen darf. Spiegel derselben Menge im
+ * Server (`/child-settings/update`, Kategorie `fsk`).
+ *
+ * **12 ist kein Einstellwert, sondern der Ausgang.** Aras, 06.09.2026:
+ * „Verwalter bzw. ein Elternteil sollte nur FSK 0 oder 6 einstellen können, das
+ * Kind soll dann selber alles weiter machen." Der Verwalter verwaltet 0 und 6;
+ * seine Zustimmung zur Bitte des Kindes ist die Entlassung daraus — ab 12 greift
+ * {@link isGuardianFskLocked} und das Kind wählt selbst (Auslegung des CEO,
+ * 1714p, dort als seine gekennzeichnet).
+ *
+ * 16 und 18 stehen bewusst NICHT darin: ab 12 hat der Verwalter ohnehin nichts
+ * mehr zu sagen, ein Auftrag auf 16 liefe also ins Leere — und einer, der ins
+ * Leere läuft, sieht für den Verwalter aus wie einer, der greift.
  */
-export function applyGuardianFsk(level: 0 | 6): FskStatus {
+export const GUARDIAN_FSK_LEVELS = [0, 6, 12] as const;
+export type GuardianFskLevel = (typeof GUARDIAN_FSK_LEVELS)[number];
+
+/**
+ * Aufgabe 369: Der Verwalter setzt die Stufe seines Kindes. Wird beim Kind
+ * angewendet, sobald die (Ende-zu-Ende verschlüsselte) Verwalter-Einstellung der
+ * Kategorie `fsk` ankommt (siehe guardian-settings.ts). Jede Stufe über 0
+ * entsperrt die sozialen Bereiche (verified, method "parent"); FSK 0 ist der
+ * dichte Default. Erlaubt ist, was in {@link GUARDIAN_FSK_LEVELS} steht.
+ */
+export function applyGuardianFsk(level: GuardianFskLevel): FskStatus {
   const current = loadFsk();
   const next: FskStatus = {
+    // Aus `level === 6` wurde `level > 0` (1714): mit der 12 in der Menge wäre
+    // die alte Form still falsch geworden — ein auf 12 gesetztes Kind stünde als
+    // UNbestätigt da und liefe damit gegen die harte Mauer, obwohl sein
+    // Verwalter es gerade freigegeben hat.
+    verified: level > 0,
+    verifiedAt: level > 0 ? (current?.verifiedAt ?? new Date().toISOString()) : null,
+    method: level > 0 ? "parent" : null,
     level,
-    verified: level === 6,
-    verifiedAt: level === 6 ? (current?.verifiedAt ?? new Date().toISOString()) : null,
-    method: level === 6 ? "parent" : null,
     eudiHash: current?.eudiHash ?? null,
   };
   saveFsk(next);
   return next;
+}
+
+/**
+ * 1714 — Die Stufe, die der Mensch sich SELBST gegeben hat. Hoch UND runter.
+ *
+ * Gegenstück zu {@link applyAccountFsk} und bewusst eine eigene Funktion: jene
+ * spiegelt eine VERBÜRGTE Stufe und hebt nur an (der `>=`-Riegel dort ist der
+ * Schutz gegen das Antwort-Rennen aus 1079). Diese hier spiegelt eine
+ * SELBSTAUSKUNFT, und die darf beides — Aras: „sie beliebig ändern".
+ *
+ * Geschrieben wird erst, nachdem der Server sie angenommen hat
+ * (`POST /fsk/self-set`, siehe `fsk-actions.ts`). Diese Funktion ist der
+ * Spiegel, nicht die Entscheidung: die Stufe kommt weiter vom Anker, nie aus der
+ * App (**S17**). Der zweite Aufrufer ist der `account_fsk_synced`-Push mit
+ * `self_set: true` — der Weg für die anderen Geräte desselben Kontos.
+ *
+ * `method: "self"` sagt hinterher, worauf die Zahl ruht. Ohne das sähe eine
+ * selbst gewählte 18 aus wie eine geprüfte, und der nächste, der die Stufe
+ * liest, könnte den Unterschied nicht mehr sehen (**S7**).
+ */
+export function applySelfChosenFsk(level: number): boolean {
+  if (!FSK_LEVELS.includes(level as FskLevel)) return false;
+  const current = loadFsk();
+  if (current && current.level === level && current.method === "self") return false;
+  return saveFsk({
+    level: level as FskLevel,
+    verified: level > 0,
+    verifiedAt: level > 0 ? new Date().toISOString() : null,
+    method: level > 0 ? "self" : null,
+    eudiHash: current?.eudiHash ?? null,
+  });
 }
 
 /**

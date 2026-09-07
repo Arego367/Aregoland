@@ -405,6 +405,30 @@ const FSK_APPROVALS = (() => {
   return merged;
 })();
 
+/**
+ * 1714 — Der Phasen-Hebel: darf ein Konto seine Stufe SELBST setzen?
+ *
+ * Aras, Deckblatt 1714: „Das ist die harte FSK Stufen, die sollten nicht mehr
+ * hart sein. Dies soll jeder frei wählen können bei Erstellung der Konto und sie
+ * beliebig ändern." Entschieden als Grundsatz in 1715 — P1 trägt seitdem den
+ * Block „Ausgesetzt, solange Entwicklungsphase ist".
+ *
+ * AUSGESETZT IST NUR DIE HERKUNFT DER STUFE, NIE IHRE WIRKUNG. Jede Funktion
+ * trägt weiter ihre Stufe (FSK_REQUIRED), der Server setzt sie weiter durch, und
+ * gelesen wird sie weiter am Anker — nie aus dem Aufruf (**S17**). Wer hier
+ * `false` einlegt, schaltet genau einen Weg ab: {@link POST /fsk/self-set}. Alles
+ * andere läuft unverändert weiter, auch die Hand-Liste unten.
+ *
+ * Zum echten Start auf `false` umlegen — der Hebel bleibt stehen, nur sein
+ * Vorgabewert kippt. Dasselbe Muster wie `SELF_UNLOCK_TESTPHASE_ENABLED` in
+ * `src/app/lib/child-lock.ts`; die App spiegelt ihn in `fsk.ts`. Fällt er, ist
+ * ein Konto wieder auf das angewiesen, was vor 1714 galt: Verwalter (0/6) oder
+ * geprüfter Nachweis — und ab ~2027 der EUDI-Rundlauf, den Aras in 1714c
+ * angekündigt hat („wird sich jedes Konto ihr Nachweis machen müssen. Dafür
+ * werden wir natürlich Zeit einräumen").
+ */
+const FSK_SELF_SET_ENABLED = process.env.AREGOLAND_FSK_SELF_SET !== '0';
+
 // ── FSK-Stufe eines KONTOS: nur per Hand, nach geprüftem Nachweis (1056c) ────
 //
 // P1 (Aras, Deckblatt 1041): „Jedes Konto beginnt im sichersten Zustand, mehr
@@ -655,6 +679,76 @@ function rememberFounderFskLevels(spaceId, founderId) {
 }
 
 /**
+ * 1714 — Die Stufen-Menge, die der Gründer seinem Haus SELBST gegeben hat.
+ * `null`, wenn er nie etwas eingestellt hat.
+ */
+function ownSpaceFskLevels(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(`SELECT fsk_stufen FROM space_own_fsk WHERE space_id = ?`, [spaceId]);
+    if (!rows.length || !rows[0].values.length) return null;
+    return normalizeFskLevels(JSON.parse(rows[0].values[0][0]));
+  } catch {
+    return null; // Zeile fehlt oder JSON kaputt → wie „nie eingestellt" (S10)
+  }
+}
+
+/**
+ * 1714 — Ist die Menge ein zusammenhängender BEREICH über FSK_LEVELS?
+ *
+ * Die Oberfläche lässt den Gründer zwei Enden wählen, `ab` und `bis` (Entwurf
+ * des Designers, 0.1.32). Der Server prüft dasselbe noch einmal, und das ist
+ * nicht doppelt gemoppelt: eine Lücke — `{0,12}`, offen für die ganz Kleinen und
+ * für Zwölfjährige, zu für die Sechsjährigen dazwischen — ist ein Zustand, für
+ * den es keinen aussprechbaren Grund gibt, und **P14** verlangt für jedes „geht
+ * nicht" einen Grund, der dasteht.
+ *
+ * Bis 1714 fing das ein Mensch ab, der jeden Antrag las. Ab jetzt liest ihn
+ * niemand mehr. Ohne diese Prüfung wäre die Lückenlosigkeit bloß eine Eigenschaft
+ * der Oberfläche, und ein direkter Aufruf hätte sie umgangen — **S12**: Schutz
+ * wird unmöglich gemacht, nicht verboten.
+ *
+ * Beide bestehenden Hand-Freigaben sind lückenlos (`[12,16,18]` und alle fünf),
+ * es geht also nichts verloren.
+ */
+function isContiguousFskRange(levels) {
+  if (!Array.isArray(levels) || !levels.length) return false;
+  const idx = levels.map((l) => FSK_LEVELS.indexOf(l));
+  if (idx.some((i) => i < 0)) return false;
+  return Math.max(...idx) - Math.min(...idx) + 1 === new Set(idx).size;
+}
+
+/**
+ * 1714 — Der Gründer setzt die Stufen seines Hauses. Gibt die gesetzte Menge
+ * zurück, oder null, wenn sie nicht gültig war.
+ *
+ * KEINE Obergrenze an der Gründungs-Stufe (`requestableFskLevels`). Die war die
+ * Regel, nach der die Oberfläche einem ANTRAG etwas anbot, damit er ehrlich beim
+ * Prüfer ankommt — der Code sagt es an ihr selbst: „Das ist keine
+ * Sicherheits-Schranke." Ohne Prüfer trägt sie nichts, und sie deckelte ohnehin
+ * eine Zahl gegen eine andere, die sich derselbe Mensch selbst gegeben hat
+ * (seit 1715 wählt jeder seine Konto-Stufe frei). Vor allem aber wäre sie genau
+ * der Weg zu Aras, den 1714q abschafft: ein Zwölfer-Haus käme sonst nie ohne ihn
+ * zum Erwachsenen-Haus. Empfehlung des Designers (1714af), Entscheidung hier.
+ */
+function setOwnSpaceFskLevels(spaceId, levels) {
+  if (!db || !spaceId) return null;
+  const menge = normalizeFskLevels(levels);
+  if (!menge || !isContiguousFskRange(menge)) return null;
+  try {
+    db.run(
+      `INSERT INTO space_own_fsk (space_id, fsk_stufen, gesetzt_am) VALUES (?, ?, ?)
+       ON CONFLICT(space_id) DO UPDATE SET fsk_stufen = excluded.fsk_stufen, gesetzt_am = excluded.gesetzt_am`,
+      [String(spaceId), JSON.stringify(menge), new Date().toISOString()]
+    );
+  } catch (err) {
+    console.error('[Haus-Stufe] konnte nicht gesetzt werden für', spaceId, err?.message || err);
+    return null;
+  }
+  return menge;
+}
+
+/**
  * 1133g — Was für dieses Haus VON HAUS AUS gilt, ohne einen Wunsch des Gründers.
  * Die eine Stelle, an der die beiden Quellen aufeinandertreffen:
  *
@@ -673,57 +767,48 @@ function rememberFounderFskLevels(spaceId, founderId) {
  * entscheidet 1156.)
  */
 function spaceBaseFskLevels(spaceId) {
-  return effectiveApprovedFskLevels(spaceId) ?? founderFskLevels(spaceId) ?? [18];
+  // 1714: Die EIGENE Einstellung des Gründers steht ganz vorn.
+  //
+  // Sie schlägt auch die Hand-Freigabe, und das ist kein Widerspruch zu „die
+  // zwei bestehenden behalten ihre Stufen" (**S15**): sie behalten sie, bis ihr
+  // Gründer selbst etwas anderes einstellt. Stünde die Freigabe davor, hätte für
+  // genau diese beiden Häuser die neue Einstellung keine Wirkung — ein Schirm,
+  // der etwas anzeigt, das nicht gilt, und damit der stille Ausfall, gegen den
+  // **P16** steht.
+  return ownSpaceFskLevels(spaceId)
+    ?? effectiveApprovedFskLevels(spaceId)
+    ?? founderFskLevels(spaceId)
+    ?? [18];
 }
 
 /**
- * 1156 — Was der Gründer dieses Hauses BEANTRAGEN darf (Card 6.49, „Was ein
- * Gründer beantragen darf: die Obergrenze ist sein Haus").
+ * 1714 — Was der Gründer für sein Haus EINSTELLEN darf: alle fünf Stufen.
  *
- * Aras' Ansage: „Maximale FSK nur nach Gründer, wenn der FSK 12 ist, darf er nur
- * FSK 12." Ein Zwölfer-Haus kann sich also nicht selbst zum Erwachsenen-Haus
- * erklären — der AUTOMATISCHE Weg ist nach oben gedeckelt.
+ * **Bis hierher stand an dieser Stelle eine Obergrenze** (1156, Aras damals:
+ * „Maximale FSK nur nach Gründer, wenn der FSK 12 ist, darf er nur FSK 12"). Sie
+ * ist mit 1714q weggefallen, und der Grund ist Aras' eigener: „Nicht weg, nur
+ * umbauen, das der Haus selber entscheiden kann, OHNE DEN WEG ZU MIR." Mit der
+ * Obergrenze käme ein Zwölfer-Haus nie ohne ihn zum Erwachsenen-Haus — genau der
+ * Weg, den er loswerden will.
  *
- * **Das ist keine Sicherheits-Schranke** (S7, nicht schönreden). Ein Antrag ist
- * keine Freischaltung: geprüft und in `MANUAL_FSK_APPROVALS` eingetragen wird von
- * Hand. Die Obergrenze ist die Regel, nach der die Oberfläche anbietet und dieser
- * Endpunkt annimmt; der Riegel ist die Prüfung dahinter. Die Hand-Freigabe selbst
- * bleibt frei in BEIDE Richtungen — dort wäre ein Deckel eine zweite Meinung
- * gegen eine Entscheidung, die ein Mensch mit dem ganzen Fall vor sich gefällt
- * hat (`spaceBaseFskLevels`: „Die Freigabe schlägt die Gründungs-Stufe").
+ * Sie trug ohnehin nichts mehr. Der alte Code sagte es an sich selbst: „Das ist
+ * keine Sicherheits-Schranke" — sie war die Regel, nach der die Oberfläche einem
+ * ANTRAG etwas anbot, damit er ehrlich beim Prüfer ankommt. Den Prüfer gibt es
+ * nicht mehr. Und seit 1715 wählt jeder seine Konto-Stufe frei: die Grenze
+ * deckelte damit eine Selbstauskunft gegen eine andere desselben Menschen.
  *
- * **Die Obergrenze kommt vom HAUS, nicht vom Aufrufer.** `founderFskLevels` ist
- * auf die Haus-Kennung geschlüsselt und wurde server-verbürgt geschrieben (aus
- * `getAccountFsk` hinter der Anker-Signatur, nie aus einem Aufruf). Die beiden
- * anderen Kandidaten tragen nicht: `gruender_id` aus dem Antrags-Body ist frei
- * wählbar (Katalog-Regel 3), und `getAccountFsk(gruender_id)` wäre schlimmer als
- * wirkungslos — eine Absage, die an der Stufe einer MITGESCHICKTEN Kennung hängt,
- * sagt jedem Fremden, wie alt der Mensch dahinter ist (R4).
+ * **Was NICHT weggefallen ist: die Sperre nach oben am Haus selbst.** Ein Haus
+ * mit `[12]` taucht bei 16 und 18 weiterhin gar nicht auf (1133h) — das ist die
+ * WIRKUNG der Menge und bleibt unangetastet. Neu ist nur, dass der Gründer diese
+ * Menge selbst wählt, statt sie von seiner Gründungs-Stufe zu erben.
  *
- * **„Keine Zeile" heißt 18, und das ist kein Fail-open**, sondern die vereinbarte
- * Kodierung: `rememberFounderFskLevels` legt für einen FSK-18-Gründer absichtlich
- * keine Zeile an, weil {18} ohnehin der Vorgabewert ist. Kein Eintrag = 18er-
- * Gründer oder Haus von vor der Gründungs-Stufe; in beiden Fällen ist die volle
- * Menge beantragbar.
- *
- * **Dazu, was das Haus schon hat.** Die zweite Hälfte ist nötig, weil eine
- * Hand-Freigabe die Gründungs-Stufe schlagen darf: einem Haus mit {0,6,12,16,18},
- * dessen Gründer 16 war, böte die Oberfläche sonst weniger an, als das Haus heute
- * trägt — das läse sich als Herabstufungs-Angebot. Aufweichen kann die
- * Vereinigung nichts: hinzu kommt nur, was ein Mensch schon freigegeben hat.
- *
- * **Was diese Grenze verrät, hängt nicht mehr an ihr.** Bis 1266 stand hier, die
- * Absage am Antrags-Endpunkt verrate nichts Neues, weil die Gründungs-Stufe am
- * offenen `GET /fsk/status/:id` ohnehin öffentlich lesbar sei. Das stimmt nicht
- * mehr: der Status-Endpunkt verlangt seit 1266 denselben Gründer-Nachweis. Die
- * Begründung ist damit weder nötig noch richtig — was die Absage schützt, ist
- * seit 1206 der Nachweis VOR der Obergrenze am Antrags-Endpunkt selbst.
+ * Die Funktion bleibt als eigene Stelle stehen, statt dass die Aufrufer
+ * `FSK_LEVELS` einsetzen: hier steht, WARUM es keine Grenze mehr gibt. Käme
+ * morgen eine zurück — etwa an EUDI gebunden, wie Aras es andeutet —, ist dies
+ * die eine Stelle, an der sie hingehört.
  */
-function requestableFskLevels(spaceId) {
-  const gruendung = founderFskLevels(spaceId);
-  const obergrenze = gruendung && gruendung.length ? Math.max(...gruendung) : 18;
-  const schonDa = spaceBaseFskLevels(spaceId);
-  return FSK_LEVELS.filter((l) => l <= obergrenze || schonDa.includes(l));
+function settableSpaceFskLevels() {
+  return FSK_LEVELS.slice();
 }
 
 /**
@@ -1162,30 +1247,18 @@ const FOUNDER_TRANSFER_LABEL_DEFAULTS = ['triage', 'gruender-uebertragung'];
 // sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
 // gebaut, es darf nichts frei Getipptes in die Betreffzeile wandern.
 //
-// 1156: Der FSK-Zielwert ist eine MENGE, kein Einzelwert mehr — beantragbar sind
-// die Stufen einzeln oder alle auf einmal (Aras: „alle FSK müssten separat
-// beantragbar sein, oder alle auf einmal. Nicht mehr nur einer."). Geschrieben
-// wird sie kanonisch: aufsteigend, doppelfrei, mit Komma verbunden („0,6,12").
-// Die Allowlist bleibt eine Allowlist — sie zählt einfach alle 31 nicht-leeren
-// Teilmengen von FSK_LEVELS auf, statt sie von Hand hinzuschreiben. Die frühere
-// Fassung kannte nur die drei Einzelwerte 6/12/16; FSK 0 fehlte ganz, und genau
-// das war der Auslöser (ein Haus, in das die Jüngsten hineinkommen, war nicht
-// beantragbar).
-function fskTargetAllowlist() {
-  const keys = new Set();
-  for (let maske = 1; maske < (1 << FSK_LEVELS.length); maske++) {
-    keys.add(FSK_LEVELS.filter((_, i) => maske & (1 << i)).join(','));
-  }
-  return keys;
-}
-
-/** „0,6,12" → [0,6,12]; alles andere → `null` (die Allowlist hat schon gefiltert). */
-function parseFskTargetLevels(targetKey) {
-  return normalizeFskLevels(String(targetKey).split(',').map((t) => Number(t.trim())));
-}
-
+// 1714: Hier standen `fskTargetAllowlist()` (alle 31 Teilmengen von FSK_LEVELS
+// als Zielwert-Allowlist) und `parseFskTargetLevels()`. Beide sind weg, weil ihr
+// einziger Aufrufer weg ist — die Stufe wird nicht mehr beantragt. Toter Code an
+// dieser Stelle wäre besonders irreführend: er läse sich wie ein zweiter,
+// stillgelegter Weg zur Haus-Stufe, den es nicht gibt.
+// 1714: `fsk` ist hier raus — die Stufe wird nicht mehr BEANTRAGT, sie wird
+// EINGESTELLT (`POST /fsk/space-set`). Beantragt wird nur noch das Modul-Aus.
+//
+// Ein alter Client, der `field: 'fsk'` schickt, bekommt jetzt `invalid_field`.
+// Das ist die richtige Antwort und keine Härte: sein Antrag hätte auf einen
+// Prüfer gewartet, den es nicht mehr gibt, und wäre still liegengeblieben.
 const PROTECTION_FIELD_TARGETS = {
-  fsk: fskTargetAllowlist(),
   featureFsk: new Set(['off']),
 };
 // Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
@@ -2089,6 +2162,30 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS space_founder_fsk (
       space_id   TEXT PRIMARY KEY,
       fsk_stufen TEXT NOT NULL
+    )
+  `);
+  // 1714 — Die Stufe, die der GRÜNDER seinem Haus selbst gegeben hat.
+  //
+  // Aras, 1714q: „Nicht weg, nur umbauen, das der Haus selber entscheiden kann,
+  // ohne den Weg zu mir und wenn EUDI rauskommt, binden wir es einfach an EUDI."
+  // Die Hand-Freigabe verschwindet nicht — ihre ENTSCHEIDUNG zieht um, vom
+  // Menschen bei uns zum Gründer.
+  //
+  // Eigene Tabelle, aus demselben Grund wie oben: sie gehört dem HAUS, nicht der
+  // Person, und darf beim Gründer-Wechsel weder mitschwenken noch erlöschen.
+  // Genau darin unterscheidet sie sich von `fsk_approved_spaces`: dort hängt die
+  // Freigabe an der Person, die WIR geprüft haben, also erlischt sie beim Wechsel
+  // (1134a) und nach 30 Tagen ohne Lebenszeichen (366ad). Eine Einstellung des
+  // Hauses hat beides nicht zu bewachen — sie bewacht kein Vorrecht, das jemand
+  // vergeben hat. Wer sie ändern will, ist der jeweilige Gründer.
+  //
+  // ANDERS ALS `space_founder_fsk` mit UPDATE: die Gründungs-Stufe steht einmal
+  // und nie wieder, diese hier ist der bewegliche Teil.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_own_fsk (
+      space_id   TEXT PRIMARY KEY,
+      fsk_stufen TEXT NOT NULL,
+      gesetzt_am TEXT NOT NULL
     )
   `);
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
@@ -3590,6 +3687,10 @@ export function purgeSpaceBoundRows(spaceId) {
   // sie keinen Gegenstand mehr. Bliebe sie stehen, trüge ein später unter
   // derselben Haus-ID entstehendes Haus die Stufe eines fremden Gründers.
   try { db.run(`DELETE FROM space_founder_fsk WHERE space_id = ?`, [sid]); } catch {}
+  // 1714: Dasselbe für die selbst gesetzte Stufe — sie beschreibt genau dieses
+  // Haus. Bliebe sie stehen, trüge ein später unter derselben Kennung
+  // entstehendes Haus die Einstellung eines fremden Gründers.
+  try { db.run(`DELETE FROM space_own_fsk WHERE space_id = ?`, [sid]); } catch {}
   // Offene Beitritts-Anfragen.
   try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [sid]); } catch {}
   // Kanal-Lesekreise — Listen von Geräte-IDs. Standen in keinem Abbau-Pfad.
@@ -11990,6 +12091,76 @@ function applyManualAccountFsk(deviceId) {
 }
 
 /**
+ * 1714 — Die Stufe, die ein Konto sich SELBST gegeben hat. Hoch UND runter.
+ *
+ * Das ist der neue, siebte Schreib-Weg auf `user_auth.fsk_stufe`, und er ist
+ * bewusst ein eigener statt einer Lockerung von {@link setVerifiedAccountFsk}.
+ * Der Unterschied ist nicht Geschmack, sondern was die Zahl BEDEUTET:
+ *
+ *   `setVerifiedAccountFsk` schreibt eine VERBÜRGTE Stufe — geprüfter Nachweis
+ *   heute, EUDI ab ~2027. Sie steigt nur, denn eine einmal geprüfte
+ *   Volljährigkeit wird nicht ungeschehen, und sie zieht Folgen nach sich: ab 16
+ *   `nickname_self_edit`, ab 18 die Loslösung aus der Verwalter-Aufsicht.
+ *
+ *   Diese Funktion schreibt eine SELBSTAUSKUNFT. Sie darf beides, hoch und
+ *   runter (Aras: „sie beliebig ändern"), und sie zieht **keine** dieser Folgen
+ *   nach sich.
+ *
+ * WARUM KEINE FOLGEN — der Punkt, an dem ein Lockern der alten Funktion falsch
+ * gewesen wäre: Die Loslösung bei 18 löscht `guardian_1/2` auf allen Zeilen des
+ * Kontos. Das ist richtig für ein bewiesenes Alter und falsch für einen Tipp auf
+ * eine Kachel — ein Zwölfjähriger könnte sich damit aus seiner Familie
+ * herausklicken, und zurück führt kein Weg (**S15**: ein Umbau lässt nichts
+ * zurück, und eine gelöste Verknüpfung ist verloren). Es gibt heute 66 solcher
+ * Familien. Dasselbe für `nickname_self_edit`: eine Erlaubnis, die auf einer
+ * Selbstauskunft ruht und nach dem Herabstufen stehen bliebe, wäre eine
+ * Einbahnstraße, die niemand bestellt hat.
+ *
+ * Was die Stufe BEWIRKT, ändert sich dadurch nicht — `FSK_REQUIRED`,
+ * `spaceFskDenial` und das Verzeichnis-Band lesen sie wie jede andere. Aus einem
+ * Schutz wird ein Filter, aber der Filter greift.
+ *
+ * Gibt die neue Stufe zurück, oder null wenn nichts zu tun war.
+ */
+function setSelfChosenAccountFsk(deviceId, newFsk) {
+  if (!db || !deviceId) return null;
+  if (!FSK_LEVELS.includes(newFsk)) return null;
+
+  const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+  if (!rows.length || !rows[0].values.length) return null;
+
+  db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, deviceId]);
+
+  // Kontoweit gleichziehen: die Stufe gilt dem KONTO, nicht dem Gerät. Ohne das
+  // läse `getAccountFsk` (es nimmt das Maximum über alle Zeilen) nach einer
+  // Herabstufung weiter die alte, höhere Stufe eines Zweitgeräts — die Senkung
+  // wäre wirkungslos, und zwar still.
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  if (eudiHash) {
+    const linked = db.exec(
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
+      [eudiHash]
+    );
+    const payload = JSON.stringify({ type: 'account_fsk_synced', fsk_stufe: newFsk, self_set: true });
+    for (const row of (linked.length ? linked[0].values : [])) {
+      const id = row[0];
+      // Ohne `WHERE fsk_stufe < ?` — anders als bei propagateFskToAccount ist das
+      // hier der ganze Zweck. Ein abgespaltenes Profil bleibt außen vor
+      // (is_separated = 0 oben), das ist sein Sinn.
+      db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, id]);
+      if (id === deviceId) continue; // hat den Wert schon lokal
+      const sockets = onlineUsers.get(id);
+      if (!sockets) continue;
+      for (const ws of sockets) {
+        if (ws.readyState === 1) { try { ws.send(payload); } catch {} }
+      }
+    }
+  }
+
+  return newFsk;
+}
+
+/**
  * Liefert Online-Sockets von verknüpften, nicht-abgespaltenen Geräten zurück
  * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
  * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
@@ -15047,7 +15218,7 @@ const server = createServer(async (req, res) => {
       // schlichteren Grund: das ist die eine Antwort, aus der das Antrags-Formular
       // sie liest. Ein zweiter Weg für denselben Wert wäre nur eine zweite Stelle,
       // die auseinanderlaufen kann.
-      const spaceFskRequestable = requestableFskLevels(spaceId);
+      const spaceFskRequestable = settableSpaceFskLevels();
       const withAlId = (s) => ({
         ...s,
         al_id: spaceAlId,
@@ -20105,24 +20276,11 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // 1156: Die Obergrenze — beantragbar ist nur, was die Gründungs-Stufe des
-      // HAUSES hergibt, dazu was das Haus schon trägt (`requestableFskLevels`).
-      // Sie ist KEINE Sicherheits-Schranke: ein Antrag ist keine Freischaltung,
-      // geprüft und eingetragen wird von Hand. Sie ist die Regel, nach der die
-      // Oberfläche anbietet und dieser Endpunkt annimmt — beide Enden müssen
-      // dieselbe Rechnung fahren, sonst böte die eine Seite an, was die andere
-      // abweist. Die Oberfläche bekommt die Menge über den Anker
-      // (`POST /spaces/:id/subscription`), hier wird sie am Haus nachgerechnet.
-      let fskZielStufen = null;
-      if (fieldKey === 'fsk') {
-        fskZielStufen = parseFskTargetLevels(targetKey);
-        const beantragbar = requestableFskLevels(String(space_id));
-        if (!fskZielStufen || fskZielStufen.some((l) => !beantragbar.includes(l))) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'invalid_target', field: 'target_value' }));
-          return;
-        }
-      }
+      // 1714: Hier stand der FSK-Zweig samt Obergrenze (1156). Beides ist weg —
+      // die Stufe wird nicht mehr beantragt, sondern eingestellt
+      // (`POST /fsk/space-set`). Beantragt wird über diesen Endpunkt nur noch das
+      // Modul-Aus, und das trägt keine Stufen-Menge.
+      const fskZielStufen = null;
 
       // E-Mail-Form. Geprüft wird die FORM, nicht die Ernsthaftigkeit — ob eine
       // Adresse echt benutzt wird, sieht der Server ohnehin nicht, und
@@ -23466,6 +23624,113 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /fsk/self-set — ein Konto setzt seine eigene Stufe (1714) ─────────
+  //
+  // Der siebte und einzige Weg, auf dem eine Stufe aus der App kommt. Er gibt
+  // die Selbstauskunft NICHT dem Aufruf frei (**S17**): unterschrieben wird mit
+  // dem Identitäts-Schlüssel, den das Gerät im WS-Login bewiesen hat
+  // (`verifyEcdsaSignature` liest ihn aus `onlineIdentityKeys`, nicht aus dem
+  // Paket). Der Aufrufer sagt also, WELCHE Stufe er will — wer er ist, sagt
+  // weiterhin der Anker.
+  //
+  // Das ist der Unterschied zum Loch aus 1056: dort trug der WS-Login die vom
+  // Gerät gemeldete Stufe einfach ein, und damit konnte JEDER FREMDE ein Konto
+  // auf 18 heben. Hier kann jeder nur sein eigenes.
+  if (req.method === 'POST' && req.url === '/fsk/self-set') {
+    try {
+      if (!FSK_SELF_SET_ENABLED) {
+        // Kein stilles Nein: der Hebel ist ein Zustand, den der Mensch nicht
+        // auflösen kann, und die App soll ihn benennen können (**P14**).
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'self_set_disabled', message: 'Die Entwicklungsphase ist beendet — die Stufe kommt jetzt aus dem Nachweis.' }));
+        return;
+      }
+      const body = await readBody(req);
+      const { device_id, fsk_level, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !signature || !timestamp || fsk_level === undefined || fsk_level === null) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id, fsk_level, signature, timestamp erforderlich' }));
+        return;
+      }
+      const level = Number(fsk_level);
+      if (!FSK_LEVELS.includes(level)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fsk_level_invalid', message: 'Gültig sind 0, 6, 12, 16, 18.' }));
+        return;
+      }
+      // Frisch, wie bei /child-settings/update: eine alte Unterschrift darf nicht
+      // beliebig oft nachgespielt werden.
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Die Stufe steht MIT in der unterschriebenen Zeichenkette. Ohne sie wäre
+      // eine abgefangene Unterschrift für jede beliebige Stufe gültig.
+      //
+      // `verifyIdentityOwnership`, nicht `verifyEcdsaSignature` — und das ist
+      // KEINE Lockerung von **S17**, sondern der Wegfall einer Abhängigkeit, die
+      // hier bricht. Der zweite Weg ist SELBST-ZERTIFIZIEREND: der Server leitet
+      // die Kennung aus dem mitgelieferten Schlüssel ab und vergleicht sie mit
+      // der behaupteten (`deviceIdSelfCertifies`). Ein fremder Schlüssel auf
+      // einer fremden Kennung fällt damit genauso durch wie vorher — er kann
+      // seinen eigenen Fingerabdruck nicht zu einer fremden Kennung machen.
+      //
+      // Gebraucht wird er im EINGANG: dort ruft die App genau in dem Fenster, in
+      // dem ihre WS-Anmeldung gerade erst anläuft. `verifyEcdsaSignature` liest
+      // den Schlüssel aber ausschließlich aus `onlineIdentityKeys`, also aus
+      // einer FERTIG angemeldeten Verbindung — die Wahl scheiterte dann mit
+      // `invalid_signature`, und die Oberfläche schriebe „die Bestätigung auf
+      // deinem Gerät kam nicht zustande". Das wäre nicht nur unbequem, sondern
+      // der FALSCHE Grund: die Unterschrift war in Ordnung, der Server konnte sie
+      // nur nicht prüfen. Ein falscher Grund ist schlimmer als ein vager
+      // (**P14**). Derselbe Griff wie bei `/child-link` und `/fsk/space-set`.
+      const valid = await verifyIdentityOwnership(
+        device_id, signature, device_id + 'fsk_self_set' + level + timestamp, public_key_jwk ?? null,
+      );
+      if (!valid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const known = db && db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [device_id]);
+      if (!known || !known.length || !known[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_not_found' }));
+        return;
+      }
+      // Die Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis Stufe 12.
+      // Ab 12 gilt `isChildSelfDetermined` und der Verwalter hat ohnehin nichts
+      // mehr zu sagen; dieselbe Linie, die die App schon zieht.
+      //
+      // Was diese Ausnahme NICHT leistet, steht in 1715 und gehört hierher, damit
+      // niemand sie für einen Riegel hält: sie hält das BESTEHENDE Konto eines
+      // betreuten Kindes. Sie hindert niemanden daran, sich ein zweites Konto
+      // anzulegen — ein frisches hat nie einen Verwalter. Das ist bewusst offen.
+      const { v1, v2 } = getAccountGuardians(device_id);
+      if ((v1 || v2) && getAccountFsk(device_id) < SELF_DETERMINATION_FSK) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'guardian_sets_fsk',
+          message: 'Dein Verwalter setzt deine Stufe. Du kannst ihn um eine höhere bitten.',
+        }));
+        return;
+      }
+      const applied = setSelfChosenAccountFsk(device_id, level);
+      if (applied === null) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fsk_not_applied' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, fsk_stufe: applied }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── POST /child-settings/update — Verwalter ändert Kind-Einstellung (ECDSA) ─
   if (req.method === 'POST' && req.url === '/child-settings/update') {
     try {
@@ -23551,12 +23816,27 @@ const server = createServer(async (req, res) => {
         // ihm etwas zu öffnen. Sie einem unbestätigten Verwalter zu nehmen,
         // machte sein Kind FREIER — das Gegenteil von R1.
         if (denyIfGuardianUnconfirmed(res, guardian_id)) return;
+        // 1714: Die erlaubte Menge wächst um GENAU einen Wert — {0,6} → {0,6,12}.
+        //
+        // Aras, 06.09.2026: „Verwalter bzw. ein Elternteil sollte nur FSK 0 oder 6
+        // einstellen können, das Kind soll dann selber alles weiter machen."
+        // Streng gelesen wäre 12 damit nicht erlaubt; **12 ist aber kein
+        // Einstellwert, sondern der Ausgang** — der zweite Halbsatz trägt es. Der
+        // Verwalter verwaltet 0 und 6, und seine Zustimmung zur Bitte des Kindes
+        // ist die Entlassung daraus: ab 12 greift `isChildSelfDetermined`, das
+        // Kind wählt selbst und fragt niemanden mehr. (Auslegung des CEO, 1714p,
+        // dort ausdrücklich als seine gekennzeichnet.)
+        //
+        // 16 und 18 bleiben draußen. Nicht aus Vorsicht, sondern weil es dafür
+        // keinen Empfänger gibt: ab 12 hat der Verwalter ohnehin nichts mehr zu
+        // sagen, ein Auftrag auf 16 liefe also ins Leere — und ein Auftrag, der
+        // ins Leere läuft, sieht für den Verwalter aus wie einer, der greift.
         const targetFsk = Number(fsk_level);
-        if (targetFsk !== 0 && targetFsk !== 6) {
+        if (targetFsk !== 0 && targetFsk !== 6 && targetFsk !== SELF_DETERMINATION_FSK) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             error: 'fsk_level_invalid',
-            message: 'Verwalter darf nur FSK 0 oder 6 setzen (12/16/18 über EUDI durchs Kind).',
+            message: 'Verwalter darf FSK 0, 6 oder 12 setzen — ab 12 entscheidet das Kind selbst.',
           }));
           return;
         }
@@ -27046,6 +27326,90 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /fsk/space-set — der Gründer stellt die Stufe seines Hauses ein ──
+  //
+  // 1714q (Aras): „Nicht weg, nur umbauen, das der Haus selber entscheiden kann,
+  // ohne den Weg zu mir und wenn EUDI rauskommt, binden wir es einfach an EUDI.
+  // Das wars dann." Aus dem ANTRAG an uns wird eine EINSTELLUNG des Hauses.
+  //
+  // **Kein Phasen-Hebel.** Anders als `/fsk/self-set` ist das kein Aussetzen auf
+  // Zeit: Aras will den Weg zu ihm dauerhaft los. Was mit EUDI kommt, bindet die
+  // KONTO-Stufe des Gründers — die speist hier hinein, ohne dass an dieser Stelle
+  // etwas umgebaut werden müsste.
+  //
+  // **Wer setzen darf, liest der Server am Haus, nie aus dem Aufruf** (**S17**).
+  // Zwei Schritte, in dieser Reihenfolge: erst der Schlüsselbesitz
+  // (`verifyIdentityOwnership` — Live-Schlüssel der offenen WS-Verbindung oder
+  // ein mitgelieferter selbst-zertifizierender), dann die Herkunft des Hauses
+  // (`isSpaceFounderActor` liest `public_spaces.gruender_id` bzw. den Anker). Die
+  // `gruender_id` im Körper ist damit eine Behauptung, die geprüft wird, kein
+  // Ausweis. Mechanik wörtlich von `DELETE /spaces/:id` und `GET /fsk/status/:id`.
+  //
+  // **Die Stufen stehen MIT in der unterschriebenen Zeile.** Sonst wäre eine
+  // abgefangene Unterschrift für jede beliebige Menge gültig — derselbe Grund wie
+  // bei `/fsk/self-set`. Eigener Verb-Teil (`space-fsk-set`), damit keine
+  // Unterschrift aus einem anderen Verfahren derselben Kette hier durchgeht.
+  //
+  // **Was sich NICHT ändert: was die Stufe bewirkt.** `spaceBaseFskLevels`,
+  // `spaceFskDenial` (Beitritt, Verkehr, Anruf, Verwalter-Zustimmung) und das
+  // Verzeichnis-Band entscheiden weiter genau wie vorher. Umgebaut ist allein,
+  // woher die Menge kommt.
+  if (req.method === 'POST' && req.url === '/fsk/space-set') {
+    try {
+      const body = await readBody(req);
+      const { space_id, gruender_id, fsk_stufen, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body);
+      if (!space_id || !gruender_id || !signature || !timestamp || !Array.isArray(fsk_stufen)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id, gruender_id, fsk_stufen, signature, timestamp erforderlich' }));
+        return;
+      }
+      const tsNum = Number(timestamp);
+      if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      // Die Menge wird VOR dem Prüfen kanonisiert, damit Aufrufer und Server
+      // dieselbe Zeichenkette unterschreiben, egal in welcher Reihenfolge oder
+      // wie oft eine Stufe im Aufruf stand.
+      const menge = normalizeFskLevels(fsk_stufen);
+      if (!menge || !isContiguousFskRange(menge)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'fsk_levels_invalid',
+          message: 'Die Stufen müssen ein zusammenhängender Bereich sein — von einer unteren bis zu einer oberen Grenze, ohne Lücke.',
+        }));
+        return;
+      }
+      const canonical = `space-fsk-set|${space_id}|${gruender_id}|${timestamp}|${JSON.stringify(menge)}`;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, canonical, gruender_public_key_jwk ?? null))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Fail-closed wie am Zwilling: kennt der Server das Haus nicht, ist niemand
+      // sein Gründer — ein Haus, das es nicht gibt, ist damit von einem fremden
+      // nicht zu unterscheiden. Der Aufrufer erfährt nur, dass ER es nicht
+      // gegründet hat, und das weiß er schon.
+      if (!isSpaceFounderActor(String(space_id), String(gruender_id))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
+      const gesetzt = setOwnSpaceFskLevels(String(space_id), menge);
+      if (!gesetzt) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'fsk_not_applied' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, fsk_stufen: gesetzt, fsk_stufe: fskLevelsFloor(gesetzt) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── GET /fsk/status/:id — FSK-Status eines Spaces prüfen ──────────────────
   //
   // 366ad: Freigegeben (FSK < 18) ist ein Haus nur, wenn es in der Hand-Liste
@@ -27178,6 +27542,10 @@ const server = createServer(async (req, res) => {
       // Gründungs-Stufe wäre es eine falsche Auskunft — ein Zwölfer-Haus ohne
       // jeden Antrag stünde als „freigegeben" da.
       approved: effectiveApprovedFskLevels(spaceId) !== null,
+      // 1714: Woher die Menge kommt. Ohne das könnte der Schirm „vom Gründer
+      // eingestellt" nicht von „vom Haus geerbt" unterscheiden — und der Gründer
+      // läse eine Zahl, ohne zu wissen, ob sie seine ist.
+      self_set: ownSpaceFskLevels(spaceId) !== null,
       fsk_stufe: effective,
       fsk_stufen: levels,
       letzter_heartbeat,

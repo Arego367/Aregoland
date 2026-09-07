@@ -263,6 +263,11 @@ const GAP_SPACE = gebundeneHausKennung(gapFounder.deviceId, 'floor-gap-1140');
 const YOUNG_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-young-1156');
 const YOUNG_APPROVED_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-young-approved-1156');
 const GAP_YOUNG_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-gap-young-1206');
+// 1714: Zwei EIGENE Häuser fürs Einstellen. Die Abschnitte darunter lesen
+// YOUNG_SPACE und YOUNG_APPROVED_SPACE weiter als unverändert — wer dort
+// hineinschreibt, macht ihre Messung zu einer über seinen eigenen Aufbau.
+const SET_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-set-1714');
+const SET_APPROVED_SPACE = gebundeneHausKennung(youngFounder.deviceId, 'floor-set-approved-1714');
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -277,6 +282,8 @@ async function run() {
         // 1206: dieselbe Menge mit Lücke wie GAP_SPACE — aber unter einem
         // minderjährigen Gründer. Die beiden Häuser sehen von außen gleich aus.
         [GAP_YOUNG_SPACE]: [0, 6, 12],
+        // 1714: Hand-Freigabe, die von der eigenen Einstellung überstimmt wird.
+        [SET_APPROVED_SPACE]: 0,
       }),
       // 1156: Der Antrags-Endpunkt läuft hier mit — der Server darf dabei NIE ein
       // echtes Issue anlegen, auch nicht, wenn die Bau-Umgebung ein Token gesetzt
@@ -493,58 +500,72 @@ async function run() {
       assertTrue(!spaces.some((s) => s.space_id === GAP_SPACE), 'für FSK 18 unsichtbar');
     });
 
-    // ── 7) 1156: Die Obergrenze fürs BEANTRAGEN ──────────────────────────────
+    // ── 7) 1714: Die Stufe ist eine EINSTELLUNG, keine Obergrenze mehr ───────
     //
-    // „Maximale FSK nur nach Gründer, wenn der FSK 12 ist, darf er nur FSK 12."
-    // Sie ist keine Sicherheits-Schranke (ein Antrag ist keine Freischaltung),
-    // sondern die Regel, nach der die Oberfläche anbietet und der Endpunkt
-    // annimmt — deshalb muss sie an BEIDEN Enden dieselbe sein. Der Client
-    // erfährt sie am Anker, der Server rechnet sie am Antrag nach.
-    await check('1156: erster Anker eines Zwölfjährigen → Gründungs-Stufe {12}, beantragbar {0,6,12}', async () => {
+    // Verlässlichkeit der 1714-Halte, gemessen gegen 7fb15b56, je 5 Läufe:
+    //   heiler Baum 0/5 rot (davor und danach, beide 0/5).
+    //   Je Halt ein eigener Mutant, jeder stirbt an einem ANDEREN:
+    //     `ownSpaceFskLevels` aus `spaceBaseFskLevels`   -> „sie gilt am Haus"
+    //     Hand-Freigabe wieder VOR der Einstellung       -> „schlägt die Freigabe"
+    //     Lücken-Prüfung entfernt                        -> „Lücke nicht darstellbar"
+    //     `isSpaceFounderActor` entfernt                 -> „nur der Gründer", 5/5 rot
+    //     Obergrenze zurück ([0,6,12])                   -> „keine Obergrenze mehr"
+    //   Und einer, der GRÜN bleiben muss: die drei neuen Funktionen durchgängig
+    //     umbenannt und der Lücken-Grundtext umformuliert -> 38/38 grün. Der Lauf
+    //     hängt an Status, Fehlercode und tatsächlicher Menge, nicht an Namen.
+    //
+    // **Bis 1714 stand hier die Obergrenze aus 1156** („Maximale FSK nur nach
+    // Gründer" — Aras damals). Sie ist weg, und zwar auf Aras' eigenen Wunsch:
+    // „Nicht weg, nur umbauen, das der Haus selber entscheiden kann, OHNE DEN WEG
+    // ZU MIR" (1714q). Mit der Obergrenze käme ein Zwölfer-Haus nie ohne ihn zum
+    // Erwachsenen-Haus — genau der Weg, den er loswerden will.
+    //
+    // Der Abschnitt ist darum umgestellt, nicht gestrichen: gemessen wird jetzt,
+    // dass die Grenze WIRKLICH weg ist (an beiden Enden, Anker und Endpunkt) und
+    // dass an ihre Stelle eine Einstellung getreten ist, die trägt.
+    async function setzeStufen(spaceId, levels, wer = youngFounder) {
+      const ts = Date.now();
+      const menge = JSON.stringify(levels);
+      const signature = await signCanonical(
+        wer.privateKey,
+        `space-fsk-set|${spaceId}|${wer.deviceId}|${ts}|${menge}`,
+      );
+      const res = await fetch(`${BASE}/fsk/space-set`, {
+        method: 'POST',
+        headers: { ...JSON_H },
+        body: JSON.stringify({
+          space_id: spaceId, gruender_id: wer.deviceId, fsk_stufen: levels,
+          signature, timestamp: ts, gruender_public_key_jwk: wer.publicKeyJwk,
+        }),
+      });
+      return { status: res.status, json: await res.json().catch(() => ({})) };
+    }
+
+    await check('1714: erster Anker eines Zwölfjährigen → Gründungs-Stufe {12}, einstellbar sind alle fünf', async () => {
       const { status, json } = await anchor(youngFounder, YOUNG_SPACE);
       assertEq(status, 200, 'status');
+      // Die Gründungs-Stufe bleibt einelementig — das ist die Sperre nach oben
+      // (1133h) und damit die WIRKUNG. Sie ist von 1714 unberührt.
       assertLevels(json.fsk_levels, [12], 'Gründungs-Stufe (einelementig, Sperre nach oben)');
-      assertLevels(json.fsk_requestable, [0, 6, 12], 'beantragbar bis zur Stufe des Gründers');
+      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'keine Obergrenze mehr an der Gründungs-Stufe');
     });
 
-    await check('1156: Haus ohne Gründungs-Stufe → alle fünf beantragbar', async () => {
+    await check('1714: auch ein Haus ohne Gründungs-Stufe bekommt alle fünf', async () => {
       const { status, json } = await anchor(unapprovedFounder, UNAPPROVED_SPACE);
       assertEq(status, 200, 'status');
-      // „Keine Zeile" heißt 18 — das ist die vereinbarte Kodierung (ein
-      // FSK-18-Gründer bekommt absichtlich keine), kein Fail-open.
       assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'volle Menge');
     });
 
-    await check('1156: Hand-Freigabe über der Gründungs-Stufe kommt dazu', async () => {
-      const { status, json } = await anchor(youngFounder, YOUNG_APPROVED_SPACE);
-      assertEq(status, 200, 'status');
-      assertLevels(json.fsk_levels, [0, 6, 12, 16, 18], 'die Freigabe schlägt die Gründungs-Stufe');
-      // Ohne die Vereinigung böte die Oberfläche hier {0,6,12} an, obwohl das
-      // Haus schon alle fünf trägt — das läse sich als Herabstufungs-Angebot.
-      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'was das Haus schon hat, bleibt beantragbar');
-    });
-
-    await check('1156: der Status-Endpunkt trägt die Obergrenze NICHT', async () => {
-      // Bis 1266 war das eine R4-Sache: `GET /fsk/status/:id` stand ohne jeden
-      // Nachweis offen, und bei einem Haus mit Freigabe verdeckt die Freigabe die
-      // Gründungs-Stufe — eine Obergrenze daneben stellte sie wieder frei („der
-      // Gründer war zwölf"), an jeden, der die Haus-ID kennt. Seit 1266 kommt
-      // ohnehin nur der Gründer herein; die Obergrenze bleibt trotzdem weg, weil
-      // ein zweiter Weg für denselben Wert nur eine zweite Stelle wäre, die
-      // auseinanderlaufen kann.
+    await check('1714: der Status-Endpunkt trägt weiterhin KEINE Obergrenze', async () => {
+      await anchor(youngFounder, YOUNG_APPROVED_SPACE);
+      // Unverändert aus 1266: ein zweiter Weg für denselben Wert wäre eine
+      // zweite Stelle, die auseinanderlaufen kann.
       const { json } = await fskStatus(YOUNG_APPROVED_SPACE, youngFounder);
       assertLevels(json.fsk_stufen, [0, 6, 12, 16, 18], 'Menge des Hauses');
       assertEq(json.fsk_requestable, undefined, 'keine Obergrenze am Status-Endpunkt');
     });
 
-    // Derselbe Deckel am Antrags-Endpunkt. Ohne ihn böte die Oberfläche zwar
-    // nichts über der Grenze an, der Endpunkt nähme es aber trotzdem an — und
-    // „ausblenden" ist kein Riegel (S12).
-    //
-    // 1206: Der Antrag ist gründer-signiert. `wer` unterschreibt und stellt sich
-    // dabei als sich selbst vor — für die Obergrenze ist das der echte Gründer,
-    // für die Orakel-Probe weiter unten ein Fremder mit eigenem, echtem
-    // Schlüssel.
+    // Der ANTRAG auf eine Stufe ist weg — sie wird eingestellt.
     let antragIp = 0;
     async function antrag(spaceId, targetValue, wer = youngFounder) {
       const ts = Date.now();
@@ -554,9 +575,6 @@ async function run() {
       );
       const res = await fetch(`${BASE}/space-protection-request`, {
         method: 'POST',
-        // Jeder Antrag mit eigener Absender-IP: die Pro-IP-Bremse (20/Minute)
-        // gehört nicht zu dem, was hier gemessen wird — sonst hinge die Zahl der
-        // Prüfungen an ihr, und die nächste zusätzliche Probe fiele um.
         headers: { ...JSON_H, 'x-forwarded-for': `198.51.100.${(antragIp++) % 250}` },
         body: JSON.stringify({
           space_id: spaceId, gruender_id: wer.deviceId,
@@ -569,61 +587,99 @@ async function run() {
       return { status: res.status, json: await res.json().catch(() => ({})) };
     }
 
-    await check('1156: Antrag über der Obergrenze → 400 invalid_target', async () => {
-      for (const ziel of ['16', '18', '0,6,12,16,18']) {
+    await check('1714: ein FSK-Antrag ist kein Antrag mehr → 400 invalid_field', async () => {
+      for (const ziel of ['12', '16', '0,6,12']) {
+        // YOUNG_SPACE, nicht SET_SPACE: ein abgewiesener Antrag ändert nichts,
+        // und dieses Haus hat hier schon seinen Anker.
         const { status, json } = await antrag(YOUNG_SPACE, ziel);
         assertEq(status, 400, `status für "${ziel}"`);
-        assertEq(json.error, 'invalid_target', `error für "${ziel}"`);
-        assertEq(json.field, 'target_value', `field für "${ziel}"`);
+        assertEq(json.error, 'invalid_field', `error für "${ziel}"`);
       }
     });
 
-    await check('1156: Antrag bis zur Obergrenze kommt durch', async () => {
-      for (const ziel of ['0', '0,6,12', '12']) {
-        const { status, json } = await antrag(YOUNG_SPACE, ziel);
-        // Ohne Forgejo-Token endet ein gültiger Antrag genau hier — das beweist,
-        // dass alle Prüfungen davor ihn durchgelassen haben.
-        assertEq(status, 503, `status für "${ziel}"`);
-        assertEq(json.error, 'forgejo_token_missing', `error für "${ziel}"`);
+    await check('1714: der Gründer stellt seine Stufen selbst ein — auch über der Gründungs-Stufe', async () => {
+      // Das ist der Kern des Umbaus: ein Zwölfer-Haus wird zum Erwachsenen-Haus,
+      // ohne dass jemand zustimmt.
+      await anchor(youngFounder, SET_SPACE);
+      const { status, json } = await setzeStufen(SET_SPACE, [12, 16, 18]);
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_stufen, [12, 16, 18], 'gesetzte Menge');
+      const nach = await fskStatus(SET_SPACE, youngFounder);
+      assertLevels(nach.json.fsk_stufen, [12, 16, 18], 'und sie gilt am Haus');
+      assertEq(nach.json.self_set, true, 'der Schirm kann sie als EIGENE Einstellung erkennen');
+      assertEq(nach.json.approved, false, 'ohne dass sie als Hand-Freigabe durchgeht');
+    });
+
+    await check('1714: die eigene Einstellung schlägt die Hand-Freigabe', async () => {
+      // Die zwei bestehenden Freigaben behalten ihre Stufen (**S15**) — bis ihr
+      // Gründer selbst etwas anderes einstellt. Stünde die Freigabe davor, hätte
+      // die Einstellung für genau diese Häuser keine Wirkung, und der Schirm
+      // zeigte etwas an, das nicht gilt (**P16**).
+      await anchor(youngFounder, SET_APPROVED_SPACE);
+      const vorher = await fskStatus(SET_APPROVED_SPACE, youngFounder);
+      assertLevels(vorher.json.fsk_stufen, [0, 6, 12, 16, 18], 'Vorbedingung: die Freigabe gilt');
+      assertEq(vorher.json.self_set, false, 'Vorbedingung: noch nichts selbst eingestellt');
+      const { status } = await setzeStufen(SET_APPROVED_SPACE, [0, 6]);
+      assertEq(status, 200, 'status');
+      const nach = await fskStatus(SET_APPROVED_SPACE, youngFounder);
+      assertLevels(nach.json.fsk_stufen, [0, 6], 'die eigene Einstellung gilt');
+      assertEq(nach.json.approved, true, 'die Hand-Freigabe steht weiter da, sie wird nur überstimmt');
+    });
+
+    await check('1714: eine LÜCKE ist nicht darstellbar → 400', async () => {
+      // **S12**: Schutz wird unmöglich gemacht, nicht verboten. Die Oberfläche
+      // bietet zwei Enden an; ohne diese Prüfung wäre die Lückenlosigkeit bloß
+      // eine Eigenschaft des Schirms, und ein direkter Aufruf ginge daran vorbei.
+      for (const lueckig of [[0, 12], [0, 6, 18], [6, 16]]) {
+        const { status, json } = await setzeStufen(SET_SPACE, lueckig);
+        assertEq(status, 400, `status für ${JSON.stringify(lueckig)}`);
+        assertEq(json.error, 'fsk_levels_invalid', `error für ${JSON.stringify(lueckig)}`);
       }
+      // Gegenprobe: derselbe Aufruf mit einem zusammenhängenden Bereich geht.
+      const gut = await setzeStufen(SET_SPACE, [0, 6, 12]);
+      assertEq(gut.status, 200, 'ein zusammenhängender Bereich kommt durch');
     });
 
-    await check('1156: am freigegebenen Haus desselben Gründers geht auch 18', async () => {
-      const { status, json } = await antrag(YOUNG_APPROVED_SPACE, '0,6,12,16,18');
-      assertEq(status, 503, 'status');
-      assertEq(json.error, 'forgejo_token_missing', 'error');
+    await check('1714: nur der Gründer stellt ein (S17)', async () => {
+      // `unapprovedFounder` hat einen echten, bewiesenen Schlüssel — er ist nur
+      // nicht der Gründer. Wer setzen darf, liest der Server am Haus.
+      const { status, json } = await setzeStufen(SET_SPACE, [18], unapprovedFounder);
+      assertEq(status, 403, 'status');
+      assertEq(json.error, 'not_space_founder', 'error');
+      const nach = await fskStatus(SET_SPACE, youngFounder);
+      assertLevels(nach.json.fsk_stufen, [0, 6, 12], 'die Stufen sind unverändert');
     });
 
-    // ── 8) 1206: Die Obergrenze darf niemandem sagen, wie alt der Gründer ist ─
+    // ── 8) 1206/1714: Nichts verrät mehr, wie alt der Gründer ist ────────────
     //
     // Zwei Häuser, nach außen ununterscheidbar: beide tragen die Hand-Freigabe
-    // {0,6,12}, beide sagen das am offenen `GET /fsk/status/:id`. Der Unterschied
-    // steckt allein in der Gründungs-Stufe — 18 beim einen, 12 beim anderen. Bis
-    // 1206 beantwortete der Antrags-Endpunkt genau diesen Unterschied jedem, der
-    // die Haus-ID kannte: „18 geht" gegen „18 geht nicht" heißt „der Gründer ist
-    // jünger als 18" (**R4**).
-    await check('1206: der ECHTE Gründer sieht den Unterschied weiterhin', async () => {
+    // {0,6,12}. Der Unterschied steckt allein in der Gründungs-Stufe — 18 beim
+    // einen, 12 beim anderen. Bis 1206 beantwortete der Antrags-Endpunkt genau
+    // diesen Unterschied jedem, der die Haus-ID kannte: „18 geht" gegen „18 geht
+    // nicht" heißt „der Gründer ist jünger als 18" (**R4**).
+    //
+    // **1206 hat den Kreis der Leser beschnitten, 1714 nimmt die Auskunft selbst
+    // weg.** Ohne Obergrenze gibt es die beiden verschiedenen Antworten nicht
+    // mehr — auch nicht für die echten Gründer. Das ist die stärkere Zusicherung,
+    // und darum steht sie hier statt der alten.
+    await check('1714: auch der ECHTE Gründer sieht den Unterschied nicht mehr', async () => {
       const { status, json } = await anchor(youngFounder, GAP_YOUNG_SPACE);
       assertEq(status, 200, 'Anker steht');
       assertLevels(json.fsk_levels, [0, 6, 12], 'Freigabe mit Lücke');
-      assertLevels(json.fsk_requestable, [0, 6, 12], 'Obergrenze aus der Gründungs-Stufe');
-      // Beim 18er-Gründer desselben Aussehens ist 16 beantragbar …
-      const beimAchtzehner = await antrag(GAP_SPACE, '16', gapFounder);
-      assertEq(beimAchtzehner.status, 503, 'GAP_SPACE (Gründer 18) nimmt 16 an');
-      // … beim Zwölfer nicht. Genau diese zwei Antworten waren die Auskunft.
-      const beimZwoelfer = await antrag(GAP_YOUNG_SPACE, '16');
-      assertEq(beimZwoelfer.status, 400, 'GAP_YOUNG_SPACE (Gründer 12) weist 16 ab');
-      assertEq(beimZwoelfer.json.error, 'invalid_target', 'und zwar als Zielwert-Absage');
+      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'keine Obergrenze mehr');
+      // Beim 18er-Gründer und beim Zwölfer dieselbe Antwort — das WAR die Auskunft.
+      const beimAchtzehner = await anchor(gapFounder, GAP_SPACE);
+      assertLevels(beimAchtzehner.json.fsk_requestable, [0, 6, 12, 16, 18],
+        'GAP_SPACE (Gründer 18) sagt dasselbe');
     });
 
     await check('1206: ein Fremder bekommt an BEIDEN Häusern dieselbe Antwort', async () => {
-      // `unapprovedFounder` hat einen echten, bewiesenen Schlüssel — er ist nur
-      // nicht der Gründer dieser beiden Häuser. Mehr braucht ein Angreifer nicht:
-      // die Haus-ID steht im Einladungslink, die Menge am offenen Status.
+      // Unverändert aus 1206, nur am neuen Endpunkt: die Haus-ID steht im
+      // Einladungslink, die Menge am Status. Mehr braucht ein Angreifer nicht.
       const antworten = new Set();
       for (const haus of [GAP_SPACE, GAP_YOUNG_SPACE]) {
-        for (const ziel of ['12', '16', '18', '0,6,12,16,18']) {
-          const { status, json } = await antrag(haus, ziel, unapprovedFounder);
+        for (const ziel of [[12], [16], [18], [0, 6, 12, 16, 18]]) {
+          const { status, json } = await setzeStufen(haus, ziel, unapprovedFounder);
           antworten.add(`${status}/${json.error}`);
         }
       }
@@ -633,9 +689,7 @@ async function run() {
 
     await check('1206: die beiden Häuser tragen weiterhin denselben Stand', async () => {
       // Die Gegenprobe zur Probe: wäre der Stand der beiden Häuser verschieden,
-      // bewiese die Gleichheit oben nichts. Gelesen wird er seit 1266 von den
-      // beiden ECHTEN Gründern — von außen sind die zwei Häuser inzwischen erst
-      // recht nicht zu unterscheiden (die Prüfung dazu steht in Abschnitt 9).
+      // bewiese die Gleichheit oben nichts.
       const a = (await fskStatus(GAP_SPACE, gapFounder)).json;
       const b = (await fskStatus(GAP_YOUNG_SPACE, youngFounder)).json;
       assertLevels(a.fsk_stufen, [0, 6, 12], 'GAP_SPACE');

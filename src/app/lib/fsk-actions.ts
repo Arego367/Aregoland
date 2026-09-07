@@ -7,7 +7,7 @@
  */
 import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { loadFsk } from "@/app/auth/fsk";
+import { loadFsk, applySelfChosenFsk, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -30,6 +30,75 @@ import {
  * mehr nicht. Die Stufe kommt danach vom Server (`/whoami`, `auth_ok`,
  * `account_fsk_synced`) — die App spiegelt sie nur noch.
  */
+
+/**
+ * 1714 — Die eigene Stufe setzen (Entwicklungsphase). Hoch wie runter.
+ *
+ * **Der Unterschied zu `upgradeFskViaEudi`, das oben mit 1056b gestorben ist,
+ * ist nicht die Unterschrift — es ist die BEDEUTUNG der Zahl.** Jene Funktion
+ * meldete eine gewählte Stufe und schrieb sie lokal als „verifiziert"; ihre
+ * Unterschrift bewies, WER fragt, und wurde als Beweis für das ALTER gelesen.
+ * Diese hier behauptet gar kein Alter: die Stufe ist Selbstauskunft, sie steht
+ * so auf dem Schirm, und sie landet als `method: "self"` im Speicher — wer sie
+ * später liest, sieht ihr an, worauf sie ruht (**S7**).
+ *
+ * Der Server bleibt die Entscheidung, die App die Bitte (**S17**). Er prüft die
+ * Unterschrift gegen den im WS-Login bewiesenen Schlüssel, den Phasen-Hebel und
+ * die Verwalter-Ausnahme; erst wenn er zugestimmt hat, spiegelt die App
+ * ({@link applySelfChosenFsk}). Ein `ok:false` schreibt NICHTS lokal — sonst
+ * stünde in der App eine Stufe, die der Server nicht führt, und die nächste
+ * Server-Antwort nähme sie stumm wieder weg (**P16**).
+ *
+ * `errorCode` ist der Grund, den die Oberfläche hinschreiben kann (**P14**):
+ *   `sign`               — die Unterschrift kam nicht zustande (abgebrochen),
+ *   `offline`            — der Server war nicht erreichbar,
+ *   `guardian_sets_fsk`  — dein Verwalter setzt sie; bitte ihn,
+ *   `self_set_disabled`  — die Entwicklungsphase ist vorbei,
+ *   sonst der rohe Server-Fehler.
+ */
+export interface SelfFskResult {
+  ok: boolean;
+  /** Nur bei `ok:false` gesetzt. */
+  errorCode: string;
+}
+
+export async function setOwnFskLevel(identity: UserIdentity, level: number): Promise<SelfFskResult> {
+  if (!FSK_LEVELS.includes(level as FskLevel)) return { ok: false, errorCode: 'fsk_level_invalid' };
+  const timestamp = new Date().toISOString();
+  let signature: string;
+  try {
+    // Die Stufe steht MIT in der unterschriebenen Zeichenkette — sonst wäre eine
+    // abgefangene Unterschrift für jede beliebige Stufe gültig. Wortgleich zum
+    // Server (`POST /fsk/self-set`).
+    signature = await signData(getSigningKey(identity), identity.deviceId + 'fsk_self_set' + level + timestamp);
+  } catch {
+    return { ok: false, errorCode: 'sign' };
+  }
+  let resp: Response;
+  try {
+    resp = await fetch('/fsk/self-set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // Der öffentliche Schlüssel reist mit: im EINGANG läuft die WS-Anmeldung
+      // gerade erst an, und ohne sie fände der Server keinen Schlüssel zum
+      // Prüfen. Er ist kein Ausweis — der Server leitet die Kennung daraus ab
+      // und vergleicht sie mit der behaupteten (**S17**, `verifyIdentityOwnership`).
+      body: JSON.stringify({
+        device_id: identity.deviceId, fsk_level: level, signature, timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+  } catch {
+    return { ok: false, errorCode: 'offline' };
+  }
+  if (!resp.ok) {
+    let code = `http_${resp.status}`;
+    try { code = (await resp.json())?.error ?? code; } catch { /* kein JSON-Körper */ }
+    return { ok: false, errorCode: code };
+  }
+  applySelfChosenFsk(level);
+  return { ok: true, errorCode: '' };
+}
 
 /**
  * Tür A — eigenes Konto anlegen. Legt den Konto-Anker (EUDI-Hash) und das

@@ -2380,6 +2380,49 @@ export function isEmailShaped(value: string): boolean {
  * EIGENEN Identität; sie ist die einzige, die wir beweisen können, und der
  * Server hält sie gegen den Gründer, den er zum Haus kennt.
  */
+/**
+ * 1714 — Der Gründer stellt die FSK-Stufen seines Hauses selbst ein.
+ *
+ * Löst den Antrags-Weg für die Stufe ab (Aras, 1714q: „das der Haus selber
+ * entscheiden kann, ohne den Weg zu mir"). Der Antrag bleibt für das Modul-Aus.
+ *
+ * **Die Menge steht MIT in der unterschriebenen Zeile** — kanonisch, also
+ * aufsteigend und doppelfrei, damit beide Seiten dieselbe Zeichenkette bilden.
+ * Ohne sie wäre eine abgefangene Unterschrift für jede beliebige Menge gültig.
+ * Eigener Verb-Teil (`space-fsk-set`), damit keine Unterschrift aus einem anderen
+ * Verfahren derselben Kette hier durchgeht.
+ *
+ * **Nur der Gründer** — geprüft am Server (`isSpaceFounderActor`), nicht hier
+ * (**S17**). Diese Funktion unterschreibt bloß.
+ */
+export async function setSpaceFskLevels(
+  spaceId: string,
+  gruenderId: string,
+  levels: FskLevel[],
+  auth: SpaceOwnerAuth,
+): Promise<{ ok: true; fsk_stufen: FskLevel[] } | { ok: false; error: string }> {
+  try {
+    const menge = normalizeFskLevels(levels);
+    if (!menge) return { ok: false, error: 'fsk_levels_invalid' };
+    const timestamp = Date.now();
+    const canonical = `space-fsk-set|${spaceId}|${gruenderId}|${timestamp}|${JSON.stringify(menge)}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/fsk/space-set`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        space_id: spaceId, gruender_id: gruenderId, fsk_stufen: menge,
+        signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
+    return { ok: true, fsk_stufen: normalizeFskLevels(json.fsk_stufen) ?? menge };
+  } catch {
+    return { ok: false, error: 'offline' };
+  }
+}
+
 export async function submitSpaceProtectionRequest(data: {
   space_id: string;
   gruender_id: string;

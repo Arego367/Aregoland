@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { nimmFskWahl } from './fsk-choice-step';
 
 /**
  * Erst-Start von außen (Aufgabe 896, neu gefasst mit 1056m).
@@ -99,6 +100,9 @@ async function expectInsideApp(page: import('@playwright/test').Page) {
 async function rightIn(page: import('@playwright/test').Page) {
   await throughConsentGate(page);
   await page.getByText('Neues Konto anlegen').first().click();
+  // 1714: der dritte Schritt — die eigene Stufe. Gemeinsamer Helfer, weil ihn
+  // jeder Lauf nehmen muss, der durch die echte Tür geht.
+  await nimmFskWahl(page);
 }
 
 test.describe('Erst-Start von außen', () => {
@@ -121,10 +125,16 @@ test.describe('Erst-Start von außen', () => {
     await expect(page.locator('#onboarding-name')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^FSK \d+$/ })).toHaveCount(0);
 
-    // Und die Tür ist selbst die Aktion — kein Zwischenbildschirm mit
-    // Bestätigen-Knopf mehr.
+    // 1714: Hinter der Tür steht genau EIN Schritt — die eigene Stufe. Bis
+    // dahin stand hier „kein Zwischenbildschirm"; der Schritt kommt mit der
+    // freien Wahl zurück (1715), als voller Bildschirm in derselben Folge wie
+    // Schritt 1 und 2 (Entwurf des Designers, Fassung A).
     await page.getByText('Neues Konto anlegen').first().click();
-    await expectInsideApp(page);
+    await expect(page.getByRole('heading', { name: 'Was willst du ausprobieren?' })).toBeVisible();
+    // Und dort steht der Phasen-Satz — dort, wo er eine Folge hat (0.1.59).
+    await expect(page.getByText(/Entwicklungsphase — deine Stufe ist Selbstauskunft/)).toBeVisible();
+    // Was man BEKOMMT, nie was fehlt: kein „ab 18 verfügbar" (Katalog-Regel 1).
+    await expect(page.getByText(/verfügbar|gesperrt|nicht möglich/)).toHaveCount(0);
   });
 
   test('nach der Tür ist der Mensch drin — auf FSK 0, unbestätigt', async ({ page }) => {
@@ -133,10 +143,16 @@ test.describe('Erst-Start von außen', () => {
     // Drin heißt: die App steht und das Onboarding ist weg.
     await expectInsideApp(page);
 
-    // Genau so, wie Aras es wollte: FSK 0, nicht bestätigt — und trotzdem drin.
+    // 1714: Die TÜR setzt weiterhin keine Stufe — das Konto steht auf 0, und
+    // nur die ausdrückliche Wahl im dritten Schritt hebt sie. Hier ist sie am
+    // Server gescheitert (kein Signaling im E2E), also bleibt der sichere Stand
+    // stehen: die App schreibt erst, wenn der Server zugestimmt hat (**S17**,
+    // **P16**). Das ist die schärfere Fassung der alten Zeile — sie mass, dass
+    // die Tür nichts setzt, diese misst zusätzlich, dass eine ABGELEHNTE Wahl
+    // auch nichts setzt.
     const fsk = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_fsk') || '{}'));
-    expect(fsk.level, 'Die Tür hat eine Stufe gesetzt — Selbstauskunft ist weg (P1)').toBe(0);
-    expect(fsk.verified, 'Die Tür hat das Konto selbst bestätigt — das darf sie nicht').not.toBe(true);
+    expect(fsk.level, 'Eine abgelehnte Wahl hat trotzdem eine Stufe gesetzt').toBe(0);
+    expect(fsk.verified, 'Eine abgelehnte Wahl hat das Konto bestätigt — das darf sie nicht').not.toBe(true);
 
     // Der Konto-Anker muss trotzdem entstanden sein — an ihm hängen
     // Gerätekopplung, Wiederherstellung und Sperrbildschirm.

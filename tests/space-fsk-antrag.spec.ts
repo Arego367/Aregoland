@@ -1,26 +1,34 @@
 /**
- * Aufgabe 1156 Schritt C — Der Schutz-Antrag wählt MEHRERE FSK-Stufen.
+ * 1714 — Der Gründer stellt die Altersfreigabe seines Hauses SELBST ein.
  *
- * Aras' Ansage: „alle FSK müssten separat beantragbar sein, oder alle auf
- * einmal. Nicht mehr nur einer. Maximale FSK nur nach Gründer." Vorher stand
- * dort eine Pillen-Reihe mit EINER Wahl aus 6/12/16 — FSK 0 kam gar nicht vor,
- * und genau das war der Auslöser (ein Haus für die Jüngsten war nicht
- * beantragbar).
+ * Aras, 1714q: „Nicht weg, nur umbauen, das der Haus selber entscheiden kann,
+ * ohne den Weg zu mir und wenn EUDI rauskommt, binden wir es einfach an EUDI."
+ * Aus dem Antrag an uns ist eine Einstellung geworden.
+ *
+ * **Bis 1714 stand hier die Antrags-Mehrfachauswahl aus 1156** (fünf Pillen,
+ * Sammel-Schalter, Obergrenze an der Gründungs-Stufe). Die Datei ist umgestellt
+ * und nicht gestrichen: die ZUSICHERUNG ist dieselbe geblieben — der Gründer
+ * wählt am gerenderten Schirm, was für sein Haus gilt, und was er nicht wählen
+ * darf, erscheint gar nicht erst. Nur die Bauform ist eine andere.
  *
  * Geprüft am gerenderten Formular:
- *  1. Die Stufen sind einzeln ankreuzbar, FSK 0 ist dabei.
- *  2. Was über der Obergrenze des Hauses liegt, ERSCHEINT GAR NICHT — kein
- *     ausgegrauter Knopf, kein Hinweis auf Verborgenes (Katalog-Regel 1 in
- *     `Agenten/FSK-Stufen.md`).
- *  3. Der Sammel-Schalter ist der Weg „alle auf einmal".
- *  4. Ohne gewählte Stufe geht kein Antrag raus (der Absende-Knopf bleibt zu).
- *  5. Kennt das Gerät die Obergrenze noch nicht (der Anker hat noch nicht
- *     geantwortet), steht dort nur, was das Haus schon hat — ein Rückfall auf
- *     „alle fünf" böte in diesem Fenster einem Kind FSK 18 an (S10).
- *  6. EAA (R5): Tap-Ziele >= 44 px, die Gruppe ist benannt, der Stand steht als
- *     Text da (Farbe allein trägt nie die Bedeutung).
+ *  1. ZWEI ENDEN, `ab` und `bis`. Beide bieten alle fünf Stufen an — die
+ *     Obergrenze an der Gründungs-Stufe (1156) ist mit 1714 weggefallen, sonst
+ *     käme ein Zwölfer-Haus nie ohne Aras zum Erwachsenen-Haus.
+ *  2. `bis` bietet nur an, was >= `ab` ist. Eine LÜCKE ist damit nicht
+ *     darstellbar, nicht bloß verboten (**S12**) — und kein Eintrag ist
+ *     ausgegraut (Katalog-Regel 1).
+ *  3. Der Stand steht als TEXT da, nicht nur farbig.
+ *  4. Das ANHEBEN der unteren Grenze fragt vorher — dort fällt ein Mitglied
+ *     heraus. Das Senken der oberen fragt NICHT: nach oben sperrt es das Finden,
+ *     nicht das Drinbleiben.
+ *  5. Der Antrag trägt keine Stufen-Wahl mehr — beantragt wird nur das Modul-Aus.
+ *  6. EAA (R5): Tap-Ziele >= 44 px, die Felder sind benannt, Tastatur trägt.
+ *
+ * Im Deploy-Gate: ja, als `tests/space-fsk-antrag.spec.ts` in der kuratierten
+ * Liste von Phase 2 — der Eintrag steht dort schon, die Datei ändert nur ihren
+ * Inhalt.
  */
-
 import { test, expect, type Page } from '@playwright/test';
 import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
@@ -86,121 +94,135 @@ async function seedAndOpenFskSection(page: Page, fskRequestable?: number[]) {
   await page.locator('text=Haus').first().click();
   await page.getByText('FSK-Antrag Test').first().click();
   await page.getByText('Einstellungen', { exact: true }).first().click();
-  await page.getByText('Schutz-Schalter beantragen', { exact: true }).first().click();
+  await page.getByText('Altersfreigabe & Schutz-Schalter', { exact: true }).first().click();
 }
 
-/** Die Stufen-Pillen der Mehrfachauswahl (`role="group"` mit ihrem Namen). */
-function stufenGruppe(page: Page) {
-  return page.getByRole('group', { name: 'Für welche Stufen soll dein Haus offen sein?' });
+// `SelectField` (0.1.32) ist KEIN natives `<select>`: der Auslöser ist ein
+// `button` mit `aria-haspopup="menu"`, die Einträge sind `menuitemradio` in einer
+// eigenen Fläche. Darum wird geöffnet und geklickt, nicht `selectOption`.
+/** Das untere Ende („ab"). */
+function abFeld(page: Page) {
+  return page.getByRole('button', { name: 'Untere Altersfreigabe deines Hauses' });
+}
+/** Das obere Ende („bis"). */
+function bisFeld(page: Page) {
+  return page.getByRole('button', { name: 'Obere Altersfreigabe deines Hauses' });
+}
+/** Öffnet ein Feld und gibt die sichtbaren Beschriftungen seiner Einträge zurück. */
+async function eintraege(page: Page, feld: ReturnType<typeof abFeld>) {
+  await feld.click();
+  const items = page.getByRole('menuitemradio');
+  await items.first().waitFor();
+  const texte = (await items.allTextContents()).map((x) => x.trim());
+  await page.keyboard.press('Escape');
+  await expect(items).toHaveCount(0);
+  return texte;
+}
+/** Öffnet ein Feld und wählt den Eintrag mit dieser Beschriftung. */
+async function waehle(page: Page, feld: ReturnType<typeof abFeld>, label: string) {
+  await feld.click();
+  await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
 }
 
-test('Stufen einzeln ankreuzbar, FSK 0 dabei — über der Obergrenze steht nichts', async ({ page }) => {
+test('zwei Enden, beide mit allen fünf Stufen — keine Obergrenze mehr', async ({ page }) => {
+  test.setTimeout(60_000);
+  // Ein Haus eines ZWÖLFJÄHRIGEN Gründers. Bis 1714 bot der Antrag hier nur
+  // {0,6,12} an; seit 1714q darf der Gründer bis 18 gehen, ohne jemanden zu
+  // fragen — das ist der Kern des Umbaus.
+  await seedAndOpenFskSection(page, [0, 6, 12]);
+
+  await expect(abFeld(page)).toBeVisible();
+  await expect(bisFeld(page)).toBeVisible();
+
+  const ab = await eintraege(page, abFeld(page));
+  for (const stufe of ['FSK 0', 'FSK 6', 'FSK 12', 'FSK 16']) {
+    expect(ab.some((x) => x.startsWith(stufe))).toBe(true);
+  }
+  expect(ab.some((x) => x.includes('18'))).toBe(true);
+  console.log('✓ „ab" bietet alle fünf Stufen an:', ab.join(' | '));
+});
+
+test('„bis" bietet nur an, was über „ab" liegt — eine Lücke ist nicht darstellbar', async ({ page }) => {
   test.setTimeout(60_000);
   await seedAndOpenFskSection(page, [0, 6, 12]);
 
-  const gruppe = stufenGruppe(page);
-  await expect(gruppe).toBeVisible();
-
-  // Angeboten: 0, 6, 12 — genau die Obergrenze des Hauses.
-  for (const stufe of [0, 6, 12]) {
-    await expect(gruppe.getByRole('button', { name: `FSK ${stufe}`, exact: true })).toBeVisible();
+  await waehle(page, abFeld(page), 'FSK 12');
+  const bis = await eintraege(page, bisFeld(page));
+  // Alles unter 12 ist GAR NICHT da — nicht ausgegraut, nicht als Satz daneben
+  // (Katalog-Regel 1), und damit ist auch keine Lücke wählbar (**S12**).
+  for (const zuNiedrig of ['FSK 0', 'FSK 6']) {
+    expect(bis.some((x) => x.startsWith(zuNiedrig))).toBe(false);
   }
-  // 16 und 18 ERSCHEINEN GAR NICHT — nicht gesperrt, nicht ausgegraut, nicht als
-  // Satz daneben (Katalog-Regel 1).
-  for (const stufe of [16, 18]) {
-    await expect(gruppe.getByRole('button', { name: `FSK ${stufe}`, exact: true })).toHaveCount(0);
+  for (const erlaubt of ['FSK 12', 'FSK 16']) {
+    expect(bis.some((x) => x.startsWith(erlaubt))).toBe(true);
   }
-  const sektion = page.locator('#spaceFsk, [id="spaceFsk"]');
-  await expect(sektion.getByText(/FSK 16|FSK 18|ab 16|ab 18/)).toHaveCount(0);
-
-  // Mehrere gleichzeitig: das ist der Unterschied zur alten Einzelwahl.
-  await gruppe.getByRole('button', { name: 'FSK 0', exact: true }).click();
-  await gruppe.getByRole('button', { name: 'FSK 6', exact: true }).click();
-  await expect(gruppe.getByRole('button', { name: 'FSK 0', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(gruppe.getByRole('button', { name: 'FSK 6', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(gruppe.getByRole('button', { name: 'FSK 12', exact: true })).toHaveAttribute('aria-pressed', 'false');
-
-  // Der Stand steht als TEXT da, nicht nur farbig (0.3).
-  await expect(page.getByText('2 von 3 Stufen gewählt')).toBeVisible();
-  console.log('✓ 0/6/12 angeboten, 16/18 unsichtbar, zwei Stufen gleichzeitig gewählt');
+  console.log('✓ „bis" nach „ab=12":', bis.join(' | '));
 });
 
-test('„alle auf einmal" über den Sammel-Schalter', async ({ page }) => {
+test('der Stand des Hauses steht als Text da', async ({ page }) => {
+  test.setTimeout(60_000);
+  await seedAndOpenFskSection(page, [0, 6, 12]);
+  // Farbe allein trägt nie die Bedeutung (0.3): wer FSK 12 hat, findet das Haus.
+  await expect(page.getByText(/Wer FSK 12 hat, findet dein Haus/)).toBeVisible();
+  console.log('✓ der geltende Stand steht als Satz da');
+});
+
+test('das ANHEBEN der unteren Grenze fragt vorher, das Senken der oberen nicht', async ({ page }) => {
   test.setTimeout(60_000);
   await seedAndOpenFskSection(page, [0, 6, 12]);
 
-  const gruppe = stufenGruppe(page);
-  await expect(gruppe).toBeVisible();
-  const alle = page.getByRole('switch', { name: 'Alle auswählen' }).first();
-  await expect(alle).toBeVisible();
+  // Das Haus steht auf {12}. Untere Grenze auf 16 heben → ein Mitglied unter 16
+  // verliert den Verkehr, also wird gefragt.
+  await waehle(page, abFeld(page), 'FSK 16');
+  await waehle(page, bisFeld(page), 'FSK 18 · Erwachsene');
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByText('Dein Haus erst ab 16?')).toBeVisible();
+  await expect(page.getByText(/Mitglieder unter 16 kommen dann nicht mehr herein/)).toBeVisible();
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.getByText('Dein Haus erst ab 16?')).toHaveCount(0);
 
-  await alle.click();
-  for (const stufe of [0, 6, 12]) {
-    await expect(gruppe.getByRole('button', { name: `FSK ${stufe}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
-  }
-  await expect(page.getByText('3 von 3 Stufen gewählt')).toBeVisible();
-
-  // Und wieder zurück — der Schalter räumt auch weg.
-  await alle.click();
-  await expect(gruppe.getByRole('button', { name: 'FSK 0', exact: true })).toHaveAttribute('aria-pressed', 'false');
-  console.log('✓ Sammel-Schalter setzt alle drei und räumt sie wieder weg');
+  // Die Gegenrichtung: untere Grenze SENKEN kostet niemanden etwas — kein Dialog.
+  // Ohne diesen Fall bewiese der obige nur, dass es überhaupt einen Dialog gibt.
+  await waehle(page, abFeld(page), 'FSK 0');
+  await waehle(page, bisFeld(page), 'FSK 12');
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByText(/Dein Haus erst ab/)).toHaveCount(0);
+  console.log('✓ Dialog nur beim Anheben, nicht beim Senken');
 });
 
-test('ohne gewählte Stufe geht kein Antrag raus', async ({ page }) => {
+test('der Antrag trägt keine Stufen-Wahl mehr', async ({ page }) => {
   test.setTimeout(60_000);
   await seedAndOpenFskSection(page, [0, 6, 12]);
 
-  await page.getByLabel('Name der Institution').fill('Kita Beispiel');
-  await page.getByLabel('Offizielle E-Mail-Adresse').fill('kontakt@beispiel.de');
-  await page.getByLabel('Begründung').fill('Betreute Gruppe, Kinder ab 6.');
+  // Beantragt wird nur noch das Modul-Aus. Weder die Schalter-Wahl noch die
+  // Stufen-Mehrfachauswahl stehen noch da — ein Auswahl-Feld mit einem Eintrag
+  // ist keine Wahl (0.1.32).
+  await expect(page.getByRole('group', { name: 'Für welche Stufen soll dein Haus offen sein?' })).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Alle auswählen' })).toHaveCount(0);
+  await expect(page.getByLabel('Welcher Schalter?')).toHaveCount(0);
 
-  const senden = page.getByRole('button', { name: 'Antrag absenden' });
-  // Alle Pflichtfelder stehen — es fehlt allein die Stufe.
-  await expect(senden).toBeDisabled();
-
-  await stufenGruppe(page).getByRole('button', { name: 'FSK 6', exact: true }).click();
-  await expect(senden).toBeEnabled();
-  console.log('✓ Absende-Knopf bleibt zu, bis eine Stufe gewählt ist');
+  // Gegenprobe: der Antrag selbst steht noch da — sonst misst die Zeile oben
+  // nur, dass die ganze Sektion fehlt.
+  await expect(page.getByLabel('Name der Institution')).toBeVisible();
+  console.log('✓ Antrag ohne Stufen-Wahl, aber vorhanden');
 });
 
-test('ohne Antwort des Ankers steht nur, was das Haus schon hat (S10)', async ({ page }) => {
-  test.setTimeout(60_000);
-  // Kein `fskRequestable` — dieses Gerät hat die Obergrenze noch nie gehört.
-  await seedAndOpenFskSection(page);
-
-  const gruppe = stufenGruppe(page);
-  await expect(gruppe).toBeVisible();
-  await expect(gruppe.getByRole('button', { name: 'FSK 12', exact: true })).toBeVisible();
-  // Kein Rückfall auf „alle fünf": das böte in genau diesem Fenster einem Kind
-  // FSK 18 an.
-  for (const stufe of [0, 6, 16, 18]) {
-    await expect(gruppe.getByRole('button', { name: `FSK ${stufe}`, exact: true })).toHaveCount(0);
-  }
-  console.log('✓ ohne Anker-Antwort nur die Stufe des Hauses ({12})');
-});
-
-test('EAA: Stufen-Pillen benannt, >= 44 px, Sammel-Schalter erreichbar', async ({ page }) => {
+test('EAA: beide Felder benannt, >= 44 px, Tastatur trägt', async ({ page }) => {
   test.setTimeout(60_000);
   await seedAndOpenFskSection(page, [0, 6, 12]);
 
-  const gruppe = stufenGruppe(page);
-  await expect(gruppe).toBeVisible();
+  for (const feld of [abFeld(page), bisFeld(page)]) {
+    const box = await stableBoundingBox(feld);
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+  const knopf = page.getByRole('button', { name: 'Übernehmen' });
+  const knopfBox = await stableBoundingBox(knopf);
+  expect(knopfBox).not.toBeNull();
+  expect(knopfBox!.height).toBeGreaterThanOrEqual(44);
 
-  const pille = gruppe.getByRole('button', { name: 'FSK 0', exact: true });
-  const box = await stableBoundingBox(pille);
-  expect(box).not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-
-  const alle = page.getByRole('switch', { name: 'Alle auswählen' }).first();
-  const alleBox = await stableBoundingBox(alle);
-  expect(alleBox).not.toBeNull();
-  expect(alleBox!.height).toBeGreaterThanOrEqual(44);
-
-  // Tastatur: die Pille nimmt den Fokus und schaltet mit der Leertaste.
-  await pille.focus();
-  await expect(pille).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(pille).toHaveAttribute('aria-pressed', 'true');
-  console.log('✓ Tap-Ziele >= 44 px, Gruppe benannt, Tastatur schaltet');
+  await abFeld(page).focus();
+  await expect(abFeld(page)).toBeFocused();
+  console.log('✓ Tap-Ziele >= 44 px, Felder benannt, Fokus trägt');
 });

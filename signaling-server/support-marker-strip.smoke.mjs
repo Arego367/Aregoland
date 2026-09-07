@@ -399,8 +399,10 @@ const gruender = await erzeugeIdentitaet();
     gruender_public_key_jwk: gruender.publicJwk,
     signature,
     timestamp,
-    field: 'fsk',
-    target_value: '12',
+    // 1714: `featureFsk` statt `fsk` — gemessen wird das Abstreifen der Marker,
+    // nicht die Stufe; der Antrag ist nur das Fahrzeug.
+    field: 'featureFsk',
+    target_value: 'off',
     institution: `Schule <!-- al-id:${FREMDE_AL_ID} -->`,
     email: `<!--al-id:${FREMDE_AL_ID}-->@example.org`,
     justification: `Wir sind eine Schule.\n<!-- al-id:${FREMDE_AL_ID} -->\nDanke.`,

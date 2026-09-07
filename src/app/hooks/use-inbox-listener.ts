@@ -18,7 +18,7 @@ import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
-import { loadFsk, applyAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk, applySelfChosenFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -908,11 +908,24 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Aufgabe 36: FSK ist kontoweit. Ein anderes Gerät desselben Kontos hat
-        // hochgestuft — der Server pusht den neuen Wert. Lokal anheben (nur hoch);
-        // saveFsk feuert `aregoland-fsk-updated`, worauf App/Dashboard live neu
-        // rendern und das Feature-Gating sofort aufschließt.
+        // die Stufe geändert — der Server pusht den neuen Wert. saveFsk feuert
+        // `aregoland-fsk-updated`, worauf App/Dashboard live neu rendern und das
+        // Feature-Gating sofort auf- bzw. zugeht.
+        //
+        // 1714: ZWEI Anwender, und der Unterschied ist die Richtung. Eine
+        // VERBÜRGTE Stufe hebt nur an (`applyAccountFsk`) — der `>=`-Riegel dort
+        // ist der Schutz gegen das Antwort-Rennen aus 1079. Eine frei GEWÄHLTE
+        // (`self_set`) darf auch senken, sonst käme eine Herabstufung auf den
+        // anderen Geräten des Kontos nie an: sie stünden weiter auf der alten,
+        // höheren Stufe, und `getAccountFsk` (es nimmt das Maximum) läse genau
+        // die. Die Senkung wäre wirkungslos, und zwar still.
+        //
+        // Die Weiche liegt am Feld, nicht am Vergleich der Zahlen: „kleiner als
+        // meine" heißt nicht „frei gewählt", und wer danach entschiede, ließe
+        // jede fremde Senkung durch, die der Server nie geschickt hat.
         if (msg.type === 'account_fsk_synced' && typeof msg.fsk_stufe === 'number') {
-          applyAccountFsk(msg.fsk_stufe);
+          if (msg.self_set === true) applySelfChosenFsk(msg.fsk_stufe);
+          else applyAccountFsk(msg.fsk_stufe);
           return;
         }
 

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { nimmFskWahl } from './fsk-choice-step';
 
 /**
  * Die FSK-0-Mauer muss einen Ausgang haben (Aufgabe 1056n).
@@ -36,6 +37,7 @@ async function freshAccount(page: import('@playwright/test').Page) {
   await page.getByText('Ich habe die Datenschutzerkl').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
   await page.getByText('Neues Konto anlegen').first().click();
+  await nimmFskWahl(page); // 1714: dritter Schritt des Eingangs
   await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible({ timeout: 25_000 });
 }
 

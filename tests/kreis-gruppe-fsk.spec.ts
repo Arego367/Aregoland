@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { nimmFskWahl } from './fsk-choice-step';
 
 /**
  * „Gruppe anlegen" trägt die STUFE, nicht das Kind-Flag (1358).
@@ -50,6 +51,7 @@ async function freshAccount(page: Page): Promise<void> {
   await page.getByText('Ich habe die Datenschutzerkl').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
   await page.getByText('Neues Konto anlegen').first().click();
+  await nimmFskWahl(page); // 1714: dritter Schritt des Eingangs
   await expect(page.getByTestId('dashboard-tile-kreis')).toBeVisible({ timeout: 25_000 });
 }
 

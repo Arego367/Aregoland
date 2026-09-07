@@ -11,6 +11,7 @@ import {
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { createOwnAccount } from "@/app/lib/fsk-actions";
 import { markOnboardingDone } from "@/app/auth/fsk";
+import FskLevelChoice from "./FskLevelChoice";
 import {
   buildDeviceAddQrPayload,
   decodeReceivedAccountAnchor,
@@ -120,7 +121,7 @@ interface Props {
  * Bestandsgerät. Zurück aus „recover" führt darum nach „device", nicht nach
  * „choice".
  */
-type Mode = "choice" | "device" | "recover";
+type Mode = "choice" | "device" | "recover" | "level";
 
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
@@ -171,12 +172,17 @@ export default function OnboardingScreen({ onComplete }: Props) {
     setVerifying(true);
     try {
       await createOwnAccount();
+      // 1714: Der Merker wird HIER gesetzt, nicht erst nach der Stufen-Wahl.
+      // Sonst käme nach einem Neuladen mitten in der Wahl die Tür-Auswahl zurück
+      // und legte ein ZWEITES Konto an (1056m). Wer die Wahl abbricht, bleibt
+      // damit auf FSK 0 und setzt sie in den Einstellungen — im Zweifel steht
+      // der sichere Zustand, nicht der freiere (**P16**).
       markOnboardingDone();
-      onComplete();
+      setMode("level");
     } finally {
       setVerifying(false);
     }
-  }, [verifying, onComplete]);
+  }, [verifying]);
 
   // ── Weg 2: Vorhandenes Konto hinzufügen (503e) ───────────────────────────────
   // Dieses (neue) Gerät zeigt einen QR mit NUR seiner öffentlichen Identität und
@@ -507,6 +513,25 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
             </div>
+          )}
+
+          {/* ── Schritt 3: die eigene Stufe wählen (1714) ──
+              Nur nach „Neues Konto anlegen". Der zweite Weg zeigt sie nicht: dort
+              hat das Konto seine Stufe schon, und ein Zweitgerät erbt den
+              Verwalter mit (`propagateGuardianToNewDevice`).
+
+              Kein Zurück-Knopf und kein Überspringen: das Konto steht bereits, es
+              gibt nichts mehr rückgängig zu machen — und wer nicht wählt, bleibt
+              auf FSK 0, dem Zustand, in dem er ohnehin schon ist. Ein „später"
+              wäre ein Knopf, der nichts tut.
+
+              Einen Verwalter-Zweig braucht es hier nicht: ein frisch angelegtes
+              Konto hat nie einen. Der kommt ausschließlich über `POST /child-link`,
+              beidseitig unterschrieben und mit Einmal-Code — eine Handlung
+              zwischen zwei Menschen, die im Moment des Anlegens nicht passiert
+              (gemessen vom Tester, 1714h). */}
+          {mode === "level" && (
+            <FskLevelChoice t={t} onDone={onComplete} allowContinueOnError />
           )}
 
           {/* ── Weg 2: Vorhandenes Konto hinzufügen ── */}

@@ -42,7 +42,7 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail 
 globalThis.Event = globalThis.Event || class { constructor(t) { this.type = t; } };
 globalThis.dispatchEvent = () => true;
 
-const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, saveFsk, loadFsk, initFsk } =
+const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, applySelfChosenFsk, saveFsk, loadFsk, initFsk } =
   await import("../src/app/auth/fsk.ts");
 const { applyGuardianSetting } = await import("../src/app/lib/guardian-settings.ts");
 const { loadChildWorldMode } = await import("../src/app/lib/child-lock.ts");
@@ -137,9 +137,28 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   eq(legacy, { applied: true, changed: true }, "blanke \"6\"-Payload: applied + changed");
   eq(loadFsk().level, 6, "blanke Payload stuft auf 6");
 
-  // 3f. Ungültige Payload → nicht angewendet.
-  const bad = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
-  eq(bad, { applied: false, changed: false }, "unerlaubte Stufe 12 über Verwalter-Weg → nicht angewendet");
+  // 3f. Was der Verwalter vergeben DARF, und was nicht.
+  //
+  // **Bis 1714 stand hier die 12 als Beispiel für „unerlaubt".** Sie ist seitdem
+  // erlaubt — als Ausgang aus der Verwalter-Zuständigkeit, nicht als
+  // Einstellwert ({@link GUARDIAN_FSK_LEVELS}). Die Zeile ist darum umgestellt
+  // und nicht gestrichen: geprüft wird weiter, dass die Liste eine GRENZE hat.
+  // Ein Prüflauf, der nach dem Öffnen der 12 nur noch die erlaubten Werte
+  // durchgehen ließe, hätte die Zusicherung verloren statt verschoben.
+  store.clear();
+  initFsk();
+  const ausgang = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
+  eq(ausgang, { applied: true, changed: true }, "Stufe 12 über Verwalter-Weg → angewendet (der Ausgang, seit 1714)");
+  eq(loadFsk().level, 12, "Stufe 12 kommt beim Kind an");
+  ok(loadFsk().verified === true, "und das Kind gilt damit als bestätigt (nicht nur bei 6)");
+
+  for (const zuHoch of [16, 18]) {
+    store.clear();
+    initFsk();
+    const bad = applyGuardianSetting("fsk", JSON.stringify({ level: zuHoch, ts: T1 }));
+    eq(bad, { applied: false, changed: false }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet`);
+    eq(loadFsk().level, 0, `Stufe ${zuHoch} lässt das Kind auf 0`);
+  }
 }
 
 // ── 4. isGuardianFskLocked: ab FSK 12 kein Verwalter-Eingriff ─────────────────
@@ -190,6 +209,54 @@ console.log("\n── Welt-Hebel (694) ──");
   store.clear();
   localStorage.setItem("aregoland_child_world_mode", "off");
   eq(loadChildWorldMode(), "on", "Nicht-Kind-Konto: Welt immer an");
+}
+
+// ── 6. 1714: die ZWEI Client-Schreiber der Stufe — und ihre Richtungen ───────
+//
+// Auf dem Gerät schreiben zwei Funktionen denselben Satz, und sie dürfen NICHT
+// zusammengelegt werden. Der Unterschied ist die Bedeutung der Zahl:
+//
+//   `applyAccountFsk`     spiegelt eine VERBÜRGTE Stufe und hebt nur an. Der
+//                         `>=`-Riegel dort ist der Schutz gegen das Antwort-
+//                         Rennen aus 1079 — eine überholte `/whoami`-Antwort
+//                         darf eine frisch freigeschaltete Stufe nicht
+//                         zurücknehmen.
+//   `applySelfChosenFsk`  spiegelt eine SELBSTAUSKUNFT und darf beides. Ohne das
+//                         käme eine Herabstufung auf den anderen Geräten des
+//                         Kontos nie an — sie blieben auf der alten, höheren
+//                         Stufe stehen, und zwar still.
+//
+// Wer die beiden zu einer macht, verliert je nach Richtung das eine oder das
+// andere. Darum stehen hier BEIDE Richtungen für BEIDE Funktionen.
+console.log("\n── die zwei Schreiber (1714) ──");
+{
+  store.clear();
+  initFsk();
+  ok(applySelfChosenFsk(18) === true, "Selbstwahl hebt an: 0 → 18");
+  eq(loadFsk().level, 18, "die Stufe steht auf 18");
+  eq(loadFsk().method, "self", "und sie sagt, worauf sie ruht (method 'self')");
+  ok(loadFsk().verified === true, "eine selbst gewählte Stufe über 0 gilt als bestätigt");
+
+  ok(applySelfChosenFsk(6) === true, "Selbstwahl SENKT: 18 → 6 (die neue Richtung)");
+  eq(loadFsk().level, 6, "die Stufe steht auf 6");
+
+  ok(applySelfChosenFsk(0) === true, "Selbstwahl bis ganz herunter: 6 → 0");
+  eq(loadFsk().level, 0, "die Stufe steht auf 0");
+  eq(loadFsk().verified, false, "und auf 0 ist niemand bestätigt");
+  eq(loadFsk().method, null, "auf 0 steht auch keine Herkunft mehr");
+
+  ok(applySelfChosenFsk(7) === false, "eine Stufe, die es nicht gibt, wird abgelehnt");
+  eq(loadFsk().level, 0, "und ändert nichts");
+
+  // Die Gegenrichtung: der VERBÜRGTE Weg senkt weiterhin nicht. Das ist 1079 und
+  // muss stehen bleiben, sonst nimmt eine überholte Antwort eine frisch
+  // freigeschaltete Stufe wieder weg.
+  store.clear();
+  initFsk();
+  applySelfChosenFsk(18);
+  ok(applyAccountFsk(6) === false, "der verbürgte Weg senkt NICHT (1079 bleibt)");
+  eq(loadFsk().level, 18, "die Stufe bleibt auf 18");
+  ok(applyAccountFsk(18) === false, "und er hebt auch nicht auf denselben Wert");
 }
 
 console.log(failed === 0 ? "\n✅ alle Tests grün" : `\n❌ ${failed} Test(s) rot`);

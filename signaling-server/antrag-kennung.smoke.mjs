@@ -352,8 +352,11 @@ try {
   const schutzAntrag = (extra = {}) => ({
     space_id: HAUS,
     gruender_id: GRUENDER,
-    field: 'fsk',
-    target_value: '6',
+    // 1714: `featureFsk`, nicht mehr `fsk` — die Stufe wird eingestellt statt
+    // beantragt. Gemessen wird hier ohnehin nicht die Stufe, sondern was im
+    // Issue landet; der Antrag ist nur das Fahrzeug dafür.
+    field: 'featureFsk',
+    target_value: 'off',
     institution: 'Beispiel-Träger e.V.',
     email: 'kontakt@beispiel-traeger.de',
     justification: 'Betreute Gruppe, Kinder ab 6.',
@@ -385,26 +388,18 @@ try {
   check(schutzText.includes(`<!-- al-id:${ANTRAGSTELLER_ALID} -->`),
     '4 Schutz-Antrag: AL-ID des Antragstellers läuft unsichtbar im Footer mit');
 
-  // ── 4b. 1156: Die Stufen-MENGE, und was der Reviewer daraus eintragen soll ─
+  // ── 4b. 1714: Der Stufen-Antrag ist weg ──────────────────────────────────
   //
-  // In `MANUAL_FSK_APPROVALS` bedeutet eine blanke Zahl „diese Stufe UND alles
-  // darüber" (`12` = {12,16,18}). Wer sie aus einem Zielwert „FSK 0, 6, 12"
-  // abschreibt, trüge damit etwas anderes ein, als beantragt wurde — und zwar
-  // in die Richtung, die den Schutz senkt. Darum steht die Eintrag-Zeile fertig
-  // im Issue, in der Listen-Form. Eigenes Haus mit eigenem Gründer, damit die
-  // Tages-Bremse unten weiter bei ihrem gewohnten Stand misst (sie hängt am
-  // Gründer, und der ist seit 1206 ans Haus gebunden).
-  const menge = await post('/space-protection-request', await schutzSigniert(schutzAntrag({
-    space_id: HAUS_ZWEI, gruender_id: zweitGruender.id, target_value: '0,6,12',
-  }), zweitGruender));
-  check(menge.status === 200, `4b Antrag mit Stufen-MENGE angenommen (${menge.status})`);
-  const mengeText = letztes();
-  check(mengeText.includes('| **Zielwert** | FSK 0, 6, 12 |'),
-    '4c die Menge steht ausgeschrieben in der Tabelle');
-  check(mengeText.includes(`'${HAUS_ZWEI}': [0, 6, 12],`),
-    '4d und die Eintrag-Zeile in der LISTEN-Form');
-  check(!mengeText.includes(zweitGruender.id),
-    '4e auch beim zweiten Haus steht die Geräte-ID des Gründers nirgends');
+  // Hier stand seit 1156 die Stufen-MENGE samt fertiger Eintrag-Zeile für den
+  // Reviewer („`'<haus>': [0, 6, 12],`") — sie sollte verhindern, dass er aus
+  // „FSK 0, 6, 12" eine blanke `12` abschreibt und damit etwas anderes einträgt,
+  // als beantragt war. Beides ist mit 1714 gegenstandslos: es gibt keinen
+  // Reviewer und keinen Stufen-Antrag mehr, der Gründer stellt selbst ein
+  // (`POST /fsk/space-set`, gemessen in `fsk-space-floor.smoke.mjs`).
+  //
+  // Dass der Weg wirklich zu ist, misst `space-protection-request.smoke.mjs`
+  // (`field: 'fsk'` → 400 invalid_field). Hier bliebe nur eine Absage übrig, die
+  // dort schon steht.
 
   // ── 1./2./3./4. URL-Antrag ────────────────────────────────────────────────
   const url = await post('/space-url-request', await urlSigniert(urlAntrag('smoke-haus'), gruender));

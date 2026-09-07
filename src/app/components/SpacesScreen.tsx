@@ -17,7 +17,7 @@ import {
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
-import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, type FskLevel } from "@/app/auth/fsk";
+import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -312,6 +312,7 @@ import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchor
 import { createSpaceId } from "@/app/lib/space-id";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
+import { setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
@@ -1216,26 +1217,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskAntragInstitution, setFskAntragInstitution] = useState("");
   const [fskAntragWebsite, setFskAntragWebsite] = useState("");
   const [fskAntragEmail, setFskAntragEmail] = useState("");
-  // 1156: Der Antrag wählt eine MENGE statt eines Zielwerts — „alle FSK müssten
-  // separat beantragbar sein, oder alle auf einmal. Nicht mehr nur einer."
-  // (Aras). Leer bis zur ersten Wahl: der Absende-Knopf bleibt so lange gesperrt,
-  // statt eine Stufe vorzugeben, die der Gründer gar nicht wollte.
-  const [fskAntragStufen, setFskAntragStufen] = useState<FskLevel[]>([]);
-  // Was der Antrag ANBIETET: die Obergrenze vom Anker (`fskRequestable`), sonst
-  // das, was das Haus schon trägt. Der Rückfall ist bewusst der strengere Stand —
-  // solange die Antwort des Ankers aussteht, wüsste dieses Gerät die Grenze nicht,
-  // und „alle fünf" böte in genau diesem Fenster einem Kind FSK 18 an (S10).
-  const fskAntragAngebot = useMemo<FskLevel[]>(() => {
-    if (!selectedSpace) return [];
-    return normalizeFskLevels(selectedSpace.fskRequestable) ?? spaceFskLevels(selectedSpace);
-  }, [selectedSpace]);
-  // Die Wahl wird am Angebot gemessen, nicht nur beim Klicken: wechselt der
-  // Gründer das Haus, stünde eine Stufe aus dem vorigen sonst weiter gewählt da,
-  // ohne dass sie noch angeboten wird — und liefe in die Absage des Servers.
-  const fskAntragGewaehlt = useMemo<FskLevel[]>(
-    () => fskAntragAngebot.filter((l) => fskAntragStufen.includes(l)),
-    [fskAntragAngebot, fskAntragStufen],
-  );
+  // 1714: Hier stand die Stufen-Auswahl des Antrags (`fskAntragStufen`,
+  // `fskAntragAngebot`, `fskAntragGewaehlt`) samt der Obergrenze aus 1156. Die
+  // Stufe wird nicht mehr beantragt, sondern eingestellt — der Zustand dafür
+  // steht weiter unten als `spaceFskFrom`/`spaceFskTo`.
   const [fskAntragSent, setFskAntragSent] = useState(false);
   // 1103a: sperrt den Absende-Knopf, solange der Server antwortet — sonst legt
   // ein Doppeltipp zwei Anträge an.
@@ -1245,9 +1230,64 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // und damit nach sechs Sekunden weg, während der Gründer noch überlegte,
   // was er ändern soll.
   const [fskAntragError, setFskAntragError] = useState<string | null>(null);
-  type ProtectionField = "fsk" | "featureFsk";
-  const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
+  // 1714: `fsk` ist als Antrags-Feld weg — die Stufe wird eingestellt, nicht
+  // beantragt. Damit hat die Schalter-Wahl nur noch eine Antwort und fällt weg;
+  // ein Auswahl-Feld mit einem Eintrag ist keine Wahl, sondern eine Beschriftung
+  // (0.1.32). Der Typ bleibt eng, damit die Absende-Stelle unten nicht
+  // versehentlich wieder `fsk` schickt.
+  const protectionField = "featureFsk" as const;
+
+  // ── 1714: Die eigene Altersfreigabe des Hauses (Entwurf: Haus-Stufe-1714) ──
+  //
+  // ZWEI ENDEN statt einer freien Menge. Eine reine Untergrenze könnte die
+  // eingebaute Sperre nach oben nicht ausdrücken (ein Kinder-Haus ist für
+  // Erwachsene unsichtbar, 1133h) — das wäre eine Änderung der WIRKUNG. Eine
+  // freie Menge erlaubte Lücken (`{0,12}`), und für die kann niemand einen Grund
+  // aussprechen (**P14**). Mit zwei Enden ist die Lücke nicht verboten, sondern
+  // nicht darstellbar (**S12**); der Server prüft dieselbe Form noch einmal.
+  const [spaceFskFrom, setSpaceFskFrom] = useState<FskLevel | null>(null);
+  const [spaceFskTo, setSpaceFskTo] = useState<FskLevel | null>(null);
+  const [spaceFskSaving, setSpaceFskSaving] = useState(false);
+  const [spaceFskError, setSpaceFskError] = useState<string | null>(null);
+  const [spaceFskRaiseAsk, setSpaceFskRaiseAsk] = useState<FskLevel | null>(null);
   const [protectionJustification, setProtectionJustification] = useState("");
+  /**
+   * 1714 — Der Grund, den die Oberfläche hinschreibt (**P14**). Ein „geht nicht"
+   * ohne Grund ist keine Antwort; jede Server-Absage bekommt hier ihren Satz.
+   */
+  const spaceFskErrorKey = useCallback((code: string) => {
+    if (code === 'not_space_founder') return 'spaces.spaceFskErrNotFounder';
+    if (code === 'fsk_levels_invalid') return 'spaces.spaceFskErrGap';
+    if (code === 'offline') return 'spaces.spaceFskErrOffline';
+    return 'spaces.spaceFskErrOther';
+  }, []);
+
+  /**
+   * 1714 — Die gewählten zwei Enden als Menge an den Server geben.
+   *
+   * Geschrieben wird lokal erst, wenn er zugestimmt hat (**S17**): die Stufe
+   * eines Hauses entscheidet der Server, die App fragt. Ein Fehlschlag lässt den
+   * alten Stand stehen UND nennt den Grund — ein stilles Zurückspringen wäre die
+   * schlimmere Hälfte (**P16**).
+   */
+  const applySpaceFskRange = useCallback(async () => {
+    if (!selectedSpace || !identity || spaceFskFrom === null || spaceFskTo === null) return;
+    setSpaceFskRaiseAsk(null);
+    setSpaceFskError(null);
+    setSpaceFskSaving(true);
+    try {
+      const menge = FSK_LEVELS.filter((l) => l >= spaceFskFrom && l <= spaceFskTo);
+      const res = await setSpaceFskLevels(selectedSpace.id, identity.deviceId, menge, {
+        signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
+      });
+      if (!res.ok) { setSpaceFskError(res.error); return; }
+      // Der Stand am Haus zieht mit, damit der Satz darunter sofort das Neue sagt.
+      setSpaces((prev) => prev.map((sp) => (sp.id === selectedSpace.id ? { ...sp, fskLevels: res.fsk_stufen } : sp)));
+    } finally {
+      setSpaceFskSaving(false);
+    }
+  }, [selectedSpace, identity, spaceFskFrom, spaceFskTo]);
+
   // 1134a: Die FSK-Freigabe erlischt, wenn das Haus den Gründer wechselt. Der
   // Server sagt das über `GET /fsk/status`; ohne diesen Hinweis stünde der neue
   // Gründer vor einem Haus, das ohne erkennbaren Grund wieder FSK 18 ist.
@@ -14271,6 +14311,74 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <NoticeBox tone="warning">{t('spaces.fskApprovalRevoked')}</NoticeBox>
                             )}
 
+                            {/* ── 1714: Die Altersfreigabe stellt der Gründer selbst ──
+                                Aras, 1714q: „Nicht weg, nur umbauen, das der Haus selber
+                                entscheiden kann, ohne den Weg zu mir." Dieselbe Stelle wie
+                                der frühere Antrag, dieselbe Frage — ohne den Apparat.
+
+                                EINE Box auf dem Schirm: der Phasen-Satz. Die Folge des
+                                Änderns steht nicht dauerhaft daneben, sondern im Moment des
+                                Änderns (0.1.59) — und nur in der Richtung, die etwas
+                                kostet. */}
+                            <div className="space-y-2">
+                              <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">{t('spaces.spaceFskOwnTitle')}</p>
+                              <NoticeBox tone="info">{t('spaces.spaceFskPhaseNotice')}</NoticeBox>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] text-fg-muted shrink-0">{t('spaces.spaceFskFrom')}</span>
+                                <SelectField<FskLevel>
+                                  value={spaceFskFrom}
+                                  onChange={(v) => { setSpaceFskFrom(v); setSpaceFskError(null); if (spaceFskTo !== null && v > spaceFskTo) setSpaceFskTo(v); }}
+                                  options={FSK_LEVELS.map((l) => ({ value: l, label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}` }))}
+                                  ariaLabel={t('spaces.spaceFskFromAria')}
+                                  size="sm"
+                                  className="flex-1"
+                                />
+                                <span className="text-[11px] text-fg-muted shrink-0">{t('spaces.spaceFskTo')}</span>
+                                {/* „bis" bietet nur an, was ≥ „ab" ist. Die verbotene
+                                    Hälfte ist gar nicht erst da — kein ausgegrauter
+                                    Eintrag (Katalog-Regel 1), und die Lücke ist damit
+                                    nicht darstellbar (**S12**). */}
+                                <SelectField<FskLevel>
+                                  value={spaceFskTo}
+                                  onChange={(v) => { setSpaceFskTo(v); setSpaceFskError(null); }}
+                                  options={FSK_LEVELS.filter((l) => spaceFskFrom === null || l >= spaceFskFrom)
+                                    .map((l) => ({ value: l, label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}` }))}
+                                  ariaLabel={t('spaces.spaceFskToAria')}
+                                  size="sm"
+                                  className="flex-1"
+                                />
+                              </div>
+                              <p className="text-[11px] text-fg-muted">
+                                {t('spaces.spaceFskCurrent', { levels: spaceFskLevels(selectedSpace).join(', ') })}
+                              </p>
+                              {/* Der Grund steht dort, wo es nicht ging, und bleibt
+                                  stehen, bis der nächste Versuch startet (**P14**, 0.1.56). */}
+                              {spaceFskError && (
+                                <p role="alert" className="text-xs text-danger">{t(spaceFskErrorKey(spaceFskError))}</p>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                block
+                                disabled={spaceFskSaving || spaceFskFrom === null || spaceFskTo === null}
+                                aria-label={t('spaces.spaceFskSave')}
+                                onClick={() => {
+                                  if (spaceFskFrom === null || spaceFskTo === null) return;
+                                  // Nur das ANHEBEN der unteren Grenze kostet etwas: wer
+                                  // darunter liegt, verliert auch den Verkehr
+                                  // (`spaceFskDenial` prüft bei 'traffic' die Untergrenze).
+                                  // Nach oben sperrt es das Finden, nicht das Drinbleiben —
+                                  // dort fällt niemand heraus, und ein Dialog wäre Lärm.
+                                  const jetzt = spaceFskLevels(selectedSpace);
+                                  const untenJetzt = jetzt.length ? Math.min(...jetzt) : 18;
+                                  if (spaceFskFrom > untenJetzt) { setSpaceFskRaiseAsk(spaceFskFrom); return; }
+                                  void applySpaceFskRange();
+                                }}
+                              >
+                                {spaceFskSaving ? t('spaces.spaceFskSaving') : t('spaces.spaceFskSave')}
+                              </Button>
+                            </div>
+
                             {/* Erklaerung */}
                             <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
                               <p className="text-xs text-warning leading-relaxed">{t('spaces.protectionExplanation')}</p>
@@ -14281,68 +14389,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div className="space-y-3">
                                 <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">{t('spaces.protectionApplicationTitle')}</p>
 
-                                {/* Schalter-Picker */}
+                                {/* 1714: Der Schalter-Picker ist weg — beantragt
+                                    wird nur noch das Modul-Aus. Ein Auswahl-Feld
+                                    mit einem Eintrag ist keine Wahl (0.1.32). */}
                                 <div className="space-y-1">
-                                  <label htmlFor="spaceProtectionField" className="text-[11px] text-fg-muted">{t('spaces.protectionFieldLabel')}</label>
-                                  {/* Auswahl-FELD statt Pillen-Reihe (0.1.32): die
-                                      beiden Beschriftungen („FSK-Modul ausschalten")
-                                      reissen auf 375 px die einzeilige Pillen-Reihe.
-                                      Die früheren Knöpfe massen mit `py-2` ausserdem
-                                      nur 30 px statt des 44er-Tap-Ziels. */}
-                                  <SelectField
-                                    id="spaceProtectionField"
-                                    value={protectionField}
-                                    onChange={setProtectionField}
-                                    options={[
-                                      { value: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
-                                      { value: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
-                                    ]}
-                                    size="sm"
-                                  />
-                                </div>
-
-                                {/* Zielwert je nach Schalter */}
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">
-                                    {protectionField === "fsk" ? t('spaces.protectionTargetFskLabel') : t('spaces.protectionTargetLabel')}
-                                  </label>
-                                  {protectionField === "fsk" && (
-                                    /* 1156: Mehrfachauswahl (0.1.38) statt der Auswahl-Pillen
-                                       — die Stufen sind einzeln ankreuzbar, und der
-                                       Sammel-Schalter ist der Weg „alle auf einmal".
-                                       Angeboten wird nur, was die Gründungs-Stufe des
-                                       Hauses hergibt; was darüber liegt, erscheint gar
-                                       nicht (Katalog-Regel 1: kein ausgegrauter Knopf,
-                                       kein Hinweis auf Verborgenes). Kennt dieses Gerät
-                                       die Obergrenze noch nicht (der Anker hat noch nicht
-                                       geantwortet), steht dort, was das Haus schon hat —
-                                       ein Rückfall auf „alle fünf" böte in diesem Fenster
-                                       einem Kind FSK 18 an (S10). */
-                                    <>
-                                      <MultiSelect<FskLevel>
-                                        options={fskAntragAngebot.map(level => ({
-                                          value: level,
-                                          label: `FSK ${level}`,
-                                        }))}
-                                        value={fskAntragGewaehlt}
-                                        onChange={setFskAntragStufen}
-                                        ariaLabel={t('spaces.protectionTargetFskLabel')}
-                                        form="pills"
-                                        selectAll
-                                        // Kein `count` als Name: der löst im i18n die
-                                        // Mehrzahl-Nachschlage aus (`…_one`/`…_other`),
-                                        // und dieser Satz hat keine Mehrzahl-Formen.
-                                        summary={t('spaces.protectionTargetFskSummary', {
-                                          selected: fskAntragGewaehlt.length,
-                                          total: fskAntragAngebot.length,
-                                        })}
-                                      />
-                                      <p className="text-[11px] text-fg-muted">{t('spaces.protectionTargetFskHint')}</p>
-                                    </>
-                                  )}
-                                  {protectionField === "featureFsk" && (
-                                    <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
-                                  )}
+                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionTargetLabel')}</label>
+                                  <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
                                 </div>
 
                                 {/* Institutions-Felder */}
@@ -14387,7 +14439,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 />
 
                                 <Button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting || (protectionField === "fsk" && fskAntragGewaehlt.length === 0)}
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting}
                                   block
                                   // Wer später zum Knopf zurückkehrt, hört sonst nur
                                   // „Antrag senden" und nicht, warum es beim letzten
@@ -14431,12 +14483,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         // Kennung unbewiesen durchzuwinken.
                                         gruender_id: identity.deviceId,
                                         field: protectionField,
+                                        // 1714: fest `off` — die Stufe läuft nicht mehr
+                                        // über diesen Weg, sie wird oben eingestellt.
                                         // 1156: Die Menge geht KANONISCH raus — aufsteigend,
                                         // doppelfrei, mit Komma verbunden („0,6,12"). Der
                                         // Server nimmt nur diese Schreibweise an: sein
                                         // Zielwert landet in der Betreffzeile des Issues,
                                         // dort darf nichts Unvorhergesehenes stehen.
-                                        target_value: protectionField === "fsk" ? fskAntragGewaehlt.join(",") : "off",
+                                        target_value: "off",
                                         institution: fskAntragInstitution.trim(),
                                         email: fskAntragEmail.trim(),
                                         justification: protectionJustification.trim(),
@@ -17023,7 +17077,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </AdaptiveSheet>
       )}
 
-      {/* ── 180e: RAUM LÖSCHEN — Sicherheitsabfrage (Modul 6.2) ──
+{/* 1714: Nur beim ANHEBEN der unteren Grenze — dort fällt ein
+          Mitglied heraus (`spaceFskDenial` prüft bei 'traffic' die
+          Untergrenze). Nach oben sperrt es das Finden, nicht das
+          Drinbleiben; dort gibt es nichts zu bestätigen.
+
+          Ein Dialog und keine Warn-Box: die Folge tritt genau einmal ein,
+          beim Bestätigen. Eine Box daneben stünde dauerhaft da und wäre
+          beim zweiten Besuch Tapete (0.1.12).
+
+          Nicht `destructive` — es ist eine Einstellung, keine Löschung.
+          Und KEINE Zahl („3 Mitglieder verlieren den Zugang"): dieses Gerät
+          kennt die Stufen der anderen Mitglieder nicht, und eine geratene
+          Zahl ist schlimmer als keine (**A17**). */}
+      <ConfirmDialog
+        open={spaceFskRaiseAsk !== null}
+        onOpenChange={(o) => { if (!o) setSpaceFskRaiseAsk(null); }}
+        title={t("spaces.spaceFskRaiseTitle", { level: spaceFskRaiseAsk ?? 0 })}
+        description={t("spaces.spaceFskRaiseBody", { level: spaceFskRaiseAsk ?? 0 })}
+        confirmLabel={t("spaces.spaceFskRaiseConfirm", { level: spaceFskRaiseAsk ?? 0 })}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => { void applySpaceFskRange(); }}
+      />
+
+            {/* ── 180e: RAUM LÖSCHEN — Sicherheitsabfrage (Modul 6.2) ──
           Stufe 1: einfache Bestätigung. Hängen Unter-Räume dran, nennt sie die
           Anzahl und „Weiter\" führt zu Stufe 2 (Doppel-Bestätigung „Willst du es
           wirklich?\"). Ohne Unter-Räume löscht Stufe 1 direkt. */}
