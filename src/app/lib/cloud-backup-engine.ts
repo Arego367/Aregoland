@@ -406,6 +406,38 @@ interface PacketMeta {
   category: string;
 }
 
+/**
+ * 1629x — Ab wann kann ein Paket einen Beipackzettel TRAGEN? Der Zettel ist mit
+ * `18c87b22` (06.09.2026 19:17:07 UTC, gemessen über
+ * `git log -S readPacketMeta -- src/app/lib/cloud-backup-engine.ts`) live
+ * gegangen. Was der ANBIETER davor abgelegt hat, kann keinen haben — was er
+ * danach abgelegt hat, hat entweder einen oder ist eine Wiedervorlage.
+ *
+ * WARUM DIESER WERT UND NICHT EIN GROSSZUEGIGERER: Das Fenster zeigt hier in die
+ * ZUKUNFT (anders als bei {@link isLegacyEudiWindow}, wo der Rand nur in eine
+ * Vergangenheit reicht, die niemand mehr beschreiben kann). Jede Minute Rand ist
+ * darum eine Minute, in der ein Angreifer seine Kopie noch zuruecklegen darf.
+ * Der Preis dafuer steht daneben und ist die andere Richtung: ein Geraet, das die
+ * neue Fassung noch nicht geladen hat, traegt ab sofort nichts mehr bei — LAUT
+ * (`paket_ohne_beipackzettel` im `failed`-Kanal, P16), und behoben, sobald es
+ * aktualisiert und neu sichert. Ein stilles Loch in einer R1-Flaeche waere
+ * teurer als ein lautes, heilbares Nein (G1: Sicherheit vor Produkt).
+ */
+const PACKET_META_CUTOFF_MS = Date.parse('2026-09-06T19:17:07.000Z');
+
+/**
+ * Darf ein Objekt mit diesem ANBIETER-Zeitstempel noch OHNE Beipackzettel
+ * angenommen werden? Nur der Zeitstempel aus dem Cloud-Listing taugt dafuer: ihn
+ * vergibt der Anbieter beim Ablegen selbst, ein Schreiber kann ihn nicht in die
+ * Vergangenheit legen. Ein Zeitstempel aus einem Pfad oder aus einer P2P-Antwort
+ * ist vom Schreiber gewaehlt und beantwortet die Frage nicht.
+ */
+export function isPreZettelWindow(providerLastModified: string | null | undefined): boolean {
+  if (!providerLastModified) return false;
+  const ms = Date.parse(providerLastModified);
+  return Number.isFinite(ms) && ms < PACKET_META_CUTOFF_MS;
+}
+
 /** Liest den Beipackzettel, oder `null` bei einem Paket aus der Zeit davor. */
 function readPacketMeta(payload: Record<string, unknown>): PacketMeta | null {
   const raw = payload[PACKET_META_KEY];
@@ -523,6 +555,13 @@ export interface BackupObjectMeta {
    * beantwortet die Frage nicht (`isLegacyEudiWindow`).
    */
   legacyEudiEligible?: boolean;
+  /**
+   * 1629x: Hat der ANBIETER dieses Objekt vor dem Rollout des Beipackzettels
+   * abgelegt? Nur dann darf es ohne einen angenommen werden. Wird — wie
+   * {@link BackupObjectMeta.legacyEudiEligible} — ausschliesslich am direkten
+   * Cloud-Listing gesetzt (`isPreZettelWindow`).
+   */
+  preZettelEligible?: boolean;
 }
 
 // ── Injizierbarer I/O-Rand (Default = echte Module) ───────────────────────────
@@ -665,7 +704,7 @@ async function discoverBackupObjects(
       // Stelle, an der ein entferntes Gerät noch mitreden kann (1531). Hier
       // ausdrücklich abgeräumt statt sich darauf zu verlassen, dass die
       // Manifest-Schicht das Feld nicht durchreicht.
-      if (peer) return peer.map((m) => ({ ...m, legacyEudiEligible: false }));
+      if (peer) return peer.map((m) => ({ ...m, legacyEudiEligible: false, preZettelEligible: false }));
     } catch { /* P2P nicht verfügbar → direktes Cloud-Listing */ }
   }
 
@@ -674,18 +713,35 @@ async function discoverBackupObjects(
   const listing = await listBackupObjects(`${ROOT_FOLDER_NAME}/`);
   const out: BackupObjectMeta[] = [];
   for (const obj of listing) {
-    const parsed = parseBackupObjectKey(obj.storageKey);
-    if (!parsed) continue;
-    out.push({
-      storageKey: obj.storageKey,
-      category: parsed.category,
-      deviceId: parsed.deviceId,
-      updatedAt: obj.lastModified,
-      sizeBytes: obj.sizeBytes,
-      legacyEudiEligible: isLegacyEudiWindow(obj.lastModified),
-    });
+    const meta = backupObjectMetaFromListing(obj);
+    if (meta) out.push(meta);
   }
   return out;
+}
+
+/**
+ * Ein Listing-Eintrag des Anbieters wird zum {@link BackupObjectMeta}. Eigene
+ * Funktion, weil hier die BEIDEN Uebergangs-Fenster gesetzt werden und beide am
+ * Anbieter-Zeitstempel haengen — der einzigen Angabe an einem Cloud-Objekt, die
+ * sein Schreiber nicht waehlen kann. Ausgelagert und exportiert, damit diese
+ * Verdrahtung gemessen werden kann statt geglaubt: setzte sie hier jemand auf
+ * `true`, faenden beide Riegel nichts mehr, und der Rueckspiel-Lauf saehe von
+ * aussen unveraendert aus.
+ */
+export function backupObjectMetaFromListing(
+  obj: { storageKey: string; lastModified: string; sizeBytes: number },
+): BackupObjectMeta | null {
+  const parsed = parseBackupObjectKey(obj.storageKey);
+  if (!parsed) return null;
+  return {
+    storageKey: obj.storageKey,
+    category: parsed.category,
+    deviceId: parsed.deviceId,
+    updatedAt: obj.lastModified,
+    sizeBytes: obj.sizeBytes,
+    legacyEudiEligible: isLegacyEudiWindow(obj.lastModified),
+    preZettelEligible: isPreZettelWindow(obj.lastModified),
+  };
 }
 
 // ── Sichtbarer, parsebarer Schlüssel-Pfad ─────────────────────────────────────
@@ -1584,14 +1640,6 @@ export async function runCloudRestore(
   const ranked = rankPerContentType(metas);
   const loadState = readLoadState(deps.store);
   const standState = readStandState(deps.store);
-  // 1629u: Für welche Inhalts-Typen ist hier schon einmal ein Paket MIT
-  // Beipackzettel angekommen? Abgeleitet aus dem Höchststand-Merker, damit es
-  // keinen zweiten Speicher-Schlüssel braucht, der auseinanderlaufen kann.
-  const zettelGesehen = new Set<string>();
-  for (const key of Object.keys(standState)) {
-    const parsed = parseBackupObjectKey(key);
-    if (parsed) zettelGesehen.add(parsed.category);
-  }
 
   for (const [contentType, candidates] of ranked) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
@@ -1622,26 +1670,42 @@ export async function runCloudRestore(
         const payload = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
 
         const packet = readPacketMeta(payload);
-        // 1629u: Ein Paket OHNE Zettel übergeht beide Prüfungen darunter — sie
-        // hängen ja an ihm. Und dorthin kommt ein Angreifer OHNE JEDEN SCHLÜSSEL:
-        // er kopiert die Bytes eines Alt-Pakets aus dem Schließfach und legt sie
-        // später zurück; der Anbieter schenkt ihnen einen frischen Zeitstempel.
-        // Gefahren vom Prüfer: `aregoland_fsk` fiel damit von 6 auf 16 zurück,
-        // nachdem der Verwalter die Stufe gerade gesenkt hatte.
+        // 1629x — DER ZETTEL IST PFLICHT, sobald es ihn geben konnte.
         //
-        // Hier stand als Restfläche „läuft von selbst aus, weil jedes Gerät seinen
-        // nächsten Stand mit Zettel schreibt". Das gilt für den TRESOR und nicht
-        // für eine aufgehobene KOPIE — das Auslaufen nimmt dem Angreifer die Beute
-        // nicht weg. Der Satz war zu optimistisch, nicht der Riegel zu schwach.
+        // Ein Paket OHNE Zettel übergeht beide Prüfungen darunter, denn sie hängen
+        // an ihm. Und dorthin kommt ein Angreifer OHNE JEDEN SCHLÜSSEL: er kopiert
+        // die Bytes eines Alt-Pakets aus dem Schließfach und legt sie später zurück
+        // (gemessen vom Prüfer, 1629u: `aregoland_fsk` fiel von 6 auf 16 zurück,
+        // nachdem der Verwalter die Stufe gerade gesenkt hatte).
         //
-        // Der Riegel hängt darum nicht an einem Stichtag, den niemand raten kann,
-        // sondern an einer Beobachtung: Ist für DIESEN Inhalts-Typ hier schon
-        // einmal ein Zettel angekommen, dann sichert mindestens ein eigenes Gerät
-        // bereits modern — ein zettel-loses Paket kann dann keine frische Sicherung
-        // mehr sein, sondern nur eine Wiedervorlage. Er wirkt sofort und braucht
-        // keine Rollout-Frist; der ehrliche „PC verbrannt"-Tresor, in dem noch nie
-        // ein Zettel lag, kommt unverändert ganz zurück.
-        if (!packet && zettelGesehen.has(contentType)) {
+        // ZWEI FASSUNGEN DAVOR STANDEN AN DIESER STELLE, und beide haben die Frage
+        // falsch gestellt:
+        //   1629j fragte gar nicht — das Fehlen des Zettels war eine Erlaubnis.
+        //   1629u fragte den eigenen Merker: „ist hier für diesen Inhalts-Typ schon
+        //     einmal ein Zettel angekommen?" Der Merker füllt sich aber nur, wenn ein
+        //     Zettel-Paket ANGENOMMEN wurde — und genau das verhindert der gelungene
+        //     Angriff, weil seine Beute als neuester Kandidat gewinnt. Der Riegel
+        //     armierte sich aus dem Ergebnis des Angriffs und war in der
+        //     angegriffenen Kategorie darum nie scharf (gemessen, 1629x: vier Runden,
+        //     `fsk` blieb beim Wert des Angreifers; die unangegriffene Kategorie
+        //     daneben armierte sauber).
+        //
+        // Beide Male wurde die Rechtmäßigkeit aus einer Beobachtung ABGELEITET, die
+        // der Angreifer steuern kann — er darf ja in dasselbe Schließfach schreiben
+        // und daraus löschen. Nach A20 wird an dieser Stelle darum nicht der dritte
+        // Riegel gesetzt, sondern die Bauform gewechselt: die Frage hängt jetzt an
+        // dem einen Wert an einem Cloud-Objekt, den sein Schreiber NICHT wählen kann
+        // — dem Zeitstempel des Anbieters. Damit ist es dieselbe Mechanik wie beim
+        // 662-Übergang (1629b) statt einer zweiten daneben; die abgeleitete Menge
+        // fällt ersatzlos weg (S12: unmöglich statt verboten).
+        //
+        // WAS DAS NICHT KANN, und darum steht es hier: eine Kopie, die schon VOR dem
+        // Rollout im Schließfach lag, behält ihren alten Anbieter-Stempel und bleibt
+        // damit dauerhaft berechtigt. Sie kann ein neueres ehrliches Paket aber nicht
+        // überholen — dafür müsste sie neu abgelegt werden, und genau das kostet sie
+        // die Berechtigung. Der Rest heilt also mit dem nächsten Sicherungs-Lauf
+        // irgendeines eigenen Geräts (als eigener Halt gemessen).
+        if (!packet && meta.preZettelEligible !== true) {
           problems.push(`${seenKey}: paket_ohne_beipackzettel`);
           continue;
         }
@@ -1680,12 +1744,6 @@ export async function runCloudRestore(
           break;
         }
         loadState[seenKey] = meta.updatedAt;
-        // `zettelGesehen` wird hier bewusst NICHT nachgeführt: je Inhalts-Typ wird
-        // genau ein Kandidat angenommen, danach ist der Typ fertig — die Menge
-        // käme innerhalb desselben Laufs nie wieder zum Zug. Der nächste Lauf
-        // leitet sie ohnehin frisch aus dem Merker ab. Ein Mutant, der die Zeile
-        // entfernt, blieb darum grün (M11): sie war tot, und eine tote Zeile, die
-        // wie ein Riegel aussieht, ist schlechter als keine.
         if (packet) standState[seenKey] = packet.writtenAt;
         result.restored.push(contentType);
         settled = true;

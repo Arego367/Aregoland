@@ -18,7 +18,10 @@
 //   c) FRISCHE (Beipackzettel im Paket + Höchststand je Pfad). „Das neueste gewinnt"
 //      entschied allein der Anbieter-Zeitstempel, und den bekommt jeder neu Abgelegte
 //      geschenkt: ein altes, echt verschlüsseltes Paket wieder abzulegen machte es zum
-//      neuesten, ganz ohne Schlüssel (gemessen, 1629g).
+//      neuesten, ganz ohne Schlüssel (gemessen, 1629g). Und weil beide Prüfungen am
+//      Beipackzettel HÄNGEN, ist er seit 1629x Pflicht, sobald es ihn geben konnte —
+//      gemessen am selben Anbieter-Zeitstempel wie (b), dem einzigen Wert an einem
+//      Cloud-Objekt, den sein Schreiber nicht wählen kann.
 //
 // KRYPTO IST ECHT, wo es um Krypto geht: Teil 2 leitet den Übergangs-Schlüssel mit
 // derselben HKDF-Linie ab wie die App und misst gegen `decryptBackupBlob` selbst.
@@ -39,17 +42,28 @@
 //   6 Höchststand-Prüfung raus                     → ✗ „Wiedervorlage des alten Stands …"
 //   7 NUR umbenannt (interne Namen, Werte gleich)  → GRÜN (dieser darf NICHT rot werden)
 //   8 Erlaubnis am `decrypt`-Aufruf weggelassen    → ✗ „frisch abgelegt → keine …"
-// Nachgelegt mit dem Riegel aus 1629u (Befund des Testers), gemessen 06.09.2026:
-//   9 Zettel-Pflicht raus                          → ✗ „Wiedervorlage OHNE Zettel …"
-//  10 Riegel am Pfad statt am Inhalts-Typ          → ✗ dieselben vier Halte
-//  12 NUR umbenannt (`zettelGesehen`/`readPacketMeta`) → GRÜN
-// Der elfte war der lehrreiche: er entfernte `zettelGesehen.add(contentType)` beim
-// Annehmen und blieb GRÜN. Die Zeile war tot — je Inhalts-Typ wird genau ein
-// Kandidat angenommen, danach kommt die Menge im selben Lauf nie wieder zum Zug.
-// Sie ist darum ausgebaut statt mit einem Halt bedacht worden: eine tote Zeile, die
-// wie ein Riegel aussieht, ist schlechter als keine.
 // Mutant 7 ist der wichtige: er zeigt, dass der Lauf auf die Zusicherung zeigt und
 // nicht auf Namen — sonst hielte er beim nächsten sauberen Umbau den Deploy auf.
+//
+// Die Mutanten 9–12 maßen den Riegel aus 1629u (eine aus dem Höchststand-Merker
+// ABGELEITETE Menge „hier ist schon ein Zettel angekommen"). Der Prüfer hat ihn in
+// 1629x gerissen: die Menge füllt sich nur, wenn ein Zettel-Paket ANGENOMMEN wurde
+// — was der gelungene Angriff gerade verhindert. Die Menge ist ersatzlos weg, und
+// mit ihr die vier Mutanten; ihre Nummern bleiben leer, damit ältere Verweise nicht
+// auf etwas anderes zeigen. An ihrer Stelle, gemessen 07.09.2026 gegen origin/main
+// 8ec49277, je 1 Lauf (in Klammern die Zahl roter Halte insgesamt):
+//  13 `isPreZettelWindow` gibt immer true  → ✗ „Listing-Meta: frisches Objekt …" (11)
+//  14 Zettel-Pflicht im Motor ganz raus    → ✗ „frisches Gerät: die zettel-lose …" (6)
+//     — und die Listing-Meta-Halte bleiben GRÜN; daran unterscheidet er sich von 13.
+//  15 `isPreZettelWindow` gibt immer false → ✗ „ehrlicher Alt-Tresor: beide …" (5)
+//  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (1)
+//  17 NUR umbenannt: Grenz-Konstante, Parameter UND der Grund-Text → GRÜN (0)
+//
+// Was 17 abdeckt und was nicht, damit sich niemand darauf verlässt: der GRUND-TEXT
+// (`paket_ohne_beipackzettel`) darf frei umbenannt werden — der Halt darunter fragt,
+// ob die Meldung das abgewiesene OBJEKT nennt, nicht wie der Grund heißt. Die beiden
+// Feld-Namen am Listing-Meta und die exportierten Funktionsnamen trägt der Lauf
+// dagegen sehr wohl: wer sie umbenennt, benennt sie hier mit um.
 //
 // Lauf:  npx tsx tests/cloud-rueckspiel-verengung.smoke.mjs
 
@@ -90,6 +104,7 @@ const crypt = await import('../src/app/lib/cloud-crypto.ts');
 const {
   applyCategory, isRestorableBackupKey, runCloudBackup, runCloudRestore,
   backupObjectKey, parseBackupObjectKey, rankPerContentType,
+  isPreZettelWindow, backupObjectMetaFromListing,
 } = engine;
 const { encryptBackupBlob, decryptBackupBlob, isLegacyEudiWindow } = crypt;
 
@@ -245,6 +260,7 @@ function depsFor(cloud, store, ctx, nowRef) {
         storageKey, category: parsed.category, deviceId: parsed.deviceId,
         updatedAt: o.lastModified, sizeBytes: o.bytes.byteLength,
         legacyEudiEligible: isLegacyEudiWindow(o.lastModified),
+        preZettelEligible: isPreZettelWindow(o.lastModified),
       }];
     }),
   };
@@ -358,63 +374,131 @@ const rang = rankPerContentType([
 ]);
 expect('Kandidaten stehen neuester zuerst', rang.get('people').map((m) => m.storageKey), ['k2', 'k3', 'k1']);
 
-// DER WEG OHNE BEIPACKZETTEL (Befund des Testers, 1629u). Beide Prüfungen oben
-// hängen am Zettel — fehlt er, fallen beide weg. Und dorthin kommt ein Angreifer
-// OHNE JEDEN SCHLÜSSEL: er kopiert die Bytes eines Alt-Pakets aus dem Schließfach
-// und legt sie später zurück. Meine Restflächen-Zeile („läuft von selbst aus, weil
-// jedes Gerät seinen nächsten Stand mit Zettel schreibt") galt für den TRESOR und
-// nicht für eine aufgehobene Kopie: das Auslaufen nimmt dem Angreifer die Beute
-// nicht weg.
-const cloudZ = makeCloud('2026-09-05T12:00:00.000Z');
-const pfadZ = backupObjectKey('Backups', 'settings', 'geraet-Z');
-// 1) Bestand aus der Zeit vor dem Zettel — FSK 16.
-const altOhneZettel = new TextEncoder().encode(JSON.stringify({ aregoland_fsk: '16' })).buffer;
-cloudZ.objects.set(pfadZ, { bytes: altOhneZettel, lastModified: cloudZ.tick() });
+// DER ZETTEL IST PFLICHT, SOBALD ES IHN GEBEN KONNTE (1629x, Befund des Prüfers).
+//
+// Beide Prüfungen oben hängen am Beipackzettel — fehlt er, fallen beide weg. Und
+// dorthin kommt ein Angreifer OHNE JEDEN SCHLÜSSEL: er kopiert die Bytes eines
+// Alt-Pakets aus dem Schließfach und legt sie später zurück (1629u).
+//
+// Der Riegel dagegen stand hier schon zweimal und hat die Frage zweimal falsch
+// gestellt — zuletzt an einer Beobachtung, die der Angreifer selbst steuert („ist
+// hier schon ein Zettel angekommen?" armiert nie, wenn der Angriff gelingt). Er
+// hängt jetzt am ANBIETER-Zeitstempel: der einzige Wert an einem Cloud-Objekt, den
+// sein Schreiber nicht wählen kann. Dieselbe Mechanik wie beim 662-Übergang.
+//
+// Die Zeitstempel unten sind darum ECHT gemeint und nicht frei gewählt: der Zettel
+// ging am 06.09.2026 19:17:07 UTC live (`18c87b22`). Ein Halt, der davor spielt,
+// misst den Riegel nicht — er misst den ehrlichen Bestand.
+const T_VOR = '2026-08-20T00:00:00.000Z';   // vor dem Rollout: Zettel unmöglich
+const T_NACH = '2026-09-07T00:00:00.000Z';  // danach: Zettel möglich, also Pflicht
+
+// Das Fenster selbst, direkt gemessen.
+ok('vor dem Rollout: ein Paket ohne Zettel ist berechtigt', isPreZettelWindow(T_VOR) === true);
+ok('danach: nicht mehr', isPreZettelWindow(T_NACH) === false);
+ok('heute abgelegt: nicht mehr', isPreZettelWindow(new Date().toISOString()) === false);
+ok('unlesbarer Zeitstempel: nein', isPreZettelWindow('irgendwas') === false);
+ok('gar kein Zeitstempel: nein', isPreZettelWindow(undefined) === false);
+
+// Die VERDRAHTUNG, seit 1629x messbar statt geglaubt: beide Fenster werden an
+// derselben Stelle aus dem Anbieter-Zeitstempel gesetzt. Setzte sie dort jemand
+// hart auf `true`, fänden beide Riegel nichts mehr — und der Rückspiel-Lauf sähe
+// von außen unverändert aus.
+const metaAlt = backupObjectMetaFromListing({ storageKey: backupObjectKey('Menschen', 'people', 'g1'), lastModified: '2026-07-01T00:00:00.000Z', sizeBytes: 10 });
+const metaNeu = backupObjectMetaFromListing({ storageKey: backupObjectKey('Menschen', 'people', 'g1'), lastModified: T_NACH, sizeBytes: 10 });
+expect('Listing-Meta: altes Objekt trägt beide Übergangs-Erlaubnisse',
+  { legacy: metaAlt.legacyEudiEligible, zettel: metaAlt.preZettelEligible }, { legacy: true, zettel: true });
+expect('Listing-Meta: frisches Objekt trägt keine von beiden',
+  { legacy: metaNeu.legacyEudiEligible, zettel: metaNeu.preZettelEligible }, { legacy: false, zettel: false });
+expect('Listing-Meta: ein Pfad, der kein Paket ist, wird nicht zu einem',
+  backupObjectMetaFromListing({ storageKey: 'Aregoland/Kaese', lastModified: T_VOR, sizeBytes: 1 }), null);
+
+// DER ANGRIFF AUS 1629x, in der Verfassung, in der der Vorgänger-Riegel nie scharf
+// wurde: ein FRISCHES Gerät (leerer Merker), ein ehrliches Zettel-Paket im Tresor,
+// und die zettel-lose Beute mit späterem Anbieter-Stempel daneben. Der alte Riegel
+// leitete seine Schärfe aus dem Merker ab — und der füllte sich nur, wenn ein
+// Zettel-Paket ANGENOMMEN wurde, was der gelungene Angriff gerade verhindert.
+const cloudZ = makeCloud(T_NACH);
+const zettelPaket = (fsk, wann, wer = 'geraet-Z') => new TextEncoder().encode(JSON.stringify({
+  aregoland_fsk: fsk,
+  __aregoland_backup_meta: { v: 1, writtenAt: wann, deviceId: wer, category: 'settings' },
+})).buffer;
+const ohneZettel = new TextEncoder().encode(JSON.stringify({ aregoland_fsk: '16' })).buffer;
+cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-Z'),
+  { bytes: zettelPaket('6', '2026-09-07T00:05:00.000Z'), lastModified: cloudZ.tick() });
+cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-boese'),
+  { bytes: ohneZettel, lastModified: cloudZ.tick() });
 const storeZ = mapStore();
 const ctxZ = { deviceId: 'geraet-Y', alId: 'al-1', signingKey: {} };
-const nowZ = { t: Date.parse('2026-09-05T13:00:00.000Z') };
-await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('Anker: das zettel-lose Alt-Paket kommt auf einem frischen Gerät an', storeZ._get('aregoland_fsk'), '16');
+const nowZ = { t: Date.parse('2026-09-07T12:00:00.000Z') };
+const rZ1 = await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
+expect('frisches Gerät: die zettel-lose Beute setzt die FSK-Stufe NICHT', storeZ._get('aregoland_fsk'), '6');
+ok('Anker: der ehrliche Stand kam dabei sehr wohl an', rZ1.restored.includes('settings'));
 
-// 2) Der Verwalter setzt das Kind herunter; das Gerät sichert MIT Zettel.
-const mitZettel = JSON.stringify({
-  aregoland_fsk: '6',
-  __aregoland_backup_meta: { v: 1, writtenAt: '2026-09-05T14:00:00.000Z', deviceId: 'geraet-Z', category: 'settings' },
-});
-cloudZ.objects.set(pfadZ, { bytes: new TextEncoder().encode(mitZettel).buffer, lastModified: cloudZ.tick() });
-await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('Anker: der neue Stand mit Zettel gilt', storeZ._get('aregoland_fsk'), '6');
+// Und sie setzt sie auch beim vierten Anlauf nicht — der Vorgänger blieb hier über
+// vier Runden stumpf, weil er sich aus dem Ergebnis des Angriffs armieren sollte.
+for (let i = 0; i < 3; i++) {
+  cloudZ.objects.set(backupObjectKey('Backups', 'settings', `geraet-boese-${i}`), { bytes: ohneZettel, lastModified: cloudZ.tick() });
+  await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
+}
+expect('… auch nach drei weiteren Anläufen an frisch erfundenen Pfaden nicht', storeZ._get('aregoland_fsk'), '6');
 
-// 3) Der Angreifer legt seine aufgehobene Kopie zurück — frischer Anbieter-Stempel,
-//    kein Schlüssel nötig. Der Stand darf NICHT auf 16 zurückfallen.
-cloudZ.objects.set(pfadZ, { bytes: altOhneZettel, lastModified: cloudZ.tick() });
-const rZ = await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('Wiedervorlage OHNE Zettel dreht die FSK-Stufe nicht zurück', storeZ._get('aregoland_fsk'), '6');
-ok('… und die Kategorie gilt nicht als wiederhergestellt', !rZ.restored.includes('settings'));
+// Der Weg aus 1629u am selben Pfad: erst der echte Stand, dann die aufgehobene
+// Kopie darüber. Der Anbieter schenkt ihr einen frischen Stempel — und genau der
+// nimmt ihr jetzt die Berechtigung.
+cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-Z'), { bytes: ohneZettel, lastModified: cloudZ.tick() });
+const rZ2 = await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
+expect('Wiedervorlage OHNE Zettel am eigenen Pfad dreht nichts zurück', storeZ._get('aregoland_fsk'), '6');
+ok('… und die Kategorie gilt nicht als wiederhergestellt', !rZ2.restored.includes('settings'));
 
-// Die naheliegende Umgehung: NICHT denselben Pfad überschreiben, sondern die Kopie
-// an einen frisch erfundenen Geräte-Pfad legen — dort steht kein Höchststand
-// dagegen. Der Riegel hängt darum am INHALTS-TYP und nicht am Pfad.
-cloudZ.objects.set(pfadZ, { bytes: new TextEncoder().encode(mitZettel).buffer, lastModified: cloudZ.tick() });
-await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('Anker: der echte Stand steht wieder', storeZ._get('aregoland_fsk'), '6');
-cloudZ.objects.set(backupObjectKey('Backups', 'settings', 'geraet-erfunden'),
-  { bytes: altOhneZettel, lastModified: cloudZ.tick() });
-await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('dieselbe Kopie an einem frisch erfundenen Pfad greift auch nicht',
-  storeZ._get('aregoland_fsk'), '6');
+// DER EHRLICHE FALL, gegen den das alles gemessen sein muss: der „PC verbrannt"-
+// Tresor aus der Zeit VOR dem Zettel kommt VOLL zurück. Ohne diesen Halt wäre jede
+// Abweisung oben auch bei einem Riegel wahr, der schlicht alles ablehnt.
+const cloudAlt = makeCloud(T_VOR);
+cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-alt'),
+  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_fsk: '6' })).buffer, lastModified: cloudAlt.tick() });
+cloudAlt.objects.set(backupObjectKey('Menschen', 'people', 'geraet-alt'),
+  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_contacts: '["alt"]' })).buffer, lastModified: cloudAlt.tick() });
+const storeAlt = mapStore();
+const rAlt = await runCloudRestore(depsFor(cloudAlt, storeAlt, { deviceId: 'frisch', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('ehrlicher Alt-Tresor: beide Kategorien kommen an',
+  { fsk: storeAlt._get('aregoland_fsk'), kontakte: storeAlt._get('aregoland_contacts') }, { fsk: '6', kontakte: '["alt"]' });
+expect('… und nichts davon fällt aus', rAlt.failed, []);
 
-// Und der ehrliche Fall daneben: eine Kategorie, für die hier NIE ein Zettel ankam,
-// nimmt ihr zettel-loses Alt-Paket weiter an. Das ist der „PC verbrannt"-Tresor.
-const pfadAlt = backupObjectKey('Menschen', 'people', 'geraet-Z');
-cloudZ.objects.set(pfadAlt, {
-  bytes: new TextEncoder().encode(JSON.stringify({ aregoland_contacts: '["alt"]' })).buffer,
-  lastModified: cloudZ.tick(),
-});
-await runCloudRestore(depsFor(cloudZ, storeZ, ctxZ, nowZ), { respectScope: false, force: true });
-expect('ehrlicher Alt-Tresor: eine Kategorie ohne je gesehenen Zettel kommt an',
-  storeZ._get('aregoland_contacts'), '["alt"]');
+// RESTFLÄCHE, gemessen statt geglättet (P14): eine Kopie, die schon VOR dem Rollout
+// im Schließfach lag, behält ihren alten Stempel und bleibt dauerhaft berechtigt.
+cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-kopie'),
+  { bytes: ohneZettel, lastModified: '2026-08-25T00:00:00.000Z' });
+const storeRest = mapStore();
+await runCloudRestore(depsFor(cloudAlt, storeRest, { deviceId: 'frisch2', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Restfläche: eine Kopie von VOR dem Rollout bleibt berechtigt', storeRest._get('aregoland_fsk'), '16');
 
+// Und die Grenze dieser Restfläche, die sie klein hält: überholen kann die alte
+// Kopie ein neueres ehrliches Paket NICHT — dafür müsste sie neu abgelegt werden,
+// und genau das kostet sie die Berechtigung. Sie heilt also mit dem nächsten
+// Sicherungs-Lauf irgendeines eigenen Geräts.
+cloudAlt.objects.set(backupObjectKey('Backups', 'settings', 'geraet-neu'),
+  { bytes: zettelPaket('6', '2026-09-07T08:00:00.000Z', 'geraet-neu'), lastModified: '2026-09-07T08:01:00.000Z' });
+const storeHeil = mapStore();
+await runCloudRestore(depsFor(cloudAlt, storeHeil, { deviceId: 'frisch3', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('… und ein neuerer ehrlicher Stand überholt sie', storeHeil._get('aregoland_fsk'), '6');
+
+// DER PREIS, ausdrücklich gemessen: ein Gerät, das die neue Fassung noch nicht
+// geladen hat, trägt ab dem Rollout nichts mehr bei. Das ist hinzunehmen, weil es
+// LAUT ist und sich behebt, sobald das Gerät aktualisiert — eine stille Null wäre
+// ein eigener Befund (P16).
+const cloudVeraltet = makeCloud(T_NACH);
+const pfadVeraltet = backupObjectKey('Menschen', 'people', 'geraet-veraltet');
+cloudVeraltet.objects.set(pfadVeraltet,
+  { bytes: new TextEncoder().encode(JSON.stringify({ aregoland_contacts: '["x"]' })).buffer, lastModified: cloudVeraltet.tick() });
+const storeV = mapStore();
+const rV = await runCloudRestore(depsFor(cloudVeraltet, storeV, { deviceId: 'frisch4', alId: 'al-1', signingKey: {} }, nowZ), { respectScope: false, force: true });
+expect('Preis: das zettel-lose Paket einer alten App-Fassung kommt nicht an', storeV._get('aregoland_contacts'), null);
+// Gefragt ist die FORM, nicht der Wortlaut: die Meldung muss das Objekt NENNEN,
+// das sie abgewiesen hat. „steht in `failed`" allein taugt nicht — ohne jede
+// Begründung landet die Kategorie dort auch, nur mit `kein_kandidat`. Und auf den
+// Grund-Text zu prüfen hinge an einem Namen, den ein sauberer Umbau ändern darf.
+ok('… und der Lauf sagt, WELCHES Objekt er abgewiesen hat',
+  rV.failed.some((f) => f.category === 'people' && f.error.includes(pfadVeraltet)));
 console.log('── Teil 4: der Lauf sagt, was er verworfen hat (P16, 1629q) ───────');
 
 // Ein verworfener Schlüssel fiel mit einem nackten `continue` heraus: der Aufrufer

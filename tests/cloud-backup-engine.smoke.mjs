@@ -45,6 +45,7 @@ const {
   collectCategory, applyCategory, backupObjectKey, parseBackupObjectKey, pickNewestPerContentType,
   runCloudBackup, runCloudRestore,
   binaryObjectKey, parseBinaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources,
+  backupObjectMetaFromListing,
 } = mod;
 
 // ── 1) Pure Helfer ───────────────────────────────────────────────────────────
@@ -164,7 +165,14 @@ function depsFor(cloud, store, ctx, nowRef) {
         const parsed = parseBackupObjectKey(storageKey);
         if (!parsed) continue;
         if (!full && cloud.p2pHidden?.has(storageKey)) continue; // P2P sieht dieses Paket nicht
-        out.push({ storageKey, category: parsed.category, deviceId: parsed.deviceId, updatedAt: obj.updatedAt, sizeBytes: obj.bytes.byteLength });
+        // 1629x: Die beiden Uebergangs-Fenster kommen aus DEM Bauer, den auch die
+        // echte Discovery nimmt — von Hand nachgebaut liefe der Stub sonst
+        // auseinander, und dieser Lauf misst dann eine Lage, die es nicht gibt.
+        // Ohne `full` (P2P-Abkuerzung) traegt die Antwort den Zeitstempel des
+        // ANTWORTENDEN Geraets; sie beantwortet die Fenster-Frage also nicht und
+        // bekommt beide Erlaubnisse nicht — genau wie in der echten Discovery.
+        const meta = backupObjectMetaFromListing({ storageKey, lastModified: obj.updatedAt, sizeBytes: obj.bytes.byteLength });
+        out.push(full ? meta : { ...meta, legacyEudiEligible: false, preZettelEligible: false });
       }
       return out;
     },

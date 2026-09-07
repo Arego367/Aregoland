@@ -2056,9 +2056,18 @@ SMOKE_TESTS=(
   # 1629u nachgelegt (Befund des Pruefers): ein Paket OHNE Beipackzettel uebergeht
   # Bindung UND Hoechststand — beide haengen ja an ihm —, und dorthin kommt ein
   # Angreifer OHNE JEDEN SCHLUESSEL, indem er alte Bytes kopiert und spaeter
-  # zuruecklegt. Gemessen fiel `aregoland_fsk` damit von 6 auf 16 zurueck. Drei
-  # weitere Mutanten: Zettel-Pflicht raus -> 4 rot; Riegel am Pfad statt am
-  # Inhalts-Typ -> 4 rot; nur umbenannt -> 0 rot.
+  # zuruecklegt. Gemessen fiel `aregoland_fsk` damit von 6 auf 16 zurueck.
+  #
+  # 1629x: der Riegel dagegen stand zweimal auf einer Beobachtung, die der
+  # Angreifer selbst steuert — zuletzt „ist hier schon ein Zettel angekommen?",
+  # abgeleitet aus dem Hoechststand-Merker. Der fuellt sich nur bei einem
+  # ANGENOMMENEN Zettel-Paket, und genau das verhindert der gelungene Angriff:
+  # vier Runden gemessen, `fsk` blieb beim Wert des Angreifers. Nach A20 wechselt
+  # an dieser Stelle darum die Bauform statt dass der dritte Riegel dazukommt —
+  # die Frage haengt jetzt am ANBIETER-Zeitstempel wie schon der 662-Uebergang,
+  # die abgeleitete Menge faellt ersatzlos weg (S12). Mutanten je 1 Lauf, jeder an
+  # einem anderen Halt: Fenster immer offen -> 11 rot; Zettel-Pflicht raus -> 6;
+  # Fenster immer zu -> 5; Riegel wird still -> 1; nur umbenannt -> 0.
   #
   # Gegen den heilen Stand gruen, hier UND auf der Maschine, auf der dieses Gate
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
