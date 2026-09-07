@@ -3630,16 +3630,36 @@ SMOKE_TESTS=(
   #        reist nicht mit (jedes klingelnde Geraet protokolliert sie fuer sich,
   #        mit eigener Zufalls-Id — gespiegelt staende sie so oft im Verlauf,
   #        wie das Konto Geraete hat).
-  #        GEMESSEN gegen 9be6da92, AUF DEM BAU-SERVER (Node v22.23.2, wo dieses
-  #        Gate laeuft) und hier (v22.22.1): je 5 von 5 gruen am heilen Stand.
-  #        Faengt er den Rueckfall? 8 Mutanten, alle rot, jeder an einem
+  #        UND SEIT 1649n DIE GEGENRICHTUNG (Abschnitt 8): der UMZUG einer
+  #        Gruppe auf eine neue Kennung verschickt seinen Alt-Block NICHT.
+  #        `moveGroupChatLocal` schreibt den ganzen alten Verlauf unter der
+  #        neuen Kennung, und dort liegt in der Regel noch nichts — der Spiegel
+  #        am Speicher-Punkt sah also jede Nachricht als neu (gemessen ohne die
+  #        Absage: 40 Nachrichten = 40 Pakete, drei Bilder = drei Pakete MIT den
+  #        vollen Bytes; Deckel ist MAX_MESSAGES = 500, also mehr als bei der
+  #        Rueckholung mit RESTORE_MAX_MESSAGES = 200). Verloren geht nichts:
+  #        jedes Geraet zieht seinen eigenen Bestand selbst um (`group-move.ts`
+  #        → `followGroupMove`, ausgeloest ueber `movedFrom`). Vor JEDEM Ablesen
+  #        steht dort ein Anker — „nichts gefahren" ist trivial wahr, wenn der
+  #        Umzug gar nichts bewegt hat —, dahinter die Gegenprobe, dass der
+  #        Ziel-Raum nicht stumm geworden ist.
+  #        GEMESSEN gegen be8ebd37 (24 Pruefungen), AUF DEM BAU-SERVER (Node
+  #        v22.23.2, wo dieses Gate laeuft) und hier (v22.22.1): je 5 von 5
+  #        gruen am heilen Stand.
+  #        Faengt er den Rueckfall? 11 Mutanten, alle rot, jeder an einem
   #        ANDEREN Halt: alter isPairRoom-Riegel (dort auch 5 von 5 rot auf dem
   #        Bau-Server); Vergleich mit dem Speicher weg; Absage im
   #        Spiegel-Empfang weg; Anruf-Regel weg; nach dem Kuerzen alles statt
   #        des Geschriebenen melden; `{ mirror: false }` ignoriert; Bytes nicht
-  #        angehaengt; `volatileItem` auf false. Der neunte — Seam und Handler
-  #        durchgehend umbenannt — blieb absichtlich gruen: der Lauf fragt nach
-  #        der Form, nicht nach Namen. Ohne Browser, ohne Netz (~2 s).
+  #        angehaengt; `volatileItem` auf false — dazu aus 1649n: die Absage im
+  #        Umzug entfernt (rot am Alt-Block UND am Bild, auf dem Bau-Server
+  #        ebenfalls 5 von 5); der Umzug als No-Op (rot an den ANKERN, das ist
+  #        der Beweis, dass der Anker traegt); der Spiegel nach dem Umzug
+  #        dauerhaft aus (rot NUR an der Gegenprobe).
+  #        ZWEI Mutanten bleiben absichtlich GRUEN: Seam und Handler
+  #        durchgehend umbenannt, und die Reihenfolge der Zusammenlegung im
+  #        Umzug gedreht — der Lauf fragt nach der Form, nicht nach Namen, und
+  #        haengt nicht an den Umzugs-Interna. Ohne Browser, ohne Netz (~2 s).
   tests/chat-mirror-writers.smoke.mjs
   # CHAT — Familien-Rueckbau mit Bestandsschutz (1039f, Aras 1039b): es gibt
   # keine automatisch gebildete Familien-Gruppe mehr, bestehende Familien laufen
