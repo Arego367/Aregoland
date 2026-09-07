@@ -147,7 +147,9 @@
     "recoverErrNoVault": "Auf diesem Nest liegt keine Konto-Rettung. Sie muss vorher auf einem Gerät hinterlegt worden sein (Wolke → Geräte → Konto-Rettung).",
     "recoverErrDenied": "Dieser Nachweis passt nicht zu der Rettung auf diesem Nest. Bitte prüf ihn Zeichen für Zeichen.",
     "recoverErrAccountGone": "Der Tresor ging auf, aber dein Konto war nicht erreichbar. Prüf deine Internet-Verbindung und versuch es noch einmal. Klappt es weiter nicht, melde dich beim Support.",
-    "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
+    "devPhaseDataHint": "Wir löschen nichts absichtlich und versuchen alles zu erhalten, was du hier anlegst — versprechen können wir es nicht. Was dir wichtig ist, kannst du dir jederzeit selbst herunterladen.",
+    "devPhaseTitle": "Aregoland wird gerade gebaut."
   },
   "dashboard": {
     "calendar": "Alltag",
@@ -2901,7 +2903,8 @@
     "fskRequestFailed": "Die Stufe kam auf keinem Gerät deines Kindes an. Die Anfrage bleibt stehen — versuch es später noch einmal.",
     "fskRequestNetworkError": "Wir haben den Server gerade nicht erreicht. Die Anfrage bleibt stehen.",
     "fskRequestNoDevices": "Zu dieser Anfrage ist kein Gerät deines Kindes bekannt. Die Anfrage bleibt stehen.",
-    "childFskOption12": "Ab 12"
+    "childFskOption12": "Ab 12",
+    "devPhaseCloudHint": "Solange Aregoland gebaut wird, kann bei einem Umbau etwas verlorengehen. Lad dir herunter, was dir wichtig ist."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

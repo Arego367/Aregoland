@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
+import { ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -436,6 +436,36 @@ export default function OnboardingScreen({ onComplete }: Props) {
           {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
           {!consentGiven && (
             <div className="space-y-4">
+              {/* 1714x: Der Daten-Hinweis der Entwicklungsphase. Er steht HIER und
+                  nicht gesammelt mit den anderen Phasen-Ansagen, weil eine Ansage
+                  dorthin gehört, wo sie eine Folge hat (0.1.59) — das ist der
+                  Moment, in dem jemand seine Daten hergibt.
+
+                  Er verspricht bewusst NICHTS: der gefährliche Satz wäre die
+                  Gegenrichtung ("deine Daten sind sicher"), die wir nicht halten
+                  könnten. Und in jedem Satz sind WIR der Handelnde, nicht der
+                  Nutzer — verlorene Daten sind unser Versagen, kein Risiko, das
+                  er hinnimmt (**S15**). Darum kein "du musst damit rechnen".
+
+                  KEIN Klickpfad in diesem Satz, obwohl der Ausweg einer ist: wer
+                  gerade sein Konto anlegt, hat noch nichts zu exportieren. Der
+                  Weg steht auf der Wolke-Seite neben der Tür, die er öffnet
+                  (`settings.devPhaseCloudHint`).
+
+                  Der letzte Halbsatz ist eine ZUSAGE, und sie stand bis 1726 auf
+                  etwas Ungemessenem: der Export ließ Tagebuch, Aufgaben, Momente,
+                  Taschengeld und den Wolke-Index still weg (gemessen 1714m).
+                  Darum durfte dieser Satz vorher nicht raus — wer beides befolgt
+                  hätte, hielte ein Archiv ohne sein Tagebuch in der Hand und
+                  erführe es erst, wenn das Original weg ist (**P16**). Wer den
+                  Export wieder verengt, nimmt diesen Satz mit. */}
+              <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+                <p>
+                  <span className="font-semibold">{t("onboarding.devPhaseTitle")}</span>{" "}
+                  {t("onboarding.devPhaseDataHint")}
+                </p>
+              </NoticeBox>
+
               {/* 1056m: Hier standen eine eigene Überschrift samt Unterzeile und
                   ein Hinweis-Kasten fürs Kind-Gerät — beides Text vor dem Haken.
                   Aras: „ich hasse so viel Text das ich durchlesen oder

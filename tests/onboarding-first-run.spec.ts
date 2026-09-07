@@ -1,5 +1,16 @@
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 import { nimmFskWahl } from './fsk-choice-step';
+
+// Der Wortlaut kommt aus der SPRACHDATEI, nicht als Zeichenkette hierher (1714x).
+// Der Unterschied entscheidet, wovon dieser Lauf handelt: fest eingetippt zeigte
+// er auf einen TEXT, und dann wird er rot, sobald der Designer umformuliert —
+// also bei einem Umbau, der niemandem etwas kaputtmacht. So zeigt er auf die
+// ZUSICHERUNG: er faellt genau dann, wenn der Hinweis VERSCHWINDET.
+const DE = JSON.parse(
+  fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
+) as { onboarding: Record<string, string> };
 
 /**
  * Erst-Start von außen (Aufgabe 896, neu gefasst mit 1056m).
@@ -215,5 +226,27 @@ test.describe('Erst-Start von außen', () => {
     await expect(page.getByText(/EUDI/i)).toHaveCount(0);
     await page.getByText('Vorhandenes Konto hinzuf').first().click();
     await expect(page.getByText(/EUDI/i)).toHaveCount(0);
+  });
+
+  test('der Daten-Hinweis steht VOR dem Haken, nicht danach', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('Willkommen bei Aregoland')).toBeVisible({ timeout: 20_000 });
+
+    // Aras hat den Hinweis selbst bestellt (1714): wir loeschen nichts absichtlich,
+    // versprechen koennen wir es nicht. Er steht HIER, weil eine Ansage dorthin
+    // gehoert, wo sie eine Folge hat (0.1.59) — das ist der Moment, in dem jemand
+    // seine Daten hergibt. Stuende er hinter dem Haken, haette der Mensch schon
+    // zugestimmt, als er ihn liest.
+    await expect(page.getByText(DE.onboarding.devPhaseTitle)).toBeVisible();
+    await expect(page.getByText(DE.onboarding.devPhaseDataHint)).toBeVisible();
+
+    // GEGENPROBE, ohne die die zwei Zeilen darueber nichts messen: der Hinweis
+    // gehoert zum Datenschutz-Tor und ist danach WEG. Ohne sie waere die Pruefung
+    // auch bei einem Hinweis gruen, der dauerhaft auf jedem Schirm klebt — und
+    // dann pruefte sie „steht irgendwo" statt „steht an dieser Stelle".
+    await page.getByText('Ich habe die Datenschutzerkl').click();
+    await page.getByRole('button', { name: 'Weiter' }).click();
+    await expect(page.getByText('Neues Konto anlegen').first()).toBeVisible();
+    await expect(page.getByText(DE.onboarding.devPhaseTitle)).toHaveCount(0);
   });
 });

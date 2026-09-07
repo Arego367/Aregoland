@@ -14,7 +14,7 @@ import { useTranslation } from "@/i18n/react";
 import {
   Cloud, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,
-  Film, FileText,
+  Film, FileText, Info,
 } from "lucide-react";
 import CloudDeviceBackupTab from "./CloudDeviceBackupTab";
 import DataDeletionSection from "./DataDeletionSection";
@@ -246,6 +246,20 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
               )}
             </div>
           </CollapsibleSection>
+
+          {/* 1714x: Zweite Hälfte des Daten-Hinweises aus der Entwicklungsphase.
+              Der Satz am Eingang (`onboarding.devPhaseDataHint`) sagt, DASS man
+              sich alles herunterladen kann; er nennt den Weg bewusst nicht, weil
+              beim Anlegen des Kontos noch nichts zu sichern ist. Hier steht der
+              Ausweg neben der Tür, die er öffnet (0.1.59).
+
+              Er darf dauerhaft stehen, weil er ein ZUSTAND ist und keine
+              Erklärung: solange gebaut wird, kann ein Umbau etwas mitnehmen
+              (0.1.12). Fällt die Entwicklungsphase, fallen beide Sätze zusammen
+              — dieser hier und der am Eingang. */}
+          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+            <p>{t('settings.devPhaseCloudHint')}</p>
+          </NoticeBox>
 
           {/* 576b: Datenexport (DSGVO) — aus „Backup & Wiederherstellung"
               hierher in die Wolke umgezogen (alles rund um die eigenen Daten).
