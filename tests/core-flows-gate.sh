@@ -8841,8 +8841,67 @@ PLAYWRIGHT_TESTS=(
   #        VIER EBENEN BLEIBEN BEWUSST BEDIENBAR, weil sie UEBER der Sperre
   #        liegen: die zwei Update-Zwaenge, das Anruf-Fenster samt Streifen und
   #        die Meldungen. Sie stillzulegen hiesse, eine sichtbare Oberflaeche
-  #        unbedienbar zu machen. Die Produkt-Frage dazu liegt bei Aras (1605d).
+  #        unbedienbar zu machen. Aras hat das bestaetigt (1605g); WAS dabei zu
+  #        sehen ist, entscheidet der Nutzer ueber seine Schalter. Fuer den
+  #        Anruf-Streifen misst das der Lauf gleich darunter.
   tests/lock-shield.spec.ts
+  # DER ANRUF-STREIFEN HINTER DER SPERRE (1605g): er richtet sich nach dem
+  #        Schalter des Nutzers, nicht nach einer Regel von uns. Der Lauf darueber
+  #        legt hinter einer Vollbild-Sperre alles still — bis auf die Ebenen, die
+  #        UEBER ihr liegen. Der Anruf-Streifen (z-[200]) ist eine davon: er bleibt
+  #        bedienbar, sonst staende dort ein klingelnder Anruf, den niemand
+  #        annehmen kann. Er nennt dabei aber den NAMEN des Anrufers — auf einem
+  #        Geraet, das niemand entsperrt hat.
+  #        ARAS HAT ENTSCHIEDEN (1605g): „Wir haben dafuer die Einstellung
+  #        gemacht, das der Nutzer selber entscheidet was und wo er sehen will."
+  #        Der Anruf kommt also durch; WAS dabei dasteht, entscheidet „Anruf: wer
+  #        anruft" (Einstellungen -> Benachrichtigungen, Vorgabe AUS).
+  #        DIE LUECKE, DIE ER SCHLIESST — am Quelltext vor dem Bau gemessen:
+  #        `showCallerName()` hatte DREI Fundstellen, alle drei in
+  #        use-p2p-handlers.ts und alle drei fuer die Meldung des
+  #        BETRIEBSSYSTEMS. Der eigene Streifen der App fragte den Schalter
+  #        nirgends — die Einstellung galt ueberall ausser dort, wo die App
+  #        selbst ueber der eigenen Sperre steht.
+  #        VIER FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
+  #        ohne Sperre (Schalter egal), mit Sperre + Schalter AUS, mit Sperre +
+  #        Schalter AN, sowie Video-Anruf und Aufbau-Modus (739). Die letzten
+  #        zwei tauschen die Textzeile aus und waeren an einer Fassung
+  #        vorbeigegangen, die nur den Audio-Fall abdeckt.
+  #        DIE GEGENRICHTUNG STEHT IM SELBEN HALT: mit ausgeschaltetem Schalter
+  #        muss die Anruf-Zeile stehenbleiben UND „Annehmen" weiter melden. Ein
+  #        Streifen, der gar nichts mehr sagt, waere kein Schutz, sondern ein
+  #        verlorener Anruf.
+  #        ZWEI ANKER JE HALT, weil drei der Faelle ABWESENHEIT pruefen und die
+  #        an einem leeren Wirt trivial wahr ist: (1) der Streifen muss sichtbar
+  #        sein, (2) der Schalter muss wirklich so stehen, wie der Aufbau ihn
+  #        wollte (`settingIsSet`). Der zweite ist nicht Kosmetik — gesetzt wird
+  #        ueber den echten Speicher-Weg (`saveNotifContentSettings`), und ein
+  #        Aufbau, bei dem das stillschweigend misslingt, bestuende jede
+  #        Abwesenheits-Pruefung.
+  #        VERLAESSLICHKEIT — gemessen 07.09.2026 gegen c11bf6ff, je 5 Laeufe,
+  #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
+  #          heiler Baum                          5 von 5 gruen (20 von 20 Faellen)
+  #          `nameZeigen` fest `true` (Stand VOR 1605g)  5 von 5 rot — „Sperre +
+  #                                               Schalter AUS" UND „Video/Aufbau"
+  #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre" UND
+  #                                               „Schalter AN"
+  #          `nameZeigen = !locked` (Schalter gar
+  #           nicht gelesen)                      5 von 5 rot — NUR „Schalter AN"
+  #        Der dritte Mutant ist der, der sonst gefehlt haette: ohne ihn waere
+  #        „hinter der Sperre kein Name" auch dann gruen, wenn der Schalter
+  #        ueberhaupt nicht gelesen wird — und dann staende dort eine Regel von
+  #        uns statt der Wahl des Nutzers. Absichtlich GRUEN gebliebener Mutant:
+  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 20 von 20 gruen.
+  #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
+  #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
+  #        node v22.23.2 — 20 von 20 gruen, Mutant „immer Name" dort 5 von 5 rot.
+  #        WAS ER NICHT MISST, benannt: dass der AUFRUFER `locked` wirklich
+  #        mitgibt. Der Lauf montiert die Komponente im Pruefstand
+  #        (tests/harness/incoming-call-banner-harness.ts) und misst ihren
+  #        Vertrag — Zustand rein, Oberflaeche raus. Ein eingehender Anruf an der
+  #        echten App braeuchte eine zweite echte Gegenstelle (call-2ctx-e2e,
+  #        WebRTC und Minuten). Der Grund steht in App.tsx an der Stelle.
+  tests/incoming-call-locked.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung

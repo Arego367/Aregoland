@@ -83,7 +83,10 @@ import { test } from './fixtures/account-fixture';
  *  - Vier Ebenen bleiben bewusst bedienbar, weil sie ÜBER der Sperre liegen und
  *    ihre Stilllegung schlimmer wäre als der Befund: die zwei Update-Zwänge,
  *    das Anruf-Fenster samt Streifen und die Meldungen. Begründung in `App.tsx`
- *    an `LockShield`; die Produkt-Frage dazu liegt bei Aras (1605d).
+ *    an `LockShield`. Aras hat das bestätigt (1605g) und zugleich gesagt,
+ *    wonach es sich richtet: der Nutzer entscheidet über seine Schalter, was
+ *    hinter der Sperre zu sehen ist. Für den Anruf-Streifen misst das
+ *    `tests/incoming-call-locked.spec.ts`.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
  * (playwright.config.ts + assert-own-dev-server.ts).

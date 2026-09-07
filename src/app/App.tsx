@@ -3539,12 +3539,18 @@ export default function App() {
             über einen Menschen.
           - Anruf-Fenster (z-[100]), Anruf-Streifen (z-[200]) und die Meldungen
             (z-[300]): sie liegen seit jeher über jeder Sperre, ein Anruf ist
-            am gesperrten Gerät also weiter anzunehmen. OB das so bleiben soll,
-            ist eine Produkt-Frage und liegt bei Aras (1605d) — hier wird das
-            heutige Verhalten nicht angetastet.
+            am gesperrten Gerät also weiter anzunehmen. Aras hat das bestätigt
+            (1605g) und zugleich gesagt, wonach es sich richtet: „Wir haben
+            dafür die Einstellung gemacht, das der Nutzer selber entscheidet was
+            und wo er sehen will." Der Anruf kommt also durch — WAS dabei
+            dasteht, entscheidet der Schalter „Anruf: wer anruft". Der
+            Anruf-Streifen bekommt dafür `locked` mit; die Meldungen brauchen
+            nichts, ihre einzige, die etwas verrät (die Erinnerung), fragt
+            denselben Schalter längst (`reminder-runner.ts`).
         Wer eine Ebene hier heraus- oder hineinnimmt, beantwortet dieselben zwei
         Fragen: Steht sie über der Sperre? Und verrät sie etwas über einen
-        Menschen? */}
+        Menschen? Verrät sie etwas, gehört die Antwort dem Nutzer und nicht
+        uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen}>
     {showOnboarding && identity && !appLocked && !profilePicker && (
       <OnboardingScreen
@@ -4341,9 +4347,9 @@ export default function App() {
         ein Update-Zwang über einer Sperre, der die einzige Tür aus einer
         veralteten Fassung zuhält. Beides wäre schlimmer als der Befund.
 
-        Dass ein gesperrtes Gerät einen Anruf zeigt und annehmen lässt, ist das
-        HEUTIGE Verhalten und hier bewusst unangetastet. Ob es so bleiben soll,
-        ist eine Produkt-Frage (S16) und liegt bei Aras — 1605d. */}
+        Dass ein gesperrtes Gerät einen Anruf zeigt und annehmen lässt, bleibt
+        so — Aras, 1605g. Was dabei ZU SEHEN ist, entscheidet der Nutzer über
+        „Anruf: wer anruft"; darum bekommt der Anruf-Streifen `locked` mit. */}
     {/* 1261b/38: Versions-Drift — Hard-Block nach Frist. Zeigt Fassungsstand
         und Bauzeit, nichts über einen Menschen. */}
     <UpdateRequiredScreen />
@@ -4386,6 +4392,7 @@ export default function App() {
         z-[200] über dem Fenster, sonst käme ein zweiter Anrufer während des
         Aufbaus weder zu sehen noch zu hören. */}
     <IncomingCallBanner
+      locked={lockOverlayCoversScreen}
       incomingCall={incomingCall && incomingCall.roomId !== connectingCall?.roomId ? incomingCall : null}
       onAccept={acceptIncomingCall}
       onReject={rejectIncomingCall}

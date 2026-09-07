@@ -36,6 +36,30 @@ import { OVERLAY_HOST_ATTR, ShieldedContext } from "@/app/components/ui/overlay"
  *                  war der schwerere Teil des Befunds, und sie ist mit keinem
  *                  Attribut zu schließen.
  *
+ * ── Wie weit „keiner trägt allein" reicht — und wo nicht ────────────────────
+ * Der Prüfer hat dieselben Mutanten gegen den ECHTEN Baum gefahren (1605j), und
+ * dort fällt die Aussage anders aus als am Prüfwerkzeug:
+ *
+ *                        echter AX-Baum   ariaSnapshot   Fokus haftet   Ereignis
+ *   heiler Baum          KEINE            nein           nein           blockiert
+ *   ohne `aria-hidden`   KEINE            JA             nein           blockiert
+ *   ohne `inert`         KEINE            nein           JA             blockiert
+ *   ohne Ereignis-Fang   KEINE            nein           nein           ERREICHT
+ *
+ * Im ECHTEN Baum trägt also JEDES der beiden Attribute allein. Gegen eine
+ * Vorlese-Hilfe ist das ein doppelter Boden, nicht ein einfacher. Für den FOKUS
+ * und für das AUSLÖSEN gilt „keiner allein" unverändert — und für die
+ * MESSBARKEIT: mit `inert` allein könnte kein Lauf die Zusage nachweisen.
+ *
+ * WER EINS DER ATTRIBUTE EINSPAREN WILL, liest die Tabelle zeilenweise: für den
+ * Schutz ginge es, für die Prüfbarkeit nicht. Und die beiden sind weniger
+ * unabhängig, als die Tabelle aussehen lässt — Chromium hebt `aria-hidden`
+ * wieder auf, sobald ein Nachfahre den Fokus behält („Blocked aria-hidden on an
+ * element because its descendant retained focus"). Ohne `inert` wäre der Zweig
+ * fokussierbar, und dann könnte diese Notbremse `aria-hidden` mit aushebeln.
+ * Gemessen ist je EIN Mutant, nicht beide zugleich — die Zeile „ohne `inert`"
+ * oben hatte den Fokus nirgends drin.
+ *
  * ── Wie der Fang gebaut ist, und warum genau so ─────────────────────────────
  * Ein Lauscher am `document` in der EINFANG-Phase. Er sitzt damit über der
  * Ereignis-Verteilung von React (die hängt an der Wurzel, also weiter innen):

@@ -6,6 +6,7 @@ import InlineError from "@/app/components/InlineError";
 import i18n from "@/i18n/i18n";
 import { CallTone } from "@/app/lib/call-tone";
 import { loadRejectTemplates, type RejectTemplate } from "@/app/lib/reject-templates";
+import { showCallerName } from "@/app/lib/notif-content";
 
 export interface IncomingCallInfo {
   roomId: string;
@@ -60,14 +61,31 @@ interface Props {
    * starrte.
    */
   acceptError?: string | null;
+  /**
+   * Deckt gerade eine Vollbild-Sperre den Schirm (1605)? Dann ist dieses Banner
+   * das, was ein Fremder mit dem Gerät in der Hand sieht — und es richtet sich
+   * nach „Anruf: wer anruft" (Einstellungen → Benachrichtigungen), genau wie die
+   * Meldung des Betriebssystems. Steht der Schalter aus, steht hier kein Name.
+   *
+   * Aras, 1605g: „Wir haben dafür die Einstellung gemacht, das der Nutzer selber
+   * entscheidet was und wo er sehen will." Das Banner war die eine Stelle, an der
+   * diese Einstellung nicht ankam: es liegt mit `z-[200]` ÜBER jeder Sperre und
+   * zeigte den Namen unabhängig davon. Der Anruf selbst bleibt unangetastet —
+   * er klingelt, und angenommen wird er auch weiterhin am gesperrten Gerät.
+   */
+  locked?: boolean;
 }
 
 // Vibrations-Muster (Hör-Alternative, EAA) — wiederholt, solange das Banner steht.
 const VIBRATION_PATTERN = [400, 200, 400];
 const VIBRATION_INTERVAL_MS = 1600;
 
-export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage, acceptError = null }: Props) {
+export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage, acceptError = null, locked = false }: Props) {
   const reduceMotion = useReducedMotion();
+  // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
+  // Gelesen beim Zeichnen: der Schalter liegt hinter der Sperre, er kann
+  // sich also nicht ändern, solange dieses Banner steht.
+  const nameZeigen = !locked || showCallerName();
   const roomId = incomingCall?.roomId;
   const connecting = incomingCall?.connecting === true;
   // Aufbau-Modus: es klingelt nichts mehr — nie Ton, nie Vibration.
@@ -137,11 +155,16 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 </span>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-fg font-bold truncate">{incomingCall.chatName}</p>
-                <p className="text-fg-muted text-sm">
+                {/* Ohne Namen rückt die Art des Anrufs auf die erste Zeile — sonst
+                    stünde dort eine leere fette Zeile. Es entsteht kein neuer Text:
+                    dieselben Schlüssel, nur eine Zeile höher. */}
+                {nameZeigen && <p className="text-fg font-bold truncate">{incomingCall.chatName}</p>}
+                <p className={nameZeigen ? "text-fg-muted text-sm" : "text-fg font-bold"}>
                   {connecting
                     ? i18n.t('call.connecting', { defaultValue: 'Verbindung wird hergestellt …' })
-                    : incomingCall.callType === 'video' ? 'Eingehender Videoanruf …' : 'Eingehender Anruf …'}
+                    : incomingCall.callType === 'video'
+                      ? i18n.t('call.incomingVideo')
+                      : i18n.t('call.incomingAudio')}
                 </p>
               </div>
               <div className="flex gap-3">

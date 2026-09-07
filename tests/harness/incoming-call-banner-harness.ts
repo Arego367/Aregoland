@@ -1,0 +1,122 @@
+/**
+ * Test-Harness: mountet den ECHTEN `IncomingCallBanner`.
+ *
+ * Gleiche Bauart und gleicher Grund wie `call-overlay-harness.ts`: aus einer
+ * Spec heraus ist eine React-Komponente nicht anzufassen (`import('react')` in
+ * `page.evaluate` scheitert an Vites Import-Auflösung). Dieses Modul liegt unter
+ * `tests/` und wird vom Dev-Server mitgeliefert und übersetzt — `react`, `@/…`
+ * und die Sprachdateien lösen hier auf wie im App-Code. Ins ausgelieferte
+ * Bündel kommt nichts davon: den Pfad kennt nur der Dev-Server.
+ *
+ * WARUM NICHT AN DER ECHTEN APP GEMESSEN WIRD. Ein eingehender Anruf entsteht
+ * aus einem P2P-Signal; ihn von außen herzustellen hieße, eine zweite echte
+ * Gegenstelle aufzubauen (`call-2ctx-e2e.spec.ts` tut das und braucht dafür
+ * WebRTC und Minuten). Gemessen wird hier der VERTRAG der Komponente: Zustand
+ * rein, Oberfläche raus — und genau daran hängt die Zusage aus 1605g.
+ *
+ * Der Schalter „Anruf: wer anruft" wird über denselben Weg gesetzt, den die
+ * Einstellungs-Seite nimmt (`saveNotifContentSettings`), nicht über einen von
+ * Hand getippten Speicher-Schlüssel: sonst prüfte der Lauf seine eigene
+ * Schreibweise statt die der App.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import i18n from '@/i18n/i18n';
+// Dieselbe Stil-Wurzel wie main.tsx — ohne sie haetten die Knoepfe keine Groesse.
+import '@/styles/index.css';
+import IncomingCallBanner, { type IncomingCallInfo } from '@/app/components/IncomingCallBanner';
+import { saveNotifContentSettings, loadNotifContentSettings } from '@/app/lib/notif-content';
+
+const HOST_ID = 'incoming-call-host';
+
+export interface MountProps {
+  /** Deckt gerade eine Vollbild-Sperre den Schirm? */
+  locked: boolean;
+  /** Schalter „Anruf: wer anruft" — über den echten Speicher-Weg gesetzt. */
+  callerName: boolean;
+  chatName?: string;
+  callType?: 'audio' | 'video';
+  /** Aufbau-Modus (739): an der System-Meldung schon angenommen. */
+  connecting?: boolean;
+  language?: string;
+}
+
+export interface BannerProbe {
+  mount(props: MountProps): Promise<void>;
+  unmount(): void;
+  /** Rueckrufe, die das Banner ausgeloest hat — in Reihenfolge. */
+  events(): string[];
+  /** Der sichtbare Text des Banners, zusammengezogen. */
+  text(): string;
+  /** Steht der Schalter wirklich so, wie der Aufbau ihn wollte? */
+  settingIsSet(): boolean;
+}
+
+declare global {
+  interface Window {
+    __bannerProbe?: BannerProbe;
+  }
+}
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+let events: string[] = [];
+let gewollt = false;
+
+function cleanup() {
+  root?.unmount();
+  root = null;
+  host?.remove();
+  host = null;
+}
+
+const probe: BannerProbe = {
+  async mount(props: MountProps) {
+    cleanup();
+    events = [];
+    await i18n.changeLanguage(props.language ?? 'de');
+
+    // Über den Weg der Einstellungs-Seite, nicht über den rohen Schlüssel.
+    gewollt = props.callerName;
+    saveNotifContentSettings({ ...loadNotifContentSettings(), caller_name: props.callerName });
+
+    const incomingCall: IncomingCallInfo = {
+      roomId: 'raum-1',
+      chatId: 'chat-1',
+      chatName: props.chatName ?? 'Anna Beispiel',
+      chatAvatar: '',
+      callType: props.callType ?? 'audio',
+      // Kein Klingelton und keine Vibration im Pruefstand: beides braucht eine
+      // Nutzer-Geste bzw. echte Hardware und sagt ueber die Zusage nichts.
+      soundEnabled: false,
+      vibrationEnabled: false,
+      ...(props.connecting ? { connecting: true } : {}),
+    };
+
+    host = document.createElement('div');
+    host.id = HOST_ID;
+    document.body.appendChild(host);
+    root = createRoot(host);
+    root.render(
+      React.createElement(IncomingCallBanner, {
+        incomingCall,
+        locked: props.locked,
+        onAccept: () => events.push('accept'),
+        onReject: () => events.push('reject'),
+        onRejectWithMessage: (t: string) => events.push(`rejectWithMessage:${t}`),
+      }),
+    );
+    // Auf den ersten Anstrich warten, damit die Spec nicht in einen leeren
+    // Wirt greift — dasselbe Anker-Denken wie in `lock-shield.spec.ts`.
+    await new Promise<void>((fertig) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => fertig())),
+    );
+  },
+  unmount: cleanup,
+  events: () => [...events],
+  text: () => (host?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+  settingIsSet: () => loadNotifContentSettings().caller_name === gewollt,
+};
+
+window.__bannerProbe = probe;
+export default probe;
