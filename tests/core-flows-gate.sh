@@ -1474,18 +1474,32 @@ SMOKE_TESTS=(
   #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
   #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
   tests/al-id-regeln-seite.smoke.mjs
-  # KEINE PREIS-AUSSAGEN (Grundsatz P8): Aregoland sagt nicht, was es kostet
-  #        oder kosten wird — auch nicht "ist kostenlos". Die Zusage ist genau
+  # PREIS-AUSSAGEN (Grundsatz P15, seit 1290): Aregoland wird VERKAUFT — ein
+  #        Preis in Euro ist richtig und wird nicht mehr beanstandet. Der Test
+  #        haelt die drei Saetze fest, die P15 zieht: keine Zusage in die
+  #        Zukunft ("bleibt kostenlos"), keine pauschale Gratis-Behauptung ueber
+  #        Aregoland, kein Betrag in einer ausgedachten Einheit. Das ist genau
   #        die Sorte, die im Alltag zurueckkriecht: ein freundlicher Halbsatz
-  #        ("kostet dich nichts", "1 EUR pro Monat") rutscht in einen neuen
-  #        Text, faellt keinem auf und steht dann als Versprechen in der App,
-  #        das spaeter zurueckgenommen werden muesste. Der Test liest die
-  #        Quell-Sprache und die zwei Bildschirme mit fest eingebautem Text und
-  #        haelt zusaetzlich die Bedingung fest, unter der die stillgelegten
-  #        Raum-Abo-Texte ausgenommen sind (PAY_ENFORCEMENT_ENABLED aus).
-  #        Gegenprobe vor dem Eintragen: alter money.intro zurueck -> rot, alter
-  #        Preis-Satz auf der Hauptseite zurueck -> rot, Raum-Abo wieder
-  #        eingeschaltet -> rot, jeweils zurueckgedreht -> gruen.
+  #        rutscht in einen neuen Text, faellt keinem auf und steht dann als
+  #        Versprechen in der App, das spaeter zurueckgenommen werden muesste.
+  #        Bis 1290 bewachte er den entfallenen P8 und verbot JEDE
+  #        Preis-Wendung; Ausnahme-Praefixe und die Pruefung auf
+  #        PAY_ENFORCEMENT_ENABLED === false sind damit weg — die Haus-Abo-Texte
+  #        laufen jetzt durch den normalen Scan, egal ob die Durchsetzung an
+  #        oder aus ist. Das ist strenger, nicht lockerer: der Waechter wirkt
+  #        durchgehend statt nur im Umschalt-Moment.
+  #        Der Quell-Scan hat KEINE feste Datei-Liste mehr (vorher zwei
+  #        Bildschirme, ein neuer Kauf-Schirm waere ungeprueft dazugekommen);
+  #        dazu Schluessel-Paritaet und Euro-Kopplung ueber alle 27 Sprachen —
+  #        so traegt die Regel in jede Sprache, ohne 27 Wortlisten zu raten.
+  #        Gegenprobe vor dem Eintragen (1290c, 11 Mutanten je 5 Laeufe, gegen
+  #        f5a317a6): je ein Mutant pro Halt 5 von 5 rot, jeder an SEINEM Halt
+  #        (die drei Regeln einzeln, damit das ODER nicht die Zuordnung
+  #        verwischt). Dazu zwei Mutanten, die GRUEN bleiben MUESSEN: ein
+  #        i18n-Schluessel durchgaengig umbenannt (der Test zeigt auf
+  #        Zusicherungen, nicht auf Namen) und sechs erlaubte Saetze
+  #        ("Menschen und Geld kosten nichts", "Ein Monat kostet 1 EUR",
+  #        "1 Punkt pro Aufgabe") — beide 0 von 5 rot.
   tests/no-price-claims.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
