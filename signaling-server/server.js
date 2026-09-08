@@ -238,7 +238,7 @@ const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // hier bisher offen ließ.
 const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-// ── FSK-Senkung eines Hauses: nur per Hand, kein Selbst-Freischalten (366ad) ──
+// ── FSK-Stufen eines Hauses: die Hand-Liste (seit 1714ab nicht mehr der Weg) ──
 //
 // ACHTUNG, DIESE LISTE IST SEIT 1714ab NICHT MEHR DER WEG (Aras, 1714q: "ohne
 // den Weg zu mir. Das wars dann."). Der Gruender stellt die Stufen seines
@@ -248,7 +248,7 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 //
 // Bis dahin galt (366ab/366ac/366ad): ein Haus konnte seine Altersfreigabe
 // NICHT selbst herabsetzen, der Gruender stellte einen Schutz-Antrag, Aras
-// prueste ihn von Hand, und der Developer trug das Haus hier ein. Kein
+// pruefte ihn von Hand, und der Developer trug das Haus hier ein. Kein
 // Freischaltcode, kein Admin-Token-Tor, kein Selbst-Einloesen (die frueheren
 // /fsk/generate + /fsk/redeem sind raus).
 //
@@ -443,10 +443,23 @@ const FSK_APPROVALS = (() => {
  */
 const FSK_SELF_SET_ENABLED = process.env.AREGOLAND_FSK_SELF_SET !== '0';
 
-// ── FSK-Stufe eines KONTOS: nur per Hand, nach geprüftem Nachweis (1056c) ────
+// ── FSK-Stufe eines KONTOS: die Hand-Liste (1056c) ──────────────────────────
+//
+// ACHTUNG, DIESER BLOCK BESCHREIBT DEN ZUSTAND MIT ABGESCHALTETEM PHASEN-HEBEL.
+// Solange `FSK_SELF_SET_ENABLED` oben an ist — und das ist heute der
+// Vorgabewert —, gibt es einen DRITTEN Weg: das Konto setzt seine
+// Stufe SELBST, unterschrieben über `POST /fsk/self-set` (1714v; Grundsatz P1
+// trägt seit 1715 den Block „Ausgesetzt, solange Entwicklungsphase ist").
+//
+// Was der Hebel aus- und wieder anschaltet, steht an EINER Stelle: im JSDoc über
+// `FSK_SELF_SET_ENABLED`. Wer es hier ein zweites Mal aufschreibt, baut die
+// Stelle, an der es beim nächsten Umbau still veraltet — genau das ist dem
+// Haus-Block eine Etage höher zwischen 1714ab und 1714dg passiert.
+//
+// Fällt der Hebel, gilt wieder genau das Folgende — darum bleibt es stehen:
 //
 // P1 (Aras, Deckblatt 1041): „Jedes Konto beginnt im sichersten Zustand, mehr
-// gibt es nur gegen Nachweis." Ein Konto kann seine Stufe darum NICHT mehr selbst
+// gibt es nur gegen Nachweis." Ein Konto kann seine Stufe dann NICHT selbst
 // setzen. Es bleibt auf FSK 0, bis eine von genau zwei Stellen sie hebt:
 //   1. ein Sorgeberechtigter für sein Kind (POST /child-settings/update, nur 0 oder 6),
 //   2. diese Liste hier — wir, nach geprüftem Nachweis.

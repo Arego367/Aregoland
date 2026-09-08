@@ -8458,8 +8458,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {/* Kein `text-xs leading-relaxed` hier: genau die zwei Klassen gibt
                   NoticeBox seinen Kindern schon (`text-xs leading-relaxed min-w-0`).
                   Heute folgenlos, weil die Werte gleich sind — aendert der Baustein
-                  einmal seinen Schriftgrad, drehte dieses `p` ihn still zurueck
-                  (Designer, 1714cx: 6 von 233 Boxen app-weit haben das). */}
+                  einmal seinen Schriftgrad, drehte dieses `p` ihn still zurueck.
+                  Wie viele andere Boxen das noch haben, steht hier bewusst NICHT:
+                  die Zahl verfaellt mit dem naechsten Umbau, der Grund darueber
+                  nicht (Designer, 1714dz). Und wer sie nachzaehlt, zaehlt DIESEN
+                  Kommentar mit — er traegt die Zeichenkette selbst. */}
               <p>{t('spaces.featuresStep_protectionHint')}</p>
             </NoticeBox>
             {FEATURE_GROUPS.map(group => (
