@@ -149,7 +149,8 @@
     "recoverErrAccountGone": "Der Tresor ging auf, aber dein Konto war nicht erreichbar. Prüf deine Internet-Verbindung und versuch es noch einmal. Klappt es weiter nicht, melde dich beim Support.",
     "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     "devPhaseDataHint": "Wir löschen nichts absichtlich und versuchen alles zu erhalten, was du hier anlegst — versprechen können wir es nicht. Was dir wichtig ist, kannst du dir jederzeit selbst herunterladen.",
-    "devPhaseTitle": "Aregoland wird gerade gebaut."
+    "devPhaseTitle": "Aregoland wird gerade gebaut.",
+    "devPhaseWelcomeHint": "Wir bauen noch. Manches läuft nicht rund, manches wird sich ändern. Über deine Rückmeldung freuen wir uns sehr."
   },
   "dashboard": {
     "calendar": "Alltag",

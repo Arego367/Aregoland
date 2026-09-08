@@ -1,6 +1,6 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -122,6 +122,85 @@ interface Props {
  * „choice".
  */
 type Mode = "choice" | "device" | "recover" | "level";
+
+/**
+ * Das Aregoland-Atom, frei auf der Flaeche (0.1.66 Logo und Marke, 1702h).
+ *
+ * Hier stand bis 1702h ein Stern-Symbol in einer `bg-accent-soft`-Kachel — ein
+ * Platzhalter fuer die Marke. Das Logo ist die Marke.
+ *
+ * OHNE Kachel, und das ist die Regel aus 0.1.66, nicht Geschmack: mit Kachel
+ * steht das Logo nur dort, wo es sich auf FREMDEM Grund behaupten muss
+ * (Homescreen, App-Store, Favicon, Social Media). Auf unserer eigenen Flaeche
+ * waere der dunkle Block mit hartem Rand ein Fremdkoerper und im hellen Modus
+ * ein Loch auf weisser Seite.
+ *
+ * NICHT UMFAERBEN. Die Werte sind Marken-Farben, keine Rollen aus 0.1.2 — das
+ * Logo liegt 25 Grad neben `--accent` (Marke 277, Akzent 252) und ist bunter.
+ * Ein Logo ist ein BILD, keine Flaeche: es traegt seine eigene Farbe, weil es
+ * ausserhalb der App bestehen muss, wo unsere Rollen nicht gelten. Wer die
+ * Bildmarke in `--accent` einfaerbt, bekommt eine andere Farbe als dasselbe
+ * Logo auf Social Media.
+ *
+ * NICHT NACHGEZEICHNET. Quelle ist `icon/06_Splashscreens.zip` →
+ * `08_Quellen-Vektor/aregoland-icon-ohne-text.svg`; nach Wegfall der Kachel
+ * (`rect rx=120`) sind 17 von 17 Formen deckungsgleich (gemessen 1702j). Weg
+ * ist nur der Export-Muell — jede Form trug ein `style` mit
+ * `font-family:"Anthropic Sans"` und Textausrichtung, an Kreisen und Ellipsen,
+ * wo nichts davon wirkt (7.859 → 2.235 Bytes bei identischem Bild).
+ *
+ * Der Verlauf haengt an `useId()` und die `<defs>` liegen IM svg, nicht
+ * daneben: der Begruessungs-Block steht auf allen Zustaenden, und eine feste
+ * `id` waere doppelt im DOM, sobald je zwei Instanzen gleichzeitig stehen —
+ * dann zieht der zweite Verlauf still den ersten (1702j).
+ *
+ * Kleinste sinnvolle Groesse waeren 32 px; hier sind es 76 aus dem Entwurf.
+ * Fuer Screenreader traegt schon die Ueberschrift daneben den Namen, das Bild
+ * ist also `aria-hidden` statt doppelt vorgelesen (R5).
+ */
+function AregolandLogo() {
+  // Die Doppelpunkte muessen raus: `useId()` liefert `:r0:`, und ein
+  // Doppelpunkt im Fragment einer `url(#…)`-Verweisung ist die Sorte
+  // Fehler, die nichts rot macht — der Verlauf loest dann einfach nicht
+  // auf und der Schein hinter dem Kern fehlt still. Ohne sie bleibt der
+  // Zaehler (`r0`, `r1`) und damit die Eindeutigkeit.
+  const glow = `aregoland-logo-glow-${useId().replace(/:/g, "")}`;
+  return (
+    <svg
+      width={76}
+      height={76}
+      viewBox="0 0 680 680"
+      className="mx-auto block"
+      role="presentation"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <radialGradient id={glow} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="340" cy="340" r="200" fill={`url(#${glow})`} />
+      <circle cx="340" cy="340" r="140" fill="none" stroke="#a5b4fc" strokeWidth="1.5" strokeOpacity="0.3" />
+      <circle cx="340" cy="340" r="100" fill="none" stroke="#a5b4fc" strokeWidth="1" strokeOpacity="0.2" />
+      <ellipse cx="340" cy="340" rx="140" ry="55" fill="none" stroke="#c7d2fe" strokeWidth="2" strokeOpacity="0.5" />
+      <ellipse cx="340" cy="340" rx="140" ry="55" fill="none" stroke="#c7d2fe" strokeWidth="1.5" strokeOpacity="0.3" transform="rotate(60 340 340)" />
+      <ellipse cx="340" cy="340" rx="140" ry="55" fill="none" stroke="#c7d2fe" strokeWidth="1.5" strokeOpacity="0.3" transform="rotate(120 340 340)" />
+      <circle cx="340" cy="340" r="38" fill="#6366f1" stroke="#a5b4fc" strokeWidth="2.5" />
+      <circle cx="340" cy="340" r="28" fill="#4f46e5" />
+      <circle cx="340" cy="340" r="16" fill="#a5b4fc" fillOpacity="0.9" />
+      <circle cx="480" cy="340" r="8" fill="#c7d2fe" fillOpacity="0.8" />
+      <circle cx="200" cy="340" r="8" fill="#c7d2fe" fillOpacity="0.8" />
+      <circle cx="390" cy="205" r="6" fill="#c7d2fe" fillOpacity="0.6" />
+      <circle cx="290" cy="475" r="6" fill="#c7d2fe" fillOpacity="0.6" />
+      <circle cx="420" cy="240" r="4" fill="#e0e7ff" fillOpacity="0.5" />
+      <circle cx="260" cy="440" r="4" fill="#e0e7ff" fillOpacity="0.5" />
+      <circle cx="450" cy="430" r="3" fill="#e0e7ff" fillOpacity="0.4" />
+      <circle cx="230" cy="250" r="3" fill="#e0e7ff" fillOpacity="0.4" />
+    </svg>
+  );
+}
 
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
@@ -427,10 +506,43 @@ export default function OnboardingScreen({ onComplete }: Props) {
 
           {/* Begrüßung */}
           <div className="text-center space-y-3 pt-4">
-            <div className="mx-auto w-16 h-16 rounded-2xl bg-accent-soft text-accent flex items-center justify-center">
-              <Sparkles size={30} aria-hidden="true" />
-            </div>
+            <AregolandLogo />
             <h1 className="text-2xl font-bold text-fg">{t("onboarding.welcomeTitle")}</h1>
+
+            {/* 1702e/1702k: Die Ansage der Entwicklungsphase — Aras' Satz, und
+                der Grund, warum jemand ueberhaupt hereinschaut. Er steht als
+                ZEILE, nicht als Kasten, und das ist keine Geschmacksfrage:
+                unter dieser Ueberschrift steht auf Schritt 1 schon eine
+                `NoticeBox` (die Daten-Ansage aus 1714x). Zwei info-Kaesten
+                untereinander, die beide mit „Aregoland wird gebaut" anfangen,
+                sind die Warntafel, die 0.1.59 ausschliesst — sie tragen
+                zusammen weniger als jeder einzelne fuer sich. Zusammenlegen
+                geht auch nicht: drei Themen in einer Box sind nach 0.1.12 ein
+                Erklaer-Text.
+
+                Die Pruefrage aus 0.1.59 entscheidet, WELCHER von beiden der
+                Kasten bleibt: an welcher Handlung aendert die Ansage etwas?
+                Die Daten-Ansage hat eine — den Moment, in dem jemand seine
+                Daten hergibt. Dieser Satz hat keine einzelne; er aendert, mit
+                welcher ERWARTUNG jemand hereinkommt, und ist damit die Stimme
+                der Seite statt ein Zustand daneben (Designer, 1702k). Aras hat
+                den Kasten gegen einen LEEREN Schirm gewaehlt, einen Tag bevor
+                die Daten-Ansage gebaut wurde — er ist unterrichtet und kann es
+                zurueckdrehen (1702l).
+
+                `mode === "choice"` und nicht `!== "device"`: `Mode` hat VIER
+                Werte, und der vierte ist die Stufen-Wahl nach dem Anlegen
+                (`level`, 1714). Positiv gefragt sind beide Schritte des
+                Eingangs abgedeckt (der Datenschutz-Schirm laeuft unter
+                `choice`) und alle drei Unterseiten aussen vor — dort arbeitet
+                jemand an einer Sache, und derselbe Satz auf vier Schirmen
+                waere Tapete (0.1.59). Ein Ausschluss haette `level` still
+                mitgenommen. */}
+            {mode === "choice" && (
+              <p className="text-sm text-fg-muted leading-relaxed">
+                {t("onboarding.devPhaseWelcomeHint")}
+              </p>
+            )}
           </div>
 
           {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
@@ -520,8 +632,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 disabled={verifying}
                 className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
+                {/* 1702h: `Plus` statt des Stern-Symbols. Das Sternchen war
+                    der Platzhalter fuer die Marke; seit dem echten Logo im
+                    Kopf stuende es als zweites direkt darunter — Wiederholung
+                    statt Zeichen. Das Plus sagt ausserdem, was der Weg tut. */}
                 <span className="shrink-0 w-12 h-12 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
-                  <Sparkles size={24} aria-hidden="true" />
+                  <Plus size={24} aria-hidden="true" />
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorEudiTitle")}</span>
