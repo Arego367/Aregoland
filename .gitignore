@@ -9,6 +9,12 @@ dist-dev
 dist-build-tmp-*
 dist-*.previous
 test-results
+# Der Platz-Merker von tests/gate-space-sampler.sh (Deckblatt 1792): das Minimum
+# des freien Platzes waehrend Phase 2. Er liegt hier und NICHT unter /tmp, weil
+# genau dieses Dateisystem volllaeuft — und nicht in test-results/, weil
+# Playwright das zu Lauf-Beginn selbst wegraeumt. Gitignoriert, damit er im
+# geteilten Checkout des Bau-Servers nicht als liegengebliebene Arbeit gilt.
+.gate-space/
 .env
 .env.*
 signaling-server/data/

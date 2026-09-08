@@ -37,6 +37,38 @@
 #   Die Zahlen stehen HIER und nicht auch noch in der Card — eine zweite Kopie
 #   laeuft beim ersten neuen Fall auseinander.
 #
+# GEMESSEN FUER DEN DRITTEN AUSGANG (08.09.2026, gegen 1f1ee903 + die Aenderung
+# dieses Deckblatts; die zwoelf Faelle A–M von oben laufen unveraendert mit):
+#   · heiler Stand, 15 Laeufe -> 15x gruen, 0x falsch-rot
+#   · 13 Mutanten des Urteils, jeder 5x und jeder VOR dem Lesen des Ergebnisses
+#     als im Baum stehend belegt -> 5/5 rot bei allen 13. Zu jedem steht der
+#     Fall, an dem er STIRBT — zwei Mutanten am selben Halt hiessen, dass die
+#     uebrigen Halte unbelegt sind:
+#       Platz-Ausgang ganz weg ....................... N, O, T, W
+#       Bericht-Marker nicht gelesen ................. N, T
+#       Messung nicht gelesen ........................ O, W
+#       Marker gross/klein-empfindlich ............... X
+#       Titel zaehlen als Fehlermeldung .............. U
+#       nur rote Tests statt aller ................... T
+#       Schwelle auf 2000 MB ......................... P, Q, U, V
+#       Schwellen-Vergleich <= statt < ............... V
+#       kaputter Merker gilt als voll ................ R
+#       Platz-Ausgang gibt 1 statt 2 ................. N, O, T, W
+#       Platz erst NACH der Zusicherung .............. N, O, T, W
+#       fehlender Merker gilt als voll ............... S
+#       Zusicherung schlaegt Platz nicht mehr ........ L
+#   · 1 Mutant, der gruen BLEIBEN muss (alle neuen Bezeichner durchgehend
+#     umbenannt) -> 0/5 rot, zweimal unabhaengig gemessen.
+#   UND DORT, WO DAS GATE LAEUFT (Bau-Server, node v22.23.2): 5/5 gruen.
+#
+#   EIN MUTANT BLIEB BEIM ERSTEN DURCHGANG GRUEN, und das war ein echter Befund
+#   am Selbsttest, keine Gleichwertigkeit: „Marker gross/klein-empfindlich".
+#   Der Kopf des Urteils begruendet sein `toLowerCase()` damit, dass auch
+#   `No space left on device` trifft — nur trug jeder damalige Fall die
+#   Kleinschreibung schon im Text. Fall X ist daraufhin dazugekommen (und deckt
+#   im selben Zug den Zweig ab, der `bericht.errors` mitliest). Eine Zusage im
+#   Kommentar, die kein Fall haelt, ist keine.
+#
 # Aufruf:  bash tests/gate-transport-verdict-selftest.sh [urteil.mjs]
 #          Das Argument gibt es nur fuer die Mutanten-Messung (Kopie des Urteils
 #          mutieren, statt das Original kaputtzumachen und zurueckdrehen zu
@@ -75,9 +107,9 @@ bericht_mit() {
 }
 
 pruefe() {
-  local name="$1" datei="$2" erwartet="$3"
+  local name="$1" datei="$2" erwartet="$3" platz="${4:-}"
   local rc=0
-  node "$URTEIL" "$datei" > "$BAU/ausgabe.txt" 2>&1 || rc=$?
+  node "$URTEIL" "$datei" ${platz:+"$platz"} > "$BAU/ausgabe.txt" 2>&1 || rc=$?
   if [ "$rc" -eq "$erwartet" ]; then
     echo "   ok   — $name (Ausgang $rc)"
   else
@@ -197,6 +229,128 @@ else
   echo "   FEHL — M: fehlende Datei: erwartet Ausgang 1, bekommen $rc"
   fehler=$((fehler + 1))
 fi
+
+# ══ Der volle Platz (Deckblatt 1792) ════════════════════════════════════════
+#
+# ANLASS, gemessen am 08.09.2026 (Forgejo-Aufgabe 11675, Commit df96b4bd):
+# Waehrend Phase 2 lief `/` auf dem Bau-Server von 09:03:21 bis 09:07:49 UTC auf
+# 100 %. Playwright meldete 157mal `browserType.launch: ENOSPC`, der Lauf endete
+# mit 66 failed / 1 flaky / 744 passed — und dieses Urteil schrieb „ist ohne
+# Transport-Aussetzer rot -> Befund ueber die App". An der App war nichts.
+#
+# BEIDE RICHTUNGEN stehen hier, und die zweite ist die wichtigere: ein roter
+# Lauf OHNE Platzmangel muss weiter „Befund ueber die App" sagen (Faelle P, R,
+# U, V). Sonst waere aus dem Riegel eine Ausrede geworden, hinter der echte
+# Befunde verschwinden — und das waere schlimmer als der Zustand von vorher.
+
+# Die Meldungen aus dem echten Lauf 11675, Wort fuer Wort aus dem Protokoll
+# (`actions_log/Aregoland/aregoland/9b/11675.log.zst`).
+ENOSPC='"Error: browserType.launch: ENOSPC: no space left on device, mkdtemp '"'"'/tmp/playwright-artifacts-E3G4hJ'"'"'"'
+GESCHLOSSEN='"Error: browser.newContext: Error setting storage state:\nTarget page, context or browser has been closed"'
+
+# Ein Platz-Merker in der Form, die tests/gate-space-sampler.sh schreibt.
+platz_merker() { # datei, min_kb, proben
+  cat > "$1" <<EOF
+verzeichnis=/tmp
+gestartet=2026-09-08T08:44:32Z
+start_kb=2600000
+min_kb=$2
+min_zeit=2026-09-08T09:03:21Z
+letzte_probe=2026-09-08T09:10:53Z
+proben=$3
+lesefehler=0
+schreibfehler=0
+EOF
+}
+
+# ── N: der echte Fall 11675 — ENOSPC im Bericht, ohne jede Messung ──────────
+# Der Bericht ALLEIN muss tragen: der Abtaster kann fehlen (aelterer Stand,
+# Aufruf von Hand), und dann bleibt dies der einzige Weg.
+bericht_mit "$BAU/n.json" "$GESCHLOSSEN" "$ENOSPC" "$ENOSPC"
+pruefe "N: 11675 — ENOSPC im Bericht, kein Merker -> kein Urteil" "$BAU/n.json" 2
+
+# ── O: die Messung allein traegt auch ──────────────────────────────────────
+# Der Gegenfall zu N: im Bericht steht KEIN ENOSPC (nur eine gerissene
+# Zusicherung), aber der Abtaster hat 0 MB gesehen. Ein volles Dateisystem
+# bricht Chromiums Profil unter /tmp — eine Zusicherung sagt dann nichts mehr
+# ueber unseren Code. Ohne diesen Fall haenge alles an einer Zeichenkette, die
+# Playwright jederzeit umformulieren kann.
+platz_merker "$BAU/platz-voll.txt" 0 210
+bericht_mit "$BAU/o.json" "$ZUSICHERUNG" "$ZUSICHERUNG"
+pruefe "O: Merker sagt 0 MB, Bericht sagt Zusicherung -> kein Urteil" "$BAU/o.json" 2 "$BAU/platz-voll.txt"
+
+# ── P: DER FALL, DER GRUEN BLEIBEN MUSS ─────────────────────────────────────
+# Genug Platz gemessen + gerissene Zusicherung -> weiterhin „Befund ueber die
+# App". Faellt dieser Fall, ist der neue Ausgang eine Ausrede geworden.
+platz_merker "$BAU/platz-frei.txt" 1500000 210
+pruefe "P: Platz frei + Zusicherung -> Befund ueber die App" "$BAU/b.json" 1 "$BAU/platz-frei.txt"
+
+# ── Q: genug Platz haelt die Rettung nicht auf ──────────────────────────────
+pruefe "Q: Platz frei + Transport-Aussetzer -> zweiter Anlauf" "$BAU/a.json" 0 "$BAU/platz-frei.txt"
+
+# ── R: ein kaputter Merker wird NICHT zu „kein Urteil" ──────────────────────
+# Sonst waere eine beschaedigte Datei die bequemste Ausrede von allen. Er faellt
+# auf den Bericht-Weg zurueck und sagt das im Klartext.
+printf 'verzeichnis=/tmp\nproben=0\nmin_kb=\n' > "$BAU/platz-kaputt.txt"
+pruefe "R: kaputter Merker + Zusicherung -> Befund ueber die App" "$BAU/b.json" 1 "$BAU/platz-kaputt.txt"
+
+# ── S: Merker, den es gar nicht gibt ────────────────────────────────────────
+pruefe "S: fehlender Merker + Zusicherung -> Befund ueber die App" "$BAU/b.json" 1 "$BAU/gibt-es-nicht.txt"
+
+# ── T: ENOSPC nur beim flaky Nachbarn ───────────────────────────────────────
+# Ein voller Platz trifft die MASCHINE, nicht einen Test. Zeigt er sich nur an
+# einem Nachbarn, der im zweiten Versuch durchkam, ist er trotzdem passiert —
+# genau das Bild aus 11675 (66 rot, 1 flaky). Faellt dieser Fall, liest das
+# Urteil nur die roten Tests und uebersieht den Beleg daneben.
+cat > "$BAU/t.json" <<EOF
+{"config":{},"errors":[],"stats":{"expected":700,"unexpected":1,"flaky":1,"skipped":0},
+ "suites":[{"title":"chromium","specs":[
+   {"title":"Eine Spanne erinnert an JEDEM ihrer Tage","file":"tests/reminder-plan-local.spec.ts","line":253,
+    "tests":[{"status":"unexpected","results":[{"status":"failed","errors":[{"message":$LOCATOR_TIMEOUT}]}]}]},
+   {"title":"Anrufer legt auf BEVOR angenommen","file":"tests/call-e2e.spec.ts","line":376,
+    "tests":[{"status":"flaky","results":[
+      {"status":"failed","errors":[{"message":$ENOSPC}]},
+      {"status":"passed","errors":[]}]}]}
+ ]}]}
+EOF
+pruefe "T: ENOSPC nur beim flaky Nachbarn -> kein Urteil" "$BAU/t.json" 2
+
+# ── U: ein Test, der ENOSPC im NAMEN traegt, kippt nichts ───────────────────
+# Gelesen werden nur Fehlermeldungen, nie Titel. Ohne diese Grenze koennte ein
+# Test das Urteil ueber die ganze Maschine umstellen, indem er so heisst.
+cat > "$BAU/u.json" <<EOF
+{"config":{},"errors":[],"stats":{"expected":700,"unexpected":1,"flaky":0,"skipped":0},
+ "suites":[{"title":"chromium","specs":[
+   {"title":"meldet no space left on device im Klartext","file":"tests/upload-quota.spec.ts","line":42,
+    "tests":[{"status":"unexpected","results":[{"status":"failed","errors":[{"message":$ZUSICHERUNG}]}]}]}
+ ]}]}
+EOF
+pruefe "U: ENOSPC nur im Test-NAMEN -> Befund ueber die App" "$BAU/u.json" 1 "$BAU/platz-frei.txt"
+
+# ── X: die Gross-/Kleinschreibung, und der globale Fehler ───────────────────
+# Zwei Luecken in einem Fall, beide beim Bauen aufgefallen und nicht vorher
+# gedacht: (1) Der Kopf des Urteils begruendet sein `toLowerCase()` damit, dass
+# auch `No space left on device` trifft — GEMESSEN blieb der Mutant „ohne
+# toLowerCase" trotzdem gruen, weil jeder andere Fall die Kleinschreibung schon
+# im Text traegt. Eine Zusage im Kommentar, die kein Fall haelt, ist keine.
+# (2) Ein Platz-Marker im GLOBALEN Fehler des Laufs: so meldet die Shell es
+# (`sh: 1: cannot create ...: No space left on device`), wenn der Dev-Server
+# gar nicht erst hochkommt. Ohne diesen Fall waere der Zweig, der
+# `bericht.errors` mitliest, von keinem Fall beruehrt.
+cat > "$BAU/x.json" <<'EOF'
+{"config":{},
+ "errors":[{"message":"Error: Process from config.webServer exited early.\nsh: 1: cannot create /tmp/vite-cache/x: No space left on device"}],
+ "stats":{"expected":0,"unexpected":0,"flaky":0,"skipped":0},"suites":[]}
+EOF
+pruefe "X: No space left on device im globalen Fehler -> kein Urteil" "$BAU/x.json" 2
+
+# ── V/W: die Schwelle von BEIDEN Seiten ─────────────────────────────────────
+# Wer die Grenze einer Toleranz behauptet, hat sie von beiden Seiten angefahren
+# oder er hat sie geraten. Untergrenze sind 300 MB (GATE_PLATZ_MIN_MB).
+platz_merker "$BAU/platz-genau.txt" 307200 210      # exakt 300 MB
+pruefe "V: exakt an der Untergrenze (300 MB) -> noch kein Platzmangel" "$BAU/b.json" 1 "$BAU/platz-genau.txt"
+platz_merker "$BAU/platz-knapp.txt" 306175 210      # 298,999 MB, rundet auf 299
+pruefe "W: einen Schritt darunter (299 MB) -> kein Urteil" "$BAU/b.json" 2 "$BAU/platz-knapp.txt"
 
 echo
 if [ "$fehler" -gt 0 ]; then

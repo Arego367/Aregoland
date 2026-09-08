@@ -119,13 +119,22 @@ cd "$(dirname "$0")/.."
 # (Block oben).
 export CI=1
 
-# Der V8-Kompilat-Zwischenspeicher gehoert auf die PLATTE, nicht ins tmpfs.
+# Der V8-Kompilat-Zwischenspeicher gehoert neben den Repo-Baum, nicht nach /tmp.
 #
-# Anlass 1481: /tmp ist auf dem Bau-Server ein tmpfs — also ARBEITSSPEICHER, nicht
-# Platte (`mount`: `tmpfs on /tmp`, Groesse `size=50%` aus tmp.mount, damals 3,8 G
-# bei 8 GB RAM). Darin lag `/tmp/node-compile-cache` mit 937 MB: ein Viertel des
-# Dateisystems, das keinem Lauf gehoert und von selbst weiterwaechst — Node raeumt
-# diesen Zwischenspeicher NIE auf, er hat keine Verfallsgrenze.
+# Anlass 1481: In `/tmp` lag `/tmp/node-compile-cache` mit 937 MB — Platz, der
+# keinem Lauf gehoert und von selbst weiterwaechst, denn Node raeumt diesen
+# Zwischenspeicher NIE auf, er hat keine Verfallsgrenze.
+#
+# HIER STAND BIS 1792 „/tmp ist auf dem Bau-Server ein tmpfs, also RAM". Das ist
+# falsch und war es seit 1677: es beschreibt AL, nicht den Bau-Server. Beide
+# Maschinen haben ein `/dev/sda1`, nur die Groesse verraet welche. Auf dem
+# Bau-Server nachgemessen (08.09.2026): `mount` nennt kein `/tmp`,
+# `systemctl status tmp.mount` sagt `Unit tmp.mount could not be found`, und
+# `du -x -d1 /` zaehlt `/tmp` innerhalb von `/` mit — `/tmp` liegt dort auf
+# `/dev/sda1` (38 G), der Repo-Baum daneben auf `/dev/sdb` (99 G). Die Korrektur
+# war in tests/tmp-space-guard.sh laengst drin und in dieser Datei nie
+# angekommen; zwei Dateien desselben Repos sagten damit Gegensaetzliches ueber
+# dieselbe Maschine.
 #
 # Wer ihn dorthin legt, ist nicht dieses Repo, sondern pnpm: sein Starter
 # (bin/pnpm.cjs) ruft `require('module').enableCompileCache()` OHNE Argument, und
@@ -139,7 +148,7 @@ export CI=1
 # WARUM DAS WEH TUT und nicht bloss unordentlich ist: Die Signaling-Smokes legen
 # ihre SQLite-Datenbank nach /tmp — seit 1558b in einen Ordner je Lauf
 # (`signaling-server/test-db.mjs`), aber weiter fest dorthin und nicht nach
-# ${TMPDIR}. Ist das tmpfs voll, faellt Phase 1b mit
+# ${TMPDIR}. Ist das Dateisystem voll, faellt Phase 1b mit
 # `SqliteError: database or disk is full` um — eine Meldung, die auf die Datenbank
 # und damit auf den CODE zeigt, obwohl der Code heil ist. Genau so gesehen bei
 # 1461: im Sammellauf rot, einzeln 17/17 gruen. Die "leise falsch"-Klasse, gegen
@@ -148,9 +157,22 @@ export CI=1
 #
 # Der Zwischenspeicher bleibt eingeschaltet (er ist der Grund, warum pnpm schnell
 # startet) — er zieht nur um. `${HOME:-/root}/.cache` ist dieselbe Stelle, an der
-# schon der Playwright-Browser wohnt (PW_CACHE weiter unten), und liegt auf
-# /dev/sda1: 150 G statt 3,8 G, und vor allem kein RAM. Ohne feste Zahl im Skript,
-# damit ein Lauf unter anderem Konto nicht in einen fremden Ordner schreibt.
+# schon der Playwright-Browser wohnt (PW_CACHE weiter unten). Ohne feste Zahl im
+# Skript, damit ein Lauf unter anderem Konto nicht in einen fremden Ordner
+# schreibt.
+#
+# WAS DIESER UMZUG LEISTET — UND WAS NICHT. Hier stand bis 1792 „liegt auf
+# /dev/sda1: 150 G statt 3,8 G, und vor allem kein RAM". Beide Zahlen und das
+# „kein RAM" beschreiben AL, nicht den Bau-Server. Dort nachgemessen
+# (08.09.2026): `/tmp` UND `${HOME}/.cache` liegen auf DEMSELBEN Dateisystem
+# (`/dev/sda1`, 38 G) — nach `/dev/sdb` (99 G) sind nur `/root/Aregoland`,
+# `/root/.cargo`, `/root/.rustup`, `/root/.gradle`, `/root/.cache/cargo-xwin`
+# und `/opt/android-sdk` per Bind eingehaengt, `.cache` selbst nicht.
+# Der Umzug nimmt den Zwischenspeicher also aus dem VERZEICHNIS, das die Wache
+# misst — auf der Platte liegt er weiter (gemessen 178 MB). Das ist trotzdem
+# richtig so: die Signaling-Smokes sterben an einem vollen /tmp, nicht an einer
+# zu 90 % vollen Platte. Wer aber meint, damit sei der Platzdruck der 38-G-Platte
+# erledigt, irrt — genau die ist am 08.09.2026 vollgelaufen (1792).
 export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
 
 echo "==================================================================="
@@ -166,8 +188,8 @@ echo "==================================================================="
 #
 # Volle Begruendung, Messverfahren und die Frage, warum der V8-Zwischenspeicher
 # der einzige Posten ist, den die Wache anfassen darf, stehen im Kopf des
-# Skripts. Kurz: /tmp ist hier ein tmpfs, die Signaling-Smokes legen ihre
-# Datenbank hinein, und ein volles tmpfs meldet sich als Datenbank-Fehler
+# Skripts. Kurz: die Signaling-Smokes legen ihre Datenbank nach /tmp, und ein
+# volles Dateisystem meldet sich dort als Datenbank-Fehler
 # — also als Aussage ueber den Code, der gar nicht schuld ist (1481/1461).
 bash tests/tmp-space-guard.sh
 
@@ -488,7 +510,7 @@ python3 -B tests/ssh-flut-waechter-selftest.py
 # unter den gemessenen Bedarf gesenkt (auf 1200 und auf 100); erster Blick
 # (Start) entfernt; zweiter Blick (vor Phase 1b) entfernt; zweiter Blick hinter
 # Phase 1b geschoben; Selbsttest faellt aus Phase 0; dazu je Bau-Stelle zwei
-# (Zeile entfernt / Pfad zurueck ins tmpfs) fuer core-flows-gate.sh,
+# (Zeile entfernt / Pfad zurueck nach /tmp) fuer core-flows-gate.sh,
 # restart-frontend.sh, desktop/release.sh und desktop/android-release.sh.
 #
 # Und einmal von Hand gegen einen ECHTEN vollen Zustand, weil ein hoher Bedarf im
@@ -661,6 +683,19 @@ bash tests/frontend-build-needed-selftest.sh
 # rote Mutanten, 1 Umbenennungs-Mutant der gruen bleiben muss) stehen im Kopf
 # des Selbsttests und nur dort.
 bash tests/gate-transport-verdict-selftest.sh
+
+# ── Der Platz-Abtaster (1792) ──────────────────────────────────────────────
+# Aus demselben Grund hier: er laeuft in JEDEM Lauf, wird aber NIE rot — er ist
+# ein Zeuge, kein Wachhund. Man sieht ihm also nicht an, ob er noch richtig
+# misst. Der teuerste Fehler waere still: schriebe er den LETZTEN statt den
+# KLEINSTEN Wert, saehe jeder Lauf gesund aus (die Stoerung von 11675 heilte
+# sich nach vier Minuten selbst). Sein Selbsttest stellt jede Messfolge ueber
+# ein `df` frueher im PATH her — reines Textlesen mit Wegwerf-Ordner, kein
+# Browser, kein Port, und ohne dass irgendwo ein Dateisystem vollgeschrieben
+# wird. Er haelt ausserdem Abtaster und Urteil gegeneinander: ein Merker in
+# einer Form, die das Urteil nicht versteht, waere in beiden Selbsttests
+# einzeln gruen und zusammen wertlos.
+bash tests/gate-space-sampler-selftest.sh
 
 # ── Signaling-Server-Abhaengigkeiten — der Lauf darunter braucht sie ────────
 # (Der Block stand frueher vor Phase 2, dann vor Phase 1; seit 1550b steht er in
@@ -895,16 +930,21 @@ echo "Phase 0 gruen."
 #     (/root/.local/share/pnpm/store/v10): pnpm verlinkt hart. Der Speicher
 #     allein 440 MB, mit einer Buehne 460 MB, mit zweien 481 MB — jede Buehne
 #     kostet also rund 20 MB.
-#   * Unter `/tmp`: das ist tmpfs, also RAM, und ein anderes Dateisystem als der
-#     Speicher. Ueber die Grenze gibt es keine Hardlinks, also legt pnpm dort
-#     einen ZWEITEN Speicher an (`/tmp/.pnpm-store`, 422 MB) und verlinkt aus
-#     dem. Jede weitere Buehne kostet dann auch nur ~4 MB — der Preis ist nicht
-#     die Buehne, sondern die einmalige RAM-Kopie eines Speichers, der auf der
-#     Platte schon liegt.
+#   * Unter `/tmp`: ein anderes Dateisystem als der Speicher. Ueber die Grenze
+#     gibt es keine Hardlinks, also legt pnpm dort einen ZWEITEN Speicher an
+#     (`/tmp/.pnpm-store`, 422 MB) und verlinkt aus dem. Jede weitere Buehne
+#     kostet dann auch nur ~4 MB — der Preis ist nicht die Buehne, sondern die
+#     einmalige Kopie eines Speichers, der schon woanders liegt.
 #   * Tempo ist KEIN Unterschied: 5,0 s hier wie dort.
-# Kurz: eine Buehne neben dem Speicher kostet 20 MB Platte, dieselbe Buehne in
-# `/tmp` kostet 422 MB RAM. Der Symlink spart gegenueber der ersten Variante
-# nichts, was den Ausfall aller Plaetze wert waere.
+# Kurz: eine Buehne neben dem Speicher kostet 20 MB, dieselbe Buehne in `/tmp`
+# kostet 422 MB. Der Symlink spart gegenueber der ersten Variante nichts, was den
+# Ausfall aller Plaetze wert waere.
+#
+# HIER STAND BIS 1792 „das ist tmpfs, also RAM" und daraus „422 MB RAM". Auf der
+# AL-Maschine, an der 2026-09-02 gemessen wurde, stimmt das; auf dem BAU-SERVER,
+# von dem dieses Skript handelt, kosten dieselben 422 MB PLATTE — also genau die
+# Ressource, die am 08.09.2026 ausgegangen ist (1792, Forgejo-Aufgabe 11675).
+# Die Zahlen bleiben, das Etikett war falsch.
 #
 # ZWEI VERSCHIEDENE Abbrueche, beide `ERR_MODULE_NOT_FOUND` — der Specifier in
 # der Meldung sagt, welcher:
@@ -10299,12 +10339,67 @@ echo "── Phase 2: Browser-E2E (Playwright) ───────────
 # nichts — `line` bleibt der Reporter, den man liest — und wird nur gebraucht,
 # wenn der Lauf ROT ist: dann sagt er, OB der Lauf ueberhaupt etwas gemessen hat.
 # Er landet in test-results/ (Playwrights eigenem Ausgabe-Ordner: in .gitignore,
-# auf Platte statt im tmpfs, und beim naechsten Lauf raeumt Playwright ihn selbst
-# weg) — nicht in /tmp, das hier ein tmpfs ist und seine eigene Wache hat.
+# auf dem 99-G-Datentraeger des Repo-Baums statt auf dem 38-G-Systemtraeger, und
+# beim naechsten Lauf raeumt Playwright ihn selbst weg) — nicht in /tmp, das
+# seine eigene Wache hat.
 PW_BERICHT="test-results/gate-bericht.json"
+
+# ── Platz-Abtaster: der freie Platz WAEHREND dieser Phase (Deckblatt 1792) ──
+#
+# ANLASS, gemessen am 08.09.2026 (Forgejo-Aufgabe 11675, Commit df96b4bd):
+# waehrend Phase 2 lief `/` auf dem Bau-Server von 09:03:21 bis 09:07:49 UTC auf
+# 100 %. Playwright meldete 157mal `browserType.launch: ENOSPC: no space left on
+# device, mkdtemp '/tmp/playwright-artifacts-...'`, der Lauf endete mit
+# 66 failed / 1 flaky / 744 passed — und das Urteil unten schrieb „ist ohne
+# Transport-Aussetzer rot -> Befund ueber die App". An der App war nichts.
+#
+# WARUM DIE BESTEHENDE WACHE DAS NICHT FING: `tests/tmp-space-guard.sh` blickt
+# zweimal (ganz vorne und vor Phase 1b) — beides Momentaufnahmen. Phase 2 dauerte
+# 17,4 Minuten und hatte keinen einzigen Blick. Genau die Luecke, die der Kopf
+# jener Wache selbst beschreibt.
+#
+# ER BRICHT NICHTS AB. Der Abtaster ist ein Zeuge, kein Wachhund: er schreibt
+# alle 5 s den freien Platz mit und behaelt das MINIMUM. Ein Abbruch mitten in
+# Phase 2 wuerde nur einen roten Lauf durch einen anderen ersetzen; was fehlte,
+# war nicht das Anhalten, sondern die ZAHL. Und das Minimum ist die einzige
+# Zahl, die den Zustand ueberlebt — die Stoerung heilte sich nach vier Minuten
+# selbst, wer danach `df` aufruft, sieht eine gesunde Maschine.
+#
+# WOHIN: in den Repo-Baum, NICHT nach /tmp — das ist genau das Dateisystem, das
+# volllaeuft (`/dev/sda1`, 38 G; der Repo-Baum liegt auf `/dev/sdb`, 99 G,
+# nachgemessen 08.09.2026). Und nicht nach `test-results/`: das raeumt Playwright
+# zu Lauf-Beginn selbst weg, waehrend der Abtaster schon schreibt.
+GATE_PLATZ_DATEI="${GATE_PLATZ_DATEI:-.gate-space/phase2-min.txt}"
+mkdir -p "$(dirname "$GATE_PLATZ_DATEI")"
+rm -f "$GATE_PLATZ_DATEI"
+bash tests/gate-space-sampler.sh /tmp "$GATE_PLATZ_DATEI" 5 "$$" &
+ABTASTER_PID=$!
+# Der trap fuer den Normalfall; der Abtaster kennt zusaetzlich die PID dieses
+# Laufs und eine Frist, weil `timeout -k 60s 2700s` aus deploy.yml am Ende mit
+# SIGKILL schiesst und dann kein trap mehr laeuft.
+trap 'kill "$ABTASTER_PID" 2>/dev/null || true' EXIT
+
 pw_rc=0
 PLAYWRIGHT_JSON_OUTPUT_NAME="$PW_BERICHT" \
   npx playwright test "${PLAYWRIGHT_TESTS[@]}" --reporter=line,json || pw_rc=$?
+
+kill "$ABTASTER_PID" 2>/dev/null || true
+wait "$ABTASTER_PID" 2>/dev/null || true
+trap - EXIT
+
+# Die Zahl steht in JEDEM Lauf im Protokoll, gruen wie rot. Zwei Gruende: ein
+# Abtaster, der nur im roten Fall zu Wort kaeme, waere ueber Wochen unbemerkt
+# kaputt — und wer beim naechsten Mal wissen will, WER den Platz verbraucht hat,
+# braucht die Reihe der gesunden Laeufe als Vergleich. Wer die ~19 GB aus 11675
+# belegt hat, ist bis heute nicht ermittelt; die Spuren waren weg, als jemand
+# nachsah.
+if [ -s "$GATE_PLATZ_DATEI" ]; then
+  echo "   [platz] Phase 2: $(sed -n 's/^min_kb=//p' "$GATE_PLATZ_DATEI" | head -1) KB frei im Minimum" \
+       "($(sed -n 's/^proben=//p' "$GATE_PLATZ_DATEI" | head -1) Proben," \
+       "$(sed -n 's/^min_zeit=//p' "$GATE_PLATZ_DATEI" | head -1))"
+else
+  echo "   [platz] Phase 2: keine Messung — der Abtaster hat nichts hinterlassen."
+fi
 
 # ── Rot: hat der Lauf gemessen, oder ist der Dev-Server ausgefallen? ─────────
 #
@@ -10349,7 +10444,17 @@ if [ "$pw_rc" -ne 0 ]; then
   echo
   echo "── Phase 2 rot — hat der Lauf ueberhaupt etwas gemessen? ───────────"
   urteil_rc=0
-  node tests/gate-transport-verdict.mjs "$PW_BERICHT" || urteil_rc=$?
+  node tests/gate-transport-verdict.mjs "$PW_BERICHT" "$GATE_PLATZ_DATEI" || urteil_rc=$?
+  # Ausgang 2 = KEIN URTEIL: der Maschine ging der Platz aus (1792). Rot bleibt
+  # rot — es aendert sich nur, worueber das Gate eine Aussage macht. Die
+  # Begruendung im Klartext hat das Urteil selbst schon gedruckt; hier steht nur
+  # noch, dass der Deploy trotzdem steht (P14: ein „geht nicht" nennt seinen
+  # Grund UND wer ihn aufloesen kann).
+  if [ "$urteil_rc" -eq 2 ]; then
+    echo "   → KEIN Befund ueber die App: der Lauf hat unter vollem Dateisystem"
+    echo "     nichts gemessen. Gate bleibt rot, der Commit ist nicht schuld."
+    exit "$pw_rc"
+  fi
   if [ "$urteil_rc" -ne 0 ]; then
     echo "   → Befund ueber die App. Gate bleibt rot."
     exit "$pw_rc"
