@@ -72,6 +72,30 @@ async function seedRealAccount(page: Page): Promise<string> {
   return stored!;
 }
 
+/** Der Name des Kontos, sobald eines dasteht. */
+async function warteAufKonto(page: Page): Promise<string | null> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          try {
+            return JSON.parse(localStorage.getItem('aregoland_identity') || '{}').displayName ?? null;
+          } catch {
+            return null;
+          }
+        }),
+      { timeout: 25_000, message: 'die Demo richtet ihr Konto ein' },
+    )
+    .toBeTruthy();
+  return page.evaluate(() => {
+    try {
+      return JSON.parse(localStorage.getItem('aregoland_identity') || '{}').displayName ?? null;
+    } catch {
+      return null;
+    }
+  });
+}
+
 /** Wartet, bis die Demo ihr Konto eingerichtet hat, und gibt dessen Namen zurück. */
 async function openDemo(page: Page): Promise<void> {
   await page.goto('/?demo=1');
@@ -437,4 +461,74 @@ test('Ohne erkennbaren Einbetter meldet die Demo gar nichts', async ({ page, bas
     },
     'ohne',
   );
+});
+/** Die vier Sichten des Datenblatts — als Adresswert, so wie Aras sie aufruft. */
+const SICHTEN = ['aras', 'karin', 'emma', 'mia'] as const;
+
+test('Jede Sicht startet als der Mensch, den sie nennt', async ({ page }) => {
+  /**
+   * Aras (1703ao): „wenn ich aus Oma sicht gehe, soll ich das aus Oma sehen."
+   *
+   * Geprüft wird nicht gegen eine Namensliste, sondern gegen den ANGEFORDERTEN
+   * Wert: `?demo=karin` muss ein Konto zeigen, dessen Name mit `karin` beginnt.
+   * Eine Liste hier wäre eine zweite Fassung des Datenblatts — sie liefe beim
+   * nächsten Namen daneben, und eine vertauschte Zuordnung fiele ihr trotzdem
+   * nicht auf. So fällt beides auf: eine Sicht, die gar nicht greift, und zwei,
+   * die vertauscht sind.
+   */
+  for (const sicht of SICHTEN) {
+    await page.goto(`/?demo=${sicht}`);
+    const name = await warteAufKonto(page);
+    expect(
+      (name ?? '').toLowerCase().startsWith(sicht),
+      `die Sicht „${sicht}" zeigt ${name}`,
+    ).toBe(true);
+  }
+});
+
+test('Der frische Start legt sein Konto in der Demo an — nicht im echten', async ({ page }) => {
+  /**
+   * DIE SCHARFE VERFASSUNG, nicht die harmlose. Ohne `aregoland_identity` legt
+   * `App.tsx` still ein NEUES Konto an — genau das soll `?demo=neu` vorführen
+   * (Aras: „das Knopf sollte mich quasi auf eine Frische Konto leiten").
+   * Passiert es im falschen Speicher, kostet es Aras sein echtes Konto, und
+   * zwar lautlos: kein Bildschirm sähe anders aus.
+   */
+  const real = await seedRealAccount(page);
+
+  await page.goto('/?demo=neu');
+  // ANKER: Die Demo hat wirklich ein EIGENES Konto angelegt.
+  //
+  // „Es liegt eins da" genügt hier nicht, und das ist gemessen: In den ersten
+  // Augenblicken nach dem Aufruf hat die Trennung noch nicht gegriffen — die
+  // Seite liest dann den ECHTEN Speicher, und dort liegt das echte Konto.
+  // Ein Anker auf „nicht leer" ist damit sofort erfüllt, und zwar vom falschen
+  // Wert. Gewartet wird darum, bis etwas ANDERES dasteht als das echte Konto.
+  //
+  // Und „irgendetwas anderes" genügt genauso wenig: Sobald die Trennung steht,
+  // ist der Speicher LEER, und leer ist auch schon etwas anderes als das echte
+  // Konto. Der Anker fragt darum nach genau drei Zuständen und wartet auf den
+  // einen, der etwas beweist.
+  const lage = () =>
+    page.evaluate((echt) => {
+      const roh = localStorage.getItem('aregoland_identity');
+      if (roh === null) return 'leer';
+      return roh === echt ? 'echt' : 'eigen';
+    }, real);
+  await expect
+    .poll(lage, { timeout: 25_000, message: 'die Demo legt ein eigenes, frisches Konto an' })
+    .toBe('eigen');
+  const sonde = await page.evaluate((key) => localStorage.getItem(key), PROBE_KEY);
+  expect(sonde, 'die Demo sieht den echten Speicher nicht').toBeNull();
+
+  // Und der Willkommen-Weg steht wirklich da — das ist der Grund für die Sicht.
+  await expect(page.getByText(/Willkommen/i).first()).toBeVisible({ timeout: 15_000 });
+
+  // Die Gegenrichtung: das echte Konto hat davon nichts abbekommen.
+  await page.goto('/');
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), PROBE_KEY), { timeout: 10_000 })
+    .toBe(PROBE_VALUE);
+  const nachher = await page.evaluate(() => localStorage.getItem('aregoland_identity'));
+  expect(nachher, 'das echte Konto steht unverändert da').toBe(real);
 });

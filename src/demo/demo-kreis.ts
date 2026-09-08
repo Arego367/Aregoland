@@ -36,10 +36,13 @@
  */
 
 import { generateGroupId } from "@/app/lib/menschen-group-members";
+import { MENSCHEN, type SichtId } from "./demo-menschen";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 
 /** Wer in der Demo vorkommt — die Kennungen kommen aus `demo-data.ts`. */
 export interface DemoPeople {
+  /** Aus wessen Sicht die Demo läuft (1703ap). */
+  sicht: SichtId;
   aras: string;
   karin: string;
   emma: string;
@@ -90,6 +93,13 @@ const HARZ_OTHERS = ["Tobias Grabowski", "Lena Barth", "Deniz Kaya"] as const;
 // daneben liefe an der Tagesgrenze auseinander.
 
 const DAY_MS = 86_400_000;
+
+/** Aus einer Liste mit „geht mich nichts an"-Löchern die echten Einträge. */
+function nurEchte(
+  eintraege: (Record<string, unknown> | null)[],
+): Record<string, unknown>[] {
+  return eintraege.filter((e): e is Record<string, unknown> => e !== null);
+}
 
 /** `YYYY-MM-DD` eines Zeitpunkts. */
 function day(at: number): string {
@@ -174,9 +184,13 @@ function event(
   startTime: string,
   duration: string,
   color: string,
-  invitees: Member[],
+  invitees: Member[] | null,
   extra: Record<string, unknown> = {},
-): Record<string, unknown> {
+): Record<string, unknown> | null {
+  // `null` heißt: dieser Eintrag geht die laufende Sicht nichts an. Nicht
+  // „leer", sondern gar nicht da — er liegt ja im persönlichen Topf DIESES
+  // Menschen, und wer nicht beteiligt ist, hat ihn nie bekommen.
+  if (!invitees) return null;
   return {
     id: crypto.randomUUID(),
     title,
@@ -198,7 +212,7 @@ function event(
 /** Eine Aufgabe bzw. ein Listen-Eintrag. */
 function task(
   title: string,
-  members: Member[],
+  members: Member[] | null,
   opts: {
     done?: boolean;
     createdDaysAgo?: number;
@@ -206,7 +220,8 @@ function task(
     listId?: string;
     description?: string;
   } = {},
-): Record<string, unknown> {
+): Record<string, unknown> | null {
+  if (!members) return null;
   const created = daysAgo(opts.createdDaysAgo ?? 7);
   const status = opts.done ? "done" : "open";
   return {
@@ -256,31 +271,71 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   for (const displayName of HARZ_OTHERS) harzOthers.push({ deviceId: await freshId(), displayName });
 
   const meta: Record<string, unknown> = {};
+  const ich = { aras, karin, emma, mia }[people.sicht];
+
+  /**
+   * Wer außer MIR an einem Eintrag beteiligt ist — oder `null`, wenn ich es
+   * gar nicht bin.
+   *
+   * DAS IST DIE GANZE PERSPEKTIVE, und sie ist eine Ableitung, keine vierfache
+   * Fassung: Ein Termin, eine Aufgabe, eine Liste liegt im persönlichen Topf
+   * dessen, den sie angeht (`aregoland_calendar_events` & Co. tragen keine
+   * Gruppen-Kennung, siehe oben). Wer nicht beteiligt ist, hat den Eintrag nie
+   * bekommen — er fehlt also, statt leer zu sein.
+   *
+   * WER ANGELEGT HAT, ist dabei immer Aras, und auch das ist abgeleitet: Das
+   * Datenblatt beschreibt SEINE Welt und nennt ihn den Gründer der Gruppen.
+   * Wer die Klavierstunde eingetragen hat, steht dort nirgends — eine Antwort
+   * darauf wäre erfunden, und sichtbar ist sie in keiner der vier Sichten.
+   */
+  const ausMeinerSicht = (weitere: Member[]): Member[] | null => {
+    const alle = [aras, ...weitere];
+    if (!alle.some((m) => m.deviceId === ich.deviceId)) return null;
+    return alle.filter((m) => m.deviceId !== ich.deviceId);
+  };
+
+  /** Bin ich in dieser Gruppe? Sonst gibt es sie in meiner Sicht nicht. */
+  const binDrin = (mitglieder: Member[]): boolean =>
+    mitglieder.some((m) => m.deviceId === ich.deviceId);
+
   const memberMap: Record<string, unknown> = {};
   const chats: unknown[] = [];
   const areaConfig: Record<string, unknown> = {};
 
-  const familyId = makeGroup(
-    "Familie Wilkat",
-    [aras, karin, emma, mia],
-    ["events", "tasks", "lists", "moments", "pinboard"],
-    Date.now(),
-    meta, memberMap, chats, areaConfig, aras.deviceId,
-  );
-  const classId = makeGroup(
-    "Klasse 7b Eltern",
-    [aras, ...parents],
-    ["events", "bring", "polls"],
-    Date.now() - 60_000,
-    meta, memberMap, chats, areaConfig, aras.deviceId,
-  );
-  const harzId = makeGroup(
-    "Wochenende Harz",
-    [aras, karin, ...harzOthers],
-    ["events", "costs", "lists"],
-    Date.now() - 120_000,
-    meta, memberMap, chats, areaConfig, aras.deviceId,
-  );
+  // Die Mitglieder-Listen stehen im Datenblatt, Abschnitt „Gruppen". Eine
+  // Gruppe, in der ich nicht bin, gibt es in meiner Sicht nicht — Karin ist
+  // nicht in der Klasse 7b, die Kinder sind nur in der Familie.
+  const familieMit = [aras, karin, emma, mia];
+  const klasseMit = [aras, ...parents];
+  const harzMit = [aras, karin, ...harzOthers];
+
+  const familyId = binDrin(familieMit)
+    ? makeGroup(
+        "Familie Wilkat",
+        familieMit,
+        ["events", "tasks", "lists", "moments", "pinboard"],
+        Date.now(),
+        meta, memberMap, chats, areaConfig, aras.deviceId,
+      )
+    : null;
+  const classId = binDrin(klasseMit)
+    ? makeGroup(
+        "Klasse 7b Eltern",
+        klasseMit,
+        ["events", "bring", "polls"],
+        Date.now() - 60_000,
+        meta, memberMap, chats, areaConfig, aras.deviceId,
+      )
+    : null;
+  const harzId = binDrin(harzMit)
+    ? makeGroup(
+        "Wochenende Harz",
+        harzMit,
+        ["events", "costs", "lists"],
+        Date.now() - 120_000,
+        meta, memberMap, chats, areaConfig, aras.deviceId,
+      )
+    : null;
 
   writeLocal("aregoland_group_meta", JSON.stringify(meta));
   writeLocal("aregoland_group_members", JSON.stringify(memberMap));
@@ -288,28 +343,28 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   writeLocal("aregoland_group_area_config", JSON.stringify(areaConfig));
 
   // ── Termine ───────────────────────────────────────────────────────────────
-  const events: Record<string, unknown>[] = [
+  const events = [
     // Familie Wilkat
-    event("Klavierstunde Mia", nextWeekday(1), "15:30", "1h", "purple", [mia], {
+    event("Klavierstunde Mia", nextWeekday(1), "15:30", "1h", "purple", ausMeinerSicht([mia]), {
       // „Erinnerung 3× gestellt" (Datenblatt). Der PLAN dazu liegt in
       // IndexedDB und entsteht erst beim Speichern eines Termins — vorgefüllte
       // Termine legen keinen an. Hier steht die Einstellung, und die ist es,
       // was der Mensch im Termin sieht.
       reminders: [{ preset: "1day" }, { preset: "1h" }, { preset: "10min" }],
     }),
-    event("Emma Schwimmen", nextWeekday(3), "17:00", "1h", "teal", [emma, karin], {
+    event("Emma Schwimmen", nextWeekday(3), "17:00", "1h", "teal", ausMeinerSicht([emma, karin]), {
       note: "Karin bringt sie",
     }),
     // Der Pizza-Abend steht seit acht Wochen jede Woche drin: Startdatum acht
     // Wochen zurück, Serie ohne Ende. Ein `COUNT=8` wäre genau falsch — die
     // Serie wäre abgelaufen und der Termin stünde in keiner Runde mehr.
-    event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", [emma, mia], {
+    event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", ausMeinerSicht([emma, mia]), {
       rrule: "FREQ=WEEKLY;INTERVAL=1",
     }),
-    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", [emma, mia]),
+    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", ausMeinerSicht([emma, mia])),
     // Klasse 7b Eltern
-    event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", parents),
-    event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", parents),
+    event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", ausMeinerSicht(parents)),
+    event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", ausMeinerSicht(parents)),
     // Wochenende Harz — Freitag bis Sonntag in drei Wochen
     event(
       "Wochenende Harz",
@@ -317,11 +372,11 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       "16:00",
       "allday",
       "teal",
-      [karin, ...harzOthers],
+      ausMeinerSicht([karin, ...harzOthers]),
       { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous" },
     ),
   ];
-  writeLocalList("aregoland_calendar_events", events);
+  writeLocalList("aregoland_calendar_events", nurEchte(events));
 
   // ── Aufgaben ──────────────────────────────────────────────────────────────
   //
@@ -329,12 +384,12 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // sie hat keine anderen Eingeladenen und steht deshalb im Alltag, nicht in der
   // Familien-Runde. Das ist die Sprache der App (Card 11.13: „die Empfänger sind
   // die Eingeladenen"), nicht eine Auslassung.
-  const tasks: Record<string, unknown>[] = [
-    task("Zimmer aufräumen", [emma], { createdDaysAgo: 4 }),
-    task("Spülmaschine ausräumen", [mia], { done: true, createdDaysAgo: 1, completedDaysAgo: 0 }),
-    task("Emmas Schwimmsachen suchen", [], { createdDaysAgo: 2 }),
-    task("Geschenk für Schulfest besorgen", [karin], { createdDaysAgo: 6 }),
-    task("Müll rausbringen", [emma], { done: true, createdDaysAgo: 3, completedDaysAgo: 1 }),
+  const tasks = [
+    task("Zimmer aufräumen", ausMeinerSicht([emma]), { createdDaysAgo: 4 }),
+    task("Spülmaschine ausräumen", ausMeinerSicht([mia]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0 }),
+    task("Emmas Schwimmsachen suchen", ausMeinerSicht([]), { createdDaysAgo: 2 }),
+    task("Geschenk für Schulfest besorgen", ausMeinerSicht([karin]), { createdDaysAgo: 6 }),
+    task("Müll rausbringen", ausMeinerSicht([emma]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1 }),
   ];
 
   // ── Listen ────────────────────────────────────────────────────────────────
@@ -342,6 +397,12 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   const packingId = crypto.randomUUID();
   const shoppingMembers = [emma, mia];
   const harzMembers = [karin, ...harzOthers];
+  // Ein Listen-EINTRAG bekommt weiterhin keine Eingeladenen (Grund gleich
+  // darunter) — die Sicht entscheidet hier nur, ob es ihn überhaupt gibt:
+  // `null` = die Liste geht mich nichts an, `[]` = sie geht mich an und der
+  // Eintrag bleibt ohne Eingeladene.
+  const einkaufSicht = ausMeinerSicht(shoppingMembers) ? [] : null;
+  const packSicht = ausMeinerSicht(harzMembers) ? [] : null;
 
   // Die EINTRÄGE einer Liste bekommen bewusst keine Eingeladenen. Sie sind
   // Aufgaben im selben Topf, und die Gruppen-Runde zieht ihre Aufgaben aus
@@ -350,48 +411,53 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // nicht weniger geteilt — sie trägt ihre Mitglieder, und die Einträge zählt
   // sie über ihre Kennung.
   tasks.push(
-    task("Milch", [], { listId: shoppingId }),
-    task("Brot", [], { listId: shoppingId }),
-    task("Klopapier", [], {
+    task("Milch", einkaufSicht, { listId: shoppingId }),
+    task("Brot", einkaufSicht, { listId: shoppingId }),
+    task("Klopapier", einkaufSicht, {
       listId: shoppingId,
       description: "Mia sagt es ist alle, Papa glaubt ihr nicht",
     }),
-    task("Nudeln", [], { listId: shoppingId }),
-    task("Apfelsaft", [], { listId: shoppingId, done: true, completedDaysAgo: 1 }),
-    task("Zahnpasta", [], { listId: shoppingId, done: true, completedDaysAgo: 2 }),
-    task("Regenjacken (alle vier)", [], { listId: packingId }),
-    task("Emmas Wanderschuhe", [], { listId: packingId, description: "passen die noch?" }),
-    task("Kartenspiel", [], { listId: packingId }),
-    task("Ladekabel", [], { listId: packingId, description: "letztes Mal vergessen" }),
+    task("Nudeln", einkaufSicht, { listId: shoppingId }),
+    task("Apfelsaft", einkaufSicht, { listId: shoppingId, done: true, completedDaysAgo: 1 }),
+    task("Zahnpasta", einkaufSicht, { listId: shoppingId, done: true, completedDaysAgo: 2 }),
+    task("Regenjacken (alle vier)", packSicht, { listId: packingId }),
+    task("Emmas Wanderschuhe", packSicht, { listId: packingId, description: "passen die noch?" }),
+    task("Kartenspiel", packSicht, { listId: packingId }),
+    task("Ladekabel", packSicht, { listId: packingId, description: "letztes Mal vergessen" }),
   );
-  writeLocalList("aregoland_tasks", tasks);
+  writeLocalList("aregoland_tasks", nurEchte(tasks));
 
-  writeLocalList("aregoland_task_lists", [
-    {
-      id: shoppingId,
-      title: "Einkaufen",
-      createdAt: daysAgo(30),
-      updatedAt: daysAgo(1),
+  const liste = (
+    id: string,
+    title: string,
+    mitglieder: Member[],
+    createdDaysAgo: number,
+    updatedDaysAgo: number,
+  ): Record<string, unknown> | null => {
+    const weitere = ausMeinerSicht(mitglieder);
+    if (!weitere) return null;
+    return {
+      id,
+      title,
+      createdAt: daysAgo(createdDaysAgo),
+      updatedAt: daysAgo(updatedDaysAgo),
       invitedBy: aras.deviceId,
-      invitedMembers: shoppingMembers.map((m) => ({
+      invitedMembers: weitere.map((m) => ({
         deviceId: m.deviceId, name: m.displayName, role: "editor",
       })),
-    },
-    {
-      id: packingId,
-      title: "Packliste Harz",
-      createdAt: daysAgo(10),
-      updatedAt: daysAgo(2),
-      invitedBy: aras.deviceId,
-      invitedMembers: harzMembers.map((m) => ({
-        deviceId: m.deviceId, name: m.displayName, role: "editor",
-      })),
-    },
-  ]);
+    };
+  };
+  writeLocalList(
+    "aregoland_task_lists",
+    nurEchte([
+      liste(shoppingId, "Einkaufen", shoppingMembers, 30, 1),
+      liste(packingId, "Packliste Harz", harzMembers, 10, 2),
+    ]),
+  );
 
   // ── „Wer bringt was" (Klasse 7b) ──────────────────────────────────────────
   const bringNow = iso(Date.now());
-  writeLocalList("aregoland_bring_lists", [
+  writeLocalList("aregoland_bring_lists", classId ? [
     {
       id: `bring-${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
       groupId: classId,
@@ -409,13 +475,13 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
         { id: "bi-grill", label: "Grill", updatedAt: bringNow },
       ],
     },
-  ]);
+  ] : []);
 
   // ── Pinnwand (Familie Wilkat) ─────────────────────────────────────────────
   //
   // „angepinnt" ist kein Schalter, sondern die Reihenfolge: der größte `order`
   // steht oben.
-  writeLocalList("aregoland_pinboard", [
+  writeLocalList("aregoland_pinboard", familyId ? [
     { id: "pin-wlan", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
       text: "WLAN-Passwort", order: 3, createdAt: daysAgo(90), updatedAt: daysAgo(90) },
     { id: "pin-notfall", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
@@ -423,7 +489,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     { id: "pin-vertretung", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
       text: "Schul-Vertretungsplan", link: "https://example.com/vertretungsplan",
       order: 1, createdAt: daysAgo(20), updatedAt: daysAgo(20) },
-  ]);
+  ] : []);
 
   // ── Abstimmung (Klasse 7b) ────────────────────────────────────────────────
   //
@@ -433,7 +499,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     { member: aras, choice: "harz" as const },
     ...parents.map((p) => ({ member: p, choice: VOTES[p.displayName] })),
   ];
-  writeLocalList("aregoland_polls", [
+  writeLocalList("aregoland_polls", classId ? [
     {
       id: "poll-klassenfahrt",
       groupId: classId,
@@ -454,7 +520,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       createdAt: daysAgo(9),
       updatedAt: daysAgo(9),
     },
-  ]);
+  ] : []);
 
   // ── Kosten teilen (Wochenende Harz) ───────────────────────────────────────
   //
@@ -477,15 +543,33 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     createdAt: daysAgo(daysBack),
     updatedAt: daysAgo(daysBack),
   });
-  writeLocalList("aregoland_cost_expenses", [
+  writeLocalList("aregoland_cost_expenses", harzId ? [
     expense("Hütte", 24000, aras, 12),
     expense("Einkauf", 6840, karin, 8),
     expense("Benzin", 4500, aras, 8),
-  ]);
+  ] : []);
 
   // ── Taschengeld und Belohnung ─────────────────────────────────────────────
-  seedPocketMoney(people, aras.deviceId);
-  seedRewards(people, aras.deviceId);
+  //
+  // Sie hängen am KIND, nicht an einer Gruppe. Wer welche sieht, folgt daraus:
+  // der Verwalter die seiner Kinder, das Kind sein eigenes (read-only, 11.10),
+  // und Karin gar keine — sie verwaltet niemanden. Eine Sicht, in der beide
+  // Kinder-Kassen bei einer Nicht-Verwalterin stünden, wäre eine erfundene
+  // Oberfläche.
+  const kennung: Record<string, string> = {
+    aras: aras.deviceId, karin: karin.deviceId, emma: emma.deviceId, mia: mia.deviceId,
+  };
+  const kassen = MENSCHEN.filter(
+    (m) => m.taschengeld !== null && (m.id === people.sicht || m.verwalter.includes(people.sicht)),
+  );
+  seedPocketMoney(
+    kassen.map((m) => ({ childId: kennung[m.id], ...m.taschengeld! })),
+    aras.deviceId,
+  );
+  seedRewards(
+    kassen.map((m) => ({ childId: kennung[m.id], punkte: m.belohnung ?? 0 })),
+    aras.deviceId,
+  );
 }
 
 /**
@@ -505,23 +589,22 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
  * Die Ausgabe trägt keinen Zweck: das Datenblatt nennt keinen, und ein
  * erfundener wäre genau das, was hier nicht sein soll.
  */
-function seedPocketMoney(people: DemoPeople, guardian: string): void {
+function seedPocketMoney(
+  plan: { childId: string; wochenCent: number; gutschriften: number; ausgabeCent: number }[],
+  guardian: string,
+): void {
   const WEEKDAY = 6; // Samstag
   const configs: Record<string, unknown> = {};
   const ledger: Record<string, unknown>[] = [];
 
-  const plan = [
-    { childId: people.emma, weekly: 500, credits: 4, adjust: 150 }, // 4×5,00 − 1,50 = 18,50
-    { childId: people.mia, weekly: 250, credits: 3, adjust: 50 },   // 3×2,50 − 0,50 = 7,00
-  ];
 
   for (const p of plan) {
     const last = lastWeekday(WEEKDAY);
     const dates: string[] = [];
-    for (let i = p.credits - 1; i >= 0; i--) dates.push(day(last - i * 7 * DAY_MS));
+    for (let i = p.gutschriften - 1; i >= 0; i--) dates.push(day(last - i * 7 * DAY_MS));
     configs[p.childId] = {
       childId: p.childId,
-      amountCents: p.weekly,
+      amountCents: p.wochenCent,
       rhythm: "weekly",
       weekday: WEEKDAY,
       startDate: dates[0],
@@ -534,7 +617,7 @@ function seedPocketMoney(people: DemoPeople, guardian: string): void {
         id: `pm-${p.childId}-${d}`,
         childId: p.childId,
         kind: "credit",
-        amountCents: p.weekly,
+        amountCents: p.wochenCent,
         date: d,
         createdBy: guardian,
         createdAt: `${d}T06:00:00.000Z`,
@@ -544,7 +627,7 @@ function seedPocketMoney(people: DemoPeople, guardian: string): void {
       id: `pmx-${p.childId}`,
       childId: p.childId,
       kind: "expense",
-      amountCents: p.adjust,
+      amountCents: p.ausgabeCent,
       date: day(todayStart() - 2 * DAY_MS),
       createdBy: guardian,
       createdAt: daysAgo(2),
@@ -562,7 +645,7 @@ function seedPocketMoney(people: DemoPeople, guardian: string): void {
  * gesetzt. Wofür der Punkt vergeben wurde, sagt das Datenblatt nicht, also
  * bleibt `taskTitle` leer statt erfunden.
  */
-function seedRewards(people: DemoPeople, guardian: string): void {
+function seedRewards(plan: { childId: string; punkte: number }[], guardian: string): void {
   const awards: Record<string, unknown>[] = [];
   // Die Tage liegen mit Lücken, nicht am Stück — und das ist Absicht. Die
   // App rechnet daraus eine TAGES-Serie („lückenlose Kette bis heute oder
@@ -583,7 +666,6 @@ function seedRewards(people: DemoPeople, guardian: string): void {
       });
     }
   };
-  add(people.emma, 12);
-  add(people.mia, 15);
+  for (const p of plan) add(p.childId, p.punkte);
   writeLocalList("aregoland_family_rewards", awards);
 }

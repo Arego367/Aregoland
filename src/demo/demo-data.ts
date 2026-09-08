@@ -9,9 +9,11 @@
  * und Abläufe sind die echten (Aras, 06.09.2026: „nie etwas ausdenken, nur
  * alles was belegt ist zeigen").
  *
- * DIESER SCHRITT: die vier Personen und die vier Geräte. Die Inhalte des
- * Kreises (Gruppen, Termine, Aufgaben, Listen, Taschengeld, Pinnwand,
- * Abstimmung, Kosten teilen) kommen im nächsten.
+ * AUS WESSEN SICHT (1703ap): Dieselbe Welt hat vier Seiten. Wer „ich" ist,
+ * entscheidet die Sicht; alles andere folgt daraus und wird NICHT je Sicht
+ * entschieden — meine Kontakte sind die anderen drei, ich verwalte, wer mich
+ * als Verwalter nennt, und ich bin in den Gruppen, die mich nennen. Die Welt
+ * selbst steht einmal in `demo-menschen.ts`.
  *
  * WAS HIER NICHT ERFUNDEN WIRD, obwohl die Oberfläche es zeigt: AL-IDs. Das
  * Datenblatt nennt keine, und eine ausgedachte AL-ID wäre genau der Schritt,
@@ -33,6 +35,7 @@
  */
 
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
+import { MENSCHEN, voll, type SichtId } from "./demo-menschen";
 import { generateEudiHashCandidate } from "@/app/auth/identity";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 import { seedDemoKreis } from "./demo-kreis";
@@ -60,65 +63,6 @@ function daysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** Die vier Menschen aus dem Datenblatt, Abschnitt „Die Personen". */
-const ARAS = {
-  firstName: "Aras",
-  lastName: "Wilkat",
-  birthday: "1988-03-14",
-  alId: "AL-10024",
-  mobile: "0171 3920042",
-  landline: "030 23125447",
-  email: "aras.wilkat@example.com",
-} as const;
-
-/**
- * Die drei anderen. `child` heißt: eigenes Kind-Konto, das Aras verwaltet —
- * dafür braucht es sowohl einen Kontakt als auch eine Zeile im
- * Verwalter-Verzeichnis (`guardian-children.ts`, eine Zeile je GERÄT).
- *
- * `fskLevel` ist aus dem Geburtsdatum abgeleitet, nicht gewählt: die Stufen
- * sind 0, 6, 12, 16, 18 und nennen jeweils die Mindeststufe
- * (`Agenten/FSK-Stufen.md`). Emma ist 12 und liegt damit auf 12, Mia ist 7 und
- * liegt auf 6 — zwei Stufen an genau der Grenze, an der etwas umschlägt. Bis
- * zur Berichtigung des Datenblatts war Emma 11, also lagen beide auf 6.
- */
-const OTHERS = [
-  {
-    firstName: "Karin",
-    lastName: "Wilkat",
-    birthday: "1958-02-02",
-    alId: "AL-1017M",
-    mobile: "0176 04069017",
-    email: "karin.wilkat@example.com",
-    child: null,
-  },
-  {
-    firstName: "Emma",
-    lastName: "Wilkat",
-    birthday: "2014-06-22",
-    alId: "AL-102J8",
-    mobile: "0172 9925904",
-    email: "emma.wilkat@example.com",
-    child: { deviceName: "Emmas Handy", fskLevel: 12 },
-  },
-  {
-    firstName: "Mia",
-    lastName: "Wilkat",
-    birthday: "2018-11-09",
-    alId: "AL-103RQ",
-    // Mia hat keine Nummer — sie ist 7 und nutzt ein Tablet (Datenblatt).
-    mobile: null,
-    email: null,
-    child: { deviceName: "Familien-Tablet", fskLevel: 6 },
-  },
-] as const;
-
-/** Die beiden eigenen Geräte aus dem Datenblatt, Abschnitt „Geräte". */
-const OWN_DEVICES = [
-  { name: "Aras' Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
-  { name: "Aras' Tablet", kind: "android", shell: "app", isMain: false, lastSeenDaysAgo: 1 },
-] as const;
-
 /** `YYYY-MM-DD` → die Teile, in denen ein geteilter Geburtstag abgelegt wird. */
 function birthdayParts(iso: string): { year: number; month: number; day: number } {
   const [year, month, day] = iso.split("-").map((part) => Number(part));
@@ -132,79 +76,106 @@ function germanDate(iso: string): string {
 }
 
 /**
- * Den abgetrennten Speicher mit dem Demo-Konto füllen.
+ * Den abgetrennten Speicher mit dem Demo-Konto füllen — aus der gewählten SICHT.
  *
  * Geschrieben wird über `writeLocal`/`writeLocalList` — den ehrlichen Weg der
  * App (1409), nicht am Riegel vorbei. Er meldet zurück, ob wirklich abgelegt
  * wurde; hier kann er das nur bejahen, weil der Speicher im Arbeitsspeicher
  * liegt und keine Grenze kennt.
  */
-export async function seedDemoAccount(): Promise<void> {
+export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   const now = new Date().toISOString();
+  const ich = MENSCHEN.find((m) => m.id === sicht);
+  if (!ich) throw new Error(`demo_unbekannte_sicht:${sicht}`);
+  const andere = MENSCHEN.filter((m) => m.id !== ich.id);
 
-  // ── Aras selbst ────────────────────────────────────────────────────────────
-  const ownDeviceKeys = await Promise.all(OWN_DEVICES.map(() => createKeys()));
+  // ── Ich selbst ─────────────────────────────────────────────────────────────
+  //
+  // Ein Schlüsselpaar je Gerät — und mindestens EINS, auch wenn das Datenblatt
+  // für diesen Menschen kein Gerät nennt (Karin). Das Gerät, auf dem die Demo
+  // läuft, gibt es ja; unbenannt zu sein ist etwas anderes als nicht zu
+  // existieren.
+  const geraeteZahl = Math.max(1, ich.geraete.length);
+  const ownDeviceKeys = await Promise.all(Array.from({ length: geraeteZahl }, () => createKeys()));
   const self = ownDeviceKeys[0];
 
-  writeLocal(
-    "aregoland_identity",
-    JSON.stringify({
-      deviceId: self.deviceId,
-      displayName: `${ARAS.firstName} ${ARAS.lastName}`,
-      publicKeyJwk: self.publicKeyJwk,
-      privateKeyJwk: self.privateKeyJwk,
-      createdAt: daysAgo(400),
-      keyMaterial: "software",
-      keyType: "jwk",
-    }),
-  );
+  const binKind = ich.verwalter.length > 0;
+
+  const identitaet: Record<string, unknown> = {
+    deviceId: self.deviceId,
+    displayName: voll(ich),
+    publicKeyJwk: self.publicKeyJwk,
+    privateKeyJwk: self.privateKeyJwk,
+    createdAt: daysAgo(400),
+    keyMaterial: "software",
+    keyType: "jwk",
+  };
+  // Ein Kind-Konto ist kein Erwachsenen-Konto mit kleinerer Zahl: `isChildAccount()`
+  // liest `is_child`, und `getVerwalter()` liest `guardians` aus DERSELBEN
+  // Identität (`auth/identity.ts`). Ohne beides gäbe es die Kind-Sicht im Kreis
+  // gar nicht — die Demo zeigte ein Erwachsenen-Konto mit FSK 6.
+  if (binKind) {
+    identitaet.is_child = true;
+    identitaet.guardians = [];
+  }
+  writeLocal("aregoland_identity", JSON.stringify(identitaet));
   writeLocal("aregoland_elected_main_device", self.deviceId);
-  writeLocal("aregoland_own_device_name", OWN_DEVICES[0].name);
+  if (ich.geraete[0]) writeLocal("aregoland_own_device_name", ich.geraete[0].name);
   // Die AL-ID. Sie ist nicht ausgedacht, sondern aus dem Vorrat freigehalten
   // (`signaling-server/al-id-reserved-vorrat.js`) — dieselbe Vorsorge wie bei
   // den Rufnummern: was im Video steht, bekommt nie ein echter Mensch. Ohne sie
   // steht in der Profil-Karte dauerhaft „Wird geladen …", denn den Wert holte
   // die App sonst vom Server.
-  writeLocal("aregoland_al_id", ARAS.alId);
+  writeLocal("aregoland_al_id", ich.alId);
 
-  // Bestätigtes Erwachsenen-Konto. Ohne das legt sich der Erst-Start-Bildschirm
-  // über alles (`App.tsx`: `!isOnboardingDone() && !fsk.verified`), und die
-  // Demo zeigte statt der App ihre Einrichtung.
   // Der Konto-Anker. Er wird NICHT ausgedacht, sondern mit dem Generator der
   // App selbst gewürfelt — genau so, wie sie es bis zum echten EUDI-Rundlauf
   // auch im Betrieb tut (`generateEudiHashCandidate`, Testphase). Ohne ihn
   // sagt die Geräte-Seite „Deinem Konto fehlt noch sein Anker" und zeigt gar
   // nichts (gemessen).
+  //
+  // Die STUFE kommt aus dem Menschen, nicht aus dieser Zeile. `verified: true`
+  // muss stehen, sonst legt sich der Erst-Start-Bildschirm über alles
+  // (`App.tsx`: `!isOnboardingDone() && !fsk.verified`) und die Demo zeigte
+  // statt der App ihre Einrichtung — was sie für die Sicht „neu" ja auch soll,
+  // aber eben nur dort.
   const eudiHash = generateEudiHashCandidate();
   writeLocal("aregoland_eudi_hash", eudiHash);
   writeLocal(
     "aregoland_fsk",
-    JSON.stringify({ level: 18, verified: true, verifiedAt: daysAgo(400), method: "eudi", eudiHash }),
+    JSON.stringify({
+      level: ich.fskLevel,
+      verified: true,
+      verifiedAt: daysAgo(400),
+      method: "eudi",
+      eudiHash,
+    }),
   );
   writeLocal("aregoland_onboarding_done", "1");
 
   // Eigenes Profil: Name, Geburtstag und die Kontaktwege aus dem Datenblatt.
   // Die Nummern stammen aus den Drama Numbers der Bundesnetzagentur
   // (Mitteilung 148/2021), die Adresse aus `example.com` (RFC 2606) — beides
-  // ist dauerhaft reserviert und erreicht niemanden.
+  // ist dauerhaft reserviert und erreicht niemanden. Was das Datenblatt für
+  // diesen Menschen nicht nennt, steht auch nicht da (Mia hat keine Nummer).
+  const eigeneWege: { type: string; label: string; value: string }[] = [];
+  if (ich.mobile) eigeneWege.push({ type: "mobile", label: "Privat", value: ich.mobile });
+  if (ich.landline) eigeneWege.push({ type: "phone", label: "Festnetz", value: ich.landline });
+  if (ich.email) eigeneWege.push({ type: "email", label: "Privat", value: ich.email });
   writeLocal(
     "aregoland_profile",
     JSON.stringify({
-      firstName: ARAS.firstName,
-      lastName: ARAS.lastName,
+      firstName: ich.firstName,
+      lastName: ich.lastName,
       nickname: "",
       status: "",
-      birthday: ARAS.birthday,
+      birthday: ich.birthday,
       birthdayVisibility: "contacts",
       birthdayParts: { day: true, month: true, year: true },
       birthdayAgeUnits: ["years"],
       socialLinks: [],
       addresses: [],
-      contactEntries: [
-        { type: "mobile", label: "Privat", value: ARAS.mobile },
-        { type: "phone", label: "Festnetz", value: ARAS.landline },
-        { type: "email", label: "Privat", value: ARAS.email },
-      ],
+      contactEntries: eigeneWege,
       avatarBase64: null,
     }),
   );
@@ -215,36 +186,44 @@ export async function seedDemoAccount(): Promise<void> {
   // ihn dann ganz weg, und die Liste zeigte „Gerät 1", „Gerät 2".
   const roster: Record<string, unknown> = {};
   const lastSeen: Record<string, string> = {};
-  OWN_DEVICES.forEach((device, index) => {
-    const keys = ownDeviceKeys[index];
-    roster[keys.deviceId] = {
+  ownDeviceKeys.forEach((keys, index) => {
+    const geraet = ich.geraete[index];
+    const eintrag: Record<string, unknown> = {
       deviceId: keys.deviceId,
       publicKeyJwk: keys.publicKeyJwk,
-      isMain: device.isMain,
+      isMain: geraet ? geraet.isMain : index === 0,
       updatedAt: daysAgo(400 - index * 100),
-      name: device.name,
-      kind: device.kind,
-      shell: device.shell,
-      profileAt: daysAgo(400 - index * 100),
     };
-    lastSeen[keys.deviceId] = daysAgo(device.lastSeenDaysAgo);
+    // Namenlos, wenn das Datenblatt keinen nennt — die Liste zeigt dann ihren
+    // eigenen Rückfall. Ein hier erfundener Name wäre genau der Schritt, den
+    // die Regel dieses Deckblatts verbietet.
+    if (geraet) {
+      eintrag.name = geraet.name;
+      eintrag.kind = geraet.kind;
+      eintrag.shell = geraet.shell;
+      eintrag.profileAt = daysAgo(400 - index * 100);
+    }
+    roster[keys.deviceId] = eintrag;
+    lastSeen[keys.deviceId] = daysAgo(geraet ? geraet.lastSeenDaysAgo : 0);
   });
   writeLocal("aregoland_account_devices", JSON.stringify(roster));
   writeLocal("aregoland_account_devices_share_at", now);
   // Der Steckbrief DIESES Geräts liegt zusätzlich einzeln — `ensureSelf()` baut
   // den eigenen Eintrag beim Start daraus neu. Steht hier etwas anderes als im
   // Verzeichnis, kippt der Name des eigenen Geräts beim ersten Start zurück.
-  writeLocal(
-    "aregoland_own_device_profile",
-    JSON.stringify({
-      name: OWN_DEVICES[0].name,
-      kind: OWN_DEVICES[0].kind,
-      shell: OWN_DEVICES[0].shell,
-      profileAt: daysAgo(400),
-    }),
-  );
+  if (ich.geraete[0]) {
+    writeLocal(
+      "aregoland_own_device_profile",
+      JSON.stringify({
+        name: ich.geraete[0].name,
+        kind: ich.geraete[0].kind,
+        shell: ich.geraete[0].shell,
+        profileAt: daysAgo(400),
+      }),
+    );
+  }
 
-  // ── Die drei anderen Menschen ──────────────────────────────────────────────
+  // ── Die anderen drei ───────────────────────────────────────────────────────
   const contacts: unknown[] = [];
   const sharedProfiles: Record<string, unknown> = {};
   const notes: Record<string, unknown> = {};
@@ -254,12 +233,13 @@ export async function seedDemoAccount(): Promise<void> {
   // Die Kreis-Inhalte brauchen dieselben Kennungen — eine Gruppe ordnet ihre
   // Termine und Aufgaben über die Geräte ihrer Mitglieder zu, nicht über ein
   // Feld. Darum werden sie hier eingesammelt statt ein zweites Mal erzeugt.
-  const byFirstName: Record<string, string> = {};
+  const kennung: Record<SichtId, string> = { aras: "", karin: "", emma: "", mia: "" };
+  kennung[ich.id] = self.deviceId;
 
-  for (const person of OTHERS) {
+  for (const person of andere) {
     const keys = await createKeys();
-    const fullName = `${person.firstName} ${person.lastName}`;
-    byFirstName[person.firstName] = keys.deviceId;
+    kennung[person.id] = keys.deviceId;
+    const fullName = voll(person);
 
     contacts.push({
       deviceId: keys.deviceId,
@@ -281,23 +261,23 @@ export async function seedDemoAccount(): Promise<void> {
       avatarBase64: null,
     };
 
-    // Was Aras selbst dazu notiert hat: Telefon und E-Mail.
+    // Was ich mir selbst dazu notiert habe: Telefon und E-Mail.
     const note: Record<string, string> = { birthday: germanDate(person.birthday) };
     if (person.mobile) note.phone = person.mobile;
     if (person.email) note.email = person.email;
     notes[keys.deviceId] = note;
 
-    if (person.child) {
-      // Eine Zeile je Gerät des Kindes; `groupId` fasst die Geräte einer Person
-      // zusammen. Emma und Mia haben je eins, also zeigt die Zeile auf sich
-      // selbst.
+    // Verwalte ICH diesen Menschen? Dann steht er in meinem Kind-Verzeichnis.
+    // Aus Karins Sicht ist die Liste leer — nicht weil etwas fehlt, sondern
+    // weil das Datenblatt Aras als Verwalter nennt und sie nicht.
+    if (person.verwalter.includes(ich.id)) {
       linkedChildren.push({
         childId: keys.deviceId,
         displayName: fullName,
         firstName: person.firstName,
         lastName: person.lastName,
         alId: person.alId,
-        fsk_stufe: person.child.fskLevel,
+        fsk_stufe: person.fskLevel,
         groupId: keys.deviceId,
       });
       childProfiles[keys.deviceId] = {
@@ -308,11 +288,38 @@ export async function seedDemoAccount(): Promise<void> {
       // Der Name, den der Verwalter dem Gerät des Kindes gegeben hat. Die Art
       // (Handy/Tablet, App/Browser) steht bewusst NICHT dabei: sie kann nur das
       // Gerät selbst mitteilen, und das Datenblatt nennt sie nicht.
-      peerDeviceNames[keys.deviceId] = {
-        deviceId: keys.deviceId,
-        name: person.child.deviceName,
-        profileAt: daysAgo(300),
-      };
+      if (person.geraete[0]) {
+        peerDeviceNames[keys.deviceId] = {
+          deviceId: keys.deviceId,
+          name: person.geraete[0].name,
+          profileAt: daysAgo(300),
+        };
+      }
+    }
+  }
+
+  // Bin ICH ein Kind, tragen meine Verwalter jetzt ihre Kennung — die gab es
+  // erst, nachdem die Schleife oben sie erzeugt hat.
+  if (binKind) {
+    const gelesen = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
+    gelesen.guardians = ich.verwalter.map((v) => kennung[v]).filter(Boolean);
+    writeLocal("aregoland_identity", JSON.stringify(gelesen));
+
+    // FSK 0/6 + Kind heißt HARDLOCK: sichtbar sind nur Kontakte, die in
+    // `aregoland_guardian_approved` stehen (`child-lock.ts`). Ohne diesen
+    // Schlüssel stünde Mias Menschen-Liste leer da — nicht als Fehler, sondern
+    // als der Schutz, den die App an dieser Stelle vorsieht.
+    //
+    // WER hineinkommt, ist nicht gewählt: dieselbe Datei nennt die Quelle
+    // („family_contacts-Sync … Verwalter+Geschwister"). Also die Verwalter und
+    // die Kinder derselben Verwalter — sonst niemand. Karin steht damit nicht
+    // in Mias Liste; das ist die gebaute Regel, keine Auslassung.
+    if (ich.fskLevel < 12) {
+      const geschwister = andere
+        .filter((m) => m.verwalter.some((v) => ich.verwalter.includes(v)))
+        .map((m) => kennung[m.id]);
+      const freigegeben = [...ich.verwalter.map((v) => kennung[v]), ...geschwister].filter(Boolean);
+      writeLocal("aregoland_guardian_approved", JSON.stringify(freigegeben));
     }
   }
 
@@ -326,9 +333,10 @@ export async function seedDemoAccount(): Promise<void> {
 
   // ── Der Kreis ─────────────────────────────────────────────────────────────
   await seedDemoKreis({
-    aras: self.deviceId,
-    karin: byFirstName.Karin,
-    emma: byFirstName.Emma,
-    mia: byFirstName.Mia,
+    sicht: ich.id,
+    aras: kennung.aras,
+    karin: kennung.karin,
+    emma: kennung.emma,
+    mia: kennung.mia,
   });
 }

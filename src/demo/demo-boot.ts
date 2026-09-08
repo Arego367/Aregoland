@@ -26,9 +26,32 @@
 
 import { installDemoIsolation } from "./demo-isolation";
 import { startDemoStelleMeldung } from "./demo-stelle";
+import { MENSCHEN, type SichtId } from "./demo-menschen";
 
 /** Der Parameter, an dem der Einstieg die Demo erkennt. */
 export const DEMO_MARKER = "demo";
+
+/** „Noch kein Konto" — ein frisches Gerät, wie es aus dem Laden kommt. */
+export const SICHT_NEU = "neu";
+
+/**
+ * Aus wessen Sicht die Demo läuft — der WERT des Demo-Parameters (1703ap).
+ *
+ * `?demo=karin` startet als Karin, `?demo=neu` als frisches Gerät. Der Wert
+ * trägt die Sicht, weil der Parameter ohnehin schon da ist: Der Einstieg fragt
+ * `params.has("demo")`, nicht seinen Inhalt — jede bestehende Adresse
+ * (`?demo=1`) läuft also unverändert weiter und landet bei Aras.
+ *
+ * Ein unbekannter Wert wird NICHT geraten und nicht abgewiesen, sondern fällt
+ * auf Aras zurück: Der Parameter kommt aus einer Adresszeile, und wer sich
+ * vertippt, soll die Demo sehen und nicht einen Fehler. Welche Sichten es gibt,
+ * steht in `demo-menschen.ts` — hier wird nichts aufgezählt.
+ */
+export function sichtAus(suche: string): SichtId | typeof SICHT_NEU {
+  const wert = (new URLSearchParams(suche).get(DEMO_MARKER) ?? "").toLowerCase();
+  if (wert === SICHT_NEU) return SICHT_NEU;
+  return MENSCHEN.find((m) => m.id === wert)?.id ?? "aras";
+}
 
 /**
  * Der Abbruch-Bildschirm.
@@ -186,8 +209,22 @@ export async function startDemoMode(): Promise<boolean> {
     const { default: i18n, setLanguage } = await import("@/i18n/i18n");
     if (i18n.language !== "de") await setLanguage("de");
 
-    const { seedDemoAccount } = await import("./demo-data");
-    await seedDemoAccount();
+    const sicht = sichtAus(window.location.search);
+    // „Noch kein Konto" heißt: NICHTS anlegen. Genau das will Aras sehen
+    // (1703ao: „das Knopf sollte mich quasi auf eine Frische Konto leiten") —
+    // ohne `aregoland_identity` legt `App.tsx` still ein neues Konto an und
+    // zeigt den Willkommen-Weg. Das ist die gefährliche Verfassung, nicht die
+    // harmlose: Sie darf NUR im abgetrennten Speicher passieren, und der steht
+    // seit `installDemoIsolation` weiter oben.
+    //
+    // Die Sprache bleibt trotzdem gesetzt (gleich darüber). Sonst käme zuerst
+    // die SPRACHWAHL — die gehört zwar auch zum ersten Start, ist aber nicht
+    // das, wonach gefragt wurde, und ohne sie stünde die Demo in rohen
+    // Textschlüsseln da.
+    if (sicht !== SICHT_NEU) {
+      const { seedDemoAccount } = await import("./demo-data");
+      await seedDemoAccount(sicht);
+    }
   } catch (reason) {
     // Hier kann nichts mehr nach außen gehen — die Trennung steht ja. Trotzdem
     // Abbruch: Eine Demo ohne ihre Inhalte wäre ein leeres Konto, und ein
