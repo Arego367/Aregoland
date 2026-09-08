@@ -5,8 +5,10 @@
  * keine Probezeit, keinen Ablauf, keine Karenz, keine Sperre und keine Löschung
  * wegen Nichtzahlung. Neue Häuser starten ohne Ablaufdatum, Bestands-Häuser mit
  * abgelaufenem Stand rechnen sich über `computePayStatusFromExpiry` dauerhaft
- * auf „active". Nach außen sagt die App dazu nichts — weder was ein Haus kostet
- * noch dass es nichts kostet (Grundsatz P8).
+ * auf „active". Nach außen sagt die App dazu nichts — stillgelegt gibt es
+ * nichts zu kaufen, also auch nichts zu nennen. Nicht wegen eines
+ * Preis-Verbots: P15 verlangt umgekehrt, dass ein Betrag in Euro dabeisteht,
+ * sobald etwas kostet. Verboten bleibt nur die Zusage in die Zukunft.
  *
  * Die Mechanik bleibt stehen (Pay-as-you-go pro Raum: 1 € lädt 30 Tage, 7 Tage
  * Probezeit, Karenz 7d → Sperre 30d → Hard-Delete), damit sie bei steigenden

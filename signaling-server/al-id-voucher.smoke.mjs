@@ -295,7 +295,9 @@ try {
   const CODE_AREGO = codeAus(angelegt.out);
   assertEq(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(CODE_AREGO), true, `2 Code in Druckform (${CODE_AREGO})`);
   assertEq(angelegt.out.includes('AL-Arego'), true, '2 Ausgabe nennt die Anzeige-Schreibweise');
-  // Kein Wort über Geld — weder Preis noch „geschenkt" noch „kostenlos" (P8).
+  // Kein Wort über Geld — weder Preis noch „geschenkt" noch „kostenlos".
+  // Der Preis fehlt, weil über AL-ID-Preise nichts entschieden ist; die
+  // Gratis-Wörter, weil P15 eine Gratis-Behauptung verbietet.
   assertEq(/preis|kostet|euro|€|geschenkt|kostenlos|gratis/i.test(angelegt.out), false,
     '2 kein Wort über Geld in der Ausgabe');
   // Liste 1 gilt auch für uns.

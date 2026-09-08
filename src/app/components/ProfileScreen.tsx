@@ -1101,7 +1101,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             1042b: Gutschein einlösen. Aufgebaut wie das Aussuchen-Blatt (0.1.8):
             Warn-Hinweis, ein Feld, ein hervorgehobener Knopf — der IST die
             Bestätigung, ein Dialog obendrauf wäre eine Ebene zu viel. Kein Wort
-            über Geld (P8): kein Preis, kein „geschenkt", kein „kostenlos".
+            über Geld: kein Preis, weil über AL-ID-Preise nichts entschieden
+            ist — und kein „geschenkt"/„kostenlos", weil P15 eine
+            Gratis-Behauptung verbietet.
           */}
           <BottomSheet
             open={showIdVoucher}

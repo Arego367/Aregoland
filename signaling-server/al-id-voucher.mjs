@@ -5,8 +5,11 @@
  * diese ID — auch eine aus dem Vorrat unter fünf Zeichen (1000) oder aus der
  * reservierten Liste (1001a), an die sonst niemand herankommt.
  *
- * KEIN Betrag, kein Preis, kein Wort über Geld (P8). Ein Gutschein ist hier ein
- * Zettel mit einer AL-ID darauf, nichts weiter.
+ * KEIN Betrag, kein Preis, kein Wort über Geld. Ein Gutschein ist hier ein
+ * Zettel mit einer AL-ID darauf, nichts weiter. Zwei Gründe seit 1290: einen
+ * Preis nennt er nicht, weil über AL-ID-Preise nichts entschieden ist (P15
+ * verlangt umgekehrt den Betrag in Euro, sobald es einen gibt); „geschenkt"
+ * und „kostenlos" bleiben draußen, weil P15 eine Gratis-Behauptung verbietet.
  *
  * Das hier ist bewusst ein schlankes Skript und kein Verwaltungs-Bereich: Aras legt
  * Gutscheine bei Bedarf über den Server an, die App weiß von alldem nichts.

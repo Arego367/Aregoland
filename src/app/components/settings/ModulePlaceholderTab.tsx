@@ -22,7 +22,8 @@ const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   world:     { labelKey: "dashboard.world",     icon: Globe,          iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "settings.modulePlaceholderWorld", comingSoon: true },
   discover:  { labelKey: "dashboard.discover",  icon: HeartHandshake, iconBg: "bg-icon-indigo-soft", iconColor: "text-icon-indigo" },
   // Geld ohne BALD-Schildchen: der Bereich wird zurzeit nicht weitergebaut und
-  // wie es weitergeht ist offen (Grundsatz P8) — „bald" wäre eine Zusage.
+  // wie es weitergeht ist offen — „bald" wäre eine Zusage in die Zukunft, und
+  // genau die verbietet P15 auch dann, wenn sie gerade stimmen würde.
   money:     { labelKey: "dashboard.pay",       icon: Euro,           iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "money.devPausedNotice" },
   cloud:     { labelKey: "dashboard.cloud",     icon: Cloud,          iconBg: "bg-icon-teal-soft",   iconColor: "text-icon-teal" },
 };

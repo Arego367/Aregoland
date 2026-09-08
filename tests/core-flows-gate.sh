@@ -9601,7 +9601,9 @@ PLAYWRIGHT_TESTS=(
   # keiner bemerkt, bis eine Handy-Version draussen ist — „AL-ID aussuchen"
   # erscheint erst ab FSK 18 und darunter steht auch kein Wort davon (ein „ab 18"
   # weckt bei Kindern nur Begehrlichkeiten), ueber Preise steht im Blatt nichts
-  # (P8, wortweise geprueft), jede Ablehnung kommt als Satz statt als Fehlercode,
+  # (wortweise geprueft: der Preis fehlt, weil ueber AL-ID-Preise nichts
+  # entschieden ist, die Gratis-Woerter, weil P15 sie verbietet — bis 1290 trug
+  # beides der entfallene P8), jede Ablehnung kommt als Satz statt als Fehlercode,
   # dazu Screenreader-Namen und 44-px-Tap-Ziele. Und der Sende-Knopf des
   # Melde-Blattes an VIER Fenstergroessen (Support #100/1024: bei 375 × 667 blieb
   # er mit 0,6 px im Bild — eine einzelne Groesse haette den Fehler gruen
@@ -9620,7 +9622,7 @@ PLAYWRIGHT_TESTS=(
   # entfernt → der Wettlauf-Test rot mit genau dem gemeldeten Endstand („ist frei"
   # ueber der Absage, Knopf wieder offen); `failed` als sperrender Grund gewertet →
   # „hat nicht geklappt" rot (Knopf disabled); FSK-Gate `fskLevel >= 18` auf `>= 0`
-  # → „Unter 18" rot; ein Preis-Wort in `profile.idWishReserved` → die P8-Wortliste
+  # → „Unter 18" rot; ein Preis-Wort in `profile.idWishReserved` → die Geld-Wortliste
   # rot. Zum ersten Punkt, weil es beim naechsten Anfassen sonst falsch
   # zusammengereimt wird: die beiden Schichten halten JEDE FUER SICH — nur die
   # Rangfolge gedreht bleibt gruen, weil der Effekt-Abbruch die unterwegs
@@ -9635,7 +9637,7 @@ PLAYWRIGHT_TESTS=(
   # in den Aufklapper hinein → 5 von 5; beides auch beim festen Gutschein → 5 von 5;
   # die Absage klappt die Regeln zu → 5 von 5; kein Zuruecksetzen beim Oeffnen →
   # 5 von 5; ein Geld-Wort in einer Regel → 5 von 5 (und das alte Blatt-ohne-Muster
-  # blieb dabei 5 von 5 gruen — die P8-Pruefung deckte den offenen Zustand vorher
+  # blieb dabei 5 von 5 gruen — die Geld-Pruefung deckte den offenen Zustand vorher
   # NICHT ab); Regeln ohne Umbruch → 5 von 5.
   #
   # Zwei gemessene Nicht-Faelle, damit sie nicht wieder gebaut werden: `useState`

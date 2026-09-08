@@ -8713,8 +8713,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
 
             {/* Preis-Hinweis zum Raum-Abo — stillgelegt, siehe
-                PAY_ENFORCEMENT_ENABLED. Solange das Flag aus ist, sagt die App
-                nichts darüber, was ein Haus kostet (Grundsatz P8). */}
+                PAY_ENFORCEMENT_ENABLED. Solange das Flag aus ist, gibt es
+                nichts zu kaufen und darum nichts zu nennen. Der Text selbst
+                („1 € pro Monat pro Haus") ist unter P15 erlaubt und wird
+                seit 1290 auch im ausgeschalteten Zustand mitgeprüft
+                (tests/no-price-claims.smoke.mjs). */}
             {PAY_ENFORCEMENT_ENABLED && (
               <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 flex gap-3">
                 <Sparkles size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
@@ -14490,7 +14493,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       Stillgelegt: der ganze Abschnitt (Status, Verlängern-
                       Regler, Einzahlen, Gutschein) hängt an
                       PAY_ENFORCEMENT_ENABLED und ist aus. Solange das so ist,
-                      steht hier nichts über Preise (Grundsatz P8). */}
+                      steht hier nichts über Preise — nicht, weil ein Grundsatz
+                      es verböte, sondern weil es nichts zu kaufen gibt. Die
+                      Texte dahinter nennen ihren Betrag in Euro, wie P15 es
+                      verlangt. */}
                   {PAY_ENFORCEMENT_ENABLED && myRole === "founder" && (() => {
                     const payState = ensureSpacePayState(selectedSpace);
                     const status = effectiveSpacePayStatus(payState);

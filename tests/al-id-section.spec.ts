@@ -18,7 +18,10 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *   - Das Aussuchen (1001) erscheint erst ab FSK 18 — und darunter gibt es auch
  *     KEINEN Hinweis darauf, dass es das ab 18 gäbe.
  *   - Jede Ablehnung kommt als Satz beim Nutzer an, nie als Fehlercode.
- *   - Über Preise steht dort nichts (Grundsatz P8).
+ *   - Über Preise steht dort nichts — nicht weil ein Grundsatz es verbietet
+ *     (P15 verlangt umgekehrt den Betrag in Euro), sondern weil über
+ *     AL-ID-Preise nichts entschieden ist. Eine Gratis-Behauptung bleibt
+ *     verboten.
  *   - Jeder Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel
  *     von mindestens 44×44 px (EAA).
  *
@@ -399,10 +402,13 @@ test('Das Blatt sagt, warum kurze IDs nicht gehen — und kein Wort über Preise
   // Dass die bisherige ID danach tot ist, muss VORHER dastehen.
   await expect(sheet).toContainText('gilt danach nicht mehr');
   await expect(sheet).toContainText('Kontakte bleiben');
-  // Grundsatz P8: über Preise sagen wir nichts — auch kein „aktuell kostenlos".
+  // Kein Wort über Geld in diesem Blatt. Zwei Gründe, wie bei GELD_WOERTER
+  // weiter unten ausgeschrieben: „kostenlos"/„gratis" verbietet P15 selbst,
+  // die Preis-Wörter stehen hier, weil über AL-ID-Preise nichts entschieden
+  // ist — nicht mehr, weil ein Grundsatz jede Preis-Wendung verböte.
   const text = (await sheet.innerText()).toLowerCase();
   for (const wort of ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis', 'bezahl', 'kaufen']) {
-    expect(text.includes(wort), `„${wort}" darf im Aussuch-Blatt nicht vorkommen (P8)`).toBe(false);
+    expect(text.includes(wort), `„${wort}" darf im Aussuch-Blatt nicht vorkommen`).toBe(false);
   }
 });
 
@@ -570,9 +576,8 @@ test('Die Sperrfrist kommt auch beim Aussuchen als Satz mit Zeitpunkt an', async
 //
 // Der Unterschied zum Aussuchen, den die Oberfläche halten muss: hier sucht sich
 // NIEMAND etwas aus — die AL-ID steht schon auf dem Gutschein und ist von uns
-// geprüft. Darum steht der Weg allen offen, auch unter FSK 18. Und darum darf hier
-// erst recht kein Wort über Geld stehen (P8): ein Gutschein trägt eine AL-ID,
-// keinen Betrag.
+// geprüft. Darum steht der Weg allen offen, auch unter FSK 18. Und darum steht
+// hier kein Wort über Geld: ein Gutschein trägt eine AL-ID, keinen Betrag.
 
 const VOUCHER_CODE = '4KQ7-W1XM-9TB2';
 const voucherBtn = (page: Page) => host(page).getByRole('button', { name: 'Gutschein einlösen' });
@@ -586,17 +591,33 @@ const vWishSubmit = (page: Page) => voucherSheet(page).getByRole('button', { nam
 const vRules = (page: Page) => voucherSheet(page).getByRole('button', { name: 'Was nicht geht' });
 
 /**
- * Grundsatz P8: kein Preis, aber auch kein „geschenkt"/„kostenlos" — über Geld
- * sagen wir gar nichts, in keine Richtung. Die Liste steht hier EINMAL, damit
- * jeder Zustand des Blattes gegen dieselbe gemessen wird; ein zweiter Abzug
- * wäre die Stelle, an der ein neuer Text an der Prüfung vorbeiliefe.
+ * Kein Preis, aber auch kein „geschenkt"/„kostenlos" — über Geld sagt dieses
+ * Blatt gar nichts, in keine Richtung. Die Liste steht hier EINMAL, damit jeder
+ * Zustand des Blattes gegen dieselbe gemessen wird; ein zweiter Abzug wäre die
+ * Stelle, an der ein neuer Text an der Prüfung vorbeiliefe.
+ *
+ * DER GRUND HAT SEIT 1290 ZWEI HÄLFTEN, und sie sind verschieden stark.
+ * Bis dahin trug die ganze Liste den alten Grundsatz P8 („über Preise sagen wir
+ * nichts"). Der ist entfallen; **P15** verlangt das Gegenteil — was etwas
+ * kostet, nennt seinen Betrag in Euro. Gegengelesen bleibt die Liste trotzdem
+ * vollständig, aber aus zwei Gründen statt einem:
+ *
+ *   * „kostenlos", „gratis", „geschenk" — verbietet P15 selbst: eine
+ *     Gratis-Behauptung. Diese Hälfte ist ein Grundsatz und bleibt.
+ *   * „kostet", „preis", „euro", „€", „bezahl", „kaufen", „gutschrift",
+ *     „guthaben", „wert" — verbietet P15 NICHT. Sie stehen hier, weil über
+ *     AL-ID-Preise nichts entschieden ist: es gibt keinen Betrag zu nennen, und
+ *     ein erfundener wäre falsch. Diese Hälfte ist eine Entscheidung über
+ *     DIESES Blatt, kein Grundsatz — wird ein AL-ID-Preis beschlossen, gehört
+ *     sie neu gefasst (dann steht der Betrag nach P15 in Euro dabei), und der
+ *     Test ist dann anzupassen, nicht der Text.
  */
 const GELD_WOERTER = ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis',
                       'bezahl', 'kaufen', 'geschenk', 'gutschrift', 'guthaben', 'wert'];
 
 async function erwarteKeinGeldWort(text: string, wobei: string): Promise<void> {
   for (const wort of GELD_WOERTER) {
-    expect(text.toLowerCase().includes(wort), `„${wort}" darf ${wobei} nicht vorkommen (P8)`).toBe(false);
+    expect(text.toLowerCase().includes(wort), `„${wort}" darf ${wobei} nicht vorkommen`).toBe(false);
   }
 }
 
@@ -1033,7 +1054,7 @@ test('Der offene Gutschein sagt vorher, was nicht geht — zugeklappt, aber da',
   await expect(sheet).toContainText('Städte, Länder');
   await expect(sheet).toContainText('O wie 0, I und L wie 1, Ü wie U');
   await expect(sheet).toContainText('kyrillisch und griechisch gehen nicht');
-  // Auch mit aufgeklappten Regeln kein Wort über Geld (P8) — das Blatt hier hat
+  // Auch mit aufgeklappten Regeln kein Wort über Geld — das Blatt hier hat
   // mehr Text als das einfeldrige, und genau der ist ungeprüft, solange nur der
   // Anfangszustand gemessen wird.
   await erwarteKeinGeldWort(await sheet.innerText(), 'im offenen Gutschein-Blatt');

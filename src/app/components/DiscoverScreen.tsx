@@ -161,8 +161,9 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             {/* Verification Toggle */}
             <SettingsCard padding="md">
               {/* Kein „Premium"-Etikett mehr — es gibt keinen Bezahl-Tarif, den
-                  dieser Schalter bräuchte, und die App macht keine Aussage über
-                  Preise (Grundsatz P8). */}
+                  dieser Schalter bräuchte, also auch nichts zu beschriften.
+                  Nicht wegen eines Preis-Verbots: P15 erlaubt einen Preis in
+                  Euro. Käme ein Tarif, stünde sein Betrag in Euro dabei. */}
               <SettingRow
                 title={t('discover.verifiedOnly')}
                 checked={requireVerification}

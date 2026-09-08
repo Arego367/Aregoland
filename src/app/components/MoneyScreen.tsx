@@ -5,8 +5,11 @@
  * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von Empfänger, IBAN
  * und Verwendungszweck, damit jeder Euro zu 100 % ankommt.
  *
- * Der Bildschirm sagt NICHTS darüber, was Aregoland kostet oder kosten wird
- * (Grundsatz P8) — er zeigt nur die Konto-Nummer und den freiwilligen Weg
+ * Der Bildschirm sagt NICHTS darüber, was Aregoland kostet: hier ist nichts zu
+ * kaufen, es gibt also keinen Betrag zu nennen. Sobald doch, stünde er nach P15
+ * in Euro dabei. Was P15 hier weiterhin verbietet, ist die Zusage in die
+ * Zukunft und die pauschale Gratis-Behauptung. Der Schirm zeigt nur die
+ * Konto-Nummer und den freiwilligen Weg
  * dorthin. Es gibt keine Sperre und keine Lastschrift; nichts wird von hier
  * aus abgebucht: der Nutzer überweist selbst in seiner Banking-App, oder er
  * lässt es. IBAN und QR-Code sind echt.
