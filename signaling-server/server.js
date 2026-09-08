@@ -240,22 +240,34 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ── FSK-Senkung eines Hauses: nur per Hand, kein Selbst-Freischalten (366ad) ──
 //
-// Aras-Entscheidung (366ab/366ac/366ad): Ein Haus kann seine Altersfreigabe
-// (FSK) NICHT mehr selbst herabsetzen. Es gibt keinen Freischaltcode, kein
-// Admin-Token-Tor, kein Selbst-Einlösen mehr (die früheren /fsk/generate +
-// /fsk/redeem sind raus). Ablauf:
-//   1. Der Gründer stellt einen Schutz-Antrag (Forgejo-Issue 'schutz-antrag',
-//      SpacesScreen) — das bleibt.
-//   2. CC/Aras prüft den Antrag von Hand.
-//   3. Sagt Aras Ja, trägt der Developer das Haus hier per Hand ein
-//      ('<space_id>': 6|12|16). Das ist die einzige Stelle, die eine Freigabe
-//      setzt — git-auditierbar, kein Laufzeit-Geheimnis.
-// Fehlt ein Haus hier, gilt FSK 18 (keine Senkung).
+// ACHTUNG, DIESE LISTE IST SEIT 1714ab NICHT MEHR DER WEG (Aras, 1714q: "ohne
+// den Weg zu mir. Das wars dann."). Der Gruender stellt die Stufen seines
+// Hauses SELBST ein, gruender-signiert ueber `POST /fsk/space-set`, und
+// `settableSpaceFskLevels()` gibt ihm alle fuenf. Ein Antrag ist nur noch das
+// Modul-Aus (`PROTECTION_FIELD_TARGETS` = `featureFsk: {off}`).
+//
+// Bis dahin galt (366ab/366ac/366ad): ein Haus konnte seine Altersfreigabe
+// NICHT selbst herabsetzen, der Gruender stellte einen Schutz-Antrag, Aras
+// prueste ihn von Hand, und der Developer trug das Haus hier ein. Kein
+// Freischaltcode, kein Admin-Token-Tor, kein Selbst-Einloesen (die frueheren
+// /fsk/generate + /fsk/redeem sind raus).
+//
+// DIE LISTE BLEIBT TROTZDEM, und zwar nicht als Rest: die zwei Bestands-Haeuser
+// behalten ihre Stufen, bis ihr Gruender selbst etwas einstellt (**S15**). Neu
+// eingetragen wird hier nichts mehr.
+//
+// Fehlt ein Haus hier, gilt NICHT einfach FSK 18 — es faellt auf die naechste
+// Quelle. Welche das sind und in welcher Reihenfolge, steht an EINER Stelle:
+// `spaceBaseFskLevels()`. Wer die Reihenfolge hier ein zweites Mal aufschreibt,
+// baut die Stelle, an der sie beim naechsten Umbau still veraltet — genau das
+// ist diesem Block zwischen 1714ab und 1714dg passiert.
 //
 // LEBENSZEICHEN / AUTO-RÜCKSETZUNG (366ad, Aras): Die Freigabe bleibt nur
 // aktiv, solange das Haus ein Lebenszeichen sendet (POST /fsk/heartbeat, vom
-// Gründer-Gerät). 30 Tage ohne Lebenszeichen → Haus gilt als inaktiv →
-// GET /fsk/status liefert wieder FSK 18 (Freigabe fällt automatisch weg).
+// Gründer-Gerät). 30 Tage ohne Lebenszeichen → Haus gilt als inaktiv → die
+// Freigabe faellt automatisch weg. Worauf das Haus dann faellt, sagt
+// `spaceBaseFskLevels()` — NICHT zwingend 18 (seit 1714ab steht die eigene
+// Einstellung des Gruenders davor, und ohne sie greift die Gruendungs-Stufe).
 // Die Lebenszeichen-Zeit lebt in fsk_approved_spaces.letzter_heartbeat; die
 // Zeile wird bei Inaktivität NICHT gelöscht (sonst würde ein Server-Neustart
 // sie über reconcileFskApprovals wiederbeleben) — stattdessen prüft der Status
@@ -265,9 +277,11 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 //
 // WIDERRUF BEIM GRÜNDER-WECHSEL (1134a): Eine Freigabe hängt an der Person, die
 // den Antrag gestellt hat und die wir geprüft haben. Wechselt das Haus den
-// Gründer, endet sie SOFORT — der Server setzt `fsk_approved_spaces.revoked_at`
-// und das Haus gilt ab derselben Sekunde wieder als FSK 18. **Diese Liste hier
-// weiß davon nichts.** Der Eintrag muss darum von Hand raus, sonst legt der
+// Gründer, endet sie SOFORT — der Server setzt `fsk_approved_spaces.revoked_at`,
+// und ab derselben Sekunde zaehlt sie in `spaceBaseFskLevels()` nicht mehr mit.
+// Das heisst NICHT, dass das Haus auf 18 springt: hat sein Gruender selbst etwas
+// eingestellt, aendert der Widerruf an den Stufen gar nichts (gemessen 1714cr).
+// **Diese Liste hier weiß davon nichts.** Der Eintrag muss darum von Hand raus, sonst legt der
 // nächste Serverstart eine frische Zeile an und die Freigabe wäre wieder scharf.
 // Damit das niemand vergisst, meldet sich der Server von selbst: ein
 // Forgejo-Issue im privaten Support-Repo (`flushFskRevocationReports`) und eine

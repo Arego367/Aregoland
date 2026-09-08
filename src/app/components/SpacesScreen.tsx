@@ -8455,7 +8455,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 und haelt AA gerade noch (0.1.2). Leiser wird eine Zeile ueber den
                 Schriftgrad, nie ueber die Deckkraft. */}
             <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-              <p className="text-xs leading-relaxed">{t('spaces.featuresStep_protectionHint')}</p>
+              {/* Kein `text-xs leading-relaxed` hier: genau die zwei Klassen gibt
+                  NoticeBox seinen Kindern schon (`text-xs leading-relaxed min-w-0`).
+                  Heute folgenlos, weil die Werte gleich sind — aendert der Baustein
+                  einmal seinen Schriftgrad, drehte dieses `p` ihn still zurueck
+                  (Designer, 1714cx: 6 von 233 Boxen app-weit haben das). */}
+              <p>{t('spaces.featuresStep_protectionHint')}</p>
             </NoticeBox>
             {FEATURE_GROUPS.map(group => (
               <div key={group.titleKey} className="space-y-2">
