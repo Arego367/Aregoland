@@ -9053,12 +9053,20 @@ PLAYWRIGHT_TESTS=(
   #     `sync-pot-registered.smoke.mjs`, #116 eslint in `demo-boot.ts`).
   #   • DER EINE ROTE LAUF, DER IHN ERREICHT HAT, ist der beste Beleg im ganzen
   #     Block: 11675 (08.09., auf `df96b4bd` — einem Commit, der an dieser Datei
-  #     NUR Kommentare aendert) meldete **66 failed**, verteilt auf zehn andere
-  #     Dateien (`select-menu` 32, `seitenrand` 13, `signal-*`, …). Dieser Spec
-  #     lief darin als 422.–428. von 811 Faellen und stand in KEINER der 66
-  #     Fehl-Zeilen. Der naechste Lauf war ohne Zutun wieder gruen — also eine
+  #     NUR Kommentare aendert) meldete **66 failed** und **1 flaky**. Dieser
+  #     Spec lief darin als 422.–428. von 811 Faellen und steht in KEINEM der
+  #     beiden. Der naechste Lauf war ohne Zutun wieder gruen — also eine
   #     Stoerung der Maschine, kein Code-Bruch. Er haelt damit nachweislich auch
-  #     dann, wenn das Gate um ihn herum umfaellt.
+  #     dann, wenn das Gate um ihn herum umfaellt; das kann keine Menge gruener
+  #     Laeufe sagen. Wer so einen Beleg sucht, sucht also einen ROTEN Lauf, der
+  #     den Eintrag erreicht hat, statt sich ueber dessen Fehlen zu freuen.
+  #   • ZAEHL-FALLE dabei, an der zwei Messungen unabhaengig haengengeblieben
+  #     sind: die nummerierte Liste am Ende zaehlt Fehlschlaege UND flaky
+  #     DURCH. In 11675 stehen dort **67** Eintraege (hoechste Nummer 67) bei
+  #     `66 failed` — die Differenz ist der eine flaky
+  #     (`rotation-pending-card`), kein 67. Test. Eine Aufstellung je Datei aus
+  #     dieser Liste ist damit KEINE Fehlschlag-Zaehlung; wer beides
+  #     nebeneinanderlegt, hat zwei Mengen unter einer Zahl.
   #   • Ein Log kann den Namen nennen, OHNE den Test gefahren zu haben: 11380
   #     ist der `deploy`-Job, nicht das Gate. Verraten hat es die Gegenprobe —
   #     dort steht der Nachbar `kreis-moment-teilen` 0-mal statt 4-mal, waehrend
