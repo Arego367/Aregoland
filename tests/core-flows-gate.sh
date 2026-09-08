@@ -9015,16 +9015,34 @@ PLAYWRIGHT_TESTS=(
   # SEITHER IM ECHTEN GATE GRUEN MITGELAUFEN, nicht nur auf der Buehne — und das
   # ist die einzige Zahl, die den Lauf in der ECHTEN Gate-Verfassung misst:
   # Phase 2, zwei Arbeiter, neben rund 800 anderen Faellen.
-  # Gemessen am 08.09.2026 an den Lauf-Logs selbst
+  # Gemessen am 08.09.2026 (abends) an den Lauf-Logs selbst
   # (`forgejo-data/gitea/actions_log`, zstd — die API gibt dafuer 404), Fenster
-  # ab 06.09. 17:00: **35** Gate-Logs enthalten diesen Spec, davon **0** mit
-  # einem echten Fehlschlag und **7** mit einem flaky-Abschnitt — in keinem
-  # davon steht er drin.
+  # ab 06.09. 17:00, und die Mengen gehen glatt auf:
+  #   74 `core-flows-gate`-Laeufe (43 gruen, 31 rot) · in **42** Logs steht
+  #   dieser Spec · **9** dieser Logs haben einen flaky-Block, KEINER nennt ihn
+  #   darin · genau **1** hat eine echte Fehl-Zeile, und die gehoert nicht ihm
+  #   (siehe unten). Die 32 Gate-Laeufe ohne ihn im Log loesen sich restlos auf:
+  #   30 rote starben in Phase 0/1, 11363 lief vor dem Eintragen, und 11731
+  #   startete zwei Minuten vor der Messung.
   #   • Wozu die Log-Ebene: die FARBE eines Laufs sagt nicht, ob dieser Test
-  #     darin lief. Faellt Phase 0 oder 1, kommt Phase 2 gar nicht mehr dran.
-  #     Genau so die roten Laeufe unmittelbar nach dem Eintragen: #114 hing an
-  #     `person-purge`/`purgePersonLocally` (1589), #115 an
-  #     `sync-pot-registered.smoke.mjs` in Phase 1.
+  #     darin lief, und die zwei Mengen gehen weit auseinander (42 gegen 74) —
+  #     die groessere ist die schmeichelhaftere. Faellt Phase 0 oder 1, kommt
+  #     Phase 2 gar nicht mehr dran: so die roten Laeufe unmittelbar nach dem
+  #     Eintragen (#114 `person-purge`/`purgePersonLocally` aus 1589, #115
+  #     `sync-pot-registered.smoke.mjs`, #116 eslint in `demo-boot.ts`).
+  #   • DER EINE ROTE LAUF, DER IHN ERREICHT HAT, ist der beste Beleg im ganzen
+  #     Block: 11675 (08.09., auf `df96b4bd` — einem Commit, der an dieser Datei
+  #     NUR Kommentare aendert) meldete **66 failed**, verteilt auf zehn andere
+  #     Dateien (`select-menu` 32, `seitenrand` 13, `signal-*`, …). Dieser Spec
+  #     lief darin als 422.–428. von 811 Faellen und stand in KEINER der 66
+  #     Fehl-Zeilen. Der naechste Lauf war ohne Zutun wieder gruen — also eine
+  #     Stoerung der Maschine, kein Code-Bruch. Er haelt damit nachweislich auch
+  #     dann, wenn das Gate um ihn herum umfaellt.
+  #   • Ein Log kann den Namen nennen, OHNE den Test gefahren zu haben: 11380
+  #     ist der `deploy`-Job, nicht das Gate. Verraten hat es die Gegenprobe —
+  #     dort steht der Nachbar `kreis-moment-teilen` 0-mal statt 4-mal, waehrend
+  #     in jedem echten Gate-Log beide 4-mal stehen. Wer zaehlt, filtert also
+  #     nach JOB und nicht nach Dateiname.
   #   • Wer das nachmisst, sucht NICHT nach `[0-9]+ failed` — die Ausgabe
   #     enthaelt Zeilen wie „3 checks passed, 0 failed.", und das Muster faengt
   #     sie mit. Erst gemessen kam damit „34 von 35 rot" heraus, waehrend
