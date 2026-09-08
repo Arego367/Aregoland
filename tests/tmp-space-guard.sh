@@ -106,21 +106,75 @@ NEED_KB=$(( NEED_MB * 1024 ))
 # auf, und jede Datei darin ist aus dem Quelltext neu herstellbar. Bei 1481 lag
 # er mit 937 MB bei 3,8 GB Gesamtgroesse — ein Viertel des Dateisystems.
 #
-# Das Gate selbst legt ihn dort nicht mehr an (es setzt NODE_COMPILE_CACHE auf
-# die Platte), aber jeder ANDERE node-Aufruf auf der Maschine tut es weiter.
-# Darum wird er zurueckgeholt, wenn es eng wird — und NUR dann: im Normalfall
-# fasst die Wache nichts an, denn ein geleerter Zwischenspeicher kostet den
-# naechsten Lauf Startzeit.
+# Zurueckgeholt wird er, wenn es eng wird — und NUR dann: im Normalfall fasst die
+# Wache nichts an, denn ein geleerter Zwischenspeicher kostet den naechsten Lauf
+# Startzeit.
 #
 # Warum ausgerechnet dieser geloescht werden DARF und die anderen nicht: Reste
 # wie `stage1414` oder `mainprobe3` gehoeren einem LAUFENDEN Arbeitsplatz. Die
 # werden unten nur GENANNT, nie angefasst — wer fremde Arbeit wegraeumt, baut
 # den naechsten Fehler, den keiner erklaeren kann.
-if [ "$FREI_KB" -lt "$NEED_KB" ] && [ -d "$DIR/node-compile-cache" ]; then
-  CACHE_KB="$(du -sk "$DIR/node-compile-cache" 2>/dev/null | awk '{print $1}')"
-  echo "→ Platz knapp in $DIR — hole den V8-Zwischenspeicher zurueck ($(menschlich "${CACHE_KB:-0}"), gehoert keinem Lauf, Anlass 1481) ..."
-  rm -rf "$DIR/node-compile-cache" 2>/dev/null || true
+#
+# ZWEI ORTE, SEIT 1792 — und der zweite ist der groessere. Bis dahin sah die
+# Wache nur nach `$DIR/node-compile-cache`, also dorthin, wo ihn ein node-Aufruf
+# OHNE die Variable ablegt. Der groesste Posten ist aber der, den das Gate
+# SELBST anlegt: es setzt `NODE_COMPILE_CACHE` auf `${HOME}/.cache/...` (1481).
+# Auf dem Bau-Server liegt das nachgemessen (08.09.2026) auf DEMSELBEN
+# Dateisystem wie `/tmp` — `stat -c %d` liefert fuer beide 2049, `df -kP` fuer
+# beide `/dev/sda1` mit byte-identisch 18050904 kb frei, waehrend
+# `/root/Aregoland` dort 2064 (`/dev/sdb`) zeigt. Der Umzug von 1481 hat den
+# Posten also aus dem PFAD genommen, den die Wache absuchte, nicht aus dem
+# Dateisystem, das sie misst; ihr Hebel wurde damit still kleiner. Gemessen
+# liegen dort gerade 187664 kb (183 MB), die sie vorher zurueckholen konnte und
+# seitdem nicht mehr.
+#
+# UND NUR BEI GLEICHEM DATEISYSTEM. Auf AL ist `/tmp` ein tmpfs (dev 35, 16 G)
+# und `${HOME}/.cache` liegt auf `/dev/sda1` (dev 2049) — dort wuerde das
+# Loeschen fuer `$DIR` KEIN Byte freimachen und bloss 846264 kb (826 MB)
+# Startzeit verbrennen, die niemandem nuetzen. Gefragt wird darum die
+# Geraetenummer und nicht der Pfad: zwei Pfade koennen gleich aussehen und auf
+# verschiedenen Dateisystemen liegen, und genau diese Verwechslung ist der
+# Anlass dieses ganzen Deckblatts.
+gleiches_dateisystem() { # pfad_a pfad_b -> 0 wenn dasselbe Dateisystem
+  local a b
+  a="$(stat -c %d "$1" 2>/dev/null || true)"
+  b="$(stat -c %d "$2" 2>/dev/null || true)"
+  [ -n "$a" ] && [ "$a" = "$b" ]
+}
+
+zwischenspeicher_zurueckholen() { # pfad
+  local pfad="$1" kb
+  [ -d "$pfad" ] || return 0
+  kb="$(du -sk "$pfad" 2>/dev/null | awk '{print $1}')"
+  echo "→ Platz knapp in $DIR — hole den V8-Zwischenspeicher zurueck ($(menschlich "${kb:-0}") aus $pfad, gehoert keinem Lauf, Anlass 1481/1792) ..."
+  rm -rf "$pfad" 2>/dev/null || true
   FREI_KB="$(freie_kb "$DIR")"
+}
+
+if [ "$FREI_KB" -lt "$NEED_KB" ]; then
+  zwischenspeicher_zurueckholen "$DIR/node-compile-cache"
+fi
+
+# Der zweite Ort. Die Namens-Bedingung ist kein Schmuck: `NODE_COMPILE_CACHE`
+# kommt aus der UMGEBUNG, und ein `rm -rf` auf eine Variable, die jeder Aufrufer
+# setzen kann, ist der Sorte Fehler, den man nur einmal macht. Node haengt an
+# den Wert nichts an — die Variable IST das Verzeichnis —, also traegt jeder
+# Wert, den unsere Bau-Stellen setzen, diesen Namen. Wer einen anderen waehlt,
+# bekommt seinen Ordner NICHT geloescht und liest hier warum (S12: unmoeglich
+# machen statt verbieten).
+if [ "$FREI_KB" -lt "$NEED_KB" ] && [ -n "${NODE_COMPILE_CACHE:-}" ] && [ -d "${NODE_COMPILE_CACHE:-}" ]; then
+  case "$NODE_COMPILE_CACHE" in
+    */node-compile-cache)
+      if gleiches_dateisystem "$NODE_COMPILE_CACHE" "$DIR"; then
+        zwischenspeicher_zurueckholen "$NODE_COMPILE_CACHE"
+      else
+        echo "→ $NODE_COMPILE_CACHE liegt auf einem ANDEREN Dateisystem als $DIR — bleibt liegen (Loeschen wuerde hier kein Byte freimachen)."
+      fi
+      ;;
+    *)
+      echo "→ NODE_COMPILE_CACHE zeigt auf '$NODE_COMPILE_CACHE' und endet nicht auf /node-compile-cache — wird NICHT angefasst."
+      ;;
+  esac
 fi
 
 if [ "$FREI_KB" -ge "$NEED_KB" ]; then

@@ -27,6 +27,34 @@
 # laeuft gegen das echte /tmp — auf dem Bau-Server eine ext4-Platte, auf AL ein
 # tmpfs, in beiden Faellen mit echtem `df`-Ausgabeformat.
 #
+# GEMESSEN FUER DEN ZWEITEN ORT (Deckblatt 1792, 08.09.2026, gegen b543a6f5 +
+# die Aenderung dieses Deckblatts; die Faelle 1–7 von 1481 laufen unveraendert
+# mit):
+#   · heiler Stand, 10 Laeufe -> 10x gruen, 0x falsch-rot
+#   · 8 Mutanten der Wache, jeder 5x und jeder VOR dem Lesen des Ergebnisses als
+#     im Baum stehend belegt -> 5/5 rot bei allen 8, jeder mit dem Fall, an dem
+#     er STIRBT:
+#       Dateisystem-Pruefung weg (holt immer) ........ 5f
+#       Dateisystem-Pruefung umgedreht ............... 5e + 5f
+#       zweiter Ort gar nicht angesehen .............. 5e
+#       Namens-Bedingung weg ......................... 5g
+#       zweiter Ort auch bei genug Platz ............. 5h
+#       Ruecknahme nennt den Pfad nicht .............. 5e (Pfad-Zeile)
+#       vergleicht Pfade statt Geraetenummern ........ 5e
+#       erster Ort nicht mehr zurueckgeholt .......... Fall 5
+#   · 1 Mutant, der gruen BLEIBEN muss (alle beteiligten Bezeichner durchgehend
+#     umbenannt) -> 0/5 rot.
+#   UND DORT, WO DAS GATE LAEUFT (Bau-Server, node v22.23.2, bash 5.2.21):
+#     5/5 gruen, und der Mutant „Dateisystem-Pruefung weg" faellt auch dort
+#     5/5 rot. Die Vorbedingung von 5f nennt dort `/` gegen `/dev/shm`, auf AL
+#     `/tmp` gegen `/dev/shm` — beide Male zwei echte Dateisysteme.
+#
+#   EINE FASSUNG DER VORBEDINGUNG IST GEFALLEN, und der Fehler ist genau der,
+#   vor dem der Kopf der Wache warnt: sie verglich den `df`-GERAETENAMEN, und
+#   `df` nennt jedes tmpfs schlicht `tmpfs`. Auf AL (`/tmp` tmpfs, `/dev/shm`
+#   tmpfs) war sie damit rot, obwohl beide Dateisysteme verschieden sind.
+#   Verglichen wird jetzt der EINHAENGEPUNKT.
+#
 # EINMALIG VON HAND GEGENGEPRUEFT (Ergebnis im Abschluss-Schritt von 1481):
 # gegen ein eigens angelegtes 8-MB-tmpfs, wirklich bis zum Rand vollgeschrieben,
 # damit `df` dort echte 0 meldet. Das ist der Beweis, dass die Wache einen
@@ -37,7 +65,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-WACHE="tests/tmp-space-guard.sh"
+# Der Pfad ist ein Argument, damit die Mutanten-Messung eine KOPIE der Wache
+# kaputtmachen kann statt das Original — beim Zurueckdrehen von Hand bleibt
+# irgendwann etwas liegen (Deckblatt 1792, gleiche Bauart wie
+# gate-transport-verdict-selftest.sh). Ohne Argument gilt die echte Wache.
+WACHE="${1:-tests/tmp-space-guard.sh}"
 fehler=0
 
 pruefe() { # name, bedingung-erfuellt(0/1)
@@ -147,6 +179,83 @@ pruefe "Platznot -> fremder Lauf-Rest (stage9999) bleibt unangetastet" \
   "$([ -f "$D5/stage9999/wichtig" ] && echo 0 || echo 1)"
 pruefe "Platznot -> fremde Datei (mainprobe9) bleibt unangetastet" \
   "$([ -f "$D5/mainprobe9" ] && echo 0 || echo 1)"
+
+# ── Fall 5e–5h: der ZWEITE Ort des Zwischenspeichers (Deckblatt 1792) ─────
+# Seit 1481 setzt das Gate `NODE_COMPILE_CACHE` selbst — und legt den groessten
+# Posten damit NEBEN den Pfad, den die Wache absuchte. Auf dem Bau-Server liegt
+# er trotzdem auf demselben Dateisystem wie /tmp (nachgemessen 08.09.2026:
+# `stat -c %d` je 2049, `df -kP` je /dev/sda1 mit byte-identisch 18050904 kb
+# frei), dort waren es 187664 kb, die die Wache vorher zurueckholen konnte und
+# seit 1481 nicht mehr. Auf AL liegt er auf einem ANDEREN Dateisystem (/tmp ist
+# dort tmpfs, dev 35, gegen dev 2049) — Loeschen wuerde fuer $DIR kein Byte
+# freimachen und bloss 846264 kb Startzeit verbrennen.
+# Beide Richtungen stehen hier, denn beide Fehlfunktionen sind still: zu wenig
+# holen heisst, der Hebel fehlt genau dann, wenn er gebraucht wird; zu viel
+# holen heisst, ein Ordner stirbt fuer nichts.
+
+# Die Vorbedingung fuer 5f: Kann diese Maschine die beiden Dateisysteme
+# ueberhaupt unterscheiden? Ohne sie waere 5f trivial gruen, sobald beide Pfade
+# zufaellig auf demselben Dateisystem liegen — und ein trivial gruener Fall ist
+# von einem eindeutigen nicht zu unterscheiden. Faellt sie aus, wird es ROT
+# gesagt und nicht still uebersprungen.
+#
+# Verglichen wird der EINHAENGEPUNKT und NICHT der Geraetename: `df` nennt fuer
+# jedes tmpfs schlicht `tmpfs`. Auf AL (`/tmp` ist dort ein tmpfs, `/dev/shm`
+# auch) melden beide denselben Namen bei verschiedenen Dateisystemen — die
+# erste Fassung dieser Zeile war damit auf genau der Maschine rot, auf der die
+# Faelle einwandfrei liefen. Dieselbe Falle, die im Kopf der Wache schon steht.
+#
+# WAS DER EINHAENGEPUNKT NICHT UNTERSCHEIDET: einen Bind-Mount desselben
+# Dateisystems — der traegt zwei Einhaengepunkte bei EINER Geraetenummer. Das
+# bleibt kein stiller Fall: die Wache raeumte dann zu Recht auf, und 5f wuerde
+# ROT, statt heimlich durchzurutschen.
+D5E="$(streu)"
+FREMD_BASIS=""
+if [ -d /dev/shm ] && [ -w /dev/shm ]; then
+  FREMD_BASIS="$(mktemp -d -p /dev/shm tmp-space-guard-selftest-XXXXXX 2>/dev/null || true)"
+  [ -n "$FREMD_BASIS" ] && AUFRAEUMEN+=("$FREMD_BASIS")
+fi
+ORT_DIR="$(df -P "$D5E" | awk 'NR==2 {print $NF}')"
+ORT_FREMD="$([ -n "$FREMD_BASIS" ] && df -P "$FREMD_BASIS" | awk 'NR==2 {print $NF}' || echo "")"
+pruefe "zwei Dateisysteme zum Vergleichen da (${ORT_DIR} gegen ${ORT_FREMD:-nichts})" \
+  "$([ -n "$ORT_FREMD" ] && [ "$ORT_DIR" != "$ORT_FREMD" ] && echo 0 || echo 1)"
+
+# ── Fall 5e: gleiches Dateisystem + Platznot -> wird zurueckgeholt ─────────
+mkdir -p "$D5E/anderswo/node-compile-cache"; echo x > "$D5E/anderswo/node-compile-cache/f"
+MELD5E="$(NODE_COMPILE_CACHE="$D5E/anderswo/node-compile-cache" bash "$WACHE" "$D5E" 999999999 2>&1 || true)"
+pruefe "NODE_COMPILE_CACHE auf gleichem Dateisystem -> zurueckgeholt" \
+  "$([ ! -e "$D5E/anderswo/node-compile-cache" ] && echo 0 || echo 1)"
+pruefe "und die Ruecknahme nennt den Pfad, nicht bloss 'Zwischenspeicher'" \
+  "$(grep -q "$D5E/anderswo/node-compile-cache" <<<"$MELD5E" && echo 0 || echo 1)"
+
+# ── Fall 5f: anderes Dateisystem -> bleibt liegen, mit Grund ──────────────
+# Der Fall, der ohne die Vorbedingung oben trivial gruen waere.
+if [ -n "$FREMD_BASIS" ] && [ "$ORT_DIR" != "$ORT_FREMD" ]; then
+  D5F="$(streu)"
+  mkdir -p "$FREMD_BASIS/node-compile-cache"; echo x > "$FREMD_BASIS/node-compile-cache/f"
+  MELD5F="$(NODE_COMPILE_CACHE="$FREMD_BASIS/node-compile-cache" bash "$WACHE" "$D5F" 999999999 2>&1 || true)"
+  pruefe "NODE_COMPILE_CACHE auf anderem Dateisystem -> bleibt stehen" \
+    "$([ -f "$FREMD_BASIS/node-compile-cache/f" ] && echo 0 || echo 1)"
+  pruefe "und der Grund steht da (P14), statt still nichts zu tun" \
+    "$(grep -q "ANDEREN Dateisystem" <<<"$MELD5F" && echo 0 || echo 1)"
+fi
+
+# ── Fall 5g: fremder Name -> wird NICHT angefasst ─────────────────────────
+# `NODE_COMPILE_CACHE` kommt aus der UMGEBUNG. Ein `rm -rf` auf einen Wert, den
+# jeder Aufrufer setzen kann, ist die Sorte Fehler, die man nur einmal macht —
+# darum die Namens-Bedingung, und darum steht sie hier fest.
+D5G="$(streu)"; mkdir -p "$D5G/mein-eigener-cache"; echo x > "$D5G/mein-eigener-cache/f"
+MELD5G="$(NODE_COMPILE_CACHE="$D5G/mein-eigener-cache" bash "$WACHE" "$D5G" 999999999 2>&1 || true)"
+pruefe "NODE_COMPILE_CACHE mit fremdem Namen -> bleibt stehen" \
+  "$([ -f "$D5G/mein-eigener-cache/f" ] && echo 0 || echo 1)"
+pruefe "und sagt, dass er nicht angefasst wird" \
+  "$(grep -q "endet nicht auf /node-compile-cache" <<<"$MELD5G" && echo 0 || echo 1)"
+
+# ── Fall 5h: genug Platz -> auch der zweite Ort bleibt unberuehrt ─────────
+D5H="$(streu)"; mkdir -p "$D5H/anderswo/node-compile-cache"; echo x > "$D5H/anderswo/node-compile-cache/f"
+NODE_COMPILE_CACHE="$D5H/anderswo/node-compile-cache" bash "$WACHE" "$D5H" 1 >/dev/null 2>&1 || true
+pruefe "genug Platz -> zweiter Ort bleibt stehen" \
+  "$([ -f "$D5H/anderswo/node-compile-cache/f" ] && echo 0 || echo 1)"
 
 # ── Fall 5b: unlesbarer Platz -> rot mit Klartext, nie still gruen ────────
 # Die Wache darf bei einer Stoerung NICHT auf "genug Platz" fallen — dann waere

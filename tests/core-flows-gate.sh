@@ -161,18 +161,39 @@ export CI=1
 # Skript, damit ein Lauf unter anderem Konto nicht in einen fremden Ordner
 # schreibt.
 #
-# WAS DIESER UMZUG LEISTET — UND WAS NICHT. Hier stand bis 1792 „liegt auf
-# /dev/sda1: 150 G statt 3,8 G, und vor allem kein RAM". Beide Zahlen und das
-# „kein RAM" beschreiben AL, nicht den Bau-Server. Dort nachgemessen
-# (08.09.2026): `/tmp` UND `${HOME}/.cache` liegen auf DEMSELBEN Dateisystem
-# (`/dev/sda1`, 38 G) — nach `/dev/sdb` (99 G) sind nur `/root/Aregoland`,
-# `/root/.cargo`, `/root/.rustup`, `/root/.gradle`, `/root/.cache/cargo-xwin`
-# und `/opt/android-sdk` per Bind eingehaengt, `.cache` selbst nicht.
-# Der Umzug nimmt den Zwischenspeicher also aus dem VERZEICHNIS, das die Wache
-# misst — auf der Platte liegt er weiter (gemessen 178 MB). Das ist trotzdem
-# richtig so: die Signaling-Smokes sterben an einem vollen /tmp, nicht an einer
-# zu 90 % vollen Platte. Wer aber meint, damit sei der Platzdruck der 38-G-Platte
-# erledigt, irrt — genau die ist am 08.09.2026 vollgelaufen (1792).
+# WAS DIESER UMZUG LEISTET — UND AUF WELCHER MASCHINE. Hier stand bis 1792
+# „liegt auf /dev/sda1: 150 G statt 3,8 G, und vor allem kein RAM", und die
+# erste Korrektur machte daraus „nimmt ihn aus dem VERZEICHNIS, das die Wache
+# misst". Beides traegt nicht; nachgemessen am 08.09.2026 auf allen drei
+# Maschinen, mit `stat -c %d` und `df -kP` nebeneinander:
+#
+#   * BAU-SERVER (hier laeuft dieses Skript): `/tmp` und `${HOME}/.cache` sind
+#     DASSELBE Dateisystem — `stat -c %d` je 2049, `df -kP` je `/dev/sda1` mit
+#     byte-identisch 18050904 kb frei. Gegenprobe, dass die Werkzeuge
+#     unterscheiden: `/root/Aregoland` liefert 2064 und `/dev/sdb`.
+#     Und die Wache misst kein Verzeichnis, sondern ein DATEISYSTEM
+#     (`freie_kb()` ist `df -kP "$DIR"`). Die Zahl, die sie liest, hat der Umzug
+#     also um NULL veraendert.
+#   * APP-SERVER: dasselbe Bild (`/tmp` ohne eigenen Mount, dev 2049 wie
+#     `${HOME}/.cache`). Dort liegen ausserdem noch 3232 kb unter
+#     `/tmp/node-compile-cache` — irgendein node-Aufruf setzt die Variable dort
+#     also nicht.
+#   * AL: NUR dort ist `/tmp` wirklich ein tmpfs (dev 35, 16 G), waehrend
+#     `${HOME}/.cache` auf `/dev/sda1` liegt (dev 2049, 150 G). Und dort liegen
+#     gemessen 846264 kb (826 MB) im Zwischenspeicher. OHNE die Variable laegen
+#     die im Arbeitsspeicher.
+#
+# Der Umzug ist also richtig, aber aus dem Grund, den der urspruengliche
+# Wortlaut nannte — KEIN RAM —, und dieser Grund gilt fuer AL, wo Agenten diese
+# Skripte in ihren Arbeitsordnern mitlaufen lassen. Auf Bau- und App-Server ist
+# er ein Nulleffekt; ein volles `/tmp` IST dort die volle Platte, einen dritten
+# Zustand gibt es nicht.
+#
+# EINEN messbaren Nebeneffekt hatte er doch, und der ist seit 1792 behoben: der
+# groesste Posten lag danach neben dem PFAD, den die Wache absuchte, und ihr
+# Hebel wurde damit still kleiner (auf dem Bau-Server 187664 kb). Sie sieht
+# seitdem an BEIDEN Orten nach — und am zweiten nur, wenn er auf demselben
+# Dateisystem liegt (Begruendung in tests/tmp-space-guard.sh).
 export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
 
 echo "==================================================================="
