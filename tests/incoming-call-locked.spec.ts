@@ -16,16 +16,28 @@ import { test, expect, type Page } from '@playwright/test';
  * durch; WAS dabei dasteht, entscheidet „Anruf: wer anruft" (Einstellungen →
  * Benachrichtigungen, `notif-content.ts`).
  *
- * DIE VORGABE IST AN, NICHT AUS — und das ist die wichtigste Zahl hier, weil sie
- * bestimmt, für wen sich überhaupt etwas ändert. Gemessen (Befund des Prüfers,
- * 1605m): `NOTIF_CONTENT_DEFAULTS.caller_name` steht auf `true`, und gelesen
- * wird `raw.caller_name !== false` — unberührt heißt also AN, mit Grund (459,
- * Aras: „zuverlässig, zumindest anonym"). Wer den Schalter nie angefasst hat —
- * das ist fast jeder — sieht den Namen hinter der Sperre weiterhin. Die erste
- * Fassung dieses Kopfes behauptete „Vorgabe AUS"; das war falsch und las sich
- * wie „hinter der Sperre steht normalerweise kein Name". DER UNBERÜHRTE FALL
- * STEHT DARUM ALS EIGENER HALT UNTEN — ein Aufbau, der den Schalter in jedem
- * Fall setzt, bekommt den häufigsten Zustand überhaupt nie zu Gesicht.
+ * DIE VORGABE IST AUS — seit 1605q, und sie war es nicht immer. Sie stand auf AN
+ * (459f, Aras: „zuverlässig, zumindest anonym"), und solange sie das tat, änderte
+ * dieser Riegel für den, der nie etwas eingestellt hat — also für fast jeden —
+ * gar nichts. Der Prüfer hat das gemessen und gemeldet (1605m/1605l), Aras hat
+ * daraufhin umgedreht: „Als Standard soll es bewusst immer aus sein. Damit
+ * bewusst ein Nutzer es einschaltet. Diese Entscheidung obliegt allein einem
+ * Nutzer ob er es haben will oder nicht."
+ *
+ * DER UNBERÜHRTE FALL STEHT DARUM ALS EIGENER HALT UNTEN — und er ist der
+ * einzige, der die Vorgabe überhaupt misst: ein Aufbau, der den Schalter in
+ * jedem Fall ausdrücklich setzt, bekommt den häufigsten Zustand nie zu Gesicht.
+ * Genau daran ist die erste Fassung dieses Laufs vorbeigegangen, und darum stand
+ * hier zweimal eine falsche Behauptung über die Vorgabe (erst „AUS", als sie AN
+ * war; das war nur zufällig der Wortlaut, der heute stimmt).
+ *
+ * DIE VORGABE HÄNGT AN ZWEI STELLEN, und eine allein trägt nicht:
+ * `NOTIF_CONTENT_DEFAULTS.caller_name` greift nur, wenn es gar keinen Speicher
+ * gibt; was der Unberührte erbt, entscheidet die Lese-Zeile
+ * (`raw.caller_name === true`, bis 1605q `!== false`). Beide Hälften haben
+ * darum einen eigenen Mutanten — und der auf die Konstante fällt am ANKER,
+ * nicht an der Zusicherung: `settingIsSet()` vergleicht den wirksamen Wert mit
+ * der Konstante und bindet die zwei Hälften damit aneinander.
  *
  * DIE LÜCKE, DIE ER SCHLIESST — gemessen am Quelltext vor dem Bau (`44dff464^`,
  * `git grep` über `src`): `showCallerName()` hatte VIER Aufrufe, alle vier in
@@ -86,16 +98,25 @@ import { test, expect, type Page } from '@playwright/test';
  * wird dieser Halt mit Schalter AN gemessen — hinge der Riegel doch am
  * Schalter, wäre er rot.
  *
- * ZAHLEN — gemessen am 08.09.2026 gegen `df96b4bd`, je 5 Läufe, jeder Mutant
+ * ZAHLEN — gemessen am 08.09.2026 gegen `d291ae4f`, je 5 Läufe, jeder Mutant
  * einzeln gesetzt und danach zurückgedreht:
- *   heiler Baum                                         5/5 GRÜN (35 von 35 Fällen)
- *   `nameZeigen` fest auf `true` (der Stand VOR 1605g)  5/5 ROT — „Sperre + Schalter AUS" UND „Video/Aufbau"
- *   `nameZeigen` fest auf `false`                       5/5 ROT — „ohne Sperre", „unberührt" UND „Schalter AN"
- *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — „unberührt" UND „Schalter AN"
+ *   heiler Baum                                         5/5 GRÜN (40 von 40 Fällen)
+ *   `nameZeigen` fest auf `true` (der Stand VOR 1605g)  5/5 ROT — vier Fälle
+ *   `nameZeigen` fest auf `false`                       5/5 ROT — drei Fälle
+ *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — nur „Schalter AN"
  *   `!locked` am Vorlagen-KNOPF zurückgedreht           5/5 ROT — nur „Vorlagen nicht zu erreichen"
  *   `!locked` an der offenen LISTE zurückgedreht        5/5 ROT — nur „Sperre geht zu, Liste offen"
- * Zusammen sterben sie an allen sieben Fällen; jeder Fall wird von mindestens
+ *   nur die VORGABE zurück auf `true`                   5/5 ROT — am ANKER von „unberührt"
+ *   nur die LESE-Zeile zurück auf `!== false`           5/5 ROT — an „unberührt"
+ *   beide zurück (der Stand VOR 1605q)                  5/5 ROT — an „unberührt"
+ * Zusammen sterben sie an allen acht Fällen; jeder Fall wird von mindestens
  * einem Mutanten getroffen, es bleibt also keiner unbelegt.
+ *
+ * EIN MUTANT IST SCHWÄCHER GEWORDEN, und das gehört gesagt: „Schalter gar nicht
+ * gelesen" fiel früher an ZWEI Halten, jetzt nur noch am ausdrücklichen AN. Der
+ * Grund ist die neue Vorgabe — wer den Schalter ignoriert und wer ihn liest,
+ * kommen im unberührten Fall zum selben Ergebnis. Der Fall „ausdrücklich AN" ist
+ * damit der einzige, der noch belegt, dass der Schalter überhaupt gelesen wird.
  * Die letzten zwei sind zwei Mutanten für EINE Sache, und das ist Absicht: der
  * Knopf ist der Weg hinein, die Liste der Zustand danach. Wer nur den Knopf
  * zuhält, lässt eine Liste offen stehen, die beim Zugehen der Sperre schon
@@ -104,12 +125,15 @@ import { test, expect, type Page } from '@playwright/test';
  * kein Name" auch dann grün, wenn der Schalter überhaupt nicht gelesen wird —
  * und dann stünde dort eine Regel von uns statt der Wahl des Nutzers.
  * Absichtlich GRÜN gebliebener Mutant: `nameZeigen` durchgängig in `zeigeName`
- * umbenannt → 5/5 grün, 35 von 35 Fällen (der Lauf hängt am Ergebnis, nicht am
- * Namen).
+ * umbenannt → 5/5 grün, 35 von 35 Fällen (gemessen vor dem Vorgabe-Wechsel, mit
+ * sieben Fällen; der Lauf hängt am Ergebnis, nicht am Namen).
  *
  * AUF DER GATE-LAUFZEIT GEMESSEN: eigene Bühne auf dem Bau-Server (`ssh
  * forgejo`, `/root/buehne-1605`, eigene Paket-Kopie, danach entfernt), Node
- * v22.23.2 statt v22.22.1 — elf Runden à 25 Fällen.
+ * v22.23.2 statt v22.22.1 — elf Runden à 25 Fällen in der Fassung mit fünf
+ * Fällen; nach dem Vorgabe-Wechsel zwei weitere Runden zusammen mit dem
+ * Anruf-Fenster-Lauf (je 70 von 70 grün), und der Mutant „Lese-Zeile zurück auf
+ * `!== false`" dort 5 von 5 rot.
  *
  * EINMAL GESEHEN, NICHT REPRODUZIERBAR, und das steht hier, damit ein Rot an
  * dieser Stelle nicht als neu gilt: die ERSTE Runde dort war 20 grün / 5 rot —
@@ -197,26 +221,40 @@ test.describe('Anruf-Streifen hinter der Sperre (1605g)', () => {
     ).toContain('accept');
   });
 
-  test('UNBERÜHRT verhält sich wie die Vorgabe — und die ist AN', async ({ page }) => {
+  test('UNBERÜHRT verhält sich wie die Vorgabe — und die ist AUS', async ({ page }) => {
     // Der häufigste Zustand überhaupt: der Schalter wurde nie angefasst. Ein
     // Aufbau, der ihn in jedem Fall setzt, bekommt ihn nie zu Gesicht — und
-    // genau daran ist die erste Fassung dieses Laufs vorbeigegangen, die
-    // „Vorgabe AUS" in den Kopf schrieb, während sie AN ist.
+    // genau daran ist die erste Fassung dieses Laufs vorbeigegangen (1605m).
     //
-    // Der Halt sagt bewusst nichts darüber, ob das RICHTIG ist. Er hält fest,
-    // was gilt: unberührt steht der Name hinter der Sperre. Kippt jemand die
-    // Vorgabe, wird dieser Lauf rot — und das ist der Punkt, denn das wäre eine
-    // Produkt-Entscheidung und keine, die still passieren darf.
+    // Der Halt misst NUR die Vorgabe, nicht ob sie richtig ist. Kippt jemand
+    // sie, wird er rot — und das ist der Punkt: das wäre eine
+    // Produkt-Entscheidung und keine, die still passieren darf. Sie ist zweimal
+    // entschieden worden, in beide Richtungen: 459f AN, 1605q AUS („Als Standard
+    // soll es bewusst immer aus sein" — Aras). Genau deshalb steht sie in einem
+    // Halt und nicht in einem Kommentar.
     await mount(page, { locked: true, callerName: null });
     expect(
       await text(page),
-      'unberührt + Sperre: der Name steht da, weil die Vorgabe AN ist',
-    ).toContain(NAME);
+      'unberührt + Sperre: kein Name, weil die Vorgabe AUS ist',
+    ).not.toContain(NAME);
+    // Der Anruf selbst bleibt sichtbar — sonst wäre der Halt auch dann grün,
+    // wenn der Streifen gar nichts mehr zeigte.
+    expect(await text(page), 'die Anruf-Zeile muss stehenbleiben').toContain(ANRUF_ZEILE);
 
-    // Ohne Sperre erst recht — sonst hinge die Zeile darüber an der Sperre
-    // statt an der Vorgabe.
+    // OHNE Sperre steht er trotzdem da: die Vorgabe gilt dem gesperrten Gerät,
+    // nicht der offenen App. Ohne diese Zeile hinge der Halt darüber an der
+    // Vorgabe UND an der Sperre, und man wüsste nicht, an welchem von beiden.
     await mount(page, { locked: false, callerName: null });
     expect(await text(page), 'unberührt ohne Sperre: der Name steht da').toContain(NAME);
+  });
+
+  test('ausdrücklich AUS ist dasselbe wie unberührt — die Wahl wird nicht überstimmt', async ({ page }) => {
+    // Die Gegenprobe zur Vorgabe: ein gespeichertes `false` und gar nichts
+    // Gespeichertes führen zum selben Bild. Das ist die eine Hälfte von Aras'
+    // Satz („diese Entscheidung obliegt allein einem Nutzer"); die andere — ein
+    // gespeichertes AN bleibt AN — steht im Halt „Schalter AN" darunter.
+    await mount(page, { locked: true, callerName: false });
+    expect(await text(page), 'ausdrücklich AUS + Sperre: kein Name').not.toContain(NAME);
   });
 
   test('MIT Sperre und Schalter AN steht der Name da', async ({ page }) => {

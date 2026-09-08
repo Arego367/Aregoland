@@ -9396,14 +9396,20 @@ PLAYWRIGHT_TESTS=(
   #        gemacht, das der Nutzer selber entscheidet was und wo er sehen will."
   #        Der Anruf kommt also durch; WAS dabei dasteht, entscheidet „Anruf: wer
   #        anruft" (Einstellungen -> Benachrichtigungen).
-  #        DIE VORGABE IST AN, NICHT AUS — die wichtigste Zahl hier, weil sie
-  #        bestimmt, fuer wen sich ueberhaupt etwas aendert. Gemessen (Befund
-  #        des Pruefers, 1605m): `NOTIF_CONTENT_DEFAULTS.caller_name` ist `true`,
-  #        gelesen wird `raw.caller_name !== false` — unberuehrt heisst AN, mit
-  #        Grund (459). Wer den Schalter nie angefasst hat, also fast jeder,
-  #        sieht den Namen hinter der Sperre weiterhin. Die erste Fassung dieses
-  #        Eintrags sagte „Vorgabe AUS"; das las sich wie „hinter der Sperre
-  #        steht normalerweise kein Name" und war falsch.
+  #        DIE VORGABE IST AUS — seit 1605q, und sie war es nicht immer. Sie
+  #        stand auf AN (459f, „zuverlaessig, zumindest anonym"), und solange sie
+  #        das tat, aenderte der Riegel fuer den, der nie etwas eingestellt hat —
+  #        also fuer fast jeden — gar nichts. Der Pruefer hat das gemessen
+  #        (1605m/1605l), Aras hat umgedreht: „Als Standard soll es bewusst immer
+  #        aus sein. Damit bewusst ein Nutzer es einschaltet. Diese Entscheidung
+  #        obliegt allein einem Nutzer ob er es haben will oder nicht."
+  #        SIE HAENGT AN ZWEI STELLEN, und eine allein traegt nicht:
+  #        `NOTIF_CONTENT_DEFAULTS.caller_name` greift nur ohne Speicher; was der
+  #        UNBERUEHRTE erbt, entscheidet die Lese-Zeile (`=== true`, bis 1605q
+  #        `!== false`). Beide Haelften haben einen eigenen Mutanten — der auf
+  #        die Konstante faellt am ANKER, nicht an der Zusicherung, weil
+  #        `settingIsSet()` den wirksamen Wert mit der Konstante vergleicht und
+  #        die zwei damit aneinanderbindet.
   #        DIE LUECKE, DIE ER SCHLIESST — am Quelltext vor dem Bau gemessen
   #        (44dff464^, git grep ueber src): `showCallerName()` hatte VIER
   #        Aufrufe, alle vier in use-p2p-handlers.ts und alle vier fuer die
@@ -9436,11 +9442,15 @@ PLAYWRIGHT_TESTS=(
   #        sowie Video-Anruf und Aufbau-Modus (739).
   #        Der UNBERUEHRTE Fall ist der wichtigste und kam erst mit 1605m dazu:
   #        ein Aufbau, der den Schalter in jedem Fall setzt, bekommt den
-  #        haeufigsten Zustand ueberhaupt nie zu Gesicht. Kippt jemand die
-  #        Vorgabe, wird dieser Lauf rot — und genau das soll er, denn das waere
-  #        eine Produkt-Entscheidung und keine, die still passieren darf. Die
-  #        letzten zwei Faelle tauschen die Textzeile aus und waeren an einer
-  #        Fassung vorbeigegangen, die nur den Audio-Fall abdeckt.
+  #        haeufigsten Zustand ueberhaupt nie zu Gesicht — und er ist der
+  #        EINZIGE, der die Vorgabe misst. Kippt jemand sie, wird dieser Lauf rot,
+  #        und genau das soll er: sie ist zweimal entschieden worden, in beide
+  #        Richtungen (459f AN, 1605q AUS). Daneben steht „ausdruecklich AUS",
+  #        das dasselbe Bild ergeben muss wie unberuehrt, und „ausdruecklich AN",
+  #        das die andere Haelfte von Aras' Satz haelt: wer sich entschieden hat,
+  #        wird nicht ueberstimmt. Die letzten zwei Faelle tauschen die Textzeile
+  #        aus und waeren an einer Fassung vorbeigegangen, die nur den Audio-Fall
+  #        abdeckt.
   #        DIE GEGENRICHTUNG STEHT IM SELBEN HALT: mit ausgeschaltetem Schalter
   #        muss die Anruf-Zeile stehenbleiben UND „Annehmen" weiter melden. Ein
   #        Streifen, der gar nichts mehr sagt, waere kein Schutz, sondern ein
@@ -9452,30 +9462,40 @@ PLAYWRIGHT_TESTS=(
   #        ueber den echten Speicher-Weg (`saveNotifContentSettings`), und ein
   #        Aufbau, bei dem das stillschweigend misslingt, bestuende jede
   #        Abwesenheits-Pruefung.
-  #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen df96b4bd, je 5 Laeufe,
+  #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen d291ae4f, je 5 Laeufe,
   #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
-  #          heiler Baum                          5 von 5 gruen (35 von 35 Faellen)
+  #          heiler Baum                          5 von 5 gruen (40 von 40 Faellen)
   #          `nameZeigen` fest `true` (Stand VOR 1605g)  5 von 5 rot — „Sperre +
   #                                               Schalter AUS" UND „Video/Aufbau"
   #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre",
   #                                               „unberuehrt" UND „Schalter AN"
   #          `nameZeigen = !locked` (Schalter gar
-  #           nicht gelesen)                      5 von 5 rot — „unberuehrt" UND
-  #                                               „Schalter AN"
+  #           nicht gelesen)                      5 von 5 rot — nur „Schalter AN"
   #          `!locked` am Vorlagen-KNOPF zurueck  5 von 5 rot — nur „Vorlagen
   #                                               nicht zu erreichen"
   #          `!locked` an der offenen LISTE zurueck  5 von 5 rot — nur „Sperre
   #                                               geht zu, Liste offen"
+  #          nur die VORGABE zurueck auf `true`   5 von 5 rot — am ANKER von
+  #                                               „unberuehrt"
+  #          nur die LESE-Zeile zurueck (`!== false`) 5 von 5 rot — an „unberuehrt"
+  #          beide zurueck (Stand VOR 1605q)      5 von 5 rot — an „unberuehrt"
+  #        EIN MUTANT IST DABEI SCHWAECHER GEWORDEN, und das gehoert gesagt:
+  #        „Schalter gar nicht gelesen" fiel frueher an ZWEI Halten, jetzt nur
+  #        noch am ausdruecklichen AN — mit der neuen Vorgabe kommen „ignoriert"
+  #        und „gelesen" im unberuehrten Fall zum selben Ergebnis.
   #        Der dritte Mutant ist der, der sonst gefehlt haette: ohne ihn waere
   #        „hinter der Sperre kein Name" auch dann gruen, wenn der Schalter
   #        ueberhaupt nicht gelesen wird — und dann staende dort eine Regel von
   #        uns statt der Wahl des Nutzers. Absichtlich GRUEN gebliebener Mutant:
-  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 35 von 35 gruen.
+  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 35 von 35 gruen
+  #        (gemessen vor dem Vorgabe-Wechsel, mit sieben Faellen).
   #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
   #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
   #        node v22.23.2 — elf Runden a 25 Faellen in der Fassung mit fuenf
-  #        Faellen, danach zwei weitere Runden mit sieben Faellen (zusammen mit
-  #        dem Anruf-Fenster-Lauf: 65 von 65 je Runde gruen).
+  #        Faellen, danach zwei Runden mit sieben (65 von 65 je Runde, zusammen
+  #        mit dem Anruf-Fenster-Lauf) und nach dem Vorgabe-Wechsel zwei Runden
+  #        mit acht (70 von 70 je Runde). Mutant „Lese-Zeile zurueck auf
+  #        `!== false`" dort 5 von 5 rot.
   #        EINMAL GESEHEN, NICHT REPRODUZIERBAR — und das steht hier, damit ein
   #        Rot an dieser Stelle nicht als neu gilt: die ERSTE Runde auf dem
   #        Bau-Server war 20 gruen / 5 rot, also EIN Fall in allen fuenf
@@ -9530,11 +9550,13 @@ PLAYWRIGHT_TESTS=(
   #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen df96b4bd, je 5 Laeufe,
   #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
   #          heiler Baum                          5 von 5 gruen (30 von 30 Faellen)
-  #          CallOverlay `nameZeigen` fest `true`  5 von 5 rot — „Zweier, Schalter AUS"
+  #          CallOverlay `nameZeigen` fest `true`  5 von 5 rot — „Zweier, Schalter
+  #                                               AUS" UND „unberuehrt"
   #          CallOverlay `nameZeigen` fest `false` 5 von 5 rot — drei Faelle
   #          Avatar-Zweig zurueckgedreht          5 von 5 rot — an der BILD-Zusicherung
   #          SpaceCallOverlay `nameZeigen` `true`  5 von 5 rot — am HAUS-Namen
   #          `namen()` gibt `getDisplayName` durch 5 von 5 rot — an den TEILNEHMERN
+  #          Vorgabe/Lese-Zeile zurueck auf AN    5 von 5 rot — an „unberuehrt"
   #        Gruen-Mutant: `nameZeigen` in beiden Dateien durchgaengig umbenannt
   #        -> 30 von 30 gruen.
   #        EINE ZAHL, DIE ERST BEIM ZWEITEN ANLAUF STIMMTE, und sie gehoert
@@ -9547,8 +9569,10 @@ PLAYWRIGHT_TESTS=(
   #        Lage sichert ausdruecklich zu, dass es DA ist.
   #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
   #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
-  #        node v22.23.2 — zwei Runden, je 65 von 65 Faellen gruen (zusammen mit
-  #        dem Streifen-Lauf darueber), Mutant „immer Name" dort 5 von 5 rot.
+  #        node v22.23.2 — zwei Runden je 65 von 65 Faellen gruen, nach dem
+  #        Vorgabe-Wechsel zwei weitere je 70 von 70 (jeweils zusammen mit dem
+  #        Streifen-Lauf darueber). Mutant „immer Name" dort 5 von 5 rot, Mutant
+  #        „Lese-Zeile zurueck auf `!== false`" ebenfalls 5 von 5 rot.
   #        WAS ER NICHT MISST: dass die App `locked` mitgibt. Der Lauf montiert
   #        die Komponenten im Pruefstand (tests/harness/call-overlay-harness.ts,
   #        tests/harness/space-call-overlay-harness.ts) und misst ihren Vertrag.

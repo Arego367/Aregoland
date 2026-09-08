@@ -39,24 +39,33 @@ import { test, expect, type Page } from '@playwright/test';
  * Anruf-Fenster ohne Auflegen wäre schlimmer als ein Name, der dasteht — und
  * das ist die Falle, vor der bei diesem Deckblatt jedes Mal gewarnt wurde.
  *
- * DIE VORGABE DES SCHALTERS IST AN, nicht aus (`NOTIF_CONTENT_DEFAULTS`,
- * gelesen als `raw.caller_name !== false`; Befund des Prüfers, 1605m). Der
- * unberührte Fall steht darum als eigener Halt drin: er ist der häufigste
- * Zustand überhaupt, und ein Aufbau, der den Schalter immer setzt, bekommt ihn
- * nie zu Gesicht. Kippt jemand die Vorgabe, wird dieser Lauf rot — das soll er,
- * denn das wäre eine Produkt-Entscheidung und keine, die still passieren darf.
+ * DIE VORGABE DES SCHALTERS IST AUS — seit 1605q, und sie war es nicht immer
+ * (459f stand sie auf AN). Aras hat umgedreht: „Als Standard soll es bewusst
+ * immer aus sein. Damit bewusst ein Nutzer es einschaltet." Der unberührte Fall
+ * steht darum als eigener Halt drin: er ist der häufigste Zustand überhaupt, der
+ * einzige, der die Vorgabe misst, und ein Aufbau, der den Schalter immer
+ * ausdrücklich setzt, bekommt ihn nie zu Gesicht (1605m). Kippt jemand die
+ * Vorgabe, wird dieser Lauf rot — das soll er, denn sie ist zweimal entschieden
+ * worden, in beide Richtungen.
  *
- * ZAHLEN — gemessen am 08.09.2026 gegen `df96b4bd`, je 5 Läufe, jeder Mutant
+ * ZAHLEN — gemessen am 08.09.2026 gegen `d291ae4f`, je 5 Läufe, jeder Mutant
  * einzeln gesetzt und danach zurückgedreht:
  *   heiler Baum                                          5/5 GRÜN (30 von 30 Fällen)
- *   `nameZeigen` in CallOverlay fest `true`              5/5 ROT — „Zweier, Schalter AUS"
- *   `nameZeigen` in CallOverlay fest `false`             5/5 ROT — „Zweier offen", „unberührt" UND „Schalter AN"
+ *   `nameZeigen` in CallOverlay fest `true`              5/5 ROT — „Zweier, Schalter AUS" UND „unberührt"
+ *   `nameZeigen` in CallOverlay fest `false`             5/5 ROT — drei Fälle
  *   Avatar-Zweig zurückgedreht (Bild trotz verborgenem Namen)
- *                                                        5/5 ROT — an der BILD-Zusicherung
+ *                                                        5/5 ROT — an den BILD-Zusicherungen
  *   `nameZeigen` in SpaceCallOverlay fest `true`         5/5 ROT — am HAUS-Namen
  *   `namen()` gibt wieder `getDisplayName` durch         5/5 ROT — an den TEILNEHMER-Namen
+ *   Vorgabe/Lese-Zeile zurück auf AN (`notif-content.ts`) 5/5 ROT — an „unberührt"
  * Absichtlich GRÜN gebliebener Mutant: `nameZeigen` in beiden Dateien
  * durchgängig in `zeigeName` umbenannt → 5/5 grün, 30 von 30 Fällen.
+ *
+ * AUF DER GATE-LAUFZEIT GEMESSEN: eigene Bühne auf dem Bau-Server (`ssh
+ * forgejo`, `/root/buehne-1605`, eigene Paket-Kopie, danach entfernt), Node
+ * v22.23.2 — zwei Runden zusammen mit `incoming-call-locked.spec.ts`, je 70 von
+ * 70 Fällen grün; der Mutant „Lese-Zeile zurück auf `!== false`" dort 5 von 5
+ * rot.
  *
  * Die letzten beiden fallen im SELBEN Fall, aber an verschiedenen
  * Zusicherungen — und das ist der Grund, warum es zwei sind: ohne den letzten
@@ -183,11 +192,18 @@ test.describe('Anruf-Fenster hinter der Sperre (1605o)', () => {
     expect(await zweierText(page), 'Schalter AN: der Name steht da').toContain(NAME);
   });
 
-  test('UNBERÜHRT verhält sich wie die Vorgabe — und die ist AN', async ({ page }) => {
+  test('UNBERÜHRT verhält sich wie die Vorgabe — und die ist AUS', async ({ page }) => {
     // Der häufigste Zustand überhaupt, und der einzige, den ein Aufbau, der den
-    // Schalter immer setzt, nie zu Gesicht bekommt.
+    // Schalter immer setzt, nie zu Gesicht bekommt (1605m). Seit 1605q ist die
+    // Vorgabe AUS: „Als Standard soll es bewusst immer aus sein" (Aras).
     await zweier(page, { callState: 'incoming', callType: 'audio', contactName: NAME, withAvatar: true, locked: true, callerName: null });
-    expect(await zweierText(page), 'unberührt + Sperre: der Name steht da').toContain(NAME);
+    expect(await zweierText(page), 'unberührt + Sperre: kein Name').not.toContain(NAME);
+    expect(await zweierHatBild(page), 'unberührt + Sperre: kein Bild').toBe(false);
+
+    // Ohne Sperre steht beides da — sonst hinge der Halt darüber an der Vorgabe
+    // UND an der Sperre, und man wüsste nicht, an welchem von beiden.
+    await zweier(page, { callState: 'incoming', callType: 'audio', contactName: NAME, withAvatar: true, locked: false, callerName: null });
+    expect(await zweierText(page), 'unberührt ohne Sperre: der Name steht da').toContain(NAME);
   });
 
   test('Gruppen-Anruf MIT Sperre und Schalter AUS: weder Haus noch Teilnehmer — Verlassen geht weiter', async ({ page }) => {

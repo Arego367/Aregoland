@@ -73,12 +73,12 @@ interface Props {
    * zeigte den Namen unabhängig davon. Der Anruf selbst bleibt unangetastet —
    * er klingelt, und angenommen wird er auch weiterhin am gesperrten Gerät.
    *
-   * DIE VORGABE DES SCHALTERS IST AN, nicht aus (`NOTIF_CONTENT_DEFAULTS`,
-   * gelesen als `raw.caller_name !== false`). Für den, der nie etwas eingestellt
-   * hat — also fast jeden — ändert dieser Riegel darum NICHTS; er gibt dem, der
-   * sich entschieden hat, seine Entscheidung auch hier. Wer das für zu wenig
-   * hält, ändert die Vorgabe und nicht diese Zeile: das ist Produkt und liegt
-   * bei Aras (Befund des Prüfers, 1605m).
+   * DIE VORGABE DES SCHALTERS IST AUS (seit 1605q). Sie war AN, und dann änderte
+   * dieser Riegel für den, der nie etwas eingestellt hat — also für fast jeden —
+   * gar nichts; er gab nur dem, der sich entschieden hatte, seine Entscheidung
+   * auch hier. Aras hat die Vorgabe umgedreht: „Als Standard soll es bewusst
+   * immer aus sein. Damit bewusst ein Nutzer es einschaltet." Seitdem greift der
+   * Riegel im Normalfall, und wer den Namen will, schaltet ihn ein.
    *
    * `locked` hält AUSSERDEM die Ablehn-Vorlagen zu, und zwar unabhängig vom
    * Schalter — das ist ein eigener Riegel mit eigenem Grund. Die Vorlagen sind

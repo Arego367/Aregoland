@@ -3,8 +3,16 @@
  * steuert, WAS in einer Benachrichtigung sichtbar wird: der Absender-/Anrufer-
  * Name und der Nachrichten-Inhalt.
  *
- * Default = ZUVERLÄSSIG ANONYM (459f, Aras-Entscheidung): Anrufer-Name an,
- * Chat-Vorschau auf „none". Die Nachrichten-Benachrichtigung zeigt generisch
+ * Default = ZUVERLÄSSIG ANONYM (459f, Aras-Entscheidung): Chat-Vorschau auf
+ * „none". Der ANRUFER-NAME war dort ebenfalls an und ist es seit 1605q NICHT
+ * mehr — Aras: „Als Standard soll es bewusst immer aus sein. Damit bewusst ein
+ * Nutzer es einschaltet. Diese Entscheidung obliegt allein einem Nutzer ob er es
+ * haben will oder nicht." Der Grund dafür kam von einer Stelle, die es 459f noch
+ * nicht gab: seit 1605g gilt derselbe Schalter auch für den Anruf-Streifen
+ * HINTER der Sperre, er entscheidet also nicht mehr nur über eine Meldung des
+ * Betriebssystems, sondern über das, was ein Fremder mit dem gesperrten Gerät in
+ * der Hand liest. 459f bleibt als Belegstelle stehen; für den Anruf-Namen gilt
+ * seitdem 1605q. Die Nachrichten-Benachrichtigung zeigt generisch
  * „Neue Nachricht", kommt dafür aber ZUVERLÄSSIG — der Server schickt einen
  * notification-Display-Push, den das Android-System direkt anzeigt (ohne die App
  * zu wecken). Das löst Aras' „mal kommt's, mal nicht" (459f): der frühere
@@ -50,16 +58,29 @@ export interface NotifContentSettings {
 export const NOTIF_CONTENT_KEY = "aregoland_notif_content";
 
 /**
- * 459f: Standard = ZUVERLÄSSIG ANONYM. Anruf-Name an (Anrufe klingeln lang genug,
- * der Name erscheint zuverlässig), Chat-Vorschau auf „none" → die Nachrichten-
+ * Standard = ZUVERLÄSSIG ANONYM. Chat-Vorschau auf „none" → die Nachrichten-
  * Benachrichtigung zeigt generisch „Neue Nachricht", kommt aber dank des
  * system-angezeigten Push ZUVERLÄSSIG (kein „mal ja, mal nein"). Wer Absender
  * oder Inhalt sehen will, stellt die Vorschau hoch (Opt-in) — dann läuft das
  * bewusst über Google (Forensik-Hinweis beim Hochstellen). Aras-Entscheidung 459f:
  * „zuverlässig, zumindest anonym" als Standard.
+ *
+ * DER ANRUFER-NAME IST SEIT 1605q AUS. Er war 459f an, mit dem Argument, Anrufe
+ * klingelten lang genug für einen zuverlässig erscheinenden Namen. Aras hat das
+ * umgedreht (1605q): „Als Standard soll es bewusst immer aus sein." Anlass war
+ * eine Stelle, die es 459f noch nicht gab — seit 1605g entscheidet derselbe
+ * Schalter auch, ob der Name im Anruf-Streifen HINTER der Sperre steht. Damit
+ * ist er nicht mehr nur eine Frage der Bequemlichkeit, sondern eine, die ein
+ * Fremder mit dem gesperrten Gerät in der Hand beantwortet bekommt.
+ *
+ * WER HIER ETWAS ÄNDERT, ändert `loadNotifContentSettings` MIT. Diese Vorgabe
+ * allein trägt nicht: sie greift nur, wenn es gar keinen Speicher gibt. Was der
+ * unberührte Nutzer erbt, entscheidet die Lese-Zeile darunter — und genau dort
+ * stand bis 1605q ein `!== false`, das jeden Unberührten auf AN setzte, egal was
+ * hier steht. Beide Hälften gehören zusammen.
  */
 export const NOTIF_CONTENT_DEFAULTS: NotifContentSettings = {
-  caller_name: true,
+  caller_name: false,
   chat_preview: "none",
 };
 
@@ -67,11 +88,18 @@ export function loadNotifContentSettings(): NotifContentSettings {
   if (typeof localStorage === "undefined") return { ...NOTIF_CONTENT_DEFAULTS };
   try {
     const raw = JSON.parse(localStorage.getItem(NOTIF_CONTENT_KEY) ?? "{}") as Record<string, unknown>;
-    // 459: Default an — nur ein ausdrückliches `false` schaltet den Anrufer-Namen
-    // aus. Wer die Einstellung je angefasst hat, hat den vollen Wert gespeichert
-    // (saveNotifContentSettings schreibt das ganze Objekt), also bleibt seine
-    // Wahl erhalten; nur unberührte Nutzer erben den neuen Standard.
-    const caller_name = raw.caller_name !== false;
+    // 1605q: Default AUS — nur ein ausdrückliches `true` schaltet den
+    // Anrufer-Namen ein. Bis dahin stand hier `!== false`, und das ist die
+    // Hälfte, an der ein halber Umbau scheitert: die Vorgabe oben greift nur bei
+    // gar nicht vorhandenem Speicher, das Erben des Unberührten entscheidet
+    // DIESE Zeile.
+    //
+    // Wer die Einstellung je angefasst hat, hat den vollen Wert gespeichert
+    // (`saveNotifContentSettings` schreibt das ganze Objekt), seine Wahl bleibt
+    // also erhalten — auch ein ausdrückliches AN. Genau das meint Aras mit
+    // „diese Entscheidung obliegt allein einem Nutzer": wer sich entschieden hat,
+    // wird nicht überstimmt; wer nie etwas gesagt hat, bekommt das Stille.
+    const caller_name = raw.caller_name === true;
     let chat_preview: ChatPreviewLevel;
     if (raw.chat_preview === "full" || raw.chat_preview === "sender" || raw.chat_preview === "none") {
       chat_preview = raw.chat_preview;
