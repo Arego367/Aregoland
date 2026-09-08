@@ -77,19 +77,34 @@ import { test, expect, type Page } from '@playwright/test';
  * gesetzt, und ein Aufbau, bei dem das stillschweigend misslingt, bestünde jede
  * Abwesenheits-Prüfung.
  *
- * ZAHLEN — gemessen am 07.09.2026 gegen `4728c45a`, je 5 Läufe, jeder Mutant
+ * ZWEI RIEGEL, ZWEI GRÜNDE. Der eine hängt am Schalter (der Name), der andere
+ * NICHT: die eigenen Ablehn-Vorlagen sind hinter der Sperre gar nicht zu
+ * erreichen. Das sind Sätze, die der BESITZER geschrieben hat („Bin beim Arzt,
+ * melde mich nachher") — sie standen hinter der Sperre offen da, und ein Tipp
+ * schickte sie in seinem Namen los (gemessen, 1605l). „Anruf: wer anruft" deckt
+ * das nicht ab: der Schalter handelt vom Anrufer, nicht vom Besitzer. Darum
+ * wird dieser Halt mit Schalter AN gemessen — hinge der Riegel doch am
+ * Schalter, wäre er rot.
+ *
+ * ZAHLEN — gemessen am 08.09.2026 gegen `df96b4bd`, je 5 Läufe, jeder Mutant
  * einzeln gesetzt und danach zurückgedreht:
- *   heiler Baum                                         5/5 GRÜN (25 von 25 Fällen)
+ *   heiler Baum                                         5/5 GRÜN (35 von 35 Fällen)
  *   `nameZeigen` fest auf `true` (der Stand VOR 1605g)  5/5 ROT — „Sperre + Schalter AUS" UND „Video/Aufbau"
  *   `nameZeigen` fest auf `false`                       5/5 ROT — „ohne Sperre", „unberührt" UND „Schalter AN"
  *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — „unberührt" UND „Schalter AN"
- * Zusammen sterben sie an allen fünf Fällen; jeder Fall wird von mindestens
+ *   `!locked` am Vorlagen-KNOPF zurückgedreht           5/5 ROT — nur „Vorlagen nicht zu erreichen"
+ *   `!locked` an der offenen LISTE zurückgedreht        5/5 ROT — nur „Sperre geht zu, Liste offen"
+ * Zusammen sterben sie an allen sieben Fällen; jeder Fall wird von mindestens
  * einem Mutanten getroffen, es bleibt also keiner unbelegt.
+ * Die letzten zwei sind zwei Mutanten für EINE Sache, und das ist Absicht: der
+ * Knopf ist der Weg hinein, die Liste der Zustand danach. Wer nur den Knopf
+ * zuhält, lässt eine Liste offen stehen, die beim Zugehen der Sperre schon
+ * aufgeklappt war — ein zugeklappter Knopf ist keine geschlossene Tür.
  * Der dritte ist der, der sonst gefehlt hätte: ohne ihn wäre „hinter der Sperre
  * kein Name" auch dann grün, wenn der Schalter überhaupt nicht gelesen wird —
  * und dann stünde dort eine Regel von uns statt der Wahl des Nutzers.
  * Absichtlich GRÜN gebliebener Mutant: `nameZeigen` durchgängig in `zeigeName`
- * umbenannt → 5/5 grün, 25 von 25 Fällen (der Lauf hängt am Ergebnis, nicht am
+ * umbenannt → 5/5 grün, 35 von 35 Fällen (der Lauf hängt am Ergebnis, nicht am
  * Namen).
  *
  * AUF DER GATE-LAUFZEIT GEMESSEN: eigene Bühne auf dem Bau-Server (`ssh
@@ -116,6 +131,10 @@ const NAME = 'Anna Beispiel';
 /** Die Zeile, die IMMER dasteht — der Anker für jede Abwesenheits-Prüfung. */
 const ANRUF_ZEILE = 'Eingehender Anruf';
 const VIDEO_ZEILE = 'Eingehender Videoanruf';
+/** Der eingebaute Wortlaut der Ablehn-Vorlage (`call.rejectMsgDefault`). */
+const VORLAGE = 'Ich kann jetzt nicht reden';
+/** Der Knopf, der die Vorlagen-Liste aufklappt. */
+const VORLAGEN_KNOPF = 'Mit Nachricht ablehnen';
 
 type MountProps = Parameters<
   typeof import('./harness/incoming-call-banner-harness')['default']['mount']
@@ -205,6 +224,58 @@ test.describe('Anruf-Streifen hinter der Sperre (1605g)', () => {
     // ein, steht der Name auch hinter der Sperre.
     await mount(page, { locked: true, callerName: true });
     expect(await text(page), 'Schalter AN: der Name steht da').toContain(NAME);
+  });
+
+  test('die eigenen Ablehn-Vorlagen sind hinter der Sperre nicht zu erreichen', async ({ page }) => {
+    // EIGENER Riegel mit eigenem Grund, unabhängig vom Schalter: die Vorlagen
+    // sind Sätze, die der BESITZER geschrieben hat („Bin beim Arzt …"). Hinter
+    // der Sperre standen sie offen da, und ein Tipp schickte sie in seinem Namen
+    // los (gemessen, 1605l). „Anruf: wer anruft" deckt das nicht ab — der
+    // Schalter handelt vom Anrufer, nicht vom Besitzer. Darum wird hier mit
+    // Schalter AN gemessen: hinge der Riegel doch am Schalter, wäre dieser Halt
+    // rot.
+    await mount(page, { locked: false, callerName: true });
+    await page.getByRole('button', { name: VORLAGEN_KNOPF }).click();
+    await expect(
+      page.getByText(VORLAGE),
+      'Vorbedingung: ohne Sperre geht die Vorlagen-Liste auf',
+    ).toBeVisible();
+
+    await mount(page, { locked: true, callerName: true });
+    await expect(
+      page.getByRole('button', { name: VORLAGEN_KNOPF }),
+      'hinter der Sperre gibt es den Knopf nicht',
+    ).toHaveCount(0);
+    expect(await text(page), 'hinter der Sperre steht keine Vorlage da').not.toContain(VORLAGE);
+
+    // Ablehnen und Annehmen bleiben — die Gegenrichtung im selben Halt.
+    await page.getByRole('button', { name: 'Ablehnen', exact: true }).click();
+    await page.getByRole('button', { name: 'Annehmen', exact: true }).click();
+    const gemeldet = await page.evaluate(async () => {
+      const m = await import('/tests/harness/incoming-call-banner-harness.ts');
+      return m.default.events();
+    });
+    expect(gemeldet, 'Ablehnen muss weiter gehen').toContain('reject');
+    expect(gemeldet, 'Annehmen muss weiter gehen').toContain('accept');
+  });
+
+  test('geht die Sperre zu, während die Liste OFFEN steht, verschwindet sie', async ({ page }) => {
+    // Der Fall, den ein frisches Mounten nicht stellen kann: die App legt sich
+    // von selbst schlafen (`useAutoLock`), während die Liste aufgeklappt ist.
+    // Verschwände dann nur der Knopf, stünden die eigenen Sätze weiter offen da
+    // — ein zugeklappter Knopf ist keine geschlossene Tür.
+    await mount(page, { locked: false, callerName: true });
+    await page.getByRole('button', { name: VORLAGEN_KNOPF }).click();
+    await expect(page.getByText(VORLAGE), 'Vorbedingung: die Liste steht offen').toBeVisible();
+
+    await page.evaluate(async () => {
+      const m = await import('/tests/harness/incoming-call-banner-harness.ts');
+      await m.default.setLocked(true);
+    });
+    await expect(
+      page.getByText(VORLAGE),
+      'die offene Liste muss beim Zugehen der Sperre verschwinden',
+    ).toHaveCount(0);
   });
 
   test('auch beim Video-Anruf und im Aufbau-Modus', async ({ page }) => {

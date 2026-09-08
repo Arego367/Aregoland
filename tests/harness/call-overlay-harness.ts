@@ -32,9 +32,24 @@ import i18n from '@/i18n/i18n';
 // die ECHTEN Klassen des Overlays, nicht nackte Knoepfe.
 import '@/styles/index.css';
 import CallOverlay, { type CallState, type CallType } from '@/app/components/CallOverlay';
+import {
+  saveNotifContentSettings,
+  loadNotifContentSettings,
+  NOTIF_CONTENT_DEFAULTS,
+  NOTIF_CONTENT_KEY,
+} from '@/app/lib/notif-content';
 
 /** Container, in den das Overlay gemountet wird. */
 const HOST_ID = 'call-overlay-host';
+
+/**
+ * Ein winziges, gueltiges Bild als Daten-URI. Es muss WIRKLICH laden — ein
+ * kaputtes oder leeres `src` laesst `ImageWithFallback` auf seinen Platzhalter
+ * umschalten, und dann gibt es kein `<img>` mehr im Baum.
+ */
+const AVATAR_DATEN_URI =
+  'data:image/svg+xml;base64,' +
+  btoa('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#888"/></svg>');
 
 export interface MountProps {
   callState: CallState;
@@ -47,6 +62,23 @@ export interface MountProps {
   withRemoteStream?: boolean;
   /** Schaltet den „Teilnehmer hinzufuegen"-Knopf frei (nur im aktiven Anruf). */
   withAddParticipant?: boolean;
+  /** Deckt eine Vollbild-Sperre den Schirm (1605o)? */
+  locked?: boolean;
+  /**
+   * Ein ECHTES Avatar-Bild mitgeben. Ohne das gibt es nie ein `<img>`: bei
+   * leerem `src` schlaegt `ImageWithFallback` sofort auf seinen Platzhalter um
+   * (ein `<svg>`), und eine Pruefung „kein Bild da" waere trivial wahr — sie
+   * bestuende auch dann, wenn der Riegel gar nichts tut. Gemessen: mit leerem
+   * Avatar blieb der Mutant „Bild trotz verborgenem Namen" 5 von 5 GRUEN.
+   */
+  withAvatar?: boolean;
+  /**
+   * Schalter „Anruf: wer anruft" — nur noetig, wenn `locked` gesetzt ist.
+   *   true/false — ueber den echten Speicher-Weg gesetzt.
+   *   null       — UNBERUEHRT: Eintrag weggeraeumt, es gilt die Vorgabe (AN).
+   * Ganz weggelassen heisst: der Pruefstand ruehrt den Schalter nicht an.
+   */
+  callerName?: boolean | null;
   /** Sprache vor dem Mounten setzen — belegt, dass die Labels aus i18n stammen. */
   language?: string;
 }
@@ -58,6 +90,12 @@ export interface OverlayProbe {
   events(): string[];
   /** Liegt GENAU der uebergebene Remote-Stream am <video>? (CallOverlay bindet ihn per srcObject.) */
   remoteStreamBound(): boolean;
+  /** Der sichtbare Text des Overlays, zusammengezogen. */
+  text(): string;
+  /** Steht der Schalter wirklich so, wie der Aufbau ihn wollte? */
+  settingIsSet(): boolean;
+  /** Liegt ein echtes Avatar-Bild im Overlay? (Ohne Namen darf keins dastehen.) */
+  hasAvatarImage(): boolean;
   /**
    * Ist die lokale Mikrofon-Spur an? CallOverlay.toggleMute schaltet `track.enabled`
    * — daran haengt, ob die Gegenseite wirklich nichts mehr hoert. Ohne diesen Blick
@@ -77,6 +115,7 @@ let host: HTMLElement | null = null;
 let events: string[] = [];
 let localStream: MediaStream | null = null;
 let remoteStream: MediaStream | null = null;
+let gewollt: boolean | null | undefined;
 
 /**
  * Echter MediaStream aus den Chromium-Fake-Geraeten (playwright.config.ts:
@@ -112,6 +151,17 @@ const probe: OverlayProbe = {
     // misst deutsche Beschriftungen, also ist Deutsch der Standard hier.
     await i18n.changeLanguage(props.language ?? 'de');
 
+    // Schalter „Anruf: wer anruft" ueber den Weg der Einstellungs-Seite setzen,
+    // nicht ueber den rohen Schluessel. `null` heisst: Eintrag WEGRAEUMEN, dann
+    // greift die Vorgabe — der haeufigste Zustand ueberhaupt und der einzige, den
+    // ein Aufbau, der immer schreibt, nie zu Gesicht bekommt.
+    gewollt = props.callerName;
+    if (props.callerName === null) {
+      localStorage.removeItem(NOTIF_CONTENT_KEY);
+    } else if (props.callerName !== undefined) {
+      saveNotifContentSettings({ ...loadNotifContentSettings(), caller_name: props.callerName });
+    }
+
     // Video-Spur nur, wo der Anruf sie haette: das Overlay entscheidet ueber
     // getVideoTracks(), ein Audio-Anruf mit Kamera-Spur waere kein echter Fall.
     if (props.withLocalStream) localStream = await realStream(props.callType === 'video');
@@ -127,7 +177,7 @@ const probe: OverlayProbe = {
         callState: props.callState,
         callType: props.callType,
         contactName: props.contactName ?? 'Test Partner',
-        contactAvatar: '',
+        contactAvatar: props.withAvatar ? AVATAR_DATEN_URI : '',
         onAccept: () => events.push('accept'),
         onReject: () => events.push('reject'),
         onHangup: () => events.push('hangup'),
@@ -135,6 +185,7 @@ const probe: OverlayProbe = {
         remoteStream,
         cameraUnavailable: props.cameraUnavailable,
         onAddParticipant: props.withAddParticipant ? () => events.push('addParticipant') : undefined,
+        locked: props.locked ?? false,
       }),
     );
 
@@ -147,6 +198,24 @@ const probe: OverlayProbe = {
   unmount: cleanup,
 
   events: () => [...events],
+
+  text: () => (host?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+
+  settingIsSet() {
+    if (gewollt === undefined) return true;
+    if (gewollt === null) {
+      return (
+        localStorage.getItem(NOTIF_CONTENT_KEY) === null &&
+        loadNotifContentSettings().caller_name === NOTIF_CONTENT_DEFAULTS.caller_name
+      );
+    }
+    return loadNotifContentSettings().caller_name === gewollt;
+  },
+
+  // Der Platzhalter ist ein Symbol, kein <img>. Gefragt wird darum nach einem
+  // echten Bild — ein Gesicht sagt dasselbe wie ein Name, und ein Riegel, der
+  // nur die Ueberschrift leert, saehe von aussen wie Schutz aus und waere keiner.
+  hasAvatarImage: () => !!document.querySelector(`#${HOST_ID} img`),
 
   remoteStreamBound() {
     const el = document.querySelector<HTMLVideoElement>(`#${HOST_ID} video`);

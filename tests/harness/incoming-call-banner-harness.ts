@@ -54,6 +54,15 @@ export interface MountProps {
 
 export interface BannerProbe {
   mount(props: MountProps): Promise<void>;
+  /**
+   * Nur `locked` umlegen und NEU ZEICHNEN — dieselbe React-Wurzel, derselbe
+   * Baum, der Zustand des Streifens bleibt also erhalten. Genau das braucht die
+   * eine Zusicherung, die ein frisches Mounten nicht stellen kann: die Sperre
+   * geht zu, WÄHREND die Vorlagen-Liste offen steht (`useAutoLock`). Ein
+   * Mounten mit `locked: true` fängt bei zugeklappter Liste an und misst den
+   * Fall gar nicht.
+   */
+  setLocked(locked: boolean): Promise<void>;
   unmount(): void;
   /** Rueckrufe, die das Banner ausgeloest hat — in Reihenfolge. */
   events(): string[];
@@ -74,6 +83,19 @@ declare global {
   }
 }
 
+/** Was zuletzt gezeichnet wurde — Grundlage für `setLocked`. */
+let letzte: { incomingCall: IncomingCallInfo; locked: boolean } | null = null;
+
+function baue(p: { incomingCall: IncomingCallInfo; locked: boolean }) {
+  return React.createElement(IncomingCallBanner, {
+    incomingCall: p.incomingCall,
+    locked: p.locked,
+    onAccept: () => events.push('accept'),
+    onReject: () => events.push('reject'),
+    onRejectWithMessage: (t: string) => events.push(`rejectWithMessage:${t}`),
+  });
+}
+
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let events: string[] = [];
@@ -84,6 +106,7 @@ function cleanup() {
   root = null;
   host?.remove();
   host = null;
+  letzte = null;
 }
 
 const probe: BannerProbe = {
@@ -120,17 +143,18 @@ const probe: BannerProbe = {
     host.id = HOST_ID;
     document.body.appendChild(host);
     root = createRoot(host);
-    root.render(
-      React.createElement(IncomingCallBanner, {
-        incomingCall,
-        locked: props.locked,
-        onAccept: () => events.push('accept'),
-        onReject: () => events.push('reject'),
-        onRejectWithMessage: (t: string) => events.push(`rejectWithMessage:${t}`),
-      }),
-    );
+    letzte = { incomingCall, locked: props.locked };
+    root.render(baue(letzte));
     // Auf den ersten Anstrich warten, damit die Spec nicht in einen leeren
     // Wirt greift — dasselbe Anker-Denken wie in `lock-shield.spec.ts`.
+    await new Promise<void>((fertig) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => fertig())),
+    );
+  },
+  async setLocked(locked: boolean) {
+    if (!root || !letzte) throw new Error('setLocked ohne mount');
+    letzte = { ...letzte, locked };
+    root.render(baue(letzte));
     await new Promise<void>((fertig) =>
       requestAnimationFrame(() => requestAnimationFrame(() => fertig())),
     );

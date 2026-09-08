@@ -18,6 +18,7 @@ import CallControlButton from '@/app/components/CallControlButton';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
+import { showCallerName } from '@/app/lib/notif-content';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -56,6 +57,25 @@ interface CallOverlayProps {
    * dranbleibt statt aufzulegen.
    */
   remoteAcceptPending?: boolean;
+  /**
+   * Deckt gerade eine Vollbild-Sperre den Schirm (1605o)? Dann richtet sich das
+   * Fenster nach „Anruf: wer anruft" — genau wie der Anruf-Streifen, aus dem es
+   * hervorgeht, und wie die Meldung des Betriebssystems.
+   *
+   * WARUM AUCH HIER, obwohl man erst nach dem Annehmen hierher kommt: der
+   * Streifen hinter der Sperre lässt Annehmen mit Absicht zu, und der Weg ist
+   * EIN Tipp. Wer das gesperrte Gerät in der Hand hält, drückte Annehmen und
+   * las den Namen als fette Überschrift über der Sperre (gemessen, 1605l) — der
+   * Schutz eine Ebene höher war damit einen Finger tief. Das Gegenargument
+   * („wer angenommen hat, hört die Gegenseite ohnehin") trägt für den Besitzer,
+   * nicht für den Fall, für den der Schalter gemacht ist: eine Stimme ist kein
+   * Name, und der Name steht auch dann da, wenn niemand etwas sagt.
+   *
+   * Verborgen wird der Name UND das Bild. Ein Gesicht sagt dasselbe wie ein
+   * Name; nur die Überschrift zu leeren wäre die Sorte Riegel, die von außen
+   * wie ein Schutz aussieht und keiner ist.
+   */
+  locked?: boolean;
   /**
    * 955: OHNE Einblendung erscheinen. Für das Aufbau-Fenster, das direkt beim
    * Start über der noch nicht gemalten App liegt: Eine Einblendung ließe für ihre
@@ -216,8 +236,17 @@ export default function CallOverlay({
   recording, recordingActions, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
+  locked = false,
 }: CallOverlayProps) {
   const { t } = useTranslation();
+  // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
+  // Gelesen beim Zeichnen: der Schalter liegt hinter der Sperre und kann sich
+  // nicht ändern, solange dieses Fenster steht.
+  const nameZeigen = !locked || showCallerName();
+  // Die Einwilligungs-Frage zur Aufnahme nennt den Namen im Satz; ohne ihn steht
+  // dort „Unbekannt". Das ist hier kein falsches Wort, sondern das gleiche
+  // Zurückhalten wie oben — die Frage bleibt beantwortbar, ohne zu verraten,
+  // WER fragt.
   // 454cn: Keine Anruf-Sicherheits-Anzeige mehr (alle Konten). Die Leitung ist
   // per fail-closed (p2p-manager) ohnehin geprüft, bevor verbunden wird — es gibt
   // keinen unsicheren Zustand zum Anzeigen (Aras 454cm).
@@ -454,9 +483,11 @@ export default function CallOverlay({
           {!hasRemoteVideo && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background">
               <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-line shadow-2xl">
-                <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                {nameZeigen
+                  ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                  : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={40} aria-hidden="true" /></div>}
               </div>
-              <h2 className="text-xl font-bold text-fg">{contactName}</h2>
+              {nameZeigen && <h2 className="text-xl font-bold text-fg">{contactName}</h2>}
               <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>
             </div>
           )}
@@ -499,7 +530,7 @@ export default function CallOverlay({
           <AnimatePresence>
             {recording?.incomingRequest && recordingActions && (
               <RecordConsentDialog
-                contactName={contactName}
+                contactName={nameZeigen ? contactName : t('call.unknownCaller')}
                 onAccept={recordingActions.acceptRecording}
                 onReject={recordingActions.rejectRecording}
               />
@@ -556,9 +587,15 @@ export default function CallOverlay({
         /* ── Audio-Anruf oder Wartezustand ──────────────────────────────────── */
         <div className="flex-1 flex flex-col items-center justify-center gap-6">
           <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-line shadow-2xl">
-            <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+            {nameZeigen
+              ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+              : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={44} aria-hidden="true" /></div>}
           </div>
-          <h2 className="text-2xl font-bold text-fg">{contactName}</h2>
+          {/* Ohne Namen bleibt die Überschrift ganz weg — die Zeile darunter
+              sagt ohnehin, was los ist („Eingehender Anruf", „Verbindung wird
+              hergestellt", im Gespräch die Dauer). Dieselbe Form wie im
+              Anruf-Streifen, und sie braucht keinen neuen Text. */}
+          {nameZeigen && <h2 className="text-2xl font-bold text-fg">{contactName}</h2>}
           {/* Der Zustand wird angesagt — bis auf 'active', wo hier die laufende
               Gesprächsdauer steht: Die änderte sich im Sekundentakt und der
               Screenreader läse sie endlos vor. Wichtig seit 955: Das Aufbau-
@@ -587,7 +624,7 @@ export default function CallOverlay({
           <AnimatePresence>
             {recording?.incomingRequest && recordingActions && (
               <RecordConsentDialog
-                contactName={contactName}
+                contactName={nameZeigen ? contactName : t('call.unknownCaller')}
                 onAccept={recordingActions.acceptRecording}
                 onReject={recordingActions.rejectRecording}
               />

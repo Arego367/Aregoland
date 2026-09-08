@@ -79,6 +79,14 @@ interface Props {
    * sich entschieden hat, seine Entscheidung auch hier. Wer das für zu wenig
    * hält, ändert die Vorgabe und nicht diese Zeile: das ist Produkt und liegt
    * bei Aras (Befund des Prüfers, 1605m).
+   *
+   * `locked` hält AUSSERDEM die Ablehn-Vorlagen zu, und zwar unabhängig vom
+   * Schalter — das ist ein eigener Riegel mit eigenem Grund. Die Vorlagen sind
+   * Sätze, die der BESITZER geschrieben hat („Bin beim Arzt, melde mich
+   * nachher"); hinter der Sperre standen sie offen da, und ein Tipp schickte
+   * sie in seinem Namen los (gemessen, 1605l). Der Schalter deckt das nicht ab:
+   * er handelt vom Anrufer, nicht vom Besitzer. Ablehnen und Annehmen bleiben —
+   * es geht nichts verloren, was nach dem Entsperren nicht wieder da wäre.
    */
   locked?: boolean;
 }
@@ -189,7 +197,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                     Beim Gruppen-Anruf ausgeblendet (kein 1:1-Chat-Kontext);
                     im 739-Aufbau-Modus ebenfalls (schon angenommen — nur noch
                     Auflegen möglich). */}
-                {!incomingCall.groupCall && !connecting && (
+                {!incomingCall.groupCall && !connecting && !locked && (
                   <Button
                     variant="secondary"
                     size="icon"
@@ -236,9 +244,14 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
 
             {acceptError && <InlineError id="anruf-annehmen-absage">{acceptError}</InlineError>}
 
-            {/* 448t: Vorlagen-Auswahl — Tippen lehnt ab UND sendet die Nachricht. */}
+            {/* 448t: Vorlagen-Auswahl — Tippen lehnt ab UND sendet die Nachricht.
+                `!locked` steht hier ein ZWEITES Mal, obwohl der Knopf darüber
+                schon fehlt: die Sperre kann zugehen, WÄHREND die Liste offen
+                ist (`useAutoLock`), und dann verschwindet nur der Knopf, nicht
+                die aufgeklappte Liste. Genau der Fall, für den der Riegel da
+                ist — ein zugeklappter Knopf ist keine geschlossene Tür. */}
             <AnimatePresence>
-              {showTemplates && (
+              {showTemplates && !locked && (
                 <motion.div
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}

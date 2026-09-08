@@ -3611,11 +3611,28 @@ export default function App() {
           Zweitgeraet dazu, waehrend das Geraet in der Tasche liegt, erfaehrt
           das jeder, der es in der Hand haelt (gemessen, 1562ae).
 
-          FAELLT WEG, sobald 1605 gebaut ist (Sperrschirme setzen den Rest auf
-          `inert`) UND dort gemessen ist, dass `inert` die Ansage eines
-          Live-Bereichs wirklich unterdrueckt — das ist Verhalten der Umgebung
-          und keine Zusage, die wir geben koennen. 1605b fragt danach und meldet
-          es hierher zurueck. Bis dahin bleibt diese Zeile stehen. */}
+          DIESE ZEILE BLEIBT — und zwar dauerhaft, nicht bis zu einem naechsten
+          Ereignis. Sie stand hier zuerst mit einem Wartepunkt („faellt weg,
+          sobald 1605 gebaut und gemessen ist"). Beides ist eingetreten: 1605
+          legt hinter jeder Sperre alles stumm, und der Pruefer hat am ECHTEN
+          Zugaenglichkeits-Baum von Chromium gemessen, dass das auch einen
+          Live-Bereich trifft, der erst WAEHREND der Sperre entsteht (1605h).
+          Der Wartepunkt ist damit erfuellt, der Riegel bleibt trotzdem.
+
+          WARUM ER BLEIBT, mit der Einschraenkung dazu (1605h): Gegen einen
+          BEDINGUNGS-Fehler ist er KEIN zweiter Riegel — er liest dieselbe Zeile
+          `lockOverlayCoversScreen` wie die Stillstellung; faellt die eine,
+          fallen beide. Gegen einen MECHANISMUS-Fehler ist er sehr wohl einer:
+          traegt `inert`/`aria-hidden` in einem Browser nicht so wie in
+          Chromium, haelt er weiter, weil er gar nicht erst zeichnet. Und
+          gemessen ist NUR Chromium — Firefox und WebKit sind auf der
+          Pruef-Maschine nicht installiert. Er kostet eine Zeile.
+
+          KEINE NEUE AUFLOESE-BEDINGUNG. Kein „faellt weg, sobald WebKit
+          gemessen ist". Eine Zeile mit Verfallsdatum wird von allein falsch und
+          holt niemand ab — genau das ist hier passiert, in dieser Datei, an
+          dieser Stelle. Wer den Riegel doch ausbauen will, entscheidet das dann
+          und mit dem Stand von dann, nicht auf Zuruf einer alten Zeile. */}
       {!lockOverlayCoversScreen && <GuardianCertBanner />}
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
@@ -4371,6 +4388,7 @@ export default function App() {
         über den der Nutzer noch nicht entschieden hat. */}
     {connectingCall && (
       <CallOverlay
+        locked={lockOverlayCoversScreen}
         callState="connecting"
         callType={connectingCall.callType}
         contactName={connectingCall.chatName}
@@ -4404,6 +4422,7 @@ export default function App() {
         der Haus-Anruf, App-weit gerendert (Kreis, Gruppen-Chat, Profil). */}
     {groupCallState !== "idle" && identity && (
       <SpaceCallOverlay
+        locked={lockOverlayCoversScreen}
         callState={groupCallState}
         mediaType={groupCallMediaType}
         spaceName={groupCallName}

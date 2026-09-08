@@ -18,6 +18,7 @@ import {
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
+import { showCallerName } from '@/app/lib/notif-content';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
@@ -60,6 +61,14 @@ interface SpaceCallOverlayProps {
   onKick: (targetId: string) => void;
   /** Teilnehmer zum Space-Call hinzufügen */
   onAddParticipant?: () => void;
+  /**
+   * Deckt gerade eine Vollbild-Sperre den Schirm (1605o)? Dann richtet sich
+   * dieses Fenster nach „Anruf: wer anruft" — wie der 1:1-Anruf daneben.
+   * Verborgen wird der Name des HAUSES und die Namen der Teilnehmer: beides
+   * sagt etwas über Menschen, und ein Gruppen-Anruf sagt zusätzlich, mit WEM
+   * jemand zusammen ist. Der Anruf selbst läuft unverändert weiter.
+   */
+  locked?: boolean;
 }
 
 // ── Audio-Level Detection ───────────────────────────────────────────────────
@@ -333,8 +342,19 @@ export default function SpaceCallOverlay({
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
   onAddParticipant,
+  locked = false,
 }: SpaceCallOverlayProps) {
   const { t } = useTranslation();
+  // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
+  const nameZeigen = !locked || showCallerName();
+  // EIN Griff statt vieler: jeder Ort, der einen Teilnehmer benennt, geht durch
+  // `namen()` — die Kacheln, die Liste und der Hinweis „X teilt den Bildschirm".
+  // Wer hier eine Stelle vergisst, verrät genau dort weiter; ein einziger Griff
+  // kann nicht halb angewandt werden.
+  const namen = useCallback(
+    (deviceId: string) => (nameZeigen ? getDisplayName(deviceId) : t('call.unknownCaller')),
+    [nameZeigen, getDisplayName, t],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
@@ -362,11 +382,11 @@ export default function SpaceCallOverlay({
     }
     for (const p of participants) {
       if (p.screenStream) {
-        return { stream: p.screenStream, sharerName: getDisplayName(p.deviceId), isLocal: false };
+        return { stream: p.screenStream, sharerName: namen(p.deviceId), isLocal: false };
       }
     }
     return null;
-  }, [isScreenSharing, localScreenStream, participants, getDisplayName, t]);
+  }, [isScreenSharing, localScreenStream, participants, namen, t]);
   const useSpeakerView = totalParticipants > 4;
 
   // ── Audio-Level Detection fuer aktiven Sprecher ─────────────────────────
@@ -457,7 +477,7 @@ export default function SpaceCallOverlay({
         <div className="w-20 h-20 rounded-full bg-accent-soft flex items-center justify-center">
           <Phone size={32} className="text-accent animate-pulse" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-bold text-fg">{spaceName}</h2>
+        {nameZeigen && <h2 className="text-xl font-bold text-fg">{spaceName}</h2>}
         <p className="text-fg-muted text-sm">{t('spaceCall.joining')}</p>
         <Button variant="danger" onClick={onLeave} className="mt-4 px-6 rounded-full">
           {t('spaceCall.cancel')}
@@ -503,7 +523,7 @@ export default function SpaceCallOverlay({
                 Scrim trägt die Lesbarkeit, die Schrift bleibt weiss. */}
             <MediaScrim side="top" />
             <div className="relative flex items-center gap-2">
-              <span className="font-bold text-sm truncate max-w-[180px]">{spaceName}</span>
+              {nameZeigen && <span className="font-bold text-sm truncate max-w-[180px]">{spaceName}</span>}
               <span className="text-xs">
                 <Users size={12} className="inline me-1" aria-hidden="true" />
                 {totalParticipants}
@@ -569,7 +589,7 @@ export default function SpaceCallOverlay({
             <ParticipantTile
               key={p.deviceId}
               participant={p}
-              displayName={getDisplayName(p.deviceId)}
+              displayName={namen(p.deviceId)}
               isModerator={moderatorIds.includes(p.deviceId)}
               isActiveSpeaker={p.deviceId === activeSpeakerId}
               isSpeakerView={!activeScreenShare && useSpeakerView}

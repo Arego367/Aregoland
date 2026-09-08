@@ -9332,9 +9332,21 @@ PLAYWRIGHT_TESTS=(
   #        gemessen: der Streifen ist ab jetzt uebersetzt statt deutsch, und die
   #        drei Punkte am Ende fallen weg. „Es entsteht kein neuer Text" stimmte
   #        nur fuer die Schluessel.
-  #        FUENF FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
+  #        ZWEI RIEGEL, ZWEI GRUENDE (1605o). Der eine haengt am Schalter (der
+  #        Name), der andere NICHT: die eigenen Ablehn-Vorlagen sind hinter der
+  #        Sperre gar nicht mehr zu erreichen. Das sind Saetze, die der BESITZER
+  #        geschrieben hat („Bin beim Arzt, melde mich nachher") — sie standen
+  #        hinter der Sperre offen da, und ein Tipp schickte sie in seinem Namen
+  #        los (gemessen, 1605l). Der Schalter deckt das nicht ab: er handelt vom
+  #        Anrufer, nicht vom Besitzer. Der Halt misst darum mit Schalter AN —
+  #        hinge der Riegel doch am Schalter, waere er rot. Und er steht ZWEIMAL
+  #        im Code (Knopf und offene Liste), weil die Sperre zugehen kann,
+  #        WAEHREND die Liste aufgeklappt ist: ein zugeklappter Knopf ist keine
+  #        geschlossene Tuer.
+  #        SIEBEN FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
   #        ohne Sperre (Schalter egal), mit Sperre + Schalter AUS, UNBERUEHRT,
-  #        mit Sperre + Schalter AN, sowie Video-Anruf und Aufbau-Modus (739).
+  #        mit Sperre + Schalter AN, die Vorlagen, die Sperre-geht-zu-Lage,
+  #        sowie Video-Anruf und Aufbau-Modus (739).
   #        Der UNBERUEHRTE Fall ist der wichtigste und kam erst mit 1605m dazu:
   #        ein Aufbau, der den Schalter in jedem Fall setzt, bekommt den
   #        haeufigsten Zustand ueberhaupt nie zu Gesicht. Kippt jemand die
@@ -9353,9 +9365,9 @@ PLAYWRIGHT_TESTS=(
   #        ueber den echten Speicher-Weg (`saveNotifContentSettings`), und ein
   #        Aufbau, bei dem das stillschweigend misslingt, bestuende jede
   #        Abwesenheits-Pruefung.
-  #        VERLAESSLICHKEIT — gemessen 07.09.2026 gegen 4728c45a, je 5 Laeufe,
+  #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen df96b4bd, je 5 Laeufe,
   #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
-  #          heiler Baum                          5 von 5 gruen (25 von 25 Faellen)
+  #          heiler Baum                          5 von 5 gruen (35 von 35 Faellen)
   #          `nameZeigen` fest `true` (Stand VOR 1605g)  5 von 5 rot — „Sperre +
   #                                               Schalter AUS" UND „Video/Aufbau"
   #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre",
@@ -9363,14 +9375,20 @@ PLAYWRIGHT_TESTS=(
   #          `nameZeigen = !locked` (Schalter gar
   #           nicht gelesen)                      5 von 5 rot — „unberuehrt" UND
   #                                               „Schalter AN"
+  #          `!locked` am Vorlagen-KNOPF zurueck  5 von 5 rot — nur „Vorlagen
+  #                                               nicht zu erreichen"
+  #          `!locked` an der offenen LISTE zurueck  5 von 5 rot — nur „Sperre
+  #                                               geht zu, Liste offen"
   #        Der dritte Mutant ist der, der sonst gefehlt haette: ohne ihn waere
   #        „hinter der Sperre kein Name" auch dann gruen, wenn der Schalter
   #        ueberhaupt nicht gelesen wird — und dann staende dort eine Regel von
   #        uns statt der Wahl des Nutzers. Absichtlich GRUEN gebliebener Mutant:
-  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 25 von 25 gruen.
+  #        `nameZeigen` durchgaengig in `zeigeName` umbenannt -> 35 von 35 gruen.
   #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
   #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
-  #        node v22.23.2 — elf Runden a 25 Faellen.
+  #        node v22.23.2 — elf Runden a 25 Faellen in der Fassung mit fuenf
+  #        Faellen, danach zwei weitere Runden mit sieben Faellen (zusammen mit
+  #        dem Anruf-Fenster-Lauf: 65 von 65 je Runde gruen).
   #        EINMAL GESEHEN, NICHT REPRODUZIERBAR — und das steht hier, damit ein
   #        Rot an dieser Stelle nicht als neu gilt: die ERSTE Runde auf dem
   #        Bau-Server war 20 gruen / 5 rot, also EIN Fall in allen fuenf
@@ -9398,6 +9416,60 @@ PLAYWRIGHT_TESTS=(
   #        ist — erreichbar, also gemessen; an der echten App braucht man dafuer
   #        zwei Anrufe.
   tests/incoming-call-locked.spec.ts
+  # DAS ANRUF-FENSTER hinter der Sperre (1605o): Zweier-Gespraech wie
+  #        Gruppen-Anruf richten sich nach demselben Schalter wie der Streifen
+  #        darueber. 1605g hatte das Fenster ausgelassen, mit der Begruendung,
+  #        man komme erst nach dem Annehmen dorthin. Der Pruefer hat gemessen
+  #        (1605l), wie weit die traegt: EINEN Tipp. Sperre steht, Schalter
+  #        ausdruecklich AUS, der Streifen zeigt korrekt keinen Namen — ein Tipp
+  #        auf „Annehmen" (der ist mit Absicht offen), und der Name stand als
+  #        fette Ueberschrift sichtbar ueber der Sperre: nicht inert, nicht
+  #        aria-hidden, oberstes Element an seiner Stelle, im echten
+  #        Vorlese-Baum. Das Gegenargument („wer angenommen hat, hoert die
+  #        Gegenseite ohnehin") traegt fuer den Besitzer, nicht fuer den Fall,
+  #        fuer den der Schalter gemacht ist: eine Stimme ist kein Name, und der
+  #        Name steht auch dann da, wenn niemand etwas sagt.
+  #        NAME UND BILD, nicht nur der Name: ein Gesicht sagt dasselbe wie ein
+  #        Name. Ein Riegel, der nur die Ueberschrift leert, saehe von aussen wie
+  #        Schutz aus und waere keiner.
+  #        DER GRUPPEN-ANRUF VERRAET MEHR und steht darum mit drin — nicht nur
+  #        WER anruft, sondern mit WEM jemand zusammen ist. Verborgen werden der
+  #        Haus-Name UND die Teilnehmer-Namen; beides hat einen eigenen Mutanten,
+  #        sonst waere „Gruppe dicht" auch dann gruen, wenn nur der Haus-Name
+  #        verschwindet.
+  #        DIE GEGENRICHTUNG STEHT IN JEDEM HALT: annehmen, ablehnen, verlassen
+  #        gehen weiter. Ein Anruf-Fenster ohne Auflegen waere schlimmer als ein
+  #        Name, der dasteht.
+  #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen df96b4bd, je 5 Laeufe,
+  #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
+  #          heiler Baum                          5 von 5 gruen (30 von 30 Faellen)
+  #          CallOverlay `nameZeigen` fest `true`  5 von 5 rot — „Zweier, Schalter AUS"
+  #          CallOverlay `nameZeigen` fest `false` 5 von 5 rot — drei Faelle
+  #          Avatar-Zweig zurueckgedreht          5 von 5 rot — an der BILD-Zusicherung
+  #          SpaceCallOverlay `nameZeigen` `true`  5 von 5 rot — am HAUS-Namen
+  #          `namen()` gibt `getDisplayName` durch 5 von 5 rot — an den TEILNEHMERN
+  #        Gruen-Mutant: `nameZeigen` in beiden Dateien durchgaengig umbenannt
+  #        -> 30 von 30 gruen.
+  #        EINE ZAHL, DIE ERST BEIM ZWEITEN ANLAUF STIMMTE, und sie gehoert
+  #        hierher, weil die Falle jeden Bild-Test trifft: der Avatar-Mutant war
+  #        zuerst 5 von 5 GRUEN — nicht weil der Riegel hielt, sondern weil der
+  #        Aufbau nie ein Bild hatte. Der Pruefstand gab einen leeren Avatar mit,
+  #        und bei leerem `src` schaltet ImageWithFallback sofort auf seinen
+  #        Platzhalter (ein <svg>, kein <img>). „Kein Bild da" war damit trivial
+  #        wahr. Jetzt gibt der Pruefstand ein echtes Bild mit, und die offene
+  #        Lage sichert ausdruecklich zu, dass es DA ist.
+  #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
+  #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
+  #        node v22.23.2 — zwei Runden, je 65 von 65 Faellen gruen (zusammen mit
+  #        dem Streifen-Lauf darueber), Mutant „immer Name" dort 5 von 5 rot.
+  #        WAS ER NICHT MISST: dass die App `locked` mitgibt. Der Lauf montiert
+  #        die Komponenten im Pruefstand (tests/harness/call-overlay-harness.ts,
+  #        tests/harness/space-call-overlay-harness.ts) und misst ihren Vertrag.
+  #        Ein echter Anruf braeuchte eine zweite echte Gegenstelle, ein
+  #        Gruppen-Anruf mehrere. Fuer den Streifen hat der Pruefer die
+  #        Verdrahtung an der echten App nachgeholt (1605m); es ist dieselbe
+  #        Zeile `lockOverlayCoversScreen` an derselben Stelle in App.tsx.
+  tests/call-window-locked.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung

@@ -92,6 +92,14 @@
  * Bedingung mit — sonst steht sie dort wieder im Vorlese-Baum, obwohl der
  * Schirm gesperrt ist.
  *
+ * SEIT 1605 LIEGT DARUNTER EIN ZWEITER BODEN: die Sperre legt den ganzen Baum
+ * still (`inert` + `aria-hidden`, `LockShield`). Dieser Riegel bleibt trotzdem
+ * — nicht gegen einen Bedingungs-Fehler (er liest dieselbe Zeile, faellt die
+ * eine, fallen beide), sondern gegen einen MECHANISMUS-Fehler: traegt `inert`
+ * in einem Browser nicht so wie in Chromium, haelt er weiter, weil er gar nicht
+ * erst zeichnet. Gemessen ist nur Chromium (1605h). Er kostet eine Zeile, und
+ * er hat kein Verfallsdatum.
+ *
  * EAA: `role="status"`/`aria-live="polite"` (ein stehender Zustand, keine
  * Meldung über etwas gerade Geschehenes), Icons dekorativ, Knopf per
  * Enter/Space, Touch-Ziel ≥ 44 px über `Button`. Gebaut nur aus kanonischen
