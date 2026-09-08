@@ -72,11 +72,12 @@ export interface DemoMensch {
    * Die Geräte aus dem Abschnitt „Geräte" — in der Reihenfolge des
    * Datenblatts, das erste ist das Hauptgerät.
    *
-   * **Karins Liste ist leer, und das ist keine Auslassung.** Das Datenblatt
-   * nennt vier Geräte und ordnet sie Aras (zwei), Emma und Mia zu; für Karin
-   * steht dort keins. Ihre Sicht läuft trotzdem — sie bekommt wie jeder ein
-   * Gerät, nur eben ohne Namen aus dem Datenblatt. Erfunden wird hier keiner
-   * (gemeldet an den Designer).
+   * **Leer wäre kein Fehler, sondern eine Lücke im Datenblatt.** Karin hatte
+   * dort lange kein Gerät — ihre Sicht lief trotzdem, nur zeigte die App in
+   * „Einstellungen → Geräte" ihren eigenen Rückfallnamen („Linux-PC",
+   * gemessen). Erfunden wurde hier keiner; gemeldet, und der Designer hat
+   * „Karins Handy" nachgetragen. Steht für einen Menschen wieder keins da,
+   * bleibt die Liste wieder leer.
    */
   geraete: DemoGeraet[];
   /** In welchen Gruppen die Person Mitglied ist (Datenblatt, „Gruppen"). */
@@ -133,7 +134,9 @@ export const MENSCHEN: DemoMensch[] = [
     email: "karin.wilkat@example.com",
     fskLevel: 18,
     verwalter: [],
-    geraete: [],
+    geraete: [
+      { name: "Karins Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+    ],
     gruppen: ["familie", "harz"],
     taschengeld: null,
     belohnung: null,
@@ -169,7 +172,7 @@ export const MENSCHEN: DemoMensch[] = [
     fskLevel: 6,
     verwalter: ["aras"],
     geraete: [
-      { name: "Familien-Tablet", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+      { name: "Mias Tablet", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
     ],
     gruppen: ["familie"],
     taschengeld: { wochenCent: 250, gutschriften: 3, ausgabeCent: 50 },

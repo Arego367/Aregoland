@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 
 /**
@@ -307,11 +308,12 @@ test('Eine Zurück-Geste verlässt die Demo nicht', async ({ page }) => {
 async function mitRahmen(
   page: Page,
   basis: string,
-  mitDemo: boolean,
+  mitDemo: boolean | string,
   pruefen: () => Promise<void>,
   referrer: 'normal' | 'ohne' = 'normal',
 ): Promise<void> {
-  const ziel = new URL(mitDemo ? '/?demo=1' : '/', basis).toString();
+  const sicht = typeof mitDemo === 'string' ? mitDemo : '1';
+  const ziel = new URL(mitDemo ? `/?demo=${sicht}` : '/', basis).toString();
   const politik = referrer === 'ohne' ? ' referrerpolicy="no-referrer"' : '';
   const html =
     `<!doctype html><meta charset="utf-8"><title>Rahmen</title>` +
@@ -333,7 +335,7 @@ async function mitRahmen(
 
 test('Die Demo meldet dem Rahmen ihre Stelle — und nur sie', async ({ page, baseURL }) => {
   await mitRahmen(page, baseURL!, true, async () => {
-  const rahmen = () => page.frames().find((f) => f.url().includes('demo=1'));
+  const rahmen = () => page.frames().find((f) => f.url().includes('demo='));
 
   // ANKER 1: Die Demo läuft in dem eingebetteten Fenster wirklich. Ohne ihn
   // sagte ein Ausbleiben von Meldungen nichts über die Meldung aus.
@@ -499,7 +501,7 @@ test('Ohne erkennbaren Einbetter meldet die Demo gar nichts', async ({ page, bas
     baseURL!,
     true,
     async () => {
-      const rahmen = () => page.frames().find((f) => f.url().includes('demo=1'));
+      const rahmen = () => page.frames().find((f) => f.url().includes('demo='));
       // ANKER: Die Demo läuft. Ohne ihn wäre „keine Meldung" trivial wahr.
       await expect
         .poll(
@@ -584,4 +586,140 @@ test('Der frische Start legt sein Konto in der Demo an — nicht im echten', asy
     .toBe(PROBE_VALUE);
   const nachher = await page.evaluate(() => localStorage.getItem('aregoland_identity'));
   expect(nachher, 'das echte Konto steht unverändert da').toBe(real);
+});
+test('Über einem Vollbild-Zustand meldet die Demo IHN, nicht die Route darunter', async ({
+  page,
+  baseURL,
+}) => {
+  /**
+   * Der Befund aus 1703aw: Im Willkommen-Weg stand auf dem Schirm etwas anderes
+   * als in der Meldung — `currentScreen` beschreibt die Route, und mehrere
+   * Vollbild-Zustände hängen nicht daran und legen sich trotzdem ganz darüber.
+   * Der Verweis führte damit 94 Zeilen neben die Stelle, die zu sehen war.
+   *
+   * Das ist die teurere von zwei Sorten Fehler: Eine FEHLENDE Meldung sagt der
+   * Knopf ehrlich an. Ein vollständiger, plausibler Verweis, der woandershin
+   * zeigt, wird von niemandem nachgeprüft — er sieht ja richtig aus.
+   *
+   * DER HALT, AN DEM ES HÄNGT, ist nicht „im Text steht Vollbild", sondern:
+   * der genannte Zeiger führt in `App.tsx` auf GENAU EINE Zeile. Ein Text, der
+   * zu vielen Treffern führt, erfüllt die Bitte nicht, für die es den Knopf
+   * gibt („nicht das er es selber suchen muss").
+   */
+  await mitRahmen(page, baseURL!, 'neu', async () => {
+    const rahmen = () => page.frames().find((f) => f.url().includes('demo='));
+
+    // ANKER 1: Die Demo läuft und ist wirklich in einem Vollbild-Zustand.
+    // Ohne ihn prüfte alles darunter einen Fall, den es gar nicht gibt.
+    await expect
+      .poll(
+        async () =>
+          (await rahmen()?.evaluate(() => document.documentElement.dataset.vollbild)) ?? null,
+        { timeout: 25_000, message: 'die Demo steht in einem Vollbild-Zustand' },
+      )
+      .toBeTruthy();
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle')
+                .length,
+          ),
+        { timeout: 15_000, message: 'und sie meldet sich' },
+      )
+      .toBeGreaterThan(0);
+
+    const letzte = await page.evaluate(() => {
+      const m = (window as any).__meldungen.filter((x: any) => x.typ === 'aregoland-demo-stelle');
+      return m[m.length - 1];
+    });
+    expect(letzte.text, 'der Vollbild-Zustand steht ZUERST').toContain('Demo · Vollbild');
+    expect(letzte.text, 'die Route darunter steht weiter da').toContain('Darunter: currentScreen');
+
+    // DER TRAGENDE HALT: der genannte Zeiger führt auf genau eine Zeile.
+    const zeiger = (letzte.text as string)
+      .split('\n')
+      .find((z: string) => z.startsWith('App.tsx: '))
+      ?.slice('App.tsx: '.length);
+    expect(zeiger, 'der Text nennt eine Fundstelle in App.tsx').toBeTruthy();
+    const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+    const treffer = app.split('\n').filter((z) => z.includes(zeiger!)).length;
+    expect(treffer, `„${zeiger}" führt auf genau eine Zeile in App.tsx`).toBe(1);
+
+    // UND DER WECHSEL WIRD BEMERKT, auch wenn die Route dieselbe bleibt.
+    //
+    // Ein Vergleich, der nur den Bildschirm ansieht, hielte ein Vollbild, das
+    // sich über DENSELBEN Bildschirm legt oder von ihm verschwindet, für
+    // „nichts Neues" — die alte Meldung bliebe stehen und zeigte wieder auf die
+    // Zeile darunter.
+    //
+    // EHRLICH DAZU: Dieser Halt ist NICHT einzeln festgenagelt. Wer den
+    // Vergleich auf den Bildschirm zusammenstreicht, stirbt schon oben bei
+    // „der Vollbild-Zustand steht ZUERST" — dieselbe Zeile trägt beide
+    // Richtungen. Er steht trotzdem hier, weil er als einziger den Weg des
+    // VERSCHWINDENS überhaupt einmal geht; ohne ihn wäre er nie gelaufen.
+    const vorher = await page.evaluate(
+      () => (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle').length,
+    );
+    await rahmen()!.evaluate(() => delete document.documentElement.dataset.vollbild);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle')
+                .length,
+          ),
+        { timeout: 10_000, message: 'das Verschwinden des Vollbilds wird gemeldet' },
+      )
+      .toBeGreaterThan(vorher);
+    const danach = await page.evaluate(() => {
+      const m = (window as any).__meldungen.filter((x: any) => x.typ === 'aregoland-demo-stelle');
+      return m[m.length - 1];
+    });
+    expect(danach.text, 'und zwar ohne den Vollbild-Zustand').not.toContain('Vollbild');
+  });
+});
+
+test('Ohne Vollbild-Zustand steht auch keiner im Text', async ({ page, baseURL }) => {
+  /**
+   * Die Gegenprobe zum Fall darüber: Sonst wäre „Vollbild" bloß ein Wort, das
+   * immer dasteht, und der Halt oben trivial wahr.
+   */
+  await mitRahmen(page, baseURL!, true, async () => {
+    const rahmen = () => page.frames().find((f) => f.url().includes('demo='));
+    // ANKER: die Demo läuft, und sie steht in KEINEM Vollbild-Zustand.
+    await expect
+      .poll(
+        async () =>
+          (await rahmen()?.evaluate(
+            () => document.documentElement.dataset.screen ?? null,
+          )) ?? null,
+        { timeout: 25_000, message: 'die Demo baut sich auf' },
+      )
+      .toBeTruthy();
+    const vollbild = await rahmen()!.evaluate(
+      () => document.documentElement.dataset.vollbild ?? null,
+    );
+    expect(vollbild, 'kein Vollbild-Zustand in dieser Sicht').toBeNull();
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle')
+                .length,
+          ),
+        { timeout: 15_000, message: 'die Demo meldet sich' },
+      )
+      .toBeGreaterThan(0);
+    const erste = await page.evaluate(
+      () => (window as any).__meldungen.find((m: any) => m.typ === 'aregoland-demo-stelle'),
+    );
+    expect(erste.text, 'kein Vollbild im Text').not.toContain('Vollbild');
+    expect(erste.text, 'sondern die Route').toContain('currentScreen === "dashboard"');
+  });
 });

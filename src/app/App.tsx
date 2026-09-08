@@ -3472,6 +3472,39 @@ export default function App() {
   const lockOverlayCoversScreen =
     deviceLocked || appLocked || accountLocked || (securityGate.gated && !!securityGate.reason);
 
+  // 1703ay: Was den ganzen Schirm ÜBERDECKT — nicht, was darunter liegt.
+  //
+  // `currentScreen` beschreibt die Route. Mehrere Vollbild-Zustände hängen NICHT
+  // daran und legen sich trotzdem ganz darüber; in jedem davon meldete die Demo
+  // bis hierher den Bildschirm DARUNTER (Befund des Testers, 1703aw: der
+  // Willkommen-Weg steht auf dem Schirm, gemeldet wurde `dashboard`, und der
+  // Verweis führte 94 Zeilen daneben).
+  //
+  // KEINE ZWEITE LISTE: Die vier Sperren führt `lockOverlayCoversScreen` schon,
+  // samt der Anweisung darüber, eine neue dort einzutragen. Wer sie hier noch
+  // einmal aufzählte, hätte zwei Listen, die auseinanderlaufen. Dazu kommen die
+  // beiden Zustände, die keine Sperre sind — Willkommen und Profilwahl.
+  //
+  // Die Reihenfolge ist die z-Ordnung, nicht Geschmack: die Sperren liegen bei
+  // z-90/80/75 über allem, die Profilwahl über dem Willkommen-Weg (dessen
+  // eigene Bedingung schließt beide aus).
+  const zeigtProfilwahl = Boolean(profilePicker);
+  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !profilePicker;
+  const vollbild = lockOverlayCoversScreen
+    ? "lockOverlayCoversScreen"
+    : zeigtProfilwahl
+      ? "zeigtProfilwahl"
+      : zeigtWillkommen
+        ? "zeigtWillkommen"
+        : null;
+  useEffect(() => {
+    // Ein Attribut, kein Element — dieselbe Überlegung wie bei `data-screen`.
+    // Gelesen wird es nur vom Demo-Modus; ein fremder Ursprung kommt an das DOM
+    // ohnehin nicht heran.
+    if (vollbild) document.documentElement.dataset.vollbild = vollbild;
+    else delete document.documentElement.dataset.vollbild;
+  }, [vollbild]);
+
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
@@ -3552,7 +3585,7 @@ export default function App() {
         Menschen? Verrät sie etwas, gehört die Antwort dem Nutzer und nicht
         uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen}>
-    {showOnboarding && identity && !appLocked && !profilePicker && (
+    {zeigtWillkommen && (
       <OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
       />

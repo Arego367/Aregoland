@@ -70,6 +70,15 @@ export const SICHTEN_FASSUNG = 1;
 /** Das Attribut, unter dem die App ihren Ort an die Wurzel schreibt. */
 const ORT_ATTRIBUT = "data-screen";
 
+/**
+ * Das Attribut, unter dem die App einen VOLLBILD-Zustand meldet (1703ay).
+ *
+ * Es steht nur da, wenn wirklich etwas den ganzen Schirm überdeckt — Sperre,
+ * Willkommen-Weg oder Profilwahl. Sein Wert ist der Name der Bedingung in
+ * `App.tsx`, also selbst schon die Fundstelle.
+ */
+const VOLLBILD_ATTRIBUT = "data-vollbild";
+
 export interface StelleNachricht {
   typ: typeof STELLE_TYP;
   fassung: number;
@@ -114,12 +123,34 @@ function zielUrsprung(): string | null {
   }
 }
 
-/** Aus dem Bildschirm-Namen den Text bauen, den ein Mensch liest. */
-export function stelleText(bildschirm: string): string {
+/**
+ * Aus dem Bildschirm-Namen und dem Vollbild-Zustand den Text bauen, den ein
+ * Mensch liest.
+ *
+ * ÜBERDECKT SCHLÄGT ROUTE. Liegt ein Vollbild-Zustand darüber, steht ER oben —
+ * denn er ist das, was auf dem Schirm ist. Die Route bleibt darunter stehen,
+ * weil sie stimmt und weil der Zustand ohne sie in der Luft hinge.
+ *
+ * WARUM DAS EINE ZEILE MEHR IM TEXT IST UND KEIN FELD MEHR IN DER NACHRICHT:
+ * Die Fassung 1 ist beim Empfänger bekannt. Wer eine bekannte Fassung um ein
+ * Feld erweitert, macht aus „ich verstehe dich" eine Halbwahrheit — der
+ * Empfänger nimmt sie an und sieht das neue Feld nicht; wer stattdessen
+ * hochzählt, bekommt bis zu dessen Neubau gar nichts mehr. Der Text ist das,
+ * was ohnehin eingefügt wird, und er darf wachsen.
+ */
+export function stelleText(bildschirm: string, vollbild: string | null): string {
   const imVerzeichnis = Object.prototype.hasOwnProperty.call(SCREEN_CHUNKS, bildschirm);
   const modul = imVerzeichnis
     ? `Modul: SCREEN_CHUNKS.${bildschirm} in src/app/screen-chunks.ts`
     : "Modul: kein Eintrag in src/app/screen-chunks.ts — dieser Bildschirm liegt fest im Start-Stück";
+  if (vollbild) {
+    return [
+      `Demo · Vollbild „${vollbild}" über Bildschirm „${bildschirm}"`,
+      `App.tsx: const ${vollbild}`,
+      `Darunter: currentScreen === "${bildschirm}"`,
+      modul,
+    ].join("\n");
+  }
   return [
     `Demo · Bildschirm „${bildschirm}"`,
     `App.tsx: currentScreen === "${bildschirm}"`,
@@ -167,23 +198,30 @@ export function startDemoStelleMeldung(): void {
 
   let zuletzt: string | null = null;
   const melden = (): void => {
-    const bildschirm = document.documentElement.getAttribute(ORT_ATTRIBUT);
+    const wurzel = document.documentElement;
+    const bildschirm = wurzel.getAttribute(ORT_ATTRIBUT);
     // Vor dem ersten Aufbau der Oberfläche steht dort nichts. Dann wird auch
     // nichts gemeldet — ein geratener „dashboard" wäre eine Behauptung.
-    if (!bildschirm || bildschirm === zuletzt) return;
-    zuletzt = bildschirm;
+    if (!bildschirm) return;
+    const vollbild = wurzel.getAttribute(VOLLBILD_ATTRIBUT);
+    // Der Vergleich zählt BEIDES: legt sich ein Vollbild über denselben
+    // Bildschirm, ist das ein Wechsel — sonst bliebe die alte Meldung stehen
+    // und zeigte auf die Zeile darunter statt auf das, was zu sehen ist.
+    const jetzt = `${bildschirm}|${vollbild ?? ""}`;
+    if (jetzt === zuletzt) return;
+    zuletzt = jetzt;
     const nachricht: StelleNachricht = {
       typ: STELLE_TYP,
       fassung: STELLE_FASSUNG,
       bildschirm,
-      text: stelleText(bildschirm),
+      text: stelleText(bildschirm, vollbild),
     };
     window.parent.postMessage(nachricht, ziel);
   };
 
   new MutationObserver(melden).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: [ORT_ATTRIBUT],
+    attributeFilter: [ORT_ATTRIBUT, VOLLBILD_ATTRIBUT],
   });
   // Das Attribut kann schon stehen, wenn dieses Modul dran ist — der
   // Beobachter sähe dann nie einen Wechsel.
