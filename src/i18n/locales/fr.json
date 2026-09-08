@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Confirmer l'appareil pour ton enfant",
-    "bannerBody": "Confirme cet appareil une fois pour que ton enfant reconnaisse en toute sécurité tes autres appareils (p. ex. ton PC) et que les messages arrivent de là. Ensuite, tout fonctionne sans autre confirmation.",
     "confirmBtn": "Confirmer l'appareil",
     "error": "Confirmation annulée. Réessaie."
   },

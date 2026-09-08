@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Bekræft enhed for dit barn",
-    "bannerBody": "Bekræft denne enhed én gang, så dit barn sikkert genkender dine andre enheder (f.eks. din pc), og beskeder derfra kommer frem. Derefter kører alt uden yderligere bekræftelse.",
     "confirmBtn": "Bekræft enhed",
     "error": "Bekræftelse afbrudt. Prøv igen."
   },

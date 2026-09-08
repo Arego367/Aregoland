@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Apstiprināt ierīci savam bērnam",
-    "bannerBody": "Apstiprini šo ierīci vienreiz, lai tavs bērns droši atpazītu tavas citas ierīces (piem., tavu datoru) un lai no turienes pienāktu ziņas. Pēc tam viss darbosies bez turpmākas apstiprināšanas.",
     "confirmBtn": "Apstiprināt ierīci",
     "error": "Apstiprināšana pārtraukta. Lūdzu, mēģini vēlreiz."
   },

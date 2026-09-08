@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Eszköz megerősítése a gyermeked számára",
-    "bannerBody": "Erősítsd meg egyszer ezt az eszközt, hogy a gyermeked biztonságosan felismerje a többi eszközödet (pl. a számítógépedet), és megérkezzenek az onnan küldött üzenetek. Utána minden további megerősítés nélkül működik.",
     "confirmBtn": "Eszköz megerősítése",
     "error": "A megerősítés megszakadt. Kérjük, próbáld újra."
   },

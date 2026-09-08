@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Vahvista laite lapsellesi",
-    "bannerBody": "Vahvista tämä laite kerran, jotta lapsesi tunnistaa muut laitteesi (esim. tietokoneesi) turvallisesti ja viestit saapuvat sieltä. Sen jälkeen kaikki toimii ilman lisävahvistuksia.",
     "confirmBtn": "Vahvista laite",
     "error": "Vahvistus keskeytyi. Yritä uudelleen."
   },

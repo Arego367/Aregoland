@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Patvirtinti įrenginį jūsų vaikui",
-    "bannerBody": "Patvirtinkite šį įrenginį vieną kartą, kad jūsų vaikas saugiai atpažintų jūsų kitus įrenginius (pvz., jūsų kompiuterį) ir žinutės iš jų pasiektų adresatą. Po to viskas veiks be papildomo patvirtinimo.",
     "confirmBtn": "Patvirtinti įrenginį",
     "error": "Patvirtinimas nutrauktas. Bandykite dar kartą."
   },

@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Confirma el dispositivo para tu niño",
-    "bannerBody": "Confirma este dispositivo una vez para que tu niño reconozca de forma segura tus otros dispositivos (p. ej. tu PC) y lleguen los mensajes desde allí. Después todo funciona sin más confirmaciones.",
     "confirmBtn": "Confirmar dispositivo",
     "error": "Confirmación cancelada. Inténtalo de nuevo."
   },

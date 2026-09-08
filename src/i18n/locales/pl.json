@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Potwierdź urządzenie dla Twojego dziecka",
-    "bannerBody": "Potwierdź to urządzenie jeden raz, aby Twoje dziecko bezpiecznie rozpoznawało Twoje pozostałe urządzenia (np. Twój komputer) i aby docierały z nich wiadomości. Później wszystko będzie działać bez dalszego potwierdzania.",
     "confirmBtn": "Potwierdź urządzenie",
     "error": "Potwierdzenie przerwane. Spróbuj ponownie."
   },

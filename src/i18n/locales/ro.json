@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Confirmă dispozitivul pentru copilul tău",
-    "bannerBody": "Confirmă acest dispozitiv o dată, ca să-ți recunoască copilul în siguranță celelalte dispozitive (de ex. PC-ul tău) și să ajungă mesajele de acolo. După aceea totul merge fără alte confirmări.",
     "confirmBtn": "Confirmă dispozitivul",
     "error": "Confirmare anulată. Încearcă din nou."
   },

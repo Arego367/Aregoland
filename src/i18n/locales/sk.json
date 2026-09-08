@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Potvrdiť zariadenie pre tvoje dieťa",
-    "bannerBody": "Toto zariadenie raz potvrď, aby tvoje dieťa bezpečne rozpoznalo tvoje ostatné zariadenia (napr. tvoj PC) a aby mu odtiaľ prichádzali správy. Potom už všetko funguje bez ďalšieho potvrdzovania.",
     "confirmBtn": "Potvrdiť zariadenie",
     "error": "Potvrdenie zrušené. Skús to prosím znova."
   },

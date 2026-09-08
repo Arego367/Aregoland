@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Potrdi napravo za svojega otroka",
-    "bannerBody": "Potrdi to napravo enkrat, da tvoj otrok varno prepozna tvoje druge naprave (npr. tvoj PC) in da sporočila od tam prispejo. Nato vse poteka brez nadaljnjega potrjevanja.",
     "confirmBtn": "Potrdi napravo",
     "error": "Potrditev je bila prekinjena. Poskusi znova."
   },

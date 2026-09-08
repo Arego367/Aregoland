@@ -23,11 +23,11 @@
   },
   "guardianCert": {
     "bannerTitle": "Gerät für dein Kind bestätigen",
-    "bannerBody": "Bestätige dieses Gerät einmal, damit dein Kind deine anderen Geräte (z.B. deinen PC) sicher erkennt und Nachrichten von dort ankommen. Danach läuft alles ohne weiteres Bestätigen.",
+    "bannerBody": "Bestätige jedes deiner Geräte einmal — auch die anderen, nicht nur dieses. Dann erkennt dein Kind sie sicher und Nachrichten von dort kommen an. Ein bestätigtes Gerät fragt später nicht mehr.",
     "contactsTitle": "Anrufe auf alle deine Geräte bringen",
-    "contactsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für andere nicht sicher zusammen: Ruft dich jemand an, klingelt es nur auf dem Gerät, über das er dich kennt — die übrigen bleiben still. Bestätige dieses Gerät einmal, dann zählt es mit. Danach läuft alles ohne weiteres Bestätigen.",
+    "contactsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für andere nicht sicher zusammen: Ruft dich jemand an, klingelt es nur auf dem Gerät, über das er dich kennt — die übrigen bleiben still. Bestätige jedes deiner Geräte einmal — auch die anderen, nicht nur dieses. Ein bestätigtes Gerät fragt später nicht mehr.",
     "groupsTitle": "Gerät für eure Gruppe bestätigen",
-    "groupsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für die anderen nicht sicher zusammen: In einer gemeinsamen Gruppe zählt nur das Gerät, über das die anderen dich dort kennen — was du von deinen übrigen Geräten aus tust, kommt bei ihnen nicht an. Bestätige dieses Gerät einmal, dann zählt es mit. Danach läuft alles ohne weiteres Bestätigen.",
+    "groupsBody": "Solange dieses Gerät nicht bestätigt ist, gehören deine Geräte für die anderen nicht sicher zusammen: In einer gemeinsamen Gruppe zählt nur das Gerät, über das die anderen dich dort kennen — was du von deinen übrigen Geräten aus tust, kommt bei ihnen nicht an. Bestätige jedes deiner Geräte einmal — auch die anderen, nicht nur dieses. Ein bestätigtes Gerät fragt später nicht mehr.",
     "confirmBtn": "Gerät bestätigen",
     "error": "Bestätigung abgebrochen. Bitte erneut versuchen."
   },

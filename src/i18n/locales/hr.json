@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Potvrdi uređaj za svoje dijete",
-    "bannerBody": "Potvrdi ovaj uređaj jednom kako bi tvoje dijete sigurno prepoznalo tvoje druge uređaje (npr. tvoj PC) i primalo poruke odande. Nakon toga sve radi bez daljnje potvrde.",
     "confirmBtn": "Potvrdi uređaj",
     "error": "Potvrda prekinuta. Pokušaj ponovno."
   },

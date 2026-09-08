@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Bekreft enhet for barnet ditt",
-    "bannerBody": "Bekreft denne enheten én gang, så barnet ditt trygt gjenkjenner de andre enhetene dine (f.eks. PC-en din) og meldinger derfra kommer frem. Deretter går alt uten flere bekreftelser.",
     "confirmBtn": "Bekreft enhet",
     "error": "Bekreftelsen ble avbrutt. Prøv igjen."
   },

@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Kinnita seade oma lapse jaoks",
-    "bannerBody": "Kinnita see seade korra, et sinu laps tunneks sinu teised seadmed (nt sinu arvuti) turvaliselt ära ja sõnumid jõuaksid sealt kohale. Pärast seda toimib kõik ilma täiendava kinnitamiseta.",
     "confirmBtn": "Kinnita seade",
     "error": "Kinnitamine katkestati. Palun proovi uuesti."
   },

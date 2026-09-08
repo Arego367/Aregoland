@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Apparaat voor je kind bevestigen",
-    "bannerBody": "Bevestig dit apparaat één keer, zodat je kind je andere apparaten (bijv. je pc) veilig herkent en berichten van daaruit aankomen. Daarna werkt alles zonder verder te bevestigen.",
     "confirmBtn": "Apparaat bevestigen",
     "error": "Bevestiging geannuleerd. Probeer het opnieuw."
   },

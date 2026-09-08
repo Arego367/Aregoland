@@ -13,7 +13,6 @@
   },
   "guardianCert": {
     "bannerTitle": "Bekräfta enhet för ditt barn",
-    "bannerBody": "Bekräfta den här enheten en gång, så att ditt barn säkert känner igen dina andra enheter (t.ex. din PC) och meddelanden därifrån kommer fram. Därefter fungerar allt utan ytterligare bekräftelse.",
     "confirmBtn": "Bekräfta enhet",
     "error": "Bekräftelsen avbröts. Försök igen."
   },
