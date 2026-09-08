@@ -22,10 +22,30 @@
  * heraus. Zusätzlich soll eine Spende erkennbar nichts bewirken — sonst greift
  * Googles Ausnahme von der Bezahl-System-Pflicht nicht mehr.
  *
+ * 1354t: Die KACHEL steht auf FSK 0, der SPENDEN-TEIL darin auf 12
+ * (`money:donate`). Aras hat ihn eigens mit einer Stufe versehen, damit ein Kind
+ * die Kachel öffnen kann und nur die Spende zubleibt. Die Schnittkante steht in
+ * Card 9.6 und ist hier `donationVisible`: Freiwilligkeits-Hinweis,
+ * Geräte-Banner, Leitsatz-Karte, Überweisungs-QR und die drei Kopier-Felder
+ * fallen darunter GANZ weg (Katalog-Regel 1 — nicht abgeblendet, kein Hinweis,
+ * keine Alters-Begründung). Stehen bleiben Titel und Stand-Hinweis.
+ *
+ * Der Freiwilligkeits-Hinweis gehört mit auf die Spenden-Seite, obwohl er wie
+ * ein allgemeiner Satz aussieht: er BEWERTET die Spende („niemand muss hier
+ * etwas tun … es hängt nichts davon ab"). Bliebe er ohne sie stehen, handelte
+ * er von nichts und ließe ein Kind rätseln, was es hier nicht muss (P13).
+ * Dasselbe gilt für das Geräte-Banner — sein Grund (593a) ist „wer die
+ * Konto-Nummer zum Überweisen abliest, soll wissen, ob er auf einem bestätigten
+ * Gerät sitzt". Ohne Konto-Nummer gibt es nichts abzulesen.
+ *
+ * Das ist AUSBLENDEN, kein Riegel, und wird auch nirgends als einer beschrieben
+ * (S7): am Server hängt an dieser Seite nichts, sie ist IBAN, QR und Text, alles
+ * im Gerät.
+ *
  * EAA: Copy-Knöpfe mit aria-label + aria-live-Rückmeldung, Focus-Ringe,
  * 44 px Touch-Ziele, Kontrast WCAG-AA über die Farb-Rollen.
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Euro, Copy, Check, Server, Info } from "lucide-react";
 import AppHeader from "./AppHeader";
@@ -36,6 +56,7 @@ import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
 import { moduleColor } from "@/app/lib/module-colors";
 import { buildEpcPayload } from "@/app/lib/epc-code";
 import { DONATION_IBAN, DONATION_RECIPIENT } from "@/app/lib/donation";
+import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 
 interface MoneyScreenProps {
   onBack: () => void;
@@ -102,6 +123,27 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Verwendungszweck: fester, neutraler Text — bewusst KEINE AL-ID (siehe Kopf).
   // Kommt aus der Sprachdatei, damit in der Bank des Spenders etwas steht, das
   // er selbst lesen kann.
+  // 1354t: Schnittkante zwischen Kachel (0) und Spende (12) — siehe Kopf und
+  // Card 9.6. Gelesen wird der Spiegel; entschieden wäre es am Server, wenn er
+  // hier je etwas vermittelte. Tut er nicht, also ist das Ausblenden.
+  //
+  // Der Zähler ist der Draht, den `FSK_UPDATED_EVENT` verlangt: `hasFskFor`
+  // liest den localStorage-Spiegel, und das ist für React kein beobachtbarer
+  // Wert. Ohne ihn bliebe der Spenden-Teil nach einer Stufen-Änderung bis zum
+  // nächsten App-Start weg (oder stehen) — gleicher Draht wie in
+  // `DashboardScreen` und `BedienungTab`.
+  const [fskTick, setFskTick] = useState(0);
+  useEffect(() => {
+    const apply = () => setFskTick((n) => n + 1);
+    window.addEventListener(FSK_UPDATED_EVENT, apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+  const donationVisible = useMemo(() => hasFskFor("money:donate"), [fskTick]);
+
   const donationPurpose = t("money.purposeValue");
   const epcPayload = useMemo(
     () => buildEpcPayload(DONATION_RECIPIENT, DONATION_IBAN, donationPurpose),
@@ -154,73 +196,85 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             die Nachbarseiten bei gleichem Rand. */}
         <div className="max-w-lg mx-auto space-y-5">
 
-          {/* 593a: Geld-Bereich — auf unbestätigtem Gerät Hinweis + Weg zur
-              Bestätigung. Hier wird zwar nur eine Konto-Nummer angezeigt, aber
-              wer sie zum Überweisen abliest, soll wissen, ob er auf einem
-              bestätigten Gerät sitzt. */}
-          <DeviceConfirmBanner />
+          {donationVisible && (
+            <>
+              {/* 593a: Geld-Bereich — auf unbestätigtem Gerät Hinweis + Weg zur
+                  Bestätigung. Hier wird zwar nur eine Konto-Nummer angezeigt, aber
+                  wer sie zum Überweisen abliest, soll wissen, ob er auf einem
+                  bestätigten Gerät sitzt. Ohne Konto-Nummer (unter 12) gibt es
+                  nichts abzulesen — darum steht das Banner mit im Spenden-Teil. */}
+              <DeviceConfirmBanner />
 
-          {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun. */}
-          <NoticeBox tone="accent">
-            {t("money.voluntaryNotice")}
-          </NoticeBox>
+              {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun.
+                  Bewertet die Spende, gehört also mit ihr weg (siehe Kopf). */}
+              <NoticeBox tone="accent">
+                {t("money.voluntaryNotice")}
+              </NoticeBox>
+            </>
+          )}
 
           {/* Direkt darunter, woran der Bereich ist: hier wird gerade nicht
               weitergebaut. Neutraler Ton — eine Einordnung, kein Hinweis, den
               man befolgen müsste. Reihenfolge wie in der Anleitung
-              (`9 Geld Bedienung.md`): erst freiwillig, dann der Stand. */}
+              (`9 Geld Bedienung.md`): erst freiwillig, dann der Stand. Unter 12
+              ist er zusammen mit dem Titel alles, was hier steht — wahr, kein
+              leerer Schirm, und er nennt kein Alter. */}
           <NoticeBox tone="info" icon={<Info size={14} />}>
             {t("money.devPausedNotice")}
           </NoticeBox>
 
-          {/* Leitsatz in einfachem Deutsch. */}
-          <div className="bg-surface border border-line rounded-2xl p-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl ${green.bgSoft} ${green.text}`}>
-                <Server size={20} aria-hidden="true" />
-              </span>
-              <h2 className="text-base font-bold text-fg">{t("money.introTitle")}</h2>
-            </div>
-            <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
-          </div>
+          {donationVisible && (
+            <>
+              {/* Leitsatz in einfachem Deutsch. */}
+              <div className="bg-surface border border-line rounded-2xl p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-flex items-center justify-center w-9 h-9 rounded-xl ${green.bgSoft} ${green.text}`}>
+                    <Server size={20} aria-hidden="true" />
+                  </span>
+                  <h2 className="text-base font-bold text-fg">{t("money.introTitle")}</h2>
+                </div>
+                <p className="text-sm text-fg-muted leading-relaxed">{t("money.intro")}</p>
+              </div>
 
-          {/* Überweisungs-QR im GiroCode-Format (eigener Generator). */}
-          <div className="flex flex-col items-center gap-3">
-            <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
-            <p className="text-xs text-fg-muted text-center max-w-[260px] leading-relaxed">
-              {t("money.qrCaption")}
-            </p>
-          </div>
+              {/* Überweisungs-QR im GiroCode-Format (eigener Generator). */}
+              <div className="flex flex-col items-center gap-3">
+                <QrCodeTile value={epcPayload} ariaLabel={t("money.qrAria")} maxWidthClass="max-w-[240px]" />
+                <p className="text-xs text-fg-muted text-center max-w-[260px] leading-relaxed">
+                  {t("money.qrCaption")}
+                </p>
+              </div>
 
-          {/* Kopierbare Felder. */}
-          <div className="bg-surface border border-line rounded-2xl p-4 space-y-4">
-            {/* Empfänger zuerst: wer von Hand überweist, braucht ihn — und die
-                Bank vergleicht den Namen mit dem Kontoinhaber und warnt sonst. */}
-            <CopyField
-              label={t("money.recipientLabel")}
-              hint={t("money.recipientHint")}
-              value={DONATION_RECIPIENT}
-              copyAriaLabel={t("money.copyRecipientAria")}
-              onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
-              copied={copiedField === "recipient"}
-            />
-            <CopyField
-              label={t("money.ibanLabel")}
-              hint={t("money.ibanHint")}
-              value={DONATION_IBAN}
-              copyAriaLabel={t("money.copyIbanAria")}
-              onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
-              copied={copiedField === "iban"}
-            />
-            <CopyField
-              label={t("money.purposeLabel")}
-              hint={t("money.purposeHint")}
-              value={donationPurpose}
-              copyAriaLabel={t("money.copyPurposeAria")}
-              onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
-              copied={copiedField === "purpose"}
-            />
-          </div>
+              {/* Kopierbare Felder. */}
+              <div className="bg-surface border border-line rounded-2xl p-4 space-y-4">
+                {/* Empfänger zuerst: wer von Hand überweist, braucht ihn — und die
+                    Bank vergleicht den Namen mit dem Kontoinhaber und warnt sonst. */}
+                <CopyField
+                  label={t("money.recipientLabel")}
+                  hint={t("money.recipientHint")}
+                  value={DONATION_RECIPIENT}
+                  copyAriaLabel={t("money.copyRecipientAria")}
+                  onCopy={() => copy("recipient", DONATION_RECIPIENT, t("money.copiedRecipient"))}
+                  copied={copiedField === "recipient"}
+                />
+                <CopyField
+                  label={t("money.ibanLabel")}
+                  hint={t("money.ibanHint")}
+                  value={DONATION_IBAN}
+                  copyAriaLabel={t("money.copyIbanAria")}
+                  onCopy={() => copy("iban", DONATION_IBAN, t("money.copiedIban"))}
+                  copied={copiedField === "iban"}
+                />
+                <CopyField
+                  label={t("money.purposeLabel")}
+                  hint={t("money.purposeHint")}
+                  value={donationPurpose}
+                  copyAriaLabel={t("money.copyPurposeAria")}
+                  onCopy={() => copy("purpose", donationPurpose, t("money.copiedPurpose"))}
+                  copied={copiedField === "purpose"}
+                />
+              </div>
+            </>
+          )}
 
         </div>
       </div>

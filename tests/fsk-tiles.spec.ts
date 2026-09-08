@@ -1,15 +1,18 @@
 /**
  * FSK-Stufen an den Kacheln (1057d).
  *
- * Der Katalog (`Doku/Agenten/FSK-Stufen.md`) stellt „Geld" und „Entdecken" auf
- * FSK 18; alle übrigen sieben Kacheln liegen bei 0. Regel 1 des Katalogs ist
+ * Der Katalog (`Doku/Agenten/FSK-Stufen.md`) stellt „Entdecken" auf FSK 18; die
+ * übrigen acht Kacheln liegen bei 0 — „Geld" seit 1354j auch: die 18 war mit
+ * Art. 28 DSA begründet, der uns nach Art. 19 gar nicht bindet. Gestuft ist
+ * seitdem die SPENDE in der Kachel (`money:donate`, 12), nicht die Tür; das
+ * prüft `money-donation-fsk.spec.ts`. Regel 1 des Katalogs ist
  * schärfer als „gesperrt": wer die Stufe nicht hat, sieht die Funktion **gar
  * nicht** — kein grauer Knopf, kein Schloss, kein „ab 18 verfügbar". Ein Hinweis
  * weckt bei Kindern nur Begehrlichkeiten.
  *
  * Geprüft wird darum beides, sonst wäre der Test auch mit einer kaputten
  * Startseite grün:
- *   1. FSK 6  → Geld und Entdecken FEHLEN, die anderen sieben sind da.
+ *   1. FSK 6  → Entdecken FEHLT, die anderen acht sind da (Geld darunter).
  *   2. FSK 18 → alle neun sind da.
  *   3. Unter 6 steht auch kein Ersatz-Text („Demnächst", „ab 18", Schloss).
  *   4. Die Startseiten-EINSTELLUNG blendet sie ebenso aus — stünden sie dort,
@@ -19,8 +22,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /** Alle Kacheln laut `dashboard-tiles.ts`, mit ihrer Stufe aus dem Katalog. */
-const TILES_FREE = ['menschen', 'calendar', 'kreis', 'diary', 'community', 'world', 'cloud'] as const;
-const TILES_ADULT = ['money', 'discover'] as const;
+const TILES_FREE = ['menschen', 'calendar', 'kreis', 'diary', 'community', 'world', 'cloud', 'money'] as const;
+const TILES_ADULT = ['discover'] as const;
 
 /**
  * Identität anlegen und die App auf einer bestimmten Stufe hochfahren.
@@ -77,7 +80,7 @@ async function openAppWithFsk(page: Page, level: number): Promise<void> {
 }
 
 test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
-  test('FSK 6: Geld und Entdecken sind gar nicht da, der Rest schon', async ({ page }) => {
+  test('FSK 6: Entdecken ist gar nicht da, der Rest schon', async ({ page }) => {
     await openAppWithFsk(page, 6);
 
     for (const tile of TILES_FREE) {
@@ -121,11 +124,11 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     await expect(page.locator('[data-testid^="dashboard-tile-"].opacity-50')).toHaveCount(0);
   });
 
-  test('FSK 6: auch die Startseiten-Einstellung nennt Geld und Entdecken nicht', async ({ page }) => {
+  test('FSK 6: die Startseiten-Einstellung nennt Entdecken nicht, Geld schon', async ({ page }) => {
     // Zweite Stelle, an der die Namen sonst stehen blieben: die Kachel-Liste
     // unter „Startbildschirm". Wäre nur die Startseite gefiltert, hieße es dort
-    // weiter „Geld" und „Entdecken" — das Ausblenden wäre halb und der Hinweis
-    // damit wieder da.
+    // weiter „Entdecken" — das Ausblenden wäre halb und der Hinweis damit
+    // wieder da.
     await page.goto('/');
     await page.evaluate(async (lvl) => {
       const m = await import('/tests/fsk-tiles.mount.ts');
@@ -136,11 +139,13 @@ test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
     await expect(host).toBeVisible();
     const text = (await host.innerText()).toLowerCase();
 
-    // Die sieben freien Kacheln stehen da …
+    // Die acht freien Kacheln stehen da …
     expect(text, 'Menschen gehört in die Liste').toContain('menschen');
     expect(text, 'Tagebuch gehört in die Liste').toContain('tagebuch');
-    // … die beiden 18er nicht.
-    expect(text, 'Geld darf unter der Stufe nicht in der Liste stehen').not.toContain('geld');
+    // … Geld seit 1354j ebenfalls: die Kachel liegt bei 0, gestuft ist die
+    // Spende darin. Stünde sie hier nicht, wäre die Tür wieder zu.
+    expect(text, 'Geld liegt bei 0 und gehört in die Liste').toContain('geld');
+    // … nur der 18er nicht.
     expect(text, 'Entdecken darf unter der Stufe nicht in der Liste stehen').not.toContain('entdecken');
   });
 

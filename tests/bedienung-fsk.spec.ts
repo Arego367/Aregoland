@@ -8,10 +8,20 @@
  * erklärt sie. Heute trifft das `9 Geld Bedienung.md`, mit Konto-Nummer,
  * Überweisungscode und Anleitung zum Überweisen.
  *
+ * 1354t: Die Schwelle ist von 18 auf 12 gewandert, sie ist nicht weggefallen.
+ * Bis dahin hing das Kapitel an der KACHEL (`tile:money`, damals 18); die steht
+ * seit 1354j auf 0, und über sie gemessen wäre das Kapitel damit für JEDES
+ * Konto frei — mit IBAN und Anleitung zum Überweisen. Ein Kapitel hängt darum
+ * an dem Merkmal, das seinen INHALT trägt: hier `money:donate` (12).
+ *
  * Geprüft werden alle Wege in den Text, nicht nur der offensichtliche:
  *   1. FSK 6  → „Geld" fehlt in der Liste.
  *   2. FSK 6  → die Volltext-Suche findet es auch über ein Wort AUS DEM TEXT nicht.
- *   3. FSK 18 → beides ist da (sonst wäre 1 und 2 auch mit kaputter Liste grün).
+ *   3. FSK 12 → beides ist da (sonst wäre 1 und 2 auch mit kaputter Liste grün).
+ *
+ * Die Gegenprobe steht bewusst auf 12 und nicht mehr auf 18: sie nagelt die
+ * Grenze fest, wo sie steht. Mit 18 bliebe der Lauf auch dann grün, wenn das
+ * Kapitel versehentlich erst ab 16 erschiene.
  *
  * Der Sprung-Verweis (0.1.34) und das Auflösen der offenen Datei hängen am
  * selben gefilterten Index wie Liste und Suche — sie sind damit von derselben
@@ -71,10 +81,11 @@ test('FSK 6: auch die Volltext-Suche führt nicht zum Geld-Kapitel', async ({ pa
   await expect(page.getByRole('button', { name: 'Geld', exact: true })).toHaveCount(0);
 });
 
-test('FSK 18: Liste und Suche zeigen das Geld-Kapitel', async ({ page }) => {
+test('FSK 12: Liste und Suche zeigen das Geld-Kapitel', async ({ page }) => {
   // Gegenprobe — ohne sie wären die beiden Prüfungen oben auch mit einer
-  // komplett kaputten Bedienung grün.
-  await openBedienung(page, 18);
+  // komplett kaputten Bedienung grün. 12 statt 18: genau die Stufe, ab der das
+  // Kapitel erscheinen soll.
+  await openBedienung(page, 12);
 
   const eintrag = page.getByRole('button', { name: 'Geld', exact: true });
   await expect(eintrag).toBeVisible();

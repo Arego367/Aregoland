@@ -40,7 +40,13 @@ export const FSK_REQUIRED: Record<string, number> = {
   "tile:community": 0,   // Haus — die Kachel ist nur die Liste, gestuft ist der Inhalt
   "tile:world": 0,       // Welt — Inhalte nach eigener Stufe gefiltert
   "tile:cloud": 0,       // Wolke — eigenes Gerät/Nest harmlos, Fremd-Anbieter siehe unten
-  "tile:money": 18,      // Spenden-QR, IBAN — keine Zahlungs-Aufforderung an Kinder (R1, Art. 28 DSA)
+  // 1354: von 18 auf 0. Die 18 war mit Art. 28 DSA begründet — der bindet uns
+  // nach Art. 19 gar nicht (`Doku/Agenten/Rechtspflichten.md`), und er zielt auf
+  // Werbung und Druck, nicht auf eine stehende Seite mit einer IBAN. Aras,
+  // 1354g: „Das mit der Spende für mich ist keine Aufforderung." Getragen wird
+  // die 0 davon, dass die Spende DARIN ihre eigene Stufe trägt (`money:donate`,
+  // 12) — die Kachel ist die Tür, gestuft ist, was dahinter liegt.
+  "tile:money": 0,
   "tile:discover": 18,   // Dating, Freundschaften, Reisen, Events, Networking
 
   // Menschen
@@ -68,6 +74,20 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Mein Konto
   "account:al-id-change": 12,   // AL-ID wechseln
   "account:profile-split": 18,  // abgespaltenes Profil anlegen
+
+  // Geld
+  // 1354r: Die Kachel steht auf 0, der Spenden-Teil darin auf 12 — Aras hat ihn
+  // eigens mit einer Stufe versehen, damit ein Kind die Kachel öffnen kann und
+  // nur die Spende zubleibt. Was das Merkmal deckt, steht in `9 Geld Modul.md`
+  // (9.6): Leitsatz-Karte, Überweisungs-QR, die drei Kopier-Felder, der
+  // Freiwilligkeits-Hinweis und das Geräte-Banner darüber.
+  //
+  // Am Server hängt daran nichts, und das ist keine Auslassung: die
+  // Spenden-Seite ist IBAN, QR und Text, alles im Gerät — er vermittelt nichts,
+  // also gibt es nichts zu verweigern. Das hier ist damit AUSBLENDEN und wird
+  // nirgends als Riegel beschrieben (S7). Vermittelt er eines Tages doch etwas
+  // dazu, gehört dieselbe Zahl in seine Tabelle.
+  "money:donate": 12,          // Spenden-Teil im Geld-Bereich
 
   // Wolke
   "cloud:external-provider": 16, // Fremd-Anbieter anbinden (DSGVO Art. 8: 16 in Deutschland)
@@ -100,50 +120,59 @@ export function hasFskFor(feature: string): boolean {
 export const FSK_UPDATED_EVENT = "aregoland-fsk-updated";
 
 /**
- * Modul-Nummer → Kachel (1057k). Die Bedienungs-Anleitung ist 1:1 nach Modulen
- * aufgebaut (`<N> <Modul> Bedienung.md`), also erbt ein Kapitel die Stufe SEINES
- * Moduls — es gibt keine zweite Zuordnung, die auseinanderlaufen könnte.
+ * Modul-Nummer → FSK-Merkmal (1057k, erweitert 1354). Die Bedienungs-Anleitung
+ * ist 1:1 nach Modulen aufgebaut (`<N> <Modul> Bedienung.md`), also erbt ein
+ * Kapitel die Stufe SEINES Moduls — es gibt keine zweite Zuordnung, die
+ * auseinanderlaufen könnte.
  *
- * **Darum ist die nächste gestufte Anleitung kein Umbau, sondern gar nichts:**
- * sobald die Kachel eines Moduls eine Stufe bekommt, ist sein Kapitel mit
- * gestuft. Für Entdecken (Modul 8) gilt das schon, obwohl es dort heute noch
- * keine eigene Datei gibt.
+ * Darum ist die nächste gestufte Anleitung kein Umbau, sondern gar nichts:
+ * sobald ein Modul eine Stufe bekommt, ist sein Kapitel mit gestuft. Für
+ * Entdecken (Modul 8) gilt das schon, obwohl es dort heute noch keine eigene
+ * Datei gibt.
+ *
+ * Hier stand bis 1354 die KACHEL, nicht das Merkmal. Das trug, solange jedes
+ * Modul genau eine Stufe hatte — an seiner Kachel. Beim Geld sind es seit 1354
+ * zwei: die Kachel auf 0, die Spende darin auf 12. Über die Kachel gemessen
+ * wäre `9 Geld Bedienung.md` damit für JEDES Konto frei, mit IBAN und Anleitung
+ * zum Überweisen — also die Erklärung einer Funktion, die der Leser gar nicht
+ * hat. Genau das verbietet der Katalog schärfer als jede graue Kachel. Ein
+ * Kapitel hängt darum an dem Merkmal, das seinen Inhalt trägt.
  *
  * Nicht aufgeführte Nummern haben keine Kachel und liegen bei 0: die Übersicht
  * (0), Mein Konto (2) und die Startseite selbst (3).
  */
-const BEDIENUNG_MODUL_KACHEL: Record<string, string> = {
-  "4": "menschen",
-  "5": "calendar",
-  "6": "community",
-  "7": "world",
-  "8": "discover",
-  "9": "money",
-  "10": "cloud",
-  "11": "kreis",
-  "12": "diary",
+const BEDIENUNG_MODUL_MERKMAL: Record<string, string> = {
+  "4": "tile:menschen",
+  "5": "tile:calendar",
+  "6": "tile:community",
+  "7": "tile:world",
+  "8": "tile:discover",
+  "9": "money:donate",   // 1354: das Kapitel erklärt die Spende, nicht die Kachel
+  "10": "tile:cloud",
+  "11": "tile:kreis",
+  "12": "tile:diary",
 };
 
 /**
  * Darf dieses Konto dieses Bedienungs-Kapitel überhaupt sehen? (1057k)
  *
  * Die Anleitung ist selbst Oberfläche und folgt Katalog-Regel 1. Ein Kapitel
- * eines gestuften Moduls ist unter der Stufe **nicht erreichbar** — nicht in der
+ * eines gestuften Moduls ist unter der Stufe NICHT erreichbar — nicht in der
  * Liste, nicht über die Suche, nicht über einen Sprung-Verweis (0.1.34). Sonst
  * wäre es ein STÄRKERER Hinweis als die graue Kachel, die wir verboten haben:
  * es nennt die Funktion nicht nur, es erklärt sie. Heute trifft das
  * `9 Geld Bedienung.md` — mit Konto-Nummer und Anleitung zum Überweisen.
  *
  * Der Dateiname beginnt mit der Modul-Nummer; alles ohne führende Zahl oder ohne
- * Eintrag oben ist frei. Das ist bewusst **nicht** fail-closed auf 18: die
+ * Eintrag oben ist frei. Das ist bewusst NICHT fail-closed auf 18: die
  * Anleitung ist Hilfe, und eine Hilfe, die sich versehentlich selbst wegsperrt,
  * lässt Menschen im Regen stehen (dieselbe Linie wie „Nie eine Stufe" für Support
  * und Notfall-Hilfe). Die Stufe kommt trotzdem aus derselben einen Quelle — der
- * Kachel-Zuordnung oben.
+ * Merkmals-Zuordnung oben.
  */
 export function mayReadBedienung(file: string): boolean {
   const nummer = /^(\d+)\s/.exec(file)?.[1];
-  const kachel = nummer ? BEDIENUNG_MODUL_KACHEL[nummer] : undefined;
-  if (!kachel) return true;
-  return hasFskFor(`tile:${kachel}`);
+  const merkmal = nummer ? BEDIENUNG_MODUL_MERKMAL[nummer] : undefined;
+  if (!merkmal) return true;
+  return hasFskFor(merkmal);
 }
