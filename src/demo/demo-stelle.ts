@@ -53,12 +53,19 @@
  * Bildschirme lädt. Der Startbildschirm steht dort bewusst nicht drin.
  */
 import { SCREEN_CHUNKS } from "@/app/screen-chunks";
+import { MENSCHEN, SICHT_NEU, voll } from "./demo-menschen";
 
 /** Woran das einbettende Fenster diese Nachricht erkennt. */
 export const STELLE_TYP = "aregoland-demo-stelle";
 
 /** Zählt hoch, wenn sich die FORM der Nachricht ändert — nicht ihr Inhalt. */
 export const STELLE_FASSUNG = 1;
+
+/** Woran das einbettende Fenster die Liste der Sichten erkennt (1703aq). */
+export const SICHTEN_TYP = "aregoland-demo-sichten";
+
+/** Eigene Fassung, weil es eine eigene Nachricht ist. */
+export const SICHTEN_FASSUNG = 1;
 
 /** Das Attribut, unter dem die App ihren Ort an die Wurzel schreibt. */
 const ORT_ATTRIBUT = "data-screen";
@@ -70,6 +77,20 @@ export interface StelleNachricht {
   bildschirm: string;
   /** Fertiger Text für den Menschen — derselbe Ort, nur ausgeschrieben. */
   text: string;
+}
+
+export interface SichtenNachricht {
+  typ: typeof SICHTEN_TYP;
+  fassung: number;
+  /**
+   * Alle Sichten, aus denen die Demo starten kann.
+   *
+   * `name` ist `null`, wo es keinen Menschen gibt — heute nur beim frischen
+   * Gerät. Die BESCHRIFTUNG dafür gehört dem Fenster, das die Auswahl zeigt:
+   * „noch kein Konto" ist keine Angabe aus dem Datenblatt, sondern ein Wort
+   * für einen Zustand, und die App spricht 27 Sprachen, AL eine.
+   */
+  sichten: { id: string; name: string | null }[];
 }
 
 /**
@@ -118,6 +139,31 @@ export function startDemoStelleMeldung(): void {
   if (window.parent === window) return;
   const ziel = zielUrsprung();
   if (!ziel) return;
+
+  /*
+   * ZUERST die Liste der Sichten, EINMAL. Sie ändert sich während einer
+   * Sitzung nicht — anders als die Stelle, die bei jedem Wechsel kommt.
+   *
+   * WARUM SIE ÜBERHAUPT HINAUSGEHT: Das einbettende Fenster soll sie nicht
+   * abschreiben müssen. Eine von Hand geführte Liste dort stünde beim nächsten
+   * Menschen im Datenblatt still daneben, und niemandem fiele es auf — dieselbe
+   * Sorte Drift wie bei einer zweiten Fassung der Adresse. Hier ist sie aus
+   * `MENSCHEN` gebaut, also aus derselben Quelle, aus der die Demo startet.
+   *
+   * EIGENE NACHRICHT MIT EIGENER FASSUNG, nicht ein Feld mehr an der Stelle:
+   * Wer eine bekannte Fassung um ein Feld erweitert, macht aus „ich verstehe
+   * dich" eine Halbwahrheit — der Empfänger nimmt sie an und sieht das neue
+   * Feld nicht. Zwei Nachrichten können unabhängig voneinander wachsen.
+   */
+  const sichten: SichtenNachricht = {
+    typ: SICHTEN_TYP,
+    fassung: SICHTEN_FASSUNG,
+    sichten: [
+      ...MENSCHEN.map((m) => ({ id: m.id as string, name: voll(m) })),
+      { id: SICHT_NEU, name: null },
+    ],
+  };
+  window.parent.postMessage(sichten, ziel);
 
   let zuletzt: string | null = null;
   const melden = (): void => {

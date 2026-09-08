@@ -353,12 +353,22 @@ test('Die Demo meldet dem Rahmen ihre Stelle — und nur sie', async ({ page, ba
 
   // Die erste Meldung: der Startbildschirm.
   await expect
-    .poll(() => page.evaluate(() => (window as any).__meldungen.length), {
-      timeout: 15_000,
-      message: 'die Demo meldet sich überhaupt',
-    })
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle')
+              .length,
+        ),
+      {
+        timeout: 15_000,
+        message: 'die Demo meldet sich überhaupt',
+      },
+    )
     .toBeGreaterThan(0);
-  const erste = await page.evaluate(() => (window as any).__meldungen[0]);
+  const erste = await page.evaluate(
+    () => (window as any).__meldungen.find((m: any) => m.typ === 'aregoland-demo-stelle'),
+  );
   expect(erste.typ, 'die Meldung ist als solche erkennbar').toBe('aregoland-demo-stelle');
   expect(erste.bildschirm, 'gemeldet wird der Startbildschirm').toBe('dashboard');
   expect(erste.text, 'der Text nennt die Fundstelle in App.tsx').toContain(
@@ -369,13 +379,21 @@ test('Die Demo meldet dem Rahmen ihre Stelle — und nur sie', async ({ page, ba
   // Klick prüfte alles darunter nur, dass die erste Meldung noch dasteht.
   await rahmen()!.getByRole('button', { name: /Menschen/i }).first().click();
   await expect
-    .poll(() => page.evaluate(() => (window as any).__meldungen.length), {
-      timeout: 15_000,
-      message: 'der Wechsel kommt als zweite Meldung an',
-    })
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle')
+              .length,
+        ),
+      {
+        timeout: 15_000,
+        message: 'der Wechsel kommt als zweite Meldung an',
+      },
+    )
     .toBeGreaterThan(1);
   const zweite = await page.evaluate(() => {
-    const m = (window as any).__meldungen;
+    const m = (window as any).__meldungen.filter((x: any) => x.typ === 'aregoland-demo-stelle');
     return m[m.length - 1];
   });
   expect(zweite.bildschirm, 'der Wechsel wird gemeldet').not.toBe('dashboard');
@@ -383,15 +401,50 @@ test('Die Demo meldet dem Rahmen ihre Stelle — und nur sie', async ({ page, ba
     `currentScreen === "${zweite.bildschirm}"`,
   );
 
+  // ── Die Liste der Sichten (1703aq) ──────────────────────────────────────
+  //
+  // Sie geht hinaus, damit das einbettende Fenster sie nicht abschreiben muss.
+  // Geprüft wird nicht gegen eine Namensliste hier — das wäre dieselbe zweite
+  // Fassung, die der Auftrag vermeiden will —, sondern gegen die Adressen, die
+  // die Demo selbst annimmt: JEDE gemeldete Kennung muss die Demo starten
+  // können, und die Zahl muss zu den vier Sichten plus dem frischen Gerät
+  // passen. Ein neuer Mensch im Datenblatt läuft damit mit, ein verschluckter
+  // fällt auf.
+  const sichtenNachricht = await page.evaluate(() =>
+    (window as any).__meldungen.find((m: any) => m.typ === 'aregoland-demo-sichten') ?? null,
+  );
+  expect(sichtenNachricht, 'die Demo meldet ihre Sichten').not.toBeNull();
+  expect(sichtenNachricht.fassung, 'mit eigener Fassung').toBe(1);
+  const ids = (sichtenNachricht.sichten as { id: string; name: string | null }[]).map((x) => x.id);
+  expect(new Set(ids).size, 'jede Kennung kommt einmal vor').toBe(ids.length);
+  expect(ids.length, 'vier Menschen und das frische Gerät').toBeGreaterThanOrEqual(5);
+  // Genau EINE Sicht ist kein Mensch — das frische Gerät. Seine Beschriftung
+  // gehört dem Fenster, nicht der App.
+  const ohneNamen = (sichtenNachricht.sichten as { name: string | null }[]).filter((x) => !x.name);
+  expect(ohneNamen.length, 'genau eine Sicht ohne Menschen-Namen').toBe(1);
+
   // DER ORT, NIE DER INHALT. Die Demo trägt lauter Namen; keiner davon darf in
   // einer Meldung stehen. Geprüft wird der GANZE Nachrichtentext, nicht ein
   // einzelnes Feld — ein neues Feld fiele sonst durch das Netz.
-  const alles = await page.evaluate(() => JSON.stringify((window as any).__meldungen));
+  // Gezählt werden die STELLEN-Meldungen. Die Sichten-Nachricht trägt Namen mit
+  // Absicht — sie ist die Liste, aus der die Auswahl gebaut wird, und ein Name
+  // dort ist kein Inhalt eines Bildschirms.
+  const alles = await page.evaluate(() =>
+    JSON.stringify(
+      (window as any).__meldungen.filter((m: any) => m.typ === 'aregoland-demo-stelle'),
+    ),
+  );
   for (const name of ['Wilkat', 'Karin', 'Emma', 'Mia', 'Grabowski', 'Harz', 'AL-10024']) {
     expect(alles, `kein Inhalt in der Meldung: ${name}`).not.toContain(name);
   }
   const felder = await page.evaluate(() =>
-    Array.from(new Set((window as any).__meldungen.flatMap((m: any) => Object.keys(m)))).sort(),
+    Array.from(
+      new Set(
+        (window as any).__meldungen
+          .filter((m: any) => m.typ === 'aregoland-demo-stelle')
+          .flatMap((m: any) => Object.keys(m)),
+      ),
+    ).sort(),
   );
   expect(felder, 'die Meldung trägt genau vier Felder').toEqual([
     'bildschirm',

@@ -24,6 +24,15 @@
 /** Die vier Sichten des Datenblatts. */
 export type SichtId = "aras" | "karin" | "emma" | "mia";
 
+/**
+ * „Noch kein Konto" — ein frisches Gerät, wie es aus dem Laden kommt.
+ *
+ * Steht HIER und nicht beim Einstieg, obwohl es kein Mensch ist: Es ist eine
+ * SICHT, und wer die Liste der Sichten braucht, braucht sie vollständig. Läge
+ * sie an zwei Orten, fehlte sie irgendwann an einem.
+ */
+export const SICHT_NEU = "neu";
+
 export interface DemoGeraet {
   name: string;
   kind: "android";

@@ -26,13 +26,10 @@
 
 import { installDemoIsolation } from "./demo-isolation";
 import { startDemoStelleMeldung } from "./demo-stelle";
-import { MENSCHEN, type SichtId } from "./demo-menschen";
+import { MENSCHEN, SICHT_NEU, type SichtId } from "./demo-menschen";
 
 /** Der Parameter, an dem der Einstieg die Demo erkennt. */
 export const DEMO_MARKER = "demo";
-
-/** „Noch kein Konto" — ein frisches Gerät, wie es aus dem Laden kommt. */
-export const SICHT_NEU = "neu";
 
 /**
  * Aus wessen Sicht die Demo läuft — der WERT des Demo-Parameters (1703ap).
