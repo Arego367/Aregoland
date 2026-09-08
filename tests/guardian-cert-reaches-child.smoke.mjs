@@ -282,7 +282,21 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
       // Fingerabdruck-Konto: nur dort fehlt die Beglaubigung ueberhaupt je.
       keyType: opts.touch === false ? "jwk" : "android-keystore", keystoreAlias: "x",
       isMainDevice: true, createdAt: "2026-01-01T00:00:00.000Z",
-      ...(opts.kindKonto ? { is_child: true, guardians: ["x".repeat(24)] } : {}),
+      // 1657j: `isChildAccount` liest ZWEI Formen (`is_child === true` ODER
+      // `accountType === "child"`, siehe `child-lock.ts`). `kindKonto: true`
+      // meint die erste, `kindKonto: "<wort>"` setzt `accountType: "<wort>"` —
+      // mit `"child"` die zweite Form, mit irgendetwas anderem die Gegenprobe
+      // auf den GENAUEN Vergleich. Beide Formen gefahren, sonst faellt die
+      // zweite spaeter aus `isChildAccount` heraus und dieser Lauf bleibt
+      // gruen — die Sorte, die still bricht.
+      //
+      // Die Fallunterscheidung fragt `=== true` und nicht bloss auf
+      // Wahrheitswert: beim ersten Anlauf tat sie das, und damit wurde JEDE
+      // Zeichenkette zu `is_child: true` — die Gegenprobe unten war dann ein
+      // echtes Kind-Konto und fiel zu Recht um. Genau dafuer ist sie da.
+      ...(opts.kindKonto === true ? { is_child: true, guardians: ["x".repeat(24)] }
+        : typeof opts.kindKonto === "string" ? { accountType: opts.kindKonto, guardians: ["x".repeat(24)] }
+        : {}),
     }));
     const roster = { [handy.deviceId]: selbst };
     if (opts.zweitgeraet !== false) roster[pc.deviceId] = zweitgeraet;
@@ -346,6 +360,31 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
      "Kind-Konto ohne Zweitgeraet: kein Hinweis");
   ok(fall({ kontakte: true, kindKonto: true, touch: false }) === "none",
      "Kind-Konto als Software-Konto: kein Hinweis (es beglaubigt sich touch-frei selbst)");
+
+  // 1657j: DIESELBEN Zusicherungen ueber die ZWEITE Kind-Form (`accountType`).
+  // Der Prueferf hat beide gefahren und beide tragen (1657f) — ungedeckt war
+  // nicht das Verhalten, sondern der HALT. Ohne diese Zeilen koennte die zweite
+  // Form spaeter aus `isChildAccount` fallen, ohne dass etwas rot wird.
+  // JEDE dieser Zeilen setzt `kinder: true` DAZU, und das ist der ganze Punkt:
+  // ohne verknuepfte Kinder haengt das Ergebnis gar nicht an `isChildAccount`,
+  // und die Zeile waere trivial wahr. Beim ersten Anlauf stand hier
+  // `fall({ kontakte: true, kindKonto: "child" }) === "contacts"` — gemessen
+  // blieb das gruen, auch als die zweite Form ganz aus `isChildAccount` heraus
+  // war. Erst mit `kinder: true` faellt der Verwalter-Text weg oder eben nicht,
+  // und genau dieser Unterschied ist die zweite Form.
+  ok(fall({ kinder: true, kontakte: true, kindKonto: "child" }) === "contacts",
+     "Kind-Konto ueber `accountType`: Verwalter-Fall faellt aus, Kontakt-Fall bleibt");
+  ok(fall({ kinder: true, gruppe: true, kindKonto: "child" }) === "groups",
+     "Kind-Konto ueber `accountType`: Verwalter-Fall faellt aus, Kreis-Fall bleibt");
+  ok(fall({ kinder: true, kindKonto: "child" }) === "none",
+     "Kind-Konto ueber `accountType`: KEIN Verwalter-Text");
+  // Und die Gegenprobe, ohne die die drei Zeilen nichts sagen: `accountType`
+  // mit einem ANDEREN Wert ist kein Kind-Konto. Sie nagelt den genauen
+  // Vergleich fest — ohne sie waere „`accountType` ist ueberhaupt gesetzt"
+  // genauso gruen, und aus einem Erwachsenen mit gesetztem Feld wuerde still
+  // ein Kind.
+  ok(fall({ kinder: true, kindKonto: "adult" }) === "guardian",
+     "Gegenprobe: `accountType` mit anderem Wert ist KEIN Kind (Verwalter-Text steht)");
   ok(fall({}) === "none",
      "weder Kinder noch Kontakte noch Gruppe: kein Hinweis (niemand, dem gegenueber es zaehlt)");
 

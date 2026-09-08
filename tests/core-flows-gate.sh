@@ -5110,6 +5110,30 @@ SMOKE_TESTS=(
   #        Mutant „Kind-Riegel wieder oben" wird auf DERSELBEN Laufzeit rot
   #        (3 Pruefungen). Ein Grün, das dort nicht auch rot werden kann, belegt
   #        nichts.
+  #        SEIT 1657j AUCH DIE ZWEITE KIND-FORM. `isChildAccount` liest ZWEI
+  #        (`is_child === true` ODER `accountType === "child"`, child-lock.ts);
+  #        der Lauf setzte nur die erste, `accountType` kam darin 0-mal vor
+  #        (Gegenprobe: `is_child` kam vor, die Suche greift also). Ungedeckt war
+  #        nicht das Verhalten — der Pruefer hat beide gefahren und beide tragen
+  #        (1657f) —, sondern der HALT: faellt die zweite Form spaeter aus
+  #        `isChildAccount`, bliebe der Lauf gruen.
+  #        JEDE der drei neuen Zeilen setzt `kinder: true` DAZU, und das ist der
+  #        Punkt. Ohne verknuepfte Kinder haengt das Ergebnis gar nicht an
+  #        `isChildAccount`, und die Zeile waere trivial wahr: gemessen blieb
+  #        `fall({ kontakte: true, kindKonto: "child" }) === "contacts"` gruen,
+  #        auch als die zweite Form ganz heraus war. Erst mit `kinder: true`
+  #        faellt der Verwalter-Text weg oder eben nicht.
+  #        Gemessen gegen 0f4c7d81, jeder Mutant vorher im Baum nachgewiesen:
+  #          zweite Form aus `isChildAccount` heraus   3 von 3 rot, an ALLEN drei
+  #                                                     neuen Halten
+  #          Vergleich aufgeweicht (`!!id.accountType`
+  #          statt `=== "child"`)                      3 von 3 rot, an der
+  #                                                     Gegenprobe-Zeile
+  #          heiler Baum                               gruen
+  #        Die Gegenprobe (`accountType: "adult"` ist KEIN Kind) nagelt den
+  #        genauen Vergleich fest — ohne sie waere „`accountType` ist ueberhaupt
+  #        gesetzt" genauso gruen, und aus einem Erwachsenen mit gesetztem Feld
+  #        wuerde still ein Kind.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
@@ -9153,6 +9177,63 @@ PLAYWRIGHT_TESTS=(
   #        als erster Term derselben Oder-Kette; dass sie darin steht, ist
   #        ablesbar, nicht gemessen. Steht so im Kopf der Datei.
   tests/cert-hint-locked.spec.ts
+  # MELDE-BEREICH DES BEGLAUBIGUNGS-HINWEISES — bleibt er beim Erscheinen
+  #        DERSELBE DOM-Knoten (1657g)? `GuardianCertBanner` laesst seit 1657a
+  #        einen leeren `role="status"`-Bereich stehen; der Grund ist **R5**:
+  #        eine Sprachausgabe liest eine Live-Region nur vor, wenn sich deren
+  #        INHALT aendert, waehrend sie schon im Baum steht. Seit 1657 ist das
+  #        Erscheinen mitten in der Sitzung der Regelfall (jemand kommt in einen
+  #        Kreis), nicht die Ausnahme.
+  #        DER GRIFF HING AN EINER ZWEITEN, LEISEREN BEDINGUNG: `role`/`aria-live`
+  #        muessen in BEIDEN Render-Zweigen am OBERSTEN Element stehen. React
+  #        gleicht nach Typ und Position ab — beide Zweige geben ein `div` an
+  #        derselben Stelle, der Knoten wird also weiterverwendet. Trug der
+  #        gefuellte Zweig die Rolle erst am KIND, verlor der wiederverwendete
+  #        Knoten sie, und die Region mit dem Text war ein NEUER Knoten, der mit
+  #        seinem Text hereinkam — genau die Lage, gegen die der Griff gebaut
+  #        ist. Gemessen im Browser (Pruefer, 1657g): markierter Knoten nachher
+  #        `role=null`, `aria-live=null`, ganzer Hinweis-Text. Der Griff stand da
+  #        und tat nichts.
+  #        WARUM EIN EIGENER LAUF UND KEINE ZEILE IN EINEM ALTEN — keiner der
+  #        bestehenden kann es sehen: `space-anchor-notice` fragt, OB eine
+  #        Statusregion mit `aria-live` da ist (wahr auch bei einem frisch
+  #        entstandenen Knoten, also genau im kaputten Fall); `cert-hint-locked`
+  #        liest TEXT hinter einer Sperre (**S16**); die `*.mount`-Laeufe der
+  #        Nachbar-Banner rendern EINEN Zustand, ein UEBERGANG kommt darin nicht
+  #        vor. Knoten-IDENTITAET ueber den Uebergang fragte niemand.
+  #        JEDER HALT HAT EINEN ANKER, und hier ist das keine Foermlichkeit: die
+  #        Zusicherung waere an einer leeren Seite trivial wahr („kein Knoten hat
+  #        die Marke verloren" stimmt ohne jeden Knoten). Erst muss der leere
+  #        Bereich WIRKLICH markiert sein, dann muss der Text WIRKLICH dastehen.
+  #        Dieselbe Bauform und derselbe Grund wie beim Nachbarn (1562at).
+  #        VERLAESSLICHKEIT — gemessen gegen 0f4c7d81, jeder Mutant vorher im
+  #        Baum nachgewiesen, jeder an SEINEM Halt:
+  #          heiler Baum                                  3 von 3 gruen
+  #          Rolle wieder ans KIND (der gemessene Stand)  3 von 3 rot, an der
+  #                                                        Haupt-Zusicherung
+  #          leerer Zweig rendert wieder `null`           rot, an ANKER 1
+  #          `aria-live` faellt weg                       rot, an der
+  #                                                        aria-live-Zeile
+  #        UND EINER, DER GRUEN BLEIBEN MUSS: nur die Gestaltung geaendert
+  #        (`px-3 pt-3` -> `px-4 pt-4 pb-1`, `max-w-2xl` -> `max-w-3xl`) — 3 von
+  #        3 gruen. Der Lauf haengt also an der Zusage, nicht an Klassennamen und
+  #        nicht an einer JSX-Form; er liest keine Zeile Quelltext.
+  #        WAS ER NICHT MISST: was eine echte Sprachausgabe daraus macht. Hier
+  #        ist keine. Gemessen ist der DOM-Zustand — die Voraussetzung, an der
+  #        der Griff haengt. Dieselbe Grenze wie beim Nachbarn.
+  #        GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (Node v22.23.2,
+  #        Basis df96b4bd) gruen in 9,7 s — und dort auch die Gegenprobe: der
+  #        Mutant „Rolle wieder ans Kind" wird auf DERSELBEN Laufzeit rot, mit
+  #        derselben Meldung. Ein Gruen, das dort nicht rot werden kann, belegt
+  #        nichts.
+  #        WIE DAS GEMESSEN WURDE, weil der erste Versuch teuer war: NICHT mit
+  #        `cp -a` des Baums — das zieht die verschachtelten `node_modules` von
+  #        `daemon`/`docs`/`signaling-server` mit, 19 G, und der Bau-Server lief
+  #        dabei auf 100 % Platte. Das Rot, das dabei herauskam, war ein Geist
+  #        des Aufbaus (`ENOSPC`), kein Befund. Richtig ist ein `git worktree`
+  #        aus `/root/Aregoland` (100 M) mit `node_modules` als Symlink, die
+  #        geaenderten Dateien per `scp` darauf, danach `git worktree remove`.
+  tests/cert-hint-live-region.spec.ts
   # S16 AN DER VOLLBILD-SPERRE SELBST (1605): hinter ihr ist NICHTS erreichbar —
   #        weder zu lesen noch auszuloesen. Der Lauf darueber sichert EINEN
   #        Hinweis zu; das hier ist die Ursache darunter, und sie betrifft jeden

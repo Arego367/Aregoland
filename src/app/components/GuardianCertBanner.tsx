@@ -148,9 +148,25 @@ export default function GuardianCertBanner() {
   // herein, sagt NVDA/JAWS/VoiceOver in aller Regel nichts (**R5**). Genau das
   // ist hier seit 1657 der Regelfall und nicht mehr die Ausnahme: der Hinweis
   // erscheint mitten in der Sitzung, sobald jemand in einen Kreis kommt
-  // (`aregoland-group-members-changed`). Übernommen von
-  // [[SpaceAnchorFailureNotice]], das denselben Griff und dieselbe Begründung
-  // trägt (**A13**).
+  // (`aregoland-group-members-changed`).
+  //
+  // ⚠️ DER GRIFF HÄNGT AN EINER ZWEITEN BEDINGUNG, UND DIE IST DIE LEISERE:
+  // `role`/`aria-live` müssen in BEIDEN Zweigen am OBERSTEN Element stehen.
+  // React gleicht nach Typ und Position ab — beide Zweige geben ein `div` an
+  // derselben Stelle, also wird DERSELBE DOM-Knoten weiterverwendet. Trägt der
+  // gefüllte Zweig die Rolle erst am Kind, verliert der wiederverwendete Knoten
+  // sie, und die Region mit dem Text ist ein NEUER Knoten, der mit seinem Text
+  // hereinkommt: also genau die Lage, gegen die dieser Griff gebaut ist.
+  // Gemessen im Browser (Prüfer, 1657g): der markierte Knoten trug nachher
+  // `role=null`, `aria-live=null` und den ganzen Hinweis-Text. Die Karte stand,
+  // der Griff sah richtig aus, und er tat nichts.
+  //
+  // Übernommen von [[SpaceAnchorFailureNotice]] (**A13**) — dort steht die Rolle
+  // in beiden Zweigen oben, und dort trägt sie auch (Gegenprobe des Prüfers am
+  // Vorbild: derselbe Knoten). Beim ersten Übernehmen kam nur der leere Zweig
+  // mit; **das Vorbild trägt seine Zusage in der FORM, nicht im Kommentar**, und
+  // die Form ist mir durchgerutscht. Wer hier die Schachtelung ändert, prüft
+  // beide Zweige zusammen, nie einen allein.
   //
   // **S16 bleibt unberührt:** der leere Bereich trägt keinen Text, verrät also
   // keine Beziehung — und hinter einer Sperre rendert `App.tsx` diese Komponente
@@ -176,9 +192,12 @@ export default function GuardianCertBanner() {
     setHint(deviceCertHintCase());
   };
 
+  // `role`/`aria-live` sitzen am OBERSTEN Element — dieselbe Stelle wie im
+  // leeren Zweig oben, damit der wiederverwendete Knoten sie behält. Nicht
+  // verschieben, ohne den leeren Zweig mitzunehmen (siehe dort).
   return (
-    <div className="px-3 pt-3">
-      <div role="status" aria-live="polite" className="max-w-2xl mx-auto">
+    <div role="status" aria-live="polite" className="px-3 pt-3">
+      <div className="max-w-2xl mx-auto">
         <StatusCard
           tone="warning"
           icon={<ShieldAlert size={20} aria-hidden="true" />}
