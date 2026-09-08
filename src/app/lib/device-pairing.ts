@@ -352,8 +352,11 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  *        den 834 schützen soll.
  *    Der Umschlag selbst ist unverändert dicht (E2E ans Zielgerät); offen ist,
  *    woher sein INHALT stammt. Was hier steht, ist die Berichtigung des
- *    Wortlauts (**S7**) — die Tür selbst ist noch keinem Deckblatt zugeteilt,
- *    der Befund liegt als 1628m beim CEO. Verhalten unverändert.
+ *    Wortlauts (**S7**) — das VERHALTEN ist unverändert. Die Tür selbst läuft
+ *    als Deckblatt **1752** („Anker über das Ersatzgerät"). Wer sie dort
+ *    schließt, nimmt diesen Absatz im selben Zug mit: er beschreibt dann einen
+ *    Zustand, den es nicht mehr gibt, und zeigt auf eine längst erledigte
+ *    Zuteilung.
  */
 export async function sendChildAccountAnchorToNewDevice(
   target: DeviceAddQr,

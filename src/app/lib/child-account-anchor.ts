@@ -50,10 +50,19 @@ export interface ChildAccountAnchor {
    * Anker-Satz GENAU AUS DIESER LISTE (`OnboardingScreen`, Weg „device"), die
    * Schnittmenge hat also beide Seiten vom Server. Das Verwalter-Gerät prüft
    * nichts nach und zeigt die Kennungen auch nirgends an. Gemessen vom Tester
-   * (1628m); Wortlaut berichtigt (**S7**), Verhalten unverändert — die Tür
-   * liegt als Befund beim CEO. Wer sie schließt, hat hier Material: die eigene
-   * Verwalter-Kennung kennt das Gerät, und ein zweiter Verwalter entsteht seit
-   * 1586f nur mit Zustimmung der bestehenden.
+   * (1628m); Wortlaut berichtigt (**S7**), Verhalten unverändert — die Tür läuft
+   * als Deckblatt **1752** („Anker über das Ersatzgerät"). Wer sie dort schließt,
+   * nimmt diesen Absatz im selben Zug mit.
+   *
+   * **Was das Verwalter-Gerät dafür an Material hat, ist gemessen und wenig:**
+   * `aregoland_linked_children` und `aregoland_guardian_approved` füllen sich
+   * beide aus `auth_ok` (Kopfzeilen von `guardian-audit-notify.ts` bzw.
+   * `child-lock.ts`), kommen also wieder vom Server. Sicher weiß dieses Gerät
+   * nur SEINE EIGENE Kennung — für den zweiten Verwalter-Platz, den ein
+   * Angreifer besetzt, gibt es heute keine gerätelokale Quelle. Steht hier,
+   * weil die naheliegende Vermutung („das Gerät kann die Angabe doch prüfen")
+   * einen Auftrag sonst hinter eine Quelle schickt, die es nicht gibt (CEO,
+   * gegen 1628m nachgesehen).
    */
   guardianIds: string[];
 }

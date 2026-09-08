@@ -116,7 +116,7 @@ export function addGuardianAnchor(guardianId: string): boolean {
 //       `OnboardingScreen` „device"): das frische Handy bildet seinen Anker-Satz
 //       aus Verwalter-IDs, die der SERVER geliefert hat. Dort füllt der Server
 //       also beide Seiten der Schnittmenge (gemessen, Tester 1628m); offen,
-//       Befund liegt beim CEO.
+//       läuft als Deckblatt 1752.
 
 /**
  * 834c: Den Anker-Satz am gemeinsamen Daten-Verteiler registrieren, damit er über
