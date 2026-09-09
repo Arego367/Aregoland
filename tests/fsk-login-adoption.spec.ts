@@ -37,7 +37,12 @@ import { waitForOwnAccount } from './seed-account';
  * 5. SIE GREIFT AUF DEM SCHIRM, nicht nur im Speicher. Eine App, die die Zahl
  *    ablegt und die Oberfläche bis zum nächsten Start auf der alten Stufe stehen
  *    lässt, hätte das Problem nur von „zweiter Start" auf „irgendwann später"
- *    verschoben. Geprüft im 18er-Fall an den beiden 18er-Kacheln, ohne Neuladen.
+ *    verschoben. Geprüft im 18er-Fall an der Entdecken-Kachel, ohne Neuladen.
+ *    Bis 1354 stand hier eine zweite Zeile auf die Geld-Kachel; die Kachel liegt
+ *    seitdem bei 0 und ist auf JEDER Stufe da, die Zeile konnte also nicht mehr
+ *    rot werden — gemessen (siehe unten). Sie ist raus statt mitgezählt zu
+ *    werden: eine Zusicherung, die nie fällt, sieht aus wie ein zweiter Beleg
+ *    und ist keiner.
  *
  * Aufbau wie `p2p-renegotiate.spec.ts`: echter Signaling-Server als Subprozess,
  * echte App über den Dev-Server dieses Arbeitsordners. Die Freischaltung kommt
@@ -414,21 +419,36 @@ test('Freischaltung auf 18 überlebt die Loslösung vom Verwalter im selben auth
   // dann nur von „zweiter Start" auf „irgendwann später" verschoben.
   //
   // Beim `goto` oben stand der lokale Spiegel noch auf 6, die Startseite rendert
-  // also OHNE die beiden 18er-Kacheln; sichtbar werden sie erst, wenn die
+  // also OHNE die Entdecken-Kachel (18); sichtbar wird sie erst, wenn die
   // übernommene Stufe wirkt. Hier wird seither NICHT neu geladen — was jetzt
   // steht, steht im selben Start.
   //
-  // Der Draht dahin ist `fskTick` im `DashboardScreen` (Zähler am
-  // `FSK_UPDATED_EVENT`, das `saveFsk` feuert), NICHT der gleichnamige Listener in
-  // `App.tsx`: `hasFskFor` liest den localStorage-Spiegel, und der ist für React
-  // kein beobachtbarer Wert — ohne den Zähler bliebe die Kachel-Liste auf ihrem
-  // alten Stand. Gegenprobe entsprechend: `fskTick`-Listener gekappt → genau diese
-  // beiden Zeilen rot, die übrigen vier Fälle grün. (Den App.tsx-Listener
-  // auszuhängen reicht NICHT — das war der erste, zu schwache Versuch.)
+  // 1354ao: Die Geld-Zeile ist RAUS. `tile:money` ist von 18 auf 0 gewandert, die
+  // Kachel steht damit schon vor der Freischaltung auf dem Schirm — die Zeile war
+  // ab da trivial wahr. Gemessen an dem Mutanten, der diesen Fall überhaupt rot
+  // macht (beide Drähte unten gekappt, 5 Läufe): rot wurde 5 von 5 die
+  // Entdecken-Zeile, die Geld-Zeile in keinem einzigen Lauf. Sie hätte nur noch
+  // wie ein zweiter Beleg ausgesehen.
+  //
+  // Und der Draht, der es trägt, ist ein ANDERER als hier stand. Bis 1354ao stand
+  // hier: „Gegenprobe: `fskTick`-Listener gekappt → genau diese beiden Zeilen
+  // rot." Das hält nicht mehr, gemessen je 5 Läufe:
+  //
+  //   nur `fskTick` gekappt                → 0 von 5 rot
+  //   `fskTick` UND `spacesHidden` gekappt → 5 von 5 rot (an der Entdecken-Zeile)
+  //
+  // Beide Effekte im `DashboardScreen` hören auf `aregoland-fsk-updated`, und
+  // `spacesHidden` (`isSpacesTileHidden()`) ändert sich in genau diesem Fall mit
+  // — das Konto verliert im selben `auth_ok` seinen Verwalter. Sein `useState`
+  // ist eine eigene Abhängigkeit derselben `useMemo`, die Kachel-Liste rechnet
+  // also auch ohne `fskTick` neu. Wer den Zähler ausbaut, weil „der Test hält ja",
+  // nimmt den Draht weg, der die Kachel-Liste in ALLEN anderen Fällen nachzieht;
+  // dass er hier nicht rot wird, ist eine Eigenheit dieses Falls und kein Urteil
+  // über ihn. Der App.tsx-Listener auszuhängen reicht ohnehin nicht — das war der
+  // erste, zu schwache Versuch.
   //
   // Welche Stufe welche Kachel zeigt, prüft `fsk-tiles.spec.ts`; hier zählt nur,
   // dass die frisch übernommene Stufe die Oberfläche wirklich aufschließt.
-  await expect(page.getByTestId('dashboard-tile-money')).toBeVisible();
   await expect(page.getByTestId('dashboard-tile-discover')).toBeVisible();
 });
 
