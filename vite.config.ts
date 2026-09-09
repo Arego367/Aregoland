@@ -866,6 +866,29 @@ export default defineConfig(({ command }) => ({
       // public.html und der SW wird auf der Hauptseite registriert.
       // Registrierung erfolgt manuell, domain-aware in src/main.tsx.
       injectRegister: false,
+      // DRITTER WEG IN DEN VORRAT, und er geht an `globIgnores` VORBEI: was hier
+      // steht, schiebt das Plugin in dasselbe `globs`-Array wie die
+      // Manifest-Icons (vite-plugin-pwa/dist/index.js Z. 97-108) und haengt es
+      // als `additionalManifestEntries` an — hinter `manifestTransforms`.
+      // `globIgnores` ist rein workbox-seitig und kommt in der Plugin-Datei
+      // 0-mal vor; sein `glob`-Aufruf kennt keine `ignore`-Option.
+      //
+      // Gemessen 1787t, je ein Bau, mit `og-image.jpg` versuchsweise hier drin
+      // OBWOHL es in `globIgnores` steht: 27 statt 26 Eintraege, 1x im
+      // `dist/sw.js`. **Und die gemeldete Groesse ruehrt sich nicht** — 2438.80
+      // KiB in beiden Bauten, echt 2.532.511 -> 2.597.725 Byte. Das ist die
+      // stillste der drei Bruchstellen: der Bau bleibt gruen, die Zahl bleibt
+      // gleich, und der Nutzer zieht 65.214 Byte mehr.
+      //
+      // Der Blindfleck ist genau das Angehaengte: gemeldet 2.497.331, echt
+      // 2.532.511 Byte — die 35.184 Byte Differenz sind favicon.ico (7.627) +
+      // apple-touch-icon.png (25.044) + icon.svg (2.048) + manifest.webmanifest
+      // (465), also die drei Zeilen hier plus das Manifest.
+      //
+      // Was hier steht, gehoert also mit Absicht in den Vorrat: `favicon.ico`
+      // ist das Benachrichtigungs-Icon und wird offline gebraucht. Ein Bild,
+      // das nur ein fremder Sammler holt, gehoert NIE hierher — festgehalten
+      // in `tests/bundle-split.smoke.mjs`.
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
       // Die drei Manifest-Icons NICHT zusaetzlich in den Vorrat haengen. Das
       // Plugin schiebt sie sonst als `additionalManifestEntries` an die Liste —

@@ -223,6 +223,19 @@ const statischeImporte = (inhalt) =>
       for (const b of treffer) teilBilder.add(b.replace(/^\/+/, "").split("?")[0]);
     }
 
+    // ERSTER WEG: `includeAssets`. Er geht an `globIgnores` VORBEI — das Plugin
+    // schiebt diese Namen in dasselbe `globs`-Array wie die Manifest-Icons und
+    // haengt sie als `additionalManifestEntries` an, hinter `manifestTransforms`
+    // (vite-plugin-pwa/dist/index.js Z. 97-108; `globIgnores` kommt in der
+    // Plugin-Datei 0-mal vor). Ein Teil-Bild dort erfuellt beide Bedingungen
+    // unten und laege trotzdem im Vorrat — der Halt bliebe gruen.
+    // Gemessen 1787t: `og-image.jpg` versuchsweise in `includeAssets`, obwohl in
+    // `globIgnores` -> 27 statt 26 Eintraege, 1x im `dist/sw.js`, und die
+    // gemeldete Groesse bleibt bei 2438.80 KiB. Die stillste der drei Stellen.
+    const includeAssets = cfgOhneKommentar.match(/includeAssets:\s*\[[^\]]*\]/)?.[0] ?? null;
+    ok(includeAssets !== null,
+      "includeAssets ist in vite.config.ts nicht mehr lesbar — der Teil-Bild-Halt kann dann nicht sehen, ob ein Bild auf diesem Weg doch in den Vorrat kommt");
+
     // Die Endungs-Liste aus `globPatterns`. Passt das Muster nicht mehr, muss
     // der Halt ROT werden statt still durchzurutschen — sonst hielte er jede
     // Endung fuer ungefaehrlich.
@@ -233,6 +246,9 @@ const statischeImporte = (inhalt) =>
 
     const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
     for (const bild of teilBilder) {
+      // Je Bedingung ein eigener Halt, damit ein Mutant zuordenbar stirbt.
+      ok(!(includeAssets ?? "").includes(bild),
+        `${bild} ist ein Teil-Vorschaubild und steht in includeAssets — es liegt dann im Vorrat jedes Erstbesuchers, obwohl es in globIgnores steht und obwohl weder der Bau noch die gemeldete Groesse sich ruehren`);
       const endung = bild.split(".").pop();
       const wirdEingesammelt = (endungen ?? []).includes(endung);
       ok(!wirdEingesammelt || globIgnores.includes(bild),

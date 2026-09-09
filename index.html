@@ -26,13 +26,15 @@
            Meta — ein geteilter Link erschien als nackte Adresse.
 
            DIE BILDPFADE SIND BEWUSST WURZEL-RELATIV, obwohl die Spezifikation
-           absolute URLs verlangt. Gemessen: EIN Bau bedient DREI Domains
-           (deploy/nginx/aregoland.conf — `dist-app/` steht unter
-           `app.aregoland.eu app.aregoland.de app.aregoland.com`, `dist-dev/`
-           unter den Wurzel- und dev-Namen). Eine fest eingetragene Domain waere
-           also auf zwei von drei Adressen falsch und zeigte dort auf ein Bild
-           von woanders. Ein Sammler, der wurzel-relativ nicht aufloest, zeigt
-           kein Bild — das ist genau der Zustand von vorher und kein Rueckschritt.
+           absolute URLs verlangt. Gemessen an deploy/nginx/aregoland.conf:
+           ZWEI Baeume bedienen NEUN Namen — `dist-app/` steht unter den drei
+           `app.`-Namen (.eu/.de/.com), `dist-dev/` unter sechs (die drei
+           Wurzel-Namen, `dev.aregoland.de/.com` und `dev.aregoland.eu`); die
+           `www.`-Bloecke sind 301-Weiterleitungen und haben keine Wurzel. Eine
+           fest eingetragene Domain waere also auf acht von neun Adressen falsch
+           und zeigte dort auf ein Bild von woanders. Ein Sammler, der
+           wurzel-relativ nicht aufloest, zeigt kein Bild — das ist genau der
+           Zustand von vorher und kein Rueckschritt.
            Wer das absolut haben will, braucht die Domain je Auslieferung (nginx
            `sub_filter` o.ae.), nicht eine geratene im Baum.
 
