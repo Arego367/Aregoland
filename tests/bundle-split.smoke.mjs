@@ -154,6 +154,42 @@ const statischeImporte = (inhalt) =>
     "Die Vorrats-Ausnahme fehlt — der Service Worker lagert dann wieder ALLE Bildschirm-Stuecke vorab ein");
   ok(/PRECACHE_BUDGET_BYTES/.test(cfg),
     "Die Obergrenze fuer den Vorrat (PRECACHE_BUDGET_BYTES) fehlt in vite.config.ts");
+  // Zwei Hebel halten die reinen Installations-Icons aus dem Vorrat, und JEDER
+  // ALLEIN taeuscht (gemessen 1787e). `globIgnores` allein senkt nur die Zahl,
+  // die der Waechter zaehlt — vite-plugin-pwa haengt die Manifest-Icons danach
+  // als `additionalManifestEntries` wieder an, hinter dem Ruecken von
+  // `manifestTransforms`; im gebauten `dist/sw.js` stehen sie dann weiter drin.
+  // `includeManifestIcons: false` allein raeumt nur die Doppelnennungen weg, der
+  // Vorrat bleibt byte-genau gleich. Faellt einer der beiden weg, zieht jeder
+  // Erstbesucher 282.073 Byte, die er nie anfordert — und beim ersten Hebel merkt
+  // es niemand, weil der Bau gruen bleibt.
+  // Gegen den eigenen Kommentar gemessen: die Erklaerung unten in vite.config.ts
+  // schreibt `includeManifestIcons: false` aus, und ohne diesen Schnitt erfuellt
+  // sie die Pruefung selbst — der Mutant „Option raus" blieb damit gruen (1787e).
+  // Zeilenweise geschnitten, NICHT mit einem Block-Muster: `/\*[\s\S]*?\*\//`
+  // verschluckt hier echten Code, weil der Glob `'**/locale-*.js'` die Zeichen
+  // `*` und `/` nebeneinander traegt und damit ein Kommentar-Ende vortaeuscht
+  // (gemessen 1787e: danach fehlte der ganze manifest-Block).
+  const cfgOhneKommentar = cfg.split("\n")
+    .filter((z) => { const t = z.trim(); return !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*"); })
+    .join("\n");
+  ok(/includeManifestIcons:\s*false/.test(cfgOhneKommentar),
+    "includeManifestIcons: false fehlt — vite-plugin-pwa haengt die Manifest-Icons dann wieder an den Vorrat, NACH manifestTransforms");
+  // Nach der FORM gefragt, nicht nach Namen: jedes Icon aus dem Manifest, das
+  // keine Quelldatei je anfordert, gehoert in `globIgnores`. Ein durchgehend
+  // umbenanntes Icon faellt damit nicht durch, ein neu dazugekommenes schon.
+  {
+    const iconsBlock = cfgOhneKommentar.match(/icons:\s*\[[\s\S]*?\n\s{8}\],/)?.[0] ?? "";
+    const manifestIcons = [...iconsBlock.matchAll(/src:\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+    ok(manifestIcons.length > 0, "Im manifest-Block von vite.config.ts steht kein einziges Icon — das Muster passt nicht mehr");
+    const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
+    const quellen = quellDateien.map(lies).join("\n");
+    for (const icon of manifestIcons) {
+      const wirdAngefordert = quellen.includes(icon);
+      ok(wirdAngefordert || globIgnores.includes(icon),
+        `${icon} steht im Manifest, wird von keiner Quelldatei angefordert und ist NICHT in globIgnores — es liegt dann umsonst im Vorrat jedes Erstbesuchers`);
+    }
+  }
   // Die Ausnahme darf NUR ueber Bau-Stuecke urteilen. Eine Bedingung am
   // Datei-Ende (`.js`) wuerde auch die Skripte aus `public/` treffen —
   // `boot-theme.js` setzt das Farbschema vor dem ersten Malen, ohne das Skript

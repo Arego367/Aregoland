@@ -208,9 +208,15 @@ ok(benennung({ facadeModuleId: `${root}/src/app/App.tsx` }) === "assets/[name]-[
 ok(benennung({}) === "assets/[name]-[hash].js", "ein Stück ohne Quelle fällt nicht auf die Sprach-Regel");
 
 const konfigText = lies("vite.config.ts");
-const ausnahme = /globIgnores:\s*\['([^']+)'\]/.exec(konfigText);
+// Gefragt wird, ob das Sprach-Muster IN der Liste steht — nicht, ob es allein
+// darin steht. Die Liste trägt seit 1787e zusätzlich die zwei 512er-Icons, die
+// nur zum Installieren da sind (Card 0.35). Eine Gleichheits-Prüfung wäre hier
+// an einer Änderung rot geworden, die mit den Sprachen nichts zu tun hat.
+const ausnahme = /globIgnores:\s*\[([^\]]*)\]/.exec(konfigText);
 ok(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
-ok(ausnahme && ausnahme[1] === "**/locale-*.js", `die Ausnahme trifft das Namensmuster (${ausnahme?.[1]})`);
+const ausnahmeMuster = ausnahme ? [...ausnahme[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+ok(ausnahmeMuster.includes("**/locale-*.js"),
+  `die Ausnahme trifft das Namensmuster (${ausnahmeMuster.join(", ") || "leere Liste"})`);
 const grenze = /maximumFileSizeToCacheInBytes:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
 ok(!!grenze && Number(grenze[1]) <= 8,
   `die Vorrats-Grenze steht wieder auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);

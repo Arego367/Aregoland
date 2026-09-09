@@ -321,15 +321,17 @@ let allChunkFiles: Set<string> | null = null;
  * ein Bildschirm wird beim Öffnen geholt. Ohne diese Schranke rutschte der alte
  * Zustand unbemerkt zurück, sobald jemand die Ausnahme unten verstellt.
  *
- * 2,6 -> 2,9 MiB mit Deckblatt 1787: die App traegt seitdem das echte Marken-Icon
- * statt der alten Sprechblase. Gemessen sind das +287.592 Byte fuer dieselben
- * sechs Dateien (`pwa-192/512`, `maskable-512`, `apple-touch-icon`, `favicon.ico`,
- * `icon.svg`: 60.380 -> 347.972 Byte, verlustfrei nachgepackt). Das ist ein fester
- * Posten der Huelle, kein Bildschirm-Stueck — die Schranke soll Letzteres fangen,
- * und dafuer bleibt der Abstand derselbe: gezaehlt 2.775.274 Byte, erlaubt
- * 3.040.870, also 259 KiB Luft wie vorher 233 KiB.
+ * Die Zahl stand einen Tag lang auf 2,9 MiB (Deckblatt 1787): das echte
+ * Marken-Icon wiegt fuer dieselben sechs Dateien 347.972 statt 60.380 Byte, und
+ * der Bau brach an dieser Schranke ab. Sie ist wieder auf 2,6, weil die zwei
+ * 512er-Icons seither gar nicht mehr in den Vorrat gehen (`globIgnores` +
+ * `includeManifestIcons` unten) — gezaehlt 2.493.201 Byte gegen vorher 2.487.682,
+ * also 228 KiB Luft wie vorher 233 KiB. Wer sie das naechste Mal heben will,
+ * prueft zuerst, ob wirklich die Huelle gewachsen ist: waechst der gezaehlte Wert,
+ * ohne dass eine feste Datei groesser wurde, ist genau der Rueckfall da, gegen
+ * den die Zahl steht.
  */
-const PRECACHE_BUDGET_BYTES = 2.9 * 1024 * 1024;
+const PRECACHE_BUDGET_BYTES = 2.6 * 1024 * 1024;
 
 /**
  * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
@@ -865,6 +867,15 @@ export default defineConfig(({ command }) => ({
       // Registrierung erfolgt manuell, domain-aware in src/main.tsx.
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+      // Die drei Manifest-Icons NICHT zusaetzlich in den Vorrat haengen. Das
+      // Plugin schiebt sie sonst als `additionalManifestEntries` an die Liste —
+      // und zwar NACH `manifestTransforms`, also hinter dem Ruecken der
+      // Vorrats-Ausnahme unten. Zusammen mit `globIgnores` (weiter unten) fallen
+      // die zwei 512er damit wirklich aus dem Vorrat; jeder der beiden Hebel
+      // ALLEIN ist wirkungslos, siehe die Zahlen dort. `includeAssets` ist ein
+      // getrennter Zweig und bleibt unberuehrt: `favicon.ico` (Benachrichtigungs-
+      // Icon), `apple-touch-icon.png` und `icon.svg` bleiben vorab drin.
+      includeManifestIcons: false,
       manifest: {
         // Die App heißt überall „Aregoland", ohne Zusatz (Aras, Deckblatt 1003).
         name: 'Aregoland',
@@ -916,7 +927,22 @@ export default defineConfig(({ command }) => ({
         // der 27 Sprachen vorab auf dem Geraet. Ohne Netz verfuegbar sind sie
         // trotzdem — der Lader legt die geladene Sprache selbst ab
         // (src/i18n/locale-store.ts).
-        globIgnores: ['**/locale-*.js'],
+        // Die zwei 512er stehen nur im Web-App-Manifest: sie holt das
+        // Betriebssystem beim Installieren selbst, die laufende App fordert sie
+        // nie an (`pwa-192x192.png` bleibt drin — es ist das Badge der
+        // Benachrichtigungen, 11 Stellen in `sw.ts`, alle als `badge`). Vorab lagen
+        // dort 282.073 Byte, die fast jeder Erstbesucher umsonst zieht.
+        //
+        // ES BRAUCHT BEIDE HEBEL, und jeder allein taeuscht (gemessen 1787e):
+        //   nur `includeManifestIcons: false` -> Vorrat unveraendert 2.775.739
+        //     Byte, es fallen bloss die Doppelnennungen weg (31 -> 28 Eintraege).
+        //   nur `globIgnores`                 -> gezaehlt 2.493.201, im
+        //     `dist/sw.js` stehen beide aber weiter drin: der Waechter zaehlt
+        //     282.073 Byte nicht mehr, die der Nutzer weiter zieht. Ein gruener
+        //     Bau, der nichts mehr belegt.
+        //   beide                             -> gezaehlt 2.493.201, echt
+        //     2.493.666, beide Dateien 0x im Vorrat und weiter in `dist/`.
+        globIgnores: ['**/locale-*.js', 'pwa-512x512.png', 'maskable-512x512.png'],
         manifestTransforms: [nurStartStueckeVorabladen],
       },
       devOptions: {
