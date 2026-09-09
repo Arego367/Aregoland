@@ -1098,14 +1098,21 @@ ok(true, "Ergebnis: der Beleg folgt der MITGLIEDS-Beglaubigung, nicht der eigene
   // Zwei Mutanten, zwei verschiedene Halte: die Zeilen messen wirklich
   // Verschiedenes und decken sich nicht gegenseitig zu.
   //
-  // ⚠️ DIE MITGLIEDS-SEITE HÄNGT AN DREI ZEILEN, NICHT AN EINER — darum flippt
-  // dort KEIN Ein-Zeilen-Mutant. Gemessen: die `cand.accountKeyCert`-Bedingung
-  // ALLEIN heraus → grün (der `!accountKeyCert`-Riegel dahinter fängt es);
-  // beide zusammen → immer noch grün (`verifyAccountKeyCertificate` fängt es).
-  // Erst alle drei. Das ist eine Eigenschaft des CODES (mehrfach verriegelt) und
-  // keine Schwäche dieses Halts — aber wer ihn nachmisst, muss die Zeilen
-  // ZUSAMMEN herausnehmen, sonst liest er ein falsches Grün. Dieselbe Lage wie
-  // auf dem Roster-Weg (`guardian-cert-reaches-child.smoke.mjs`, Abschnitt 7).
+  // ⚠️ DIE MITGLIEDS-SEITE HÄNGT AN DREI ZEILEN, NICHT AN EINER — darum erreicht
+  // dort kein Ein-Zeilen-Mutant DIESE HALTE. Auch hier gilt: „diese Halte", nicht
+  // „der Lauf" (Befund des Prüfers, 1657v). Gemessen, je 3 Läufe:
+  //   `cand.accountKeyCert`-Bedingung ALLEIN heraus
+  //        → neue Halte grün, Lauf grün (der `!accountKeyCert`-Riegel fängt es).
+  //   Suche + Riegel zusammen
+  //        → neue Halte grün, Lauf grün (`verifyAccountKeyCertificate` fängt es).
+  //   nur das Gegenprüfen vor dem Ausstellen (der zweite
+  //   `verifyAccountKeyCertificate`-Aufruf)
+  //        → neue Halte grün, aber der LAUF ist 3 ROT — an den KONVERGENZ-Halten.
+  //          Auch diese Zeile ist also gedeckt, nur nicht von hier.
+  // Erst alle drei → rot am HANDELNDEN-Halt. Das ist eine Eigenschaft des CODES
+  // (mehrfach verriegelt) und keine Schwäche dieses Halts — aber wer ihn
+  // nachmisst, muss die Zeilen ZUSAMMEN herausnehmen. Dieselbe Lage wie auf dem
+  // Roster-Weg (`guardian-cert-reaches-child.smoke.mjs`, Abschnitt 7).
 }
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────

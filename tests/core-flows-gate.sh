@@ -4947,8 +4947,18 @@ SMOKE_TESTS=(
   #          Mitglieds-Seite ganz gelockert (Suche + Riegel + Kette)
   #                                        3/3 rot, am HANDELNDEN-Halt
   #          heiler Baum                   3/3 gruen
-  #        ⚠️ Auch hier flippt die Mitglieds-Seite mit KEINEM Ein-Zeilen-Mutanten:
-  #        die Suche allein gruen, Suche + Riegel gruen, erst alle drei rot.
+  #        ⚠️ Auch hier erreicht KEIN Ein-Zeilen-Mutant die neuen Halte — und auch
+  #        hier ist das keine Aussage ueber den Lauf. Gemessen (3/3):
+  #          Suche allein             Lauf gruen; an den neuen Halten: 0
+  #          Suche + Riegel           Lauf gruen; an den neuen Halten: 0
+  #          nur das Gegenpruefen vor dem Ausstellen (der zweite
+  #          `verifyAccountKeyCertificate`-Aufruf)
+  #                                   Lauf 3 ROT — aber an den KONVERGENZ-Halten;
+  #                                   an den neuen: 0
+  #          Suche + Riegel + Kette   3/3 rot, am HANDELNDEN-Halt
+  #        Der Gegenpruef-Aufruf ist also gedeckt, nur von aelteren Halten im
+  #        selben Lauf. Dieselbe Unterscheidung wie beim Roster-Weg: je HALT, nicht
+  #        je Lauf.
   tests/group-actor-proof.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
@@ -5266,13 +5276,29 @@ SMOKE_TESTS=(
   #          Filter + Glied 4 zusammen heraus   3/3 rot, an „nur das ERSTgeraet"
   #          Filter + Glied 4 + Kette heraus    3/3 rot, an BEIDEN neuen Halten
   #          heiler Baum                        3/3 gruen
-  #        ⚠️ KEIN EIN-ZEILEN-MUTANT FLIPPT SIE. Einzeln gemessen: nur
-  #        `attestableDevices` -> gruen (das Geraet faellt an Glied 4); nur
-  #        Glied 4 -> gruen (es ist gar nicht in der Menge); nur die Kette ->
-  #        gruen (ohne Beweis kommt die Liste nicht dorthin). Das ist eine
+  #        ⚠️ KEIN EIN-ZEILEN-MUTANT ERREICHT DIE NEUEN HALTE — und diese Zeile
+  #        sagt AUSDRUECKLICH nichts ueber den ganzen Lauf. Genau daran ist ihre
+  #        erste Fassung gescheitert: dort stand „nur `attestableDevices` ->
+  #        gruen", und das las sich als Aussage ueber den Lauf. Gemessen ist der
+  #        Lauf dabei ROT (Befund des Pruefers, 1657v; von mir gegen 27afe316
+  #        nachgemessen, 3/3):
+  #          nur `attestableDevices`  Lauf 2 ROT — aber an ALTEN Halten („die
+  #                                   Liste geht ohne Beweis hinaus",
+  #                                   „abgebrochener Touch"); an den neuen: 0
+  #          nur Glied 4              Lauf gruen; an den neuen: 0
+  #          nur die Kette            Lauf gruen; an den neuen: 0
+  #        Der Anspruch gilt also je HALT, nicht je Lauf. Wer ihn als Lauf-Aussage
+  #        liest und mit `attestableDevices` anfaengt, bekommt Rot und schliesst
+  #        daraus entweder „der Kommentar ist falsch" oder — schlimmer — „der neue
+  #        Halt ist doch ein-zeilen-empfindlich". Beides waere verkehrt.
+  #        UND ES IST EINE GUTE NACHRICHT, keine schlechte: „kein Ein-Zeilen-
+  #        Mutant" liest sich wie „diese Zeilen sind ungedeckt". Sie sind es
+  #        nicht — `attestableDevices` ist von aelteren Halten im SELBEN Lauf
+  #        gedeckt. Wer sie ausbaut, merkt es.
+  #        Fuer die NEUEN Halte gilt: erst Filter + Glied 4 zusammen -> rot am
+  #        „nur das ERSTgeraet"-Halt, alle drei -> rot an beiden. Das ist eine
   #        Eigenschaft des CODES (doppelt verriegelt), keine Schwaeche der Halte —
-  #        wer nachmisst, muss die Zeilen ZUSAMMEN herausnehmen, sonst liest er
-  #        ein falsches Gruen.
+  #        wer SIE nachmisst, muss die Zeilen ZUSAMMEN herausnehmen.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen

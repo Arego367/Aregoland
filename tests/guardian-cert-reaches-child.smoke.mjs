@@ -465,15 +465,28 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
 //     Eintrag des Zweitgeraets faellt aber an Glied 4 durch (dieselbe Funktion,
 //     je Geraet).
 //
-// ⚠️ DIE EIGENSCHAFT HAENGT AN DREI ZEILEN, NICHT AN EINER — darum flippt KEIN
-// Ein-Zeilen-Mutant sie. Gemessen (1657s), jeder Mutant vorher im Baum belegt:
-// `attestableDevices` ohne die Cert-Bedingung ALLEIN -> beide Halte bleiben
-// gruen (das Zweitgeraet kommt zwar in die Menge, faellt aber an Glied 4);
-// Glied 4 ALLEIN weggelassen -> gruen (das Zweitgeraet ist gar nicht erst in der
-// Menge); die Kette ALLEIN gelockert -> gruen (ohne Beweis kommt die Liste nicht
-// bis dorthin). Das ist eine Eigenschaft des CODES (doppelt verriegelt), keine
-// Schwaeche dieser Halte — aber wer sie nachmisst, muss die Zeilen ZUSAMMEN
-// herausnehmen, sonst liest er ein falsches Gruen.
+// ⚠️ DIE EIGENSCHAFT HAENGT AN DREI ZEILEN, NICHT AN EINER — darum erreicht KEIN
+// Ein-Zeilen-Mutant DIESE HALTE. „Diese Halte", nicht „den Lauf": das ist der
+// Unterschied, an dem die erste Fassung dieses Absatzes im Gate gescheitert ist
+// (Befund des Pruefers, 1657v). Gemessen von mir gegen acc4d813 (je 3 Laeufe,
+// jeder Mutant vorher im Baum nachgewiesen) und vom Pruefer unabhaengig gegen
+// 27afe316 mit demselben Ergebnis; die eine strittige Zeile habe ich gegen
+// b9d6a508 nachgefahren, 3/3:
+//   `attestableDevices` ohne die Cert-Bedingung ALLEIN
+//        -> beide neuen Halte gruen (das Zweitgeraet kommt zwar in die Menge,
+//           faellt aber an Glied 4). Der LAUF ist dabei trotzdem 2 ROT — an den
+//           ALTEN Halten „die Liste geht ohne Beweis hinaus" und „abgebrochener
+//           Touch". Die Zeile ist also NICHT ungedeckt, nur nicht von hier.
+//   Glied 4 ALLEIN weggelassen
+//        -> neue Halte gruen, Lauf gruen (das Zweitgeraet ist gar nicht erst in
+//           der Menge).
+//   die Kette ALLEIN gelockert
+//        -> neue Halte gruen, Lauf gruen (ohne Beweis kommt die Liste nicht bis
+//           dorthin).
+// Erst Filter + Glied 4 zusammen -> rot am „nur das ERSTgeraet"-Halt; alle drei
+// -> rot an beiden. Das ist eine Eigenschaft des CODES (doppelt verriegelt),
+// keine Schwaeche dieser Halte — aber wer SIE nachmisst, muss die Zeilen
+// ZUSAMMEN herausnehmen, sonst liest er ein falsches Gruen.
 //
 // Die POSITIV-KONTROLLE (beide bestaetigt -> es traegt) steht dabei nicht aus
 // Hoeflichkeit da: ohne sie waere dieser Abschnitt auch dann gruen, wenn gar
