@@ -3,8 +3,16 @@
 // Löst der Verwalter das Kind und bleibt KEIN Verwalter übrig, fällt das Konto
 // serverseitig auf FSK 0 zurück (stummer, unbestätigter Zustand) — sonst behielte
 // ein gelöstes Kind seine vom Verwalter gesetzte Stufe und damit vollen sozialen
-// Zugang (Schlupfloch). Eine eigenständige EUDI-Bestätigung (eudi_hash gesetzt)
-// bliebe unberührt; dieser Smoke deckt den Verwalter-Fall ohne EUDI ab.
+// Zugang (Schlupfloch). Das Kriterium ist die STUFE: was der Verwalter nicht mehr
+// hält (ab 12), bleibt unberührt — `AND fsk_stufe < 12`. Dieser Smoke deckt den
+// Verwalter-Fall ohne EUDI ab, also 0/6.
+//
+// 1714gs: Hier stand „eine eigenständige EUDI-Bestätigung (eudi_hash gesetzt)
+// bliebe unberührt". Das war schon seit 755 das falsche Kriterium (ein
+// verwalter-verknüpftes Kind bekommt fürs Gerät-Koppeln selbst einen Anker), und
+// seit 1714w/1714v ist auch der Gedanke dahinter überholt: der Verwalter setzt
+// die 12 selbst, es gibt selbst gewählte Stufen. Der Client fragt seit 1714gs
+// dieselbe Grenze (`relockAfterGuardianLoss` → `isGuardianFskLocked`).
 //
 // Geprüft:
 //   1. Kind an Verwalter verknüpft + per WS-auth auf FSK 6 → /whoami meldet 6.

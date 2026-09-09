@@ -65,6 +65,19 @@ import { waitForOwnAccount } from './seed-account';
  *     Baufehler, und er trifft ausgerechnet die Richtung, die R1 schützt.
  *   • Die Übernahme VOR den `is_child`-Block verschoben → nur „18 überlebt" rot
  *     (0 statt 18), weil `relockAfterGuardianLoss()` sie im selben Paket abräumt.
+ *     ACHTUNG, DIESER MUTANT BEISST SEIT 1714gs NICHT MEHR: die Rück-Sperre lässt
+ *     seitdem stehen, was der Verwalter gar nicht mehr hält (ab FSK 12,
+ *     `isGuardianFskLocked` — dieselbe Grenze wie im Server). Stünde die Übernahme
+ *     vorn, wäre die Stufe zum Zeitpunkt der Rück-Sperre schon 18 und bliebe
+ *     verschont; der Test wäre grün und der Baufehler unsichtbar. Abgeleitet, nicht
+ *     gefahren — gemessen ist der Baustein darunter (`guardian-fsk-stale.smoke.mjs`:
+ *     eine Stufe ab 12 mit `method: "parent"` wird verschont).
+ *
+ *     Die REIHENFOLGE ist trotzdem weiter nötig, nur nicht mehr für diesen Fall:
+ *     bei einer server-verbürgten Stufe UNTER 12 (Hand-Freischaltung auf 6, während
+ *     derselbe `auth_ok` den Verwalter fallen lässt) räumt die Rück-Sperre sie
+ *     weiterhin ab, wenn sie danach läuft. **Diesen Fall misst heute nichts** — er
+ *     steht hier als benannte Lücke, nicht als erledigt (1714gs).
  *   • Der `fskTick`-Draht im `DashboardScreen` gekappt → nur die Kachel-Prüfung in
  *     „18 überlebt" rot: die Stufe steht dann richtig im Speicher, die Oberfläche
  *     bleibt aber auf der alten. Genau der Fall, den Punkt 5 abfängt.

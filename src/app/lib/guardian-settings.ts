@@ -257,9 +257,11 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const nextLevel = order.level;
         // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
         // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
-        // bestimmt die FSK; der Verwalter justiert nur 0↔6. Ein 0/6-Auftrag gegen
-        // ein 12+-Kind wird NICHT angewendet, aber als `applied` quittiert (die
-        // gehaltene Zustellung endet). Deckt auch den FRISCHEN Auftrag ab, den der
+        // bestimmt die FSK; der Verwalter haelt nur 0↔6 (die 12 aus
+        // GUARDIAN_FSK_LEVELS ist seit 1714w der AUSGANG daraus, keine dritte
+        // Stufe unter seiner Aufsicht). Ein Auftrag gegen ein 12+-Kind wird NICHT
+        // angewendet, aber als `applied` quittiert (die gehaltene Zustellung
+        // endet). Deckt auch den FRISCHEN Auftrag ab, den der
         // reine Stale-Zeitvergleich noch durchgelassen hätte.
         if (isGuardianFskLocked(loadFsk())) {
           return ACKED_ONLY;
@@ -387,8 +389,10 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
 /**
  * 694: FSK-Auftrag-Payload lesen. Neuer Verwalter-Auftrag: JSON `{level, ts}` mit
  * dem Setz-Zeitstempel für den Stale-Schutz. Alt/in-flight: blanke Stufe "0"/"6"
- * ohne Zeitstempel. Nur 0/6 sind über diesen Weg erlaubt (12/16/18 laufen über
- * EUDI). Ungültiges → null.
+ * ohne Zeitstempel. Erlaubt ist genau {@link GUARDIAN_FSK_LEVELS} — seit 1714w
+ * also auch die 12 (der Ausgang aus der Aufsicht); 16/18 laufen weiter über
+ * EUDI. Die Liste steht bewusst nicht ein zweites Mal hier: der Prüfer unten
+ * liest sie, dieser Satz nennt sie nur. Ungültiges → null.
  */
 function parseGuardianFskPayload(payload: string): { level: GuardianFskLevel; ts?: string } | null {
   const raw = (payload ?? "").trim();

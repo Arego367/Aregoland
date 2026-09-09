@@ -499,14 +499,26 @@ resetLocalWriteState();
 // Der Ausloeser ist ein EREIGNIS (die geloeste Verknuepfung), kein Start-Schritt
 // — ein verpasster Schreibvorgang wird also nicht von selbst nachgeholt. Darum
 // wird hier auch der Neustart mitgeprueft.
+//
+// 1714gs: Der Aufbau stand auf Stufe 16 und steht jetzt auf 6. Nicht weil der
+// Fall sich geaendert haette — gemessen wird unveraendert der VOLLE SPEICHER —,
+// sondern weil die Ruecksperre seit 1714gs stehen laesst, was der Verwalter gar
+// nicht mehr haelt (ab FSK 12, `isGuardianFskLocked`; dieselbe Grenze wie im
+// Server). Eine 16 fiele hier also gar nicht mehr, und der Aufbau haette nichts
+// mehr zum Wegnehmen. Die 6 ist das, was der Verwalter wirklich haelt, und damit
+// der Fall, um den es 1409l ging. Wer die Zahl wieder auf 16 dreht, bekommt
+// diesen Abschnitt rot — und zwar aus dem falschen Grund.
+//
+// Historisch stand hier 16, weil 1409l genau daran gemessen wurde; die Zahl
+// selbst trug den Fall nie.
 localStorage.clear();
 resetLocalWriteState();
 quotaLimit = Infinity;
 const fskMod = await import("../src/app/auth/fsk.ts");
 
-// Aufbau: ein Kind auf Stufe 16, vom Verwalter gesetzt.
-fskMod.saveFsk({ level: 16, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
-ok("(Aufbau) das Kind steht auf Stufe 16", fskMod.loadFsk()?.level === 16);
+// Aufbau: ein Kind auf Stufe 6, vom Verwalter gesetzt (siehe oben, warum 6).
+fskMod.saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+ok("(Aufbau) das Kind steht auf Stufe 6", fskMod.loadFsk()?.level === 6);
 
 // Jetzt ist der Speicher so voll, dass auch der KLEINE Stufe-0-Satz nicht mehr
 // hineinpasst — der Ballast allein fuellt ihn schon fast. Wichtig: der Ballast
@@ -518,11 +530,11 @@ localStorage.setItem("ballast", "b".repeat(2000));
 quotaLimit = "ballast".length + 2000 + 20;
 const abgelehnt = writeLocal("aregoland_fsk", JSON.stringify({ level: 0, verified: false, verifiedAt: null, method: null }));
 ok("(Aufbau) der Speicher lehnt den Stufe-0-Satz wirklich ab", abgelehnt === false);
-ok("(Aufbau) und die alte Stufe 16 liegt noch da", fskMod.loadFsk()?.level === 16);
+ok("(Aufbau) und die alte Stufe 6 liegt noch da", fskMod.loadFsk()?.level === 6);
 
 const zurueck = fskMod.relockAfterGuardianLoss();
 ok("die Rueck-Sperre meldet, dass sie gegriffen hat", zurueck === true);
-ok("SICHERE SEITE: das Kind steht danach nicht mehr auf Stufe 16",
+ok("SICHERE SEITE: das Kind steht danach nicht mehr auf Stufe 6",
    (fskMod.loadFsk()?.level ?? 0) === 0 && fskMod.loadFsk()?.verified !== true);
 
 // Und der Neustart — das Nachhol-Brett lebt nur in der Sitzung, der lockerere
@@ -536,7 +548,7 @@ ok("auch nach einem Neustart bei weiter vollem Speicher steht die alte Stufe nic
 quotaLimit = Infinity;
 localStorage.clear();
 resetLocalWriteState();
-fskMod.saveFsk({ level: 16, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+fskMod.saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
 ok("(Gegenprobe) mit Platz greift die Ruecksperre genauso",
    fskMod.relockAfterGuardianLoss() === true && fskMod.loadFsk()?.level === 0);
 

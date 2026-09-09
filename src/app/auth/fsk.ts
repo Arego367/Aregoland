@@ -286,7 +286,7 @@ export function applyAccountFsk(level: number): boolean {
 
 /**
  * Stale-Auftrag-Schutz (Aufgabe 694). Ein vom Verwalter gehaltener FSK-Auftrag
- * (0/6) wird über die Hold-und-Pull-Outbox notfalls erst viel später zugestellt.
+ * wird über die Hold-und-Pull-Outbox notfalls erst viel später zugestellt.
  * Ein SOLCHER veralteter Auftrag darf einen inzwischen erreichten NEUEREN Zustand
  * — vor allem einen EUDI-verbürgten Wert (12/16/18) — NICHT wieder herunterstufen.
  * Konflikt nach jüngstem Änderungs-Zeitstempel (analog Geräte-Abgleich): der
@@ -318,9 +318,11 @@ export function isStaleGuardianFsk(
 /**
  * Verwalter-FSK-Sperre ab FSK 12 (Aufgabe 694, Aras-Grundsatz). Die App schützt
  * Kinder, sie ist KEIN Kontroll-Werkzeug für Eltern: das (später EUDI-verbürgte)
- * Alter des Kindes bestimmt die FSK. Der Verwalter justiert NUR im kleinen Bereich
- * 0 ↔ 6 (0 und 6 unterscheiden sich kaum). Steht das Kind schon auf 12/16/18, ist
- * jeder eingehende 0/6-Auftrag ein Downgrade-Versuch — er greift NIE mehr, weder
+ * Alter des Kindes bestimmt die FSK. Der Verwalter hält NUR den kleinen Bereich
+ * 0 ↔ 6 (0 und 6 unterscheiden sich kaum) — die 12 aus {@link GUARDIAN_FSK_LEVELS}
+ * ist der AUSGANG daraus und keine dritte Stufe unter seiner Aufsicht (1714w).
+ * Steht das Kind schon auf 12/16/18, ist jeder eingehende Auftrag ein
+ * Downgrade-Versuch — er greift NIE mehr, weder
  * alt noch frisch. Härter als der reine Zeit-Vergleich {@link isStaleGuardianFsk}:
  * blockt auch einen FRISCHEN Auftrag gegen ein 12+-Kind (die früher offene
  * Produktfrage, von Aras entschieden: ab 12 kein Verwalter-Eingriff).
@@ -410,10 +412,39 @@ export function applySelfChosenFsk(level: number): boolean {
  * erscheint erneut — kein Schlupfloch, über das ein gelöstes Kind seine vom
  * Verwalter gesetzte Stufe behält.
  *
- * AUSNAHME: Eine EIGENSTÄNDIGE EUDI-Bestätigung (Tür A) bleibt unberührt — sie
+ * AUSNAHME 1: Eine EIGENSTÄNDIGE EUDI-Bestätigung (Tür A) bleibt unberührt — sie
  * hängt nicht am Verwalter. Erkennbar an method "eudi" MIT echtem eudiHash; ein
  * bloßes method "eudi" ohne Hash (z.B. aus einem Geräte-Sync übernommen) zählt
  * NICHT als eigene Bestätigung und wird mit zurückgesetzt.
+ *
+ * AUSNAHME 2 (1714gs): Eine Stufe, die der Verwalter GAR NICHT MEHR HÄLT, bleibt
+ * ebenso stehen — {@link isGuardianFskLocked}, also ab FSK 12. Die Grenze ist
+ * nicht neu erfunden: es ist dieselbe wie überall sonst (ab 12 greift kein
+ * Verwalter-Auftrag mehr, 694/987), und der Server zieht sie am Gegenstück schon
+ * lange genauso (`/child-unlink`: `SET fsk_stufe = 0 … AND fsk_stufe < 12`).
+ *
+ * Bis 1714 fielen die beiden Kriterien zusammen, darum fiel es nicht auf: der
+ * Verwalter durfte nur 0/6 setzen, eine 12+ konnte also nur aus EUDI stammen,
+ * und „method eudi" und „ab 12" meinten dieselbe Menge. Seit 1714w setzt er die
+ * 12 selbst und seit 1714v gibt es `method: "self"` — seitdem liefen Client und
+ * Server auseinander. Gemessen vom Prüfer (1714gs, zwei echte Konten): nach dem
+ * Lösen stand der Server auf 12 und der Client auf 0.
+ *
+ * Warum die 12 BLEIBT: sie ist die Entlassung aus der Aufsicht, kein Zugang, den
+ * der Verwalter gewährt. Sie beim Lösen zurückzunehmen dreht die Sache um — der
+ * Verwalter ist weg, also gibt es weniger Grund, das Konto festzuhalten, nicht
+ * mehr. Dasselbe Argument steht seit 1353c am Gegenstück `/child-link`: fiel das
+ * Konto beim Verknüpfen auf 0, verlor es das Recht aus 987k, seinen Verwalter
+ * selbst zu entfernen (**R12**).
+ *
+ * Und es schließt eine stille Wäsche (**S7**): fiel eine selbst gewählte 18 hier
+ * auf 0, holte der nächste `auth_ok` sie über {@link applyAccountFsk} zurück —
+ * dort wird `method` aus dem aktuellen Satz geerbt, und der ist nach der
+ * Rück-Sperre `null`, also kam sie als `"eudi"` wieder. Eine Selbstauskunft sah
+ * danach aus wie ein geprüftes Alter.
+ *
+ * Was UNVERÄNDERT fällt, ist das Schlupfloch, um das es 441l ging: 0 und 6 —
+ * genau das, was der Verwalter wirklich hält.
  *
  * Gibt true zurück, wenn etwas zurückgesetzt wurde (saveFsk feuert dann das
  * `aregoland-fsk-updated`-Event, worauf App/Onboarding live reagieren).
@@ -430,6 +461,11 @@ export function relockAfterGuardianLoss(): boolean {
     (current.eudiHash || readLocal("aregoland_eudi_hash"))
   )
     return false;
+  // Ausnahme 2: was der Verwalter nicht mehr haelt, nimmt er beim Gehen auch
+  // nicht mit. Bewusst DIESELBE Frage wie ueberall sonst statt eines eigenen
+  // Vergleichs — zwei Fassungen derselben Grenze liefen beim naechsten Umbau
+  // auseinander, und die veraltete saehe genauso richtig aus.
+  if (isGuardianFskLocked(current)) return false;
   if (!current.verified && current.level === 0) return false; // schon stumm
   saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
   // Kein `return saveFsk(...)`: gemeldet wird, ob die Ruecksperre GILT, nicht ob

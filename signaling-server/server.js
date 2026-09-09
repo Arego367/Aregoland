@@ -23288,10 +23288,18 @@ const server = createServer(async (req, res) => {
       // Freien Platz belegen und den Stand auf allen Konto-Zeilen festschreiben.
       const linkedRowIds = setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2);
       // 1353c: FSK 0 nur, wo die Stufe UNTER 12 liegt — derselbe Riegel wie im
-      // Gegenstück `/child-unlink` (441l/755), dort mit derselben Begründung: eine
-      // Stufe ab 12 stammt nicht vom Verwalter (der setzt nur 0/6), sondern aus
-      // einer eigenständigen Bestätigung. Also rührt keine Verwalter-Handlung sie
-      // an. Beim Verknüpfen fehlte dieser Riegel und riss zwei Entscheidungen ein:
+      // Gegenstück `/child-unlink` (441l/755), dort mit derselben Begründung: ab
+      // 12 haelt der Verwalter die Stufe nicht mehr, also ruehrt keine
+      // Verwalter-Handlung sie an.
+      //
+      // 1714gs: Die BEGRUENDUNG dafuer war bis dahin „eine Stufe ab 12 stammt
+      // nicht vom Verwalter (der setzt nur 0/6), sondern aus einer eigenstaendigen
+      // Bestaetigung". Das traegt seit 1714w nicht mehr — er setzt die 12 selbst,
+      // aber als AUSGANG aus der Aufsicht, nicht als dritte Stufe unter ihr (ab 12
+      // greift `isChildSelfDetermined`). Der Riegel bleibt damit richtig, seine
+      // Begruendung ist nur eine andere: nicht „kann nicht von ihm kommen",
+      // sondern „gehoert ihm nicht mehr". Seit 1714v gibt es ausserdem selbst
+      // gewaehlte Stufen (`method: "self"`), die ihm nie gehoert haben. Beim Verknüpfen fehlte dieser Riegel und riss zwei Entscheidungen ein:
       // 987/987k gibt dem Kind ab 12 das Recht, seinen Verwalter selbst zu
       // entfernen (`/child-settings/remove-guardian` verlangt genau diese Stufe) —
       // fiel das Konto beim Verknüpfen auf 0, griff das Recht nie, und wer gescannt
@@ -23540,9 +23548,18 @@ const server = createServer(async (req, res) => {
       // 755: Kriterium ist die FSK-Stufe, NICHT mehr `eudi_hash IS NULL`. Seit ein
       // per Verwalter verknüpftes Kind fürs Gerät-Koppeln einen Konto-Anker
       // (eudi_hash) bekommt (ensureChildAccountAnchor), ist ein gesetzter Hash KEIN
-      // Beleg mehr für eigenständige EUDI-Verbürgung. Der Verwalter setzt nur 0/6;
-      // alles ab 12 kann nur aus echter EUDI-Hochstufung stammen → bleibt unberührt.
-      // Verwalter-gesetztes 0/6 fällt beim letzten Verwalter auf 0 zurück.
+      // Beleg mehr für eigenständige EUDI-Verbürgung. Verwalter-gehaltenes 0/6
+      // fällt beim letzten Verwalter auf 0 zurück, alles ab 12 bleibt unberührt.
+      //
+      // 1714gs: Die Begruendung war bis dahin „alles ab 12 kann nur aus echter
+      // EUDI-Hochstufung stammen". Das traegt nicht mehr — seit 1714w setzt der
+      // Verwalter die 12 selbst (als AUSGANG aus der Aufsicht, ab dort greift
+      // `isChildSelfDetermined`), seit 1714v gibt es selbst gewaehlte Stufen. Die
+      // Zeile bleibt unveraendert richtig, und zwar aus dem staerkeren Grund: was
+      // der Verwalter nicht mehr HAELT, nimmt er beim Gehen auch nicht mit.
+      // Der Client zieht seit 1714gs dieselbe Grenze (`relockAfterGuardianLoss`
+      // fragt `isGuardianFskLocked`); bis dahin warf er die 12 weg, waehrend der
+      // Server sie behielt — gemessen vom Pruefer an zwei echten Konten.
       //
       // 1046: kontoweit — nur die eigene Zeile zurückzusetzen war wirkungslos,
       // weil die FSK als Maximum über alle Geräte gelesen wird (getAccountFsk).
@@ -27643,12 +27660,19 @@ const server = createServer(async (req, res) => {
   //
   // **Keine Konto-Stufe.** Der Grund, warum der Endpunkt offen stand, war der
   // zweite Weg zur Stufen-Menge: der Gründer-Anker (`POST
-  // /spaces/:id/subscription`) verlangt `space:create` (12) und weist einen zu
+  // /spaces/:id/subscription`) verlangt `space:create` und weist einen zu
   // jungen Gründer ab — dieser Endpunkt trägt dann. Genau darum prüft der
   // Nachweis SCHLÜSSELBESITZ und HERKUNFT DES HAUSES, nie eine Stufe:
   // `verifyIdentityOwnership` + `isSpaceFounderActor` lesen `user_auth` nicht
-  // an. Ein Gründer, dessen Konto-Stufe unter 12 gefallen ist, liest hier also
-  // weiter den Stand seines Hauses, während sein Anker 403 bekommt. Wer hier
+  // an. Ein Gründer, dessen Konto-Stufe unter die Schwelle von `space:create`
+  // gefallen ist, liest hier also weiter den Stand seines Hauses, während sein
+  // Anker 403 bekommt.
+  //
+  // Die ZAHL steht hier bewusst nicht mehr: sie stand als 12 da und war seit
+  // 1714et 16 (Befund des Prüfers, 1714gs). Sie ist seit 1133 zweimal gewandert,
+  // und jede Wiederholung ist eine Stelle, die beim naechsten Mal still
+  // veraltet — nachzuschlagen ist sie in `FSK_REQUIRED`, eine Bildschirmseite
+  // weiter oben. Wer hier
   // umbaut, hängt kein `denyIfFskTooLow` davor — das nähme genau der Gruppe den
   // Weg, für die er offen war.
   //

@@ -2,8 +2,11 @@
 //
 // Grundsatz (Aras): Die App schützt Kinder, sie ist KEIN Kontroll-Werkzeug für
 // Eltern. Das (später EUDI-verbürgte) Alter des Kindes bestimmt die FSK; der
-// Verwalter justiert nur im kleinen Bereich 0↔6 und darf bei FSK-0/6-Kindern die
+// Verwalter hält nur den kleinen Bereich 0↔6 und darf bei FSK-0/6-Kindern die
 // Welt zusätzlich begrenzen oder abschalten. Ab FSK 12 kein Verwalter-Eingriff.
+// Die 12 aus GUARDIAN_FSK_LEVELS ist seit 1714w der AUSGANG aus dieser Aufsicht,
+// keine dritte Stufe unter ihr — er setzt sie ein letztes Mal, danach entscheidet
+// das Kind.
 //
 // Hier abgesichert:
 //   • isStaleGuardianFsk(): erkennt einen älteren Downgrade-Auftrag im 0↔6-Bereich;
@@ -18,6 +21,24 @@
 //     gar nicht gewirkt hat, darf nicht behaupten, das Kind dürfe etwas nicht.
 //   • applyGuardianSetting('world', …) + loadChildWorldMode(): der Welt-Hebel wird
 //     übernommen und verschwindet ab FSK 12.
+//   • 1714gs — die Rück-Sperre (`relockAfterGuardianLoss`): was der Verwalter
+//     HÄLT (0/6) fällt beim Lösen weiter, was er nicht mehr hält (ab 12) bleibt,
+//     und die Grenze ist dieselbe wie in `isGuardianFskLocked` und im Server.
+//
+// Gegenproben zum Ruecksperre-Abschnitt, gemessen gegen den Stand von 1714gs
+// (jeder Mutant einzeln gesetzt, danach byte-gleich zurueckgebaut, md5 verglichen):
+//   M1  der neue Riegel raus                 → 6 rot, alle an den Verschont-Halten
+//   M2  Riegel auf `true` (alles verschont)  → 4 rot, alle an den Faellt-Halten
+//   M3  Grenze `> 12` statt `>= 12`          → 4 rot, darunter „FSK 12 → gesperrt"
+//   M4  die EUDI-Ausnahme raus               → genau 1 rot (Tuer A)
+//   M5  `applySelfChosenFsk` etikettiert "eudi" → genau 2 rot (das Etikett)
+//   M6  NUR die Ruecksperre auf 16 geschoben, `isGuardianFskLocked` bei 12
+//                                            → 4 rot, darunter der Beziehungs-Halt
+//   M7  gleichwertig umformuliert (`(current.level ?? 0) >= 12` statt des Aufrufs)
+//                                            → 0 rot, MUSSTE gruen bleiben (3 von 3)
+// M3 und M6 zusammen sind der Punkt: eine BEIDSEITIG verschobene Grenze faengt der
+// Beziehungs-Halt bewusst nicht (er misst ja das Verhaeltnis) — dafuer ist die
+// „der Ausgang (12) faellt NICHT"-Zeile da. Eine EINSEITIG verschobene faengt er.
 //
 // Läuft als:  npx tsx tests/guardian-fsk-stale.smoke.mjs
 
@@ -42,7 +63,7 @@ globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail 
 globalThis.Event = globalThis.Event || class { constructor(t) { this.type = t; } };
 globalThis.dispatchEvent = () => true;
 
-const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, applySelfChosenFsk, saveFsk, loadFsk, initFsk } =
+const { isStaleGuardianFsk, isGuardianFskLocked, applyGuardianFsk, applyAccountFsk, applySelfChosenFsk, relockAfterGuardianLoss, saveFsk, loadFsk, initFsk } =
   await import("../src/app/auth/fsk.ts");
 const { applyGuardianSetting } = await import("../src/app/lib/guardian-settings.ts");
 const {
@@ -359,6 +380,90 @@ console.log("\n── die Verwalter-Inbox nimmt sie auf ──");
   ok(addPendingChildFskRequest({ childId: kind, level: 12 }) !== null,
     "die 12 — der Ausgang — kommt durch");
   eq(loadPendingChildFskRequests().length, 1, "…und liegt dann auch da");
+}
+
+console.log("\n── die Rück-Sperre nimmt nur mit, was der Verwalter hielt ──");
+{
+  // 1714gs. Verliert ein Konto seinen letzten Verwalter, faellt es zurueck in den
+  // stummen Zustand (441l) — sonst behielte ein geloestes Kind den sozialen
+  // Zugang, den sein Verwalter ihm gegeben hat. Was der Verwalter NICHT haelt,
+  // darf dabei nicht mitfallen.
+  //
+  // Bis 1714 fielen zwei Kriterien zusammen und niemand konnte sie
+  // auseinanderhalten: der Verwalter durfte nur 0/6 setzen, eine 12+ konnte also
+  // nur aus EUDI stammen. Seit 1714w setzt er die 12 selbst (als Ausgang) und
+  // seit 1714v gibt es selbst gewaehlte Stufen — seitdem liefen Client und
+  // Server auseinander. Gemessen vom Pruefer an zwei echten Konten (1714gs):
+  // Server 12, Client 0.
+  //
+  // Die Grenze hier ist DIESELBE wie ueberall sonst (`isGuardianFskLocked`) und
+  // dieselbe wie im Server (`/child-unlink`: `AND fsk_stufe < 12`). Darum steht
+  // sie unten auch nicht als Zahl in einer Zusicherung, sondern als Beziehung:
+  // wer die Schwelle verschiebt, verschiebt beide Seiten mit.
+  const stumm = () => (loadFsk()?.level ?? 0) === 0 && loadFsk()?.verified !== true;
+
+  // (1) Was der Verwalter HAELT, faellt — das Schlupfloch aus 441l, unveraendert.
+  for (const gehalten of [0, 6]) {
+    store.clear(); initFsk();
+    applyGuardianFsk(gehalten);
+    const griff = relockAfterGuardianLoss();
+    ok(gehalten === 0 ? stumm() : (griff === true && stumm()),
+      `verwalter-gesetzte Stufe ${gehalten} faellt beim Loesen`);
+  }
+
+  // (2) Der AUSGANG bleibt. Er ist die Entlassung aus der Aufsicht, kein Zugang,
+  // den der Verwalter gewaehrt — ihn beim Loesen zurueckzunehmen drehte die Sache
+  // um. Und der Server behaelt ihn ohnehin.
+  store.clear(); initFsk();
+  applyGuardianFsk(12);
+  ok(relockAfterGuardianLoss() === false, "der Ausgang (12) faellt NICHT");
+  eq(loadFsk()?.level, 12, "…die Stufe steht unveraendert da");
+  ok(loadFsk()?.verified === true, "…und das Konto bleibt bestaetigt (keine harte Mauer)");
+
+  // (3) Eine SELBST gewaehlte Stufe hat dem Verwalter nie gehoert. Fiel sie hier,
+  // holte der naechste `auth_ok` sie ueber `applyAccountFsk` zurueck — und weil
+  // `method` dort aus dem aktuellen Satz geerbt wird und der nach der Ruecksperre
+  // `null` ist, kaeme sie als "eudi" wieder: eine Selbstauskunft saehe danach aus
+  // wie ein geprueftes Alter (**S7**).
+  store.clear(); initFsk();
+  applySelfChosenFsk(18);
+  ok(relockAfterGuardianLoss() === false, "eine selbst gewaehlte 18 faellt NICHT");
+  eq(loadFsk()?.method, "self", "…und traegt weiter, worauf sie ruht");
+
+  // (4) GEGENPROBE zu (3): nicht das Etikett entscheidet, sondern die Grenze.
+  // Ohne diesen Halt waere (3) auch mit der Regel „method self bleibt immer"
+  // gruen — und dann bliebe eine selbst gewaehlte 6 stehen, die der Verwalter
+  // sehr wohl haelt.
+  store.clear(); initFsk();
+  applySelfChosenFsk(6);
+  ok(relockAfterGuardianLoss() === true && stumm(), "eine selbst gewaehlte 6 faellt trotzdem");
+
+  // (5) Ausnahme 1 (Tuer A) unveraendert: EUDI MIT Anker bleibt auch unter 12.
+  store.clear(); initFsk();
+  saveFsk({ level: 6, verified: true, verifiedAt: T1, method: "eudi", eudiHash: "hash-x" });
+  ok(relockAfterGuardianLoss() === false, "eigenstaendige EUDI-Bestaetigung bleibt (auch unter 12)");
+
+  // (6) …und ihre Gegenprobe: ein blosses "eudi" OHNE Anker ist keine eigene
+  // Bestaetigung (aus einem Geraete-Sync uebernommen) und faellt weiter.
+  store.clear(); initFsk();
+  saveFsk({ level: 6, verified: true, verifiedAt: T1, method: "eudi", eudiHash: null });
+  ok(relockAfterGuardianLoss() === true && stumm(), "method eudi ohne Anker unter 12 faellt weiter");
+
+  // (7) Die Grenze selbst, als Beziehung statt als Zahl: die erste Stufe, die
+  // bleibt, ist genau die, ab der `isGuardianFskLocked` greift. Wer die Schwelle
+  // verschiebt, verschiebt beide Seiten — und wer nur eine verschiebt, wird hier
+  // rot.
+  // Die 0 steht in beiden Listen nicht: dort greift der fruehere Ausgang „schon
+  // stumm", die Ruecksperre laesst sie also stehen, ohne sie zu VERSCHONEN.
+  // Zaehlte sie mit, verglichen sich hier zwei verschiedene Sachen.
+  const bleibt = [6, 12, 16, 18].filter((lvl) => {
+    store.clear(); initFsk();
+    saveFsk({ level: lvl, verified: lvl > 0, verifiedAt: T1, method: "parent", eudiHash: null });
+    return relockAfterGuardianLoss() === false && (loadFsk()?.level ?? 0) === lvl;
+  });
+  const gesperrt = [6, 12, 16, 18].filter((lvl) =>
+    isGuardianFskLocked({ level: lvl, verified: true, verifiedAt: T1, method: "parent", eudiHash: null }));
+  eq(bleibt, gesperrt, "die Ruecksperre laesst genau stehen, was der Verwalter nicht mehr haelt");
 }
 
 console.log(failed === 0 ? "\n✅ alle Tests grün" : `\n❌ ${failed} Test(s) rot`);
