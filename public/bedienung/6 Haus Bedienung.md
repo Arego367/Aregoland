@@ -37,11 +37,11 @@ Tippst du eine Kachel an, öffnet sich der Bereich; mit **„Zurück"** kommst d
 
 Tippe oben auf **„Neues Haus"**. Es öffnet sich zuerst ein **Menü mit drei Einträgen**:
 
-* **Haus erstellen** — ein eigenes Haus anlegen (ab FSK 18, siehe unten)
+* **Haus erstellen** — ein eigenes Haus anlegen (ab FSK 16, siehe unten)
 * **Spaces entdecken** — öffentliche Häuser suchen und beitreten
 * **Einladung annehmen** — einen Einladungs-Kurzcode einlösen
 
-**Voraussetzung fürs Erstellen: FSK 12.** Stehst du darunter, ist „Haus erstellen" gesperrt — mit einem Hinweis, woran es liegt. Solange Aregoland gebaut wird, wählst du deine Stufe selbst (Einstellungen → FSK Verifizierung); später kommt dafür der Nachweis über die EU-Wallet, und du bekommst Zeit dafür.
+**Voraussetzung fürs Erstellen: FSK 16.** Stehst du darunter, ist „Haus erstellen" gesperrt — mit einem Hinweis, woran es liegt. Solange Aregoland gebaut wird, wählst du deine Stufe selbst (Einstellungen → FSK Verifizierung); später kommt dafür der Nachweis über die EU-Wallet, und du bekommst Zeit dafür.
 
 Tippst du **„Haus erstellen"**, kommt die **Vorlagen-Auswahl** (7 Stück, jede mit kurzem Beschreibungstext):
 

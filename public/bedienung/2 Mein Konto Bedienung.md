@@ -111,8 +111,8 @@ Die FSK-Stufen:
 |---|---|---|
 | **FSK 0** | du selbst; Start-Stufe, wenn du nichts wählst | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
 | **FSK 6** | du selbst — bei einem Kind mit Verwalter: der Verwalter | Kommunikation mit von Eltern freigegebenen Kontakten |
-| **FSK 12** | du selbst — ein Kind fragt dafür seine Verwalter | eigener QR-Code, erweiterte Räume, Haus erstellen |
-| **FSK 16** | du selbst | soziale Profil-Felder, Bildschirm teilen |
+| **FSK 12** | du selbst — ein Kind fragt dafür seine Verwalter | eigener QR-Code, erweiterte Räume |
+| **FSK 16** | du selbst | soziale Profil-Felder, Bildschirm teilen, **Haus erstellen** |
 | **FSK 18** | du selbst | volle Funktion |
 
 Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
