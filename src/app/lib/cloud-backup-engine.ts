@@ -1826,9 +1826,33 @@ export async function runCloudRestore(
         // `<` trennt beides sauber: ein strikt ÄLTERER Stand bleibt abgewiesen
         // (der Angriff aus 1629g legt ein altes Paket neu ab, sein `writtenAt`
         // liegt strikt davor), ein GLEICHER kommt wieder durch (die Rettung bietet
-        // dasselbe Paket noch einmal an). Ein Angreifer, der das AKTUELLE Paket
-        // wiedervorlegt, erreicht damit nur, dass derselbe Stand noch einmal
-        // geschrieben wird — kein Zurückdrehen.
+        // dasselbe Paket noch einmal an).
+        //
+        // ÜBER DAS PAKET, NICHT ÜBER DIE DATEN DES NUTZERS — hier stand, ein
+        // Angreifer, der das AKTUELLE Paket wiedervorlegt, erreiche „nur, dass
+        // derselbe Stand noch einmal geschrieben wird — kein Zurückdrehen". Für
+        // die Wolke stimmt das; für das Gerät nicht. Hat sich lokal seit dem
+        // Schreiben des Pakets etwas getan und die Sicherung ist noch nicht
+        // gelaufen, dreht das erneute Anwenden genau das zurück (Prüfer 1629aq,
+        // von mir nachgefahren: ein vierter Kontakt war nach dem zweiten Druck
+        // weg, der Lauf meldete `restored` und der Knopf grünes Fertig).
+        //
+        // Es ist trotzdem kein eigener Befund, und die drei Gründe gehören dazu,
+        // damit niemand die Reichweite größer schreibt als sie ist:
+        //   • KEIN Angriff — der Angreifer kann kein Rückspiel auslösen, der Knopf
+        //     ist der einzige verdrahtete Aufrufer. Es braucht den Nutzer.
+        //   • KEIN Rückschritt — vor 1629j gab es gar keinen Höchststand, der
+        //     zweite Druck wandte also immer erneut an. GEMESSEN gegen die Fassung
+        //     vor `18c87b22`: dort genau dasselbe Ergebnis (der Prüfer hatte diese
+        //     Hälfte gelesen, nicht gefahren; jetzt ist sie gefahren).
+        //   • SCHMALES FENSTER — `cloud-backup-scheduler.ts` sammelt 4 s
+        //     (`DEBOUNCE_MS`) und läuft alle 5 min (`PERIOD_MS`). „Lokal neuer als
+        //     die Wolke" ist im Normalbetrieb Sekunden; unbegrenzt nur, solange
+        //     keine Sicherung laufen kann (offline, Anbieter nicht erreichbar).
+        //
+        // Dass ein ERFOLGREICHER Lauf neuere lokale Daten überschreiben kann und
+        // dabei grünes Fertig meldet, gehört zu 1754 („Antwort des Rettungs-
+        // Knopfes") — dort steht es als vierter gemessener Fall.
         if (packet) {
           const seenStand = standState[seenKey];
           if (seenStand && Date.parse(packet.writtenAt) < Date.parse(seenStand)) {
