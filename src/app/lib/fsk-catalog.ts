@@ -63,12 +63,22 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:group-create": 12,   // Gruppe anlegen
 
   // Haus
-  // 1133j: von 18 auf 12. Der Grund für die 18 war nie das Gründen, sondern der
-  // frei weiterreichbare Einladungs-Kurzcode samt Teilen-Link. Den gibt es für
-  // ein Haus unter FSK 16 seit 1133i nicht mehr — dort nur noch einen QR, den
-  // der Gründer in Person zeigt (2 Minuten, ein Scan). Die Zahl, die hier steht,
-  // ist die Höflichkeits-Hälfte; durchgesetzt wird sie am Server (FSK_REQUIRED).
-  "space:create": 12,           // Haus gründen — auch eines, das nie in der Suche steht
+  // 1714et: von 12 auf 16, und die Zahl kommt nicht aus einer Risiko-Abwägung,
+  // sondern aus dem Gegenstand. Aras (08.09.2026): „Früher war es als
+  // Familien-Ort gedacht, aber daraus wurde Kreis und das hier geblieben, was mit
+  // Unternehmen usw. mehr zu tun hat. … Aber lassen wir es für FSK 16, wenn die
+  // da sowas wie Content Creator werden wollen, das geht. Die dürfen das."
+  //
+  // Der frühere Weg nach unten (1133j: 18 → 12) hing am weiterreichbaren
+  // Einladungs-Kurzcode, den es für ein Haus unter FSK 16 seit 1133i nicht mehr
+  // gibt. Diese Mechanik bleibt vollständig — sie hängt an der Stufe des HAUSES,
+  // nicht am Alter seines Gründers.
+  //
+  // Die Zahl, die hier steht, ist die Höflichkeits-Hälfte; durchgesetzt wird sie
+  // am Server (FSK_REQUIRED). Wer sie ändert, ändert BEIDE — und findet sie nur,
+  // wenn er ohne Anführungszeichen sucht: dort steht `'space:create'`, hier
+  // `"space:create"` (Fund des CEO, 1714fa).
+  "space:create": 16,           // Haus gründen — auch eines, das nie in der Suche steht
   "space:publish": 16,          // öffentliches Haus veröffentlichen
 
   // Mein Konto

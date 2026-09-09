@@ -443,6 +443,50 @@ const FSK_APPROVALS = (() => {
  */
 const FSK_SELF_SET_ENABLED = process.env.AREGOLAND_FSK_SELF_SET !== '0';
 
+/**
+ * 1714et — DER ZWEITE PHASEN-HEBEL: darf ein Gründer die Stufe seines Hauses
+ * ohne Nachweis wählen?
+ *
+ * Aras hat am 08.09.2026 zweierlei gesagt, und es sind zwei verschiedene Dinge:
+ *
+ *  1. „dafür soll er beantragen, das er Inhalt für FSK 16 macht denn das muss
+ *     nachweislich sein, nicht einfach gegeben wenn er es ist."
+ *  2. „erstmal soll er sich frei wählen können, weil wir in Entwicklungsphase
+ *     sind. So macht es kein Sinn ein Haus zu prüfen das nur zum testen da ist."
+ *
+ * Die freie Wahl ist also VERTAGT, nicht beschlossen: „erstmal". Genau dafür
+ * steht dieser Hebel — er ist die Auflöse-Bedingung, damit niemand daran denken
+ * muss, wenn die Phase endet.
+ *
+ * **Nicht zu verwechseln mit dem, was DAUERHAFT wegfällt.** Der Weg über einen
+ * Menschen bei uns (`MANUAL_FSK_APPROVALS`) kommt nicht zurück, das ist 1714q
+ * („ohne den Weg zu mir. Das wars dann."). Vertagt ist allein die Wahl OHNE
+ * Nachweis. Hier stand bis 1714et „Kein Phasen-Hebel"; das war für den Weg zu
+ * Aras richtig und für die Wahl ohne Nachweis falsch.
+ *
+ * **Was der Hebel im Fallen tut, und was ausdrücklich nicht:** Er sperrt jede
+ * Menge, die eine Stufe UNTER 18 enthält — also genau das, was ohne Nachweis
+ * nicht mehr gewählt werden darf. Sein Haus wieder ZUzumachen (`[18]`) bleibt
+ * jederzeit erlaubt: der strengere Stand darf nie an einem Nachweis hängen, sonst
+ * säße ein Gründer in einer Öffnung fest, die er nicht mehr zurücknehmen kann
+ * (S10). Der Endpunkt selbst bleibt offen — anders als bei `/fsk/self-set`, wo
+ * es nur eine Richtung gibt.
+ *
+ * **Was er NICHT ersetzt:** den Antrags-Weg samt Prüfer, den Aras für den
+ * Inhalts-Nachweis angekündigt hat. Den gibt es heute nicht, und er wird hier
+ * auch nicht angedeutet — ein Formular ohne Empfänger wäre der stille Ausfall,
+ * gegen den **P16** steht. Wer den Hebel umlegt, baut ihn im selben Zug; bis
+ * dahin sagt die Absage ehrlich, dass es dafür einen Nachweis braucht.
+ *
+ * AUSGESETZT IST NUR DIE HERKUNFT DER STUFE, NIE IHRE WIRKUNG — derselbe Satz wie
+ * beim Konto-Hebel darüber. `spaceBaseFskLevels`, `spaceFskDenial` und das
+ * Verzeichnis-Band entscheiden unverändert, und die Bestands-Zeilen bleiben.
+ *
+ * Zum echten Start auf `false` umlegen; der Hebel bleibt stehen, nur sein
+ * Vorgabewert kippt.
+ */
+const FSK_SPACE_SET_ENABLED = process.env.AREGOLAND_FSK_SPACE_SET !== '0';
+
 // ── FSK-Stufe eines KONTOS: die Hand-Liste (1056c) ──────────────────────────
 //
 // ACHTUNG, DIESER BLOCK BESCHREIBT DEN ZUSTAND MIT ABGESCHALTETEM PHASEN-HEBEL.
@@ -643,10 +687,20 @@ function effectiveApprovedFskLevels(spaceId) {
 }
 
 /**
- * 1133g — Die Stufen-Menge, mit der dieses Haus GEGRÜNDET wurde. `null`, wenn
- * nichts hinterlegt ist: jedes Haus von vor 1133g, und jedes Haus eines
- * FSK-18-Gründers (dort ist {18} ohnehin schon der Vorgabewert, eine Zeile trüge
- * nichts bei — siehe `rememberFounderFskLevels`).
+ * 1133g — Die Stufen-Menge, mit der dieses Haus GEGRÜNDET wurde.
+ *
+ * **Seit 1714et entstehen hier keine neuen Zeilen mehr, und diese Funktion bleibt
+ * trotzdem.** Der Schreiber (`rememberFounderFskLevels`) ist ausgebaut: ein Haus
+ * erbt die Stufe seines Gründers nicht, es beginnt auf `{18}` und wird danach vom
+ * Gründer selbst eingestellt. Was hier steht, ist der BESTAND — Häuser, die
+ * zwischen 1133g und 1714et von einem Gründer unter 18 angelegt wurden. Sie
+ * behalten ihre Stufe (**S15**); sie zu ignorieren hieße, sie ohne Ankündigung
+ * auf 18 zu heben und für jeden darunter unsichtbar zu machen.
+ *
+ * Das ist damit ein reiner LESEPFAD für Altdaten, kein toter Code. Wer ihn
+ * ausbaut, muss vorher jede Zeile der Tabelle angesehen haben.
+ *
+ * `null`, wenn nichts hinterlegt ist — das ist heute der Normalfall.
  */
 function founderFskLevels(spaceId) {
   if (!db || !spaceId) return null;
@@ -657,54 +711,6 @@ function founderFskLevels(spaceId) {
   } catch {
     return null; // Zeile fehlt oder JSON kaputt → wie „keine Gründungs-Stufe" (S10)
   }
-}
-
-/**
- * 1133g — Beim ALLERERSTEN Anker-Aufruf eines Hauses festhalten, welche Stufe
- * sein Gründer hatte. Zweite Quelle der Haus-Stufe neben der Hand-Freigabe; den
- * Weg, auf dem eine Stufe unter 18 überhaupt am Haus ankommt, hat 1140 gebaut.
- *
- * **Die Stufe kommt aus `getAccountFsk`, nie aus dem Aufruf** (Katalog-Regel 3).
- * Sie hängt an der Aregoland-ID, die einen Absatz vorher per Signatur bewiesen
- * wurde — das ist die server-verbürgte Stufe des Kontos, nicht seine Behauptung.
- *
- * **Eine EINELEMENTIGE Menge** (`[12]`, nicht `[12,16,18]`): das ist die Sperre
- * nach oben aus 1133 — ein Zwölfer-Haus taucht bei FSK 16 und 18 gar nicht erst
- * auf. Für einen FSK-18-Gründer wäre `[18]` genau der Vorgabewert, darum
- * entsteht dort GAR KEINE Zeile: die Tabelle bleibt so klein wie die Menge der
- * Häuser, die wirklich anders sind, und der SQL-Vorfilter in `GET /spaces` (der
- * sie ausnimmt) bleibt eine wirksame Schranke.
- *
- * **Geschrieben wird genau einmal, mit `INSERT OR IGNORE`, und nie aktualisiert.**
- * Daran hängen zwei Zusagen aus 1133 Schritt G:
- *  - Die Stufe bleibt beim HAUS, sie wandert nicht mit dem Gründer. Wird der
- *    Zwölfjährige 16, bleibt sein Haus ein Zwölfer-Haus — sonst verlören alle
- *    Kinder darin ihr Haus, weil einer Geburtstag hatte.
- *  - Ein Gründer-Wechsel verschiebt sie nicht, weder nach unten noch nach oben.
- *    `swingFounderAnchor` schwenkt Zeilen mit `gruender_id`; diese Tabelle hat
- *    keine, es gibt hier also nichts zu schwenken.
- *
- * Seit 1133j steht `space:create` auf 12 — ab da schreibt das hier wirklich:
- * gründet ein Zwölfjähriger, landet `[12]` in der Zeile, und die Sperre nach
- * oben (1133h) sowie die QR-Pflicht (1133i) greifen im selben Vorgang. Bis
- * dahin verlangte der Anker 18 und ein jüngerer Gründer kam gar nicht hierher.
- */
-function rememberFounderFskLevels(spaceId, founderId) {
-  if (!db || !spaceId || !founderId) return null;
-  const level = getAccountFsk(founderId);
-  if (!FSK_LEVELS.includes(level) || level >= 18) return null;
-  const levels = [level];
-  try {
-    db.run(
-      `INSERT OR IGNORE INTO space_founder_fsk (space_id, fsk_stufen) VALUES (?, ?)`,
-      [String(spaceId), JSON.stringify(levels)]
-    );
-  } catch (err) {
-    // Kein Abbruch: ohne Zeile gilt {18}, also der strengere Stand (S10).
-    console.error('[FSK-Gründungsstufe] konnte nicht festgehalten werden für', spaceId, err?.message || err);
-    return null;
-  }
-  return levels;
 }
 
 /**
@@ -2182,9 +2188,16 @@ async function initDb() {
   // einem Grund: die Zeile dort schwenkt beim Gründer-Wechsel auf den neuen
   // Gründer (`swingFounderAnchor`). Die Gründungs-Stufe darf das gerade NICHT —
   // sie gehört dem Haus, nicht der Person. Hier kann kein Schwenk sie aus
-  // Versehen mitnehmen: die Tabelle hat keine `gruender_id`, und sie kennt genau
-  // einen Schreibweg (`INSERT OR IGNORE` beim allerersten Anker-Aufruf, siehe
-  // `rememberFounderFskLevels`). Ein UPDATE gibt es nirgends.
+  // Versehen mitnehmen: die Tabelle hat keine `gruender_id`, und sie kannte genau
+  // einen Schreibweg (`INSERT OR IGNORE` beim allerersten Anker-Aufruf). Ein
+  // UPDATE gab es nie.
+  //
+  // **Seit 1714et gibt es GAR KEINEN Schreibweg mehr** — ein Haus erbt die Stufe
+  // seines Gründers nicht (siehe `founderFskLevels`). Die Tabelle wird nur noch
+  // gelesen und trägt den Bestand: Häuser, die zwischen 1133g und 1714et von
+  // einem Gründer unter 18 angelegt wurden. Sie bleibt aus genau diesem Grund
+  // stehen (**S15**); leeren hieße, diesen Häusern ohne Ankündigung ihre Stufe zu
+  // nehmen.
   //
   // Nur Häuser UNTER 18 stehen drin — für einen FSK-18-Gründer wäre die Zeile
   // der Vorgabewert und damit reine Datenhaltung ohne Aussage (S2).
@@ -11665,7 +11678,7 @@ function getAccountFsk(deviceId) {
  */
 const FSK_REQUIRED = {
   // Haus
-  'space:create':         12, // Haus gründen — auch eines, das nie in der Suche steht (1133j: von 18 herunter)
+  'space:create':         16, // Haus gründen (1714et: von 12 herauf — Aras, „kein Kind unter FSK 16")
   'space:publish':        16, // öffentliches Haus veröffentlichen
   // Menschen
   // 1349e — Zeigen und Einlösen sind je ZWEI Funktionen, nicht eine. Der QR
@@ -11699,26 +11712,39 @@ const FSK_REQUIRED = {
 //     Hardlock schließt (Katalog, Abschnitt Haus). Nur den Anker zu riegeln
 //     hieße, den Grund offen stehen zu lassen.
 //
-// 1133j — WARUM die Zahl jetzt 12 ist. Der Katalog trug dazu von Anfang an eine
-// Öffnungsklausel: „Fiele der Einladungslink für Kinder weg, ließe sich die
-// Stufe neu bewerten — solange er existiert, nicht." Genau das ist mit 1133i
-// eingetreten: ein Haus, dessen oberste Stufe unter FSK 16 liegt, hat keinen
-// Kurzcode und keinen Teilen-Link mehr, sondern nur noch einen QR, der zwei
-// Minuten gilt, einen einzigen Scan zulässt und den der Gründer in Person zeigt
-// (`spaceNeedsQrInvite`). Der offene Kontakt-Weg, der die 18 trug, existiert für
-// Kinder-Häuser nicht mehr — also fällt mit ihm die Zahl.
+// 1714et — WARUM die Zahl 16 ist, und sie kommt NICHT aus einer Risiko-Abwägung.
+// Aras hat den Gegenstand des Hauses bestimmt (08.09.2026): „Früher war es als
+// Familien-Ort gedacht, aber daraus wurde Kreis und das hier geblieben, was mit
+// Unternehmen usw. mehr zu tun hat. … Aber lassen wir es für FSK 16, wenn die da
+// sowas wie Content Creator werden wollen, das geht. Die dürfen das." Das
+// Familiäre liegt im Kreis; das Haus ist der Ort nach draußen. Ab 16 ausdrücklich
+// erlaubt — die Zahl ist eine Erlaubnis, keine Sperre.
 //
-// Und ein Kind-Haus IST ein Kinder-Haus, ohne dass jemand es dazu erklären muss:
-// seine Stufe kommt seit 1133g vom Gründer (`space_founder_fsk`, geschrieben aus
-// `getAccountFsk`, nie aus dem Aufruf), und seit 1133h sperrt diese Stufe nach
-// oben. Gründet ein Zwölfjähriger, steht dort `[12]` — QR-Pflicht und
-// Unsichtbarkeit für 16/18 greifen von selbst, im selben Vorgang.
+// **Ein neues Haus ist damit IMMER {18}, egal wer es gründet** (Aras: „wir geben
+// keine kleinere Stufe nur weil er selber kleiner ist, dafür soll er beantragen").
+// Ein Haus erbt die Stufe seines Gründers nicht — es ist ein Ort, kein Mensch.
+// Wer sein Haus tiefer stellen will, stellt es selbst tiefer (`POST
+// /fsk/space-set`); dass das heute ohne Nachweis geht, ist die Entwicklungsphase
+// und hängt am Hebel `FSK_SPACE_SET_ENABLED`.
+//
+// Bis hierher stand die Zahl auf 12 (1133j), und der Grund dafür ist nicht
+// weggefallen, sondern gegenstandslos geworden: ein Haus unter FSK 16 hat seit
+// 1133i keinen weiterreichbaren Kurzcode mehr, sondern nur den Vor-Ort-QR
+// (`spaceNeedsQrInvite`) — die Tür, wegen der die Zahl einmal 18 war, ist zu.
+// Diese Mechanik bleibt vollständig stehen und trägt weiter: sie hängt an der
+// Stufe des HAUSES (`spaceBaseFskLevels`), nicht am Alter seines Gründers, und
+// ein Gründer darf sein Haus weiter auf `[0,6]` stellen.
+//
+// Was mit 1714et wegfällt, ist allein der Weg, auf dem ein Haus eine Stufe unter
+// 18 bekam, ohne dass jemand sie WOLLTE: die Gründungs-Stufe aus 1133g. Sie wird
+// nicht mehr geschrieben (siehe `founderFskLevels`); die Zeilen, die es gibt,
+// bleiben unangetastet (**S15**).
 //
 // Die REIHENFOLGE trägt hier mit und darf nicht angetastet werden: an allen drei
 // Stellen steht dieser Riegel HINTER dem Eigentümer-Nachweis. Rutscht er davor,
-// ist der Endpunkt wieder ein Alters-Orakel über fremde Konten — bei 12 sogar
-// feinkörniger als vorher, weil dann zwei Schwellen ablesbar sind (gemessen in
-// 1150k). Geändert wurde hier die ZAHL, nicht die Stelle.
+// ist der Endpunkt wieder ein Alters-Orakel über fremde Konten — je feiner die
+// Schwellen, desto mehr verrät er (gemessen in 1150k an der 12, als sie neben
+// die 18 trat). Geändert wurde hier zweimal die ZAHL, nie die Stelle.
 //
 // Was der Riegel NICHT kann (S7, nicht schönreden): Ein Haus ist P2P — ein
 // verändertes Gerät legt seinen lokalen Datensatz an, und kein Server der Welt
@@ -15274,23 +15300,23 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'init_failed' }));
         return;
       }
-      // 1133g: Ein NEU gegründetes Haus trägt die Stufe seines Gründers statt der
-      // festen 18. Bei jedem weiteren Aufruf (der Gründer ruft ihn bei jedem
-      // Mount) passiert hier nichts mehr: die Stufe wird einmal festgehalten und
-      // danach nie wieder angefasst.
+      // 1714et: HIER stand die Gründungs-Stufe aus 1133g — ein neu gegründetes
+      // Haus trug die Stufe seines Gründers statt der festen 18
+      // (`rememberFounderFskLevels`, mit `!existing && !readSpaceAlId(spaceId)`
+      // als Beleg dafür, dass dieser Aufruf wirklich die Gründung ist).
       //
-      // Ein Bestands-Haus bekommt ausdrücklich KEINE Gründungs-Stufe
-      // nachgereicht — es bliebe sonst dem Zufall überlassen, welche Stufe sein
-      // Gründer heute hat, und ein Haus spränge rückwirkend um. Dafür reicht
-      // `!existing` allein NICHT: die Anker-Zeile entsteht erst beim ersten
-      // Aufruf dieses Endpunkts, ein Haus von vor 1168c hat also keine, obwohl es
-      // längst steht. Es kommt der zweite Beleg dazu, den der Server über ein
-      // Haus führt: seine AL-H-ID. Beide fehlen = der Server hört zum ersten Mal
-      // von diesem Haus, und nur dann ist dieser Aufruf wirklich die Gründung.
-      // (`readSpaceAlId` liest nur; vergeben wird sie ein paar Zeilen tiefer,
-      // deshalb steht die Frage VOR `assignAlIdIfAbsent` — danach wäre sie immer
-      // beantwortet.)
-      if (!existing && !readSpaceAlId(spaceId)) rememberFounderFskLevels(spaceId, gruender_id);
+      // **Sie ist ersatzlos weg, und das ist der Kern von 1714et.** Aras: „wenn
+      // ein FSK 16 ein Haus gründet, soll es auch FSK 18 sein, ich mein wir geben
+      // keine kleinere Stufe nur weil er selber kleiner ist, dafür soll er
+      // beantragen." Ein Haus erbt die Stufe seines Gründers nicht — es ist ein
+      // Ort, kein Mensch. Jedes neue Haus beginnt damit auf `{18}`, dem
+      // strengsten Stand, und der Gründer stellt es danach selbst tiefer (`POST
+      // /fsk/space-set`). Was vorher automatisch und ungefragt geschah, ist jetzt
+      // eine Handlung, die jemand WILL.
+      //
+      // Die Zeilen, die es gibt, bleiben unangetastet (**S15**) — `founderFskLevels`
+      // liest sie weiter, und `spaceBaseFskLevels` reiht sie weiter ein. Wer hier
+      // aufräumt, nimmt Bestands-Häusern ihre Stufe.
       // 1101c (Aras): JEDES Haus bekommt seine AL-H-ID, immer — nicht erst,
       // wenn es sich ins Verzeichnis einträgt. Diese Stelle ist der richtige
       // Ort dafür, weil sie der Weg ist, den JEDES eigene Haus ohnehin geht:
@@ -18757,24 +18783,27 @@ const server = createServer(async (req, res) => {
       // die App zeigt stattdessen den QR. Der Riegel steht am Server, nicht in
       // der Oberfläche: eine ältere App kann ihn nicht umgehen.
       //
-      // 1133j: Die zweite Hälfte der Bedingung ist erst mit der 12 nötig geworden
-      // — und sie schließt ein Loch, das ohne sie genau die Tür wieder aufmacht,
-      // wegen der die Stufe hier einmal 18 war.
+      // 1133j: Die zweite Hälfte der Bedingung schließt ein Loch, das ohne sie
+      // genau die Tür wieder aufmacht, wegen der die Stufe hier einmal 18 war.
       //
       // Der Haus-Teil oben greift nur, wenn der Server die Stufe des Hauses
-      // KENNT (Hand-Freigabe oder Gründer-Anker, 1133g). Ein Zwölfjähriger, der
-      // eine ausgedachte oder noch nicht verankerte Haus-Kennung schickt, fiele
-      // sonst auf `[18]` zurück und bekäme einen abtippbaren Kurzcode, den er
-      // teilen kann — die Beitrittsanfrage des Einlösers ginge dann an IHN. Das
-      // wäre der offene Kontakt-Weg zu Fremden, für ein Kind, ohne Umweg.
+      // KENNT. Wer eine ausgedachte oder noch nicht verankerte Haus-Kennung
+      // schickt, fiele sonst auf `[18]` zurück und bekäme einen abtippbaren
+      // Kurzcode, den er teilen kann — die Beitrittsanfrage des Einlösers ginge
+      // dann an IHN. Das wäre der offene Kontakt-Weg zu Fremden, ohne Umweg.
       //
       // Darum die zweite, von der Haus-Kennung unabhängige Bedingung: **wer
       // selbst unter 16 ist, stellt überhaupt nichts Weiterreichbares aus.** Die
       // Stufe ist an dieser Stelle verbürgt (`getAccountFsk` liest die Konto-
-      // Zeile, nie den Aufruf) und mindestens 12 — der Riegel eine Zeile höher
-      // hat alles darunter schon abgewiesen. Trifft auch den zwölfjährigen Admin
-      // in einem gemischten Haus, und das ist richtig so: er zeigt seinen QR in
-      // Person, statt einen Link zu verteilen.
+      // Zeile, nie den Aufruf).
+      //
+      // **Seit 1714et kann diese zweite Hälfte nicht mehr greifen, und sie bleibt
+      // trotzdem stehen.** `space:create` steht auf 16, der Riegel eine Zeile
+      // höher weist also alles darunter schon ab — jeder, der hier ankommt, ist
+      // mindestens 16. Sie kostet einen Zahlenvergleich und trägt in dem
+      // Augenblick wieder, in dem jemand die Schwelle oben senkt; ein Riegel, den
+      // man beim Senken erst wieder einbauen müsste, wäre der, den man vergisst
+      // (**S12**). Wer sie ausbaut, muss die Schwelle oben mit ausbauen.
       const inviteQrOnly = spaceNeedsQrInvite(spaceId) || getAccountFsk(founderId) < 16;
       if (inviteQrOnly && !QR_INVITE_TOKEN_RE.test(typeof clientCode === 'string' ? clientCode : '')) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -27474,10 +27503,16 @@ const server = createServer(async (req, res) => {
   // ohne den Weg zu mir und wenn EUDI rauskommt, binden wir es einfach an EUDI.
   // Das wars dann." Aus dem ANTRAG an uns wird eine EINSTELLUNG des Hauses.
   //
-  // **Kein Phasen-Hebel.** Anders als `/fsk/self-set` ist das kein Aussetzen auf
-  // Zeit: Aras will den Weg zu ihm dauerhaft los. Was mit EUDI kommt, bindet die
-  // KONTO-Stufe des Gründers — die speist hier hinein, ohne dass an dieser Stelle
-  // etwas umgebaut werden müsste.
+  // **Zwei Sachen, die man leicht in einen Topf wirft** (der Grund steht am Hebel
+  // `FSK_SPACE_SET_ENABLED`, hier nur die Trennung):
+  //  - Der Weg über einen Menschen bei uns fällt DAUERHAFT weg — das ist 1714q.
+  //  - Dass die Wahl heute OHNE Nachweis geht, ist VERTAGT: Aras, 08.09.2026,
+  //    „erstmal soll er sich frei wählen können, weil wir in Entwicklungsphase
+  //    sind." Dafür hängt der Hebel darüber; fällt er, ist eine Stufe unter 18
+  //    nicht mehr frei wählbar, das Haus zumachen (`[18]`) schon.
+  //
+  // Was mit EUDI kommt, bindet die KONTO-Stufe des Gründers — die speist hier
+  // hinein, ohne dass an dieser Stelle etwas umgebaut werden müsste.
   //
   // **Wer setzen darf, liest der Server am Haus, nie aus dem Aufruf** (**S17**).
   // Zwei Schritte, in dieser Reihenfolge: erst der Schlüsselbesitz
@@ -27520,6 +27555,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({
           error: 'fsk_levels_invalid',
           message: 'Die Stufen müssen ein zusammenhängender Bereich sein — von einer unteren bis zu einer oberen Grenze, ohne Lücke.',
+        }));
+        return;
+      }
+      // 1714et: Phasen-Hebel. Fällt er, ist eine Stufe unter 18 nicht mehr frei
+      // wählbar — sie braucht dann den Nachweis, den Aras angekündigt hat. Das
+      // Haus wieder ZUzumachen bleibt erlaubt, darum hängt der Riegel an der
+      // MENGE und nicht am Endpunkt (siehe `FSK_SPACE_SET_ENABLED`).
+      //
+      // Die Absage nennt ihren Grund (**P14**) und behauptet keinen Weg, den es
+      // nicht gibt: sie sagt, dass es einen Nachweis braucht, nicht wo er zu
+      // holen wäre.
+      if (!FSK_SPACE_SET_ENABLED && menge.some((l) => l < 18)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'space_set_disabled',
+          message: 'Die Entwicklungsphase ist beendet — eine Stufe unter 18 braucht jetzt einen Nachweis. Dein Haus enger stellen (nur ab 18) geht weiter.',
         }));
         return;
       }
@@ -27570,8 +27621,10 @@ const server = createServer(async (req, res) => {
   // Unterschrift, und auch auf eine frei erfundene Haus-Kennung mit 200. Was er
   // herausgab, war eine ALTERS-AUSKUNFT ÜBER EINEN DRITTEN (**R4**):
   // `spaceBaseFskLevels` liefert die Hand-Freigabe, sonst die Gründungs-Stufe —
-  // und eine Gründungs-Stufe wird ausschließlich für MINDERJÄHRIGE geschrieben
-  // (`rememberFounderFskLevels` legt ab 18 ausdrücklich keine Zeile an).
+  // und eine Gründungs-Stufe wurde ausschließlich für MINDERJÄHRIGE geschrieben
+  // (der Schreiber legte ab 18 ausdrücklich keine Zeile an; seit 1714et gibt es
+  // ihn gar nicht mehr, die Zeilen von damals stehen aber weiter da und verraten
+  // weiter dasselbe — der Nachweis hier ist also unverändert nötig).
   // `approved` sagt dazu, welcher der beiden Wege es war. `{"approved":false,
   // "fsk_stufen":[12]}` hieß damit eindeutig: der Gründer war beim Gründen
   // zwölf — an jeden, der die Haus-Kennung kennt, und die ist der

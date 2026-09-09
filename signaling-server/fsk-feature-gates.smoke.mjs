@@ -141,6 +141,10 @@ function nestPayload(identity) {
 const adult = await makeChildIdentity();       // FSK 18 — darf alles
 const teen = await makeChildIdentity();        // FSK 12 — Kurzcode zeigen, AL-ID wechseln
 const kid = await makeChildIdentity();         // FSK 6  — fast nichts
+// 1714et: `space:create` steht auf 16. `teen` (12) darf seitdem NICHT mehr
+// gründen; dieser hier ist der, der es darf, ohne 18 zu sein — und sein Haus
+// beginnt trotzdem auf {18}, weil ein Haus die Stufe seines Gründers nicht erbt.
+const sechzehn = await makeChildIdentity();    // FSK 16 — darf gründen
 // 1133h: ein zweiter Erwachsener, der NICHT Gründer ist — er steht für den
 // Verwalter, der im Kinder-Haus seines Kindes mit drin sitzt.
 const guardian = await makeChildIdentity();    // FSK 18 — Mitglied im Kinder-Haus
@@ -153,6 +157,7 @@ const kidSecondDevice = await makeChildIdentity();
 const KID_GEGRUENDET = gebundeneHausKennung(kid.id, 'kid-gegruendet');
 const TEEN_GEGRUENDET = gebundeneHausKennung(teen.id, 'teen-gegruendet');
 const ADULT_GEGRUENDET = gebundeneHausKennung(adult.id, 'adult-gegruendet');
+const SECHZEHN_GEGRUENDET = gebundeneHausKennung(sechzehn.id, 'sechzehn-gegruendet');
 
 // 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
 // seinen Gruender gebunden sein. Sie steht darum hier, NACH den Identitaeten —
@@ -169,6 +174,7 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
       [adult.id]: 18,
       [teen.id]: 12,
       [kid.id]: 6,
+      [sechzehn.id]: 16,
       [guardian.id]: 18,
     }),
     // Das Kinder-Haus darf legitim auf FSK 6 (sonst hebt der Schutz-Boden es auf 18).
@@ -210,18 +216,26 @@ async function run() {
     await bringOnline(adult, 'adult');
     await bringOnline(teen, 'teen');
     await bringOnline(kid, 'kid');
+    await bringOnline(sechzehn, 'sechzehn');
     await bringOnline(guardian, 'guardian');
     assertTrue(!!tokens.adult && !!tokens.teen && !!tokens.kid, 'Session-Tokens ausgestellt');
 
-    // ── 0) Haus gründen — 12 (1130a, Zahl seit 1133j) ────────────────────────
+    // ── 0) Haus gründen — 16 (1130a, Zahl seit 1714et) ───────────────────────
     // Der Anker ist der eine Aufruf, den JEDES eigene Haus geht — auch eins,
     // das nie in der Suche steht. Vor 1130a stand die Stufe allein in der
     // Oberfläche, ein veränderter Client kam also durch.
     //
-    // 1133j hat die Zahl von 18 auf 12 gezogen: der Grund für die 18 war nie das
-    // Gründen, sondern der frei weiterreichbare Einladungs-Kurzcode — und den
-    // gibt es für ein Haus unter FSK 16 seit 1133i nicht mehr. Geprüft wird
-    // darum jetzt an der neuen Schwelle: 12 kommt durch, 6 nicht.
+    // Die Zahl hat sich zweimal bewegt: 18 → 12 (1133j, weil es den frei
+    // weiterreichbaren Kurzcode für ein Haus unter FSK 16 seit 1133i nicht mehr
+    // gibt), dann 12 → 16 (1714et). Die zweite Bewegung kommt NICHT aus einer
+    // Risiko-Abwägung, sondern aus dem Gegenstand — Aras: „daraus wurde Kreis und
+    // das hier geblieben, was mit Unternehmen usw. mehr zu tun hat. … lassen wir
+    // es für FSK 16."
+    //
+    // Geprüft wird an der heutigen Schwelle, und zwar von BEIDEN Seiten: 16 kommt
+    // durch, 12 nicht mehr. Der 12er-Fall ist wichtiger als er aussieht — er war
+    // bis 1714et der „kommt durch"-Fall, und wer die Schwelle wieder senkt, ohne
+    // ihn anzufassen, bekommt hier ein grünes Ergebnis für den alten Zustand.
     async function initSubscription(founder, spaceId) {
       const timestamp = Date.now();
       const signature = await signCanonical(founder, `space-sub-init|${spaceId}|${founder.id}|${timestamp}`);
@@ -234,17 +248,28 @@ async function run() {
       const { status, json } = await initSubscription(kid, KID_GEGRUENDET);
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
-      assertEq(json?.required, 12, 'geforderte Stufe');
+      assertEq(json?.required, 16, 'geforderte Stufe');
     });
 
-    // 1133j: Das ist die Tür, die dieser Schritt aufmacht — und zugleich die
-    // Stelle, an der 1133g greift: der Anker schreibt die Stufe des Gründers ins
-    // Haus. Ein Zwölfjähriger bekommt also ein 12er-Haus, nicht ein 18er.
-    await check('Haus gründen: FSK 12 bekommt den Anker (1133j)', async () => {
+    // 1714et: Die Tür, die 1133j aufgemacht hat, ist wieder zu. Bis dahin stand
+    // hier „FSK 12 bekommt den Anker" — genau die Erwartung, die heute grün wäre,
+    // wenn jemand die Schwelle zurückdreht.
+    await check('Haus gründen: FSK 12 bekommt KEINEN Anker mehr (1714et)', async () => {
       const { status, json } = await initSubscription(teen, TEEN_GEGRUENDET);
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+      assertEq(json?.required, 16, 'geforderte Stufe');
+    });
+
+    // Und die andere Seite der Schwelle. Hier greift auch die zweite Hälfte von
+    // 1714et: der Anker schreibt die Stufe des Gründers NICHT mehr ins Haus
+    // (1133g ist ausgebaut). Ein Sechzehnjähriger bekommt darum ein 18er-Haus —
+    // Aras: „wir geben keine kleinere Stufe nur weil er selber kleiner ist."
+    await check('Haus gründen: FSK 16 bekommt den Anker, das Haus beginnt auf {18}', async () => {
+      const { status, json } = await initSubscription(sechzehn, SECHZEHN_GEGRUENDET);
       assertEq(status, 200, 'status');
       assertTrue(!!json?.al_id, 'AL-H-ID vergeben');
-      assertEq(JSON.stringify(json?.fsk_levels ?? null), '[12]', 'Haus trägt die Stufe des Kindes');
+      assertEq(JSON.stringify(json?.fsk_levels ?? null), '[18]', 'Haus erbt die Stufe des Gründers NICHT');
     });
 
     // Kein Nebeneffekt: der abgewiesene Versuch darf weder eine Abo-Zeile noch
@@ -274,18 +299,27 @@ async function run() {
       const { status, json } = await post('/invite',
         await signInviteCreate(kid, KID_GEGRUENDET, { role: 'guest', code: 'KKK222' }));
       assertEq(status, 403, 'status');
-      assertEq(json?.required, 12, 'geforderte Stufe');
+      assertEq(json?.required, 16, 'geforderte Stufe');
     });
 
-    // 1133j+1133i gehören zusammen: die Tür geht auf, aber ein Zwölfjähriger
-    // bekommt nichts Weiterreichbares. Sein Kurzcode wird abgelehnt — und zwar
-    // mit dem QR-Grund, nicht mit der Stufe. Ohne diese Prüfung sähe der obige
-    // 403-Riegel gleich aus, während das Kind längst teilbare Codes verteilte.
-    await check('Einladungscode: FSK 12 bekommt nur den Vor-Ort-QR (1133i)', async () => {
+    // 1714et: **Die Zusicherung ist dieselbe, der Riegel dahinter ein anderer.**
+    // Bis dahin stand hier „FSK 12 bekommt nur den Vor-Ort-QR (1133i)" — der
+    // Zwölfjährige durfte einladen und wurde erst von der zweiten Bedingung im
+    // Endpunkt gestoppt (`getAccountFsk(founderId) < 16`, Antwort `400 qr_only`).
+    // Seit `space:create` auf 16 steht, kommt er gar nicht mehr so weit: der
+    // Alters-Riegel eine Zeile höher weist ihn ab, und zwar strenger — nicht „nur
+    // der QR", sondern nichts.
+    //
+    // Die alte Erwartung (400) wäre heute genau dann grün, wenn jemand die
+    // Schwelle senkt und dabei den unteren Riegel mit ausbaut. Die zweite
+    // Bedingung bleibt trotzdem stehen und ist von außen nicht mehr messbar —
+    // Begründung im Endpunkt (**S12**).
+    await check('Einladungscode: FSK 12 kommt gar nicht mehr bis zum QR-Riegel (1714et)', async () => {
       const { status, json } = await post('/invite',
         await signInviteCreate(teen, TEEN_GEGRUENDET, { role: 'guest', code: 'TTT222' }));
-      assertEq(status, 400, 'status');
-      assertEq(json?.error, 'qr_only', 'Grund');
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Grund');
+      assertEq(json?.feature, 'space:create', 'am Merkmal space:create');
     });
 
     await check('Einladungscode: abgewiesener Code ist nicht einlösbar', async () => {

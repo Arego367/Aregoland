@@ -8712,7 +8712,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="text-sm text-accent leading-relaxed">{t('spaces.createSpaceInfo')}</div>
             </div>
 
-            {/* 1258d: FSK-18-Hinweis. Festwert beim Erstellen, Senkung nur per Antrag. */}
+            {/* 1258d: FSK-18-Hinweis. Festwert beim Erstellen — seit 1714et gilt
+                das für JEDES neue Haus, auch unter einem Gründer unter 18: ein
+                Haus erbt die Stufe seines Gründers nicht mehr.
+
+                Die zweite Hälfte des Textes daneben („beantragst du … Aregoland
+                prüft den Antrag manuell") ist seit 1714ab überholt — der Gründer
+                stellt die Stufe selbst ein. Der Wortlaut liegt beim Designer
+                (P3), gemeldet in 1714et; hier steht nur, dass es bekannt ist. */}
             <div className="bg-accent-soft border border-accent/30 rounded-xl p-4 flex gap-3" role="note">
               <Shield size={20} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-sm text-accent leading-relaxed">

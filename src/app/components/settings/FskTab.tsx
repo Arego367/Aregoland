@@ -67,11 +67,22 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             description={t('settings.fskCurrentStatus')}
           />
 
-          {/* 989: Steht die Stufe vom Verwalter (FSK 0/6, method „parent"), sagt
-              das der Hinweis samt Namen. Der Verwalter justiert nur 0↔6; ab
-              FSK 12 hat er nichts mehr zu sagen (694/987). 1056b: einen eigenen
-              Weg nach oben gibt es hier nicht mehr — höhere Stufen setzen wir
-              nach geprüftem Nachweis. */}
+          {/* 989: Steht die Stufe vom Verwalter (method „parent"), sagt das der
+              Hinweis samt Namen.
+
+              1714er: Hier stand bis dahin „der Verwalter justiert nur 0↔6" und
+              „einen eigenen Weg nach oben gibt es hier nicht mehr" (1056b).
+              BEIDE Hälften sind überholt — die Menge ist seit 1714w {0, 6, 12}
+              (`GUARDIAN_FSK_LEVELS`), und den Weg nach oben gibt es seit 1714v
+              wieder, elf Zeilen tiefer im selben Block beschrieben. Ein
+              Kommentar, der das Gegenteil dessen sagt, was zwei Bildschirme
+              weiter unten steht, ist teurer als gar keiner: er ist das, was der
+              Nächste liest, BEVOR er die Zeile anfasst (Befund des Prüfers).
+
+              Was unverändert gilt: ab FSK 12 hat der Verwalter nichts mehr zu
+              sagen (694/987, `isChildSelfDetermined`). Die 12 ist der Ausgang,
+              den er ein letztes Mal setzt — kein Einstellwert unter seiner
+              Aufsicht. */}
           <GuardianLockNotice kategorie="fsk" />
 
           <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>

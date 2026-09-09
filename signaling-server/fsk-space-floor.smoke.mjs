@@ -251,7 +251,12 @@ const unapprovedFounder = await generateIdentity();
 const childViewer = await generateIdentity();
 const adultViewer = await generateIdentity();
 const gapFounder = await generateIdentity();
-// 1156: Ein Zwölfjähriger darf gründen (space:create steht seit 1133j auf 12).
+// 1714et: `space:create` steht auf 16 — ein Zwölfjähriger gründet nicht mehr.
+// Dieser Gründer ist 16: er darf gründen, sein Haus beginnt aber wie jedes andere
+// auf {18}. Die Stufe unter 18, an der die Prüfungen unten hängen, kommt seitdem
+// aus zwei Quellen, und beide werden hier gemessen: der EIGENEN Einstellung
+// (`POST /fsk/space-set`) und dem BESTAND (`space_founder_fsk`, siehe
+// `bestandsGruendungsStufe`).
 const youngFounder = await generateIdentity();
 
 // 1525 Schritt C: Die Kennung eines dem Server noch UNBEKANNTEN Hauses muss an
@@ -300,7 +305,7 @@ async function run() {
         [approvedFounder.deviceId]: 18,
         [unapprovedFounder.deviceId]: 18,
         [gapFounder.deviceId]: 18,
-        [youngFounder.deviceId]: 12,
+        [youngFounder.deviceId]: 16,
         [childViewer.deviceId]: 6,
         [adultViewer.deviceId]: 18,
       }),
@@ -546,11 +551,50 @@ async function run() {
       return { status: res.status, json: await res.json().catch(() => ({})) };
     }
 
-    await check('1714: erster Anker eines Zwölfjährigen → Gründungs-Stufe {12}, einstellbar sind alle fünf', async () => {
+    // 1714et: Eine Gründungs-Stufe entsteht nicht mehr — sie WIRKT aber weiter.
+    // Beides gehört zusammen gemessen, sonst belegt das eine das andere nicht:
+    // „es entsteht keine" allein wäre auch bei einer Tabelle grün, die gar nicht
+    // mehr gelesen wird, und dann hätten die Bestands-Häuser still ihre Stufe
+    // verloren (**S15**).
+    //
+    // Der Bestand lässt sich über die Endpunkte nicht mehr herstellen — genau das
+    // ist der Umbau. Er wird darum direkt in die Tabelle gelegt, dieselbe Bauform
+    // wie das Senken von `user_auth.fsk_stufe` weiter unten: der Lauf stellt einen
+    // ZUSTAND her, den es gibt, und misst, was der Server damit tut.
+    function bestandsGruendungsStufe(spaceId, levels) {
+      const rohDb = new Database(TEST_DB);
+      try {
+        rohDb.prepare('INSERT OR REPLACE INTO space_founder_fsk (space_id, fsk_stufen) VALUES (?, ?)')
+          .run(spaceId, JSON.stringify(levels));
+      } finally {
+        rohDb.close();
+      }
+    }
+
+    await check('1714et: ein NEU gegründetes Haus bekommt KEINE Gründungs-Stufe mehr', async () => {
       const { status, json } = await anchor(youngFounder, YOUNG_SPACE);
       assertEq(status, 200, 'status');
-      // Die Gründungs-Stufe bleibt einelementig — das ist die Sperre nach oben
-      // (1133h) und damit die WIRKUNG. Sie ist von 1714 unberührt.
+      // Der Gründer steht auf 16 und darf gründen. Sein Haus beginnt trotzdem
+      // auf {18} — es erbt seine Stufe nicht (Aras: „wir geben keine kleinere
+      // Stufe nur weil er selber kleiner ist").
+      assertLevels(json.fsk_levels, [18], 'neues Haus beginnt auf {18}');
+      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'einstellbar sind trotzdem alle fünf');
+      // Und die Tabelle ist wirklich leer — nicht bloß der abgeleitete Wert.
+      const rohDb = new Database(TEST_DB);
+      try {
+        const zeile = rohDb.prepare('SELECT fsk_stufen FROM space_founder_fsk WHERE space_id = ?').get(YOUNG_SPACE);
+        assertEq(zeile, undefined, 'keine Zeile in space_founder_fsk');
+      } finally {
+        rohDb.close();
+      }
+    });
+
+    await check('1714et: eine Gründungs-Stufe aus dem BESTAND trägt unverändert weiter (S15)', async () => {
+      // So sieht ein Haus aus, das vor 1714et von einem Zwölfjährigen angelegt
+      // wurde. Es darf durch den Umbau nichts verlieren.
+      bestandsGruendungsStufe(YOUNG_SPACE, [12]);
+      const { status, json } = await anchor(youngFounder, YOUNG_SPACE);
+      assertEq(status, 200, 'status');
       assertLevels(json.fsk_levels, [12], 'Gründungs-Stufe (einelementig, Sperre nach oben)');
       assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'keine Obergrenze mehr an der Gründungs-Stufe');
     });

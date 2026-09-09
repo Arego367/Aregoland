@@ -76,9 +76,10 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // Identität braucht die Stufe, sonst schlüge der Alters-Riegel zu, bevor der
 // hier geprüfte QR-Riegel überhaupt sichtbar wird.
 const founderIdent = await makeIdentity();
-// 1133j: Seit `space:create` auf 12 steht, darf auch ein Zwölfjähriger einladen.
-// Er darf dabei aber nichts Weiterreichbares bekommen — auch nicht für ein Haus,
-// dessen Stufe der Server gar nicht kennt (Block K).
+// 1714et: `space:create` steht auf 16 — ein Zwölfjähriger lädt gar nicht mehr
+// ein. Er bleibt hier als Fall, weil die ZUSICHERUNG dieselbe ist wie seit 1133j
+// („nichts Weiterreichbares für ein Kind"); nur trägt sie jetzt der Alters-Riegel
+// statt der zweiten Bedingung im Endpunkt (Block K).
 const kindIdent = await makeIdentity();
 const sechzehnIdent = await makeIdentity();
 
@@ -264,24 +265,40 @@ try {
   assertTrue(row(bestandShort) !== null, 'B2 Fehlversuch hat die Zeile nicht verbraucht');
   assertEq((await getInvite(bestandToken)).status, 200, 'B3 QR-Token löst weiter auf');
 
-  // ── Block K: der Aussteller selbst ist ein Kind (1133j) ──────────────────
+  // ── Block K: der Aussteller selbst ist ein Kind (1133j, umgestellt 1714et) ──
   //
-  // `space:create` steht seit 1133j auf 12. Damit kann ein Zwölfjähriger
-  // einladen — und dürfte, ginge es allein nach der Haus-Stufe, für eine
-  // ausgedachte Haus-Kennung einen abtippbaren Kurzcode bekommen (der Server
-  // kennt das Haus nicht → Rückfall auf `[18]`). Der wäre teilbar, und die
-  // Beitrittsanfrage des Einlösers ginge an das Kind: genau der offene
-  // Kontakt-Weg zu Fremden, wegen dem die Stufe einmal 18 war.
-  console.log('\n[K] Aussteller unter 16 bekommt nichts Weiterreichbares');
+  // **Die Zusicherung ist dieselbe geblieben, der Riegel dahinter ist ein
+  // anderer.** Bis 1714et stand `space:create` auf 12: ein Zwölfjähriger durfte
+  // einladen und wurde erst von der zweiten Bedingung im Endpunkt gestoppt
+  // (`getAccountFsk(founderId) < 16`) — sonst hätte er für eine ausgedachte
+  // Haus-Kennung einen abtippbaren Kurzcode bekommen (der Server kennt das Haus
+  // nicht → Rückfall auf `[18]`), und die Beitrittsanfrage des Einlösers wäre bei
+  // ihm gelandet.
+  //
+  // Seit 1714et steht `space:create` auf 16. Derselbe Mensch kommt damit GAR
+  // NICHT MEHR bis zu dieser Bedingung — der Alters-Riegel eine Zeile höher
+  // weist ihn ab, und zwar strenger: nicht „nur der QR", sondern gar nichts. Das
+  // wird hier gemessen, weil die alte Erwartung (400 `qr_only`) heute genau dann
+  // grün wäre, wenn jemand die Schwelle wieder senkt und dabei den unteren
+  // Riegel mit ausbaut.
+  //
+  // Die zweite Bedingung im Endpunkt bleibt trotzdem stehen und ist damit von
+  // außen NICHT mehr messbar — sie trägt in dem Augenblick wieder, in dem die
+  // Schwelle sinkt (Begründung dort, **S12**). Ein Lauf, der sie messen wollte,
+  // müsste `space:create` selbst verstellen; das misst dann die Bau-Umgebung und
+  // nicht den Server.
+  console.log('\n[K] Aussteller unter 16 kommt gar nicht erst bis zum QR-Riegel');
 
   const UNBEKANNT = 'space-qr-only-gibt-es-nicht';
   const k1 = await mint(UNBEKANNT, nextShortCode(), {}, kindIdent);
-  assertEq(k1.status, 400, 'K1 Zwölfjähriger bekommt keinen Kurzcode für ein unbekanntes Haus');
-  assertEq(k1.json?.error, 'qr_only', 'K1 Grund genannt');
+  assertEq(k1.status, 403, 'K1 Zwölfjähriger wird schon am Alters-Riegel abgewiesen');
+  assertEq(k1.json?.error, 'fsk_zu_niedrig', 'K1 Grund genannt');
+  assertEq(k1.json?.feature, 'space:create', 'K1 und zwar am Merkmal space:create');
 
   const kindToken = nextQrToken();
-  assertEq((await mint(UNBEKANNT, kindToken, {}, kindIdent)).status, 200, 'K2 QR-Token bekommt er');
-  assertEq(row(kindToken).single_use, 1, 'K2 auch hier nur ein Scan');
+  assertEq((await mint(UNBEKANNT, kindToken, {}, kindIdent)).status, 403,
+    'K2 auch den QR-Token bekommt er nicht mehr');
+  assertEq(row(kindToken) ?? undefined, undefined, 'K2 und es entsteht keine Zeile');
 
   // K3: die Grenze liegt bei 16, nicht bei 18 — ein Sechzehnjähriger ist kein Kind
   // mehr im Sinne dieser Regel und behält den Kurzcode am normalen Haus.

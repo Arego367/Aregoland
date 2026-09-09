@@ -69,7 +69,9 @@ const SPRACHE_ERLAUBT = {
     'Erwachsener scannt einen Kind-Verknüpfungs-Code: er darf sich nicht selbst herabstufen.',
   // Beschreibt die Stufe des HAUSES, nicht die des Lesers.
   'spaces.createSpaceFskHint':
-    'Alters-Einstufung des neuen Hauses, gezeigt beim Anlegen (nur ab 18 erreichbar).',
+    'Alters-Einstufung des neuen Hauses, gezeigt beim Anlegen (seit 1714et ab FSK 16 '
+    + 'erreichbar, davor 12, davor 18 — der Text nennt die Stufe des HAUSES, nicht die '
+    + 'des Lesers, und die ist seit 1714et für jedes neue Haus 18).',
   'spaces.fskApprovalRevoked':
     'Einstufung des eigenen Hauses nach dem Gründer-Wechsel, nur für den Gründer. '
     + 'Dieselbe Zahl steht zwei Zeilen darüber als Klartext-Stand, und der Antrag '

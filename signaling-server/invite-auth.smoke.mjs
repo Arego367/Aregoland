@@ -79,9 +79,10 @@ const strangerIdent = await makeIdentity();
 // jedem Fremden die Stufe eines Dritten verrät. Gemessen in 1150k.
 //
 // Mehrere Stufen, und die tiefen sind Absicht: die Schwelle für `space:create`
-// war 18 und sinkt auf 12. Eine 16er-Identität läge dann darüber und die
-// Prüfung wäre still wirkungslos — 6 und „gar keine Zeile" tragen in beiden
-// Welten.
+// hat sich zweimal bewegt (18 → 12 in 1133j, 12 → 16 in 1714et). Eine Identität
+// ÜBER der jeweiligen Schwelle wäre still wirkungslos — die 16 liegt heute genau
+// auf ihr, 6 und „gar keine Zeile" tragen in jeder dieser Welten. Wer die
+// Schwelle wieder bewegt, sieht hier nach, ob noch etwas darunter liegt.
 const gradedIdents = [];
 for (const stufe of [16, 12, 6]) gradedIdents.push({ stufe, ident: await makeIdentity() });
 const unknownIdent = await makeIdentity(); // nie angemeldet → gar keine Stufe
