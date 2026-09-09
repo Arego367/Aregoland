@@ -165,7 +165,9 @@ const ROOM = `space-meta:${SPACE}`;
 // kanonische Zeichenkette macht diesen Lauf weiterhin rot.
 //
 // WARUM DIREKT IN DIE DATENBANK und nicht über `/spaces/<id>/subscription`:
-// der Anker-Endpunkt hat einen Alters-Riegel (`space:create`, FSK 12). Die
+// der Anker-Endpunkt hat einen Alters-Riegel (`space:create` — die Zahl steht
+// in `FSK_REQUIRED`, nicht hier: sie stand an dieser Stelle als 12 und war seit
+// 1714et 16, Befund des Prüfers 1714gx). Die
 // Hand-Freischaltung dafür (`AREGOLAND_ACCOUNT_FSK`) wird erst beim WS-LOGIN
 // angewandt (`applyManualAccountFsk`) — also erst, nachdem dieser Lauf die
 // Anmeldung schon gemessen haben müsste. Gemessen: 403 `fsk_zu_niedrig`. Der

@@ -110,9 +110,16 @@ async function run() {
       ...process.env,
       DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       AREGOLAND_FSK_APPROVALS: JSON.stringify({ [SPACE_ID]: 12 }),
-      // 1266: Der Anker unten verlangt `space:create` (12), und die Stufe kommt
+      // 1266: Der Anker unten verlangt `space:create`, und die Stufe kommt
       // seit 1056b aus der Datenbank statt aus der WS-Anmeldung. Ohne diesen
       // Eintrag stünde der Gründer auf 0 und bekäme nicht einmal seinen Anker.
+      //
+      // 1714gx: Die ZAHL steht hier bewusst nicht mehr. Sie stand als 12 da und
+      // war seit 1714et 16 (Befund des Prüfers) — seit 1133 ist sie zweimal
+      // gewandert, und jede Wiederholung ist eine Stelle, die beim nächsten Mal
+      // still veraltet. Nachzuschlagen ist sie in `FSK_REQUIRED` (`server.js`).
+      // Die 18 unten ist mit Absicht höher als jede denkbare Schwelle: dieser
+      // Lauf misst den Heartbeat, nicht den Alters-Riegel.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [FOUNDER_FSK_KEY]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

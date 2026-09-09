@@ -34,6 +34,18 @@ const PAARE = [
     ziel: 'spaces.protectionRequestTitle',
     wo: 'Haus-Erstellen-Assistent, Schritt "Features waehlen"',
   },
+  {
+    // 1714gz — der ZWEITE Wegweiser im selben Assistenten, und er ist der
+    // wichtigere: es gibt zwei Wege in den Erstellen-Schritt, und einer
+    // ueberspringt den Schritt mit dem Nachbarn ganz. `startCreateNow`
+    // ("Sofort erstellen") setzt direkt `view === "create"`, `startCustomize`
+    // ("Anpassen") geht ueber `features`. Wer sofort erstellt, liest den
+    // Nachbarn NIE — fuer ihn ist dieser Text die einzige Nennung, keine
+    // Wiederholung (Befund des Designers, 1714gz).
+    wegweiser: 'spaces.createSpaceFskHint',
+    ziel: 'spaces.protectionRequestTitle',
+    wo: 'Haus-Erstellen-Assistent, Schritt "Erstellen" (beide Wege)',
+  },
 ];
 
 const lies = (pfad) => pfad.split('.').reduce((o, k) => (o == null ? o : o[k]), de);

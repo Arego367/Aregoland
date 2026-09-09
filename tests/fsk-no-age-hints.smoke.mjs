@@ -64,14 +64,19 @@ const SPRACHE_ERLAUBT = {
     'Verwalter-Ansicht: erklärt, warum die Anfrage nicht mehr durchgereicht wird.',
   'settings.childExportSelfDeterminedNotice':
     'Verwalter-Ansicht: erklärt, warum der Export beim Kind liegt.',
-  // Der Leser hat MEHR als nötig — es gibt nichts zu begehren.
-  'qrScreen.childLinkFsk18Blocked':
-    'Erwachsener scannt einen Kind-Verknüpfungs-Code: er darf sich nicht selbst herabstufen.',
-  // Beschreibt die Stufe des HAUSES, nicht die des Lesers.
-  'spaces.createSpaceFskHint':
-    'Alters-Einstufung des neuen Hauses, gezeigt beim Anlegen (seit 1714et ab FSK 16 '
-    + 'erreichbar, davor 12, davor 18 — der Text nennt die Stufe des HAUSES, nicht die '
-    + 'des Lesers, und die ist seit 1714et für jedes neue Haus 18).',
+  // 1714gz: Hier standen bis dahin zwei weitere Einträge —
+  // `qrScreen.childLinkFsk18Blocked` und `spaces.createSpaceFskHint`. Beide
+  // Texte sind mit 1714gz neu geschrieben und lösen die Prüfung nicht mehr aus
+  // (sie tragen eine Stufen-Angabe, aber keine Sperr-Aussage mehr). Ein Eintrag,
+  // den es nicht mehr braucht, ist kein toter Ballast, sondern eine offene Tür:
+  // die Prüfung übergeht den Schlüssel dann auch beim NÄCHSTEN Text, und
+  // niemand merkt es. Der Wächter fängt das nicht von selbst — sein
+  // Toter-Eintrag-Riegel unten fragt nur, ob es den Schlüssel noch GIBT, nicht
+  // ob die Begründung noch gebraucht wird.
+  //
+  // Gegenprobe beim Ausbauen (1714gz): den alten Wortlaut von
+  // `spaces.createSpaceFskHint` zurückgesetzt → dieser Lauf rot, mit genau
+  // diesem Schlüssel. Die zwei Schlüssel sind also wirklich wieder bewacht.
   'spaces.fskApprovalRevoked':
     'Einstufung des eigenen Hauses nach dem Gründer-Wechsel, nur für den Gründer. '
     + 'Dieselbe Zahl steht zwei Zeilen darüber als Klartext-Stand, und der Antrag '

@@ -194,7 +194,19 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
                   onClick={() => setActiveSubmenu("fsk")}
                   icon={<div className={`${loadFsk()?.verified ? moduleColor('money').bgSoft : moduleColor('community').bgSoft} p-2 rounded-lg ${loadFsk()?.verified ? moduleColor('money').text : moduleColor('community').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.fskSection')}
-                  sublabel={!loadFsk()?.verified ? <span className="text-warning">{t('settings.fskNotVerified')}</span> : null}
+                  /* 1714gz: Hier stand „Nicht verifiziert" in Warnfarbe. Beides
+                      war falsch. Eine ABSICHTLICH gewaehlte 0 ist von „nie
+                      gewaehlt" nicht zu unterscheiden — `applySelfChosenFsk(0)`
+                      liefert `verified: false, method: null`, genau wie ein
+                      frisches Konto (gemessen vom Pruefer, 1714ee: Wahl „Ab 0"
+                      ergibt `{"level":0,"verified":false}`). Eine legitime Wahl
+                      rot als Mangel zu kennzeichnen ist derselbe Fehler wie das
+                      Wort „verifiziert" auf der Karte dahinter: die App behauptet
+                      etwas ueber den Menschen, das sie nicht weiss.
+
+                      Ohne `<span>` erbt die Zeile den ruhigen Ton von ListRow
+                      (`text-xs text-fg-muted`) — kein neuer Farbwert. */
+                  sublabel={!loadFsk()?.verified ? t('settings.fskMethodNone') : null}
                 />
               )}
 

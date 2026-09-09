@@ -8721,10 +8721,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 das für JEDES neue Haus, auch unter einem Gründer unter 18: ein
                 Haus erbt die Stufe seines Gründers nicht mehr.
 
-                Die zweite Hälfte des Textes daneben („beantragst du … Aregoland
-                prüft den Antrag manuell") ist seit 1714ab überholt — der Gründer
-                stellt die Stufe selbst ein. Der Wortlaut liegt beim Designer
-                (P3), gemeldet in 1714et; hier steht nur, dass es bekannt ist. */}
+                1714gz: Der Text war in DREI Teilen kaputt, nicht in einem. „Nur
+                verifizierte Erwachsene" behauptete eine Prüfung, die es nicht
+                gibt (`applySelfChosenFsk` setzt `verified: level > 0`), und
+                „beantragst du … Aregoland prüft den Antrag manuell" war seit
+                1714ab überholt. Neuer Wortlaut vom Designer, wörtlich übernommen.
+
+                WARUM DER WEGWEISER HIER STEHEN MUSS, obwohl derselbe Satz im
+                Features-Schritt steht: es gibt ZWEI Wege hierher.
+                `startCustomize` („Anpassen") geht über `features` und damit an
+                `featuresStep_protectionHint` vorbei; `startCreateNow` („Sofort
+                erstellen") setzt `view` direkt auf `create` und überspringt den
+                Schritt ganz. Für diesen Weg ist der Satz hier die EINZIGE
+                Nennung, keine Wiederholung. Dass beide Wege denselben Abschnitt
+                nennen, den es wirklich gibt, hält
+                `tests/wegweiser-abschnitt.smoke.mjs` (Gate, Phase 1) — als
+                Beziehung, nicht als Wortlaut: der Designer darf umformulieren. */}
             <div className="bg-accent-soft border border-accent/30 rounded-xl p-4 flex gap-3" role="note">
               <Shield size={20} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
               <div className="text-sm text-accent leading-relaxed">

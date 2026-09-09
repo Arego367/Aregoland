@@ -379,10 +379,25 @@ test('Freischaltung auf 18 überlebt die Loslösung vom Verwalter im selben auth
   // Der heikelste Fall, und der Grund für die Stelle, an der die Übernahme steht.
   // Eine Freischaltung auf 18 löst das Konto server-seitig vom Verwalter (555c).
   // Dasselbe `auth_ok` meldet darum BEIDES: is_child=false und die neue Stufe. Auf
-  // is_child=false antwortet der Client mit `relockAfterGuardianLoss()` — zurück
-  // auf FSK 0. Stünde die Übernahme VOR diesem Block, wäre die frisch erreichte 18
-  // im selben Atemzug wieder weg; danach gewinnt sie. Gegenprobe: die Zeile vor den
-  // is_child-Block verschoben → dieser Test rot (0 statt 18), die anderen grün.
+  // is_child=false antwortet der Client mit `relockAfterGuardianLoss()`.
+  //
+  // 1714gx — HIER STAND BIS DAHIN das Gegenteil dessen, was der Datei-Kopf sagt:
+  // „zurück auf FSK 0" und „Gegenprobe: die Zeile vor den is_child-Block
+  // verschoben → dieser Test rot (0 statt 18)". Beide Hälften sind seit 1714gu
+  // überholt — die Rück-Sperre lässt ab FSK 12 stehen, was der Verwalter gar
+  // nicht mehr hält (`isGuardianFskLocked`), eine 18 fällt also nicht mehr. Der
+  // Prüfer hat den Mutanten gefahren: 5 von 5 grün, er beisst wirklich nicht mehr.
+  //
+  // Das ist die teurere Sorte veralteter Kommentar: der Datei-Kopf kennzeichnet
+  // den Mutanten als überholt, dieser hier stand 320 Zeilen weiter unten und
+  // unmittelbar über dem Fall — also genau dort, wo ihn liest, wer den Test
+  // ändert. Und er sagte eine GEGENPROBE zu; wer sich darauf verlässt, setzt den
+  // Mutanten, sieht Grün und schließt daraus, sein Umbau sei gefangen worden.
+  //
+  // Was der Fall UNVERÄNDERT misst: dass die frisch erreichte 18 nach dem
+  // `auth_ok` dasteht. Nur die Reihenfolge, die das früher allein trug, wird
+  // heute von der Rück-Sperre selbst mitgetragen — die volle Einordnung samt der
+  // Lücke, die dadurch ungemessen bleibt, steht im Datei-Kopf.
   await wireToTestServer(page);
   const deviceId = await createAccount(page);
 

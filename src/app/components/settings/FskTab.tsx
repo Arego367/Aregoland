@@ -35,6 +35,31 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
   // Die Verwalter-Ausnahme aus P1: wer einen Verwalter hat, wählt nicht — bis
   // Stufe 12. Genau die Linie, die `isGuardianFskLocked` schon zieht.
   const guardianSetsLevel = getVerwalter().length > 0 && !isGuardianFskLocked(fsk);
+  // 1714gz — die Herkunft der Stufe, fuer die Status-Karte unten. Die
+  // Begruendung steht dort, damit sie neben dem steht, was sie erklaert.
+  const fskHerkunft: "eudi" | "parent" | "self" | "unbekannt" | "keine" =
+    fsk?.method === "eudi" ? "eudi"
+      : fsk?.method === "parent" ? "parent"
+        : fsk?.method === "self" ? "self"
+          : (fsk?.level ?? 0) > 0 ? "unbekannt"
+            : "keine";
+  // Bewusst fuenf einzelne Uebersetzungs-Aufrufe mit FESTEM Schluessel statt
+  // eines gerechneten: `tests/i18n-missing-keys.smoke.mjs` prueft nur feste
+  // Schluessel — ein gerechneter faellt aus seiner Menge heraus, und ein
+  // Tippfehler stuende dann als Schluesselname auf dem Schirm, ohne dass etwas
+  // rot wird.
+  //
+  // Und der Schluessel-Name gehoert hier auch nicht als Beispiel hinein: die
+  // erste Fassung dieses Kommentars schrieb den Aufruf mit drei Punkten als
+  // Platzhalter aus — der Waechter las ihn als echten Aufruf und wurde rot, mit
+  // dem Platzhalter als fehlendem Schluessel. Ein Kommentar UEBER eine Sache ist
+  // selbst ein Treffer fuer die Suche nach ihr.
+  const fskHerkunftText =
+    fskHerkunft === "eudi" ? t('settings.fskMethodEudi')
+      : fskHerkunft === "parent" ? t('settings.fskMethodParent')
+        : fskHerkunft === "self" ? t('settings.fskMethodSelf')
+          : fskHerkunft === "unbekannt" ? t('settings.fskMethodUnknown')
+            : t('settings.fskMethodNone');
   // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
   // ziehen ihre Farbe aus den Funktions-/Palette-Rollen, nicht aus Sonder-Hex.
   const fskLevels = [
@@ -58,12 +83,42 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
-          {/* Aktueller Status — kanonische Status-Karte (Akzent = verifiziert,
-              Warnung = noch nicht). */}
+          {/* Aktueller Status. Die Karte sagt, WOHER die Stufe kommt — nicht,
+              dass sie geprüft wäre.
+
+              1714gz: Hier stand bis dahin „FSK 18 — Verifiziert" mit Haken-Schild
+              in Akzentfarbe. Das war eine Unwahrheit auf demselben Schirm, auf dem
+              zwei Zeilen tiefer „deine Stufe ist Selbstauskunft, keine
+              Alters-Prüfung" steht: `applySelfChosenFsk` setzt `verified: level > 0`
+              — wer 18 antippt, ist ab da „verifiziert". Ein Wort, das eine Prüfung
+              behauptet, die es nicht gab (Befund des Designers).
+
+              Der Haken auf dem Schild bleibt darum allein `method: "eudi"`
+              vorbehalten: ein Haken heißt geprüft, und geprüft wird nur dort.
+
+              WARUM `method` UND NICHT `verified`: `verified` ist gemessen an allen
+              sieben Schreibwegen deckungsgleich mit `level > 0` (initFsk,
+              applyAccountFsk, applyGuardianFsk, applySelfChosenFsk,
+              relockAfterGuardianLoss, applyRecoverState, der whoami-Zweig in
+              App.tsx) — es trägt also gar keine eigene Auskunft. `method` trägt
+              sie.
+
+              DER VIERTE FALL („unbekannt") IST KEIN SCHMUCK, sondern gemessen
+              erreichbar: der whoami-Zweig in `App.tsx` schreibt
+              `verified: serverFsk > 0` und `method: fsk?.method ?? null`. Ein
+              frisches Zweitgerät eines Kontos auf FSK 18 steht damit auf
+              `verified: true, method: null`. Ohne diesen Fall stünde dort „Noch
+              nicht gewählt" — eine zweite Unwahrheit an der Stelle, die gerade von
+              der ersten befreit wird. Der Server kennt die Herkunft nicht, also
+              behauptet die Karte sie auch nicht.
+
+              Der Ton hängt weiter allein an „steht überhaupt eine Stufe" und ist
+              damit unverändert zum Stand davor; geändert hat sich das Wort und der
+              Haken. */}
           <StatusCard
-            tone={fsk?.verified ? "accent" : "warning"}
-            icon={fsk?.verified ? <ShieldCheck size={20} aria-hidden="true" /> : <Shield size={20} aria-hidden="true" />}
-            title={`FSK ${fsk?.level ?? 0} — ${fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}`}
+            tone={fskHerkunft === "keine" ? "warning" : "accent"}
+            icon={fskHerkunft === "eudi" ? <ShieldCheck size={20} aria-hidden="true" /> : <Shield size={20} aria-hidden="true" />}
+            title={`FSK ${fsk?.level ?? 0} — ${fskHerkunftText}`}
             description={t('settings.fskCurrentStatus')}
           />
 
