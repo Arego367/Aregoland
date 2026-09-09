@@ -189,7 +189,7 @@ export function seiteBauen(markdown) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/favicon.ico" />
   <title>Deine AL-ID aussuchen — Aregoland</title>
-  <meta name="theme-color" content="#1D4ED8" />
+  <meta name="theme-color" content="#4f46e5" />
   <meta name="description" content="Welche AL-ID du dir in Aregoland nehmen kannst — und welche nicht." />
   <meta name="robots" content="index,follow" />
   <style>${STIL}

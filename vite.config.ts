@@ -320,8 +320,16 @@ let allChunkFiles: Set<string> | null = null;
  * Datensparsamkeit vor Bequemlichkeit — vorab kommt nur, was der Start braucht;
  * ein Bildschirm wird beim Öffnen geholt. Ohne diese Schranke rutschte der alte
  * Zustand unbemerkt zurück, sobald jemand die Ausnahme unten verstellt.
+ *
+ * 2,6 -> 2,9 MiB mit Deckblatt 1787: die App traegt seitdem das echte Marken-Icon
+ * statt der alten Sprechblase. Gemessen sind das +287.592 Byte fuer dieselben
+ * sechs Dateien (`pwa-192/512`, `maskable-512`, `apple-touch-icon`, `favicon.ico`,
+ * `icon.svg`: 60.380 -> 347.972 Byte, verlustfrei nachgepackt). Das ist ein fester
+ * Posten der Huelle, kein Bildschirm-Stueck — die Schranke soll Letzteres fangen,
+ * und dafuer bleibt der Abstand derselbe: gezaehlt 2.775.274 Byte, erlaubt
+ * 3.040.870, also 259 KiB Luft wie vorher 233 KiB.
  */
-const PRECACHE_BUDGET_BYTES = 2.6 * 1024 * 1024;
+const PRECACHE_BUDGET_BYTES = 2.9 * 1024 * 1024;
 
 /**
  * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
@@ -863,8 +871,8 @@ export default defineConfig(({ command }) => ({
         short_name: 'Aregoland',
         description: 'Sichere Kommunikation & Organisation',
         lang: 'de',
-        theme_color: '#1D4ED8',
-        background_color: '#0f172a',
+        theme_color: '#4f46e5',
+        background_color: '#1e1b4b',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
