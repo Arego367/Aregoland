@@ -22,9 +22,9 @@ COPY --chown=node:node package.json package-lock.json ./
 # nicht (ERR_MODULE_NOT_FOUND), und zwar erst im Deploy, nicht beim Testen.
 #
 # DIESER KOMMENTAR HAT ES NICHT VERHINDERT — am 09.09.2026 fehlte
-# transfer-approval.js hier, und der PROD-Container lief 7,5 Stunden in einer
-# Absturzschleife (Neustart-Zaehler 4568, 13746 ERR_MODULE_NOT_FOUND-Zeilen),
-# waehrend Port 3001 gar nichts mehr annahm. Ein Verbot im Kommentar ist kein
+# transfer-approval.js hier, und der PROD-Container lief 7 h 32 min in einer
+# Absturzschleife (06:03:30 bis 13:35:19 UTC, 14193 ERR_MODULE_NOT_FOUND-Zeilen,
+# Neustart-Zaehler zuletzt 4726), waehrend Port 3001 gar nichts mehr annahm. Ein Verbot im Kommentar ist kein
 # Schutz (S12). Seitdem haelt `tests/signaling-image-vollstaendig.mjs` in Phase 0
 # des Gates die Import-Huelle ab server.js gegen genau diese Zeile — wer ein
 # Modul vergisst, sieht es im Gate statt im Deploy.

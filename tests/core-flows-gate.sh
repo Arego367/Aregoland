@@ -404,8 +404,9 @@ node tests/fixed-wait-guard.mjs
 # zaehlt die Laufzeit-Module EINZELN in einer COPY-Zeile auf. `transfer-approval.js`
 # war importiert, committet und getestet — stand aber nicht in der Zeile. Das
 # Image baute sauber, der PROD-Container starb beim Start (ERR_MODULE_NOT_FOUND)
-# und lief von 06:03 bis 13:30 UTC in einer Absturzschleife: Neustart-Zaehler
-# 4568, 13746 Fehlerzeilen im Journal, Port 3001 nahm nichts mehr an. Das Gate
+# und lief von 06:03:30 bis 13:35:19 UTC in einer Absturzschleife: 7 h 32 min,
+# 14193 Fehlerzeilen im Journal, Neustart-Zaehler zuletzt 4726, Port 3001 nahm
+# nichts mehr an. Das Gate
 # hat ueber diesen Fehler die ganze Zeit KEIN Wort gesagt — es gab keine Wache.
 #
 # Ein Kommentar im Dockerfile warnte seit jeher genau davor. Er hat es nicht

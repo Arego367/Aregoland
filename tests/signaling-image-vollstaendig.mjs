@@ -11,9 +11,9 @@
  * dem Server — nicht beim Bauen und nicht beim Testen.
  *
  * Am 09.09.2026 ist genau das passiert: `transfer-approval.js` fehlte in der
- * COPY-Zeile. Der PROD-Container lief von 06:03 bis 13:30 UTC in einer
- * Absturzschleife — Neustart-Zaehler 4568, 13746 ERR_MODULE_NOT_FOUND-Zeilen im
- * Journal, Port 3001 nahm nichts mehr an. Das Gate war die ganze Zeit gruen
+ * COPY-Zeile. Der PROD-Container lief von 06:03:30 bis 13:35:19 UTC in einer
+ * Absturzschleife — 7 h 32 min, 14193 ERR_MODULE_NOT_FOUND-Zeilen im Journal,
+ * Neustart-Zaehler zuletzt 4726, Port 3001 nahm nichts mehr an. Das Gate war die ganze Zeit gruen
  * ODER aus anderen Gruenden rot; ueber DIESEN Fehler hat es nie etwas gesagt.
  *
  * Im Dockerfile stand seit jeher ein Kommentar, der genau davor warnt. Er hat es
