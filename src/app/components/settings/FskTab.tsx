@@ -291,9 +291,15 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
             </div>
           </CollapsibleSection>
 
+          {/* 1714hq: Das Kapitel heisst seit dem Umbau "Deine FSK-Stufe" — der alte
+              Titel "Alter bestätigen (Alters-Verifizierung / FSK)" nannte einen
+              Vorgang, den dieser Schirm zwei Zeilen weiter oben selbst verneint.
+              Der Titel steht hier als PROP, nicht in Prosa, und genau darum haelt
+              `tests/help-link.smoke.mjs` ihn gegen die echte Ueberschrift (0.1.62,
+              Weg 1+2). Wer das Kapitel umbenennt, zieht diese Zeile mit. */}
           <HelpLink
             file="2 Mein Konto Bedienung.md"
-            section="Alter bestätigen (Alters-Verifizierung / FSK)"
+            section="Deine FSK-Stufe"
             label={t('settings.fskHelpLink')}
             onOpenHelp={onOpenHelp}
           />

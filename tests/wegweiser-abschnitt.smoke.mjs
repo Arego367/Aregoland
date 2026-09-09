@@ -61,11 +61,31 @@ const PAARE = [
     // fehlt genau da, wo der Name in Prosa steht.
     //
     // WAS DIESES PAAR SCHWAECHER MISST ALS DIE ZWEI DARUEBER: "FSK-Stufe" ist
-    // kurz, und `includes` fragt nur nach Anwesenheit. Eine Umbenennung auf ein
-    // ECHTES TEILSTUECK ("FSK") bliebe damit gruen, obwohl der Wegweiser dann
-    // falsch waere. Gefangen wird jede Umbenennung, die nicht Teilstueck ist —
-    // das ist der Normalfall und der gemessene Bruch dieses Deckblatts, aber es
-    // ist kein dichter Riegel.
+    // kurz, und `includes` fragt nur nach ANWESENHEIT irgendwo im Text — nicht
+    // danach, dass der Titel das Pfad-Glied IST, auf das der Satz zeigt. Gefangen
+    // wird darum nur eine Umbenennung auf ein Wort, das im Wegweiser-Text nicht
+    // ohnehin schon vorkommt: "Konto", "Anker", "Konto-Anker" und "FSK" bleiben
+    // alle gruen, obwohl der Wegweiser dann falsch waere (am echten Lauf
+    // gemessen, Befund des Pruefers 1714hp).
+    //
+    // HIER STAND BIS 1714hp "Gefangen wird jede Umbenennung, die nicht Teilstueck
+    // ist — das ist der Normalfall". Das trug nicht: von den vier oben ist nur
+    // "FSK" ein Teilstueck von "FSK-Stufe", die anderen drei sind keins und
+    // bleiben trotzdem gruen.
+    //
+    // UND EIN SCHAERFERER GRIFF WIRD TROTZDEM NICHT GEBAUT — nicht aus
+    // Bequemlichkeit, sondern gemessen: verlangt man, dass der Titel an einem
+    // BEGRENZER haengt (Pfeil, Anfuehrungszeichen, Satzende), faengt das "Konto",
+    // "Anker" und "FSK" zusaetzlich, aber NICHT "Konto-Anker". Denn dieser
+    // Wegweiser nennt in seinem Klickpfad ZWEI Orte; wird der aeussere in den
+    // Namen des inneren umbenannt, steht der neue Name wirklich abgegrenzt im
+    // Pfad. Ungefangen bliebe also ausgerechnet der Kandidat, ueber den der
+    // Designer nachdenkt (1714hl: der Konto-Anker koennte nach 0.1.61 die Seite
+    // seines Gegenstands bekommen). Fangen koennte ihn nur ein Griff, der die
+    // POSITION im Pfad festnagelt — und der haengt wieder an der Formulierung,
+    // also an genau dem, was der Kopf dieses Laufs ausschliesst. Ein Riegel, der
+    // den einen Fall nicht faengt, um dessentwillen man ihn baut, kauft nichts
+    // und kostet Fehlalarme.
     wegweiser: 'settings.devicesNoEudi',
     ziel: 'settings.fskSection',
     wo: 'Wolke -> Geraete & Sicherung, Hinweis auf den fehlenden Konto-Anker',
