@@ -134,6 +134,7 @@
 // Lauf:  node signaling-server/haus-ohne-anmeldung.smoke.mjs
 
 import { spawn } from 'child_process';
+import { webcrypto } from 'crypto';
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -302,6 +303,13 @@ function seedDb() {
   seed.close();
 }
 
+const FREIGABE_SCHLUESSEL = Buffer.from(
+  await webcrypto.subtle.exportKey(
+    'pkcs8',
+    (await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).privateKey,
+  ),
+).toString('base64');
+
 async function run() {
   seedDb();
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -321,6 +329,11 @@ async function run() {
       FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
       FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
       AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN,
+      // 1617 Schritt S: Der Server unterschreibt seit dahin jede Freigabe und
+      // gibt OHNE Schlüssel gar nicht frei (503 `approval_key_missing`,
+      // fail-closed). R6 unten fährt den Freigabe-Weg, also braucht dieser Lauf
+      // ein eigenes Paar. Es entsteht hier und hat mit dem echten nichts zu tun.
+      FOUNDER_TRANSFER_SIGNING_KEY: FREIGABE_SCHLUESSEL,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -43,6 +43,7 @@
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB.
 
 import { createServer } from 'http';
+import { webcrypto as webcryptoMod } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -94,6 +95,15 @@ process.env.S3_BUCKET = '';
 process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
 process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
+// 1617 Schritt S: Der Server unterschreibt jede Freigabe und gibt OHNE
+// Schlüssel gar nicht frei (503 `approval_key_missing`, fail-closed). Ohne ein
+// eigenes Paar wären die Halte 3a und 4 rot, obwohl am Werkzeug nichts fehlt.
+process.env.FOUNDER_TRANSFER_SIGNING_KEY = Buffer.from(
+  await webcryptoMod.subtle.exportKey(
+    'pkcs8',
+    (await webcryptoMod.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).privateKey,
+  ),
+).toString('base64');
 
 await import('./server.js');
 const { openDb } = await import('./db.js');

@@ -117,6 +117,7 @@ import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { markFounderGone } from "@/app/lib/space-founder-gone-status";
 
 /**
  * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
@@ -1161,6 +1162,25 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               } catch {}
             }
+          } catch {}
+          return;
+        }
+
+        // 1617 Schritt AJ: Das Gründer-Konto ist weggefallen — das Haus läuft
+        // noch bis `grace_ends_at` und wird dann gelöscht.
+        //
+        // Der Zustand wird HIER abgelegt und nicht bloß als Ereignis
+        // weitergereicht: ein Rundruf erreicht nur den, der gerade angemeldet
+        // ist. Wer in dem Augenblick offline war, holt denselben Stand beim
+        // nächsten Öffnen des Hauses über `GET /spaces/:id/subscription` nach —
+        // zwei Quellen, ein Topf (`space-founder-gone-status.ts`).
+        //
+        // Das Datum kommt vom Server, hier wird nichts gerechnet: eine Frist,
+        // die das Gerät sich selbst ausrechnet, weicht bei falsch gestellter Uhr
+        // von dem Tag ab, an dem wirklich abgebaut wird (**P16**).
+        if (msg.type === 'space_founder_gone' && msg.space_id) {
+          try {
+            markFounderGone(String(msg.space_id), String(msg.founder_gone_at ?? ''), msg.grace_ends_at ?? null);
           } catch {}
           return;
         }

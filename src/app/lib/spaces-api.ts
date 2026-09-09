@@ -1672,6 +1672,21 @@ export interface SpaceSubscriptionState {
   paid_until: string | null;
   auto_renew: boolean;
   pay_status: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
+  // 1617 Schritt AJ: die Standzeit — gesetzt, wenn das Gründer-Konto weggefallen
+  // ist und das Haus nur noch bis `grace_ends_at` läuft. `null`, wenn keine
+  // Frist läuft (der Normalfall).
+  //
+  // Warum am ABO-Endpunkt und nicht an einem eigenen: die Frist steht an der
+  // Abo-Zeile, und dieser Aufruf ist der eine, den jedes geöffnete Haus ohnehin
+  // geht. Ein zweiter Endpunkt für dieselbe Zeile wäre eine zweite Stelle, die
+  // dieselbe Frage beantwortet (**A13**).
+  //
+  // `grace_ends_at` rechnet der SERVER. Auf dem Gerät gerechnet („Anfang plus
+  // 60 Tage") käme bei falsch gestellter Uhr ein anderer Tag heraus als der, an
+  // dem wirklich abgebaut wird — die App verspräche etwas, das nicht stimmt
+  // (**P16**). Fehlt der Wert, sagt die Anzeige das und erfindet keinen (0.1.65).
+  founder_gone_at?: string | null;
+  grace_ends_at?: string | null;
   // 1101c: Die AL-H-ID des Hauses. Sie hängt NICHT mehr am Verzeichnis-Eintrag —
   // jedes Haus bekommt seine Kennung, auch eins, das nie in der Suche steht.
   // `POST /spaces/:id/subscription` ist der Weg, den jedes eigene Haus beim

@@ -3850,10 +3850,25 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt die
   //     zugesagten 60 Tage stehen und fällt dann. Seit 1617 rückt in dieser
   //     Zeit NIEMAND nach — es gibt keine Erbfolge, kein Fenster, keinen Index.
-  //     Was in der Frist noch geschehen kann, ist die Annahme einer schon
-  //     freigegebenen Gründer-Übertragung ([[6.117]]); neu beantragen kann sie
-  //     dort niemand, weil der Antrag die Unterschrift des eingetragenen
-  //     Gründers verlangt und dessen Konto gerade weggefallen ist.
+  //
+  //     Und seit Schritt AF Punkt 1 auch keine Übertragung mehr: Antrag UND
+  //     Annahme antworten in der Frist mit 409 `founder_gone`. Hier stand bis
+  //     dahin das Gegenteil („was in der Frist noch geschehen kann, ist die
+  //     Annahme einer schon freigegebenen Übertragung") samt einer Begründung,
+  //     die schon damals nicht trug: nicht das weggefallene Konto hielt einen
+  //     neuen Antrag auf, sondern nichts — der Riegel ist ausdrücklich, weil
+  //     eine Übernahme dem Grundsatz nach vor dem Wegfall abgeschlossen sein
+  //     muss (Aras, 1617c: bei uns beantragen, nicht selber machen).
+  //
+  //     Die 60 Tage sind seitdem eine Frist zum SICHERN, nicht zum Übernehmen —
+  //     die Mitglieder sollen ihre Sachen herausholen können, statt dass ihr
+  //     Haus mit einem fremden Konto in derselben Sekunde verschwindet.
+  //
+  //     Schritt AF Punkt 5: Die Kennung des gelöschten Gründers steht in dieser
+  //     Zeit nirgends mehr — sie geht direkt nach der Standzeit-Meldung aus
+  //     `space_subscriptions` UND `public_spaces` heraus (siehe unten). Der
+  //     Server kennt für dieses Haus also keinen Gründer, und das ist der
+  //     richtige Zustand: es hat keinen.
   //   * `dissolve`: das Haus geht mit dem Konto weg, wie bisher.
   // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
   // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
@@ -3925,6 +3940,43 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
         founder_gone_at: jetztIso,
         grace_ends_at: new Date(Date.now() + FOUNDER_GONE_GRACE_DAYS * DAY_MS).toISOString(),
       });
+      // 1617 Schritt AF Punkt 5: Die Kennung des gelöschten Gründers geht JETZT
+      // heraus — nicht erst in 60 Tagen mit dem Haus.
+      //
+      // Sie stand an ZWEI Stellen, und die zweite ist die schlimmere: das
+      // Verzeichnis liefert `gruender_id` an jeden Suchenden aus
+      // (`GET /spaces` reicht die Zeile mit `...row` durch). Die Arego-ID eines
+      // gelöschten Kontos wäre also 60 Tage lang nicht bloß aufbewahrt, sondern
+      // veröffentlicht worden. `public/konto-loeschen.html` sagt dem Nutzer das
+      // Gegenteil zu — ohne diese Zeilen ist die Zusage falsch (**P16**, **R6**).
+      //
+      // GEMESSEN, dass niemand sie in der Frist braucht (alle 12 Aufrufer von
+      // `getSpaceFounderId` gelesen): jeder Gründer-Weg ist fail-closed
+      // (`isSpaceFounderActor`, `provenSpaceFounder`, `checkSpaceFounderSignedGet`,
+      // `moveFounderAnchor` → `unknown_space`), `idIsSpaceInsider` fällt auf den
+      // Mitglieder-Kreis, und der Abbau am Tag 60 kommt ohne sie aus. Die beiden
+      // Anleger-Zweige fallen ohne Anker auf `spaceIdBindsTo` — die ist für die
+      // alte Kennungsform IMMER false und für die neue nur für den, auf den die
+      // Kennung ohnehin zeigt. Leeren macht das Haus also nicht übernehmbar,
+      // sondern un-übernehmbarer.
+      //
+      // NACH dem Broadcast, nicht davor: `collectSpaceInsiderSockets` wählt seine
+      // Empfänger über `idIsSpaceInsider` und damit über eben diese Kennung. Vor
+      // dem Broadcast geleert, verlöre die Meldung genau die Empfänger, für die
+      // sie da ist.
+      //
+      // Die ZEILE bleibt, `founder_gone_at` bleibt: an ihr hängt die Frist, und
+      // ohne sie fiele das Haus sofort statt in 60 Tagen.
+      //
+      // `public_spaces.gruender_id` ist `NOT NULL` — darum leer statt NULL. Für
+      // jeden Leser ist beides dasselbe: alle prüfen auf Wahrheitswert, und eine
+      // Aufrufer-Kennung ist nie leer (jeder Weg weist sie vorher mit 400 ab).
+      try {
+        db.run(`UPDATE space_subscriptions SET gruender_id = '' WHERE space_id = ?`, [spaceId]);
+        db.run(`UPDATE public_spaces SET gruender_id = '' WHERE space_id = ?`, [spaceId]);
+      } catch (err) {
+        console.error('[Gründer-weg] Kennung konnte nicht heraus für', spaceId, err.message);
+      }
     } catch (err) {
       console.error('[Gründer-weg] Frist setzen fehlgeschlagen für', spaceId, err.message);
     }
@@ -4347,12 +4399,12 @@ function loadSpaceSubscription(spaceId) {
   if (!db || !spaceId) return null;
   try {
     const rows = db.exec(
-      `SELECT space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at
+      `SELECT space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at, founder_gone_at
        FROM space_subscriptions WHERE space_id = ?`,
       [spaceId]
     );
     if (!rows.length || !rows[0].values.length) return null;
-    const [id, gruenderId, paidUntil, autoRenew, payStatus, createdAt, updatedAt] = rows[0].values[0];
+    const [id, gruenderId, paidUntil, autoRenew, payStatus, createdAt, updatedAt, founderGoneAt] = rows[0].values[0];
     return {
       space_id: id,
       gruender_id: gruenderId,
@@ -4361,6 +4413,22 @@ function loadSpaceSubscription(spaceId) {
       pay_status: payStatus,
       created_at: createdAt,
       updated_at: updatedAt,
+      // 1617 Schritt AJ: die Standzeit muss ABFRAGBAR sein, nicht nur gerufen.
+      // `space_founder_gone` geht als Rundruf an die gerade Angemeldeten — wer
+      // in dem Moment offline war, erführe sonst nie, dass sein Haus einen
+      // Endpunkt hat, und stünde nach 60 Tagen vor dem Nichts. Genau das war
+      // der Befund aus 1617n. Ein Rundruf ist eine Benachrichtigung, kein
+      // Zustand; der Zustand steht hier.
+      //
+      // `grace_ends_at` wird HIER gerechnet und nicht auf dem Gerät: die
+      // 60 Tage sind unsere Frist, und ein Gerät mit falsch gestellter Uhr
+      // (oder einer künftigen anderen Frist) käme sonst auf ein anderes Datum
+      // als das, an dem der Tick wirklich abbaut (**P16**). Der Rundruf
+      // schickt dieselbe Angabe unter demselben Namen.
+      founder_gone_at: founderGoneAt ?? null,
+      grace_ends_at: founderGoneAt
+        ? new Date(new Date(founderGoneAt).getTime() + FOUNDER_GONE_GRACE_DAYS * DAY_MS).toISOString()
+        : null,
     };
   } catch (err) {
     console.error('[Space-Pay-1168c] Read fehlgeschlagen:', err.message);
@@ -4543,6 +4611,31 @@ const FOUNDER_GONE_GRACE_DAYS = 60;
 // Steht für dieses Haus die Frist? Liefert den Zeitstempel oder null.
 // Fail-CLOSED im Fehlerfall (`null` = keine Frist): eine falsch behauptete Frist
 // hielte den Pay-Tick von einem Haus fern, das er abbauen soll.
+/**
+ * 1617af: Läuft an diesem Haus die Standzeit nach dem Wegfall seines Gründers?
+ *
+ * DER GRUND, warum das eine eigene Frage ist und kein Nebeneffekt: In der Frist
+ * zeigt der Anker weiter auf das gelöschte Konto — das MUSS er, sonst wäre das
+ * Haus herrenlos und ein Fremder könnte sich verankern. Genau diese Eigenschaft
+ * lässt aber `isSpaceFounderActor` für den Weggefallenen weiter mit Ja
+ * antworten: wer seinen Identitäts-Schlüssel behalten hat, konnte damit im
+ * Fenster noch Anträge stellen (gemessen vom Prüfer, 1617r — 200 mit angelegter
+ * Zeile). Ein Antrag von einem Konto, das es bei uns nicht mehr gibt, ist von
+ * uns gar nicht prüfbar; der Weg kann nur in einer Ablehnung enden.
+ *
+ * Der CEO hat die Frist auf reine STANDZEIT gelegt (1617af, Weg B): 60 Tage
+ * läuft das Haus normal weiter, dann fällt es. Kein Weg hinein — weder ein
+ * neuer Antrag noch die Annahme eines alten. Die Annahme fällt heute schon aus,
+ * aber nur als NEBENWIRKUNG: die Konto-Löschung nimmt den Antrag über
+ * `gruender_id`/`neuer_gruender_id` mit, die Zeile ist also weg (gemessen,
+ * 1617ab). Auf eine Nebenwirkung darf so ein Riegel nicht stehen — wer sie
+ * später als überflüssig ausbaut, macht das Fenster wieder auf, ohne es zu
+ * merken. Darum steht die Sperre ausdrücklich da und wird gemessen.
+ */
+function standzeitLaeuft(spaceId) {
+  return !!founderGoneAtFor(spaceId);
+}
+
 function founderGoneAtFor(spaceId) {
   if (!db || !spaceId) return null;
   try {
@@ -20842,6 +20935,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
+      // 1617af: In der Standzeit wird nicht mehr beantragt — sie ist keine
+      // Antragsfrist (siehe `standzeitLaeuft`). Der Grund geht mit (**P14**):
+      // der Aufrufer soll nicht raten, warum sein Antrag scheitert.
+      if (standzeitLaeuft(space_id)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_gone' }));
+        return;
+      }
       if (String(neuer_gruender_id) === String(gruender_id)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'same_founder', field: 'neuer_gruender_id' }));
@@ -21177,6 +21278,18 @@ const server = createServer(async (req, res) => {
       if (row.status !== 'approved') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_approved', status: row.status }));
+        return;
+      }
+      // 1617af: Und auch nicht mehr ANNEHMEN. Das ist die Richtung, die sich
+      // gegenüber der ersten Fassung umgekehrt hat — die Frist sollte einmal
+      // das Fenster für die Annahme sein. Gemessen über den echten Lösch-Weg
+      // geht das nicht: der Antrag stirbt mit dem Konto seines Antragstellers
+      // (**R6**), es ist also gar keiner mehr da, den man annehmen könnte
+      // (1617ab). Der Riegel steht hier trotzdem AUSDRÜCKLICH, damit die Sperre
+      // nicht an dieser Nebenwirkung hängt.
+      if (standzeitLaeuft(String(space_id))) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_gone' }));
         return;
       }
       // Der Anker wandert über dieselbe eine Funktion wie jeder andere

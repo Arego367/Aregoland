@@ -23,7 +23,9 @@
  * gesteuert.
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadSpaces } from "@/app/lib/spaces-domain";
 import NoticeBox from "../NoticeBox";
 import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
@@ -105,6 +107,31 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
 // Konto-Löschung über den profile_share-Kanal (braucht die noch vorhandenen
 // Kontakte/Verbindungen), kein separater wipeLocalAccount() hier.
 function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
+
+  // 1617 Schritt AF Punkt 4 (**P14**): Wer Gründer eines Hauses ist, erfährt
+  // HIER, dass eine laufende Gründer-Übertragung mit dieser Löschung verfällt —
+  // bevor er sie zerstört, nicht danach.
+  //
+  // Gefragt wird „bist du Gründer?", NICHT „läuft ein Antrag?". Das ist
+  // Absicht: `fetchFounderTransfer` antwortet auf einen Netz-Fehler mit
+  // demselben `null` wie auf „kein Antrag". Ein Satz, der an dieser Antwort
+  // hinge, verschwände genau dann, wenn der Server gerade nicht erreichbar ist
+  // — die Warnung wäre stumm, und stumm sähe aus wie „alles gut" (**P16**: im
+  // Zweifel bleibt der sichere Zustand stehen). Die Gründerschaft steht dagegen
+  // lokal fest und kann nicht falsch sein.
+  //
+  // Für alle anderen steht nichts da — ein Satz, der jeden Löschenden trifft,
+  // wäre Lärm (**P13**).
+  const istGruender = useMemo(() => {
+    try {
+      const me = loadIdentity();
+      if (!me?.deviceId) return false;
+      return loadSpaces().some((sp) => sp.founderId === me.deviceId);
+    } catch {
+      return false;
+    }
+  }, []);
+
   const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -164,6 +191,11 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
             <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
               {t('settings.resetConfirmDesc')}
             </AlertDialogDescription>
+            {istGruender && (
+              <NoticeBox tone="warning" className="mb-6">
+                {t('settings.resetConfirmTransferWarn')}
+              </NoticeBox>
+            )}
             <div className="flex flex-col gap-2">
               <Button variant="danger" onClick={() => setStep('confirm2')} block>
                 {t('settings.resetConfirmBtn')}

@@ -12,7 +12,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
-  Library, AlertCircle, CloudOff,
+  Library, AlertCircle, CloudOff, Hourglass,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
@@ -96,6 +96,8 @@ import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
 import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
+import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
+import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
 import InlineError from "./InlineError";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
@@ -2181,6 +2183,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     lesen();
     return subscribeSpaceAnchorFailures(lesen);
   }, []);
+  // 1617 Schritt AJ: Die Häuser, deren Gründer weggefallen ist. Ebenfalls ein
+  // ZUSTAND, kein Ereignis — er gilt zwei Monate lang und geht erst weg, wenn
+  // das Haus fällt.
+  const [founderGoneStates, setFounderGoneStates] = useState<Record<string, SpaceFounderGone>>(() => allFounderGone());
+  useEffect(() => {
+    const lesen = () => setFounderGoneStates(allFounderGone());
+    lesen();
+    try { window.addEventListener(SPACE_FOUNDER_GONE_EVENT, lesen); } catch { /* SSR */ }
+    return () => { try { window.removeEventListener(SPACE_FOUNDER_GONE_EVENT, lesen); } catch { /* SSR */ } };
+  }, []);
+
+  // Einmal je Sitzung für ALLE Häuser nachfragen — nicht nur für das gerade
+  // geöffnete. Ein Zustand mit Frist nützt nur dem, der ihn RECHTZEITIG erfährt:
+  // wer sein Haus zwei Monate nicht öffnet, erführe sonst weiter erst, dass es
+  // weg ist (der Befund aus 1617n). Der Abruf ist derselbe, den das Öffnen
+  // ohnehin macht; er läuft hier einmal über die Liste, damit die Kachel-Zeile
+  // schon vor dem ersten Hineingehen stimmt (**P10** — geladen wird, was
+  // gebraucht wird, dann wenn es gebraucht wird).
+  const standzeitGeprueft = useRef(false);
+  useEffect(() => {
+    if (standzeitGeprueft.current || !identity?.deviceId || spaces.length === 0) return;
+    standzeitGeprueft.current = true;
+    let abgebrochen = false;
+    (async () => {
+      for (const sp of spaces) {
+        if (abgebrochen) return;
+        try {
+          const state = await fetchSpaceSubscription(sp.id);
+          if (abgebrochen || !state) continue;
+          if (state.founder_gone_at) markFounderGone(sp.id, state.founder_gone_at, state.grace_ends_at ?? null);
+          else clearFounderGone(sp.id);
+        } catch { /* offline — beim nächsten Start noch einmal */ }
+      }
+    })();
+    return () => { abgebrochen = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity?.deviceId, spaces.length]);
+
   // Welche gerade laufen — nur damit der Knopf nicht zweimal gedrückt wird.
   const [anchorRetrying, setAnchorRetrying] = useState<Set<string>>(new Set());
   const retryAnchor = useCallback(async (space: Space) => {
@@ -2241,6 +2281,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     fetchSpaceSubscription(selectedSpace.id).then(state => {
       if (cancelled || !state) return;
+      // 1617 Schritt AJ: Die Standzeit reist mit dem Abo-Stand mit. Der Rundruf
+      // `space_founder_gone` erreicht nur den, der in dem Augenblick angemeldet
+      // ist; wer offline war, holt den Zustand HIER nach. Zwei Quellen, ein Topf.
+      //
+      // Beide Richtungen, und die zweite ist die, die still falsch wird: läuft
+      // keine Frist (mehr), wird der Eintrag weggenommen. Ein Zustand, der sich
+      // nur setzen und nie zurücknehmen lässt, trüge den Hinweis irgendwann
+      // gegen die Wirklichkeit.
+      if (state.founder_gone_at) {
+        markFounderGone(selectedSpace.id, state.founder_gone_at, state.grace_ends_at ?? null);
+      } else {
+        clearFounderGone(selectedSpace.id);
+      }
       setSpaces(prev => {
         const next = prev.map(s => s.id === selectedSpace.id ? {
           ...s,
@@ -7469,6 +7522,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (isSpaceDead(space.id)) {
                   return <Lock size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
                 }
+                // 1617 Schritt AJ: Das Haus wird gelöscht — steht VOR dem Anker
+                // und vor dem Abo-Stand (Rangfolge in 0.1.27: Tod, dann „wird
+                // gelöscht", dann Anker, dann Abo). Ein Haus mit Endpunkt ist die
+                // grundlegendere Auskunft als ob sein Anker durchging.
+                //
+                // Ohne diese Zeile erreichte der Kasten nur den, der hineingeht —
+                // und ein Zustand mit FRIST nützt nur dem, der ihn rechtzeitig
+                // erfährt. Wer 60 Tage nicht hineinsieht, erführe es weiter erst,
+                // wenn das Haus weg ist (Befund 1617n).
+                if (founderGoneStates[space.id]) {
+                  return <Hourglass size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
+                }
                 // Der Anker ging nicht durch. Steht VOR dem Abo-Stand: wem das
                 // Haus auf dem Server gehört, ist die grundlegendere Frage als
                 // ob es bezahlt ist — und ohne Anker gibt es gar nichts zu
@@ -7492,6 +7557,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {(() => {
               if (isSpaceDead(space.id)) {
                 return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.deadListLabel')}</p>;
+              }
+              // Gleiche Rangfolge wie beim Zeichen. `inkMutedClass` und KEIN
+              // Rollen-Ton: auf der voll deckenden Haus-Farbe hält `text-warning`
+              // nur 1,17–1,45:1 (**R5**) — dieselbe Entscheidung wie bei
+              // „Haus-Abo läuft ab" und „Haus geschlossen" (0.1.27).
+              //
+              // Eine Zeile, kein Schildchen: die Trennfrage in 0.1.27 lautet
+              // „muss jemand etwas tun", und die Antwort ist nein.
+              //
+              // Ohne Datum — die Kachel trug nie eins, und ein Datum je Kachel
+              // wäre in einer Liste Lärm (**P13**). Wer es genau wissen will,
+              // geht hinein; dort steht der Tag.
+              if (founderGoneStates[space.id]) {
+                return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.founderGoneListLabel')}</p>;
               }
               // Gleiche Rangfolge wie beim Zeichen oben. Zwei Texte, weil die
               // beiden Lagen verschieden schwer sind: „gehört jemand anderem"
@@ -9373,6 +9452,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 retrying={anchorRetrying.has(selectedSpace.id)}
                 className="mb-2"
               />
+            )}
+
+            {/* 1617 Schritt AJ: Das Gründer-Konto ist weg, das Haus hat einen
+                Endpunkt. Für ALLE Zugehörigen, nicht nur den Gründer — den gibt
+                es ja gerade nicht mehr, und es betrifft jeden, der hier etwas
+                aufgebaut hat.
+
+                NUR im Übersichts-Tab, nicht in jedem Reiter (0.1.59: „derselbe
+                Satz an drei Stellen ist keine Anwendung dieser Regel, sondern
+                dreimal dasselbe"). Das alte Erben-Banner stand überall.
+
+                Nicht bei einem toten Haus: dort ist die Frist gegenstandslos,
+                und die Todes-Anzeige ist die einzige Auskunft, die dann noch
+                etwas erklärt — gleiche Rangfolge wie beim Anker darüber. */}
+            {!spaceDead && (
+              <SpaceFounderGoneNotice spaceId={selectedSpace.id} className="mb-2" />
             )}
 
             {/* 1197: Meine laufende Anruf-Sperre — sichtbar, weil ich Mitglied
@@ -14830,6 +14925,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {t(abgebend ? 'spaces.founderHandoverStatusPendingHint' : 'spaces.founderHandoverStatusPendingReceiver',
                                   { name: empfaengerName })}
                               </p>
+                              {/* 1617 Schritt AF Punkt 4 (**P14**): die Reihenfolge steht dort, wo
+                                  der Gründer sie zerstören kann. Ein laufender Antrag verfällt mit
+                                  seiner Konto-Löschung — `purgeSingleDeviceId` räumt die Antrags-
+                                  Zeile über BEIDE Kennungs-Spalten. Ohne diesen Satz erfährt er es
+                                  erst hinterher, und dann gibt es nichts mehr zu erfahren.
+                                  Nur beim ABGEBENDEN: der künftige Gründer kann den Antrag mit
+                                  seiner eigenen Löschung zwar auch beenden, aber er zerstört damit
+                                  nichts, was er selbst angestoßen hat. */}
+                              {abgebend && (
+                                <p className="text-[11px] text-warning leading-relaxed">
+                                  {t('spaces.founderHandoverAccountDeleteWarn')}
+                                </p>
+                              )}
                             </div>
                           )}
 
@@ -14838,6 +14946,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <p className="text-sm font-medium text-warning">{t('spaces.founderHandoverStatusApproved')}</p>
                               <p className="text-[11px] text-warning leading-relaxed">
                                 {t('spaces.founderHandoverStatusApprovedHint', { name: empfaengerName })}
+                              </p>
+                              {/* Freigegeben und noch nicht angenommen — genau hier ist die
+                                  Reihenfolge am teuersten: die Freigabe eines Menschen bei uns
+                                  liegt schon vor, und sie ist mit der Löschung weg. */}
+                              <p className="text-[11px] text-warning leading-relaxed">
+                                {t('spaces.founderHandoverAccountDeleteWarn')}
                               </p>
                             </div>
                           )}

@@ -42,7 +42,34 @@
 // abgelaufener 60-Tage-Frist `deleteSpaceCompletely` ruft) und eine echte,
 // signierte `DELETE /spaces/<id>`-Anfrage über HTTP.
 //
+//   1617 AF5 — die Kennung des gelöschten Gründers. Ein Haus auf Standard
+//   („weitergeben") überlebt die Konto-Löschung 60 Tage. Bis hier trug es die
+//   Arego-ID des gelöschten Kontos die ganze Zeit weiter, an ZWEI Stellen:
+//   `space_subscriptions.gruender_id` und `public_spaces.gruender_id`. Die
+//   zweite ist die schlimmere — `GET /spaces` reicht die Verzeichnis-Zeile mit
+//   `...row` an jeden Suchenden durch. `public/konto-loeschen.html` sagt dem
+//   Nutzer das Gegenteil zu, der Satz war also falsch (**P16**, **R6**).
+//   Geprüft wird beides zusammen: die Kennung geht heraus, die ZEILE und die
+//   Frist bleiben — und der Abbau am Tag 60 läuft auch ohne die Kennung.
+//
+// ZAHLEN (gemessen 09.09.2026 gegen 69ca73aa, je 5 Läufe):
+//   heil: 5/5 grün (49 Halte). Acht Mutanten:
+//     M1 Anker-Leerung ausgebaut ................. 5/5 rot, stirbt an A3
+//     M2 Verzeichnis-Leerung ausgebaut ........... 5/5 rot, stirbt an A4
+//     M3 Abo-Zeile gelöscht statt geleert ........ 5/5 rot, stirbt an A1
+//     M4 Verzeichnis gelöscht statt geleert ...... 5/5 rot, stirbt an A2
+//     M5 Frist wird gar nicht gesetzt ............ 5/5 rot, stirbt an A0
+//     M6 Leerung trifft ALLE Häuser .............. 5/5 rot, stirbt an A6
+//     M7 Abbau am Tag 60 verlangt eine Kennung ... 5/5 rot, stirbt an A7/A8
+//     M8 Leerung in eigene Funktion ausgelagert .. 0/5 rot — MUSS grün bleiben
+//   M8 ist der wichtige: er baut dieselbe Wirkung anders und darf den Lauf
+//   nicht umwerfen. Wäre er rot, zeigte der Lauf auf eine Bauform statt auf eine
+//   Zusicherung, und der nächste harmlose Umbau hielte den Deploy für alle an.
+//   M1-M5 sterben je an einem eigenen Halt; A5 fällt bei allen mit — es ist die
+//   Sammelfrage („steht sie noch irgendwo?") und belegt für sich nichts.
+//
 // Lauf: `node signaling-server/account-delete-leftovers.smoke.mjs`.
+// Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per Glob.
 
 import { unlinkSync, existsSync } from 'fs';
 import { createServer } from 'http';
@@ -142,6 +169,17 @@ const SCHLIESS_HAUS = 'haus_schliess';
 // das öffentliche Verzeichnis. Wer beim Konto-Reset nur über `public_spaces` läuft,
 // lässt genau diese AL-H-ID stehen.
 const PRIVAT_HAUS = 'haus_privat';
+// 1617 Schritt AF Punkt 5: das Haus, das die Konto-Löschung ÜBERSTEHT — Standard
+// „weitergeben", also 60 Tage Standzeit statt sofortiger Abbau. Mit Verzeichnis-
+// Eintrag UND Anker-Zeile, weil die Kennung des Gründers an BEIDEN Stellen steht
+// und `getSpaceFounderId` die Verzeichnis-Zeile sogar zuerst liest. Ein Haus mit
+// nur einer der beiden Zeilen hätte die zweite Hälfte nie gemessen.
+const STAND_HAUS = 'haus_stand';
+// Und die Gegenrichtung: ein Haus, dessen Frist abgelaufen ist und dessen
+// Gründer-Kennung schon heraus ist. Es belegt, dass das Leeren den Abbau am Tag 60
+// NICHT entwaffnet — sonst stünde das Haus für immer, und niemand würde es
+// merken, weil nichts rot wird (**R6**).
+const ERBE_HAUS_LEER = 'haus_erbe_leer';
 
 const seedAuth = (id, hbAgo, eudiHash) => db.run(
   `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat, eudi_hash) VALUES (?, 18, ?, ?)`,
@@ -185,6 +223,8 @@ seedAlId(SCHLAF_HAUS, 'AL-H-8', 'space', 8);
 seedAlId(DIREKT_HAUS, 'AL-H-9', 'space', 9);
 seedAlId(PRIVAT_HAUS, 'AL-H-A', 'space', 10);
 seedAlId(SCHLIESS_HAUS, 'AL-H-B', 'space', 11);
+seedAlId(STAND_HAUS, 'AL-H-C', 'space', 12);
+seedAlId(ERBE_HAUS_LEER, 'AL-H-D', 'space', 13);
 seedAnchor(EUDI_TOT, 'AL-10000', 1048576);
 seedAnchor(EUDI_LEBT, 'AL-10001', 1048577);
 
@@ -261,6 +301,22 @@ db.run(
   [ERBE_HAUS, ERBE_ALT_GRUENDER, iso(70 * D), NOW_ISO, NOW_ISO]
 );
 
+// 1617 Schritt AF Punkt 5 — Aufbau. `founder_gone_action` steht bewusst NICHT
+// da: `transfer` ist der Standard, und genau der ist der gemessene Fall.
+seedSpace(STAND_HAUS, 'Haus Stand', A);
+db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, created_at, updated_at)
+   VALUES (?, ?, 'active', ?, ?)`,
+  [STAND_HAUS, A, NOW_ISO, NOW_ISO]
+);
+// Frist um, Kennung leer — der Zustand, den ein Haus 60 Tage nach der Löschung hat.
+seedSpace(ERBE_HAUS_LEER, 'Haus Erbe leer', '');
+db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_at, created_at, updated_at)
+   VALUES (?, '', 'active', ?, ?, ?)`,
+  [ERBE_HAUS_LEER, iso(70 * D), NOW_ISO, NOW_ISO]
+);
+
 const K_SCHLIESS = `room-task-attachments/${SCHLIESS_HAUS}/att6`;
 const K_EIGEN_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att1`;
 const K_EIGEN_IM_FREMDHAUS = `room-task-attachments/${FREMDHAUS}/att2`;
@@ -304,6 +360,47 @@ const expect = (cond, label) => {
   console.log(`${cond ? '✓' : '✗'} ${label}`);
   if (!cond) failed += 1;
 };
+
+// ── 1617 Schritt AF Punkt 5: die Kennung des gelöschten Gründers geht sofort ──
+//
+// Zugesagt ist es öffentlich (`public/konto-loeschen.html`): „Die Geräte-Kennung
+// deines gelöschten Kontos wird dafür nicht aufbewahrt." Bis hier war der Satz
+// falsch, und zwar an zwei Stellen — gemessen am 09.09.2026 mit dem echten
+// Lösch-Pfad: `space_subscriptions.gruender_id` UND `public_spaces.gruender_id`
+// trugen sie 60 Tage weiter. Die zweite ist die schlimmere: `GET /spaces` reicht
+// die Verzeichnis-Zeile mit `...row` durch, die Arego-ID eines gelöschten Kontos
+// wäre also nicht bloß aufbewahrt, sondern jedem Suchenden ausgeliefert worden.
+//
+// A0 ist die VORBEDINGUNG und steht deshalb zuerst: ohne gesetzte Frist ist das
+// Haus gar nicht in die Standzeit gegangen, und alles darunter prüfte den
+// Abbau-Fall statt den Standzeit-Fall — grün aus dem falschen Grund.
+console.log('\n--- 1617 AF5: Gründer-Kennung nach der Konto-Löschung ---');
+const spaltenWert = (tabelle, spalte, sid) => {
+  const r = db.exec(`SELECT ${spalte} FROM ${tabelle} WHERE space_id = ?`, [sid]);
+  return r.length && r[0].values.length ? String(r[0].values[0][0] ?? '') : null;
+};
+expect(spaltenWert('space_subscriptions', 'founder_gone_at', STAND_HAUS),
+  'A0 Vorbedingung: das Haus steht in der 60-Tage-Frist (sonst misst nichts darunter)');
+expect(spaltenWert('space_subscriptions', 'gruender_id', STAND_HAUS) !== null,
+  'A1 die Abo-Zeile BLEIBT stehen — an ihr hängt die Frist');
+expect(spaltenWert('public_spaces', 'gruender_id', STAND_HAUS) !== null,
+  'A2 der Verzeichnis-Eintrag BLEIBT stehen — das Haus läuft ja normal weiter');
+expect(spaltenWert('space_subscriptions', 'gruender_id', STAND_HAUS) !== A,
+  'A3 der Anker nennt das gelöschte Konto nicht mehr');
+expect(spaltenWert('public_spaces', 'gruender_id', STAND_HAUS) !== A,
+  'A4 das Verzeichnis nennt das gelöschte Konto nicht mehr (es liefert die Zeile an jeden aus)');
+// A5 fragt nach dem ERGEBNIS statt nach zwei Spalten: „steht die Kennung noch
+// irgendwo, wo der Server sie als Gründer liest?" Das ist die Frage, an der der
+// öffentliche Satz hängt — eine dritte Fundstelle fiele hier auf, ohne dass
+// jemand sie vorher aufzählen musste.
+expect(spaltenWert('space_subscriptions', 'gruender_id', STAND_HAUS) === '' &&
+       spaltenWert('public_spaces', 'gruender_id', STAND_HAUS) === '',
+  'A5 beide Stellen sind leer — für jeden Leser heißt das „kein Gründer" (fail-closed)');
+// A6 ist die Gegenprobe zur Reichweite: ein FREMDES Haus in derselben Datenbank
+// behält seinen Gründer. Ohne diesen Halt wäre ein Leeren, das alles trifft,
+// ebenso grün.
+expect(spaltenWert('public_spaces', 'gruender_id', DECOY) === FREMD,
+  'A6 Gegenprobe: das Haus eines lebenden Kontos behält seinen Gründer');
 
 console.log('\n--- 1017b: Anhang-Dateien ---');
 expect(blobGone(K_EIGEN_IM_EIGENEN_HAUS), 'eigener Anhang im eigenen Haus: Blob gelöscht');
@@ -379,6 +476,14 @@ expect(!alIdsNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: AL-H-ID weg (delet
 const ankerZeilen = (sid) =>
   (db.exec(`SELECT COUNT(*) FROM space_subscriptions WHERE space_id = ?`, [sid])[0]?.values?.[0]?.[0] | 0);
 expect(ankerZeilen(ERBE_HAUS) === 0, 'Frist abgelaufen: die Abo-Zeile samt Frist ist weg (Kette)');
+// 1617 Schritt AF Punkt 5, die Gegenrichtung: der Abbau am Tag 60 läuft auch für
+// ein Haus, dessen Gründer-Kennung schon heraus ist. Ohne diesen Halt wäre das
+// Leeren oben eine Zeile, die den Endpunkt still abschaltet — das Haus stünde
+// für immer, und rot würde dabei nichts (**R6**).
+expect(!spacesNachher.has(ERBE_HAUS_LEER),
+  'A7 Frist abgelaufen OHNE Gründer-Kennung: Verzeichnis-Eintrag weg');
+expect(ankerZeilen(ERBE_HAUS_LEER) === 0,
+  'A8 Frist abgelaufen OHNE Gründer-Kennung: die Abo-Zeile ist weg (der Abbau braucht sie nicht)');
 
 // ── 1153: Der Gründer schließt sein Haus — der Server baut es ab ─────────────
 //

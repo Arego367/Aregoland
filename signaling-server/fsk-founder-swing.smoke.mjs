@@ -29,6 +29,7 @@
 // Lauf: `node signaling-server/fsk-founder-swing.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import { webcrypto } from 'crypto';
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -298,6 +299,13 @@ function saeProtoypHaeuser() {
   seed.close();
 }
 
+const FREIGABE_SCHLUESSEL = Buffer.from(
+  await webcrypto.subtle.exportKey(
+    'pkcs8',
+    (await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).privateKey,
+  ),
+).toString('base64');
+
 /** Server starten. `approvals` ist die Hand-Freigabe-Liste dieses Laufs. */
 async function startServer(approvals) {
   childExit = null;
@@ -317,6 +325,13 @@ async function startServer(approvals) {
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
         [founder.deviceId]: 18, [heir.deviceId]: 18, [viewer12.deviceId]: 12,
       }),
+      // 1617 Schritt S: Der Server unterschreibt jede Freigabe und gibt OHNE
+      // Schlüssel gar nicht frei (503 `approval_key_missing`, fail-closed).
+      // `uebertragungDurchfuehren` bliebe sonst bei `schritt: 'freigabe'`
+      // stehen, der Gründer wechselte nie — und ZWÖLF Halte dieses Laufs wären
+      // rot, ohne dass an der geprüften Sache etwas fehlt. Das Paar entsteht
+      // hier und hat mit dem echten nichts zu tun.
+      FOUNDER_TRANSFER_SIGNING_KEY: FREIGABE_SCHLUESSEL,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

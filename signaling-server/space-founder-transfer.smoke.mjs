@@ -115,6 +115,34 @@
 //   unserem Code — nicht davon, ob Node oder undici den Schaden überhaupt noch
 //   herstellen.
 //
+//   NACHGETRAGEN IN 1617 SCHRITT AJ, F2h-F2l: die Standzeit muss ABFRAGBAR
+//   sein, nicht nur gerufen. `space_founder_gone` erreicht nur den, der in dem
+//   Augenblick angemeldet ist — ein Rundruf ist eine Benachrichtigung, kein
+//   Zustand. Wer offline war, erführe sonst nie, dass sein Haus einen Endpunkt
+//   hat (Befund 1617n).
+//
+//   ZAHLEN (gemessen 09.09.2026 gegen 69ca73aa, je 5 Läufe):
+//     heil: 5/5 grün. Sechs Mutanten, jeder Halt hat einen eigenen:
+//       N7 der Abruf ist für Zugehörige zu ......... 5/5 rot, zuerst an F2h
+//       N1 die Frist wird gar nicht ausgeliefert ... 5/5 rot, zuerst an F2i
+//       N2 nur die Frist, kein Endtag .............. 5/5 rot, zuerst an F2j
+//       N8 falsche Frist gerechnet (30 statt 60) ... 5/5 rot, NUR an F2k
+//       N4 jedes Haus bekommt eine Frist gemeldet .. 5/5 rot, an F2k+F2l
+//       N6 durchgängige Umbenennung + eigene Zeile . 0/5 rot — MUSS grün bleiben
+//     N8 ist der schmalste und darum der wichtigste nach N6: er verletzt genau
+//     EINE Bedingung und belegt, dass F2k wirklich die Frist-LÄNGE prüft und
+//     nicht bloß „irgendein Endtag liegt hinter dem Anfang" (das misst F2j).
+//     N4 ist die Gegenrichtung, die still falsch würde: ohne F2l wäre der Lauf
+//     auch dann grün, wenn der Server JEDEM Haus eine Frist meldete — und der
+//     Hinweis stünde für immer an jedem Haus.
+//     N6 baut dieselbe Wirkung anders (andere Variablennamen, Endtag in einer
+//     eigenen Zeile). Wäre er rot, zeigte der Lauf auf eine Bauform statt auf
+//     eine Zusicherung, und der nächste harmlose Umbau hielte den Deploy auf.
+//
+//   Zwei Mutanten (N3 „Endtag = Anfang", N5 „Spalte gar nicht gelesen") sind
+//   hier nicht aufgeführt: sie sterben an denselben Halten wie N1/N2 und
+//   belegen darum nichts, was die oben nicht schon belegen.
+//
 // Lauf: `node signaling-server/space-founder-transfer.smoke.mjs`
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB,
 // dieser Punkt läuft also ohne eigenen Eintrag mit. Ein eigener Eintrag in
@@ -603,20 +631,102 @@ try {
     `D2 ein Fremder kann nicht annehmen (${falscherAnnehmer.status}/${falscherAnnehmer.json?.error})`);
   check(ankerVon(HAUS) === gruender.id, 'D2b und der Anker steht weiter beim alten Gründer');
 
-  // ══ E. Die Annahme schwenkt den Anker — an EINER Stelle ═══════════════════
+  // ══ F2. In der STANDZEIT geht nichts mehr hinein (1617af, Weg B) ═════════
   //
-  // VORBEDINGUNG für E2c weiter unten: das Haus steht in der 60-Tage-Frist. Ohne
-  // sie prüfte E2c einen Wert, der ohnehin schon NULL ist — grün, ohne etwas
-  // gemessen zu haben. (Genau so war es in der ersten Fassung: der Mutant, der
-  // das Löschen der Frist ausbaut, blieb grün.) Das ist zugleich der echte Fall:
-  // die Annahme ist der EINE Weg, der in der Frist noch offensteht.
-  db.run(`UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
-    [new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(), HAUS]);
+  // Die Frist nach dem Wegfall des Gründers ist eine reine Standzeit: 60 Tage
+  // läuft das Haus normal weiter, dann fällt es. Kein Antrag, keine Annahme.
+  //
+  // HIER STAND BIS 1617af DAS GEGENTEIL — die Annahme galt als der EINE Weg,
+  // der in der Frist noch offensteht, und E2c maß, dass sie die Frist löscht.
+  // Über den ECHTEN Lösch-Weg gemessen (1617ab) trägt das nicht: die
+  // Konto-Löschung nimmt den Antrag über beide Kennungs-Spalten mit, es ist also
+  // gar keiner mehr da, den man annehmen könnte. Der alte Halt hing an einer
+  // GESEEDETEN Frist, in der der Antrag noch lebte — eine Verfassung, die der
+  // echte Weg nie herstellt.
+  //
+  // Gemessen wird deshalb an einem EIGENEN Haus, und zwar mit gesetzter Frist
+  // UND lebendem Antrag: genau die Lage, in der die Sperre etwas tut. Ohne
+  // Antrag wäre jede Zeile hier auch dann grün, wenn es die Sperre gar nicht
+  // gäbe (dann käme `unknown_request` statt `founder_gone`).
   {
-    const vorher = db.exec(`SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [HAUS]);
-    check(vorher.length > 0 && !!vorher[0].values[0][0],
-      'E0 Anker der Messung: das Haus steht wirklich in der Frist');
+    const HAUS_SZ = 'space-1617-standzeit';
+    const szG = await makeIdentity();
+    const szN = await makeIdentity();
+    seedeAnker(HAUS_SZ, szG.id);
+    await anmelden(szG);
+    const gestellt = await antrag(HAUS_SZ, szG, szG.id, szN.id);
+    check(gestellt.status === 200, 'F2a Anker der Messung: ohne Frist geht der Antrag (sonst misst F2c nichts)');
+    const szId = zeilenFuer(HAUS_SZ)[0]?.[0];
+    const fg = await post('/admin/space-founder-transfer',
+      { request_id: szId, aktion: 'freigeben', notiz: 'geprueft, Registerauszug lag vor' },
+      { Authorization: `Bearer ${ADMIN_TOKEN}` });
+    check(fg.status === 200 && zeilenFuer(HAUS_SZ)[0]?.[1] === 'approved',
+      'F2b und er ist freigegeben — es gäbe also wirklich etwas anzunehmen');
+
+    db.run(`UPDATE space_subscriptions SET founder_gone_at = ? WHERE space_id = ?`,
+      [new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(), HAUS_SZ]);
+    const frist = db.exec(`SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [HAUS_SZ]);
+    check(frist.length > 0 && !!frist[0].values[0][0], 'F2c Anker: die Frist steht wirklich');
+
+    const neuerAntrag = await antrag(HAUS_SZ, szG, szG.id, szN.id);
+    check(neuerAntrag.status === 409 && neuerAntrag.json?.error === 'founder_gone',
+      `F2d in der Standzeit wird NICHT mehr beantragt (${neuerAntrag.status}/${neuerAntrag.json?.error})`);
+
+    const spaeteAnnahme = await annehmen(HAUS_SZ, szId, szN);
+    check(spaeteAnnahme.status === 409 && spaeteAnnahme.json?.error === 'founder_gone',
+      `F2e und auch nicht mehr angenommen (${spaeteAnnahme.status}/${spaeteAnnahme.json?.error})`);
+    check(ankerVon(HAUS_SZ) === szG.id,
+      'F2f der Anker steht unverändert — er MUSS es, sonst wäre das Haus herrenlos');
+
+    // ── 1617 Schritt AJ: die Frist muss ABFRAGBAR sein ────────────────────
+    //
+    // Der Server ruft die Standzeit einmal aus (`space_founder_gone`,
+    // `broadcastToSpaceInsiders`) — an die, die in dem Augenblick angemeldet
+    // sind. Wer offline war, erführe nie, dass sein Haus einen Endpunkt hat,
+    // und stünde nach 60 Tagen vor dem Nichts. **Ein Rundruf ist eine
+    // Benachrichtigung, kein Zustand** (Befund 1617n).
+    //
+    // Gemessen wird darum am Abruf, den jedes geöffnete Haus ohnehin macht.
+    // `grace_ends_at` rechnet der SERVER: auf dem Gerät gerechnet käme bei
+    // falsch gestellter Uhr ein anderer Tag heraus als der, an dem wirklich
+    // abgebaut wird (**P16**).
+    const szAbruf = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS_SZ)}/subscription`,
+      { headers: await anmelden(szG) });
+    const szStand = await szAbruf.json().catch(() => ({}));
+    check(szAbruf.status === 200, `F2h Anker: der Abruf antwortet überhaupt (${szAbruf.status})`);
+    check(!!szStand.founder_gone_at,
+      'F2i der Abruf nennt die Standzeit — sonst erfährt sie nur, wer zufällig online war');
+    // Kein Vergleich auf einen festen Tag: die Zusicherung ist „das Ende liegt
+    // die volle Frist NACH dem Anfang", und die hält auch, wenn die 60 Tage
+    // einmal andere werden. Ein fest eingetipptes Datum wäre ein Halt auf einen
+    // Wert statt auf die Rechnung.
+    const szAbstand = szStand.grace_ends_at && szStand.founder_gone_at
+      ? new Date(szStand.grace_ends_at).getTime() - new Date(szStand.founder_gone_at).getTime()
+      : null;
+    check(szAbstand !== null && szAbstand > 0,
+      'F2j und den Tag, an dem das Haus fällt — vom Server gerechnet, nicht vom Gerät');
+    check(szAbstand === 60 * 24 * 3600 * 1000,
+      `F2k das Ende liegt genau die zugesagte Frist nach dem Anfang (${szAbstand} ms)`);
+
+    // Und die Gegenrichtung: ohne Frist trägt derselbe Antrag. Ohne diese Zeile
+    // wären F2d/F2e auch dann grün, wenn der Weg aus einem anderen Grund
+    // scheiterte (abgelaufene Freigabe, Tages-Bremse, kaputter Aufbau).
+    db.run(`UPDATE space_subscriptions SET founder_gone_at = NULL WHERE space_id = ?`, [HAUS_SZ]);
+    const dochAnnahme = await annehmen(HAUS_SZ, szId, szN);
+    check(dochAnnahme.status === 200 && ankerVon(HAUS_SZ) === szN.id,
+      `F2g ohne Frist geht dieselbe Annahme durch — die Sperre hängt an der Frist, nicht am Antrag (${dochAnnahme.status})`);
+
+    // Die Gegenrichtung zu F2i/F2j: ohne Frist sagt der Abruf ausdrücklich
+    // NICHTS. Ohne diesen Halt wären die beiden auch dann grün, wenn der Server
+    // jedem Haus eine Frist meldete — und der Hinweis stünde für immer an jedem
+    // Haus (**P16**). Das ist die Hälfte, die still falsch wird.
+    const ohneFrist = await (await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS_SZ)}/subscription`,
+      { headers: await anmelden(szN) })).json().catch(() => ({}));
+    check(!ohneFrist.founder_gone_at && !ohneFrist.grace_ends_at,
+      'F2l ohne Frist meldet derselbe Abruf keine — sonst stünde der Hinweis an jedem Haus');
   }
+
+  // ══ E. Die Annahme schwenkt den Anker — an EINER Stelle ═══════════════════
   const angenommen = await annehmen(HAUS, antragId, nachfolger);
   check(angenommen.status === 200 && angenommen.json?.status === 'completed',
     `E1 der Benannte nimmt an (${angenommen.status})`);
@@ -626,15 +736,13 @@ try {
   const nachher = zeilenFuer(HAUS);
   check(nachher.length === 1 && nachher[0][1] === 'completed', 'E3 die Zeile steht auf completed');
 
-  // 1617 Schritt E: Die 60-Tage-Frist endet mit der Annahme. Bliebe der
-  // Zeitstempel stehen, würde der stündliche Lauf ein Haus abbauen, das gerade
-  // einen frischen, lebenden Gründer bekommen hat — still und ohne Vorwarnung.
-  // Der Fall ist echt: die Annahme ist genau der Weg, der in der Frist noch
-  // offensteht.
-  const fristNachAnnahme = db.exec(
-    `SELECT founder_gone_at FROM space_subscriptions WHERE space_id = ?`, [HAUS]);
-  check(fristNachAnnahme.length > 0 && fristNachAnnahme[0].values[0][0] === null,
-    'E2c die 60-Tage-Frist ist mit der Annahme erloschen — sonst fiele das Haus trotz Gründer');
+  // 1617af: HIER STAND E2c — „die 60-Tage-Frist erlischt mit der Annahme".
+  // Der Halt ist ersatzlos weg, weil seine Verfassung nicht mehr vorkommt: in
+  // der Frist wird gar nicht mehr angenommen (F2e oben). Das Löschen der Frist
+  // in `moveFounderAnchor` bleibt als doppelter Boden stehen; es ist heute
+  // unerreichbar, und ein Halt, der eine unerreichbare Zeile misst, müsste sich
+  // seine Verfassung selbst bauen — genau die Sorte Messung, die dann etwas
+  // anderes belegt als sie behauptet.
 
   // Die AL-H-ID gehört dem HAUS, nicht dem Menschen. Sie stand bis 1617 in
   // `founder-anchor.smoke.mjs`; dort gibt es keinen Gründer-Wechsel mehr, hier

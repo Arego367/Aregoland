@@ -2908,7 +2908,8 @@
     "fskRequestNetworkError": "Wir haben den Server gerade nicht erreicht. Die Anfrage bleibt stehen.",
     "fskRequestNoDevices": "Zu dieser Anfrage ist kein Gerät deines Kindes bekannt. Die Anfrage bleibt stehen.",
     "childFskOption12": "Ab 12",
-    "devPhaseCloudHint": "Solange Aregoland gebaut wird, kann bei einem Umbau etwas verlorengehen. Lad dir herunter, was dir wichtig ist."
+    "devPhaseCloudHint": "Solange Aregoland gebaut wird, kann bei einem Umbau etwas verlorengehen. Lad dir herunter, was dir wichtig ist.",
+    "resetConfirmTransferWarn": "Du bist Gründer mindestens eines Hauses. Läuft dafür gerade eine Gründer-Übertragung, verfällt sie mit dieser Löschung: wirksam wird sie erst, wenn der neue Gründer angenommen hat."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
@@ -5224,7 +5225,7 @@
     "nodesErrorNotFounder": "Der Server erkennt dich für dieses Haus nicht als zugehörig. Bitte den Gründer, das Haus einmal mit Internet-Verbindung zu öffnen — danach klappt das Hinzufügen.",
     "nodesErrorNetwork": "Verbindung zum Server fehlgeschlagen. Bitte später erneut versuchen.",
     "founderGoneTitle": "Wenn du als Gründer nicht mehr da bist",
-    "founderGoneTransfer": "Weitergeben",
+    "founderGoneTransfer": "Stehen lassen",
     "founderGoneDissolve": "Auflösen",
     "founderGoneDissolveDesc": "Das Haus verschwindet zusammen mit deinem Konto.",
     "deleteConfirmTitle": "Möchtest du dieses Haus wirklich löschen?",
@@ -5793,10 +5794,14 @@
     "spaceFskErrGap": "Die Stufen müssen zusammenhängen — von einer unteren bis zu einer oberen Grenze, ohne Lücke.",
     "spaceFskErrOffline": "Wir haben den Server gerade nicht erreicht. Die Altersfreigabe ist unverändert — versuch es später noch einmal.",
     "spaceFskErrOther": "Das hat gerade nicht geklappt. Die Altersfreigabe ist unverändert.",
-    "founderGoneTransferKeep": "Das Haus bleibt {{grace}} Tage stehen und läuft normal weiter. In dieser Zeit kann es über einen Antrag bei uns einen neuen Gründer bekommen. Passiert nichts, wird das Haus danach gelöscht.",
-    "founderGoneDissolveTakesAll": "Damit nimmst du auch alles mit, was deine Mitglieder hier aufgebaut haben: Räume, Aufgaben, Termine, Dateien. Niemand kann das Haus dann noch übernehmen.",
+    "founderGoneTransferKeep": "Das Haus bleibt {{grace}} Tage stehen und läuft normal weiter — Zeit für deine Mitglieder, ihre Sachen zu sichern. Übernehmen kann es in dieser Zeit niemand mehr: eine Gründer-Übertragung muss vorher beantragt, von uns freigegeben und vom neuen Gründer angenommen sein. Danach wird das Haus gelöscht.",
+    "founderGoneDissolveTakesAll": "Damit nimmst du auch alles mit, was deine Mitglieder hier aufgebaut haben: Räume, Aufgaben, Termine, Dateien. Und zwar sofort mit deinem Konto — sie haben keine Frist, um noch etwas zu sichern.",
     "cleanupProtectedNote_one": "{{count}} Mitglied ist geschützt und steht nicht zur Wahl: der Gründer und dein eigenes Gerät lassen sich nicht aufräumen.",
-    "cleanupProtectedNote_other": "{{count}} Mitglieder sind geschützt und stehen nicht zur Wahl: der Gründer und dein eigenes Gerät lassen sich nicht aufräumen."
+    "cleanupProtectedNote_other": "{{count}} Mitglieder sind geschützt und stehen nicht zur Wahl: der Gründer und dein eigenes Gerät lassen sich nicht aufräumen.",
+    "founderHandoverAccountDeleteWarn": "Erst mit seiner Annahme wechselt das Haus. Löschst du vorher dein Konto, verfällt der Antrag — dann entscheidet deine Einstellung „Wenn du als Gründer nicht mehr da bist\", was mit dem Haus geschieht.",
+    "founderGoneNotice": "Der Gründer dieses Hauses ist nicht mehr da. Es läuft noch bis zum {{date}} normal weiter und wird dann gelöscht — daran kann niemand mehr etwas ändern, auch du nicht.",
+    "founderGoneNoticeNoDate": "Der Gründer dieses Hauses ist nicht mehr da. Es läuft noch normal weiter und wird dann gelöscht — wann, ist auf diesem Gerät nicht bekannt. Daran kann niemand mehr etwas ändern, auch du nicht.",
+    "founderGoneListLabel": "Wird gelöscht"
   },
   "childProfile": {
     "title": "Kinder-Profile"

@@ -292,8 +292,17 @@ await check('in der Frist: ein Zugehöriger kann das Haus nicht an sich nehmen',
     body: JSON.stringify({ device_id: erbe.id, signature, timestamp, public_key_jwk: erbe.publicKeyJwk }),
   });
   assertTrue(!res.ok, `erwartet: kein Erfolg, bekam ${res.status}`);
-  assertEq(rows(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER])[0][0], TOT,
-    'der Anker steht unverändert auf dem weggefallenen Gründer');
+  // Die ZUSICHERUNG ist „der Anker springt nicht auf den Anrufer" — nicht „er
+  // trägt weiter einen bestimmten Wert". Hier stand bis 1617 Schritt AF Punkt 5
+  // `assertEq(anker, TOT)`, und das war ein Halt auf einen NAMEN: seit die
+  // Kennung des gelöschten Gründers bei der Konto-Löschung herausgeht, wurde er
+  // rot, obwohl der Angriff genauso scheitert wie vorher.
+  const ankerJetzt = rows(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER])[0][0];
+  assertTrue(String(ankerJetzt) !== erbe.id, 'der Anker ist NICHT auf den Anrufer gesprungen');
+  // Und die neue Angabe daneben, als eigener Halt: in der Frist trägt der Anker
+  // GAR KEINEN Gründer mehr (**R6** — die Arego-ID eines gelöschten Kontos wird
+  // nicht 60 Tage weitergeführt, und das Verzeichnis lieferte sie sogar aus).
+  assertEq(ankerJetzt, '', 'in der Frist steht dort kein Gründer mehr — auch nicht der weggefallene');
 });
 
 await check('in der Frist steht das Haus — nach der Frist fällt es', () => {
