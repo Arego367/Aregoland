@@ -20,7 +20,15 @@ COPY --chown=node:node package.json package-lock.json ./
 # ACHTUNG: Die Dateien stehen hier EINZELN, nicht als `COPY . .`. Ein neues Modul,
 # das server.js importiert, muss hier mit rein — sonst startet der Container gar
 # nicht (ERR_MODULE_NOT_FOUND), und zwar erst im Deploy, nicht beim Testen.
-COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js support-final.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js ./
+#
+# DIESER KOMMENTAR HAT ES NICHT VERHINDERT — am 09.09.2026 fehlte
+# transfer-approval.js hier, und der PROD-Container lief 7,5 Stunden in einer
+# Absturzschleife (Neustart-Zaehler 4568, 13746 ERR_MODULE_NOT_FOUND-Zeilen),
+# waehrend Port 3001 gar nichts mehr annahm. Ein Verbot im Kommentar ist kein
+# Schutz (S12). Seitdem haelt `tests/signaling-image-vollstaendig.mjs` in Phase 0
+# des Gates die Import-Huelle ab server.js gegen genau diese Zeile — wer ein
+# Modul vergisst, sieht es im Gate statt im Deploy.
+COPY --chown=node:node server.js storage.js s3-client.js db.js web-push.js support-final.js al-id-policy.js al-id-voucher.mjs al-id-exemption.mjs al-id-swap.mjs space-founder-transfer.mjs space-al-id.mjs al-id-reserved-vorrat.js websocket-server.js eudi-guard.js account-export.js transfer-approval.js ./
 
 # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
 # zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche

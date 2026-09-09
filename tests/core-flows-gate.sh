@@ -398,6 +398,28 @@ pnpm typecheck
 # Ausnahme (`// feste-wartezeit-ok: <Grund>`) im Kopf der Datei.
 node tests/fixed-wait-guard.mjs
 
+# ── Liegt jedes Modul, das der Signaling-Container braucht, auch IM Image? ────
+#
+# ANLASS, gemessen (Deckblatt 1796, 09.09.2026): `signaling-server/Dockerfile`
+# zaehlt die Laufzeit-Module EINZELN in einer COPY-Zeile auf. `transfer-approval.js`
+# war importiert, committet und getestet — stand aber nicht in der Zeile. Das
+# Image baute sauber, der PROD-Container starb beim Start (ERR_MODULE_NOT_FOUND)
+# und lief von 06:03 bis 13:30 UTC in einer Absturzschleife: Neustart-Zaehler
+# 4568, 13746 Fehlerzeilen im Journal, Port 3001 nahm nichts mehr an. Das Gate
+# hat ueber diesen Fehler die ganze Zeit KEIN Wort gesagt — es gab keine Wache.
+#
+# Ein Kommentar im Dockerfile warnte seit jeher genau davor. Er hat es nicht
+# verhindert: ein Verbot ist kein Schutz (S12).
+#
+# Warum hier in Phase 0: reine Textpruefung, weder Server noch Browser, unter
+# einer Sekunde — und ihr Befund macht den ganzen Deploy sinnlos, egal wie gruen
+# alles danach ist. Es waere die teuerste aller Meldungen, sie erst nach 19
+# Minuten Gate zu bekommen.
+#
+# Sechs Halte, je ein eigener Mutant, dazu ein Gruen-Mutant (alles umbenannt,
+# nichts kaputt → bleibt gruen). Zahlen im Kopf der Datei.
+node tests/signaling-image-vollstaendig.mjs
+
 # Dieselbe Krankheit auf der Node-Seite (Deckblatt 1539): eine feste Wartezeit
 # als letzte Schranke vor einer `expect`-Zeile in `tests/*.mjs`.
 #
