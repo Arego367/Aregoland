@@ -20,6 +20,39 @@
       <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       <meta name="apple-mobile-web-app-title" content="Aregoland" />
 
+      <!-- Vorschaubild beim Teilen (Deckblatt 1787, Aras: „das ist kein Werben
+           wenn jemand es teilt. Im Gegenteil, es sollte deutlich zu sehen sein,
+           was geteilt wird"). Vorher hatte die Seite kein einziges og:/twitter:-
+           Meta — ein geteilter Link erschien als nackte Adresse.
+
+           DIE BILDPFADE SIND BEWUSST WURZEL-RELATIV, obwohl die Spezifikation
+           absolute URLs verlangt. Gemessen: EIN Bau bedient DREI Domains
+           (deploy/nginx/aregoland.conf — `dist-app/` steht unter
+           `app.aregoland.eu app.aregoland.de app.aregoland.com`, `dist-dev/`
+           unter den Wurzel- und dev-Namen). Eine fest eingetragene Domain waere
+           also auf zwei von drei Adressen falsch und zeigte dort auf ein Bild
+           von woanders. Ein Sammler, der wurzel-relativ nicht aufloest, zeigt
+           kein Bild — das ist genau der Zustand von vorher und kein Rueckschritt.
+           Wer das absolut haben will, braucht die Domain je Auslieferung (nginx
+           `sub_filter` o.ae.), nicht eine geratene im Baum.
+
+           KEIN `og:url`: dieselbe Seite liegt unter mehreren Domains und unter
+           beliebigen Pfaden; eine feste Adresse waere ueberall sonst falsch. -->
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Aregoland" />
+      <meta property="og:title" content="Aregoland" />
+      <meta property="og:description" content="Sichere Kommunikation & Organisation" />
+      <meta property="og:image" content="/og-image.jpg" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content="Aregoland" />
+      <meta property="og:locale" content="de_DE" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:title" content="Aregoland" />
+      <meta name="twitter:description" content="Sichere Kommunikation & Organisation" />
+      <meta name="twitter:image" content="/twitter-card.jpg" />
+      <meta name="twitter:image:alt" content="Aregoland" />
+
       <!-- Boot-Splash (Support #54): Grund/Text/Akzent früh setzen, BEVOR das
            JS-Bundle lädt. Verhindert den weißen Blitz zwischen Navigation und
            erstem React-Paint (Kaltstart UND stiller Update-Reload) — im

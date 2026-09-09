@@ -942,7 +942,32 @@ export default defineConfig(({ command }) => ({
         //     Bau, der nichts mehr belegt.
         //   beide                             -> gezaehlt 2.493.201, echt
         //     2.493.666, beide Dateien 0x im Vorrat und weiter in `dist/`.
-        globIgnores: ['**/locale-*.js', 'pwa-512x512.png', 'maskable-512x512.png'],
+        // Die zwei Teil-Vorschaubilder (`og:image`/`twitter:image`, Deckblatt
+        // 1787) haben im Vorrat nichts zu suchen: sie holt ein Sammler beim
+        // Teilen eines Links, und der benutzt keinen Service Worker. Kein
+        // Nutzer der App fordert sie je an.
+        //
+        // HEUTE IST DIESE ZEILE WIRKUNGSLOS, und das gehoert dazu, damit sie
+        // niemand fuer den Riegel haelt: was sie draussen haelt, ist die
+        // Endung — `globPatterns` oben listet `jpg` gar nicht. Wer die zwei
+        // Namen hier streicht, sieht deshalb KEINE Aenderung und schliesst
+        // daraus, `globIgnores` tue nichts.
+        //
+        // Sie steht trotzdem da, weil sie unter der absehbaren Aenderung
+        // traegt — gemessen 1787p, je ein Bau:
+        //   `jpg` in globPatterns, ohne diese Zeile -> 28 Eintraege,
+        //     2570.14 KiB, beide Bilder 1x im `dist/sw.js`. UND DER BAU BLEIBT
+        //     GRUEN: 2570 KiB liegen unter den 2662 KiB der Schranke, die
+        //     Vorrats-Grenze faengt es also nicht.
+        //   `jpg` in globPatterns, mit dieser Zeile  -> 26 Eintraege,
+        //     2438.80 KiB, beide 0x. Derselbe Stand wie ohne `jpg`.
+        // Festgehalten ist die Zusicherung in `tests/bundle-split.smoke.mjs`
+        // (Paarung Teil-Bild <-> Vorrat), nicht in dieser Zeile allein.
+        globIgnores: [
+          '**/locale-*.js',
+          'pwa-512x512.png', 'maskable-512x512.png',
+          'og-image.jpg', 'twitter-card.jpg',
+        ],
         manifestTransforms: [nurStartStueckeVorabladen],
       },
       devOptions: {

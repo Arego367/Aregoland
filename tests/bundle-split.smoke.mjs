@@ -190,6 +190,55 @@ const statischeImporte = (inhalt) =>
         `${icon} steht im Manifest, wird von keiner Quelldatei angefordert und ist NICHT in globIgnores — es liegt dann umsonst im Vorrat jedes Erstbesuchers`);
     }
   }
+  // Dasselbe fuer die Teil-Vorschaubilder (`og:image`/`twitter:image`, Deckblatt
+  // 1787). Ein Sammler, der sie beim Teilen eines Links holt, benutzt keinen
+  // Service Worker — kein Nutzer der App fordert sie je an, sie gehoeren also
+  // nicht in den Vorrat.
+  //
+  // ZWEI MECHANISMEN koennen sie draussen halten, und heute traegt der ERSTE:
+  // die Endung steht gar nicht in `globPatterns`. `globIgnores` ist damit im
+  // Moment wirkungslos — deshalb fragt dieser Halt nach BEIDEN und nicht nach
+  // einem. Sonst wuerde er gruen bleiben, wenn jemand die Endung aufnimmt und
+  // die `globIgnores`-Zeile zugleich streicht.
+  //
+  // Warum es einen Halt braucht: `jpg` in `globPatterns` zieht beide Bilder in
+  // den Vorrat, UND DER BAU BLEIBT GRUEN — gemessen 1787p, 28 Eintraege /
+  // 2570.14 KiB gegen 26 / 2438.80 KiB, beides unter der Schranke von 2662 KiB.
+  // Die Vorrats-Grenze faengt das also nicht; nur dieser Halt tut es.
+  //
+  // Nach der FORM gefragt, nicht nach Namen: die Bilder kommen aus den
+  // Meta-Zeilen der zwei Einstiege. Ein durchgehend umbenanntes Bild bleibt
+  // damit gruen, ein neu dazugekommenes wird geprueft.
+  {
+    // HTML-Kommentare weg, sonst zaehlt eine auskommentierte Meta-Zeile mit.
+    // Hier ist das Block-Muster sicher: `-->` kann in keinem Attributwert stehen.
+    const einstiege = ["index.html", "public.html"];
+    const teilBilder = new Set();
+    for (const datei of einstiege) {
+      const html = lies(datei).replace(/<!--[\s\S]*?-->/g, "");
+      const treffer = [...html.matchAll(/(?:property|name)="(?:og|twitter):image"\s+content="([^"]+)"/g)]
+        .map((m) => m[1]);
+      ok(treffer.length > 0,
+        `${datei} traegt keine og:image/twitter:image-Zeile mehr — ein geteilter Link erscheint dann wieder als nackte Adresse (Aras, Deckblatt 1787)`);
+      for (const b of treffer) teilBilder.add(b.replace(/^\/+/, "").split("?")[0]);
+    }
+
+    // Die Endungs-Liste aus `globPatterns`. Passt das Muster nicht mehr, muss
+    // der Halt ROT werden statt still durchzurutschen — sonst hielte er jede
+    // Endung fuer ungefaehrlich.
+    const globPatterns = cfgOhneKommentar.match(/globPatterns:\s*\[[^\]]*\]/)?.[0] ?? "";
+    const endungen = globPatterns.match(/\{([^}]*)\}/)?.[1]?.split(",").map((s) => s.trim()) ?? null;
+    ok(endungen !== null && endungen.length > 0,
+      "Die Endungs-Liste in globPatterns (vite.config.ts) ist nicht mehr lesbar — der Teil-Bild-Halt misst dann nichts");
+
+    const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
+    for (const bild of teilBilder) {
+      const endung = bild.split(".").pop();
+      const wirdEingesammelt = (endungen ?? []).includes(endung);
+      ok(!wirdEingesammelt || globIgnores.includes(bild),
+        `${bild} ist ein Teil-Vorschaubild, seine Endung .${endung} steht in globPatterns und es fehlt in globIgnores — es liegt dann im Vorrat jedes Erstbesuchers, ohne dass der Bau rot wird`);
+    }
+  }
   // Die Ausnahme darf NUR ueber Bau-Stuecke urteilen. Eine Bedingung am
   // Datei-Ende (`.js`) wuerde auch die Skripte aus `public/` treffen —
   // `boot-theme.js` setzt das Farbschema vor dem ersten Malen, ohne das Skript
