@@ -163,17 +163,48 @@ const localById = new Map(localMembers.map((m) => [m.deviceId, m]));
 }
 
 // ── 3) FounderTransfer: echte manuelle Übergabe vs. gefälscht ────────────────
+//
+// 1617s: Eine Übergabe wirkt nur noch mit UNSERER Freigabe daran. Der Lauf
+// braucht dafür ein eigenes Schlüsselpaar — den echten privaten Schlüssel des
+// Servers kennt er nicht und soll er nicht kennen. Was hier gemessen wird, ist
+// die Mechanik; dass die ausgelieferte Konstante zum Server passt, zeigt erst
+// ein echter Durchlauf (steht so auch im Kopf von
+// `tests/founder-transfer-approval.smoke.mjs`).
+const freigabePaar = await crypto.subtle.generateKey(
+  { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const freigabePub = await crypto.subtle.exportKey("jwk", freigabePaar.publicKey);
+const FREIGABE_KEYS = [{ kty: "EC", crv: "P-256", x: freigabePub.x, y: freigabePub.y }];
+const { approvalCanonical } = await import("../src/app/lib/founder-transfer-approval.ts");
+
+/** Hängt eine gültige Freigabe an eine Urkunde — so, wie es der Server tut. */
+async function mitFreigabe(t, extra = {}) {
+  const daten = {
+    request_id: 1, space_id: t.space_id,
+    old_founder_id: t.old_founder_id, new_founder_id: t.new_founder_id,
+    approved_at: "2026-09-09T10:00:00.000Z", ...extra,
+  };
+  const sig = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, freigabePaar.privateKey,
+    new TextEncoder().encode(approvalCanonical(daten)));
+  return { ...t, approval: { v: 1, ...daten, signature: Buffer.from(sig).toString("base64") } };
+}
+
 console.log("\n── FounderTransfer ──");
 await signAs(founder);
 const transfer = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
 ok(!!transfer && transfer.old_founder_id === founder.deviceId, "Gründer signiert die Übergabe");
-ok(await verifyFounderTransfer(transfer, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: NEW_FOUNDER }), "gültige Übergabe akzeptiert");
-ok(!(await verifyFounderTransfer(transfer, { spaceId: SPACE, currentFounderId: attacker.deviceId, newFounderId: NEW_FOUNDER })), "Übergabe von falschem aktuellen Gründer → abgelehnt");
-ok(!(await verifyFounderTransfer({ ...transfer, new_founder_id: attacker.deviceId }, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: attacker.deviceId })), "manipuliertes Ziel (Signatur bricht) → abgelehnt");
+const transferOk = await mitFreigabe(transfer);
+ok(await verifyFounderTransfer(transferOk, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: NEW_FOUNDER }, FREIGABE_KEYS), "gültige Übergabe akzeptiert");
+// 1617s: DIESELBE Urkunde ohne unsere Freigabe trägt nicht. Das ist der Befund
+// aus 1617p — der Abgebende konnte sie jederzeit selbst herstellen, auch nach
+// unserer Ablehnung, und den Wechsel auf allen Geräten durchsetzen.
+ok(!(await verifyFounderTransfer(transfer, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: NEW_FOUNDER }, FREIGABE_KEYS)), "dieselbe Übergabe OHNE unsere Freigabe → abgelehnt");
+ok(!(await verifyFounderTransfer(transferOk, { spaceId: SPACE, currentFounderId: attacker.deviceId, newFounderId: NEW_FOUNDER }, FREIGABE_KEYS)), "Übergabe von falschem aktuellen Gründer → abgelehnt");
+ok(!(await verifyFounderTransfer({ ...transferOk, new_founder_id: attacker.deviceId }, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: attacker.deviceId }, FREIGABE_KEYS)), "manipuliertes Ziel (Signatur bricht) → abgelehnt");
 // Angreifer signiert eine Übergabe „von sich" auf sich selbst.
 await signAs(attacker);
 const fakeTransfer = await createFounderTransfer({ spaceId: SPACE, newFounderId: attacker.deviceId, allowTouch: false });
-ok(!(await verifyFounderTransfer(fakeTransfer, { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: attacker.deviceId })), "Angreifer-Übergabe (nicht der Gründer) → abgelehnt");
+ok(!(await verifyFounderTransfer(await mitFreigabe(fakeTransfer), { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: attacker.deviceId }, FREIGABE_KEYS)), "Angreifer-Übergabe (nicht der Gründer) → abgelehnt, auch MIT Freigabe");
 
 // ── 4) resolveIncomingFounderId: behalten / Übergabe / verwerfen ─────────────
 console.log("\n── resolveIncomingFounderId ──");
@@ -194,8 +225,8 @@ const NOW = Date.UTC(2026, 6, 1);
 {
   // ECHT: signierte manuelle Übergabe.
   await signAs(founder);
-  const t = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
-  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER, incomingTransfer: t, localMembers: roster, now: NOW });
+  const t = await mitFreigabe(await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false }));
+  const r = await resolveIncomingFounderId({ spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER, incomingTransfer: t, localMembers: roster, now: NOW, approvalKeys: FREIGABE_KEYS });
   ok(r.founderId === NEW_FOUNDER && r.changed && r.via === "transfer" && r.oldFounderId === founder.deviceId, "gültige Übergabe wechselt den Gründer (alt → admin merkbar)");
 }
 
@@ -237,11 +268,13 @@ const seenLongAgo = new Date(NOW - 100 * DAY).toISOString(); // 100 Tage weg (> 
   // wenn die Funktion GAR nichts mehr durchließe — dann stünde hier ein Haus,
   // das keine Übergabe mehr annimmt, und niemand sähe es.
   await signAs(founder);
-  const t2 = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
+  const t2roh = await createFounderTransfer({ spaceId: SPACE, newFounderId: NEW_FOUNDER, allowTouch: false });
+  const t2 = await mitFreigabe(t2roh);
   const r = await resolveIncomingFounderId({
     spaceId: SPACE, localFounderId: founder.deviceId, incomingFounderId: NEW_FOUNDER,
     incomingTransfer: t2, localMembers: roster, heirOrder: [HEIR],
     founderLastSeen: seenLongAgo, inactivityDays: 90, now: NOW,
+    approvalKeys: FREIGABE_KEYS,
   });
   ok(r.founderId === NEW_FOUNDER && r.changed && r.via === "transfer",
     "der EINE verbliebene Weg trägt weiter: unterschriebene Übergabe");

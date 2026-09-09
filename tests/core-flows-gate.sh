@@ -3165,6 +3165,40 @@ SMOKE_TESTS=(
   # eingebaut -> 1 rot (genau ihr Halt). Der zweite Mutant trennt also, was der
   # erste zusammenwirft. Gegen den heilen Stand 2 von 2 gruen.
   tests/space-role-signature.smoke.mjs
+  # OHNE UNSERE FREIGABE WIRKT KEINE GRUENDER-UEBERTRAGUNG (1617s). Der Befund
+  # des Pruefers (1617p): die P2P-Uebergabe-Urkunde trug nur die Unterschrift des
+  # ABGEBENDEN Gruenders. `verifyFounderTransfer` pruefte Form, Haus, beide
+  # Kennungen und seine Konto-Kette — unsere Freigabe kam in dieser Kette nicht
+  # vor. `createFounderTransfer` braucht nur den eigenen Konto-Schluessel und
+  # keinen Server, ist also jederzeit wiederholbar: der Gruender konnte den
+  # Wechsel auf den Geraeten ALLER Mitglieder durchsetzen, auch nachdem wir
+  # seinen Antrag ABGELEHNT hatten.
+  #
+  # WARUM DAS INS GATE GEHOERT: Was den Weg vorher zuhielt, war die fehlende
+  # Schaltflaeche in der Oberflaeche — nicht die Ungueltigkeit der Urkunde. Das
+  # ist S12 („Schutz wird unmoeglich gemacht, nicht verboten. Ein Schalter ist
+  # kein Schutz"). Wer den Riegel wieder ausbaut, baut damit einen
+  # Gruenderwechsel OHNE unsere Freigabe ein, und genau das hat Aras abbestellt:
+  # „Wenn ein Gruender weg will, soll er dann das bei uns beantragen, nicht
+  # einfach selber machen. … Es geht um die Sicherheit z.b. eines Gemeindes."
+  #
+  # Die zweite Haelfte misst Phase 1b in
+  # `signaling-server/space-founder-transfer.smoke.mjs` (Halte S1-S4d): dass die
+  # Freigabe eine Unterschrift ABLEGT, dass sie gegen den kanonischen String
+  # aufgeht, dass sie mit der Urkunde beim kuenftigen Gruender ankommt — und dass
+  # OHNE Schluessel gar nicht freigegeben wird (503 mit Grund) statt einer
+  # Freigabe ohne Beleg.
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — 6 Mutanten, jeder vorher als im Baum
+  # belegt, je 3 Laeufe mit derselben Zahl, jeder an einem ANDEREN Halt:
+  # Freigabe-Pruefung ganz raus -> 11 rot (A1); Wechsel-Vergleich raus -> 3 (B1);
+  # Unterschrift nicht gerechnet -> 5 (C1); kanonischer String weicht vom Server
+  # ab -> 2 (D1); nur der erste Schluessel geprueft -> 1 (E1). Dazu der siebte,
+  # der GRUEN BLEIBEN MUSS: beide neuen Bezeichner durchgaengig umbenannt -> 3 von
+  # 3 gruen. Gegen den heilen Stand 3 von 3 gruen auf AL (Node v22.22.1) UND 3 von
+  # 3 auf der Maschine, auf der dieses Gate laeuft (Bau-Server, Node v22.23.2) —
+  # die zweite Zahl ist die, die zaehlt. Ohne Server, ohne Netz, ohne Timer.
+  tests/founder-transfer-approval.smoke.mjs
   # 898: Raum-Rechte-Signatur — dieselbe Regel eine Ebene tiefer, und hier haengen
   # DATEIEN dran: die raum-gebundenen Wolke-Rechte (sehen/hochladen/loeschen)
   # reisten unsigniert und wurden per Last-Write-Wins gemergt, das speicher-

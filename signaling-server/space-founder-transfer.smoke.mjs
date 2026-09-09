@@ -172,7 +172,19 @@ process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
 process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 
+// 1617s: Der Server unterschreibt seit diesem Schritt jede Freigabe. Ohne
+// Schlüssel gibt er GAR NICHT frei (503) — der Lauf braucht darum ein eigenes
+// Paar. Es entsteht hier und hat mit dem echten nichts zu tun; der öffentliche
+// Teil wird unten gegen die Unterschrift gerechnet.
+const freigabePaar = await webcrypto.subtle.generateKey(
+  { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+);
+process.env.FOUNDER_TRANSFER_SIGNING_KEY = Buffer.from(
+  await webcrypto.subtle.exportKey('pkcs8', freigabePaar.privateKey),
+).toString('base64');
+
 const serverMod = await import('./server.js');
+const freigabeMod = await import('./transfer-approval.js');
 const { openDb } = await import('./db.js');
 const db = openDb(TEST_DB);
 
@@ -492,6 +504,84 @@ try {
   check(jetztSichtbar.json?.request?.status === 'approved', 'C6 der künftige Gründer sieht die Freigabe');
   check(jetztSichtbar.json?.request?.uebergabe?.new_founder_id === nachfolger.id,
     'C6b und bekommt jetzt die Urkunde, die er in sein Haus einträgt');
+
+  // ══ S. UNSERE Freigabe hängt prüfbar an der Urkunde (1617s) ══════════════
+  //
+  // Der Befund (1617p): Die Urkunde trug nur die Unterschrift des ABGEBENDEN
+  // Gründers. Der konnte sie jederzeit selbst herstellen — auch nach unserer
+  // ABLEHNUNG — und den Wechsel damit auf allen Mitglieder-Geräten durchsetzen.
+  // Was den Weg zuhielt, war die fehlende Schaltfläche; ein Schalter ist kein
+  // Schutz (**S12**). Seither trägt die Urkunde unsere Unterschrift mit, und
+  // die kann der Abgebende nicht herstellen.
+  {
+    const zeile = db.exec(
+      `SELECT approval_signature, approved_at FROM space_founder_transfer_requests WHERE id = ?`, [antragId]);
+    const sig = zeile.length && zeile[0].values.length ? zeile[0].values[0][0] : null;
+    const stempel = zeile.length && zeile[0].values.length ? zeile[0].values[0][1] : null;
+    check(typeof sig === 'string' && sig.length > 0, 'S1 die Freigabe legt eine Unterschrift ab');
+
+    // S2 rechnet sie NACH — gegen den öffentlichen Teil des Test-Paars und über
+    // denselben kanonischen String, den das Modul bildet. Ohne diese Zeile
+    // beliefe S1 sich auf „irgendein Text steht in der Spalte".
+    const kanon = freigabeMod.freigabeCanonical({
+      request_id: antragId, space_id: HAUS,
+      old_founder_id: gruender.id, new_founder_id: nachfolger.id, approved_at: stempel,
+    });
+    const gilt = await webcrypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, freigabePaar.publicKey,
+      Uint8Array.from(Buffer.from(String(sig), 'base64')), new TextEncoder().encode(kanon),
+    );
+    check(gilt === true, 'S2 und sie geht gegen unseren Schlüssel auf (kanonischer String stimmt)');
+
+    // Gegenprobe auf derselben Ebene: dieselbe Unterschrift über einen VERDREHTEN
+    // String geht NICHT auf. Ohne sie wäre S2 auch dann grün, wenn `verify` hier
+    // aus einem anderen Grund immer true sagte.
+    const falsch = await webcrypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' }, freigabePaar.publicKey,
+      Uint8Array.from(Buffer.from(String(sig), 'base64')),
+      new TextEncoder().encode(kanon.replace(nachfolger.id, fremd.id)),
+    );
+    check(falsch === false, 'S2b dieselbe Unterschrift über einen verdrehten String geht NICHT auf');
+
+    const a = jetztSichtbar.json?.request?.uebergabe?.approval;
+    check(!!a && a.signature === sig, 'S3 der künftige Gründer bekommt die Freigabe MIT der Urkunde');
+    check(a?.space_id === HAUS && a?.old_founder_id === gruender.id && a?.new_founder_id === nachfolger.id,
+      'S3b und sie nennt genau den Wechsel, um den es geht');
+  }
+
+  // S4: OHNE Schlüssel wird gar nicht freigegeben. Das ist fail-closed mit Grund
+  // (**P14**) statt einer Freigabe ohne Beleg — die stünde auf `approved`, die
+  // Annahme liefe durch, und die Mitglieder verwürfen den Wechsel, ohne dass
+  // jemandem etwas gesagt wird (**P16**).
+  {
+    const HAUS_OS = 'space-1617-ohne-schluessel';
+    const osG = await makeIdentity();
+    const osN = await makeIdentity();
+    seedeAnker(HAUS_OS, osG.id);
+    await anmelden(osG);
+    const a = await antrag(HAUS_OS, osG, osG.id, osN.id);
+    check(a.status === 200, 'S4 Anker der Messung: der Antrag steht (ohne ihn misst S4b nichts)');
+    const id = zeilenFuer(HAUS_OS)[0]?.[0];
+
+    const gemerkt = process.env.FOUNDER_TRANSFER_SIGNING_KEY;
+    delete process.env.FOUNDER_TRANSFER_SIGNING_KEY;
+    freigabeMod.schluesselVergessen();
+    const ohne = await post('/admin/space-founder-transfer',
+      { request_id: id, aktion: 'freigeben', notiz: 'Registerauszug lag vor, geprueft' },
+      { Authorization: `Bearer ${ADMIN_TOKEN}` });
+    check(ohne.status === 503 && ohne.json?.error === 'approval_key_missing',
+      `S4b ohne Schlüssel wird NICHT freigegeben, 503 mit Grund (${ohne.status}/${ohne.json?.error})`);
+    check(zeilenFuer(HAUS_OS)[0]?.[1] === 'pending',
+      'S4c und der Antrag bleibt `pending` — kein halb freigegebener Zustand');
+
+    process.env.FOUNDER_TRANSFER_SIGNING_KEY = gemerkt;
+    freigabeMod.schluesselVergessen();
+    const wieder = await post('/admin/space-founder-transfer',
+      { request_id: id, aktion: 'freigeben', notiz: 'Registerauszug lag vor, geprueft' },
+      { Authorization: `Bearer ${ADMIN_TOKEN}` });
+    check(wieder.status === 200 && zeilenFuer(HAUS_OS)[0]?.[1] === 'approved',
+      'S4d mit Schlüssel geht dieselbe Freigabe durch — die Sperre hängt am Schlüssel, nicht am Antrag');
+  }
 
   // ══ D. Annehmen kann nur der Benannte — und nur er SELBST ════════════════
   //

@@ -56,6 +56,11 @@
  */
 
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import {
+  verifyFounderTransferApproval,
+  type FounderTransferApproval,
+  type ApprovalPublicKey,
+} from "@/app/lib/founder-transfer-approval";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -696,7 +701,8 @@ export async function verifyRoleGrant(
 /**
  * Vom ABGEBENDEN Gründer signierte manuelle Übergabe. Reist am Haus mit
  * (`Space.founderTransfer`); der Empfänger akzeptiert den `founderId`-Wechsel nur,
- * wenn `old_founder_id` der lokal-vertraute Gründer ist UND die Kette aufgeht.
+ * wenn `old_founder_id` der lokal-vertraute Gründer ist, die Kette aufgeht UND
+ * eine gültige Freigabe von uns dranhängt (1617s).
  */
 export interface FounderTransfer {
   v: 1;
@@ -708,6 +714,12 @@ export interface FounderTransfer {
   old_founder_account_key_jwk: JsonWebKey;
   old_founder_account_key_cert: string;
   account_signature: string;
+  /**
+   * 1617s: UNSERE Freigabe. Sie entsteht erst, wenn ein Mensch bei uns den
+   * Antrag freigegeben hat, und der Server hängt sie beim Ausliefern der Urkunde
+   * an. Ohne sie wirkt der Wechsel auf keinem fremden Gerät.
+   */
+  approval?: FounderTransferApproval;
 }
 
 export function founderTransferCanonical(
@@ -753,19 +765,42 @@ export async function createFounderTransfer(args: {
 }
 
 /**
- * Empfänger-Prüfung einer Übergabe: `old_founder_id` MUSS der lokal-vertraute
- * aktuelle Gründer sein (sonst könnte ein Fremder eine Übergabe „von sich" bauen),
- * `new_founder_id` das behauptete Ziel, und die Konto-Kette muss aufgehen.
+ * Empfänger-Prüfung einer Übergabe. VIER Bedingungen, und die vierte ist seit
+ * 1617s dazugekommen:
+ *
+ *  1. `old_founder_id` MUSS der lokal-vertraute aktuelle Gründer sein — sonst
+ *     könnte ein Fremder eine Übergabe „von sich" bauen.
+ *  2. `new_founder_id` ist das behauptete Ziel.
+ *  3. Die Konto-Kette des Abgebenden geht auf.
+ *  4. **Eine gültige Freigabe von uns hängt dran** ({@link verifyFounderTransferApproval}).
+ *
+ * WARUM 4 NÖTIG IST, obwohl 1–3 aussehen wie genug: Sie belegen, dass der
+ * Abgebende die Übergabe wirklich unterschrieben hat — nicht, dass er sie
+ * unterschreiben DURFTE. `createFounderTransfer` braucht nur seinen eigenen
+ * Konto-Schlüssel und keinen Server; er konnte den Wechsel damit auf allen
+ * Geräten durchsetzen, auch nach einer ABLEHNUNG durch uns (Befund 1617p). Aras
+ * (1617c): „nicht einfach selber machen."
+ *
+ * Was das für ALTE Urkunden heißt (**S15**): eine Urkunde ohne Freigabe wird
+ * verworfen. Gemessen am 09.09.2026 auf dem laufenden Server: **0** Anträge
+ * überhaupt, in jedem Status — über diesen Weg kann es also keine geben. Was
+ * ich NICHT messen kann, sind Urkunden aus der bis 1617 möglichen direkten
+ * Selbst-Übergabe: die lagen P2P auf Geräten. Sie treffen nur ein Gerät, das
+ * einen damals vollzogenen Wechsel bis heute nicht kennt.
  */
 export async function verifyFounderTransfer(
   transfer: FounderTransfer | null | undefined,
   expected: { spaceId: string; currentFounderId: string; newFounderId: string },
+  approvalKeys?: readonly ApprovalPublicKey[],
 ): Promise<boolean> {
   if (!transfer || transfer.v !== 1) return false;
   if (transfer.space_id !== expected.spaceId) return false;
   if (transfer.old_founder_id !== expected.currentFounderId) return false;
   if (transfer.new_founder_id !== expected.newFounderId) return false;
   if (typeof transfer.transferred_at !== "number" || !Number.isFinite(transfer.transferred_at)) return false;
+  // Die Freigabe ZUERST: sie ist billig (eine Signatur gegen eine kurze Liste)
+  // und sie ist die Bedingung, die der Abgebende nicht selbst herstellen kann.
+  if (!(await verifyFounderTransferApproval(transfer.approval, transfer, approvalKeys))) return false;
   return verifyAccountKeyChain({
     senderDeviceId: transfer.old_founder_id,
     identityPublicKeyJwk: transfer.old_founder_identity_public_key_jwk,
@@ -796,6 +831,13 @@ export async function resolveIncomingFounderId(args: {
   incomingFounderId: string | undefined;
   incomingTransfer?: FounderTransfer | null;
   now: number;
+  /**
+   * Nur für Prüfläufe: gegen welche Freigabe-Schlüssel geprüft wird. In der App
+   * ruft niemand mit Argument — dann gilt die ausgelieferte Liste. Ohne diesen
+   * Durchreicher ließe sich der Übergabe-Weg gar nicht mehr messen: ein Lauf
+   * kennt den privaten Schlüssel des Servers nicht und soll ihn nicht kennen.
+   */
+  approvalKeys?: readonly ApprovalPublicKey[];
 }): Promise<{ founderId: string; changed: boolean; oldFounderId?: string; via: string }> {
   const local = args.localFounderId;
   const incoming = args.incomingFounderId;
@@ -807,7 +849,7 @@ export async function resolveIncomingFounderId(args: {
       spaceId: args.spaceId,
       currentFounderId: local,
       newFounderId: incoming,
-    }))
+    }, args.approvalKeys))
   ) {
     return { founderId: incoming, changed: true, oldFounderId: local, via: "transfer" };
   }

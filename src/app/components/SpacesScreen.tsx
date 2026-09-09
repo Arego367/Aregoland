@@ -7177,6 +7177,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // ungeprüft ein, stünde bei mir ein Gründer-Wechsel, den meine Mitglieder
       // gleich darauf verwerfen: ein gespaltenes Haus, und niemand sagt es mir
       // (**P16** — ein Ja der App muss wahr sein).
+      //
+      // Seit 1617s prüft derselbe Aufruf eine vierte Sache mit: dass UNSERE
+      // Freigabe an der Urkunde hängt und von genau diesem Wechsel handelt. Der
+      // Server hängt sie beim Ausliefern an; fehlt sie, ist der Wechsel auf
+      // keinem fremden Gerät wirksam, und ich trage ihn hier gar nicht erst ein.
       const gilt = urkunde ? await verifyFounderTransfer(urkunde, {
         spaceId: selectedSpace.id,
         currentFounderId: selectedSpace.founderId,

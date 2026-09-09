@@ -105,6 +105,7 @@ import { request as httpsRequest } from 'https';
 import { WebSocketServer } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
+import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
 import {
   testConnection as testStorage,
   uploadFile,
@@ -3270,6 +3271,11 @@ async function initDb() {
       updated_at           TEXT NOT NULL
     )
   `);
+  // 1617s: Die Unterschrift UNSERER Freigabe. Sie entsteht erst beim Freigeben
+  // und wandert von hier in die Urkunde, die der künftige Gründer annimmt —
+  // erst sie macht den Wechsel auf fremden Geräten prüfbar (`transfer-approval.js`).
+  // Per ALTER, damit Bestands-Zeilen sie bekommen (Wert NULL = vor 1617s).
+  try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN approval_signature TEXT DEFAULT NULL`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_space ON space_founder_transfer_requests(space_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_gruender ON space_founder_transfer_requests(gruender_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_neuer ON space_founder_transfer_requests(neuer_gruender_id)`); } catch {}
@@ -4993,18 +4999,18 @@ function collectSpaceInsiderSockets(spaceId) {
 const FOUNDER_TRANSFER_COLS =
   'id, space_id, gruender_id, neuer_gruender_id, uebergabe_json, ' +
   'forgejo_issue_number, status, rejection_reason, ' +
-  'founder_verified_at, approved_at, completed_at, created_at, updated_at';
+  'founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at';
 
 function founderTransferRow(values) {
   const [
     id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
     forgejo_issue_number, status, rejection_reason,
-    founder_verified_at, approved_at, completed_at, created_at, updated_at,
+    founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at,
   ] = values;
   return {
     id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
     forgejo_issue_number, status, rejection_reason,
-    founder_verified_at, approved_at, completed_at, created_at, updated_at,
+    founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at,
   };
 }
 
@@ -20699,6 +20705,25 @@ const server = createServer(async (req, res) => {
         // verwerfen (863).
         if (row.status === 'approved') {
           try { antwort.uebergabe = JSON.parse(row.uebergabe_json); } catch { antwort.uebergabe = null; }
+          // 1617s: UNSERE Freigabe reist mit der Urkunde. Sie ist der Teil, den
+          // die Mitglieder-Geräte prüfen — ohne sie verwerfen sie den Wechsel.
+          // Sie geht an dieselbe eine Person wie die Urkunde und zum selben
+          // Zeitpunkt: beides zusammen ist der Nachweis, einzeln ist keins von
+          // beiden einer.
+          if (antwort.uebergabe && row.approval_signature) {
+            antwort.uebergabe = {
+              ...antwort.uebergabe,
+              approval: {
+                v: 1,
+                request_id: row.id,
+                space_id: row.space_id,
+                old_founder_id: row.gruender_id,
+                new_founder_id: row.neuer_gruender_id,
+                approved_at: row.approved_at,
+                signature: row.approval_signature,
+              },
+            };
+          }
         }
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -21869,10 +21894,28 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'founder_mismatch' }));
         return;
       }
+      // 1617s: UNSERE Unterschrift unter die Freigabe. Ohne sie wird NICHT
+      // freigegeben — eine Freigabe ohne Beleg wäre eine Zusage, die kein Gerät
+      // einlöst: der Antrag stünde auf `approved`, die Annahme liefe durch, und
+      // die Mitglieder verwürfen den Wechsel, ohne dass jemandem etwas gesagt
+      // wird (**P16**). Darum fail-closed mit Grund (**P14**), nicht still.
+      const freigabeSig = await signiereFreigabe({
+        request_id: row.id,
+        space_id: row.space_id,
+        old_founder_id: row.gruender_id,
+        new_founder_id: row.neuer_gruender_id,
+        approved_at: nowIso,
+      });
+      if (!freigabeSig) {
+        console.error('[Übertragung] Freigabe abgelehnt: kein FOUNDER_TRANSFER_SIGNING_KEY');
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'approval_key_missing' }));
+        return;
+      }
       db.run(
         `UPDATE space_founder_transfer_requests
-            SET status = 'approved', approved_at = ?, updated_at = ? WHERE id = ?`,
-        [nowIso, nowIso, row.id]
+            SET status = 'approved', approved_at = ?, approval_signature = ?, updated_at = ? WHERE id = ?`,
+        [nowIso, freigabeSig, nowIso, row.id]
       );
       notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'approved' });
       notifyFounderTransfer(row.neuer_gruender_id, { space_id: row.space_id, status: 'approved' });
