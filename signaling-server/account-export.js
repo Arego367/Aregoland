@@ -419,6 +419,18 @@ export const EXPORT_TABELLEN = {
       // fremde Hände geht. Sie trägt außerdem die öffentlichen Schlüssel des
       // anderen Menschen.
       uebergabe_json: 'Unterschriebener Übergabe-Nachweis. Wer ihn hat, hält das Stück, mit dem ein Haus den Gründer wechselt — er gehört nicht in eine Datei, die durch fremde Hände geht. Dass und wann übertragen wurde, steht daneben.',
+      // 1617s: Die ZWEITE Hälfte desselben Nachweises — unsere Unterschrift
+      // unter die Freigabe. Seit 1617s wirkt eine Übergabe auf fremden Geräten
+      // nur mit ihr; sie ist damit genauso wenig ein Verwaltungs-Feld wie die
+      // Urkunde daneben, sondern der Teil, den der abgebende Gründer gerade
+      // NICHT selbst herstellen kann. Beides zusammen ist das Werkzeug für den
+      // Gründerwechsel, und zusammen liegen sie in dieser Zeile.
+      //
+      // Was dem Menschen dadurch nicht fehlt: DASS wir freigegeben haben und
+      // WANN, steht in `status` und `approved_at` — also in der Auskunft. Es
+      // fehlt nur der kryptografische Beleg, und der sagt ihm nichts über sich,
+      // was er nicht schon daneben liest.
+      approval_signature: 'Unsere Unterschrift unter die Freigabe — die zweite Hälfte des Übergabe-Nachweises. Sie gehört aus demselben Grund nicht in die Datei wie die Urkunde selbst. Dass und wann freigegeben wurde, steht als Zustand und Zeitpunkt daneben.',
     },
     nachbereiten: (zeilen, ctx) => zeilen.map((z) => {
       const meins = (id) => ctx.geraete.includes(id);
