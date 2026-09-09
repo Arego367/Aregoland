@@ -253,12 +253,12 @@ Warum das über uns läuft und nicht per Knopf: Ein Haus kann eine Gemeinde, ein
 
 ### Wenn du als Gründer nicht mehr da bist
 
-In den Haus-Einstellungen → **„Wenn du als Gründer nicht mehr da bist"** (nur Gründer). Du wählst zwischen zwei Möglichkeiten für den Fall, dass du dein Konto löschst:
+In den Haus-Einstellungen → **„Wenn du als Gründer nicht mehr da bist"** (nur Gründer). Du wählst zwischen zwei Möglichkeiten für den Fall, dass dein Konto wegfällt — weil du es löschst, oder weil es nach langer Stille von selbst gelöscht wird (6 Monate ohne Lebenszeichen, mit Wallet 1 Jahr):
 
-* **Weitergeben** — das Haus bleibt noch 60 Tage stehen und läuft normal weiter. In dieser Zeit kann eine Übertragung, die du **vorher** beantragt hast und die wir freigegeben haben, noch angenommen werden. Passiert nichts, wird das Haus danach gelöscht.
+* **Weitergeben** — das Haus bleibt noch 60 Tage stehen und läuft normal weiter, damit deine Mitglieder wissen, dass es einen Endpunkt hat. Danach wird es gelöscht. **Einen neuen Gründer bekommt es in dieser Zeit nicht mehr** — auch nicht über einen Antrag, den du vorher gestellt hast: der fällt mit deinem Konto weg.
 * **Auflösen** — das Haus geht sofort mit deinem Konto.
 
-Eine automatische Erbfolge gibt es nicht. Wer sein Haus weitergeben will, beantragt die Übertragung, solange er da ist.
+Eine automatische Erbfolge gibt es nicht. Wer sein Haus weitergeben will, beantragt die Übertragung, solange er da ist — und wartet, bis der neue Gründer angenommen hat. Wer sein Konto vorher löscht, nimmt das Haus mit.
 
 ### Haus löschen
 
@@ -297,7 +297,7 @@ Kann ich mehrere Admins haben?
 Ja, beliebig viele. Der Gründer ernennt sie.
 
 Was passiert wenn der Gründer aufhört aktiv zu sein?
-Nichts. Es gibt **keine** Erbfolge und kein automatisches Nachrücken — ein Haus wechselt seinen Gründer nur über einen Antrag, den wir von Hand prüfen. Nur wenn der Gründer sein **Konto löscht**, greift seine Wahl unter „Wenn du als Gründer nicht mehr da bist": weitergeben (Haus bleibt 60 Tage stehen) oder auflösen (Haus geht sofort mit). Empfehlung: rechtzeitig übertragen und mehrere Admins ernennen.
+Erst einmal nichts. Es gibt **keine** Erbfolge und kein automatisches Nachrücken — ein Haus wechselt seinen Gründer nur über einen Antrag, den wir von Hand prüfen. Bleibt er aber dauerhaft still, wird sein Konto von selbst gelöscht (6 Monate ohne Lebenszeichen, mit Wallet 1 Jahr), und dann greift seine Wahl unter „Wenn du als Gründer nicht mehr da bist": weitergeben (Haus steht noch 60 Tage und wird dann gelöscht) oder auflösen (Haus geht sofort mit). In beiden Fällen ist das Haus am Ende weg — ein Haus überlebt das Konto seines Gründers nicht. Empfehlung: rechtzeitig übertragen und mehrere Admins ernennen.
 
 Sind Häuser privat — wer kann mitlesen?
 Mitlesen kann nur, wer dem Haus beigetreten ist und für den jeweiligen Kanal Lese-Rolle hat. Die Inhalte sind Ende-zu-Ende verschlüsselt (Sender Keys bei kleinen Häusern, MLS-Standard bei größeren) — Aregoland-Server sehen nur die verschlüsselten Pakete, nie den Klartext.
