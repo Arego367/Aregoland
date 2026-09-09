@@ -444,5 +444,121 @@ ok(!!nachher.rosterAttestation, "die Liste geht im SELBEN Lauf MIT Beweis hinaus
   }
 }
 
+// ── 7. EIN GERAET ALLEIN GENUEGT NICHT (1657s) ──────────────────────────────
+//
+// WARUM DIESER ABSCHNITT EXISTIERT. Seit 1657n haengen DREI Oberflaechen-Texte
+// an genau einer Eigenschaft — `guardianCert.bannerBody`, `contactsBody` und
+// `groupsBody` sagen alle „Bestaetige jedes deiner Geraete einmal — auch die
+// anderen, nicht nur dieses". Gemessen ist sie (Pruefer 1657m/q ueber Kreis-Beleg
+// und Anruf-Ziele, Developer 1657n ueber diesen Weg hier), gehalten war sie von
+// KEINEM Lauf: die Abschnitte oben fahren die Verfassung, in der beide bestaetigt
+// sind. Wird der Code spaeter so gelockert, dass EINE Bestaetigung reicht, sind
+// alle drei Texte wieder falsch und nichts wird rot (Befund des Pruefers, 1657q).
+//
+// BEIDE HAELFTEN, NICHT EINE — sie fallen an verschiedenen Stellen, und keine
+// deckt die andere:
+//   · „nur das ZWEITgeraet bestaetigt": der AUSLIEFERNDE steht nicht in
+//     `attestableDevices`, also baut `buildMyDeviceRosterMessage` gar kein
+//     `rosterAttestation`; und selbst wenn, faellt der Anker an Glied 1+2
+//     (`verifyAccountKeyCertificate` gibt ohne Beglaubigung `false`).
+//   · „nur das ERSTgeraet bestaetigt": die Liste geht MIT Beweis hinaus, der
+//     Eintrag des Zweitgeraets faellt aber an Glied 4 durch (dieselbe Funktion,
+//     je Geraet).
+//
+// ⚠️ DIE EIGENSCHAFT HAENGT AN DREI ZEILEN, NICHT AN EINER — darum flippt KEIN
+// Ein-Zeilen-Mutant sie. Gemessen (1657s), jeder Mutant vorher im Baum belegt:
+// `attestableDevices` ohne die Cert-Bedingung ALLEIN -> beide Halte bleiben
+// gruen (das Zweitgeraet kommt zwar in die Menge, faellt aber an Glied 4);
+// Glied 4 ALLEIN weggelassen -> gruen (das Zweitgeraet ist gar nicht erst in der
+// Menge); die Kette ALLEIN gelockert -> gruen (ohne Beweis kommt die Liste nicht
+// bis dorthin). Das ist eine Eigenschaft des CODES (doppelt verriegelt), keine
+// Schwaeche dieser Halte — aber wer sie nachmisst, muss die Zeilen ZUSAMMEN
+// herausnehmen, sonst liest er ein falsches Gruen.
+//
+// Die POSITIV-KONTROLLE (beide bestaetigt -> es traegt) steht dabei nicht aus
+// Hoeflichkeit da: ohne sie waere dieser Abschnitt auch dann gruen, wenn gar
+// nichts mehr ginge, und genau das waere die stille Sorte.
+{
+  const w = await newDevice();          // Erstgeraet — das Kind kennt den Verwalter hierueber
+  const z = await newDevice();          // Zweitgeraet
+  const konto = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const kanon = (j) => JSON.stringify({ kty: j.kty, crv: j.crv, x: j.x, y: j.y });
+
+  /** Eine echte Beglaubigung fuer ein Geraet — das ist „einmal bestaetigt". */
+  const certFuer = async (d) => {
+    store.clear();
+    store.set("aregoland_account_key", JSON.stringify({
+      publicKeyJwk: konto.publicKeyJwk, privateKeyJwk: konto.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    asDevice(d);
+    store.delete("aregoland_account_key_cert");
+    return ensureAccountKeyCert({ allowTouch: true });
+  };
+  const certW = await certFuer(w);
+  const certZ = await certFuer(z);
+  ok(!!certW && !!certZ, "Vorbedingung: fuer beide Geraete laesst sich eine Beglaubigung erzeugen");
+
+  /** Die Welt auf dem ERSTgeraet — `hat` sagt, welche Eintraege beglaubigt sind. */
+  const welt = (hat) => {
+    store.clear();
+    store.set("aregoland_account_key", JSON.stringify({
+      publicKeyJwk: konto.publicKeyJwk, privateKeyJwk: konto.privateKeyJwk, createdAt: "2026-01-01T00:00:00.000Z",
+    }));
+    asDevice(w, { isMainDevice: true });
+    const eintrag = (d, c) => ({
+      deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: d === w, updatedAt: STAMP,
+      ...(c ? { accountKeyCert: c } : {}),
+    });
+    store.set("aregoland_account_devices", JSON.stringify({
+      [w.deviceId]: eintrag(w, hat.erst ? certW : null),
+      [z.deviceId]: eintrag(z, hat.zweit ? certZ : null),
+    }));
+    store.set("aregoland_account_devices_share_at", STAMP);
+    store.delete("aregoland_account_devices_share_sig");
+    // Abgelegt wird `{pub, sig}` — eine NACKTE Signatur zaehlt als fehlend
+    // (`loadStored`), und dieser Abschnitt haette dann seinen eigenen Aufbau
+    // gemessen statt den Code. Genau der Fehlgriff aus 1657l.
+    if (hat.erst) store.set("aregoland_account_key_cert", JSON.stringify({ pub: kanon(konto.publicKeyJwk), sig: certW }));
+  };
+
+  /** Eine Verfassung ganz fahren: Liste auf dem Erstgeraet bauen, beim Kind einspielen. */
+  const fahre = async (hat, marke) => {
+    welt(hat);
+    const msg = await buildMyDeviceRosterMessage();
+    await asLockedChild(w.deviceId);
+    const kam = await handleIncomingDeviceRoster(w.deviceId, msg);
+    return {
+      kam: !!kam,
+      zweitTraegt: gate(w.deviceId, z.deviceId, "s" + marke) === "apply",
+      erstTraegt: gate(w.deviceId, w.deviceId, "e" + marke) === "apply",
+    };
+  };
+
+  const nurZweit = await fahre({ erst: false, zweit: true }, "1");
+  ok(!nurZweit.zweitTraegt,
+     "nur das ZWEITgeraet bestaetigt: es traegt beim Kind NICHT — ein Geraet allein genuegt nicht");
+
+  const nurErst = await fahre({ erst: true, zweit: false }, "2");
+  ok(!nurErst.zweitTraegt,
+     "nur das ERSTgeraet bestaetigt: das Zweitgeraet traegt ebenfalls nicht");
+  // Und in DIESER Haelfte kommt die Liste sehr wohl an — sonst waere die Zeile
+  // darueber auch dann wahr, wenn gar nichts durchginge.
+  ok(nurErst.kam && nurErst.erstTraegt,
+     "Gegenprobe zur Haelfte: die Liste kommt an und das Erstgeraet traegt");
+
+  const beide = await fahre({ erst: true, zweit: true }, "3");
+  ok(beide.zweitTraegt,
+     "POSITIV-KONTROLLE: mit BEIDEN Bestaetigungen traegt das Zweitgeraet");
+
+  // VERLAESSLICHKEIT — gemessen gegen acc4d813, je 3 Laeufe, jeder Mutant vorher
+  // im Baum nachgewiesen:
+  //   Filter + Glied 4 zusammen heraus      3/3 rot, an „nur das ERSTgeraet"
+  //   Filter + Glied 4 + Kette heraus       3/3 rot, an BEIDEN neuen Halten
+  //   heiler Baum                           3/3 gruen
+  // Der zweite ist die Lockerung, um die es geht: „eine Bestaetigung reicht".
+  // Der erste zeigt, dass die zwei Halte NICHT dieselbe Zeile messen — er
+  // toetet den einen und laesst den anderen stehen.
+}
+
 console.log(failed ? `\n${failed} Pruefung(en) ROT` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

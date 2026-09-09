@@ -997,6 +997,117 @@ for (const f of faelle) {
 // Ursache — und der Name in der Card ist gedeckt.
 ok(true, "Ergebnis: der Beleg folgt der MITGLIEDS-Beglaubigung, nicht der eigenen");
 
+// ── EIN GERÄT ALLEIN GENÜGT NICHT (1657s) ───────────────────────────────────
+//
+// WARUM DAS HIER STEHT. Seit 1657n hängen DREI Oberflächen-Texte an genau dieser
+// Eigenschaft — `guardianCert.bannerBody`, `contactsBody` und `groupsBody` sagen
+// alle „Bestätige jedes deiner Geräte einmal — auch die anderen, nicht nur
+// dieses". Der Satz stand vorher falsch da („dieses Gerät einmal"), und der
+// Prüfer hat gemessen, dass eine Bestätigung nirgends genügt (1657m/q).
+// Gehalten war die Eigenschaft danach von KEINEM Lauf: die Abschnitte oben
+// fahren die Verfassung, in der beide beglaubigt sind. Wird der Beleg später so
+// gelockert, dass eine reicht, sind alle drei Texte wieder falsch und nichts
+// wird rot (Befund des Prüfers, 1657q).
+//
+// Der ROSTER-Weg (Verwalter, Anruf-Ziele) hat seine Hälfte in
+// `guardian-cert-reaches-child.smoke.mjs`. Hier steht die des GRUPPEN-Belegs,
+// und der hat ZWEI eigene Bedingungen, die getrennt fallen:
+//   · die Beglaubigung des MITGLIEDS-Geräts (aus dem Spiegel) muss vorliegen —
+//     sonst findet die Suche kein `memberId`,
+//   · seit 1606f muss das HANDELNDE Gerät seine eigene beilegen (Glied 3).
+// Der Abschnitt zur Konto-Schlüssel-Konvergenz oben trifft die erste, aber nur
+// über den Umweg des Schlüsselwechsels; die zweite isoliert bisher niemand.
+{
+  useWorld("scratch");
+  worlds.scratch.clear();
+  installIdentity(worlds.scratch, annaTablet, annaAccount);
+  // FINGERABDRUCK-Konto, und das ist keine Kosmetik: bei `keyType: "jwk"` legt
+  // `ensureAccountKeyCert({allowTouch:false})` die Beglaubigung im selben Zug
+  // touch-frei an — die Verfassung „handelndes Gerät unbeglaubigt" gibt es dort
+  // gar nicht. Der erste Entwurf dieses Abschnitts stand auf `jwk` und war
+  // prompt rot, obwohl der Code stimmte. Und es ist zugleich die einzige Sorte,
+  // um die es geht: die drei Texte erscheinen nur auf Touch-Konten
+  // (`deviceCertHintCase` verlangt `requiresTouchToSign`).
+  worlds.scratch.set("aregoland_identity", JSON.stringify({
+    deviceId: annaTablet.deviceId, publicKeyJwk: annaTablet.publicKeyJwk,
+    privateKeyJwk: annaTablet.privateKeyJwk, keyType: "webauthn", credentialId: "c",
+    displayName: annaTablet.name, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  saveGroupMembers(GROUP, [
+    { deviceId: annaHandy.deviceId, displayName: "Anna", role: "owner" },
+    { deviceId: ben.deviceId, displayName: "Ben", role: "member" },
+  ]);
+
+  /** Die Konto-Geräte-Liste des Tablets — `hat` sagt, welcher Eintrag beglaubigt ist. */
+  const welt = (hat) => {
+    worlds.scratch.set("aregoland_account_devices", JSON.stringify({
+      [annaHandy.deviceId]: {
+        deviceId: annaHandy.deviceId, publicKeyJwk: annaHandy.publicKeyJwk, isMain: true,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        ...(hat.mitglied ? { accountKeyCert: annaHandyCert } : {}),
+      },
+      [annaTablet.deviceId]: {
+        deviceId: annaTablet.deviceId, publicKeyJwk: annaTablet.publicKeyJwk, isMain: false,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        ...(hat.handelnd ? { accountKeyCert: annaTabletCert } : {}),
+      },
+    }));
+    // Die eigene Beglaubigung liest `ensureAccountKeyCert` aus DIESEM Schlüssel,
+    // nicht aus der Liste. Abgelegt wird `{pub, sig}` — eine nackte Signatur
+    // zählt als fehlend (`loadStored`), und dieser Abschnitt hätte dann seinen
+    // eigenen Aufbau gemessen statt den Code (der Fehlgriff aus 1657l).
+    if (hat.handelnd) {
+      worlds.scratch.set("aregoland_account_key_cert", JSON.stringify({
+        pub: JSON.stringify({
+          kty: annaAccount.publicKeyJwk.kty, crv: annaAccount.publicKeyJwk.crv,
+          x: annaAccount.publicKeyJwk.x, y: annaAccount.publicKeyJwk.y,
+        }),
+        sig: annaTabletCert,
+      }));
+    } else {
+      worlds.scratch.delete("aregoland_account_key_cert");
+    }
+    resetGroupActorProofCacheForTests();
+  };
+
+  welt({ mitglied: true, handelnd: false });
+  ok(getAccountKeyCertSig() === null, "Vorbedingung: das handelnde Gerät ist NICHT beglaubigt");
+  ok((await buildGroupActorProof(GROUP)) === null,
+     "nur das MITGLIEDS-Gerät beglaubigt: kein Beleg — ein Gerät allein genügt nicht");
+
+  welt({ mitglied: false, handelnd: true });
+  ok(!!getAccountKeyCertSig(), "Vorbedingung: das handelnde Gerät IST beglaubigt");
+  ok((await buildGroupActorProof(GROUP)) === null,
+     "nur das HANDELNDE Gerät beglaubigt: ebenfalls kein Beleg");
+
+  // POSITIV-KONTROLLE. Ohne sie wäre dieser Abschnitt auch dann grün, wenn gar
+  // kein Beleg mehr entstünde — und genau das wäre die stille Sorte.
+  welt({ mitglied: true, handelnd: true });
+  ok(!!(await buildGroupActorProof(GROUP)),
+     "POSITIV-KONTROLLE: mit BEIDEN Beglaubigungen entsteht der Beleg");
+
+  // VERLÄSSLICHKEIT — gemessen gegen acc4d813, je 3 Läufe, jeder Mutant vorher
+  // im Baum nachgewiesen, jeder an SEINEM Halt:
+  //   Glied 3 heraus (`actorAccountKeyCert` nicht mehr verlangt)
+  //                                   3/3 rot, am „nur das MITGLIEDS-Gerät"-Halt
+  //   Mitglieds-Seite ganz gelockert (die `cand.accountKeyCert`-Bedingung der
+  //   `memberId`-Suche, der `!accountKeyCert`-Riegel dahinter UND die Kette in
+  //   `verifyAccountKeyCertificate`)
+  //                                   3/3 rot, am „nur das HANDELNDE Gerät"-Halt
+  //   heiler Baum                     3/3 grün
+  // Zwei Mutanten, zwei verschiedene Halte: die Zeilen messen wirklich
+  // Verschiedenes und decken sich nicht gegenseitig zu.
+  //
+  // ⚠️ DIE MITGLIEDS-SEITE HÄNGT AN DREI ZEILEN, NICHT AN EINER — darum flippt
+  // dort KEIN Ein-Zeilen-Mutant. Gemessen: die `cand.accountKeyCert`-Bedingung
+  // ALLEIN heraus → grün (der `!accountKeyCert`-Riegel dahinter fängt es);
+  // beide zusammen → immer noch grün (`verifyAccountKeyCertificate` fängt es).
+  // Erst alle drei. Das ist eine Eigenschaft des CODES (mehrfach verriegelt) und
+  // keine Schwäche dieses Halts — aber wer ihn nachmisst, muss die Zeilen
+  // ZUSAMMEN herausnehmen, sonst liest er ein falsches Grün. Dieselbe Lage wie
+  // auf dem Roster-Weg (`guardian-cert-reaches-child.smoke.mjs`, Abschnitt 7).
+}
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Prüfungen grün." : `\n${failed} Prüfung(en) rot.`);
 process.exit(failed === 0 ? 0 : 1);

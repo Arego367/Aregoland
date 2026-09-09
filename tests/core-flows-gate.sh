@@ -4895,6 +4895,26 @@ SMOKE_TESTS=(
   # -1 zurueck und damit als „steht ganz vorne". Genau derselbe Fehler wie beim
   # Umzugs-Anker eine Card weiter oben; er blieb gruen fuer die eine Gegenprobe,
   # auf die es am meisten ankommt.
+  #        SEIT 1657s HAELT ER AUCH „EIN GERAET ALLEIN GENUEGT NICHT" — die
+  #        Gruppen-Haelfte derselben Eigenschaft, an der die drei Texte aus
+  #        1657n haengen (die Roster-Haelfte steht bei
+  #        `guardian-cert-reaches-child.smoke.mjs`). Der Beleg hat ZWEI eigene
+  #        Bedingungen, die getrennt fallen: die Beglaubigung des MITGLIEDS-
+  #        Geraets aus dem Spiegel und, seit 1606f, die des HANDELNDEN (Glied 3).
+  #        Der Konvergenz-Abschnitt darueber trifft die erste, aber nur ueber den
+  #        Umweg des Schluesselwechsels; die zweite isolierte bisher niemand.
+  #        DAS HANDELNDE GERAET IST DABEI EIN FINGERABDRUCK-KONTO, und das ist
+  #        keine Kosmetik: bei `keyType: "jwk"` legt `ensureAccountKeyCert`
+  #        touch-frei nach, die Verfassung gibt es dort gar nicht. Der erste
+  #        Entwurf stand auf `jwk` und war prompt rot, obwohl der Code stimmte.
+  #        VERLAESSLICHKEIT — gemessen gegen acc4d813, je 3 Laeufe, jeder Mutant
+  #        vorher im Baum nachgewiesen, jeder an SEINEM Halt:
+  #          Glied 3 heraus                3/3 rot, am MITGLIEDS-Halt
+  #          Mitglieds-Seite ganz gelockert (Suche + Riegel + Kette)
+  #                                        3/3 rot, am HANDELNDEN-Halt
+  #          heiler Baum                   3/3 gruen
+  #        ⚠️ Auch hier flippt die Mitglieds-Seite mit KEINEM Ein-Zeilen-Mutanten:
+  #        die Suche allein gruen, Suche + Riegel gruen, erst alle drei rot.
   tests/group-actor-proof.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
@@ -5195,6 +5215,30 @@ SMOKE_TESTS=(
   #        genauen Vergleich fest — ohne sie waere „`accountType` ist ueberhaupt
   #        gesetzt" genauso gruen, und aus einem Erwachsenen mit gesetztem Feld
   #        wuerde still ein Kind.
+  #        SEIT 1657s EIN FUENFTER TEIL: EIN GERAET ALLEIN GENUEGT NICHT.
+  #        An dieser einen Eigenschaft haengen seit 1657n DREI Oberflaechen-Texte
+  #        (`guardianCert.bannerBody`, `contactsBody`, `groupsBody` — „Bestaetige
+  #        jedes deiner Geraete einmal"). Gemessen war sie (Pruefer 1657m/q,
+  #        Developer 1657n), gehalten von KEINEM Lauf: die Abschnitte davor
+  #        fahren die Verfassung, in der beide beglaubigt sind. Eine spaetere
+  #        Lockerung haette alle drei Texte still falsch gemacht (1657q).
+  #        BEIDE HAELFTEN, weil sie an verschiedenen Stellen fallen: „nur das
+  #        Zweitgeraet" am fehlenden `rosterAttestation` bzw. am Anker (Glied
+  #        1+2), „nur das Erstgeraet" am Eintrag des Zweitgeraets (Glied 4).
+  #        Die Positiv-Kontrolle (beide -> traegt) steht daneben, sonst waere der
+  #        Abschnitt auch dann gruen, wenn gar nichts mehr ginge.
+  #        VERLAESSLICHKEIT — gemessen gegen acc4d813, je 3 Laeufe, jeder Mutant
+  #        vorher im Baum nachgewiesen:
+  #          Filter + Glied 4 zusammen heraus   3/3 rot, an „nur das ERSTgeraet"
+  #          Filter + Glied 4 + Kette heraus    3/3 rot, an BEIDEN neuen Halten
+  #          heiler Baum                        3/3 gruen
+  #        ⚠️ KEIN EIN-ZEILEN-MUTANT FLIPPT SIE. Einzeln gemessen: nur
+  #        `attestableDevices` -> gruen (das Geraet faellt an Glied 4); nur
+  #        Glied 4 -> gruen (es ist gar nicht in der Menge); nur die Kette ->
+  #        gruen (ohne Beweis kommt die Liste nicht dorthin). Das ist eine
+  #        Eigenschaft des CODES (doppelt verriegelt), keine Schwaeche der Halte —
+  #        wer nachmisst, muss die Zeilen ZUSAMMEN herausnehmen, sonst liest er
+  #        ein falsches Gruen.
   tests/guardian-cert-reaches-child.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
   # BEGLAUBIGUNG DER GETEILTEN GERAETE-LISTE (1500). An dieser Liste haengt, wen
