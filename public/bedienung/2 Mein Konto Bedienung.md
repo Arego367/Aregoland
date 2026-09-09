@@ -93,9 +93,9 @@ Avatar → „QR-Code". Zwei Tabs:
 
 **Kurzcode statt QR:** Kann jemand keinen QR scannen (z.B. am Telefon), gibt es einen 6-stelligen Kurzcode zum Eintippen — dieselbe Sache wie der QR, nur als Text. Gilt **5 Minuten**, nur einmal einlösbar.
 
-### Alter bestätigen (Alters-Verifizierung / FSK)
+### Deine FSK-Stufe
 
-**Solange Aregoland gebaut wird, wählst du deine Stufe selbst.** Beim Anlegen des Kontos wirst du gefragt, und danach kannst du sie jederzeit ändern — hoch wie runter, unter **Einstellungen → FSK Verifizierung → „Deine Stufe"**. Es steht auch in der App dabei: *Entwicklungsphase — deine Stufe ist Selbstauskunft, keine Alters-Prüfung.*
+**Solange Aregoland gebaut wird, wählst du deine Stufe selbst.** Beim Anlegen des Kontos wirst du gefragt, und danach kannst du sie jederzeit ändern — hoch wie runter, unter **Einstellungen → FSK-Stufe → „Deine Stufe"**. Es steht auch in der App dabei: *Entwicklungsphase — deine Stufe ist Selbstauskunft, keine Alters-Prüfung.*
 
 **Eine Ausnahme: ein Kind mit Verwalter.** Steht dein Konto unter FSK 12 und hat einen Verwalter, wählt der die Stufe (**0** oder **6**, Kreis-Kachel → Kinder-Bereich → „Verwalten"). Du siehst die Wahl trotzdem: was er erlaubt hat, stellst du normal ein, und für **FSK 12** wird aus dem Knopf ein **„Fragen"** — deine Verwalter bekommen die Bitte und entscheiden. Sagen sie ja, bist du ab 12 frei und fragst niemanden mehr.
 
@@ -119,16 +119,16 @@ Die FSK-Stufen:
 
 **Eine Ausnahme, und sie betrifft nur ein Kind mit Verwalter:** Wird die Verwalter-Verknüpfung gelöst und ist danach keiner mehr da, fällt eine **0** oder **6**, die *dein Verwalter* gesetzt hat, auf **0** zurück — sie gehörte zu seiner Aufsicht, und die gibt es dann nicht mehr. Danach wählst du frei wie jedes Konto ohne Verwalter. **Ab FSK 12 bleibt deine Stufe stehen**, auch die, zu der deine Verwalter ja gesagt haben.
 
-**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
+**Was auf der Seite „FSK-Stufe" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
 
-**Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, prüfen wir von Hand, wie oben beschrieben.
+**Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, wählst du deine Stufe selbst — wie oben beschrieben.
 
 ### Einstellungen — Überblick
 
 Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen durchsuchen") und der Avatar. Ganz unten steht die App-Version. Die Einstellungen sind eine **Liste mit anklickbaren Zeilen**, gruppiert in drei Überschriften — jede Zeile öffnet eine eigene Unterseite:
 
 **KONTO**
-* **FSK Verifizierung** — Alter bestätigen (siehe oben)
+* **FSK-Stufe** — deine Alters-Stufe wählen (siehe oben)
 * **Profile** — mehrere Profile anlegen und wechseln
 * **Geräte** — deine verknüpften Geräte verwalten
 * **Sicherheit** — alle Schlösser an einem Ort: App-Sperre (Biometrie, PIN), automatische Sperre bei Untätigkeit und die Schalter gegen Geräteverlust und Diebstahl

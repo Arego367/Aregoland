@@ -11,7 +11,7 @@ Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durc
 
 ## Erster Start — Willkommen
 
-Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst kein Konto „erstellen". Bevor du loslegst, wählst du nur, wie es weitergeht: eigenes Konto (Name eingeben, danach prüfen wir deine Alters-Stufe) — oder du richtest das Gerät als **Kind-Gerät** ein.
+Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst kein Konto „erstellen". Bevor du loslegst, wählst du nur, wie es weitergeht: eigenes Konto (dann wählst du deine Alters-Stufe selbst) — oder du richtest das Gerät als **Kind-Gerät** ein.
 
 ### Davor: die Sprache
 
@@ -29,7 +29,7 @@ Ein Haken, sonst nichts: Du kannst die Datenschutzerklärung über den Link im v
 
 Danach steht „Willkommen bei Aregoland", darunter vier Karten — sonst nichts. Das ist keine Schranke, sondern eine Weggabelung: Es geht nur darum, **wie** du reinkommst, nicht **ob**. Erklärungen stehen bewusst nicht daneben; welcher Weg deiner ist, sagt dir der Titel, und was danach zu tun ist, sagt dir der nächste Schritt.
 
-**Eigenes Konto einrichten** — einmal antippen, dann wählst du deine **Altersstufe**, fertig. Kein Name, kein Warten. Wählst du nichts, beginnt dein Konto auf **FSK 0** — du bist drin, aber die sozialen Bereiche bleiben zu. Wie das läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Alter bestätigen".
+**Eigenes Konto einrichten** — einmal antippen, dann wählst du deine **Altersstufe**, fertig. Kein Name, kein Warten. Wählst du nichts, beginnt dein Konto auf **FSK 0** — du bist drin, aber die sozialen Bereiche bleiben zu. Wie das läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Deine FSK-Stufe".
 
 **Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
 
@@ -49,7 +49,7 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 
 * **Schlüssel nur auf deinem Gerät:** dein privater Schlüssel verlässt nie das Gerät, auch Aregoland-Server sehen ihn nicht. Das ist die Basis für alle Verschlüsselung.
 * **FSK 0 ist die Start-Stufe, wenn du nichts wählst:** du kommst rein, aber die sozialen Funktionen (Menschen, Haus, Welt) sind dann zu. Das gilt für jedes neue Konto.
-* **Solange Aregoland gebaut wird, wählst du deine Stufe selbst:** beim Anlegen und danach jederzeit unter Einstellungen → FSK Verifizierung. Ausnahme: ein Kind mit Verwalter unter FSK 12 — dort setzt der Verwalter 0 oder 6, und für die 12 fragt das Kind ihn. Später kommt der Nachweis über die EU-Wallet.
+* **Solange Aregoland gebaut wird, wählst du deine Stufe selbst:** beim Anlegen und danach jederzeit unter Einstellungen → FSK-Stufe. Ausnahme: ein Kind mit Verwalter unter FSK 12 — dort setzt der Verwalter 0 oder 6, und für die 12 fragt das Kind ihn. Später kommt der Nachweis über die EU-Wallet.
 * **Kein Name nötig:** Aregoland fragt beim Einrichten nach nichts. Einen Namen trägst du nach, wann du magst (Mein Konto → Profil). Bis dahin sehen andere deine AL-ID — nie eine kryptische Geräte-Kennung.
 * **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto Bedienung.md`.
 
@@ -59,7 +59,7 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 Ja. Aregoland legt dein Konto beim ersten Start automatisch an. Du erkennst es an deiner AL-ID (`AL-…`) unter „Mein Konto".
 
 **Muss mein Alter geprüft sein, bevor ich reinkomme?**
-Nein. Du kommst sofort rein und wählst dabei deine Altersstufe selbst. Die sozialen Bereiche (Menschen, Haus, Welt) hängen daran: auf FSK 0 bleiben sie zu. Ändern kannst du die Stufe jederzeit — wie, steht in „Mein Konto → Alter bestätigen".
+Nein. Du kommst sofort rein und wählst dabei deine Altersstufe selbst. Die sozialen Bereiche (Menschen, Haus, Welt) hängen daran: auf FSK 0 bleiben sie zu. Ändern kannst du die Stufe jederzeit — wie, steht in „Mein Konto → Deine FSK-Stufe".
 
 **Muss ich einen Hash oder eine Prüfnummer eingeben?**
 Nein, du gibst nichts ein: keinen Hash, keine Prüfnummer, keinen Namen. Ein Haken beim Datenschutz, ein Tipp auf „Eigenes Konto einrichten", dann wählst du noch deine Altersstufe — fertig.
