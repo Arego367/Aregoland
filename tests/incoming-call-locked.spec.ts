@@ -31,13 +31,19 @@ import { test, expect, type Page } from '@playwright/test';
  * hier zweimal eine falsche Behauptung über die Vorgabe (erst „AUS", als sie AN
  * war; das war nur zufällig der Wortlaut, der heute stimmt).
  *
- * DIE VORGABE HÄNGT AN ZWEI STELLEN, und eine allein trägt nicht:
- * `NOTIF_CONTENT_DEFAULTS.caller_name` greift nur, wenn es gar keinen Speicher
- * gibt; was der Unberührte erbt, entscheidet die Lese-Zeile
- * (`raw.caller_name === true`, bis 1605q `!== false`). Beide Hälften haben
- * darum einen eigenen Mutanten — und der auf die Konstante fällt am ANKER,
- * nicht an der Zusicherung: `settingIsSet()` vergleicht den wirksamen Wert mit
- * der Konstante und bindet die zwei Hälften damit aneinander.
+ * DIE VORGABE HÄNGT AN ZWEI STELLEN, und sie tragen VERSCHIEDENE Fälle — keine
+ * der beiden ist Buchführung:
+ *   die Lese-Zeile (`raw.caller_name === true`, bis 1605q `!== false`) trägt den
+ *     UNBERÜHRTEN Nutzer, also den Normalfall;
+ *   `NOTIF_CONTENT_DEFAULTS` trägt den UNLESBAREN Speicher — dann fällt
+ *     `loadNotifContentSettings` in seinen `catch` und gibt die Konstante
+ *     zurück. Dieser Weg ist im Browser erreichbar, anders als der
+ *     `typeof localStorage === "undefined"`-Weg darüber.
+ * Beide haben darum einen eigenen Halt UND einen eigenen Mutanten, und die zwei
+ * Mutanten fallen an verschiedenen Stellen (Zahlen unten). Die erste Fassung
+ * dieses Kopfes schrieb, die Konstante werde nur über den Anker rot — das
+ * stimmte, las sich aber, als hätte sie keine sichtbare Wirkung. Sie hat eine
+ * (Befund des Prüfers, 1605t).
  *
  * DIE LÜCKE, DIE ER SCHLIESST — gemessen am Quelltext vor dem Bau (`44dff464^`,
  * `git grep` über `src`): `showCallerName()` hatte VIER Aufrufe, alle vier in
@@ -100,23 +106,30 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * ZAHLEN — gemessen am 08.09.2026 gegen `d291ae4f`, je 5 Läufe, jeder Mutant
  * einzeln gesetzt und danach zurückgedreht:
- *   heiler Baum                                         5/5 GRÜN (40 von 40 Fällen)
+ *   heiler Baum                                         5/5 GRÜN (45 von 45 Fällen)
  *   `nameZeigen` fest auf `true` (der Stand VOR 1605g)  5/5 ROT — vier Fälle
  *   `nameZeigen` fest auf `false`                       5/5 ROT — drei Fälle
  *   `nameZeigen = !locked` (Schalter gar nicht gelesen) 5/5 ROT — nur „Schalter AN"
  *   `!locked` am Vorlagen-KNOPF zurückgedreht           5/5 ROT — nur „Vorlagen nicht zu erreichen"
  *   `!locked` an der offenen LISTE zurückgedreht        5/5 ROT — nur „Sperre geht zu, Liste offen"
- *   nur die VORGABE zurück auf `true`                   5/5 ROT — am ANKER von „unberührt"
- *   nur die LESE-Zeile zurück auf `!== false`           5/5 ROT — an „unberührt"
+ *   nur die VORGABE zurück auf `true`                   5/5 ROT — an „kaputter Speicher" UND „unberührt"
+ *   nur die LESE-Zeile zurück auf `!== false`           5/5 ROT — NUR an „unberührt"
  *   beide zurück (der Stand VOR 1605q)                  5/5 ROT — an „unberührt"
- * Zusammen sterben sie an allen acht Fällen; jeder Fall wird von mindestens
+ * Zusammen sterben sie an allen neun Fällen; jeder Fall wird von mindestens
  * einem Mutanten getroffen, es bleibt also keiner unbelegt.
+ *
+ * DASS DIE ZWEI VORGABE-MUTANTEN VERSCHIEDEN FALLEN, ist der eigentliche Beleg:
+ * „nur die Lese-Zeile" lässt den kaputten Speicher grün (der geht durch den
+ * `catch`, nicht durch die Zeile), „nur die Konstante" macht beide rot. Zwei
+ * Halte, zwei Wege — und keiner von beiden ist doppelt gemoppelt.
  *
  * EIN MUTANT IST SCHWÄCHER GEWORDEN, und das gehört gesagt: „Schalter gar nicht
  * gelesen" fiel früher an ZWEI Halten, jetzt nur noch am ausdrücklichen AN. Der
  * Grund ist die neue Vorgabe — wer den Schalter ignoriert und wer ihn liest,
- * kommen im unberührten Fall zum selben Ergebnis. Der Fall „ausdrücklich AN" ist
- * damit der einzige, der noch belegt, dass der Schalter überhaupt gelesen wird.
+ * kommen im unberührten Fall zum selben Ergebnis. Der Fall „ausdrücklich AN"
+ * trägt damit ZWEI Zusagen allein: dass der Schalter überhaupt gelesen wird, und
+ * dass eine gespeicherte Wahl nicht überstimmt wird. Wer dort kürzt, nimmt beide
+ * mit (Befund des Prüfers, 1605t).
  * Die letzten zwei sind zwei Mutanten für EINE Sache, und das ist Absicht: der
  * Knopf ist der Weg hinein, die Liste der Zustand danach. Wer nur den Knopf
  * zuhält, lässt eine Liste offen stehen, die beim Zugehen der Sperre schon
@@ -130,10 +143,23 @@ import { test, expect, type Page } from '@playwright/test';
  *
  * AUF DER GATE-LAUFZEIT GEMESSEN: eigene Bühne auf dem Bau-Server (`ssh
  * forgejo`, `/root/buehne-1605`, eigene Paket-Kopie, danach entfernt), Node
- * v22.23.2 statt v22.22.1 — elf Runden à 25 Fällen in der Fassung mit fünf
- * Fällen; nach dem Vorgabe-Wechsel zwei weitere Runden zusammen mit dem
- * Anruf-Fenster-Lauf (je 70 von 70 grün), und der Mutant „Lese-Zeile zurück auf
- * `!== false`" dort 5 von 5 rot.
+ * v22.23.2 statt v22.22.1. In der Fassung mit fünf Fällen elf Runden à 25; nach
+ * dem Vorgabe-Wechsel zwei Runden à 70 zusammen mit dem Anruf-Fenster-Lauf; mit
+ * dem kaputten Speicher noch einmal vier Runden à 75, alle grün. Der Mutant
+ * „Lese-Zeile zurück" dort 5 von 5 rot, der Mutant „Konstante zurück" 3 Runden à
+ * 10 von 45 rot, jedes Mal an denselben zwei Halten wie hier.
+ *
+ * EINE MUTANTEN-RUNDE DORT FIEL AUS DER REIHE, und das steht hier, damit ein
+ * abweichendes Ergebnis nicht als neu gilt: der ERSTE Lauf des Mutanten
+ * „Konstante zurück" meldete **19 von 45** rot statt 10 — die neun zusätzlichen
+ * in Fällen, die den Schalter ausdrücklich setzen und von der Konstante gar
+ * nicht abhängen. Danach dreimal wieder genau 10, mit identischem Fehlertext,
+ * und dieselbe Mutation lokal mit 1 und mit 4 Arbeitern ebenfalls 10. Erklären
+ * kann ich die 19 nicht; ich habe beim ersten Lauf nur die Zusammenfassung
+ * mitgeschrieben und den Fehlertext nicht. Es ist das zweite Mal, dass dieser
+ * Lauf auf jener Maschine einmalig mehr meldet als danach reproduzierbar ist
+ * (siehe die Notiz weiter unten) — wer dort ein drittes Mal etwas Abweichendes
+ * sieht, sucht die Ursache, statt zu wiederholen.
  *
  * EINMAL GESEHEN, NICHT REPRODUZIERBAR, und das steht hier, damit ein Rot an
  * dieser Stelle nicht als neu gilt: die ERSTE Runde dort war 20 grün / 5 rot —
@@ -257,7 +283,25 @@ test.describe('Anruf-Streifen hinter der Sperre (1605g)', () => {
     expect(await text(page), 'ausdrücklich AUS + Sperre: kein Name').not.toContain(NAME);
   });
 
+  test('KAPUTTER Speicher fällt auf die Vorgabe — der Weg, auf dem die Konstante wirkt', async ({ page }) => {
+    // Der einzige Fall, in dem `NOTIF_CONTENT_DEFAULTS` im Browser wirklich
+    // gelesen wird: `loadNotifContentSettings` fällt bei unlesbarem Speicher in
+    // den `catch` und gibt die Konstante zurück. Ohne diesen Halt sähe die
+    // Konstante wie Buchführung aus — und der Nächste räumte sie weg, weil sie
+    // „nur bei fehlendem localStorage" greift. Sie trägt Verhalten, nur auf
+    // einem anderen Weg als die Lese-Zeile (Befund des Prüfers, 1605t).
+    await mount(page, { locked: true, callerName: 'kaputt' });
+    expect(await text(page), 'kaputter Speicher + Sperre: kein Name').not.toContain(NAME);
+    expect(await text(page), 'die Anruf-Zeile muss stehenbleiben').toContain(ANRUF_ZEILE);
+  });
+
   test('MIT Sperre und Schalter AN steht der Name da', async ({ page }) => {
+    // ZWEI Zusagen an einem Halt, und wer hier kürzt, nimmt beide mit:
+    // (1) der Schalter wird überhaupt gelesen — seit der Vorgabe AUS ist das
+    //     der einzige Fall, der das noch belegt (im unberührten Fall kommen
+    //     „gelesen" und „ignoriert" zum selben Ergebnis);
+    // (2) eine gespeicherte Wahl wird nicht überstimmt — die zweite Hälfte von
+    //     Aras' Satz aus 1605q (Befund des Prüfers, 1605t).
     // Der Schalter ist eine Wahl des Nutzers, keine Empfehlung: schaltet er ihn
     // ein, steht der Name auch hinter der Sperre.
     await mount(page, { locked: true, callerName: true });

@@ -43,8 +43,13 @@ export interface MountProps {
    *   null       — UNBERÜHRT: der Eintrag wird weggeräumt, es gilt die Vorgabe.
    *                Das ist der häufigste Zustand überhaupt und der einzige, den
    *                ein Aufbau, der immer schreibt, nie zu Gesicht bekommt.
+   *   'kaputt'   — unlesbarer Speicher. Der EINZIGE Weg, auf dem
+   *                `NOTIF_CONTENT_DEFAULTS` im Browser wirklich gelesen wird
+   *                (`loadNotifContentSettings` fällt in den `catch`). Bewusst roh
+   *                geschrieben und nicht über den Weg der Einstellungs-Seite —
+   *                einen kaputten Stand schreibt die App ja gerade nicht.
    */
-  callerName: boolean | null;
+  callerName: boolean | null | 'kaputt';
   chatName?: string;
   callType?: 'audio' | 'video';
   /** Aufbau-Modus (739): an der System-Meldung schon angenommen. */
@@ -99,7 +104,7 @@ function baue(p: { incomingCall: IncomingCallInfo; locked: boolean }) {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let events: string[] = [];
-let gewollt: boolean | null = false;
+let gewollt: boolean | null | 'kaputt' = false;
 
 function cleanup() {
   root?.unmount();
@@ -120,7 +125,9 @@ const probe: BannerProbe = {
     // `null` heißt: gar nichts schreiben, sondern den Eintrag WEGRÄUMEN. Dann
     // greift die Vorgabe, und die ist das, was fast jeder Mensch anliegen hat.
     gewollt = props.callerName;
-    if (props.callerName === null) {
+    if (props.callerName === 'kaputt') {
+      localStorage.setItem(NOTIF_CONTENT_KEY, '{das ist kein JSON');
+    } else if (props.callerName === null) {
       localStorage.removeItem(NOTIF_CONTENT_KEY);
     } else {
       saveNotifContentSettings({ ...loadNotifContentSettings(), caller_name: props.callerName });
@@ -162,11 +169,23 @@ const probe: BannerProbe = {
   unmount: cleanup,
   events: () => [...events],
   text: () => (host?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-  settingIsSet: () =>
-    gewollt === null
-      ? localStorage.getItem(NOTIF_CONTENT_KEY) === null &&
-        loadNotifContentSettings().caller_name === NOTIF_CONTENT_DEFAULTS.caller_name
-      : loadNotifContentSettings().caller_name === gewollt,
+  settingIsSet: () => {
+    const wirksam = loadNotifContentSettings().caller_name;
+    const roh = localStorage.getItem(NOTIF_CONTENT_KEY);
+    // Bei „unberührt" und „kaputt" muss ZWEIERLEI stimmen: der Speicher ist
+    // wirklich in der gewollten Verfassung, UND die Vorgabe greift. Ohne die
+    // erste Hälfte würde ein liegengebliebener Eintrag aus einem früheren Fall
+    // den Halt still zu einem anderen machen.
+    if (gewollt === null) {
+      return roh === null && wirksam === NOTIF_CONTENT_DEFAULTS.caller_name;
+    }
+    if (gewollt === 'kaputt') {
+      let lesbar = true;
+      try { JSON.parse(roh ?? ''); } catch { lesbar = false; }
+      return roh !== null && !lesbar && wirksam === NOTIF_CONTENT_DEFAULTS.caller_name;
+    }
+    return wirksam === gewollt;
+  },
 };
 
 window.__bannerProbe = probe;

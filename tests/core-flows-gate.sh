@@ -9403,13 +9403,16 @@ PLAYWRIGHT_TESTS=(
   #        (1605m/1605l), Aras hat umgedreht: „Als Standard soll es bewusst immer
   #        aus sein. Damit bewusst ein Nutzer es einschaltet. Diese Entscheidung
   #        obliegt allein einem Nutzer ob er es haben will oder nicht."
-  #        SIE HAENGT AN ZWEI STELLEN, und eine allein traegt nicht:
-  #        `NOTIF_CONTENT_DEFAULTS.caller_name` greift nur ohne Speicher; was der
-  #        UNBERUEHRTE erbt, entscheidet die Lese-Zeile (`=== true`, bis 1605q
-  #        `!== false`). Beide Haelften haben einen eigenen Mutanten — der auf
-  #        die Konstante faellt am ANKER, nicht an der Zusicherung, weil
-  #        `settingIsSet()` den wirksamen Wert mit der Konstante vergleicht und
-  #        die zwei damit aneinanderbindet.
+  #        SIE HAENGT AN ZWEI STELLEN, und die tragen VERSCHIEDENE Faelle — keine
+  #        der beiden ist Buchfuehrung: die Lese-Zeile (`=== true`, bis 1605q
+  #        `!== false`) traegt den UNBERUEHRTEN Nutzer, also den Normalfall; die
+  #        Konstante traegt den UNLESBAREN Speicher, denn dann faellt
+  #        `loadNotifContentSettings` in seinen `catch` und gibt sie zurueck —
+  #        ein Weg, der im Browser erreichbar ist. Beide haben einen eigenen
+  #        HALT und einen eigenen Mutanten, und die fallen an verschiedenen
+  #        Stellen (Zahlen unten). Wer die Konstante beim Aufraeumen wegnimmt,
+  #        weil sie „nur ohne localStorage" greift, nimmt Verhalten weg (Befund
+  #        des Pruefers, 1605t).
   #        DIE LUECKE, DIE ER SCHLIESST — am Quelltext vor dem Bau gemessen
   #        (44dff464^, git grep ueber src): `showCallerName()` hatte VIER
   #        Aufrufe, alle vier in use-p2p-handlers.ts und alle vier fuer die
@@ -9436,10 +9439,11 @@ PLAYWRIGHT_TESTS=(
   #        im Code (Knopf und offene Liste), weil die Sperre zugehen kann,
   #        WAEHREND die Liste aufgeklappt ist: ein zugeklappter Knopf ist keine
   #        geschlossene Tuer.
-  #        SIEBEN FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
+  #        NEUN FAELLE, weil dieselbe Oberflaeche auf mehreren Wegen entsteht:
   #        ohne Sperre (Schalter egal), mit Sperre + Schalter AUS, UNBERUEHRT,
-  #        mit Sperre + Schalter AN, die Vorlagen, die Sperre-geht-zu-Lage,
-  #        sowie Video-Anruf und Aufbau-Modus (739).
+  #        ausdruecklich AUS, KAPUTTER Speicher, mit Sperre + Schalter AN, die
+  #        Vorlagen, die Sperre-geht-zu-Lage, sowie Video-Anruf und
+  #        Aufbau-Modus (739).
   #        Der UNBERUEHRTE Fall ist der wichtigste und kam erst mit 1605m dazu:
   #        ein Aufbau, der den Schalter in jedem Fall setzt, bekommt den
   #        haeufigsten Zustand ueberhaupt nie zu Gesicht — und er ist der
@@ -9447,8 +9451,10 @@ PLAYWRIGHT_TESTS=(
   #        und genau das soll er: sie ist zweimal entschieden worden, in beide
   #        Richtungen (459f AN, 1605q AUS). Daneben steht „ausdruecklich AUS",
   #        das dasselbe Bild ergeben muss wie unberuehrt, und „ausdruecklich AN",
-  #        das die andere Haelfte von Aras' Satz haelt: wer sich entschieden hat,
-  #        wird nicht ueberstimmt. Die letzten zwei Faelle tauschen die Textzeile
+  #        das ZWEI Zusagen allein traegt: dass der Schalter ueberhaupt gelesen
+  #        wird (im unberuehrten Fall kommen „gelesen" und „ignoriert" zum selben
+  #        Ergebnis), und dass eine gespeicherte Wahl nicht ueberstimmt wird —
+  #        die andere Haelfte von Aras' Satz. Wer dort kuerzt, nimmt beide mit. Die letzten zwei Faelle tauschen die Textzeile
   #        aus und waeren an einer Fassung vorbeigegangen, die nur den Audio-Fall
   #        abdeckt.
   #        DIE GEGENRICHTUNG STEHT IM SELBEN HALT: mit ausgeschaltetem Schalter
@@ -9464,7 +9470,7 @@ PLAYWRIGHT_TESTS=(
   #        Abwesenheits-Pruefung.
   #        VERLAESSLICHKEIT — gemessen 08.09.2026 gegen d291ae4f, je 5 Laeufe,
   #        jeder Mutant einzeln gesetzt und danach zurueckgedreht:
-  #          heiler Baum                          5 von 5 gruen (40 von 40 Faellen)
+  #          heiler Baum                          5 von 5 gruen (45 von 45 Faellen)
   #          `nameZeigen` fest `true` (Stand VOR 1605g)  5 von 5 rot — „Sperre +
   #                                               Schalter AUS" UND „Video/Aufbau"
   #          `nameZeigen` fest `false`            5 von 5 rot — „ohne Sperre",
@@ -9475,10 +9481,14 @@ PLAYWRIGHT_TESTS=(
   #                                               nicht zu erreichen"
   #          `!locked` an der offenen LISTE zurueck  5 von 5 rot — nur „Sperre
   #                                               geht zu, Liste offen"
-  #          nur die VORGABE zurueck auf `true`   5 von 5 rot — am ANKER von
+  #          nur die VORGABE zurueck auf `true`   5 von 5 rot — an „kaputter
+  #                                               Speicher" UND „unberuehrt"
+  #          nur die LESE-Zeile zurueck (`!== false`) 5 von 5 rot — NUR an
   #                                               „unberuehrt"
-  #          nur die LESE-Zeile zurueck (`!== false`) 5 von 5 rot — an „unberuehrt"
   #          beide zurueck (Stand VOR 1605q)      5 von 5 rot — an „unberuehrt"
+  #        DASS DIE ZWEI VERSCHIEDEN FALLEN, ist der eigentliche Beleg: „nur die
+  #        Lese-Zeile" laesst den kaputten Speicher gruen (der geht durch den
+  #        `catch`, nicht durch die Zeile), „nur die Konstante" macht beide rot.
   #        EIN MUTANT IST DABEI SCHWAECHER GEWORDEN, und das gehoert gesagt:
   #        „Schalter gar nicht gelesen" fiel frueher an ZWEI Halten, jetzt nur
   #        noch am ausdruecklichen AN — mit der neuen Vorgabe kommen „ignoriert"
@@ -9492,10 +9502,22 @@ PLAYWRIGHT_TESTS=(
   #        AUF DER GATE-LAUFZEIT GEMESSEN: eigene Buehne auf dem Bau-Server
   #        (ssh forgejo, /root/buehne-1605, eigene Paket-Kopie, danach entfernt),
   #        node v22.23.2 — elf Runden a 25 Faellen in der Fassung mit fuenf
-  #        Faellen, danach zwei Runden mit sieben (65 von 65 je Runde, zusammen
-  #        mit dem Anruf-Fenster-Lauf) und nach dem Vorgabe-Wechsel zwei Runden
-  #        mit acht (70 von 70 je Runde). Mutant „Lese-Zeile zurueck auf
-  #        `!== false`" dort 5 von 5 rot.
+  #        Faellen, zwei Runden mit sieben (65 von 65), nach dem Vorgabe-Wechsel
+  #        zwei mit acht (70 von 70) und mit dem kaputten Speicher vier mit neun
+  #        (75 von 75), alle gruen. Mutant „Lese-Zeile zurueck" dort 5 von 5 rot,
+  #        Mutant „Konstante zurueck" drei Runden a 10 von 45 rot, jedes Mal an
+  #        denselben zwei Halten.
+  #        EINE MUTANTEN-RUNDE FIEL DORT AUS DER REIHE, und das steht hier, damit
+  #        ein abweichendes Ergebnis nicht als neu gilt: der ERSTE Lauf des
+  #        Mutanten „Konstante zurueck" meldete 19 von 45 statt 10 — die neun
+  #        zusaetzlichen in Faellen, die den Schalter ausdruecklich setzen und
+  #        von der Konstante gar nicht abhaengen. Danach dreimal wieder genau 10
+  #        mit identischem Fehlertext, lokal mit 1 und mit 4 Arbeitern ebenfalls
+  #        10. Die 19 sind unerklaert; beim ersten Lauf wurde nur die
+  #        Zusammenfassung mitgeschrieben. Es ist das zweite einmalige
+  #        Mehr-Ergebnis dieses Laufs auf jener Maschine (siehe die Notiz
+  #        darunter) — beim dritten Mal wird die Ursache gesucht, nicht
+  #        wiederholt.
   #        EINMAL GESEHEN, NICHT REPRODUZIERBAR — und das steht hier, damit ein
   #        Rot an dieser Stelle nicht als neu gilt: die ERSTE Runde auf dem
   #        Bau-Server war 20 gruen / 5 rot, also EIN Fall in allen fuenf

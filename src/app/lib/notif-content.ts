@@ -90,9 +90,17 @@ export function loadNotifContentSettings(): NotifContentSettings {
     const raw = JSON.parse(localStorage.getItem(NOTIF_CONTENT_KEY) ?? "{}") as Record<string, unknown>;
     // 1605q: Default AUS — nur ein ausdrückliches `true` schaltet den
     // Anrufer-Namen ein. Bis dahin stand hier `!== false`, und das ist die
-    // Hälfte, an der ein halber Umbau scheitert: die Vorgabe oben greift nur bei
-    // gar nicht vorhandenem Speicher, das Erben des Unberührten entscheidet
-    // DIESE Zeile.
+    // Hälfte, an der ein halber Umbau scheitert: was ein UNBERÜHRTER Nutzer
+    // erbt, entscheidet DIESE Zeile, nicht die Konstante oben.
+    //
+    // DIE KONSTANTE IST TROTZDEM KEINE BUCHFÜHRUNG — sie trägt einen ANDEREN
+    // Fall, und der ist im Browser erreichbar: ist der Speicher unlesbar,
+    // fällt der Aufruf in den `catch` unten und gibt `NOTIF_CONTENT_DEFAULTS`
+    // zurück. Gemessen (Befund des Prüfers, 1605t): mit kaputtem Speicher steht
+    // hinter der Sperre kein Name; mit zurückgedrehter Konstante steht er da.
+    // Wer hier aufräumt, weil die Konstante „nur bei fehlendem localStorage"
+    // greift, nimmt also Verhalten weg. Zwei Hälften, zwei Wege — die Zeile
+    // hier für den Normalfall, die Konstante für den kaputten Speicher.
     //
     // Wer die Einstellung je angefasst hat, hat den vollen Wert gespeichert
     // (`saveNotifContentSettings` schreibt das ganze Objekt), seine Wahl bleibt
