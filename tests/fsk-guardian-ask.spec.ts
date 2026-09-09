@@ -6,7 +6,7 @@
  * Höherstufung soll einfach als anfrage an Verwalter kommen. Nicht mit EUDI oder
  * sonst noch was."
  *
- * Geprüft am gerenderten Schirm (Einstellungen → FSK Verifizierung):
+ * Geprüft am gerenderten Schirm (Einstellungen → FSK-Stufe; hiess bis 1714hl anders):
  *  1. Die Wahl steht da — sie verschwindet NICHT. Bis 1714w war sie für ein
  *     betreutes Kind ausgeblendet, und das war die falsche Antwort: das Kind sah
  *     gar keinen Weg zu einer höheren Stufe, obwohl es einen gibt.

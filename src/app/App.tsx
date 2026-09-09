@@ -1307,7 +1307,25 @@ export default function App() {
               // App-Fassung, die ihre Stufe noch selbst schreibt.
               verified: serverFsk > 0,
               verifiedAt: fsk?.verifiedAt ?? null,
-              method: fsk?.method ?? null,
+              // 1714hh: Steht lokal keine Herkunft, SAGT diese Stelle jetzt, was
+              // sie getan hat — die Stufe kam ueber den Konto-Abgleich herein.
+              // Vorher stand hier `?? null`, und die Karte in `FskTab` schloss
+              // die Herkunft aus dem FEHLEN der anderen drei. Das Wissen ist
+              // hier vorhanden und wurde weggeworfen; abgelesen schlaegt
+              // abgeleitet (Befund des Designers, 1714hh).
+              //
+              // Und es ist kein Boot-Fenster, sondern dauerhaft: `applyAccountFsk`
+              // steigt bei gleicher Stufe oben aus, der spaetere
+              // `account_fsk_synced` schreibt also nichts nach. Ein frisches
+              // Zweitgeraet stand damit bis zur naechsten Stufen-ANHEBUNG ohne
+              // Herkunft da — und bekam sie dann als "eudi" (`applyAccountFsk`
+              // erbt `?? "eudi"`), also das staerkste der Woerter fuer einen
+              // Vorgang, von dem niemand weiss, ob er stattgefunden hat.
+              //
+              // `serverFsk > 0` haelt die Form der uebrigen Schreibwege ein
+              // (`applyGuardianFsk`, `applySelfChosenFsk`): Stufe 0 traegt keine
+              // Herkunft, sonst stuende an einem frischen Konto eine.
+              method: fsk?.method ?? (serverFsk > 0 ? "account" : null),
               // 605b: eudiHash MUSS erhalten bleiben — sonst verliert ein frisch
               // verknüpftes Gerät seinen EUDI-Anker und relockAfterGuardianLoss()
               // (auth_ok) setzt das FSK zurück → Willkommen-Screen erscheint erneut.

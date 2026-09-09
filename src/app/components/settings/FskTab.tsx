@@ -37,12 +37,13 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
   const guardianSetsLevel = getVerwalter().length > 0 && !isGuardianFskLocked(fsk);
   // 1714gz — die Herkunft der Stufe, fuer die Status-Karte unten. Die
   // Begruendung steht dort, damit sie neben dem steht, was sie erklaert.
-  const fskHerkunft: "eudi" | "parent" | "self" | "unbekannt" | "keine" =
+  const fskHerkunft: "eudi" | "parent" | "self" | "account" | "unbekannt" | "keine" =
     fsk?.method === "eudi" ? "eudi"
       : fsk?.method === "parent" ? "parent"
         : fsk?.method === "self" ? "self"
-          : (fsk?.level ?? 0) > 0 ? "unbekannt"
-            : "keine";
+          : fsk?.method === "account" ? "account"
+            : (fsk?.level ?? 0) > 0 ? "unbekannt"
+              : "keine";
   // Bewusst fuenf einzelne Uebersetzungs-Aufrufe mit FESTEM Schluessel statt
   // eines gerechneten: `tests/i18n-missing-keys.smoke.mjs` prueft nur feste
   // Schluessel — ein gerechneter faellt aus seiner Menge heraus, und ein
@@ -58,8 +59,9 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
     fskHerkunft === "eudi" ? t('settings.fskMethodEudi')
       : fskHerkunft === "parent" ? t('settings.fskMethodParent')
         : fskHerkunft === "self" ? t('settings.fskMethodSelf')
-          : fskHerkunft === "unbekannt" ? t('settings.fskMethodUnknown')
-            : t('settings.fskMethodNone');
+          : fskHerkunft === "account" ? t('settings.fskMethodAccount')
+            : fskHerkunft === "unbekannt" ? t('settings.fskMethodUnknown')
+              : t('settings.fskMethodNone');
   // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
   // ziehen ihre Farbe aus den Funktions-/Palette-Rollen, nicht aus Sonder-Hex.
   const fskLevels = [
@@ -103,14 +105,32 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               App.tsx) — es trägt also gar keine eigene Auskunft. `method` trägt
               sie.
 
-              DER VIERTE FALL („unbekannt") IST KEIN SCHMUCK, sondern gemessen
-              erreichbar: der whoami-Zweig in `App.tsx` schreibt
-              `verified: serverFsk > 0` und `method: fsk?.method ?? null`. Ein
-              frisches Zweitgerät eines Kontos auf FSK 18 steht damit auf
-              `verified: true, method: null`. Ohne diesen Fall stünde dort „Noch
-              nicht gewählt" — eine zweite Unwahrheit an der Stelle, die gerade von
-              der ersten befreit wird. Der Server kennt die Herkunft nicht, also
-              behauptet die Karte sie auch nicht.
+              „ACCOUNT" IST KEIN SCHMUCK, sondern der Normalfall jedes zweiten
+              Geräts: der whoami-Zweig in `App.tsx` schreibt `verified: serverFsk > 0`
+              und seit 1714hh `method: "account"`, wenn lokal keine Herkunft steht.
+              Ein frisches Zweitgerät eines Kontos auf FSK 18 sagt damit, WOHER die
+              Stufe kam — über den Konto-Abgleich —, statt „Noch nicht gewählt". Das
+              wäre eine zweite Unwahrheit an der Stelle, die gerade von der ersten
+              befreit wird.
+
+              Und der Server kennt die Herkunft wirklich nicht: `user_auth` führt
+              Gerät, Stufe, Lebenszeichen und EUDI-Anker — keine Spalte für die
+              Methode. Ein Zweitgerät kann also NIE erfahren, wer die Stufe gesetzt
+              hat, egal wie gut der Abgleich wird. Der Fall ist strukturell und
+              bleibt (Designer, 1714hh).
+
+              BIS 1714hh WURDE ER ABGELEITET STATT ABGELESEN — die Karte schloss
+              die Herkunft aus dem FEHLEN der anderen drei. Das trug nur, solange
+              `null`-mit-Stufe genau über diesen einen Weg entsteht: eine Aussage
+              über den heutigen Code, nicht über den Satz, und sie wäre still
+              gerissen, sobald eine achte Schreibstelle den Fall nicht kennt.
+
+              DER SECHSTE FALL („unbekannt") IST DAMIT DER ECHTE REST: `method: null`
+              mit einer Stufe über 0 schreibt heute kein lebender Weg mehr. Übrig
+              bleibt ein Satz, den diese App-Fassung nicht geschrieben hat — aus
+              einer älteren Sicherung zurückgespielt. Dafür ist der Wortlaut ein
+              anderer, und er steht in Card 0.1.65: ein Satz über das eigene Wissen,
+              nicht über die Welt.
 
               Der Ton hängt weiter allein an „steht überhaupt eine Stufe" und ist
               damit unverändert zum Stand davor; geändert hat sich das Wort und der

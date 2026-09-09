@@ -5,8 +5,8 @@
  *
  * Mountet die FSK-Seite mit einem FREI GESETZTEN FSK-Satz. Anders als der
  * Nachbar-Helfer nimmt er den ganzen Satz entgegen: die Status-Karte oben
- * entscheidet an `method`, und genau die fuenf Auspraegungen sind der
- * Gegenstand — sie ueber die echten Setz-Wege herzustellen hiesse, fuenf
+ * entscheidet an `method`, und genau die sechs Auspraegungen sind der
+ * Gegenstand (1714hh: `"account"` kam dazu, `null`-mit-Stufe blieb als Rest) — sie ueber die echten Setz-Wege herzustellen hiesse, fuenf
  * verschiedene Server-Antworten nachzubauen und dabei das zu messen, was
  * `guardian-fsk-stale.smoke.mjs` schon misst.
  */
@@ -23,7 +23,7 @@ const NOOP = () => {};
 export interface FskSatz {
   level: number;
   verified: boolean;
-  method: 'eudi' | 'parent' | 'self' | null;
+  method: 'eudi' | 'parent' | 'self' | 'account' | null;
   eudiHash?: string | null;
 }
 

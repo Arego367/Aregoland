@@ -95,7 +95,30 @@ export interface FskStatus {
   level: FskLevel;
   verified: boolean;
   verifiedAt: string | null;
-  method: "eudi" | "parent" | "self" | null;
+  /**
+   * WOHER die Stufe kommt — die Karte in `FskTab` liest sie hier ab und
+   * behauptet nichts, was sie nicht weiss (1714gz).
+   *
+   * `"account"` seit 1714hh und es ist der einzige der vier, der NICHTS ueber
+   * eine Handlung sagt: die Stufe kam ueber den Konto-Abgleich (`/whoami`)
+   * herein, und der Server fuehrt keine Herkunft — `user_auth` hat dafuer keine
+   * Spalte. Ein Zweitgeraet kann also nie erfahren, wer die Stufe gesetzt hat,
+   * egal wie gut der Abgleich wird; der Fall ist strukturell und bleibt
+   * (Befund des Designers, 1714hh).
+   *
+   * Vorher stand dort `null`, und die Karte SCHLOSS die Herkunft aus dem Fehlen
+   * der anderen drei. Das trug, solange `null`-mit-Stufe nur ueber diesen einen
+   * Weg entstand — eine Aussage ueber den heutigen Code, nicht ueber den Satz.
+   * Sie waere still gerissen, sobald eine achte Schreibstelle dazukommt, die den
+   * Fall nicht kennt: das Wort stuende weiter da und waere fuer den neuen Fall
+   * erfunden. Wer eine Herkunft nennt, nennt sie aus dem Satz, nicht aus dem
+   * Fehlen (0.1.65).
+   *
+   * `null` MIT einer Stufe ueber 0 bleibt damit als echter Rest: ein Satz, den
+   * diese App-Fassung nicht geschrieben hat (aus einer aelteren Sicherung
+   * zurueckgespielt). Was die Karte dann sagt, steht in `FskTab`.
+   */
+  method: "eudi" | "parent" | "self" | "account" | null;
   eudiHash?: string | null;
 }
 

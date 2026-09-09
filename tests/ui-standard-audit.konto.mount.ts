@@ -109,7 +109,12 @@ export const CASES: AuditCases = {
   'konto/fsk': {
     deck: '914',
     modus: 'ansicht',
-    open: ['button:has-text("FSK Verifizierung")'],
+    // 1714hl: hiess bis dahin "FSK Verifizierung". Der Oeffner haengt am
+    // sichtbaren Text (wie seine Nachbarn hier) — trifft er nicht, wird der Fall
+    // NICHT rot: die Suite gibt einen unerreichbaren Ausloeser bewusst auf und
+    // misst weiter, dann aber die Einstellungs-LISTE statt des FSK-Schirms. Wer
+    // den Namen aendert, aendert diese Zeile mit.
+    open: ['button:has-text("FSK-Stufe")'],
     render: einstellungen,
   },
   /**

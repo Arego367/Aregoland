@@ -192,7 +192,24 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
               {rowVisible(t('settings.fskSection')) && (
                 <ListRow
                   onClick={() => setActiveSubmenu("fsk")}
-                  icon={<div className={`${loadFsk()?.verified ? moduleColor('money').bgSoft : moduleColor('community').bgSoft} p-2 rounded-lg ${loadFsk()?.verified ? moduleColor('money').text : moduleColor('community').text}`}><Shield size={20} aria-hidden="true" /></div>}
+                  /* 1714hl: EINE feste Farbe. Hier wechselte das Symbol seine
+                      Farbe mit `loadFsk()?.verified` — gruen (money) wenn eine
+                      Stufe steht, amber (community) wenn nicht. Das ist dieselbe
+                      Aussage „verifiziert / nicht verifiziert" wie das Wort auf der
+                      Karte dahinter, nur in Farbe statt in Schrift; wer nur den
+                      Text aendert, laesst sie stehen. Und es war die einzige Zeile
+                      der Liste, die das tat — Profile, Geraete und Sicherheit
+                      tragen je EINE feste Farbe. Eine Modul-Farbe kennzeichnet ein
+                      Modul, keinen Zustand (Befund des Designers, 1714hl).
+
+                      Die Bedingung ist der Ausschluss, nicht die Wahl: nicht Gruen
+                      und nicht Amber, denn das sind die zwei Urteile, die diese
+                      Zeile gerade abgelegt hat — und Amber gehoert daneben schon
+                      der Sicherheits-Zeile, zwei gleich aussehende Schild-Symbole
+                      untereinander waeren ihr eigener Fehler. Welche der uebrigen
+                      es wird, ist frei: die Liste vergibt ihre Farben ohnehin
+                      mehrfach, „noch unbenutzt" ist dort kein Massstab. */
+                  icon={<div className={`${moduleColor('discover').bgSoft} p-2 rounded-lg ${moduleColor('discover').text}`}><Shield size={20} aria-hidden="true" /></div>}
                   label={t('settings.fskSection')}
                   /* 1714gz: Hier stand „Nicht verifiziert" in Warnfarbe. Beides
                       war falsch. Eine ABSICHTLICH gewaehlte 0 ist von „nie

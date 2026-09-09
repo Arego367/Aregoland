@@ -46,6 +46,30 @@ const PAARE = [
     ziel: 'spaces.protectionRequestTitle',
     wo: 'Haus-Erstellen-Assistent, Schritt "Erstellen" (beide Wege)',
   },
+  {
+    // 1714hj/1714hl — der DRITTE, und er ist der erste ausserhalb des Hauses:
+    // der Hinweis auf der Geraete-Sicherung nennt den Abschnitts-Namen der
+    // FSK-Seite woertlich, mitten in der Prosa (Befund des Pruefers, 1714hj).
+    // Aufgenommen genau dann, als der Name sich aenderte — "FSK Verifizierung"
+    // heisst seit 1714hl "FSK-Stufe".
+    //
+    // DERSELBE SCHIRM GEHT DANEBEN DEN ANDEREN WEG: der `HelpLink` am Fuss von
+    // `FskTab` fuehrt den Ort als `section`-PROP, nicht als Satz — den haelt
+    // `tests/help-link.smoke.mjs` gegen die echten Ueberschriften. Das ist 0.1.62
+    // in beiden Auspraegungen an einem Bildschirm: Weg 1 (den Namen gar nicht
+    // aussprechen) traegt dort, Weg 2 (eine Pruefung haelt die zwei zusammen)
+    // fehlt genau da, wo der Name in Prosa steht.
+    //
+    // WAS DIESES PAAR SCHWAECHER MISST ALS DIE ZWEI DARUEBER: "FSK-Stufe" ist
+    // kurz, und `includes` fragt nur nach Anwesenheit. Eine Umbenennung auf ein
+    // ECHTES TEILSTUECK ("FSK") bliebe damit gruen, obwohl der Wegweiser dann
+    // falsch waere. Gefangen wird jede Umbenennung, die nicht Teilstueck ist —
+    // das ist der Normalfall und der gemessene Bruch dieses Deckblatts, aber es
+    // ist kein dichter Riegel.
+    wegweiser: 'settings.devicesNoEudi',
+    ziel: 'settings.fskSection',
+    wo: 'Wolke -> Geraete & Sicherung, Hinweis auf den fehlenden Konto-Anker',
+  },
 ];
 
 const lies = (pfad) => pfad.split('.').reduce((o, k) => (o == null ? o : o[k]), de);
