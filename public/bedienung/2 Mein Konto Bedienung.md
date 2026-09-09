@@ -115,7 +115,9 @@ Die FSK-Stufen:
 | **FSK 16** | du selbst | soziale Profil-Felder, Bildschirm teilen, **Haus erstellen** |
 | **FSK 18** | du selbst | volle Funktion |
 
-Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
+**Deine Stufe bleibt dir.** Du kannst sie jederzeit selbst ändern, hoch wie runter — von allein nimmt sie dir niemand weg.
+
+**Eine Ausnahme, und sie betrifft nur ein Kind mit Verwalter:** Wird die Verwalter-Verknüpfung gelöst und ist danach keiner mehr da, fällt eine **0** oder **6**, die *dein Verwalter* gesetzt hat, auf **0** zurück — sie gehörte zu seiner Aufsicht, und die gibt es dann nicht mehr. Danach wählst du frei wie jedes Konto ohne Verwalter. **Ab FSK 12 bleibt deine Stufe stehen**, auch die, zu der deine Verwalter ja gesagt haben.
 
 **Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
 
