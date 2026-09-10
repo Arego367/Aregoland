@@ -80,17 +80,36 @@ const PAARE = [
     // "FSK" ein Teilstueck von "FSK-Stufe", die anderen drei sind keins und
     // bleiben trotzdem gruen.
     //
-    // UND EIN SCHAERFERER GRIFF WIRD TROTZDEM NICHT GEBAUT. Der Grund ist EINE
-    // Zahl, und sie steht unter jeder Lesart von "Begrenzer" gleich: "Konto-Anker"
-    // bleibt GRUEN. Genau der Kandidat also, ueber den der Designer nachdenkt
-    // (1714hl: der Konto-Anker koennte nach 0.1.61 die Seite seines Gegenstands
-    // bekommen). Der Grund ist strukturell: dieser Wegweiser nennt in seinem
-    // Klickpfad ZWEI Orte; wird der aeussere in den Namen des inneren umbenannt,
-    // steht der neue Name wirklich abgegrenzt im Pfad. Fangen koennte ihn nur ein
-    // Griff, der die POSITION im Pfad festnagelt — und der haengt wieder an der
-    // Formulierung, also an genau dem, was der Kopf dieses Laufs ausschliesst.
-    // Ein Riegel, der den einen Fall nicht faengt, um dessentwillen man ihn baut,
-    // kauft nichts.
+    // UND EIN SCHAERFERER GRIFF WIRD TROTZDEM NICHT GEBAUT — aber nicht, weil es
+    // keinen gibt. Es gibt einen, er ist billig, und er faengt genau den Fall:
+    // "der Titel ist ein Pfad-Glied, dem ein WEITERES folgt", also rechts steht
+    // ein Pfeil. Gemessen an denselben 13 Kandidaten kommt darunter NUR
+    // "FSK-Stufe" durch (1 von 13; heute 10, Wortgrenze 8, Pfad-Glied 2) —
+    // "Konto-Anker" wird gefangen. Es braucht dafuer keine gepflegte Positions-
+    // Angabe, nur ein Nachbarzeichen. Fund des Pruefers (1714ih), hier
+    // unabhaengig nachgemessen.
+    //
+    // WAS ER STATTDESSEN KOSTET, und das ist die Zahl, auf der die Entscheidung
+    // steht: die zwei Haus-Paare nennen ihren Ort OHNE Pfeil-Pfad. Ohne Rueckfall
+    // sind das 2 von 3 Fehlalarmen am Tag eins. Mit Rueckfall auf `includes` bei
+    // pfeillosen Texten sind es 0 — und dann laesst er "Konto-Anker" WIEDER
+    // durch, sobald jemand denselben Wegweiser in Prosa schreibt ("in den
+    // Einstellungen unter FSK-Stufe beim Konto-Anker"), ohne dass irgendetwas rot
+    // wird. Gemessen, beide Fassungen.
+    //
+    // Also entweder zwei Fehlalarme oder ein Riegel, der seine Schaerfe beim
+    // ersten Umformulieren STILL verliert. Beides ist schlechter als der offene
+    // Rest, und der Rest ist benannt: "Konto-Anker" ist genau der Kandidat, ueber
+    // den der Designer nachdenkt (1714hl: der Konto-Anker koennte nach 0.1.61 die
+    // Seite seines Gegenstands bekommen) — wer so umbenennt, muss selbst
+    // hinsehen, und er weiss es (1714ht/1714ij).
+    //
+    // HIER STAND BIS 1714ih, fangen koennte ihn "nur ein Griff, der die POSITION
+    // im Pfad festnagelt — und der haengt wieder an der Formulierung". Die
+    // Struktur-Aussage traegt (es ist die Unterscheidung "letztes Glied / nicht
+    // letztes"), die Umsetzung war zu teuer beschrieben: sie braucht keine Liste
+    // und keine Zahl je Paar. Der Preis liegt nicht im Pflegen, sondern in den
+    // zwei Fehlalarmen oben.
     //
     // HIER STAND BIS 1714hu, ein Begrenzer-Griff fange "Konto", "Anker" und "FSK"
     // zusaetzlich. Das ist keine Lesart von "Begrenzer", sondern gar keine:

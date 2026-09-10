@@ -301,8 +301,21 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
               Titel "Alter bestätigen (Alters-Verifizierung / FSK)" nannte einen
               Vorgang, den dieser Schirm zwei Zeilen weiter oben selbst verneint.
               Der Titel steht hier als PROP, nicht in Prosa, und genau darum haelt
-              `tests/help-link.smoke.mjs` ihn gegen die echte Ueberschrift (0.1.62,
-              Weg 1+2). Wer das Kapitel umbenennt, zieht diese Zeile mit. */}
+              `tests/help-link.smoke.mjs` ihn gegen die echte Ueberschrift.
+
+              WER DAS KAPITEL UMBENENNT, ZIEHT DIESE ZEILE MIT — und das sagt der
+              Prueflauf, nicht der Prop. HIER STAND BIS 1714ih "(0.1.62, Weg 1+2)".
+              Das trug nicht: Weg 1 heisst, den Namen GAR NICHT auszusprechen, und
+              `section` ist gemessen ein gewoehnlicher String mit dem woertlichen
+              Kapitel-Titel darin. Ein Prop sieht nur wie eine Kennung aus. Was
+              diese Zeile haelt, ist allein die Pruefung — Weg 2 in gebauter Form,
+              kein Weg 1 daneben (0.1.62, dort berichtigt vom Designer in 1714ib;
+              die letzte Fundstelle vom Pruefer, 1714ih).
+
+              Der Beleg ist der Bruch selbst: als das Kapitel in 1714hq umbenannt
+              wurde, zeigte dieses Prop weiter auf den alten Titel, und das
+              Deploy-Tor stand fuer alle (260 von 262). Haette Weg 1 hier
+              getragen, haette die Umbenennung ihm nichts anhaben koennen. */}
           <HelpLink
             file="2 Mein Konto Bedienung.md"
             section="Deine FSK-Stufe"
