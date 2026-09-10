@@ -44,8 +44,8 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
           : fsk?.method === "account" ? "account"
             : (fsk?.level ?? 0) > 0 ? "unbekannt"
               : "keine";
-  // Bewusst fuenf einzelne Uebersetzungs-Aufrufe mit FESTEM Schluessel statt
-  // eines gerechneten: `tests/i18n-missing-keys.smoke.mjs` prueft nur feste
+  // Bewusst je Fall ein einzelner Uebersetzungs-Aufruf mit FESTEM Schluessel
+  // statt eines gerechneten: `tests/i18n-missing-keys.smoke.mjs` prueft nur feste
   // Schluessel — ein gerechneter faellt aus seiner Menge heraus, und ein
   // Tippfehler stuende dann als Schluesselname auf dem Schirm, ohne dass etwas
   // rot wird.
@@ -55,6 +55,12 @@ export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenS
   // Platzhalter aus — der Waechter las ihn als echten Aufruf und wurde rot, mit
   // dem Platzhalter als fehlendem Schluessel. Ein Kommentar UEBER eine Sache ist
   // selbst ein Treffer fuer die Suche nach ihr.
+  //
+  // WIE VIELE Faelle es sind, steht hier bewusst NICHT. Bis 1714hh stand "fuenf"
+  // da, und die Zahl war richtig — bis derselbe Umbau, der diesen Kommentar
+  // stehen liess, den sechsten Fall (`account`) daneben anlegte. Eine Zahl, die
+  // eine Menge beschreibt, die direkt daneben waechst, wird von allein falsch;
+  // der Grund darueber nicht (Befund des Designers, 1714ia).
   const fskHerkunftText =
     fskHerkunft === "eudi" ? t('settings.fskMethodEudi')
       : fskHerkunft === "parent" ? t('settings.fskMethodParent')

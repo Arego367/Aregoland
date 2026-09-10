@@ -53,12 +53,19 @@ const PAARE = [
     // Aufgenommen genau dann, als der Name sich aenderte — "FSK Verifizierung"
     // heisst seit 1714hl "FSK-Stufe".
     //
-    // DERSELBE SCHIRM GEHT DANEBEN DEN ANDEREN WEG: der `HelpLink` am Fuss von
-    // `FskTab` fuehrt den Ort als `section`-PROP, nicht als Satz — den haelt
+    // DERSELBE SCHIRM NENNT DEN ORT EIN ZWEITES MAL: der `HelpLink` am Fuss von
+    // `FskTab` fuehrt ihn als `section`-PROP statt als Satz — den haelt
     // `tests/help-link.smoke.mjs` gegen die echten Ueberschriften. Das ist 0.1.62
-    // in beiden Auspraegungen an einem Bildschirm: Weg 1 (den Namen gar nicht
-    // aussprechen) traegt dort, Weg 2 (eine Pruefung haelt die zwei zusammen)
-    // fehlt genau da, wo der Name in Prosa steht.
+    // an einem Bildschirm, aber ZWEIMAL WEG 2, nicht Weg 1 und Weg 2.
+    //
+    // HIER STAND BIS 1714hu "Weg 1 (den Namen gar nicht aussprechen) traegt
+    // dort". Das trug nicht, und der Beleg ist ein roter Lauf: der `HelpLink`
+    // SPRICHT den Titel aus, nur als Prop-Wert statt in Prosa — was ihn haelt,
+    // ist allein die Pruefung. Als die Bedienungs-Ueberschrift in 1714hq
+    // umbenannt wurde, brach das Prop, und `help-link.smoke.mjs` wurde rot (260
+    // von 262). Haette dort Weg 1 getragen, haette die Umbenennung ihm nichts
+    // anhaben koennen. Der Fehler stand in 0.1.62 selbst und ist dort berichtigt
+    // (Befund des Designers, 1714ib).
     //
     // WAS DIESES PAAR SCHWAECHER MISST ALS DIE ZWEI DARUEBER: "FSK-Stufe" ist
     // kurz, und `includes` fragt nur nach ANWESENHEIT irgendwo im Text — nicht
@@ -73,19 +80,33 @@ const PAARE = [
     // "FSK" ein Teilstueck von "FSK-Stufe", die anderen drei sind keins und
     // bleiben trotzdem gruen.
     //
-    // UND EIN SCHAERFERER GRIFF WIRD TROTZDEM NICHT GEBAUT — nicht aus
-    // Bequemlichkeit, sondern gemessen: verlangt man, dass der Titel an einem
-    // BEGRENZER haengt (Pfeil, Anfuehrungszeichen, Satzende), faengt das "Konto",
-    // "Anker" und "FSK" zusaetzlich, aber NICHT "Konto-Anker". Denn dieser
-    // Wegweiser nennt in seinem Klickpfad ZWEI Orte; wird der aeussere in den
-    // Namen des inneren umbenannt, steht der neue Name wirklich abgegrenzt im
-    // Pfad. Ungefangen bliebe also ausgerechnet der Kandidat, ueber den der
-    // Designer nachdenkt (1714hl: der Konto-Anker koennte nach 0.1.61 die Seite
-    // seines Gegenstands bekommen). Fangen koennte ihn nur ein Griff, der die
-    // POSITION im Pfad festnagelt — und der haengt wieder an der Formulierung,
-    // also an genau dem, was der Kopf dieses Laufs ausschliesst. Ein Riegel, der
-    // den einen Fall nicht faengt, um dessentwillen man ihn baut, kauft nichts
-    // und kostet Fehlalarme.
+    // UND EIN SCHAERFERER GRIFF WIRD TROTZDEM NICHT GEBAUT. Der Grund ist EINE
+    // Zahl, und sie steht unter jeder Lesart von "Begrenzer" gleich: "Konto-Anker"
+    // bleibt GRUEN. Genau der Kandidat also, ueber den der Designer nachdenkt
+    // (1714hl: der Konto-Anker koennte nach 0.1.61 die Seite seines Gegenstands
+    // bekommen). Der Grund ist strukturell: dieser Wegweiser nennt in seinem
+    // Klickpfad ZWEI Orte; wird der aeussere in den Namen des inneren umbenannt,
+    // steht der neue Name wirklich abgegrenzt im Pfad. Fangen koennte ihn nur ein
+    // Griff, der die POSITION im Pfad festnagelt — und der haengt wieder an der
+    // Formulierung, also an genau dem, was der Kopf dieses Laufs ausschliesst.
+    // Ein Riegel, der den einen Fall nicht faengt, um dessentwillen man ihn baut,
+    // kauft nichts.
+    //
+    // HIER STAND BIS 1714hu, ein Begrenzer-Griff fange "Konto", "Anker" und "FSK"
+    // zusaetzlich. Das ist keine Lesart von "Begrenzer", sondern gar keine:
+    // gemessen an fuenf Bauformen (Wortgrenze; Pfad-Glied; Begrenzer nur links,
+    // nur rechts, mindestens eine Seite) liefert KEINE diese drei. Die zwei
+    // naheliegenden gehen weit auseinander — Wortgrenze faengt zwei zusaetzlich
+    // ("FSK", "Stufe", nicht aber "Konto"/"Anker", die im ersten Satz freistehend
+    // vorkommen), Pfad-Glied acht. Eine Zahl braucht ihre Methode, und bei einem
+    // Griff IST das Muster die Methode; meine nannte keine (Befund des Pruefers
+    // 1714hu, unabhaengig nachgemessen).
+    //
+    // UND "kostet Fehlalarme" stand dort ebenfalls und war NICHT gemessen:
+    // heute bleiben alle drei Paare unter beiden schaerferen Griffen gruen, also
+    // null Fehlalarme am Tag eins. Ueber kuenftige Paare sagt das nichts — nur
+    // war es eine Behauptung neben zwei Messungen, und die heutige Messung zeigt
+    // in die andere Richtung.
     wegweiser: 'settings.devicesNoEudi',
     ziel: 'settings.fskSection',
     wo: 'Wolke -> Geraete & Sicherung, Hinweis auf den fehlenden Konto-Anker',
