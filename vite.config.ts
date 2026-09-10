@@ -875,15 +875,25 @@ export default defineConfig(({ command }) => ({
       //
       // Gemessen 1787t, je ein Bau, mit `og-image.jpg` versuchsweise hier drin
       // OBWOHL es in `globIgnores` steht: 27 statt 26 Eintraege, 1x im
-      // `dist/sw.js`. **Und die gemeldete Groesse ruehrt sich nicht** — 2438.80
-      // KiB in beiden Bauten, echt 2.532.511 -> 2.597.725 Byte. Das ist die
-      // stillste der drei Bruchstellen: der Bau bleibt gruen, die Zahl bleibt
-      // gleich, und der Nutzer zieht 65.214 Byte mehr.
+      // `dist/sw.js`. **Und die gemeldete Groesse ruehrt sich nicht** — der
+      // Waechter zaehlt in BEIDEN Bauten byte-identisch 2.497.456 Byte in 22
+      // Eintraegen, waehrend der Vorrat echt von 2.532.640 (26 Eintraege) auf
+      // 2.597.854 (27) steigt. Das ist die stillste der drei Bruchstellen: der
+      // Bau bleibt gruen, die Zahl bleibt GLEICH, und der Nutzer zieht die
+      // 65.214 Byte des Bildes mehr.
       //
-      // Der Blindfleck ist genau das Angehaengte: gemeldet 2.497.331, echt
-      // 2.532.511 Byte — die 35.184 Byte Differenz sind favicon.ico (7.627) +
-      // apple-touch-icon.png (25.044) + icon.svg (2.048) + manifest.webmanifest
-      // (465), also die drei Zeilen hier plus das Manifest.
+      // Der Blindfleck ist genau das Angehaengte, und die Eintrags-Zahl zeigt
+      // es unabhaengig von jeder Byte-Rechnung: 26 - 22 = 4 Dateien, die der
+      // Waechter nie sieht. Ihre Summe ist die Differenz 2.532.640 - 2.497.456
+      // = 35.184 = favicon.ico (7.627) + apple-touch-icon.png (25.044) +
+      // icon.svg (2.048) + manifest.webmanifest (465), also die drei Zeilen
+      // hier plus das Manifest.
+      //
+      // DIE ZAHLEN SIND EXAKT UND NICHT AUS DER ANZEIGE ZURUECKGERECHNET. Das
+      // Bau-Protokoll meldet gerundete KiB; `2438.92 * 1024` trifft den echten
+      // Wert nur auf +-5 Byte genau, und genau daran ging diese Rechnung beim
+      // ersten Mal um 4 Byte nicht auf (1787ab). Wer sie nachmisst, liest die
+      // rohe Zahl aus `nurStartStueckeVorabladen`, nicht aus der Anzeige.
       //
       // Was hier steht, gehoert also mit Absicht in den Vorrat: `favicon.ico`
       // ist das Benachrichtigungs-Icon und wird offline gebraucht. Ein Bild,
