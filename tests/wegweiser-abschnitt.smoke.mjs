@@ -84,27 +84,61 @@ const PAARE = [
     // keinen gibt. Es gibt einen, er ist billig, und er faengt genau den Fall:
     // "der Titel ist ein Pfad-Glied, dem ein WEITERES folgt", also rechts steht
     // ein Pfeil. Gemessen an denselben 13 Kandidaten kommt darunter NUR
-    // "FSK-Stufe" durch (1 von 13; heute 10, Wortgrenze 8, Pfad-Glied 2) —
+    // "FSK-Stufe" durch (1 von 13) —
     // "Konto-Anker" wird gefangen. Es braucht dafuer keine gepflegte Positions-
     // Angabe, nur ein Nachbarzeichen. Fund des Pruefers (1714ih), hier
     // nachgerechnet — aber NICHT unabhaengig: derselbe Griff zweimal gerechnet
     // ist keine zweite Messung, sondern dieselbe Vorschrift mit demselben
     // Ergebnis. Unabhaengig traegt allein die Invariante daneben — "Konto-Anker"
-    // bleibt unter ALLEN Bauformen gruen, und das ist eine Eigenschaft der
-    // Zeichenkette, nicht der Vorschrift (Einordnung des Pruefers, 1714in).
+    // bleibt unter den FUENF Bauformen aus 1714hu gruen, und das ist eine
+    // Eigenschaft der Zeichenkette, nicht der Vorschrift (Einordnung des
+    // Pruefers, 1714in).
+    //
+    // HIER STAND BIS 1714iz "unter ALLEN Bauformen gruen". Das war falsch, und
+    // zwar gegen den Satz zwei Zeilen darueber: die SECHSTE faengt "Konto-Anker"
+    // — genau darum ist sie ueberhaupt der Kandidat, um den es geht. Beim
+    // Pruefer stand "unter allen FUENF", beim Abschreiben wurde "allen" daraus,
+    // und die Verallgemeinerung widersprach damit ihrem eigenen Absatz.
     //
     // WAS ER STATTDESSEN KOSTET, und das ist die Zahl, auf der die Entscheidung
     // steht: die zwei Haus-Paare nennen ihren Ort OHNE Pfeil-Pfad. Ohne Rueckfall
     // sind das 2 von 3 Fehlalarmen am Tag eins — gemessen an DIESEM Griff, dem
     // Pfad-Glied MIT Nachfolger. Die anderen kosten an denselben drei Paaren
-    // heute nichts: `includes` 0, Wortgrenze 0, Pfad-Glied ohne Nachfolger 0,
-    // dieser hier 2. ANDERE MENGE als die "1 von 13" im Absatz darueber — dort
-    // sind es Kandidaten, die DURCHkommen, hier die drei heutigen Paare, die
-    // faelschlich ROT wuerden. Mit Rueckfall auf `includes` bei
+    // heute nichts: `includes` 0, Wortgrenze 0, dieser hier 2. ANDERE MENGE als
+    // die "1 von 13" im Absatz darueber — dort sind es Kandidaten, die
+    // DURCHkommen, hier die drei heutigen Paare, die faelschlich ROT wuerden.
+    // Mit Rueckfall auf `includes` bei
     // pfeillosen Texten sind es 0 — und dann laesst er "Konto-Anker" WIEDER
     // durch, sobald jemand denselben Wegweiser in Prosa schreibt ("in den
     // Einstellungen unter FSK-Stufe beim Konto-Anker"), ohne dass irgendetwas rot
     // wird. Gemessen, beide Fassungen.
+    //
+    // UND DIE VERGLEICHSZAHLEN DANEBEN HINGEN AN EINER WAHL, DIE IHR NAME NICHT
+    // NENNT. "Pfad-Glied" sagt nicht, WAS ein Glied trennt: von vier redlichen
+    // Lesarten (nur der Pfeil; Pfeil und Anfuehrungszeichen; dazu Satzzeichen;
+    // Pfeil und Satzzeichen) liefern zwei fuer denselben Griff andere Werte als
+    // die zwei anderen. Und "Wortgrenze" sagt nicht, was ein Wort ist: zaehlt
+    // der Bindestrich als Wortzeichen, faengt sie "FSK" und "Stufe" — zaehlt er
+    // als Grenze (`\w`, die naheliegende Lesart und die von `\b`), faengt sie
+    // NICHTS und liefert dieselbe Zahl wie `includes`. Bei uns heisst fast jeder
+    // Titel wie "FSK-Stufe"; die Wahl entscheidet die Zahl also nicht am Rand.
+    //
+    // HIER STANDEN BIS 1714iz drei Vergleichszahlen, die genau daran hingen:
+    // "Wortgrenze 8" und "Pfad-Glied 2" (Kandidaten) und "Pfad-Glied ohne
+    // Nachfolger 0" (Fehlalarme). Sie sind RAUS statt um ihre Konvention
+    // ergaenzt — es waere die vierte Fassung dieses Absatzes (**A20**), und was
+    // die Entscheidung traegt, steht ohne sie da. Was bleibt, ist gemessen
+    // konventions-fest, unter allen vier Trenner-Lesarten derselbe Wert: die
+    // sechste laesst 1 von 13 durch und kostet 2 von 3 Fehlalarmen; `includes`
+    // und Wortgrenze kosten 0 Fehlalarme (letztere unter beiden Wort-Lesarten).
+    // Und auch das ist keine Zusage ueber jeden NACHBAU: die naive Fassung des
+    // Griffs — Titel gefolgt von einem Pfeil, als Teilstring gesucht — laesst
+    // 3 von 13 durch statt 1, weil "Einstellungen" und "Stufe" ebenfalls vor
+    // einem Pfeil stehen. Fest ist der Wert innerhalb der Glied-Bauformen,
+    // nicht ueber jede Umsetzung des Namens.
+    // Es ist die Regel von unten, eine Ebene tiefer: bei einem Griff IST das
+    // Muster die Methode — und ein Griff-NAME ist noch kein Muster.
+    // Befund des Pruefers, 1714iz.
     //
     // Also entweder zwei Fehlalarme oder ein Riegel, der seine Schaerfe beim
     // ersten Umformulieren STILL verliert. Beides ist schlechter als der offene
@@ -124,9 +158,12 @@ const PAARE = [
     // zusaetzlich. Das ist keine Lesart von "Begrenzer", sondern gar keine:
     // gemessen an fuenf Bauformen (Wortgrenze; Pfad-Glied; Begrenzer nur links,
     // nur rechts, mindestens eine Seite) liefert KEINE diese drei. Die zwei
-    // naheliegenden gehen weit auseinander — Wortgrenze faengt zwei zusaetzlich
-    // ("FSK", "Stufe", nicht aber "Konto"/"Anker", die im ersten Satz freistehend
-    // vorkommen), Pfad-Glied acht. Eine Zahl braucht ihre Methode, und bei einem
+    // naheliegenden gehen weit auseinander — Wortgrenze faengt wenig zusaetzlich
+    // ("FSK" und "Stufe", nicht aber "Konto"/"Anker", die im ersten Satz
+    // freistehend vorkommen), Pfad-Glied viel. Zahlen stehen hier keine: beide
+    // haengen an der Konvention (siehe den Absatz ueber die
+    // Vergleichszahlen).
+    // Eine Zahl braucht ihre Methode, und bei einem
     // Griff IST das Muster die Methode; meine nannte keine (Befund des Pruefers
     // 1714hu, hier nachgerechnet — mit demselben Vorbehalt wie oben).
     //
