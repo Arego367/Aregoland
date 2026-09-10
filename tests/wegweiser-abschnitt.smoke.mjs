@@ -87,11 +87,20 @@ const PAARE = [
     // "FSK-Stufe" durch (1 von 13; heute 10, Wortgrenze 8, Pfad-Glied 2) —
     // "Konto-Anker" wird gefangen. Es braucht dafuer keine gepflegte Positions-
     // Angabe, nur ein Nachbarzeichen. Fund des Pruefers (1714ih), hier
-    // unabhaengig nachgemessen.
+    // nachgerechnet — aber NICHT unabhaengig: derselbe Griff zweimal gerechnet
+    // ist keine zweite Messung, sondern dieselbe Vorschrift mit demselben
+    // Ergebnis. Unabhaengig traegt allein die Invariante daneben — "Konto-Anker"
+    // bleibt unter ALLEN Bauformen gruen, und das ist eine Eigenschaft der
+    // Zeichenkette, nicht der Vorschrift (Einordnung des Pruefers, 1714in).
     //
     // WAS ER STATTDESSEN KOSTET, und das ist die Zahl, auf der die Entscheidung
     // steht: die zwei Haus-Paare nennen ihren Ort OHNE Pfeil-Pfad. Ohne Rueckfall
-    // sind das 2 von 3 Fehlalarmen am Tag eins. Mit Rueckfall auf `includes` bei
+    // sind das 2 von 3 Fehlalarmen am Tag eins — gemessen an DIESEM Griff, dem
+    // Pfad-Glied MIT Nachfolger. Die anderen kosten an denselben drei Paaren
+    // heute nichts: `includes` 0, Wortgrenze 0, Pfad-Glied ohne Nachfolger 0,
+    // dieser hier 2. ANDERE MENGE als die "1 von 13" im Absatz darueber — dort
+    // sind es Kandidaten, die DURCHkommen, hier die drei heutigen Paare, die
+    // faelschlich ROT wuerden. Mit Rueckfall auf `includes` bei
     // pfeillosen Texten sind es 0 — und dann laesst er "Konto-Anker" WIEDER
     // durch, sobald jemand denselben Wegweiser in Prosa schreibt ("in den
     // Einstellungen unter FSK-Stufe beim Konto-Anker"), ohne dass irgendetwas rot
@@ -119,13 +128,24 @@ const PAARE = [
     // ("FSK", "Stufe", nicht aber "Konto"/"Anker", die im ersten Satz freistehend
     // vorkommen), Pfad-Glied acht. Eine Zahl braucht ihre Methode, und bei einem
     // Griff IST das Muster die Methode; meine nannte keine (Befund des Pruefers
-    // 1714hu, unabhaengig nachgemessen).
+    // 1714hu, hier nachgerechnet — mit demselben Vorbehalt wie oben).
     //
     // UND "kostet Fehlalarme" stand dort ebenfalls und war NICHT gemessen:
-    // heute bleiben alle drei Paare unter beiden schaerferen Griffen gruen, also
-    // null Fehlalarme am Tag eins. Ueber kuenftige Paare sagt das nichts — nur
-    // war es eine Behauptung neben zwei Messungen, und die heutige Messung zeigt
-    // in die andere Richtung.
+    // heute bleiben alle drei Paare unter den ZWEI Griffen dieses Absatzes
+    // (Wortgrenze und Pfad-Glied OHNE Nachfolger) gruen, also null Fehlalarme am
+    // Tag eins. Ueber kuenftige Paare sagt das nichts — nur war es eine
+    // Behauptung neben zwei Messungen, und die heutige Messung zeigt in die
+    // andere Richtung.
+    //
+    // HIER STANDEN BIS 1714in ZWEI Fehlalarm-Zahlen ohne ihren Griff: "2 von 3
+    // am Tag eins" weiter oben und "null Fehlalarme am Tag eins" hier, rund 25
+    // Zeilen auseinander, mit derselben Formel und entgegengesetztem Wert. Beide
+    // waren richtig — sie messen VERSCHIEDENE Griffe (oben den sechsten, hier
+    // die zwei aus 1714hu). Wer von oben liest, hatte keinen Weg, sie
+    // auseinanderzuhalten, ohne beide selbst nachzubauen. Und die Regel dagegen
+    // stand schon im selben Kommentar ("eine Zahl braucht ihre Methode, und bei
+    // einem Griff IST das Muster die Methode") — sie galt nur nicht fuer die zwei
+    // Zahlen, die daneben standen. Befund des Pruefers, 1714in.
     wegweiser: 'settings.devicesNoEudi',
     ziel: 'settings.fskSection',
     wo: 'Wolke -> Geraete & Sicherung, Hinweis auf den fehlenden Konto-Anker',
