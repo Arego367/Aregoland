@@ -55,6 +55,7 @@
 import { isProbeEnabled, logDiag, shortId } from "@/app/lib/diagnostics";
 import { connectionTypeLabel, networkTypeLabel } from "@/app/lib/network-type";
 // Nur Typen — die Tür importiert dieses Modul, ein Wert-Import zurück wäre ein Kreis.
+import type { AskOutcome } from "@/app/lib/contact-delivery";
 import type {
   AckId,
   DeliveryKind,
@@ -97,6 +98,13 @@ export const PROBE_TEXT = {
   wakeUnmeasured: "das Ergebnis wird hier nicht gemessen",
   deviceNet: "Netz dieses Geräts:",
   lineNet: "Leitung über",
+  // Fragen statt neu senden (1816, Card 0.69).
+  ask: "Nachfrage vor dem Nachsenden",
+  askAsked: "gefragt",
+  askHave: "dort schon quittiert",
+  askMissing: "fehlt dort",
+  askNoAnswer: "keine Antwort",
+  receiptFromAsk: "aus der Nachfrage: dort schon quittiert",
 } as const;
 const T = PROBE_TEXT;
 
@@ -422,8 +430,13 @@ function dropAwaiting(key: string): void {
  * für `msg_ack` (Text und Datei, quittiert auf die msgId) und für `pkt_ack`
  * (die Kennung der Tür). Ohne offene Erwartung kostet der Aufruf einen Blick
  * auf eine leere Liste.
+ *
+ * `via: "ask"` — die Bestätigung kam nicht als Quittung, sondern als Antwort
+ * auf die Nachfrage vor dem Nachsenden (1816): die Gegenseite hatte die Sendung
+ * schon. Dann steht das so da und nicht „nachgeliefert" — nachgeliefert wurde
+ * gerade nichts.
  */
-export function noteDeliveryReceipts(roomId: string, ids: readonly string[]): void {
+export function noteDeliveryReceipts(roomId: string, ids: readonly string[], via: "ack" | "ask" = "ack"): void {
   if (awaiting.size === 0) return;
   for (const id of ids) {
     if (typeof id !== "string") continue;
@@ -432,10 +445,30 @@ export function noteDeliveryReceipts(roomId: string, ids: readonly string[]): vo
     if (!a) continue;
     dropAwaiting(key);
     const ms = Date.now() - a.t0;
-    const how = a.live ? "" : `${T.redelivered} · `;
+    const how = via === "ask" ? `${T.receiptFromAsk} · ` : a.live ? "" : `${T.redelivered} · `;
     const late = a.late ? ` ${T.late}` : "";
     void a.line.then(() => logDiag(PROBE, `${a.prefix} Quittung`, `${how}nach ${fmtMs(ms)}${late}`));
   }
+}
+
+/**
+ * Eine Nachfrage vor dem Nachsenden ist ausgegangen (1816, Card 0.69) — eine
+ * Zeile je Frage: wie viele Einträge gefragt, wie viele lagen dort schon, wie
+ * viele fehlen, und wie lange die Antwort brauchte. Ohne Antwort steht „keine
+ * Antwort" da, und alles ging raus wie vor der Frage.
+ *
+ * Nur Zahlen und `device=` — keine Kennung einer Sendung, kein Raum. Kostet bei
+ * ausgeschalteter Sonde eine Abfrage des Schalters.
+ */
+export function noteHaveAsk(peerDeviceId: string | null, outcome: AskOutcome): void {
+  if (!isProbeEnabled(PROBE)) return;
+  const who = `device=${shortId(peerDeviceId)}`;
+  const text = outcome.answered
+    ? `${who} · ${outcome.asked} ${T.askAsked} · ${outcome.have} ${T.askHave} · ${outcome.asked - outcome.have} ${T.askMissing} · Antwort nach ${fmtMs(outcome.ms)}`
+    : outcome.why === "timeout"
+      ? `${who} · ${outcome.asked} ${T.askAsked} · ${T.askNoAnswer} nach ${fmtMs(outcome.ms)} — alles geht raus wie ohne Frage`
+      : `${who} · ${outcome.asked} ${T.askAsked} · die Frage ging nicht hinaus — alles geht raus wie ohne Frage`;
+  logDiag(PROBE, T.ask, text);
 }
 
 function expectReceipt(key: string, entry: Awaiting): void {

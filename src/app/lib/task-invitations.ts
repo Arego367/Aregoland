@@ -56,6 +56,8 @@ import {
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
 import { writeLocal } from "@/app/lib/local-store";
+import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -203,6 +205,52 @@ export function listTaskPendingRooms(): string[] {
   }
   return rooms;
 }
+
+// ── 1816: Fragen statt neu senden (Card 0.69) ─────────────────────────────────
+
+/**
+ * Die Zeile der Zustell-Tür, unter der ein wartender Eintrag hinausging — oder
+ * `null` für eine Sendung, die KEINE Zeile hat.
+ *
+ * Erschöpfend über alle Eintrags-Arten: kommt eine neue dazu, übersetzt diese
+ * Datei erst, wenn sie hier eingeordnet ist (**S12**). Ob ein Eintrag gefragt
+ * wird, entscheidet danach die Spalte `ask` seiner Zeile, nicht diese Zuordnung.
+ *
+ * Die `null`-Arten sind die zeilenlosen Sendungen aus Card 0.57 (Aufgaben-Status,
+ * Listen-Eintrags-Status, Ablehnung, Freigabe-Meldung und -Entscheidung,
+ * Familien-Belohnung). Sie tragen zum Teil eine Quittungs-Kennung, gehen aber
+ * nicht durch die Tür — ohne Zeile gibt es keine Spalte, die „fragt" sagen
+ * könnte, und eine geratene Zeile ist schlimmer als keine (**A17**). Sie werden
+ * nachgesendet wie vor 1816.
+ */
+export function deliveryKindOfPendingTask(kind: PendingTaskItem["kind"]): DeliveryKind | null {
+  switch (kind) {
+    case "task_invite":
+      return "task";
+    case "task_list_invite":
+      return "task-list";
+    case "task_invite_revoke":
+      return "task-revoke";
+    case "task_list_invite_revoke":
+      return "task-list-revoke";
+    case "task_status_update":
+    case "task_list_item_status":
+    case "task_invite_decline":
+    case "task_approval_report":
+    case "task_approval_decision":
+    case "family_reward":
+      return null;
+  }
+}
+
+// Die Aufgaben-Warteschlange als Quelle der Nachfrage. Gemeldet werden nur
+// Einträge MIT Quittungs-Kennung — nur nach der kann die Gegenseite gefragt
+// werden, und nur sie räumt eine Antwort (über `pkt_ack`).
+registerAskSource("task", (roomId) =>
+  loadTaskPending(roomId)
+    .filter((item) => typeof item.ackId === "string" && item.ackId.length > 0)
+    .map((item) => ({ kind: deliveryKindOfPendingTask(item.kind), id: item.ackId! })),
+);
 
 // ── 802 (4.77): Empfangs-Bestätigung für die Task-Outbox ──────────────────────
 
@@ -395,6 +443,12 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
  * Einladung an und verpuffte beim Empfänger ohne bekannte Liste.
  */
 export async function flushTaskPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  // 1816: ERST FRAGEN, DANN NACHSENDEN (Card 0.69). Was die Gegenseite schon
+  // hat, räumt ihre Antwort über denselben Weg wie `pkt_ack` — die Warteschlange
+  // wird darum erst DANACH gelesen. Hier und nicht beim Aufrufer: dieser Lauf
+  // wird von zwei Stellen gerufen (Wiederverbinden und Mount-Durchgang), und eine
+  // Frage an nur einer davon wäre die Liste statt der Tür.
+  await askBeforeResend(manager, roomId);
   // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): was hier liegt, hat
   // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
   const raum = sendRoomForReplay(roomId);

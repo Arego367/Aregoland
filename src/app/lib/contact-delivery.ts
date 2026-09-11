@@ -16,6 +16,24 @@
  * Drosseln, Rebuilder-Registry). Das eigentliche Nachliefern (Pakete aus den
  * Domänen-Stores rekonstruieren + senden) machen die registrierten Rebuilder in
  * use-p2p-handlers (Text/Datei) und task-invitations (Aufgaben/Listen).
+ *
+ * SEIT 1816 AUCH DIE ANDERE RICHTUNG: „was hast du schon?" (Card 0.69). Bis
+ * dahin HOLTE der Rückkehrer („was kam seit X?") und der Absender schickte seine
+ * Warteschlange blind hinterher. Jetzt fragt der Absender, bevor er nachsendet,
+ * und die Gegenseite antwortet mit genau der Quittung, die das Nachsenden bei
+ * ihr ausgelöst hätte. Hier steht davon nur die Buchhaltung (die offenen
+ * Fragen, das Prüfen der Antwort, das Quittungs-Gedächtnis des Empfängers); WER
+ * fragt und woraus geantwortet wird, steht in `delivery-ask.ts` und in der Spalte
+ * `ask` der Zustell-Tür.
+ *
+ * KEIN ZWEITER MERKER BEIM ABSENDER. Ein „habe ich" räumt über denselben Weg wie
+ * die Quittung (`msg_ack` → Text-/Datei-Warteschlange, `pkt_ack` →
+ * Aufgaben-/Termin-Warteschlange, beide samt {@link forgetContactSend}). Eine
+ * Menge „was die Gegenseite hat" neben der Sende-Historie hätte jeder Aufräum-
+ * Stelle ein zweites Mal gebraucht — räumt eine Seite und die andere nicht,
+ * sendet es endlos nach (1801t §4). Das Quittungs-Gedächtnis unten liegt auf der
+ * ANDEREN Seite, beim Empfänger, und kann nur in eine Richtung irren: fehlt ein
+ * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
 import type { SendRoom } from "@/app/lib/send-room";
@@ -275,6 +293,18 @@ export function markPacketSent(key: string): void {
   recentSends.set(key, Date.now());
 }
 
+/**
+ * Nimmt die Marke zurück — für einen Sende-Weg, der sie VOR dem Senden setzt
+ * und dessen Senden dann scheitert. Vor dem Senden gesetzt wird sie, damit zwei
+ * Nachsende-Wege, die im selben Takt loslaufen, nicht beide senden: seit 1816
+ * warten Flush und Delta-Antwort auf dieselbe Nachfrage und laufen zugleich an
+ * (Befund der Korrektheits-Prüfung). Scheitert der Versuch, darf die Marke den
+ * nächsten nicht 15 s lang aufhalten.
+ */
+export function unmarkPacketSent(key: string): void {
+  recentSends.delete(key);
+}
+
 /** Ging dieses Paket in den letzten RESEND_THROTTLE_MS schon raus? (dann nicht erneut). */
 export function wasRecentlySent(key: string): boolean {
   const t = recentSends.get(key);
@@ -283,5 +313,385 @@ export function wasRecentlySent(key: string): boolean {
     recentSends.delete(key);
     return false;
   }
+  return true;
+}
+
+// ── Fragen statt neu senden (1816, Card 0.69): die Buchhaltung ──
+
+/**
+ * Unter welcher Kennung gefragt wird — und damit, welche Quittung die Antwort
+ * ersetzt. Die Zuordnung Sorte → Kennung steht in der Spalte `ask` der
+ * Zustell-Tür, nicht hier.
+ *
+ *  - `msg` — die msgId einer 1:1-Nachricht oder -Datei; räumt wie `msg_ack`.
+ *  - `pkt` — die Quittungs-Kennung der Tür (`_ob`); räumt wie `pkt_ack`.
+ *
+ * Geantwortet wird bei BEIDEN allein aus dem Gedächtnis der Quittungen, die die
+ * Gegenseite in diesem Raum schon ausgestellt hat — nie aus ihrem Verlauf.
+ */
+export type HaveKey = "msg" | "pkt";
+
+/** Ein Eintrag der Frage: „das habe ich für dich — hast du es schon?". */
+export interface HaveItem {
+  k: HaveKey;
+  id: string;
+}
+
+/**
+ * Höchstzahl Einträge in EINER Frage. Was darüber hinaus wartet, wird nicht
+ * gefragt und geht wie bisher raus — die Frage kappt, sie verschluckt nichts.
+ * Dieselbe Obergrenze gilt beim Empfänger für das, was er überhaupt liest.
+ */
+export const ASK_MAX_ITEMS = 200;
+
+/**
+ * So lange wartet der Absender auf die Antwort. Danach gilt „keine Antwort ist
+ * ein Nein" (**S10**): alles geht raus wie vor 1816. Derselbe Wert wie beim
+ * Wiederaufnahme-Punkt einer großen Datei (`FILE_RESUME_TIMEOUT_MS`) — es kostet
+ * einmal Hin und Zurück. Dieselbe Frist begrenzt auch das Räumen nach der
+ * Antwort und das Einsammeln davor: keine der drei Stufen darf die
+ * Nachsende-Wege des Raums länger aufhalten.
+ */
+export const ASK_TIMEOUT_MS = 5_000;
+
+/**
+ * Nach so langer Zeit wird nach derselben Kennung wieder gefragt. Vorher nicht:
+ * was gerade als „fehlt" beantwortet wurde, ist unmittelbar danach nachgesendet
+ * worden, und eine zweite Frage käme vor der Quittung an. Derselbe Takt wie die
+ * Delta-Anfrage.
+ */
+export const ASK_REPEAT_MS = 60_000;
+
+/**
+ * Höchstens eine Antwort je Raum in diesem Abstand. Die Antwort ist billig (ein
+ * Blick ins Gedächtnis), aber eine Gegenseite, die Fragen in Serie schickt,
+ * bekommt dafür keine Serie Antworten. Ein ehrlicher Absender stellt je
+ * Rückkehr EINE Frage für alle Nachsende-Wege; wird eine zweite verschluckt,
+ * läuft seine Uhr ab und er sendet nach wie vorher — der sichere Ausgang.
+ */
+const ASK_ANSWER_THROTTLE_MS = 2_000;
+
+/** Längste Kennung, die eine Frage tragen darf (Schutz gegen aufgeblähte Pakete). */
+const ASK_MAX_ID_LENGTH = 128;
+
+const ISSUED_ACK_PREFIX = "aregoland_contact_acked_";
+
+/**
+ * So viele ausgestellte Quittungen merkt sich der Empfänger je Raum (die
+ * neuesten). Gefragt wird nach Einträgen, deren Quittung verlorenging — das
+ * passiert, wenn die Leitung reißt; danach kommt über denselben Raum nichts mehr
+ * nach, bis der Absender wieder verbindet und fragt. Wenige Einträge genügen
+ * also, und fällt einer heraus, heißt die Antwort „fehlt" und es wird
+ * nachgesendet wie vorher. Kosten: Kennungen ohne Inhalt.
+ */
+const ISSUED_ACK_KEEP = 200;
+
+/**
+ * Die feste Frist des Gedächtnisses (**R6**): nach 30 Tagen fällt ein Eintrag
+ * heraus — für jeden gleich, unabhängig davon, was der Mensch getan hat.
+ *
+ * BEWUSST KEIN AUFRÄUMEN BEIM CHAT-LÖSCHEN ODER KONTAKT-ENTFERNEN. Jede
+ * Aufräum-Stelle, die an einer Handlung des Menschen hängt, machte die Antwort
+ * zum Orakel über diese Handlung: fragt der Kontakt danach wieder, hieße es
+ * „fehlt", wo es vorher „liegt hier" hieß — er erführe, dass gelöscht wurde
+ * (**P9**, Befund der Sicherheits-Prüfung in 1816). Eine Frist, die für alle
+ * gleich abläuft, verrät nichts.
+ */
+const ISSUED_ACK_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Höchstens so oft wird über ALLE Räume nach Abgelaufenem gesehen. */
+const ISSUED_ACK_SWEEP_MS = 60 * 60 * 1000;
+let lastIssuedSweep = 0;
+
+function issuedKey(roomId: string): string {
+  return ISSUED_ACK_PREFIX + roomId;
+}
+
+/** Die noch gültigen Einträge eines Raums: `[Kennung, ausgestellt-um]`. */
+function loadIssued(roomId: string): Array<[string, number]> {
+  try {
+    const raw = localStorage.getItem(issuedKey(roomId));
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    return parsed.filter(
+      (x): x is [string, number] =>
+        Array.isArray(x) && typeof x[0] === "string" && typeof x[1] === "number" && now - x[1] < ISSUED_ACK_KEEP_MS,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveIssued(roomId: string, entries: Array<[string, number]>): void {
+  if (entries.length === 0) {
+    try { localStorage.removeItem(issuedKey(roomId)); } catch { /* egal */ }
+    return;
+  }
+  writeLocal(issuedKey(roomId), JSON.stringify(entries));
+}
+
+/** Räumt die Frist über alle Räume — höchstens einmal je {@link ISSUED_ACK_SWEEP_MS}. */
+function sweepIssued(now: number): void {
+  if (now - lastIssuedSweep < ISSUED_ACK_SWEEP_MS) return;
+  lastIssuedSweep = now;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(ISSUED_ACK_PREFIX)) continue;
+      const roomId = key.slice(ISSUED_ACK_PREFIX.length);
+      const raw = localStorage.getItem(key);
+      const all = raw ? (JSON.parse(raw) as unknown) : [];
+      const kept = loadIssued(roomId);
+      if (!Array.isArray(all) || kept.length !== all.length) saveIssued(roomId, kept);
+    }
+  } catch {
+    /* die Frist greift beim nächsten Lesen ohnehin */
+  }
+}
+
+/**
+ * Der Empfänger hat für diese Kennungen gerade eine Quittung ausgestellt —
+ * `msg_ack` (Text, Datei) oder `pkt_ack` (Tür-Kennung). Geschrieben dort, wo die
+ * Quittung entsteht, und erst NACHDEM der Empfangs-Handler das Paket verarbeitet
+ * hat: stürbe die App dazwischen, stünde im Gedächtnis ein „liegt hier" für
+ * etwas, das nie abgelegt wurde, und die Frage machte den Verlust endgültig.
+ *
+ * Aufgeschrieben wird unabhängig davon, WAS der Handler mit dem Paket getan hat
+ * (abgelegt, zur Zustimmung zurückgestellt, an den Verwalter geleitet): das ist
+ * genau die Aussage der Quittung selbst, und alles Feinere wäre ein Orakel über
+ * den Empfänger (**P9**) — etwa, ob er ein Kind-Konto ist.
+ */
+export function recordIssuedAcks(roomId: string, ids: readonly string[]): void {
+  if (!roomId.includes(":")) return;
+  const fresh = ids.filter((id) => typeof id === "string" && id.length > 0 && id.length <= ASK_MAX_ID_LENGTH);
+  if (fresh.length === 0) return;
+  const now = Date.now();
+  const set = new Set(fresh);
+  const kept = loadIssued(roomId).filter(([id]) => !set.has(id));
+  for (const id of fresh) kept.push([id, now]);
+  saveIssued(roomId, kept.slice(-ISSUED_ACK_KEEP));
+  sweepIssued(now);
+}
+
+/** Hat dieses Gerät in diesem Raum für die Kennung schon eine Quittung ausgestellt? */
+export function hasIssuedAck(roomId: string, id: string): boolean {
+  return loadIssued(roomId).some(([x]) => x === id);
+}
+
+/**
+ * Liest die Frage der Gegenseite — nur, was die Form erfüllt, höchstens
+ * {@link ASK_MAX_ITEMS}. Eine fremde Form ist keine Frage.
+ */
+export function parseHaveItems(raw: unknown): HaveItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HaveItem[] = [];
+  const seen = new Set<string>();
+  for (const x of raw) {
+    if (out.length >= ASK_MAX_ITEMS) break;
+    const k = (x as { k?: unknown })?.k;
+    const id = (x as { id?: unknown })?.id;
+    if (k !== "msg" && k !== "pkt") continue;
+    if (typeof id !== "string" || id.length === 0 || id.length > ASK_MAX_ID_LENGTH) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ k, id });
+  }
+  return out;
+}
+
+/**
+ * Die Antwort des Empfängers: welche der gefragten Kennungen hat dieses Gerät in
+ * DIESEM Raum schon quittiert?
+ *
+ * ALLEIN AUS DEM QUITTUNGS-GEDÄCHTNIS, NIE AUS DEM VERLAUF — und das ist der
+ * Kern der Zusage „die Antwort sagt nur Zustellung" (**P9**). Die erste Fassung
+ * beantwortete Text und Datei aus dem Verlauf; die Sicherheits-Prüfung hat
+ * gezeigt, was das verrät: ein Kontakt konnte jederzeit fragen, ob eine seiner
+ * Nachrichten noch dasteht (gelöscht? Chat geleert?), und ein Fremder erkannte
+ * ein Kind-Konto daran, dass seine Nachricht dort in die Verwalter-Inbox statt in
+ * den Verlauf geht — quittiert wird in beiden Fällen. Das Gedächtnis sagt genau,
+ * was die Quittung gesagt hat, nicht mehr.
+ *
+ * Zurück kommt eine TEILMENGE der Frage: gefragt werden kann nur nach Kennungen
+ * aus dem Raum des Fragenden, und das sind Kennungen dessen, was ER geschickt hat.
+ */
+export function answerHaveItems(roomId: string, items: readonly HaveItem[]): string[] {
+  const issued = new Set(loadIssued(roomId).map(([id]) => id));
+  return items.slice(0, ASK_MAX_ITEMS).filter((item) => issued.has(item.id)).map((item) => item.id);
+}
+
+const lastHaveAnswerAt = new Map<string, number>();
+
+/** Darf dieser Raum jetzt eine Antwort bekommen ({@link ASK_ANSWER_THROTTLE_MS})? */
+export function shouldAnswerHaveRequest(roomId: string): boolean {
+  const now = Date.now();
+  const last = lastHaveAnswerAt.get(roomId) ?? 0;
+  if (now - last < ASK_ANSWER_THROTTLE_MS) return false;
+  lastHaveAnswerAt.set(roomId, now);
+  return true;
+}
+
+/** Wie eine Frage ausgegangen ist — für die Sonde und für den Prüflauf. */
+export type AskOutcome =
+  | { answered: true; asked: number; have: number; ms: number }
+  | { answered: false; asked: number; why: "timeout" | "not-sent"; ms: number };
+
+interface OpenAsk {
+  pid: string;
+  items: Map<string, HaveKey>;
+  t0: number;
+  done: Promise<AskOutcome>;
+  finish: (o: AskOutcome) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** Je Raum höchstens EINE offene Frage — die übrigen Nachsende-Wege warten auf sie. */
+const openAsks = new Map<string, OpenAsk>();
+const askedAt = new Map<string, number>();
+
+function askedKey(roomId: string, id: string): string {
+  return `${roomId}|${id}`;
+}
+
+/** Die offene Frage in diesem Raum, oder `null`. */
+export function openHaveAsk(roomId: string): Promise<AskOutcome> | null {
+  return openAsks.get(roomId)?.done ?? null;
+}
+
+/** Wurde nach dieser Kennung in diesem Raum gerade erst gefragt ({@link ASK_REPEAT_MS})? */
+export function wasAskedRecently(roomId: string, id: string): boolean {
+  const t = askedAt.get(askedKey(roomId, id));
+  if (t == null) return false;
+  if (Date.now() - t >= ASK_REPEAT_MS) {
+    askedAt.delete(askedKey(roomId, id));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Legt die Frage an: vergibt die Kennung, merkt die Einträge und stellt die Uhr.
+ * `done` löst sich spätestens nach {@link ASK_TIMEOUT_MS} — ohne Antwort mit
+ * `answered: false`, und dann räumt niemand etwas.
+ */
+export function beginHaveAsk(roomId: string, items: readonly HaveItem[]): { pid: string; done: Promise<AskOutcome> } {
+  const prior = openAsks.get(roomId);
+  if (prior) return { pid: prior.pid, done: prior.done };
+  const pid = `ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const map = new Map<string, HaveKey>();
+  for (const item of items.slice(0, ASK_MAX_ITEMS)) map.set(item.id, item.k);
+  let finish!: (o: AskOutcome) => void;
+  const done = new Promise<AskOutcome>((resolve) => { finish = resolve; });
+  const now = Date.now();
+  // Abgelaufene Merker räumen, bevor neue dazukommen: ein Eintrag fällt sonst nur
+  // dann heraus, wenn nach GENAU dieser Kennung noch einmal gefragt wird — und
+  // nach einer quittierten Kennung fragt niemand mehr. Ohne das wüchse die Menge
+  // über eine lange Sitzung mit jeder gefragten Kennung.
+  if (askedAt.size > ASK_MAX_ITEMS * 4) {
+    for (const [key, t] of askedAt) if (now - t >= ASK_REPEAT_MS) askedAt.delete(key);
+  }
+  for (const id of map.keys()) askedAt.set(askedKey(roomId, id), now);
+  const timer = setTimeout(
+    () => settleHaveAsk(roomId, pid, { answered: false, asked: map.size, why: "timeout", ms: Date.now() - now }),
+    ASK_TIMEOUT_MS,
+  );
+  // Die Uhr hält einen Node-Prozess (Prüflauf) nicht am Leben.
+  (timer as { unref?: () => void }).unref?.();
+  openAsks.set(roomId, { pid, items: map, t0: now, done, finish, timer });
+  return { pid, done };
+}
+
+/**
+ * Schließt die Frage ab (Antwort, Uhr abgelaufen oder nicht hinausgegangen).
+ *
+ * Ging sie gar nicht hinaus, werden ihre Einträge wieder frei: sonst hielte das
+ * „gerade erst gefragt" eine Frage auf, die nie gestellt wurde.
+ */
+export function settleHaveAsk(roomId: string, pid: string, outcome: AskOutcome): void {
+  const open = openAsks.get(roomId);
+  if (!open || open.pid !== pid) return;
+  clearTimeout(open.timer);
+  openAsks.delete(roomId);
+  if (!outcome.answered && outcome.why === "not-sent") {
+    for (const id of open.items.keys()) askedAt.delete(askedKey(roomId, id));
+  }
+  open.finish(outcome);
+}
+
+/** Die Einträge, die eine Antwort räumen darf — getrennt nach dem Weg, über den sie räumen. */
+export interface HaveReceipts {
+  /** msgIds (Text und Datei) — räumen wie `msg_ack`. */
+  messageIds: string[];
+  /** Tür-Kennungen — räumen wie `pkt_ack`. */
+  packetIds: string[];
+}
+
+/**
+ * Prüft eine Antwort und räumt über die übergebenen Quittungs-Wege, dann ist
+ * die Frage abgeschlossen. Gibt zurück, ob die Antwort zu einer offenen Frage
+ * gehörte.
+ *
+ * GEZÄHLT WIRD NUR, WONACH GEFRAGT WURDE. Eine Kennung, die nicht in der
+ * offenen Frage dieses Raums stand, wird verworfen — eine Antwort kann nur
+ * bestätigen, nie etwas behaupten, das niemand wissen wollte (**S17**). Eine
+ * Antwort zu einer fremden oder abgelaufenen Frage räumt gar nichts; dann ist
+ * schon nachgesendet worden, und das ist der sichere Ausgang.
+ *
+ * `sinks` sind die Räum-Wege der Quittungen selbst; der Empfangs-Zweig der
+ * Leitung reicht sie herein. Sie werden abgewartet, bevor die Frage als erledigt
+ * gilt — sonst liefe das Nachsenden los, während der Eintrag gerade erst
+ * geräumt wird, und schickte ihn doch. Abgewartet wird aber höchstens
+ * {@link ASK_TIMEOUT_MS}: ein hängendes Räumen (IndexedDB) hielte sonst jeden
+ * Nachsende-Weg dieses Raums bis zum Neustart an. Läuft die Frist ab, wird
+ * nachgesendet — das doppelt schlimmstenfalls, und die Gegenseite räumt das
+ * Doppel beim Ablegen weg.
+ */
+export async function applyHaveAnswer(
+  roomId: string,
+  pid: unknown,
+  have: unknown,
+  sinks: {
+    messages: (ids: string[]) => void | Promise<void>;
+    packets: (ids: string[]) => void | Promise<void>;
+  },
+): Promise<boolean> {
+  const open = openAsks.get(roomId);
+  if (!open || typeof pid !== "string" || open.pid !== pid) return false;
+  const receipts: HaveReceipts = { messageIds: [], packetIds: [] };
+  if (Array.isArray(have)) {
+    const seen = new Set<string>();
+    for (const id of have) {
+      if (typeof id !== "string" || seen.has(id)) continue;
+      const k = open.items.get(id);
+      if (!k) continue;
+      seen.add(id);
+      if (k === "pkt") receipts.packetIds.push(id);
+      else receipts.messageIds.push(id);
+    }
+  }
+  // Die Antwort ist da — die Uhr der Frage darf jetzt nicht mehr dazwischenfahren.
+  // Liefe sie während des Räumens ab, begänne das Nachsenden, bevor der Eintrag
+  // weg ist, und schickte ihn doch. An ihre Stelle tritt die Frist fürs Räumen.
+  clearTimeout(open.timer);
+  const raeumen = (async () => {
+    // Beide Wege laufen, auch wenn der erste wirft — der zweite hat mit ihm nichts zu tun.
+    if (receipts.messageIds.length) await Promise.resolve(sinks.messages(receipts.messageIds)).catch(() => undefined);
+    if (receipts.packetIds.length) await Promise.resolve(sinks.packets(receipts.packetIds)).catch(() => undefined);
+  })();
+  let frist: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    raeumen,
+    new Promise<void>((resolve) => {
+      frist = setTimeout(resolve, ASK_TIMEOUT_MS);
+      (frist as { unref?: () => void }).unref?.();
+    }),
+  ]);
+  if (frist) clearTimeout(frist);
+  settleHaveAsk(roomId, pid, {
+    answered: true,
+    asked: open.items.size,
+    have: receipts.messageIds.length + receipts.packetIds.length,
+    ms: Date.now() - open.t0,
+  });
   return true;
 }

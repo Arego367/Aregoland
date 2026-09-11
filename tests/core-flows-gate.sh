@@ -6902,6 +6902,30 @@ SMOKE_TESTS=(
   #        gruen (der Lauf fragt nach dem Verhalten, nicht nach Namen).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer < 1 s.
   tests/connect-stagger.smoke.mjs
+  # FRAGEN STATT NEU SENDEN (1816, Card 0.69 — P9, P16, S10, S17). Bevor eine
+  #        Warteschlange nachsendet, fragt sie die Gegenseite, was dort schon
+  #        QUITTIERT ist; die Antwort ersetzt die verlorene Quittung. DIE
+  #        ZUSICHERUNGEN, die hier niemand sonst traegt: die Spalte `ask` der
+  #        Zustell-Tuer faellt mit „hat einen Quittungs-Weg" zusammen, und SIE
+  #        entscheidet (zur Laufzeit umgedreht wird der Kreis-Eintrag
+  #        gefragt); Eintraege ohne Zeile werden nie gefragt; die Antwort ist
+  #        eine Teilmenge der Frage, allein aus dem Quittungs-Gedaechtnis —
+  #        NICHT aus dem Verlauf, auch nicht nach dem Chat-Leeren (sonst ein
+  #        Orakel ueber Loeschen und Kind-Konten); feste 30-Tage-Frist; der
+  #        Absender raeumt nur, wonach er gefragt hat; der ECHTE Aufgaben-Flush
+  #        sendet danach genau, was fehlt, und ohne Antwort alles wie vorher;
+  #        eine Frage je Raum; frische Leitung wartet auf die Faehigkeit; ein
+  #        haengendes Raeumen haelt nichts an; beide Nachsende-Wege im Hook
+  #        fragen VOR dem Lesen und setzen die Drossel VOR dem Senden. Die
+  #        Leitung selbst misst `delivery-ask-wire.spec.ts` (Phase 2, BEIM
+  #        NAMEN).
+  #        GEMESSEN gegen f762cdc3 plus Umbau: hier (Node v22.22.1) heil 5/5
+  #        gruen; auf der Gate-Maschine (v22.23.2, eigene Buehne, einzeln) heil
+  #        3/3 gruen und M7 (Chat-Leeren raeumt das Gedaechtnis) 3/3 rot. Die
+  #        Mutanten je 3 Laeufe samt Halt stehen in Card 0.69, hier bewusst
+  #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
+  tests/delivery-ask.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
@@ -7446,6 +7470,29 @@ PLAYWRIGHT_TESTS=(
   #       Gegenprobe bleibt richtig gruen. Das groessere Budget deckt einen
   #       Rueckfall also nicht zu.
   tests/group-leave-fanout-wire.spec.ts
+  # FRAGEN STATT NEU SENDEN UEBER DIE ECHTE LEITUNG (1816, Card 0.69). Zwei
+  #       echte Geraete, echter Signaling-Server, echtes WebRTC auf der
+  #       geprueften Signal-Linie. Was nur zwischen zwei Geraeten zu sehen ist:
+  #       die Faehigkeit im Handshake; eine ECHT verlorene Aufgaben-Quittung
+  #       wird erfragt, und der echte Aufgaben-Flush schickt die Aufgabe NICHT
+  #       noch einmal (die fehlende daneben schon); eine live uebertragene
+  #       Datei mit echt verlorener Quittung kostet danach eine Frage statt der
+  #       Datei — auch nachdem der Empfaenger den Chat geleert hat (P9) —, und
+  #       eine nie uebertragene heisst „fehlt"; wer blockiert ist, bekommt GAR
+  #       KEINE Antwort, und die Frage erreicht nicht einmal den Antwort-Weg.
+  #       Harness aus `group-leave-fanout-wire.spec.ts`; der Port wird
+  #       VERGEBEN (`signaling-server/test-port.mjs`), kein neues festes Band.
+  #       Budget je Test 150 s ueber angemeldeten 125,5 / 100 / 87,5 s (Summe
+  #       bis zum `});` und in die Helfer hinein, Regel oben).
+  #       GEMESSEN gegen f762cdc3 plus Umbau: hier (Node v22.22.1) heil gruen,
+  #       auf der Gate-Maschine (v22.23.2, eigene Buehne, einzeln) heil 3/3
+  #       gruen und W1b (kein Gedaechtnis fuer die Datei-Quittung) 3/3 rot.
+  #       Messung dort: Frage+Antwort 709-735 Byte gegen 2 201 082-2 204 395
+  #       Byte fuer die Uebertragung derselben 1-MiB-Datei. Mutanten samt Halt
+  #       in Card 0.69. Der Block-Fall wartet die Antwort-Drossel (2 s) ab —
+  #       ohne das blieb der Mutant „Block-Riegel im Empfang ausgebaut" 0/3
+  #       gruen, weil die Drossel die zweite Frage verschluckte.
+  tests/delivery-ask-wire.spec.ts
   # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
   # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg
   # nur die Durchreise: er haelt die Maske, die im Kreis angestossen wurde.

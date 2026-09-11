@@ -319,7 +319,11 @@ async function buildPerson(deviceCount) {
   // Ein Satz, der traegt, ist laenger als ein Achselzucken. 40 Zeichen ist die
   // Untergrenze, nicht das Ziel — sie faengt `""`, `"—"` und `"n/a"`.
   const MIN = 40;
-  const spalten = ["targets", "wake", "durability", "mirror", "offline"];
+  // `ask` seit 1816 (Card 0.69): acht Zeilen sagen „fragt nicht" und brauchen
+  // dafuer einen Satz. Ob die Spalte zu den uebrigen passt (fragt nur, wer
+  // quittiert), prueft `delivery-ask.smoke.mjs`; hier nur, dass sie da ist und
+  // ihr Nein begruendet.
+  const spalten = ["targets", "wake", "durability", "mirror", "offline", "ask"];
   let leer = 0;
   let saetze = 0;
   for (const sorte of SORTEN) {

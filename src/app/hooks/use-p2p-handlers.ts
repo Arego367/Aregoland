@@ -25,9 +25,11 @@ import {
   shouldAnswerDeliveryState,
   markPacketSent,
   wasRecentlySent,
+  unmarkPacketSent,
   packetKey,
   MAX_UNACKED_SEND_ATTEMPTS,
 } from "@/app/lib/contact-delivery";
+import { askBeforeResend } from "@/app/lib/delivery-ask";
 import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
@@ -1182,6 +1184,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (ok) clearPendingChatClear(roomId);
         }
 
+        // 1816 (Card 0.69): ERST FRAGEN, DANN NACHSENDEN. Was die Gegenseite
+        // schon hat, räumt ihre Antwort über denselben Weg wie `msg_ack`
+        // (`onDeliveryAck` unten) — beide Warteschlangen werden darum erst
+        // danach gelesen. Keine Antwort binnen der Frist: alles geht raus wie
+        // vorher. Die Frage deckt auch Aufgaben und Termine dieses Raums; deren
+        // Flush wartet auf dieselbe Antwort, statt eine zweite zu stellen.
+        await askBeforeResend(manager, roomId);
+
         const pending = loadPendingMessages(roomId);
         if (pending.length > 0) {
           // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
@@ -1226,14 +1236,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // ausstehender Quittung nicht doppelt senden.
             const pkey = packetKey(roomId, 'msg', item.msgId);
             if (wasRecentlySent(pkey)) continue;
+            // 1816: die Marke VOR dem Senden. Dieser Flush und die Delta-Antwort
+            // warten auf dieselbe Nachfrage und laufen danach im selben Takt los;
+            // setzte jeder die Marke erst nach seinem `await`, kämen beide an
+            // der Prüfung vorbei und schickten die Nachricht zweimal (Befund der
+            // Korrektheits-Prüfung). Scheitert das Senden, wird sie zurückgenommen.
+            markPacketSent(pkey);
             // 886b: Ein Container-Diskussions-Kommentar (5.51) trägt `relatedTaskId` —
             // er muss als task_discussion nachgehen, sonst verlöre er beim Nachreichen
             // die Aufgaben-Pille und stünde beim Empfänger als loser Chat-Text.
             const ok = item.relatedTaskId
               ? await manager.sendTaskDiscussion(roomId, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
               : await manager.send(roomId, item.text, item.msgId);
-            if (!ok) break;
-            markPacketSent(pkey);
+            if (!ok) { unmarkPacketSent(pkey); break; }
             delivered1to1.push(item.msgId);
             // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
             // Sende-Durchläufen den Eintrag aufgeben (still blockierende Gegenseite).
@@ -3210,7 +3225,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // eine 1:1-Datei nach dem Zusammenbau über denselben `msg_ack`-Kanal (ID =
       // chunkId = msgId). Beides aus der Outbox + der Sende-Historie räumen (bestätigt
       // = angekommen = nie wieder nachliefern).
-      void removePendingFiles(roomId, msgIds);
+      const files = removePendingFiles(roomId, msgIds);
       for (const id of msgIds) {
         forgetContactSend(roomId, 'msg', id);
         forgetContactSend(roomId, 'file', id);
@@ -3219,6 +3234,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
         for (const msgId of msgIds) activeChatStatusRef.current(msgId, 'delivered');
       }
+      // 1816: das Räumen der Datei-Warteschlange ist asynchron (IndexedDB). Wer
+      // danach nachsenden will — die Antwort auf die Nachfrage vor dem
+      // Nachsenden —, wartet darauf; sonst läse der Flush die Datei noch und
+      // schickte sie doch.
+      return files;
     });
 
     // 448ag: KEINE Empfangs-Quittung binnen Frist → der (scheinbar offene) Kanal
@@ -3267,6 +3287,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerDeviceId = getPeerIdFromRoomId(roomId, me?.deviceId);
       if (!peerDeviceId) return;
       void (async () => {
+        // 1816 (Card 0.69): auch dieser Weg sendet nach — also fragt er vorher.
+        // Was die Gegenseite schon hat, räumt ihre Antwort samt Sende-Historie
+        // (`forgetContactSend`), und das Delta unten enthält es dann nicht mehr.
+        // Läuft schon eine Frage für diesen Raum (der Flush beim Verbinden),
+        // wartet er auf deren Antwort.
+        await askBeforeResend(manager, roomId);
         const { entries, maxSeq } = buildContactDelta(roomId, since);
         let lastOk = since ?? 0;
         for (const entry of entries) {
@@ -3304,12 +3330,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!m) return 'gone';
       const pkey = packetKey(roomId, 'msg', domKey);
       if (wasRecentlySent(pkey)) return 'sent';
+      // 1816: die Marke VOR dem Senden — derselbe Grund wie im Flush (beide
+      // laufen nach der Nachfrage im selben Takt los).
+      markPacketSent(pkey);
       // Container-Diskussions-Kommentare tragen relatedTaskId → als task_discussion
       // nachsenden, damit der Empfänger sie wieder dem Container zuordnet.
       const ok = m.relatedTaskId
         ? await manager.sendTaskDiscussion(roomId, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '')
         : await manager.send(roomId, m.text, m.id);
-      if (ok) markPacketSent(pkey);
+      if (!ok) unmarkPacketSent(pkey);
       return ok ? 'sent' : 'failed';
     });
     registerContactRebuilder('file', async (roomId, domKey) => {
@@ -3336,6 +3365,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 1645a: derselbe Weg für die Termin-Einladung — sie hat seitdem eine
     // Sende-Historie, also gehört ihr auch der Nachlieferer, der sie liest.
     registerCalendarContactRebuilders(manager);
+
 
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
     manager.onMessageEdit((roomId, msgId, newText) => {

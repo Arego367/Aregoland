@@ -37,6 +37,14 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { noteDeliveryReceipts, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
+import {
+  answerHaveItems,
+  applyHaveAnswer,
+  parseHaveItems,
+  recordIssuedAcks,
+  shouldAnswerHaveRequest,
+  type HaveItem,
+} from '@/app/lib/contact-delivery';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
@@ -105,6 +113,9 @@ export interface P2PIdentityInfo {
   /** 802 (4.77): Die Gegenseite versteht die Empfangs-Bestätigungs-Steuerpakete
    *  (`delivery_state_request`/`delivery_state`, Datei-Quittung). */
   deliveryCapable?: boolean;
+  /** 1816 (Card 0.69): Die Gegenseite versteht die Nachfrage vor dem
+   *  Nachsenden (`delivery_have_request`/`delivery_have`). */
+  haveCapable?: boolean;
 }
 
 /**
@@ -609,6 +620,12 @@ const FILE_DELIVERY_ACK_TIMEOUT_MS = 30_000;
 // bisher bei Stück 0 an. Kurz gehalten: es kostet einmal Hin und Zurück.
 const FILE_RESUME_TIMEOUT_MS = 5_000;
 
+// 1816 (Card 0.69): So lange wartet die Nachfrage vor dem Nachsenden auf einer
+// frischen Leitung darauf, dass die Gegenseite sich vorstellt. Danach wird
+// ungefragt nachgesendet wie vorher; eine ältere Gegenseite ohne die Fähigkeit
+// meldet sich mit ihrer Vorstellung sofort ab.
+const HAVE_CAPABILITY_WAIT_MS = 3_000;
+
 // 666: Kurze Pong-Frist NUR für die Anruf-Weck-Pfade (ensureFreshConnection
 // mit urgent=true — eingehender Anruf-Push / Annehmen am gesperrten Gerät).
 // Beim Annehmen am gesperrten Gerät ist die WebView gerade aufgetaut und ihre
@@ -686,6 +703,12 @@ interface Conn {
    *  ein alter Client bekäme sie sonst als Chat-Text zu sehen bzw. quittierte
    *  Dateien nie. `pkt_ack`/`_ob` brauchen kein Gate (alte Clients ignorieren `_ob`). */
   peerDeliveryCapable?: boolean;
+  /** 1816 (Card 0.69): Die Gegenseite hat gemeldet, dass sie die Nachfrage vor
+   *  dem Nachsenden versteht (`haveCapable`) — gesetzt an derselben Stelle wie
+   *  {@link peerDeliveryCapable}. Ein EIGENES Merkmal und nicht dasselbe: ein
+   *  Client, der die Quittungen kennt, aber die Frage nicht, bekäme sie sonst als
+   *  Chat-Text zu sehen. */
+  peerHaveCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -712,7 +735,9 @@ function genCallSignalNonce(): string {
   catch { return `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 }
 
-type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void;
+// Darf ein Versprechen zurückgeben: das Quittungs-Gedächtnis (1816) wartet,
+// bis der Empfangs-Handler fertig ist.
+type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void | Promise<void>;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
@@ -1713,16 +1738,20 @@ export class P2PManager {
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
   // Empfänger wecken + Nachricht nachsenden. pendingDeliveryAcks hält die
   // laufenden Timer pro Nachrichten-ID, damit eine eintreffende Quittung sie löscht.
-  private deliveryAckCb: ((roomId: string, msgIds: string[]) => void) | null = null;
+  private deliveryAckCb: ((roomId: string, msgIds: string[]) => void | Promise<void>) | null = null;
   // 802 (4.77): Timeout-Callback trägt KEIN text mehr — die Nachricht liegt seit
   // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
   private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
   private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
   // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen, `_ob`→`pkt_ack`) und die
   // „was kam seit X?"-Delta-Steuerpakete.
-  private packetAckCb: ((roomId: string, ackIds: string[]) => void) | null = null;
+  private packetAckCb: ((roomId: string, ackIds: string[]) => void | Promise<void>) | null = null;
   private deliveryStateRequestCb: ((roomId: string, since: number | null) => void) | null = null;
   private deliveryStateCb: ((roomId: string, maxSeq: number) => void) | null = null;
+  // 1816 (Card 0.69): wer darauf wartet, dass sich die Gegenseite auf einer
+  // frischen Leitung vorstellt (id-Handshake) — dann steht fest, ob sie die
+  // Nachfrage vor dem Nachsenden versteht.
+  private haveCapWaiters = new Map<string, Array<(capable: boolean) => void>>();
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
   private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => void) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
@@ -1992,14 +2021,52 @@ export class P2PManager {
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
   onContactRemoved(cb: ContactRemovedCb) { this.contactRemovedCb = cb; }
   // 448ag: Zustell-Quittung bestätigt / blieb aus.
-  onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void) { this.deliveryAckCb = cb; }
+  // Darf ein Versprechen zurückgeben: die Antwort auf die Nachfrage (1816) wartet
+  // auf das Räumen, bevor nachgesendet wird — sonst ginge der Eintrag doch raus.
+  onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void | Promise<void>) { this.deliveryAckCb = cb; }
   onDeliveryAckTimeout(cb: (roomId: string, msgId: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
   // 802 (4.77): Empfangs-Bestätigung zwischen Personen.
-  onPacketAck(cb: (roomId: string, ackIds: string[]) => void) { this.packetAckCb = cb; }
+  onPacketAck(cb: (roomId: string, ackIds: string[]) => void | Promise<void>) { this.packetAckCb = cb; }
   onDeliveryStateRequest(cb: (roomId: string, since: number | null) => void) { this.deliveryStateRequestCb = cb; }
   onDeliveryState(cb: (roomId: string, maxSeq: number) => void) { this.deliveryStateCb = cb; }
   /** 802 (4.77): Versteht die Gegenseite die Empfangs-Bestätigungs-Steuerpakete? */
   peerSupportsDelivery(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable === true; }
+  /** 1816 (Card 0.69): Versteht die Gegenseite die Nachfrage vor dem Nachsenden? */
+  peerSupportsHaveAsk(roomId: string): boolean {
+    const c = this.conns.get(roomId);
+    return c?.peerDeliveryCapable === true && c?.peerHaveCapable === true;
+  }
+  /**
+   * 1816 (Card 0.69): wartet, bis die Gegenseite sich auf dieser Leitung
+   * vorgestellt hat (id-Handshake), und sagt dann, ob sie die Nachfrage versteht.
+   * Steht es schon fest, sofort; ohne Leitung `false`; nach der Frist `false`
+   * (dann wird nachgesendet wie vorher). Auf einer frischen Leitung kommt der
+   * erste Flush beim Öffnen des Kanals, BEVOR die Vorstellung der Gegenseite
+   * verarbeitet ist — ohne dieses Warten ginge gerade die erste Wiederholung
+   * ungefragt hinaus.
+   */
+  awaitHaveCapability(roomId: string, timeoutMs: number = HAVE_CAPABILITY_WAIT_MS): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!c || !this.isEncryptionReady(c)) return Promise.resolve(false);
+    if (c.peerHaveCapable !== undefined) return Promise.resolve(this.peerSupportsHaveAsk(roomId));
+    return new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (capable: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(capable && this.peerSupportsHaveAsk(roomId));
+      };
+      const timer = setTimeout(() => {
+        const list = this.haveCapWaiters.get(roomId);
+        if (list) this.haveCapWaiters.set(roomId, list.filter((f) => f !== finish));
+        finish(false);
+      }, timeoutMs);
+      const list = this.haveCapWaiters.get(roomId) ?? [];
+      list.push(finish);
+      this.haveCapWaiters.set(roomId, list);
+    });
+  }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => void) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
@@ -2294,11 +2361,33 @@ export class P2PManager {
   }
 
   /**
+   * 1816 (Card 0.69): eine ausgestellte Text-/Datei-Quittung ins Gedächtnis —
+   * erst, wenn der Empfangs-Handler fertig ist. Die Quittung selbst geht wie
+   * bisher sofort hinaus; das Gedächtnis wartet, weil es beim Wiederverbinden
+   * für eine VERLORENE Quittung einspringt: stürbe die App zwischen Quittung und
+   * Ablegen, stünde dort sonst ein „liegt hier" für etwas, das nie abgelegt
+   * wurde, und die Frage machte den Verlust endgültig. Wirft der Handler, wird
+   * nichts gemerkt — dann heißt die Antwort „fehlt", und es wird nachgesendet.
+   * Was der Handler mit der Nachricht getan hat, zählt nicht (**P9**, siehe
+   * `recordIssuedAcks`).
+   */
+  private rememberReceiptWhenHandled(roomId: string, ids: string[], handled: unknown): void {
+    if (!roomId.includes(':') || ids.length === 0) return;
+    void Promise.resolve(handled).then(() => recordIssuedAcks(roomId, ids), () => undefined);
+  }
+
+  /**
    * 802 (4.77): Generische Paket-Quittung. Der Empfänger echot die `_ob`-Ack-IDs
    * eines verarbeiteten Aufgaben-/Listen-Pakets zurück; der Absender räumt daraufhin
    * den Warteschlangen-Eintrag. Best-effort (wie `msg_ack`).
    */
   private async sendPacketAck(roomId: string, ackIds: string[]): Promise<void> {
+    // 1816 (Card 0.69): das Quittungs-Gedächtnis — VOR der Leitungs-Prüfung.
+    // Geht die Quittung nicht mehr hinaus, ist das genau der Fall, für den es
+    // da ist: der Absender fragt beim Wiederverbinden, und die Antwort ersetzt
+    // die verlorene Quittung, statt das Paket noch einmal kommen zu lassen.
+    // Gerufen wird hier erst, wenn der Handler das Paket verarbeitet hat.
+    recordIssuedAcks(roomId, ackIds);
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c) || ackIds.length === 0) return;
     try {
@@ -2335,6 +2424,78 @@ export class P2PManager {
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
+  }
+
+  /**
+   * 1816 (Card 0.69): „das habe ich für dich — hast du es schon?". Geht nur an
+   * eine Gegenseite, die die Frage versteht, und nie an eine blockierte.
+   *
+   * NUR ÜBER DIE GEPRÜFTE LINIE (`chatFailClosed`), obwohl sie keinen Inhalt
+   * trägt. Sie trägt die Kennungen GEHALTENER Inhalte — auch solcher, die der
+   * Linien-Riegel gerade zurückhält und die nie über eine ungeprüfte Leitung
+   * gingen —, und ihre Antwort räumt Warteschlangen. Wer auf einer ungeprüften
+   * Leitung dazwischensitzt, bekäme mit der Frage genau die Kennungen, mit denen
+   * er eine Antwort fälschen und die gehaltenen Sendungen still verschwinden
+   * lassen könnte (Befund der Sicherheits-Prüfung, 1816). Die erste Fassung
+   * hatte den Riegel, eine zweite nahm ihn als „Steuer-Signal" heraus — das war
+   * falsch. Fragen auf einer ungeprüften Leitung brächte ohnehin nichts: das
+   * Nachsenden danach ist dort genauso zurückgehalten. `false` heißt: nicht
+   * gefragt — dann wird nachgesendet wie vorher.
+   */
+  async sendDeliveryHaveRequest(roomId: string, pid: string, items: HaveItem[]): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c) || items.length === 0) return false;
+    if (!this.peerSupportsHaveAsk(roomId) || this.isBlockedRoom(roomId)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const body = JSON.stringify({ _t: 'delivery_have_request', pid, items });
+      const encrypted = await this.encryptForConn(c, body, 'delivery_have_request');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /**
+   * 1816 (Card 0.69): die Antwort — eine TEILMENGE der gefragten Kennungen, die
+   * hier schon liegen. Nie an eine blockierte Gegenseite (deren Frage kommt gar
+   * nicht erst an, der Empfangs-Zweig verwirft sie vorher; der Riegel hier deckt
+   * den Fall, dass zwischen Frage und Antwort blockiert wurde). Nur über die
+   * geprüfte Linie, aus demselben Grund wie die Frage.
+   */
+  private async sendDeliveryHave(roomId: string, pid: string, have: string[]): Promise<void> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return;
+    if (this.isBlockedRoom(roomId) || (await this.chatFailClosed(roomId))) return;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify({ _t: 'delivery_have', pid, have }), 'delivery_have');
+      c.channel.send(encrypted);
+    } catch { /* ohne Antwort sendet der Fragende nach — der sichere Ausgang */ }
+  }
+
+  /**
+   * Der EINE Räum-Weg für eine Bestätigung — ob sie als Quittung kam
+   * (`msg_ack`/`pkt_ack`) oder als Antwort auf die Nachfrage (1816). `via` sagt
+   * nur der Sonde, welche von beiden; geräumt wird identisch, damit kein zweiter
+   * Merker entsteht, der anders aufräumt als der erste.
+   */
+  private async takeReceipts(
+    roomId: string,
+    msgIds: string[],
+    packetIds: string[],
+    via: 'ack' | 'ask',
+  ): Promise<void> {
+    if (msgIds.length) {
+      for (const id of msgIds) {
+        const t = this.pendingDeliveryAcks.get(id);
+        if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(id); }
+      }
+      noteDeliveryReceipts(roomId, msgIds, via); // Zustell-Sonde, Card 0.68
+      await this.deliveryAckCb?.(roomId, msgIds);
+    }
+    if (packetIds.length) {
+      noteDeliveryReceipts(roomId, packetIds, via); // Zustell-Sonde, Card 0.68
+      await this.packetAckCb?.(roomId, packetIds);
+    }
   }
 
   /**
@@ -4051,6 +4212,7 @@ export class P2PManager {
       const payload = JSON.parse(c.identityPayload);
       payload.signalCapable = !!this.signalStore;
       payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
+      payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
@@ -4131,7 +4293,16 @@ export class P2PManager {
       // rausgehen (peerSupportsDelivery).
       if (idSelfCertified && info.deviceId) {
         const capPeerId = this.peerForRoom(c.roomId) || info.deviceId;
-        if (capPeerId === info.deviceId) c.peerDeliveryCapable = info.deliveryCapable === true;
+        if (capPeerId === info.deviceId) {
+          c.peerDeliveryCapable = info.deliveryCapable === true;
+          c.peerHaveCapable = info.haveCapable === true;
+          // 1816: wer auf die Vorstellung gewartet hat, bekommt jetzt die Antwort.
+          const waiters = this.haveCapWaiters.get(c.roomId);
+          if (waiters) {
+            this.haveCapWaiters.delete(c.roomId);
+            for (const w of waiters) w(c.peerHaveCapable === true);
+          }
+        }
       }
       // 379e: Live-Pre-Key-Bundle der Gegenseite prüfen + lernen. Nur, wenn
       // die behauptete Geräte-ID auch die erwartete Pair-Room-Gegenseite ist;
@@ -4296,9 +4467,12 @@ export class P2PManager {
       });
       return;
     }
-    this.messageCb?.(entry.roomId, base);
+    const handled = this.messageCb?.(entry.roomId, base);
     // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
-    if (c.roomId.includes(':')) void this.sendDeliveryAck(entry.roomId, [chunkId]);
+    if (c.roomId.includes(':')) {
+      void this.sendDeliveryAck(entry.roomId, [chunkId]);
+      this.rememberReceiptWhenHandled(entry.roomId, [chunkId], handled);
+    }
   }
 
   private bindChannel(c: Conn, ch: RTCDataChannel) {
@@ -4390,25 +4564,47 @@ export class P2PManager {
           // diese IDs löschen (Zustellung bestätigt) und Status festschreiben.
           try {
             const ids = JSON.parse(text) as string[];
-            if (Array.isArray(ids)) {
-              for (const id of ids) {
-                const t = this.pendingDeliveryAcks.get(id);
-                if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(id); }
-              }
-              noteDeliveryReceipts(c.roomId, ids); // Zustell-Sonde, Card 0.68
-              this.deliveryAckCb?.(c.roomId, ids);
-            }
+            if (Array.isArray(ids)) await this.takeReceipts(c.roomId, ids, [], 'ack');
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pkt_ack') {
           // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Absender
           // räumt die quittierten Warteschlangen-Einträge (removeTaskPendingByAckIds).
           try {
             const ids = JSON.parse(text) as string[];
-            if (Array.isArray(ids) && ids.length) {
-              noteDeliveryReceipts(c.roomId, ids); // Zustell-Sonde, Card 0.68
-              this.packetAckCb?.(c.roomId, ids);
-            }
+            if (Array.isArray(ids) && ids.length) await this.takeReceipts(c.roomId, [], ids, 'ack');
           } catch { /* ignorieren */ }
+        } else if (msg.t === 'delivery_have_request') {
+          // 1816 (Card 0.69): „das habe ich für dich — hast du es schon?". Die
+          // Antwort nennt nur gefragte Kennungen, die dieses Gerät in diesem Raum
+          // schon QUITTIERT hat — allein aus dem Quittungs-Gedächtnis, nie aus dem
+          // Verlauf (P9). Blockierte Absender kommen hier nicht an — der Riegel
+          // oben hat ihr Paket schon vor dem Entschlüsseln verworfen.
+          //
+          // Der innere `_t` muss derselbe sein wie der Umschlag: der Riegel für
+          // Unbekannte (`dropUnknownNonGroup`) liest den inneren, und ein Paket,
+          // das sich innen als Kreis-Verkehr ausgibt, käme sonst an ihm vorbei
+          // (Befund der Sicherheits-Prüfung). Und höchstens eine Antwort je Raum
+          // in kurzem Abstand — eine Frage-Serie bekommt keine Antwort-Serie.
+          try {
+            const parsed = JSON.parse(text) as { _t?: unknown; pid?: unknown; items?: unknown };
+            const pid = typeof parsed?.pid === 'string' && parsed.pid.length <= 64 ? parsed.pid : null;
+            const items = parseHaveItems(parsed?.items);
+            if (parsed?._t === 'delivery_have_request' && pid && items.length && c.roomId.includes(':')
+                && shouldAnswerHaveRequest(c.roomId)) {
+              await this.sendDeliveryHave(c.roomId, pid, answerHaveItems(c.roomId, items));
+            }
+          } catch { /* ignorieren — der Fragende sendet nach */ }
+        } else if (msg.t === 'delivery_have') {
+          // 1816 (Card 0.69): die Antwort auf die eigene Frage. Geräumt wird über
+          // denselben Weg wie eine Quittung, und NUR, wonach gefragt wurde.
+          try {
+            const parsed = JSON.parse(text) as { _t?: unknown; pid?: unknown; have?: unknown };
+            if (parsed?._t !== 'delivery_have') return;
+            await applyHaveAnswer(c.roomId, parsed?.pid, parsed?.have, {
+              messages: (ids) => this.takeReceipts(c.roomId, ids, [], 'ask'),
+              packets: (ids) => this.takeReceipts(c.roomId, [], ids, 'ask'),
+            });
+          } catch { /* ignorieren — ohne gültige Antwort läuft die Uhr ab */ }
         } else if (msg.t === 'delivery_state_request') {
           // 802 (4.77): „was kam seit X?" — der Handler baut das Delta, rekonstruiert
           // die fehlenden Pakete aus den Domänen-Stores und liefert sie nach.
@@ -4871,7 +5067,7 @@ export class P2PManager {
                   const fileData = buf.chunks.join('');
                   const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
-                  this.messageCb?.(buf.roomId, {
+                  const handled = this.messageCb?.(buf.roomId, {
                     text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
                     timestamp: ts,
                     type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
@@ -4883,7 +5079,10 @@ export class P2PManager {
                   // 802 (4.77): 1:1-Datei quittieren — über denselben `msg_ack`-Kanal
                   // wie Text (ID = chunkId = msgId). Der Absender räumt daraufhin die
                   // Datei aus seiner Outbox (onDeliveryAck → removePendingFiles).
-                  if (c.roomId.includes(':')) void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
+                  if (c.roomId.includes(':')) {
+                    void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
+                    this.rememberReceiptWhenHandled(buf.roomId, [parsed.chunkId], handled);
+                  }
                   this.fileBuffers!.delete(parsed.chunkId);
                 }
               }
@@ -4947,11 +5146,12 @@ export class P2PManager {
                 incoming.relatedTaskId = parsed.relatedTaskId;
                 incoming.relatedTaskTitle = parsed.relatedTaskTitle;
               }
-              this.messageCb?.(c.roomId, incoming);
+              const handled = this.messageCb?.(c.roomId, incoming);
               // 448ag: Automatische Empfangs-Quittung zurück an den Absender —
               // beweist, dass diese (lebende) Gegenseite die Nachricht hat, sodass
               // der Absender seinen Weck-Push-Timer löscht.
               void this.sendDeliveryAck(c.roomId, [parsed.id]);
+              this.rememberReceiptWhenHandled(c.roomId, [parsed.id], handled);
             } else {
               this.messageCb?.(c.roomId, { text, timestamp: ts });
             }
@@ -4972,6 +5172,11 @@ export class P2PManager {
 
   /** RTCPeerConnection + DataChannel aufräumen, WS bleibt offen */
   private teardownPeer(c: Conn) {
+    // 1816: die Fähigkeit zur Nachfrage gilt für DIESE Sitzung. Bliebe sie über
+    // einen Abriss stehen, ginge die Frage an eine Gegenseite, die inzwischen
+    // eine ältere Fassung fahren kann — dort erschiene sie als Chat-Text (Befund
+    // der Korrektheits-Prüfung). Die nächste Vorstellung setzt sie neu.
+    c.peerHaveCapable = undefined;
     c.channel?.close();
     c.channel = null;
     c.pc?.close();

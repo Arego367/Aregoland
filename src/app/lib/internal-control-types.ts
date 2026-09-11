@@ -46,6 +46,10 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   // + „was kam seit X?"-Delta. Netz für neue Clients, damit ein durchgefallener
   // Steuerrahmen nie als Chat-Text erscheint (die drei haben eigene Empfangs-Zweige).
   'pkt_ack', 'delivery_state_request', 'delivery_state',
+  // 1816 (Card 0.69): die Nachfrage vor dem Nachsenden und ihre Antwort. Beide
+  // tragen ihren `_t` im Paket, damit dieses Netz sie auch dann erkennt, wenn
+  // der Umschlag-Typ unterwegs verlorengeht.
+  'delivery_have_request', 'delivery_have',
 ]);
 
 /**

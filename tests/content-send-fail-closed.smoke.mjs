@@ -98,6 +98,13 @@ const CONTENT_SENDS = [
   'sendProfileShare', 'sendAvatarChunks', 'sendDeviceRoster',
   // Gruppen-Fan-out — riegelt je Ziel-Leitung (chatFailClosed(target.roomId))
   'sendGroupText', 'sendGroupFile', 'sendGroupEvent',
+  // 1816: die Nachfrage vor dem Nachsenden. KEIN Inhalt — aber die Kennungen
+  // GEHALTENER Inhalte, und ihre Antwort raeumt Warteschlangen. Auf einer
+  // ungeprueften Leitung bekaeme ein Dazwischensitzender genau die Kennungen, mit
+  // denen er eine Antwort faelschen und gehaltene Sendungen still verschwinden
+  // lassen koennte (Sicherheits-Pruefung in 1816). Darum geriegelt; ohne Frage
+  // wird nachgesendet wie vorher, und das ist dort ohnehin zurueckgehalten.
+  'sendDeliveryHaveRequest',
 ];
 
 /**

@@ -42,8 +42,15 @@
  * die Ziele auf, entscheidet die Reihenfolge (vormerken vor oder nach dem
  * Senden), weckt die nicht erreichten und stößt den eigenen Spiegel an. Der
  * Aufrufer liefert nur die BYTES und die feature-eigenen Speicher-Griffe
- * ({@link DeliveryWire}). Das ist die eigentliche Reduktion: die fünf Spalten
+ * ({@link DeliveryWire}). Das ist die eigentliche Reduktion: die Spalten
  * kommen aus der Tabelle, nicht aus dem Feature.
+ *
+ * EINE SPALTE LIEST DIE TÜR SELBST NICHT, und das ist richtig so: `ask` (seit
+ * 1816) sagt, ob die Warteschlange einer Sorte die Gegenseite fragt, bevor sie
+ * NACHSENDET. Die Tür sendet je Ziel genau einmal; das Nachsenden läuft über die
+ * Warteschlangen beim nächsten Verbinden (`delivery-ask.ts`), und dort wird die
+ * Spalte gelesen — für jeden wartenden Eintrag über die Zeile seiner Sorte, nicht
+ * über eine Liste daneben (Card 0.69).
  *
  * DIE ZEILEN SIND DER IST-ZUSTAND, NICHT DER WUNSCH. Jede Zeile sagt, was ihre
  * Sorte HEUTE tut — samt der bekannten Defekte. Das ist Absicht und die
@@ -108,7 +115,7 @@
  *    in beide Richtungen, die Familien-Belohnung. Sie sind hier ABSICHTLICH
  *    nicht deklariert: eine geratene Zeile ist schlimmer als keine, sie sagt dem
  *    nächsten Leser, worauf er sich verlassen darf, und liegt daneben
- *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre fünf Spalten
+ *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre Spalten
  *    vorher und trägt sie ein.
  *
  * SECHS ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
@@ -212,7 +219,7 @@ export function makeAckId(): string {
  *
  * Eine neue Sorte hier anzuhängen genügt NICHT: {@link DELIVERY_RULES} ist ein
  * `Record` über genau diese Union, also verlangt der Übersetzer im selben Zug
- * eine vollständige Zeile mit allen fünf Spalten. Genau das ist der Punkt.
+ * eine vollständige Zeile mit allen Spalten. Genau das ist der Punkt.
  */
 export type DeliveryKind =
   | "message"
@@ -457,14 +464,62 @@ export type OfflineRule =
   | { then: "relay-drops"; why: string };
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 6 — wird vor dem Nachsenden gefragt?
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Fragt die Warteschlange dieser Sorte die Gegenseite, was sie schon hat, BEVOR
+ * sie die Nutzlast noch einmal schickt (Deckblatt 1816, Card 0.69)?
+ *
+ * DIE ANTWORT IST DIE QUITTUNG, DIE EIN NACHSENDEN AUSLÖSEN WÜRDE — nicht mehr.
+ * Die Gegenseite antwortet allein aus dem Gedächtnis der Quittungen, die sie in
+ * diesem Raum schon ausgestellt hat; der Absender räumt, was dort steht, über
+ * denselben Weg wie eine Quittung. Die Antwort nennt nur Kennungen, nach denen
+ * gefragt wurde — also nur, was der Fragende selbst geschickt hat —, und sie
+ * sagt „quittiert", nie „gelesen", „geöffnet", „gelöscht" oder „weitergegeben"
+ * (**P9**). Aus dem Verlauf der Gegenseite wird bewusst NICHT geantwortet: das
+ * machte die Frage zum Orakel darüber, was der Mensch dort getan hat.
+ *
+ * DARUM FRAGT NUR, WER EINE QUITTUNG HAT. Eine Sorte, die ihren Eintrag über den
+ * eigenen Sende-Erfolg räumt (`own-send-ok`), hat keinen Quittungs-Weg; eine
+ * Frage müsste ihn erst erfinden. Diese Spalte ist trotzdem eine eigene und kein
+ * Ableitungs-Ergebnis aus `clearedBy`: sie sagt, WELCHE Quittung die Antwort
+ * ersetzt (`by`), und ein Nein trägt seinen Grund. Dass „fragt" und
+ * „quittiert" zusammenpassen, hält `tests/delivery-ask.smoke.mjs` fest.
+ *
+ * Gemessen ist dabei auch, was die Frage NICHT tut: Doppel beim Menschen
+ * verhindert sie nicht — die gab es nie, die Gegenseite räumt eine zweite
+ * Zustellung derselben Kennung beim Ablegen weg (Prüfer, 1801s §1, für
+ * Nachricht, Termin, Aufgabe und Datei). Ihr Gewinn sind Bytes.
+ */
+export type AskRule =
+  | {
+      asks: "before-resend";
+      /**
+       * WELCHE Quittung die Antwort ersetzt — und damit, unter welcher Kennung
+       * gefragt wird.
+       *
+       * `message-ack` — die msgId, auf die `msg_ack` quittiert (Text und Datei).
+       * Eine Datei-Quittung entsteht erst, wenn die Bytes zusammengesetzt sind;
+       * ein „quittiert" heißt bei ihr also „die Bytes kamen an".
+       *
+       * `door-ack` — die Quittungs-Kennung der Tür (`pkt_ack`, `_ob`).
+       */
+      by: "message-ack" | "door-ack";
+    }
+  | { asks: "never"; why: string };
+
+/* ────────────────────────────────────────────────────────────────────────────
  * Die Zeile
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Eine vollständige Sorten-Zeile: alle fünf Spalten, keine optional.
+ * Eine vollständige Sorten-Zeile: alle sechs Spalten, keine optional.
  *
  * Kein Feld ist `?`. Das ist der Riegel — wer eine Sorte anlegt und eine Spalte
- * offen lässt, bekommt einen Übersetzungsfehler, keine stille Vorgabe.
+ * offen lässt, bekommt einen Übersetzungsfehler, keine stille Vorgabe. Die
+ * sechste (`ask`) kam mit 1816 dazu, und genau so: jede Zeile musste sie im
+ * selben Zug beantworten, auch die, die nicht fragen.
  */
 export interface DeliveryRule {
   targets: TargetRule;
@@ -472,7 +527,17 @@ export interface DeliveryRule {
   durability: DurabilityRule;
   mirror: MirrorRule;
   offline: OfflineRule;
+  ask: AskRule;
 }
+
+/**
+ * Warum keine Kreis-Sorte fragt — derselbe Grund für alle fünf, darum einmal.
+ *
+ * Steht als Konstante statt fünfmal abgeschrieben: fünf Kopien desselben Satzes
+ * laufen auseinander, sobald jemand eine davon anfasst.
+ */
+const GROUP_ASK_WHY =
+  "Die Gegenseite quittiert diese Sorte nicht (`own-send-ok`), und die Antwort auf die Frage ist genau die Quittung, die ein Nachsenden auslösen würde. Wo es keine gibt, müsste die Frage einen Quittungs-Weg erst erfinden — dann erführe ein Mitglied über ein anderes, ob dessen Gerät etwas hat, und das erfährt es heute nicht (**P9**). Ein Quittungs-Weg im Kreis ist eine eigene Entscheidung, keine Nebenwirkung dieser Spalte. Gekostet ist dabei höchstens EIN Nachsenden je Ziel: vorgemerkt wird erst nach einem Fehlschlag, und der erste Sende-Erfolg räumt den Eintrag.";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Tabelle — der Ist-Zustand, Zeile für Zeile
@@ -484,7 +549,7 @@ export interface DeliveryRule {
  * Zeilen sind nachgefahren.
  *
  * ZUERST DIE BEDIENUNGSANLEITUNG FÜR DIE NÄCHSTE SORTE. Wer hier eine Zeile
- * anlegt, misst ihre fünf Spalten, statt sie zu schätzen — eine geratene Zeile
+ * anlegt, misst ihre Spalten, statt sie zu schätzen — eine geratene Zeile
  * ist schlimmer als keine (**A17**). Und wo eine Spalte leer bleibt, verlangt
  * ihr Datentyp einen Satz: nicht als Formalie, sondern weil genau diese Sätze
  * die Stellen sind, an denen bisher niemand hingesehen hat.
@@ -500,6 +565,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "on-send", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "message-ack" },
   },
 
   /**
@@ -523,6 +589,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
+    // Die Sorte, an der die Frage am meisten spart: ein Nachsenden überträgt die
+    // ganze Datei noch einmal, gemessen 2,77 Byte auf der Leitung je Byte Datei
+    // (Prüfer, 1801s §3) — und das, obwohl die Gegenseite sie hat, wenn nur ihre
+    // Quittung verlorenging.
+    ask: { asks: "before-resend", by: "message-ack" },
   },
 
   /**
@@ -573,6 +644,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /**
@@ -610,6 +682,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /**
@@ -627,6 +700,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /**
@@ -644,6 +718,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /**
@@ -679,6 +754,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /**
@@ -721,6 +797,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
   },
 
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
@@ -742,6 +819,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: {
       then: "drop",
       why: "20 s Vormerk-Fenster, dann „nicht erreichbar“ und die Klingel-Meldung wird per Anruf-Rücknahme weggeräumt. Nichts wird aufgehoben.",
+    },
+    ask: {
+      asks: "never",
+      why: "Ein Anruf wird nie nachgesendet (`parkAt: none`) — es gibt kein Nachsenden, vor dem gefragt werden könnte. Was nicht jetzt klingelt, klingelt gar nicht.",
     },
   },
 
@@ -766,6 +847,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: {
       then: "drop",
       why: "Der Empfänger verwirft jeden Ring, der älter als 45 s ist (Reconnect-Nachzügler); der Anrufer räumt nach 35 s die Klingel-Meldungen der Nie-Beigetretenen weg.",
+    },
+    ask: {
+      asks: "never",
+      why: "Wie beim 1:1-Anruf: nichts wartet, also wird nichts nachgesendet. Die Wiederholung innerhalb des Klingel-Fensters ist kein Nachsenden aus einer Warteschlange, sondern dasselbe Klingeln.",
     },
   },
 
@@ -797,6 +882,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       then: "relay-drops",
       why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646).",
     },
+    ask: {
+      asks: "never",
+      why: "Das Haus geht nicht durch diese Tür (`server-relay`, 1646) und hält beim Absender nichts vor (**S2**) — es gibt keine Warteschlange, die vor einem Nachsenden fragen könnte.",
+    },
   },
 
   /**
@@ -822,6 +911,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: GROUP_ASK_WHY },
   },
 
   /**
@@ -842,6 +932,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: GROUP_ASK_WHY },
   },
 
   /**
@@ -866,6 +957,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["group"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: GROUP_ASK_WHY },
   },
 
   /**
@@ -895,6 +987,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       why: "Der SCHALTER reist (Topf `group_areas` — welche Bereiche die Gruppe eingeschaltet hat), der INHALT nicht: die sechs Bereichs-Module melden sich nirgends am Verteiler an. Auf dem zweiten Gerät steht der Bereich also da und ist leer — die unangenehmste Gestalt der Lücke, denn ein leerer Bereich sieht aus wie „da war halt noch nichts“. Defekt, 1655.",
     },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: GROUP_ASK_WHY },
   },
 
   /**
@@ -921,6 +1014,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     mirror: { via: "pot", pots: ["moment"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: GROUP_ASK_WHY },
   },
 };
 

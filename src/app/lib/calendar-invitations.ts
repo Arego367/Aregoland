@@ -28,6 +28,8 @@ import {
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
 import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } from "@/app/lib/p2p-manager";
+import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const INVITATIONS_KEY = "aregoland_calendar_invitations";
 
@@ -494,6 +496,40 @@ export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]):
 }
 
 /**
+ * 1816 (Card 0.69): die Zeile der Zustell-Tür, unter der ein wartender
+ * Termin-Eintrag hinausging — oder `null` für eine Sendung ohne Zeile.
+ *
+ * Erschöpfend über alle Eintrags-Arten, dieselbe Form wie bei den Aufgaben
+ * (`deliveryKindOfPendingTask`, **A13**): eine neue Art übersetzt erst, wenn sie
+ * hier eingeordnet ist. Ob gefragt wird, sagt danach die Spalte `ask` der Zeile.
+ * Antwort, Vorschlag, Zeitfenster und Gegenvorschlag gehen nicht durch die Tür
+ * und haben darum keine — sie werden nachgesendet wie vor 1816 (**A17**).
+ */
+export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"]): DeliveryKind | null {
+  switch (kind) {
+    case "invite":
+      return "calendar";
+    case "invite_cancel":
+      return "calendar-revoke";
+    case "rsvp":
+    case "proposal":
+    case "proposal_response":
+    case "slot_request":
+    case "slot_response":
+    case "event_alternative_proposal":
+      return null;
+  }
+}
+
+// Die Termin-Warteschlange als Quelle der Nachfrage — nur Einträge mit
+// Quittungs-Kennung, wie bei den Aufgaben.
+registerAskSource("calendar", (roomId) =>
+  loadCalendarPending(roomId)
+    .filter((item) => typeof item.ackId === "string" && item.ackId.length > 0)
+    .map((item) => ({ kind: deliveryKindOfPendingCalendar(item.kind), id: item.ackId! })),
+);
+
+/**
  * Zählt einen ERFOLGREICHEN Sende-Durchlauf OHNE Quittung für einen
  * Outbox-first-Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden).
  * Der Flush wirft den Eintrag bei {@link MAX_UNACKED_SEND_ATTEMPTS} raus — eine
@@ -573,6 +609,9 @@ export function buildCalendarInviteMessage(
  * vor der Einladung an, die sie absagt.
  */
 export async function flushCalendarPendingQueue(manager: P2PManager, roomId: string): Promise<void> {
+  // 1816: erst fragen, dann nachsenden (Card 0.69) — dieselbe Stelle wie im
+  // Aufgaben-Flush, aus demselben Grund: zwei Aufrufer, EINE Frage darin.
+  await askBeforeResend(manager, roomId);
   // WIEDERHOLUNG, keine neue Ziel-Entscheidung: was hier liegt, hat die
   // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
   const raum = sendRoomForReplay(roomId);
