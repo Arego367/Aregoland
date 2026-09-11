@@ -36,6 +36,7 @@ import type {
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
+import { noteDeliveryReceipts, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
@@ -1665,6 +1666,13 @@ function emitPairPeerPresent(roomId: string): void {
 
 export class P2PManager {
   private conns = new Map<string, Conn>();
+
+  constructor() {
+    // Die Zustell-Sonde (Card 0.68) sieht über diesen Griff nach, welchen Weg die
+    // Leitung zu einem Ziel wirklich nimmt (`getStats`, gewähltes Kandidatenpaar).
+    // Nur lesend, und nur, wenn die Sonde eingeschaltet ist.
+    registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
+  }
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
   /** Gruppen-File-Transfer-Buffer (1188). Key = `${roomId}|${chunkId}`. */
   private groupFileBuffers: Map<string, {
@@ -4387,6 +4395,7 @@ export class P2PManager {
                 const t = this.pendingDeliveryAcks.get(id);
                 if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(id); }
               }
+              noteDeliveryReceipts(c.roomId, ids); // Zustell-Sonde, Card 0.68
               this.deliveryAckCb?.(c.roomId, ids);
             }
           } catch { /* ignorieren */ }
@@ -4395,7 +4404,10 @@ export class P2PManager {
           // räumt die quittierten Warteschlangen-Einträge (removeTaskPendingByAckIds).
           try {
             const ids = JSON.parse(text) as string[];
-            if (Array.isArray(ids) && ids.length) this.packetAckCb?.(c.roomId, ids);
+            if (Array.isArray(ids) && ids.length) {
+              noteDeliveryReceipts(c.roomId, ids); // Zustell-Sonde, Card 0.68
+              this.packetAckCb?.(c.roomId, ids);
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'delivery_state_request') {
           // 802 (4.77): „was kam seit X?" — der Handler baut das Delta, rekonstruiert

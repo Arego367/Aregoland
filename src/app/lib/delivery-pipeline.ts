@@ -173,6 +173,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import type { SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 
 /**
@@ -964,6 +965,18 @@ export interface DeliveryRequest {
    * Weck-Sorte, wenn die Zeile eine hat.
    */
   revoke?: boolean;
+  /**
+   * Die Kennung, auf die die Gegenseite quittiert — NUR wenn sie nicht die der
+   * Tür ist. Text und Datei quittieren auf ihre msgId (`msg_ack`), nicht auf die
+   * Quittungs-Kennung, die die Tür an `park`/`send` reicht; alle anderen Sorten
+   * mit Quittung benutzen die der Tür, und dann bleibt das hier leer.
+   *
+   * Gelesen wird es allein von der Zustell-Sonde (`delivery-diag.ts`), um die
+   * Zeit bis zur Quittung zu messen — an der Zustellung selbst ändert es nichts.
+   * Fehlt es, wo es nötig wäre, meldet die Sonde „noch keine Quittung" statt
+   * einer falschen Zeit: ein fehlendes Ja, nie ein falsches.
+   */
+  receiptId?: string;
 }
 
 /** In welcher Phase die Buchhaltung angestoßen wird. */
@@ -1225,6 +1238,10 @@ export async function deliver(
   }
 
   const targets = deliveryTargetsFor(kind, req);
+  // DIE SONDE (Card 0.68). `null`, solange sie aus ist — dann steht jede
+  // `probe?.`-Zeile unten still, und die Tür tut genau, was sie ohne tut. Ist
+  // sie an, wartet die Tür trotzdem auf nichts von ihr: gemessen wird daneben.
+  const probe = openDeliveryProbe(kind, rule, targets);
   const pendingDeviceIds: string[] = [];
   const parkedDeviceIds: string[] = [];
   const wokenDeviceIds: string[] = [];
@@ -1274,6 +1291,15 @@ export async function deliver(
     parkAt === "before-send" ||
     (parkAt === "before-send-if-acked" && wire.acknowledges?.(target) === true);
 
+  // Kommt für dieses Ziel eine Quittung zurück? Nur für die Sonde gefragt — die
+  // Antwort ist dieselbe, nach der die Tür oben vormerkt und die Kennung mintet.
+  const erwarteteQuittung = (target: DeliveryTarget): ReceiptExpectation =>
+    !wartetAufQuittung
+      ? "sort-no"
+      : parkAt === "before-send-if-acked" && wire.acknowledges?.(target) !== true
+        ? "peer-no"
+        : "yes";
+
   const park = async (target: DeliveryTarget): Promise<void> => {
     if (!wire.park) return;
     // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
@@ -1289,6 +1315,7 @@ export async function deliver(
       await park(target);
       bucheBeimVormerken(target);
     }
+    probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
     const ok = await wire.send(target, ackFuer(target));
     if (ok) {
       delivered = true;
@@ -1300,9 +1327,12 @@ export async function deliver(
         bucheBeimVormerken(target);
       }
     }
+    probe?.sent(target, ok, parkedDeviceIds.includes(target.deviceId));
   }
 
   const how = wakeInstructionFor(kind, req.revoke === true);
+  let wakeAudience = 0;
+  const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
   if (how && wire.wake) {
     const audience =
       rule.wake.via === "none"
@@ -1310,13 +1340,20 @@ export async function deliver(
         : rule.wake.audience === "all"
           ? targets
           : targets.filter((t) => pendingDeviceIds.includes(t.deviceId));
-    const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
+    wakeAudience = audience.length;
     const chosen = cap === null ? audience : audience.slice(0, cap);
     for (const target of chosen) {
-      await wire.wake(target, how);
+      // Die Marke und das Abholen umrahmen den Aufruf im SELBEN synchronen Zug:
+      // so gehört die Antwort des Servers bauartbedingt zu genau diesem Ziel.
+      const mark = probe?.wakeMark() ?? 0;
+      const woken = wire.wake(target, how);
+      probe?.woke(target, how, mark);
+      await woken;
       wokenDeviceIds.push(target.deviceId);
     }
   }
+
+  probe?.close({ parkedDeviceIds, wokenDeviceIds, how, canWake: !!wire.wake, wakeAudience, wakeCap: cap });
 
   return { delivered, targets, pendingDeviceIds, parkedDeviceIds, wokenDeviceIds, mirrored };
 }

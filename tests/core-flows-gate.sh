@@ -6853,6 +6853,32 @@ SMOKE_TESTS=(
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
   tests/mls-wiederverbinden.smoke.mjs
+  # DIE SONDE AN DER ZUSTELL-TUER (1825, Card 0.68 — P16, R10, S14). Die Tuer
+  #        (`delivery-pipeline.ts`; ihre Antworten misst
+  #        `delivery-pipeline.smoke.mjs`, ihre Benutzung
+  #        `delivery-pipeline-wired.smoke.mjs` — beide BEIM NAMEN, damit ein
+  #        spaeter eingeschobener Eintrag keinen Verweis still umbiegt) meldet
+  #        jede Zustellung an die Diagnose, freiwillig und auf dem Geraet.
+  #        DIE ZUSICHERUNGEN, die hier niemand sonst traegt: aus heisst aus
+  #        (keine Zeile, keine Leitung gefragt); jede Sorte der Tuer meldet
+  #        dieselben Felder; „Notweg: JA" NUR aus dem GEWAEHLTEN Kandidatenpaar
+  #        — ein gesammelter, nominierter, erfolgreicher Relay-Kandidat daneben
+  #        zaehlt nicht, kein Paar heisst „unbekannt"; keine Adresse im
+  #        Mitschnitt; die Weckruf-Antwort beim richtigen Ziel; die Quittung an
+  #        der richtigen Kennung im richtigen Raum; der Support-Ausgang ohne
+  #        Geraete- und Raum-Kennung; und die Tuer tut mit Sonde dasselbe und
+  #        wartet auf nichts von ihr.
+  #        GEMESSEN gegen 0ffb62b2 plus Umbau: hier (Node v22.22.1) heil 3/3
+  #        gruen, auf der Gate-Maschine (v22.23.2, eigene Buehne, einzeln) heil
+  #        3/3 gruen und M2a 3/3 rot. 41 Mutanten je 3 Laeufe, jeder mit dem
+  #        Halt, an dem er stirbt, im Kopf der Datei. Die zwei, die GRUEN
+  #        bleiben muessen (alle Wendungen umformuliert, innere Namen
+  #        umbenannt), sind es geblieben — der Lauf fragt nach den Wendungen
+  #        aus `PROBE_TEXT`, nicht nach einem Wortlaut (1575c).
+  #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
+  #        darum tsx. Dauer ~15 s (er liest den Mitschnitt so, wie er im
+  #        Speicher liegt, und der schreibt gebuendelt nach 250 ms).
+  tests/delivery-diag.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

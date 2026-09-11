@@ -404,6 +404,11 @@ export type WakeupKind =
  * Best-effort und pro Empfänger gedrosselt (Drossel bewusst über alle `kind`
  * geteilt — schützt das Server-Rate-Limit von 5/min pro Sender). Fehler werden
  * geschluckt; das Wecken ist optional (der P2P-Catch-up läuft unabhängig).
+ *
+ * Das Ergebnis kommt zurück — derselbe Text, den auch die Push-Sonde bekommt
+ * (HTTP-Status, „gedrosselt", „Netzfehler", „Haus-Kontingent"). Gelesen wird er
+ * nur von der Zustell-Sonde (`delivery-diag.ts`), die ihn dem Ziel zuordnet,
+ * dem der Weckruf galt; alle anderen Aufrufer werfen ihn weg wie bisher.
  */
 export async function sendWakeup(
   deviceId: string,
@@ -411,19 +416,17 @@ export async function sendWakeup(
   targetDeviceId: string,
   publicKeyJwk: JsonWebKey,
   kind: WakeupKind = 'message',
-): Promise<void> {
+): Promise<string> {
   const now = Date.now();
   // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
   // abgewiesener Ruf darf den 20-s-Platz des Ziels nicht verbrauchen, sonst
   // bliebe das Ziel auch für den nächsten, erlaubten Ruf gesperrt.
   if (kind === 'space' && spaceWakesInWindow(now) >= SPACE_WAKE_BUDGET) {
-    noteWakeupSend(kind, 'Haus-Kontingent');
-    return;
+    return noteWakeupSend(kind, 'Haus-Kontingent');
   }
   const last = lastMessageWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) {
-    noteWakeupSend(kind, 'gedrosselt');
-    return;
+    return noteWakeupSend(kind, 'gedrosselt');
   }
   lastMessageWakeupByTarget.set(targetDeviceId, now);
   if (kind === 'space') spaceWakeSends.push(now);
@@ -461,12 +464,12 @@ export async function sendWakeup(
       // belegt: dann war das Budget ja tatsächlich schon voll.
       if (kind === 'space' && resp.status !== 429) releaseSpaceWakeSlot(now);
     }
-    noteWakeupSend(kind, String(resp.status));
+    return noteWakeupSend(kind, String(resp.status));
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
     lastMessageWakeupByTarget.delete(targetDeviceId);
     if (kind === 'space') releaseSpaceWakeSlot(now);
-    noteWakeupSend(kind, 'Netzfehler');
+    return noteWakeupSend(kind, 'Netzfehler');
   }
 }
 
@@ -490,13 +493,15 @@ function releaseSpaceWakeSlot(stamp: number): void {
  * Ziel-Gerät, kein Absender, kein Inhalt. Über ein window-Event statt Direkt-Import,
  * weil `diagnostics` → `native/bridge` → hierher importiert (Modul-Zyklus).
  */
-function noteWakeupSend(kind: WakeupKind | 'test', result: string): void {
+function noteWakeupSend(kind: WakeupKind | 'test', result: string): string {
   try {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(new CustomEvent('aregoland-wakeup-sent', { detail: { kind, result } }));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('aregoland-wakeup-sent', { detail: { kind, result } }));
+    }
   } catch {
     /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */
   }
+  return result;
 }
 
 /** Antwort des Servers auf einen Test-Weckruf (siehe {@link sendTestWakeup}). */
@@ -580,5 +585,5 @@ export async function sendMessageWakeup(
   targetDeviceId: string,
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
-  return sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, 'message');
+  await sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, 'message');
 }

@@ -1411,6 +1411,10 @@
         "title": "Verbindung",
         "intro": "Wenn Nachrichten oder Anrufe nicht ankommen, schreibt das Gerät mit, ob die Verbindung zur Gegenseite zustande kommt: erreicht es den Vermittlungs-Server, baut sich die direkte Geräte-zu-Geräte-Verbindung auf, oder muss der Notweg über unseren Server greifen, weil dein Netz keine direkte Verbindung zulässt."
       },
+      "delivery": {
+        "title": "Zustellung",
+        "intro": "Schreibt für jede Sendung an einen anderen Menschen mit, was dabei wirklich passiert ist: an wie viele Geräte sie ging und welches sie angenommen hat, ob ein Gerät geweckt werden musste und was der Server dazu gesagt hat, ob der Weg direkt von Gerät zu Gerät lief oder über den Notweg durch unseren Server, über welches Netz (WLAN oder Mobilfunk) und wie lange es bis zur Empfangsbestätigung gedauert hat. Nachrichten, Dateien, Termine, Aufgaben und alles im Kreis melden dasselbe. Kommt etwas erst später an, weil das andere Gerät aus war, steht bei der Bestätigung „aus der Warteschlange nachgeliefert“. Aufgezeichnet werden nur diese Schritte, nie ein Inhalt oder ein Dateiname."
+      },
       "push": {
         "title": "Push-Zustellung",
         "intro": "Wenn du nicht benachrichtigt wirst (z.B. ein Anruf kommt nicht durch, während die App zu ist), schreibt das Gerät mit, ob es einen Weck-Ruf bekommt, ob es für Benachrichtigungen angemeldet ist und ob die Berechtigung erteilt ist."

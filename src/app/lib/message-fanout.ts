@@ -120,7 +120,10 @@ export async function fanOutText(
     },
     wake: (t, how) => sendDeliveryWake(waker, t, how),
   };
-  const out = await deliver("message", { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  // `receiptId`: die Gegenseite quittiert Text auf die msgId (`msg_ack`), nicht
+  // auf die Kennung der Tür — die Zustell-Sonde misst daran die Zeit bis zur
+  // Quittung (Card 0.68). Am Versand ändert es nichts.
+  const out = await deliver("message", { fromDeviceId: myDeviceId, anchors: [contactDeviceId], receiptId: msgId }, wire);
   return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
 }
 
@@ -194,6 +197,7 @@ export async function fanOutFile(
     },
     wake: (t, how) => sendDeliveryWake(waker, t, how),
   };
-  const out = await deliver("file", { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  // Wie beim Text: die Datei-Quittung kommt auf die msgId (= chunkId).
+  const out = await deliver("file", { fromDeviceId: myDeviceId, anchors: [contactDeviceId], receiptId: msgId }, wire);
   return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
 }

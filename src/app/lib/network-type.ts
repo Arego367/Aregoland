@@ -37,6 +37,41 @@ export function isOnCellular(): boolean {
   return false;
 }
 
+/** Die Antwort, wenn das Gerät seine Netz-Art nicht verrät (Desktop, manche WebViews). */
+export const NETWORK_UNKNOWN = 'unbekannt (das Gerät verrät es nicht)';
+
+/**
+ * Die Netz-Art als lesbares Wort — für die Diagnose, nicht für eine Entscheidung.
+ *
+ * ANDERS ALS {@link isOnCellular} kennt diese Antwort „unbekannt". Dort ist
+ * „im Zweifel kein Mobilfunk" die richtige Vorgabe, weil sie nur entscheidet,
+ * ob gebremst wird. In einem Mitschnitt wäre dieselbe Vorgabe eine falsche
+ * Aussage: ein Desktop-Browser, der nichts verrät, stünde dort als „WLAN“
+ * (**P16**). Darum hier drei Ausgänge statt zwei — und der dritte sagt, warum.
+ */
+export function networkTypeLabel(): string {
+  const conn = getConnection();
+  if (!conn || !conn.type) return NETWORK_UNKNOWN;
+  return connectionTypeLabel(conn.type);
+}
+
+/**
+ * Ein Netz-Wort der Plattform auf deutsch — gemeinsam für `navigator.connection`
+ * und für die Netz-Angabe, die ein WebRTC-Kandidat selbst trägt.
+ */
+export function connectionTypeLabel(type: string): string {
+  switch (type) {
+    case 'wifi': return 'WLAN';
+    case 'cellular': return 'Mobilfunk';
+    case 'ethernet': return 'Kabel';
+    case 'bluetooth': return 'Bluetooth';
+    case 'wimax': return 'WiMAX';
+    case 'vpn': return 'VPN';
+    case 'none': return 'kein Netz';
+    default: return `unbekannt (das Gerät sagt „${type}“)`;
+  }
+}
+
 /**
  * Ruft `cb`, wenn das Gerät die Netz-Art wechselt (WLAN ↔ Mobilfunk). Gibt eine
  * Abmelde-Funktion zurück. Ohne API meldet sich nie jemand — dann bleibt es beim

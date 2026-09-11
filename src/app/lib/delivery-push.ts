@@ -22,6 +22,7 @@
 
 import type { SigningKey } from "@/app/auth/crypto";
 import type { DeliveryTarget, WakeInstruction } from "@/app/lib/delivery-pipeline";
+import { offerWakeResult } from "@/app/lib/delivery-diag";
 import { sendCallPush, sendWakeup } from "@/app/lib/signal/push-wakeup";
 
 /** Wer weckt — das eigene Gerät samt dem Schlüssel, mit dem der Server prüft. */
@@ -47,7 +48,9 @@ export function sendDeliveryWake(
   opts?: { callType?: "audio" | "video" },
 ): void {
   const wakeup = (kind: Parameters<typeof sendWakeup>[4]) => {
-    void sendWakeup(me.deviceId, me.signingKey, target.deviceId, me.publicKeyJwk, kind);
+    // Ausgewartet wird weiter nicht. Das Ergebnis geht nur an die Zustell-Sonde,
+    // die es dem Ziel zuordnet, dem dieser Weckruf galt (Card 0.68).
+    offerWakeResult(sendWakeup(me.deviceId, me.signingKey, target.deviceId, me.publicKeyJwk, kind));
   };
   const callPush = () => {
     if (!opts?.callType) {

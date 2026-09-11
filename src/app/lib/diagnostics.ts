@@ -14,6 +14,11 @@
  *   • day        — Alltag-Modul (Kalender-Abgleich, Aufgaben-Sync, Erinnerungs-
  *                  Planung). Antwortet auf „Termin/Aufgabe fehlt auf dem anderen
  *                  Gerät" bzw. „meine Erinnerung kam nicht".
+ *   • delivery   — die Zustell-Tür (1825, Card 0.68): je Sendung an einen anderen
+ *                  Menschen, was sie wirklich getan hat — Ziele, angenommen oder
+ *                  nicht, Weckruf samt Antwort, direkt oder über den Notweg (aus
+ *                  dem GEWÄHLTEN Kandidatenpaar), Netzart, Zeit bis zur Quittung.
+ *                  Eigenes Modul (`delivery-diag.ts`), schreibt aber hier hinein.
  *
  * 571 — „Diagnose andersrum": dieselbe Mechanik, aber dem Nutzer als TRANSPARENZ-
  * Einblick. Er schaltet selbst ein und sieht roh, was die App TUT und SENDET — der
@@ -96,6 +101,7 @@ declare const __BUILD_DATE__: string;
 /** Kennung einer Sonde. Neue Sonden hier ergänzen + in {@link DIAG_PROBES}. */
 export type ProbeId =
   | "connection"
+  | "delivery"
   | "push"
   | "sync"
   | "day"
@@ -115,6 +121,7 @@ export type ProbeId =
  */
 export const DIAG_PROBES: readonly ProbeId[] = [
   "connection",
+  "delivery",
   "push",
   "sync",
   "day",

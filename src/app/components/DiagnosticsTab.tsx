@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
@@ -14,6 +14,8 @@ import { snapshotPushState, diagnosticsEnabledSummary, setAllDiagnosticsEnabled 
  * 564b — Diagnose-Bereich beim Support (Hilfe → Diagnose). Bündelt alle geräte-
  * lokalen Diagnose-Sonden an EINER Stelle: die Anruf-Diagnose (558/564a) als
  * Grundlage plus die Fehler-Welle (Verbindung, Push-Zustellung, Geräte-Abgleich).
+ * 1825 — dazu die Zustellung: was eine Sendung an einen anderen Menschen wirklich
+ * getan hat, gemessen an der Zustell-Tür (`delivery-diag.ts`, Card 0.68).
  *
  * 571 — „Diagnose andersrum": darunter die TRANSPARENZ-Sonden (Chat-Versand,
  * Wolke-Sicherung, Welt/Entdecken, Server-/Netz-Anfragen, Sensor-Zugriffe). Gleiche
@@ -116,6 +118,18 @@ export default function DiagnosticsTab({
             tone="blue"
             isOpen={open === "connection"}
             onToggle={() => toggle("connection")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
+          />
+
+          {/* Zustellung (1825) — je Sendung an einen Menschen: angenommen oder nicht,
+              Weckruf samt Antwort, direkt oder über den Notweg, Zeit bis zur Quittung. */}
+          <ProbeSection
+            id="delivery"
+            icon={Send}
+            tone="indigo"
+            isOpen={open === "delivery"}
+            onToggle={() => toggle("delivery")}
             syncSignal={syncTick}
             onEnabledChange={bump}
           />
