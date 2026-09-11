@@ -55,6 +55,17 @@
 #   tmpfs) war sie damit rot, obwohl beide Dateisysteme verschieden sind.
 #   Verglichen wird jetzt der EINHAENGEPUNKT.
 #
+# GEMESSEN FUER FALL 3b UND FALL 8 (Deckblatt 1823, 11.09.2026, gegen 9320904d +
+# die Aenderung dieses Deckblatts), je Maschine, jeder Mutant vor dem Lesen als
+# im Baum stehend belegt:
+#   · AL: heil 10x + 5x mit geerbtem Zwischenspeicher -> 0x rot, Ordner steht
+#     danach noch. Bau-Server: dasselbe, 10x + 5x -> 0x rot, Ordner steht.
+#   · Wache liest Spalte 3 statt 4 -> 5/5 rot auf beiden, stirbt an 3b.
+#   · `unset NODE_COMPILE_CACHE` weg, Aufrufer mit Zwischenspeicher auf
+#     derselben Platte -> 5/5 rot auf beiden, stirbt an Fall 8.
+#   · Die HEAD-Fassung davor liess einen geerbten Zwischenspeicher 3 von 3 Laeufen
+#     weg — gruen, ohne ein Wort.
+#
 # EINMALIG VON HAND GEGENGEPRUEFT (Ergebnis im Abschluss-Schritt von 1481):
 # gegen ein eigens angelegtes 8-MB-tmpfs, wirklich bis zum Rand vollgeschrieben,
 # damit `df` dort echte 0 meldet. Das ist der Beweis, dass die Wache einen
@@ -64,6 +75,23 @@
 #
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# Der Selbsttest laeuft im Gate, und das Gate setzt `NODE_COMPILE_CACHE` auf
+# seinen ECHTEN Zwischenspeicher. Geerbt hiesse das: jeder Fall, der die Wache mit
+# absurd hohem Bedarf ruft (2, 5, 5d), bringt sie dazu, genau diesen Ordner
+# zurueckzuholen — auf dem Bau-Server liegt er auf derselben Platte wie /tmp,
+# also tut sie es. Seit 1792 geschah das in jedem Gate-Lauf, in dem der Ordner
+# schon lag (abgeleitet aus dem Aufruf, nicht je Lauf gezaehlt): der Selbsttest
+# hat den Zwischenspeicher geleert, den Fall 4 ausdruecklich schuetzt ("ein
+# stiller Dauerschaden"), und am 11.09.2026 fehlte er dort (Deckblatt 1823;
+# nachgestellt: Wache mit Fall-2-Aufruf und geerbter Variable -> Ordner weg).
+# Die Faelle, die den zweiten Ort pruefen (5e–5h), setzen die Variable selbst
+# und zeigen dabei in Wegwerf-Ordner. Alle anderen sehen sie nicht. Ob das
+# haelt, prueft Fall 8 am Ende — am geerbten Ordner selbst.
+GEERBT_CACHE="${NODE_COMPILE_CACHE:-}"
+GEERBT_CACHE_STAND=0
+if [ -n "$GEERBT_CACHE" ] && [ -d "$GEERBT_CACHE" ]; then GEERBT_CACHE_STAND=1; fi
+unset NODE_COMPILE_CACHE
 
 # Der Pfad ist ein Argument, damit die Mutanten-Messung eine KOPIE der Wache
 # kaputtmachen kann statt das Original — beim Zurueckdrehen von Hand bleibt
@@ -137,21 +165,75 @@ pruefe "abgelesener Wert ist eine Zahl > 0" "$([ -n "$FREI_KB" ] && [ "$FREI_KB"
 # eingetippten Zahl haengt, die beim naechsten Maschinen-Ausbau nichts mehr
 # unterscheidet. Erwartet wird immer das Urteil, das sich aus FREI ergibt.
 #
-# Der Abstand zum Umschlagpunkt ist die halbe Differenz beider Spalten (hier
-# mehrere GB) — ein paralleler Lauf muesste /tmp um genau diese Menge
-# veraendern, um ein falsches Rot zu erzeugen.
-BELEGT_KB="$(df -kP /tmp | awk 'NR==2 {print $3}')"
-if [ "$BELEGT_KB" -eq "$FREI_KB" ]; then
-  # Kann rechnerisch nicht unterscheiden — dann wird es GESAGT statt still
+# Der Abstand zum Umschlagpunkt ist die halbe Differenz beider Spalten — und
+# der ist NICHT fest, sondern haengt daran, wie voll die Platte gerade ist. Bei
+# halb voller Platte geht er gegen null. Genau dort stand der Bau-Server am
+# 11.09.2026: `/dev/sda1` mit 18642304 kb belegt gegen 18750012 kb frei, also
+# 52 MB Abstand (hier stand bis dahin "mehrere GB"). Der Fall wurde damit zum
+# Muenzwurf und hielt den Deploy auf (Fehler #123, Deckblatt 1823); auf AL lag
+# `/tmp` am selben Tag bei 391 MB Abstand, also ebenso nah am Rand.
+#
+# ZWEI WEGE, AUF DENEN ER DORT KIPPTE, beide unabhaengig vom Commit:
+#   · irgendein anderer Prozess auf der Maschine schreibt oder raeumt zwischen
+#     dem `df` hier und dem `df` in der Wache mehr als den Abstand;
+#   · liegt belegt ueber frei, sieht die Wache Platznot und holt — wie gebaut —
+#     `/tmp/node-compile-cache` zurueck, den jeder node-Aufruf ohne die Variable
+#     dort anlegt. Danach ist mehr frei als der Bedarf, sie sagt gruen, und der
+#     Fall erwartete rot.
+# Welcher der beiden es am 11.09.2026 war, ist nicht mehr abzulesen: die
+# Ausgabe der Wache ging hier nach /dev/null.
+#
+# Darum drei Dinge, und jedes schliesst einen der Wege:
+#   · Gemessen wird dort, wo belegt und frei WEIT auseinanderliegen: unter den
+#     Kandidaten gewinnt der groesste Abstand, und unter MINDEST_ABSTAND_MB wird
+#     nicht geurteilt. `/dev/shm` ist auf beiden Maschinen ein fast leeres tmpfs
+#     (Bau-Server 8 GB, AL 16 GB, je 0 belegt) — mit echtem `df`-Format, also
+#     demselben Ablesen, um das es hier geht.
+#   · Die Wache bekommt ein FRISCHES leeres Verzeichnis auf diesem Dateisystem:
+#     darin liegt kein `node-compile-cache`, den sie holen koennte, und
+#     `NODE_COMPILE_CACHE` ist fuer den ganzen Selbsttest ausgeblendet (oben).
+#   · Faellt der Fall doch, druckt er, was die Wache sagte.
+# Die Wache kann hier also nichts mehr freimachen, und ihr Urteil haengt allein
+# an der Spalte, die sie abliest.
+#
+# WAS DER FALL NICHT UNTERSCHEIDET: auf einem fast leeren Dateisystem liegt die
+# Spalte "Groesse" ebenso ueber dem Bedarf wie "frei" — ein Mutant, der Spalte 2
+# liest, bleibt hier gruen. Das konnte die alte Fassung auf einer weniger als
+# halb vollen Platte auch nicht; der Fall haelt, was er im Namen traegt: frei
+# gegen belegt.
+MINDEST_ABSTAND_MB=1024
+ORT_3B=""; ABSTAND_3B_KB=0; BELEGT_3B_KB=0; FREI_3B_KB=0
+for KANDIDAT in /tmp /dev/shm; do
+  [ -d "$KANDIDAT" ] && [ -w "$KANDIDAT" ] || continue
+  K_BELEGT="$(df -kP "$KANDIDAT" | awk 'NR==2 {print $3}')"
+  K_FREI="$(df -kP "$KANDIDAT" | awk 'NR==2 {print $4}')"
+  [ "${K_BELEGT:-x}" -ge 0 ] 2>/dev/null && [ "${K_FREI:-x}" -ge 0 ] 2>/dev/null || continue
+  K_ABSTAND=$(( (K_FREI > K_BELEGT ? K_FREI - K_BELEGT : K_BELEGT - K_FREI) / 2 ))
+  if [ "$K_ABSTAND" -gt "$ABSTAND_3B_KB" ]; then
+    ORT_3B="$KANDIDAT"; ABSTAND_3B_KB="$K_ABSTAND"
+    BELEGT_3B_KB="$K_BELEGT"; FREI_3B_KB="$K_FREI"
+  fi
+done
+if [ -z "$ORT_3B" ] || [ "$ABSTAND_3B_KB" -lt $(( MINDEST_ABSTAND_MB * 1024 )) ]; then
+  # Kann heute nicht verlaesslich unterscheiden — dann wird es GESAGT statt still
   # uebersprungen (ein stiller Ueberspringer ist genau die Deko, gegen die
-  # dieser Selbsttest gebaut ist).
-  echo "   HINWEIS — belegt == frei, dieser Fall kann heute nichts unterscheiden"
+  # dieser Selbsttest gebaut ist). Rot waere hier falsch: es laege an der
+  # Maschine, nicht am Commit, und genau so ein Rot hat Deckblatt 1823 ausgeloest.
+  echo "   HINWEIS — kein Dateisystem mit ${MINDEST_ABSTAND_MB} MB Abstand zwischen belegt und frei (bester: ${ORT_3B:-keins}, $(( ABSTAND_3B_KB / 1024 )) MB) — Fall 3b urteilt heute nicht"
 else
-  MITTE_MB=$(( (BELEGT_KB + FREI_KB) / 2 / 1024 ))
-  if [ "$FREI_KB" -gt "$BELEGT_KB" ]; then ERWARTET=0; else ERWARTET=1; fi
-  if bash "$WACHE" /tmp "$MITTE_MB" >/dev/null 2>&1; then IST=0; else IST=1; fi
-  pruefe "Bedarf zwischen belegt und frei -> Urteil folgt FREI, nicht belegt (Bedarf ${MITTE_MB} MB)" \
+  D3B="$(mktemp -d -p "$ORT_3B" tmp-space-guard-3b-XXXXXX)"; AUFRAEUMEN+=("$D3B")
+  MITTE_MB=$(( (BELEGT_3B_KB + FREI_3B_KB) / 2 / 1024 ))
+  if [ "$FREI_3B_KB" -gt "$BELEGT_3B_KB" ]; then ERWARTET=0; else ERWARTET=1; fi
+  if AUSG3B="$(bash "$WACHE" "$D3B" "$MITTE_MB" 2>&1)"; then IST=0; else IST=1; fi
+  pruefe "Bedarf zwischen belegt und frei -> Urteil folgt FREI, nicht belegt (${ORT_3B}, Bedarf ${MITTE_MB} MB, Abstand $(( ABSTAND_3B_KB / 1024 )) MB)" \
     "$([ "$IST" -eq "$ERWARTET" ] && echo 0 || echo 1)"
+  # Faellt er doch, soll der Lauf sagen, was die Wache sah — vorher ging ihre
+  # Ausgabe nach /dev/null, und aus dem roten Lauf war nicht mehr abzulesen,
+  # welcher der zwei Wege es war.
+  if [ "$IST" -ne "$ERWARTET" ]; then
+    echo "        erwartet Ausgang $ERWARTET (belegt ${BELEGT_3B_KB} kb, frei ${FREI_3B_KB} kb), die Wache sagte:"
+    sed 's/^/        | /' <<<"${AUSG3B:-(nichts)}"
+  fi
 fi
 
 # ── Fall 4: bei genug Platz wird der Zwischenspeicher NICHT angefasst ──────
@@ -363,6 +445,20 @@ for BAUSTELLE in "$GATE" restart-frontend.sh desktop/release.sh desktop/android-
   pruefe "$BAUSTELLE: Pfad liegt NICHT in /tmp" \
     "$([ -n "$ZEILE" ] && ! grep -q "/tmp" <<<"$ZEILE" && echo 0 || echo 1)"
 done
+
+# ── Fall 8: der Zwischenspeicher des AUFRUFERS steht nach dem Selbsttest noch ─
+# Der Halt fuer das `unset` ganz oben. Ohne ihn waere es wieder eine Zeile, deren
+# Wegfall nichts rot macht — und genau so ist der Schaden seit 1792 still
+# gelaufen: jeder Fall war gruen, waehrend der Selbsttest nebenbei den echten
+# Zwischenspeicher des Gates leerte. Im Gate existiert der Ordner an dieser
+# Stelle, weil `pnpm install` davor mit der Variable lief; ohne ihn (etwa ein
+# Aufruf von Hand ohne die Variable) wird es gesagt, nicht still uebersprungen.
+if [ "$GEERBT_CACHE_STAND" -eq 1 ]; then
+  pruefe "Zwischenspeicher des Aufrufers steht noch ($GEERBT_CACHE)" \
+    "$([ -d "$GEERBT_CACHE" ] && echo 0 || echo 1)"
+else
+  echo "   HINWEIS — kein geerbter Zwischenspeicher da (${GEERBT_CACHE:-NODE_COMPILE_CACHE nicht gesetzt}), Fall 8 prueft heute nichts"
+fi
 
 echo
 if [ "$fehler" -eq 0 ]; then
