@@ -10,6 +10,9 @@
 //     in der Anleitung (sonst stünde dieselbe Kennung mehrfach im Dokument).
 //   • Jeder gebaute Verweis zeigt auf eine Datei UND eine Überschrift, die es
 //     in der Anleitung wirklich gibt — sonst landet der Nutzer am Dateianfang.
+//   • Und er nennt beides WÖRTLICH: ein Ziel aus einer Variablen oder einem
+//     Spread ist nicht statisch prüfbar und wird darum rot, statt still
+//     übersprungen oder ungeprüft mitgezählt zu werden.
 //
 // Läuft als:  npx tsx tests/help-link.smoke.mjs
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -158,21 +161,80 @@ const sources = [];
   }
 })(path.join(root, "src"));
 
+// Das öffnende Tag bis zu dem `>`, das wirklich schließt: eines in einem
+// Ausdruck (`onOpenHelp={() => …}`) oder in einem Text-Wert zählt nicht.
+// Bis 1714kn lief hier ein Muster, das am ERSTEN `>` stoppte — ein Pfeil vor
+// `section` schnitt das Tag ab, das Kapitel verschwand aus dem Blick, und der
+// Verweis zählte trotzdem als geprüft (gemessen am selben Tag, beim
+// Nachlesen der Lücke, die der Designer in 1714kn gefunden hat).
+function openingTags(src) {
+  const tags = [];
+  let from = 0;
+  for (;;) {
+    const start = src.indexOf("<HelpLink", from);
+    if (start < 0) return tags;
+    const next = src[start + "<HelpLink".length];
+    if (next !== undefined && !/[\s>/]/.test(next)) { from = start + 1; continue; }
+    // Ein `<HelpLink` in einem Kommentar ist kein Verweis — sonst würde der
+    // Riegel unten jede Erklärung wie „der `<HelpLink>` darunter" als
+    // unprüfbaren Verweis rot machen. Zeilenweise entschieden, nicht mit einem
+    // Block-Muster: `*/` steckt auch in Zeichenketten und Globs.
+    const lineHead = src.slice(src.lastIndexOf("\n", start) + 1, start);
+    if (/\/\/|^\s*(?:\*|\/\*|\{\/\*)/.test(lineHead)) { from = start + 1; continue; }
+    let depth = 0, quote = null, i = start + 1;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; continue; }
+      if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0) break;
+    }
+    tags.push(src.slice(start, i + 1));
+    from = i + 1;
+  }
+}
+
+// Ein Ziel ist nur prüfbar, wenn es wörtlich dasteht. Ein Wert aus einer
+// Variablen oder einem Spread wurde bis 1714kn still übersprungen (`file`)
+// bzw. als geprüft gezählt, ohne dass das Kapitel angesehen wurde
+// (`section`, Befund des Designers, 1714kn). Heute hat es kein einziger
+// Verweis — darum ist das hier ein Riegel und keine Einschränkung: wer einen
+// braucht, bekommt den Grund genannt statt eines Grüns, das nichts misst.
+const LITERAL = /^(?:"([^"]*)"|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/;
+function prop(tag, name) {
+  const at = tag.search(new RegExp(`\\s${name}=`));
+  if (at < 0) return { present: false };
+  const rest = tag.slice(at).replace(/^\s+/, "").slice(name.length + 1);
+  const m = rest.match(LITERAL);
+  return { present: true, value: m ? (m[1] ?? m[2] ?? m[3]) : null };
+}
+
 let usages = 0;
+let withSection = 0;
 for (const p of sources) {
   const src = readFileSync(p, "utf-8");
-  // Öffnendes Tag bis zum ersten `>`, das nicht in einem Ausdruck steckt.
-  for (const tag of src.match(/<HelpLink[\s>][^]*?\/?>/g) ?? []) {
-    const file = tag.match(/\bfile=(?:"([^"]*)"|\{"([^"]*)"\})/);
-    const section = tag.match(/\bsection=(?:"([^"]*)"|\{"([^"]*)"\})/);
-    if (!file) continue; // aus einer Variablen gefüttert — nicht statisch prüfbar
-    usages++;
-    const target = file[1] ?? file[2];
+  for (const tag of openingTags(src)) {
     const rel = path.relative(root, p);
+    const file = prop(tag, "file");
+    const section = prop(tag, "section");
+    const spread = /\{\s*\.\.\./.test(tag);
+    ok(
+      !spread && file.value != null,
+      `${rel}: Hilfe-Verweis nennt seine Datei wörtlich (sonst ist er nicht statisch prüfbar)`,
+    );
+    ok(
+      !section.present || section.value != null,
+      `${rel}: Hilfe-Verweis nennt sein Kapitel wörtlich (sonst ist er nicht statisch prüfbar)`,
+    );
+    if (spread || file.value == null) continue;
+    usages++;
+    const target = file.value;
     ok(chapters.has(target), `${rel}: Anleitungs-Datei „${target}" gibt es in public/bedienung`);
     ok(bundled.has(target), `${rel}: Anleitungs-Datei „${target}" steckt auch im ausgelieferten Index`);
-    if (section) {
-      const wanted = section[1] ?? section[2];
+    if (section.value != null) {
+      withSection++;
+      const wanted = section.value;
       const mark = sectionAnchor(wanted);
       if (chapters.has(target)) {
         ok(
@@ -189,7 +251,14 @@ for (const p of sources) {
     }
   }
 }
-console.log(`  (${usages} Hilfe-Verweise mit festem Ziel geprüft)`);
+// Die Zahl nennt, was hinter ihr steht: ein Verweis ohne Kapitel ist erlaubt
+// (er öffnet die Anleitung oben), aber er ist nicht gegen eine Überschrift
+// geprüft — und das soll man der Ausgabe ansehen, nicht erst dem Quelltext.
+const onlyFile = usages - withSection;
+console.log(
+  `  (${usages} Hilfe-Verweise mit festem Ziel geprüft — ` +
+    `${withSection} davon mit Kapitel, ${onlyFile} nur mit Datei)`,
+);
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"} — ${pass} bestanden, ${fail} gescheitert`);
 process.exit(fail === 0 ? 0 : 1);
