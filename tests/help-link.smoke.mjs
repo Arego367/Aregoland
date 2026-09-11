@@ -179,8 +179,16 @@ function openingTags(src) {
     // Riegel unten jede Erklärung wie „der `<HelpLink>` darunter" als
     // unprüfbaren Verweis rot machen. Zeilenweise entschieden, nicht mit einem
     // Block-Muster: `*/` steckt auch in Zeichenketten und Globs.
+    // Übergangen wird nur eine Zeile, die als Kommentar ANFÄNGT. Bis 1714kp
+    // stand das `//` hier unverankert — dann traf es jedes `//` vor dem Tag,
+    // auch das in `href="https://…"`, und ein echter Verweis dahinter fiel
+    // still aus der Zahl (Befund des Designers, 1714kp). Die Gegenrichtung
+    // ist gewollt: ein `<HelpLink` in einem Kommentar HINTER Code auf derselben
+    // Zeile wird jetzt gelesen und rot („nennt seine Datei wörtlich") — laut
+    // statt still. Wer so einen Hinweis braucht, schreibt ihn in eine eigene
+    // Kommentarzeile.
     const lineHead = src.slice(src.lastIndexOf("\n", start) + 1, start);
-    if (/\/\/|^\s*(?:\*|\/\*|\{\/\*)/.test(lineHead)) { from = start + 1; continue; }
+    if (/^\s*(?:\/\/|\*|\/\*|\{\/\*)/.test(lineHead)) { from = start + 1; continue; }
     let depth = 0, quote = null, i = start + 1;
     for (; i < src.length; i++) {
       const c = src[i];
