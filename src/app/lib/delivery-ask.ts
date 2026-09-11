@@ -5,9 +5,11 @@
  * Warteschlange blind hinterher — jede Nachricht, jede Datei, jede Einladung, deren
  * Quittung noch fehlte. Hatte die Gegenseite sie längst (die Leitung riss, bevor
  * die Quittung ankam), räumte sie das Doppel beim Ablegen weg: für den Menschen
- * unsichtbar, für die Leitung nicht. Gemessen kostet ein Nachsenden 2,77 Byte auf
- * der Leitung je Byte Nutzlast (Prüfer, 1801s §3) — bei einer Datei ist das die
- * ganze Datei noch einmal, womöglich über den Notweg, also über unseren Server.
+ * unsichtbar, für die Leitung nicht. Gemessen kostete ein Nachsenden 2,77 Byte auf
+ * der Leitung je Byte Nutzlast (Prüfer, 1801s §3); seit dem schlanken Umschlag
+ * (Card 0.70) sind es gegenüber einer Gegenseite, die ihn liest, rund 1,01. Bei
+ * einer Datei ist es so oder so die ganze Datei noch einmal, womöglich über den
+ * Notweg, also über unseren Server.
  *
  * WAS JETZT PASSIERT. Bevor eine Warteschlange nachsendet, fragt sie die
  * Gegenseite in EINER Nachricht nach allen wartenden Einträgen dieses Raums: „das

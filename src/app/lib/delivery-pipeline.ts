@@ -590,9 +590,9 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
     // Die Sorte, an der die Frage am meisten spart: ein Nachsenden überträgt die
-    // ganze Datei noch einmal, gemessen 2,77 Byte auf der Leitung je Byte Datei
-    // (Prüfer, 1801s §3) — und das, obwohl die Gegenseite sie hat, wenn nur ihre
-    // Quittung verlorenging.
+    // ganze Datei noch einmal (gemessen 2,77 Byte auf der Leitung je Byte Datei,
+    // Prüfer, 1801s §3; seit dem schlanken Umschlag, Card 0.70, rund 1,01) — und
+    // das, obwohl die Gegenseite sie hat, wenn nur ihre Quittung verlorenging.
     ask: { asks: "before-resend", by: "message-ack" },
   },
 

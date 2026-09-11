@@ -5,7 +5,8 @@
 // die Gegenseite laengst hatte (die Leitung riss, bevor die Quittung ankam).
 // Doppel beim Menschen gab es dabei
 // nie (Pruefer, 1801s §1), aber jede Wiederholung kostet die ganze Nutzlast noch
-// einmal: 2,77 Byte auf der Leitung je Byte (1801s §3). Jetzt fragt die
+// einmal: damals 2,77 Byte auf der Leitung je Byte (1801s §3), seit dem schlanken
+// Umschlag (Card 0.70) rund 1,01. Jetzt fragt die
 // Warteschlange vorher, und die Gegenseite antwortet mit genau der Quittung, die
 // das Nachsenden bei ihr ausgeloest haette.
 //

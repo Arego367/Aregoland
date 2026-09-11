@@ -164,7 +164,9 @@ async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void>
         throw new Error('Test: diese Quittung geht verloren');
       }
       const out = await orig(c, text, typ);
-      w.__rahmen.push({ typ: typ ?? 'chat', bytes: typeof out === 'string' ? out.length : 0 });
+      // Seit dem schlanken Umschlag (Card 0.70) kommt auf der geprüften Linie ein
+      // Binär-Rahmen heraus — gezählt werden dann seine Bytes.
+      w.__rahmen.push({ typ: typ ?? 'chat', bytes: typeof out === 'string' ? out.length : out.byteLength });
       return out;
     };
     w.__p2p = p2p;

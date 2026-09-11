@@ -71,6 +71,14 @@ import {
 } from '@/app/lib/file-chunk-store';
 import { enterTransferGate, type TransferKind } from '@/app/lib/transfer-gate';
 import {
+  COMPACT_WIRE_VERSION,
+  decodeFrame,
+  encodeFrame,
+  packPlaintextChecked,
+  unpackPlaintext,
+  type WireFrame,
+} from '@/app/lib/wire-frame';
+import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
   renegotiateDelayMs,
@@ -116,6 +124,9 @@ export interface P2PIdentityInfo {
   /** 1816 (Card 0.69): Die Gegenseite versteht die Nachfrage vor dem
    *  Nachsenden (`delivery_have_request`/`delivery_have`). */
   haveCapable?: boolean;
+  /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
+   *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
+  compactWire?: number;
 }
 
 /**
@@ -709,6 +720,12 @@ interface Conn {
    *  Client, der die Quittungen kennt, aber die Frage nicht, bekäme sie sonst als
    *  Chat-Text zu sehen. */
   peerHaveCapable?: boolean;
+  /** Card 0.70: Fassung des schlanken Umschlags, die die Gegenseite in ihrer
+   *  Vorstellung angesagt hat (`compactWire`) — gesetzt an derselben Stelle wie
+   *  {@link peerHaveCapable} und wie sie beim Abriss vergessen. Ohne Ansage geht
+   *  alles im alten Text-Format hinaus: ein älteres Gerät läse einen Binär-Rahmen
+   *  nicht und verwürfe ihn still. */
+  peerCompactWire?: number;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -3382,7 +3399,8 @@ export class P2PManager {
     let sealed: string;
     try {
       console.log('[P2P] sendCallSignal:', signal.action, 'callType:', signal.callType, 'sdp:', signal.sdp ? `${signal.sdp.length} chars` : 'none');
-      sealed = await this.encryptForConn(c, JSON.stringify(signal), 'call');
+      // Text-Format (Card 0.70): derselbe Block geht auch über den Server-Notweg.
+      sealed = await this.encryptForRelay(c, JSON.stringify(signal), 'call');
     } catch (err) {
       console.error('[P2P] sendCallSignal Versiegeln FEHLER:', err);
       return false;
@@ -3729,10 +3747,39 @@ export class P2PManager {
   // ── Signal/ECDH Verschlüsselungs-Adapter ───────────────────────────────────
 
   /**
-   * Verschlüsselt mit Signal-Session oder Fallback auf ECDH AES-GCM.
+   * Verschlüsselt einen Rahmen, der NUR über den Datenkanal hinausgeht — mit
+   * Signal-Session oder Fallback auf ECDH AES-GCM.
+   *
+   * Card 0.70: Hat die Gegenseite den schlanken Umschlag angesagt, kommt ein
+   * Binär-Rahmen heraus (`wire-frame.ts`) statt Text — dieselbe Signal-Session,
+   * derselbe Ratchet-Schritt, nur ohne die Text-Umschreibung, die ein Foto fast
+   * dreimal so groß machte. Sonst das alte Text-Format, unverändert.
+   *
+   * Was auch über den Server-Notweg reist (Vorstellung, Anruf-Signal), nimmt
+   * `encryptForRelay`: dort trägt ein JSON-Feld den Rahmen, und das muss Text sein.
+   *
    * @param appType — Anwendungs-Nachrichtentyp (z.B. 'msg_edit', 'call')
    */
-  private async encryptForConn(c: Conn, plaintext: string, appType?: string): Promise<string> {
+  private async encryptForConn(c: Conn, plaintext: string, appType?: string): Promise<WireFrame> {
+    if (c.signalSession && (c.peerCompactWire ?? 0) >= COMPACT_WIRE_VERSION) {
+      // Die Probe am Ganzen: kommt beim Auspacken nicht genau dieser Text heraus,
+      // geht der Rahmen im alten Format — nie verändert (**P16**).
+      const packed = packPlaintextChecked(plaintext, appType);
+      if (packed) {
+        const { signalEncryptBytes } = await import('@/app/lib/signal/session-manager');
+        const msg = await signalEncryptBytes(c.signalSession, packed);
+        return encodeFrame(msg.type, msg.body);
+      }
+      console.warn('[P2P] compact wire: roundtrip check rejected the plaintext, sending legacy format');
+    }
+    return this.encryptForRelay(c, plaintext, appType);
+  }
+
+  /**
+   * Das alte Text-Format — für alles, was auch über den Server-Notweg geht, und
+   * für jede Gegenseite, die den schlanken Umschlag nicht angesagt hat.
+   */
+  private async encryptForRelay(c: Conn, plaintext: string, appType?: string): Promise<string> {
     if (c.signalSession) {
       // Bei Signal: App-Typ in den Plaintext einbetten
       const wrappedPayload = appType
@@ -3747,25 +3794,46 @@ export class P2PManager {
     return JSON.stringify(appType ? { t: appType, ct } : { ct });
   }
 
-  /** Entschlüsselt Signal-Nachricht oder ECDH AES-GCM */
-  private async decryptForConn(c: Conn, raw: string): Promise<{ text: string; innerMsg: any }> {
+  /**
+   * Race-Absicherung: Initiator hat Signal gewählt, unsere Session war beim
+   * Handshake aber noch nicht bereit (Signal-Store wird asynchron geladen).
+   * Cipher hier nachträglich aufbauen — libsignal leitet die Session aus der
+   * ankommenden PreKeyWhisperMessage (type 3) ab. Gilt für beide Umschläge.
+   */
+  private async deriveResponderSession(c: Conn): Promise<void> {
+    if (c.signalSession || !this.signalStore) return;
+    const peer = this.peerForRoom(c.roomId);
+    if (!peer) return;
+    const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
+    c.signalSession = getSessionCipher(this.signalStore, peer);
+    // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
+    // konvergiert (statt auf ECDH zu bleiben).
+    console.debug(`[P2P] Signal-Session als Responder aus eingehender Signal-Nachricht abgeleitet (${c.roomId})`);
+    this.flushAfterSignalConverged(c.roomId);  // 454br
+  }
+
+  /**
+   * Entschlüsselt Signal-Nachricht oder ECDH AES-GCM.
+   *
+   * Card 0.70: Ein Binär-Rahmen ist der schlanke Umschlag (`wire-frame.ts`); eine
+   * Zeichenkette das alte Text-Format. Beide kommen hier gleich heraus — dieselbe
+   * Zeichenkette, die der Absender hineingab, und derselbe App-Typ. Die Zweige
+   * dahinter merken keinen Unterschied.
+   */
+  private async decryptForConn(c: Conn, raw: string | ArrayBuffer | ArrayBufferView): Promise<{ text: string; innerMsg: any }> {
+    if (typeof raw !== 'string') {
+      const frame = decodeFrame(raw);
+      await this.deriveResponderSession(c);
+      if (!c.signalSession) throw new Error('compact frame without signal session');
+      const { signalDecryptBytes } = await import('@/app/lib/signal/session-manager');
+      const { text, appType } = unpackPlaintext(await signalDecryptBytes(c.signalSession, frame));
+      // Ohne App-Typ ist es — wie im alten Format — der Umschlag `t: 'sig'`, und
+      // der Empfang nimmt den Chat-Zweig.
+      return { text, innerMsg: { t: appType ?? 'sig' } };
+    }
     const msg = JSON.parse(raw);
     if (msg.t === 'sig') {
-      // Race-Absicherung: Initiator hat Signal gewählt, unsere Session war beim
-      // Handshake aber noch nicht bereit (Signal-Store wird asynchron geladen).
-      // Cipher hier nachträglich aufbauen — libsignal leitet die Session aus der
-      // ankommenden PreKeyWhisperMessage (type 3) ab.
-      if (!c.signalSession && this.signalStore) {
-        const peer = this.peerForRoom(c.roomId);
-        if (peer) {
-          const { getSessionCipher } = await import('@/app/lib/signal/session-manager');
-          c.signalSession = getSessionCipher(this.signalStore, peer);
-          // 449d: Beleg, dass der Responder aus der eingehenden Signal-Nachricht
-          // konvergiert (statt auf ECDH zu bleiben).
-          console.debug(`[P2P] Signal-Session als Responder aus eingehender {t:'sig'}-Nachricht abgeleitet (${c.roomId})`);
-          this.flushAfterSignalConverged(c.roomId);  // 454br
-        }
-      }
+      await this.deriveResponderSession(c);
       if (c.signalSession) {
         const { signalDecrypt } = await import('@/app/lib/signal/session-manager');
         const decrypted = await signalDecrypt(c.signalSession, { type: msg.type, body: msg.body });
@@ -4213,6 +4281,7 @@ export class P2PManager {
       payload.signalCapable = !!this.signalStore;
       payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
+      payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
@@ -4232,7 +4301,9 @@ export class P2PManager {
         }
       } catch { /* kein localStorage */ }
       const payloadStr = JSON.stringify(payload);
-      const encrypted = await this.encryptForConn(c, payloadStr, 'id');
+      // Text-Format (Card 0.70): die Vorstellung kann über den Server-Notweg gehen,
+      // und erst sie sagt der Gegenseite, dass wir den schlanken Umschlag lesen.
+      const encrypted = await this.encryptForRelay(c, payloadStr, 'id');
       // DataChannel bevorzugt (direkt, kein Server im Pfad); sonst Notweg-Relay.
       if (channelOpen) {
         ch!.send(encrypted);
@@ -4296,6 +4367,9 @@ export class P2PManager {
         if (capPeerId === info.deviceId) {
           c.peerDeliveryCapable = info.deliveryCapable === true;
           c.peerHaveCapable = info.haveCapable === true;
+          // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
+          // eine ganze Zahl zählt, alles andere heißt „keine".
+          c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
           // 1816: wer auf die Vorstellung gewartet hat, bekommt jetzt die Antwort.
           const waiters = this.haveCapWaiters.get(c.roomId);
           if (waiters) {
@@ -4477,6 +4551,9 @@ export class P2PManager {
 
   private bindChannel(c: Conn, ch: RTCDataChannel) {
     c.channel = ch;
+    // Card 0.70: Binär-Rahmen als ArrayBuffer, nicht als Blob — ein Blob müsste
+    // erst gelesen werden, und die Reihenfolge der Rahmen hinge dann am Lesen.
+    ch.binaryType = 'arraybuffer';
 
     ch.onopen = () => {
       logDiag('connection', 'data channel open', `room=${diagShortId(c.roomId)}`); // 564b
@@ -5177,6 +5254,9 @@ export class P2PManager {
     // eine ältere Fassung fahren kann — dort erschiene sie als Chat-Text (Befund
     // der Korrektheits-Prüfung). Die nächste Vorstellung setzt sie neu.
     c.peerHaveCapable = undefined;
+    // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
+    // inzwischen ältere Fassung würde dort still verworfen.
+    c.peerCompactWire = undefined;
     c.channel?.close();
     c.channel = null;
     c.pc?.close();

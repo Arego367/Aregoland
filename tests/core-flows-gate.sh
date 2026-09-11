@@ -6970,6 +6970,26 @@ SMOKE_TESTS=(
   #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
   tests/delivery-ask.smoke.mjs
+  # DER SCHLANKE UMSCHLAG AM DATENKANAL (1835, Card 0.70 — S1, P16). Ein Foto
+  #        kostete auf der Leitung das 2,776-fache seiner Groesse: Datei-Stuecke
+  #        als Base64 im Klartext (4/3), der Chiffretext als Binaer-Zeichenkette
+  #        in JSON (2,05). Jetzt Binaer-Rahmen, Base64-Strecken als Bytes. DIE
+  #        ZUSICHERUNG, die hier niemand sonst traegt: das Format ist
+  #        VERLUSTFREI fuer jede Zeichenkette — Rundlauf Zeichen fuer Zeichen
+  #        ueber erzeugte Datei-Stuecke und die Grenzfaelle der Strecken-Suche
+  #        (Laengen um die Schwelle, `=`/`==`, nicht-kanonische Fuellbits, ein
+  #        Escape direkt vor einer Strecke, U+FEFF am Abschnitts-Anfang, eine
+  #        einzelne UTF-16-Haelfte), die Probe am Ganzen nimmt jeden echten
+  #        Klartext an, es wird wirklich gespart, Kurzes bleibt Text, Kaputtes
+  #        wird abgewiesen. Die Leitung selbst misst `wire-envelope.spec.ts`
+  #        (Phase 2, BEIM NAMEN).
+  #        GEMESSEN gegen e59f1d59 plus Umbau: hier (Node v22.22.1) und auf der
+  #        Gate-Maschine (v22.23.2, eigene Buehne) gruen, 3 921 Pruefungen.
+  #        Zehn Mutanten je 3/3 rot an zehn verschiedenen Halten (Tabelle in
+  #        Card 0.70); Schwelle 128 statt 64 und durchgehende Umbenennung der
+  #        inneren Namen -> je 0/3 rot. Deterministisch (fester Zufall).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3 s.
+  tests/wire-frame.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
@@ -7536,7 +7556,28 @@ PLAYWRIGHT_TESTS=(
   #       in Card 0.69. Der Block-Fall wartet die Antwort-Drossel (2 s) ab —
   #       ohne das blieb der Mutant „Block-Riegel im Empfang ausgebaut" 0/3
   #       gruen, weil die Drossel die zweite Frage verschluckte.
+  #       Seit dem schlanken Umschlag (1835, Card 0.70) zaehlt der Hook einen
+  #       Binaer-Rahmen in Bytes; nachgemessen hier und auf der Gate-Maschine
+  #       3/3 gruen, 345 Byte gegen 1 061 900-1 061 981 Byte in 101 Rahmen.
   tests/delivery-ask-wire.spec.ts
+  # WAS EIN FOTO AUF DER LEITUNG KOSTET (1835, Card 0.70 — S1, P5, P16). Zwei
+  #       echte Geraete, echte Signal-Linie; gezaehlt an `RTCDataChannel.send`
+  #       UND am Browser-Zaehler `getStats` (beide muessen uebereinstimmen),
+  #       Gegenprobe: 100 000 rohe Bytes kommen als 100 000 an. Drei Faelle:
+  #       (1) 1-MiB-Foto hoechstens 5 % ueber seiner Groesse, 1000 Zeichen Text
+  #       hoechstens 250 Byte darueber, das Foto kommt Byte fuer Byte gleich an
+  #       (SHA-256); (2) eine Gegenseite, die den Umschlag NICHT ansagt (ein
+  #       aelteres Geraet — es verwuerfe einen Binaer-Rahmen still), bekommt
+  #       keinen einzigen, und in die Gegenrichtung geht er trotzdem;
+  #       (3) nach einem Abriss gilt die alte Ansage nicht mehr.
+  #       GEMESSEN gegen e59f1d59 plus Umbau: hier (Node v22.22.1) heil 5/5,
+  #       auf der Gate-Maschine (v22.23.2, eigene Buehne, CI=1) heil 5/5 —
+  #       das Foto kostet in JEDEM Lauf 1 061 657 Byte (vorher 2 910 370).
+  #       Acht Mutanten je 3/3 rot, sieben Halte (Tabelle in Card 0.70); dort
+  #       auch W2/W3/W5 3/3 rot am selben Halt. Durchgehende Umbenennung von
+  #       Ansage-Feld, Merker und Fassungs-Konstante -> 0/3 rot. Budget je
+  #       Test 200/220/190 s ueber angemeldeten 165/180/150 s. Dauer ~13 s.
+  tests/wire-envelope.spec.ts
   # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
   # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg
   # nur die Durchreise: er haelt die Maske, die im Kreis angestossen wurde.

@@ -21,6 +21,7 @@ import type { MessageType, DeviceType } from '@privacyresearch/libsignal-protoco
 import { SignalStore } from './signal-store';
 import type { LocalSignalBundle } from './key-manager';
 import { getLearnedBundle } from './peer-bundle-store';
+import { binaryStringToBytes } from '../wire-frame';
 
 function base64ToArrayBuffer(b64: string): ArrayBuffer {
   const binary = atob(b64);
@@ -136,6 +137,32 @@ export async function signalDecrypt(
     plainBuffer = await session.cipher.decryptWhisperMessage(message.body, 'binary');
   }
   return new TextDecoder().decode(plainBuffer);
+}
+
+/**
+ * Verschlüsselt Bytes für den Peer und liefert den Chiffretext als Bytes — für
+ * den schlanken Umschlag am Datenkanal (`wire-frame.ts`). Derselbe Cipher, derselbe
+ * Ratchet-Schritt wie `signalEncrypt`; nur Ein- und Ausgabe sind keine Zeichenketten.
+ */
+export async function signalEncryptBytes(
+  session: SignalSession,
+  plaintext: Uint8Array,
+): Promise<{ type: number; body: Uint8Array }> {
+  const buffer = plaintext.slice().buffer as ArrayBuffer;
+  const msg: MessageType = await session.cipher.encrypt(buffer);
+  return { type: msg.type, body: binaryStringToBytes(msg.body ?? '') };
+}
+
+/** Gegenstück zu `signalEncryptBytes`. */
+export async function signalDecryptBytes(
+  session: SignalSession,
+  message: { type: number; body: Uint8Array },
+): Promise<Uint8Array> {
+  const buffer = message.body.slice().buffer as ArrayBuffer;
+  const plainBuffer = message.type === 3
+    ? await session.cipher.decryptPreKeyWhisperMessage(buffer, 'binary')
+    : await session.cipher.decryptWhisperMessage(buffer, 'binary');
+  return new Uint8Array(plainBuffer);
 }
 
 /**
