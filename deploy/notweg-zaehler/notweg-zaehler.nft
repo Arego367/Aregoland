@@ -1,0 +1,122 @@
+#!/usr/sbin/nft -f
+#
+# Notweg-Zaehler (Deckblatt 1838b) — was der TURN tut, als blosse Summen.
+#
+# WOZU: Aras, 1828c — „Lass uns aber auch den Server messen, ich meine genau
+# was der TURN tut, nicht wer was tut. Wie viel dadurch Verkehr kommt, wie oft
+# wird er angefragt. Wie oft kann er helfen die P2P Verbindung aufzubauen."
+# Vorher gab es diese Zahl an keinem Ende: coturn protokolliert nach
+# `/dev/null`, und an den Ports zaehlte niemand.
+#
+# WAS HIER NICHT PASSIERT: Es wird nichts verworfen, nichts veraendert, nichts
+# umgeleitet — jede Regel endet an einem Zaehler, jede Kette steht auf
+# `policy accept`. Und es wird nichts GESPEICHERT, was einen Menschen meint:
+# keine Adresse, keine Kennung, kein Gerat, keine einzelne Verbindung. Ein
+# Zaehler ist eine Zahl im Kern, sonst nichts (**S2** → „Betriebszahlen sind
+# erlaubt", Aras' Ja in 1837b). Das Protokoll von coturn bleibt aus: dort
+# stuenden Adressen.
+#
+# WARUM EINE EIGENE TABELLE: `/etc/nftables.conf` beginnt auf dieser Maschine
+# mit `flush ruleset`. Wer hier hineinschreibt und `nftables.service` scharf
+# macht, raeumt Dockers Ketten, fail2bans Sperr-Tabelle und den SSH-Schutz mit
+# weg. Dieselbe Ueberlegung wie bei `deploy/ssh-schutz/ssh-schutz.nft`.
+#
+# DIE PORTS stehen hier als `define` und werden von `notweg-zaehler.sh` vor
+# jedem Laden gegen `/etc/turnserver.conf` geprueft. Ein Zaehler auf einem
+# Port, den niemand benutzt, sieht scharf aus und zaehlt nie — und seine 0
+# liest sich wie „nichts passiert" statt wie „nicht gemessen".
+
+define turn_port = 3478
+define turn_tls_port = 5349
+define relay_ports = 49152-49251
+
+# AB WANN EINE STRECKE ALS „WIRKLICH DURCHGEREICHT" ZAEHLT (beide Richtungen
+# zusammen, je Verbindung). Die Zahl ist gemessen, nicht geschaetzt — mit
+# echtem Chromium gegen diesen Server am 11.09.2026:
+#
+#   * 2 MB ueber den Notweg geschickt: 2,17 MB auf den Relay-Ports, die
+#     Strecke ueberschreitet jede Schwelle bis 1 MB. 300 KB geschickt:
+#     ueberschreitet 256 KB, aber nicht 1 MB. Nutzdaten sind also gross.
+#   * Ein Relay, der GEWAEHLT ist, aber nichts zu tun hat, traegt allein an
+#     Lebenszeichen rund 223 Byte/s — er erreicht 64 KB nach knapp 5 Minuten.
+#   * Ein Relay, der RESERVIERT, aber nicht gewaehlt ist, trug in 180 Sekunden
+#     NULL Byte: Chromium prueft ihn gar nicht erst, sobald der direkte Weg
+#     steht. Genau dieser Fall — „reserviert heisst nicht benutzt" — ist der
+#     Grund, warum es hier ueberhaupt eine Schwelle gibt.
+#
+# 64 KB liegt damit weit ueber Pruefverkehr und weit unter jeder echten
+# Uebertragung. Wer sie verschiebt, misst neu und schreibt die Zahlen hierher.
+define benutzt_ab = 65536
+
+table inet aregoland-notweg
+delete table inet aregoland-notweg
+
+table inet aregoland-notweg {
+	# Wie oft ein Geraet nach seiner eigenen Adresse gefragt hat und eine
+	# Antwort bekam (STUN Binding Success). Die regelmaessige Auffrischung
+	# einer offenen Verbindung zaehlt mit — gemessen etwa alle 10 Sekunden je
+	# Verbindung; die Zahl ist „wie oft gefragt", nicht „wie viele Geraete".
+	counter stun_antworten { }
+	# Wie oft ein Relay zugesagt wurde (TURN Allocate Success). Ein Geraet holt
+	# sich pro Weg einen (UDP und TCP getrennt) — und oft, ohne ihn zu nutzen.
+	counter relay_zusagen { }
+	# Wie viele Relay-Strecken es ueberhaupt gab, jede genau einmal gezaehlt.
+	counter relay_strecken { }
+	# Davon: ueber wie viele wirklich etwas lief (mehr als $benutzt_ab).
+	counter relay_benutzt { }
+	# Pakete auf dem verschluesselten Weg. Was dort an Anfragen und Zusagen
+	# steckt, sieht niemand — das ist der blinde Fleck, und er soll sichtbar
+	# sein, statt die anderen Zahlen vollstaendig aussehen zu lassen.
+	counter tls_pakete { }
+	# Bytes, die wegen des Notwegs die Maschine verlassen bzw. erreichen.
+	# `!= "lo"`, weil ein Relay zum anderen ueber die eigene Maschine laeuft:
+	# das kostet keinen Verkehr nach draussen und darf im Anteil nicht
+	# mitzaehlen. Hetzner rechnet ohnehin nur den ausgehenden ab.
+	counter notweg_aus { }
+	counter notweg_ein { }
+
+	# Je Strecke einmal zaehlen — nicht je Paket und nicht je Richtung. Der
+	# Kern merkt sich das an der Verbindung selbst (`ct mark`), zwei eigene
+	# Bits weit oben, damit sie niemandem in die Quere kommen. Ohne diesen
+	# Merker zaehlte eine Strecke, die ueber `lo` von einem Relay zum anderen
+	# laeuft, doppelt: sie kommt einmal durch den Ausgang und einmal durch den
+	# Eingang.
+	chain strecke {
+		ct mark and 0x20000000 == 0 ct mark set ct mark or 0x20000000 counter name relay_strecken
+		ct mark and 0x40000000 == 0 ct bytes > $benutzt_ab ct mark set ct mark or 0x40000000 counter name relay_benutzt
+	}
+
+	chain rein {
+		type filter hook input priority filter + 10; policy accept;
+
+		iifname != "lo" udp dport { $turn_port, $turn_tls_port } counter name notweg_ein
+		iifname != "lo" tcp dport { $turn_port, $turn_tls_port } counter name notweg_ein
+		iifname != "lo" udp dport $relay_ports counter name notweg_ein
+
+		udp dport $turn_tls_port counter name tls_pakete
+		tcp dport $turn_tls_port counter name tls_pakete
+
+		udp dport $relay_ports jump strecke
+	}
+
+	chain raus {
+		type filter hook output priority filter + 10; policy accept;
+
+		# Geantwortet wird nur auf das, was durchgekommen ist — darum zaehlen
+		# die ANTWORTEN, nicht die Anfragen: eine Anfrage ohne Zugangsdaten
+		# wird abgewiesen und ist keine Zusage. `0x0101` = Binding Success,
+		# `0x0103` = Allocate Success, dahinter steht zur Sicherheit die feste
+		# Kennung jedes STUN-Pakets (`2112a442`) — sonst zaehlte auch ein
+		# beliebiges Datenpaket mit, das zufaellig so anfaengt.
+		udp sport $turn_port @th,64,16 0x0101 @th,96,32 0x2112a442 counter name stun_antworten
+		tcp sport $turn_port @ih,0,16 0x0101 @ih,32,32 0x2112a442 counter name stun_antworten
+		udp sport $turn_port @th,64,16 0x0103 @th,96,32 0x2112a442 counter name relay_zusagen
+		tcp sport $turn_port @ih,0,16 0x0103 @ih,32,32 0x2112a442 counter name relay_zusagen
+
+		oifname != "lo" udp sport { $turn_port, $turn_tls_port } counter name notweg_aus
+		oifname != "lo" tcp sport { $turn_port, $turn_tls_port } counter name notweg_aus
+		oifname != "lo" udp sport $relay_ports counter name notweg_aus
+
+		udp sport $relay_ports jump strecke
+	}
+}

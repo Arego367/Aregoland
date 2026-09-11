@@ -1,0 +1,24 @@
+[Unit]
+# Notweg-Zaehler (Deckblatt 1838b) — laedt die eigene nftables-Tabelle
+# `inet aregoland-notweg` beim Start. Sie faellt sonst mit jedem Neustart weg,
+# denn nftables-Tabellen leben nur im Kern.
+#
+# NICHT ueber `nftables.service` / `/etc/nftables.conf` — die Datei beginnt auf
+# dieser Maschine mit `flush ruleset` und wuerde Dockers Ketten, fail2bans
+# Sperr-Tabelle und den SSH-Schutz mit wegraeumen.
+#
+# Die Tabelle zaehlt nur. Sie verwirft nichts, sie veraendert kein Paket, und
+# sie sieht keine Inhalte — coturn reicht Verschluesseltes durch.
+Description=Aregoland Notweg-Zaehler (Betriebszahlen: wie oft und wie viel der TURN durchreicht)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland/src/branch/main/deploy/notweg-zaehler
+After=network-pre.target nftables.service docker.service coturn.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/notweg-zaehler.sh laden
+ExecStop=/usr/local/sbin/notweg-zaehler.sh weg
+
+[Install]
+WantedBy=multi-user.target
