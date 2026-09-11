@@ -213,7 +213,9 @@ async function run() {
       assertEq(post.data.accept, true, 'post accept');
       const req = await sendContactRequest(alice, victim.deviceId);
       assertEq(req.status, 202, 'request status');
-      assertEq(req.data.delivered, false, 'delivered (offline)');
+      // 1377f: ohne Grund für das Paar (hier: nur ein Schlüssel, keine Beziehung)
+      // sagt der Server nicht, ob zugestellt wurde — `null` statt `false`.
+      assertEq(req.data.delivered, null, 'delivered (ohne Grund: keine Auskunft)');
       assertEq(req.data.buffered, false, 'buffered (live-only)');
     });
   } catch (err) {

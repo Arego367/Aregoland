@@ -21,9 +21,15 @@
  * Server prüft die Signatur gegen Verzeichnis- ODER selbst-zertifizierenden
  * Public-Key, sodass niemand sich mit fremder Arego-ID einschleusen kann.
  *
- * Lieferung über HTTP mit 3× Retry und exponentiellem Backoff; klare 202 vom
- * Server (delivered live / buffered offline / via Multi-Device-Fallback).
+ * Lieferung über HTTP mit 3× Retry und exponentiellem Backoff; 202 vom Server.
  * 4xx werden ohne Retry verworfen (eigener Fehler, Retry zwecklos).
+ *
+ * 1377f: `delivered` im 202 ist nur noch dann eine Auskunft, wenn der Server
+ * für dieses Paar einen Grund kennt (Verzeichnis, gemeinsames Haus, Kontakt im
+ * Paar-Raum, Familie, eigenes Konto) — sonst `null`, dieselbe Antwort für
+ * online, offline und unbekannt. Ein Auftrag ohne Auskunft bleibt liegen, bis
+ * das ZIEL ihn abschließt (`onPairingAnswered`, `onPairPeerPresent`), und
+ * endet sonst nach 30 Tagen mit Hinweis (`expireContactOutbox`).
  */
 
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
@@ -40,6 +46,10 @@ import {
   removeContactOutbox,
   getContactOutboxForTarget,
   loadContactOutbox,
+  claimContactOutboxWake,
+  takeExpiredContactOutbox,
+  CONTACT_OUTBOX_EXPIRED,
+  CONTACT_OUTBOX_WAKE_GAP_MS,
 } from "@/app/lib/contact-outbox";
 import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
@@ -108,8 +118,10 @@ interface PostResult {
   error: string | null;
   /** 202-Body-Feld `delivered`: true = live an mindestens einen Socket der
    *  Gegenseite zugestellt, false = Ziel offline (nach 371d kein Server-Puffer
-   *  mehr → Sender-Outbox + Presence-Wiederholung). null = unbekannt (Netz-
-   *  Fehler oder kein/ungültiger Body). */
+   *  mehr → Sender-Outbox + Presence-Wiederholung). null = keine Auskunft:
+   *  seit 1377f antwortet der Server so, wenn er für dieses Paar keinen Grund
+   *  kennt (dieselbe Antwort für online, offline und unbekannt) — oder es kam
+   *  gar kein Body. In beiden Fällen ist NICHTS bestätigt. */
   delivered: boolean | null;
 }
 
@@ -214,6 +226,9 @@ async function deliverShare(
    *  Beim Sym-Pairing (beidseitige Einwilligung via QR/Code) bleibt der alte
    *  Klartext-Rückfall erlaubt, damit die Zustellung nicht still scheitert. */
   sealRequired = false,
+  /** 1377f: das Haus, aus dem die Anfrage kommt — der Grund, den der Server
+   *  prüft (beide sind darin). Nur bei der Kontakt-Anfrage. */
+  spaceId?: string,
 ): Promise<PostResult> {
   if (!identity) return { ok: false, status: 0, error: null, delivered: null };
   const full = createSharePayload(identity, 24 * 60 * 60 * 1000);
@@ -234,6 +249,7 @@ async function deliverShare(
         sealed,
         signature,
         timestamp,
+        ...(spaceId ? { space_id: spaceId } : {}),
       });
       return await postWithRetry(url, body);
     } catch {
@@ -266,11 +282,15 @@ function resolveTargetName(targetDeviceId: string): string | undefined {
  *  - `delivered: true`  → live zugestellt, Auftrag erledigt → entfernen.
  *  - `delivered: false` → Ziel offline (kein Server-Puffer mehr) → einreihen,
  *    damit der Presence-Weckruf die Wiederholung auslöst.
+ *  - `delivered: null` bei 2xx → einreihen. Seit 1377f heißt das „keine
+ *    Auskunft": der Server kennt für dieses Paar keinen Grund und sagt darum
+ *    nicht, ob es ankam. Bis dahin stand hier „unverändert lassen" — ein
+ *    Auftrag, der noch nicht in der Warteschlange stand, wäre damit still
+ *    verloren gewesen, sobald das Ziel offline war (P16). Abgeschlossen wird er
+ *    jetzt vom Ziel selbst (`onPairingAnswered`, `onPairPeerPresent`).
  *  - 4xx (z.B. `requests_disabled`) → Anfrage abgelehnt → keinen Auftrag halten.
  *  - Netz-Fehler (status 0) → einreihen, damit der nächste Versuch (Presence)
  *    den Auftrag wieder rausschickt.
- *  - `delivered: null` bei 2xx (sollte ab 371d nicht vorkommen) → unverändert
- *    lassen.
  *  Ohne Identität wird nicht eingereiht (der Aufrufer guardet das ohnehin). */
 function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
   if (result.status >= 400 && result.status < 500) {
@@ -281,8 +301,10 @@ function reconcileOutbox(result: PostResult, item: ContactOutboxItem): void {
     removeContactOutbox(item.kind, item.targetDeviceId);
     return;
   }
-  if (result.delivered === false || (!result.ok && result.status === 0)) {
-    addContactOutbox(item);
+  if (result.delivered === false || (result.ok && result.delivered === null) || (!result.ok && result.status === 0)) {
+    // `ohneAuskunftAt` nur bei `null` — bei `false` kennt der Server einen Grund
+    // und das Ziel ist bloß gerade weg: dann wie immer beim nächsten Verbinden.
+    addContactOutbox({ ...item, ohneAuskunftAt: result.ok && result.delivered === null ? Date.now() : undefined });
   }
 }
 
@@ -359,10 +381,19 @@ export async function sendSymPairing(
       recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
       queuedAt: Date.now(),
     });
-    // 448bw: Server hat angenommen, aber das Ziel nicht live erreicht
-    // (delivered:false) → über ~22 s nachzustellen, ohne auf Presence/Reconnect
-    // zu warten. reconcileOutbox hat den Auftrag bereits eingereiht.
-    if (activeRetry && result.delivered === false) {
+    // 448bw: Server hat angenommen, aber das Ziel nicht (bestätigt) live erreicht
+    // → über ~22 s nachzustellen, ohne auf Presence/Reconnect zu warten.
+    // reconcileOutbox hat den Auftrag bereits eingereiht.
+    // 1377f: auch bei `null` — ohne Auskunft ist nichts bestätigt, und das
+    // Fenster nach einem Weckruf ist genau das, in dem das Ziel gerade kommt.
+    // NICHT aber für ein Konto, das jede Signatur mit dem Finger bestätigt
+    // (456): ohne Grund ist `null` nach JEDEM Code-Einlösen die Antwort, und
+    // die Nachzustellung hieße fünf Abfragen in 22 Sekunden. Für so ein Konto
+    // bleibt es beim alten Auslöser `false`; sonst übernimmt der Drain beim
+    // nächsten eigenen Verbinden, wie bei den übrigen Touch-Wegen.
+    const nachzustellen = result.delivered === false
+      || (result.delivered === null && !requiresTouchToSign(identity));
+    if (activeRetry && result.ok && nachzustellen) {
       void retrySymPairingDelivery(identity, targetDeviceId, recipientPublicKeyJwk ?? null).catch(
         () => { /* best-effort — Outbox-Drain bleibt das Netz */ },
       );
@@ -385,6 +416,9 @@ export interface ContactRequestResult {
 export async function sendContactRequest(
   identity: UserIdentity | null,
   targetDeviceId: string,
+  /** 1377f: `spaceId` — die Anfrage kommt aus der Mitglieder-Liste dieses
+   *  Hauses; das Haus ist der Grund, den der Server prüfen kann. */
+  opts: { spaceId?: string } = {},
 ): Promise<ContactRequestResult> {
   if (!identity) return { ok: false, reason: "failed" };
   // Harte Mauer (441i): ein unbestätigtes Konto darf keine Kontakt-Anfragen
@@ -412,24 +446,28 @@ export async function sendContactRequest(
   // seinen Schlüssel; die Outbox-Wiederholung sealt dann den Namen. KEIN
   // Klartext-Name über den Server (374-Vorgabe).
   const recipientPublicKeyJwk = getLearnedIdentityKey(targetDeviceId);
+  const spaceId = opts.spaceId || getContactOutboxForTarget(targetDeviceId)
+    .find((i) => i.kind === "contact-request")?.spaceId;
   if (!recipientPublicKeyJwk) {
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
       targetDisplayName: resolveTargetName(targetDeviceId),
+      ...(spaceId ? { spaceId } : {}),
       queuedAt: Date.now(),
     });
     // Auftrag angenommen + eingereiht (Zustellung folgt, sobald das Ziel online
     // ist und sein Schlüssel gelernt wurde) — für den Nutzer „Anfrage gesendet".
     return { ok: true };
   }
-  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true);
+  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   // 371c: KEIN Pubkey in der Outbox speichern — beim Wiederholen wird der live
   // gelernte Schlüssel frisch gelesen (er kann inzwischen da sein).
   reconcileOutbox(r, {
     kind: "contact-request",
     targetDeviceId,
     targetDisplayName: resolveTargetName(targetDeviceId),
+    ...(spaceId ? { spaceId } : {}),
     queuedAt: Date.now(),
   });
   // 746 (B2): Wurde die Anfrage angenommen, aber der Empfänger war nicht live
@@ -437,7 +475,10 @@ export async function sendContactRequest(
   // Weckruf `kind:'contact'` schicken, damit seine Hülle „Neue Kontakt-Anfrage"
   // zeigt und die App online kommt (die Anfrage selbst reist P2P über die
   // Server-Live-only-Zustellung bzw. beim Reconnect nach).
-  if (r.ok && r.delivered === false) {
+  // 1377f: auch ohne Auskunft (`null`) — dann weiß der Absender nicht, ob das
+  // Ziel da ist. Damit ein Ziel, das nicht antwortet, nicht bei jedem eigenen
+  // Verbinden angeklingelt wird, höchstens einmal am Tag je Auftrag.
+  if (r.ok && r.delivered !== true && claimContactOutboxWake("contact-request", targetDeviceId)) {
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
   if (r.ok) return { ok: true };
@@ -458,6 +499,20 @@ interface ContactShareSealed {
   recId: string;
   /** Anzeigename der empfohlenen DRITTEN Person. */
   recName: string;
+  /** 1377f: öffentlicher Identitäts-Schlüssel der empfohlenen Person. Der
+   *  Empfänger kann seine Anfrage nur damit versiegeln — der Server gibt ihn
+   *  ohne Grund (Verzeichnis, Haus, …) nicht mehr aus der Momentaufnahme her.
+   *  Selbst-zertifizierend: der Empfänger rechnet nach, dass er zu `recId`
+   *  passt. Ältere Empfehlungen haben ihn nicht. */
+  recKey?: JsonWebKey;
+}
+
+/** 1377f: Der Schlüssel der empfohlenen Person, wie der Empfehlende ihn hat. */
+function recommendedKey(recommended: { deviceId: string; publicKeyJwk?: JsonWebKey | null }): JsonWebKey | null {
+  return recommended.publicKeyJwk
+    ?? loadContacts().find((c) => c.deviceId === recommended.deviceId)?.publicKeyJwk
+    ?? getLearnedIdentityKey(recommended.deviceId)
+    ?? null;
 }
 
 /**
@@ -484,7 +539,7 @@ interface ContactShareSealed {
 export async function sendContactShare(
   identity: UserIdentity | null,
   targetDeviceId: string,
-  recommended: { deviceId: string; displayName: string },
+  recommended: { deviceId: string; displayName: string; publicKeyJwk?: JsonWebKey | null },
 ): Promise<boolean> {
   if (!identity) return false;
   const timestamp = Date.now();
@@ -492,12 +547,13 @@ export async function sendContactShare(
   if (!signature) return false;
   const url = `${location.protocol}//${location.host}/contact-share/${encodeURIComponent(targetDeviceId)}`;
 
+  const recKey = recommendedKey(recommended);
   // 371c: Auftrag für die Outbox-Abrechnung (delivered:false → Wiederholung).
   const outboxItem: ContactOutboxItem = {
     kind: "contact-share",
     targetDeviceId,
     targetDisplayName: resolveTargetName(targetDeviceId),
-    recommended: { deviceId: recommended.deviceId, displayName: recommended.displayName },
+    recommended: { deviceId: recommended.deviceId, displayName: recommended.displayName, publicKeyJwk: recKey },
     queuedAt: Date.now(),
   };
 
@@ -514,6 +570,7 @@ export async function sendContactShare(
         fromDisplayName: identity.displayName,
         recId: recommended.deviceId,
         recName: recommended.displayName,
+        ...(recKey ? { recKey } : {}),
       };
       const sealed = await encryptStringForRecipient(
         targetDeviceId,
@@ -539,7 +596,11 @@ export async function sendContactShare(
   const myPayload = createSharePayload(identity, 24 * 60 * 60 * 1000);
   const body = JSON.stringify({
     payload: encodePayload(myPayload),
-    recommended: { deviceId: recommended.deviceId, displayName: recommended.displayName },
+    recommended: {
+      deviceId: recommended.deviceId,
+      displayName: recommended.displayName,
+      ...(recKey ? { publicKeyJwk: recKey } : {}),
+    },
     signature,
     timestamp,
   });
@@ -604,11 +665,73 @@ export function onContactTargetOnline(identity: UserIdentity | null, targetDevic
  *    (kein Präsenz-Leak, 456). Aufträge an offline Ziele bleiben eingereiht und
  *    werden beim nächsten App-Start erneut versucht.
  */
-export function flushContactOutbox(identity: UserIdentity | null): void {
+export function flushContactOutbox(identity: UserIdentity | null, now = Date.now()): void {
   if (!identity) return;
-  const items = loadContactOutbox();
+  // 1377f: zuerst die abgelaufenen herausnehmen — die gehen nicht mehr raus,
+  // die App meldet sie.
+  expireContactOutbox(now);
+  // 1377f: Ein Auftrag, auf den der Server zuletzt KEINE Auskunft gab, geht
+  // höchstens einmal am Tag wieder hinaus. Bei jedem Verbinden hieße: eine
+  // abgelehnte Anfrage käme beim Empfänger immer wieder an (Befund des
+  // Prüf-Helfers zu 1377f), und ein Touch-Konto müsste jedes Mal den Finger
+  // auflegen. Mit Grund (`false`) bleibt es beim alten Takt.
+  const items = loadContactOutbox().filter(
+    (i) => !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
+  );
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
   })();
+}
+
+/**
+ * 1377f — Das Ziel hat geantwortet: ein `sym_pairing` von ihm ist angekommen.
+ * Er trägt es als Kontakt, also sind meine Kopplung an ihn und meine
+ * Kontakt-Anfrage an ihn erledigt — ohne dass der Server je gesagt hätte, ob
+ * sie ankamen. Das ist der eine Abschluss, den das Ziel selbst liefert.
+ */
+export function onPairingAnswered(peerDeviceId: string): void {
+  if (!peerDeviceId) return;
+  removeContactOutbox("sym-pairing", peerDeviceId);
+  removeContactOutbox("contact-request", peerDeviceId);
+}
+
+/**
+ * 1377f — Das Ziel sitzt im Paar-Raum mit mir. Dort sitzt es nur, wenn SEINE
+ * App mich als Chat hat (der Server lässt nur die zwei im Namen genannten und
+ * nachgewiesenen Geräte hinein): Kopplung und Anfrage an ihn sind damit
+ * erledigt. Eine Empfehlung dagegen NICHT — dass es mich als Kontakt hat, sagt
+ * nichts darüber, ob meine Empfehlung ankam. Sie geht darum jetzt neu hinaus:
+ * mit dem Paar-Raum hat der Server einen Grund und sagt die Zustellung ehrlich.
+ */
+export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: string): void {
+  if (!identity || !peerDeviceId) return;
+  const items = getContactOutboxForTarget(peerDeviceId);
+  if (items.length === 0) return;
+  removeContactOutbox("sym-pairing", peerDeviceId);
+  removeContactOutbox("contact-request", peerDeviceId);
+  if (requiresTouchToSign(identity)) return; // 456: kein Antippen, das die Gegenseite auslöst
+  const shares = items.filter((i) => i.kind === "contact-share");
+  if (shares.length === 0) return;
+  void (async () => {
+    for (const item of shares) await redeliverOutboxItem(identity, item);
+  })();
+}
+
+/**
+ * 1377f — Aufträge, die das Ziel in `CONTACT_OUTBOX_MAX_AGE_MS` nicht
+ * abgeschlossen hat, herausnehmen und der App melden (`CONTACT_OUTBOX_EXPIRED`).
+ * Liegen bleiben und still weiterprobieren wäre ein leises Ja (P16); die App
+ * sagt dem Menschen, was nicht angekommen ist (P14).
+ */
+export function expireContactOutbox(now = Date.now()): ContactOutboxItem[] {
+  const expired = takeExpiredContactOutbox(now);
+  if (expired.length) {
+    try {
+      window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_EXPIRED, { detail: expired }));
+    } catch {
+      /* kein window (Test) */
+    }
+  }
+  return expired;
 }

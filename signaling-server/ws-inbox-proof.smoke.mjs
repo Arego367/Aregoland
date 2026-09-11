@@ -26,7 +26,8 @@
 //   3. Multi-Device-Fallback (`getOnlineLinkedFallbackSockets`) hängt an
 //      derselben Tabelle: eine unsigniert behauptete Geschwister-ID fängt die
 //      Zustellung fürs offline Ziel NICHT ab; ein signiertes Geschwister-Gerät
-//      bekommt sie weiterhin (`viaFallback:true`).
+//      bekommt sie weiterhin. (Abgelesen am Empfänger: seit 1377f sagt der
+//      Server einem Absender ohne Grund weder `delivered` noch `viaFallback`.)
 //   4. Anwesenheit: eine unsignierte Sitzung legt den Sichtbarkeits-Zustand der
 //      genannten ID nicht um — weder im Handshake noch per `update_presence` —
 //      und meldet ihren Beobachtern kein „ist jetzt online".
@@ -161,8 +162,11 @@ try {
   const res = await sendSymPairing(sender, opfer.id);
   await settle();
   assertEq(res.status, 202, 'POST /sym-pairing Status');
-  assertEq(res.json?.delivered, true, 'Zustellung ans Opfer gelungen (kein Rückschritt)');
-  assertEq(victim.of('sym_pairing').length, 1, 'Opfer bekommt seinen Umschlag');
+  // 1377f: Der Absender hat zum Opfer keinen Grund (keine Beziehung) — die
+  // Antwort sagt darum nichts über die Zustellung (`null`). Ob es ankam, liest
+  // dieser Lauf am Empfänger ab, und das ist ohnehin die härtere Messung.
+  assertEq(res.json?.delivered, null, 'Absender ohne Grund: keine Auskunft');
+  assertEq(victim.of('sym_pairing').length, 1, 'Opfer bekommt seinen Umschlag (kein Rückschritt)');
   assertEq(attacker.of('sym_pairing').length, 0, 'Angreifer bekommt NICHTS (S17)');
 
   // ── 2. Der Zustand wird ausgesprochen, nicht erraten (P14) ────────────────
@@ -185,7 +189,7 @@ try {
   const fakeB = await connect(geraetB.id);
   const fallbackAttack = await sendSymPairing(sender, geraetA.id);
   await settle();
-  assertEq(fallbackAttack.json?.delivered, false, 'offline + nur behauptetes Geschwister → keine Zustellung');
+  assertEq(fallbackAttack.json?.delivered, null, 'Absender ohne Grund: keine Auskunft');
   assertEq(fakeB.of('sym_pairing').length, 0, 'behauptetes Geschwister fängt den Fallback NICHT ab');
   try { fakeB.ws.close(); } catch {}
   await settle(300);
@@ -194,9 +198,9 @@ try {
   const echtB = await connect(geraetB.id, { identity: geraetB });
   const fallbackOk = await sendSymPairing(sender, geraetA.id);
   await settle();
-  assertEq(fallbackOk.json?.delivered, true, 'nachgewiesenes Geschwister: Fallback greift');
-  assertEq(fallbackOk.json?.viaFallback, true, 'als Fallback gekennzeichnet');
-  assertEq(echtB.of('sym_pairing').length, 1, 'nachgewiesenes Geschwister bekommt den Umschlag');
+  assertEq(fallbackOk.json?.delivered, null, 'Absender ohne Grund: keine Auskunft');
+  assertEq(fallbackOk.json?.viaFallback, undefined, 'viaFallback gibt es nicht mehr (1377f)');
+  assertEq(echtB.of('sym_pairing').length, 1, 'nachgewiesenes Geschwister bekommt den Umschlag (Fallback greift)');
 
   // ── 4. Anwesenheit ────────────────────────────────────────────────────────
   // Ein Beobachter (sichtbar, nachgewiesen) abonniert das Opfer. Das Opfer ist
@@ -204,7 +208,18 @@ try {
   // `hideOnlineStatus:false` an, dürfte sie den Beobachtern weder ein „online"
   // schicken noch das Opfer aus dem Versteck holen.
   console.log('--- Anwesenheit ---');
+  // 1377f: Eine Auskunft gibt es nur mit GRUND. Das Opfer sitzt darum im
+  // Paar-Raum mit jedem Beobachter (seine App hätte ihn als Chat) — sonst bekäme
+  // der Beobachter nichts, und die Prüfung „nicht enttarnt" mäße nichts. Einen
+  // Live-Push an Beobachter gibt es seit 1377f gar nicht mehr; die zwei
+  // Push-Zeilen unten bleiben als Gegenprobe stehen, getragen wird der Halt von
+  // der Momentaufnahme des frischen Beobachters.
+  const paarRaumMitOpfer = async (other) => {
+    victim.ws.send(JSON.stringify({ type: 'join', roomId: [opfer.id, other.id].sort().join(':'), mux: true }));
+    await settle(300);
+  };
   const beobachter = await makeIdentity();
+  await paarRaumMitOpfer(beobachter);
   const watcher = await connect(beobachter.id, {
     identity: beobachter, hideOnlineStatus: false, watchIds: [opfer.id],
   });
@@ -226,6 +241,7 @@ try {
 
   // Gegenprobe von außen: ein frischer Beobachter sieht das Opfer weiter versteckt.
   const beobachter2 = await makeIdentity();
+  await paarRaumMitOpfer(beobachter2);
   const watcher2 = await connect(beobachter2.id, {
     identity: beobachter2, hideOnlineStatus: false, watchIds: [opfer.id],
   });

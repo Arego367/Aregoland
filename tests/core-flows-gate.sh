@@ -3747,6 +3747,31 @@ SMOKE_TESTS=(
   # rot; verstuemmelter Nachweis durchgewinkt -> 4 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 216 von 216 gruen, kein Flaky.
   tests/contact-presence-proof.smoke.mjs
+  # 1377f — DIE KONTAKT-WARTESCHLANGE, WENN DER SERVER NICHTS MEHR SAGT.
+  #
+  # Seit 1377f antwortet der Server einem Absender ohne Grund (keine Beziehung,
+  # die er pruefen kann) mit `delivered: null` — dieselbe Antwort fuer online,
+  # offline und unbekannt. Beim Einloesen eines Codes, beim Annehmen einer Anfrage
+  # und bei einer Anfrage aus einer Empfehlung ist das der Normalfall. Die App
+  # haelt den Auftrag dann, bis das ZIEL ihn abschliesst (seine Antwort oder der
+  # Paar-Raum), und nach 30 Tagen endet er mit Hinweis.
+  #
+  # Warum ins Gate: Was hier bricht, bricht LEISE. Faellt `null` wieder auf
+  # „unveraendert lassen", ist eine Kopplung an ein offline Ziel still verloren
+  # (P16) — der Knopf sagt trotzdem „gesendet". Setzt das erneute Einreihen den
+  # Zeitpunkt neu, laeuft die Frist nie ab; feuert es wieder ein Ereignis, drehen
+  # Ereignis, `update_presence` und Wiederholung im Kreis. Und fehlt der Schluessel
+  # in der Empfehlung, bleibt jede Anfrage daraus fuer immer ungesiegelt liegen.
+  # Server-Haelfte: `signaling-server/presence-answer-gate.smoke.mjs` (Phase 1b).
+  #
+  # Kosten: kein Server, kein Browser (`fetch` ist eine Attrappe, der Speicher
+  # eine Map). 46 Pruefungen, ~3 s lokal.
+  #
+  # Gemessen vor dem Eintragen (gegen e8f9132e + Arbeitsstand): 22 Mutanten je 3
+  # Laeufe, alle 3/3 rot an ihrem Halt, der Umbenennungs-Mutant 0/3. Dort, wo das
+  # Gate laeuft (Bau-Server, v22.23.2, eigene Buehne): 5/5 gruen, der Mutant
+  # „Verbinden ohne Tages-Takt" 3/3 rot an W12 wie hier.
+  tests/contact-outbox-answer.smoke.mjs
   # 1349g — DER EINE LESER fuer gescannte Codes.
   #
   # Anlass: Die Klassifizierung lag IN `QRCodeScreen.tsx` und gehoerte damit

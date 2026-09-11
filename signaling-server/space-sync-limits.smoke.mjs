@@ -18,7 +18,11 @@
 //  4. BACKPRESSURE: mit env SPACE_SYNC_SOCKET_BUFFER_LIMIT klein und einem
 //     Ziel-Socket, der nicht mehr liest (pausiert), läuft dessen Sende-Puffer
 //     voll; sobald bufferedAmount die Grenze reißt, wird der Frame VERWORFEN
-//     (Antwort `delivered:false`) statt weiter in den Server-RAM gepuffert.
+//     statt weiter in den Server-RAM gepuffert. Gemessen am ZIEL: nach dem
+//     Stau kommt dort nur ein Bruchteil der gesendeten Bytes an. (Bis 1377f
+//     las der Lauf das an der Antwort `delivered:false` ab; das Feld ist weg —
+//     es sagte jeder nachgewiesenen Sitzung, ob eine beliebige Kennung online
+//     ist, und die App las es nicht.)
 //
 // Scope-Hinweis: geprüft wird der Ziel-Socket-Fan-Out. Der zweite Fan-Out an
 // Haus-weite Knoten trägt die IDENTISCHE bufferedAmount-Prüfung (dieselbe
@@ -357,27 +361,42 @@ async function testBackpressure() {
     targetSocket.pause();
 
     // ~800 KB je Body (unter dem 1-MiB-Body-Limit inkl. JSON-Overhead), an das
-    // pausierte Ziel senden, bis eine Antwort `delivered:false` meldet = der
-    // Frame wurde wegen vollem Puffer VERWORFEN. Deckel gegen Endlos-Schleife.
+    // pausierte Ziel senden — so viele, dass der Stau die Puffer des
+    // Betriebssystems sicher übersteigt (40 × 800 KB = 32 MB).
+    //
+    // 1377f: Gemessen wird am ZIEL, nicht an der Antwort (die sagt nichts mehr
+    // über die Zustellung). Die Bytes, die nach dem Freigeben ankommen, sind
+    // die Frames, die der Server NICHT verworfen hat.
     const bigBody = 'B'.repeat(800_000);
-    let sawDelivered = false;
-    let sawDropped = false;
-    for (let i = 0; i < 80 && !sawDropped; i++) {
+    const GESENDET = 40;
+    let angekommen = 0;
+    targetSocket.on('data', (chunk) => { angekommen += chunk.length; });
+    for (let i = 0; i < GESENDET; i++) {
       const enc = { v: 1, sender_device_id: SENDER, signal_message: { type: 1, body: bigBody } };
       const r = await postSync(server.base, sessionToken, { target_user_id: TARGET, space_id: 'sp-857-bp', enc });
       assertEq(r.status, 200, `backpressure: Sende-Anfrage ${i + 1} → 200 (Endpoint akzeptiert, Zustellung getrennt)`);
       const body = await r.json();
-      if (body.delivered === true) sawDelivered = true;
-      if (body.delivered === false) sawDropped = true;
+      assertEq(body.delivered, undefined, 'backpressure: die Antwort sagt nichts über die Zustellung (1377f)');
     }
-    // Ein gesunder Socket nimmt zuerst an (delivered:true), dann kippt der volle
-    // Puffer auf Verwerfen (delivered:false).
-    assertTrue(sawDelivered, 'backpressure: mindestens ein Frame wurde zugestellt (Socket anfangs gesund)');
-    assertTrue(sawDropped, 'backpressure: der überlaufende Socket bekommt den Frame NICHT mehr (delivered:false)');
+    targetSocket.resume();
+    // Warten, bis der Strom versiegt ist (1 s ohne neue Bytes, Deckel 15 s).
+    {
+      const ende = Date.now() + 15_000;
+      let zuletzt = -1;
+      while (Date.now() < ende && angekommen !== zuletzt) {
+        zuletzt = angekommen;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    const frames = angekommen / 800_000;
+    // Ein gesunder Socket nimmt zuerst an, dann kippt der volle Puffer auf
+    // Verwerfen: mindestens ein ganzer Frame kam an, aber längst nicht alle.
+    assertTrue(frames >= 1, `backpressure: mindestens ein Frame wurde zugestellt (Socket anfangs gesund) — ${angekommen} Bytes`);
+    assertTrue(frames < GESENDET / 2, `backpressure: der überlaufende Socket bekommt die meisten Frames NICHT mehr — ${frames.toFixed(1)} von ${GESENDET} kamen an`);
 
-    try { targetSocket.resume(); targetSocket.destroy(); } catch {}
+    try { targetSocket.destroy(); } catch {}
     try { targetWs.terminate(); } catch {}
-    console.log('  ✓ Backpressure: voller Ziel-Socket-Puffer → Frame verworfen (delivered:false), kein Weiter-Puffern');
+    console.log('  ✓ Backpressure: voller Ziel-Socket-Puffer → Frame verworfen, kein Weiter-Puffern (am Ziel gemessen)');
   } catch (err) {
     dumpServer(server);
     throw err;

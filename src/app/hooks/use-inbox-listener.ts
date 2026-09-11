@@ -23,10 +23,10 @@ import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
-import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
-import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
+import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
@@ -76,7 +76,6 @@ import {
 } from "@/app/lib/space-removal-sync";
 import { allowSpaceAgain } from "@/app/lib/space-purge";
 import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
-import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -106,12 +105,13 @@ import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace, targetForChat } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
-import type { P2PManager } from "@/app/lib/p2p-manager";
+import { type P2PManager, PAIR_PEER_PRESENT_EVENT } from "@/app/lib/p2p-manager";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
-import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
+import { onContactTargetOnline, flushContactOutbox, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent } from "@/app/lib/contact-pairing";
+import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
+import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
@@ -258,7 +258,6 @@ export function useInboxListener(args: InboxListenerArgs) {
       reconnectAttempt = 0;
       // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
       const fskData = loadFsk();
-      const contacts = loadContacts();
       // 469: Der Online-Status ist als Funktion entfernt. Wir melden uns dem
       // Server immer als „versteckt" (hideOnlineStatus: true) — er broadcastet
       // also keine Präsenz an Beobachter. watchIds bleibt gesetzt: der Server
@@ -305,13 +304,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // wann der PC des Verwalters erreichbar ist — und eine für den PC wartende
         // Bridge-Meldung ginge nie raus. Kein neues Server-Wissen: dass diese Geräte
         // zum Verwalter gehören, weiß der Server ohnehin (er fächert selbst an sie auf).
-        watchIds: [...new Set([
-          ...contacts.map((c) => c.deviceId),
-          ...contactOutboxTargets(),
-          ...loadLinkedChildren().map((c) => c.childId),
-          ...getVerwalter(),
-          ...getVerwalter().flatMap((g) => getContactDevices(g).map((d) => d.deviceId)),
-        ])],
+        // 1377f: dieselbe Liste wie `update_presence` (`presenceWatchList`).
+        ...presenceWatchList(),
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
@@ -731,8 +725,18 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Danach offene Erstkontakt-Outbox-Aufträge an bereits online Ziele
           // erneut zustellen — der Name ist jetzt mit dem gelernten Schlüssel
           // sealbar (ersetzt den entfallenden Verzeichnis-Schlüssel).
-          if (msg.keys && typeof msg.keys === 'object' && identity) {
-            const presenceKeys = msg.keys as Record<string, JsonWebKey>;
+          //
+          // 1377f: läuft bei JEDEM auth_ok, nicht nur wenn Schlüssel dabei sind.
+          // Kommt keiner, ist auch kein Verwalter-Gerät gerade erreichbar — und
+          // das muss die Bridge-Warteschlange hören (`noteGuardianPresence([])`),
+          // sonst hielte sie den Stand der VORIGEN Sitzung und gäbe eine Meldung
+          // an ein Gerät als zugestellt aus, das gar nicht da ist (P16). Ohne
+          // Nachweis fehlen `statuses`/`keys` ganz: dann ist nichts bestätigt,
+          // derselbe sichere Stand.
+          if (identity) {
+            const presenceKeys = (msg.keys && typeof msg.keys === 'object')
+              ? (msg.keys as Record<string, JsonWebKey>) : {};
+            const hasPresenceKeys = Object.keys(presenceKeys).length > 0;
             const onlineStatuses = msg.statuses ?? {};
             void (async () => {
               for (const [id, jwk] of Object.entries(presenceKeys)) {
@@ -758,7 +762,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
               // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
               // jetzt sofort statt erst beim nächsten Reconnect.
-              await syncFamilyContacts();
+              if (hasPresenceKeys) await syncFamilyContacts();
             })();
           }
 
@@ -994,7 +998,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           const outboxTargets = new Set(contactOutboxTargets());
           const presenceKeys = (msg.keys && typeof msg.keys === 'object')
             ? (msg.keys as Record<string, JsonWebKey>) : null;
-          if ((outboxTargets.size > 0 || presenceKeys) && identity) {
+          // 1377f: auch ohne Schlüssel und ohne Outbox — der Stand an die
+          // Bridge-Warteschlange ist sonst veraltet (siehe auth_ok). Seit 1377f
+          // ist jede `presence_update` die Antwort auf ein eigenes
+          // `update_presence` mit der VOLLEN Beobachtungs-Liste (`presenceWatchList`),
+          // also ein ganzer Stand und kein Teilstand.
+          if (identity) {
             void (async () => {
               if (presenceKeys) {
                 for (const [id, jwk] of Object.entries(presenceKeys)) {
@@ -2906,6 +2915,10 @@ export function useInboxListener(args: InboxListenerArgs) {
               ...(await provenAccountAnchor(p)),
             });
             updateContactStatus(p.deviceId, 'mutual');
+            // 1377f: Das ist die Antwort des Ziels — es trägt mich als Kontakt.
+            // Meine Kopplung und meine Anfrage an es sind damit erledigt, auch
+            // wenn der Server nie gesagt hat, ob sie ankamen.
+            onPairingAnswered(p.deviceId);
             // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
             // sobald der Kontakt gegenseitig ist (rein lokal; sichtbare 454g-
             // Ausnahme, falls kein/ungültiges Bundle).
@@ -2982,6 +2995,13 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
             // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
             if (getContactStatus(p.deviceId) === 'mutual') return;
+            // 1377f: Ohne Grund für das Paar hält die App des Absenders eine
+            // Anfrage bis zu 30 Tage und schickt sie einmal am Tag wieder — sie
+            // erfährt ja nicht, ob sie ankam (und soll auch nicht erfahren, ob sie
+            // abgelehnt wurde, P9). Eine hier abgelehnte Anfrage wird darum still
+            // übergangen, und eine schon wartende nicht noch einmal gemeldet.
+            if (isContactRequestDeclined(p.deviceId)) return;
+            const anfrageWartetSchon = !!getContactRequest(p.deviceId);
 
             // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
             // Anfrage nach der FSK-Stufe.
@@ -3026,6 +3046,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
+            if (anfrageWartetSchon) return; // 1377f: dieselbe Anfrage — kein zweiter Hinweis
 
             // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
             // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
@@ -3071,6 +3092,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             let fromDisplayName = from.displayName;
             let recId: string | null = null;
             let recName: string | null = null;
+            // 1377f: der Schlüssel der empfohlenen Person reist mit (s. unten).
+            let recKey: unknown = null;
 
             if (sealed && identity?.privateKeyJwk) {
               try {
@@ -3078,20 +3101,22 @@ export function useInboxListener(args: InboxListenerArgs) {
                   identity.privateKeyJwk, identity.deviceId, sealed,
                 );
                 const parsed = JSON.parse(json) as {
-                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown;
+                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown;
                 };
                 if (typeof parsed.fromDisplayName === 'string' && parsed.fromDisplayName) {
                   fromDisplayName = parsed.fromDisplayName;
                 }
                 recId = typeof parsed.recId === 'string' ? parsed.recId : null;
                 recName = typeof parsed.recName === 'string' ? parsed.recName : null;
+                recKey = parsed.recKey ?? null;
               } catch {
                 return; // Blob unlesbar → Empfehlung verwerfen (kein Klartext-Fallback bei sealed).
               }
             } else {
-              const rec = (msg as { recommended?: { deviceId?: unknown; displayName?: unknown } }).recommended;
+              const rec = (msg as { recommended?: { deviceId?: unknown; displayName?: unknown; publicKeyJwk?: unknown } }).recommended;
               recId = rec && typeof rec.deviceId === 'string' ? rec.deviceId : null;
               recName = rec && typeof rec.displayName === 'string' ? rec.displayName : null;
+              recKey = rec ? rec.publicKeyJwk ?? null : null;
             }
             if (!recId || !recName) return;
 
@@ -3100,12 +3125,19 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (identity?.deviceId && recId === identity.deviceId) return;
             if (getContactStatus(recId) === 'mutual') return;
 
+            // 1377f: Den Schlüssel nur übernehmen, wenn er zur Kennung passt —
+            // er kommt von einem Kontakt, gerechnet wird trotzdem nach (454r):
+            // ein falscher Schlüssel hieße, die Anfrage für jemand anderen zu
+            // versiegeln.
+            const recKeyOk = recKey && typeof recKey === 'object'
+              && await isKeySelfCertifying(recId, recKey as JsonWebKey);
             addContactShare({
               recommendedDeviceId: recId,
               recommendedDisplayName: recName,
               fromDeviceId: from.deviceId,
               fromDisplayName,
               receivedAt: Date.now(),
+              ...(recKeyOk ? { recommendedPublicKeyJwk: recKey as JsonWebKey } : {}),
             });
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
@@ -3443,15 +3475,51 @@ export function useInboxListener(args: InboxListenerArgs) {
     const onOutboxChanged = () => {
       const ws = currentWs;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      const ids = [...new Set([
-        ...loadContacts().map((c) => c.deviceId),
-        ...contactOutboxTargets(),
-      ])];
       // 469: immer „versteckt" — kein Online-Status mehr; watchIds bleiben für
-      // das Schlüssel-Lernen (374) gesetzt.
-      ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, watchIds: ids }));
+      // das Schlüssel-Lernen (374) gesetzt. 1377f: die VOLLE Liste (Regel 5).
+      ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, ...presenceWatchList() }));
     };
     window.addEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+
+    // 1377f: Das Ziel sitzt im Paar-Raum mit mir → es hat mich als Kontakt.
+    // Der Server sagt einem Absender ohne Grund nicht mehr, ob seine Kopplung
+    // ankam; das hier ist der Abschluss durch das Ziel selbst.
+    const onPairPeer = (e: Event) => {
+      const roomId = (e as CustomEvent<{ roomId?: unknown }>).detail?.roomId;
+      if (!identity || typeof roomId !== 'string') return;
+      const teile = roomId.split(':');
+      if (teile.length !== 2) return;
+      const peer = teile[0] === identity.deviceId ? teile[1] : teile[1] === identity.deviceId ? teile[0] : null;
+      if (peer) onPairPeerPresent(identity, peer);
+    };
+    window.addEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
+
+    // 1377f: Aufträge, die das Ziel in 30 Tagen nicht abgeschlossen hat, enden —
+    // und das wird gesagt, nicht verschwiegen (P16, P14). Die Wortwahl sagt
+    // nichts über die andere Person (angekommen? abgelehnt? — das bleibt ihre
+    // Sache, P9), nur über den eigenen Auftrag.
+    const onOutboxExpired = (e: Event) => {
+      const items = (e as CustomEvent<ContactOutboxItem[]>).detail;
+      if (!Array.isArray(items) || items.length === 0) return;
+      if (items.length > 1) {
+        setToast({ text: i18n.t('contactOutbox.expiredMany', { count: items.length }), type: 'info' });
+        return;
+      }
+      const item = items[0];
+      const name = item.targetDisplayName || i18n.t('contactOutbox.unnamed');
+      const key = item.kind === 'sym-pairing' ? 'contactOutbox.expiredPairing'
+        : item.kind === 'contact-share' ? 'contactOutbox.expiredShare'
+          : 'contactOutbox.expiredRequest';
+      setToast({ text: i18n.t(key, { name }), type: 'info' });
+    };
+    window.addEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);
+    // 1377f: … und dasselbe für Aufträge, die die Obergrenze verdrängt hat.
+    const onOutboxDropped = (e: Event) => {
+      const items = (e as CustomEvent<ContactOutboxItem[]>).detail;
+      if (!Array.isArray(items) || items.length === 0) return;
+      setToast({ text: i18n.t('contactOutbox.droppedMany', { count: items.length }), type: 'info' });
+    };
+    window.addEventListener(CONTACT_OUTBOX_DROPPED, onOutboxDropped);
 
     connect();
 
@@ -3463,6 +3531,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+      window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
+      window.removeEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);
+      window.removeEventListener(CONTACT_OUTBOX_DROPPED, onOutboxDropped);
       // 1247: Der Hinweis gehört zur laufenden Verbindung dieses Kontos. Beim
       // Abmelden/Identitätswechsel stünde er sonst über dem nächsten Konto,
       // das noch gar nicht angemeldet ist.

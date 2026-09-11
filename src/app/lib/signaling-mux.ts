@@ -64,9 +64,9 @@ function jitteredDelay(baseMs: number): number {
 export interface MuxRoomHandlers {
   /** Server hat unseren Join bestätigt (`peers` = Room-Größe inkl. uns; `undefined`
    *  nur, falls das Feld fehlt — der Konsument hält dann seine fail-open-Semantik). */
-  onJoined?(peers: number | undefined): void;
+  onJoined?(peers: number | undefined, gegenseite?: boolean): void;
   /** Ein anderer Peer ist dem Room beigetreten (`peers` = neue Room-Größe). */
-  onPeerJoined?(peers: number | undefined): void;
+  onPeerJoined?(peers: number | undefined, gegenseite?: boolean): void;
   /** Ein Peer hat den Room verlassen (`peers` = neue Room-Größe). */
   onPeerLeft?(peers: number | undefined): void;
   /** Ein Signaling-Frame für diesen Room (offer/answer/ice/reoffer/id_relay/
@@ -383,13 +383,13 @@ export class SignalingMux {
       // Leitung keinen zweiten Versuch mehr.
       if (typeof msg.room === 'string') this.reproved.delete(msg.room);
       const h = this.roomHandler(msg.room);
-      if (h) { try { h.onJoined?.(this.peersOf(msg)); } catch { /* isolieren */ } }
+      if (h) { try { h.onJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ } }
       return;
     }
 
     if (msg.type === 'peer_joined') {
       const h = this.roomHandler(msg.room);
-      if (h) { try { h.onPeerJoined?.(this.peersOf(msg)); } catch { /* isolieren */ } }
+      if (h) { try { h.onPeerJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ } }
       return;
     }
 
@@ -442,6 +442,12 @@ export class SignalingMux {
    *  „Room leer" anzunehmen). */
   private peersOf(msg: any): number | undefined {
     return typeof msg.peers === 'number' ? msg.peers : undefined;
+  }
+
+  /** 1377f: Paar-Raum — sitzt die ANDERE Kennung da (nicht nur eine eigene
+   *  weitere Leitung)? `undefined`, wenn der Server es nicht sagt. */
+  private gegenseiteOf(msg: any): boolean | undefined {
+    return typeof msg.gegenseite === 'boolean' ? msg.gegenseite : undefined;
   }
 
   // ── Liveness-Heartbeat (455/654, jetzt EINMAL pro Leitung) ───────────────────

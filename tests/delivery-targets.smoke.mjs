@@ -939,8 +939,8 @@ const ERLAUBT = [
     warum: "rostersComplete zaehlt nur, OB jeder Verwalter eine Liste geliefert hat — der Inhalt entscheidet nichts" },
   { datei: "src/app/lib/guardian-relay-crypto.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
     warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, liegt auf dem Kinderschutz-Meldeweg (R1); die Frage laeuft als eigenes Deckblatt 1583, wo 'nichts zu bauen' ein erlaubtes Ergebnis ist" },
-  { datei: "src/app/hooks/use-inbox-listener.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
-    warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583" },
+  { datei: "src/app/lib/presence-watch-list.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
+    warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583. Mit 1377f aus `use-inbox-listener.ts` hierher gezogen (EINE Liste fuer `auth` und `update_presence`, Regel 5); seitdem beantwortet der Server die Frage nur noch fuer ein Ziel, zu dem er einen Grund kennt" },
   { datei: "src/app/lib/person-identity.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "zuordnung",
     warum: "der Index-Bauer selbst — hier WIRD die Trennung roh/belegt getroffen, er muss beides sehen" },
   { datei: "src/app/lib/device-directory.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "anzeige",
@@ -1448,8 +1448,8 @@ const GRENZE = [
     warum: "gibt `void` zurueck; die Anwesenheits-Notiz bleibt lokal" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "flushGuardianRelayOutbox", art: "endet-hier",
     warum: "gibt `void` zurueck — der Aufrufer bekommt nichts in die Hand; FUER WEN die Outbox versiegelt und sendet, entscheidet 1583" },
-  { datei: "src/app/hooks/use-inbox-listener.ts", exp: "useInboxListener", art: "endet-hier",
-    warum: "Hook ohne Kennungs-Rueckgabe; was er an den SERVER schickt (watchIds), ist die andere Klasse und laeuft als 1583" },
+  { datei: "src/app/lib/presence-watch-list.ts", exp: "presenceWatchList", art: "nachschlag",
+    warum: "gibt die Kennungen zurueck, nach denen die Inbox-Leitung den EIGENEN Server fragt (`watchIds`) — Nachschlag, keine Nutzlast an einen Dritten; dieselbe Klasse wie `pruneTombstonedKnownDevices`, sie laeuft als 1583. Bis 1377f stand dieselbe Liste in `useInboxListener` (dort als `endet-hier` eingeordnet), und `update_presence` schickte eine KUERZERE als `auth`" },
 
   // Diese sechs erreichen die Tuer erst, seit die MUSTER-Tueren dieselbe
   // Fortpflanzung haben wie die Modul-Tueren (1561as). Alle sechs hingen vorher

@@ -107,3 +107,42 @@ export function removeContactRequest(deviceId: string): void {
   writeLocal(KEY, JSON.stringify(after));
   emitChanged();
 }
+
+// ── 1377f: abgelehnte Anfragen merken ──────────────────────────────────────
+//
+// Ohne Grund für das Paar sagt der Server einem Absender nicht, ob seine
+// Anfrage ankam; die App des Absenders hält sie darum bis zu 30 Tage und
+// schickt sie einmal am Tag wieder. Abgelehnt wird rein lokal — der Absender
+// erfährt davon nichts, und das soll so bleiben (P9). Damit eine abgelehnte
+// Anfrage nicht jeden Tag neu aufschlägt, merkt sich DIESES Gerät die
+// Ablehnung und übergeht dieselbe Anfrage still, solange der Absender sie
+// noch schicken kann. Rein lokal, nichts geht hinaus (S2).
+
+const DECLINED_KEY = "aregoland_contact_requests_declined";
+/** So lange, wie der Absender eine unbeantwortete Anfrage höchstens hält. */
+export const CONTACT_REQUEST_DECLINED_MS = 30 * 24 * 60 * 60 * 1000;
+
+function loadDeclined(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(DECLINED_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Die Ablehnung einer Anfrage von `deviceId` merken. */
+export function markContactRequestDeclined(deviceId: string, now = Date.now()): void {
+  if (!deviceId) return;
+  const map = loadDeclined();
+  for (const [id, t] of Object.entries(map)) if (now - t > CONTACT_REQUEST_DECLINED_MS) delete map[id];
+  map[deviceId] = now;
+  writeLocal(DECLINED_KEY, JSON.stringify(map));
+}
+
+/** Wurde eine Anfrage von `deviceId` hier in den letzten 30 Tagen abgelehnt? */
+export function isContactRequestDeclined(deviceId: string, now = Date.now()): boolean {
+  const t = loadDeclined()[deviceId];
+  return typeof t === "number" && now - t <= CONTACT_REQUEST_DECLINED_MS;
+}

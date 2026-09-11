@@ -81,7 +81,7 @@ import ThemeLinkDialog from "@/app/components/ThemeLinkDialog";
 import AlIdForcedNoticeDialog from "@/app/components/AlIdForcedNoticeDialog";
 import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
-  getContactRequest, removeContactRequest, type IncomingContactRequest,
+  getContactRequest, removeContactRequest, markContactRequestDeclined, type IncomingContactRequest,
 } from "@/app/lib/contact-requests";
 import { isChildAccount, loadFskLevel, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
@@ -95,6 +95,7 @@ import {
   pendingShareText, PENDING_SHARE_ADDED_EVENT, type PendingShare,
 } from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { dueSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
 import i18n from "@/i18n/i18n";
 
@@ -1878,6 +1879,10 @@ export default function App() {
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
   const handleRejectContactRequest = useCallback((req: IncomingContactRequest) => {
     removeContactRequest(req.deviceId);
+    // 1377f: die Ablehnung merken — die App des Absenders schickt eine
+    // unbeantwortete Anfrage einmal am Tag wieder (sie erfährt nicht, dass sie
+    // abgelehnt wurde), und dieses Gerät übergeht sie dann still.
+    markContactRequestDeclined(req.deviceId);
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -1911,13 +1916,26 @@ export default function App() {
     // der eigenen Aktion (Stealth-Linie 454az/454bd). Der Absender erfährt nicht,
     // ob die Anfrage ankam oder abgelehnt wurde (requests_disabled sieht aus wie
     // ein normaler Versand). Will er's wissen, anrufen.
+    // 1377f: Den Schlüssel der empfohlenen Person aus der Empfehlung lernen —
+    // ohne ihn lässt sich die Anfrage nicht versiegeln, und die Momentaufnahme
+    // gibt ihn ohne Grund (Verzeichnis, Haus, …) nicht mehr her. Gegen die
+    // Kennung nachgerechnet wird er dabei noch einmal (`learnIdentityKeyFromPresence`).
+    if (share.recommendedPublicKeyJwk) {
+      await learnIdentityKeyFromPresence(share.recommendedDeviceId, share.recommendedPublicKeyJwk);
+    }
+    const hatSchluessel = !!getLearnedIdentityKey(share.recommendedDeviceId);
     await sendContactRequest(me, share.recommendedDeviceId);
     removeContactShare(share.recommendedDeviceId);
     // Das Blatt bleibt stehen und trägt die Bestätigung (0.1.56) — die Anfrage
     // liegt beim anderen, hier ist davon nichts zu sehen.
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    setContactShareResult(i18n.t('contactRequest.sentToast'));
+    // 1377f: Eine ältere Empfehlung trägt keinen Schlüssel. Dann wartet die
+    // Anfrage, bis doch ein Grund auftaucht (etwa ein Verzeichnis-Eintrag) —
+    // und das wird hier gesagt, statt „gesendet" zu melden (P14, P16).
+    setContactShareResult(hatSchluessel
+      ? i18n.t('contactRequest.sentToast')
+      : i18n.t('contactShare.noKeyToast', { from: share.fromDisplayName, name: share.recommendedDisplayName }));
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.

@@ -197,7 +197,9 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertEq(data.delivered, false, 'delivered (offline)');
+      // 1377f: ohne Grund für das Paar (hier: nur ein Schlüssel, keine Beziehung)
+      // sagt der Server nicht, ob zugestellt wurde — `null` statt `false`.
+      assertEq(data.delivered, null, 'delivered (ohne Grund: keine Auskunft)');
       assertEq(data.buffered, false, 'buffered (live-only)');
     });
 
@@ -265,8 +267,10 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertEq(data.delivered, false, 'delivered (offline)');
-      assertEq(data.buffered, false, 'buffered (live-only)');
+      // 1377f: `/sym-removal` sagt gar nichts mehr über die Zustellung — kein
+      // Leser in der App, und das Feld verriet jedem mit Schlüssel „ist online".
+      assertEq(data.delivered, undefined, 'kein delivered mehr');
+      assertEq(data.ok, true, 'angenommen');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

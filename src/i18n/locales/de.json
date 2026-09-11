@@ -6044,14 +6044,21 @@
     "sentToast": "Kontaktanfrage gesendet"
   },
   "contactOutbox": {
-    "title": "Kontakt jetzt zustellen?"
+    "title": "Kontakt jetzt zustellen?",
+    "expiredRequest": "Deine Kontakt-Anfrage an {{name}} ist nach 30 Tagen abgelaufen. Wenn du magst, frag noch einmal an.",
+    "expiredPairing": "Die Verbindung mit {{name}} ist nach 30 Tagen nicht zustande gekommen. Tauscht den Code bei Gelegenheit noch einmal aus.",
+    "expiredShare": "Deine Empfehlung an {{name}} ist nach 30 Tagen nicht angekommen und wurde verworfen.",
+    "expiredMany": "{{count}} deiner Kontakt-Anfragen und Empfehlungen sind nach 30 Tagen abgelaufen.",
+    "unnamed": "diese Person",
+    "droppedMany": "{{count}} ältere Kontakt-Anfragen und Empfehlungen wurden verworfen, weil zu viele gleichzeitig offen waren."
   },
   "contactShare": {
     "title": "Empfehlung",
     "body": "{{from}} empfiehlt dir {{name}}. Du entscheidest selbst, ob du anfragen möchtest.",
     "hint": "Wenn du anfragst, bekommt die Person eine Kontakt-Anfrage von dir und entscheidet, ob ihr euch verbindet. Niemand wird ohne Zustimmung verbunden.",
     "request": "Anfragen",
-    "dismiss": "Verwerfen"
+    "dismiss": "Verwerfen",
+    "noKeyToast": "Diese Empfehlung stammt aus einer älteren App-Version. Deine Anfrage kann erst raus, wenn {{from}} dir {{name}} noch einmal empfiehlt."
   },
   "shareConsent": {
     "title": "Mit dir geteilt",

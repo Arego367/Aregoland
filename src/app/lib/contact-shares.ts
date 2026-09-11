@@ -36,6 +36,11 @@ export interface IncomingContactShare {
   fromDisplayName: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
+  /** 1377f: öffentlicher Identitäts-Schlüssel der empfohlenen Person, wie der
+   *  Empfehlende ihn hat — beim Empfang gegen `recommendedDeviceId`
+   *  nachgerechnet (selbst-zertifizierend). Ohne ihn kann eine Anfrage an die
+   *  Person nicht versiegelt werden; ältere Empfehlungen haben ihn nicht. */
+  recommendedPublicKeyJwk?: JsonWebKey;
 }
 
 function emitChanged(): void {

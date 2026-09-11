@@ -20,9 +20,11 @@
 // wäre der Riegel das Spiegelbild des Fehlers). Und der Riegel aus 1247 bleibt
 // stehen: eine unbewiesene Sitzung fasst das Set gar nicht an (S17).
 //
-// SIEBEN HALTE. H1–H6 fragen den Schnappschuss ab (`auth_ok.statuses`), H7 den
-// LIVE-Push an schon verbundene Beobachter — zwei verschiedene Stellen im
-// Server, die beide am selben Zustand hängen.
+// SIEBEN HALTE. H1–H6 fragen den Schnappschuss ab (`auth_ok.statuses`). H7 hielt
+// bis 1377f fest, dass eine schweigende Leitung Beobachtern kein Live-„ist jetzt
+// online" schickt; seit 1377f gibt es den Live-Push überhaupt nicht mehr (kein
+// Client las ihn), und H7 hält jetzt DAS fest — auch beim ausdrücklichen `false`,
+// mit dem Anker, dass der Zustand sich wirklich geändert hat.
 //
 // DIE SONDE SCHLÄGT IN BEIDE RICHTUNGEN AUS, und das ist Absicht: dieselbe
 // Abfrage liefert bei H1/H2/H3/H5/H6 `null` und bei H4 `true`. Ein `null` ist
@@ -115,8 +117,33 @@ async function anmelden(identity, felder = {}, { signiert = true } = {}) {
  * Vorbedingung ganz oben zu verlassen — eine stehengebliebene Leitung könnte
  * sonst eine alte Antwort tragen und die Messung stumm machen.
  */
+let zielInbox = null; // die Inbox-Leitung des Ziels — gibt jedem Beobachter seinen Grund
+
 async function sichtAuf(zielId) {
   const beobachter = await makeIdentity();
+  // 1377f: Eine Auskunft gibt es nur mit GRUND. Der Grund hier ist der
+  // Paar-Raum: das Ziel sitzt darin mit dem Beobachter (seine App hätte ihn als
+  // Chat). Ohne das bekäme der Beobachter immer `null` ohne Schlüssel, und die
+  // Sonde mäße nichts (`presence-answer-gate.smoke.mjs` hält das fest, H5).
+  // Die Quittung wird abgewartet, sonst fragt der Beobachter vor dem Grund.
+  {
+    const raum = [zielId, beobachter.id].sort().join(':');
+    const quittung = new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('Aufbau: keine Quittung für den Paar-Raum')), 3000);
+      zielInbox.ws.on('message', function hoer(m) {
+        try {
+          const msg = JSON.parse(m.toString());
+          if (msg.room === raum && (msg.type === 'joined' || msg.type === 'join_rejected')) {
+            clearTimeout(t);
+            zielInbox.ws.off('message', hoer);
+            msg.type === 'joined' ? res() : rej(new Error(`Aufbau: Paar-Raum abgewiesen (${msg.reason})`));
+          }
+        } catch {}
+      });
+    });
+    zielInbox.ws.send(JSON.stringify({ type: 'join', roomId: raum, mux: true }));
+    await quittung;
+  }
   const { authOk } = await anmelden(beobachter, { watchIds: [zielId], hideOnlineStatus: true });
   if (!authOk.statuses || !(zielId in authOk.statuses)) {
     throw new Error('Aufbau zerbrochen: das Ziel steht gar nicht in der Antwort');
@@ -170,6 +197,7 @@ async function run() {
 
     // ── Aufbau: A hält seine Inbox-Verbindung, versteckt (469-Default) ───────
     const inbox = await anmelden(a, { hideOnlineStatus: true, watchIds: [] });
+    zielInbox = inbox;
     assertEq(inbox.authOk.proven, true, 'Aufbau: die Inbox-Verbindung ist nachgewiesen');
 
     // H1 — Anker. Ohne ihn misst jeder folgende Halt gegen nichts.
@@ -227,35 +255,28 @@ async function run() {
       await warte();
       assertEq(await sichtAuf(a.id), null, 'Sicht auf A');
     });
-    // H7 — die zweite Hälfte desselben Fehlers: der LIVE-Push „ist jetzt
-    // online" an schon verbundene Beobachter (`if (!hideOnline && authOwner)`
-    // nach dem `auth_ok`). H1–H6 fragen den Schnappschuss ab; dieser Weg schickt
-    // von sich aus. Der Halt ist eine Abwesenheits-Prüfung und hat darum seinen
-    // Anker DAHINTER: dieselbe Leitung muss beim ausdrücklichen `false` sehr
-    // wohl einen Push bekommen — sonst misst der erste Teil ein totes Instrument.
-    await check('H7 schweigende Leitung schickt Beobachtern kein „ist jetzt online"', async () => {
-      // Erst A wieder verstecken (H6 hat ihn dort gelassen, aber der Halt stellt
-      // seinen Zustand selbst her statt sich darauf zu verlassen).
+    // H7 — seit 1377f gibt es keinen Live-Push an Beobachter mehr. Früher kam er
+    // beim ausdrücklichen `false` (der Anker des alten H7). Jetzt kommt er auch
+    // dann nicht, und der Anker steht DANEBEN: der Zustand hat sich wirklich
+    // geändert — die Momentaufnahme sieht A als sichtbar. Unter dem alten Code
+    // wäre genau hier ein Push fällig gewesen; bleibt er aus, ist das eine
+    // Messung und kein stummes Instrument.
+    await check('H7 kein Live-Push an Beobachter — auch nicht, wenn A ausdrücklich sichtbar wird', async () => {
       inbox.ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, watchIds: [] }));
       await warte();
       assertEq(await sichtAuf(a.id), null, 'Vorbedingung: A ist versteckt');
 
-      // Der Beobachter muss SELBST sichtbar sein — sonst abonniert der Server ihn
-      // gar nicht (Gegenseitigkeit) und die Abwesenheit unten wäre trivial wahr.
+      // Der Beobachter ist SELBST sichtbar und beobachtet A — genau die Lage, in
+      // der der alte Server abonnierte und pushte.
       const b = await makeIdentity();
       const beob = await anmelden(b, { hideOnlineStatus: false, watchIds: [a.id] });
       const eingang = sammlePresence(beob.ws);
 
-      await anmelden(a, { watchIds: [] }); // schweigende Zweitleitung
+      await anmelden(a, { watchIds: [] });                           // schweigende Zweitleitung
+      await anmelden(a, { hideOnlineStatus: false, watchIds: [] });  // ausdrücklich sichtbar
       await warte(500);
       assertEq(eingang.length, 0, `kein Push erwartet, bekommen: ${JSON.stringify(eingang)}`);
-
-      // Anker: derselbe Beobachter, dieselbe Leitung — beim ausdrücklichen
-      // `false` MUSS ein Push kommen. Kommt er nicht, war die Null oben nichts wert.
-      await anmelden(a, { hideOnlineStatus: false, watchIds: [] });
-      await warte(500);
-      assertEq(eingang.length, 1, `Anker: genau ein Push erwartet, bekommen: ${JSON.stringify(eingang)}`);
-      assertEq(eingang[0].statuses?.[a.id], true, 'Anker: der Push meldet A als online');
+      assertEq(await sichtAuf(a.id), true, 'Anker: A ist jetzt sichtbar — der Zustand hat sich geändert');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

@@ -1,0 +1,326 @@
+// Deckblatt 1377f — die Kontakt-Warteschlange, wenn der Server nichts mehr sagt.
+//
+// Seit 1377f antwortet der Server einem Absender nur noch mit einem echten
+// `delivered`, wenn er für das Paar einen GRUND kennt (Verzeichnis, Haus,
+// Kontakt, Familie, eigenes Konto). Ohne Grund kommt `delivered: null` —
+// dieselbe Antwort für online, offline und unbekannt. Beim Einlösen eines
+// QR/Kurzcodes, beim Annehmen einer Anfrage und bei einer Anfrage aus einer
+// Empfehlung ist das der Normalfall (1377h Zeilen 3–5). Die App muss darum:
+//
+//   W1  bei `null` den Auftrag BEHALTEN. Bis 1377f stand in `reconcileOutbox`
+//       „null → unverändert lassen": ein Auftrag, der noch nicht in der
+//       Warteschlange stand, war damit still verloren (P16).
+//   W2  beim erneuten Einreihen den ERSTEN Zeitpunkt behalten und KEIN
+//       Änderungs-Ereignis feuern — sonst liefe die Frist nie ab, und
+//       Ereignis → update_presence → Wiederholung → Ereignis liefe im Kreis.
+//   W3  den Auftrag schließen, wenn das Ziel antwortet (`sym_pairing` von ihm).
+//   W4  Kopplung und Anfrage schließen, wenn das Ziel im Paar-Raum sitzt — eine
+//       Empfehlung dagegen NEU senden (dass es mich als Kontakt hat, heißt
+//       nicht, dass die Empfehlung ankam).
+//   W5  nach 30 Tagen ohne Abschluss enden — mit Ereignis für den Hinweis,
+//       nicht still (P14, P16). Ein junger Auftrag bleibt.
+//   W6  den Weckruf höchstens einmal am Tag je Auftrag schicken (ohne Auskunft
+//       weiß der Absender nicht, ob das Ziel da ist). Gemessen am Auftrag
+//       selbst — `sendWakeup` drosselt zusätzlich 20 s je Ziel, und ein Zählen
+//       der Aufrufe mäße diese fremde Drossel mit.
+//   W7  den Schlüssel der empfohlenen Person mitschicken und im Auftrag halten.
+//   W8  bei einer Anfrage aus einem Haus das Haus nennen (`space_id`) und es für
+//       die Beobachtungs-Liste bereithalten (`contactOutboxSpaces`).
+//   W9  bei `delivered: true` den Auftrag schließen (Anker: der Grund-Fall läuft
+//       wie immer).
+//   W10 (Regel 5) EINE Beobachtungs-Liste für `auth` und `update_presence` —
+//       mit Kindern, Verwaltern und deren Zweitgeräten, auch wenn die keine
+//       Kontakte sind. Bis 1377f fehlten sie im `update_presence`, und dessen
+//       Antwort ersetzte den ganzen Stand der Kind→Verwalter-Warteschlange.
+//   W11 an der Grenze von 50 Aufträgen den ältesten nicht still verwerfen,
+//       sondern melden (Ereignis für den Hinweis) — P16.
+//   W12 einen Auftrag, auf den der Server zuletzt KEINE Auskunft gab, beim
+//       Verbinden höchstens einmal am Tag wieder schicken; mit Auskunft
+//       (`false`) wie immer. Sonst schlüge eine abgelehnte Anfrage beim
+//       Empfänger bei jedem Verbinden neu auf (Befund des Prüf-Helfers).
+//   W13 eine hier abgelehnte Anfrage 30 Tage lang wiedererkennen — genau so
+//       lange, wie der Absender sie höchstens hält. Geprüft ist das
+//       Gedächtnis; dass der Empfangs-Zweig in `use-inbox-listener.ts` es
+//       fragt, deckt dieser Lauf NICHT (der Zweig hängt am ganzen Hook).
+//
+// Prüft die ECHTEN Module (`contact-pairing.ts`, `contact-outbox.ts`); gestellt
+// sind nur `localStorage`, `fetch` und `window`.
+//
+// Lauf:  npx tsx tests/contact-outbox-answer.smoke.mjs
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+const events = [];
+globalThis.window = globalThis;
+globalThis.dispatchEvent = (e) => { events.push(e); return true; };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+globalThis.WebSocket = { OPEN: 1 };
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+// ── gestelltes fetch: Antwort je Weg einstellbar, jeder Aufruf mitgeschrieben ─
+const calls = [];
+let antwort = { delivered: null };
+globalThis.fetch = async (url, init = {}) => {
+  const body = init.body ? JSON.parse(init.body) : null;
+  calls.push({ url: String(url), body });
+  if (String(url).includes("/push/")) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, pushed: 1 }) };
+  }
+  return { ok: true, status: 202, json: async () => ({ ...antwort, buffered: false }) };
+};
+
+const pairing = await import("../src/app/lib/contact-pairing.ts");
+const outbox = await import("../src/app/lib/contact-outbox.ts");
+const { storeLearnedIdentityKey } = await import("../src/app/lib/learned-identity-keys.ts");
+const { presenceWatchList } = await import("../src/app/lib/presence-watch-list.ts");
+const { LINKED_CHILDREN_KEY: LINKED_KEY } = await import("../src/app/lib/guardian-children.ts");
+const anfragen = await import("../src/app/lib/contact-requests.ts");
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) { console.log(`✓ ${msg}`); }
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+const KEY_ALGO = { name: "ECDSA", namedCurve: "P-256" };
+async function makeDevice(name) {
+  const kp = await crypto.subtle.generateKey(KEY_ALGO, true, ["sign", "verify"]);
+  const publicKeyJwk = await crypto.subtle.exportKey("jwk", kp.publicKey);
+  const privateKeyJwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+  const raw = await crypto.subtle.exportKey("raw", kp.publicKey);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+  const deviceId = Array.from(hash.slice(0, 12)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { deviceId, publicKeyJwk, privateKeyJwk, displayName: name, keyType: "jwk" };
+}
+
+const me = await makeDevice("Ich");
+const bob = await makeDevice("Bob");
+const carla = await makeDevice("Carla");
+const dora = await makeDevice("Dora");
+// W6 braucht ein eigenes Ziel: `sendWakeup` drosselt selbst (20 s je Ziel), und
+// ein in einem früheren Halt schon angeklingeltes Ziel mäße diese Drossel statt
+// der eigenen.
+const eva = await makeDevice("Eva");
+localStorage.setItem("aregoland_identity", JSON.stringify(me));
+// Onboarding durchlaufen, sonst hält die Mauer (441i) jede Anfrage an.
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 18, verified: true }));
+
+const jobs = (kind, target) => outbox.loadContactOutbox().filter((i) => i.kind === kind && i.targetDeviceId === target);
+const changed = () => events.filter((e) => e.type === outbox.CONTACT_OUTBOX_CHANGED).length;
+const reset = () => { outbox.loadContactOutbox().forEach((i) => outbox.removeContactOutbox(i.kind, i.targetDeviceId)); calls.length = 0; events.length = 0; };
+
+// ── W1 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+ok(jobs("sym-pairing", bob.deviceId).length === 1, "W1 delivered:null → Kopplung bleibt in der Warteschlange");
+// Anker W9: derselbe Weg mit `true` schließt.
+antwort = { delivered: true };
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+ok(jobs("sym-pairing", bob.deviceId).length === 0, "W9 Anker: delivered:true schließt den Auftrag");
+
+// ── W2 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+const erst = jobs("sym-pairing", bob.deviceId)[0]?.queuedAt;
+const ereignisseNachErst = changed();
+await new Promise((r) => setTimeout(r, 15));
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+const danach = jobs("sym-pairing", bob.deviceId);
+ok(ereignisseNachErst === 1, `W2 Anker: das erste Einreihen feuert genau ein Ereignis (${ereignisseNachErst})`);
+ok(danach.length === 1 && danach[0].queuedAt === erst, "W2 erneutes Einreihen: ein Auftrag, erster Zeitpunkt bleibt");
+ok(changed() === ereignisseNachErst, `W2 erneutes Einreihen feuert KEIN Ereignis (${changed()} statt ${ereignisseNachErst})`);
+
+// ── W3 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+storeLearnedIdentityKey(carla.deviceId, carla.publicKeyJwk);
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+await pairing.sendContactRequest(me, carla.deviceId);
+ok(jobs("contact-request", carla.deviceId).length === 1, "W3 Anker: die Anfrage wartet (delivered:null)");
+pairing.onPairingAnswered(bob.deviceId);
+pairing.onPairingAnswered(carla.deviceId);
+ok(jobs("sym-pairing", bob.deviceId).length === 0, "W3 sym_pairing vom Ziel → Kopplung erledigt");
+ok(jobs("contact-request", carla.deviceId).length === 0, "W3 sym_pairing vom Ziel → Anfrage erledigt");
+
+// ── W4 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+localStorage.setItem("aregoland_contacts", JSON.stringify([
+  { deviceId: bob.deviceId, displayName: "Bob", publicKeyJwk: bob.publicKeyJwk, addedAt: new Date().toISOString() },
+  { deviceId: dora.deviceId, displayName: "Dora", publicKeyJwk: dora.publicKeyJwk, addedAt: new Date().toISOString() },
+]));
+await pairing.sendSymPairing(me, bob.deviceId, bob.publicKeyJwk, false);
+await pairing.sendContactShare(me, bob.deviceId, { deviceId: dora.deviceId, displayName: "Dora" });
+ok(jobs("contact-share", bob.deviceId).length === 1, "W4 Anker: die Empfehlung wartet (delivered:null)");
+calls.length = 0;
+antwort = { delivered: true };
+pairing.onPairPeerPresent(me, bob.deviceId);
+await new Promise((r) => setTimeout(r, 200));
+ok(jobs("sym-pairing", bob.deviceId).length === 0, "W4 Ziel im Paar-Raum → Kopplung erledigt");
+ok(calls.some((c) => c.url.includes("/contact-share/")), "W4 Ziel im Paar-Raum → die Empfehlung geht NEU hinaus (nicht still geschlossen)");
+ok(jobs("contact-share", bob.deviceId).length === 0, "W4 … und schließt erst mit der echten Antwort (delivered:true)");
+
+// ── W5 ─────────────────────────────────────────────────────────────────────
+reset();
+const jetzt = Date.now();
+outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: bob.deviceId, targetDisplayName: "Bob", queuedAt: jetzt - outbox.CONTACT_OUTBOX_MAX_AGE_MS - 1000 });
+outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: carla.deviceId, queuedAt: jetzt - 1000 });
+events.length = 0;
+const abgelaufen = pairing.expireContactOutbox(jetzt);
+ok(abgelaufen.length === 1 && abgelaufen[0].targetDeviceId === bob.deviceId, "W5 der 30-Tage-alte Auftrag endet");
+ok(jobs("contact-request", bob.deviceId).length === 0, "W5 … und ist aus der Warteschlange");
+ok(jobs("contact-request", carla.deviceId).length === 1, "W5 Anker: der junge Auftrag bleibt");
+const hinweis = events.find((e) => e.type === outbox.CONTACT_OUTBOX_EXPIRED);
+ok(!!hinweis && Array.isArray(hinweis.detail) && hinweis.detail[0]?.targetDisplayName === "Bob", "W5 das Ende wird gemeldet (Ereignis für den Hinweis), nicht still");
+
+// ── W6 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+storeLearnedIdentityKey(eva.deviceId, eva.publicKeyJwk);
+// Der Weckruf geht ohne `await` los (er soll die Anfrage nicht aufhalten) —
+// darum kurz warten, bevor gezählt wird.
+await pairing.sendContactRequest(me, eva.deviceId);
+await new Promise((r) => setTimeout(r, 300));
+ok(calls.some((c) => c.url.includes("/contact-request/")), "W6 Aufbau: die Anfrage ging wirklich raus");
+const weck1 = calls.filter((c) => c.url.includes("/push/")).length;
+// Ein zweiter Versuch am selben Tag bliebe ohnehin still — `sendWakeup` hat
+// seine eigene 20-s-Drossel je Ziel. Gezählt würde dort also DIESE Drossel,
+// nicht die eigene. Darum zweierlei: der Auftrag trägt den Zeitpunkt, und die
+// 24-h-Grenze wird an ihm von beiden Seiten angefahren.
+const woke = jobs("contact-request", eva.deviceId)[0]?.wokeAt;
+ok(weck1 === 1, `W6 Anker: ohne Auskunft geht beim ersten Mal ein Weckruf raus (${weck1})`);
+ok(typeof woke === "number", "W6 der Auftrag merkt sich den Weckruf");
+ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000) === false,
+  "W6 knapp unter 24 h: kein neuer Weckruf");
+ok(outbox.claimContactOutboxWake("contact-request", eva.deviceId, woke + outbox.CONTACT_OUTBOX_WAKE_GAP_MS + 1000) === true,
+  "W6 Gegenseite: knapp über 24 h darf er wieder");
+
+// ── W7 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+// Bob ohne Schlüssel im Kontakt → der Klartext-Weg, dessen Körper sich lesen lässt.
+localStorage.setItem("aregoland_contacts", JSON.stringify([
+  { deviceId: bob.deviceId, displayName: "Bob", publicKeyJwk: null, addedAt: new Date().toISOString() },
+  { deviceId: dora.deviceId, displayName: "Dora", publicKeyJwk: dora.publicKeyJwk, addedAt: new Date().toISOString() },
+]));
+await pairing.sendContactShare(me, bob.deviceId, { deviceId: dora.deviceId, displayName: "Dora" });
+const share = calls.find((c) => c.url.includes("/contact-share/"));
+ok(share?.body?.recommended?.publicKeyJwk?.x === dora.publicKeyJwk.x, "W7 der Schlüssel der empfohlenen Person reist mit");
+ok(jobs("contact-share", bob.deviceId)[0]?.recommended?.publicKeyJwk?.x === dora.publicKeyJwk.x, "W7 … und steht im Auftrag (für die Wiederholung)");
+
+// ── W8 ─────────────────────────────────────────────────────────────────────
+reset();
+antwort = { delivered: null };
+storeLearnedIdentityKey(carla.deviceId, carla.publicKeyJwk);
+await pairing.sendContactRequest(me, carla.deviceId, { spaceId: "space-1377-haus" });
+const anfrage = calls.find((c) => c.url.includes("/contact-request/"));
+ok(anfrage?.body?.space_id === "space-1377-haus", "W8 die Anfrage nennt das Haus (space_id)");
+ok(outbox.contactOutboxSpaces()[carla.deviceId] === "space-1377-haus", "W8 das Haus steht für die Beobachtungs-Liste bereit");
+calls.length = 0;
+await pairing.sendContactRequest(me, carla.deviceId);
+ok(calls.find((c) => c.url.includes("/contact-request/"))?.body?.space_id === "space-1377-haus",
+  "W8 auch die Wiederholung (ohne neue Angabe) nennt das Haus weiter");
+
+// ── W10 ────────────────────────────────────────────────────────────────────
+reset();
+{
+  const verwalterHandy = await makeDevice("Mama-Handy");
+  const verwalterPc = await makeDevice("Mama-PC");
+  const kindGeraet = await makeDevice("Kind");
+  const kontakt = await makeDevice("Kontakt");
+  localStorage.setItem("aregoland_identity", JSON.stringify({ ...me, guardians: [verwalterHandy.deviceId] }));
+  localStorage.setItem("aregoland_contacts", JSON.stringify([
+    { deviceId: kontakt.deviceId, displayName: "Kontakt", publicKeyJwk: kontakt.publicKeyJwk, addedAt: new Date().toISOString() },
+  ]));
+  localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
+    [verwalterHandy.deviceId]: {
+      devices: [{ deviceId: verwalterPc.deviceId, publicKeyJwk: verwalterPc.publicKeyJwk, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" }],
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  }));
+  localStorage.setItem(LINKED_KEY, JSON.stringify([{ childId: kindGeraet.deviceId, displayName: "Kind" }]));
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: carla.deviceId, spaceId: "space-1377-w10", queuedAt: Date.now() });
+  const { watchIds, watchSpaces } = presenceWatchList();
+  for (const [name, id] of [["Verwalter (kein Kontakt)", verwalterHandy.deviceId], ["Zweitgerät des Verwalters", verwalterPc.deviceId],
+    ["verknüpftes Kind", kindGeraet.deviceId], ["Outbox-Ziel", carla.deviceId], ["Kontakt", kontakt.deviceId]]) {
+    ok(watchIds.includes(id), `W10 die Liste nennt: ${name}`);
+  }
+  ok(watchIds.indexOf(verwalterPc.deviceId) < watchIds.indexOf(kontakt.deviceId), "W10 Familie vor den Kontakten (die 200er-Grenze trifft zuletzt einen Kontakt)");
+  ok(watchSpaces[carla.deviceId] === "space-1377-w10", "W10 das Haus des Outbox-Ziels steht dabei");
+  localStorage.setItem("aregoland_identity", JSON.stringify(me));
+}
+
+// ── W11 ────────────────────────────────────────────────────────────────────
+reset();
+{
+  const basis = Date.now();
+  for (let n = 0; n < outbox.CONTACT_OUTBOX_MAX; n++) {
+    outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: `w11-${String(n).padStart(3, "0")}`, queuedAt: basis + n });
+  }
+  const vorher = events.filter((e) => e.type === outbox.CONTACT_OUTBOX_DROPPED).length;
+  ok(vorher === 0 && outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX,
+    `W11 Anker: genau an der Grenze fällt nichts heraus (${vorher} Meldungen, ${outbox.loadContactOutbox().length} Aufträge)`);
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11-neu", queuedAt: basis + 999 });
+  const gemeldet = events.filter((e) => e.type === outbox.CONTACT_OUTBOX_DROPPED);
+  ok(gemeldet.length === 1 && gemeldet[0].detail?.length === 1 && gemeldet[0].detail[0].targetDeviceId === "w11-000",
+    "W11 über der Grenze: der älteste Auftrag wird gemeldet, nicht still verworfen");
+  ok(outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX && jobs("contact-request", "w11-neu").length === 1,
+    "W11 … und der neue steht in der Warteschlange");
+}
+
+// ── W12 ────────────────────────────────────────────────────────────────────
+reset();
+{
+  antwort = { delivered: null };
+  await pairing.sendSymPairing(me, dora.deviceId, dora.publicKeyJwk, false);
+  const ohne = jobs("sym-pairing", dora.deviceId)[0]?.ohneAuskunftAt;
+  ok(typeof ohne === "number", "W12 delivered:null → der Auftrag merkt sich „ohne Auskunft\"");
+  const gezaehlt = () => calls.filter((c) => c.url.includes("/sym-pairing/")).length;
+  calls.length = 0;
+  pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(gezaehlt() === 0, `W12 knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
+  pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS + 1000);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(gezaehlt() === 1, `W12 Gegenseite: knapp über 24 h geht er wieder hinaus (${gezaehlt()})`);
+  antwort = { delivered: false };
+  await pairing.sendSymPairing(me, dora.deviceId, dora.publicKeyJwk, false);
+  ok(jobs("sym-pairing", dora.deviceId)[0]?.ohneAuskunftAt === undefined,
+    "W12 mit Auskunft (delivered:false) fällt die Marke weg");
+  calls.length = 0;
+  pairing.flushContactOutbox(me);
+  await new Promise((r) => setTimeout(r, 200));
+  ok(gezaehlt() === 1, `W12 … und beim nächsten Verbinden geht er sofort wieder hinaus (${gezaehlt()})`);
+}
+
+// ── W13 ────────────────────────────────────────────────────────────────────
+{
+  const t0 = Date.now();
+  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0) === false, "W13 Anker: ohne Ablehnung nichts gemerkt");
+  anfragen.markContactRequestDeclined(eva.deviceId, t0);
+  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.CONTACT_REQUEST_DECLINED_MS - 1000) === true,
+    "W13 knapp unter 30 Tagen: die Ablehnung gilt noch");
+  ok(anfragen.isContactRequestDeclined(eva.deviceId, t0 + anfragen.CONTACT_REQUEST_DECLINED_MS + 1000) === false,
+    "W13 Gegenseite: knapp über 30 Tagen ist sie vergessen");
+  ok(anfragen.isContactRequestDeclined(carla.deviceId, t0) === false, "W13 … und gilt nur für diesen Absender");
+  ok(anfragen.CONTACT_REQUEST_DECLINED_MS >= outbox.CONTACT_OUTBOX_MAX_AGE_MS,
+    "W13 das Gedächtnis hält mindestens so lange, wie der Absender die Anfrage hält");
+}
+
+console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Pruefung(en) rot`);
+process.exit(failed === 0 ? 0 : 1);

@@ -11546,7 +11546,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           onClick={async () => {
                             if (!identity) return;
                             setMemberActionError(null);
-                            const result = await sendContactRequest(identity, member.deviceId);
+                            // 1377f: das Haus mitnennen — es ist der Grund, den der
+                            // Server prüft (beide sind darin); ohne ihn gäbe er die
+                            // Zustellung nicht mehr preis und keinen Schlüssel her.
+                            const result = await sendContactRequest(identity, member.deviceId, { spaceId: selectedSpace.id });
                             // 454cz: neutrale Bestätigung der eigenen Aktion — ein
                             // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
                             // aus wie ein normaler Versand, kein Leak (Stealth 454az/454bd).

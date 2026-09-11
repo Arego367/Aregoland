@@ -18,6 +18,12 @@
 //   2. update_presence(hide)-Snapshot: A schickt erneut update_presence mit
 //      watchIds:[B] → bekommt B's Schlüssel, Status null.
 //
+// 1377f: Der Schlüssel geht nur noch an einen Beobachter, für den der Server
+// einen GRUND kennt. Hier ist es der Paar-Raum: B sitzt darin mit A, also hat
+// B's App A als Chat. Ohne diesen Aufbau bekäme A gar nichts — das hält
+// `presence-answer-gate.smoke.mjs` fest (H5), dieser Lauf prüft weiter nur,
+// dass VERSTECKT kein Grund ist, den Schlüssel zu verweigern.
+//
 // Lauf: `node signaling-server/presence-key-hidden.smoke.mjs`.
 
 import { spawn } from 'child_process';
@@ -104,6 +110,25 @@ async function run() {
     // Bob ist online, aber VERSTECKT (469-Default).
     const bobWs = await online(TEST_PORT, bob, { hideOnlineStatus: true });
     sockets.push(bobWs);
+    // 1377f: der Grund — Bob sitzt im Paar-Raum mit Alice (seine App hat sie als
+    // Chat). Quittung abwarten, sonst fragt Alice, bevor der Grund steht.
+    {
+      const raum = [alice.id, bob.id].sort().join(':');
+      const joined = new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('Aufbau: keine Quittung für den Paar-Raum')), 3000);
+        bobWs.on('message', (m) => {
+          try {
+            const msg = JSON.parse(m.toString());
+            if (msg.room === raum && (msg.type === 'joined' || msg.type === 'join_rejected')) {
+              clearTimeout(t);
+              msg.type === 'joined' ? res() : rej(new Error(`Aufbau: Paar-Raum abgewiesen (${msg.reason})`));
+            }
+          } catch {}
+        });
+      });
+      bobWs.send(JSON.stringify({ type: 'join', roomId: raum, mux: true }));
+      await joined;
+    }
 
     await check('auth_ok: A beobachtet versteckten online B → Schlüssel kommt, Status null', async () => {
       const aliceWs = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);

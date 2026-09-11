@@ -79,8 +79,10 @@
  *   nur an die Leitung, die <deviceId> nachgewiesen hat (1315).
  *
  * Presence:
- *  update_presence     → als online markieren + Kontakte beobachten
- *  presence_update     → Server-Push wenn beobachteter Kontakt online/offline geht
+ *  update_presence     → Sichtbarkeit umlegen + Momentaufnahme zu `watchIds`
+ *  presence_update     → die Antwort darauf (Momentaufnahme). Einen Live-Push an
+ *                        Beobachter gibt es seit 1377 nicht mehr — die App
+ *                        las ihn nie, und ohne Leser fällt ein Weg weg (P9).
  *  DSGVO: nur aktueller Status im RAM, kein Verlauf, kein Timestamp.
  *         Bei Disconnect sofort gelöscht.
  *
@@ -4061,6 +4063,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // Aufheben, aber sobald eine der beiden Seiten gelöscht ist, kann die Sperre
   // niemanden mehr schützen — sie nennt nur noch zwei IDs, eine davon tot.
   try { db.run(`DELETE FROM aregoland_contact_bans WHERE blocker_id = ? OR target_id = ?`, [deviceId, deviceId]); } catch {}
+  sperreGeaendert(); // 1377f: Paar-Raum-Speicher verwerfen
   // 1018d: Zeit-Sperre und Haus-Bann gegen dieses Konto. Auch hier gilt: das
   // gesperrte Konto existiert nicht mehr, es gibt nichts mehr auszusperren.
   try { db.run(`DELETE FROM aregoland_soft_blocks WHERE device_id = ?`, [deviceId]); } catch {}
@@ -6323,6 +6326,7 @@ function mirrorAnchorIntoActiveBans(deviceId, hash) {
       [hash, deviceId]
     );
   } catch {}
+  sperreGeaendert(); // 1377f: ein nachgetragener Anker lenkt Sperren um
 }
 
 // ── Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate ─────────────────────────────
@@ -7117,7 +7121,6 @@ const spaceSyncRateLimit = new Map(); // callerDeviceId → [timestamp, ...]
 
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // deviceId → Set<WebSocket>
-const presenceWatchers = new Map(); // deviceId → Set<WebSocket>  (wer beobachtet diesen User?)
 const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
 
 /**
@@ -7158,45 +7161,38 @@ function nenntVersteckZustand(msg) {
 
 // ── 1377: Was ein Frager über die Anwesenheit eines anderen erfährt ──────────
 //
-// EINE Stelle für alle Wege, auf denen die Auskunft „ist X gerade da" den
-// Server verlässt: die zwei Schnappschüsse (`auth_ok`, `update_presence`) und
-// die vier Live-Pushes an Beobachter (online, versteckt, wieder sichtbar,
-// offline). Vorher rechnete jeder Weg selbst, und darum war der Riegel aus 1247
-// nur an der Hälfte angekommen, die zustellt — die Antwort auf `watchIds` im
-// `auth_ok` ging an jede Sitzung, auch an eine unbewiesene.
-//
-// DREI REGELN, gemessen vom Tester (1377, Schritt A und B):
+// Die Auskunft „ist X gerade da" verlässt den Server auf vier Sorten Weg: die
+// Momentaufnahme (`auth_ok`, `update_presence` → `statuses`/`keys`), das
+// `delivered` der Kontakt-Wege (`zustellAuskunft`), die Raum-Meldungen
+// (`raumAnwesenheit`) — und bis 1377 den Live-Push an Beobachter, der mit dem
+// Abo weggefallen ist (niemand las ihn). Für alle gilt EINE Regel, entschieden
+// vom CEO in 1377e/f nach S13 und P9:
 //
 //  1. Gefragt wird nur mit Nachweis (S17). Eine Sitzung, die ihre Kennung nur
-//     behauptet, bekommt keine Auskunft über andere — sonst fragt jemand anonym
-//     und unbegrenzt „ist der/die gerade online", und wir können es niemandem
-//     zuordnen. Der Riegel sitzt beim Aufrufer (`authOwner`), nicht hier, weil
-//     die Schnappschuss-Felder dann gar nicht erst im Paket stehen.
+//     behauptet, bekommt keine Auskunft über andere. Der Riegel sitzt beim
+//     Aufrufer (`authOwner`), weil die Felder dann gar nicht erst im Paket
+//     stehen.
 //
-//  2. Der Schnappschuss kennt nur `true` und `null`. `true` heißt online UND
-//     sichtbar — das hat der Mensch selbst geteilt. `null` heißt alles andere.
-//     Bis 1377 stand hier `hidden ? null : online`, und das war der halbe
-//     Zustand: `hiddenPresenceUsers` wird beim Verbindungsende geräumt, im
-//     Versteck steht also nur, wer gerade DA ist. `null` hieß damit „online",
-//     `false` hieß „weg" — der Vorhang verriet, was er verbergen sollte, auch
-//     ohne das `keys`-Feld daneben. Offline, versteckt, unbekannte Kennung und
-//     gesperrt sehen jetzt gleich aus. `false` gibt es nur noch im Live-Push,
-//     wenn ein SICHTBARER Mensch geht.
+//  2. Nachgewiesen genügt nicht — es braucht einen GRUND für das Paar
+//     (`anwesenheitsGrundPruefer`): gleiches Konto, Verwalter und Kind, Kontakt
+//     im Paar-Raum, Verzeichnis im eigenen Band, oder ein genanntes Haus, in
+//     dem beide sind. Eine neue Kennung kostet nichts; ein Grund, der nur den
+//     Frager beschreibt, hielte darum niemanden auf (Tester, 1377h).
 //
-//  3. Wer gesperrt ist, erfährt nichts — im Schnappschuss wie im Push. Der
-//     Weckruf filtert den Gesperrten schon seit 1197 (`/push/wakeup`); die
-//     Anwesenheit hatte keinen solchen Riegel, und ausgerechnet „wann ist
-//     dieser Mensch an seinem Gerät" ist, wovor jemand geschützt sein will, der
-//     sperrt. Die Antwort ist dieselbe wie für ein Ziel, das offline ist
-//     (`null`, kein Schlüssel) — der Gesperrte misst keinen Unterschied. Gefragt
-//     wird `isContactBanned` selbst, also mit denselben Ankern wie überall.
+//  3. Wer gesperrt ist, erfährt nichts, auch mit Grund. Die Antwort ist dieselbe
+//     wie für ein Ziel, das offline ist — der Gesperrte misst keinen Unterschied.
 //
-// UNVERÄNDERT (374/467b): Der Identitäts-Schlüssel eines ONLINE Ziels geht
-// auch dann mit, wenn es versteckt ist. Ohne ihn bliebe eine Erstkontakt-
-// Anfrage für immer ungesiegelt liegen. Geändert ist nur, WER ihn bekommt.
-// Der Schlüssel ist damit weiter der Beleg „jetzt online" für jede
-// nachgewiesene, nicht gesperrte Sitzung, ganz ohne Beziehung zum Ziel — das
-// ist die offene Hälfte aus 1377 Schritt B (Punkt 2) und hier NICHT gelöst.
+//  4. Die Momentaufnahme kennt nur `true` (online und sichtbar) und `null`
+//     (alles andere). Bis 1377 stand hier `hidden ? null : online`, und das war
+//     der halbe Zustand: `hiddenPresenceUsers` wird beim Verbindungsende
+//     geräumt, `null` hieß also „online", `false` hieß „weg".
+//
+// UNVERÄNDERT (374/467b): Der Identitäts-Schlüssel eines ONLINE Ziels geht an
+// einen Frager mit Grund auch dann, wenn das Ziel versteckt ist — ohne ihn
+// bliebe eine Erstkontakt-Anfrage ungesiegelt liegen. Wer ohne Grund anfragt
+// (Empfehlung, QR, angenommene Anfrage — 1377h Zeilen 3 bis 5), bekommt ihn
+// nicht; dort reist der Schlüssel mit dem Auftrag selbst (die Empfehlung trägt
+// ihn, QR und Anfrage haben ihn schon in der Hand).
 
 /** Wächter-Wert: die Vorprüfung konnte nichts ausschließen, jedes Ziel wird voll geprüft. */
 const ALL_BLOCKER_CANDIDATES = Symbol('all-blocker-candidates');
@@ -7276,14 +7272,200 @@ function contactBanBlockerCandidates(askerId) {
 }
 
 /**
+ * 1377 — Kennt der Server einen GRUND, diesem Frager die Anwesenheit dieses
+ * Ziels zu sagen? Die eine Rechnung hinter jedem Weg, auf dem „ist gerade da"
+ * hinausgeht: Momentaufnahme (`statuses`/`keys`) und `delivered` der
+ * Kontakt-Wege. Entschieden vom CEO in 1377e/f nach S13 und P9 — der
+ * Online-Status ist ausdrücklich ein Datum über einen Menschen, und bei
+ * live-only (372) heißt „zugestellt" dasselbe wie „ist gerade am Gerät".
+ *
+ * EIN GRUND BESCHREIBT DAS PAAR, NICHT DEN FRAGER. „Nachgewiesen" kostet
+ * nichts — ein mitgebrachter Schlüssel, eine neue Kennung, fertig (Tester,
+ * 1377h Teil 3.1). Gültig ist darum nur, was der Server über GENAU DIESE ZWEI
+ * weiß, ohne dafür etwas Neues abzulegen (S2):
+ *
+ *   gleiches Konto       das Ziel ist ein Geschwister-Gerät des Fragers
+ *                        (`getLinkedDeviceIds`, nicht abgespalten);
+ *   Verwalter und Kind   in beide Richtungen, kontoweit (`getAccountGuardians`
+ *                        über alle Geräte beider Konten);
+ *   Kontakt              das Ziel sitzt selbst im Paar-Raum der beiden — dort
+ *                        sitzt es nur, wenn SEINE App den Frager als Chat hat,
+ *                        und nachgewiesen (1378);
+ *   Verzeichnis          das Ziel steht für den Frager sichtbar im Verzeichnis,
+ *                        mit genau der Bedingung der Suche
+ *                        (`verzeichnisSichtbarSql`, also im eigenen FSK-Band) und
+ *                        nur, wenn der Frager suchen darf (`contact:directory`);
+ *   gemeinsames Haus     der Frager NENNT das Haus (`raeume[ziel]`), er ist
+ *                        darin (`idIsSpaceInsider`), und das ZIEL sitzt gerade
+ *                        selbst nachgewiesen in einem Raum dieses Hauses
+ *                        (`space-meta:`/`space-mls:`, also: seine App hat das Haus
+ *                        offen). Die vom Gründer veröffentlichte Liste allein
+ *                        genügt für das Ziel nicht — der Gründer kann jede Kennung
+ *                        hineinschreiben (Begründung an `hausGrund`). Der Server
+ *                        sucht das Haus nicht selbst: die Leser-Liste, aus der er
+ *                        es könnte, ist von Aras eingefroren (661g).
+ *
+ * Die Sperre steht NICHT hier, sondern beim Aufrufer daneben
+ * (`contactBanBlockerCandidates` + `isContactBanned`): sie nimmt jeden dieser
+ * Gründe.
+ *
+ * Gebaut als Prüfer über eine ganze Liste: die Seite des Fragers (seine Geräte,
+ * seine Familie, das Verzeichnis für alle Ziele auf einmal) wird EINMAL
+ * gerechnet, danach kostet ein Ziel fast nur Speicher-Zugriffe. Eine
+ * Momentaufnahme nennt bis zu 200 Ziele — ohne das wäre sie ein Verstärker
+ * für jeden, der ohne Grund fragt. Gemessen (1377f, 200 online Ziele,
+ * `update_presence`, Median aus 20 Runden samt Leitung): ohne Grund 3,5 ms,
+ * ohne Grund und in einem Block 3,6 ms, mit Grund (Paar-Raum) für alle 200
+ * 7,8 ms.
+ */
+const HAUS_GRUENDE_JE_ANFRAGE = 20;
+
+function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
+  const frager = String(askerId || '');
+  if (!db || !frager) return () => false;
+  const eigene = new Set();
+  const familie = new Set();
+  const verzeichnis = new Set();
+  const hausMemo = new Map();
+  let hausFragen = 0;
+  try { for (const d of getLinkedDeviceIds(frager)) eigene.add(deviceIdHex(d) || d); } catch {}
+  try {
+    const { guardians } = getAccountGuardians(frager);
+    for (const g of guardians) for (const d of getAccountLinkedDeviceIds(g)) familie.add(deviceIdHex(d) || d);
+    const meine = [...getLinkedDeviceIds(frager)];
+    if (meine.length) {
+      const ph = meine.map(() => '?').join(',');
+      const rows = db.exec(
+        `SELECT device_id FROM user_auth WHERE guardian_1 IN (${ph}) OR guardian_2 IN (${ph})`,
+        [...meine, ...meine]
+      );
+      if (rows.length) {
+        for (const [kind] of rows[0].values) {
+          for (const d of getAccountLinkedDeviceIds(kind)) familie.add(deviceIdHex(d) || d);
+        }
+      }
+    }
+  } catch {}
+  const liste = [...new Set((ids || []).map((x) => String(x)).filter(Boolean))];
+  if (liste.length && !fskDenial(frager, 'contact:directory')) {
+    try {
+      const volljaehrig = getAccountFsk(frager) >= 18 ? 1 : 0;
+      const rows = db.exec(
+        `SELECT ud.device_id FROM user_directory ud
+           LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
+           LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
+          WHERE ud.device_id IN (${liste.map(() => '?').join(',')})
+            AND ${verzeichnisSichtbarSql()}`,
+        [...liste, volljaehrig, frager]
+      );
+      if (rows.length) for (const [d] of rows[0].values) verzeichnis.add(d);
+    } catch {}
+  }
+  const hausGrund = (ziel, spaceId) => {
+    if (!spaceId || typeof spaceId !== 'string') return false;
+    let fragerDrin = hausMemo.get(spaceId);
+    if (fragerDrin === undefined) {
+      if (hausFragen >= HAUS_GRUENDE_JE_ANFRAGE) return false;
+      hausFragen++;
+      try { fragerDrin = idIsSpaceInsider(frager, spaceId); } catch { fragerDrin = false; }
+      hausMemo.set(spaceId, fragerDrin);
+    }
+    if (!fragerDrin) return false;
+    // Die Seite des ZIELS braucht seine eigene Handlung: es sitzt gerade selbst,
+    // nachgewiesen, in einem Raum dieses Hauses (seine App hat das Haus
+    // geöffnet). Die Mitglieder-Liste allein trägt nicht — die veröffentlicht der
+    // GRÜNDER, und er kann jede Kennung hineinschreiben, ohne dass der
+    // Gelistete je gefragt wird. Gefunden vom Prüf-Helfer zu 1377f: ein
+    // frisches Konto gründet ein Haus, listet 5000 fremde Kennungen und bekäme
+    // für jede „jetzt online", am Band und am Verzeichnis vorbei. Deren Apps
+    // betreten sein Haus aber nie; damit ist die Liste als Grund wertlos, und
+    // zwar bauartbedingt (S12). Dieselbe Bauform wie beim Paar-Raum.
+    const zielHex = deviceIdHex(ziel);
+    if (!zielHex) return false;
+    for (const raumName of [`space-meta:${spaceId}`, `space-mls:${spaceId}`]) {
+      const raum = rooms.get(raumName);
+      if (!raum) continue;
+      for (const peer of raum) {
+        if (peer.readyState !== 1 || leitungsKennung(peer) !== zielHex) continue;
+        try { if (socketDarfInHausRaum(peer, raumName)) return true; } catch {}
+      }
+    }
+    return false;
+  };
+  const paarRaumGrund = (ziel) => {
+    const zielHex = deviceIdHex(ziel);
+    if (!zielHex) return false;
+    const room = rooms.get([frager, ziel].sort().join(':'));
+    if (!room) return false;
+    for (const peer of room) if (peer.readyState === 1 && leitungsKennung(peer) === zielHex) return true;
+    return false;
+  };
+  return (zielId) => {
+    const ziel = String(zielId || '');
+    if (!ziel) return false;
+    const zielHex = deviceIdHex(ziel) || ziel;
+    if (eigene.has(zielHex) || familie.has(zielHex)) return true;
+    if (paarRaumGrund(ziel)) return true;
+    if (verzeichnis.has(ziel)) return true;
+    return hausGrund(ziel, raeume && typeof raeume === 'object' ? raeume[ziel] : null);
+  };
+}
+
+/**
+ * 1377 — Darf dieser Absender erfahren, ob sein Rahmen JETZT angekommen ist?
+ * Nur mit Grund und ohne Sperre; sonst `null` — dieselbe Antwort, ob das Ziel
+ * online, offline oder unbekannt ist. Zugestellt wird trotzdem (Regel 4 aus
+ * 1377f: Zustellung ja, Auskunft nein); abgeschlossen wird ein Auftrag ohne
+ * Grund nur durch das Ziel selbst (seine Antwort oder der Paar-Raum).
+ */
+function zustellAuskunft(senderId, targetId, delivered, spaceId = null) {
+  try {
+    if (isContactBanned(targetId, senderId)) return null;
+    const pruefer = anwesenheitsGrundPruefer(senderId, [targetId], spaceId ? { [targetId]: spaceId } : null);
+    return pruefer(targetId) ? !!delivered : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ein öffentlicher P-256-Schlüssel, auf seine vier Felder zurechtgeschnitten — sonst null. */
+function oeffentlicherP256(jwk) {
+  if (!jwk || typeof jwk !== 'object') return null;
+  const { kty, crv, x, y } = jwk;
+  if (kty !== 'EC' || crv !== 'P-256') return null;
+  if (typeof x !== 'string' || typeof y !== 'string' || x.length > 64 || y.length > 64) return null;
+  return { kty, crv, x, y };
+}
+
+/** Das Haus, das ein Frager als Grund nennt — nur als kurze Kennung, sonst null. */
+function genanntesHaus(value) {
+  return typeof value === 'string' && value && value.length <= 128 ? value : null;
+}
+
+/** `watchSpaces` einer Momentaufnahme-Anfrage: { [ziel]: spaceId }, bereinigt. */
+function genannteHaeuser(value, ids) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const id of ids) {
+    const s = genanntesHaus(value[id]);
+    if (s) out[id] = s;
+  }
+  return out;
+}
+
+/**
  * Der Anwesenheits-Schnappschuss für einen NACHGEWIESENEN Frager. Liefert
  * `{ statuses, keys }`; `keys` enthält nur Ziele, die online sind und den
  * Frager nicht gesperrt haben. Die drei Regeln stehen oben am Block.
  */
-function presenceSnapshotFor(ids, askerId) {
+function presenceSnapshotFor(ids, askerId, raeume = null) {
   const statuses = {};
   const keys = {};
   const candidates = contactBanBlockerCandidates(askerId);
+  const onlineIds = ids.filter((id) => { const s = onlineUsers.get(id); return !!(s && s.size > 0); });
+  // 1377f: der Grund wird nur für Ziele gerechnet, die überhaupt online sind —
+  // offline ist die Antwort ohnehin „nichts".
+  const hatGrund = onlineIds.length ? anwesenheitsGrundPruefer(askerId, onlineIds, raeume) : () => false;
   for (const id of ids) {
     const sockets = onlineUsers.get(id);
     const online = !!(sockets && sockets.size > 0);
@@ -7291,7 +7473,7 @@ function presenceSnapshotFor(ids, askerId) {
     // nur, wo es etwas zu verbergen gibt, und nur für ein Ziel, das überhaupt
     // gesperrt haben KANN.
     const mayHaveBanned = candidates === ALL_BLOCKER_CANDIDATES || (candidates !== null && candidates.has(id));
-    if (!online || (mayHaveBanned && isContactBanned(id, askerId))) {
+    if (!online || (mayHaveBanned && isContactBanned(id, askerId)) || !hatGrund(id)) {
       statuses[id] = null;
       continue;
     }
@@ -7300,43 +7482,6 @@ function presenceSnapshotFor(ids, askerId) {
     if (k) keys[id] = k;
   }
   return { statuses, keys };
-}
-
-/**
- * Einen Live-Push über `targetId` an dessen Beobachter schicken — an jeden,
- * den `targetId` nicht gesperrt hat. Das Abo entsteht nur mit `authOwner`;
- * gefragt wird trotzdem die Sitzung, wie sie JETZT ist: meldet sich eine
- * Leitung unter einer anderen Kennung neu an, gilt deren Nachweis und deren
- * Block, nicht der vom Abo. Ohne nachgewiesene Sitzung kommt nichts.
- * `frame` ist fertig serialisiert, `exceptWs` die eigene Verbindung.
- */
-function sendPresenceToWatchers(targetId, frame, exceptWs = null) {
-  const watchers = presenceWatchers.get(targetId);
-  if (!watchers) return;
-  for (const w of watchers) {
-    if (w === exceptWs || w.readyState !== 1) continue;
-    const session = wsSessions.get(w);
-    const watcherId = session?.auth_owner ? session.device_id : null;
-    if (!watcherId || isContactBanned(targetId, watcherId)) continue;
-    try { w.send(frame); } catch {}
-  }
-}
-
-/**
- * Die Beobachtungs-Abos einer Leitung für `ids` abräumen. Eine Stelle für alle,
- * die die Liste einer Leitung ersetzen oder beenden (`auth`, beide Zweige von
- * `update_presence`, Verbindungsende) — wer die Liste nur überschreibt, lässt
- * die Leitung in `presenceWatchers` stehen, und der Aufräumer findet sie nie
- * mehr (1377).
- */
-function dropPresenceWatches(ws, ids) {
-  for (const id of ids) {
-    const watchers = presenceWatchers.get(id);
-    if (watchers) {
-      watchers.delete(ws);
-      if (watchers.size === 0) presenceWatchers.delete(id);
-    }
-  }
 }
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
@@ -7742,6 +7887,113 @@ function sichtbareRaumAnwesende(room, roomId) {
   const sichtbar = [];
   for (const peer of room) if (socketDarfInHausRaum(peer, roomId)) sichtbar.push(peer);
   return sichtbar;
+}
+
+// ── 1377: Wer sieht in einem Raum wen? ─────────────────────────────────────
+//
+// Die Beitritts-Antwort (`joined.peers`) und die Meldungen `peer_joined`/
+// `peer_left` sind eine Anwesenheits-Auskunft: sie sagen, ob und wann jemand
+// da ist. Seit 1377 gilt für sie dieselbe Regel wie für jeden anderen Weg —
+// Auskunft nur mit Grund, und eine Sperre nimmt jeden Grund. Drei Fälle:
+//
+//  * `inbox:<id>` — hier sagt der Raum NICHTS mehr über Anwesende. Jede
+//    Leitung darf beitreten (der Absender muss es, `relayToInbox`), auch ganz
+//    ohne Anmeldung; die Zahl darin war also für jeden Fremden ein Live-Melder
+//    „ist gerade da / ist gegangen", am Versteck und an der Sperre vorbei
+//    (gemessen vom Tester, 1315b und 1377h). Kein Client liest sie
+//    (`inbox-relay.ts` hat keinen Empfangs-Zweig) — ein Weg ohne Leser fällt
+//    weg (P9). `joined` bleibt als Quittung, nur ohne `peers`.
+//  * Paar-Raum `<A>:<B>` — der Grund steht im Namen (beide sind einander
+//    Kontakt), aber eine SPERRE zwischen den beiden trennt den Raum in zwei
+//    Hälften: jede Seite sieht nur ihre eigenen Leitungen, und Rahmen gehen
+//    nicht hinüber. Gemessen (1377h, Zeile 7): der Gesperrte bekam
+//    `peer_joined`/`peer_left`, sobald der Sperrende die App startete oder
+//    schloss — die App tritt beim Start dem Raum JEDES gespeicherten Chats bei,
+//    Sperren löscht den Chat nicht. In BEIDE Richtungen getrennt, nicht nur
+//    zum Gesperrten hin: eine WebRTC-Antwort des Sperrenden wäre dieselbe
+//    Auskunft auf anderem Weg.
+//  * alle anderen — unverändert (`sichtbareRaumAnwesende` für die Haus-Räume).
+//
+// Eine Rechnung für alle drei Stellen, an denen die Meldung rausgeht (Beitritt,
+// `leave`, Verbindungsende): wer sie an einer Stelle vergisst, hat den Melder
+// an der anderen wieder offen.
+
+/** Die nachgewiesene Kennung einer Leitung (Hex), oder null. */
+function leitungsKennung(ws) {
+  const session = wsSessions.get(ws);
+  const id = ws._provenJoinId || (session && session.auth_owner ? session.device_id : null);
+  return id ? deviceIdHex(id) : null;
+}
+
+/**
+ * Ist dieser Paar-Raum durch eine Sperre getrennt? Gefragt wird mit den
+ * Kennungen aus dem Raumnamen, in beide Richtungen. `false` für jeden Raum,
+ * der kein Paar-Raum ist — dort kostet die Frage einen Namens-Vergleich.
+ */
+function paarRaumGesperrt(roomId) {
+  if (!pairRoomMembers(roomId)) return false;
+  // Zwischengespeichert je Raum: das Relay fragt bei JEDEM Rahmen (Angebot,
+  // ICE), und die volle Prüfung kostet je Richtung mehrere Abfragen (Befund des
+  // Prüf-Helfers zu 1377f). Der Speicher verfällt SOFORT, sobald irgendwo eine
+  // Sperre gesetzt oder aufgehoben wird (`sperrStand`), und sonst nach
+  // `PAAR_SPERRE_FRIST_MS` — die trägt die seltenen Anker-Wechsel, die eine
+  // Sperre umlenken, ohne dass eine Sperre selbst sich ändert.
+  const jetzt = Date.now();
+  const alt = paarSperreSpeicher.get(roomId);
+  if (alt && alt.stand === sperrStand && jetzt - alt.um < PAAR_SPERRE_FRIST_MS) return alt.gesperrt;
+  const [a, b] = roomId.split(':');
+  let gesperrt;
+  try { gesperrt = isContactBanned(a, b) || isContactBanned(b, a); } catch { gesperrt = true; }
+  paarSperreSpeicher.set(roomId, { stand: sperrStand, um: jetzt, gesperrt });
+  if (paarSperreSpeicher.size > 5000) paarSperreSpeicher.clear();
+  return gesperrt;
+}
+
+/** Zähler, der bei jeder Sperr-Änderung weiterspringt — macht `paarRaumGesperrt` sofort ungültig. */
+let sperrStand = 0;
+const paarSperreSpeicher = new Map(); // roomId → { stand, um, gesperrt }
+const PAAR_SPERRE_FRIST_MS = 60 * 1000;
+function sperreGeaendert() {
+  // `try`: wird das je beim Modul-Start gerufen, bevor die Zeilen oben
+  // ausgewertet sind, gibt es auch noch keinen Speicher, den es zu verwerfen gäbe.
+  try { sperrStand++; } catch {}
+}
+
+/**
+ * Die Anwesenheit eines Raums, wie ein bestimmter Betrachter sie sehen darf.
+ * `null`: der Raum sagt über Anwesende gar nichts (Inbox). Sonst
+ * `sichtFuer(viewer)` — die Leitungen, die `viewer` sieht (null, wenn er in
+ * diesem Raum niemanden sehen darf) — und `sieht(viewer, other)`.
+ */
+function raumAnwesenheit(room, roomId) {
+  if (typeof roomId === 'string' && roomId.startsWith('inbox:')) return null;
+  const basis = sichtbareRaumAnwesende(room, roomId) ?? [...room];
+  const getrennt = paarRaumGesperrt(roomId);
+  const gleicheSeite = (x, y) => {
+    if (!getrennt || x === y) return true;
+    const kx = leitungsKennung(x);
+    return kx !== null && kx === leitungsKennung(y);
+  };
+  return {
+    basis,
+    sieht: gleicheSeite,
+    sichtFuer(viewer) {
+      if (!basis.includes(viewer)) return null;
+      return getrennt ? basis.filter((p) => gleicheSeite(viewer, p)) : basis;
+    },
+  };
+}
+
+/** `peer_left` an die, die den Gehenden gesehen haben (Leitung schon aus `room`). */
+function meldeAbgang(room, roomId, gehender) {
+  const sicht = raumAnwesenheit(room, roomId);
+  if (!sicht) return;
+  for (const peer of sicht.basis) {
+    if (peer.readyState !== 1) continue;
+    const seine = sicht.sichtFuer(peer);
+    if (!seine || !sicht.sieht(peer, gehender)) continue;
+    peer.send(JSON.stringify({ type: 'peer_left', peers: seine.length, room: roomId }));
+  }
 }
 
 // Aufgabe 25: Knoten-Fan-Out für space_call_*-Frames. Die Signaling-Pfade
@@ -12892,6 +13144,34 @@ const GUARDED_DEVICE_IDS_SQL = `
 `;
 
 /**
+ * Wer steht für einen Suchenden SICHTBAR im Verzeichnis? Die WHERE-Bedingung
+ * der Verzeichnis-Suche (`GET /directory`), als EINE Stelle — die Suche
+ * benutzt sie, und die Anwesenheits-Regel aus 1377 fragt mit genau derselben
+ * Bedingung, ob das Verzeichnis ein Grund ist. Zwei Fassungen liefen
+ * auseinander; dann gäbe der Grund mehr her als das Verzeichnis selbst
+ * (Tester, 1377h Zeile 1: das Verzeichnis zeigt nur das eigene FSK-Band).
+ *
+ * Erwartet die Aliase `ud` (user_directory), `reg` (al_id_registry, LEFT JOIN
+ * über device_id) und `ua` (user_auth, LEFT JOIN über device_id) und zwei
+ * Parameter in dieser Reihenfolge: ob der Suchende volljährig ist (1/0), und
+ * seine Kennung. Was drinsteht, ist unverändert aus der Suche übernommen:
+ * dasselbe Band, sich selbst nicht, keine verwalteten Konten, eine Zeile je
+ * Konto (Begründung an der Suche, 1253).
+ */
+function verzeichnisSichtbarSql() {
+  return `((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
+           AND ud.device_id != ?
+           AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
+           AND (reg.al_id IS NULL OR ud.device_id = (
+                 SELECT MIN(ud2.device_id)
+                   FROM user_directory ud2
+                   JOIN al_id_registry reg2 ON reg2.device_id = ud2.device_id
+                  WHERE reg2.al_id = reg.al_id
+                    AND ud2.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
+               ))`;
+}
+
+/**
  * 1046: Welche der übergebenen IDs gehören zu einem verwalteten Konto? Zwei
  * Abfragen unabhängig von der Anzahl. Ein Kind-Zweitgerät, dessen eigene Zeile
  * (noch) keinen Verwalter trägt, galt vorher als Nicht-Kind — und entging damit
@@ -13983,7 +14263,8 @@ const server = createServer(async (req, res) => {
   // 1263a: POST /sym-pairing/:targetId
   // Sym-Pairing-Handshake-Lieferung über HTTP statt Temp-WS (vorher: fire-and-
   // forget, kein Erfolgssignal). Body: { payload: <ContactSharePayload-Base64>,
-  // signature, timestamp }. Antwort: 202 mit { delivered, buffered, viaFallback }
+  // signature, timestamp }. Antwort: 202 mit { delivered, buffered } — `delivered`
+  // nur mit Grund, sonst null (1377f, `zustellAuskunft`)
   // — Sender sieht klar, ob live, gepuffert oder Multi-Device-Fallback. 400 bei
   // kaputtem Body.
   //
@@ -14060,10 +14341,13 @@ const server = createServer(async (req, res) => {
       const envelope = JSON.stringify({ type: 'sym_pairing', payload, ...(sealed ? { sealed } : {}) });
       const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
+      // 1377f: `delivered` nur mit Grund (`zustellAuskunft`), sonst `null` —
+      // dieselbe Antwort für online, offline und unbekannt. `viaFallback` ist
+      // weg: es sagte zusätzlich, ob ein ANDERES Gerät des Ziels da ist, und
+      // niemand las es.
       res.end(JSON.stringify({
-        delivered: result.delivered,
+        delivered: zustellAuskunft(senderId, targetId, result.delivered),
         buffered: result.buffered,
-        viaFallback: result.viaFallback,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -14076,7 +14360,8 @@ const server = createServer(async (req, res) => {
   // Kontakt-Anfrage-Lieferung. Spiegelbild zu /sym-pairing, aber der Empfänger
   // wird NICHT automatisch verbunden — er bekommt eine Anfrage und entscheidet
   // Ja/Nein/Blockieren. Body: { payload: <ContactSharePayload-Base64>, signature,
-  // timestamp }. Antwort 202 mit { delivered, buffered, viaFallback }, 400 bei
+  // timestamp, space_id? }. Antwort 202 mit { delivered, buffered } — `delivered`
+  // nur mit Grund, sonst null (1377f) —, 400 bei
   // kaputtem Body.
   //
   // Eigentümer-Nachweis (Aufgabe 306, gleiche Mechanik wie /sym-pairing): der
@@ -14174,10 +14459,11 @@ const server = createServer(async (req, res) => {
       const envelope = JSON.stringify({ type: 'contact_request', payload, ...(sealed ? { sealed } : {}) });
       const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
+      // 1377f: `delivered` nur mit Grund. Kommt die Anfrage aus einem Haus, nennt
+      // der Absender es (`space_id`) — das ist der Grund aus Zeile 2 in 1377h.
       res.end(JSON.stringify({
-        delivered: result.delivered,
+        delivered: zustellAuskunft(senderId, targetId, result.delivered, genanntesHaus(parsed.space_id)),
         buffered: result.buffered,
-        viaFallback: result.viaFallback,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -14299,7 +14585,7 @@ const server = createServer(async (req, res) => {
   // Base64, für Eigentümer-Nachweis + „von X"-Label>, recommended: { deviceId,
   // displayName }, signature, timestamp }. Der Empfänger wird NICHT verbunden —
   // er kann aus der Empfehlung selbst eine Anfrage an A starten. Antwort 202 mit
-  // { delivered, buffered, viaFallback }.
+  // { delivered, buffered } — `delivered` nur mit Grund, sonst null (1377f).
   //
   // Eigentümer-Nachweis (Aufgabe 306, gleiche Mechanik wie /contact-request): X
   // beweist über die Signatur seine eigene ID — `contact-share|<senderId>|
@@ -14343,6 +14629,11 @@ const server = createServer(async (req, res) => {
       const rec = parsed.recommended;
       const recId = rec && typeof rec.deviceId === 'string' ? sanitizeId(rec.deviceId) : null;
       const recName = rec && typeof rec.displayName === 'string' ? rec.displayName.slice(0, 100) : null;
+      // 1377f: der öffentliche Schlüssel der empfohlenen Person reist mit — der
+      // Empfehlende hat ihn, und ohne ihn kann der Empfänger seine Anfrage nicht
+      // versiegeln (die Momentaufnahme gibt ihn ohne Grund nicht mehr her). Nur
+      // die vier Felder eines öffentlichen P-256-Schlüssels, sonst nichts.
+      const recKey = rec ? oeffentlicherP256(rec.publicKeyJwk) : null;
       if (!sealed && (!recId || !recName)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_recommended' }));
@@ -14381,14 +14672,15 @@ const server = createServer(async (req, res) => {
         type: 'contact_share',
         payload,
         ...(sealed ? { sealed } : {}),
-        ...(recId && recName ? { recommended: { deviceId: recId, displayName: recName } } : {}),
+        ...(recId && recName ? { recommended: { deviceId: recId, displayName: recName, ...(recKey ? { publicKeyJwk: recKey } : {}) } } : {}),
       });
       const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
+      // 1377f: wie `/sym-pairing`. Der Empfänger einer Empfehlung ist Kontakt
+      // des Absenders — der Grund ist der Paar-Raum.
       res.end(JSON.stringify({
-        delivered: result.delivered,
+        delivered: zustellAuskunft(senderId, targetId, result.delivered),
         buffered: result.buffered,
-        viaFallback: result.viaFallback,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -14401,7 +14693,7 @@ const server = createServer(async (req, res) => {
   // Sym-Removal-Spiegelbild zu /sym-pairing — A entfernt B aus den Kontakten,
   // B's Liste verliert A symmetrisch. Body: { deviceId: <senderArego>,
   // publicKeyJwk, signature, timestamp, displayName?: <anzeige> }. Antwort 202
-  // mit { delivered, buffered, viaFallback }, 400 bei kaputtem Body.
+  // mit { ok: true } (1377f: ohne `delivered`), 400 bei kaputtem Body.
   //
   // Aufgabe 306: Eigentümer-Nachweis. Ohne Auth konnte jeder, der eine fremde
   // Arego-ID kennt, per Sym-Removal Kontakte des Opfers force-entfernen
@@ -14466,11 +14758,10 @@ const server = createServer(async (req, res) => {
       });
       const result = deliverLiveOnly(targetId, envelope);
       res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        delivered: result.delivered,
-        buffered: result.buffered,
-        viaFallback: result.viaFallback,
-      }));
+      // 1377f: KEIN `delivered` mehr. Die App hat für diesen Weg gar keinen
+      // Absender, und das Feld sagte jedem, der einen Schlüssel mitbringt, ob
+      // das Ziel online ist (Tester, 1377h Teil 2) — ohne Leser fällt es weg.
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'invalid_body' }));
@@ -17036,7 +17327,12 @@ const server = createServer(async (req, res) => {
       }
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
+      // 1377f: KEIN `delivered` in der Antwort. Es sagte jeder nachgewiesenen
+      // Sitzung — auch mit erfundener Haus-Kennung — ob eine beliebige Kennung
+      // gerade online ist (Tester, 1377h Teil 2), und die App liest es nicht
+      // (`spaces-api.ts` prüft nur `res.ok`). Intern zählt es weiter: am
+      // Weck-Ruf darüber hängt, dass ein offline Ziel geweckt wird.
+      res.end(JSON.stringify({ ok: true }));
     } catch (err) {
       // Zu großer Body → 413 MIT Log statt stummem 400. Genau dieses Schweigen
       // hat den kaputten Haus-Sync sechs Wochen versteckt (Befund 814): jeder
@@ -17766,6 +18062,7 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, 'active')`,
         [id, String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null, now]
       );
+      sperreGeaendert(); // 1377f: der Paar-Raum trennt ab sofort, nicht erst nach Ablauf des Speichers
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, set_at: now, status: 'active' }));
     } catch (err) {
@@ -17837,6 +18134,7 @@ const server = createServer(async (req, res) => {
            AND (target_id = ? OR (target_eudi_hash IS NOT NULL AND target_eudi_hash = ?))`,
         [now, ...blockerIds, blockerEudi ?? null, String(target_id), targetEudi ?? null]
       );
+      sperreGeaendert(); // 1377f: aufgehoben heißt sofort wieder verbunden
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, status: 'revoked', revoked_at: now }));
     } catch (err) {
@@ -19004,16 +19302,7 @@ const server = createServer(async (req, res) => {
          FROM user_directory ud
          LEFT JOIN al_id_registry reg ON reg.device_id = ud.device_id
          LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
-         WHERE ${nameFilter}((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
-           AND ud.device_id != ?
-           AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
-           AND (reg.al_id IS NULL OR ud.device_id = (
-                 SELECT MIN(ud2.device_id)
-                   FROM user_directory ud2
-                   JOIN al_id_registry reg2 ON reg2.device_id = ud2.device_id
-                  WHERE reg2.al_id = reg.al_id
-                    AND ud2.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
-               ))
+         WHERE ${nameFilter}${verzeichnisSichtbarSql()}
          ORDER BY ud.display_name COLLATE NOCASE
          LIMIT ${limit}`,
         sqlParams
@@ -29390,7 +29679,6 @@ wss.on('connection', (ws, req) => {
   ws._rooms = new Set();
   ws._evictedRooms = new Set();
   let presenceId = null;      // eigene deviceId für Presence
-  let watchIds = [];           // deviceIds die beobachtet werden
 
   ws.on('message', async (raw) => {
     let msg;
@@ -29428,11 +29716,8 @@ wss.on('connection', (ws, req) => {
           if (wasMember && !ws._evictedRooms.has(leaveRoom)) {
             // 1535: An der Meta-/MLS-Leitung ist der Abgang selbst eine
             // Auskunft — er geht nur an die, die zum Haus gehören.
-            const abgangAn = sichtbareRaumAnwesende(room, leaveRoom) ?? room;
-            const abgangZahl = abgangAn === room ? room.size : abgangAn.length;
-            for (const peer of abgangAn) {
-              if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: abgangZahl, room: leaveRoom }));
-            }
+            // 1377: dieselbe Rechnung wie beim Beitritt (`raumAnwesenheit`).
+            meldeAbgang(room, leaveRoom, ws);
           }
           if (room.size === 0) rooms.delete(leaveRoom);
         }
@@ -30217,12 +30502,40 @@ wss.on('connection', (ws, req) => {
       // man übersieht: ein Fremder, der aus einer alten Verbindung noch in der
       // Raum-Menge steckt, bekäme sonst weiter jeden Zu- und Abgang gemeldet,
       // ohne dass ihm je ein Paket zugestellt wird.
-      const anwesende = sichtbareRaumAnwesende(room, roomId) ?? room;
-      const anwesendeZahl = anwesende === room ? room.size : anwesende.length;
-      ws.send(JSON.stringify({ type: 'joined', peers: anwesendeZahl, room: roomId }));
-      for (const peer of anwesende) {
-        if (peer !== ws && peer.readyState === 1)
-          peer.send(JSON.stringify({ type: 'peer_joined', peers: anwesendeZahl, room: roomId }));
+      //
+      // 1377: … und je Betrachter gerechnet (`raumAnwesenheit`): der Inbox-Raum
+      // sagt gar nichts mehr über Anwesende, ein durch Sperre getrennter
+      // Paar-Raum zeigt jeder Seite nur sich selbst.
+      const sicht = raumAnwesenheit(room, roomId);
+      // 1377f: Im Paar-Raum sagt `gegenseite`, ob unter den sichtbaren Leitungen
+      // die ANDERE Kennung ist — nicht bloß irgendeine weitere Leitung. `peers`
+      // zählt auch eigene Leitungen (ein zweiter Tab, eine Zombie-Leitung nach
+      // einem Neustart); die App schließt aber an „die Gegenseite ist da" ihre
+      // Kontakt-Aufträge ab, und ein eigener zweiter Tab hätte sie still
+      // geschlossen (Befund des Prüf-Helfers zu 1377f). Das Feld sagt nichts,
+      // was `peers` nicht schon trägt, nur ohne die eigenen Leitungen.
+      const paarRaum = pairRoomMembers(roomId) !== null;
+      const gegenseiteIn = (liste, betrachter) => {
+        const eigen = leitungsKennung(betrachter);
+        return liste.some((p) => p !== betrachter && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
+      };
+      if (!sicht) {
+        ws.send(JSON.stringify({ type: 'joined', room: roomId }));
+      } else {
+        const eigene = sicht.sichtFuer(ws);
+        ws.send(JSON.stringify({
+          type: 'joined', peers: (eigene ?? sicht.basis).length, room: roomId,
+          ...(paarRaum ? { gegenseite: gegenseiteIn(eigene ?? [], ws) } : {}),
+        }));
+        for (const peer of sicht.basis) {
+          if (peer === ws || peer.readyState !== 1) continue;
+          const seine = sicht.sichtFuer(peer);
+          if (!seine || !sicht.sieht(peer, ws)) continue;
+          peer.send(JSON.stringify({
+            type: 'peer_joined', peers: seine.length, room: roomId,
+            ...(paarRaum ? { gegenseite: leitungsKennung(ws) !== null && leitungsKennung(ws) !== leitungsKennung(peer) } : {}),
+          }));
+        }
       }
 
       // 379a: Kein RAM-Puffer-Replay mehr beim Inbox-/Space-Chat-/Space-Meta-Join
@@ -30450,28 +30763,13 @@ wss.on('connection', (ws, req) => {
         onlineUsers.get(presenceId).add(ws);
       }
 
-      // Kontakt-Präsenz abonnieren (nur wenn eigener Status sichtbar — Gegenseitigkeit)
-      //
-      // 1377: Die Abos eines FRÜHEREN `auth` auf derselben Leitung erst abräumen.
-      // Vorher wurde hier nur die Liste geleert, die Leitung blieb in
-      // `presenceWatchers` stehen — und der Aufräumer am Verbindungsende, der
-      // über `watchIds` läuft, fand sie danach nie mehr. Wer sich nachgewiesen
-      // anmeldete, abonnierte und sich dann unter einer anderen Kennung neu
-      // anmeldete, bekam die Pushes weiter, geprüft gegen die NEUE Kennung
-      // (Befund des Prüf-Helfers zu 1377). `sendPresenceToWatchers` verlangt
-      // dazu den Nachweis der Sitzung; beides zusammen macht das Abo zu dem der
-      // Sitzung, die gerade da ist.
-      dropPresenceWatches(ws, watchIds);
-      watchIds = [];
-      if (!hideOnline && authOwner) {
-        watchIds = Array.isArray(msg.watchIds)
-          ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
-          : [];
-        for (const id of watchIds) {
-          if (!presenceWatchers.has(id)) presenceWatchers.set(id, new Set());
-          presenceWatchers.get(id).add(ws);
-        }
-      }
+      // 1377: Kein Beobachtungs-Abo mehr. Hier abonnierte der Server die
+      // `watchIds` eines SICHTBAREN Menschen und schickte ihm danach jedes
+      // Kommen und Gehen dieser Ziele als Live-Push. Die App meldet sich seit 469
+      // immer versteckt an — der Server abonnierte also für niemanden, und kein
+      // Client las den Push (Tester, 1377h). Ein Weg ohne Leser bekommt keinen
+      // Grund, er fällt weg (P9: eingebaut zu sein ist kein Bleiberecht). Übrig
+      // bleibt die Momentaufnahme gleich darunter.
 
       // Initiale Statusmeldung: true = online und sichtbar, null = alles andere.
       // 374 (Punkt 2): zu jedem online beobachteten Ziel dessen selbst-
@@ -30490,7 +30788,9 @@ wss.on('connection', (ws, req) => {
       const requestedWatchIds = Array.isArray(msg.watchIds)
         ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
         : [];
-      const presenceSnapshot = authOwner ? presenceSnapshotFor(requestedWatchIds, deviceId) : null;
+      const presenceSnapshot = authOwner
+        ? presenceSnapshotFor(requestedWatchIds, deviceId, genannteHaeuser(msg.watchSpaces, requestedWatchIds))
+        : null;
 
       // Kind-Status ermitteln — 1046: die Verwalter kontoweit (getAccountGuardians),
       // sonst startete ein Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als
@@ -30696,22 +30996,6 @@ wss.on('connection', (ws, req) => {
         } : {}),
       }));
 
-      // Allen die MICH beobachten mitteilen dass ich online bin (nur wenn nicht versteckt).
-      // 1247: und nur, wenn ich diese ID nachgewiesen habe — sonst meldet eine
-      // fremde Sitzung den Beobachtern eines anderen Menschen, er sei jetzt da.
-      // 1377: nicht an einen Beobachter, den ich gesperrt habe
-      // (`sendPresenceToWatchers`).
-      if (!hideOnline && authOwner && presenceWatchers.has(presenceId)) {
-        // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
-        // damit ein Erstkontakt-Absender, der mich gerade beobachtet, den Namen für
-        // mich verschlüsseln kann (Anker = 283), sobald ich online gehe.
-        const myKey = getOnlineIdentityKey(presenceId);
-        sendPresenceToWatchers(presenceId, JSON.stringify({
-          type: 'presence_update',
-          statuses: { [presenceId]: true },
-          ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
-        }), ws);
-      }
       return;
     }
 
@@ -30917,17 +31201,12 @@ wss.on('connection', (ws, req) => {
         : hiddenPresenceUsers.has(presenceId);
 
       if (hide) {
-        // Verstecken: nur als hidden markieren + Watcher-Abos auflösen.
+        // Verstecken: nur als hidden markieren (Abos und Live-Pushes gibt es seit
+        // 1377 nicht mehr).
         // 1332: onlineUsers bleibt unverändert, damit die Inbox-Zustellung den
         // Nutzer weiter live erreicht. Die Sichtbarkeit nach außen läuft
         // gesondert über hiddenPresenceUsers (siehe Auth-Branch oben).
         hiddenPresenceUsers.add(presenceId);
-        // Watchers benachrichtigen: null = versteckt. 1377: nicht einen, den ich
-        // gesperrt habe — auch das `null` sagt „war eben noch da".
-        sendPresenceToWatchers(presenceId, JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: null } }));
-        // Watcher-Abos dieses WS entfernen (Gegenseitigkeit)
-        dropPresenceWatches(ws, watchIds);
-        watchIds = [];
         // 374 (Punkt 2): Auch ein VERSTECKTER Nutzer darf zu seinen ausdrücklich
         // beobachteten Zielen (z.B. ein frisch eingereihter Erstkontakt-Outbox-
         // Auftrag, der diese update_presence ausgelöst hat) einen Schnappschuss
@@ -30941,7 +31220,7 @@ wss.on('connection', (ws, req) => {
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
         if (snapIds.length) {
-          const snap = presenceSnapshotFor(snapIds, presenceId);
+          const snap = presenceSnapshotFor(snapIds, presenceId, genannteHaeuser(msg.watchSpaces, snapIds));
           ws.send(JSON.stringify({
             type: 'presence_update',
             statuses: snap.statuses,
@@ -30949,37 +31228,19 @@ wss.on('connection', (ws, req) => {
           }));
         }
       } else {
-        // Sichtbar machen: Hidden-Marker löschen + Watchers abonnieren.
+        // Sichtbar machen: Hidden-Marker löschen (kein Abo mehr, 1377).
         // 1332: onlineUsers war ohnehin gefüllt (Auth-Branch trägt unabhängig
         // vom Hide-State ein), deshalb hier kein add nötig.
         hiddenPresenceUsers.delete(presenceId);
-        // watchIds aus msg wiederherstellen — 1377: die bisherigen Abos vorher
-        // abräumen, sonst bleiben die, die in der neuen Liste fehlen, stehen.
-        dropPresenceWatches(ws, watchIds);
-        watchIds = Array.isArray(msg.watchIds)
-          ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
-          : [];
-        for (const id of watchIds) {
-          if (!presenceWatchers.has(id)) presenceWatchers.set(id, new Set());
-          presenceWatchers.get(id).add(ws);
-        }
-        // Watchers benachrichtigen: wieder online (1377: ohne die, die ich
-        // gesperrt habe).
-        if (presenceWatchers.has(presenceId)) {
-          // 374: eigenen Identitäts-Schlüssel live mitschicken (siehe Auth-Branch).
-          const myKey = getOnlineIdentityKey(presenceId);
-          sendPresenceToWatchers(presenceId, JSON.stringify({
-            type: 'presence_update',
-            statuses: { [presenceId]: true },
-            ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
-          }), ws);
-        }
         // Aktuelle Statuses (+ 374: Identitäts-Schlüssel online beobachteter
         // Ziele) an Client senden. Das ist der Pfad, über den ein Erstkontakt-
         // Absender, der ein neues Ziel zu beobachten beginnt (update_presence mit
         // erweiterter watchIds-Liste), dessen live Schlüssel bekommt, falls es
         // bereits online ist. Dieselbe Rechnung wie im auth_ok (1377).
-        const snap = presenceSnapshotFor(watchIds, presenceId);
+        const sichtIds = Array.isArray(msg.watchIds)
+          ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
+          : [];
+        const snap = presenceSnapshotFor(sichtIds, presenceId, genannteHaeuser(msg.watchSpaces, sichtIds));
         ws.send(JSON.stringify({
           type: 'presence_update',
           statuses: snap.statuses,
@@ -31714,16 +31975,21 @@ wss.on('connection', (ws, req) => {
     // dadurch Multi-Device-Fallback und Weck-Ruf — der Fremde bekam die Post, der
     // Mensch nicht.
     //
-    // WAS HIER NICHT STEHT: `joined.peers` und `peer_joined`/`peer_left` sagen
-    // weiter jedem Beigetretenen, wie viele Leitungen im Raum sitzen. Das ist
-    // die Anwesenheits-Frage, und die beantwortet eine Regel für ALLE Wege
-    // (1377), nicht dieser Riegel.
+    // WAS HIER NICHT STEHT: `joined.peers` und `peer_joined`/`peer_left` —
+    // die Anwesenheits-Frage. Seit 1377 sagt der Inbox-Raum darüber gar nichts
+    // mehr (`raumAnwesenheit`).
     const inboxZiel = relayRoom.startsWith('inbox:') ? relayRoom.slice('inbox:'.length) : null;
+    // 1377: Ein durch Sperre getrennter Paar-Raum lässt keinen Rahmen hinüber —
+    // sonst wäre die Antwort der anderen Seite (WebRTC-Answer, ICE) dieselbe
+    // Anwesenheits-Auskunft, die `raumAnwesenheit` gerade verschweigt.
+    const paarGetrennt = paarRaumGesperrt(relayRoom);
+    const absenderKennung = paarGetrennt ? leitungsKennung(ws) : null;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (pruefeZugehoerigkeit && !socketDarfInHausRaum(peer, relayRoom)) continue;
         if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
+        if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer) !== absenderKennung)) continue;
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           peer.send(taggedText);
@@ -31788,12 +32054,8 @@ wss.on('connection', (ws, req) => {
       const wasMember = room.delete(ws);
       if (wasMember && !ws._evictedRooms.has(r)) {
         // 1535: wie im `leave`-Zweig — an der Meta-/MLS-Leitung erfährt nur der
-        // vom Abgang, der zum Haus gehört.
-        const abgangAn = sichtbareRaumAnwesende(room, r) ?? room;
-        const abgangZahl = abgangAn === room ? room.size : abgangAn.length;
-        for (const peer of abgangAn) {
-          if (peer.readyState === 1) peer.send(JSON.stringify({ type: 'peer_left', peers: abgangZahl, room: r }));
-        }
+        // vom Abgang, der zum Haus gehört. 1377: dieselbe Rechnung.
+        meldeAbgang(room, r, ws);
       }
       if (room.size === 0) rooms.delete(r);
     }
@@ -31847,10 +32109,6 @@ wss.on('connection', (ws, req) => {
         // Nur offline melden wenn KEIN anderer Tab/Gerät mehr verbunden ist
         if (sockets.size === 0) {
           onlineUsers.delete(presenceId);
-          // 1377: auch „ist jetzt weg" nicht an einen, den ich gesperrt habe.
-          if (!wasHidden) {
-            sendPresenceToWatchers(presenceId, JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: false } }));
-          }
         }
       }
       // Hidden-Set aufräumen wenn kein Socket mehr verbunden
@@ -31858,9 +32116,6 @@ wss.on('connection', (ws, req) => {
         hiddenPresenceUsers.delete(presenceId);
       }
     }
-
-    // Watcher-Abos dieses WS aus allen Sets entfernen
-    dropPresenceWatches(ws, watchIds);
 
     // Session aufräumen
     const session = wsSessions.get(ws);

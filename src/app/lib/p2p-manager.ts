@@ -1645,6 +1645,24 @@ export interface CalendarResyncOfferMessage {
   own: unknown[];
 }
 
+/**
+ * 1377f — Die Gegenseite sitzt in diesem Paar-Raum. Dort sitzt sie nur, wenn
+ * IHRE App mich als Chat hat; der Server lässt nur die zwei im Namen genannten,
+ * nachgewiesenen Geräte hinein (1378). Für die Kontakt-Warteschlange ist das
+ * der Abschluss durch das Ziel selbst: der Server sagt einem Absender ohne
+ * Grund nicht mehr, ob seine Kopplung ankam (`onPairPeerPresent` in
+ * `contact-pairing.ts`, verdrahtet in `use-inbox-listener.ts`). Ein Ereignis
+ * statt eines Imports, damit hier kein Kreis zur Warteschlange entsteht.
+ */
+export const PAIR_PEER_PRESENT_EVENT = 'aregoland-pair-peer-present';
+function emitPairPeerPresent(roomId: string): void {
+  try {
+    window.dispatchEvent(new CustomEvent(PAIR_PEER_PRESENT_EVENT, { detail: { roomId } }));
+  } catch {
+    /* kein window (Test) */
+  }
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
   private fileBuffers: Map<string, { fileName: string; fileMime: string; totalChunks: number; chunks: (string | null)[]; received: number; roomId: string }> | null = null;
@@ -3695,13 +3713,17 @@ export class P2PManager {
       // triggert ihr Beitritt hier onPeerJoined und WIR offerieren. Status auf
       // 'waiting' — beim Beitritt zu einer schon OFFENEN Leitung feuert der Mux
       // kein onLineOpen, sonst bliebe der Room fälschlich auf 'connecting'.
-      onJoined: (peers) => {
+      onJoined: (peers, gegenseite) => {
         if (c.destroyed) return;
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : undefined;
         if (c.status === 'connecting' || c.status === 'disconnected') this.setStatus(c, 'waiting');
+        // 1377f: nur wenn der Server sagt, dass die ANDERE Kennung da ist —
+        // eine eigene zweite Leitung (Tab, Zombie) zählt in `peers` mit.
+        if (gegenseite === true) emitPairPeerPresent(c.roomId);
       },
-      onPeerJoined: (peers) => {
+      onPeerJoined: (peers, gegenseite) => {
         if (c.destroyed) return;
+        if (gegenseite === true) emitPairPeerPresent(c.roomId);
         // 740: absoluter Abgleich; ±1 nur als fail-open-Fallback (Server ohne
         // peers-Feld) — nie fälschlich auf „leer" fallen (Forgejo-#49-Heilung).
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : (c.peersInRoom ?? 0) + 1;

@@ -185,7 +185,9 @@ async function run() {
       });
       assertEq(res.status, 202, 'status');
       const data = await res.json();
-      assertEq(data.delivered, false, 'delivered (offline)');
+      // 1377f: ohne Grund für das Paar (hier: nur ein Schlüssel, keine Beziehung)
+      // sagt der Server nicht, ob zugestellt wurde — `null` statt `false`.
+      assertEq(data.delivered, null, 'delivered (ohne Grund: keine Auskunft)');
       assertEq(data.buffered, false, 'buffered (live-only)');
     });
 

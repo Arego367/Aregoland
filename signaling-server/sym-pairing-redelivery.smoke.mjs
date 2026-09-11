@@ -23,6 +23,20 @@
 //   3. Re-POST nach Online-Gehen (was der Retry tut) → erneut `delivered:true` +
 //      Envelope. Idempotent — der Empfänger dedupliziert über die Nonce.
 //
+// 1377f — DER KONTRAKT HAT SICH GEÄNDERT, und zwar mit Absicht. Bei live-only
+// (372) heißt „zugestellt" dasselbe wie „ist gerade am Gerät"; das darf der
+// Server nur noch einem Absender sagen, für den er einen GRUND kennt. Beim
+// Einlösen eines QR/Kurzcodes kennt er keinen (1377h Zeile 4): die Code-Zeile
+// ist beim Einlösen gelöscht. Darum jetzt:
+//   1. Ziel OFFLINE → 202 `delivered:null` — keine Auskunft.
+//   2. Ziel ONLINE+versteckt → 202 `delivered:null` — und der Envelope kommt
+//      trotzdem an (Zustellung ja, Auskunft nein).
+//   3. Re-POST (was der Retry tut) → wieder zugestellt, wieder `null`. Der
+//      Client-Retry läuft darum bei `null` genauso wie früher bei `false`.
+//   4. Sobald das ZIEL den Kontakt hat (es sitzt im Paar-Raum), hat der Server
+//      einen Grund → `delivered:true`. Das ist zugleich der Abschluss, an dem
+//      die App ihren Auftrag schließt (`onPairPeerPresent`).
+//
 // Lauf: `node signaling-server/sym-pairing-redelivery.smoke.mjs`.
 
 import { spawn } from 'child_process';
@@ -146,10 +160,10 @@ async function run() {
     const payload = encodeSharePayload(alice);
     sockets.push(await online(TEST_PORT, alice));
 
-    await check('Ziel OFFLINE → 202 delivered:false (löst den 448bw-Retry aus)', async () => {
+    await check('Ziel OFFLINE → 202 delivered:null (ohne Grund keine Auskunft; löst den 448bw-Retry aus)', async () => {
       const { status, data } = await postSymPairing(alice, bob.id, payload);
       assertEq(status, 202, 'status');
-      assertEq(data.delivered, false, 'delivered (Ziel offline)');
+      assertEq(data.delivered, null, 'delivered (ohne Grund)');
       assertEq(data.buffered, false, 'buffered (live-only, 371d)');
     });
 
@@ -158,25 +172,44 @@ async function run() {
     const bobWs = await online(TEST_PORT, bob, { hideOnlineStatus: true });
     sockets.push(bobWs);
 
-    await check('Ziel ONLINE+versteckt → 202 delivered:true UND Envelope kommt an', async () => {
+    await check('Ziel ONLINE+versteckt → 202 delivered:null, UND der Envelope kommt an (Zustellung ja, Auskunft nein)', async () => {
       const envelopePromise = waitForEnvelope(bobWs);
       const { status, data } = await postSymPairing(alice, bob.id, payload);
       assertEq(status, 202, 'status');
-      assertEq(data.delivered, true, 'delivered (online, trotz verstecktem Status — 1332)');
+      assertEq(data.delivered, null, 'delivered (online, aber ohne Grund — dieselbe Antwort wie offline)');
       const envelope = await envelopePromise;
       assertTrue(envelope !== null, 'sym_pairing-Envelope am Ziel-Socket empfangen');
       assertEq(envelope.type, 'sym_pairing', 'envelope.type');
       assertEq(envelope.payload, payload, 'envelope.payload == gesendeter Payload');
     });
 
-    await check('Re-POST nach Online-Gehen → erneut delivered:true + Envelope (Retry-Nachzustellung)', async () => {
+    await check('Re-POST nach Online-Gehen → wieder zugestellt, wieder null (Retry-Nachzustellung)', async () => {
       const envelopePromise = waitForEnvelope(bobWs);
       const { status, data } = await postSymPairing(alice, bob.id, payload);
       assertEq(status, 202, 'status');
-      assertEq(data.delivered, true, 'delivered (Nachzustellung greift, sobald das Ziel zurück ist)');
+      assertEq(data.delivered, null, 'delivered (weiter ohne Grund)');
       const envelope = await envelopePromise;
       assertTrue(envelope !== null, 'Nachzustellungs-Envelope am Ziel-Socket empfangen');
       assertEq(envelope.payload, payload, 'envelope.payload == gesendeter Payload');
+    });
+
+    // 1377f: Bob hat Alice jetzt als Kontakt — seine App tritt dem Paar-Raum bei.
+    await check('Ziel sitzt im Paar-Raum (hat den Kontakt) → delivered:true', async () => {
+      const raum = [alice.id, bob.id].sort().join(':');
+      const joined = new Promise((res, rej) => {
+        const t = setTimeout(() => rej(new Error('Aufbau: keine Quittung für den Paar-Raum')), 3000);
+        bobWs.on('message', (m) => {
+          try {
+            const msg = JSON.parse(m.toString());
+            if (msg.room === raum && msg.type === 'joined') { clearTimeout(t); res(); }
+          } catch {}
+        });
+      });
+      bobWs.send(JSON.stringify({ type: 'join', roomId: raum, mux: true }));
+      await joined;
+      const { status, data } = await postSymPairing(alice, bob.id, payload);
+      assertEq(status, 202, 'status');
+      assertEq(data.delivered, true, 'delivered (Grund: Paar-Raum)');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));
