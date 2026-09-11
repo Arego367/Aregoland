@@ -120,6 +120,9 @@ export const PROBE_TEXT = {
   waveRelay: "über den Notweg",
   waveDirect: "direkt",
   waveRouteUnknown: "Weg unbekannt",
+  waveRejected: "Versuche, die die Leitung nicht nahm",
+  notSent: "keine Bytes gelaufen (nicht angenommen)",
+  belongsTo: "gehört zu",
   // Die Netzart des Geräts, wenn der Browser sie nicht nennt, die Leitung aber schon (1825f).
   lineNetPointer: "die Leitung selbst läuft über",
 } as const;
@@ -363,6 +366,20 @@ export function routeText(route: DeliveryRoute): string {
   const net = lineNetOf(route);
   if (net) parts.push(`${T.lineNet} ${net}`);
   return parts.join(" · ");
+}
+
+/**
+ * Der Weg einer Sendung, die die Leitung NICHT genommen hat (Befund des Prüfers,
+ * 1825i): dort sind keine Bytes gelaufen, also gibt es keinen Weg, über den sie
+ * gelaufen wären — weder „direkt" noch „über den Notweg". Gelesen wird die
+ * Leitung ja erst NACH dem Versuch; stand sie inzwischen, sagte ihr gewähltes
+ * Paar etwas über die nächste Sendung, nicht über diese. Was bleibt, ist der
+ * ICE-Zustand — der sagt, warum es nicht ging.
+ */
+export function routeTextNotSent(route: DeliveryRoute): string {
+  if (!route.measurable) return `${T.route} nicht messbar (hier läuft keine Verbindungs-Verwaltung)`;
+  if (!route.line) return `${T.route} ${T.noLine}`;
+  return `${T.route} ${T.notSent} · ${iceText(route.ice)}`;
 }
 
 /**
@@ -692,12 +709,13 @@ export function openDeliveryProbe(
       const head = ok ? `${T.accepted} nach ${fmtMs(tookMs)}` : T.notReached;
       const who = `device=${shortId(target.deviceId)} · ${target.isAnchor ? "Anker" : "weiteres Gerät"}${target.isMain ? " · Hauptgerät" : ""}`;
       const done = readDeliveryRoute(target.roomId).then((route) => {
-        const net = lineNetOf(route);
+        // Nur eine angenommene Sendung hat einen Weg (1825i).
+        const net = ok ? lineNetOf(route) : null;
         if (net) lineNets.add(net);
         logDiag(
           PROBE,
           prefix(target),
-          [head, who, T.attempt, parkText(ok, parked), receiptText(exp), routeText(route)].join(" · "),
+          [head, who, T.attempt, parkText(ok, parked), receiptText(exp), ok ? routeText(route) : routeTextNotSent(route)].join(" · "),
         );
       });
       if (note) void done.then(note.line.resolve);
@@ -820,10 +838,16 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
   const line = deferred();
 
   let key: string | null = null;
+  // Zu welcher Zustellung gehört dieses Nachsenden? Die Sitzung weiß es, solange
+  // die Quittungs-Erwartung der Tür (oder eines früheren Nachsendens) noch
+  // liegt — sie trägt deren Zeilen-Anfang (1825k). Nach einem Neustart oder bei
+  // einer Sorte ohne Quittung steht nichts da.
+  let gehoertZu: string | null = null;
   if (req.expectation === "yes" && req.receipt) {
     key = awaitKey(req.roomId, req.receipt);
     const known = awaiting.get(key);
     if (known) {
+      gehoertZu = known.prefix;
       known.lastResend = { at: t0, attempt: req.attempt };
     } else {
       expectReceipt(key, {
@@ -857,15 +881,18 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
         if (a) armMissingReceipt(key, a);
       }
       void readDeliveryRoute(req.roomId).then((route) => {
-        const net = lineNetOf(route);
+        // Nur eine angenommene Sendung hat einen Weg (1825i).
+        const net = ok ? lineNetOf(route) : null;
         const parts = [
           ok ? `${T.accepted} nach ${fmtMs(tookMs)}` : T.notReached,
           `device=${shortId(peerOfRoom(req.roomId))}`,
           attemptText,
-          receiptText,
-          routeText(route),
-          deviceNetText(net ? new Set([net]) : new Set()),
         ];
+        if (gehoertZu) parts.push(`${T.belongsTo} ${gehoertZu}`);
+        parts.push(receiptText, ok ? routeText(route) : routeTextNotSent(route));
+        // Die Netzart einmal, nicht zweimal: steht „Leitung über …" schon da und
+        // schweigt der Browser, sagt der Satz über das Gerät nichts Neues (1825k).
+        if (!(net && networkTypeLabel() === NETWORK_UNKNOWN)) parts.push(deviceNetText(new Set()));
         if (wave) parts.push(`${T.wave} #${wave.no}`);
         logDiag(PROBE, prefix, parts.join(" · "));
         line.resolve();
@@ -916,7 +943,9 @@ interface Wave {
   needLine: number;
   /** Nachsenden, deren Zeile noch nicht geschrieben ist. */
   pending: number;
+  /** Alle Versuche, auch die, die die Leitung nicht nahm. */
   sent: number;
+  /** Was die Leitung wirklich genommen hat — nur das hat einen Weg (1825i). */
   accepted: number;
   relay: number;
   direct: number;
@@ -945,14 +974,20 @@ function countInWave(w: Wave, roomId: string, ok: boolean, route: DeliveryRoute,
   w.pending = Math.max(0, w.pending - 1);
   w.seenRooms.add(roomId);
   w.sent++;
-  if (ok) w.accepted++;
-  if (route.pair) {
-    if (routeUsesRelay(route.pair)) w.relay++;
-    else w.direct++;
-  } else {
-    w.routeUnknown++;
+  // Der Weg zählt nur, wo Bytes gelaufen sind. Ein Versuch, den die Leitung
+  // nicht nahm, ist nicht über den Notweg gegangen — auch wenn die Leitung
+  // danach über ihn stand (gemessen vom Prüfer, 1825i: 7 „über den Notweg“
+  // bei 3 angenommenen).
+  if (ok) {
+    w.accepted++;
+    if (route.pair) {
+      if (routeUsesRelay(route.pair)) w.relay++;
+      else w.direct++;
+    } else {
+      w.routeUnknown++;
+    }
+    w.byKind.set(KIND_LABEL[kind], (w.byKind.get(KIND_LABEL[kind]) ?? 0) + 1);
   }
-  w.byKind.set(KIND_LABEL[kind], (w.byKind.get(KIND_LABEL[kind]) ?? 0) + 1);
   if (net) w.lineNets.add(net);
   if (!w.closed) armWaveTimer(w, WAVE_QUIET_MS);
 }
@@ -976,11 +1011,14 @@ function closeWave(w: Wave): void {
   if (w.maxTimer) clearTimeout(w.maxTimer);
   if (openWave === w) openWave = null;
   const kinds = [...w.byKind.entries()].map(([k, n]) => `${k} ${n}`).join(", ");
+  // Vorn steht, was hinausging — und nur das hat einen Weg. Die Versuche, die
+  // die Leitung nicht nahm, stehen daneben, ohne Weg.
   const parts = [
-    `${w.sent} ${T.waveSent} (${w.accepted} ${T.accepted}, ${w.sent - w.accepted} ${T.notReached})`,
-    `${T.waveRelay} ${w.relay}`,
+    `${w.accepted} ${T.waveSent}`,
+    `davon ${T.waveRelay} ${w.relay}`,
     `${T.waveDirect} ${w.direct}`,
     `${T.waveRouteUnknown} ${w.routeUnknown}`,
+    `${w.sent - w.accepted} ${T.waveRejected}`,
   ];
   if (kinds) parts.push(`Sorten: ${kinds}`);
   const silent = [...w.rooms].filter((r) => !w.seenRooms.has(r)).length;
@@ -1007,6 +1045,13 @@ function closeWave(w: Wave): void {
  */
 export function openResendWave(reason: WaveReason, rooms: ReadonlyArray<{ roomId: string; lineUp: boolean }>): void {
   if (!isProbeEnabled(PROBE)) return;
+  // Lag beim Anstoß nichts, gibt es keine Welle und keine Zeile (1825k). Sonst
+  // schriebe jeder App-Wechsel zwei leere Zeilen — auf Android kommt die App bei
+  // jedem Wechsel „wieder vorn" —, schöbe echte Zustellungen aus dem Puffer von
+  // 240 Einträgen und hielte eine leere Welle offen, die den Anlass der
+  // nächsten, echten verschluckt. Eine Welle MIT Räumen und ohne Nachsenden
+  // bleibt: die sagt etwas („davon ohne Nachsenden").
+  if (rooms.length === 0) return;
   let w = openWave && !openWave.closed ? openWave : null;
   const fresh = !w;
   if (!w) {

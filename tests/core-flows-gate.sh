@@ -5895,6 +5895,29 @@ SMOKE_TESTS=(
   #        Zusicherung IST, er darf aber nicht an der Schreibweise haengen
   #        (1575c). Hier steht bewusst keine Gesamtzahl (**A20**, 1661l).
   tests/send-room-riegel.smoke.mjs
+  # DIE HERKUNFT DER SENDE-MARKE (1825j, Card 0.68 — S12, S7). Der Eintrag
+  #        darueber (`send-room-riegel.smoke.mjs`, BEIM NAMEN) sucht nach
+  #        Schreibweisen: wer ruft den Erzeuger, wo steht `as SendRoom`. Der
+  #        Pruefer hat gemessen, dass `roomId as any`, ein `@ts-expect-error`
+  #        ueber dem rohen Raum und der Winkel-Cast `<SendRoom>roomId` damit
+  #        gruen blieben — ein Nachsende-Weg konnte ohne Meldung senden.
+  #        DIESER LAUF LIEST MIT DEM UEBERSETZER: er baut das Programm aus
+  #        `tsconfig.json` und prueft jede Stelle, an der die Marke VERLANGT
+  #        wird — dort keine Typ-Behauptung, kein `any`, kein Typ, den nur eine
+  #        Unterdrueckung durchliess; im ganzen Baum keine Behauptung auf einen
+  #        Typ, der die Marke (auch tief) traegt, ausser in den zwei Dateien, die
+  #        sie setzen. Was strukturell durchkommt (ein generischer Behaupter
+  #        `<T>(x) => x as T`), steht mit Grund im Kopf und in der Card.
+  #        GEMESSEN gegen d2862103 plus Umbau: hier heil gruen (122 Stellen, an
+  #        denen die Marke verlangt wird, 0 Verstoesse); Gate-Maschine heil 3/3
+  #        gruen, der `as any`-Mutant des Pruefers 3/3 rot. Alle Mutanten mit
+  #        der Regel, die griff, im Kopf der Datei — darunter der generische
+  #        Behaupter, der GRUEN bleibt (gemessen, nicht behauptet).
+  #        Laeuft mit Node allein (kein App-Code geladen, nur `typescript`),
+  #        hier ueber tsx wie die Nachbarn. Dauer ~40 s — das Programm zu bauen
+  #        ist der Preis; gefragt wird nur an Aufrufen mit markiertem Parameter
+  #        und bei `any`-Argumenten, sonst waeren es gemessen 67 s.
+  tests/send-room-herkunft.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die
@@ -6891,6 +6914,11 @@ SMOKE_TESTS=(
   #        Gemessen gegen 738c6f97 plus Umbau: hier heil gruen (196 Pruefungen),
   #        Gate-Maschine heil 3/3 gruen und R1 („der Termin-Flush mintet seinen
   #        Raum selbst") 3/3 rot — hier wie in `send-room-riegel.smoke.mjs`.
+  #        SEIT DER NACHMESSUNG (1825i/k): nur eine angenommene Sendung hat
+  #        einen Weg, die Welle nennt vorn, was hinausging, und ein Anstoss ohne
+  #        Wartendes schreibt keine Zeile. Gegen d2862103: hier 203 Pruefungen
+  #        gruen, Gate-Maschine 3/3 gruen, I1 („der Weg zaehlt auch fuer
+  #        abgewiesene Versuche") 3/3 rot.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx. Dauer ~20 s (er liest den Mitschnitt so, wie er im
   #        Speicher liegt, und der schreibt gebuendelt nach 250 ms).

@@ -19,7 +19,10 @@
  * gemacht, nicht verboten). Einen zweiten Weg zum Wiederholungs-Raum gibt es
  * nicht: `sendRoomForReplay` darf außer hier niemand rufen, und ein roher
  * Typ-Cast auf die Marke ist verboten — beides hält
- * `tests/send-room-riegel.smoke.mjs` im Gate.
+ * `tests/send-room-riegel.smoke.mjs` im Gate. Die Umwege um den Namen herum
+ * (`as any`, `@ts-expect-error`, der Winkel-Cast) fängt
+ * `tests/send-room-herkunft.smoke.mjs` am Typ, nicht am Wortlaut; was sich
+ * strukturell nicht fangen lässt, steht dort im Kopf und in Card 0.68.
  *
  * WAS DAMIT NICHT GEMELDET WIRD — benannt: Sendungen, die KEINE Zeile in der
  * Tabelle haben (Termin-Antwort, Vorschlag, Aufgaben-Status, Taschengeld,

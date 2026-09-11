@@ -65,6 +65,10 @@
 //   Gate-Maschine, Node v22.23.2
 //   (einzeln, eigene Buehne):             heil 3 von 3 GRUEN (165)  ·  M2a 3 von 3 ROT
 //
+// UND SEIT 1825i/j/k, gegen `d2862103` plus Umbau: hier heil GRUEN (203
+// Pruefungen); Gate-Maschine (v22.23.2, eigene Buehne) heil 3 von 3 GRUEN und
+// I1 3 von 3 ROT.
+//
 // UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
 //
 //   hier, Node v22.22.1:                  heil GRUEN (196 Pruefungen)
@@ -144,6 +148,18 @@
 //   G3   alle neuen Wendungen umformuliert          0/3 rot  GRUEN GEBLIEBEN
 //   Durch die geaenderten Stellen noch einmal: M7, M8, M16, M20, M11 je 3/3 rot am
 //   selben Halt wie oben.
+//
+//   — SEIT DER NACHMESSUNG 1825i/k, je 3 Laeufe, gegen `d2862103` plus Umbau —
+//
+//   I1  der Weg zaehlt auch fuer abgewiesene Versuche  3/3 rot  „…drei ueber den Notweg, einer direkt — der abgewiesene Versuch … zaehlt NICHT"
+//   I2  Nachsende-Zeile mit Weg trotz Abweisung        3/3 rot  „nicht angenommen: die Nachsende-Zeile behauptet keinen Weg"
+//   I3  Tuer-Zeile mit Weg trotz Abweisung             3/3 rot  „nicht angenommen: kein Weg behauptet — auch nicht der Relay …"
+//   I4  die Welle nennt Versuche als nachgesendet      3/3 rot  „die Welle nennt vorn, was hinausging: vier"
+//   K1  leere Welle wird doch geschrieben             3/3 rot  „ein Anstoss ohne Wartendes schreibt keine Zeile"
+//   K2  Nachsenden ohne Zustellung                     3/3 rot  „die Nachsende-Zeile nennt ihre Zustellung"
+//   K3  Netz der Leitung zweimal                       3/3 rot  „das Netz der Leitung steht in der Nachsende-Zeile genau einmal"
+//   Durch die geaenderten Stellen noch einmal: R10, R12, R13, W1, F1 je 3/3 rot
+//   (R10 jetzt am Halt „…vier, nicht der fremde Raum").
 //
 // R13 WAR IM ERSTEN ANLAUF GRUEN, und das war ein Befund am LAUF: Abschnitt 13
 // verkuerzte ALLE Fristen ab 15 s — auch die harte Grenze von 120 s. Die leere
@@ -440,18 +456,24 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   ok(txt(ffRelay).includes(T.relayYes) && txt(ffDirekt).includes(T.relayNo), "Firefox-Form (`selected`) in beide Richtungen");
 
   // Und durch die Tuer, in beide Richtungen in EINER Zustellung.
-  const x = "weg-x-000000000000000", y = "weg-y-000000000000000", w = "weg-w-000000000000000";
-  const ziele = deliveryTargetsFor("task", { fromDeviceId: ICH, anchors: [x, y, w] });
+  // Dazu zwei Ziele, an denen die Leitung etwas zu sagen HAETTE: v nimmt an, meldet
+  // aber kein gewaehltes Paar (-> unbekannt); w nimmt NICHT an, obwohl seine
+  // Leitung inzwischen ueber den Relay steht — dort sind keine Bytes gelaufen,
+  // also darf dort auch kein Notweg stehen (Befund des Pruefers, 1825i).
+  const x = "weg-x-000000000000000", y = "weg-y-000000000000000", w = "weg-w-000000000000000", v = "weg-v-000000000000000";
+  const ziele = deliveryTargetsFor("task", { fromDeviceId: ICH, anchors: [x, y, w, v] });
   leitungen.set(ziele[0].roomId, leitung({ gewaehlt: "relay" }));
   leitungen.set(ziele[1].roomId, leitung({ gewaehlt: "direkt", netzArt: "wifi" }));
-  leitungen.set(ziele[2].roomId, leitung({ gewaehlt: null }, "checking"));
+  leitungen.set(ziele[2].roomId, leitung({ gewaehlt: "relay" }, "checking"));
+  leitungen.set(ziele[3].roomId, leitung({ gewaehlt: null }));
   clearProbe("delivery");
-  await deliver("task", { fromDeviceId: ICH, anchors: [x, y, w] }, draht({ erreicht: new Set([x, y]) }));
+  await deliver("task", { fromDeviceId: ICH, anchors: [x, y, w, v] }, draht({ erreicht: new Set([x, y, v]) }));
   const roh = await eintraege();
   const z = roh.map(zeile);
-  const l1 = text(finde(roh, "ziel", 1, 3));
-  const l2 = text(finde(roh, "ziel", 2, 3));
-  const l3 = text(finde(roh, "ziel", 3, 3));
+  const l1 = text(finde(roh, "ziel", 1, 4));
+  const l2 = text(finde(roh, "ziel", 2, 4));
+  const l3 = text(finde(roh, "ziel", 3, 4));
+  const l4 = text(finde(roh, "ziel", 4, 4));
   ok(l1.includes(T.relayYes), "durch die Tuer: Ziel ueber den Relay -> JA");
   ok(l2.includes(T.relayNo), "durch die Tuer: direktes Ziel -> nein");
   ok(l2.includes(`${T.lineNet} ${connectionTypeLabel("wifi")}`), "die Netzart der Leitung steht dabei, wenn die Plattform sie meldet");
@@ -459,7 +481,9 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   // Auskunft und steht darum nicht da.
   ok(!routeText({ measurable: true, line: true, ice: "connected", pair: selectedPairFromStats(stats({ gewaehlt: "direkt", netzArt: "unknown" })), error: null }).includes(T.lineNet),
      "`networkType: unknown` wird nicht als Netz ausgegeben");
-  ok(l3.includes(T.relayUnknown) && l3.includes("(checking)"), "durch die Tuer: kein gewaehltes Paar -> unbekannt, mit ICE-Zustand");
+  ok(l4.includes(T.relayUnknown), "durch die Tuer: angenommen, aber kein gewaehltes Paar -> unbekannt");
+  ok(l3.includes(T.notSent) && l3.includes("(checking)") && ![T.relayYes, T.relayNo, T.relayUnknown].some((x) => l3.includes(x)),
+     "nicht angenommen: kein Weg behauptet — auch nicht der Relay, ueber den die Leitung inzwischen steht — nur der ICE-Zustand");
 
   // Adressen, Ports und Server stehen in den Stats — im Mitschnitt nie.
   const alles = z.join("\n");
@@ -678,12 +702,15 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const z = (await eintraege()).filter((e) => art(e) === "nachsenden");
   ok(z.length === 4, `je Nachsenden genau eine Zeile (${z.length})`);
   const [l1, l2, l3, l4] = z.map(zeile);
-  const pflicht = ["device=", T.route, T.deviceNet];
-  ok(z.every((e) => pflicht.every((p) => zeile(e).includes(p))), "jede Nachsende-Zeile traegt Ziel, Weg und Netzart");
+  const pflicht = ["device=", T.route];
+  ok(z.every((e) => pflicht.every((p) => zeile(e).includes(p)) && (zeile(e).includes(T.deviceNet) || zeile(e).includes(T.lineNet))),
+     "jede Nachsende-Zeile traegt Ziel, Weg und Netzart");
   ok(l1.includes("(message)") && l1.includes(`${T.resendAttempt} 4`) && l1.includes(T.viaQueue) && l1.includes(T.accepted),
      "Versuch = zwei unquittierte Durchlaeufe + Tuer + dieses = 4, aus der Warteschlange, angenommen");
-  ok(l1.includes(T.relayYes) && l2.includes(T.relayNo), "Notweg je Nachsenden aus dem gewaehlten Paar — in beide Richtungen");
+  ok(l1.includes(T.relayYes) && l3.includes(T.relayNo), "Notweg je Nachsenden aus dem gewaehlten Paar — in beide Richtungen");
   ok(l2.includes(T.notReached) && l2.includes(`${T.resendAttempt} 2`), "nicht angenommen, und das erste Nachsenden ist Versuch 2");
+  ok(l2.includes(T.notSent) && ![T.relayYes, T.relayNo, T.relayUnknown].some((x) => l2.includes(x)),
+     "nicht angenommen: die Nachsende-Zeile behauptet keinen Weg (1825i)");
   ok(l1.includes(T.receiptExpected) && l2.includes(T.receiptExpected), "Text: Quittung erwartet (aus der Zeile)");
   ok(l3.includes(T.viaDelta) && !l3.includes(`${T.resendAttempt} `) && l3.includes(T.receiptNone),
      "Delta: als Nachlieferung benannt, ohne Versuchs-Zahl, ohne Quittungs-Kennung");
@@ -698,6 +725,20 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   } catch { geworfen = true; }
   const zw = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
   ok(geworfen && zw.length === 1 && zw[0].includes(T.notReached), "wirft der Rueckruf: weitergeworfen, gemeldet als nicht angenommen");
+
+  // Die Netzart einmal (1825k): meldet die Leitung ihr Netz und schweigt der
+  // Browser, steht „Leitung ueber WLAN" genau einmal da — kein zweiter Satz, der
+  // dasselbe noch einmal sagt.
+  const nn = "ns-n-000000000000000000";
+  const [znn] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [nn] });
+  leitungen.set(znn.roomId, leitung({ gewaehlt: "direkt", netzArt: "wifi" }));
+  netz.connection = undefined;
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "message", roomId: znn.roomId, receipt: "m-nn", unackedBefore: 0, via: "queue" }, async () => true);
+  const nzl = text((await eintraege()).find((e) => art(e) === "nachsenden"));
+  const wlanWort = connectionTypeLabel("wifi");
+  ok(nzl.split(wlanWort).length - 1 === 1 && !nzl.includes(T.lineNetPointer),
+     `das Netz der Leitung steht in der Nachsende-Zeile genau einmal (${nzl.split(wlanWort).length - 1}×)`);
 }
 
 // ── Abschnitt 12: die Quittung nach einem Nachsenden ────────────────────────
@@ -719,6 +760,10 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const q = text(finde(z, "quittung", 1, 1));
   ok(q.includes(T.redelivered) && q.includes(T.sinceResend) && q.includes(`${T.resendAttempt} 2`),
      "Quittung an der Tuer-Zeile: nachgeliefert, Zeit seit dem Nachsenden, Versuch 2");
+  // Und die Nachsende-Zeile sagt, zu welcher Zustellung sie gehoert (1825k).
+  const tuer = finde(z, "ziel", 1, 1);
+  const ns = text(z.find((e) => art(e) === "nachsenden"));
+  ok(!!tuer && ns.includes(`${T.belongsTo} ${tuer.ev}`), `die Nachsende-Zeile nennt ihre Zustellung (${tuer?.ev})`);
 
   const c = "nq-c-000000000000000000";
   const [zc] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [c] });
@@ -729,8 +774,19 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const zz = await eintraege();
   ok(zz.some((e) => art(e) === "quittung" && e.ev.startsWith(`${T.resend} #`)),
      "ohne Tuer-Zeile haengt die Quittung am Nachsenden selbst");
+  const ohneTuer = zz.filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(ohneTuer.length === 1 && !ohneTuer[0].includes(T.belongsTo), "ohne Tuer-Zeile nennt das erste Nachsenden keine Zustellung");
   noteDeliveryReceipts(zc.roomId, ["fremd"]);
   ok((await eintraege()).filter((e) => art(e) === "quittung").length === 1, "Gegenprobe: eine fremde Kennung ergibt keine Quittung");
+
+  // Ein zweites Nachsenden desselben Eintrags (die Quittung blieb aus) nennt das erste.
+  const d2 = "nq-d-000000000000000000";
+  const [zd2] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [d2] });
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "message", roomId: zd2.roomId, receipt: "m-nq-2x", unackedBefore: 0, via: "queue" }, async () => true);
+  await resendFromQueue({ kind: "message", roomId: zd2.roomId, receipt: "m-nq-2x", unackedBefore: 1, via: "queue" }, async () => true);
+  const zwei = (await eintraege()).filter((e) => art(e) === "nachsenden");
+  ok(zwei.length === 2 && zeile(zwei[1]).includes(`${T.belongsTo} ${zwei[0].ev}`), "das zweite Nachsenden nennt das erste");
 }
 
 // ── Abschnitt 13: die Welle ─────────────────────────────────────────────────
@@ -757,6 +813,9 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     openResendWave("online", [{ roomId: zr.roomId, lineUp: true }, { roomId: zd.roomId, lineUp: false }]);
     openResendWave("unlocked", [{ roomId: zd.roomId, lineUp: false }]);
     for (let i = 0; i < 3; i++) await resendFromQueue({ kind: "message", roomId: zr.roomId, receipt: `w-r${i}`, unackedBefore: 0, via: "queue" }, async () => true);
+    // Ein Versuch im Relay-Raum, den die Leitung NICHT nimmt — der Fall aus 1825i:
+    // er darf nicht als „ueber den Notweg" zaehlen.
+    await resendFromQueue({ kind: "message", roomId: zr.roomId, receipt: "w-r-nein", unackedBefore: 0, via: "queue" }, async () => false);
     await resendFromQueue({ kind: "calendar", roomId: zd.roomId, receipt: "w-d", unackedBefore: 0, via: "queue" }, async () => true);
     await resendFromQueue({ kind: "task", roomId: zd.roomId, receipt: "w-d2", unackedBefore: 1, via: "queue" }, async () => false);
     await resendFromQueue({ kind: "message", roomId: zo.roomId, receipt: "w-o", unackedBefore: 0, via: "queue" }, async () => true);
@@ -768,18 +827,28 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     const nr = starts[0]?.ev.match(/#(\d+)/)?.[1];
     ok(nr !== undefined && starts.every((e) => e.ev.includes(`#${nr} `)), "beide Anstoesse tragen dieselbe Wellen-Nummer");
     const ende = text(enden[0]);
-    ok(ende.includes(`5 ${T.waveSent}`), `die Welle zaehlt ihre fuenf Nachsendungen, nicht die sechste im fremden Raum (${ende.split("  ").pop()})`);
-    ok(ende.includes(`4 ${T.accepted}`) && ende.includes(`1 ${T.notReached}`), "…davon vier angenommen, eins nicht");
-    ok(ende.includes(`${T.waveRelay} 3`) && ende.includes(`${T.waveDirect} 2`), "…drei ueber den Notweg, zwei direkt — aus dem gewaehlten Paar");
+    ok(ende.includes(`4 ${T.waveSent}`), `die Welle nennt vorn, was hinausging: vier, nicht der fremde Raum (${ende.split("  ").pop()})`);
+    ok(ende.includes(`2 ${T.waveRejected}`), "…und daneben die zwei Versuche, die die Leitung nicht nahm");
+    ok(ende.includes(`${T.waveRelay} 3`) && ende.includes(`${T.waveDirect} 1`),
+       "…drei ueber den Notweg, einer direkt — der abgewiesene Versuch im Relay-Raum zaehlt NICHT (1825i)");
     const fremd = z.filter((e) => art(e) === "nachsenden" && !zeile(e).includes(`${T.wave} #${nr}`));
     ok(fremd.length === 1, "das Nachsenden im fremden Raum steht ohne Wellen-Nummer da");
 
-    // Eine Welle, in der nichts nachgesendet wird, schliesst trotzdem — mit 0.
+    // Eine Welle MIT Raum, in der nichts nachgesendet wird, schliesst trotzdem —
+    // mit 0 und dem Raum „ohne Nachsenden". Die bleibt: sie sagt etwas.
     clearProbe("delivery");
     openResendWave("visible", [{ roomId: zo.roomId, lineUp: true }]);
     await sleep(400);
     const leer = text(finde(await eintraege(), "welle-ende"));
-    ok(leer.includes(`0 ${T.waveSent}`), "eine Welle ohne Nachsenden endet mit 0");
+    ok(leer.includes(`0 ${T.waveSent}`), "eine Welle mit Raum und ohne Nachsenden endet mit 0");
+
+    // Lag beim Anstoss GAR NICHTS, entsteht keine Welle und keine Zeile (1825k).
+    // Die Gegenprobe ist die Zeile darueber — mit einem Raum entsteht eine.
+    clearProbe("delivery");
+    openResendWave("visible", []);
+    openResendWave("start", []);
+    await sleep(400);
+    ok(!(await eintraege()).some((e) => art(e) === "welle" || art(e) === "welle-ende"), "ein Anstoss ohne Wartendes schreibt keine Zeile");
 
     // Und ein Raum, der erst VERBINDEN muss, wird abgewartet: kommt sein
     // Nachsenden erst nach der Ruhe-Frist (hier: nach 300 ms, die Frist ist auf
