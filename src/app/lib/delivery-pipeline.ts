@@ -177,10 +177,10 @@
  */
 
 import { deriveRoomId } from "@/app/auth/share";
-import { claimSendRoomIssuer, type SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
+import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 
 /**
@@ -1031,8 +1031,13 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
  * Die Tür
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** Ein einzelnes Ziel-Gerät samt dem Paar-Raum dorthin. */
-export interface DeliveryTarget {
+/**
+ * Ein einzelnes Ziel-Gerät samt dem Paar-Raum dorthin — die ANTWORT auf „wer
+ * bekommt das", ohne Erlaubnis zu senden. Wer senden will, braucht ein
+ * {@link DeliveryTarget}, und das gibt es nur aus {@link deliver} oder
+ * {@link openDirectFanout}.
+ */
+export interface DeliveryTargetInfo {
   /** Kennung des Ziel-Geräts. */
   deviceId: string;
   /**
@@ -1042,13 +1047,6 @@ export interface DeliveryTarget {
    * {@link DeliveryTarget.room}; ein Raum-String öffnet keinen Sende-Weg.
    */
   roomId: string;
-  /**
-   * DER AUSWEIS für diesen Raum ({@link SendRoom}). Die Sende-Wege des
-   * {@link P2PManager}, die zu einer Zeile gehören, nehmen nur ihn und prüfen
-   * beim Senden, dass er von hier kommt und nicht eingezogen ist. Was
-   * {@link deliver} ausstellt, zieht es am Ende der Zustellung wieder ein.
-   */
-  room: SendRoom;
   /** Hauptgerät-Marker der Gegenseite. Reine Beschriftung, entscheidet kein Ziel. */
   isMain: boolean;
   /**
@@ -1056,6 +1054,21 @@ export interface DeliveryTarget {
    * Behauptung und fällt nie weg (**P16**).
    */
   isAnchor: boolean;
+}
+
+/**
+ * Ein Ziel MIT AUSWEIS ({@link SendRoom}) — damit sendet man.
+ *
+ * ES GIBT IHN NUR AUS ZWEI QUELLEN, und beide melden der Sonde: {@link deliver}
+ * (und zieht ihn am Ende der Zustellung wieder ein) und {@link openDirectFanout}
+ * für die zwei Live-Sorten, die die Tür nicht selbst fährt. Die reine Frage
+ * {@link deliveryTargetsFor} gibt keinen heraus: Ein frisch aufgelöstes Ziel war
+ * bis 1825y der kürzeste Weg, an der Nachsende-Tür vorbei und ohne jede
+ * Behauptung zu senden — ohne Meldung und ohne dass ein Prüflauf es sah (Befund
+ * des Prüfers, 1825y). Wer einen Ausweis bekommt, steht seitdem in der Karte.
+ */
+export interface DeliveryTarget extends DeliveryTargetInfo {
+  room: SendRoom;
 }
 
 /** Was der Aufrufer über SEINE Sendung sagt — nie, wie sie zugestellt wird. */
@@ -1198,18 +1211,17 @@ export interface DeliveryOutcome {
  * Zustellung vorkommt (Anzeige der Empfänger, Vorab-Prüfung) und weil sie sich
  * so einzeln gegenmessen lässt.
  */
-export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): DeliveryTarget[] {
+export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): DeliveryTargetInfo[] {
   const rule = DELIVERY_RULES[kind].targets;
   const seen = new Set<string>();
-  const out: DeliveryTarget[] = [];
+  const out: DeliveryTargetInfo[] = [];
   const add = (deviceId: string, isMain: boolean, isAnchor: boolean) => {
     if (!deviceId || deviceId === req.fromDeviceId || seen.has(deviceId)) return;
     seen.add(deviceId);
-    // HIER ENTSTEHT DER AUSWEIS, und nur hier: in demselben Ausdruck, in dem die
-    // Zeile der Sorte gerade entschieden hat, dass dieses Gerät ein Ziel ist.
-    // Genau das ist die Zusage, die er trägt.
-    const roomId = deriveRoomId(req.fromDeviceId, deviceId);
-    out.push({ deviceId, roomId, room: doorIssuer.issue(roomId), isMain, isAnchor });
+    // NUR DIE AUSKUNFT, KEIN AUSWEIS: Diese Funktion beantwortet „wer bekommt
+    // das" — auch für Anzeigen und Vorab-Prüfungen. Ausgestellt wird erst in
+    // `deliver` oder `openDirectFanout`, und beide melden es (1825y).
+    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId), isMain, isAnchor });
   };
 
   switch (rule.how) {
@@ -1325,6 +1337,61 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
  * Fehlt es, steht das im Ergebnis (`parkedDeviceIds` bleibt leer) statt in einem
  * stillen Erfolg. Dasselbe gilt für den Spiegel ({@link DeliveryOutcome.mirrored}).
  */
+/**
+ * Ausweise für eine Ziel-Menge — der EINE Ausdruck, in dem aus einer Auskunft
+ * eine Sende-Erlaubnis wird.
+ */
+function ausweiseFuer(infos: readonly DeliveryTargetInfo[]): DeliveryTarget[] {
+  return infos.map((i) => ({ ...i, room: doorIssuer.issue(i.roomId) }));
+}
+
+/** Die Sorten, die ohne die Tür fanout-en dürfen — und nur diese. */
+export type DirectFanoutKind = "group-call" | "group-timeline";
+const DIRECT_FANOUT_KINDS: ReadonlySet<string> = new Set<DirectFanoutKind>(["group-call", "group-timeline"]);
+
+/** Ein Live-Fanout mit Ausweisen, die gelten, bis jemand sie einzieht. */
+export interface DirectFanout {
+  targets: DeliveryTarget[];
+  /** Zieht alle Ausweise dieses Fanouts ein. Danach sendet keiner von ihnen mehr. */
+  close(): void;
+}
+
+/**
+ * AUSWEISE FÜR EINEN FANOUT, DEN DIE TÜR NICHT SELBST FÄHRT — und eine Zeile in
+ * der Karte dafür.
+ *
+ * ZWEI STELLEN gibt es: das Klingeln eines Gruppen-Anrufs (es wiederholt sich
+ * bis zu zehnmal und bricht am Ende bei den Nie-Beigetretenen ab, beides mit den
+ * Zielen aus der Klingel-Zeit) und das Gruppen-Ereignis, dessen Abrechnung
+ * (`settleGroupFanout`) bewusst neben der Tür steht. Beide senden live, ohne
+ * Warteschlange.
+ *
+ * WARUM ER DIE SORTE PRÜFT: Vor 1825y stellte schon die reine Frage
+ * {@link deliveryTargetsFor} Ausweise aus — ein Nachsende-Weg konnte sich
+ * damit im Moment des Nachsendens einen holen und ohne Meldung senden (Befund
+ * des Prüfers, 1825y). Dieser Ausgang nimmt darum nur die zwei Live-Sorten an
+ * und wirft für jede andere; und was er ausstellt, steht in der Karte. Ein
+ * Nachsenden von Nachricht, Datei, Termin oder Aufgabe kommt hier gar nicht
+ * durch (**S12**).
+ *
+ * EINZIEHEN ist Sache des Aufrufers: `close()`, wenn das Klingel-Fenster oder
+ * der Fanout vorbei ist. Wer es vergisst, hält die Ausweise bis zum Neustart am
+ * Leben — das steht in Card 0.57 als benannter Rest.
+ */
+export function openDirectFanout(kind: DirectFanoutKind, req: DeliveryRequest): DirectFanout {
+  if (!DIRECT_FANOUT_KINDS.has(kind)) {
+    throw new Error(`delivery-pipeline: '${kind}' hat keinen Live-Fanout — diese Sorte geht durch die Tür`);
+  }
+  const targets = ausweiseFuer(deliveryTargetsFor(kind, req));
+  noteDirectFanout(kind, targets);
+  return {
+    targets,
+    close() {
+      for (const t of targets) doorIssuer.revoke(t.room);
+    },
+  };
+}
+
 export async function deliver(
   kind: DeliveryKind,
   req: DeliveryRequest,
@@ -1346,7 +1413,7 @@ export async function deliver(
     );
   }
 
-  const targets = deliveryTargetsFor(kind, req);
+  const targets = ausweiseFuer(deliveryTargetsFor(kind, req));
   // DER AUSWEIS GILT FÜR DIESE ZUSTELLUNG, NICHT DARÜBER HINAUS. Was liegen
   // bleibt, ist als Raum-String vorgemerkt und geht über die Nachsende-Tür
   // wieder hinaus — dort bekommt es seinen eigenen Ausweis und wird gemeldet.
@@ -1455,7 +1522,10 @@ async function deliverToTargets(
         bucheBeimVormerken(target);
       }
     }
-    probe?.sent(target, ok, parkedDeviceIds.includes(target.deviceId));
+    // Nicht angenommen UND den Ausweis nie vorgelegt heisst: der Weg hat mit
+    // etwas anderem gesendet und wurde abgewiesen — in der Karte stand das
+    // bisher wie ein gewoehnlicher Fehlversuch da (1825z).
+    probe?.sent(target, ok, parkedDeviceIds.includes(target.deviceId), !ok && !sendRoomWasUsed(target.room));
   }
 
   const how = wakeInstructionFor(kind, req.revoke === true);

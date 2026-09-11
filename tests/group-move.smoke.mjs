@@ -1415,7 +1415,7 @@ ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 // überschreibt. Wer diesen Abschnitt später kürzt, muss (B) behalten.
 
 const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
-const { deliveryTargetsFor, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
+const { openDirectFanout, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
 const { buildGroupRecipients } = await import("../src/app/lib/app-helpers.ts");
 
 // ── (A) Die Auskunft: wer gilt als versorgt? ────────────────────────────────
@@ -1620,6 +1620,13 @@ const mantelQuelle = schneideVersandMantel();
 // Verhalten, mit dem Grund im Klartext.
 buehne(mantelQuelle.includes("sendGroupEvent("),
   "der Versand-Mantel ließ sich aus App.tsx schneiden");
+// Und er holt seine Ziele dort, wo es seit 1825y Ausweise gibt: im Live-Fanout.
+// Die Bühne fragt danach, weil die Bausteine unten NAMENTLICH eingesetzt werden
+// — greift der Mantel zu einem anderen Namen, fiele der Lauf sonst mit einem
+// ReferenceError um, und der Suchende hielte den Prüflauf für kaputt statt den
+// Code (derselbe Grund wie bei der Zeile darüber).
+buehne(mantelQuelle.includes("openDirectFanout("),
+  "…und holt seine Ziele aus dem Live-Fanout (dort entstehen die Ausweise)");
 
 let mProtokoll;
 function baueVersandMantel(ergebnisse) {
@@ -1636,10 +1643,12 @@ function baueVersandMantel(ergebnisse) {
     getSigningKey: () => "signier-schluessel",
     settleGroupFanout,                    // die ECHTE Auskunft
     // 1661: Der Mantel fragt seit Schritt D die Zustell-Tuer nach ZWEI Spalten —
-    // Ziel-Menge und Weck-Kanal. Beide ECHT, aus demselben Grund wie
+    // Ziel-Menge und Weck-Kanal. Seit 1825y kommt die Ziel-Menge aus dem
+    // Live-Fanout (`openDirectFanout`): die reine Frage gibt keinen Sende-Ausweis
+    // mehr heraus, und der Fanout meldet, was er ausstellt. Beide ECHT, aus demselben Grund wie
     // `settleGroupFanout`: gemessen werden soll, was wirklich herauskommt, nicht
     // ein Nachbau. Der Weck-Ruf selbst bleibt gestellt (er ginge sonst ins Netz).
-    deliveryTargetsFor,
+    openDirectFanout,
     deliveryWakeFor,
     waker: () => ({ deviceId: ICH, publicKeyJwk: {}, signingKey: "signier-schluessel" }),
     sendDeliveryWake: (_wer, ziel) => { mProtokoll.geweckt.push(ziel.deviceId); },

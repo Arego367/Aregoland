@@ -5866,10 +5866,21 @@ SMOKE_TESTS=(
   #        generischen Helfer auf, ein Register schon (1825r).
   #        ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
+  #        SEIT 1825y HAELT ER AUCH, WOHER ES KEINEN GIBT: die reine Frage
+  #        `deliveryTargetsFor` stellt nichts mehr aus (sie stellte bis dahin
+  #        Ausweise aus, die nie eingezogen wurden — ein Nachsende-Weg konnte
+  #        sich dort im Moment des Nachsendens einen holen und ohne Meldung
+  #        senden, Befund des Pruefers 1825y). Ausgestellt wird in `deliver` und
+  #        im Live-Fanout `openDirectFanout`, der nur die zwei Sorten ohne Tuer
+  #        annimmt (Klingeln, Gruppen-Ereignis), es der Karte meldet und bei
+  #        `close()` einzieht.
   #        GEMESSEN gegen 50866bcb plus Umbau: hier heil gruen; Gate-Maschine
   #        (Node 22.23.2, eigene Buehne) heil 3/3 gruen, der Mutant „das Register
-  #        nimmt jedes Objekt mit roomId" 3/3 rot. Jeder Mutant mit seinem Halt
-  #        steht im Kopf des Laufs. Dauer ~3 s.
+  #        nimmt jedes Objekt mit roomId" 3/3 rot. Und gegen dd17198c plus Umbau
+  #        (1825y): hier heil gruen, die drei Mutanten der neuen Haelfte je 3/3
+  #        rot, die durchgehende Umbenennung 0/3; Gate-Maschine heil 3/3 gruen
+  #        und der Mutant „die reine Frage stellt wieder aus" dort 3/3 rot. Jeder Mutant mit seinem Halt steht im
+  #        Kopf des Laufs. Dauer ~3 s.
   tests/send-room-riegel.smoke.mjs
   # DIE HERKUNFT DES SENDE-AUSWEISES — FRUEHWARNUNG (1825j; seit 1825p nicht
   #        mehr der Riegel, Card 0.68). Der Riegel ist der Wert
@@ -5906,10 +5917,20 @@ SMOKE_TESTS=(
   #        `use-p2p-handlers.ts` laufen in Node nicht. Eine der drei Formen dort
   #        laesst das Gate gruen — sendet aber nicht, weil dieser Manager es
   #        nicht zulaesst; genau das misst dieser Lauf.
+  #        UND SEIT 1825z/ac MISST ER, DASS MAN ES SIEHT: eine Abweisung steht
+  #        in der Karte „Zustellung" (mit dem Weg, ohne Raum), eine angenommene
+  #        Sendung schreibt dort keine. Bis dahin gab es nur die Konsole — und
+  #        der Produktions-Bau entfernt jeden `console.*`-Aufruf; am
+  #        ausgelieferten Buendel gemessen steht der Satz dort 0-mal (Befund des
+  #        Pruefers, 1825ac). Draussen blieb also gar keine Spur, und in der
+  #        Karte sah die Abweisung aus wie ein gewoehnlicher Fehlversuch.
+  #        Gate-Maschine dazu: heil 3/3 gruen, der Mutant „der Griff schreibt
+  #        die Abweisung nicht in die Karte" 3/3 rot.
   #        GEMESSEN gegen 50866bcb plus Umbau: hier heil gruen (168 Versuche,
   #        168 Abweisungen, 0 Rahmen); Gate-Maschine (Node 22.23.2, eigene
   #        Buehne) heil 3/3 gruen, der Mutant „das Register nimmt jedes Objekt
-  #        mit roomId" 3/3 rot. Jeder Mutant mit seinem Halt im Kopf der Datei —
+  #        mit roomId" 3/3 rot. Gegen dd17198c plus Umbau (1825z): der Mutant
+  #        „der Griff schreibt die Abweisung nicht in die Karte" 3/3 rot. Jeder Mutant mit seinem Halt im Kopf der Datei —
   #        darunter einer, der Pruefung, Aussteller und Parameter durchgehend
   #        umbenennt und GRUEN bleibt. Dauer ~5 s.
   tests/send-room-ausweis.smoke.mjs
@@ -6912,6 +6933,13 @@ SMOKE_TESTS=(
   #        50866bcb: hier 204 Pruefungen gruen, Gate-Maschine 3/3 gruen; ein
   #        Termin-Flush, der an der Nachsende-Tuer vorbei sendet (per Cast oder
   #        ueber einen generischen Helfer), ist hier 3/3 rot.
+  #        SEIT 1825y/z steht dort auch, WER EINEN AUSWEIS BEKOMMT (der
+  #        Live-Fanout der zwei Sorten ohne Tuer) und WARUM nichts hinausging:
+  #        eine Nachsende-Zeile, deren Rueckruf den Ausweis nie vorgelegt hat,
+  #        sagt das — vorher stand dort wortgleich dasselbe wie bei einer
+  #        Leitung, die die Bytes nicht nahm (1825z). Gegen dd17198c plus Umbau:
+  #        hier 209 Pruefungen gruen, vier Mutanten der neuen Haelfte je 3/3 rot;
+  #        Gate-Maschine heil 3/3 gruen.
   #        SEIT DER NACHMESSUNG (1825i/k): nur eine angenommene Sendung hat
   #        einen Weg, die Welle nennt vorn, was hinausging, und ein Anstoss ohne
   #        Wartendes schreibt keine Zeile. Gegen d2862103: hier 203 Pruefungen

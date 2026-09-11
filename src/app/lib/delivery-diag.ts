@@ -99,6 +99,10 @@ export const PROBE_TEXT = {
   wakeUnmeasured: "das Ergebnis wird hier nicht gemessen",
   deviceNet: "Netz dieses Geräts:",
   lineNet: "Leitung über",
+  // Der Ausweis (Card 0.57): wurde er dem Sende-Weg vorgelegt? (1825z)
+  ticketUnused: "abgewiesen: der Weg hat den Ausweis dieser Tür nicht vorgelegt",
+  fanout: "Live-Fanout",
+  fanoutNote: "Ausweise ausgestellt, ohne durch die Zustell-Tür zu gehen",
   // Fragen statt neu senden (1816, Card 0.69).
   ask: "Nachfrage vor dem Nachsenden",
   askAsked: "gefragt",
@@ -597,8 +601,14 @@ export interface DeliveryProbeClose {
 export interface DeliveryProbe {
   /** Direkt vor dem Senden an ein Ziel. `receipt` ist die Kennung, auf die die Gegenseite quittiert. */
   sending(target: DeliveryTarget, receipt: AckId, expectation: ReceiptExpectation): void;
-  /** Nach dem Senden (und nach einem Vormerken wegen Fehlschlags). */
-  sent(target: DeliveryTarget, ok: boolean, parked: boolean): void;
+  /**
+   * Nach dem Senden (und nach einem Vormerken wegen Fehlschlags).
+   *
+   * `ticketUnused`: der Weg hat den Ausweis dieses Ziels nie vorgelegt — dann
+   * ist nichts hinausgegangen, WEIL er abgewiesen wurde, und nicht, weil die
+   * Leitung die Bytes nicht nahm (1825z).
+   */
+  sent(target: DeliveryTarget, ok: boolean, parked: boolean, ticketUnused?: boolean): void;
   /** Direkt vor einem Weck-Aufruf — die Marke für {@link woke}. */
   wakeMark(): number;
   /** Direkt nach einem Weck-Aufruf, im selben synchronen Zug. */
@@ -693,7 +703,7 @@ export function openDeliveryProbe(
       }
     },
 
-    sent(target, ok, parked) {
+    sent(target, ok, parked, ticketUnused) {
       const note = notes.get(target.deviceId);
       const tookMs = Date.now() - (note?.t0 ?? started);
       if (ok) delivered.add(target.deviceId);
@@ -715,7 +725,8 @@ export function openDeliveryProbe(
         logDiag(
           PROBE,
           prefix(target),
-          [head, who, T.attempt, parkText(ok, parked), receiptText(exp), ok ? routeText(route) : routeTextNotSent(route)].join(" · "),
+          [head, who, T.attempt, parkText(ok, parked), receiptText(exp), ok ? routeText(route) : routeTextNotSent(route),
+            ...(ticketUnused ? [T.ticketUnused] : [])].join(" · "),
         );
       });
       if (note) void done.then(note.line.resolve);
@@ -782,6 +793,24 @@ export function openDeliveryProbe(
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /** Woher ein Nachsenden kommt. */
+let fanoutNo = 0;
+
+/**
+ * EIN LIVE-FANOUT hat Ausweise bekommen, ohne durch die Zustell-Tür zu gehen.
+ *
+ * Das gibt es an zwei Stellen (Klingeln eines Gruppen-Anrufs, Gruppen-Ereignis),
+ * und es steht hier, damit die Regel gilt: wer einen Ausweis bekommt, steht in
+ * der Karte. Ohne diese Zeile wäre ein Weg, der sich Ausweise holt und sendet,
+ * für Aras unsichtbar — genau der Fall aus 1825y. Kennungen stehen keine drin,
+ * nur wie viele Ziele es waren.
+ */
+export function noteDirectFanout(kind: DeliveryKind, targets: ReadonlyArray<{ deviceId: string }>): void {
+  if (!isProbeEnabled(PROBE)) return;
+  const no = ++fanoutNo;
+  logDiag(PROBE, `${T.fanout} #${no} · ${KIND_LABEL[kind]} (${kind})`,
+    `${targets.length} ${T.targets} · ${T.fanoutNote}`);
+}
+
 export type ResendVia =
   /** Die Warteschlange beim (Wieder-)Verbinden. */
   | "queue"
@@ -803,7 +832,12 @@ export interface ResendNoteRequest {
 
 /** Der Griff, den die Nachsende-Tür nach dem Senden ruft. */
 export interface ResendNote {
-  done(ok: boolean): void;
+  /**
+   * `ticketUnused`: der Rückruf hat den Ausweis der Nachsende-Tür nie vorgelegt
+   * (er sendete mit etwas anderem und wurde abgewiesen) — siehe
+   * {@link sendRoomWasUsed} und 1825z.
+   */
+  done(ok: boolean, ticketUnused?: boolean): void;
 }
 
 let resendNo = 0;
@@ -874,7 +908,7 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
         : T.receiptNone;
 
   return {
-    done(ok) {
+    done(ok, ticketUnused) {
       const tookMs = Date.now() - t0;
       if (key && ok) {
         const a = awaiting.get(key);
@@ -893,6 +927,7 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
         // Die Netzart einmal, nicht zweimal: steht „Leitung über …" schon da und
         // schweigt der Browser, sagt der Satz über das Gerät nichts Neues (1825k).
         if (!(net && networkTypeLabel() === NETWORK_UNKNOWN)) parts.push(deviceNetText(new Set()));
+        if (ticketUnused) parts.push(T.ticketUnused);
         if (wave) parts.push(`${T.wave} #${wave.no}`);
         logDiag(PROBE, prefix, parts.join(" · "));
         line.resolve();

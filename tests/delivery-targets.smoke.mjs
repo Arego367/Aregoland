@@ -1636,7 +1636,10 @@ const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf
 // falsch rot — und ein Eintrag, der bei einem fremden Umbau ausschlaegt, wird
 // weggeklickt statt gelesen (1575c). Also beide Glieder, und das zweite aus dem
 // ECHTEN Modul statt aus einer Abschrift.
-ok(/deliveryTargetsFor\(\s*["']group-call["']/.test(appSrc),
+// Seit 1825y holt App.tsx die Klingel-Ziele ueber den Live-Fanout
+// (`openDirectFanout`) statt ueber die reine Frage — dieselbe Zeile, nur mit
+// Ausweis und mit einer Meldung an die Karte. Die Zusage ist unveraendert.
+ok(/openDirectFanout\(\s*["']group-call["']/.test(appSrc),
    "Gruppen-Anruf: die Klingel-Ziele kommen aus der Zeile `group-call`");
 ok(DELIVERY_RULES["group-call"].targets.how === "person-devices",
    `und diese Zeile faechert ueber die Empfaenger-Tuer auf (${DELIVERY_RULES["group-call"].targets.how})`);

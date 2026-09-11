@@ -36,11 +36,15 @@
  * rechtmäßige Modul beim Laden scheitern — laut, nicht still. Der Name der
  * Funktion hilft also niemandem, der an einer Tür vorbei will.
  *
- *  1. **`door` — die Tür** (`delivery-pipeline.ts`). Ein Ausweis entsteht in
- *     demselben Ausdruck, in dem die Zeile der Sorte entschieden hat, dass ein
- *     Gerät Ziel ist. Was `deliver` ausstellt, zieht es am Ende der Zustellung
- *     wieder ein: ein aufgehobenes Ziel taugt danach nicht mehr für ein
- *     Nachsenden.
+ *  1. **`door` — die Tür** (`delivery-pipeline.ts`), und dort an genau zwei
+ *     Stellen, die beide der Karte melden: `deliver` (zieht am Ende der
+ *     Zustellung wieder ein — ein aufgehobenes Ziel taugt danach nicht mehr
+ *     für ein Nachsenden) und `openDirectFanout` für die zwei Sorten, die ohne
+ *     die Tür fanout-en (Klingeln, Gruppen-Ereignis); es wirft für jede andere
+ *     und zieht bei `close()` ein. **Die reine Frage `deliveryTargetsFor`
+ *     stellt nichts aus** — bis 1825y tat sie es, und ein Nachsende-Weg konnte
+ *     sich dort im Moment des Nachsendens einen holen und ohne Meldung senden
+ *     (Befund des Prüfers, 1825y).
  *  2. **`resend` — die Nachsende-Tür** (`delivery-resend.ts`). Der Ausweis gilt
  *     nur während ihres Rückrufs; danach ist er eingezogen. Jede Wiederholung,
  *     die ihn bekommt, ist der Diagnose gemeldet.
@@ -52,12 +56,12 @@
  *
  * WAS DAS NICHT LEISTET — benannt statt verschwiegen:
  *
- *  - **Ziele, die direkt aus `deliveryTargetsFor` kommen** (nicht aus
- *    `deliver`), behalten ihren Ausweis, solange jemand sie hält: der
+ *  - **Ein Live-Fanout, den niemand schließt**, behält seine Ausweise: der
  *    Gruppen-Anruf klingelt bis zu zehnmal und bricht am Ende bei den
- *    Nie-Beigetretenen ab, beides mit den Zielen aus der Klingel-Zeit. Wer so
- *    ein Ziel im Arbeitsspeicher aufhebt und später für ein Nachsenden benutzt,
- *    kommt durch. Einen Neustart übersteht so ein Ausweis nicht.
+ *    Nie-Beigetretenen ab, beides mit den Zielen aus der Klingel-Zeit. Wer sie
+ *    aufhebt und später für ein Nachsenden benutzt, kommt durch — aber nicht
+ *    unbemerkt: das Ausstellen steht in der Karte, und es gibt ihn nur für zwei
+ *    Sorten. Einen Neustart übersteht so ein Ausweis nicht.
  *  - **Wer an den Sende-Wegen vorbei direkt an die Leitung greift** (die
  *    privaten Felder des Managers über `any`), sendet — dann aber auch ohne
  *    Verschlüsselung und ohne die übrigen Riegel des Managers. Das ist kein
@@ -120,6 +124,8 @@ interface Eintrag {
   valid: boolean;
   /** Gilt für genau ein Senden (`before-door`). */
   readonly once: boolean;
+  /** Hat ein Sende-Weg ihn wirklich vorgelegt? */
+  used: boolean;
 }
 
 /**
@@ -166,7 +172,7 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
     issue(roomId: string): SendRoom {
       if (!held) throw new Error(`[send-room] Aussteller „${origin}" ist zurückgegeben`);
       const room = Object.freeze({ roomId }) as unknown as SendRoom;
-      register.set(room, { roomId, origin, valid: true, once: origin === "before-door" });
+      register.set(room, { roomId, origin, valid: true, once: origin === "before-door", used: false });
       return room;
     },
     revoke(room: SendRoom): void {
@@ -190,6 +196,8 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
  * ankommt, kann getypt sein, wie es will.
  */
 export function admitSendRoom(room: unknown, via: string): string | null {
+  // Die Meldung an die Karte macht der Aufrufer (`P2PManager.ausweis`): dieses
+  // Modul hält sich von der Sonde frei, sonst stünde hier ein Kreis-Import.
   const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
   if (!e || !e.valid) {
     rejected++;
@@ -200,7 +208,23 @@ export function admitSendRoom(room: unknown, via: string): string | null {
     return null;
   }
   if (e.once) e.valid = false;
+  e.used = true;
   return e.roomId;
+}
+
+/**
+ * Hat ein Sende-Weg diesen Ausweis vorgelegt?
+ *
+ * WOZU: Die Tür und die Nachsende-Tür stellen ihn aus und geben ihn ihrem
+ * Rückruf. Sagt der Rückruf danach „nicht angenommen", gibt es zwei ganz
+ * verschiedene Fälle — die Leitung hat die Bytes nicht genommen (Ausweis
+ * vorgelegt), oder der Weg hat mit etwas anderem gesendet und wurde abgewiesen
+ * (Ausweis nie vorgelegt). In der Karte stand beides gleich da (Befund des
+ * Prüfers, 1825z). Damit sie es auseinanderhalten kann, merkt sich das Register
+ * das Vorlegen.
+ */
+export function sendRoomWasUsed(room: SendRoom): boolean {
+  return register.get(room as object)?.used === true;
 }
 
 /** Wie oft ein Sende-Weg seit dem Laden etwas ohne gültigen Ausweis abgewiesen hat. */

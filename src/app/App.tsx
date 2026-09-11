@@ -160,7 +160,7 @@ import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-ma
 import { signData } from "@/app/auth/crypto";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
 import { base64StringToBlob } from "@/app/lib/file-chunk-store";
-import { deliver, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
+import { deliver, deliveryWakeChannels, deliveryWakeFor, openDirectFanout, type DeliveryTarget, type DirectFanout } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 
 /**
@@ -2039,21 +2039,28 @@ export default function App() {
     // Quelltext-Anker. Ihn in die Tür zu falten wäre kein Umhängen, sondern ein
     // Umbau an genau der Wand, an der 1484 einen Austritt ganz verloren hat.
     // Das ist ein eigener Schritt, kein Nebenzug hier.
-    const targets = deliveryTargetsFor("group-timeline", {
+    // 1825y: Die Ausweise kommen aus dem Live-Fanout, nicht mehr aus der reinen
+    // Frage — er meldet sie der Karte und zieht sie am Ende wieder ein.
+    const fanout = openDirectFanout("group-timeline", {
       fromDeviceId: me.deviceId,
       anchors: recipients.map((r) => r.deviceId),
     });
-    // Sicherstellen, dass die Pair-Rooms verbunden sind.
-    for (const t of targets) manager.connect(t.roomId);
-    const results = await manager.sendGroupEvent({
-      evt,
-      perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, room: t.room })),
-    });
-    const how = deliveryWakeFor("group-timeline");
-    return settleGroupFanout(evt, targets, results, (deviceId) => {
-      const t = targets.find((x) => x.deviceId === deviceId);
-      if (t && how) sendDeliveryWake(waker(me), t, how);
-    });
+    const targets = fanout.targets;
+    try {
+      // Sicherstellen, dass die Pair-Rooms verbunden sind.
+      for (const t of targets) manager.connect(t.roomId);
+      const results = await manager.sendGroupEvent({
+        evt,
+        perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, room: t.room })),
+      });
+      const how = deliveryWakeFor("group-timeline");
+      return settleGroupFanout(evt, targets, results, (deviceId) => {
+        const t = targets.find((x) => x.deviceId === deviceId);
+        if (t && how) sendDeliveryWake(waker(me), t, how);
+      });
+    } finally {
+      fanout.close();
+    }
   }, [manager]);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.
@@ -2266,6 +2273,12 @@ export default function App() {
    * der Raum mit, den die Zeile `group-call` entschieden hat.
    */
   const groupCallRungRef = useRef<DeliveryTarget[]>([]);
+  /**
+   * Der Live-Fanout des Klingelns — seine Ausweise gelten, bis der Anruf vorbei
+   * ist (Klingel-Wiederholung und Abbruch brauchen sie), dann zieht `close()`
+   * sie ein (1825y).
+   */
+  const groupCallFanoutRef = useRef<DirectFanout | null>(null);
   const groupCallJoinedRef = useRef<Set<string>>(new Set());
   /** Geräte, deren native Klingel-Benachrichtigung schon weggeräumt wurde. */
   const groupCallCancelledRef = useRef<Set<string>>(new Set());
@@ -2302,6 +2315,9 @@ export default function App() {
           cleanupGroupCallKeys(callSpaceId);
         }
         groupCallSpaceIdRef.current = null;
+        // Die Ausweise des Klingelns haben ihren Zweck erfuellt (1825y).
+        groupCallFanoutRef.current?.close();
+        groupCallFanoutRef.current = null;
         groupCallRungRef.current = [];
         groupCallJoinedRef.current = new Set();
         groupCallCancelledRef.current = new Set();
@@ -2474,12 +2490,18 @@ export default function App() {
     // abgeleitet — die Tür hatte ihn schon entschieden, und die Ableitung von
     // Hand war genau der zweite Weg hinaus. Ein `Set` braucht es dafür nicht:
     // die Tür gibt jede Geräte-Kennung ohnehin nur einmal heraus (`seen`).
-    const ziele = deliveryTargetsFor("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds });
-    if (ziele.length === 0) return;
+    // 1825y: Die Ausweise kommen aus dem Live-Fanout. Sie gelten ueber das ganze
+    // Klingel-Fenster (Wiederholung) bis zum Abbruch am Anruf-Ende; eingezogen
+    // werden sie dort — oder hier sofort, wenn gar nicht geklingelt wird.
+    const klingelFanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds });
+    const ziele = klingelFanout.targets;
+    if (ziele.length === 0) { klingelFanout.close(); return; }
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
     const abgelehnt = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
-    if (abgelehnt) return;
+    if (abgelehnt) { klingelFanout.close(); return; }
+    groupCallFanoutRef.current?.close();
+    groupCallFanoutRef.current = klingelFanout;
     groupCallRungRef.current = ziele;
     const signingKey = getSigningKey(me);
     const baseRing: Omit<GroupCallRingMessage, "ts"> = {

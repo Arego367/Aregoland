@@ -24,6 +24,11 @@
 //     Leitung liegt danach kein einziger Rahmen mehr als vorher.
 //  3. VERHALTEN, JA: mit einem gueltigen Ausweis geht es hinaus — sonst hiesse
 //     jedes Nein oben nur, dass der Aufbau nicht sendet.
+//  4. SICHTBAR: eine Abweisung steht in der Karte „Zustellung", mit dem Weg und
+//     ohne Raum-Kennung; eine angenommene Sendung schreibt dort keine. Bis
+//     1825z stand sie nur in der Konsole — und die faellt im Produktions-Bau
+//     ganz weg (`drop: ['console']`, am ausgelieferten Buendel gemessen:
+//     1825ac). Draussen blieb also gar keine Spur.
 //
 // Der Manager ist der echte; ersetzt sind nur die Leitung (ein offener Kanal,
 // der mitschreibt) und die Verschluesselung (gibt den Klartext durch) — beides
@@ -32,7 +37,8 @@
 // GEMESSEN gegen 50866bcb plus Umbau, je 3 Laeufe. Hier (Node 22.22.1) heil
 // GRUEN: 21 Einzel-Wege, 3 Gruppen-Wege, 7 Formen, 168 Versuche, 168
 // Abweisungen, 0 Rahmen. Gate-Maschine (Node 22.23.2, eigene Buehne): heil 3/3
-// GRUEN, A4 3/3 ROT.
+// GRUEN, A4 3/3 ROT. Teil 4 (die Abweisung in der Karte) gegen dd17198c plus
+// Umbau: hier gruen, Gate-Maschine 3/3 gruen, Z1 dort 3/3 ROT.
 //
 //   A1  sendPoll liest den Raum selbst, ohne Pruefung        3/3 rot  Form
 //   A2  sendTaskDiscussion ohne Pruefung (M8 am Manager)     3/3 rot  Form
@@ -40,8 +46,12 @@
 //   A4  das Register nimmt jedes Objekt mit roomId           3/3 rot  Nein (M7-Ausweis aus readLocalList)
 //   A4b das Register nimmt Strings                           3/3 rot  Nein (roher Raum-String)
 //   A5  die Nachsende-Tuer zieht nicht ein                   3/3 rot  Nein (Ausweis nach dem Rueckruf)
+//   Z1  der pruefende Griff schreibt die Abweisung nicht      3/3 rot  Sichtbar („die Abweisung steht in
+//       in die Karte                                                  der Karte", 0 Zeilen)
 //   G1  Pruefung, Aussteller und Parameter durchgehend       0/3 rot  GRUEN GEBLIEBEN, wie es sein muss —
 //       umbenannt (admitSendRoom -> pruefeAusweis …)                  die Pruefung wird am Import erkannt
+//   G2  Griff, Melder und Vorlage-Frage durchgehend          0/3 rot  ebenso (1825y/z)
+//       umbenannt
 //
 // A1–A3 sterben an der Form, A4/A4b/A5 am Verhalten — jede Haelfte hat ihren
 // eigenen Mutanten, denn einer, der an der Form stirbt, belegt das Verhalten
@@ -112,6 +122,28 @@ ts.forEachChild(sf, (n) => {
     }
   }
 });
+/**
+ * DER GRIFF, DER PRUEFT — gefunden daran, dass er seinen eigenen Ausweis an die
+ * eingefuehrte Pruefung weiterreicht, nicht an seinem Namen. Er ist selbst kein
+ * Sende-Weg: er sendet nichts, er antwortet mit dem Raum oder mit `null` und
+ * schreibt die Abweisung in die Karte (1825z).
+ */
+let griff = null;
+for (const [name, param] of einzel) {
+  const m = [...(sf.statements.find((n) => ts.isClassDeclaration(n) && n.name?.text === "P2PManager")?.members ?? [])]
+    .find((x) => ts.isMethodDeclaration(x) && ts.isIdentifier(x.name) && x.name.text === name);
+  let trifft = false;
+  const suche = (n) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === PRUEFER
+      && n.arguments[0] && ts.isIdentifier(n.arguments[0]) && n.arguments[0].text === param) trifft = true;
+    ts.forEachChild(n, suche);
+  };
+  if (m?.body) suche(m.body);
+  if (trifft) griff = name;
+}
+ok(!!griff, `Vorbedingung: der pruefende Griff ist gefunden (${griff})`);
+einzel.delete(griff);
+
 ok(einzel.size >= 20, `Vorbedingung: die Einzel-Wege mit Ausweis sind gefunden (${einzel.size})`);
 ok(einzel.has("sendTaskDiscussion"), "…darunter sendTaskDiscussion — er schickt Eintraege der Sorte `message` (M8)");
 ok(gruppe.size === 3, `Vorbedingung: die drei Gruppen-Wege sind gefunden (${[...gruppe].join(", ")})`);
@@ -125,7 +157,12 @@ function nurZumPruefen(body, istAusweis) {
   const visit = (n) => {
     if (istAusweis(n)) {
       const p = n.parent;
-      const erlaubt = p && ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === PRUEFER && p.arguments[0] === n;
+      // Erlaubt: als erstes Argument an den pruefenden Griff. Dazu `typeof` —
+      // der Griff selbst fragt so nach der ART des Wertes fuer die Karte, und
+      // das liest nichts aus dem Ausweis heraus.
+      const erlaubt = (p && ts.isCallExpression(p) && p.arguments[0] === n
+          && (p.expression.getText(sf) === `this.${griff}` || p.expression.getText(sf) === PRUEFER))
+        || (p && ts.isTypeOfExpression(p));
       if (!erlaubt) falsch.push(n.getText(sf) + " @" + (sf.getLineAndCharacterOfPosition(n.getStart()).line + 1));
       return;
     }
@@ -139,7 +176,7 @@ function pruefungVorn(stmts) {
   const [a, b] = stmts;
   if (!a || !ts.isVariableStatement(a)) return false;
   const d = a.declarationList.declarations[0];
-  if (!d?.initializer || !ts.isCallExpression(d.initializer) || d.initializer.expression.getText(sf) !== PRUEFER) return false;
+  if (!d?.initializer || !ts.isCallExpression(d.initializer) || d.initializer.expression.getText(sf) !== `this.${griff}`) return false;
   return !!b && ts.isIfStatement(b) && new RegExp(`^${d.name.getText(sf)}===null$`).test(b.expression.getText(sf).replace(/\s+/g, ""));
 }
 const formFehler = [];
@@ -148,6 +185,20 @@ ts.forEachChild(sf, (n) => {
   for (const m of n.members) {
     if (!ts.isMethodDeclaration(m) || !m.body || !ts.isIdentifier(m.name)) continue;
     const name = m.name.text;
+    if (name === griff) {
+      // Der Griff selbst: sein Ausweis geht an die eingefuehrte Pruefung, und
+      // sonst wird er nur auf seine ART angesehen.
+      const param = m.parameters[0] && ts.isIdentifier(m.parameters[0].name) ? m.parameters[0].name.text : "";
+      const f = nurZumPruefen(m.body, (x) => ts.isIdentifier(x) && x.text === param && !(ts.isPropertyAccessExpression(x.parent) && x.parent.name === x));
+      if (f.length) formFehler.push(`${name} (der Griff): der Ausweis wird ausserhalb der Pruefung benutzt (${f.join(", ")})`);
+      let reicht = false;
+      const suche = (n) => {
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === PRUEFER) reicht = true;
+        ts.forEachChild(n, suche);
+      };
+      suche(m.body);
+      if (!reicht) formFehler.push(`${name} (der Griff): reicht den Ausweis nicht an ${PRUEFER} weiter`);
+    }
     if (einzel.has(name)) {
       const param = einzel.get(name);
       if (!pruefungVorn(m.body.statements)) formFehler.push(`${name}: die Pruefung steht nicht als erste Anweisung`);
@@ -200,8 +251,10 @@ manager.encryptForConn = async (_c, klartext) => klartext;
 ok(manager.getCallChannelSecurity(RAUM) === "signal", "Vorbedingung: die Leitung gilt als gepruefte Signal-Linie");
 
 // ── 3. Ja: mit gueltigem Ausweis geht es hinaus ─────────────────────────────
-const [ziel] = tuer.deliveryTargetsFor("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
-ok(!!ziel && ziel.roomId === RAUM, "Vorbedingung: die Tuer liefert den Ausweis fuer die verdrahtete Leitung");
+// Seit 1825y gibt die reine Frage keinen Ausweis mehr; der Live-Fanout schon.
+const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
+const ziel = fanout.targets[0];
+ok(!!ziel && ziel.roomId === RAUM, "Vorbedingung: der Live-Fanout liefert den Ausweis fuer die verdrahtete Leitung");
 let r0 = rahmen.length;
 ok((await manager.send(ziel.room, "hallo")) === true && rahmen.length === r0 + 1, "ein Ausweis der Tuer: der Text geht hinaus");
 r0 = rahmen.length;
@@ -269,6 +322,37 @@ ok((await manager.sendTaskDiscussion(RAUM, "kommentar", "tdm-3", "task-1", "Aufg
 r0 = rahmen.length;
 ok((await manager.send(ziel.room, "noch da")) === true && rahmen.length === r0 + 1, "Gegenprobe: danach sendet derselbe Aufbau mit Ausweis weiter");
 void admitSendRoom;
+
+// ── 4. Eine Abweisung steht in der Karte ───────────────────────────────────
+//
+// Bis 1825z war eine Abweisung nur in der Konsole zu sehen — und die faellt im
+// Produktions-Bau ganz weg (gemessen am ausgelieferten Buendel, 1825ac).
+// Draussen blieb also keine Spur, und in der Karte sah sie wie ein
+// gewoehnlicher Fehlversuch aus. Jetzt schreibt der Riegel selbst eine Zeile.
+{
+  const { setProbeEnabled, clearProbe } = await import("../src/app/lib/diagnostics.ts");
+  const schlafen = (ms) => new Promise((r) => setTimeout(r, ms));
+  const karte = async () => {
+    await schlafen(320); // der Mitschnitt schreibt gebuendelt (250 ms)
+    const roh = localStorage.getItem("aregoland_diag_delivery");
+    return (roh ? JSON.parse(roh) : []).map((e) => `${e.ev}  ${e.d ?? ""}`);
+  };
+  setProbeEnabled("delivery", true);
+  clearProbe("delivery");
+  const vorRahmen2 = rahmen.length;
+  ok((await manager.send(RAUM, "mit rohem Raum")) === false, "Vorbedingung: der rohe Raum wird abgewiesen");
+  const zeilen = await karte();
+  ok(zeilen.some((l) => /abgewiesen/i.test(l) && l.includes("weg=send")),
+     `die Abweisung steht in der Karte, mit dem Weg (${zeilen.length} Zeilen)`);
+  ok(zeilen.every((l) => !l.includes(RAUM)), "…und ohne den Raum (Kennzahlen, keine Kennungen)");
+  ok(rahmen.length === vorRahmen2, "…und gesendet wurde nichts");
+  // Gegenprobe: eine angenommene Sendung schreibt KEINE Abweisung.
+  clearProbe("delivery");
+  ok((await manager.send(ziel.room, "mit Ausweis")) === true, "Vorbedingung: mit Ausweis geht es hinaus");
+  const zeilen2 = await karte();
+  ok(!zeilen2.some((l) => /abgewiesen/i.test(l)), `Gegenprobe: dort steht keine Abweisung (${zeilen2.length} Zeilen)`);
+  setProbeEnabled("delivery", false);
+}
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

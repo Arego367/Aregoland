@@ -37,7 +37,7 @@
 
 import { DELIVERY_RULES, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
-import { claimSendRoomIssuer, type SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
 
 /** Der Aussteller der Nachsende-Tür — geholt beim Laden, nur hier. */
 const resendIssuer = claimSendRoomIssuer("resend");
@@ -87,7 +87,8 @@ function expectationFor(req: ResendRequest): ReceiptExpectation | "none" {
  * `send` bekommt den Ausweis für den Raum und gibt zurück, ob die Leitung die
  * Bytes genommen hat (dieselbe Bedeutung wie an der Tür: angenommen, nicht
  * angekommen). Der Ausweis gilt nur, solange `send` läuft — wer ihn aufhebt und
- * später benutzt, sendet nichts. Wirft `send`, wirft auch diese Funktion —
+ * später benutzt, sendet nichts. Legt der Rückruf ihn gar nicht vor und sagt
+ * trotzdem „nicht angenommen", steht der Grund in der Zeile (1825z). Wirft `send`, wirft auch diese Funktion —
  * gemeldet wird es als nicht angenommen.
  */
 export async function resendFromQueue(
@@ -108,7 +109,11 @@ export async function resendFromQueue(
     ok = await send(room);
     return ok;
   } finally {
+    // Hat der Rückruf den Ausweis nie vorgelegt, ist nichts hinausgegangen,
+    // WEIL ein Sende-Weg ihn abgewiesen hat — nicht, weil die Leitung die Bytes
+    // nicht nahm. In der Karte stand beides gleich da (1825z).
+    const ausweisUnbenutzt = !ok && !sendRoomWasUsed(room);
     resendIssuer.revoke(room);
-    note?.done(ok);
+    note?.done(ok, ausweisUnbenutzt);
   }
 }

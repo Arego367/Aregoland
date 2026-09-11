@@ -17,14 +17,20 @@
 //     Behauptung ueber einen generischen Helfer sind keiner.
 //  3. ER GILT, SO LANGE SEINE HERKUNFT ES SAGT: die Nachsende-Tuer zieht ihn nach
 //     dem Rueckruf ein, `deliver` am Ende der Zustellung, `before-door` nach
-//     einem Senden. Ein Ziel direkt aus `deliveryTargetsFor` behaelt ihn (der
-//     Gruppen-Anruf klingelt damit spaeter noch einmal) — benannter Rest.
+//     einem Senden, der Live-Fanout bei `close()`.
+//  3b. DIE REINE FRAGE GIBT KEINEN AUSWEIS. `deliveryTargetsFor` beantwortet
+//     „wer bekommt das" — bis 1825y stellte sie dabei Ausweise aus, die nie
+//     eingezogen wurden, und ein Nachsende-Weg konnte sich im Moment des
+//     Nachsendens einen holen und ohne Meldung senden (Befund des Pruefers,
+//     1825y). Ausgestellt wird seitdem in `deliver` und im Live-Fanout, und
+//     der nimmt nur die zwei Sorten an, die ohne die Tuer fanout-en.
 //  4. STATISCH, als Fruehwarnung und Anker: `claimSendRoomIssuer` steht in genau
 //     den drei Dateien, jede mit ihrer Herkunft; kein Namensraum-Import von
 //     `send-room`; ein Cast auf den Typ nur in `send-room.ts`.
 //
-// GEMESSEN gegen 50866bcb plus Umbau, je 3 Laeufe. Hier heil GRUEN;
-// Gate-Maschine (Node 22.23.2, eigene Buehne) heil 3/3 GRUEN, A4 3/3 ROT.
+// GEMESSEN gegen 50866bcb plus Umbau (A…) und gegen dd17198c plus Umbau (Y…),
+// je 3 Laeufe. Hier heil GRUEN; Gate-Maschine (Node 22.23.2, eigene Buehne)
+// heil 3/3 GRUEN, A4 3/3 ROT und Y1 3/3 ROT.
 //
 //   A4  das Register nimmt jedes Objekt mit roomId    3/3 rot  „kein Ausweis: eine Kopie …"
 //   A4b das Register nimmt Strings                    3/3 rot  „kein Ausweis: der Raum-String"
@@ -34,7 +40,11 @@
 //   A8  before-door gilt mehrfach                     3/3 rot  „…und fuer kein zweites"
 //   A9  ein vierter Holer, umbenannt importiert       3/3 rot  „einen Aussteller holen nur …"
 //   A10 ein Namensraum-Import von send-room           3/3 rot  „kein Namensraum-Import …"
+//   Y1  die reine Frage stellt wieder Ausweise aus    3/3 rot  „…gibt keinen Ausweis heraus"
+//   Y2  der Live-Fanout zieht bei close() nicht ein   3/3 rot  „nach `close()` ist er eingezogen"
+//   Y3  der Live-Fanout nimmt jede Sorte an           3/3 rot  „eine Sorte mit Warteschlange hat keinen …"
 //   G1  Pruefung, Aussteller, Parameter umbenannt     0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
+//   G2  Griff, Melder, Vorlage-Frage umbenannt        0/3 rot  ebenso (1825y/z)
 //
 // A4 und A4b stehen am selben Pruef-Satz, aber an VERSCHIEDENEN Formen (Kopie
 // gegen String) — je ein Mutant verletzt je eine Haelfte der Pruefung.
@@ -118,10 +128,27 @@ ok(wirft(() => claimSendRoomIssuer("before-door")), "„before-door“ ebenso nu
 const ICH = "geraet-ich-00000000000000";
 const PEER = "geraet-peer-0000000000000";
 const RAUM = deriveRoomId(ICH, PEER);
-const [ziel] = tuer.deliveryTargetsFor("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
-ok(!!ziel && ziel.roomId === RAUM, `Vorbedingung: die Tuer liefert ein Ziel mit dem Paar-Raum (${ziel?.roomId})`);
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "ein Ausweis der Tuer wird angenommen und nennt seinen Raum");
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und ein Ziel direkt aus deliveryTargetsFor gilt weiter (Gruppen-Anruf klingelt damit wieder)");
+// Die reine Frage: Auskunft ohne Erlaubnis (1825y).
+const [auskunft] = tuer.deliveryTargetsFor("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
+ok(!!auskunft && auskunft.roomId === RAUM, `Vorbedingung: die Frage liefert ein Ziel mit dem Paar-Raum (${auskunft?.roomId})`);
+ok(!("room" in auskunft), "die reine Frage `deliveryTargetsFor` gibt keinen Ausweis heraus");
+ok(admitSendRoom(auskunft.room, "probe") === null, "…und was sie liefert, oeffnet keinen Sende-Weg");
+
+// Der Live-Fanout: stellt aus, gilt bis `close()`.
+const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
+const ziel = fanout.targets[0];
+ok(!!ziel && ziel.roomId === RAUM, "der Live-Fanout liefert dasselbe Ziel — mit Ausweis");
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "sein Ausweis wird angenommen und nennt seinen Raum");
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und gilt weiter, solange der Fanout offen ist (das Klingeln wiederholt sich)");
+const zweiter = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
+const zielZwei = zweiter.targets[0];
+ok(!!zielZwei && admitSendRoom(zielZwei.room, "probe") === RAUM, "Vorbedingung: auch der zweite Fanout stellt einen gueltigen aus");
+zweiter.close();
+ok(admitSendRoom(zielZwei.room, "probe") === null, "nach `close()` ist er eingezogen");
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und der andere Fanout bleibt davon unberuehrt");
+ok(wirft(() => tuer.openDirectFanout("message", { fromDeviceId: ICH, anchors: [PEER] })),
+   "eine Sorte mit Warteschlange hat keinen Live-Fanout — der Ausgang wirft");
+ok(wirft(() => tuer.openDirectFanout("task", { fromDeviceId: ICH, anchors: [PEER] })), "…dasselbe fuer die Aufgabe");
 
 const vorher = sendRoomRejections();
 const lade = (x) => x; // der generische Helfer `<T>(x: unknown) => x as T` — zur Laufzeit ist er nur das

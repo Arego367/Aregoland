@@ -70,6 +70,17 @@
 // I1 3 von 3 ROT.
 // UND SEIT 1825p (der Sende-Ausweis als Wert), gegen `50866bcb` plus Umbau: hier
 // heil GRUEN (204 Pruefungen); Gate-Maschine heil 3 von 3 GRUEN.
+// UND SEIT 1825y/z (Ausweise nur aus meldenden Quellen, Abweisung sichtbar),
+// gegen `dd17198c` plus Umbau: hier heil GRUEN (209 Pruefungen). Mutanten je 3
+// Laeufe; Gate-Maschine heil 3/3 GRUEN:
+//
+//   Y4  der Live-Fanout meldet nicht                 3/3 rot  „der Live-Fanout steht in der Karte" (0 Zeilen)
+//   Z2  die Nachsende-Tuer meldet den unbenutzten    3/3 rot  „…nennt den Grund, wenn der Ausweis nie
+//       Ausweis nicht                                         vorgelegt wurde"
+//   Z3  das Register sagt immer, er sei vorgelegt    3/3 rot  derselbe Halt
+//   Z4  das Register merkt sich das Vorlegen nicht   3/3 rot  die GEGENPROBE („vorgelegt und trotzdem
+//                                                             nicht angenommen — ohne diesen Satz")
+//   G2  Griff, Melder, Vorlage-Frage umbenannt       0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //
 // UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
 //
@@ -940,6 +951,51 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     sleep(1_000).then(() => false),
   ]);
   ok(fertig, `die Zustellung ist fertig, obwohl Weg und Weckruf haengen (${Date.now() - t0} ms)`);
+}
+
+// ── Abschnitt 15: der Ausweis in der Karte (1825y, 1825z) ──────────────────
+//
+// ZWEI ZUSICHERUNGEN, beide aus der Nachmessung des Pruefers.
+//
+//   (1) WER EINEN AUSWEIS BEKOMMT, STEHT IN DER KARTE. Die zwei Sorten, die
+//       ohne die Tuer fanout-en (Klingeln, Gruppen-Ereignis), holen ihre
+//       Ausweise aus `openDirectFanout`, und der schreibt eine Zeile. Vorher
+//       stellte schon die reine Frage `deliveryTargetsFor` welche aus — ein
+//       Nachsende-Weg konnte sich dort im Moment des Nachsendens einen holen
+//       und ohne Meldung senden (1825y).
+//   (2) EINE ABWEISUNG SIEHT NICHT MEHR AUS WIE EIN FEHLVERSUCH. Legt ein
+//       Nachsende-Rueckruf den Ausweis gar nicht vor, steht der Grund in der
+//       Zeile (1825z) — vorher stand dort wortgleich dasselbe wie bei einer
+//       Leitung, die die Bytes nicht nahm.
+{
+  const f = "fan-a-00000000000000000", g = "fan-b-00000000000000000";
+  setProbeEnabled("delivery", true);
+  clearProbe("delivery");
+  const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [f, g] });
+  ok(fanout.targets.length === 2, `Vorbedingung: der Live-Fanout hat zwei Ziele (${fanout.targets.length})`);
+  const zeilen = (await eintraege()).map(zeile);
+  ok(zeilen.some((l) => l.includes(T.fanout) && l.includes("group-timeline") && l.includes(`2 ${T.targets}`)),
+     `der Live-Fanout steht in der Karte, mit Sorte und Zahl (${zeilen.length} Zeilen)`);
+  ok(zeilen.every((l) => !l.includes(f) && !l.includes(g)), "…und ohne Geraete-Kennungen");
+  fanout.close();
+
+  // (2) Der Rueckruf legt den Ausweis nicht vor und sagt „nicht angenommen".
+  clearProbe("delivery");
+  const raum = `${ICH}:fan-peer-000000000`;
+  await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" }, async () => false);
+  const ohne = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(ohne.length === 1 && ohne[0].includes(T.ticketUnused),
+     `die Nachsende-Zeile nennt den Grund, wenn der Ausweis nie vorgelegt wurde (${ohne[0] ?? "keine Zeile"})`);
+
+  // Gegenprobe: legt der Rueckruf ihn vor und die Leitung nimmt die Bytes doch
+  // nicht, steht der Satz NICHT da — sonst hiesse er nur „nicht angenommen".
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" },
+    async (r) => { admitSendRoom(r, "probe"); return false; });
+  const mit = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(mit.length === 1 && mit[0].includes(T.notReached) && !mit[0].includes(T.ticketUnused),
+     `Gegenprobe: vorgelegt und trotzdem nicht angenommen — ohne diesen Satz (${mit[0] ?? "keine Zeile"})`);
+  setProbeEnabled("delivery", false);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
