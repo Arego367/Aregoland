@@ -32,8 +32,9 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
-  mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
+  mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
 } from "@/app/lib/menschen-group-members";
+import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import { followGroupMove, mayAnnounceGroupMove } from "@/app/lib/group-move";
@@ -1411,6 +1412,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       void flushCalendarResync(roomId);
     }
 
+    // 1826: Die Räume eines Rückkehr-Durchlaufs laufen durch DIESELBE Staffel
+    // wie der Kaltstart (`connect-stagger.ts`) — vorher zog jeder der drei
+    // Auslöser (online, sichtbar, entsperrt) alle Räume im selben Moment hoch.
+    // Ein neuer Durchlauf ersetzt den laufenden: er hat die frischere Liste, und
+    // Entsperren feuert `visibilitychange` und `user-unlocked` fast zugleich —
+    // zwei Staffeln nebeneinander wären wieder der doppelte Schub.
+    let returnStagger: ConnectStagger | null = null;
+
+    /** Die Paar-Räume des gerade offenen Chats — sie bekommen den ersten Platz. */
+    function openChatRooms(): Set<string> {
+      const open = activeChatDataRef.current?.roomId;
+      if (!open) return new Set();
+      if (open.includes(':')) return new Set([open]);
+      const me = loadIdentity()?.deviceId;
+      if (!me || !isGroupId(open)) return new Set();
+      return new Set(
+        loadGroupMembers(open)
+          .filter((m) => m.deviceId !== me)
+          .map((m) => deriveRoomId(me, m.deviceId)),
+      );
+    }
+
     async function flushAllPending() {
       // 901: Abgelaufene Rückhol-Aufträge zuerst wegräumen — `getRoomsWithPending`
       // sieht nur, DASS ein Eintrag da ist, nicht wie alt er ist; ein toter
@@ -1429,11 +1452,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wartende Sendung bleibt in jedem Fall unangetastet liegen.
       checkStalledOutboxAccounts(roomsWithPending, loadIdentity()?.deviceId)
         .catch(() => { /* die Frage ist Beiwerk — ihr Scheitern hält nichts auf */ });
+      // Wie oben: `roomsWithPending` kommt aus den Warteschlangen selbst.
+      // Eine stehende Leitung baut nichts auf — dort geht das Wartende sofort
+      // raus. Gestaffelt werden nur die Räume, die eine Leitung brauchen; ob sie
+      // inzwischen steht, wird erst beim Anstoß gefragt (ein Senden oder Anruf
+      // dazwischen verbindet sie ohne Staffel).
+      const needLine: string[] = [];
       for (const roomId of roomsWithPending) {
-        // Wie oben: `roomsWithPending` kommt aus den Warteschlangen selbst.
+        if (manager.isConnected(roomId)) flushAllPendingTypes(sendRoomForReplay(roomId));
+        else needLine.push(roomId);
+      }
+      returnStagger?.cancel();
+      returnStagger = staggerConnects(preferRooms(needLine, openChatRooms()), (roomId) => {
         if (manager.isConnected(roomId)) flushAllPendingTypes(sendRoomForReplay(roomId));
         else manager.ensureFreshConnection(roomId);
-      }
+      });
     }
 
     // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
@@ -3770,6 +3803,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       clearTimeout(initialFlushTimer);
+      returnStagger?.cancel();
       manager.disconnectAll();
     };
   }, [manager]);

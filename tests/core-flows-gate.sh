@@ -6879,6 +6879,29 @@ SMOKE_TESTS=(
   #        darum tsx. Dauer ~15 s (er liest den Mitschnitt so, wie er im
   #        Speicher liegt, und der schreibt gebuendelt nach 250 ms).
   tests/delivery-diag.smoke.mjs
+  # DIE EINE STAFFEL (Card 4.115, Deckblatt 1826): Kaltstart und Rueckkehr
+  #        (online / sichtbar / entsperrt) ziehen ihre Paar-Raeume ueber
+  #        DIESELBE Funktion hoch (`connect-stagger.ts`). Hier steht die REGEL,
+  #        mit Attrappen-Zeitgebern gerechnet statt gewartet: erster Raum
+  #        synchron, 150 ms je Platz, der letzte spaetestens nach 2,5 s, kein
+  #        Raum spaeter als unter der alten Kaltstart-Formel und keine zwei im
+  #        selben Moment (die alte stapelte ab dem 18. auf 2,5 s), Doppelte
+  #        einmal, `cancel` haelt auch einen schon faelligen Zeitgeber an, ein
+  #        werfender Raum haelt die uebrigen nicht auf, der offene Chat vorn.
+  #        GEMESSEN gegen 2a290897 plus Umbau: hier (Node v22.22.1) gruen, auf
+  #        der Gate-Maschine (v22.23.2, eigene Buehne) 3/3 gruen. Neun
+  #        Mutanten, deterministisch, je ein Lauf, jeder rot — und jeder Halt
+  #        hat einen, der an ihm stirbt (manche sterben an mehreren; genannt
+  #        ist der, fuer den sie gesetzt sind): alte Formel -> „keine zwei im selben Moment"; erster Raum per
+  #        Zeitgeber -> „genau EINER sofort"; keine Entdoppelung -> „doppelte
+  #        zaehlen einmal"; kein cancelled-Merker -> „auch ein schon faelliger";
+  #        kein try/catch -> „ein Raum, der wirft"; kein 2,5-s-Fenster ->
+  #        „spaetestens nach 2,5 s"; kein Vorrang -> „bevorzugter Raum vorn";
+  #        cancel ohne Abraeumen -> „cancel raeumt ab"; alle Verzuege 0 ->
+  #        „je 150 ms versetzt". Modul und Exporte durchgehend umbenannt ->
+  #        gruen (der Lauf fragt nach dem Verhalten, nicht nach Namen).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer < 1 s.
+  tests/connect-stagger.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
@@ -10592,6 +10615,39 @@ PLAYWRIGHT_TESTS=(
   #       (270651d7) den Wortschatz angefasst hatte, durch den dieser Lauf
   #       geht -> beide weiterhin rot am richtigen Halt.
   tests/demo-mode.spec.ts
+  # DROSSEL BEIM ZURUECKKOMMEN (Card 4.115, Deckblatt 1826). Die echte App mit
+  #       zwoelf wartenden Raeumen, gezaehlt an `P2PManager.prototype`, ohne
+  #       Signaling-Server (keine Leitung wird `connected`). Vorher, gegen
+  #       2a290897 mit genau diesem Lauf gemessen: jeder der drei Ausloeser
+  #       (`online`, `visibilitychange`, `aregolandnative:user-unlocked`) zog
+  #       alle zwoelf im SELBEN Durchlauf hoch, Zeitreihe zwoelfmal 0 ms.
+  #       Nachher: einer sofort, dann alle 150 ms, der zwoelfte bei 1650 ms.
+  #       Dazu der offene Chat zuerst (geoeffnet ueber das App-eigene
+  #       Benachrichtigungs-Ziel, kein Klickpfad) und der Kaltstart mit zwoelf
+  #       Chats ueber dieselbe Staffel.
+  #       LAST-FEST GEBAUT: gemessen wird die Groesse des ERSTEN Schubs (ein
+  #       0-ms-Zeitgeber laeuft vor jedem 150-ms-Zeitgeber, auch nach einer
+  #       Blockade) und eine UNTERGRENZE (der zwoelfte nicht vor 1000 ms —
+  #       Zeitgeber feuern nie zu frueh). Keine Obergrenze, keine Rate.
+  #       GEMESSEN gegen 2a290897 plus Umbau: hier 10/10 gruen (5 x 2 Tests,
+  #       2 Worker), auf dem BAU-SERVER (Node 22.23.2, eigene Buehne, `CI=1`)
+  #       10/10 gruen, kein Wiederholungs-Versuch. Mutanten, je 3 Laeufe:
+  #       Rueckkehr ohne Staffel -> 3/3 rot am „ersten Schub" aller drei
+  #       Ausloeser (auf dem Bau-Server ebenso 3/3, auch durch zwei retries);
+  #       alle Verzuege 0 -> 6/6 rot NUR an der Untergrenze (der erste Schub
+  #       bleibt dabei 1 — darum gibt es sie); Rueckkehr ohne Vorrang -> 3/3
+  #       rot an „der offene Chat vorn"; Kaltstart ohne Staffel -> 3/3 rot am
+  #       ersten Schub des Kaltstarts. Umbenennung von Modul und Exporten ->
+  #       gruen. Die erste Fassung der Untergrenze kam aus
+  #       `connectStaggerDelayMs` selbst; „alle Verzuege 0" verstellte damit
+  #       Staffel und Grenze zugleich und blieb gruen — jetzt steht dort die
+  #       Zusage aus dem Auftrag („nicht zwoelf in derselben Sekunde").
+  #       Was er NICHT faengt: dass ein neuer Durchlauf den laufenden abbricht
+  #       (Entsperren feuert zwei Ausloeser fast zugleich) — ob die zweite
+  #       Liste die erste verdraengt, haengt im Browser an der Dauer von
+  #       `getRoomsWithPending` und liesse sich nur mit einer Obergrenze
+  #       messen. `cancel` selbst haelt der Node-Lauf daneben.
+  tests/return-stagger.spec.ts
 )
 
 echo

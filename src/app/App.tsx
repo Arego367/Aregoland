@@ -252,6 +252,7 @@ import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 import { writeLocal } from "@/app/lib/local-store";
+import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -698,12 +699,13 @@ export default function App() {
     // verworfen ("mal geht, mal nicht"). Erst Store + Bundle setzen, DANN
     // verbinden. setSignalBundle heilt zusätzlich bereits offene Conns (Race-Netz).
     // 740: gestaffelt statt alle im selben Moment — der jüngste Chat sofort,
-    // jeder weitere 150 ms versetzt (Deckel 2,5 s). Beim Kaltstart konkurrieren
-    // sonst 6-7 gleichzeitige Socket-Boots mit dem App-Aufbau (CPU/Funk) und
-    // fluten den Server mit einer Join-Welle. Ein zwischenzeitliches
+    // die übrigen versetzt. Beim Kaltstart konkurrieren sonst 6-7 gleichzeitige
+    // Socket-Boots mit dem App-Aufbau (CPU/Funk) und fluten den Server mit einer
+    // Join-Welle. Die Regel steht seit 1826 in `connect-stagger.ts`, weil die
+    // Rückkehr (`flushAllPending`) dieselbe braucht. Ein zwischenzeitliches
     // ensureFreshConnection (Anruf/Senden) verbindet denselben Room sofort —
-    // manager.connect ist idempotent, der spätere Timer läuft dann ins Leere.
-    const connectTimers: number[] = [];
+    // manager.connect ist idempotent, der spätere Anstoß läuft dann ins Leere.
+    let coldStagger: ConnectStagger | null = null;
     let connectsCancelled = false;
     const startPersistedConnections = () => {
       // Effect schon abgeräumt (Identitäts-Wechsel, während das Signal-Setup
@@ -731,10 +733,7 @@ export default function App() {
           }
         }
       }
-      roomIds.forEach((roomId, i) => {
-        if (i === 0) { manager.connect(roomId); return; }
-        connectTimers.push(window.setTimeout(() => manager.connect(roomId), Math.min(i * 150, 2_500)));
-      });
+      coldStagger = staggerConnects(roomIds, (roomId) => manager.connect(roomId));
     };
 
     // Frisch verknüpfter Kontakt (Kurzcode/QR eingelöst): sofort den Pair-Room
@@ -802,7 +801,7 @@ export default function App() {
     // NACH diesem Cleanup aufgerufen wird (spät settelndes Signal-Setup).
     return () => {
       connectsCancelled = true;
-      connectTimers.forEach(clearTimeout);
+      coldStagger?.cancel();
       window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
     };
   }, [identity?.deviceId, manager]);
