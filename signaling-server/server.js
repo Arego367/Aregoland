@@ -75,7 +75,8 @@
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
  *  Räume vom Typ "inbox:<deviceId>"      → bis zu 50 Peers, nur Live-Zustellung
  *  (379a: kein Offline-Puffer — Empfänger offline heißt: Sender hält lokal und
- *   versucht später erneut)
+ *   versucht später erneut). Beitreten und senden darf jeder, zugestellt wird
+ *   nur an die Leitung, die <deviceId> nachgewiesen hat (1315).
  *
  * Presence:
  *  update_presence     → als online markieren + Kontakte beobachten
@@ -11326,6 +11327,33 @@ async function provenJoinDeviceId(ws, msg) {
   // bleibt: der naechste Anlauf soll die frische Unterschrift wirklich pruefen.
   lauf.finally(() => { if (ws._provenJoinPending === eintrag) ws._provenJoinPending = null; });
   return lauf;
+}
+
+/**
+ * Hat diese Leitung genau die Kennung `deviceId` nachgewiesen? (1315)
+ *
+ * Zwei Wege, dieselben wie bei `provenJoinDeviceId`: eine Sitzung mit
+ * Eigentums-Nachweis (`auth_owner`) — die Inbox der App — oder ein auf dieser
+ * Leitung geprüfter `join`-Nachweis — der Nest-Knoten beim Koppeln, der sich gar
+ * nicht anmeldet. Eine bloß behauptete Kennung zählt nicht (S17).
+ *
+ * Verglichen wird der Fingerabdruck (`deviceIdHex`), nicht die Zeichenkette:
+ * App-Geräte schreiben ihn als reines Hex, Nest-Geräte als `AC-…` — derselbe
+ * Wert, zwei Schreibweisen. Gleiche Hex-Ziffern heißen gleicher Schlüssel; ein
+ * Nachweis gilt nur für volle 96-Bit-Kennungen (`deviceIdSelfCertifies`), eine
+ * kürzere kann hier also nie gleich sein.
+ *
+ * Gefragt wird im Moment der ZUSTELLUNG, nicht beim Beitritt. Die App schickt
+ * `auth` und `join` unmittelbar hintereinander, und der Server prüft die
+ * Signatur des `auth` nebenläufig — beim Beitritt ist der Nachweis oft noch
+ * gar nicht da. Beim Zustellen ist er es, oder er fehlt wirklich.
+ */
+function socketProvesDeviceId(ws, deviceId) {
+  const want = deviceIdHex(deviceId);
+  if (!want) return false;
+  const session = wsSessions.get(ws);
+  if (session && session.auth_owner && deviceIdHex(session.device_id) === want) return true;
+  return !!ws._provenJoinId && deviceIdHex(ws._provenJoinId) === want;
 }
 
 // ── Die Haus-Kennung traegt ihren Gruender in sich (Deckblatt 1525 Schritt C) ─
@@ -29653,6 +29681,8 @@ wss.on('connection', (ws, req) => {
       // Absender zu — `inbox-relay.ts`) und `cal-sub:<token>` (Kalender-Abo,
       // absichtlich nie angemeldet). Beide sind keine Paar-Raeume: der erste
       // traegt einen Sonder-Praefix, der zweite faellt an der ID-Form durch.
+      // Wer im Inbox-Raum ZUHOEREN darf, entscheidet der Relay-Zweig (1315,
+      // `socketProvesDeviceId`) — beitreten muss dort auch der Absender.
       //
       // UND EINER, DER NICHT GEPRUEFT IST, SONDERN NUR NICHT HIERHER GEHOERT:
       // `device-sync:<channelId>` steht in dieser Liste, WEIL er ausserhalb
@@ -29704,6 +29734,41 @@ wss.on('connection', (ws, req) => {
           // Beitritte kaemen beide an einem noch leeren Raum vorbei — beide
           // saehen niemanden und beide traeten ein.
         }
+      }
+
+      // ── 1315: der Inbox-Raum — Nachweis im `join` ──────────────────────────
+      //
+      // Beitreten darf hier weiter jeder: so stellt jeder Absender zu
+      // (`relayToInbox`). Wer zuhören darf, entscheidet der Relay-Zweig beim
+      // Zustellen (`socketProvesDeviceId`) — nur die Leitung, die die Kennung
+      // im Raumnamen nachgewiesen hat. Die App weist sie im `auth` nach; der
+      // Nest-Knoten beim Koppeln hat keine Anmeldung und weist sie darum hier
+      // im `join` nach (`daemon/nest/account-pairing.js`).
+      //
+      // Trägt der Rahmen einen Nachweis, der nicht trägt (meist eine Uhr, die
+      // mehr als fünf Minuten falsch geht), wird das GESAGT: sonst wartete der
+      // Knoten für immer auf einen Anker, der nie ankommt, und niemand erführe
+      // warum (P14). Der Rahmen nennt nur den eigenen Raum und den eigenen
+      // Nachweis — über andere sagt er nichts. Der Beitritt selbst geht trotzdem
+      // durch: senden darf auch, wer nicht zuhört.
+      //
+      // Nur bei einem MITGESCHICKTEN Nachweis: ein Absender schickt keinen, und
+      // eine Leitung mit Sitzung hat ihren im `auth`. Ein gültiger Nachweis für
+      // eine ANDERE Kennung (ein Mux, der als Absender beitritt) ist kein Fehler
+      // und wird nicht gemeldet — er trägt nur nicht in diesen Raum.
+      //
+      // BEWUSST OHNE `await`. `roomId` gehört der LEITUNG, nicht diesem Rahmen,
+      // und die Rahmen einer Leitung laufen nebenläufig: ein zweiter `join`, der
+      // während des Wartens durchläuft, setzte `roomId` um, und dieser Rahmen
+      // träte danach dem falschen Raum bei. Warten muss hier auch niemand — der
+      // Nachweis wird erst beim Zustellen gefragt, und bis der Besitzer in der App
+      // annimmt, ist er längst geprüft.
+      if (isInbox && typeof msg.signature === 'string' && !wsSessions.get(ws)?.auth_owner) {
+        const refusedRoom = roomId;
+        provenJoinDeviceId(ws, msg).then((bewiesen) => {
+          if (bewiesen || ws.readyState !== 1) return;
+          try { ws.send(JSON.stringify({ type: 'inbox_listen_refused', room: refusedRoom, reason: 'proof_invalid' })); } catch {}
+        }, () => {});
       }
 
       if (!rooms.has(roomId)) rooms.set(roomId, new Set());
@@ -31623,10 +31688,42 @@ wss.on('connection', (ws, req) => {
     // mitglieds-gegateten Präfixen an — für jeden anderen Raum ist der Aufruf
     // ein Präfix-Vergleich und sonst nichts.
     const pruefeZugehoerigkeit = mitgliedsGegateteHausKennung(relayRoom) !== null;
+    // ── 1315: Im Inbox-Raum hört nur zu, wer die Kennung IST ─────────────────
+    //
+    // DER BEFUND (gemessen). Dem Beitritt zu `inbox:<id>` steht kein Riegel
+    // entgegen, und diese Schleife gab jeden Rahmen an alle Mitglieder. Ein
+    // fremdes Konto — sauber unter seiner EIGENEN, nachgewiesenen Kennung, ohne
+    // irgendetwas zu behaupten — trat `inbox:<opfer>` bei und bekam ab da alles
+    // in Kopie, was ein Dritter hineinrelayt: die Kind→Verwalter-Bridge,
+    // `child_pull_contact_revokes` mit `child_id` im Klartext, Kontakt-
+    // Widerrufe. Die Umschläge bleiben verschlossen (S1), offen lag WER mit WEM
+    // verkehrt (S13). `onlineUsers` (1247) war daran unbeteiligt.
+    //
+    // WARUM HIER UND NICHT AM BEITRITT. Der Absender MUSS dem Raum seines Ziels
+    // beitreten, um überhaupt hineinsenden zu können (`relayToInbox`). „Nur der
+    // Inhaber darf beitreten" nähme jede Bridge mit. Also treten Absender weiter
+    // bei und senden weiter — zugestellt wird aber nur an eine Leitung, die die
+    // Kennung im Raumnamen nachgewiesen hat. Dasselbe Muster wie
+    // `sendToProvenSessions`, nur für diesen zweiten Weg in dieselbe Inbox.
+    //
+    // WAS DARAN HÄNGT. Eine Inbox-Verbindung ohne Nachweis (abgebrochenes
+    // Signieren) bekommt jetzt auch über den Raum nichts mehr — derselbe Fall
+    // wie 1247, benannt vom Hinweis „Dieses Gerät ist nicht ausgewiesen"
+    // (`auth_ok.proven`). Und `delivered` zählt jetzt ehrlich: vorher galt die
+    // Kopie beim Fremden als Zustellung, und für ein offline Ziel unterblieben
+    // dadurch Multi-Device-Fallback und Weck-Ruf — der Fremde bekam die Post, der
+    // Mensch nicht.
+    //
+    // WAS HIER NICHT STEHT: `joined.peers` und `peer_joined`/`peer_left` sagen
+    // weiter jedem Beigetretenen, wie viele Leitungen im Raum sitzen. Das ist
+    // die Anwesenheits-Frage, und die beantwortet eine Regel für ALLE Wege
+    // (1377), nicht dieser Riegel.
+    const inboxZiel = relayRoom.startsWith('inbox:') ? relayRoom.slice('inbox:'.length) : null;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (pruefeZugehoerigkeit && !socketDarfInHausRaum(peer, relayRoom)) continue;
+        if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           peer.send(taggedText);

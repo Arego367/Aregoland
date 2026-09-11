@@ -109,11 +109,32 @@ async function registerNestRendezvous({ serverUrl, deviceId, publicKeyJwk, info,
 }
 
 /**
+ * Der `join` in die EIGENE Inbox, mit Eigentums-Nachweis im selben Rahmen.
+ *
+ * Im Raum `inbox:<id>` stellt der Server nur an eine Leitung zu, die genau diese
+ * Kennung nachgewiesen hat (1315): sonst hörte jeder mit, der dem Raum beitritt —
+ * und beitreten muss dort jeder Absender. Der Knoten meldet sich beim Koppeln
+ * nicht an (kein `auth`, keine Sitzung, nichts in den Anwesenheits-Tabellen),
+ * er beweist seine Kennung darum im `join`. Das ist derselbe Nachweis wie im
+ * `auth`-Handshake: eine Signatur über `<Kennung>auth<Zeitstempel>`, und die
+ * Kennung ist der Fingerabdruck des mitgeschickten Schlüssels.
+ *
+ * Bei jedem (Wieder-)Verbinden frisch unterschrieben: der Server nimmt den
+ * Zeitstempel nur ±5 Minuten an, das Warten auf den Besitzer dauert länger.
+ * `now` gibt es nur für den Prüflauf (abgelaufener Nachweis).
+ */
+export async function buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk, now = Date.now() }) {
+  const timestamp = String(now);
+  const signature = await signWithKey(await importPrivateKey(privateKeyJwk), `${deviceId}auth${timestamp}`);
+  return { type: 'join', roomId: `inbox:${deviceId}`, deviceId, publicKeyJwk, signature, timestamp };
+}
+
+/**
  * Wartet auf den verschlüsselten Nest-Kopplungs-Anker in der eigenen Inbox und
  * gibt eudi_hash + erwarteten Code A zurück. Bleibt verbunden, bis der Anker kommt
  * (reconnect bei Abbruch) — der Besitzer hat Zeit.
  */
-function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
+function waitForAnchor({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnectMs, log }) {
   return new Promise((resolve) => {
     let settled = false;
     let ws = null;
@@ -127,14 +148,35 @@ function waitForAnchor({ wsUrl, deviceId, privateKeyJwk, reconnectMs, log }) {
         setTimeout(connect, reconnectMs);
         return;
       }
-      ws.on('open', () => {
-        try { ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${deviceId}` })); } catch {}
+      ws.on('open', async () => {
+        const opened = ws;
+        let joinFrame;
+        try {
+          joinFrame = await buildInboxListenJoin({ deviceId, publicKeyJwk, privateKeyJwk });
+        } catch (err) {
+          // Ohne Nachweis kommt der Anker nie an — sagen, statt still zu warten.
+          log(`[nest-pairing] Nachweis konnte nicht unterschrieben werden: ${err.message} — neuer Versuch …`);
+          try { opened.close(); } catch {}
+          return;
+        }
+        if (opened !== ws || opened.readyState !== 1) return;
+        try { opened.send(JSON.stringify(joinFrame)); } catch {}
         log('[nest-pairing] Warte auf das Annehmen in der App …');
       });
       ws.on('message', async (raw) => {
         if (settled) return;
         let msg;
         try { msg = JSON.parse(raw.toString()); } catch { return; }
+        if (msg.type === 'inbox_listen_refused') {
+          // Der Server hat den Nachweis nicht angenommen — dann kommt hier NICHTS
+          // an. Häufigster Grund bei einem Heim-Server: die Uhr geht mehr als fünf
+          // Minuten falsch. Neu verbinden heißt neu unterschreiben; bleibt die Uhr
+          // falsch, steht die Zeile bei jedem Anlauf wieder da (P14).
+          log('[nest-pairing] Der Server nimmt den Nachweis dieses Knotens nicht an — '
+            + 'bitte die Uhrzeit des Servers prüfen (NTP). Neuer Versuch …');
+          try { ws.close(); } catch {}
+          return;
+        }
         if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
         try {
           const { eudiHash, codeA, scannerName, accountSecret } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
@@ -301,6 +343,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   const { eudiHash, codeA, scannerName, accountSecret, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,
     deviceId,
+    publicKeyJwk: identity.publicKeyJwk,
     privateKeyJwk: identity.privateKeyJwk,
     reconnectMs: cfg.pairingPollMs,
     log,

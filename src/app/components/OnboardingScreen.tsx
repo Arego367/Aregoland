@@ -30,6 +30,7 @@ import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/n
 import Button from "./Button";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
+import ProofMissingBanner from "./ProofMissingBanner";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
 
@@ -703,6 +704,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   <p role="alert">{deviceError}</p>
                 </NoticeBox>
               )}
+
+              {/* 1315 (P14): Der Anker des anderen Geräts kommt über den Raum
+                  `inbox:<dieses Gerät>`, und dort stellt der Server nur an eine
+                  nachgewiesene Verbindung zu. Scheitert das Signieren (Antippen
+                  abgebrochen), käme er nie an. Der app-weite Hinweis dafür sitzt
+                  in der App-Schale — und die liegt UNTER dieser Fläche, er wäre
+                  hier also verdeckt. Darum steht er hier noch einmal, genau wo
+                  gewartet wird. Er rendert nichts, solange der Nachweis steht. */}
+              <ProofMissingBanner />
 
               {deviceState === "joining" ? (
                 <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
