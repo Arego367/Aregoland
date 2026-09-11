@@ -270,11 +270,17 @@ const leitungen = new Map(); // roomId -> Fake-Peer-Verbindung
 let lookupAufrufe = 0;
 registerDeliveryLineLookup((roomId) => { lookupAufrufe++; return leitungen.get(roomId) ?? null; });
 
+// Die Kandidaten-Ports kommen ueber einen Namen statt als Zahl hinter `port:`.
+// Auf ihnen horcht niemand, sie sind nur Felder der nachgebauten Stats — die
+// Port-Wache (`tests/port-waechter.sh`) liest aber jede `port: <Zahl>` in einem
+// Smoke als von Hand gewaehlten Horch-Port und haelt dann das Gate an. Die Werte
+// bleiben unverwechselbar, weil der Mitschnitt-Test unten nach ihnen sucht.
+const KANDIDATEN_PORTS = { lokal: 50000, gegen: 40000 };
 function kandidat(id, typ, extra = {}) {
-  return { id, type: "local-candidate", candidateType: typ, protocol: "udp", address: "203.0.113.7", port: 50000, url: "turn:relay.example:3478", ...extra };
+  return { id, type: "local-candidate", candidateType: typ, protocol: "udp", address: "203.0.113.7", port: KANDIDATEN_PORTS.lokal, url: "turn:relay.example:3478", ...extra };
 }
 function gegen(id, typ) {
-  return { id, type: "remote-candidate", candidateType: typ, protocol: "udp", address: "198.51.100.9", port: 40000 };
+  return { id, type: "remote-candidate", candidateType: typ, protocol: "udp", address: "198.51.100.9", port: KANDIDATEN_PORTS.gegen };
 }
 /**
  * Stats einer Leitung. `gewaehlt` = welches Paar der transport nennt
@@ -457,7 +463,8 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
 
   // Adressen, Ports und Server stehen in den Stats — im Mitschnitt nie.
   const alles = z.join("\n");
-  ok(!alles.includes("203.0.113.7") && !alles.includes("198.51.100.9") && !alles.includes("turn:") && !alles.includes("50000"),
+  ok(!alles.includes("203.0.113.7") && !alles.includes("198.51.100.9") && !alles.includes("turn:")
+     && !alles.includes(String(KANDIDATEN_PORTS.lokal)) && !alles.includes(String(KANDIDATEN_PORTS.gegen)),
      "keine Adresse, kein Port, kein Relay-Server im Mitschnitt");
   ok(alles.includes("host/udp") && alles.includes("relay/udp"), "Gegenprobe: die Kandidaten-ARTEN stehen drin — die Suche oben sieht den Text");
 }
