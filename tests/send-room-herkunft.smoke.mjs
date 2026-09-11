@@ -1,21 +1,25 @@
-// Die Herkunft der Sende-Marke — mit dem Uebersetzer gelesen, nicht mit einem
-// Suchmuster (Deckblatt 1825, Schritte D und J, Card 0.68).
+// Die Herkunft des Sende-Ausweises — mit dem Uebersetzer gelesen, als
+// FRUEHWARNUNG (Deckblatt 1825, Schritte D, J und P, Card 0.68).
 //
-// DER ANLASS. Die Sende-Wege des P2PManager, die zu einer Zeile der
-// Zustell-Tabelle gehoeren, nehmen einen `SendRoom`. Den gibt es nur aus der
-// Zustell-Tuer und — fuers Nachsenden — aus der Nachsende-Tuer
-// (`resendFromQueue`), die jede Wiederholung an die Diagnose meldet. Card 0.68
-// sagte: wer an ihr vorbei will, uebersetzt nicht oder macht das Gate rot. Der
-// Pruefer hat gemessen, dass das nicht stimmte (1825j): `roomId as any`, ein
-// `// @ts-expect-error` ueber dem rohen Raum und der Winkel-Cast
-// `<SendRoom>roomId` liessen tsc, eslint und `send-room-riegel.smoke.mjs` gruen —
-// der suchte nur nach der Schreibweise `as SendRoom`.
+// DER RIEGEL IST SEIT 1825p DER WERT, NICHT DIESER LAUF. Die Sende-Wege des
+// P2PManager, die zu einer Zeile gehoeren, senden nur mit einem Ausweis aus dem
+// Register von `send-room.ts`; ein String, ein Cast, ein zurueckgelesener
+// Eintrag ist keiner, und der Weg sendet nicht (`send-room-ausweis.smoke.mjs`).
+// Bis dahin war dieser Lauf der Riegel — und der Pruefer hat drei Formen
+// gemessen, die an ihm vorbei sendeten: ein generischer Helfer `<T>(x) => x as
+// T`, ein Eintrag ueber `readLocalList<T>` und ein Sende-Weg ohne Marke
+// (`sendTaskDiscussion`) (1825r). Ein Typ laesst sich immer behaupten.
 //
-// DIESER LAUF HAENGT DEN RIEGEL AN DIE STELLE, AN DER DIE MARKE VERLANGT WIRD,
-// NICHT AN EINE SCHREIBWEISE. Er baut das TypeScript-Programm aus `tsconfig.json`
-// und geht jede Stelle durch, an der der Uebersetzer eine Marke ERWARTET
-// (Argument, Eigenschaft, Variable, Rueckgabe, deren erwarteter Typ die Marke
-// traegt). Dort darf nur ankommen, was selbst eine Marke IST — ohne Umweg:
+// WOZU ER BLEIBT. Eine Behauptung, wo der Ausweis verlangt wird, uebersetzt —
+// und sendet dann zur Laufzeit NIE. An einer Tuer-Leitung hiesse das: das erste
+// Senden scheitert jedes Mal still, der Eintrag wird vorgemerkt und kommt erst
+// ueber die Nachsende-Tuer an. Nichts ginge verloren, aber jede Zustellung
+// dieser Sorte liefe verspaetet, und kein Pruefer mit nachgebautem Manager
+// saehe es. Dieser Lauf sagt es beim Bauen, mit Datei und Zeile.
+//
+// Er baut das TypeScript-Programm aus `tsconfig.json` und geht jede Stelle
+// durch, an der der Uebersetzer einen Ausweis ERWARTET (Argument, Eigenschaft,
+// Variable, Rueckgabe). Dort darf nur ankommen, was selbst einer IST:
 //
 //   A  keine Typ-Behauptung an der Stelle selbst (`as …`, `<…>x`, `x!`);
 //   B  kein `any` (auch nicht aus einer Variablen oder `JSON.parse`);
@@ -24,64 +28,40 @@
 //
 // und dazu im ganzen Baum:
 //
-//   D  keine Typ-Behauptung, deren Ziel die Marke irgendwo traegt (auch tief:
+//   D  keine Typ-Behauptung, deren Ziel den Ausweis irgendwo traegt (auch tief:
 //      `JSON.parse(raw) as Eintrag`, wenn `Eintrag` einen `SendRoom` hat) —
-//      ausser in den zwei Dateien, die sie setzen duerfen.
+//      ausser in `send-room.ts`, wo er entsteht.
 //
-// Die zwei Dateien, die die Marke setzen, sind die Zustell-Tuer
-// (`delivery-pipeline.ts`) und der Erzeuger (`send-room.ts`); wer den Erzeuger
-// ruft, haelt `send-room-riegel.smoke.mjs` fest (nur die Nachsende-Tuer).
+// Was er nicht sieht (die generische Behauptung, der aufgehobene Ausweis),
+// faengt der Wert zur Laufzeit; das steht im Kopf von `send-room.ts`.
 //
-// WAS STRUKTURELL DURCHKOMMT — benannt, und so auch in Card 0.68:
-//
-//  * Eine generische Funktion, die auf ihren Typ-Parameter behauptet
-//    (`<T>(x: unknown) => x as T`), liefert bei `<SendRoom>` eine Marke, ohne dass
-//    an der Aufruf-Stelle eine Behauptung steht. Der Uebersetzer kann eine
-//    solche Funktion nicht von einer ehrlichen unterscheiden, und im Baum gibt
-//    es sie (Lade-Helfer, die `JSON.parse(raw) as T` zurueckgeben). Wer so eine
-//    fuer die Marke schreibt, hat den Riegel absichtlich ausgehebelt.
-//  * Eine echte Marke, die jemand aufhebt und spaeter wiederbenutzt (ein
-//    `DeliveryTarget` aus einer frueheren Zustellung im Speicher). Das ist eine
-//    richtige Marke; ob ihr Einsatz eine neue Zustellung oder ein Nachsenden
-//    ist, sieht kein Typ. Eine Warteschlange, die ueber einen Neustart haelt,
-//    kann das nicht: ihr Eintrag kommt als Text aus dem Speicher zurueck, und
-//    ihn als markiert zu lesen, faengt D.
-//
-// WIE VERLAESSLICH — gemessen gegen `d2862103` (origin/main) plus diesen Umbau.
-// Heil: 122 Stellen, an denen die Marke verlangt wird, 26 davon aus dem
-// Rueckruf der Nachsende-Tuer, 0 Verstoesse. Dauer um 40 s (hier 42–47 s).
+// WIE VERLAESSLICH — gemessen gegen `50866bcb` plus den Umbau aus 1825p.
+// Heil: 106 Stellen, an denen der Ausweis verlangt wird, 28 davon aus dem
+// Rueckruf der Nachsende-Tuer, 0 Verstoesse. Dauer um 40 s.
 //
 //   hier, Node v22.22.1:        heil GRUEN
 //   Gate-Maschine, v22.23.2
-//   (einzeln, eigene Buehne):   heil 3 von 3 GRUEN  ·  J1 3 von 3 ROT
+//   (einzeln, eigene Buehne):   heil 3 von 3 GRUEN
 //
-// JEDER MUTANT, je 3 Laeufe, Stelle `flushPendingPoll` in `use-p2p-handlers.ts`
-// statt `resendFromQueue(bereich(roomId), (raum) => manager.sendPoll(raum, …))`.
-// Alle sterben am EINEN Halt „keine Sende-Marke aus …"; welche Regel griff,
-// sagt der Buchstabe der ersten Meldung:
+// MUTANTEN, je 3 Laeufe:
 //
-//   J1  `manager.sendPoll(roomId as any, …)`              3/3 rot  A (Behauptung, wo die Marke verlangt wird)
-//   J2  `// @ts-expect-error <Begruendung>` + roher Raum  3/3 rot  C (string erfuellt die Marke nicht)
-//   J3  `<SendRoom>roomId` (Winkel-Cast)                  3/3 rot  A
-//   J11 `// @ts-ignore` + roher Raum                      3/3 rot  C
-//   J6  `const r = roomId as any; sendPoll(r, …)`          3/3 rot  B (`any`, wo die Marke verlangt wird)
-//   J7  `const f = manager.sendPoll.bind(manager); const r: any = roomId; f(r, …)`
-//                                                         3/3 rot  B
-//   J8  `const r: SendRoom = roomId as any; sendPoll(r, …)`
-//                                                         3/3 rot  A
-//   J9  `JSON.parse(…) as { roomId: SendRoom }`, dann `.roomId`
-//                                                         3/3 rot  D (Behauptung auf einen Typ mit Marke)
-//   J5  `roomId as unknown as SendRoom` (Gegenprobe)      3/3 rot  A — und `send-room-riegel.smoke.mjs` 3/3 rot
-//   J4  `sendRoomForReplay(roomId)` (Gegenprobe)          hier 0/3 — der Erzeuger liefert eine ECHTE
-//                                                         Marke; ihn ausserhalb der Nachsende-Tuer zu
-//                                                         rufen, faengt `send-room-riegel.smoke.mjs` (3/3 rot)
-//   J10 `const lade = <T,>(x: unknown): T => x as T; sendPoll(lade<SendRoom>(roomId), …)`
-//                                                         0/3 rot  GEHT DURCH — der strukturelle Rest aus
-//                                                         dem Kopf oben, gemessen statt behauptet
-//   JG  das Symbol der Marke umbenannt (`SEND_ROOM_MARKE` -> `MARKE_DES_RAUMS`)
-//                                                         0/3 rot  GRUEN GEBLIEBEN, wie es sein muss —
-//                                                         der Lauf findet die Marke an ihrer Datei, nicht
-//                                                         an ihrem Namen
+//   A15 Poll-Flush: `manager.sendPoll(roomId as any, …)` (J1)       3/3 rot
+//   A11 Termin-Flush: `sendCalendarInvite(roomId as never, …)`      3/3 rot
+//   A12 Text-Flush: `sendTaskDiscussion(roomId as never, …)` (M8)    3/3 rot
+//   A11b Termin-Flush ueber `<T>(x) => x as T` (M6)                  0/3 rot  GEHT HIER DURCH — in
+//                                                                   `delivery-diag.smoke.mjs` 3/3 rot,
+//                                                                   dort fragt der Nachbau das Register
+//   A13 Poll-Flush ueber `readLocalList<{ roomId: … }>` (M7)         0/3 rot  GEHT HIER DURCH — der Hook
+//   A14 Poll-Flush ueber `<T>(x) => x as T` (M6)                     0/3 rot  laeuft in Node nicht; der
+//                                                                   Manager weist beide zur Laufzeit ab
+//                                                                   (`send-room-ausweis.smoke.mjs`)
+//   G1  Pruefung, Aussteller, Parameter durchgehend umbenannt       0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
+//
+// AUS DER ZEIT, ALS DIESER LAUF DER RIEGEL WAR (gegen `d2862103`): die
+// Umgehungen aus 1825j — `@ts-expect-error`, `@ts-ignore`, Winkel-Cast, `any`
+// ueber eine Variable oder eine umbenannte Methode, eine Behauptung auf ein
+// Objekt mit Marke — waren je 3/3 rot; das Symbol der Marke umzubenennen
+// blieb gruen. An den vier Regeln hat sich seitdem nichts geaendert.
 //
 // DIE DREI ANKER HABEN KEINEN EIGENEN MUTANTEN: sie werden nur rot, wenn der Baum
 // die Marke nicht mehr verlangt oder die Nachsende-Tuer nicht mehr benutzt —
@@ -101,7 +81,9 @@ let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
 
 // Wer die Marke setzen darf — sonst niemand.
-const DARF_SETZEN = new Set(["src/app/lib/delivery-pipeline.ts", "src/app/lib/send-room.ts"]);
+// Seit 1825p entsteht der Ausweis nur noch in `send-room.ts` (`issue`); die Tuer
+// ruft ihn dort ab und behauptet nichts mehr.
+const DARF_SETZEN = new Set(["src/app/lib/send-room.ts"]);
 
 const cfg = ts.readConfigFile(path.join(ROOT, "tsconfig.json"), ts.sys.readFile);
 const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, ROOT);
@@ -112,13 +94,16 @@ const checker = program.getTypeChecker();
 const sendRoomFile = program.getSourceFile(path.join(ROOT, "src/app/lib/send-room.ts"));
 let marke = null;
 ts.forEachChild(sendRoomFile, (n) => {
-  if (ts.isTypeAliasDeclaration(n) && n.name.text === "SendRoom") marke = checker.getTypeAtLocation(n.name);
+  // Seit 1825p ein Interface (Ausweis-Objekt), vorher ein Typ-Alias auf `string`.
+  if ((ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) && n.name.text === "SendRoom") marke = checker.getTypeAtLocation(n.name);
 });
 ok(!!marke, "Vorbedingung: der Typ `SendRoom` ist gefunden");
 // Die Marke ist eine Eigenschaft mit einem eindeutigen Symbol als Schluessel.
-// Gesucht ist die, die in `send-room.ts` deklariert ist — ein String bringt
-// eigene Symbol-Eigenschaften mit (`Symbol.iterator`), die sind es nicht.
+// Gesucht ist die, die in `send-room.ts` deklariert ist UND einen Symbol-Namen
+// traegt (`__@…`) — ein String bringt eigene Symbol-Eigenschaften mit
+// (`Symbol.iterator`), und das Ausweis-Objekt hat daneben `roomId`.
 const markenProp = marke?.getProperties().find((p) =>
+  String(p.escapedName).startsWith("__@") &&
   (p.declarations ?? []).some((d) => rel(d.getSourceFile().fileName) === "src/app/lib/send-room.ts"));
 ok(!!markenProp, `Vorbedingung: die Marke traegt ihre Symbol-Eigenschaft (${markenProp?.escapedName})`);
 const stringTyp = checker.getStringType();

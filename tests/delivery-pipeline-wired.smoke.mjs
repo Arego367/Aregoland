@@ -251,6 +251,7 @@ const tuer = await import("../src/app/lib/delivery-pipeline.ts");
 const { DELIVERY_RULES, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFor, deliver } = tuer;
 const { sendDeliveryWake } = await import("../src/app/lib/delivery-push.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
+const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
 const { loadPendingMessages } = await import("../src/app/lib/chats.ts");
 
 let failed = 0;
@@ -529,7 +530,12 @@ function draht(sendResult, acked) {
   const gesehen = [];
   const manager = {
     ensureFreshConnection: (rid) => gesehen.push(`ensure:${rid}`),
-    send: async (rid) => {
+    // Seit 1825p bekommt der Sende-Weg einen Ausweis, keinen String. Die
+    // Attrappe fragt dasselbe Register wie der echte Manager — ein Fan-out, der
+    // seinen Raum selbst herstellt, bekaeme hier `false`.
+    send: async (raum) => {
+      const rid = admitSendRoom(raum, "attrappe");
+      if (rid === null) { gesehen.push("send:ohne-ausweis"); return false; }
       gesehen.push(`send:${rid}`);
       // Beim Senden an Beas Handy muss die Nachricht schon in der
       // Warteschlange liegen — `before-send` ist keine Behauptung, sondern hier

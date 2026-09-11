@@ -233,7 +233,11 @@ test('1816 Leitung: eine verlorene Quittung wird erfragt statt die Aufgabe noch 
     const msg = { _t: 'task_invite', taskId: 't-da', senderDeviceId: me.deviceId, senderName: 'Anna',
       task: { id: 't-da', title: 'Da' }, members: [], _ob: 'ob-t-da' };
     tasks.addTaskPending(room, { kind: 'task_invite', taskId: 't-da', msg, ackId: 'ob-t-da' } as any);
-    await (window as any).__p2p.sendTaskInvite(room, msg);
+    // Seit 1825p sendet dieser Weg nur mit Ausweis. Die Nachsende-Tür stellt
+    // ihn für genau diesen Aufruf aus; an der Leitung ändert das nichts.
+    const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+    await resendFromQueue({ kind: 'task', roomId: room, receipt: 'ob-t-da', unackedBefore: null, via: 'delta' },
+      (raum) => (window as any).__p2p.sendTaskInvite(raum, msg));
     void peer;
   }, { room, peer: b.deviceId });
   // Aufbau-Gegenprobe: sie ist bei Ben WIRKLICH angekommen. Ohne sie hieße
@@ -299,7 +303,11 @@ test('1816 Leitung: eine Datei, die schon da ist, kostet eine Frage statt der ga
     await chats.savePendingFile(room, { msgId: 'f-da', fileData: b64, fileName: 'da.jpg', fileMime: 'image/jpeg' });
     await chats.savePendingFile(room, { msgId: 'f-nie', fileData: b64.slice(0, 4000), fileName: 'nie.jpg', fileMime: 'image/jpeg' });
     const blob = new Blob([bytes], { type: 'image/jpeg' });
-    await (window as any).__p2p.sendFile(room, blob, 'da.jpg', 'image/jpeg', 'f-da');
+    // Seit 1825p sendet dieser Weg nur mit Ausweis. Die Nachsende-Tür stellt
+    // ihn für genau diesen Aufruf aus; an der Leitung ändert das nichts.
+    const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+    await resendFromQueue({ kind: 'file', roomId: room, receipt: 'f-da', unackedBefore: null, via: 'delta' },
+      (raum) => (window as any).__p2p.sendFile(raum, blob, 'da.jpg', 'image/jpeg', 'f-da'));
   }, { room, groesse: GROESSE });
   const datei = (await rahmenSeit(a.page, aVorDatei)).filter((r) => r.typ === 'file');
   // Aufbau-Gegenprobe: die Datei ist bei Ben WIRKLICH angekommen, und seine

@@ -5850,74 +5850,69 @@ SMOKE_TESTS=(
   #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
   #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
   tests/termin-haltbarkeit.smoke.mjs
-  # DER ZWEITE WEG HINAUS IST ZU (1661, Schritt E). Die Zustell-Tuer war bis
-  #        dahin eine BITTE: sie haelt, solange alle sie benutzen, und der
-  #        Naechste, der sie nicht kennt, leitet sich aus einer Geraete-Kennung
-  #        selbst einen Paar-Raum ab und ruft den Bytes-Weg direkt. Genau diese
-  #        Bauform hat das Deckblatt eingesammelt — dieselben Menschen haben
-  #        beides geschrieben, der Unterschied lag nie an der Sorgfalt (**S12**).
-  #        SEITDEM nehmen die Sende-Wege, die zu einer Zeile der Tabelle
-  #        gehoeren, keinen `string` mehr, sondern `SendRoom` — zur Laufzeit
-  #        derselbe String, die Marke lebt allein im Uebersetzer.
-  #        DIESER LAUF IST NICHT DER RIEGEL, DER RIEGEL IST tsc. Ein Lauf kann
-  #        das nicht besser belegen als der Uebersetzer selbst; gemessen ist es
-  #        als tsc-Mutanten T1/T2/T3 (Kreis-Nachricht, Klingeln, Kreis-Lebenslauf
-  #        je mit rohem Raum -> `TS2322`/`TS2345`, alle drei ROT), sie stehen im
-  #        Kopf von `src/app/lib/send-room.ts`.
-  #        WAS ER STATTDESSEN BEWACHT: die EINE Stelle, die der Uebersetzer
-  #        bewusst offen laesst. Es gibt zwei Quellen fuer die Marke — die Tuer,
-  #        und `sendRoomForReplay` fuers Nachliefern. Die zweite ist ein NAME,
-  #        kein Riegel: wer sie auf einen frisch abgeleiteten Raum anwendet,
-  #        kommt durch und hat dabei behauptet, es sei eine Wiederholung. Die
-  #        Ausnahme-Liste ist darum eine Ausnahme-Liste und keine
-  #        Vollstaendigkeits-Liste: sie muss nicht alles nennen, um richtig zu
-  #        sein, sie soll nur nicht WACHSEN. Kommt eine zweite Datei dazu, wird
-  #        das hier rot — nicht weil zwei falsch waere, sondern damit jemand
-  #        hinsieht, OB es wirklich eine Wiederholung ist.
-  #        SEIT 1825d IST DAS AUCH DER HALT „EIN NACHSENDE-WEG SENDET, OHNE ZU
-  #        MELDEN": die Liste hat genau EINEN Eintrag, die Nachsende-Tuer
-  #        (`delivery-resend.ts`), die jede Wiederholung an die Diagnose meldet.
-  #        Mintet ein Warteschlangen-Flush seinen Raum wieder selbst, ist das hier
-  #        rot (Mutant R1, gemessen im Kopf von `delivery-diag.smoke.mjs`).
+  # WOHER EIN SENDE-AUSWEIS KOMMT (1661 Schritt E, als Wert seit 1825p,
+  #        Card 0.57/0.68 — S12). Die Sende-Wege des P2PManager, die zu einer
+  #        Zeile der Zustell-Tabelle gehoeren, senden nur mit einem AUSWEIS aus
+  #        dem Register von `send-room.ts`; was der Manager damit tut, haelt
+  #        `send-room-ausweis.smoke.mjs` (zwei Eintraege tiefer). DIESER LAUF
+  #        haelt die andere Haelfte: jede Herkunft — Tuer, Nachsende-Tuer, erstes
+  #        Senden eines Aufgaben-Kommentars — ist genau EINMAL zu holen (zur
+  #        Laufzeit: ein zweites Holen wirft); ein Ausweis ist ein Wert (String,
+  #        Kopie, zurueckgelesener Eintrag sind keiner); die Nachsende-Tuer zieht
+  #        ihn nach dem Rueckruf ein, `deliver` am Ende der Zustellung. Dazu
+  #        statisch, welche Dateien einen Aussteller holen.
+  #        BIS 1825p HING ER AN EINEM NAMEN (`sendRoomForReplay`, nur in der
+  #        Nachsende-Tuer). Den gibt es nicht mehr: ein Name haelt keinen
+  #        generischen Helfer auf, ein Register schon (1825r).
   #        ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein
-  #        einziges NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei,
-  #        sie faellt dann ganz aus der Trefferliste oder wird nur halb
-  #        durchsucht (Card 0.56, gemessen an `spaces-domain.ts`). Ein Riegel,
-  #        der genau die Datei uebersieht, in der jemand vorbeigeht, waere
-  #        schlimmer als keiner.
-  #        VERLAESSLICHKEIT — gemessen, nicht geschaetzt. Gemessen gegen
-  #        origin/main 9693be8c samt Umbau: hier (Node 22.22.1) heil 3/3 gruen;
-  #        auf der Gate-Maschine (Node 22.23.2, einzeln gefahren) heil 3/3 gruen
-  #        und der Mutant S1 3/3 rot, danach wieder 3/3 gruen.
-  #        JEDER MUTANT MIT SEINEM HALT steht im Kopf des Laufs, nicht hier —
-  #        darunter einer, der ABSICHTLICH gruen bleibt (durchgehende Umbenennung
-  #        des Erzeugers): der Lauf haengt an einem NAMEN, weil der Name hier die
-  #        Zusicherung IST, er darf aber nicht an der Schreibweise haengen
-  #        (1575c). Hier steht bewusst keine Gesamtzahl (**A20**, 1661l).
+  #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
+  #        GEMESSEN gegen 50866bcb plus Umbau: hier heil gruen; Gate-Maschine
+  #        (Node 22.23.2, eigene Buehne) heil 3/3 gruen, der Mutant „das Register
+  #        nimmt jedes Objekt mit roomId" 3/3 rot. Jeder Mutant mit seinem Halt
+  #        steht im Kopf des Laufs. Dauer ~3 s.
   tests/send-room-riegel.smoke.mjs
-  # DIE HERKUNFT DER SENDE-MARKE (1825j, Card 0.68 — S12, S7). Der Eintrag
-  #        darueber (`send-room-riegel.smoke.mjs`, BEIM NAMEN) sucht nach
-  #        Schreibweisen: wer ruft den Erzeuger, wo steht `as SendRoom`. Der
-  #        Pruefer hat gemessen, dass `roomId as any`, ein `@ts-expect-error`
-  #        ueber dem rohen Raum und der Winkel-Cast `<SendRoom>roomId` damit
-  #        gruen blieben — ein Nachsende-Weg konnte ohne Meldung senden.
-  #        DIESER LAUF LIEST MIT DEM UEBERSETZER: er baut das Programm aus
-  #        `tsconfig.json` und prueft jede Stelle, an der die Marke VERLANGT
-  #        wird — dort keine Typ-Behauptung, kein `any`, kein Typ, den nur eine
-  #        Unterdrueckung durchliess; im ganzen Baum keine Behauptung auf einen
-  #        Typ, der die Marke (auch tief) traegt, ausser in den zwei Dateien, die
-  #        sie setzen. Was strukturell durchkommt (ein generischer Behaupter
-  #        `<T>(x) => x as T`), steht mit Grund im Kopf und in der Card.
-  #        GEMESSEN gegen d2862103 plus Umbau: hier heil gruen (122 Stellen, an
-  #        denen die Marke verlangt wird, 0 Verstoesse); Gate-Maschine heil 3/3
-  #        gruen, der `as any`-Mutant des Pruefers 3/3 rot. Alle Mutanten mit
-  #        der Regel, die griff, im Kopf der Datei — darunter der generische
-  #        Behaupter, der GRUEN bleibt (gemessen, nicht behauptet).
-  #        Laeuft mit Node allein (kein App-Code geladen, nur `typescript`),
-  #        hier ueber tsx wie die Nachbarn. Dauer ~40 s — das Programm zu bauen
-  #        ist der Preis; gefragt wird nur an Aufrufen mit markiertem Parameter
-  #        und bei `any`-Argumenten, sonst waeren es gemessen 67 s.
+  # DIE HERKUNFT DES SENDE-AUSWEISES — FRUEHWARNUNG (1825j; seit 1825p nicht
+  #        mehr der Riegel, Card 0.68). Der Riegel ist der Wert
+  #        (`send-room-ausweis.smoke.mjs`, der Eintrag darunter). DIESER LAUF
+  #        liest mit dem Uebersetzer und meldet beim Bauen, wo der Ausweis
+  #        verlangt wird und eine Behauptung, ein `any` oder eine Unterdrueckung
+  #        ankommt. Das saendete zur Laufzeit nie — an einer Tuer-Leitung hiesse
+  #        es aber, dass jede Zustellung dieser Sorte still erst ueber das
+  #        Nachsenden ankaeme. Die drei Umgehungen aus 1825j sind hier rot; ein
+  #        generischer Helfer und ein Eintrag ueber `readLocalList<T>` bleiben
+  #        hier GRUEN — die faengt der Wert, nicht dieser Lauf.
+  #        GEMESSEN gegen 50866bcb plus Umbau: hier heil gruen (106 Stellen, an
+  #        denen der Ausweis verlangt wird, 0 Verstoesse); Gate-Maschine (Node
+  #        22.23.2) heil 3/3 gruen. Mutanten im Kopf der Datei.
+  #        Laeuft mit Node allein (nur `typescript`), hier ueber tsx wie die
+  #        Nachbarn. Dauer ~40 s — das Programm zu bauen ist der Preis.
   tests/send-room-herkunft.smoke.mjs
+  # DER SENDE-AUSWEIS AM ECHTEN MANAGER (1825p, Card 0.68 — S12, S7). Der
+  #        Riegel gegen ein Nachsenden ohne Meldung liegt im WERT: jeder
+  #        Sende-Weg des P2PManager, dessen Parameter den Ausweis verlangt, fragt
+  #        als erste Anweisung das Register in `send-room.ts` und sendet ohne
+  #        gueltigen Ausweis nicht. Vorher lebte die Marke nur im Typ, und der
+  #        Pruefer hat drei Formen gemessen, die an tsc, eslint und beiden
+  #        Riegeln vorbei sendeten (1825r): ein generischer Helfer
+  #        `<T>(x) => x as T`, ein Eintrag ueber `readLocalList<T>`, und
+  #        `sendTaskDiscussion`, der gar keine Marke verlangte.
+  #        DIESER LAUF faehrt den echten Manager an einer Leitung, die
+  #        mitschreibt: FORM (der Ausweis geht nur an die Pruefung, als erste
+  #        Anweisung; die Wege leitet er aus dem Quelltext ab, die Pruefung
+  #        erkennt er an ihrem Import), NEIN (jede Form, die kein Ausweis ist, an
+  #        jedem Weg — danach kein Rahmen mehr auf der Leitung) und JA (mit
+  #        Ausweis geht es hinaus).
+  #        WAS DAS GATE NICHT SIEHT: die Nachsende-Fluesse in
+  #        `use-p2p-handlers.ts` laufen in Node nicht. Eine der drei Formen dort
+  #        laesst das Gate gruen — sendet aber nicht, weil dieser Manager es
+  #        nicht zulaesst; genau das misst dieser Lauf.
+  #        GEMESSEN gegen 50866bcb plus Umbau: hier heil gruen (168 Versuche,
+  #        168 Abweisungen, 0 Rahmen); Gate-Maschine (Node 22.23.2, eigene
+  #        Buehne) heil 3/3 gruen, der Mutant „das Register nimmt jedes Objekt
+  #        mit roomId" 3/3 rot. Jeder Mutant mit seinem Halt im Kopf der Datei —
+  #        darunter einer, der Pruefung, Aussteller und Parameter durchgehend
+  #        umbenennt und GRUEN bleibt. Dauer ~5 s.
+  tests/send-room-ausweis.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
   #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die
@@ -6909,11 +6904,14 @@ SMOKE_TESTS=(
   #        Warteschlange, Notweg aus dem gewaehlten Paar); die WELLE zaehlt, was
   #        ein Wiederverbinden auf einmal nachsendet und wie viel davon ueber den
   #        Notweg lief; zwei echte Flush-Ketten (Aufgaben, Termine) sind
-  #        gefahren. Dass KEIN Nachsende-Weg an ihr vorbeigeht, haelt tsc plus
-  #        `send-room-riegel.smoke.mjs` (Ausnahme-Liste mit dem einen Eintrag).
-  #        Gemessen gegen 738c6f97 plus Umbau: hier heil gruen (196 Pruefungen),
-  #        Gate-Maschine heil 3/3 gruen und R1 („der Termin-Flush mintet seinen
-  #        Raum selbst") 3/3 rot — hier wie in `send-room-riegel.smoke.mjs`.
+  #        gefahren. Dass KEIN Nachsende-Weg an ihr vorbeigeht, haelt seit
+  #        1825p der Manager selbst (`send-room-ausweis.smoke.mjs`); der
+  #        nachgebaute Manager hier fragt fuer die Wege mit Ausweis dasselbe
+  #        Register. Gemessen gegen 738c6f97 plus Umbau: hier heil gruen (196
+  #        Pruefungen), Gate-Maschine heil 3/3 gruen. SEIT 1825p, gegen
+  #        50866bcb: hier 204 Pruefungen gruen, Gate-Maschine 3/3 gruen; ein
+  #        Termin-Flush, der an der Nachsende-Tuer vorbei sendet (per Cast oder
+  #        ueber einen generischen Helfer), ist hier 3/3 rot.
   #        SEIT DER NACHMESSUNG (1825i/k): nur eine angenommene Sendung hat
   #        einen Weg, die Welle nennt vorn, was hinausging, und ein Anstoss ohne
   #        Wartendes schreibt keine Zeile. Gegen d2862103: hier 203 Pruefungen

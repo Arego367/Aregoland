@@ -474,6 +474,7 @@ const { DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
 const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts");
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
+const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
 const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts");
 // Als NAMENSRAUM, nicht einzeln: Abschnitt 6b zaehlt daraus die Exporte der
 // Heimat-Datei ab. Derselbe Modul-Zugriff fuer beides — was der Lauf benutzt und
@@ -1793,7 +1794,9 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
   const geschickt = [];
   const manager = {
     ensureFreshConnection: () => {},
-    send: async (roomId, text) => { geschickt.push({ roomId, text }); return true; },
+    // Seit 1825p ein Ausweis statt eines Strings — gelesen ueber dasselbe
+    // Register wie im echten Manager.
+    send: async (raum, text) => { geschickt.push({ roomId: admitSendRoom(raum, "attrappe"), text }); return true; },
   };
   // 1661b: `fanOutText` geht durch die Zustell-Tuer und weckt seither selbst —
   // der Weck-Griff ist darum Pflicht. Hier wird er nie gebraucht (der Manager
@@ -1802,6 +1805,7 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
   const res = await fanOutText(manager, me.deviceId, gHandy.deviceId, GEHEIM, "m-1561", waker);
 
   ok(geschickt.length > 0, `Gegenprobe: der Versand ist ueberhaupt gelaufen (${geschickt.length}× send)`);
+  ok(geschickt.every((x) => typeof x.roomId === "string"), "Gegenprobe: jede Sendung trug einen gueltigen Ausweis — sonst hiesse „nicht uebergeben“ nur „abgewiesen“");
   ok(!geschickt.some((x) => x.roomId === malloryRaum), "der Text wird Mallorys Raum NICHT uebergeben");
   ok(geschickt.some((x) => x.roomId === pcRaum), "das EHRLICHE Zweitgeraet des Verwalters bekommt ihn weiter");
   ok(res.delivered === true, "und der Versand gilt als zugestellt (P16: kein falsches Nein)");

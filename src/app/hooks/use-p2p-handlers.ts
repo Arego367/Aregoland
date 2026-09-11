@@ -855,7 +855,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           { kind: 'group-timeline', roomId, receipt: null, unackedBefore: 0, via: 'queue' },
           async (raum) => (await manager.sendGroupEvent({
             evt: item.evt,
-            perMemberRoomIds: [{ deviceId: peerId, roomId: raum }],
+            perMemberRoomIds: [{ deviceId: peerId, room: raum }],
           }))[0]?.delivered === true,
         );
         if (ok) removeGroupEventPending(roomId, item.key);
@@ -1240,7 +1240,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   text: item.text,
                   senderDeviceId: flushMe.deviceId,
                   senderName: flushMe.displayName,
-                  perMemberRoomIds: [{ deviceId: flushPeerId, roomId: raum }],
+                  perMemberRoomIds: [{ deviceId: flushPeerId, room: raum }],
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
                 }))[0]?.delivered === true,
@@ -1339,7 +1339,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   fileMime: f.fileMime,
                   senderDeviceId: fileMe.deviceId,
                   senderName: fileMe.displayName,
-                  perMemberRoomIds: [{ deviceId: filePeerId, roomId: raum }],
+                  perMemberRoomIds: [{ deviceId: filePeerId, room: raum }],
                   groupMeta: groupWireMeta(f.groupId!),
                   members,
                 }))[0]?.delivered === true,

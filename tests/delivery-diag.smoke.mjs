@@ -54,9 +54,9 @@
 // echte datachannel-Verbindung gelesen: `transport.selectedCandidatePairId`,
 // `networkType: "unknown"`). Die Relay-Richtung an echten Geraeten misst der
 // Pruefer (1825b). Auch nicht: dass KEIN Nachsende-Weg an der Nachsende-Tuer
-// vorbeigeht — das haelt der Uebersetzer (der markierte Raum ist nur dort zu
-// haben) zusammen mit `send-room-riegel.smoke.mjs` (Ausnahme-Liste mit genau
-// einem Eintrag). Abschnitt 14 faehrt zwei der drei Flush-Dateien echt; der
+// vorbeigeht — das haelt seit 1825p der Manager selbst: er sendet nur mit
+// gueltigem Ausweis (`send-room-ausweis.smoke.mjs`). Der nachgebaute Manager in
+// Abschnitt 14 fragt dafuer dasselbe Register. Abschnitt 14 faehrt zwei der drei Flush-Dateien echt; der
 // Hook (`use-p2p-handlers.ts`) laeuft in Node nicht und ist dort gedeckt.
 //
 // WIE VERLAESSLICH — gemessen gegen `0ffb62b2` (origin/main) plus diesen Umbau:
@@ -68,14 +68,17 @@
 // UND SEIT 1825i/j/k, gegen `d2862103` plus Umbau: hier heil GRUEN (203
 // Pruefungen); Gate-Maschine (v22.23.2, eigene Buehne) heil 3 von 3 GRUEN und
 // I1 3 von 3 ROT.
+// UND SEIT 1825p (der Sende-Ausweis als Wert), gegen `50866bcb` plus Umbau: hier
+// heil GRUEN (204 Pruefungen); Gate-Maschine heil 3 von 3 GRUEN.
 //
 // UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
 //
 //   hier, Node v22.22.1:                  heil GRUEN (196 Pruefungen)
 //   Gate-Maschine, Node v22.23.2
 //   (einzeln, eigene Buehne):             heil 3 von 3 GRUEN (196)  ·  R1 3 von 3 ROT
-//                                         (und `send-room-riegel.smoke.mjs` dort
-//                                         heil 3/3 gruen, R1 3/3 rot)
+//                                         (R1 rief den Erzeuger `sendRoomForReplay`,
+//                                         den es seit 1825p nicht mehr gibt —
+//                                         sein Nachfolger ist A11, unten)
 //
 // JEDER MUTANT MIT DEM HALT, AN DEM ER STIRBT (je 3 Laeufe, jeder vorher im
 // Baum nachgewiesen — der Harness bricht ab, wenn sein Muster nicht greift):
@@ -126,7 +129,11 @@
 //   — SEIT 1825d/f, je 3 Laeufe —
 //
 //   R1   Termin-Flush mintet seinen Raum selbst     3/3 rot  „drei Eintraege mit Zeile, drei Nachsende-Zeilen" (2)
-//        — derselbe Mutant in `send-room-riegel.smoke.mjs` 3/3 rot („steht nur in Nachliefer-Dateien")
+//        — seit 1825p gibt es den Erzeuger nicht mehr; der Nachfolger steht darunter:
+//   A11  Termin-Flush sendet an der Nachsende-Tuer vorbei, Raum per Cast    3/3 rot  derselbe Halt (2)
+//   A11b dasselbe ueber einen generischen Helfer `<T>(x) => x as T` (M6)   3/3 rot  derselbe Halt (2)
+//        (beide gegen 50866bcb plus Umbau; der Nachbau fragt das Register, darum rot —
+//        in `send-room-herkunft.smoke.mjs` ist A11 rot und A11b gruen)
 //   R15  Aufgaben-Flush sendet an der Tuer vorbei    3/3 rot  „drei Eintraege mit Zeile, drei Nachsende-Zeilen" (2)
 //   R2   die Nachsende-Tuer meldet nicht            3/3 rot  „je Nachsenden genau eine Zeile" (0)
 //   R3   Versuchs-Nummer falsch gerechnet (+1)      3/3 rot  „Versuch = zwei unquittierte Durchlaeufe + Tuer + dieses = 4"
@@ -233,6 +240,7 @@ const sonde = await import("../src/app/lib/delivery-diag.ts");
 const { registerDeliveryLineLookup, noteDeliveryReceipts, offerWakeResult, selectedPairFromStats, routeText, PROBE_TEXT: T } = sonde;
 const { NETWORK_UNKNOWN, connectionTypeLabel } = await import("../src/app/lib/network-type.ts");
 const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
+const { admitSendRoom, sendRoomRejections } = await import("../src/app/lib/send-room.ts");
 const { openResendWave } = sonde;
 const { addTaskPending, flushTaskPendingQueue } = await import("../src/app/lib/task-invitations.ts");
 const { addCalendarPending, flushCalendarPendingQueue } = await import("../src/app/lib/calendar-invitations.ts");
@@ -688,8 +696,8 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   clearProbe("delivery");
   const raeume = [];
   const ohne = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns", unackedBefore: 0, via: "queue" },
-    async (raum) => { raeume.push(raum); return false; });
-  ok(ohne === false && raeume.length === 1 && raeume[0] === zx.roomId, "Sonde aus: Rueckruf einmal, derselbe Raum, Ergebnis unveraendert");
+    async (raum) => { raeume.push(admitSendRoom(raum, "probe")); return false; });
+  ok(ohne === false && raeume.length === 1 && raeume[0] === zx.roomId, "Sonde aus: Rueckruf einmal, mit gueltigem Ausweis fuer denselben Raum, Ergebnis unveraendert");
   ok((await eintraege()).length === 0, "Sonde aus: kein Eintrag vom Nachsenden");
 
   setProbeEnabled("delivery", true);
@@ -882,17 +890,22 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
 // Manager. Jeder Eintrag MIT Zeile erscheint als Nachsenden mit seiner Sorte
 // und der Versuchs-Nummer aus dem Zaehler der Warteschlange; die ohne Zeile
 // (Aufgaben-Status, Termin-Antwort) erscheinen nicht — sie haben keine Sorte.
-// Dass kein Nachsende-Weg an der Tuer vorbei den markierten Raum bekommt,
-// haelt der Uebersetzer und `send-room-riegel.smoke.mjs`.
+// Dass kein Nachsende-Weg an der Tuer vorbei sendet, haelt der Manager selbst:
+// er sendet nur mit gueltigem Ausweis (`send-room-ausweis.smoke.mjs`). Der
+// nachgebaute Manager fragt fuer die Wege mit Ausweis DASSELBE Register — ein
+// Flush, der seinen Raum selbst herstellt, bekaeme hier `false` und stuende
+// ohne Nachsende-Zeile da.
 {
   const raum = `${ICH}:wq-peer-0000000000000`;
   const ja = async () => true;
+  const mitAusweis = async (r) => admitSendRoom(r, "nachbau") !== null;
+  const abgewiesenVorher = sendRoomRejections();
   const manager = {
     peerSupportsHaveAsk: () => false,
-    sendTaskInvite: ja, sendTaskStatusUpdate: ja, sendTaskListInvite: ja, sendTaskListItemStatus: ja,
-    sendTaskInviteRevoke: ja, sendTaskListInviteRevoke: ja, sendTaskInviteDecline: ja,
+    sendTaskInvite: mitAusweis, sendTaskStatusUpdate: ja, sendTaskListInvite: mitAusweis, sendTaskListItemStatus: ja,
+    sendTaskInviteRevoke: mitAusweis, sendTaskListInviteRevoke: mitAusweis, sendTaskInviteDecline: ja,
     sendTaskApprovalReport: ja, sendTaskApprovalDecision: ja, sendFamilyReward: ja,
-    sendCalendarInvite: ja, sendCalendarInviteCancel: ja, sendCalendarRsvp: ja, sendCalendarProposal: ja,
+    sendCalendarInvite: mitAusweis, sendCalendarInviteCancel: mitAusweis, sendCalendarRsvp: ja, sendCalendarProposal: ja,
     sendCalendarProposalResponse: ja, sendSlotRequest: ja, sendSlotResponse: ja, sendEventAlternativeProposal: ja,
   };
   addTaskPending(raum, { kind: "task_invite", taskId: "T1", ackId: "ob-t1", attempts: 1, msg: { _t: "task_invite", taskId: "T1" } });
@@ -908,6 +921,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   ok(z.some((l) => l.includes("(task)") && l.includes(`${T.resendAttempt} 3`)), "Aufgabe: Versuch 3 aus dem Zaehler der Warteschlange (1 unquittiert)");
   ok(z.some((l) => l.includes("(task-list)") && l.includes(`${T.resendAttempt} 2`)), "Liste: Versuch 2");
   ok(z.some((l) => l.includes("(calendar)") && l.includes(T.receiptExpected)), "Termin: Quittung erwartet");
+  ok(sendRoomRejections() === abgewiesenVorher, "die Flush-Ketten senden mit gueltigem Ausweis — keiner abgewiesen");
 }
 
 // ── Abschnitt 10: die Tuer wartet auf nichts von der Sonde ──────────────────

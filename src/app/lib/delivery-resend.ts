@@ -12,17 +12,16 @@
  *
  * DIE BAUFORM IST KEINE ZWEITE MESS-STELLE JE WEG, sondern ein Riegel: die
  * Sende-Wege des {@link P2PManager}, die zu einer Zeile der Zustell-Tabelle
- * gehören, nehmen einen {@link SendRoom} — und den bekommt ein Nachsende-Weg
- * NUR hier, im Rückruf von {@link resendFromQueue}. Wer eine Sendung dieser
- * Sorten aus einer Warteschlange noch einmal verschickt, geht also zwangsläufig
- * durch diese Funktion, und sie meldet an die Sonde (**S12**: unmöglich
- * gemacht, nicht verboten). Einen zweiten Weg zum Wiederholungs-Raum gibt es
- * nicht: `sendRoomForReplay` darf außer hier niemand rufen, und ein roher
- * Typ-Cast auf die Marke ist verboten — beides hält
- * `tests/send-room-riegel.smoke.mjs` im Gate. Die Umwege um den Namen herum
- * (`as any`, `@ts-expect-error`, der Winkel-Cast) fängt
- * `tests/send-room-herkunft.smoke.mjs` am Typ, nicht am Wortlaut; was sich
- * strukturell nicht fangen lässt, steht dort im Kopf und in Card 0.68.
+ * gehören, senden nur mit einem AUSWEIS ({@link SendRoom}) — und den bekommt
+ * ein Nachsende-Weg NUR hier, für die Dauer des Rückrufs von
+ * {@link resendFromQueue}. Der Manager prüft ihn beim Senden am Wert, nicht am
+ * Typ: ein String, ein zurückgelesener Eintrag, eine Kopie oder ein Ausweis
+ * nach dem Rückruf ist keiner, und der Weg sendet nicht. Wer eine Sendung
+ * dieser Sorten aus einer Warteschlange noch einmal verschickt, geht also
+ * zwangsläufig durch diese Funktion, und sie meldet an die Sonde (**S12**:
+ * unmöglich gemacht, nicht verboten). Die Herkunft „resend" holt dieses Modul
+ * beim Laden; ein zweites Mal gibt es sie nicht. Was trotzdem durchkommt, steht
+ * benannt im Kopf von `send-room.ts` und in Card 0.68.
  *
  * WAS DAMIT NICHT GEMELDET WIRD — benannt: Sendungen, die KEINE Zeile in der
  * Tabelle haben (Termin-Antwort, Vorschlag, Aufgaben-Status, Taschengeld,
@@ -38,7 +37,11 @@
 
 import { DELIVERY_RULES, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
-import { sendRoomForReplay, type SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, type SendRoom } from "@/app/lib/send-room";
+
+/** Der Aussteller der Nachsende-Tür — geholt beim Laden, nur hier. */
+const resendIssuer = claimSendRoomIssuer("resend");
+if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
 
 /** Was ein Nachsende-Weg über den Eintrag sagt, den er noch einmal verschickt. */
 export interface ResendRequest {
@@ -81,10 +84,11 @@ function expectationFor(req: ResendRequest): ReceiptExpectation | "none" {
  * Einen Eintrag aus einer Warteschlange noch einmal verschicken — und es der
  * Diagnose melden.
  *
- * `send` bekommt den markierten Raum und gibt zurück, ob die Leitung die Bytes
- * genommen hat (dieselbe Bedeutung wie an der Tür: angenommen, nicht
- * angekommen). Wirft `send`, wirft auch diese Funktion — gemeldet wird es als
- * nicht angenommen.
+ * `send` bekommt den Ausweis für den Raum und gibt zurück, ob die Leitung die
+ * Bytes genommen hat (dieselbe Bedeutung wie an der Tür: angenommen, nicht
+ * angekommen). Der Ausweis gilt nur, solange `send` läuft — wer ihn aufhebt und
+ * später benutzt, sendet nichts. Wirft `send`, wirft auch diese Funktion —
+ * gemeldet wird es als nicht angenommen.
  */
 export async function resendFromQueue(
   req: ResendRequest,
@@ -99,10 +103,12 @@ export async function resendFromQueue(
     via: req.via,
   });
   let ok = false;
+  const room = resendIssuer.issue(req.roomId);
   try {
-    ok = await send(sendRoomForReplay(req.roomId));
+    ok = await send(room);
     return ok;
   } finally {
+    resendIssuer.revoke(room);
     note?.done(ok);
   }
 }

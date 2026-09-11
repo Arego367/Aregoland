@@ -2047,7 +2047,7 @@ export default function App() {
     for (const t of targets) manager.connect(t.roomId);
     const results = await manager.sendGroupEvent({
       evt,
-      perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, roomId: t.roomId })),
+      perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, room: t.room })),
     });
     const how = deliveryWakeFor("group-timeline");
     return settleGroupFanout(evt, targets, results, (deviceId) => {
@@ -2290,7 +2290,7 @@ export default function App() {
             for (const ziel of groupCallRungRef.current) {
               if (joined.has(ziel.deviceId)) continue;
               const rid = ziel.roomId;
-              void manager.sendGroupCallCancel(rid, { _t: "group_call_cancel", callSpaceId, senderDeviceId: me.deviceId });
+              void manager.sendGroupCallCancel(ziel.room, { _t: "group_call_cancel", callSpaceId, senderDeviceId: me.deviceId });
               // Auch die NATIVE Klingel-Benachrichtigung wegräumen (wie 1:1) —
               // sonst klingelt ein gesperrtes Gerät endlos weiter.
               if (!groupCallCancelledRef.current.has(ziel.deviceId)) {
@@ -2509,7 +2509,7 @@ export default function App() {
       let attempts = 0;
       const tryRing = () => {
         if (groupCallSpaceIdRef.current !== callSpaceId) return; // aufgelegt
-        void manager.sendGroupCallRing(rid, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+        void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
           if (sent) return;
           attempts += 1;
           if (attempts < 10) setTimeout(tryRing, 3000);
@@ -2663,7 +2663,7 @@ export default function App() {
       };
       const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
         send: async (t) => {
-          const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, roomId: t.roomId }] });
+          const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         park: (t) => { savePendingMessage(t.roomId, msgId, text, data.roomId); },
@@ -2735,7 +2735,7 @@ export default function App() {
       // der Flush sendet als group_file nach.
       const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
         send: async (t) => {
-          const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, roomId: t.roomId }] });
+          const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen dort

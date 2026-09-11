@@ -171,11 +171,17 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
   // Aufbau-Gegenprobe: ueber DIESE Leitung kommt ueberhaupt etwas an. Ohne sie
   // hiesse ein spaeteres „nichts angekommen" gar nichts.
   await a.page.evaluate(async ({ gid, room, peer }) => {
+    // Seit 1825p sendet der Gruppen-Weg nur mit Ausweis — hier von der Tür,
+    // wie in App.tsx (dispatchGroupEvent). Der Raum ist derselbe.
+    const { deliveryTargetsFor } = await import('/src/app/lib/delivery-pipeline.ts');
+    const ich = JSON.parse(localStorage.getItem('aregoland_identity')!).deviceId;
+    const [ziel] = deliveryTargetsFor('group-timeline', { fromDeviceId: ich, anchors: [peer] });
+    if (!ziel || ziel.roomId !== room) throw new Error('Aufbau: die Tür liefert nicht den verdrahteten Raum');
     await (window as any).__p2p.sendGroupEvent({
       evt: { _t: 'group_event', groupId: gid, action: 'meta_updated', groupMeta: { name: 'Probe' },
              senderDeviceId: JSON.parse(localStorage.getItem('aregoland_identity')!).deviceId,
              senderName: 'Anna', ts: new Date().toISOString() },
-      perMemberRoomIds: [{ deviceId: peer, roomId: room }],
+      perMemberRoomIds: [{ deviceId: peer, room: ziel.room }],
     });
   }, { gid: GID, room, peer: b.deviceId });
   await expect.poll(() => b.page.evaluate(() => (window as any).__empfangen.map((e: any) => e.evt.action)),
@@ -189,11 +195,14 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
     const w = window as any;
     const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
     let lauf: Promise<void> | undefined;
-    // dispatchGroupEvent aus App.tsx, Zeile fuer Zeile.
+    // dispatchGroupEvent aus App.tsx, Zeile fuer Zeile — seit 1661 mit den
+    // Zielen der Tuer, seit 1825p mit ihrem Ausweis.
+    const { deliveryTargetsFor } = await import('/src/app/lib/delivery-pipeline.ts');
     const dispatch = async (evt: any, recipients: any[]) => {
-      for (const r of recipients) w.__p2p.connect(r.roomId);
-      const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: recipients });
-      return settleGroupFanout(evt, recipients, results, () => { /* Weck-Ruf: hier ohne */ });
+      const targets = deliveryTargetsFor('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) });
+      for (const t of targets) w.__p2p.connect(t.roomId);
+      const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
+      return settleGroupFanout(evt, targets, results, () => { /* Weck-Ruf: hier ohne */ });
     };
     removeGroupForMe(gid, () => {
       lauf = sendGroupEventToMembers(
@@ -259,10 +268,13 @@ test('GEGENPROBE Leitung: mit dem Stand vor 1484 kommt bei Ben nichts an', async
     const w = window as any;
     const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
     let lauf: any;
+    // Wie oben: die Ziele und ihr Ausweis kommen von der Tuer (1825p).
+    const { deliveryTargetsFor } = await import('/src/app/lib/delivery-pipeline.ts');
     const dispatch = async (evt: any, recipients: any[]) => {
-      for (const r of recipients) w.__p2p.connect(r.roomId);
-      const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: recipients });
-      return settleGroupFanout(evt, recipients, results, () => {});
+      const targets = deliveryTargetsFor('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) });
+      for (const t of targets) w.__p2p.connect(t.roomId);
+      const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
+      return settleGroupFanout(evt, targets, results, () => {});
     };
     removeGroupForMe(gid, () => {
       lauf = sendGroupEventToMembers(

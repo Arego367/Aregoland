@@ -177,11 +177,20 @@
  */
 
 import { deriveRoomId } from "@/app/auth/share";
-import type { SendRoom } from "@/app/lib/send-room";
+import { claimSendRoomIssuer, type SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
+
+/**
+ * DER AUSSTELLER DER TÜR ({@link claimSendRoomIssuer}). Geholt beim Laden und
+ * nur hier: jede Herkunft gibt es genau einmal, wer „door" nach diesem Modul
+ * holen will, bekommt einen Fehler. Im Entwicklungs-Server gibt ein Neuladen
+ * dieses Moduls die Herkunft vorher zurück.
+ */
+const doorIssuer = claimSendRoomIssuer("door");
+if (import.meta.hot) import.meta.hot.dispose(() => doorIssuer.release());
 
 /**
  * Die Sende-Ack-Kennung (`_ob`) EINER Zustellung an EIN Ziel — oder `null`.
@@ -1029,12 +1038,17 @@ export interface DeliveryTarget {
   /**
    * Der Paar-Raum `sort([meinGerät, Ziel-Gerät])` — eine Aushandlung je Raum.
    *
-   * TRÄGT DIE SENDE-MARKE ({@link SendRoom}, Schritt E). Die gebrandeten
-   * Sende-Wege des {@link P2PManager} nehmen nur solche Räume; ein Feature kann
-   * sich also keinen bauen, sondern muss hier durch. Zur Laufzeit ist es
-   * derselbe String wie vorher.
+   * Nur zum Lesen — Verbinden, Vormerken, Anzeigen. Gesendet wird mit
+   * {@link DeliveryTarget.room}; ein Raum-String öffnet keinen Sende-Weg.
    */
-  roomId: SendRoom;
+  roomId: string;
+  /**
+   * DER AUSWEIS für diesen Raum ({@link SendRoom}). Die Sende-Wege des
+   * {@link P2PManager}, die zu einer Zeile gehören, nehmen nur ihn und prüfen
+   * beim Senden, dass er von hier kommt und nicht eingezogen ist. Was
+   * {@link deliver} ausstellt, zieht es am Ende der Zustellung wieder ein.
+   */
+  room: SendRoom;
   /** Hauptgerät-Marker der Gegenseite. Reine Beschriftung, entscheidet kein Ziel. */
   isMain: boolean;
   /**
@@ -1191,10 +1205,11 @@ export function deliveryTargetsFor(kind: DeliveryKind, req: DeliveryRequest): De
   const add = (deviceId: string, isMain: boolean, isAnchor: boolean) => {
     if (!deviceId || deviceId === req.fromDeviceId || seen.has(deviceId)) return;
     seen.add(deviceId);
-    // HIER WIRD DIE SENDE-MARKE GESETZT, und nur hier: Der Raum entsteht in
-    // demselben Ausdruck, in dem die Zeile der Sorte gerade entschieden hat, dass
-    // dieses Gerät ein Ziel ist. Genau das ist die Zusage, die die Marke trägt.
-    out.push({ deviceId, roomId: deriveRoomId(req.fromDeviceId, deviceId) as SendRoom, isMain, isAnchor });
+    // HIER ENTSTEHT DER AUSWEIS, und nur hier: in demselben Ausdruck, in dem die
+    // Zeile der Sorte gerade entschieden hat, dass dieses Gerät ein Ziel ist.
+    // Genau das ist die Zusage, die er trägt.
+    const roomId = deriveRoomId(req.fromDeviceId, deviceId);
+    out.push({ deviceId, roomId, room: doorIssuer.issue(roomId), isMain, isAnchor });
   };
 
   switch (rule.how) {
@@ -1332,6 +1347,25 @@ export async function deliver(
   }
 
   const targets = deliveryTargetsFor(kind, req);
+  // DER AUSWEIS GILT FÜR DIESE ZUSTELLUNG, NICHT DARÜBER HINAUS. Was liegen
+  // bleibt, ist als Raum-String vorgemerkt und geht über die Nachsende-Tür
+  // wieder hinaus — dort bekommt es seinen eigenen Ausweis und wird gemeldet.
+  // Ein Ziel, das jemand aus dem Ergebnis aufhebt, sendet danach nichts mehr.
+  try {
+    return await deliverToTargets(kind, req, wire, targets);
+  } finally {
+    for (const t of targets) doorIssuer.revoke(t.room);
+  }
+}
+
+/** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
+async function deliverToTargets(
+  kind: DeliveryKind,
+  req: DeliveryRequest,
+  wire: DeliveryWire,
+  targets: DeliveryTarget[],
+): Promise<DeliveryOutcome> {
+  const rule = DELIVERY_RULES[kind];
   // DIE SONDE (Card 0.68). `null`, solange sie aus ist — dann steht jede
   // `probe?.`-Zeile unten still, und die Tür tut genau, was sie ohne tut. Ist
   // sie an, wartet die Tür trotzdem auf nichts von ihr: gemessen wird daneben.

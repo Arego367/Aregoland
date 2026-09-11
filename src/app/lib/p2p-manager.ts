@@ -50,7 +50,7 @@ import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/mensche
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { absorbGroupActorProof, groupPacketJson } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
-import type { SendRoom } from '@/app/lib/send-room';
+import { admitSendRoom, type SendRoom } from '@/app/lib/send-room';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
@@ -307,7 +307,9 @@ export interface P2PGroupEvent {
 //       nicht braucht (gleiches WLAN), gewinnt einen Anruf, der sonst an der 30-s-
 //       Klingel-Frist gestorben wäre.
 
-const SIGNALING_HTTP_BASE = import.meta.env.VITE_SIGNALING_HTTP_URL ?? '';
+// Dieselbe Lese-Form wie in `spaces-api.ts`/`space-bans.ts`: unter Vite gleich,
+// und unter Node (Prüfläufe am echten Manager) fehlt `env` einfach.
+const SIGNALING_HTTP_BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 const TURN_REFRESH_MARGIN_MS = 5 * 60 * 1000; // 5 Min vor Ablauf erneuern
 
 /**
@@ -2320,7 +2322,9 @@ export class P2PManager {
     setTimeout(() => this.statusCb?.(roomId, 'connected', null), 0);
   }
 
-  async send(roomId: SendRoom, text: string, msgId?: string): Promise<boolean> {
+  async send(room: SendRoom, text: string, msgId?: string): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'send');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2529,12 +2533,17 @@ export class P2PManager {
    * (flushAfterSignalConverged → 'connected') schickt ihn nach.
    */
   async sendTaskDiscussion(
-    roomId: string,
+    room: SendRoom,
     text: string,
     msgId: string,
     relatedTaskId: string,
     relatedTaskTitle: string,
   ): Promise<boolean> {
+    // Verlangt den Ausweis, obwohl er keine eigene Zeile hat: er schickt
+    // Einträge der Sorte `message` (dieselbe Warteschlange), und ein Nachsenden,
+    // das ihn direkt ruft, ginge sonst ohne Meldung hinaus (1825r, M8).
+    const roomId = admitSendRoom(room, 'sendTaskDiscussion');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2632,7 +2641,9 @@ export class P2PManager {
    * angenommen (Bestands-Einträge der Wiederhol-Queue, kleine Anhänge) und
    * einmalig zum Blob gemacht.
    */
-  async sendFile(roomId: SendRoom, source: Blob | string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
+  async sendFile(room: SendRoom, source: Blob | string, fileName: string, fileMime: string, msgId: string): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendFile');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2719,7 +2730,9 @@ export class P2PManager {
   }
 
   /** Sendet eine Kalender-Einladung verschlüsselt über den DataChannel */
-  async sendCalendarInvite(roomId: SendRoom, invite: CalendarInviteMessage): Promise<boolean> {
+  async sendCalendarInvite(room: SendRoom, invite: CalendarInviteMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendCalendarInvite');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2731,7 +2744,9 @@ export class P2PManager {
   }
 
   /** Sendet eine Einladungs-Absage (Organizer → Eingeladener) über den DataChannel (142b) */
-  async sendCalendarInviteCancel(roomId: SendRoom, msg: CalendarInviteCancelMessage): Promise<boolean> {
+  async sendCalendarInviteCancel(room: SendRoom, msg: CalendarInviteCancelMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendCalendarInviteCancel');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -2909,7 +2924,9 @@ export class P2PManager {
    * Chat-Datei-Mechanik (Backpressure wie sendFile). Fail-closed wie Gruppen-
    * Pakete: über eine ungeprüfte Leitung geht kein Moment raus.
    */
-  async sendMoment(roomId: SendRoom, moment: MomentWire & { photo?: string; video?: string }): Promise<boolean> {
+  async sendMoment(room: SendRoom, moment: MomentWire & { photo?: string; video?: string }): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendMoment');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2952,7 +2969,9 @@ export class P2PManager {
   }
 
   /** Zieht einen Moment beim Empfänger zurück (nur der Autor wird akzeptiert). */
-  async sendMomentRevoke(roomId: SendRoom, msg: MomentRevokeMessage, groupId?: string): Promise<boolean> {
+  async sendMomentRevoke(room: SendRoom, msg: MomentRevokeMessage, groupId?: string): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendMomentRevoke');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -2963,7 +2982,9 @@ export class P2PManager {
   }
 
   /** Sendet eine Herz-Reaktion auf einen Moment. */
-  async sendMomentReact(roomId: SendRoom, msg: MomentReactMessage, groupId?: string): Promise<boolean> {
+  async sendMomentReact(room: SendRoom, msg: MomentReactMessage, groupId?: string): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendMomentReact');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -2975,7 +2996,9 @@ export class P2PManager {
   }
 
   /** Klingelt ein Gerät für einen Gruppen-Anruf an (live-only, keine Outbox). */
-  async sendGroupCallRing(roomId: SendRoom, msg: GroupCallRingMessage): Promise<boolean> {
+  async sendGroupCallRing(room: SendRoom, msg: GroupCallRingMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendGroupCallRing');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -2986,7 +3009,9 @@ export class P2PManager {
   }
 
   /** Beendet ein laufendes Gruppen-Anruf-Klingeln beim Empfänger. */
-  async sendGroupCallCancel(roomId: SendRoom, msg: GroupCallCancelMessage): Promise<boolean> {
+  async sendGroupCallCancel(room: SendRoom, msg: GroupCallCancelMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendGroupCallCancel');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -3021,7 +3046,9 @@ export class P2PManager {
   }
 
   /** Sendet einen Pinnwand-Eintrag (11.18) an ein Mitglieder-Gerät. */
-  async sendPinboard(roomId: SendRoom, msg: PinboardMessage): Promise<boolean> {
+  async sendPinboard(room: SendRoom, msg: PinboardMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendPinboard');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3033,7 +3060,9 @@ export class P2PManager {
   }
 
   /** Sendet eine „Wer bringt was"-Liste (11.19) an ein Mitglieder-Gerät. */
-  async sendBringList(roomId: SendRoom, msg: BringListMessage): Promise<boolean> {
+  async sendBringList(room: SendRoom, msg: BringListMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendBringList');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3057,7 +3086,9 @@ export class P2PManager {
   }
 
   /** Sendet eine Abstimmung (11.21) an ein Mitglieder-Gerät. */
-  async sendPoll(roomId: SendRoom, msg: PollMessage): Promise<boolean> {
+  async sendPoll(room: SendRoom, msg: PollMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendPoll');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3069,7 +3100,9 @@ export class P2PManager {
   }
 
   /** Sendet einen Stundenplan (11.28) an ein Mitglieder-Gerät. */
-  async sendTimetablePlan(roomId: SendRoom, msg: TimetablePlanMessage): Promise<boolean> {
+  async sendTimetablePlan(room: SendRoom, msg: TimetablePlanMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendTimetablePlan');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3081,7 +3114,9 @@ export class P2PManager {
   }
 
   /** Sendet ein Kosten-Item (11.22) an ein Mitglieder-Gerät. */
-  async sendCostItem(roomId: SendRoom, msg: CostItemMessage): Promise<boolean> {
+  async sendCostItem(room: SendRoom, msg: CostItemMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendCostItem');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3093,7 +3128,9 @@ export class P2PManager {
   }
 
   /** Sendet ein Budget-Item (11.23) an ein Mitglieder-Gerät. */
-  async sendBudgetItem(roomId: SendRoom, msg: BudgetItemMessage): Promise<boolean> {
+  async sendBudgetItem(room: SendRoom, msg: BudgetItemMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendBudgetItem');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3205,7 +3242,9 @@ export class P2PManager {
   }
 
   /** Sendet einen Kommentar zu einem Moment. */
-  async sendMomentComment(roomId: SendRoom, msg: MomentCommentMessage, groupId?: string): Promise<boolean> {
+  async sendMomentComment(room: SendRoom, msg: MomentCommentMessage, groupId?: string): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendMomentComment');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3216,7 +3255,9 @@ export class P2PManager {
     } catch { return false; }
   }
 
-  async sendTaskInvite(roomId: SendRoom, msg: TaskInviteMessage): Promise<boolean> {
+  async sendTaskInvite(room: SendRoom, msg: TaskInviteMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendTaskInvite');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3240,7 +3281,9 @@ export class P2PManager {
   }
 
   /** Sendet eine Listen-Einladung verschlüsselt über den DataChannel (1108d) */
-  async sendTaskListInvite(roomId: SendRoom, msg: TaskListInviteMessage): Promise<boolean> {
+  async sendTaskListInvite(room: SendRoom, msg: TaskListInviteMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendTaskListInvite');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     if (await this.chatFailClosed(roomId)) return false;
@@ -3264,7 +3307,9 @@ export class P2PManager {
   }
 
   /** Sendet den Rückzug einer geteilten Liste (Ersteller hat gelöscht / Mitglied entfernt, 817b) */
-  async sendTaskListInviteRevoke(roomId: SendRoom, msg: TaskListInviteRevokeMessage): Promise<boolean> {
+  async sendTaskListInviteRevoke(room: SendRoom, msg: TaskListInviteRevokeMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendTaskListInviteRevoke');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -3275,7 +3320,9 @@ export class P2PManager {
   }
 
   /** Sendet den Rückzug einer geteilten Aufgabe (Sender hat gelöscht) */
-  async sendTaskInviteRevoke(roomId: SendRoom, msg: TaskInviteRevokeMessage): Promise<boolean> {
+  async sendTaskInviteRevoke(room: SendRoom, msg: TaskInviteRevokeMessage): Promise<boolean> {
+    const roomId = admitSendRoom(room, 'sendTaskInviteRevoke');
+    if (roomId === null) return false;
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
@@ -3517,7 +3564,7 @@ export class P2PManager {
     text: string;
     senderDeviceId: string;
     senderName: string;
-    perMemberRoomIds: Array<{ deviceId: string; roomId: SendRoom }>;
+    perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
@@ -3534,12 +3581,17 @@ export class P2PManager {
       members: args.members,
     }, args.groupId);
     for (const target of args.perMemberRoomIds) {
-      const c = this.conns.get(target.roomId);
+      const roomId = admitSendRoom(target.room, 'sendGroupText');
+      if (roomId === null) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
+      const c = this.conns.get(roomId);
       // 664: gleiche Strenge wie der 1:1-send (chatFailClosed) — kein
       // Gruppen-Inhalt ueber die ungepruefte ECDH-Leitung oder bei 'changed'-
       // Sicherheitsnummer. delivered:false legt der Aufrufer pro Ziel-Room in
       // die Pending-Queue; der Signal-Konvergenz-/Reconnect-Flush reicht nach.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -3566,7 +3618,7 @@ export class P2PManager {
     fileMime: string;
     senderDeviceId: string;
     senderName: string;
-    perMemberRoomIds: Array<{ deviceId: string; roomId: SendRoom }>;
+    perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
@@ -3578,9 +3630,14 @@ export class P2PManager {
       : args.fileData;
     const totalChunks = chunkCountForSize(blob.size);
     for (const target of args.perMemberRoomIds) {
-      const c = this.conns.get(target.roomId);
+      const roomId = admitSendRoom(target.room, 'sendGroupFile');
+      if (roomId === null) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
+      const c = this.conns.get(roomId);
       // 664: fail-closed wie beim 1:1-sendFile — keine ungepruefte Leitung.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }
@@ -3600,7 +3657,7 @@ export class P2PManager {
         }, args.groupId);
         const metaEncrypted = await this.encryptForConn(c, meta, 'file');
         c.channel.send(metaEncrypted);
-        const fromIdx = await this.awaitResumePoint(target.roomId, args.msgId, blob.size);
+        const fromIdx = await this.awaitResumePoint(roomId, args.msgId, blob.size);
         await this.streamFileChunks(c, blob, totalChunks, fromIdx, (idx, data) =>
           JSON.stringify({
             _t: 'group_file_chunk',
@@ -3625,17 +3682,22 @@ export class P2PManager {
    */
   async sendGroupEvent(args: {
     evt: P2PGroupEvent;
-    perMemberRoomIds: Array<{ deviceId: string; roomId: SendRoom }>;
+    perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = await groupPacketJson(args.evt, args.evt.groupId);
     for (const target of args.perMemberRoomIds) {
-      const c = this.conns.get(target.roomId);
+      const roomId = admitSendRoom(target.room, 'sendGroupEvent');
+      if (roomId === null) {
+        results.push({ deviceId: target.deviceId, delivered: false });
+        continue;
+      }
+      const c = this.conns.get(roomId);
       // 664: fail-closed — Lifecycle-Events (Namen, Mitgliederlisten) gehen
       // ebenfalls nicht ueber die ungepruefte Leitung. Der Aufrufer wertet die
       // delivered-Ergebnisse aus und legt nicht zugestellte Events in die
       // Event-Outbox (group-event-pending) — der Reconnect-Flush reicht nach.
-      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(target.roomId))) {
+      if (!this.isEncryptionReady(c) || (await this.chatFailClosed(roomId))) {
         results.push({ deviceId: target.deviceId, delivered: false });
         continue;
       }

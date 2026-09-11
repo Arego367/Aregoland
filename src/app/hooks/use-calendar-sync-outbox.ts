@@ -105,6 +105,21 @@ import { addTimetablePending, type TimetablePlan } from "@/app/lib/group-timetab
 import { addCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending } from "@/app/lib/group-attachments";
+import { claimSendRoomIssuer } from '@/app/lib/send-room';
+
+/**
+ * DER EINMAL-AUSWEIS FÜR DAS ERSTE SENDEN EINES AUFGABEN-KOMMENTARS.
+ *
+ * Der Kommentar geht heute an der Zustell-Tür vorbei (Deckblatt 1851 misst, ob
+ * er an andere Geräte gehört als eine Nachricht). Sein Sende-Weg verlangt aber
+ * einen Ausweis, denn er schickt Einträge der Sorte `message` — ein Nachsenden,
+ * das ihn direkt ruft, ginge sonst ohne Meldung hinaus. Also stellt sich das
+ * erste Senden hier seinen Ausweis selbst aus, und der gilt für GENAU EIN
+ * Senden. Die Herkunft holt dieses Modul beim Laden; kein anderes kann sie
+ * haben. Wandert der Kommentar durch die Tür, fällt diese Herkunft weg.
+ */
+const beforeDoorIssuer = claimSendRoomIssuer('before-door');
+if (import.meta.hot) import.meta.hot.dispose(() => beforeDoorIssuer.release());
 
 /**
  * Calendar/Task/Room-Task outbox: listens to `aregoland-send-*` CustomEvents
@@ -178,7 +193,7 @@ export function useCalendarSyncOutbox(opts: {
       const mitAck = (t: DeliveryTarget, ack: AckId): CalendarInviteMessage =>
         ack ? { ...einladung(t), _ob: ack } : einladung(t);
       await deliver("calendar", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds }, {
-        send: (t, ack) => manager.sendCalendarInvite(t.roomId, mitAck(t, ack)),
+        send: (t, ack) => manager.sendCalendarInvite(t.room, mitAck(t, ack)),
         park: (t, ack) => {
           const item: PendingCalendarItem = {
             kind: 'invite', eventId: ev.id, invite: mitAck(t, ack), ackId: ack ?? undefined,
@@ -230,7 +245,7 @@ export function useCalendarSyncOutbox(opts: {
       // beim Empfänger einen Termin stehen, der nicht mehr gilt — dieselbe
       // Klasse Fehler wie die verlorene Einladung.
       await deliver("calendar-revoke", { fromDeviceId: myDeviceId, anchors: detail.inviteeDeviceIds }, {
-        send: (t, ack) => manager.sendCalendarInviteCancel(t.roomId, ack ? { ...cancel, _ob: ack } : cancel),
+        send: (t, ack) => manager.sendCalendarInviteCancel(t.room, ack ? { ...cancel, _ob: ack } : cancel),
         park: (t, ack) => {
           const item: PendingCalendarItem = {
             kind: 'invite_cancel',
@@ -401,7 +416,7 @@ export function useCalendarSyncOutbox(opts: {
           // Delta-Nachlieferung, keine Aussage über den Erfolg.
           else markPacketSent(packetKey(t.roomId, 'task_invite', detail.msg.taskId));
         },
-        send: (t, ack) => manager.sendTaskInvite(t.roomId, paket(ack)),
+        send: (t, ack) => manager.sendTaskInvite(t.room, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -428,7 +443,7 @@ export function useCalendarSyncOutbox(opts: {
         // Kosten/Budget) — der Momente-Versand war als einziger ohne. Steht die
         // Leitung noch nicht, ginge der Versand sonst unnötig erst in die Pending.
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendMoment(t.roomId, wire),
+        send: (t) => manager.sendMoment(t.room, wire),
         // In die Outbox kommt die SPEICHER-Form (ohne Bytes) — genau darum ging
         // es bei 1461: ein Post mit Foto in sechs offline Leitungen füllte den
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
@@ -447,7 +462,7 @@ export function useCalendarSyncOutbox(opts: {
       // daraus wählt die Tür die STILLE Weck-Sorte. Der Satz darüber stand
       // vorher als getippte Zeichenkette `'revoke'` daneben.
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
-        send: (t) => manager.sendMomentRevoke(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        send: (t) => manager.sendMomentRevoke(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -456,7 +471,7 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ msg: MomentReactMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        send: (t) => manager.sendMomentReact(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        send: (t) => manager.sendMomentReact(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -465,7 +480,7 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{ msg: MomentCommentMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
-        send: (t) => manager.sendMomentComment(t.roomId, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
+        send: (t) => manager.sendMomentComment(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -524,7 +539,7 @@ export function useCalendarSyncOutbox(opts: {
         park: (t, ack) => {
           addTaskPending(t.roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
         },
-        send: (t, ack) => manager.sendTaskInviteRevoke(t.roomId, paket(ack)),
+        send: (t, ack) => manager.sendTaskInviteRevoke(t.room, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -557,7 +572,7 @@ export function useCalendarSyncOutbox(opts: {
         // Wie beim Aufgaben-Rückzug: der überholte Listen-Invite fliegt vor dem
         // Senden aus der Warteschlange.
         ensure: (t) => { removeTaskPending(t.roomId, 'task_list_invite', detail.msg.listId); },
-        send: (t, ack) => manager.sendTaskListInviteRevoke(t.roomId, rueckzug(ack)),
+        send: (t, ack) => manager.sendTaskListInviteRevoke(t.room, rueckzug(ack)),
         park: (t, ack) => {
           addTaskPending(t.roomId, {
             kind: 'task_list_invite_revoke', listId: detail.msg.listId, msg: rueckzug(ack), ackId: ack ?? undefined,
@@ -643,7 +658,7 @@ export function useCalendarSyncOutbox(opts: {
           if (phase === "queued") recordContactSend(t.roomId, 'task_list_invite', detail.msg.listId);
           else markPacketSent(packetKey(t.roomId, 'task_list_invite', detail.msg.listId));
         },
-        send: (t, ack) => manager.sendTaskListInvite(t.roomId, paket(ack)),
+        send: (t, ack) => manager.sendTaskListInvite(t.room, paket(ack)),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -805,7 +820,7 @@ export function useCalendarSyncOutbox(opts: {
       // fälschlich für „schon gesendet" und schöbe den Cursor darüber.
       recordContactSend(roomId, 'msg', detail.msgId);
       const sent = await manager.sendTaskDiscussion(
-        roomId,
+        beforeDoorIssuer.issue(roomId),
         detail.text,
         detail.msgId,
         detail.relatedTaskId,
@@ -995,7 +1010,7 @@ export function useCalendarSyncOutbox(opts: {
       // in `tests/delivery-pipeline-wired.smoke.mjs`.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendPinboard(t.roomId, msg),
+        send: (t) => manager.sendPinboard(t.room, msg),
         park: (t) => { addPinboardPending(t.roomId, detail.entry); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1010,7 +1025,7 @@ export function useCalendarSyncOutbox(opts: {
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendBringList(t.roomId, msg),
+        send: (t) => manager.sendBringList(t.room, msg),
         park: (t) => { addBringPending(t.roomId, detail.list); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1044,7 +1059,7 @@ export function useCalendarSyncOutbox(opts: {
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendPoll(t.roomId, msg),
+        send: (t) => manager.sendPoll(t.room, msg),
         park: (t) => { addPollPending(t.roomId, detail.poll); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1059,7 +1074,7 @@ export function useCalendarSyncOutbox(opts: {
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendTimetablePlan(t.roomId, msg),
+        send: (t) => manager.sendTimetablePlan(t.room, msg),
         park: (t) => { addTimetablePending(t.roomId, detail.plan); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1074,7 +1089,7 @@ export function useCalendarSyncOutbox(opts: {
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendCostItem(t.roomId, msg),
+        send: (t) => manager.sendCostItem(t.room, msg),
         park: (t) => { addCostPending(t.roomId, detail.kind, detail.item); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
@@ -1091,7 +1106,7 @@ export function useCalendarSyncOutbox(opts: {
       // Pinnwand oben.
       await deliver("group-area", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
-        send: (t) => manager.sendBudgetItem(t.roomId, msg),
+        send: (t) => manager.sendBudgetItem(t.room, msg),
         park: (t) => { addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });

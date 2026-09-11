@@ -181,9 +181,12 @@ test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
     expect(await waitSignalReady(a.page, 15_000)).toBe(true);
 
     // Und Nachrichten fließen wieder (A → B über die geheilte Leitung).
-    const ok = await a.page.evaluate(() => {
+    const ok = await a.page.evaluate(async () => {
       const w = window as any;
-      return w.__p2p.send(w.__room, 'nach dem Blip', 'renego-msg-1');
+      // Seit 1825p mit Ausweis — die Nachsende-Tür stellt ihn für diesen Aufruf aus.
+      const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+      return resendFromQueue({ kind: 'message', roomId: w.__room, receipt: 'renego-msg-1', unackedBefore: null, via: 'delta' },
+        (raum: any) => w.__p2p.send(raum, 'nach dem Blip', 'renego-msg-1'));
     });
     expect(ok).toBe(true);
     const end = Date.now() + 10_000;

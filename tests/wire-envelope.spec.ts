@@ -249,7 +249,11 @@ async function messe(a: Geraet, b: Geraet, room: string) {
   // getragen; gemessen wäre dann kein Text.
   const t0 = await stand(a.page);
   await a.page.evaluate(async ({ room, text }) => {
-    await (window as any).__p2p.send(room, text, 'm-1835');
+    // Seit 1825p sendet dieser Weg nur mit Ausweis. Die Nachsende-Tür stellt
+    // ihn für genau diesen Aufruf aus; an der Leitung ändert das nichts.
+    const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+    await resendFromQueue({ kind: 'message', roomId: room, receipt: 'm-1835', unackedBefore: null, via: 'delta' },
+      (raum) => (window as any).__p2p.send(raum, text, 'm-1835'));
   }, { room, text: TEXT_INHALT });
   await expect.poll(() => b.page.evaluate(() => (window as any).__empfangen.find((e: any) => e.id === 'm-1835')?.text ?? ''),
     { timeout: 15_000 }).toBe(TEXT_INHALT);
@@ -262,7 +266,11 @@ async function messe(a: Geraet, b: Geraet, room: string) {
     for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, Math.min(i + 65536, bytes.length)));
     const h = await crypto.subtle.digest('SHA-256', bytes);
     const blob = new Blob([bytes], { type: 'image/jpeg' });
-    await (window as any).__p2p.sendFile(room, blob, 'foto.jpg', 'image/jpeg', 'f-1835');
+    // Seit 1825p sendet dieser Weg nur mit Ausweis. Die Nachsende-Tür stellt
+    // ihn für genau diesen Aufruf aus; an der Leitung ändert das nichts.
+    const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+    await resendFromQueue({ kind: 'file', roomId: room, receipt: 'f-1835', unackedBefore: null, via: 'delta' },
+      (raum) => (window as any).__p2p.sendFile(raum, blob, 'foto.jpg', 'image/jpeg', 'f-1835'));
     return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, '0')).join('');
   }, { room, groesse: FOTO });
   await expect.poll(() => b.page.evaluate(() => (window as any).__empfangen.find((e: any) => e.id === 'f-1835')?.size ?? 0),
@@ -325,7 +333,11 @@ test('1835 Leitung: ein Gerät, das den Umschlag nicht ansagt, bekommt das alte 
   // schlanken Umschlag — Anna liest ihn, das alte Format liest Ben weiter.
   const b0 = await stand(b.page);
   await b.page.evaluate(async (room) => {
-    await (window as any).__p2p.send(room, 'Hallo Anna, alles gut bei mir.', 'm-ben');
+    // Seit 1825p sendet dieser Weg nur mit Ausweis. Die Nachsende-Tür stellt
+    // ihn für genau diesen Aufruf aus; an der Leitung ändert das nichts.
+    const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+    await resendFromQueue({ kind: 'message', roomId: room, receipt: 'm-ben', unackedBefore: null, via: 'delta' },
+      (raum) => (window as any).__p2p.send(raum, 'Hallo Anna, alles gut bei mir.', 'm-ben'));
   }, room);
   await expect.poll(() => a.page.evaluate(() => (window as any).__empfangen.find((e: any) => e.id === 'm-ben')?.text ?? ''),
     { timeout: 15_000 }).toBe('Hallo Anna, alles gut bei mir.');
@@ -342,7 +354,12 @@ test('1835 Leitung: nach einem Abriss gilt die alte Ansage nicht mehr', async ({
   const { a, b, room } = await aufbau(browser);
   const sende = async (text: string, id: string) => {
     const s0 = await stand(a.page);
-    await a.page.evaluate(async ({ room, text, id }) => { await (window as any).__p2p.send(room, text, id); }, { room, text, id });
+    await a.page.evaluate(async ({ room, text, id }) => {
+      // Seit 1825p mit Ausweis — die Nachsende-Tür stellt ihn für diesen Aufruf aus.
+      const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+      await resendFromQueue({ kind: 'message', roomId: room, receipt: id, unackedBefore: null, via: 'delta' },
+        (raum) => (window as any).__p2p.send(raum, text, id));
+    }, { room, text, id });
     await expect.poll(() => b.page.evaluate((id) => (window as any).__empfangen.find((e: any) => e.id === id)?.text ?? '', id),
       { timeout: 15_000 }).toBe(text);
     const s1 = await stand(a.page);

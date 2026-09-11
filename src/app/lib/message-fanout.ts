@@ -111,7 +111,7 @@ export async function fanOutText(
       else markPacketSent(packetKey(t.roomId, "msg", msgId));
     },
     send: async (t) => {
-      const ok = await manager.send(t.roomId, text, msgId);
+      const ok = await manager.send(t.room, text, msgId);
       // 571 chat-Sonde: belegt „direkt P2P, nichts am Server" — nur die Tatsache,
       // niemals der Text (Inhaltsfreiheit, eiserne Regel).
       if (ok) logDiag("chat", "text sent (P2P direct)", `room=${shortId(t.roomId)}`);
@@ -189,7 +189,7 @@ export async function fanOutFile(
       else markPacketSent(packetKey(t.roomId, "file", msgId));
     },
     send: async (t) => {
-      const ok = await manager.sendFile(t.roomId, fileData, fileName, fileMime, msgId);
+      const ok = await manager.sendFile(t.room, fileData, fileName, fileMime, msgId);
       // 571 chat-Sonde: nur Größe, nie Datei-Inhalt/-Name (Inhaltsfreiheit).
       if (ok) logDiag("chat", "file sent (P2P direct)", `room=${shortId(t.roomId)} bytes=${bytes}`);
       else logDiag("chat", "file queued (peer offline, local)", `room=${shortId(t.roomId)} bytes=${bytes}`);

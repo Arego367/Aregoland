@@ -1,90 +1,72 @@
-// Der Sende-Raum: was der Uebersetzer NICHT haelt (Deckblatt 1661, Schritt E).
+// Riegel: WOHER ein Sende-Ausweis kommt (Deckblatt 1661 Schritt E, als Wert
+// seit Deckblatt 1825 Schritt P, Card 0.57 und 0.68).
 //
-// DIESER LAUF IST NICHT DER RIEGEL. Der Riegel ist tsc: die Sende-Wege des
-// P2PManager, die zu einer Zeile in DELIVERY_RULES gehoeren, nehmen keinen
-// `string` mehr, sondern `SendRoom` — und den gibt es nur aus der Zustell-Tuer.
-// Das ist gemessen und steht im Kopf von `src/app/lib/send-room.ts`; ein Lauf
-// kann es nicht besser belegen als der Uebersetzer selbst.
+// DIE ZUSICHERUNG. Die Sende-Wege des P2PManager, die zu einer Zeile der
+// Zustell-Tabelle gehoeren, senden nur mit einem Ausweis aus dem Register von
+// `send-room.ts` — was der Manager damit tut, haelt
+// `send-room-ausweis.smoke.mjs` am echten Manager. Dieser Lauf haelt die andere
+// Haelfte: wer einen Ausweis bekommt und wie lange er gilt.
 //
-// WAS ER STATTDESSEN TUT: er bewacht die EINE Stelle, die der Uebersetzer
-// bewusst offen laesst. Es gibt zwei Quellen fuer die Marke — die Tuer, und
-// `sendRoomForReplay` fuers Nachliefern. Die zweite ist ein NAME, kein Riegel:
-// wer sie auf einen frisch abgeleiteten Raum anwendet, kommt durch und hat dabei
-// behauptet, es sei eine Wiederholung. Genau dafuer ist dieser Lauf da.
+//  1. DREI HERKUENFTE, JEDE GENAU EINMAL — zur Laufzeit, nicht per Suchmuster.
+//     Die Tuer holt `door`, die Nachsende-Tuer `resend` beim Laden; ein zweites
+//     Holen wirft. `before-door` (erstes Senden eines Aufgaben-Kommentars, bis
+//     1851) haelt `use-calendar-sync-outbox.ts`; hier, wo die Datei nicht
+//     geladen ist, wird an ihr gemessen, dass auch sie nur einmal zu haben ist.
+//  2. DER AUSWEIS IST EIN WERT. Ein String, eine Kopie, ein gespeicherter und
+//     zurueckgelesener Eintrag, ein Objekt, das genauso aussieht, oder eine
+//     Behauptung ueber einen generischen Helfer sind keiner.
+//  3. ER GILT, SO LANGE SEINE HERKUNFT ES SAGT: die Nachsende-Tuer zieht ihn nach
+//     dem Rueckruf ein, `deliver` am Ende der Zustellung, `before-door` nach
+//     einem Senden. Ein Ziel direkt aus `deliveryTargetsFor` behaelt ihn (der
+//     Gruppen-Anruf klingelt damit spaeter noch einmal) — benannter Rest.
+//  4. STATISCH, als Fruehwarnung und Anker: `claimSendRoomIssuer` steht in genau
+//     den drei Dateien, jede mit ihrer Herkunft; kein Namensraum-Import von
+//     `send-room`; ein Cast auf den Typ nur in `send-room.ts`.
 //
-//  1. `sendRoomForReplay` steht nur in NACHLIEFER-Dateien — seit 1825d genau
-//     EINER: der Nachsende-Tuer (`delivery-resend.ts`), die jede Wiederholung
-//     an die Diagnose meldet. Kommt eine zweite Datei dazu, wird das hier rot —
-//     nicht weil zwei falsch waere, sondern weil dann jemand hinsehen soll, OB
-//     es wirklich eine Wiederholung ist, und warum sie an der Meldung vorbei
-//     will. Gemessen (1825d, Mutant R1 im Kopf von `delivery-diag.smoke.mjs`):
-//     der Termin-Flush mintet seinen Raum wieder selbst -> hier 3/3 ROT.
-//     Das ist eine Ausnahme-Liste, keine Vollstaendigkeits-Liste: sie muss nicht
-//     alles nennen, um richtig zu sein, sie soll nur nicht wachsen.
-//  2. Die Marke kostet zur Laufzeit nichts. Waere sie ein Wert statt eines Typs,
-//     muesste sie durch jede Warteschlange und jeden Neustart mitreisen — dann
-//     waere sie kein Riegel mehr, sondern eine Datenstruktur, die verlorengehen
-//     kann. Gemessen, nicht behauptet: derselbe String, gleiche Identitaet.
-//  3. Ein roher `as SendRoom`-Cast ist die andere Umgehung. Erlaubt sind genau
-//     zwei: die Tuer selbst und der Nachliefer-Erzeuger.
+// GEMESSEN gegen 50866bcb plus Umbau, je 3 Laeufe. Hier heil GRUEN;
+// Gate-Maschine (Node 22.23.2, eigene Buehne) heil 3/3 GRUEN, A4 3/3 ROT.
 //
-// WAS ER NICHT KANN: er sagt nichts darueber, ob ein Aufruf INNERHALB einer
-// erlaubten Datei wirklich eine Wiederholung ist. Das koennte nur eine
-// Bauform belegen, in der die Warteschlangen-Module der einzige Erzeuger sind
-// — sie haben heute keinen Beweis, dass ihr Eintrag aus einem `park` stammt.
+//   A4  das Register nimmt jedes Objekt mit roomId    3/3 rot  „kein Ausweis: eine Kopie …"
+//   A4b das Register nimmt Strings                    3/3 rot  „kein Ausweis: der Raum-String"
+//   A5  die Nachsende-Tuer zieht nicht ein            3/3 rot  „nach dem Rueckruf ist er eingezogen …"
+//   A6  deliver zieht nicht ein                       3/3 rot  „nach deliver ist er eingezogen …"
+//   A7  eine Herkunft ist mehrfach holbar             3/3 rot  „„door" ist nach dem Laden der Tuer vergeben …"
+//   A8  before-door gilt mehrfach                     3/3 rot  „…und fuer kein zweites"
+//   A9  ein vierter Holer, umbenannt importiert       3/3 rot  „einen Aussteller holen nur …"
+//   A10 ein Namensraum-Import von send-room           3/3 rot  „kein Namensraum-Import …"
+//   G1  Pruefung, Aussteller, Parameter umbenannt     0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //
-// WIE VERLAESSLICH — gemessen, nicht geschaetzt.
-//
-//   hier, Node v22.22.1:       heil 3 von 3 GRUEN  ·  S1 3 von 3 ROT
-//   auf der Gate-Maschine,
-//   Node v22.23.2 (einzeln):   heil 3 von 3 GRUEN  ·  S1 3 von 3 ROT
-//
-// JEDER MUTANT MIT DEM HALT, AN DEM ER STIRBT (1562at):
-//
-//   S1 ein Feature ausserhalb der Nachliefer-Wege mintet sich einen Raum
-//                -> ROT 3/3, „sendRoomForReplay steht nur in Nachliefer-Dateien"
-//   S2 ein roher `as SendRoom` in einem fremden Modul
-//                -> ROT 3/3, „kein roher `as SendRoom` ausserhalb der Tuer"
-//   S3 der Nachliefer-Erzeuger baut den Raum um
-//                -> ROT 3/3, „der markierte Raum IST der rohe String"
-//   S4 ein toter Eintrag kommt in die Ausnahme-Liste (zusaetzlich, nicht statt)
-//                -> ROT 3/3, „Gegenprobe: kein toter Eintrag in der Ausnahme-Liste"
-//   S5 der Erzeuger wird DURCHGEHEND umbenannt (Quelle und Lauf)
-//                -> GRUEN GEBLIEBEN 3/3
-//
-// S4 MUSSTE ZWEIMAL GEBAUT WERDEN, und das gehoert dazu: der erste Anlauf
-// ERSETZTE einen lebenden Eintrag durch einen toten. Er wurde rot — aber am
-// falschen Halt, naemlich am Ausnahme-Halt darueber, weil die echte Datei dadurch
-// fremd wurde. Zwei Mutanten am selben Halt sagen nichts ueber den dahinter
-// (1562at), also HINZUGEFUEGT statt ersetzt.
-//
-// S5 WIRD GESETZT, UM ZU SEHEN, DASS ER NICHT ROT WIRD: dieser Lauf haengt an
-// einem NAMEN (`sendRoomForReplay`) — das ist unvermeidlich, denn der Name IST
-// hier die Zusicherung. Er darf aber nicht an der SCHREIBWEISE haengen: wer den
-// Erzeuger durchgehend umbenennt, aendert nichts an der Sache und soll den Lauf
-// nicht rot machen (1575c).
-//
-// Die drei „Vorbedingung"-Halte haben keinen eigenen Mutanten. Sie sind die
-// ANKER der Abwesenheits-Pruefungen darunter — ohne sie hiesse jedes „0 Treffer"
-// auch dann alles gut, wenn nur nichts durchsucht wurde (1375). Rot zu bekommen
-// waeren sie nur, indem man den Baum leert oder die Marke ganz ausbaut; das
-// Zweite ist als tsc-Mutant T3 gemessen und steht im Kopf von `send-room.ts`.
+// A4 und A4b stehen am selben Pruef-Satz, aber an VERSCHIEDENEN Formen (Kopie
+// gegen String) — je ein Mutant verletzt je eine Haelfte der Pruefung.
 //
 // Laeuft als:  npx tsx tests/send-room-riegel.smoke.mjs
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+
 let failed = 0;
 const ok = (cond, msg) => { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); };
+const wirft = (fn) => { try { fn(); return false; } catch { return true; } };
 
-// ── Alle Quelldateien einsammeln ────────────────────────────────────────────
+// ── 4. Statisch: wer holt einen Aussteller ──────────────────────────────────
 //
-// MIT `readFileSync`, NICHT mit einer baumweiten Suche. Ein einziges NUL-Byte
-// macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei — sie faellt dann ganz aus
-// der Trefferliste oder wird nur halb durchsucht, ohne dass es auffaellt
-// (Card 0.56, gemessen an `spaces-domain.ts`). Ein Riegel, der genau die Datei
-// uebersieht, in der jemand vorbeigeht, waere schlimmer als keiner.
+// MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte macht eine
+// `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
 function alleQuellen(dir, out = []) {
   for (const e of readdirSync(dir)) {
     const p = join(dir, e);
@@ -95,57 +77,110 @@ function alleQuellen(dir, out = []) {
 }
 const quellen = alleQuellen("src");
 ok(quellen.length > 500, `Vorbedingung: der Baum wird wirklich durchgegangen (${quellen.length} Dateien)`);
-// Gegenprobe, dass das Einsammeln auch findet, was es finden soll — sonst hiesse
-// jedes "0 Treffer" unten nur, dass gar nichts durchsucht wurde.
 ok(quellen.some((p) => p.endsWith("lib/send-room.ts")), "Gegenprobe: die gesuchte Datei ist in der Menge");
-
 const inhalt = new Map(quellen.map((p) => [p, readFileSync(p, "utf8")]));
+// Kommentare zeilenweise weg (Developer.md: ein Block-Muster frisst Globs in
+// Zeichenketten) — die Begruendungen nennen die Namen, um die es geht.
+const code = (p) => inhalt.get(p).split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
 
-// ── 1. Die Ausnahme-Liste ───────────────────────────────────────────────────
-//
-// Nachliefern heisst: der Raum kommt aus einer Warteschlange oder aus der
-// Anfrage eines Peers, die Ziel-Entscheidung ist also schon gefallen.
-const NACHLIEFERER = new Set([
-  // SEIT 1825d NUR NOCH EINE: die Nachsende-Tuer. Warteschlangen-Flush
-  // (`use-p2p-handlers.ts`, `task-invitations.ts`, `calendar-invitations.ts`)
-  // und die Delta-Rebuilder bekommen den markierten Raum dort im Rueckruf, und
-  // sie meldet jedes Nachsenden an die Diagnose. Bis dahin standen hier jene
-  // drei Dateien selbst — und ihr Nachsenden ging an der Diagnose vorbei.
-  // DAS IST DER HALT AUS 1825d: ein Nachsende-Weg, der den Raum wieder selbst
-  // mintet, statt durch die Nachsende-Tuer zu gehen, wird hier rot.
-  "src/app/lib/delivery-resend.ts",
+const HOLER = new Map([
+  ["src/app/lib/delivery-pipeline.ts", "door"],
+  ["src/app/lib/delivery-resend.ts", "resend"],
+  ["src/app/hooks/use-calendar-sync-outbox.ts", "before-door"],
 ]);
+const nennen = quellen.filter((p) => !p.endsWith("lib/send-room.ts") && /\bclaimSendRoomIssuer\b/.test(code(p)));
+ok(nennen.length >= 3, `Vorbedingung: das Muster findet die Holer ueberhaupt (${nennen.length})`);
+const fremdeHoler = nennen.filter((p) => !HOLER.has(p));
+ok(fremdeHoler.length === 0, `einen Aussteller holen nur Tuer, Nachsende-Tuer und das erste Kommentar-Senden${fremdeHoler.length ? " — NEU: " + fremdeHoler.join(", ") : ""}`);
+for (const [p, herkunft] of HOLER) {
+  const rufe = [...code(p).matchAll(/claimSendRoomIssuer\(\s*(["'])([\w-]+)\1\s*\)/g)].map((m) => m[2]);
+  ok(rufe.length === 1 && rufe[0] === herkunft, `${p.split("/").pop()} holt genau „${herkunft}" (${rufe.join(", ") || "nichts"})`);
+}
+const namensraum = quellen.filter((p) => /import\s*\*\s*as\s+\w+\s+from\s+["'][^"']*send-room["']/.test(code(p)));
+ok(namensraum.length === 0, `kein Namensraum-Import von send-room — dort waere ein Aufruf nicht mehr zu sehen${namensraum.length ? " — " + namensraum.join(", ") : ""}`);
+const casts = quellen.filter((p) => !p.endsWith("lib/send-room.ts") && /\bas (unknown as )?SendRoom\b|<SendRoom>\s*\w/.test(code(p)));
+ok(casts.length === 0, `kein Cast auf den Ausweis-Typ ausserhalb von send-room.ts — er waere zur Laufzeit ohnehin keiner${casts.length ? " — " + casts.join(", ") : ""}`);
 
-const rufer = quellen.filter((p) => /\bsendRoomForReplay\s*\(/.test(inhalt.get(p)) && !p.endsWith("lib/send-room.ts"));
-ok(rufer.length > 0, `Vorbedingung: der Nachliefer-Erzeuger wird ueberhaupt gerufen (${rufer.length} Dateien)`);
-const fremd = rufer.filter((p) => !NACHLIEFERER.has(p));
-ok(fremd.length === 0,
-   `sendRoomForReplay steht nur in Nachliefer-Dateien${fremd.length ? " — NEU: " + fremd.join(", ") : ""}`);
-// Und die Gegenprobe zur Liste selbst: sie darf nicht Namen enthalten, die es
-// nicht mehr gibt — sonst waechst sie still zu und deckt irgendwann alles ab.
-const tot = [...NACHLIEFERER].filter((p) => !inhalt.has(p));
-ok(tot.length === 0, `Gegenprobe: kein toter Eintrag in der Ausnahme-Liste${tot.length ? " — " + tot.join(", ") : ""}`);
+// ── 1. Jede Herkunft genau einmal ───────────────────────────────────────────
+const sr = await import("../src/app/lib/send-room.ts");
+const tuer = await import("../src/app/lib/delivery-pipeline.ts");
+const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+const { admitSendRoom, claimSendRoomIssuer, sendRoomRejections } = sr;
 
-// ── 3. Rohe Casts ───────────────────────────────────────────────────────────
-const casts = quellen.filter((p) => /\bas SendRoom\b/.test(inhalt.get(p)));
-const ERLAUBTE_CASTS = new Set([
-  "src/app/lib/delivery-pipeline.ts",  // die Tuer setzt die Marke
-  "src/app/lib/send-room.ts",          // der Nachliefer-Erzeuger
-]);
-const fremdeCasts = casts.filter((p) => !ERLAUBTE_CASTS.has(p));
-ok(casts.length > 0, `Vorbedingung: das Cast-Muster findet ueberhaupt etwas (${casts.length})`);
-ok(fremdeCasts.length === 0,
-   `kein roher \`as SendRoom\` ausserhalb der Tuer${fremdeCasts.length ? " — NEU: " + fremdeCasts.join(", ") : ""}`);
+ok(wirft(() => claimSendRoomIssuer("door")), "„door“ ist nach dem Laden der Tuer vergeben — ein zweites Holen wirft");
+ok(wirft(() => claimSendRoomIssuer("resend")), "„resend“ ist nach dem Laden der Nachsende-Tuer vergeben");
+ok(wirft(() => claimSendRoomIssuer("hintertuer")), "eine erfundene Herkunft gibt es nicht");
+const vorDerTuer = claimSendRoomIssuer("before-door");
+ok(wirft(() => claimSendRoomIssuer("before-door")), "„before-door“ ebenso nur einmal (hier geholt, weil die Hook-Datei nicht geladen ist)");
 
-// ── 2. Die Marke kostet zur Laufzeit nichts ─────────────────────────────────
-const { sendRoomForReplay } = await import("../src/app/lib/send-room.ts");
-const roh = "geraet-a:geraet-b";
-const markiert = sendRoomForReplay(roh);
-ok(markiert === roh, "der markierte Raum IST der rohe String (kein Wert, kein Umbau)");
-ok(typeof markiert === "string", "…und bleibt ein String");
-// Die Gegenprobe: haette der Erzeuger etwas UMGEBAUT, waere die Identitaet weg.
-// Ohne sie hiesse die Gleichheit oben vielleicht nur, dass beide leer sind.
-ok(roh.length > 0 && markiert.length === roh.length, "Gegenprobe: es wird wirklich etwas verglichen");
+// ── 2./3. Der Ausweis ist ein Wert, und er gilt, solange seine Herkunft es sagt
+const ICH = "geraet-ich-00000000000000";
+const PEER = "geraet-peer-0000000000000";
+const RAUM = deriveRoomId(ICH, PEER);
+const [ziel] = tuer.deliveryTargetsFor("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
+ok(!!ziel && ziel.roomId === RAUM, `Vorbedingung: die Tuer liefert ein Ziel mit dem Paar-Raum (${ziel?.roomId})`);
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "ein Ausweis der Tuer wird angenommen und nennt seinen Raum");
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und ein Ziel direkt aus deliveryTargetsFor gilt weiter (Gruppen-Anruf klingelt damit wieder)");
+
+const vorher = sendRoomRejections();
+const lade = (x) => x; // der generische Helfer `<T>(x: unknown) => x as T` — zur Laufzeit ist er nur das
+const formen = [
+  ["der Raum-String", RAUM],
+  ["der String ueber einen generischen Helfer (M6)", lade(RAUM)],
+  ["eine Kopie (`{ ...ausweis }`)", { ...ziel.room }],
+  ["ein Objekt, das genauso aussieht", Object.freeze({ roomId: RAUM })],
+  ["der gespeicherte und zurueckgelesene Ausweis (M7)", JSON.parse(JSON.stringify({ roomId: ziel.room })).roomId],
+  ["undefined", undefined],
+];
+for (const [name, wert] of formen) ok(admitSendRoom(wert, "probe") === null, `kein Ausweis: ${name}`);
+ok(sendRoomRejections() - vorher === formen.length, `jede Abweisung ist gezaehlt (${sendRoomRejections() - vorher} von ${formen.length})`);
+
+// Die Nachsende-Tuer: gueltig WAEHREND des Rueckrufs, eingezogen danach.
+let aufgehoben = null;
+let drinnen = null;
+await resendFromQueue({ kind: "message", roomId: RAUM, receipt: "m-1", unackedBefore: 0, via: "queue" }, async (raum) => {
+  aufgehoben = raum;
+  drinnen = admitSendRoom(raum, "probe");
+  return true;
+});
+ok(drinnen === RAUM, "im Rueckruf der Nachsende-Tuer ist der Ausweis gueltig");
+ok(admitSendRoom(aufgehoben, "probe") === null, "nach dem Rueckruf ist er eingezogen — aufgehoben taugt er nicht fuer ein spaeteres Nachsenden");
+// Auch wenn der Rueckruf wirft: eingezogen wird trotzdem.
+let wurfRaum = null;
+try {
+  await resendFromQueue({ kind: "message", roomId: RAUM, receipt: "m-2", unackedBefore: 0, via: "queue" }, async (raum) => { wurfRaum = raum; throw new Error("kaputt"); });
+} catch { /* gewollt */ }
+ok(wurfRaum !== null && admitSendRoom(wurfRaum, "probe") === null, "wirft der Rueckruf, ist der Ausweis trotzdem eingezogen");
+
+// `deliver`: gueltig WAEHREND der Zustellung, eingezogen danach.
+let ausDeliver = null;
+let imSenden = null;
+await tuer.deliver("group-timeline", { fromDeviceId: ICH, anchors: [PEER] }, {
+  send: async (t) => { ausDeliver = t.room; imSenden = admitSendRoom(t.room, "probe"); return true; },
+});
+ok(imSenden === RAUM, "waehrend deliver sendet, ist der Ausweis gueltig");
+ok(admitSendRoom(ausDeliver, "probe") === null, "nach deliver ist er eingezogen — ein aufgehobenes Ziel sendet nichts mehr");
+
+// `before-door`: genau ein Senden.
+const einmal = vorDerTuer.issue(RAUM);
+ok(admitSendRoom(einmal, "probe") === RAUM, "der Einmal-Ausweis gilt fuer das erste Senden");
+ok(admitSendRoom(einmal, "probe") === null, "…und fuer kein zweites");
+
+// Ein Aussteller zieht nur eigene Ausweise ein.
+const fremderEinzug = claimSendRoomIssuer; // nur fuer die Lesbarkeit der Zeile darunter
+void fremderEinzug;
+vorDerTuer.revoke(ziel.room);
+ok(admitSendRoom(ziel.room, "probe") === RAUM, "ein Aussteller kann keinen fremden Ausweis einziehen");
+
+// Zurueckgeben macht die Herkunft wieder holbar, laesst Ausgestelltes aber gelten
+// (Entwicklungs-Server: ein neu geladenes Modul holt sie wieder).
+const nochEiner = vorDerTuer.issue(RAUM);
+vorDerTuer.release();
+ok(wirft(() => vorDerTuer.issue(RAUM)), "ein zurueckgegebener Aussteller stellt nichts mehr aus");
+ok(admitSendRoom(nochEiner, "probe") === RAUM, "was er vorher ausgestellt hat, gilt weiter");
+const wieder = claimSendRoomIssuer("before-door");
+ok(!!wieder && wirft(() => claimSendRoomIssuer("before-door")), "danach ist die Herkunft einmal holbar — und wieder nur einmal");
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

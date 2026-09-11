@@ -1,123 +1,209 @@
 /**
- * Der SENDE-RAUM — ein Paar-Raum, den ein Feature nicht selbst herstellen kann
- * (Deckblatt 1661, Schritt E).
+ * Der SENDE-RAUM — ein Ausweis, ohne den ein Sende-Weg nichts hinausschickt
+ * (Deckblatt 1661, Schritt E; als Wert seit Deckblatt 1825, Schritt P).
  *
  * WOZU. Die Zustell-Tür ({@link delivery-pipeline}) beantwortet die fünf Fragen
- * einer Sendung an EINER Stelle. Solange ein Feature daneben aus einer
- * Geräte-Kennung selbst einen Paar-Raum ableiten und den Bytes-Weg direkt rufen
- * kann, ist die Tür eine BITTE und kein Riegel: sie hält, solange alle sie
- * benutzen, und der Nächste, der sie nicht kennt, geht daran vorbei. Genau diese
- * Bauform hat das Deckblatt eingesammelt — dieselben Menschen haben beides
- * geschrieben, der Unterschied lag nie an der Sorgfalt (**S12**: Schutz wird
- * unmöglich gemacht, nicht verboten).
+ * einer Sendung an EINER Stelle, die Nachsende-Tür ({@link resendFromQueue})
+ * meldet jede Wiederholung an die Diagnose. Solange ein Feature daneben einen
+ * Paar-Raum selbst herstellen und den Bytes-Weg direkt rufen kann, sind beide
+ * Türen eine BITTE und kein Riegel (**S12**: Schutz wird unmöglich gemacht,
+ * nicht verboten).
  *
- * WIE. Die Sende-Wege des {@link P2PManager}, die zu den Zeilen der Tabelle
- * gehören, nehmen keinen `string` mehr, sondern diesen Typ. Er ist zur Laufzeit
- * DERSELBE String — die Marke lebt allein im Übersetzer und kostet kein Byte —,
- * aber es gibt keinen Weg, aus einer beliebigen Kennung einen zu bauen. Wer es
- * versucht, bekommt einen Übersetzungsfehler, keine Prüfung zur Laufzeit und
- * keine Zeile in der Doku. Dieselbe Form, mit der {@link delivery-targets} sein
- * Loch geschlossen hat: nicht ein Schalter, den man richtig stellen muss,
- * sondern ein Modul, dem man das Falsche gar nicht erst sagen kann (**A13**).
+ * WIE — DER BEWEIS STECKT IM WERT, NICHT IM TYP. Die Sende-Wege des
+ * {@link P2PManager}, die zu einer Zeile der Zustell-Tabelle gehören, nehmen
+ * keinen Raum-String, sondern einen `SendRoom`: ein eingefrorenes Objekt, das in
+ * einem Register DIESES Moduls steht. Jeder dieser Wege fragt als Erstes
+ * {@link admitSendRoom}; steht der Wert nicht im Register oder ist er
+ * eingezogen, sendet er nicht, sondern gibt `false` zurück (geschlossen, nicht
+ * offen). Damit hängt der Riegel an keiner Schreibweise mehr:
  *
- * ES GIBT GENAU ZWEI QUELLEN, und beide sind absichtlich schwer zu verwechseln:
+ *  - ein String — roh, mit `as any`, mit `@ts-expect-error`, mit einem Cast,
+ *    aus einem generischen Helfer `<T>(x) => x as T` — ist kein Objekt aus dem
+ *    Register;
+ *  - ein gespeicherter und zurückgelesener Eintrag (`JSON.parse`,
+ *    `readLocalList<T>`) ist ein NEUES Objekt, auch wenn er genauso aussieht;
+ *  - eine Kopie (`{ ...raum }`) ebenso.
  *
- *  1. **Die Tür.** {@link DeliveryTarget.roomId} trägt die Marke. Ein Ziel
- *     bekommt man nur aus `deliveryTargetsFor`/`deliver` — dort steht die Zeile
- *     der Sorte davor, also die Antwort auf „wer bekommt das".
- *  2. **{@link sendRoomForReplay} — das NACHLIEFERN**, seit 1825d nur noch
- *     über die Nachsende-Tür (`delivery-resend.ts`). Ein Raum, der schon
- *     einmal durch die Tür ging und in einer Warteschlange liegt, wird beim
- *     Verbinden erneut bedient. Das ist keine neue Ziel-Entscheidung, sondern
- *     die Wiederholung einer alten: die Tür hat diesen Raum vorgemerkt
- *     (`park`), der Nachlieferer liest ihn zurück. Ohne diesen Weg müsste
- *     entweder die Warteschlange die Marke mitspeichern (sie überlebt keinen
- *     Neustart — sie ist ein Typ, kein Wert) oder das Nachliefern durch die Tür,
- *     die dann ein zweites Mal auflösen würde und dabei eine ANDERE Menge
- *     liefern könnte als die, für die etwas geparkt wurde.
+ * Der Übersetzer bleibt die Frühwarnung (ein String passt nicht auf den Typ),
+ * aber er ist nicht mehr der Riegel. Bis 1825p war er es: die Marke lebte allein
+ * im Typ, und ein Typ lässt sich immer behaupten — der Prüfer hat drei Formen
+ * gemessen, die an ihm vorbei sendeten (1825r).
  *
- * WAS DAS NICHT LEISTET — benannt statt verschwiegen. Der zweite Weg ist ein
- * NAME, kein Riegel: wer `sendRoomForReplay` auf einen frisch abgeleiteten Raum
- * anwendet, kommt durch. Das ist eine Lüge, die dasteht und die man zählen kann
- * (`tests/send-room-riegel.smoke.mjs` nagelt die Aufruf-Stellen fest), aber der
- * Übersetzer fängt sie nicht. Unmöglich wäre sie erst, wenn die
- * Warteschlangen-Module selbst der einzige Erzeuger wären — dann bräuchte jede
- * von ihnen einen Beweis, dass ihr Eintrag wirklich aus einem `park` stammt, und
- * den hat heute keine. Das ist die eine Stelle, die dieser Schritt offen lässt.
+ * WER AUSSTELLT — drei Aussteller, jeder genau einmal zu haben. Ein Aussteller
+ * wird mit {@link claimSendRoomIssuer} geholt, und jede Herkunft gibt es nur
+ * EINMAL: das Modul, dem sie gehört, holt sie beim Laden. Wer sie danach noch
+ * einmal holen will, bekommt einen Fehler; wer sie vorher holt, lässt das
+ * rechtmäßige Modul beim Laden scheitern — laut, nicht still. Der Name der
+ * Funktion hilft also niemandem, der an einer Tür vorbei will.
  *
- * UND ER GILT NICHT FÜR ALLES. Gebrandet sind die Sende-Wege, die zu einer Zeile
- * in {@link DELIVERY_RULES} gehören. Sendungen ohne Zeile (Kontakt-Anfrage,
- * Verwalter-Bridge, Familien-Belohnung, Aufgaben-Status, Raum-Aufgaben) nehmen
- * weiter einen `string`: ihnen eine Marke zu geben hieße zu behaupten, die Tür
- * beantworte ihre fünf Fragen — und das tut sie nicht, weil niemand sie für sie
- * gemessen hat. Eine geratene Zeile ist schlimmer als keine (**A17**). Wer eine
- * davon durch die Tür schickt, misst ihre Spalten, trägt sie ein und brandet
- * dann ihren Weg mit.
+ *  1. **`door` — die Tür** (`delivery-pipeline.ts`). Ein Ausweis entsteht in
+ *     demselben Ausdruck, in dem die Zeile der Sorte entschieden hat, dass ein
+ *     Gerät Ziel ist. Was `deliver` ausstellt, zieht es am Ende der Zustellung
+ *     wieder ein: ein aufgehobenes Ziel taugt danach nicht mehr für ein
+ *     Nachsenden.
+ *  2. **`resend` — die Nachsende-Tür** (`delivery-resend.ts`). Der Ausweis gilt
+ *     nur während ihres Rückrufs; danach ist er eingezogen. Jede Wiederholung,
+ *     die ihn bekommt, ist der Diagnose gemeldet.
+ *  3. **`before-door` — das erste Senden eines Aufgaben-Kommentars**
+ *     (`use-calendar-sync-outbox.ts`). Er geht heute an der Tür vorbei (Frage
+ *     an die Tür, nicht an die Diagnose: Deckblatt 1851). Sein Ausweis gilt für
+ *     GENAU EIN Senden. Diese Herkunft verschwindet, sobald der Kommentar durch
+ *     die Tür geht.
  *
- * WAS DIE MARKE ABDECKT — als Beziehung, nicht als Zahl. **Jede Zeile, deren
- * Zustellung durch die Tür geht, hat einen markierten Weg** — entweder ihren
- * Bytes-Weg am {@link P2PManager} (`send`, `sendFile`, `sendCalendarInvite`,
- * `sendTask…`, `sendGroupText/File/Event` über `perMemberRoomIds`, die sechs
- * Bereichs-Wege, die vier Momente-Wege, `sendGroupCallRing`/`…Cancel`) oder,
- * wo die Zustellung der WECKRUF ist, {@link sendDeliveryWake} — der nimmt ein
- * {@link DeliveryTarget}, sein Raum trägt die Marke also ebenfalls. Das ist der
- * Fall des 1:1-Anrufs: seine Zeile stellt nichts als den Weckruf zu.
+ * WAS DAS NICHT LEISTET — benannt statt verschwiegen:
  *
- * Gemessen statt gezählt-aus-dem-Kopf: 20 Methoden nehmen `roomId: SendRoom`,
- * drei nehmen `perMemberRoomIds` mit markiertem Raum. Hier steht **keine Zahl
- * der abgedeckten ZEILEN** — sie war beim ersten Schreiben dieses Absatzes schon
- * falsch (»zwölf« neben einer Liste mit dreizehn Einträgen), und zwar aus genau
- * dem Grund, den die Tabelle selbst dokumentiert: eine falsche Aufzählung fällt
- * beim Lesen auf, eine falsche Summe sieht aus wie Ordnung (**A20**, 1661l).
+ *  - **Ziele, die direkt aus `deliveryTargetsFor` kommen** (nicht aus
+ *    `deliver`), behalten ihren Ausweis, solange jemand sie hält: der
+ *    Gruppen-Anruf klingelt bis zu zehnmal und bricht am Ende bei den
+ *    Nie-Beigetretenen ab, beides mit den Zielen aus der Klingel-Zeit. Wer so
+ *    ein Ziel im Arbeitsspeicher aufhebt und später für ein Nachsenden benutzt,
+ *    kommt durch. Einen Neustart übersteht so ein Ausweis nicht.
+ *  - **Wer an den Sende-Wegen vorbei direkt an die Leitung greift** (die
+ *    privaten Felder des Managers über `any`), sendet — dann aber auch ohne
+ *    Verschlüsselung und ohne die übrigen Riegel des Managers. Das ist kein
+ *    Sende-Weg mehr, den dieses Modul kennen könnte.
+ *  - **In der Datei, die `before-door` hält**, kann jede Zeile einen
+ *    Einmal-Ausweis für jeden Raum holen. Bis 1851 ist das die eine Stelle, an
+ *    der ein Nachsenden ohne Meldung noch möglich wäre — beschränkt auf diese
+ *    Datei, denn die Herkunft kann niemand sonst holen.
  *
- * DREI STELLEN SIND NICHT ÜBER DIE MARKE ZU, und der Grund je Stück:
+ * UND ER GILT NICHT FÜR ALLES. Ausweise verlangen die Sende-Wege, die zu einer
+ * Zeile in {@link DELIVERY_RULES} gehören, dazu `sendTaskDiscussion` (er
+ * schickt Einträge der Sorte `message`). Sendungen ohne Zeile (Kontakt-Anfrage,
+ * Verwalter-Bridge, Familien-Belohnung, Aufgaben-Status, Raum-Aufgaben …)
+ * nehmen weiter einen `string`: ihnen einen Ausweis abzuverlangen hieße zu
+ * behaupten, die Tür beantworte ihre fünf Fragen — und das tut sie nicht, weil
+ * niemand sie für sie gemessen hat. Eine geratene Zeile ist schlimmer als keine
+ * (**A17**).
+ *
+ * DREI STELLEN SIND NICHT ÜBER DEN AUSWEIS ZU, und der Grund je Stück:
  *
  *  1. **`space` (das Haus).** Kein Geräte-Fanout beim Absender, die Sendung geht
  *     über den Server. Zu ist es trotzdem, nur anders: die Tür WIRFT für diese
- *     Zeile, statt still null Ziele zu liefern. Draußen bleiben soll es
- *     (1641v, 1646).
+ *     Zeile, statt still null Ziele zu liefern (1641v, 1646).
  *  2. **{@link P2PManager.sendCallSignal}.** WebRTC-Transport (Offer, Answer,
  *     Auflegen) — nicht die Zustellung, die die `call`-Zeile beschreibt; deren
- *     Zustellung ist der Weckruf, und der ist markiert (siehe oben). Die Räume
- *     dieser Signale kommen aus dem laufenden Anruf-Zustand, nicht aus einer
- *     Auflösung; sie zu branden hieße, den Anruf-Zustand mitzubranden. Dass der
- *     Transport beim Feature bleibt, ist in Schritt B/N entschieden.
+ *     Zustellung ist der Weckruf, und der geht von einem Ziel der Tür aus. Die
+ *     Räume dieser Signale kommen aus dem laufenden Anruf-Zustand.
  *  3. **{@link P2PManager.sendGroupCallKey}.** Der Anruf-Schlüssel wird von der
- *     E2EE-Schicht verteilt, die den Erzeuger als RÜCKRUF bekommt und ihn mit
- *     einer Geräte-Kennung aus dem laufenden Anruf ruft — auch beim ANNEHMEN, wo
- *     der Annehmende die Tür nie gefragt hat. Einen markierten Raum dort
- *     hindurchzufädeln ginge nur über einen Nachschlag, und ein Nachschlag, der
- *     im Zweifel nichts findet, wäre ein Riegel, der einen Anruf stumm macht.
- *     Das Klingeln selbst ist markiert; der Schlüssel ist Transport wie (2).
+ *     E2EE-Schicht über einen RÜCKRUF verteilt, mit einer Geräte-Kennung aus dem
+ *     laufenden Anruf — auch beim ANNEHMEN, wo die Tür nie gefragt wurde. Ein
+ *     Nachschlag, der im Zweifel nichts findet, wäre ein Riegel, der einen Anruf
+ *     stumm macht. Das Klingeln selbst verlangt den Ausweis.
  *
  * Wer eine Sorte dazunimmt, prüft diese drei Stellen und nicht eine Zahl: die
  * Frage lautet „geht die Zustellung dieser Zeile durch die Tür?", und wenn ja,
- * trägt ihr Weg die Marke.
+ * verlangt ihr Sende-Weg den Ausweis. Welcher Weg zu welcher Zeile gehört, hält
+ * `tests/send-room-ausweis.smoke.mjs` am echten Manager fest.
  */
 
 declare const SEND_ROOM_MARKE: unique symbol;
 
 /**
- * Ein Paar-Raum, für den die Zustell-Frage „wer bekommt das" schon beantwortet
- * ist. Zur Laufzeit ein gewöhnlicher `roomId`-String.
+ * Der Ausweis für einen Paar-Raum. `roomId` darf man lesen — ein gelesener
+ * String ist kein Ausweis und wird nie wieder einer.
  */
-export type SendRoom = string & { readonly [SEND_ROOM_MARKE]: true };
+export interface SendRoom {
+  readonly roomId: string;
+  readonly [SEND_ROOM_MARKE]: true;
+}
+
+/** Wer einen Ausweis ausstellen darf — jede Herkunft genau einmal. */
+export type SendRoomOrigin = "door" | "resend" | "before-door";
+
+const HERKUNFTEN: ReadonlySet<string> = new Set<SendRoomOrigin>(["door", "resend", "before-door"]);
+
+interface Eintrag {
+  readonly roomId: string;
+  readonly origin: SendRoomOrigin;
+  /** Eingezogen → kein Sende-Weg nimmt ihn mehr. */
+  valid: boolean;
+  /** Gilt für genau ein Senden (`before-door`). */
+  readonly once: boolean;
+}
 
 /**
- * Ein Raum aus einer WARTESCHLANGE — die Wiederholung einer Zustellung, die
- * schon durch die Tür ging.
- *
- * SEIT 1825d RUFT DAS NUR NOCH EINE STELLE: die Nachsende-Tür
- * (`resendFromQueue` in `delivery-resend.ts`). Warteschlangen-Flush und
- * Delta-Rebuilder bekommen den markierten Raum dort im Rückruf — und die
- * Nachsende-Tür meldet jedes Nachsenden an die Diagnose. Vorher riefen drei
- * Dateien diese Funktion selbst, und ihr Nachsenden ging an der Diagnose
- * vorbei. Dass niemand sonst sie ruft, hält `tests/send-room-riegel.smoke.mjs`.
- *
- * NICHT für eine neue Sendung. Wer hier einen frisch abgeleiteten Raum
- * hineingibt, hat die Tür umgangen und behauptet dabei, es sei eine
- * Wiederholung. Der Übersetzer sieht das nicht — der Name schon.
+ * DAS REGISTER. Ein `WeakMap` nach Objekt-Identität: ein Wert, der nicht von
+ * einem Aussteller dieses Moduls kommt, steht nicht darin — gleich, wie er
+ * aussieht und wie er getypt ist. Schwach gehalten, damit ein Ausweis mit
+ * seinem Ziel verschwindet.
  */
-export function sendRoomForReplay(roomId: string): SendRoom {
-  return roomId as SendRoom;
+const register = new WeakMap<object, Eintrag>();
+const claimed = new Set<SendRoomOrigin>();
+let rejected = 0;
+
+/** Was ein Aussteller kann. Nur das Modul, dem die Herkunft gehört, hält einen. */
+export interface SendRoomIssuer {
+  /** Stellt einen Ausweis für diesen Raum aus. */
+  issue(roomId: string): SendRoom;
+  /** Zieht einen eigenen Ausweis ein — ein fremder bleibt unberührt. */
+  revoke(room: SendRoom): void;
+  /**
+   * Gibt die Herkunft zurück, damit dasselbe Modul sie nach einem Neuladen im
+   * Entwicklungs-Server wieder holen kann (`import.meta.hot.dispose`). Die
+   * schon ausgestellten Ausweise bleiben gültig.
+   */
+  release(): void;
+}
+
+/**
+ * Holt den Aussteller einer Herkunft — genau einmal.
+ *
+ * Wirft, wenn die Herkunft schon vergeben ist oder keine der drei ist. Das
+ * rechtmäßige Modul ruft das beim Laden; ein zweiter Aufruf von woanders ist
+ * damit zur Laufzeit unmöglich, nicht bloß verboten.
+ */
+export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
+  if (!HERKUNFTEN.has(origin)) {
+    throw new Error(`[send-room] unbekannte Herkunft „${String(origin)}"`);
+  }
+  if (claimed.has(origin)) {
+    throw new Error(`[send-room] die Herkunft „${origin}" ist schon vergeben — ein Ausweis dieser Herkunft kommt nur aus ihrem Modul`);
+  }
+  claimed.add(origin);
+  let held = true;
+  return {
+    issue(roomId: string): SendRoom {
+      if (!held) throw new Error(`[send-room] Aussteller „${origin}" ist zurückgegeben`);
+      const room = Object.freeze({ roomId }) as unknown as SendRoom;
+      register.set(room, { roomId, origin, valid: true, once: origin === "before-door" });
+      return room;
+    },
+    revoke(room: SendRoom): void {
+      const e = register.get(room as object);
+      if (e && e.origin === origin) e.valid = false;
+    },
+    release(): void {
+      if (!held) return;
+      held = false;
+      claimed.delete(origin);
+    },
+  };
+}
+
+/**
+ * Die Frage, die jeder Sende-Weg mit Ausweis als Erstes stellt: ist das ein
+ * gültiger Ausweis? Ja → der Raum-String, mit dem der Weg weiterarbeitet.
+ * Nein → `null`, und der Weg sendet nicht.
+ *
+ * Nimmt `unknown`, weil genau das der Fall ist, den sie fangen soll: was hier
+ * ankommt, kann getypt sein, wie es will.
+ */
+export function admitSendRoom(room: unknown, via: string): string | null {
+  const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
+  if (!e || !e.valid) {
+    rejected++;
+    console.error(
+      `[send-room] ${via}: kein gültiger Sende-Ausweis — nichts gesendet ` +
+        `(${e ? "eingezogen" : typeof room === "object" && room !== null ? "Objekt ohne Ausweis" : typeof room})`,
+    );
+    return null;
+  }
+  if (e.once) e.valid = false;
+  return e.roomId;
+}
+
+/** Wie oft ein Sende-Weg seit dem Laden etwas ohne gültigen Ausweis abgewiesen hat. */
+export function sendRoomRejections(): number {
+  return rejected;
 }
