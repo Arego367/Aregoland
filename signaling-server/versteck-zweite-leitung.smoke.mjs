@@ -26,11 +26,14 @@
 //
 // DIE SONDE SCHLÄGT IN BEIDE RICHTUNGEN AUS, und das ist Absicht: dieselbe
 // Abfrage liefert bei H1/H2/H3/H5/H6 `null` und bei H4 `true`. Ein `null` ist
-// hier also eine Messung und kein stummes Instrument. Es hat dazu einen Anker
-// eingebaut — der Server antwortet `statuses[id] = hidden ? null : online`:
-//   `null`  kann NUR aus `hiddenPresenceUsers` kommen,
-//   `true`  nur aus „online und nicht versteckt",
-//   `false` hieße „gar nicht online" (der Aufbau ist zerbrochen).
+// hier also eine Messung und kein stummes Instrument — aber nur zusammen mit
+// dem Anker daneben. Seit 1377 kennt der Schnappschuss nur noch `true` (online
+// und sichtbar) und `null` (alles andere, auch „gar nicht online"); ein `null`
+// allein hieße also nichts. Der Anker ist darum der mitgelieferte Identitäts-
+// Schlüssel: er kommt nur für ein Ziel, das JETZT online ist (374/467b).
+//   `null` + Schlüssel  → online und versteckt,
+//   `true` + Schlüssel  → online und sichtbar,
+//   kein Schlüssel      → das Ziel ist gar nicht online (der Aufbau ist zerbrochen).
 // Jeder Halt prüft darum auf einen genauen Wert, nie auf „nicht true".
 //
 // Lauf: `node signaling-server/versteck-zweite-leitung.smoke.mjs`
@@ -117,6 +120,10 @@ async function sichtAuf(zielId) {
   const { authOk } = await anmelden(beobachter, { watchIds: [zielId], hideOnlineStatus: true });
   if (!authOk.statuses || !(zielId in authOk.statuses)) {
     throw new Error('Aufbau zerbrochen: das Ziel steht gar nicht in der Antwort');
+  }
+  // 1377: `null` heißt auch „offline" — ohne Schlüssel misst das `null` nichts.
+  if (!authOk.keys || !authOk.keys[zielId]) {
+    throw new Error('Aufbau zerbrochen: kein Schlüssel — das Ziel ist gar nicht online');
   }
   return authOk.statuses[zielId];
 }

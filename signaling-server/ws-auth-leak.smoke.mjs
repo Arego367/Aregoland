@@ -14,7 +14,9 @@
 //   1. Verbindung MIT gültiger Signatur (`<id>auth<ts>`) → auth_ok enthält
 //      is_child, guardians, linked_children (inkl. Kind C), family_contacts.
 //   2. Verbindung OHNE Signatur → auth_ok enthält die sensiblen Felder NICHT,
-//      aber weiterhin die unsensiblen (fsk_stufe, nickname_self_edit, statuses).
+//      aber weiterhin die unsensiblen (fsk_stufe, nickname_self_edit). Seit 1377
+//      fehlt dort auch `statuses`/`keys` — eine Auskunft über ANDERE gibt es ohne
+//      Nachweis nicht (presence-answer-gate.smoke.mjs).
 //   3. Verbindung mit fremdem Public-Key / falscher Signatur → ebenfalls keine
 //      sensiblen Felder (Signatur passt nicht zur ID).
 //   4. Kind C (selbst-zertifizierend) weist sich über den eigenen Key aus.

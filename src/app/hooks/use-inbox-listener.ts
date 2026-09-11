@@ -271,9 +271,13 @@ export function useInboxListener(args: InboxListenerArgs) {
       // Namen, family_contacts) im auth_ok nur gegen diese Signatur heraus —
       // gleiche Bauart wie der /whoami-Nachweis aus 280 (Signatur über
       // `<id>auth<ts>`). Schlägt das Signieren fehl (z.B. WebAuthn-Touch
-      // abgebrochen), melden wir uns ohne Nachweis an: Login/Presence/Sync laufen
-      // weiter, nur die sensiblen Familien-Felder bleiben aus — die App lädt sie
-      // dann über den signierten /whoami-Pfad nach.
+      // abgebrochen), melden wir uns ohne Nachweis an: die sensiblen Familien-
+      // Felder bleiben aus — die App lädt sie dann über den signierten /whoami-
+      // Pfad nach. Seit 1247 kommt über so eine Verbindung auch nichts zugestellt
+      // an (`auth_ok.proven: false`, der stehende Hinweis zeigt es), und seit
+      // 1377 fehlen `statuses`/`keys`: eine Auskunft über andere gibt es nur mit
+      // Nachweis. Gelernte Schlüssel warten also bis zum nächsten nachgewiesenen
+      // Login.
       const ownership = await getOwnershipProof(identity);
       const authProof = ownership
         ? { signature: ownership.signature, timestamp: ownership.timestamp }

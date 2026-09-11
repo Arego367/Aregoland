@@ -6045,6 +6045,11 @@ function blockerDeviceIdsFor(deviceId, eudiHash) {
 //     senderId) ODER über dessen EUDI-Hash (neues/abgespaltenes Profil).
 // Liefert true bei aktivem Block. Server-intern; der Blockierende erfährt den
 // Hash des Anderen nie nach außen.
+//
+// 1377: Beide Seiten haben ein Gegenstück in `contactBanBlockerCandidates`
+// (die Vorprüfung des Anwesenheits-Schnappschusses). Wer hier einen Weg
+// dazunimmt, auf dem ein Block greift, nimmt ihn dort mit — sonst greift der
+// Block in der Anwesenheit still nicht mehr.
 function isContactBanned(recipientId, senderId) {
   if (!db || !recipientId || !senderId) return false;
   const recipientEudi = findEudiHashForCleanup(recipientId);
@@ -7148,6 +7153,189 @@ const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
  */
 function nenntVersteckZustand(msg) {
   return msg.hideOnlineStatus !== undefined && msg.hideOnlineStatus !== null;
+}
+
+// ── 1377: Was ein Frager über die Anwesenheit eines anderen erfährt ──────────
+//
+// EINE Stelle für alle Wege, auf denen die Auskunft „ist X gerade da" den
+// Server verlässt: die zwei Schnappschüsse (`auth_ok`, `update_presence`) und
+// die vier Live-Pushes an Beobachter (online, versteckt, wieder sichtbar,
+// offline). Vorher rechnete jeder Weg selbst, und darum war der Riegel aus 1247
+// nur an der Hälfte angekommen, die zustellt — die Antwort auf `watchIds` im
+// `auth_ok` ging an jede Sitzung, auch an eine unbewiesene.
+//
+// DREI REGELN, gemessen vom Tester (1377, Schritt A und B):
+//
+//  1. Gefragt wird nur mit Nachweis (S17). Eine Sitzung, die ihre Kennung nur
+//     behauptet, bekommt keine Auskunft über andere — sonst fragt jemand anonym
+//     und unbegrenzt „ist der/die gerade online", und wir können es niemandem
+//     zuordnen. Der Riegel sitzt beim Aufrufer (`authOwner`), nicht hier, weil
+//     die Schnappschuss-Felder dann gar nicht erst im Paket stehen.
+//
+//  2. Der Schnappschuss kennt nur `true` und `null`. `true` heißt online UND
+//     sichtbar — das hat der Mensch selbst geteilt. `null` heißt alles andere.
+//     Bis 1377 stand hier `hidden ? null : online`, und das war der halbe
+//     Zustand: `hiddenPresenceUsers` wird beim Verbindungsende geräumt, im
+//     Versteck steht also nur, wer gerade DA ist. `null` hieß damit „online",
+//     `false` hieß „weg" — der Vorhang verriet, was er verbergen sollte, auch
+//     ohne das `keys`-Feld daneben. Offline, versteckt, unbekannte Kennung und
+//     gesperrt sehen jetzt gleich aus. `false` gibt es nur noch im Live-Push,
+//     wenn ein SICHTBARER Mensch geht.
+//
+//  3. Wer gesperrt ist, erfährt nichts — im Schnappschuss wie im Push. Der
+//     Weckruf filtert den Gesperrten schon seit 1197 (`/push/wakeup`); die
+//     Anwesenheit hatte keinen solchen Riegel, und ausgerechnet „wann ist
+//     dieser Mensch an seinem Gerät" ist, wovor jemand geschützt sein will, der
+//     sperrt. Die Antwort ist dieselbe wie für ein Ziel, das offline ist
+//     (`null`, kein Schlüssel) — der Gesperrte misst keinen Unterschied. Gefragt
+//     wird `isContactBanned` selbst, also mit denselben Ankern wie überall.
+//
+// UNVERÄNDERT (374/467b): Der Identitäts-Schlüssel eines ONLINE Ziels geht
+// auch dann mit, wenn es versteckt ist. Ohne ihn bliebe eine Erstkontakt-
+// Anfrage für immer ungesiegelt liegen. Geändert ist nur, WER ihn bekommt.
+// Der Schlüssel ist damit weiter der Beleg „jetzt online" für jede
+// nachgewiesene, nicht gesperrte Sitzung, ganz ohne Beziehung zum Ziel — das
+// ist die offene Hälfte aus 1377 Schritt B (Punkt 2) und hier NICHT gelöst.
+
+/** Wächter-Wert: die Vorprüfung konnte nichts ausschließen, jedes Ziel wird voll geprüft. */
+const ALL_BLOCKER_CANDIDATES = Symbol('all-blocker-candidates');
+
+/**
+ * Für welche Ziele kann `isContactBanned(ziel, askerId)` überhaupt wahr sein?
+ * Liefert `null`, wenn kein aktiver Block den Frager nennt — dann für keines,
+ * und ein Schnappschuss mit bis zu 200 Kennungen braucht keine einzige
+ * Block-Abfrage (der Normalfall). Sonst die Menge der Geräte, die als
+ * Sperrender in Frage kommen; nur für sie läuft die volle Prüfung.
+ *
+ * Warum überhaupt eine Menge: die volle Prüfung kostet je Ziel rund fünf
+ * Abfragen, und einen Block gegen sich selbst kann sich jeder mit einem zweiten
+ * Konto setzen. Gemessen (1377, 200 online Ziele, `update_presence`, je 20
+ * Runden, Antwortzeit samt Leitung): ungesperrter Frager Median 5,1 ms; Frager
+ * in einem Block mit voller Prüfung je Ziel 50,5 ms — ein Verstärker; mit
+ * dieser Menge 3,9 ms gegen 4,0 ms ungesperrt.
+ *
+ * Das ist eine OBERMENGE, keine eigene Regel — entschieden wird weiter in
+ * `isContactBanned`. Sie deckt dessen drei Wege, auf denen ein Block ein Ziel
+ * trifft, jeden für sich:
+ *   Geblockten-Seite: `target_id` = Frager oder `target_eudi_hash` in seinen
+ *     Ankern (`banAnchorsForDevice`) — dieselbe Auswahl der Zeilen.
+ *   (i)   `blocker_id` IST das Ziel                → steht in der Menge.
+ *   (ii)  `blocker_id` hängt JETZT unter dem Anker des Ziels
+ *         (`blockerDeviceIdsFor`)                  → dieser Anker wird aus
+ *         `eudi_identity_link` des Sperrenden gelesen, und jedes Gerät darunter
+ *         steht in der Menge.
+ *   (iii) der beim Setzen gespiegelte `blocker_eudi_hash` ist der Anker des
+ *         Ziels                                    → dito.
+ * Der Anker des Ziels ist `findEudiHashForCleanup`, also `eudi_identity_link`
+ * ODER die Alt-Spalte `user_auth.eudi_hash` — darum fragt die Menge beide.
+ * Wer `isContactBanned` um einen Weg erweitert, erweitert diese Menge mit,
+ * sonst greift der Block in der Anwesenheit still nicht mehr. Wirft eine
+ * Abfrage, gilt jedes Ziel als Kandidat.
+ */
+function contactBanBlockerCandidates(askerId) {
+  if (!db || !askerId) return null;
+  try {
+    const anchors = banAnchorsForDevice(askerId);
+    const rows = db.exec(
+      `SELECT blocker_id, blocker_eudi_hash FROM aregoland_contact_bans
+        WHERE status = 'active'
+          AND (target_id = ?${anchors.length ? ` OR target_eudi_hash IN (${anchors.map(() => '?').join(',')})` : ''})`,
+      [String(askerId), ...anchors]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    const candidates = new Set();
+    const blockerAnchors = new Set();
+    const blockerIds = [];
+    for (const [blockerId, blockerEudi] of rows[0].values) {
+      if (blockerId) { candidates.add(blockerId); blockerIds.push(blockerId); }
+      if (blockerEudi) blockerAnchors.add(blockerEudi);
+    }
+    if (blockerIds.length) {
+      const linked = db.exec(
+        `SELECT eudi_hash FROM eudi_identity_link WHERE device_id IN (${blockerIds.map(() => '?').join(',')})`,
+        blockerIds
+      );
+      if (linked.length) for (const [h] of linked[0].values) if (h) blockerAnchors.add(h);
+    }
+    if (blockerAnchors.size) {
+      const hs = [...blockerAnchors];
+      const ph = hs.map(() => '?').join(',');
+      for (const sql of [
+        `SELECT device_id FROM eudi_identity_link WHERE eudi_hash IN (${ph})`,
+        `SELECT device_id FROM user_auth WHERE eudi_hash IN (${ph})`,
+      ]) {
+        const r = db.exec(sql, hs);
+        if (r.length) for (const [id] of r[0].values) if (id) candidates.add(id);
+      }
+    }
+    return candidates;
+  } catch {
+    return ALL_BLOCKER_CANDIDATES;
+  }
+}
+
+/**
+ * Der Anwesenheits-Schnappschuss für einen NACHGEWIESENEN Frager. Liefert
+ * `{ statuses, keys }`; `keys` enthält nur Ziele, die online sind und den
+ * Frager nicht gesperrt haben. Die drei Regeln stehen oben am Block.
+ */
+function presenceSnapshotFor(ids, askerId) {
+  const statuses = {};
+  const keys = {};
+  const candidates = contactBanBlockerCandidates(askerId);
+  for (const id of ids) {
+    const sockets = onlineUsers.get(id);
+    const online = !!(sockets && sockets.size > 0);
+    // Offline ist die Antwort ohnehin „nichts" — die Block-Abfrage braucht es
+    // nur, wo es etwas zu verbergen gibt, und nur für ein Ziel, das überhaupt
+    // gesperrt haben KANN.
+    const mayHaveBanned = candidates === ALL_BLOCKER_CANDIDATES || (candidates !== null && candidates.has(id));
+    if (!online || (mayHaveBanned && isContactBanned(id, askerId))) {
+      statuses[id] = null;
+      continue;
+    }
+    statuses[id] = hiddenPresenceUsers.has(id) ? null : true;
+    const k = getOnlineIdentityKey(id);
+    if (k) keys[id] = k;
+  }
+  return { statuses, keys };
+}
+
+/**
+ * Einen Live-Push über `targetId` an dessen Beobachter schicken — an jeden,
+ * den `targetId` nicht gesperrt hat. Das Abo entsteht nur mit `authOwner`;
+ * gefragt wird trotzdem die Sitzung, wie sie JETZT ist: meldet sich eine
+ * Leitung unter einer anderen Kennung neu an, gilt deren Nachweis und deren
+ * Block, nicht der vom Abo. Ohne nachgewiesene Sitzung kommt nichts.
+ * `frame` ist fertig serialisiert, `exceptWs` die eigene Verbindung.
+ */
+function sendPresenceToWatchers(targetId, frame, exceptWs = null) {
+  const watchers = presenceWatchers.get(targetId);
+  if (!watchers) return;
+  for (const w of watchers) {
+    if (w === exceptWs || w.readyState !== 1) continue;
+    const session = wsSessions.get(w);
+    const watcherId = session?.auth_owner ? session.device_id : null;
+    if (!watcherId || isContactBanned(targetId, watcherId)) continue;
+    try { w.send(frame); } catch {}
+  }
+}
+
+/**
+ * Die Beobachtungs-Abos einer Leitung für `ids` abräumen. Eine Stelle für alle,
+ * die die Liste einer Leitung ersetzen oder beenden (`auth`, beide Zweige von
+ * `update_presence`, Verbindungsende) — wer die Liste nur überschreibt, lässt
+ * die Leitung in `presenceWatchers` stehen, und der Aufräumer findet sie nie
+ * mehr (1377).
+ */
+function dropPresenceWatches(ws, ids) {
+  for (const id of ids) {
+    const watchers = presenceWatchers.get(id);
+    if (watchers) {
+      watchers.delete(ws);
+      if (watchers.size === 0) presenceWatchers.delete(id);
+    }
+  }
 }
 
 // Authentifizierte Sessions — WebSocket-basiert, kein HTTP-Header nötig
@@ -30198,6 +30386,17 @@ wss.on('connection', (ws, req) => {
       }
 
       // Kontakt-Präsenz abonnieren (nur wenn eigener Status sichtbar — Gegenseitigkeit)
+      //
+      // 1377: Die Abos eines FRÜHEREN `auth` auf derselben Leitung erst abräumen.
+      // Vorher wurde hier nur die Liste geleert, die Leitung blieb in
+      // `presenceWatchers` stehen — und der Aufräumer am Verbindungsende, der
+      // über `watchIds` läuft, fand sie danach nie mehr. Wer sich nachgewiesen
+      // anmeldete, abonnierte und sich dann unter einer anderen Kennung neu
+      // anmeldete, bekam die Pushes weiter, geprüft gegen die NEUE Kennung
+      // (Befund des Prüf-Helfers zu 1377). `sendPresenceToWatchers` verlangt
+      // dazu den Nachweis der Sitzung; beides zusammen macht das Abo zu dem der
+      // Sitzung, die gerade da ist.
+      dropPresenceWatches(ws, watchIds);
       watchIds = [];
       if (!hideOnline && authOwner) {
         watchIds = Array.isArray(msg.watchIds)
@@ -30209,12 +30408,8 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Initiale Statusmeldung: null = versteckt, true/false = sichtbar
-      const requestedWatchIds = Array.isArray(msg.watchIds)
-        ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
-        : [];
-      const statuses = {};
-      // 374 (Punkt 2): zu jedem SICHTBAR online beobachteten Ziel dessen selbst-
+      // Initiale Statusmeldung: true = online und sichtbar, null = alles andere.
+      // 374 (Punkt 2): zu jedem online beobachteten Ziel dessen selbst-
       // zertifizierenden Identitäts-Schlüssel (= Anker, 283) live mitschicken.
       // Damit kann ein Erstkontakt-Absender (A kennt B nur aus dem Verzeichnis)
       // den Namen für B verschlüsseln, ohne dass der Server einen Schlüssel-
@@ -30222,25 +30417,15 @@ wss.on('connection', (ws, req) => {
       // Fingerabdruck nach (deriveDeviceIdFromJwk == Ziel-ID) und lehnt bei Nicht-
       // Übereinstimmung ab; ein bösartiger Server kann keinen fremden Schlüssel
       // unterschieben. Der Schlüssel reist nur LIVE, solange B online ist (kein
-      // Vorrat); versteckte/offline Ziele liefern keinen Schlüssel.
-      const presenceKeys = {};
-      for (const id of requestedWatchIds) {
-        const sockets = onlineUsers.get(id);
-        const online = !!(sockets && sockets.size > 0);
-        // 469: Versteckte Ziele liefern KEINEN sichtbaren Online-Status (null).
-        statuses[id] = hiddenPresenceUsers.has(id) ? null : online;
-        // 374/467b: Den self-zertifizierenden Identitäts-Schlüssel eines ONLINE
-        // Ziels IMMER mitliefern — auch wenn versteckt. Er ist zum Sealen von
-        // Erstkontakt-/Familien-Namen nötig (es gibt keinen Server-Schlüssel-
-        // Vorrat), der sichtbare Online-Status bleibt davon unberührt. Vor 469 war
-        // Verstecken die Ausnahme; seit 469 ist es der Default für ALLE — ohne
-        // diese Entkopplung käme nie ein Schlüssel an und Verzeichnis-Kontakt-
-        // anfragen blieben für immer ungesealt hängen ("kommt nie an").
-        if (online) {
-          const k = getOnlineIdentityKey(id);
-          if (k) presenceKeys[id] = k;
-        }
-      }
+      // Vorrat), und seit 467b auch dann, wenn B versteckt ist.
+      //
+      // 1377: Die ganze Auskunft nur an den nachgewiesenen Eigentümer — eine
+      // bloß behauptete Kennung bekommt nichts über andere (S17). Was dabei
+      // gilt, steht an `presenceSnapshotFor`.
+      const requestedWatchIds = Array.isArray(msg.watchIds)
+        ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
+        : [];
+      const presenceSnapshot = authOwner ? presenceSnapshotFor(requestedWatchIds, deviceId) : null;
 
       // Kind-Status ermitteln — 1046: die Verwalter kontoweit (getAccountGuardians),
       // sonst startete ein Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als
@@ -30398,7 +30583,9 @@ wss.on('connection', (ws, req) => {
         al_id,
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
-        statuses,
+        // 1377: Das Feld fehlt ohne Nachweis, statt leer dazustehen — dieselbe
+        // Form wie `session_token`. Der Client liest es nur zusammen mit `keys`.
+        ...(presenceSnapshot ? { statuses: presenceSnapshot.statuses } : {}),
         // 1247: Der Zustand dieser Sitzung, ausgesprochen statt erraten. `false`
         // heißt: die ID ist nur behauptet, also steht diese Verbindung NICHT in
         // der Zustell-Tabelle — es kommt nichts an. Der Client soll das nicht aus
@@ -30409,9 +30596,9 @@ wss.on('connection', (ws, req) => {
         // und die App zeigt es stehend an (P14). Der Haus-Helfer bekommt hier
         // erwartungsgemäß `false` und zeigt nichts an — er hat keine Inbox.
         proven: authOwner,
-        // 374: Identitäts-Schlüssel der sichtbar-online beobachteten Ziele (live,
+        // 374: Identitäts-Schlüssel der online beobachteten Ziele (live,
         // selbst-zertifizierend) — nur senden, wenn welche vorliegen.
-        ...(Object.keys(presenceKeys).length ? { keys: presenceKeys } : {}),
+        ...(presenceSnapshot && Object.keys(presenceSnapshot.keys).length ? { keys: presenceSnapshot.keys } : {}),
         // 240e: Session-Token an den Client — er schickt ihn als
         // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
         // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
@@ -30447,22 +30634,18 @@ wss.on('connection', (ws, req) => {
       // Allen die MICH beobachten mitteilen dass ich online bin (nur wenn nicht versteckt).
       // 1247: und nur, wenn ich diese ID nachgewiesen habe — sonst meldet eine
       // fremde Sitzung den Beobachtern eines anderen Menschen, er sei jetzt da.
-      if (!hideOnline && authOwner) {
-        const myWatchers = presenceWatchers.get(presenceId);
-        if (myWatchers) {
-          // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
-          // damit ein Erstkontakt-Absender, der mich gerade beobachtet, den Namen für
-          // mich verschlüsseln kann (Anker = 283), sobald ich online gehe.
-          const myKey = getOnlineIdentityKey(presenceId);
-          const update = JSON.stringify({
-            type: 'presence_update',
-            statuses: { [presenceId]: true },
-            ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
-          });
-          for (const w of myWatchers) {
-            if (w !== ws && w.readyState === 1) w.send(update);
-          }
-        }
+      // 1377: nicht an einen Beobachter, den ich gesperrt habe
+      // (`sendPresenceToWatchers`).
+      if (!hideOnline && authOwner && presenceWatchers.has(presenceId)) {
+        // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
+        // damit ein Erstkontakt-Absender, der mich gerade beobachtet, den Namen für
+        // mich verschlüsseln kann (Anker = 283), sobald ich online gehe.
+        const myKey = getOnlineIdentityKey(presenceId);
+        sendPresenceToWatchers(presenceId, JSON.stringify({
+          type: 'presence_update',
+          statuses: { [presenceId]: true },
+          ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
+        }), ws);
       }
       return;
     }
@@ -30674,22 +30857,11 @@ wss.on('connection', (ws, req) => {
         // Nutzer weiter live erreicht. Die Sichtbarkeit nach außen läuft
         // gesondert über hiddenPresenceUsers (siehe Auth-Branch oben).
         hiddenPresenceUsers.add(presenceId);
-        // Watchers benachrichtigen: null = versteckt
-        const myWatchers = presenceWatchers.get(presenceId);
-        if (myWatchers) {
-          const update = JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: null } });
-          for (const w of myWatchers) {
-            if (w.readyState === 1) w.send(update);
-          }
-        }
+        // Watchers benachrichtigen: null = versteckt. 1377: nicht einen, den ich
+        // gesperrt habe — auch das `null` sagt „war eben noch da".
+        sendPresenceToWatchers(presenceId, JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: null } }));
         // Watcher-Abos dieses WS entfernen (Gegenseitigkeit)
-        for (const id of watchIds) {
-          const watchers = presenceWatchers.get(id);
-          if (watchers) {
-            watchers.delete(ws);
-            if (watchers.size === 0) presenceWatchers.delete(id);
-          }
-        }
+        dropPresenceWatches(ws, watchIds);
         watchIds = [];
         // 374 (Punkt 2): Auch ein VERSTECKTER Nutzer darf zu seinen ausdrücklich
         // beobachteten Zielen (z.B. ein frisch eingereihter Erstkontakt-Outbox-
@@ -30698,28 +30870,17 @@ wss.on('connection', (ws, req) => {
         // sonst könnte der per Default versteckte Absender den Namen nie sealen.
         // Reiner Schnappschuss: KEIN Abo, KEIN Live-Push, eigene Sichtbarkeit
         // bleibt verborgen. Deckt sich mit dem statuses-Verhalten im auth_ok, das
-        // ebenfalls unabhängig vom Hide-State antwortet.
+        // ebenfalls unabhängig vom Hide-State antwortet — und seit 1377 dieselbe
+        // Rechnung ist (`presenceSnapshotFor`; der Nachweis steht oben am Zweig).
         const snapIds = Array.isArray(msg.watchIds)
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
         if (snapIds.length) {
-          const snapStatuses = {};
-          const snapKeys = {};
-          for (const id of snapIds) {
-            const s = onlineUsers.get(id);
-            const online = !!(s && s.size > 0);
-            snapStatuses[id] = hiddenPresenceUsers.has(id) ? null : online;
-            // 374/467b: Schlüssel eines ONLINE Ziels auch versteckt mitliefern
-            // (siehe auth_ok-Branch) — sonst bleibt die Anfrage ungesealt liegen.
-            if (online) {
-              const k = getOnlineIdentityKey(id);
-              if (k) snapKeys[id] = k;
-            }
-          }
+          const snap = presenceSnapshotFor(snapIds, presenceId);
           ws.send(JSON.stringify({
             type: 'presence_update',
-            statuses: snapStatuses,
-            ...(Object.keys(snapKeys).length ? { keys: snapKeys } : {}),
+            statuses: snap.statuses,
+            ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
           }));
         }
       } else {
@@ -30727,7 +30888,9 @@ wss.on('connection', (ws, req) => {
         // 1332: onlineUsers war ohnehin gefüllt (Auth-Branch trägt unabhängig
         // vom Hide-State ein), deshalb hier kein add nötig.
         hiddenPresenceUsers.delete(presenceId);
-        // watchIds aus msg wiederherstellen
+        // watchIds aus msg wiederherstellen — 1377: die bisherigen Abos vorher
+        // abräumen, sonst bleiben die, die in der neuen Liste fehlen, stehen.
+        dropPresenceWatches(ws, watchIds);
         watchIds = Array.isArray(msg.watchIds)
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
@@ -30735,42 +30898,27 @@ wss.on('connection', (ws, req) => {
           if (!presenceWatchers.has(id)) presenceWatchers.set(id, new Set());
           presenceWatchers.get(id).add(ws);
         }
-        // Watchers benachrichtigen: wieder online
-        const myWatchers = presenceWatchers.get(presenceId);
-        if (myWatchers) {
+        // Watchers benachrichtigen: wieder online (1377: ohne die, die ich
+        // gesperrt habe).
+        if (presenceWatchers.has(presenceId)) {
           // 374: eigenen Identitäts-Schlüssel live mitschicken (siehe Auth-Branch).
           const myKey = getOnlineIdentityKey(presenceId);
-          const update = JSON.stringify({
+          sendPresenceToWatchers(presenceId, JSON.stringify({
             type: 'presence_update',
             statuses: { [presenceId]: true },
             ...(myKey ? { keys: { [presenceId]: myKey } } : {}),
-          });
-          for (const w of myWatchers) {
-            if (w !== ws && w.readyState === 1) w.send(update);
-          }
+          }), ws);
         }
-        // Aktuelle Statuses (+ 374: Identitäts-Schlüssel sichtbar-online beobachteter
+        // Aktuelle Statuses (+ 374: Identitäts-Schlüssel online beobachteter
         // Ziele) an Client senden. Das ist der Pfad, über den ein Erstkontakt-
         // Absender, der ein neues Ziel zu beobachten beginnt (update_presence mit
         // erweiterter watchIds-Liste), dessen live Schlüssel bekommt, falls es
-        // bereits online ist.
-        const statuses = {};
-        const presenceKeys = {};
-        for (const id of watchIds) {
-          const s = onlineUsers.get(id);
-          const online = !!(s && s.size > 0);
-          statuses[id] = hiddenPresenceUsers.has(id) ? null : online;
-          // 374/467b: Schlüssel eines ONLINE Ziels auch versteckt mitliefern
-          // (siehe auth_ok-Branch) — sonst bleibt die Anfrage ungesealt liegen.
-          if (online) {
-            const k = getOnlineIdentityKey(id);
-            if (k) presenceKeys[id] = k;
-          }
-        }
+        // bereits online ist. Dieselbe Rechnung wie im auth_ok (1377).
+        const snap = presenceSnapshotFor(watchIds, presenceId);
         ws.send(JSON.stringify({
           type: 'presence_update',
-          statuses,
-          ...(Object.keys(presenceKeys).length ? { keys: presenceKeys } : {}),
+          statuses: snap.statuses,
+          ...(Object.keys(snap.keys).length ? { keys: snap.keys } : {}),
         }));
       }
       return;
@@ -31602,14 +31750,9 @@ wss.on('connection', (ws, req) => {
         // Nur offline melden wenn KEIN anderer Tab/Gerät mehr verbunden ist
         if (sockets.size === 0) {
           onlineUsers.delete(presenceId);
+          // 1377: auch „ist jetzt weg" nicht an einen, den ich gesperrt habe.
           if (!wasHidden) {
-            const myWatchers = presenceWatchers.get(presenceId);
-            if (myWatchers) {
-              const update = JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: false } });
-              for (const w of myWatchers) {
-                if (w.readyState === 1) w.send(update);
-              }
-            }
+            sendPresenceToWatchers(presenceId, JSON.stringify({ type: 'presence_update', statuses: { [presenceId]: false } }));
           }
         }
       }
@@ -31620,13 +31763,7 @@ wss.on('connection', (ws, req) => {
     }
 
     // Watcher-Abos dieses WS aus allen Sets entfernen
-    for (const id of watchIds) {
-      const watchers = presenceWatchers.get(id);
-      if (watchers) {
-        watchers.delete(ws);
-        if (watchers.size === 0) presenceWatchers.delete(id);
-      }
-    }
+    dropPresenceWatches(ws, watchIds);
 
     // Session aufräumen
     const session = wsSessions.get(ws);

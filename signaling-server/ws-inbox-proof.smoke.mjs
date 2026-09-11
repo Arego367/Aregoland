@@ -210,6 +210,8 @@ try {
   });
   assertTrue(watcher.authOk, 'Beobachter: auth_ok empfangen');
   assertEq(watcher.authOk.statuses?.[opfer.id], null, 'Opfer gilt als versteckt (469)');
+  // 1377: `null` heißt auch „offline" — der Schlüssel belegt, dass das Opfer online ist.
+  assertTrue(watcher.authOk.keys?.[opfer.id], 'Anker: das Opfer ist online (Schlüssel kommt)');
 
   const vorher = watcher.of('presence_update').length;
   const presenceAttack = await connect(opfer.id, { hideOnlineStatus: false });
@@ -228,6 +230,7 @@ try {
     identity: beobachter2, hideOnlineStatus: false, watchIds: [opfer.id],
   });
   assertEq(watcher2.authOk.statuses?.[opfer.id], null, 'Opfer bleibt versteckt (nicht enttarnt)');
+  assertTrue(watcher2.authOk.keys?.[opfer.id], 'Anker: das Opfer ist weiter online (Schlüssel kommt)');
 
   // ── 5. Der Haus-Helfer bleibt heil ────────────────────────────────────────
   // Er meldet sich absichtlich OHNE Nachweis an (space-helper.ts) — genau die
