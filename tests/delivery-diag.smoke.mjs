@@ -7,7 +7,8 @@
 // Weckruf die Antwort des Servers, am Ende Zahl der Ziele und Netzart, und je
 // Quittung die Zeit bis dahin.
 //
-// WAS DIESER LAUF ZUSICHERT, in zehn Abschnitten:
+// WAS DIESER LAUF ZUSICHERT, in vierzehn Abschnitten (11 bis 14 seit 1825d,
+// dazu der Netz-Verweis in 7 seit 1825f):
 //
 //   1  aus heisst aus: keine Zeile, keine Leitung gefragt — mit Gegenprobe,
 //      dass dieselbe Zustellung mit Sonde schreibt und fragt.
@@ -29,6 +30,17 @@
 //   9  die Tuer tut mit Sonde dieselben Griffe in derselben Reihenfolge und
 //      liefert dasselbe Ergebnis.
 //  10  sie wartet auf nichts von der Sonde (Weg und Weckruf haengen -> fertig).
+//  11  jedes Nachsenden meldet mit denselben Feldern (Nachsende-Tuer
+//      `resendFromQueue`): Versuchs-Nummer aus dem Zaehler der Warteschlange,
+//      Quittungs-Erwartung aus der ZEILE, Notweg aus dem gewaehlten Paar, der
+//      Rueckruf laeuft einmal und sein Ergebnis kommt unveraendert zurueck.
+//  12  die Quittung nach einem Nachsenden: an der Tuer-Zeile mit der Zeit seit
+//      dem letzten Nachsenden, ohne Tuer-Zeile am Nachsenden selbst.
+//  13  die WELLE: zaehlt nur ihre Raeume, ein zweiter Anstoss zaehlt zu ihr,
+//      Notweg/direkt aus dem gewaehlten Paar, eine leere endet mit 0, ein Raum
+//      der erst verbinden muss wird abgewartet.
+//  14  die echten Flush-Ketten (Aufgaben, Termine) melden je Eintrag mit Zeile,
+//      die ohne Zeile nicht.
 //
 // GEFRAGT WIRD NACH DEN WENDUNGEN, NICHT NACH EINEM WORTLAUT (1575c, 1789k).
 // Die festen Wendungen stehen in `PROBE_TEXT` (delivery-diag.ts), und dieser
@@ -41,14 +53,25 @@
 // nachgebaut, und zwar nach der Form, die echtes Chromium liefert (gegen eine
 // echte datachannel-Verbindung gelesen: `transport.selectedCandidatePairId`,
 // `networkType: "unknown"`). Die Relay-Richtung an echten Geraeten misst der
-// Pruefer (1825b). Auch nicht: das Nachsenden aus der Warteschlange — es geht
-// nicht durch die Tuer, die Sonde sieht es nicht (Card 0.68).
+// Pruefer (1825b). Auch nicht: dass KEIN Nachsende-Weg an der Nachsende-Tuer
+// vorbeigeht — das haelt der Uebersetzer (der markierte Raum ist nur dort zu
+// haben) zusammen mit `send-room-riegel.smoke.mjs` (Ausnahme-Liste mit genau
+// einem Eintrag). Abschnitt 14 faehrt zwei der drei Flush-Dateien echt; der
+// Hook (`use-p2p-handlers.ts`) laeuft in Node nicht und ist dort gedeckt.
 //
 // WIE VERLAESSLICH — gemessen gegen `0ffb62b2` (origin/main) plus diesen Umbau:
 //
 //   hier, Node v22.22.1:                  heil 3 von 3 GRUEN (165 Pruefungen)
 //   Gate-Maschine, Node v22.23.2
 //   (einzeln, eigene Buehne):             heil 3 von 3 GRUEN (165)  ·  M2a 3 von 3 ROT
+//
+// UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
+//
+//   hier, Node v22.22.1:                  heil GRUEN (196 Pruefungen)
+//   Gate-Maschine, Node v22.23.2
+//   (einzeln, eigene Buehne):             heil 3 von 3 GRUEN (196)  ·  R1 3 von 3 ROT
+//                                         (und `send-room-riegel.smoke.mjs` dort
+//                                         heil 3/3 gruen, R1 3/3 rot)
 //
 // JEDER MUTANT MIT DEM HALT, AN DEM ER STIRBT (je 3 Laeufe, jeder vorher im
 // Baum nachgewiesen — der Harness bricht ab, wenn sein Muster nicht greift):
@@ -95,6 +118,43 @@
 //   G1   alle Wendungen in PROBE_TEXT und die drei
 //        Netz-Woerter umformuliert                  0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //   G2   sieben innere Namen durchgaengig umbenannt 0/3 rot  GRUEN GEBLIEBEN
+//
+//   — SEIT 1825d/f, je 3 Laeufe —
+//
+//   R1   Termin-Flush mintet seinen Raum selbst     3/3 rot  „drei Eintraege mit Zeile, drei Nachsende-Zeilen" (2)
+//        — derselbe Mutant in `send-room-riegel.smoke.mjs` 3/3 rot („steht nur in Nachliefer-Dateien")
+//   R15  Aufgaben-Flush sendet an der Tuer vorbei    3/3 rot  „drei Eintraege mit Zeile, drei Nachsende-Zeilen" (2)
+//   R2   die Nachsende-Tuer meldet nicht            3/3 rot  „je Nachsenden genau eine Zeile" (0)
+//   R3   Versuchs-Nummer falsch gerechnet (+1)      3/3 rot  „Versuch = zwei unquittierte Durchlaeufe + Tuer + dieses = 4"
+//   R4   Weg des falschen Raums                     3/3 rot  „Notweg je Nachsenden aus dem gewaehlten Paar — in beide Richtungen"
+//   R5   Quittungs-Erwartung ohne Blick in die Zeile 3/3 rot  „Kreis-Bereich: diese Sorte quittiert nicht"
+//   R6   Delta mit Versuchs-Zahl                    3/3 rot  „Delta: als Nachlieferung benannt, ohne Versuchs-Zahl"
+//   R7   kein `finally` um den Rueckruf             3/3 rot  „wirft der Rueckruf: weitergeworfen, gemeldet als nicht angenommen"
+//   R8   letztes Nachsenden nicht vermerkt          3/3 rot  „Quittung an der Tuer-Zeile: nachgeliefert, Zeit seit dem Nachsenden, Versuch 2"
+//   R9   ohne Tuer-Zeile keine Erwartung            3/3 rot  „ohne Tuer-Zeile haengt die Quittung am Nachsenden selbst"
+//   R10  Welle zaehlt fremde Raeume                 3/3 rot  „die Welle zaehlt ihre fuenf Nachsendungen, nicht die sechste"
+//   R11  jeder Anstoss eine neue Welle              3/3 rot  „beide Anstoesse tragen dieselbe Wellen-Nummer"
+//   R12  Notweg und direkt vertauscht               3/3 rot  „…drei ueber den Notweg, zwei direkt"
+//   R14  alles als angenommen gezaehlt              3/3 rot  „…davon vier angenommen, eins nicht"
+//   R13  leere Welle schliesst nie                  3/3 rot  „eine Welle ohne Nachsenden endet mit 0"
+//   W1   Welle wartet nicht auf verbindende Raeume  3/3 rot  „das spaete Nachsenden des verbindenden Raums traegt noch die Wellen-Nummer"
+//   R16  Aufgaben-Zaehler nicht durchgereicht       3/3 rot  „Aufgabe: Versuch 3 aus dem Zaehler der Warteschlange"
+//   F1   kein Verweis auf die Leitung (1825f)       3/3 rot  „Browser schweigt, Leitung meldet WLAN: die Schluss-Zeile verweist darauf"
+//   F2   Verweis auch, wenn der Browser es nennt    3/3 rot  „Gegenprobe: nennt der Browser die Netzart, steht kein Verweis da"
+//   G3   alle neuen Wendungen umformuliert          0/3 rot  GRUEN GEBLIEBEN
+//   Durch die geaenderten Stellen noch einmal: M7, M8, M16, M20, M11 je 3/3 rot am
+//   selben Halt wie oben.
+//
+// R13 WAR IM ERSTEN ANLAUF GRUEN, und das war ein Befund am LAUF: Abschnitt 13
+// verkuerzte ALLE Fristen ab 15 s — auch die harte Grenze von 120 s. Die leere
+// Welle schloss dann ueber die Grenze statt ueber ihre eigene Frist, und der
+// Mutant, der die eigene Frist ausbaut, sah nichts. Seit die harte Grenze lang
+// bleibt, stirbt er dort.
+//
+// ZWEI FREMDE HALTE SIND MIT UMGEZOGEN (Aufruf jetzt im Rueckruf der
+// Nachsende-Tuer, darum ohne eigenes `await`), und beide beissen weiter:
+//   A1 Drossel NACH dem Senden (Text-Flush)  -> `delivery-ask.smoke.mjs` 3/3 rot
+//   A2 Kommentar-Weiche im Flush weg         -> `content-send-fail-closed.smoke.mjs` 3/3 rot
 //
 // M13, M14 und M37 sind kuenstlich — keine Zeile der Sonde fasst den Draht an.
 // Sie stehen da, weil die Halte 9 und 10 sonst nie rot gesehen worden waeren.
@@ -156,6 +216,10 @@ const { sendDeliveryWake } = await import("../src/app/lib/delivery-push.ts");
 const sonde = await import("../src/app/lib/delivery-diag.ts");
 const { registerDeliveryLineLookup, noteDeliveryReceipts, offerWakeResult, selectedPairFromStats, routeText, PROBE_TEXT: T } = sonde;
 const { NETWORK_UNKNOWN, connectionTypeLabel } = await import("../src/app/lib/network-type.ts");
+const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
+const { openResendWave } = sonde;
+const { addTaskPending, flushTaskPendingQueue } = await import("../src/app/lib/task-invitations.ts");
+const { addCalendarPending, flushCalendarPendingQueue } = await import("../src/app/lib/calendar-invitations.ts");
 const diag = await import("../src/app/lib/diagnostics.ts");
 const { setProbeEnabled, clearProbe, buildSupportDiagnostics, shortId } = diag;
 
@@ -181,11 +245,13 @@ const zeile = (e) => `${e.ev}  ${e.d ?? ""}`;
  * Weck-Kanal oder mit `Quittung`/`Quittung fehlt`.
  */
 function art(e) {
+  if (/ Quittung fehlt$/.test(e.ev)) return "fehlt";
+  if (/ Quittung$/.test(e.ev)) return "quittung";
+  if (new RegExp(`^${T.resend} #\\d+ · `).test(e.ev)) return "nachsenden";
+  if (new RegExp(`^${T.wave} #\\d+ `).test(e.ev)) return e.ev.endsWith(` ${T.waveEnd}`) ? "welle-ende" : "welle";
   if (/→ \d+\/\d+$/.test(e.ev)) return "ziel";
   if (/ fertig$/.test(e.ev)) return "schluss";
   if (/ (Weckruf|Anruf-Push)$/.test(e.ev)) return "weck";
-  if (/ Quittung fehlt$/.test(e.ev)) return "fehlt";
-  if (/ Quittung$/.test(e.ev)) return "quittung";
   return "?";
 }
 /** Die Zeile einer Art fuer Ziel `i` von `n` (bzw. die Schluss-Zeile). */
@@ -512,6 +578,22 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   ok((await lauf()).includes(`${T.deviceNet} ${NETWORK_UNKNOWN}`), "ohne Angabe: unbekannt — nicht „WLAN\" und nicht „kein Mobilfunk\"");
   netz.connection = undefined;
   ok((await lauf()).includes(`${T.deviceNet} ${NETWORK_UNKNOWN}`), "ohne Netz-Schnittstelle: unbekannt");
+
+  // 1825f: nennt der BROWSER die Netzart nicht, die Leitung aber schon, verweist
+  // die Schluss-Zeile darauf — sonst stuenden „Leitung ueber WLAN" und „Netz
+  // dieses Geraets: unbekannt" nebeneinander wie ein Widerspruch. Gegenprobe:
+  // nennt der Browser sie selbst, steht kein Verweis da.
+  const [zn] = deliveryTargetsFor("group-message", { fromDeviceId: ICH, anchors: [n] });
+  leitungen.set(zn.roomId, leitung({ gewaehlt: "direkt", netzArt: "wifi" }));
+  netz.connection = undefined;
+  ok((await lauf()).includes(`${T.deviceNet} ${NETWORK_UNKNOWN} — ${T.lineNetPointer} ${wlan}`),
+     "Browser schweigt, Leitung meldet WLAN: die Schluss-Zeile verweist darauf");
+  netz.connection = { type: "cellular" };
+  const beide = await lauf();
+  ok(beide.includes(`${T.deviceNet} ${mobil}`) && !beide.includes(T.lineNetPointer),
+     "Gegenprobe: nennt der Browser die Netzart, steht kein Verweis da");
+  netz.connection = undefined;
+  leitungen.delete(zn.roomId);
 }
 
 // ── Abschnitt 8: der Support-Ausgang nimmt die Kennungen heraus ─────────────
@@ -553,6 +635,203 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   const mit = await lauf(true);
   ok(ohne.protokoll.length > 0 && ohne.protokoll === mit.protokoll, "mit Sonde: dieselben Griffe in derselben Reihenfolge");
   ok(ohne.out === mit.out, "mit Sonde: dasselbe Ergebnis");
+}
+
+// ── Abschnitt 11: das Nachsenden meldet — mit denselben Feldern (1825d) ─────
+//
+// Jedes Nachsenden aus einer Warteschlange geht durch die Nachsende-Tuer
+// (`resendFromQueue`): sie reicht den markierten Raum an den Rueckruf und
+// meldet. Hier gegen den echten Code: der Rueckruf laeuft genau einmal, bekommt
+// den Raum als denselben String und sein Ergebnis kommt unveraendert zurueck —
+// mit Sonde wie ohne. Und die Zeile traegt Sorte, Ziel, Versuchs-Nummer,
+// Quittungs-Erwartung aus der ZEILE, Weg und Netzart.
+store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ich" }));
+{
+  const x = "ns-x-000000000000000000", y = "ns-y-000000000000000000";
+  const [zx, zy] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [x, y] });
+  leitungen.set(zx.roomId, leitung({ gewaehlt: "relay" }));
+  leitungen.set(zy.roomId, leitung({ gewaehlt: "direkt" }));
+
+  // aus: kein Eintrag, der Rueckruf laeuft trotzdem, sein Ergebnis kommt durch
+  setProbeEnabled("delivery", false);
+  clearProbe("delivery");
+  const raeume = [];
+  const ohne = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns", unackedBefore: 0, via: "queue" },
+    async (raum) => { raeume.push(raum); return false; });
+  ok(ohne === false && raeume.length === 1 && raeume[0] === zx.roomId, "Sonde aus: Rueckruf einmal, derselbe Raum, Ergebnis unveraendert");
+  ok((await eintraege()).length === 0, "Sonde aus: kein Eintrag vom Nachsenden");
+
+  setProbeEnabled("delivery", true);
+  clearProbe("delivery");
+  const r1 = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns1", unackedBefore: 2, via: "queue" }, async () => true);
+  const r2 = await resendFromQueue({ kind: "message", roomId: zy.roomId, receipt: "m-ns2", unackedBefore: 0, via: "queue" }, async () => false);
+  const r3 = await resendFromQueue({ kind: "calendar", roomId: zy.roomId, receipt: null, unackedBefore: null, via: "delta" }, async () => true);
+  const r4 = await resendFromQueue({ kind: "group-area", roomId: zy.roomId, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
+  ok(r1 === true && r2 === false && r3 === true && r4 === true, "mit Sonde: jedes Ergebnis kommt unveraendert zurueck");
+  const z = (await eintraege()).filter((e) => art(e) === "nachsenden");
+  ok(z.length === 4, `je Nachsenden genau eine Zeile (${z.length})`);
+  const [l1, l2, l3, l4] = z.map(zeile);
+  const pflicht = ["device=", T.route, T.deviceNet];
+  ok(z.every((e) => pflicht.every((p) => zeile(e).includes(p))), "jede Nachsende-Zeile traegt Ziel, Weg und Netzart");
+  ok(l1.includes("(message)") && l1.includes(`${T.resendAttempt} 4`) && l1.includes(T.viaQueue) && l1.includes(T.accepted),
+     "Versuch = zwei unquittierte Durchlaeufe + Tuer + dieses = 4, aus der Warteschlange, angenommen");
+  ok(l1.includes(T.relayYes) && l2.includes(T.relayNo), "Notweg je Nachsenden aus dem gewaehlten Paar — in beide Richtungen");
+  ok(l2.includes(T.notReached) && l2.includes(`${T.resendAttempt} 2`), "nicht angenommen, und das erste Nachsenden ist Versuch 2");
+  ok(l1.includes(T.receiptExpected) && l2.includes(T.receiptExpected), "Text: Quittung erwartet (aus der Zeile)");
+  ok(l3.includes(T.viaDelta) && !l3.includes(`${T.resendAttempt} `) && l3.includes(T.receiptNone),
+     "Delta: als Nachlieferung benannt, ohne Versuchs-Zahl, ohne Quittungs-Kennung");
+  ok(l4.includes("(group-area)") && l4.includes(T.receiptSortNo), "Kreis-Bereich: diese Sorte quittiert nicht (aus der Zeile)");
+  ok(!z.map(zeile).join("\n").includes("203.0.113.7"), "keine Adresse im Nachsende-Mitschnitt");
+
+  // Wirft der Rueckruf, wirft auch die Nachsende-Tuer — und die Zeile sagt „nicht angenommen".
+  clearProbe("delivery");
+  let geworfen = false;
+  try {
+    await resendFromQueue({ kind: "file", roomId: zx.roomId, receipt: "m-wirft", unackedBefore: 0, via: "queue" }, async () => { throw new Error("kaputt"); });
+  } catch { geworfen = true; }
+  const zw = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(geworfen && zw.length === 1 && zw[0].includes(T.notReached), "wirft der Rueckruf: weitergeworfen, gemeldet als nicht angenommen");
+}
+
+// ── Abschnitt 12: die Quittung nach einem Nachsenden ────────────────────────
+//
+// Die Tuer erreicht B nicht; spaeter sendet die Warteschlange nach, dann kommt
+// die Quittung. Sie steht bei der Tuer-Zeile, als nachgeliefert, mit der Zeit
+// seit dem ersten Senden UND seit dem letzten Nachsenden samt dessen Nummer.
+// Und ohne Tuer-Zeile (nach einem Neustart) haengt sie am Nachsenden selbst.
+{
+  const b = "nq-b-000000000000000000";
+  const [zb] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [b] });
+  clearProbe("delivery");
+  await deliver("message", { fromDeviceId: ICH, anchors: [b], receiptId: "m-nq" }, draht({ erreicht: new Set(), weck: "aus" }));
+  await sleep(20);
+  await resendFromQueue({ kind: "message", roomId: zb.roomId, receipt: "m-nq", unackedBefore: 0, via: "queue" }, async () => true);
+  await sleep(20);
+  noteDeliveryReceipts(zb.roomId, ["m-nq"]);
+  const z = await eintraege();
+  const q = text(finde(z, "quittung", 1, 1));
+  ok(q.includes(T.redelivered) && q.includes(T.sinceResend) && q.includes(`${T.resendAttempt} 2`),
+     "Quittung an der Tuer-Zeile: nachgeliefert, Zeit seit dem Nachsenden, Versuch 2");
+
+  const c = "nq-c-000000000000000000";
+  const [zc] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [c] });
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "message", roomId: zc.roomId, receipt: "m-nq-neu", unackedBefore: 3, via: "queue" }, async () => true);
+  await sleep(20);
+  noteDeliveryReceipts(zc.roomId, ["m-nq-neu"]);
+  const zz = await eintraege();
+  ok(zz.some((e) => art(e) === "quittung" && e.ev.startsWith(`${T.resend} #`)),
+     "ohne Tuer-Zeile haengt die Quittung am Nachsenden selbst");
+  noteDeliveryReceipts(zc.roomId, ["fremd"]);
+  ok((await eintraege()).filter((e) => art(e) === "quittung").length === 1, "Gegenprobe: eine fremde Kennung ergibt keine Quittung");
+}
+
+// ── Abschnitt 13: die Welle ─────────────────────────────────────────────────
+//
+// Ein Wiederverbinden stoesst mehrere Raeume an. Die Welle zaehlt jedes
+// Nachsenden in IHREN Raeumen — egal auf welchem Weg — und sagt am Ende, wie
+// viele Eintraege gingen und wie viele davon ueber den Notweg. Ein Raum
+// ausserhalb zaehlt nicht; ein zweiter Anstoss waehrend sie laeuft zaehlt zu
+// ihr. Die Fristen (15 s Ruhe, 30 s leer, 60 s Warten auf einen Raum, der
+// erst verbinden muss) werden hier kurz gemacht, der Code bleibt. Die HARTE
+// Grenze (120 s) bleibt ausdruecklich lang — sonst schloesse sie jede Welle, und
+// ob die leere Welle ueber IHRE Frist schliesst, waere nicht zu sehen (gemessen:
+// mit verkuerzter Grenze blieb der Mutant „leere Welle schliesst nie" gruen).
+{
+  const echt = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => echt(fn, ms >= 15_000 && ms < 100_000 ? 60 : ms, ...rest);
+  try {
+    const r = "we-r-000000000000000000", d = "we-d-000000000000000000", o = "we-o-000000000000000000";
+    const [zr, zd, zo] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [r, d, o] });
+    leitungen.set(zr.roomId, leitung({ gewaehlt: "relay" }));
+    leitungen.set(zd.roomId, leitung({ gewaehlt: "direkt" }));
+    leitungen.set(zo.roomId, leitung({ gewaehlt: "relay" }));
+    clearProbe("delivery");
+    openResendWave("online", [{ roomId: zr.roomId, lineUp: true }, { roomId: zd.roomId, lineUp: false }]);
+    openResendWave("unlocked", [{ roomId: zd.roomId, lineUp: false }]);
+    for (let i = 0; i < 3; i++) await resendFromQueue({ kind: "message", roomId: zr.roomId, receipt: `w-r${i}`, unackedBefore: 0, via: "queue" }, async () => true);
+    await resendFromQueue({ kind: "calendar", roomId: zd.roomId, receipt: "w-d", unackedBefore: 0, via: "queue" }, async () => true);
+    await resendFromQueue({ kind: "task", roomId: zd.roomId, receipt: "w-d2", unackedBefore: 1, via: "queue" }, async () => false);
+    await resendFromQueue({ kind: "message", roomId: zo.roomId, receipt: "w-o", unackedBefore: 0, via: "queue" }, async () => true);
+    await sleep(400);
+    const z = await eintraege();
+    const starts = z.filter((e) => art(e) === "welle");
+    const enden = z.filter((e) => art(e) === "welle-ende");
+    ok(starts.length === 2 && enden.length === 1, `ein Anstoss waehrend der Welle zaehlt zu ihr — eine Welle, ein Ende (${starts.length}/${enden.length})`);
+    const nr = starts[0]?.ev.match(/#(\d+)/)?.[1];
+    ok(nr !== undefined && starts.every((e) => e.ev.includes(`#${nr} `)), "beide Anstoesse tragen dieselbe Wellen-Nummer");
+    const ende = text(enden[0]);
+    ok(ende.includes(`5 ${T.waveSent}`), `die Welle zaehlt ihre fuenf Nachsendungen, nicht die sechste im fremden Raum (${ende.split("  ").pop()})`);
+    ok(ende.includes(`4 ${T.accepted}`) && ende.includes(`1 ${T.notReached}`), "…davon vier angenommen, eins nicht");
+    ok(ende.includes(`${T.waveRelay} 3`) && ende.includes(`${T.waveDirect} 2`), "…drei ueber den Notweg, zwei direkt — aus dem gewaehlten Paar");
+    const fremd = z.filter((e) => art(e) === "nachsenden" && !zeile(e).includes(`${T.wave} #${nr}`));
+    ok(fremd.length === 1, "das Nachsenden im fremden Raum steht ohne Wellen-Nummer da");
+
+    // Eine Welle, in der nichts nachgesendet wird, schliesst trotzdem — mit 0.
+    clearProbe("delivery");
+    openResendWave("visible", [{ roomId: zo.roomId, lineUp: true }]);
+    await sleep(400);
+    const leer = text(finde(await eintraege(), "welle-ende"));
+    ok(leer.includes(`0 ${T.waveSent}`), "eine Welle ohne Nachsenden endet mit 0");
+
+    // Und ein Raum, der erst VERBINDEN muss, wird abgewartet: kommt sein
+    // Nachsenden erst nach der Ruhe-Frist (hier: nach 300 ms, die Frist ist auf
+    // 60 ms verkuerzt), zaehlt es trotzdem noch zu der Welle, statt ohne
+    // Nummer dazustehen. Die Gegenprobe ist der Raum mit stehender Leitung,
+    // der sofort sendet — ohne das Warten waere die Welle da schon zu.
+    const s1 = "we-s-000000000000000000", l1 = "we-l-000000000000000000";
+    const [zs, zl] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [s1, l1] });
+    leitungen.set(zs.roomId, leitung({ gewaehlt: "direkt" }));
+    leitungen.set(zl.roomId, leitung({ gewaehlt: "relay" }));
+    clearProbe("delivery");
+    openResendWave("unlocked", [{ roomId: zs.roomId, lineUp: true }, { roomId: zl.roomId, lineUp: false }]);
+    await resendFromQueue({ kind: "message", roomId: zs.roomId, receipt: "w-s", unackedBefore: 0, via: "queue" }, async () => true);
+    await sleep(300);
+    await resendFromQueue({ kind: "message", roomId: zl.roomId, receipt: "w-l", unackedBefore: 0, via: "queue" }, async () => true);
+    await sleep(400);
+    const zw = await eintraege();
+    const spaet = zw.filter((e) => art(e) === "nachsenden").map(zeile);
+    const endeSpaet = text(finde(zw, "welle-ende"));
+    ok(spaet.length === 2 && spaet.every((l) => l.includes(`${T.wave} #`)), "das spaete Nachsenden des verbindenden Raums traegt noch die Wellen-Nummer");
+    ok(endeSpaet.includes(`2 ${T.waveSent}`) && endeSpaet.includes(`${T.waveRelay} 1`), "…und zaehlt in ihrer Schluss-Zeile mit (2, davon 1 ueber den Notweg)");
+  } finally {
+    globalThis.setTimeout = echt;
+  }
+}
+
+// ── Abschnitt 14: die echten Warteschlangen melden ──────────────────────────
+//
+// Nicht die Nachsende-Tuer allein, sondern die Flush-Ketten, die sie rufen:
+// die Aufgaben- und die Termin-Warteschlange, gegen einen nachgebauten
+// Manager. Jeder Eintrag MIT Zeile erscheint als Nachsenden mit seiner Sorte
+// und der Versuchs-Nummer aus dem Zaehler der Warteschlange; die ohne Zeile
+// (Aufgaben-Status, Termin-Antwort) erscheinen nicht — sie haben keine Sorte.
+// Dass kein Nachsende-Weg an der Tuer vorbei den markierten Raum bekommt,
+// haelt der Uebersetzer und `send-room-riegel.smoke.mjs`.
+{
+  const raum = `${ICH}:wq-peer-0000000000000`;
+  const ja = async () => true;
+  const manager = {
+    peerSupportsHaveAsk: () => false,
+    sendTaskInvite: ja, sendTaskStatusUpdate: ja, sendTaskListInvite: ja, sendTaskListItemStatus: ja,
+    sendTaskInviteRevoke: ja, sendTaskListInviteRevoke: ja, sendTaskInviteDecline: ja,
+    sendTaskApprovalReport: ja, sendTaskApprovalDecision: ja, sendFamilyReward: ja,
+    sendCalendarInvite: ja, sendCalendarInviteCancel: ja, sendCalendarRsvp: ja, sendCalendarProposal: ja,
+    sendCalendarProposalResponse: ja, sendSlotRequest: ja, sendSlotResponse: ja, sendEventAlternativeProposal: ja,
+  };
+  addTaskPending(raum, { kind: "task_invite", taskId: "T1", ackId: "ob-t1", attempts: 1, msg: { _t: "task_invite", taskId: "T1" } });
+  addTaskPending(raum, { kind: "task_status_update", taskId: "T1", msg: { _t: "task_status_update", taskId: "T1" } });
+  addTaskPending(raum, { kind: "task_list_invite", listId: "L1", ackId: "ob-l1", msg: { _t: "task_list_invite", listId: "L1" } });
+  addCalendarPending(raum, { kind: "invite", eventId: "E1", ackId: "ob-e1", invite: { _t: "calendar_invite", eventId: "E1" } });
+  addCalendarPending(raum, { kind: "rsvp", eventId: "E2", rsvp: { _t: "calendar_rsvp", eventId: "E2" } });
+  clearProbe("delivery");
+  await flushTaskPendingQueue(manager, raum);
+  await flushCalendarPendingQueue(manager, raum);
+  const z = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  ok(z.length === 3, `drei Eintraege mit Zeile, drei Nachsende-Zeilen — Status und Antwort ohne (${z.length})`);
+  ok(z.some((l) => l.includes("(task)") && l.includes(`${T.resendAttempt} 3`)), "Aufgabe: Versuch 3 aus dem Zaehler der Warteschlange (1 unquittiert)");
+  ok(z.some((l) => l.includes("(task-list)") && l.includes(`${T.resendAttempt} 2`)), "Liste: Versuch 2");
+  ok(z.some((l) => l.includes("(calendar)") && l.includes(T.receiptExpected)), "Termin: Quittung erwartet");
 }
 
 // ── Abschnitt 10: die Tuer wartet auf nichts von der Sonde ──────────────────

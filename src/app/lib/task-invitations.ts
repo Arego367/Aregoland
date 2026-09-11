@@ -13,7 +13,7 @@
  *     die anderen Eingeladenen + den ursprünglichen Sender.
  */
 
-import { sendRoomForReplay } from "@/app/lib/send-room";
+import { resendFromQueue } from "@/app/lib/delivery-resend";
 import type {
   P2PManager,
   TaskInviteMessage,
@@ -347,14 +347,15 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!peerStillInvolved(task.invitedMembers, peerDeviceId)) return "gone";
     const key = packetKey(roomId, "task_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
-    const ok = await manager.sendTaskInvite(roomId, {
+    // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
+    const ok = await resendFromQueue({ kind: "task", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskInvite(raum, {
       _t: "task_invite",
       taskId: task.id,
       senderDeviceId: me.deviceId,
       senderName: me.displayName,
       task,
       members: task.invitedMembers ?? [],
-    });
+    }));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -389,13 +390,14 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
     if (!peerStillInvolved(list.invitedMembers, peerDeviceId)) return "gone";
     const key = packetKey(roomId, "task_list_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
-    const ok = await manager.sendTaskListInvite(roomId, {
+    // Nachlieferung durch die Nachsende-Tür (1825d) — frisch gebaut, ohne `_ob`.
+    const ok = await resendFromQueue({ kind: "task-list", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendTaskListInvite(raum, {
       _t: "task_list_invite",
       listId: list.id,
       senderDeviceId: me.deviceId,
       senderName: me.displayName,
       list,
-    });
+    }));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
@@ -450,29 +452,31 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
   // Frage an nur einer davon wäre die Liste statt der Tür.
   await askBeforeResend(manager, roomId);
   // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): was hier liegt, hat
-  // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
-  const raum = sendRoomForReplay(roomId);
+  // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. Die
+  // Sorten MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur
+  // dort gibt es den markierten Raum, und sie meldet an die Diagnose (1825d).
   const items = loadTaskPending(roomId);
   for (const item of items) {
     let ok = false;
     let key = "";
+    const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
     if (item.kind === "task_invite") {
-      ok = await manager.sendTaskInvite(raum, item.msg);
+      ok = await resendFromQueue({ kind: "task", ...nachsenden }, (raum) => manager.sendTaskInvite(raum, item.msg));
       key = item.taskId;
     } else if (item.kind === "task_status_update") {
       ok = await manager.sendTaskStatusUpdate(roomId, item.msg);
       key = item.taskId;
     } else if (item.kind === "task_list_invite") {
-      ok = await manager.sendTaskListInvite(raum, item.msg);
+      ok = await resendFromQueue({ kind: "task-list", ...nachsenden }, (raum) => manager.sendTaskListInvite(raum, item.msg));
       key = item.listId;
     } else if (item.kind === "task_list_item_status") {
       ok = await manager.sendTaskListItemStatus(roomId, item.msg);
       key = `${item.listId}:${item.taskId}`;
     } else if (item.kind === "task_list_invite_revoke") {
-      ok = await manager.sendTaskListInviteRevoke(raum, item.msg);
+      ok = await resendFromQueue({ kind: "task-list-revoke", ...nachsenden }, (raum) => manager.sendTaskListInviteRevoke(raum, item.msg));
       key = item.listId;
     } else if (item.kind === "task_invite_revoke") {
-      ok = await manager.sendTaskInviteRevoke(raum, item.msg);
+      ok = await resendFromQueue({ kind: "task-revoke", ...nachsenden }, (raum) => manager.sendTaskInviteRevoke(raum, item.msg));
       key = item.taskId;
     } else if (item.kind === "task_invite_decline") {
       ok = await manager.sendTaskInviteDecline(roomId, item.msg);

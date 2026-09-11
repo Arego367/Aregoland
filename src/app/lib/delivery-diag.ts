@@ -53,7 +53,8 @@
  */
 
 import { isProbeEnabled, logDiag, shortId } from "@/app/lib/diagnostics";
-import { connectionTypeLabel, networkTypeLabel } from "@/app/lib/network-type";
+import { connectionTypeLabel, networkTypeLabel, NETWORK_UNKNOWN } from "@/app/lib/network-type";
+import { loadIdentity } from "@/app/auth/identity";
 // Nur Typen — die Tür importiert dieses Modul, ein Wert-Import zurück wäre ein Kreis.
 import type { AskOutcome } from "@/app/lib/contact-delivery";
 import type {
@@ -105,6 +106,22 @@ export const PROBE_TEXT = {
   askMissing: "fehlt dort",
   askNoAnswer: "keine Antwort",
   receiptFromAsk: "aus der Nachfrage: dort schon quittiert",
+  // Nachsenden aus einer Warteschlange (1825d).
+  resend: "Nachsenden",
+  resendAttempt: "Versuch",
+  viaQueue: "aus der Warteschlange",
+  viaDelta: "Nachlieferung auf Anfrage der Gegenseite (was kam seit X — ohne Zähler)",
+  receiptNone: "ohne Quittungs-Kennung — hier kommt keine Quittung",
+  sinceResend: "nach dem letzten Nachsenden",
+  wave: "Welle",
+  waveStart: "beginnt",
+  waveEnd: "fertig",
+  waveSent: "nachgesendet",
+  waveRelay: "über den Notweg",
+  waveDirect: "direkt",
+  waveRouteUnknown: "Weg unbekannt",
+  // Die Netzart des Geräts, wenn der Browser sie nicht nennt, die Leitung aber schon (1825f).
+  lineNetPointer: "die Leitung selbst läuft über",
 } as const;
 const T = PROBE_TEXT;
 
@@ -343,11 +360,33 @@ export function routeText(route: DeliveryRoute): string {
     iceText(route.ice),
   ];
   if (p.rttMs !== null) parts.push(`Laufzeit hin und zurück ${p.rttMs} ms`);
-  // Chrome meldet hier oft `unknown` — das ist keine Auskunft und bleibt weg.
-  if (p.local.networkType && p.local.networkType !== "unknown") {
-    parts.push(`${T.lineNet} ${connectionTypeLabel(p.local.networkType)}`);
-  }
+  const net = lineNetOf(route);
+  if (net) parts.push(`${T.lineNet} ${net}`);
   return parts.join(" · ");
+}
+
+/**
+ * Über welches Netz die Leitung läuft, wie der gewählte Kandidat es selbst
+ * meldet — `null`, wenn er es nicht meldet. Chrome meldet dort oft `unknown`;
+ * das ist keine Auskunft und bleibt weg.
+ */
+export function lineNetOf(route: DeliveryRoute): string | null {
+  const t = route.pair?.local.networkType;
+  return t && t !== "unknown" ? connectionTypeLabel(t) : null;
+}
+
+/**
+ * Die Netzart dieses Geräts — und, wenn der BROWSER sie nicht nennt, die
+ * Leitung aber schon, der Verweis darauf (Befund des Prüfers, 1825f).
+ *
+ * Ohne den Verweis stünden in derselben Zustellung „Leitung über Kabel" und
+ * „Netz dieses Geräts: unbekannt" — beides wahr, zusammen gelesen ein
+ * Widerspruch. Die Browser-Schnittstelle schweigt, das Gerät nicht.
+ */
+export function deviceNetText(lineNets: ReadonlySet<string>): string {
+  const own = networkTypeLabel();
+  if (own !== NETWORK_UNKNOWN || lineNets.size === 0) return `${T.deviceNet} ${own}`;
+  return `${T.deviceNet} ${own} — ${T.lineNetPointer} ${[...lineNets].join(", ")}`;
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -412,6 +451,8 @@ interface Awaiting {
   live: boolean;
   late: boolean;
   timer: ReturnType<typeof setTimeout> | null;
+  /** Das letzte Nachsenden dieser Sendung aus einer Warteschlange, falls es eines gab (1825d). */
+  lastResend: { at: number; attempt: number | null } | null;
 }
 
 /** Offene Quittungs-Erwartungen. Schlüssel: Paar-Raum + Quittungs-Kennung. */
@@ -444,10 +485,19 @@ export function noteDeliveryReceipts(roomId: string, ids: readonly string[], via
     const a = awaiting.get(key);
     if (!a) continue;
     dropAwaiting(key);
-    const ms = Date.now() - a.t0;
-    const how = via === "ask" ? `${T.receiptFromAsk} · ` : a.live ? "" : `${T.redelivered} · `;
+    const now = Date.now();
+    const ms = now - a.t0;
+    const how = via === "ask"
+      ? `${T.receiptFromAsk} · `
+      : a.live && !a.lastResend ? "" : `${T.redelivered} · `;
     const late = a.late ? ` ${T.late}` : "";
-    void a.line.then(() => logDiag(PROBE, `${a.prefix} Quittung`, `${how}nach ${fmtMs(ms)}${late}`));
+    // Kam dazwischen ein Nachsenden, steht auch die Zeit seit dem letzten da —
+    // wer nur die Zeit seit dem ersten Senden liest, sähe drei Tage Leitung, wo
+    // es drei Tage Warten und 400 ms Leitung waren.
+    const since = a.lastResend && a.lastResend.at > a.t0
+      ? ` · ${fmtMs(now - a.lastResend.at)} ${T.sinceResend}${a.lastResend.attempt !== null ? ` (${T.resendAttempt} ${a.lastResend.attempt})` : ""}`
+      : "";
+    void a.line.then(() => logDiag(PROBE, `${a.prefix} Quittung`, `${how}nach ${fmtMs(ms)}${since}${late}`));
   }
 }
 
@@ -492,7 +542,7 @@ function armMissingReceipt(key: string, entry: Awaiting): void {
       logDiag(
         PROBE,
         `${entry.prefix} Quittung fehlt`,
-        `${fmtMs(RECEIPT_MISSING_MS)} nach dem Senden noch keine Quittung — die Leitung hat angenommen, das Gerät hat nichts bestätigt`,
+        `${fmtMs(RECEIPT_MISSING_MS)} nach dem letzten Senden noch keine Quittung — die Leitung hat angenommen, das Gerät hat nichts bestätigt`,
       ),
     );
   }, RECEIPT_MISSING_MS);
@@ -595,6 +645,7 @@ export function openDeliveryProbe(
   const notes = new Map<string, TargetNote>();
   const lines: Promise<void>[] = [];
   const delivered = new Set<string>();
+  const lineNets = new Set<string>();
   const summary = deferred();
 
   const parkText = (ok: boolean, parked: boolean): string => {
@@ -620,6 +671,7 @@ export function openDeliveryProbe(
           live: true,
           late: false,
           timer: null,
+          lastResend: null,
         });
       }
     },
@@ -640,6 +692,8 @@ export function openDeliveryProbe(
       const head = ok ? `${T.accepted} nach ${fmtMs(tookMs)}` : T.notReached;
       const who = `device=${shortId(target.deviceId)} · ${target.isAnchor ? "Anker" : "weiteres Gerät"}${target.isMain ? " · Hauptgerät" : ""}`;
       const done = readDeliveryRoute(target.roomId).then((route) => {
+        const net = lineNetOf(route);
+        if (net) lineNets.add(net);
         logDiag(
           PROBE,
           prefix(target),
@@ -685,19 +739,321 @@ export function openDeliveryProbe(
         const over = out.wakeAudience - woken;
         if (out.wakeCap !== null && over > 0) wake += `, ${over} über dem Deckel (${out.wakeCap} je Sendung)`;
       }
-      const text = [
-        `${total} ${total === 1 ? T.target : T.targets}`,
-        `${delivered.size} ${T.accepted}`,
-        `${total - delivered.size} ${T.notReached}`,
-        `${parked} vorgemerkt`,
-        `${T.wake} ${wake}`,
-        `${T.deviceNet} ${networkTypeLabel()}`,
-        `an der Tür ${fmtMs(Date.now() - started)}`,
-      ].join(" · ");
+      const atDoor = fmtMs(Date.now() - started);
+      // Erst NACH den Ziel-Zeilen gebaut: die Netz-Angabe verweist auf das, was
+      // die Leitungen dort gemeldet haben.
       void Promise.all(lines).then(() => {
+        const text = [
+          `${total} ${total === 1 ? T.target : T.targets}`,
+          `${delivered.size} ${T.accepted}`,
+          `${total - delivered.size} ${T.notReached}`,
+          `${parked} vorgemerkt`,
+          `${T.wake} ${wake}`,
+          deviceNetText(lineNets),
+          `an der Tür ${atDoor}`,
+        ].join(" · ");
         logDiag(PROBE, `#${no} ${label} fertig`, text);
         summary.resolve();
       });
     },
   };
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Das Nachsenden aus einer Warteschlange (1825d)
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Woher ein Nachsenden kommt. */
+export type ResendVia =
+  /** Die Warteschlange beim (Wieder-)Verbinden. */
+  | "queue"
+  /** Der Delta-Nachlieferer auf „was kam seit X?" der Gegenseite. */
+  | "delta";
+
+/** Was die Nachsende-Tür (`delivery-resend.ts`) über EIN Nachsenden weiß. */
+export interface ResendNoteRequest {
+  kind: DeliveryKind;
+  roomId: string;
+  /** Die Kennung, auf die die Gegenseite quittiert — `null`, wenn keine kommt. */
+  receipt: string | null;
+  /** Kommt für dieses Nachsenden eine Quittung zurück? Rechnet die Nachsende-Tür aus der Zeile aus. */
+  expectation: ReceiptExpectation | "none";
+  /** Die Nummer dieses Versuchs (die Tür war 1) — `null`, wenn der Weg nicht zählt. */
+  attempt: number | null;
+  via: ResendVia;
+}
+
+/** Der Griff, den die Nachsende-Tür nach dem Senden ruft. */
+export interface ResendNote {
+  done(ok: boolean): void;
+}
+
+let resendNo = 0;
+
+/** Die Gegenseite eines Paar-Raums — für `device=`, nie mehr als das. */
+function peerOfRoom(roomId: string): string | null {
+  const me = loadIdentity()?.deviceId ?? null;
+  const parts = roomId.split(":");
+  if (parts.length !== 2) return null;
+  return parts.find((p) => p !== me) ?? null;
+}
+
+/**
+ * Ein Nachsenden beginnt. `null`, wenn die Sonde aus ist.
+ *
+ * Eine Zeile je Nachsenden, mit denselben Feldern wie die Tür: Sorte, Ziel
+ * (`device=`), Versuchs-Nummer, angenommen oder nicht, Quittung erwartet, der
+ * Weg (Notweg nur aus dem GEWÄHLTEN Kandidatenpaar) und die Netzart. Gehört der
+ * Raum zu einer laufenden Welle, steht ihre Nummer dabei, und die Welle zählt
+ * mit. Erwartet die Sorte eine Quittung, wird sie derselben Erwartung
+ * zugeordnet wie an der Tür — kam die Tür-Zeile in dieser Sitzung, zählt die
+ * Zeit bis zur Quittung ab dort, und die seit dem letzten Nachsenden steht daneben.
+ */
+export function openResendNote(req: ResendNoteRequest): ResendNote | null {
+  if (!isProbeEnabled(PROBE)) return null;
+  const no = ++resendNo;
+  const t0 = Date.now();
+  const label = `${KIND_LABEL[req.kind]} (${req.kind})`;
+  const prefix = `${T.resend} #${no} · ${label}`;
+  const wave = waveOfRoom(req.roomId);
+  if (wave) wave.pending++;
+  const line = deferred();
+
+  let key: string | null = null;
+  if (req.expectation === "yes" && req.receipt) {
+    key = awaitKey(req.roomId, req.receipt);
+    const known = awaiting.get(key);
+    if (known) {
+      known.lastResend = { at: t0, attempt: req.attempt };
+    } else {
+      expectReceipt(key, {
+        line: line.promise,
+        prefix,
+        t0,
+        live: false,
+        late: false,
+        timer: null,
+        lastResend: { at: t0, attempt: req.attempt },
+      });
+    }
+  }
+
+  const attemptText = req.via === "delta"
+    ? T.viaDelta
+    : `${T.resendAttempt} ${req.attempt ?? "?"} · ${T.viaQueue}`;
+  const receiptText = req.expectation === "yes"
+    ? T.receiptExpected
+    : req.expectation === "sort-no"
+      ? T.receiptSortNo
+      : req.expectation === "peer-no"
+        ? T.receiptPeerNo
+        : T.receiptNone;
+
+  return {
+    done(ok) {
+      const tookMs = Date.now() - t0;
+      if (key && ok) {
+        const a = awaiting.get(key);
+        if (a) armMissingReceipt(key, a);
+      }
+      void readDeliveryRoute(req.roomId).then((route) => {
+        const net = lineNetOf(route);
+        const parts = [
+          ok ? `${T.accepted} nach ${fmtMs(tookMs)}` : T.notReached,
+          `device=${shortId(peerOfRoom(req.roomId))}`,
+          attemptText,
+          receiptText,
+          routeText(route),
+          deviceNetText(net ? new Set([net]) : new Set()),
+        ];
+        if (wave) parts.push(`${T.wave} #${wave.no}`);
+        logDiag(PROBE, prefix, parts.join(" · "));
+        line.resolve();
+        if (wave) countInWave(wave, req.roomId, ok, route, req.kind, net);
+      });
+    },
+  };
+}
+
+/* ── Die Welle ───────────────────────────────────────────────────────────── */
+
+/** Nach so viel Ruhe ohne Nachsenden gilt eine Welle als durch. */
+const WAVE_QUIET_MS = 15_000;
+/** Kam nach dem Anstoß gar nichts, schließt sie nach dieser Zeit. */
+const WAVE_IDLE_MS = 30_000;
+/**
+ * Solange ein Raum, der erst verbinden musste, noch gar nichts nachgesendet
+ * hat, wartet sie so lange auf ihn — ein Aufbau über den Notweg dauert. Ohne
+ * das schlösse sie nach fünfzehn Sekunden Ruhe, und genau die langsamen Räume
+ * stünden danach ohne Wellen-Nummer da.
+ */
+const WAVE_WAIT_LINE_MS = 60_000;
+/** Spätestens nach dieser Zeit schließt sie, auch wenn noch nachgesendet wird. */
+const WAVE_MAX_MS = 120_000;
+
+/** Wodurch eine Welle angestoßen wurde — in Worten, für die Zeile. */
+export type WaveReason = "online" | "visible" | "unlocked" | "start" | "wake" | "other";
+
+const WAVE_REASON_TEXT: Record<WaveReason, string> = {
+  online: "Netz wieder da",
+  visible: "App wieder vorn",
+  unlocked: "Handy entsperrt",
+  start: "App gestartet",
+  wake: "geweckt",
+  other: "Rückkehr",
+};
+
+interface Wave {
+  no: number;
+  t0: number;
+  reasons: Set<string>;
+  rooms: Set<string>;
+  /** Räume, die beim Anstoß erst verbinden mussten. */
+  needRooms: Set<string>;
+  /** Räume, aus denen in dieser Welle schon etwas nachgesendet wurde. */
+  seenRooms: Set<string>;
+  linesUp: number;
+  needLine: number;
+  /** Nachsenden, deren Zeile noch nicht geschrieben ist. */
+  pending: number;
+  sent: number;
+  accepted: number;
+  relay: number;
+  direct: number;
+  routeUnknown: number;
+  byKind: Map<string, number>;
+  lineNets: Set<string>;
+  timer: ReturnType<typeof setTimeout> | null;
+  maxTimer: ReturnType<typeof setTimeout> | null;
+  closed: boolean;
+}
+
+let waveNo = 0;
+let openWave: Wave | null = null;
+
+function waveOfRoom(roomId: string): Wave | null {
+  return openWave && !openWave.closed && openWave.rooms.has(roomId) ? openWave : null;
+}
+
+function armWaveTimer(w: Wave, ms: number): void {
+  if (w.timer) clearTimeout(w.timer);
+  w.timer = setTimeout(() => closeWave(w), ms);
+  unrefTimer(w.timer);
+}
+
+function countInWave(w: Wave, roomId: string, ok: boolean, route: DeliveryRoute, kind: DeliveryKind, net: string | null): void {
+  w.pending = Math.max(0, w.pending - 1);
+  w.seenRooms.add(roomId);
+  w.sent++;
+  if (ok) w.accepted++;
+  if (route.pair) {
+    if (routeUsesRelay(route.pair)) w.relay++;
+    else w.direct++;
+  } else {
+    w.routeUnknown++;
+  }
+  w.byKind.set(KIND_LABEL[kind], (w.byKind.get(KIND_LABEL[kind]) ?? 0) + 1);
+  if (net) w.lineNets.add(net);
+  if (!w.closed) armWaveTimer(w, WAVE_QUIET_MS);
+}
+
+function closeWave(w: Wave): void {
+  if (w.closed) return;
+  // Stehen noch Zeilen aus, wird kurz nachgewartet — die Weg-Messung ist nach
+  // höchstens drei Sekunden fertig. Die harte Grenze gilt trotzdem.
+  const elapsed = Date.now() - w.t0;
+  if (w.pending > 0 && elapsed < WAVE_MAX_MS) {
+    armWaveTimer(w, ROUTE_TIMEOUT_MS + 500);
+    return;
+  }
+  const waitingFor = [...w.needRooms].filter((r) => !w.seenRooms.has(r)).length;
+  if (waitingFor > 0 && elapsed < WAVE_WAIT_LINE_MS) {
+    armWaveTimer(w, Math.min(WAVE_QUIET_MS, WAVE_WAIT_LINE_MS - elapsed));
+    return;
+  }
+  w.closed = true;
+  if (w.timer) clearTimeout(w.timer);
+  if (w.maxTimer) clearTimeout(w.maxTimer);
+  if (openWave === w) openWave = null;
+  const kinds = [...w.byKind.entries()].map(([k, n]) => `${k} ${n}`).join(", ");
+  const parts = [
+    `${w.sent} ${T.waveSent} (${w.accepted} ${T.accepted}, ${w.sent - w.accepted} ${T.notReached})`,
+    `${T.waveRelay} ${w.relay}`,
+    `${T.waveDirect} ${w.direct}`,
+    `${T.waveRouteUnknown} ${w.routeUnknown}`,
+  ];
+  if (kinds) parts.push(`Sorten: ${kinds}`);
+  const silent = [...w.rooms].filter((r) => !w.seenRooms.has(r)).length;
+  // „Ohne Nachsenden" heißt: dort lag nur Wartendes OHNE Zeile, oder die
+  // Leitung kam in der Frist nicht zustande — beides steht so nicht fest, also
+  // wird nur gezählt, nicht gedeutet.
+  parts.push(`${w.rooms.size} Räume mit Wartendem · ${silent} davon ohne Nachsenden`);
+  parts.push(deviceNetText(w.lineNets));
+  parts.push(`Dauer ${fmtMs(Date.now() - w.t0)}`);
+  logDiag(PROBE, `${T.wave} #${w.no} ${T.waveEnd}`, parts.join(" · "));
+}
+
+/**
+ * Ein Wiederverbinden stößt das Nachsenden in mehreren Räumen an — eine WELLE.
+ * Gerufen aus `flushAllPending` (`use-p2p-handlers.ts`), bevor die Räume
+ * nachsenden. `rooms` sind die Räume mit Wartendem; `lineUp`, ob die Leitung
+ * dort schon steht.
+ *
+ * Läuft schon eine Welle, zählt ein neuer Anstoß zu ihr (Entsperren feuert
+ * „sichtbar" und „entsperrt" fast zugleich — das ist eine Rückkehr, nicht zwei).
+ * Jedes Nachsenden in einem ihrer Räume, egal auf welchem Weg, zählt mit; ist
+ * es fünfzehn Sekunden still, steht ihre Schluss-Zeile da: wie viele Einträge
+ * nachgesendet wurden und wie viele davon über den Notweg liefen.
+ */
+export function openResendWave(reason: WaveReason, rooms: ReadonlyArray<{ roomId: string; lineUp: boolean }>): void {
+  if (!isProbeEnabled(PROBE)) return;
+  let w = openWave && !openWave.closed ? openWave : null;
+  const fresh = !w;
+  if (!w) {
+    w = {
+      no: ++waveNo,
+      t0: Date.now(),
+      reasons: new Set(),
+      rooms: new Set(),
+      needRooms: new Set(),
+      seenRooms: new Set(),
+      linesUp: 0,
+      needLine: 0,
+      pending: 0,
+      sent: 0,
+      accepted: 0,
+      relay: 0,
+      direct: 0,
+      routeUnknown: 0,
+      byKind: new Map(),
+      lineNets: new Set(),
+      timer: null,
+      maxTimer: null,
+      closed: false,
+    };
+    openWave = w;
+    const wave = w;
+    wave.maxTimer = setTimeout(() => { wave.pending = 0; closeWave(wave); }, WAVE_MAX_MS);
+    unrefTimer(wave.maxTimer);
+  }
+  w.reasons.add(WAVE_REASON_TEXT[reason]);
+  let addUp = 0;
+  let addNeed = 0;
+  for (const r of rooms) {
+    if (w.rooms.has(r.roomId)) continue;
+    w.rooms.add(r.roomId);
+    if (r.lineUp) addUp++;
+    else { addNeed++; w.needRooms.add(r.roomId); }
+  }
+  w.linesUp += addUp;
+  w.needLine += addNeed;
+  const detail = [
+    [...w.reasons].join(", "),
+    `${rooms.length} Räume mit Wartendem`,
+    `${addUp} mit stehender Leitung`,
+    `${addNeed} müssen verbinden`,
+    deviceNetText(new Set()),
+  ].join(" · ");
+  logDiag(PROBE, `${T.wave} #${w.no} ${fresh ? T.waveStart : "wieder angestoßen"}`, detail);
+  if (w.sent === 0 && w.pending === 0) armWaveTimer(w, WAVE_IDLE_MS);
 }

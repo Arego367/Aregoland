@@ -12,9 +12,13 @@
 // wer sie auf einen frisch abgeleiteten Raum anwendet, kommt durch und hat dabei
 // behauptet, es sei eine Wiederholung. Genau dafuer ist dieser Lauf da.
 //
-//  1. `sendRoomForReplay` steht nur in NACHLIEFER-Dateien. Kommt eine vierte
-//     Datei dazu, wird das hier rot — nicht weil vier falsch waere, sondern
-//     weil dann jemand hinsehen soll, OB es wirklich eine Wiederholung ist.
+//  1. `sendRoomForReplay` steht nur in NACHLIEFER-Dateien — seit 1825d genau
+//     EINER: der Nachsende-Tuer (`delivery-resend.ts`), die jede Wiederholung
+//     an die Diagnose meldet. Kommt eine zweite Datei dazu, wird das hier rot —
+//     nicht weil zwei falsch waere, sondern weil dann jemand hinsehen soll, OB
+//     es wirklich eine Wiederholung ist, und warum sie an der Meldung vorbei
+//     will. Gemessen (1825d, Mutant R1 im Kopf von `delivery-diag.smoke.mjs`):
+//     der Termin-Flush mintet seinen Raum wieder selbst -> hier 3/3 ROT.
 //     Das ist eine Ausnahme-Liste, keine Vollstaendigkeits-Liste: sie muss nicht
 //     alles nennen, um richtig zu sein, sie soll nur nicht wachsen.
 //  2. Die Marke kostet zur Laufzeit nichts. Waere sie ein Wert statt eines Typs,
@@ -102,16 +106,14 @@ const inhalt = new Map(quellen.map((p) => [p, readFileSync(p, "utf8")]));
 // Nachliefern heisst: der Raum kommt aus einer Warteschlange oder aus der
 // Anfrage eines Peers, die Ziel-Entscheidung ist also schon gefallen.
 const NACHLIEFERER = new Set([
-  // Warteschlangen-Flush beim Verbinden, und die Delta-Runde auf eine
-  // `delivery_state_request` (der Peer nennt den Raum selbst).
-  "src/app/hooks/use-p2p-handlers.ts",
-  // Die Task-Warteschlange (`flushTaskPendingQueue`).
-  "src/app/lib/task-invitations.ts",
-  // Die Termin-Warteschlange (`flushCalendarPendingQueue`) und ihr
-  // Delta-Nachlieferer. Stand bis 1645a im Hook (`use-calendar-sync-outbox.ts`)
-  // und ist mit der Flush-Kette hierher gewandert — es waren zwei Ketten, und
-  // die eine kannte zwei Sorten nicht, die die andere kannte.
-  "src/app/lib/calendar-invitations.ts",
+  // SEIT 1825d NUR NOCH EINE: die Nachsende-Tuer. Warteschlangen-Flush
+  // (`use-p2p-handlers.ts`, `task-invitations.ts`, `calendar-invitations.ts`)
+  // und die Delta-Rebuilder bekommen den markierten Raum dort im Rueckruf, und
+  // sie meldet jedes Nachsenden an die Diagnose. Bis dahin standen hier jene
+  // drei Dateien selbst — und ihr Nachsenden ging an der Diagnose vorbei.
+  // DAS IST DER HALT AUS 1825d: ein Nachsende-Weg, der den Raum wieder selbst
+  // mintet, statt durch die Nachsende-Tuer zu gehen, wird hier rot.
+  "src/app/lib/delivery-resend.ts",
 ]);
 
 const rufer = quellen.filter((p) => /\bsendRoomForReplay\s*\(/.test(inhalt.get(p)) && !p.endsWith("lib/send-room.ts"));

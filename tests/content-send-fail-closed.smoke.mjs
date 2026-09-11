@@ -185,7 +185,9 @@ const senderFn = SENDER_SRC.slice(
 );
 ok(/savePendingMessage\(\s*roomId,\s*detail\.msgId/.test(senderFn) && /relatedTaskId:\s*detail\.relatedTaskId/.test(senderFn),
   'onSendTaskDiscussion legt den Kommentar VOR dem Senden mit Container-Bezug in die Outbox');
-ok(/item\.relatedTaskId\s*\n?\s*\?\s*await manager\.sendTaskDiscussion\(/.test(FLUSH_SRC),
+// Seit 1825d steht der Aufruf im Rueckruf der Nachsende-Tuer (`resendFromQueue`)
+// und darum ohne eigenes `await` — gefragt wird nach der Weiche, nicht danach.
+ok(/item\.relatedTaskId\s*\n?\s*\?\s*(?:await\s+)?manager\.sendTaskDiscussion\(/.test(FLUSH_SRC),
   'flushPending schickt einen wartenden Kommentar als task_discussion nach');
 
 // Dasselbe für den zuletzt hinzugekommenen Riegel (`sendEdit`): sein Halte-Weg

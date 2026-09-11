@@ -37,8 +37,13 @@ export function isOnCellular(): boolean {
   return false;
 }
 
-/** Die Antwort, wenn das Gerät seine Netz-Art nicht verrät (Desktop, manche WebViews). */
-export const NETWORK_UNKNOWN = 'unbekannt (das Gerät verrät es nicht)';
+/**
+ * Die Antwort, wenn die Browser-Schnittstelle die Netz-Art nicht nennt (Desktop,
+ * manche WebViews). Es heißt „der BROWSER verrät es nicht", nicht „das Gerät":
+ * dasselbe Gerät kann es über seine Leitung sehr wohl melden, und in der
+ * Zustell-Sonde steht das dann eine Zeile darüber (Befund des Prüfers, 1825f).
+ */
+export const NETWORK_UNKNOWN = 'unbekannt (der Browser verrät es nicht)';
 
 /**
  * Die Netz-Art als lesbares Wort — für die Diagnose, nicht für eine Entscheidung.

@@ -25,7 +25,8 @@
  *  1. **Die Tür.** {@link DeliveryTarget.roomId} trägt die Marke. Ein Ziel
  *     bekommt man nur aus `deliveryTargetsFor`/`deliver` — dort steht die Zeile
  *     der Sorte davor, also die Antwort auf „wer bekommt das".
- *  2. **{@link sendRoomForReplay} — das NACHLIEFERN.** Ein Raum, der schon
+ *  2. **{@link sendRoomForReplay} — das NACHLIEFERN**, seit 1825d nur noch
+ *     über die Nachsende-Tür (`delivery-resend.ts`). Ein Raum, der schon
  *     einmal durch die Tür ging und in einer Warteschlange liegt, wird beim
  *     Verbinden erneut bedient. Das ist keine neue Ziel-Entscheidung, sondern
  *     die Wiederholung einer alten: die Tür hat diesen Raum vorgemerkt
@@ -106,10 +107,12 @@ export type SendRoom = string & { readonly [SEND_ROOM_MARKE]: true };
  * Ein Raum aus einer WARTESCHLANGE — die Wiederholung einer Zustellung, die
  * schon durch die Tür ging.
  *
- * Nur für Nachlieferer: Warteschlangen-Flush beim Verbinden und die
- * Delta-Rebuilder auf eine `delivery_state_request`. Der Raum stammt dort aus
- * dem, was `deliver` vorgemerkt hat, bzw. aus dem Peer, der die Nachlieferung
- * anfordert — in beiden Fällen ist die Ziel-Entscheidung längst gefallen.
+ * SEIT 1825d RUFT DAS NUR NOCH EINE STELLE: die Nachsende-Tür
+ * (`resendFromQueue` in `delivery-resend.ts`). Warteschlangen-Flush und
+ * Delta-Rebuilder bekommen den markierten Raum dort im Rückruf — und die
+ * Nachsende-Tür meldet jedes Nachsenden an die Diagnose. Vorher riefen drei
+ * Dateien diese Funktion selbst, und ihr Nachsenden ging an der Diagnose
+ * vorbei. Dass niemand sonst sie ruft, hält `tests/send-room-riegel.smoke.mjs`.
  *
  * NICHT für eine neue Sendung. Wer hier einen frisch abgeleiteten Raum
  * hineingibt, hat die Tür umgangen und behauptet dabei, es sei eine

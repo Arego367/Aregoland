@@ -1,4 +1,3 @@
-import { sendRoomForReplay, type SendRoom } from "@/app/lib/send-room";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -157,6 +156,10 @@ import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+// 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
+// nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
+import { resendFromQueue } from "@/app/lib/delivery-resend";
+import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -752,7 +755,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // gekettet, Rest unabhängig) — eine Quelle, siehe flushAllPendingTypes.
         // WIEDERHOLUNG, keine neue Ziel-Entscheidung (Schritt E): dieser Room
         // steht in einer Warteschlange, weil `deliver` ihn dort vorgemerkt hat.
-        flushAllPendingTypes(sendRoomForReplay(roomId));
+        flushAllPendingTypes(roomId);
         // 802 (4.77): „was kam seit X?" — die Pull-Seite zum Flush (Push). Nur an
         // quittungs-fähige 1:1-Gegenseiten, 60s/Room gedrosselt. Der Peer-Cursor sagt,
         // ab welchem Sequenz-Stand die Gegenseite nachliefern soll (null = frisch).
@@ -773,7 +776,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // MLS-Welcome-Outbox (380a) — pro Peer-Room nachreichen. Ist das neue Gerät
     // beim Bootstrap/Abgleich offline gewesen, holt der (Re-)Connect das Welcome
     // direkt P2P nach; der Empfänger tritt der Gruppe bei (onMlsWelcome unten).
-    async function flushPendingWelcome(roomId: SendRoom) {
+    async function flushPendingWelcome(roomId: string) {
       const items = loadWelcomePending(roomId);
       for (const item of items) {
         const ok = await manager.sendMlsWelcome(roomId, item.inner);
@@ -839,18 +842,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Meta-Update, Austritt) an offline gewesene Mitglieder nachreichen.
     // Reihenfolge der Queue beibehalten (z.B. add vor remove), darum bei der
     // ersten Nicht-Zustellung abbrechen statt weiterzuspringen.
-    async function flushGroupEvents(roomId: SendRoom) {
+    async function flushGroupEvents(roomId: string) {
       if (!roomId.includes(':')) return;
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
       for (const item of loadGroupEventPending(roomId)) {
-        const results = await manager.sendGroupEvent({
-          evt: item.evt,
-          perMemberRoomIds: [{ deviceId: peerId, roomId }],
-        });
-        if (results[0]?.delivered) removeGroupEventPending(roomId, item.key);
+        // Kreis-Lebenslauf: räumt über den eigenen Sende-Erfolg, zählt also
+        // nicht — ein Eintrag liegt hier nur, weil sein erstes Senden scheiterte.
+        const ok = await resendFromQueue(
+          { kind: 'group-timeline', roomId, receipt: null, unackedBefore: 0, via: 'queue' },
+          async (raum) => (await manager.sendGroupEvent({
+            evt: item.evt,
+            perMemberRoomIds: [{ deviceId: peerId, roomId: raum }],
+          }))[0]?.delivered === true,
+        );
+        if (ok) removeGroupEventPending(roomId, item.key);
         else break;
       }
     }
@@ -858,13 +866,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Task-Pakete: EINE Flush-Kette, geteilt mit dem Initial-Mount-Pass der
     // Outbox (use-calendar-sync-outbox) — Typ-Verdrahtung + Reihenfolge-Regel
     // leben in task-invitations.ts (flushTaskPendingQueue).
-    async function flushPendingTasks(roomId: SendRoom) {
+    async function flushPendingTasks(roomId: string) {
       await flushTaskPendingQueue(manager, roomId);
     }
 
     // Momente-Outbox (Kreis) — pro Peer-Room nachreichen
-    async function flushPendingMoments(roomId: SendRoom) {
+    async function flushPendingMoments(roomId: string) {
       const items = loadMomentPending(roomId);
+      // Alle vier Momente-Wege gehören zur Zeile `group-moment` (Rückzug inklusive).
+      const moment = { kind: 'group-moment', roomId, receipt: null, unackedBefore: 0, via: 'queue' } as const;
       for (const item of items) {
         let ok = false;
         if (item.kind === 'post') {
@@ -876,18 +886,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // jemand geteilt hat.
           const wire = await inlineMomentMedia(item.moment);
           if (!wire) { removeMomentPending(roomId, item); continue; }
-          ok = await manager.sendMoment(roomId, wire);
+          ok = await resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire));
         }
-        else if (item.kind === 'revoke') ok = await manager.sendMomentRevoke(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
-        else if (item.kind === 'react') ok = await manager.sendMomentReact(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
-        else ok = await manager.sendMomentComment(roomId, item.msg, sendingGroupIdOfMoment(item.momentId));
+        else if (item.kind === 'revoke') ok = await resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
+        else if (item.kind === 'react') ok = await resendFromQueue(moment, (raum) => manager.sendMomentReact(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
+        else ok = await resendFromQueue(moment, (raum) => manager.sendMomentComment(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
         if (ok) removeMomentPending(roomId, item);
         else break;
       }
     }
 
     // Taschengeld (11.14) — Einstellungen, Buchungen + Anfragen nachreichen
-    async function flushPendingPocketMoney(roomId: SendRoom) {
+    async function flushPendingPocketMoney(roomId: string) {
       const items = loadPocketMoneyPending(roomId);
       for (const item of items) {
         const me = loadIdentity();
@@ -906,7 +916,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Bereichs-Einschalt-Stand (11.17) — pro Peer-Room nachreichen
-    async function flushPendingGroupAreas(roomId: SendRoom) {
+    async function flushPendingGroupAreas(roomId: string) {
       const items = loadGroupAreasPending(roomId);
       for (const config of items) {
         const me = loadIdentity();
@@ -917,20 +927,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Die sechs Kreis-Bereiche (Pinnwand, Bringliste, Abstimmung, Stundenplan,
+    // Kosten, Budget) gehören zur Zeile `group-area` — ihr Nachsenden geht durch
+    // die Nachsende-Tür (1825d). Sie räumen über den eigenen Sende-Erfolg: ein
+    // Eintrag liegt nur, weil sein erstes Senden scheiterte.
+    const bereich = (roomId: string) =>
+      ({ kind: 'group-area', roomId, receipt: null, unackedBefore: 0, via: 'queue' } as const);
+
     // Pinnwand-Einträge (11.18) — pro Peer-Room nachreichen
-    async function flushPendingPinboard(roomId: SendRoom) {
+    async function flushPendingPinboard(roomId: string) {
       const items = loadPinboardPending(roomId);
       for (const entry of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendPinboard(roomId, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendPinboard(raum, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry }));
         if (ok) removePinboardPending(roomId, entry.id, entry.updatedAt);
         else break;
       }
     }
 
     // Anhänge (11.20) — je Peer-Room nachreichen: Id aus der Outbox, Blob aus IndexedDB.
-    async function flushPendingAttachments(roomId: SendRoom) {
+    async function flushPendingAttachments(roomId: string) {
       const ids = loadAttachmentPending(roomId);
       for (const attachmentId of ids) {
         const me = loadIdentity();
@@ -944,19 +961,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // „Wer bringt was"-Listen (11.19) — pro Peer-Room nachreichen
-    async function flushPendingBring(roomId: SendRoom) {
+    async function flushPendingBring(roomId: string) {
       const items = loadBringPending(roomId);
       for (const list of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendBringList(roomId, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendBringList(raum, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list }));
         if (ok) removeBringPending(roomId, list.id);
         else break;
       }
     }
 
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
-    async function flushPendingShoppingList(roomId: SendRoom) {
+    async function flushPendingShoppingList(roomId: string) {
       const items = loadShoppingPending(roomId);
       if (items.length === 0) return;
       const me = loadIdentity();
@@ -969,55 +986,55 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
-    async function flushPendingPoll(roomId: SendRoom) {
+    async function flushPendingPoll(roomId: string) {
       const items = loadPollPending(roomId);
       for (const poll of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendPoll(roomId, { _t: 'poll_post', senderDeviceId: me.deviceId, poll });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendPoll(raum, { _t: 'poll_post', senderDeviceId: me.deviceId, poll }));
         if (ok) removePollPending(roomId, poll.id);
         else break;
       }
     }
 
     // Stundenpläne (11.28) — pro Peer-Room nachreichen
-    async function flushPendingTimetable(roomId: SendRoom) {
+    async function flushPendingTimetable(roomId: string) {
       const items = loadTimetablePending(roomId);
       for (const plan of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendTimetablePlan(roomId, { _t: 'timetable_plan', senderDeviceId: me.deviceId, plan });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendTimetablePlan(raum, { _t: 'timetable_plan', senderDeviceId: me.deviceId, plan }));
         if (ok) removeTimetablePending(roomId, plan.id);
         else break;
       }
     }
 
     // Kosten-Items (11.22) — Ausgaben/Ausgleiche pro Peer-Room nachreichen
-    async function flushPendingCost(roomId: SendRoom) {
+    async function flushPendingCost(roomId: string) {
       const items = loadCostPending(roomId);
       for (const p of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendCostItem(roomId, { _t: 'cost_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendCostItem(raum, { _t: 'cost_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item }));
         if (ok) removeCostPending(roomId, p.item.id);
         else break;
       }
     }
 
     // Budget-Items (11.23) — pro Peer-Room nachreichen
-    async function flushPendingBudget(roomId: SendRoom) {
+    async function flushPendingBudget(roomId: string) {
       const items = loadBudgetPending(roomId);
       for (const p of items) {
         const me = loadIdentity();
         if (!me) return;
-        const ok = await manager.sendBudgetItem(roomId, { _t: 'budget_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item });
+        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendBudgetItem(raum, { _t: 'budget_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item }));
         if (ok) removeBudgetPending(roomId, p);
         else break;
       }
     }
 
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
-    async function flushPendingFamilyRound(roomId: SendRoom) {
+    async function flushPendingFamilyRound(roomId: string) {
       const items = loadFamilyRoundPending(roomId);
       for (const round of items) {
         const me = loadIdentity();
@@ -1029,7 +1046,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
-    async function flushPendingRoomTasks(roomId: SendRoom) {
+    async function flushPendingRoomTasks(roomId: string) {
       const items = loadRoomTaskPending(roomId);
       for (const item of items as PendingRoomTaskItem[]) {
         let ok = false;
@@ -1050,7 +1067,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Abwesenheits-Outbox (379d) — pro Peer-Room nachreichen
-    async function flushPendingAbsence(roomId: SendRoom) {
+    async function flushPendingAbsence(roomId: string) {
       const items = loadAbsencePending(roomId);
       for (const item of items) {
         const ok = await manager.sendAbsenceRelay(roomId, item.msg);
@@ -1066,7 +1083,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
      * raus. Gleiche Break-on-Fail-Semantik wie beim Text: bricht einer ab,
      * stoppen wir — der nächste Auslöser reicht den Rest nach.
      */
-    async function flushPendingEdit(roomId: SendRoom) {
+    async function flushPendingEdit(roomId: string) {
       for (const item of loadEditPending(roomId)) {
         const ok = await manager.sendEdit(roomId, item.msgId, item.text);
         if (ok) removeEditPending(roomId, item.msgId);
@@ -1075,7 +1092,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     }
 
     // Buchungs-Outbox (379c) — pro Peer-Room nachreichen
-    async function flushPendingBooking(roomId: SendRoom) {
+    async function flushPendingBooking(roomId: string) {
       const items = loadBookingPending(roomId);
       for (const item of items) {
         const ok = await manager.sendBookingRelay(roomId, item.msg);
@@ -1166,7 +1183,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // kannte `slot_request`/`slot_response` nicht — ein solcher Eintrag am
     // Anfang der Warteschlange blieb auf `ok = false` stehen und blockierte beim
     // Wiederverbinden den ganzen Room.
-    async function flushPendingCalendar(roomId: SendRoom) {
+    async function flushPendingCalendar(roomId: string) {
       await flushCalendarPendingQueue(manager, roomId);
     }
 
@@ -1175,7 +1192,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // dieselbe Warteschlange parallel laden und jede Nachricht doppelt schicken.
     const flushingRooms = new Set<string>();
 
-    async function flushPending(roomId: SendRoom) {
+    async function flushPending(roomId: string) {
       if (flushingRooms.has(roomId)) return;
       flushingRooms.add(roomId);
       try {
@@ -1215,17 +1232,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 expired.push(item.msgId);
                 continue;
               }
-              const results = await manager.sendGroupText({
-                groupId: item.groupId,
-                msgId: item.msgId,
-                text: item.text,
-                senderDeviceId: flushMe.deviceId,
-                senderName: flushMe.displayName,
-                perMemberRoomIds: [{ deviceId: flushPeerId, roomId }],
-                groupMeta: groupWireMeta(item.groupId),
-                members,
-              });
-              if (results[0]?.delivered) {
+              const groupOk = await resendFromQueue(
+                { kind: 'group-message', roomId, receipt: null, unackedBefore: item.attempts ?? 0, via: 'queue' },
+                async (raum) => (await manager.sendGroupText({
+                  groupId: item.groupId!,
+                  msgId: item.msgId,
+                  text: item.text,
+                  senderDeviceId: flushMe.deviceId,
+                  senderName: flushMe.displayName,
+                  perMemberRoomIds: [{ deviceId: flushPeerId, roomId: raum }],
+                  groupMeta: groupWireMeta(item.groupId!),
+                  members,
+                }))[0]?.delivered === true,
+              );
+              if (groupOk) {
                 deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
               } else break;
               continue;
@@ -1245,9 +1265,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // 886b: Ein Container-Diskussions-Kommentar (5.51) trägt `relatedTaskId` —
             // er muss als task_discussion nachgehen, sonst verlöre er beim Nachreichen
             // die Aufgaben-Pille und stünde beim Empfänger als loser Chat-Text.
-            const ok = item.relatedTaskId
-              ? await manager.sendTaskDiscussion(roomId, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
-              : await manager.send(roomId, item.text, item.msgId);
+            const ok = await resendFromQueue(
+              { kind: 'message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
+              (raum) => item.relatedTaskId
+                ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
+                : manager.send(raum, item.text, item.msgId),
+            );
             if (!ok) { unmarkPacketSent(pkey); break; }
             delivered1to1.push(item.msgId);
             // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
@@ -1306,19 +1329,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               }
               const source = await pendingFileSource(f);
               if (!source) { fileExpired.push(f.msgId); continue; }
-              const results = await manager.sendGroupFile({
-                groupId: f.groupId,
-                msgId: f.msgId,
-                fileData: source,
-                fileName: f.fileName,
-                fileMime: f.fileMime,
-                senderDeviceId: fileMe.deviceId,
-                senderName: fileMe.displayName,
-                perMemberRoomIds: [{ deviceId: filePeerId, roomId }],
-                groupMeta: groupWireMeta(f.groupId),
-                members,
-              });
-              if (results[0]?.delivered) {
+              const groupOk = await resendFromQueue(
+                { kind: 'group-file', roomId, receipt: null, unackedBefore: f.attempts ?? 0, via: 'queue' },
+                async (raum) => (await manager.sendGroupFile({
+                  groupId: f.groupId!,
+                  msgId: f.msgId,
+                  fileData: source,
+                  fileName: f.fileName,
+                  fileMime: f.fileMime,
+                  senderDeviceId: fileMe.deviceId,
+                  senderName: fileMe.displayName,
+                  perMemberRoomIds: [{ deviceId: filePeerId, roomId: raum }],
+                  groupMeta: groupWireMeta(f.groupId!),
+                  members,
+                }))[0]?.delivered === true,
+              );
+              if (groupOk) {
                 fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
               } else break;
               continue;
@@ -1339,7 +1365,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // Bytes weg (Verlauf gelöscht, Medium aufgeräumt): der Eintrag kann
             // nie mehr zugestellt werden — raus statt ewig mitschleifen.
             if (!source) { fileExpired.push(f.msgId); forgetContactSend(roomId, 'file', f.msgId); continue; }
-            const ok = await manager.sendFile(roomId, source, f.fileName, f.fileMime, f.msgId);
+            // Quittiert die Gegenseite Dateien nicht (Alt-Client), trägt dieses
+            // Nachsenden keine Quittungs-Kennung — dann steht auch keine Zeit da.
+            const ok = await resendFromQueue(
+              { kind: 'file', roomId, receipt: manager.peerSupportsDelivery(roomId) ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
+              (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
+            );
             if (!ok) break;
             if (manager.peerSupportsDelivery(roomId)) {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);
@@ -1391,7 +1422,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // bereits verbundenen Guardian↔Kind-Room (nach dem Familien-Austausch verbunden)
     // blieb liegen. Reihenfolge: Geräte-Roster ZUERST (Absender-Bindung), dann die
     // roster-abhängigen Typen gekettet; der Rest unabhängig.
-    function flushAllPendingTypes(roomId: SendRoom) {
+    function flushAllPendingTypes(roomId: string) {
       flushDeviceRoster(roomId)
         .catch(() => { /* Roster-Fehler blockiert die Folge-Pakete nicht */ })
         .then(() => flushPendingTasks(roomId))
@@ -1449,7 +1480,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       );
     }
 
-    async function flushAllPending() {
+    async function flushAllPending(reason: WaveReason = 'other') {
       // 901: Abgelaufene Rückhol-Aufträge zuerst wegräumen — `getRoomsWithPending`
       // sieht nur, DASS ein Eintrag da ist, nicht wie alt er ist; ein toter
       // Auftrag zöge sonst bei jedem Online-Werden eine Verbindung hoch.
@@ -1472,14 +1503,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // raus. Gestaffelt werden nur die Räume, die eine Leitung brauchen; ob sie
       // inzwischen steht, wird erst beim Anstoß gefragt (ein Senden oder Anruf
       // dazwischen verbindet sie ohne Staffel).
+      // 1825d: die WELLE — was dieser Anstoß nachsendet, zählt die Diagnose
+      // zusammen (wie viele Einträge, wie viele über den Notweg). Vor dem
+      // Nachsenden, damit sie das erste schon sieht. Bei ausgeschalteter Sonde
+      // kostet das die kleine Raum-Liste und eine Abfrage des Schalters.
+      openResendWave(reason, roomsWithPending.map((roomId) => ({ roomId, lineUp: manager.isConnected(roomId) })));
       const needLine: string[] = [];
       for (const roomId of roomsWithPending) {
-        if (manager.isConnected(roomId)) flushAllPendingTypes(sendRoomForReplay(roomId));
+        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else needLine.push(roomId);
       }
       returnStagger?.cancel();
       returnStagger = staggerConnects(preferRooms(needLine, openChatRooms()), (roomId) => {
-        if (manager.isConnected(roomId)) flushAllPendingTypes(sendRoomForReplay(roomId));
+        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else manager.ensureFreshConnection(roomId);
       });
     }
@@ -3301,7 +3337,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Der Peer hat NACH DIESEM Room gefragt („was kam seit X?"), die
           // Ziel-Entscheidung ist also längst gefallen — Wiederholung, nicht
           // Auswahl (Schritt E).
-          const result = await rebuilder(sendRoomForReplay(roomId), entry.domKey, peerDeviceId, entry).catch(() => 'failed' as const);
+          // Seit 1825d holt sich jeder Rebuilder den markierten Raum selbst in der
+          // Nachsende-Tür — dort wird das Nachliefern gemeldet.
+          const result = await rebuilder(roomId, entry.domKey, peerDeviceId, entry).catch(() => 'failed' as const);
           if (result === 'failed') break;       // Leitung zu → Runde hier abbrechen
           lastOk = entry.seq;                    // 'sent' ODER 'gone' (gelöscht) = abgedeckt
         }
@@ -3335,9 +3373,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       markPacketSent(pkey);
       // Container-Diskussions-Kommentare tragen relatedTaskId → als task_discussion
       // nachsenden, damit der Empfänger sie wieder dem Container zuordnet.
-      const ok = m.relatedTaskId
-        ? await manager.sendTaskDiscussion(roomId, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '')
-        : await manager.send(roomId, m.text, m.id);
+      const ok = await resendFromQueue(
+        { kind: 'message', roomId, receipt: m.id, unackedBefore: null, via: 'delta' },
+        (raum) => m.relatedTaskId
+          ? manager.sendTaskDiscussion(raum, m.text, m.id, m.relatedTaskId, m.relatedTaskTitle ?? '')
+          : manager.send(raum, m.text, m.id),
+      );
       if (!ok) unmarkPacketSent(pkey);
       return ok ? 'sent' : 'failed';
     });
@@ -3358,7 +3399,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 'gone', kein Fehlschlag, sonst würde ewig weiter versucht.
       const source = await pendingFileSource(f);
       if (!source) return 'gone';
-      const ok = await manager.sendFile(roomId, source, f.fileName, f.fileMime, f.msgId);
+      const ok = await resendFromQueue(
+        { kind: 'file', roomId, receipt: f.msgId, unackedBefore: null, via: 'delta' },
+        (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
+      );
       return ok ? 'sent' : 'failed';
     });
     registerTaskContactRebuilders(manager);
@@ -3620,7 +3664,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       logDiag('push', 'wake-delivery', `source=${source} kind=${kind ?? '-'}`);
       try { getSignalingMux().wake(); } catch { /* Mux noch nicht gebaut — Boot erledigt es */ }
-      flushAllPending();
+      flushAllPending('wake');
     };
 
     // 956: Wer will uns erreichen? Der Weckruf trägt seit 956 die (verschleierte)
@@ -3773,15 +3817,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
     // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
     // dann oft tot — ensureFreshConnection im Flush zieht sie hoch).
-    const onBackOnline = () => flushAllPending();
-    const onVisible = () => { if (document.visibilityState === 'visible') flushAllPending(); };
+    const onBackOnline = () => flushAllPending('online');
+    const onVisible = () => { if (document.visibilityState === 'visible') flushAllPending('visible'); };
     window.addEventListener('online', onBackOnline);
     document.addEventListener('visibilitychange', onVisible);
 
     // 448bv: Handy entsperrt (native ACTION_USER_PRESENT) — wie der Foreground
     // (onVisible) die wartenden AUSGEHENDEN Nachrichten nachreichen. Reine Symmetrie
     // zum Foreground, damit „Entsperren" sich verhält wie „App nach vorn".
-    const onUserUnlocked = () => flushAllPending();
+    const onUserUnlocked = () => flushAllPending('unlocked');
     window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
 
     // 757be: Beim Start EINMAL nachreichen. Die Auslöser oben (online/sichtbar/
@@ -3791,7 +3835,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // damit der P2P-Manager + der Sende-Effekt (App.tsx) erst ihre Erst-Verbindung
     // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
     const initialFlushTimer = setTimeout(() => {
-      void flushAllPending();
+      void flushAllPending('start');
       // 1650 (**S15**): der Weg für die alten Daten. Ein vor 1606m abgelegter
       // Roster trägt nur den alten Schluss und kein Beweismaterial — er wird aus
       // eigener Kraft nie wieder beglaubigt (gemessen 1650h: `geprueft=0`), und

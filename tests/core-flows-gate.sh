@@ -5871,9 +5871,14 @@ SMOKE_TESTS=(
   #        kommt durch und hat dabei behauptet, es sei eine Wiederholung. Die
   #        Ausnahme-Liste ist darum eine Ausnahme-Liste und keine
   #        Vollstaendigkeits-Liste: sie muss nicht alles nennen, um richtig zu
-  #        sein, sie soll nur nicht WACHSEN. Kommt eine vierte Datei dazu, wird
-  #        das hier rot — nicht weil vier falsch waere, sondern damit jemand
+  #        sein, sie soll nur nicht WACHSEN. Kommt eine zweite Datei dazu, wird
+  #        das hier rot — nicht weil zwei falsch waere, sondern damit jemand
   #        hinsieht, OB es wirklich eine Wiederholung ist.
+  #        SEIT 1825d IST DAS AUCH DER HALT „EIN NACHSENDE-WEG SENDET, OHNE ZU
+  #        MELDEN": die Liste hat genau EINEN Eintrag, die Nachsende-Tuer
+  #        (`delivery-resend.ts`), die jede Wiederholung an die Diagnose meldet.
+  #        Mintet ein Warteschlangen-Flush seinen Raum wieder selbst, ist das hier
+  #        rot (Mutant R1, gemessen im Kopf von `delivery-diag.smoke.mjs`).
   #        ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        einziges NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei,
   #        sie faellt dann ganz aus der Trefferliste oder wird nur halb
@@ -6875,8 +6880,19 @@ SMOKE_TESTS=(
   #        bleiben muessen (alle Wendungen umformuliert, innere Namen
   #        umbenannt), sind es geblieben — der Lauf fragt nach den Wendungen
   #        aus `PROBE_TEXT`, nicht nach einem Wortlaut (1575c).
+  #        SEIT 1825d AUCH DAS NACHSENDEN: jede Wiederholung aus einer
+  #        Warteschlange geht durch die Nachsende-Tuer (`delivery-resend.ts`) und
+  #        meldet mit denselben Feldern (Versuchs-Nummer aus dem Zaehler der
+  #        Warteschlange, Notweg aus dem gewaehlten Paar); die WELLE zaehlt, was
+  #        ein Wiederverbinden auf einmal nachsendet und wie viel davon ueber den
+  #        Notweg lief; zwei echte Flush-Ketten (Aufgaben, Termine) sind
+  #        gefahren. Dass KEIN Nachsende-Weg an ihr vorbeigeht, haelt tsc plus
+  #        `send-room-riegel.smoke.mjs` (Ausnahme-Liste mit dem einen Eintrag).
+  #        Gemessen gegen 738c6f97 plus Umbau: hier heil gruen (196 Pruefungen),
+  #        Gate-Maschine heil 3/3 gruen und R1 („der Termin-Flush mintet seinen
+  #        Raum selbst") 3/3 rot — hier wie in `send-room-riegel.smoke.mjs`.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
-  #        darum tsx. Dauer ~15 s (er liest den Mitschnitt so, wie er im
+  #        darum tsx. Dauer ~20 s (er liest den Mitschnitt so, wie er im
   #        Speicher liegt, und der schreibt gebuendelt nach 250 ms).
   tests/delivery-diag.smoke.mjs
   # DIE EINE STAFFEL (Card 4.115, Deckblatt 1826): Kaltstart und Rueckkehr

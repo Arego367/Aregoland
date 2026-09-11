@@ -36,7 +36,6 @@
  * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
-import type { SendRoom } from "@/app/lib/send-room";
 import { writeLocal } from "@/app/lib/local-store";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = 'aregoland_contact_peer_seq';
@@ -231,14 +230,17 @@ export type RebuildResult =
 
 export type ContactRebuilder = (
   /**
-   * Der Paar-Raum, an den nachgeliefert wird — mit der SENDE-MARKE (1661,
-   * Schritt E). Ein Rebuilder ist per Definition die Wiederholung einer
-   * Zustellung, die schon durch die Tür ging: den Raum hat nicht er gewählt,
-   * sondern der Peer, der die Nachlieferung anfordert. Die Marke steht darum im
-   * VERTRAG und nicht in jedem einzelnen Rebuilder — sonst müsste jeder von
-   * ihnen sie sich selbst geben, und genau das ist die Liste statt der Tür.
+   * Der Paar-Raum, an den nachgeliefert wird. Den hat nicht der Rebuilder
+   * gewählt, sondern der Peer, der die Nachlieferung anfordert.
+   *
+   * SEIT 1825d OHNE SENDE-MARKE. Bis dahin stand sie hier im Vertrag, und jeder
+   * Rebuilder sendete damit direkt — an der Diagnose vorbei. Jetzt holt sich ein
+   * Rebuilder, der eine Sorte mit Zeile nachliefert, den markierten Raum in der
+   * Nachsende-Tür (`resendFromQueue`, `delivery-resend.ts`), und die meldet es.
+   * Einen anderen Weg zur Marke gibt es nicht; ein Rebuilder, der sie
+   * vergisst, übersetzt nicht.
    */
-  roomId: SendRoom,
+  roomId: string,
   domKey: string,
   peerDeviceId: string,
   entry: ContactHistEntry,

@@ -563,7 +563,8 @@ globalThis.clearTimeout = realClearTimeout;
     if (i < 0) return null;
     const rest = src.slice(i, i + 1500);
     const marke = rest.search(/markPacketSent\(pkey\)/);
-    const senden = rest.search(/await manager\.(send|sendTaskDiscussion)\(/);
+    // Seit 1825d im Rueckruf der Nachsende-Tuer, darum ohne eigenes `await`.
+    const senden = rest.search(/\bmanager\.(send|sendTaskDiscussion)\(/);
     return marke >= 0 && senden >= 0 && marke < senden;
   };
   const flushAnker = "const pkey = packetKey(roomId, 'msg', item.msgId);";

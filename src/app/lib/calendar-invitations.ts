@@ -17,7 +17,7 @@ import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitat
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { writeLocal } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
-import { sendRoomForReplay } from "@/app/lib/send-room";
+import { resendFromQueue } from "@/app/lib/delivery-resend";
 import {
   forgetContactSend,
   markPacketSent,
@@ -613,35 +613,38 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
   // Aufgaben-Flush, aus demselben Grund: zwei Aufrufer, EINE Frage darin.
   await askBeforeResend(manager, roomId);
   // WIEDERHOLUNG, keine neue Ziel-Entscheidung: was hier liegt, hat die
-  // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los.
-  const raum = sendRoomForReplay(roomId);
+  // Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. Die Sorten
+  // MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur dort gibt
+  // es den markierten Raum, und sie meldet an die Diagnose (1825d). Die übrigen
+  // haben keine Zeile und nehmen den Raum als gewöhnlichen String.
   const items = loadCalendarPending(roomId);
   for (const item of items) {
     let ok = false;
     let key = "";
+    const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
     if (item.kind === "invite") {
-      ok = await manager.sendCalendarInvite(raum, item.invite);
+      ok = await resendFromQueue({ kind: "calendar", ...nachsenden }, (raum) => manager.sendCalendarInvite(raum, item.invite));
       key = item.eventId;
     } else if (item.kind === "invite_cancel") {
-      ok = await manager.sendCalendarInviteCancel(raum, item.cancel);
+      ok = await resendFromQueue({ kind: "calendar-revoke", ...nachsenden }, (raum) => manager.sendCalendarInviteCancel(raum, item.cancel));
       key = item.eventId;
     } else if (item.kind === "rsvp") {
-      ok = await manager.sendCalendarRsvp(raum, item.rsvp);
+      ok = await manager.sendCalendarRsvp(roomId, item.rsvp);
       key = item.eventId;
     } else if (item.kind === "proposal") {
-      ok = await manager.sendCalendarProposal(raum, item.proposal);
+      ok = await manager.sendCalendarProposal(roomId, item.proposal);
       key = item.proposalId;
     } else if (item.kind === "proposal_response") {
-      ok = await manager.sendCalendarProposalResponse(raum, item.response);
+      ok = await manager.sendCalendarProposalResponse(roomId, item.response);
       key = item.proposalId;
     } else if (item.kind === "slot_request") {
-      ok = await manager.sendSlotRequest(raum, item.request);
+      ok = await manager.sendSlotRequest(roomId, item.request);
       key = item.requestId;
     } else if (item.kind === "slot_response") {
-      ok = await manager.sendSlotResponse(raum, item.response);
+      ok = await manager.sendSlotResponse(roomId, item.response);
       key = item.requestId;
     } else if (item.kind === "event_alternative_proposal") {
-      ok = await manager.sendEventAlternativeProposal(raum, item.message);
+      ok = await manager.sendEventAlternativeProposal(roomId, item.message);
       key = item.proposalId;
     } else {
       // Übersetzungs-Wächter: eine neue Sorte MUSS hier verdrahtet werden.
@@ -696,11 +699,13 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     if (!peerStillInvolved(ev.invitees, peerDeviceId)) return "gone";
     const key = packetKey(roomId, "calendar_invite", domKey);
     if (wasRecentlySent(key)) return "sent";
-    const ok = await manager.sendCalendarInvite(
-      roomId,
+    // Nachlieferung durch die Nachsende-Tür (1825d). Ohne Quittungs-Kennung:
+    // der Nachlieferer baut das Paket frisch und trägt kein `_ob`.
+    const ok = await resendFromQueue({ kind: "calendar", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendCalendarInvite(
+      raum,
       // 1187: derselbe Name wie im Sende-Weg — eigener Name, sonst AL-ID.
       buildCalendarInviteMessage(ev, peerDeviceId, ownKnownDisplayName() ?? "", me.deviceId),
-    );
+    ));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";
   });
