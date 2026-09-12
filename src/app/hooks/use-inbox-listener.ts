@@ -92,6 +92,7 @@ import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
+import { admitInboxMessage } from "@/app/lib/inbox-sender-proof";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
@@ -437,6 +438,28 @@ export function useInboxListener(args: InboxListenerArgs) {
     const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: { senderDeviceId: string }) => {
       try {
         const msg = JSON.parse(e.data as string);
+
+        // ── 1301: DER EINGANGS-RIEGEL — vor dem ersten Zweig ────────────────
+        //
+        // Was ein Typ an Absender-Nachweis verlangt, steht in
+        // `inbox-sender-proof.ts` und nicht verteilt ueber die 55 Zweige
+        // darunter. Hier wird die Tabelle gelesen, und zwar bevor irgendein
+        // Zweig etwas anfasst.
+        //
+        // EIN TYP OHNE EINTRAG LAEUFT NICHT (**S12**). Wer unten einen
+        // `msg.type` dazuschreibt und den Eintrag vergisst, baut kein stilles
+        // Tor, sondern einen Zweig, der gar nicht erst feuert — das faellt beim
+        // ersten Versuch auf, statt jahrelang offen zu stehen. Fuer alles, was
+        // dieser Listener ohnehin nicht behandelt (WebRTC-, Chat-Rahmen), aendert
+        // die Zeile nichts: das fiel vorher durch die ganze Kette und tut jetzt
+        // dasselbe, nur frueher.
+        //
+        // STILL ABWEISEN (**S10**) — dem Absender geht nichts zurueck, eine
+        // Absage waere selbst eine Auskunft.
+        //
+        // `auth` ist die vom Umschlag BEGLAUBIGTE Absender-Kennung und reist als
+        // Parameter, nie als Feld im Rumpf (1536, **S17**).
+        if (!admitInboxMessage(msg?.type, auth).pass) return;
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {

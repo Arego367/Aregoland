@@ -1,0 +1,268 @@
+// Der Inbox-Riegel: was ein Zweig an ABSENDER-NACHWEIS verlangt, steht an einer
+// Stelle — und ein Zweig ohne Eintrag laeuft nicht (Aufgabe 1301, Schritt A).
+//
+// DER BEFUND (gemessen, 1298 Schritt C). Der Inbox-Socket nimmt jeden Rahmen an,
+// den irgendwer in `inbox:<Geraete-ID>` hineinrelayt — der Relay-Raum steht
+// jedem offen (S2: Vermittler, nie Speicher), und die eigene App braucht ihn
+// genau so. Der Schutz gehoert darum nach S13 in die Zweige. Dort fehlte er: 4
+// von 4 Angriffen einer ROHEN Verbindung ohne jede Anmeldung gingen durch —
+// Konto fern-loeschen, FSK eines Kindes auf 18, Kind von seinen Verwaltern
+// loesen, Fremd-Haus einspielen.
+//
+// WAS DIESER LAUF FESTNAGELT, und was ausdruecklich NICHT:
+//
+//  ER NAGELT DIE BAUFORM FEST, nicht die einzelnen Loecher. Der Sinn des Umbaus
+//  ist nicht, dass 55 Zweige jetzt richtig fragen — es ist, dass ein 56. nicht
+//  mehr aus Versehen gar nicht fragen kann (S12, A20). Abschnitt 1 zaehlt darum
+//  JEDEN `msg.type`-Zweig des Listeners gegen die Tabelle, in beiden Richtungen:
+//  ein Zweig ohne Eintrag wird rot, ein Eintrag ohne Zweig ebenfalls (eine
+//  Erlaubnis ohne Treffer ist ein Nicht-Treffer, und ein Nicht-Treffer ist keine
+//  Messung — 1375).
+//
+//  ER NAGELT NICHT FEST, dass ein bestimmter Zweig dicht ist. Die
+//  Zweig-fuer-Zweig-Arbeit laeuft in 1301b bis 1301e und 1301i; bis dahin steht
+//  der jeweilige Eintrag auf `open` und nennt seinen Schritt. Abschnitt 6 friert
+//  diese Liste ein: sie darf SCHRUMPFEN, aber nicht wachsen. Ein neuer Zweig
+//  kann sich damit nicht still als „noch offen" einreihen — wer das will, muss
+//  den Namen hier eintragen, und das ist ein sichtbarer Akt.
+//
+//  ER DECKT DIE ZWEITE TUER NICHT. `installDesktopRelayHandler`
+//  (`tauri-bridge.ts`) haengt einen ZWEITEN `message`-Zuhoerer an denselben
+//  Socket und laeuft an `handleMessage` vorbei; einziges Gate ist `isTauri()`.
+//  Befund: 1301h Position 2. Wer hier gruen sieht, hat jene Tuer NICHT geprueft.
+//
+// NACH DER FORM GEFRAGT, NICHT NACH DEM NAMEN. Abschnitt 2 liest den Namen des
+// Riegel-Aufrufs aus der Import-Zeile des Listeners, statt ihn einzutippen: eine
+// durchgehende Umbenennung von Modul und Funktion ist ein Umbau, der niemandem
+// etwas kaputtmacht, und darf diesen Lauf nicht rot machen. Gemessen mit einem
+// Mutanten, der genau das tut und GRUEN bleiben muss.
+//
+// GEMESSEN gegen 923673ad plus Umbau, je 5 Laeufe, jeder Mutant an SEINEM Halt
+// (heil davor und danach je gruen, Dateien nach dem Rueckbau byteweise gleich):
+//
+//   M0a  Listener auf doppelte Anfuehrungszeichen umgestellt   -> 5/5 rot  @ 0a
+//   M0b  Tabelle bis auf einen Eintrag geleert                 -> 5/5 rot  @ 0b
+//   M1   neuer msg.type-Zweig OHNE Tabellen-Eintrag            -> 5/5 rot  @ 1a
+//   M2   Tabellen-Eintrag ohne Zweig im Listener               -> 5/5 rot  @ 1b
+//   M3   Riegel-Import und -Aufruf ganz ausgebaut              -> 5/5 rot  @ 2b
+//   M4   Riegel-Aufruf HINTER den ersten Zweig geschoben       -> 5/5 rot  @ 2c
+//   M5   unbekannter Typ kommt durch                           -> 5/5 rot  @ 3a
+//   M6   Nicht-Text als Typ kommt durch                        -> 5/5 rot  @ 3c
+//   M7   `attested` ohne beglaubigten Absender kommt durch     -> 5/5 rot  @ 4a
+//   M14  `attested` bleibt AUCH mit Absender zu (Gegenrichtung)-> 5/5 rot  @ 4b
+//   M8   `never` kommt mit beglaubigtem Absender durch         -> 5/5 rot  @ 5a
+//   M9   neuer Zweig reiht sich still als 'open' ein           -> 5/5 rot  @ 6a
+//   M10  unbekannte Nachweis-Art                               -> 5/5 rot  @ 7a
+//   M11  Begruendung auf ein Wort gekuerzt                     -> 5/5 rot  @ 7b
+//   M12  offener Eintrag ohne Schritt-Nummer                   -> 5/5 rot  @ 7c
+//   M13  Selbstpruefung ohne Angabe wo                         -> 5/5 rot  @ 7d
+//   MG   DURCHGEHENDE UMBENENNUNG von Datei, beiden Exporten,
+//        Listener-Import samt Aufruf und dieser Import-Zeile    -> 0/5 rot  (gruen,
+//        wie es sein muss: ein Umbau, der niemandem etwas kaputtmacht, darf das
+//        Gate nicht anhalten — sonst wird der Eintrag irgendwann weggeklickt)
+//
+// GRUEN GESEHEN, WO DAS GATE LAEUFT: auf der Gate-Maschine (Node v22.23.2) in
+// einer eigenen Buehne unter /var/tmp, nicht im geteilten Checkout. Dort auch die
+// Gegenprobe M1 gefahren — rot am Halt 1a, die Buehne hat also wirklich DIESEN
+// Lauf gefahren und nicht irgendeinen. Hier laeuft Node v22.22.1.
+//
+// WAS DIE ZAHLEN NICHT DECKEN, offen gesagt: die Abschnitte 4c/4d und 5b laufen
+// ueber die Tabelle und haben heute NULL Durchlaeufe — es steht noch kein Typ auf
+// `attested` oder `never`. Sie messen erst etwas, wenn 1301b-e und 1301i Eintraege
+// dorthin heben. Gemessen wird die Mechanik darum an mitgegebenen Eintraegen
+// (4a/4b/5a), und genau die tragen die Zahlen oben.
+//
+// Lauf: npx tsx tests/inbox-sender-proof.smoke.mjs
+
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import {
+  INBOX_SENDER_PROOF,
+  admitInboxMessage,
+  admitByProof,
+} from '../src/app/lib/inbox-sender-proof.ts';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const LISTENER = resolve(__dirname, '../src/app/hooks/use-inbox-listener.ts');
+const quelle = readFileSync(LISTENER, 'utf8');
+
+let rot = 0;
+const gefallen = [];
+function halt(name, ok, sagt) {
+  if (ok) { console.log(`  ok   ${name}`); return; }
+  rot++;
+  gefallen.push(name);
+  console.error(`  FEHLT ${name}: ${sagt}`);
+}
+
+// ── Abschnitt 0: Die Buehne steht ───────────────────────────────────────────
+// Ohne diesen Anker sind alle Mengen-Vergleiche darunter trivial wahr, sobald
+// das Einlesen ins Leere greift: leer ist Teilmenge von allem, und ein leer
+// bestandener Lauf wird nie wieder angesehen. Die Untergrenzen sind hart
+// eingetippt und zaehlen ausdruecklich NICHT gegen dieselbe Menge, ueber die sie
+// laufen.
+const zweige = new Set();
+for (const m of quelle.matchAll(/msg\.type\s*(?:===|!==)\s*'([a-z0-9_]+)'/g)) zweige.add(m[1]);
+const eintraege = new Set(Object.keys(INBOX_SENDER_PROOF));
+
+halt('0a Zweige eingelesen', zweige.size >= 40,
+  `nur ${zweige.size} msg.type-Zweige im Listener gefunden — das Einlesen greift nicht, hier wird nichts gemessen`);
+halt('0b Tabelle geladen', eintraege.size >= 40,
+  `nur ${eintraege.size} Eintraege in der Tabelle — das Modul ist leer oder falsch geladen`);
+
+// ── Abschnitt 1: Vollstaendigkeit, beide Richtungen ─────────────────────────
+const ohneEintrag = [...zweige].filter((t) => !eintraege.has(t));
+const ohneZweig = [...eintraege].filter((t) => !zweige.has(t));
+
+halt('1a jeder Zweig hat einen Eintrag', ohneEintrag.length === 0,
+  `kein Eintrag in INBOX_SENDER_PROOF fuer: ${ohneEintrag.join(', ')} — ein Zweig ohne Entscheidung ist genau das, was 1298 gemessen hat`);
+halt('1b kein Eintrag ohne Zweig', ohneZweig.length === 0,
+  `Eintrag ohne Zweig im Listener: ${ohneZweig.join(', ')} — eine Erlaubnis ohne Treffer ist ein Nicht-Treffer`);
+
+// ── Abschnitt 2: Der Riegel steht wirklich im Weg ───────────────────────────
+// Eine Tabelle, die niemand liest, ist Deko. Gefragt wird nach der FORM, nicht
+// nach dem Namen: WELCHES Modul der Riegel ist, liest dieser Lauf aus seiner
+// EIGENEN Import-Zeile — und verlangt vom Listener nur, dass er aus demselben
+// Modul importiert und es vor dem ersten Zweig aufruft. Eine durchgehende
+// Umbenennung von Datei und Funktion zieht diesen Lauf damit mit, statt ihn
+// falsch rot zu machen; ein Eintippen des Namens taete das nicht.
+const selbst = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+const meinImport = selbst.match(/from\s*'\.\.\/src\/app\/lib\/([a-z0-9-]+)\.ts'/);
+halt('2a dieser Lauf kennt sein eigenes Modul', !!meinImport,
+  'die eigene Import-Zeile ist nicht lesbar — ohne sie misst Abschnitt 2 nichts, statt etwas Falsches zu messen');
+
+const modulName = meinImport ? meinImport[1] : '\u0000kein-modul';
+const importZeile = quelle.match(
+  new RegExp(String.raw`import\s*\{([^}]*)\}\s*from\s*["'][^"']*` + modulName + String.raw`["']`),
+);
+halt('2b der Listener importiert dasselbe Modul', !!importZeile,
+  `keine Import-Zeile aus \`${modulName}\` in use-inbox-listener.ts — ohne sie kann die Tabelle nichts halten`);
+
+const riegelNamen = importZeile
+  ? importZeile[1].split(',').map((s) => s.trim().split(/\s+as\s+/).pop().trim()).filter(Boolean)
+  : [];
+const handlerAb = quelle.indexOf('const handleMessage =');
+const ersterZweig = quelle.indexOf('msg.type ===', handlerAb);
+const aufrufe = riegelNamen
+  .map((n) => quelle.indexOf(`${n}(`, handlerAb))
+  .filter((i) => i > handlerAb);
+const ersterAufruf = aufrufe.length ? Math.min(...aufrufe) : -1;
+
+halt('2c der Riegel laeuft vor dem ersten Zweig',
+  handlerAb > 0 && ersterZweig > 0 && ersterAufruf > 0 && ersterAufruf < ersterZweig,
+  `Riegel-Aufruf bei ${ersterAufruf}, erster msg.type-Zweig bei ${ersterZweig} — ein Riegel hinter dem ersten Zweig haelt genau die Zweige nicht, die vor ihm stehen`);
+
+// ── Abschnitt 3: Ein Typ ohne Eintrag laeuft nicht (S12) ────────────────────
+// Das ist der Kern: nicht „verboten", sondern unmoeglich. Der Name unten ist
+// absichtlich einer, den es nicht gibt — genau so sieht ein frisch
+// dazugeschriebener Zweig aus, dessen Eintrag jemand vergessen hat.
+halt('3a unbekannter Typ ist zu',
+  admitInboxMessage('irgendein_neuer_zweig_1301').pass === false,
+  'ein Typ ohne Tabellen-Eintrag kam durch — dann baut der naechste Zweig wieder ein stilles Tor');
+halt('3b unbekannter Typ auch MIT beglaubigtem Absender zu',
+  admitInboxMessage('irgendein_neuer_zweig_1301', { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === false,
+  'ein beglaubigter Absender oeffnet einen Typ, ueber den nichts entschieden ist');
+halt('3c kein Typ ist zu',
+  admitInboxMessage(undefined).pass === false && admitInboxMessage(42).pass === false,
+  'ein Rahmen ohne Typ (oder mit einem Nicht-Text als Typ) kam durch');
+
+// ── Abschnitt 4: `attested` haengt am Absender, nicht am Rumpf ──────────────
+// Der Angriff aus 1298 ist eine ROHE Verbindung ohne jede Anmeldung: sie hat
+// keinen beglaubigten Absender. Genau das heisst hier „zu", nicht „unbekannt"
+// (1536).
+//
+// GEMESSEN WIRD AN EINEM MITGEGEBENEN EINTRAG, nicht an einer Schleife ueber die
+// Tabelle. Solange kein Typ auf `attested` steht, laeuft so eine Schleife null
+// Mal — und `0 === 0` geht durch: die Pruefung waere gruen und haette nichts
+// gemessen. Die Schleife darunter kommt trotzdem dazu, sie ist die Zugabe.
+const attestProbe = { kind: 'attested', why: 'Pruefstand: ein Eintrag, der einen beglaubigten Absender verlangt.' };
+halt('4a attested ohne beglaubigten Absender ist zu',
+  admitByProof(attestProbe).pass === false
+  && admitByProof(attestProbe, {}).pass === false
+  && admitByProof(attestProbe, { senderDeviceId: '' }).pass === false,
+  'ein Eintrag, der einen beglaubigten Absender verlangt, kam ohne durch — das ist genau der gemessene Relay-Weg');
+halt('4b attested mit beglaubigtem Absender offen',
+  admitByProof(attestProbe, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === true,
+  'ein beglaubigter Absender kommt nicht durch — ein Riegel, der die eigene App mit abriegelt, ist schlimmer als das Loch');
+
+const attestiert = [...eintraege].filter((t) => INBOX_SENDER_PROOF[t].kind === 'attested');
+for (const t of attestiert) {
+  halt(`4c ${t} ohne beglaubigten Absender zu`,
+    admitInboxMessage(t).pass === false,
+    `${t} verlangt einen beglaubigten Absender und kam trotzdem ohne durch`);
+  halt(`4d ${t} mit beglaubigtem Absender offen`,
+    admitInboxMessage(t, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === true,
+    `${t} bleibt auch mit beglaubigtem Absender zu`);
+}
+
+// ── Abschnitt 5: `never` ist zu, egal wer sendet ────────────────────────────
+// Manche Zweige sind durch keinen Nachweis richtig zu machen: ein Geraet loescht
+// sich nie auf Zuruf von aussen (Aras, 1131q). Dafuer gibt es `never`, und der
+// beste Absender der Welt oeffnet es nicht. Auch hier zuerst der mitgegebene
+// Eintrag, aus demselben Grund wie oben.
+const nieProbe = { kind: 'never', why: 'Pruefstand: ein Eintrag, der von der Leitung aus nie anlaufen darf.' };
+halt('5a never ist zu, auch mit beglaubigtem Absender',
+  admitByProof(nieProbe).pass === false
+  && admitByProof(nieProbe, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === false,
+  "ein Eintrag auf 'never' kam durch — dann ist die Art nur ein Etikett");
+
+const nie = [...eintraege].filter((t) => INBOX_SENDER_PROOF[t].kind === 'never');
+for (const t of nie) {
+  halt(`5b ${t} ist zu`,
+    admitInboxMessage(t, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === false,
+    `${t} steht auf 'never' und kam mit beglaubigtem Absender trotzdem durch`);
+}
+
+// ── Abschnitt 6: Die offene Liste darf schrumpfen, nicht wachsen ────────────
+// Der Stand beim Bau des Riegels (1301a). Wer einen Eintrag auf einen echten
+// Nachweis hebt, streicht ihn hier; wer einen NEUEN Zweig als „noch offen"
+// einreihen will, muss ihn hier eintragen — und genau das soll auffallen.
+const OFFEN_BEIM_BAU = new Set([
+  'account_deleted', 'account_fsk_synced', 'al_id_changed', 'auth_error', 'auth_ok',
+  'child_action_request', 'child_action_response', 'child_calendar_sub_approved',
+  'child_contact_approved', 'child_contact_revoked', 'child_contact_revoked_ack',
+  'child_detached', 'child_fsk_upgraded', 'child_guardian_relay', 'child_link_consent',
+  'child_link_consent_declined', 'child_link_consent_request', 'child_link_declined',
+  'child_link_request', 'child_linked', 'child_profile_self_edit', 'child_profile_sync',
+  'child_profile_updated', 'child_pull_contact_revokes', 'child_pull_guardian_settings',
+  'child_settings_update', 'child_space_join_approved', 'child_unlinked',
+  'cloud_device_mode_changed', 'contact_removed', 'contact_request', 'contact_reverse',
+  'contact_share', 'device_add_anchor', 'device_add_anchor_ack', 'device_revoked',
+  'device_suspended', 'guardian_audit_note', 'guardian_audit_rebind',
+  'guardian_delivery_ack', 'join_request', 'nest_pair_anchor_ack', 'presence_update',
+  'space_founder_gone', 'space_founder_transfer', 'space_grace_expired',
+  'space_node_registered', 'space_node_revoked', 'space_sender_key_share',
+  'space_sync_request', 'space_url_status', 'sym_pairing',
+]);
+const offenJetzt = [...eintraege].filter((t) => INBOX_SENDER_PROOF[t].kind === 'open');
+const neuOffen = offenJetzt.filter((t) => !OFFEN_BEIM_BAU.has(t));
+halt('6a kein neuer offener Eintrag', neuOffen.length === 0,
+  `neu auf 'open' und nicht in der eingefrorenen Liste: ${neuOffen.join(', ')} — ein Zweig, der sich still als „noch offen" einreiht, ist genau das Tor, das dieser Lauf verhindern soll`);
+halt('6b die Liste schrumpft ehrlich', offenJetzt.length <= OFFEN_BEIM_BAU.size,
+  `${offenJetzt.length} offene Eintraege, beim Bau waren es ${OFFEN_BEIM_BAU.size}`);
+
+// ── Abschnitt 7: Jede Entscheidung traegt ihren Grund ───────────────────────
+// Ein Eintrag ohne Begruendung ist eine Behauptung, keine Entscheidung — und der
+// Naechste kann ihn weder pruefen noch abraeumen.
+const ARTEN = new Set(['none', 'branch-verifies', 'attested', 'never', 'open']);
+const ohneGrund = [], ohneSchritt = [], ohneStelle = [], falscheArt = [];
+for (const [t, e] of Object.entries(INBOX_SENDER_PROOF)) {
+  if (!ARTEN.has(e.kind)) falscheArt.push(t);
+  if (typeof e.why !== 'string' || e.why.trim().length < 20) ohneGrund.push(t);
+  if (e.kind === 'open' && !/^1301[a-z]$/.test(String(e.step ?? ''))) ohneSchritt.push(t);
+  if (e.kind === 'branch-verifies' && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
+}
+halt('7a jede Art ist eine bekannte', falscheArt.length === 0, `unbekannte Nachweis-Art bei: ${falscheArt.join(', ')}`);
+halt('7b jeder Eintrag traegt seinen Grund', ohneGrund.length === 0, `ohne brauchbare Begruendung: ${ohneGrund.join(', ')}`);
+halt('7c jeder offene Eintrag nennt seinen Schritt', ohneSchritt.length === 0,
+  `'open' ohne Schritt-Nummer: ${ohneSchritt.join(', ')} — ein offener Riegel ohne Abholer bleibt liegen`);
+halt('7d jede Selbstpruefung nennt ihre Stelle', ohneStelle.length === 0,
+  `'branch-verifies' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
+
+console.log();
+if (rot) {
+  console.error(`✗ inbox-sender-proof: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`);
+  process.exit(1);
+}
+console.log(`✓ inbox-sender-proof: ${zweige.size} Zweige, ${eintraege.size} Eintraege, davon ${offenJetzt.length} noch offen (1301b-e, 1301i).`);

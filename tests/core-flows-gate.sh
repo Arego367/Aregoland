@@ -7030,6 +7030,30 @@ SMOKE_TESTS=(
   #        inneren Namen -> je 0/3 rot. Deterministisch (fester Zufall).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3 s.
   tests/wire-frame.smoke.mjs
+
+  # 1301a: DER INBOX-RIEGEL — was ein Zweig an ABSENDER-NACHWEIS verlangt, steht
+  #        an einer Stelle, und ein Zweig ohne Eintrag laeuft nicht.
+  #        ANLASS (gemessen, 1298 Schritt C): der Inbox-Socket nimmt jeden Rahmen
+  #        an, den irgendwer in `inbox:<Geraete-ID>` hineinrelayt — der Raum steht
+  #        jedem offen, das ist die Bauform (S2) und die eigene App braucht sie.
+  #        4 von 4 Angriffen einer ROHEN Verbindung ohne jede Anmeldung gingen
+  #        durch: Konto fern-loeschen (S4, gegen Aras 1131q), FSK eines Kindes auf
+  #        18 (R1), Kind von seinen Verwaltern loesen (R2), Fremd-Haus einspielen.
+  #        WAS ER HAELT: die BAUFORM, nicht die einzelnen Loecher. Jeden
+  #        `msg.type`-Zweig des Listeners gegen die Tabelle, in beiden Richtungen;
+  #        dass der Riegel VOR dem ersten Zweig laeuft; dass ein Typ ohne Eintrag
+  #        zu ist (S12); und dass die noch offene Liste schrumpfen, aber nicht
+  #        wachsen darf. Die Zweig-Arbeit selbst laeuft in 1301b-e und 1301i.
+  #        WAS ER NICHT DECKT: `installDesktopRelayHandler` (tauri-bridge.ts)
+  #        haengt einen ZWEITEN message-Zuhoerer an denselben Socket und laeuft an
+  #        `handleMessage` vorbei (Befund 1301h, Position 2).
+  #        GEMESSEN gegen 923673ad plus Umbau: hier (Node v22.22.1) und auf der
+  #        Gate-Maschine (v22.23.2, eigene Buehne unter /var/tmp) gruen, 19 Halte.
+  #        16 Mutanten je 5/5 rot, jeder an SEINEM eigenen Halt (Tabelle in
+  #        Card 0.73); die durchgehende Umbenennung von Datei, beiden Exporten,
+  #        Listener und Pruefstand -> 0/5 rot. Deterministisch, kein Netz, ~1 s.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
+  tests/inbox-sender-proof.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
