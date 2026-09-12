@@ -820,7 +820,7 @@ export function useCalendarSyncOutbox(opts: {
       // fälschlich für „schon gesendet" und schöbe den Cursor darüber.
       recordContactSend(roomId, 'msg', detail.msgId);
       const sent = await manager.sendTaskDiscussion(
-        beforeDoorIssuer.issue(roomId),
+        beforeDoorIssuer.issue(roomId, 'message'),
         detail.text,
         detail.msgId,
         detail.relatedTaskId,

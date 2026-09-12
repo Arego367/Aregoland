@@ -475,6 +475,7 @@ const { familyRewardTargets } = await import("../src/app/lib/family-rewards.ts")
 const { resolveCallTargets, resolveAllKnownRooms } = await import("../src/app/lib/call-targets.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
 const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
+const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
 const { setPeerDeviceName } = await import("../src/app/lib/peer-device-names.ts");
 // Als NAMENSRAUM, nicht einzeln: Abschnitt 6b zaehlt daraus die Exporte der
 // Heimat-Datei ab. Derselbe Modul-Zugriff fuer beides — was der Lauf benutzt und
@@ -1799,7 +1800,7 @@ console.log("\n── 8. Der echte Versand (fanOutText) ──");
     ensureFreshConnection: () => {},
     // Seit 1825p ein Ausweis statt eines Strings — gelesen ueber dasselbe
     // Register wie im echten Manager.
-    send: async (raum, text) => { geschickt.push({ roomId: admitSendRoom(raum, "attrappe"), text }); return true; },
+    send: async (raum, text) => { geschickt.push({ roomId: admitSendRoom(raum, "send", SEND_WAY_KINDS.send), text }); return true; },
   };
   // 1661b: `fanOutText` geht durch die Zustell-Tuer und weckt seither selbst —
   // der Weck-Griff ist darum Pflicht. Hier wird er nie gebraucht (der Manager

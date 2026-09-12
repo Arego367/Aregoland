@@ -1341,8 +1341,8 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
  * Ausweise für eine Ziel-Menge — der EINE Ausdruck, in dem aus einer Auskunft
  * eine Sende-Erlaubnis wird.
  */
-function ausweiseFuer(infos: readonly DeliveryTargetInfo[]): DeliveryTarget[] {
-  return infos.map((i) => ({ ...i, room: doorIssuer.issue(i.roomId) }));
+function ausweiseFuer(kind: DeliveryKind, infos: readonly DeliveryTargetInfo[]): DeliveryTarget[] {
+  return infos.map((i) => ({ ...i, room: doorIssuer.issue(i.roomId, kind) }));
 }
 
 /** Die Sorten, die ohne die Tür fanout-en dürfen — und nur diese. */
@@ -1382,7 +1382,7 @@ export function openDirectFanout(kind: DirectFanoutKind, req: DeliveryRequest): 
   if (!DIRECT_FANOUT_KINDS.has(kind)) {
     throw new Error(`delivery-pipeline: '${kind}' hat keinen Live-Fanout — diese Sorte geht durch die Tür`);
   }
-  const targets = ausweiseFuer(deliveryTargetsFor(kind, req));
+  const targets = ausweiseFuer(kind, deliveryTargetsFor(kind, req));
   noteDirectFanout(kind, targets);
   return {
     targets,
@@ -1413,7 +1413,7 @@ export async function deliver(
     );
   }
 
-  const targets = ausweiseFuer(deliveryTargetsFor(kind, req));
+  const targets = ausweiseFuer(kind, deliveryTargetsFor(kind, req));
   // DER AUSWEIS GILT FÜR DIESE ZUSTELLUNG, NICHT DARÜBER HINAUS. Was liegen
   // bleibt, ist als Raum-String vorgemerkt und geht über die Nachsende-Tür
   // wieder hinaus — dort bekommt es seinen eigenen Ausweis und wird gemeldet.

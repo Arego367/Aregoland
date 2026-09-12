@@ -9,6 +9,14 @@
  * Türen eine BITTE und kein Riegel (**S12**: Schutz wird unmöglich gemacht,
  * nicht verboten).
  *
+ * DER AUSWEIS TRÄGT SEINE ZEILE. Auf ihm steht, wofür er ausgestellt wurde,
+ * und jeder Sende-Weg nennt beim Prüfen die Zeilen, die er trägt — ein Ausweis
+ * fürs Klingeln bringt keinen Poll hinaus. Ohne das konnte ein Nachsende-Weg
+ * einen Live-Fanout der erlaubten Sorte aufmachen und dessen Ausweise für etwas
+ * anderes benutzen: es ging hinaus, und die Karte nannte die falsche Zeile
+ * (Befund des Prüfers, 1825ag) — sichtbar unter falschem Namen ist für die
+ * Diagnose dasselbe wie unsichtbar (**P16**).
+ *
  * WIE — DER BEWEIS STECKT IM WERT, NICHT IM TYP. Die Sende-Wege des
  * {@link P2PManager}, die zu einer Zeile der Zustell-Tabelle gehören, nehmen
  * keinen Raum-String, sondern einen `SendRoom`: ein eingefrorenes Objekt, das in
@@ -101,6 +109,11 @@
  * `tests/send-room-ausweis.smoke.mjs` am echten Manager fest.
  */
 
+// Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer importiert dieses
+// Modul). Die Sorte steht auf dem Ausweis, damit ein Klingel-Ausweis keinen
+// Poll traegt (Befund des Pruefers, 1825ag).
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+
 declare const SEND_ROOM_MARKE: unique symbol;
 
 /**
@@ -120,6 +133,8 @@ const HERKUNFTEN: ReadonlySet<string> = new Set<SendRoomOrigin>(["door", "resend
 interface Eintrag {
   readonly roomId: string;
   readonly origin: SendRoomOrigin;
+  /** Die Zeile, für die er ausgestellt wurde. */
+  readonly kind: DeliveryKind;
   /** Eingezogen → kein Sende-Weg nimmt ihn mehr. */
   valid: boolean;
   /** Gilt für genau ein Senden (`before-door`). */
@@ -140,8 +155,8 @@ let rejected = 0;
 
 /** Was ein Aussteller kann. Nur das Modul, dem die Herkunft gehört, hält einen. */
 export interface SendRoomIssuer {
-  /** Stellt einen Ausweis für diesen Raum aus. */
-  issue(roomId: string): SendRoom;
+  /** Stellt einen Ausweis für diesen Raum und diese Zeile aus. */
+  issue(roomId: string, kind: DeliveryKind): SendRoom;
   /** Zieht einen eigenen Ausweis ein — ein fremder bleibt unberührt. */
   revoke(room: SendRoom): void;
   /**
@@ -169,10 +184,10 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
   claimed.add(origin);
   let held = true;
   return {
-    issue(roomId: string): SendRoom {
+    issue(roomId: string, kind: DeliveryKind): SendRoom {
       if (!held) throw new Error(`[send-room] Aussteller „${origin}" ist zurückgegeben`);
       const room = Object.freeze({ roomId }) as unknown as SendRoom;
-      register.set(room, { roomId, origin, valid: true, once: origin === "before-door", used: false });
+      register.set(room, { roomId, origin, kind, valid: true, once: origin === "before-door", used: false });
       return room;
     },
     revoke(room: SendRoom): void {
@@ -195,10 +210,18 @@ export function claimSendRoomIssuer(origin: SendRoomOrigin): SendRoomIssuer {
  * Nimmt `unknown`, weil genau das der Fall ist, den sie fangen soll: was hier
  * ankommt, kann getypt sein, wie es will.
  */
-export function admitSendRoom(room: unknown, via: string): string | null {
+export function admitSendRoom(room: unknown, via: string, kinds: readonly DeliveryKind[]): string | null {
   // Die Meldung an die Karte macht der Aufrufer (`P2PManager.ausweis`): dieses
   // Modul hält sich von der Sonde frei, sonst stünde hier ein Kreis-Import.
   const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
+  // DIE SORTE GEHÖRT ZUM AUSWEIS. Ein Ausweis fürs Klingeln trägt keinen Poll
+  // hinaus: sonst ginge eine Sendung unter fremdem Namen hinaus, und die Karte
+  // nennte die falsche Zeile (**P16**, Befund des Prüfers 1825ag).
+  if (e && e.valid && !kinds.includes(e.kind)) {
+    rejected++;
+    console.error(`[send-room] ${via}: Ausweis für „${e.kind}", dieser Weg trägt ${kinds.join(", ")} — nichts gesendet`);
+    return null;
+  }
   if (!e || !e.valid) {
     rejected++;
     console.error(
@@ -210,6 +233,12 @@ export function admitSendRoom(room: unknown, via: string): string | null {
   if (e.once) e.valid = false;
   e.used = true;
   return e.roomId;
+}
+
+/** Für welche Zeile wurde dieser Ausweis ausgestellt? `null`, wenn es keiner ist. */
+export function sendRoomKind(room: unknown): DeliveryKind | null {
+  const e = typeof room === "object" && room !== null ? register.get(room) : undefined;
+  return e?.kind ?? null;
 }
 
 /**

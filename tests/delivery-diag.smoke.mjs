@@ -82,6 +82,16 @@
 //                                                             nicht angenommen — ohne diesen Satz")
 //   G2  Griff, Melder, Vorlage-Frage umbenannt       0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //
+// UND SEIT 1825ai (der Ausweis traegt seine Zeile): der nachgebaute Manager in
+// Abschnitt 14 prueft mit der ECHTEN Zuordnung Weg -> Zeile aus dem Manager.
+// Damit faellt hier auf, was der Ausweis-Lauf nicht sehen kann:
+//
+//   K3  die Nachsende-Tuer stellt alles als          3/3 rot  „drei Eintraege mit Zeile, drei
+//       „message" aus                                        Nachsende-Zeilen" (2)
+//   K4  ein FALSCHER Eintrag in der Zuordnung        3/3 rot  derselbe Halt — im Ausweis-Lauf bleibt
+//       (Aufgabe als Nachricht)                              derselbe Mutant gruen (0/3);
+//                                                            Gate-Maschine ebenfalls 3/3 rot
+//
 // UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
 //
 //   hier, Node v22.22.1:                  heil GRUEN (196 Pruefungen)
@@ -252,6 +262,9 @@ const { registerDeliveryLineLookup, noteDeliveryReceipts, offerWakeResult, selec
 const { NETWORK_UNKNOWN, connectionTypeLabel } = await import("../src/app/lib/network-type.ts");
 const { resendFromQueue } = await import("../src/app/lib/delivery-resend.ts");
 const { admitSendRoom, sendRoomRejections } = await import("../src/app/lib/send-room.ts");
+// Die ECHTE Zuordnung Weg -> Zeile: steht dort eine falsche, weist der Nachbau
+// unten eine rechtmaessige Sendung ab und dieser Lauf wird rot (1825ai).
+const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
 const { openResendWave } = sonde;
 const { addTaskPending, flushTaskPendingQueue } = await import("../src/app/lib/task-invitations.ts");
 const { addCalendarPending, flushCalendarPendingQueue } = await import("../src/app/lib/calendar-invitations.ts");
@@ -707,7 +720,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   clearProbe("delivery");
   const raeume = [];
   const ohne = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns", unackedBefore: 0, via: "queue" },
-    async (raum) => { raeume.push(admitSendRoom(raum, "probe")); return false; });
+    async (raum) => { raeume.push(admitSendRoom(raum, "probe", ["message"])); return false; });
   ok(ohne === false && raeume.length === 1 && raeume[0] === zx.roomId, "Sonde aus: Rueckruf einmal, mit gueltigem Ausweis fuer denselben Raum, Ergebnis unveraendert");
   ok((await eintraege()).length === 0, "Sonde aus: kein Eintrag vom Nachsenden");
 
@@ -909,14 +922,17 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
 {
   const raum = `${ICH}:wq-peer-0000000000000`;
   const ja = async () => true;
-  const mitAusweis = async (r) => admitSendRoom(r, "nachbau") !== null;
+  const mitAusweis = (weg) => async (r) => admitSendRoom(r, weg, SEND_WAY_KINDS[weg]) !== null;
   const abgewiesenVorher = sendRoomRejections();
   const manager = {
     peerSupportsHaveAsk: () => false,
-    sendTaskInvite: mitAusweis, sendTaskStatusUpdate: ja, sendTaskListInvite: mitAusweis, sendTaskListItemStatus: ja,
-    sendTaskInviteRevoke: mitAusweis, sendTaskListInviteRevoke: mitAusweis, sendTaskInviteDecline: ja,
+    sendTaskInvite: mitAusweis("sendTaskInvite"), sendTaskStatusUpdate: ja,
+    sendTaskListInvite: mitAusweis("sendTaskListInvite"), sendTaskListItemStatus: ja,
+    sendTaskInviteRevoke: mitAusweis("sendTaskInviteRevoke"), sendTaskListInviteRevoke: mitAusweis("sendTaskListInviteRevoke"),
+    sendTaskInviteDecline: ja,
     sendTaskApprovalReport: ja, sendTaskApprovalDecision: ja, sendFamilyReward: ja,
-    sendCalendarInvite: mitAusweis, sendCalendarInviteCancel: mitAusweis, sendCalendarRsvp: ja, sendCalendarProposal: ja,
+    sendCalendarInvite: mitAusweis("sendCalendarInvite"), sendCalendarInviteCancel: mitAusweis("sendCalendarInviteCancel"),
+    sendCalendarRsvp: ja, sendCalendarProposal: ja,
     sendCalendarProposalResponse: ja, sendSlotRequest: ja, sendSlotResponse: ja, sendEventAlternativeProposal: ja,
   };
   addTaskPending(raum, { kind: "task_invite", taskId: "T1", ackId: "ob-t1", attempts: 1, msg: { _t: "task_invite", taskId: "T1" } });
@@ -991,7 +1007,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   // nicht, steht der Satz NICHT da — sonst hiesse er nur „nicht angenommen".
   clearProbe("delivery");
   await resendFromQueue({ kind: "message", roomId: raum, receipt: null, unackedBefore: 0, via: "queue" },
-    async (r) => { admitSendRoom(r, "probe"); return false; });
+    async (r) => { admitSendRoom(r, "probe", ["message"]); return false; });
   const mit = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
   ok(mit.length === 1 && mit[0].includes(T.notReached) && !mit[0].includes(T.ticketUnused),
      `Gegenprobe: vorgelegt und trotzdem nicht angenommen — ohne diesen Satz (${mit[0] ?? "keine Zeile"})`);

@@ -104,7 +104,7 @@ export async function resendFromQueue(
     via: req.via,
   });
   let ok = false;
-  const room = resendIssuer.issue(req.roomId);
+  const room = resendIssuer.issue(req.roomId, req.kind);
   try {
     ok = await send(room);
     return ok;

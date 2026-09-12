@@ -5913,6 +5913,16 @@ SMOKE_TESTS=(
   #        erkennt er an ihrem Import), NEIN (jede Form, die kein Ausweis ist, an
   #        jedem Weg — danach kein Rahmen mehr auf der Leitung) und JA (mit
   #        Ausweis geht es hinaus).
+  #        SEIT 1825ai TRAEGT DER AUSWEIS SEINE ZEILE: einer fuers Klingeln
+  #        bringt keinen Poll hinaus. Der Lauf faehrt darum jeden Weg auch mit
+  #        einer FREMDEN Sorte (24 von 24 abgewiesen) und haelt fest, dass jeder
+  #        Weg in der Zuordnung Weg -> Zeile steht — fehlt er dort, sendet er
+  #        gar nichts mehr. Was er NICHT sieht: einen FALSCHEN Eintrag in dieser
+  #        Zuordnung (er misst gegen dieselbe Tabelle, K4 hier 0/3); rot wird
+  #        der dort, wo ein Lauf den Weg wirklich durch eine Tuer faehrt
+  #        (`delivery-diag.smoke.mjs`, Aufgabe und Termin — dort K4 3/3 rot).
+  #        Gegen dd17198c plus Umbau: hier heil gruen, Gate-Maschine heil 3/3
+  #        gruen und K1 („die Pruefung sieht die Sorte nicht an") dort 3/3 rot.
   #        WAS DAS GATE NICHT SIEHT: die Nachsende-Fluesse in
   #        `use-p2p-handlers.ts` laufen in Node nicht. Eine der drei Formen dort
   #        laesst das Gate gruen — sendet aber nicht, weil dieser Manager es
@@ -6940,6 +6950,10 @@ SMOKE_TESTS=(
   #        Leitung, die die Bytes nicht nahm (1825z). Gegen dd17198c plus Umbau:
   #        hier 209 Pruefungen gruen, vier Mutanten der neuen Haelfte je 3/3 rot;
   #        Gate-Maschine heil 3/3 gruen.
+  #        SEIT 1825ai prueft der nachgebaute Manager in Abschnitt 14 mit der
+  #        ECHTEN Zuordnung Weg -> Zeile aus dem Manager: eine Tuer, die die
+  #        falsche Zeile ausstellt, und ein falscher Eintrag in der Zuordnung
+  #        sind hier je 3/3 rot — beides sieht der Ausweis-Lauf nicht.
   #        SEIT DER NACHMESSUNG (1825i/k): nur eine angenommene Sendung hat
   #        einen Weg, die Welle nennt vorn, was hinausging, und ein Anstoss ohne
   #        Wartendes schreibt keine Zeile. Gegen d2862103: hier 203 Pruefungen

@@ -50,7 +50,56 @@ import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/mensche
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { absorbGroupActorProof, groupPacketJson } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
-import { admitSendRoom, type SendRoom } from '@/app/lib/send-room';
+import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room';
+// Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
+// hierher zurueck).
+import type { DeliveryKind } from '@/app/lib/delivery-pipeline';
+
+/**
+ * WELCHE ZEILEN EIN SENDE-WEG TRAEGT — die Zuordnung, ohne die ein Ausweis nur
+ * sagt „von irgendeiner Tuer" (Deckblatt 1825, Schritt AI).
+ *
+ * DER ANLASS: Ein Nachsende-Weg konnte einen Live-Fanout der erlaubten Sorte
+ * `group-call` aufmachen und dessen Ausweise fuer etwas ganz anderes benutzen —
+ * es ging hinaus, das Gate blieb gruen, und in der Karte stand „Kreis-Klingeln"
+ * ueber einer Sendung, die keine war (Befund des Pruefers, 1825ag). Sichtbar
+ * unter falschem Namen ist fuer die Diagnose dasselbe wie unsichtbar (**P16**).
+ *
+ * ABGELEITET AUS DEN AUFRUFSTELLEN, nicht aus dem Kopf geschrieben: je Weg die
+ * Zeile(n), unter denen ihn Tuer, Nachsende-Tuer oder Live-Fanout wirklich
+ * rufen. Eine falsche Zeile hier wiese eine rechtmaessige Sendung ab, und das
+ * waere schlimmer als das Loch — darum faehrt `send-room-ausweis.smoke.mjs`
+ * jeden Weg mit seiner eigenen und mit einer fremden Sorte.
+ */
+export const SEND_WAY_KINDS = {
+  send: ['message'],
+  sendTaskDiscussion: ['message'],
+  sendFile: ['file'],
+  sendCalendarInvite: ['calendar'],
+  sendCalendarInviteCancel: ['calendar-revoke'],
+  sendTaskInvite: ['task'],
+  sendTaskInviteRevoke: ['task-revoke'],
+  sendTaskListInvite: ['task-list'],
+  sendTaskListInviteRevoke: ['task-list-revoke'],
+  sendMoment: ['group-moment'],
+  sendMomentRevoke: ['group-moment'],
+  sendMomentReact: ['group-moment'],
+  sendMomentComment: ['group-moment'],
+  sendPinboard: ['group-area'],
+  sendBringList: ['group-area'],
+  sendPoll: ['group-area'],
+  sendTimetablePlan: ['group-area'],
+  sendCostItem: ['group-area'],
+  sendBudgetItem: ['group-area'],
+  sendGroupCallRing: ['group-call'],
+  sendGroupCallCancel: ['group-call'],
+  sendGroupText: ['group-message'],
+  sendGroupFile: ['group-file'],
+  sendGroupEvent: ['group-timeline'],
+} as const satisfies Record<string, readonly DeliveryKind[]>;
+
+/** Ein Sende-Weg, der einen Ausweis verlangt. */
+type SendWay = keyof typeof SEND_WAY_KINDS;
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
@@ -1723,10 +1772,16 @@ export class P2PManager {
    * Fehlversuch da. Darum schreibt sie der Riegel selbst in die Zustell-Karte —
    * ohne Kennungen, nur der Weg und was fuer ein Wert ankam.
    */
-  private ausweis(room: SendRoom, weg: string): string | null {
-    const roomId = admitSendRoom(room, weg);
+  private ausweis(room: SendRoom, weg: SendWay): string | null {
+    const erlaubt = SEND_WAY_KINDS[weg];
+    const roomId = admitSendRoom(room, weg, erlaubt);
     if (roomId === null) {
-      logDiag('delivery', 'Sendung abgewiesen — kein gueltiger Sende-Ausweis', `weg=${weg} · wert=${typeof room}`);
+      const sorte = sendRoomKind(room);
+      logDiag(
+        'delivery',
+        'Sendung abgewiesen — kein gültiger Sende-Ausweis',
+        `weg=${weg} · wert=${typeof room}${sorte ? ` · Ausweis für ${sorte}` : ''} · dieser Weg trägt ${erlaubt.join(', ')}`,
+      );
     }
     return roomId;
   }

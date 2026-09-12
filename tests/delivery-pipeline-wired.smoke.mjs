@@ -252,6 +252,7 @@ const { DELIVERY_RULES, deliveryTargetsFor, deliveryWakeChannels, deliveryWakeFo
 const { sendDeliveryWake } = await import("../src/app/lib/delivery-push.ts");
 const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
 const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
+const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
 const { loadPendingMessages } = await import("../src/app/lib/chats.ts");
 
 let failed = 0;
@@ -534,7 +535,7 @@ function draht(sendResult, acked) {
     // Attrappe fragt dasselbe Register wie der echte Manager — ein Fan-out, der
     // seinen Raum selbst herstellt, bekaeme hier `false`.
     send: async (raum) => {
-      const rid = admitSendRoom(raum, "attrappe");
+      const rid = admitSendRoom(raum, "send", SEND_WAY_KINDS.send);
       if (rid === null) { gesehen.push("send:ohne-ausweis"); return false; }
       gesehen.push(`send:${rid}`);
       // Beim Senden an Beas Handy muss die Nachricht schon in der

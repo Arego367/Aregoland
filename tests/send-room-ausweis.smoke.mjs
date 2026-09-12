@@ -38,7 +38,9 @@
 // GRUEN: 21 Einzel-Wege, 3 Gruppen-Wege, 7 Formen, 168 Versuche, 168
 // Abweisungen, 0 Rahmen. Gate-Maschine (Node 22.23.2, eigene Buehne): heil 3/3
 // GRUEN, A4 3/3 ROT. Teil 4 (die Abweisung in der Karte) gegen dd17198c plus
-// Umbau: hier gruen, Gate-Maschine 3/3 gruen, Z1 dort 3/3 ROT.
+// Umbau: hier gruen, Gate-Maschine 3/3 gruen, Z1 dort 3/3 ROT. Die Sorte auf
+// dem Ausweis (1825ai) gegen dd17198c plus Umbau: hier gruen (24 Wege je mit
+// einer fremden Sorte abgewiesen), Gate-Maschine 3/3 gruen, K1 dort 3/3 ROT.
 //
 //   A1  sendPoll liest den Raum selbst, ohne Pruefung        3/3 rot  Form
 //   A2  sendTaskDiscussion ohne Pruefung (M8 am Manager)     3/3 rot  Form
@@ -48,6 +50,12 @@
 //   A5  die Nachsende-Tuer zieht nicht ein                   3/3 rot  Nein (Ausweis nach dem Rueckruf)
 //   Z1  der pruefende Griff schreibt die Abweisung nicht      3/3 rot  Sichtbar („die Abweisung steht in
 //       in die Karte                                                  der Karte", 0 Zeilen)
+//   K1  die Pruefung sieht die Sorte nicht an                 3/3 rot  Fremde Sorte („kein Weg nimmt einen
+//                                                                     Ausweis einer fremden Zeile")
+//   K2  die Tuer stellt alles als „message" aus               3/3 rot  Ja (der Gruppen-Weg wird nicht bedient)
+//   K5  der Weg fragt die Zuordnung gar nicht                 3/3 rot  Fremde Sorte
+//   K4  ein falscher Eintrag in der Zuordnung                 0/3 rot  GEHT HIER DURCH — siehe unten
+//   G3  Zuordnung und Sorten-Frage umbenannt                  0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //   G1  Pruefung, Aussteller und Parameter durchgehend       0/3 rot  GRUEN GEBLIEBEN, wie es sein muss —
 //       umbenannt (admitSendRoom -> pruefeAusweis …)                  die Pruefung wird am Import erkannt
 //   G2  Griff, Melder und Vorlage-Frage durchgehend          0/3 rot  ebenso (1825y/z)
@@ -63,6 +71,15 @@
 // `send-room-herkunft.smoke.mjs` gruen (A13, A14 je 0/3), und kein Knoten-Lauf
 // faehrt den Hook. Senden wuerden sie nicht — das misst dieser Lauf mit genau
 // diesen Formen am Manager. M8 mit rohem Raum ist dort rot (A12 3/3).
+//
+// WAS DIESER LAUF NICHT SIEHT — benannt: einen FALSCHEN Eintrag in der
+// Zuordnung Weg -> Zeile. Er misst gegen dieselbe Tabelle, also ist sie fuer
+// ihn per Definition richtig (K4: 0/3). Rot wird so ein Eintrag dort, wo ein
+// Prueflauf den Weg wirklich durch eine Tuer faehrt und der nachgebaute Manager
+// mit der echten Tabelle prueft — heute Aufgabe und Termin in
+// `delivery-diag.smoke.mjs` (K4 dort 3/3 rot). Fuer die uebrigen Wege ist die
+// Ableitung aus den Aufrufstellen der Beleg (sie steht im Kopf der Tabelle),
+// und der Pruefer misst sie am echten Geraet.
 //
 // Laeuft als:  npx tsx tests/send-room-ausweis.smoke.mjs
 
@@ -102,8 +119,8 @@ ts.forEachChild(sf, (n) => {
   if (n.importClause?.isTypeOnly) return;
   for (const e of n.importClause?.namedBindings?.elements ?? []) if (!e.isTypeOnly) pruefer.push(e.name.text);
 });
-ok(pruefer.length === 1, `Vorbedingung: der Manager importiert genau einen Wert aus send-room — die Pruefung (${pruefer.join(", ")})`);
-const PRUEFER = pruefer[0];
+ok(pruefer.length >= 1, `Vorbedingung: der Manager holt seine Pruefung aus send-room (${pruefer.join(", ")})`);
+const IMPORTE = new Set(pruefer);
 
 /** Der Typ-Text eines Parameters, ohne Leerraum. */
 const typText = (n) => (n.type ? n.type.getText(sf).replace(/\s+/g, "") : "");
@@ -129,24 +146,62 @@ ts.forEachChild(sf, (n) => {
  * schreibt die Abweisung in die Karte (1825z).
  */
 let griff = null;
+let PRUEFER = null;
 for (const [name, param] of einzel) {
   const m = [...(sf.statements.find((n) => ts.isClassDeclaration(n) && n.name?.text === "P2PManager")?.members ?? [])]
     .find((x) => ts.isMethodDeclaration(x) && ts.isIdentifier(x.name) && x.name.text === name);
-  let trifft = false;
+  // Der Griff ist die Methode, die ihren eigenen Ausweis an eine eingefuehrte
+  // Funktion weiterreicht UND deren Antwort als `const` uebernimmt — das ist die
+  // Pruefung. Am Namen wird nichts erkannt (1575c).
+  // Die Pruefung ist die, deren Antwort der Griff ZURUECKGIBT — er ruft
+  // daneben noch eine zweite eingefuehrte Funktion (die Sorte fuer die Karte),
+  // und die entscheidet nichts.
+  let rueckgabe = null;
+  const sucheRueckgabe = (n) => {
+    if (ts.isReturnStatement(n) && n.expression && ts.isIdentifier(n.expression)) rueckgabe = n.expression.text;
+    ts.forEachChild(n, sucheRueckgabe);
+  };
+  if (m?.body) sucheRueckgabe(m.body);
+  let trifft = null;
   const suche = (n) => {
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === PRUEFER
-      && n.arguments[0] && ts.isIdentifier(n.arguments[0]) && n.arguments[0].text === param) trifft = true;
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer)
+      && ts.isIdentifier(n.initializer.expression) && IMPORTE.has(n.initializer.expression.text)
+      && n.name.getText(sf) === rueckgabe
+      && n.initializer.arguments[0] && ts.isIdentifier(n.initializer.arguments[0]) && n.initializer.arguments[0].text === param) {
+      trifft = n.initializer.expression.text;
+    }
     ts.forEachChild(n, suche);
   };
   if (m?.body) suche(m.body);
-  if (trifft) griff = name;
+  if (trifft) { griff = name; PRUEFER = trifft; }
 }
-ok(!!griff, `Vorbedingung: der pruefende Griff ist gefunden (${griff})`);
+ok(!!griff && !!PRUEFER, `Vorbedingung: der pruefende Griff ist gefunden (${griff} -> ${PRUEFER})`);
 einzel.delete(griff);
 
 ok(einzel.size >= 20, `Vorbedingung: die Einzel-Wege mit Ausweis sind gefunden (${einzel.size})`);
 ok(einzel.has("sendTaskDiscussion"), "…darunter sendTaskDiscussion — er schickt Eintraege der Sorte `message` (M8)");
 ok(gruppe.size === 3, `Vorbedingung: die drei Gruppen-Wege sind gefunden (${[...gruppe].join(", ")})`);
+
+/**
+ * DIE ZUORDNUNG WEG -> ZEILE. Sie steht im Manager, weil nur er weiss, was ein
+ * Weg verschickt. Fehlt ein Weg, sendet er gar nichts mehr (geschlossen, aber
+ * still) — darum ist die Vollstaendigkeit hier ein Anker, kein Nebensatz.
+ */
+const tabelle = new Map();
+ts.forEachChild(sf, (n) => {
+  if (!ts.isVariableStatement(n)) return;
+  const d = n.declarationList.declarations[0];
+  if (!d || d.name.getText(sf) !== "SEND_WAY_KINDS" || !d.initializer) return;
+  const obj = ts.isAsExpression(d.initializer) || ts.isSatisfiesExpression?.(d.initializer) ? d.initializer.expression : d.initializer;
+  const roh = ts.isAsExpression(obj) || ts.isSatisfiesExpression?.(obj) ? obj.expression : obj;
+  for (const pr of roh.properties ?? []) {
+    if (!ts.isPropertyAssignment(pr) || !ts.isArrayLiteralExpression(pr.initializer)) continue;
+    tabelle.set(pr.name.getText(sf), pr.initializer.elements.map((e) => e.getText(sf).replace(/['"]/g, "")));
+  }
+});
+ok(tabelle.size > 0, `Vorbedingung: die Zuordnung Weg -> Zeile ist gefunden (${tabelle.size} Wege)`);
+const ohneZeile = [...einzel.keys(), ...gruppe].filter((w) => !tabelle.has(w));
+ok(ohneZeile.length === 0, `jeder Weg mit Ausweis steht in der Zuordnung${ohneZeile.length ? " — FEHLT: " + ohneZeile.join(", ") : ""}`);
 
 /**
  * Wird der Ausweis in dieser Methode NUR als erstes Argument der Pruefung
@@ -160,8 +215,12 @@ function nurZumPruefen(body, istAusweis) {
       // Erlaubt: als erstes Argument an den pruefenden Griff. Dazu `typeof` —
       // der Griff selbst fragt so nach der ART des Wertes fuer die Karte, und
       // das liest nichts aus dem Ausweis heraus.
+      // Erlaubt: als erstes Argument an den pruefenden Griff — oder, im Griff
+      // selbst, an eine der aus send-room eingefuehrten Funktionen. Dazu
+      // `typeof`: das liest nichts aus dem Ausweis heraus, es fragt nach der
+      // ART des Wertes fuer die Karte.
       const erlaubt = (p && ts.isCallExpression(p) && p.arguments[0] === n
-          && (p.expression.getText(sf) === `this.${griff}` || p.expression.getText(sf) === PRUEFER))
+          && (p.expression.getText(sf) === `this.${griff}` || (ts.isIdentifier(p.expression) && IMPORTE.has(p.expression.text))))
         || (p && ts.isTypeOfExpression(p));
       if (!erlaubt) falsch.push(n.getText(sf) + " @" + (sf.getLineAndCharacterOfPosition(n.getStart()).line + 1));
       return;
@@ -256,7 +315,11 @@ const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anch
 const ziel = fanout.targets[0];
 ok(!!ziel && ziel.roomId === RAUM, "Vorbedingung: der Live-Fanout liefert den Ausweis fuer die verdrahtete Leitung");
 let r0 = rahmen.length;
-ok((await manager.send(ziel.room, "hallo")) === true && rahmen.length === r0 + 1, "ein Ausweis der Tuer: der Text geht hinaus");
+// Der Text braucht einen Ausweis der Zeile `message` — der kommt aus der
+// Nachsende-Tuer; der Fanout-Ausweis oben gehoert zur Zeile `group-timeline`.
+const textOk = await resendFromQueue({ kind: "message", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
+  (raum) => manager.send(raum, "hallo"));
+ok(textOk === true && rahmen.length === r0 + 1, "ein Ausweis der Zeile `message`: der Text geht hinaus");
 r0 = rahmen.length;
 const perResend = await resendFromQueue({ kind: "message", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
   (raum) => manager.sendTaskDiscussion(raum, "kommentar", "tdm-1", "task-1", "Aufgabe"));
@@ -317,10 +380,53 @@ ok(sendRoomRejections() - vorAbweisung === versuche, `jeder Versuch ist als Abwe
 // nie fing: der rohe Raum an den Kommentar-Weg.
 ok((await manager.sendTaskDiscussion(RAUM, "kommentar", "tdm-3", "task-1", "Aufgabe")) === false, "M8: der Aufgaben-Kommentar mit rohem Raum geht nicht hinaus");
 
+// ── 2b. Die fremde Sorte: ein GUELTIGER Ausweis fuer eine andere Zeile ─────
+//
+// Der Pruefer hat gemessen, dass ein Nachsende-Weg einen Live-Fanout der
+// erlaubten Sorte `group-call` aufmachen und dessen Ausweise fuer etwas anderes
+// benutzen konnte: es ging hinaus, und in der Karte stand „Kreis-Klingeln"
+// ueber einer Sendung, die keine war (1825ag). Sichtbar unter falschem Namen
+// ist fuer die Diagnose dasselbe wie unsichtbar (**P16**).
+const klingelFanout = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
+const fremdFuer = (methode) => (tabelle.get(methode) ?? []).includes("group-call") ? ziel.room : klingelFanout.targets[0].room;
+const fremdDurch = [];
+let fremdVersuche = 0;
+const vorFremd = sendRoomRejections();
+const rahmenVorFremd = rahmen.length;
+for (const methode of einzel.keys()) {
+  fremdVersuche++;
+  const wert = fremdFuer(methode);
+  let erg;
+  try {
+    erg = methode === "sendFile"
+      ? await manager.sendFile(wert, "eA==", "x.bin", "application/octet-stream", "f-2")
+      : methode === "sendTaskDiscussion"
+        ? await manager.sendTaskDiscussion(wert, "kommentar", "tdm-4", "task-1", "Aufgabe")
+        : await manager[methode](wert, dummy, "g1");
+  } catch (e) { erg = `WIRFT ${e?.message}`; }
+  if (erg !== false) fremdDurch.push(`${methode} -> ${erg}`);
+}
+for (const methode of gruppe) {
+  fremdVersuche++;
+  const wert = fremdFuer(methode);
+  let erg;
+  try {
+    erg = await manager[methode]({ evt: dummy, groupId: "g1", msgId: "gm-2", text: "x", fileData: "eA==", fileName: "x", fileMime: "x", senderDeviceId: ICH, senderName: "I", perMemberRoomIds: [{ deviceId: PEER, room: wert }] });
+  } catch (e) { erg = `WIRFT ${e?.message}`; }
+  if (!Array.isArray(erg) || erg.length !== 1 || erg[0].delivered !== false) fremdDurch.push(`${methode} -> ${JSON.stringify(erg)}`);
+}
+ok(fremdVersuche === einzel.size + gruppe.size, `Anker: jeder Weg mit einer fremden Sorte versucht (${fremdVersuche})`);
+ok(fremdDurch.length === 0, `kein Weg nimmt einen Ausweis einer fremden Zeile${fremdDurch.length ? " — " + fremdDurch.slice(0, 5).join(" | ") : ""}`);
+ok(rahmen.length === rahmenVorFremd, `auch dabei kein Rahmen auf der Leitung (${rahmen.length - rahmenVorFremd} neu)`);
+ok(sendRoomRejections() - vorFremd === fremdVersuche, `jede fremde Sorte ist als Abweisung gezaehlt (${sendRoomRejections() - vorFremd} von ${fremdVersuche})`);
+klingelFanout.close();
+
 // Gegenprobe zum Nein: DERSELBE Aufbau sendet mit einem gueltigen Ausweis noch —
 // die Leitung ist also nicht zwischendurch kaputtgegangen.
 r0 = rahmen.length;
-ok((await manager.send(ziel.room, "noch da")) === true && rahmen.length === r0 + 1, "Gegenprobe: danach sendet derselbe Aufbau mit Ausweis weiter");
+const nochDa = await resendFromQueue({ kind: "message", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
+  (raum) => manager.send(raum, "noch da"));
+ok(nochDa === true && rahmen.length === r0 + 1, "Gegenprobe: danach sendet derselbe Aufbau mit Ausweis weiter");
 void admitSendRoom;
 
 // ── 4. Eine Abweisung steht in der Karte ───────────────────────────────────
@@ -345,10 +451,20 @@ void admitSendRoom;
   ok(zeilen.some((l) => /abgewiesen/i.test(l) && l.includes("weg=send")),
      `die Abweisung steht in der Karte, mit dem Weg (${zeilen.length} Zeilen)`);
   ok(zeilen.every((l) => !l.includes(RAUM)), "…und ohne den Raum (Kennzahlen, keine Kennungen)");
+  // Und bei einer fremden Sorte steht in der Zeile, WELCHE es war und welche
+  // der Weg traegt — sonst hiesse „abgewiesen" nur „irgendetwas stimmte nicht".
+  clearProbe("delivery");
+  const fremdKlingel = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
+  ok((await manager.sendPoll(fremdKlingel.targets[0].room, dummy)) === false, "Vorbedingung: der Klingel-Ausweis traegt keinen Kreis-Bereich");
+  const fremdZeilen = await karte();
+  ok(fremdZeilen.some((l) => l.includes("group-call") && l.includes("group-area")),
+     `die Zeile nennt beide Zeilen — die des Ausweises und die des Wegs (${fremdZeilen[0] ?? "keine"})`);
+  fremdKlingel.close();
   ok(rahmen.length === vorRahmen2, "…und gesendet wurde nichts");
   // Gegenprobe: eine angenommene Sendung schreibt KEINE Abweisung.
   clearProbe("delivery");
-  ok((await manager.send(ziel.room, "mit Ausweis")) === true, "Vorbedingung: mit Ausweis geht es hinaus");
+  ok((await resendFromQueue({ kind: "message", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
+    (raum) => manager.send(raum, "mit Ausweis"))) === true, "Vorbedingung: mit Ausweis geht es hinaus");
   const zeilen2 = await karte();
   ok(!zeilen2.some((l) => /abgewiesen/i.test(l)), `Gegenprobe: dort steht keine Abweisung (${zeilen2.length} Zeilen)`);
   setProbeEnabled("delivery", false);

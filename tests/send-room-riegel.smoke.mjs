@@ -43,6 +43,8 @@
 //   Y1  die reine Frage stellt wieder Ausweise aus    3/3 rot  „…gibt keinen Ausweis heraus"
 //   Y2  der Live-Fanout zieht bei close() nicht ein   3/3 rot  „nach `close()` ist er eingezogen"
 //   Y3  der Live-Fanout nimmt jede Sorte an           3/3 rot  „eine Sorte mit Warteschlange hat keinen …"
+//   K2  die Tuer stellt alles als „message" aus       3/3 rot  „sein Ausweis wird angenommen …"
+//   K1/K5 die Sorte wird nicht geprueft               3/3 rot  „…und traegt keinen Kreis-Bereich hinaus"
 //   G1  Pruefung, Aussteller, Parameter umbenannt     0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //   G2  Griff, Melder, Vorlage-Frage umbenannt        0/3 rot  ebenso (1825y/z)
 //
@@ -132,20 +134,33 @@ const RAUM = deriveRoomId(ICH, PEER);
 const [auskunft] = tuer.deliveryTargetsFor("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
 ok(!!auskunft && auskunft.roomId === RAUM, `Vorbedingung: die Frage liefert ein Ziel mit dem Paar-Raum (${auskunft?.roomId})`);
 ok(!("room" in auskunft), "die reine Frage `deliveryTargetsFor` gibt keinen Ausweis heraus");
-ok(admitSendRoom(auskunft.room, "probe") === null, "…und was sie liefert, oeffnet keinen Sende-Weg");
+ok(admitSendRoom(auskunft.room, "probe", ["group-timeline"]) === null, "…und was sie liefert, oeffnet keinen Sende-Weg");
 
 // Der Live-Fanout: stellt aus, gilt bis `close()`.
 const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
 const ziel = fanout.targets[0];
 ok(!!ziel && ziel.roomId === RAUM, "der Live-Fanout liefert dasselbe Ziel — mit Ausweis");
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "sein Ausweis wird angenommen und nennt seinen Raum");
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und gilt weiter, solange der Fanout offen ist (das Klingeln wiederholt sich)");
+ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "sein Ausweis wird angenommen und nennt seinen Raum");
+ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "…und gilt weiter, solange der Fanout offen ist (das Klingeln wiederholt sich)");
 const zweiter = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
 const zielZwei = zweiter.targets[0];
-ok(!!zielZwei && admitSendRoom(zielZwei.room, "probe") === RAUM, "Vorbedingung: auch der zweite Fanout stellt einen gueltigen aus");
+ok(!!zielZwei && admitSendRoom(zielZwei.room, "probe", ["group-call"]) === RAUM, "Vorbedingung: auch der zweite Fanout stellt einen gueltigen aus");
 zweiter.close();
-ok(admitSendRoom(zielZwei.room, "probe") === null, "nach `close()` ist er eingezogen");
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "…und der andere Fanout bleibt davon unberuehrt");
+ok(admitSendRoom(zielZwei.room, "probe", ["group-call"]) === null, "nach `close()` ist er eingezogen");
+ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "…und der andere Fanout bleibt davon unberuehrt");
+// DIE SORTE GEHOERT ZUM AUSWEIS (1825ai): ein Klingel-Ausweis traegt keinen
+// Poll hinaus. Gemessen hat der Pruefer genau das: ein Nachsende-Weg machte
+// einen Live-Fanout der erlaubten Sorte `group-call` auf und benutzte dessen
+// Ausweise fuer etwas anderes — es ging hinaus, und die Karte nannte die
+// falsche Zeile (1825ag).
+const klingel = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
+ok(admitSendRoom(klingel.targets[0].room, "probe", ["group-call"]) === RAUM, "Vorbedingung: der Klingel-Ausweis gilt fuer sein Klingeln");
+ok(admitSendRoom(klingel.targets[0].room, "probe", ["group-area"]) === null, "…und traegt keinen Kreis-Bereich hinaus");
+ok(admitSendRoom(klingel.targets[0].room, "probe", ["message", "file"]) === null, "…und keine Nachricht und keine Datei");
+ok(sr.sendRoomKind(klingel.targets[0].room) === "group-call", "die Sorte steht auf dem Ausweis");
+ok(sr.sendRoomKind("nur ein String") === null, "Gegenprobe: was kein Ausweis ist, hat auch keine Sorte");
+klingel.close();
+
 ok(wirft(() => tuer.openDirectFanout("message", { fromDeviceId: ICH, anchors: [PEER] })),
    "eine Sorte mit Warteschlange hat keinen Live-Fanout — der Ausgang wirft");
 ok(wirft(() => tuer.openDirectFanout("task", { fromDeviceId: ICH, anchors: [PEER] })), "…dasselbe fuer die Aufgabe");
@@ -160,7 +175,7 @@ const formen = [
   ["der gespeicherte und zurueckgelesene Ausweis (M7)", JSON.parse(JSON.stringify({ roomId: ziel.room })).roomId],
   ["undefined", undefined],
 ];
-for (const [name, wert] of formen) ok(admitSendRoom(wert, "probe") === null, `kein Ausweis: ${name}`);
+for (const [name, wert] of formen) ok(admitSendRoom(wert, "probe", ["group-timeline"]) === null, `kein Ausweis: ${name}`);
 ok(sendRoomRejections() - vorher === formen.length, `jede Abweisung ist gezaehlt (${sendRoomRejections() - vorher} von ${formen.length})`);
 
 // Die Nachsende-Tuer: gueltig WAEHREND des Rueckrufs, eingezogen danach.
@@ -168,44 +183,44 @@ let aufgehoben = null;
 let drinnen = null;
 await resendFromQueue({ kind: "message", roomId: RAUM, receipt: "m-1", unackedBefore: 0, via: "queue" }, async (raum) => {
   aufgehoben = raum;
-  drinnen = admitSendRoom(raum, "probe");
+  drinnen = admitSendRoom(raum, "probe", ["message"]);
   return true;
 });
 ok(drinnen === RAUM, "im Rueckruf der Nachsende-Tuer ist der Ausweis gueltig");
-ok(admitSendRoom(aufgehoben, "probe") === null, "nach dem Rueckruf ist er eingezogen — aufgehoben taugt er nicht fuer ein spaeteres Nachsenden");
+ok(admitSendRoom(aufgehoben, "probe", ["message"]) === null, "nach dem Rueckruf ist er eingezogen — aufgehoben taugt er nicht fuer ein spaeteres Nachsenden");
 // Auch wenn der Rueckruf wirft: eingezogen wird trotzdem.
 let wurfRaum = null;
 try {
   await resendFromQueue({ kind: "message", roomId: RAUM, receipt: "m-2", unackedBefore: 0, via: "queue" }, async (raum) => { wurfRaum = raum; throw new Error("kaputt"); });
 } catch { /* gewollt */ }
-ok(wurfRaum !== null && admitSendRoom(wurfRaum, "probe") === null, "wirft der Rueckruf, ist der Ausweis trotzdem eingezogen");
+ok(wurfRaum !== null && admitSendRoom(wurfRaum, "probe", ["message"]) === null, "wirft der Rueckruf, ist der Ausweis trotzdem eingezogen");
 
 // `deliver`: gueltig WAEHREND der Zustellung, eingezogen danach.
 let ausDeliver = null;
 let imSenden = null;
 await tuer.deliver("group-timeline", { fromDeviceId: ICH, anchors: [PEER] }, {
-  send: async (t) => { ausDeliver = t.room; imSenden = admitSendRoom(t.room, "probe"); return true; },
+  send: async (t) => { ausDeliver = t.room; imSenden = admitSendRoom(t.room, "probe", ["group-timeline"]); return true; },
 });
 ok(imSenden === RAUM, "waehrend deliver sendet, ist der Ausweis gueltig");
-ok(admitSendRoom(ausDeliver, "probe") === null, "nach deliver ist er eingezogen — ein aufgehobenes Ziel sendet nichts mehr");
+ok(admitSendRoom(ausDeliver, "probe", ["group-timeline"]) === null, "nach deliver ist er eingezogen — ein aufgehobenes Ziel sendet nichts mehr");
 
 // `before-door`: genau ein Senden.
-const einmal = vorDerTuer.issue(RAUM);
-ok(admitSendRoom(einmal, "probe") === RAUM, "der Einmal-Ausweis gilt fuer das erste Senden");
-ok(admitSendRoom(einmal, "probe") === null, "…und fuer kein zweites");
+const einmal = vorDerTuer.issue(RAUM, "message");
+ok(admitSendRoom(einmal, "probe", ["message"]) === RAUM, "der Einmal-Ausweis gilt fuer das erste Senden");
+ok(admitSendRoom(einmal, "probe", ["message"]) === null, "…und fuer kein zweites");
 
 // Ein Aussteller zieht nur eigene Ausweise ein.
 const fremderEinzug = claimSendRoomIssuer; // nur fuer die Lesbarkeit der Zeile darunter
 void fremderEinzug;
 vorDerTuer.revoke(ziel.room);
-ok(admitSendRoom(ziel.room, "probe") === RAUM, "ein Aussteller kann keinen fremden Ausweis einziehen");
+ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "ein Aussteller kann keinen fremden Ausweis einziehen");
 
 // Zurueckgeben macht die Herkunft wieder holbar, laesst Ausgestelltes aber gelten
 // (Entwicklungs-Server: ein neu geladenes Modul holt sie wieder).
-const nochEiner = vorDerTuer.issue(RAUM);
+const nochEiner = vorDerTuer.issue(RAUM, "message");
 vorDerTuer.release();
-ok(wirft(() => vorDerTuer.issue(RAUM)), "ein zurueckgegebener Aussteller stellt nichts mehr aus");
-ok(admitSendRoom(nochEiner, "probe") === RAUM, "was er vorher ausgestellt hat, gilt weiter");
+ok(wirft(() => vorDerTuer.issue(RAUM, "message")), "ein zurueckgegebener Aussteller stellt nichts mehr aus");
+ok(admitSendRoom(nochEiner, "probe", ["message"]) === RAUM, "was er vorher ausgestellt hat, gilt weiter");
 const wieder = claimSendRoomIssuer("before-door");
 ok(!!wieder && wirft(() => claimSendRoomIssuer("before-door")), "danach ist die Herkunft einmal holbar — und wieder nur einmal");
 
