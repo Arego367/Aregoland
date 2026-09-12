@@ -7053,9 +7053,11 @@ SMOKE_TESTS=(
   #        dass der Riegel VOR dem ersten Zweig laeuft; dass ein Typ ohne Eintrag
   #        zu ist (S12); und dass die noch offene Liste schrumpfen, aber nicht
   #        wachsen darf. Die Zweig-Arbeit selbst laeuft in 1301b-e und 1301i.
-  #        WAS ER NICHT DECKT: `installDesktopRelayHandler` (tauri-bridge.ts)
-  #        haengt einen ZWEITEN message-Zuhoerer an denselben Socket und laeuft an
-  #        `handleMessage` vorbei (Befund 1301h, Position 2).
+  #        WAS ER NICHT DECKT: einen ZWEITEN message-Zuhoerer an derselben
+  #        Leitung — er zaehlt die Zweige INNERHALB von `handleMessage`. Genau so
+  #        eine zweite Tuer war `installDesktopRelayHandler` (tauri-bridge.ts,
+  #        Befund 1301h Position 2); sie ist mit 1301o AUSGEBAUT, weil es keinen
+  #        Sender mehr gab. Wer eine neue aufmacht, bleibt hier gruen.
   #        GEMESSEN gegen 923673ad plus Umbau: hier (Node v22.22.1) und auf der
   #        Gate-Maschine (v22.23.2, eigene Buehne unter /var/tmp) gruen, 19 Halte.
   #        16 Mutanten je 5/5 rot, jeder an SEINEM eigenen Halt (Tabelle in

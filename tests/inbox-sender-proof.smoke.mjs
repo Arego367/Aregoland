@@ -26,10 +26,15 @@
 //  kann sich damit nicht still als „noch offen" einreihen — wer das will, muss
 //  den Namen hier eintragen, und das ist ein sichtbarer Akt.
 //
-//  ER DECKT DIE ZWEITE TUER NICHT. `installDesktopRelayHandler`
-//  (`tauri-bridge.ts`) haengt einen ZWEITEN `message`-Zuhoerer an denselben
-//  Socket und laeuft an `handleMessage` vorbei; einziges Gate ist `isTauri()`.
-//  Befund: 1301h Position 2. Wer hier gruen sieht, hat jene Tuer NICHT geprueft.
+//  DIE ZWEITE TUER IST ZU — aber nicht durch diesen Lauf.
+//  `installDesktopRelayHandler` (`tauri-bridge.ts`) haengte einen ZWEITEN
+//  `message`-Zuhoerer an denselben Socket und lief an `handleMessage` vorbei;
+//  einziges Gate war `isTauri()` (Befund 1301h Position 2). Mit 1301o ist er
+//  AUSGEBAUT, weil es gar keinen Sender mehr gab — nicht verriegelt.
+//  WAS BLEIBT: dieser Lauf kann einen ZWEITEN Zuhoerer an derselben Leitung
+//  nicht sehen. Er zaehlt die Zweige INNERHALB von `handleMessage`; wer
+//  daneben ein weiteres `addEventListener('message', …)` haengt, baut die Tuer
+//  wieder auf, und hier bleibt alles gruen.
 //
 // NACH DER FORM GEFRAGT, NICHT NACH DEM NAMEN. Abschnitt 2 liest den Namen des
 // Riegel-Aufrufs aus der Import-Zeile des Listeners, statt ihn einzutippen: eine

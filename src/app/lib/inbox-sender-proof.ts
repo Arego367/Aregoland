@@ -37,15 +37,19 @@
  *
  * WAS DIESE STELLE NICHT DECKT, damit niemand sie für die ganze Tür hält:
  *
- *  1. `installDesktopRelayHandler` (`tauri-bridge.ts`) hängt einen ZWEITEN
- *     `message`-Zuhörer an denselben Socket und läuft an `handleMessage` vorbei.
- *     Einziges Gate ist `isTauri()`. Befund und Messung: 1301h Position 2 — eine
- *     eigene Tür, nicht dieser Riegel.
- *  2. Die FEINE Frage „ist dieser beglaubigte Absender auch der RICHTIGE" —
+ *  1. Die FEINE Frage „ist dieser beglaubigte Absender auch der RICHTIGE" —
  *     mein Verwalter, ein Mitglied dieses Hauses, ein Kontakt. Die hängt an
  *     Angaben, die nur der Zweig hat (`child_id`, `space_id`), und bleibt darum
  *     dort. Diese Tabelle sagt, DASS ein Nachweis verlangt ist, und hält die
  *     grobe Hälfte davon selbst.
+ *
+ * HIER STAND EINE ZWEITE TÜR, und sie ist zu: `installDesktopRelayHandler`
+ * (`tauri-bridge.ts`) hängte einen ZWEITEN `message`-Zuhörer an denselben Socket
+ * und lief an `handleMessage` vorbei — einziges Gate war `isTauri()`. Mit 1301o
+ * ist er AUSGEBAUT (es gab keinen Sender mehr), nicht verriegelt. Der Hinweis
+ * steht hier trotzdem: wer einen zweiten `addEventListener('message')` an diese
+ * Leitung hängt, baut die Tür wieder auf, und diese Tabelle kann davon nichts
+ * wissen.
  */
 
 /**

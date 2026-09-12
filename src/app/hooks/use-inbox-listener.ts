@@ -48,7 +48,7 @@ import {
   ensureCalendarSubscriptionSocket,
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
-import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
+import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
@@ -336,10 +336,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
       }));
 
-      // 1227c: Cross-Device-Relay-Handler installieren — verarbeitet
-      // eingehende `desktop_relay_*`-Nachrichten und antwortet über dieselbe
-      // WS. No-Op außerhalb von Tauri.
-      installDesktopRelayHandler(ws);
+      // 1301o: Hier stand `installDesktopRelayHandler(ws)` — ein ZWEITER
+      // `message`-Zuhörer an genau dieser Leitung, der an `handleMessage` und
+      // damit am Riegel aus 1301a vorbeilief. Er ist ausgebaut, samt seinen vier
+      // `desktop_relay_*`-Zweigen; es gab keinen Sender mehr (der server-seitige
+      // Auslöser fiel mit 958c weg). Begründung am Ende von `tauri-bridge.ts`.
+      //
+      // `client_type: 'aregoland-desktop'` oben BLEIBT: daran erkennt der Server
+      // ein Desktop-Gerät, und das braucht der lebende Weg (`desktop_cloud_relay`
+      // über den Geräte-Kanal) weiterhin.
 
       // Inbox-Room joinen nach Auth
       ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${identity.deviceId}` }));
