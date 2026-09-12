@@ -177,10 +177,28 @@ async function wireToTestServer(
     };
   }, WS_BASE);
 
+  // 1301b: „Veraltet" ist der BOOT-`/whoami` — der, den `App.tsx` losschickt,
+  // BEVOR sich das Gerät anmeldet. Nur seine Antwort ist ein Schnappschuss von
+  // vorher, und genau darum geht es in den zwei Tests, die diese Option nutzen.
+  //
+  // Bis 1301b schrieb dieser Shim `fsk_stufe` auf JEDE `/whoami`-Antwort um und
+  // verzögerte jede. Solange der Handshake die einzige zweite Quelle war, fiel
+  // das nicht auf. Seit 1301b fragt der `auth_ok`-Zweig den Server NACH der
+  // Anmeldung noch einmal (die Stufe aus dem Rahmen ist nicht nachweisbar, S17)
+  // — und dieser Aufruf sieht in Wirklichkeit die FRISCHE Zeile, der Shim gab
+  // ihm aber dieselbe alte Zahl. Er hätte damit einen Fehler gezeigt, den es in
+  // der App nicht gibt, und die echte Zusicherung darunter nicht mehr gemessen.
+  //
+  // Gezählt wird je SEITENAUFRUF, nicht je Test: beide Tests laden mehrmals, und
+  // die entscheidende Messung steht immer nach dem letzten Laden.
+  let whoamiSeitLaden = 0;
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) whoamiSeitLaden = 0; });
+
   await page.route(
     (url) => url.pathname.startsWith('/whoami/') || url.pathname.startsWith('/identity/'),
     async (route) => {
       const url = new URL(route.request().url());
+      const istBootWhoami = url.pathname.startsWith('/whoami/') && ++whoamiSeitLaden === 1;
       try {
         const upstream = await fetch(`${HTTP_BASE}${url.pathname}${url.search}`, {
           method: route.request().method(),
@@ -188,7 +206,7 @@ async function wireToTestServer(
           headers: { 'Content-Type': 'application/json' },
         });
         let body = await upstream.text();
-        if (staleWhoami && url.pathname.startsWith('/whoami/') && upstream.ok) {
+        if (staleWhoami && istBootWhoami && upstream.ok) {
           if (staleWhoami.fsk !== undefined) {
             try {
               body = JSON.stringify({ ...JSON.parse(body), fsk_stufe: staleWhoami.fsk });
