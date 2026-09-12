@@ -809,21 +809,37 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!identity) return;
     // 368h: Das Kind-Profil kommt Ende-zu-Ende (PWCv1) über `encrypted_profile`,
     // empfänger-gebunden für genau dieses Konto verschlüsselt. Lokal mit dem
-    // eigenen privaten Schlüssel entschlüsseln. `msg.profile` (Klartext) bleibt
-    // nur als Übergang für evtl. in-flight Alt-Nachrichten zugelassen.
-    let profile: any = msg.profile;
-    if (typeof msg.encrypted_profile === 'string' && msg.encrypted_profile) {
-      if (!identity.privateKeyJwk) return;
-      try {
-        const json = await decryptGuardianSettingPayload(
-          identity.privateKeyJwk, identity.deviceId, msg.encrypted_profile,
-        );
-        profile = JSON.parse(json);
-      } catch {
-        // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK; die
-        // lokal gehaltene Verwalter-Outbox (483l) stellt beim nächsten Versuch erneut zu.
-        return;
-      }
+    // eigenen privaten Schlüssel entschlüsseln.
+    //
+    // 1301d: DER KLARTEXT-RÜCKFALL IST WEG. `msg.profile` war laut eigenem
+    // Kommentar „nur als Übergang für evtl. in-flight Alt-Nachrichten
+    // zugelassen" — der Übergang ist lange vorbei, und er kostete: dieser Weg
+    // brauchte GAR KEINEN Schlüssel. Wer die Geräte-Kennung eines Kindes kannte,
+    // schrieb ihm über den offenen Inbox-Relay Vor-, Nach- und Spitznamen,
+    // Status, Adressen und Kontakt-Einträge ins Profil — ohne irgendetwas zu
+    // besitzen. Der verschlossene Weg daneben ist kein Nachweis des ABSENDERS
+    // (**S13**, siehe `guardian-setting-admission.ts`), aber er verlangt
+    // wenigstens den öffentlichen Schlüssel des Ziels; der Klartext-Weg verlangte
+    // nichts.
+    //
+    // Was es kostet: ein Paket eines sehr alten Absenders wird nicht mehr
+    // übernommen und nicht quittiert. Die Verwalter-Outbox (483l) hält je Kind
+    // und Schlüssel nur EINEN Stand — der nächste echte Profil-Sync ersetzt ihn.
+    if (typeof msg.encrypted_profile !== 'string' || !msg.encrypted_profile) {
+      console.warn('[1301d] child_profile_sync ohne verschlossenes Profil verworfen');
+      return;
+    }
+    if (!identity.privateKeyJwk) return;
+    let profile: any;
+    try {
+      const json = await decryptGuardianSettingPayload(
+        identity.privateKeyJwk, identity.deviceId, msg.encrypted_profile,
+      );
+      profile = JSON.parse(json);
+    } catch {
+      // Nicht für dieses Gerät / Entschlüsselung fehlgeschlagen → kein ACK; die
+      // lokal gehaltene Verwalter-Outbox (483l) stellt beim nächsten Versuch erneut zu.
+      return;
     }
     if (!profile || typeof profile !== 'object') return;
     const isMe = msg.child_id === identity.deviceId;

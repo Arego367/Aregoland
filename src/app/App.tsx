@@ -63,6 +63,7 @@ import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
+import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
@@ -1276,6 +1277,12 @@ export default function App() {
         })
         .then(data => {
           if (data) {
+            // 1301d: Die zweite, nicht fälschbare Quelle des Kontakt-Stempels der
+            // Verlust-Sperre (574f, Schalter 2). Diese Antwort kam auf UNSERE
+            // Anfrage über HTTPS und trägt unseren Eigentümer-Nachweis in der
+            // Adresse — sie belegt Kontakt zum Server, anders als ein Rahmen aus
+            // dem offenen Inbox-Relay, wo der Stempel bis 1301d hing.
+            recordContact();
             // Aufgabe 359: öffentliche AL-ID aus der /whoami-Antwort lokal spiegeln.
             saveAlId(data.al_id);
             // Aufgabe 593a: Geräte-Vertrauensstatus aus der Server-Wahrheit

@@ -131,15 +131,49 @@ export const INBOX_SENDER_PROOF = {
     where: 'askAccountTruth bzw. askFskOf (account-truth.ts, 1301b), Riegel vor child.handleChildDetached',
   },
 
-  space_grace_expired: { kind: 'open', why: 'Löscht das Haus lokal und setzt einen Grabstein, an dem künftige Syncs abprallen.', step: '1301d' },
-  space_founder_gone: { kind: 'open', why: 'Pflanzt Nachfolge-Zustand und Frist samt Meldung; darauf setzen weitere Zweige auf.', step: '1301d' },
-  space_founder_transfer: { kind: 'open', why: 'Verschiebt die Gründerschaft eines Hauses.', step: '1301d' },
-  sym_pairing: { kind: 'open', why: 'Trägt einen Fremden ohne Scan als gegenseitigen Kontakt ein und öffnet damit P2P-, Anruf- und seit 1377f das Anwesenheits-Gate (1301k).', step: '1301d' },
-  contact_reverse: { kind: 'open', why: 'Dasselbe für den Familien-Weg: Erwachsene sind hier ungeschützt, Kinder halten über isChildLocked.', step: '1301d' },
-  presence_update: { kind: 'open', why: 'Der recordContact-Nebeneffekt stempelt die Diebstahl-Sperre (574f) frisch und hält sie damit offen.', step: '1301d' },
-  child_profile_updated: { kind: 'open', why: 'Überschreibt das Profil eines unter-12-Kindes.', step: '1301d' },
-  child_profile_sync: { kind: 'open', why: 'Dasselbe mit Klartext-Rückfall, der gar keinen Schlüssel braucht.', step: '1301d' },
-  child_profile_self_edit: { kind: 'open', why: 'Spooft die Selbst-Bearbeitung eines Kind-Profils im Verwalter-Cache.', step: '1301d' },
+  space_grace_expired: {
+    kind: 'branch-verifies',
+    why: 'Der Rahmen ist nur ein Weckruf; gelöscht wird erst, wenn der Server über den zweiten Kanal bestätigt, dass dieses Gerät in diesem Haus keinen Stand mehr hat.',
+    where: 'askSpaceStanding (space-truth.ts, 1301d) — nur ein eindeutiges Gone räumt etwas weg, Unsicherheit nie',
+  },
+  space_founder_gone: {
+    kind: 'branch-verifies',
+    why: 'Standzeit und Datum kommen aus der nachgewiesenen Abo-Antwort, nicht aus dem Rahmen; steht dort keine Frist, wird die Marke weggenommen statt gesetzt.',
+    where: 'askSpaceStanding (space-truth.ts, 1301d) vor markFounderGone/clearFounderGone',
+  },
+  space_founder_transfer: {
+    kind: 'none',
+    why: 'Der Zweig glaubt dem Rahmen nichts: er löst allein einen Neu-Abruf beim Server aus (der Empfänger im Haus-Bildschirm liest msg.status gar nicht, er zählt nur seinen Reload-Tick hoch). Ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
+  },
+  sym_pairing: {
+    kind: 'open',
+    why: 'Der fehlende Nachweis ist, dass der Absender meinen Code eingelesen hat — und der liegt beim Server: der Kurzcode wird dort vergeben und dort einmalig eingelöst, das Gerät führt darüber keine Marke. Braucht den Server oder eine Produkt-Entscheidung (1301q).',
+    step: '1301q',
+  },
+  contact_reverse: {
+    kind: 'open',
+    why: 'Dieselbe Lücke auf dem Familien-Weg; Kinder halten über isChildLocked, Erwachsene nicht. Hängt am selben Code-Einlöse-Nachweis wie sym_pairing (1301q).',
+    step: '1301q',
+  },
+  presence_update: {
+    kind: 'none',
+    why: 'Der Stempel der Verlust-Sperre ist nach handleOpen gewandert (1301d) — was bleibt, glaubt dem Rahmen nichts: Schlüssel werden nur selbst-zertifizierend gelernt, die Widerruf- und Stilllegungs-Prüfung holt ihre Wahrheit selbst, und der Rest stößt die EIGENE Outbox an ein Ziel an, an das wir ohnehin senden wollten.',
+  },
+  child_profile_updated: {
+    kind: 'open',
+    why: 'Der Rahmen wird VOM SERVER gebaut (server.js:24451/24464, Namen im Klartext) — eine Absender-Unterschrift kann daran niemand hängen, solange der Server ihn erzeugt (1301q).',
+    step: '1301q',
+  },
+  child_profile_sync: {
+    kind: 'open',
+    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel. Der verschlossene Weg bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1301q).',
+    step: '1301q',
+  },
+  child_profile_self_edit: {
+    kind: 'open',
+    why: 'Auch hier baut der Server den Rahmen mit (server.js:9805, beim AL-ID-Wechsel) — dieselbe Lage wie bei child_profile_updated (1301q).',
+    step: '1301q',
+  },
 
   child_settings_update: {
     kind: 'branch-verifies',

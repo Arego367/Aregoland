@@ -60,6 +60,7 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
+import { recordContact } from "@/app/auth/security-lock";
 
 /**
  * 685: Nach einem Wipe (der ALLES leert) wird genau dieser eine Merker gesetzt,
@@ -188,6 +189,20 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
       body: JSON.stringify({ device_id: identity.deviceId }),
     });
     if (!resp.ok) return; // Server-Fehler → niemals löschen.
+    // 1301d: DER KONTAKT-STEMPEL DER VERLUST-SPERRE (574f, Schalter 2) — hier,
+    // weil der Server GEANTWORTET hat. Das ist der Unterschied zu vorher: bis
+    // 1301d stempelte der `presence_update`-Zweig, und dieser Rahmen kommt über
+    // den offenen Inbox-Relay — ein Fremder, der die Geraete-Kennung kennt,
+    // stempelte damit ohne jeden Server-Kontakt. Hier liegt eine echte
+    // HTTPS-Antwort auf UNSERE Anfrage vor; ein Fremder kann die Pruefung zwar
+    // ausloesen, aber dann ist der Kontakt auch wirklich passiert und der
+    // Stempel sagt die Wahrheit (**P16**).
+    //
+    // An dieser Stelle und nicht weiter unten: geantwortet hat der Server schon,
+    // ob ein Flag vorliegt oder nicht. Der Normalfall ist „kein Flag", und der
+    // faellt wenige Zeilen tiefer heraus — dort gestempelt, gaebe es den Stempel
+    // fast nie.
+    recordContact();
     const data = await resp.json();
     flag = data?.revocation ?? null;
   } catch {

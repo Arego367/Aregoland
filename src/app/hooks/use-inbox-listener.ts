@@ -94,6 +94,7 @@ import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-me
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage } from "@/app/lib/inbox-sender-proof";
 import { askAccountTruth, askFskOf } from "@/app/lib/account-truth";
+import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
@@ -119,7 +120,7 @@ import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
-import { markFounderGone } from "@/app/lib/space-founder-gone-status";
+import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 
 /**
  * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
@@ -258,6 +259,26 @@ export function useInboxListener(args: InboxListenerArgs) {
 
     const handleOpen = async (ws: WebSocket) => {
       reconnectAttempt = 0;
+      // 1301d: DER KONTAKT-STEMPEL DER VERLUST-SPERRE (574f, Schalter 2) steht
+      // jetzt HIER — an unserer eigenen Leitung, die gerade aufgegangen ist.
+      //
+      // Er stand bis 1301d im `presence_update`-Zweig, und das war die falsche
+      // Stelle: dieser Rahmen kommt über den offenen Relay, jeder kann ihn
+      // schicken. Wer die Geräte-Kennung eines VERLORENEN Geräts kennt und
+      // regelmäßig sendet, hielt damit dessen Verlust-Sperre offen — genau die
+      // Sperre, die zuschlagen soll, wenn das Gerät nicht mehr beim Menschen ist.
+      //
+      // Diese Leitung geht nicht auf, weil ein Fremder etwas schickt: sie geht
+      // auf, weil der Server UNS angenommen hat. Das ist der Unterschied zwischen
+      // „es kam etwas an" und „wir hatten Kontakt".
+      //
+      // Was das kostet, offen gesagt: bleibt eine Leitung tagelang offen, ohne
+      // je neu aufzugehen, wird hier auch nicht neu gestempelt. Die zweite Quelle
+      // daneben ist die nachgewiesene `/whoami`-Antwort (`recordContact` in
+      // `App.tsx`), die beim Start ohnehin läuft; für ein Gerät mit Zweitgerät
+      // kommt `onPeerReachable` dazu. Der frühere Stempel kam häufiger — aber er
+      // kam eben auch von Fremden.
+      recordContact();
       // Auth-Handshake: Arego-ID + FSK + Kontakte in einer Nachricht
       const fskData = loadFsk();
       // 469: Der Online-Status ist als Funktion entfernt. Wir melden uns dem
@@ -1094,9 +1115,17 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         if (msg.type === 'presence_update' && msg.statuses) {
-          // 574f Schalter 2: der Server hat geantwortet → gültiger Kontakt, Stempel
-          // frisch halten (rein lokal, keine Extra-Anfrage).
-          recordContact();
+          // 1301d: Hier stand `recordContact()` — der Stempel der Verlust-Sperre.
+          // Der Kommentar von 574f begründete ihn mit „der Server hat
+          // geantwortet"; über den offenen Relay stimmt das nicht — geantwortet
+          // haben kann auch ein Fremder, und der hielt damit die Sperre eines
+          // verlorenen Geräts offen, ohne dass je ein Server-Kontakt stattfand.
+          //
+          // Der Stempel ist nicht weg, er steht jetzt dort, wo der Satz WAHR ist:
+          // in `maybeCheckRevocation`/`maybeCheckSuspension`, gleich hinter der
+          // HTTPS-Antwort des Servers. Die beiden stößt die Zeile darunter
+          // ohnehin an — die Taktung bleibt also dieselbe, die Begründung wird
+          // erst jetzt eine.
           // 574g/685: derselbe natürliche Kontakt-Moment → prüfen, ob ein
           // signiertes Geräte-Widerruf-Flag vorliegt (seit 685 immer aktiv;
           // selbst-gedrosselt, keine eigene Polling-Schleife).
@@ -1269,7 +1298,29 @@ export function useInboxListener(args: InboxListenerArgs) {
         // nicht mehr; das Erbfolge-System ist ersatzlos ausgebaut (Aras, 1617c).
         // `space_grace_expired` bleibt: das Haus fällt weiterhin, wenn nach dem
         // Wegfall des Gründer-Kontos in der Frist niemand übernimmt.
+        // 1301d: Erst beim Server nachfragen, dann löschen.
+        //
+        // DER BEFUND (1298 Schritt C): Dieser Zweig löschte das Haus lokal UND
+        // schrieb es nach `aregoland_deleted_spaces`. An diesem Grabstein prallt
+        // jeder künftige `space_sync` ab — der Mensch ist dauerhaft aus einem
+        // Haus draußen, bis er von Hand neu beitritt. Ausgelöst von einem Rahmen,
+        // den jeder in den offenen Relay legen kann.
+        //
+        // Der Rahmen ist jetzt ein Weckruf; die Wahrheit holt `askSpaceStanding`
+        // über `GET /spaces/<id>/subscription` mit Sitzungs-Token. Nur ein
+        // eindeutiges `gone` räumt hier etwas weg; ohne Sitzung, bei Netz-Fehler
+        // oder wenn das Haus steht, passiert NICHTS (**S10**).
+        //
+        // Kein Rennen: der Server schickt diesen Rahmen erst NACH
+        // `deleteSpaceCompletely` (`finalDeleteSpaceAfterGrace`) — die Abo-Zeile
+        // ist dann schon weg, die Nachfrage sieht also 404.
         if (msg.type === 'space_grace_expired' && msg.space_id) {
+          const graceSpaceId = String(msg.space_id);
+          void askSpaceStanding(graceSpaceId).then((stand) => {
+            if (stand.status !== 'gone') {
+              console.warn('[1301d] space_grace_expired verworfen — der Server führt dieses Haus weiter', stand.status);
+              return;
+            }
           try {
             const SPACES_KEY = 'aregoland_spaces';
             const DELETED_KEY = 'aregoland_deleted_spaces';
@@ -1294,6 +1345,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               } catch {}
             }
           } catch {}
+          });
           return;
         }
 
@@ -1309,10 +1361,28 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Das Datum kommt vom Server, hier wird nichts gerechnet: eine Frist,
         // die das Gerät sich selbst ausrechnet, weicht bei falsch gestellter Uhr
         // von dem Tag ab, an dem wirklich abgebaut wird (**P16**).
+        // 1301d: Die Standzeit kommt vom Server, nicht aus dem Rahmen. Ein
+        // Fremder konnte sonst einem Mitglied „dein Gründer ist weg, in 60 Tagen
+        // ist Schluss" in die App schreiben — samt Datum, samt Meldung. Und die
+        // Marke, die er damit pflanzt, trägt weiter: `space_heir_accepted`
+        // verlässt sich darauf, dass sie echt ist.
+        //
+        // Beide Richtungen kommen aus derselben Antwort, wie im Haus-Bildschirm
+        // (1617 Schritt AJ): steht eine Frist, wird sie gesetzt; steht keine, wird
+        // die Marke WEGGENOMMEN. Ein Zustand, der sich nur setzen und nie
+        // zurücknehmen lässt, trüge den Hinweis irgendwann gegen die Wirklichkeit.
         if (msg.type === 'space_founder_gone' && msg.space_id) {
-          try {
-            markFounderGone(String(msg.space_id), String(msg.founder_gone_at ?? ''), msg.grace_ends_at ?? null);
-          } catch {}
+          const goneSpaceId = String(msg.space_id);
+          void askSpaceStanding(goneSpaceId).then((stand) => {
+            if (stand.status !== 'alive') {
+              console.warn('[1301d] space_founder_gone verworfen — kein verlässlicher Stand', stand.status);
+              return;
+            }
+            try {
+              if (stand.founderGoneAt) markFounderGone(goneSpaceId, stand.founderGoneAt, stand.graceEndsAt);
+              else clearFounderGone(goneSpaceId);
+            } catch {}
+          });
           return;
         }
 
