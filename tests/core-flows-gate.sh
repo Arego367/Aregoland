@@ -5918,9 +5918,18 @@ SMOKE_TESTS=(
   #        einer FREMDEN Sorte (24 von 24 abgewiesen) und haelt fest, dass jeder
   #        Weg in der Zuordnung Weg -> Zeile steht — fehlt er dort, sendet er
   #        gar nichts mehr. Was er NICHT sieht: einen FALSCHEN Eintrag in dieser
-  #        Zuordnung (er misst gegen dieselbe Tabelle, K4 hier 0/3); rot wird
-  #        der dort, wo ein Lauf den Weg wirklich durch eine Tuer faehrt
-  #        (`delivery-diag.smoke.mjs`, Aufgabe und Termin — dort K4 3/3 rot).
+  #        Zuordnung — bis 1825al (er mass gegen dieselbe Tabelle). SEITDEM
+  #        liest er dazu die echten AUFRUFSTELLEN (Tuer, Nachsende-Tuer,
+  #        Live-Fanout): jede muss zu der Zeile passen, die die Zuordnung dem
+  #        Weg zuschreibt, und jeder Weg muss an einer Stelle vorkommen. Zwei
+  #        stehen dort mit Grund als Ausnahme (Klingeln, Abbruch — ihre Ausweise
+  #        reisen ueber eine Ref in den Auflegen-Zweig) und sind statisch plus
+  #        zur Laufzeit belegt. Dazu haelt er die Liste der Wiederholungen OHNE
+  #        Zeile (`RESEND_WAYS_WITHOUT_ROW`) gegen die Nachsende-Bloecke — die
+  #        Aufzaehlung stand in Card 0.68 und war um vier Wege veraltet (1825an).
+  #        Gemessen gegen 91484a8d plus Umbau: hier heil gruen (22 Paare
+  #        Zeile/Weg, 49 Nachsende-Bloecke, 33 Wege ohne Zeile); Gate-Maschine
+  #        heil 3/3 gruen, die falsche Zeile in der Zuordnung dort 3/3 rot.
   #        Gegen dd17198c plus Umbau: hier heil gruen, Gate-Maschine heil 3/3
   #        gruen und K1 („die Pruefung sieht die Sorte nicht an") dort 3/3 rot.
   #        WAS DAS GATE NICHT SIEHT: die Nachsende-Fluesse in

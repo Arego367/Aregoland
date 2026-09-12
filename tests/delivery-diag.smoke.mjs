@@ -88,9 +88,11 @@
 //
 //   K3  die Nachsende-Tuer stellt alles als          3/3 rot  „drei Eintraege mit Zeile, drei
 //       „message" aus                                        Nachsende-Zeilen" (2)
-//   K4  ein FALSCHER Eintrag in der Zuordnung        3/3 rot  derselbe Halt — im Ausweis-Lauf bleibt
-//       (Aufgabe als Nachricht)                              derselbe Mutant gruen (0/3);
-//                                                            Gate-Maschine ebenfalls 3/3 rot
+//   K4  ein FALSCHER Eintrag in der Zuordnung        3/3 rot  derselbe Halt; Gate-Maschine ebenfalls
+//       (Aufgabe als Nachricht)                              3/3 rot. Seit 1825al ist derselbe
+//                                                            Mutant auch im Ausweis-Lauf rot — der
+//                                                            liest jetzt die Aufrufstellen dazu
+//                                                            (vorher blieb er dort gruen)
 //
 // UND SEIT 1825d/f noch einmal, gemessen gegen `738c6f97` plus Umbau:
 //

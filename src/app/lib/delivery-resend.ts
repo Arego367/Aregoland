@@ -23,13 +23,13 @@
  * beim Laden; ein zweites Mal gibt es sie nicht. Was trotzdem durchkommt, steht
  * benannt im Kopf von `send-room.ts` und in Card 0.68.
  *
- * WAS DAMIT NICHT GEMELDET WIRD — benannt: Sendungen, die KEINE Zeile in der
- * Tabelle haben (Termin-Antwort, Vorschlag, Aufgaben-Status, Taschengeld,
- * Einkaufsliste, Familien-Runde, Raum-Aufgaben, Abwesenheit …). Ihre Sende-Wege
- * nehmen einen gewöhnlichen `string`; sie haben keine Sorte, unter der sie in
- * der Karte stünden, und eine geratene Zeile ist schlimmer als keine (**A17**).
- * Wer eine davon durch die Tür schickt, brandet ihren Weg — und ab dann meldet
- * auch ihr Nachsenden, weil es nicht mehr anders kann.
+ * WAS DAMIT NICHT GEMELDET WIRD — benannt, und zwar vollständig: die Liste
+ * steht unten als {@link RESEND_WAYS_WITHOUT_ROW} und wird aus den
+ * Nachsende-Blöcken abgeleitet, nicht von Hand gepflegt. Diese Sendungen haben
+ * keine Zeile in der Tabelle; ihre Sende-Wege nehmen einen gewöhnlichen
+ * `string` und kommen nie hier an. Wer eine davon durch die Tür schickt,
+ * brandet ihren Weg — und ab dann meldet auch ihr Nachsenden, weil es nicht
+ * mehr anders kann.
  *
  * WAS SIE NICHT ÄNDERT: das Senden selbst. Der Rückruf läuft sofort und genau
  * einmal, sein Ergebnis kommt unverändert zurück; die Sonde misst daneben.
@@ -42,6 +42,64 @@ import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/s
 /** Der Aussteller der Nachsende-Tür — geholt beim Laden, nur hier. */
 const resendIssuer = claimSendRoomIssuer("resend");
 if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
+
+/**
+ * DIE WIEDERHOLUNGEN OHNE ZEILE — der Ausweg aus **P5**, namentlich.
+ *
+ * Diese Sende-Wege haben KEINE Zeile in der Zustell-Tabelle: sie nehmen einen
+ * gewöhnlichen `string`, kommen nie an die Nachsende-Tür und stehen darum auch
+ * nicht in der Karte. Eine geratene Zeile wäre schlimmer als keine (**A17**) —
+ * aber verschwiegen wird es nicht: hier stehen sie, und wer eine Sorte
+ * dazunimmt, verschwindet von selbst aus dieser Liste.
+ *
+ * **Die Liste wird nicht von Hand gepflegt.** `tests/send-room-ausweis.smoke.mjs`
+ * leitet sie aus den Nachsende-Blöcken der vier Module ab (Flush-Ketten und
+ * Delta-Nachlieferer) und wird rot, sobald hier etwas fehlt oder zu viel steht.
+ * Der Anlass: die Aufzählung stand in Card 0.68 und war um vier Wege veraltet,
+ * ohne dass es jemandem auffiel (Befund des Prüfers, 1825an).
+ *
+ * ZWEI DAVON WIEGEN SCHWERER ALS DIE ÜBRIGEN, und darum stehen sie auch in der
+ * Card: `sendChatClear` läuft in derselben Schleife wie Text und Datei (wer die
+ * Karte liest, sieht die zwei gemeldet und ahnt nicht, dass daneben noch etwas
+ * lief), und `sendHistoryRestoreChunk`/`sendCalendarResyncOffer` schicken den
+ * ganzen Verlauf bzw. alle Termine paketweise neu — genau die Last, für die die
+ * Welle gebaut wurde, und die Welle zählt sie nicht mit.
+ */
+export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
+  "sendAbsenceRelay",
+  "sendAttachment",
+  "sendAvatarChunks",
+  "sendBookingRelay",
+  "sendCalendarProposal",
+  "sendCalendarProposalResponse",
+  "sendCalendarResyncOffer",
+  "sendCalendarRsvp",
+  "sendChatClear",
+  "sendDeviceRoster",
+  "sendEdit",
+  "sendEventAlternativeProposal",
+  "sendFamilyReward",
+  "sendFamilyRound",
+  "sendGroupAreaConfig",
+  "sendHistoryRestoreChunk",
+  "sendHistoryRestoreRequest",
+  "sendMlsWelcome",
+  "sendPocketMoneyConfig",
+  "sendPocketMoneyEntry",
+  "sendPocketMoneyRequest",
+  "sendProfileShare",
+  "sendRoomTaskComment",
+  "sendRoomTaskRemove",
+  "sendRoomTaskUpsert",
+  "sendShoppingList",
+  "sendSlotRequest",
+  "sendSlotResponse",
+  "sendTaskApprovalDecision",
+  "sendTaskApprovalReport",
+  "sendTaskInviteDecline",
+  "sendTaskListItemStatus",
+  "sendTaskStatusUpdate",
+]);
 
 /** Was ein Nachsende-Weg über den Eintrag sagt, den er noch einmal verschickt. */
 export interface ResendRequest {

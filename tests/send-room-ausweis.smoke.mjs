@@ -24,6 +24,15 @@
 //     Leitung liegt danach kein einziger Rahmen mehr als vorher.
 //  3. VERHALTEN, JA: mit einem gueltigen Ausweis geht es hinaus — sonst hiesse
 //     jedes Nein oben nur, dass der Aufbau nicht sendet.
+//  5. DIE ZUORDNUNG GEGEN EINE ZWEITE QUELLE: jede Aufrufstelle von Tuer,
+//     Nachsende-Tuer und Live-Fanout muss zu der Zeile passen, die die
+//     Zuordnung dem Weg zuschreibt — und jeder Weg muss an einer solchen
+//     Stelle vorkommen. Sonst misst der Lauf die Tabelle gegen sich selbst
+//     (Entscheidung des CEO, 1825al).
+//  6. DIE WIEDERHOLUNGEN OHNE ZEILE: die Liste im Code
+//     (`RESEND_WAYS_WITHOUT_ROW`) ist genau die Menge, die die Ableitung in den
+//     Nachsende-Bloecken findet — die Aufzaehlung in der Card war um vier Wege
+//     veraltet (1825an).
 //  4. SICHTBAR: eine Abweisung steht in der Karte „Zustellung", mit dem Weg und
 //     ohne Raum-Kennung; eine angenommene Sendung schreibt dort keine. Bis
 //     1825z stand sie nur in der Konsole — und die faellt im Produktions-Bau
@@ -41,6 +50,9 @@
 // Umbau: hier gruen, Gate-Maschine 3/3 gruen, Z1 dort 3/3 ROT. Die Sorte auf
 // dem Ausweis (1825ai) gegen dd17198c plus Umbau: hier gruen (24 Wege je mit
 // einer fremden Sorte abgewiesen), Gate-Maschine 3/3 gruen, K1 dort 3/3 ROT.
+// Die Abschnitte 5 und 6 (1825al/an) gegen 91484a8d plus Umbau: hier gruen
+// (22 Paare Zeile/Weg, 49 Nachsende-Bloecke, 33 Wege ohne Zeile);
+// Gate-Maschine heil 3/3 GRUEN, L1 dort 3/3 ROT.
 //
 //   A1  sendPoll liest den Raum selbst, ohne Pruefung        3/3 rot  Form
 //   A2  sendTaskDiscussion ohne Pruefung (M8 am Manager)     3/3 rot  Form
@@ -72,19 +84,30 @@
 // faehrt den Hook. Senden wuerden sie nicht — das misst dieser Lauf mit genau
 // diesen Formen am Manager. M8 mit rohem Raum ist dort rot (A12 3/3).
 //
-// WAS DIESER LAUF NICHT SIEHT — benannt: einen FALSCHEN Eintrag in der
-// Zuordnung Weg -> Zeile. Er misst gegen dieselbe Tabelle, also ist sie fuer
-// ihn per Definition richtig (K4: 0/3). Rot wird so ein Eintrag dort, wo ein
-// Prueflauf den Weg wirklich durch eine Tuer faehrt und der nachgebaute Manager
-// mit der echten Tabelle prueft — heute Aufgabe und Termin in
-// `delivery-diag.smoke.mjs` (K4 dort 3/3 rot). Fuer die uebrigen Wege ist die
-// Ableitung aus den Aufrufstellen der Beleg (sie steht im Kopf der Tabelle),
-// und der Pruefer misst sie am echten Geraet.
+// EIN FALSCHER EINTRAG IN DER ZUORDNUNG fiel diesem Lauf bis 1825al nicht auf:
+// er mass gegen dieselbe Tabelle (K4 damals 0/3). Seit Abschnitt 5 liest er die
+// echten Aufrufstellen dazu — derselbe Mutant ist jetzt hier rot (L1 3/3, Halt
+// „jede Aufrufstelle passt zur Zuordnung — NEU: group-area|sendPoll"), und in
+// `delivery-diag.smoke.mjs` bleibt er es auch. Was Abschnitt 5 nicht ableiten
+// kann, steht dort als Ausnahme mit Grund und ist zweigeteilt belegt.
+//
+//   L1  eine falsche Zeile in der Zuordnung                  3/3 rot  Abschnitt 5 („jede Aufrufstelle …");
+//                                                                     Gate-Maschine ebenfalls 3/3 rot,
+//                                                                     je zwei Halte
+//   L2  ein Weg fehlt in der Zuordnung                       3/3 rot  „jeder Weg mit Ausweis steht …"
+//   L3  die App macht ihren Klingel-Fanout unter anderer     3/3 rot  „die App macht ihren Fanout als
+//       Sorte auf                                                    „group-call" auf"
+//   N1  ein Weg fehlt in der Liste ohne Zeile                3/3 rot  „jede Wiederholung ohne Zeile …"
+//   N2  ein toter Eintrag in derselben Liste                 3/3 rot  „…und nichts steht darin, was es
+//                                                                     nicht mehr gibt"
+//   N3  ein neuer Weg ohne Zeile in einem Flush-Block        3/3 rot  „jede Wiederholung ohne Zeile …"
+//   G4  die Liste durchgehend umbenannt                      0/3 rot  GRUEN GEBLIEBEN, wie es sein muss
 //
 // Laeuft als:  npx tsx tests/send-room-ausweis.smoke.mjs
 
 import ts from "typescript";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -468,6 +491,139 @@ void admitSendRoom;
   const zeilen2 = await karte();
   ok(!zeilen2.some((l) => /abgewiesen/i.test(l)), `Gegenprobe: dort steht keine Abweisung (${zeilen2.length} Zeilen)`);
   setProbeEnabled("delivery", false);
+}
+
+// ── 5. Die Zuordnung gegen die AUFRUFSTELLEN, nicht gegen sich selbst ──────
+//
+// Teil 2b oben misst die Sorte GEGEN DIE TABELLE — ein falscher Eintrag darin
+// ist fuer ihn per Definition richtig. Eine falsche Zeile wuerde aber eine
+// rechtmaessige Sendung abweisen, die Schleife braeche ab, und beim Nutzer ist
+// die Sonde AUS: niemand saehe es (**P16**, Entscheidung des CEO in 1825al).
+// Darum hier die zweite Quelle: die echten Aufrufstellen. Fuer jede Stelle, an
+// der eine Tuer, die Nachsende-Tuer oder ein Live-Fanout einen Sende-Weg ruft,
+// muss die Zuordnung diese Zeile erlauben — und jeder Weg der Tabelle muss an
+// mindestens einer solchen Stelle vorkommen.
+function alleQuellen(dir, out = []) {
+  for (const e of readdirSync(dir)) {
+    const q = join(dir, e);
+    if (statSync(q).isDirectory()) { if (e !== "node_modules") alleQuellen(q, out); }
+    else if (/\.(ts|tsx)$/.test(q)) out.push(q);
+  }
+  return out;
+}
+/** Der Text eines Aufrufs ab seiner oeffnenden Klammer bis zur passenden zu. */
+function klammerText(text, start) {
+  let tiefe = 0;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "(") tiefe++;
+    else if (text[i] === ")") { tiefe--; if (tiefe === 0) return text.slice(start, i + 1); }
+  }
+  return "";
+}
+const quellen = alleQuellen("src");
+ok(quellen.length > 500, `Vorbedingung: der Baum wird durchgegangen (${quellen.length} Dateien)`);
+const paare = new Map(); // "zeile|weg" -> Datei
+for (const f of quellen) {
+  const text = readFileSync(f, "utf8");
+  // Helfer wie `const bereich = (roomId) => ({ kind: 'group-area', … })`.
+  const helfer = new Map([...text.matchAll(/const (\w+)\s*=\s*[^;]{0,200}?kind:\s*['"]([\w-]+)['"]/g)].map((m) => [m[1], m[2]]));
+  for (const m of text.matchAll(/\b(resendFromQueue|deliver|openDirectFanout)\(/g)) {
+    const ruf = klammerText(text, m.index + m[0].length - 1);
+    if (!ruf) continue;
+    const direkt = /^\(\s*['"]([\w-]+)['"]/.exec(ruf);
+    const imObjekt = /kind:\s*['"]([\w-]+)['"]/.exec(ruf.slice(0, 200));
+    const ueberHelfer = /^\(\s*(\w+)/.exec(ruf);
+    const zeile = direkt?.[1] ?? imObjekt?.[1] ?? (ueberHelfer && helfer.get(ueberHelfer[1])) ?? null;
+    const wege = new Set([...ruf.matchAll(/manager\.(send\w*)\(/g)].map((x) => x[1]));
+    for (const w of wege) if (zeile) paare.set(`${zeile}|${w}`, f);
+  }
+}
+ok(paare.size >= 20, `Anker: die Aufrufstellen sind gefunden (${paare.size} Paare Zeile/Weg)`);
+const falsch = [...paare.keys()].filter((k) => {
+  const [zeile, weg] = k.split("|");
+  return tabelle.has(weg) && !tabelle.get(weg).includes(zeile);
+});
+ok(falsch.length === 0, `jede Aufrufstelle passt zur Zuordnung${falsch.length ? " — NEU: " + falsch.map((k) => `${k} (${paare.get(k)})`).join(", ") : ""}`);
+// Jeder Weg der Tabelle kommt an einer Aufrufstelle vor — oder steht hier mit Grund.
+const AUSNAHMEN = new Map([
+  // Ihre Ausweise kommen aus dem Live-Fanout in `App.tsx` und reisen ueber
+  // `groupCallRungRef` in den Auflegen-Zweig; das sieht keine Ableitung ohne
+  // Datenfluss-Analyse. Statt dessen unten zweigeteilt belegt: statisch, dass
+  // die App ihren Fanout als `group-call` aufmacht, und zur Laufzeit, dass
+  // genau so ein Ausweis von beiden Wegen angenommen wird. Am Geraet gemessen
+  // hat es der Pruefer (1825am: Klingeln und Abbruch je 2x true).
+  ["sendGroupCallRing", "group-call"],
+  ["sendGroupCallCancel", "group-call"],
+]);
+const belegt = new Set([...paare.keys()].map((k) => k.split("|")[1]));
+const unbelegt = [...tabelle.keys()].filter((w) => !belegt.has(w) && !AUSNAHMEN.has(w));
+ok(unbelegt.length === 0, `jeder Weg der Zuordnung steht an einer Aufrufstelle${unbelegt.length ? " — OHNE: " + unbelegt.join(", ") : ""}`);
+const toteAusnahme = [...AUSNAHMEN.keys()].filter((w) => !tabelle.has(w) || belegt.has(w));
+ok(toteAusnahme.length === 0, `Gegenprobe: keine tote Ausnahme${toteAusnahme.length ? " — " + toteAusnahme.join(", ") : ""}`);
+const appSrc = readFileSync("src/app/App.tsx", "utf8");
+for (const [weg, zeile] of AUSNAHMEN) {
+  ok(new RegExp(`openDirectFanout\\(\\s*["']${zeile}["']`).test(appSrc), `${weg}: die App macht ihren Fanout als „${zeile}" auf`);
+  ok((tabelle.get(weg) ?? []).join(",") === zeile, `${weg}: die Zuordnung nennt genau diese Zeile`);
+}
+{
+  // Und zur Laufzeit: ein Ausweis dieses Fanouts wird von beiden Wegen genommen.
+  const f = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
+  const r0 = rahmen.length;
+  const ring = await manager.sendGroupCallRing(f.targets[0].room, { _t: "group_call_ring", callSpaceId: "cs-1", senderDeviceId: ICH });
+  const ab = await manager.sendGroupCallCancel(f.targets[0].room, { _t: "group_call_cancel", callSpaceId: "cs-1", senderDeviceId: ICH });
+  ok(ring === true && ab === true && rahmen.length === r0 + 2, `Klingeln und Abbruch nehmen den Ausweis ihres Fanouts (${ring}/${ab}, ${rahmen.length - r0} Rahmen)`);
+  f.close();
+}
+
+// ── 6. Die Wiederholungen OHNE Zeile — die Liste altert nicht ──────────────
+//
+// Der Ausweg aus **P5**: was keine Zeile hat, meldet nicht. Die Aufzaehlung
+// stand in Card 0.68, wurde von Hand gepflegt und war um vier Wege veraltet
+// (Befund des Pruefers, 1825an). Jetzt steht sie im Code und wird hier aus den
+// Nachsende-Bloecken abgeleitet: Flush-Ketten und Delta-Nachlieferer der vier
+// Module, die wiederholen.
+{
+  const NACHSENDE_MODULE = [
+    "src/app/hooks/use-p2p-handlers.ts",
+    "src/app/lib/calendar-invitations.ts",
+    "src/app/lib/task-invitations.ts",
+    "src/app/lib/contact-delivery.ts",
+  ];
+  const blockText = (text, ab) => {
+    const start = text.indexOf("{", ab);
+    if (start < 0) return "";
+    let tiefe = 0;
+    for (let i = start; i < text.length; i++) {
+      if (text[i] === "{") tiefe++;
+      else if (text[i] === "}") { tiefe--; if (tiefe === 0) return text.slice(start, i + 1); }
+    }
+    return "";
+  };
+  const ohneZeile = new Set();
+  const mitZeile = new Set();
+  let bloecke = 0;
+  for (const f of NACHSENDE_MODULE) {
+    const text = readFileSync(f, "utf8");
+    const stellen = [
+      ...text.matchAll(/(?:async function|function|const)\s+(\w*(?:[Ff]lush|[Rr]ebuild)\w*)\s*[=(]/g),
+      ...text.matchAll(/registerContactRebuilder\(/g),
+    ];
+    for (const m of stellen) {
+      const b = blockText(text, m.index + m[0].length - 1);
+      if (!b) continue;
+      bloecke++;
+      for (const x of b.matchAll(/manager\.(send\w*)\(/g)) (tabelle.has(x[1]) ? mitZeile : ohneZeile).add(x[1]);
+    }
+  }
+  ok(bloecke >= 40, `Anker: die Nachsende-Bloecke sind gefunden (${bloecke})`);
+  ok(mitZeile.size >= 20, `Anker: darin stehen die Wege MIT Zeile (${mitZeile.size}) — sonst hiesse die Liste unten nichts`);
+  const { RESEND_WAYS_WITHOUT_ROW } = await import("../src/app/lib/delivery-resend.ts");
+  const liste = new Set(RESEND_WAYS_WITHOUT_ROW);
+  const fehlt = [...ohneZeile].filter((w) => !liste.has(w)).sort();
+  const zuviel = [...liste].filter((w) => !ohneZeile.has(w)).sort();
+  ok(fehlt.length === 0, `jede Wiederholung ohne Zeile steht in der Liste${fehlt.length ? " — FEHLT: " + fehlt.join(", ") : ""}`);
+  ok(zuviel.length === 0, `…und nichts steht darin, was es nicht mehr gibt${zuviel.length ? " — TOT: " + zuviel.join(", ") : ""}`);
+  ok(ohneZeile.size >= 30, `Anker: die Ableitung findet die Wege ohne Zeile (${ohneZeile.size})`);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
