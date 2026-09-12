@@ -406,6 +406,15 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
       kategorie: 'start_screen',
       payload_encrypted: await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'menschen'),
       guardian_id: guardian.deviceId,
+      // 1301i: Das Paket braucht jetzt die Verwalter-Unterschrift, sonst wird es
+      // gar nicht mehr übernommen — und dann entsteht auch kein Hinweis, dessen
+      // Wortlaut hier geprüft werden soll. Sie reist seit 1375h ohnehin mit; bis
+      // 1301i entschied sie nur über den Verlaufs-Eintrag, nicht über die
+      // Übernahme. Der signierte String ist `childId + kategorie + timestamp`
+      // (`guardianSettingSignedData`) — hier ausgeschrieben, damit dieser Lauf
+      // beim nächsten Umbau am String scheitert und nicht still grün bleibt.
+      signature: await signAs(guardian.privateKey, CHILD + 'start_screen' + TS),
+      timestamp: TS,
     });
     // Anker: ohne einen NEUEN Hinweis prüft die Zeile darunter nichts.
     const frist = Date.now() + 5000;

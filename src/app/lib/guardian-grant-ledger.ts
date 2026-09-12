@@ -73,6 +73,19 @@ export function spaceJoinGrantSubject(spaceId: string): string {
   return `spacejoin:${spaceId}`;
 }
 
+/**
+ * Merker-Subjekt einer vom Verwalter gesetzten Kind-EINSTELLUNG (1301i).
+ *
+ * Je Kategorie ein eigenes Subjekt, nicht eines für alle: der Verwalter setzt
+ * „Links öffnen" und „Anrufe" unabhängig voneinander, und ein gemeinsamer
+ * High-Water-Merker liesse die zweite Einstellung an der ersten abprallen,
+ * sobald sie einen älteren Zeitstempel trägt — genau der Fall bei einer
+ * gehaltenen Zustellung, die das Kind erst später abholt (483h).
+ */
+export function settingGrantSubject(kategorie: string): string {
+  return `setting:${kategorie}`;
+}
+
 function load(): GrantLedger {
   try {
     const raw = localStorage.getItem(GUARDIAN_GRANT_LEDGER_KEY);

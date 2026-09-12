@@ -7077,6 +7077,30 @@ SMOKE_TESTS=(
   #        Exporte -> 0/5 rot. Kein Netz (fetch gestubbt), deterministisch, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/account-truth.smoke.mjs
+
+  # 1301i: WER DARF EINEN VERWALTER-SCHALTER AM KIND-GERAET UMLEGEN.
+  #        ANLASS (gemessen, 1301h): `child_settings_update` HATTE eine Pruefung,
+  #        sie fragte nur das Falsche — uebernommen wurde, was sich
+  #        ENTSCHLUESSELN liess. Der PWCv1/ECIES-Umschlag haengt allein am
+  #        OEFFENTLICHEN Schluessel des Kindes (halb-oeffentlich, er traegt die
+  #        Kennung). Eine ROHE Verbindung ohne jede Anmeldung legte damit mit frei
+  #        erfundenem guardian_id „Links oeffnen" von Default-AUS auf true — und
+  #        die App sagte dem Kind dazu „Dein Verwalter hat …". Wirksam UND
+  #        glaubhaft. ENTSCHLUESSELN-KOENNEN IST NICHT „DARF SETZEN" (S13).
+  #        Gebaut werden musste nichts Neues: die Verwalter-Unterschrift reist seit
+  #        1375h mit und wurde geprueft — nur um ueber einen VERLAUFS-EINTRAG zu
+  #        entscheiden. Sie ist jetzt vor die Uebernahme gewandert.
+  #        WAS ER NICHT DECKT, und das steht auch im Lauf: der WERT ist nicht
+  #        mitsigniert (childId+kategorie+timestamp, beidseitig gleich) — Halt 5a
+  #        nagelt das als Zusicherung ueber den HEUTIGEN Stand fest, damit es
+  #        niemand fuer geschlossen haelt. Und die Verdrahtung im Hook misst der
+  #        Tester (1301f).
+  #        GEMESSEN gegen 923673ad plus Umbau: hier (Node v22.22.1) und auf der
+  #        Gate-Maschine (v22.23.2, eigene Buehne) gruen, 17 Halte. 13 Mutanten je
+  #        5/5 rot (Tabelle in Card 0.75); durchgehende Umbenennung -> 0/5 rot.
+  #        Echte WebCrypto, kein Browser, kein Netz, ~1 s.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
+  tests/guardian-setting-admission.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

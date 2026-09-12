@@ -141,7 +141,11 @@ export const INBOX_SENDER_PROOF = {
   child_profile_sync: { kind: 'open', why: 'Dasselbe mit Klartext-Rückfall, der gar keinen Schlüssel braucht.', step: '1301d' },
   child_profile_self_edit: { kind: 'open', why: 'Spooft die Selbst-Bearbeitung eines Kind-Profils im Verwalter-Cache.', step: '1301d' },
 
-  child_settings_update: { kind: 'open', why: 'Entschlüsselt mit PWCv1/ECIES und übernimmt — der Umschlag hängt allein am öffentlichen Schlüssel des Kindes. Gemessen: allow_links sprang von Default-AUS auf true (1301h).', step: '1301i' },
+  child_settings_update: {
+    kind: 'branch-verifies',
+    why: 'Übernommen wird erst nach geprüfter Verwalter-Unterschrift: die Kennung muss in den eigenen Verwaltern stehen, der Schlüssel sich auflösen, die Unterschrift über Kind, Kategorie und Zeit aufgehen, der Stand frisch sein.',
+    where: 'admitGuardianSetting (guardian-setting-admission.ts, 1301i) — vor uebernimmEinstellung in use-child-actions.ts; der WERT ist dabei nicht mitsigniert, siehe Modul-Kopf',
+  },
 
   al_id_changed: { kind: 'open', why: 'Behauptet eine neue AL-ID des eigenen Kontos.', step: '1301e' },
   cloud_device_mode_changed: { kind: 'open', why: 'Behauptet eine geänderte Wolke-Betriebsart.', step: '1301e' },

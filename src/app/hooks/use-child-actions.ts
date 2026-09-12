@@ -8,7 +8,6 @@ import {
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
-import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -50,6 +49,7 @@ import {
 import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
@@ -1025,8 +1025,43 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const kategorie = typeof msg.kategorie === 'string' ? msg.kategorie : '';
     const payload = typeof msg.payload_encrypted === 'string' ? msg.payload_encrypted : '';
     const guardianId = typeof msg.guardian_id === 'string' ? msg.guardian_id : '';
+    // ── 1301i: Die Unterschrift entscheidet, OB übernommen wird ──────────────
+    //
+    // Der Zweig HATTE eine Prüfung, sie fragte nur das Falsche: übernommen wurde,
+    // was sich ENTSCHLÜSSELN ließ — und der PWCv1/ECIES-Umschlag hängt allein am
+    // ÖFFENTLICHEN Schlüssel des Kindes. Gemessen (1301h): eine rohe Verbindung
+    // ohne jede Anmeldung legte damit den Schutzschalter „Links öffnen" um.
+    // Begründung, Abgrenzung und was die Unterschrift NICHT bindet, stehen am
+    // Modul-Kopf von `guardian-setting-admission.ts`.
+    const sigVerw = typeof msg.signature === 'string' ? msg.signature : '';
+    const tsVerw = typeof msg.timestamp === 'string' ? msg.timestamp : '';
+    void (async () => {
+      if (!identity) return;
+      const urteil = await admitGuardianSetting({
+        childDeviceId: identity.deviceId,
+        kategorie,
+        guardianId,
+        signature: sigVerw,
+        timestamp: tsVerw,
+        guardianKeyFallback: (msg.guardian_public_key_jwk && typeof msg.guardian_public_key_jwk === 'object')
+          ? msg.guardian_public_key_jwk as JsonWebKey : null,
+      }, resolveGuardianPublicKey);
+      if (!urteil.ok) {
+        console.warn('[1301i] child_settings_update nicht übernommen —', urteil.reason);
+        return;
+      }
+      // 1375h: Der Verlaufs-Eintrag hing schon immer an genau dieser Prüfung —
+      // jetzt hängt die Übernahme daran mit, und beides steht an einer Stelle.
+      recordVerifiedGuardianAction(guardianId, kategorie, 'update', tsVerw);
+      uebernimmEinstellung();
+      // Erst jetzt die Oberfläche anstoßen: `detail` ist der rohe Rahmen, und
+      // solange der nicht belegt ist, darf er auch keine Anzeige bewegen.
+      window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
+    })();
+
     // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
+    function uebernimmEinstellung() {
     if (identity?.privateKeyJwk) {
       // 989: `guardianId` wandert mit — bei echter Übernahme wird gemerkt, WER
       // die Kategorie gesetzt hat. Daraus baut die Einstellungs-Seite beim Kind
@@ -1053,31 +1088,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           }
         });
     }
-    // 1375h: Der Verlaufs-Eintrag hängt an der Unterschrift, die der Verwalter
-    // ohnehin für den Server erzeugt hat und die seit 1375h mitreist. Er hängt
-    // BEWUSST NICHT an der Übernahme darüber: die läuft über den verschlossenen
-    // Wert und ist eine andere Frage. Ein Paket aus der Zeit davor bringt keine
-    // Unterschrift mit und damit auch keinen Eintrag — der Rückstand heilt sich
-    // mit der nächsten Einstellung.
-    void (async () => {
-      const sig = typeof msg.signature === 'string' ? msg.signature : '';
-      const ts = typeof msg.timestamp === 'string' ? msg.timestamp : '';
-      if (!identity || !guardianId || !kategorie || !sig || !ts) return;
-      if (!getVerwalter().includes(guardianId)) return;
-      const fallback = (msg.guardian_public_key_jwk && typeof msg.guardian_public_key_jwk === 'object')
-        ? msg.guardian_public_key_jwk as JsonWebKey : null;
-      const key = await resolveGuardianPublicKey(guardianId, fallback);
-      if (!key) return;
-      const ok = await verifyAnyIdentitySignature(
-        key, sig, guardianSettingSignedData(identity.deviceId, kategorie, ts),
-      ).catch(() => false);
-      if (!ok) {
-        console.warn('[1375h] child_settings_update mit ungültiger Unterschrift — kein Verlaufs-Eintrag');
-        return;
-      }
-      recordVerifiedGuardianAction(guardianId, kategorie, 'update', ts);
-    })();
-    window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
+    }
   };
 
   /**
