@@ -93,6 +93,7 @@ import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotoni
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage } from "@/app/lib/inbox-sender-proof";
+import { askAccountTruth, askFskOf } from "@/app/lib/account-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
@@ -435,6 +436,23 @@ export function useInboxListener(args: InboxListenerArgs) {
      * `ws.onmessage` und die zwei Beitritts-Antworten — hat keinen beglaubigten
      * Absender, und das heißt „keinen", nicht „unbekannt".
      */
+    /**
+     * 1301b: Der eine Weg, auf dem dieses Gerät ein Konto-Ende ANNIMMT — und er
+     * führt über den Server, nicht über die Leitung. Beide Lösch-Rahmen laufen
+     * hier zusammen, damit es genau eine Stelle gibt, an der `wipeLocalAccount`
+     * von außen angestoßen werden kann.
+     */
+    const bestaetigeKontoEnde = async () => {
+      const id = identity;
+      if (!id) return;
+      const wahrheit = await askAccountTruth(id);
+      if (wahrheit.status !== 'deleted') {
+        console.warn('[1301b] Lösch-Rahmen verworfen — der Server führt dieses Konto weiter', wahrheit.status);
+        return;
+      }
+      triggerAccountAutoReset();
+    };
+
     const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: { senderDeviceId: string }) => {
       try {
         const msg = JSON.parse(e.data as string);
@@ -486,7 +504,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           // noch vor der Server-Registrierung feuerte (404) und die AL-ID daher
           // nicht früh genug lokal lag — der Nutzer sah seine Geräte-ID. saveAlId
           // feuert `aregoland-al-id-updated`, ein offenes Profil zieht live nach.
-          saveAlId(msg.al_id);
+          //
+          // 1301b: `saveAlId(msg.al_id)` steht hier NICHT mehr — die AL-ID kommt
+          // zusammen mit der Stufe aus der nachgewiesenen `/whoami`-Antwort weiter
+          // unten. Der Grund ist der Rahmen selbst: er ist relayfähig, ein Fremder
+          // konnte diesem Gerät damit eine beliebige AL-ID unterschieben, und die
+          // steht danach im eigenen Profil und im QR-Code. Der Erst-Start-Fall von
+          // 376q bleibt gedeckt — die Antwort kommt aus derselben Sitzung, nur
+          // eben aus der nachgewiesenen Richtung.
           // 1094b: Wurde die AL-ID dieses Kontos zwangsgetauscht (2.1.19), reist der
           // Grund im selben Paket mit — nur an den nachgewiesenen Eigentümer. Hier
           // wird er nur abgelegt; gezeigt wird er vom Dialog (AlIdForcedNoticeDialog),
@@ -602,7 +627,31 @@ export function useInboxListener(args: InboxListenerArgs) {
           // dann is_child=false, und `relockAfterGuardianLoss()` weiter oben setzt
           // auf FSK 0 zurück. Vorher übernommen, wäre die neue Stufe ausgerechnet im
           // Moment ihres Entstehens wieder weg.
-          if (typeof msg.fsk_stufe === 'number') applyAccountFsk(msg.fsk_stufe);
+          //
+          // 1301b: DER WERT KOMMT NICHT MEHR AUS DEM RAHMEN. `auth_ok` ist eine
+          // Server-Nachricht, aber auf der Leitung nicht als solche zu belegen:
+          // dieselbe Inbox trägt relayte Fremd-Rahmen, und jeder kann einen
+          // `{type:'auth_ok', fsk_stufe:18, al_id:'…'}` hineinlegen (**S17**).
+          // Gefragt wird darum der Server über den zweiten Kanal — EINE Anfrage
+          // für BEIDE Teilwege, Stufe und AL-ID (`askAccountTruth` → `/whoami`
+          // mit Eigentümer-Nachweis). Der Rest dieses Zweigs bleibt unberührt:
+          // `is_child`/`guardians` tragen über den 834-Anker, die
+          // `family_contacts`-Schlüssel über `isKeySelfCertifying`.
+          //
+          // Alles oben Gesagte gilt weiter — derselbe Anwender, dieselbe Semantik
+          // (nur hoch), weiter NACH dem is_child-Block. Nur die Herkunft der Zahl
+          // hat sich geändert.
+          void (async () => {
+            const id = identity;
+            if (!id) return;
+            const wahrheit = await askAccountTruth(id);
+            if (wahrheit.status !== 'ok') return;
+            applyAccountFsk(wahrheit.fsk);
+            // 376q/1245: Die AL-ID aus derselben, nachgewiesenen Antwort. Fehlt
+            // sie (Signieren fehlgeschlagen), bleibt der bestehende Wert stehen —
+            // lieber der alte als ein behaupteter.
+            if (wahrheit.alId) saveAlId(wahrheit.alId);
+          })();
 
           // 469: Online-Status entfernt — die Presence-Daten aus dem auth_ok
           // werden nicht mehr für eine Anzeige ausgewertet. Die mitgelieferten
@@ -882,20 +931,34 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1301b: Beide Lösch-Wege — `auth_error {error:'account_deleted'}` und der
+        // Lösch-Ping `account_deleted` — sind jetzt REINE WECKRUFE. Der Rahmen
+        // selbst löst nichts mehr aus; gefragt wird der Server über den zweiten
+        // Kanal, mit Eigentümer-Nachweis (`askAccountTruth` → `/whoami`, 410).
+        //
+        // DER BEFUND (gemessen, 1298 Schritt C): beide führten ohne jede Prüfung
+        // auf `triggerAccountAutoReset()` → `wipeLocalAccount()`. Eine rohe
+        // Verbindung ohne Anmeldung löschte damit ein fremdes Konto
+        // unwiederbringlich — der Privatschlüssel ist danach weg, und es gibt kein
+        // Zurück (**S4**). Aras' Maßstab aus 1131q: ein Gerät löscht sich nie auf
+        // Zuruf von außen. Nach dieser Änderung tut es das auch nicht mehr — es
+        // löscht sich auf seine EIGENE, nachgewiesene Feststellung hin.
+        //
+        // Der „kein zweiter Roundtrip nötig" von 1137a war genau der Fehler: der
+        // gesparte Roundtrip WAR der Nachweis. Er kostet eine HTTPS-Anfrage, und
+        // zwar nur in dem Moment, in dem ohnehin gerade ein Konto endet.
+        //
+        // Unsicherheit löscht nie: Netz weg, Server schweigt, 404 → `unknown`, und
+        // hier passiert nichts. Ein Angreifer, der den zweiten Kanal stört,
+        // erreicht damit nur, dass gar nichts geschieht.
         if (msg.type === 'auth_error') {
           console.error('Auth fehlgeschlagen:', msg.error, msg.message);
-          // 1137a: Server hat das Konto verworfen — lokal aufräumen, Welcome zeigen.
-          if (msg.error === 'account_deleted') {
-            triggerAccountAutoReset();
-          }
+          if (msg.error === 'account_deleted') void bestaetigeKontoEnde();
           return;
         }
 
-        // 1137a: Server-seitiger Lösch-Ping an alle online verbundenen Geräte
-        // unter dem gemeinsamen EUDI-Hash. Direkter Auto-Reset, kein zweiter
-        // Roundtrip nötig.
         if (msg.type === 'account_deleted') {
-          triggerAccountAutoReset();
+          void bestaetigeKontoEnde();
           return;
         }
 
@@ -935,9 +998,41 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Die Weiche liegt am Feld, nicht am Vergleich der Zahlen: „kleiner als
         // meine" heißt nicht „frei gewählt", und wer danach entschiede, ließe
         // jede fremde Senkung durch, die der Server nie geschickt hat.
+        // 1301b: Die STUFE kommt nicht mehr aus dem Rahmen, sondern vom Server.
+        //
+        // DER BEFUND (gemessen, 1298 Schritt C): `applyAccountFsk(msg.fsk_stufe)`
+        // hob die Konto-Stufe auf jeden beliebigen Wert und setzte `verified:true`.
+        // Bei einem Kind fällt damit der Kind-Lock, und es gilt als
+        // selbstbestimmt (**R1**, **R2**) — geschickt von einer rohen Verbindung
+        // ohne jede Anmeldung.
+        //
+        // Der Rahmen ist jetzt ein Weckruf; die Zahl liest `askAccountTruth` über
+        // `/whoami` mit Eigentümer-Nachweis. Kein Rennen: der Server schreibt die
+        // Zeile dieses Geräts (`UPDATE user_auth SET fsk_stufe`) unmittelbar VOR
+        // dem Push an dieses Gerät, die Antwort trägt den neuen Wert also schon.
+        //
+        // `self_set` bleibt als WEICHE stehen, und nur als die: es entscheidet, ob
+        // gesenkt werden darf (`applySelfChosenFsk`) oder nur gehoben
+        // (`applyAccountFsk` mit seinem `>=`-Riegel gegen das Antwort-Rennen aus
+        // 1079). Der WERT kommt in beiden Fällen vom Server. Wer das Feld fälscht,
+        // erreicht damit höchstens, dass das Gerät die WAHRE Server-Stufe über den
+        // Senk-Pfad übernimmt — das ist kein Angriff, das ist die Wahrheit.
+        //
+        // Die Warnung von 1714 („die Weiche liegt am Feld, nicht am Vergleich der
+        // Zahlen") gilt unverändert und wird hier eingehalten: entschieden wird
+        // weiter am Feld. Ihr zweiter Halbsatz — „wer danach entschiede, ließe jede
+        // fremde Senkung durch, die der Server nie geschickt hat" — kann nach
+        // dieser Änderung gar nicht mehr eintreten: es gibt keine Zahl mehr, die
+        // der Server nicht geschickt hat.
         if (msg.type === 'account_fsk_synced' && typeof msg.fsk_stufe === 'number') {
-          if (msg.self_set === true) applySelfChosenFsk(msg.fsk_stufe);
-          else applyAccountFsk(msg.fsk_stufe);
+          const senkenErlaubt = msg.self_set === true;
+          const id = identity;
+          if (!id) return;
+          void askAccountTruth(id).then((wahrheit) => {
+            if (wahrheit.status !== 'ok') return;
+            if (senkenErlaubt) applySelfChosenFsk(wahrheit.fsk);
+            else applyAccountFsk(wahrheit.fsk);
+          });
           return;
         }
 
@@ -1296,8 +1391,39 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
 
         // Kind: FSK 18 — Loslösung vom Verwalter
+        // 1301b: Die Lösung von den Verwaltern wird beim Server nachgefragt.
+        //
+        // DER BEFUND (gemessen, 1298 Schritt C): einzige Schranke war `isMe`. Der
+        // Zweig löschte `is_child`, setzte `accountType:'adult'`, leerte
+        // `guardians` und rief `clearGuardianLocks()` — auf einen Rahmen hin, den
+        // jeder in den offenen Relay legen kann (**R2**). Dass das nächste
+        // `auth_ok` einen Teil davon heilt, war Zufall, keine Absicherung.
+        //
+        // WORAN DER NACHWEIS HÄNGT: an der Stufe, denn daran hängt die Lösung auch
+        // beim Server. Er löst ein Konto von seinen Verwaltern, sobald es 18
+        // erreicht (`setAccountGuardians(null, null)`), ohne dass jemand darum
+        // bittet — die Lösung ist also keine Anweisung, sondern eine Folge. Steht
+        // beim Server keine 18, hat es die Lösung nicht gegeben.
+        //
+        // Zwei Seiten, zwei Fragen. Bin ICH das gelöste Kind, frage ich nach
+        // meinem EIGENEN Konto, mit Eigentümer-Nachweis. Bin ich der Verwalter,
+        // frage ich nach der Stufe des Kindes — die steht in der unsensiblen
+        // Basis-Antwort und ist keine PII; einen Eigentümer-Nachweis könnte ich
+        // für ein fremdes Konto auch gar nicht führen.
         if (msg.type === 'child_detached') {
-          child.handleChildDetached(msg);
+          const id = identity;
+          const kindId = typeof msg.child_id === 'string' ? msg.child_id : '';
+          const binIchDasKind = !!id && kindId === id.deviceId;
+          void (async () => {
+            const stufe = binIchDasKind && id
+              ? await askAccountTruth(id).then(w => (w.status === 'ok' ? w.fsk : null))
+              : await askFskOf(kindId);
+            if (stufe === null || stufe < 18) {
+              console.warn('[1301b] child_detached verworfen — der Server führt dieses Konto nicht auf 18');
+              return;
+            }
+            child.handleChildDetached(msg);
+          })();
           return;
         }
 

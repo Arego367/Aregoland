@@ -105,11 +105,31 @@ export const INBOX_SENDER_PROOF = {
   // ── Noch offen: die Zweig-für-Zweig-Arbeit der Schritte B bis E und I ────
   // Jeder Eintrag hier nennt den Schritt, der ihn baut. Die Liste ist im
   // Prüflauf eingefroren: sie darf schrumpfen, aber nicht wachsen.
-  auth_ok: { kind: 'open', why: 'Die Teilwege applyAccountFsk und saveAlId nehmen Stufe und Kennung aus dem Rumpf.', step: '1301b' },
-  auth_error: { kind: 'open', why: 'Der Zweig account_deleted führt auf wipeLocalAccount — ein Gerät löscht sich nie auf Zuruf von außen (Aras, 1131q).', step: '1301b' },
-  account_deleted: { kind: 'open', why: 'Führt auf triggerAccountAutoReset/wipeLocalAccount: der Privatschlüssel ist danach weg, und es gibt kein Zurück (S4).', step: '1301b' },
-  account_fsk_synced: { kind: 'open', why: 'Hebt die Konto-FSK auf jede Stufe und setzt verified:true; bei einem Kind fällt damit der Kind-Lock (R1/R2).', step: '1301b' },
-  child_detached: { kind: 'open', why: 'Einzige Schranke ist isMe: löscht is_child, setzt accountType adult, leert guardians (R2).', step: '1301b' },
+  auth_ok: {
+    kind: 'branch-verifies',
+    why: 'Die zwei Teilwege, die eine Aussage aus dem Rumpf nahmen — Stufe und AL-ID —, holen sie jetzt über den zweiten Kanal; der Rest des Zweigs trug schon vorher.',
+    where: 'askAccountTruth (account-truth.ts, 1301b) für Stufe und AL-ID; der 834-Anker für is_child/guardians; isKeySelfCertifying für die family_contacts-Schlüssel',
+  },
+  auth_error: {
+    kind: 'branch-verifies',
+    why: 'Der Lösch-Weg löst nichts mehr aus, sondern fragt den Server mit Eigentümer-Nachweis; jede Unsicherheit lässt alles, wie es ist.',
+    where: 'bestaetigeKontoEnde -> askAccountTruth (410) in use-inbox-listener.ts, 1301b',
+  },
+  account_deleted: {
+    kind: 'branch-verifies',
+    why: 'Derselbe Weg wie beim Lösch-Fehler: ein Gerät löscht sich nie auf Zuruf von außen (Aras, 1131q), sondern auf seine eigene nachgewiesene Feststellung.',
+    where: 'bestaetigeKontoEnde -> askAccountTruth (410) in use-inbox-listener.ts, 1301b',
+  },
+  account_fsk_synced: {
+    kind: 'branch-verifies',
+    why: 'Der Rahmen ist nur noch ein Weckruf; die Stufe kommt aus der nachgewiesenen /whoami-Antwort, self_set bleibt allein die Weiche zwischen heben und senken.',
+    where: 'askAccountTruth (account-truth.ts, 1301b), angewandt über applyAccountFsk bzw. applySelfChosenFsk',
+  },
+  child_detached: {
+    kind: 'branch-verifies',
+    why: 'Die Lösung ist beim Server eine Folge der Stufe 18, keine Anweisung — also wird die Stufe nachgefragt: die eigene mit Eigentümer-Nachweis, die des Kindes aus der unsensiblen Basis-Antwort.',
+    where: 'askAccountTruth bzw. askFskOf (account-truth.ts, 1301b), Riegel vor child.handleChildDetached',
+  },
 
   space_grace_expired: { kind: 'open', why: 'Löscht das Haus lokal und setzt einen Grabstein, an dem künftige Syncs abprallen.', step: '1301d' },
   space_founder_gone: { kind: 'open', why: 'Pflanzt Nachfolge-Zustand und Frist samt Meldung; darauf setzen weitere Zweige auf.', step: '1301d' },

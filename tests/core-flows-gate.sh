@@ -7054,6 +7054,29 @@ SMOKE_TESTS=(
   #        Listener und Pruefstand -> 0/5 rot. Deterministisch, kein Netz, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/inbox-sender-proof.smoke.mjs
+
+  # 1301b: DIE WAHRHEIT UEBER DAS EIGENE KONTO HOLT MAN, MAN LAESST SIE SICH
+  #        NICHT SAGEN. `account-truth.ts` ersetzt vier Zweige, die eine Aussage
+  #        ueber das eigene Konto aus dem Rumpf einer relayfaehigen Nachricht
+  #        nahmen: Konto geloescht, Stufe ist N, du bist von deinen Verwaltern
+  #        geloest. Der Rahmen ist jetzt ein reiner Weckruf; gefragt wird der
+  #        Server ueber den zweiten Kanal (/whoami ueber HTTPS, mit
+  #        Eigentuemer-Nachweis in der Adresse) — dieselbe Bauform, die
+  #        `device_revoked`/`device_suspended` seit 685/1159 haben.
+  #        WARUM EIN EIGENER LAUF: an einer Zeile haengt jetzt, ob ein Geraet sich
+  #        LOESCHT. Gaebe die Funktion bei einem Netz-Fehler 'deleted' zurueck,
+  #        haetten wir statt des alten Lochs eine Fern-Loeschung gebaut, die jeder
+  #        durch Stoeren der Leitung ausloest — und der gute Fall bliebe dabei
+  #        gruen. Abschnitt 3 misst genau das: JEDE Unsicherheit ergibt 'unknown',
+  #        und der ECHTE Grabstein kommt trotzdem durch.
+  #        WAS ER NICHT DECKT: die Verdrahtung im Listener — dass die vier Zweige
+  #        wirklich fragen und dem Urteil folgen. Das misst der Tester (1301f).
+  #        GEMESSEN gegen 923673ad plus Umbau: hier (Node v22.22.1) und auf der
+  #        Gate-Maschine (v22.23.2, eigene Buehne) gruen, 25 Halte. 13 Mutanten je
+  #        5/5 rot (Tabelle in Card 0.74); durchgehende Umbenennung beider
+  #        Exporte -> 0/5 rot. Kein Netz (fetch gestubbt), deterministisch, ~1 s.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
+  tests/account-truth.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

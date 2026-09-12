@@ -1,0 +1,201 @@
+// Die Wahrheit ueber das eigene Konto holt man, man laesst sie sich nicht sagen
+// (Aufgabe 1301, Schritt B).
+//
+// DER BEFUND (gemessen, 1298 Schritt C). Vier Inbox-Zweige nahmen eine Aussage
+// ueber das eigene Konto aus dem Rumpf einer Nachricht, die jeder in den offenen
+// Relay-Raum `inbox:<Geraete-ID>` legen kann. Eine ROHE Verbindung ohne jede
+// Anmeldung loeschte damit ein fremdes Konto unwiederbringlich (S4, gegen Aras'
+// Massstab aus 1131q), hob die Stufe eines Kindes auf 18 (R1) und loeste es von
+// seinen Verwaltern (R2).
+//
+// `account-truth.ts` ist der Ersatz: der Rahmen ist nur noch ein Weckruf, die
+// Wahrheit kommt ueber den zweiten Kanal (`/whoami` ueber HTTPS, mit
+// Eigentuemer-Nachweis in der Adresse). Dieselbe Bauform, die `device_revoked`
+// und `device_suspended` seit 685/1159 haben.
+//
+// WARUM DAS EINEN EIGENEN LAUF WERT IST. An genau einer Zeile haengt jetzt, ob
+// ein Geraet sich loescht. Gaebe `askAccountTruth` bei einem NETZ-FEHLER
+// `deleted` zurueck, haetten wir statt des alten Lochs eine Fern-Loeschung
+// gebaut, die jeder durch Stoeren der Leitung ausloest — schlimmer als vorher,
+// und niemandem faellt es auf, weil der gute Fall gruen bleibt. Abschnitt 3 ist
+// deshalb der Kern dieses Laufs: JEDE Unsicherheit muss `unknown` ergeben.
+//
+// WAS ER NICHT DECKT: die Verdrahtung in `use-inbox-listener.ts` — dass die vier
+// Zweige diese Funktion wirklich fragen und ihrem Urteil folgen. Das misst der
+// Tester am echten Aufbau (1301f); hier laeuft die Funktion selbst.
+//
+// GEMESSEN gegen 923673ad plus Umbau, je 5 Laeufe, heil davor und danach gruen,
+// Dateien nach dem Rueckbau byteweise gleich:
+//
+//   A0   Eigentuemer-Nachweis aus der Adresse genommen   -> 5/5 rot  @ 0a
+//   A1   410 gilt nicht mehr als Loeschung               -> 5/5 rot  @ 1a
+//   A2   feste Stufe statt der aus der Antwort           -> 5/5 rot  @ 1b
+//   A3   AL-ID faellt weg                                -> 5/5 rot  @ 1c
+//   A4   AL-ID wird erfunden, wenn keine kommt           -> 5/5 rot  @ 1d
+//   A5   Stufen-Pruefung ausgebaut                       -> 5/5 rot  @ 2a
+//   A6   der Fang-Zweig meldet 'deleted'                 -> 5/5 rot  @ 3a
+//   A7   jede Nicht-200-Antwort meldet 'deleted'         -> 5/5 rot  @ 3a
+//   A8   fremde Stufe immer null                         -> 5/5 rot  @ 4a
+//   A9   fremde Stufe mit Zusatz in der Adresse gefragt  -> 5/5 rot  @ 4b
+//   A10  fremde Stufe: Fang-Zweig liefert 18             -> 5/5 rot  @ 4c
+//   A11  fremde Stufe ohne Wertebereich-Pruefung         -> 5/5 rot  @ 4d
+//   A12  leere Kennung wird trotzdem gefragt             -> 5/5 rot  @ 4e
+//   AG   DURCHGEHENDE UMBENENNUNG beider Exporte samt
+//        Import dieses Laufs                             -> 0/5 rot  (gruen, wie es
+//        sein muss: ein Umbau ohne Schaden darf das Gate nicht anhalten)
+//
+// A6 UND A7 SIND DER GRUND FUER DIESEN LAUF. Beide bauen aus dem geschlossenen
+// Loch eine Fern-Loeschung, die jeder durch Stoeren der Leitung ausloest — und
+// beide lassen den guten Fall gruen. Ohne Abschnitt 3 faellt das niemandem auf.
+//
+// A12 IST DER GRUND, WARUM DIESE TABELLE NICHT BLOSS DEKO IST. Im ersten Anlauf
+// war er 0/5 rot, und das war kein Befund am Riegel, sondern am HALT: er las nur
+// den Rueckgabewert, und der war zufaellig auch ohne Riegel `null` (die Buehne
+// stand noch auf einer Muell-Antwort aus dem Halt davor). Erst der Halt, der den
+// AUFRUF zaehlt statt des Ergebnisses, sieht den Unterschied.
+//
+// WAS KEINEN EIGENEN MUTANTEN HAT: Halt 3b (der echte Grabstein kommt trotzdem
+// durch). Er ist die Gegenrichtung zu Abschnitt 3 und faellt zusammen mit 1a —
+// derselbe Riegel, zwei Blickrichtungen. Ein eigener Mutant dafuer waere
+// derselbe wie A1.
+//
+// GRUEN GESEHEN, WO DAS GATE LAEUFT: auf der Gate-Maschine (Node v22.23.2) in
+// einer eigenen Buehne unter /var/tmp. Hier laeuft Node v22.22.1.
+//
+// Lauf: npx tsx tests/account-truth.smoke.mjs
+
+globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
+
+const { askAccountTruth, askFskOf } = await import('../src/app/lib/account-truth.ts');
+
+let rot = 0;
+const gefallen = [];
+function halt(name, ok, sagt) {
+  if (ok) { console.log(`  ok   ${name}`); return; }
+  rot++; gefallen.push(name);
+  console.error(`  FEHLT ${name}: ${sagt}`);
+}
+
+// ── Die Buehne: eine echte Software-Identitaet, damit `buildWhoamiUrl` wirklich
+// signiert. Ohne echten Schluessel faellt sie still auf die nackte Adresse
+// zurueck — der Lauf haette den Eigentuemer-Nachweis dann gar nicht messen
+// koennen und waere trotzdem gruen gewesen.
+const paar = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const identity = {
+  deviceId: 'AC-TE-ST-19-01',
+  keyType: 'jwk',
+  privateKeyJwk: await crypto.subtle.exportKey('jwk', paar.privateKey),
+  publicKeyJwk: await crypto.subtle.exportKey('jwk', paar.publicKey),
+};
+
+let gefragt = [];
+function antworte(spec) {
+  gefragt = [];
+  globalThis.fetch = async (url) => {
+    gefragt.push(String(url));
+    if (typeof spec === 'function') return spec(String(url));
+    return spec;
+  };
+}
+const jsonAntwort = (status, body) => ({
+  status,
+  ok: status >= 200 && status < 300,
+  json: async () => body,
+});
+
+// ── Abschnitt 0: Die Buehne steht ───────────────────────────────────────────
+// Ohne diesen Anker sagt Abschnitt 1 nichts: eine Adresse ohne Signatur wuerde
+// jeden Inhalts-Halt darunter unveraendert bestehen.
+antworte(jsonAntwort(200, { fsk_stufe: 6 }));
+await askAccountTruth(identity);
+halt('0a die Adresse traegt den Eigentuemer-Nachweis',
+  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]) && /[?&]ts=/.test(gefragt[0]),
+  `gefragt wurde: ${gefragt[0] ?? '(nichts)'} — ohne sig/ts gibt der Server die eigene AL-ID nicht heraus (1245), und dieser Lauf misst den Nachweis gar nicht`);
+
+// ── Abschnitt 1: Was der Server sagt, kommt an ──────────────────────────────
+antworte(jsonAntwort(410, { error: 'account_deleted' }));
+halt('1a 410 heisst geloescht', (await askAccountTruth(identity)).status === 'deleted',
+  'ein echter Grabstein (410) wurde nicht als Loeschung erkannt — dann erfaehrt das Geraet nie, dass sein Konto weg ist');
+
+antworte(jsonAntwort(200, { fsk_stufe: 12 }));
+const t1 = await askAccountTruth(identity);
+halt('1b die Stufe kommt aus der Antwort', t1.status === 'ok' && t1.fsk === 12,
+  `erwartet ok/12, bekommen ${JSON.stringify(t1)} — dann hinge die Stufe wieder am Rahmen`);
+
+antworte(jsonAntwort(200, { fsk_stufe: 18, al_id: 'AL-AB-CD-EF-12' }));
+const t2 = await askAccountTruth(identity);
+halt('1c die AL-ID kommt mit, wenn der Server sie gibt', t2.status === 'ok' && t2.alId === 'AL-AB-CD-EF-12',
+  `erwartet alId, bekommen ${JSON.stringify(t2)}`);
+
+antworte(jsonAntwort(200, { fsk_stufe: 18 }));
+const t3 = await askAccountTruth(identity);
+halt('1d ohne AL-ID in der Antwort bleibt sie leer', t3.status === 'ok' && t3.alId === undefined,
+  `erwartet keine alId, bekommen ${JSON.stringify(t3)} — ein erfundener Wert waere schlimmer als keiner`);
+
+// ── Abschnitt 2: Muell ist kein Wert ────────────────────────────────────────
+// Der Server gibt 0/6/12/16/18. Alles andere ist kaputt und darf nicht als Stufe
+// durchgehen — eine 99 oder ein "18" als Text waere sonst eine Stufe, die es
+// nicht gibt, und `applyAccountFsk` bekaeme sie ungeprueft.
+for (const kaputt of [13, 99, -1, '18', null, undefined, NaN, {}]) {
+  antworte(jsonAntwort(200, { fsk_stufe: kaputt }));
+  const t = await askAccountTruth(identity);
+  halt(`2a Stufe ${JSON.stringify(kaputt)} wird verworfen`, t.status === 'unknown',
+    `${JSON.stringify(kaputt)} kam als Stufe durch: ${JSON.stringify(t)}`);
+}
+
+// ── Abschnitt 3: UNSICHERHEIT LOESCHT NIE ───────────────────────────────────
+// Der Kern. Jeder Fehlschlag muss `unknown` sein — niemals `deleted`. Sonst ist
+// aus dem Loch eine Fern-Loeschung geworden, die jeder durch Stoeren der Leitung
+// ausloest, und der gute Fall bleibt dabei gruen.
+const unsicher = [
+  ['Netz weg', () => { throw new Error('network down'); }],
+  ['Server-Fehler 500', () => jsonAntwort(500, {})],
+  ['Konto unbekannt 404', () => jsonAntwort(404, { error: 'not_found' })],
+  ['Antwort unlesbar', () => ({ status: 200, ok: true, json: async () => { throw new Error('kein JSON'); } })],
+  ['Antwort leer', () => jsonAntwort(200, null)],
+  ['Antwort ist Text', () => jsonAntwort(200, 'account_deleted')],
+];
+for (const [was, spec] of unsicher) {
+  antworte(spec);
+  const t = await askAccountTruth(identity);
+  halt(`3a ${was} loescht nicht`, t.status === 'unknown',
+    `bei „${was}" kam ${t.status} heraus — alles ausser 'unknown' ist hier eine Waffe`);
+}
+
+// Und die Gegenrichtung dazu, damit Abschnitt 3 nicht durch ein pauschales
+// „immer unknown" bestanden wird: der ECHTE Grabstein muss weiter durchkommen.
+antworte(jsonAntwort(410, {}));
+halt('3b der echte Grabstein kommt trotzdem durch', (await askAccountTruth(identity)).status === 'deleted',
+  'nach dem Haerten kommt auch die echte Loeschung nicht mehr an — ein Riegel, der alles zumacht, ist keiner');
+
+// ── Abschnitt 4: Die Stufe eines ANDEREN Kontos (der Verwalter fragt) ───────
+antworte(jsonAntwort(200, { fsk_stufe: 18 }));
+halt('4a fremde Stufe kommt an', (await askFskOf('AC-KI-ND-00-01')) === 18,
+  'der Verwalter kann die Stufe seines Kindes nicht nachfragen — dann bliebe child_detached fuer ihn unbelegbar');
+halt('4b ohne Eigentuemer-Nachweis gefragt',
+  gefragt.length === 1 && gefragt[0] === '/whoami/AC-KI-ND-00-01',
+  `gefragt wurde: ${gefragt[0]} — fuer ein fremdes Konto gibt es keinen Nachweis zu fuehren, die Adresse muss nackt sein`);
+
+antworte(() => { throw new Error('network down'); });
+halt('4c fremde Stufe: Netz weg ist kein Wert', (await askFskOf('AC-KI-ND-00-01')) === null,
+  'ein Netz-Fehler lieferte eine Zahl');
+antworte(jsonAntwort(200, { fsk_stufe: 17 }));
+halt('4d fremde Stufe: Muell ist kein Wert', (await askFskOf('AC-KI-ND-00-01')) === null,
+  'eine Stufe, die es nicht gibt, kam durch');
+// 4e misst, dass gar nicht erst GEFRAGT wird — nicht nur, dass nichts
+// herauskommt. Der erste Anlauf prueffte allein den Rueckgabewert und blieb
+// gruen, obwohl der Riegel ausgebaut war: die Anfrage ging hinaus, und die
+// Antwort der Buehne war zufaellig Muell, also kam trotzdem `null` heraus
+// (gemessen: 0/5 rot). Darum hier eine brauchbare Antwort hinlegen und den
+// Aufruf selbst zaehlen.
+antworte(jsonAntwort(200, { fsk_stufe: 18 }));
+const ohneKennung = await askFskOf('');
+halt('4e ohne Kennung wird nicht gefragt', ohneKennung === null && gefragt.length === 0,
+  `Rueckgabe ${JSON.stringify(ohneKennung)}, Anfragen ${JSON.stringify(gefragt)} — eine leere Kennung ging als /whoami/ hinaus`);
+
+console.log();
+if (rot) {
+  console.error(`✗ account-truth: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`);
+  process.exit(1);
+}
+console.log('✓ account-truth: Unsicherheit loescht nie, und die echte Loeschung kommt trotzdem an.');
