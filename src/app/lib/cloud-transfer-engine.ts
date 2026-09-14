@@ -39,7 +39,7 @@ import {
   type TransferPass,
 } from '@/app/lib/transfer-gate';
 import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 /**
  * Bedingter Schreibvorgang abgewiesen, weil das Objekt schon existiert (HTTP 412).
@@ -67,8 +67,13 @@ interface UploadProgress {
   updatedAt: number;
 }
 
-function progressKey(transferId: string): string {
-  return PROGRESS_PREFIX + transferId;
+const progressKeyOf = localKeyFamily(PROGRESS_PREFIX, {
+  stays: "transport",
+  why: "Fortschritt eines geteilten Hochladens, um es auf diesem Gerät fortzusetzen.",
+});
+
+function progressKey(transferId: string): LocalKey {
+  return progressKeyOf(transferId);
 }
 
 function readProgress(transferId: string): UploadProgress | null {

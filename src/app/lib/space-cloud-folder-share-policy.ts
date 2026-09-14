@@ -21,8 +21,7 @@
  * intakt — nur der Dialog startet dann ohne Vorbelegung.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const PREFIX = 'aregoland_space_folder_share';
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export interface FolderSharePolicy {
   /** `all` = alle Mitglieder dürfen (kein Einschränken); `restricted` = nur die
@@ -38,8 +37,13 @@ export interface FolderSharePolicy {
   setAt: string;
 }
 
-function storageKey(spaceId: string, folderId: string): string {
-  return `${PREFIX}:${spaceId}:${folderId}`;
+const folderShareKey = localKeyFamily("aregoland_space_folder_share:", {
+  stays: "unserved",
+  why: "Die Ordner-Freigabe-Auswahl des Gründers reist zu keinem seiner anderen Geräte.",
+});
+
+function storageKey(spaceId: string, folderId: string): LocalKey {
+  return folderShareKey(`${spaceId}:${folderId}`);
 }
 
 /** Liest den Freigabe-Merker eines Ordners (oder `null`, wenn keiner da ist). */

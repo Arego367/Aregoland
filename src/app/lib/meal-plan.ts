@@ -22,9 +22,9 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-export const MEAL_PLAN_KEY = "aregoland_meal_plan";
+export const MEAL_PLAN_KEY = localKey("aregoland_meal_plan", { travels: "pot", pot: "meal_plan" });
 
 /** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
 export const POT_MEAL_PLAN = definePot<MealPlanEntry>("meal_plan");

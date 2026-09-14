@@ -9,10 +9,95 @@
 // `maybeDirectoryHeartbeat` solange der Schalter an ist, vor dem Cutoff erneut
 // (analog zum Invite-Heartbeat in use-inbox-listener).
 import { loadIdentity, signDirectoryRegistration, signDirectoryRemoval, saveAlId } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
-export const DISCOVERABLE_KEY = "aregoland_discoverable";
-const HEARTBEAT_KEY = "aregoland_directory_last_heartbeat";
+/**
+ * Der Hauptschalter „Öffentlich auffindbar".
+ *
+ * **Er reist zwischen den eigenen Geräten (1685).** Bis dahin lag er je Gerät,
+ * und die Suche liefert je Konto EINE Zeile: wer auf dem Handy „nicht
+ * auffindbar" wählte, blieb über die Verzeichnis-Zeile des Tablets weiter zu
+ * finden, das auf dem alten Stand stand. Ein Schutz, der nur auf einem Gerät
+ * gilt, ist keiner — und stehen bliebe dabei der freiere Zustand (**P16**).
+ * Der Topf `setting_discoverable` steht in `settings-sync.ts`; wie ein
+ * Fern-Wert ankommt, steht unten bei {@link internalApplyDiscoverable}.
+ */
+export const DISCOVERABLE_KEY = localKey("aregoland_discoverable", { travels: "pot", pot: "setting_discoverable" });
+
+/** Der Hauptschalter hat sich geändert (lokal oder von einem eigenen Gerät). */
+export const DISCOVERABLE_CHANGED_EVENT = "aregoland-discoverable-changed";
+
+/** Änderungs-Stempel des Hauptschalters; zeigt zugleich, ob dieses Gerät schon abgeglichen hat. */
+export const DISCOVERABLE_SYNC_AT_KEY = localKey("aregoland_app_setting_at_discoverable", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
+
+/** Der Schalter, wie er hier liegt — `null`: auf diesem Gerät nie gesetzt. */
+export function readDiscoverableSetting(): boolean | null {
+  const raw = readLocal(DISCOVERABLE_KEY);
+  return raw === "true" ? true : raw === "false" ? false : null;
+}
+
+/**
+ * Den Schalter ablegen und es sagen. Das Ereignis ist zugleich der Auslöser für
+ * den Verteiler — ohne es bliebe die Änderung auf diesem Gerät.
+ */
+export function setDiscoverableLocal(on: boolean): boolean {
+  const ok = writeLocal(DISCOVERABLE_KEY, String(on));
+  try { window.dispatchEvent(new Event(DISCOVERABLE_CHANGED_EVENT)); } catch { /* SSR */ }
+  return ok;
+}
+
+/**
+ * Empfangsseite des Topfes `setting_discoverable`.
+ *
+ * Beim ERSTEN Abgleich dieses Geräts (noch kein Stempel) gewinnt der schützende
+ * Stand: war der Schalter auf irgendeinem der beiden Geräte aus, bleibt er aus.
+ * Beide Geräte hielten ihn bis hierher je für sich, und keiner der beiden Stände
+ * ist „neuer" — ohne diese Regel tauschten sie beim ersten Treffen ihre Werte,
+ * und wer ihn aus hatte, stünde plötzlich im Verzeichnis. Danach gilt der
+ * zuletzt gesetzte Wert wie bei jeder Einstellung. Dieselbe Regel wie beim
+ * Feld-Set darunter ({@link internalApplyDiscoverableFields}).
+ *
+ * Und „auffindbar" gibt es nur zusammen mit „Anfragen erlaubt" (470): steht
+ * hier die Sperre, bleibt der Schalter aus, statt einen Zustand herzustellen,
+ * den die Einstellungs-Seite nie zuließe.
+ */
+export function internalApplyDiscoverable(value: unknown): void {
+  if (typeof value !== "boolean") return;
+  const everSynced = !!readLocal(DISCOVERABLE_SYNC_AT_KEY);
+  const local = readDiscoverableSetting();
+  let next = everSynced ? value : (local === false ? false : value);
+  if (next && readLocal(CONTACT_REQUEST_POLICY_KEY_NAME) === "block") next = false;
+  if (next === local) return;
+  setDiscoverableLocal(next);
+}
+
+/**
+ * Die eigene Verzeichnis-Zeile DIESES Geräts an den Schalter angleichen — nach
+ * einer Fern-Änderung. Ist er aus, geht die Zeile weg; ist er an, wird sie
+ * geschrieben. Scheitert das Entfernen (kein Netz), holt es der nächste
+ * {@link maybeDirectoryHeartbeat} nach.
+ */
+export async function reconcileDirectoryWithSwitch(): Promise<void> {
+  const identity = loadIdentity();
+  if (!identity?.deviceId) return;
+  if (readDiscoverableSetting() === true) await directoryRegister(identity.deviceId, identity.displayName ?? "");
+  else await directoryRemove(identity.deviceId);
+}
+
+/**
+ * Name des Schlüssels der Anfragen-Sperre, als Text. Bewusst kein Import aus
+ * `contact-request-policy.ts`: die Datei zieht diese hier (die Sperre schaltet
+ * „auffindbar" mit ab), und ein Kreis-Import wäre die teurere Lösung für einen
+ * Lesezugriff.
+ */
+const CONTACT_REQUEST_POLICY_KEY_NAME = "aregoland_contact_request_policy";
+const HEARTBEAT_KEY = localKey("aregoland_directory_last_heartbeat", {
+  stays: "transport",
+  why: "Wann DIESES Gerät seine Verzeichnis-Zeile zuletzt aufgefrischt hat.",
+});
 // 2 Tage — sicher vor dem 3-Tage-Cutoff des Servers.
 const HEARTBEAT_INTERVAL_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -26,7 +111,7 @@ const HEARTBEAT_INTERVAL_MS = 2 * 24 * 60 * 60 * 1000;
 //     Suche ausgeblendet (showAlId=false → GET /directory liefert al_id=null).
 //     Die lange Aregoland-ID (Adresse) läuft weiter, man bleibt über „Anfrage"
 //     erreichbar.
-export const DISCOVERABLE_FIELDS_KEY = "aregoland_discoverable_fields";
+export const DISCOVERABLE_FIELDS_KEY = localKey("aregoland_discoverable_fields", { travels: "pot", pot: "setting_discoverable_fields" });
 export type DiscoverableField = "alId" | "firstName" | "lastName" | "nickname";
 export interface DiscoverableFields {
   alId: boolean;
@@ -89,7 +174,10 @@ export const DISCOVERABLE_FIELDS_CHANGED_EVENT = "aregoland-discoverable-fields-
  * LWW-Stempel des Feld-Sets. Steht hier statt in `settings-sync.ts`, weil die
  * Erst-Übernahme unten wissen muss, ob dieses Gerät schon einmal abgeglichen hat.
  */
-export const DISCOVERABLE_FIELDS_SYNC_AT_KEY = "aregoland_app_setting_at_discoverable_fields";
+export const DISCOVERABLE_FIELDS_SYNC_AT_KEY = localKey("aregoland_app_setting_at_discoverable_fields", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
 
 const DISCOVERABLE_FIELD_NAMES: DiscoverableField[] = ["alId", "firstName", "lastName", "nickname"];
 
@@ -235,7 +323,17 @@ export async function directoryRemove(deviceId: string): Promise<boolean> {
 // Listener aufgerufen.
 export async function maybeDirectoryHeartbeat(): Promise<void> {
   try {
-    if (localStorage.getItem(DISCOVERABLE_KEY) !== "true") return;
+    if (localStorage.getItem(DISCOVERABLE_KEY) !== "true") {
+      // Aus, aber dieses Gerät hat seine Zeile noch (der Merker fällt erst mit
+      // einem gelungenen Entfernen): das Entfernen war gescheitert, etwa weil der
+      // Schalter von einem anderen eigenen Gerät kam, während hier kein Netz war
+      // (1685). Nachholen — sonst bliebe man bis zum Server-Ablauf auffindbar.
+      if (localStorage.getItem(HEARTBEAT_KEY)) {
+        const identity = loadIdentity();
+        if (identity?.deviceId) await directoryRemove(identity.deviceId);
+      }
+      return;
+    }
     const last = localStorage.getItem(HEARTBEAT_KEY);
     if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return;
     const identity = loadIdentity();

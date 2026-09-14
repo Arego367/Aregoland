@@ -19,14 +19,37 @@ const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const MARINE_URL = 'https://marine-api.open-meteo.com/v1/marine';
 const CLIMATE_URL = 'https://climate-api.open-meteo.com/v1/climate';
 
-import { dropLocal, writeLocal } from '@/app/lib/local-store';
+import { dropLocal, writeLocal, writeLocalBackground, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
-export const STORAGE_LOCATIONS = 'aregoland_weather_locations';
-export const STORAGE_ACTIVE = 'aregoland_weather_active_id';
+export const STORAGE_LOCATIONS = localKey("aregoland_weather_locations", { travels: "pot", pot: "setting_weather_locations" });
+export const STORAGE_ACTIVE = localKey("aregoland_weather_active_id", {
+  stays: "device",
+  why: "Welcher Standort auf diesem Gerät gerade aktiv ist; das kann der gerätegebundene GPS-Eintrag sein.",
+});
 const STORAGE_CACHE_PREFIX = 'aregoland_weather_cache_';
 const STORAGE_AIR_CACHE_PREFIX = 'aregoland_air_cache_';
 const STORAGE_MARINE_CACHE_PREFIX = 'aregoland_marine_cache_';
 const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
+
+// Die vier Abruf-Zwischenspeicher je Standort (1685). Jedes Gerät holt die
+// Vorhersage selbst frisch — gespiegelt wird nur, WELCHE Orte (Topf
+// `setting_weather_locations`), nie die Daten vom Anbieter.
+const weatherCacheKey = localKeyFamily(STORAGE_CACHE_PREFIX, {
+  stays: "cache",
+  why: "Zwischenspeicher der Wetter-Vorhersage je Standort; der nächste Abruf holt sie wieder.",
+});
+const airCacheKey = localKeyFamily(STORAGE_AIR_CACHE_PREFIX, {
+  stays: "cache",
+  why: "Zwischenspeicher der Luft-Werte je Standort; der nächste Abruf holt sie wieder.",
+});
+const marineCacheKey = localKeyFamily(STORAGE_MARINE_CACHE_PREFIX, {
+  stays: "cache",
+  why: "Zwischenspeicher der Küsten-Werte je Standort; der nächste Abruf holt sie wieder.",
+});
+const climateCacheKey = localKeyFamily(STORAGE_CLIMATE_CACHE_PREFIX, {
+  stays: "cache",
+  why: "Zwischenspeicher der Klima-Werte je Standort; der nächste Abruf holt sie wieder.",
+});
 
 // ── Native-Widget-Brücke (Aufgabe 1311; Tauri-Android-Pfad 497aq) ───────────
 // Wenn die App in der nativen Hülle läuft, pflegt sie ein Homescreen-Widget.
@@ -342,8 +365,13 @@ export const WEATHER_VALUE_DEFAULTS: WeatherValueId[] = [
 
 export const STORAGE_VIEW_PREFIX = 'aregoland.weather.view.v1.';
 
-function weatherViewStorageKey(deviceId: string | null | undefined): string {
-  return STORAGE_VIEW_PREFIX + (deviceId && deviceId.length > 0 ? deviceId : 'default');
+const weatherViewKey = localKeyFamily(STORAGE_VIEW_PREFIX, {
+  stays: "device",
+  why: "Die Wetter-Ansicht ist bewusst je Gerät.",
+});
+
+function weatherViewStorageKey(deviceId: string | null | undefined): LocalKey {
+  return weatherViewKey(deviceId && deviceId.length > 0 ? deviceId : 'default');
 }
 
 /**
@@ -411,8 +439,13 @@ export const WEATHER_HEADER_HOURS_MAX = 6;
 
 export const STORAGE_HEADER_HOURS_PREFIX = 'aregoland.weather.headerHours.v1.';
 
-function weatherHeaderHoursStorageKey(deviceId: string | null | undefined): string {
-  return STORAGE_HEADER_HOURS_PREFIX + (deviceId && deviceId.length > 0 ? deviceId : 'default');
+const weatherHeaderHoursKey = localKeyFamily(STORAGE_HEADER_HOURS_PREFIX, {
+  stays: "device",
+  why: "Anzahl der Vorschau-Stunden im Kopf der Startseite, je Gerät.",
+});
+
+function weatherHeaderHoursStorageKey(deviceId: string | null | undefined): LocalKey {
+  return weatherHeaderHoursKey(deviceId && deviceId.length > 0 ? deviceId : 'default');
 }
 
 /** Anzahl der Vorschau-Stunden laden (auf 0…MAX begrenzt, Default bei ungültig). */
@@ -484,7 +517,7 @@ export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHou
  * verlorener Schreibvorgang ist hier also wirklich egal — WERFEN ist es nicht,
  * denn er fliegt sonst mitten aus einem Hintergrund-Abruf heraus.
  *
- * **Bewusst NICHT über `writeLocal`.** Der ehrliche Weg zählt jede Ablehnung
+ * **Bewusst NICHT über `writeLocal`, sondern `writeLocalBackground`.** Der ehrliche Weg zählt jede Ablehnung
  * mit, und an diesem Zähler hängt der Riegel des Daten-Verteilers („ist bei
  * DIESEM Vorgang etwas nicht in den Speicher gekommen?", `0 App Modul.md`
  * 0.48). Ein Wetter-Abruf, der nebenher hereinkommt, würde einen gerade
@@ -492,12 +525,10 @@ export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHou
  * Markern in `chat-media.ts`. Ein Zwischenspeicher, den niemand vermisst,
  * darf keinen fremden Vorgang umstoßen.
  */
-function cacheWrite(key: string, snap: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(snap));
-  } catch {
-    /* Zwischenspeicher — der nächste Abruf holt ihn wieder. */
-  }
+function cacheWrite(key: LocalKey, snap: unknown): void {
+  // Still über den Hintergrund-Weg der Speicher-Tür: kein Merker, kein Zähler
+  // (siehe oben), und ein verlorener Schreibvorgang wirft nicht.
+  writeLocalBackground(key, JSON.stringify(snap));
 }
 
 
@@ -628,7 +659,7 @@ export function loadCachedSnapshot(locationId: string): WeatherSnapshot | null {
 }
 
 function saveCachedSnapshot(locationId: string, snap: WeatherSnapshot): void {
-  cacheWrite(STORAGE_CACHE_PREFIX + locationId, snap);
+  cacheWrite(weatherCacheKey(locationId), snap);
   window.dispatchEvent(
     new CustomEvent('aregoland-weather-snapshot-changed', { detail: { locationId } }),
   );
@@ -778,7 +809,7 @@ export function loadCachedAirQuality(locationId: string): AirQualitySnapshot | n
 }
 
 function saveCachedAirQuality(locationId: string, snap: AirQualitySnapshot): void {
-  cacheWrite(STORAGE_AIR_CACHE_PREFIX + locationId, snap);
+  cacheWrite(airCacheKey(locationId), snap);
   window.dispatchEvent(
     new CustomEvent('aregoland-air-snapshot-changed', { detail: { locationId } }),
   );
@@ -879,7 +910,7 @@ export function loadCachedMarine(locationId: string): MarineSnapshot | null {
 }
 
 function saveCachedMarine(locationId: string, snap: MarineSnapshot): void {
-  cacheWrite(STORAGE_MARINE_CACHE_PREFIX + locationId, snap);
+  cacheWrite(marineCacheKey(locationId), snap);
   window.dispatchEvent(
     new CustomEvent('aregoland-marine-snapshot-changed', { detail: { locationId } }),
   );
@@ -1035,7 +1066,7 @@ export function loadCachedClimate(locationId: string): ClimateSnapshot | null {
 }
 
 function saveCachedClimate(locationId: string, snap: ClimateSnapshot): void {
-  cacheWrite(STORAGE_CLIMATE_CACHE_PREFIX + locationId, snap);
+  cacheWrite(climateCacheKey(locationId), snap);
   window.dispatchEvent(
     new CustomEvent('aregoland-climate-snapshot-changed', { detail: { locationId } }),
   );

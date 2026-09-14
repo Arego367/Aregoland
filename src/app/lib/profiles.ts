@@ -19,12 +19,24 @@
  */
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
-import { signIdentityUnlink, signIdentitySeparate, type UserIdentity } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { signIdentityUnlink, signIdentitySeparate, type UserIdentity, EUDI_HASH_KEY, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { writeLocal, localKey, localKeyFamily, movedLocalKey } from "@/app/lib/local-store";
 
-const PROFILES_KEY = "aregoland_profiles";
-const ACTIVE_PROFILE_KEY = "aregoland_active_profile_id";
+const PROFILES_KEY = localKey("aregoland_profiles", {
+  stays: "device",
+  why: "Liste der Profile, die auf diesem Gerät liegen.",
+});
+const ACTIVE_PROFILE_KEY = localKey("aregoland_active_profile_id", {
+  stays: "device",
+  why: "Welches Profil gerade im Speicher DIESES Geräts liegt.",
+});
 const PROFILE_PREFIX = "__p_"; // gefolgt von <profileId>__<originalKey>
+// Der weggelegte Stand eines Profils (1685). Er reist nicht: welches Profil
+// gerade aktiv ist und was daneben liegt, beschreibt dieses Gerät.
+const profileSnapshotKey = localKeyFamily(PROFILE_PREFIX, {
+  stays: "device",
+  why: "Weggelegter Stand eines gerade nicht aktiven Profils auf diesem Gerät.",
+});
 
 const NON_PROFILE_SCOPED_KEYS = new Set([
   PROFILES_KEY,
@@ -127,7 +139,6 @@ function profileSnapshotPrefix(id: string): string {
 }
 
 function snapshotActive(profileId: string): void {
-  const prefix = profileSnapshotPrefix(profileId);
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
@@ -135,7 +146,7 @@ function snapshotActive(profileId: string): void {
   }
   for (const k of keys) {
     const v = localStorage.getItem(k);
-    if (v != null) writeLocal(prefix + k, v);
+    if (v != null) writeLocal(profileSnapshotKey(profileSnapshotPrefix(profileId).slice(PROFILE_PREFIX.length) + k), v);
     localStorage.removeItem(k);
   }
 }
@@ -152,7 +163,8 @@ function restoreFromSnapshot(profileId: string): void {
     }
   }
   for (const [orig, val] of restoreOps) {
-    writeLocal(orig, val);
+    // Ein Umzug: der Schlüssel war vor dem Weglegen genau so da (1685).
+    writeLocal(movedLocalKey(orig), val);
     localStorage.removeItem(prefix + orig);
   }
 }
@@ -234,8 +246,8 @@ export async function createSeparatedProfile(
   // 1445: Ein abgespaltenes Profil ohne abgelegte Identität ist kein Profil —
   // die Oberfläche lädt direkt hinein neu. Also abbrechen statt weiterlaufen;
   // `ProfilesTab` fängt den Fehler und zeigt „konnte nicht angelegt werden".
-  if (!writeLocal("aregoland_identity", JSON.stringify(identity))
-      || !writeLocal("aregoland_eudi_hash", eudiHash)) {
+  if (!writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(identity))
+      || !writeLocal(EUDI_HASH_KEY, eudiHash)) {
     throw new Error("profile_storage_full");
   }
   // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim

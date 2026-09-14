@@ -53,15 +53,27 @@ import { ensureMediaPermission } from '@/app/lib/native/media-permission';
 // 939: Das Foto-Backup lädt VON SELBST hoch — es wartet im Mobilfunk aufs WLAN,
 // solange „Auch im Mobilfunk hochladen" aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PHOTO_BACKUP_OBSERVER_OWNER = 'cloud-backup';
 
 export const AUFNAHMEN_FOLDER_NAME = 'Aufnahmen';
 
 const PREF_KEY_PREFIX = 'aregoland.photoBackup.enabled.v1.';
+const enabledPrefKey = localKeyFamily(PREF_KEY_PREFIX, {
+  stays: "device",
+  why: "Ob DIESES Gerät seine Galerie automatisch sichert; braucht die Berechtigung dieses Geräts.",
+});
 const FOLDER_ID_KEY_PREFIX = 'aregoland.photoBackup.folderId.v1.';
+const folderIdKey = localKeyFamily(FOLDER_ID_KEY_PREFIX, {
+  stays: "cache",
+  why: "Gemerkte Wolke-Ordner-Kennung für die Aufnahmen dieses Geräts.",
+});
 const RETRY_QUEUE_KEY_PREFIX = 'aregoland.photoBackup.retryQueue.v1.';
+const retryQueueKey = localKeyFamily(RETRY_QUEUE_KEY_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange fehlgeschlagener Hochladungen dieses Geräts.",
+});
 
 let cleanupFn: (() => void) | null = null;
 let activeIdentity: UserIdentity | null = null;
@@ -78,7 +90,7 @@ export function isPhotoBackupEnabledPref(deviceId: string): boolean {
 export function setPhotoBackupEnabledPref(deviceId: string, enabled: boolean): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    if (enabled) writeLocal(PREF_KEY_PREFIX + deviceId, '1');
+    if (enabled) writeLocal(enabledPrefKey(deviceId), '1');
     else localStorage.removeItem(PREF_KEY_PREFIX + deviceId);
   } catch { /* Quota egal — der Toggle-State ist nicht kritisch */ }
 }
@@ -90,7 +102,7 @@ function getCachedFolderId(deviceId: string): string | null {
 
 function setCachedFolderId(deviceId: string, id: string): void {
   if (typeof localStorage === 'undefined') return;
-  writeLocal(FOLDER_ID_KEY_PREFIX + deviceId, id);
+  writeLocal(folderIdKey(deviceId), id);
 }
 
 function loadRetryQueue(deviceId: string): PhotoBackupItem[] {
@@ -110,7 +122,7 @@ function saveRetryQueue(deviceId: string, items: PhotoBackupItem[]): void {
     // Drop am Anfang: bei Überlauf das älteste Item rausschmeißen, die
     // neuesten 500 behalten. Neue Fehlversuche werden ans Ende gepusht
     // (processQueue), darum die letzten 500 statt der ersten.
-    else writeLocal(RETRY_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-500)));
+    else writeLocal(retryQueueKey(deviceId), JSON.stringify(items.slice(-500)));
   } catch { /* Quota-egal */ }
 }
 

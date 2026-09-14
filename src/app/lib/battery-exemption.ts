@@ -20,10 +20,13 @@
  */
 
 import { nativeBatteryUnrestricted, nativeRequestBatteryUnrestricted } from '@/app/lib/native/bridge';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Merker: Haben wir schon einmal von selbst gefragt? */
-const ASKED_KEY = 'aregoland_battery_exemption_asked';
+const ASKED_KEY = localKey("aregoland_battery_exemption_asked", {
+  stays: "marker",
+  why: "Einmal-Merker: die Akku-Ausnahme wurde auf diesem Gerät schon erfragt.",
+});
 
 /**
  * Nach dem Start kurz warten, bevor gefragt wird. Der Dialog soll nicht in den

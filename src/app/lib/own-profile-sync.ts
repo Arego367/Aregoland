@@ -36,17 +36,20 @@ import {
   type BirthdayParts,
   type AgeUnit,
 } from "@/app/lib/birthday";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { IDENTITY_STORAGE_KEY as IDENTITY_KEY } from "@/app/auth/identity";
 
-const PROFILE_KEY = "aregoland_profile";
-const IDENTITY_KEY = "aregoland_identity";
+export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
 /**
  * LWW-Stempel-Schlüssel = wann das Profil ZULETZT WIRKLICH GEÄNDERT wurde, NICHT
  * wann zuletzt abgeglichen/initialisiert wurde (Aufgabe 483, Ursache B — „wann
  * geändert, nicht wann aktualisiert"). Die Engine verwaltet ihn über `atKey`;
  * der bestehende Schlüssel bleibt, damit kein Stempel verloren geht.
  */
-const SYNC_AT_KEY = "aregoland_own_profile_sync_at";
+const SYNC_AT_KEY = localKey("aregoland_own_profile_sync_at", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_OWN_PROFILE = defineValuePot("own_profile");

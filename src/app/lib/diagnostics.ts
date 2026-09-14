@@ -93,7 +93,7 @@ import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
 import { loadTheme } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, type LocalKey, localKeyFamily } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -143,18 +143,27 @@ interface DiagEntry {
 
 const MAX_ENTRIES = 240;
 
-const storageKey = (id: ProbeId) => `aregoland_diag_${id}`;
-const enabledKey = (id: ProbeId) => `aregoland_diag_${id}_enabled`;
+// Die Sonden-Schlüssel sind EINE Familie (1685): Mitschnitt, Schalter und
+// Wasserzeichen bleiben alle auf diesem Gerät.
+const diagKey = localKeyFamily("aregoland_diag_", {
+  stays: "diagnostics",
+  why: "Mitschnitte der Diagnose-Sonden dieses Geräts samt Schaltern und Sende-Wasserzeichen.",
+});
+const storageKey = (id: ProbeId) => diagKey(id);
+const enabledKey = (id: ProbeId) => diagKey(`${id}_enabled`);
 // 619: „bereits gesendet"-Wasserzeichen je Sonde. Statt nach dem Senden ALLES zu
 // löschen (Alt-Verhalten 569b), merkt sich das Gerät den Zeitstempel des zuletzt
 // an den Support gesendeten Ereignisses. Beim nächsten Senden geht nur NEUES
 // (t > Wasserzeichen) mit — der Nutzer muss nichts löschen oder markieren, schon
 // gesendete Schritte tauchen kein zweites Mal im Support auf. Aras (619): „bereits
 // gesendete Daten nicht mehr mitsenden".
-const sentUntilKey = (id: ProbeId) => `aregoland_diag_${id}_sent_until`;
+const sentUntilKey = (id: ProbeId) => diagKey(`${id}_sent_until`);
 // Anruf-Diagnose hat ein eigenes Modul (call-diagnostics.ts); ihr Wasserzeichen
 // liegt aber hier mit, weil das Support-Bündel an EINER Stelle gebaut wird.
-const CALL_SENT_KEY = "aregoland_call_diag_sent_until";
+const CALL_SENT_KEY = localKey("aregoland_call_diag_sent_until", {
+  stays: "diagnostics",
+  why: "Wasserzeichen, bis wohin die Anruf-Diagnose dieses Geräts schon an den Support ging.",
+});
 
 function readSentUntil(key: string): number {
   try {
@@ -164,7 +173,7 @@ function readSentUntil(key: string): number {
   }
 }
 
-function writeSentUntil(key: string, t: number): void {
+function writeSentUntil(key: LocalKey, t: number): void {
   writeLocal(key, String(t));
 }
 
@@ -431,7 +440,7 @@ export function redactDiagnosticsForPublic(text: string): string {
 export interface SupportDiagnosticsBuild {
   text: string | null;
   /** Pro Quelle (Sonde/Anruf) das höchste mitgesendete Zeitstempel-Wasserzeichen. */
-  watermarks: Array<{ key: string; t: number }>;
+  watermarks: Array<{ key: LocalKey; t: number }>;
 }
 
 /**
@@ -445,7 +454,7 @@ export interface SupportDiagnosticsBuild {
  */
 export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): SupportDiagnosticsBuild {
   const blocks: string[] = [];
-  const watermarks: Array<{ key: string; t: number }> = [];
+  const watermarks: Array<{ key: LocalKey; t: number }> = [];
 
   if (isCallDiagnosticsEnabled()) {
     const since = readSentUntil(CALL_SENT_KEY);
@@ -477,7 +486,7 @@ export function buildSupportDiagnostics(probeTitle: (id: ProbeId) => string): Su
  * Nutzer erneut senden, und dieselben Schritte gehen wieder mit. Die Mitschriebe
  * bleiben auf dem Gerät (kein Löschen mehr) — der Diagnose-Bereich zeigt sie weiter.
  */
-export function commitSupportDiagnosticsSent(watermarks: Array<{ key: string; t: number }>): void {
+export function commitSupportDiagnosticsSent(watermarks: Array<{ key: LocalKey; t: number }>): void {
   for (const w of watermarks) writeSentUntil(w.key, w.t);
 }
 
@@ -1163,7 +1172,10 @@ function installNetworkProbe(): void {
 }
 
 /** Wasserstand der schon übernommenen nativen Push-Zeilen (ms). */
-const NATIVE_PUSH_WATERMARK_KEY = "aregoland_diag_native_push_seen";
+const NATIVE_PUSH_WATERMARK_KEY = localKey("aregoland_diag_native_push_seen", {
+  stays: "diagnostics",
+  why: "Wasserstand der schon übernommenen nativen Push-Zeilen dieses Geräts.",
+});
 
 /**
  * Übernimmt die `fcm:push`-Zeilen aus dem persistenten nativen Mitschnitt in die

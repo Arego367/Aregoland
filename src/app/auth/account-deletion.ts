@@ -12,7 +12,7 @@ import { signData } from '@/app/auth/crypto';
 import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
 import { clearIdbMirror } from '@/app/lib/native/idb-mirror';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 
 export type DeleteAccountResult =
   | { ok: true; deletedCount: number }
@@ -191,7 +191,9 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
     }
     localStorage.clear();
     for (const [k, v] of Object.entries(preserved)) {
-      writeLocal(k, v);
+      // Ein Umzug über das Leeren hinweg, kein eigener Schlüssel (1685): der Wert
+      // war eben noch da und kommt unverändert zurück.
+      writeLocal(movedLocalKey(k), v);
     }
   } catch {}
   try { sessionStorage.clear(); } catch {}

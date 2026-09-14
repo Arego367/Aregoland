@@ -23,8 +23,7 @@
  * startet dann nur ohne Vorbelegung, und ohne Merker wird nicht mehr erneuert.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const PREFIX = 'aregoland_space_delegation';
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export interface DelegationPolicy {
   /** Rollen-Namen, die „darf verwalten" (`manage`) bekommen haben. */
@@ -39,8 +38,13 @@ export interface DelegationPolicy {
   expiresAt: number;
 }
 
-function storageKey(spaceId: string): string {
-  return `${PREFIX}:${spaceId}`;
+const delegationKey = localKeyFamily("aregoland_space_delegation:", {
+  stays: "unserved",
+  why: "Der Verwalter-Rechte-Merker des Gründers liegt nur auf dem Gerät, auf dem er ihn gesetzt hat.",
+});
+
+function storageKey(spaceId: string): LocalKey {
+  return delegationKey(spaceId);
 }
 
 /** Liest den Verwalter-Rechte-Merker eines Hauses (oder `null`, wenn keiner da

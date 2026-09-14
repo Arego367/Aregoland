@@ -30,7 +30,7 @@
  * mehrere Häuser haben, und in einem Topf überschriebe eins das andere.
  */
 
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * WARUM der Anker nicht durchging. Die Trennung folgt nicht dem HTTP-Status,
@@ -87,7 +87,10 @@ export type SpaceAnchorFailure = {
   attempts: number;
 };
 
-export const SPACE_ANCHOR_FAILURE_KEY = "aregoland_space_anchor_failed";
+export const SPACE_ANCHOR_FAILURE_KEY = localKey("aregoland_space_anchor_failed", {
+  stays: "transport",
+  why: "Stand der Wiederholung, wenn der Gründer-Anker am Server scheitert.",
+});
 
 /** Feuert bei jeder Änderung am Topf — die Anzeige hängt daran. */
 export const SPACE_ANCHOR_FAILURE_EVENT = "aregoland-space-anchor-failed";

@@ -24,7 +24,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 const KEY_PREFIX = "aregoland.autofetch.limit.v1.";
 
@@ -55,9 +55,14 @@ export const AUTO_FETCH_UNLIMITED: AutoFetchLimit = Infinity;
 /** Immer fragen: nichts wird selbst geholt. */
 export const AUTO_FETCH_NONE: AutoFetchLimit = 0;
 
-function limitKey(): string | null {
+const limitKeyOf = localKeyFamily(KEY_PREFIX, {
+  stays: "device",
+  why: "Ab welcher Größe nachgefragt wird, hängt an Netz und Speicher dieses Geräts.",
+});
+
+function limitKey(): LocalKey | null {
   const deviceId = loadIdentity()?.deviceId;
-  return deviceId ? KEY_PREFIX + deviceId : null;
+  return deviceId ? limitKeyOf(deviceId) : null;
 }
 
 /**

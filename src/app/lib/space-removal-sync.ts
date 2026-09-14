@@ -40,10 +40,13 @@ import {
   verifySpaceRemoval,
   type SpaceRemoval,
 } from "@/app/lib/space-removal";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Nachweis-Buchs (Haus-ID → Geräte-ID → Nachweis). */
-export const SPACE_REMOVAL_PROOFS_KEY = "aregoland_space_removal_proofs";
+export const SPACE_REMOVAL_PROOFS_KEY = localKey("aregoland_space_removal_proofs", {
+  travels: "space",
+  how: "Unterschriebene Rauswurf-Nachweise reisen im Haus-Abgleich.",
+});
 
 /**
  * Mindestabstand zwischen zwei Antworten an DENSELBEN Peer für DASSELBE Haus.

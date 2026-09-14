@@ -52,9 +52,12 @@ import {
   clearTombstone,
   isResurrection,
 } from '@/app/lib/device-sync-tombstones';
-import { readLocalList, writeLocal } from "@/app/lib/local-store";
+import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORE_KEY = 'aregoland_space_cloud_folder_secrets';
+const STORE_KEY = localKey("aregoland_space_cloud_folder_secrets", {
+  travels: "space",
+  how: "Speicher-Geheimnisse der Haus-Wolke reisen verschlüsselt im Haus-Abgleich an die Brücken-Geräte.",
+});
 const POT = 'space_folder_secret'; // Lösch-Notiz-Topf (370)
 const NOTIFY = 'aregoland-space-cloud-folder-secrets-changed'; // UI-Reaktivität
 

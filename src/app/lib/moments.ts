@@ -16,7 +16,7 @@ import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure } from "@/app/lib/local-store";
+import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
   readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
@@ -427,7 +427,7 @@ function dropMomentMedia(ids: readonly (string | undefined)[]): void {
   void deleteMomentMedia(clean).catch(() => { /* der Aufräum-Lauf holt es */ });
 }
 
-export const MOMENTS_KEY = "aregoland_moments";
+export const MOMENTS_KEY = localKey("aregoland_moments", { travels: "pot", pot: "moment" });
 /**
  * Deckel des WARMEN Feeds: die neuesten N Momente liegen im Schlüssel-Speicher.
  *
@@ -1665,7 +1665,10 @@ const SYNC_MEDIA_BUDGET = 6_000_000;
 
 /** Erster Start nach dem Einbau: so viele Momente (neueste zuerst) nachreichen. */
 const SYNC_BACKFILL_CAP = 30;
-const SYNC_BACKFILL_KEY = "aregoland_moments_sync_backfill";
+const SYNC_BACKFILL_KEY = localKey("aregoland_moments_sync_backfill", {
+  stays: "marker",
+  why: "Einmal-Merker: der alte Bestand an Momenten wurde schon an den Verteiler nachgereicht.",
+});
 
 /** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
 let applyingSynced = false;
@@ -1995,8 +1998,13 @@ function pendingSlot(item: PendingMomentItem): string {
   return `p:${item.momentId}`;
 }
 
-function pendingKey(roomId: string): string {
-  return `${PENDING_PREFIX}${roomId}`;
+const pendingKeyOf = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Momente, Rückzüge, Reaktionen und Kommentare.",
+});
+
+function pendingKey(roomId: string): LocalKey {
+  return pendingKeyOf(roomId);
 }
 
 export function loadMomentPending(roomId: string): PendingMomentItem[] {

@@ -51,7 +51,7 @@
  */
 import { loadIdentity } from '@/app/auth/identity';
 import { storageFitBlocker } from '@/app/lib/storage-limit';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const DB_NAME = 'aregoland-space-download-vault';
 const DB_VERSION = 1;
@@ -186,7 +186,10 @@ function dispatchChanged(): void {
 // räumen, aber nicht immer zugleich — und genau die Fälle, in denen die
 // Datenbank fällt, sind die häufigen.
 
-const KEPT_KEY = 'aregoland_space_download_kept_v1';
+const KEPT_KEY = localKey("aregoland_space_download_kept_v1", {
+  stays: "device",
+  why: "Welche Einträge auf DIESEM Gerät vollständig lagen.",
+});
 /** Mehr als so viele Kennungen braucht niemand — ältere fallen hinten raus. */
 const KEPT_MAX = 500;
 

@@ -4063,6 +4063,50 @@ SMOKE_TESTS=(
   # Fehlermeldung es selbst — sie nennt seit 1662i ausdruecklich die Moeglichkeit,
   # dass nicht der Topf kaputt ist, sondern dieser Lauf zu eng.
   tests/sync-pot-registered.smoke.mjs
+  # SPEICHER-TUER (1685) — ein Schluessel traegt seine REICHWEITE.
+  # Die dritte Tuer, eine Ebene unter den beiden oben. Jene greifen, sobald eine
+  # Funktion etwas VERSCHICKT; wer nur fuer sich speicherte, kam an beiden vorbei.
+  # Gemessen blieben so Daten eines Menschen auf dem Geraet liegen, auf dem sie
+  # entstanden — darunter Schutz-Schalter wie „nicht auffindbar", die dadurch nur
+  # dort galten, wo man sie umgelegt hatte.
+  # Die harte Haelfte ist der UEBERSETZER: `writeLocal` nimmt nur noch eine Marke,
+  # und die entsteht allein ueber `localKey`/`localKeyFamily` MIT Reichweite. Ein
+  # roher Text uebersetzt nicht — das faengt schon Phase 0 (`tsc --noEmit`).
+  # DIESER Lauf faengt, was ein Typ nicht verlangen kann — dieselbe Naht wie 1662:
+  # deklarieren ist nicht anmelden. Geprueft: keine geschmiedete Marke
+  # (`as LocalKey`, `@ts-ignore`) am Schreibaufruf, kein `.setItem` am Weg vorbei,
+  # jede Antwort traegt einen SATZ (ein „bleibt hier" ohne Grund waere eine
+  # erzwungene Leerstelle), jeder Name hat EINE Antwort, und der Umzugs-Griff
+  # `movedLocalKey` steht nur an den benannten Stellen mit Bauform-Bedingung.
+  # RATSCHE: `tests/local-key-unserved.json` haelt die 50 Bestands-Luecken fest
+  # („gehoert einem Menschen, nichts traegt es"). Die Liste darf SCHRUMPFEN, aber
+  # eine neue Funktion kann sich nicht still dazulegen — sie baut einen Topf oder
+  # begruendet das Geraet. Das ist kein Schalter (S12): die Liste ist eine
+  # Obergrenze, keine Anmeldung, und wer seine Zeile vergisst, wird rot.
+  # KEIN `pot:`-Feld-Muster (der Fehler aus 1641az): gezaehlt wird die
+  # DEKLARATION, nicht ein gleichnamiges Feld irgendwo im Baum.
+  # Gegenproben vor dem Eintragen, Baum unveraendert gruen (3785 ok / 0 Fehler):
+  # roher Text als Schluessel → tsc rot (TS2345); Marke per Typ-Umwandlung
+  # geschmiedet → rot; Grund auf „lokal" verkuerzt → rot; Schutz-Schalter
+  # `aregoland_discoverable` auf „stays: device" umgebogen → rot; neuer
+  # `unserved`-Schluessel nicht auf der Liste → rot, UND die Gegenrichtung
+  # (Liste nennt einen Schluessel, den es nicht mehr gibt) ebenfalls rot.
+  tests/local-key-reach.smoke.mjs
+  # SCHUTZ-SCHALTER REISEN — und im Zweifel bleibt der SICHERE Stand (1685).
+  # Die vier aus der Messung: `contact-request-policy`, `menschen-unknown`,
+  # `aregoland_discoverable`, `aregoland_privacy_visibility`. Hier ist eine
+  # falsche Antwort teurer als gar keine, darum ein eigener Lauf neben der
+  # Reichweiten-Pruefung: die sieht, DASS „reist" dasteht, nicht, dass es stimmt.
+  # Der Kern ist der Erst-Abgleich (P16): treffen zwei Geraete mit verschiedenem
+  # Stand aufeinander, gewinnt NICHT der neuere Zeitstempel, sondern der
+  # engere Zustand — sonst hebt ein Tablet, das nie jemand angefasst hat, mit
+  # seiner offenen Voreinstellung die Sperre vom Handy auf. Erst NACH dem ersten
+  # Abgleich lockert ein neuerer Fern-Wert kontoweit.
+  # Geprueft in beide Richtungen je Schalter, dazu die Sichtbarkeits-Liste
+  # (Schnittmenge statt Vereinigung), die Kopplung (kommt die Anfragen-Sperre
+  # herein, geht „auffindbar" mit aus) und der Server-Weg (lokal „block" schlaegt
+  # einen offenen Server-Stand durch und wird ihm zurueckgeschrieben).
+  tests/protection-settings-sync.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos
   # die ich da in Momente gepostet habe. Eines ist zu sehen, was Mia gepostet hat

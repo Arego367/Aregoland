@@ -24,9 +24,9 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-export const RECIPES_KEY = "aregoland_recipes";
+export const RECIPES_KEY = localKey("aregoland_recipes", { travels: "pot", pot: "recipe" });
 
 /** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
 export const POT_RECIPE = definePot<Recipe>("recipe");

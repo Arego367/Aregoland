@@ -24,7 +24,7 @@
  */
 
 import type { NestArea } from "@/app/lib/nest/nest-types";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 /** Die drei Byte-Bereiche mit Auto-Aufnahme-Schalter. */
 export type NestCaptureArea = Extract<NestArea, "photos" | "videos" | "documents">;
@@ -47,8 +47,13 @@ const KEY_PREFIX = "aregoland.nestCapture.v1.";
 /** Feuert bei jeder Schalter-Änderung — UI + Capture-Manager hören darauf. */
 export const NEST_CAPTURE_CHANGED_EVENT = "aregoland-nest-capture-changed";
 
-function key(deviceId: string, area: NestCaptureArea): string {
-  return `${KEY_PREFIX}${deviceId}.${area}`;
+const captureKey = localKeyFamily(KEY_PREFIX, {
+  stays: "device",
+  why: "Ob DIESES Gerät seine Galerie selbst ins Nest einspeist.",
+});
+
+function key(deviceId: string, area: NestCaptureArea): LocalKey {
+  return captureKey(`${deviceId}.${area}`);
 }
 
 /**

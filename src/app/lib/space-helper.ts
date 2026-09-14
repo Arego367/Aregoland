@@ -25,10 +25,13 @@ import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { isOnCellular } from '@/app/lib/network-type';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 
-const STORAGE_KEY = 'aregoland_network_helper';
+const STORAGE_KEY = localKey("aregoland_network_helper", {
+  stays: "device",
+  why: "Ob DIESES Gerät als Netzwerk-Helfer eine eigene Verbindung hält.",
+});
 const HELPER_CHANGED_EVENT = 'aregoland-helper-changed';
 const RELAY_RING_CAP = 200;
 const RECONNECT_DELAY_MS = 4000;

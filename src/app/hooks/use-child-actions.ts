@@ -1,7 +1,7 @@
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
@@ -53,6 +53,7 @@ import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
 import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
+import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -790,13 +791,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (msg.firstName !== undefined) profile.firstName = msg.firstName;
       if (msg.lastName !== undefined) profile.lastName = msg.lastName;
       if (msg.nickname !== undefined) profile.nickname = msg.nickname;
-      writeLocal('aregoland_profile', JSON.stringify(profile));
+      writeLocal(PROFILE_KEY, JSON.stringify(profile));
       const idRaw = localStorage.getItem('aregoland_identity');
       if (idRaw) {
         const id = JSON.parse(idRaw);
         const fullName = [msg.firstName, msg.lastName].filter(Boolean).join(' ');
         if (fullName) id.displayName = fullName;
-        writeLocal('aregoland_identity', JSON.stringify(id));
+        writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
       }
       window.dispatchEvent(new Event('aregoland-profile-updated'));
     } catch {}
@@ -869,13 +870,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (p.contactEntries !== undefined) current.contactEntries = p.contactEntries;
         // Kernfelder zuerst OHNE Avatar speichern — ein großes Avatar-Base64 darf
         // bei knappem Speicher (Quota) nicht Name/Kontaktdaten mitreißen.
-        writeLocal('aregoland_profile', JSON.stringify(current));
+        writeLocal(PROFILE_KEY, JSON.stringify(current));
         const idRaw = localStorage.getItem('aregoland_identity');
         if (idRaw) {
           const id = JSON.parse(idRaw);
           const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
           if (fullName) id.displayName = fullName;
-          writeLocal('aregoland_identity', JSON.stringify(id));
+          writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
         }
         stored = true;
         // Avatar separat nachziehen — schlägt das fehl (Quota), bleiben die
@@ -883,7 +884,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         if (p.avatarBase64 !== undefined) {
           try {
             current.avatarBase64 = p.avatarBase64;
-            writeLocal('aregoland_profile', JSON.stringify(current));
+            writeLocal(PROFILE_KEY, JSON.stringify(current));
           } catch { /* Avatar zu groß — Kernprofil bleibt erhalten */ }
         }
         window.dispatchEvent(new Event('aregoland-profile-updated'));
@@ -965,7 +966,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           delete id.is_child;
           id.guardians = [];
           id.accountType = 'adult';
-          writeLocal('aregoland_identity', JSON.stringify(id));
+          writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
         }
         // 989: eigenständig → keine Verwalter-Sperren mehr, auch keine Merker.
         clearGuardianLocks();

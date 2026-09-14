@@ -98,7 +98,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
-import { markChildDeviceForResend } from "@/app/lib/child-settings-resend";
+import { markChildDeviceForResend, CHILD_VISIBLE_SPACES_KEY, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
@@ -159,7 +159,6 @@ interface ChildGuardianSettings {
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
-const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
 
 // 417s: Anzeigenamen eines Verwalters für die „Meine Verwalter"-Liste auflösen.
 // Gleiche lokale Quelle wie die Menschen-Liste (geteiltes Profil, dann Kontakt) —
@@ -1629,7 +1628,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       try {
         const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
         map[activeChild.child_id] = next;
-        writeLocal('aregoland_child_visible_spaces', JSON.stringify(map));
+        writeLocal(CHILD_VISIBLE_SPACES_KEY, JSON.stringify(map));
       } catch {}
       void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(next));
     };

@@ -1,4 +1,4 @@
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // 1215: konfigurierbare Schwelle, ab der ein Raum auf MLS (RFC 9420) statt
 // Sender Keys schaltet. Hartkodiert wäre fragil — bei realem Test kann sich
@@ -8,7 +8,10 @@ import { writeLocal } from "@/app/lib/local-store";
 //   2. Build-Env `VITE_MLS_THRESHOLD_MEMBERS`
 //   3. Default `DEFAULT_MLS_THRESHOLD_MEMBERS`
 
-export const MLS_THRESHOLD_STORAGE_KEY = 'aregoland_mls_threshold';
+export const MLS_THRESHOLD_STORAGE_KEY = localKey("aregoland_mls_threshold", {
+  stays: "device",
+  why: "Test-Schalter für die MLS-Schwelle, bewusst je Gerät.",
+});
 export const DEFAULT_MLS_THRESHOLD_MEMBERS = 1000;
 
 function readLocalOverride(): number | null {

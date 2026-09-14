@@ -15,7 +15,7 @@ import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-event
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import {
@@ -31,7 +31,7 @@ import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } f
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 
-const INVITATIONS_KEY = "aregoland_calendar_invitations";
+const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
 // Notify other components (e.g. CalendarScreen) that the invitations store changed.
 function notifyChange() {
@@ -284,6 +284,10 @@ function buildBlockedLabel(startTime: string, duration: CalendarEvent["duration"
 // ── Pending Outbox per Room (offline-tolerantes Senden) ──────────────────────
 
 const PENDING_PREFIX = "aregoland_calendar_pending_";
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Kalender-Einladungen und -Absagen.",
+});
 
 /**
  * Die WIRE-Form selbst, nicht eine zweite Abschrift davon (1645a). Vorher stand
@@ -439,7 +443,7 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
 }
 
 export function removeCalendarPending(
@@ -450,7 +454,7 @@ export function removeCalendarPending(
   const queue = loadCalendarPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 export function listPendingRooms(): string[] {
@@ -492,7 +496,7 @@ export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]):
   }
   const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 /**
@@ -550,7 +554,7 @@ export function bumpCalendarPendingAttempts(
     }
     return q;
   });
-  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
   return next;
 }
 

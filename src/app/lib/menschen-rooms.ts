@@ -10,9 +10,12 @@ import {
   type SpaceWakeClass,
   type SpaceWakePref,
 } from "@/app/lib/spaces-domain";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
-const ROOM_FLOATING_KEY = "aregoland_room_floating";
+const ROOM_FLOATING_KEY = localKey("aregoland_room_floating", {
+  stays: "unserved",
+  why: "Die Einstellungen je Haus in Menschen gehören dem Menschen; nur der Benachrichtigungs-Modus wird gespiegelt.",
+});
 const SPACES_KEY = "aregoland_spaces";
 const SPACE_CHATS_KEY = "aregoland_space_chats";
 
@@ -138,7 +141,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: LocalKey, value: unknown): void {
   writeLocal(key, JSON.stringify(value));
 }
 

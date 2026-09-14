@@ -48,7 +48,7 @@
  * dem Handshake.
  */
 
-import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
 /**
@@ -122,7 +122,10 @@ export interface FskStatus {
   eudiHash?: string | null;
 }
 
-const STORAGE_KEY = "aregoland_fsk";
+export const STORAGE_KEY = localKey("aregoland_fsk", {
+  travels: "server",
+  how: "Die Altersstufe hält der Server; jedes Gerät bekommt sie über /whoami, auth_ok oder den Push account_fsk_synced.",
+});
 
 /**
  * Derselbe Schluessel fuer `storage-watch-keys.ts`: scheitert das Ablegen der
@@ -148,7 +151,10 @@ export const FSK_STORAGE_KEY = STORAGE_KEY;
  * Rein lokal. Überlebt „Lokal löschen" (die Identität bleibt dort ja auch stehen,
  * siehe account-deletion.ts) und fällt mit dem Konto-Reset weg.
  */
-const ONBOARDING_DONE_KEY = "aregoland_onboarding_done";
+export const ONBOARDING_DONE_KEY = localKey("aregoland_onboarding_done", {
+  stays: "marker",
+  why: "Einmal-Merker: das Onboarding ist auf diesem Gerät abgeschlossen.",
+});
 
 export function isOnboardingDone(): boolean {
   try { return localStorage.getItem(ONBOARDING_DONE_KEY) === "1"; } catch { return false; }

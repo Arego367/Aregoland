@@ -21,9 +21,12 @@
  */
 
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const TOMBSTONES_KEY = "aregoland_sync_tombstones";
+const TOMBSTONES_KEY = localKey("aregoland_sync_tombstones", {
+  stays: "transport",
+  why: "Lösch-Notizen des Verteilers; sie reisen im Schnappschuss mit, dieser Speicher ist die Buchhaltung dieses Geräts.",
+});
 
 /** Notizen pro Eintrag: ID → Lösch-Zeitpunkt (Epoch ms). */
 export type TombstoneSet = Record<string, number>;

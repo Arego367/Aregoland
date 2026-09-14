@@ -15,9 +15,12 @@
  */
 
 import type { LocalSignalBundle } from "./key-manager";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_local_signal_bundle";
+const KEY = localKey("aregoland_local_signal_bundle", {
+  stays: "cache",
+  why: "Synchron lesbarer Spiegel des eigenen Signal-Bündels; die Quelle bleibt die IndexedDB.",
+});
 
 /** Spiegelt das aktuelle eigene Bundle (oder löscht den Spiegel bei `null`). */
 export function saveLocalSignalBundle(bundle: LocalSignalBundle | null): void {

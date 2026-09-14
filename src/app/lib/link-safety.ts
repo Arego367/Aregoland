@@ -22,9 +22,9 @@
  * die lädt jedes Gerät bei Bedarf selbst direkt beim Anbieter.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 /** Selbst-Wert. "1" = an, fehlt = aus (Default). */
-export const SELF_LINK_SAFETY_KEY = "aregoland_link_safety";
+export const SELF_LINK_SAFETY_KEY = localKey("aregoland_link_safety", { travels: "pot", pot: "link_safety" });
 
 /**
  * Feuert bei JEDER Änderung des Schalters (Selbst-Umschalten ODER eingehender

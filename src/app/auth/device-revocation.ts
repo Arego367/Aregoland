@@ -61,6 +61,7 @@ import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
 import { recordContact } from "@/app/auth/security-lock";
+import { localKey } from "@/app/lib/local-store";
 
 /**
  * 685: Nach einem Wipe (der ALLES leert) wird genau dieser eine Merker gesetzt,
@@ -69,7 +70,10 @@ import { recordContact } from "@/app/auth/security-lock";
  * löscht ihn beim Boot. Seit 1029 nur noch auf dem Weg AUF dem Gerät selbst
  * (Geräte-Liste, nach EUDI-Bestätigung) — von außen wird nicht mehr gelöscht.
  */
-export const POST_RESET_NOTICE_KEY = "aregoland_post_reset_notice";
+export const POST_RESET_NOTICE_KEY = localKey("aregoland_post_reset_notice", {
+  stays: "marker",
+  why: "Einmal-Hinweis nach dem Leeren DIESES Geräts, der nach dem Neuladen gezeigt wird.",
+});
 export const POST_RESET_NOTICE_DEVICE_REMOVED = "device_removed";
 
 /**

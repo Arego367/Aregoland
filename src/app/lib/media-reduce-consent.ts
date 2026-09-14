@@ -34,7 +34,7 @@
  * Muster, das `identity.ts` intern für seine kleinen Lese-Helfer nutzt.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 /** Identitäts-Eintrag im localStorage (Quelle der Geräte-Kennung). */
 const IDENTITY_KEY = "aregoland_identity";
 const KEY_PREFIX = "aregoland.media.reduce.consent.v1.";
@@ -54,9 +54,14 @@ function ownDeviceId(): string | null {
   }
 }
 
-function consentKey(): string | null {
+const consentKeyOf = localKeyFamily(KEY_PREFIX, {
+  stays: "device",
+  why: "Erlaubnis, auf DIESEM Gerät Originale durch Vorschauen zu ersetzen.",
+});
+
+function consentKey(): LocalKey | null {
   const deviceId = ownDeviceId();
-  return deviceId ? KEY_PREFIX + deviceId : null;
+  return deviceId ? consentKeyOf(deviceId) : null;
 }
 
 /**

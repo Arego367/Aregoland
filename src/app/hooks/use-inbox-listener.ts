@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -81,7 +81,8 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
+import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -119,8 +120,17 @@ import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifyin
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
+
+const SUCCESSION_NOTICE_KEY = localKey("aregoland_succession_notices", {
+  stays: "marker",
+  why: "Einmal-Merker je Haus und Gründer: die Wechsel-Meldung wurde auf diesem Gerät gezeigt.",
+});
+const INVITE_HEARTBEAT_KEY = localKey("aregoland_invite_heartbeat", {
+  stays: "transport",
+  why: "Zeitpunkt des letzten Lebenszeichens dieses Geräts an die Einladungs-Liste des Servers.",
+});
 
 /**
  * 873i: Darf dieses HAUS-Ereignis eine sichtbare Meldung zeigen (und mit Ton)?
@@ -408,7 +418,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Aussteller sich ausweist. Der Merker wird nur bei Erfolg gesetzt,
           // sonst verschliefe ein fehlgeschlagener Versuch die nächsten 2 Tage.
           sendInviteHeartbeat(identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk })
-            .then(ok => { if (ok) writeLocal('aregoland_invite_heartbeat', new Date().toISOString()); })
+            .then(ok => { if (ok) writeLocal(INVITE_HEARTBEAT_KEY, new Date().toISOString()); })
             .catch(() => {});
         }
       } catch { /* ignore */ }
@@ -588,7 +598,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     id.is_child = false;
                     delete id.accountType;
                     id.guardians = [];
-                    writeLocal('aregoland_identity', JSON.stringify(id));
+                    writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
                     // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
                     // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
                     // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
@@ -609,7 +619,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                     if (anchored.length) {
                       id.is_child = true;
                       id.guardians = anchored;
-                      writeLocal('aregoland_identity', JSON.stringify(id));
+                      writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
                     } else {
                       console.warn('[834] auth_ok meldet Kind ohne bezeugten Verwalter — nicht übernommen');
                     }
@@ -1327,8 +1337,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
           try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const DELETED_KEY = 'aregoland_deleted_spaces';
             const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const filtered = existing.filter((s: any) => s.id !== msg.space_id);
             if (filtered.length !== existing.length) {
@@ -1578,7 +1586,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             // legte darauf eben eine Marke für eine Anfrage an, die niemand
             // mehr beantwortet: eine Anzeige, die nie auflöst. Marke und
             // gehaltene Zusage sind dann beide überholt.
-            const SPACES_KEY = 'aregoland_spaces';
             let alreadyMember = false;
             try {
               const spaces: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
@@ -1736,7 +1743,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // verschlüsselten Blob der Anfrage.
                   sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}) }];
                   sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
-                  writeLocal('aregoland_spaces', JSON.stringify(spaces));
+                  writeLocal(SPACES_KEY, JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
                   // (SpacesScreen `updateSpace`) — der Roster hat sich geändert.
                   // Ohne Bump trüge der Voll-Sync an den Joiner die ALTE Version:
@@ -1860,7 +1867,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Haus für ihn für immer unsichtbar, obwohl er drin ist.
             allowSpaceAgain(msg.space_id);
             try {
-              const SPACES_KEY = 'aregoland_spaces';
               const existing: unknown[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
               if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
                 const members: any[] = [];
@@ -1948,8 +1954,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             return;
           }
           try {
-            const SPACES_KEY = 'aregoland_spaces';
-            const APPEARANCE_KEY = 'aregoland_space_appearance';
             const spaces: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             // Gossip: Jedes Mitglied kann antworten (nicht nur Founder)
             const space = spaces.find((s: any) => s.id === msg.space_id);
@@ -2457,8 +2461,6 @@ export function useInboxListener(args: InboxListenerArgs) {
             // als über den Trichter angestoßen wird — ein toter Haus-Stand darf
             // nie mehr durch einen Merge auferstehen.
             if (isSpaceDead(msg.space_id)) return;
-            const SPACES_KEY = 'aregoland_spaces';
-            const APPEARANCE_KEY = 'aregoland_space_appearance';
             const existing: any[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const idx = existing.findIndex((s: any) => s.id === msg.space_id);
             // 200b: Versions-LWW auch auf dem Vollsync-Pfad. Greift nur, wenn wir den
@@ -2911,7 +2913,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               const oldFounderId: string | undefined = existing[idx]?.founderId;
               const newFounderId: string | undefined = msg.founderId;
               if (oldFounderId && newFounderId && oldFounderId !== newFounderId && identity?.deviceId) {
-                const SUCCESSION_NOTICE_KEY = 'aregoland_succession_notices';
                 const noticeRaw: Record<string, string> = (() => {
                   try { return JSON.parse(readLocal(SUCCESSION_NOTICE_KEY) ?? '{}'); } catch { return {}; }
                 })();

@@ -55,7 +55,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
 
@@ -113,20 +113,34 @@ const MAX_PACKETS = RESTORE_MAX_MESSAGES;
 // ── Speicher-Schlüssel ───────────────────────────────────────────────────────
 
 /** Offene Anfragen ANDERER an mich — warten auf mein Ja/Nein (Empfänger-Seite). */
-const INCOMING_KEY = "aregoland_history_restore_incoming";
+const INCOMING_KEY = localKey("aregoland_history_restore_incoming", {
+  stays: "transport",
+  why: "Offene Rückhol-Anfragen eines Kontakts, die über die Leitung zu diesem Gerät kamen.",
+});
 /** Meine Nein-Notizen je Chat (Ruhezeit). */
-const DECLINED_KEY = "aregoland_history_restore_declined";
+const DECLINED_KEY = localKey("aregoland_history_restore_declined", {
+  stays: "device",
+  why: "Ruhezeit nach einem „Nein“ je Chat auf diesem Gerät.",
+});
 /**
  * Meine eigene offene Anfrage je Room (Anfragenden-Seite). Zugleich Outbox: der
  * zentrale Wieder-Online-Flush (`chats.ts` → ROOM_PENDING_PREFIXES) stößt sie
  * erneut an, wenn der Kontakt gerade offline war.
  */
 const ASK_PREFIX = "aregoland_history_restore_ask_";
+const askKey = localKeyFamily(ASK_PREFIX, {
+  stays: "transport",
+  why: "Eigene offene Rückhol-Anfrage dieses leeren Geräts, zugleich Outbox.",
+});
 /**
  * Mein erteiltes Ja je Room (Empfänger-Seite). Auch Outbox: war der Anfragende
  * beim Ja gerade offline, geht der Verlauf beim nächsten Treffen raus.
  */
 const GRANT_PREFIX = "aregoland_history_restore_grant_";
+const grantKey = localKeyFamily(GRANT_PREFIX, {
+  stays: "transport",
+  why: "Erteiltes Ja als Outbox bis zum nächsten Treffen.",
+});
 
 /** Die offene Anfrage in diesem Chat hat sich geändert (Frage kam/ging). */
 export const RESTORE_REQUEST_EVENT = "aregoland-history-restore-changed";
@@ -183,7 +197,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: LocalKey, value: unknown): void {
   writeLocal(key, JSON.stringify(value));
 }
 
@@ -242,7 +256,7 @@ export function noteRestoreAsk(transportRoomId: string, canonicalRoomId: string)
     askedAt: Date.now(),
     pending: true,
   };
-  writeJson(ASK_PREFIX + transportRoomId, ask);
+  writeJson(askKey(transportRoomId), ask);
   emitChanged(canonicalRoomId);
   return ask;
 }
@@ -256,7 +270,7 @@ export function noteRestoreAsk(transportRoomId: string, canonicalRoomId: string)
 export function markRestoreAskSent(transportRoomId: string): void {
   const ask = loadRestoreAsk(transportRoomId);
   if (!ask || !ask.pending) return;
-  writeJson(ASK_PREFIX + transportRoomId, { ...ask, pending: false });
+  writeJson(askKey(transportRoomId), { ...ask, pending: false });
 }
 
 /** Anfrage vergessen (Fenster zu, Outbox leer). */
@@ -430,7 +444,7 @@ export function acceptRestoreRequest(canonicalRoomId: string): {
     canonicalRoomId,
     grantedAt: Date.now(),
   };
-  writeJson(GRANT_PREFIX + req.transportRoomId, grant);
+  writeJson(grantKey(req.transportRoomId), grant);
   removeIncomingRestoreRequest(canonicalRoomId);
   return { grant, transportRoomId: req.transportRoomId };
 }
@@ -591,6 +605,10 @@ function fromWire(msg: StoredMessage): StoredMessage | null {
  *     davor.
  */
 const BUFFER_PREFIX = "aregoland_history_restore_buf_";
+const bufferKey = localKeyFamily(BUFFER_PREFIX, {
+  stays: "transport",
+  why: "Zwischenlager eintreffender Rückhol-Pakete, bis alle da sind.",
+});
 
 interface RestoreBuffer {
   requestId: string;
@@ -654,7 +672,7 @@ export function stageRestorePacket(input: {
     .slice(0, RESTORE_MAX_MESSAGES)
     .map((raw) => fromWire(raw as StoredMessage))
     .filter((m): m is StoredMessage => m !== null);
-  writeJson(BUFFER_PREFIX + canonicalRoomId, buf);
+  writeJson(bufferKey(canonicalRoomId), buf);
 
   for (let i = 0; i < total; i++) {
     if (!buf.parts[String(i)]) return 0; // noch nicht vollständig

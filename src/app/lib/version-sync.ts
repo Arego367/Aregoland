@@ -34,7 +34,7 @@ import { applyKnownCommits } from "./bundle-integrity";
 import { reloadWithTransition } from "./boot-splash";
 import { isEmbeddedShell } from "./server-base";
 import { otaCheckNow } from "./native/ota";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 declare const __BUILD_COMMIT__: string;
 
@@ -101,8 +101,13 @@ function readHardAfterMs(): number {
   }
 }
 
-function driftStorageKey(localCommit: string, serverCommit: string): string {
-  return `${STORAGE_KEY_PREFIX}${localCommit}:${serverCommit}`;
+const driftKey = localKeyFamily(STORAGE_KEY_PREFIX, {
+  stays: "device",
+  why: "Seit wann DIESES Bündel vom Server-Stand abweicht.",
+});
+
+function driftStorageKey(localCommit: string, serverCommit: string): LocalKey {
+  return driftKey(`${localCommit}:${serverCommit}`);
 }
 
 function readDriftSince(localCommit: string, serverCommit: string): number | null {

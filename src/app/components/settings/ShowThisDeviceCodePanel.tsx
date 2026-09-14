@@ -78,6 +78,9 @@ import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import { writeLocal } from "@/app/lib/local-store";
+import { LANGUAGE_KEY } from "@/i18n/i18n";
+import { DARK_MODE_KEY } from "@/app/lib/theme";
+import { CONSENT_KEY as PRIVACY_CONSENT_KEY } from "@/app/lib/privacy-consent";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -310,16 +313,16 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         // Geräte-gebundene UI-Vorlieben und die Datenschutz-Zustimmung der
         // Person überleben (kommen nie per Sync zurück; die Person am Gerät
         // bleibt dieselbe).
-        const keepKeys = ["aregoland_language", "aregoland_dark_mode", "aregoland_privacy_consent"];
-        const kept: Record<string, string> = {};
+        const keepKeys = [LANGUAGE_KEY, DARK_MODE_KEY, PRIVACY_CONSENT_KEY];
+        const kept: Array<[(typeof keepKeys)[number], string]> = [];
         for (const k of keepKeys) {
           try {
             const v = localStorage.getItem(k);
-            if (v !== null) kept[k] = v;
+            if (v !== null) kept.push([k, v]);
           } catch { /* Quota/Privacy-Mode */ }
         }
         await wipeLocalAccount();
-        for (const [k, v] of Object.entries(kept)) {
+        for (const [k, v] of kept) {
           writeLocal(k, v);
         }
         // 876/1628: Die mitgereisten Verwalter-IDs VOR dem Verknüpfen verankern —

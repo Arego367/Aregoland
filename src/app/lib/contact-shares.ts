@@ -22,8 +22,11 @@
  * beim Konto-Zurücksetzen räumt den Key mit.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const KEY = "aregoland_contact_shares";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const KEY = localKey("aregoland_contact_shares", {
+  travels: "sender",
+  how: "Eine Empfehlung stellt der Kontakt jedem meiner Geräte zu.",
+});
 
 export interface IncomingContactShare {
   /** Aregoland-ID der empfohlenen Person (A) — das Ziel einer späteren Anfrage. */

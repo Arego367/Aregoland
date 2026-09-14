@@ -40,7 +40,7 @@
  */
 
 import { loadFsk } from "@/app/auth/fsk";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** 448aq: Stufen der Chat-Vorschau in der Nachrichten-Benachrichtigung. */
 export type ChatPreviewLevel = "none" | "sender" | "full";
@@ -55,7 +55,10 @@ export interface NotifContentSettings {
   chat_preview: ChatPreviewLevel;
 }
 
-export const NOTIF_CONTENT_KEY = "aregoland_notif_content";
+export const NOTIF_CONTENT_KEY = localKey("aregoland_notif_content", {
+  stays: "unserved",
+  why: "Wie viel eine Benachrichtigung zeigt, wählt der Mensch; es liegt nur auf dem Gerät, auf dem er es wählt.",
+});
 
 /**
  * Standard = ZUVERLÄSSIG ANONYM. Chat-Vorschau auf „none" → die Nachrichten-

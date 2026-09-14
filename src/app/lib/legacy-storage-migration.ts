@@ -6,13 +6,14 @@
  * existieren die alten Keys nicht mehr.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 (function migrateLegacyStorageKeys() {
   try {
     const renameKey = (oldKey: string, newKey: string) => {
       const v = localStorage.getItem(oldKey);
       if (v !== null && localStorage.getItem(newKey) === null) {
-        writeLocal(newKey, v);
+        writeLocal(movedLocalKey(newKey), v);
       }
       if (v !== null) localStorage.removeItem(oldKey);
     };
@@ -24,7 +25,7 @@ import { writeLocal } from "@/app/lib/local-store";
       let changed = false;
       if ('ist_kind' in id) { id.is_child = id.ist_kind; delete id.ist_kind; changed = true; }
       if ('verwalter' in id) { id.guardians = id.verwalter; delete id.verwalter; changed = true; }
-      if (changed) writeLocal('aregoland_identity', JSON.stringify(id));
+      if (changed) writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
     }
   } catch { /* ignore */ }
 })();

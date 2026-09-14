@@ -13,8 +13,11 @@
  *     (Shield-Toggle in der Mitglieder-Liste) → registerKindInRoom
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = 'aregoland_child_in_space';
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const STORAGE_KEY = localKey("aregoland_child_in_space", {
+  stays: "unserved",
+  why: "Die Kind-Markierung des Raum-Managers liegt nur auf dem Gerät, auf dem sie gesetzt wurde.",
+});
 
 export interface KindInRoomEntry {
   /** AregolandID des Kind-Mitglieds. */

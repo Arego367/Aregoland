@@ -15,10 +15,13 @@
 
 import { parseDate, toDateStr, weekdayMon } from "@/app/lib/calendar-grid";
 import { loadMealPlan, addMeal } from "@/app/lib/meal-plan";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Merker der bereits behandelten Wochen (Liste von Montags-ISO-Daten). */
-export const WEEK_PLAN_HANDLED_KEY = "aregoland_week_plan_handled";
+export const WEEK_PLAN_HANDLED_KEY = localKey("aregoland_week_plan_handled", {
+  stays: "marker",
+  why: "Merker „diese Woche schon behandelt“, bewusst ohne Abgleich.",
+});
 
 /** Feuert, wenn der „behandelt"-Merker sich ändert (Banner zieht live nach). */
 export const WEEK_PLAN_CHANGED_EVENT = "aregoland-week-plan-changed";

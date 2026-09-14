@@ -17,7 +17,7 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -72,8 +72,8 @@ export interface Debt {
 
 export type CostItemKind = "expense" | "settlement";
 
-const EXPENSE_KEY = "aregoland_cost_expenses";
-const SETTLE_KEY = "aregoland_cost_settlements";
+export const EXPENSE_KEY = localKey("aregoland_cost_expenses", { travels: "pot", pot: "cost_expense" });
+const SETTLE_KEY = localKey("aregoland_cost_settlements", { travels: "pot", pot: "cost_settlement" });
 const CAP = 400;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
@@ -81,6 +81,10 @@ const CAP = 400;
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const COST_PENDING_PREFIX = "aregoland_cost_pending_";
 const PENDING_PREFIX = COST_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Kosten-Pakete an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 60;
 /** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
  *  weil hier zwei Datenarten unter zwei Schluesseln liegen: die Ausgabe und die
@@ -110,7 +114,7 @@ function readArr<T>(key: string): T[] {
   return readLocalList<T>(key);
 }
 
-function writeArr<T>(key: string, items: T[]): void {
+function writeArr<T>(key: LocalKey, items: T[]): void {
   writeLocal(key, JSON.stringify(items.slice(-CAP)));
 }
 
@@ -348,7 +352,7 @@ function sanitizeParticipants(p: unknown): CostParticipant[] {
 }
 
 /** Union-nach-Id + LWW über `updatedAt` in eine der beiden Sammlungen. */
-function mergeById<T extends { id: string; updatedAt: string }>(key: string, clean: T): boolean {
+function mergeById<T extends { id: string; updatedAt: string }>(key: LocalKey, clean: T): boolean {
   const all = readArr<T>(key);
   const idx = all.findIndex((x) => x.id === clean.id);
   if (idx < 0) {
@@ -467,7 +471,7 @@ export function loadCostPending(roomId: string): PendingCostItem[] {
 }
 
 function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**
@@ -564,7 +568,7 @@ export function moveGroupCostsLocal(from: string, to: string): number {
 let applyingSynced = false;
 
 /** Einen Posten LOKAL wegnehmen — ohne Lösch-Notiz, ohne Fanout. */
-function dropCostItemLocal(key: string, id: string): boolean {
+function dropCostItemLocal(key: LocalKey, id: string): boolean {
   const all = readArr<{ id: string }>(key);
   const rest = all.filter((x) => x.id !== id);
   if (rest.length === all.length) return false;

@@ -1,7 +1,7 @@
 /** Reiter-System für Menschen-Liste — Filter + Sortier-Modus pro Reiter, mit localStorage-Persistenz. */
 
 import type { MenschenEntry, MenschenKind } from "@/app/lib/menschen";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export type MenschenSortMode = "activity" | "calls" | "az" | "za";
 
@@ -26,8 +26,14 @@ export interface MenschenTab {
 
 export const DEFAULT_TAB_ID = "default-activity";
 
-const TABS_KEY = "aregoland_menschen_tabs";
-const ACTIVE_TAB_KEY = "aregoland_menschen_active_tab";
+const TABS_KEY = localKey("aregoland_menschen_tabs", {
+  stays: "unserved",
+  why: "Selbst angelegte Menschen-Reiter sind eine Einstellung des Menschen, kein Topf trägt sie.",
+});
+const ACTIVE_TAB_KEY = localKey("aregoland_menschen_active_tab", {
+  stays: "device",
+  why: "Welcher Reiter auf DIESEM Gerät gerade offen ist.",
+});
 
 export function emptyFilter(): MenschenTabFilter {
   return { kinds: [], categories: [], roomIds: [] };

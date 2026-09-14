@@ -45,7 +45,7 @@ import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calen
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
@@ -340,6 +340,10 @@ export function applyResyncInvites(input: {
 // der Auftrag liegt auf dem Gerät des Gebenden.
 
 const RESYNC_PREFIX = "aregoland_calendar_resync_grant_";
+const resyncKey = localKeyFamily(RESYNC_PREFIX, {
+  stays: "transport",
+  why: "Offener Rücklauf-Auftrag je Leitung, der beim nächsten Treffen ausgeliefert und dann gelöscht wird.",
+});
 
 /** Ein noch nicht ausgelieferter Termin-Rücklauf, je Transport-Room. */
 export interface CalendarResyncOrder {
@@ -355,7 +359,7 @@ export function noteCalendarResync(transportRoomId: string, requestId: string): 
   if (!transportRoomId || !requestId) return;
   try {
     writeLocal(
-      RESYNC_PREFIX + transportRoomId,
+      resyncKey(transportRoomId),
       JSON.stringify({ requestId, createdAt: Date.now() } satisfies CalendarResyncOrder),
     );
   } catch {

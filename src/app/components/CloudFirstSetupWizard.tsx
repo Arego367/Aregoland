@@ -28,12 +28,17 @@ import {
   generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl,
   rememberPendingPkce,
 } from '@/app/lib/cloud-oauth-pkce';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
 
-export function getFirstSetupKey(deviceId: string): string {
-  return `${FIRST_SETUP_KEY_PREFIX}${deviceId}`;
+const firstSetupKey = localKeyFamily(FIRST_SETUP_KEY_PREFIX, {
+  stays: "marker",
+  why: "Einmal-Merker je Gerät: die Wolke-Ersteinrichtung ist auf diesem Gerät erledigt.",
+});
+
+export function getFirstSetupKey(deviceId: string): LocalKey {
+  return firstSetupKey(deviceId);
 }
 
 export function isFirstSetupDone(deviceId: string): boolean {

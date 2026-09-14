@@ -14,9 +14,13 @@
  */
 
 import type { BookingRelayMessage } from '@/app/types';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_booking_pending_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Buchungs-Nachrichten, bis die Gegenseite erreichbar ist.",
+});
 
 export interface PendingBookingItem {
   /** Stabiler Dedupe-/Entfern-Schlüssel, abgeleitet aus der Nachricht. */
@@ -55,13 +59,13 @@ export function addBookingPending(roomId: string, msg: BookingRelayMessage): voi
   const key = bookingPendingKey(msg);
   const queue = loadBookingPending(roomId).filter((q) => q.key !== key);
   queue.push({ key, msg });
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(pendingKey(roomId), JSON.stringify(queue));
 }
 
 export function removeBookingPending(roomId: string, key: string): void {
   const remaining = loadBookingPending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 export function listBookingPendingRooms(): string[] {

@@ -29,23 +29,32 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { appStateLabel } from "@/app/lib/app-state";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
 
-const STORAGE_KEY = "aregoland_call_diag";
+const STORAGE_KEY = localKey("aregoland_call_diag", {
+  stays: "diagnostics",
+  why: "Ringpuffer des Anruf-Ablaufs dieses Geräts; geht nur per manuellem Teilen hinaus.",
+});
 // 558m: Zeitpunkt des letzten „Diagnose leeren". Die nativen Breadcrumbs liegen in
 // einem eigenen Ringpuffer der Hülle (überlebt tote WebView) und werden bei jedem
 // Aufwachen ERNEUT durchgereicht — ohne diesen Filter tauchten gelöschte Zeilen beim
 // nächsten Aufwachen wieder auf. Wir merken den Lösch-Zeitpunkt und ignorieren native
 // Zeilen davor (kein nativer Lösch-Befehl nötig → keine Tauri-Befehl-/ACL-Plumbing).
-const CLEARED_AT_KEY = "aregoland_call_diag_cleared_at";
+const CLEARED_AT_KEY = localKey("aregoland_call_diag_cleared_at", {
+  stays: "diagnostics",
+  why: "Lösch-Zeitpunkt der Anruf-Diagnose dieses Geräts.",
+});
 // 564a: Opt-in-Schalter. Die Diagnose ist standardmäßig AUS — erst wenn der Nutzer
 // sie bewusst einschaltet, wird überhaupt etwas mitgeschrieben (569a: jeder Nutzer
 // schaltet selbst, auch Kind-Konten). Aras' Linie für JEDE Diagnose-Sonde: lokal,
 // standardmäßig aus, manuelles Teilen.
-const ENABLED_KEY = "aregoland_call_diag_enabled";
+const ENABLED_KEY = localKey("aregoland_call_diag_enabled", {
+  stays: "diagnostics",
+  why: "Ob DIESES Gerät die Anruf-Diagnose mitschreibt.",
+});
 const MAX_ENTRIES = 240;
 // Markiert eine aus der nativen Hülle stammende Zeile (vs. Web-Phase).
 const NATIVE_PREFIX = "［nativ］";

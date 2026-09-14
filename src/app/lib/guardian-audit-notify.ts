@@ -56,7 +56,7 @@ import {
   removeGuardianDelivery,
 } from "@/app/lib/guardian-delivery-outbox";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import {
   guardianAuditRebindSignedData,
   guardianAuditRebindListe,
@@ -215,7 +215,10 @@ export function noteGuardianAction(
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
+export const REBIND_PENDING_KEY = localKey("aregoland_audit_rebind_pending", {
+  stays: "transport",
+  why: "Vorgemerkte Umhäng-Aufträge je neu gekoppeltem Kind-Gerät.",
+});
 
 /**
  * Geräte, für die das Umhängen erledigt ist.
@@ -231,7 +234,10 @@ export const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
  * `noteGuardianAction` ohnehin direkt (1375o). Umzuhängen ist nur, was vor
  * seinem Beitritt entstand.
  */
-const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
+const REBIND_DONE_KEY = localKey("aregoland_audit_rebind_done", {
+  stays: "transport",
+  why: "Kind-Geräte, auf die offene Verlaufs-Notizen schon umgehängt wurden.",
+});
 
 /**
  * Verwaiste Verlaufs-Notizen eines ENTFERNTEN Kind-Geräts.
@@ -277,7 +283,10 @@ const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const REBIND_ORPHANS_KEY = "aregoland_audit_rebind_orphans";
+export const REBIND_ORPHANS_KEY = localKey("aregoland_audit_rebind_orphans", {
+  stays: "transport",
+  why: "Zwischenlager nicht zugestellter Verlaufs-Notizen eines entfernten Kind-Geräts.",
+});
 
 type Notiz = { kategorie: string; aktion: string; timestamp: string };
 

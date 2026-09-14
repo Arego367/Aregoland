@@ -8,11 +8,11 @@ import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
-const CHATS_KEY = 'aregoland_chats';
+export const CHATS_KEY = localKey("aregoland_chats", { travels: "pot", pot: "chat_message" });
 
 export interface PersistedChat {
   id: string;       // deviceId des Kontakts (oder Mock-ID)
@@ -167,6 +167,7 @@ export function getGroupUnread(): number {
 // ── Nachrichtenverlauf ────────────────────────────────────────────────────────
 
 const HISTORY_PREFIX = 'aregoland_msg_';
+const historyKey = localKeyFamily(HISTORY_PREFIX, { travels: "pot", pot: "chat_message" });
 const MAX_MESSAGES = 500;
 
 /**
@@ -283,7 +284,7 @@ const inlineMediaWarnedRooms = new Set<string>();
  * Der zuletzt erfolgreiche Schreibvorgang ist dabei immer der größte — nach
  * jedem Erfolg sucht die Schleife nur noch oberhalb davon weiter.
  */
-function writeLargestFittingHistory(key: string, capped: StoredMessage[]): number {
+function writeLargestFittingHistory(key: LocalKey, capped: StoredMessage[]): number {
   let lo = 1;
   let hi = capped.length - 1;
   let kept = 0;
@@ -392,7 +393,7 @@ export function saveHistory(
     );
   }
 
-  const key = HISTORY_PREFIX + roomId;
+  const key = historyKey(roomId);
   const capped = messages.slice(-MAX_MESSAGES);
 
   // Was ist an diesem Schreibvorgang NEU? Gefragt wird der Speicher, nicht ein
@@ -479,6 +480,10 @@ export function updateMessagesStatus(
 // ── Pending-Queue (Sender-seitige Offline-Warteschlange) ─────────────────────
 
 const PENDING_PREFIX = 'aregoland_pend_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Offline-Warteschlange noch nicht zugestellter Nachrichten dieses Absender-Geräts.",
+});
 
 /**
  * Alle room-gekeyten P2P-Pending-Präfixe (außer der Text-Queue oben + der IDB-
@@ -572,7 +577,7 @@ export function savePendingMessage(
     entry.relatedTaskTitle = discussion.relatedTaskTitle;
   }
   all.push(entry);
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(all));
+  writeLocal(pendingKey(roomId), JSON.stringify(all));
 }
 
 /**
@@ -588,7 +593,7 @@ export function bumpPendingMessageAttempts(roomId: string, msgId: string): numbe
     next = (p.attempts ?? 0) + 1;
     return { ...p, attempts: next };
   });
-  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
   return next;
 }
 
@@ -604,7 +609,7 @@ export function updatePendingMessageText(roomId: string, msgId: string, newText:
     changed = true;
     return { ...p, text: newText };
   });
-  if (changed) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(updated));
 }
 
 /** Entfernt zugestellte Nachrichten aus der Pending-Queue */
@@ -612,7 +617,7 @@ export function removePendingMessages(roomId: string, deliveredIds: string[]): v
   const idSet = new Set(deliveredIds);
   const remaining = loadPendingMessages(roomId).filter((p) => !idSet.has(p.msgId));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 /**
@@ -724,7 +729,7 @@ export function moveGroupChatLocal(from: string, to: string): number {
     let touched = false;
     const next = queue.map((m) => (m?.groupId === from ? (touched = true, { ...m, groupId: to }) : m));
     if (!touched) continue;
-    writeLocal(key, JSON.stringify(next));
+    writeLocal(pendingKey(roomId), JSON.stringify(next));
     moved++;
   }
 
@@ -948,11 +953,15 @@ export function clearPendingFiles(roomId: string): Promise<void> {
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
 
 const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
+const pendingClearKey = localKeyFamily(PENDING_CLEAR_PREFIX, {
+  stays: "transport",
+  why: "Ausstehender „für beide löschen“-Befehl an eine Gegenseite, die gerade offline ist.",
+});
 
 /** Markiert dass für diesen Room ein „Für beide löschen"-Befehl ans Peer aussteht */
 export function savePendingChatClear(roomId: string): void {
   if (!roomId.includes(':')) return;  // nur 1:1; Gruppen-Clear läuft anders
-  writeLocal(PENDING_CLEAR_PREFIX + roomId, '1');
+  writeLocal(pendingClearKey(roomId), '1');
 }
 
 export function hasPendingChatClear(roomId: string): boolean {
@@ -1001,7 +1010,10 @@ export function isPersistableRoom(roomId: string): boolean {
 //  'removed' — der andere hat mich entfernt → Chat sichtbar aber gesperrt
 //
 
-const STATUS_KEY = 'aregoland_contact_status';
+const STATUS_KEY = localKey("aregoland_contact_status", {
+  stays: "cache",
+  why: "Beziehungs-Stand je Kontakt, der aus eigenem Hinzufügen und den Rückmeldungen des Kontakts auf jedem Gerät entsteht.",
+});
 
 export type ContactStatus = 'mutual' | 'pending' | 'removed';
 

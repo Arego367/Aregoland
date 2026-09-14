@@ -36,9 +36,9 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORE_KEY = "aregoland_cloud_folder_secrets";
+const STORE_KEY = localKey("aregoland_cloud_folder_secrets", { travels: "pot", pot: "cloud_folder_secret" });
 const POT = definePot<FolderProviderSecretRecord>("cloud_folder_secret"); // Topf-Name (zugleich Lösch-Notiz-Topf)
 const NOTIFY = "aregoland-cloud-folder-secrets-changed"; // UI-Reaktivität
 

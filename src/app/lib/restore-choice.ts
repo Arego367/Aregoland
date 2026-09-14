@@ -31,18 +31,27 @@
  * importiert nichts aus `device-sync.ts`/`sync-engine.ts` (die importieren es).
  */
 
-import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 // ── Speicher-Schlüssel ───────────────────────────────────────────────────────
 
-const PHASE_KEY = "aregoland_restore_phase";
-const CHOICE_KEY = "aregoland_restore_choice";
+const PHASE_KEY = localKey("aregoland_restore_phase", {
+  stays: "device",
+  why: "Stand der einmaligen Rückhol-Frage beim Neuverbinden DIESES Geräts.",
+});
+const CHOICE_KEY = localKey("aregoland_restore_choice", {
+  stays: "device",
+  why: "Die Wahl der Rückhol-Frage beim Neuverbinden DIESES Geräts.",
+});
 /**
  * Die Schluessel, an denen die Wahl haengt — fuer `StorageFailureNotice` im
  * Neuverbinden-Blatt (1409f). Liegt die Wahl nicht, bleibt die Frage stehen; der
  * Mensch muss erfahren, warum sein „Fertig" nichts tut (**P14**).
  */
 export const RESTORE_STORAGE_KEYS = [PHASE_KEY, CHOICE_KEY, "aregoland_restore_floor"];
-const OFFERS_KEY = "aregoland_restore_offers";
+const OFFERS_KEY = localKey("aregoland_restore_offers", {
+  stays: "cache",
+  why: "Angebote der Geschwister-Geräte für die Rückhol-Frage, jederzeit neu abfragbar.",
+});
 /**
  * Untergrenze für nachgeladene Verläufe, die NICHT über den Geräte-Abgleich
  * kommen (Haus-Kanäle holen ihren Verlauf per Digest bei den Mitgliedern).
@@ -51,7 +60,10 @@ const OFFERS_KEY = "aregoland_restore_offers";
  * jünger ist, ist die Grenze wirkungslos (der Aufrufer nimmt den späteren der
  * beiden Zeitpunkte).
  */
-const FLOOR_KEY = "aregoland_restore_floor";
+const FLOOR_KEY = localKey("aregoland_restore_floor", {
+  stays: "device",
+  why: "Untergrenze, wie weit dieses Gerät Verläufe nachlädt.",
+});
 
 /** Feuert bei jeder Änderung an Phase, Wahl oder eingegangenen Angeboten. */
 export const RESTORE_CHANGED_EVENT = "aregoland-restore-choice-changed";
@@ -231,7 +243,7 @@ function readRaw(key: string): string | null {
  * Das `try` von frueher ist weg: `writeLocal` wirft seit 1445 nicht mehr, es
  * MELDET. Wegnehmen (`value === null`) geht immer — Loeschen macht Platz.
  */
-function writeRaw(key: string, value: string | null): boolean {
+function writeRaw(key: LocalKey, value: string | null): boolean {
   if (value === null) { dropLocal(key); return true; }
   return writeLocal(key, value);
 }

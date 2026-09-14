@@ -22,7 +22,7 @@
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
 export type GroupAreaKey =
@@ -51,15 +51,28 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
   "timetable",
 ];
 
-const CONFIG_KEY = "aregoland_group_area_config"; // Record<groupId, GroupAreaConfig> (geteilt, LWW)
-const HIDDEN_KEY = "aregoland_group_area_hidden"; // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
-const ORDER_KEY = "aregoland_group_area_order";   // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
+// Record<groupId, GroupAreaConfig> (geteilt, LWW)
+export const CONFIG_KEY = localKey("aregoland_group_area_config", { travels: "pot", pot: "group_areas" });
+// Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
+const HIDDEN_KEY = localKey("aregoland_group_area_hidden", {
+  stays: "unserved",
+  why: "Das persönliche Ausblenden von Bereichen soll nicht an Mitglieder, fehlt aber auch auf den eigenen Geräten.",
+});
+// Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
+const ORDER_KEY = localKey("aregoland_group_area_order", {
+  stays: "unserved",
+  why: "Die eigene Reihenfolge der Bereiche soll nicht an Mitglieder, fehlt aber auch auf den eigenen Geräten.",
+});
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const GROUP_AREAS_PENDING_PREFIX = "aregoland_group_areas_pending_";
 const PENDING_PREFIX = GROUP_AREAS_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Bereichs-Stände an Mitglieder.",
+});
 const POT_CONFIG = definePot<GroupAreaConfig>("group_areas");
 
 export const GROUP_AREAS_EVENT = "aregoland-group-areas-changed";
@@ -426,7 +439,7 @@ export function loadGroupAreasPending(roomId: string): GroupAreaConfig[] {
 }
 
 function writeGroupAreasPending(roomId: string, items: GroupAreaConfig[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items);
+  return writeLocalList(pendingKey(roomId), items);
 }
 
 /**

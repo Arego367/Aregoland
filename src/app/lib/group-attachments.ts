@@ -10,7 +10,7 @@
  * / offline), zeigt die UI einen Platzhalter, bis er da ist.
  */
 
-import { listLocalKeys, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
 
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
@@ -20,6 +20,10 @@ const STORE = "blobs";
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const ATTACHMENT_PENDING_PREFIX = "aregoland_attachment_pending_";
 const PENDING_PREFIX = ATTACHMENT_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung mit den Kennungen noch nicht zugestellter Anhänge.",
+});
 const PENDING_CAP_PER_ROOM = 20;
 
 export const ATTACHMENT_EVENT = "aregoland-attachment-changed";
@@ -126,7 +130,7 @@ export function loadAttachmentPending(roomId: string): string[] {
 }
 
 function writeAttachmentPending(roomId: string, ids: string[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, ids.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), ids.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**

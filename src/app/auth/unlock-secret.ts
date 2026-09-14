@@ -53,13 +53,16 @@ import {
   formatReadableSecret,
   normalizeReadableSecret,
 } from "@/app/auth/readable-secret";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Der Wert selbst. Profil-lokal (`profiles.ts` tauscht alle `aregoland_*`-Schlüssel). */
-const UNLOCK_SECRET_KEY = "aregoland_unlock_secret";
+const UNLOCK_SECRET_KEY = localKey("aregoland_unlock_secret", { travels: "pot", pot: "unlock_secret" });
 
 /** LWW-Stempel des Geräte-Abgleichs (verwaltet die Sync-Engine über `atKey`). */
-export const UNLOCK_SECRET_AT_KEY = "aregoland_unlock_secret_at";
+export const UNLOCK_SECRET_AT_KEY = localKey("aregoland_unlock_secret_at", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
 
 /**
  * Lokale Änderung. Der Geräte-Abgleich hängt daran (`changeEvents`) und verteilt

@@ -200,10 +200,14 @@ export async function startDemoMode(): Promise<boolean> {
     // nicht abgelegt wurde, als nicht geschehen; also Abbruch mit Erklärung
     // statt einer Demo, die aussieht wie eine kaputte App.
     const { writeLocal } = await import("@/app/lib/local-store");
-    if (!writeLocal("aregoland_language", "de")) {
+    // Der Schlüssel kommt aus `i18n.ts` selbst (1685: dort steht, ob die
+    // Sprachwahl reist). Das Modul ist zu diesem Zeitpunkt schon geladen — siehe
+    // oben, es liegt im statisch gezogenen `unterbau` —, der Aufruf holt es also
+    // nicht früher, sondern nur die Konstante.
+    const { default: i18n, setLanguage, LANGUAGE_KEY } = await import("@/i18n/i18n");
+    if (!writeLocal(LANGUAGE_KEY, "de")) {
       throw new Error("Die Sprache der Demo ließ sich nicht ablegen.");
     }
-    const { default: i18n, setLanguage } = await import("@/i18n/i18n");
     if (i18n.language !== "de") await setLanguage("de");
 
     const sicht = sichtAus(window.location.search);

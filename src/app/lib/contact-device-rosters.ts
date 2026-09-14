@@ -31,9 +31,12 @@ import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORE_KEY = "aregoland_contact_device_rosters";
+const STORE_KEY = localKey("aregoland_contact_device_rosters", {
+  travels: "sender",
+  how: "Geräte-Listen, die ein Kontakt über die Leitung an jedes meiner Geräte teilt.",
+});
 
 interface StoredRoster {
   devices: AccountDevice[];

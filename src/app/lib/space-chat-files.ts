@@ -67,7 +67,7 @@ import {
   loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export const FILE_WANT_TYPE = "space-chat-file-want";
 export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
@@ -386,7 +386,10 @@ export function collectWantedFileTransfers(): Set<string> {
 //
 // Rein lokal, wie alles hier: das Ja gilt für DIESES Gerät und geht nirgendwo hin.
 
-const CONSENT_KEY = "aregoland_space_file_consent";
+const CONSENT_KEY = localKey("aregoland_space_file_consent", {
+  stays: "device",
+  why: "Das Ja zum Herunterladen einer großen Datei gilt nur für DIESES Gerät.",
+});
 /** So viele Zusagen werden gemerkt — die ältesten fallen zuerst. */
 const CONSENT_MAX = 200;
 /** Nach dieser Zeit verfällt eine Zusage (die Datei will offenbar keiner mehr). */

@@ -16,7 +16,7 @@
  * zweites Gerät desselben Menschen zeigt sie ebenfalls einmal.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 export type ForcedAlIdNotice = {
   /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). Fehlt bei `assigned` — dort wurde nichts getroffen. */
   word?: string;
@@ -44,7 +44,10 @@ export type ForcedAlIdNotice = {
   seen?: boolean;
 };
 
-export const AL_ID_FORCED_KEY = "aregoland_al_id_forced";
+export const AL_ID_FORCED_KEY = localKey("aregoland_al_id_forced", {
+  stays: "device",
+  why: "Der Server wiederholt die Meldung bei jeder Anmeldung; gezeigt-Stand merkt sich jedes Gerät selbst.",
+});
 
 /** Feuert, sobald eine NEUE Meldung eingetroffen ist (der Dialog hängt daran). */
 export const AL_ID_FORCED_EVENT = "aregoland-al-id-forced";
@@ -139,7 +142,10 @@ export type ForcedSpaceAlIdNotice = ForcedAlIdNotice & {
   spaceName?: string;
 };
 
-export const SPACE_AL_ID_FORCED_KEY = "aregoland_space_al_id_forced";
+export const SPACE_AL_ID_FORCED_KEY = localKey("aregoland_space_al_id_forced", {
+  stays: "device",
+  why: "Der Haus-Adress-Tausch kommt je Lebenszeichen vom Server; der gesehen-Stand gilt je Gerät.",
+});
 
 /** Feuert, sobald für ein Haus eine NEUE Meldung eingetroffen ist. */
 export const SPACE_AL_ID_FORCED_EVENT = "aregoland-space-al-id-forced";

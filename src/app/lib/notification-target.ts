@@ -19,7 +19,7 @@
  * (String) und durch `postMessage` passen.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 /** Die Screens, die eine Benachrichtigung ansteuern kann. */
 export type NotificationTargetScreen =
   | "messages"
@@ -414,7 +414,10 @@ function readTargetFromUrl(): NotificationTarget | null {
  * Zuletzt von der Hülle zugestellte Tap-Nummer. Nur eine Zahl — kein Inhalt,
  * kein Ziel; sie sagt „diesen Tap habe ich schon behandelt".
  */
-const LAST_NATIVE_TID_KEY = "aregoland_last_notification_tid";
+const LAST_NATIVE_TID_KEY = localKey("aregoland_last_notification_tid", {
+  stays: "device",
+  why: "Nummer des letzten Benachrichtigungs-Tipps dieser nativen Hülle.",
+});
 
 function readLastNativeTid(): number | null {
   try {

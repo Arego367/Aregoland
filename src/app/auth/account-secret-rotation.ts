@@ -60,13 +60,16 @@ import {
 } from "@/app/auth/account-secret";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { bytesToBase64Url, base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Sende-Callback — device-sync reicht `mesh.sendTo` herein (kein Import-Zyklus). */
 export type RotationSend = (peerId: string, raw: string) => void;
 
 /** Offene Rotations-Zustellung des Entferners (überlebt Reload/App-Schließen). */
-const PENDING_KEY = "aregoland_account_secret_rotation_pending";
+const PENDING_KEY = localKey("aregoland_account_secret_rotation_pending", {
+  stays: "transport",
+  why: "Offene Zustell-Liste des Rotations-Handschlags, bis jedes Ziel-Gerät quittiert hat.",
+});
 
 interface PendingRotation {
   rotatedAt: string;

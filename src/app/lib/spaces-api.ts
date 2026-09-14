@@ -19,7 +19,8 @@ import { logDiag } from '@/app/lib/diagnostics';
 import { isSpaceDead } from '@/app/lib/space-death';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -383,7 +384,10 @@ export async function pushFounderGoneAction(
   }
 }
 
-const GONE_ACTION_MIRROR_KEY = 'aregoland_space_gone_action_mirror';
+const GONE_ACTION_MIRROR_KEY = localKey("aregoland_space_gone_action_mirror", {
+  stays: "transport",
+  why: "Zuletzt an den Server gespiegelter Wert, damit nicht jeder Takt erneut sendet.",
+});
 
 /**
  * Spiegelt nur, wenn der Server-Stand vom lokalen abweicht — gemerkt wird der
@@ -417,7 +421,11 @@ export async function fetchPublicTags(): Promise<string[]> {
 
 // ── Stiller Heartbeat (alle 3 Tage) ──────────────────────────────────────────
 
-const HEARTBEAT_KEY = 'aregoland_space_heartbeats'; // { [spaceId]: lastHeartbeat ISO }
+// { [spaceId]: lastHeartbeat ISO }
+const HEARTBEAT_KEY = localKey("aregoland_space_heartbeats", {
+  stays: "transport",
+  why: "Zeitpunkt des letzten Haus-Lebenszeichens an den Server.",
+});
 const HEARTBEAT_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000; // 3 Tage
 
 interface HeartbeatMap { [spaceId: string]: string }
@@ -905,7 +913,10 @@ export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAut
 
 // ── Lokale Beitrittsanfragen-Speicherung ─────────────────────────────────────
 
-const PENDING_REQUESTS_KEY = 'aregoland_pending_join_requests';
+const PENDING_REQUESTS_KEY = localKey("aregoland_pending_join_requests", {
+  stays: "transport",
+  why: "Beleg, dass DIESES Gerät selbst angefragt hat; der Server führt die Anfrage.",
+});
 
 export interface PendingJoinRequest {
   space_id: string;
@@ -1108,7 +1119,10 @@ export async function reconcilePendingRequests(
 // zuhält. Der Wunsch entscheidet hier deshalb nur, WELCHE Zusage überhaupt
 // aufgehoben wird; aufgeschlossen wird allein mit der signierten Zustimmung.
 
-const HELD_JOIN_RESPONSES_KEY = 'aregoland_held_join_responses';
+const HELD_JOIN_RESPONSES_KEY = localKey("aregoland_held_join_responses", {
+  stays: "transport",
+  why: "Zurückgehaltene Beitritts-Zusage, die auf die Verwalter-Zustimmung wartet.",
+});
 
 /** Mehr offene Bitten hat kein Kind — die Grenze deckelt nur den Speicher. */
 const HELD_JOIN_RESPONSES_MAX = 8;
@@ -2076,7 +2090,10 @@ export async function fetchFskStatus(
   }
 }
 
-const FSK_HEARTBEAT_KEY = 'aregoland_fsk_heartbeats';
+const FSK_HEARTBEAT_KEY = localKey("aregoland_fsk_heartbeats", {
+  stays: "transport",
+  why: "Zeitpunkt des letzten Stufen-Lebenszeichens je Haus.",
+});
 const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfen
 
 /** Prüft ob ein FSK-Heartbeat fällig ist und sendet ihn ggf. */
@@ -2388,7 +2405,7 @@ export async function enrichSpaceIsChild(
         changed = true;
       }
     }
-    if (changed) writeLocal('aregoland_spaces', JSON.stringify(spaces2));
+    if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces2));
     return changed;
   } catch {
     return false;

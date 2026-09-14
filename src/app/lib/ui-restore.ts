@@ -29,8 +29,11 @@
  * Erst die Sperre, dann die Stelle.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = "aregoland_last_spot";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const STORAGE_KEY = localKey("aregoland_last_spot", {
+  stays: "device",
+  why: "„Wo war ich?“ nach einem Neuaufbau der Oberfläche auf diesem Gerät.",
+});
 
 /**
  * So frisch muss der Merker sein, damit die Stelle wiederhergestellt wird.

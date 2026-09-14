@@ -15,13 +15,24 @@ import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
 import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 // Nur die LESE-Seite des Anker-Satzes, und darum aus dem importlosen Modul:
 // `guardian-anchors.ts` haengt am Daten-Verteiler, und der holt sich
 // `getOwnDeviceName` von hier — der Zyklus identity ↔ guardian-anchors waere
 // sonst geschlossen (1628, gleiche Lage wie beim Vertrauens-Zwischenspeicher
 // weiter unten). Gelesen wird trotzdem an genau EINER Stelle.
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors-read";
+import { IDENTITY_STORAGE_KEY as STORAGE_KEY } from "@/app/auth/identity";
+
+export const IDENTITY_STORAGE_KEY = localKey("aregoland_identity", {
+  stays: "secret",
+  why: "Enthält das Schlüsselpaar dieses Geräts; der Anzeigename darin reist gesondert über den Topf own_profile.",
+});
+
+export const DEVICE_TRUSTED_KEY = localKey("aregoland_device_trusted", {
+  travels: "server",
+  how: "Spiegel des Server-Status eudi_verified; jedes Gerät holt ihn selbst über /whoami.",
+});
 
 /**
  * Sicherheitslevel des Hardware-Schlüssels (Aufgabe 1074b). Lowercased Variante
@@ -343,13 +354,15 @@ export interface LinkedChild {
   group_id?: string;
 }
 
-const STORAGE_KEY = "aregoland_identity";
 /**
  * Cache für den attestationObject einer noch nicht beim Server registrierten
  * WebAuthn-Identität. Wird beim ersten /eudi/register oder /identity/link mit
  * Hardware-Schlüssel mitgeschickt (Sub e Phase 2 / 1074a).
  */
-const PENDING_ATTESTATION_KEY = "aregoland_pending_attestation";
+const PENDING_ATTESTATION_KEY = localKey("aregoland_pending_attestation", {
+  stays: "transport",
+  why: "Die Attestation wartet hier auf den einmaligen Versand an den Server.",
+});
 
 export type CreateIdentityOptions = {
   /** Wenn true und WebAuthn verfügbar: Hardware-Schlüssel via WebAuthn anlegen. */
@@ -589,7 +602,10 @@ export function deleteIdentity(): void {
 // dann auf die Geräte-ID zurück. Frei wählbar ist sie nicht; auf Wunsch tauschbar
 // gegen eine frische (997, siehe changeAlIdOnServer).
 
-const AL_ID_KEY = "aregoland_al_id";
+export const AL_ID_KEY = localKey("aregoland_al_id", {
+  travels: "server",
+  how: "Der Server vergibt die AL-ID; jedes Gerät spiegelt sie aus /whoami bzw. /directory.",
+});
 
 /**
  * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
@@ -1230,7 +1246,10 @@ export function decodeChildLinkPayload(scanned: string): ChildLinkCode | null {
 // EUDI-Wallet die Quelle dieses Ankers (verbürgt statt gewürfelt) — an der
 // Schlüssel-Trennung ändert das NICHTS.
 
-const EUDI_HASH_KEY = "aregoland_eudi_hash";
+export const EUDI_HASH_KEY = localKey("aregoland_eudi_hash", {
+  travels: "server",
+  how: "Der Konto-Anker liegt am Server; jedes Gerät erhält ihn beim Verknüpfen oder Wiederherstellen.",
+});
 
 /**
  * Erzeugt einen Kandidaten-EUDI-Hash in Form eines SHA-256-Hex-Strings
@@ -1529,7 +1548,10 @@ export function defaultDeviceName(): string {
 // Transport-Ebene). Der Name wird beim Verknüpfen gesetzt und beim Umbenennen
 // in der Geräte-Liste mitgeführt; Fallback ist der Plattform-Default.
 
-const OWN_DEVICE_NAME_KEY = 'aregoland_own_device_name';
+export const OWN_DEVICE_NAME_KEY = localKey("aregoland_own_device_name", {
+  stays: "device",
+  why: "Der Name DIESES Geräts; er reist nur als Teil des eigenen Eintrags in der Geräte-Liste.",
+});
 
 /** Menschen-lesbarer Name DIESES Geräts (für die Sync-Änderungs-Historie u.a.). */
 export function getOwnDeviceName(): string {
@@ -1781,7 +1803,7 @@ export async function addThisDeviceToEudi(
         // kein Import von dort, um einen Modul-Zyklus identity↔device-trust zu vermeiden.
         const next = own.eudiVerified ? 'true' : 'false';
         if (localStorage.getItem('aregoland_device_trusted') !== next) {
-          writeLocal('aregoland_device_trusted', next);
+          writeLocal(DEVICE_TRUSTED_KEY, next);
           window.dispatchEvent(new Event('aregoland-device-trust-changed'));
         }
       }
@@ -1957,7 +1979,10 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
 // Offline gilt die zuletzt gecachte Wahl; ohne EUDI-Verbund (Einzel-Gerät) ist
 // das eigene Gerät trivially das Hauptgerät.
 
-const ELECTED_MAIN_DEVICE_KEY = 'aregoland_elected_main_device';
+export const ELECTED_MAIN_DEVICE_KEY = localKey("aregoland_elected_main_device", {
+  stays: "cache",
+  why: "Aus der Geräte-Liste berechnete Hauptgerät-Wahl, jederzeit neu berechenbar.",
+});
 /** Bestehender UI-Event-Name — feuert weiter bei jedem Wahl-Wechsel. */
 export const MAIN_DEVICE_CHANGED_EVENT = 'aregoland-main-device-changed';
 

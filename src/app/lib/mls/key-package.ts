@@ -15,7 +15,7 @@
 
 import { loadMls } from './index';
 import { bytesToBase64, base64ToBytes } from './group-store';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
 export const KEY_PACKAGE_BATCH_SIZE = 20;
@@ -93,7 +93,10 @@ export function decodePrivatePackage(encodedPrivate: string): {
 // localStorage, weil PrivateKeyPackages klein sind und sich beim Konsum
 // einzeln entfernen lassen.
 
-const PRIV_PACKAGES_KEY = 'aregoland_mls_private_packages';
+const PRIV_PACKAGES_KEY = localKey("aregoland_mls_private_packages", {
+  stays: "secret",
+  why: "Private Hälften der MLS-Pakete dieses Geräts; sie verlassen es nie.",
+});
 
 interface PrivateBag {
   /** Map: encodedPublic (Wire-Form, Base64) → encodedPrivate. */
@@ -167,10 +170,16 @@ export const HANDSHAKE_POOL_TARGET = 8;
 /** Obergrenze gelernter KeyPackages pro fremder Geräte-ID (Speicher-Schutz). */
 const LEARNED_POOL_CAP = 32;
 
-const HANDSHAKE_POOL_KEY = 'aregoland_mls_handshake_pool';
+const HANDSHAKE_POOL_KEY = localKey("aregoland_mls_handshake_pool", {
+  stays: "secret",
+  why: "Öffentliche Hälften der eigenen MLS-Pakete, nur mit den privaten Hälften dieses Geräts nutzbar.",
+});
 /** 379e-Einzel-Key — nur noch zur Migration in den Pool gelesen. */
 const LEGACY_HANDSHAKE_KP_KEY = 'aregoland_mls_handshake_keypackage';
-const LEARNED_KP_KEY = 'aregoland_mls_learned_keypackages';
+const LEARNED_KP_KEY = localKey("aregoland_mls_learned_keypackages", {
+  stays: "cache",
+  why: "Gelernte MLS-Pakete fremder Geräte; jeder neue Handschlag füllt sie wieder auf.",
+});
 
 function readHandshakePool(): string[] {
   try {

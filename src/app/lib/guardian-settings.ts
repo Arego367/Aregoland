@@ -7,18 +7,12 @@
 // das Kind quittiert. Der frühere Server-Offline-Puffer (`guardian_settings_sync`)
 // ist ENTFERNT (eiserne Regel). `applyGuardianSetting()` ist die EINE Stelle, die
 // die Übernahme auf dem Kind-Gerät erledigt — egal über welchen Zustellweg.
-import { setLanguage } from "@/i18n/i18n";
+import { setLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked, GUARDIAN_FSK_LEVELS, type GuardianFskLevel } from "@/app/auth/fsk";
-import {
-  loadChildCallsEnabled,
-  saveChildCallsEnabled,
-  isChildSelfDetermined,
-  CHILD_ALLOW_LINKS_KEY,
-  CHILD_SPACE_SEARCH_KEY,
-} from "@/app/lib/child-lock";
+import { loadChildCallsEnabled, saveChildCallsEnabled, isChildSelfDetermined, CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, CHILD_ROOM_LIKES_KEY } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -26,7 +20,8 @@ import {
 } from "@/app/lib/quiet-hours";
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 import { recordGuardianLock } from "@/app/lib/guardian-locks";
-import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
+import { localWriteRejections, writeLocal, localKey } from "@/app/lib/local-store";
+import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -67,7 +62,10 @@ export const DEFAULT_CHILD_NOTIF: ChildNotifSettings = {
 // den "changed"-Vergleich der FSK-Zustellung — stabil gegen den transienten
 // FSK-Relock während Anruf-Reconnects (siehe case "fsk"). Getrennt vom echten
 // FSK-Status (aregoland_fsk), damit ein Relock ihn nicht mitreißt.
-const GUARDIAN_FSK_LAST_KEY = "aregoland_guardian_fsk_last";
+const GUARDIAN_FSK_LAST_KEY = localKey("aregoland_guardian_fsk_last", {
+  stays: "transport",
+  why: "Zuletzt vom Verwalter zugestellter FSK-Wert als Vergleich gegen Doppel-Meldungen.",
+});
 
 /** Kategorien, die der Verwalter setzen darf und die hier angewendet werden. */
 export const GUARDIAN_SETTING_CATEGORIES = [
@@ -170,7 +168,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const code = (payload ?? "").trim();
         if (!LANGUAGE_CODES.has(code)) return NOT_APPLIED;
         const changed = localStorage.getItem("aregoland_language") !== code;
-        writeLocal("aregoland_language", code);
+        writeLocal(LANGUAGE_KEY, code);
         // Card 0.30: lädt die Sprache nach (einmal, dann bleibt sie auf dem
         // Gerät) und räumt die vorherige weg. Schlägt es fehl — der Verwalter
         // stellt um, während das Kind-Gerät kein Netz hat —, bleibt die
@@ -183,7 +181,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         const screen = (payload ?? "").trim();
         if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_APPLIED;
         const changed = localStorage.getItem("aregoland_start_screen") !== screen;
-        writeLocal("aregoland_start_screen", screen);
+        writeLocal(START_SCREEN_KEY, screen);
         window.dispatchEvent(new Event("aregoland-start-screen-changed"));
         return { applied: true, changed };
       }
@@ -300,7 +298,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // (child-lock); das Event hält den Haus-Feed live (SpacesScreen).
         const enabled = (payload ?? "").trim() === "true";
         const changed = (localStorage.getItem("aregoland_child_room_likes") === "true") !== enabled;
-        writeLocal("aregoland_child_room_likes", enabled ? "true" : "false");
+        writeLocal(CHILD_ROOM_LIKES_KEY, enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
         return { applied: true, changed };
       }
@@ -329,7 +327,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         if (mode !== "on" && mode !== "limited" && mode !== "off") return NOT_APPLIED;
         const prev = localStorage.getItem("aregoland_child_world_mode") ?? "on";
         const changed = prev !== mode;
-        writeLocal("aregoland_child_world_mode", mode);
+        writeLocal(CHILD_WORLD_MODE_KEY, mode);
         window.dispatchEvent(new Event("aregoland-world-mode-changed"));
         return { applied: true, changed };
       }

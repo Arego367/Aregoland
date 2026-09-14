@@ -77,6 +77,10 @@ import {
   broadcastLabelUpsert,
   broadcastLabelRemove,
   broadcastBlockTypeUpsert,
+  TIME_BLOCKS_KEY,
+  BIRTHDAYS_KEY,
+  LAYERS_KEY,
+  LABELS_KEY,
 } from "@/app/lib/calendar-sync";
 import {
   BLOCK_TYPE_ICON_KEYS,
@@ -145,11 +149,11 @@ import {
   type InboxEntry as ProposalInboxEntry,
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+import { CALENDAR_EVENTS_KEY as STORAGE_KEY } from "@/app/lib/calendar-events-store";
 
 // ── Persistence ──────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "aregoland_calendar_events";
 
 /**
  * Forgejo #69: Anzeigbarer Name eines Kontakts/Peers für Termin-Einladungen,
@@ -216,7 +220,6 @@ function saveEvents(events: CalendarEvent[]) {
 
 // ── Labels Persistence ──────────────────────────────────────────────────────
 
-const LABELS_KEY = "aregoland_calendar_labels";
 
 function loadLabels(): CalendarLabel[] {
   try {
@@ -231,7 +234,10 @@ function saveLabels(labels: CalendarLabel[]) {
 
 // ── Event Defaults Persistence ──────────────────────────────────────────────
 
-const DEFAULTS_KEY = "aregoland_calendar_event_defaults";
+const DEFAULTS_KEY = localKey("aregoland_calendar_event_defaults", {
+  stays: "unserved",
+  why: "Die Termin-Voreinstellungen gehören dem Menschen, reisen aber zu keinem seiner anderen Geräte.",
+});
 
 // Erinnerung bewusst auf "none": Der Vorgabewert stand auf "10min", womit JEDER
 // neu angelegte Termin ungefragt eine Erinnerung bekam — der Nutzer hatte keine
@@ -258,7 +264,6 @@ function saveDefaults(defaults: CalendarEventDefaults) {
 
 // ── Birthday Persistence ────────────────────────────────────────────────────
 
-const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
 
 function loadBirthdays(): CalendarBirthday[] {
   try {
@@ -935,7 +940,6 @@ function DayTimeColumn({
 
 // ── Time Blocks ─────────────────────────────────────────────────────────────
 
-const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
 
 /** Migrate legacy DND: merge allowedMessagers + allowedCallers → allowedContacts */
 function migrateDnd(dnd?: DoNotDisturbSettings): DoNotDisturbSettings | undefined {
@@ -1007,7 +1011,10 @@ function tbColor(color?: string): { bg: string; bgFaint: string; border: string;
 
 // ── Days-View Config Persistence ────────────────────────────────────────────
 
-const DAYS_CONFIG_KEY = "aregoland_calendar_days_config";
+const DAYS_CONFIG_KEY = localKey("aregoland_calendar_days_config", {
+  stays: "device",
+  why: "Spaltenzahl und Stunden-Fenster der Tage-Ansicht passen sich dem Bildschirm dieses Geräts an.",
+});
 
 interface DaysConfig {
   count: number;          // 1–5
@@ -1065,7 +1072,6 @@ function formatDays(days: number[], weekdays: string[]): string {
 
 // ── Calendar Layers (Space Events) ──────────────────────────────────────────
 
-const LAYERS_KEY = "aregoland_calendar_layers";
 
 function loadLayers(): CalendarLayer[] {
   try {
@@ -1193,7 +1199,10 @@ function buildSpaceSubEvents(
 
 // ── Konflikt-Management (Welle D / 1080b) ─────────────────────────────────────
 
-const CONFLICT_DISMISSAL_KEY = "aregoland_calendar_conflict_dismissals";
+const CONFLICT_DISMISSAL_KEY = localKey("aregoland_calendar_conflict_dismissals", {
+  stays: "unserved",
+  why: "Weggeklickte Termin-Konflikte sind eine Entscheidung des Menschen; auf seinen anderen Geräten tauchen sie wieder auf.",
+});
 
 function loadConflictDismissals(): Set<string> {
   try {

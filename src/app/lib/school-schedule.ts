@@ -9,10 +9,16 @@ import type {
   DayPlanEntry,
 } from "@/app/types";
 import { getEntriesForDay } from "@/app/lib/timetable";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const CONFIGS_KEY = "aregoland_child_schedule_configs";
-const HOLIDAYS_KEY = "aregoland_school_holidays";
+const CONFIGS_KEY = localKey("aregoland_child_schedule_configs", {
+  travels: "space",
+  how: "Tagesplan-Konfigurationen reisen je Haus im Haus-Abgleich (childScheduleConfigs).",
+});
+const HOLIDAYS_KEY = localKey("aregoland_school_holidays", {
+  travels: "space",
+  how: "Ferien und Schließtage reisen je Haus im Haus-Abgleich (schoolHolidays).",
+});
 
 // ── ChildScheduleConfig CRUD ──
 

@@ -25,9 +25,12 @@
  */
 
 import { isWebAuthnAvailable } from "./crypto";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = "aregoland_app_lock";
+const STORAGE_KEY = localKey("aregoland_app_lock", {
+  stays: "device",
+  why: "PIN-Hash und Biometrie-Merkmal sind eine Hürde dieses Geräts, nicht des Kontos.",
+});
 const PIN_ITERATIONS = 200_000;
 const PIN_MIN_LENGTH = 4;
 
@@ -317,7 +320,10 @@ export const PIN_MIN_DIGITS = PIN_MIN_LENGTH;
 // (PIN/Biometrie) aktiv ist (das prüft `useAutoLock` zur Laufzeit). Rein lokal,
 // eigener Speicher-Schlüssel, damit das Sperr-Schema (oben) unberührt bleibt.
 
-const AUTO_LOCK_KEY = "aregoland_app_lock_auto";
+const AUTO_LOCK_KEY = localKey("aregoland_app_lock_auto", {
+  stays: "device",
+  why: "Wann die App-Sperre dieses Geräts von selbst greift, gehört zur Sperre dieses Geräts.",
+});
 const DEFAULT_IDLE_MS = 5 * 60_000;
 
 /** Kleinstes erlaubtes Inaktivitäts-Fenster (1 Minute). */

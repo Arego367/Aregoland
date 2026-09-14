@@ -24,7 +24,7 @@ import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity"
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked } from "@/app/lib/child-lock";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 
 /** Feature-Kennung des Geteilten. */
@@ -68,9 +68,15 @@ export function shareIdOf(kind: ShareKind, objectId: string): string {
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const PENDING_SHARES_KEY = "aregoland_pending_shares";
+export const PENDING_SHARES_KEY = localKey("aregoland_pending_shares", {
+  travels: "sender",
+  how: "Der Teilende stellt Freigaben jedem meiner Geräte zu.",
+});
 const PENDING_KEY = PENDING_SHARES_KEY;
-const DECLINED_KEY = "aregoland_declined_shares";
+const DECLINED_KEY = localKey("aregoland_declined_shares", {
+  stays: "unserved",
+  why: "Das Ablehnen einer Freigabe merkt sich nur dieses Gerät; die anderen fragen erneut.",
+});
 /** Deckel der Ablehn-Notizen (FIFO); alte Notizen laufen aus, ein viel späterer Re-Share kommt wieder durch. */
 const DECLINED_CAP = 500;
 

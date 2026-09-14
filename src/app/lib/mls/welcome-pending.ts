@@ -14,9 +14,13 @@
  */
 
 import type { MlsWelcomeInner } from './welcome';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_mls_welcome_pending_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange für MLS-Willkommen an Gegenseiten, die gerade offline sind.",
+});
 
 export interface PendingWelcomeItem {
   /** Stabiler Dedupe-/Entfern-Schlüssel (ein Welcome je Raum). */
@@ -41,11 +45,11 @@ export function addWelcomePending(roomId: string, inner: MlsWelcomeInner): void 
   const key = welcomePendingKey(inner);
   const queue = loadWelcomePending(roomId).filter((q) => q.key !== key);
   queue.push({ key, inner });
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(pendingKey(roomId), JSON.stringify(queue));
 }
 
 export function removeWelcomePending(roomId: string, key: string): void {
   const remaining = loadWelcomePending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }

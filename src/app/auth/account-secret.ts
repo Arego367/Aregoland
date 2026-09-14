@@ -60,15 +60,21 @@
  * alles wird neu verschlüsselt).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const ACCOUNT_SECRET_KEY = "aregoland_account_secret";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const ACCOUNT_SECRET_KEY = localKey("aregoland_account_secret", {
+  stays: "secret",
+  why: "Das Konto-Geheimnis kommt nur über die Geräte-Kopplung oder den Rotations-Handschlag aufs Gerät, nie über den Abgleich.",
+});
 
 /**
  * 685: Vorgänger-Geheimnis nach einer Rotation — reine LESE-Gnadenfrist für den
  * Geräte-Abgleich (Umschläge von Geschwistern, die die Rotation noch nicht
  * übernommen haben). Wird NIE zum Senden benutzt.
  */
-const ACCOUNT_SECRET_PREV_KEY = "aregoland_account_secret_prev";
+const ACCOUNT_SECRET_PREV_KEY = localKey("aregoland_account_secret_prev", {
+  stays: "secret",
+  why: "Das vorige Konto-Geheimnis als befristete Lese-Gnadenfrist dieses Geräts nach einer Rotation.",
+});
 
 /**
  * Wann das Vorgänger-Geheimnis abgelegt wurde — LOKALE Uhr (ms), nicht der
@@ -76,7 +82,10 @@ const ACCOUNT_SECRET_PREV_KEY = "aregoland_account_secret_prev";
  * gestellte Uhr dort würde die Frist hier beliebig verlängern (dieselbe Sorte
  * Fremd-Zeitstempel, die `clampFutureTimestamps` im Abgleich einfängt).
  */
-const ACCOUNT_SECRET_PREV_AT_KEY = "aregoland_account_secret_prev_at";
+const ACCOUNT_SECRET_PREV_AT_KEY = localKey("aregoland_account_secret_prev_at", {
+  stays: "secret",
+  why: "Beginn der Gnadenfrist nach der Uhr dieses Geräts; gehört zum lokalen Vorgänger-Geheimnis.",
+});
 
 /**
  * Wie lange die Lese-Gnadenfrist längstens steht (Befund des Testers, 1531c).
@@ -105,7 +114,10 @@ const PREV_GRACE_MS = 14 * 24 * 60 * 60_000;
  * 685: Zeitstempel (ISO) der zuletzt übernommenen Rotation — LWW-Wächter, damit
  * eine ältere/wiederholte Rotation eine neuere nie überschreibt.
  */
-const ACCOUNT_SECRET_ROTATED_AT_KEY = "aregoland_account_secret_rotated_at";
+const ACCOUNT_SECRET_ROTATED_AT_KEY = localKey("aregoland_account_secret_rotated_at", {
+  stays: "secret",
+  why: "Wächter der hier übernommenen Rotation; kommt mit dem Handschlag, nicht über den Abgleich.",
+});
 
 /**
  * Cloud-Sicherungs-Upload-Zustand (UPLOAD_STATE_KEY aus cloud-backup-engine.ts,

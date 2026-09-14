@@ -45,7 +45,7 @@ import {
 } from '@/app/lib/cloud-index-sync';
 import type { CloudProviderAccount } from '@/app/lib/cloud-provider-api';
 import { notifyGuardiansIfChildCloudService } from '@/app/lib/parent-inbox';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Konfiguration (öffentliche, nicht-geheime Werte aus der Konsole) ─────────
 //
@@ -228,7 +228,10 @@ export async function refreshGoogleAccessToken(args: {
 // Server-Weg (consumePendingOAuth) liegt das in localStorage — hier ZUSÄTZLICH
 // mit dem geheimen `code_verifier`, der niemals an Google im Redirect, sondern
 // erst beim Token-POST mitgeht.
-const PENDING_PKCE_KEY = 'aregoland.cloudOAuthPkce.pending.v1';
+const PENDING_PKCE_KEY = localKey("aregoland.cloudOAuthPkce.pending.v1", {
+  stays: "secret",
+  why: "Geheimer code_verifier des laufenden Anmelde-Rücksprungs in diesem Browser.",
+});
 
 export interface PendingPkce {
   state: string;

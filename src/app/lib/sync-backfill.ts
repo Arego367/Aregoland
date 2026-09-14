@@ -15,7 +15,7 @@
  * damit die sechs Kreis-Bereiche nicht sechs leicht verschiedene Fassungen
  * derselben Schleife bekommen (**A13**).
  */
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 import { syncUpsert, type SyncPot } from "@/app/lib/sync-engine";
 
 const MARKER_PREFIX = "aregoland_sync_backfill_";
@@ -38,8 +38,13 @@ export const SYNC_BACKFILL_CAP = 300;
  * er ueber `writeLocal`, wie im Vorbild — klappt es nicht, laeuft der Lauf beim
  * naechsten Start noch einmal, und das ist genau der harmlose Ausgang.
  */
+const markerKey = localKeyFamily(MARKER_PREFIX, {
+  stays: "marker",
+  why: "Einmal-Merker je Topf: der Bestand wurde schon an den Verteiler nachgereicht.",
+});
+
 export function syncBackfillOnce<T>(pot: SyncPot<T>, items: () => T[], cap = SYNC_BACKFILL_CAP): void {
-  const key = MARKER_PREFIX + pot;
+  const key = markerKey(pot);
   try {
     if (localStorage.getItem(key)) return;
   } catch {

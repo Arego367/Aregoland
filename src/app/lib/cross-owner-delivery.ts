@@ -46,7 +46,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptForRecipient, encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 
@@ -57,7 +57,10 @@ const OFFER_TIMEOUT_MS = 8000;
 /** Wartezeit auf die Bestätigung, nachdem alle Chunks raus sind. */
 const ACK_TIMEOUT_MS = 30000;
 
-const OUTBOX_KEY = 'aregoland_cross_owner_outbox';
+const OUTBOX_KEY = localKey("aregoland_cross_owner_outbox", {
+  stays: "transport",
+  why: "Der Absender hält die Datei-Sendung an ein Mitglied, bis beide online sind.",
+});
 const OUTBOX_CHANGED_EVENT = 'aregoland-cross-owner-outbox-changed';
 /** Obergrenze der Outbox — ganze Datei-Blobs liegen darin, also knapp halten;
  *  beim Überlauf den ältesten Auftrag verwerfen (mit Log). */
@@ -65,7 +68,10 @@ const OUTBOX_MAX = 50;
 /** Bereits abgelegte Zustellungen (deliveryId) — für idempotenten Empfang:
  *  geht das `ack` verloren, bietet der Sender erneut an; der Empfänger
  *  bestätigt dann sofort wieder, OHNE die Datei ein zweites Mal abzulegen. */
-const RECEIVED_KEY = 'aregoland_cross_owner_received';
+const RECEIVED_KEY = localKey("aregoland_cross_owner_received", {
+  stays: "transport",
+  why: "Liste schon abgelegter Zustellungen für einen idempotenten Empfang.",
+});
 const RECEIVED_MAX = 500;
 
 // ── Drahtformat ──────────────────────────────────────────────────────────────

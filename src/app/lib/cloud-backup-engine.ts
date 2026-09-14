@@ -99,7 +99,7 @@ import { encryptBackupBlob, decryptBackupBlob, isCloudBackupKeyAvailable, isLega
 import { shouldDeferAutoUpload } from '@/app/lib/auto-upload-policy';
 import { loadIdentity, loadAlId, getSigningKey } from '@/app/auth/identity';
 import type { SigningKey } from '@/app/auth/crypto';
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
 
 // ── Kategorie → lokale Speicher-Schlüssel ─────────────────────────────────────
 //
@@ -356,16 +356,28 @@ const ACCOUNT_FOLDER = 'Backups';
 
 // ── Zustand: was wurde zuletzt hochgeladen / geladen ──────────────────────────
 
-export const UPLOAD_STATE_KEY = 'aregoland_cloud_backup_upload_state';
-const LOAD_STATE_KEY = 'aregoland_cloud_backup_load_state';
-const ENABLED_KEY = 'aregoland_cloud_backup_enabled';
+export const UPLOAD_STATE_KEY = localKey("aregoland_cloud_backup_upload_state", {
+  stays: "transport",
+  why: "Buchhaltung, welche Pakete DIESES Gerät schon hochgeladen hat.",
+});
+const LOAD_STATE_KEY = localKey("aregoland_cloud_backup_load_state", {
+  stays: "transport",
+  why: "Buchhaltung, welche Pakete DIESES Gerät schon zurückgeholt hat.",
+});
+const ENABLED_KEY = localKey("aregoland_cloud_backup_enabled", {
+  stays: "device",
+  why: "Jedes Gerät lädt seine eigenen Pakete hoch; ob es das von selbst tut, entscheidet dieses Gerät.",
+});
 /**
  * Was dieses Gerät je an EINZELNEN großen Elementen hochgeladen hat:
  * `{ [kategorie]: { [elementId]: { updatedAt, storageKey } } }`. Getrennt vom
  * Paket-Zustand, damit das P2P-Manifest (`getLocalBackupManifest`) weiterhin nur
  * die Kategorie-Pakete meldet und nicht mit Zehntausenden Foto-Einträgen antwortet.
  */
-const BINARY_STATE_KEY = 'aregoland_cloud_backup_binary_state';
+const BINARY_STATE_KEY = localKey("aregoland_cloud_backup_binary_state", {
+  stays: "transport",
+  why: "Buchhaltung der einzeln abgelegten großen Elemente dieses Geräts.",
+});
 /**
  * 1629j — Der höchste Stand, der aus einem Paket-Pfad je hier angekommen ist:
  * `{ [pfad]: writtenAt }`. Getrennt von {@link LOAD_STATE_KEY}: der trägt den
@@ -376,7 +388,10 @@ const BINARY_STATE_KEY = 'aregoland_cloud_backup_binary_state';
  * nicht mehr zurückspielbar — sonst hätte ein untergeschobenes Paket erst den
  * Merker und danach den Rückfall setzen können.
  */
-const STAND_STATE_KEY = 'aregoland_cloud_backup_stand_state';
+const STAND_STATE_KEY = localKey("aregoland_cloud_backup_stand_state", {
+  stays: "transport",
+  why: "Buchhaltung, welchen Stand DIESES Gerät je Paket zuletzt gesehen hat.",
+});
 
 /**
  * 1629j — Der Beipackzettel IM Paket: von welchem Gerät, für welche Kategorie und
@@ -616,7 +631,7 @@ export interface KVStore {
    * {@link applyCategory} meldete beim Zurueckholen aus der Wolke jeden
    * Schluessel als geschrieben — der Mensch liest das als „wiederhergestellt".
    */
-  setItem(key: string, value: string): boolean;
+  setItem(key: LocalKey, value: string): boolean;
   keys(): string[];
 }
 
@@ -1108,7 +1123,10 @@ export function applyCategory(
     // Nur zaehlen, was WIRKLICH liegt (1409g). `rejected` ist keine Nebensache:
     // ein halb zurueckgeholtes Paket darf nicht als erledigt vermerkt werden,
     // sonst holt es niemand je nach.
-    if (store.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))) written.push(k);
+    // Ein Umzug, kein eigener Schlüssel (1685): zurückgelegt wird nur, was die
+    // Erlaubnis-Liste der Sicherung kennt — also Schlüssel, die diese App selbst
+    // gesammelt hat. Welche Reichweite sie haben, steht dort, wo sie deklariert sind.
+    if (store.setItem(movedLocalKey(k), typeof v === 'string' ? v : JSON.stringify(v))) written.push(k);
     else rejected.push(k);
   }
   return { written, rejected, dropped };

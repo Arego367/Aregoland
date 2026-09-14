@@ -17,13 +17,16 @@ import { childDeviceAliases, rememberChildAliases, type ChildAliasHint } from '@
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { loadContacts } from '@/app/auth/contacts';
 import i18n from '@/i18n/i18n';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
+export const LINKED_CHILDREN_KEY = localKey("aregoland_linked_children", {
+  travels: "server",
+  how: "Zwischenspeicher der Kind-Liste; der Server liefert sie jedem Gerät beim auth_ok selbst.",
+});
 const STORAGE_KEY = LINKED_CHILDREN_KEY;
 
 /**
@@ -40,7 +43,7 @@ const STORAGE_KEY = LINKED_CHILDREN_KEY;
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const CHILD_PROFILES_KEY = 'aregoland_child_profiles';
+export const CHILD_PROFILES_KEY = localKey("aregoland_child_profiles", { travels: "pot", pot: "child_profile" });
 
 /**
  * Verwalter-seitiges Kind-Profil. Loses Schema (zusätzlich zu den Namensfeldern

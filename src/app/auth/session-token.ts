@@ -14,8 +14,11 @@
  * lesen kann.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = 'aregoland_session_token';
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const STORAGE_KEY = localKey("aregoland_session_token", {
+  stays: "device",
+  why: "Sitzungs-Token, das der Server für genau diese Verbindung dieses Geräts ausstellt.",
+});
 let cached: string | null = null;
 
 /**

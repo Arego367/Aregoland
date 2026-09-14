@@ -23,12 +23,11 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isChildAccount } from "@/app/lib/child-lock";
 import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
-import { DISCOVERABLE_KEY, directoryRemove } from "@/app/lib/directory";
+import { setDiscoverableLocal, directoryRemove } from "@/app/lib/directory";
 import { setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
 import { saveNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
 import { PUSH_TRIGGER_KEYS, savePushTriggerSettings, type PushTriggerSettings } from "@/app/lib/push-triggers";
-import { writeLocal } from "@/app/lib/local-store";
 
 export { isChildAccount };
 
@@ -115,8 +114,7 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
     serverSynced = false;
   }
   try {
-    writeLocal(DISCOVERABLE_KEY, "false");
-    if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-discoverable-changed"));
+    setDiscoverableLocal(false);
   } catch {
     /* SSR / privater Modus */
   }

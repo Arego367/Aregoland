@@ -28,7 +28,7 @@
  */
 
 import type { BinaryMediaKind } from '@/app/lib/cloud-backup-engine';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad). */
 export type CloudBackupCategoryId =
@@ -178,7 +178,10 @@ const MEDIA_CATEGORIES = new Set<CloudBackupCategoryId>(['chatMedia', 'spaceChat
  * Lesen umgezogen (`migrateLegacyScope`), nicht neben dem alten neu angelegt.
  * Sonst bliebe die Alt-Auswahl als Leiche liegen.
  */
-const STORAGE_KEY = 'aregoland_cloud_backup_scope';
+const STORAGE_KEY = localKey("aregoland_cloud_backup_scope", {
+  stays: "device",
+  why: "Die Auswahl „sichern/laden“ je Inhalts-Typ gilt ausdrücklich nur für dieses Gerät.",
+});
 
 function defaultScope(): CloudBackupScope {
   const out = {} as CloudBackupScope;

@@ -37,11 +37,14 @@ import {
   pruneOtherLocales,
   type LocaleTree,
 } from './locale-loader';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export { LOCALE_CODES, knowsLanguage, isLanguageOnDevice, localeSize } from './locale-loader';
 
-const LANGUAGE_KEY = 'aregoland_language';
+export const LANGUAGE_KEY = localKey("aregoland_language", {
+  stays: "unserved",
+  why: "Die eigene Sprachwahl reist zu keinem anderen eigenen Gerät; beim Kind setzt sie der Verwalter-Kanal je Gerät.",
+});
 
 /**
  * Zustand „noch keine Sprache gewählt" — der allererste Start.

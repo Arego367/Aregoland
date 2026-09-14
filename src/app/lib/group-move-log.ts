@@ -43,8 +43,11 @@
  * sich seinen eigenen Wegweiser (der Auslöser dafür steht in `group-move.ts`).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const MOVE_KEY = "aregoland_group_moves";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const MOVE_KEY = localKey("aregoland_group_moves", {
+  stays: "device",
+  why: "Umzugs-Buch: jedes Gerät zieht seinen eigenen Bestand um und schreibt seinen eigenen Wegweiser.",
+});
 
 export interface GroupMoveRecord {
   /** Die neue, an die Gründerin gebundene Kennung. */

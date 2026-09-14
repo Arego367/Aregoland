@@ -15,7 +15,7 @@ import {
   tombstonedAt,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = definePot<StoredContact>("contact");
@@ -80,8 +80,11 @@ export interface StoredContact {
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const CONTACTS_KEY = 'aregoland_contacts';
-const NONCES_KEY = 'aregoland_used_nonces';
+export const CONTACTS_KEY = localKey("aregoland_contacts", { travels: "pot", pot: "contact" });
+const NONCES_KEY = localKey("aregoland_used_nonces", {
+  stays: "transport",
+  why: "Schon verbrauchte Einmal-Nonces dieses Geräts als Schutz gegen Wiederholung.",
+});
 
 /**
  * 1187 (Forgejo #110): Der Anzeigename eines Kontakts ist NIE eine Geräte-
@@ -403,7 +406,7 @@ export function bindContactAccountKey(
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const BLOCKED_KEY = 'aregoland_blocked';
+export const BLOCKED_KEY = localKey("aregoland_blocked", { travels: "pot", pot: "blocked" });
 
 export function loadBlocked(): string[] {
   try { return JSON.parse(readLocal(BLOCKED_KEY) ?? '[]'); }

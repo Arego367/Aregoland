@@ -21,9 +21,12 @@
  */
 
 import { isOnCellular, subscribeNetworkType } from '@/app/lib/network-type';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = 'aregoland_auto_upload_cellular';
+const STORAGE_KEY = localKey("aregoland_auto_upload_cellular", {
+  stays: "device",
+  why: "Hochladen über Mobilfunk hängt am Netz und Datenvolumen dieses Geräts.",
+});
 const CHANGED_EVENT = 'aregoland-auto-upload-cellular-changed';
 
 /** Darf die App auch im Mobilfunk von selbst hochladen? Standard: nein. */

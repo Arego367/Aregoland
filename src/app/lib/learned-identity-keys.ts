@@ -21,8 +21,11 @@
  * Schlüssel untergeschoben werden.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = 'aregoland_learned_identity_keys';
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const STORAGE_KEY = localKey("aregoland_learned_identity_keys", {
+  stays: "cache",
+  why: "Gelernte öffentliche Schlüssel anderer; bei jedem Treffen neu lernbar.",
+});
 
 interface LearnedEntry {
   /** Öffentlicher P-256-ECDSA-Schlüssel der Gegenseite (id-Handshake). */

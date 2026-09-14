@@ -36,7 +36,7 @@ import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses — ebenfalls nur als TYP.
 import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Types ──
 
@@ -806,7 +806,10 @@ export interface SpaceInvitePayload {
 
 // ── Storage ──
 
-export const SPACES_KEY = "aregoland_spaces";
+export const SPACES_KEY = localKey("aregoland_spaces", {
+  travels: "space",
+  how: "Häuser samt Roster reisen im Haus-Abgleich an jedes Gerät jedes Mitglieds, die eigenen eingeschlossen.",
+});
 
 // Aufgabe 1170a: Feature-Defaults.
 // "All on" — Backward-Compat für bestehende Räume. Wer schon Räume nutzt,
@@ -861,7 +864,10 @@ export function normalizeFeatures(value: unknown, fallback: SpaceFeatures): Spac
 // wurden, haben kein `features`-Feld — die füllen wir hier mit ALL_FEATURES_ON
 // auf, damit Bestandsnutzer keine Regression sehen. Marker verhindert
 // Wiederausführung.
-export const SPACE_FEATURES_INIT_MARKER = "aregoland_space_features_init_v1_done";
+export const SPACE_FEATURES_INIT_MARKER = localKey("aregoland_space_features_init_v1_done", {
+  stays: "marker",
+  why: "Einmal-Merker: das features-Feld wurde auf diesem Gerät aufgefüllt.",
+});
 
 export function migrateSpaceFeaturesV1(): void {
   try {
@@ -1260,7 +1266,10 @@ export function saveSpaces(spaces: Space[]): boolean {
   return ok;
 }
 
-export const APPEARANCE_KEY = "aregoland_space_appearance";
+export const APPEARANCE_KEY = localKey("aregoland_space_appearance", {
+  travels: "space",
+  how: "Das Aussehen eines Hauses reist im Feld appearance des Haus-Abgleichs.",
+});
 
 // 194b: Icon-Bilder werden vor dem Speichern proportional auf max. ICON_MAX_DIM
 // px (längere Kante) verkleinert. Begrenzt sowohl localStorage-Verbrauch als
@@ -1377,7 +1386,10 @@ export function loadSpaceLook(spaceId: string): SpaceLook | undefined {
 
 // Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
 // jeder Empfänger einer Rolle hat seine eigene Inbox-Sicht. Map: `{ [reportId]: true }`.
-export const REPORT_SEEN_KEY = "aregoland_space_report_seen";
+export const REPORT_SEEN_KEY = localKey("aregoland_space_report_seen", {
+  stays: "device",
+  why: "Welche Meldungen auf DIESEM Gerät als gesehen markiert sind.",
+});
 
 export function loadReportSeen(): Record<string, true> {
   try { return JSON.parse(localStorage.getItem(REPORT_SEEN_KEY) ?? "{}"); } catch { return {}; }
@@ -2672,7 +2684,10 @@ function applyMemberTombstones(
   };
 }
 
-export const ORDER_KEY = "aregoland_spaces_order";
+export const ORDER_KEY = localKey("aregoland_spaces_order", {
+  stays: "unserved",
+  why: "Die selbst gewählte Reihenfolge der Häuser liegt nur auf diesem Gerät.",
+});
 
 export function applyOrder(spaces: Space[]): Space[] {
   try {

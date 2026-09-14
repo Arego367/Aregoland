@@ -11,9 +11,12 @@
 import { loadCallLog } from "@/app/lib/calls";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { loadContacts } from "@/app/auth/contacts";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const MIGRATION_KEY = "aregoland_menschen_migrated_v1";
+const MIGRATION_KEY = localKey("aregoland_menschen_migrated_v1", {
+  stays: "marker",
+  why: "Einmal-Merker: die Menschen-Umstellung ist auf diesem Gerät gelaufen.",
+});
 
 export function isMenschenMigrationDone(): boolean {
   if (typeof localStorage === "undefined") return false;

@@ -13,7 +13,7 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -49,7 +49,7 @@ export interface Poll {
   deletedAt?: string;
 }
 
-const POLL_KEY = "aregoland_polls";
+export const POLL_KEY = localKey("aregoland_polls", { travels: "pot", pot: "poll" });
 const POLL_CAP = 200;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
@@ -57,6 +57,10 @@ const POLL_CAP = 200;
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const POLL_PENDING_PREFIX = "aregoland_poll_pending_";
 const PENDING_PREFIX = POLL_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Umfrage-Pakete an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 40;
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_POLL = definePot<Poll>("poll");
@@ -329,7 +333,7 @@ export function loadPollPending(roomId: string): Poll[] {
 }
 
 function writePollPending(roomId: string, items: Poll[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**

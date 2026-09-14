@@ -7,11 +7,20 @@
  */
 
 import type { SlotCandidate } from "@/app/lib/p2p-manager";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const REQUESTS_KEY = "aregoland_calendar_slot_requests";
-const OUTBOX_KEY = "aregoland_calendar_slot_outbox";
-const PRIORITIES_KEY = "aregoland_calendar_priorities";
+const REQUESTS_KEY = localKey("aregoland_calendar_slot_requests", {
+  stays: "unserved",
+  why: "Eingehende Terminanfragen gehen an EIN Gerät; Anfrage und Antwort-Stand erreichen die anderen nicht.",
+});
+const OUTBOX_KEY = localKey("aregoland_calendar_slot_outbox", {
+  stays: "unserved",
+  why: "Eigene gesendete Terminanfragen samt Antwort-Stand liegen nur auf dem sendenden Gerät.",
+});
+const PRIORITIES_KEY = localKey("aregoland_calendar_priorities", {
+  stays: "unserved",
+  why: "Die Reihenfolge der Kalender-Prioritäten ist eine Einstellung des Menschen, bleibt aber lokal.",
+});
 
 export type SlotRequestStatus = "pending" | "accepted" | "declined" | "countered" | "withdrawn";
 

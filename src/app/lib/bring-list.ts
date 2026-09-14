@@ -13,7 +13,7 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -40,7 +40,7 @@ export interface BringList {
   deletedAt?: string;
 }
 
-const BRING_KEY = "aregoland_bring_lists";
+export const BRING_KEY = localKey("aregoland_bring_lists", { travels: "pot", pot: "bring_list" });
 const BRING_CAP = 200;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
@@ -48,6 +48,10 @@ const BRING_CAP = 200;
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const BRING_PENDING_PREFIX = "aregoland_bring_pending_";
 const PENDING_PREFIX = BRING_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für „Wer bringt was“-Pakete an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 40;
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_BRING = definePot<BringList>("bring_list");
@@ -291,7 +295,7 @@ export function loadBringPending(roomId: string): BringList[] {
 }
 
 function writeBringPending(roomId: string, items: BringList[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**

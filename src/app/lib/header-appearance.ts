@@ -20,7 +20,7 @@
 
 import type { ElementType } from "react";
 import { ArrowLeft, ChevronLeft, ArrowBigLeft, CornerUpLeft } from "lucide-react";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Symbol-Satz: Zurück-Pfeil ──────────────────────────────────────────────
 export type HeaderBackIcon = "arrow" | "chevron" | "arrowBig" | "corner";
@@ -49,7 +49,10 @@ export const DEFAULT_HEADER_APPEARANCE: HeaderAppearance = {
   profileSize: "normal",
 };
 
-const SETTINGS_KEY = "aregoland_header_appearance";
+const SETTINGS_KEY = localKey("aregoland_header_appearance", {
+  stays: "unserved",
+  why: "Selbst gewählter Zurück-Pfeil und Profil-Größe gehören dem Menschen, kein Topf trägt sie.",
+});
 // Änderungs-Ereignis: AppHeader (über den Hook unten) und die Einstellungs-Seite
 // lesen nach jeder Änderung im selben Tab neu (storage feuert nur tab-übergreifend).
 export const HEADER_UPDATED_EVENT = "aregoland-header-updated";

@@ -41,8 +41,11 @@
  * die Geräte-Identität — keine Fremd-Abhängigkeit. Nichts davon liegt am Server.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const SEAL_KEY_STORAGE = "aregoland_device_seal_key";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const SEAL_KEY_STORAGE = localKey("aregoland_device_seal_key", {
+  stays: "secret",
+  why: "Privater Siegel-Schlüssel dieses Geräts; nur der öffentliche Teil reist im Koppel-Code.",
+});
 
 interface DeviceSealKeyRecord {
   publicKeyJwk: JsonWebKey;

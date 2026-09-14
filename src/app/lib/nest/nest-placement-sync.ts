@@ -33,9 +33,9 @@ import {
   placementFor,
   nestGateAreaForPot,
 } from "@/app/lib/nest/nest-distribution";
-import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const PLACEMENTS_KEY = "aregoland_nest_placements";
+const PLACEMENTS_KEY = localKey("aregoland_nest_placements", { travels: "pot", pot: "nest_placement" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_NEST_PLACEMENT = definePot<NestDevicePlacement>("nest_placement");
 

@@ -12,7 +12,9 @@ import {
   directoryRegister,
   directoryRemove,
   DISCOVERABLE_FIELDS_CHANGED_EVENT,
-  DISCOVERABLE_KEY,
+  DISCOVERABLE_CHANGED_EVENT,
+  readDiscoverableSetting,
+  setDiscoverableLocal,
   loadDiscoverableFields,
   saveDiscoverableFields,
   type DiscoverableField,
@@ -55,7 +57,13 @@ import {
   saveActiveTabId,
 } from "@/app/lib/menschen-tabs";
 import { MenschenTabEditor } from "../MenschenTabEditor";
-import { writeLocal } from "@/app/lib/local-store";
+import {
+  loadPrivacyVisibility,
+  savePrivacyVisibility,
+  PRIVACY_VISIBILITY_CHANGED_EVENT,
+  type PrivacyVisibility,
+  type VisLevel,
+} from "@/app/lib/privacy-visibility";
 
 interface MenschenSettingsTabProps {
   onBack: () => void;
@@ -69,17 +77,6 @@ interface MenschenSettingsTabProps {
 
 // 367a: Profil-Sichtbarkeit ist aus „Datenschutz & Sicherheit" (PrivacyTab)
 // hierher gewandert — wer pro Datenfeld sieht, welche Kontakt-Kategorien.
-const PRIVACY_KEY = "aregoland_privacy_visibility";
-type VisLevel = "all" | "custom" | "none";
-interface PrivacyVisibility {
-  personal: VisLevel; address: VisLevel; contact: VisLevel; social: VisLevel;
-  personalCats?: string[]; addressCats?: string[]; contactCats?: string[]; socialCats?: string[];
-}
-function loadPrivacyVisibility(): PrivacyVisibility {
-  const defaults: PrivacyVisibility = { personal: "all", address: "custom", contact: "custom", social: "all", addressCats: ["family"], contactCats: ["family"] };
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(PRIVACY_KEY) ?? "{}") }; }
-  catch { return defaults; }
-}
 function loadTabs(): { id: string; label: string }[] {
   try {
     const saved = JSON.parse(localStorage.getItem("aregoland_tabs") ?? "[]");
@@ -137,7 +134,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   );
   const discoverabilityLocked = !selfUnlockAvailable;
 
-  const [discoverable, setDiscoverable] = useState(() => localStorage.getItem(DISCOVERABLE_KEY) === "true");
+  const [discoverable, setDiscoverable] = useState(() => readDiscoverableSetting() === true);
   const [directoryStatus, setDirectoryStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   // 367e: Auffindbarkeit pro Feld (Aregoland-ID/Vorname/Nachname/Spitzname).
   const [discoverableFields, setDiscoverableFields] = useState(loadDiscoverableFields);
@@ -222,18 +219,27 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const openTabEditor = (tab: MenschenTab | null) => { setTabEditorEditing(tab); setTabEditorOpen(true); };
 
   useEffect(() => {
+    // 1685: Die Schutz-Schalter reisen zwischen den eigenen Geräten — kommt
+    // eine Änderung von dort herein, muss die Seite HIER mitgehen, sonst zeigte
+    // sie einen Stand, den es nicht mehr gibt.
     const refresh = () => {
       setContactRequestPolicyState(loadContactRequestPolicy());
       setUnknownPolicyState(loadUnknownPolicy());
       setBlockedList(loadBlocked());
+      setDiscoverable(readDiscoverableSetting() === true);
+      setPrivacyVis(loadPrivacyVisibility());
     };
     window.addEventListener("aregoland-contact-request-policy-changed", refresh);
     window.addEventListener("aregoland-unknown-policy-changed", refresh);
+    window.addEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
+    window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
       window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
       window.removeEventListener("aregoland-unknown-policy-changed", refresh);
+      window.removeEventListener(DISCOVERABLE_CHANGED_EVENT, refresh);
+      window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
@@ -301,7 +307,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       : await directoryRemove(identity?.deviceId ?? "");
     if (ok) {
       setDiscoverable(next);
-      writeLocal(DISCOVERABLE_KEY, String(next));
+      setDiscoverableLocal(next);
       setDirectoryStatus("success");
     } else {
       setDirectoryStatus("error");
@@ -341,7 +347,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       const removed = await directoryRemove(identity?.deviceId ?? "");
       if (removed) {
         setDiscoverable(false);
-        writeLocal(DISCOVERABLE_KEY, "false");
+        setDiscoverableLocal(false);
       }
     }
     setContactRequestPolicyState(policy);
@@ -370,7 +376,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   const updatePrivacyVis = (key: keyof PrivacyVisibility, value: VisLevel) => {
     const next = { ...privacyVis, [key]: value };
     setPrivacyVis(next);
-    writeLocal(PRIVACY_KEY, JSON.stringify(next));
+    savePrivacyVisibility(next);
     if (value === "custom") setCatPickerKey(key);
   };
   const catsKeyFor = (key: keyof PrivacyVisibility) => `${key}Cats` as keyof PrivacyVisibility;
@@ -380,7 +386,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     const next = cats.includes(catId) ? cats.filter(c => c !== catId) : [...cats, catId];
     const updated = { ...privacyVis, [catsKeyFor(key)]: next };
     setPrivacyVis(updated);
-    writeLocal(PRIVACY_KEY, JSON.stringify(updated));
+    savePrivacyVisibility(updated);
   };
 
   return (

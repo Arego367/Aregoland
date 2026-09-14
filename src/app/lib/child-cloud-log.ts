@@ -17,8 +17,11 @@
  * nichts an).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const LOG_KEY = "aregoland_child_cloud_log";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const LOG_KEY = localKey("aregoland_child_cloud_log", {
+  travels: "sender",
+  how: "Die Meldung des Kind-Geräts über eine eigene Wolke fächert der Server an jedes Verwalter-Gerät auf.",
+});
 const MAX_ENTRIES = 30;
 
 export interface ChildCloudNotice {

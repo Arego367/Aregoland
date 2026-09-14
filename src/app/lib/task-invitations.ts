@@ -55,13 +55,17 @@ import {
   MAX_UNACKED_SEND_ATTEMPTS,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
 const PENDING_PREFIX = "aregoland_tasks_pending_";
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Aufgaben-Pakete.",
+});
 
 export interface PendingTaskInvite {
   kind: "task_invite";
@@ -188,14 +192,14 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen (frischer Status gewinnt).
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
 }
 
 export function removeTaskPending(roomId: string, kind: PendingTaskItem["kind"], key: string): void {
   const queue = loadTaskPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 export function listTaskPendingRooms(): string[] {
@@ -267,7 +271,7 @@ export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): voi
   for (const item of removed) forgetContactSend(roomId, item.kind, pendingItemKey(item));
   const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 /**
@@ -289,7 +293,7 @@ export function bumpTaskPendingAttempts(
     }
     return q;
   });
-  if (next > 0) writeLocal(PENDING_PREFIX + roomId, JSON.stringify(updated));
+  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
   return next;
 }
 

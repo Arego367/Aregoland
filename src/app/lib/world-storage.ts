@@ -29,7 +29,7 @@ import {
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
 import { isPaletteTone, toPaletteTone, type PaletteTone } from "./palette-color";
-import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 import { definePot } from "@/app/lib/sync-engine";
 
 // Lösch-Notiz-Töpfe (Aufgabe 370). Settings ist ein Einzel-Objekt ohne Löschung.
@@ -39,10 +39,10 @@ export const POT_WORLD_SEEN = definePot<WorldSeenRecord>("world_seen");
 
 // ── Storage-Keys ─────────────────────────────────────────────────────────────
 
-const FILTERS_KEY = "aregoland_world_filters";
-const LISTS_KEY = "aregoland_world_lists";
-const SEEN_KEY = "aregoland_world_seen";
-const SETTINGS_KEY = "aregoland_world_settings";
+const FILTERS_KEY = localKey("aregoland_world_filters", { travels: "pot", pot: "world_filter" });
+const LISTS_KEY = localKey("aregoland_world_lists", { travels: "pot", pot: "world_list" });
+const SEEN_KEY = localKey("aregoland_world_seen", { travels: "pot", pot: "world_seen" });
+const SETTINGS_KEY = localKey("aregoland_world_settings", { travels: "pot", pot: "world_settings" });
 
 // ── Defaults ─────────────────────────────────────────────────────────────────
 
@@ -176,7 +176,7 @@ function safeRead<T>(key: string): T[] {
 }
 
 /** Ablegen — `false` heisst, der Stand liegt NICHT so da (1409g). */
-function safeWrite(key: string, value: unknown): boolean {
+function safeWrite(key: LocalKey, value: unknown): boolean {
   return writeLocal(key, JSON.stringify(value));
 }
 
@@ -206,7 +206,7 @@ function withTone<T extends { tone?: PaletteTone }>(entry: T): T {
  * im Geräte-Abgleich keinen Vorrang gewinnen und kein Neu-Laden auslösen (das
  * liefe über die Ereignis-Hörer sonst im Kreis).
  */
-function readToned<T extends { tone?: PaletteTone }>(key: string): T[] {
+function readToned<T extends { tone?: PaletteTone }>(key: LocalKey): T[] {
   const all = safeRead<T>(key);
   const migrated = all.map(withTone);
   if (migrated.some((entry, i) => entry !== all[i])) safeWrite(key, migrated);
@@ -474,7 +474,10 @@ export function saveSettings(patch: Partial<WorldSettings>): void {
 
 // ── First-Run-Setup ──────────────────────────────────────────────────────────
 
-const FIRST_RUN_KEY = "aregoland_world_seeded_v1";
+const FIRST_RUN_KEY = localKey("aregoland_world_seeded_v1", {
+  stays: "marker",
+  why: "Einmal-Merker: die Beispiel-Filter wurden auf diesem Gerät angelegt.",
+});
 
 /**
  * Beim ersten Öffnen die drei Beispiel-Filter + Für-später-Liste anlegen.

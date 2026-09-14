@@ -22,8 +22,11 @@
  * Rein lokal (localStorage), kein Server, kein Netz.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const READ_KEY = "aregoland_space_chat_read";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const READ_KEY = localKey("aregoland_space_chat_read", {
+  stays: "device",
+  why: "Bis wann DIESES Gerät einen Haus-Kanal gelesen hat.",
+});
 
 type ReadMap = Record<string, string>; // channelId → ISO-Zeit des letzten Lesens
 

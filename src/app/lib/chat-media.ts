@@ -27,7 +27,7 @@ import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, writeLocalBackground, localKey, movedLocalKey } from "@/app/lib/local-store";
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -595,7 +595,10 @@ export function hasMedia(msg: MediaCarrier): boolean {
 
 // ── Umzug der Bestands-Nachrichten ──────────────────────────────────────────
 
-const MIGRATION_KEY = "aregoland_chat_media_migrated";
+const MIGRATION_KEY = localKey("aregoland_chat_media_migrated", {
+  stays: "marker",
+  why: "Einmal-Merker: der Umzug der Chat-Medien aus den Verläufen ist auf diesem Gerät gelaufen.",
+});
 
 /**
  * Holt die Bytes aus den Nachrichten, die vor der Trennung entstanden sind:
@@ -630,7 +633,10 @@ export async function migrateInlineChatMedia(): Promise<void> {
       }
       // 1445: Nicht abgelegt heißt nicht umgezogen — sonst fiele die Marke,
       // und der Umzug liefe nie wieder an.
-      if (!writeLocal(key, JSON.stringify(next))) complete = false;
+      // Ein Umzug der BYTES, der Schlüssel bleibt, wie er ist (1685): ob ein
+      // Verlauf reist, steht in `chats.ts`. Ein Import von dort ginge hier im
+      // Kreis — `chats.ts` zieht diese Datei selbst.
+      if (!writeLocal(movedLocalKey(key), JSON.stringify(next))) complete = false;
     } catch {
       complete = false; // kaputter Verlauf — nicht als erledigt abhaken
     }
@@ -653,7 +659,7 @@ export async function migrateInlineChatMedia(): Promise<void> {
         all[channelId] = next;
         touched = true;
       }
-      if (touched && !writeLocal("aregoland_space_chats", JSON.stringify(all))) complete = false;
+      if (touched && !writeLocal(movedLocalKey("aregoland_space_chats"), JSON.stringify(all))) complete = false;
     }
   } catch {
     complete = false;
@@ -668,16 +674,22 @@ export async function migrateInlineChatMedia(): Promise<void> {
     // dabei alles Umgezogene. Und sie darf den Merker für die Anzeige nicht
     // setzen: das hier läuft im Hintergrund, nicht an einer Stelle, an der ein
     // Mensch gerade etwas ablegen wollte.
-    try { localStorage.setItem(MIGRATION_KEY, new Date().toISOString()); } catch { /* Quota */ }
+    writeLocalBackground(MIGRATION_KEY, new Date().toISOString());
   }
 }
 
 // ── Aufräumen: Bytes ohne Nachricht ─────────────────────────────────────────
 
 /** Wann zuletzt aufgeräumt wurde. */
-const SWEEP_KEY = "aregoland_chat_media_swept";
+const SWEEP_KEY = localKey("aregoland_chat_media_swept", {
+  stays: "device",
+  why: "Wann DIESES Gerät zuletzt Medien ohne Nachricht aufgeräumt hat.",
+});
 /** Medien ohne Nachricht — Id → wann sie zum ersten Mal so gesehen wurde (ms). */
-const ORPHAN_KEY = "aregoland_chat_media_orphans";
+const ORPHAN_KEY = localKey("aregoland_chat_media_orphans", {
+  stays: "device",
+  why: "Medien ohne Nachricht, die DIESES Gerät gesehen hat, samt Frist bis zum Löschen.",
+});
 /** Höchstens einmal am Tag: ein Lauf liest jeden Verlauf einmal ganz. */
 const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 /**
@@ -820,12 +832,12 @@ export async function sweepOrphanedChatMedia(): Promise<void> {
   // EINEM Block reißt die volle Merkliste die Marke mit, und ohne Marke fährt
   // JEDER App-Start wieder den vollen Scan über alle Verläufe. Ausgerechnet am
   // vollen Speicher wäre das Aufräumen dann dauerhaft teuer.
-  try { localStorage.setItem(SWEEP_KEY, new Date(now).toISOString()); } catch { /* Quota */ }
+  writeLocalBackground(SWEEP_KEY, new Date(now).toISOString());
   // Passt die Merkliste nicht mehr, fängt jede Frist beim nächsten Lauf neu an:
   // es wird dann nichts gelöscht, statt zu früh. Die sichere Richtung — und der
   // Platz gehört ohnehin erst den Verläufen (die Liste ist um Größenordnungen
   // kleiner als ein einziges Bild, aber sie hat keinen Vorrang).
-  try { localStorage.setItem(ORPHAN_KEY, JSON.stringify(next)); } catch { /* Quota */ }
+  writeLocalBackground(ORPHAN_KEY, JSON.stringify(next));
 }
 
 /** Löscht Medien restlos (beim Löschen eines Verlaufs — nichts bleibt liegen). */

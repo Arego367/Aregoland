@@ -12,8 +12,11 @@
  * nächsten Onboarding erneut nach Zustimmung zu fragen.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const CONSENT_KEY = "aregoland_privacy_consent";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+export const CONSENT_KEY = localKey("aregoland_privacy_consent", {
+  stays: "marker",
+  why: "Die beim Onboarding festgehaltene Zustimmung zur Datenschutzerklärung auf diesem Gerät.",
+});
 
 /** Aktuelle Fassung der Datenschutzerklärung (vgl. `officialPrivacyDate`). */
 export const PRIVACY_POLICY_VERSION = "2026-08";

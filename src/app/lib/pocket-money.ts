@@ -34,19 +34,23 @@
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
-const CONFIG_KEY = "aregoland_pocket_money_config";
-const LEDGER_KEY = "aregoland_pocket_money_ledger";
+export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
+export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const POCKET_MONEY_PENDING_PREFIX = "aregoland_pocket_money_pending_";
 const PENDING_PREFIX = POCKET_MONEY_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Taschengeld-Pakete.",
+});
 const POT_CONFIG = definePot<PocketMoneyConfig>("pocket_money_config");
 const POT_ENTRY = definePot<PocketMoneyEntry>("pocket_money_entry");
-const REQUESTS_KEY = "aregoland_pocket_money_requests";
+const REQUESTS_KEY = localKey("aregoland_pocket_money_requests", { travels: "pot", pot: "pocket_money_request" });
 const POT_REQUEST = definePot<PocketMoneyRequest>("pocket_money_request");
 
 export const POCKET_MONEY_EVENT = "aregoland-pocket-money-changed";
@@ -759,7 +763,7 @@ export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending):
   const key = pendingSlotKey(item);
   const queue = loadPocketMoneyPending(roomId).filter((p) => pendingSlotKey(p) !== key);
   queue.push(item);
-  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-30));
+  return writeLocalList(pendingKey(roomId), queue.slice(-30));
 }
 
 export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
@@ -768,7 +772,7 @@ export function removePocketMoneyPending(roomId: string, item: PocketMoneyPendin
     p.kind === "config" ? p.config.updatedAt : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
   const queue = loadPocketMoneyPending(roomId)
     .filter((p) => !(pendingSlotKey(p) === key && stampOf(p) === stampOf(item)));
-  return writeLocalList(PENDING_PREFIX + roomId, queue);
+  return writeLocalList(pendingKey(roomId), queue);
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

@@ -32,15 +32,14 @@ import {
   isProtectedChildInRoom,
 } from '@/app/lib/menschen-kind-schutz';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
-import { memberHasDevice } from "@/app/lib/spaces-domain";
+import { memberHasDevice, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
 const TASK_PREFIX = 'aregoland_room_tasks_';
 const COMMENT_PREFIX = 'aregoland_room_task_comments_';
-const SPACES_KEY = 'aregoland_spaces';
 const IDENTITY_KEY = 'aregoland_identity';
 
 /**
@@ -62,12 +61,21 @@ function loadMyDeviceId(): string | null {
   }
 }
 
-function taskKey(spaceId: string): string {
-  return TASK_PREFIX + spaceId;
+const taskKeyOf = localKeyFamily(TASK_PREFIX, {
+  stays: "unserved",
+  why: "Raum-Aufgaben gehen an die Haupt-Geräte der Mitglieder; die eigenen Zweitgeräte stehen dort nicht (Zustell-Achse).",
+});
+const commentKeyOf = localKeyFamily(COMMENT_PREFIX, {
+  stays: "unserved",
+  why: "Kommentare zu Raum-Aufgaben gehen an die Haupt-Geräte der Mitglieder; die eigenen Zweitgeräte stehen dort nicht (Zustell-Achse).",
+});
+
+function taskKey(spaceId: string): LocalKey {
+  return taskKeyOf(spaceId);
 }
 
-function commentKey(spaceId: string): string {
-  return COMMENT_PREFIX + spaceId;
+function commentKey(spaceId: string): LocalKey {
+  return commentKeyOf(spaceId);
 }
 
 // ── Raum-Lookup (für Rollen-Check) ──────────────────────────────────────────

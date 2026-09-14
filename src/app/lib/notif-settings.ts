@@ -19,7 +19,7 @@
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
 import { isDeviceLocked } from "@/app/auth/device-lock";
 import { isChildAccount } from "@/app/lib/child-lock";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export interface NotifSettings {
   /** Master: ohne Push gar keine Benachrichtigungen (auch nicht nativ). */
@@ -76,7 +76,10 @@ export interface NotifSettings {
   taskNudges: boolean;
 }
 
-export const NOTIF_SETTINGS_KEY = "aregoland_notifications";
+export const NOTIF_SETTINGS_KEY = localKey("aregoland_notifications", {
+  stays: "unserved",
+  why: "Die eigenen Benachrichtigungs-Schalter reisen nicht; beim Kind setzt sie der Verwalter-Kanal je Gerät.",
+});
 
 export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   push: true,

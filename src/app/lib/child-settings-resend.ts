@@ -41,7 +41,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -52,12 +52,21 @@ import { sendGuardianDelivery, childProfileDeliveryKey } from "@/app/lib/guardia
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const CHILD_RESEND_PENDING_KEY = "aregoland_child_resend_pending";
+export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending", {
+  stays: "transport",
+  why: "Merker des Verwalters, welche Kind-Geräte die Einstellungen noch nachgeliefert bekommen.",
+});
 const PENDING_KEY = CHILD_RESEND_PENDING_KEY;
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte. */
-const CHILD_GUARDIAN_SETTINGS_KEY = "aregoland_child_guardian_settings";
+export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_settings", {
+  stays: "unserved",
+  why: "Die vom Verwalter gesetzten Kind-Einstellungen liegen nur auf dem Verwalter-Gerät, auf dem er sie gesetzt hat.",
+});
 /** Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs. */
-const CHILD_VISIBLE_SPACES_KEY = "aregoland_child_visible_spaces";
+export const CHILD_VISIBLE_SPACES_KEY = localKey("aregoland_child_visible_spaces", {
+  stays: "unserved",
+  why: "Die Verwalter-Kopie der Kalender-Freigabe je Kind liegt nur auf dem Verwalter-Gerät, auf dem sie gesetzt wurde.",
+});
 /** Vorsatz eines Merkers, der nur EIN Gerät meint (siehe Kopf). */
 const DEVICE_PREFIX = "dev:";
 

@@ -29,10 +29,14 @@
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import { fetchAccountStatus } from "@/app/lib/account-existence";
+import { writeLocalBackground, localKey } from "@/app/lib/local-store";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
 
-const LEDGER_KEY = "aregoland_outbox_stall";
+const LEDGER_KEY = localKey("aregoland_outbox_stall", {
+  stays: "transport",
+  why: "Die Takt-Uhr dieses Geräts, seit wann eine Warteschlange an eine Gegenseite steht.",
+});
 
 /** „Einige Tage" (Aras): so lange muss etwas festhängen, bevor überhaupt gefragt wird. */
 export const STALL_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
@@ -86,7 +90,7 @@ function loadLedger(): StallLedger {
 function saveLedger(ledger: StallLedger): void {
   try {
     if (Object.keys(ledger).length === 0) localStorage.removeItem(LEDGER_KEY);
-    else localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
+    else writeLocalBackground(LEDGER_KEY, JSON.stringify(ledger));
   } catch { /* Quota — dann startet die Uhr eben neu */ }
 }
 

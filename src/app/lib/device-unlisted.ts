@@ -26,9 +26,12 @@
  */
 
 import type { OwnRegistryEntryState } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = "aregoland_device_unlisted";
+const STORAGE_KEY = localKey("aregoland_device_unlisted", {
+  stays: "device",
+  why: "Beweislage, dass DIESES Gerät nicht in der Geräte-Liste des Kontos steht.",
+});
 
 /** Feuert, wenn der abgeleitete Hinweis erscheint oder verschwindet. */
 export const DEVICE_UNLISTED_EVENT = "aregoland-device-unlisted-changed";

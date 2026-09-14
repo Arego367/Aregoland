@@ -1,9 +1,12 @@
 /** Anrufhistorie — lokaler Speicher, kein Server (siehe 33.1) */
 
 import { loadHistory, saveHistory, isPersistableRoom, type StoredMessage } from '@/app/lib/chats';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const CALL_LOG_KEY = 'aregoland_call_log';
+const CALL_LOG_KEY = localKey("aregoland_call_log", {
+  stays: "unserved",
+  why: "Die Anrufliste gehört dem Menschen; ausgehende Anrufe stehen nur auf dem anrufenden Gerät, kein Topf trägt sie.",
+});
 
 export type CallDirection = 'incoming' | 'outgoing' | 'missed';
 export type CallType = 'audio' | 'video';
@@ -115,7 +118,10 @@ export function removeCallLogEntriesFor(contactId: string): void {
 // gesehen gelten. Wird beim Öffnen des Chats gesetzt, damit Missed-Call-
 // Markierungen in der Menschen-Liste verschwinden.
 
-const CALLS_SEEN_KEY = 'aregoland_calls_seen';
+const CALLS_SEEN_KEY = localKey("aregoland_calls_seen", {
+  stays: "device",
+  why: "Ab wann DIESES Gerät verpasste Anrufe eines Kontakts als gesehen führt.",
+});
 
 function loadCallsSeen(): Record<string, number> {
   try {

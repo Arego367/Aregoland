@@ -8,9 +8,12 @@
  */
 
 import i18n from "@/i18n/i18n";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_reject_templates";
+const KEY = localKey("aregoland_reject_templates", {
+  stays: "unserved",
+  why: "Selbst angelegte Ablehnungs-Texte sind Inhalt des Menschen, bleiben aber auf einem Gerät.",
+});
 
 export interface RejectTemplate {
   id: string;

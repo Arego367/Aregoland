@@ -7,8 +7,11 @@
  * ob er den Vorschlag übernimmt (verschiebt) oder ignoriert.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const INBOX_KEY = "aregoland_calendar_alt_proposals_inbox";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const INBOX_KEY = localKey("aregoland_calendar_alt_proposals_inbox", {
+  stays: "unserved",
+  why: "Gegenvorschläge kommen nur auf dem EINEN Ziel-Gerät an; nichts spiegelt sie zu meinen anderen Geräten.",
+});
 
 export type AltProposalKind = "counter" | "decline";
 

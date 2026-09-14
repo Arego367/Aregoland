@@ -21,9 +21,12 @@
  */
 
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORE_KEY = "aregoland_peer_device_names";
+export const STORE_KEY = localKey("aregoland_peer_device_names", {
+  stays: "unserved",
+  why: "Namen für Kind-Geräte reisen zum Kind, aber nicht zu den anderen Geräten des Verwalters.",
+});
 
 /** Ein für ein fremdes Gerät vergebener Name mit seinem Änderungs-Stempel. */
 export interface PeerDeviceName {

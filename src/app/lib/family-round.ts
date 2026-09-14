@@ -18,15 +18,19 @@ import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
-import { readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
-const ROUND_KEY = "aregoland_family_round";
+const ROUND_KEY = localKey("aregoland_family_round", { travels: "pot", pot: "family_round" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const FAMILY_ROUND_PENDING_PREFIX = "aregoland_family_round_pending_";
 const PENDING_PREFIX = FAMILY_ROUND_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Runden an Kind und Mit-Verwalter.",
+});
 const POT_ROUND = definePot<FamilyRound>("family_round");
 
 export const FAMILY_ROUND_EVENT = "aregoland-family-round-changed";
@@ -152,13 +156,13 @@ export function loadFamilyRoundPending(roomId: string): FamilyRound[] {
 export function addFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
   const queue = loadFamilyRoundPending(roomId).filter((p) => p.childId !== round.childId);
   queue.push(round);
-  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-10));
+  return writeLocalList(pendingKey(roomId), queue.slice(-10));
 }
 
 export function removeFamilyRoundPending(roomId: string, round: FamilyRound): boolean {
   const queue = loadFamilyRoundPending(roomId)
     .filter((p) => !(p.childId === round.childId && p.updatedAt === round.updatedAt));
-  return writeLocalList(PENDING_PREFIX + roomId, queue);
+  return writeLocalList(pendingKey(roomId), queue);
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────

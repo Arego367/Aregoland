@@ -6,11 +6,17 @@
  */
 
 import type { CalendarEvent } from "@/app/types";
-import { isChildSelfDetermined } from "@/app/lib/child-lock";
-import { writeLocal } from "@/app/lib/local-store";
+import { isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const OUTBOX_KEY = "aregoland_calendar_proposals_outbox";
-const INBOX_KEY = "aregoland_calendar_proposals_inbox";
+const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
+  stays: "unserved",
+  why: "Gesendete Vorschläge samt Status sind Verlauf des Kindes und fehlen auf seinen anderen Geräten.",
+});
+const INBOX_KEY = localKey("aregoland_calendar_proposals_inbox", {
+  stays: "unserved",
+  why: "Vorschläge des Kindes gehen an EIN Verwalter-Gerät; seine anderen Geräte sehen sie und ihre Erledigung nicht.",
+});
 
 export type ProposalStatus = "pending" | "approved" | "declined";
 
@@ -134,7 +140,6 @@ export function pendingInboxCount(): number {
 
 // ── visibleSpaceIds Helper (Eltern-Whitelist für Kinder-Kalender-Layer) ─────
 
-const CHILD_SETTINGS_KEY = "aregoland_child_settings";
 
 /**
  * Liest die `visibleSpaceIds`-Whitelist aus den Kind-Einstellungen.

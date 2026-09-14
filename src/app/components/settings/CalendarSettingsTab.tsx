@@ -76,6 +76,7 @@ import {
 import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-scheduler";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
+import { CALENDAR_EVENTS_KEY as CAL_EVENTS_KEY } from "@/app/lib/calendar-events-store";
 
 const LAYERS_KEY = "aregoland_calendar_layers";
 
@@ -215,7 +216,6 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const importIcsEvents = useCallback((imported: CalendarEvent[]) => {
     if (imported.length === 0) return;
     const stamped = imported.map((ev) => stampUpdatedAt(ev));
-    const CAL_EVENTS_KEY = "aregoland_calendar_events";
     let existing: CalendarEvent[] = [];
     try { existing = JSON.parse(localStorage.getItem(CAL_EVENTS_KEY) ?? "[]"); } catch {}
     const byId = new Map(existing.map((e) => [e.id, e]));

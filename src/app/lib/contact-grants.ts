@@ -40,13 +40,16 @@ import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const GRANTS_KEY = "aregoland_call_grants";
+export const GRANTS_KEY = localKey("aregoland_call_grants", {
+  stays: "unserved",
+  why: "Welche Kontakte ein Verwalter einem Kind freigegeben hat, liegt nur auf dem Verwalter-Gerät, auf dem freigegeben wurde.",
+});
 
 // ── Verwalter-Seite: erteilte Freigaben merken (UI-Status, Widerruf-Basis) ────
 
@@ -136,7 +139,10 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const PENDING_CONTACT_REVOKES_KEY = "aregoland_pending_contact_revokes";
+export const PENDING_CONTACT_REVOKES_KEY = localKey("aregoland_pending_contact_revokes", {
+  stays: "transport",
+  why: "Noch unquittierte Kontakt-Widerrufe, die dieses Verwalter-Gerät ans Kind zustellt.",
+});
 
 /** Ein vom Verwalter gehaltener, noch nicht quittierter Kontakt-Widerruf. Die
  *  Signatur wird bei jeder Zustellung frisch erzeugt (das Kind prüft keine

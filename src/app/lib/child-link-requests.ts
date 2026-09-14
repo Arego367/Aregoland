@@ -38,9 +38,12 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData, type ChildLinkConsent } from "@/app/lib/child-link-pending";
 import { readConsentFields, verifyChildLinkConsent } from "@/app/lib/child-link-consent";
 import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
-import { dropLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_child_link_requests";
+const KEY = localKey("aregoland_child_link_requests", {
+  travels: "sender",
+  how: "Das Kind schickt seine Bitte über die Inbox; jedes Verwalter-Gerät empfängt und speichert sie selbst.",
+});
 
 export interface IncomingChildLinkRequest {
   /** Geräte-ID des Kindes, das sich verknüpfen möchte. */

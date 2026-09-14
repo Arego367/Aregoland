@@ -25,7 +25,7 @@ import {
   Phone, Video, Wrench, Sparkles, Sun, Star, HelpCircle,
 } from "lucide-react";
 import type { BlockTypeDef } from "@/app/types";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Icon-Registry: String-Schlüssel → App-Icon (lucide, der App-Icon-Satz) ──────
 // Nur der bestehende Design-System-Icon-Satz, kein Fremd-Icon-Paket.
@@ -153,7 +153,7 @@ const LEGACY_INTERRUPTIBLE: BlockTypeDef = {
 
 const BUILTIN_BY_ID = new Map(BUILTIN_BLOCK_TYPES.map((d) => [d.id, d] as const));
 
-export const BLOCK_TYPES_KEY = "aregoland_calendar_block_types";
+export const BLOCK_TYPES_KEY = localKey("aregoland_calendar_block_types", { travels: "pot", pot: "cal_block_type" });
 
 /** Roh gespeicherte Katalog-Einträge (eigene Typen + Overrides eingebauter). */
 export function loadBlockTypeCatalog(): BlockTypeDef[] {

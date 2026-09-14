@@ -49,6 +49,161 @@
  * sinnvoll benutzbar ist, ist einer.
  */
 
+// ── Ein Schlüssel trägt seine Reichweite (1685) ─────────────────────────────
+
+/**
+ * Ein Speicher-SCHLÜSSEL — und den gibt es nur durch eine Deklaration, die sagt,
+ * wie weit das Abgelegte reicht.
+ *
+ * **Anlass.** Seit 1662 kann eine Funktion, die den Geräte-Verteiler ANFASST,
+ * die Frage „reist das auf meine anderen Geräte, oder bleibt es hier?" nicht
+ * mehr offen lassen: `syncUpsert` nimmt nur noch eine Topf-Marke. Wer den
+ * Verteiler gar nicht rief und still in seinen eigenen Speicher schrieb, kam an
+ * allen drei Netzen vorbei. Gemessen blieben so Daten eines Menschen auf dem
+ * Gerät liegen, auf dem sie entstanden — darunter Schutz-Schalter wie „nicht
+ * auffindbar", die dadurch nur auf DEM Gerät galten, auf dem man sie umgelegt
+ * hatte.
+ *
+ * **Die Tür sitzt hier, weil hier der Weg ist.** Ausserhalb dieser Datei
+ * schreibt der Baum nicht in den Speicher (der Linter hält das, siehe
+ * `eslint.config.js`). {@link writeLocal} nimmt darum keinen rohen Text mehr an,
+ * sondern nur diese Marke, und eine Marke entsteht allein über
+ * {@link localKey} / {@link localKeyFamily} — beide verlangen die ANTWORT. Wer
+ * sie nicht gibt, übersetzt nicht (**S12**: unmöglich gemacht, nicht verboten).
+ *
+ * **Erzwungen wird die Antwort, nicht eine Richtung.** „Bleibt auf dem Gerät"
+ * ist oft richtig — ein privater Schlüssel verlässt es nie (**S3**), eine
+ * Warteschlange „was habe ich schon zugestellt" hat drüben nichts zu suchen.
+ * Nur muss es dastehen, und zwar mit Grund.
+ *
+ * Die Marke IST der Text (`localKey("aregoland_x", …)` ist zur Laufzeit
+ * `"aregoland_x"`) — lesen, löschen und vergleichen geht darum unverändert.
+ * Gesperrt ist nur die Gegenrichtung: aus einem beliebigen Text wird keine Marke.
+ */
+declare const localKeyBrand: unique symbol;
+export type LocalKey = string & { readonly [localKeyBrand]: true };
+
+/**
+ * Warum etwas auf DIESEM Gerät bleibt. Eine geschlossene Menge, damit die
+ * Antwort vergleichbar ist; der Satz daneben ({@link LocalReach} `why`) sagt es
+ * für den einzelnen Schlüssel.
+ *
+ * * `secret` — Schlüssel oder Geheimnis dieses Geräts (**S3**).
+ * * `device` — beschreibt dieses Gerät: Sperre, Sitzung, Kennung, Netz, Akku,
+ *   Rechte des Betriebssystems, was DIESES Gerät gesehen oder gerade offen hat.
+ * * `transport` — Zustell-Buchhaltung: Warteschlangen, Zeiger „bis wohin schon
+ *   abgeholt", Lebenszeichen. Jedes Gerät führt seine eigene.
+ * * `cache` — Zwischenspeicher oder Abgeleitetes, das aus einer anderen Quelle
+ *   neu entsteht.
+ * * `marker` — ein Einmal-Merker (Umzug erledigt, Hinweis gezeigt).
+ * * `diagnostics` — Messungen und Protokolle dieses Geräts.
+ * * `unserved` — gehört einem MENSCHEN und sollte mit ihm reisen, aber kein
+ *   gebauter Weg trägt es. Das ist keine Begründung, sondern ein benannter
+ *   Befund: die Antwort ist ehrlich, statt eine Lücke als „bleibt hier" zu
+ *   tarnen (**P14**). Welche Schlüssel so antworten dürfen, hält das Deploy-Gate
+ *   fest (`tests/local-key-reach.smoke.mjs`) — die Liste darf schrumpfen, aber
+ *   eine neue Funktion kann sich nicht still dazulegen.
+ */
+export type LocalStayReason = "secret" | "device" | "transport" | "cache" | "marker" | "diagnostics" | "unserved";
+
+/**
+ * Wie etwas auf die anderen eigenen Geräte kommt, wenn NICHT über einen Topf.
+ *
+ * * `space` — über den Haus-Abgleich (`SpaceSyncPayload`), der an jedes Gerät
+ *   jedes Mitglieds geht, die eigenen eingeschlossen.
+ * * `server` — der Server hält den Stand, jedes eigene Gerät holt ihn selbst.
+ * * `guardian` — kommt vom Verwalter an jedes Gerät des Kindes.
+ * * `sender` — ein Absender stellt es jedem meiner Geräte selbst zu.
+ */
+export type LocalCarriedVia = "space" | "server" | "guardian" | "sender";
+
+/**
+ * Die Antwort auf „reist das, oder bleibt es hier?".
+ *
+ * * `{ travels: "pot", pot }` — ein Topf am Geräte-Verteiler trägt es. `pot` ist
+ *   der Topf-NAME (der Text aus `definePot`/`defineValuePot`), bewusst keine
+ *   Marke: die Marken liegen in den `*-sync.ts`-Dateien, und ein Import dorthin
+ *   bräuchte fast jede Feature-Datei im Kreis. Dass es den Topf gibt UND dass er
+ *   angemeldet ist, prüft das Deploy-Gate (`tests/local-key-reach.smoke.mjs`) —
+ *   dieselbe Naht wie bei 1662: deklarieren ist nicht anmelden.
+ * * `{ travels: <Weg>, how }` — ein anderer gebauter Weg trägt es.
+ * * `{ stays: <Grund>, why }` — es bleibt hier.
+ */
+export type LocalReach =
+  | { readonly travels: "pot"; readonly pot: string }
+  | { readonly travels: LocalCarriedVia; readonly how: string }
+  | { readonly stays: LocalStayReason; readonly why: string };
+
+/** Name bzw. Präfix → die deklarierte Reichweite (Auskunft, siehe {@link localKeyReach}). */
+const declaredKeys = new Map<string, { reach: LocalReach; family: boolean }>();
+
+function declare(name: string, reach: LocalReach, family: boolean): void {
+  const before = declaredKeys.get(name);
+  if (before && JSON.stringify(before.reach) !== JSON.stringify(reach)) {
+    // Zwei Antworten auf dieselbe Frage — laut, nicht still die letzte nehmen.
+    // Das Gate hält jeden Namen auf EINE Deklaration; das hier fängt, was an
+    // ihm vorbeikommt (etwa ein zur Laufzeit gebauter Name).
+    console.error(`[local-store] Schlüssel "${name}" ist zweimal mit verschiedener Reichweite deklariert.`);
+  }
+  declaredKeys.set(name, { reach, family });
+}
+
+/**
+ * Einen Speicher-Schlüssel deklarieren — der einzige Weg zu einem
+ * {@link LocalKey}, den {@link writeLocal} annimmt.
+ */
+export function localKey(name: string, reach: LocalReach): LocalKey {
+  declare(name, reach, false);
+  return name as LocalKey;
+}
+
+/**
+ * Eine Schlüssel-FAMILIE deklarieren: ein Präfix, an das zur Laufzeit ein Teil
+ * gehängt wird (`aregoland_pinboard_pending_<Raum>`). Die Antwort gilt für jedes
+ * Mitglied; der zurückgegebene Griff baut den vollen Schlüssel.
+ */
+export function localKeyFamily(prefix: string, reach: LocalReach): (suffix: string) => LocalKey {
+  declare(prefix, reach, true);
+  return (suffix: string) => (prefix + suffix) as LocalKey;
+}
+
+/**
+ * Einen VORHANDENEN Schlüssel umziehen, ohne ihn zu kennen.
+ *
+ * Für die wenigen Wege, die keinen eigenen Schlüssel haben, sondern fremde
+ * unverändert zurücklegen: Wiederherstellen aus der Sicherung oder dem nativen
+ * Spiegel, Umbenennen beim Start, das Weglegen eines Profils, das Aufheben
+ * einzelner Werte über ein Löschen hinweg. Die Reichweite hat entschieden, wer
+ * den Schlüssel ANGELEGT hat — hier wird nur zurückgelegt, was schon da war.
+ *
+ * **Das ist die eine Stelle, an der ein Text zur Marke wird**, und darum ist sie
+ * kein Schalter, sondern hat einen Riegel: das Deploy-Gate lässt sie nur in den
+ * Dateien zu, die dort mit Grund und einer Bauform-Bedingung stehen
+ * (`tests/local-key-reach.smoke.mjs`). Eine Feature-Datei, die sie für einen
+ * eigenen Schlüssel nimmt, macht das Gate rot.
+ */
+export function movedLocalKey(name: string): LocalKey {
+  return name as LocalKey;
+}
+
+/**
+ * Welche Reichweite ist für diesen Schlüssel deklariert? Sieht nur, was in
+ * dieser Sitzung schon geladen wurde (Deklarationen stehen am Kopf ihrer
+ * Datei, und die App lädt Bildschirme nach) — `null` heisst also „hier nicht
+ * bekannt", nicht „nicht deklariert". Die harte Auskunft gibt das Gate.
+ */
+export function localKeyReach(name: string): LocalReach | null {
+  const exact = declaredKeys.get(name);
+  if (exact && !exact.family) return exact.reach;
+  let best: { prefix: string; reach: LocalReach } | null = null;
+  for (const [prefix, entry] of declaredKeys) {
+    if (entry.family && name.startsWith(prefix) && (!best || prefix.length > best.prefix.length)) {
+      best = { prefix, reach: entry.reach };
+    }
+  }
+  return best?.reach ?? exact?.reach ?? null;
+}
+
 /** Der Speicher hat einen Schreibvorgang abgelehnt oder wieder angenommen. */
 export const LOCAL_WRITE_EVENT = "aregoland-local-write-changed";
 
@@ -261,7 +416,7 @@ function provenFreeChars(key: string, value: string, vorherigeLaenge: number): n
  * liegt NICHTS unter diesem Schlüssel — der bisherige Stand steht unverändert
  * weiter da.
  */
-export function writeLocal(key: string, value: string): boolean {
+export function writeLocal(key: LocalKey, value: string): boolean {
   const chars = key.length + value.length;
   // Wie groß liegt der Schlüssel JETZT da? Nur nötig, wenn überhaupt ein Merker
   // steht — sonst kostete dieses Lesen bei jedem Schreibvorgang Zeit für nichts
@@ -292,6 +447,31 @@ export function writeLocal(key: string, value: string): boolean {
     failing.set(key, { reason, chars });
     shelve(key, value);
     if (before?.reason !== reason) emit();
+    return false;
+  }
+}
+
+/**
+ * Im Hintergrund ablegen — ohne Merker, ohne Brett, ohne Zähler.
+ *
+ * Für Zwischenspeicher und Hintergrund-Marker, deren Verlust wirklich folgenlos
+ * ist (ein Wetter-Abruf, eine Aufräum-Marke, eine Takt-Uhr). Sie dürfen den
+ * Zähler {@link localWriteRejections} nicht bewegen: an ihm hängt der Riegel
+ * des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den Speicher
+ * gekommen?", `0 App Modul.md` 0.48), und ein nebenher hereinkommender Abruf
+ * würde einen laufenden Abgleich verfälschen.
+ *
+ * Bis 1685 riefen diese Stellen `localStorage.setItem` darum selbst auf und
+ * standen als Ausnahme im Linter — damit schrieben sie an der Speicher-Tür
+ * vorbei, ohne ihre Reichweite zu sagen. Jetzt gehen sie durch dieselbe Tür,
+ * nur mit dem stillen Verhalten, das sie brauchen. Rückgabe wie
+ * {@link writeLocal}.
+ */
+export function writeLocalBackground(key: LocalKey, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
     return false;
   }
 }
@@ -351,7 +531,7 @@ export function readLocal(key: string): string | null {
  * Eine Liste ablegen — leer heißt, der Schlüssel kommt weg (das ist überall in
  * der App das Muster für „nichts mehr offen"). Rückgabe wie {@link writeLocal}.
  */
-export function writeLocalList(key: string, items: readonly unknown[]): boolean {
+export function writeLocalList(key: LocalKey, items: readonly unknown[]): boolean {
   if (!items.length) { dropLocal(key); return true; }
   return writeLocal(key, JSON.stringify(items));
 }

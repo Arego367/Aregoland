@@ -51,9 +51,12 @@ import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } fro
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const SIG_CACHE_KEY = "aregoland_account_devices_share_sig";
+const SIG_CACHE_KEY = localKey("aregoland_account_devices_share_sig", {
+  stays: "cache",
+  why: "Zwischengespeicherte Signatur der Geräte-Liste je Versions-Stempel, jederzeit neu erzeugbar.",
+});
 
 /**
  * 506: An wen die eigene Konto-Geräte-Liste geteilt werden darf. Nicht nur

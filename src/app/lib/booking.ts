@@ -9,10 +9,16 @@ import type {
   BookingRequest,
   SlotStatus,
 } from "@/app/types";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const TEMPLATES_KEY = "aregoland_booking_templates";
-const REQUESTS_KEY = "aregoland_booking_requests";
+const TEMPLATES_KEY = localKey("aregoland_booking_templates", {
+  stays: "unserved",
+  why: "Die Buchungs-Vorlagen des Moderators liegen nur auf seinem Ersteller-Gerät.",
+});
+const REQUESTS_KEY = localKey("aregoland_booking_requests", {
+  stays: "unserved",
+  why: "Die volle Buchungs-Übersicht des Moderators liegt nur auf dem Gerät, auf dem er moderiert; Mitglieder bekommen ihre Sicht je Gerät zugestellt.",
+});
 
 // ── Templates CRUD ──
 

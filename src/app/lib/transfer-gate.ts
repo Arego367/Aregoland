@@ -34,7 +34,7 @@
  */
 
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Arten und Klassen ───────────────────────────────────────────────────────────
 
@@ -90,8 +90,14 @@ export const STARVATION_MS = 10_000;
 
 // ── Einstellungen (rein lokal, pro Gerät) ───────────────────────────────────────
 
-const PRIORITY_KEY = 'aregoland_transfer_priority';
-const RATE_KEY = 'aregoland_transfer_rate';
+const PRIORITY_KEY = localKey("aregoland_transfer_priority", {
+  stays: "device",
+  why: "Der Vorrang der Transfer-Arten ist bewusst je Gerät.",
+});
+const RATE_KEY = localKey("aregoland_transfer_rate", {
+  stays: "device",
+  why: "Das Tempo-Limit hängt an der Leitung dieses Geräts.",
+});
 
 /** Feuert, wenn Vorrang oder Tempo verstellt wurden (auch geräte-intern). */
 export const TRANSFER_SETTINGS_EVENT = 'aregoland-transfer-settings-changed';

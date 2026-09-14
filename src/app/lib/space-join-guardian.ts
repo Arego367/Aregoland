@@ -20,7 +20,7 @@
 
 import { loadFskLevel, isChildAccount, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
 const SPACES_KEY = "aregoland_spaces";
@@ -127,7 +127,10 @@ export interface SpaceJoinWish {
 }
 
 /** Haus-Speicher-Schlüssel der offenen Bitten dieses Kindes. */
-export const SPACE_JOIN_WISH_KEY = "aregoland_child_space_join_wish";
+export const SPACE_JOIN_WISH_KEY = localKey("aregoland_child_space_join_wish", {
+  stays: "transport",
+  why: "Offene Beitritts-Bitte des Kindes mit „wann zuletzt gefragt“.",
+});
 
 /** Feuert, wenn eine Bitte dazukommt, sich ändert oder wegfällt — die Haus-Liste hört darauf. */
 export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";

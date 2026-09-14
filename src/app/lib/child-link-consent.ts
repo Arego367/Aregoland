@@ -61,9 +61,12 @@ import {
   type ChildLinkConsent,
 } from "@/app/lib/child-link-pending";
 import { isMyChild } from "@/app/lib/guardian-children";
-import { dropLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_child_link_consent_requests";
+const KEY = localKey("aregoland_child_link_consent_requests", {
+  travels: "sender",
+  how: "Die Zustimmungs-Bitte kommt vom Kind-Gerät über die Inbox an jedes Verwalter-Gerät.",
+});
 
 /** Womit der vorhandene Verwalter eine Ablehnung unterschreibt. */
 export function childLinkConsentDeclineSignedData(

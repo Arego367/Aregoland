@@ -1,4 +1,4 @@
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 // Aufgabe 1172a: Custom Emojis pro Raum — Speicher + Helpers.
 //
@@ -22,7 +22,10 @@ export interface SpaceCustomEmoji {
   createdBy?: string;
 }
 
-const STORAGE_KEY = "aregoland_space_custom_emojis";
+const STORAGE_KEY = localKey("aregoland_space_custom_emojis", {
+  travels: "space",
+  how: "Eigene Emojis des Hauses reisen als verschlüsseltes Bündel im Haus-Abgleich.",
+});
 const CHANGED_EVENT = "aregoland:space-custom-emojis-changed";
 
 export const EMOJI_SHORTCODE_PATTERN = /^[a-zA-Z0-9_]{1,32}$/;

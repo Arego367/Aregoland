@@ -57,10 +57,13 @@
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
-export const SPACE_DEATHS_KEY = "aregoland_space_deaths";
+export const SPACE_DEATHS_KEY = localKey("aregoland_space_deaths", {
+  travels: "space",
+  how: "Die unterschriebene Todesnachricht eines Hauses reist im Haus-Abgleich.",
+});
 
 /** Custom-Event: ein Haus ist gestorben (UI/Listener hängen sich hier ein). */
 export const SPACE_DIED_EVENT = "aregoland-space-died";

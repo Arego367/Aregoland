@@ -14,9 +14,12 @@
  */
 
 import type { ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const LOG_KEY = "aregoland_child_calendar_log";
+const LOG_KEY = localKey("aregoland_child_calendar_log", {
+  travels: "sender",
+  how: "Das Kind-Gerät meldet Abo-Änderungen; der Server fächert sie an jedes Verwalter-Gerät auf.",
+});
 const MAX_ENTRIES = 30;
 
 export interface ChildCalendarNotice {

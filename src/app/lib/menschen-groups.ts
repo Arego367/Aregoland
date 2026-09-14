@@ -5,8 +5,11 @@
  * sodass Anrufen nur noch über den Detail-Bildschirm der Gruppe geht.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const GROUP_SETTINGS_KEY = "aregoland_group_settings";
+import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+const GROUP_SETTINGS_KEY = localKey("aregoland_group_settings", {
+  stays: "unserved",
+  why: "Die Einstellung je Gruppe gehört dem Menschen, kein Topf trägt sie.",
+});
 
 export interface GroupSettings {
   hideCallButtons: boolean;
@@ -26,7 +29,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: LocalKey, value: unknown): void {
   writeLocal(key, JSON.stringify(value));
 }
 

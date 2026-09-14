@@ -15,10 +15,27 @@ import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability } from "@/app/lib/child-lock";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadContactRequestPolicy } from "@/app/lib/contact-request-policy";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
-const UNKNOWN_POLICY_KEY = "aregoland_unknown_policy";
-const MIGRATION_MARKER_KEY = "aregoland_unknown_policy_migrated_v1";
+/**
+ * **Die Regel reist zwischen den eigenen Geräten (1685).** Sie wird im
+ * P2P-Empfang JEDES Geräts angewandt — lag sie je Gerät, verwarf das Handy
+ * Pakete von Unbekannten, während das Tablet sie auf der offenen Voreinstellung
+ * annahm. Der Topf `setting_unknown_policy` steht in `settings-sync.ts`.
+ */
+const UNKNOWN_POLICY_KEY = localKey("aregoland_unknown_policy", { travels: "pot", pot: "setting_unknown_policy" });
+
+export const UNKNOWN_POLICY_CHANGED_EVENT = "aregoland-unknown-policy-changed";
+
+/** Änderungs-Stempel der Regel; zeigt zugleich, ob dieses Gerät schon abgeglichen hat. */
+export const UNKNOWN_POLICY_SYNC_AT_KEY = localKey("aregoland_app_setting_at_unknown_policy", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
+const MIGRATION_MARKER_KEY = localKey("aregoland_unknown_policy_migrated_v1", {
+  stays: "marker",
+  why: "Einmal-Merker: die Umstellung auf die Unbekannt-Regel ist auf diesem Gerät gelaufen.",
+});
 const LEGACY_REQUEST_MODE_KEY = "aregoland_request_mode";
 const LEGACY_PENDING_REQUESTS_KEY = "aregoland_pending_requests";
 
@@ -35,7 +52,27 @@ export function loadUnknownPolicy(): UnknownPolicy {
 
 export function setUnknownPolicy(p: UnknownPolicy): void {
   writeLocal(UNKNOWN_POLICY_KEY, p);
-  try { window.dispatchEvent(new Event("aregoland-unknown-policy-changed")); } catch { /* SSR */ }
+  try { window.dispatchEvent(new Event(UNKNOWN_POLICY_CHANGED_EVENT)); } catch { /* SSR */ }
+}
+
+/** Die Regel, wie sie hier liegt — `null`: auf diesem Gerät nie gesetzt. */
+export function readUnknownPolicySetting(): UnknownPolicy | null {
+  const raw = readLocal(UNKNOWN_POLICY_KEY);
+  return raw === "block" ? "block" : raw === "allow" ? "allow" : null;
+}
+
+/**
+ * Empfangsseite des Topfes. Beim ERSTEN Abgleich dieses Geräts (noch kein
+ * Stempel) gewinnt „blockieren": stand es auf einem der beiden Geräte, bleibt
+ * es stehen — die zwei Stände lagen bis hierher je Gerät, und keiner ist
+ * „neuer". Danach gilt der zuletzt gesetzte Wert.
+ */
+export function internalApplyUnknownPolicy(value: unknown): void {
+  if (value !== "allow" && value !== "block") return;
+  const everSynced = !!readLocal(UNKNOWN_POLICY_SYNC_AT_KEY);
+  const local = readUnknownPolicySetting();
+  const next: UnknownPolicy = everSynced ? value : (local === "block" ? "block" : value);
+  if (next !== local) setUnknownPolicy(next);
 }
 
 /** Sender ist „unbekannt", wenn er weder ein direkter Kontakt ist NOCH ein

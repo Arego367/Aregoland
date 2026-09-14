@@ -37,12 +37,18 @@ import { getNestByteTransport, type NestDeviceEndpoint } from "@/app/lib/nest/ne
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag } from "@/app/lib/diagnostics";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
-const PUSHED_KEY = "aregoland_nest_sync_pushed";
+const PUSHED_KEY = localKey("aregoland_nest_sync_pushed", {
+  stays: "transport",
+  why: "Zeiger je Nest-Endpunkt: bis wohin schon geschoben wurde.",
+});
 /** Pro Endpunkt: bis zu welcher NEST-Sequenz wurde gezogen. */
-const PULLED_KEY = "aregoland_nest_sync_pulled";
+const PULLED_KEY = localKey("aregoland_nest_sync_pulled", {
+  stays: "transport",
+  why: "Zeiger je Nest-Endpunkt: bis wohin schon geholt wurde.",
+});
 
 /** Sammel-Fenster nach einer lokalen Änderung, bevor gepusht wird. */
 const PUSH_DEBOUNCE_MS = 2_000;
@@ -58,7 +64,7 @@ function loadMarker(key: string): Record<string, number> {
   }
 }
 
-function saveMarker(key: string, map: Record<string, number>): void {
+function saveMarker(key: LocalKey, map: Record<string, number>): void {
   writeLocal(key, JSON.stringify(map));
 }
 

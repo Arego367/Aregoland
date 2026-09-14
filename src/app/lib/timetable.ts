@@ -4,9 +4,12 @@
  */
 
 import type { TimetableEntry } from "@/app/types";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = "aregoland_timetable_entries";
+const STORAGE_KEY = localKey("aregoland_timetable_entries", {
+  travels: "space",
+  how: "Der Haus-Stundenplan reist im Haus-Abgleich (timetableEntries).",
+});
 
 // ── CRUD ──
 

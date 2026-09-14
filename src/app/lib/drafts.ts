@@ -21,7 +21,7 @@
  * besucht wurde, räumt {@link pruneDrafts} nach {@link DRAFT_MAX_AGE_MS} weg.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 const PREFIX = "aregoland_draft:";
 
 /**
@@ -39,8 +39,13 @@ interface StoredDraft {
   at: number;
 }
 
-function storageKey(key: string): string {
-  return `${PREFIX}${key}`;
+const draftKey = localKeyFamily(PREFIX, {
+  stays: "device",
+  why: "Kladde eines angefangenen Texts auf diesem Gerät, ausdrücklich kein Inhalt.",
+});
+
+function storageKey(key: string): LocalKey {
+  return draftKey(key);
 }
 
 /**

@@ -13,8 +13,11 @@
  * Notizen NICHT über device-sync verteilt — „rein lokal" gilt pro Gerät.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const NOTES_KEY = 'aregoland_contact_notes';
+import { writeLocal, localKey } from "@/app/lib/local-store";
+export const NOTES_KEY = localKey("aregoland_contact_notes", {
+  stays: "unserved",
+  why: "Eigene Notizen zu Kontakten sind Inhalt des Menschen und reisen bisher ausdrücklich nicht zwischen seinen Geräten.",
+});
 
 export interface ContactNote {
   phone?: string;

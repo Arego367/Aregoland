@@ -1,4 +1,4 @@
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // Aufgabe 405d: App-weites Hintergrundbild — der Nutzer setzt ein eigenes Bild
 // als App-Hintergrund. BEWUSST getrennt vom teilbaren Theme (theme.ts):
@@ -18,7 +18,10 @@ import { writeLocal } from "@/app/lib/local-store";
 const IMAGE_DB = "aregoland-appearance";
 const IMAGE_STORE = "kv";
 const IMAGE_KEY = "background-image";
-export const BACKGROUND_SETTINGS_KEY = "aregoland_background";
+export const BACKGROUND_SETTINGS_KEY = localKey("aregoland_background", {
+  stays: "device",
+  why: "Die Tönung gehört zum Hintergrundbild, das nur in der IndexedDB dieses Geräts liegt.",
+});
 const SETTINGS_KEY = BACKGROUND_SETTINGS_KEY;
 
 // Höchstens 4 MB Rohdatei — als Daten-URL etwas größer, IndexedDB trägt das

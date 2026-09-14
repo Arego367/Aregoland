@@ -15,11 +15,15 @@
 
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
 import { isLinkSafetyEnabled, applySelfLinkSafety, writeSelfLinkSafety } from "@/app/lib/link-safety";
+import { localKey } from "@/app/lib/local-store";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler (sync-engine.ts). */
 const POT_LINK_SAFETY = defineValuePot("link_safety");
 /** LWW-Stempel (echter Änderungs-Zeitpunkt) — verwaltet die Engine über `atKey`. */
-const SYNC_AT_KEY = "aregoland_link_safety_at";
+const SYNC_AT_KEY = localKey("aregoland_link_safety_at", {
+  stays: "transport",
+  why: "Änderungs-Stempel dieses Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers auf diesem Gerät.",
+});
 
 /**
  * Selbst-Umschalten (Nutzer-Toggle in der Sicherheit-Seite): lokal speichern +

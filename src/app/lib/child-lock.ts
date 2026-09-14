@@ -26,14 +26,23 @@
  * - Verwalter-Inbox: Annehmen einer fremden Anfrage (siehe parent-inbox.ts)
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 const IDENTITY_KEY = "aregoland_identity";
 const FSK_KEY = "aregoland_fsk";
-const APPROVED_KEY = "aregoland_guardian_approved";
+export const APPROVED_KEY = localKey("aregoland_guardian_approved", {
+  travels: "guardian",
+  how: "Vom Verwalter freigegebene Kontakte kommen über die Verwalter-Zustellung und family_contacts auf jedes Kind-Gerät.",
+});
 /** Verwalter-Freigabe der Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind (552h). */
-export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
+export const CHILD_ROOM_LIKES_KEY = localKey("aregoland_child_room_likes", {
+  travels: "guardian",
+  how: "Verwalter-Vorgabe „Likes im Haus“, zugestellt an jedes Kind-Gerät.",
+});
 /** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
-export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
+export const CHILD_WORLD_MODE_KEY = localKey("aregoland_child_world_mode", {
+  travels: "guardian",
+  how: "Verwalter-Vorgabe für den Welt-Modus, zugestellt an jedes Kind-Gerät.",
+});
 /**
  * Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (1129b). "false" = der
  * Verwalter hat die Haus-Suche abgeschaltet. Default AN — anders als
@@ -41,14 +50,20 @@ export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
  * von `applyGuardianSetting('space_search')`; gelesen von
  * {@link isChildSpaceSearchOff}.
  */
-export const CHILD_SPACE_SEARCH_KEY = "aregoland_child_space_search";
+export const CHILD_SPACE_SEARCH_KEY = localKey("aregoland_child_space_search", {
+  travels: "guardian",
+  how: "Verwalter-Vorgabe „Haus-Suche erlaubt“, zugestellt an jedes Kind-Gerät.",
+});
 /**
  * Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (838). "true" = der
  * Verwalter erlaubt dem Kind das Öffnen von Links; sonst werden Links als reiner
  * Text gezeigt. Geschrieben ausschließlich von `applyGuardianSetting('allow_links')`;
  * gelesen von `areLinksAllowed()` in {@link ../lib/allow-links.ts}. Default AUS.
  */
-export const CHILD_ALLOW_LINKS_KEY = "aregoland_child_allow_links";
+export const CHILD_ALLOW_LINKS_KEY = localKey("aregoland_child_allow_links", {
+  travels: "guardian",
+  how: "Verwalter-Wert „Links erlauben“, zugestellt an jedes Kind-Gerät.",
+});
 /**
  * Sammel-Schlüssel der vom Verwalter zugestellten Kind-Einstellungen.
  * ACHTUNG: geteiltes Objekt — `calendar-proposals.ts` legt hier `visibleSpaceIds`
@@ -56,7 +71,10 @@ export const CHILD_ALLOW_LINKS_KEY = "aregoland_child_allow_links";
  * (siehe {@link saveChildCallsEnabled}); ein `setItem` mit dem ganzen Objekt
  * löschte die Felder der jeweils anderen Seite.
  */
-export const CHILD_SETTINGS_KEY = "aregoland_child_settings";
+export const CHILD_SETTINGS_KEY = localKey("aregoland_child_settings", {
+  travels: "guardian",
+  how: "Kind-Einstellungen stellt der Verwalter-Kanal jedem Gerät des Kindes zu.",
+});
 
 interface IdentityShape {
   is_child?: boolean;

@@ -40,10 +40,13 @@ import {
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { loadFsk } from "@/app/auth/fsk";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Merker-Topf: welcher Verwalter hat welche Kategorie gesetzt. */
-export const GUARDIAN_LOCKS_KEY = "aregoland_guardian_locks";
+export const GUARDIAN_LOCKS_KEY = localKey("aregoland_guardian_locks", {
+  travels: "guardian",
+  how: "Welcher Verwalter welche Kategorie gesetzt hat, schreibt jede zugestellte Verwalter-Einstellung auf jedem Kind-Gerät.",
+});
 
 /**
  * Feuert, wenn sich ein Merker ändert. Die Anzeige-Seite (useGuardianLock)

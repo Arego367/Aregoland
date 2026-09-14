@@ -64,7 +64,7 @@ import {
   exportTombstones,
   type TombstoneBundle,
 } from "@/app/lib/device-sync-tombstones";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Record-Typ ────────────────────────────────────────────────────────────────
 
@@ -98,9 +98,18 @@ export interface RoomCloudRightRecord extends RoomCloudRights {
   grant?: RoomRightsGrant;
 }
 
+const ROOM_RIGHTS_KEY = localKey("aregoland_space_room_rights", {
+  travels: "space",
+  how: "Raum-Datei-Rechte gleichen sich signiert im Haus-Abgleich ab.",
+});
+const ROOM_RIGHTS_REVOKED_KEY = localKey("aregoland_space_room_rights_revoked", {
+  travels: "space",
+  how: "Signierte Entzüge reisen im Schnappschuss des Haus-Abgleichs mit.",
+});
+
 const STORE = {
-  key: 'aregoland_space_room_rights',
-  revokedKey: 'aregoland_space_room_rights_revoked',
+  key: ROOM_RIGHTS_KEY,
+  revokedKey: ROOM_RIGHTS_REVOKED_KEY,
   pot: 'space_room_rights',     // Lösch-Notiz-Topf (Aufgabe 370)
   notify: 'aregoland-space-room-rights-changed',
 };

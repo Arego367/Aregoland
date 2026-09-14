@@ -8,7 +8,7 @@
  * Volle Beschreibung des Verfahrens: space-image-transfer.ts.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 /**
  * Verweis auf ein verschlüsseltes Haus-Bild im Objekt-Speicher — reist im
  * Sync-Payload statt der Bild-Bytes. Felder wie `RoomTaskAttachment`
@@ -49,7 +49,10 @@ export interface SpaceImagesWire {
 // (winzig, ~300 B pro Haus); die Bild-Bytes selbst liegen NICHT hier, sondern
 // in den bestehenden Stores (Appearance / Custom-Emojis).
 
-export const SPACE_IMAGE_REF_KEY = 'aregoland_space_image_refs';
+export const SPACE_IMAGE_REF_KEY = localKey("aregoland_space_image_refs", {
+  travels: "space",
+  how: "Bild- und Emoji-Verweise reisen im Haus-Abgleich.",
+});
 
 export interface SpaceImageRefEntry {
   icon?: SpaceImageRef;

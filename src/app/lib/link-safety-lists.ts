@@ -41,7 +41,7 @@
  * eines falschen Treffers liegt bei etwa 1 zu 10 Milliarden.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 // ── Quellen ───────────────────────────────────────────────────────────────────
 
 export interface LinkSafetySource {
@@ -261,7 +261,10 @@ export function indexHasHost(index: LinkListIndex, host: string): boolean {
  * Alters-Prüfung sie ohne Warten haben. Sie wandert NICHT zwischen den Geräten
  * (kein sync-engine-Topf): sie beschreibt, was auf DIESEM Gerät liegt.
  */
-const SUMMARY_KEY = "aregoland_link_safety_lists";
+const SUMMARY_KEY = localKey("aregoland_link_safety_lists", {
+  stays: "cache",
+  why: "Übersicht der auf DIESES Gerät geladenen Betrugs-Listen; jedes Gerät lädt sie selbst.",
+});
 
 export interface LinkSafetySourceStatus {
   id: string;

@@ -35,9 +35,12 @@
  */
 
 import { nativeSetReminders } from "@/app/lib/native/bridge";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-export const DEVICE_LOCK_KEY = "aregoland_device_lock";
+export const DEVICE_LOCK_KEY = localKey("aregoland_device_lock", {
+  stays: "device",
+  why: "Der Riegel „dieses Gerät ist entfernt oder stillgelegt“ beschreibt nur dieses Gerät.",
+});
 
 /**
  * Warum das Gerät gesperrt ist. Der Sperrbildschirm liest es, statt zu raten —

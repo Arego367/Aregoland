@@ -34,10 +34,13 @@ import {
   type EudiProof, type RecoveryVault,
 } from "@/app/auth/eudi-recovery";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Merker: welcher Stand liegt auf welchen Nestern? (nur lokal, reine Anzeige) */
-const DEPOSIT_STATE_KEY = "aregoland_eudi_recovery_deposited";
+const DEPOSIT_STATE_KEY = localKey("aregoland_eudi_recovery_deposited", {
+  stays: "cache",
+  why: "Anzeige-Merker, welcher Rettungs-Stand auf welchen Nestern liegt.",
+});
 
 /** Wie lange wir beim Abholen auf ein Nest warten (es antwortet direkt, kein Server). */
 const RECOVER_FETCH_TIMEOUT_MS = 15_000;

@@ -52,7 +52,7 @@ import {
   type SpaceWakePref, memberHasDevice } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceDead } from '@/app/lib/space-death';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Wie viele Mitglieder ein einzelnes Haus-Ereignis höchstens weckt.
@@ -77,7 +77,10 @@ export const SPACE_WAKEUP_CAP = 3;
 
 // ── Wandernder Startpunkt des Deckels ────────────────────────────────────────
 
-const WAKE_CURSOR_KEY = 'aregoland_space_wake_cursor';
+const WAKE_CURSOR_KEY = localKey("aregoland_space_wake_cursor", {
+  stays: "transport",
+  why: "Wandernder Startpunkt des Weckruf-Deckels dieses Geräts.",
+});
 
 function readCursors(): Record<string, number> {
   try {

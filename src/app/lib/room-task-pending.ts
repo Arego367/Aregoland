@@ -23,11 +23,15 @@ import {
   isRoomMember,
 } from '@/app/lib/room-tasks';
 import { loadIdentity } from '@/app/auth/identity';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
 const PENDING_PREFIX = 'aregoland_room_tasks_pending_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Raum-Aufgaben-Pakete an Mitglieder.",
+});
 
 export interface PendingRoomTaskUpsert {
   kind: 'room_task_upsert';
@@ -84,7 +88,7 @@ export function addRoomTaskPending(roomId: string, item: PendingRoomTaskItem): v
   // Lösch-Marker sind durch ihre ID eindeutig.
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
   filtered.push(item);
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(filtered));
+  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
 }
 
 export function removeRoomTaskPending(
@@ -95,7 +99,7 @@ export function removeRoomTaskPending(
   const queue = loadRoomTaskPending(roomId);
   const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 export function listRoomTaskPendingRooms(): string[] {

@@ -63,10 +63,13 @@ import { loadIdentity, getVerwalter, getSigningKey } from "@/app/auth/identity";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 
-const STORE_KEY = "aregoland_pending_guardian_relays";
+const STORE_KEY = localKey("aregoland_pending_guardian_relays", {
+  stays: "transport",
+  why: "Warteschlange Kind an Verwalter, bis Schlüssel und Verbindung da sind.",
+});
 
 /**
  * Eine wartende Bridge-Meldung. `payload` ist der Klartext-Inhalt — er liegt auf

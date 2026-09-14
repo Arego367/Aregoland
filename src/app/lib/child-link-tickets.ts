@@ -44,9 +44,12 @@
 
 import { isChildLinkTicket } from "@/app/auth/identity";
 import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
-import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_child_link_tickets";
+const KEY = localKey("aregoland_child_link_tickets", {
+  stays: "secret",
+  why: "Geheimer Einmal-Teil eines Verwalter-Codes, nur auf diesem Gerät ausgestellt und eingelöst.",
+});
 
 /**
  * 6 Bytes = 48 Bit, geschrieben als 12 Kleinbuchstaben-Hex — genau die Form, die

@@ -23,7 +23,7 @@
  */
 import { loadIdentity } from "@/app/auth/identity";
 import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
-import { localWriteFailure, measureLocalStore, readLocal, writeLocal } from "@/app/lib/local-store";
+import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 
@@ -48,9 +48,14 @@ export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 /** `null` = kein Limit (Unbegrenzt, Default). */
 export type StorageLimit = number | null;
 
-function limitKey(): string | null {
+const limitKeyOf = localKeyFamily(KEY_PREFIX, {
+  stays: "device",
+  why: "Wie viel Platz die App belegen darf, hängt am Gerät.",
+});
+
+function limitKey(): LocalKey | null {
   const deviceId = loadIdentity()?.deviceId;
-  return deviceId ? KEY_PREFIX + deviceId : null;
+  return deviceId ? limitKeyOf(deviceId) : null;
 }
 
 /** Gemerktes Limit dieses Geräts (`null` = unbegrenzt/Default/unbekannt). */

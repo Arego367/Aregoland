@@ -39,10 +39,19 @@
  *   aregoland_last_contact_locked  = Zeitstempel (ISO) — die eskalierte Tage-Sperre ist eingerastet
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORAGE_KEY = "aregoland_security_lock";
-const LAST_CONTACT_KEY = "aregoland_last_contact";
-const LAST_CONTACT_LATCH_KEY = "aregoland_last_contact_locked";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const STORAGE_KEY = localKey("aregoland_security_lock", {
+  stays: "device",
+  why: "Die Diebstahl-Schalter schützen dieses Gerät und hängen an seinem Netz- und Kontakt-Zustand.",
+});
+const LAST_CONTACT_KEY = localKey("aregoland_last_contact", {
+  stays: "device",
+  why: "Zeitpunkt des letzten Server- oder Geräte-Kontakts DIESES Geräts.",
+});
+const LAST_CONTACT_LATCH_KEY = localKey("aregoland_last_contact_locked", {
+  stays: "device",
+  why: "Eingerasteter Tage-Sperr-Riegel dieses Geräts, der den Neustart bewusst übersteht.",
+});
 
 /** Standard-Fenster für Schalter 2 (1 Tag), wenn der Nutzer noch nichts gewählt hat. */
 const DEFAULT_CONTACT_WINDOW_MS = 86_400_000;

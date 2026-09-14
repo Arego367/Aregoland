@@ -48,7 +48,7 @@ import {
   normalizeReadableSecret,
   isReadableSecret,
 } from "@/app/auth/readable-secret";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Der Nachweis ─────────────────────────────────────────────────────────────
 
@@ -136,8 +136,14 @@ export function isSelfEudiProofValue(raw: string): boolean {
 // zum Server und nie zum Nest. Auf dem Nest liegt allein die daraus abgeleitete
 // Marke, aus der er sich nicht zurückrechnen lässt.
 
-const PROOF_VALUE_KEY = "aregoland_eudi_recovery_proof";
-const PROOF_SOURCE_KEY = "aregoland_eudi_recovery_source";
+const PROOF_VALUE_KEY = localKey("aregoland_eudi_recovery_proof", {
+  stays: "secret",
+  why: "Der EUDI-Nachweis liegt nur auf dem Gerät; auf ein anderes trägt ihn der Mensch selbst.",
+});
+const PROOF_SOURCE_KEY = localKey("aregoland_eudi_recovery_source", {
+  stays: "secret",
+  why: "Die Herkunft gehört untrennbar zum lokal gehaltenen EUDI-Nachweis.",
+});
 
 /** Der auf diesem Gerät hinterlegte Nachweis, oder null. */
 export function getLocalEudiProof(): EudiProof | null {

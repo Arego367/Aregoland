@@ -60,7 +60,7 @@ import {
   readSpaceRecord,
   type SpaceIndexDownloadRecord,
 } from "@/app/lib/space-cloud-index-sync";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /**
  * Der Eintrag aus dem Wolke-Index — direkt gelesen, NICHT über `space-downloads`.
@@ -75,9 +75,18 @@ function getSpaceDownload(entryId: string): SpaceIndexDownloadRecord | undefined
 /** UI-Reaktivität: feuert, wenn eine Berechtigung eingetroffen oder weg ist. */
 export const ENTITLEMENTS_CHANGED_EVENT = 'aregoland-space-download-entitlements-changed';
 
-const KEYS_STORE = 'aregoland_space_download_keys';
-const LEDGER_STORE = 'aregoland_space_download_grants';
-const HELD_STORE = 'aregoland_space_download_entitlements';
+const KEYS_STORE = localKey("aregoland_space_download_keys", {
+  stays: "secret",
+  why: "Roher Schlüssel eines gebundenen Eintrags, der nur beim ausstellenden Gerät liegt.",
+});
+const LEDGER_STORE = localKey("aregoland_space_download_grants", {
+  stays: "unserved",
+  why: "Wer berechtigt ist, merkt sich nur das ausstellende Gerät; seine anderen Geräte wissen es nicht.",
+});
+const HELD_STORE = localKey("aregoland_space_download_entitlements", {
+  travels: "sender",
+  how: "Der Aussteller stellt die unterschriebene Berechtigung zu; jedes Gerät fragt beim Öffnen selbst nach.",
+});
 
 /**
  * Obergrenze je Topf. Ein Haus mit sehr vielen Einträgen läuft sonst in den
@@ -95,7 +104,7 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: string, list: unknown[]): void {
+function safeWrite(key: LocalKey, list: unknown[]): void {
   const capped = list.length > MAX_PER_STORE ? list.slice(list.length - MAX_PER_STORE) : list;
   writeLocal(key, JSON.stringify(capped));
 }
@@ -418,7 +427,10 @@ async function mintEntitlement(args: {
 // authentifizierte Absender-Geräte-Id aufgeht. Das ist derselbe Beleg, auf dem
 // jeder Nachweis dieser Kette steht (834) — geraten wird nichts.
 
-const ACCOUNT_KEYS_STORE = 'aregoland_space_download_account_keys';
+const ACCOUNT_KEYS_STORE = localKey("aregoland_space_download_account_keys", {
+  stays: "cache",
+  why: "Gelernte Konto-Schlüssel von Mitgliedern, aus der nächsten Anfrage neu lernbar.",
+});
 
 interface KnownAccountKey {
   spaceId: string;

@@ -61,7 +61,7 @@ import {
   tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
-import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -192,7 +192,7 @@ export interface SyncedValueSpec {
    * nie der Abgleich-Zeitpunkt). Default: `aregoland_sync_at_<pot>`. Bestehende
    * Stempel-Schlüssel (eigenes Profil, Einstellungen) bleiben so erhalten.
    */
-  atKey?: string;
+  atKey?: LocalKey;
   /** DOM-Events, die eine lokale Änderung anzeigen → lösen einen Broadcast aus. */
   changeEvents?: string[];
   /** 'lww' (Standard) oder 'oldest' (ältester `createdAt` gewinnt, Konto-Schlüssel). */
@@ -243,7 +243,8 @@ export function registerSyncedValue(spec: SyncedValueSpec): void {
  */
 export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
   pot: SyncPot<T>;
-  storageKey: string;
+  /** Der Speicher-Schlüssel des Topfes — deklariert mit `travels: "pot"` (1685). */
+  storageKey: LocalKey;
   idOf?: (item: T) => string;
   updatedAtOf?: (item: T) => string;
   /** DOM-Event(e) nach jeder übernommenen Fern-Änderung (UI-Refresh). */
@@ -305,9 +306,15 @@ export function registerJsonArrayPot<T extends Record<string, any>>(cfg: {
 
 // ── Änderungs-Historie (Delta-Grundlage) ─────────────────────────────────────
 
-const HISTORY_KEY = "aregoland_sync_history_v1";
+const HISTORY_KEY = localKey("aregoland_sync_history_v1", {
+  stays: "transport",
+  why: "Änderungs-Historie und Horizont als Grundlage für Deltas an die Geschwister-Geräte.",
+});
 /** Merker „bis zu welcher Sequenz habe ich von Peer X schon alles" (pro Geräte-ID). */
-const PEER_SEQ_KEY = "aregoland_sync_peer_seq";
+const PEER_SEQ_KEY = localKey("aregoland_sync_peer_seq", {
+  stays: "transport",
+  why: "Zeiger je Geschwister-Gerät, bis wohin schon alles abgeholt ist.",
+});
 /** Deckel: mehr Einträge → älteste raus, Horizont rückt vor (Voll-Stand-Fallback). */
 const HISTORY_CAP = 4000;
 const HISTORY_PRUNE_TO = 3000;
@@ -593,8 +600,18 @@ interface ValueItem {
   updatedAt: string;
 }
 
-function valueAtKey(spec: SyncedValueSpec): string {
-  return spec.atKey ?? `aregoland_sync_at_${spec.pot}`;
+/**
+ * Der Stempel-Schlüssel, wenn ein Wert-Topf keinen eigenen mitbringt. Er reist
+ * nicht selbst: der Wert reist, der Stempel ist die Buchhaltung dieses Geräts,
+ * wann es ihn zuletzt geändert oder übernommen hat (1685).
+ */
+const defaultValueAtKey = localKeyFamily("aregoland_sync_at_", {
+  stays: "transport",
+  why: "Änderungs-Stempel eines Wert-Topfs; der Wert reist, der Stempel ist Buchhaltung des Verteilers.",
+});
+
+function valueAtKey(spec: SyncedValueSpec): LocalKey {
+  return spec.atKey ?? defaultValueAtKey(spec.pot);
 }
 
 /**

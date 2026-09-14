@@ -33,7 +33,7 @@ import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-remov
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
@@ -112,8 +112,8 @@ export interface GroupMeta {
   movedFrom?: string;
 }
 
-const MEMBERS_KEY = "aregoland_group_members";
-const META_KEY = "aregoland_group_meta";
+export const MEMBERS_KEY = localKey("aregoland_group_members", { travels: "pot", pot: "group" });
+export const META_KEY = localKey("aregoland_group_meta", { travels: "pot", pot: "group" });
 const CHANGED_EVENT = "aregoland-group-members-changed";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -128,7 +128,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: LocalKey, value: unknown): void {
   writeLocal(key, JSON.stringify(value));
 }
 

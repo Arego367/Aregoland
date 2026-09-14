@@ -10,10 +10,14 @@
  * Ordner überschreibt die Auto-Erkennung und liegt in localStorage.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 export type CloudFolderMode = 'list' | 'gallery' | 'video-gallery';
 
 const STORAGE_KEY_PREFIX = 'aregoland.cloud.folderMode.v1.';
+const folderModeKey = localKeyFamily(STORAGE_KEY_PREFIX, {
+  stays: "device",
+  why: "Die gewählte Ansicht eines Wolke-Ordners ist Ansichts-Zustand dieses Geräts.",
+});
 const AUTO_THRESHOLD = 0.6; // Mind. 60 % eines Typs, sonst Listen-Modus.
 
 /** Manuell gesetzten Modus aus localStorage holen. */
@@ -35,7 +39,7 @@ export function saveFolderModeOverride(folderId: string, mode: CloudFolderMode |
     if (mode === null) {
       localStorage.removeItem(STORAGE_KEY_PREFIX + folderId);
     } else {
-      writeLocal(STORAGE_KEY_PREFIX + folderId, mode);
+      writeLocal(folderModeKey(folderId), mode);
     }
   } catch {
     /* Quota-/Privacy-Mode-Fehler stumm — UI fällt im Zweifel auf Listen-Modus zurück. */

@@ -38,7 +38,7 @@ import {
   type SigningKey,
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
   contactApprovalSignedData,
@@ -52,7 +52,10 @@ import {
  *  genau über ihn ab (`0 App Modul.md` 0.48). Hier hängt der teuerste Verlust —
  *  was der Verwalter einstellt oder freigibt, wartet unter diesem Schlüssel,
  *  bis das Kind quittiert. */
-export const GUARDIAN_DELIVERY_KEY = "aregoland_pending_guardian_deliveries";
+export const GUARDIAN_DELIVERY_KEY = localKey("aregoland_pending_guardian_deliveries", {
+  stays: "transport",
+  why: "Outbox Verwalter an Kind: jede Zustellung wartet, bis das Kind signiert quittiert.",
+});
 const KEY = GUARDIAN_DELIVERY_KEY;
 /** Signatur-Domäne der Empfangs-Quittung (muss Sender- und Empfängerseite teilen). */
 const ACK_ACTION = "guardian_delivery_ack";

@@ -38,6 +38,17 @@ import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } fr
 import { MENSCHEN, voll, type SichtId } from "./demo-menschen";
 import { generateEudiHashCandidate } from "@/app/auth/identity";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { AL_ID_KEY, EUDI_HASH_KEY, ELECTED_MAIN_DEVICE_KEY, IDENTITY_STORAGE_KEY, OWN_DEVICE_NAME_KEY } from "@/app/auth/identity";
+import { ONBOARDING_DONE_KEY, STORAGE_KEY as FSK_KEY } from "@/app/auth/fsk";
+import { CONTACTS_KEY } from "@/app/auth/contacts";
+import { PROFILE_KEY as OWN_PROFILE_KEY } from "@/app/lib/own-profile-sync";
+import { MY_UPDATED_AT_KEY as PROFILE_UPDATED_AT_KEY, SHARED_KEY as SHARED_CONTACT_PROFILES_KEY } from "@/app/lib/shared-contact-profiles";
+import { OWN_PROFILE_KEY as OWN_DEVICE_PROFILE_KEY, ROSTER_KEY as ACCOUNT_DEVICES_KEY, SHARE_AT_KEY as ACCOUNT_DEVICES_SHARE_AT_KEY } from "@/app/lib/account-devices";
+import { APPROVED_KEY as GUARDIAN_APPROVED_KEY } from "@/app/lib/child-lock";
+import { NOTES_KEY as CONTACT_NOTES_KEY } from "@/app/lib/contact-notes";
+import { CHILD_PROFILES_KEY, LINKED_CHILDREN_KEY } from "@/app/lib/guardian-children";
+import { STORE_KEY as PEER_DEVICE_NAMES_KEY } from "@/app/lib/peer-device-names";
+import { STORE_KEY as DEVICE_LAST_SEEN_KEY } from "@/app/lib/device-last-seen";
 import { seedDemoKreis } from "./demo-kreis";
 
 /** Ein frisches Schlüsselpaar samt abgeleiteter Kennung. */
@@ -118,15 +129,15 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
     identitaet.is_child = true;
     identitaet.guardians = [];
   }
-  writeLocal("aregoland_identity", JSON.stringify(identitaet));
-  writeLocal("aregoland_elected_main_device", self.deviceId);
-  if (ich.geraete[0]) writeLocal("aregoland_own_device_name", ich.geraete[0].name);
+  writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(identitaet));
+  writeLocal(ELECTED_MAIN_DEVICE_KEY, self.deviceId);
+  if (ich.geraete[0]) writeLocal(OWN_DEVICE_NAME_KEY, ich.geraete[0].name);
   // Die AL-ID. Sie ist nicht ausgedacht, sondern aus dem Vorrat freigehalten
   // (`signaling-server/al-id-reserved-vorrat.js`) — dieselbe Vorsorge wie bei
   // den Rufnummern: was im Video steht, bekommt nie ein echter Mensch. Ohne sie
   // steht in der Profil-Karte dauerhaft „Wird geladen …", denn den Wert holte
   // die App sonst vom Server.
-  writeLocal("aregoland_al_id", ich.alId);
+  writeLocal(AL_ID_KEY, ich.alId);
 
   // Der Konto-Anker. Er wird NICHT ausgedacht, sondern mit dem Generator der
   // App selbst gewürfelt — genau so, wie sie es bis zum echten EUDI-Rundlauf
@@ -140,9 +151,8 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   // statt der App ihre Einrichtung — was sie für die Sicht „neu" ja auch soll,
   // aber eben nur dort.
   const eudiHash = generateEudiHashCandidate();
-  writeLocal("aregoland_eudi_hash", eudiHash);
-  writeLocal(
-    "aregoland_fsk",
+  writeLocal(EUDI_HASH_KEY, eudiHash);
+  writeLocal(FSK_KEY,
     JSON.stringify({
       level: ich.fskLevel,
       verified: true,
@@ -151,7 +161,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
       eudiHash,
     }),
   );
-  writeLocal("aregoland_onboarding_done", "1");
+  writeLocal(ONBOARDING_DONE_KEY, "1");
 
   // Eigenes Profil: Name, Geburtstag und die Kontaktwege aus dem Datenblatt.
   // Die Nummern stammen aus den Drama Numbers der Bundesnetzagentur
@@ -162,8 +172,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   if (ich.mobile) eigeneWege.push({ type: "mobile", label: "Privat", value: ich.mobile });
   if (ich.landline) eigeneWege.push({ type: "phone", label: "Festnetz", value: ich.landline });
   if (ich.email) eigeneWege.push({ type: "email", label: "Privat", value: ich.email });
-  writeLocal(
-    "aregoland_profile",
+  writeLocal(OWN_PROFILE_KEY,
     JSON.stringify({
       firstName: ich.firstName,
       lastName: ich.lastName,
@@ -179,7 +188,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
       avatarBase64: null,
     }),
   );
-  writeLocal("aregoland_profile_updated_at", now);
+  writeLocal(PROFILE_UPDATED_AT_KEY, now);
 
   // ── Die eigenen Geräte ─────────────────────────────────────────────────────
   // Ein Steckbrief ohne `profileAt` ist keiner: `sanitizeDeviceProfile` wirft
@@ -206,14 +215,13 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
     roster[keys.deviceId] = eintrag;
     lastSeen[keys.deviceId] = daysAgo(geraet ? geraet.lastSeenDaysAgo : 0);
   });
-  writeLocal("aregoland_account_devices", JSON.stringify(roster));
-  writeLocal("aregoland_account_devices_share_at", now);
+  writeLocal(ACCOUNT_DEVICES_KEY, JSON.stringify(roster));
+  writeLocal(ACCOUNT_DEVICES_SHARE_AT_KEY, now);
   // Der Steckbrief DIESES Geräts liegt zusätzlich einzeln — `ensureSelf()` baut
   // den eigenen Eintrag beim Start daraus neu. Steht hier etwas anderes als im
   // Verzeichnis, kippt der Name des eigenen Geräts beim ersten Start zurück.
   if (ich.geraete[0]) {
-    writeLocal(
-      "aregoland_own_device_profile",
+    writeLocal(OWN_DEVICE_PROFILE_KEY,
       JSON.stringify({
         name: ich.geraete[0].name,
         kind: ich.geraete[0].kind,
@@ -303,7 +311,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   if (binKind) {
     const gelesen = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
     gelesen.guardians = ich.verwalter.map((v) => kennung[v]).filter(Boolean);
-    writeLocal("aregoland_identity", JSON.stringify(gelesen));
+    writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(gelesen));
 
     // FSK 0/6 + Kind heißt HARDLOCK: sichtbar sind nur Kontakte, die in
     // `aregoland_guardian_approved` stehen (`child-lock.ts`). Ohne diesen
@@ -319,17 +327,17 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
         .filter((m) => m.verwalter.some((v) => ich.verwalter.includes(v)))
         .map((m) => kennung[m.id]);
       const freigegeben = [...ich.verwalter.map((v) => kennung[v]), ...geschwister].filter(Boolean);
-      writeLocal("aregoland_guardian_approved", JSON.stringify(freigegeben));
+      writeLocal(GUARDIAN_APPROVED_KEY, JSON.stringify(freigegeben));
     }
   }
 
-  writeLocalList("aregoland_contacts", contacts);
-  writeLocal("aregoland_shared_contact_profiles", JSON.stringify(sharedProfiles));
-  writeLocal("aregoland_contact_notes", JSON.stringify(notes));
-  writeLocalList("aregoland_linked_children", linkedChildren);
-  writeLocal("aregoland_child_profiles", JSON.stringify(childProfiles));
-  writeLocal("aregoland_peer_device_names", JSON.stringify(peerDeviceNames));
-  writeLocal("aregoland_device_last_seen", JSON.stringify(lastSeen));
+  writeLocalList(CONTACTS_KEY, contacts);
+  writeLocal(SHARED_CONTACT_PROFILES_KEY, JSON.stringify(sharedProfiles));
+  writeLocal(CONTACT_NOTES_KEY, JSON.stringify(notes));
+  writeLocalList(LINKED_CHILDREN_KEY, linkedChildren);
+  writeLocal(CHILD_PROFILES_KEY, JSON.stringify(childProfiles));
+  writeLocal(PEER_DEVICE_NAMES_KEY, JSON.stringify(peerDeviceNames));
+  writeLocal(DEVICE_LAST_SEEN_KEY, JSON.stringify(lastSeen));
 
   // ── Der Kreis ─────────────────────────────────────────────────────────────
   await seedDemoKreis({

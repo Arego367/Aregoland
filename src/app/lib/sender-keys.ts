@@ -1,4 +1,4 @@
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 // 1175c: Sender-Keys für Raum-Channel-E2E.
@@ -14,8 +14,14 @@ import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-mem
 //   * eigene Keys             — `aregoland_sender_keys`           — pro Channel
 //   * empfangene Keys (N-1)   — `aregoland_received_sender_keys`  — pro Sender × Channel
 
-const OWN_KEYS_STORAGE = 'aregoland_sender_keys';
-const RECEIVED_KEYS_STORAGE = 'aregoland_received_sender_keys';
+const OWN_KEYS_STORAGE = localKey("aregoland_sender_keys", {
+  stays: "secret",
+  why: "Eigene Sender-Schlüssel je Kanal; jedes Gerät erzeugt seinen eigenen.",
+});
+const RECEIVED_KEYS_STORAGE = localKey("aregoland_received_sender_keys", {
+  travels: "sender",
+  how: "Jedes Mitglieds-Gerät stellt seinen Sender-Schlüssel jedem Gerät der Mitglieder einzeln zu.",
+});
 
 export interface OwnSenderKey {
   channelId: string;

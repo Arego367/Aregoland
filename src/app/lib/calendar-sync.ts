@@ -54,7 +54,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
 export const POT_EVENT = definePot<CalendarEvent>("cal_event");
@@ -71,11 +71,13 @@ const POT_BLOCK_TYPE = definePot<BlockTypeDef>("cal_block_type"); // Upsert-only
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const CAL_EVENTS_KEY = "aregoland_calendar_events";
-const TIME_BLOCKS_KEY = "aregoland_calendar_time_blocks";
-const BIRTHDAYS_KEY = "aregoland_calendar_birthdays";
-const LAYERS_KEY = "aregoland_calendar_layers";
-const LABELS_KEY = "aregoland_calendar_labels";
+// Die Kalender-Schlüssel stehen HIER, bei den Töpfen, die sie tragen (1685) —
+// `CalendarScreen.tsx` und `calendar-events-store.ts` holen sie von hier.
+export const CAL_EVENTS_KEY = localKey("aregoland_calendar_events", { travels: "pot", pot: "cal_event" });
+export const TIME_BLOCKS_KEY = localKey("aregoland_calendar_time_blocks", { travels: "pot", pot: "cal_block" });
+export const BIRTHDAYS_KEY = localKey("aregoland_calendar_birthdays", { travels: "pot", pot: "cal_birthday" });
+export const LAYERS_KEY = localKey("aregoland_calendar_layers", { travels: "pot", pot: "cal_layer" });
+export const LABELS_KEY = localKey("aregoland_calendar_labels", { travels: "pot", pot: "cal_label" });
 
 function nowIso(): string { return new Date().toISOString(); }
 
@@ -98,7 +100,7 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: string, list: unknown): void {
+function safeWrite(key: LocalKey, list: unknown): void {
   writeLocal(key, JSON.stringify(list));
 }
 

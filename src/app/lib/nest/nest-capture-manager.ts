@@ -60,7 +60,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 // 939 — „Auch im Mobilfunk hochladen": die Auto-Aufnahme lädt VON SELBST hoch
 // und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from "@/app/lib/auto-upload-policy";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const OBSERVER_OWNER = "nest-capture";
 /**
@@ -70,6 +70,10 @@ const OBSERVER_OWNER = "nest-capture";
  * Bytes — die stehen beim Nachholen wieder in der Galerie.
  */
 const WAITING_QUEUE_KEY_PREFIX = "aregoland.nestCapture.waitingQueue.v1.";
+const waitingQueueKey = localKeyFamily(WAITING_QUEUE_KEY_PREFIX, {
+  stays: "transport",
+  why: "Aufnahmen dieses Geräts, die aufs WLAN warten.",
+});
 /** Überlauf-Schutz der Warte-Liste (die neuesten behalten), kein Aufgeben nach N Versuchen. */
 const WAITING_QUEUE_CAP = 500;
 
@@ -99,7 +103,7 @@ function saveWaiting(deviceId: string, items: PhotoBackupItem[]): void {
   if (typeof localStorage === "undefined") return;
   try {
     if (items.length === 0) localStorage.removeItem(WAITING_QUEUE_KEY_PREFIX + deviceId);
-    else writeLocal(WAITING_QUEUE_KEY_PREFIX + deviceId, JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
+    else writeLocal(waitingQueueKey(deviceId), JSON.stringify(items.slice(-WAITING_QUEUE_CAP)));
   } catch { /* Quota — die Warte-Liste ist nicht das Original */ }
 }
 

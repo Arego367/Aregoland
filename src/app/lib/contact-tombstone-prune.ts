@@ -47,10 +47,13 @@ import { deriveRoomId } from "@/app/auth/share";
 import { isDeviceId } from "@/app/auth/crypto";
 import { isDeletedAccount } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
-const LAST_SWEEP_KEY = "aregoland_tombstone_sweep_at";
+const LAST_SWEEP_KEY = localKey("aregoland_tombstone_sweep_at", {
+  stays: "device",
+  why: "Zeitpunkt des letzten Aufräum-Rundgangs dieses Geräts.",
+});
 /** 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. */
 export const SWEEP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 /** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen. */

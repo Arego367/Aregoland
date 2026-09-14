@@ -84,9 +84,9 @@ import {
   guardianAuditRebindListe,
 } from "@/app/lib/guardian-grant-signing";
 import { registerJsonArrayPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = "aregoland_child_guardian_audit";
+const STORAGE_KEY = localKey("aregoland_child_guardian_audit", { travels: "pot", pot: "child_guardian_audit" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_CHILD_AUDIT = definePot<ChildGuardianAuditEntry>("child_guardian_audit");
 /** Update-Ereignis für die Anzeige (FamilyTab lädt den Verlauf neu). */

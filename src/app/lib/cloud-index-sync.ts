@@ -41,7 +41,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -200,19 +200,27 @@ export type CloudIndexSnapshotRecords = Partial<Record<CloudIndexKind, CloudInde
 // ── Topf-Registry: Kind → Storage-Key, Lösch-Notiz-Topf, UI-Event ────────────
 
 interface StoreMeta {
-  key: string;
+  key: LocalKey;
   pot: SyncPot<CloudIndexRecord>;     // Lösch-Notiz-Topf (Aufgabe 370)
   notify: string;  // UI-Reaktivitäts-Event
 }
 
+const CLOUD_INDEX_FOLDER_KEY = localKey("aregoland_cloud_index_folders", { travels: "pot", pot: "cloudidx_folder" });
+const CLOUD_INDEX_FILE_KEY = localKey("aregoland_cloud_index_files", { travels: "pot", pot: "cloudidx_file" });
+const CLOUD_INDEX_FILE_VERSION_KEY = localKey("aregoland_cloud_index_versions", { travels: "pot", pot: "cloudidx_version" });
+const CLOUD_INDEX_FILE_TAG_KEY = localKey("aregoland_cloud_index_tags", { travels: "pot", pot: "cloudidx_tag" });
+const CLOUD_INDEX_REPLICA_KEY = localKey("aregoland_cloud_index_replicas", { travels: "pot", pot: "cloudidx_replica" });
+const CLOUD_INDEX_SETTINGS_KEY = localKey("aregoland_cloud_index_settings", { travels: "pot", pot: "cloudidx_settings" });
+const CLOUD_INDEX_PROVIDER_ACCOUNT_REF_KEY = localKey("aregoland_cloud_index_providers", { travels: "pot", pot: "cloudidx_provider" });
+
 const STORE: Record<CloudIndexKind, StoreMeta> = {
-  folder:             { key: 'aregoland_cloud_index_folders',    pot: definePot<CloudIndexRecord>('cloudidx_folder'),    notify: 'aregoland-cloud-index-folders-changed' },
-  file:               { key: 'aregoland_cloud_index_files',      pot: definePot<CloudIndexRecord>('cloudidx_file'),      notify: 'aregoland-cloud-index-files-changed' },
-  fileVersion:        { key: 'aregoland_cloud_index_versions',   pot: definePot<CloudIndexRecord>('cloudidx_version'),   notify: 'aregoland-cloud-index-versions-changed' },
-  fileTag:            { key: 'aregoland_cloud_index_tags',       pot: definePot<CloudIndexRecord>('cloudidx_tag'),       notify: 'aregoland-cloud-index-tags-changed' },
-  replica:            { key: 'aregoland_cloud_index_replicas',   pot: definePot<CloudIndexRecord>('cloudidx_replica'),   notify: 'aregoland-cloud-index-replicas-changed' },
-  settings:           { key: 'aregoland_cloud_index_settings',   pot: definePot<CloudIndexRecord>('cloudidx_settings'),  notify: 'aregoland-cloud-index-settings-changed' },
-  providerAccountRef: { key: 'aregoland_cloud_index_providers',  pot: definePot<CloudIndexRecord>('cloudidx_provider'),  notify: 'aregoland-cloud-index-providers-changed' },
+  folder:             { key: CLOUD_INDEX_FOLDER_KEY,    pot: definePot<CloudIndexRecord>('cloudidx_folder'),    notify: 'aregoland-cloud-index-folders-changed' },
+  file:               { key: CLOUD_INDEX_FILE_KEY,      pot: definePot<CloudIndexRecord>('cloudidx_file'),      notify: 'aregoland-cloud-index-files-changed' },
+  fileVersion:        { key: CLOUD_INDEX_FILE_VERSION_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_version'),   notify: 'aregoland-cloud-index-versions-changed' },
+  fileTag:            { key: CLOUD_INDEX_FILE_TAG_KEY,       pot: definePot<CloudIndexRecord>('cloudidx_tag'),       notify: 'aregoland-cloud-index-tags-changed' },
+  replica:            { key: CLOUD_INDEX_REPLICA_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_replica'),   notify: 'aregoland-cloud-index-replicas-changed' },
+  settings:           { key: CLOUD_INDEX_SETTINGS_KEY,   pot: definePot<CloudIndexRecord>('cloudidx_settings'),  notify: 'aregoland-cloud-index-settings-changed' },
+  providerAccountRef: { key: CLOUD_INDEX_PROVIDER_ACCOUNT_REF_KEY,  pot: definePot<CloudIndexRecord>('cloudidx_provider'),  notify: 'aregoland-cloud-index-providers-changed' },
 };
 
 export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];
@@ -240,7 +248,7 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: string, list: unknown): void {
+function safeWrite(key: LocalKey, list: unknown): void {
   writeLocal(key, JSON.stringify(list));
 }
 

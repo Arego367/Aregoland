@@ -38,16 +38,16 @@ import {
   syncRemove,
   syncUpsert,
 } from "@/app/lib/sync-engine";
-import { readLocal, readLocalList, writeLocal } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const DIARY_ENTRIES_KEY = "aregoland_diary_entries";
+export const DIARY_ENTRIES_KEY = localKey("aregoland_diary_entries", { travels: "pot", pot: "diary_entry" });
 const ENTRIES_KEY = DIARY_ENTRIES_KEY;
-const SETTINGS_KEY = "aregoland_diary_settings";
-const WANTS_KEY = "aregoland_diary_media_wants";
+const SETTINGS_KEY = localKey("aregoland_diary_settings", { travels: "pot", pot: "diary_settings" });
+const WANTS_KEY = localKey("aregoland_diary_media_wants", { travels: "pot", pot: "diary_media_want" });
 const POT_ENTRY = definePot<DiaryEntry>("diary_entry");
 const POT_SETTINGS = defineValuePot("diary_settings");
 const POT_MEDIA = definePot<DiaryMediaWire>("diary_media");

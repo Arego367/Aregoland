@@ -18,15 +18,20 @@
 import type { RoomTask, RoomTaskTemplate, RoomTaskTemplateItem } from '@/app/types';
 import { addRoomTask, type RoomTaskInput } from '@/app/lib/room-tasks';
 import { isRewardActiveForSpace } from '@/app/lib/room-tasks';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
 const TEMPLATES_PREFIX = 'aregoland_room_task_templates_';
 const SPACES_KEY = 'aregoland_spaces';
 
-function templatesKey(spaceId: string): string {
-  return TEMPLATES_PREFIX + spaceId;
+const templatesKeyOf = localKeyFamily(TEMPLATES_PREFIX, {
+  travels: "space",
+  how: "Aufgaben-Vorlagen reisen im Haus-Abgleich mit (taskTemplates).",
+});
+
+function templatesKey(spaceId: string): LocalKey {
+  return templatesKeyOf(spaceId);
 }
 
 interface SpaceMemberLite {

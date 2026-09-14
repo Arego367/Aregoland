@@ -29,7 +29,7 @@
  * Eintrag nicht an, und wer direkt am `localStorage` läse, bekäme dann „nichts
  * offen" zurück — der Hinweis verschwände still, weil etwas nicht durchging.
  */
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 export type SpaceFounderGone = {
   /** ISO — wann das Gründer-Konto wegfiel. Vom Server. */
@@ -42,7 +42,10 @@ export type SpaceFounderGone = {
   graceEndsAt: string | null;
 };
 
-export const SPACE_FOUNDER_GONE_KEY = "aregoland_space_founder_gone";
+export const SPACE_FOUNDER_GONE_KEY = localKey("aregoland_space_founder_gone", {
+  travels: "server",
+  how: "Zustand und Frist „Haus ohne Gründer“ kommen vom Server; jedes Gerät holt sie selbst.",
+});
 
 /** Feuert bei jeder Änderung am Topf — die Anzeige hängt daran. */
 export const SPACE_FOUNDER_GONE_EVENT = "aregoland-space-founder-gone";

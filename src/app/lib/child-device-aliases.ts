@@ -74,7 +74,7 @@
  * liest sie dort nach und wird rot, wenn einer davon wegwandert.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 /** Spiegel von `STORAGE_KEY` in `guardian-children.ts`. */
 const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
 /** Spiegel von `ROSTER_KEY` in `account-devices.ts`. */
@@ -82,7 +82,10 @@ const ACCOUNT_DEVICES_KEY = 'aregoland_account_devices';
 /** Spiegel des Identitäts-Schlüssels aus `auth/identity.ts`. */
 const IDENTITY_KEY = 'aregoland_identity';
 /** Eigener Speicher: gesehene Kind-Geräte-Zeilen (1347h). Gehört DIESEM Modul. */
-const ALIAS_MEMORY_KEY = 'aregoland_child_alias_memory';
+const ALIAS_MEMORY_KEY = localKey("aregoland_child_alias_memory", {
+  stays: "cache",
+  why: "Gedächtnis gesehener Kind-Geräte aus der Kind-Liste; jedes Verwalter-Gerät baut es selbst auf.",
+});
 
 /**
  * Obergrenze des Gedächtnisses. Es fasst Geräte-Zeilen VERKNÜPFTER Kinder —

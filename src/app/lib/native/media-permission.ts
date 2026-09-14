@@ -35,7 +35,7 @@ import {
   requestMediaPermissions,
   type MediaAccessMode,
 } from '@/app/lib/native/photo-backup-bridge';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export interface MediaPermissionOutcome {
   granted: boolean;
@@ -47,7 +47,10 @@ export interface MediaPermissionOutcome {
   reason?: 'unavailable' | 'timeout';
 }
 
-const LAST_MODE_KEY = 'aregoland.mediaAccess.mode.v1';
+const LAST_MODE_KEY = localKey("aregoland.mediaAccess.mode.v1", {
+  stays: "device",
+  why: "Zuletzt gesehene Galerie-Berechtigung des Betriebssystems dieser Installation.",
+});
 
 /** Feuert, wenn sich die bekannte Zugriffs-Stufe geändert hat (UI hört darauf). */
 export const MEDIA_ACCESS_CHANGED_EVENT = 'aregoland-media-access-changed';

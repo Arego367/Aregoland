@@ -27,9 +27,9 @@ import type { Task } from "@/app/types";
 import { loadTasks } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const CONFIG_KEY = "aregoland_reward_config";
+const CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
 export const REWARD_EVENT = "aregoland-reward-config-changed";
 

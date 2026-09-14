@@ -2,13 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
-import {
-  loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer,
-  buildWhoamiUrl,
-  wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,
-  redeemAlIdVoucherOnServer,
-  type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster,
-} from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -37,14 +31,13 @@ import {
 } from "@/app/lib/birthday";
 import { loadFsk } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
-import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
+import { broadcastOwnProfile, PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
 import { writeLocal } from "@/app/lib/local-store";
 
-const PROFILE_KEY = "aregoland_profile";
 
 interface SocialLink {
   platform: string;
@@ -765,7 +758,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       const fullName = [clean.firstName, clean.lastName].filter(Boolean).join(" ");
       if (fullName) {
         const updated = { ...identity, displayName: fullName };
-        writeLocal("aregoland_identity", JSON.stringify(updated));
+        writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(updated));
       }
     }
     // Kind: Erlaubte Felder an Verwalter senden

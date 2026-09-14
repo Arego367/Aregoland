@@ -58,6 +58,12 @@ const DYNAMISCH_ERLAUBT = [
       "Ein Auseinanderlaufen ist damit nicht möglich — es gibt nur eine Quelle für " +
       "beide Seiten. Geprüft wird deshalb hier die STRUKTUR statt der Namen.",
     verlangt: ["pot: meta.pot", "for (const kind of CLOUD_INDEX_KINDS)", "const meta = STORE[kind]"],
+    // Die Namen, die diese Tabelle anmeldet — gelesen aus der Tabelle selbst,
+    // nur solange die Bauform oben steht (jede Zeile wird in der Schleife
+    // angemeldet). Ohne das stünde ein Speicher-Schlüssel, der sagt „der Topf
+    // `cloudidx_file` trägt mich" (1685), falsch rot da: benutzt, aber scheinbar
+    // nirgends angemeldet.
+    tabelle: "const STORE: Record<CloudIndexKind, StoreMeta> = {",
   },
   {
     datei: "src/app/lib/sync-backfill.ts",
@@ -289,6 +295,37 @@ for (const datei of dateien) {
       benutzt.get(wert).add(rel(datei));
     } else unaufloesbar.push({ datei, ausdruck: m[1].trim(), seite: "Benutzung" });
   }
+
+  // Und ein Speicher-Schlüssel, der sagt „ein Topf trägt mich" (1685,
+  // `localKey(name, { travels: "pot", pot: "x" })`), BENUTZT diesen Topf genauso
+  // wie ein `syncUpsert`. Ohne diese Zeile wäre die Speicher-Tür eine Behauptung:
+  // die Deklaration stünde da, der Topf fehlte, und die Daten blieben liegen —
+  // dieselbe Naht wie hier oben, eine Ebene tiefer. Gezählt wird nur die
+  // Objekt-Form mit Komma (`travels: "pot", pot:`), nicht die Typ-Definition in
+  // `local-store.ts` (`travels: "pot"; readonly pot: string`).
+  for (const m of s.matchAll(/\btravels:\s*["']pot["']\s*,\s*pot:\s*(["'][^"']+["']|[A-Za-z_$][\w$]*)/g)) {
+    const wert = aufloesen(datei, m[1]);
+    if (wert) {
+      if (!benutzt.has(wert)) benutzt.set(wert, new Set());
+      benutzt.get(wert).add(`${rel(datei)} (Speicher-Schlüssel)`);
+    } else unaufloesbar.push({ datei, ausdruck: m[1].trim(), seite: "Speicher-Schlüssel" });
+  }
+}
+
+// Tabellen-getriebene Anmeldungen (DYNAMISCH_ERLAUBT mit `tabelle`): die Namen
+// stehen als `definePot(…)` in der Tabelle — gezählt nur, wenn die Bauform hält.
+for (const e of DYNAMISCH_ERLAUBT) {
+  if (!e.tabelle) continue;
+  const datei = path.join(WURZEL, e.datei);
+  const s = quelle.get(datei);
+  if (!s || !e.verlangt.every((v) => s.includes(v))) continue;
+  const start = s.indexOf(e.tabelle);
+  ok(start >= 0, `DYNAMISCH_ERLAUBT nennt die Tabelle „${e.tabelle}" in ${e.datei} — sie steht dort nicht mehr.`);
+  if (start < 0) continue;
+  const block = klammerBlock(s, start + e.tabelle.length - 1, "{", "}") ?? "";
+  const namen = [...block.matchAll(/\bpot:\s*define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
+  ok(namen.length > 0, `Die Tabelle „${e.tabelle}" in ${e.datei} nennt keinen Topf mehr — Muster prüfen.`);
+  for (const n of namen) angemeldet.add(n);
 }
 
 ok(angemeldet.size >= 30, `Angemeldete Töpfe gefunden: ${angemeldet.size} (erwartet: >= 30)`);

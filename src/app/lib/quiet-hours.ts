@@ -20,7 +20,7 @@
  */
 import { nativeSetQuietHours } from "@/app/lib/native/bridge";
 import { isChildSelfDetermined } from "@/app/lib/child-lock";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export interface QuietWindow {
   id: string;
@@ -39,8 +39,14 @@ export interface QuietHoursSettings {
   windows: QuietWindow[];
 }
 
-export const QUIET_HOURS_KEY = "aregoland_quiet_hours";
-export const QUIET_HOURS_GUARDIAN_KEY = "aregoland_quiet_hours_guardian";
+export const QUIET_HOURS_KEY = localKey("aregoland_quiet_hours", {
+  stays: "unserved",
+  why: "Die eigenen Ruhezeiten gehören dem Menschen, kein Topf trägt sie zu seinen anderen Geräten.",
+});
+export const QUIET_HOURS_GUARDIAN_KEY = localKey("aregoland_quiet_hours_guardian", {
+  travels: "guardian",
+  how: "Vom Verwalter gesetzte Ruhezeiten kommen über den Verwalter-Kanal auf jedes Kind-Gerät.",
+});
 /** Wird gefeuert, wenn sich eigene ODER Verwalter-Ruhezeiten ändern. */
 export const QUIET_HOURS_CHANGED_EVENT = "aregoland-quiet-hours-changed";
 

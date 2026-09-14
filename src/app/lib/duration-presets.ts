@@ -12,8 +12,11 @@
  * Vorbild: `reject-templates.ts` (Ablehn-Vorlagen, 4 Menschen Modul 4.40).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const KEY = "aregoland_calendar_duration_presets";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+const KEY = localKey("aregoland_calendar_duration_presets", {
+  stays: "unserved",
+  why: "Selbst angelegte Dauer-Vorschläge sind ein Katalog des Menschen, kein Topf trägt sie.",
+});
 
 /** Fest eingebaute Vorschläge (Minuten) — nicht löschbar. */
 export const BUILTIN_DURATION_MINUTES = [15, 30, 45, 60, 120];

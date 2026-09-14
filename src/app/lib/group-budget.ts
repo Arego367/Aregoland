@@ -27,7 +27,7 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
-import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -70,14 +70,18 @@ export interface BudgetEntry {
 
 export type BudgetItemKind = "config" | "entry";
 
-const CONFIG_KEY = "aregoland_budget_config";
-const LEDGER_KEY = "aregoland_budget_ledger";
+const CONFIG_KEY = localKey("aregoland_budget_config", { travels: "pot", pot: "budget_config" });
+const LEDGER_KEY = localKey("aregoland_budget_ledger", { travels: "pot", pot: "budget_entry" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const BUDGET_PENDING_PREFIX = "aregoland_budget_pending_";
 const PENDING_PREFIX = BUDGET_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Budget-Posten an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 60;
 const MAX_AMOUNT_CENTS = 1_000_00;
 /** Zufalls-Band der AUSGABEN — sauber getrennt von den festen `gb-`-Gutschrift-Ids. */
@@ -504,12 +508,12 @@ function slotOf(p: PendingBudgetItem): string {
 export function addBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
   queue.push(item);
-  return writeLocalList(PENDING_PREFIX + roomId, queue.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
 }
 
 export function removeBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
-  return writeLocalList(PENDING_PREFIX + roomId, queue);
+  return writeLocalList(pendingKey(roomId), queue);
 }
 
 /** Alle Leitungen mit wartenden Budget-Ständen (nur fürs Aufräumen gebraucht). */
@@ -562,7 +566,7 @@ export function removeGroupBudgetLocal(groupId: string): void {
     // Aufräumen einer verschwundenen Gruppe: schlägt es fehl, bleibt der
     // Wartestand stehen und der nächste Durchgang nimmt ihn — nichts geht
     // verloren, es liegt nur länger da.
-    writeLocalList(PENDING_PREFIX + roomId, keep);
+    writeLocalList(pendingKey(roomId), keep);
   }
 }
 

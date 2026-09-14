@@ -14,9 +14,13 @@
  */
 
 import type { AbsenceRelayMessage } from '@/app/types';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Abwesenheits-Nachrichten, bis die Gegenseite erreichbar ist.",
+});
 
 export interface PendingAbsenceItem {
   /** Stabiler Dedupe-/Entfern-Schlüssel, abgeleitet aus der Nachricht. */
@@ -53,13 +57,13 @@ export function addAbsencePending(roomId: string, msg: AbsenceRelayMessage): voi
   const key = absencePendingKey(msg);
   const queue = loadAbsencePending(roomId).filter((q) => q.key !== key);
   queue.push({ key, msg });
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(pendingKey(roomId), JSON.stringify(queue));
 }
 
 export function removeAbsencePending(roomId: string, key: string): void {
   const remaining = loadAbsencePending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 export function listAbsencePendingRooms(): string[] {

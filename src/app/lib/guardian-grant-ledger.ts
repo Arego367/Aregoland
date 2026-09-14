@@ -47,8 +47,11 @@
  * aussperren.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-export const GUARDIAN_GRANT_LEDGER_KEY = "aregoland_guardian_grant_ledger";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+export const GUARDIAN_GRANT_LEDGER_KEY = localKey("aregoland_guardian_grant_ledger", {
+  stays: "transport",
+  why: "Schutz gegen Wiederholung: zuletzt verarbeiteter Stand der Verwalter-Freigaben je Thema.",
+});
 
 /** Subjekt → Unix-ms des zuletzt verarbeiteten Verwalter-Stands. */
 type GrantLedger = Record<string, number>;

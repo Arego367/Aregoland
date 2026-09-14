@@ -36,7 +36,7 @@ import {
 } from "@/app/lib/device-profile";
 import { deleteDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { deletePeerDeviceNames } from "@/app/lib/peer-device-names";
-import { dropLocal, readLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Ein Gerät eines Kontos (Aufgabe 506, Multi-Device). Selbst-zertifizierend:
@@ -77,13 +77,19 @@ export interface AccountDevice extends DeviceProfile {
   accountKeyCert?: string;
 }
 
-const ROSTER_KEY = "aregoland_account_devices";
+export const ROSTER_KEY = localKey("aregoland_account_devices", { travels: "pot", pot: "account_device" });
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 const POT_ACCOUNT_DEVICE = definePot<AccountDevice>("account_device");
 /** Versions-Zeitstempel der eigenen Liste fürs Teilen an Kontakte (Phase 2, LWW). */
-const SHARE_AT_KEY = "aregoland_account_devices_share_at";
+export const SHARE_AT_KEY = localKey("aregoland_account_devices_share_at", {
+  stays: "transport",
+  why: "Versions-Stempel fürs Teilen der Geräte-Liste an Kontakte.",
+});
 /** 941: Steckbrief DIESES Geräts (Name, Art, App-Version + eigener Stempel). */
-const OWN_PROFILE_KEY = "aregoland_own_device_profile";
+export const OWN_PROFILE_KEY = localKey("aregoland_own_device_profile", {
+  stays: "device",
+  why: "Steckbrief DIESES Geräts; er reist nur als Teil des eigenen Eintrags in der Geräte-Liste.",
+});
 
 /** Event, das bei jeder Listen-Änderung feuert (Phase 2 hört darauf zum Neu-Teilen). */
 export const ACCOUNT_DEVICES_UPDATED_EVENT = "aregoland-account-devices-updated";

@@ -68,6 +68,7 @@ import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
 import { writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
+import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -137,7 +138,7 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
 
   const handleStartScreenChange = (id: string) => {
     setStartScreen(id);
-    writeLocal("aregoland_start_screen", id);
+    writeLocal(START_SCREEN_KEY, id);
   };
 
   const updateTilePrefs = (next: DashboardTilePref[]) => {

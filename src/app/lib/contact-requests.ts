@@ -22,9 +22,12 @@
  */
 
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_contact_requests";
+const KEY = localKey("aregoland_contact_requests", {
+  travels: "sender",
+  how: "Der Server stellt die Anfrage als Inbox-Umschlag jedem meiner Geräte zu.",
+});
 
 export interface IncomingContactRequest {
   /** Geräte-ID des Anfragenden (intern, Routing/Krypto). */
@@ -118,7 +121,10 @@ export function removeContactRequest(deviceId: string): void {
 // Ablehnung und übergeht dieselbe Anfrage still, solange der Absender sie
 // noch schicken kann. Rein lokal, nichts geht hinaus (S2).
 
-const DECLINED_KEY = "aregoland_contact_requests_declined";
+const DECLINED_KEY = localKey("aregoland_contact_requests_declined", {
+  stays: "unserved",
+  why: "Die Ablehnung einer Anfrage merkt sich nur dieses Gerät; auf den anderen schlägt sie wieder auf.",
+});
 /** So lange, wie der Absender eine unbeantwortete Anfrage höchstens hält. */
 export const CONTACT_REQUEST_DECLINED_MS = 30 * 24 * 60 * 60 * 1000;
 

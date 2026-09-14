@@ -30,7 +30,7 @@
  * still (P16, P14).
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
 export interface ContactOutboxItem {
@@ -82,7 +82,10 @@ export const CONTACT_OUTBOX_DROPPED = 'aregoland-contact-outbox-dropped';
 /** Obergrenze der Warteschlange. */
 export const CONTACT_OUTBOX_MAX = 50;
 
-const KEY = 'aregoland_contact_outbox';
+const KEY = localKey("aregoland_contact_outbox", {
+  stays: "transport",
+  why: "Sende-Aufträge für Ziele, die gerade offline sind; werden neu signiert und wiederholt.",
+});
 export const CONTACT_OUTBOX_CHANGED = 'aregoland-contact-outbox-changed';
 
 function emitChanged(): void {

@@ -36,9 +36,12 @@
  * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 const HIST_PREFIX = 'aregoland_contact_hist_';
-const PEER_SEQ_KEY = 'aregoland_contact_peer_seq';
+const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
+  stays: "transport",
+  why: "Zeiger je Gegenseite für die Frage „was kam seit X?“.",
+});
 
 /** Kappe der Historie pro Pair-Room: ab MAX wird auf KEEP (die neuesten) gestutzt. */
 const HIST_CAP_MAX = 500;
@@ -77,8 +80,13 @@ interface ContactHist {
   entries: ContactHistEntry[];
 }
 
-function histKey(roomId: string): string {
-  return HIST_PREFIX + roomId;
+const histKeyOf = localKeyFamily(HIST_PREFIX, {
+  stays: "transport",
+  why: "Sende-Historie „raus, aber unbestätigt“ je Leitung.",
+});
+
+function histKey(roomId: string): LocalKey {
+  return histKeyOf(roomId);
 }
 
 function loadHist(roomId: string): ContactHist {
@@ -405,8 +413,13 @@ const ISSUED_ACK_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const ISSUED_ACK_SWEEP_MS = 60 * 60 * 1000;
 let lastIssuedSweep = 0;
 
-function issuedKey(roomId: string): string {
-  return ISSUED_ACK_PREFIX + roomId;
+const issuedKeyOf = localKeyFamily(ISSUED_ACK_PREFIX, {
+  stays: "transport",
+  why: "Gedächtnis des Empfängers, was er schon quittiert hat.",
+});
+
+function issuedKey(roomId: string): LocalKey {
+  return issuedKeyOf(roomId);
 }
 
 /** Die noch gültigen Einträge eines Raums: `[Kennung, ausgestellt-um]`. */

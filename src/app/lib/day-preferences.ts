@@ -15,10 +15,13 @@
  * `storage` zu warten.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 export type DayCollapseDefault = "open" | "collapsed";
 
-export const DAY_COLLAPSE_DEFAULT_KEY = "aregoland_day_collapse_default";
+export const DAY_COLLAPSE_DEFAULT_KEY = localKey("aregoland_day_collapse_default", {
+  stays: "unserved",
+  why: "Die Vorliebe „offen oder zugeklappt“ gehört dem Menschen, liegt aber nur auf diesem Gerät.",
+});
 export const DAY_COLLAPSE_DEFAULT_EVENT = "aregoland-day-preferences-changed";
 
 export function loadDayCollapseDefault(): DayCollapseDefault {
@@ -44,7 +47,10 @@ export interface DayWidgetFilter {
   lists: boolean;
 }
 
-export const DAY_WIDGET_FILTER_KEY = "aregoland_day_widget_filter";
+export const DAY_WIDGET_FILTER_KEY = localKey("aregoland_day_widget_filter", {
+  stays: "device",
+  why: "Der Filter des Startbildschirm-Widgets dieses Geräts.",
+});
 
 export const DEFAULT_DAY_WIDGET_FILTER: DayWidgetFilter = {
   events: true,

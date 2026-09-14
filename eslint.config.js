@@ -186,16 +186,12 @@ export default tseslint.config(
     files: [
       // Der ehrliche Schreibweg selbst. Hier MUSS der direkte Zugriff stehen.
       "src/app/lib/local-store.ts",
-      // Hintergrund-Marker und Zwischenspeicher, die bewusst blind bleiben: der
-      // ehrliche Weg zählt jede Ablehnung mit, und an diesem Zähler hängt der
-      // Riegel des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den
-      // Speicher gekommen?"). Diese Stellen laufen im Hintergrund, nicht dort,
-      // wo ein Mensch gerade etwas ablegen wollte — sie dürfen einen nebenher
-      // laufenden Abgleich nicht umstoßen. Der Grund steht in jeder Datei am
-      // Schreib-Helfer noch einmal ausführlich.
-      "src/app/lib/weather.ts",
-      "src/app/lib/chat-media.ts",
-      "src/app/lib/outbox-stall-check.ts",
+      // (Bis 1685 standen hier `weather.ts`, `chat-media.ts` und
+      // `outbox-stall-check.ts` — Hintergrund-Marker, die bewusst am ehrlichen
+      // Weg vorbei schrieben, damit sie den Zähler des Verteilers nicht bewegen.
+      // Sie gehen jetzt durch `writeLocalBackground` in `local-store.ts`: dasselbe
+      // stille Verhalten, aber durch die Speicher-Tür, die die Reichweite des
+      // Schlüssels verlangt.)
       // `sessionStorage` — eine Sitzung lang, überlebt keinen Neustart und hat
       // darum kein Nachhol-Brett. Es gibt keinen gemeinsamen Griff dorthin; die
       // drei Stellen sind Merker, deren Verlust folgenlos ist (ein Hinweis

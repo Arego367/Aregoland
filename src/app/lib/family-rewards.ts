@@ -26,9 +26,9 @@ import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_family_rewards";
+export const KEY = localKey("aregoland_family_rewards", { travels: "pot", pot: "family_reward" });
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
 export const FAMILY_REWARD_EVENT = "aregoland-family-rewards-changed";
 /** Sende-Event fürs Fanout an Kind + Mit-Verwalter (Outbox-Hook). */

@@ -18,8 +18,12 @@
  * Zwischenstände.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 const PENDING_PREFIX = 'aregoland_edit_pending_';
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Bearbeitungen, bis die Gegenseite erreichbar ist.",
+});
 
 export interface PendingEditItem {
   /** Nachricht, deren Text ersetzt wird — zugleich Dedupe-/Entfern-Schlüssel. */
@@ -40,13 +44,13 @@ export function loadEditPending(roomId: string): PendingEditItem[] {
 export function addEditPending(roomId: string, msgId: string, text: string): void {
   const queue = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
   queue.push({ msgId, text });
-  writeLocal(PENDING_PREFIX + roomId, JSON.stringify(queue));
+  writeLocal(pendingKey(roomId), JSON.stringify(queue));
 }
 
 export function removeEditPending(roomId: string, msgId: string): void {
   const remaining = loadEditPending(roomId).filter((q) => q.msgId !== msgId);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(PENDING_PREFIX + roomId, JSON.stringify(remaining));
+  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
 }
 
 /** Löscht die ganze Bearbeiten-Outbox eines Rooms (Chatverlauf gelöscht). */

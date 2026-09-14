@@ -16,7 +16,7 @@
  */
 
 import { readDraft, writeDraft } from "@/app/lib/drafts";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export type SupportMsg = { id: string; from: "me" | "team"; text: string; ts: string };
 
@@ -77,7 +77,10 @@ const SUPPORT_FINAL_MARKER = /<!--\s*al-closed-final\s*-->/gi;
 export const stripSupportFinalMarker = (text: string): string =>
   text.replace(SUPPORT_FINAL_MARKER, "").trim();
 
-export const SUPPORT_TICKETS_KEY = "aregoland_support_tickets";
+export const SUPPORT_TICKETS_KEY = localKey("aregoland_support_tickets", {
+  stays: "unserved",
+  why: "Eigene Anliegen samt Antwort-Schlüssel liegen nur auf dem anlegenden Gerät.",
+});
 const LEGACY_TICKET_KEY = "aregoland_support_ticket";
 
 /**

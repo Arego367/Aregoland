@@ -20,9 +20,12 @@
  */
 
 import type { DeviceSyncEvent } from "@/app/lib/device-sync";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_device_sync_outbox";
+const KEY = localKey("aregoland_device_sync_outbox", {
+  stays: "transport",
+  why: "Outbox des Geräte-Abgleichs: hält jede Änderung, bis ein anderes eigenes Gerät quittiert.",
+});
 // FIFO-Deckel: Änderungen sind dedupliziert (siehe outboxKey); 200 deckt selbst
 // einen großen Offline-Schwung locker ab, ohne localStorage zu sprengen.
 const CAP = 200;

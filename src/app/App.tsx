@@ -252,8 +252,10 @@ import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
+import { SPACES_KEY } from "@/app/lib/spaces-domain";
+import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -1171,7 +1173,10 @@ export default function App() {
   // Identität zum Signieren. Ohne Identität noch nicht laufen (Marker bleibt
   // ungesetzt), sobald sie da ist greift der Effekt dank Abhängigkeit.
   useEffect(() => {
-    const MARKER = 'aregoland_is_child_backfill_done';
+    const MARKER = localKey("aregoland_is_child_backfill_done", {
+      stays: "marker",
+      why: "Einmal-Merker: der is_child-Nachtrag für den Bestand ist auf diesem Gerät gelaufen.",
+    });
     if (localStorage.getItem(MARKER)) return;
     if (!identity?.deviceId) return;
     let cancelled = false;
@@ -1211,7 +1216,7 @@ export default function App() {
             }
           }
         }
-        if (changed) writeLocal('aregoland_spaces', JSON.stringify(spaces));
+        if (changed) writeLocal(SPACES_KEY, JSON.stringify(spaces));
         writeLocal(MARKER, '1');
       } catch {
         // Defekte Daten — Marker setzen, damit wir nicht endlos retryen.
@@ -1402,7 +1407,7 @@ export default function App() {
         connect: "discover",
       };
       const mapped = screenMap[saved ?? ""] ?? saved;
-      if (mapped && mapped !== saved) writeLocal("aregoland_start_screen", mapped);
+      if (mapped && mapped !== saved) writeLocal(START_SCREEN_KEY, mapped);
       const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
       // 1057d: Ein gespeicherter Start-Bildschirm darf nicht an der Alters-Stufe
       // vorbeiführen. Das trifft echte Fälle: ein Konto, das „Entdecken" als Start

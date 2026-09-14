@@ -49,9 +49,12 @@
  */
 
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 
-const KEY = "aregoland_child_link_pending";
+const KEY = localKey("aregoland_child_link_pending", {
+  stays: "transport",
+  why: "Unterschriebene, noch unbestätigte Verwalter-Bitte, die dieses Kind-Gerät bis zur Antwort wiederholt.",
+});
 
 /**
  * Wie lange eine unterschriebene Bitte gilt — Spiegelbild von

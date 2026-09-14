@@ -20,17 +20,29 @@ import {
   sanitizeSharedBirthday,
   type SharedBirthday,
 } from "@/app/lib/birthday";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const SHARED_KEY = 'aregoland_shared_contact_profiles';
-const MY_UPDATED_AT_KEY = 'aregoland_profile_updated_at';
-const MY_DELETED_AT_KEY = 'aregoland_profile_deleted_at';
+export const SHARED_KEY = localKey("aregoland_shared_contact_profiles", {
+  travels: "sender",
+  how: "Kontakte teilen ihr Profil mit jedem meiner Geräte.",
+});
+export const MY_UPDATED_AT_KEY = localKey("aregoland_profile_updated_at", {
+  stays: "transport",
+  why: "Stempel fürs Teilen des eigenen Profils an Kontakte.",
+});
+const MY_DELETED_AT_KEY = localKey("aregoland_profile_deleted_at", {
+  stays: "transport",
+  why: "Stempel für das Versenden der eigenen Profil-Löschung an Kontakte.",
+});
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 // 74: Aregoland-IDs von Kontakten, deren KONTO (nicht nur Profil) gelöscht wurde.
 // Anders als die reine Profil-Löschung (69a) ist die Person dauerhaft weg — die
 // Anzeige zeigt „Gelöschtes Konto" ohne Bild, der Chatverlauf bleibt lesbar.
-const DELETED_ACCOUNTS_KEY = 'aregoland_deleted_account_contacts';
+const DELETED_ACCOUNTS_KEY = localKey("aregoland_deleted_account_contacts", {
+  travels: "sender",
+  how: "Die Meldung „Konto gelöscht“ kommt vom Kontakt auf jedes meiner Geräte.",
+});
 const AL_ID_KEY = 'aregoland_al_id';
 
 /**

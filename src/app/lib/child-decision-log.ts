@@ -12,9 +12,12 @@
  */
 
 import type { ChildRequestDecision } from "@/app/lib/parent-inbox";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const LOG_KEY = "aregoland_child_decision_log";
+const LOG_KEY = localKey("aregoland_child_decision_log", {
+  travels: "sender",
+  how: "Die Entscheidung des Kindes über eine Kontakt-Anfrage fächert der Server an jedes Verwalter-Gerät auf.",
+});
 const MAX_ENTRIES = 30;
 
 export interface ChildDecisionNotice {

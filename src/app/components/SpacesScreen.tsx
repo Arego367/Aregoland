@@ -326,6 +326,7 @@ import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 import { writeLocal } from "@/app/lib/local-store";
+import { spaceTilesKey } from "@/app/lib/space-tiles";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -926,7 +927,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } catch { return TILE_DEFAULTS; }
   };
   const saveTileOrder = (spaceId: string, order: TileId[]) => {
-    writeLocal(`aregoland_space_tiles_${spaceId}`, JSON.stringify(order));
+    writeLocal(spaceTilesKey(spaceId), JSON.stringify(order));
   };
   // 195b: Kachel-Reihenfolge wird pro Raum frisch aus localStorage gelesen
   // (loadTileOrder im Render), NICHT in geteiltem State gehalten. Sonst würde

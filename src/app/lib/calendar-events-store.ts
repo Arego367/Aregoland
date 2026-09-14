@@ -5,10 +5,10 @@
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
-import { broadcastEventUpsert } from "@/app/lib/calendar-sync";
+import { broadcastEventUpsert, CAL_EVENTS_KEY } from "@/app/lib/calendar-sync";
 import { writeLocal } from "@/app/lib/local-store";
 
-export const CALENDAR_EVENTS_KEY = "aregoland_calendar_events";
+export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
 
 export function loadCalendarEvents(): CalendarEvent[] {
   try {

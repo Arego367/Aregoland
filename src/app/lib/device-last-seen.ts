@@ -15,8 +15,11 @@
  * Gerät — das ist gewollt und keine Ungenauigkeit.
  */
 
-import { writeLocal } from "@/app/lib/local-store";
-const STORE_KEY = "aregoland_device_last_seen";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+export const STORE_KEY = localKey("aregoland_device_last_seen", {
+  stays: "device",
+  why: "Was DIESES Gerät selbst beobachtet hat; der Stand weicht je Gerät bewusst ab.",
+});
 /** Obergrenze: bei Überlauf fallen die ältesten Beobachtungen weg. */
 const MAX_ENTRIES = 250;
 /** Feiner als das schreibt sich nichts fort — spart Schreibzugriffe im Heiltakt. */

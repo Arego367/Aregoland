@@ -31,7 +31,7 @@ import {
   type AccentChoice,
   type TintChoice,
 } from "@/app/lib/theme";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export interface SpaceLook {
   /** Grundfarbe der App im Haus — einer der acht Palette-Töne. */
@@ -77,7 +77,10 @@ export function applySpaceLook(look: SpaceLook | null): void {
 // Rein lokal und pro Haus (Haus A darf gefallen, Haus B nicht). Reist NIE — das
 // Haus erfährt nichts davon und kann es nicht verhindern.
 
-export const SPACE_LOOK_OFF_KEY = "aregoland_space_look_off";
+export const SPACE_LOOK_OFF_KEY = localKey("aregoland_space_look_off", {
+  stays: "unserved",
+  why: "Die Wahl „eigenes Aussehen statt Haus-Look“ gehört dem Menschen, reist aber nie.",
+});
 
 function loadOffMap(): Record<string, true> {
   try {

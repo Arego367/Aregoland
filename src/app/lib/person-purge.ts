@@ -34,6 +34,7 @@ import { removeContactCategories } from "@/app/lib/contact-categories";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
+import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/child-settings-resend";
 
 /**
  * Die beiden Verwalter-Töpfe, die je Kind-Kennung ablegen und die bis 1589
@@ -46,8 +47,8 @@ import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
  * kind-bezogenen Topf anlegt, trägt ihn hier ein — dann räumen ihn beide Wege.
  */
 const KIND_TOEPFE = [
-  "aregoland_child_guardian_settings",
-  "aregoland_child_visible_spaces",
+  CHILD_GUARDIAN_SETTINGS_KEY,
+  CHILD_VISIBLE_SPACES_KEY,
 ] as const;
 
 /** Einen Eintrag je Kennung aus einem der Kind-Töpfe nehmen. */

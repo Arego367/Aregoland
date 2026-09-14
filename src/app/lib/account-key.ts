@@ -31,7 +31,7 @@
 import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/auth/crypto";
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
@@ -45,7 +45,7 @@ export interface AccountKeyRecord {
   createdAt: string;
 }
 
-const ACCOUNT_KEY_STORE = "aregoland_account_key";
+const ACCOUNT_KEY_STORE = localKey("aregoland_account_key", { travels: "pot", pot: "account_key" });
 /** Topf-Name am gemeinsamen Daten-Verteiler (Singleton mit fester ID). */
 const POT_ACCOUNT_KEY = definePot<AccountKeyRecord>("account_key");
 const ACCOUNT_KEY_ID = "v";

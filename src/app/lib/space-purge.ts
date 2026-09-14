@@ -46,10 +46,13 @@ import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey, movedLocalKey } from "@/app/lib/local-store";
 
 /** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
-const DELETED_SPACES_KEY = "aregoland_deleted_spaces";
+export const DELETED_SPACES_KEY = localKey("aregoland_deleted_spaces", {
+  travels: "server",
+  how: "Der Grabstein entsteht erst, wenn der Server „gone“ bestätigt hat; jedes Gerät fragt den Server dafür selbst.",
+});
 
 /**
  * Töpfe, die EIN Objekt halten und darin nach Haus-ID schlüsseln
@@ -173,8 +176,13 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * Einen FREMDEN Haus-Topf zurücklegen, aus dem gerade die Einträge dieses Hauses
+ * genommen wurden (1685). Die Schlüssel gehören den Dateien, die sie anlegen, und
+ * dort steht auch, ob sie reisen; hier wird nur weniger zurückgelegt, als da war.
+ */
 function writeJson(key: string, value: unknown): void {
-  writeLocal(key, JSON.stringify(value));
+  writeLocal(movedLocalKey(key), JSON.stringify(value));
 }
 
 /**
@@ -479,7 +487,7 @@ export async function purgeSpaceData(
   if (opts?.keepDeletedMarker !== false) {
     const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
     if (Array.isArray(blocked) && !blocked.includes(spaceId)) {
-      writeJson(DELETED_SPACES_KEY, [...blocked, spaceId]);
+      writeLocal(DELETED_SPACES_KEY, JSON.stringify([...blocked, spaceId]));
     }
   }
 }
@@ -493,5 +501,5 @@ export function allowSpaceAgain(spaceId: string): void {
   if (!spaceId) return;
   const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
   if (!Array.isArray(blocked) || !blocked.includes(spaceId)) return;
-  writeJson(DELETED_SPACES_KEY, blocked.filter(id => id !== spaceId));
+  writeLocal(DELETED_SPACES_KEY, JSON.stringify(blocked.filter(id => id !== spaceId)));
 }

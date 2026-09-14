@@ -86,11 +86,14 @@ import {
   normalizeEudiProofValue,
   type EudiProof,
 } from "@/app/auth/eudi-recovery";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
-export const SUSPENSION_SEEN_KEY = "aregoland_device_suspension_seen";
+export const SUSPENSION_SEEN_KEY = localKey("aregoland_device_suspension_seen", {
+  stays: "device",
+  why: "Merkt, dass DIESES Gerät die Stilllegung schon aufgesperrt hat.",
+});
 
 /**
  * Kanonische, signierte Zeichenkette einer Stilllegung. Bindet Ziel, Aussteller,

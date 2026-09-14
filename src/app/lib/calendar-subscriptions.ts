@@ -17,7 +17,7 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * Aufgabe 154k: Kalender-Abos folgen der FSK-Treppe (Aras-Regel). Ein Kind darf
@@ -77,8 +77,14 @@ function notifyGuardiansIfFsk12(action: ChildCalendarSubscriptionAction, spaceId
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? "";
 const JSON_HEADERS = { "Content-Type": "application/json" } as const;
 
-export const SUBSCRIPTIONS_KEY = "aregoland_calendar_subscriptions";
-export const SUBSCRIBED_EVENTS_KEY = "aregoland_calendar_subscribed_events";
+export const SUBSCRIPTIONS_KEY = localKey("aregoland_calendar_subscriptions", {
+  stays: "unserved",
+  why: "Das Abo eines Haus-Kalenders samt Server-Token liegt nur auf dem Gerät, auf dem abonniert wurde.",
+});
+export const SUBSCRIBED_EVENTS_KEY = localKey("aregoland_calendar_subscribed_events", {
+  stays: "cache",
+  why: "Zwischenspeicher der Termine aus dem Abo-Feed, jederzeit vom Server neu ladbar.",
+});
 export const SUBSCRIPTIONS_CHANGED_EVENT = "aregoland:calendar-subscriptions-changed";
 
 export interface CalendarSubscription {

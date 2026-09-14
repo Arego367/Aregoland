@@ -10,7 +10,7 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -33,7 +33,7 @@ export interface PinboardEntry {
   deleted?: boolean;
 }
 
-const PINBOARD_KEY = "aregoland_pinboard";
+export const PINBOARD_KEY = localKey("aregoland_pinboard", { travels: "pot", pot: "pinboard_entry" });
 /** Deckel — die neuesten N Einträge bleiben (lokaler Gruppen-Speicher). */
 const PINBOARD_CAP = 300;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -42,6 +42,10 @@ const PINBOARD_CAP = 300;
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const PINBOARD_PENDING_PREFIX = "aregoland_pinboard_pending_";
 const PENDING_PREFIX = PINBOARD_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Pinnwand-Einträge an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 40;
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_PINBOARD = definePot<PinboardEntry>("pinboard_entry");
@@ -217,7 +221,7 @@ export function loadPinboardPending(roomId: string): PinboardEntry[] {
 }
 
 function writePinboardPending(roomId: string, items: PinboardEntry[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**

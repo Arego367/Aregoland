@@ -80,7 +80,7 @@ import {
   type SpaceIndexWriteProof,
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -257,19 +257,48 @@ export type SpaceIndexSnapshotRecords = Partial<Record<SpaceIndexKind, SpaceInde
 // ── Topf-Registry: Kind → Storage-Key, Lösch-Notiz-Topf, UI-Event ────────────
 
 interface StoreMeta {
-  key: string;
+  key: LocalKey;
   pot: string;     // Lösch-Notiz-Topf (Aufgabe 370)
   notify: string;  // UI-Reaktivitäts-Event
 }
 
+const SPACE_INDEX_FOLDER_KEY = localKey("aregoland_space_index_folders", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_FILE_KEY = localKey("aregoland_space_index_files", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_FILE_VERSION_KEY = localKey("aregoland_space_index_versions", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_FILE_TAG_KEY = localKey("aregoland_space_index_tags", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_SETTINGS_KEY = localKey("aregoland_space_index_settings", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_FILE_DELETE_REQUEST_KEY = localKey("aregoland_space_index_delete_requests", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+const SPACE_INDEX_DOWNLOAD_KEY = localKey("aregoland_space_index_downloads", {
+  travels: "space",
+  how: "Der Haus-Wolke-Index gleicht sich im Haus-Abgleich zwischen allen Mitglieds-Geräten ab.",
+});
+
 const STORE: Record<SpaceIndexKind, StoreMeta> = {
-  folder:      { key: 'aregoland_space_index_folders',  pot: 'spaceidx_folder',   notify: 'aregoland-space-index-folders-changed' },
-  file:        { key: 'aregoland_space_index_files',    pot: 'spaceidx_file',     notify: 'aregoland-space-index-files-changed' },
-  fileVersion: { key: 'aregoland_space_index_versions', pot: 'spaceidx_version',  notify: 'aregoland-space-index-versions-changed' },
-  fileTag:     { key: 'aregoland_space_index_tags',     pot: 'spaceidx_tag',      notify: 'aregoland-space-index-tags-changed' },
-  settings:    { key: 'aregoland_space_index_settings', pot: 'spaceidx_settings', notify: 'aregoland-space-index-settings-changed' },
-  fileDeleteRequest: { key: 'aregoland_space_index_delete_requests', pot: 'spaceidx_delreq', notify: 'aregoland-space-index-delete-requests-changed' },
-  download:    { key: 'aregoland_space_index_downloads', pot: 'spaceidx_download', notify: 'aregoland-space-index-downloads-changed' },
+  folder:      { key: SPACE_INDEX_FOLDER_KEY,  pot: 'spaceidx_folder',   notify: 'aregoland-space-index-folders-changed' },
+  file:        { key: SPACE_INDEX_FILE_KEY,    pot: 'spaceidx_file',     notify: 'aregoland-space-index-files-changed' },
+  fileVersion: { key: SPACE_INDEX_FILE_VERSION_KEY, pot: 'spaceidx_version',  notify: 'aregoland-space-index-versions-changed' },
+  fileTag:     { key: SPACE_INDEX_FILE_TAG_KEY,     pot: 'spaceidx_tag',      notify: 'aregoland-space-index-tags-changed' },
+  settings:    { key: SPACE_INDEX_SETTINGS_KEY, pot: 'spaceidx_settings', notify: 'aregoland-space-index-settings-changed' },
+  fileDeleteRequest: { key: SPACE_INDEX_FILE_DELETE_REQUEST_KEY, pot: 'spaceidx_delreq', notify: 'aregoland-space-index-delete-requests-changed' },
+  download:    { key: SPACE_INDEX_DOWNLOAD_KEY, pot: 'spaceidx_download', notify: 'aregoland-space-index-downloads-changed' },
 };
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];
@@ -393,7 +422,7 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: string, list: unknown): void {
+function safeWrite(key: LocalKey, list: unknown): void {
   writeLocal(key, JSON.stringify(list));
 }
 
@@ -700,7 +729,10 @@ async function runBackfill(spaceId: string, me: string): Promise<number> {
 // Lösch-Notiz auf dem Draht: nur mit einem solchen Nachweis wandert eine
 // Löschung zu einem Mitglied, das gerade offline war (Schnappschuss).
 
-const DELETIONS_KEY = 'aregoland_space_index_deletions';
+const DELETIONS_KEY = localKey("aregoland_space_index_deletions", {
+  travels: "space",
+  how: "Das Archiv der Lösch-Nachweise fährt im Schnappschuss des Haus-Abgleichs mit.",
+});
 
 /**
  * Obergrenze des Archivs (neueste zuerst) — wie beim Entzugs-Archiv der

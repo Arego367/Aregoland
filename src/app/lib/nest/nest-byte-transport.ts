@@ -63,7 +63,7 @@ import {
 } from "@/app/lib/nest/nest-byte-store";
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -78,8 +78,14 @@ const ACK_TIMEOUT_MS = 60_000;
 /** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
  *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
 const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
-const ENDPOINTS_KEY = "aregoland_nest_endpoints";
-const CONFIRMED_KEY = "aregoland_nest_byte_confirmed";
+const ENDPOINTS_KEY = localKey("aregoland_nest_endpoints", {
+  stays: "unserved",
+  why: "Die Adressen des eigenen Nests trägt der Mensch ein, aber nichts trägt sie zu seinen anderen Geräten.",
+});
+const CONFIRMED_KEY = localKey("aregoland_nest_byte_confirmed", {
+  stays: "transport",
+  why: "Wie viele Nest-Halter je Bereich die Bytes bestätigt haben, aus Sicht dieses Geräts.",
+});
 
 type ByteArea = Extract<NestArea, "photos" | "videos" | "documents">;
 

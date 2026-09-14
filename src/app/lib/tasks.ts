@@ -57,6 +57,8 @@ import {
   broadcastTaskListRemove,
   POT_TASK,
   POT_TASK_LIST,
+  TASKS_KEY as SYNCED_TASKS_KEY,
+  TASK_LISTS_KEY as SYNCED_TASK_LISTS_KEY,
 } from "@/app/lib/tasks-sync";
 import {
   isResurrection,
@@ -80,8 +82,8 @@ import {
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { writeLocal } from "@/app/lib/local-store";
 
-export const TASKS_KEY = "aregoland_tasks";
-export const TASK_LISTS_KEY = "aregoland_task_lists";
+export const TASKS_KEY = SYNCED_TASKS_KEY;
+export const TASK_LISTS_KEY = SYNCED_TASK_LISTS_KEY;
 
 /** Trennzeichen zwischen Master-ID und Vorkommen-Datum in virtuellen IDs. */
 export const TASK_OCCURRENCE_SEP = "@";

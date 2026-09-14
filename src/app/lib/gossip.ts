@@ -1,4 +1,4 @@
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Gossip Protocol für Space-Nachrichten und Settings-Sync ──
 
@@ -91,7 +91,10 @@ export class SeenSet {
 
 // ── SpaceVersionStore — Versionierung pro Space ──
 
-const VERSION_KEY = "aregoland_space_versions";
+const VERSION_KEY = localKey("aregoland_space_versions", {
+  stays: "transport",
+  why: "Versions-Stand je Haus für die Reihenfolge des Haus-Abgleichs.",
+});
 
 function loadVersions(): Record<string, SpaceVersionMeta> {
   try {
@@ -182,7 +185,10 @@ export interface TimetableStatusGossipPayload {
 }
 
 /** Offline-Queue für Abwesenheitsmeldungen (IndexedDB-kompatibel) */
-const OFFLINE_QUEUE_KEY = 'aregoland_gossip_offline_queue';
+const OFFLINE_QUEUE_KEY = localKey("aregoland_gossip_offline_queue", {
+  stays: "transport",
+  why: "Offline-Warteschlange für Haus-Umschläge bis zum nächsten Senden.",
+});
 
 export const OfflineGossipQueue = {
   enqueue(envelope: GossipEnvelope): void {

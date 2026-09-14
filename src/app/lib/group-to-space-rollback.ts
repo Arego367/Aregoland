@@ -14,10 +14,13 @@
  */
 
 import { notifySpacesChanged } from "./spaces-events";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
+import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
-const ROLLBACK_KEY = "aregoland_group_to_space_rollback_v1_done";
-const SPACES_KEY = "aregoland_spaces";
+const ROLLBACK_KEY = localKey("aregoland_group_to_space_rollback_v1_done", {
+  stays: "marker",
+  why: "Einmal-Merker: das Aufräumen der Stub-Räume ist auf diesem Gerät gelaufen.",
+});
 
 interface StoredSpace {
   id: string;

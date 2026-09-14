@@ -58,11 +58,11 @@ import {
   syncUpsert,
   syncRemove,
 } from "@/app/lib/sync-engine";
-import { dropLocal, listLocalKeys, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { dropLocal, listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
-export const SHOPPING_ITEMS_KEY = "aregoland_shopping_items";
-export const SHOPPING_PANTRY_KEY = "aregoland_shopping_pantry";
-export const SHOPPING_MEMBERS_KEY = "aregoland_shopping_members";
+export const SHOPPING_ITEMS_KEY = localKey("aregoland_shopping_items", { travels: "pot", pot: "shopping_item" });
+export const SHOPPING_PANTRY_KEY = localKey("aregoland_shopping_pantry", { travels: "pot", pot: "shopping_pantry" });
+export const SHOPPING_MEMBERS_KEY = localKey("aregoland_shopping_members", { travels: "pot", pot: "shopping_member" });
 
 /** Topf-Marken am Verteiler (zugleich Lösch-Notiz-Töpfe). */
 export const POT_SHOPPING_ITEM = definePot<ShoppingItem>("shopping_item");
@@ -876,6 +876,10 @@ export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: stri
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const SHOPPING_PENDING_PREFIX = "aregoland_shopping_pending_";
+const shoppingPendingKey = localKeyFamily(SHOPPING_PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung mit der neuesten Fassung der Einkaufsliste.",
+});
 
 export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
   return readLocalList<ShoppingListPayload>(SHOPPING_PENDING_PREFIX + roomId);
@@ -891,7 +895,7 @@ export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
  * weiter versucht (**P16**).
  */
 export function addShoppingPending(roomId: string, payload: ShoppingListPayload): boolean {
-  return writeLocalList(SHOPPING_PENDING_PREFIX + roomId, [payload]);
+  return writeLocalList(shoppingPendingKey(roomId), [payload]);
 }
 
 export function removeShoppingPending(roomId: string): void {

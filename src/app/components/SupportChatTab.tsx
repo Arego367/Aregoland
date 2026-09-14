@@ -34,7 +34,7 @@ import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
 import ReadoutField from "./ReadoutField";
 import NoticeBox from "./NoticeBox";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -51,23 +51,35 @@ import { writeLocal } from "@/app/lib/local-store";
  * Antworten genau dieses einen Tickets ab.
  */
 
-const SUPPORT_HINT_DISMISSED_KEY = "aregoland_support_hint_dismissed";
+const SUPPORT_HINT_DISMISSED_KEY = localKey("aregoland_support_hint_dismissed", {
+  stays: "marker",
+  why: "Einmal-Merker: der Support-Hinweis wurde auf diesem Gerät weggeklickt.",
+});
 // 619: Wahl des „Technische Infos beilegen"-Schalters merken. Einmal an, bleibt an,
 // bis der Nutzer ihn selbst wieder ausschaltet (Aras: „einmal eingeschaltet, weiß ich
 // das für immer"). Default weiter AUS (kein Schlüssel = aus).
-const SUPPORT_ATTACH_TECHINFO_KEY = "aregoland_support_attach_techinfo";
+const SUPPORT_ATTACH_TECHINFO_KEY = localKey("aregoland_support_attach_techinfo", {
+  stays: "device",
+  why: "Ob einer Support-Nachricht die Technik-Angaben DIESES Geräts beiliegen, gilt für dieses Gerät.",
+});
 // 637c: EIN dauerhafter Schalter „Diagnose mitsenden" — er entscheidet nur, OB die
 // (in der Diagnose-Einstellung eingeschalteten) Aufzeichnungen beim Senden beigelegt
 // werden. Die AUSWAHL, welche Kategorien aufgezeichnet werden, lebt ausschließlich in
 // Hilfe → Diagnose (Aras, #29: „was wird protokolliert" vs. „mitsenden ja/nein"
 // getrennt). Default AUS (kein Schlüssel = aus).
-const SUPPORT_ATTACH_DIAG_KEY = "aregoland_support_attach_diag";
+const SUPPORT_ATTACH_DIAG_KEY = localKey("aregoland_support_attach_diag", {
+  stays: "device",
+  why: "Ob einer Support-Nachricht die Diagnose DIESES Geräts beiliegt, gilt für dieses Gerät.",
+});
 // 959: Dritter dauerhafter Schalter „Meine Einstellungen beilegen". Legt die
 // Schalter-Stellungen des Nutzers bei (getSettingsInfo/buildSettingsBlock in
 // diagnostics.ts) — die haeufigste unsichtbare Ursache eines Anliegens: „meine
 // Nachrichten-Meldungen sind aus und ich weiss es nicht". Wie die beiden anderen:
 // einmal an, bleibt an; Default AUS (kein Schluessel = aus).
-const SUPPORT_ATTACH_SETTINGS_KEY = "aregoland_support_attach_settings";
+const SUPPORT_ATTACH_SETTINGS_KEY = localKey("aregoland_support_attach_settings", {
+  stays: "device",
+  why: "Ob einer Support-Nachricht der Schalter-Stand DIESES Geräts beiliegt, gilt für dieses Gerät.",
+});
 // 651c: Grenzen auf volle 1 GB pro Anhang, bis 20 Anhaenge, Fotos UND Videos. Der
 // Support-Kanal geht bewusst ueber den Server (als Forgejo-Meldung), ist KEIN P2P-Fall
 // der eisernen Server-Regel. Anhaenge werden EINZELN gestreamt (nicht mehr als base64 in

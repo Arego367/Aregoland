@@ -14,10 +14,9 @@
 // Ein neu angehängtes Gerät setzt den Cache beim Verknüpfen sofort auf false.
 
 import { useEffect, useState } from 'react';
-import { loadIdentity, getEudiHash, signDeviceConfirm } from '@/app/auth/identity';
+import { loadIdentity, getEudiHash, signDeviceConfirm, DEVICE_TRUSTED_KEY as TRUST_KEY } from "@/app/auth/identity";
 import { writeLocal } from "@/app/lib/local-store";
 
-const TRUST_KEY = 'aregoland_device_trusted';
 const EVENT = 'aregoland-device-trust-changed';
 
 /** Darf dieses Gerät kritische Aktionen ausführen? (lokaler Cache, Default true) */

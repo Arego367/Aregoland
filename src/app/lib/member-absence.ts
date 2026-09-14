@@ -10,9 +10,12 @@
  */
 
 import type { MemberAbsenceStatus } from "@/app/types";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const STATUS_KEY = "aregoland_absence_statuses";
+const STATUS_KEY = localKey("aregoland_absence_statuses", {
+  travels: "sender",
+  how: "Der Gründer verteilt die Abwesenheits-Liste an jedes Mitglieds-Gerät, die eigenen weiteren eingeschlossen.",
+});
 
 // ── Change-Event (UI-Refresh nach eingehendem Sync) ──
 // Spiegelt das booking-sync-Muster: CustomEvent für In-Tab, StorageEvent für

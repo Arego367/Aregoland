@@ -124,7 +124,7 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
       // Eintrag muss die Rückholung darum SELBST als gescheitert melden. Sonst
       // sähe eine halbe Rückholung wie eine ganze aus, und der Spiegel würde
       // beim nächsten Abzug mit dem Bruchstück überschrieben.
-      if (!writeLocal(key, value)) window.__aregolandRestoreFailed = true;
+      if (!writeLocal(movedLocalKey(key), value)) window.__aregolandRestoreFailed = true;
     }
   } catch {
     // Rückholung gescheitert (IPC/Lese-Fehler): Spiegel diese Sitzung nicht
@@ -152,7 +152,7 @@ import {
   openExistingDb,
   type MirroredDbSpec,
 } from "./idb-mirror";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
 
 async function dbNeedsRestore(spec: MirroredDbSpec): Promise<boolean> {
   const db = await openExistingDb(spec.db);

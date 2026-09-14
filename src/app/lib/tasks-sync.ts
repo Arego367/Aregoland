@@ -23,7 +23,7 @@ import {
   cancelTaskReminder,
 } from "@/app/lib/reminder-scheduler";
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
 export type TaskListSync = Omit<TaskList, "items">;
@@ -35,8 +35,10 @@ export const POT_TASK_LIST = definePot<TaskListSync>("task_list");
 
 // ── Storage Keys (gleiche Konstanten wie tasks.ts verwendet) ─────────────────
 
-const TASKS_KEY = "aregoland_tasks";
-const TASK_LISTS_KEY = "aregoland_task_lists";
+// Die Aufgaben-Schlüssel stehen HIER, beim Topf, der sie trägt (1685); `tasks.ts`
+// holt sie von hier.
+export const TASKS_KEY = localKey("aregoland_tasks", { travels: "pot", pot: "task" });
+export const TASK_LISTS_KEY = localKey("aregoland_task_lists", { travels: "pot", pot: "task_list" });
 
 /** Vergleicht zwei `updatedAt`-Werte. Fehlend → epoch (= verliert immer). */
 function ts(updatedAt?: string): number {
@@ -52,7 +54,7 @@ function safeRead<T>(key: string): T[] {
   }
 }
 
-function safeWrite(key: string, list: unknown): void {
+function safeWrite(key: LocalKey, list: unknown): void {
   writeLocal(key, JSON.stringify(list));
 }
 

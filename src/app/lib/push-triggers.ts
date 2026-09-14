@@ -15,7 +15,7 @@ import { isChildAccount } from "@/app/lib/child-lock";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 import { postAppNotification } from "@/app/lib/app-notification";
 import type { NotificationTarget } from "@/app/lib/notification-target";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 export type PushTriggerKey =
   | "task_member_done"
@@ -59,7 +59,10 @@ export interface PushTriggerSettings {
   task_approval_decided: boolean;
 }
 
-export const PUSH_TRIGGER_KEY = "aregoland_push_triggers";
+export const PUSH_TRIGGER_KEY = localKey("aregoland_push_triggers", {
+  stays: "unserved",
+  why: "Push-Schalter je Auslöser gehören dem Menschen, liegen aber nur auf dem Gerät, auf dem sie gesetzt sind.",
+});
 const NOTIF_KEY = "aregoland_notifications";
 
 export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = {

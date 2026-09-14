@@ -38,6 +38,17 @@
 import { generateGroupId } from "@/app/lib/menschen-group-members";
 import { MENSCHEN, type SichtId } from "./demo-menschen";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { META_KEY as GROUP_META_KEY, MEMBERS_KEY as GROUP_MEMBERS_KEY } from "@/app/lib/menschen-group-members";
+import { CHATS_KEY } from "@/app/lib/chats";
+import { CONFIG_KEY as GROUP_AREA_CONFIG_KEY } from "@/app/lib/group-areas";
+import { CALENDAR_EVENTS_KEY } from "@/app/lib/calendar-events-store";
+import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
+import { BRING_KEY as BRING_LISTS_KEY } from "@/app/lib/bring-list";
+import { PINBOARD_KEY } from "@/app/lib/pinboard";
+import { POLL_KEY as POLLS_KEY } from "@/app/lib/poll";
+import { CONFIG_KEY as POCKET_MONEY_CONFIG_KEY, LEDGER_KEY as POCKET_MONEY_LEDGER_KEY } from "@/app/lib/pocket-money";
+import { KEY as FAMILY_REWARDS_KEY } from "@/app/lib/family-rewards";
+import { EXPENSE_KEY as COST_EXPENSES_KEY } from "@/app/lib/cost-split";
 
 /** Wer in der Demo vorkommt — die Kennungen kommen aus `demo-data.ts`. */
 export interface DemoPeople {
@@ -337,10 +348,10 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       )
     : null;
 
-  writeLocal("aregoland_group_meta", JSON.stringify(meta));
-  writeLocal("aregoland_group_members", JSON.stringify(memberMap));
-  writeLocalList("aregoland_chats", chats);
-  writeLocal("aregoland_group_area_config", JSON.stringify(areaConfig));
+  writeLocal(GROUP_META_KEY, JSON.stringify(meta));
+  writeLocal(GROUP_MEMBERS_KEY, JSON.stringify(memberMap));
+  writeLocalList(CHATS_KEY, chats);
+  writeLocal(GROUP_AREA_CONFIG_KEY, JSON.stringify(areaConfig));
 
   // ── Termine ───────────────────────────────────────────────────────────────
   const events = [
@@ -376,7 +387,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous" },
     ),
   ];
-  writeLocalList("aregoland_calendar_events", nurEchte(events));
+  writeLocalList(CALENDAR_EVENTS_KEY, nurEchte(events));
 
   // ── Aufgaben ──────────────────────────────────────────────────────────────
   //
@@ -425,7 +436,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     task("Kartenspiel", packSicht, { listId: packingId }),
     task("Ladekabel", packSicht, { listId: packingId, description: "letztes Mal vergessen" }),
   );
-  writeLocalList("aregoland_tasks", nurEchte(tasks));
+  writeLocalList(TASKS_KEY, nurEchte(tasks));
 
   const liste = (
     id: string,
@@ -447,8 +458,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       })),
     };
   };
-  writeLocalList(
-    "aregoland_task_lists",
+  writeLocalList(TASK_LISTS_KEY,
     nurEchte([
       liste(shoppingId, "Einkaufen", shoppingMembers, 30, 1),
       liste(packingId, "Packliste Harz", harzMembers, 10, 2),
@@ -457,7 +467,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
 
   // ── „Wer bringt was" (Klasse 7b) ──────────────────────────────────────────
   const bringNow = iso(Date.now());
-  writeLocalList("aregoland_bring_lists", classId ? [
+  writeLocalList(BRING_LISTS_KEY, classId ? [
     {
       id: `bring-${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
       groupId: classId,
@@ -481,7 +491,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   //
   // „angepinnt" ist kein Schalter, sondern die Reihenfolge: der größte `order`
   // steht oben.
-  writeLocalList("aregoland_pinboard", familyId ? [
+  writeLocalList(PINBOARD_KEY, familyId ? [
     { id: "pin-wlan", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
       text: "WLAN-Passwort", order: 3, createdAt: daysAgo(90), updatedAt: daysAgo(90) },
     { id: "pin-notfall", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
@@ -499,7 +509,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     { member: aras, choice: "harz" as const },
     ...parents.map((p) => ({ member: p, choice: VOTES[p.displayName] })),
   ];
-  writeLocalList("aregoland_polls", classId ? [
+  writeLocalList(POLLS_KEY, classId ? [
     {
       id: "poll-klassenfahrt",
       groupId: classId,
@@ -543,7 +553,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     createdAt: daysAgo(daysBack),
     updatedAt: daysAgo(daysBack),
   });
-  writeLocalList("aregoland_cost_expenses", harzId ? [
+  writeLocalList(COST_EXPENSES_KEY, harzId ? [
     expense("Hütte", 24000, aras, 12),
     expense("Einkauf", 6840, karin, 8),
     expense("Benzin", 4500, aras, 8),
@@ -634,8 +644,8 @@ function seedPocketMoney(
     });
   }
 
-  writeLocal("aregoland_pocket_money_config", JSON.stringify(configs));
-  writeLocalList("aregoland_pocket_money_ledger", ledger);
+  writeLocal(POCKET_MONEY_CONFIG_KEY, JSON.stringify(configs));
+  writeLocalList(POCKET_MONEY_LEDGER_KEY, ledger);
 }
 
 /**
@@ -667,5 +677,5 @@ function seedRewards(plan: { childId: string; punkte: number }[], guardian: stri
     }
   };
   for (const p of plan) add(p.childId, p.punkte);
-  writeLocalList("aregoland_family_rewards", awards);
+  writeLocalList(FAMILY_REWARDS_KEY, awards);
 }

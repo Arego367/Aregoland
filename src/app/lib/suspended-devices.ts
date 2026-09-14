@@ -24,9 +24,9 @@
  */
 
 import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { readLocalList, writeLocal } from "@/app/lib/local-store";
+import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 
-const STORAGE_KEY = "aregoland_suspended_devices";
+const STORAGE_KEY = localKey("aregoland_suspended_devices", { travels: "pot", pot: "suspended_device" });
 const POT_SUSPENDED_DEVICE = definePot<SuspendedDeviceNote>("suspended_device");
 
 /** Feuert nach jeder Änderung (lokal wie über den Abgleich) — die Liste hängt daran. */

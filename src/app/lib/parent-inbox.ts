@@ -37,10 +37,13 @@ import { loadIdentity } from "@/app/auth/identity";
 import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 
-const INBOX_KEY = "aregoland_parent_inbox";
+const INBOX_KEY = localKey("aregoland_parent_inbox", {
+  travels: "sender",
+  how: "Das Kind-Gerät schickt jede Anfrage an JEDES Verwalter-Gerät.",
+});
 
 /** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
 const MAX_ID_LEN = 64;
@@ -406,7 +409,10 @@ export function notifyGuardiansIfChildCloudService(provider: string, label: stri
 
 // ── Kalender-Abo-Anfragen eines FSK-<12-Kindes (Aufgabe 154q) ────────────────
 
-const CALENDAR_INBOX_KEY = "aregoland_parent_calendar_inbox";
+const CALENDAR_INBOX_KEY = localKey("aregoland_parent_calendar_inbox", {
+  travels: "sender",
+  how: "Die Kalender-Abo-Bitte des Kindes geht an jedes Verwalter-Gerät.",
+});
 
 /**
  * 154q — FSK-Treppe (FSK 0/6): Ein Kind unter FSK 12 darf einen fremden/
@@ -501,7 +507,10 @@ export function requestCalendarSubscriptionApproval(req: {
 
 // ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────
 
-const SPACE_JOIN_INBOX_KEY = "aregoland_parent_space_join_inbox";
+const SPACE_JOIN_INBOX_KEY = localKey("aregoland_parent_space_join_inbox", {
+  travels: "sender",
+  how: "Die Haus-Beitrittsbitte des Kindes geht an jedes Verwalter-Gerät.",
+});
 
 /**
  * 1129a — FSK-Treppe (FSK 0/6): Ein Kind unter 12 tritt keinem Haus allein bei
@@ -621,7 +630,10 @@ export function requestSpaceJoinApproval(req: {
 // nerven gehen, bis es zustimmt oder eben ablehnt") und keine Begründung beim
 // Ablehnen („weil das Kind ehe vor ihm steht und nicht tausende Kilometer
 // entfernt ist"). Beides ist eine Entscheidung, kein Weglassen.
-const FSK_INBOX_KEY = "aregoland_parent_fsk_inbox";
+const FSK_INBOX_KEY = localKey("aregoland_parent_fsk_inbox", {
+  travels: "sender",
+  how: "Die Stufen-Bitte des Kindes geht an jedes Verwalter-Gerät.",
+});
 
 export interface PendingChildFskRequest {
   /** Eindeutige ID der Bitte. */

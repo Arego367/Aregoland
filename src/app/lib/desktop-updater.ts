@@ -51,10 +51,16 @@
 
 import { isTauri } from './tauri-bridge';
 import { isNativeShell } from './native/bridge';
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
-const AUTO_CHECK_KEY = 'aregoland_desktop_auto_check';
-const AUTO_INSTALL_KEY = 'aregoland_desktop_auto_install';
+const AUTO_CHECK_KEY = localKey("aregoland_desktop_auto_check", {
+  stays: "device",
+  why: "Die Update-Prüfung der Desktop-Hülle betrifft nur diese Installation.",
+});
+const AUTO_INSTALL_KEY = localKey("aregoland_desktop_auto_install", {
+  stays: "device",
+  why: "Die Auto-Installation der Desktop-Hülle betrifft nur diese Installation.",
+});
 
 /** Event, das eine gefundene neue Hüllen-Version meldet (siehe DesktopUpdateBanner). */
 export const DESKTOP_UPDATE_EVENT = 'aregoland:desktop-update-available';

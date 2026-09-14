@@ -21,10 +21,10 @@
  */
 
 import { isChildLocked, CHILD_ALLOW_LINKS_KEY } from "@/app/lib/child-lock";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Selbst-Wert (der Nutzer schaltet selbst). "1" = an, fehlt = aus (Default). */
-export const SELF_ALLOW_LINKS_KEY = "aregoland_allow_links";
+export const SELF_ALLOW_LINKS_KEY = localKey("aregoland_allow_links", { travels: "pot", pot: "allow_links" });
 
 /**
  * Feuert bei JEDER Änderung des effektiven Zustands (Selbst-Umschalten,

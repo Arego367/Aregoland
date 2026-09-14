@@ -11,13 +11,22 @@
 // Bewusst NICHT gesetzt wird --bg-l (das steuert die .dark/.light-Klasse), damit
 // Hell/Dunkel die Helligkeit behält und nur der Farbton/die Sättigung wandert.
 
-import { dropLocal, writeLocal } from "@/app/lib/local-store";
+import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
-export const DARK_MODE_KEY = "aregoland_dark_mode";
-export const THEME_KEY = "aregoland_theme";
+export const DARK_MODE_KEY = localKey("aregoland_dark_mode", {
+  stays: "unserved",
+  why: "Die Hell-Dunkel-Wahl gehört dem Menschen, liegt aber nur auf diesem Gerät.",
+});
+export const THEME_KEY = localKey("aregoland_theme", {
+  stays: "unserved",
+  why: "Das selbst eingestellte Farb-System liegt nur auf diesem Gerät.",
+});
 // Benannte Themes (405e): die gespeicherten Profile pro Gerät. Reine
 // Stil-Parameter (ThemeConfig) — kein Hintergrundbild, keine Personendaten.
-export const THEME_PROFILES_KEY = "aregoland_theme_profiles";
+export const THEME_PROFILES_KEY = localKey("aregoland_theme_profiles", {
+  stays: "unserved",
+  why: "Selbst angelegte Themes liegen je Gerät, nichts trägt sie zu den anderen.",
+});
 
 // Akzent-Farbton: dieselben 8 Töne wie die Icon-Palette (434b, gleiche OKLCH-L,
 // nur der Farbton variiert). „blue" ist der Default (Aras-Wunsch: mehr Blau).

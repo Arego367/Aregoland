@@ -32,10 +32,13 @@ import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** localStorage-Schlüssel des lokal gehaltenen Zertifikats. */
-const STORAGE_KEY = "aregoland_account_key_cert";
+const STORAGE_KEY = localKey("aregoland_account_key_cert", {
+  stays: "device",
+  why: "Beglaubigung des Konto-Schlüssels durch den Geräte-Schlüssel DIESES Geräts.",
+});
 /** Domänen-Trenner — die Zertifikats-Signatur darf mit keiner anderen Identitäts-
  *  Signatur verwechselbar sein (Cross-Protocol-Schutz). */
 const CERT_DOMAIN = "aregoland-account-key-cert:v1:";
@@ -231,7 +234,10 @@ export async function verifyAccountKeyCertificate(params: {
  * ────────────────────────────────────────────────────────────────────────── */
 
 /** localStorage-Schlüssel der Geräte-Bindung des eigenen Konto-Schlüssels. */
-const DEVICE_BINDING_KEY = "aregoland_account_device_binding";
+const DEVICE_BINDING_KEY = localKey("aregoland_account_device_binding", {
+  stays: "device",
+  why: "Konto-Schlüssel-Signatur über DIESE Geräte-Kennung; jedes Gerät erzeugt sie selbst.",
+});
 /** Eigener Domänen-Trenner — darf mit keiner anderen Signatur verwechselbar sein. */
 const DEVICE_BINDING_DOMAIN = "aregoland-account-device-binding:v1:";
 

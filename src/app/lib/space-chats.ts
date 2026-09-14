@@ -52,7 +52,7 @@ import {
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
 export interface SpaceChatMessage {
@@ -173,7 +173,10 @@ export interface SpaceChatMessage {
   };
 }
 
-const SPACE_CHATS_KEY = "aregoland_space_chats";
+export const SPACE_CHATS_KEY = localKey("aregoland_space_chats", {
+  travels: "sender",
+  how: "Haus-Chat-Nachrichten kommen über den Kanal-Raum und das Nachliefern der Mitglieder auf jedes Gerät einzeln.",
+});
 const SPACE_CHATS_CHANGED_EVENT = "aregoland:space-chats-changed";
 
 function readAll(): Record<string, SpaceChatMessage[]> {
@@ -989,7 +992,10 @@ export async function buildBackfillWire(args: {
 //     nie wird der Verlauf angetastet, um den Puffer zu halten. Ein Eintrag,
 //     dessen Key nach Tagen nicht kam, verfaellt (ohne Key nie darstellbar).
 
-const PENDING_DECRYPT_KEY = "aregoland_space_chat_pending_decrypt";
+const PENDING_DECRYPT_KEY = localKey("aregoland_space_chat_pending_decrypt", {
+  stays: "transport",
+  why: "Puffer für Nachrichten, deren Sender-Schlüssel noch nicht da ist.",
+});
 
 /**
  * 829: Byte-Budget des Warte-Puffers ueber ALLE Kanaele zusammen. Grosszuegig

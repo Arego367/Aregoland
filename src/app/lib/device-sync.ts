@@ -75,7 +75,10 @@ const PERIODIC_HEAL_MS = 30_000;
 // Schnappschuss bekommen". Gesetzt vom Pairing-Flow (Tür C) VOR dem Reload,
 // gelöscht beim ersten empfangenen Schnappschuss. Treibt das Erst-Abgleich-
 // Nachfordern (nicht nur EIN Versuch direkt nach dem Reload).
-const NEEDS_INITIAL_SNAPSHOT_KEY = "aregoland_device_sync_needs_initial";
+const NEEDS_INITIAL_SNAPSHOT_KEY = localKey("aregoland_device_sync_needs_initial", {
+  stays: "marker",
+  why: "Einmal-Merker: dieses frisch gekoppelte Gerät hat noch keinen Voll-Stand bekommen.",
+});
 // 607g (Befund 1, eudi_hash-Race): kurzes Sicherheitsnetz, falls die Boot-Kette
 // minimal vor dem Pairing-Reload-Write des Ankers läuft — nur im Kopplungsfall.
 const START_RETRY_MS = 2_000;
@@ -96,7 +99,10 @@ const INITIAL_SNAPSHOT_MAX_ASKS = 40;
 // richtigen Schlüssel schlägt GCM praktisch nie fehl; die Schwelle fängt einzelne
 // kaputte Frames ab.
 const DECRYPT_FAIL_THRESHOLD = 3;
-const SYNC_BROKEN_KEY = "aregoland_device_sync_broken";
+const SYNC_BROKEN_KEY = localKey("aregoland_device_sync_broken", {
+  stays: "device",
+  why: "Hält fest, dass DIESES Gerät die Umschläge eines Geschwister-Geräts wiederholt nicht öffnen kann.",
+});
 // Mindestabstand fürs Fortschreiben von `lastAt` eines schon persistierten
 // Ausfalls (jeder weitere unlesbare Frame wäre sonst ein Storage-Write).
 const SYNC_BROKEN_TOUCH_MS = 60_000;
@@ -124,7 +130,7 @@ const CLUSTER_PROBE_THROTTLE_MS = 60_000;
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { clampFutureTimestamps } from "@/app/lib/device-sync-clock";
 import { beginRestoreChoice, isRestoreQuestionOpen, type RestoreFilter } from "@/app/lib/restore-choice";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
  * „Was kam seit X?"-Antwort der Sync-Engine (sync-engine.ts): Voll-Stand oder
@@ -236,7 +242,10 @@ interface WireAck {
   sender: string;
 }
 
-const KNOWN_DEVICES_KEY = "aregoland_device_sync_known_devices";
+const KNOWN_DEVICES_KEY = localKey("aregoland_device_sync_known_devices", {
+  stays: "cache",
+  why: "Schon entdeckte eigene Geräte; füllt sich beim ersten Kontakt neu.",
+});
 
 /**
  * Synchroner Blick auf die bisher P2P-entdeckten EIGENEN Geräte (ohne dieses).

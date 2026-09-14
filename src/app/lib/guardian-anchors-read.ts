@@ -31,8 +31,10 @@
  * und WARTESCHLANGE.
  */
 
+import { localKey } from "@/app/lib/local-store";
+
 /** localStorage-Schlüssel des bezeugten Anker-Satzes (JSON-Array). */
-export const GUARDIAN_ANCHORS_KEY = "aregoland_guardian_anchors";
+export const GUARDIAN_ANCHORS_KEY = localKey("aregoland_guardian_anchors", { travels: "pot", pot: "guardian_anchor" });
 
 /** Ein bezeugter Verwalter-Anker: die gescannte/getippte Verwalter-Geräte-ID. */
 export interface GuardianAnchor {

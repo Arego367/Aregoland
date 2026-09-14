@@ -25,7 +25,7 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList } from "@/app/lib/local-store";
+import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
@@ -186,7 +186,7 @@ export interface TimetablePlan {
   deletedAt?: string;
 }
 
-const PLAN_KEY = "aregoland_group_timetable";
+const PLAN_KEY = localKey("aregoland_group_timetable", { travels: "pot", pot: "timetable_plan" });
 const PLAN_CAP = 60;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
@@ -194,6 +194,10 @@ const PLAN_CAP = 60;
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const TIMETABLE_PENDING_PREFIX = "aregoland_group_timetable_pending_";
 const PENDING_PREFIX = TIMETABLE_PENDING_PREFIX;
+const pendingKey = localKeyFamily(PENDING_PREFIX, {
+  stays: "transport",
+  why: "Warteschlange je Leitung für Stundenplan-Stände an Mitglieder.",
+});
 const PENDING_CAP_PER_ROOM = 20;
 /** Topf am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). */
 const POT_TIMETABLE = definePot<TimetablePlan>("timetable_plan");
@@ -1036,7 +1040,7 @@ export function loadTimetablePending(roomId: string): TimetablePlan[] {
 }
 
 function writeTimetablePending(roomId: string, items: TimetablePlan[]): boolean {
-  return writeLocalList(PENDING_PREFIX + roomId, items.slice(-PENDING_CAP_PER_ROOM));
+  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
 /**
@@ -1087,7 +1091,10 @@ export function isTimetableSenderMember(groupId: string, senderDeviceId: string)
  * Alte Häkchen werden beim ersten Lesen des Tages weggeräumt (**R6**) — es gibt
  * kein Nachtragen und keine Vergangenheit, aus der jemand etwas ablesen könnte.
  */
-const PACKED_KEY = "aregoland_timetable_packed";
+const PACKED_KEY = localKey("aregoland_timetable_packed", {
+  stays: "device",
+  why: "Pack-Häkchen des Kindes für heute, an den Tag gebunden und bewusst nie verschickt.",
+});
 
 export const PACKED_EVENT = "aregoland-timetable-packed-changed";
 

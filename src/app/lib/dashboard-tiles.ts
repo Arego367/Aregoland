@@ -1,6 +1,6 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { isIconTone, isTileIconKey, type IconTone, type TileIconKey } from "./tile-personalization";
-import { writeLocal } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 export type DashboardTileId = "menschen" | "calendar" | "kreis" | "diary" | "community" | "world" | "discover" | "money" | "cloud";
 
@@ -38,10 +38,15 @@ const ALL_IDS = new Set<DashboardTileId>(DASHBOARD_TILE_DEFAULT_ORDER);
 /** Schluessel-Anfang der Kachel-Einstellungen (je Geraet einer, 1445s). */
 export const DASHBOARD_TILES_PREFIX = "aregoland.dashboard.tiles.v1.";
 
-function storageKey(): string | null {
+const tilesKey = localKeyFamily(DASHBOARD_TILES_PREFIX, {
+  stays: "unserved",
+  why: "Die Kachel-Personalisierung gehört dem Menschen, liegt aber je Gerät und reist nicht.",
+});
+
+function storageKey(): LocalKey | null {
   const id = loadIdentity()?.deviceId;
   if (!id) return null;
-  return DASHBOARD_TILES_PREFIX + id;
+  return tilesKey(id);
 }
 
 function defaultPrefs(): DashboardTilePref[] {
@@ -123,10 +128,15 @@ export const DASHBOARD_COLUMNS_EVENT = "aregoland-dashboard-columns-changed";
 /** Schluessel-Anfang der Spaltenzahl (je Geraet einer, 1445s). */
 export const DASHBOARD_COLUMNS_PREFIX = "aregoland.dashboard.columns.v1.";
 
-function columnsKey(): string | null {
+const columnsKeyOf = localKeyFamily(DASHBOARD_COLUMNS_PREFIX, {
+  stays: "device",
+  why: "Die Spaltenzahl der Startseite hängt an der Bildschirmgröße dieses Geräts.",
+});
+
+function columnsKey(): LocalKey | null {
   const id = loadIdentity()?.deviceId;
   if (!id) return null;
-  return DASHBOARD_COLUMNS_PREFIX + id;
+  return columnsKeyOf(id);
 }
 
 export function loadDashboardColumns(): DashboardColumns {

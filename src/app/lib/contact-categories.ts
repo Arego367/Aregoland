@@ -14,14 +14,14 @@
  */
 
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
-import { readLocal, writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Die zwei festen Kreise (weitere Kategorie-Werte der Menschen-Reiter bleiben daneben gültig). */
 export type CircleId = "family" | "friends";
 export const CIRCLE_IDS: readonly CircleId[] = ["family", "friends"];
 
-const CATEGORIES_KEY = "aregoland_contact_categories";
-const CATEGORIES_AT_KEY = "aregoland_contact_categories_at";
+const CATEGORIES_KEY = localKey("aregoland_contact_categories", { travels: "pot", pot: "contact_category" });
+const CATEGORIES_AT_KEY = localKey("aregoland_contact_categories_at", { travels: "pot", pot: "contact_category" });
 const POT_CONTACT_CATEGORY = definePot<ContactCategoryEntry>("contact_category");
 
 /** DOM-Event nach jeder Änderung (lokal wie ferngesynct) — UI lädt neu. */
