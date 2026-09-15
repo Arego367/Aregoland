@@ -3647,6 +3647,18 @@ SMOKE_TESTS=(
   # 2 rot; gespeicherte Gutschriften zählen trotz Vorgeschichte → 5 rot;
   # Band-Prüfung von `carried` weg → 1 rot; Korrektur-Ziel nur im Speicher →
   # 5 rot. Heiler Stand grün.
+  # (5) HEBUNG AUF ZWEI GERÄTEN (1889d/g) + RECHENLAST (1889e): ein Zweitgerät mit
+  # noch unvollständigem Buch hob später und ärmer, seine Fassung gewann LWW, und
+  # 26,81 € fielen still auf 10,00 € — dauerhaft, weil eine zweite Hebung und
+  # eine Änderung nichts mehr heilten. `carried` wird darum vereinigt, nie
+  # ersetzt, und jede Hebung heilt aus dem gespeicherten Buch. Die Vorgeschichte
+  # wird bei jedem Lesen gerechnet: überlappende Zeiträume kosteten bis 24 s je
+  # Lesen. Gemessen: Empfang ersetzt carried → 5 rot; Hebung nur ohne
+  # Vorgeschichte → 4 rot; Änderung übernimmt carried des Vorgängers → 2 rot;
+  # Überlappung erlaubt → 3 rot; Termin-Deckel weg → 2 rot; Vereinigung hängt an
+  # der Reihenfolge → 1 rot; Altbestand ohne Datumsgrenze → 3 rot. Heiler Stand
+  # grün. Die zwei Zeitmessungen haben weiten Abstand (18 ms bzw. 32 ms gegen
+  # 1000 bzw. 500 ms) — sie melden nur den Rückfall in Sekunden.
   tests/pocket-money.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst

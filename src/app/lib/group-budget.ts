@@ -28,7 +28,8 @@
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import {
-  closeCreditSchedule, computeDueCreditDates, isValidCreditHistory, legacyCarriedCredits, scheduledCredits,
+  closeCreditSchedule, computeDueCreditDates, creditHistoryRoot, isValidCreditHistory, legacyCarriedCredits,
+  mergeCarriedCredits, mergeIncomingSchedule, scheduledCredits, startAfterHistory,
   type CarriedCredit, type ClosedCreditPeriod, type PocketMoneyRhythm,
 } from "@/app/lib/pocket-money";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -201,7 +202,7 @@ export function setBudgetConfig(input: {
 }): BudgetConfig | null {
   const prev = getBudgetConfig(input.groupId, input.memberDeviceId);
   const past = prev
-    ? closeCreditSchedule(prev, today(), legacyCarriedCredits(storedCreditsOf(input.groupId, input.memberDeviceId), prev.updatedAt))
+    ? closeCreditSchedule(prev, today(), legacyCarriedCredits(storedCreditsOf(input.groupId, input.memberDeviceId), creditHistoryRoot(prev)))
     : { history: [], carried: [] };
   const config: BudgetConfig = {
     groupId: input.groupId,
@@ -209,7 +210,7 @@ export function setBudgetConfig(input: {
     amountCents: Math.min(MAX_AMOUNT_CENTS, Math.max(0, Math.round(input.amountCents))),
     rhythm: input.rhythm === "weekly" ? "weekly" : "monthly",
     ...(input.rhythm === "weekly" ? { weekday: input.weekday ?? 1 } : { dayOfMonth: input.dayOfMonth ?? 1 }),
-    startDate: today(),
+    startDate: startAfterHistory(past.history, today()),
     active: input.active !== false,
     updatedAt: new Date().toISOString(),
     history: past.history,
@@ -225,18 +226,26 @@ export function setBudgetConfig(input: {
 }
 
 /**
- * Altbestand in die Vorgeschichte heben (11.14): eine eigene Einstellung ohne
- * `history` bekommt ihre gespeicherten Gutschriften als `carried`. Der Aufrufer
- * meldet die Rückgabe an die Mitglieder (`announceBudgetItem`). `null` = nichts
- * zu tun oder nicht abgelegt.
+ * Altbestand in die Vorgeschichte heben und eine zu arm gehobene Fassung heilen
+ * (11.14, 1889d): die gespeicherten Gutschriften bis zum Beginn der
+ * Vorgeschichte werden mit `carried` VEREINIGT, nie ersetzt. Der Aufrufer meldet
+ * die Rückgabe an die Mitglieder (`announceBudgetItem`). `null` = nichts zu tun
+ * oder nicht abgelegt.
  */
 export function migrateBudgetConfig(groupId: string, memberDeviceId: string): BudgetConfig | null {
   const config = getBudgetConfig(groupId, memberDeviceId);
-  if (!config || config.history !== undefined) return null;
+  if (!config) return null;
+  const carried = mergeCarriedCredits(
+    config.carried ?? [],
+    legacyCarriedCredits(storedCreditsOf(groupId, memberDeviceId), creditHistoryRoot(config)),
+  );
+  const unchanged = carried.length === (config.carried ?? []).length
+    && carried.every((c, i) => { const o = (config.carried ?? [])[i]; return o && o.id === c.id && o.date === c.date && o.amountCents === c.amountCents; });
+  if (config.history !== undefined && unchanged) return null;
   const migrated: BudgetConfig = {
     ...config,
-    history: [],
-    carried: legacyCarriedCredits(storedCreditsOf(groupId, memberDeviceId), config.updatedAt),
+    history: config.history ?? [],
+    carried,
     updatedAt: new Date(Math.max(Date.now(), (Date.parse(config.updatedAt) || 0) + 1)).toISOString(),
   };
   if (!isValidConfigShape(migrated)) return null;
@@ -247,15 +256,19 @@ export function migrateBudgetConfig(groupId: string, memberDeviceId: string): Bu
   return migrated;
 }
 
-/** Empfang einer fremden Einstellung — reines LWW über `updatedAt`. */
+/**
+ * Empfang einer fremden Einstellung — die Einstellung nach LWW über
+ * `updatedAt`, `carried` vereinigt (`mergeIncomingSchedule`, 1889d): eine
+ * ärmere Fassung gewinnt nie gegen eine reichere.
+ */
 export function applyIncomingBudgetConfig(raw: unknown): boolean {
   const c = raw as Partial<BudgetConfig>;
   if (!isValidConfigShape(c)) return false;
   const map = readConfigs();
   const key = budgetConfigKey(c.groupId as string, c.memberDeviceId as string);
-  const local = map[key];
-  if (local && (local.updatedAt ?? "") >= (c.updatedAt ?? "")) return false;
-  map[key] = c as BudgetConfig;
+  const next = mergeIncomingSchedule(map[key], c as BudgetConfig);
+  if (!next) return false;
+  map[key] = next;
   if (!writeConfigs(map)) return false; // nicht abgelegt ⇒ nicht uebernommen
   notify();
   return true;

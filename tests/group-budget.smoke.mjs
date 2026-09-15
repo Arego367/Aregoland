@@ -238,6 +238,13 @@ ok(fired === null, "announce ohne Item feuert nicht");
   ok(budgetBalanceCents(L, ME, "2026-09-15") === 2 * 5_00, "Altbestand: Mitglied ohne Hebung sieht nur 10 € (der gemeldete Fall)");
   ok(applyIncomingBudgetConfig(gehoben) === true && budgetBalanceCents(L, ME, "2026-09-15") === 16_81 + 2 * 5_00, "Altbestand: nach der Hebung derselbe Stand");
   ok(applyIncomingBudgetConfig({ ...gehoben, carried: [{ id: "gbe-x", date: "2026-09-01", amountCents: 1 }], updatedAt: "2099-03-01T00:00:00.000Z" }) === false, "Empfang: carried außerhalb des Gutschrift-Bands abgelehnt");
+  // 1889d: eine ÄLTERE, reichere Fassung nach einer späteren, ärmeren — carried
+  // wird vereinigt, die ärmere gewinnt nicht.
+  store.delete("aregoland_budget_config"); store.delete("aregoland_budget_ledger");
+  applyIncomingBudgetConfig({ ...gehoben, carried: [], updatedAt: "2099-04-01T00:00:00.000Z" });
+  ok(budgetBalanceCents(L, ME, "2026-09-15") === 2 * 5_00, "Vereinigung: die ärmere, spätere Fassung allein zeigt 10 €");
+  ok(applyIncomingBudgetConfig(gehoben) === true && budgetBalanceCents(L, ME, "2026-09-15") === 16_81 + 2 * 5_00, "Vereinigung: die ältere, reichere Fassung heilt den Stand");
+  ok(getBudgetConfig(L, ME).updatedAt === "2099-04-01T00:00:00.000Z", "Vereinigung: die Einstellung selbst bleibt die spätere (LWW)");
   store.clear(); for (const [k, v] of ownerStore) store.set(k, v);
 }
 

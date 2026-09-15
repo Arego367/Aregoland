@@ -519,17 +519,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       detail: { request, targetDeviceIds: pocketTargetsFor(request.childId) },
     }));
   };
-  // Taschengeld (11.14): eine Einstellung ohne Vorgeschichte (Altbestand) trägt
-  // die Gutschriften von vor ihrer letzten Änderung nicht — das Kind kann sie
-  // weder empfangen noch selbst rechnen. Wer sie eingerichtet hat, hebt sie
-  // einmal in die Vorgeschichte und schickt sie neu. Nur dieses Konto: ein
-  // Mit-Verwalter kennt den Altbestand womöglich nur zum Teil, und seine
-  // jüngere Fassung gewänne (LWW) gegen die vollständige.
+  // Taschengeld (11.14): was vor der letzten Änderung gutgeschrieben wurde,
+  // kann das Kind weder empfangen noch selbst rechnen — es muss in `carried`.
+  // Wer die Einstellung eingerichtet hat, hebt sein gespeichertes Buch dorthin
+  // und schickt die Fassung neu, sobald sie dadurch reicher wird. Das läuft bei
+  // JEDEM Öffnen, nicht einmalig: ein Zweitgerät mit noch unvollständigem Buch
+  // kann früher gehoben haben (1889d) — `carried` wird vereinigt, nie ersetzt,
+  // also macht die Hebung eine Fassung höchstens reicher. Nur dieses Konto: den
+  // Altbestand eines Mit-Verwalters kennen wir nicht, und seine gespeicherte
+  // Gutschrift könnte unter einer veralteten Einstellung entstanden sein.
   useEffect(() => {
     if (!identity || snapshot.isChild) return;
     for (const child of snapshot.children) {
       const config = getPocketMoneyConfig(child.childId);
-      if (!config || config.history !== undefined) continue;
+      if (!config) continue;
       if (config.configuredBy !== identity.deviceId && !isSenderAccountProven(config.configuredBy, identity.deviceId)) continue;
       const migrated = migratePocketMoneyConfig(child.childId);
       if (migrated) savePocketMoney(migrated);
@@ -738,12 +741,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [groupRecipientDevicesById],
   );
 
-  // Budget (11.23): dieselbe Hebung in die Vorgeschichte wie beim Taschengeld —
-  // nur für das EIGENE Budget, denn nur der Eigentümer setzt eine Einstellung.
+  // Budget (11.23): dieselbe Hebung und Heilung wie beim Taschengeld — nur für
+  // das EIGENE Budget, denn nur der Eigentümer setzt eine Einstellung.
   useEffect(() => {
     if (!identity) return;
     for (const c of listAllBudgetConfigs()) {
-      if (c.memberDeviceId !== identity.deviceId || c.history !== undefined) continue;
+      if (c.memberDeviceId !== identity.deviceId) continue;
       const migrated = migrateBudgetConfig(c.groupId, c.memberDeviceId);
       if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated);
     }

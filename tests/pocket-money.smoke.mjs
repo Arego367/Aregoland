@@ -365,5 +365,132 @@ check("Zeitraum mit Ende vor Anfang wird verworfen",
 check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   applyIncomingPocketMoneyConfig({ ...gehoben, history: [{ from: "2026-09-01", until: "2026-09-10", amountCents: 100, rhythm: "weekly" }], updatedAt: spaeterStempel }) === false);
 
+// ── Teil 6: Hebung auf zwei Geräten desselben Kontos (1889d/g) ───────────────
+// Jedes Gerät hebt mit dem Buch, das es GERADE hat. Das Zweitgerät hatte die
+// Einstellung schon, sein Buch aber noch nicht — es hob mit leerem `carried`,
+// und seine spätere Fassung gewann: 26,81 € fielen still auf 10,00 €.
+{
+  const geraete = new Map();
+  const auf = (name, fn) => {
+    const vorher = new Map(store);
+    store.clear();
+    for (const [k, v] of geraete.get(name) ?? []) store.set(k, v);
+    try { return fn(); } finally { geraete.set(name, new Map(store)); store.clear(); for (const [k, v] of vorher) store.set(k, v); }
+  };
+  const alt = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z" };
+  const erste = { id: creditIdFor(EMMA, "2026-08-25"), childId: EMMA, kind: "credit", amountCents: 1681, date: "2026-08-25", createdBy: "AC-V", createdAt: "2026-08-25T07:00:00.000Z" };
+  const stand = () => pocketMoneyBalanceCents(EMMA, "2026-09-15");
+  auf("v1", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyEntry(erste); });
+  auf("v2", () => { applyIncomingPocketMoneyConfig(alt); }); // Buch noch nicht nachgezogen
+  auf("kind", () => { applyIncomingPocketMoneyConfig(alt); });
+  const reich = auf("v1", () => migratePocketMoneyConfig(EMMA));
+  await new Promise((r) => setTimeout(r, 5));
+  const arm = auf("v2", () => migratePocketMoneyConfig(EMMA));
+  check("Zweitgerät hebt später und ärmer", reich?.carried.length === 1 && arm?.carried.length === 0 && arm.updatedAt > reich.updatedAt);
+  check("Gerät 1 übernimmt die spätere, ärmere Fassung — und bleibt bei 26,81 €",
+    auf("v1", () => { applyIncomingPocketMoneyConfig(arm); return stand(); }) === 2681);
+  check("Gerät 2 übernimmt die ÄLTERE, reichere Fassung — und steht auf 26,81 €",
+    auf("v2", () => { applyIncomingPocketMoneyConfig(reich); return stand(); }) === 2681);
+  const kindArmZuerst = auf("kind", () => { applyIncomingPocketMoneyConfig(arm); applyIncomingPocketMoneyConfig(reich); return [stand(), zeilenVon(EMMA, "2026-09-15")]; });
+  auf("kind2", () => { applyIncomingPocketMoneyConfig(alt); });
+  const kindReichZuerst = auf("kind2", () => { applyIncomingPocketMoneyConfig(reich); applyIncomingPocketMoneyConfig(arm); return [stand(), zeilenVon(EMMA, "2026-09-15")]; });
+  check("Kind: Reihenfolge egal, 26,81 € in beiden", kindArmZuerst[0] === 2681 && kindReichZuerst[0] === 2681);
+  check("… mit denselben Zeilen", kindArmZuerst[1] === kindReichZuerst[1]);
+  check("vereinigt heißt nicht doppelt: dieselbe Fassung zweimal ändert nichts",
+    auf("kind", () => applyIncomingPocketMoneyConfig(reich)) === false && auf("kind", stand) === 2681);
+
+  // Zwei Fassungen tragen für DENSELBEN Tag verschiedene Einträge (zwei
+  // Kennungen des Kindes): das Ergebnis darf nicht an der Ankunft hängen.
+  const mitA = { ...reich, carried: [{ id: `pm-AC-EMMA-B-2026-08-25`, date: "2026-08-25", amountCents: 1500 }] };
+  const mitB = { ...arm, carried: [{ id: `pm-AC-EMMA-A-2026-08-25`, date: "2026-08-25", amountCents: 1681 }] };
+  const ab = auf("k4", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(mitA); applyIncomingPocketMoneyConfig(mitB); return stand(); });
+  const ba = auf("k5", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(mitB); applyIncomingPocketMoneyConfig(mitA); return stand(); });
+  check(`gleicher Tag, zwei Einträge: Ankunfts-Reihenfolge egal (${ab} / ${ba})`, ab === ba && ab === 2681);
+
+  // Heilung: eine schon ZU ARM gehobene Einstellung (so liegt sie nach der
+  // kaputten Hebung auf echten Konten), die Gutschrift liegt noch im Buch.
+  auf("kaputt", () => {
+    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
+    applyIncomingPocketMoneyEntry(erste);
+  });
+  check("kaputter Stand: 10,00 €, obwohl die Gutschrift im Buch liegt", auf("kaputt", stand) === 1000);
+  const geheilt = auf("kaputt", () => migratePocketMoneyConfig(EMMA));
+  check("Hebung heilt eine Einstellung MIT Vorgeschichte", geheilt?.carried.length === 1 && auf("kaputt", stand) === 2681);
+  check("… und die zweite Heilung ist ein No-Op", auf("kaputt", () => migratePocketMoneyConfig(EMMA)) === null);
+  check("das Kind mit der kaputten Fassung heilt über die geheilte", auf("kind3", () => {
+    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
+    applyIncomingPocketMoneyConfig(geheilt);
+    return stand();
+  }) === 2681);
+  // Auch eine Änderung heilt: `carried` wird mit dem Buch vereinigt, nicht vom
+  // armen Vorgänger übernommen.
+  check("eine Änderung auf einer zu armen Fassung heilt ebenfalls", auf("kaputt2", () => {
+    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
+    applyIncomingPocketMoneyEntry(erste);
+    const neu = setPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" });
+    return neu.carried.some((c) => c.date === "2026-08-25" && c.amountCents === 1681);
+  }));
+  // Gegenprobe: gespeicherte Gutschriften NACH dem Beginn der Vorgeschichte
+  // wandern nicht nach `carried` — die rechnet die Einstellung selbst.
+  check("nichts nach dem Beginn der Vorgeschichte landet in carried", auf("kaputt", () => {
+    applyIncomingPocketMoneyEntry({ ...erste, id: creditIdFor(EMMA, "2026-09-09"), date: "2026-09-09", amountCents: 999, createdAt: "2026-09-10T07:00:00.000Z" });
+    return migratePocketMoneyConfig(EMMA) === null && stand() === 2681;
+  }));
+}
+
+// ── Teil 7: Rechenlast der Vorgeschichte (1889e) ─────────────────────────────
+// Die Gutschriften werden bei jedem Lesen gerechnet. Überlappende Zeiträume
+// multiplizieren die Arbeit (5000 davon: 24 s je Lesen); aufeinanderfolgende
+// sind zusammen nie länger als die Laufzeit.
+{
+  const basis = { childId: "AC-LAST", amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-01", active: true, configuredBy: "AC-V", updatedAt: "2099-05-01T00:00:00.000Z", carried: [] };
+  // Zwei kurze Zeiträume, die sich überlappen — unter jedem Termin-Deckel, also
+  // verwirft allein die Reihenfolge-Prüfung.
+  const ueberlappend = [
+    { from: "2026-06-01", until: "2026-07-31", amountCents: 100, rhythm: "weekly", weekday: 2 },
+    { from: "2026-07-01", until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 2 },
+  ];
+  check("Gegenprobe: dieselben Zeiträume aneinander anschließend werden angenommen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST0", history: [ueberlappend[0], { ...ueberlappend[1], from: "2026-07-31" }] }) === true);
+  check("überlappende Zeiträume werden verworfen", applyIncomingPocketMoneyConfig({ ...basis, history: ueberlappend }) === false);
+  check("laufender Zeitraum vor dem Ende der Vorgeschichte wird verworfen",
+    applyIncomingPocketMoneyConfig({ ...basis, startDate: "2026-08-01", history: [{ from: "2026-01-01", until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 2 }] }) === false);
+  // Der normale Weg: zehn Jahre, JEDE Woche geändert — aneinander anschließend,
+  // an den Nahtstellen derselbe Tag (so erzeugt `closeCreditSchedule` sie).
+  const wochen = [];
+  let von = "2016-09-06";
+  for (let i = 0; i < 520; i++) {
+    const bis = plusDays(von, 7);
+    wochen.push({ from: von, until: bis, amountCents: 100, rhythm: "weekly", weekday: 2 });
+    von = bis;
+  }
+  check("zehn Jahre wöchentlich geändert werden angenommen", applyIncomingPocketMoneyConfig({ ...basis, startDate: von, history: wochen }) === true);
+  const t0 = performance.now();
+  const lastStand = pocketMoneyBalanceCents("AC-LAST", "2026-09-15");
+  const ms = performance.now() - t0;
+  check(`… und in vertretbarer Zeit gerechnet (${Math.round(ms)} ms)`, ms < 1000 && lastStand > 0);
+  // Mehr Termine, als die Prüfung zulässt: 5000 aneinander anschließende
+  // Zeiträume über die ganze Spanne des Datumsformats (knapp 1 s je Lesen).
+  const viele = [];
+  const spanne = (Date.parse("2026-09-01T00:00:00Z") - Date.parse("0001-01-01T00:00:00Z")) / 86400000;
+  const schritt = Math.floor(spanne / 5000);
+  let v = "0001-01-01";
+  for (let i = 0; i < 5000; i++) {
+    const b = plusDays(v, schritt);
+    viele.push({ from: v, until: b, amountCents: 100, rhythm: "weekly", weekday: 2 });
+    v = b;
+  }
+  check("Vorgeschichte mit mehr Terminen als der Deckel wird verworfen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST2", startDate: v > "2026-09-01" ? v : "2026-09-01", history: viele }) === false);
+  // Der teuerste Fall, der noch angenommen wird: der Deckel voll ausgeschöpft.
+  const vollerDeckel = [{ from: plusDays("2026-08-31", -7 * 4999), until: "2026-08-31", amountCents: 100, rhythm: "weekly", weekday: 1 }];
+  check("Vorgeschichte genau am Deckel wird angenommen",
+    applyIncomingPocketMoneyConfig({ ...basis, childId: "AC-LAST3", history: vollerDeckel }) === true);
+  const t1 = performance.now();
+  pocketMoneyBalanceCents("AC-LAST3", "2026-09-15");
+  const ms2 = performance.now() - t1;
+  check(`der teuerste noch angenommene Fall bleibt schnell (${Math.round(ms2)} ms)`, ms2 < 500);
+}
+
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);
 process.exit(failures === 0 ? 0 : 1);
