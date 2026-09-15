@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Eerlijke antwoorden op veelgestelde veiligheidsvragen — inclusief de grenzen.",
     "securityFaqBlock1": "Versleuteling & lokale veiligheid",
     "securityFaqBlock2": "Account verwijderen & privacy",
-    "securityFaqItems": [
-      {
-        "q": "Kan Aregoland mijn gesprekken meelezen?",
-        "a": "Nee. Berichten worden rechtstreeks tussen de apparaten verzonden via WebRTC en eind-tot-eind versleuteld met AES-256-GCM. De server ziet alleen signaleringsgegevens (SDP/ICE) — nooit de inhoud van berichten. Er is geen opslag van berichten op de server."
-      },
-      {
-        "q": "Wat gebeurt er met mijn berichten als ik ze verwijder?",
-        "a": "Bij het verwijderen «Voor beiden» wordt een versleuteld verwijdersignaal naar het apparaat van de ontvanger gestuurd. Daar wordt het bericht uit de lokale opslag verwijderd. Als de ontvanger offline is, komt het signaal pas aan zodra beide apparaten tegelijk online zijn. Tot dan blijft het bericht op het apparaat van de ontvanger."
-      },
-      {
-        "q": "Wat als mijn telefoon gestolen wordt?",
-        "a": "Je berichten staan in de lokale opslag van de browser (localStorage). Wie fysieke toegang heeft tot je ontgrendelde apparaat, kan ze lezen. Aregoland kan dat niet voorkomen — dat is een grens van elke app aan de kant van de client. Bescherm je apparaat met een sterke vergrendelcode."
-      },
-      {
-        "q": "Beschermt Aregoland tegen Pegasus of overheidstoezicht?",
-        "a": "Nee, eerlijk gezegd niet betrouwbaar. Pegasus en soortgelijke spyware werken op het niveau van het besturingssysteem en kunnen de scherminhoud meelezen voordat de versleuteling in werking treedt. Daartegen kan geen enkele app volledig beschermen. Onze eind-tot-eind-versleuteling beschermt tegen meelezen tijdens het transport — niet tegen gecompromitteerde apparaten."
-      },
-      {
-        "q": "Worden offline-berichten ergens tijdelijk opgeslagen?",
-        "a": "Berichten die niet meteen bezorgd kunnen worden, komen in een lokale wachtrij op je apparaat terecht. Ze worden verzonden zodra de P2P-verbinding weer actief is. Er is momenteel geen store-and-forward op de server — als beide apparaten niet tegelijk online zijn, wacht het bericht lokaal."
-      },
-      {
-        "q": "Hoe veilig is de versleuteling?",
-        "a": "Elke sessie genereert nieuwe ECDH-sleutels (P-256). Daaruit wordt een AES-256-GCM sessiesleutel afgeleid. Elk bericht krijgt een eigen willekeurige IV. Dat biedt forward secrecy per sessie — een gecompromitteerde sleutel raakt eerdere sessies niet."
-      },
-      {
-        "q": "Hoe lang worden servergegevens bewaard?",
-        "a": "Het principe van Aregoland is «zo weinig mogelijk, zo kort mogelijk». Categorieën: Aregoland-profiel → tot verwijdering. Profiel-cache (directory-zoekopdracht) → 3 dagen. Push-tokens → 90 dagen na laatste heartbeat. Audit-log van de voogd → 90 dagen (AVG art. 15). «Grafsteen» van verwijderde ID's → 30 dagen. Offline-berichten → worden helemaal niet op de server opgeslagen (geen store-and-forward; ze wachten lokaal bij de afzender). Nginx-toegangslogs → worden helemaal niet geschreven (de webserver logt toegang niet). Geen analytics, geen tracking-pixel."
-      },
-      {
-        "q": "Wat gebeurt er bij verlies van het apparaat zonder EUDI?",
-        "a": "Zonder EUDI-wallet hangt je AL-ID alleen aan dat ene apparaat. Is het apparaat weg en heb je geen lokale back-up, dan is de ID weg — niemand (ook het Aregoland-team niet) kan hem herstellen, want de privésleutel bestond alleen op het verloren apparaat. Je kunt het apparaat ook niet «als gestolen melden», omdat daarvoor een tweede anker nodig zou zijn. Automatische opschoning na 90 dagen ruimt het account vanzelf op. Voor onmiddellijke verwijdering: stuur een e-mail naar support@aregoland.de. Les: met de EUDI-wallet heb je altijd een tweede herstelanker — veiligheid tegen apparaatverlies, geen toezicht."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Zoeken in de handleiding …",
       "noResults": "Geen resultaten."

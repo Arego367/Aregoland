@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Úprimné odpovede na časté bezpečnostné otázky — vrátane hraníc možností.",
     "securityFaqBlock1": "Šifrovanie a lokálna bezpečnosť",
     "securityFaqBlock2": "Zmazanie účtu a súkromie",
-    "securityFaqItems": [
-      {
-        "q": "Môže Aregoland čítať moje chaty?",
-        "a": "Nie. Správy sa prenášajú priamo medzi zariadeniami cez WebRTC a šifrujú sa koncovo (end-to-end) pomocou AES-256-GCM. Server vidí iba signalizačné dáta (SDP/ICE) — nikdy obsah správ. Žiadne správy sa na serveri neukladajú."
-      },
-      {
-        "q": "Čo sa stane s mojimi správami, keď ich zmažem?",
-        "a": "Pri zmazaní «Pre oboch» sa na zariadenie príjemcu odošle šifrovaný signál na odstránenie. Tam sa správa odstráni z miestneho úložiska. Ak je príjemca offline, signál dorazí až vtedy, keď sú obe zariadenia online súčasne. Dovtedy správa zostáva na zariadení príjemcu."
-      },
-      {
-        "q": "Čo ak mi ukradnú telefón?",
-        "a": "Tvoje správy sú v miestnom úložisku prehliadača (localStorage). Kto má fyzický prístup k tvojmu odomknutému zariadeniu, môže si ich prečítať. Aregoland tomu nedokáže zabrániť — to je hranica každej klientskej aplikácie. Chráň svoje zariadenie silným zámkovým kódom."
-      },
-      {
-        "q": "Chráni Aregoland pred Pegasom alebo štátnym sledovaním?",
-        "a": "Nie, úprimne povedané nie spoľahlivo. Pegasus a podobný špionážny softvér fungujú na úrovni operačného systému a dokážu čítať obsah obrazovky ešte predtým, než sa uplatní šifrovanie. Pred tým nedokáže plne ochrániť žiadna aplikácia. Naše koncové šifrovanie chráni pred odpočúvaním počas prenosu — nie pred kompromitovanými zariadeniami."
-      },
-      {
-        "q": "Ukladajú sa offline správy niekam do vyrovnávacej pamäte?",
-        "a": "Správy, ktoré nie je možné doručiť okamžite, sa ukladajú do miestneho radu na tvojom zariadení. Odošlú sa hneď, ako je spojenie P2P opäť dostupné. V súčasnosti neexistuje žiadne serverové store-and-forward — ak obe zariadenia nie sú online súčasne, správa čaká miestne."
-      },
-      {
-        "q": "Aké bezpečné je šifrovanie?",
-        "a": "Každá relácia generuje nové kľúče ECDH (P-256). Z nich sa odvodí kľúč relácie AES-256-GCM. Každá správa dostane vlastný náhodný IV. To poskytuje doprednú bezpečnosť (forward secrecy) pre každú reláciu — kompromitovaný kľúč sa netýka predchádzajúcich relácií."
-      },
-      {
-        "q": "Ako dlho sa uchovávajú údaje na serveri?",
-        "a": "Zásada Aregolandu je «čo najmenej, čo najkratšie». Kategórie: profil Aregoland → do zmazania. Vyrovnávacia pamäť profilu (vyhľadávanie v adresári) → 3 dni. Push tokeny → 90 dní po poslednom heartbeate. Protokol auditu opatrovníka → 90 dní (GDPR čl. 15). «Náhrobok» zmazaných ID → 30 dní. Offline správy → na serveri sa vôbec neukladajú (žiadne store-and-forward; čakajú miestne u odosielateľa). Prístupové protokoly Nginx → sa vôbec nezapisujú (webový server prístupy nezaznamenáva). Žiadna analytika, žiadny sledovací pixel."
-      },
-      {
-        "q": "Čo sa stane pri strate zariadenia bez EUDI?",
-        "a": "Bez peňaženky EUDI visí tvoje AL-ID len na tom jednom zariadení. Ak je zariadenie preč a nemáš miestnu zálohu, ID je preč — nikto (ani tím Aregolandu) ho nedokáže obnoviť, pretože súkromný kľúč existoval len na stratenom zariadení. Zariadenie tiež nemôžeš «nahlásiť ako ukradnuté», pretože by na to bola potrebná druhá kotva. Automatické vyčistenie po 90 dňoch účet sám odstráni. Pre okamžité zmazanie: napíš e-mail na support@aregoland.de. Poučenie: s peňaženkou EUDI máš vždy druhú kotvu na obnovenie — bezpečnosť proti strate zariadenia, nie sledovanie."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Hľadať v návode na obsluhu …",
       "noResults": "Žiadne výsledky."

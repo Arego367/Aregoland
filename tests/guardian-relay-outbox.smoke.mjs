@@ -2,8 +2,13 @@
 //
 // Hintergrund: Seit die Bridge verschlossen läuft (812b), braucht das Kind den
 // Schlüssel jedes Verwalter-Geräts, um senden zu können. Fehlte er, verfiel die
-// Meldung still. Die eiserne Regel sagt aber: sie WARTET lokal — egal ob 48 Stunden
-// oder 48 Jahre — und geht raus, sobald Schlüssel und Verbindung da sind.
+// Meldung still. Die Regel sagt aber: sie WARTET lokal und geht raus, sobald
+// Schlüssel und Verbindung da sind.
+//
+// Hier stand „egal ob 48 Stunden oder 48 Jahre" — der alte Wortlaut von S2, der
+// seit 1831 nicht mehr gilt (Warten hat eine Frist). Diese Warteschlange hat in
+// der Zustell-Tabelle keine Zeile und darum auch keine Frist; was dieser Lauf
+// misst, ist unverändert: dass nichts still verfällt.
 //
 // Prüft das ECHTE Modul (`src/app/lib/guardian-relay-outbox.ts`):
 //

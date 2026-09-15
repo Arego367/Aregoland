@@ -74,6 +74,19 @@ export interface MuxRoomHandlers {
   onSignal(msg: any): void;
   /** Der Server hat den Join abgelehnt (Room voll) — die Leitung bleibt offen. */
   onRejected?(reason: string): void;
+  /**
+   * 1831: Dieser Paar-Raum ist durch eine SPERRE getrennt — über diese Leitung
+   * kommt nichts hinüber, und zwar nicht nur gerade eben.
+   *
+   * Kein Fall für {@link onRejected}: der Beitritt hat geklappt, die Leitung
+   * steht, und der Raum lebt weiter (eine aufgehobene Sperre meldet sich beim
+   * nächsten `joined` gar nicht erst). Was hier gemeldet wird, ist eine Aussage
+   * über die ZUSTELLUNG, nicht über den Beitritt — und der Empfänger der
+   * Meldung beendet damit das Versuchen (**S2**).
+   *
+   * Der Server sagt NICHT, wer gesperrt hat und nicht warum.
+   */
+  onRefused?(): void;
   /** Die Leitung ist (neu) offen und dieser Room wurde (re)gejoint. Nach einem
    *  Reconnect ist die WebRTC-Schicht evtl. neu aufzubauen (der Konsument
    *  entscheidet). */
@@ -383,7 +396,12 @@ export class SignalingMux {
       // Leitung keinen zweiten Versuch mehr.
       if (typeof msg.room === 'string') this.reproved.delete(msg.room);
       const h = this.roomHandler(msg.room);
-      if (h) { try { h.onJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ } }
+      if (h) {
+        try { h.onJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ }
+        // 1831: getrennt in einem EIGENEN try — eine werfende Zustands-Meldung
+        // darf das Nein nicht verschlucken, und umgekehrt.
+        if (msg.abgewiesen === true) { try { h.onRefused?.(); } catch { /* isolieren */ } }
+      }
       return;
     }
 

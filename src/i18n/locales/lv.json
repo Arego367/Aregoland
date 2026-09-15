@@ -4213,40 +4213,6 @@
     "securityFaqIntro": "Godīgas atbildes uz biežiem drošības jautājumiem — ieskaitot ierobežojumus.",
     "securityFaqBlock1": "Šifrēšana un vietējā drošība",
     "securityFaqBlock2": "Konta dzēšana un privātums",
-    "securityFaqItems": [
-      {
-        "q": "Vai Aregoland var lasīt manas sarunas?",
-        "a": "Nē. Ziņas starp ierīcēm tiek pārraidītas tieši, izmantojot WebRTC, un šifrētas no gala līdz galam ar AES-256-GCM. Serveris redz tikai signalizācijas datus (SDP/ICE) — nekad ziņu saturu. Serverī ziņas netiek glabātas."
-      },
-      {
-        "q": "Kas notiek ar manām ziņām, kad es tās izdzēšu?",
-        "a": "Dzēšot „Abiem\", uz saņēmēja ierīci tiek nosūtīts šifrēts dzēšanas signāls. Tur ziņa tiek noņemta no lokālās krātuves. Ja saņēmējs ir bezsaistē, signāls nonāk pie viņa tikai tad, kad abas ierīces vienlaikus ir tiešsaistē. Līdz tam ziņa paliek saņēmēja ierīcē."
-      },
-      {
-        "q": "Kas notiek, ja man nozog telefonu?",
-        "a": "Tavas ziņas atrodas pārlūkprogrammas lokālajā krātuvē (localStorage). Ikviens, kam ir fiziska piekļuve tavai atbloķētajai ierīcei, var tās izlasīt. Aregoland to nevar novērst — tā ir katras klienta puses lietotnes robeža. Aizsargā savu ierīci ar spēcīgu bloķēšanas kodu."
-      },
-      {
-        "q": "Vai Aregoland aizsargā pret Pegasus vai valsts novērošanu?",
-        "a": "Nē, godīgi sakot, ne uzticami. Pegasus un līdzīga spiegprogrammatūra darbojas operētājsistēmas līmenī un var nolasīt ekrāna saturu, pirms iedarbojas šifrēšana. Pret to neviena lietotne nevar pilnībā pasargāt. Mūsu šifrēšana no gala līdz galam pasargā no pārtveršanas pārraides laikā — nevis no kompromitētām ierīcēm."
-      },
-      {
-        "q": "Vai bezsaistes ziņas tiek kaut kur pagaidu glabātas?",
-        "a": "Ziņas, ko nevar uzreiz nogādāt, nonāk lokālā rindā tavā ierīcē. Tās tiek nosūtītas, tiklīdz P2P savienojums atkal ir pieejams. Pašlaik nav servera puses store-and-forward — ja abas ierīces nav vienlaikus tiešsaistē, ziņa gaida lokāli."
-      },
-      {
-        "q": "Cik droša ir šifrēšana?",
-        "a": "Katrai sesijai tiek ģenerētas jaunas ECDH atslēgas (P-256). No tām tiek atvasināta AES-256-GCM sesijas atslēga. Katra ziņa saņem savu nejaušo IV. Tas katrai sesijai nodrošina forward secrecy — kompromitēta atslēga neietekmē iepriekšējās sesijas."
-      },
-      {
-        "q": "Cik ilgi tiek glabāti servera dati?",
-        "a": "Aregoland princips ir „cik vien iespējams maz, cik vien iespējams īsu laiku\". Kategorijas: Aregoland profils → līdz dzēšanai. Profila kešatmiņa (kataloga meklēšana) → 3 dienas. Push tokeni → 90 dienas pēc pēdējā heartbeat signāla. Aizbildņa audita žurnāls → 90 dienas (VDAR 15. pants). Dzēsto ID „kapakmens\" → 30 dienas. Bezsaistes ziņas → serverī vispār netiek glabātas (nav store-and-forward; tās gaida lokāli pie sūtītāja). Nginx piekļuves žurnāli → netiek rakstīti nemaz (tīmekļa serveris nereģistrē piekļuves). Nav analītikas, nav izsekošanas pikseļa."
-      },
-      {
-        "q": "Kas notiek, ja pazaudēju ierīci bez EUDI?",
-        "a": "Bez EUDI maka tavs AL-ID ir piesaistīts tikai vienai ierīcei. Ja ierīce ir pazudusi un tev nav lokālas dublējumkopijas, ID vairs nav — neviens (arī ne Aregoland komanda) to nevar atjaunot, jo privātā atslēga eksistēja tikai pazaudētajā ierīcē. Tu arī nevari ierīci „pieteikt kā nozagtu\", jo tam būtu vajadzīgs otrs enkurs. Automātiskā tīrīšana pēc 90 dienām pati aizvāc kontu. Lai dzēstu nekavējoties: raksti e-pastu uz support@aregoland.de. Mācība: ar EUDI maku tev vienmēr ir otrs atjaunošanas enkurs — drošība pret ierīces pazaudēšanu, nevis novērošana."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Meklēt lietošanas pamācībā …",
       "noResults": "Nav rezultātu."

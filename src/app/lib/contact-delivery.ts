@@ -37,6 +37,7 @@
  */
 
 import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
   stays: "transport",
@@ -51,13 +52,16 @@ const HIST_CAP_KEEP = 400;
 export const DELIVERY_BATCH_MAX = 50;
 
 /**
- * Deckel gegen Endlos-Resends: eine Gegenseite, die trotz mehrfacher ERFOLGREICHER
- * Zustellung nie quittiert (still blockiert / verwirft vor der Quittung), würde die
- * Warteschlange sonst ewig füllen. Nach so vielen erfolgreichen Sende-Durchläufen
- * ohne Quittung gilt der Eintrag als bedient und fliegt aus Queue + Historie.
- * Offline-Fehlversuche zählen NICHT (reines Warten bleibt unbegrenzt, eiserne Regel).
+ * DER DECKEL STEHT NICHT MEHR HIER (1831).
+ *
+ * Er war eine Zahl für alle Sorten, neben der Zustell-Tabelle — und er hing
+ * nicht an der Sorte, sondern an `clearedBy: "ack"`: die fünf Kreis-Sorten auf
+ * `own-send-ok` fielen schon nach EINEM Versuch heraus, der Delta-Nachlieferer
+ * gar nicht. Drei Verhalten, ein Name. Jetzt ist er ein Spalten-WERT
+ * (`expiry.quietAfter`, `delivery-pipeline.ts`): jede Zeile sagt selbst, ob er
+ * für sie gilt — und er wirft nichts mehr weg, er beendet nur das Versuchen
+ * (**A20**, **P16**).
  */
-export const MAX_UNACKED_SEND_ATTEMPTS = 8;
 
 const DELIVERY_STATE_THROTTLE_MS = 60_000;
 const RESEND_THROTTLE_MS = 15_000;
@@ -70,6 +74,17 @@ export interface ContactHistEntry {
   kind: string;
   /** Domänen-Schlüssel der Entität, z.B. `<msgId>` oder `<listId>:<taskId>`. */
   domKey: string;
+  /**
+   * 1831: wann der Eintrag gebucht wurde (ms). Ein eigenes Feld und nicht
+   * `seq`: die Sequenz ist eine MONOTONE Zahl, die nur meistens wie eine Uhr
+   * aussieht (`max(prev+1, Date.now())`) — eine Frist darauf zu gründen hieße,
+   * eine Uhr aus einem Zähler zu machen.
+   *
+   * Wozu: Der Delta-Nachlieferer liest aus DIESER Liste, nicht aus den
+   * Warteschlangen. Ohne das Feld schickte er weiter, was dort längst
+   * abgelaufen ist — er war die eine ungedeckelte Bahn (1801t §6).
+   */
+  at?: number;
 }
 
 interface ContactHist {
@@ -119,7 +134,7 @@ export function recordContactSend(roomId: string, kind: string, domKey: string):
   hist.seq = seq;
   // LWW pro Entität: alten Eintrag derselben Entität verwerfen, neuen anhängen.
   const kept = hist.entries.filter((e) => !(e.kind === kind && e.domKey === domKey));
-  kept.push({ seq, kind, domKey });
+  kept.push({ seq, kind, domKey, at: Date.now() });
   // Kappe: die neuesten HIST_CAP_KEEP behalten (die ältesten unbestätigten fallen raus).
   if (kept.length > HIST_CAP_MAX) {
     kept.sort((a, b) => a.seq - b.seq);
@@ -215,7 +230,17 @@ export function buildContactDelta(roomId: string, since: number | null): Contact
   if (since === null) {
     return { entries: [], maxSeq: hist.seq, capped: false };
   }
-  const beyond = hist.entries.filter((e) => e.seq > since).sort((a, b) => a.seq - b.seq);
+  // 1831: Was älter ist als die längste Frist der Zustell-Tabelle, wird nicht
+  // mehr nachgeliefert. Der Nachlieferer war die eine Bahn ohne jedes Ende: er
+  // kennt den Versuchs-Zähler nicht und liest aus der Historie statt aus den
+  // Warteschlangen, in denen die Frist steht. Die Zahl wird aus der Tabelle
+  // GEHOLT, nicht danebengeschrieben — sonst liefen zwei Fristen auseinander
+  // (**A20**). Einträge ohne Zeitstempel sind Bestand aus der Zeit davor; sie
+  // bleiben, bis ihre Warteschlange sie beim nächsten Durchgang wegnimmt.
+  const olderThan = Date.now() - longestDeadlineMs();
+  const beyond = hist.entries
+    .filter((e) => e.seq > since && !(typeof e.at === "number" && e.at < olderThan))
+    .sort((a, b) => a.seq - b.seq);
   const capped = beyond.length > DELIVERY_BATCH_MAX;
   const entries = capped ? beyond.slice(0, DELIVERY_BATCH_MAX) : beyond;
   // Bei Deckelung nur bis zum letzten gelieferten Eintrag; sonst der volle Höchststand

@@ -52,12 +52,13 @@ import {
   markPacketSent,
   wasRecentlySent,
   packetKey,
-  MAX_UNACKED_SEND_ATTEMPTS,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
 import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import {
+  missingTriesUntil, quietAfterFor, triesUntilFor, tryingEnded, type DeliveryKind,
+} from "@/app/lib/delivery-pipeline";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -143,6 +144,13 @@ export interface PendingFamilyReward {
 interface PendingTaskMeta {
   ackId?: string;
   attempts?: number;
+  /**
+   * 1831: Bis wann dieser Eintrag versucht wird — die Frist-Spalte der
+   * Zustell-Tür. Nur Einträge MIT Zeile tragen sie
+   * ({@link deliveryKindOfPendingTask}); die übrigen gehen nicht durch die Tür
+   * und bekommen keine geratene Frist (**A17**).
+   */
+  triesUntil?: number;
 }
 
 export type PendingTaskItem = (
@@ -191,8 +199,58 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
   const key = pendingItemKey(item);
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen (frischer Status gewinnt).
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
-  filtered.push(item);
+  // 1831: Die Frist wird beim Vormerken gestempelt — im einen Moment, in dem
+  // der Eintrag entsteht. Ein Ersetzen ist ein neuer Eintrag und bekommt darum
+  // eine neue Frist; genau das tut auch „erneut senden".
+  const kind = deliveryKindOfPendingTask(item.kind);
+  const until = kind ? triesUntilFor(kind) : null;
+  filtered.push(until === null ? item : { ...item, triesUntil: until });
   writeLocal(pendingKey(roomId), JSON.stringify(filtered));
+}
+
+/**
+ * 1831: Setzt die Frist der wartenden Aufgaben-Einträge eines Raums.
+ *
+ * Ohne `until` bekommen nur Bestands-Einträge ihre Frist (**S15**); mit `until`
+ * werden alle darauf heruntergezogen und nie darüber hinaus — der Weg einer
+ * Sperre (**S2**). Einträge ohne Zeile bleiben unberührt.
+ */
+export function setTaskPendingDeadlines(roomId: string, until?: number): void {
+  writeDeadlines(roomId, until, () => true);
+}
+
+/**
+ * 1831: Beendet das Versuchen für GENAU EINEN wartenden Aufgaben-Eintrag — der
+ * Weg des Deckels, der je Eintrag gilt und nicht je Raum.
+ */
+export function endTaskPendingTrying(
+  roomId: string,
+  kind: PendingTaskItem["kind"],
+  key: string,
+  until: number = Date.now(),
+): void {
+  writeDeadlines(roomId, until, (q) => q.kind === kind && pendingItemKey(q) === key);
+}
+
+function writeDeadlines(
+  roomId: string,
+  until: number | undefined,
+  matches: (item: PendingTaskItem) => boolean,
+): void {
+  const now = Date.now();
+  const queue = loadTaskPending(roomId);
+  let changed = false;
+  const next = queue.map((q) => {
+    const kind = deliveryKindOfPendingTask(q.kind);
+    if (!kind || !matches(q)) return q;
+    const wanted = until === undefined
+      ? missingTriesUntil(kind, q.triesUntil, now)
+      : Math.min(q.triesUntil ?? Number.POSITIVE_INFINITY, until);
+    if (wanted === null || wanted === q.triesUntil) return q;
+    changed = true;
+    return { ...q, triesUntil: wanted };
+  });
+  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(next));
 }
 
 export function removeTaskPending(roomId: string, kind: PendingTaskItem["kind"], key: string): void {
@@ -276,8 +334,9 @@ export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): voi
 
 /**
  * Zählt einen ERFOLGREICHEN Sende-Durchlauf ohne Quittung für einen Outbox-first-
- * Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden). Der Flush wirft
- * den Eintrag bei MAX_UNACKED_SEND_ATTEMPTS raus.
+ * Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden). Am Deckel
+ * seiner Zeile (`expiry.quietAfter`) beendet der Flush das Versuchen
+ * ({@link endTaskPendingTrying}) — weggeworfen wird seit 1831 nichts.
  */
 export function bumpTaskPendingAttempts(
   roomId: string,
@@ -459,8 +518,20 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
   // die Zustell-Tür vorgemerkt; dieser Lauf schickt es noch einmal los. Die
   // Sorten MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur
   // dort gibt es den markierten Raum, und sie meldet an die Diagnose (1825d).
+  // 1831: Bestands-Einträge bekommen ihre Frist, bevor der Lauf sie ansieht (**S15**).
+  setTaskPendingDeadlines(roomId);
   const items = loadTaskPending(roomId);
   for (const item of items) {
+    // 1831: Ist das Versuchen vorbei, wird nicht mehr gesendet — der Eintrag
+    // bleibt trotzdem liegen und steht beim Absender als „nicht zugestellt"
+    // (**P16**). `continue` statt `break`: ein abgelaufener Eintrag darf die
+    // FIFO-Kette nicht für immer verstopfen.
+    if (tryingEnded(item.triesUntil)) {
+      // Ohne diese Zeile schickte der Delta-Nachlieferer weiter — er liest aus
+      // der Sende-Historie, nicht aus dieser Warteschlange (1801t §6).
+      forgetContactSend(roomId, item.kind, pendingItemKey(item));
+      continue;
+    }
     let ok = false;
     let key = "";
     const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
@@ -507,9 +578,15 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
         // sondern die Empfangs-Quittung (pkt_ack → removeTaskPendingByAckIds). Hier
         // nur den erfolglosen-Quittungs-Zähler hochsetzen und beim Deckel rauswerfen
         // (eine still blockierende Gegenseite füllt die Queue sonst ewig).
+        //
+        // 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS. Er beendet das Versuchen, wie
+        // die Frist es tut, und schreibt dasselbe Feld — der Eintrag bleibt beim
+        // Absender liegen, statt still zu verschwinden (**P16**).
         const n = bumpTaskPendingAttempts(roomId, item.kind, key);
-        if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
-          removeTaskPending(roomId, item.kind, key);
+        const kind = deliveryKindOfPendingTask(item.kind);
+        const cap = kind ? quietAfterFor(kind) : null;
+        if (cap !== null && n >= cap) {
+          endTaskPendingTrying(roomId, item.kind, key);
           forgetContactSend(roomId, item.kind, key);
         }
       } else {

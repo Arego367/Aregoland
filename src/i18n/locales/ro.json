@@ -4890,40 +4890,6 @@
     "securityFaqIntro": "Răspunsuri sincere la întrebări frecvente despre securitate — inclusiv despre limite.",
     "securityFaqBlock1": "Criptare și securitate locală",
     "securityFaqBlock2": "Ștergerea contului și confidențialitate",
-    "securityFaqItems": [
-      {
-        "q": "Poate Aregoland să-mi citească conversațiile?",
-        "a": "Nu. Mesajele sunt transmise direct între dispozitive prin WebRTC și criptate cap la cap cu AES-256-GCM. Serverul vede doar date de semnalizare (SDP/ICE) — niciodată conținutul mesajelor. Nu există stocare a mesajelor pe server."
-      },
-      {
-        "q": "Ce se întâmplă cu mesajele mele când le șterg?",
-        "a": "La ștergerea «Pentru amândoi», un semnal de ștergere criptat este trimis către dispozitivul destinatarului. Acolo, mesajul este eliminat din memoria locală. Dacă destinatarul este offline, semnalul ajunge abia când ambele dispozitive sunt online în același timp. Până atunci, mesajul rămâne pe dispozitivul destinatarului."
-      },
-      {
-        "q": "Ce se întâmplă dacă îmi este furat telefonul?",
-        "a": "Mesajele tale se află în memoria locală a navigatorului (localStorage). Cine are acces fizic la dispozitivul tău deblocat le poate citi. Aregoland nu poate împiedica asta — este o limită a oricărei aplicații de tip client. Protejează-ți dispozitivul cu un cod de blocare puternic."
-      },
-      {
-        "q": "Protejează Aregoland împotriva Pegasus sau a supravegherii de stat?",
-        "a": "Nu, sincer, nu în mod fiabil. Pegasus și spyware-ul similar operează la nivelul sistemului de operare și pot citi conținutul ecranului înainte ca criptarea să acționeze. Împotriva acestui lucru nicio aplicație nu poate proteja complet. Criptarea noastră cap la cap protejează împotriva citirii pe traseul de transport — nu împotriva dispozitivelor compromise."
-      },
-      {
-        "q": "Sunt mesajele offline stocate temporar undeva?",
-        "a": "Mesajele care nu pot fi livrate imediat ajung într-o coadă de așteptare locală pe dispozitivul tău. Sunt trimise imediat ce conexiunea P2P este din nou activă. Momentan nu există store-and-forward pe server — dacă cele două dispozitive nu sunt online în același timp, mesajul așteaptă local."
-      },
-      {
-        "q": "Cât de sigură este criptarea?",
-        "a": "Fiecare sesiune generează noi chei ECDH (P-256). Din acestea se derivă o cheie de sesiune AES-256-GCM. Fiecare mesaj primește propriul IV aleatoriu. Aceasta oferă forward secrecy per sesiune — o cheie compromisă nu afectează sesiunile anterioare."
-      },
-      {
-        "q": "Cât timp sunt păstrate datele de pe server?",
-        "a": "Principiul Aregoland este «cât mai puțin posibil, cât mai scurt posibil». Categorii: profil Aregoland → până la ștergere. Cache de profil (căutare în director) → 3 zile. Tokenuri push → 90 de zile după ultimul heartbeat. Jurnal de audit al tutorelui → 90 de zile (GDPR art. 15). «Piatra funerară» a ID-urilor șterse → 30 de zile. Mesaje offline → nu sunt stocate deloc pe server (fără store-and-forward; așteaptă local la expeditor). Jurnale de acces Nginx → nu sunt scrise deloc (serverul web nu înregistrează accesările). Fără analytics, fără pixel de urmărire."
-      },
-      {
-        "q": "Ce se întâmplă la pierderea dispozitivului fără EUDI?",
-        "a": "Fără portofel EUDI, AL-ID-ul tău depinde doar de acel dispozitiv. Dacă dispozitivul dispare și nu ai o copie de rezervă locală, ID-ul este pierdut — nimeni (nici măcar echipa Aregoland) nu îl poate restaura, deoarece cheia privată exista doar pe dispozitivul pierdut. Nici nu poți «raporta dispozitivul ca furat», pentru că ar fi nevoie de o a doua ancoră. Curățarea automată după 90 de zile elimină contul de la sine. Pentru ștergere imediată: trimite un e-mail la support@aregoland.de. Lecția: cu portofelul EUDI ai mereu o a doua ancoră de restaurare — siguranță împotriva pierderii dispozitivului, nu supraveghere."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Caută în manualul de utilizare …",
       "noResults": "Niciun rezultat."

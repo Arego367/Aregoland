@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Szczere odpowiedzi na częste pytania dotyczące bezpieczeństwa — łącznie z ograniczeniami.",
     "securityFaqBlock1": "Szyfrowanie i bezpieczeństwo lokalne",
     "securityFaqBlock2": "Usuwanie konta i prywatność",
-    "securityFaqItems": [
-      {
-        "q": "Czy Aregoland może czytać moje czaty?",
-        "a": "Nie. Wiadomości są przesyłane bezpośrednio między urządzeniami przez WebRTC i szyfrowane od końca do końca (end-to-end) za pomocą AES-256-GCM. Serwer widzi tylko dane sygnalizacyjne (SDP/ICE) — nigdy treści wiadomości. Żadne wiadomości nie są przechowywane na serwerze."
-      },
-      {
-        "q": "Co dzieje się z moimi wiadomościami, gdy je usuwam?",
-        "a": "Przy usunięciu «Dla obojga» na urządzenie odbiorcy wysyłany jest zaszyfrowany sygnał usunięcia. Tam wiadomość jest usuwana z lokalnej pamięci. Jeśli odbiorca jest offline, sygnał dotrze dopiero wtedy, gdy oba urządzenia będą jednocześnie online. Do tego czasu wiadomość pozostaje na urządzeniu odbiorcy."
-      },
-      {
-        "q": "Co jeśli ukradną mi telefon?",
-        "a": "Twoje wiadomości znajdują się w lokalnej pamięci przeglądarki (localStorage). Kto ma fizyczny dostęp do Twojego odblokowanego urządzenia, może je przeczytać. Aregoland nie może temu zapobiec — to granica każdej aplikacji po stronie klienta. Chroń swoje urządzenie silnym kodem blokady."
-      },
-      {
-        "q": "Czy Aregoland chroni przed Pegasusem lub inwigilacją państwową?",
-        "a": "Nie, szczerze mówiąc nie w sposób niezawodny. Pegasus i podobne oprogramowanie szpiegujące działają na poziomie systemu operacyjnego i potrafią odczytać zawartość ekranu, zanim zadziała szyfrowanie. Przed tym żadna aplikacja nie ochroni w pełni. Nasze szyfrowanie end-to-end chroni przed podsłuchem podczas transmisji — nie przed skompromitowanymi urządzeniami."
-      },
-      {
-        "q": "Czy wiadomości offline są gdzieś buforowane?",
-        "a": "Wiadomości, których nie można dostarczyć natychmiast, trafiają do lokalnej kolejki na Twoim urządzeniu. Są wysyłane, gdy tylko połączenie P2P znów jest dostępne. Obecnie nie ma serwerowego store-and-forward — jeśli oba urządzenia nie są jednocześnie online, wiadomość czeka lokalnie."
-      },
-      {
-        "q": "Jak bezpieczne jest szyfrowanie?",
-        "a": "Każda sesja generuje nowe klucze ECDH (P-256). Z nich wyprowadzany jest klucz sesji AES-256-GCM. Każda wiadomość otrzymuje własny losowy IV. Zapewnia to poufność wprzód (forward secrecy) dla każdej sesji — skompromitowany klucz nie dotyczy poprzednich sesji."
-      },
-      {
-        "q": "Jak długo przechowywane są dane na serwerze?",
-        "a": "Zasada Aregolandu to «jak najmniej, jak najkrócej». Kategorie: profil Aregoland → do usunięcia. Pamięć podręczna profilu (wyszukiwanie w katalogu) → 3 dni. Tokeny push → 90 dni po ostatnim heartbeacie. Dziennik audytu opiekuna → 90 dni (GDPR art. 15). «Nagrobek» usuniętych ID → 30 dni. Wiadomości offline → w ogóle nie są przechowywane na serwerze (brak store-and-forward; czekają lokalnie u nadawcy). Dzienniki dostępu Nginx → w ogóle nie są zapisywane (serwer WWW nie rejestruje dostępów). Brak analityki, brak piksela śledzącego."
-      },
-      {
-        "q": "Co dzieje się przy utracie urządzenia bez EUDI?",
-        "a": "Bez portfela EUDI Twój AL-ID wisi tylko na tym jednym urządzeniu. Jeśli urządzenie zniknie, a nie masz lokalnej kopii zapasowej, ID przepada — nikt (również zespół Aregolandu) nie może go odzyskać, ponieważ klucz prywatny istniał tylko na utraconym urządzeniu. Nie możesz też «zgłosić urządzenia jako skradzionego», ponieważ wymagałoby to drugiej kotwicy. Automatyczne czyszczenie po 90 dniach samo usuwa konto. W celu natychmiastowego usunięcia: napisz e-mail na support@aregoland.de. Nauka: z portfelem EUDI masz zawsze drugą kotwicę odzyskiwania — bezpieczeństwo przed utratą urządzenia, nie inwigilacja."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Szukaj w instrukcji obsługi…",
       "noResults": "Brak wyników."

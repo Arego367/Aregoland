@@ -4215,40 +4215,6 @@
     "securityFaqIntro": "Ausad vastused levinud turvaküsimustele — sealhulgas piiridele.",
     "securityFaqBlock1": "Krüpteerimine ja kohalik turvalisus",
     "securityFaqBlock2": "Konto kustutamine ja privaatsus",
-    "securityFaqItems": [
-      {
-        "q": "Kas Aregoland saab minu vestlusi pealt lugeda?",
-        "a": "Ei. Sõnumid edastatakse otse seadmete vahel WebRTC kaudu ja krüpteeritakse otsast lõpuni AES-256-GCM abil. Server näeb ainult signaliseerimisandmeid (SDP/ICE) — mitte kunagi sõnumite sisu. Serveripoolset sõnumite salvestamist ei toimu."
-      },
-      {
-        "q": "Mis juhtub minu sõnumitega, kui ma need kustutan?",
-        "a": "Kui kustutad sõnumi valikuga „Mõlema jaoks“, saadetakse saaja seadmesse krüpteeritud kustutamissignaal. Seal eemaldatakse sõnum kohalikust salvestusruumist. Kui saaja on võrguühenduseta, jõuab signaal kohale alles siis, kui mõlemad seadmed on korraga võrgus. Seni jääb sõnum saaja seadmesse."
-      },
-      {
-        "q": "Mis saab siis, kui mu telefon varastatakse?",
-        "a": "Sinu sõnumid asuvad brauseri kohalikus salvestusruumis (localStorage). Igaüks, kellel on füüsiline juurdepääs sinu lukustamata seadmele, saab neid lugeda. Aregoland ei saa seda takistada — see on iga kliendipoolse rakenduse piir. Kaitse oma seadet tugeva lukustuskoodiga."
-      },
-      {
-        "q": "Kas Aregoland kaitseb Pegasuse või riikliku jälgimise eest?",
-        "a": "Ei, ausalt öeldes mitte usaldusväärselt. Pegasus ja sarnased nuhkvarad tegutsevad operatsioonisüsteemi tasandil ning suudavad ekraanisisu lugeda enne, kui krüpteerimine rakendub. Selle vastu ei suuda ükski rakendus täielikult kaitsta. Meie otsast lõpuni krüpteerimine kaitseb pealtkuulamise eest edastusteel — mitte kompromiteeritud seadmete eest."
-      },
-      {
-        "q": "Kas võrguühenduseta sõnumeid salvestatakse kuskil vahepeal?",
-        "a": "Sõnumid, mida ei saa kohe kohale toimetada, jõuavad sinu seadme kohalikku ootejärjekorda. Need saadetakse niipea, kui P2P-ühendus taastub. Praegu puudub serveripoolne store-and-forward — kui mõlemad seadmed pole korraga võrgus, ootab sõnum kohapeal."
-      },
-      {
-        "q": "Kui turvaline on krüpteerimine?",
-        "a": "Iga seanss loob uued ECDH-võtmed (P-256). Neist tuletatakse AES-256-GCM seansivõti. Iga sõnum saab oma juhusliku IV. See tagab, et iga seanss on omaette kaitstud — kompromiteeritud võti ei mõjuta varasemaid seansse."
-      },
-      {
-        "q": "Kui kaua serveriandmeid säilitatakse?",
-        "a": "Aregolandi põhimõte on „võimalikult vähe, võimalikult lühikest aega“. Kategooriad: Aregolandi profiil → kuni kustutamiseni. Profiili vahemälu (kataloogiotsing) → 3 päeva. Push-tokenid → 90 päeva pärast viimast heartbeat'i. Eestkostja auditilogi → 90 päeva (GDPR art 15). Kustutatud ID-de „hauakivi“ → 30 päeva. Võrguühenduseta sõnumid → neid ei salvestata serveripoolselt üldse (store-and-forward puudub; need ootavad kohapeal saatja juures). Nginx'i juurdepääsulogid → ei kirjutata üldse (veebiserver ei logi juurdepääse). Ei mingit analüütikat, ei mingit jälgimispikslit."
-      },
-      {
-        "q": "Mis juhtub seadme kaotuse korral ilma EUDI-ta?",
-        "a": "Ilma EUDI-rahakotita on sinu AL-ID seotud ainult selle ühe seadmega. Kui seade kaob ja sul ei ole kohalikku varukoopiat, on ID kadunud — keegi (ka mitte Aregolandi meeskond) ei saa seda taastada, sest privaatvõti eksisteeris ainult kadunud seadmes. Sa ei saa seadet ka „varastatuks teatada“, sest selleks oleks vaja teist ankrut. Automaatne koristus 90 päeva pärast eemaldab konto automaatselt. Kohese kustutamise jaoks kirjuta e-kiri aadressile support@aregoland.de. Õppetund: EUDI-rahakotiga on sul alati teine taastamisankur — turvalisus seadme kaotuse vastu, mitte jälgimine."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Otsi kasutusjuhendist …",
       "noResults": "Tulemusi ei leitud."

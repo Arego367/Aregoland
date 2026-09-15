@@ -36,8 +36,11 @@ const {
   buildContactDelta, DELIVERY_BATCH_MAX,
   shouldRequestDeliveryState, shouldAnswerDeliveryState,
   markPacketSent, wasRecentlySent, packetKey,
-  MAX_UNACKED_SEND_ATTEMPTS,
 } = await import("../src/app/lib/contact-delivery.ts");
+// 1831: Der Deckel steht nicht mehr hier, sondern als Spalten-Wert in der
+// Zustell-Tabelle — eine Zeile sagt selbst, ob er fuer sie gilt.
+const { quietAfterFor, longestDeadlineMs, SEVEN_DAYS_MS } =
+  await import("../src/app/lib/delivery-pipeline.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -128,8 +131,25 @@ clearContactHistory(r9);
 ok(contactHistMaxSeq(r9) === 0, "clearContactHistory setzt die Historie zurück");
 ok(localStorage.getItem("aregoland_contact_hist_" + r9) === null, "Historie-Schlüssel entfernt");
 
-// Sanity: der Deckel-Wert ist die dokumentierte 8.
-ok(MAX_UNACKED_SEND_ATTEMPTS === 8, "MAX_UNACKED_SEND_ATTEMPTS = 8");
+// 1831: Der Deckel-Wert ist die dokumentierte 8 — jetzt aus der Zeile, nicht
+// aus einer Zahl daneben. Und die Zeile ohne Quittungs-Weg traegt ihn NICHT:
+// ohne diese Gegenprobe hiesse die 8 nur „irgendwo steht eine 8".
+ok(quietAfterFor("message") === 8, "Deckel der Nachricht-Zeile = 8");
+ok(quietAfterFor("group-moment") === null, "Gegenprobe: eine Zeile ohne Quittungs-Weg hat keinen Deckel");
+
+// 1831: Der Delta-Nachlieferer haelt einen Eintrag nur so lange, wie die
+// laengste Frist der Tabelle laeuft — er liest aus der Historie, nicht aus den
+// Warteschlangen, und war bis dahin die eine Bahn ganz ohne Ende.
+ok(longestDeadlineMs() === SEVEN_DAYS_MS, "die laengste Frist der Tabelle sind die sieben Tage");
+const rAlt = "alt:neu";
+clearContactHistory(rAlt);
+recordContactSend(rAlt, "msg", "zu-alt");
+now += SEVEN_DAYS_MS + 1;
+recordContactSend(rAlt, "msg", "frisch");
+const deltaAlt = buildContactDelta(rAlt, 0);
+ok(deltaAlt.entries.some((e) => e.domKey === "frisch"), "der frische Eintrag steht im Delta");
+ok(!deltaAlt.entries.some((e) => e.domKey === "zu-alt"),
+   "der ueber die Frist hinaus alte Eintrag wird nicht mehr nachgeliefert");
 
 Date.now = realNow;
 if (failed > 0) { console.error(`\n${failed} FEHLER`); process.exit(1); }

@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Tweġibiet onesti għal mistoqsijiet komuni dwar is-sigurtà — inklużi l-limiti.",
     "securityFaqBlock1": "Ċifrar u sigurtà lokali",
     "securityFaqBlock2": "Tħassir tal-kont u privatezza",
-    "securityFaqItems": [
-      {
-        "q": "Aregoland jista’ jaqra ċ-chats tiegħi?",
-        "a": "Le. Il-messaġġi jiġu trażmessi direttament bejn l-apparati permezz ta’ WebRTC u jiġu ċċifrati minn tarf sa tarf b’AES-256-GCM. Is-server jara biss id-data tas-signaling (SDP/ICE) — qatt il-kontenut tal-messaġġi. Ma teżisti l-ebda ħażna tal-messaġġi fuq is-server."
-      },
-      {
-        "q": "X’jiġri mill-messaġġi tiegħi meta nħassarhom?",
-        "a": "Meta tħassar bl-għażla “Għat-tnejn”, jintbagħat sinjal ta’ tħassir iċċifrat lejn l-apparat ta’ min jirċievi. Hemmhekk il-messaġġ jitneħħa mill-ħażna lokali. Jekk min jirċievi jkun offlajn, is-sinjal jasal biss meta ż-żewġ apparati jkunu onlajn fl-istess ħin. Sa dak il-mument il-messaġġ jibqa’ fuq l-apparat ta’ min jirċievi."
-      },
-      {
-        "q": "X’jiġri jekk jisirquli l-mowbajl?",
-        "a": "Il-messaġġi tiegħek jinsabu fil-ħażna lokali tal-browser (localStorage). Min ikollu aċċess fiżiku għall-apparat tiegħek meta dan ma jkunx illokkjat jista’ jaqrahom. Aregoland ma jistax jimpedixxi dan — dan huwa limitu ta’ kull app li taħdem fuq in-naħa tal-klijent. Ipproteġi l-apparat tiegħek b’kodiċi tal-illokkjar b’saħħtu."
-      },
-      {
-        "q": "Aregoland jipproteġi kontra Pegasus jew kontra s-sorveljanza mill-istat?",
-        "a": "Le, biex ngħidu s-sewwa mhux b’mod affidabbli. Pegasus u softwer ta’ spjunaġġ simili joperaw fil-livell tas-sistema operattiva u jistgħu jaqraw il-kontenut tal-iskrin qabel ma jidħol fis-seħħ iċ-ċifrar. Kontra dan l-ebda app ma tista’ tipproteġi kompletament. Iċ-ċifrar E2E tagħna jipproteġi kontra l-qari waqt it-trasport — mhux kontra apparati kompromessi."
-      },
-      {
-        "q": "Il-messaġġi offlajn jinħażnu temporanjament x’imkien?",
-        "a": "Il-messaġġi li ma jistgħux jitwasslu mill-ewwel jispiċċaw f’kju lokali fuq l-apparat tiegħek. Jintbagħtu hekk kif il-konnessjoni P2P terġa’ taħdem. Bħalissa ma jeżisti l-ebda store-and-forward fuq is-server — jekk iż-żewġ apparati ma jkunux onlajn fl-istess ħin, il-messaġġ jistenna lokalment."
-      },
-      {
-        "q": "Kemm hu sigur iċ-ċifrar?",
-        "a": "Kull sessjoni tiġġenera ċwievet ECDH ġodda (P-256). Minnhom tiġi dderivata ċavetta tas-sessjoni AES-256-GCM. Kull messaġġ jieħu IV każwali tiegħu stess. Dan joffri Forward Secrecy għal kull sessjoni — ċavetta kompromessa ma taffettwax is-sessjonijiet li għaddew."
-      },
-      {
-        "q": "Kemm iddum tinżamm id-data fuq is-server?",
-        "a": "Il-filtru ta’ Aregoland huwa “kemm jista’ jkun ftit, kemm jista’ jkun għal żmien qasir”. Kategoriji: profil Aregoland → sat-tħassir. Cache tal-profil (tfittxija fid-direttorju) → 3 ijiem. Tokens tal-push → 90 jum wara l-aħħar heartbeat. Log tal-awditjar tal-Kustodju → 90 jum (GDPR Art. 15). “Ġebla tal-qabar” ta’ IDs imħassra → 30 jum. Messaġġi offlajn → ma jinħażnu bl-ebda mod fuq is-server (l-ebda store-and-forward; jistennew lokalment għand min jibgħat). Logs tal-aċċess ta’ Nginx → ma jinkitbu xejn (is-server tal-web ma jirreġistrax l-aċċessi). L-ebda analitika, l-ebda pixel tat-traċċar."
-      },
-      {
-        "q": "X’jiġri jekk titlef l-apparat mingħajr EUDI?",
-        "a": "Mingħajr EUDI Wallet, l-AL-ID tiegħek tiddependi biss minn dak l-apparat wieħed. Jekk l-apparat jintilef u ma jkollokx backup lokali, l-ID tintilef — ħadd (lanqas it-tim ta’ Aregoland) ma jista’ jirkupraha, għax iċ-ċavetta privata kienet teżisti biss fuq l-apparat mitluf. Lanqas tista’ “tirrapporta l-apparat bħala misruq”, għax għal dan ikun hemm bżonn tieni ankra. It-tindif awtomatiku wara 90 jum ineħħi l-kont waħdu. Għal tħassir immedjat: ibgħat email lil support@aregoland.de. It-tagħlima: bl-EUDI Wallet dejjem ikollok tieni ankra ta’ rkupru — sigurtà kontra t-telf tal-apparat, mhux sorveljanza."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Fittex fil-manwal tal-utent …",
       "noResults": "L-ebda riżultat."

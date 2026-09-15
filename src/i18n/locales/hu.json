@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Őszinte válaszok a gyakori biztonsági kérdésekre — a korlátokkal együtt.",
     "securityFaqBlock1": "Titkosítás és helyi biztonság",
     "securityFaqBlock2": "Fiók törlése és magánszféra",
-    "securityFaqItems": [
-      {
-        "q": "Bele tud olvasni az Aregoland a csevegéseimbe?",
-        "a": "Nem. Az üzenetek közvetlenül az eszközök között, WebRTC-n keresztül jutnak el, és AES-256-GCM titkosítással végponttól végpontig titkosítva vannak. A szerver csak a jelzésadatokat (SDP/ICE) látja — az üzenetek tartalmát soha. Szerveroldali üzenettárolás nincs."
-      },
-      {
-        "q": "Mi történik az üzeneteimmel, ha törlöm őket?",
-        "a": "A „Mindkettőnknél” törléskor egy titkosított törlési jelzés megy a címzett eszközére. Ott az üzenet törlődik a helyi tárhelyről. Ha a címzett offline, a jelzés csak akkor érkezik meg, amikor mindkét eszköz egyszerre online. Addig az üzenet a címzett eszközén marad."
-      },
-      {
-        "q": "Mi van, ha ellopják a telefonomat?",
-        "a": "Az üzeneteid a böngésző helyi tárhelyén (localStorage) vannak. Aki fizikailag hozzáfér a feloldott eszközödhöz, el tudja olvasni őket. Ezt az Aregoland nem tudja megakadályozni — ez minden kliensoldali alkalmazás korlátja. Védd az eszközödet erős zárolási kóddal."
-      },
-      {
-        "q": "Véd az Aregoland a Pegasus vagy az állami megfigyelés ellen?",
-        "a": "Nem, őszintén szólva nem megbízhatóan. A Pegasus és a hasonló kémprogramok az operációs rendszer szintjén működnek, és még azelőtt le tudják olvasni a képernyő tartalmát, hogy a titkosítás életbe lépne. Ez ellen egyetlen alkalmazás sem tud teljes védelmet nyújtani. A végponttól végpontig tartó (E2E) titkosításunk az átviteli úton történő lehallgatás ellen véd — a feltört eszközök ellen nem."
-      },
-      {
-        "q": "Tárolódnak valahol átmenetileg az offline üzenetek?",
-        "a": "Azok az üzenetek, amelyeket nem lehet azonnal kézbesíteni, egy helyi várólistába kerülnek az eszközödön. Elküldésük akkor történik meg, amint a P2P-kapcsolat újra létrejön. Jelenleg nincs szerveroldali store-and-forward — ha a két eszköz nincs egyszerre online, az üzenet helyben várakozik."
-      },
-      {
-        "q": "Mennyire biztonságos a titkosítás?",
-        "a": "Minden munkamenet új ECDH-kulcsokat (P-256) hoz létre. Ezekből származtatódik egy AES-256-GCM munkamenetkulcs. Minden üzenet saját, véletlenszerű IV-t kap. Ez munkamenetenként Forward Secrecy-t nyújt — egy feltört kulcs nem érinti a korábbi munkameneteket."
-      },
-      {
-        "q": "Meddig őrzik meg a szerveradatokat?",
-        "a": "Az Aregoland szűrője: „a lehető legkevesebbet, a lehető legrövidebb ideig”. Kategóriák: Aregoland-profil → a törlésig. Profil-gyorsítótár (címtárkeresés) → 3 nap. Push-tokenek → 90 nap az utolsó életjel után. Gondviselői audit-napló → 90 nap (GDPR 15. cikk). A törölt ID-k „sírköve” → 30 nap. Offline üzenetek → szerveroldalon egyáltalán nem tárolódnak (nincs store-and-forward; helyben, a feladónál várakoznak). Nginx hozzáférési naplók → egyáltalán nem készülnek (a webszerver nem naplózza a hozzáféréseket). Nincs analitika, nincs követőpixel."
-      },
-      {
-        "q": "Mi történik EUDI nélkül, ha elveszik az eszköz?",
-        "a": "EUDI-Wallet nélkül az AL-ID-d csak ahhoz az egy eszközhöz kötődik. Ha az eszköz elveszik, és nincs helyi biztonsági mentésed, az ID is elveszik — senki (még az Aregoland csapata sem) tudja visszaállítani, mert a privát kulcs csak az elveszett eszközön létezett. Az eszközt „lopottként bejelenteni” sem tudod, mert ehhez egy második horgony kellene. A 90 nap utáni automatikus takarítás magától eltakarítja a fiókot. Azonnali törléshez: írj egy e-mailt a support@aregoland.de címre. Tanulság: EUDI-Wallettel mindig van egy második visszaállítási horgonyod — ez az eszközvesztés elleni biztonság, nem megfigyelés."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Keresés a használati útmutatóban …",
       "noResults": "Nincs találat."

@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Iskreni odgovori na česta sigurnosna pitanja — uključujući ograničenja.",
     "securityFaqBlock1": "Šifriranje i lokalna sigurnost",
     "securityFaqBlock2": "Brisanje računa i privatnost",
-    "securityFaqItems": [
-      {
-        "q": "Može li Aregoland čitati moje razgovore?",
-        "a": "Ne. Poruke se prenose izravno između uređaja putem WebRTC-a i šifriraju se s kraja na kraj (end-to-end) pomoću AES-256-GCM. Poslužitelj vidi samo signalizacijske podatke (SDP/ICE) — nikada sadržaj poruka. Na poslužitelju se ne pohranjuju nikakve poruke."
-      },
-      {
-        "q": "Što se događa s mojim porukama kad ih izbrišem?",
-        "a": "Kod brisanja «Za oboje» na uređaj primatelja šalje se šifrirani signal za brisanje. Ondje se poruka uklanja iz lokalne pohrane. Ako je primatelj izvan mreže, signal stiže tek kad su oba uređaja istodobno na mreži. Do tada poruka ostaje na uređaju primatelja."
-      },
-      {
-        "q": "Što ako mi ukradu telefon?",
-        "a": "Tvoje poruke nalaze se u lokalnoj pohrani preglednika (localStorage). Tko ima fizički pristup tvom otključanom uređaju, može ih pročitati. Aregoland to ne može spriječiti — to je granica svake aplikacije na strani klijenta. Zaštiti svoj uređaj snažnom kodom za zaključavanje."
-      },
-      {
-        "q": "Štiti li Aregoland od Pegasusa ili državnog nadzora?",
-        "a": "Ne, iskreno rečeno ne pouzdano. Pegasus i sličan špijunski softver djeluju na razini operacijskog sustava i mogu čitati sadržaj zaslona prije nego što šifriranje stupi na snagu. Od toga nijedna aplikacija ne može potpuno zaštititi. Naše šifriranje s kraja na kraj štiti od prisluškivanja tijekom prijenosa — ne od kompromitiranih uređaja."
-      },
-      {
-        "q": "Pohranjuju li se izvanmrežne poruke negdje privremeno?",
-        "a": "Poruke koje se ne mogu odmah isporučiti smještaju se u lokalni red čekanja na tvom uređaju. Šalju se čim je P2P veza ponovno dostupna. Trenutno ne postoji poslužiteljski store-and-forward — ako oba uređaja nisu istodobno na mreži, poruka čeka lokalno."
-      },
-      {
-        "q": "Koliko je sigurno šifriranje?",
-        "a": "Svaka sesija stvara nove ECDH ključeve (P-256). Iz njih se izvodi ključ sesije AES-256-GCM. Svaka poruka dobiva vlastiti nasumični IV. To pruža potpunu tajnost unaprijed (forward secrecy) za svaku sesiju — kompromitirani ključ ne utječe na prijašnje sesije."
-      },
-      {
-        "q": "Koliko se dugo čuvaju podaci na poslužitelju?",
-        "a": "Aregolandovo je načelo «što manje, što kraće». Kategorije: profil Aregoland → do brisanja. Predmemorija profila (pretraživanje imenika) → 3 dana. Push tokeni → 90 dana nakon zadnjeg heartbeata. Dnevnik nadzora skrbnika → 90 dana (GDPR čl. 15). «Nadgrobni spomenik» izbrisanih ID-ova → 30 dana. Izvanmrežne poruke → na poslužitelju se uopće ne pohranjuju (bez store-and-forward; čekaju lokalno kod pošiljatelja). Nginx zapisnici pristupa → uopće se ne zapisuju (web poslužitelj ne bilježi pristupe). Bez analitike, bez piksela za praćenje."
-      },
-      {
-        "q": "Što se događa kod gubitka uređaja bez EUDI?",
-        "a": "Bez EUDI novčanika tvoj AL-ID visi samo na tom jednom uređaju. Ako uređaja više nema, a nemaš lokalnu sigurnosnu kopiju, ID je izgubljen — nitko (ni Aregoland tim) ga ne može obnoviti jer je privatni ključ postojao samo na izgubljenom uređaju. Uređaj također ne možeš «prijaviti kao ukraden» jer bi za to bilo potrebno drugo sidro. Automatsko čišćenje nakon 90 dana samo uklanja račun. Za trenutačno brisanje: napiši e-poštu na support@aregoland.de. Pouka: s EUDI novčanikom uvijek imaš drugo sidro za obnovu — sigurnost od gubitka uređaja, ne nadzor."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Pretraži upute za korištenje …",
       "noResults": "Nema rezultata."

@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Ærlige svar på almindelige sikkerhedsspørgsmål — inklusive begrænsningerne.",
     "securityFaqBlock1": "Kryptering & lokal sikkerhed",
     "securityFaqBlock2": "Slet konto & privatliv",
-    "securityFaqItems": [
-      {
-        "q": "Kan Aregoland læse mine samtaler med?",
-        "a": "Nej. Beskeder overføres direkte mellem enhederne via WebRTC og krypteres ende-til-ende med AES-256-GCM. Serveren ser kun signaleringsdata (SDP/ICE) — aldrig indholdet af beskeder. Der er ingen serverside-lagring af beskeder."
-      },
-      {
-        "q": "Hvad sker der med mine beskeder, når jeg sletter dem?",
-        "a": "Ved sletning «For begge» sendes et krypteret slettesignal til modtagerens enhed. Der fjernes beskeden fra det lokale lager. Hvis modtageren er offline, når signalet først frem, når begge enheder er online samtidig. Indtil da bliver beskeden på modtagerens enhed."
-      },
-      {
-        "q": "Hvad hvis min telefon bliver stjålet?",
-        "a": "Dine beskeder ligger i browserens lokale lager (localStorage). Den, der har fysisk adgang til din oplåste enhed, kan læse dem. Aregoland kan ikke forhindre det — det er en grænse for enhver app på klientsiden. Beskyt din enhed med en stærk låsekode."
-      },
-      {
-        "q": "Beskytter Aregoland mod Pegasus eller statslig overvågning?",
-        "a": "Nej, ærligt talt ikke pålideligt. Pegasus og lignende spyware opererer på operativsystemniveau og kan læse skærmindholdet, før krypteringen træder i kraft. Mod det kan ingen app beskytte fuldstændigt. Vores ende-til-ende-kryptering beskytter mod medlæsning under transporten — ikke mod kompromitterede enheder."
-      },
-      {
-        "q": "Bliver offline-beskeder gemt midlertidigt et sted?",
-        "a": "Beskeder, der ikke kan leveres med det samme, havner i en lokal kø på din enhed. De sendes, så snart P2P-forbindelsen er aktiv igen. Der er i øjeblikket ingen serverside-store-and-forward — hvis de to enheder ikke er online samtidig, venter beskeden lokalt."
-      },
-      {
-        "q": "Hvor sikker er krypteringen?",
-        "a": "Hver session genererer nye ECDH-nøgler (P-256). Deraf udledes en AES-256-GCM sessionsnøgle. Hver besked får sin egen tilfældige IV. Det giver forward secrecy pr. session — en kompromitteret nøgle påvirker ikke tidligere sessioner."
-      },
-      {
-        "q": "Hvor længe opbevares serverdata?",
-        "a": "Aregolands princip er «så lidt som muligt, så kort som muligt». Kategorier: Aregoland-profil → indtil sletning. Profil-cache (katalogsøgning) → 3 dage. Push-tokens → 90 dage efter sidste heartbeat. Værgens revisionslog → 90 dage (GDPR art. 15). «Gravsten» for slettede ID'er → 30 dage. Offline-beskeder → gemmes slet ikke på serveren (ingen store-and-forward; de venter lokalt hos afsenderen). Nginx-adgangslogs → skrives slet ikke (webserveren logger ikke adgange). Ingen analytics, ingen tracking-pixel."
-      },
-      {
-        "q": "Hvad sker der ved tab af enhed uden EUDI?",
-        "a": "Uden EUDI-wallet hænger dit AL-ID kun på den ene enhed. Er enheden væk, og du ikke har en lokal backup, er ID'et væk — ingen (heller ikke Aregoland-teamet) kan gendanne det, fordi den private nøgle kun fandtes på den tabte enhed. Du kan heller ikke «melde enheden stjålet», fordi det ville kræve et andet anker. Automatisk oprydning efter 90 dage rydder kontoen væk af sig selv. For øjeblikkelig sletning: send en e-mail til support@aregoland.de. Lære: med EUDI-wallet har du altid et andet gendannelsesanker — sikkerhed mod tab af enhed, ikke overvågning."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Søg i brugervejledningen …",
       "noResults": "Ingen resultater."

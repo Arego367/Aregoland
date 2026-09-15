@@ -150,8 +150,11 @@ const {
   bumpCalendarPendingAttempts, flushCalendarPendingQueue,
   buildCalendarInviteMessage, registerCalendarContactRebuilders,
 } = await import("../src/app/lib/calendar-invitations.ts");
-const { recordContactSend, markPacketSent, packetKey, getContactRebuilder, MAX_UNACKED_SEND_ATTEMPTS } =
+const { recordContactSend, markPacketSent, packetKey, getContactRebuilder } =
   await import("../src/app/lib/contact-delivery.ts");
+// 1831: Der Deckel ist ein Spalten-Wert geworden, und er wirft nichts mehr raus.
+const { quietAfterFor, tryingEnded } = await import("../src/app/lib/delivery-pipeline.ts");
+const DECKEL = quietAfterFor("calendar");
 const { saveCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
 
@@ -349,9 +352,15 @@ const histVon = (roomId) => {
 // ── Abschnitt 4: die Outbox wird nicht zur ewigen ───────────────────────────
 //
 // Die andere Richtung. Ein Alt-Client kennt `_ob` nicht und quittiert nie; ohne
-// Deckel laege der Termin dann fuer immer da und ginge bei jedem Verbinden noch
-// einmal hinaus. Gemessen an BEIDEN Enden: bei MAX-1 Durchlaeufen liegt er, beim
-// MAX-ten ist er weg.
+// Deckel ginge der Termin bei jedem Verbinden noch einmal hinaus. Gemessen an
+// BEIDEN Enden: bei MAX-1 Durchlaeufen wird weiter gesendet, beim MAX-ten hoert
+// es auf.
+//
+// 1831 HAT DAS ANDERE ENDE UMGEDREHT: Bis dahin FLOG der Termin am Deckel aus
+// der Warteschlange — still, und der Absender erfuhr es nie (**P16**). Jetzt
+// endet nur das Versuchen; der Eintrag bleibt liegen und steht beim Absender
+// als „nicht zugestellt". Genau das misst dieser Abschnitt seither: dass nichts
+// mehr hinausgeht UND dass der Eintrag noch da ist.
 {
   store.clear();
   const raum = raumVon(ICH, BEA);
@@ -371,17 +380,32 @@ const histVon = (roomId) => {
     sendEventAlternativeProposal: async () => true,
   };
 
-  for (let i = 1; i < MAX_UNACKED_SEND_ATTEMPTS; i++) await flushCalendarPendingQueue(stummerManager, raum);
+  ok(DECKEL === 8, "Vorbedingung: die Termin-Zeile traegt den Deckel 8");
+  for (let i = 1; i < DECKEL; i++) await flushCalendarPendingQueue(stummerManager, raum);
   ok(loadCalendarPending(raum).length === 1,
-     `nach ${MAX_UNACKED_SEND_ATTEMPTS - 1} unquittierten Durchlaeufen liegt der Termin noch`);
-  ok(versuche === MAX_UNACKED_SEND_ATTEMPTS - 1,
+     `nach ${DECKEL - 1} unquittierten Durchlaeufen liegt der Termin noch`);
+  ok(versuche === DECKEL - 1,
      `Gegenprobe: er ist dabei wirklich jedes Mal losgeschickt worden (${versuche})`);
 
   await flushCalendarPendingQueue(stummerManager, raum);
-  ok(loadCalendarPending(raum).length === 0,
-     `beim ${MAX_UNACKED_SEND_ATTEMPTS}. wirft der Deckel ihn raus`);
+  const amDeckel = loadCalendarPending(raum);
+  ok(amDeckel.length === 1,
+     `beim ${DECKEL}. bleibt der Termin liegen — er verschwindet nicht mehr still (1831)`);
+  ok(tryingEnded(amDeckel[0]?.triesUntil),
+     "…aber sein Versuchen ist vorbei: er steht beim Absender als „nicht zugestellt\"");
   ok((histVon(raum)?.entries?.length ?? 0) === 0,
-     "…samt seiner Sende-Historie — sonst liefe der Delta-Nachlieferer ewig weiter");
+     "…und seine Sende-Historie ist weg — sonst liefe der Delta-Nachlieferer ewig weiter");
+
+  // Und das ist der Punkt, an dem „vorbei" wirklich vorbei ist: der naechste
+  // Durchgang schickt NICHTS mehr. Ohne diese Gegenprobe hiesse „liegt noch da"
+  // nur, dass niemand aufgeraeumt hat.
+  const vorherigeVersuche = versuche;
+  await flushCalendarPendingQueue(stummerManager, raum);
+  await flushCalendarPendingQueue(stummerManager, raum);
+  ok(versuche === vorherigeVersuche,
+     `nach dem Deckel geht nichts mehr hinaus (${versuche} Versuche, unveraendert)`);
+  ok(loadCalendarPending(raum).length === 1,
+     "…und der Termin liegt weiter beim Absender, mit seinem Inhalt");
 
   // UND DIE GEGENPROBE ZUM DECKEL: ein Eintrag OHNE Quittungs-Kennung (RSVP,
   // Vorschlag, Slot-Anfrage) faellt weiter beim ERSTEN Erfolg raus. Ohne sie

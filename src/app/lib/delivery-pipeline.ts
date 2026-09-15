@@ -556,16 +556,123 @@ export type AskRule =
   | { asks: "never"; why: string };
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 7 — wann das Versuchen endet
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Sieben Tage. Die Frist einer Sendung zwischen Menschen (**S2**).
+ *
+ * Die Zahl ist gegriffen und nicht errechnet — Aras, 1801w: „30 Tage ist viel
+ * zu lang denke ich, keiner bleibt solange offline […] Ich würde hier 7 Tage
+ * vorschlagen aber das nur nach meinem Gefühl." Sie steht hier EINMAL und wird
+ * von den Zeilen geholt; eine zweite Zahl daneben liefe von dieser weg.
+ */
+export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Der Deckel gegen eine Gegenseite, die NIMMT und nie quittiert.
+ *
+ * Stand bis hierher als `MAX_UNACKED_SEND_ATTEMPTS` in `contact-delivery.ts` —
+ * eine Zahl für alle Sorten, neben der Tabelle. Jetzt ist er ein SPALTEN-WERT:
+ * jede Zeile sagt selbst, ob er für sie gilt, und eine Sorte ohne
+ * Quittungs-Weg kann ihn gar nicht erst behaupten (**A20**).
+ */
+export const UNACKED_SEND_CAP = 8;
+
+/**
+ * Wann hört das Gerät auf, diese Sorte zuzustellen?
+ *
+ * BIS HIERHER GAB DIE TABELLE AUF DIESE FRAGE KEINE ANTWORT, und das war nicht
+ * dasselbe wie „es hört nie auf": Gegen eine Gegenseite, die verbunden ist und
+ * schweigt, war nach acht Durchläufen Schluss — still, und bei einer Datei
+ * waren die Bytes dann weg, weil die Datei-Warteschlange der Byte-Speicher ist
+ * (gemessen, 1801s §2 und 1801t §6). Nur der ehrlich Abwesende hatte keine
+ * Frist. Ein Ende gab es also, es stand nur nirgends, und niemand erfuhr davon.
+ *
+ * DREI MECHANIKEN GEHEN IN DIESE SPALTE AUF, statt nebeneinander zu stehen
+ * (**A20**): der Acht-Versuche-Deckel (hing an `clearedBy: "ack"`, nicht an der
+ * Sorte), die Kreis-Sorten auf `own-send-ok` (deren Eintrag der erste
+ * Sende-Erfolg räumt) und der ungedeckelte Delta-Nachlieferer. Keine davon
+ * WIRFT den Eintrag noch weg — sie beenden nur das Versuchen.
+ *
+ * WAS DANACH PASSIERT, UND DAS IST DER UNTERSCHIED ZU VORHER: Die Sendung
+ * bleibt beim Absender liegen, samt Datei-Bytes, und steht dort als „nicht
+ * zugestellt" (**P16**, 1831d/1834). „Erneut senden" beginnt eine neue Frist.
+ * Einen GRUND trägt der Zustand nicht — auch nicht maschinenlesbar, den eine
+ * Oberfläche später doch zeigen könnte.
+ *
+ * DAS ENDE HAT DREI AUSLÖSER, UND ALLE DREI SCHREIBEN DASSELBE FELD
+ * (`triesUntil`, siehe {@link triesUntilFor}): die Frist läuft ab, der Deckel
+ * ist erreicht, oder die Gegenseite hat den Absender gesperrt — dann sofort
+ * (**S2** „Warten hat eine Frist — ein Nein kommt sofort", Aras 1831h). Weil
+ * alle drei dasselbe Feld setzen, gibt es hinterher kein Datum, an dem sich
+ * ablesen ließe, WELCHER es war.
+ */
+export type ExpiryRule =
+  | {
+      /** Es gibt eine Frist — nach ihr wird nicht mehr versucht. */
+      ends: "deadline";
+      /** Die Frist ab dem Vormerken, in Millisekunden. */
+      afterMs: number;
+      /**
+       * Nach so vielen ERFOLGREICHEN Sende-Durchläufen OHNE Quittung ist
+       * ebenfalls Schluss — eine Gegenseite, die die Bytes nimmt und nie
+       * quittiert, bekäme sonst bis zum Frist-Ende bei jedem Verbinden alles
+       * noch einmal. Offline-Fehlversuche zählen NICHT mit; wer weg war und
+       * zurückkommt, bekommt es (**S2**).
+       *
+       * `null` heißt: diese Zeile hat keinen Quittungs-Weg, an dem sich ein
+       * unquittierter Durchlauf überhaupt erkennen ließe — dann trägt sie
+       * einen Satz, warum.
+       */
+      quietAfter: number | null;
+      why: string;
+    }
+  /** Diese Sorte wartet gar nicht — es gibt nichts, dessen Versuchen enden könnte. */
+  | { ends: "nothing-waits"; why: string };
+
+/**
+ * Warum sieben Tage — derselbe Grund für jede Sorte, die zwischen Menschen
+ * wartet, darum einmal (wie {@link GROUP_ASK_WHY}).
+ */
+const SEVEN_DAYS_WHY =
+  "Die Frist einer Sendung zwischen Menschen — sieben Tage, gegriffen von Aras (1801w). Sie ist für alle Empfänger gleich: dass die Gegenseite abwesend ist, sieht der Absender nicht, auch nicht am Verfall (**P9**). Wer länger weg ist, sagt es mit einer Abwesenheits-Antwort; solange sie gilt, wartet die Sendung. Was hier NICHT unter die Frist fällt, ist die Sperre: bei ihr weiß das Gerät, dass nichts ankommt, und hört sofort auf (**S2**).";
+
+/**
+ * Warum die Kreis-Sorten ohne Quittungs-Weg keinen Deckel tragen — derselbe
+ * Grund für alle drei.
+ */
+const OWN_SEND_OK_QUIET_WHY =
+  "Kein Deckel, weil es nichts zu deckeln gibt: Diese Zeile räumt ihren Eintrag auf den eigenen Sende-Erfolg hin (`own-send-ok`), ein unquittierter Durchlauf kann also gar nicht entstehen. Was heute nach EINEM Versuch verschwand, verschwindet nicht mehr — der Eintrag bleibt bis zum Sende-Erfolg oder bis zur Frist liegen. Einen Quittungs-Weg im Kreis zu erfinden ist eine eigene Entscheidung und keine Nebenwirkung dieser Spalte (siehe `ask`).";
+
+/** Die Frist-Zeile jeder Sorte, die auf eine Quittung wartet. */
+const DEADLINE_WITH_CAP = {
+  ends: "deadline",
+  afterMs: SEVEN_DAYS_MS,
+  quietAfter: UNACKED_SEND_CAP,
+  why: SEVEN_DAYS_WHY,
+} as const satisfies ExpiryRule;
+
+/** Die Frist-Zeile der Kreis-Sorten ohne Quittungs-Weg. */
+const DEADLINE_WITHOUT_CAP = {
+  ends: "deadline",
+  afterMs: SEVEN_DAYS_MS,
+  quietAfter: null,
+  why: `${SEVEN_DAYS_WHY} ${OWN_SEND_OK_QUIET_WHY}`,
+} as const satisfies ExpiryRule;
+
+/* ────────────────────────────────────────────────────────────────────────────
  * Die Zeile
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Eine vollständige Sorten-Zeile: alle sechs Spalten, keine optional.
+ * Eine vollständige Sorten-Zeile: alle sieben Spalten, keine optional.
  *
  * Kein Feld ist `?`. Das ist der Riegel — wer eine Sorte anlegt und eine Spalte
  * offen lässt, bekommt einen Übersetzungsfehler, keine stille Vorgabe. Die
- * sechste (`ask`) kam mit 1816 dazu, und genau so: jede Zeile musste sie im
- * selben Zug beantworten, auch die, die nicht fragen.
+ * sechste (`ask`) kam mit 1816 dazu, die siebte (`expiry`) mit 1831, und beide
+ * genau so: jede Zeile musste sie im selben Zug beantworten, auch die, die
+ * nicht fragt und die, die gar nicht wartet.
  */
 export interface DeliveryRule {
   targets: TargetRule;
@@ -574,6 +681,7 @@ export interface DeliveryRule {
   mirror: MirrorRule;
   offline: OfflineRule;
   ask: AskRule;
+  expiry: ExpiryRule;
 }
 
 /**
@@ -612,6 +720,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "message-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -640,6 +749,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Prüfer, 1801s §3; seit dem schlanken Umschlag, Card 0.70, rund 1,01) — und
     // das, obwohl die Gegenseite sie hat, wenn nur ihre Quittung verlorenging.
     ask: { asks: "before-resend", by: "message-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -691,6 +801,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -729,6 +840,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["cal_event", "cal_invitation"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -747,6 +859,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -765,6 +878,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -801,6 +915,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -844,6 +959,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
@@ -869,6 +985,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     ask: {
       asks: "never",
       why: "Ein Anruf wird nie nachgesendet (`parkAt: none`) — es gibt kein Nachsenden, vor dem gefragt werden könnte. Was nicht jetzt klingelt, klingelt gar nicht.",
+    },
+    expiry: {
+      ends: "nothing-waits",
+      why: "Ein Anruf wartet nicht (`parkAt: \"none\"`) — es gibt keinen Eintrag, dessen Versuchen enden könnte. Das Klingel-Fenster ist die Frist, und es steht in der Offline-Spalte: 20 s, dann „nicht erreichbar\". Eine Zahl hier wäre eine zweite Frist neben jener.",
     },
   },
 
@@ -897,6 +1017,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     ask: {
       asks: "never",
       why: "Wie beim 1:1-Anruf: nichts wartet, also wird nichts nachgesendet. Die Wiederholung innerhalb des Klingel-Fensters ist kein Nachsenden aus einer Warteschlange, sondern dasselbe Klingeln.",
+    },
+    expiry: {
+      ends: "nothing-waits",
+      why: "Das Gruppen-Klingeln wartet nicht (`parkAt: \"none\"`) — wie beim 1:1-Anruf ist das Klingel-Fenster die Frist, und es steht in der Offline-Spalte. Ein Klingeln, das zehn Minuten später nachgeholt wird, ist schlimmer als keines.",
     },
   },
 
@@ -931,6 +1055,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     ask: {
       asks: "never",
       why: "Das Haus geht nicht durch diese Tür (`server-relay`, 1646) und hält beim Absender nichts vor (**S2**) — es gibt keine Warteschlange, die vor einem Nachsenden fragen könnte.",
+    },
+    expiry: {
+      ends: "nothing-waits",
+      why: "Das Haus wartet beim Absender nicht (`parkAt: \"none\"`): Der Beitrag geht einmal in den Relay-Raum, der Server puffert nicht (**S2**), und was verpasst wurde, holen die Mitglieder über ihre Hochwasser-Marke. Es gibt nichts, dessen Versuchen enden könnte — und darum auch nichts, was als „nicht zugestellt\" liegen bliebe. Der Haus-Transport ist als Ganzes offen (1646); eine Frist hier zu erfinden hieße, etwas zuzusagen, was diese Zeile nicht ausführt.",
     },
   },
 
@@ -976,8 +1104,8 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       // Historie ohne passenden Nachlieferer trüge nur ein, was niemand abholen
       // kann. Gegen die Doppel-Übertragung zweier gleichzeitig anlaufender
       // Nachsende-Wege steht die Paket-Drossel (`wasRecentlySent`), gegen eine
-      // nie quittierende Gegenseite der Deckel (`MAX_UNACKED_SEND_ATTEMPTS`) —
-      // beides wie beim 1:1-Text.
+      // nie quittierende Gegenseite der Deckel der Frist-Spalte
+      // (`expiry.quietAfter`) — beides wie beim 1:1-Text.
       sendHistory: false,
       resend: "flush",
     },
@@ -991,6 +1119,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // Frage läuft je Paar-Raum und antwortet nur über das, was DIESE Gegenseite
     // MIR selbst quittiert hat.
     ask: { asks: "before-resend", by: "message-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -1023,6 +1152,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // 1758: wie die Kreis-Nachricht — und hier wiegt die Frage am schwersten,
     // weil ein unnötiges Nachsenden das ganze Foto noch einmal überträgt.
     ask: { asks: "before-resend", by: "message-ack" },
+    expiry: DEADLINE_WITH_CAP,
   },
 
   /**
@@ -1055,6 +1185,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["group"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
   },
 
   /**
@@ -1089,6 +1220,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     },
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
   },
 
   /**
@@ -1120,8 +1252,90 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     mirror: { via: "pot", pots: ["moment"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
   },
 };
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Die Frist lesen — die einzige Stelle, an der jemand fragt „wie lange noch?"
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Bis wann wird eine JETZT vorgemerkte Sendung dieser Sorte versucht?
+ *
+ * `null`: die Sorte wartet gar nicht — dann gibt es auch keinen Eintrag, der
+ * eine Frist tragen könnte.
+ *
+ * Jede Warteschlange schreibt diesen Wert beim Vormerken in ihren Eintrag
+ * (`triesUntil`) und rechnet ihn nie neu aus. Eine Frist, die bei jedem Lesen
+ * neu vom Jetzt aus gerechnet würde, liefe nie ab.
+ */
+export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
+  const expiry = DELIVERY_RULES[kind].expiry;
+  return expiry.ends === "deadline" ? from + expiry.afterMs : null;
+}
+
+/**
+ * Nach wie vielen erfolgreichen, unquittierten Durchläufen ist bei dieser Sorte
+ * Schluss? `null`: kein Deckel (die Zeile sagt in ihrem `why`, warum).
+ */
+export function quietAfterFor(kind: DeliveryKind): number | null {
+  const expiry = DELIVERY_RULES[kind].expiry;
+  return expiry.ends === "deadline" ? expiry.quietAfter : null;
+}
+
+/**
+ * Ist das Versuchen für diesen Eintrag vorbei?
+ *
+ * Die Frage stellt sich VOR jedem Sende-Versuch und für die Anzeige beim
+ * Absender — und beide bekommen dieselbe Antwort aus demselben Feld. Ein
+ * Eintrag, dessen Versuchen vorbei ist, bleibt liegen: er steht beim Absender
+ * als „nicht zugestellt" und kann erneut gesendet werden (**P16**).
+ *
+ * `undefined`/`null` heißt „noch keine Frist gesetzt" und damit NICHT vorbei —
+ * das ist der Bestands-Eintrag aus der Zeit vor der Spalte. Er bekommt seine
+ * Frist beim nächsten Durchgang seiner Warteschlange (**S15**).
+ */
+export function tryingEnded(triesUntil: number | null | undefined, now: number = Date.now()): boolean {
+  return typeof triesUntil === "number" && Number.isFinite(triesUntil) && now >= triesUntil;
+}
+
+/**
+ * Die LÄNGSTE Frist der ganzen Tabelle.
+ *
+ * Für die Stellen, die nicht je Sorte rechnen können, weil sie die Sorte gar
+ * nicht führen — die Sende-Historie der 1:1-Leitung ist die eine
+ * (`contact-delivery.ts`): sie kennt Paket-Arten (`msg`, `task_invite`), nicht
+ * Zeilen. Sie hält damit im Zweifel etwas zu lange statt zu kurz, und das ist
+ * die richtige Richtung: zu kurz hieße, etwas nicht mehr nachzuliefern, das
+ * seine Frist noch hat.
+ *
+ * Gerechnet statt hingeschrieben — wer eine Zeile ändert, ändert diese Zahl mit.
+ */
+export function longestDeadlineMs(): number {
+  let max = 0;
+  for (const rule of Object.values(DELIVERY_RULES)) {
+    if (rule.expiry.ends === "deadline" && rule.expiry.afterMs > max) max = rule.expiry.afterMs;
+  }
+  return max;
+}
+
+/**
+ * Die Frist eines Eintrags, der noch keine trägt — der Bestands-Fall.
+ *
+ * Gibt `null` zurück, wenn schon eine dasteht (dann ist nichts zu tun) oder
+ * wenn die Sorte gar nicht wartet. Die Warteschlange schreibt das Ergebnis in
+ * ihren Eintrag; gerechnet wird ab JETZT, weil es für einen Bestands-Eintrag
+ * keinen ehrlicheren Anfang gibt.
+ */
+export function missingTriesUntil(
+  kind: DeliveryKind,
+  triesUntil: number | null | undefined,
+  now: number = Date.now(),
+): number | null {
+  if (typeof triesUntil === "number" && Number.isFinite(triesUntil)) return null;
+  return triesUntilFor(kind, now);
+}
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Tür

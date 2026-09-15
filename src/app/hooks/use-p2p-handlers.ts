@@ -11,6 +11,8 @@ import {
   isGroupMessageQueued, isGroupFileQueued,
   type PendingMessage, type PendingFile,
   bumpPendingMessageAttempts, bumpPendingFileAttempts,
+  setPendingOrderDeadlines, setPendingFileDeadlines,
+  endPendingMessageTrying, endPendingFileTrying,
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
@@ -28,7 +30,6 @@ import {
   wasRecentlySent,
   unmarkPacketSent,
   packetKey,
-  MAX_UNACKED_SEND_ATTEMPTS,
 } from "@/app/lib/contact-delivery";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
 import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/lib/chat-media";
@@ -163,6 +164,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced } from "@/app/lib/delivery-queue";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
+import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -1270,6 +1272,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Flush wartet auf dieselbe Antwort, statt eine zweite zu stellen.
         await askBeforeResend(manager, roomId);
 
+        // 1831: Bestands-Einträge bekommen ihre Frist, bevor der Lauf sie
+        // ansieht (**S15**) — danach trägt jeder Eintrag eine.
+        setPendingOrderDeadlines(roomId);
         const pending = loadPendingMessages(roomId);
         if (pending.length > 0) {
           // Reihenfolge wahren: bricht eine Nachricht ab, stoppen wir — der nächste
@@ -1282,7 +1287,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
           const delivered1to1: string[] = [];     // 802: bleiben in der Queue (Quittung räumt) — nur fürs Log
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
-          const cappedRemove: string[] = [];       // 802: Einträge am Attempts-Deckel → raus
+          // 1758/1831: nur noch der Kreis-Eintrag an eine Gegenseite OHNE
+          // Kreis-Quittung („gesendet = raus"). Der Attempts-Deckel füllt diese
+          // Liste nicht mehr — er beendet das Versuchen, statt zu entfernen.
+          const cappedRemove: string[] = [];
           const expired: string[] = [];
           // 1817: Der Topf-Eintrag neben der Ansicht — er trägt, was die
           // Ansicht nicht braucht und die zwei Regeln unten brauchen: wer den
@@ -1292,6 +1300,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             (flushPeerId ? loadOrders(flushPeerId) : []).map((o) => [o.receipt, o] as const),
           );
           for (const item of pending) {
+            // 1831: Ist das Versuchen vorbei — Frist abgelaufen, Deckel
+            // erreicht oder die Gegenseite hat gesperrt —, wird nicht mehr
+            // gesendet. Der Eintrag BLEIBT: er steht beim Absender als „nicht
+            // zugestellt" und kann erneut gesendet werden (**P16**). Bis 1831
+            // flog er hier still aus der Warteschlange.
+            if (tryingEnded(item.triesUntil)) {
+              // Der Delta-Nachlieferer liest aus der Sende-Historie, nicht aus
+              // dieser Warteschlange — ohne diese Zeile schickte er weiter.
+              forgetContactSend(roomId, 'msg', item.msgId);
+              continue;
+            }
             const order = orders.get(item.msgId);
             // ERKENNUNG VOR ZUSTELLUNG (1817k). Ein Gerät stellt nur an einen
             // Empfänger zu, der es dem richtigen Konto zurechnen kann; sonst
@@ -1349,8 +1368,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (!manager.peerSupportsGroupAck(roomId)) {
                 cappedRemove.push(item.msgId);
               } else {
+                // 1831: Der Deckel wirft nicht mehr raus — er beendet das
+                // Versuchen und schreibt dasselbe Feld wie die Frist.
                 const gn = bumpPendingMessageAttempts(roomId, item.msgId);
-                if (gn >= MAX_UNACKED_SEND_ATTEMPTS) cappedRemove.push(item.msgId);
+                const gcap = quietAfterFor('group-message');
+                if (gcap !== null && gn >= gcap) endPendingMessageTrying(roomId, item.msgId);
               }
               continue;
             }
@@ -1380,8 +1402,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
             // Sende-Durchläufen den Eintrag aufgeben (still blockierende Gegenseite).
             const n = bumpPendingMessageAttempts(roomId, item.msgId);
-            if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
-              cappedRemove.push(item.msgId);
+            const cap = quietAfterFor('message');
+            if (cap !== null && n >= cap) {
+              // 1831: Schluss mit dem Versuchen, aber der Eintrag bleibt liegen.
+              endPendingMessageTrying(roomId, item.msgId);
               forgetContactSend(roomId, 'msg', item.msgId);
             }
           }
@@ -1412,6 +1436,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Leitung ODER offline gesendet). Eigene Queue, weil Dateien chunked über
         // sendFile laufen — sonst ginge eine vom Kind-Schutz blockierte Datei still
         // verloren. Gleiche Break-on-Fail-Semantik wie beim Text.
+        // 1831: wie beim Text — Bestands-Einträge bekommen ihre Frist, bevor
+        // der Lauf sie ansieht (**S15**).
+        await setPendingFileDeadlines(roomId);
         const pendingFiles = await loadPendingFiles(roomId);
         if (pendingFiles.length > 0) {
           // 664: Einträge mit `groupId` sind Gruppen-Dateien — Flush über
@@ -1420,9 +1447,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
           const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
           const fileRemoveNow: string[] = [];    // 802: 1:1 an Alt-Peer (quittiert Dateien nie) → gesendet = raus
-          const fileCappedRemove: string[] = []; // 802: 1:1 quittungs-fähig am Attempts-Deckel
           const fileExpired: string[] = [];
           for (const f of pendingFiles) {
+            // 1831: Versuchen vorbei → nicht mehr senden, aber liegen lassen —
+            // SAMT BYTES. Diese Warteschlange IST der Byte-Speicher des
+            // Nachsendens; bis hierher waren die Bytes am Deckel weg (1801t §6),
+            // und „erneut senden" braucht sie (**P16**).
+            if (tryingEnded(f.triesUntil)) {
+              forgetContactSend(roomId, 'file', f.msgId);
+              continue;
+            }
             if (f.groupId) {
               if (!fileMe || !filePeerId) break;
               const members = loadGroupMembers(f.groupId);
@@ -1463,8 +1497,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (!gfAcked) {
                 fileRemoveNow.push(f.msgId);
               } else {
+                // 1831: Der Deckel beendet das Versuchen, er wirft nichts weg.
                 const gfn = await bumpPendingFileAttempts(roomId, f.msgId);
-                if (gfn >= MAX_UNACKED_SEND_ATTEMPTS) fileCappedRemove.push(f.msgId);
+                const gfcap = quietAfterFor('group-file');
+                if (gfcap !== null && gfn >= gfcap) await endPendingFileTrying(roomId, f.msgId);
               }
               continue;
             }
@@ -1493,8 +1529,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (!ok) break;
             if (manager.peerSupportsDelivery(roomId)) {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);
-              if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
-                fileCappedRemove.push(f.msgId);
+              const fcap = quietAfterFor('file');
+              if (fcap !== null && n >= fcap) {
+                // 1831: Schluss mit dem Versuchen — die Datei bleibt samt Bytes liegen.
+                await endPendingFileTrying(roomId, f.msgId);
                 forgetContactSend(roomId, 'file', f.msgId);
               }
             } else {
@@ -1508,7 +1546,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // weg", auch das Verfallene und das am Deckel.
           const fileWeg = [
             ...await removePendingFiles(roomId, fileExpired),
-            ...await removePendingFiles(roomId, fileCappedRemove),
             ...await removePendingFiles(roomId, fileRemoveNow),
           ];
           markiereKreisWegVonMir([], Promise.resolve(fileWeg));

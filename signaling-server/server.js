@@ -30571,6 +30571,37 @@ wss.on('connection', (ws, req) => {
         const eigen = leitungsKennung(betrachter);
         return liste.some((p) => p !== betrachter && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
       };
+      // 1831: DAS NEIN BEIM VERBINDUNGSAUFBAU. Ist der Paar-Raum durch eine
+      // Sperre getrennt, sagt der Server es der Leitung — und ihr Gerät hoert
+      // auf zu senden, statt sieben Tage weiterzuprobieren und dabei auch noch
+      // ueber den Boten zu gehen (Aras, 1831h; **S2** „Warten hat eine Frist —
+      // ein Nein kommt sofort").
+      //
+      // BIS HIERHER SAH EIN SPERRENDER VON AUSSEN AUS WIE VERBUNDEN UND
+      // SCHWEIGEND (gemessen, Tester 1801s §2): der Raum wurde still in zwei
+      // Haelften geteilt, die Nutzlast lief ins Leere. Das war Absicht (1197f)
+      // und ist es nicht mehr — verborgen blieb die Sperre ohnehin nicht, wer
+      // seine Warteschlange auslas, sah sie.
+      //
+      // ZWEI BEDINGUNGEN, UND BEIDE STEHEN IN DIESER EINEN ZEILE:
+      //  * **Nur der Absender selbst, mit Nachweis seiner Kennung** (**S17**).
+      //    `leitungsKennung` ist die NACHGEWIESENE Kennung dieser Leitung, und
+      //    sie muss eine der beiden aus dem Raumnamen sein. Wer eine fremde
+      //    Kennung behauptet, erfaehrt hier nichts — er kann damit also nicht
+      //    abfragen, wer wen gesperrt hat.
+      //  * **Kein neuer Speicher** (**S2**). Gefragt wird die Sperr-Liste, die
+      //    ohnehin liegt (`aregoland_contact_bans`), ueber genau dieselbe
+      //    Funktion, die den Raum schon teilt. Eine Antwort beim
+      //    Verbindungsaufbau ist Vermittlung, kein Speichern.
+      //
+      // Das Feld sagt NICHT, wer gesperrt hat und nicht warum — nur, dass diese
+      // Leitung nichts hinueberbringt. Beide Seiten bekommen es, denn fuer beide
+      // stimmt es; welche Seite die sperrende ist, steht nicht darin.
+      const meineKennung = paarRaum ? leitungsKennung(ws) : null;
+      const abgewiesen = paarRaum
+        && meineKennung !== null
+        && (pairRoomMembers(joinRoomId) ?? []).includes(meineKennung)
+        && paarRaumGesperrt(joinRoomId);
       if (!sicht) {
         ws.send(JSON.stringify({ type: 'joined', room: joinRoomId }));
       } else {
@@ -30578,6 +30609,7 @@ wss.on('connection', (ws, req) => {
         ws.send(JSON.stringify({
           type: 'joined', peers: (eigene ?? sicht.basis).length, room: joinRoomId,
           ...(paarRaum ? { gegenseite: gegenseiteIn(eigene ?? [], ws) } : {}),
+          ...(abgewiesen ? { abgewiesen: true } : {}),
         }));
         for (const peer of sicht.basis) {
           if (peer === ws || peer.readyState !== 1) continue;

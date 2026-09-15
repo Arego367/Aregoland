@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Rehellisiä vastauksia yleisiin turvallisuuskysymyksiin — myös rajoitukset mukaan lukien.",
     "securityFaqBlock1": "Salaus ja paikallinen turvallisuus",
     "securityFaqBlock2": "Tilin poistaminen ja yksityisyys",
-    "securityFaqItems": [
-      {
-        "q": "Voiko Aregoland lukea keskustelujasi?",
-        "a": "Ei. Viestit siirtyvät suoraan laitteiden välillä WebRTC:n kautta, ja ne salataan päästä päähän AES-256-GCM-menetelmällä. Palvelin näkee vain signalointitiedot (SDP/ICE) — ei koskaan viestien sisältöä. Palvelimella ei tallenneta viestejä lainkaan."
-      },
-      {
-        "q": "Mitä viesteillesi tapahtuu, kun poistat ne?",
-        "a": "Kun poistat viestin valinnalla \"Molemmilta\", vastaanottajan laitteeseen lähetetään salattu poistosignaali. Siellä viesti poistetaan paikallisesta tallennustilasta. Jos vastaanottaja on offline-tilassa, signaali saapuu vasta, kun molemmat laitteet ovat samaan aikaan online-tilassa. Siihen asti viesti säilyy vastaanottajan laitteella."
-      },
-      {
-        "q": "Entä jos puhelimesi varastetaan?",
-        "a": "Viestisi sijaitsevat selaimen paikallisessa tallennustilassa (localStorage). Jos jollakulla on fyysinen pääsy lukitsemattomaan laitteeseesi, hän voi lukea ne. Aregoland ei voi estää tätä — se on raja, joka koskee kaikkia pelkästään laitteella toimivia sovelluksia. Suojaa laitteesi vahvalla lukituskoodilla."
-      },
-      {
-        "q": "Suojaako Aregoland Pegasukselta tai valtiolliselta valvonnalta?",
-        "a": "Rehellisesti sanottuna ei luotettavasti. Pegasus ja vastaavat vakoiluohjelmat toimivat käyttöjärjestelmätasolla ja voivat lukea näytön sisällön jo ennen kuin salaus ehtii vaikuttaa. Mikään sovellus ei voi suojata tältä täysin. Päästä päähän -salauksemme suojaa siirtotien salakuuntelulta — ei vaarantuneilta laitteilta."
-      },
-      {
-        "q": "Tallennetaanko offline-viestejä jonnekin väliaikaisesti?",
-        "a": "Viestit, joita ei voida toimittaa heti, päätyvät laitteesi paikalliseen jonoon. Ne lähetetään heti, kun P2P-yhteys on taas muodostettu. Palvelinpuolella ei tällä hetkellä ole store-and-forward-toimintoa — jos molemmat laitteet eivät ole samaan aikaan online-tilassa, viesti odottaa paikallisesti."
-      },
-      {
-        "q": "Kuinka turvallinen salaus on?",
-        "a": "Jokainen istunto luo uudet ECDH-avaimet (P-256). Niistä johdetaan AES-256-GCM-istuntoavain. Jokainen viesti saa oman satunnaisen IV:n. Tämä tarjoaa istuntokohtaisen forward secrecyn — vaarantunut avain ei vaikuta aiempiin istuntoihin."
-      },
-      {
-        "q": "Kuinka kauan palvelintietoja säilytetään?",
-        "a": "Aregolandin periaate on \"mahdollisimman vähän, mahdollisimman lyhyeksi aikaa\". Kategoriat: Aregoland-profiili → poistoon asti. Profiilivälimuisti (hakemistohaku) → 3 päivää. Push-tokenit → 90 päivää viimeisimmästä heartbeatista. Huoltajan tarkastusloki → 90 päivää (GDPR 15 artikla). Poistettujen ID:iden \"hautakivi\" → 30 päivää. Offline-viestit → niitä ei tallenneta palvelinpuolella lainkaan (ei store-and-forwardia; ne odottavat paikallisesti lähettäjän laitteella). Nginx-pääsylokit → ei kirjoiteta lainkaan (verkkopalvelin ei kirjaa pyyntöjä). Ei analytiikkaa, ei seurantapikseliä."
-      },
-      {
-        "q": "Mitä tapahtuu, jos laite katoaa ilman EUDI-lompakkoa?",
-        "a": "Ilman EUDI-lompakkoa AL-ID:si on sidottu vain siihen yhteen laitteeseen. Jos laite katoaa eikä sinulla ole paikallista varmuuskopiota, ID on poissa — kukaan (ei edes Aregoland-tiimi) ei voi palauttaa sitä, koska yksityinen avain oli olemassa vain kadonneella laitteella. Et voi myöskään ilmoittaa laitetta \"varastetuksi\", koska siihen tarvittaisiin toinen ankkuri. 90 päivän automaattinen siivous poistaa tilin automaattisesti. Välitöntä poistoa varten: lähetä sähköpostia osoitteeseen support@aregoland.de. Opetus: EUDI-lompakon kanssa sinulla on aina toinen palautusankkuri — turvaa laitteen katoamista vastaan, ei valvontaa varten."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Hae käyttöohjeesta …",
       "noResults": "Ei tuloksia."

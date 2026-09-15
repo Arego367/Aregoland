@@ -192,7 +192,8 @@ export interface P2PIdentityInfo {
  * Sende-Ack-ID, die vor dem Senden an den Warteschlangen-Eintrag gebunden wird; der
  * Empfänger echot sie im generischen `pkt_ack` zurück, der Absender räumt daraufhin
  * den Eintrag (`removeTaskPendingByAckIds`). Alte Clients ignorieren das Feld — dann
- * greift der Sende-Deckel (`MAX_UNACKED_SEND_ATTEMPTS`) statt der Quittung.
+ * greift der Deckel der Frist-Spalte (`expiry.quietAfter`) statt der Quittung:
+ * er beendet dann das Versuchen, er wirft den Eintrag nicht weg (1831).
  */
 export interface AckablePacket {
   _ob?: string;
@@ -724,6 +725,20 @@ interface Conn {
    *  Dauerschleife (RENEGOTIATE_IDLE_RETRY_MS). Ein echter neuer Anstoß
    *  (Erfolg, peer_joined, ensureFreshConnection) setzt sie zurück. */
   renegotiateSlow?: boolean;
+  /**
+   * 1831: Der Server hat beim Beitritt gesagt, dass dieser Paar-Raum durch eine
+   * SPERRE getrennt ist — über diese Leitung kommt nichts hinüber.
+   *
+   * Solange das steht, wird gar nicht mehr aufgebaut: keine Treppe, kein
+   * Stups, keine TURN-Zuteilung. Aras, 1831h: „wir wollen das die Sende box
+   * diese Nachricht sofort aufhört zu senden und nicht 7 Tage weiter versucht,
+   * wenn die Versuche nicht klappt, wird er es auch durch TURN versuchen.
+   * Nichts davon wollen wir."
+   *
+   * Es hebt sich von selbst auf: der nächste Beitritt meldet nichts mehr,
+   * sobald die Sperre weg ist, und setzt das Feld zurück.
+   */
+  pairRefused?: boolean;
   /** 740: Wie viele FREMDE Sockets im Signaling-Room sind. Kein lokales
    *  Mitzählen, sondern absoluter Abgleich: `joined`, `peer_joined` und
    *  `peer_left` tragen die Live-Room-Größe (`peers`) vom Server — jeder
@@ -1768,6 +1783,28 @@ function emitPairPeerPresent(roomId: string): void {
   }
 }
 
+/**
+ * 1831 — Über diesen Paar-Raum kommt nichts hinüber: die Gegenseite hat den
+ * Absender gesperrt (oder umgekehrt). Der Server sagt es beim Beitritt, und
+ * zwar nur der nachgewiesenen Kennung selbst (**S17**).
+ *
+ * Wer es hört, beendet das Versuchen seiner wartenden Sendungen — sie bleiben
+ * beim Absender als „nicht zugestellt" liegen (**P16**, **S2**). Ein Ereignis
+ * statt eines Imports, aus demselben Grund wie oben: sonst entstünde hier ein
+ * Kreis zu den Warteschlangen.
+ *
+ * Das Ereignis trägt KEINEN Grund. Es sagt, was das Gerät weiß — dass nichts
+ * ankommt —, nicht, warum.
+ */
+export const PAIR_REFUSED_EVENT = 'aregoland-pair-refused';
+function emitPairRefused(roomId: string): void {
+  try {
+    window.dispatchEvent(new CustomEvent(PAIR_REFUSED_EVENT, { detail: { roomId } }));
+  } catch {
+    /* kein window (Test) */
+  }
+}
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
 
@@ -2052,6 +2089,12 @@ export class P2PManager {
    */
   private scheduleRenegotiate(c: Conn) {
     if (c.destroyed || c.renegotiateTimer) return;
+    // 1831: Gegen eine Sperre wird gar nicht mehr aufgebaut. Das ist der
+    // Unterschied zu jedem anderen Grund, aus dem die Treppe hier stehenbleibt:
+    // die übrigen sind „im Moment nicht", dieser ist „nicht". Er hebt sich beim
+    // nächsten Beitritt ohne Nein von selbst auf — es gibt also keinen
+    // Schalter, der ihn dauerhaft macht (**S12**).
+    if (c.pairRefused) return;
     // 740: Room sicher leer (Gegenseite offline) → Treppe zwecklos: der Stups/
     // Offer verpufft (Server puffert nichts) und öffnet nur TURN-Allokationen.
     // Kommt die Gegenseite wieder, übernimmt peer_joined den Aufbau. Nur die
@@ -4126,9 +4169,28 @@ export class P2PManager {
         if (c.destroyed) return;
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : undefined;
         if (c.status === 'connecting' || c.status === 'disconnected') this.setStatus(c, 'waiting');
+        // 1831: Ein Beitritt OHNE das Nein hebt es auf — eine aufgehobene
+        // Sperre meldet sich nicht, sie hört nur auf, sich zu melden. Steht
+        // hier und nicht in `onRefused`, weil nur der Beitritt beide Fälle
+        // sieht; `onRefused` feuert unmittelbar danach, falls es doch gilt.
+        c.pairRefused = false;
         // 1377f: nur wenn der Server sagt, dass die ANDERE Kennung da ist —
         // eine eigene zweite Leitung (Tab, Zombie) zählt in `peers` mit.
         if (gegenseite === true) emitPairPeerPresent(c.roomId);
+      },
+      // 1831: Der Paar-Raum ist durch eine Sperre getrennt. Aufbau einstellen
+      // (keine Treppe, kein Stups, keine TURN-Zuteilung) und die wartenden
+      // Sendungen benachrichtigen — sie beenden ihr Versuchen.
+      onRefused: () => {
+        if (c.destroyed) return;
+        c.pairRefused = true;
+        this.cancelRenegotiate(c, true);
+        // Was gerade an Aufbau läuft, kommt nicht an und darf nichts mehr
+        // kosten — abgebaut statt liegengelassen, sonst bliebe eine offene
+        // TURN-Zuteilung stehen (Aras, 1831h).
+        this.teardownPeer(c);
+        this.setStatus(c, 'waiting');
+        emitPairRefused(c.roomId);
       },
       onPeerJoined: (peers, gegenseite) => {
         if (c.destroyed) return;
@@ -4283,6 +4345,12 @@ export class P2PManager {
   }
 
   private async startWebRTC(c: Conn, isInitiator: boolean, offerMsg?: any) {
+    // 1831: Gegen eine Sperre wird nicht aufgebaut. Der Riegel steht hier UND
+    // in `scheduleRenegotiate` — nicht doppelt gemoppelt, sondern an beiden
+    // Türen: die Treppe ist nur EIN Weg hierher, und ein Aufrufer, der direkt
+    // aufbaut, käme sonst daran vorbei (**S12**). Ein `return` ohne Abbau wäre
+    // dabei zu wenig: was gerade an TURN-Zuteilung offensteht, soll weg.
+    if (c.pairRefused) { this.teardownPeer(c); return; }
     // Alter PC aufräumen
     this.teardownPeer(c);
     c.handshakeAt = performance.now();

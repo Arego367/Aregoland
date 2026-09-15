@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Respuestas honestas a preguntas frecuentes de seguridad — incluidos los límites.",
     "securityFaqBlock1": "Cifrado y seguridad local",
     "securityFaqBlock2": "Borrar la cuenta y privacidad",
-    "securityFaqItems": [
-      {
-        "q": "¿Puede Aregoland leer mis chats?",
-        "a": "No. Los mensajes se transmiten directamente entre los dispositivos por WebRTC y se cifran de extremo a extremo con AES-256-GCM. El servidor solo ve datos de señalización (SDP/ICE) — nunca el contenido de los mensajes. No hay almacenamiento de mensajes en el servidor."
-      },
-      {
-        "q": "¿Qué pasa con mis mensajes cuando los borro?",
-        "a": "Al borrar \"Para los dos\" se envía una señal de borrado cifrada al dispositivo del destinatario. Allí el mensaje se elimina del almacenamiento local. Si el destinatario está desconectado, la señal no llega hasta que ambos dispositivos estén en línea a la vez. Hasta entonces, el mensaje permanece en el dispositivo del destinatario."
-      },
-      {
-        "q": "¿Y si me roban el móvil?",
-        "a": "Tus mensajes están en el almacenamiento local del navegador (localStorage). Quien tenga acceso físico a tu dispositivo desbloqueado puede leerlos. Aregoland no puede impedirlo — es un límite de toda app de cliente. Protege tu dispositivo con un código de bloqueo fuerte."
-      },
-      {
-        "q": "¿Protege Aregoland frente a Pegasus o la vigilancia estatal?",
-        "a": "No, sinceramente no de forma fiable. Pegasus y programas espía similares operan a nivel del sistema operativo y pueden leer el contenido de la pantalla antes de que actúe el cifrado. Contra eso ninguna app puede proteger por completo. Nuestro cifrado de extremo a extremo protege frente a la escucha en el trayecto de transporte — no frente a dispositivos comprometidos."
-      },
-      {
-        "q": "¿Se guardan en algún sitio los mensajes sin conexión?",
-        "a": "Los mensajes que no se pueden entregar de inmediato van a parar a una cola local en tu dispositivo. Se envían en cuanto la conexión P2P vuelve a estar disponible. Actualmente no hay almacenamiento y reenvío (store-and-forward) en el servidor — si ambos dispositivos no están en línea a la vez, el mensaje espera en local."
-      },
-      {
-        "q": "¿Cómo de seguro es el cifrado?",
-        "a": "Cada sesión genera nuevas claves ECDH (P-256). De ahí se deriva una clave de sesión AES-256-GCM. Cada mensaje recibe su propio IV aleatorio. Esto ofrece confidencialidad persistente (forward secrecy) por sesión — una clave comprometida no afecta a las sesiones anteriores."
-      },
-      {
-        "q": "¿Cuánto tiempo se conservan los datos del servidor?",
-        "a": "El criterio de Aregoland es «lo menos posible, lo más breve posible». Categorías: perfil de Aregoland → hasta el borrado. Caché de perfil (búsqueda en el directorio) → 3 días. Tokens push → 90 días tras el último latido. Registro de auditoría del tutor → 90 días (art. 15 RGPD). «Lápida» de las ID borradas → 30 días. Mensajes sin conexión → no se guardan en el servidor en absoluto (sin store-and-forward; esperan en local en el remitente). Registros de acceso de Nginx → no se escriben en absoluto (el servidor web no registra los accesos). Sin analíticas, sin píxel de rastreo."
-      },
-      {
-        "q": "¿Qué pasa si pierdo el dispositivo sin EUDI?",
-        "a": "Sin cartera EUDI, tu AL-ID depende solo de ese único dispositivo. Si el dispositivo desaparece y no tienes una copia de seguridad local, la ID se pierde — nadie (tampoco el equipo de Aregoland) puede restaurarla, porque la clave privada solo existía en el dispositivo perdido. Tampoco puedes «denunciar el dispositivo como robado», porque para eso haría falta un segundo anclaje. La limpieza automática a los 90 días retira la cuenta por sí sola. Para un borrado inmediato: escribe un correo a support@aregoland.de. Lección: con la cartera EUDI siempre tienes un segundo anclaje de recuperación — seguridad frente a la pérdida del dispositivo, no vigilancia."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Buscar en el manual de manejo …",
       "noResults": "Sin resultados."

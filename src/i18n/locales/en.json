@@ -4278,48 +4278,6 @@
     "securityFaqIntro": "Honest answers to common security questions — including the limits.",
     "securityFaqBlock1": "Encryption & local security",
     "securityFaqBlock2": "Account deletion & privacy",
-    "securityFaqItems": [
-      {
-        "q": "Can Aregoland read my chats?",
-        "a": "No. Messages are transmitted directly between devices via WebRTC and end-to-end encrypted with AES-256-GCM. The server only sees signaling data (SDP/ICE) — never message content. There is no server-side message storage."
-      },
-      {
-        "q": "What happens to my messages when I delete them?",
-        "a": "When you delete \"for both\", an encrypted delete signal is sent to the recipient's device. The message is removed from local storage there. If the recipient is offline, the signal only arrives once both devices are online at the same time. Until then, the message stays on the recipient's device."
-      },
-      {
-        "q": "What if my phone gets stolen?",
-        "a": "Your messages live in the browser's local storage (localStorage). Anyone with physical access to your unlocked device can read them. Aregoland cannot prevent this — it's a limit of every client-side app. Protect your device with a strong lock code."
-      },
-      {
-        "q": "Does Aregoland protect against Pegasus or state surveillance?",
-        "a": "No, honestly not reliably. Pegasus and similar spyware operate at the operating-system level and can read screen content before encryption takes effect. No app can fully protect against that. Our E2E encryption protects against eavesdropping in transit — not against compromised devices."
-      },
-      {
-        "q": "Are offline messages cached anywhere?",
-        "a": "Messages that can't be delivered immediately end up in a local queue on your device. They're sent as soon as the P2P connection is back up. There is currently no server-side store-and-forward — if both devices aren't online at the same time, the message waits locally."
-      },
-      {
-        "q": "How secure is the encryption?",
-        "a": "Each session generates new ECDH keys (P-256). An AES-256-GCM session key is derived from them. Every message gets its own random IV. This provides forward secrecy per session — a compromised key doesn't affect past sessions."
-      },
-      {
-        "q": "What is kept, what is gone for good?",
-        "a": "Gone for good: AL-ID, your profile, push tokens, directory entry, the EUDI-to-AL-ID link. Spaces you founded are handed on instead — only if you set them to „dissolve\" or nobody takes over are they gone too. Kept: messages you sent in the past stay on the recipients' devices — Aregoland cannot recall them. Anyone who saved you as a contact sees your old profile data until they delete it themselves. Rooms where you were only a member carry on without you. A trace of your EUDI hash stays on the server — only the note that this hash once had an account, without any data attached; it disappears by itself after 6 months, and sooner as soon as you sign up again with the same hash. Your EUDI hash stays yours — you can create a new Aregoland account with the same EUDI wallet at any time (new ID, no link to the old one)."
-      },
-      {
-        "q": "How long is server data retained?",
-        "a": "Aregoland's principle is „as little as possible, as briefly as possible\". Categories: Aregoland profile → until you delete it, at the latest 180 days without a sign of life (365 with an EUDI wallet). Profile cache (directory search) → 3 days. Push tokens → 90 days without a refresh. Public room entry (only the member count, no member list) → 30 days after the room's last activity heartbeat. „Tombstone\" of deleted IDs → 30 days. Offline messages → not stored server-side at all (no store-and-forward; they wait locally with the sender). Nginx access logs → not written at all (the web server does not log accesses). No analytics, no tracking pixel."
-      },
-      {
-        "q": "What happens if I lose my device without EUDI?",
-        "a": "Without an EUDI wallet, your AL-ID is tied to that one device only. If the device is gone and you have no local backup, the ID is gone — no one (not even the Aregoland team) can restore it, because the private key only existed on the lost device. You also can't „report it as stolen\", because that would require a second anchor. Auto-cleanup after 180 days removes the account automatically. For immediate deletion: send an email to support@aregoland.de. Lesson: with an EUDI wallet you always have a second recovery anchor — security against device loss, not surveillance."
-      },
-      {
-        "q": "How does automatic deletion after inactivity work?",
-        "a": "After a longer period of inactivity Aregoland switches off quietly — without a warning by push or mail. What counts is your last sign of life, that is, the last app start. Without an EUDI wallet: after 180 days without a sign of life the account is deleted completely, just like a manual „reset account\". With an EUDI wallet: after 365 days — longer, because you can bring your account back through the wallet. With several devices under the same EUDI wallet the most active device counts: as long as any device is reachable, no timer runs. The reasoning: the server forgets quietly — no notification servers, no mail reminders, no tracking of who forgets what and when."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Search the user guide …",
       "noResults": "No matches."

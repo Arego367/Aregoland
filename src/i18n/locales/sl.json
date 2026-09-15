@@ -4209,40 +4209,6 @@
     "securityFaqIntro": "Iskreni odgovori na pogosta varnostna vprašanja — vključno z omejitvami.",
     "securityFaqBlock1": "Šifriranje in lokalna varnost",
     "securityFaqBlock2": "Brisanje računa in zasebnost",
-    "securityFaqItems": [
-      {
-        "q": "Ali lahko Aregoland bere moje klepete?",
-        "a": "Ne. Sporočila se prenašajo neposredno med napravami prek WebRTC in so šifrirana od konca do konca (end-to-end) z AES-256-GCM. Strežnik vidi samo signalizacijske podatke (SDP/ICE) — nikoli vsebine sporočil. Na strežniku se ne shranjujejo nobena sporočila."
-      },
-      {
-        "q": "Kaj se zgodi z mojimi sporočili, ko jih izbrišem?",
-        "a": "Pri brisanju «Za oba» se na napravo prejemnika pošlje šifriran signal za brisanje. Tam se sporočilo odstrani iz lokalne shrambe. Če je prejemnik brez povezave, signal prispe šele, ko sta obe napravi hkrati povezani. Do takrat sporočilo ostane na napravi prejemnika."
-      },
-      {
-        "q": "Kaj pa, če mi ukradejo telefon?",
-        "a": "Tvoja sporočila so v lokalni shrambi brskalnika (localStorage). Kdor ima fizični dostop do tvoje odklenjene naprave, jih lahko prebere. Aregoland tega ne more preprečiti — to je meja vsake aplikacije na strani odjemalca. Zaščiti svojo napravo z močno kodo za zaklepanje."
-      },
-      {
-        "q": "Ali Aregoland ščiti pred Pegasusom ali državnim nadzorom?",
-        "a": "Ne, iskreno povedano ne zanesljivo. Pegasus in podobna vohunska programska oprema delujeta na ravni operacijskega sistema in lahko bereta vsebino zaslona, preden začne delovati šifriranje. Pred tem nobena aplikacija ne more popolnoma zaščititi. Naše šifriranje od konca do konca ščiti pred prisluškovanjem med prenosom — ne pred ogroženimi napravami."
-      },
-      {
-        "q": "Ali se sporočila brez povezave nekje začasno shranjujejo?",
-        "a": "Sporočila, ki jih ni mogoče takoj dostaviti, se uvrstijo v lokalno čakalno vrsto na tvoji napravi. Pošljejo se, takoj ko je povezava P2P spet na voljo. Trenutno ni strežniškega store-and-forward — če obe napravi nista hkrati povezani, sporočilo čaka lokalno."
-      },
-      {
-        "q": "Kako varno je šifriranje?",
-        "a": "Vsaka seja ustvari nove ključe ECDH (P-256). Iz njih se izpelje sejni ključ AES-256-GCM. Vsako sporočilo dobi svoj naključni IV. To zagotavlja popolno tajnost naprej (forward secrecy) za vsako sejo — ogrožen ključ ne vpliva na pretekle seje."
-      },
-      {
-        "q": "Kako dolgo se hranijo podatki na strežniku?",
-        "a": "Načelo Aregolanda je «čim manj, čim krajši čas». Kategorije: profil Aregoland → do izbrisa. Predpomnilnik profila (iskanje v imeniku) → 3 dni. Potisni žetoni → 90 dni po zadnjem heartbeatu. Dnevnik nadzora skrbnika → 90 dni (GDPR čl. 15). «Nagrobnik» izbrisanih ID-jev → 30 dni. Sporočila brez povezave → na strežniku se sploh ne shranjujejo (brez store-and-forward; čakajo lokalno pri pošiljatelju). Dnevniki dostopa Nginx → se sploh ne zapisujejo (spletni strežnik dostopov ne beleži). Brez analitike, brez sledilnega piksla."
-      },
-      {
-        "q": "Kaj se zgodi ob izgubi naprave brez EUDI?",
-        "a": "Brez denarnice EUDI je tvoj AL-ID vezan samo na tisto eno napravo. Če naprave ni več in nimaš lokalne varnostne kopije, je ID izgubljen — nihče (tudi ekipa Aregolanda ne) ga ne more obnoviti, ker je zasebni ključ obstajal samo na izgubljeni napravi. Naprave tudi ne moreš «prijaviti kot ukradene», ker bi bilo za to potrebno drugo sidro. Samodejno čiščenje po 90 dneh račun samo odstrani. Za takojšen izbris: napiši e-pošto na support@aregoland.de. Nauk: z denarnico EUDI imaš vedno drugo sidro za obnovitev — varnost pred izgubo naprave, ne nadzor."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Iskanje po navodilih za uporabo …",
       "noResults": "Ni zadetkov."

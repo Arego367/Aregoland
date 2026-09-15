@@ -24,12 +24,13 @@ import {
   packetKey,
   registerContactRebuilder,
   wasRecentlySent,
-  MAX_UNACKED_SEND_ATTEMPTS,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
 import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import {
+  missingTriesUntil, quietAfterFor, triesUntilFor, tryingEnded, type DeliveryKind,
+} from "@/app/lib/delivery-pipeline";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -411,6 +412,14 @@ export interface PendingEventAlternativeProposal {
 interface PendingCalendarMeta {
   ackId?: string;
   attempts?: number;
+  /**
+   * 1831: Bis wann dieser Eintrag versucht wird — die Frist-Spalte der
+   * Zustell-Tür. Nur Einträge MIT Zeile tragen sie: Antwort, Vorschlag,
+   * Zeitfenster und Gegenvorschlag gehen nicht durch die Tür
+   * ({@link deliveryKindOfPendingCalendar} gibt `null`) und haben darum keine
+   * Frist — eine geratene wäre schlimmer als keine (**A17**).
+   */
+  triesUntil?: number;
 }
 
 export type PendingCalendarItem = (
@@ -442,8 +451,61 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   const key = pendingItemKey(item);
   // Dedupe: gleiche Art + gleicher Schlüssel ersetzen
   const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
-  filtered.push(item);
+  // 1831: Die Frist wird beim Vormerken gestempelt — im einen Moment, in dem
+  // der Eintrag entsteht. Ein Ersetzen (Dedupe oben) ist ein neuer Eintrag und
+  // bekommt darum eine neue Frist; genau das tut auch „erneut senden".
+  const kind = deliveryKindOfPendingCalendar(item.kind);
+  const until = kind ? triesUntilFor(kind) : null;
+  filtered.push(until === null ? item : { ...item, triesUntil: until });
   writeLocal(pendingKey(roomId), JSON.stringify(filtered));
+}
+
+/**
+ * 1831: Setzt die Frist der wartenden Termin-Einträge eines Raums.
+ *
+ * Ohne `until` bekommen nur Bestands-Einträge ihre Frist (**S15**); mit `until`
+ * werden alle darauf heruntergezogen und nie darüber hinaus — der Weg einer
+ * Sperre (**S2**). Einträge ohne Zeile bleiben unberührt.
+ */
+export function setCalendarPendingDeadlines(roomId: string, until?: number): void {
+  writeDeadlines(roomId, until, () => true);
+}
+
+/**
+ * 1831: Beendet das Versuchen für GENAU EINEN wartenden Termin-Eintrag.
+ *
+ * Das ist der Weg des Deckels: er gilt je Eintrag, nicht je Raum — ein Termin,
+ * dessen Gegenseite achtmal nicht quittiert hat, sagt nichts über den Termin
+ * daneben.
+ */
+export function endCalendarPendingTrying(
+  roomId: string,
+  kind: PendingCalendarItem["kind"],
+  key: string,
+  until: number = Date.now(),
+): void {
+  writeDeadlines(roomId, until, (q) => q.kind === kind && pendingItemKey(q) === key);
+}
+
+function writeDeadlines(
+  roomId: string,
+  until: number | undefined,
+  matches: (item: PendingCalendarItem) => boolean,
+): void {
+  const now = Date.now();
+  const queue = loadCalendarPending(roomId);
+  let changed = false;
+  const next = queue.map((q) => {
+    const kind = deliveryKindOfPendingCalendar(q.kind);
+    if (!kind || !matches(q)) return q;
+    const wanted = until === undefined
+      ? missingTriesUntil(kind, q.triesUntil, now)
+      : Math.min(q.triesUntil ?? Number.POSITIVE_INFINITY, until);
+    if (wanted === null || wanted === q.triesUntil) return q;
+    changed = true;
+    return { ...q, triesUntil: wanted };
+  });
+  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(next));
 }
 
 export function removeCalendarPending(
@@ -536,9 +598,10 @@ registerAskSource("calendar", (roomId) =>
 /**
  * Zählt einen ERFOLGREICHEN Sende-Durchlauf OHNE Quittung für einen
  * Outbox-first-Eintrag und gibt den neuen Stand zurück (0, wenn nicht gefunden).
- * Der Flush wirft den Eintrag bei {@link MAX_UNACKED_SEND_ATTEMPTS} raus — eine
- * still schluckende Gegenseite (Alt-Client, der `_ob` gar nicht kennt) füllt die
- * Warteschlange sonst ewig.
+ * Am Deckel seiner Zeile (`expiry.quietAfter`) beendet der Flush das Versuchen
+ * ({@link endCalendarPendingTrying}) — eine still schluckende Gegenseite
+ * (Alt-Client, der `_ob` gar nicht kennt) schickte sonst ewig weiter. Der
+ * Eintrag selbst bleibt seit 1831 liegen.
  */
 export function bumpCalendarPendingAttempts(
   roomId: string,
@@ -621,8 +684,23 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
   // MIT Zeile gehen durch die Nachsende-Tür (`resendFromQueue`) — nur dort gibt
   // es den markierten Raum, und sie meldet an die Diagnose (1825d). Die übrigen
   // haben keine Zeile und nehmen den Raum als gewöhnlichen String.
+  // 1831: Bestands-Einträge bekommen ihre Frist, bevor der Lauf sie ansieht
+  // (**S15**) — danach trägt jeder Eintrag mit Zeile eine.
+  setCalendarPendingDeadlines(roomId);
   const items = loadCalendarPending(roomId);
   for (const item of items) {
+    // 1831: Ist das Versuchen vorbei, wird nicht mehr gesendet — und der
+    // Eintrag bleibt trotzdem liegen: er steht beim Absender als „nicht
+    // zugestellt" und kann erneut gesendet werden (**P16**). `continue` statt
+    // `break`, weil ein abgelaufener Eintrag die FIFO-Kette sonst für immer
+    // verstopfte; was nie ankam, kann auch nichts überholen.
+    if (tryingEnded(item.triesUntil)) {
+      // Der Delta-Nachlieferer liest aus der Sende-Historie, nicht aus dieser
+      // Warteschlange — ohne diese Zeile schickte er weiter (1801t §6).
+      const histKind = histKindOf(item);
+      if (histKind) forgetContactSend(roomId, histKind, pendingItemKey(item));
+      continue;
+    }
     let ok = false;
     let key = "";
     const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
@@ -659,11 +737,17 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
     if (item.ackId) {
       // Outbox-first (1645a): NICHT der Sende-Erfolg räumt den Eintrag, sondern
       // die Empfangs-Quittung (`pkt_ack` → removeCalendarPendingByAckIds). Hier
-      // nur den Zähler der unquittierten Durchläufe hochsetzen und beim Deckel
-      // rauswerfen.
+      // nur den Zähler der unquittierten Durchläufe hochsetzen.
+      //
+      // 1831: AM DECKEL FLIEGT NICHTS MEHR RAUS. Er beendet das Versuchen, wie
+      // die Frist es tut, und schreibt dasselbe Feld — der Eintrag bleibt beim
+      // Absender liegen. Bis dahin warf er den Termin still weg, und niemand
+      // erfuhr davon (**P16**).
       const n = bumpCalendarPendingAttempts(roomId, item.kind, key);
-      if (n >= MAX_UNACKED_SEND_ATTEMPTS) {
-        removeCalendarPending(roomId, item.kind, key);
+      const kind = deliveryKindOfPendingCalendar(item.kind);
+      const cap = kind ? quietAfterFor(kind) : null;
+      if (cap !== null && n >= cap) {
+        endCalendarPendingTrying(roomId, item.kind, key);
         const hist = histKindOf(item);
         if (hist) forgetContactSend(roomId, hist, key);
       }

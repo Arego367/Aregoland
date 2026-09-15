@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Réponses honnêtes aux questions de sécurité fréquentes — y compris les limites.",
     "securityFaqBlock1": "Chiffrement et sécurité locale",
     "securityFaqBlock2": "Supprimer le compte et vie privée",
-    "securityFaqItems": [
-      {
-        "q": "Aregoland peut-il lire mes chats ?",
-        "a": "Non. Les messages sont transmis directement entre les appareils via WebRTC et chiffrés de bout en bout avec AES-256-GCM. Le serveur ne voit que les données de signalisation (SDP/ICE) — jamais le contenu des messages. Il n'y a aucun stockage de messages côté serveur."
-      },
-      {
-        "q": "Que deviennent mes messages quand je les supprime ?",
-        "a": "Lors de la suppression \"Pour tous les deux\", un signal de suppression chiffré est envoyé à l'appareil du destinataire. Là, le message est retiré du stockage local. Si le destinataire est hors ligne, le signal n'arrive que lorsque les deux appareils sont en ligne en même temps. D'ici là, le message reste sur l'appareil du destinataire."
-      },
-      {
-        "q": "Et si on me vole mon téléphone ?",
-        "a": "Tes messages se trouvent dans le stockage local du navigateur (localStorage). Quiconque a un accès physique à ton appareil déverrouillé peut les lire. Aregoland ne peut pas l'empêcher — c'est une limite de toute application côté client. Protège ton appareil avec un code de verrouillage solide."
-      },
-      {
-        "q": "Aregoland protège-t-il de Pegasus ou de la surveillance d'État ?",
-        "a": "Non, honnêtement, pas de façon fiable. Pegasus et les logiciels espions similaires opèrent au niveau du système d'exploitation et peuvent lire le contenu de l'écran avant que le chiffrement n'agisse. Aucune application ne peut protéger complètement contre cela. Notre chiffrement de bout en bout protège de l'écoute sur le trajet de transport — pas des appareils compromis."
-      },
-      {
-        "q": "Les messages hors ligne sont-ils stockés quelque part ?",
-        "a": "Les messages qui ne peuvent pas être livrés immédiatement atterrissent dans une file d'attente locale sur ton appareil. Ils sont envoyés dès que la connexion P2P est rétablie. Il n'y a actuellement pas de store-and-forward côté serveur — si les deux appareils ne sont pas en ligne en même temps, le message attend en local."
-      },
-      {
-        "q": "Quel est le niveau de sécurité du chiffrement ?",
-        "a": "Chaque session génère de nouvelles clés ECDH (P-256). On en dérive une clé de session AES-256-GCM. Chaque message reçoit sa propre IV aléatoire. Cela offre une confidentialité persistante (forward secrecy) par session — une clé compromise n'affecte pas les sessions passées."
-      },
-      {
-        "q": "Combien de temps les données du serveur sont-elles conservées ?",
-        "a": "Le principe d'Aregoland est « le moins possible, le plus brièvement possible ». Catégories : profil Aregoland → jusqu'à la suppression. Cache de profil (recherche d'annuaire) → 3 jours. Jetons push → 90 jours après le dernier battement. Journal d'audit du tuteur → 90 jours (art. 15 RGPD). « Pierre tombale » des ID supprimés → 30 jours. Messages hors ligne → pas du tout stockés côté serveur (pas de store-and-forward ; ils attendent en local chez l'expéditeur). Journaux d'accès Nginx → ne sont pas écrits du tout (le serveur web ne journalise pas les accès). Pas d'analytics, pas de pixel de suivi."
-      },
-      {
-        "q": "Que se passe-t-il en cas de perte de l'appareil sans EUDI ?",
-        "a": "Sans portefeuille EUDI, ton AL-ID ne dépend que de cet unique appareil. Si l'appareil est perdu et que tu n'as pas de sauvegarde locale, l'ID est perdu — personne (pas même l'équipe Aregoland) ne peut la restaurer, car la clé privée n'existait que sur l'appareil perdu. Tu ne peux pas non plus « signaler l'appareil comme volé », car cela nécessiterait un second ancrage. Le nettoyage automatique après 90 jours retire le compte automatiquement. Pour une suppression immédiate : écris un e-mail à support@aregoland.de. Leçon : avec le portefeuille EUDI, tu as toujours un second ancrage de récupération — une sécurité contre la perte de l'appareil, pas de la surveillance."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Rechercher dans le mode d'emploi …",
       "noResults": "Aucun résultat."

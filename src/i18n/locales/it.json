@@ -4222,40 +4222,6 @@
     "securityFaqIntro": "Risposte oneste a domande frequenti sulla sicurezza — limiti compresi.",
     "securityFaqBlock1": "Cifratura e sicurezza locale",
     "securityFaqBlock2": "Eliminazione dell'account e privacy",
-    "securityFaqItems": [
-      {
-        "q": "Aregoland può leggere le mie chat?",
-        "a": "No. I messaggi vengono trasmessi direttamente tra i dispositivi tramite WebRTC e cifrati end-to-end con AES-256-GCM. Il server vede solo i dati di signaling (SDP/ICE) — mai il contenuto dei messaggi. Non esiste alcuna memorizzazione dei messaggi lato server."
-      },
-      {
-        "q": "Cosa succede ai miei messaggi quando li elimino?",
-        "a": "Con l'eliminazione «Per entrambi» viene inviato un segnale di eliminazione cifrato al dispositivo del destinatario. Lì il messaggio viene rimosso dalla memoria locale. Se il destinatario è offline, il segnale arriva solo quando entrambi i dispositivi sono online contemporaneamente. Fino ad allora il messaggio resta sul dispositivo del destinatario."
-      },
-      {
-        "q": "Cosa succede se mi rubano il telefono?",
-        "a": "I tuoi messaggi si trovano nella memoria locale del browser (localStorage). Chi ha accesso fisico al tuo dispositivo sbloccato può leggerli. Aregoland non può impedirlo — è un limite di ogni app lato client. Proteggi il tuo dispositivo con un codice di blocco robusto."
-      },
-      {
-        "q": "Aregoland protegge da Pegasus o dalla sorveglianza statale?",
-        "a": "No, onestamente non in modo affidabile. Pegasus e spyware simili operano a livello di sistema operativo e possono leggere i contenuti dello schermo prima che intervenga la cifratura. Contro questo nessuna app può proteggere completamente. La nostra cifratura E2E protegge dalla lettura durante il trasporto — non da dispositivi compromessi."
-      },
-      {
-        "q": "I messaggi offline vengono conservati da qualche parte?",
-        "a": "I messaggi che non possono essere consegnati subito finiscono in una coda locale sul tuo dispositivo. Vengono inviati appena la connessione P2P è di nuovo attiva. Attualmente non esiste alcuno store-and-forward lato server — se i due dispositivi non sono online contemporaneamente, il messaggio attende in locale."
-      },
-      {
-        "q": "Quanto è sicura la cifratura?",
-        "a": "Ogni sessione genera nuove chiavi ECDH (P-256). Da esse viene derivata una chiave di sessione AES-256-GCM. Ogni messaggio riceve una propria IV casuale. Questo offre forward secrecy per sessione — una chiave compromessa non riguarda le sessioni passate."
-      },
-      {
-        "q": "Per quanto tempo vengono conservati i dati sul server?",
-        "a": "Il principio di Aregoland è «il meno possibile, il più breve possibile». Categorie: profilo Aregoland → fino all'eliminazione. Cache del profilo (ricerca in directory) → 3 giorni. Token push → 90 giorni dopo l'ultimo heartbeat. Registro di audit del tutore → 90 giorni (GDPR art. 15). «Lapide» degli ID eliminati → 30 giorni. Messaggi offline → non vengono affatto memorizzati lato server (nessuno store-and-forward; attendono in locale presso il mittente). Log di accesso Nginx → non vengono scritti affatto (il server web non registra gli accessi). Nessuna analitica, nessun pixel di tracciamento."
-      },
-      {
-        "q": "Cosa succede in caso di perdita del dispositivo senza EUDI?",
-        "a": "Senza portafoglio EUDI la tua AL-ID è legata solo a quell'unico dispositivo. Se il dispositivo sparisce e non hai un backup locale, l'ID è perso — nessuno (nemmeno il team di Aregoland) può ripristinarlo, perché la chiave privata esisteva solo sul dispositivo perso. Non puoi nemmeno «segnalare il dispositivo come rubato», perché servirebbe un secondo àncora. La pulizia automatica dopo 90 giorni rimuove l'account da sola. Per un'eliminazione immediata: scrivi un'e-mail a support@aregoland.de. Lezione: con il portafoglio EUDI hai sempre un secondo àncora di ripristino — sicurezza contro la perdita del dispositivo, non sorveglianza."
-      }
-    ],
     "bedienung": {
       "searchPlaceholder": "Cerca nel manuale d'uso …",
       "noResults": "Nessun risultato."

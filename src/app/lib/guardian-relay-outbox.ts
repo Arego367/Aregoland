@@ -15,9 +15,21 @@
  * Fremd-Klartext vom Kind-Gerät fern, und ein hartnäckiger Fremder löst sie ohnehin
  * neu aus (sie geht direkt-oder-verfällt, siehe `parent-inbox.ts`).
  *
- * EISERNE REGEL, wörtlich: Die Meldung wartet LOKAL auf dem Kind-Gerät, egal ob 48
- * Stunden oder 48 Jahre, und geht raus, sobald Schlüssel und Verbindung da sind.
- * Kein Server-Puffer, kein Verfallen.
+ * DIE MELDUNG WARTET LOKAL auf dem Kind-Gerät und geht raus, sobald Schlüssel
+ * und Verbindung da sind. Kein Server-Puffer.
+ *
+ * HIER STAND „egal ob 48 Stunden oder 48 Jahre". Das war der Wortlaut von **S2**,
+ * und der gilt seit 1831 nicht mehr: Warten hat eine Frist, und ein Nein kommt
+ * sofort. Die Fristen stehen als Spalte `expiry` in `DELIVERY_RULES`
+ * (`delivery-pipeline.ts`), je Sorte und mit Grund.
+ *
+ * **Diese Warteschlange hat dort keine Zeile, also auch keine Frist** — die
+ * Verwalter-Bridge ist in der Tabelle ausdrücklich nicht deklariert, weil ihre
+ * Spalten nie gemessen wurden (**A17**; siehe den Kopf von
+ * `delivery-pipeline.ts`). Sie wartet also weiter unbegrenzt. Das ist der
+ * gemessene Ist-Zustand und keine Zusage: Wer diese Warteschlange durch die
+ * Zustell-Tür schickt, misst ihre Spalten und trägt sie ein — und bekommt die
+ * Frist damit von selbst.
  *
  * **Ereignisgesteuert, kein Nachbohren.** Es gibt bewusst KEINEN Wiederhol-Timer
  * (anders als der Backoff-Treiber in `App.tsx`, der die Verwalter→Kind-Outbox

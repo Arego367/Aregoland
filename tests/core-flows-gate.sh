@@ -7131,6 +7131,36 @@ SMOKE_TESTS=(
   #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
   tests/delivery-ask.smoke.mjs
+  # DIE FRIST DER ZUSTELL-TUER (1831, Card 0.80 — S2, P16, P9, A20). Eine
+  #        Sendung, die nicht ankommt, wartet nicht mehr endlos und verschwindet
+  #        nicht mehr still: die siebte Spalte `expiry` sagt je Sorte, WANN das
+  #        Versuchen endet, und danach bleibt die Sendung beim Absender liegen —
+  #        bei einer Datei samt Bytes. DIE ZUSICHERUNGEN, die hier niemand sonst
+  #        traegt: die Spalte passt zur Haltbarkeit (wer nicht wartet, hat keine
+  #        Frist; wer keinen Quittungs-Weg hat, keinen Deckel — der Uebersetzer
+  #        erzwingt nur, dass sie DASTEHT); gestempelt wird beim Vormerken und
+  #        EINMAL (ein zweites Vormerken verlaengert nicht, sonst liefe sie nie
+  #        ab); abgelaufen heisst am ECHTEN Flush gemessen „nichts geht mehr
+  #        hinaus" UND „der Eintrag liegt noch da"; das Nein einer Sperre
+  #        beendet das Versuchen in ALLEN vier Warteschlangen sofort und nimmt
+  #        nichts weg; der ABWESENDE kippt dagegen nicht vor der Frist (ohne
+  #        diese Gegenprobe hiesse das Nein nur „irgendwann endet irgendwas");
+  #        kein Feld benennt hinterher den Grund (**P9**); und statisch: keine
+  #        Warteschlange faellt aus dem Nein heraus — beide Seiten aus dem
+  #        Quelltext ABGELEITET, nicht abgeschrieben. Die Server-Haelfte des
+  #        Neins misst `signaling-server/paar-raum-abweisung.smoke.mjs`
+  #        (Phase 1b, per Glob).
+  #        GEMESSEN gegen d4e19030 plus Umbau: heil 3/3 gruen. Fuenf Mutanten je
+  #        3 Laeufe, jeder 3/3 rot an einem eigenen Halt: `tryingEnded` immer
+  #        `false` -> 3 Halte; das Nein zieht die Frist HINAUS statt herunter
+  #        (`Math.max`) -> der Nein-Halt; das Nein vergisst die
+  #        Datei-Warteschlange -> der Nein-Halt UND der statische; ein
+  #        abgelaufener Eintrag wird trotzdem gesendet -> der Flush-Halt; eine
+  #        wartende Zeile bekommt `nothing-waits` -> 6 Halte.
+  #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
+  #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
+  tests/delivery-frist.smoke.mjs
   # DER SCHLANKE UMSCHLAG AM DATENKANAL (1835, Card 0.70 — S1, P16). Ein Foto
   #        kostete auf der Leitung das 2,776-fache seiner Groesse: Datei-Stuecke
   #        als Base64 im Klartext (4/3), der Chiffretext als Binaer-Zeichenkette

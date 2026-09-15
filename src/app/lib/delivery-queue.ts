@@ -43,7 +43,7 @@
  *     so no regression.
  *
  * THE COUNTER IS PER ACCOUNT, AND IT CANNOT LOSE AN INCREMENT. The cap of
- * {@link MAX_UNACKED_SEND_ATTEMPTS} was always meant as a total, not as a
+ * {@link ExpiryRule.quietAfter} was always meant as a total, not as a
  * number per phone — with ten devices it would otherwise be eighty attempts
  * against someone who may well have blocked us. Plain last-write-wins would
  * drop a concurrent increment and quietly turn eight into more, so the counter
@@ -61,7 +61,7 @@
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
-import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const ORDERS_KEY = localKey("aregoland_delivery_queue", {
   travels: "pot",
@@ -118,6 +118,20 @@ export interface DeliveryOrder {
   createdBy: string;
   /** ISO — last real change, the field the sync orders by. */
   updatedAt: string;
+  /**
+   * Until when this order is tried — the deadline column of the delivery door
+   * (1831, `expiry`). Written once when the order is queued and never
+   * recomputed; a deadline recomputed on every read would never run out.
+   *
+   * Three things lower it to „now", and all three write THIS field: the
+   * deadline itself, the cap of unacknowledged runs, and a recipient who has
+   * blocked the sender. Afterwards nothing in the entry says WHICH it was —
+   * the state carries no reason, not even a machine-readable one (**P9**).
+   *
+   * Missing on entries from before 1831; they get theirs on the next pass of
+   * their queue ({@link ensureOrderDeadlines}).
+   */
+  triesUntil?: number;
   /** Successful send runs without a receipt, per device. Merged with `max`. */
   attemptsBy: Record<string, number>;
   /** ISO of the last attempt, per device. Merged with `max`. Drives the brake. */
@@ -234,6 +248,10 @@ export function enqueueOrder(
   const entry: DeliveryOrder = {
     id, kind, target, receipt, order,
     queuedAt: nowIso(), updatedAt: nowIso(), createdBy: myDeviceId(),
+    // The deadline is stamped HERE, at the one moment the order comes into
+    // being — not at the first send attempt. Whoever cannot reach the other
+    // side at all would otherwise never start a clock (1831).
+    triesUntil: triesUntilFor(kind) ?? undefined,
     attemptsBy: {}, triedBy: {},
   };
   all.push(entry);
@@ -282,6 +300,47 @@ export function noteAttempt(target: string, receipt: string): number {
   if (!writeOrders(all)) return attemptsOf(before);
   syncUpsert(POT_DELIVERY_ORDER, next);
   return attemptsOf(next);
+}
+
+/**
+ * Set the deadline of the waiting orders for one target — the ONE way the
+ * trying ever ends (1831, column `expiry`).
+ *
+ * Two calls, one field:
+ *  - **without `until`** — only orders that carry no deadline yet get one, from
+ *    their own row. That is the stock from before 1831; they start their seven
+ *    days at the first pass of the queue that sees them (**S15**).
+ *  - **with `until`** — every order of this target is pulled down to that
+ *    moment, never pushed out (`Math.min`). This is what a refusal writes: the
+ *    recipient has blocked the sender, the device knows nothing will arrive,
+ *    and the trying ends at once (**S2**). It writes the same field as the
+ *    clock, so afterwards no data says which of the two it was.
+ *
+ * The change travels like any other change of the order: a sister device that
+ * gets it stops too, and it stops for the same reason it cannot read off.
+ * Writes nothing when nothing changes.
+ */
+export function setOrderDeadlines(target: string, until?: number, receipt?: string): void {
+  if (!target) return;
+  const now = Date.now();
+  const all = readOrders();
+  const touched: DeliveryOrder[] = [];
+  const next = all.map((o) => {
+    if (o.target !== target) return o;
+    // `receipt` narrows it to ONE order — that is the cap, which counts per
+    // order and says nothing about the order next to it.
+    if (receipt !== undefined && o.receipt !== receipt) return o;
+    const wanted = until === undefined
+      ? missingTriesUntil(o.kind, o.triesUntil, now)
+      : Math.min(o.triesUntil ?? Number.POSITIVE_INFINITY, until);
+    if (wanted === null || wanted === o.triesUntil) return o;
+    const changed: DeliveryOrder = { ...o, triesUntil: wanted, updatedAt: nowIso() };
+    touched.push(changed);
+    return changed;
+  });
+  if (touched.length === 0) return;
+  if (!writeOrders(next)) return; // nothing stored ⇒ nothing announced (1409f)
+  for (const o of touched) syncUpsert(POT_DELIVERY_ORDER, o);
 }
 
 /**

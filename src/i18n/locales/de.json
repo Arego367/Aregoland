@@ -5917,7 +5917,7 @@
       },
       {
         "q": "Werden offline-Nachrichten irgendwo zwischengespeichert?",
-        "a": "Nachrichten, die nicht sofort zugestellt werden können, landen in einer lokalen Warteschlange auf deinem Gerät. Sie werden gesendet, sobald die P2P-Verbindung wieder steht. Es gibt aktuell keinen serverseitigen Store-and-Forward — wenn beide Geräte nicht gleichzeitig online sind, wartet die Nachricht lokal."
+        "a": "Nachrichten, die nicht sofort zugestellt werden können, landen in einer lokalen Warteschlange auf deinem Gerät. Sie werden gesendet, sobald die P2P-Verbindung wieder steht. Es gibt keinen serverseitigen Store-and-Forward — wenn beide Geräte nicht gleichzeitig online sind, wartet die Nachricht lokal, und zwar höchstens sieben Tage. Danach wird nicht mehr versucht: die Nachricht bleibt bei dir liegen, steht als „nicht zugestellt“ da und kann erneut gesendet werden. Bei jeder Sendung siehst du diesen Zustand — nie, ob jemand sie gelesen hat, und nie, warum sie nicht ankam."
       },
       {
         "q": "Wie sicher ist die Verschlüsselung?",
@@ -5933,7 +5933,7 @@
       },
       {
         "q": "Wie lange werden Server-Daten aufbewahrt?",
-        "a": "Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich\". Kategorien: Aregoland-Profil → bis du es löschst, spätestens 180 Tage ohne Lebenszeichen (mit EUDI-Wallet 365). Profil-Cache (Verzeichnis-Suche) → 3 Tage. Push-Tokens → 90 Tage ohne Aktualisierung. Eintrag eines Hauses in der Suche (nur die Mitgliederzahl, keine Mitglieder-Liste) → 30 Tage nach letztem Aktivitäts-Heartbeat des Hauses. Einladungen (QR-Codes) → solange der Code gilt, ohne Ablaufdatum höchstens 1 Jahr. „Grabstein\" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender). Nginx-Zugriffs-Logs → werden gar nicht geschrieben (der Webserver protokolliert Zugriffe nicht). Keine Analytics, kein Tracking-Pixel."
+        "a": "Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich\". Kategorien: Aregoland-Profil → bis du es löschst, spätestens 180 Tage ohne Lebenszeichen (mit EUDI-Wallet 365). Profil-Cache (Verzeichnis-Suche) → 3 Tage. Push-Tokens → 90 Tage ohne Aktualisierung. Eintrag eines Hauses in der Suche (nur die Mitgliederzahl, keine Mitglieder-Liste) → 30 Tage nach letztem Aktivitäts-Heartbeat des Hauses. Einladungen (QR-Codes) → solange der Code gilt, ohne Ablaufdatum höchstens 1 Jahr. „Grabstein\" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender, höchstens sieben Tage — danach bleiben sie dort als „nicht zugestellt“ liegen und können erneut gesendet werden). Nginx-Zugriffs-Logs → werden gar nicht geschrieben (der Webserver protokolliert Zugriffe nicht). Keine Analytics, kein Tracking-Pixel."
       },
       {
         "q": "Was passiert bei Geräteverlust ohne EUDI?",

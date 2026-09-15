@@ -111,7 +111,8 @@ import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace, targetForChat } from "@/app/lib/notification-target";
 import { spaceEventAllowed, type SpaceEventClass } from "@/app/lib/menschen-rooms";
 import { maybeDirectoryHeartbeat } from "@/app/lib/directory";
-import { type P2PManager, PAIR_PEER_PRESENT_EVENT } from "@/app/lib/p2p-manager";
+import { type P2PManager, PAIR_PEER_PRESENT_EVENT, PAIR_REFUSED_EVENT } from "@/app/lib/p2p-manager";
+import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
@@ -3729,6 +3730,18 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     window.addEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
 
+    // 1831: Der Server hat beim Beitritt gesagt, dass dieser Paar-Raum durch
+    // eine Sperre getrennt ist — über ihn kommt nichts hinüber. Das Versuchen
+    // endet hier sofort, für alles, was zu diesem Raum wartet (**S2**). Die
+    // Sendungen bleiben liegen, samt Datei-Bytes, und stehen beim Absender als
+    // „nicht zugestellt" (**P16**).
+    const onPairRefused = (e: Event) => {
+      const roomId = (e as CustomEvent<{ roomId?: unknown }>).detail?.roomId;
+      if (typeof roomId !== 'string') return;
+      void endTryingForRoom(roomId);
+    };
+    window.addEventListener(PAIR_REFUSED_EVENT, onPairRefused);
+
     // 1377f: Aufträge, die das Ziel in 30 Tagen nicht abgeschlossen hat, enden —
     // und das wird gesagt, nicht verschwiegen (P16, P14). Die Wortwahl sagt
     // nichts über die andere Person (angekommen? abgelehnt? — das bleibt ihre
@@ -3767,6 +3780,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
+      window.removeEventListener(PAIR_REFUSED_EVENT, onPairRefused);
       window.removeEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);
       window.removeEventListener(CONTACT_OUTBOX_DROPPED, onOutboxDropped);
       // 1247: Der Hinweis gehört zur laufenden Verbindung dieses Kontos. Beim

@@ -10,9 +10,10 @@ import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
-  enqueueOrder, loadOrders, noteAttempt, removeOrders, targetsWithOrders,
-  updateOrder, type DeliveryOrder,
+  enqueueOrder, loadOrders, noteAttempt, removeOrders, setOrderDeadlines,
+  targetsWithOrders, updateOrder, type DeliveryOrder,
 } from "@/app/lib/delivery-queue";
+import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
 import { loadIdentity } from "@/app/auth/identity";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -521,6 +522,7 @@ function asPendingMessage(o: DeliveryOrder): PendingMessage {
   }
   const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
   if (n > 0) out.attempts = n;
+  if (typeof o.triesUntil === 'number') out.triesUntil = o.triesUntil;
   return out;
 }
 
@@ -611,11 +613,19 @@ export interface PendingMessage {
   relatedTaskTitle?: string;
   /**
    * 802 (4.77): Zahl der ERFOLGREICHEN Sende-Durchläufe ohne Empfangs-Quittung.
-   * Nach MAX_UNACKED_SEND_ATTEMPTS gilt der Eintrag als bedient und fliegt aus der
-   * Queue (eine still blockierende Gegenseite füllt die Warteschlange sonst ewig).
+   * Am Deckel der Frist-Spalte (`expiry.quietAfter`) endet das Versuchen — der
+   * Eintrag bleibt seit 1831 liegen, statt aus der Queue zu fliegen.
    * Offline-Fehlversuche zählen NICHT — nur der `ok`-Zweig des Flushs bumpt.
    */
   attempts?: number;
+  /**
+   * 1831: Bis wann diese Sendung versucht wird — die Frist-Spalte der
+   * Zustell-Tür. Danach wird nicht mehr gesendet, der Eintrag bleibt aber
+   * liegen: er steht beim Absender als „nicht zugestellt" und kann erneut
+   * gesendet werden (**P16**). Kommt aus dem Topf-Eintrag, wird hier nur
+   * durchgereicht.
+   */
+  triesUntil?: number;
 }
 
 /** Lädt die Pending-Queue für einen Room — aus dem reisenden Topf (1817). */
@@ -663,7 +673,8 @@ export function savePendingMessage(
 /**
  * 802 (4.77): zählt einen ERFOLGREICHEN Sende-Durchlauf ohne Quittung für eine
  * wartende 1:1-Nachricht und gibt den neuen Stand zurück (0, wenn nicht gefunden).
- * Der Aufrufer wirft den Eintrag bei MAX_UNACKED_SEND_ATTEMPTS raus.
+ * Am Deckel seiner Zeile (`expiry.quietAfter`) beendet der Aufrufer das
+ * Versuchen ({@link endPendingMessageTrying}) — weggeworfen wird nichts.
  */
 export function bumpPendingMessageAttempts(roomId: string, msgId: string): number {
   const target = targetOfRoom(roomId);
@@ -684,6 +695,32 @@ export function updatePendingMessageText(roomId: string, msgId: string, newText:
   const target = targetOfRoom(roomId);
   if (!target) return;
   updateOrder(target, msgId, (o) => ({ ...o, text: newText }));
+}
+
+/**
+ * 1831: Setzt die Frist der Aufträge, die im Topf zu diesem Raum warten.
+ *
+ * Übersetzt wie alles hier nur den Raum in das Ziel-GERÄT; gesetzt wird im Topf
+ * ({@link setOrderDeadlines}), damit die Änderung auf die eigenen anderen
+ * Geräte mitreist — ein Schwestergerät, das den Auftrag auch halten könnte,
+ * hört sonst nicht auf. Im Topf liegen heute die Text-Sorten; die Funktion
+ * fragt NICHT nach der Sorte, damit eine später hinzukommende nicht stumm
+ * danebenliegt.
+ */
+export function setPendingOrderDeadlines(roomId: string, until?: number): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  setOrderDeadlines(target, until);
+}
+
+/**
+ * 1831: Beendet das Versuchen für GENAU EINE wartende Text-Sendung — der Weg
+ * des Deckels, der je Eintrag gilt und nicht je Raum.
+ */
+export function endPendingMessageTrying(roomId: string, msgId: string, until: number = Date.now()): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  setOrderDeadlines(target, until, msgId);
 }
 
 /**
@@ -985,6 +1022,16 @@ export interface PendingFile {
   groupId?: string;
   /** 802 (4.77): erfolgreiche Sende-Durchläufe ohne Datei-Quittung (siehe {@link PendingMessage.attempts}). */
   attempts?: number;
+  /**
+   * 1831: Bis wann diese Datei versucht wird (siehe {@link PendingMessage.triesUntil}).
+   *
+   * BEI DER DATEI TRÄGT DAS FELD MEHR ALS BEI DER NACHRICHT: Diese
+   * Warteschlange IST der Byte-Speicher des Nachsendens — bis 1831 flog der
+   * Eintrag am Deckel heraus und die Bytes waren weg (gemessen 1801t §6).
+   * Jetzt endet nur das Versuchen; die Bytes bleiben liegen, weil „erneut
+   * senden" sie braucht.
+   */
+  triesUntil?: number;
 }
 
 // Per-Room-Serialisierung der Datei-Queue-Mutationen (454cb): savePendingFile und
@@ -1028,7 +1075,11 @@ export function savePendingFile(roomId: string, file: PendingFile): Promise<bool
       // 802 (4.77): idempotent pro msgId — die Outbox-first-Ablage (vor dem Senden)
       // legt kein Doppel an, falls die Datei schon wartet.
       if (all.some((p) => p.msgId === file.msgId)) return true;
-      all.push(file);
+      // 1831: Die Frist wird HIER gestempelt, im einen Moment, in dem der
+      // Eintrag entsteht — nicht beim ersten Sende-Versuch. Wer die Gegenseite
+      // gar nicht erreicht, finge sonst nie eine Uhr an.
+      const until = triesUntilFor(file.groupId ? 'group-file' : 'file');
+      all.push(until === null ? file : { ...file, triesUntil: until });
       await idbPutFiles(roomId, all);
       return true;
     } catch {
@@ -1053,6 +1104,49 @@ export function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<
     });
     if (next > 0) await idbPutFiles(roomId, updated);
     return next;
+  });
+}
+
+/**
+ * 1831: Setzt die Frist der wartenden Dateien eines Raums.
+ *
+ * Gegenstück zu {@link setPendingOrderDeadlines}, gleiche zwei Aufrufe: ohne
+ * `until` bekommen nur Bestands-Einträge ihre Frist (**S15**), mit `until`
+ * werden alle darauf heruntergezogen und nie darüber hinaus (`Math.min`) — das
+ * ist der Weg, den eine Sperre nimmt (**S2**).
+ */
+export function setPendingFileDeadlines(roomId: string, until?: number): Promise<void> {
+  return writeFileDeadlines(roomId, until, () => true);
+}
+
+/**
+ * 1831: Beendet das Versuchen für GENAU EINE wartende Datei — der Weg des
+ * Deckels, der je Eintrag gilt und nicht je Raum.
+ */
+export function endPendingFileTrying(roomId: string, msgId: string, until: number = Date.now()): Promise<void> {
+  return writeFileDeadlines(roomId, until, (f) => f.msgId === msgId);
+}
+
+function writeFileDeadlines(
+  roomId: string,
+  until: number | undefined,
+  matches: (file: PendingFile) => boolean,
+): Promise<void> {
+  return withFileQueueLock(roomId, async () => {
+    const now = Date.now();
+    const all = await idbGetFiles(roomId);
+    let changed = false;
+    const next = all.map((f) => {
+      if (!matches(f)) return f;
+      const kind = f.groupId ? 'group-file' : 'file';
+      const wanted = until === undefined
+        ? missingTriesUntil(kind, f.triesUntil, now)
+        : Math.min(f.triesUntil ?? Number.POSITIVE_INFINITY, until);
+      if (wanted === null || wanted === f.triesUntil) return f;
+      changed = true;
+      return { ...f, triesUntil: wanted };
+    });
+    if (changed) await idbPutFiles(roomId, next);
   });
 }
 
