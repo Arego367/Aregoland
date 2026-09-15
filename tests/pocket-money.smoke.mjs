@@ -43,7 +43,7 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 };
 
 const {
-  computeDueCreditDates, creditIdFor, migratePocketMoneyConfig,
+  computeDueCreditDates, creditIdFor, liftPocketMoneyCarried,
   pocketMoneyBalanceCents, setPocketMoneyConfig, applyIncomingPocketMoneyConfig,
   applyIncomingPocketMoneyEntry, loadPocketMoneyLedger, getPocketMoneyConfig,
   addPocketMoneyPending, loadPocketMoneyPending, formatCents,
@@ -327,21 +327,24 @@ const altFassung = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday:
 applyIncomingPocketMoneyConfig(altFassung);
 applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-01"), childId: EMMA, kind: "credit", amountCents: 1681, date: "2026-09-01", createdBy: "AC-V", createdAt: "2026-09-01T07:00:00.000Z" });
 applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-08"), childId: EMMA, kind: "credit", amountCents: 500, date: "2026-09-08", createdBy: "AC-V", createdAt: "2026-09-08T07:00:00.000Z" });
-check("Altbestand beim Verwalter: 26,81 €", pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2681);
 check("Altbestand beim Kind ohne Hebung: 10,00 € (der gemeldete Fall)",
   aufAnderemGeraet(altFassung, () => pocketMoneyBalanceCents(EMMA, "2026-09-15")) === 1000);
-const gehoben = migratePocketMoneyConfig(EMMA);
+const gehoben = liftPocketMoneyCarried(EMMA);
 check("Hebung: nur die Gutschrift von VOR der Einstellung wird mitgetragen",
-  gehoben !== null && gehoben.carried.length === 1 && gehoben.carried[0].amountCents === 1681 && gehoben.updatedAt > altFassung.updatedAt);
-check("zweite Hebung ist ein No-Op", migratePocketMoneyConfig(EMMA) === null);
-check("Verwalter nach der Hebung: unverändert 26,81 €", pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2681);
-check("Kind nach der Hebung: 26,81 €", aufAnderemGeraet(gehoben, () => pocketMoneyBalanceCents(EMMA, "2026-09-15")) === 2681);
-check("… mit denselben Zeilen", aufAnderemGeraet(gehoben, () => zeilenVon(EMMA, "2026-09-15")) === zeilenVon(EMMA, "2026-09-15"));
+  gehoben !== null && gehoben.carried.length === 1 && gehoben.carried[0].amountCents === 1681);
+check("Hebung stempelt NICHT (1889m): die Fassung trägt ihren alten Stempel", gehoben?.updatedAt === altFassung.updatedAt);
+check("Hebung schreibt die Einstellung nicht um", JSON.stringify(getPocketMoneyConfig(EMMA)) === JSON.stringify(altFassung));
+check("zweite Hebung ist ein No-Op (nichts zu senden)", liftPocketMoneyCarried(EMMA) === null);
+check("Verwalter nach der Hebung: 26,81 €", pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2681);
+check("Kind nach der Hebung: 26,81 €", aufAnderemGeraet(altFassung, () => { applyIncomingPocketMoneyConfig(gehoben); return pocketMoneyBalanceCents(EMMA, "2026-09-15"); }) === 2681);
+check("… mit denselben Zeilen", aufAnderemGeraet(altFassung, () => { applyIncomingPocketMoneyConfig(gehoben); return zeilenVon(EMMA, "2026-09-15"); }) === zeilenVon(EMMA, "2026-09-15"));
 
 // 22) Ein Kind-Gerät mit einer SELBST gespeicherten, falschen Alt-Gutschrift
-//     (errechnet unter einer veralteten Einstellung) rechnet nach der Hebung
-//     trotzdem denselben Stand — gespeicherte Gutschriften zählen dann nicht mehr.
-check("veraltete gespeicherte Gutschrift beim Kind zählt nicht", aufAnderemGeraet(gehoben, () => {
+//     (errechnet unter einer veralteten Einstellung) rechnet trotzdem denselben
+//     Stand — gespeicherte Gutschriften zählen neben einer Einstellung nie direkt.
+check("veraltete gespeicherte Gutschrift beim Kind zählt nicht", aufAnderemGeraet(altFassung, () => {
+  applyIncomingPocketMoneyConfig(gehoben);
+  applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-01"), childId: EMMA, kind: "credit", amountCents: 999, date: "2026-09-01", createdBy: EMMA, createdAt: "2026-09-01T07:00:00.000Z" });
   applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-09"), childId: EMMA, kind: "credit", amountCents: 999, date: "2026-09-09", createdBy: EMMA, createdAt: "2026-09-10T07:00:00.000Z" });
   return pocketMoneyBalanceCents(EMMA, "2026-09-15");
 }) === 2681);
@@ -350,6 +353,7 @@ check("veraltete gespeicherte Gutschrift beim Kind zählt nicht", aufAnderemGera
 const korrGerechnet = addPocketMoneyCorrection({ childId: EMMA, refId: creditIdFor(EMMA, "2026-09-15"), amountCents: 0, createdBy: "AC-V" });
 check("gerechnete Gutschrift ist richtigstellbar", korrGerechnet !== null && pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2181);
 check("… und beim Kind wirkt dieselbe Korrektur", aufAnderemGeraet(gehoben, () => {
+  applyIncomingPocketMoneyConfig(gehoben);
   applyPocketMoneyEntryFromPeer(korrGerechnet, false);
   return pocketMoneyBalanceCents(EMMA, "2026-09-15");
 }) === 2181);
@@ -365,10 +369,12 @@ check("Zeitraum mit Ende vor Anfang wird verworfen",
 check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   applyIncomingPocketMoneyConfig({ ...gehoben, history: [{ from: "2026-09-01", until: "2026-09-10", amountCents: 100, rhythm: "weekly" }], updatedAt: spaeterStempel }) === false);
 
-// ── Teil 6: Hebung auf zwei Geräten desselben Kontos (1889d/g) ───────────────
-// Jedes Gerät hebt mit dem Buch, das es GERADE hat. Das Zweitgerät hatte die
-// Einstellung schon, sein Buch aber noch nicht — es hob mit leerem `carried`,
-// und seine spätere Fassung gewann: 26,81 € fielen still auf 10,00 €.
+// ── Teil 6: zwei Geräte desselben Kontos, zwei Sorten (1889d/g/m/p) ───────────
+// In EINER Einstellung reisen zwei Sorten mit verschiedenen Regeln: die
+// ENTSCHEIDUNG des Verwalters (LWW) und der Altbestand (wächst nur, wird
+// vereinigt). 1889d: eine ärmere Fassung ersetzte den Altbestand. 1889m: eine
+// Heilung stempelte neu und drehte eine jüngere Entscheidung zurück. Seitdem
+// hat der Altbestand eigene Datensätze, und die Heilung stempelt nichts.
 {
   const geraete = new Map();
   const auf = (name, fn) => {
@@ -379,63 +385,125 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   };
   const alt = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z" };
   const erste = { id: creditIdFor(EMMA, "2026-08-25"), childId: EMMA, kind: "credit", amountCents: 1681, date: "2026-08-25", createdBy: "AC-V", createdAt: "2026-08-25T07:00:00.000Z" };
-  const stand = () => pocketMoneyBalanceCents(EMMA, "2026-09-15");
-  auf("v1", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyEntry(erste); });
-  auf("v2", () => { applyIncomingPocketMoneyConfig(alt); }); // Buch noch nicht nachgezogen
-  auf("kind", () => { applyIncomingPocketMoneyConfig(alt); });
-  const reich = auf("v1", () => migratePocketMoneyConfig(EMMA));
-  await new Promise((r) => setTimeout(r, 5));
-  const arm = auf("v2", () => migratePocketMoneyConfig(EMMA));
-  check("Zweitgerät hebt später und ärmer", reich?.carried.length === 1 && arm?.carried.length === 0 && arm.updatedAt > reich.updatedAt);
-  check("Gerät 1 übernimmt die spätere, ärmere Fassung — und bleibt bei 26,81 €",
-    auf("v1", () => { applyIncomingPocketMoneyConfig(arm); return stand(); }) === 2681);
-  check("Gerät 2 übernimmt die ÄLTERE, reichere Fassung — und steht auf 26,81 €",
-    auf("v2", () => { applyIncomingPocketMoneyConfig(reich); return stand(); }) === 2681);
-  const kindArmZuerst = auf("kind", () => { applyIncomingPocketMoneyConfig(arm); applyIncomingPocketMoneyConfig(reich); return [stand(), zeilenVon(EMMA, "2026-09-15")]; });
-  auf("kind2", () => { applyIncomingPocketMoneyConfig(alt); });
-  const kindReichZuerst = auf("kind2", () => { applyIncomingPocketMoneyConfig(reich); applyIncomingPocketMoneyConfig(arm); return [stand(), zeilenVon(EMMA, "2026-09-15")]; });
-  check("Kind: Reihenfolge egal, 26,81 € in beiden", kindArmZuerst[0] === 2681 && kindReichZuerst[0] === 2681);
-  check("… mit denselben Zeilen", kindArmZuerst[1] === kindReichZuerst[1]);
-  check("vereinigt heißt nicht doppelt: dieselbe Fassung zweimal ändert nichts",
-    auf("kind", () => applyIncomingPocketMoneyConfig(reich)) === false && auf("kind", stand) === 2681);
+  const stand = (at = "2026-09-15") => pocketMoneyBalanceCents(EMMA, at);
+  const buch = (name) => JSON.parse(geraete.get(name)?.get("aregoland_pocket_money_ledger") ?? "[]");
+  const datensaetze = (name) => buch(name).filter((e) => e.kind === "carried");
 
-  // Zwei Fassungen tragen für DENSELBEN Tag verschiedene Einträge (zwei
-  // Kennungen des Kindes): das Ergebnis darf nicht an der Ankunft hängen.
-  const mitA = { ...reich, carried: [{ id: `pm-AC-EMMA-B-2026-08-25`, date: "2026-08-25", amountCents: 1500 }] };
-  const mitB = { ...arm, carried: [{ id: `pm-AC-EMMA-A-2026-08-25`, date: "2026-08-25", amountCents: 1681 }] };
-  const ab = auf("k4", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(mitA); applyIncomingPocketMoneyConfig(mitB); return stand(); });
-  const ba = auf("k5", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(mitB); applyIncomingPocketMoneyConfig(mitA); return stand(); });
+  // 1889d: Erstgerät hat die Gutschrift, Zweitgerät (noch) nicht.
+  auf("v1", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyEntry(erste); });
+  auf("v2", () => { applyIncomingPocketMoneyConfig(alt); });
+  const reich = auf("v1", () => liftPocketMoneyCarried(EMMA));
+  const arm = auf("v2", () => liftPocketMoneyCarried(EMMA));
+  check("Zweitgerät ohne Buch hebt nichts und sendet nichts", reich?.carried.length === 1 && arm === null);
+  // Geräte-Abgleich: der Datensatz reist Insert-only zum Zweitgerät.
+  const rec = datensaetze("v1")[0];
+  check("Zweitgerät bekommt den Altbestand über das Buch: 26,81 €",
+    auf("v2", () => { applyIncomingPocketMoneyEntry(rec); return stand(); }) === 2681);
+  check("… und derselbe Datensatz zweimal ändert nichts",
+    auf("v2", () => applyIncomingPocketMoneyEntry(rec)) === false && auf("v2", stand) === 2681);
+
+  // 1889m, Spielart 1: Erstgerät ändert 5 € → 10 €; Zweitgerät hat die Änderung
+  // noch nicht, aber sein Buch hat die alte Gutschrift — und hebt jetzt.
+  auf("m1", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyEntry(erste); });
+  auf("m2", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyEntry(erste); });
+  const aenderung = auf("m1", () => setPocketMoneyConfig({ childId: EMMA, amountCents: 1000, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" }));
+  const veraltet = auf("m2", () => liftPocketMoneyCarried(EMMA));
+  check("Spielart 1: das veraltete Zweitgerät hebt MIT seinem alten Stempel",
+    veraltet !== null && veraltet.updatedAt === alt.updatedAt && veraltet.updatedAt < aenderung.updatedAt);
+  const nachM = auf("m1", () => { applyIncomingPocketMoneyConfig(veraltet); return getPocketMoneyConfig(EMMA); });
+  check("Spielart 1: die Änderung des Verwalters bleibt (10,00 €, Vorgeschichte da)",
+    nachM.amountCents === 1000 && nachM.history.length === 1);
+  const m2NachAenderung = auf("m2", () => { applyIncomingPocketMoneyConfig(aenderung); return getPocketMoneyConfig(EMMA); });
+  check("Gegenrichtung: die jüngere Änderung kommt beim Zweitgerät an", m2NachAenderung.amountCents === 1000);
+  const kindA = auf("mk1", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(aenderung); applyIncomingPocketMoneyConfig(veraltet); return [getPocketMoneyConfig(EMMA).amountCents, stand("2026-09-28")]; });
+  const kindB = auf("mk2", () => { applyIncomingPocketMoneyConfig(alt); applyIncomingPocketMoneyConfig(veraltet); applyIncomingPocketMoneyConfig(aenderung); return [getPocketMoneyConfig(EMMA).amountCents, stand("2026-09-28")]; });
+  check(`Kind: beide Reihenfolgen gleich, 10,00 € eingestellt (${kindA} / ${kindB})`,
+    kindA[0] === 1000 && kindB[0] === 1000 && kindA[1] === kindB[1]);
+  check("… und Verwalter wie Kind rechnen denselben Stand", auf("m1", () => stand("2026-09-28")) === kindA[1]);
+
+  // 1889m, Spielart 2: das Zweitgerät hat schon eine Vorgeschichte und gewinnt
+  // nur Altbestand dazu.
+  const mitVorgeschichte = { ...alt, history: [], carried: [], updatedAt: "2026-09-05T08:00:00.000Z" };
+  auf("s1", () => { applyIncomingPocketMoneyConfig(mitVorgeschichte); applyIncomingPocketMoneyEntry(erste); });
+  auf("s2", () => { applyIncomingPocketMoneyConfig(mitVorgeschichte); applyIncomingPocketMoneyEntry(erste); });
+  const aenderung2 = auf("s1", () => setPocketMoneyConfig({ childId: EMMA, amountCents: 1000, rhythm: "monthly", dayOfMonth: 1, active: false, configuredBy: "AC-V" }));
+  const veraltet2 = auf("s2", () => liftPocketMoneyCarried(EMMA));
+  check("Spielart 2: hebt ohne neuen Stempel", veraltet2?.updatedAt === mitVorgeschichte.updatedAt);
+  const s1Nach = auf("s1", () => { applyIncomingPocketMoneyConfig(veraltet2); return getPocketMoneyConfig(EMMA); });
+  check("Spielart 2: Betrag, Rhythmus und „pausiert“ bleiben, wie der Verwalter sie gesetzt hat",
+    s1Nach.amountCents === 1000 && s1Nach.rhythm === "monthly" && s1Nach.active === false);
+
+  // Vereinigung: vertauschbar auch bei zwei Einträgen für DENSELBEN Tag.
+  const mitA = { ...alt, carried: [{ id: "pm-AC-EMMA-B-2026-08-25", date: "2026-08-25", amountCents: 1500 }] };
+  const mitB = { ...alt, carried: [{ id: "pm-AC-EMMA-A-2026-08-25", date: "2026-08-25", amountCents: 1681 }] };
+  const ab = auf("k4", () => { applyIncomingPocketMoneyConfig(mitA); applyIncomingPocketMoneyConfig(mitB); return stand(); });
+  const ba = auf("k5", () => { applyIncomingPocketMoneyConfig(mitB); applyIncomingPocketMoneyConfig(mitA); return stand(); });
   check(`gleicher Tag, zwei Einträge: Ankunfts-Reihenfolge egal (${ab} / ${ba})`, ab === ba && ab === 2681);
 
   // Heilung: eine schon ZU ARM gehobene Einstellung (so liegt sie nach der
   // kaputten Hebung auf echten Konten), die Gutschrift liegt noch im Buch.
-  auf("kaputt", () => {
-    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
-    applyIncomingPocketMoneyEntry(erste);
-  });
+  const kaputt = { ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" };
+  auf("kaputt", () => { applyIncomingPocketMoneyConfig(kaputt); applyIncomingPocketMoneyEntry(erste); });
   check("kaputter Stand: 10,00 €, obwohl die Gutschrift im Buch liegt", auf("kaputt", stand) === 1000);
-  const geheilt = auf("kaputt", () => migratePocketMoneyConfig(EMMA));
+  const geheilt = auf("kaputt", () => liftPocketMoneyCarried(EMMA));
   check("Hebung heilt eine Einstellung MIT Vorgeschichte", geheilt?.carried.length === 1 && auf("kaputt", stand) === 2681);
-  check("… und die zweite Heilung ist ein No-Op", auf("kaputt", () => migratePocketMoneyConfig(EMMA)) === null);
+  check("… und die zweite Heilung sendet nichts", auf("kaputt", () => liftPocketMoneyCarried(EMMA)) === null);
   check("das Kind mit der kaputten Fassung heilt über die geheilte", auf("kind3", () => {
-    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
+    applyIncomingPocketMoneyConfig(kaputt);
     applyIncomingPocketMoneyConfig(geheilt);
     return stand();
   }) === 2681);
-  // Auch eine Änderung heilt: `carried` wird mit dem Buch vereinigt, nicht vom
-  // armen Vorgänger übernommen.
   check("eine Änderung auf einer zu armen Fassung heilt ebenfalls", auf("kaputt2", () => {
-    applyIncomingPocketMoneyConfig({ ...alt, history: [], carried: [], updatedAt: "2026-09-10T08:00:00.000Z" });
+    applyIncomingPocketMoneyConfig(kaputt);
     applyIncomingPocketMoneyEntry(erste);
     const neu = setPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" });
     return neu.carried.some((c) => c.date === "2026-08-25" && c.amountCents === 1681);
   }));
-  // Gegenprobe: gespeicherte Gutschriften NACH dem Beginn der Vorgeschichte
-  // wandern nicht nach `carried` — die rechnet die Einstellung selbst.
-  check("nichts nach dem Beginn der Vorgeschichte landet in carried", auf("kaputt", () => {
-    applyIncomingPocketMoneyEntry({ ...erste, id: creditIdFor(EMMA, "2026-09-09"), date: "2026-09-09", amountCents: 999, createdAt: "2026-09-10T07:00:00.000Z" });
-    return migratePocketMoneyConfig(EMMA) === null && stand() === 2681;
-  }));
+
+  // Die Kante: Beginn der Vorgeschichte ist der 02.09. Genau darauf und davor
+  // wird gehoben, danach nicht — und nichts zählt doppelt.
+  auf("kante", () => {
+    applyIncomingPocketMoneyConfig({ ...alt, weekday: 3 }); // Mittwoch — der 02.09. ist selbst fällig
+    for (const [d, c] of [["2026-09-01", 101], ["2026-09-02", 202], ["2026-09-03", 303]]) {
+      applyIncomingPocketMoneyEntry({ ...erste, id: creditIdFor(EMMA, d), date: d, amountCents: c, createdAt: `${d}T07:00:00.000Z` });
+    }
+  });
+  const kante = auf("kante", () => liftPocketMoneyCarried(EMMA));
+  check("Kante: davor und genau auf dem Beginn gehoben, danach nicht",
+    JSON.stringify(kante?.carried.map((c) => c.date)) === JSON.stringify(["2026-09-01", "2026-09-02"]));
+  check("Kante: am Beginn gilt der Altbestand, nicht doppelt mit dem gerechneten Termin",
+    auf("kante", () => loadPocketMoneyLedger(EMMA, "2026-09-09").filter((e) => e.kind === "credit").map((e) => `${e.date}=${e.amountCents}`).sort().join(","))
+      === "2026-09-01=101,2026-09-02=202,2026-09-09=500");
+
+  // Der Altbestand reist nicht als Buchung von außen, und sein Datensatz ist geprüft.
+  check("Altbestands-Datensatz als Buchung von der Gegenseite wird verworfen",
+    auf("fremd", () => applyPocketMoneyEntryFromPeer(rec, false)) === false);
+  check("Altbestands-Datensatz mit falscher Id wird verworfen",
+    auf("fremd", () => applyIncomingPocketMoneyEntry({ ...rec, id: "pmk-erfunden" })) === false);
+  check("Altbestands-Datensatz außerhalb des Gutschrift-Bands wird verworfen",
+    auf("fremd", () => applyIncomingPocketMoneyEntry({ ...rec, refId: "pme-x", id: "pmk-pme-x-1681" })) === false);
+}
+
+// ── Teil 6b: ein abgelehntes Ablegen ist ein Nein (1889n) ────────────────────
+{
+  const vorher = new Map(store);
+  const setItem = globalThis.localStorage.setItem;
+  store.clear();
+  applyIncomingPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [], carried: [] });
+  // Die Einstellungs-Datei ist so groß, dass sie nicht mehr aufs Nachhol-Brett
+  // passt (512 KB je Schlüssel) — und der Speicher lehnt ab.
+  const map = JSON.parse(store.get("aregoland_pocket_money_config"));
+  map["AC-FUELL"] = { fill: "x".repeat(600_000) };
+  store.set("aregoland_pocket_money_config", JSON.stringify(map));
+  globalThis.localStorage.setItem = (k, v) => {
+    if (k === "aregoland_pocket_money_config") { const e = new Error("quota"); e.name = "QuotaExceededError"; throw e; }
+    return setItem(k, v);
+  };
+  const ergebnis = setPocketMoneyConfig({ childId: EMMA, amountCents: 2000, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" });
+  globalThis.localStorage.setItem = setItem;
+  check("nicht abgelegt ⇒ setPocketMoneyConfig sagt Nein", ergebnis === null);
+  check("… und das Gerät liest weiter den alten Betrag", getPocketMoneyConfig(EMMA).amountCents === 500);
+  store.clear(); for (const [k, v] of vorher) store.set(k, v);
 }
 
 // ── Teil 7: Rechenlast der Vorgeschichte (1889e) ─────────────────────────────

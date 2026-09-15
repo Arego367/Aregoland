@@ -80,11 +80,20 @@ export interface PocketMoneyConfig {
    * `legacyCarriedCredits`).
    */
   history?: ClosedCreditPeriod[];
-  /** Altbestand: Gutschriften, die gebucht wurden, bevor es `history` gab. */
+  /**
+   * Altbestand — nur noch die TRANSPORT-Kopie. Die Wahrheit sind die
+   * `carried`-Datensätze im Kassenbuch (`carriedFor`); hier reisen sie mit der
+   * Einstellung zum Kind und zum Mit-Verwalter. Kein Stempel hängt daran.
+   */
   carried?: CarriedCredit[];
 }
 
-export type PocketMoneyEntryKind = "credit" | "expense" | "payout" | "correction";
+/**
+ * `carried`: ein Altbestands-Datensatz — eine Gutschrift, die gebucht wurde,
+ * bevor die Einstellung sie rechnen konnte. Nur wachsend: Id
+ * `pmk-<Gutschrift-Id>-<Betrag>`, auf jedem Gerät gleich, Insert-only.
+ */
+export type PocketMoneyEntryKind = "credit" | "expense" | "payout" | "correction" | "carried";
 
 export interface PocketMoneyEntry {
   /** Gutschrift: deterministisch `pm-<childId>-<datum>`; sonst zufällig. */
@@ -112,6 +121,7 @@ export interface PocketMoneyEntry {
    * Nur correction: die Buchung, die richtiggestellt wird. Die Korrektur ist
    * ein EIGENER Datensatz — die falsche Buchung bleibt im Buch stehen, sie
    * zählt nur nicht mehr mit ihrem alten Betrag.
+   * Nur carried: die Id der Gutschrift, die dieser Datensatz trägt.
    */
   refId?: string;
 }
@@ -233,45 +243,79 @@ function isValidConfigShape(c: Partial<PocketMoneyConfig>): boolean {
 }
 
 /**
- * Altbestand in die Vorgeschichte heben — und HEILEN, was eine frühere Hebung
- * zu arm mitgab. Die gespeicherten Gutschriften bis zum Beginn der
- * Vorgeschichte kommen nach `carried`, VEREINIGT mit dem, was schon dort liegt;
- * weggenommen wird nie etwas. Nur so erreicht das Kind, was vor der letzten
- * Änderung schon gutgeschrieben war.
+ * Altbestand heben und heilen: die gespeicherten Gutschriften bis zum Beginn
+ * der Vorgeschichte (und was eine empfangene Fassung in `carried` mitbrachte)
+ * werden `carried`-Datensätze im Kassenbuch. Nur so erreicht das Kind, was vor
+ * der letzten Änderung schon gutgeschrieben war.
  *
- * Warum jederzeit und nicht einmalig: jedes Gerät hebt mit dem Buch, das es
- * GERADE hat. Ein Zweitgerät, dessen Buch noch nicht nachgezogen war, hob mit
- * leerem `carried` — und seine spätere Fassung gewann (1889d). Die Gutschriften
- * lagen weiter im Buch (Insert-only); sie wurden nur nicht mehr angesehen. Also
- * wird bei jedem Öffnen nachgesehen, und eine ärmere Fassung wird wieder reich.
- * `null` = nichts zu tun (oder nicht abgelegt).
+ * Die EINSTELLUNG fasst das nicht an und stempelt nichts. Das ist die Bauform
+ * (1889p): die Entscheidung des Verwalters (Betrag, Rhythmus, Vorgeschichte,
+ * läuft/pausiert) geht nach LWW über `updatedAt`, der Altbestand wächst nur und
+ * wird vereinigt. Reisten beide in EINER Fassung mit EINEM Stempel, müsste eine
+ * Heilung neu stempeln, um sich zu verbreiten — und ein veraltetes Zweitgerät
+ * drehte damit die jüngere Entscheidung zurück (1889m). Darum hat der
+ * Altbestand eigene Datensätze mit eigener Id: der Geräte-Abgleich verteilt sie
+ * Insert-only, ganz ohne Stempel-Frage.
+ *
+ * Rückgabe: die Einstellung mit vollem `carried` ZUM VERSCHICKEN an Kind und
+ * Mit-Verwalter — unverändert gestempelt —, wenn Datensätze dazukamen; sonst
+ * `null` (auch: nicht abgelegt).
  */
-export function migratePocketMoneyConfig(childId: string): PocketMoneyConfig | null {
+export function liftPocketMoneyCarried(childId: string): PocketMoneyConfig | null {
   const config = getPocketMoneyConfig(childId);
   if (!config) return null;
-  const carried = mergeCarriedCredits(
+  const candidates = mergeCarriedCredits(
     config.carried ?? [],
     legacyCarriedCredits(storedCreditsOf(childId), creditHistoryRoot(config)),
   );
-  if (config.history !== undefined && sameCarried(carried, config.carried ?? [])) return null;
-  const migrated: PocketMoneyConfig = {
-    ...config,
-    history: config.history ?? [],
-    carried,
-    updatedAt: laterStamp(config.updatedAt),
-  };
-  if (!isValidConfigShape(migrated)) return null;
-  const map = readConfigs();
-  map[config.childId] = migrated;
-  if (!writeConfigs(map)) return null;
-  syncUpsert(POT_CONFIG, migrated);
-  notify();
-  return migrated;
+  const added = storeCarriedRecords(config, candidates);
+  if (!added) return null;
+  return { ...config, carried: carriedFor(childId) };
 }
 
-/** Ein Stempel, der sicher NACH `previous` liegt — auch bei nachgehender Uhr (LWW). */
-function laterStamp(previous: string): string {
-  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+/** Id eines Altbestands-Datensatzes — auf jedem Gerät gleich. */
+function carriedRecordId(c: CarriedCredit): string {
+  return `pmk-${c.id}-${c.amountCents}`;
+}
+
+/**
+ * `carried`-Datensätze ablegen, die noch fehlen. `true` = mindestens einer kam
+ * dazu und liegt da; `false` = nichts Neues oder nicht abgelegt.
+ */
+function storeCarriedRecords(config: PocketMoneyConfig, credits: CarriedCredit[]): boolean {
+  const ledger = readLedger();
+  const known = new Set(ledger.map((e) => e.id));
+  const fresh: PocketMoneyEntry[] = [];
+  for (const c of credits) {
+    const id = carriedRecordId(c);
+    if (known.has(id)) continue;
+    known.add(id);
+    fresh.push({
+      id,
+      childId: config.childId,
+      kind: "carried",
+      refId: c.id,
+      amountCents: c.amountCents,
+      date: c.date,
+      createdBy: config.configuredBy,
+      // Fest, nicht „jetzt": zwei Geräte legen denselben Datensatz gleich an.
+      createdAt: `${c.date}T00:00:00.000Z`,
+    });
+  }
+  if (fresh.length === 0) return false;
+  if (!writeLedger([...ledger, ...fresh])) return false;
+  for (const e of fresh) syncUpsert(POT_ENTRY, e);
+  notify();
+  return true;
+}
+
+/** Der Altbestand eines Kindes: die Datensätze im Buch, vereinigt mit der Transport-Kopie. */
+function carriedFor(childId: string): CarriedCredit[] {
+  const aliases = childAliasSet(childId);
+  const records = readLedger()
+    .filter((e) => e.kind === "carried" && aliases.has(e.childId) && typeof e.refId === "string")
+    .map((e) => ({ id: e.refId as string, date: e.date, amountCents: e.amountCents }));
+  return mergeCarriedCredits(getPocketMoneyConfig(childId)?.carried ?? [], records);
 }
 
 /**
@@ -291,8 +335,14 @@ export function setPocketMoneyConfig(args: {
 }): PocketMoneyConfig | null {
   const today = new Date().toISOString().slice(0, 10);
   const prev = getPocketMoneyConfig(args.childId);
+  // Erst den Altbestand heben (eigene Datensätze), dann die Entscheidung
+  // schreiben — die Transport-Kopie trägt dann alles, was dieses Gerät kennt.
+  if (prev) storeCarriedRecords(prev, mergeCarriedCredits(
+    prev.carried ?? [],
+    legacyCarriedCredits(storedCreditsOf(args.childId), creditHistoryRoot(prev)),
+  ));
   const past = prev
-    ? closeCreditSchedule(prev, today, legacyCarriedCredits(storedCreditsOf(args.childId), creditHistoryRoot(prev)))
+    ? closeCreditSchedule(prev, today, carriedFor(args.childId))
     : { history: [], carried: [] };
   const config: PocketMoneyConfig = {
     childId: args.childId,
@@ -310,28 +360,33 @@ export function setPocketMoneyConfig(args: {
   if (!isValidConfigShape(config)) return null;
   const map = readConfigs();
   map[config.childId] = config;
-  writeConfigs(map);
+  // Nicht abgelegt ⇒ nicht eingestellt (1409e, 1889n): sonst meldet die
+  // Oberfläche ein Ja, verschickt die Fassung an Kind und Mit-Verwalter, und
+  // auf diesem Gerät gilt weiter die alte — die Divergenz aus 1889 auf anderem Weg.
+  if (!writeConfigs(map)) return null;
   syncUpsert(POT_CONFIG, config);
   notify();
   return config;
 }
 
 /**
- * Fern-Einstellung übernehmen (eigene Geräte UND Kind/Mit-Verwalter). Die
- * Einstellung selbst ist LWW; `carried` wird VEREINIGT (`mergeCarriedCredits`)
- * — auch mit einer ÄLTEREN Fassung. Sonst dürfte die gewinnende Fassung ärmer
- * sein als die verlierende, und eine Gutschrift fiele still aus dem Stand
- * (1889d). Die Vereinigung hängt nicht an der Ankunfts-Reihenfolge: jedes
- * Gerät, das beide Fassungen gesehen hat, hält dasselbe.
+ * Fern-Einstellung übernehmen (eigene Geräte UND Kind/Mit-Verwalter). Zwei
+ * Sorten, zwei Regeln (1889p): die Entscheidung geht nach LWW; der mitgereiste
+ * Altbestand (`carried`) wird zu Datensätzen im Buch — IMMER, auch aus einer
+ * älteren Fassung, weil er nur wächst und kein „jünger" kennt. Eine ärmere
+ * Fassung kann darum nichts wegnehmen (1889d), und eine veraltete Fassung, die
+ * nur Altbestand bringt, dreht keine Entscheidung zurück (1889m).
  */
 export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
   const c = raw as Partial<PocketMoneyConfig>;
   if (!isValidConfigShape(c) || typeof c.updatedAt !== "string") return false;
+  const incoming = c as PocketMoneyConfig;
+  const liftedCarried = storeCarriedRecords(incoming, incoming.carried ?? []);
   const map = readConfigs();
-  const local = map[c.childId as string];
-  const next = mergeIncomingSchedule(local, c as PocketMoneyConfig);
-  if (!next) return false;
-  map[c.childId as string] = next;
+  const local = map[incoming.childId];
+  const next = mergeIncomingSchedule(local, incoming);
+  if (!next) return liftedCarried;
+  map[incoming.childId] = next;
   if (!writeConfigs(map)) return false;
   notify();
   return true;
@@ -346,11 +401,9 @@ function storedCreditsOf(childId: string): PocketMoneyEntry[] {
 }
 
 /**
- * Die Gutschriften, die zählen. Trägt die Einstellung ihre Vorgeschichte,
- * kommen ALLE aus ihr — gespeicherte Gutschrift-Datensätze zählen dann nicht
- * mehr (sie bleiben liegen, Insert-only). Ohne Vorgeschichte (Altbestand) wie
- * bisher: die gespeicherten je Tag einmal, dazu die noch nicht gespeicherten
- * Termine des laufenden Zeitraums.
+ * Die Gutschriften, die zählen: aus der Einstellung gerechnet, dazu ihr
+ * Altbestand. Gespeicherte Gutschrift-Datensätze zählen nur ohne Einstellung
+ * (sie bleiben liegen, Insert-only).
  */
 function creditEntriesFor(childId: string, today: string): PocketMoneyEntry[] {
   const config = getPocketMoneyConfig(childId);
@@ -368,12 +421,14 @@ function creditEntriesFor(childId: string, today: string): PocketMoneyEntry[] {
   // Die Id trägt die Kennung der EINSTELLUNG, nicht die gefragte (1347a) —
   // so hat jeder Tag genau eine Id, egal unter welcher Kennung gelesen wird.
   const idFor = (date: string) => creditIdFor(config.childId, date);
-  if (config.history !== undefined) return scheduledCredits(config, idFor, today).map(toEntry);
-  const booked = new Set(stored.map((e) => e.date));
-  const open = computeDueCreditDates(config, today)
-    .filter((date) => !booked.has(date))
-    .map((date) => toEntry({ id: idFor(date), date, amountCents: config.amountCents }));
-  return [...stored, ...open];
+  // Eine Einstellung ohne `history` (von vor der Vorgeschichte) rechnet wie
+  // eine mit leerer: was sie vor ihrem Beginn nicht selbst kann, muss als
+  // Altbestand da sein. Gespeicherte Gutschrift-Datensätze zählen nie direkt —
+  // sonst zählte ein Kind-Gerät, was es unter einer veralteten Einstellung
+  // selbst gebucht hat. Die Hebung (`liftPocketMoneyCarried`) holt sie beim
+  // Verwalter ins Buch; gestempelt wird dafür nichts, also braucht es auch kein
+  // Zeichen in der Einstellung, dass gehoben wurde.
+  return scheduledCredits({ ...config, history: config.history ?? [], carried: carriedFor(childId) }, idFor, today).map(toEntry);
 }
 
 /** Je Tag eine Gutschrift — bei zwei Kennungen entscheidet die Id, auf jedem Gerät gleich. */
@@ -395,7 +450,9 @@ function onePerDate(credits: PocketMoneyEntry[]): PocketMoneyEntry[] {
 export function loadPocketMoneyLedger(childId: string, today = new Date().toISOString().slice(0, 10)): PocketMoneyEntry[] {
   const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
   return [
-    ...readLedger().filter((e) => e.kind !== "credit" && aliases.has(e.childId)),
+    // `carried` ist kein eigener Posten, sondern trägt eine Gutschrift — er
+    // geht über `creditEntriesFor` ein, nicht als Zeile.
+    ...readLedger().filter((e) => e.kind !== "credit" && e.kind !== "carried" && aliases.has(e.childId)),
     ...creditEntriesFor(childId, today),
   ].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
@@ -412,11 +469,20 @@ export function loadPocketMoneyLedger(childId: string, today = new Date().toISOS
 export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   const e = raw as Partial<PocketMoneyEntry>;
   if (!e || typeof e.id !== "string" || !e.id || typeof e.childId !== "string" || !e.childId) return false;
-  if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction") return false;
-  // Eine Korrektur trägt den richtigen Betrag — 0 heißt „gestrichen" — und
-  // muss sagen, WELCHE Buchung sie richtigstellt. Ohne Bezug wäre sie eine
-  // Buchung ohne Richtung und würde still im Stand mitrechnen.
-  if (e.kind === "correction") {
+  if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction" && e.kind !== "carried") return false;
+  if (e.kind === "carried") {
+    // Ein Altbestands-Datensatz trägt genau eine Gutschrift aus dem
+    // Gutschrift-Band, und seine Id ist aus ihr abgeleitet — sonst stünden zwei
+    // Fassungen desselben Datensatzes unter einer Id, und welche bliebe, hinge
+    // an der Ankunft.
+    if (typeof e.refId !== "string" || !e.refId.startsWith("pm-")) return false;
+    if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0 || (e.amountCents as number) > MAX_CREDIT_CENTS) return false;
+    if (typeof e.date !== "string" || !DATE_RE.test(e.date)) return false;
+    if (e.id !== carriedRecordId({ id: e.refId, date: e.date, amountCents: e.amountCents as number })) return false;
+  } else if (e.kind === "correction") {
+    // Eine Korrektur trägt den richtigen Betrag — 0 heißt „gestrichen" — und
+    // muss sagen, WELCHE Buchung sie richtigstellt. Ohne Bezug wäre sie eine
+    // Buchung ohne Richtung und würde still im Stand mitrechnen.
     if (typeof e.refId !== "string" || !e.refId || e.refId === e.id) return false;
     if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0) return false;
   } else if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
@@ -447,6 +513,7 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
  * Transportschicht hat Konto-Bindung + Safe-Space-Mitgliedschaft schon
  * geprüft und sagt uns nur noch, ob der Absender das Kind ist:
  * - `credit` NIE über P2P (jede Seite errechnet Gutschriften nur selbst).
+ * - `carried` nie als Buchung — nur in der Einstellung eines Verwalters.
  * - `expense` nur vom Verwalter.
  * - `payout` neu (pending_child) nur vom Verwalter; `confirmed` nur vom Kind.
  * - `correction` nur vom Verwalter — Buchungen trägt nur er ein, also kann
@@ -457,6 +524,8 @@ export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boole
   const e = raw as Partial<PocketMoneyEntry>;
   if (!e || typeof e.kind !== "string") return false;
   if (e.kind === "credit") return false;
+  // Altbestand kommt nur mit der Einstellung, und die sendet nur ein Verwalter.
+  if (e.kind === "carried") return false;
   if (e.kind === "expense" && senderIsChild) return false;
   if (e.kind === "correction" && senderIsChild) return false;
   if (e.kind === "payout") {
@@ -709,12 +778,12 @@ export function applyIncomingPocketMoneyRequest(raw: unknown): boolean {
     if (remoteAt <= localAt) return false;
     if (local.status !== "open" && r.status === "open") return false;
     items[idx] = { ...local, status: r.status as PocketMoneyRequestStatus, resolvedBy: r.resolvedBy, updatedAt: r.updatedAt as string };
-    writeRequests(items);
+    if (!writeRequests(items)) return false; // nicht abgelegt ⇒ nicht übernommen (1889n)
     notify();
     return true;
   }
   items.push(r as PocketMoneyRequest);
-  writeRequests(items);
+  if (!writeRequests(items)) return false;
   notify();
   return true;
 }
@@ -1084,8 +1153,12 @@ export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending):
 
 export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
+  // Eine Einstellung trägt denselben Stempel, auch wenn nur ihr Altbestand
+  // gewachsen ist (1889p) — die Länge von `carried` gehört darum dazu, sonst
+  // räumte das Senden der ärmeren Fassung die reichere aus der Warteschlange.
   const stampOf = (p: PocketMoneyPending) =>
-    p.kind === "config" ? p.config.updatedAt : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
+    p.kind === "config" ? `${p.config.updatedAt}#${p.config.carried?.length ?? 0}`
+      : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
   const queue = loadPocketMoneyPending(roomId)
     .filter((p) => !(pendingSlotKey(p) === key && stampOf(p) === stampOf(item)));
   return writeLocalList(pendingKey(roomId), queue);

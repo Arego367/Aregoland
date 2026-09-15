@@ -431,6 +431,7 @@
     "pocketDayAria": "Monatstag wählen",
     "pocketActiveLabel": "Taschengeld läuft",
     "pocketFromToday": "Änderungen gelten ab heute — vergangene Buchungen bleiben, wie sie sind. Eine falsche Buchung stellst du im Kassenbuch richtig.",
+    "pocketSaveFailed": "Nicht gespeichert: dieses Gerät konnte die Einstellung gerade nicht ablegen. Verschickt wurde nichts. Schaff Platz im Gerätespeicher und speichere noch einmal.",
     "weekday0": "Sonntag",
     "weekday1": "Montag",
     "weekday2": "Dienstag",

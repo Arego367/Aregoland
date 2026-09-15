@@ -75,7 +75,7 @@ import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups } from "@/app/lib/
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
-  migratePocketMoneyConfig, loadPocketMoneyRows, pocketMoneyBalanceCents,
+  liftPocketMoneyCarried, loadPocketMoneyRows, pocketMoneyBalanceCents,
   addPocketMoneyCorrection, type PocketMoneyLedgerRow,
   formatCents, POCKET_MONEY_EVENT,
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
@@ -528,22 +528,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }));
   };
   // Taschengeld (11.14): was vor der letzten Änderung gutgeschrieben wurde,
-  // kann das Kind weder empfangen noch selbst rechnen — es muss in `carried`.
-  // Wer die Einstellung eingerichtet hat, hebt sein gespeichertes Buch dorthin
-  // und schickt die Fassung neu, sobald sie dadurch reicher wird. Das läuft bei
-  // JEDEM Öffnen, nicht einmalig: ein Zweitgerät mit noch unvollständigem Buch
-  // kann früher gehoben haben (1889d) — `carried` wird vereinigt, nie ersetzt,
-  // also macht die Hebung eine Fassung höchstens reicher. Nur dieses Konto: den
-  // Altbestand eines Mit-Verwalters kennen wir nicht, und seine gespeicherte
-  // Gutschrift könnte unter einer veralteten Einstellung entstanden sein.
+  // kann das Kind weder empfangen noch selbst rechnen — es muss als Altbestand
+  // (`carried`) mitreisen. Wer die Einstellung eingerichtet hat, hebt sein
+  // gespeichertes Buch bei JEDEM Öffnen dorthin und schickt, wenn etwas dazukam.
+  // Die Hebung legt nur Altbestands-Datensätze an und STEMPELT NICHTS: die
+  // verschickte Fassung trägt den Stempel, den sie schon hatte. Ein veraltetes
+  // Zweitgerät kann so keine jüngere Entscheidung zurückdrehen (1889m) — der
+  // Empfänger nimmt den Altbestand, die Entscheidung bleibt nach LWW. Nur dieses
+  // Konto: den Altbestand eines Mit-Verwalters kennen wir nicht, und seine
+  // gespeicherte Gutschrift könnte unter einer veralteten Einstellung entstanden sein.
   useEffect(() => {
     if (!identity || snapshot.isChild) return;
     for (const child of snapshot.children) {
       const config = getPocketMoneyConfig(child.childId);
       if (!config) continue;
       if (config.configuredBy !== identity.deviceId && !isSenderAccountProven(config.configuredBy, identity.deviceId)) continue;
-      const migrated = migratePocketMoneyConfig(child.childId);
-      if (migrated) savePocketMoney(migrated);
+      const lifted = liftPocketMoneyCarried(child.childId);
+      if (lifted) savePocketMoney(lifted);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- savePocketMoney hängt an pocketTargetsFor, das an snapshot hängt
   }, [snapshot, identity]);
@@ -2222,8 +2223,10 @@ function PocketMoneySheet({
   const [weekday, setWeekday] = useState("6");
   const [dayOfMonth, setDayOfMonth] = useState("1");
   const [active, setActive] = useState(true);
+  const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
     if (!target) return;
+    setSaveFailed(false);
     const cfg = getPocketMoneyConfig(target.childId);
     setAmount(cfg ? cfg.amountCents / 100 : null);
     setRhythm(cfg?.rhythm ?? "weekly");
@@ -2244,7 +2247,10 @@ function PocketMoneySheet({
       active,
       configuredBy: myDeviceId,
     });
-    if (config) onSaved(config);
+    // Nicht abgelegt ⇒ nichts verschickt, Blatt bleibt offen und sagt es
+    // (1889n, **P14**/**P16**). Die Eingaben stehen noch da.
+    if (!config) { setSaveFailed(true); return; }
+    onSaved(config);
     onClose();
   };
   return (
@@ -2301,6 +2307,7 @@ function PocketMoneySheet({
             </label>
           )}
           <NoticeBox tone="accent">{t("kreis.pocketFromToday")}</NoticeBox>
+          {saveFailed && <InlineError id="pocket-save-error">{t("kreis.pocketSaveFailed")}</InlineError>}
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>

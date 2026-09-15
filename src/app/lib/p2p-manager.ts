@@ -1275,7 +1275,9 @@ export interface PocketMoneyEntryMessage {
   entry: {
     id: string;
     childId: string;
-    kind: 'credit' | 'expense' | 'payout' | 'correction';
+    // `carried` nur, weil das Kassenbuch die Art kennt — gesendet wird er nie,
+    // und `applyPocketMoneyEntryFromPeer` verwirft ihn (11.14).
+    kind: 'credit' | 'expense' | 'payout' | 'correction' | 'carried';
     amountCents: number;
     date: string;
     note?: string;
