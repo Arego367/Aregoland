@@ -59,6 +59,8 @@
  */
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
+import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
@@ -139,20 +141,37 @@ export interface DeliveryOrder {
 }
 
 /**
- * „This target can attribute my account" — the fact rule 3 stands on.
+ * „This target holds our attested device list" — the fact rule 3 stands on.
  *
  * A sister device cannot introduce ITSELF: the recipient accepts a device list
  * only from a device it already knows (`isRosterPeer`). So the only device that
  * can establish the fact is one the recipient already knows — and then it says
  * so here, and the note travels like the order next to it.
  *
+ * **IT HANGS ON THE RECEIPT, NOT ON THE SENDING** (1817m/1817o). „The line took
+ * the bytes" is not „the recipient stored it": measured, `sendDeviceRoster`
+ * returns `true` to someone who does not know us at all, nothing arrives, and
+ * the note would still be written. A wrong yes here does not cost a duplicate,
+ * it opens the gate — the sister device delivers to someone who cannot place
+ * it, and a STRANGER appears in the conversation, possibly a child's (**R1**).
+ * The slope is one-sided: a wrong NO only means the entry waits for the known
+ * device, which is today's behaviour.
+ *
  * This is my own devices speaking for each other, which is exactly the trust
  * model of the device sync (all linked devices are the same person). It is NOT
- * a claim from outside: nothing a stranger sends can write this pot.
+ * a claim from outside: nothing a stranger sends can write this pot — and what
+ * the far side says, it says through a receipt on its own line, not through a
+ * field it filled in.
  */
 export interface DeliveryIntro {
-  /** The target device the attested account list went to. */
+  /** The target device that acknowledged our account list. */
   id: string;
+  /**
+   * `true` only when the recipient acknowledged that it stored the list
+   * **attested**. A list without proof is stored as a claim and carries no
+   * permission — the gate must not read the two as the same thing (**S17**).
+   */
+  attested: boolean;
   updatedAt: string;
 }
 
@@ -206,6 +225,30 @@ function mergeCounters<T extends string | number>(
   return out;
 }
 
+/**
+ * Die Versuchs-Zeiten eines fremden Geräts auf „jetzt" klemmen, wenn sie in der
+ * Zukunft liegen (1817p, Fund 3).
+ *
+ * {@link mayTryNow} rechnet `jetzt − t < BRAKE_MS` gegen einen Zeitstempel, den
+ * ein ANDERES Gerät geschrieben hat. Geht dessen Uhr zehn Minuten vor, bremst
+ * der Eintrag nicht 90 Sekunden, sondern zehneinhalb Minuten — und die
+ * abgeleitete Zahl in der Card wäre keine mehr. Der Verteiler klemmt Zukunft an
+ * anderer Stelle schon so ({@link clampFutureMs}, dieselbe 5-Minuten-Toleranz
+ * wie überall); hier geschieht es beim ZUSAMMENFÜHREN, damit der geklemmte Wert
+ * abgelegt wird und nicht jede Lesestelle es noch einmal tun muss.
+ *
+ * Das ist Robustheit, keine Sicherheit: es geht um eine falsch gestellte Uhr auf
+ * einem eigenen Gerät, nicht um einen Angreifer.
+ */
+function clampTimes(times: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [dev, at] of Object.entries(times ?? {})) {
+    const t = Date.parse(at);
+    out[dev] = Number.isFinite(t) ? new Date(clampFutureMs(t)).toISOString() : at;
+  }
+  return out;
+}
+
 /** The total number of attempts across all my devices — what the cap reads. */
 export function attemptsOf(order: DeliveryOrder): number {
   return Object.values(order.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
@@ -240,6 +283,13 @@ export function enqueueOrder(
   target: string,
   receipt: string,
   order: Record<string, unknown>,
+  /**
+   * Schon gezählte Versuche dieses Geräts — nur für den Umzug der alten,
+   * geräte-lokalen Warteschlangen. Ohne ihn bekäme jeder wartende Eintrag beim
+   * Umstieg acht frische Versuche, und der Deckel ist das Einzige, was ein
+   * endloses Senden gegen eine blockierende Gegenseite beendet (1817p, Fund 2).
+   */
+  schonVersucht = 0,
 ): boolean {
   if (!target || !receipt) return false;
   const id = orderId(target, receipt);
@@ -252,7 +302,8 @@ export function enqueueOrder(
     // being — not at the first send attempt. Whoever cannot reach the other
     // side at all would otherwise never start a clock (1831).
     triesUntil: triesUntilFor(kind) ?? undefined,
-    attemptsBy: {}, triedBy: {},
+    attemptsBy: schonVersucht > 0 && myDeviceId() ? { [myDeviceId()]: schonVersucht } : {},
+    triedBy: {},
   };
   all.push(entry);
   if (!writeOrders(all)) return false; // nothing stored ⇒ nothing announced (1409f)
@@ -395,14 +446,94 @@ function readIntros(): DeliveryIntro[] {
  * succeeded: a note for something that did not go out would be the silent yes
  * that **P16** forbids.
  */
-export function noteIntroduced(target: string): void {
+export function noteIntroduced(target: string, attested: boolean): void {
   if (!target) return;
   const all = readIntros();
-  if (all.some((i) => i.id === target)) return;
-  const entry: DeliveryIntro = { id: target, updatedAt: nowIso() };
-  all.push(entry);
+  const idx = all.findIndex((i) => i.id === target);
+  // Nur nach OBEN: eine beglaubigte Ablage bleibt beglaubigt, bis der Kontakt
+  // weg ist. Eine spätere Behauptungs-Quittung (etwa weil der Konto-Schlüssel
+  // gerade nicht zur Hand war) darf den Beweis nicht abwerten — sie sagt nichts
+  // über den Beweis, den die Gegenseite schon liegen hat.
+  if (idx >= 0 && (all[idx].attested || !attested)) return;
+  const entry: DeliveryIntro = { id: target, attested, updatedAt: nowIso() };
+  if (idx >= 0) all[idx] = entry; else all.push(entry);
   if (!writeLocal(INTRO_KEY, JSON.stringify(all))) return;
   syncUpsert(POT_DELIVERY_INTRO, entry);
+}
+
+/**
+ * 1817: Die zwei Quittungs-Kennungen der Geräte-Liste — und wie man sie
+ * zurückliest.
+ *
+ * Sie tragen ihr Ziel und ihre Stufe IN SICH, statt daneben in einem Merker:
+ * die Gegenseite wirft eine davon zurück, und der Absender weiß daraus alles,
+ * was er wissen muss. Ein Merker daneben wäre ein zweiter Zustand, der mit dem
+ * ersten auseinanderlaufen kann — genau die Naht, an der 1817p vier Funde hatte.
+ *
+ * Fälschen bringt nichts: was zurückkommt, muss von hier stammen, sonst nennt es
+ * ein Ziel, für das es keine offene Vorstellung gibt — und selbst dann sagt die
+ * Gegenseite damit nur etwas über SICH (dass sie unsere Liste hat), nie über
+ * einen Dritten.
+ */
+export const ROSTER_ACK = "roster-intro|";
+export function rosterAckId(target: string, attested: boolean): string {
+  return `${ROSTER_ACK}${attested ? "a" : "c"}|${target}`;
+}
+export function readRosterAckId(id: string): { target: string; attested: boolean } | null {
+  if (!id.startsWith(ROSTER_ACK)) return null;
+  const rest = id.slice(ROSTER_ACK.length);
+  const stufe = rest.slice(0, 1);
+  const target = rest.slice(2);
+  if ((stufe !== "a" && stufe !== "c") || !target) return null;
+  return { target, attested: stufe === "a" };
+}
+
+/**
+ * Die Vorstell-Notiz eines Ziels wegnehmen — und mit ihr die wartenden Aufträge.
+ *
+ * Gerufen, wenn ein Mensch entfernt wird. Zwei Gründe, und der zweite wiegt
+ * mehr: die Tatsache VERALTET (die Gegenseite vergisst unsere Liste, unsere
+ * Notiz behauptete weiter, sie könne uns zuordnen — das Tor stünde auf einer
+ * Tatsache offen, die es nicht mehr gibt), und ohne das Wegnehmen entstünde
+ * eine Liste jeder Kennung, der wir uns je vorgestellt haben, ohne Frist, auf
+ * allen eigenen Geräten (**R6**).
+ *
+ * Wer einen Menschen entfernt, schickt ihm nichts mehr — darum fallen die
+ * Aufträge im selben Zug.
+ */
+export function forgetTarget(target: string): void {
+  if (!target) return;
+  const all = readIntros();
+  const rest = all.filter((i) => i.id !== target);
+  if (rest.length !== all.length && writeLocal(INTRO_KEY, JSON.stringify(rest))) {
+    syncRemove(POT_DELIVERY_INTRO, target);
+  }
+  removeOrders(target, loadOrders(target).map((o) => o.receipt));
+}
+
+/**
+ * Jede Notiz wegräumen, deren Ziel kein Mensch mehr ist, mit dem wir verbunden
+ * sind — die Frist dieser Angabe ist die Verbindung selbst, kein Datum.
+ *
+ * Läuft beim Start. Der Aufrufer bringt die Frage mit (`isRosterPeer`), weil
+ * die Antwort aus den Kontakten kommt und dieses Modul sie nicht kennen soll.
+ *
+ * **Nur die NOTIZ, nicht die Aufträge** — anders als {@link forgetTarget}. Der
+ * Unterschied ist der Zeitpunkt: das Entfernen eines Menschen ist eine
+ * Entscheidung, dieser Lauf hier ist eine Aufräumung beim Start, und stünde die
+ * Kontakt-Liste in dem Moment einmal leer da (Wiederherstellung, halb geladenes
+ * Konto), löschte er wartende Zustellungen, die niemand aufgegeben hat. Eine zu
+ * viel weggenommene Notiz schließt nur das Tor und wird beim nächsten
+ * Listen-Austausch neu gesetzt — das ist die harmlose Richtung.
+ */
+export function pruneIntros(stillConnected: (target: string) => boolean): number {
+  const all = readIntros();
+  const bleibt = all.filter((i) => stillConnected(i.id));
+  if (bleibt.length === all.length) return 0;
+  const weg = all.filter((i) => !stillConnected(i.id));
+  if (!writeLocal(INTRO_KEY, JSON.stringify(bleibt))) return 0;
+  for (const i of weg) syncRemove(POT_DELIVERY_INTRO, i.id);
+  return weg.length;
 }
 
 /**
@@ -429,7 +560,11 @@ export function mayIDeliver(order: DeliveryOrder): boolean {
   if (!order?.target) return false;
   if (order.createdBy && order.createdBy === myDeviceId()) return true;
   if (KINDS_NOT_TRAVELLING_YET.has(order.kind)) return false;
-  return readIntros().some((i) => i.id === order.target);
+  // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
+  // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
+  // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in
+  // der teuren Richtung falsch (**S17**).
+  return readIntros().some((i) => i.id === order.target && i.attested === true);
 }
 
 /**
@@ -476,13 +611,27 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
   readState: () => readOrders(),
   applyUpsert(incoming) {
     if (!incoming?.id || !incoming.target || !incoming.receipt) return false;
+    // EINE LÖSCH-NOTIZ AUF EINEM AUFTRAG IST ENDGÜLTIG (1817p, Fund 4).
+    //
+    // Die allgemeine Regel des Verteilers ist „jünger als die Notiz heißt keine
+    // Wiederbelebung" — richtig für Daten, falsch für eine Zustellung. Ein
+    // Auftrag fällt aus genau drei Gründen weg, und alle drei sind endgültig:
+    // die Quittung ist da, der Deckel ist erreicht, oder die Frist ist um. Ein
+    // Schwestergerät, das davon noch nichts wusste und gerade seinen Versuch
+    // vermerkt hat, hat damit den JÜNGEREN Stand — und holte den Auftrag
+    // zurück. Gemessen kam er mit nur SEINEM Zähler wieder, aus 3 + 1 wurde 1:
+    // der Deckel, der einen Blockierten davon abhält, endlos gegen sein Opfer
+    // zu senden, finge von vorn an. Die Kennung eines Auftrags ist Ziel +
+    // Quittung und kommt nie ein zweites Mal vor, also verliert diese Härte
+    // nichts.
+    if (tombstonedAt(POT_DELIVERY_ORDER, incoming.id) > 0) return false;
     const all = readOrders();
     const idx = all.findIndex((o) => o.id === incoming.id);
     if (idx < 0) {
       all.push({
         ...incoming,
         attemptsBy: incoming.attemptsBy ?? {},
-        triedBy: incoming.triedBy ?? {},
+        triedBy: clampTimes(incoming.triedBy),
       });
       return writeOrders(all);
     }
@@ -495,7 +644,7 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
     all[idx] = {
       ...(neuer ? incoming : mine),
       attemptsBy: mergeCounters(mine.attemptsBy, incoming.attemptsBy),
-      triedBy: mergeCounters(mine.triedBy, incoming.triedBy),
+      triedBy: mergeCounters(mine.triedBy, clampTimes(incoming.triedBy)),
     };
     return writeOrders(all);
   },

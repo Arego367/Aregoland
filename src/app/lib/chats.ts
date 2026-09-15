@@ -551,7 +551,13 @@ export function migrateLegacyTextQueue(): number {
     try { alt = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { alt = []; }
     for (const m of alt) {
       if (!m?.msgId) continue;
-      enqueueOrder(m.groupId ? 'group-message' : 'message', target, m.msgId, { ...m });
+      // 1817p (Fund 2): Der ZÄHLER muss mit. Er lag im alten Eintrag als
+      // `attempts`; wanderte er als Teil des Auftrags mit, wäre er tote Fracht
+      // (gelesen wird er aus `attemptsBy`) und jeder wartende Eintrag bekäme
+      // beim Umstieg acht frische Versuche — genau der Deckel, der ein endloses
+      // Senden gegen eine blockierende Gegenseite beendet.
+      const { attempts, ...auftrag } = m;
+      enqueueOrder(m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0);
       moved++;
     }
     localStorage.removeItem(key);

@@ -46,6 +46,10 @@ const alsGeraet = (id) =>
 alsGeraet(HANDY);
 const q = await import("../src/app/lib/delivery-queue.ts");
 const chats = await import("../src/app/lib/chats.ts");
+// Die Toepfe wirklich anmelden — sonst schreibt `syncRemove` keine Loesch-Notiz
+// (`missingPot` kehrt vorher um), und Teil 10 maesse eine Welt, die es nicht
+// gibt. Das ist derselbe Aufruf, den die App beim Start macht.
+q.initDeliveryQueueSync();
 
 // ── 1) Die Adresse ist das Ziel-Geraet ──────────────────────────────────────
 const raumHandy = [HANDY, ZIEL].sort().join(":");
@@ -79,10 +83,17 @@ alsGeraet(TABLET);
 ok(q.mayIDeliver(auftrag) === false,
    "3b: DAS SCHWESTERGERAET DARF NICHT — der Empfaenger kann es nicht zuordnen und saehe einen Fremden");
 alsGeraet(HANDY);
-q.noteIntroduced(ZIEL);   // nur das bekannte Geraet kann die Liste hinbringen
+// 1817q: Eine Quittung „als Behauptung abgelegt" reicht NICHT — sie traegt beim
+// Empfaenger keine Berechtigung.
+q.noteIntroduced(ZIEL, false);
+alsGeraet(TABLET);
+ok(q.mayIDeliver(auftrag) === false,
+   "3c: eine BEHAUPTUNGS-Quittung oeffnet das Tor NICHT (der Empfaenger hat keinen Beweis)");
+alsGeraet(HANDY);
+q.noteIntroduced(ZIEL, true);
 alsGeraet(TABLET);
 ok(q.mayIDeliver(auftrag) === true,
-   "3c: nachdem das bekannte Geraet die beglaubigte Konto-Liste hingebracht hat, darf es");
+   "3c2: erst die BEGLAUBIGTE Quittung oeffnet es");
 ok(q.mayIDeliver({ ...auftrag, target: FREMD }) === false,
    "3d Gegenprobe: fuer einen ANDEREN Empfaenger gilt die Vorstellung nicht");
 ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }) === false,
@@ -147,6 +158,134 @@ alsGeraet(HANDY);
 // ── 7) Nichts wird still verschluckt ────────────────────────────────────────
 ok(chats.savePendingMessage("kein-paar-raum", "m-2", "x") === false,
    "7: ein Raum ohne Ziel merkt NICHTS vor — und sagt es, statt ein stilles Ja zu hinterlassen (P16)");
+
+// ── 8) Die Quittung der Geraete-Liste (1817q) ───────────────────────────────
+alsGeraet(HANDY);
+const kennungA = q.rosterAckId(ZIEL, true);
+const kennungC = q.rosterAckId(ZIEL, false);
+ok(kennungA !== kennungC, "8a: beglaubigt und Behauptung haben verschiedene Quittungs-Kennungen");
+ok(q.readRosterAckId(kennungA)?.target === ZIEL && q.readRosterAckId(kennungA)?.attested === true,
+   "8b: die Kennung traegt Ziel UND Stufe in sich — kein zweiter Merker daneben");
+ok(q.readRosterAckId(kennungC)?.attested === false, "8c: … und die andere sagt Behauptung");
+ok(q.readRosterAckId("pkt-irgendwas") === null, "8d Gegenprobe: eine fremde Quittung wird nicht als Vorstellung gelesen");
+ok(q.readRosterAckId(q.ROSTER_ACK + "x|" + ZIEL) === null, "8e Gegenprobe: eine unbekannte Stufe zaehlt nicht");
+
+// Nur nach oben: eine spaetere Behauptungs-Quittung wertet den Beweis nicht ab.
+q.noteIntroduced(ZIEL, true);
+q.noteIntroduced(ZIEL, false);
+alsGeraet(TABLET);
+ok(q.mayIDeliver({ ...auftrag, createdBy: HANDY }) === true,
+   "8f: eine spaetere Behauptungs-Quittung wertet den Beweis NICHT ab");
+alsGeraet(HANDY);
+
+// ── 9) Die Vorstell-Notiz wird geraeumt (R6) ────────────────────────────────
+chats.savePendingMessage(raumHandy, "m-9", "wartet");
+ok(q.loadOrders(ZIEL).length === 1, "9a Vorbedingung: ein Auftrag wartet");
+q.forgetTarget(ZIEL);
+ok(q.loadOrders(ZIEL).length === 0, "9b: wer einen Menschen entfernt, schickt ihm nichts mehr — der Auftrag ist weg");
+alsGeraet(TABLET);
+ok(q.mayIDeliver({ ...auftrag, createdBy: HANDY }) === false,
+   "9c: … und das Tor ist wieder zu (die Tatsache ist weg, nicht bloss veraltet)");
+alsGeraet(HANDY);
+
+// Das Aufraeumen beim Start nimmt NUR die Notiz, nie wartende Zustellungen.
+q.noteIntroduced(ZIEL, true);
+chats.savePendingMessage(raumHandy, "m-10", "wartet weiter");
+ok(q.pruneIntros((t) => t !== ZIEL) === 1, "9d: eine Notiz ohne Verbindung faellt beim Start weg");
+ok(q.loadOrders(ZIEL).length === 1,
+   "9e: … aber der wartende Auftrag bleibt — ein halb geladenes Konto darf keine Zustellung wegraeumen");
+ok(q.pruneIntros(() => true) === 0, "9f Gegenprobe: was zu einer Verbindung gehoert, bleibt stehen");
+
+// ── 10) Die Loesch-Notiz ist endgueltig (1817p, Fund 4) ─────────────────────
+chats.bumpPendingMessageAttempts(raumHandy, "m-10");
+chats.bumpPendingMessageAttempts(raumHandy, "m-10");
+chats.bumpPendingMessageAttempts(raumHandy, "m-10");
+const dreiVersuche = q.loadOrders(ZIEL)[0];
+ok(q.attemptsOf(dreiVersuche) === 3, "10a Vorbedingung: drei Versuche stehen");
+chats.removePendingMessages(raumHandy, ["m-10"]);   // die Quittung raeumt
+ok(q.loadOrders(ZIEL).length === 0, "10b: die Quittung hat geraeumt");
+// Das Schwestergeraet wusste davon nichts und vermerkt JETZT seinen Versuch —
+// sein Stand ist damit JUENGER als die Loesch-Notiz.
+const spaeterVomTablet = {
+  ...dreiVersuche,
+  updatedAt: new Date(Date.now() + 5_000).toISOString(),
+  attemptsBy: { [TABLET]: 1 },
+  triedBy: { [TABLET]: new Date().toISOString() },
+};
+q.deliveryOrderPot.applyUpsert(spaeterVomTablet, { live: true });
+ok(q.loadOrders(ZIEL).length === 0,
+   "10c: der quittierte Auftrag kommt NICHT zurueck — sonst finge der Deckel mit 1 statt 4 von vorn an");
+// GEGENPROBE: ein Auftrag, den es nie gab, kommt ueber denselben Weg sehr wohl an.
+q.deliveryOrderPot.applyUpsert({ ...spaeterVomTablet, id: q.orderId(ZIEL, "m-neu"), receipt: "m-neu" }, { live: true });
+ok(q.loadOrders(ZIEL).length === 1, "10d Gegenprobe: ein frischer Auftrag kommt ueber denselben Weg sehr wohl an");
+q.forgetTarget(ZIEL);
+
+// ── 11) Die Uhr eines fremden Geraets bremst nicht laenger als 90 s ─────────
+chats.savePendingMessage(raumHandy, "m-11", "uhr");
+const mitVorlauf = {
+  ...q.loadOrders(ZIEL)[0],
+  updatedAt: new Date(Date.now() + 1_000).toISOString(),
+  triedBy: { [TABLET]: new Date(Date.now() + 10 * 60_000).toISOString() },
+};
+q.deliveryOrderPot.applyUpsert(mitVorlauf, { live: true });
+const geklemmt = q.loadOrders(ZIEL)[0];
+const abstand = Date.parse(geklemmt.triedBy[TABLET]) - Date.now();
+ok(abstand < 6 * 60_000,
+   `11a: eine um 10 Minuten vorgehende fremde Uhr wird geklemmt (Vorlauf jetzt ${Math.round(abstand / 1000)}s statt 600s)`);
+ok(q.mayTryNow(geklemmt, Date.now() + q.BRAKE_MS + 5 * 60_000 + 1_000) === true,
+   "11b: … damit loest die Bremse wieder in abgeleiteter Zeit statt nach fremder Uhr");
+ok(q.mayTryNow(geklemmt, Date.now()) === false, "11c Gegenprobe: sofort bremst sie weiterhin");
+q.forgetTarget(ZIEL);
+
+// ── 12) Der Umzug traegt den Zaehler (1817p, Fund 2) ────────────────────────
+localStorage.setItem("aregoland_pend_" + raumHandy, JSON.stringify([
+  { msgId: "alt-1", text: "alt", attempts: 7 },
+]));
+ok(chats.migrateLegacyTextQueue() === 1, "12a: der alte Eintrag wird gehoben");
+const gehoben = q.loadOrders(ZIEL)[0];
+ok(q.attemptsOf(gehoben) === 7,
+   `12b: UND SEIN ZAEHLER KOMMT MIT (${q.attemptsOf(gehoben)} von 7) — sonst bekaeme jeder wartende Eintrag beim Umstieg acht frische Versuche`);
+ok(gehoben.order.attempts === undefined,
+   "12c: … und er liegt nicht doppelt als tote Fracht im Auftrag");
+ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zeigt ihn unveraendert");
+
+// ── 13) DIE NAHT, DIE ZAEHLT: die Notiz haengt an der QUITTUNG ──────────────
+//
+// Statisch, weil genau hier der Fehler von 1817o sass und ein Rueckfall ihn
+// lautlos wiederbraechte: `noteIntroduced` am Sende-Erfolg statt am Echo. Ein
+// Lauf ueber die Leitung wuerde das nicht fangen — ohne Gegenseite gibt
+// `sendDeviceRoster` ja `true`, und genau das war der Fehler.
+{
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync("src/app/hooks/use-p2p-handlers.ts", "utf8");
+  const stellen = [...hook.matchAll(/noteIntroduced\(/g)].map((m) => m.index);
+  ok(stellen.length === 1, `13a: die Notiz wird an GENAU EINER Stelle gesetzt (${stellen.length})`);
+
+  const block = (ab) => {
+    const start = hook.indexOf("{", ab);
+    let tiefe = 0;
+    for (let i = start; i < hook.length; i++) {
+      if (hook[i] === "{") tiefe++;
+      else if (hook[i] === "}") { tiefe--; if (tiefe === 0) return hook.slice(start, i + 1); }
+    }
+    return "";
+  };
+  const ackBlock = block(hook.indexOf("manager.onPacketAck("));
+  ok(ackBlock.includes("noteIntroduced("),
+     "13b: … und diese Stelle steht im QUITTUNGS-Zweig (`onPacketAck`)");
+
+  const rosterBlock = block(hook.indexOf("async function flushDeviceRoster"));
+  ok(rosterBlock.length > 0 && !rosterBlock.includes("noteIntroduced("),
+     "13c: der SENDE-Weg setzt sie nicht — „die Leitung nahm die Bytes\" ist nicht „der Empfaenger hat sie\"");
+  ok(rosterBlock.includes("_obAttested"),
+     "13d: … er legt stattdessen die zwei Quittungs-Kennungen bei");
+
+  const rosterEmpfang = block(hook.indexOf("manager.onDeviceRoster("));
+  ok(rosterEmpfang.includes("getAttestedContactDevices("),
+     "13e: der Empfaenger liest die Verfassung aus seinem SPEICHER, nicht aus dem Paket (S17)");
+  ok(rosterEmpfang.includes("acknowledgePacket("),
+     "13f: … und quittiert erst danach");
+}
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);

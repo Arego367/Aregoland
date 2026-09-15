@@ -1648,6 +1648,26 @@ export interface DeviceRosterMessage {
   updatedAt: string;
   signature: string;
   /**
+   * 1817: DIE QUITTUNG SAGT, WAS ANGEKOMMEN IST — nicht nur DASS.
+   *
+   * Zwei Kennungen, und der Empfänger echot GENAU EINE zurück: `_ob`, wenn er
+   * die Liste als BEHAUPTUNG abgelegt hat, `_obAttested`, wenn sie BEGLAUBIGT
+   * bei ihm liegt. Eine Quittung, die das nicht unterscheidet, wäre in der
+   * Richtung falsch, die weh tut — der Absender hielte eine Behauptung für
+   * einen Beweis (**S17**).
+   *
+   * Woran das hängt: die Vorstell-Notiz (`delivery-queue.ts`) öffnet das Tor
+   * für die Schwestergeräte, und sie heißt „der Empfänger hat unsere
+   * BEGLAUBIGTE Liste". Ohne Echo gilt sie nicht — „die Leitung nahm die Bytes"
+   * ist nicht „der Empfänger hat sie übernommen" (**P16**).
+   *
+   * Ein Alt-Client überliest beide Felder und echot nichts: dann bleibt das Tor
+   * zu und nur das anlegende Gerät stellt zu, also genau das Verhalten von
+   * vorher. Kein Stichtag.
+   */
+  _ob?: string;
+  _obAttested?: string;
+  /**
    * 635 (Schicht 2): öffentlicher KONTO-Schlüssel des Senders (ECDSA-P-256 JWK) und
    * dessen Signatur über DIESELBE kanonische Liste + `updatedAt` wie `signature`.
    * Der Empfänger prüft sie gegen den beim Kontakt gespeicherten Konto-Schlüssel
@@ -2544,6 +2564,20 @@ export class P2PManager {
    * eines verarbeiteten Aufgaben-/Listen-Pakets zurück; der Absender räumt daraufhin
    * den Warteschlangen-Eintrag. Best-effort (wie `msg_ack`).
    */
+  /**
+   * 1817: Dieselbe Quittung, aber von aussen aufrufbar.
+   *
+   * Die Empfangs-Zweige der Sorten mit eigener Warteschlange liegen im Manager
+   * und quittieren dort selbst. Die Geräte-Liste wird eine Ebene höher
+   * verarbeitet (`use-p2p-handlers`, weil erst der Speicher sagt, ob sie
+   * beglaubigt liegt) — also muss die Quittung von dort ausgelöst werden
+   * können. Sie schickt einen Rahmen auf der EIGENEN Leitung, mehr nicht: was
+   * ein Aufrufer hier hineingibt, kann er auch selbst behaupten.
+   */
+  async acknowledgePacket(roomId: string, ackIds: string[]): Promise<void> {
+    await this.sendPacketAck(roomId, ackIds);
+  }
+
   private async sendPacketAck(roomId: string, ackIds: string[]): Promise<void> {
     // 1816 (Card 0.69): das Quittungs-Gedächtnis — VOR der Leitungs-Prüfung.
     // Geht die Quittung nicht mehr hinaus, ist das genau der Fall, für den es

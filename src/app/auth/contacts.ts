@@ -6,6 +6,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
+import { forgetTarget } from "@/app/lib/delivery-queue";
 import { clearGuardianTarget, clearGuardianTargets, clearServerVerbuende } from "@/app/lib/signal/guardian-targets";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
@@ -312,6 +313,15 @@ function internalRemoveContact(deviceId: string): boolean {
   deleteContactNote(deviceId);
   // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
   removeContactRoster(deviceId);
+  // 1817p: Und die andere Richtung — die Vorstell-Notiz („der hat unsere
+  // beglaubigte Liste") samt allem, was noch für ihn wartet. Zwei Gründe, und
+  // der zweite ist der härtere: die Tatsache VERALTET (er vergisst unsere Liste
+  // eine Zeile weiter oben, unsere Notiz behauptete weiter, er könne uns
+  // zuordnen — das Tor für die Schwestergeräte stünde auf einer Tatsache offen,
+  // die es nicht mehr gibt), und ohne das hier entstünde eine Liste jeder
+  // Kennung, der wir uns je vorgestellt haben, ohne Frist, auf allen eigenen
+  // Geräten (**R6**). Wer einen Menschen entfernt, schickt ihm nichts mehr.
+  forgetTarget(deviceId);
   // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung dieses Kontakts vergessen.
   clearGuardianTarget(deviceId);
   persistContacts(filtered);

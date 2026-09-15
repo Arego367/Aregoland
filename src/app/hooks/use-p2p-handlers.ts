@@ -162,7 +162,8 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
-import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced, readRosterAckId, rosterAckId } from "@/app/lib/delivery-queue";
+import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
@@ -437,6 +438,7 @@ export interface UseP2PHandlersArgs {
  *
  * Cleanup disconnects all P2P rooms when the manager changes.
  */
+
 export function useP2PHandlers(args: UseP2PHandlersArgs) {
   const {
     manager,
@@ -856,13 +858,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // (peerProfiles) nur an dessen Konto gehen.
       const msg = await buildMyDeviceRosterMessage(peerId);
       if (!msg) return;
-      const raus = await manager.sendDeviceRoster(roomId, msg);
-      // 1817: Ging die BEGLAUBIGTE Konto-Liste wirklich hinaus, kann die
-      // Gegenseite ab jetzt jedes Gerät dieses Kontos zuordnen — auch meine
-      // Schwestergeräte, die sich selbst nie vorstellen könnten (sie nimmt eine
-      // Liste nur von einem Gerät an, das sie schon kennt). Genau diese Tatsache
-      // braucht die Erkennung vor dem Zustellen, und sie reist mit.
-      if (raus) noteIntroduced(peerId);
+      // 1817m/1817o: DIE VORSTELL-NOTIZ HÄNGT AN DER QUITTUNG, NICHT AM SENDEN.
+      //
+      // Hier stand einmal „ging hinaus → vorgestellt". Gemessen ist das falsch,
+      // und zwar in der teuren Richtung: `sendDeviceRoster` gibt `true` auch
+      // gegenüber jemandem, der uns gar nicht kennt und die Liste wegwirft — das
+      // Tor für die Schwestergeräte ginge auf eine Tatsache auf, die es nicht
+      // gibt, und beim Empfänger stünde ein Fremder im Verlauf.
+      //
+      // Zwei Kennungen, weil die Quittung sagen muss, WAS angekommen ist: als
+      // Behauptung oder BEGLAUBIGT. Der Empfänger echot genau eine zurück, und
+      // nur die beglaubigte öffnet das Tor. Kein Echo (Alt-Client, Liste
+      // verworfen) heißt: keine Notiz, Tor bleibt zu, nur das anlegende Gerät
+      // stellt zu — also genau das Verhalten von vorher (**P16**).
+      await manager.sendDeviceRoster(roomId, {
+        ...msg,
+        _ob: rosterAckId(peerId, false),
+        _obAttested: rosterAckId(peerId, true),
+      });
     }
 
     // 541a: Gruppen-Lifecycle-Events (Einladung, Mitglied-Hinzu/-Entf,
@@ -3282,6 +3295,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isRosterPeer(peerId)) return;
       void (async () => {
         const saved = await handleIncomingDeviceRoster(peerId, roster);
+        // 1817: quittieren, was WIRKLICH liegt — und in welcher Verfassung.
+        // Die Auskunft kommt aus dem Speicher (`getAttestedContactDevices`),
+        // nicht aus dem Paket: gefragt ist der Zustand nach dem Ablegen, nicht
+        // die Absicht des Absenders (**S17**). Verworfen → gar keine Quittung.
+        if (saved) {
+          const belegt = getAttestedContactDevices(peerId).length > 0;
+          const ack = (roster as { _ob?: string; _obAttested?: string })[belegt ? "_obAttested" : "_ob"];
+          if (ack) void manager.acknowledgePacket(roomId, [ack]);
+        }
         // 812d: Kind-Seite — die Liste eines Verwalters ist neu/aktualisiert, also
         // kennen wir jetzt womöglich Zweitgeräte, für die eine Bridge-Meldung
         // wartet. Der Beleg „erreichbar" kommt weiter aus der Anwesenheit; hier
@@ -3509,6 +3531,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onPacketAck((roomId, ackIds) => {
       removeTaskPendingByAckIds(roomId, ackIds);
       removeCalendarPendingByAckIds(roomId, ackIds);
+      // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
+      // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
+      // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie
+      // nur zurückgeworfen und behauptet damit nichts, was nicht von hier kam.
+      for (const id of ackIds) {
+        const intro = readRosterAckId(id);
+        if (intro) noteIntroduced(intro.target, intro.attested);
+      }
     });
 
     // 802 (4.77): „was kam seit X?" — die Gegenseite fragt das Delta ab ihrem Cursor

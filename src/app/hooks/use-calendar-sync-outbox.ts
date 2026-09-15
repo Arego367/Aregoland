@@ -814,10 +814,16 @@ export function useCalendarSyncOutbox(opts: {
       // Hochstufen auf die geprüfte Signal-Linie (flushAfterSignalConverged).
       // Der Container-Bezug reist mit, sonst käme er beim Nachreichen als nackter
       // Chat-Text ohne Aufgaben-Pille an.
-      savePendingMessage(roomId, detail.msgId, detail.text, undefined, {
+      // 1817p: Das `false` LESEN. Kommt es, ist nichts vorgemerkt — dann darf
+      // auch nichts in die Sende-Historie, sonst hielte der Delta-Nachlieferer
+      // den Kommentar für unterwegs, während er nirgends liegt. Ein Nein, das
+      // niemand liest, ist genau das stille Ja, das die Rückgabe abschaffen
+      // sollte (**P16**).
+      const vorgemerkt = savePendingMessage(roomId, detail.msgId, detail.text, undefined, {
         relatedTaskId: detail.relatedTaskId,
         relatedTaskTitle: detail.relatedTaskTitle,
       });
+      if (!vorgemerkt) return;
       // 802 (4.77): in die Sende-Historie eintragen → auch über das Delta nachlieferbar.
       // Die Resend-Drossel NUR nach ERFOLGREICHEM Live-Senden setzen: markierten wir vor
       // dem Senden und der Send scheiterte, hielte der Delta-Rebuilder das Paket

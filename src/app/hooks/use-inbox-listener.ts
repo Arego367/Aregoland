@@ -12,7 +12,8 @@ import {
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
-import { initDeliveryQueueSync } from "@/app/lib/delivery-queue";
+import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
+import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { migrateLegacyTextQueue } from "@/app/lib/chats";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
@@ -254,6 +255,12 @@ export function useInboxListener(args: InboxListenerArgs) {
     // Quittung räumt es über die Lösch-Notizen überall. Der Umzug der alten,
     // geräte-lokalen Text-Warteschlange läuft direkt danach, einmal (**S15**).
     initDeliveryQueueSync();
+    // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —
+    // was zu niemandem mehr gehört, mit dem wir verbunden sind, fällt weg
+    // (**R6**). Nur die Notiz; wartende Zustellungen nimmt allein das Entfernen
+    // eines Menschen mit.
+    const vergessen = pruneIntros(isRosterPeer);
+    if (vergessen > 0) console.info(`[1817] ${vergessen} Vorstell-Notiz(en) ohne Verbindung weggeräumt`);
     const gehoben = migrateLegacyTextQueue();
     if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
 
