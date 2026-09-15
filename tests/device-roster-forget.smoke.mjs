@@ -156,5 +156,108 @@ const ids = () => getAccountRoster().map((d) => d.deviceId).sort();
   ok(abloesen < vergessen, 'und zwar NACH dem Ablösen, nicht davor');
 }
 
+// ── 7. Eine Uhr, die zurückspringt oder steht, sperrt kein neues Gerät aus ────
+// (Deckblatt 1666.) Abschnitt 3b trifft dieselbe Millisekunde nur „praktisch
+// sicher" — und er misst gar nicht, was eine ZURÜCKGESTELLTE Uhr tut
+// (NTP-Korrektur, Ruhezustand, Hand-Korrektur). Dort liefert `nowIso()` einen
+// Wert UNTER dem stehenden Stempel. Käme die Liste mit diesem Stempel beim
+// Empfänger an, wiese `saveContactRoster` sie ab (kleiner → `false`; gleich →
+// `upgradeAttestation`, das die Liste nicht erweitert): das neue Gerät stünde
+// weder in der rohen Liste noch im Beleg, und seit 1650 heißt das: kein
+// Weckruf, kein Anruf, kein Klingeln. Still — keine Seite sieht etwas.
+//
+// Darum hier mit GESTELLTER Uhr und über den ganzen Weg: das Gerät kommt über
+// den echten Topf (`mergeDevice`) dazu, gesendet wird mit
+// `buildMyDeviceRosterMessage`, empfangen mit `handleIncomingDeviceRoster` —
+// echte Schlüssel, echte Beglaubigung, keine Nachbildung der Prüfung.
+//
+// Gegenproben vor dem Eintragen, je 3 Läufe, gezählt nur in diesem Abschnitt:
+//   Stempel = reine Uhrzeit (Stand vor 1531aa)       → 8 rot (beide Uhren)
+//   nur Gleichheit vorgerückt (`!==` statt `>`)       → 4 rot (nur „zurückgestellt")
+//   Empfänger ohne LWW-Riegel (Replay-Schutz weg)     → 2 rot (die Gegenrichtung)
+// Die zweite ist die, die 3b nur fängt, solange alle drei Aufrufe dieselbe
+// Millisekunde treffen — sie rückt vor und fällt dann wieder auf die Uhr zurück.
+{
+  const { attestedAccount } = await import('./harness/attested-roster.mjs');
+  const { handleIncomingDeviceRoster, buildMyDeviceRosterMessage } = await import('../src/app/lib/device-roster-share.ts');
+  const { getContactDevices, getAttestedContactDevices } = await import('../src/app/lib/contact-device-rosters.ts');
+  const { initAccountDevices } = await import('../src/app/lib/account-devices.ts');
+  const { applySyncState } = await import('../src/app/lib/sync-engine.ts');
+  const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+
+  const RealDate = Date;
+  let clock = null;
+  globalThis.Date = class extends RealDate {
+    constructor(...a) { if (a.length === 0 && clock !== null) super(clock); else super(...a); }
+    static now() { return clock !== null ? clock : RealDate.now(); }
+  };
+  const swap = (world) => { store.clear(); for (const [k, v] of world) store.set(k, v); };
+  const T0 = RealDate.parse('2026-06-01T12:00:00.000Z');
+  const me = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const meId = await deriveDeviceIdFromJwk(me.publicKeyJwk);
+
+  /** Ein Durchlauf: Liste [Anker] geteilt, Uhr gestellt, Zweitgerät kommt dazu, neu geteilt. */
+  async function lauf(uhrDanach) {
+    clock = T0;
+    const { main, second } = await attestedAccount();
+    const roster = JSON.parse(store.get(ROSTER));
+    const zweit = roster[second.deviceId];
+    delete roster[second.deviceId];
+    store.set(ROSTER, JSON.stringify(roster));
+    store.delete('aregoland_account_devices_share_at'); // der ECHTE erste Stempel
+    store.delete('aregoland_account_devices_share_sig');
+    const erste = await buildMyDeviceRosterMessage();
+    const sender = new Map(store);
+
+    swap([
+      ['aregoland_identity', JSON.stringify({ deviceId: meId, publicKeyJwk: me.publicKeyJwk, privateKeyJwk: me.privateKeyJwk, keyType: 'jwk', createdAt: '2026-01-01T00:00:00.000Z' })],
+      ['aregoland_contacts', JSON.stringify([{ deviceId: main.deviceId, displayName: 'Anna', addedAt: '2026-01-01T00:00:00.000Z' }])],
+    ]);
+    const ersteAn = await handleIncomingDeviceRoster(main.deviceId, erste);
+    const empfaenger = new Map(store);
+
+    swap(sender);
+    clock = uhrDanach;
+    initAccountDevices();
+    await applySyncState({ type: 'sync_state', full: false, maxSeq: 0, pots: { account_device: [{ ...zweit, updatedAt: new Date().toISOString() }] }, ts: new Date().toISOString() }, 'p2p');
+    const zweite = await buildMyDeviceRosterMessage();
+
+    swap(empfaenger);
+    const zweiteAn = await handleIncomingDeviceRoster(main.deviceId, zweite);
+    const roh = getContactDevices(main.deviceId).map((d) => d.deviceId);
+    const belegt = getAttestedContactDevices(main.deviceId).map((d) => d.deviceId);
+    // Replay-Schutz bleibt: die alte, kürzere Liste noch einmal eingespielt.
+    const replayAn = await handleIncomingDeviceRoster(main.deviceId, erste);
+    const rohNachReplay = getContactDevices(main.deviceId).map((d) => d.deviceId);
+    return { erste, zweite, ersteAn, zweiteAn, roh, belegt, replayAn, rohNachReplay, second };
+  }
+
+  for (const [name, uhr] of [['zurückgestellt', T0 - 3_600_000], ['stehengeblieben', T0]]) {
+    const r = await lauf(uhr);
+    ok(r.ersteAn && r.erste.devices.length === 1 && !!r.erste.rosterAttestation,
+      `Uhr ${name}: Vorbedingung — die erste, beglaubigte Liste mit einem Gerät liegt beim Empfänger`);
+    ok(r.zweite.devices.length === 2 && !!r.zweite.rosterAttestation,
+      `Uhr ${name}: Vorbedingung — das Zweitgerät kam über den Topf dazu, die zweite Liste ist beglaubigt`);
+    ok(RealDate.parse(r.zweite.updatedAt) > RealDate.parse(r.erste.updatedAt),
+      `Uhr ${name}: der Teilen-Stempel steigt trotzdem streng`);
+    ok(r.zweiteAn && r.roh.includes(r.second.deviceId),
+      `Uhr ${name}: das neue Gerät steht beim Empfänger in der rohen Liste`);
+    ok(r.belegt.includes(r.second.deviceId),
+      `Uhr ${name}: und im Beleg — also durch die drei Türen erreichbar`);
+    ok(r.replayAn === false && r.rohNachReplay.includes(r.second.deviceId),
+      `Uhr ${name}: GEGENRICHTUNG — die alte Liste noch einmal eingespielt überschreibt die neue nicht`);
+  }
+
+  // GEGENPROBE, dass der Aufbau den Schaden überhaupt kennt: eine Uhr, die
+  // VORWÄRTS läuft, muss genauso durchkommen. Wäre sie rot, mäße der Abschnitt
+  // einen kaputten Aufbau statt der Uhr.
+  {
+    const r = await lauf(T0 + 60_000);
+    ok(r.zweiteAn && r.belegt.includes(r.second.deviceId),
+      'Uhr vorwärts: Kontrolle — das neue Gerät kommt an, der Aufbau trägt');
+  }
+  globalThis.Date = RealDate;
+}
+
 console.log(failed ? `\n${failed} Prüfung(en) rot.` : '\nAlle Prüfungen grün.');
 process.exit(failed ? 1 : 0);
