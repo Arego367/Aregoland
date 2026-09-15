@@ -55,6 +55,7 @@
     "test:group-leave-fanout": "tsx tests/group-leave-fanout.smoke.mjs",
     "test:group-leave-fanout-ui": "playwright test tests/group-leave-fanout-ui.spec.ts",
     "test:group-leave-fanout-wire": "playwright test tests/group-leave-fanout-wire.spec.ts",
+    "test:kreis-abschuss-wire": "playwright test tests/kreis-abschuss-wire.spec.ts",
     "test:group-remove-kreis": "playwright test tests/group-remove-kreis.spec.ts",
     "test:group-sender-name": "tsx tests/group-sender-name.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
