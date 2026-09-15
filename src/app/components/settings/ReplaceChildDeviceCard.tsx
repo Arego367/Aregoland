@@ -92,7 +92,8 @@ export default function ReplaceChildDeviceCard({
 
   const deliver = useCallback(async (target: DeviceAddQr) => {
     if (!anchor) throw new Error('child_replace_no_anchor');
-    await sendChildAccountAnchorToNewDevice(target, anchor.anchor, anchor.guardianIds);
+    // 1301ab: der Kurzcode geht an die Karte zurück, die ihn anzeigt.
+    return sendChildAccountAnchorToNewDevice(target, anchor.anchor, anchor.guardianIds);
   }, [anchor]);
 
   const handleLinked = useCallback(() => {

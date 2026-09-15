@@ -1136,6 +1136,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Durchreichen per CustomEvent an den Onboarding-Screen, der mit dem
         // eigenen Private-Key entschlüsselt und sich verknüpft. Der Anker ist
         // Ende-zu-Ende verschlüsselt (PWCv1) — der Server sah nur Ciphertext.
+        // Entschlüsseln ist kein Ja: beigetreten wird erst mit dem Kurzcode, den
+        // nur der Koppler zeigt (1301ab, `AnchorInbox.pick` in pairing-code-gate.ts).
         if (msg.type === 'device_add_anchor' && typeof msg.sealed === 'string') {
           window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor', {
             detail: { sealed: msg.sealed, from: typeof msg.from === 'string' ? msg.from : null },

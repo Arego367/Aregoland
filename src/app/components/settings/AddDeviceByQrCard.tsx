@@ -27,6 +27,7 @@ import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
@@ -49,7 +50,8 @@ export interface AddDeviceByQrCardProps {
    * Der Rest — Scannen, Code einfügen, Warten auf die Empfangs-Bestätigung,
    * Fehler-/Erfolgs-Zustände — bleibt derselbe Baustein.
    */
-  deliver?: (target: DeviceAddQr) => Promise<void>;
+  /** Liefert den Kurzcode zurück, den der Mensch am neuen Gerät eintippt (1301ab). */
+  deliver?: (target: DeviceAddQr) => Promise<string>;
   /**
    * 1348a: Zeigt „Stattdessen Code einfügen" an. Standard `true` — hier wird ein
    * Nest-Speicher-Gerät gekoppelt, das keine Kamera und keinen Bildschirm für
@@ -103,7 +105,9 @@ export default function AddDeviceByQrCard({
   // 1349f: Der Zeigen-Zweig gehört zu DIESEM Gerät. Der Verwalter-Weg (`deliver`)
   // handelt vom Gerät des Kindes — dort wäre der eigene Code das falsche Angebot.
   const canShowOwnCode = !deliver;
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'unconfirmed' | 'error'>('idle');
+  const [state, setState] = useState<'idle' | 'sending' | 'code' | 'sent' | 'unconfirmed' | 'error'>('idle');
+  // 1301ab: der Kurzcode, den das neue Gerät verlangt — erst mit ihm tritt es bei.
+  const [shownCode, setShownCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Manueller Pfad für Geräte ohne Bildschirm (Nest-Speicher-Gerät auf einem
   // Server, Aufgabe 577c): den im Terminal gedruckten Code einfügen statt scannen.
@@ -127,9 +131,10 @@ export default function AddDeviceByQrCard({
       // beides: dort geht der Anker eines FREMDEN (Kind-)Kontos raus, den der
       // Aufrufer schon beim Server geholt hat.
       if (!deliver) await ensureChildAccountAnchor();
-      const ackPromise = waitForAccountAnchorAck(target.deviceId);
-      if (deliver) await deliver(target);
-      else await sendAccountAnchorToNewDevice(target);
+      const ackPromise = waitForAccountAnchorAck(target.deviceId, PAIR_ACK_TIMEOUT_MS);
+      const code = deliver ? await deliver(target) : await sendAccountAnchorToNewDevice(target);
+      setShownCode(code);
+      setState('code');
       const confirmed = await ackPromise;
       setState(confirmed ? 'sent' : 'unconfirmed');
       if (confirmed) onLinked?.();
@@ -223,6 +228,23 @@ export default function AddDeviceByQrCard({
             {t('settings.deviceAddRetry')}
           </Button>
         </NoticeBox>
+      ) : state === 'code' && shownCode ? (
+        // 1301ab: Der Code steht hier und NUR hier — wer den QR des neuen Geräts
+        // gesehen hat, kennt ihn nicht. Gleiche Optik wie Code A beim Nest
+        // (`AddNestCard`), damit „tipp das dort ein" überall gleich aussieht.
+        <div className="space-y-3">
+          <div className="rounded-xl border border-line bg-surface-2 p-4 text-center space-y-2">
+            <p className="text-xs font-medium text-fg-muted">{t('settings.deviceAddCodeTitle')}</p>
+            <p className="text-3xl font-mono font-bold tracking-[0.3em] text-fg select-all" aria-label={shownCode.split('').join(' ')}>
+              {shownCode}
+            </p>
+            <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddCodeHint')}</p>
+          </div>
+          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>
+          </div>
+        </div>
       ) : scanActive ? (
         <div className="space-y-3">
           {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild laeuft —

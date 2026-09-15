@@ -7503,6 +7503,20 @@ SMOKE_TESTS=(
   #        (`void nonce;` aenderte nichts) und 0/3 — ein 0-von-3 ist zuerst ein
   #        Befund am Mutanten. Kein Netz, ~1 s.
   tests/pairing-ack-proof.smoke.mjs
+  # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
+  #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der
+  #        den QR gesehen hatte. Jetzt legt der Koppler einen Kurzcode IN den
+  #        Anker und zeigt ihn nur auf seinem Schirm; das neue Geraet sammelt
+  #        Anker (`AnchorInbox`) und laesst nur den mit dem getippten Code wirken.
+  #        Festgenagelt: die Wahl in allen Lagen, das Rennen (fremder Anker zuerst,
+  #        echter gewaehlt), kein weicher Uebergang (ein Anker ohne Code wirkt
+  #        nie, auch nicht neben einem mit Code), ein gefaelschtes `from` raeumt
+  #        nichts ab, der Deckel — und die Rundreise durch die ECHTEN Sender und
+  #        den Decoder: angezeigter Code = Code im Anker, nicht im Klartext am
+  #        Relay. NICHT gedeckt: der Schirm selbst (misst der Tester, 1301ac).
+  #        Mutanten je an SEINEM Halt, Liste im Kopf der Datei; Umbenennung
+  #        gruen. Kein Netz, ~2 s.
+  tests/pairing-code-gate.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

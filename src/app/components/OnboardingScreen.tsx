@@ -30,6 +30,7 @@ import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/n
 import Button from "./Button";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
+import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE, type ReceivedAnchor } from "@/app/lib/pairing-code-gate";
 import ProofMissingBanner from "./ProofMissingBanner";
 import PrivacyPolicy from "./PrivacyPolicy";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
@@ -268,9 +269,20 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // Dieses (neue) Gerät zeigt einen QR mit NUR seiner öffentlichen Identität und
   // wartet, bis ein bestehendes Gerät den verschlüsselten Account-Anker zustellt.
   const [deviceQr, setDeviceQr] = useState<string | null>(null);
-  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "error">("waiting");
+  // 1301ab: „code" — mindestens ein Anker ist da, beigetreten wird erst mit dem
+  // Kurzcode, den der Mensch vom anderen Gerät abtippt (pairing-code-gate.ts).
+  const [deviceState, setDeviceState] = useState<"waiting" | "code" | "joining" | "error">("waiting");
   const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [deviceCode, setDeviceCode] = useState("");
+  const [deviceCodeError, setDeviceCodeError] = useState<string | null>(null);
+  // 1301ab: Feld und Alt-Hinweis stehen unabhängig — ein Anker mit Code kann von
+  // einem Fremden sein, dann braucht der Mensch mit altem Koppler trotzdem den Hinweis.
+  const [deviceLegacySeen, setDeviceLegacySeen] = useState(false);
+  const [deviceCodedSeen, setDeviceCodedSeen] = useState(false);
   const deviceProcessed = useRef(false);
+  // Die Anker SAMMELN statt den ersten zu nehmen: ein zuerst eingetroffener
+  // fremder Anker verdrängt den echten sonst — genau das Rennen aus 1301y.
+  const deviceInbox = useRef(new AnchorInbox());
 
   // QR erzeugen, sobald die Tür betreten wird.
   useEffect(() => {
@@ -278,8 +290,13 @@ export default function OnboardingScreen({ onComplete }: Props) {
     const identity = loadIdentity();
     if (!identity) return;
     deviceProcessed.current = false;
+    deviceInbox.current.clear();
     setDeviceState("waiting");
     setDeviceError(null);
+    setDeviceCode("");
+    setDeviceCodeError(null);
+    setDeviceLegacySeen(false);
+    setDeviceCodedSeen(false);
     // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
     // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
     let cancelled = false;
@@ -300,7 +317,33 @@ export default function OnboardingScreen({ onComplete }: Props) {
       const sealed = detail?.sealed;
       const from = detail?.from;
       if (typeof sealed !== "string" || !sealed) return;
-      deviceProcessed.current = true;
+      // 1301ab: entschlüsseln und ablegen — beigetreten wird hier NICHT. Ein
+      // Anker, der sich nicht öffnen lässt, war nicht für dieses Gerät und
+      // bleibt draußen.
+      void decodeReceivedAccountAnchor(sealed).then((decoded) => {
+        if (deviceProcessed.current) return;
+        deviceInbox.current.add({ ...decoded, from: typeof from === "string" && from ? from : null });
+        setDeviceLegacySeen(deviceInbox.current.hasLegacy);
+        setDeviceCodedSeen(deviceInbox.current.hasCoded);
+        setDeviceState((cur) => (cur === "waiting" || cur === "error" ? "code" : cur));
+      }).catch(() => { /* fremder oder kaputter Anker — weiter warten */ });
+    };
+    window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+    return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+  }, [mode, t]);
+
+  // 1301ab: Beitreten mit dem getippten Kurzcode. Nur der Anker, dessen Code
+  // passt, wird genommen; ohne passenden Anker bleibt alles, wie es ist.
+  const joinWithDeviceCode = useCallback(() => {
+    if (deviceProcessed.current) return;
+    const wahl = deviceInbox.current.pick(deviceCode);
+    if (wahl.kind === "empty") return;
+    if (wahl.kind === "only-legacy") { setDeviceLegacySeen(true); return; }
+    if (wahl.kind === "no-match") { setDeviceCodeError(t("onboarding.deviceCodeWrong")); return; }
+    const anchor: ReceivedAnchor = wahl.anchor;
+    const from = anchor.from;
+    deviceProcessed.current = true;
+    setDeviceCodeError(null);
       void (async () => {
         setDeviceState("joining");
         setDeviceError(null);
@@ -311,7 +354,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash, accountSecret, guardianIds, ackNonce } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds, ackNonce } = anchor;
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           // 876: Ersatzgerät eines Kindes — der Verwalter hat seine ID im E2E-Umschlag
@@ -383,10 +426,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           setDeviceError(t("onboarding.deviceAddError"));
         }
       })();
-    };
-    window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
-    return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
-  }, [mode, t]);
+  }, [deviceCode, t]);
 
   // ── Notausgang in Weg 2: Konto zurückholen (867) ────────────────────────────
   // Der Weg für „einziges Gerät weg". Zwei Angaben genügen: der Nachweis
@@ -721,6 +761,33 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </div>
               ) : (
                 <div className="space-y-4">
+                  {/* 1301ab: Sobald ein Anker da ist, verlangt das Gerät den
+                      Kurzcode vom anderen Gerät. Der QR bleibt DARUNTER stehen:
+                      kam zuerst ein fremder Anker, scannt der Mensch trotzdem mit
+                      seinem eigenen Gerät und tippt DESSEN Code — der echte Anker
+                      wird dann gewählt, der fremde bleibt liegen. */}
+                  {deviceState === "code" && deviceLegacySeen && (
+                    <NoticeBox tone="warning">
+                      <p role="status">{t("onboarding.deviceCodeOldDevice")}</p>
+                    </NoticeBox>
+                  )}
+                  {deviceState === "code" && deviceCodedSeen && (
+                    <div className="space-y-3">
+                      <TextField
+                        form="code"
+                        length={PAIR_CODE_LENGTH}
+                        charset={PAIR_CODE_CHARSET_RE}
+                        value={deviceCode}
+                        onChange={(v) => { setDeviceCode(v); setDeviceCodeError(null); }}
+                        label={t("onboarding.deviceCodeLabel")}
+                        hint={t("onboarding.deviceCodeHint")}
+                        error={deviceCodeError ?? undefined}
+                      />
+                      <Button block onClick={joinWithDeviceCode} disabled={deviceCode.length !== PAIR_CODE_LENGTH}>
+                        {t("onboarding.deviceCodeButton")}
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex justify-center">
                     {/* 582c: gemeinsamer Baustein; deviceQr trägt schon das
                         Geräte-Kennzeichen (AG1d, buildDeviceAddQrPayload). */}

@@ -49,6 +49,7 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { newAckNonce, rememberAckNonce, ackProof, judgeAck, DEVICE_ADD_ACK_DOMAIN } from "@/app/lib/pairing-ack-proof";
+import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 
@@ -286,7 +287,7 @@ async function parseLegacyJsonDeviceAddCode(s: string): Promise<DeviceAddQr | nu
  * ignorieren es (sie prüfen nur v + eudi_hash), neue übernehmen es — beide
  * Richtungen bleiben koppelbar.
  */
-export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise<void> {
+export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise<string> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // Support #88: Bevor der Anker rausgeht, muss der SERVER das eigene Konto
@@ -306,7 +307,10 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // seine Bestätigung beweist damit, dass SIE von ihm kommt (pairing-ack-proof.ts).
   const ackNonce = newAckNonce();
   rememberAckNonce("device", target.deviceId, ackNonce);
-  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce });
+  // 1301ab: der Kurzcode — der Koppler ZEIGT ihn, der Mensch tippt ihn am neuen
+  // Gerät. Wer nur den QR gesehen hat, kennt ihn nicht (pairing-code-gate.ts).
+  const pairCode = newPairCode();
+  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce, pair_code: pairCode });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
   // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
@@ -319,6 +323,7 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
     sealed,
     from: self.deviceId,
   });
+  return pairCode;
 }
 
 /**
@@ -367,7 +372,7 @@ export async function sendChildAccountAnchorToNewDevice(
   target: DeviceAddQr,
   childAnchor: string,
   guardianIds: string[],
-): Promise<void> {
+): Promise<string> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   const anchorValue = childAnchor.trim();
@@ -375,11 +380,15 @@ export async function sendChildAccountAnchorToNewDevice(
   // 1301u: siehe sendAccountAnchorToNewDevice.
   const ackNonce = newAckNonce();
   rememberAckNonce("device", target.deviceId, ackNonce);
+  // 1301ab: beim Ersatzgerät eines Kindes am dringendsten — hier reisen die
+  // Verwalter-Kennungen mit, die das Gerät als bezeugt einträgt.
+  const pairCode = newPairCode();
   const anchor = JSON.stringify({
     v: ANCHOR_VERSION,
     eudi_hash: anchorValue,
     guardian_ids: guardianIds.filter((g) => typeof g === "string" && g.length > 0),
     ack_nonce: ackNonce,
+    pair_code: pairCode,
   });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
@@ -393,6 +402,7 @@ export async function sendChildAccountAnchorToNewDevice(
     sealed,
     from: self.deviceId,
   });
+  return pairCode;
 }
 
 /**
@@ -488,7 +498,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
@@ -520,5 +530,9 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
     : [];
   // 1301u: die Zahl, mit der die Bestätigung ihren Absender beweist.
   const ackNonce = typeof rec.ack_nonce === "string" && rec.ack_nonce ? rec.ack_nonce : null;
-  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce };
+  // 1301ab: der Kurzcode. Nur in der erwarteten Form angenommen — ein Anker
+  // mit kaputtem Code zählt wie einer ohne, und der wird nie angenommen.
+  const pc = typeof rec.pair_code === "string" ? rec.pair_code : "";
+  const pairCode = pc.length === PAIR_CODE_LENGTH && [...pc].every((c) => PAIR_CODE_CHARSET.includes(c)) ? pc : null;
+  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce, pairCode };
 }

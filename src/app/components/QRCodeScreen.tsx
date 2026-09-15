@@ -9,6 +9,7 @@ import SectionTile from "./SectionTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -390,9 +391,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // neuen Geräts, koppeln wir es direkt hier — dieselbe Logik wie der eigene
   // Geräte-Scanner (AddDeviceByQrCard): Account-Anker E2E-verschlüsselt zustellen.
   const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "unconfirmed" | "error">("idle");
+  // 1301ab: der Kurzcode, den das neue Gerät verlangt. Er steht nur hier.
+  const [deviceShownCode, setDeviceShownCode] = useState<string | null>(null);
 
   const handleCoupleDevice = async () => {
     if (scanResult?.type !== "device" || deviceCoupleState === "sending") return;
+    setDeviceShownCode(null);
     setDeviceCoupleState("sending");
     setScanError("");
     try {
@@ -400,8 +404,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // Erfolg zeigen. Der Anker-Relay selbst ist best-effort (kein Zustell-Beleg);
       // ohne diese Bestätigung würde „gekoppelt" auch erscheinen, wenn das neue
       // Gerät offline war. Listener VOR dem Senden registrieren (kein Race).
-      const ackPromise = waitForAccountAnchorAck(scanResult.target.deviceId);
-      await sendAccountAnchorToNewDevice(scanResult.target);
+      // 1301ab: Das Warten umfasst jetzt einen Menschen, der den Code abtippt.
+      const ackPromise = waitForAccountAnchorAck(scanResult.target.deviceId, PAIR_ACK_TIMEOUT_MS);
+      setDeviceShownCode(await sendAccountAnchorToNewDevice(scanResult.target));
       const confirmed = await ackPromise;
       setDeviceCoupleState(confirmed ? "sent" : "unconfirmed");
     } catch (err) {
@@ -867,7 +872,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleQuestion')}</div>
                         </div>
                       </div>
-                      {deviceCoupleState === "sending" ? (
+                      {deviceCoupleState === "sending" && deviceShownCode ? (
+                        // 1301ab: gleiche Optik wie in AddDeviceByQrCard und Code A beim Nest.
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-line bg-surface-2 p-4 text-center space-y-2">
+                            <p className="text-xs font-medium text-fg-muted">{t('settings.deviceAddCodeTitle')}</p>
+                            <p className="text-3xl font-mono font-bold tracking-[0.3em] text-fg select-all" aria-label={deviceShownCode.split('').join(' ')}>
+                              {deviceShownCode}
+                            </p>
+                            <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddCodeHint')}</p>
+                          </div>
+                          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
+                            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                            <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>
+                          </div>
+                        </div>
+                      ) : deviceCoupleState === "sending" ? (
                         <div className="flex items-center justify-center gap-2 py-3 text-fg-muted" role="status">
                           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                           <span className="text-sm">{t('settings.deviceAddSending')}</span>

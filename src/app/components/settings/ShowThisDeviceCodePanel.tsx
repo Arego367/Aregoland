@@ -77,6 +77,8 @@ import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import TextField from "../TextField";
+import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE } from "@/app/lib/pairing-code-gate";
 import { writeLocal } from "@/app/lib/local-store";
 import { LANGUAGE_KEY } from "@/i18n/i18n";
 import { DARK_MODE_KEY } from "@/app/lib/theme";
@@ -95,7 +97,8 @@ interface Props {
   onClose: () => void;
 }
 
-type RelinkState = "idle" | "waiting" | "confirm" | "applying" | "error";
+// 1301ab: „code" — ein Anker ist da, genommen wird er erst mit dem Kurzcode.
+type RelinkState = "idle" | "waiting" | "code" | "confirm" | "applying" | "error";
 
 /** Anstehende Konto-Übernahme — zwischen Anker-Empfang und Nutzer-Bestätigung
  *  festgehalten (Anker-Inhalt + geladener Ziel-Konto-Stand + Anzeige-Infos). */
@@ -127,12 +130,24 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const processed = useRef(false);
   const pendingSwitch = useRef<PendingSwitch | null>(null);
+  // 1301ab: gesammelte Anker statt „der erste gewinnt" (pairing-code-gate.ts).
+  const inbox = useRef(new AnchorInbox());
+  const [pairCode, setPairCode] = useState("");
+  const [pairCodeError, setPairCodeError] = useState<string | null>(null);
+  // 1301ab: Feld und Alt-Hinweis unabhängig — siehe OnboardingScreen.
+  const [legacySeen, setLegacySeen] = useState(false);
+  const [codedSeen, setCodedSeen] = useState(false);
 
   // Hardware-Schlüssel können den ECDH-Anker nicht entschlüsseln — Empfang unmöglich.
   const canReceive = useMemo(() => !!loadIdentity()?.privateKeyJwk, []);
 
   const stopReceiving = useCallback(() => {
     processed.current = false;
+    inbox.current.clear();
+    setPairCode("");
+    setPairCodeError(null);
+    setLegacySeen(false);
+    setCodedSeen(false);
     pendingSwitch.current = null;
     setQr(null);
     setState("idle");
@@ -145,6 +160,11 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
     const id = loadIdentity();
     if (!id) return;
     processed.current = false;
+    inbox.current.clear();
+    setPairCode("");
+    setPairCodeError(null);
+    setLegacySeen(false);
+    setCodedSeen(false);
     setError(null);
     setCopied(false);
     // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
@@ -168,20 +188,43 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
   // Auf den E2E-verschlüsselten Konto-Anker lauschen — nur solange der Empfang
   // aktiv ist (der Inbox-Listener reicht ihn app-weit als CustomEvent durch).
   useEffect(() => {
-    if (state !== "waiting" && state !== "applying") return;
+    if (state !== "waiting" && state !== "code") return;
     const handler = (e: Event) => {
       if (processed.current) return;
       const detail = (e as CustomEvent).detail as { sealed?: string; from?: string | null } | undefined;
       const sealed = detail?.sealed;
       const from = detail?.from;
       if (typeof sealed !== "string" || !sealed) return;
-      processed.current = true;
+      // 1301ab: nur entschlüsseln und ablegen — übernommen wird erst mit Code.
+      void decodeReceivedAccountAnchor(sealed).then((decoded) => {
+        if (processed.current) return;
+        inbox.current.add({ ...decoded, from: typeof from === "string" && from ? from : null });
+        setLegacySeen(inbox.current.hasLegacy);
+        setCodedSeen(inbox.current.hasCoded);
+        setState((cur) => (cur === "waiting" ? "code" : cur));
+      }).catch(() => { /* nicht für dieses Gerät — weiter warten */ });
+    };
+    window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+    return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
+  }, [state]);
+
+  // 1301ab: Übernehmen mit dem getippten Kurzcode — nur der passende Anker.
+  const applyWithCode = useCallback(() => {
+    if (processed.current) return;
+    const wahl = inbox.current.pick(pairCode);
+    if (wahl.kind === "empty") return;
+    if (wahl.kind === "only-legacy") { setLegacySeen(true); return; }
+    if (wahl.kind === "no-match") { setPairCodeError(t("settings.deviceRelinkCodeWrong")); return; }
+    const anchor = wahl.anchor;
+    const from = anchor.from;
+    processed.current = true;
+    setPairCodeError(null);
       void (async () => {
         setState("applying");
         setError(null);
         try {
           const self = loadIdentity();
-          const { eudiHash, accountSecret, guardianIds, ackNonce } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds, ackNonce } = anchor;
           // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
@@ -264,10 +307,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
           );
         }
       })();
-    };
-    window.addEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
-    return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
-  }, [state, t]);
+  }, [pairCode, t]);
 
   // Bestätigte Konto-Übernahme: altes Konto dieses Geräts aufgeben, dann exakt
   // der Onboarding-Tür-C-Pfad (neue Identität unter dem Ziel-Konto-Anker).
@@ -420,8 +460,32 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               </Button>
             </div>
           </div>
-        ) : state === "waiting" && qr ? (
+        ) : (state === "waiting" || state === "code") && qr ? (
           <div className="space-y-3">
+            {/* 1301ab: Code-Feld über dem QR — der QR bleibt stehen, damit ein
+                zuerst eingetroffener fremder Anker den echten nicht verdrängt. */}
+            {state === "code" && legacySeen && (
+              <NoticeBox tone="warning">
+                <p role="status">{t("settings.deviceRelinkCodeOldDevice")}</p>
+              </NoticeBox>
+            )}
+            {state === "code" && codedSeen && (
+              <div className="space-y-3">
+                <TextField
+                  form="code"
+                  length={PAIR_CODE_LENGTH}
+                  charset={PAIR_CODE_CHARSET_RE}
+                  value={pairCode}
+                  onChange={(v) => { setPairCode(v); setPairCodeError(null); }}
+                  label={t("settings.deviceRelinkCodeLabel")}
+                  hint={t("settings.deviceRelinkCodeHint")}
+                  error={pairCodeError ?? undefined}
+                />
+                <Button block onClick={applyWithCode} disabled={pairCode.length !== PAIR_CODE_LENGTH}>
+                  {t("settings.deviceRelinkCodeButton")}
+                </Button>
+              </div>
+            )}
             <div className="flex justify-center">
               <QrCodeTile
                 value={qr}

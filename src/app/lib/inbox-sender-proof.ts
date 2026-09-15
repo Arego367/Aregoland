@@ -273,9 +273,9 @@ export const INBOX_SENDER_PROOF = {
     why: 'Derselbe Weckruf fuer die Fern-Stilllegung (maybeCheckSuspension), dieselbe Begruendung.',
   },
   device_add_anchor: {
-    kind: 'open',
-    why: 'NICHT harmlos, gelesen in 1301w: ein Geraet im Kopplungs-Schirm nimmt einen versiegelten Anker von JEDEM an, tritt dem darin genannten Konto bei und traegt die mitgeschickten Verwalter als bezeugte Anker ein (834). Einzige Schranke ist, den oeffentlichen Schluessel aus dem QR zu kennen. Die Gegenrichtung zu den Bestaetigungen — der Beweis aus 1301u hilft hier nicht, und der naheliegende Riegel traegt nicht; eine Entscheidung (1301y).',
-    step: '1301y',
+    kind: 'branch-verifies',
+    why: 'Ein Geraet im Kopplungs-Schirm tritt keinem Konto bei, dessen Koppler den Kurzcode nicht kennt (1301ab). Der Koppler wuerfelt den Code, legt ihn IN den versiegelten Anker und zeigt ihn nur auf seinem eigenen Schirm; der Mensch tippt ihn am neuen Geraet ein. Wer nur den QR gesehen hat, kennt ihn nicht. Der Zweig sammelt Anker und laesst nur den mit dem getippten Code wirken — ein frueher Fremd-Anker verdraengt den echten also nicht. Ein Anker ohne Code (Geraet auf altem Stand) wirkt nie; der Schirm sagt, warum.',
+    where: 'AnchorInbox.pick (pairing-code-gate.ts) in OnboardingScreen und ShowThisDeviceCodePanel — der Zweig selbst reicht nur das Ereignis weiter',
   },
   space_sender_key_share: {
     kind: 'branch-verifies',

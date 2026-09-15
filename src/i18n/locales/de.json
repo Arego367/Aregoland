@@ -150,7 +150,12 @@
     "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
     "devPhaseDataHint": "Wir löschen nichts absichtlich und versuchen alles zu erhalten, was du hier anlegst — versprechen können wir es nicht. Was dir wichtig ist, kannst du dir jederzeit selbst herunterladen.",
     "devPhaseTitle": "Aregoland wird gerade gebaut.",
-    "devPhaseWelcomeHint": "Wir bauen noch. Manches läuft nicht rund, manches wird sich ändern. Über deine Rückmeldung freuen wir uns sehr."
+    "devPhaseWelcomeHint": "Wir bauen noch. Manches läuft nicht rund, manches wird sich ändern. Über deine Rückmeldung freuen wir uns sehr.",
+    "deviceCodeLabel": "Code vom anderen Gerät",
+    "deviceCodeHint": "Dein anderes Gerät zeigt nach dem Scannen einen Code. Tippe ihn hier ein — erst dann wird dieses Gerät verbunden.",
+    "deviceCodeButton": "Verbinden",
+    "deviceCodeWrong": "Dieser Code passt nicht. Schau noch einmal auf dein anderes Gerät und tippe ihn neu ein.",
+    "deviceCodeOldDevice": "Ein Gerät mit alter App-Fassung hat sich gemeldet — es schickt keinen Code, darum wird es nicht verbunden. Zeigt dein anderes Gerät keinen Code, aktualisiere dort die App und scanne danach noch einmal."
   },
   "dashboard": {
     "calendar": "Alltag",
@@ -2930,7 +2935,15 @@
     "fskRequestNoDevices": "Zu dieser Anfrage ist kein Gerät deines Kindes bekannt. Die Anfrage bleibt stehen.",
     "childFskOption12": "Ab 12",
     "devPhaseCloudHint": "Solange Aregoland gebaut wird, kann bei einem Umbau etwas verlorengehen. Lad dir herunter, was dir wichtig ist.",
-    "resetConfirmTransferWarn": "Du bist Gründer mindestens eines Hauses. Läuft dafür gerade eine Gründer-Übertragung, verfällt sie mit dieser Löschung: wirksam wird sie erst, wenn der neue Gründer angenommen hat."
+    "resetConfirmTransferWarn": "Du bist Gründer mindestens eines Hauses. Läuft dafür gerade eine Gründer-Übertragung, verfällt sie mit dieser Löschung: wirksam wird sie erst, wenn der neue Gründer angenommen hat.",
+    "deviceRelinkCodeLabel": "Code vom anderen Gerät",
+    "deviceRelinkCodeHint": "Dein anderes Gerät zeigt nach dem Scannen einen Code. Tippe ihn hier ein — erst dann wird etwas übernommen.",
+    "deviceRelinkCodeButton": "Übernehmen",
+    "deviceRelinkCodeWrong": "Dieser Code passt nicht. Schau noch einmal auf dein anderes Gerät und tippe ihn neu ein.",
+    "deviceRelinkCodeOldDevice": "Ein Gerät mit alter App-Fassung hat sich gemeldet — es schickt keinen Code, darum wird nichts übernommen. Zeigt dein anderes Gerät keinen Code, aktualisiere dort die App und scanne danach noch einmal.",
+    "deviceAddCodeTitle": "Code am neuen Gerät eintippen",
+    "deviceAddCodeHint": "Das neue Gerät fragt jetzt nach diesem Code. Erst wenn er dort eingetippt ist, wird es verbunden.",
+    "deviceAddCodeWaiting": "Warte auf das neue Gerät …"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",
