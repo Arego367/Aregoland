@@ -144,7 +144,11 @@
  *    neben ihrem Speicher (`GUARDIAN_RELAY_EXPIRY`,
  *    `GUARDIAN_DELIVERY_EXPIRY`). Warum keine Zeile: bei der Kontakt-Anfrage
  *    passen vier Spalten nicht ehrlich, bei der Bridge drei bzw. eine — und
- *    eine geratene Spalte ist schlimmer als keine Zeile (**A17**). Daneben
+ *    eine geratene Spalte ist schlimmer als keine Zeile (**A17**). **Welche
+ *    vier, und ab wann sie doch hereinkommt, steht in Card 0.57** („Die
+ *    Kontakt-Anfrage steht draußen — mit Schwelle, nicht auf Dauer"): sobald
+ *    eine ZWEITE Sorte eine dieser Formen braucht, ist die Form ein echter
+ *    Spalten-Wert und die Zeile kommt mit ihr. Daneben
  *    daneben liegen die Warteschlangen von Buchung, Abwesenheit,
  *    Raum-Aufgaben, Bearbeitung, Gruppen-Ereignissen und weiteren — sie sind
  *    hier ABSICHTLICH nicht deklariert: eine geratene Zeile ist schlimmer als

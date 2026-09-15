@@ -50,6 +50,16 @@
  *    `until`): hat die Gegenseite den Absender gesperrt, weiss das Gerät, dass
  *    nichts ankommt — dann wird nicht sieben Tage weiter angeklopft (**S2**).
  *
+ * **Eine Zeile in der Zustell-Tabelle hat diese Warteschlange trotzdem nicht**,
+ * und das ist entschieden statt offen (1874m): vier ihrer Spalten passen nicht
+ * ehrlich auf sie, weil ihre Gegenseite der SERVER ist und nicht das Gerät
+ * eines Menschen — vor dem ersten Kontakt gibt es gar kein Gerät, das man
+ * adressieren könnte. Welche vier, und die Schwelle, ab der sie doch
+ * hereinkommt, stehen in Card 0.57. Was sie hält, ist ohnehin nicht der
+ * `Record`, sondern die Ableitung über {@link setContactOutboxDeadlines}: der
+ * Prüflauf findet jede Warteschlange an ihrem Setzer und verlangt, dass das
+ * Nein ihn erreicht. Genau dessen Fehlen hat sie vorher unsichtbar gemacht.
+ *
  * Was der Mensch von einem liegengebliebenen Auftrag SIEHT, entscheidet 1834;
  * bis dahin liegt er ohne Anzeige. Das ist weniger, als die Tür kann, und
  * trotzdem mehr als vorher: nichts Falsches wird behauptet, und die Anfrage ist

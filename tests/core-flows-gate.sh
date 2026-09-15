@@ -7247,6 +7247,51 @@ SMOKE_TESTS=(
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
   tests/delivery-frist.smoke.mjs
+  # DAS ENDE AM GEGENSTAND IN DER VERWALTER-BRIDGE (1874 G, Card 0.80 — S2, P16,
+  #        P14, R2, A13, A17). Die Kind->Verwalter-Warteschlange hatte GAR KEIN
+  #        Ende: gemessen (1874c) lag dieselbe Meldung nach zehn Jahren und zwei
+  #        echten Laeufen unveraendert da. Eine UHR bekommt sie bewusst nicht —
+  #        sie entsteht genau einmal, niemand sieht sie, ein „erneut senden" gibt
+  #        es nicht, und die sieben Tage der Tabelle stehen auf „keiner bleibt so
+  #        lange offline", was ein Kind-Geraet gerade tut. Was sie bekommen hat,
+  #        ist das Ende, das zu ihr passt: FAELLT WEG, WORUM EINE MELDUNG BITTET,
+  #        GEHT DIE MELDUNG MIT.
+  #        DIE ZUSICHERUNGEN, die sonst niemand haelt:
+  #        (1) JEDE SORTE IST BEANTWORTET. Die Sorten werden aus `parent-inbox.ts`
+  #        ABGELEITET, nicht abgeschrieben; jede muss in `relayObjectGone`
+  #        vorkommen — als eigener Fall oder namentlich in der Begruendung, warum
+  #        sie behalten wird. Ohne diesen Halt faellt eine neue Sorte still in den
+  #        `default` und wartet wieder ewig; kein Uebersetzer sieht das, weil die
+  #        Nutzdaten ein `Record<string, unknown>` sind und es keine Union gibt,
+  #        ueber die er erschoepfend pruefen koennte.
+  #        (2) DIE ZWEI ECHTEN ENDEN WERDEN GEFAHREN, am echten Flush: eine
+  #        zurueckgezogene Haus-Bitte und eine erfuellte Stufen-Bitte verschwinden.
+  #        (3) DIE VIER GEGENPROBEN, ohne die (2) nichts hiesse — und sie sind die
+  #        sicherheitsrelevante Haelfte, weil die Voreinstellung BEHALTEN ist und
+  #        nur aus einer Richtung falsch sein darf (ein Eintrag zu viel kostet
+  #        einen Umschlag, einer zu wenig heisst, dass der Verwalter nie erfaehrt,
+  #        worum sein Kind gebeten hat, **P16**): eine laufende Bitte bleibt; eine
+  #        Bitte OHNE Wunsch-Eintrag bleibt (das ist auch der Fall „voller
+  #        Speicher, das Merken hat `false` gegeben"); eine Bitte um eine
+  #        NIEDRIGERE Stufe bleibt (`===` statt `>=` — sonst waere sie in
+  #        demselben Atemzug weg, in dem sie entsteht); und die reinen MELDUNGEN
+  #        bleiben immer.
+  #        (4) BEIDE RICHTUNGEN SAGEN, WANN SCHLUSS IST: `ends: "event"` samt dem
+  #        Ereignis und dem Grund — ein „hat keine Frist" ohne Grund ist keine
+  #        Antwort (**P14**).
+  #        GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (`ssh forgejo`,
+  #        AregolandForgejo, Node v22.23.2), Stand ec865045, auf einer EIGENEN
+  #        Buehne (`git clone --no-hardlinks` + eigene Paket-Kopie, NICHT im
+  #        geteilten Checkout — der haelt den Build-Lock). 3 von 3 Laeufen gruen,
+  #        je 20 Halte, 1–2 s. Drei Mutanten dort je 3/3 rot: `relayObjectGone`
+  #        sagt immer nein -> 5 Halte; die Stufe mit `>=` statt `===` -> 1 Halt
+  #        (genau die Gegenprobe); eine Sorte aus der Begruendung genommen ->
+  #        1 Halt (die Ableitung). Heil danach wieder gruen, 20 Halte — das Rot
+  #        ist also echt und kein Geist der Kopie. Buehne danach abgeraeumt, der
+  #        geteilte Checkout unveraendert.
+  #        Kein Netz, kein Browser, keine echte Uhr noetig.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
+  tests/guardian-relay-gegenstand.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
   #        hat; die uebrigen Geraete DESSELBEN Menschen bekommen es ueber dessen
