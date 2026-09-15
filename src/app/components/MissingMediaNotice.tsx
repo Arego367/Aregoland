@@ -3,15 +3,21 @@
  * Rückholweg ohne Nest). Ersetzt dort das endlose „Wird geladen …".
  *
  * Aussehen wie der bisherige Platzhalter der Blase (Symbol + eine Zeile), damit
- * nichts springt. Anklickbar ist sie NUR, wenn ein eigenes Gerät mit den Bytes
- * gerade erreichbar ist (P16) — dann ist die ganze Zeile der Knopf, wie bei der
- * Spiegelbild-Kachel („Original laden", 0.1: der Aufrufer umschließt, kein
- * zweiter Knopf in der Blase). Sonst steht dort, woran es liegt und welches
- * Gerät die Datei hätte (P14).
+ * nichts springt. Anklickbar ist sie nur, wo das Antippen wirklich etwas tut —
+ * dann ist die ganze Zeile der Knopf, wie bei der Spiegelbild-Kachel
+ * („Original laden", 0.1: der Aufrufer umschließt, kein zweiter Knopf in der
+ * Blase). Sonst steht dort, woran es liegt und welches Gerät die Datei hätte
+ * (P14).
+ *
+ * ZWEI KNÖPFE, ZWEI VERSPRECHEN (P16): „Original laden" nur, wenn ein Gerät die
+ * Bytes meldet UND erreichbar ist — dann kommt die Datei wirklich. Meldet
+ * niemand, ist aber ein eigenes Gerät erreichbar, heißt der Knopf „Auf deinen
+ * Geräten suchen": er verspricht das Suchen, nicht den Fund. Bleibt die Runde
+ * leer, sagt die Zeile darunter das.
  */
 
 import { useTranslation } from "@/i18n/react";
-import { Image as ImageIcon, Download, Loader2 } from "lucide-react";
+import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
 import { useMissingMedia } from "@/app/hooks/use-chat-media";
 import type { ChatMediaOrigin } from "@/app/lib/chat-media";
 import type { MediaHolderDevice } from "@/app/lib/media-retrieval";
@@ -43,8 +49,28 @@ export function MissingMediaNotice({
     );
   }
 
-  if (state.kind === "reachable") {
-    const device = label(state.holder);
+  // Die beiden Zweige, in denen das Antippen etwas bewirkt. Beide holen über
+  // dieselbe Runde `fetchChatMedia`; sie versprechen nur Verschiedenes.
+  const action =
+    state.kind === "reachable"
+      ? {
+          // Beim Laden kein Gerätename: gefragt werden alle erreichbaren eigenen
+          // Geräte, geliefert hat vielleicht ein anderes (P16).
+          label: t("chat.mediaMissing.reachable", { device: label(state.holder) }),
+          aria: t("chat.mediaMissing.loadAria", { device: label(state.holder) }),
+          busyLabel: t("chat.mediaLoading"),
+          icon: <Download size={16} aria-hidden="true" />,
+        }
+      : state.kind === "ask"
+        ? {
+            label: t("chat.mediaMissing.ask"),
+            aria: t("chat.mediaMissing.askAria"),
+            busyLabel: t("chat.mediaMissing.searching"),
+            icon: <Search size={16} aria-hidden="true" />,
+          }
+        : null;
+
+  if (action) {
     return (
       <div>
         <button
@@ -52,17 +78,13 @@ export function MissingMediaNotice({
           onClick={fetch}
           disabled={busy}
           aria-busy={busy}
-          aria-label={t("chat.mediaMissing.loadAria", { device })}
+          aria-label={action.aria}
           className={`${className} w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
         >
           {busy
             ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />
-            : <Download size={16} aria-hidden="true" />}
-          <span>
-            {/* Beim Laden kein Gerätename: gefragt werden alle erreichbaren
-                eigenen Geräte, geliefert hat vielleicht ein anderes (P16). */}
-            {busy ? t("chat.mediaLoading") : t("chat.mediaMissing.reachable", { device })}
-          </span>
+            : action.icon}
+          <span>{busy ? action.busyLabel : action.label}</span>
         </button>
         {failed && !busy && (
           <p role="alert" className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
@@ -77,8 +99,12 @@ export function MissingMediaNotice({
           devices: labels(state.holders),
         })
       : state.kind === "app-only"
-        ? t("chat.mediaMissing.appOnly", { devices: labels(state.holders) })
-        : t("chat.mediaMissing.none");
+        ? state.holders.length
+          ? t("chat.mediaMissing.appOnly", { devices: labels(state.holders) })
+          : t("chat.mediaMissing.appOnlyUnknown")
+        : state.kind === "others-offline"
+          ? t("chat.mediaMissing.othersOffline")
+          : t("chat.mediaMissing.none");
 
   return (
     <div className={`${className} opacity-80`}>

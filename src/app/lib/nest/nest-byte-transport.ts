@@ -1169,6 +1169,17 @@ class NestByteTransport {
   }
 
   /**
+   * Ist GERADE irgendein eigenes Gerät auf der Byte-Mesh erreichbar — egal, ob
+   * es etwas meldet? Genau die Geräte, die {@link fetchChatMedia} fragen würde.
+   * Darum fragt die Fehlt-Stelle danach, wenn der Halter-Topf niemanden nennt:
+   * gemeldet ist nicht dasselbe wie vorhanden (1830f).
+   */
+  hasReachableOwnDevice(): boolean {
+    if (this.stopped || !this.mesh) return false;
+    return this.mesh.reachablePeerIds().some((id) => id !== this.ownDeviceId);
+  }
+
+  /**
    * Holt die Bytes eines Chat-Anhangs von einem eigenen Gerät, das sie hat —
    * ohne Nest, ohne Server. Gefragt werden ALLE gerade erreichbaren eigenen
    * Geräte, nicht nur die, die der Halter-Topf nennt: die Liste ist ein Hinweis

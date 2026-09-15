@@ -1036,8 +1036,13 @@
       "unreachableOne": "Die Datei liegt auf {{devices}}. Das Gerät ist gerade nicht erreichbar – ist es online, kannst du sie hier laden.",
       "unreachableMany": "Die Datei liegt auf {{devices}}. Keines davon ist gerade erreichbar – ist eines online, kannst du sie hier laden.",
       "appOnly": "Die Datei liegt auf {{devices}}. Laden geht nur in der Aregoland-App.",
-      "none": "Keines deiner Geräte meldet diese Datei.",
-      "failed": "Laden hat nicht geklappt – kein Gerät hat die Datei geschickt."
+      "ask": "Auf deinen Geräten suchen",
+      "askAria": "Datei auf deinen Geräten suchen",
+      "searching": "Wird gesucht …",
+      "othersOffline": "Keines deiner Geräte meldet diese Datei. Erreichbar ist gerade auch keines – ist eines online, kannst du hier danach suchen.",
+      "appOnlyUnknown": "Keines deiner Geräte meldet diese Datei. Ob eines sie doch hat, kann nur die Aregoland-App nachsehen.",
+      "none": "Die Datei liegt auf keinem deiner Geräte.",
+      "failed": "Kein Gerät hat die Datei geschickt."
     }
   },
   "people": {

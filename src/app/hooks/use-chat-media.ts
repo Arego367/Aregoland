@@ -143,7 +143,7 @@ export interface MissingMediaView {
   busy: boolean;
   /** Das letzte Holen kam ohne Bytes zurück. */
   failed: boolean;
-  /** Holt die Bytes von einem eigenen Gerät (nur sinnvoll bei `state.kind === "reachable"`). */
+  /** Holt die Bytes von einem eigenen Gerät — eine Runde, auf Antippen (`reachable` und `ask`). */
   fetch: () => void;
 }
 
@@ -152,6 +152,11 @@ export interface MissingMediaView {
  * liegen: sagt, welches eigene Gerät sie meldet und ob es gerade erreichbar ist,
  * und holt sie auf Antippen. Neu nachgesehen wird im 4-s-Takt und bei jeder
  * Änderung des Halter-Topfs — der Takt ändert nur, was sich geändert hat.
+ *
+ * Gefragt wird NUR auf Antippen. Der Takt liest den Halter-Topf und die
+ * Erreichbarkeit, beides steht ohnehin im Gerät; eine Runde über die Mesh
+ * (`fetch`) löst allein der Mensch aus — sonst fragte jede bytelose Blase alle
+ * vier Sekunden jedes eigene Gerät (P10).
  */
 export function useMissingMedia(
   msg: { mediaId?: string; type?: string },

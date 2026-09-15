@@ -10,9 +10,17 @@
  * P16: „Original laden" gibt es nur, wenn ein Gerät, das die Bytes meldet, jetzt
  * erreichbar ist. Sonst sagt die Stelle, woran es liegt und welches Gerät sie
  * hätte (P14) — der Mensch kann es auflösen, indem er das Gerät einschaltet.
+ *
+ * Und meldet NIEMAND, ist das noch kein Nein (1830f): der Topf ist ein Hinweis,
+ * der Beleg ist die Antwort — ein Gerät mit älterer App-Fassung hält die Bytes,
+ * ohne sie zu melden, und während des Ausrollens ist das der Normalfall. Ist
+ * dann gerade ein eigenes Gerät erreichbar, gibt es den Such-Knopf: er
+ * verspricht nicht die Datei, sondern eine Runde Fragen — und die findet
+ * wirklich statt.
  */
 
 import { isTauri } from "@/app/lib/tauri-bridge";
+import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { mediaHoldersOf } from "@/app/lib/media-holders";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
@@ -29,9 +37,17 @@ export type MissingMediaState =
   | { kind: "reachable"; holder: MediaHolderDevice }
   /** Geräte melden die Bytes, keines ist gerade erreichbar. */
   | { kind: "unreachable"; holders: MediaHolderDevice[] }
-  /** Geräte melden die Bytes, aber holen geht nur in der App (Browser). */
+  /**
+   * Holen geht nur in der App (Browser). `holders` nennt die meldenden Geräte —
+   * leer heißt: keines meldet, und ob doch eines sie hat, kann nur die App
+   * nachsehen.
+   */
   | { kind: "app-only"; holders: MediaHolderDevice[] }
-  /** Kein eigenes Gerät meldet die Bytes. */
+  /** Keines meldet, aber ein eigenes Gerät ist erreichbar — eine Runde fragen. */
+  | { kind: "ask" }
+  /** Keines meldet und keines ist erreichbar; das Konto hat weitere Geräte. */
+  | { kind: "others-offline" }
+  /** Das Konto hat nur dieses Gerät — die Datei liegt wirklich nirgends. */
   | { kind: "none" };
 
 function deviceOf(deviceId: string): MediaHolderDevice {
@@ -40,16 +56,32 @@ function deviceOf(deviceId: string): MediaHolderDevice {
   return { deviceId, name: name || null };
 }
 
+/** Hat das Konto überhaupt ein zweites Gerät? Erst „nein" macht ein Ende wahr. */
+function hasOtherAccountDevices(): boolean {
+  const me = loadIdentity()?.deviceId;
+  return getAccountRoster().some((d) => d.deviceId !== me);
+}
+
 /** Wie steht es um die Bytes von `mediaId` — aus Sicht dieses Geräts, jetzt. */
 export function missingMediaState(mediaId: string): MissingMediaState {
   const holders = mediaHoldersOf(mediaId);
-  if (!holders.length) return { kind: "none" };
-  // Browser-Grenze (577k): der Byte-Transport läuft nur in der App.
-  if (!isTauri()) return { kind: "app-only", holders: holders.map(deviceOf) };
+  // Browser-Grenze (577k): der Byte-Transport läuft nur in der App. Erreichbar
+  // ist hier nichts messbar, darum sagt die Stelle nur, was sie weiß.
+  if (!isTauri()) {
+    if (holders.length) return { kind: "app-only", holders: holders.map(deviceOf) };
+    return hasOtherAccountDevices() ? { kind: "app-only", holders: [] } : { kind: "none" };
+  }
   const transport = getNestByteTransport();
-  const reachable = transport.isRunning() ? transport.reachableHolders(holders) : [];
-  if (reachable.length) return { kind: "reachable", holder: deviceOf(reachable[0]) };
-  return { kind: "unreachable", holders: holders.map(deviceOf) };
+  const running = transport.isRunning();
+  if (holders.length) {
+    const reachable = running ? transport.reachableHolders(holders) : [];
+    if (reachable.length) return { kind: "reachable", holder: deviceOf(reachable[0]) };
+    return { kind: "unreachable", holders: holders.map(deviceOf) };
+  }
+  // Niemand meldet. Das ist ein Hinweis, kein Beleg — erreichbare Geräte lassen
+  // sich fragen (1830f), und erst ohne jedes andere Gerät ist hier Schluss.
+  if (running && transport.hasReachableOwnDevice()) return { kind: "ask" };
+  return hasOtherAccountDevices() ? { kind: "others-offline" } : { kind: "none" };
 }
 
 /**

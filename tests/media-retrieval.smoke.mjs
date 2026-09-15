@@ -20,6 +20,10 @@
 //  3. B erreichbar → A holt, legt unter DERSELBEN Id ab, Bytes gleich, A meldet
 //     sich selbst als Halter, Ereignis gefeuert.
 //  4. B nicht erreichbar → Zustand „unreachable" mit B, Holen `false` sofort.
+//  4b. 1830f: niemand meldet — gemeldet ist nicht dasselbe wie vorhanden. Ein
+//     erreichbares Gerät macht daraus den Such-Knopf (und die Runde holt
+//     wirklich), keines den Satz mit dem Weg heraus; ein Ende gibt es erst bei
+//     einem Konto mit nur diesem Gerät.
 //  5. B meldet, hat aber nichts mehr → Absage statt Frist, B räumt seinen Eintrag.
 //  6. Gegenproben am Empfang: Angebot eines NICHT gefragten Geräts, falsche
 //     Stück-Zahl → abgelehnt; verfälschte Bytes kommen nie an.
@@ -234,8 +238,48 @@ link(false);
   const web = on("A", () => retrieval.missingMediaState(photo2Id));
   ok("im Browser: „app-only“ mit Gerät statt eines Knopfs, der nichts kann", web.kind === "app-only" && web.holders[0].deviceId === "B");
   globalThis.window.__TAURI_INTERNALS__ = {};
-  const unknownId = chatMedia.newChatMediaId();
-  ok("kein Gerät meldet → „none“", on("A", () => retrieval.missingMediaState(unknownId)).kind === "none");
+}
+
+// ── 4b. Niemand meldet: gemeldet ist nicht dasselbe wie vorhanden (1830f) ────
+// B hält die Bytes, meldet sie aber NICHT — so steht jedes Gerät da, das die
+// Datei vor 1830 abgelegt hat oder noch die alte App-Fassung fährt.
+{
+  const hiddenId = chatMedia.newChatMediaId();
+  chatMedia.setChatMediaHoldingListener(null); // alte Fassung: kein Halter-Eintrag
+  await on("B", () => chatMedia.putChatMedia({ id: hiddenId, kind: "photo", origin: "direct", dataUrl, storedAt: new Date().toISOString() }));
+  chatMedia.setChatMediaHoldingListener(holders.noteMediaHolding);
+  ok("Vorbedingung: niemand meldet die Datei", on("A", () => holders.mediaHoldersOf(hiddenId)).length === 0);
+
+  link(false);
+  const off = on("A", () => retrieval.missingMediaState(hiddenId));
+  ok("keines meldet, keines erreichbar → „others-offline“ mit Weg heraus", off.kind === "others-offline");
+
+  link(true);
+  const st = on("A", () => retrieval.missingMediaState(hiddenId));
+  ok("keines meldet, aber ein eigenes Gerät ist erreichbar → „ask“ (Knopf statt Schlusssatz)", st.kind === "ask");
+  const got = await on("A", () => retrieval.retrieveChatMedia({ mediaId: hiddenId, type: "image", origin: "direct" }));
+  const stored = await on("A", () => chatMedia.getChatMediaBlob(hiddenId));
+  const bytes = stored ? new Uint8Array(await stored.arrayBuffer()) : null;
+  ok("und die Runde holt die Bytes wirklich — vom ungemeldeten Halter", got === true && !!bytes && Buffer.compare(Buffer.from(bytes), Buffer.from(photo)) === 0);
+
+  // Leere Runde: niemand hat die Datei, der Knopf verspricht nur das Suchen.
+  const nowhereId = chatMedia.newChatMediaId();
+  ok("Runde ohne Fund: kein Ja, nichts abgelegt",
+    await on("A", () => retrieval.retrieveChatMedia({ mediaId: nowhereId, type: "image", origin: "direct" })) === false
+    && await on("A", () => chatMedia.isChatMediaAbsent(nowhereId)));
+
+  // Im Browser ist Erreichbarkeit nicht messbar — die Stelle sagt nur, was sie weiß.
+  globalThis.window.__TAURI_INTERNALS__ = undefined;
+  const web = on("A", () => retrieval.missingMediaState(nowhereId));
+  ok("im Browser ohne Halter: „app-only“ ohne Gerät statt eines Endes", web.kind === "app-only" && web.holders.length === 0);
+  globalThis.window.__TAURI_INTERNALS__ = {};
+
+  // Ein Konto mit nur DIESEM Gerät — erst hier ist ein Ende wahr.
+  const roster = ls.A.aregoland_account_devices;
+  ls.A.aregoland_account_devices = JSON.stringify({ A: JSON.parse(roster).A });
+  link(false);
+  ok("Konto mit nur diesem Gerät → „none“", on("A", () => retrieval.missingMediaState(nowhereId)).kind === "none");
+  ls.A.aregoland_account_devices = roster;
 }
 
 // ── 5. B meldet, hat aber nichts mehr → Absage ───────────────────────────────
@@ -340,14 +384,23 @@ link(true);
   ok("beide Bildschirme nutzen die Fehlt-Stelle", (chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4);
   const notice = read("src/app/components/MissingMediaNotice.tsx");
   const reachableAt = notice.indexOf('state.kind === "reachable"');
+  const askAt = notice.indexOf('state.kind === "ask"');
   const buttonAt = notice.indexOf("<button");
-  ok("der Knopf steht NUR im erreichbaren Zweig (P16)", reachableAt > 0 && buttonAt > reachableAt && notice.indexOf("<button", buttonAt + 1) === -1);
+  ok("genau ein Knopf, und er steht hinter `if (action)` — sonst nirgends",
+    buttonAt > 0 && notice.indexOf("<button", buttonAt + 1) === -1 && notice.lastIndexOf("if (action)", buttonAt) > 0);
+  const ladenAt = notice.indexOf('"chat.mediaMissing.reachable"');
+  ok("„Original laden“ nur, wo ein Halter meldet UND erreichbar ist; der Such-Knopf daneben (P16)",
+    reachableAt > 0 && askAt > reachableAt && ladenAt > reachableAt && ladenAt < askAt
+    && (notice.match(/chat\.mediaMissing\.reachable/g) ?? []).length === 1);
+  ok("jeder andere Zustand fällt auf `null` durch — kein Knopf, der nichts halten kann",
+    /:\s*null;/.test(notice.slice(askAt)));
   const app = read("src/app/App.tsx");
   ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(app));
   const de = JSON.parse(read("src/i18n/locales/de.json"));
   const mm = de.chat?.mediaMissing ?? {};
   ok("alle Texte der Fehlt-Stelle stehen auf Deutsch da",
-    ["deviceNamed", "deviceUnnamed", "reachable", "loadAria", "unreachableOne", "unreachableMany", "appOnly", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]));
+    ["deviceNamed", "deviceUnnamed", "reachable", "loadAria", "unreachableOne", "unreachableMany", "appOnly",
+     "ask", "askAria", "searching", "othersOffline", "appOnlyUnknown", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]));
 }
 
 clearInterval(keep);
