@@ -455,12 +455,25 @@ async function saveCallContacts(contacts: CallContactsLite): Promise<void> {
  * Wort für Wort dieselbe Rechnung wie `CallContactsStore.resolveIncoming` in der
  * nativen Hülle, EINSCHLIESSLICH ihres Fail-Open, wenn noch nie gespiegelt wurde
  * (dort `configured`): Seite und Worker werden zwar zusammen ausgeliefert, aber
- * ein Worker übernimmt sofort, während ein offener Tab noch die alte Seite von
- * vor 1654 fährt — die spiegelt nicht und das Gerät wäre bis zum nächsten Laden
- * für JEDEN Anruf taub, auch für den eigenen Verwalter. Das Fenster ist EIN
- * Seitenaufbau lang; die Seite spiegelt beim Start (`setupNativeCallContactsSync`).
- * Ein kaputter Speicher darf ebenso wenig aussperren (gleiche Linie wie
+ * ein Worker übernimmt sofort (`skipWaiting`), während ein offener Tab noch die
+ * alte Seite von vor 1654 fährt — die spiegelt nicht und das Gerät wäre bis zum
+ * nächsten Laden für JEDEN Anruf taub, auch für den eigenen Verwalter. Ein
+ * kaputter Speicher darf ebenso wenig aussperren (gleiche Linie wie
  * {@link isDeviceLocked}).
+ *
+ * WIE LANG DAS FENSTER IST — gemessen, weil „ein Seitenaufbau lang" hier stand und
+ * sich wie „gleich vorbei" liest: es endet beim NÄCHSTEN Seitenaufbau, und der
+ * kommt nicht von selbst. Der Spiegel stammt aus dem Seiten-Code
+ * (`setupNativeCallContactsSync`, hängt an der Identität); der Worker läuft
+ * unabhängig davon weiter und bekommt Push auch, wenn gar keine Seite läuft. Bei
+ * einer installierten PWA, die zu ist, ist das Fenster also so lang, wie der
+ * Nutzer sie nicht öffnet — Tage sind möglich. „Ein Seitenaufbau" zählt, was das
+ * Fenster schließt; es sagt nichts darüber, wann das geschieht.
+ *
+ * Und es ist nicht dasselbe Fenster wie drüben, obwohl die Rechnung dieselbe ist:
+ * `configured` liegt in SharedPreferences und überlebt das App-Update, ein Gerät,
+ * das seit 550q einmal gespiegelt hat, fällt nie wieder zurück. Hier ist der
+ * Speicher NEU — jedes Bestands-Gerät geht einmal hindurch.
  *
  * Kein Fail-Open dagegen, sobald der Satz einmal da ist: ein LEERER Raum-Satz ist
  * die richtige Antwort und kein Notfall (**S12** — kein „wenn der Topf leer ist,

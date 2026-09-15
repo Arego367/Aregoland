@@ -25,11 +25,26 @@ import org.json.JSONObject
  *
  * Fail-open VOR der ersten Spiegelung: solange die WebView noch nichts gespiegelt
  * hat (`configured=false`), lässt der Store jeden Anruf durch — sonst würde ein
- * frisch installiertes/aktualisiertes Gerät keine Anrufe mehr bekommen, bis die
- * erste Synchronisation lief. Die WebView spiegelt bei jedem Start, der Zustand
- * wird also schnell scharf. NACH der ersten Spiegelung gilt strikt die Liste
- * (leere Liste = niemand klingelt, außer der Nutzer hat Fremd-Erreichbarkeit
- * selbst freigeschaltet → `allowStrangers`).
+ * Gerät keine Anrufe mehr bekommen, bis die erste Synchronisation lief.
+ *
+ * WIE LANG DAS FENSTER IST (1654 — hier stand „der Zustand wird schnell scharf",
+ * und das beschreibt, WAS das Fenster schließt, nicht wann): es endet beim
+ * nächsten START DER APP, und der kommt nicht von selbst — der FCM-Dienst läuft
+ * ohne die WebView, ein Push erreicht das Gerät also auch dann, wenn der Nutzer
+ * die App nicht öffnet.
+ *
+ * Es trifft trotzdem fast niemanden, und zwar aus einem Grund, der NICHT für die
+ * Web-Seite gilt: `configured` liegt in SharedPreferences und überlebt das
+ * App-Update. Ein Gerät, das seit 550q einmal gespiegelt hat, fällt nie wieder
+ * zurück. Offen ist das Fenster nur vor der ALLERERSTEN Spiegelung, und die hängt
+ * an der Identität (`use-push-routing.ts`) — genau wie die Push-Anmeldung selbst.
+ * Ohne Anmeldung kommt gar kein Push. Der Service Worker im Browser ist die andere
+ * Lage: sein Speicher ist mit 1654 NEU, dort geht jedes Bestands-Gerät einmal
+ * hindurch (siehe `isCallRoomAllowed` in `src/sw.ts`).
+ *
+ * NACH der ersten Spiegelung gilt strikt die Liste (leere Liste = niemand
+ * klingelt, außer der Nutzer hat Fremd-Erreichbarkeit selbst freigeschaltet →
+ * `allowStrangers`).
  */
 object CallContactsStore {
     private const val PREFS = "aregoland_call_contacts"
