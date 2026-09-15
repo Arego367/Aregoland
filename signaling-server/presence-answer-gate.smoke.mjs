@@ -21,7 +21,9 @@
 // Leitung mit dem Server und hängt an keinem Bezeichner). Jeder Halt ist
 // unabhängig und trägt seinen Anker — eine Abwesenheit steht immer neben der
 // Gegenprobe, dass dasselbe Instrument im selben Lauf sehr wohl ausschlägt:
-//   H1  unbewiesen → kein `statuses`, kein `keys`.
+//   H1  unbewiesen → kein `statuses`, kein `keys` — auch wenn die Sitzung die
+//       Kennung eines Fragers MIT Grund behauptet, über `auth` und über beide
+//       Zweige von `update_presence` (1377n).
 //   H2  Momentaufnahme kennt nur `true`/`null`; der Schlüssel ist der Anker
 //       „online" (374/467b: auch für ein verstecktes Ziel, an einen Frager mit
 //       Grund).
@@ -297,6 +299,27 @@ async function run() {
       const k = await sicht(kontakt, [ziel.id]);
       assertEq(k.statuses?.[ziel.id], null, 'Anker: statuses nennt das Ziel (versteckt → null)');
       assertEq(k.keys?.[ziel.id]?.x, ziel.jwk.x, 'Anker: der Schlüssel des online Ziels kommt');
+      // Die schärfere Fassung (1377n): die Sitzung BEHAUPTET die Kennung von
+      // `kontakt` — also eines Fragers, für den der Server einen Grund kennt.
+      // Wäre der Frager in der Rechnung nur behauptet, bekäme sie genau das,
+      // was `kontakt` bekommt. Beide Türen: `auth` und beide Zweige von
+      // `update_presence`. Anker vorweg: nachgewiesen bekommt `kontakt` über
+      // `update_presence` den Schlüssel.
+      const echt = await anmelden(kontakt);
+      const echtAntwort = await nachfragen(echt, { watchIds: [ziel.id] });
+      assertEq(echtAntwort.keys?.[ziel.id]?.x, ziel.jwk.x, 'Anker: nachgewiesen über update_presence → Schlüssel');
+      try { echt.ws.close(); } catch {}
+      await warte(200);
+      const falsch = await anmelden(kontakt, { watchIds: [ziel.id] }, { signiert: false });
+      assertEq(falsch.authOk.proven, false, 'Aufbau: die Sitzung mit der behaupteten Kennung ist unbewiesen');
+      assertEq(falsch.authOk.statuses, undefined, 'behauptet Kennung mit Grund: statuses fehlt');
+      assertEq(falsch.authOk.keys, undefined, 'behauptet Kennung mit Grund: keys fehlt');
+      for (const felder of [{ watchIds: [ziel.id] }, { watchIds: [ziel.id], hideOnlineStatus: true }, { watchIds: [ziel.id], hideOnlineStatus: false }]) {
+        falsch.ws.send(JSON.stringify({ type: 'update_presence', ...felder }));
+      }
+      await warte(600);
+      const verraten = falsch.pushes().filter((m) => m.statuses || m.keys);
+      assertEq(verraten.length, 0, 'behauptet Kennung mit Grund, update_presence (alle Zweige): keine Antwort mit statuses/keys');
     });
 
     // ── H2–H4 ───────────────────────────────────────────────────────────────
