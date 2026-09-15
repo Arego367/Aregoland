@@ -260,6 +260,88 @@ const UMZUG = [...LS.matchAll(new RegExp(`export function (\\w+)\\(\\w+: string\
 /** Schreibwege: alles, dessen ERSTER Parameter die Marke ist. */
 const SCHREIBER = [...LS.matchAll(new RegExp(`export function (\\w+)\\(\\w+: ${TYP},`, "g"))].map((m) => m[1]);
 const aufruf = (namen) => new RegExp(`\\b(${namen.join("|")})\\s*\\(`, "g");
+
+// ── 1a. Die Griffe heissen nicht überall gleich (1685l) ─────────────────────
+// Die Namen oben liest dieser Lauf aus `local-store.ts` ab, die AUFRUFE sucht er
+// als Text. Dazwischen sitzt der Import, und der darf umbenennen:
+// `import { localKey as x }` und dann `x(…)` ist eine gültige Deklaration, die ein
+// wörtliches `localKey(` nie trifft. Der Übersetzer stört das nicht (TypeScript
+// kennt keine Aliase auf Werteebene — die Antwort bleibt erzwungen, ein roher Text
+// bleibt rot). Vorbei kämen die Querchecks, die er gar nicht leisten kann: Grund
+// vorhanden, Topf angemeldet, Name nur einmal, und vor allem die `unserved`-Ratsche.
+// Ein Riegel, an dem ein Schalter klebt, ist keiner (**S12**).
+//
+// Darum wird der Alias AUFGELÖST statt verboten. Der Lauf liest je Datei, unter
+// welchem Namen die Griffe dort ankommen, und sucht zusätzlich nach diesem Namen.
+// Aufgelöst statt verboten ist die haltbarere Antwort: eine Umbenennung ist nichts
+// Verbotenes, sie darf nur nicht unsichtbar machen.
+//
+// **Die Menge wächst nur.** Gesucht wird immer nach dem Export-Namen UND nach den
+// Aliasen — nie nur nach den Aliasen. Fällt das Auflösen aus (eine Import-Form, die
+// hier niemand schreibt), sieht dieser Lauf also nicht WENIGER als vorher, sondern
+// genau so viel. Was er dann nicht mehr sähe, fängt der Blind-Riegel darunter.
+const LS_IMPORT = String.raw`["'][^"']*local-store(?:\.ts)?["']`;
+
+/** Unter welchen Namen kommen die Griffe in DIESER Datei an? Export → [lokal]. */
+function bindungen(datei) {
+  const c = code.get(datei) ?? "";
+  const map = new Map();
+  const merken = (exportName, lokal) => {
+    if (!map.has(exportName)) map.set(exportName, new Set());
+    map.get(exportName).add(lokal);
+  };
+  // `import { a, b as c, type T } from "…/local-store"`
+  const spezifizierer = [
+    ...c.matchAll(new RegExp(String.raw`\bimport\s*\{([\s\S]*?)\}\s*from\s*` + LS_IMPORT, "g")),
+    // `const { a, b: c } = await import("…/local-store")`
+    ...c.matchAll(new RegExp(String.raw`\{([\s\S]*?)\}\s*=\s*await\s+import\s*\(\s*` + LS_IMPORT, "g")),
+  ];
+  for (const block of spezifizierer) {
+    for (const teil of block[1].split(",")) {
+      const t = teil.trim().replace(/^type\s+/, "");
+      if (!t) continue;
+      const m = t.match(/^([A-Za-z_$][\w$]*)\s*(?:as|:)\s*([A-Za-z_$][\w$]*)$/);
+      if (m) merken(m[1], m[2]);
+      else if (/^[A-Za-z_$][\w$]*$/.test(t)) merken(t, t);
+    }
+  }
+  return map;
+}
+
+/** Die Namen, unter denen `exportNamen` in dieser Datei aufgerufen werden können. */
+function namenIn(datei, exportNamen) {
+  const b = bindungen(datei);
+  const out = new Set(exportNamen); // immer auch der Export-Name selbst — die Menge schrumpft nie
+  for (const n of exportNamen) for (const lokal of b.get(n) ?? []) out.add(lokal);
+  return [...out];
+}
+
+/** Wie {@link aufruf}, aber mit den Namen, die in DIESER Datei gelten. */
+const aufrufIn = (datei, exportNamen) => aufruf(namenIn(datei, exportNamen));
+
+/** Export-Name zu einem lokal aufgerufenen Namen (für „ist das eine Familie?"). */
+function exportNameVon(datei, lokal) {
+  for (const [exportName, lokale] of bindungen(datei)) if (lokale.has(lokal)) return exportName;
+  return lokal;
+}
+
+{
+  // Zwei Import-Formen kann das Auflösen oben NICHT lesen: ein Namensraum-Import
+  // (`import * as LS`, danach `LS.localKey(…)`) und ein Re-Export, der den Griff
+  // unter einem anderen Modul-Namen weiterreicht. Beide gibt es im Baum nirgends
+  // (gemessen an `75a1f3e4`) — und damit das so bleibt, sind sie hier rot statt
+  // still übersehen (**P14**: der Grund steht in der Meldung, nicht nur das Nein).
+  for (const [datei, c] of code) {
+    if (datei === LOCAL_STORE) continue;
+    ok(!new RegExp(String.raw`\bimport\s*\*\s*as\s+[A-Za-z_$][\w$]*\s*from\s*` + LS_IMPORT).test(c),
+      `${datei}: holt die Speicher-Tür über einen Namensraum-Import. Dieser Lauf liest Deklarationen als Text ` +
+        "und sieht dahinter nicht mehr, wo ein Griff benutzt wird — die Querchecks (Grund, Topf, `unserved`-Ratsche) " +
+        "fielen für diese Datei still aus. Die Griffe einzeln importieren.");
+    ok(!new RegExp(String.raw`\bexport\s*(?:\{[^}]*\}|\*)\s*from\s*` + LS_IMPORT).test(c),
+      `${datei}: reicht die Speicher-Tür weiter (Re-Export). Dann kommt der Griff anderswo unter einem Namen an, ` +
+        "den dieser Lauf nicht kennt, und die Querchecks fallen dort still aus. Aus `local-store` importieren.");
+  }
+}
 {
   ok(LS !== "", `${LOCAL_STORE} fehlt.`);
   ok(MARKE != null, "local-store.ts: es gibt keinen gebrandeten Schlüssel-Typ mehr — die Tür ist offen.");
@@ -282,7 +364,7 @@ const aufruf = (namen) => new RegExp(`\\b(${namen.join("|")})\\s*\\(`, "g");
     if (datei === LOCAL_STORE) continue;
     ok(!new RegExp(`\\bas\\s+(?:unknown\\s+as\\s+)?${TYP}\\b|<${TYP}>`).test(c),
       `${datei}: macht einen Text per Typ-Umwandlung zur Marke „${TYP}" — das ist die Tür ohne Antwort. ${HERSTELLER[0]}/${FAMILIEN[0]} benutzen.`);
-    for (const m of c.matchAll(aufruf(SCHREIBER))) {
+    for (const m of c.matchAll(aufrufIn(datei, SCHREIBER))) {
       const args = argumente(c, m.index + m[0].length);
       const erstes = args?.[0] ?? "";
       ok(!/\bas\s+(any|never|unknown)\b/.test(erstes),
@@ -294,7 +376,7 @@ const aufruf = (namen) => new RegExp(`\\b(${namen.join("|")})\\s*\\(`, "g");
     zeilen.forEach((z, idx) => {
       if (/@ts-(ignore|expect-error|nocheck)/.test(z)) {
         const naechste = zeilen.slice(idx, idx + 3).join("\n");
-        ok(!aufruf(SCHREIBER).test(naechste),
+        ok(!aufrufIn(datei, SCHREIBER).test(naechste),
           `${datei}:${idx + 1}: ein Schreibaufruf steht hinter einer Typ-Unterdrückung.`);
       }
     });
@@ -335,7 +417,7 @@ const deklariert = new Map(); // Name/Präfix → [{datei, reach, family}]
 let geprueft = 0;
 for (const [datei, c] of code) {
   if (datei === LOCAL_STORE) continue;
-  for (const m of c.matchAll(aufruf([...HERSTELLER, ...FAMILIEN]))) {
+  for (const m of c.matchAll(aufrufIn(datei, [...HERSTELLER, ...FAMILIEN]))) {
     // `import { localKey }` und Typ-Stellen haben keine Klammer dahinter.
     const args = argumente(c, m.index + m[0].length);
     const wo = `${datei}:${c.slice(0, m.index).split("\n").length}`;
@@ -363,7 +445,7 @@ for (const [datei, c] of code) {
           "eine erzwungene Marke ohne Grund ist eine erzwungene Leerstelle.");
     }
     if (!deklariert.has(name)) deklariert.set(name, []);
-    deklariert.get(name).push({ datei: wo, art, wert, family: FAMILIEN.includes(m[1]) });
+    deklariert.get(name).push({ datei: wo, art, wert, family: FAMILIEN.includes(exportNameVon(datei, m[1])) });
   }
 }
 
@@ -429,7 +511,7 @@ for (const name of MUSS_REISEN) {
   let umzuege = 0;
   for (const [datei, c] of code) {
     if (datei === LOCAL_STORE) continue;
-    const n = [...c.matchAll(aufruf(UMZUG))].length;
+    const n = [...c.matchAll(aufrufIn(datei, UMZUG))].length;
     if (!n) continue;
     umzuege += n;
     const e = UMZUG_ERLAUBT.find((x) => x.datei === datei);
@@ -443,7 +525,7 @@ for (const name of MUSS_REISEN) {
     const c = quelle.get(e.datei);
     ok(c != null, `UMZUG_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
     if (!c) continue;
-    ok(aufruf(UMZUG).test(code.get(e.datei)), `UMZUG_ERLAUBT nennt ${e.datei}, dort steht aber kein Umzugs-Griff mehr — Eintrag entfernen.`);
+    ok(aufrufIn(e.datei, UMZUG).test(code.get(e.datei)), `UMZUG_ERLAUBT nennt ${e.datei}, dort steht aber kein Umzugs-Griff mehr — Eintrag entfernen.`);
     for (const v of e.verlangt) {
       ok(c.includes(v), `Die Umzugs-Ausnahme für ${e.datei} steht auf „${v}" — das ist dort weg. Der Grund („${e.grund}") trägt nicht mehr.`);
     }
