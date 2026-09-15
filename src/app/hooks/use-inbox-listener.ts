@@ -15,6 +15,8 @@ import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { migrateLegacyTextQueue } from "@/app/lib/chats";
+import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
+import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { setSessionToken } from "@/app/auth/session-token";
@@ -261,7 +263,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     // eines Menschen mit.
     const vergessen = pruneIntros(isRosterPeer);
     if (vergessen > 0) console.info(`[1817] ${vergessen} Vorstell-Notiz(en) ohne Verbindung weggeräumt`);
-    const gehoben = migrateLegacyTextQueue();
+    const gehoben = migrateLegacyTextQueue() + migrateLegacyTaskQueue() + migrateLegacyCalendarQueue();
     if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;

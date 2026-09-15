@@ -16,6 +16,10 @@ import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import {
+  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
+  setOrderDeadlines, targetOfRoom,
+} from "@/app/lib/delivery-queue";
 import { loadIdentity } from "@/app/auth/identity";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import {
@@ -440,42 +444,76 @@ function pendingItemKey(item: PendingCalendarItem): string {
   return item.requestId;
 }
 
+/**
+ * 1817ag: DIE TERMIN-WARTESCHLANGE LIEGT IM REISENDEN TOPF — dieselbe Form wie
+ * bei den Aufgaben (**A13**), und darum in derselben Runde umgezogen.
+ *
+ * Die Funktionen behalten ihre Form und uebersetzen nur noch: der Aufrufer denkt
+ * in Paar-RAEUMEN, der Topf fuehrt je ZIEL-GERAET. Der ganze Speicher zieht um,
+ * nicht der Teil, der reisen darf — von den acht Arten haben zwei eine Zeile in
+ * der Zustell-Tabelle, die uebrigen liegen mit im Topf und gehen nie an ein
+ * Schwestergeraet.
+ */
+function calendarOrders(target: string) {
+  return loadOrdersOf(target, "calendar");
+}
+
+function asPendingCalendar(o: { order: Record<string, unknown>; triesUntil?: number; attemptsBy: Record<string, number> }): PendingCalendarItem {
+  const item = { ...(o.order as unknown as PendingCalendarItem) };
+  const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
+  if (n > 0) item.attempts = n; else delete item.attempts;
+  if (o.triesUntil !== undefined) item.triesUntil = o.triesUntil; else delete item.triesUntil;
+  return item;
+}
+
+/** Die Quittungs-Kennung eines Eintrags — oder eine frische, die sich nie wiederholt. */
+function receiptOf(item: PendingCalendarItem): string {
+  if (typeof item.ackId === "string" && item.ackId) return item.ackId;
+  return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function loadCalendarPending(roomId: string): PendingCalendarItem[] {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]");
-  } catch { return []; }
+  const target = targetOfRoom(roomId);
+  if (!target) return [];
+  return calendarOrders(target).map(asPendingCalendar);
 }
 
 export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
-  const queue = loadCalendarPending(roomId);
+  const target = targetOfRoom(roomId);
+  if (!target) {
+    console.error(`[1817] addCalendarPending: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
+    return;
+  }
   const key = pendingItemKey(item);
-  // Dedupe: gleiche Art + gleicher Schlüssel ersetzen
-  const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
-  // 1831: Die Frist wird beim Vormerken gestempelt — im einen Moment, in dem
-  // der Eintrag entsteht. Ein Ersetzen (Dedupe oben) ist ein neuer Eintrag und
-  // bekommt darum eine neue Frist; genau das tut auch „erneut senden".
-  const kind = deliveryKindOfPendingCalendar(item.kind);
-  const until = kind ? triesUntilFor(kind) : null;
-  filtered.push(until === null ? item : { ...item, triesUntil: until });
-  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
+  const alt = calendarOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingCalendarItem;
+    return q?.kind === item.kind && pendingItemKey(q) === key;
+  });
+  if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
+  const { attempts: schon, triesUntil: _t, ...auftrag } = item;
+  // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
+  // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
+  // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
+  enqueueOrder("calendar", deliveryKindOfPendingCalendar(item.kind) ?? null, target, receiptOf(item), auftrag as unknown as Record<string, unknown>, schon ?? 0);
 }
 
 /**
- * 1831: Setzt die Frist der wartenden Termin-Einträge eines Raums.
+ * 1831: Setzt die Frist der wartenden Termin-Eintraege eines Raums.
  *
- * Ohne `until` bekommen nur Bestands-Einträge ihre Frist (**S15**); mit `until`
- * werden alle darauf heruntergezogen und nie darüber hinaus — der Weg einer
- * Sperre (**S2**). Einträge ohne Zeile bleiben unberührt.
+ * Ohne `until` bekommen nur Bestands-Eintraege ihre Frist (**S15**); mit `until`
+ * werden alle darauf heruntergezogen und nie darueber hinaus — der Weg einer
+ * Sperre (**S2**). Eintraege ohne Zeile bleiben unberuehrt.
  */
 export function setCalendarPendingDeadlines(roomId: string, until?: number): void {
-  writeDeadlines(roomId, until, () => true);
+  const target = targetOfRoom(roomId);
+  if (target) setOrderDeadlines(target, until);
 }
 
 /**
- * 1831: Beendet das Versuchen für GENAU EINEN wartenden Termin-Eintrag.
+ * 1831: Beendet das Versuchen fuer GENAU EINEN wartenden Termin-Eintrag.
  *
  * Das ist der Weg des Deckels: er gilt je Eintrag, nicht je Raum — ein Termin,
- * dessen Gegenseite achtmal nicht quittiert hat, sagt nichts über den Termin
+ * dessen Gegenseite achtmal nicht quittiert hat, sagt nichts ueber den Termin
  * daneben.
  */
 export function endCalendarPendingTrying(
@@ -484,28 +522,12 @@ export function endCalendarPendingTrying(
   key: string,
   until: number = Date.now(),
 ): void {
-  writeDeadlines(roomId, until, (q) => q.kind === kind && pendingItemKey(q) === key);
-}
-
-function writeDeadlines(
-  roomId: string,
-  until: number | undefined,
-  matches: (item: PendingCalendarItem) => boolean,
-): void {
-  const now = Date.now();
-  const queue = loadCalendarPending(roomId);
-  let changed = false;
-  const next = queue.map((q) => {
-    const kind = deliveryKindOfPendingCalendar(q.kind);
-    if (!kind || !matches(q)) return q;
-    const wanted = until === undefined
-      ? missingTriesUntil(kind, q.triesUntil, now)
-      : Math.min(q.triesUntil ?? Number.POSITIVE_INFINITY, until);
-    if (wanted === null || wanted === q.triesUntil) return q;
-    changed = true;
-    return { ...q, triesUntil: wanted };
-  });
-  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(next));
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  for (const o of calendarOrders(target)) {
+    const q = o.order as unknown as PendingCalendarItem;
+    if (q?.kind === kind && pendingItemKey(q) === key) setOrderDeadlines(target, until, o.receipt);
+  }
 }
 
 export function removeCalendarPending(
@@ -513,18 +535,52 @@ export function removeCalendarPending(
   kind: PendingCalendarItem["kind"],
   key: string,
 ) {
-  const queue = loadCalendarPending(roomId);
-  const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  const weg = calendarOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingCalendarItem;
+    return q?.kind === kind && pendingItemKey(q) === key;
+  });
+  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
+}
+
+/**
+ * Die alte, geraete-lokale Termin-Warteschlange in den Topf heben — einmal, beim
+ * Start. Was sich nicht zuordnen laesst, bleibt liegen statt still verworfen.
+ */
+export function migrateLegacyCalendarQueue(): number {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(PENDING_PREFIX)) keys.push(k);
+  }
+  let moved = 0;
+  for (const key of keys) {
+    const roomId = key.slice(PENDING_PREFIX.length);
+    const target = targetOfRoom(roomId);
+    if (!target) continue;
+    let alt: PendingCalendarItem[] = [];
+    try { alt = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { alt = []; }
+    for (const item of alt) {
+      if (!item?.kind) continue;
+      const versuche = item.attempts ?? 0;
+      addCalendarPending(roomId, item);
+      if (versuche > 0) {
+        const neu = calendarOrders(target).find((o) => {
+          const q = o.order as unknown as PendingCalendarItem;
+          return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
+        });
+        if (neu) for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+      }
+      moved++;
+    }
+    localStorage.removeItem(key);
+  }
+  return moved;
 }
 
 export function listPendingRooms(): string[] {
-  const rooms: string[] = [];
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-  }
-  return rooms;
+  return roomsWithOrdersOf("calendar");
 }
 
 
@@ -548,17 +604,20 @@ function histKindOf(item: PendingCalendarItem): string | null {
  * hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
  */
 export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
   const set = new Set(ackIds);
-  const queue = loadCalendarPending(roomId);
-  const removed = queue.filter((q) => q.ackId != null && set.has(q.ackId));
-  if (removed.length === 0) return;
-  for (const item of removed) {
-    const hist = histKindOf(item);
-    if (hist) forgetContactSend(roomId, hist, pendingItemKey(item));
+  const weg = calendarOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingCalendarItem;
+    return typeof q?.ackId === "string" && set.has(q.ackId);
+  });
+  if (weg.length === 0) return;
+  for (const o of weg) {
+    const q = o.order as unknown as PendingCalendarItem;
+    const hist = histKindOf(q);
+    if (hist) forgetContactSend(roomId, hist, pendingItemKey(q));
   }
-  const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  removeOrders(target, weg.map((o) => o.receipt));
 }
 
 /**
@@ -608,17 +667,15 @@ export function bumpCalendarPendingAttempts(
   kind: PendingCalendarItem["kind"],
   key: string,
 ): number {
-  const queue = loadCalendarPending(roomId);
-  let next = 0;
-  const updated = queue.map((q) => {
-    if (q.kind === kind && pendingItemKey(q) === key) {
-      next = (q.attempts ?? 0) + 1;
-      return { ...q, attempts: next };
-    }
-    return q;
-  });
-  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
-  return next;
+  const target = targetOfRoom(roomId);
+  if (!target) return 0;
+  // 1817: kontoweit — jedes Geraet schreibt nur sein eigenes Fach, gezaehlt wird
+  // die Summe. So geht beim gleichzeitigen Zustellen kein Versuch verloren.
+  for (const o of calendarOrders(target)) {
+    const q = o.order as unknown as PendingCalendarItem;
+    if (q?.kind === kind && pendingItemKey(q) === key) return noteAttempt(target, o.receipt);
+  }
+  return 0;
 }
 
 /**

@@ -165,6 +165,15 @@ function ok(cond, msg) {
 }
 
 const ICH = "aaaaaaaaaaaaaaaaaaaaaaaa";
+// 1817ag: Die Termin-Warteschlange liegt im reisenden Topf und wird je
+// ZIEL-GERAET gefuehrt — dafuer muss dieses Geraet wissen, wer es ist. Vorher lag
+// sie unter dem rohen Raum-Namen und kam ohne Identitaet aus. Darum raeumt kein
+// Fall mehr blank, sondern ueber `frischerSpeicher()`.
+function frischerSpeicher() {
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+}
+frischerSpeicher();
 const BEA = "bbbbbbbbbbbbbbbbbbbbbbbb";
 const CEM = "cccccccccccccccccccccccc";
 
@@ -272,7 +281,7 @@ const histVon = (roomId) => {
 // Der Kern des Befunds. `send()` gibt `true` — und der Eintrag liegt trotzdem
 // da, mit derselben Kennung, die im Paket steht.
 {
-  store.clear();
+  frischerSpeicher();
   const draht = terminDraht(true);
   const erg = await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, draht);
   const raum = raumVon(ICH, BEA);
@@ -309,7 +318,7 @@ const histVon = (roomId) => {
   // liegt NICHTS, obwohl vorher vorgemerkt wurde. Das belegt beides auf einmal —
   // dass die Messung eine leere Warteschlange zeigen kann, und dass die Tuer den
   // Eintrag wirklich selbst wegnimmt (sonst bliebe die Warteschlange ewig voll).
-  store.clear();
+  frischerSpeicher();
   const kreisDraht = terminDraht(true);
   let entparkt = 0;
   kreisDraht.unpark = (t) => { entparkt++; removeCalendarPending(t.roomId, "invite", TERMIN.id); };
@@ -323,7 +332,7 @@ const histVon = (roomId) => {
   // …und die Gegenrichtung dazu: OHNE `unpark` bliebe genau dieser Eintrag
   // liegen. Ohne sie hiesse die 0 oben vielleicht nur, dass `group-area` gar
   // nicht vormerkt.
-  store.clear();
+  frischerSpeicher();
   await deliver("group-area", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
   ok(loadCalendarPending(raumVon(ICH, BEA)).length === 1,
      "Gegenprobe zur Gegenprobe: vorgemerkt wird sehr wohl — ohne `unpark` bleibt der Eintrag liegen");
@@ -331,7 +340,7 @@ const histVon = (roomId) => {
 
 // ── Abschnitt 3: die Quittung raeumt, und nur die richtige ──────────────────
 {
-  store.clear();
+  frischerSpeicher();
   const draht = terminDraht(true);
   await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, draht);
   const raum = raumVon(ICH, BEA);
@@ -362,7 +371,7 @@ const histVon = (roomId) => {
 // als „nicht zugestellt". Genau das misst dieser Abschnitt seither: dass nichts
 // mehr hinausgeht UND dass der Eintrag noch da ist.
 {
-  store.clear();
+  frischerSpeicher();
   const raum = raumVon(ICH, BEA);
   await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
   ok(loadCalendarPending(raum).length === 1, "Vorbedingung: ein Termin liegt vor");
@@ -411,7 +420,7 @@ const histVon = (roomId) => {
   // Vorschlag, Slot-Anfrage) faellt weiter beim ERSTEN Erfolg raus. Ohne sie
   // hiesse die 8 oben vielleicht nur, dass der Flush ueberhaupt irgendwann
   // aufraeumt.
-  store.clear();
+  frischerSpeicher();
   addCalendarPending(raum, {
     kind: "rsvp", eventId: "ev-9",
     rsvp: { _t: "calendar_rsvp", eventId: "ev-9", responderDeviceId: ICH, responderName: "Ich", status: "accepted" },
@@ -422,7 +431,7 @@ const histVon = (roomId) => {
 
   // Und dass der Zaehler wirklich am Eintrag haengt und nicht an einer Variablen
   // im Flush: er ueberlebt das Neuladen aus dem Speicher.
-  store.clear();
+  frischerSpeicher();
   await deliver("calendar", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
   ok(bumpCalendarPendingAttempts(raum, "invite", TERMIN.id) === 1, "der Zaehler startet bei 1");
   ok(bumpCalendarPendingAttempts(raum, "invite", TERMIN.id) === 2, "…und zaehlt am gespeicherten Eintrag weiter");
@@ -436,7 +445,7 @@ const histVon = (roomId) => {
 // per `break` alles dahinter. Gemessen wird die FOLGE — was hinter dem
 // Slot-Eintrag liegt, geht raus.
 {
-  store.clear();
+  frischerSpeicher();
   const raum = raumVon(ICH, CEM);
   const geschickt = [];
   const manager = {
@@ -469,7 +478,7 @@ const histVon = (roomId) => {
 // Die Sende-Historie ist die halbe Zusage; ohne einen Rebuilder, der sie liest,
 // ist ihr Eintrag totes Gewicht („ohne Rebuilder = queue-gedeckt").
 {
-  store.clear();
+  frischerSpeicher();
   const nachgeliefert = [];
   registerCalendarContactRebuilders({
     sendCalendarInvite: async (_r, msg) => { nachgeliefert.push(msg); return true; },

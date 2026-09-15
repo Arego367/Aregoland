@@ -110,25 +110,25 @@ ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }) === true,
 alsGeraet(HANDY);
 const t0 = Date.parse("2026-09-15T12:00:00.000Z");
 const ohneFremd = { ...auftrag, id: q.orderId(ZIEL, "b-1"), attemptsBy: { [HANDY]: 3 } };
-ok(q.mayTryNow(ohneFremd, t0) === true,
+ok(q.takeBrakeTurn(ohneFremd, t0) === true,
    "4a: ohne fremden Versuch bremst nichts — mit EINEM Geraet aendert sich gar nichts");
 
 const mitFremd = { ...auftrag, id: q.orderId(ZIEL, "b-2"), attemptsBy: { [HANDY]: 1, [TABLET]: 1 } };
-ok(q.mayTryNow(mitFremd, t0) === false,
+ok(q.takeBrakeTurn(mitFremd, t0) === false,
    "4b: ERSTES SEHEN eines fremden Versuchs bremst — wie alt er ist, weiss ich nicht");
-ok(q.mayTryNow(mitFremd, t0 + q.BRAKE_MS - 1) === false, "4c: … und waehrend der 90 s weiter");
-ok(q.mayTryNow(mitFremd, t0 + q.BRAKE_MS) === true,
+ok(q.takeBrakeTurn(mitFremd, t0 + q.BRAKE_MS - 1) === false, "4c: … und waehrend der 90 s weiter");
+ok(q.takeBrakeTurn(mitFremd, t0 + q.BRAKE_MS) === true,
    `4d: nach ${q.BRAKE_MS / 1000}s loest sie — gerechnet ab dem Moment, in dem ICH hingesehen habe`);
 
 // Steigt der fremde Zaehler noch einmal, faengt die Frist von vorn an.
 const nochmal = { ...mitFremd, attemptsBy: { [HANDY]: 1, [TABLET]: 2 } };
-ok(q.mayTryNow(nochmal, t0 + q.BRAKE_MS) === false,
+ok(q.takeBrakeTurn(nochmal, t0 + q.BRAKE_MS) === false,
    "4e: ein WEITERER fremder Versuch bremst erneut");
-ok(q.mayTryNow(nochmal, t0 + 2 * q.BRAKE_MS) === true, "4f: … und loest wieder nach 90 s");
+ok(q.takeBrakeTurn(nochmal, t0 + 2 * q.BRAKE_MS) === true, "4f: … und loest wieder nach 90 s");
 
 // Der eigene Zaehler bremst nie — dafuer ist die oertliche Drossel da.
 const nurIch = { ...auftrag, id: q.orderId(ZIEL, "b-3"), attemptsBy: { [HANDY]: 5 } };
-ok(q.mayTryNow(nurIch, t0) === true && q.mayTryNow(nurIch, t0 + 1) === true,
+ok(q.takeBrakeTurn(nurIch, t0) === true && q.takeBrakeTurn(nurIch, t0 + 1) === true,
    "4g Gegenprobe: MEINE eigenen Versuche bremsen mich nie");
 
 // DIE ZEILE, DERENTWEGEN DER UMBAU WAR: eine fremde Uhr kommt nicht mehr vor.
@@ -139,9 +139,9 @@ const mitFremderUhr = {
   attemptsBy: { [HANDY]: 1, [TABLET]: 1 },
   triedBy: { [TABLET]: new Date(t0 - 10 * 60 * 60_000).toISOString() },
 };
-ok(q.mayTryNow(mitFremderUhr, t0) === false,
+ok(q.takeBrakeTurn(mitFremderUhr, t0) === false,
    "4h: eine zehn Stunden ZURUECKLIEGENDE fremde Zeit macht die Bremse nicht wirkungslos — vorher war sie damit null");
-ok(q.mayTryNow(mitFremderUhr, t0 + q.BRAKE_MS) === true,
+ok(q.takeBrakeTurn(mitFremderUhr, t0 + q.BRAKE_MS) === true,
    "4i: … und sie loest trotzdem nach genau 90 s (die fremde Zeit kommt gar nicht vor)");
 ok(q.loadOrders(ZIEL).every((o) => o.triedBy === undefined),
    "4j: neu angelegte Auftraege tragen gar kein Zeit-Feld mehr — eine Zahl, kein zweiter Zustand");
@@ -375,16 +375,44 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
 // damit die Antwort nicht nur fuer den Text gilt: auch sie ist raum-gekeyt.
 {
   const tasks = await import("../src/app/lib/task-invitations.ts");
-  const eintrag = (ackId) => ({ kind: "task_invite", ackId, taskId: "t-1", task: { id: "t-1" } });
-  localStorage.setItem("aregoland_tasks_pending_" + raumHandy, JSON.stringify([eintrag("ob-ben")]));
-  localStorage.setItem("aregoland_tasks_pending_" + raumFremd, JSON.stringify([eintrag("ob-mallory")]));
+  // Ueber den ECHTEN Weg einreihen — seit 1817ag liegt auch diese Warteschlange
+  // im Topf, ein roher Speicher-Schluessel waere ein Nachbau, den es nicht gibt.
+  const eintrag = (ackId) => ({ kind: "task_invite", ackId, taskId: "t-" + ackId, msg: { taskId: "t-" + ackId, _ob: ackId } });
+  tasks.addTaskPending(raumHandy, eintrag("ob-ben"));
+  tasks.addTaskPending(raumFremd, eintrag("ob-mallory"));
+  ok(tasks.loadTaskPending(raumHandy).length === 1 && tasks.loadTaskPending(raumFremd).length === 1,
+     "14f Vorbedingung: je ein Aufgaben-Paket an Ben und an Mallory");
   tasks.removeTaskPendingByAckIds(raumFremd, ["ob-ben"]);
   ok(tasks.loadTaskPending(raumHandy).length === 1,
-     "14f: auch bei Aufgaben raeumt Mallorys Quittung Bens Eintrag NICHT");
+     "14g: auch bei Aufgaben raeumt Mallorys Quittung Bens Eintrag NICHT");
   tasks.removeTaskPendingByAckIds(raumHandy, ["ob-ben"]);
   ok(tasks.loadTaskPending(raumHandy).length === 0,
-     "14g Gegenprobe: auf der richtigen Leitung raeumt dieselbe Kennung sehr wohl");
-  ok(tasks.loadTaskPending(raumFremd).length === 1, "14h: und Mallorys eigener Eintrag bleibt");
+     "14h Gegenprobe: auf der richtigen Leitung raeumt dieselbe Kennung sehr wohl");
+  ok(tasks.loadTaskPending(raumFremd).length === 1, "14i: und Mallorys eigener Eintrag bleibt");
+
+  // 1817ag: Die Aufgaben-Warteschlange reist — dasselbe wie beim Text.
+  alsGeraet(TABLET);
+  const tabletZuMallory = [TABLET, FREMD].sort().join(":");
+  const amTablet = tasks.loadTaskPending(tabletZuMallory);
+  ok(amTablet.length === 1 && amTablet[0].ackId === "ob-mallory",
+     "14j: das Schwestergeraet findet das Aufgaben-Paket unter SEINEM eigenen Raum — der Eintrag traegt das Ziel, nicht den Raum");
+  ok(tasks.loadTaskPending(raumFremd).length === 0,
+     "14j2 Gegenprobe: unter dem FREMDEN Raum (dem des Handys) findet das Tablet nichts");
+  alsGeraet(HANDY);
+  tasks.removeTaskPendingByAckIds(raumFremd, ["ob-mallory"]);
+
+  // Und die zeilenlosen Arten liegen mit im Topf, reisen aber nicht.
+  tasks.addTaskPending(raumHandy, { kind: "task_approval_report", taskId: "t-9", msg: { taskId: "t-9" } });
+  const ohneZeile = q.loadOrdersOf(ZIEL, "task")[0];
+  ok(ohneZeile && ohneZeile.kind === null,
+     "14k: eine Art OHNE Zeile in der Zustell-Tabelle liegt im selben Topf — ein Speicher, ein Ort");
+  alsGeraet(TABLET);
+  ok(q.mayIDeliver({ ...ohneZeile, createdBy: HANDY }) === false,
+     "14l: … und ein Schwestergeraet stellt sie NIE zu (ohne Zeile keine Haltbarkeits-Regel)");
+  alsGeraet(HANDY);
+  ok(q.mayIDeliver(ohneZeile) === true,
+     "14m Gegenprobe: ihr eigenes Geraet stellt sie unveraendert zu — also genau wie heute");
+  q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

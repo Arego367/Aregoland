@@ -10,7 +10,7 @@ import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
-  enqueueOrder, loadOrders, noteAttempt, removeOrders, setOrderDeadlines,
+  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, type DeliveryOrder,
 } from "@/app/lib/delivery-queue";
 import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
@@ -528,7 +528,7 @@ function asPendingMessage(o: DeliveryOrder): PendingMessage {
 
 /** Nur die Text-Sorten — im Topf liegen auch die anderen Warteschlangen. */
 function textOrders(target: string): DeliveryOrder[] {
-  return loadOrders(target).filter((o) => o.kind === 'message' || o.kind === 'group-message');
+  return loadOrdersOf(target, 'text');
 }
 
 /**
@@ -557,7 +557,7 @@ export function migrateLegacyTextQueue(): number {
       // beim Umstieg acht frische Versuche — genau der Deckel, der ein endloses
       // Senden gegen eine blockierende Gegenseite beendet.
       const { attempts, ...auftrag } = m;
-      enqueueOrder(m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0);
+      enqueueOrder('text', m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0);
       moved++;
     }
     localStorage.removeItem(key);
@@ -673,7 +673,7 @@ export function savePendingMessage(
   // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
   // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
   // und der Zähler eines schon stehenden Eintrags bleibt stehen.
-  return enqueueOrder(groupId ? 'group-message' : 'message', target, msgId, entry);
+  return enqueueOrder('text', groupId ? 'group-message' : 'message', target, msgId, entry);
 }
 
 /**

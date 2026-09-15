@@ -29,7 +29,7 @@
  *     of one account (1801s §1, 1817i). A device that minted a fresh identifier
  *     when resending would turn an invisible duplicate into a visible one and
  *     break the very condition this design stands on.
- *  2. **The brake** ({@link mayTryNow}) — not a lock. Whoever delivers counts
+ *  2. **The brake** ({@link takeBrakeTurn}) — not a lock. Whoever delivers counts
  *     the attempt in the entry; a sister device that sees that count rise holds
  *     off for {@link BRAKE_MS}, measured by ITS OWN clock — no decision between
  *     my devices hangs on a foreign clock. If the sync has not caught up, two
@@ -102,12 +102,37 @@ export const DELIVERY_QUEUE_CHANGED = "aregoland-delivery-queue-changed";
  */
 export const BRAKE_MS = 90_000;
 
+/** Welche Warteschlange einen Auftrag fuehrt. */
+export type DeliveryFamily = "text" | "task" | "calendar";
+
 /** A delivery that is waiting — the order, not the envelope. */
 export interface DeliveryOrder {
   /** `<target>|<receipt>` — the same string on every device of this account. */
   id: string;
-  /** The row of the delivery door this went out under. */
-  kind: DeliveryKind;
+  /**
+   * Welche der Warteschlangen diesen Auftrag fuehrt — `text`, `task`, `calendar`, …
+   *
+   * Der Topf ist EINER fuer alle sechsundzwanzig, und die Sorte
+   * ({@link DeliveryOrder.kind}) reicht zum Auseinanderhalten nicht: sie ist
+   * `null`, sobald eine Sendung keine Zeile in der Zustell-Tabelle hat, und das
+   * trifft in mehreren Warteschlangen zu. Ohne diese Spalte laese die
+   * Aufgaben-Warteschlange die zeilenlosen Eintraege der Termin-Warteschlange
+   * mit — und umgekehrt.
+   */
+  family: DeliveryFamily;
+  /**
+   * The row of the delivery door this went out under — or `null` for a sort that
+   * has none.
+   *
+   * 1817ag: Die Aufgaben- und die Termin-Warteschlange sind je EIN Speicher mit
+   * vielen Sorten, und nur ein Teil davon hat eine Zeile (gemessen: 4 von 10
+   * bzw. 2 von 8). Die uebrigen trotzdem hier liegen zu lassen ist kein
+   * Zugestaendnis, sondern der Punkt: ein Speicher gehoert an EINEN Ort. Was
+   * keine Zeile hat, hat keine Haltbarkeits-Regel, keine Frist und keinen
+   * Deckel — es liegt im Topf und {@link mayIDeliver} laesst es nie von einem
+   * Schwestergeraet zustellen.
+   */
+  kind: DeliveryKind | null;
   /** The TARGET DEVICE. Never a room (see the head of this file). */
   target: string;
   /** What the recipient acknowledges — minted once, never re-minted. */
@@ -199,6 +224,31 @@ function myDeviceId(): string {
   return loadIdentity()?.deviceId ?? "";
 }
 
+/**
+ * Das Ziel-GERAET eines Paar-Raums — die Adresse, unter der der Topf fuehrt.
+ *
+ * Jede der Warteschlangen denkt in Paar-RAEUMEN, und ein Raum traegt die eigene
+ * Geraete-Kennung; er kann darum nicht reisen. Diese Uebersetzung brauchen alle
+ * 26, also steht sie einmal hier statt sechsundzwanzigmal daneben.
+ *
+ * `null`, wenn der Raum keiner ist (Gruppen-Kennung, fehlende Identitaet): dann
+ * gibt es nichts zu holen und nichts abzulegen — und der Aufrufer sagt das
+ * weiter, statt ein stilles Ja zu hinterlassen (**P16**).
+ */
+export function targetOfRoom(roomId: string): string | null {
+  const me = myDeviceId();
+  if (!me || !roomId.includes(":")) return null;
+  const parts = roomId.split(":");
+  if (parts.length !== 2 || !parts.includes(me)) return null;
+  return parts.find((p) => p !== me) ?? null;
+}
+
+/** Der Paar-Raum zu einem Ziel-Geraet — die Gegenrichtung, auf DIESEM Geraet. */
+export function roomOfTarget(target: string): string | null {
+  const me = myDeviceId();
+  return me && target ? [me, target].sort().join(":") : null;
+}
+
 export function orderId(target: string, receipt: string): string {
   return `${target}|${receipt}`;
 }
@@ -259,6 +309,21 @@ export function attemptsOf(order: DeliveryOrder): number {
 }
 
 /** The waiting orders for one target device, oldest first. */
+export function loadOrdersOf(target: string, family: DeliveryFamily): DeliveryOrder[] {
+  return loadOrders(target).filter((o) => o.family === family);
+}
+
+/** Jeder Raum, in dem diese Warteschlange etwas liegen hat. */
+export function roomsWithOrdersOf(family: DeliveryFamily): string[] {
+  const rooms: string[] = [];
+  for (const target of targetsWithOrders()) {
+    if (loadOrdersOf(target, family).length === 0) continue;
+    const room = roomOfTarget(target);
+    if (room) rooms.push(room);
+  }
+  return rooms;
+}
+
 export function loadOrders(target: string): DeliveryOrder[] {
   if (!target) return [];
   return readOrders()
@@ -283,7 +348,8 @@ export function targetsWithOrders(): string[] {
  * silent yes behind (**P16**).
  */
 export function enqueueOrder(
-  kind: DeliveryKind,
+  family: DeliveryFamily,
+  kind: DeliveryKind | null,
   target: string,
   receipt: string,
   order: Record<string, unknown>,
@@ -300,12 +366,12 @@ export function enqueueOrder(
   const all = readOrders();
   if (all.some((o) => o.id === id)) return true; // liegt schon — vorgemerkt ist vorgemerkt
   const entry: DeliveryOrder = {
-    id, kind, target, receipt, order,
+    id, family, kind, target, receipt, order,
     queuedAt: nowIso(), updatedAt: nowIso(), createdBy: myDeviceId(),
     // The deadline is stamped HERE, at the one moment the order comes into
     // being — not at the first send attempt. Whoever cannot reach the other
     // side at all would otherwise never start a clock (1831).
-    triesUntil: triesUntilFor(kind) ?? undefined,
+    triesUntil: (kind ? triesUntilFor(kind) : null) ?? undefined,
     attemptsBy: schonVersucht > 0 && myDeviceId() ? { [myDeviceId()]: schonVersucht } : {},
   };
   all.push(entry);
@@ -383,8 +449,10 @@ export function setOrderDeadlines(target: string, until?: number, receipt?: stri
     // `receipt` narrows it to ONE order — that is the cap, which counts per
     // order and says nothing about the order next to it.
     if (receipt !== undefined && o.receipt !== receipt) return o;
+    // Ohne Zeile gibt es keine Frist, die nachgetragen werden koennte — eine
+    // geratene waere schlimmer als keine (1831, **A17**).
     const wanted = until === undefined
-      ? missingTriesUntil(o.kind, o.triesUntil, now)
+      ? (o.kind === null ? null : missingTriesUntil(o.kind, o.triesUntil, now))
       : Math.min(o.triesUntil ?? Number.POSITIVE_INFINITY, until);
     if (wanted === null || wanted === o.triesUntil) return o;
     const changed: DeliveryOrder = { ...o, triesUntil: wanted, updatedAt: nowIso() };
@@ -436,12 +504,19 @@ export function removeOrders(target: string, receipts: string[]): DeliveryOrder[
  * Erstkontakt auf jedem Gerät die doppelten Bytes. Mit EINEM Gerät ändert sich
  * nichts — dann gibt es keinen fremden Versuch.
  *
- * **Die Funktion merkt sich, was sie gesehen hat** — das ist nicht Beiwerk,
- * sondern der ganze Mechanismus. Der Merker bleibt auf diesem Gerät
- * (`stays: "transport"`): was ich gesehen habe und wann, ist meine Buchhaltung
- * und geht kein anderes Gerät etwas an.
+ * **Der Name sagt, dass sie schreibt** (1817ai). Sie hieß `mayTryNow`, und das war
+ * das Problem: die Funktion SCHREIBT — das erste Hinsehen legt den Merker an und startet damit die 90
+ * Sekunden. Ein Name, der wie eine Frage klingt, lädt einen zweiten Aufrufer
+ * ein, der nur anzeigen will — und dann läuft die Frist los, ohne dass jemand
+ * zustellt. `takeBrakeTurn` sagt, dass hier etwas GENOMMEN wird; wer nur
+ * hinsehen will, sieht am Namen, dass er falsch ist. Eine reine Frage daneben
+ * wäre die schlechtere Antwort: dann bräuchte es zwei Aufrufe, und der zweite
+ * ist der, den der Nächste vergisst (**S12**).
+ *
+ * Der Merker bleibt auf diesem Gerät (`stays: "transport"`): was ich gesehen
+ * habe und wann, ist meine Buchhaltung und geht kein anderes Gerät etwas an.
  */
-export function mayTryNow(order: DeliveryOrder, now: number = Date.now()): boolean {
+export function takeBrakeTurn(order: DeliveryOrder, now: number = Date.now()): boolean {
   const me = myDeviceId();
   const alle = order.attemptsBy ?? {};
   const fremd = Object.entries(alle).reduce((a, [dev, n]) => (dev === me ? a : a + (n || 0)), 0);
@@ -693,7 +768,10 @@ export function pruneIntros(stillConnected: (target: string) => boolean): number
 export function mayIDeliver(order: DeliveryOrder): boolean {
   if (!order?.target) return false;
   if (order.createdBy && order.createdBy === myDeviceId()) return true;
-  if (KINDS_NOT_TRAVELLING_YET.has(order.kind)) return false;
+  // Ohne Zeile in der Zustell-Tabelle reist nichts: es gibt keine
+  // Haltbarkeits-Regel, an der ein Schwestergeraet ablesen koennte, was ein
+  // zweites Senden bedeutet (**A17**).
+  if (order.kind === null || KINDS_NOT_TRAVELLING_YET.has(order.kind)) return false;
   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
   // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in
@@ -744,7 +822,7 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
   updatedAtOf: (o) => o.updatedAt ?? "",
   readState: () => readOrders(),
   applyUpsert(incoming) {
-    if (!incoming?.id || !incoming.target || !incoming.receipt) return false;
+    if (!incoming?.id || !incoming.target || !incoming.receipt || !incoming.family) return false;
     // EINE LÖSCH-NOTIZ AUF EINEM AUFTRAG IST ENDGÜLTIG (1817p, Fund 4).
     //
     // Die allgemeine Regel des Verteilers ist „jünger als die Notiz heißt keine

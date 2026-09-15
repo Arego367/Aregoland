@@ -162,7 +162,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
-import { loadOrders, mayIDeliver, mayTryNow, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
@@ -1362,7 +1362,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // wird beim Ablegen über die Kennung, und die reist mit dem Auftrag.
             // Übersprungen heißt nicht verloren: der nächste Anstoß nimmt den
             // Eintrag wieder mit, und der Verlauf ordnet nach Zeitstempel.
-            if (order && !mayTryNow(order)) continue;
+            if (order && !takeBrakeTurn(order)) continue;
             if (item.groupId) {
               if (!flushMe || !flushPeerId) break;
               const members = loadGroupMembers(item.groupId);

@@ -54,7 +54,10 @@ import {
   packetKey,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import {
+  enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
+  setOrderDeadlines, targetOfRoom,
+} from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import {
   missingTriesUntil, quietAfterFor, triesUntilFor, tryingEnded, type DeliveryKind,
@@ -62,11 +65,12 @@ import {
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
+// 1817ag: SIE LIEGT NICHT MEHR HIER. Die wartenden Aufgaben-Pakete stehen im
+// Topf `delivery_order` und reisen damit auf die eigenen anderen Geräte. Der
+// alte Schlüssel `aregoland_tasks_pending_<Raum>` wird beim Start einmal
+// geleert und in den Topf gehoben ({@link migrateLegacyTaskQueue}) — ein Umbau
+// bringt den Weg für die alten Daten mit (**S15**).
 const PENDING_PREFIX = "aregoland_tasks_pending_";
-const pendingKey = localKeyFamily(PENDING_PREFIX, {
-  stays: "transport",
-  why: "Warteschlange je Leitung für Aufgaben-Pakete.",
-});
 
 export interface PendingTaskInvite {
   kind: "task_invite";
@@ -186,41 +190,85 @@ function pendingItemKey(item: PendingTaskItem): string {
   }
 }
 
+/**
+ * 1817ag: DIE AUFGABEN-WARTESCHLANGE LIEGT IM REISENDEN TOPF.
+ *
+ * Die Funktionen hier behalten ihre Form und uebersetzen nur noch: der Aufrufer
+ * denkt in Paar-RAEUMEN, der Topf fuehrt je ZIEL-GERAET (ein Raum traegt die
+ * eigene Geraete-Kennung und kann darum nicht reisen).
+ *
+ * **Der ganze Speicher zieht um, nicht der Teil, der reisen darf.** Von den zehn
+ * Arten haben vier eine Zeile in der Zustell-Tabelle; die uebrigen sechs liegen
+ * mit im Topf und werden von {@link mayIDeliver} nie an ein Schwestergeraet
+ * gegeben. Einen Speicher auf zwei Orte zu teilen waere der teurere Weg: dann
+ * muesste jeder Raeum-Weg beide raeumen, und der erste, der es vergisst, laesst
+ * eine Warteschlange stehen, die nie leer wird.
+ */
+function taskOrders(target: string) {
+  return loadOrdersOf(target, "task");
+}
+
+/** Topf-Eintrag → das, was die Aufrufer seit jeher lesen. */
+function asPendingTask(o: { order: Record<string, unknown>; triesUntil?: number; attemptsBy: Record<string, number> }): PendingTaskItem {
+  const item = { ...(o.order as unknown as PendingTaskItem) };
+  const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
+  if (n > 0) item.attempts = n; else delete item.attempts;
+  if (o.triesUntil !== undefined) item.triesUntil = o.triesUntil; else delete item.triesUntil;
+  return item;
+}
+
+/** Die Quittungs-Kennung eines Eintrags — oder eine geprae4gte, die sich nie wiederholt. */
+function receiptOf(item: PendingTaskItem): string {
+  if (typeof item.ackId === "string" && item.ackId) return item.ackId;
+  // Ohne Quittungs-Kennung gibt es nichts, worauf der Empfaenger antwortet. Eine
+  // aus Art und Schluessel abgeleitete waere WIEDERHOLBAR — und seit die
+  // Loesch-Notiz endgueltig ist, reiste der naechste Eintrag mit derselben
+  // Kennung still nicht mehr. Also eine frische je Einreihung.
+  return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export function loadTaskPending(roomId: string): PendingTaskItem[] {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? "[]") as PendingTaskItem[];
-  } catch {
-    return [];
-  }
+  const target = targetOfRoom(roomId);
+  if (!target) return [];
+  return taskOrders(target).map(asPendingTask);
 }
 
 export function addTaskPending(roomId: string, item: PendingTaskItem): void {
-  const queue = loadTaskPending(roomId);
+  const target = targetOfRoom(roomId);
+  if (!target) {
+    console.error(`[1817] addTaskPending: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
+    return;
+  }
   const key = pendingItemKey(item);
-  // Dedupe: gleiche Art + gleicher Schlüssel ersetzen (frischer Status gewinnt).
-  const filtered = queue.filter((q) => !(q.kind === item.kind && pendingItemKey(q) === key));
-  // 1831: Die Frist wird beim Vormerken gestempelt — im einen Moment, in dem
-  // der Eintrag entsteht. Ein Ersetzen ist ein neuer Eintrag und bekommt darum
-  // eine neue Frist; genau das tut auch „erneut senden".
-  const kind = deliveryKindOfPendingTask(item.kind);
-  const until = kind ? triesUntilFor(kind) : null;
-  filtered.push(until === null ? item : { ...item, triesUntil: until });
-  writeLocal(pendingKey(roomId), JSON.stringify(filtered));
+  // Dedupe: gleiche Art + gleicher Schluessel ersetzen (frischer Status gewinnt).
+  // Der alte Auftrag geht WEG, der neue kommt mit eigener Kennung — die Frist
+  // wird damit neu gestempelt, genau wie es `erneut senden` tut.
+  const alt = taskOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingTaskItem;
+    return q?.kind === item.kind && pendingItemKey(q) === key;
+  });
+  if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
+  const { attempts: schon, triesUntil: _t, ...auftrag } = item;
+  // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
+  // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
+  // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
+  enqueueOrder("task", deliveryKindOfPendingTask(item.kind) ?? null, target, receiptOf(item), auftrag as unknown as Record<string, unknown>, schon ?? 0);
 }
 
 /**
- * 1831: Setzt die Frist der wartenden Aufgaben-Einträge eines Raums.
+ * 1831: Setzt die Frist der wartenden Aufgaben-Eintraege eines Raums.
  *
- * Ohne `until` bekommen nur Bestands-Einträge ihre Frist (**S15**); mit `until`
- * werden alle darauf heruntergezogen und nie darüber hinaus — der Weg einer
- * Sperre (**S2**). Einträge ohne Zeile bleiben unberührt.
+ * Ohne `until` bekommen nur Bestands-Eintraege ihre Frist (**S15**); mit `until`
+ * werden alle darauf heruntergezogen und nie darueber hinaus — der Weg einer
+ * Sperre (**S2**). Eintraege ohne Zeile bleiben unberuehrt.
  */
 export function setTaskPendingDeadlines(roomId: string, until?: number): void {
-  writeDeadlines(roomId, until, () => true);
+  const target = targetOfRoom(roomId);
+  if (target) setOrderDeadlines(target, until);
 }
 
 /**
- * 1831: Beendet das Versuchen für GENAU EINEN wartenden Aufgaben-Eintrag — der
+ * 1831: Beendet das Versuchen fuer GENAU EINEN wartenden Aufgaben-Eintrag — der
  * Weg des Deckels, der je Eintrag gilt und nicht je Raum.
  */
 export function endTaskPendingTrying(
@@ -229,43 +277,65 @@ export function endTaskPendingTrying(
   key: string,
   until: number = Date.now(),
 ): void {
-  writeDeadlines(roomId, until, (q) => q.kind === kind && pendingItemKey(q) === key);
-}
-
-function writeDeadlines(
-  roomId: string,
-  until: number | undefined,
-  matches: (item: PendingTaskItem) => boolean,
-): void {
-  const now = Date.now();
-  const queue = loadTaskPending(roomId);
-  let changed = false;
-  const next = queue.map((q) => {
-    const kind = deliveryKindOfPendingTask(q.kind);
-    if (!kind || !matches(q)) return q;
-    const wanted = until === undefined
-      ? missingTriesUntil(kind, q.triesUntil, now)
-      : Math.min(q.triesUntil ?? Number.POSITIVE_INFINITY, until);
-    if (wanted === null || wanted === q.triesUntil) return q;
-    changed = true;
-    return { ...q, triesUntil: wanted };
-  });
-  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(next));
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  for (const o of taskOrders(target)) {
+    const q = o.order as unknown as PendingTaskItem;
+    if (q?.kind === kind && pendingItemKey(q) === key) setOrderDeadlines(target, until, o.receipt);
+  }
 }
 
 export function removeTaskPending(roomId: string, kind: PendingTaskItem["kind"], key: string): void {
-  const queue = loadTaskPending(roomId);
-  const remaining = queue.filter((q) => !(q.kind === kind && pendingItemKey(q) === key));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  const weg = taskOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingTaskItem;
+    return q?.kind === kind && pendingItemKey(q) === key;
+  });
+  if (weg.length) removeOrders(target, weg.map((o) => o.receipt));
+}
+
+/**
+ * Die alte, geräte-lokale Aufgaben-Warteschlange in den Topf heben — einmal,
+ * beim Start. Was sich nicht zuordnen lässt (kein Paar-Raum), bleibt liegen,
+ * statt still verworfen zu werden.
+ */
+export function migrateLegacyTaskQueue(): number {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(PENDING_PREFIX)) keys.push(k);
+  }
+  let moved = 0;
+  for (const key of keys) {
+    const roomId = key.slice(PENDING_PREFIX.length);
+    if (!targetOfRoom(roomId)) continue;
+    let alt: PendingTaskItem[] = [];
+    try { alt = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { alt = []; }
+    for (const item of alt) {
+      if (!item?.kind) continue;
+      // Der Zähler muss mit — sonst bekäme jeder wartende Eintrag beim Umstieg
+      // frische Versuche, und der Deckel ist das Einzige, was ein endloses
+      // Senden gegen eine blockierende Gegenseite beendet.
+      const versuche = item.attempts ?? 0;
+      addTaskPending(roomId, item);
+      const target = targetOfRoom(roomId);
+      if (target && versuche > 0) {
+        const neu = loadOrdersOf(target, "task").find((o) => {
+          const q = o.order as unknown as PendingTaskItem;
+          return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
+        });
+        if (neu) for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+      }
+      moved++;
+    }
+    localStorage.removeItem(key);
+  }
+  return moved;
 }
 
 export function listTaskPendingRooms(): string[] {
-  const rooms: string[] = [];
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
-  }
-  return rooms;
+  return roomsWithOrdersOf("task");
 }
 
 // ── 1816: Fragen statt neu senden (Card 0.69) ─────────────────────────────────
@@ -322,14 +392,23 @@ registerAskSource("task", (roomId) =>
  * Gegenseite hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
  */
 export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): void {
+  const target = targetOfRoom(roomId);
+  if (!target) return;
   const set = new Set(ackIds);
-  const queue = loadTaskPending(roomId);
-  const removed = queue.filter((q) => q.ackId != null && set.has(q.ackId));
-  if (removed.length === 0) return;
-  for (const item of removed) forgetContactSend(roomId, item.kind, pendingItemKey(item));
-  const remaining = queue.filter((q) => !(q.ackId != null && set.has(q.ackId)));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  // Die Quittung raeumt ueber den RAUM, in dem sie ankam — eine Kennung ist hier
+  // nie eine Adresse, sondern ein Schluessel INNERHALB dieses Raums.
+  const weg = taskOrders(target).filter((o) => {
+    const q = o.order as unknown as PendingTaskItem;
+    return typeof q?.ackId === "string" && set.has(q.ackId);
+  });
+  if (weg.length === 0) return;
+  for (const o of weg) {
+    const q = o.order as unknown as PendingTaskItem;
+    forgetContactSend(roomId, q.kind, pendingItemKey(q));
+  }
+  // Das Entfernen geht als Loesch-Notiz hinaus und raeumt den Eintrag auf ALLEN
+  // eigenen Geraeten — genau das, was die Quittung tun soll.
+  removeOrders(target, weg.map((o) => o.receipt));
 }
 
 /**
@@ -343,17 +422,16 @@ export function bumpTaskPendingAttempts(
   kind: PendingTaskItem["kind"],
   key: string,
 ): number {
-  const queue = loadTaskPending(roomId);
-  let next = 0;
-  const updated = queue.map((q) => {
-    if (q.kind === kind && pendingItemKey(q) === key) {
-      next = (q.attempts ?? 0) + 1;
-      return { ...q, attempts: next };
-    }
-    return q;
-  });
-  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
-  return next;
+  const target = targetOfRoom(roomId);
+  if (!target) return 0;
+  // 1817: Der Zaehler zaehlt KONTOWEIT. Jedes Geraet schreibt nur sein eigenes
+  // Fach, gezaehlt wird die Summe — so geht beim gleichzeitigen Zustellen kein
+  // Versuch verloren, und der Deckel ist einer je Konto statt einer je Handy.
+  for (const o of taskOrders(target)) {
+    const q = o.order as unknown as PendingTaskItem;
+    if (q?.kind === kind && pendingItemKey(q) === key) return noteAttempt(target, o.receipt);
+  }
+  return 0;
 }
 
 /**

@@ -55,6 +55,15 @@ function ok(cond, msg) {
 }
 
 const ROOM = "A1:B1";
+// 1817ag: Die Aufgaben-Warteschlange liegt im reisenden Topf und wird je
+// ZIEL-GERAET gefuehrt — dafuer muss dieses Geraet wissen, wer es ist. Vorher lag
+// sie unter dem rohen Raum-Namen und kam ohne Identitaet aus. Darum raeumt kein
+// Fall mehr blank, sondern ueber `frischerSpeicher()`.
+function frischerSpeicher() {
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "A1", keyType: "jwk" }));
+}
+frischerSpeicher();
 
 /** Stub-Manager: protokolliert jede Sendung; `failOn` lässt gezielt scheitern. */
 function makeManager(failOn = () => false) {
@@ -91,7 +100,7 @@ function allKinds() {
 }
 
 // ── 1) Alle acht Typen gehen raus, Queue leer ────────────────────────────────
-store.clear();
+frischerSpeicher();
 for (const item of allKinds()) addTaskPending(ROOM, item);
 {
   const m = makeManager();
@@ -106,7 +115,7 @@ for (const item of allKinds()) addTaskPending(ROOM, item);
 }
 
 // ── 2) Die gemeldete Regression: Rückzug am Queue-Anfang blockiert nicht ─────
-store.clear();
+frischerSpeicher();
 addTaskPending(ROOM, { kind: "task_invite_revoke", taskId: "T-DEL", msg: { _t: "task_invite_revoke", taskId: "T-DEL" } });
 addTaskPending(ROOM, { kind: "task_invite", taskId: "T-NEU", msg: { _t: "task_invite", taskId: "T-NEU" } });
 {
@@ -118,7 +127,7 @@ addTaskPending(ROOM, { kind: "task_invite", taskId: "T-NEU", msg: { _t: "task_in
 }
 
 // ── 3) FIFO bei Sende-Fehler: nichts überholt das liegengebliebene Paket ─────
-store.clear();
+frischerSpeicher();
 addTaskPending(ROOM, { kind: "task_list_invite", listId: "L9", msg: { _t: "task_list_invite", listId: "L9" } });
 addTaskPending(ROOM, { kind: "task_list_item_status", listId: "L9", taskId: "T9", msg: { _t: "task_list_item_status", listId: "L9", taskId: "T9" } });
 {
@@ -131,14 +140,14 @@ addTaskPending(ROOM, { kind: "task_list_item_status", listId: "L9", taskId: "T9"
 }
 
 // ── 4) Fremder kind (App-Downgrade): bleibt liegen, Reihenfolge bleibt ───────
-store.clear();
-store.set(
-  "aregoland_tasks_pending_" + ROOM,
-  JSON.stringify([
-    { kind: "task_paket_aus_der_zukunft", taskId: "TX", msg: {} },
-    { kind: "task_invite", taskId: "T-DANACH", msg: { _t: "task_invite", taskId: "T-DANACH" } },
-  ]),
-);
+frischerSpeicher();
+// 1817ag: Seit die Warteschlange im Topf liegt, entsteht dieser Fall dort und
+// nicht mehr unter einem rohen Speicher-Schluessel — eine Art, die DIESE
+// App-Fassung nicht kennt, kommt vom eigenen Geraet mit neuerer Fassung ueber den
+// Abgleich herein. Also genau so eingereiht, statt den toten Schluessel zu
+// beschreiben.
+addTaskPending(ROOM, { kind: "task_paket_aus_der_zukunft", taskId: "TX", msg: {} });
+addTaskPending(ROOM, { kind: "task_invite", taskId: "T-DANACH", msg: { _t: "task_invite", taskId: "T-DANACH" } });
 {
   const m = makeManager();
   await flushTaskPendingQueue(m, ROOM);
