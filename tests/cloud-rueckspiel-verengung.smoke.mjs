@@ -68,10 +68,12 @@
 //     muss sie bewusst umschreiben statt sie stillschweigend stehenzulassen.
 //  16 der Riegel wird STILL (kein Grund)   → ✗ „der Lauf sagt, WELCHES Objekt …" (2)
 //  17 NUR umbenannt: Grenz-Konstante, Parameter, BEIDE Grund-Texte, Helfer → GRÜN (0)
-//  18 abgewiesener Kandidat nicht mehr gemeldet → ✗ „der abgewiesene Kandidat …" (2)
+//  18 abgewiesener Kandidat nicht mehr gemeldet → ✗ „der abgewiesene Kandidat …" (3)
 //  19 meldet IMMER einen unbenutzten Kandidaten → ✗ „Gegenprobe: ein glatter …" (1)
 //  20 Höchststand zurück auf `<=`          → ✗ „die ZWEITE Rettung holt ihn …" (4)
-//  21 Höchststand ganz raus                → ✗ „Wiedervorlage des alten Stands …" (4)
+//  21 Höchststand ganz raus                → ✗ „Wiedervorlage des alten Stands …" (6)
+//  22 Speicher-Name des Höchststand-Merkers UMBENANNT
+//                                          → ✗ „der Riegel findet den Merker …" (2)
 //
 // 20 und 21 sind das Paar, auf das es an dieser Stelle ankommt: sie sterben an
 // DISJUNKTEN Halten. 20 rötet nur die Rettungs-Halte und lässt die Rückdreh-Halte
@@ -79,11 +81,21 @@
 // gehalten werden — „die Rettung geht wieder" ist nicht dadurch erkauft, dass der
 // Riegel nichts mehr tut.
 //
-// ALLE ZAHLEN sind am 07.09.2026 gegen `045700d9` NEU gemessen, nicht fortgeschrieben.
-// Drei standen überholt da (13: 11→14, 14: 6→9, 16: 1→2), gefunden vom Prüfer
-// (1629am); 18 hat sich beim Nachmessen ebenfalls bewegt (1→2). Der Grund ist immer
-// derselbe: neue Halte treffen alte Mutanten mit. Wer hier einen Halt hinzufügt,
-// misst die Mutanten nach — fortschreiben geht nicht.
+// 22 IST DER, DEN DIESER LAUF LANGE NICHT SEHEN KONNTE. Alle anderen Halte
+// schreiben den Höchststand-Merker im selben Lauf, in dem sie ihn lesen, und zwar
+// über DIESELBE Konstante — gegen eine Umbenennung des Speicher-Schlüssels sind sie
+// damit invariant. Gemessen, bevor der Halt dazukam: Namen umbenannt → 76 grün,
+// 0 rot, während auf jedem VORHANDENEN Gerät der Rückdreh-Riegel einmal blind
+// gewesen wäre (Prüfer 1629ay). Der Halt hält den Namen darum als Klartext auf der
+// Prüf-Seite; wer ihn durch einen Import der Konstante „aufräumt", stellt die
+// Blindheit wieder her.
+//
+// ALLE ZAHLEN sind am 15.09.2026 gegen `ff2e5a99` NEU gemessen, nicht
+// fortgeschrieben. Beim vorigen Mal standen drei überholt da (13: 11→14, 14: 6→9,
+// 16: 1→2), gefunden vom Prüfer (1629am); diesmal haben sich 18 (2→3) und 21 (4→6)
+// bewegt, weil die zwei neuen Halte sie mittreffen. Der Grund ist immer derselbe:
+// neue Halte treffen alte Mutanten mit. Wer hier einen Halt hinzufügt, misst die
+// Mutanten nach — fortschreiben geht nicht.
 // Was 17 abdeckt und was nicht, damit sich niemand darauf verlässt: der GRUND-TEXT
 // (`paket_ohne_beipackzettel`) darf frei umbenannt werden — der Halt darunter fragt,
 // ob die Meldung das abgewiesene OBJEKT nennt, nicht wie der Grund heißt. Die beiden
@@ -368,6 +380,41 @@ expect('ein STRIKT älterer Stand bleibt abgewiesen — das Zurückdrehen ist we
   storeRoll._get('aregoland_contacts'), '["neuer-stand"]');
 ok('… und der Grund steht im Bericht',
   rRoll.unusedCandidates.some((c) => c.storageKey === pfadR && c.reason.length > 0));
+
+// DER RIEGEL MUSS DEN MERKER EINES BESTANDS-GERÄTS FINDEN (Prüfer 1629ay).
+//
+// Alle Halte oben schreiben den Höchststand-Merker im selben Lauf, in dem sie ihn
+// lesen — und beide Male über DIESELBE Konstante. Sie sind damit gegen eine
+// UMBENENNUNG des Speicher-Schlüssels invariant: benennt ihn jemand um, bleiben
+// sie grün, und auf jedem VORHANDENEN Gerät findet der Riegel seinen Merker nicht
+// mehr. `seenStand` ist dann `undefined`, das Zurückdrehen kommt einmal durch —
+// still, ohne Angreifer, auf einer R1-Fläche. Gemessen: den Namen umbenannt →
+// 76 grün, 0 rot. Der Prüflauf konnte es nicht sehen.
+//
+// Der Anlass war 1685f (alle Schlüssel der Datei auf `localKey(...)`), und dort
+// ist nichts passiert — `localKey` gibt den Namen unverändert zurück. Dieser Halt
+// steht aber NICHT gegen jenes Deckblatt, sondern gegen JEDE Umbenennung: die
+// Datei importiert `movedLocalKey` („einen vorhandenen Schlüssel umziehen"), ein
+// Umzug ist hier also ein vorgesehener Vorgang.
+//
+// DARUM STEHT DER NAME HIER ALS KLARTEXT und wird nicht aus dem Modul geholt.
+// Wer ihn „aufräumt", indem er die Konstante importiert, stellt genau die
+// Blindheit wieder her, gegen die dieser Halt steht.
+const STAND_MERKER_NAME = 'aregoland_cloud_backup_stand_state';
+const cloudBestand = makeCloud('2026-09-07T00:00:00.000Z');
+const pfadBestand = backupObjectKey('Menschen', 'people', 'mein-pc');
+cloudBestand.objects.set(pfadBestand,
+  { bytes: paketR('["ALT"]', '2026-09-07T08:00:00.000Z'), lastModified: '2026-09-07T23:00:00.000Z' });
+// Ein Gerät, das SCHON einen Merker hat — so wie jedes Bestands-Gerät nach dem
+// ersten Rückspiel. Er steht hier von Hand da, nicht aus einem früheren Lauf.
+const storeBestand = mapStore({
+  aregoland_contacts: '["NEU"]',
+  [STAND_MERKER_NAME]: JSON.stringify({ [pfadBestand]: '2026-09-07T10:00:00.000Z' }),
+});
+const rBestand = await runCloudRestore(depsFor(cloudBestand, storeBestand, ctxR, nowR), { respectScope: false, force: true });
+expect('der Riegel findet den Merker eines Bestands-Geräts und weist den alten Stand ab',
+  storeBestand._get('aregoland_contacts'), '["NEU"]');
+ok('… und nennt den Grund', rBestand.unusedCandidates.some((c) => c.storageKey === pfadBestand));
 
 // Und der zweite Weg, den derselbe Angreifer nähme: dieselben Bytes an einem
 // FREMDEN Pfad ablegen, damit kein Höchststand dagegensteht. Der Beipackzettel im
