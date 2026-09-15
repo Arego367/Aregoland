@@ -105,7 +105,7 @@ async function connectParticipant(party: Party, peerId: string, room: string): P
 
     const w = window as any;
     w.__received = [];
-    p2p.onMessage((rid: string, msg: any) => w.__received.push({ rid, text: msg.text }));
+    p2p.onMessage((rid: string, msg: any) => { w.__received.push({ rid, text: msg.text }); return { filed: 'yes' }; }); // 1844
     w.__p2p = p2p;
     w.__room = room;
     p2p.connect(room);

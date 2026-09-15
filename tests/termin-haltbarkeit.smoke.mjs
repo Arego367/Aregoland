@@ -544,9 +544,15 @@ const histVon = (roomId) => {
   const { readFileSync } = await import("node:fs");
   const quelle = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
 
-  // Der Name, unter dem der Quittungs-Weg in DIESER Datei steht — aus ihrer
+  // Der Name, unter dem der Quittungs-Weg in DIESER Datei steht — aus seiner
   // eigenen Deklaration gelesen statt hier hingeschrieben.
-  const wegName = quelle.match(/private\s+async\s+(\w+)\s*\(\s*roomId:\s*string,\s*ackIds:\s*string\[\]\s*\)/)?.[1];
+  //
+  // 1844: Das ist nicht mehr der Rahmen-Sender, sondern die TUER davor. Sie
+  // nimmt das Urteil des Empfangs-Handlers entgegen und quittiert nur, was
+  // wirklich abgelegt ist; wer im Zweig wieder am Urteil vorbei quittierte
+  // (roher Rahmen-Sender), reichte sein `_ob` nicht mehr an DIESEN Namen weiter
+  // und faellt hier durch.
+  const wegName = quelle.match(/private\s+(\w+)\(\s*\n\s*roomId: string,\s*\n\s*ids: string\[\],/)?.[1];
   ok(typeof wegName === "string", `Vorbedingung: der Quittungs-Weg ist auffindbar (${wegName})`);
 
   /**
@@ -567,7 +573,10 @@ const histVon = (roomId) => {
     const rest = quelle.slice(i + 10);
     const naechster = rest.indexOf("msg.t === '");
     const block = naechster < 0 ? rest : rest.slice(0, naechster);
-    return /\._ob\b/.test(block) && block.includes(`${wegName}(`);
+    // `door-ack` steht dabei mit im Halt: die Tuer traegt beide Kanaele, und ein
+    // Paket-Zweig, der sich als Text-Quittung ausgaebe, raeumte die falsche
+    // Warteschlange.
+    return /\._ob\b/.test(block) && block.includes(`${wegName}(`) && block.includes("'door-ack'");
   };
 
   for (const sorte of ["calendar_invite", "calendar_invite_cancel", "task_list_invite_revoke"]) {

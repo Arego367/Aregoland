@@ -166,6 +166,9 @@ import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced, openRosterIntro, re
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
+import {
+  FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
+} from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
@@ -497,7 +500,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               request: { kind: 'message', preview },
             })
           ) {
-            return;
+            // 1844: NICHT abgelegt — und quittiert wird trotzdem. Der Fremde
+            // geht hier immer an die Verwalter und nie auf die Kind-Seite; ein
+            // zweiter Anlauf nähme denselben Weg. Bliebe die Quittung aus,
+            // wäre gerade DAS die Auskunft „hier sitzt ein geschirmtes Konto"
+            // — genau das Orakel, das 1816 aus der Nachfrage geschnitten hat
+            // (**P9**).
+            return neverFiled(
+              'Kind-Schirm: die Nachricht eines Fremden geht an die Verwalter (`routeStrangerForChildLock`) und nie in den Verlauf dieses Geräts. Ein Nachsenden nähme denselben Weg.',
+            );
           }
         }
       }
@@ -525,7 +536,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
           }, 'direct');
         }
-        return;
+        // 1844: die Kennung liegt hier — das Doppel ist der Beweis.
+        return FILED;
       }
       // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
       // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
@@ -591,10 +603,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Effekte (Ungelesen-Zähler, Toast, Benachrichtigung) auslösen. Wie im
         // offenen Zweig bleibt hier nur das Rest-Fenster des `await`; der
         // Normalfall ist schon vor dem Ablegen der Bytes raus. Die Empfangs-Quittung
-        // an den Absender schickt der P2PManager unabhängig hiervon (sendDeliveryAck
-        // direkt nach messageCb), der Nachsende-Zyklus endet also trotzdem.
+        // an den Absender hängt seit 1844 am Urteil dieses Handlers — darum das
+        // `FILED` unten statt eines nackten `return`: die Kennung LIEGT hier,
+        // der Nachsende-Zyklus endet also trotzdem.
         const history = loadHistory(roomId);
-        if (history.some((m) => m.id === msgId)) return;
+        if (history.some((m) => m.id === msgId)) return FILED; // 1844: liegt schon da
         history.push(stored);
         // 506 Phase 4c: gespiegelt wird am Speicher-Punkt, siehe oben.
         saveHistory(roomId, history);
@@ -747,6 +760,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           }
         }
       }
+      // 1844: abgelegt — `saveHistory` ist oben in beiden Zweigen gelaufen.
+      // Wirft irgendetwas darüber (voller Speicher), kommt dieses `return` nie,
+      // und die abgewiesene Zusage heisst „nicht abgelegt": keine Quittung, die
+      // Nachricht bleibt beim Absender liegen (**P16**).
+      return FILED;
     });
 
     // Status-Updates → React State + Pending-Flush
@@ -1916,7 +1934,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Zustimmungs-Toast (PENDING_SHARE_ADDED), nicht der Kalender-Toast unten. Gilt für
       // EINZEL-Einladungen (`calendar_invite`); selbst zugeschaltete Raum-/Haus-Kalender-Layer
       // laufen NICHT hier durch. `isSenderMyGuardian`/Eigen-Konto sind kanal-gebunden (peerId).
-      if (gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } }) !== 'apply') return;
+      // 1844: `held` heisst ABGELEGT — die Einladung liegt in der
+      // Zustimmungs-Warteschlange und erscheint nach „Annehmen"; `dropped` ist
+      // die Entscheidung dieses Menschen (schon einmal abgelehnt) oder der
+      // Kind-Schirm. Beide quittieren, keines von beiden käme durch ein
+      // Nachsenden anders heraus.
+      const gate = gateIncomingShare({ kind: 'calendar', objectId: invite.eventId, fromDeviceId: invite.organizerDeviceId, peerId, title: invite.blocked ? '' : invite.title, payload: { invite: inviteRecord } });
+      if (gate === 'held') return FILED;
+      if (gate === 'dropped') return neverFiled(
+        'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',
+      );
       // apply (Verwalter-Bypass / schon bekannte Einladung / eigenes Konto).
       // 873g/G10: „vorher absent" merken und NACH addInvitation prüfen, ob sie WIRKLICH hinzukam
       // (eine wieder-zugestellte GELÖSCHTE Einladung wird per Tombstone verworfen).
@@ -1937,6 +1964,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
         updateRsvp(invite.eventId, 'accepted');
       }
+      // 1844: `addInvitation` legt ab — ausser gegen eine Lösch-Notiz
+      // (Tombstone): dann hat dieser Mensch die Einladung weggeworfen, und ein
+      // Nachsenden träfe dieselbe Notiz.
+      return loadInvitations().some((i) => i.eventId === invite.eventId)
+        ? FILED
+        : neverFiled(
+            'Diese Einladung ist hier gelöscht worden; die Lösch-Notiz (Tombstone) hält den Nachzügler ab (`addInvitation`). Ein Nachsenden träfe dieselbe Notiz.',
+          );
     });
 
     // ── 901: Chat-Rückholung ────────────────────────────────────────────────
@@ -2034,8 +2069,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // fehlende Absender-Prüfung des Kalender-Cancels).
     manager.onCalendarInviteCancel((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      handleCalendarInviteCancel(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 1844: `false` heisst — keine hiesige Einladung zu dieser Kennung, oder
+      // der Organisator ist an dieser Leitung nicht belegt. Beides kann sich
+      // ändern (die Einladung wartet noch auf „Annehmen", die beglaubigte
+      // Geräte-Liste kommt an), darum keine Quittung.
+      return handleCalendarInviteCancel(msg, getPeerIdFromRoomId(roomId, me.deviceId))
+        ? FILED
+        : notYetFiled(
+            `Zu dieser Absage liegt hier keine Einladung, auf die sie zeigt — oder ${SENDER_UNPROVEN_WHY}`,
+          );
     });
 
     manager.onCalendarRsvp((_roomId, rsvp) => {
@@ -2129,7 +2172,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     manager.onTaskInvite((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Transport-Peer für Absender-Bindung + Freigabe-Härtung (5.60): der
       // Handler weist gefälschte `senderDeviceId`s ab und entscheidet, ob der
       // Invite vom Urheber-Konto kommt (nur der darf `done`/Meldung/
@@ -2144,8 +2187,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // erst nach Annehmen. Bindung hier gespiegelt, damit kein gefälschtes Paket eine
       // Abfrage erzeugt. Ein Item einer schon angenommenen Liste ist „bekannt" (isKnown)
       // und fließt ohne Abfrage.
-      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
+      // 1844: DER FALL, DEN CARD 0.69 ALS „BENANNTEN REST" FÜHRTE — eine
+      // Aufgabe, deren Absender dieses Gerät noch keinem Konto zuordnen kann.
+      // Sie wurde bis hierher quittiert und kam nie wieder.
+      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      const gate = gateIncomingShare({ kind: 'task', objectId: msg.taskId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId } });
+      if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+      if (gate === 'dropped') return neverFiled(
+        'Diese Aufgabe ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
+      );
       handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
       // 873n/G4+G9: Ein Listen-Eintrag reist als task_invite mit gesetzter listId.
       // Er meldet sich als „Neuer Listen-Eintrag" über den 'list'-Schalter, nicht
@@ -2160,6 +2210,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
         });
       }
+      // 1844: dieselbe Frage, die die Meldung oben schon stellt — liegt sie
+      // jetzt wirklich im Bestand? Fehlt sie, hat eine Lösch-Notiz den
+      // Nachzügler abgehalten, und die trifft ein Nachsenden wieder.
+      return loadTasks().some((t) => t.id === msg.taskId)
+        ? FILED
+        : neverFiled(
+            'Diese Aufgabe ist hier gelöscht oder abgelehnt worden; die Lösch-Notiz (Tombstone) hält den Nachzügler ab. Ein Nachsenden träfe dieselbe Notiz.',
+          );
     });
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
@@ -2498,9 +2556,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // im Namen eines anderen dessen Status setzen. Analog Gruppen-Events.
     manager.onTaskStatusUpdate((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
-      if (me.deviceId === msg.deviceId) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+        // 1844: `false` heisst Absender nicht belegt ODER ein `done`, das der
+        // Freigabe-Riegel nur vom Urheber-Konto annimmt (5.60). Das erste kann
+        // sich ändern, das zweite ist eine Regel — im Zweifel keine Quittung
+        // (**P16**), der Absender behält seinen Eintrag bis zur Frist.
+        return notYetFiled(
+          `Der Status ist hier nicht übernommen: ${SENDER_UNPROVEN_WHY} Oder eine Erledigung auf einer Freigabe-Aufgabe kam nicht vom Urheber-Konto.`,
+        );
+      }
+      if (me.deviceId === msg.deviceId) return FILED;
       const task = loadTasks().find((t) => t.id === msg.taskId);
       const title = task?.title ?? 'Aufgabe';
       if (msg.status === 'done') {
@@ -2516,27 +2582,39 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           tag: `aregoland-task-snoozed-${msg.taskId}-${msg.deviceId}`,
         });
       }
+      return FILED;
     });
 
     manager.onTaskListInviteRevoke((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // Kein Push-Trigger (stiller Rückzug); die Liste wird nur entscheidungs-
       // offen markiert (Behalten/Löschen-Banner). Die UI zieht über das
       // `aregoland-task-lists-changed`-Event aus `saveStoredTaskLists` nach.
-      handleTaskListInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      return handleTaskListInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId))
+        ? FILED
+        : notYetFiled(REVOKE_NO_TARGET_WHY);
     });
 
     manager.onTaskInviteRevoke((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      handleTaskInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      return handleTaskInviteRevoke(msg, getPeerIdFromRoomId(roomId, me.deviceId))
+        ? FILED
+        : notYetFiled(REVOKE_NO_TARGET_WHY);
     });
 
     manager.onTaskInviteDecline((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // Der Austritt eines Mitglieds: übernommen heisst, es steht nicht mehr in
+      // der Mitglieder-Liste. `false` heisst, die Aufgabe liegt hier nicht (mehr)
+      // oder der Eintrag ist jünger — ein späterer Anlauf kann anders ausgehen.
+      return handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId))
+        ? FILED
+        : notYetFiled(
+            `Der Austritt ist hier nicht übernommen: die Aufgabe liegt nicht (mehr) da, der Eintrag des Mitglieds ist jünger — oder ${SENDER_UNPROVEN_WHY}`,
+          );
     });
 
     // Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) — Hinweis vor allem für
@@ -2574,7 +2652,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     manager.onTaskListInvite((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // 873g/G10: „Vorher absent" merken; Meldung nach handleTaskListInvite und nur wenn
       // die Liste danach WIRKLICH im Bestand ist (Zustimmungs-Block ODER Tombstone-Drop
@@ -2582,8 +2660,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const listWasAbsent = !loadTaskLists().some((l) => l.id === msg.listId);
       // Zustimmung beim Teilen (864): eine neue geteilte Liste eines Nicht-Verwalters
       // erst nach Annehmen (die mitreisenden Items kommen mit der Liste als ein Paket).
-      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } }) !== 'apply') return;
+      if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      const gate = gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId } });
+      if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+      if (gate === 'dropped') return neverFiled(
+        'Diese Liste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
+      );
       handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
       if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)
           && decideNotif('list', { senderDeviceId: peerId }).show) {
@@ -2593,14 +2675,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
         });
       }
+      return loadTaskLists().some((l) => l.id === msg.listId)
+        ? FILED
+        : neverFiled(
+            'Diese Liste ist hier gelöscht oder abgelehnt worden; die Lösch-Notiz (Tombstone) hält den Nachzügler ab. Ein Nachsenden träfe dieselbe Notiz.',
+          );
     });
 
     manager.onTaskListItemStatus((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
-      if (me.deviceId === msg.deviceId) return;
-      if (msg.status !== 'done') return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+        // Wie beim Aufgaben-Status: nicht belegt oder Freigabe-Riegel.
+        return notYetFiled(
+          `Der Eintrags-Status ist hier nicht übernommen: ${SENDER_UNPROVEN_WHY} Oder eine Erledigung auf einer Freigabe-Aufgabe kam nicht vom Urheber-Konto.`,
+        );
+      }
+      if (me.deviceId === msg.deviceId) return FILED;
+      if (msg.status !== 'done') return FILED;
       const item = loadTasks().find((t) => t.id === msg.taskId);
       const list = loadTaskLists().find((l) => l.id === msg.listId);
       const itemTitle = item?.title ?? 'Item';
@@ -2610,6 +2702,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         body: `${msg.name} hat abgehakt`,
         tag: `aregoland-list-item-done-${msg.taskId}-${msg.deviceId}`,
       });
+      return FILED;
     });
 
     // 1262: Der Absender kommt aus der Pair-Room-ID, nicht aus dem Paket — nur
@@ -2658,10 +2751,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // der Menschen-Liste hat.
     manager.onGroupMessage(async (connRoomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // `group_file_start` validiert die groupId nicht (anders als `group_msg`,
       // das sie im Dispatch erzwingt) — ein Paket ohne Gruppe früh raus.
-      if (!msg.groupId) return;
+      if (!msg.groupId) return neverFiled(
+        'Das Paket nennt keine Gruppe — es gibt keinen Verlauf, in den es gehörte, und dieselben Bytes nennen auch beim zweiten Mal keine.',
+      );
 
       // 1599: Eine Gruppe, die ich ENTFERNT habe, baut eine Nachricht nicht
       // wieder auf. Der Bootstrap darunter legt aus einem einzigen Paket Meta,
@@ -2669,7 +2764,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // da, während sie auf dem anderen weg blieb (der Fanout erreicht je
       // Person EIN Gerät). Zurück in die Gruppe komme ich mit einer Einladung,
       // nicht dadurch, dass jemand darin redet (`readmitGroup`).
-      if (groupRemovedByMe(msg.groupId)) return;
+      if (groupRemovedByMe(msg.groupId)) return neverFiled(
+        'Diesen Kreis habe ich entfernt; eine Nachricht darin baut ihn nicht wieder auf (`readmitGroup` braucht eine Einladung). Ein Nachsenden träfe dieselbe Entscheidung. Quittiert wird trotzdem: Schweigen sagte dem Absender, dass ich gegangen bin (**P9**).',
+      );
 
       // 860: Absender-Mitgliedschaft durchsetzen, BEVOR irgendetwas gespeichert
       // wird (Meta, Mitglieder-Bootstrap, Kontaktname, Verlauf). Ein aus der
@@ -2703,7 +2800,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Gruppe bleibt unberührt (nicht-leere Autorität) — gestuft ist das
         // Entstehen, nicht das Reden in einer Gruppe, die schon da ist.
         allowBootstrap: mayTakePartInGroups(),
-      })) return;
+      })) return notYetFiled(
+        'Der Absender ist an dieser Leitung (noch) kein belegtes Mitglied dieses Kreises — die Mitglieder-Liste kann später ankommen, und unter 12 entsteht ein Kreis hier gar nicht erst. Keine Quittung: das Paket soll wiederkommen.',
+      );
 
       // 1380: Die erste Gruppen-NACHRICHT ist der zweite Weg, auf dem hier ein
       // Spiegel entsteht — sie bringt Meta + Mitglieder selbst mit. Wäre nur
@@ -2720,7 +2819,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         proof: msg.groupMeta?.founderProof,
         localProofAt: loadGroupMeta(msg.groupId)?.founderProofAt ?? 0,
       });
-      if (verdict.kind === 'reject' && !groupKnown) return;
+      if (verdict.kind === 'reject' && !groupKnown) return neverFiled(
+        'Ein hier unbekannter Kreis entsteht nur mit gültigem Gründer-Nachweis (1380). Dieses Paket trägt keinen gültigen; dieselben Bytes trügen beim zweiten Mal denselben.',
+      );
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId) && verdict.kind !== 'reject') {
         saveGroupMeta({
@@ -2783,7 +2884,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
           }, 'direct');
         }
-        return;
+        return FILED; // 1844: die Kennung liegt hier
       }
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
@@ -2843,7 +2944,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // kann dieselbe msgId theoretisch doppelt ankommen (Flush-Wiederholung
         // nach Abbruch zwischen Senden und Queue-Aufräumen). Der offene Chat
         // entdoppelt im ChatScreen-Handler; hier der geschlossene Pfad.
-        if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return;
+        if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return FILED; // 1844
         history.push(stored);
         saveHistory(groupRoomId, history);
         incrementChatUnread(groupRoomId);
@@ -2954,6 +3055,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // die Reihenfolge ist damit unkritisch.
       updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
       setChatListVersion((v) => v + 1);
+      return FILED; // 1844: `saveHistory` ist in beiden Zweigen gelaufen
     });
 
     // 1188: Gruppen-Lifecycle-Event empfangen — Mitglieder-Liste und Meta-Daten

@@ -1,0 +1,133 @@
+/**
+ * Was der Empfangs-Handler mit dem Paket getan hat — und ob es dafür eine
+ * Empfangs-Quittung gibt (Deckblatt 1844, Card 4.77).
+ *
+ * DAS PROBLEM. Eine Quittung ging bisher für JEDES Paket hinaus, das den
+ * Empfangs-Zweig erreicht hat: sie stand im Quelltext unmittelbar hinter dem
+ * Aufruf des Handlers, nicht hinter seinem Ergebnis. Der Absender räumt auf sie
+ * hin Warteschlange UND Sende-Historie (`takeReceipts` → `onDeliveryAck` /
+ * `onPacketAck`) — das Paket kommt danach nie wieder. Verwarf der Handler es
+ * (ein Absender, den dieses Gerät noch keinem Konto zuordnen kann), war die
+ * Quittung ein falsches Ja: der Absender sieht „angekommen", und beim Empfänger
+ * liegt nichts (**P16**).
+ *
+ * DIE ANTWORT IST EIN RÜCKGABEWERT, KEIN SCHALTER (**S12**). Jeder Handler, an
+ * dessen Zweig eine Quittung hängt, gibt eine {@link ReceiptVerdict} zurück; der
+ * Rückgabetyp ist PFLICHT, nicht `void | ReceiptVerdict`. Wer einen neuen
+ * Empfangs-Zweig baut, bekommt vom Übersetzer die Frage gestellt, statt sie
+ * vergessen zu können — dieselbe Bauform wie die Pflicht-Spalten der Zustell-Tür
+ * (`delivery-pipeline.ts`) und der Schlüssel-Tür (`local-store.ts`).
+ *
+ * DREI ANTWORTEN, UND NUR ZWEI NACH AUSSEN SICHTBARE. Quittiert wird bei
+ * `yes` und bei `never`, geschwiegen bei `not-yet`:
+ *
+ *  - **`yes` — es liegt hier.** Im Verlauf, in der Zustimmungs-Warteschlange, im
+ *    Kalender, in den Aufgaben. Auch ein Doppel gehört hierher: die Kennung
+ *    liegt ja schon da.
+ *  - **`never` — es wird hier nie liegen, und ein Nachsenden änderte daran
+ *    nichts.** Eine Entscheidung dieses Menschen (schon einmal abgelehnt,
+ *    gelöscht, Kreis entfernt) oder ein Weg, den dieses Gerät für dieses Paket
+ *    immer wieder gleich gehen würde (Kind-Schirm: der Fremde geht an die
+ *    Verwalter, nie auf die Kind-Seite). Quittiert wird trotzdem — sonst wäre
+ *    das Schweigen die Auskunft „hier sitzt ein geschirmtes Konto" oder „der hat
+ *    dich abgelehnt", und genau das darf der Absender nicht erfahren (**P9**,
+ *    **P16** letzter Satz).
+ *  - **`not-yet` — dieses Gerät konnte nicht ablegen, und ein späterer Anlauf
+ *    kann anders ausgehen.** Der Absender bekommt nichts; für ihn sieht das aus
+ *    wie eine Gegenseite, die offline ist — dasselbe Bild wie beim Blockierten
+ *    (Card 0.69 „Der Blockierte"), also auch hier keine Auskunft. Seine Sendung
+ *    bleibt liegen und geht beim nächsten Treffen erneut hinaus; dass daraus
+ *    kein Endlos-Nachsenden wird, hält die Frist-Spalte fest (`expiry`: sieben
+ *    Tage oder acht unquittierte Durchläufe, 1831).
+ *
+ * IM ZWEIFEL `not-yet` (**P16**). Wer nicht sagen kann, ob ein Nachsenden etwas
+ * änderte, lässt die Sendung beim Absender liegen: der sichere Zustand ist die
+ * wartende Sendung, nicht die geräumte. `never` verlangt darum einen Satz, der
+ * sagt, WARUM ein zweiter Anlauf dasselbe Ergebnis hätte (**P14**) — der Satz
+ * bleibt auf dem Gerät und geht nie hinaus (**P9**: der Absender sieht, ob es
+ * ankam, nie warum nicht).
+ */
+
+/** Was mit dem Paket geschehen ist — die Frage, die über die Quittung entscheidet. */
+export type ReceiptVerdict =
+  /** Abgelegt. */
+  | { filed: "yes" }
+  /** Nicht abgelegt und wird es hier nie — quittiert wird trotzdem. */
+  | { filed: "never"; why: string }
+  /** Nicht abgelegt; ein späterer Anlauf kann anders ausgehen — keine Quittung. */
+  | { filed: "not-yet"; why: string };
+
+/** Es liegt hier. */
+export const FILED: ReceiptVerdict = { filed: "yes" };
+
+/** Es wird hier nie liegen; `why` sagt, warum ein Nachsenden nichts änderte. */
+export function neverFiled(why: string): ReceiptVerdict {
+  return { filed: "never", why };
+}
+
+/** Jetzt nicht — `why` sagt, woran es lag, und der Satz bleibt auf dem Gerät. */
+export function notYetFiled(why: string): ReceiptVerdict {
+  return { filed: "not-yet", why };
+}
+
+/** Geht für dieses Paket eine Empfangs-Quittung hinaus? */
+export function receiptIsDue(verdict: ReceiptVerdict): boolean {
+  return verdict.filed !== "not-yet";
+}
+
+/**
+ * Das Urteil des Handlers abwarten — und zwar auch dann, wenn er keines liefert.
+ *
+ * Zwei Fälle, die ohne diese Stelle stumm zu einem „ja" würden:
+ *  - **Der Handler wirft.** Dann ist nichts abgelegt, und ein späterer Anlauf
+ *    kann anders ausgehen (ein voller Speicher wird wieder frei). Also
+ *    `not-yet`, nicht „egal".
+ *  - **Es ist gar kein Handler angemeldet** (`this.xyzCb?.(…)` liefert
+ *    `undefined`). Dann hat dieses Gerät das Paket nirgends hingelegt — eine
+ *    Quittung dafür wäre die reinste Behauptung.
+ */
+export async function settleReceipt(
+  result: ReceiptVerdict | Promise<ReceiptVerdict> | undefined,
+): Promise<ReceiptVerdict> {
+  if (result === undefined) return notYetFiled(NO_HANDLER_WHY);
+  try {
+    return await result;
+  } catch {
+    return notYetFiled(HANDLER_THREW_WHY);
+  }
+}
+
+const NO_HANDLER_WHY =
+  "Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.";
+
+const HANDLER_THREW_WHY =
+  "Der Empfangs-Handler ist geworfen (voller Speicher, kaputter Datensatz). Was nicht abgelegt wurde, gilt als nicht geschehen (**P16**); ein späterer Anlauf kann gelingen.";
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Sätze, die mehrere Zweige teilen — einmal, damit sie nicht auseinanderlaufen
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Der Fall, den Card 0.69 als „benannter Rest" führte: eine Aufgabe, deren
+ * Absender dieses Gerät noch keinem Konto zuordnen kann.
+ */
+export const SENDER_UNPROVEN_WHY =
+  "Der behauptete Absender ist an dieser Leitung (noch) keinem Konto zuzuordnen (`isSenderAccountProven`). Das kann sich ohne sein Zutun ändern — die beglaubigte Geräte-Liste des Kontakts kommt an, oder sein Zweitgerät legt beim nächsten Mal einen Gruppen-Beleg bei. Darum keine Quittung: das Paket soll wiederkommen.";
+
+/** Ohne eigene Identität kann kein Empfangs-Zweig binden oder ablegen. */
+export const NO_IDENTITY_WHY =
+  "Ohne eigene Identität auf diesem Gerät (noch nicht geladen, gerade abgemeldet) kann dieser Zweig den Absender weder binden noch ablegen. Beim nächsten Treffen steht sie.";
+
+/**
+ * Ein Rückzug, der hier nichts findet, auf das er zeigt.
+ *
+ * ABSICHTLICH `not-yet` UND NICHT `never`, obwohl es verlockend wäre („was
+ * nicht da ist, muss auch nicht zurückgezogen werden"): die Einladung kann in
+ * der Zustimmungs-Warteschlange liegen (`gateIncomingShare` → `held`) und erst
+ * nach dem „Annehmen" zur Aufgabe werden. Quittiert der Empfänger den Rückzug
+ * jetzt, räumt der Absender ihn weg — und beim Annehmen entstünde hier eine
+ * Aufgabe, die drüben längst gelöscht ist. Ohne Quittung kommt der Rückzug bis
+ * zur Frist wieder und trifft sie dann.
+ */
+export const REVOKE_NO_TARGET_WHY =
+  "Hier liegt nichts, worauf dieser Rückzug zeigt — die Einladung kann noch in der Zustimmungs-Warteschlange stehen und erst beim Annehmen entstehen, oder der Absender ist noch nicht als Eigentümer belegt. Ein späterer Anlauf kann also anders ausgehen.";

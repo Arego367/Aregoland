@@ -45,6 +45,7 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
+import { receiptIsDue, settleReceipt, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
@@ -831,12 +832,19 @@ function genCallSignalNonce(): string {
 
 // Darf ein Versprechen zurückgeben: das Quittungs-Gedächtnis (1816) wartet,
 // bis der Empfangs-Handler fertig ist.
-type MessageCb = (roomId: string, msg: P2PIncomingMessage) => void | Promise<void>;
+/**
+ * Ein Empfangs-Handler, an dessen Zweig eine Quittung hängt, sagt beim
+ * Zurückkommen, ob das Paket abgelegt ist (Deckblatt 1844). Der Rückgabetyp ist
+ * Pflicht: ein Zweig, der die Frage nicht beantwortet, übersetzt nicht
+ * (**S12**). Wer die Antworten bedeutet, steht in `receipt-verdict.ts`.
+ */
+type ReceiptResult = ReceiptVerdict | Promise<ReceiptVerdict>;
+type MessageCb = (roomId: string, msg: P2PIncomingMessage) => ReceiptResult;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type ContactRemovedCb = (roomId: string, deviceId: string) => void;
-type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => void;
+type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => ReceiptResult;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
@@ -1918,8 +1926,8 @@ export class P2PManager {
   // frischen Leitung vorstellt (id-Handshake) — dann steht fest, ob sie die
   // Nachfrage vor dem Nachsenden versteht.
   private haveCapWaiters = new Map<string, Array<(capable: boolean) => void>>();
-  private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => void) | null = null;
-  private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => void) | null = null;
+  private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => ReceiptResult) | null = null;
+  private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
@@ -1928,13 +1936,13 @@ export class P2PManager {
   private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
   private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
-  private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => void) | null = null;
-  private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => void) | null = null;
-  private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => void) | null = null;
-  private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => void) | null = null;
-  private taskListInviteRevokeCb: ((roomId: string, msg: TaskListInviteRevokeMessage) => void) | null = null;
-  private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => void) | null = null;
-  private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => void) | null = null;
+  private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => ReceiptResult) | null = null;
+  private taskStatusUpdateCb: ((roomId: string, msg: TaskStatusUpdateMessage) => ReceiptResult) | null = null;
+  private taskListInviteCb: ((roomId: string, msg: TaskListInviteMessage) => ReceiptResult) | null = null;
+  private taskListItemStatusCb: ((roomId: string, msg: TaskListItemStatusMessage) => ReceiptResult) | null = null;
+  private taskListInviteRevokeCb: ((roomId: string, msg: TaskListInviteRevokeMessage) => ReceiptResult) | null = null;
+  private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => ReceiptResult) | null = null;
+  private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => void) | null = null;
   private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => void) | null = null;
   private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) | null = null;
@@ -2242,8 +2250,8 @@ export class P2PManager {
       this.haveCapWaiters.set(roomId, list);
     });
   }
-  onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => void) { this.calendarInviteCb = cb; }
-  onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => void) { this.calendarInviteCancelCb = cb; }
+  onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => ReceiptResult) { this.calendarInviteCb = cb; }
+  onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
@@ -2252,13 +2260,13 @@ export class P2PManager {
   onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
   onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
-  onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => void) { this.taskInviteCb = cb; }
-  onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => void) { this.taskStatusUpdateCb = cb; }
-  onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => void) { this.taskListInviteCb = cb; }
-  onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => void) { this.taskListItemStatusCb = cb; }
-  onTaskListInviteRevoke(cb: (roomId: string, msg: TaskListInviteRevokeMessage) => void) { this.taskListInviteRevokeCb = cb; }
-  onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => void) { this.taskInviteRevokeCb = cb; }
-  onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => void) { this.taskInviteDeclineCb = cb; }
+  onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => ReceiptResult) { this.taskInviteCb = cb; }
+  onTaskStatusUpdate(cb: (roomId: string, msg: TaskStatusUpdateMessage) => ReceiptResult) { this.taskStatusUpdateCb = cb; }
+  onTaskListInvite(cb: (roomId: string, msg: TaskListInviteMessage) => ReceiptResult) { this.taskListInviteCb = cb; }
+  onTaskListItemStatus(cb: (roomId: string, msg: TaskListItemStatusMessage) => ReceiptResult) { this.taskListItemStatusCb = cb; }
+  onTaskListInviteRevoke(cb: (roomId: string, msg: TaskListInviteRevokeMessage) => ReceiptResult) { this.taskListInviteRevokeCb = cb; }
+  onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => ReceiptResult) { this.taskInviteRevokeCb = cb; }
+  onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => void) { this.taskApprovalReportCb = cb; }
   onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => void) { this.taskApprovalDecisionCb = cb; }
   onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) { this.momentPostCb = cb; }
@@ -2533,6 +2541,8 @@ export class P2PManager {
    * — sie bleibt, weil ohne sie nichts zuverlässig nachgesendet würde. Sie löst KEINE
    * sichtbare Anzeige aus (kein Häkchen, kein „zugestellt"); die sichtbare Lese-/
    * Zustell-Quittung ('msg_read' + Status-Icons) ist app-weit entfernt.
+   * 1844: Der Rahmen auf die Leitung — ohne Gedächtnis und ohne Urteil. Gerufen
+   * wird er nur aus {@link issueReceipt}, und der nur für ein abgelegtes Paket.
    */
   private async sendDeliveryAck(roomId: string, msgIds: string[]): Promise<void> {
     const c = this.conns.get(roomId);
@@ -2544,19 +2554,53 @@ export class P2PManager {
   }
 
   /**
-   * 1816 (Card 0.69): eine ausgestellte Text-/Datei-Quittung ins Gedächtnis —
-   * erst, wenn der Empfangs-Handler fertig ist. Die Quittung selbst geht wie
-   * bisher sofort hinaus; das Gedächtnis wartet, weil es beim Wiederverbinden
-   * für eine VERLORENE Quittung einspringt: stürbe die App zwischen Quittung und
-   * Ablegen, stünde dort sonst ein „liegt hier" für etwas, das nie abgelegt
-   * wurde, und die Frage machte den Verlust endgültig. Wirft der Handler, wird
-   * nichts gemerkt — dann heißt die Antwort „fehlt", und es wird nachgesendet.
-   * Was der Handler mit der Nachricht getan hat, zählt nicht (**P9**, siehe
-   * `recordIssuedAcks`).
+   * DIE EINE TÜR JEDER EMPFANGS-QUITTUNG (Deckblatt 1844, Card 4.77).
+   *
+   * Bis hierher standen an fünfzehn Empfangs-Zweigen zwei Zeilen nebeneinander:
+   * die Quittung ging hinaus, sobald der Handler GERUFEN war, und das
+   * Gedächtnis (1816) merkte sie sich, sobald er FERTIG war. Die erste Zeile
+   * fragte also gar nicht, was der Handler getan hat — sie quittierte auch, was
+   * er verworfen hatte, und bei einem `async` Handler auch, was er noch gar
+   * nicht abgelegt hatte. Der Absender räumt auf eine Quittung hin Warteschlange
+   * und Sende-Historie; das Paket kommt danach nie wieder (**P16**).
+   *
+   * Jetzt entscheidet das Urteil des Handlers, und beides hängt daran: erst das
+   * Gedächtnis, dann der Rahmen auf die Leitung. Die Reihenfolge ist die von
+   * `sendPacketAck` (1816) und gilt jetzt für beide Kanäle — geht die Quittung
+   * nicht mehr hinaus, ist das genau der Fall, für den das Gedächtnis da ist.
+   *
+   * Der Preis ist benannt: die Quittung geht um die Laufzeit des Handlers später
+   * hinaus (ein Verlaufs-Schreiber, bei einer Datei zusätzlich der
+   * Medien-Speicher). Bleibt sie über die Quittungs-Frist des Absenders aus
+   * (6 s für Text, 30 s für Dateien), weckt er die Gegenseite und sendet später
+   * noch einmal — Bytes, kein Verlust, und der Empfang entdoppelt an der
+   * Kennung.
    */
-  private rememberReceiptWhenHandled(roomId: string, ids: string[], handled: unknown): void {
-    if (!roomId.includes(':') || ids.length === 0) return;
-    void Promise.resolve(handled).then(() => recordIssuedAcks(roomId, ids), () => undefined);
+  private ackWhenFiled(
+    roomId: string,
+    ids: string[],
+    verdict: ReceiptResult | undefined,
+    via: 'message-ack' | 'door-ack',
+  ): void {
+    if (ids.length === 0) return;
+    void settleReceipt(verdict)
+      .then((v) => (receiptIsDue(v) ? this.issueReceipt(roomId, ids, via) : undefined))
+      // Die Quittung war immer best-effort; daran ändert die Tür nichts. Was
+      // hier wirft (voller Speicher beim Gedächtnis), fällt auf denselben Fall
+      // zurück wie eine verlorene Quittung: der Absender fragt beim nächsten
+      // Verbinden, und was hier nicht steht, heißt „fehlt".
+      .catch(() => undefined);
+  }
+
+  /**
+   * Quittung ausstellen: ins Gedächtnis (1816) und auf die Leitung. Nur von
+   * {@link ackWhenFiled} und von {@link acknowledgePacket} gerufen — wer hier
+   * hereinkommt, hat die Frage „liegt es?" schon beantwortet.
+   */
+  private async issueReceipt(roomId: string, ids: string[], via: 'message-ack' | 'door-ack'): Promise<void> {
+    recordIssuedAcks(roomId, ids);
+    if (via === 'message-ack') await this.sendDeliveryAck(roomId, ids);
+    else await this.sendPacketAck(roomId, ids);
   }
 
   /**
@@ -2575,16 +2619,18 @@ export class P2PManager {
    * ein Aufrufer hier hineingibt, kann er auch selbst behaupten.
    */
   async acknowledgePacket(roomId: string, ackIds: string[]): Promise<void> {
-    await this.sendPacketAck(roomId, ackIds);
+    // 1844: derselbe Weg wie jede andere Quittung (Gedächtnis, dann Leitung).
+    // Der Aufrufer hat hier schon gemessen, dass die Liste wirklich liegt
+    // (1817w) — er beantwortet die Frage aus `receipt-verdict.ts` selbst.
+    if (ackIds.length === 0) return;
+    await this.issueReceipt(roomId, ackIds, 'door-ack');
   }
 
+  /**
+   * Der Rahmen auf die Leitung — ohne Gedächtnis und ohne Urteil. Beides sitzt
+   * eine Ebene höher in {@link issueReceipt}, damit es EINE Stelle bleibt.
+   */
   private async sendPacketAck(roomId: string, ackIds: string[]): Promise<void> {
-    // 1816 (Card 0.69): das Quittungs-Gedächtnis — VOR der Leitungs-Prüfung.
-    // Geht die Quittung nicht mehr hinaus, ist das genau der Fall, für den es
-    // da ist: der Absender fragt beim Wiederverbinden, und die Antwort ersetzt
-    // die verlorene Quittung, statt das Paket noch einmal kommen zu lassen.
-    // Gerufen wird hier erst, wenn der Handler das Paket verarbeitet hat.
-    recordIssuedAcks(roomId, ackIds);
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c) || ackIds.length === 0) return;
     try {
@@ -4818,18 +4864,18 @@ export class P2PManager {
       // 1758: die Kreis-Datei quittiert wie die 1:1-Datei — über denselben
       // `msg_ack`-Kanal, auf die chunkId (= msgId). Ohne sie räumte der
       // Absender das Foto aus seiner Warteschlange, sobald der Kanal die Bytes
-      // genommen hatte.
+      // genommen hatte. 1844: erst, wenn sie wirklich abgelegt ist.
       if (entry.roomId.includes(':')) {
-        void this.sendDeliveryAck(entry.roomId, [chunkId]);
-        this.rememberReceiptWhenHandled(entry.roomId, [chunkId], handledGroup);
+        this.ackWhenFiled(entry.roomId, [chunkId], handledGroup, 'message-ack');
       }
       return;
     }
     const handled = this.messageCb?.(entry.roomId, base);
     // 802 (4.77): Datei quittieren — der Absender räumt sie aus seiner Outbox.
+    // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat. Der Medien-Speicher
+    // schreibt die Bytes asynchron; bis dahin gibt es nichts zu quittieren.
     if (c.roomId.includes(':')) {
-      void this.sendDeliveryAck(entry.roomId, [chunkId]);
-      this.rememberReceiptWhenHandled(entry.roomId, [chunkId], handled);
+      this.ackWhenFiled(entry.roomId, [chunkId], handled, 'message-ack');
     }
   }
 
@@ -4996,16 +5042,18 @@ export class P2PManager {
           try {
             const invite = JSON.parse(text) as CalendarInviteMessage;
             if (invite._t === 'calendar_invite') {
-              this.calendarInviteCb?.(c.roomId, invite);
-              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 1645a
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.calendarInviteCb?.(c.roomId, invite);
+              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 1645a
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_invite_cancel') {
           try {
             const cancel = JSON.parse(text) as CalendarInviteCancelMessage;
             if (cancel._t === 'calendar_invite_cancel') {
-              this.calendarInviteCancelCb?.(c.roomId, cancel);
-              if (cancel._ob) void this.sendPacketAck(c.roomId, [cancel._ob]); // 1645a
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.calendarInviteCancelCb?.(c.roomId, cancel);
+              if (cancel._ob) this.ackWhenFiled(c.roomId, [cancel._ob], filed, 'door-ack'); // 1645a
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_rsvp') {
@@ -5218,56 +5266,63 @@ export class P2PManager {
           try {
             const invite = JSON.parse(text) as TaskInviteMessage;
             if (invite._t === 'task_invite') {
-              this.taskInviteCb?.(c.roomId, invite);
-              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskInviteCb?.(c.roomId, invite);
+              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_status_update') {
           try {
             const update = JSON.parse(text) as TaskStatusUpdateMessage;
             if (update._t === 'task_status_update') {
-              this.taskStatusUpdateCb?.(c.roomId, update);
-              if (update._ob) void this.sendPacketAck(c.roomId, [update._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskStatusUpdateCb?.(c.roomId, update);
+              if (update._ob) this.ackWhenFiled(c.roomId, [update._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_invite') {
           try {
             const invite = JSON.parse(text) as TaskListInviteMessage;
             if (invite._t === 'task_list_invite') {
-              this.taskListInviteCb?.(c.roomId, invite);
-              if (invite._ob) void this.sendPacketAck(c.roomId, [invite._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskListInviteCb?.(c.roomId, invite);
+              if (invite._ob) this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_item_status') {
           try {
             const update = JSON.parse(text) as TaskListItemStatusMessage;
             if (update._t === 'task_list_item_status') {
-              this.taskListItemStatusCb?.(c.roomId, update);
-              if (update._ob) void this.sendPacketAck(c.roomId, [update._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskListItemStatusCb?.(c.roomId, update);
+              if (update._ob) this.ackWhenFiled(c.roomId, [update._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_list_invite_revoke') {
           try {
             const revoke = JSON.parse(text) as TaskListInviteRevokeMessage;
             if (revoke._t === 'task_list_invite_revoke') {
-              this.taskListInviteRevokeCb?.(c.roomId, revoke);
-              if (revoke._ob) void this.sendPacketAck(c.roomId, [revoke._ob]); // 1645d
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskListInviteRevokeCb?.(c.roomId, revoke);
+              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack'); // 1645d
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite_revoke') {
           try {
             const revoke = JSON.parse(text) as TaskInviteRevokeMessage;
             if (revoke._t === 'task_invite_revoke') {
-              this.taskInviteRevokeCb?.(c.roomId, revoke);
-              if (revoke._ob) void this.sendPacketAck(c.roomId, [revoke._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskInviteRevokeCb?.(c.roomId, revoke);
+              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_invite_decline') {
           try {
             const decline = JSON.parse(text) as TaskInviteDeclineMessage;
             if (decline._t === 'task_invite_decline') {
-              this.taskInviteDeclineCb?.(c.roomId, decline);
-              if (decline._ob) void this.sendPacketAck(c.roomId, [decline._ob]); // 802 (4.77)
+              // 1844: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskInviteDeclineCb?.(c.roomId, decline);
+              if (decline._ob) this.ackWhenFiled(c.roomId, [decline._ob], filed, 'door-ack'); // 802 (4.77)
             }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_approval_report') {
@@ -5411,8 +5466,7 @@ export class P2PManager {
                   // die Zusage an der Fassung des ABSENDERS (nur wer `size`
                   // mitschickt, laeuft in den Strom-Modus daneben).
                   if (c.roomId.includes(':')) {
-                    void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
-                    this.rememberReceiptWhenHandled(buf.roomId, [parsed.chunkId], handledGroupFile);
+                    this.ackWhenFiled(buf.roomId, [parsed.chunkId], handledGroupFile, 'message-ack');
                   }
                   this.groupFileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
                 }
@@ -5448,8 +5502,7 @@ export class P2PManager {
                   // wie Text (ID = chunkId = msgId). Der Absender räumt daraufhin die
                   // Datei aus seiner Outbox (onDeliveryAck → removePendingFiles).
                   if (c.roomId.includes(':')) {
-                    void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
-                    this.rememberReceiptWhenHandled(buf.roomId, [parsed.chunkId], handled);
+                    this.ackWhenFiled(buf.roomId, [parsed.chunkId], handled, 'message-ack');
                   }
                   this.fileBuffers!.delete(parsed.chunkId);
                 }
@@ -5509,8 +5562,8 @@ export class P2PManager {
               // im Paar-Raum dieses Mitglieds, und genau dieses eine Mitglied
               // ist es, für das sie etwas beweist. Ein Kreis-Text an fünf
               // Mitglieder hat fünf Einträge und bekommt fünf Quittungen.
-              void this.sendDeliveryAck(c.roomId, [parsed.id]);
-              this.rememberReceiptWhenHandled(c.roomId, [parsed.id], handledGroup);
+              // 1844: erst, wenn der Empfangs-Handler sie abgelegt hat.
+              this.ackWhenFiled(c.roomId, [parsed.id], handledGroup, 'message-ack');
             } else if (parsed._t === 'msg' && parsed.id) {
               // Nachricht mit Sender-ID → für Lesebestätigungen.
               // 1155d: optionale relatedTaskId/relatedTaskTitle markieren die
@@ -5528,9 +5581,10 @@ export class P2PManager {
               const handled = this.messageCb?.(c.roomId, incoming);
               // 448ag: Automatische Empfangs-Quittung zurück an den Absender —
               // beweist, dass diese (lebende) Gegenseite die Nachricht hat, sodass
-              // der Absender seinen Weck-Push-Timer löscht.
-              void this.sendDeliveryAck(c.roomId, [parsed.id]);
-              this.rememberReceiptWhenHandled(c.roomId, [parsed.id], handled);
+              // der Absender seinen Weck-Push-Timer löscht. 1844: sie geht erst
+              // hinaus, wenn der Handler die Nachricht abgelegt hat — er ist
+              // `async` und hat vor dem Verlaufs-Schreiber ein `await`.
+              this.ackWhenFiled(c.roomId, [parsed.id], handled, 'message-ack');
             } else {
               this.messageCb?.(c.roomId, { text, timestamp: ts });
             }

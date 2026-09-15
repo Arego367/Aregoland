@@ -496,10 +496,16 @@ function sweepIssued(now: number): void {
  * hat: stürbe die App dazwischen, stünde im Gedächtnis ein „liegt hier" für
  * etwas, das nie abgelegt wurde, und die Frage machte den Verlust endgültig.
  *
- * Aufgeschrieben wird unabhängig davon, WAS der Handler mit dem Paket getan hat
- * (abgelegt, zur Zustimmung zurückgestellt, an den Verwalter geleitet): das ist
+ * Aufgeschrieben wird unabhängig davon, WOHIN der Handler das Paket gelegt hat
+ * (in den Verlauf, in die Zustimmungs-Warteschlange, an den Verwalter): das ist
  * genau die Aussage der Quittung selbst, und alles Feinere wäre ein Orakel über
  * den Empfänger (**P9**) — etwa, ob er ein Kind-Konto ist.
+ *
+ * **Seit 1844 aber nur, wenn es überhaupt eine Quittung gibt.** Hat der Handler
+ * das Paket nicht abgelegt und kann ein späterer Anlauf anders ausgehen, geht
+ * keine Quittung hinaus, und dann steht hier auch keine: das Gedächtnis ist die
+ * Zweitschrift der ausgestellten Quittung, nie mehr als sie. Die Frage stellt
+ * `receipt-verdict.ts`, die Antwort führt `P2PManager.ackWhenFiled` aus.
  */
 export function recordIssuedAcks(roomId: string, ids: readonly string[]): void {
   if (!roomId.includes(":")) return;

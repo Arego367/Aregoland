@@ -139,7 +139,9 @@ async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void>
     });
     // Empfangene Nachrichten/Dateien mitschreiben.
     w.__nachrichten = [] as string[];
-    p2p.onMessage((_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); });
+    // 1844: der Empfangs-Handler sagt beim Zurueckkommen, ob abgelegt ist —
+    // sonst geht keine Quittung hinaus. Hier legt er in `w.__nachrichten` ab.
+    p2p.onMessage((_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); return { filed: 'yes' }; });
     // Wie oft versucht die Leitung eine Antwort? Gezählt VOR ihrem Block-Riegel —
     // der Messfühler dafür, ob eine Frage den Empfangs-Zweig überhaupt erreicht.
     w.__antwortVersuche = 0;
@@ -147,7 +149,7 @@ async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void>
     (p2p as any).sendDeliveryHave = (...args: unknown[]) => { w.__antwortVersuche++; return origHave(...args); };
     // Empfangene Aufgaben mitschreiben (die Quittung schickt die Leitung selbst).
     w.__aufgaben = [] as string[];
-    p2p.onTaskInvite((_r: string, msg: any) => { w.__aufgaben.push(msg.taskId); });
+    p2p.onTaskInvite((_r: string, msg: any) => { w.__aufgaben.push(msg.taskId); return { filed: 'yes' }; }); // 1844
     // Messfühler: jeder verschlüsselte Rahmen, der hinausgeht, je Umschlag-Typ.
     // `encryptForConn` ist die eine Stelle, durch die jeder Rahmen läuft.
     w.__rahmen = [] as Array<{ typ: string; bytes: number }>;

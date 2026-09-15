@@ -7131,6 +7131,35 @@ SMOKE_TESTS=(
   #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
   tests/delivery-ask.smoke.mjs
+  # QUITTUNG NUR FUER EIN ABGELEGTES PAKET (1844, Card 4.77 — P16, P9, P14,
+  #        S12). Die Empfangs-Quittung stand hinter dem AUFRUF des
+  #        Empfangs-Handlers, nicht hinter seinem ERGEBNIS: sie ging auch fuer
+  #        ein verworfenes Paket hinaus (Card 0.69 fuehrte das als „benannten
+  #        Rest") und bei einem `async` Handler auch fuer eines, das noch gar
+  #        nicht abgelegt WAR (1818c). Der Absender raeumt darauf Warteschlange
+  #        UND Sende-Historie — das Paket kommt danach nie wieder.
+  #        DIE ZUSICHERUNGEN, die hier niemand sonst traegt: abgelegt und
+  #        endgueltig-verworfen quittieren, „noch nicht" schweigt (ein
+  #        Nicht-Quittieren darf nichts verraten, was eine Quittung nicht auch
+  #        verraet — das Schweigen sieht aus wie offline, der Kind-Schirm
+  #        quittiert darum weiter); das Quittungs-Gedaechtnis von 1816 waechst
+  #        im SELBEN Takt (sonst antwortete die Nachfrage „liegt hier" fuer
+  #        etwas, das nie abgelegt wurde); ein geworfener Handler und ein gar
+  #        nicht angemeldeter quittieren nicht; solange der Handler laeuft, geht
+  #        nichts hinaus; und der Struktur-Riegel: EINE Tuer statt fuenfzehn
+  #        Quittungs-Stellen, kein nacktes `return;` in den quittierten
+  #        Handlern. Gefahren wird die ECHTE Tuer am Prototyp des `P2PManager`
+  #        (nur die beiden Rahmen-Sender abgefangen), nicht ein Nachbau.
+  #        GEMESSEN gegen 82b3b0c3 plus Umbau: heil 3/3 gruen. Fuenf Mutanten je
+  #        3 Laeufe, jeder 3/3 rot: Tuer quittiert immer -> 4 Halte; Quittung vor
+  #        dem Urteil -> 5 Halte; ein Zweig quittiert wieder roh -> der
+  #        Struktur-Halt; ein Handler mit nacktem `return;` -> der Hook-Halt
+  #        (und `tsc` rot, der Rueckgabetyp ist Pflicht); Gedaechtnis auch ohne
+  #        Quittung -> 2 Halte. Durchgehende Umbenennung der Tuer -> 0/3 rot
+  #        (Name aus der eigenen Deklaration gelesen, nicht abgeschrieben).
+  #        Die LEITUNG misst `delivery-ask-wire.spec.ts` (Phase 2, BEIM NAMEN).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
+  tests/quittung-abgelegt.smoke.mjs
   # DIE FRIST DER ZUSTELL-TUER (1831, Card 0.80 — S2, P16, P9, A20). Eine
   #        Sendung, die nicht ankommt, wartet nicht mehr endlos und verschwindet
   #        nicht mehr still: die siebte Spalte `expiry` sagt je Sorte, WANN das

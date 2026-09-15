@@ -162,6 +162,7 @@ async function verdrahte(g: Geraet, peerId: string, room: string, alt = false): 
       } else {
         w.__empfangen.push(eintrag);
       }
+      return { filed: 'yes' }; // 1844: abgelegt (hier: in `w.__empfangen`)
     });
     w.__p2p = p2p;
     w.__room = room;

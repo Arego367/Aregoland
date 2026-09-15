@@ -370,24 +370,30 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
     const j = rest.indexOf("} else if (parsed._t ===");
     return j < 0 ? rest : rest.slice(0, j);
   };
-  ok(/sendDeliveryAck\(/.test(zweig("parsed._t === 'group_msg'")),
+  // 1844: Die Quittung steht nicht mehr als nackter Rahmen im Zweig, sondern
+  // hinter der EINEN Tuer `ackWhenFiled(… , 'message-ack')` — sie geht nur
+  // hinaus, wenn der Empfangs-Handler das Paket wirklich abgelegt hat. Der Halt
+  // fragt darum nach der Tuer: ein Zweig, der wieder blind quittierte (roher
+  // `sendDeliveryAck`-Aufruf), faellt hier durch.
+  const quittiert = (fenster) => /ackWhenFiled\([^)]*'message-ack'\)/.test(fenster);
+  ok(quittiert(zweig("parsed._t === 'group_msg'")),
      "der Empfangs-Zweig von `group_msg` echot seine Quittung zurueck");
   // Mit der oeffnenden Klammer gesucht: `parsed._t === 'group_file_chunk'` steht
   // weiter oben schon einmal in der Strom-Weiche (`file_chunk || group_file_chunk`),
   // und ein Fenster ab DORT enthielte nie ein Echo — der Halt waere fuer immer rot
   // und zeigte auf die falsche Stelle.
-  ok(/sendDeliveryAck\(/.test(zweig("parsed._t === 'group_file_chunk') {")),
+  ok(quittiert(zweig("parsed._t === 'group_file_chunk') {")),
      "…und der gepufferte Kreis-Datei-Zweig ebenfalls");
 
   // Der Strom-Weg der Kreis-Datei liegt in einer eigenen Funktion.
   const strom = mgr.slice(mgr.indexOf("private async completeStreamingFile"));
   const gruppenAst = strom.slice(strom.indexOf("if (entry.groupId)"), strom.indexOf("const handled = this.messageCb"));
-  ok(/sendDeliveryAck\(/.test(gruppenAst),
+  ok(quittiert(gruppenAst),
      "…und der Strom-Weg der Kreis-Datei auch (der heute gefahrene)");
 
   // GEGENPROBE, dass dieses Muster nicht auf alles passt: ein Steuerpaket ohne
   // Quittung schlaegt nicht an, und eine erfundene Sorte wird gar nicht gefunden.
-  ok(!/sendDeliveryAck\(/.test(zweig("parsed._t === 'file'")),
+  ok(!quittiert(zweig("parsed._t === 'file'")),
      "Gegenprobe: eine Sorte ohne eigene Quittung schlaegt NICHT an");
   ok(zweig("parsed._t === 'group_erfunden'") === "",
      "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
