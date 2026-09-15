@@ -109,7 +109,7 @@ globalThis.Event = class { constructor(type) { this.type = type; } };
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 
 const store = await import("../src/app/lib/local-store.ts");
-const { writeLocal, readLocal, readLocalList, writeLocalList, listLocalKeys,
+const { writeLocal, placeLocal, readLocal, readLocalList, writeLocalList, listLocalKeys,
         localWriteFailure, localWriteRejections, resetLocalWriteState, dropLocal } = store;
 
 // ── 1) Der ehrliche Schreibweg selbst ───────────────────────────────────────
@@ -133,6 +133,21 @@ ok("unbeteiligte Schlüssel sind nicht vermerkt", localWriteFailure("k1") === nu
 ok("der abgelehnte Stand bleibt über readLocal lesbar", readLocal("k2") === "x".repeat(500));
 ok("localStorage selbst hat ihn NICHT", localStorage.getItem("k2") === null);
 ok("und listLocalKeys sieht den Schlüssel trotzdem", listLocalKeys("k2").includes("k2"));
+
+// 1889x: „nicht im Schlüssel-Speicher" und „nirgends" sind zwei Antworten, und
+// nur die zweite entscheidet, ob eine Sache als geschehen gilt (**P16**). Wer
+// beides in ein `false` wirft, sagt einem Menschen „nicht gespeichert", während
+// sein Gerät den Wert längst führt.
+ok("placeLocal sagt bei Platz „stored“", placeLocal("pb1", "klein") === "stored");
+quotaLimit = 40;
+ok("… bei Ablehnung mit Brett „shelved“", placeLocal("pb2", "y".repeat(500)) === "shelved");
+ok("… und der Wert ist dann wirklich da", readLocal("pb2") === "y".repeat(500));
+ok("… bei Ablehnung OHNE Brett „nowhere“ (zu groß fürs Brett)",
+   placeLocal("pb3", "z".repeat(600 * 1024)) === "nowhere");
+ok("… und dann ist er wirklich nirgends", readLocal("pb3") === null);
+ok("writeLocal bleibt die enge Frage: im Schlüssel-Speicher liegt nichts davon",
+   localStorage.getItem("pb2") === null && localStorage.getItem("pb3") === null);
+quotaLimit = Infinity;
 
 // Wird wieder Platz frei, wandert der Nachzügler von selbst hinein.
 quotaLimit = Infinity;
@@ -756,13 +771,28 @@ ok("das Nachhol-Brett haelt ihn aber weiter",
 
 // b) Taschengeld (1409e): hier haengt Geld dran — eine bestaetigte Buchung, die
 //    nirgends liegt, ist fuer das Kind verschwunden.
+//
+//    Seit 1889x ist „nirgends" die Frage und nicht „nicht im
+//    Schluessel-Speicher". Faengt das Nachhol-Brett die Buchung auf, steht sie
+//    im Buch DIESES Geraets (`readLedger` liest ueber `readLocal`), sie senkt
+//    den Stand, sie uebersteht den Neustart — dann ist sie getaetigt und muss
+//    auch hinaus. Vorher gab der Helfer auch dafuer `null` zurueck: der
+//    Verwalter sah die Ausgabe in seinem Buch, bekam „nicht gebucht" zu sehen,
+//    und das Kind erfuhr nie davon (**P16**).
 const pm = await import("../src/app/lib/pocket-money.ts");
 speicherFrei();
 const gebucht = pm.addPocketMoneyExpense({ childId: "k1", amountCents: 100, note: "Eis", createdBy: "g1" });
 ok("(Gegenprobe) mit Platz entsteht die Buchung", !!gebucht);
 speicherVoll();
-ok("am vollen Speicher entsteht keine Buchung, die es nicht gibt",
-   pm.addPocketMoneyExpense({ childId: "k1", amountCents: 200, note: "Kino", createdBy: "g1" }) === null);
+// Zu gross fuers Brett (512 KB je Schluessel) — die Buchung liegt wirklich nirgends.
+ok("am vollen Speicher entsteht keine Buchung, die es NIRGENDS gibt",
+   pm.addPocketMoneyExpense({ childId: "k1", amountCents: 200, note: "K".repeat(600_000), createdBy: "g1" }) === null);
+ok("und im Buch dieses Geraets steht sie dann auch nicht",
+   !pm.loadPocketMoneyLedger("k1").some((e) => e.amountCents === 200));
+ok("was das Brett auffaengt, ist dagegen eine Buchung",
+   !!pm.addPocketMoneyExpense({ childId: "k1", amountCents: 300, note: "Kino", createdBy: "g1" }));
+ok("… und die steht dann auch im Buch dieses Geraets",
+   pm.loadPocketMoneyLedger("k1").some((e) => e.note === "Kino"));
 
 // c) Tagebuch (1409e): ein Eintrag liegt NUR auf diesem Geraet.
 const diary = await import("../src/app/lib/diary.ts");

@@ -12,9 +12,12 @@
  *
  * Drei Sachen macht diese Stelle, und die drei gehören zusammen:
  *
- * 1. **Sie gibt zurück, ob geschrieben wurde.** Der Rückgabewert ist die
+ * 1. **Sie gibt zurück, wo der Wert danach liegt.** Der Rückgabewert ist die
  *    einzige ehrliche Auskunft — ein Aufrufer, der ihn nicht liest, kann
- *    nichts behaupten, was er nicht weiß.
+ *    nichts behaupten, was er nicht weiß. Und er unterscheidet seit 1889x
+ *    „nicht im Schlüssel-Speicher" von „nirgends" ({@link placeLocal}): wer
+ *    beides in ein `false` wirft, sagt einem Menschen „nicht gespeichert",
+ *    während sein Gerät den Wert längst führt.
  * 2. **Sie merkt sich, welcher Schlüssel gerade nicht schreibbar ist.** Das
  *    ist ein ZUSTAND, kein Ereignis: er gilt so lange, bis derselbe Schlüssel
  *    wieder durchgeht. Genau daran hängt die Status-Karte an der betroffenen
@@ -264,8 +267,8 @@ const failing = new Map<string, { reason: LocalWriteFailure; chars: number }>();
  * Kennungen und Zeitstempeln — die passen zigfach hinein. Ein einzelner Moment
  * mit Video (~4 Mio. Zeichen) passt mit Absicht NICHT: große Inhalte kürzen
  * ihren eigenen Bestand und sagen es (`moments.ts`, `chats.ts`), sie brauchen
- * kein Brett. Passt etwas nicht, ist die Auskunft dieselbe — `false`, und der
- * Merker steht — nur eben ohne zweiten Versuch.
+ * kein Brett. Passt etwas nicht, steht der Merker genauso — nur eben ohne
+ * zweiten Versuch, und {@link placeLocal} sagt dann `nowhere` statt `shelved`.
  */
 const shelf = new Map<string, string>();
 const SHELF_MAX_CHARS = 512 * 1024;
@@ -412,11 +415,50 @@ function provenFreeChars(key: string, value: string, vorherigeLaenge: number): n
 }
 
 /**
- * Schreiben und ehrlich zurückgeben, ob es geklappt hat. `false` heißt: es
- * liegt NICHTS unter diesem Schlüssel — der bisherige Stand steht unverändert
- * weiter da.
+ * Wo der Wert nach dem Schreibvorgang WIRKLICH liegt (1889x).
+ *
+ * * `stored` — im Schlüssel-Speicher. Überlebt alles.
+ * * `shelved` — der Speicher hat abgelehnt, das Nachhol-Brett hat aufgefangen.
+ *   {@link readLocal} gibt den Wert zurück, {@link listLocalKeys} sieht seinen
+ *   Schlüssel, der Geräte-Abgleich liest denselben Stand, der Neustart
+ *   übersteht ihn ({@link restoreShelf}), und der nächste freie Platz legt ihn
+ *   wirklich ab. Das Gerät hat den Wert also übernommen — nur eben nicht dort,
+ *   wo er hingehört. Dass es eng ist, sagt der Mensch-sichtbare Zustand
+ *   ({@link localWriteFailure}, `0 App Modul.md` 0.1.13), nicht diese Auskunft.
+ * * `nowhere` — abgelehnt UND nicht aufs Brett gekommen (zu groß, oder das
+ *   Brett ist voll). Unter dem Schlüssel steht der bisherige Stand unverändert
+ *   weiter da.
  */
-export function writeLocal(key: LocalKey, value: string): boolean {
+export type LocalPlacement = "stored" | "shelved" | "nowhere";
+
+/**
+ * Schreiben und sagen, WO der Wert danach liegt — die vollständige Auskunft.
+ *
+ * **Warum es diese Auskunft gibt (1889x).** {@link writeLocal} beantwortet mit
+ * einem einzigen `false` zwei verschiedene Fragen: „nicht im Schlüssel-Speicher"
+ * und „nirgends". Für **P16** zählt nur die zweite — was als geschehen gilt,
+ * entscheidet sich daran, ob der Wert noch da ist, nicht daran, in welchem
+ * Speicher. Gemessen im Taschengeld (1889x): der Speicher lehnte die
+ * Einstellung ab, das Brett fing sie auf, das Gerät des Verwalters zeigte den
+ * neuen Betrag — und die App sagte ihm „nicht gespeichert" und verschickte
+ * nichts, also bekam das Kind ihn nie.
+ *
+ * **Warum das die Wurzel trägt und nicht der Aufrufer.** Nur hier ist beides
+ * bekannt: dass der Speicher abgelehnt hat UND ob das Brett aufgefangen hat
+ * ({@link shelve} war bis 1889x `void` — die ehrliche Antwort war gar nicht
+ * verfügbar, egal wie sorgfältig ein Aufrufer las).
+ *
+ * **Warum die WAHL trotzdem beim Aufrufer bleibt.** Ob ein Wert auf dem Brett
+ * als vorhanden gilt, hängt daran, wie DIESER Wert gelesen wird. Wer über
+ * {@link readLocal} liest — Warteschlangen, Kassenbücher, Einstellungen —, für
+ * den ist `shelved` vorhanden. Eine ERLAUBNIS dagegen liest bewusst am Brett
+ * vorbei, direkt am `localStorage` (1409z: Anker-Satz, Konto-Geräte-Liste): ein
+ * Satz, den der Speicher nicht angenommen hat, darf nichts freischalten. Für
+ * die ist `shelved` so gut wie `nowhere`. Ein einziger Rückgabewert kann das
+ * nicht für alle entscheiden — darum sagt die Wurzel den Zustand und nicht das
+ * Urteil (**P16**: im Zweifel bleibt der sichere Zustand).
+ */
+export function placeLocal(key: LocalKey, value: string): LocalPlacement {
   const chars = key.length + value.length;
   // Wie groß liegt der Schlüssel JETZT da? Nur nötig, wenn überhaupt ein Merker
   // steht — sonst kostete dieses Lesen bei jedem Schreibvorgang Zeit für nichts
@@ -439,16 +481,29 @@ export function writeLocal(key: LocalKey, value: string): boolean {
     // Es ging wieder etwas hinein — also die Nachzügler noch einmal versuchen.
     if (retryShelf()) changed = true;
     if (changed) emit();
-    return true;
+    return "stored";
   } catch (error) {
     rejections += 1;
     const reason = classify(error);
     const before = failing.get(key);
     failing.set(key, { reason, chars });
-    shelve(key, value);
+    const aufgefangen = shelve(key, value);
     if (before?.reason !== reason) emit();
-    return false;
+    return aufgefangen ? "shelved" : "nowhere";
   }
+}
+
+/**
+ * Schreiben und zurückgeben, ob es im SCHLÜSSEL-SPEICHER liegt.
+ *
+ * **`false` heißt nicht „nirgends"** (1889x). Lehnt der Speicher ab, fängt das
+ * Nachhol-Brett den Stand auf; hier steht trotzdem `false`, weil das die enge
+ * Frage ist. Wer daraus ein „nicht gespeichert" für einen Menschen macht oder
+ * entscheidet, ob eine Sache als geschehen gilt, fragt {@link placeLocal} —
+ * dort sind „liegt auf dem Brett" und „liegt nirgends" zwei Antworten.
+ */
+export function writeLocal(key: LocalKey, value: string): boolean {
+  return placeLocal(key, value) === "stored";
 }
 
 /**
@@ -476,14 +531,19 @@ export function writeLocalBackground(key: LocalKey, value: string): boolean {
   }
 }
 
-/** Einen abgelehnten Stand aufs Brett legen, solange der Deckel es hergibt. */
-function shelve(key: string, value: string): void {
+/**
+ * Einen abgelehnten Stand aufs Brett legen, solange der Deckel es hergibt.
+ * `true` = das Brett hat ihn, er ist also über {@link readLocal} weiter da;
+ * `false` = er ist nirgends (1889x).
+ */
+function shelve(key: string, value: string): boolean {
   shelf.delete(key); // der neue Stand ersetzt den alten — auch beim Messen
-  if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); return; }
-  if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) { forgetShelf(key); return; }
+  if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); return false; }
+  if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) { forgetShelf(key); return false; }
   shelf.set(key, value);
   // Und auf die Platte, damit ein Neustart ihn nicht verschluckt (1445t).
   persistShelf(key, value);
+  return true;
 }
 
 /**
@@ -532,8 +592,13 @@ export function readLocal(key: string): string | null {
  * der App das Muster für „nichts mehr offen"). Rückgabe wie {@link writeLocal}.
  */
 export function writeLocalList(key: LocalKey, items: readonly unknown[]): boolean {
-  if (!items.length) { dropLocal(key); return true; }
-  return writeLocal(key, JSON.stringify(items));
+  return placeLocalList(key, items) === "stored";
+}
+
+/** Eine Liste ablegen und sagen, WO sie liegt — Rückgabe wie {@link placeLocal}. */
+export function placeLocalList(key: LocalKey, items: readonly unknown[]): LocalPlacement {
+  if (!items.length) { dropLocal(key); return "stored"; }
+  return placeLocal(key, JSON.stringify(items));
 }
 
 /**

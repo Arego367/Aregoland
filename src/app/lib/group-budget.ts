@@ -231,6 +231,20 @@ export function setBudgetConfig(input: {
  * Vorgeschichte werden mit `carried` VEREINIGT, nie ersetzt. Der Aufrufer meldet
  * die Rückgabe an die Mitglieder (`announceBudgetItem`). `null` = nichts zu tun
  * oder nicht abgelegt.
+ *
+ * **Der Stempel der Heilung ist an ihren Vorgänger gebunden, nicht an die Uhr
+ * (1889y).** Beim Taschengeld hat eine Heilung, die auf `Date.now()` stempelte,
+ * eine JÜNGERE Entscheidung zurückgedreht: ein veraltetes Zweitgerät heilte
+ * seinen alten Betrag, der frische Stempel gewann den LWW-Vergleich, und der
+ * Betrag stand wieder auf dem alten Wert (1889m). Hier war dasselbe Muster
+ * bisher nur deshalb harmlos, weil je Einstellung genau ein Gerät schreibt —
+ * eine Zusage über die Einmaligkeit der `deviceId`, also über eine fremde
+ * Baustelle. `updatedAt + 1 ms` braucht sie nicht: die Heilung ist damit
+ * verlässlich jünger als die Fassung, die sie heilt (sie verbreitet sich also),
+ * und verlässlich älter als jede Entscheidung, die danach getroffen wurde (sie
+ * kann also keine überholen). Der Altbestand kommt ohnehin unabhängig vom
+ * Stempel an: `mergeIncomingSchedule` vereinigt `carried` auch aus einer
+ * älteren Fassung.
  */
 export function migrateBudgetConfig(groupId: string, memberDeviceId: string): BudgetConfig | null {
   const config = getBudgetConfig(groupId, memberDeviceId);
@@ -246,7 +260,7 @@ export function migrateBudgetConfig(groupId: string, memberDeviceId: string): Bu
     ...config,
     history: config.history ?? [],
     carried,
-    updatedAt: new Date(Math.max(Date.now(), (Date.parse(config.updatedAt) || 0) + 1)).toISOString(),
+    updatedAt: new Date((Date.parse(config.updatedAt) || 0) + 1).toISOString(),
   };
   if (!isValidConfigShape(migrated)) return null;
   const map = readConfigs();

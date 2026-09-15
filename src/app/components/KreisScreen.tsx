@@ -2247,8 +2247,11 @@ function PocketMoneySheet({
       active,
       configuredBy: myDeviceId,
     });
-    // Nicht abgelegt ⇒ nichts verschickt, Blatt bleibt offen und sagt es
-    // (1889n, **P14**/**P16**). Die Eingaben stehen noch da.
+    // NIRGENDS abgelegt ⇒ nichts verschickt, Blatt bleibt offen und sagt es
+    // (1889n, **P14**/**P16**). Die Eingaben stehen noch da. Hat dagegen das
+    // Nachhol-Brett aufgefangen, kommt die Fassung zurück und wird verschickt
+    // (1889x): dieses Gerät führt sie, ein „nicht gespeichert" wäre gelogen —
+    // dass der Speicher eng ist, sagt die Speicher-Karte, nicht dieses Blatt.
     if (!config) { setSaveFailed(true); return; }
     onSaved(config);
     onClose();

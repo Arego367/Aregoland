@@ -198,6 +198,35 @@ fired = null;
 announceBudgetItem("entry", null, ["devB"]);
 ok(fired === null, "announce ohne Item feuert nicht");
 
+// 12b. Die Heilung stempelt an ihren Vorgänger, nicht an die Uhr (1889y).
+//      Beim Taschengeld hat eine auf `Date.now()` stempelnde Heilung eine
+//      jüngere Entscheidung zurückgedreht (1889m). Hier war dasselbe Muster nur
+//      deshalb harmlos, weil je Einstellung genau ein Gerät schreibt — eine
+//      Zusage über die Einmaligkeit der `deviceId`. Gemessen wird jetzt, dass
+//      es auch ohne sie hält: eine veraltete, geheilte Fassung trifft nach
+//      einer jüngeren Entscheidung ein.
+{
+  const G = "grp-heal";
+  store.delete("aregoland_budget_config"); store.delete("aregoland_budget_ledger");
+  const alt = { groupId: G, memberDeviceId: ME, amountCents: 20_00, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, updatedAt: "2026-09-02T08:00:00.000Z" };
+  applyIncomingBudgetConfig(alt);
+  const led = JSON.parse(store.get("aregoland_budget_ledger") ?? "[]");
+  led.push({ id: budgetCreditIdFor(G, ME, "2026-09-01"), groupId: G, memberDeviceId: ME, kind: "credit", amountCents: 16_81, date: "2026-09-01", createdAt: "2026-09-01T07:00:00.000Z" });
+  store.set("aregoland_budget_ledger", JSON.stringify(led));
+  const geheilt = migrateBudgetConfig(G, ME);
+  ok(geheilt && geheilt.carried.length === 1, "Heilung: der Altbestand wird gehoben");
+  ok(geheilt && geheilt.updatedAt > alt.updatedAt, "Heilung: sie ist jünger als die Fassung, die sie heilt (sie verbreitet sich)");
+  // Die jüngere Entscheidung des Eigentümers — die geheilte Fassung trifft DANACH ein.
+  const neuerBetrag = { ...alt, amountCents: 50_00, history: [], carried: [], updatedAt: "2026-09-14T08:00:00.000Z" };
+  ok(geheilt && geheilt.updatedAt < neuerBetrag.updatedAt, "Heilung: und älter als jede spätere Entscheidung");
+  store.delete("aregoland_budget_config"); store.delete("aregoland_budget_ledger");
+  applyIncomingBudgetConfig(neuerBetrag);
+  applyIncomingBudgetConfig(geheilt);
+  ok(getBudgetConfig(G, ME).amountCents === 50_00, `Heilung dreht die jüngere Entscheidung NICHT zurück, war ${getBudgetConfig(G, ME).amountCents}`);
+  ok((getBudgetConfig(G, ME).carried ?? []).length === 1, "… und der Altbestand kommt trotzdem an");
+  store.delete("aregoland_budget_config"); store.delete("aregoland_budget_ledger");
+}
+
 // 13. Vorgeschichte (1889): der Eigentümer ändert seinen Frei-Betrag, ein
 //     Mitglied kennt nur die NEUESTE Fassung. Vorher rechnete das Mitglied erst
 //     ab der letzten Änderung und zeigte weniger als der Eigentümer — still.

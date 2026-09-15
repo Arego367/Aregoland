@@ -46,7 +46,7 @@ const {
   computeDueCreditDates, creditIdFor, liftPocketMoneyCarried,
   pocketMoneyBalanceCents, setPocketMoneyConfig, applyIncomingPocketMoneyConfig,
   applyIncomingPocketMoneyEntry, loadPocketMoneyLedger, getPocketMoneyConfig,
-  addPocketMoneyPending, loadPocketMoneyPending, formatCents,
+  addPocketMoneyPending, loadPocketMoneyPending, removePocketMoneyPending, formatCents,
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
   applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer,
@@ -503,6 +503,66 @@ check("Zeitraum ohne gültigen Rhythmus wird verworfen",
   globalThis.localStorage.setItem = setItem;
   check("nicht abgelegt ⇒ setPocketMoneyConfig sagt Nein", ergebnis === null);
   check("… und das Gerät liest weiter den alten Betrag", getPocketMoneyConfig(EMMA).amountCents === 500);
+  store.clear(); for (const [k, v] of vorher) store.set(k, v);
+}
+
+// ── Teil 6c: das Nachhol-Brett hat den Wert ⇒ er ist eingestellt (1889x) ─────
+// Der Rückfall aus 1889n: `writeLocal` sagt `false`, sobald der SPEICHER
+// ablehnt — auch dann, wenn das Nachhol-Brett aufgefangen hat. Das Gerät des
+// Verwalters zeigte den neuen Betrag, die App sagte „nicht gespeichert", und
+// verschickt wurde nichts, also bekam das Kind ihn nie. 6b oben misst die
+// andere Hälfte: passt es auch nicht aufs Brett, bleibt das Nein richtig.
+{
+  const vorher = new Map(store);
+  const setItem = globalThis.localStorage.setItem;
+  store.clear();
+  applyIncomingPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [], carried: [] });
+  // Nur DIESER Schlüssel wird abgelehnt, und der Wert ist klein — das Brett
+  // (512 KB je Schlüssel) nimmt ihn also.
+  globalThis.localStorage.setItem = (k, v) => {
+    if (k === "aregoland_pocket_money_config") { const e = new Error("quota"); e.name = "QuotaExceededError"; e.code = 22; throw e; }
+    return setItem(k, v);
+  };
+  const ergebnis = setPocketMoneyConfig({ childId: EMMA, amountCents: 2000, rhythm: "weekly", weekday: 2, active: true, configuredBy: "AC-V" });
+  check("Brett fängt auf ⇒ die Fassung kommt zum Verschicken zurück", ergebnis !== null && ergebnis.amountCents === 2000);
+  check("… und dieses Gerät liest denselben Betrag", getPocketMoneyConfig(EMMA)?.amountCents === 2000);
+  check("(Aufbau) im Schlüssel-Speicher selbst steht noch der alte Betrag",
+    JSON.parse(store.get("aregoland_pocket_money_config"))[EMMA].amountCents === 500);
+  // `?? getPocketMoneyConfig` nur, damit eine rote Zeile oben hier nicht in
+  // einen Absturz läuft und die folgenden Messungen verschluckt.
+  const zumSenden = ergebnis ?? getPocketMoneyConfig(EMMA);
+  check("… und die Fassung lässt sich einreihen",
+    addPocketMoneyPending("raum-brett", { kind: "config", config: zumSenden }) === true
+    && loadPocketMoneyPending("raum-brett").length === 1);
+  globalThis.localStorage.setItem = setItem;
+  // Wieder Platz: der Nachzügler wird beim nächsten gelungenen Schreibvorgang
+  // wirklich abgelegt (und das Brett ist danach leer — sonst verdeckte es die
+  // folgenden Teile).
+  addPocketMoneyPending("raum-fluss", { kind: "config", config: zumSenden });
+  check("… und beim nächsten freien Platz liegt sie wirklich im Speicher",
+    JSON.parse(store.get("aregoland_pocket_money_config"))[EMMA].amountCents === 2000);
+  store.clear(); for (const [k, v] of vorher) store.set(k, v);
+}
+
+// ── Teil 6d: die Warteschlange räumt nur aus, was sie verschickt hat (1889z) ──
+// `carried` hält je Tag einen Eintrag: kommt für einen belegten Tag ein anderer
+// Betrag, ändert sich der INHALT, nicht die Länge. Ein Vergleich über die Länge
+// räumte darum beim Senden der ärmeren Fassung die reichere mit aus — und die
+// wurde nie verschickt.
+{
+  const vorher = new Map(store);
+  store.clear();
+  const basis = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z", history: [] };
+  const arm = { ...basis, carried: [{ id: "pm-x-2026-08-25", date: "2026-08-25", amountCents: 1000 }] };
+  const reich = { ...basis, carried: [{ id: "pm-x-2026-08-25", date: "2026-08-25", amountCents: 1681 }] };
+  addPocketMoneyPending("raum-z", { kind: "config", config: arm });
+  addPocketMoneyPending("raum-z", { kind: "config", config: reich });
+  removePocketMoneyPending("raum-z", { kind: "config", config: arm });
+  const rest = loadPocketMoneyPending("raum-z");
+  check("gleicher Stempel, gleiche Länge, anderer Inhalt: die reichere bleibt stehen",
+    rest.length === 1 && rest[0].config.carried[0].amountCents === 1681);
+  removePocketMoneyPending("raum-z", { kind: "config", config: reich });
+  check("… und was wirklich verschickt wurde, geht raus", loadPocketMoneyPending("raum-z").length === 0);
   store.clear(); for (const [k, v] of vorher) store.set(k, v);
 }
 

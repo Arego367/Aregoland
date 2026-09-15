@@ -36,7 +36,7 @@
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
-import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
 
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
@@ -152,6 +152,27 @@ export interface PocketMoneyRequest {
 
 // ── Speicher ─────────────────────────────────────────────────────────────────
 
+/**
+ * Hat dieses Gerät den Wert übernommen? (1889x)
+ *
+ * Alles in dieser Datei wird über `readLocal`/`readLocalList` gelesen — das
+ * Nachhol-Brett gehört zu dieser Sicht, und der Geräte-Abgleich liest über
+ * `readState` dasselbe. Ein Stand, den der Speicher abgelehnt und das Brett
+ * aufgefangen hat, ist darum DA: das Gerät rechnet mit ihm, er übersteht den
+ * Neustart, und der nächste freie Platz legt ihn wirklich ab. Nur `nowhere`
+ * heißt „nicht übernommen".
+ *
+ * Der Unterschied ist Geld: bis 1889x galt schon „nicht im Schlüssel-Speicher"
+ * als nicht eingestellt — der Verwalter bekam „nicht gespeichert" zu sehen,
+ * während sein Gerät den neuen Betrag längst zeigte, und verschickt wurde
+ * nichts, also bekam das Kind ihn nie (**P16**). Dass der Speicher eng ist,
+ * sagt der Mensch-sichtbare Zustand (`0 App Modul.md` 0.1.13), nicht diese
+ * Auskunft.
+ */
+function heldOnDevice(placement: LocalPlacement): boolean {
+  return placement !== "nowhere";
+}
+
 function readConfigs(): Record<string, PocketMoneyConfig> {
   try {
     const raw = JSON.parse(readLocal(CONFIG_KEY) ?? "{}");
@@ -159,9 +180,9 @@ function readConfigs(): Record<string, PocketMoneyConfig> {
   } catch { return {}; }
 }
 
-/** Ablegen — `false` heisst, die Einstellungen liegen NICHT so da (1409e). */
+/** Ablegen — `false` heisst, die Einstellungen liegen NIRGENDS (1409e, 1889x). */
 function writeConfigs(map: Record<string, PocketMoneyConfig>): boolean {
-  return writeLocal(CONFIG_KEY, JSON.stringify(map));
+  return heldOnDevice(placeLocal(CONFIG_KEY, JSON.stringify(map)));
 }
 
 function readLedger(): PocketMoneyEntry[] {
@@ -172,23 +193,23 @@ function readLedger(): PocketMoneyEntry[] {
 }
 
 /**
- * Ablegen — `false` heisst, das Kassenbuch liegt NICHT so da (1409e).
+ * Ablegen — `false` heisst, das Kassenbuch liegt NIRGENDS (1409e, 1889x).
  *
  * Hier haengt Geld dran: eine bestaetigte Taschengeld-Buchung, die nirgends
  * liegt, ist fuer das Kind verschwunden. Jeder Aufrufer liest das Ergebnis,
  * bevor er die Buchung zurueckgibt oder spiegelt.
  */
 function writeLedger(entries: PocketMoneyEntry[]): boolean {
-  return writeLocal(LEDGER_KEY, JSON.stringify(entries));
+  return heldOnDevice(placeLocal(LEDGER_KEY, JSON.stringify(entries)));
 }
 
 function readRequests(): PocketMoneyRequest[] {
   return readLocalList<PocketMoneyRequest>(REQUESTS_KEY);
 }
 
-/** Ablegen — `false` heisst, die Wuensche liegen NICHT so da (1409e). */
+/** Ablegen — `false` heisst, die Wuensche liegen NIRGENDS (1409e, 1889x). */
 function writeRequests(items: PocketMoneyRequest[]): boolean {
-  return writeLocal(REQUESTS_KEY, JSON.stringify(items));
+  return heldOnDevice(placeLocal(REQUESTS_KEY, JSON.stringify(items)));
 }
 
 function notify(): void {
@@ -360,9 +381,11 @@ export function setPocketMoneyConfig(args: {
   if (!isValidConfigShape(config)) return null;
   const map = readConfigs();
   map[config.childId] = config;
-  // Nicht abgelegt ⇒ nicht eingestellt (1409e, 1889n): sonst meldet die
+  // Nirgends abgelegt ⇒ nicht eingestellt (1409e, 1889n): sonst meldet die
   // Oberfläche ein Ja, verschickt die Fassung an Kind und Mit-Verwalter, und
   // auf diesem Gerät gilt weiter die alte — die Divergenz aus 1889 auf anderem Weg.
+  // Fing das Nachhol-Brett sie auf, gilt sie als eingestellt und wird verschickt
+  // (1889x): dieses Gerät führt sie, und ein „nicht gespeichert" wäre gelogen.
   if (!writeConfigs(map)) return null;
   syncUpsert(POT_CONFIG, config);
   notify();
@@ -1139,29 +1162,48 @@ export function loadPocketMoneyPending(roomId: string): PocketMoneyPending[] {
  * NEUESTE Fassung; Deckel 30 je Leitung.
  */
 /**
- * 1445: `false` = die Sendung liegt NICHT dauerhaft in der Warteschlange. Der
- * abgelehnte Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
- * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
- * abgeschickt und wird weiter versucht (**P16**).
+ * 1445/1889x: `false` = die Sendung liegt NIRGENDS, ist also nicht eingereiht.
+ * Fing das Nachhol-Brett sie auf, ist sie eingereiht — `loadPocketMoneyPending`
+ * liest von dort, und der Neustart übersteht sie (`local-store.ts`). Was nicht
+ * eingereiht werden konnte, gilt als nicht abgeschickt (**P16**).
  */
 export function addPocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
   const queue = loadPocketMoneyPending(roomId).filter((p) => pendingSlotKey(p) !== key);
   queue.push(item);
-  return writeLocalList(pendingKey(roomId), queue.slice(-30));
+  return heldOnDevice(placeLocalList(pendingKey(roomId), queue.slice(-30)));
+}
+
+/**
+ * Der Vergleich, an dem das Ausräumen hängt: nur die Fassung, die WIRKLICH
+ * verschickt wurde, verlässt die Warteschlange.
+ *
+ * Eine Einstellung trägt denselben Stempel, auch wenn nur ihr Altbestand
+ * gewachsen ist (1889p) — `updatedAt` allein räumte darum beim Senden der
+ * ärmeren Fassung die reichere mit aus. Die LÄNGE von `carried` reicht dafür
+ * nicht (1889z): `carried` hält je Tag einen Eintrag, und ein Datensatz mit
+ * anderem Betrag für einen schon belegten Tag ändert den Inhalt, nicht die
+ * Länge. Also der Inhalt selbst — dann braucht die Warteschlange keine
+ * Zusicherung darüber, wie `carried` sich zwischen zwei Sendungen ändert.
+ *
+ * Kosten: die Zeichenkette entsteht nur für den EINEN Eintrag mit demselben
+ * Slot (je Slot liegt höchstens eine Fassung in der Schlange), nicht für die
+ * ganze Warteschlange — `&&` rechnet die rechte Seite gar nicht erst
+ * (**P10**).
+ */
+function pendingStampOf(p: PocketMoneyPending): string {
+  if (p.kind === "entry") return p.entry.updatedAt ?? p.entry.createdAt;
+  if (p.kind === "request") return p.request.updatedAt;
+  const carried = (p.config.carried ?? []).map((c) => `${c.date}|${c.id}|${c.amountCents}`).join(",");
+  return `${p.config.updatedAt}#${carried}`;
 }
 
 export function removePocketMoneyPending(roomId: string, item: PocketMoneyPending): boolean {
   const key = pendingSlotKey(item);
-  // Eine Einstellung trägt denselben Stempel, auch wenn nur ihr Altbestand
-  // gewachsen ist (1889p) — die Länge von `carried` gehört darum dazu, sonst
-  // räumte das Senden der ärmeren Fassung die reichere aus der Warteschlange.
-  const stampOf = (p: PocketMoneyPending) =>
-    p.kind === "config" ? `${p.config.updatedAt}#${p.config.carried?.length ?? 0}`
-      : p.kind === "entry" ? (p.entry.updatedAt ?? p.entry.createdAt) : p.request.updatedAt;
+  const stamp = pendingStampOf(item);
   const queue = loadPocketMoneyPending(roomId)
-    .filter((p) => !(pendingSlotKey(p) === key && stampOf(p) === stampOf(item)));
-  return writeLocalList(pendingKey(roomId), queue);
+    .filter((p) => !(pendingSlotKey(p) === key && pendingStampOf(p) === stamp));
+  return heldOnDevice(placeLocalList(pendingKey(roomId), queue));
 }
 
 // ── Registrierung am Daten-Verteiler (eigene Geräte) ─────────────────────────
