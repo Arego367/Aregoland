@@ -52,8 +52,8 @@
  * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
  */
 
-import { savePendingMessage, savePendingFile, type PendingFile } from "@/app/lib/chats";
-import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
+import { savePendingMessage, savePendingFile, removePendingMessages, type PendingFile } from "@/app/lib/chats";
+import { recordContactSend, forgetContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -70,6 +70,21 @@ export interface FanoutResult {
    * dann über die geprüfte Leitung nach.
    */
   pendingDeviceIds: string[];
+  /**
+   * 1818: Geräte, die ZURÜCKGEHALTEN wurden — nicht angestossen, nicht gesendet,
+   * nicht geweckt, aber vorgemerkt. Sie sind weder zugestellt noch offen: ein
+   * anderes Gerät desselben Menschen bekommt die Nachricht und gibt sie weiter.
+   */
+  heldDeviceIds: string[];
+  /**
+   * Wann die Halte zu Ende sind — `null`, wenn keiner lief.
+   *
+   * Der Absender wartet NICHT darauf: was er von seiner Sendung sieht, hängt am
+   * Anker-Zweig (1834). Es steht hier, damit das offene Ende ablesbar ist statt
+   * unsichtbar (**P16**) — und damit ein Prüflauf daran misst statt auf Zeit zu
+   * hoffen.
+   */
+  heldSettled: Promise<void> | null;
 }
 
 /**
@@ -106,6 +121,26 @@ export async function fanOutText(
     // Verbindung direkt nach `send()` oder stirbt die App im Quittungs-Fenster,
     // liegt die Nachricht bereits sicher in der Queue.
     park: (t) => savePendingMessage(t.roomId, msgId, text),
+    // 1818 (Card 0.81): DIE GEGENSEITE VON `park` FÜR EIN ZURÜCKGEHALTENES
+    // GERÄT. Gerufen nur, wenn der Anker BELEGT hat — die Nachricht liegt bei
+    // diesem Menschen und geht über seinen eigenen Abgleich an seine übrigen
+    // Geräte.
+    //
+    // ZWEI SACHEN MÜSSEN WEG, NICHT EINE. Der Warteschlangen-Eintrag, sonst
+    // schickt ihn der nächste Flush doch noch hinaus. UND der Eintrag in der
+    // Sende-Historie, denn aus ihr baut der Delta-Nachlieferer sein „was kam
+    // seit X?" — bliebe er stehen, ginge die Nachricht beim nächsten Treffen
+    // dieses Geräts auf dem anderen Weg hinaus. Beides zusammen ist erst der
+    // Halt; eines allein verschiebt ihn nur.
+    unpark: (t) => {
+      removePendingMessages(t.roomId, [msgId]);
+      forgetContactSend(t.roomId, "msg", msgId);
+    },
+    // 1818: Auf den Beleg des Ankers warten — „abgelegt (1844) UND von dort in
+    // meinen Abgleich". Der Text quittiert auf die msgId, darum steht sie hier
+    // und nicht die Kennung der Tür. Die Frist ist die des Quittungs-Fensters;
+    // eine zweite Zahl daneben liefe von ihr weg.
+    awaitSpread: (t) => manager.awaitDeliverySpread(t.roomId, msgId),
     note: (t, phase) => {
       if (phase === "queued") recordContactSend(t.roomId, "msg", msgId);
       else markPacketSent(packetKey(t.roomId, "msg", msgId));
@@ -124,7 +159,12 @@ export async function fanOutText(
   // auf die Kennung der Tür — die Zustell-Sonde misst daran die Zeit bis zur
   // Quittung (Card 0.68). Am Versand ändert es nichts.
   const out = await deliver("message", { fromDeviceId: myDeviceId, anchors: [contactDeviceId], receiptId: msgId }, wire);
-  return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
+  return {
+    delivered: out.delivered,
+    pendingDeviceIds: out.pendingDeviceIds,
+    heldDeviceIds: out.heldDeviceIds,
+    heldSettled: out.heldSettled,
+  };
 }
 
 /**
@@ -199,5 +239,13 @@ export async function fanOutFile(
   };
   // Wie beim Text: die Datei-Quittung kommt auf die msgId (= chunkId).
   const out = await deliver("file", { fromDeviceId: myDeviceId, anchors: [contactDeviceId], receiptId: msgId }, wire);
-  return { delivered: out.delivered, pendingDeviceIds: out.pendingDeviceIds };
+  // 1818: Die Datei hält nicht (`spread: "never"`, ihr Spiegel trägt die Bytes
+  // nicht) — die zwei Felder stehen trotzdem hier und sind leer bzw. `null`.
+  // Ein Aufrufer soll die Antwort nicht an der SORTE ablesen müssen.
+  return {
+    delivered: out.delivered,
+    pendingDeviceIds: out.pendingDeviceIds,
+    heldDeviceIds: out.heldDeviceIds,
+    heldSettled: out.heldSettled,
+  };
 }

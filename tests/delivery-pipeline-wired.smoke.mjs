@@ -559,8 +559,17 @@ function draht(sendResult, acked) {
      `beide Ziel-Raeume der Zeile werden bedient (${gesehen.filter((x) => x.startsWith("send:")).length})`);
   ok(gesehen.includes(`queue:${raumHandy}:1`),
      `vor dem Senden liegt die Nachricht wirklich in der Warteschlange (${gesehen.filter((x) => x.startsWith("queue:")).join(",")})`);
-  ok(erg.delivered === true && erg.pendingDeviceIds.length === 1 && erg.pendingDeviceIds[0] === beaPc.deviceId,
-     `nur das nicht erreichte Geraet bleibt offen (${erg.pendingDeviceIds.length})`);
+  // 1818: Beas PC wird ZURUECKGEHALTEN, statt sofort bedient zu werden — er ist
+  // damit weder zugestellt noch „offen". Erst wenn der Beleg des Ankers
+  // ausbleibt (dieser Manager-Doppelgaenger kennt `awaitDeliverySpread` gar
+  // nicht, also bleibt er aus), geht die Sendung nachtraeglich doch an ihn und
+  // er wird geweckt. Gemessen wird ueber das offene Ende, nicht ueber eine
+  // Wartezeit.
+  ok(erg.delivered === true && erg.pendingDeviceIds.length === 0,
+     `der Anker ist bedient, und nichts steht als „nicht erreicht" da (${erg.pendingDeviceIds.length})`);
+  ok(erg.heldDeviceIds.length === 1 && erg.heldDeviceIds[0] === beaPc.deviceId,
+     `Beas PC ist zurueckgehalten (${erg.heldDeviceIds.length})`);
+  await erg.heldSettled;
 
   const geweckt = pushes.filter((p) => /\/push\/wakeup$/.test(p.url));
   ok(geweckt.length === 1 && geweckt[0].body?.target_device_id === beaPc.deviceId,

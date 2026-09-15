@@ -7210,6 +7210,56 @@ SMOKE_TESTS=(
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
   tests/delivery-frist.smoke.mjs
+  # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
+  #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
+  #        hat; die uebrigen Geraete DESSELBEN Menschen bekommen es ueber dessen
+  #        eigenen Abgleich. Gespart sind die N-1 Paar-Raeume samt
+  #        Sitzungs-Aufbau am Geraet des Absenders — nicht Bytes im Netz: der
+  #        Spiegel des empfangenden Geraets lief ohnehin, jedes weitere Geraet
+  #        bekam den Text ZWEIMAL und warf das zweite an der Entdopplung weg.
+  #        DIE ZUSICHERUNGEN, die sonst niemand haelt: (1) die Spalte passt zu
+  #        ZWEI ANDEREN Spalten derselben Zeile — ein „ja" nur bei
+  #        `anchor-fanout` (die Ziel-Liste ist EIN Mensch) UND vollem eigenem
+  #        Spiegel; der Uebersetzer erzwingt, dass die Spalte dasteht, eine
+  #        Beziehung zwischen Feldern kann er nicht. (2) Zurueckgehalten heisst
+  #        nichts angestossen/gesendet/geweckt — aber VORGEMERKT (**P16**:
+  #        stuerbe die App mitten im Halt, laege die Sendung noch da). (3) Mit
+  #        Beleg faellt der Eintrag in BEIDEN Toepfen weg, Warteschlange UND
+  #        Sende-Historie — bleibt einer stehen, schickt ihn der Flush bzw. der
+  #        Delta-Nachlieferer doch noch hinaus, und der Halt waere nur eine
+  #        Verzoegerung. (4) Ohne Beleg der heutige Zustand, samt Weckruf
+  #        (**S10**). (5) NIE ueber Menschen hinweg — gefahren in der einzigen
+  #        Verfassung, die das trennt: zwei Anker, nur EINER nimmt die Bytes;
+  #        bei zwei erfolgreichen waeren „je Mensch" und „alles hinter dem
+  #        ersten" gleich, und der Lauf saehe den Unterschied nicht.
+  #        (6) Ohne die Griffe kein Halt und kein stilles Ja. (7) „Von hier geht
+  #        es weiter" ist am ECHTEN Verteiler gemessen: nicht angemeldeter Topf
+  #        und „Bleibt nur auf diesem Geraet" sagen beide NEIN.
+  #        Abschnitt 8 faehrt den ECHTEN Aufrufer (`fanOutText`) gegen einen
+  #        Manager-Doppelgaenger — ohne ihn maesse der Lauf nur seinen eigenen
+  #        Draht gegen sich selbst, und genau daran ist sein erster M5 gruen
+  #        geblieben (s.u.).
+  #        MUTANTEN, je 3/3 rot, jeder mit dem Halt, an dem er stirbt:
+  #          M1  `message` haelt nicht mehr        -> „es gibt ueberhaupt eine haltende Zeile"
+  #          M2  die Datei haelt doch              -> „nur eine Zeile mit vollem Spiegel haelt"
+  #          M3  die Kreis-Nachricht haelt doch    -> „nur eine Zeile mit EINEM Menschen haelt"
+  #          M4  die Leitung des Gehaltenen wird doch angestossen -> Abschnitt 2
+  #          M5  `unpark` vergisst die Historie nicht -> Abschnitt 8 (der echte Draht)
+  #          M5b `unpark` raeumt NUR die Historie     -> Abschnitt 8
+  #          M6  der Halt greift ueber Menschen hinweg -> Abschnitt 5
+  #          M7  ohne Beleg wird nicht nachgesendet    -> Abschnitt 4
+  #          M10 die Quittungs-Gestalt geht ohne Ansage hinaus -> Abschnitt 9
+  #          M11 `potTravels` ignoriert den Drueck-Filter      -> Abschnitt 7
+  #          M8  durchgehende Umbenennung          -> GRUEN GEBLIEBEN 0/3
+  #        M5 WAR IN DER ERSTEN FASSUNG GRUEN, und das ist der lehrreiche: die
+  #        Abschnitte davor fahren die TUER mit einem Draht, den der Lauf selbst
+  #        schreibt — eine Mutation im Feature kam dort gar nicht vor. Erst
+  #        Abschnitt 8 macht sie lesbar (1375: ein Halt, den nichts erreicht,
+  #        sieht wie ein Beleg aus).
+  #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
+  #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3,5 s.
+  tests/stopp-beim-beleg.smoke.mjs
   # DER SCHLANKE UMSCHLAG AM DATENKANAL (1835, Card 0.70 — S1, P16). Ein Foto
   #        kostete auf der Leitung das 2,776-fache seiner Groesse: Datei-Stuecke
   #        als Base64 im Klartext (4/3), der Chiffretext als Binaer-Zeichenkette

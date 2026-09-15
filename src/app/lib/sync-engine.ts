@@ -226,6 +226,28 @@ function isPotSuppressed(pot: string): boolean {
   try { return potEmitSuppressed(pot); } catch { return false; }
 }
 
+/**
+ * Geht der Inhalt dieses Topfs von DIESEM Gerät an die eigenen weiteren Geräte?
+ *
+ * ZWEI GRÜNDE, AUS DENEN ER ES NICHT TUT, und beide sind still: Der Topf ist
+ * hier gar nicht angemeldet — dann kehrt {@link syncUpsert} oben um, und die
+ * Änderung reist nie (das ist die Sorte Ausfall, die Card 0.56 gezählt hat).
+ * Oder die Nest-Wahl dieses Geräts drückt ihn (`only-this`, „Bleibt nur auf
+ * diesem Gerät") — dann ist es kein Ausfall, sondern der ausdrückliche Wille
+ * des Menschen, und er gilt genauso.
+ *
+ * GEFRAGT WIRD DAS VON DER QUITTUNG (1818): ein Absender hört beim ersten Beleg
+ * auf zu senden und überlässt die übrigen Geräte des Empfängers dessen eigenem
+ * Abgleich — er darf das aber nur, wenn dieser Abgleich für diesen Topf
+ * überhaupt stattfindet. Die Antwort kann nur DIESES Gerät geben; von außen
+ * sieht man sie nicht. Sie steht hier und nicht bei der Nest-Schicht, weil beide
+ * Gründe hier zusammenlaufen — eine Antwort, die nur den zweiten kennte, wäre
+ * für die Hälfte der Fälle falsch (**A20**).
+ */
+export function potTravels<T>(pot: SyncPot<T>): boolean {
+  return pots.has(pot) && !isPotSuppressed(pot);
+}
+
 export function registerSyncPot<T>(spec: SyncPotSpec<T>): void {
   pots.set(spec.pot, spec as SyncPotSpec<any>);
 }

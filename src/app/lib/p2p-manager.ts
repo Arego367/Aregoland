@@ -182,6 +182,12 @@ export interface P2PIdentityInfo {
   /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
    *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
   compactWire?: number;
+  /** 1818 (Card 0.81): Die Gegenseite liest eine Empfangs-Quittung, die NEBEN den
+   *  Kennungen eine Aussage trägt („und von hier geht es an meine eigenen
+   *  Geräte weiter"). Wer sie nicht ansagt, bekommt die Quittung unverändert als
+   *  blanke Kennungs-Liste — er würde eine andere Gestalt still verwerfen und
+   *  danach seinen Warteschlangen-Eintrag nie räumen (**P16**). */
+  spreadAckCapable?: boolean;
 }
 
 /**
@@ -804,6 +810,11 @@ interface Conn {
    *  alles im alten Text-Format hinaus: ein älteres Gerät läse einen Binär-Rahmen
    *  nicht und verwürfe ihn still. */
   peerCompactWire?: number;
+  /** 1818 (Card 0.81): Die Gegenseite liest eine Quittung MIT Weitergabe-Aussage
+   *  (`spreadAckCapable`) — gesetzt und vergessen an derselben Stelle wie
+   *  {@link peerHaveCapable}. Ohne Ansage geht die blanke Kennungs-Liste hinaus,
+   *  und ohne Aussage hält dieser Absender nichts zurück. */
+  peerSpreadAckCapable?: boolean;
 }
 
 // ── Manager ──────────────────────────────────────────────────────────────────
@@ -1917,6 +1928,18 @@ export class P2PManager {
   // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
   private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
   private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
+  /**
+   * 1818 (Card 0.81): Wer auf den BELEG eines Ziels wartet — je Paar-Raum und
+   * Kennung, derselbe Schlüssel wie bei {@link pendingDeliveryAcks}.
+   *
+   * EINE EIGENE UHR, UND DAS IST ABSICHT. Sie misst dieselbe Frist wie der
+   * Quittungs-Wecker (`DELIVERY_ACK_TIMEOUT_MS`), muss aber auch dann ablaufen,
+   * wenn der gar nicht gestellt wurde — `armDeliveryAck` steigt ohne bekannte
+   * Gegenseite aus. Ein Halt, dessen Uhr fehlt, hielte für immer, und die
+   * zurückgehaltenen Geräte bekämen nie etwas (**P16**). Ihr einziger Ausgang
+   * nach Ablauf ist „kein Beleg" — also auffächern wie bisher.
+   */
+  private spreadWaiters = new Map<string, { resolve(spread: boolean): void; timer: ReturnType<typeof setTimeout> }>();
   // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen, `_ob`→`pkt_ack`) und die
   // „was kam seit X?"-Delta-Steuerpakete.
   private packetAckCb: ((roomId: string, ackIds: string[]) => void | Promise<void>) | null = null;
@@ -2533,6 +2556,45 @@ export class P2PManager {
   }
 
   /**
+   * 1818 (Card 0.81): Auf den BELEG dieses Ziels warten — „abgelegt UND von hier
+   * geht es an meine eigenen Geräte weiter".
+   *
+   * `true` gibt es nur gegen eine Gegenseite, die beides gesagt hat. Alles
+   * andere ist `false`, und zwar ohne Unterschied: keine Quittung, eine ältere
+   * Gegenseite, eine Quittung ohne Aussage, ein gedrückter Spiegel-Topf drüben.
+   * Der Absender fächert dann auf wie bisher — der sichere Ausgang braucht keine
+   * Fallunterscheidung (**S10**).
+   *
+   * WAS DIESER GRIFF NICHT IST: eine Auskunft über die Gegenseite. Er wird allein
+   * von der Zustell-Tür gerufen, um die Sendung an die übrigen Geräte DESSELBEN
+   * Menschen zu sparen; was er zurückgibt, sieht kein Nutzer und steht in keinem
+   * Zustand (**P9**).
+   */
+  awaitDeliverySpread(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): Promise<boolean> {
+    const key = `${roomId}|${msgId}`;
+    // Ein zweiter Warter auf denselben Schlüssel kann nicht entstehen: je Ziel
+    // geht eine Sendung einmal hinaus. Käme er doch, gewänne der erste — der
+    // zweite bekäme sein `false` und hielte nichts zurück.
+    if (this.spreadWaiters.has(key)) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        this.spreadWaiters.delete(key);
+        resolve(false);
+      }, timeoutMs);
+      this.spreadWaiters.set(key, { resolve, timer });
+    });
+  }
+
+  /** 1818: Einen wartenden Halt beenden — mit Beleg oder ohne. */
+  private settleSpread(key: string, spread: boolean): void {
+    const w = this.spreadWaiters.get(key);
+    if (!w) return;
+    this.spreadWaiters.delete(key);
+    clearTimeout(w.timer);
+    w.resolve(spread);
+  }
+
+  /**
    * 448ag: Sendet die automatische INTERNE Empfangs-Quittung für 1:1-Nachrichten-IDs
    * zurück an den Absender (eigener Umschlag-Typ 'msg_ack'). Bestätigt, dass eine
    * LEBENDE Gegenseite die Nachricht entgegengenommen hat — der Absender löscht
@@ -2548,9 +2610,39 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c) || msgIds.length === 0) return;
     try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msgIds), 'msg_ack');
+      // 1818 (Card 0.81): DIE ZWEITE HÄLFTE DER AUSSAGE. „Abgelegt" allein trägt
+      // den Stopp des Absenders nicht — er hört beim ersten Beleg auf zu senden
+      // und überlässt meine übrigen Geräte MEINEM Abgleich. Ob der für diese
+      // Sorte überhaupt läuft, weiß nur dieses Gerät: der Topf kann hier nicht
+      // angemeldet sein, oder der Mensch hat „Bleibt nur auf diesem Gerät"
+      // gesetzt. Beides steht in `chatMirrorTravels()`.
+      //
+      // NUR AN EINE GEGENSEITE, DIE DIE GESTALT ANGESAGT HAT. Ein älterer
+      // Absender liest `JSON.parse(text)` und prüft `Array.isArray` — ein Objekt
+      // verwürfe er still, und danach räumte er seinen Warteschlangen-Eintrag
+      // nie. Die Quittung ist der einzige Weg, auf dem er ihn losbekommt
+      // (**P16**); darum bleibt sie für ihn Zeichen für Zeichen dieselbe.
+      const spread = c.peerSpreadAckCapable === true ? await this.chatMirrorSpreads() : null;
+      const body = spread === null ? JSON.stringify(msgIds) : JSON.stringify({ ids: msgIds, spreads: spread });
+      const encrypted = await this.encryptForConn(c, body, 'msg_ack');
       c.channel.send(encrypted);
     } catch { /* Quittung ist best-effort */ }
+  }
+
+  /**
+   * Geht eine abgelegte Nachricht von DIESEM Gerät an die eigenen weiteren
+   * Geräte weiter? (1818)
+   *
+   * Dynamisch geholt wie die übrigen Nachbarn des Managers — der Spiegel hängt
+   * am Verlaufs-Speicher, und der zieht den halben Baum. Was hier wirft, heißt
+   * `false`: eine Aussage, die wir nicht belegen können, machen wir nicht
+   * (**A17**), und der Absender fächert dann auf wie bisher.
+   */
+  private async chatMirrorSpreads(): Promise<boolean> {
+    try {
+      const { chatMirrorTravels } = await import('@/app/lib/chat-mirror-sync');
+      return chatMirrorTravels();
+    } catch { return false; }
   }
 
   /**
@@ -2726,12 +2818,20 @@ export class P2PManager {
     msgIds: string[],
     packetIds: string[],
     via: 'ack' | 'ask',
+    /**
+     * 1818: Hat die Quittung gesagt, dass es von dort an die eigenen weiteren
+     * Geräte des Empfängers weitergeht? Fehlt die Aussage — ältere Gegenseite,
+     * oder sie kam als Antwort auf die Nachfrage (1816) —, gilt `false`: der
+     * Absender hält dann nichts zurück.
+     */
+    spreads = false,
   ): Promise<void> {
     if (msgIds.length) {
       for (const id of msgIds) {
         const key = `${roomId}|${id}`; // 1758: derselbe Schlüssel wie beim Stellen
         const t = this.pendingDeliveryAcks.get(key);
         if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(key); }
+        this.settleSpread(key, spreads);
       }
       noteDeliveryReceipts(roomId, msgIds, via); // Zustell-Sonde, Card 0.68
       await this.deliveryAckCb?.(roomId, msgIds);
@@ -4603,6 +4703,7 @@ export class P2PManager {
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
       payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
+      payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
       // erzeugt+gecacht (kein WASM-Load hier — nur der gecachte Pool). Je Add
@@ -4689,6 +4790,7 @@ export class P2PManager {
           c.peerDeliveryCapable = info.deliveryCapable === true;
           c.peerHaveCapable = info.haveCapable === true;
           c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
+          c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -4969,9 +5071,17 @@ export class P2PManager {
         } else if (msg.t === 'msg_ack') {
           // 448ag: Empfangs-Quittung des Empfängers — laufende Weck-Push-Timer für
           // diese IDs löschen (Zustellung bestätigt) und Status festschreiben.
+          // 1818 (Card 0.81): ZWEI GESTALTEN, und die alte bleibt Zeichen für
+          // Zeichen dieselbe — eine blanke Kennungs-Liste. Die neue trägt
+          // daneben die Aussage „und von hier geht es an meine eigenen Geräte".
+          // Ohne Aussage gilt NEIN: der Absender hält dann nichts zurück und
+          // fächert auf wie bisher (**P16** — der sichere Zustand ist der, bei
+          // dem jedes Gerät seine Sendung bekommt).
           try {
-            const ids = JSON.parse(text) as string[];
-            if (Array.isArray(ids)) await this.takeReceipts(c.roomId, ids, [], 'ack');
+            const roh = JSON.parse(text) as unknown;
+            const ids = Array.isArray(roh) ? (roh as string[]) : ((roh as { ids?: unknown })?.ids as string[] | undefined);
+            const spreads = !Array.isArray(roh) && (roh as { spreads?: unknown })?.spreads === true;
+            if (Array.isArray(ids)) await this.takeReceipts(c.roomId, ids, [], 'ack', spreads);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pkt_ack') {
           // 802 (4.77): generische Paket-Quittung (Aufgaben/Listen) — der Absender
@@ -5614,6 +5724,7 @@ export class P2PManager {
     // stehen, merkte eine Kreis-Datei für eine inzwischen ältere Gegenseite
     // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
     c.peerGroupAckCapable = undefined;
+    c.peerSpreadAckCapable = undefined; // 1818
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;

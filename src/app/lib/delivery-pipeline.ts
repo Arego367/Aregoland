@@ -662,17 +662,101 @@ const DEADLINE_WITHOUT_CAP = {
 } as const satisfies ExpiryRule;
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * Spalte 8 — hört der Absender auf, sobald EIN Gerät belegt hat?
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Sendet der Absender an JEDES Gerät des Empfängers — oder an eines, und die
+ * übrigen bekommen es über dessen eigenen Abgleich? (Deckblatt 1818, Card 0.81)
+ *
+ * WAS DIE SPALTE SPART, GEZÄHLT. Heute bekommt jedes weitere Gerät des
+ * Empfängers denselben Text ZWEIMAL: einmal aus dem Fan-out des Absenders,
+ * einmal aus dem Spiegel des Geräts, das ihn empfangen hat — denn der läuft
+ * ohnehin, für jede neu abgelegte Nachricht, gesendet wie empfangen
+ * (`chats.ts` → `setHistoryMirror`). Drüben stirbt die zweite an der
+ * Entdopplung. Aus N Sendungen des Absenders plus (N−1) Spiegel-Sendungen des
+ * Empfängers werden damit 1 plus (N−1). Gespart sind vor allem die N−1
+ * Paar-Räume samt Sitzungs-Aufbau am Gerät des ABSENDERS — nicht Bytes im Netz.
+ *
+ * ZWEI BEDINGUNGEN, UND BEIDE SIND GEMESSEN, NICHT GEGRIFFEN:
+ *
+ *  1. **Die Ziel-Liste ist EIN Mensch.** Nur `anchor-fanout` löst einen Anker in
+ *     dessen eigene Geräte auf. `anchor-only` und `person-devices` führen
+ *     MEHRERE MENSCHEN in einer Liste — dort ließe ein Stopp nicht ein
+ *     Zweitgerät aus, sondern einen Empfänger. Darum hält die Tür den Halt
+ *     ausdrücklich innerhalb einer BELEGTEN Personengruppe
+ *     ({@link DeliveryIndex.sameAccount}), und ein Ziel, das zu keinem Anker
+ *     gehört, wird nie zurückgehalten.
+ *  2. **Die Sorte hat einen eigenen Spiegel, der die Sache GANZ trägt**
+ *     (`mirror.via: "pot"` mit `payload: "full"`). Ein Spiegel ohne Bytes
+ *     (`live-bytes-only`) trägt ein Foto nicht — bei ihm wäre der Halt ein
+ *     Zustellverlust, den der Absender nicht sieht (**P16**).
+ *
+ * DASS EINE ZEILE BEIDE ERFÜLLT, HÄLT KEIN ÜBERSETZER — das ist der benannte
+ * Unterschied zu den anderen sieben Spalten. Ein `Record` erzwingt, dass die
+ * Spalte DASTEHT; dass ihr „ja" zu `targets` und `mirror` derselben Zeile passt,
+ * ist eine Beziehung zwischen Feldern. Sie misst `tests/stopp-beim-beleg.smoke.mjs`
+ * und wird rot, sobald eine Zeile „ja" sagt, ohne sie zu erfüllen.
+ *
+ * UND DER HALT IST NICHT DIE GANZE SACHE. Ein blosses Auslassen im Sende-Gang
+ * spart NICHTS: der erste Durchgang merkt jedes Ziel vor und stösst jede Leitung
+ * an, und sobald die steht, schickt der Nachsende-Flush die Nachricht doch
+ * dorthin. Zum Halt gehört darum beides — die Leitung des zurückgehaltenen
+ * Geräts NICHT anzustossen, und seinen vorgemerkten Eintrag wegzunehmen, sobald
+ * der Beleg da ist. Das ist die Bewegung, die `device-sync.ts`
+ * (`removeDeviceSyncOutbox`) schon fährt, eine Ebene höher (**A13**).
+ */
+export type SpreadRule =
+  | {
+      /**
+       * Der Absender sendet an den ANKER und hält die übrigen Geräte DESSELBEN
+       * Menschen zurück, bis dessen Beleg da ist.
+       *
+       * Der Beleg ist die Empfangs-Quittung mit ihrer zweiten Aussage: abgelegt
+       * (1844) UND von dort geht es in den Abgleich des Empfängers
+       * ({@link DeliveryWire.awaitSpread}). Kommt er, fällt der vorgemerkte
+       * Eintrag der übrigen Geräte weg und keines wird geweckt. Kommt er nicht —
+       * Frist um, ältere Gegenseite, gedrückter Spiegel-Topf drüben —, laufen
+       * genau diese Ziele nachträglich durch denselben Sende-Gang wie heute,
+       * samt Weckruf. **Der Rückfall ist der heutige Zustand**, und er braucht
+       * keine eigene Entscheidung (**S10**).
+       *
+       * Der Absender WARTET dabei nie: `deliver` kommt zurück, sobald der Anker
+       * versorgt ist; der Halt löst sich daneben auf.
+       */
+      stops: "at-first-filed";
+    }
+  /** Diese Sorte fächert auf wie bisher — `why` sagt, warum ein Halt hier nicht trüge. */
+  | { stops: "never"; why: string };
+
+/**
+ * Warum eine Sorte mit mehreren Menschen in der Ziel-Liste nie stoppt — derselbe
+ * Grund für sieben Zeilen, darum einmal (wie {@link GROUP_ASK_WHY}).
+ */
+const MANY_PEOPLE_SPREAD_WHY =
+  "In der Ziel-Liste dieser Sorte stehen MEHRERE MENSCHEN, keine Geschwister-Geräte eines Menschen (`anchor-only` bzw. `person-devices`). Ein Halt liesse hier keine Zweitgeräte aus, sondern Empfänger — und niemandes Abgleich holte das nach, weil der Abgleich nur zwischen den EIGENEN Geräten läuft.";
+
+/** Warum ein Spiegel ohne Bytes keinen Halt trägt — derselbe Grund für drei Zeilen. */
+const NO_BYTES_SPREAD_WHY =
+  "Der Spiegel dieser Sorte trägt die Bytes nicht über die Warteschlange (`live-bytes-only`) — ein weiteres Gerät, das gerade nicht da war, bekäme sie nie nach. Ein Halt wäre damit genau der Zustellverlust, den der Absender nicht sieht (**P16**). Ob und wie eine Datei die übrigen Geräte erreicht, ist eine eigene Entscheidung (Aras, 1801w: erst Text, über Dateien wird nach der Diagnose entschieden — 1828/1829/1830).";
+
+/** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
+const NO_MIRROR_SPREAD_WHY =
+  "Diese Sorte hat gar keinen eigenen Spiegel (`mirror.via: \"none\"`) — es gibt keinen Abgleich, an den der Absender die übrigen Geräte abgeben könnte.";
+
+/* ────────────────────────────────────────────────────────────────────────────
  * Die Zeile
  * ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Eine vollständige Sorten-Zeile: alle sieben Spalten, keine optional.
+ * Eine vollständige Sorten-Zeile: alle acht Spalten, keine optional.
  *
  * Kein Feld ist `?`. Das ist der Riegel — wer eine Sorte anlegt und eine Spalte
  * offen lässt, bekommt einen Übersetzungsfehler, keine stille Vorgabe. Die
- * sechste (`ask`) kam mit 1816 dazu, die siebte (`expiry`) mit 1831, und beide
- * genau so: jede Zeile musste sie im selben Zug beantworten, auch die, die
- * nicht fragt und die, die gar nicht wartet.
+ * sechste (`ask`) kam mit 1816 dazu, die siebte (`expiry`) mit 1831, die achte
+ * (`spread`) mit 1818 — alle drei genau so: jede Zeile musste sie im selben Zug
+ * beantworten, auch die, die nicht fragt, die gar nicht wartet und die, die
+ * ihren Halt nicht tragen kann.
  */
 export interface DeliveryRule {
   targets: TargetRule;
@@ -682,6 +766,7 @@ export interface DeliveryRule {
   offline: OfflineRule;
   ask: AskRule;
   expiry: ExpiryRule;
+  spread: SpreadRule;
 }
 
 /**
@@ -721,6 +806,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "message-ack" },
     expiry: DEADLINE_WITH_CAP,
+    // 1818: die EINZIGE Zeile, die heute halten darf — und sie erfüllt beide
+    // Bedingungen aus `SpreadRule`: `anchor-fanout` löst EINEN Menschen in seine
+    // Geräte auf, und der Spiegel trägt den Text GANZ (`payload: "full"`, über
+    // die Warteschlange, seit der Speicher-Tür 1685f auch dauerhaft).
+    spread: { stops: "at-first-filed" },
   },
 
   /**
@@ -750,6 +840,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // das, obwohl die Gegenseite sie hat, wenn nur ihre Quittung verlorenging.
     ask: { asks: "before-resend", by: "message-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: NO_BYTES_SPREAD_WHY },
   },
 
   /**
@@ -802,6 +893,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -841,6 +933,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -860,6 +953,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -879,6 +973,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -916,6 +1011,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -960,6 +1056,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "before-resend", by: "door-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
@@ -990,6 +1087,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       ends: "nothing-waits",
       why: "Ein Anruf wartet nicht (`parkAt: \"none\"`) — es gibt keinen Eintrag, dessen Versuchen enden könnte. Das Klingel-Fenster ist die Frist, und es steht in der Offline-Spalte: 20 s, dann „nicht erreichbar\". Eine Zahl hier wäre eine zweite Frist neben jener.",
     },
+    spread: { stops: "never", why: NO_MIRROR_SPREAD_WHY },
   },
 
   /**
@@ -1022,6 +1120,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       ends: "nothing-waits",
       why: "Das Gruppen-Klingeln wartet nicht (`parkAt: \"none\"`) — wie beim 1:1-Anruf ist das Klingel-Fenster die Frist, und es steht in der Offline-Spalte. Ein Klingeln, das zehn Minuten später nachgeholt wird, ist schlimmer als keines.",
     },
+    spread: { stops: "never", why: `${NO_MIRROR_SPREAD_WHY} ${MANY_PEOPLE_SPREAD_WHY}` },
   },
 
   /**
@@ -1059,6 +1158,10 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     expiry: {
       ends: "nothing-waits",
       why: "Das Haus wartet beim Absender nicht (`parkAt: \"none\"`): Der Beitrag geht einmal in den Relay-Raum, der Server puffert nicht (**S2**), und was verpasst wurde, holen die Mitglieder über ihre Hochwasser-Marke. Es gibt nichts, dessen Versuchen enden könnte — und darum auch nichts, was als „nicht zugestellt\" liegen bliebe. Der Haus-Transport ist als Ganzes offen (1646); eine Frist hier zu erfinden hieße, etwas zuzusagen, was diese Zeile nicht ausführt.",
+    },
+    spread: {
+      stops: "never",
+      why: `${NO_MIRROR_SPREAD_WHY} Und diese Sorte fächert beim Absender gar nicht auf (\`server-relay\`) — es gibt kein zweites Ziel, das ein Halt auslassen könnte.`,
     },
   },
 
@@ -1120,6 +1223,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // MIR selbst quittiert hat.
     ask: { asks: "before-resend", by: "message-ack" },
     expiry: DEADLINE_WITH_CAP,
+    // 1818: Der Halt hätte hier keine Bedeutung, und das ist gemessen (Bedingung 4
+    // des Deckblatts): `buildGroupRecipients` bildet je MITGLIED genau einen
+    // Paar-Raum aus der kanonischen Kennung der Person — in der Ziel-Liste steht
+    // kein einziges Geschwister-Gerät. Es gibt nichts zu halten; ein Halt, der
+    // trotzdem griffe, liesse Mitglieder aus.
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -1153,6 +1262,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     // weil ein unnötiges Nachsenden das ganze Foto noch einmal überträgt.
     ask: { asks: "before-resend", by: "message-ack" },
     expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
   },
 
   /**
@@ -1186,6 +1296,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
     expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
   /**
@@ -1221,6 +1332,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
     expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
   /**
@@ -1253,6 +1365,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     offline: { then: "queue-and-wake" },
     ask: { asks: "never", why: GROUP_ASK_WHY },
     expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
   },
 };
 
@@ -1475,10 +1588,16 @@ export interface DeliveryWire {
    * Den vorgemerkten Eintrag dieses Ziels wieder wegnehmen — die Gegenseite von
    * {@link park}.
    *
-   * Gerufen NUR bei `clearedBy: "own-send-ok"`, und nur für ein Ziel, das
-   * vorgemerkt war und dessen `send()` dann `true` gab. Eine Sorte, deren
-   * Eintrag die Empfangs-Quittung räumt, bekommt ihn nie — dort wäre „gesendet"
-   * genau der Halb-Erfolg, den die Warteschlange abfangen soll (**P16**).
+   * ZWEI ANLÄSSE, und sie schliessen sich nicht aus:
+   *
+   *  - `clearedBy: "own-send-ok"` — für ein Ziel, das vorgemerkt war und dessen
+   *    `send()` dann `true` gab. Eine Sorte, deren Eintrag die Empfangs-Quittung
+   *    räumt, bekommt ihn aus DIESEM Anlass nie: dort wäre „gesendet" genau der
+   *    Halb-Erfolg, den die Warteschlange abfangen soll (**P16**).
+   *  - `spread: "at-first-filed"` (1818) — für ein zurückgehaltenes
+   *    Geschwister-Gerät, nachdem der Anker BELEGT hat. Hier ist es kein
+   *    Halb-Erfolg, sondern das Gegenteil: der Eintrag fällt weg, WEIL ein
+   *    anderes Gerät desselben Menschen die Sache hat und sie weitergibt.
    *
    * PFLICHT für jede `own-send-ok`-Sorte mit `park`, auch wenn der Übersetzer
    * das nicht erzwingen kann: wer ihn weglässt, tauscht den stillen Verlust
@@ -1494,6 +1613,27 @@ export interface DeliveryWire {
    * überträgt.
    */
   acknowledges?(target: DeliveryTarget): boolean;
+  /**
+   * Auf den BELEG dieses Ziels warten — nur für `spread: "at-first-filed"`
+   * (1818).
+   *
+   * `true` heisst: die Gegenseite hat die Sache ABGELEGT (1844) und gibt sie von
+   * dort an ihre eigenen weiteren Geräte weiter. Nur dann darf die Tür die
+   * übrigen Geräte DESSELBEN Menschen fallen lassen.
+   *
+   * `false` ist der Sammel-Ausgang und braucht keine Unterscheidung: keine
+   * Quittung binnen der Frist, eine ältere Gegenseite, eine Quittung ohne die
+   * Aussage, ein gedrückter Spiegel-Topf drüben. Die Tür fächert dann
+   * nachträglich auf — genau so, wie sie es ohne diese Spalte getan hätte
+   * (**S10**).
+   *
+   * Fehlt der Griff, hält die Tür gar nichts zurück: die Zeile sagt, was
+   * passieren SOLL, der Aufrufer liefert das Werkzeug dafür. Dass nichts
+   * gehalten wurde, steht dann im Ergebnis ({@link DeliveryOutcome.heldDeviceIds}
+   * bleibt leer) statt in einem stillen Erfolg — dieselbe Bewegung wie bei
+   * `mirrored` (**P16**).
+   */
+  awaitSpread?(target: DeliveryTarget, ack: AckId): Promise<boolean>;
   /** In die Sende-Historie eintragen bzw. als gesendet markieren. */
   note?(target: DeliveryTarget, phase: DeliveryPhase): void;
   /** Ein Ziel wecken, das live nicht erreicht wurde. */
@@ -1518,6 +1658,28 @@ export interface DeliveryOutcome {
   parkedDeviceIds: string[];
   /** Ziele, die wirklich geweckt wurden. */
   wokenDeviceIds: string[];
+  /**
+   * Ziele, die diese Zustellung ZURÜCKGEHALTEN hat (1818) — nicht angestossen,
+   * nicht gesendet, nicht geweckt, aber vorgemerkt.
+   *
+   * Sie sind weder zugestellt noch „pending": ihre Sendung ist nicht
+   * fehlgeschlagen, sie wurde bewusst nicht versucht, weil ein anderes Gerät
+   * desselben Menschen sie bekommt und weitergibt. Was aus ihnen wird,
+   * entscheidet sich NACH diesem Ergebnis — der Absender wartet darauf nicht
+   * (CEO, 1818d).
+   */
+  heldDeviceIds: string[];
+  /**
+   * Wann die Halte dieser Zustellung zu Ende sind — `null`, wenn keines lief.
+   *
+   * DER ABSENDER WARTET NICHT DARAUF, und keine Anzeige hängt daran (1834): was
+   * er von seiner Sendung sieht, entscheidet der Anker-Zweig. Es steht hier,
+   * damit das offene Ende nicht unsichtbar ist — eine Zustellung, die nach ihrem
+   * Ergebnis noch etwas tut, sagt das, statt es zu verschweigen (**P16**). Wer
+   * es ignoriert, verliert nichts; ein Prüflauf misst daran, statt auf Zeit zu
+   * hoffen.
+   */
+  heldSettled: Promise<void> | null;
   /**
    * Ob der eigene Spiegel in DIESEM Aufruf gelaufen ist.
    *
@@ -1747,11 +1909,48 @@ export async function deliver(
   // bleibt, ist als Raum-String vorgemerkt und geht über die Nachsende-Tür
   // wieder hinaus — dort bekommt es seinen eigenen Ausweis und wird gemeldet.
   // Ein Ziel, das jemand aus dem Ergebnis aufhebt, sendet danach nichts mehr.
+  //
+  // EINE AUSNAHME, UND SIE ZIEHT SELBST EIN (1818): ein ZURÜCKGEHALTENES Ziel
+  // ist noch nicht fertig — kommt der Beleg des Ankers nicht, geht die Sendung
+  // nachträglich doch an es hinaus, und dafür braucht sie seinen Ausweis. Er
+  // gilt also bis zum Ende des Halts und wird dort eingezogen, nicht hier. Die
+  // Frist des Halts ist die des Quittungs-Fensters; ein Ausweis, den niemand
+  // mehr einzöge, kann daraus nicht entstehen.
+  const gehalten = new Set<string>();
   try {
-    return await deliverToTargets(kind, req, wire, targets);
+    return await deliverToTargets(kind, req, wire, targets, gehalten);
   } finally {
-    for (const t of targets) doorIssuer.revoke(t.room);
+    for (const t of targets) if (!gehalten.has(t.deviceId)) doorIssuer.revoke(t.room);
   }
+}
+
+/**
+ * Die BELEGTEN Personengruppen einer Ziel-Liste — je Anker die weiteren Geräte
+ * DESSELBEN Menschen (1818).
+ *
+ * Gefragt wird die Empfänger-Tür im Beweis-Modus ({@link buildDeliveryIndex}),
+ * nicht die Reihenfolge der Liste. Die Reihenfolge stimmt heute (der Anker steht
+ * vorn, `call-targets.ts` → `collect`) — aber ein Halt, der sich darauf
+ * verliesse, kippte still, sobald jemand die Auflösung umbaut. Ein Ziel, das zu
+ * KEINEM Anker belegbar gehört (ein server-aufgelöstes Verwalter-Gerät etwa),
+ * steht in keiner Gruppe und wird darum nie zurückgehalten.
+ *
+ * Gehört ein Gerät zu zwei Ankern, bekommt es der erste: zweimal zurückgehalten
+ * werden kann es nicht, und wer es freigibt, muss eindeutig sein.
+ */
+function personenGruppen(targets: readonly DeliveryTarget[]): Map<string, DeliveryTarget[]> {
+  const index = buildDeliveryIndex();
+  const vergeben = new Set<string>();
+  const out = new Map<string, DeliveryTarget[]>();
+  for (const anker of targets) {
+    if (!anker.isAnchor) continue;
+    const gruppe = targets.filter(
+      (t) => !t.isAnchor && !vergeben.has(t.deviceId) && index.sameAccount(anker.deviceId, t.deviceId),
+    );
+    for (const t of gruppe) vergeben.add(t.deviceId);
+    out.set(anker.deviceId, gruppe);
+  }
+  return out;
 }
 
 /** Der Rumpf von {@link deliver}, nachdem die Ziele feststehen. */
@@ -1760,6 +1959,8 @@ async function deliverToTargets(
   req: DeliveryRequest,
   wire: DeliveryWire,
   targets: DeliveryTarget[],
+  /** 1818: Wessen Ausweis diese Zustellung NICHT einzieht — der Halt tut es. */
+  gehalten: Set<string>,
 ): Promise<DeliveryOutcome> {
   const rule = DELIVERY_RULES[kind];
   // DIE SONDE (Card 0.68). `null`, solange sie aus ist — dann steht jede
@@ -1824,12 +2025,70 @@ async function deliverToTargets(
         ? "peer-no"
         : "yes";
 
-  const park = async (target: DeliveryTarget): Promise<void> => {
+  const park = async (target: DeliveryTarget, senke: string[] = parkedDeviceIds): Promise<void> => {
     if (!wire.park) return;
     // `false` heisst „hier wurde nichts vorgemerkt" und bleibt darum aus dem
     // Ergebnis; alles andere (auch `undefined`) gilt als vorgemerkt.
     if ((await wire.park(target, ackFuer(target))) === false) return;
-    parkedDeviceIds.push(target.deviceId);
+    senke.push(target.deviceId);
+  };
+
+  // DER HALT (1818, Spalte 8). Nur, wenn die Zeile ihn trägt UND der Aufrufer
+  // die zwei Griffe dafür mitgibt — die Zeile sagt, was passieren SOLL, das
+  // Werkzeug kommt vom Feature. Fehlt eines, bleibt `heldDeviceIds` leer, und
+  // die Tür tut genau, was sie ohne die Spalte täte (**P16**: kein stilles Ja).
+  const haelt = rule.spread.stops === "at-first-filed" && !!wire.awaitSpread && !!wire.unpark;
+  const gruppen = haelt ? personenGruppen(targets) : null;
+  const haltekandidat = new Set<string>();
+  if (gruppen) for (const g of gruppen.values()) for (const t of g) haltekandidat.add(t.deviceId);
+  const heldDeviceIds: string[] = [];
+  const halte: Promise<void>[] = [];
+
+  /**
+   * EIN Ziel versorgen — senden, buchen, bei Fehlschlag nachträglich vormerken.
+   *
+   * Steht als eigener Ausdruck, weil es ihn ZWEIMAL braucht: im zweiten
+   * Durchgang und noch einmal, wenn ein Halt ohne Beleg endet. Zwei Kopien
+   * liefen auseinander, sobald jemand eine anfasst (**A20**) — und die zweite
+   * wäre genau die, die niemand fährt, solange die Belege kommen.
+   *
+   * Die Senken sind Argumente statt fester Listen: das Ergebnis der Zustellung
+   * ist längst beim Aufrufer, wenn der Halt endet. Ihm dort noch in seine Listen
+   * zu schreiben hiesse, eine Antwort nachträglich zu ändern, die er schon
+   * gelesen hat.
+   */
+  const versorge = async (
+    target: DeliveryTarget,
+    vorgemerkt: boolean,
+    senkePending: string[],
+    senkeParked: string[],
+  ): Promise<boolean> => {
+    probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
+    const ok = await wire.send(target, ackFuer(target));
+    if (ok) {
+      if (history === "on-send") wire.note?.(target, "sent");
+      // „Gesendet = raus" räumt die TÜR, nicht der nächste Nachsende-Lauf —
+      // sonst ginge nach einer vollständig gelungenen Sendung alles noch
+      // einmal hinaus (siehe {@link ClearRule}). Nur für eine Sorte, die auf
+      // keine Quittung wartet: dort wäre `true` genau der Halb-Erfolg, den die
+      // Warteschlange abfangen soll.
+      const i = senkeParked.indexOf(target.deviceId);
+      if (i >= 0 && parkAt !== "none" && rule.durability.clearedBy === "own-send-ok") {
+        await wire.unpark?.(target, ackFuer(target));
+        senkeParked.splice(i, 1);
+      }
+    } else {
+      senkePending.push(target.deviceId);
+      if (!vorgemerkt && parkAt !== "none") {
+        await park(target, senkeParked);
+        bucheBeimVormerken(target);
+      }
+    }
+    // Nicht angenommen UND den Ausweis nie vorgelegt heisst: der Weg hat mit
+    // etwas anderem gesendet und wurde abgewiesen — in der Karte stand das
+    // bisher wie ein gewoehnlicher Fehlversuch da (1825z).
+    probe?.sent(target, ok, senkeParked.includes(target.deviceId), !ok && !sendRoomWasUsed(target.room));
+    return ok;
   };
 
   // ERSTER DURCHGANG: vormerken, BEVOR das erste Ziel etwas bekommt.
@@ -1847,47 +2106,113 @@ async function deliverToTargets(
   // frischen Eintrag mit.
   const parkedBefore = new Set<string>();
   for (const target of targets) {
-    wire.ensure?.(target);
+    // 1818: DIE LEITUNG EINES HALTEKANDIDATEN BLEIBT ZU. Sie anzustossen wäre
+    // das halbe Gegenteil des Halts: `ensureFreshConnection` baut genau den
+    // Paar-Raum auf, den er sparen soll — und sobald der steht, schickt der
+    // Nachsende-Flush die vorgemerkte Sendung doch dorthin. Gemessen ist das der
+    // Unterschied zwischen „spart nichts" und „spart die N−1 Sitzungen".
+    // Gebraucht wird sie erst, wenn der Halt OHNE Beleg endet; dann stösst
+    // `loeseHaltAuf` sie an, unmittelbar vor dem Senden.
+    if (!haltekandidat.has(target.deviceId)) wire.ensure?.(target);
     if (!parksBefore(target)) continue;
     parkedBefore.add(target.deviceId);
     await park(target);
     bucheBeimVormerken(target);
   }
 
+  // Weck-Anweisung und Deckel stehen VOR dem zweiten Durchgang: ein Halt, der
+  // ohne Beleg endet, weckt mit derselben Anweisung und demselben Deckel nach.
+  const how = wakeInstructionFor(kind, req.revoke === true);
+  const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
+
   // ZWEITER DURCHGANG: senden.
-  for (const target of targets) {
+  //
+  // 1818: Bei einer Sorte MIT Halt gehen die Anker zuerst — ihr Beleg entscheidet
+  // ja über ihre Gruppe. Heute ändert das an der Reihenfolge nichts (der Anker
+  // steht ohnehin vorn); aufgeschrieben steht sie trotzdem, damit der Halt nicht
+  // an einer Eigenschaft hängt, die eine andere Datei jederzeit umstellen kann.
+  const reihenfolge = gruppen
+    ? [...targets.filter((t) => gruppen.has(t.deviceId)), ...targets.filter((t) => !gruppen.has(t.deviceId))]
+    : targets;
+  for (const target of reihenfolge) {
+    if (gehalten.has(target.deviceId)) continue; // zurückgehalten — siehe unten
     const before = parkedBefore.has(target.deviceId);
-    probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
-    const ok = await wire.send(target, ackFuer(target));
-    if (ok) {
-      delivered = true;
-      if (history === "on-send") wire.note?.(target, "sent");
-      // „Gesendet = raus" räumt die TÜR, nicht der nächste Nachsende-Lauf —
-      // sonst ginge nach einer vollständig gelungenen Sendung alles noch
-      // einmal hinaus (siehe {@link ClearRule}). Nur für eine Sorte, die auf
-      // keine Quittung wartet: dort wäre `true` genau der Halb-Erfolg, den die
-      // Warteschlange abfangen soll.
-      const i = parkedDeviceIds.indexOf(target.deviceId);
-      if (i >= 0 && rule.durability.parkAt !== "none" && rule.durability.clearedBy === "own-send-ok") {
-        await wire.unpark?.(target, ackFuer(target));
-        parkedDeviceIds.splice(i, 1);
+    const ok = await versorge(target, before, pendingDeviceIds, parkedDeviceIds);
+    if (ok) delivered = true;
+    // DER HALT: dieses Ziel ist ein Anker, die Leitung hat seine Bytes genommen —
+    // also bekommen die übrigen Geräte DESSELBEN Menschen von hier erst einmal
+    // nichts. Sie bleiben vorgemerkt (der Halt kann ohne Beleg enden), ihre
+    // Leitung bleibt zu, und geweckt werden sie nicht: sie stehen in keiner
+    // `pendingDeviceIds`, weil ihre Sendung nicht fehlgeschlagen ist — sie wurde
+    // bewusst nicht versucht.
+    const gruppe = ok ? gruppen?.get(target.deviceId) : undefined;
+    if (gruppe?.length) {
+      // Reihenfolge mit Absicht: erst vermerken, dass der Ausweis dieser Ziele
+      // NICHT von `deliver` eingezogen wird, dann den Halt anstossen (er zieht
+      // ihn ein), erst danach die Sonde. Andersherum koennte eine Zeile in der
+      // Sonde dazwischenfahren, und ein Ausweis bliebe stehen, den niemand mehr
+      // einzoege (1825y).
+      for (const t of gruppe) {
+        gehalten.add(t.deviceId);
+        heldDeviceIds.push(t.deviceId);
       }
-    } else {
-      pendingDeviceIds.push(target.deviceId);
-      if (!before && parkAt !== "none") {
-        await park(target);
-        bucheBeimVormerken(target);
-      }
+      halte.push(loeseHaltAuf(target, gruppe));
+      for (const t of gruppe) probe?.held(t, target);
     }
-    // Nicht angenommen UND den Ausweis nie vorgelegt heisst: der Weg hat mit
-    // etwas anderem gesendet und wurde abgewiesen — in der Karte stand das
-    // bisher wie ein gewoehnlicher Fehlversuch da (1825z).
-    probe?.sent(target, ok, parkedDeviceIds.includes(target.deviceId), !ok && !sendRoomWasUsed(target.room));
   }
 
-  const how = wakeInstructionFor(kind, req.revoke === true);
+  /**
+   * Das Ende eines Halts — daneben, nie im Weg des Absenders (CEO, 1818d).
+   *
+   * Mit Beleg fällt der vorgemerkte Eintrag der zurückgehaltenen Geräte weg; ihr
+   * Mensch hat die Sache und gibt sie über seinen eigenen Abgleich weiter. Ohne
+   * Beleg laufen genau diese Ziele durch denselben Sende-Gang wie ohne die
+   * Spalte — Leitung anstossen, senden, bei Fehlschlag wecken. Der Rückfall ist
+   * der heutige Zustand.
+   */
+  async function loeseHaltAuf(anker: DeliveryTarget, gruppe: DeliveryTarget[]): Promise<void> {
+    let beleg = false;
+    try {
+      beleg = (await wire.awaitSpread?.(anker, ackFuer(anker))) === true;
+    } catch {
+      // Was hier wirft, ist kein Beleg. Der Sammel-Ausgang ist der sichere.
+      beleg = false;
+    }
+    try {
+      if (beleg) {
+        for (const t of gruppe) {
+          await wire.unpark?.(t, ackFuer(t));
+          probe?.released(t, true, null);
+        }
+        return;
+      }
+      // Ohne Beleg: nachträglich auffächern. Eigene Senken — das Ergebnis dieser
+      // Zustellung liegt längst beim Aufrufer.
+      const nachPending: string[] = [];
+      const nachParked = gruppe.filter((t) => parkedBefore.has(t.deviceId)).map((t) => t.deviceId);
+      for (const t of gruppe) {
+        wire.ensure?.(t);
+        const ok = await versorge(t, parkedBefore.has(t.deviceId), nachPending, nachParked);
+        probe?.released(t, false, ok);
+      }
+      if (how && wire.wake && rule.wake.via !== "none") {
+        const audience =
+          rule.wake.audience === "all" ? gruppe : gruppe.filter((t) => nachPending.includes(t.deviceId));
+        for (const t of cap === null ? audience : audience.slice(0, cap)) {
+          const mark = probe?.wakeMark() ?? 0;
+          const woken = wire.wake(t, how);
+          probe?.woke(t, how, mark);
+          await woken;
+        }
+      }
+    } finally {
+      // Der Ausweis eines zurückgehaltenen Ziels gilt bis hierher — und keinen
+      // Zug länger (1825y).
+      for (const t of gruppe) doorIssuer.revoke(t.room);
+    }
+  }
+
   let wakeAudience = 0;
-  const cap = rule.wake.via === "wakeup" ? rule.wake.capPerSend : null;
   if (how && wire.wake) {
     const audience =
       rule.wake.via === "none"
@@ -1910,5 +2235,20 @@ async function deliverToTargets(
 
   probe?.close({ parkedDeviceIds, wokenDeviceIds, how, canWake: !!wire.wake, wakeAudience, wakeCap: cap });
 
-  return { delivered, targets, pendingDeviceIds, parkedDeviceIds, wokenDeviceIds, mirrored };
+  return {
+    delivered,
+    targets,
+    pendingDeviceIds,
+    parkedDeviceIds,
+    wokenDeviceIds,
+    heldDeviceIds,
+    // KEIN Fehler nach aussen, und das ist kein Verschlucken: ein Halt, der
+    // wirft, hat seine Ausweise im `finally` schon eingezogen und die Sendung
+    // liegen lassen — die Warteschlange traegt sie weiter (**P16**). Den
+    // Aufrufer trifft das nicht: er wartet auf dieses Feld nicht, und eine
+    // Zusage, die niemand abholt, duerfte nicht als unbehandelte Ablehnung
+    // stehen bleiben.
+    heldSettled: halte.length ? Promise.all(halte).then(() => undefined, () => undefined) : null,
+    mirrored,
+  };
 }

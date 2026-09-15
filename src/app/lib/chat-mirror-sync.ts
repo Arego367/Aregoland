@@ -51,7 +51,7 @@
  * Blase dort auf Antippen von einem eigenen Gerät, das sie hat (1830).
  */
 
-import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { definePot, potTravels, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { hasMedia, resolveMediaDataUrl, internalizeMedia, fillMissingChatMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
@@ -298,6 +298,27 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
 function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
   if (message.type === "call" && message.sender !== "me") return;
   mirrorChatMessage(resolveCanonicalRoomId(roomId, loadIdentity()?.deviceId), message);
+}
+
+/**
+ * Geht eine soeben abgelegte Nachricht von DIESEM Gerät an die eigenen weiteren
+ * Geräte weiter?
+ *
+ * DIE FRAGE STELLT DIE EMPFANGS-QUITTUNG (1818, Card 0.81). Ein Absender hört
+ * beim ersten Beleg auf zu senden und überlässt die übrigen Geräte des
+ * Empfängers dessen eigenem Abgleich; belegen kann nur das empfangende Gerät,
+ * dass es diesen Abgleich auch wirklich fährt. Zwei Gründe, aus denen es ihn
+ * nicht fährt, stecken in {@link potTravels} — der Topf ist nicht angemeldet
+ * (App noch nicht so weit), oder der Mensch hat „Bleibt nur auf diesem Gerät"
+ * gesetzt und will genau das nicht.
+ *
+ * SIE STEHT HIER, WEIL DER TOPF-NAME HIER STEHT. Ein Aufrufer, der sie selbst
+ * aus `definePot("chat_message")` zusammensetzte, hätte den zweiten Namen für
+ * dieselbe Sache — und der läuft weg, sobald jemand den ersten anfasst
+ * (**A20**).
+ */
+export function chatMirrorTravels(): boolean {
+  return potTravels(POT_CHAT_MESSAGE);
 }
 
 export function initChatMirrorSync(): void {

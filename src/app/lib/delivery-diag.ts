@@ -90,6 +90,11 @@ export const PROBE_TEXT = {
   notParked: "nicht vorgemerkt",
   parkedNowhere: "NICHT vorgemerkt — liegt nirgends",
   keptNowhere: "wird nicht aufgehoben (die Sorte hält nichts vor)",
+  held: "zurückgehalten — ein anderes Gerät dieses Menschen bekommt es und gibt es weiter",
+  heldWaitsFor: "wartet auf den Beleg von",
+  releasedFiled: "freigegeben: der Anker hat belegt, der Eintrag faellt weg",
+  releasedSent: "ohne Beleg nachgesendet: angenommen",
+  releasedNotReached: "ohne Beleg nachgesendet: nicht erreicht",
   receiptExpected: "Quittung erwartet",
   receiptSortNo: "diese Sorte quittiert nicht",
   receiptPeerNo: "diese Gegenseite quittiert Dateien nicht (ältere Fassung)",
@@ -613,6 +618,22 @@ export interface DeliveryProbe {
   wakeMark(): number;
   /** Direkt nach einem Weck-Aufruf, im selben synchronen Zug. */
   woke(target: DeliveryTarget, how: WakeInstruction, mark: number): void;
+  /**
+   * 1818: Dieses Ziel wurde ZURÜCKGEHALTEN — nicht angestossen, nicht gesendet,
+   * nicht geweckt, aber vorgemerkt. `anker` ist das Gerät, auf dessen Beleg der
+   * Halt wartet.
+   */
+  held(target: DeliveryTarget, anker: DeliveryTarget): void;
+  /**
+   * 1818: Der Halt dieses Ziels ist zu Ende. `beleg` sagt, ob der Anker belegt
+   * hat (dann fällt der Eintrag weg und `ok` ist `null`); sonst steht in `ok`,
+   * ob die nachträgliche Sendung angenommen wurde.
+   *
+   * Die Zeile kommt NACH der Zusammenfassung dieser Zustellung — der Halt endet
+   * bis zu einem Quittungs-Fenster später, und der Absender wartet darauf nicht.
+   * Sie trägt dieselbe Nummer, damit sie sich zuordnen lässt.
+   */
+  released(target: DeliveryTarget, beleg: boolean, ok: boolean | null): void;
   /** Am Ende der Zustellung. */
   close(out: DeliveryProbeClose): void;
 }
@@ -731,6 +752,20 @@ export function openDeliveryProbe(
       });
       if (note) void done.then(note.line.resolve);
       lines.push(done);
+    },
+
+    held(target, anker) {
+      logDiag(
+        PROBE,
+        prefix(target),
+        [T.held, `device=${shortId(target.deviceId)}`, `${T.heldWaitsFor} ${shortId(anker.deviceId)}`].join(" · "),
+      );
+    },
+
+    released(target, beleg, ok) {
+      const seit = fmtMs(Date.now() - started);
+      const was = beleg ? T.releasedFiled : ok === true ? T.releasedSent : T.releasedNotReached;
+      logDiag(PROBE, prefix(target), [`${was} nach ${seit}`, `device=${shortId(target.deviceId)}`].join(" · "));
     },
 
     wakeMark,
