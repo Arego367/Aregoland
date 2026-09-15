@@ -143,6 +143,34 @@
 //   hier nicht aufgeführt: sie sterben an denselben Halten wie N1/N2 und
 //   belegen darum nichts, was die oben nicht schon belegen.
 //
+//   NACHGETRAGEN IN 1617 SCHRITT T/X, F4a-F4e: was nach einer ECHTEN
+//   Konto-Löschung antwortet. Der CEO hatte es ausdrücklich VOR dem Riegel
+//   verlangt („bevor du einen Riegel baust, der nichts riegelt"); bis hier war
+//   die Löschung nur nachgebildet, und F2 oben seedet die Frist von Hand.
+//
+//   Gemessen ist das Gegenteil dessen, was der Riegel nahelegt: der Antrag
+//   fällt auf **403 `not_space_founder`**, die Annahme auf **404
+//   `unknown_request`** — der `founder_gone`-Riegel kommt gar nicht zum Zug.
+//   Zwei frühere Wirkungen greifen vorher (Leerung der Kennung, Aufräumen der
+//   Antrags-Zeile). Dass er trotzdem nicht tot ist, belegt P1: nimmt man die
+//   Leerung weg, fällt derselbe Antrag auf **409 `founder_gone`** — abgelesen,
+//   nicht geschlossen. Die Riegel stapeln.
+//
+//   ZAHLEN (gemessen 15.09.2026 gegen 0a4a9e3f, je 5 Läufe):
+//     heil: 5/5 grün (115 Halte). Vier Mutanten:
+//       P1 die Anker-Leerung ist ausgebaut ......... 5/5 rot, an F4b+F4d
+//       P2 die Antrags-Aufräumung ist ausgebaut .... 5/5 rot, an F4c+F4e (+J3)
+//       P3 die Frist wird gar nicht gesetzt ........ 5/5 rot, an F4b
+//       P4 ein DELETE mit OR wird zu zwei getrennten 0/5 rot — MUSS grün bleiben
+//     **F4a hat keinen eigenen Mutanten und braucht keinen** — es ist die
+//     Vorbedingung (steht ein FREIGEGEBENER Antrag?). Ohne sie misst F4e nur,
+//     dass ein nie freigegebener nicht angenommen wird. Beim ersten Anlauf fiel
+//     die Freigabe unbemerkt auf 400, weil die Notiz zu kurz war — genau der
+//     Fall, den F4a seitdem laut macht.
+//     P4 ist der wichtige: er baut dieselbe Wirkung anders (ein `OR` wird zu
+//     zwei Anweisungen) und darf den Lauf nicht umwerfen. Wäre er rot, zeigten
+//     F4c/F4e auf eine SQL-Zeile statt auf eine Zusicherung.
+//
 // Lauf: `node signaling-server/space-founder-transfer.smoke.mjs`
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB,
 // dieser Punkt läuft also ohne eigenen Eintrag mit. Ein eigener Eintrag in
@@ -724,6 +752,64 @@ try {
       { headers: await anmelden(szN) })).json().catch(() => ({}));
     check(!ohneFrist.founder_gone_at && !ohneFrist.grace_ends_at,
       'F2l ohne Frist meldet derselbe Abruf keine — sonst stünde der Hinweis an jedem Haus');
+  }
+
+  // ══ F4. Nach einer ECHTEN Konto-Löschung — welcher Riegel greift wirklich ═══
+  //
+  // 1617t/1617x: Der CEO hat ausdrücklich verlangt, das VOR dem Riegel zu
+  // messen — „bevor du einen Riegel baust, der nichts riegelt". Der Prüfer hatte
+  // die Löschung damals nur NACHGEBILDET (vier am Code abgelesene Wirkungen);
+  // F2 oben seedet `founder_gone_at` von Hand. Hier läuft `purgeSingleDeviceId`
+  // wirklich.
+  //
+  // DAS ERGEBNIS IST NICHT, WAS DER RIEGEL NAHELEGT, und darum steht es hier:
+  // nach einer echten Löschung antwortet der Antrag mit **403
+  // `not_space_founder`** und die Annahme mit **404 `unknown_request`** — der
+  // `founder_gone`-Riegel aus 1617af kommt gar nicht zum Zug. Zwei frühere
+  // Wirkungen greifen vorher:
+  //   * Schritt AF Punkt 5 leert `gruender_id` → es gibt keinen Gründer mehr,
+  //     an dem sich ein Antragsteller messen könnte.
+  //   * Schritt D räumt die Antrags-Zeile über BEIDE Kennungs-Spalten → es gibt
+  //     nichts mehr anzunehmen.
+  //
+  // Der Riegel ist deshalb NICHT tot, sondern die zweite Linie: er trägt für
+  // Bestands-Zeilen, deren Frist vor Schritt AF Punkt 5 gesetzt wurde (Kennung
+  // steht dort noch), und er ist das, was übrig bleibt, wenn jemand später die
+  // Leerung oder die Aufräum-Zeile ausbaut. Genau das messen die Mutanten im
+  // Kopf: nimmt man eine der beiden früheren Wirkungen weg, fällt der Weg auf
+  // `founder_gone` statt durchzugehen.
+  {
+    const HAUS_E = 'space-1617-echt';
+    const eG = await makeIdentity();
+    const eN = await makeIdentity();
+    seedeAnker(HAUS_E, eG.id);
+    await anmelden(eG);
+    const eAntrag = await antrag(HAUS_E, eG, eG.id, eN.id);
+    const eId = zeilenFuer(HAUS_E)[0]?.[0];
+    const eFrei = await post('/admin/space-founder-transfer',
+      { request_id: eId, aktion: 'freigeben', notiz: 'geprueft, Registerauszug lag vor' },
+      { Authorization: `Bearer ${ADMIN_TOKEN}` });
+    // F4a ist die VORBEDINGUNG und steht deshalb zuerst: ohne freigegebenen
+    // Antrag misst F4d nur, dass ein nie freigegebener nicht angenommen wird —
+    // grün aus dem falschen Grund. (Beim ersten Anlauf fiel die Freigabe auf
+    // 400, weil die Notiz zu kurz war; das Ergebnis war damit wertlos.)
+    check(eAntrag.status === 200 && eFrei.status === 200 && zeilenFuer(HAUS_E)[0]?.[1] === 'approved',
+      `F4a Anker: ein FREIGEGEBENER Antrag steht (${eAntrag.status}/${eFrei.status})`);
+
+    await serverMod.purgeSingleDeviceId(eG.id, { reason: 'smoke-1617t' });
+
+    check(ankerVon(HAUS_E) === '',
+      'F4b nach echter Löschung trägt der Anker keinen Gründer mehr (Schritt AF Punkt 5)');
+    check(zeilenFuer(HAUS_E).length === 0,
+      'F4c und die Antrags-Zeile ist weg (Schritt D, beide Kennungs-Spalten)');
+
+    const eAntrag2 = await antrag(HAUS_E, eG, eG.id, eN.id);
+    check(eAntrag2.status === 403 && eAntrag2.json?.error === 'not_space_founder',
+      `F4d ein Antrag danach wird abgewiesen — am leeren Anker, nicht an der Frist (${eAntrag2.status}/${eAntrag2.json?.error})`);
+
+    const eAnnahme = await annehmen(HAUS_E, eId, eN);
+    check(eAnnahme.status === 404 && eAnnahme.json?.error === 'unknown_request',
+      `F4e und die Annahme ebenso — es gibt die Zeile nicht mehr (${eAnnahme.status}/${eAnnahme.json?.error})`);
   }
 
   // ══ E. Die Annahme schwenkt den Anker — an EINER Stelle ═══════════════════
