@@ -316,7 +316,7 @@ export class DeviceSyncMesh {
     }
     // Direkt nicht möglich. Nur wenn der Peer online ist UND der direkte Pfad als
     // gescheitert gilt (Notweg-Zustand), über den Server-Relay gezielt durchreichen.
-    if (link.state === "relay" && link.peerPresent && this.mux.isLineOpen() && this.mux.hasRoom(link.roomId)) {
+    if (link.state === "relay" && link.peerPresent && this.mux.isRoomJoined(link.roomId)) {
       if (this.mux.sendToRoom(link.roomId, { _dsrelay: frame })) {
         logDiag("sync", "notweg relay", `peer=${diagShortId(link.peerId)}`); // 564b
       }

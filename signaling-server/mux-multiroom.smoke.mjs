@@ -254,6 +254,23 @@ try {
   });
   assertEq(legClose, 1008, 'Legacy: voller Room → 1008 Room full (Leitung = ein Room)');
 
+  // ── 8. 1847: dieselbe Leitung meldet sich für einen Raum, in dem sie schon
+  //    steht, noch einmal an (die App wiederholt einen `join` ohne Antwort).
+  //    RG ist mit muxFull + rgPeer voll (Limit 2). Gegenprobe gegen den Stand
+  //    vor 1847: dort kam `join_rejected:full`, und rgPeer bekam ein zweites
+  //    `peer_joined`.
+  muxFull._msgs.length = 0;
+  rgPeer._msgs.length = 0;
+  muxFull.send(JSON.stringify({ type: 'join', roomId: RG, selfId: 'full-line', mux: true }));
+  const rejoined = await waitFor(muxFull, (m) => (m.type === 'joined' || m.type === 'join_rejected') && m.room === RG);
+  assertEq(rejoined?.type, 'joined', '1847: wiederholter join einer Leitung, die schon drin steht → joined, nicht full');
+  assertEq(rejoined.peers, 2, '1847: wiederholter join ändert die Raum-Größe nicht');
+  // Anker: rgPeer hört diese Leitung weiter — ohne ihn hieße „kein peer_joined"
+  // auch „rgPeer bekommt gar nichts mehr".
+  muxFull.send(JSON.stringify({ type: 'offer', room: RG, sdp: 'after-rejoin' }));
+  assert(!!(await waitFor(rgPeer, (m) => m.type === 'offer' && m.sdp === 'after-rejoin')), '1847: Relay nach wiederholtem join kommt an');
+  assertEq(rgPeer._msgs.filter((m) => m.type === 'peer_joined').length, 0, '1847: Gegenseite bekommt KEIN zweites peer_joined');
+
   f1.close(); f2.close(); muxFull.close(); rgPeer.close();
   console.log('\nPASS: Signaling-Multiplex — mehrere Rooms auf einer WS, Demux + Sicherheit + Eviction + Room-full + Legacy grün (740).');
 } catch (err) {

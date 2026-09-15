@@ -2471,9 +2471,10 @@ export class P2PManager {
   isCallPathReady(roomId: string): boolean {
     const c = this.conns.get(roomId);
     if (!c || !c.signalSession) return false;
-    // 740: Notweg zustellbar, wenn die gemeinsame Leitung offen ist UND dieser
-    // Room dort registriert ist (der call_relay geht über sendToRoom).
-    if (this.mux.isLineOpen() && this.mux.hasRoom(roomId)) return true;
+    // 740: Notweg zustellbar, wenn die gemeinsame Leitung offen ist UND der
+    // Server diesen Room dort bestätigt hat (1847 — registriert allein reicht
+    // nicht; der call_relay geht über sendToRoom).
+    if (this.mux.isRoomJoined(roomId)) return true;
     return !!c.channel && c.channel.readyState === 'open';
   }
 
@@ -3779,7 +3780,7 @@ export class P2PManager {
     // Notweg: versiegelt über den Pair-Room-WS relayen. Greift auch, wenn der
     // DataChannel gar nicht (mehr) offen ist — die Session lebt im Conn weiter.
     let relayed = false;
-    if (this.mux.isLineOpen() && this.mux.hasRoom(c.roomId)) {
+    if (this.mux.isRoomJoined(c.roomId)) {
       relayed = this.mux.sendToRoom(c.roomId, { type: 'call_relay', payload: sealed });
     }
 
@@ -4689,7 +4690,7 @@ export class P2PManager {
     // Wege würde den Signal-Ratchet beim doppelten Entschlüsseln stören.
     const ch = c.channel;
     const channelOpen = !!ch && ch.readyState === 'open';
-    const wsOpen = this.mux.isLineOpen() && this.mux.hasRoom(c.roomId);
+    const wsOpen = this.mux.isRoomJoined(c.roomId);
     if (!channelOpen && !wsOpen) return;
     if ((!c.sessionKey && !c.signalSession) || !c.identityPayload) return;
     try {

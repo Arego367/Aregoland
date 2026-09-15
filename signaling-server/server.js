@@ -30545,6 +30545,26 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
+      // ── 1847: dieselbe Leitung meldet sich für denselben Raum noch einmal ──
+      //
+      // Die App schickt einen `join` neu, wenn auf den ersten keine Antwort
+      // kam — keine Antwort ist dort ein Nein (`signaling-mux.ts`,
+      // `awaitJoinAnswer`). Meistens hat der Server den ersten dann gar nicht
+      // eingetragen. Es kann aber auch nur die Antwort gefehlt oder sich
+      // verspätet haben, und dann steht die Leitung schon im Raum.
+      //
+      // Für diesen Fall zwei Dinge, und beide sind nötig:
+      //  * Keine Voll-Prüfung. Die Leitung zählt in `room.size` schon mit — in
+      //    einem Paar-Raum mit anwesender Gegenseite sagte der Server sonst
+      //    `full` zu jemandem, der längst drin sitzt, und die App gäbe den Raum
+      //    auf.
+      //  * Kein neues `peer_joined` an die anderen. Die Gegenseite hat den
+      //    Beitritt schon gesehen; ein zweites Ereignis ließe sie eine stehende
+      //    Leitung neu aufbauen.
+      // Die Antwort `joined` an die Leitung selbst geht wie immer raus — genau
+      // die hat ja gefehlt. Alle Riegel darüber sind trotzdem gelaufen.
+      const schonImRaum = room.has(ws);
+
       // 654: Zombie-Socket derselben Client-Instanz sofort räumen (Forgejo #39).
       // Eine App-Instanz, deren alter Socket nach Netzwechsel als toter „Zombie"
       // (TCP tot ohne RST) noch im Room hängt, reconnectet mit einem frischen
@@ -30594,7 +30614,7 @@ wss.on('connection', (ws, req) => {
       // in die Schluessel-Verteilung — und diese Leitungen verbinden sich nicht
       // von selbst neu.
       const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta || isSpaceMls) ? 500 : 2;
-      if (room.size >= limit) {
+      if (!schonImRaum && room.size >= limit) {
         // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
         // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
         // den Beitritt abweisen. Fängt den Reconnect-Sturm auch dann ab, wenn der
@@ -30774,6 +30794,7 @@ wss.on('connection', (ws, req) => {
           ...(abgewiesen ? { abgewiesen: true } : {}),
         }));
         for (const peer of sicht.basis) {
+          if (schonImRaum) break; // 1847: Beitritt schon gemeldet
           if (peer === ws || peer.readyState !== 1) continue;
           const seine = sicht.sichtFuer(peer);
           if (!seine || !sicht.sieht(peer, ws)) continue;

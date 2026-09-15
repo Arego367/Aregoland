@@ -11180,6 +11180,16 @@ PLAYWRIGHT_TESTS=(
   #       `getRoomsWithPending` und liesse sich nur mit einer Obergrenze
   #       messen. `cancel` selbst haelt der Node-Lauf daneben.
   tests/return-stagger.spec.ts
+  # 1847 — ein `join` ohne Antwort meldet den Raum neu an (Card 4.116). Zwei
+  #       echte Geraete, echter Server, echter P2PManager; bei Anna geht genau
+  #       EIN Rahmen verloren. (1) der `join` erreicht den Server nie -> Anna
+  #       wird bereit (verbunden + Signal-geprueft), mit genau einem zweiten
+  #       `join`. Gegenprobe gegen den Stand vor 1847: nach 40 s nicht bereit.
+  #       (2) nur die Antwort `joined` fehlt -> das Nachfassen wirft die
+  #       stehende Leitung nicht um, Ben sieht Annas Beitritt genau einmal.
+  #       Den Server-Teil davon (wiederholter join -> `joined`, kein `full`,
+  #       kein zweites `peer_joined`) haelt `mux-multiroom.smoke.mjs` Teil 8.
+  tests/join-ohne-antwort.spec.ts
 )
 
 echo

@@ -54,6 +54,11 @@ const HEARTBEAT_INTERVAL_MS = 15_000;
 // klar unter dem 15-s-Heartbeat-Intervall, gibt dem Pong unter Last (Reconnect,
 // langsames Mobilfunknetz) realistisch Zeit, ohne einen lebenden Socket zu killen.
 const PONG_TIMEOUT_MS = 10_000;
+// 1847: Wie lange ein `join` ohne Antwort bleiben darf, bevor er als Nein gilt
+// und neu geschickt wird — je weiterem Versuch länger, gedeckelt bei einer
+// Minute. Jede Stufe wird entzerrt (`jitteredDelay`), damit eine ganze
+// unbeantwortete Welle nicht als Welle zurückkommt.
+const JOIN_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000] as const;
 
 /** Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt-Sturm). */
 function jitteredDelay(baseMs: number): number {
@@ -115,6 +120,25 @@ export class SignalingMux {
   private readonly reproved = new Set<string>();
 
   /**
+   * Räume, deren Beitritt der Server auf DIESER Leitung bestätigt hat (1847).
+   *
+   * Registriert ist nicht beigetreten. Bis 1847 galt ein Raum als angemeldet,
+   * sobald sein `join` hinausging — kam weder `joined` noch `join_rejected`
+   * zurück, stand er für immer da: der Mux hielt ihn für drin und meldete ihn
+   * nie neu an, der Server hatte ihn nie eingetragen und warf jedes Offer und
+   * jeden Stups weg. Gemessen: das Gegenüber online, in keiner Richtung etwas
+   * live, und keiner von sechs alltäglichen Wegen heilte es. Keine Antwort ist
+   * ein Nein (**S10**) — gezählt wird darum erst die Bestätigung.
+   */
+  private readonly joinedRooms = new Set<string>();
+  /**
+   * Offene `join` je Raum: der Zeitgeber, der ihn ohne Antwort neu schickt, und
+   * wie oft das auf dieser Leitung schon geschah. Jede Antwort räumt den
+   * Eintrag, eine neue Leitung fängt leer an.
+   */
+  private readonly pendingJoins = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>();
+
+  /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
    * Server bei einem Reconnect einen noch als toten „Zombie" hängenden EIGENEN
    * Vorgänger-Socket PRO Room sofort verdrängt, statt dem frischen Socket
@@ -168,6 +192,7 @@ export class SignalingMux {
   leaveRoom(roomId: string): void {
     if (!this.rooms.has(roomId)) return;
     this.rooms.delete(roomId);
+    this.forgetJoin(roomId);
     if (this.ws?.readyState === WebSocket.OPEN) {
       try { this.ws.send(JSON.stringify({ type: 'leave', roomId })); } catch { /* Socket weg */ }
     }
@@ -193,9 +218,20 @@ export class SignalingMux {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  /** Ist dieser Room aktuell registriert? */
+  /** Ist dieser Room aktuell registriert? Sagt NICHT, dass der Server ihn
+   *  eingetragen hat — dafür {@link isRoomJoined}. */
   hasRoom(roomId: string): boolean {
     return this.rooms.has(roomId);
+  }
+
+  /**
+   * Hat der Server den Beitritt zu diesem Room auf der offenen Leitung
+   * bestätigt (1847)? Nur dann kommt ein `sendToRoom` bei der Gegenseite an —
+   * ein Rahmen in einen Raum, in dem die Leitung nicht steht, verwirft der
+   * Server still.
+   */
+  isRoomJoined(roomId: string): boolean {
+    return this.ws?.readyState === WebSocket.OPEN && this.joinedRooms.has(roomId);
   }
 
   /** Alle registrierten Room-IDs. */
@@ -234,6 +270,7 @@ export class SignalingMux {
     clearTimeout(this.reconnectTimer);
     this.stopHeartbeat();
     this.rooms.clear();
+    this.resetJoins();
     this.closeLine();
   }
 
@@ -251,6 +288,7 @@ export class SignalingMux {
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
     this.reconnectAttempts = 0; // frischer Start beim nächsten joinRoom (nicht mit altem Backoff)
+    this.resetJoins();
     const old = this.ws;
     this.ws = null;
     if (old) {
@@ -279,6 +317,9 @@ export class SignalingMux {
     // braucht: „Jetzt ausweisen" baut über genau diesen Pfad neu auf — und der
     // Mensch hätte den Knopf gedrückt, ohne einen zweiten Versuch zu bekommen.
     this.reproved.clear();
+    // 1847: Beitritte gelten je Leitung — was die alte bestätigt bekam, ist auf
+    // der neuen noch nicht eingetragen.
+    this.resetJoins();
     let ws: WebSocket;
     try {
       ws = new WebSocket(signalingWsUrl());
@@ -316,6 +357,7 @@ export class SignalingMux {
       if (this.destroyed || this.ws !== ws) return;
       logDiag('connection', 'mux line close', `reconnect#${this.reconnectAttempts + 1}`);
       this.stopHeartbeat();
+      this.resetJoins();
       for (const h of this.rooms.values()) { try { h.onLineDown?.(); } catch { /* isolieren */ } }
       this.ws = null;
       if (this.rooms.size > 0) this.scheduleReconnect();
@@ -378,8 +420,66 @@ export class SignalingMux {
             timestamp: proof.timestamp,
           } : {}),
         }));
-      } catch { /* Socket weg — onopen/reconnect holt es nach */ }
+      } catch { /* Socket weg — onopen/reconnect holt es nach */ return; }
+      this.awaitJoinAnswer(roomId, ws);
     });
+  }
+
+  /**
+   * Nach dem Senden eines `join` auf seine Antwort warten (1847). Bleibt sie
+   * aus, gilt das als Nein (**S10**), und derselbe Raum wird auf derselben
+   * Leitung neu angemeldet — ohne Neustart und ohne dass der Mensch etwas tut.
+   *
+   * WARUM DER ZEITGEBER ERST HIER STEHT UND NICHT BEIM ANFORDERN: zwischen
+   * beiden kann ein Antippen liegen (`getOwnershipProof`). Ein Mensch, der
+   * seinen Fingerabdruck sucht, ist keine ausbleibende Antwort des Servers.
+   *
+   * WARUM KEINE NEUE WELLE (1826): jeder Raum hat seinen eigenen, entzerrten
+   * Zeitgeber, und jede weitere Stufe wartet länger. Eine ganze Welle ohne
+   * Antwort kommt so über mehrere Sekunden verteilt zurück und wird mit jedem
+   * Versuch dünner. Eine Leitung, die gar nichts mehr beantwortet, räumt
+   * ohnehin der Herzschlag ab — dann fängt die neue Leitung von vorn an.
+   *
+   * Ein Server, der den Raum doch eingetragen und nur die Antwort verloren hat,
+   * antwortet auf den zweiten `join` mit einem weiteren `joined` und meldet der
+   * Gegenseite keinen neuen Beitritt (`server.js`, Beitritt einer Leitung, die
+   * schon drin steht).
+   */
+  private awaitJoinAnswer(roomId: string, ws: WebSocket): void {
+    const entry = this.pendingJoins.get(roomId) ?? { attempts: 0 };
+    clearTimeout(entry.timer);
+    const base = JOIN_RETRY_DELAYS_MS[Math.min(entry.attempts, JOIN_RETRY_DELAYS_MS.length - 1)];
+    entry.timer = setTimeout(() => {
+      entry.timer = undefined;
+      if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!this.rooms.has(roomId) || this.joinedRooms.has(roomId)) return;
+      if (this.pendingJoins.get(roomId) !== entry) return;
+      entry.attempts++;
+      logDiag('connection', 'mux join ohne Antwort — neu anmelden', `room=${roomId} versuch#${entry.attempts}`);
+      this.sendJoin(roomId);
+    }, jitteredDelay(base));
+    this.pendingJoins.set(roomId, entry);
+  }
+
+  /** Ein `join` ist beantwortet (bestätigt oder abgelehnt) — nicht mehr nachfragen. */
+  private settleJoin(roomId: string): void {
+    const entry = this.pendingJoins.get(roomId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this.pendingJoins.delete(roomId);
+  }
+
+  /** Den Raum ganz vergessen: nicht beigetreten, nichts offen. */
+  private forgetJoin(roomId: string): void {
+    this.settleJoin(roomId);
+    this.joinedRooms.delete(roomId);
+  }
+
+  /** Alle Beitritte gelten nicht mehr (Leitung weg oder neu). */
+  private resetJoins(): void {
+    for (const entry of this.pendingJoins.values()) clearTimeout(entry.timer);
+    this.pendingJoins.clear();
+    this.joinedRooms.clear();
   }
 
   // ── Eingehende Frames demultiplexen ──────────────────────────────────────────
@@ -394,7 +494,12 @@ export class SignalingMux {
       // 1378: Der Raum steht — der Nachschlag-Merker für ihn darf wieder frei
       // werden, sonst hätte eine später abgelaufene Unterschrift auf derselben
       // Leitung keinen zweiten Versuch mehr.
-      if (typeof msg.room === 'string') this.reproved.delete(msg.room);
+      if (typeof msg.room === 'string') {
+        this.reproved.delete(msg.room);
+        // 1847: erst jetzt ist der Raum beigetreten.
+        this.settleJoin(msg.room);
+        if (this.rooms.has(msg.room)) this.joinedRooms.add(msg.room);
+      }
       const h = this.roomHandler(msg.room);
       if (h) {
         try { h.onJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ }
@@ -420,6 +525,9 @@ export class SignalingMux {
     if (msg.type === 'join_rejected') {
       const reason = String(msg.reason ?? 'rejected');
       const room = typeof msg.room === 'string' ? msg.room : null;
+      // 1847: auch ein Nein ist eine Antwort — nicht weiter nachfragen. Der
+      // Nachschlag darunter meldet sich über `sendJoin` selbst neu an.
+      if (room) this.forgetJoin(room);
       // 1378: `proof_required` heißt, der Server hat unseren Eigentums-Nachweis
       // nicht gesehen oder nicht angenommen — der häufigste Grund ist ein
       // abgelaufener Stempel (eine Leitung, die lange stand und deren Uhr sich
@@ -505,6 +613,7 @@ export class SignalingMux {
     if (this.destroyed) return;
     logDiag('connection', 'mux zombie → reconnect', `rooms=${this.rooms.size}`);
     this.stopHeartbeat();
+    this.resetJoins();
     const old = this.ws;
     this.ws = null;
     if (old) {
