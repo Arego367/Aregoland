@@ -2,10 +2,12 @@
 //
 // Abgesichert:
 //   • Termin-Engine je MITGLIED: BudgetConfig erfüllt CreditSchedule strukturell,
-//     ensureBudgetCredits materialisiert mit festen Ids, zweiter Lauf ist ein
-//     No-Op (keine Doppel-Buchung), zwei „Geräte" errechnen dieselben Ids.
-//   • Die drei Schutz-Schichten: feste Id, Zäsur (startDate = heute),
-//     Gutschriften reisen NIE P2P (applyIncoming…Entry lehnt sie ab).
+//     Gutschriften werden mit festen Ids gerechnet, wiederholtes Lesen bucht
+//     nichts doppelt, zwei „Geräte" errechnen dieselben Ids.
+//   • Die drei Schutz-Schichten: feste Id, ein Tag zählt einmal (Zäsur,
+//     startDate = heute), Gutschriften reisen NIE als Buchung.
+//   • Vorgeschichte (1889): ein Mitglied, das nur die NEUESTE Einstellung kennt,
+//     rechnet denselben Stand wie der Eigentümer — auch nach einer Änderung.
 //   • Trennung je Mitglied UND je Gruppe (kein Übersprechen der Kassenbücher).
 //   • Eigentümer-Regel: niemand setzt/bebucht ein fremdes Budget.
 //   • applyIncoming…Config ist LWW; Ausgaben sind Insert-only + Grabstein-LWW.
@@ -36,7 +38,7 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 
 const {
   setBudgetConfig, getBudgetConfig, listBudgetConfigs, budgetConfigKey,
-  budgetCreditIdFor, ensureBudgetCredits, budgetBalanceCents, loadBudgetLedger,
+  budgetCreditIdFor, migrateBudgetConfig, budgetBalanceCents, loadBudgetLedger,
   addBudgetExpense, removeBudgetExpense,
   applyIncomingBudgetConfig, applyIncomingBudgetEntry, applyReceivedBudgetItem,
   announceBudgetItem, budgetCount,
@@ -55,6 +57,9 @@ initGroupAreaContentSync();
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) { pass++; } else { fail++; console.error("FAIL:", msg); } };
 const today = new Date().toISOString().slice(0, 10);
+// Fester Stichtag für die Stände: die Gutschriften werden gerechnet, nicht
+// gebucht — ohne ihn hinge jede Zahl hier am Datum des Laufs.
+const AT = "2026-07-15";
 
 const G = "grp-1";
 const ME = "devA";
@@ -74,28 +79,25 @@ ok(getBudgetConfig(G, ME)?.startDate === today, "LWW: ältere Einstellung wird n
 
 // Für die Termin-Prüfung eine Einstellung mit alter Zäsur direkt setzen (neueres updatedAt)
 ok(applyIncomingBudgetConfig({ ...cfg, startDate: "2026-04-01", updatedAt: "2099-01-01T00:00:00.000Z" }), "LWW: neuere Einstellung übernommen");
-const first = ensureBudgetCredits(G, ME, "2026-07-15");
-ok(first === true, "Gutschriften: erster Lauf materialisiert");
-const led1 = loadBudgetLedger(G, ME);
+const led1 = loadBudgetLedger(G, ME, AT);
 ok(led1.length === 4, `Gutschriften: 4 Monatstermine (Apr–Jul), war ${led1.length}`);
 ok(led1.every((e) => e.id === budgetCreditIdFor(G, ME, e.date)), "Gutschriften: feste Id je Termin");
-const second = ensureBudgetCredits(G, ME, "2026-07-15");
-ok(second === false && loadBudgetLedger(G, ME).length === 4, "Gutschriften: zweiter Lauf ist No-Op (keine Doppel-Buchung)");
-ok(budgetBalanceCents(G, ME) === 80000, `Stand: 4 × 200 € = 800 €, war ${budgetBalanceCents(G, ME) / 100}`);
+ok(loadBudgetLedger(G, ME, AT).length === 4, "Gutschriften: zweites Lesen bucht nichts doppelt");
+ok(budgetBalanceCents(G, ME, AT) === 80000, `Stand: 4 × 200 € = 800 €, war ${budgetBalanceCents(G, ME, AT) / 100}`);
 
 // 3. Ausgabe zieht ab
 const exp = addBudgetExpense({ groupId: G, memberDeviceId: ME, amountCents: 12_50, note: "  Kaffee  " });
 ok(exp && exp.kind === "expense" && exp.amountCents === 1250, "Ausgabe angelegt");
 ok(exp && exp.note === "Kaffee", "Ausgabe: Notiz getrimmt");
-ok(budgetBalanceCents(G, ME) === 80000 - 1250, "Stand: Ausgabe abgezogen");
+ok(budgetBalanceCents(G, ME, AT) === 80000 - 1250, "Stand: Ausgabe abgezogen");
 ok(addBudgetExpense({ groupId: G, memberDeviceId: ME, amountCents: 0 }) === null, "Ausgabe 0 wird abgelehnt");
 
 // 4. Grabstein
 const gone = removeBudgetExpense(exp.id, ME);
 ok(gone && gone.deleted === true, "Ausgabe: Grabstein gesetzt");
 ok(removeBudgetExpense("gbe-fremd", ME) === null, "Rücknahme: unbekannte Id → null");
-ok(budgetBalanceCents(G, ME) === 80000, "Stand: zurückgenommene Ausgabe zählt nicht");
-ok(!loadBudgetLedger(G, ME).some((e) => e.id === exp.id), "Kassenbuch: Grabstein ausgeblendet");
+ok(budgetBalanceCents(G, ME, AT) === 80000, "Stand: zurückgenommene Ausgabe zählt nicht");
+ok(!loadBudgetLedger(G, ME, AT).some((e) => e.id === exp.id), "Kassenbuch: Grabstein ausgeblendet");
 
 // 5. Schutz 3 — Gutschriften reisen NIE P2P
 const foreignCredit = {
@@ -153,21 +155,21 @@ ok(localStorage.getItem("aregoland_budget_pending_" + room) === null, "Pending: 
 const ATT = "devAttacker";
 // (a) Fremde GUTSCHRIFT per Id überschreiben — Gutschrift-Ids sind vorausberechenbar
 const victimCredit = budgetCreditIdFor(G, ME, "2026-05-01");
-const balBefore = budgetBalanceCents(G, ME);
+const balBefore = budgetBalanceCents(G, ME, AT);
 ok(applyReceivedBudgetItem("entry", {
   id: victimCredit, groupId: G, memberDeviceId: ATT, kind: "expense", amountCents: 0,
   date: "2026-05-01", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2099-01-01T00:00:00.000Z",
 }, ATT) === false, "Angriff: fremde Gutschrift per Id überschreiben wird abgelehnt");
-ok(budgetBalanceCents(G, ME) === balBefore, "Angriff: Stand des Opfers unverändert");
+ok(budgetBalanceCents(G, ME, AT) === balBefore, "Angriff: Stand des Opfers unverändert");
 // (b) Fremde AUSGABE per Grabstein löschen
 const victimExp = addBudgetExpense({ groupId: G, memberDeviceId: ME, amountCents: 4000, note: "Opfer" });
 ok(applyReceivedBudgetItem("entry", { ...victimExp, memberDeviceId: ATT, deleted: true, updatedAt: "2099-01-01T00:00:00.000Z" }, ATT) === false,
   "Angriff: fremde Ausgabe löschen wird abgelehnt");
-ok(loadBudgetLedger(G, ME).some((e) => e.id === victimExp.id), "Angriff: fremde Ausgabe lebt weiter");
+ok(loadBudgetLedger(G, ME, AT).some((e) => e.id === victimExp.id), "Angriff: fremde Ausgabe lebt weiter");
 // (c) Gruppen-Grenze: Id aus Gruppe G, aber als Gruppe grp-2 deklariert
 ok(applyReceivedBudgetItem("entry", { ...victimExp, groupId: "grp-2", deleted: true, updatedAt: "2099-01-01T00:00:00.000Z" }, ME) === false,
   "Angriff: Zeile aus fremder Gruppe treffen wird abgelehnt");
-ok(loadBudgetLedger(G, ME).some((e) => e.id === victimExp.id), "Angriff: Zeile der anderen Gruppe unberührt");
+ok(loadBudgetLedger(G, ME, AT).some((e) => e.id === victimExp.id), "Angriff: Zeile der anderen Gruppe unberührt");
 // (d) Id-Band: eine Ausgabe darf NIE eine `gb-`-Gutschrift-Id tragen
 ok(applyIncomingBudgetEntry({
   id: budgetCreditIdFor(G, ATT, "2026-06-01"), groupId: G, memberDeviceId: ATT, kind: "expense",
@@ -195,6 +197,49 @@ ok(fired && fired.kind === "config" && fired.item.memberDeviceId === ME, "announ
 fired = null;
 announceBudgetItem("entry", null, ["devB"]);
 ok(fired === null, "announce ohne Item feuert nicht");
+
+// 13. Vorgeschichte (1889): der Eigentümer ändert seinen Frei-Betrag, ein
+//     Mitglied kennt nur die NEUESTE Fassung. Vorher rechnete das Mitglied erst
+//     ab der letzten Änderung und zeigte weniger als der Eigentümer — still.
+{
+  const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const H = "grp-hist";
+  const wd = new Date(today + "T00:00:00Z").getUTCDay();
+  setBudgetConfig({ groupId: H, memberDeviceId: ME, amountCents: 100_00, rhythm: "weekly", weekday: wd });
+  const neu = setBudgetConfig({ groupId: H, memberDeviceId: ME, amountCents: 5_00, rhythm: "weekly", weekday: (wd + 1) % 7 });
+  const spaeter = plusDays(today, 14);
+  const beimEigentuemer = budgetBalanceCents(H, ME, spaeter);
+  ok(beimEigentuemer === 100_00 + 2 * 5_00, `Vorgeschichte: Eigentümer 100 € + 2 × 5 €, war ${beimEigentuemer}`);
+  const ownerStore = new Map(store);
+  store.delete("aregoland_budget_config");
+  store.delete("aregoland_budget_ledger");
+  ok(applyReceivedBudgetItem("config", neu, ME) === true, "Vorgeschichte: Mitglied übernimmt die neueste Fassung");
+  ok(budgetBalanceCents(H, ME, spaeter) === beimEigentuemer, `Vorgeschichte: Mitglied zeigt denselben Stand, war ${budgetBalanceCents(H, ME, spaeter)}`);
+  ok(JSON.stringify(loadBudgetLedger(H, ME, spaeter).map((e) => [e.id, e.amountCents]))
+    === JSON.stringify((() => { const m = new Map(store); store.clear(); for (const [k, v] of ownerStore) store.set(k, v);
+      const rows = loadBudgetLedger(H, ME, spaeter).map((e) => [e.id, e.amountCents]); store.clear(); for (const [k, v] of m) store.set(k, v); return rows; })()),
+    "Vorgeschichte: Mitglied sieht dieselben Zeilen");
+  // Altbestand: eine Einstellung ohne Vorgeschichte, deren erste Gutschrift nur
+  // beim Eigentümer gespeichert liegt. Nach der Hebung sieht das Mitglied sie.
+  store.clear(); for (const [k, v] of ownerStore) store.set(k, v);
+  const L = "grp-alt";
+  const alt = { groupId: L, memberDeviceId: ME, amountCents: 5_00, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, updatedAt: "2026-09-02T08:00:00.000Z" };
+  ok(applyIncomingBudgetConfig(alt) === true, "Altbestand: Einstellung ohne Vorgeschichte liegt da");
+  const ledger = JSON.parse(store.get("aregoland_budget_ledger") ?? "[]");
+  ledger.push({ id: budgetCreditIdFor(L, ME, "2026-09-01"), groupId: L, memberDeviceId: ME, kind: "credit", amountCents: 16_81, date: "2026-09-01", createdAt: "2026-09-01T07:00:00.000Z" });
+  store.set("aregoland_budget_ledger", JSON.stringify(ledger));
+  ok(budgetBalanceCents(L, ME, "2026-09-15") === 16_81 + 2 * 5_00, "Altbestand: Eigentümer 16,81 € + 2 × 5 €");
+  const gehoben = migrateBudgetConfig(L, ME);
+  ok(gehoben && gehoben.carried.length === 1 && gehoben.updatedAt > alt.updatedAt, "Altbestand: Hebung trägt die gespeicherte Gutschrift");
+  ok(migrateBudgetConfig(L, ME) === null, "Altbestand: zweite Hebung ist ein No-Op");
+  ok(budgetBalanceCents(L, ME, "2026-09-15") === 16_81 + 2 * 5_00, "Altbestand: Stand beim Eigentümer bleibt (keine Doppel-Gutschrift)");
+  store.delete("aregoland_budget_config"); store.delete("aregoland_budget_ledger");
+  applyIncomingBudgetConfig(alt);
+  ok(budgetBalanceCents(L, ME, "2026-09-15") === 2 * 5_00, "Altbestand: Mitglied ohne Hebung sieht nur 10 € (der gemeldete Fall)");
+  ok(applyIncomingBudgetConfig(gehoben) === true && budgetBalanceCents(L, ME, "2026-09-15") === 16_81 + 2 * 5_00, "Altbestand: nach der Hebung derselbe Stand");
+  ok(applyIncomingBudgetConfig({ ...gehoben, carried: [{ id: "gbe-x", date: "2026-09-01", amountCents: 1 }], updatedAt: "2099-03-01T00:00:00.000Z" }) === false, "Empfang: carried außerhalb des Gutschrift-Bands abgelehnt");
+  store.clear(); for (const [k, v] of ownerStore) store.set(k, v);
+}
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

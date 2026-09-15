@@ -5,16 +5,17 @@
  * Paar, jeder 200 €/Monat frei); persönliche Ausgaben laufen davon ab, der Rest ist
  * „noch frei". Gilt für Familien- UND normale Gruppen.
  *
- * Auf dem Taschengeld-Unterbau (`pocket-money.ts`): dieselbe Termin-Engine
- * (`computeDueCreditDates` über den geteilten `CreditSchedule`), dieselbe Cent-
- * Buchhaltung (`formatCents`) — und derselbe DREI-SCHICHTEN-Schutz gegen Doppel-
- * Gutschrift, nur vom „je Kind" aufs „je Mitglied" verallgemeinert:
- *   1. FESTE Gutschrift-Id `gb-<groupId>-<memberDeviceId>-<date>` — auf jedem Gerät
- *      identisch, die Insert-only-Union per Id schluckt Duplikate.
- *   2. ZÄSUR — jede Einstellungs-Änderung setzt `startDate` auf HEUTE, damit zwei
- *      Geräte nie denselben Termin mit unterschiedlichem Betrag berechnen.
- *   3. Gutschriften reisen NIE P2P — jedes Gerät rechnet sie selbst aus der
- *      Einstellung. Über die Leitung gehen nur EINSTELLUNG + AUSGABEN.
+ * Auf dem Taschengeld-Unterbau (`pocket-money.ts`): dieselbe Gutschrift-Rechnung
+ * (`scheduledCredits` über den geteilten `CreditSchedule`, samt Vorgeschichte),
+ * dieselbe Cent-Buchhaltung (`formatCents`) — und derselbe DREI-SCHICHTEN-Schutz
+ * gegen Doppel-Gutschrift, nur vom „je Kind" aufs „je Mitglied" verallgemeinert:
+ *   1. FESTE Gutschrift-Id `gb-<groupId>-<memberDeviceId>-<date>`.
+ *   2. Ein Tag zählt EINMAL — Altbestand, abgelöste Zeiträume, laufender Zeitraum,
+ *      der erste Treffer gilt. ZÄSUR: jede Änderung setzt `startDate` auf HEUTE
+ *      und schließt die bisherige Einstellung bis heute in `history` ab.
+ *   3. Gutschriften reisen NIE als Buchung — jedes Gerät rechnet sie aus der
+ *      Einstellung. Über die Leitung gehen nur EINSTELLUNG (mit Vorgeschichte,
+ *      nur vom Eigentümer) + AUSGABEN.
  *
  * Eiserne Regel: alles lokal/P2P zwischen den Gruppen-Mitgliedern — kein Server,
  * kein Server-Index, KEIN echtes Geld.
@@ -26,7 +27,10 @@
  */
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { computeDueCreditDates, type CreditSchedule, type PocketMoneyRhythm } from "@/app/lib/pocket-money";
+import {
+  closeCreditSchedule, computeDueCreditDates, isValidCreditHistory, legacyCarriedCredits, scheduledCredits,
+  type CarriedCredit, type ClosedCreditPeriod, type PocketMoneyRhythm,
+} from "@/app/lib/pocket-money";
 import { listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { syncBackfillOnce } from "@/app/lib/sync-backfill";
@@ -49,6 +53,10 @@ export interface BudgetConfig {
   startDate: string;
   active: boolean;
   updatedAt: string;
+  /** Die abgelösten Einstellungen (11.14). Fehlt das Feld: Altbestand. */
+  history?: ClosedCreditPeriod[];
+  /** Altbestand: Gutschriften, die gebucht wurden, bevor es `history` gab. */
+  carried?: CarriedCredit[];
 }
 
 export type BudgetEntryKind = "credit" | "expense";
@@ -88,14 +96,10 @@ const MAX_AMOUNT_CENTS = 1_000_00;
 const EXPENSE_ID_PREFIX = "gbe-";
 /**
  * Kontingent EMPFANGENER Ausgaben je Mitglied+Gruppe. Ersetzt einen globalen
- * Speicher-Deckel: der wäre hier gefährlich, weil Gutschriften NACHWACHSEN
- * (`ensureBudgetCredits` materialisiert jeden fälligen Termin im 370-Tage-Fenster
- * neu). Deckel + Nachwachsen + synchrones `notify()` ergäben eine Endlos-Schleife —
- * rauswerfen, neu berechnen, rauswerfen … — und einen stillen Verlust der Ausgaben
- * (die wachsen nicht nach), sodass der Stand auf jedem Gerät anders davondriftet.
- * Das Taschengeld (das Vorbild fürs Nachwachsen) deckelt sein Kassenbuch deshalb
- * ebenfalls nicht; der Kosten-Strang darf deckeln, weil dort nichts nachwächst.
- * Statt zu deckeln begrenzen wir, was ein FREMDES Mitglied einkippen kann.
+ * Speicher-Deckel: ein Deckel würfe still Ausgaben hinaus, und die kommen nicht
+ * wieder — der Stand drifte auf jedem Gerät anders davon. Das Taschengeld
+ * deckelt sein Kassenbuch ebenfalls nicht. Statt zu deckeln begrenzen wir, was
+ * ein FREMDES Mitglied einkippen kann.
  */
 const MAX_INCOMING_ENTRIES_PER_MEMBER = 150;
 /** Toepfe am Daten-Verteiler — der Weg auf meine EIGENEN Geraete (1655). Zwei,
@@ -161,12 +165,7 @@ export function listBudgetConfigs(groupId: string): BudgetConfig[] {
   return Object.values(readConfigs()).filter((c) => c.groupId === groupId);
 }
 
-/**
- * ALLE bekannten Einstellungen (jede Gruppe, jedes Mitglied). Grundlage fürs
- * Materialisieren: weil Gutschriften nie reisen, rechnet jedes Gerät auch die
- * Gutschriften der ANDEREN Mitglieder selbst aus deren Einstellung — sonst stünde
- * deren Übersicht hier auf 0. Feste Ids + Zäsur machen das überall deckungsgleich.
- */
+/** ALLE bekannten Einstellungen (jede Gruppe, jedes Mitglied). */
 export function listAllBudgetConfigs(): BudgetConfig[] {
   return Object.values(readConfigs());
 }
@@ -182,14 +181,14 @@ function isValidConfigShape(c: Partial<BudgetConfig>): boolean {
   if (typeof c.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)) return false;
   if (typeof c.active !== "boolean") return false;
   if (typeof c.updatedAt !== "string") return false;
-  return true;
+  return isValidCreditHistory(c, "gb-");
 }
 
 /**
  * Eigenen Frei-Betrag setzen/ändern. ZÄSUR: `startDate` ist IMMER heute — ein
- * geänderter Betrag gilt ab jetzt, nie rückwirkend; so berechnen zwei Geräte nie
- * denselben Termin mit unterschiedlichem Betrag. Schon materialisierte Gutschriften
- * bleiben als Bestand stehen.
+ * geänderter Betrag gilt ab jetzt, nie rückwirkend. Die bisherige Einstellung
+ * wird bis heute in `history` abgeschlossen: die anderen Mitglieder haben nur die
+ * neueste Fassung und müssen daraus auch die Gutschriften davor rechnen können.
  */
 export function setBudgetConfig(input: {
   groupId: string;
@@ -200,6 +199,10 @@ export function setBudgetConfig(input: {
   dayOfMonth?: number;
   active?: boolean;
 }): BudgetConfig | null {
+  const prev = getBudgetConfig(input.groupId, input.memberDeviceId);
+  const past = prev
+    ? closeCreditSchedule(prev, today(), legacyCarriedCredits(storedCreditsOf(input.groupId, input.memberDeviceId), prev.updatedAt))
+    : { history: [], carried: [] };
   const config: BudgetConfig = {
     groupId: input.groupId,
     memberDeviceId: input.memberDeviceId,
@@ -209,6 +212,8 @@ export function setBudgetConfig(input: {
     startDate: today(),
     active: input.active !== false,
     updatedAt: new Date().toISOString(),
+    history: past.history,
+    carried: past.carried,
   };
   if (!isValidConfigShape(config)) return null;
   const map = readConfigs();
@@ -217,6 +222,29 @@ export function setBudgetConfig(input: {
   if (!writeConfigs(map)) return null;
   notify();
   return config;
+}
+
+/**
+ * Altbestand in die Vorgeschichte heben (11.14): eine eigene Einstellung ohne
+ * `history` bekommt ihre gespeicherten Gutschriften als `carried`. Der Aufrufer
+ * meldet die Rückgabe an die Mitglieder (`announceBudgetItem`). `null` = nichts
+ * zu tun oder nicht abgelegt.
+ */
+export function migrateBudgetConfig(groupId: string, memberDeviceId: string): BudgetConfig | null {
+  const config = getBudgetConfig(groupId, memberDeviceId);
+  if (!config || config.history !== undefined) return null;
+  const migrated: BudgetConfig = {
+    ...config,
+    history: [],
+    carried: legacyCarriedCredits(storedCreditsOf(groupId, memberDeviceId), config.updatedAt),
+    updatedAt: new Date(Math.max(Date.now(), (Date.parse(config.updatedAt) || 0) + 1)).toISOString(),
+  };
+  if (!isValidConfigShape(migrated)) return null;
+  const map = readConfigs();
+  map[budgetConfigKey(groupId, memberDeviceId)] = migrated;
+  if (!writeConfigs(map)) return null;
+  notify();
+  return migrated;
 }
 
 /** Empfang einer fremden Einstellung — reines LWW über `updatedAt`. */
@@ -240,48 +268,55 @@ export function budgetCreditIdFor(groupId: string, memberDeviceId: string, date:
   return `gb-${groupId}-${memberDeviceId}-${date}`;
 }
 
-export function loadBudgetLedger(groupId: string, memberDeviceId: string): BudgetEntry[] {
-  return readLedger()
-    .filter((e) => e.groupId === groupId && e.memberDeviceId === memberDeviceId && !e.deleted)
-    .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+/** Die GESPEICHERTEN Gutschrift-Datensätze eines Mitglieds — nur noch Altbestand. */
+function storedCreditsOf(groupId: string, memberDeviceId: string): BudgetEntry[] {
+  return readLedger().filter((e) =>
+    e.kind === "credit" && e.groupId === groupId && e.memberDeviceId === memberDeviceId && !e.deleted);
+}
+
+/**
+ * Die Gutschriften, die zählen — gerechnet auf jedem Gerät, auch für die
+ * ANDEREN Mitglieder (sonst stünde deren Übersicht hier auf 0). Mit
+ * Vorgeschichte kommen alle aus der Einstellung; ohne (Altbestand) die
+ * gespeicherten je Tag einmal plus die noch offenen Termine des laufenden
+ * Zeitraums.
+ */
+function budgetCredits(groupId: string, memberDeviceId: string, at: string): BudgetEntry[] {
+  const config = getBudgetConfig(groupId, memberDeviceId);
+  const byDate = new Map<string, BudgetEntry>();
+  for (const e of storedCreditsOf(groupId, memberDeviceId).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (!byDate.has(e.date)) byDate.set(e.date, e);
+  }
+  if (!config) return [...byDate.values()];
+  const toEntry = (id: string, date: string, amountCents: number): BudgetEntry => ({
+    id, groupId, memberDeviceId, kind: "credit", amountCents, date, createdAt: `${date}T00:00:00.000Z`,
+  });
+  const idFor = (date: string) => budgetCreditIdFor(groupId, memberDeviceId, date);
+  if (config.history !== undefined) {
+    return scheduledCredits(config, idFor, at).map((c) => toEntry(c.id, c.date, c.amountCents));
+  }
+  for (const date of computeDueCreditDates(config, at)) {
+    if (!byDate.has(date)) byDate.set(date, toEntry(idFor(date), date, config.amountCents));
+  }
+  return [...byDate.values()];
+}
+
+export function loadBudgetLedger(groupId: string, memberDeviceId: string, at = today()): BudgetEntry[] {
+  return [
+    ...readLedger().filter((e) =>
+      e.groupId === groupId && e.memberDeviceId === memberDeviceId && !e.deleted && e.kind !== "credit"),
+    ...budgetCredits(groupId, memberDeviceId, at),
+  ].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
 
 /** Noch frei = Gutschriften − Ausgaben (in Cent). */
-export function budgetBalanceCents(groupId: string, memberDeviceId: string): number {
+export function budgetBalanceCents(groupId: string, memberDeviceId: string, at = today()): number {
   let sum = 0;
-  for (const e of readLedger()) {
-    if (e.groupId !== groupId || e.memberDeviceId !== memberDeviceId || e.deleted) continue;
+  for (const e of loadBudgetLedger(groupId, memberDeviceId, at)) {
     if (e.kind === "credit") sum += e.amountCents;
     else if (e.kind === "expense") sum -= e.amountCents;
   }
   return sum;
-}
-
-/**
- * Fällige Gutschriften materialisieren — idempotent über die feste Id. Läuft lokal
- * auf JEDEM Gerät (Gutschriften reisen nie P2P, Schutz 3); ohne Neues ein No-Op.
- */
-export function ensureBudgetCredits(groupId: string, memberDeviceId: string, at = today()): boolean {
-  const config = getBudgetConfig(groupId, memberDeviceId);
-  if (!config) return false;
-  const ledger = readLedger();
-  const known = new Set(ledger.map((e) => e.id));
-  let added = false;
-  for (const date of computeDueCreditDates(config as CreditSchedule, at)) {
-    const id = budgetCreditIdFor(groupId, memberDeviceId, date);
-    if (known.has(id)) continue;
-    ledger.push({
-      id, groupId, memberDeviceId, kind: "credit",
-      amountCents: config.amountCents, date,
-      createdAt: new Date().toISOString(),
-    });
-    known.add(id);
-    added = true;
-  }
-  if (!added) return false;
-  if (!writeLedger(ledger)) return false; // nichts abgelegt ⇒ nichts gutgeschrieben
-  notify();
-  return true;
 }
 
 /** Eigene persönliche Ausgabe gegen den eigenen Frei-Betrag. Liefert den Eintrag zum Fanout. */
@@ -344,8 +379,8 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
   // deterministische `gb-<groupId>-<memberDeviceId>-<date>`. Die `kind`-Sperre oben
   // prüft nur das FELD — ohne diese Id-Trennung könnte ein Paket, das sich
   // `kind: "expense"` nennt, eine GUTSCHRIFT-Zeile adressieren: deren Id kann jedes
-  // Mitglied vorausberechnen, und die Gutschrift käme nie zurück, weil
-  // `ensureBudgetCredits` bekannte Ids überspringt.
+  // Mitglied vorausberechnen, und eine gespeicherte Ausgabe unter dieser Id
+  // stünde neben der gerechneten Gutschrift mit derselben Id.
   if (!e.id.startsWith(EXPENSE_ID_PREFIX)) return false;
   const clean: BudgetEntry = {
     id: e.id,
@@ -453,8 +488,8 @@ export function applySyncedBudgetItem(kind: BudgetItemKind, item: unknown): bool
 function mirrorBudgetItem(kind: BudgetItemKind, item: BudgetConfig | BudgetEntry | null | undefined): void {
   if (!item) return;
   if (kind === "config") syncUpsert(POT_BUDGET_CONFIG, item as BudgetConfig);
-  // Gutschriften reisen NIE — jedes Gerät materialisiert sie selbst aus der
-  // Einstellung (`ensureBudgetCredits`), und `applyIncomingBudgetEntry` lehnt
+  // Gutschriften reisen NIE als Buchung — jedes Gerät rechnet sie aus der
+  // Einstellung samt Vorgeschichte, und `applyIncomingBudgetEntry` lehnt
   // sie ohnehin ab. Sie mitzuschicken hieße, denselben Betrag zweimal in
   // Umlauf zu bringen.
   else if ((item as BudgetEntry).kind === "expense") syncUpsert(POT_BUDGET_ENTRY, item as BudgetEntry);
@@ -577,12 +612,11 @@ export function removeGroupBudgetLocal(groupId: string): void {
  *
  * ZWEI Stellen tragen die Kennung, nicht eine — und die zweite ist die
  * gefährliche: Der Schlüssel der Einstellung ist `<groupId>:<member>`, und die
- * Id einer GUTSCHRIFT ist `gb-<groupId>-<member>-<datum>`. Diese feste Id ist
- * der Doppel-Schutz von {@link ensureBudgetCredits}: sie sorgt dafür, dass
- * dieselbe fällige Gutschrift auf jedem Gerät genau einmal entsteht. Bliebe sie
- * beim Umzug auf der alten Kennung stehen, fände der nächste Lauf für die neue
- * Gruppe „seine" Gutschrift nicht wieder und buchte sie ein zweites Mal — der
- * Frei-Betrag verdoppelte sich still. Beide werden darum neu abgeleitet.
+ * Id einer GUTSCHRIFT ist `gb-<groupId>-<member>-<datum>`. Gerechnete
+ * Gutschriften nehmen die Kennung der Einstellung von selbst mit; gespeicherte
+ * Alt-Gutschriften und die `carried`-Einträge der Vorgeschichte tragen sie aber
+ * fest in der Id. Blieben sie auf der alten Kennung stehen, stünde derselbe Tag
+ * unter zwei Ids. Beide werden darum neu abgeleitet.
  *
  * Die Ausgaben behalten ihre Zufalls-Id: sie hängt an nichts.
  */
@@ -593,7 +627,13 @@ export function moveGroupBudgetLocal(from: string, to: string): number {
   const nextConfigs: Record<string, BudgetConfig> = {};
   for (const [key, config] of Object.entries(configs)) {
     if (config?.groupId !== from) { nextConfigs[key] = config; continue; }
-    nextConfigs[budgetConfigKey(to, config.memberDeviceId)] = { ...config, groupId: to };
+    nextConfigs[budgetConfigKey(to, config.memberDeviceId)] = {
+      ...config,
+      groupId: to,
+      ...(config.carried
+        ? { carried: config.carried.map((c) => ({ ...c, id: budgetCreditIdFor(to, config.memberDeviceId, c.date) })) }
+        : {}),
+    };
     n++;
   }
   if (n > 0) writeConfigs(nextConfigs);
@@ -669,7 +709,7 @@ export function initGroupBudgetSync(): void {
       try { return dropBudgetEntryLocal(id); } finally { applyingSynced = false; }
     },
     // Nur AUSGABEN: Gutschriften rechnet jedes Gerät selbst aus der Einstellung
-    // (`ensureBudgetCredits`), und die Empfangs-Seite lehnt sie ab. Sie in den
+    // samt Vorgeschichte, und die Empfangs-Seite lehnt sie ab. Sie in den
     // Voll-Stand zu legen hieße, bei jedem Treffen Zeilen anzubieten, die der
     // Gegenüber garantiert verwirft.
     readState: () => readLedger().filter((e) => e.kind === "expense"),

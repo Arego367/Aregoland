@@ -3638,6 +3638,15 @@ SMOKE_TESTS=(
   # Korrektur 24 von 24 rot; Alias-Vergleich durch Gleichheit ersetzt 24 von
   # 24 rot. Ohne Uhr-Abhängigkeit — die Zäsur-Prüfung setzt ihr Datum von Hand,
   # damit der Eintrag nicht um Mitternacht kippt.
+  # (4) VORGESCHICHTE (1889): über die Leitung reist nur die Einstellung. Trägt
+  # sie ihre abgelösten Zeiträume nicht mit, zeigt das Kind nach einer Änderung
+  # still weniger als der Verwalter (Aras: 10,00 € gegen 26,81 €). Die Teile, die
+  # mit echten Änderungen arbeiten, rechnen relativ zum Tag des Laufs, nie mit
+  # einem festen Datum. Gemessen: Einstellung ohne Vorgeschichte → rot (Abbruch);
+  # Hebung ohne Altbestand → 6 rot; laufender Zeitraum vor der Vorgeschichte →
+  # 2 rot; gespeicherte Gutschriften zählen trotz Vorgeschichte → 5 rot;
+  # Band-Prüfung von `carried` weg → 1 rot; Korrektur-Ziel nur im Speicher →
+  # 5 rot. Heiler Stand grün.
   tests/pocket-money.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst

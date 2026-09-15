@@ -1,17 +1,19 @@
 /**
  * Taschengeld (11.14) — reines KASSENBUCH Kind + Verwalter, KEINE echte
  * Zahlung. Der Verwalter richtet Betrag + Rhythmus ein; die Gutschriften
- * entstehen DETERMINISTISCH aus der Einstellung: jede Seite errechnet selbst,
- * welche Termine seit der Einstellung fällig sind, mit FESTEN Ids
- * (`pm-<childId>-<datum>`) — gleiche Rechnung überall, Insert-only-Union per
- * Id, also keine Doppel-Buchung und kein Hintergrund-Job (der Lauf passiert
- * beim Öffnen des Bereichs).
+ * werden aus der Einstellung GERECHNET, nie gebucht (`scheduledCredits`): jede
+ * Seite rechnet aus derselben Einstellung dieselben Termine mit FESTEN Ids
+ * (`pm-<childId>-<datum>`) — kein Hintergrund-Job, nichts, was doppelt
+ * gebucht werden könnte.
  *
- * Divergenz-Schutz: JEDE Einstellungs-Änderung (Betrag/Rhythmus/aktiv) setzt
- * `startDate` auf heute (Zäsur). Vor der Zäsur bleiben die materialisierten
- * Buchungen wie sie sind (und syncen als Bestand), ab der Zäsur rechnen alle
- * Geräte mit derselben neuen Einstellung — es kann nie passieren, dass zwei
- * Geräte denselben Termin mit verschiedenen Beträgen errechnen.
+ * Zäsur + Vorgeschichte: JEDE Einstellungs-Änderung (Betrag/Rhythmus/aktiv)
+ * setzt `startDate` auf heute und schließt die bisherige Einstellung als
+ * Zeitraum in `history` ab. Über die Leitung reist nur die Einstellung — sie
+ * muss darum ALLES tragen, woraus der Stand entsteht. Solange sie nur ihren
+ * jüngsten Zeitraum kannte, rechnete ein Gerät, das nur die neueste Fassung
+ * hatte (das Kind), erst ab der letzten Änderung, während der Verwalter die
+ * Gutschriften davor noch im Buch hatte: zwei Stände, die nie zusammenkamen
+ * (1889: Kind 10,00 €, Verwalter 26,81 €).
  *
  * Die Zäsur heilt darum KEINEN Vertipper: wer 25,00 € statt 2,50 € eintrug,
  * hat die falsche Gutschrift schon im Buch, und die neue Einstellung gilt erst
@@ -20,17 +22,17 @@
  * beide Seiten. Nichts wird überschrieben, nichts verschwindet.
  *
  * Transport: eigene Geräte über die Sync-Töpfe `pocket_money_config` (LWW je
- * Kind) + `pocket_money_entry` (Insert-only je Buchung); Kind ↔ Verwalter
- * P2P über die versiegelten 1:1-Leitungen mit Pending-Outbox (Einstellungs-
- * Paket `pocket_money_config`). Kein Server-Speicher (eiserne Regel).
+ * Kind, samt Vorgeschichte) + `pocket_money_entry` (Insert-only je Buchung);
+ * Kind ↔ Verwalter P2P über die versiegelten 1:1-Leitungen mit Pending-Outbox
+ * (Einstellungs-Paket `pocket_money_config`). Kein Server-Speicher (eiserne Regel).
  *
  * Teil 2: `expense` (Verwalter trägt Ausgabe ein, sofort stand-wirksam) und
  * `payout` (Bargeld mit beidseitiger Quittung: Kind fordert an → Verwalter
  * „ausgezahlt" → Kind „erhalten" — erst DANN sinkt der Stand) plus Wünsche/
  * Bargeld-Anfragen (`PocketMoneyRequest`, kein Kassenbuch-Eintrag). Buchungen
  * und Anfragen reisen als versiegelte P2P-Pakete zwischen Kind und Verwaltern
- * (Rollen-Matrix in `applyPocketMoneyEntryFromPeer`: Gutschriften NIE über
- * P2P — die errechnet jede Seite nur selbst).
+ * (Rollen-Matrix in `applyPocketMoneyEntryFromPeer`: Gutschriften NIE als
+ * Buchung über P2P — die rechnet jede Seite aus der Einstellung).
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
@@ -67,11 +69,19 @@ export interface PocketMoneyConfig {
   weekday?: number;
   /** 1 – 28; nur bei monthly (29+ gibt es nicht in jedem Monat). */
   dayOfMonth?: number;
-  /** Zäsur: Gutschriften entstehen erst ab diesem Tag (YYYY-MM-DD). */
+  /** Zäsur: der laufende Zeitraum beginnt an diesem Tag (YYYY-MM-DD). */
   startDate: string;
   active: boolean;
   configuredBy: string;
   updatedAt: string;
+  /**
+   * Die abgelösten Einstellungen — ihre Termine liegen fest. Fehlt das Feld,
+   * stammt die Einstellung von vor der Vorgeschichte (Altbestand, siehe
+   * `legacyCarriedCredits`).
+   */
+  history?: ClosedCreditPeriod[];
+  /** Altbestand: Gutschriften, die gebucht wurden, bevor es `history` gab. */
+  carried?: CarriedCredit[];
 }
 
 export type PocketMoneyEntryKind = "credit" | "expense" | "payout" | "correction";
@@ -218,13 +228,45 @@ function isValidConfigShape(c: Partial<PocketMoneyConfig>): boolean {
   if (c.rhythm === "weekly" && !(Number.isInteger(c.weekday) && (c.weekday as number) >= 0 && (c.weekday as number) <= 6)) return false;
   if (c.rhythm === "monthly" && !(Number.isInteger(c.dayOfMonth) && (c.dayOfMonth as number) >= 1 && (c.dayOfMonth as number) <= 28)) return false;
   if (typeof c.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(c.startDate)) return false;
-  return typeof c.active === "boolean";
+  if (typeof c.active !== "boolean") return false;
+  return isValidCreditHistory(c, "pm-");
 }
 
 /**
- * Verwalter richtet ein bzw. ändert. Erzwingt die Zäsur (`startDate` = heute)
- * und verteilt an die eigenen Geräte; den P2P-Versand an Kind + Mit-Verwalter
- * stößt die UI über das Send-Event an (App-Schicht hat die Leitungen).
+ * Altbestand in die Vorgeschichte heben: eine Einstellung ohne `history`
+ * bekommt ihre gespeicherten Gutschriften als `carried` und reist neu. Nur so
+ * erreicht das Kind, was vor der letzten Änderung schon gutgeschrieben war —
+ * der Verwalter hatte es im Buch, das Kind konnte es weder empfangen noch
+ * selbst rechnen. `null` = nichts zu tun (oder nicht abgelegt).
+ */
+export function migratePocketMoneyConfig(childId: string): PocketMoneyConfig | null {
+  const config = getPocketMoneyConfig(childId);
+  if (!config || config.history !== undefined) return null;
+  const migrated: PocketMoneyConfig = {
+    ...config,
+    history: [],
+    carried: legacyCarriedCredits(storedCreditsOf(childId), config.updatedAt),
+    updatedAt: laterStamp(config.updatedAt),
+  };
+  if (!isValidConfigShape(migrated)) return null;
+  const map = readConfigs();
+  map[config.childId] = migrated;
+  if (!writeConfigs(map)) return null;
+  syncUpsert(POT_CONFIG, migrated);
+  notify();
+  return migrated;
+}
+
+/** Ein Stempel, der sicher NACH `previous` liegt — auch bei nachgehender Uhr (LWW). */
+function laterStamp(previous: string): string {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
+
+/**
+ * Verwalter richtet ein bzw. ändert. Erzwingt die Zäsur (`startDate` = heute),
+ * schließt die bisherige Einstellung als Zeitraum in `history` ab und verteilt
+ * an die eigenen Geräte; den P2P-Versand an Kind + Mit-Verwalter stößt die UI
+ * über das Send-Event an (App-Schicht hat die Leitungen).
  */
 export function setPocketMoneyConfig(args: {
   childId: string;
@@ -235,16 +277,23 @@ export function setPocketMoneyConfig(args: {
   active: boolean;
   configuredBy: string;
 }): PocketMoneyConfig | null {
+  const today = new Date().toISOString().slice(0, 10);
+  const prev = getPocketMoneyConfig(args.childId);
+  const past = prev
+    ? closeCreditSchedule(prev, today, legacyCarriedCredits(storedCreditsOf(args.childId), prev.updatedAt))
+    : { history: [], carried: [] };
   const config: PocketMoneyConfig = {
     childId: args.childId,
     amountCents: Math.round(args.amountCents),
     rhythm: args.rhythm,
     weekday: args.rhythm === "weekly" ? args.weekday : undefined,
     dayOfMonth: args.rhythm === "monthly" ? args.dayOfMonth : undefined,
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: today,
     active: args.active,
     configuredBy: args.configuredBy,
     updatedAt: new Date().toISOString(),
+    history: past.history,
+    carried: past.carried,
   };
   if (!isValidConfigShape(config)) return null;
   const map = readConfigs();
@@ -270,17 +319,65 @@ export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
 
 // ── Kassenbuch ───────────────────────────────────────────────────────────────
 
+/** Die GESPEICHERTEN Gutschrift-Datensätze eines Kindes — nur noch Altbestand. */
+function storedCreditsOf(childId: string): PocketMoneyEntry[] {
+  const aliases = childAliasSet(childId);
+  return readLedger().filter((e) => e.kind === "credit" && aliases.has(e.childId));
+}
+
 /**
- * Der ROHE Buchbestand eines Kindes, neueste zuerst — inklusive der
- * `correction`-Datensätze. Zum ANZEIGEN nimm `loadPocketMoneyRows`: dort ist
- * jede Korrektur schon in ihre Buchung gefaltet, sonst stünde sie als eigene
- * Zeile daneben und der Leser zählte sie doppelt.
+ * Die Gutschriften, die zählen. Trägt die Einstellung ihre Vorgeschichte,
+ * kommen ALLE aus ihr — gespeicherte Gutschrift-Datensätze zählen dann nicht
+ * mehr (sie bleiben liegen, Insert-only). Ohne Vorgeschichte (Altbestand) wie
+ * bisher: die gespeicherten je Tag einmal, dazu die noch nicht gespeicherten
+ * Termine des laufenden Zeitraums.
  */
-export function loadPocketMoneyLedger(childId: string): PocketMoneyEntry[] {
+function creditEntriesFor(childId: string, today: string): PocketMoneyEntry[] {
+  const config = getPocketMoneyConfig(childId);
+  const stored = onePerDate(storedCreditsOf(childId));
+  if (!config) return stored;
+  const toEntry = (c: ScheduledCredit): PocketMoneyEntry => ({
+    id: c.id,
+    childId: config.childId,
+    kind: "credit",
+    amountCents: c.amountCents,
+    date: c.date,
+    createdBy: config.configuredBy,
+    createdAt: `${c.date}T00:00:00.000Z`,
+  });
+  // Die Id trägt die Kennung der EINSTELLUNG, nicht die gefragte (1347a) —
+  // so hat jeder Tag genau eine Id, egal unter welcher Kennung gelesen wird.
+  const idFor = (date: string) => creditIdFor(config.childId, date);
+  if (config.history !== undefined) return scheduledCredits(config, idFor, today).map(toEntry);
+  const booked = new Set(stored.map((e) => e.date));
+  const open = computeDueCreditDates(config, today)
+    .filter((date) => !booked.has(date))
+    .map((date) => toEntry({ id: idFor(date), date, amountCents: config.amountCents }));
+  return [...stored, ...open];
+}
+
+/** Je Tag eine Gutschrift — bei zwei Kennungen entscheidet die Id, auf jedem Gerät gleich. */
+function onePerDate(credits: PocketMoneyEntry[]): PocketMoneyEntry[] {
+  const byDate = new Map<string, PocketMoneyEntry>();
+  for (const e of [...credits].sort((a, b) => a.id.localeCompare(b.id))) {
+    if (!byDate.has(e.date)) byDate.set(e.date, e);
+  }
+  return [...byDate.values()];
+}
+
+/**
+ * Der Buchbestand eines Kindes, neueste zuerst: die gespeicherten Buchungen
+ * (inklusive der `correction`-Datensätze) und die Gutschriften aus der
+ * Einstellung. Zum ANZEIGEN nimm `loadPocketMoneyRows`: dort ist jede Korrektur
+ * schon in ihre Buchung gefaltet, sonst stünde sie als eigene Zeile daneben und
+ * der Leser zählte sie doppelt.
+ */
+export function loadPocketMoneyLedger(childId: string, today = new Date().toISOString().slice(0, 10)): PocketMoneyEntry[] {
   const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
-  return readLedger()
-    .filter((e) => aliases.has(e.childId))
-    .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+  return [
+    ...readLedger().filter((e) => e.kind !== "credit" && aliases.has(e.childId)),
+    ...creditEntriesFor(childId, today),
+  ].sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
 
 /**
@@ -404,7 +501,9 @@ export function addPocketMoneyCorrection(args: {
   createdBy: string;
 }): PocketMoneyEntry | null {
   if (!Number.isInteger(args.amountCents) || args.amountCents < 0) return null;
-  const target = readLedger().find((e) => e.id === args.refId);
+  // Im BUCH gesucht, nicht im Speicher: eine Gutschrift wird gerechnet und
+  // liegt nirgends als Datensatz — richtigstellbar muss sie trotzdem sein.
+  const target = loadPocketMoneyLedger(args.childId).find((e) => e.id === args.refId);
   // Alias-Vergleich statt Gleichheit (1347a): die falsche Buchung kann unter
   // einer FRÜHEREN Kennung desselben Kindes liegen — mit `!==` ließe sich
   // ausgerechnet die alte Buchung nicht mehr richtigstellen, obwohl sie im
@@ -459,11 +558,11 @@ export interface PocketMoneyLedgerRow {
 /**
  * Das Kassenbuch zum ANZEIGEN, neueste zuerst: echte Buchungen als Zeilen,
  * jede Korrektur in ihre Buchung gefaltet. Eine Korrektur ohne Buchung (das
- * Paket kam vor der Gutschrift an, die jede Seite selbst errechnet) fällt
- * still weg — sie greift, sobald ihre Buchung da ist.
+ * Paket kam vor der Einstellung an, aus der die Gutschrift gerechnet wird)
+ * fällt still weg — sie greift, sobald ihre Buchung da ist.
  */
-export function loadPocketMoneyRows(childId: string): PocketMoneyLedgerRow[] {
-  const entries = loadPocketMoneyLedger(childId);
+export function loadPocketMoneyRows(childId: string, today = new Date().toISOString().slice(0, 10)): PocketMoneyLedgerRow[] {
+  const entries = loadPocketMoneyLedger(childId, today);
   const corrections = latestCorrections(entries);
   return entries
     .filter((e) => e.kind !== "correction")
@@ -609,17 +708,10 @@ export function applyPocketMoneyRequestFromPeer(raw: unknown, senderIsChild: boo
   return applyIncomingPocketMoneyRequest(r);
 }
 
-/**
- * Gutschrift-Plan — der strukturelle Kern, den `computeDueCreditDates` braucht.
- * Bewusst OHNE Kind-Bezug: dieselbe Termin-Logik trägt das Taschengeld (je KIND)
- * und den Budget-Modus (je MITGLIED, `group-budget.ts`). Die Termine hängen nur am
- * Rhythmus + der Zäsur, nicht daran, WESSEN Kassenbuch es ist. `PocketMoneyConfig`
- * und `BudgetConfig` erfüllen den Typ strukturell.
- */
-export interface CreditSchedule {
-  active: boolean;
-  /** YYYY-MM-DD — die Zäsur; jede Einstellungs-Änderung setzt sie auf heute. */
-  startDate: string;
+// ── Gutschrift-Rechnung (geteilt mit dem Budget, 11.23) ─────────────────────
+
+/** Wann eine Gutschrift fällig ist — Rhythmus ohne Zeitraum. */
+export interface CreditRule {
   rhythm: PocketMoneyRhythm;
   /** 0-6, nur bei `weekly`. */
   weekday?: number;
@@ -627,28 +719,190 @@ export interface CreditSchedule {
   dayOfMonth?: number;
 }
 
+/** Eine abgelöste Einstellung: ihre Termine von `from` bis `until` (beide einschließlich). */
+export interface ClosedCreditPeriod extends CreditRule {
+  from: string;
+  /** Der Tag, an dem sie abgelöst wurde. */
+  until: string;
+  amountCents: number;
+}
+
+/** Eine Gutschrift aus der Zeit, bevor die Einstellung ihre Vorgeschichte trug. */
+export interface CarriedCredit {
+  id: string;
+  date: string;
+  amountCents: number;
+}
+
 /**
- * Deterministische fällige Gutschrift-Termine einer Einstellung: alle
- * passenden Tage von `startDate` bis `today` (einschließlich), begrenzt auf
- * 370 Tage rückwärts (Uhr-Schutz) und 120 Termine je Lauf.
+ * Gutschrift-Plan — der strukturelle Kern, den die Rechnung braucht. Bewusst
+ * OHNE Kind-Bezug: dieselbe Termin-Logik trägt das Taschengeld (je KIND) und den
+ * Budget-Modus (je MITGLIED, `group-budget.ts`). Die Termine hängen nur am
+ * Rhythmus, der Zäsur und der Vorgeschichte, nicht daran, WESSEN Kassenbuch es
+ * ist. `PocketMoneyConfig` und `BudgetConfig` erfüllen den Typ strukturell.
  */
-export function computeDueCreditDates(config: CreditSchedule, today: string): string[] {
-  if (!config.active) return [];
+export interface CreditSchedule extends CreditRule {
+  active: boolean;
+  /** YYYY-MM-DD — die Zäsur; jede Einstellungs-Änderung setzt sie auf heute. */
+  startDate: string;
+  amountCents: number;
+  history?: ClosedCreditPeriod[];
+  carried?: CarriedCredit[];
+}
+
+export interface ScheduledCredit {
+  id: string;
+  date: string;
+  amountCents: number;
+}
+
+const DAY_MS = 86400000;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Sicherheits-Deckel je Rechnung — kein Boden: ein Boden ließe alte Gutschriften verschwinden. */
+const MAX_CREDIT_DATES = 5000;
+/** Höchstzahl je Liste (`history`, `carried`) am Empfang. */
+export const MAX_CREDIT_HISTORY = 5000;
+const MAX_CREDIT_CENTS = 1_000_00;
+
+function dayString(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Alle Termine einer Regel von `from` bis `until`, beide einschließlich. */
+export function creditDatesBetween(rule: CreditRule, from: string, until: string): string[] {
   const out: string[] = [];
-  const todayMs = Date.parse(today + "T00:00:00Z");
-  const startMs = Date.parse(config.startDate + "T00:00:00Z");
-  if (!Number.isFinite(todayMs) || !Number.isFinite(startMs)) return out;
-  const floorMs = todayMs - 370 * 86400000;
-  let cursor = Math.max(startMs, floorMs);
-  while (cursor <= todayMs && out.length < 120) {
-    const d = new Date(cursor);
-    const matches = config.rhythm === "weekly"
-      ? d.getUTCDay() === config.weekday
-      : d.getUTCDate() === config.dayOfMonth;
-    if (matches) out.push(d.toISOString().slice(0, 10));
-    cursor += 86400000;
+  const fromMs = Date.parse(from + "T00:00:00Z");
+  const untilMs = Date.parse(until + "T00:00:00Z");
+  if (!Number.isFinite(fromMs) || !Number.isFinite(untilMs) || fromMs > untilMs) return out;
+  if (rule.rhythm === "weekly") {
+    if (!Number.isInteger(rule.weekday)) return out;
+    const shift = ((rule.weekday as number) - new Date(fromMs).getUTCDay() + 7) % 7;
+    for (let t = fromMs + shift * DAY_MS; t <= untilMs && out.length < MAX_CREDIT_DATES; t += 7 * DAY_MS) {
+      out.push(dayString(t));
+    }
+    return out;
+  }
+  if (!Number.isInteger(rule.dayOfMonth)) return out;
+  const first = new Date(fromMs);
+  let year = first.getUTCFullYear();
+  let month = first.getUTCMonth();
+  while (out.length < MAX_CREDIT_DATES) {
+    const t = Date.UTC(year, month, rule.dayOfMonth as number);
+    if (t > untilMs) break;
+    if (t >= fromMs) out.push(dayString(t));
+    month += 1;
+    if (month === 12) { month = 0; year += 1; }
   }
   return out;
+}
+
+/** Die fälligen Termine des LAUFENDEN Zeitraums: von `startDate` bis `today`. */
+export function computeDueCreditDates(config: CreditSchedule, today: string): string[] {
+  if (!config.active) return [];
+  return creditDatesBetween(config, config.startDate, today);
+}
+
+/**
+ * Jede Gutschrift, die eine Einstellung trägt — Altbestand, abgelöste
+ * Zeiträume, laufender Zeitraum, in dieser Reihenfolge. Ein Tag zählt EINMAL:
+ * der erste Treffer gilt. So bleibt am Tag einer Änderung die Gutschrift der
+ * alten Einstellung stehen, wenn sie da schon fällig war.
+ */
+export function scheduledCredits(
+  schedule: CreditSchedule,
+  idFor: (date: string) => string,
+  today: string,
+): ScheduledCredit[] {
+  const byDate = new Map<string, ScheduledCredit>();
+  const take = (credit: ScheduledCredit) => { if (!byDate.has(credit.date)) byDate.set(credit.date, credit); };
+  for (const c of schedule.carried ?? []) take({ id: c.id, date: c.date, amountCents: c.amountCents });
+  for (const p of schedule.history ?? []) {
+    const until = p.until < today ? p.until : today;
+    for (const date of creditDatesBetween(p, p.from, until)) take({ id: idFor(date), date, amountCents: p.amountCents });
+  }
+  for (const date of computeDueCreditDates(schedule, today)) {
+    take({ id: idFor(date), date, amountCents: schedule.amountCents });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Die Vorgeschichte der NÄCHSTEN Einstellung: die bisherige wird bis heute
+ * abgeschlossen. Hatte sie selbst noch keine Vorgeschichte (Altbestand), wird
+ * `legacy` ihr `carried`.
+ */
+export function closeCreditSchedule(
+  prev: CreditSchedule,
+  today: string,
+  legacy: CarriedCredit[],
+): { history: ClosedCreditPeriod[]; carried: CarriedCredit[] } {
+  const history = [...(prev.history ?? [])];
+  if (prev.active && prev.startDate <= today) {
+    history.push({
+      from: prev.startDate,
+      until: today,
+      amountCents: prev.amountCents,
+      rhythm: prev.rhythm,
+      ...(prev.rhythm === "weekly" ? { weekday: prev.weekday } : { dayOfMonth: prev.dayOfMonth }),
+    });
+  }
+  const carried = prev.history === undefined ? legacy : [...(prev.carried ?? [])];
+  return { history, carried };
+}
+
+/**
+ * Gespeicherte Gutschriften einer Einstellung ohne Vorgeschichte als
+ * `carried`: nur die, die VOR `before` (dem `updatedAt` der Einstellung)
+ * entstanden sind — was danach entstand, gehört zum laufenden Zeitraum und
+ * wird ohnehin gerechnet. Je Tag eine, bei zwei Kennungen entscheidet die Id.
+ */
+export function legacyCarriedCredits(
+  stored: { id: string; kind: string; date: string; amountCents: number; createdAt: string }[],
+  before: string,
+): CarriedCredit[] {
+  const byDate = new Map<string, CarriedCredit>();
+  const sorted = stored
+    .filter((e) => e.kind === "credit" && e.createdAt < before)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  for (const e of sorted) {
+    if (!byDate.has(e.date)) byDate.set(e.date, { id: e.id, date: e.date, amountCents: e.amountCents });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function isValidRule(r: Partial<CreditRule>): boolean {
+  if (r.rhythm === "weekly") return Number.isInteger(r.weekday) && (r.weekday as number) >= 0 && (r.weekday as number) <= 6;
+  if (r.rhythm === "monthly") return Number.isInteger(r.dayOfMonth) && (r.dayOfMonth as number) >= 1 && (r.dayOfMonth as number) <= 28;
+  return false;
+}
+
+function isValidCents(n: unknown): boolean {
+  return Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_CREDIT_CENTS;
+}
+
+/**
+ * Form der Vorgeschichte am Empfang. `carriedPrefix` hält die Ids im Band der
+ * Gutschriften — sonst adressierte ein `carried`-Eintrag eine Ausgabe.
+ */
+export function isValidCreditHistory(c: { history?: unknown; carried?: unknown }, carriedPrefix: string): boolean {
+  if (c.history !== undefined) {
+    if (!Array.isArray(c.history) || c.history.length > MAX_CREDIT_HISTORY) return false;
+    for (const raw of c.history) {
+      const p = raw as Partial<ClosedCreditPeriod>;
+      if (!p || typeof p.from !== "string" || typeof p.until !== "string") return false;
+      if (!DATE_RE.test(p.from) || !DATE_RE.test(p.until) || p.from > p.until) return false;
+      if (!isValidCents(p.amountCents) || !isValidRule(p)) return false;
+    }
+  }
+  if (c.carried !== undefined) {
+    if (!Array.isArray(c.carried) || c.carried.length > MAX_CREDIT_HISTORY) return false;
+    for (const raw of c.carried) {
+      const k = raw as Partial<CarriedCredit>;
+      if (!k || typeof k.id !== "string" || !k.id.startsWith(carriedPrefix)) return false;
+      if (typeof k.date !== "string" || !DATE_RE.test(k.date) || !isValidCents(k.amountCents)) return false;
+    }
+  }
+  return true;
 }
 
 /** Feste Gutschrift-Id — auf jedem Gerät identisch. */
@@ -657,65 +911,16 @@ export function creditIdFor(childId: string, date: string): string {
 }
 
 /**
- * Materialisiert fällige Gutschriften ins Kassenbuch (Insert-only). Läuft beim
- * Öffnen des Bereichs auf JEDER Seite — kein Hintergrund-Job nötig. True =
- * mindestens eine neue Buchung entstanden.
- */
-export function ensurePocketMoneyCredits(childId: string, today = new Date().toISOString().slice(0, 10)): boolean {
-  const config = getPocketMoneyConfig(childId);
-  if (!config) return false;
-  const ledger = readLedger();
-  const known = new Set(ledger.map((e) => e.id));
-  // 1347a: Die feste Gutschrift-Id trägt die Geräte-Kennung. Wechselt die
-  // Kennung, unter der dieses Kind geführt wird (Vertreter der Geräte-Gruppe,
-  // neu gekoppeltes Gerät), errechnet dieselbe Einstellung für DENSELBEN Tag
-  // eine andere Id — und der Tag würde ein zweites Mal gutgeschrieben. Darum
-  // zählt nicht nur die Id, sondern auch „für diesen Tag liegt unter irgendeiner
-  // Kennung dieses Kindes schon eine Gutschrift".
-  const aliases = childAliasSet(childId);
-  const gutgeschrieben = new Set(
-    ledger.filter((e) => e.kind === "credit" && aliases.has(e.childId)).map((e) => e.date),
-  );
-  let added = false;
-  // Gespiegelt wird erst nach dem Ablegen (1409e).
-  const toSync: PocketMoneyEntry[] = [];
-  for (const date of computeDueCreditDates(config, today)) {
-    const id = creditIdFor(childId, date);
-    if (known.has(id) || gutgeschrieben.has(date)) continue;
-    const entry: PocketMoneyEntry = {
-      id,
-      childId,
-      kind: "credit",
-      amountCents: config.amountCents,
-      date,
-      createdBy: config.configuredBy,
-      createdAt: new Date().toISOString(),
-    };
-    ledger.push(entry);
-    known.add(id);
-    gutgeschrieben.add(date);
-    toSync.push(entry);
-    added = true;
-  }
-  if (!added) return false;
-  if (!writeLedger(ledger)) return false; // nichts abgelegt ⇒ nichts gutgeschrieben
-  for (const entry of toSync) syncUpsert(POT_ENTRY, entry);
-  notify();
-  return true;
-}
-
-/**
  * Stand in Cent: Gutschriften − Ausgaben − BESTÄTIGTE Auszahlungen, jede
  * Buchung mit dem Betrag ihrer jüngsten Korrektur. Eine Korrektur zählt nie
  * für sich — sie hat keine eigene Richtung, sondern ersetzt einen Betrag.
  */
-export function pocketMoneyBalanceCents(childId: string): number {
+export function pocketMoneyBalanceCents(childId: string, today = new Date().toISOString().slice(0, 10)): number {
   // Beides zusammen: die Buchungen ALLER Kennungen dieses Kindes (1347a) und je
   // Buchung der Betrag ihrer jüngsten Korrektur (1350). Der Alias-Topf muss vor
   // dem Falten stehen — eine Korrektur unter der NEUEN Kennung zeigt sonst auf
   // eine Buchung unter der alten und fände sie nicht.
-  const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
-  const mine = readLedger().filter((e) => aliases.has(e.childId));
+  const mine = loadPocketMoneyLedger(childId, today);
   const corrections = latestCorrections(mine);
   const amountOf = (e: PocketMoneyEntry) => corrections.get(e.id)?.amountCents ?? e.amountCents;
   let sum = 0;

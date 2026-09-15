@@ -71,7 +71,7 @@ import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups } from "@/app/lib/
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
-  ensurePocketMoneyCredits, loadPocketMoneyRows, pocketMoneyBalanceCents,
+  migratePocketMoneyConfig, loadPocketMoneyRows, pocketMoneyBalanceCents,
   addPocketMoneyCorrection, type PocketMoneyLedgerRow,
   formatCents, POCKET_MONEY_EVENT,
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
@@ -80,11 +80,12 @@ import {
 } from "@/app/lib/pocket-money";
 import {
   getBudgetConfig, setBudgetConfig, listBudgetConfigs, listAllBudgetConfigs,
-  ensureBudgetCredits, budgetBalanceCents, loadBudgetLedger, addBudgetExpense, removeBudgetExpense,
+  migrateBudgetConfig, budgetBalanceCents, loadBudgetLedger, addBudgetExpense, removeBudgetExpense,
   announceBudgetItem, budgetCount, BUDGET_EVENT,
   type BudgetConfig, type BudgetEntry, type BudgetRhythm,
 } from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { familyRewardBalance, todayLocalDay as familyRewardToday, FAMILY_REWARD_EVENT } from "@/app/lib/family-rewards";
 import { isLegacyFamilyGroupId } from "@/app/lib/room-id";
 import {
@@ -479,30 +480,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [deliveryIndex],
   );
 
-  // Taschengeld: fällige Gutschriften beim Öffnen materialisieren — auf JEDER
-  // Seite dieselbe deterministische Rechnung, kein Hintergrund-Job. Läuft auch
-  // nach jedem Einstellungs-Empfang (Event); ohne Neues ist es ein No-Op.
-  useEffect(() => {
-    const run = () => {
-      for (const c of Object.values(loadPocketMoneyConfigs())) ensurePocketMoneyCredits(c.childId);
-    };
-    run();
-    window.addEventListener(POCKET_MONEY_EVENT, run);
-    return () => window.removeEventListener(POCKET_MONEY_EVENT, run);
-  }, []);
-
-  // Budget (11.23): dieselbe Mechanik je MITGLIED. Läuft über ALLE bekannten
-  // Einstellungen — auch die der anderen Mitglieder, denn Gutschriften reisen nie
-  // (jedes Gerät rechnet sie selbst; feste Ids + Zäsur machen das deckungsgleich).
-  useEffect(() => {
-    const run = () => {
-      for (const c of listAllBudgetConfigs()) ensureBudgetCredits(c.groupId, c.memberDeviceId);
-    };
-    run();
-    window.addEventListener(BUDGET_EVENT, run);
-    return () => window.removeEventListener(BUDGET_EVENT, run);
-  }, []);
-
   // Taschengeld-Sheets: Einrichten/Ändern (Verwalter) + Voll-Verlauf.
   const [pocketSheet, setPocketSheet] = useState<{ childId: string; childName: string } | null>(null);
   const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string; canCorrect: boolean } | null>(null);
@@ -542,6 +519,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       detail: { request, targetDeviceIds: pocketTargetsFor(request.childId) },
     }));
   };
+  // Taschengeld (11.14): eine Einstellung ohne Vorgeschichte (Altbestand) trägt
+  // die Gutschriften von vor ihrer letzten Änderung nicht — das Kind kann sie
+  // weder empfangen noch selbst rechnen. Wer sie eingerichtet hat, hebt sie
+  // einmal in die Vorgeschichte und schickt sie neu. Nur dieses Konto: ein
+  // Mit-Verwalter kennt den Altbestand womöglich nur zum Teil, und seine
+  // jüngere Fassung gewänne (LWW) gegen die vollständige.
+  useEffect(() => {
+    if (!identity || snapshot.isChild) return;
+    for (const child of snapshot.children) {
+      const config = getPocketMoneyConfig(child.childId);
+      if (!config || config.history !== undefined) continue;
+      if (config.configuredBy !== identity.deviceId && !isSenderAccountProven(config.configuredBy, identity.deviceId)) continue;
+      const migrated = migratePocketMoneyConfig(child.childId);
+      if (migrated) savePocketMoney(migrated);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- savePocketMoney hängt an pocketTargetsFor, das an snapshot hängt
+  }, [snapshot, identity]);
+
   // Aktions-Sheet (Ausgabe / Wunsch / Bargeld) — ein Sheet, drei Spielarten.
   const [pocketAction, setPocketAction] = useState<{ mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null>(null);
   const handlePocketAction = (mode: "expense" | "wish" | "cash", amountCents: number, text: string) => {
@@ -742,6 +737,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       announceBudgetItem(kind, item, Array.from(groupRecipientDevicesById[groupId] ?? new Set<string>())),
     [groupRecipientDevicesById],
   );
+
+  // Budget (11.23): dieselbe Hebung in die Vorgeschichte wie beim Taschengeld —
+  // nur für das EIGENE Budget, denn nur der Eigentümer setzt eine Einstellung.
+  useEffect(() => {
+    if (!identity) return;
+    for (const c of listAllBudgetConfigs()) {
+      if (c.memberDeviceId !== identity.deviceId || c.history !== undefined) continue;
+      const migrated = migrateBudgetConfig(c.groupId, c.memberDeviceId);
+      if (migrated) announceBudgetForGroup(migrated.groupId, "config", migrated);
+    }
+  }, [identity, announceBudgetForGroup]);
 
   // Extras-Runde OHNE meine eigenen Geräte: buildRoundContent matcht Aufgaben/
   // Listen per .some() — und JEDES geteilte Element enthält mich als Sender.
@@ -2135,10 +2141,7 @@ function PocketMoneySheet({
       active,
       configuredBy: myDeviceId,
     });
-    if (config) {
-      ensurePocketMoneyCredits(target.childId);
-      onSaved(config);
-    }
+    if (config) onSaved(config);
     onClose();
   };
   return (
@@ -3429,10 +3432,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
       dayOfMonth: Number(dayOfMonth),
       active,
     });
-    if (config) {
-      ensureBudgetCredits(target.groupId, myDeviceId);
-      onSaved(config);
-    }
+    if (config) onSaved(config);
     onClose();
   };
   return (

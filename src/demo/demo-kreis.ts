@@ -591,10 +591,10 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
  * einer Ausgabe; anders käme kein Stand heraus, der kein Vielfaches des
  * Wochenbetrags ist.
  *
- * Die Gutschriften tragen die ABGELEITETE Kennung `pm-<kind>-<tag>` und liegen
- * genau auf den Tagen, die die App selbst nachtragen würde. Sonst legte
- * `ensurePocketMoneyCredits` beim ersten Öffnen eine zweite Gutschrift für
- * denselben Tag an und der Stand stimmte nicht mehr.
+ * Die Gutschriften liegen NICHT im Buch: die App rechnet sie aus der
+ * Einstellung (11.14). Die Einstellung trägt darum schon ihre (leere)
+ * Vorgeschichte und beginnt am ersten Gutschrift-Tag — ohne `history` wäre sie
+ * Altbestand, und der Kreis höbe sie beim ersten Öffnen neu an.
  *
  * Die Ausgabe trägt keinen Zweck: das Datenblatt nennt keinen, und ein
  * erfundener wäre genau das, was hier nicht sein soll.
@@ -621,18 +621,9 @@ function seedPocketMoney(
       active: true,
       configuredBy: guardian,
       updatedAt: iso(last),
+      history: [],
+      carried: [],
     };
-    for (const d of dates) {
-      ledger.push({
-        id: `pm-${p.childId}-${d}`,
-        childId: p.childId,
-        kind: "credit",
-        amountCents: p.wochenCent,
-        date: d,
-        createdBy: guardian,
-        createdAt: `${d}T06:00:00.000Z`,
-      });
-    }
     ledger.push({
       id: `pmx-${p.childId}`,
       childId: p.childId,

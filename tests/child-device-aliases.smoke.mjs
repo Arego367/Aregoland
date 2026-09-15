@@ -55,7 +55,7 @@ const {
 } = await import("../src/app/lib/guardian-children.ts");
 const {
   setPocketMoneyConfig, getPocketMoneyConfig, loadPocketMoneyLedger, pocketMoneyBalanceCents,
-  addPocketMoneyExpense, addPocketMoneyRequest, loadPocketMoneyRequests, ensurePocketMoneyCredits,
+  addPocketMoneyExpense, addPocketMoneyRequest, loadPocketMoneyRequests, applyIncomingPocketMoneyEntry,
 } = await import("../src/app/lib/pocket-money.ts");
 const { familyRewardBalance } = await import("../src/app/lib/family-rewards.ts");
 
@@ -165,18 +165,22 @@ addPocketMoneyRequest({ childId: C, kind: "wish", text: "Springseil", createdBy:
 check("Anfrage des Kind-Geräts erreicht den Verwalter", loadPocketMoneyRequests(A).length === 1);
 check("fremdes Kind sieht sie nicht", loadPocketMoneyRequests(D).length === 0);
 
-// Keine Doppel-Gutschrift, wenn zwischen zwei Läufen die Kennung wechselt.
+// Keine Doppel-Gutschrift, wenn die Kennung wechselt, unter der gelesen wird:
+// die Id trägt die Kennung der EINSTELLUNG, also hat jeder Tag genau eine.
 store.set("aregoland_pocket_money_ledger", "[]");
 setPocketMoneyConfig({ childId: A, amountCents: 500, rhythm: "weekly", weekday: 6, active: true, configuredBy: V });
 const cfg = JSON.parse(store.get("aregoland_pocket_money_config"));
 cfg[A].startDate = "2026-06-01";
+cfg[A].history = [];
+cfg[A].carried = [];
 store.set("aregoland_pocket_money_config", JSON.stringify(cfg));
-ensurePocketMoneyCredits(A, "2026-06-15");
-const nachA = loadPocketMoneyLedger(A).filter((e) => e.kind === "credit").length;
-check("erster Lauf schreibt die fälligen Samstage", nachA === 2);
-ensurePocketMoneyCredits(C, "2026-06-15"); // Vertreter gewechselt
-check("Lauf unter der neuen Kennung bucht nichts doppelt", loadPocketMoneyLedger(C).filter((e) => e.kind === "credit").length === nachA);
-check("und der Stand bleibt", pocketMoneyBalanceCents(A) === 2 * 500);
+const nachA = loadPocketMoneyLedger(A, "2026-06-15").filter((e) => e.kind === "credit").length;
+check("unter der ersten Kennung: die fälligen Samstage", nachA === 2);
+check("unter der neuen Kennung gelesen: nichts doppelt", loadPocketMoneyLedger(C, "2026-06-15").filter((e) => e.kind === "credit").length === nachA);
+// Eine gespeicherte Alt-Gutschrift unter der ANDEREN Kennung für denselben Tag
+// zählt neben der Einstellung nicht noch einmal.
+applyIncomingPocketMoneyEntry({ id: `pm-${C}-2026-06-06`, childId: C, kind: "credit", amountCents: 500, date: "2026-06-06", createdBy: V, createdAt: "2026-06-06T00:00:00Z" });
+check("und der Stand bleibt", pocketMoneyBalanceCents(A, "2026-06-15") === 2 * 500 && pocketMoneyBalanceCents(C, "2026-06-15") === 2 * 500);
 
 // ── 4) Familien-Punkte ───────────────────────────────────────────────────────
 console.log("Familien-Punkte");

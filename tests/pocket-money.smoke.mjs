@@ -2,10 +2,10 @@
 //
 // Abgesichert:
 //   • computeDueCreditDates: deterministische Termine (weekly/monthly),
-//     inaktiv = leer, 370-Tage-Boden, 120er-Deckel.
-//   • ensurePocketMoneyCredits: materialisiert mit festen Ids, zweiter Lauf
-//     ist ein No-Op (keine Doppel-Buchung), zwei „Geräte" errechnen dieselben
-//     Ids; der Stand stimmt.
+//     inaktiv = leer, kein Boden (alte Gutschriften verschwinden nicht).
+//   • Gutschriften werden aus der Einstellung gerechnet: feste Ids,
+//     wiederholtes Lesen bucht nichts doppelt, zwei „Geräte" errechnen
+//     dieselben Ids; der Stand stimmt.
 //   • setPocketMoneyConfig: Zäsur (startDate = heute); applyIncoming…Config
 //     ist LWW; applyIncoming…Entry ist Insert-only und validiert.
 //   • Pending-Outbox: je Kind nur die neueste Einstellung.
@@ -15,6 +15,10 @@
 //     heilt ihn NICHT). Dazu die Rollen-Sperre (nur Verwalter), die
 //     Reihenfolge-Unabhängigkeit und die Determinismus-Regel bei zwei
 //     Korrekturen an derselben Buchung.
+//   • Vorgeschichte (1889): Einstellung geändert, das Kind kennt nur die
+//     NEUESTE Fassung — beide Seiten zeigen denselben Stand und dieselben
+//     Zeilen; Altbestand ohne Vorgeschichte wird gehoben; keine
+//     Doppel-Gutschrift; Formprüfung am Empfang.
 //
 // Läuft als:  npx tsx tests/pocket-money.smoke.mjs
 
@@ -39,7 +43,7 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 };
 
 const {
-  computeDueCreditDates, creditIdFor, ensurePocketMoneyCredits,
+  computeDueCreditDates, creditIdFor, migratePocketMoneyConfig,
   pocketMoneyBalanceCents, setPocketMoneyConfig, applyIncomingPocketMoneyConfig,
   applyIncomingPocketMoneyEntry, loadPocketMoneyLedger, getPocketMoneyConfig,
   addPocketMoneyPending, loadPocketMoneyPending, formatCents,
@@ -65,24 +69,26 @@ check("weekly: genau die Samstage im Fenster", JSON.stringify(weeklyDates) === J
 const monthlyCfg = { ...weeklyCfg, rhythm: "monthly", weekday: undefined, dayOfMonth: 1, startDate: "2026-05-15" };
 check("monthly: je Monatserster im Fenster", JSON.stringify(computeDueCreditDates(monthlyCfg, "2026-07-02")) === JSON.stringify(["2026-06-01", "2026-07-01"]));
 check("inaktiv: keine Termine", computeDueCreditDates({ ...weeklyCfg, active: false }, "2026-06-15").length === 0);
-const oldCfg = { ...weeklyCfg, startDate: "2020-01-01" };
-const capped = computeDueCreditDates(oldCfg, "2026-06-15");
-check("Uhr-Boden: nichts älter als 370 Tage", capped.every((d) => d >= "2025-06-01"));
-check("Deckel: höchstens 120 Termine je Lauf", capped.length <= 120);
+const oldCfg = { ...weeklyCfg, startDate: "2024-01-01" };
+const lang = computeDueCreditDates(oldCfg, "2026-06-15");
+check("kein Boden: die ersten Termine einer alten Einstellung bleiben", lang[0] === "2024-01-06" && lang.at(-1) === "2026-06-13");
+check("monthly: Tag 28 im Februar", computeDueCreditDates({ ...monthlyCfg, dayOfMonth: 28, startDate: "2026-02-01" }, "2026-03-01")[0] === "2026-02-28");
 check("Gutschrift-Id ist deterministisch", creditIdFor(CHILD, "2026-06-06") === `pm-${CHILD}-2026-06-06`);
 
-// 2) Materialisieren + Doppel-Buchungs-Schutz + Zwei-Geräte-Gleichheit
-localStorage.setItem("aregoland_pocket_money_config", JSON.stringify({ [CHILD]: weeklyCfg }));
-check("ensure legt fällige Gutschriften an", ensurePocketMoneyCredits(CHILD, "2026-06-15") === true);
-const ledger1 = loadPocketMoneyLedger(CHILD);
-check("zwei Buchungen mit festen Ids", ledger1.length === 2 && ledger1.every((e) => e.id.startsWith(`pm-${CHILD}-`)));
-check("zweiter Lauf ist ein No-Op", ensurePocketMoneyCredits(CHILD, "2026-06-15") === false && loadPocketMoneyLedger(CHILD).length === 2);
-check("Stand = 2 × 2,50 €", pocketMoneyBalanceCents(CHILD) === 500);
+// 2) Gerechnete Gutschriften + Doppel-Buchungs-Schutz + Zwei-Geräte-Gleichheit
+localStorage.setItem("aregoland_pocket_money_config", JSON.stringify({ [CHILD]: { ...weeklyCfg, history: [], carried: [] } }));
+const ledger1 = loadPocketMoneyLedger(CHILD, "2026-06-15");
+check("zwei Gutschriften mit festen Ids", ledger1.length === 2 && ledger1.every((e) => e.id.startsWith(`pm-${CHILD}-`)));
+check("wiederholtes Lesen bucht nichts doppelt", loadPocketMoneyLedger(CHILD, "2026-06-15").length === 2);
+check("Stand = 2 × 2,50 €", pocketMoneyBalanceCents(CHILD, "2026-06-15") === 500);
+// Ein gespeicherter Gutschrift-Datensatz (Altbestand) zählt neben der
+// Vorgeschichte nicht noch einmal.
+applyIncomingPocketMoneyEntry({ id: creditIdFor(CHILD, "2026-06-06"), childId: CHILD, kind: "credit", amountCents: 250, date: "2026-06-06", createdBy: "AC-V", createdAt: "2026-06-06T00:00:00Z" });
+check("gespeicherte Gutschrift zählt nicht doppelt", pocketMoneyBalanceCents(CHILD, "2026-06-15") === 500);
 // „Gerät B": leeres Kassenbuch, gleiche Einstellung → identische Ids
 const idsA = ledger1.map((e) => e.id).sort();
 localStorage.setItem("aregoland_pocket_money_ledger", "[]");
-ensurePocketMoneyCredits(CHILD, "2026-06-15");
-const idsB = loadPocketMoneyLedger(CHILD).map((e) => e.id).sort();
+const idsB = loadPocketMoneyLedger(CHILD, "2026-06-15").map((e) => e.id).sort();
 check("zwei Geräte errechnen dieselben Ids", JSON.stringify(idsA) === JSON.stringify(idsB));
 
 // 3) Einstellung: Zäsur + LWW
@@ -110,6 +116,7 @@ check("formatCents: 12,50 €", formatCents(1250).includes("12,50"));
 
 // ── Teil 2: Ausgaben, Wünsche, Bargeld-Quittung ─────────────────────────────
 localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}"); // der Stand hier kommt allein aus dem Buch
 localStorage.setItem("aregoland_pocket_money_requests", "[]");
 applyIncomingPocketMoneyEntry({ id: "pm-c1", childId: CHILD, kind: "credit", amountCents: 1000, date: "2026-06-01", createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z" });
 
@@ -165,45 +172,43 @@ localStorage.setItem("aregoland_pocket_money_config", "{}");
 //     nicht am heutigen Datum, und ein Prüfpunkt, der um Mitternacht anders
 //     ausgeht, hält irgendwann grundlos den Deploy auf.
 const heute = "2026-06-06"; // ein Samstag (weekday 6)
-applyIncomingPocketMoneyConfig({ childId: CHILD, amountCents: 2500, rhythm: "weekly", weekday: 6, startDate: heute, active: true, configuredBy: "AC-V", updatedAt: "2026-06-06T00:00:00Z" });
-ensurePocketMoneyCredits(CHILD, heute);
-check("Vertipper: Gutschrift steht mit 25,00 € im Buch", pocketMoneyBalanceCents(CHILD) === 2500);
-// Die EINSTELLUNG zu ändern heilt die schon gebuchte Gutschrift nicht: die neue
-// Zäsur liegt auf HEUTE, die falsche Buchung davor.
+applyIncomingPocketMoneyConfig({ childId: CHILD, amountCents: 2500, rhythm: "weekly", weekday: 6, startDate: heute, active: true, configuredBy: "AC-V", updatedAt: "2026-06-06T00:00:00Z", history: [], carried: [] });
+check("Vertipper: Gutschrift steht mit 25,00 € im Buch", pocketMoneyBalanceCents(CHILD, heute) === 2500);
+// Die EINSTELLUNG zu ändern heilt die schon fällige Gutschrift nicht: sie liegt
+// in der Vorgeschichte, die neue Zäsur danach.
 setPocketMoneyConfig({ childId: CHILD, amountCents: 250, rhythm: "weekly", weekday: 6, active: true, configuredBy: "AC-V" });
-ensurePocketMoneyCredits(CHILD, heute);
-check("Einstellung ändern heilt die falsche Gutschrift NICHT (Zäsur)", pocketMoneyBalanceCents(CHILD) === 2500);
+check("Einstellung ändern heilt die falsche Gutschrift NICHT (Zäsur)", pocketMoneyBalanceCents(CHILD, heute) === 2500);
 const falscheGutschrift = creditIdFor(CHILD, heute);
 const korr = addPocketMoneyCorrection({ childId: CHILD, refId: falscheGutschrift, amountCents: 250, createdBy: "AC-V" });
-check("Richtigstellen: der Stand stimmt jetzt", korr !== null && pocketMoneyBalanceCents(CHILD) === 250);
+check("Richtigstellen: der Stand stimmt jetzt", korr !== null && pocketMoneyBalanceCents(CHILD, heute) === 250);
 
 // 13) Sichtbar statt still: die falsche Buchung bleibt, die Korrektur hängt an ihr.
-const roh = loadPocketMoneyLedger(CHILD);
+const roh = loadPocketMoneyLedger(CHILD, heute);
 check("Die falsche Buchung steht unverändert im Buch",
   roh.find((e) => e.id === falscheGutschrift)?.amountCents === 2500);
-const zeilen = loadPocketMoneyRows(CHILD);
+const zeilen = loadPocketMoneyRows(CHILD, heute);
 check("Anzeige: EINE Zeile, keine zweite für die Korrektur", zeilen.length === 1);
 check("Zeile zeigt den richtigen Betrag und den alten daneben",
   zeilen[0].amountCents === 250 && zeilen[0].entry.amountCents === 2500 && zeilen[0].correction?.id === korr.id);
 
 // 14) Streichen: Betrag 0 — zählt nicht mehr mit, bleibt aber sichtbar.
 const falscheAusgabe = addPocketMoneyExpense({ childId: CHILD, amountCents: 5000, note: "Kino", createdBy: "AC-V" });
-check("falsche Ausgabe senkt den Stand", pocketMoneyBalanceCents(CHILD) === 250 - 5000);
+check("falsche Ausgabe senkt den Stand", pocketMoneyBalanceCents(CHILD, heute) === 250 - 5000);
 check("Streichen: Buchung zählt nicht mehr",
   addPocketMoneyCorrection({ childId: CHILD, refId: falscheAusgabe.id, amountCents: 0, createdBy: "AC-V" }) !== null
-  && pocketMoneyBalanceCents(CHILD) === 250);
+  && pocketMoneyBalanceCents(CHILD, heute) === 250);
 check("Gestrichene Buchung bleibt als Zeile sichtbar",
-  loadPocketMoneyRows(CHILD).some((r) => r.entry.id === falscheAusgabe.id && r.amountCents === 0 && r.correction));
+  loadPocketMoneyRows(CHILD, heute).some((r) => r.entry.id === falscheAusgabe.id && r.amountCents === 0 && r.correction));
 
 // 15) Nur der Verwalter korrigiert — ein Kind schriebe sich sonst Geld dazu.
 check("Korrektur vom Kind wird verworfen", applyPocketMoneyEntryFromPeer(
   { id: "pmc-evil", childId: CHILD, kind: "correction", refId: falscheGutschrift, amountCents: 99999, date: heute, createdBy: CHILD, createdAt: new Date().toISOString() },
   true) === false);
-check("Stand ist unangetastet", pocketMoneyBalanceCents(CHILD) === 250);
+check("Stand ist unangetastet", pocketMoneyBalanceCents(CHILD, heute) === 250);
 check("Korrektur vom Verwalter wird angenommen", applyPocketMoneyEntryFromPeer(
   { id: "pmc-ok", childId: CHILD, kind: "correction", refId: falscheGutschrift, amountCents: 100, date: heute, createdBy: "AC-V2", createdAt: new Date(Date.now() + 1000).toISOString() },
   false) === true);
-check("… und wirkt (jüngste Korrektur gilt)", pocketMoneyBalanceCents(CHILD) === 100);
+check("… und wirkt (jüngste Korrektur gilt)", pocketMoneyBalanceCents(CHILD, heute) === 100);
 
 // 16) Formprüfung am Empfang
 check("Korrektur ohne Bezug wird verworfen", applyIncomingPocketMoneyEntry(
@@ -220,6 +225,7 @@ check("Korrektur an fremdem Kind wird verweigert",
 // 17) Reihenfolge egal: die Korrektur darf VOR ihrer Buchung ankommen (eine
 //     Gutschrift reist nie — jede Seite errechnet sie selbst, also später).
 localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}");
 const spaeterId = creditIdFor(CHILD, "2026-06-06");
 check("Korrektur ohne (noch) vorhandene Buchung wird angenommen", applyIncomingPocketMoneyEntry(
   { id: "pmc-early", childId: CHILD, kind: "correction", refId: spaeterId, amountCents: 250, date: "2026-06-06", createdBy: "AC-V", createdAt: "2026-06-07T00:00:00Z" }) === true);
@@ -267,6 +273,97 @@ check("… die Zeile trägt ihre Korrektur", loadPocketMoneyRows(NEU).some((r) =
 // Gegenprobe: der Alias-Topf ist kein Freibrief — ein FREMDES Kind bleibt außen vor.
 check("fremdes Kind kann die Buchung nicht richtigstellen",
   addPocketMoneyCorrection({ childId: "AC-ANDERES-KIND", refId: "pm-alt-1", amountCents: 1, createdBy: "AC-V" }) === null);
+
+// ── Teil 5: Einstellung geändert, das Kind kennt nur die neue (1889) ─────────
+// Aras: „Emma sieht z.b. nur für die Letzten zwei Wochen also 10€ und bei mir
+// sind 26,81€." Über die Leitung reist nur die EINSTELLUNG. Kannte sie nur ihren
+// jüngsten Zeitraum, rechnete das Kind erst ab der letzten Änderung, während der
+// Verwalter die Gutschrift davor im Buch hatte — zwei Stände, still.
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}");
+localStorage.removeItem("aregoland_linked_children");
+const EMMA = "AC-EMMA-1889";
+const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const tag = new Date().toISOString().slice(0, 10);
+const wd = new Date(tag + "T00:00:00Z").getUTCDay();
+/** Ein zweites Gerät: nur die übergebene Einstellung, leeres Buch. Stellt danach wieder her. */
+function aufAnderemGeraet(config, fn) {
+  const vorher = new Map(store);
+  store.clear();
+  applyIncomingPocketMoneyConfig(config);
+  try { return fn(); } finally { store.clear(); for (const [k, v] of vorher) store.set(k, v); }
+}
+const zeilenVon = (childId, at) => loadPocketMoneyRows(childId, at).map((r) => `${r.entry.id}=${r.amountCents}`).join(",");
+
+// 19) Verwalter: erst 16,81 € (heute fällig), dann 5,00 € an einem anderen Wochentag.
+setPocketMoneyConfig({ childId: EMMA, amountCents: 1681, rhythm: "weekly", weekday: wd, active: true, configuredBy: "AC-V" });
+const neueFassung = setPocketMoneyConfig({ childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: (wd + 1) % 7, active: true, configuredBy: "AC-V" });
+const inZweiWochen = plusDays(tag, 14);
+const standVerwalter = pocketMoneyBalanceCents(EMMA, inZweiWochen);
+check("Verwalter: 16,81 € + 2 × 5,00 € = 26,81 €", standVerwalter === 2681);
+check("die neueste Fassung trägt ihre Vorgeschichte", neueFassung.history?.length === 1 && neueFassung.history[0].amountCents === 1681 && neueFassung.carried?.length === 0);
+const standKind = aufAnderemGeraet(neueFassung, () => pocketMoneyBalanceCents(EMMA, inZweiWochen));
+check("Kind mit NUR der neuesten Fassung: derselbe Stand (war 10,00 €)", standKind === standVerwalter);
+check("… und dieselben Zeilen", aufAnderemGeraet(neueFassung, () => zeilenVon(EMMA, inZweiWochen)) === zeilenVon(EMMA, inZweiWochen));
+check("mehrfaches Öffnen bucht nichts doppelt",
+  pocketMoneyBalanceCents(EMMA, inZweiWochen) === 2681 && loadPocketMoneyLedger(EMMA, inZweiWochen).filter((e) => e.kind === "credit").length === 3);
+// Gegenprobe: ohne Vorgeschichte stünde beim Kind genau der gemeldete Fall.
+check("Gegenprobe: dieselbe Fassung OHNE Vorgeschichte zeigt 10,00 €",
+  aufAnderemGeraet({ ...neueFassung, history: undefined, carried: undefined }, () => pocketMoneyBalanceCents(EMMA, inZweiWochen)) === 1000);
+
+// 20) Tag der Änderung: sind alte UND neue Einstellung heute fällig, bleibt die
+//     alte — die Gutschrift war schon fällig, bevor geändert wurde.
+const ANNA = "AC-ANNA-1889";
+setPocketMoneyConfig({ childId: ANNA, amountCents: 700, rhythm: "weekly", weekday: wd, active: true, configuredBy: "AC-V" });
+setPocketMoneyConfig({ childId: ANNA, amountCents: 300, rhythm: "weekly", weekday: wd, active: true, configuredBy: "AC-V" });
+check("Änderungstag: die schon fällige Gutschrift behält den alten Betrag", pocketMoneyBalanceCents(ANNA, tag) === 700);
+check("… und ab der nächsten Woche gilt der neue", pocketMoneyBalanceCents(ANNA, plusDays(tag, 7)) === 1000);
+
+// 21) Altbestand: Einstellung ohne Vorgeschichte, die erste Gutschrift liegt nur
+//     beim Verwalter gespeichert. Genau Aras' Stand vor der Reparatur.
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}");
+const altFassung = { childId: EMMA, amountCents: 500, rhythm: "weekly", weekday: 2, startDate: "2026-09-02", active: true, configuredBy: "AC-V", updatedAt: "2026-09-02T08:00:00.000Z" };
+applyIncomingPocketMoneyConfig(altFassung);
+applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-01"), childId: EMMA, kind: "credit", amountCents: 1681, date: "2026-09-01", createdBy: "AC-V", createdAt: "2026-09-01T07:00:00.000Z" });
+applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-08"), childId: EMMA, kind: "credit", amountCents: 500, date: "2026-09-08", createdBy: "AC-V", createdAt: "2026-09-08T07:00:00.000Z" });
+check("Altbestand beim Verwalter: 26,81 €", pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2681);
+check("Altbestand beim Kind ohne Hebung: 10,00 € (der gemeldete Fall)",
+  aufAnderemGeraet(altFassung, () => pocketMoneyBalanceCents(EMMA, "2026-09-15")) === 1000);
+const gehoben = migratePocketMoneyConfig(EMMA);
+check("Hebung: nur die Gutschrift von VOR der Einstellung wird mitgetragen",
+  gehoben !== null && gehoben.carried.length === 1 && gehoben.carried[0].amountCents === 1681 && gehoben.updatedAt > altFassung.updatedAt);
+check("zweite Hebung ist ein No-Op", migratePocketMoneyConfig(EMMA) === null);
+check("Verwalter nach der Hebung: unverändert 26,81 €", pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2681);
+check("Kind nach der Hebung: 26,81 €", aufAnderemGeraet(gehoben, () => pocketMoneyBalanceCents(EMMA, "2026-09-15")) === 2681);
+check("… mit denselben Zeilen", aufAnderemGeraet(gehoben, () => zeilenVon(EMMA, "2026-09-15")) === zeilenVon(EMMA, "2026-09-15"));
+
+// 22) Ein Kind-Gerät mit einer SELBST gespeicherten, falschen Alt-Gutschrift
+//     (errechnet unter einer veralteten Einstellung) rechnet nach der Hebung
+//     trotzdem denselben Stand — gespeicherte Gutschriften zählen dann nicht mehr.
+check("veraltete gespeicherte Gutschrift beim Kind zählt nicht", aufAnderemGeraet(gehoben, () => {
+  applyIncomingPocketMoneyEntry({ id: creditIdFor(EMMA, "2026-09-09"), childId: EMMA, kind: "credit", amountCents: 999, date: "2026-09-09", createdBy: EMMA, createdAt: "2026-09-10T07:00:00.000Z" });
+  return pocketMoneyBalanceCents(EMMA, "2026-09-15");
+}) === 2681);
+
+// 23) Richtigstellung einer GERECHNETEN Gutschrift erreicht das Kind.
+const korrGerechnet = addPocketMoneyCorrection({ childId: EMMA, refId: creditIdFor(EMMA, "2026-09-15"), amountCents: 0, createdBy: "AC-V" });
+check("gerechnete Gutschrift ist richtigstellbar", korrGerechnet !== null && pocketMoneyBalanceCents(EMMA, "2026-09-15") === 2181);
+check("… und beim Kind wirkt dieselbe Korrektur", aufAnderemGeraet(gehoben, () => {
+  applyPocketMoneyEntryFromPeer(korrGerechnet, false);
+  return pocketMoneyBalanceCents(EMMA, "2026-09-15");
+}) === 2181);
+
+// 24) Die Vorgeschichte reist nur als Einstellung, geprüft; nie als Buchung.
+check("Gutschrift als Buchung vom Verwalter bleibt verworfen",
+  applyPocketMoneyEntryFromPeer({ id: creditIdFor(EMMA, "2026-09-03"), childId: EMMA, kind: "credit", amountCents: 500, date: "2026-09-03", createdBy: "AC-V", createdAt: "2026-09-03T00:00:00Z" }, false) === false);
+const spaeterStempel = "2099-01-01T00:00:00.000Z";
+check("carried außerhalb des Gutschrift-Bands wird verworfen",
+  applyIncomingPocketMoneyConfig({ ...gehoben, carried: [{ id: "pme-x", date: "2026-09-01", amountCents: 100 }], updatedAt: spaeterStempel }) === false);
+check("Zeitraum mit Ende vor Anfang wird verworfen",
+  applyIncomingPocketMoneyConfig({ ...gehoben, history: [{ from: "2026-09-10", until: "2026-09-01", amountCents: 100, rhythm: "weekly", weekday: 1 }], updatedAt: spaeterStempel }) === false);
+check("Zeitraum ohne gültigen Rhythmus wird verworfen",
+  applyIncomingPocketMoneyConfig({ ...gehoben, history: [{ from: "2026-09-01", until: "2026-09-10", amountCents: 100, rhythm: "weekly" }], updatedAt: spaeterStempel }) === false);
 
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);
 process.exit(failures === 0 ? 0 : 1);
