@@ -370,15 +370,25 @@ async function buildPerson(deviceCount) {
   const rest = unionText.replace(/\|\s*'[a-z]+'/g, "").trim();
   ok(rest === "", `Gegenprobe: die ganze Weck-Union ist gelesen (Rest: ${JSON.stringify(rest)})`);
   ok(!echteSorten.has("gibtesnicht"), "Gegenprobe: die Menge ist nicht einfach alles");
-  ok(echteSorten.size >= SORTEN.length - 4,
-     `die Union traegt genug Sorten fuer die Tabelle (${echteSorten.size})`);
 
-  let unbekannt = 0;
+  // 1874: DIE ZAHL HAENGT NICHT MEHR AN DER ZEILEN-ZAHL. Hier stand
+  // `echteSorten.size >= SORTEN.length - 4` — eine Faustregel aus der Zeit, als
+  // jede neue Zeile ungefaehr eine neue Weck-Sorte mitbrachte. Zwoelf neue
+  // Zeilen teilen sich die vorhandenen Weck-Sorten, und die Regel wurde rot,
+  // ohne dass irgendetwas auseinandergelaufen waere. Gemessen wird jetzt, was
+  // wirklich gilt: die Union traegt jede Sorte, die die Tabelle NENNT.
+  const genannt = new Set();
   for (const sorte of SORTEN) {
     const w = DELIVERY_RULES[sorte].wake;
-    for (const k of [w.kind, w.onRevoke]) {
-      if (k && !echteSorten.has(k)) { unbekannt++; console.error("FAIL:", `${sorte}: Weck-Sorte '${k}' gibt es nicht`); }
-    }
+    for (const k of [w.kind, w.onRevoke]) if (k) genannt.add(k);
+  }
+  ok(genannt.size >= 5, `Vorbedingung: die Tabelle nennt ueberhaupt Weck-Sorten (${genannt.size})`);
+  ok(echteSorten.size >= genannt.size,
+     `die Union traegt mindestens die Sorten, die die Tabelle nennt (${echteSorten.size} >= ${genannt.size})`);
+
+  let unbekannt = 0;
+  for (const k of genannt) {
+    if (!echteSorten.has(k)) { unbekannt++; console.error("FAIL:", `Weck-Sorte '${k}' gibt es in der Union nicht`); }
   }
   ok(unbekannt === 0, "jede genannte Weck-Sorte steht wirklich in der Union");
 }

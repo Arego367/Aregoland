@@ -159,6 +159,21 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "group-timeline": "Kreis-Lebenslauf",
   "group-area": "Kreis-Bereich",
   "group-moment": "Kreis-Moment",
+  // 1874: die zwölf Sorten, die seither eine Zeile tragen. Ihr Transport läuft
+  // weiter beim Feature, aber der Name gehört hierher — sonst übersetzt dieses
+  // Modul nicht, und genau das soll der `Record` erzwingen.
+  "task-status": "Aufgaben-Status",
+  "task-list-item-status": "Listen-Eintrag",
+  "task-decline": "Aufgaben-Austritt",
+  "task-approval-report": "Erledigungs-Meldung",
+  "task-approval-decision": "Freigabe-Entscheidung",
+  "family-reward": "Familien-Punkt",
+  "calendar-rsvp": "Termin-Antwort",
+  "calendar-proposal": "Termin-Wunsch",
+  "calendar-proposal-response": "Antwort auf den Termin-Wunsch",
+  "slot-request": "Terminanfrage",
+  "slot-response": "Antwort auf die Terminanfrage",
+  "calendar-counter": "Termin-Gegenvorschlag",
 };
 
 /** So lange darf die Weg-Messung dauern, dann steht „nicht ermittelt" da. */

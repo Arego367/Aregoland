@@ -358,12 +358,16 @@ export function listTaskPendingRooms(): string[] {
  * Datei erst, wenn sie hier eingeordnet ist (**S12**). Ob ein Eintrag gefragt
  * wird, entscheidet danach die Spalte `ask` seiner Zeile, nicht diese Zuordnung.
  *
- * Die `null`-Arten sind die zeilenlosen Sendungen aus Card 0.57 (Aufgaben-Status,
- * Listen-Eintrags-Status, Ablehnung, Freigabe-Meldung und -Entscheidung,
- * Familien-Belohnung). Sie tragen zum Teil eine Quittungs-Kennung, gehen aber
- * nicht durch die Tür — ohne Zeile gibt es keine Spalte, die „fragt" sagen
- * könnte, und eine geratene Zeile ist schlimmer als keine (**A17**). Sie werden
- * nachgesendet wie vor 1816.
+ * 1874: DIE SECHS OHNE ZEILE HABEN JETZT EINE, und `null` kommt hier nicht mehr
+ * vor. Sie gehen weiterhin nicht durch die Zustell-Tür — ihr Transport bleibt
+ * bei den Sende-Haken —, aber die Frist ihrer Zeile wird beim Vormerken
+ * gestempelt, und ohne Zuordnung stand dort nichts. Drei von ihnen tragen eine
+ * Quittungs-Kennung und damit auch den Deckel (Status, Listen-Eintrags-Status,
+ * Austritt); die drei übrigen räumen ihren Eintrag auf den eigenen Sende-Erfolg
+ * und tragen darum keinen.
+ *
+ * Der Rückgabe-Typ bleibt `| null`: die Aufrufer tragen ihn, und eine neue Art
+ * darf hier wieder ohne Zeile beginnen, statt eine geratene zu bekommen (**A17**).
  */
 export function deliveryKindOfPendingTask(kind: PendingTaskItem["kind"]): DeliveryKind | null {
   switch (kind) {
@@ -376,12 +380,17 @@ export function deliveryKindOfPendingTask(kind: PendingTaskItem["kind"]): Delive
     case "task_list_invite_revoke":
       return "task-list-revoke";
     case "task_status_update":
+      return "task-status";
     case "task_list_item_status":
+      return "task-list-item-status";
     case "task_invite_decline":
+      return "task-decline";
     case "task_approval_report":
+      return "task-approval-report";
     case "task_approval_decision":
+      return "task-approval-decision";
     case "family_reward":
-      return null;
+      return "family-reward";
   }
 }
 

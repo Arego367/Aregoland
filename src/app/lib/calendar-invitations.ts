@@ -498,9 +498,12 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
 /**
  * 1831: Setzt die Frist der wartenden Termin-Eintraege eines Raums.
  *
- * Ohne `until` bekommen nur Bestands-Eintraege ihre Frist (**S15**); mit `until`
- * werden alle darauf heruntergezogen und nie darueber hinaus — der Weg einer
- * Sperre (**S2**). Eintraege ohne Zeile bleiben unberuehrt.
+ * Ohne `until` bekommen nur Bestands-Eintraege ihre Frist (**S15**), und zwar
+ * aus ihrer Zeile — wer keine hat, bekommt hier auch keine. Mit `until` werden
+ * ALLE Auftraege dieses Ziels darauf heruntergezogen und nie darueber hinaus
+ * (`Math.min`), auch die ohne Zeile: das ist der Weg einer Sperre, und ein Nein
+ * gilt fuer alles, was zu diesem Raum wartet (**S2**). Der Unterschied zwischen
+ * den beiden Zweigen steht hier, weil er vorher falsch dastand (gemessen, 1874c).
  */
 export function setCalendarPendingDeadlines(roomId: string, until?: number): void {
   const target = targetOfRoom(roomId);
@@ -639,8 +642,15 @@ export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]):
  * Erschöpfend über alle Eintrags-Arten, dieselbe Form wie bei den Aufgaben
  * (`deliveryKindOfPendingTask`, **A13**): eine neue Art übersetzt erst, wenn sie
  * hier eingeordnet ist. Ob gefragt wird, sagt danach die Spalte `ask` der Zeile.
- * Antwort, Vorschlag, Zeitfenster und Gegenvorschlag gehen nicht durch die Tür
- * und haben darum keine — sie werden nachgesendet wie vor 1816 (**A17**).
+ *
+ * 1874: JEDE ART HAT JETZT EINE ZEILE, und `null` gibt es hier nicht mehr. Die
+ * sechs Neben-Sorten gehen weiterhin nicht durch die Zustell-Tür — ihr Transport
+ * bleibt beim Feature —, aber ihre Zeile trägt die Frist, und die holt sich der
+ * Topf beim Vormerken über genau diese Zuordnung. Ohne sie stand dort nichts,
+ * und das hieß: das Versuchen endete nie.
+ *
+ * Der Rückgabe-Typ bleibt `| null`, weil die Aufrufer ihn tragen und weil eine
+ * neue Art hier durchaus wieder ohne Zeile beginnen kann (**A17**).
  */
 export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"]): DeliveryKind | null {
   switch (kind) {
@@ -649,12 +659,17 @@ export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"])
     case "invite_cancel":
       return "calendar-revoke";
     case "rsvp":
+      return "calendar-rsvp";
     case "proposal":
+      return "calendar-proposal";
     case "proposal_response":
+      return "calendar-proposal-response";
     case "slot_request":
+      return "slot-request";
     case "slot_response":
+      return "slot-response";
     case "event_alternative_proposal":
-      return null;
+      return "calendar-counter";
   }
 }
 

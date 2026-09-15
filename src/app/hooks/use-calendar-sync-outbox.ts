@@ -39,6 +39,7 @@ function jeZiel<T>(bauen: (target: DeliveryTarget) => T): (target: DeliveryTarge
 import type { CalendarEvent } from "@/app/types";
 import {
   addCalendarPending,
+  removeCalendarPending,
   buildCalendarInviteMessage,
   flushCalendarPendingQueue,
   listPendingRooms,
@@ -271,11 +272,16 @@ export function useCalendarSyncOutbox(opts: {
         responderName: myName,
         status: detail.status,
       };
+      // 1874: VORGEMERKT, BEVOR GESENDET WIRD — die Form, die die Zeile dieser
+      // Sorte seither trägt (`parkAt: "before-send"`, geräumt vom eigenen
+      // Sende-Erfolg). Bis dahin wurde nur nach einem `false` vorgemerkt: warf
+      // der Sende-Weg statt dessen, oder ging die App mittendrin, war die
+      // Sendung ersatzlos weg — genau die Form, die 1758 aus der Tabelle
+      // genommen hat. Das Vormerken stempelt zugleich die Frist (1874).
+      addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp });
       const sent = await manager.sendCalendarRsvp(roomId, rsvp);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp });
-        wakePeer(detail.organizerDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'rsvp', detail.eventId);
+      else wakePeer(detail.organizerDeviceId, 'calendar');
     };
 
     // Aufgabe 1083: Kind-Vorschlag senden (Kind → Verwalter)
@@ -297,11 +303,11 @@ export function useCalendarSyncOutbox(opts: {
         customDurationMinutes: p.customDurationMinutes,
         note: p.note,
       };
+      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
+      addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg });
       const sent = await manager.sendCalendarProposal(roomId, proposalMsg);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg });
-        wakePeer(p.parentDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'proposal', p.proposalId);
+      else wakePeer(p.parentDeviceId, 'calendar');
     };
 
     // Aufgabe 1083: Verwalter-Antwort senden (Verwalter → Kind)
@@ -318,11 +324,11 @@ export function useCalendarSyncOutbox(opts: {
         approved: detail.approved,
         declineNote: detail.declineNote,
       };
+      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
+      addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg });
       const sent = await manager.sendCalendarProposalResponse(roomId, responseMsg);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg });
-        wakePeer(detail.childDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'proposal_response', detail.proposalId);
+      else wakePeer(detail.childDeviceId, 'calendar');
     };
 
     // Aufgabe 1080a: Persönliche Terminanfrage senden
@@ -331,11 +337,11 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.request || !detail?.recipientDeviceId) return;
       if (detail.recipientDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
+      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
+      addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
       const sent = await manager.sendSlotRequest(roomId, detail.request);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
-        wakePeer(detail.recipientDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'slot_request', detail.request.requestId);
+      else wakePeer(detail.recipientDeviceId, 'calendar');
     };
 
     // Aufgabe 1080a: Antwort auf Terminanfrage senden
@@ -344,11 +350,11 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.response || !detail?.recipientDeviceId) return;
       if (detail.recipientDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
+      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
+      addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
       const sent = await manager.sendSlotResponse(roomId, detail.response);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
-        wakePeer(detail.recipientDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'slot_response', detail.response.requestId);
+      else wakePeer(detail.recipientDeviceId, 'calendar');
     };
 
     // Welle D / 1080b: Konflikt-Gegenvorschlag senden
@@ -378,11 +384,11 @@ export function useCalendarSyncOutbox(opts: {
         counterDurationMinutes: detail.counterDurationMinutes,
         note: detail.note,
       };
+      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
+      addCalendarPending(roomId, { kind: 'event_alternative_proposal', proposalId: detail.proposalId, message: altMsg });
       const sent = await manager.sendEventAlternativeProposal(roomId, altMsg);
-      if (!sent) {
-        addCalendarPending(roomId, { kind: 'event_alternative_proposal', proposalId: detail.proposalId, message: altMsg });
-        wakePeer(detail.targetDeviceId, 'calendar');
-      }
+      if (sent) removeCalendarPending(roomId, 'event_alternative_proposal', detail.proposalId);
+      else wakePeer(detail.targetDeviceId, 'calendar');
     };
 
     // Aufgaben-Einladung senden (1108d)
@@ -614,11 +620,11 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        addTaskPending(roomId, { kind: 'task_approval_report', taskId: detail.msg.taskId, msg: detail.msg });
         const sent = await manager.sendTaskApprovalReport(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'task_approval_report', taskId: detail.msg.taskId, msg: detail.msg });
-          wakePeer(peerId, 'task');
-        }
+        if (sent) removeTaskPending(roomId, 'task_approval_report', detail.msg.taskId);
+        else wakePeer(peerId, 'task');
       }
     };
 
@@ -631,16 +637,17 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        addTaskPending(roomId, {
+          kind: 'task_approval_decision',
+          taskId: detail.msg.taskId,
+          memberDeviceId: detail.msg.memberDeviceId,
+          msg: detail.msg,
+        });
         const sent = await manager.sendTaskApprovalDecision(roomId, detail.msg);
-        if (!sent) {
-          addTaskPending(roomId, {
-            kind: 'task_approval_decision',
-            taskId: detail.msg.taskId,
-            memberDeviceId: detail.msg.memberDeviceId,
-            msg: detail.msg,
-          });
-          wakePeer(peerId, 'task');
-        }
+        // Der Schlüssel dieser Sorte ist Aufgabe + Mitglied, nicht die Aufgabe allein.
+        if (sent) removeTaskPending(roomId, 'task_approval_decision', `${detail.msg.taskId}:${detail.msg.memberDeviceId}`);
+        else wakePeer(peerId, 'task');
       }
     };
 
@@ -955,11 +962,11 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        addTaskPending(roomId, { kind: 'family_reward', msg });
         const sent = await manager.sendFamilyReward(roomId, msg);
-        if (!sent) {
-          addTaskPending(roomId, { kind: 'family_reward', msg });
-          wakePeer(target, 'family');
-        }
+        if (sent) removeTaskPending(roomId, 'family_reward', msg.award.id);
+        else wakePeer(target, 'family');
       }
     };
 

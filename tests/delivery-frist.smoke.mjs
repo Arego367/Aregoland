@@ -62,6 +62,12 @@
 //      und ein Bestands-Eintrag OHNE Frist bekommt seine weiterhin ab jetzt
 //      (**S15**), denn dort gibt es nichts mitzunehmen. Alles drei GEFAHREN,
 //      ueber die echten Umzugs-Funktionen.
+//  12. **Jede wartende Art bekommt die Frist ihrer Zeile gestempelt** (1874).
+//      Zwischen dem Eintrag und seiner Zeile steht eine Zuordnung, und faellt
+//      eine Art dort auf `null` zurueck, ist sie still wieder ohne Frist — kein
+//      Uebersetzer sieht das, denn `null` muss ein gueltiger Wert bleiben (eine
+//      neue Art darf ohne Zeile beginnen, **A17**). Gemessen am ECHTEN
+//      Vormerken, Art fuer Art, mit der Gegenprobe an einer erfundenen Art.
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -625,6 +631,69 @@ const TAG = 24 * 60 * 60 * 1000;
     ok(fall.lesen(RAUM) === jetzt + 7 * TAG,
        `${fall.name}: ein Eintrag ohne Frist bekommt seine ab jetzt — dort gibt es nichts mitzunehmen`);
   }
+}
+
+// ── 12) JEDE wartende Art bekommt ihre Frist gestempelt (1874) ─────────────
+//
+// Die Frist haengt an der ZEILE, und zwischen dem Eintrag in der Warteschlange
+// und seiner Zeile steht eine Zuordnung (`deliveryKindOfPendingCalendar`,
+// `deliveryKindOfPendingTask`). Faellt eine Art dort auf `null` zurueck, ist sie
+// still wieder ohne Frist — kein Uebersetzer sieht das, denn `null` ist ein
+// gueltiger Rueckgabewert und muss es bleiben (eine neue Art darf ohne Zeile
+// beginnen). Gemessen wird darum am ECHTEN Vormerken, Art fuer Art: was in
+// dieser Warteschlange liegt, traegt eine Frist.
+//
+// Bis 1874 trugen zwoelf davon keine, und das hiess nicht „sieben Tage
+// anderswo", sondern: das Versuchen endete nie (gemessen 1874c).
+{
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+  const bis = jetzt + 7 * TAG;
+
+  const terminArten = [
+    { kind: "invite", eventId: "e1", ackId: "ob-1", invite: { _t: "calendar_invite", eventId: "e1" } },
+    { kind: "invite_cancel", eventId: "e2", ackId: "ob-2", cancel: { _t: "calendar_invite_cancel", eventId: "e2" } },
+    { kind: "rsvp", eventId: "e3", rsvp: { _t: "calendar_rsvp", eventId: "e3" } },
+    { kind: "proposal", proposalId: "p1", proposal: { _t: "calendar_proposal", proposalId: "p1" } },
+    { kind: "proposal_response", proposalId: "p2", response: { _t: "calendar_proposal_response", proposalId: "p2" } },
+    { kind: "slot_request", requestId: "s1", request: { _t: "slot_request", requestId: "s1" } },
+    { kind: "slot_response", requestId: "s2", response: { _t: "slot_response", requestId: "s2" } },
+    { kind: "event_alternative_proposal", proposalId: "g1", message: { _t: "event_alternative_proposal", proposalId: "g1" } },
+  ];
+  for (const item of terminArten) kalender.addCalendarPending(RAUM, item);
+  const termine = kalender.loadCalendarPending(RAUM);
+  ok(termine.length === terminArten.length,
+     `Vorbedingung: jede Termin-Art liegt (${termine.length}/${terminArten.length})`);
+  const terminOhne = termine.filter((i) => i.triesUntil !== bis).map((i) => i.kind);
+  ok(terminOhne.length === 0,
+     `jede wartende Termin-Art traegt die Frist ihrer Zeile${terminOhne.length ? " — OHNE: " + terminOhne.join(", ") : ""}`);
+
+  const aufgabenArten = [
+    { kind: "task_invite", taskId: "t1", ackId: "ob-3", msg: { _t: "task_invite", taskId: "t1" } },
+    { kind: "task_list_invite", listId: "l1", ackId: "ob-4", msg: { _t: "task_list_invite", listId: "l1" } },
+    { kind: "task_invite_revoke", taskId: "t2", ackId: "ob-5", msg: { _t: "task_invite_revoke", taskId: "t2" } },
+    { kind: "task_list_invite_revoke", listId: "l2", ackId: "ob-6", msg: { _t: "task_list_invite_revoke", listId: "l2" } },
+    { kind: "task_status_update", taskId: "t3", ackId: "ob-7", msg: { _t: "task_status_update", taskId: "t3" } },
+    { kind: "task_list_item_status", listId: "l3", taskId: "t4", ackId: "ob-8", msg: { _t: "task_list_item_status" } },
+    { kind: "task_invite_decline", taskId: "t5", ackId: "ob-9", msg: { _t: "task_invite_decline", taskId: "t5" } },
+    { kind: "task_approval_report", taskId: "t6", msg: { _t: "task_approval_report", taskId: "t6" } },
+    { kind: "task_approval_decision", taskId: "t7", memberDeviceId: DU, msg: { _t: "task_approval_decision" } },
+    { kind: "family_reward", msg: { _t: "family_reward", award: { id: "aw1" } } },
+  ];
+  for (const item of aufgabenArten) aufgaben.addTaskPending(RAUM, item);
+  const alle = aufgaben.loadTaskPending(RAUM);
+  ok(alle.length === aufgabenArten.length,
+     `Vorbedingung: jede Aufgaben-Art liegt (${alle.length}/${aufgabenArten.length})`);
+  const aufgabenOhne = alle.filter((i) => i.triesUntil !== bis).map((i) => i.kind);
+  ok(aufgabenOhne.length === 0,
+     `jede wartende Aufgaben-Art traegt die Frist ihrer Zeile${aufgabenOhne.length ? " — OHNE: " + aufgabenOhne.join(", ") : ""}`);
+
+  // Die Gegenprobe, ohne die beides nur hiesse „irgendeine Zahl steht da":
+  // eine Art, die ihre Zeile NICHT findet, bekommt weiterhin keine Frist.
+  aufgaben.addTaskPending(RAUM, { kind: "gibtesnicht", taskId: "t8", msg: {} });
+  const fremd = aufgaben.loadTaskPending(RAUM).find((i) => i.kind === "gibtesnicht");
+  ok(fremd !== undefined && fremd.triesUntil === undefined,
+     "Gegenprobe: eine Art ohne Zeile bekommt weiterhin KEINE Frist — geraten wird nichts (**A17**)");
 }
 
 Date.now = echteUhr;

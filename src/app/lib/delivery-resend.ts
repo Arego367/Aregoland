@@ -44,13 +44,25 @@ const resendIssuer = claimSendRoomIssuer("resend");
 if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
 
 /**
- * DIE WIEDERHOLUNGEN OHNE ZEILE — der Ausweg aus **P5**, namentlich.
+ * DIE WIEDERHOLUNGEN OHNE AUSWEIS — der Ausweg aus **P5**, namentlich.
  *
- * Diese Sende-Wege haben KEINE Zeile in der Zustell-Tabelle: sie nehmen einen
- * gewöhnlichen `string`, kommen nie an die Nachsende-Tür und stehen darum auch
- * nicht in der Karte. Eine geratene Zeile wäre schlimmer als keine (**A17**) —
- * aber verschwiegen wird es nicht: hier stehen sie, und wer eine Sorte
- * dazunimmt, verschwindet von selbst aus dieser Liste.
+ * Diese Sende-Wege verlangen KEINEN Ausweis: sie nehmen einen gewöhnlichen
+ * `string`, kommen nie an die Nachsende-Tür und stehen darum auch nicht in der
+ * Karte. Eine geratene Zeile wäre schlimmer als keine (**A17**) — aber
+ * verschwiegen wird es nicht: hier stehen sie, und wer einen Weg brandet,
+ * verschwindet von selbst aus dieser Liste.
+ *
+ * **SEIT 1874 IST „ohne Ausweis" NICHT MEHR DASSELBE WIE „ohne Zeile".** Zwölf
+ * Sorten haben eine Zeile bekommen, damit ihre Warteschlangen-Einträge eine
+ * Frist tragen; ihr Transport ist dabei geblieben, wo er war. Ihre zwölf
+ * Sende-Wege stehen darum weiter in dieser Liste: `sendCalendarRsvp`,
+ * `sendCalendarProposal`, `sendCalendarProposalResponse`, `sendSlotRequest`,
+ * `sendSlotResponse`, `sendEventAlternativeProposal`, `sendFamilyReward`,
+ * `sendTaskStatusUpdate`, `sendTaskListItemStatus`, `sendTaskInviteDecline`,
+ * `sendTaskApprovalReport`, `sendTaskApprovalDecision`. Was das kostet, steht
+ * hier und nicht in einer Fußnote: ihr Nachsenden meldet der Sonde nichts — es
+ * fehlt in der Welle, so wie vor 1874 auch. Das ist die benannte Restfläche
+ * dieses Umbaus und keine stille.
  *
  * **Die Liste wird nicht von Hand gepflegt.** `tests/send-room-ausweis.smoke.mjs`
  * leitet sie aus den Nachsende-Blöcken der vier Module ab (Flush-Ketten und

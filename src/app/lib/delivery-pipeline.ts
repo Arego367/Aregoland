@@ -128,17 +128,28 @@
  *    Nachricht: es gibt nichts nachzuholen, und diese Tür trüge es auch nicht.
  *    Er hat keine Sorte und bekommt keine.
  *  - **Nicht jede Sendung im Baum steht in dieser Tabelle.** Gemessen sind die
- *    Sorten aus Card 0.56. Daneben gibt es Sendungen, die dort nicht gemessen
- *    wurden — die Kontakt-Anfrage (Weck-Sorte `contact`), die Verwalter-Bridge
- *    in beide Richtungen, die Familien-Belohnung. Sie sind hier ABSICHTLICH
- *    nicht deklariert: eine geratene Zeile ist schlimmer als keine, sie sagt dem
- *    nächsten Leser, worauf er sich verlassen darf, und liegt daneben
- *    (**A17**). Wer eine davon durch diese Tür schickt, misst ihre Spalten
- *    vorher und trägt sie ein.
+ *    Sorten aus Card 0.56 — und seit 1874 die zwölf, die in ihrem Topf lagen,
+ *    ohne dass ihre Sorte eine Zeile hatte (Termin-Antwort, -Wunsch und dessen
+ *    Antwort, Terminanfrage und ihre Antwort, Gegenvorschlag, Aufgaben-Status,
+ *    Listen-Eintrags-Status, Austritt, Erledigungs-Meldung,
+ *    Freigabe-Entscheidung, Familien-Belohnung). Ohne Zeile trug ihr Eintrag
+ *    keine Frist, und das hieß: das Versuchen endete nie.
+ *
+ *    **Was hier weiterhin NICHT steht**, ist alles, was nicht in diesem Topf
+ *    wartet: die Kontakt-Anfrage und die Verwalter-Bridge in beide Richtungen
+ *    haben eigene Speicher und eigene Deckblätter (1874 Schritt F und G);
+ *    daneben liegen die Warteschlangen von Buchung, Abwesenheit,
+ *    Raum-Aufgaben, Bearbeitung, Gruppen-Ereignissen und weiteren — sie sind
+ *    hier ABSICHTLICH nicht deklariert: eine geratene Zeile ist schlimmer als
+ *    keine, sie sagt dem nächsten Leser, worauf er sich verlassen darf, und
+ *    liegt daneben (**A17**). Wer eine davon durch diese Tür schickt, misst
+ *    ihre Spalten vorher und trägt sie ein.
  *
  * SECHS ZEILEN MEHR ALS IN CARD 0.56 — UND DAS IST DER ERSTE ERTRAG. Die Card
- * hat zehn Zeilen; hier stehen sechzehn (die sechste kam mit 1645a dazu, siehe
- * `calendar-revoke` unten). Nichts davon ist eine neue Sorte: Beim
+ * hat zehn Zeilen; hier standen danach sechzehn (die sechste kam mit 1645a
+ * dazu, siehe `calendar-revoke` unten), und seit 1874 sind es achtundzwanzig —
+ * die zwölf Nachzügler oben sind ein anderer Fall als die sechs hier und stehen
+ * darum oben. Nichts davon ist eine neue Sorte: Beim
  * Nachmessen hat sich jedes Mal gezeigt, dass EINE Card-Zeile für eine Spalte
  * ZWEI Antworten geben müsste. In einer Prosa-Tabelle geht das (dort steht der
  * Halbsatz daneben); in einem `Record` geht es nicht — die Tabelle müsste sich
@@ -257,6 +268,22 @@ export type DeliveryKind =
   | "task-list"
   | "task-revoke"
   | "task-list-revoke"
+  // 1874 (Schritt E): die zwölf Sorten, die bis dahin im Topf der Tür lagen,
+  // ohne dass ihre Sorte eine Zeile hatte — und damit ohne Frist. Drei davon
+  // warten auf eine Quittung, neun nicht; das entscheidet nur die Deckel-Hälfte
+  // ihrer Frist-Spalte, die sieben Tage gelten für alle.
+  | "task-status"
+  | "task-list-item-status"
+  | "task-decline"
+  | "task-approval-report"
+  | "task-approval-decision"
+  | "family-reward"
+  | "calendar-rsvp"
+  | "calendar-proposal"
+  | "calendar-proposal-response"
+  | "slot-request"
+  | "slot-response"
+  | "calendar-counter"
   | "call"
   | "group-call"
   | "space"
@@ -778,6 +805,32 @@ export interface DeliveryRule {
 const GROUP_ASK_WHY =
   "Die Gegenseite quittiert diese Sorte nicht (`own-send-ok`), und die Antwort auf die Frage ist genau die Quittung, die ein Nachsenden auslösen würde. Wo es keine gibt, müsste die Frage einen Quittungs-Weg erst erfinden — dann erführe ein Mitglied über ein anderes, ob dessen Gerät etwas hat, und das erfährt es heute nicht (**P9**). Ein Quittungs-Weg im Kreis ist eine eigene Entscheidung, keine Nebenwirkung dieser Spalte — genau so ist er für Kreis-Nachricht und Kreis-Datei entstanden (1758), und genau darum fragen die beiden seither. Gekostet ist hier höchstens EIN Nachsenden je Ziel: der erste Sende-Erfolg räumt den Eintrag.";
 
+/**
+ * Warum die zwölf Sorten aus 1874 dieselbe Ziel-Spalte tragen — einmal, statt
+ * zwölfmal abgeschrieben.
+ */
+const PAIR_ANCHOR_WHY =
+  "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Dieselbe Lücke wie bei Termin und Aufgabe (1645b); hier NICHT geschlossen, das wäre eine Verhaltensänderung und keine Frist.";
+
+/**
+ * Warum neun der zwölf keinen Quittungs-Weg haben — einmal für alle neun.
+ *
+ * Steht neben {@link OWN_SEND_OK_QUIET_WHY} und sagt etwas anderes: der dortige
+ * Satz begründet den FEHLENDEN DECKEL, dieser die fehlende Quittung selbst.
+ */
+const NO_RECEIPT_WHY =
+  "Diese Sorte trägt keine Quittungs-Kennung (`_ob`): der Empfänger antwortet auf sie nicht, und es gibt nichts, worauf eine Antwort passen könnte. Geräumt wird der Eintrag darum vom eigenen Sende-Erfolg — der beweist nur, dass der Datenkanal die Bytes genommen hat. Ihr eine Quittung zu geben ist eine eigene Entscheidung und keine Nebenwirkung dieser Spalte.";
+
+/**
+ * Warum der eigene Spiegel bei den Termin-Nebensorten fehlt — einmal für vier
+ * Zeilen. Der Satz steht so schon an den Schlüsseln selbst
+ * (`calendar-proposals.ts`, `slot-requests.ts`, beide `stays: "unserved"`); hier
+ * steht er als Spalten-Wert, damit die Zeile nicht schweigt, wo der Schlüssel
+ * redet.
+ */
+const UNSERVED_MIRROR_WHY =
+  "Kein Spiegel: Vorschläge und Terminanfragen liegen unter einem Schlüssel, der ausdrücklich nicht reist (`stays: \"unserved\"`). Der Vorschlag geht an EIN Gerät des Verwalters, die Anfrage an EIN Gerät des Gefragten; auf den eigenen weiteren Geräten steht weder die Sendung noch ihr Stand. Das ist ein bekannter Defekt und keine Absicht dieser Zeile — er hängt an den Schlüsseln, nicht an der Zustellung.";
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Tabelle — der Ist-Zustand, Zeile für Zeile
  * ──────────────────────────────────────────────────────────────────────────── */
@@ -1060,6 +1113,185 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /** 1:1-Anruf. Live oder gar nicht — und das ist die Entscheidung, nicht die Lücke. */
+  /* ──────────────────────────────────────────────────────────────────────────
+   * 1874 — die zwölf, die im Topf lagen und keine Zeile hatten
+   *
+   * SIE GEHEN NICHT DURCH DIESE TÜR, und ihre Zeile sagt trotzdem die Wahrheit:
+   * ihr Transport bleibt beim Feature (die Sende-Haken in
+   * `use-calendar-sync-outbox.ts`), ihre Warteschlange ist seit 1817ag ohnehin
+   * der Topf der Tür (`delivery_order`), und ihre Frist holt sich der Topf beim
+   * Vormerken aus genau dieser Zeile. Das ist derselbe Fall wie Anruf und
+   * Klingeln: Spalten aus der Zeile, Transport beim Feature.
+   *
+   * WAS DIE ZEILE ÄNDERT UND WAS NICHT. Sie stempelt die Frist — vorher stand
+   * dort nichts, und „nichts" hieß: das Versuchen endete nie (gemessen 1874c:
+   * tausend Läufe, tausend Versuche, kein Ende). Sie ändert NICHT, an wen
+   * gesendet wird, nicht die Weck-Sorte und nicht den Weg.
+   * ────────────────────────────────────────────────────────────────────────── */
+
+  /**
+   * Aufgaben-Status („erledigt", „wieder offen") an die übrigen Eingeladenen.
+   * Eine der DREI unter den zwölf, die eine Quittungs-Kennung tragen — darum
+   * trägt sie auch den Deckel, und nicht die Kreis-Zeile ohne ihn.
+   */
+  "task-status": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /** Status eines Listen-Eintrags. Wie der Aufgaben-Status, eigene Weck-Sorte. */
+  "task-list-item-status": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "list", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
+    mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /**
+   * Austritt aus einer geteilten Aufgabe. Quittiert wie die beiden darüber, aber
+   * ohne Sende-Historie und ohne Delta-Nachlieferer — er ist queue-gedeckt, und
+   * der Weckruf ist der STILLE (`revoke`): „Neue Aufgabe" zu melden, während
+   * jemand gerade austritt, wäre falsch.
+   */
+  "task-decline": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /** Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) an Urheber + Mitglieder. */
+  "task-approval-report": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /** Entscheidung des Urhebers über eine gemeldete Freigabe-Aufgabe (5.60). */
+  "task-approval-decision": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /**
+   * Familien-Punkt (11.24) an das Kind und die Mit-Verwalter. Der Punkt selbst
+   * ist ein append-only Ledger-Eintrag und reist über seinen eigenen Topf; diese
+   * Zeile beschreibt allein den Weg, auf dem er beim Empfänger ankommt.
+   */
+  "family-reward": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "family", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["family_reward"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /** Die Antwort auf eine Termin-Einladung (zugesagt/abgesagt/vielleicht). */
+  "calendar-rsvp": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "pot", pots: ["cal_invitation"], timing: "live", payload: "full" },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
+  },
+
+  /** Der Termin-Wunsch eines Kindes an seinen Verwalter (1083). */
+  "calendar-proposal": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
+  /** Die Antwort des Verwalters auf den Termin-Wunsch (1083). */
+  "calendar-proposal-response": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
+  /** Die persönliche Terminanfrage: „passt dir eines dieser Fenster?" (1080a). */
+  "slot-request": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
+  /** Die Antwort darauf — Zusage, Absage oder ein Gegen-Fenster (1080a). */
+  "slot-response": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
+  /**
+   * Der Gegenvorschlag bei einem Termin-Konflikt (1080b) — auch die Absage,
+   * beide reisen als dieselbe Sorte.
+   */
+  "calendar-counter": {
+    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
+    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    mirror: {
+      via: "none",
+      why: "Der Absender legt von seinem Gegenvorschlag NICHTS lokal ab — der Konflikt wird weggeklickt, das Paket geht hinaus, und damit gibt es auf dem eigenen Gerät nichts, was ein Spiegel tragen könnte. Auf einem zweiten eigenen Gerät steht der Konflikt darum weiter offen.",
+    },
+    offline: { then: "queue-and-wake" },
+    ask: { asks: "never", why: NO_RECEIPT_WHY },
+    expiry: DEADLINE_WITHOUT_CAP,
+    spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
+  },
+
   call: {
     targets: { how: "anchor-fanout" },
     wake: {

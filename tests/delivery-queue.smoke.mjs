@@ -401,11 +401,13 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   alsGeraet(HANDY);
   tasks.removeTaskPendingByAckIds(raumFremd, ["ob-mallory"]);
 
-  // Und die zeilenlosen Arten liegen mit im Topf, reisen aber nicht.
+  // Und die Arten, die NICHT reisen, liegen mit im Topf. Seit 1874 aus ihrer
+  // ZEILE heraus (sie raeumen auf den eigenen Sende-Erfolg), vorher, weil sie
+  // gar keine hatten — gemessen wird darum beides, die Zeile und die Null.
   tasks.addTaskPending(raumHandy, { kind: "task_approval_report", taskId: "t-9", msg: { taskId: "t-9" } });
   const ohneZeile = q.loadOrdersOf(ZIEL, "task")[0];
-  ok(ohneZeile && ohneZeile.kind === null,
-     "14k: eine Art OHNE Zeile in der Zustell-Tabelle liegt im selben Topf — ein Speicher, ein Ort");
+  ok(ohneZeile && ohneZeile.kind === "task-approval-report",
+     "14k: eine Art, die nicht reist, liegt im selben Topf — ein Speicher, ein Ort");
   // Die Vorstell-Notiz MUSS hier stehen — ohne sie faellt `mayIDeliver` ohnehin
   // auf die letzte Zeile durch, und die Pruefung koennte gar nicht fehlschlagen
   // (Befund des Pruefers, 1817an). Eine Zusicherung muss dort fehlschlagen
@@ -415,7 +417,14 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   ok(q.mayIDeliver({ ...ohneZeile, kind: "task", createdBy: HANDY }) === true,
      "14l0 ANKER: MIT Zeile und mit Vorstell-Notiz reist derselbe Eintrag sehr wohl — sonst hiesse die Null unten nichts");
   ok(q.mayIDeliver({ ...ohneZeile, createdBy: HANDY }) === false,
-     "14l: … und OHNE Zeile stellt ein Schwestergeraet ihn NIE zu");
+     "14l: … und ein Schwestergeraet stellt ihn NIE zu — seine Zeile raeumt auf den eigenen Sende-Erfolg");
+  ok(q.mayIDeliver({ ...ohneZeile, kind: null, createdBy: HANDY }) === false,
+     "14l1: dasselbe fuer einen Auftrag ganz OHNE Zeile — Bestand oder eine Sorte, die noch keine hat");
+  // 1874: und die dritte Tuer davor — eine Zeile, die reisen DUERFTE, steht in
+  // der Liste der noch nicht gemessenen Sorten. Ohne diesen Fall waere die Liste
+  // eine Behauptung.
+  ok(q.mayIDeliver({ ...ohneZeile, kind: "task-status", createdBy: HANDY }) === false,
+     "14l3: eine Zeile mit Quittungs-Weg, die in KINDS_NOT_TRAVELLING_YET steht, reist trotzdem nicht");
   // 1817ao: Eine Zeile, die DIESE Fassung nicht kennt, wird behandelt wie keine.
   ok(q.mayIDeliver({ ...ohneZeile, kind: "eine-zeile-aus-der-zukunft", createdBy: HANDY }) === false,
      "14l2: eine UNBEKANNTE Zeile reist ebenfalls nicht — was wir nicht lesen koennen, befolgen wir nicht (S17)");

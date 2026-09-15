@@ -817,6 +817,20 @@ export function mayIDeliver(order: DeliveryOrder): boolean {
   // gegeneinander. Sein Speicher teilt er mit dem 1:1-Text, darum liegt er im
   // Topf und ist auf jedem Geraet sichtbar; nur uebernehmen darf ihn keiner.
   "group-message",
+  // Aufgaben-Status, Listen-Eintrags-Status und Aufgaben-Austritt. Sie haben mit
+  // 1874 eine Zeile bekommen, damit ihr Eintrag eine FRIST traegt — und weil sie
+  // ueber die Quittung raeumen, erlaubt diese Zeile ihnen seither auch das
+  // Reisen. Das waere eine Verhaltensaenderung, die 1874 nicht gemessen hat: ihr
+  // Transport liegt bei den Sende-Haken und nicht an der Tuer, und ob ein
+  // Schwestergeraet sie wirklich zustellen kann, ist gefahren worden fuer die
+  // Einladung, nicht fuer sie.
+  // AUFGELOEST DURCH: eine Messung in `tests/delivery-queue.smoke.mjs`, die ein
+  // Schwestergeraet eine dieser drei Sorten wirklich zustellen laesst — so wie
+  // dort die Einladung gefahren wird. Faellt sie gruen aus, kommt der Eintrag
+  // hier weg.
+  "task-status",
+  "task-list-item-status",
+  "task-decline",
 ]);
 
 // ── Registration at the sync engine ──────────────────────────────────────────

@@ -197,15 +197,15 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   // Text: ein 1:1-Eintrag und ein Kreis-Eintrag in derselben Warteschlange.
   chats.savePendingMessage(ROOM, "m-1to1", "hallo");
   chats.savePendingMessage(ROOM, "m-kreis", "hallo kreis", "group-1");
-  // Aufgaben: eine Einladung (Zeile `task`), ein Status (KEINE Zeile, aber mit
-  // Quittungs-Kennung), ein Listen-Rueckzug (Zeile `task-list-revoke`) und eine
-  // Belohnung ohne Quittungs-Kennung.
+  // Aufgaben: eine Einladung (Zeile `task`), ein Status (seit 1874 Zeile
+  // `task-status`, mit Quittungs-Kennung), ein Listen-Rueckzug (Zeile
+  // `task-list-revoke`) und eine Belohnung ohne Quittungs-Kennung.
   tasks.addTaskPending(ROOM, { kind: "task_invite", taskId: "t1", msg: { _t: "task_invite", taskId: "t1" }, ackId: "ob-t1" });
   tasks.addTaskPending(ROOM, { kind: "task_status_update", taskId: "t2", msg: { _t: "task_status_update", taskId: "t2" }, ackId: "ob-t2" });
   tasks.addTaskPending(ROOM, { kind: "task_list_invite_revoke", listId: "l1", msg: { _t: "task_list_invite_revoke", listId: "l1" }, ackId: "ob-l1" });
   tasks.addTaskPending(ROOM, { kind: "family_reward", msg: { _t: "family_reward", award: { id: "aw1" } } });
   // Termine: Einladung (Zeile `calendar`), Absage (Zeile `calendar-revoke`),
-  // Antwort (KEINE Zeile).
+  // Antwort (seit 1874 Zeile `calendar-rsvp` — die aber `asks: "never"` sagt).
   cal.addCalendarPending(ROOM, { kind: "invite", eventId: "e1", invite: { _t: "calendar_invite", eventId: "e1" }, ackId: "ob-e1" });
   cal.addCalendarPending(ROOM, { kind: "invite_cancel", eventId: "e2", cancel: { _t: "calendar_invite_cancel", eventId: "e2" }, ackId: "ob-e2" });
   cal.addCalendarPending(ROOM, { kind: "rsvp", eventId: "e3", rsvp: { _t: "calendar_rsvp", eventId: "e3" }, ackId: "ob-e3" });
@@ -236,7 +236,15 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   const nochmal = new Map((await ask.collectAskItems(ROOM)).map((i) => [i.id, i.k]));
   ok(!nochmal.has("a-kreis"),
     "Gegenprobe: der Kreis-Bereich wird NICHT gefragt — seine Zeile sagt nein");
-  ok(!got.has("ob-t2") && !got.has("ob-e3"), "Eintraege OHNE Zeile (Aufgaben-Status, Termin-Antwort) werden nicht gefragt, auch mit Quittungs-Kennung");
+  // 1874: BEIDE HABEN JETZT EINE ZEILE, und sie fallen auseinander — genau
+  // daran misst sich, dass die SPALTE entscheidet und nicht die Kennung. Der
+  // Aufgaben-Status raeumt seinen Eintrag ueber die Quittung, also fragt er
+  // seither; die Termin-Antwort raeumt ihn auf den eigenen Sende-Erfolg und
+  // fragt nicht, obwohl sie hier eine Quittungs-Kennung mitbekommen hat.
+  ok(got.get("ob-t2") === "pkt",
+    "der Aufgaben-Status wird gefragt — seine Zeile raeumt ueber die Quittung");
+  ok(!got.has("ob-e3"),
+    "die Termin-Antwort nicht — eine Quittungs-Kennung allein loest keine Frage aus, die Zeile entscheidet");
   ok(items.length === got.size, "jede Kennung steht nur einmal in der Frage");
 
   // Gegenprobe zur Laufzeit: die Zeile umdrehen. Wird der Kreis-Eintrag dann
