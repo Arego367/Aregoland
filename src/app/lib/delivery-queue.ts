@@ -61,7 +61,7 @@
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { knownKind, travellingKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
@@ -551,9 +551,18 @@ const BRAKE_KEY = localKey("aregoland_delivery_brake", {
   why: "Was DIESES Gerät von den Versuchen der anderen gesehen hat, und wann — nach seiner eigenen Uhr.",
 });
 
+/**
+ * Gelesen wird über {@link readLocal}, nicht roh am `localStorage` — der Merker
+ * sagt nicht, ob jemand etwas DARF, sondern WANN dieses Gerät wieder dran ist.
+ * Am vollen Speicher liegt der frisch geschriebene Merker nur auf dem
+ * Nachhol-Brett; roh gelesen wäre er dort unsichtbar, `takeBrakeTurn` schriebe
+ * ihn jede Runde neu und dieses Gerät stellte einen Auftrag, den ein anderes
+ * schon angefasst hat, nie wieder zu — still und dauerhaft (**P16**). Über das
+ * Brett bleibt die Aussage ehrlich: was ich gesehen habe und wann.
+ */
 function readBrakeNotes(): Record<string, BrakeNote> {
   try {
-    const roh = JSON.parse(localStorage.getItem(BRAKE_KEY) ?? "{}");
+    const roh = JSON.parse(readLocal(BRAKE_KEY) ?? "{}");
     return roh && typeof roh === "object" ? (roh as Record<string, BrakeNote>) : {};
   } catch {
     return {};
