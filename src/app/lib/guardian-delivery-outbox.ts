@@ -13,7 +13,9 @@
  * Ersatz — dasselbe Hold-und-Pull-Muster wie die Kontakt-Widerrufe (454cx,
  * `contact-grants.ts`) und der Geräte-Sync (483g):
  *  - Das VERWALTER-Gerät hält jede Zustellung lokal (`localStorage`), bis das
- *    Kind den Empfang quittiert — überlebt App-Schließen, kein Ablauf.
+ *    Kind den Empfang quittiert — überlebt App-Schließen, kein Ablauf. Dass es
+ *    keinen gibt, ist seit 1874 eine ENTSCHEIDUNG mit aufgeschriebenem Grund
+ *    und kein offener Punkt: siehe {@link GUARDIAN_DELIVERY_EXPIRY}.
  *  - Sofort beim Ändern UND in wachsenden Abständen (Backoff-Treiber in App.tsx)
  *    wird die Zustellung über den Inbox-Relay erneut an das Kind geschickt.
  *    `relayToInbox` löst beim offline-Kind server-seitig einen INHALTSLOSEN
@@ -40,11 +42,30 @@ import {
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import {
   contactApprovalSignedData,
   calendarApprovalSignedData,
   spaceJoinApprovalSignedData,
 } from "@/app/lib/guardian-grant-signing";
+
+/**
+ * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR, und das ist entschieden, nicht
+ * offen. Der Grund steht im Typ selbst (`ExpiryRule`, dritte Form): sie wartet,
+ * und ihr Ende ist ein Ereignis.
+ *
+ * Sie steht hier und nicht in `DELIVERY_RULES`, weil eine volle Zeile dort eine
+ * Spalte verlangt, die auf sie nicht ehrlich passt: der Weckruf. Das Wecken
+ * macht hier der RELAY selbst als Teil der Vermittlung (inhaltslos, beim
+ * offline-Kind), nicht das Gerät über `sendWakeup` — und „gar kein Weckruf"
+ * wäre falsch. Geraten wird die Spalte nicht (**A17**); die Frist-Aussage
+ * steht trotzdem im selben Typ wie bei allen anderen, statt als Prosa daneben.
+ */
+export const GUARDIAN_DELIVERY_EXPIRY: ExpiryRule = {
+  ends: "event",
+  by: "Die signierte Quittung des Kindes (`guardian_delivery_ack`) — ersatzweise der Selbst-Check des Verwalters (ein Paket, dessen eigene Unterschrift nach einer Format-Änderung nicht mehr verifiziert) und das Lösen der Verknüpfung, das die ganze gehaltene Outbox dieses Kindes räumt.",
+  why: "Das Ende hängt an der Beziehung, nicht an einer Woche: solange die Verwalterschaft besteht, soll ankommen, was der Verwalter eingestellt oder freigegeben hat. Eine Uhr nähme und gäbe hier nichts — eine verfallende FREIGABE ließe den sicheren Zustand stehen (das wäre in Ordnung), eine verfallende VERLAUFS-NOTIZ nähme dem KIND, was es erfahren soll (**R2**), und eine Frist über die ganze Schlange träfe beide gleich. Dazu: ein Kind-Gerät ist wochenlang weg (Ferien, kaputtes Display, eingezogenes Telefon) — genau der Fall, für den die sieben Tage ausdrücklich NICHT gegriffen wurden. Und niemand sieht diese Schlange: eine Frist wäre hier lautloser Verlust ohne Weg zurück (**P16**).",
+};
 
 /** Der Schlüssel der gehaltenen Zustellungen.
  *

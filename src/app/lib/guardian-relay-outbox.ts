@@ -23,13 +23,16 @@
  * sofort. Die Fristen stehen als Spalte `expiry` in `DELIVERY_RULES`
  * (`delivery-pipeline.ts`), je Sorte und mit Grund.
  *
- * **Diese Warteschlange hat dort keine Zeile, also auch keine Frist** — die
- * Verwalter-Bridge ist in der Tabelle ausdrücklich nicht deklariert, weil ihre
- * Spalten nie gemessen wurden (**A17**; siehe den Kopf von
- * `delivery-pipeline.ts`). Sie wartet also weiter unbegrenzt. Das ist der
- * gemessene Ist-Zustand und keine Zusage: Wer diese Warteschlange durch die
- * Zustell-Tür schickt, misst ihre Spalten und trägt sie ein — und bekommt die
- * Frist damit von selbst.
+ * **Diese Warteschlange trägt KEINE UHR, und seit 1874 ist das entschieden**
+ * ({@link GUARDIAN_RELAY_EXPIRY}) — vorher war es bloß ungemessen. Sie wartet
+ * weiter unbegrenzt, aber nicht mehr grundlos, und der Grund steht im selben
+ * Typ wie jede Frist der Tabelle.
+ *
+ * **Was sie stattdessen bekommen hat, ist ein Ende am GEGENSTAND**
+ * ({@link relayObjectGone}): Fällt weg, worum eine wartende Meldung bittet,
+ * geht die Meldung mit. Das ist das Ende, das zu dieser Warteschlange passt —
+ * ihre Einträge veralten nicht nach Tagen, sondern wenn ihre Sache erledigt
+ * oder zurückgezogen ist.
  *
  * **Ereignisgesteuert, kein Nachbohren.** Es gibt bewusst KEINEN Wiederhol-Timer
  * (anders als der Backoff-Treiber in `App.tsx`, der die Verwalter→Kind-Outbox
@@ -77,6 +80,28 @@ import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
+import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
+import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
+import { loadFskLevel } from "@/app/lib/child-lock";
+
+/**
+ * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR. Entschieden, mit Grund, in
+ * demselben Typ, in dem jede Sorte der Zustell-Tabelle ihre Frist trägt.
+ *
+ * Sie steht hier und nicht in `DELIVERY_RULES`, weil eine volle Zeile dort DREI
+ * Spalten verlangt, die auf sie nicht ehrlich passen: die Ziel-Menge (alle
+ * bekannten Verwalter-Geräte, aufgelöst aus Kontakten und Geräte-Listen, nicht
+ * über die Empfänger-Tür), der Weckruf (nur bis FSK 6, und die Spalte kennt
+ * keine Stufe) und was den Eintrag räumt (weder Quittung noch eigener
+ * Sende-Erfolg, sondern: JEDES bekannte Verwalter-Gerät hat ihn, und die
+ * Geräte-Listen aller Verwalter sind vollständig). Geraten wird keine davon
+ * (**A17**).
+ */
+export const GUARDIAN_RELAY_EXPIRY: ExpiryRule = {
+  ends: "event",
+  by: "Jedes bekannte Verwalter-Gerät hat die Meldung (`deliveredTo`), und die Geräte-Listen aller Verwalter sind vollständig — ersatzweise fällt weg, worum die Meldung bittet ({@link relayObjectGone}), oder die Verwalterschaft endet.",
+  why: "Eine Uhr wäre hier lautloser Verlust: Diese Meldungen entstehen genau einmal, niemand sieht die Warteschlange, und ein „erneut senden“ gibt es nicht — verfiele eine, erführe der Verwalter nie davon. Die sieben Tage der Tabelle stehen auf „keiner bleibt so lange offline“, und ein Kind-Gerät ist genau das. Was diese Einträge wirklich veralten lässt, ist kein Datum, sondern ihr Gegenstand: eine zurückgezogene Bitte, eine erfüllte Stufe.",
+};
 
 const STORE_KEY = localKey("aregoland_pending_guardian_relays", {
   stays: "transport",
@@ -151,6 +176,75 @@ export function relayKey(payload: Record<string, unknown>): string {
 }
 
 /**
+ * 1874 G — IST WEGGEFALLEN, WORUM DIESE MELDUNG BITTET?
+ *
+ * Das Ende, das zu dieser Warteschlange passt. Ihre Einträge veralten nicht
+ * nach Tagen ({@link GUARDIAN_RELAY_EXPIRY}), sondern wenn ihre Sache erledigt
+ * oder zurückgezogen ist — dann ist die Bitte gegenstandslos, und sie geht mit.
+ *
+ * **Die Voreinstellung ist BEHALTEN, und zwar aus einer Richtung.** Ein Eintrag
+ * zu viel kostet einen Umschlag; ein Eintrag zu wenig heißt, dass der Verwalter
+ * nie erfährt, worum sein Kind gebeten hat — und niemand merkt es, weil niemand
+ * diese Warteschlange sieht (**P16**). Darum gilt „weg" nur, wo der Gegenstand
+ * auf DIESEM Gerät liegt und sein Wegfallen dort ABLESBAR ist. Wo er es nicht
+ * ist, steht hier der Satz, warum — nicht das Schweigen (**P14**).
+ *
+ * Dieselbe Form wie {@link relayKey}, und aus demselben Grund (**A13**): eine
+ * Sorte, die niemand einordnet, fällt in den `default` und wird behalten. Dass
+ * jede Sorte hier VORKOMMT, hält `tests/guardian-relay-gegenstand.smoke.mjs` —
+ * er leitet die Sorten aus `parent-inbox.ts` ab, statt sie abzuschreiben.
+ */
+export function relayObjectGone(payload: Record<string, unknown>): boolean {
+  const t = String(payload.t ?? "");
+  switch (t) {
+    // Die Bitte um EIN Haus. Der Gegenstand ist der Wunsch, den das Kind auf
+    // diesem Gerät führt (`addSpaceJoinWish` direkt neben dem Absenden).
+    //
+    // Weg ist er NUR, wenn der Wunsch dasteht und ZURÜCKGEZOGEN ist. Fehlt er
+    // ganz, wird behalten: das ist auch der Fall „der Speicher hat den Wunsch
+    // nicht angenommen" (voller Speicher, `addSpaceJoinWish` gibt `false`) und
+    // der Fall eines Alt-Eintrags von vor dem Wunsch-Speicher. Dort die Bitte
+    // wegzuwerfen hieße, sie genau dann zu verlieren, wenn ohnehin schon etwas
+    // schiefgegangen ist.
+    case "space_join_request": {
+      const spaceId = String(payload.space_id ?? "");
+      if (!spaceId) return false;
+      const wunsch = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
+      return wunsch?.withdrawn === true;
+    }
+    // Die Bitte um eine Stufe. Erfüllt ist sie, wenn das Konto GENAU auf dieser
+    // Stufe steht — dann hat der Verwalter sie längst gesetzt, und die Bitte
+    // bittet um nichts mehr.
+    //
+    // `===` und nicht `>=`: eine Bitte um eine NIEDRIGERE Stufe wäre mit `>=`
+    // im selben Atemzug gegenstandslos, in dem sie entsteht, und verschwände
+    // sofort.
+    case "fsk_request": {
+      const stufe = typeof payload.level === "number" ? payload.level : null;
+      return stufe !== null && loadFskLevel() === stufe;
+    }
+    // Die übrigen behalten — jede mit ihrem Grund:
+    //
+    //  - `child_request_decision`, `child_calendar_subscription`,
+    //    `child_cloud_service_added`: MELDUNGEN über etwas Geschehenes, keine
+    //    Bitten. Was geschehen ist, hört nicht auf, geschehen zu sein; der
+    //    Verwalter soll es erfahren, auch wenn das Kind es inzwischen wieder
+    //    rückgängig gemacht hat (**R2** — Sichtbarkeit ist die Sache des
+    //    Kindes UND des Verwalters, nicht unsere).
+    //  - `calendar_subscription_request`: eine Bitte, aber ihr Gegenstand liegt
+    //    NICHT auf diesem Gerät — das Kind führt für das Abo keinen eigenen
+    //    Wunsch-Speicher (anders als beim Haus-Beitritt). Ablesbar wäre das
+    //    Wegfallen erst mit einem solchen Speicher; geraten wird es nicht.
+    //  - `contact_scan_request`: dasselbe. Der gescannte Mensch liegt zwar auf
+    //    dem Gerät, aber ob er noch „gemeint" ist, steht nirgends — und ein
+    //    falsches Ja nähme dem Kind genau die Bitte, die es vor Ort gestellt hat.
+    //  - `stranger_request` läuft gar nicht durch diese Warteschlange (Weg B).
+    default:
+      return false;
+  }
+}
+
+/**
  * Kennen wir die volle Geräte-Liste JEDES Verwalters? Nur dann darf ein fertig
  * zugestellter Eintrag weg — sonst könnte noch ein Zweitgerät auftauchen, das die
  * Meldung nie gesehen hat. Die Liste teilt jedes Verwalter-Gerät beim ersten
@@ -212,6 +306,11 @@ export function flushGuardianRelayOutbox(): Promise<void> {
  */
 async function runFlush(): Promise<void> {
   if (!loadItems().length) return;
+  // 1874 G: Erst das Ende am Gegenstand — und zwar VOR jedem Ausstieg unten.
+  // Eine zurückgezogene Bitte soll auch dann verschwinden, wenn gerade kein
+  // Verwalter erreichbar ist; sonst hinge ihr Wegfallen daran, dass jemand
+  // online ist.
+  pruneGoneRelays();
   const identity = loadIdentity();
   if (!identity?.deviceId) return;
 
@@ -285,6 +384,16 @@ async function runFlush(): Promise<void> {
 
     if (complete) removeIfComplete(item.key, recipients.map((r) => r.deviceId));
   }
+}
+
+/**
+ * 1874 G: Die Einträge streichen, deren Gegenstand weg ist ({@link relayObjectGone}).
+ * Frisch laden, ändern, speichern — wie jede andere Änderung an dieser Liste.
+ */
+function pruneGoneRelays(): void {
+  const items = loadItems();
+  const bleiben = items.filter((i) => !relayObjectGone(i.payload));
+  if (bleiben.length !== items.length) saveItems(bleiben);
 }
 
 /** Zustell-Historie fortschreiben — frisch laden, ändern, speichern (kein Lost Update). */

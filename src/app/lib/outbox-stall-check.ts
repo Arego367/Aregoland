@@ -205,7 +205,7 @@ export async function checkStalledOutboxAccounts(
       // nur für die, die die Frage ausgelöst hat. Entfernt wird nichts; die
       // Sendungen bleiben liegen und stehen als „nicht zugestellt".
       //
-      // GEFANGEN, ABER NICHT VERSCHWIEGEN: Eine der vier Warteschlangen liegt
+      // GEFANGEN, ABER NICHT VERSCHWIEGEN: Eine der Warteschlangen liegt
       // in IndexedDB, und die kann auf einem Gerät fehlen oder gesperrt sein.
       // Ohne diesen Riegel risse ein solcher Fehler den ganzen Rundgang ab und
       // die übrigen Kontakte kämen nicht mehr dran. Was dann NICHT passiert,

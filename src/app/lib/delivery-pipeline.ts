@@ -136,8 +136,15 @@
  *    keine Frist, und das hieß: das Versuchen endete nie.
  *
  *    **Was hier weiterhin NICHT steht**, ist alles, was nicht in diesem Topf
- *    wartet: die Kontakt-Anfrage und die Verwalter-Bridge in beide Richtungen
- *    haben eigene Speicher und eigene Deckblätter (1874 Schritt F und G);
+ *    wartet. Die Kontakt-Anfrage und die Verwalter-Bridge in beide Richtungen
+ *    haben eigene Speicher — und seit 1874 auch eine Antwort auf die
+ *    Frist-Frage, nur nicht als Zeile hier: die Kontakt-Anfrage holt sich
+ *    dieselben sieben Tage aus {@link SEVEN_DAYS_MS}
+ *    (`contact-outbox.ts`), die Bridge deklariert die dritte Form der Spalte
+ *    neben ihrem Speicher (`GUARDIAN_RELAY_EXPIRY`,
+ *    `GUARDIAN_DELIVERY_EXPIRY`). Warum keine Zeile: bei der Kontakt-Anfrage
+ *    passen vier Spalten nicht ehrlich, bei der Bridge drei bzw. eine — und
+ *    eine geratene Spalte ist schlimmer als keine Zeile (**A17**). Daneben
  *    daneben liegen die Warteschlangen von Buchung, Abwesenheit,
  *    Raum-Aufgaben, Bearbeitung, Gruppen-Ereignissen und weiteren — sie sind
  *    hier ABSICHTLICH nicht deklariert: eine geratene Zeile ist schlimmer als
@@ -656,7 +663,34 @@ export type ExpiryRule =
       why: string;
     }
   /** Diese Sorte wartet gar nicht — es gibt nichts, dessen Versuchen enden könnte. */
-  | { ends: "nothing-waits"; why: string };
+  | { ends: "nothing-waits"; why: string }
+  /**
+   * Sie wartet, und ihr Ende ist kein Datum, sondern ein EREIGNIS (1874 G).
+   *
+   * Die dritte Form gibt es, weil die ersten beiden für die Verwalter-Bridge
+   * beide falsch sind: sie wartet sehr wohl (also nicht `nothing-waits`), und
+   * eine Uhr trüge dort nicht. Drei Gründe, die zusammen entscheiden, und sie
+   * stehen hier, damit der nächste Leser sie nicht neu aufmacht:
+   *
+   *  - **Sie hat schon ein Ende, es ist nur keine Uhr** — die signierte
+   *    Quittung des Kindes, der Selbst-Check des Verwalters, das Lösen der
+   *    Verknüpfung. Das Ende hängt an der Beziehung: endet die Verknüpfung,
+   *    endet die Warteschlange mit.
+   *  - **Sieben Tage stehen auf einer Annahme, die hier nicht gilt.** Die Zahl
+   *    ist gegriffen mit „keiner bleibt so lange offline". Ein Kind-Gerät ist
+   *    genau das: Ferien, kaputtes Display, eingezogenes Telefon.
+   *  - **Eine Uhr nähme und gäbe nichts.** In der Warteschlange
+   *    Verwalter→Kind warten drei verschiedene Dinge: eine verfallende FREIGABE
+   *    lässt den sicheren Zustand stehen (gut, **P16** und **P1**), eine
+   *    verfallende VERLAUFS-NOTIZ nimmt dem KIND, was es erfahren soll (die
+   *    Gegenrichtung, **R2**). Eine Frist über die ganze Schlange träfe beide
+   *    gleich; je Eintrag eine eigene wäre die zweite Liste neben der Tabelle
+   *    (**A20**).
+   *
+   * `by` nennt das Ereignis, nach dem Schluss ist — ohne das wäre diese Form
+   * ein „hat keine Frist" ohne Grund, und das ist keine Antwort (**P14**).
+   */
+  | { ends: "event"; by: string; why: string };
 
 /**
  * Warum sieben Tage — derselbe Grund für jede Sorte, die zwischen Menschen

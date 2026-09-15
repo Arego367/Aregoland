@@ -259,7 +259,7 @@ export function noteEndedContactOutbox(now = Date.now()): ContactOutboxItem[] {
 
 /**
  * 1874: Die Frist der wartenden Aufträge setzen — dieselbe Form wie bei den
- * vier Warteschlangen der Zustell-Tür ({@link setOrderDeadlines}, **A13**), und
+ * Warteschlangen der Zustell-Tür ({@link setOrderDeadlines}, **A13**), und
  * der Name ist es auch: `tests/delivery-frist.smoke.mjs` findet jeden Setzer
  * `set…Deadlines` im Baum und verlangt, dass das Nein ihn erreicht.
  *
