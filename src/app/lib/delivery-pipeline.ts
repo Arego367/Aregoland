@@ -1419,6 +1419,39 @@ export function knownKind(kind: string | null | undefined): DeliveryKind | null 
     : null;
 }
 
+/**
+ * DIE ZEILE EINER GESPEICHERTEN SORTE, WENN SIE REISEN DARF — sonst `null`
+ * (1817aw, Regel 1).
+ *
+ * **Der Anlass: die Regel stand in der Card und nirgends im Code.** Gemessen
+ * (1817au) sagte das Tor `true` fuer `group-area`, `group-moment` und
+ * `group-timeline`. Was sie bis dahin zurueckhielt, war der ausgebliebene Umzug
+ * ihrer Warteschlangen — nicht die Regel. Wer spaeter eine davon in den Topf
+ * zieht, haette das Reisen geschenkt bekommen, samt dem Schaden: der Eintrag
+ * verschwaende, sobald die Leitung die Bytes nahm, und ueber die Loesch-Notiz
+ * kontoweit — das Konto vergisst die Sache auf allen Geraeten, obwohl niemand
+ * sie bekommen hat. Ein Satz in einer Card ist kein Riegel.
+ *
+ * **Gelesen wird die HALTBARKEITS-SPALTE, nicht eine Liste von Sorten.** Eine
+ * Liste waere ab der naechsten neuen Zeile falsch; die Spalte ist es nie, denn
+ * sie ist die Quelle. Wer auf den eigenen Sende-Erfolg raeumt, reist nicht —
+ * und wer gar nicht wartet (`parkAt: "none"`), hat nichts, was reisen koennte.
+ *
+ * **Was der Uebersetzer hier NICHT kann**, und das steht dabei, statt es zu
+ * verschweigen: {@link DELIVERY_RULES} ist als `Record<DeliveryKind, DeliveryRule>`
+ * typisiert, die Literale sind also weg — aus der Tabelle laesst sich keine
+ * Teilmenge „die reisen duerfen“ ableiten. Und eine gebrandete Sorte braeuchte
+ * einen Verbraucher, der sie weiterreicht; hier endet die Frage in einem `true`
+ * oder `false` an genau einer Stelle. Also eine Pruefung — aber EINE, an der
+ * Quelle, und die einzige.
+ */
+export function travellingKind(kind: string | null | undefined): DeliveryKind | null {
+  const k = knownKind(kind);
+  if (k === null) return null;
+  const d = DELIVERY_RULES[k].durability;
+  return d.parkAt !== "none" && d.clearedBy === "ack" ? k : null;
+}
+
 export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
   const expiry = DELIVERY_RULES[kind].expiry;
   return expiry.ends === "deadline" ? from + expiry.afterMs : null;

@@ -471,6 +471,34 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   ok(tasks.loadTaskPending(raumHandy).length === 1 && kalender.loadCalendarPending(raumHandy).length === 1,
      "16f Gegenprobe: die Text-Quittung laesst Aufgabe und Termin stehen");
   q.forgetTarget(ZIEL);
+
+  // ── 17) REGEL 1: wer auf den eigenen Sende-Erfolg raeumt, reist nicht ─────
+  //
+  // Der Fund aus 1817au: die Regel stand in der Card und nirgends im Code — das
+  // Tor sagte `true` fuer alle drei. Was sie zurueckhielt, war der ausgebliebene
+  // Umzug ihrer Warteschlangen, nicht die Regel. Gelesen wird jetzt die
+  // HALTBARKEITS-SPALTE, nicht eine Liste von Sorten.
+  q.noteIntroduced(ZIEL, true);
+  const fremdesGeraet = { ...auftrag, createdBy: HANDY, target: ZIEL };
+  alsGeraet(TABLET);
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "message" }) === true,
+     "17a ANKER: `message` raeumt auf die Quittung und reist — sonst hiessen die Nullen unten nichts");
+  for (const zeile of ["group-area", "group-moment", "group-timeline"]) {
+    ok(q.mayIDeliver({ ...fremdesGeraet, kind: zeile }) === false,
+       `17b: \`${zeile}\` raeumt auf den eigenen Sende-Erfolg und reist NICHT`);
+  }
+  // Die DATEI bleibt durchlaessig, und das ist Absicht: sie raeumt auf die
+  // Quittung. Ihr Grund ist der fehlende Byte-Weg (1830), nicht die
+  // Haltbarkeit — dieser Riegel schuetzt dort nicht und soll es nicht.
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "file" }) === true,
+     "17c: `file` laesst das Tor durch — ihr Grund ist der Byte-Weg, nicht die Haltbarkeit");
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "group-file" }) === true,
+     "17d: `group-file` ebenso");
+  // Und eine Zeile, die gar nicht wartet, hat nichts, was reisen koennte.
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "call" }) === false,
+     "17e: `call` wartet gar nicht (`parkAt: none`) — es gibt nichts zu uebernehmen");
+  alsGeraet(HANDY);
+  q.forgetTarget(ZIEL);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

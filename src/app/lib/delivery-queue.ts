@@ -63,7 +63,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } 
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
-import { knownKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { knownKind, travellingKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const ORDERS_KEY = localKey("aregoland_delivery_queue", {
   travels: "pot",
@@ -775,10 +775,12 @@ export function pruneIntros(stillConnected: (target: string) => boolean): number
 export function mayIDeliver(order: DeliveryOrder): boolean {
   if (!order?.target) return false;
   if (order.createdBy && order.createdBy === myDeviceId()) return true;
-  // Ohne Zeile in der Zustell-Tabelle reist nichts: es gibt keine
-  // Haltbarkeits-Regel, an der ein Schwestergeraet ablesen koennte, was ein
-  // zweites Senden bedeutet (**A17**).
-  const zeile = knownKind(order.kind);
+  // REGEL 1 UND REGEL 2 AN EINER STELLE, beide aus der Tabelle gelesen:
+  // `travellingKind` gibt `null` fuer eine Zeile, die diese Fassung nicht kennt
+  // (Regel 2) UND fuer eine, die auf den eigenen Sende-Erfolg raeumt oder gar
+  // nicht wartet (Regel 1). Keine Liste von Sorten — eine Liste waere ab der
+  // naechsten neuen Zeile falsch.
+  const zeile = travellingKind(order.kind);
   if (zeile === null || KINDS_NOT_TRAVELLING_YET.has(zeile)) return false;
   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
@@ -788,20 +790,25 @@ export function mayIDeliver(order: DeliveryOrder): boolean {
 }
 
 /**
- * Sorts that lie in the pot but that only their CREATOR delivers — for now.
+ * Sorten, die im Topf liegen und die nur ihr ERZEUGER zustellt — obwohl ihre
+ * Zeile es erlaubte.
  *
- * `group-message` is here for one reason, and it is not a property of the sort:
- * the circle text shares its storage with the 1:1 text, so moving one moved the
- * other. Its durability is being rebuilt in a different Deckblatt (1758, still
- * open — who acknowledges, per target), and two rebuilds on the same wire pull
- * against each other. The entry therefore travels and is visible on every
- * device; only taking over is held back, which leaves the circle text behaving
- * exactly as it does today.
+ * **Jeder Eintrag sagt, was ihn aufloest.** Ohne das ist es in einem halben Jahr
+ * die naechste handgepflegte Liste, die niemand ausmistet — dieselbe Klasse wie
+ * die vier Modul-Pfade im Gate und die Aufzaehlung in Card 0.68. Wer hier etwas
+ * eintraegt, ohne den aufloesenden Umstand zu nennen, laesst es fuer immer
+ * stehen.
  *
- * This is not a switch someone may flip past (**S12**): it is read inside
- * {@link mayIDeliver}, so a caller cannot deliver around it.
- */
-const KINDS_NOT_TRAVELLING_YET: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-message"]);
+ * Was hier NICHT hingehoert: eine Sorte, die wegen ihrer eigenen Zeile nicht
+ * reist. Die faengt {@link travellingKind} aus der Haltbarkeits-Spalte, und
+ * zwar ohne Liste.
+ */const KINDS_NOT_TRAVELLING_YET: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
+  // Kreis-Text. AUFGELOEST DURCH: 1758 — dort wird seine Haltbarkeit gerade
+  // umgebaut (wer je Ziel quittiert), und zwei Umbauten am selben Draht ziehen
+  // gegeneinander. Sein Speicher teilt er mit dem 1:1-Text, darum liegt er im
+  // Topf und ist auf jedem Geraet sichtbar; nur uebernehmen darf ihn keiner.
+  "group-message",
+]);
 
 // ── Registration at the sync engine ──────────────────────────────────────────
 
