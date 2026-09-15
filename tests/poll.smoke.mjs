@@ -7,6 +7,8 @@
 //   • isPollClosed: abgelaufene Frist sperrt das Abstimmen.
 //   • removePoll: deleted-Marke, fällt aus der Liste.
 //   • applyReceivedPoll: kaputte Eingabe → false; Meta-LWW; Stimmen pro Wähler
+//     — und dass ein nur LOKAL vorhandener Wähler die Vereinigung überlebt
+//       (1655n: zwei Geräte, zwei Stimmen, und keine fällt weg)
 //     union + LWW.
 //   • Pending-Outbox: pro Abstimmung nur neueste Fassung.
 //   • Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds` (Regr. 757ad).
@@ -125,6 +127,50 @@ ok(optionVoteCount(cur, a) === 2, "empfang: fremde Stimme union (me + them auf A
 ok(myPollChoice(cur, "me1").length === 2, "empfang: eigene neuere Stimme bleibt (LWW verwirft alte Fremd-Fassung)");
 ok(optionVoterNames(cur, a).sort().join() === ["Du", "Ich"].join(), "voter-Namen je Option");
 ok(pollVoterCount(cur) === 2, "pollVoterCount = 2 Wähler");
+
+// 7b. Der Fall, um den es in 1655 wirklich geht: ZWEI Geraete, ZWEI Stimmen.
+//
+// Abschnitt 7 darueber prueft die Vereinigung — aber er kann sie nicht halten:
+// sein eingehendes Paket FUEHRT den lokalen Waehler (`me1`) selbst mit, nur in
+// einer aelteren Fassung. Nimmt man die lokale Seite der Vereinigung ganz weg
+// (`for (const v of local.votes) byVoter.set(...)`), kommt `me1` eben aus dem
+// Paket statt aus dem Bestand, und jeder Halt dort bleibt gruen. Gemessen
+// (Pruefer 1655n, hier nachgefahren): dieser Mutant liess poll 27 ok,
+// group-area-sync 95 ok, bring-list, group-timetable, group-teardown — ALLES
+// gruen, waehrend eine Stimme verschwand.
+//
+// Was fehlte, ist ein Waehler, den das eingehende Paket NICHT kennt. Genau so
+// steht es im Geschwister-Lauf: `bring-list.smoke.mjs` haelt fest, dass ein nur
+// lokal vorhandener Posten die Vereinigung ueberlebt. Hier dieselbe Sorte Halt.
+//
+// Und es ist die Stelle, vor der dieses Deckblatt selbst gewarnt hat: „zwei
+// Geraete, zwei Stimmen, und LWW wirft eine weg". Der Merge tut das nicht — er
+// vereinigt je Waehler. Ab hier haelt das auch jemand fest.
+const nurLokal = {
+  voterDeviceId: "solo9", voterName: "Solo", optionIds: [b],
+  updatedAt: "2500-01-01T00:00:00.000Z",
+};
+// Erst kommt Solos Stimme herein — ab jetzt liegt sie NUR hier.
+applyReceivedPoll({ ...p2, votes: [nurLokal] });
+cur = loadPolls(G).find((p) => p.id === p2.id);
+ok(cur.votes.some((v) => v.voterDeviceId === "solo9"), "aufbau: Solos Stimme liegt lokal (kein Halt, Vorbedingung)");
+const vorher = pollVoterCount(cur);
+
+// Und jetzt ein Stand vom zweiten Geraet, der Solo GAR NICHT kennt — und der
+// obendrein einen AELTEREN Meta-Stempel traegt: reines „neuester Stempel
+// gewinnt" ueber die ganze Abstimmung haette ihn im Ganzen verworfen.
+applyReceivedPoll({
+  ...p2,
+  updatedAt: "2000-01-01T00:00:00.000Z",
+  votes: [{ voterDeviceId: "cem3", voterName: "Cem", optionIds: [a], updatedAt: "2600-01-01T00:00:00.000Z" }],
+});
+cur = loadPolls(G).find((p) => p.id === p2.id);
+ok(cur.votes.some((v) => v.voterDeviceId === "solo9"),
+  "zwei Geraete: die nur LOKAL vorhandene Stimme ueberlebt die Vereinigung");
+ok(cur.votes.some((v) => v.voterDeviceId === "cem3"),
+  "zwei Geraete: die neue Stimme vom Zweitgeraet kommt dazu");
+ok(pollVoterCount(cur) === vorher + 1,
+  `zwei Geraete: genau eine Stimme kommt dazu, keine faellt weg (vorher ${vorher}, jetzt ${pollVoterCount(cur)})`);
 
 // 8. Empfang: neue Abstimmung von einem Peer
 const fresh = createPoll("gx", { question: "Neu?", options: ["1", "2"], multi: false }, other);

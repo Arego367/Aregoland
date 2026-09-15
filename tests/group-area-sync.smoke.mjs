@@ -61,7 +61,7 @@ const { GROUP_AREA_CONTENT_SYNC, initGroupAreaContentSync } = await import("../s
 const { GROUP_AREA_KEYS } = await import("../src/app/lib/group-areas.ts");
 const { buildFullState, applySyncState, exportChangesSince } = await import("../src/app/lib/sync-engine.ts");
 const { addOwnPinboardEntry, announcePinboardEntry, loadPinboardEntries } = await import("../src/app/lib/pinboard.ts");
-const { createPoll, announcePoll, loadPolls } = await import("../src/app/lib/poll.ts");
+const { createPoll, announcePoll, loadPolls, castVote, pollVoterCount } = await import("../src/app/lib/poll.ts");
 const { createBringList, announceBringList, loadBringLists } = await import("../src/app/lib/bring-list.ts");
 const { createTimetablePlan, announceTimetablePlan, loadTimetablePlans } = await import("../src/app/lib/group-timetable.ts");
 const { createExpense, announceCostItem, loadExpenses, loadSettlements, claimSettlement } = await import("../src/app/lib/cost-split.ts");
@@ -283,6 +283,49 @@ ok(listBudgetConfigs(G).some((c) => c.memberDeviceId === "PC"), "Budget: Einstel
 
 await receive("budget_entry", { id: "gbe-vomPC", groupId: G, memberDeviceId: ME, kind: "expense", amountCents: 300, date: jetzt.slice(0, 10), createdAt: jetzt, updatedAt: jetzt });
 ok(loadBudgetLedger(G, ME).some((e) => e.id === "gbe-vomPC"), "Budget: Ausgabe vom Zweitgeraet liegt lokal");
+
+// ── 3b) ZWEI Geraete, ZWEI Stimmen — und keine faellt weg ───────────────────
+//
+// **Die eine Sorge, mit der dieses Deckblatt beauftragt wurde** (Schritt B):
+// „beim Zusammenfuehren zweier Staende gilt anderswo neuester Stempel gewinnt.
+// Ob das fuer eine ABSTIMMUNG traegt, ist eine echte Frage: zwei Geraete, zwei
+// Stimmen, und LWW wirft eine weg."
+//
+// Sie traegt nicht, und darum ist es auch kein LWW: `mergeIncomingPoll`
+// vereinigt nach `voterDeviceId`. Der Halt hier haelt das ueber den GANZEN Weg
+// fest — ueber den Topf, nicht nur ueber die Merge-Funktion.
+//
+// Befund des Pruefers (1655n): die Vereinigung war richtig gebaut und von
+// KEINEM Lauf gedeckt. Nimmt man die lokale Seite weg, bleibt die ganze
+// Batterie gruen, waehrend eine Stimme verschwindet. `poll.smoke.mjs` hat seit
+// 1655n einen Halt derselben Sorte — der laeuft aber NICHT im Deploy-Gate.
+// Dieser hier tut es.
+//
+// Der Kern ist der Waehler, den das eingehende Paket NICHT kennt: solange es
+// den lokalen selbst mitfuehrt (nur aelter), kommt er eben von dort, und der
+// Verlust ist unsichtbar.
+const abstimmung = createPoll(G, { question: "Wer kommt mit?", options: ["Ja", "Nein"], multi: false }, { deviceId: ME });
+const [jaId] = abstimmung.options.map((o) => o.id);
+castVote(abstimmung.id, [jaId], { deviceId: ME, name: "Ich" });
+const meineStimme = loadPolls(G).find((p) => p.id === abstimmung.id);
+ok(meineStimme?.votes.some((v) => v.voterDeviceId === ME),
+  "zwei Stimmen: meine Stimme liegt hier (Aufbau, keine Zusicherung)");
+
+// Der Stand vom Zweitgeraet kennt MEINE Stimme nicht und traegt obendrein einen
+// AELTEREN Meta-Stempel: reines „neuester Stempel gewinnt" haette ihn im Ganzen
+// verworfen — oder, andersherum angewandt, meine Stimme mit ihm ueberschrieben.
+await receive("poll", {
+  ...abstimmung,
+  updatedAt: "2000-01-01T00:00:00.000Z",
+  votes: [{ voterDeviceId: "PC-NUTZER", voterName: "Bea", optionIds: [jaId], updatedAt: "2600-01-01T00:00:00.000Z" }],
+});
+const zusammen = loadPolls(G).find((p) => p.id === abstimmung.id);
+ok(zusammen?.votes.some((v) => v.voterDeviceId === ME),
+  "zwei Stimmen: MEINE Stimme ueberlebt den Stand vom Zweitgeraet");
+ok(zusammen?.votes.some((v) => v.voterDeviceId === "PC-NUTZER"),
+  "zwei Stimmen: die Stimme vom Zweitgeraet kommt dazu");
+ok(pollVoterCount(zusammen) === 2,
+  `zwei Stimmen: beide stehen da, keine faellt weg (gezaehlt: ${pollVoterCount(zusammen)})`);
 
 // ── 4) Kein Echo: der uebernommene Stand geht nicht postwendend zurueck ─────
 // Sonst schoeben sich zwei Geraete denselben Bestand im Kreis zu.

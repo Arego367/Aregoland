@@ -3954,6 +3954,19 @@ SMOKE_TESTS=(
   #     meinen PC nur, soweit meine Geraete-Liste bei ihm angekommen ist. Darum
   #     reicht jeder `applyReceived…` den Stand an den Verteiler weiter.
   #
+  # UND SEIT 1655n: ZWEI GERAETE, ZWEI STIMMEN. Das ist die Sorge, mit der dieses
+  # Deckblatt beauftragt wurde („zwei Geraete, zwei Stimmen, und LWW wirft eine
+  # weg"). Sie traegt nicht, weil es kein LWW ist: die Abstimmung vereinigt nach
+  # `voterDeviceId`. Nur war diese Vereinigung von KEINEM Lauf gedeckt — der
+  # Pruefer nahm ihre lokale Seite heraus, eine Stimme verschwand, und die ganze
+  # Batterie blieb gruen. Der Grund: das eingehende Paket im alten Halt fuehrte
+  # den lokalen Waehler selbst mit (nur aelter), also kam er eben von dort. Der
+  # Kern ist ein Waehler, den das Paket NICHT kennt.
+  #   `poll.smoke.mjs` hat seit 1655n einen Halt derselben Sorte — der laeuft
+  #   aber NICHT im Deploy-Gate (er steht nicht in dieser Liste, zusammen mit
+  #   bring-list, cost-split, group-budget und pinboard; eigenes Thema). Der Halt
+  #   HIER ist der, der den Deploy anhaelt.
+  #
   # Die harte Haelfte gegen den Rueckfall ist der UEBERSETZER, nicht dieser Lauf:
   # `GROUP_AREA_CONTENT_SYNC` ist ein `Record<GroupAreaKey, …>` und verlangt fuer
   # jeden Bereich einen Eintrag (S12). Gemessen: ein siebter Bereich in
@@ -3978,12 +3991,20 @@ SMOKE_TESTS=(
   #   zweiter Topf eines Bereichs fehlt     → 5 rot (die Begleichung wird eigenstaendig gemessen)
   #   Echo eingebaut (3 von 3 Laeufen)      → 1 rot, stirbt am ECHO-Halt
   #   Nachtrag ganz abgeschaltet            → 8 rot + der Gutschrift-ANKER = 9
-  #   EIN Merker statt einer je Topf        → 7 rot (nur der erste Topf reicht nach)
+  #   EIN Merker statt einer je Topf        → 8 rot: sieben Toepfe (nur `pinboard`
+  #     reicht nach, es ist der erste Aufrufer) UND der Gutschrift-ANKER, der an
+  #     `budget_entry` haengt und mit ihm faellt. Hier stand zuerst 7 — bei der
+  #     Zeile darueber war der Anker mitgezaehlt, hier nicht (Pruefer 1655m,
+  #     selbst nachgemessen gegen 7eef9b19, 3 von 3 Laeufen `87 ok, 8 Fehler`).
   #   Gutschrift wird mitgereicht (3 von 3) → 1 rot, stirbt am GUTSCHRIFT-Halt
   #   `applyReceivedPoll` spiegelt nicht    → 1 rot, stirbt am KONTAKT-Halt der Abstimmung
   #   dito Pinnwand / Kosten-Begleichung    → je 1 rot, je am eigenen Kontakt-Halt
   #   dito Budget                           → 2 rot (Einstellung UND Zeile, ein Aufruf)
   #   Aufbau: Mitglieder fehlen             → 2 rot, ANKER zuerst — mit Grund, keine Zusicherung
+  #   Stimmen-Vereinigung: lokale Seite weg → 2 rot (3 von 3), stirbt an „MEINE Stimme ueberlebt"
+  #   Stimmen: reines LWW ueber das Objekt  → 2 rot (3 von 3), stirbt an „die Stimme vom
+  #     Zweitgeraet kommt dazu" — ein ANDERER Halt als der darueber, die beiden
+  #     Bruchrichtungen sind auseinandergehalten
   # GRUEN-Probe (muss gruen BLEIBEN): `initPinboardSync` durchgehend umbenannt
   # → 0 rot. Der Lauf haengt also nicht an Funktions-NAMEN.
   #
@@ -4008,7 +4029,7 @@ SMOKE_TESTS=(
   # ist raus oder es ist nicht raus, da deckt nichts zu.
   #
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: auf dem Bau-Server (`ssh forgejo`,
-  # Node v22.23.2, 03.09.2026-Regel), 5 von 5 Laeufen 95 ok / 0 rot, dazu die
+  # Node v22.23.2, 03.09.2026-Regel), 5 von 5 Laeufen 99 ok / 0 rot, dazu die
   # Positiv-Kontrolle `group-device-sync.smoke.mjs` (20 gruen) und je EIN Mutant
   # dort ebenfalls rot — beim ersten Eintragen „announce spiegelt nicht" (1 rot),
   # beim Nachtrag-Ausbau (1655j) „Nachtrag ganz abgeschaltet" (9 rot). Das Rot
