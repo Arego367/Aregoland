@@ -7206,6 +7206,28 @@ SMOKE_TESTS=(
   #        eindeutigen -> der 404-Halt; ein ausgetretenes Mitglied fuellt wieder
   #        eine Entfern-Liste -> 2 Halte; eine Datei ohne Bytes fliegt wieder
   #        still weg -> 2 Halte. Heil weiter 0/3 rot.
+  #        SEIT 1831r HAELT ER AUCH DAS WIEDER-EINREIHEN. Zwei Wege reihen
+  #        wieder ein, und nur einer laesst die Frist stehen: `enqueueOrder`
+  #        ruehrt einen stehenden Auftrag nicht an, `addCalendarPending` /
+  #        `addTaskPending` loeschen und legen neu an. Das ist richtig, WEIL eine
+  #        Bearbeitung ein neuer Versand ist (**S2**) — gaebe es aber einen Weg,
+  #        der einen GESPEICHERTEN Eintrag unveraendert wieder einreiht und dabei
+  #        jedes Mal durchlaeuft, liefen die sieben Tage nie ab. Der Lauf leitet
+  #        die Aufrufstellen aus dem Quelltext ab (heute 20 in 732 Dateien) und
+  #        haelt daneben eine kurze, benannte Liste der zwei Orte, an denen sie
+  #        stehen duerfen: die Sende-Haken (jeder Aufruf haengt dort an einer
+  #        Menschen-Handlung) und die zwei EINMALIGEN Umzuege der alten
+  #        Warteschlangen. Dazu die Gegenprobe, ohne die „erlaubt" ein Freibrief
+  #        fuer die ganze Datei waere (in den zwei Bibliotheks-Dateien darf NUR
+  #        der Umzug wieder einreihen, nicht der Nachsende-Lauf daneben) und die
+  #        eine Zusicherung, die sich wirklich fahren laesst: der Weg, der einen
+  #        stehenden Auftrag nicht anruehrt, laesst auch seine Frist stehen.
+  #        WAS ER NICHT KANN, steht in seinem Kopf: ob ein Aufrufer etwas
+  #        GEAENDERT hat, weiss nur der Mensch am Speichern-Knopf.
+  #        Drei weitere Mutanten je 3/3 rot: ein neuer Wieder-Einreih-Weg im
+  #        Nachsende-Haken -> der Aufrufstellen-Halt; der Nachsende-Lauf neben
+  #        dem Umzug reiht wieder ein -> die Gegenprobe; `enqueueOrder` stempelt
+  #        einen stehenden Auftrag neu -> 3 Halte. Heil weiter 0/3 rot.
   #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.

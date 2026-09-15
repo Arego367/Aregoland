@@ -42,6 +42,17 @@
 //      Eine unklare Antwort (404, Netzfehler, Zeitablauf) laesst die Sendung
 //      weiter warten; ein voreiliges „nicht zugestellt" naehme dem Absender
 //      etwas, das noch angekommen waere (**P16**).
+//  10. **Ein Wieder-Einreihen OHNE Aenderung setzt nichts zurueck** (1831r).
+//      Zwei Wege reihen wieder ein, und nur einer laesst die Frist stehen:
+//      `enqueueOrder` ruehrt einen stehenden Auftrag nicht an,
+//      `addCalendarPending`/`addTaskPending` loeschen und legen neu an — die
+//      Frist beginnt dort von vorn. Das ist richtig, WEIL eine Bearbeitung ein
+//      neuer Versand ist (**S2**). Gaebe es einen Weg, der einen GESPEICHERTEN
+//      Eintrag unveraendert wieder einreiht und dabei jedes Mal durchlaeuft,
+//      liefen die sieben Tage nie ab — die ewig wachsende Liste, gegen die S2
+//      gebaut wurde, waere zurueck (**P16**). Die Aufrufstellen werden aus dem
+//      Quelltext ABGELEITET; was heute erlaubt ist, steht als kurze, benannte
+//      Liste daneben, und jede neue Stelle macht den Lauf rot.
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -456,6 +467,81 @@ const TAG = 24 * 60 * 60 * 1000;
      "Gegenprobe: der eine Fall, der entfernen DARF, entfernt weiter");
   ok(!/\bconst expired: string\[\]/.test(flush) && !/\bconst fileExpired: string\[\]/.test(flush),
      "…und die zwei Verfalls-Listen gibt es gar nicht mehr");
+}
+
+// ── 10) Ein Wieder-Einreihen ohne Aenderung setzt nichts zurueck ────────────
+//
+// WAS DIESER ABSCHNITT HAELT UND WAS NICHT. Er kann nicht sehen, ob ein Aufrufer
+// etwas GEAENDERT hat — das weiss nur der Mensch, der auf Speichern drueckt.
+// Was er halten kann, ist die Menge der Stellen, die ueberhaupt wieder
+// einreihen: heute sind das die Ereignis-Behandler der Sende-Haken (eine
+// Menschen-Handlung, also ein neuer Versand) und die zwei EINMALIGEN Umzuege der
+// alten, geraete-lokalen Warteschlangen. Kommt eine Stelle dazu — ein
+// Wiederaufnahme-Lauf, ein Nachsende-Durchgang, ein Start-Effekt —, wird dieser
+// Lauf rot, und dann entscheidet ein Mensch, ob die Frist mitwandern soll.
+{
+  const dateien = [];
+  const sammeln = (ordner) => {
+    for (const f of readdirSync(ordner, { withFileTypes: true })) {
+      if (f.isDirectory()) sammeln(resolve(ordner, f.name));
+      else if (/\.tsx?$/.test(f.name)) dateien.push(resolve(ordner, f.name));
+    }
+  };
+  sammeln(resolve(LIB, ".."));   // src/app — Haken, Bausteine, Bibliothek
+  ok(dateien.length > 100, `Vorbedingung: der Baum ist gelesen (${dateien.length} Dateien)`);
+
+  // Die ABGELEITETE Seite: jede Aufrufstelle der zwei Wieder-Einreih-Funktionen.
+  const stellen = [];
+  for (const f of dateien) {
+    const text = readFileSync(f, "utf8");
+    for (const m of text.matchAll(/\b(addCalendarPending|addTaskPending)\s*\(/g)) {
+      // Die Erklaerung selbst ist keine Aufrufstelle.
+      const zeile = text.slice(text.lastIndexOf("\n", m.index) + 1, text.indexOf("\n", m.index));
+      if (/^\s*(\*|\/\/)/.test(zeile) || /export function/.test(zeile)) continue;
+      stellen.push({ datei: f.slice(f.lastIndexOf("/app/") + 5), zeile: zeile.trim().slice(0, 70) });
+    }
+  }
+  ok(stellen.length >= 10, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
+
+  // Die BENANNTE Seite, kurz und mit Grund. Nicht die Stellen sind aufgezaehlt,
+  // sondern die zwei Sorten von Ort, an denen sie stehen duerfen.
+  const erlaubt = (st) =>
+    // 1. Die Sende-Haken: dort haengt jeder Aufruf in einem `aregoland-send-*`-
+    //    Behandler oder im `park` einer Zustellung — beides eine Handlung.
+    st.datei === "hooks/use-calendar-sync-outbox.ts"
+    // 2. Die zwei einmaligen Umzuege. Sie lesen den ALTEN localStorage-Schluessel,
+    //    nicht die Warteschlange, und loeschen ihn danach.
+    || st.datei === "lib/calendar-invitations.ts"
+    || st.datei === "lib/task-invitations.ts";
+  const fremd = stellen.filter((st) => !erlaubt(st));
+  ok(fremd.length === 0,
+     `kein neuer Weg reiht wieder ein (${fremd.map((f) => `${f.datei}: ${f.zeile}`).join(" | ") || "keiner"})`);
+
+  // Und die Gegenprobe, ohne die die Zeile darueber nichts hiesse: in den zwei
+  // Bibliotheks-Dateien darf der Aufruf NUR im Umzug stehen. Sonst waere
+  // „erlaubt" ein Freibrief fuer die ganze Datei — und genau dort liegt der
+  // Nachsende-Lauf daneben.
+  for (const datei of ["calendar-invitations.ts", "task-invitations.ts"]) {
+    const text = readFileSync(resolve(LIB, datei), "utf8");
+    const umzug = text.slice(text.search(/export function migrateLegacy\w+Queue/));
+    ok(umzug.length > 0, `Vorbedingung: der Umzug in ${datei} ist gefunden`);
+    const ausserhalb = text.slice(0, text.search(/export function migrateLegacy\w+Queue/));
+    ok(!/\n\s+add(Calendar|Task)Pending\s*\(/.test(ausserhalb),
+       `in ${datei} reiht nur der Umzug wieder ein — nicht der Nachsende-Lauf daneben`);
+  }
+
+  // Und die eine Zusicherung, die sich WIRKLICH fahren laesst: der Weg, der die
+  // Frist stehen lassen MUSS, laesst sie stehen. Ohne ihn waere der Rest oben
+  // eine Aussage ueber Orte statt ueber Verhalten.
+  store.clear();
+  rows.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+  chats.savePendingMessage(RAUM, "m-10", "Hallo");
+  const erst = chats.loadPendingMessages(RAUM)[0]?.triesUntil;
+  jetzt += 2 * TAG;
+  chats.savePendingMessage(RAUM, "m-10", "Hallo");
+  ok(chats.loadPendingMessages(RAUM)[0]?.triesUntil === erst,
+     "der Weg, der einen stehenden Auftrag nicht anruehrt, laesst auch seine Frist stehen");
 }
 
 Date.now = echteUhr;

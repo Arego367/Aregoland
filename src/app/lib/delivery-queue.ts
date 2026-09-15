@@ -836,14 +836,25 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
     // Die allgemeine Regel des Verteilers ist „jünger als die Notiz heißt keine
     // Wiederbelebung" — richtig für Daten, falsch für eine Zustellung. Ein
     // Auftrag fällt aus genau drei Gründen weg, und alle drei sind endgültig:
-    // die Quittung ist da, der Deckel ist erreicht, oder die Frist ist um. Ein
+    // die Quittung ist da, eine Gegenseite ohne Quittungs-Weg hat ihn auf den
+    // eigenen Sende-Erfolg hin geräumt, oder er wurde beim Wieder-Einreihen
+    // durch einen neuen ersetzt.
+    //
+    // HIER STANDEN „der Deckel ist erreicht" UND „die Frist ist um", und seit
+    // 1831 stimmt beides nicht mehr: die zwei nehmen den Auftrag NICHT weg, sie
+    // beenden nur das Versuchen (`triesUntil`) — der Eintrag bleibt liegen und
+    // steht beim Absender als „nicht zugestellt" (**P16**, Card 0.80). An der
+    // Härte unten ändert das nichts, im Gegenteil: es gibt jetzt weniger
+    // Lösch-Notizen, und jede einzelne meint wirklich „weg". Ein
     // Schwestergerät, das davon noch nichts wusste und gerade seinen Versuch
     // vermerkt hat, hat damit den JÜNGEREN Stand — und holte den Auftrag
     // zurück. Gemessen kam er mit nur SEINEM Zähler wieder, aus 3 + 1 wurde 1:
     // der Deckel, der einen Blockierten davon abhält, endlos gegen sein Opfer
     // zu senden, finge von vorn an. Die Kennung eines Auftrags ist Ziel +
     // Quittung und kommt nie ein zweites Mal vor, also verliert diese Härte
-    // nichts.
+    // nichts — auch beim Wieder-Einreihen nicht: die Tür mintet je Zustellung
+    // eine frische Quittungs-Kennung, der neue Auftrag hat damit eine andere
+    // Kennung als der gelöschte und läuft nicht in dessen Notiz.
     if (tombstonedAt(POT_DELIVERY_ORDER, incoming.id) > 0) return false;
     const all = readOrders();
     const idx = all.findIndex((o) => o.id === incoming.id);
