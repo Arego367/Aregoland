@@ -7011,6 +7011,11 @@ const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
 // wer pro Anfrage eine neue Zufalls-ID schickt, umgeht supportRateLimit komplett
 // und die Map wächst dabei unbegrenzt. Die IP lässt sich nicht pro Request
 // rotieren, begrenzt die Forgejo-Issue-Flut und hält die Map klein.
+// Dieser Satz trägt erst seit 1845h: der Schlüssel kommt aus `callerIp` und
+// damit aus der Kopfzeile, die nginx überschreibt. Bis dahin las jede IP-Bremse
+// den ERSTEN x-forwarded-for-Eintrag — den schickt der Aufrufer selbst, und
+// damit war genau dieses Rotieren möglich. Begründung dort, Prüflauf in
+// `caller-ip-key.smoke.mjs`.
 const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
 // 566b — Bremse für den schmalen Antwort-Abruf (GET /support/replies). Das ist
@@ -7071,6 +7076,45 @@ const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories
 const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 
 // 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
+
+// The caller's address — the key under which every IP-keyed limiter counts.
+//
+// Read it where it is deposited, never where it is claimed (S17). nginx sets two
+// headers on every proxied location (deploy/nginx/snippets/aregoland-api-locations.conf):
+//   X-Real-IP        $remote_addr                — OVERWRITTEN, so the caller
+//                                                  cannot choose its value.
+//   X-Forwarded-For  $proxy_add_x_forwarded_for  — the caller's OWN value with
+//                                                  the real address APPENDED.
+//
+// Until 1845h every limiter read the FIRST entry of x-forwarded-for. That entry
+// is the caller's: whoever sends `X-Forwarded-For: <anything>` picks their own
+// limiter key, and the real address sitting behind it was never read. Measured
+// against the 20/60 s limiter on /space-url-request: 200 requests from one
+// machine, a fresh made-up value each time, not a single 429. With the value
+// standing still the same measurement saw the limiter bite after 20 — so the
+// limiter worked, only its key was free. Every IP-keyed brake we have was
+// bypassable that way, and at /public-space/:id/report it was the only brake.
+//
+// Hence this order: x-real-ip, else the LAST x-forwarded-for entry (the one
+// nginx appended), else the socket. Never the first entry.
+//
+// The socket is the fallback for running without nginx (smokes, local). Behind
+// nginx no braked path reaches it: all 57 proxied locations set both headers.
+// That matters — behind Docker the socket address is the bridge, the same for
+// every caller, and the brake would silently become a lock for everyone.
+function callerIp(req) {
+  const last = (value) => {
+    if (!value) return '';
+    const parts = value.toString().split(',').map(p => p.trim()).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : '';
+  };
+  // x-real-ip is overwritten by nginx, so it holds exactly one entry. Taking the
+  // last one anyway costs nothing and keeps a stray second entry from deciding.
+  return last(req.headers['x-real-ip'])
+    || last(req.headers['x-forwarded-for'])
+    || req.socket?.remoteAddress
+    || 'unknown';
+}
 
 // A limiter slot is counted and taken in the same synchronous turn. Reading the
 // count before an `await` and recording the stamp after it lets every request
@@ -14821,10 +14865,7 @@ const server = createServer(async (req, res) => {
       // Aufgabe 155d: Pro-IP-Bremse gegen unbegrenztes Anwachsen der Token-Tabelle.
       const now0 = Date.now();
       const minuteAgo0 = now0 - 60_000;
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const subHits = (subscribeIpLimit.get(clientIp) || []).filter(t => t > minuteAgo0);
       if (subHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -19680,10 +19721,7 @@ const server = createServer(async (req, res) => {
       // max 20 Anfragen / 60 s pro IP — großzügig genug für eine Schule hinter
       // einer NAT-IP, deckelt aber die anonyme Issue-Flut.
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -19916,10 +19954,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/support/open') {
     try {
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -20076,10 +20111,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/support/attachment')) {
     try {
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (hits.length >= 120) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -20155,10 +20187,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url?.startsWith('/support/finalize')) {
     try {
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (hits.length >= 120) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -20328,10 +20357,7 @@ const server = createServer(async (req, res) => {
       // Lese-Bremse pro IP (großzügig, da regelmäßiges Pollen) — vor allem
       // sonstigen Arbeiten, damit ein Flooder nichts erzwingt.
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const hits = (supportPollIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (hits.length >= 240) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -20595,10 +20621,7 @@ const server = createServer(async (req, res) => {
       // war sie die EINZIGE Bremse, die trug: die `gruender_id` war frei
       // wählbar, wer sie rotierte, hatte beliebig viele Tages-Kontingente.
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const ipHits = (urlRequestIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -20964,10 +20987,7 @@ const server = createServer(async (req, res) => {
     try {
       // Pro-IP-Bremse ZUERST — vor dem Body-Read, wie beim URL-Antrag (241b).
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const ipHits = (protectionRequestIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -21382,10 +21402,7 @@ const server = createServer(async (req, res) => {
       // Antrags-Zwillingen (241b). Sie deckelt die Flut, die gar nicht erst bis
       // zum Nachweis kommt; jeder Versuch zählt, auch ein fehlgeschlagener.
       const nowIp = Date.now();
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress ||
-        'unknown';
+      const clientIp = callerIp(req);
       const ipHits = (founderTransferIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 20) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -23100,9 +23117,7 @@ const server = createServer(async (req, res) => {
   const reportMatch = req.method === 'POST' && req.url?.match(/^\/public-space\/([A-Za-z0-9_-]+)\/report$/);
   if (reportMatch) {
     try {
-      const clientIp =
-        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
-        req.socket?.remoteAddress || 'unknown';
+      const clientIp = callerIp(req);
       const nowIp = Date.now();
       const ipHits = (reportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
       if (ipHits.length >= 10) {
