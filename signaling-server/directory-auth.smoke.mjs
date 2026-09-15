@@ -145,6 +145,19 @@ try {
   assertEq(before.status, 404, '4b Opfer hat nach Angriffen KEINEN Eintrag');
 
   // 5) Echte, vom Inhaber signierte Registrierung → 200, Eintrag liegt im Verzeichnis.
+  //
+  // 1701e: Das Opfer geht HIER online, nicht erst vor Schritt 6. Der
+  // Verzeichnis-Eintrag verlangt eine Anker-Zeile in `user_auth` mit FSK >= 16,
+  // und die entsteht am WS-Login — ohne sie ist auch eine gueltig signierte
+  // Registrierung abzuweisen (sonst entschiede der Riegel danach, ob der
+  // Aufrufer sich vorher angemeldet hat, und das hat er in der Hand).
+  //
+  // Schritt 4b bleibt davon unberuehrt: `POST /directory` ist die EINZIGE Stelle
+  // im Server, die in `user_directory` schreibt (eine Messung, kein Vertrauen:
+  // `INSERT INTO user_directory` kommt in `server.js` genau einmal vor). Der
+  // WS-Login legt dort also nichts an — die Zusicherung „Opfer hat nach den
+  // Angriffen KEINEN Eintrag" misst weiter genau das, was sie soll.
+  sockets = [await online(TEST_PORT, victim)];
   const r5 = await post(await signDirectory(victim, { displayName: 'Opfer' }));
   assertEq(r5.status, 200, '5 gültige Registrierung Status');
   assertEq(r5.json?.ok, true, '5 gültige Registrierung ok');
@@ -154,9 +167,7 @@ try {
 
   // 6) Folge-Update OHNE neuen Key → 200. 374: kein Server-Schlüssel mehr; das
   //    Opfer muss dafür per WS online sein (Schlüssel live an die Verbindung
-  //    gebunden). Erst jetzt online bringen — vor Schritt 5 hätte der WS-Login
-  //    bereits einen (leeren) Verzeichnis-Eintrag angelegt und 4b verfälscht.
-  sockets = [await online(TEST_PORT, victim)];
+  //    gebunden) — es ist es seit Schritt 5.
   const ts6 = new Date().toISOString();
   const sig6 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'directory' + ts6));

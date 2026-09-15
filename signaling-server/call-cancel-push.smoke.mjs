@@ -15,7 +15,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
+import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -82,9 +82,14 @@ try {
 
   const caller = await makeIdentity();
   const target = await makeIdentity();
-  for (const u of [caller, target]) {
-    assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
-  }
+  // 1701e: Die Verzeichnis-Einträge dieser Personas sind raus. Sie waren
+  // Beiwerk — geprüft wird hier das Gating von /push/cancel per Status und
+  // Fehlercode, und die Anrufer-Signatur hängt seit 374 am live im WS-Login
+  // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnten sie nur, weil
+  // `POST /directory` seinen FSK-Riegel übersprang, solange es für das Gerät
+  // keine `user_auth`-Zeile gab; ein Konto ohne Anker gehört nicht ins
+  // öffentliche Verzeichnis. Der Riegel selbst steht in
+  // `signaling-server/directory-anchor-required.smoke.mjs`.
   // Anrufer online — Signatur wird (WS-unabhängig oder via WS-Schlüssel) geprüft.
   sockets = [await online(TEST_PORT, caller, { fsk: 18 })];
 

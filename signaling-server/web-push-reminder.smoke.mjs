@@ -20,7 +20,7 @@ import { dirname, resolve } from 'path';
 import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
+import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -142,7 +142,12 @@ try {
   console.log('server ready');
 
   const bob = await makeIdentity();
-  assertEq((await post('/directory', await signDirectory(bob, { displayName: bob.id }))).status, 200, `directory ${bob.id}`);
+  // 1701e: Der Verzeichnis-Eintrag dieser Personas ist raus — Beiwerk. Geprüft
+  // wird hier der Erinnerungs-Push; die Signaturen hängen seit 374 am live im WS-Login
+  // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnte der Eintrag nur,
+  // weil `POST /directory` seinen FSK-Riegel übersprang, solange es für das
+  // Gerät keine `user_auth`-Zeile gab; ein Konto ohne Anker gehört nicht ins
+  // öffentliche Verzeichnis (`signaling-server/directory-anchor-required.smoke.mjs`).
   // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
   // Schlüssel geprüft — bob online bringen und Verbindung offen halten.
   sockets.push(await online(TEST_PORT, bob));

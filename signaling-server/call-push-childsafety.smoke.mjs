@@ -35,7 +35,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, makeIdentity, signChildLink, signDirectory, signChildSettings, online } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signChildSettings, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -84,7 +84,7 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-// ── ECDSA-Identitäten — makeIdentity/signDirectory aus test-child-identity.mjs:
+// ── ECDSA-Identitäten — makeIdentity aus test-child-identity.mjs:
 // die ID ist der Fingerabdruck des Public-Keys, /directory wird mit Inhaber-
 // Signatur registriert (Aufgabe 282/288, sonst 401). ──
 async function sign(ident, data) {
@@ -111,10 +111,14 @@ try {
   const childIdent = await makeChildIdentity();             // Kind (selbst-zertifizierende ID)
   const childId = childIdent.id;
 
-  // Erwachsene Public-Keys ins Verzeichnis (Kinder dürfen nicht ins Verzeichnis).
-  for (const u of [guardian, friend, stranger, adult]) {
-    assertEq((await post('/directory', await signDirectory(u, { displayName: u.id }))).status, 200, `directory ${u.id}`);
-  }
+  // 1701e: Die Verzeichnis-Einträge dieser Personas sind raus. Sie waren
+  // Beiwerk — geprüft wird hier das Gating von /push/call per Status und
+  // Fehlercode, und die Anrufer-Signatur hängt seit 374 am live im WS-Login
+  // bewiesenen Schlüssel, nicht am Verzeichnis. Entstehen konnten sie nur, weil
+  // `POST /directory` seinen FSK-Riegel übersprang, solange es für das Gerät
+  // keine `user_auth`-Zeile gab; ein Konto ohne Anker gehört nicht ins
+  // öffentliche Verzeichnis. Der Riegel selbst steht in
+  // `signaling-server/directory-anchor-required.smoke.mjs`.
   // 374: /push/call prüft die Anrufer-Signatur gegen den live im WS-Login
   // bewiesenen Schlüssel. Jeder Anrufer (guardian/friend/stranger) muss online
   // sein — Erwachsene mit fsk 18. 786: childIdent ruft in 7/8 SELBST an und muss

@@ -13503,6 +13503,35 @@ const GUARDED_DEVICE_IDS_SQL = `
 `;
 
 /**
+ * 1701e: Die Schwelle für „öffentlich auffindbar" — EINE Zahl für die Schreib-Tür
+ * (`POST /directory`) und die Lese-Tür ({@link verzeichnisSichtbarSql}). Als
+ * Zahl davor standen sie an zwei Stellen und hätten auseinanderlaufen können,
+ * ohne dass irgendwas rot wird: ein Eintrag, den die eine Tür zulässt und die
+ * andere versteckt, ist für den Nutzer ein stummes „geht nicht" (**P14**).
+ * Steht so im Katalog (`Doku/Regeln/FSK-Stufen.md`, „Being publicly findable").
+ */
+const DIRECTORY_LISTING_MIN_FSK = 16;
+
+/**
+ * 1701e: Die Stufe, mit der ein Verzeichnis-Eintrag gemessen wird — pro Zeile
+ * und fail-closed: KEINE Zeile in `user_auth` ist 0, nicht „keine Angabe".
+ *
+ * Bewusst pro Zeile und nicht über `getAccountFsk`, obwohl das sonst die
+ * Lese-Stelle für Stufen ist: `getAccountFsk` nimmt das MAXIMUM über alle
+ * Geräte des Kontos, und die Band-Bedingung der Suche legt den Eintrag danach
+ * mit dem Wert SEINER Zeile ins Band (`COALESCE(ua.fsk_stufe, 0) >= 18`). Beide
+ * Türen müssen dieselbe Zahl lesen; das Maximum wäre an einem Kinderschutz-
+ * Riegel überdies die lockernde Richtung (**R4**).
+ */
+function directoryListingFsk(deviceId) {
+  if (!db || !deviceId) return 0;
+  const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+  if (!rows.length || !rows[0].values.length) return 0;
+  const roh = rows[0].values[0][0];
+  return typeof roh === 'number' ? roh : 0;
+}
+
+/**
  * Wer steht für einen Suchenden SICHTBAR im Verzeichnis? Die WHERE-Bedingung
  * der Verzeichnis-Suche (`GET /directory`), als EINE Stelle — die Suche
  * benutzt sie, und die Anwesenheits-Regel aus 1377 fragt mit genau derselben
@@ -13516,9 +13545,20 @@ const GUARDED_DEVICE_IDS_SQL = `
  * seine Kennung. Was drinsteht, ist unverändert aus der Suche übernommen:
  * dasselbe Band, sich selbst nicht, keine verwalteten Konten, eine Zeile je
  * Konto (Begründung an der Suche, 1253).
+ *
+ * 1701e: dazu die Untergrenze selbst — `COALESCE(ua.fsk_stufe, 0) >=
+ * DIRECTORY_LISTING_MIN_FSK`. Sie stand bis hierher NUR an der Schreib-Tür
+ * (`POST /directory`), und das ist eine Tür zu wenig: ein Eintrag, dessen
+ * Anker-Zeile fehlt, rechnete hier als 0 und landete damit im Band UNTER 18 —
+ * auffindbar für 16- und 17-Jährige, obwohl unter 16 niemand im Verzeichnis
+ * stehen darf (**R4**). Die Schreib-Tür lässt so etwas seit 1701e nicht mehr
+ * entstehen; diese Zeile fängt, was schon liegt oder später seinen Anker
+ * verliert (`/child-remove-device` räumt die Verzeichnis-Zeile nicht mit weg).
+ * Ein Verschluss an beiden Türen, keine Merkregel (**S12**).
  */
 function verzeichnisSichtbarSql() {
   return `((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
+           AND COALESCE(ua.fsk_stufe, 0) >= ${DIRECTORY_LISTING_MIN_FSK}
            AND ud.device_id != ?
            AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
            AND (reg.al_id IS NULL OR ud.device_id = (
@@ -19377,27 +19417,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      // 1186d: Kinder-Konten dürfen niemals im Verzeichnis erscheinen — server-seitiger Riegel.
-      // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
-      // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
-      // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
-      // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät, dessen eigene Zeile
-      // (noch) keinen Verwalter trug, kam sonst ins öffentliche Verzeichnis (R4).
-      const guardianRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
-      if (guardianRows.length && guardianRows[0].values.length) {
-        const [fskStufe] = guardianRows[0].values[0];
-        const { v1: g1, v2: g2 } = getAccountGuardians(deviceId);
-        if (g1 || g2) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'child_not_discoverable' }));
-          return;
-        }
-        if ((typeof fskStufe === 'number' ? fskStufe : 0) < 16) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'under16_not_discoverable' }));
-          return;
-        }
-      }
       // Aufgabe 282: Eigentümer-Nachweis. Ohne ihn konnte JEDER für eine fremde
       // Aregoland-ID einen Public-Key eintragen/überschreiben → Identitäts-
       // Übernahme (Signieren als das Opfer) und Lockout (WS-Klon-Erkennung
@@ -19437,6 +19456,53 @@ const server = createServer(async (req, res) => {
       if (!dirValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verzeichnis-Eintrag nicht vom Inhaber autorisiert' }));
+        return;
+      }
+      // 1701e — DIE RIEGEL STEHEN HINTER DEM NACHWEIS, nicht davor. Bis hierher
+      // liefen sie als Erstes, vor Signatur und Zeitstempel: damit beantwortete
+      // der Endpunkt jedem Anrufer, der eine fremde Kennung kannte und NICHTS
+      // nachwies, ob sie zu einem Kind-Konto gehört oder unter 16 steht —
+      // `child_not_discoverable` / `under16_not_discoverable` statt `401`. Das
+      // ist eine Auskunft über einen anderen Menschen an jemanden, der nicht
+      // einmal sich selbst ausgewiesen hat (**P9**, **R4**). Erst nachweisen,
+      // dann dürfen — und ein Aufrufer ohne Nachweis erfährt nur, dass er
+      // keinen hat.
+      // 1186d: Kinder-Konten dürfen niemals im Verzeichnis erscheinen — server-seitiger Riegel.
+      // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
+      // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
+      // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
+      // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät, dessen eigene Zeile
+      // (noch) keinen Verwalter trug, kam sonst ins öffentliche Verzeichnis (R4).
+      //
+      // 1701e — BEIDE RIEGEL LAUFEN IMMER. Bis hierher stand der ganze Block in
+      // einem `if (es gibt eine user_auth-Zeile)`: wer sich eintrug, BEVOR er je
+      // über WebSocket angemeldet war, hatte gar keine Zeile und fiel an beiden
+      // Riegeln vorbei — am Kind-Ausschluss und an der 16er-Grenze. Der Eintrag
+      // stand danach wirklich im Verzeichnis, und weil die Band-Bedingung der
+      // Suche `COALESCE(ua.fsk_stufe, 0)` rechnet, im Band UNTER 18: auffindbar
+      // für jeden 16- und 17-Jährigen (Tester-Messung 1701e).
+      //
+      // Die Reihenfolge war damit umgedreht: der Riegel entschied nicht nach dem,
+      // was am Anker steht, sondern danach, ob der Aufrufer sich vorher
+      // angemeldet hat — und das hat der Aufrufer in der Hand (**S17**). Eine
+      // fehlende Zeile zählt darum wie 0 und sperrt, statt als „keine Angabe"
+      // durchzulassen (**S10**: keine Antwort ist ein Nein). Genau so rechnet
+      // `getAccountFsk` schon immer, und der Nachbar-Riegel
+      // `spaceJoinGuardianDenial` nennt dieselbe Regel ausdrücklich.
+      //
+      // `getAccountGuardians` braucht die eigene Zeile ohnehin nicht (es nimmt die
+      // Vereinigung über alle Konto-Zeilen und hält die eigene Kennung immer
+      // mit), die Stufe kommt aus `directoryListingFsk` — pro Zeile, fail-closed,
+      // und dieselbe Zahl, mit der die Suche den Eintrag danach ins Band legt.
+      const { v1: g1, v2: g2 } = getAccountGuardians(deviceId);
+      if (g1 || g2) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_discoverable' }));
+        return;
+      }
+      if (directoryListingFsk(deviceId) < DIRECTORY_LISTING_MIN_FSK) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'under16_not_discoverable' }));
         return;
       }
       // 524k (Single-Fact): Das Verzeichnis hält KEINE FSK-Kopie mehr — die FSK
