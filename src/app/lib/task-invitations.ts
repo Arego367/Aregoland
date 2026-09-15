@@ -59,9 +59,7 @@ import {
   setOrderDeadlines, targetOfRoom,
 } from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import {
-  missingTriesUntil, quietAfterFor, triesUntilFor, tryingEnded, type DeliveryKind,
-} from "@/app/lib/delivery-pipeline";
+import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -318,14 +316,26 @@ export function migrateLegacyTaskQueue(): number {
       // frische Versuche, und der Deckel ist das Einzige, was ein endloses
       // Senden gegen eine blockierende Gegenseite beendet.
       const versuche = item.attempts ?? 0;
+      // 1831t: Die Frist zieht genauso mit wie der Zähler — ein Umzug ist kein
+      // neuer Versand. Neu gestempelt wird nur, was ein MENSCH neu abschickt;
+      // kein Umbau von uns verlängert eine laufende Frist, sonst hiesse die
+      // öffentliche Zusage „sieben Tage, plus sieben bei jedem Umbau"
+      // (**R6**, **P16**).
+      const alteFrist = item.triesUntil;
       addTaskPending(roomId, item);
       const target = targetOfRoom(roomId);
-      if (target && versuche > 0) {
+      if (target && (versuche > 0 || typeof alteFrist === "number")) {
         const neu = loadOrdersOf(target, "task").find((o) => {
           const q = o.order as unknown as PendingTaskItem;
           return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
         });
-        if (neu) for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+        if (neu) {
+          for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+          // Nur herunterziehen, nie darüber hinaus (`Math.min` im Setzer): ein
+          // mitgezogener Eintrag wartet nie länger als vorher. Ein
+          // Bestands-Eintrag ohne Frist bekommt seine ab jetzt (**S15**).
+          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu.receipt);
+        }
       }
       moved++;
     }

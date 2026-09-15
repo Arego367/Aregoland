@@ -53,6 +53,15 @@
 //      gebaut wurde, waere zurueck (**P16**). Die Aufrufstellen werden aus dem
 //      Quelltext ABGELEITET; was heute erlaubt ist, steht als kurze, benannte
 //      Liste daneben, und jede neue Stelle macht den Lauf rot.
+//  11. **Ein Umzug ist kein neuer Versand — die Frist zieht mit** (1831t). Die
+//      drei einmaligen Umzuege der alten, geraete-lokalen Warteschlangen tragen
+//      die schon gestempelte Frist hinueber, genau wie sie den Versuchs-Zaehler
+//      hinuebertragen. Sonst hiesse die oeffentliche Zusage „sieben Tage, plus
+//      sieben bei jedem Umbau" (**R6**, **P16**). Zwei Kanten dagegen, dass es
+//      in die andere Richtung kippt: nur HERUNTERziehen, nie darueber hinaus —
+//      und ein Bestands-Eintrag OHNE Frist bekommt seine weiterhin ab jetzt
+//      (**S15**), denn dort gibt es nichts mitzunehmen. Alles drei GEFAHREN,
+//      ueber die echten Umzugs-Funktionen.
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -542,6 +551,80 @@ const TAG = 24 * 60 * 60 * 1000;
   chats.savePendingMessage(RAUM, "m-10", "Hallo");
   ok(chats.loadPendingMessages(RAUM)[0]?.triesUntil === erst,
      "der Weg, der einen stehenden Auftrag nicht anruehrt, laesst auch seine Frist stehen");
+}
+
+// ── 11) Ein Umzug ist kein neuer Versand — die Frist zieht mit ──────────────
+//
+// GEFAHREN, ueber die echten Umzugs-Funktionen: der alte, geraete-lokale
+// Schluessel wird geschrieben, der Umzug laeuft, und danach wird der Auftrag im
+// Topf befragt. Drei Faelle je Warteschlange, und der dritte ist der, ohne den
+// die ersten beiden nichts hiessen.
+{
+  const faelle = [
+    {
+      name: "Text",
+      schluessel: (raum) => `aregoland_pend_${raum}`,
+      eintrag: (frist) => [{ msgId: "u-1", text: "Wartet", ...(frist === null ? {} : { triesUntil: frist }) }],
+      umzug: () => chats.migrateLegacyTextQueue(),
+      lesen: (raum) => chats.loadPendingMessages(raum)[0]?.triesUntil,
+    },
+    {
+      name: "Termin",
+      schluessel: (raum) => `aregoland_calendar_pending_${raum}`,
+      eintrag: (frist) => [{
+        kind: "invite", eventId: "u-ev", ackId: "u-ob",
+        invite: { _t: "calendar_invite", event: { id: "u-ev" } },
+        ...(frist === null ? {} : { triesUntil: frist }),
+      }],
+      umzug: () => kalender.migrateLegacyCalendarQueue(),
+      lesen: (raum) => kalender.loadCalendarPending(raum)[0]?.triesUntil,
+    },
+    {
+      name: "Aufgabe",
+      schluessel: (raum) => `aregoland_tasks_pending_${raum}`,
+      eintrag: (frist) => [{
+        kind: "task_invite", taskId: "u-t", ackId: "u-ob2",
+        msg: { _t: "task_invite", task: { id: "u-t" } },
+        ...(frist === null ? {} : { triesUntil: frist }),
+      }],
+      umzug: () => aufgaben.migrateLegacyTaskQueue(),
+      lesen: (raum) => aufgaben.loadTaskPending(raum)[0]?.triesUntil,
+    },
+  ];
+
+  const frisch = () => {
+    store.clear();
+    rows.clear();
+    localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+  };
+
+  for (const fall of faelle) {
+    // a) Eine LAUFENDE Frist zieht mit — sie wird nicht auf jetzt + sieben Tage
+    //    gehoben. Die alte laeuft in zwei Tagen ab, die frische wuerde in sieben.
+    frisch();
+    const laeuftAb = jetzt + 2 * TAG;
+    localStorage.setItem(fall.schluessel(RAUM), JSON.stringify(fall.eintrag(laeuftAb)));
+    ok(fall.umzug() === 1, `Vorbedingung: der ${fall.name}-Umzug hebt genau einen Eintrag`);
+    ok(fall.lesen(RAUM) === laeuftAb,
+       `${fall.name}: die laufende Frist zieht mit — kein Umbau schenkt ihr sieben frische Tage`);
+
+    // b) Und sie wird nie nach HINTEN geschoben. Eine alte Frist, die weiter weg
+    //    liegt als die frische, darf den Eintrag nicht laenger warten lassen.
+    frisch();
+    const zuWeit = jetzt + 99 * TAG;
+    localStorage.setItem(fall.schluessel(RAUM), JSON.stringify(fall.eintrag(zuWeit)));
+    fall.umzug();
+    ok(fall.lesen(RAUM) === jetzt + 7 * TAG,
+       `${fall.name}: eine weiter entfernte Frist wird NICHT uebernommen — nur herunter, nie darueber hinaus`);
+
+    // c) Die Gegenprobe, ohne die a) nur hiesse „irgendeine Zahl steht da": ein
+    //    Bestands-Eintrag OHNE Frist bekommt seine ab jetzt (**S15**).
+    frisch();
+    localStorage.setItem(fall.schluessel(RAUM), JSON.stringify(fall.eintrag(null)));
+    fall.umzug();
+    ok(fall.lesen(RAUM) === jetzt + 7 * TAG,
+       `${fall.name}: ein Eintrag ohne Frist bekommt seine ab jetzt — dort gibt es nichts mitzunehmen`);
+  }
 }
 
 Date.now = echteUhr;

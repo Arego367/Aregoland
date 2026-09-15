@@ -32,9 +32,7 @@ import {
 } from "@/app/lib/contact-delivery";
 import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import {
-  missingTriesUntil, quietAfterFor, triesUntilFor, tryingEnded, type DeliveryKind,
-} from "@/app/lib/delivery-pipeline";
+import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -564,13 +562,27 @@ export function migrateLegacyCalendarQueue(): number {
     for (const item of alt) {
       if (!item?.kind) continue;
       const versuche = item.attempts ?? 0;
+      const alteFrist = item.triesUntil;
       addCalendarPending(roomId, item);
-      if (versuche > 0) {
+      // 1831t: Zähler UND Frist ziehen mit — ein Umzug ist kein neuer Versand.
+      // Neu gestempelt wird nur, was ein MENSCH neu abschickt (erneut senden,
+      // eine Bearbeitung); kein Umbau von uns verlängert eine laufende Frist.
+      // Sonst hiesse die öffentliche Zusage „sieben Tage, plus sieben bei jedem
+      // Umbau" (**R6**, **P16**), und der Eintrag verlöre seinen ehrlichen
+      // Anfang, den er kennt, an eine frische Annahme.
+      if (versuche > 0 || typeof alteFrist === "number") {
         const neu = calendarOrders(target).find((o) => {
           const q = o.order as unknown as PendingCalendarItem;
           return q?.kind === item.kind && pendingItemKey(q) === pendingItemKey(item);
         });
-        if (neu) for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+        if (neu) {
+          for (let n = 0; n < versuche; n++) noteAttempt(target, neu.receipt);
+          // Derselbe Setzer wie überall, und er zieht nur HERUNTER, nie darüber
+          // hinaus (`Math.min`): ein mitgezogener Eintrag wartet nie länger als
+          // vorher. Ein Bestands-Eintrag ohne Frist bekommt seine ab jetzt —
+          // dort gibt es nichts mitzunehmen (**S15**).
+          if (typeof alteFrist === "number") setOrderDeadlines(target, alteFrist, neu.receipt);
+        }
       }
       moved++;
     }

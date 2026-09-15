@@ -7228,6 +7228,21 @@ SMOKE_TESTS=(
   #        Nachsende-Haken -> der Aufrufstellen-Halt; der Nachsende-Lauf neben
   #        dem Umzug reiht wieder ein -> die Gegenprobe; `enqueueOrder` stempelt
   #        einen stehenden Auftrag neu -> 3 Halte. Heil weiter 0/3 rot.
+  #        UND SEIT 1831t: EIN UMZUG IST KEIN NEUER VERSAND. Die drei einmaligen
+  #        Umzuege der alten, geraete-lokalen Warteschlangen tragen die schon
+  #        gestempelte Frist hinueber, genau wie den Versuchs-Zaehler — sonst
+  #        hiesse die oeffentliche Zusage „sieben Tage, plus sieben bei jedem
+  #        Umbau" (**R6**, **P16**). GEFAHREN ueber die echten Umzugs-Funktionen,
+  #        je Warteschlange drei Faelle: eine laufende Frist zieht mit; eine
+  #        weiter entfernte wird NICHT uebernommen (nur herunter, nie darueber
+  #        hinaus); und ein Bestands-Eintrag OHNE Frist bekommt seine ab jetzt
+  #        (**S15**) — die Gegenprobe, ohne die der erste Fall nur hiesse
+  #        „irgendeine Zahl steht da".
+  #        Drei weitere Mutanten je 3/3 rot: alle drei Umzuege lassen die Frist
+  #        fallen -> 3 Halte; eine mitgezogene Frist wird nach hinten geschoben
+  #        (`Math.max` statt `Math.min` im Setzer) -> 4 Halte, darunter das Nein
+  #        selbst; und NUR der Text-Umzug laesst sie fallen -> genau 1 Halt, der
+  #        Beleg, dass der Lauf jede Warteschlange einzeln deckt. Heil 0/3 rot.
   #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.

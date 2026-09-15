@@ -556,8 +556,18 @@ export function migrateLegacyTextQueue(): number {
       // (gelesen wird er aus `attemptsBy`) und jeder wartende Eintrag bekäme
       // beim Umstieg acht frische Versuche — genau der Deckel, der ein endloses
       // Senden gegen eine blockierende Gegenseite beendet.
-      const { attempts, ...auftrag } = m;
+      const { attempts, triesUntil, ...auftrag } = m;
       enqueueOrder('text', m.groupId ? 'group-message' : 'message', target, m.msgId, auftrag, attempts ?? 0);
+      // 1831t: UND DIE FRIST MUSS MIT, aus demselben Grund und mit mehr Gewicht.
+      // Ein Umzug ist kein neuer Versand — neu gestempelt wird nur, was ein
+      // MENSCH neu abschickt (erneut senden, eine Bearbeitung). Schenkte ein
+      // Umbau der Uhr sieben frische Tage, hiesse die öffentliche Zusage in
+      // Wahrheit „sieben Tage, plus sieben bei jedem Umbau" (**R6**, **P16**).
+      // Gezogen wird über denselben Setzer wie überall, und der zieht nur
+      // herunter, nie darüber hinaus (`Math.min`): ein mitgezogener Eintrag
+      // wartet nie länger als vorher. Ein Bestands-Eintrag OHNE Frist bekommt
+      // seine weiterhin ab jetzt — dafür gibt es hier nichts mitzunehmen (S15).
+      if (typeof triesUntil === 'number') setOrderDeadlines(target, triesUntil, m.msgId);
       moved++;
     }
     localStorage.removeItem(key);
