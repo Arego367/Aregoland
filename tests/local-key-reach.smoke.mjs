@@ -292,9 +292,9 @@ function bindungen(datei) {
   };
   // `import { a, b as c, type T } from "…/local-store"`
   const spezifizierer = [
-    ...c.matchAll(new RegExp(String.raw`\bimport\s*\{([\s\S]*?)\}\s*from\s*` + LS_IMPORT, "g")),
+    ...c.matchAll(new RegExp(String.raw`\bimport\s*\{([^}]*)\}\s*from\s*` + LS_IMPORT, "g")),
     // `const { a, b: c } = await import("…/local-store")`
-    ...c.matchAll(new RegExp(String.raw`\{([\s\S]*?)\}\s*=\s*await\s+import\s*\(\s*` + LS_IMPORT, "g")),
+    ...c.matchAll(new RegExp(String.raw`\{([^}]*)\}\s*=\s*await\s+import\s*\(\s*` + LS_IMPORT, "g")),
   ];
   for (const block of spezifizierer) {
     for (const teil of block[1].split(",")) {
@@ -326,20 +326,74 @@ function exportNameVon(datei, lokal) {
 }
 
 {
-  // Zwei Import-Formen kann das Auflösen oben NICHT lesen: ein Namensraum-Import
-  // (`import * as LS`, danach `LS.localKey(…)`) und ein Re-Export, der den Griff
-  // unter einem anderen Modul-Namen weiterreicht. Beide gibt es im Baum nirgends
-  // (gemessen an `75a1f3e4`) — und damit das so bleibt, sind sie hier rot statt
-  // still übersehen (**P14**: der Grund steht in der Meldung, nicht nur das Nein).
+  // Was das Auflösen oben NICHT lesen kann, ist rot statt still übersehen
+  // (**P14**: der Grund steht in der Meldung, nicht nur das Nein). Zwei Sorten:
+  //
+  // 1. **Der Namensraum-Import** (`import * as LS`, danach `LS.localKey(…)`).
+  //    Er bindet keinen lokalen Namen, den `bindungen` sähe — eine Schreibweise,
+  //    die es genau einmal gibt, darum hier wörtlich.
+  //
+  // 2. **Der gebundene Griff verlässt seine Datei.** Das ist die Frage nach der
+  //    WIRKUNG, nicht nach der Schreibweise (1685o), und sie ersetzt das frühere
+  //    Re-Export-Muster. Jenes verlangte die `from`-Klausel und traf darum nur
+  //    eine der zwei üblichen Schreibweisen: schlicht importieren und danach
+  //    separat `export { localKey };` fiel still durch (gemessen). Eine dritte
+  //    Schreibweise nachzulegen wäre die Bauform, vor der **A20** warnt — die
+  //    nächste desselben Gedankens kommt bestimmt. Gefragt wird stattdessen, was
+  //    `bindungen` ohnehin weiss: WELCHE lokalen Namen sind hier an die Tür
+  //    gebunden? Taucht einer davon in irgendeiner `export`-Anweisung derselben
+  //    Datei auf, kommt der Griff anderswo unter einem Namen an, den dieser Lauf
+  //    nicht kennt — gleich, wie die Weitergabe geschrieben ist.
+  //
+  // **Was das ausdrücklich NICHT ist: ein Riegel gegen den Entschlossenen.**
+  // Dieser Lauf fängt das Vergessene, nicht das Verkleidete. Wer wirklich vorbei
+  // will, hat den kürzeren Weg — er schreibt seinen Schlüssel in
+  // `local-key-unserved.json`, und der Lauf ist grün. Das ist die Reichweite
+  // jedes Riegels, der im selben Baum liegt wie das, was er bewacht.
   for (const [datei, c] of code) {
     if (datei === LOCAL_STORE) continue;
     ok(!new RegExp(String.raw`\bimport\s*\*\s*as\s+[A-Za-z_$][\w$]*\s*from\s*` + LS_IMPORT).test(c),
       `${datei}: holt die Speicher-Tür über einen Namensraum-Import. Dieser Lauf liest Deklarationen als Text ` +
         "und sieht dahinter nicht mehr, wo ein Griff benutzt wird — die Querchecks (Grund, Topf, `unserved`-Ratsche) " +
         "fielen für diese Datei still aus. Die Griffe einzeln importieren.");
+    // Die kombinierte Form bindet nichts lokal — `bindungen` sieht sie nicht,
+    // darum steht sie weiter für sich da.
     ok(!new RegExp(String.raw`\bexport\s*(?:\{[^}]*\}|\*)\s*from\s*` + LS_IMPORT).test(c),
       `${datei}: reicht die Speicher-Tür weiter (Re-Export). Dann kommt der Griff anderswo unter einem Namen an, ` +
         "den dieser Lauf nicht kennt, und die Querchecks fallen dort still aus. Aus `local-store` importieren.");
+    // Und die Klasse: ein gebundener Griff wird GERUFEN, sonst nichts.
+    // Er ist eine Funktion — jedes Vorkommen ausserhalb seiner Bindung, dem
+    // keine Klammer folgt, gibt ihn als WERT weiter: `export { localKey }`,
+    // `export default localKey`, `export const tuer = localKey`, und ebenso das
+    // reine Umhängen im Haus (`const mk = localKey;` und danach `mk(…)`), das
+    // `bindungen` genauso wenig sähe. Eine Frage statt einer Musterliste.
+    // Genau die Griffe, deren Aufrufstellen dieser Lauf per Text sucht — nur für
+    // die schadet ein Weiterreichen. Gefragt sind die Namen, die DIESE Datei
+    // wirklich gebunden hat; Typ-Namen (`LocalKey`) sind keine Griffe und
+    // stehen darum nicht in diesen Listen.
+    const b = bindungen(datei);
+    const gebunden = new Set();
+    for (const griff of [...HERSTELLER, ...FAMILIEN, ...UMZUG, ...SCHREIBER]) {
+      for (const lokal of b.get(griff) ?? []) gebunden.add(lokal);
+    }
+    const bindeStellen = [
+      ...c.matchAll(new RegExp(String.raw`\bimport\s*\{[^}]*\}\s*from\s*` + LS_IMPORT, "g")),
+      ...c.matchAll(new RegExp(String.raw`\{[^}]*\}\s*=\s*await\s+import\s*\(\s*` + LS_IMPORT, "g")),
+    ].map((m) => [m.index, m.index + m[0].length]);
+    for (const n of gebunden) {
+      for (const m of c.matchAll(new RegExp(String.raw`\b${n.replace(/\$/g, "\\$")}\b`, "g"))) {
+        if (bindeStellen.some(([a, b]) => m.index >= a && m.index < b)) continue;
+        const danach = c.slice(m.index + n.length);
+        if (/^\s*(?:<[^<>()]*>\s*)?\(/.test(danach)) continue; // Aufruf, auch mit Typ-Argumenten
+        const zeile = c.slice(0, m.index).split("\n").length;
+        ok(false,
+          `${datei}:${zeile}: der Griff „${n}" der Speicher-Tür steht hier als WERT, nicht als Aufruf ` +
+            `(\`${c.split("\n")[zeile - 1].trim().slice(0, 70)}\`). So kommt er anderswo — oder hier unter einem ` +
+            "anderen Namen — an, den dieser Lauf nicht kennt, und die Querchecks (Grund, Topf, `unserved`-Ratsche) " +
+            "fallen dort still aus. Ein gebundener Griff wird gerufen; wer ihn braucht, importiert ihn selbst " +
+            "aus `local-store`.");
+      }
+    }
   }
 }
 {
