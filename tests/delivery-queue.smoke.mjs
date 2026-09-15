@@ -102,15 +102,49 @@ alsGeraet(HANDY);
 ok(q.mayIDeliver({ ...auftrag, kind: "group-message" }) === true,
    "3f Gegenprobe: sein eigenes Geraet stellt ihn unveraendert zu — also genau wie heute, nicht weniger");
 
-// ── 4) Die Bremse ───────────────────────────────────────────────────────────
-const jetzt = Date.parse("2026-09-15T12:00:00.000Z");
-const frisch = { ...auftrag, triedBy: { [TABLET]: new Date(jetzt - 10_000).toISOString() } };
-const alt = { ...auftrag, triedBy: { [TABLET]: new Date(jetzt - q.BRAKE_MS - 1_000).toISOString() } };
-const nurIch = { ...auftrag, triedBy: { [HANDY]: new Date(jetzt - 10_000).toISOString() } };
-ok(q.mayTryNow(frisch, jetzt) === false, "4a: ein frischer Versuch des anderen Geraets bremst mich");
-ok(q.mayTryNow(alt, jetzt) === true, `4b: nach ${q.BRAKE_MS / 1000}s bremst er nicht mehr — die Bremse loest, sie sperrt nicht`);
-ok(q.mayTryNow(nurIch, jetzt) === true, "4c Gegenprobe: MEIN eigener Versuch bremst mich nie (dafuer ist die oertliche Drossel da)");
-ok(q.mayTryNow({ ...auftrag, triedBy: {} }, jetzt) === true, "4d Gegenprobe: ohne jeden Versuch faengt jeder an");
+// ── 4) Die Bremse — OHNE fremde Uhr (1817y) ─────────────────────────
+//
+// Gefragt wird nicht mehr "wann war der fremde Versuch", sondern "ist der fremde
+// Zaehler gestiegen, seit ICH hingesehen habe" — und gewartet wird nach MEINER
+// Uhr. Darum kommt in diesem Abschnitt kein einziger fremder Zeitstempel vor.
+alsGeraet(HANDY);
+const t0 = Date.parse("2026-09-15T12:00:00.000Z");
+const ohneFremd = { ...auftrag, id: q.orderId(ZIEL, "b-1"), attemptsBy: { [HANDY]: 3 } };
+ok(q.mayTryNow(ohneFremd, t0) === true,
+   "4a: ohne fremden Versuch bremst nichts — mit EINEM Geraet aendert sich gar nichts");
+
+const mitFremd = { ...auftrag, id: q.orderId(ZIEL, "b-2"), attemptsBy: { [HANDY]: 1, [TABLET]: 1 } };
+ok(q.mayTryNow(mitFremd, t0) === false,
+   "4b: ERSTES SEHEN eines fremden Versuchs bremst — wie alt er ist, weiss ich nicht");
+ok(q.mayTryNow(mitFremd, t0 + q.BRAKE_MS - 1) === false, "4c: … und waehrend der 90 s weiter");
+ok(q.mayTryNow(mitFremd, t0 + q.BRAKE_MS) === true,
+   `4d: nach ${q.BRAKE_MS / 1000}s loest sie — gerechnet ab dem Moment, in dem ICH hingesehen habe`);
+
+// Steigt der fremde Zaehler noch einmal, faengt die Frist von vorn an.
+const nochmal = { ...mitFremd, attemptsBy: { [HANDY]: 1, [TABLET]: 2 } };
+ok(q.mayTryNow(nochmal, t0 + q.BRAKE_MS) === false,
+   "4e: ein WEITERER fremder Versuch bremst erneut");
+ok(q.mayTryNow(nochmal, t0 + 2 * q.BRAKE_MS) === true, "4f: … und loest wieder nach 90 s");
+
+// Der eigene Zaehler bremst nie — dafuer ist die oertliche Drossel da.
+const nurIch = { ...auftrag, id: q.orderId(ZIEL, "b-3"), attemptsBy: { [HANDY]: 5 } };
+ok(q.mayTryNow(nurIch, t0) === true && q.mayTryNow(nurIch, t0 + 1) === true,
+   "4g Gegenprobe: MEINE eigenen Versuche bremsen mich nie");
+
+// DIE ZEILE, DERENTWEGEN DER UMBAU WAR: eine fremde Uhr kommt nicht mehr vor.
+// Derselbe Eintrag, einmal mit einem Zeitstempel weit in der Zukunft und einmal
+// weit in der Vergangenheit im Auftrag — die Bremse sieht ihn gar nicht.
+const mitFremderUhr = {
+  ...auftrag, id: q.orderId(ZIEL, "b-4"),
+  attemptsBy: { [HANDY]: 1, [TABLET]: 1 },
+  triedBy: { [TABLET]: new Date(t0 - 10 * 60 * 60_000).toISOString() },
+};
+ok(q.mayTryNow(mitFremderUhr, t0) === false,
+   "4h: eine zehn Stunden ZURUECKLIEGENDE fremde Zeit macht die Bremse nicht wirkungslos — vorher war sie damit null");
+ok(q.mayTryNow(mitFremderUhr, t0 + q.BRAKE_MS) === true,
+   "4i: … und sie loest trotzdem nach genau 90 s (die fremde Zeit kommt gar nicht vor)");
+ok(q.loadOrders(ZIEL).every((o) => o.triedBy === undefined),
+   "4j: neu angelegte Auftraege tragen gar kein Zeit-Feld mehr — eine Zahl, kein zweiter Zustand");
 
 // ── 5) Der Zaehler verliert keinen Versuch ──────────────────────────────────
 alsGeraet(HANDY);
@@ -159,37 +193,44 @@ alsGeraet(HANDY);
 ok(chats.savePendingMessage("kein-paar-raum", "m-2", "x") === false,
    "7: ein Raum ohne Ziel merkt NICHTS vor — und sagt es, statt ein stilles Ja zu hinterlassen (P16)");
 
-// ── 8) Die Quittung gilt nur da, wo wir hingesendet haben (1817w) ──────────
+// ── 8) Die Quittung: von uns gepraegt, nur ueber sich selbst, nur einmal ────
 alsGeraet(HANDY);
-const v = q.openRosterIntro(ZIEL);
-ok(v.attested !== v.claim, "8a: beglaubigt und Behauptung haben verschiedene Quittungs-Kennungen");
-ok(q.readRosterAckId(ZIEL, v.attested)?.attested === true,
-   "8b: die eigene Kennung, auf der eigenen Leitung, wird gelesen");
+const v = q.mintRosterIntro(ZIEL);
+ok(q.readRosterAckId(ZIEL, v.attested) === null,
+   "8a: EINE GEPRAEGTE, ABER NICHT EROEFFNETE Vorstellung gilt nicht — wer nicht gesendet hat, hat nichts offen");
+v.open();
+ok(q.readRosterAckId(ZIEL, v.attested)?.attested === true, "8b: nach dem Eroeffnen gilt sie");
+
+// Nicht mehr ableitbar: zwei Vorstellungen an DASSELBE Ziel sind verschieden.
+const w1 = q.mintRosterIntro(ZIEL); w1.open();
+const w2 = q.mintRosterIntro(ZIEL); w2.open();
+ok(w1.attested !== w2.attested && w1.claim !== w2.claim,
+   "8c: die Kennungen sind nicht ableitbar — zweimal dasselbe Ziel, zweimal andere Kennungen");
+ok(!w1.attested.includes(ZIEL) && !w1.claim.includes(ZIEL),
+   "8d: … und das Ziel steht nicht in ihnen drin (sonst waere sie auszurechnen)");
 
 // DER GEMESSENE ANGRIFF: Mallory wirft die Kennung fuer BEN zurueck.
-const v2 = q.openRosterIntro(ZIEL);
+const v2 = q.mintRosterIntro(ZIEL); v2.open();
 ok(q.readRosterAckId(FREMD, v2.attested) === null,
-   "8c: DIESELBE Kennung auf MALLORYS Leitung ist keine Quittung — sie kann nur ueber sich selbst reden (S13/S17)");
+   "8e: dieselbe Kennung auf MALLORYS Leitung ist keine Quittung — sie kann nur ueber sich selbst reden (S13/S17)");
 ok(q.readRosterAckId(ZIEL, v2.attested)?.attested === true,
-   "8d Gegenprobe: auf der richtigen Leitung gilt sie sehr wohl");
+   "8f Gegenprobe: auf der richtigen Leitung gilt sie sehr wohl");
+ok(q.readRosterAckId(ZIEL, v2.claim) === null,
+   "8g: … und die Schwester-Kennung derselben Vorstellung ist mit verbraucht");
 
-// Und eine erfundene Kennung ohne offene Vorstellung gilt nirgends.
-ok(q.readRosterAckId(FREMD, q.ROSTER_ACK + "a|" + FREMD) === null,
-   "8e: eine Kennung, die wir nie ausgegeben haben, oeffnet nichts");
-const v3 = q.openRosterIntro(FREMD);
-ok(q.readRosterAckId(FREMD, v3.attested)?.target === FREMD,
-   "8f Gegenprobe: nach einer echten Vorstellung gilt sie fuer genau diese Gegenseite");
-ok(q.readRosterAckId(FREMD, v3.attested) === null,
-   "8g: … und nur EINMAL — eine verbrauchte Quittung ist keine mehr");
-ok(q.readRosterAckId(ZIEL, "pkt-irgendwas") === null, "8h Gegenprobe: eine fremde Quittung ist keine Vorstellung");
-ok(q.readRosterAckId(ZIEL, q.ROSTER_ACK + "x|" + ZIEL) === null, "8i Gegenprobe: eine unbekannte Stufe zaehlt nicht");
+const v3 = q.mintRosterIntro(FREMD); v3.open();
+ok(q.readRosterAckId(FREMD, v3.claim)?.attested === false,
+   "8h Gegenprobe: eine neue Vorstellung gilt wieder — sonst waere das Tor nach einmal fuer immer zu");
+ok(q.readRosterAckId(ZIEL, "pkt-irgendwas") === null, "8i Gegenprobe: eine fremde Quittung ist keine Vorstellung");
+ok(q.readRosterAckId(ZIEL, q.ROSTER_ACK + "erfunden") === null,
+   "8j Gegenprobe: eine erfundene Kennung in der richtigen FORM oeffnet nichts");
 
 // Nur nach oben: eine spaetere Behauptungs-Quittung wertet den Beweis nicht ab.
 q.noteIntroduced(ZIEL, true);
 q.noteIntroduced(ZIEL, false);
 alsGeraet(TABLET);
 ok(q.mayIDeliver({ ...auftrag, createdBy: HANDY }) === true,
-   "8j: eine spaetere Behauptungs-Quittung wertet den Beweis NICHT ab");
+   "8k: eine spaetere Behauptungs-Quittung wertet den Beweis NICHT ab");
 alsGeraet(HANDY);
 
 // ── 9) Die Vorstell-Notiz wird geraeumt (R6) ────────────────────────────────
@@ -234,21 +275,19 @@ q.deliveryOrderPot.applyUpsert({ ...spaeterVomTablet, id: q.orderId(ZIEL, "m-neu
 ok(q.loadOrders(ZIEL).length === 1, "10d Gegenprobe: ein frischer Auftrag kommt ueber denselben Weg sehr wohl an");
 q.forgetTarget(ZIEL);
 
-// ── 11) Die Uhr eines fremden Geraets bremst nicht laenger als 90 s ─────────
+// ── 11) Keine fremde Uhr mehr im Topf (1817y) ───────────────────────
 chats.savePendingMessage(raumHandy, "m-11", "uhr");
-const mitVorlauf = {
+const vomTabletMitUhr = {
   ...q.loadOrders(ZIEL)[0],
   updatedAt: new Date(Date.now() + 1_000).toISOString(),
+  attemptsBy: { [TABLET]: 1 },
   triedBy: { [TABLET]: new Date(Date.now() + 10 * 60_000).toISOString() },
 };
-q.deliveryOrderPot.applyUpsert(mitVorlauf, { live: true });
-const geklemmt = q.loadOrders(ZIEL)[0];
-const abstand = Date.parse(geklemmt.triedBy[TABLET]) - Date.now();
-ok(abstand < 6 * 60_000,
-   `11a: eine um 10 Minuten vorgehende fremde Uhr wird geklemmt (Vorlauf jetzt ${Math.round(abstand / 1000)}s statt 600s)`);
-ok(q.mayTryNow(geklemmt, Date.now() + q.BRAKE_MS + 5 * 60_000 + 1_000) === true,
-   "11b: … damit loest die Bremse wieder in abgeleiteter Zeit statt nach fremder Uhr");
-ok(q.mayTryNow(geklemmt, Date.now()) === false, "11c Gegenprobe: sofort bremst sie weiterhin");
+q.deliveryOrderPot.applyUpsert(vomTabletMitUhr, { live: true });
+const angekommen = q.loadOrders(ZIEL)[0];
+ok(angekommen.triedBy === undefined,
+   "11a: ein fremder Zeitstempel wird gar nicht erst uebernommen — es gibt kein Feld mehr dafuer");
+ok(q.attemptsOf(angekommen) >= 1, "11b: der ZAEHLER kommt sehr wohl an (er ist die Spur, an der die Bremse haengt)");
 q.forgetTarget(ZIEL);
 
 // ── 12) Der Umzug traegt den Zaehler (1817p, Fund 2) ────────────────────────
@@ -291,8 +330,10 @@ ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zei
   const rosterBlock = block(hook.indexOf("async function flushDeviceRoster"));
   ok(rosterBlock.length > 0 && !rosterBlock.includes("noteIntroduced("),
      "13c: der SENDE-Weg setzt sie nicht — „die Leitung nahm die Bytes\" ist nicht „der Empfaenger hat sie\"");
-  ok(rosterBlock.includes("openRosterIntro("),
-     "13d: … er eroeffnet stattdessen eine Vorstellung und legt ihre zwei Kennungen bei");
+  ok(rosterBlock.includes("mintRosterIntro("),
+     "13d: … er praegt stattdessen eine Vorstellung und legt ihre zwei Kennungen bei");
+  ok(/if \(raus\) vorstellung\.open\(\)/.test(rosterBlock),
+     "13i: … und eroeffnet sie erst, wenn das Senden WIRKLICH hinausging (1817aa)");
   ok(ackBlock.includes("getPeerIdFromRoomId(") && ackBlock.includes("readRosterAckId(ackPeer"),
      "13g: der Quittungs-Zweig bindet an die GEGENSEITE der Leitung, bevor er die Notiz setzt");
 

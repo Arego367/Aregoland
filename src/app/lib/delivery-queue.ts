@@ -29,13 +29,14 @@
  *     of one account (1801s §1, 1817i). A device that minted a fresh identifier
  *     when resending would turn an invisible duplicate into a visible one and
  *     break the very condition this design stands on.
- *  2. **The brake** ({@link mayTryNow}) — not a lock. Whoever delivers writes
- *     the attempt into the entry; a sister device starts only after it has seen
- *     no attempt for {@link BRAKE_MS}. If the sync has not caught up, two
+ *  2. **The brake** ({@link mayTryNow}) — not a lock. Whoever delivers counts
+ *     the attempt in the entry; a sister device that sees that count rise holds
+ *     off for {@link BRAKE_MS}, measured by ITS OWN clock — no decision between
+ *     my devices hangs on a foreign clock. If the sync has not caught up, two
  *     devices deliver, and that costs bytes, not correctness. A brake that
  *     grips too late costs one delivery; a lock that opens too late costs THE
  *     delivery.
- *  3. **Recognition before delivery** ({@link mayIDeliverTo}) — a sister device
+ *  3. **Recognition before delivery** ({@link mayIDeliver}) — a sister device
  *     delivers only to a recipient who can attribute it to the right account.
  *     A recipient who cannot sees a STRANGER, not a duplicate, and that is
  *     worse than waiting (**R1**). Cannot be established: the entry stays and
@@ -60,7 +61,6 @@
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
@@ -81,13 +81,18 @@ const POT_DELIVERY_INTRO = definePot<DeliveryIntro>("delivery_intro");
 export const DELIVERY_QUEUE_CHANGED = "aregoland-delivery-queue-changed";
 
 /**
- * How long a sister device keeps its hands off after someone else's attempt.
+ * How long a sister device keeps its hands off after it has SEEN someone else's
+ * attempt — measured on its own clock, from the moment it looked.
  *
- * Derived, not chosen: an attempt note reaches a sister device over the mesh
- * live, and at worst with the self-heal tick (`PERIODIC_HEAL_MS`, 30 s). On top
- * of that the delivering device is still waiting for its receipt — up to 30 s
- * for a file (`FILE_DELIVERY_ACK_TIMEOUT_MS`). 30 + 30, plus one more heal tick
- * as headroom, is 90 s.
+ * Derived, not chosen: what I see may be up to one self-heal tick old
+ * (`PERIODIC_HEAL_MS`, 30 s), the other device may still be waiting for its
+ * receipt — up to 30 s for a file (`FILE_DELIVERY_ACK_TIMEOUT_MS`) — and one
+ * more tick as headroom. 30 + 30 + 30 is 90 s.
+ *
+ * Since 1817y this really is 90 s and not a span: the number used to be compared
+ * against a timestamp a foreign device wrote, and a clock running fast or slow
+ * turned it into anything between 0 and several minutes. Now only one clock
+ * occurs.
  *
  * It sits BESIDE the local throttle in `contact-delivery.ts`
  * (`RESEND_THROTTLE_MS`, 15 s), it does not replace it: that one is in memory
@@ -134,10 +139,16 @@ export interface DeliveryOrder {
    * their queue ({@link ensureOrderDeadlines}).
    */
   triesUntil?: number;
-  /** Successful send runs without a receipt, per device. Merged with `max`. */
+  /**
+   * Successful send runs without a receipt, per device. Merged with `max`.
+   *
+   * Seit 1817y ist das ZUGLEICH die Spur, an der die Bremse hängt: ein
+   * gestiegener fremder Zähler heißt „ein anderes Gerät war gerade dran". Hier
+   * stand einmal ein zweites Feld daneben (`triedBy`, ein Zeitstempel je Gerät)
+   * — zwei Zustände über dieselbe Sache, und der zweite brachte eine FREMDE Uhr
+   * in eine Entscheidung. Eine Zahl reicht, und sie kann nicht abweichen.
+   */
   attemptsBy: Record<string, number>;
-  /** ISO of the last attempt, per device. Merged with `max`. Drives the brake. */
-  triedBy: Record<string, string>;
 }
 
 /**
@@ -226,27 +237,20 @@ function mergeCounters<T extends string | number>(
 }
 
 /**
- * Die Versuchs-Zeiten eines fremden Geräts auf „jetzt" klemmen, wenn sie in der
- * Zukunft liegen (1817p, Fund 3).
+ * Felder abstreifen, die es nicht mehr gibt — hier `triedBy`, der Zeitstempel je
+ * Gerät, an dem die Bremse bis 1817y hing.
  *
- * {@link mayTryNow} rechnet `jetzt − t < BRAKE_MS` gegen einen Zeitstempel, den
- * ein ANDERES Gerät geschrieben hat. Geht dessen Uhr zehn Minuten vor, bremst
- * der Eintrag nicht 90 Sekunden, sondern zehneinhalb Minuten — und die
- * abgeleitete Zahl in der Card wäre keine mehr. Der Verteiler klemmt Zukunft an
- * anderer Stelle schon so ({@link clampFutureMs}, dieselbe 5-Minuten-Toleranz
- * wie überall); hier geschieht es beim ZUSAMMENFÜHREN, damit der geklemmte Wert
- * abgelegt wird und nicht jede Lesestelle es noch einmal tun muss.
- *
- * Das ist Robustheit, keine Sicherheit: es geht um eine falsch gestellte Uhr auf
- * einem eigenen Gerät, nicht um einen Angreifer.
+ * Ein Gerät mit älterem Stand schickt ihn weiter mit. Ihn einfach durchzureichen
+ * wäre bequem und falsch: dann läge im Topf ein Feld, das nichts mehr bedeutet,
+ * und der Nächste findet zwei Zustände über dieselbe Sache vor — genau das, was
+ * der Umbau beseitigt hat. Ein Umbau bringt den Weg für die alten Daten mit
+ * (**S15**), und der Weg ist hier: weglassen.
  */
-function clampTimes(times: Record<string, string> | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [dev, at] of Object.entries(times ?? {})) {
-    const t = Date.parse(at);
-    out[dev] = Number.isFinite(t) ? new Date(clampFutureMs(t)).toISOString() : at;
-  }
-  return out;
+function ohneAltfelder(o: DeliveryOrder): DeliveryOrder {
+  const mit = o as DeliveryOrder & { triedBy?: unknown };
+  if (mit.triedBy === undefined) return o;
+  const { triedBy: _abgelegt, ...rest } = mit;
+  return rest;
 }
 
 /** The total number of attempts across all my devices — what the cap reads. */
@@ -303,7 +307,6 @@ export function enqueueOrder(
     // side at all would otherwise never start a clock (1831).
     triesUntil: triesUntilFor(kind) ?? undefined,
     attemptsBy: schonVersucht > 0 && myDeviceId() ? { [myDeviceId()]: schonVersucht } : {},
-    triedBy: {},
   };
   all.push(entry);
   if (!writeOrders(all)) return false; // nothing stored ⇒ nothing announced (1409f)
@@ -344,7 +347,6 @@ export function noteAttempt(target: string, receipt: string): number {
   const next: DeliveryOrder = {
     ...before,
     attemptsBy: { ...before.attemptsBy, [me]: (before.attemptsBy?.[me] ?? 0) + 1 },
-    triedBy: { ...before.triedBy, [me]: nowIso() },
     updatedAt: nowIso(),
   };
   all[idx] = next;
@@ -414,20 +416,81 @@ export function removeOrders(target: string, receipts: string[]): DeliveryOrder[
 // ── Rule 2: the brake ────────────────────────────────────────────────────────
 
 /**
- * May THIS device start on this order right now?
+ * Darf DIESES Gerät jetzt an diesem Auftrag anfangen?
  *
- * `false` only while ANOTHER device's attempt is fresher than {@link BRAKE_MS}.
- * My own attempt never brakes me — the local throttle in `contact-delivery.ts`
- * does that, with its own, shorter clock.
+ * **KEINE FREMDE UHR** (1817y, **A20**). Die Bremse hing an einem Zeitstempel,
+ * den ein anderes Gerät geschrieben hatte — und daran ist sie zweimal repariert
+ * worden: erst wurde die Zukunft geklemmt, dann die Zahl ehrlich benannt.
+ * Gemessen half beides nicht: eine Zeit in der VERGANGENHEIT ist von einem echt
+ * alten Versuch nicht zu unterscheiden, und die zugelassene Uhr-Toleranz im Haus
+ * (5 Minuten) ist größer als die Zahl, die sie schützen soll (90 Sekunden). Also
+ * wurde nicht ein drittes Mal repariert, sondern die Bauform geändert.
+ *
+ * Gefragt wird jetzt: **ist der fremde Zähler gestiegen, seit ICH zuletzt
+ * hingesehen habe?** Und gewartet wird nach **meiner** Uhr. Damit kommt nur noch
+ * eine Uhr vor, und die 90 Sekunden sind wieder eine Zahl statt einer Spanne.
+ *
+ * **Beim ersten Sehen wird gebremst, nicht gesendet.** Wer einen fremden Versuch
+ * zum ersten Mal sieht, weiß nicht, wie alt er ist. Der Preis ist höchstens
+ * {@link BRAKE_MS} an etwas, das ohnehin schon hängt; andersherum kostete jeder
+ * Erstkontakt auf jedem Gerät die doppelten Bytes. Mit EINEM Gerät ändert sich
+ * nichts — dann gibt es keinen fremden Versuch.
+ *
+ * **Die Funktion merkt sich, was sie gesehen hat** — das ist nicht Beiwerk,
+ * sondern der ganze Mechanismus. Der Merker bleibt auf diesem Gerät
+ * (`stays: "transport"`): was ich gesehen habe und wann, ist meine Buchhaltung
+ * und geht kein anderes Gerät etwas an.
  */
 export function mayTryNow(order: DeliveryOrder, now: number = Date.now()): boolean {
   const me = myDeviceId();
-  for (const [dev, at] of Object.entries(order.triedBy ?? {})) {
-    if (dev === me) continue;
-    const t = Date.parse(at);
-    if (Number.isFinite(t) && now - t < BRAKE_MS) return false;
+  const alle = order.attemptsBy ?? {};
+  const fremd = Object.entries(alle).reduce((a, [dev, n]) => (dev === me ? a : a + (n || 0)), 0);
+  if (fremd === 0) return true;              // niemand sonst war dran
+  const merker = readBrakeNotes();
+  const gesehen = merker[order.id];
+  if (!gesehen || gesehen.seen !== fremd) {
+    // Neu für mich — aufschreiben und diese Runde aussetzen.
+    writeBrakeNote(order.id, { seen: fremd, at: now });
+    return false;
   }
-  return true;
+  return now - gesehen.at >= BRAKE_MS;
+}
+
+/** Was dieses Gerät von den Versuchen der anderen schon gesehen hat. */
+interface BrakeNote {
+  /** Summe der fremden Versuche zum Zeitpunkt des Hinsehens. */
+  seen: number;
+  /** Wann ich hingesehen habe — MEINE Uhr, die einzige, die hier vorkommt. */
+  at: number;
+}
+
+const BRAKE_KEY = localKey("aregoland_delivery_brake", {
+  stays: "transport",
+  why: "Was DIESES Gerät von den Versuchen der anderen gesehen hat, und wann — nach seiner eigenen Uhr.",
+});
+
+function readBrakeNotes(): Record<string, BrakeNote> {
+  try {
+    const roh = JSON.parse(localStorage.getItem(BRAKE_KEY) ?? "{}");
+    return roh && typeof roh === "object" ? (roh as Record<string, BrakeNote>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Einen Merker setzen — und dabei wegräumen, was zu keinem Auftrag mehr gehört.
+ * Geschrieben wird nur, wenn sich wirklich etwas geändert hat, also selten;
+ * darum darf das Aufräumen hier mitlaufen statt in einem eigenen Takt.
+ */
+function writeBrakeNote(id: string, note: BrakeNote): void {
+  const lebend = new Set(readOrders().map((o) => o.id));
+  lebend.add(id);
+  const alt = readBrakeNotes();
+  const neu: Record<string, BrakeNote> = {};
+  for (const [k, v] of Object.entries(alt)) if (lebend.has(k)) neu[k] = v;
+  neu[id] = note;
+  writeLocal(BRAKE_KEY, JSON.stringify(neu));
 }
 
 // ── Rule 3: recognition before delivery ──────────────────────────────────────
@@ -462,22 +525,31 @@ export function noteIntroduced(target: string, attested: boolean): void {
 }
 
 /**
- * 1817: Die zwei Quittungs-Kennungen der Geräte-Liste — und wie man sie
- * zurückliest.
+ * 1817: Die Quittungs-Kennungen der Geräte-Liste — und wie man sie zurückliest.
  *
- * **EINE QUITTUNG GILT NUR DA, WO WIR HINGESENDET HABEN** (1817u/1817w). Die
- * Kennung trägt ihr Ziel in sich, und das reichte NICHT: gemessen konnte
- * Mallory — ein ganz gewöhnlicher Kontakt — `roster-intro|a|<Ben>` auf IHRER
- * Leitung zurückwerfen, und das Tor für Ben ging auf. Anna stellte danach von
- * ihrem Tablet an Ben zu, der Anna nicht zuordnen kann: derselbe Fremde im
- * Verlauf wie in 1817k, nur über einen zweiten Eingang.
+ * **EINE QUITTUNG GILT NUR DA, WO WIR HINGESENDET HABEN** (1817u/1817w).
+ * Gemessen konnte Mallory — ein ganz gewöhnlicher Kontakt — die Kennung für BEN
+ * auf IHRER Leitung zurückwerfen, und das Tor für Ben ging auf. Anna stellte
+ * danach von ihrem Tablet an Ben zu, der Anna nicht zuordnen kann: derselbe
+ * Fremde im Verlauf wie in 1817k, nur über einen zweiten Eingang.
  *
- * Darum zwei Riegel, und beide rechnen statt zu glauben (**S13**, **S17**):
- *  1. Das Ziel in der Kennung MUSS die Gegenseite dieser Leitung sein. Was aus
- *     Mallorys Raum kommt, kann nur über Mallory etwas sagen.
- *  2. Wir müssen dort auch wirklich etwas hingeschickt haben — eine offene
- *     Vorstellung. Sonst öffnete eine Gegenseite das Tor allein dadurch, dass
- *     sie eine Kennung erfindet, die wir nie ausgegeben haben.
+ * Drei Riegel, und alle drei rechnen statt zu glauben (**S13**, **S17**):
+ *  1. Die Kennung muss zu einer Vorstellung gehören, die WIR geprägt haben.
+ *  2. Ihr Ziel muss die Gegenseite DIESER Leitung sein — wer auf seiner eigenen
+ *     Leitung antwortet, kann nur über sich selbst etwas sagen.
+ *  3. Sie gilt EINMAL. Danach ist sie verbraucht, und die Schwester-Kennung
+ *     derselben Vorstellung mit ihr.
+ *
+ * **Die Kennung ist nicht mehr ableitbar** (1817aa). Sie hieß `roster-intro|a|<Ziel>`
+ * und war damit aus der eigenen Geräte-Kennung auszurechnen — Riegel 1 war kein
+ * Riegel, sondern ein Zeitfenster: wer die Form kannte, konnte quittieren, ohne
+ * je etwas empfangen zu haben. Jetzt trägt sie eine Zufallszahl, und was sie
+ * bedeutet, weiß nur dieses Gerät.
+ *
+ * **Und die Vorstellung wird erst nach dem SENDEN eröffnet**, nicht davor
+ * (1817aa). Sonst stand sie auch dann offen, wenn das Senden scheiterte und die
+ * Gegenseite nichts bekommen hatte — dieselbe Klasse wie „die Leitung nahm die
+ * Bytes", nur eine Ebene tiefer. `mintRosterIntro` prägt, `open()` eröffnet.
  *
  * Die offenen Vorstellungen leben nur in dieser Sitzung: die Quittung kommt
  * unmittelbar auf derselben Leitung zurück. Geht sie verloren, bleibt das Tor
@@ -486,42 +558,68 @@ export function noteIntroduced(target: string, attested: boolean): void {
 const ROSTER_ACK = "roster-intro|";
 export { ROSTER_ACK };
 
-/** Ziel → die Kennungen, die dieses Gerät gerade offen hat. */
-const offeneVorstellungen = new Map<string, Set<string>>();
+/** Kennung → wofür sie steht. Nur Laufzeit, nie abgelegt. */
+const offeneVorstellungen = new Map<string, { target: string; attested: boolean }>();
+
+function nonce(): string {
+  try {
+    const c = globalThis.crypto;
+    if (c?.randomUUID) return c.randomUUID().replace(/-/g, "");
+    const b = new Uint8Array(16);
+    c.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  } catch {
+    // Ohne Zufallsquelle gibt es keine Kennung, die diesen Namen verdient —
+    // lieber keine Vorstellung als eine ratbare (P16).
+    return "";
+  }
+}
+
+/** Eine geprägte, noch nicht eröffnete Vorstellung. */
+export interface RosterIntro {
+  /** Kennung für „als Behauptung abgelegt". */
+  claim: string;
+  /** Kennung für „beglaubigt abgelegt". */
+  attested: string;
+  /** Erst nach erfolgreichem Senden rufen — vorher gilt keine der beiden. */
+  open(): void;
+}
 
 /**
- * Eine Vorstellung an dieses Ziel eröffnen — gibt die zwei Kennungen zurück,
- * die ins Paket gehören. Nur eine davon kommt zurück.
+ * Zwei Kennungen prägen. Sie gelten erst, wenn {@link RosterIntro.open} gerufen
+ * wurde — und das darf nur, wer das Senden gelingen sah.
  */
-export function openRosterIntro(target: string): { claim: string; attested: string } {
-  const claim = `${ROSTER_ACK}c|${target}`;
-  const attested = `${ROSTER_ACK}a|${target}`;
-  const offen = offeneVorstellungen.get(target) ?? new Set<string>();
-  offen.add(claim);
-  offen.add(attested);
-  offeneVorstellungen.set(target, offen);
-  return { claim, attested };
+export function mintRosterIntro(target: string): RosterIntro {
+  const claim = `${ROSTER_ACK}${nonce()}`;
+  const attested = `${ROSTER_ACK}${nonce()}`;
+  return {
+    claim,
+    attested,
+    open() {
+      if (!target || claim === ROSTER_ACK || attested === ROSTER_ACK) return;
+      offeneVorstellungen.set(claim, { target, attested: false });
+      offeneVorstellungen.set(attested, { target, attested: true });
+    },
+  };
 }
 
 /**
  * Eine zurückgekommene Kennung lesen — `null`, wenn sie keine Vorstellung ist,
- * nicht von DIESER Gegenseite handelt, oder wir hier gar nichts offen haben.
+ * nicht von DIESER Gegenseite handelt, oder schon verbraucht wurde.
  *
  * `peer` ist die Gegenseite der Leitung, auf der die Quittung ankam. Der
  * Aufrufer leitet sie aus dem Raum ab; dieses Modul kennt keine Räume.
  */
 export function readRosterAckId(peer: string, id: string): { target: string; attested: boolean } | null {
   if (!peer || !id.startsWith(ROSTER_ACK)) return null;
-  const rest = id.slice(ROSTER_ACK.length);
-  const stufe = rest.slice(0, 1);
-  const target = rest.slice(2);
-  if ((stufe !== "a" && stufe !== "c") || !target) return null;
-  // Riegel 1: nur über sich selbst.
-  if (target !== peer) return null;
-  // Riegel 2: nur, was wir wirklich ausgegeben haben.
-  if (!offeneVorstellungen.get(peer)?.has(id)) return null;
-  offeneVorstellungen.delete(peer);
-  return { target, attested: stufe === "a" };
+  const offen = offeneVorstellungen.get(id);
+  if (!offen) return null;                 // Riegel 1: von uns geprägt und eröffnet
+  if (offen.target !== peer) return null;  // Riegel 2: nur über sich selbst
+  // Riegel 3: einmal — samt der Schwester-Kennung derselben Vorstellung.
+  for (const [k, v] of offeneVorstellungen) {
+    if (v.target === offen.target) offeneVorstellungen.delete(k);
+  }
+  return offen;
 }
 
 /**
@@ -664,11 +762,10 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
     const all = readOrders();
     const idx = all.findIndex((o) => o.id === incoming.id);
     if (idx < 0) {
-      all.push({
+      all.push(ohneAltfelder({
         ...incoming,
         attemptsBy: incoming.attemptsBy ?? {},
-        triedBy: clampTimes(incoming.triedBy),
-      });
+      }));
       return writeOrders(all);
     }
     const mine = all[idx];
@@ -677,11 +774,10 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
     // attempt that a sister device counted must not fall away just because my
     // copy of the entry happens to be the newer one.
     const neuer = Date.parse(incoming.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "");
-    all[idx] = {
+    all[idx] = ohneAltfelder({
       ...(neuer ? incoming : mine),
       attemptsBy: mergeCounters(mine.attemptsBy, incoming.attemptsBy),
-      triedBy: mergeCounters(mine.triedBy, clampTimes(incoming.triedBy)),
-    };
+    });
     return writeOrders(all);
   },
   applyRemove(id) {

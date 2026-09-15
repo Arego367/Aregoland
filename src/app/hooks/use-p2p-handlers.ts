@@ -162,7 +162,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
-import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced, openRosterIntro, readRosterAckId } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, mayTryNow, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
@@ -889,12 +889,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // nur die beglaubigte öffnet das Tor. Kein Echo (Alt-Client, Liste
       // verworfen) heißt: keine Notiz, Tor bleibt zu, nur das anlegende Gerät
       // stellt zu — also genau das Verhalten von vorher (**P16**).
-      const vorstellung = openRosterIntro(peerId);
-      await manager.sendDeviceRoster(roomId, {
+      // 1817aa: ERST SENDEN, DANN EROEFFNEN. Stand die Vorstellung schon vor dem
+      // Senden offen, galt sie auch dann, wenn nichts hinausging und die
+      // Gegenseite gar nichts bekommen hatte — dieselbe Klasse wie „die Leitung
+      // nahm die Bytes", nur eine Ebene tiefer.
+      const vorstellung = mintRosterIntro(peerId);
+      const raus = await manager.sendDeviceRoster(roomId, {
         ...msg,
         _ob: vorstellung.claim,
         _obAttested: vorstellung.attested,
       });
+      if (raus) vorstellung.open();
     }
 
     // 541a: Gruppen-Lifecycle-Events (Einladung, Mitglied-Hinzu/-Entf,
