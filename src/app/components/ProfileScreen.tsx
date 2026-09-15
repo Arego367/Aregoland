@@ -1011,9 +1011,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           )}
 
           {/*
-            997b: Wechsel-Bestätigung. Unumkehrbar (die alte Nummer wird nie
-            wieder vergeben) → `destructive`, damit „Abbrechen" auf dem Handy
-            oben steht und der Daumen nicht versehentlich wechselt.
+            997b: Wechsel-Bestätigung. Unumkehrbar (die alte Nummer ist danach
+            weg und lässt sich nicht zurückholen) → `destructive`, damit
+            „Abbrechen" auf dem Handy oben steht und der Daumen nicht
+            versehentlich wechselt.
           */}
           <ConfirmDialog
             open={showIdChange}

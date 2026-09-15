@@ -668,7 +668,8 @@ export function saveAlId(alId: unknown): void {
 
 /**
  * 997: Signiert eine POST /identity/change-al-id-Anfrage als Inhaber des Kontos.
- * Der Wechsel ist unumkehrbar (die alte Nummer wird nie wieder vergeben), darum
+ * Der Wechsel ist unumkehrbar (die alte Nummer ist danach weg und kommt nicht
+ * zurück — zurückholen kann man sie nicht), darum
  * derselbe Eigentümer-Nachweis wie beim Anhängen/Entlinken: Signatur über
  * `<device_id>al_id_change<ts>`. Der Zeitstempel ist mitsigniert, damit ein
  * abgefangener Aufruf nicht beliebig oft wiederholt werden kann.
@@ -694,8 +695,12 @@ export type AlIdChangeResult =
 
 /**
  * 997: Tauscht die eigene AL-ID gegen eine frische. Der Server zieht die nächste
- * Nummer aus seinem Zähler — aussuchen kann man sie nicht, und die alte bleibt
- * tot (kein Handel mit AL-IDs). Bei Erfolg wird die neue ID gleich lokal
+ * Nummer aus seinem Zähler — aussuchen kann man sie nicht, und die alte ist für
+ * den Wechselnden weg (zurückholen geht nicht). Dass sie auch für JEDEN ANDEREN
+ * weg bliebe, stimmt nicht: der Wunsch-Weg kennt keinen Grabstein, sie ist nach
+ * dem Wechsel wieder zu haben (in 1694 gemessen, Begründung am
+ * `AL_ID_CHANGE_COOLDOWN_MS`-Absatz in `signaling-server/server.js`). Bei
+ * Erfolg wird die neue ID gleich lokal
  * gespiegelt, damit Profil und QR-Anzeige über `aregoland-al-id-updated` sofort
  * nachziehen. Wirft nie — jeder Fehlschlag kommt als `ok: false` zurück, damit
  * die Oberfläche einen passenden Satz zeigen kann.

@@ -42,7 +42,9 @@
 //      liefert sie, die alte ID ist nirgends mehr hinterlegt.
 //   6. Sperrfrist: sofortiger zweiter Wechsel → 429 mit next_change_at.
 //   7. Nach künstlich zurückgedrehter Sperrfrist → Wechsel wieder erlaubt, und
-//      die zuerst freigewordene AL-ID wird NICHT erneut vergeben.
+//      die freigewordenen AL-IDs sind wirklich ABGERÄUMT (an keinem Anker, an
+//      keinem Gerät). Das ist NICHT die Zusage „wird nie wieder vergeben" —
+//      siehe die Anmerkung an Fall 7 selbst.
 //   8. Abgespaltenes Profil (is_separated=1, kein Anker) wechselt ebenfalls —
 //      ohne die AL-ID des Hauptkontos anzufassen.
 //   9. Speicher-Gerät (Nest) kann nicht wechseln (hat keine Personen-AL-ID).
@@ -317,8 +319,16 @@ try {
   assertEq(alId3 !== alId2 && alId3 !== accountAlId, true, `7 wieder eine frische AL-ID (${alId3})`);
   assertAusDemZaehler(alId3, '7 auch die zweite gewechselte AL-ID liegt über dem Vorrat');
   withDb((s) => {
-    // Kein Handel mit AL-IDs: eine freigewordene Nummer darf nirgends wieder
-    // auftauchen — weder als Anker noch an einem Gerät.
+    // Was hier wirklich geprüft wird: die freigewordene Nummer ist ABGERÄUMT —
+    // sie hängt an keinem Anker und an keinem Gerät mehr. Der Kommentar, der
+    // hier stand („Kein Handel mit AL-IDs: eine freigewordene Nummer darf
+    // nirgends wieder auftauchen"), las diese Zusicherung als Riegel gegen die
+    // WIEDERVERGABE — sie belegt aber das Gegenteil: dass die Nummer in keiner
+    // der drei Stellen mehr steht, die `isAlIdTaken` fragt, heißt gerade, dass
+    // sie wieder frei ist. In 1694 gemessen: B bekommt A's abgegebene AL-ID
+    // über /identity/wish-al-id mit 200. Ein Fall, der die Wiedervergabe
+    // abdeckt, steht hier bewusst NICHT — er würde das heutige Verhalten
+    // festschreiben, und ob es so bleiben soll, entscheidet Aras.
     for (const [dead, label] of [[accountAlId, 'erste'], [alId2, 'zweite']]) {
       assertEq(s.prepare(`SELECT COUNT(*) AS n FROM al_id_account_anchor WHERE al_id = ?`).get(dead)?.n, 0,
         `7 ${label} freigewordene AL-ID ist an keinem Anker`);

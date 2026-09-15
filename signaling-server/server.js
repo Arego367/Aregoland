@@ -9582,14 +9582,39 @@ function auslieferbareDomains() {
 // baubar. Der Ausweg ist derselbe wie beim Wunschkennzeichen — melden und neu
 // ziehen.
 //
-// Zwei Eigenschaften, die nicht verhandelbar sind:
-//  * Die alte Nummer bleibt TOT. Der Zähler läuft nur vorwärts, die frei
-//    gewordene ID wird nie wieder vergeben. Sonst könnten zwei Leute einen
-//    Wechsel verabreden und eine Wunsch-ID weiterreichen — Aras will keinen
-//    Handel mit AL-IDs.
+// Die Eigenschaft, die nicht verhandelbar ist:
 //  * Es gibt KEINE Zuordnung alt→neu (Grundsatz S2). Der Anker wird
 //    überschrieben, kein Umzugs-Verzeichnis, keine Historie. Wer die alte ID
 //    notiert hat, findet den Menschen darüber nicht mehr — das ist der Sinn.
+//
+// Und die Eigenschaft, die hier stand und so NICHT gilt — sie ist der Grund,
+// warum dieser Absatz so ausführlich ist. Sie lautete: „Die alte Nummer bleibt
+// TOT, die frei gewordene ID wird nie wieder vergeben — sonst könnten zwei
+// Leute einen Wechsel verabreden und eine Wunsch-ID weiterreichen." Aras' Regel
+// dahinter GILT weiter (kein Handel mit AL-IDs), durchgesetzt ist sie nicht:
+//
+//  * Der ZÄHLER hält nur seine eigene Hälfte. `next_seq` ist monoton und geht
+//    nie unter seinen Stand zurück — eine Nummer, die er selbst schon gezogen
+//    und hinter sich gelassen hat, zieht er kein zweites Mal. Eine frei
+//    getippte WUNSCH-ID, deren Sequenzwert noch vor seinem Stand liegt, hat er
+//    dagegen nie gesehen: wird sie frei, ist sie für ihn eine ganz normale
+//    unbelegte Nummer auf seinem Weg. Praktisch schützt hier nur die Distanz
+//    (ein getipptes Wort liegt Milliarden Sequenzen über dem Zählerstand),
+//    kein Riegel.
+//  * Der WUNSCH-Weg hat gar keinen Grabstein. `isAlIdTaken` fragt drei LEBENDE
+//    Stellen — Registry, Konto-Anker, nicht eingelöste Gutscheine. Steht die
+//    Nummer in keiner davon mehr, ist sie frei und wieder zu wünschen.
+//
+// Gemessen in 1694 (eigener Server, Wegwerf-DB, über die echten Endpunkte):
+// A wechselt weg → B wünscht sich A's alte AL-ID → 200. Dasselbe nach einer
+// Konto-Löschung (`/account/delete` räumt Registry- und Anker-Zeile) → 200.
+// Der Handel, den der alte Wortlaut ausschloss, kommt beide Male durch.
+//
+// Wer hier einen Riegel BRAUCHT, baut ihn also selbst und verlässt sich nicht
+// auf diesen Absatz (S12: Schutz wird unmöglich gemacht, nicht aufgeschrieben).
+// Ein Grabstein wäre eine neue Zeile, die freigegebene AL-IDs führt — die
+// Entscheidung darüber liegt bei Aras, weil sie seine Regel gegen eine neue
+// Server-Ablage abwägt (S2/R6) und nicht beim Bauen entschieden wird.
 const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 // Tauscht die AL-ID des Kontos, an dem `deviceId` hängt — gegen eine frische aus
@@ -9876,9 +9901,16 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // nur dazu, die älteste AL-ID eines Kontos zu finden (resolveAccountAlId);
       // eine ausgesuchte hat keine Sequenz und ist immer die aktuelle.
       seq = 0;
-      // Der Zähler braucht hier NICHTS zu lernen: er fragt bei jedem Zug selbst
-      // „schon belegt?" (drawFreshAlId → isAlIdTaken) und findet die Wunsch-ID in
-      // al_id_registry bzw. am Anker — in derselben vereinheitlichten Form.
+      // Der Zähler braucht hier NICHTS zu lernen, SOLANGE die Wunsch-ID getragen
+      // wird: er fragt bei jedem Zug selbst „schon belegt?" (drawFreshAlId →
+      // isAlIdTaken) und findet sie in al_id_registry bzw. am Anker — in
+      // derselben vereinheitlichten Form. Gibt ihr Träger sie wieder ab, endet
+      // das: sie steht dann in keiner der drei lebenden Stellen mehr, und für
+      // den Zähler ist sie eine unbelegte Nummer wie jede andere. Liegt ihr
+      // Sequenzwert über seinem Stand, zieht er sie irgendwann regulär (in 1694
+      // gemessen, indem der Zählerstand direkt davor gesetzt wurde). Praktisch
+      // trennen Milliarden Sequenzen ein getipptes Wort vom Zählerstand — das
+      // ist Distanz, kein Riegel. Siehe den Absatz über AL_ID_CHANGE_COOLDOWN_MS.
     } else {
       // Frische Sequenz ziehen. Der Zähler bleibt die einzige Quelle — er
       // überspringt dabei belegte und gesperrte Nummern und beginnt frühestens
