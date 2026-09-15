@@ -159,23 +159,37 @@ alsGeraet(HANDY);
 ok(chats.savePendingMessage("kein-paar-raum", "m-2", "x") === false,
    "7: ein Raum ohne Ziel merkt NICHTS vor — und sagt es, statt ein stilles Ja zu hinterlassen (P16)");
 
-// ── 8) Die Quittung der Geraete-Liste (1817q) ───────────────────────────────
+// ── 8) Die Quittung gilt nur da, wo wir hingesendet haben (1817w) ──────────
 alsGeraet(HANDY);
-const kennungA = q.rosterAckId(ZIEL, true);
-const kennungC = q.rosterAckId(ZIEL, false);
-ok(kennungA !== kennungC, "8a: beglaubigt und Behauptung haben verschiedene Quittungs-Kennungen");
-ok(q.readRosterAckId(kennungA)?.target === ZIEL && q.readRosterAckId(kennungA)?.attested === true,
-   "8b: die Kennung traegt Ziel UND Stufe in sich — kein zweiter Merker daneben");
-ok(q.readRosterAckId(kennungC)?.attested === false, "8c: … und die andere sagt Behauptung");
-ok(q.readRosterAckId("pkt-irgendwas") === null, "8d Gegenprobe: eine fremde Quittung wird nicht als Vorstellung gelesen");
-ok(q.readRosterAckId(q.ROSTER_ACK + "x|" + ZIEL) === null, "8e Gegenprobe: eine unbekannte Stufe zaehlt nicht");
+const v = q.openRosterIntro(ZIEL);
+ok(v.attested !== v.claim, "8a: beglaubigt und Behauptung haben verschiedene Quittungs-Kennungen");
+ok(q.readRosterAckId(ZIEL, v.attested)?.attested === true,
+   "8b: die eigene Kennung, auf der eigenen Leitung, wird gelesen");
+
+// DER GEMESSENE ANGRIFF: Mallory wirft die Kennung fuer BEN zurueck.
+const v2 = q.openRosterIntro(ZIEL);
+ok(q.readRosterAckId(FREMD, v2.attested) === null,
+   "8c: DIESELBE Kennung auf MALLORYS Leitung ist keine Quittung — sie kann nur ueber sich selbst reden (S13/S17)");
+ok(q.readRosterAckId(ZIEL, v2.attested)?.attested === true,
+   "8d Gegenprobe: auf der richtigen Leitung gilt sie sehr wohl");
+
+// Und eine erfundene Kennung ohne offene Vorstellung gilt nirgends.
+ok(q.readRosterAckId(FREMD, q.ROSTER_ACK + "a|" + FREMD) === null,
+   "8e: eine Kennung, die wir nie ausgegeben haben, oeffnet nichts");
+const v3 = q.openRosterIntro(FREMD);
+ok(q.readRosterAckId(FREMD, v3.attested)?.target === FREMD,
+   "8f Gegenprobe: nach einer echten Vorstellung gilt sie fuer genau diese Gegenseite");
+ok(q.readRosterAckId(FREMD, v3.attested) === null,
+   "8g: … und nur EINMAL — eine verbrauchte Quittung ist keine mehr");
+ok(q.readRosterAckId(ZIEL, "pkt-irgendwas") === null, "8h Gegenprobe: eine fremde Quittung ist keine Vorstellung");
+ok(q.readRosterAckId(ZIEL, q.ROSTER_ACK + "x|" + ZIEL) === null, "8i Gegenprobe: eine unbekannte Stufe zaehlt nicht");
 
 // Nur nach oben: eine spaetere Behauptungs-Quittung wertet den Beweis nicht ab.
 q.noteIntroduced(ZIEL, true);
 q.noteIntroduced(ZIEL, false);
 alsGeraet(TABLET);
 ok(q.mayIDeliver({ ...auftrag, createdBy: HANDY }) === true,
-   "8f: eine spaetere Behauptungs-Quittung wertet den Beweis NICHT ab");
+   "8j: eine spaetere Behauptungs-Quittung wertet den Beweis NICHT ab");
 alsGeraet(HANDY);
 
 // ── 9) Die Vorstell-Notiz wird geraeumt (R6) ────────────────────────────────
@@ -277,14 +291,59 @@ ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zei
   const rosterBlock = block(hook.indexOf("async function flushDeviceRoster"));
   ok(rosterBlock.length > 0 && !rosterBlock.includes("noteIntroduced("),
      "13c: der SENDE-Weg setzt sie nicht — „die Leitung nahm die Bytes\" ist nicht „der Empfaenger hat sie\"");
-  ok(rosterBlock.includes("_obAttested"),
-     "13d: … er legt stattdessen die zwei Quittungs-Kennungen bei");
+  ok(rosterBlock.includes("openRosterIntro("),
+     "13d: … er eroeffnet stattdessen eine Vorstellung und legt ihre zwei Kennungen bei");
+  ok(ackBlock.includes("getPeerIdFromRoomId(") && ackBlock.includes("readRosterAckId(ackPeer"),
+     "13g: der Quittungs-Zweig bindet an die GEGENSEITE der Leitung, bevor er die Notiz setzt");
 
   const rosterEmpfang = block(hook.indexOf("manager.onDeviceRoster("));
   ok(rosterEmpfang.includes("getAttestedContactDevices("),
      "13e: der Empfaenger liest die Verfassung aus seinem SPEICHER, nicht aus dem Paket (S17)");
+  ok(!/if \(saved\) \{[^}]*acknowledgePacket/.test(rosterEmpfang),
+     "13h: … und quittiert den ZUSTAND, nicht die Aenderung (`saved` haelt die Quittung nicht mehr auf)");
   ok(rosterEmpfang.includes("acknowledgePacket("),
      "13f: … und quittiert erst danach");
+}
+
+// ── 14) Kann eine Gegenseite eine INHALTS-Zustellung an einen Dritten
+//        quittieren? (die Frage aus 1817w) ─────────────────────────────────
+//
+// Die Vorstell-Quittung war angreifbar, WEIL ihr Ziel in der Kennung stand.
+// Jede andere Quittung wird ueber den RAUM zugeordnet, in dem sie ankam — hier
+// gefahren statt gelesen.
+alsGeraet(HANDY);
+q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+const raumFremd = [HANDY, FREMD].sort().join(":");
+chats.savePendingMessage(raumHandy, "an-ben", "fuer Ben");
+chats.savePendingMessage(raumFremd, "an-mallory", "fuer Mallory");
+ok(q.loadOrders(ZIEL).length === 1 && q.loadOrders(FREMD).length === 1,
+   "14a Vorbedingung: je eine Zustellung an Ben und an Mallory");
+
+// Mallory quittiert auf IHRER Leitung die Kennung der Zustellung an BEN.
+const wegDurchMallory = chats.removePendingMessages(raumFremd, ["an-ben"]);
+ok(wegDurchMallory.length === 0, "14b: Mallorys Quittung fuer Bens Kennung raeumt NICHTS");
+ok(q.loadOrders(ZIEL).length === 1,
+   "14c: … die Zustellung an Ben liegt unveraendert — die Zuordnung laeuft ueber den RAUM, nicht ueber die Kennung");
+// GEGENPROBE, ohne die die Null nichts hiesse: auf der richtigen Leitung raeumt dieselbe Kennung.
+ok(chats.removePendingMessages(raumHandy, ["an-ben"]).length === 1,
+   "14d Gegenprobe: auf BENS Leitung raeumt dieselbe Kennung sehr wohl");
+ok(q.loadOrders(FREMD).length === 1, "14e: und Mallorys eigene Zustellung ist davon unberuehrt");
+q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+
+// Dasselbe fuer die zweite Quittungs-Familie (`pkt_ack` → Aufgaben/Termine),
+// damit die Antwort nicht nur fuer den Text gilt: auch sie ist raum-gekeyt.
+{
+  const tasks = await import("../src/app/lib/task-invitations.ts");
+  const eintrag = (ackId) => ({ kind: "task_invite", ackId, taskId: "t-1", task: { id: "t-1" } });
+  localStorage.setItem("aregoland_tasks_pending_" + raumHandy, JSON.stringify([eintrag("ob-ben")]));
+  localStorage.setItem("aregoland_tasks_pending_" + raumFremd, JSON.stringify([eintrag("ob-mallory")]));
+  tasks.removeTaskPendingByAckIds(raumFremd, ["ob-ben"]);
+  ok(tasks.loadTaskPending(raumHandy).length === 1,
+     "14f: auch bei Aufgaben raeumt Mallorys Quittung Bens Eintrag NICHT");
+  tasks.removeTaskPendingByAckIds(raumHandy, ["ob-ben"]);
+  ok(tasks.loadTaskPending(raumHandy).length === 0,
+     "14g Gegenprobe: auf der richtigen Leitung raeumt dieselbe Kennung sehr wohl");
+  ok(tasks.loadTaskPending(raumFremd).length === 1, "14h: und Mallorys eigener Eintrag bleibt");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

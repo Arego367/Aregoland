@@ -465,26 +465,62 @@ export function noteIntroduced(target: string, attested: boolean): void {
  * 1817: Die zwei Quittungs-Kennungen der Geräte-Liste — und wie man sie
  * zurückliest.
  *
- * Sie tragen ihr Ziel und ihre Stufe IN SICH, statt daneben in einem Merker:
- * die Gegenseite wirft eine davon zurück, und der Absender weiß daraus alles,
- * was er wissen muss. Ein Merker daneben wäre ein zweiter Zustand, der mit dem
- * ersten auseinanderlaufen kann — genau die Naht, an der 1817p vier Funde hatte.
+ * **EINE QUITTUNG GILT NUR DA, WO WIR HINGESENDET HABEN** (1817u/1817w). Die
+ * Kennung trägt ihr Ziel in sich, und das reichte NICHT: gemessen konnte
+ * Mallory — ein ganz gewöhnlicher Kontakt — `roster-intro|a|<Ben>` auf IHRER
+ * Leitung zurückwerfen, und das Tor für Ben ging auf. Anna stellte danach von
+ * ihrem Tablet an Ben zu, der Anna nicht zuordnen kann: derselbe Fremde im
+ * Verlauf wie in 1817k, nur über einen zweiten Eingang.
  *
- * Fälschen bringt nichts: was zurückkommt, muss von hier stammen, sonst nennt es
- * ein Ziel, für das es keine offene Vorstellung gibt — und selbst dann sagt die
- * Gegenseite damit nur etwas über SICH (dass sie unsere Liste hat), nie über
- * einen Dritten.
+ * Darum zwei Riegel, und beide rechnen statt zu glauben (**S13**, **S17**):
+ *  1. Das Ziel in der Kennung MUSS die Gegenseite dieser Leitung sein. Was aus
+ *     Mallorys Raum kommt, kann nur über Mallory etwas sagen.
+ *  2. Wir müssen dort auch wirklich etwas hingeschickt haben — eine offene
+ *     Vorstellung. Sonst öffnete eine Gegenseite das Tor allein dadurch, dass
+ *     sie eine Kennung erfindet, die wir nie ausgegeben haben.
+ *
+ * Die offenen Vorstellungen leben nur in dieser Sitzung: die Quittung kommt
+ * unmittelbar auf derselben Leitung zurück. Geht sie verloren, bleibt das Tor
+ * zu und die nächste Listen-Zustellung setzt sie neu — die harmlose Richtung.
  */
-export const ROSTER_ACK = "roster-intro|";
-export function rosterAckId(target: string, attested: boolean): string {
-  return `${ROSTER_ACK}${attested ? "a" : "c"}|${target}`;
+const ROSTER_ACK = "roster-intro|";
+export { ROSTER_ACK };
+
+/** Ziel → die Kennungen, die dieses Gerät gerade offen hat. */
+const offeneVorstellungen = new Map<string, Set<string>>();
+
+/**
+ * Eine Vorstellung an dieses Ziel eröffnen — gibt die zwei Kennungen zurück,
+ * die ins Paket gehören. Nur eine davon kommt zurück.
+ */
+export function openRosterIntro(target: string): { claim: string; attested: string } {
+  const claim = `${ROSTER_ACK}c|${target}`;
+  const attested = `${ROSTER_ACK}a|${target}`;
+  const offen = offeneVorstellungen.get(target) ?? new Set<string>();
+  offen.add(claim);
+  offen.add(attested);
+  offeneVorstellungen.set(target, offen);
+  return { claim, attested };
 }
-export function readRosterAckId(id: string): { target: string; attested: boolean } | null {
-  if (!id.startsWith(ROSTER_ACK)) return null;
+
+/**
+ * Eine zurückgekommene Kennung lesen — `null`, wenn sie keine Vorstellung ist,
+ * nicht von DIESER Gegenseite handelt, oder wir hier gar nichts offen haben.
+ *
+ * `peer` ist die Gegenseite der Leitung, auf der die Quittung ankam. Der
+ * Aufrufer leitet sie aus dem Raum ab; dieses Modul kennt keine Räume.
+ */
+export function readRosterAckId(peer: string, id: string): { target: string; attested: boolean } | null {
+  if (!peer || !id.startsWith(ROSTER_ACK)) return null;
   const rest = id.slice(ROSTER_ACK.length);
   const stufe = rest.slice(0, 1);
   const target = rest.slice(2);
   if ((stufe !== "a" && stufe !== "c") || !target) return null;
+  // Riegel 1: nur über sich selbst.
+  if (target !== peer) return null;
+  // Riegel 2: nur, was wir wirklich ausgegeben haben.
+  if (!offeneVorstellungen.get(peer)?.has(id)) return null;
+  offeneVorstellungen.delete(peer);
   return { target, attested: stufe === "a" };
 }
 

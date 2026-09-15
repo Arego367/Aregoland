@@ -162,8 +162,8 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
-import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced, readRosterAckId, rosterAckId } from "@/app/lib/delivery-queue";
-import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
+import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced, openRosterIntro, readRosterAckId } from "@/app/lib/delivery-queue";
+import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
@@ -871,10 +871,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // nur die beglaubigte öffnet das Tor. Kein Echo (Alt-Client, Liste
       // verworfen) heißt: keine Notiz, Tor bleibt zu, nur das anlegende Gerät
       // stellt zu — also genau das Verhalten von vorher (**P16**).
+      const vorstellung = openRosterIntro(peerId);
       await manager.sendDeviceRoster(roomId, {
         ...msg,
-        _ob: rosterAckId(peerId, false),
-        _obAttested: rosterAckId(peerId, true),
+        _ob: vorstellung.claim,
+        _obAttested: vorstellung.attested,
       });
     }
 
@@ -3335,15 +3336,27 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!peerId || !isRosterPeer(peerId)) return;
       void (async () => {
         const saved = await handleIncomingDeviceRoster(peerId, roster);
-        // 1817: quittieren, was WIRKLICH liegt — und in welcher Verfassung.
-        // Die Auskunft kommt aus dem Speicher (`getAttestedContactDevices`),
-        // nicht aus dem Paket: gefragt ist der Zustand nach dem Ablegen, nicht
-        // die Absicht des Absenders (**S17**). Verworfen → gar keine Quittung.
-        if (saved) {
-          const belegt = getAttestedContactDevices(peerId).length > 0;
-          const ack = (roster as { _ob?: string; _obAttested?: string })[belegt ? "_obAttested" : "_ob"];
-          if (ack) void manager.acknowledgePacket(roomId, [ack]);
-        }
+        // 1817w: QUITTIERT WIRD DER ZUSTAND, NICHT DIE ÄNDERUNG.
+        //
+        // Bis hier hing die Quittung an `saved` — also an „es hat sich etwas
+        // geändert". Das ist die falsche Frage: gefragt ist „liegt eure Liste
+        // jetzt bei mir, und in welcher Güte?", und darauf ist die Antwort auch
+        // beim zweiten Mal ja. Sonst bekäme ein Bestands-Kontakt sein Tor nie
+        // (seine Liste ändert sich ja nicht), und die reisende Warteschlange
+        // wäre für die allermeisten Menschen gebaut und wirkungslos.
+        //
+        // „Beglaubigt" heißt dabei: JEDES Gerät der gerade angekommenen Liste
+        // ist hier belegt. Nicht „irgendetwas ist belegt" — sonst öffnete ein
+        // alter, beglaubigter Stand das Tor für ein Gerät, das gar nicht darin
+        // steht, und der Empfänger könnte es nicht zuordnen.
+        const belegteIds = new Set(getAttestedContactDevices(peerId).map((d) => d.deviceId));
+        const gemeldet = (roster.devices ?? []).map((d) => d?.deviceId).filter(Boolean) as string[];
+        const belegt = gemeldet.length > 0 && gemeldet.every((id) => belegteIds.has(id));
+        const liegt = belegt || getContactDevices(peerId).length > 0;
+        const ack = liegt
+          ? (roster as { _ob?: string; _obAttested?: string })[belegt ? "_obAttested" : "_ob"]
+          : undefined;
+        if (ack) void manager.acknowledgePacket(roomId, [ack]);
         // 812d: Kind-Seite — die Liste eines Verwalters ist neu/aktualisiert, also
         // kennen wir jetzt womöglich Zweitgeräte, für die eine Bridge-Meldung
         // wartet. Der Beleg „erreichbar" kommt weiter aus der Anwesenheit; hier
@@ -3575,9 +3588,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie
       // nur zurückgeworfen und behauptet damit nichts, was nicht von hier kam.
-      for (const id of ackIds) {
-        const intro = readRosterAckId(id);
-        if (intro) noteIntroduced(intro.target, intro.attested);
+      // 1817w: … und zwar NUR über die Gegenseite DIESER Leitung, und nur, wenn
+      // wir ihr wirklich etwas hingeschickt haben. Gemessen konnte sonst ein
+      // beliebiger Kontakt das Tor für einen DRITTEN öffnen (**S13**, **S17**).
+      const ackMe = loadIdentity()?.deviceId;
+      const ackPeer = ackMe ? getPeerIdFromRoomId(roomId, ackMe) : null;
+      if (ackPeer) {
+        for (const id of ackIds) {
+          const intro = readRosterAckId(ackPeer, id);
+          if (intro) noteIntroduced(intro.target, intro.attested);
+        }
       }
     });
 
