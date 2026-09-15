@@ -1304,7 +1304,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // Kreis-Quittung („gesendet = raus"). Der Attempts-Deckel füllt diese
           // Liste nicht mehr — er beendet das Versuchen, statt zu entfernen.
           const cappedRemove: string[] = [];
-          const expired: string[] = [];
           // 1817: Der Topf-Eintrag neben der Ansicht — er trägt, was die
           // Ansicht nicht braucht und die zwei Regeln unten brauchen: wer den
           // Auftrag angelegt hat (Erkennung) und wer zuletzt einen Versuch
@@ -1344,8 +1343,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (!flushMe || !flushPeerId) break;
               const members = loadGroupMembers(item.groupId);
               if (!members.some((m) => m.deviceId === flushPeerId)) {
-                // Peer ist kein Gruppen-Mitglied mehr — Eintrag verfällt.
-                expired.push(item.msgId);
+                // 1831n: DER EMPFÄNGER IST NICHT MEHR IM KREIS — das Gerät weiß
+                // damit sicher, dass nichts ankommt, und hört sofort auf
+                // (**S2** „Warten hat eine Frist — ein Nein kommt sofort").
+                //
+                // HIER FLOG DER EINTRAG BIS 1831n AUS DER WARTESCHLANGE, und
+                // das war die stille Form desselben Vorgangs: beim Absender
+                // wird aus dem VERSCHWINDEN eines Eintrags ein „zugestellt" —
+                // ein Ja, das nie stattgefunden hat (**P16**). Jetzt endet nur
+                // das Versuchen; die Sendung bleibt liegen und steht als „nicht
+                // zugestellt".
+                endPendingMessageTrying(roomId, item.msgId);
+                forgetContactSend(roomId, 'msg', item.msgId);
                 continue;
               }
               // 1758: DER KREIS NACHSENDEN — Feld für Feld wie das 1:1 daneben.
@@ -1422,12 +1431,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               forgetContactSend(roomId, 'msg', item.msgId);
             }
           }
-          // 1758: Was hier aus der Queue fällt — verfallen (Peer nicht mehr im
-          // Kreis) oder am Deckel —, ist damit ebenfalls „von mir weg". Ohne
+          // 1758: Was hier aus der Queue fällt, ist damit „von mir weg". Ohne
           // diese Zeilen bliebe der Haken für immer auf „liegt noch hier"
           // stehen, obwohl nichts mehr liegt (**P16**).
+          //
+          // 1831n: Es fällt nur noch der Kreis-Eintrag an eine Gegenseite OHNE
+          // Kreis-Quittung heraus. Weder der Deckel noch ein ausgetretenes
+          // Mitglied entfernen etwas — sie beenden das Versuchen. Der
+          // Unterschied ist genau die Umkehrung, um die es geht: „von mir weg"
+          // heißt zugestellt, und das darf aus einem Ende des Versuchens nie
+          // werden.
           const wegAusQueue = [
-            ...removePendingMessages(roomId, expired),
             ...removePendingMessages(roomId, cappedRemove),
           ];
           markiereKreisWegVonMir(wegAusQueue.filter((m) => m.groupId), Promise.resolve([]));
@@ -1460,7 +1474,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const filePeerId = getPeerIdFromRoomId(roomId, fileMe?.deviceId);
           const fileDeliveredGroup: Array<{ msgId: string; groupId: string }> = [];
           const fileRemoveNow: string[] = [];    // 802: 1:1 an Alt-Peer (quittiert Dateien nie) → gesendet = raus
-          const fileExpired: string[] = [];
           for (const f of pendingFiles) {
             // 1831: Versuchen vorbei → nicht mehr senden, aber liegen lassen —
             // SAMT BYTES. Diese Warteschlange IST der Byte-Speicher des
@@ -1474,11 +1487,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (!fileMe || !filePeerId) break;
               const members = loadGroupMembers(f.groupId);
               if (!members.some((m) => m.deviceId === filePeerId)) {
-                fileExpired.push(f.msgId);
+                // 1831n: wie beim Kreis-Text — sicheres Nein, Versuchen zu
+                // Ende, Eintrag bleibt liegen (samt Bytes).
+                await endPendingFileTrying(roomId, f.msgId);
+                forgetContactSend(roomId, 'file', f.msgId);
                 continue;
               }
               const source = await pendingFileSource(f);
-              if (!source) { fileExpired.push(f.msgId); continue; }
+              // 1831n: Die eigenen Bytes sind weg — auch das ist ein sicheres
+              // Nein, nur liegt sein Grund auf dem EIGENEN Gerät (**P14**, nicht
+              // P9). Der Eintrag bleibt trotzdem liegen: ohne ihn stünde beim
+              // Absender „zugestellt".
+              if (!source) {
+                await endPendingFileTrying(roomId, f.msgId);
+                forgetContactSend(roomId, 'file', f.msgId);
+                continue;
+              }
               // 1758: wie beim Kreis-Text — Drossel vor dem (langen) Transfer,
               // geräumt von der Quittung. Die Drossel wiegt hier schwerer als
               // beim Text: ohne sie überträgt ein zweiter Nachsende-Weg dasselbe
@@ -1531,8 +1555,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             markPacketSent(fkey);
             const source = await pendingFileSource(f);
             // Bytes weg (Verlauf gelöscht, Medium aufgeräumt): der Eintrag kann
-            // nie mehr zugestellt werden — raus statt ewig mitschleifen.
-            if (!source) { fileExpired.push(f.msgId); forgetContactSend(roomId, 'file', f.msgId); continue; }
+            // nie mehr zugestellt werden.
+            //
+            // 1831n: DAS BEENDET DAS VERSUCHEN, ES ENTFERNT NICHTS MEHR. Der
+            // Grund gehört hier dem Absender selbst — die Datei liegt auf
+            // SEINEM Gerät nicht mehr —, also ist es ein Fall für **P14** und
+            // nicht für P9: er darf genannt werden. Den Satz erfindet diese
+            // Stelle nicht; Wortlaut und Aussehen gehören zur Zustands-Anzeige
+            // (1834u). Bis die steht, bleibt der Fall ohne Satz — aber nicht
+            // ohne Eintrag. Woran die Anzeige ihn erkennt, ist kein gemerkter
+            // Grund, sondern der Eintrag selbst: eine Datei, deren Quelle nicht
+            // mehr auflösbar ist (**P9** bleibt unberührt, es wird nichts
+            // gespeichert).
+            if (!source) {
+              await endPendingFileTrying(roomId, f.msgId);
+              forgetContactSend(roomId, 'file', f.msgId);
+              continue;
+            }
             // Quittiert die Gegenseite Dateien nicht (Alt-Client), trägt dieses
             // Nachsenden keine Quittungs-Kennung — dann steht auch keine Zeit da.
             const ok = await resendFromQueue(
@@ -1556,9 +1595,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 1758: „Gesendet = raus" gilt nur noch für eine Gegenseite OHNE
           // Quittung (1:1-Alt-Client wie Kreis-Alt-Client) — für jede andere
           // räumt die Quittung. Was hier aus der Queue fällt, ist damit „von mir
-          // weg", auch das Verfallene und das am Deckel.
+          // weg". 1831n: Das ist NUR noch dieser eine Fall; ein ausgetretenes
+          // Mitglied und verlorene Bytes beenden das Versuchen, sie entfernen
+          // nichts.
           const fileWeg = [
-            ...await removePendingFiles(roomId, fileExpired),
             ...await removePendingFiles(roomId, fileRemoveNow),
           ];
           markiereKreisWegVonMir([], Promise.resolve(fileWeg));

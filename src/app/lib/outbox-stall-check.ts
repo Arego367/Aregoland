@@ -13,9 +13,26 @@
  * ({@link markContactAccountDeleted}), damit der Nutzer nicht weiter ins Leere
  * schreibt. 404 und Netzfehler ändern nichts.
  *
- * Die wartende Sendung bleibt dabei UNANGETASTET in der Outbox. Die Prüfung
- * erklärt nur, warum nichts ankommt — sie ist kein Aufräumer. Ein Server-Puffer
- * kommt ohnehin nicht in Frage (S2): was wartet, wartet hier.
+ * SEIT 1831 BEENDET EIN EINDEUTIGES NEIN AUCH DAS VERSUCHEN. Gibt es das Konto
+ * nicht mehr, weiß das Gerät sicher, dass nichts ankommt — und dann hört es auf,
+ * statt bis zur Frist weiterzuprobieren (**S2** „Warten hat eine Frist — ein
+ * Nein kommt sofort"). Es gilt für ALLE Sendungen an diesen Kontakt, nicht nur
+ * für die, die die Frage ausgelöst hat.
+ *
+ * **Die Prüfung bleibt trotzdem kein Aufräumer.** Nichts wird entfernt: jede
+ * Sendung bleibt liegen, die Datei samt Bytes, und steht beim Absender als
+ * „nicht zugestellt" (**P16**). Geschrieben wird allein die Frist
+ * (`triesUntil`) — dasselbe Feld, das Uhr, Deckel und Sperre schreiben, also
+ * kein Grund, den eine Oberfläche später doch zeigen könnte (**P9**).
+ *
+ * **Und nur ein EINDEUTIGES Nein zählt** (HTTP 410). Netzfehler, Zeitablauf,
+ * 404, jede Antwort, die nicht genau „gibt es nicht" heißt: der Eintrag wartet
+ * weiter bis zu seiner Frist. Ein voreiliges „nicht zugestellt" nähme dem
+ * Absender eine Sendung, die noch angekommen wäre — im Zweifel wartet sie.
+ *
+ * Ein Server-Puffer kommt ohnehin nicht in Frage (S2): was wartet, wartet hier.
+ * Gefragt wird nichts Neues und gespeichert wird nichts Neues — die Auskunft
+ * wurde schon geholt und schon ausgewertet.
  *
  * Der Stau-Zähler hängt am Kontakt (Geräte-ID), nicht an der einzelnen Nachricht:
  *  - taucht ein Kontakt neu in der Warte-Liste auf, startet seine Uhr,
@@ -32,6 +49,7 @@ import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { writeLocalBackground, localKey } from "@/app/lib/local-store";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
+import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 
 const LEDGER_KEY = localKey("aregoland_outbox_stall", {
   stays: "transport",
@@ -95,12 +113,20 @@ function saveLedger(ledger: StallLedger): void {
 }
 
 /** Alle Kontakt-Geräte, an die aus diesen Rooms gerade etwas wartet. */
-function waitingPeers(rooms: Iterable<string>, selfDeviceId: string): Set<string> {
-  const peers = new Set<string>();
+function waitingPeers(rooms: Iterable<string>, selfDeviceId: string): Map<string, string[]> {
+  // 1831: Geräte-Kennung → die Räume, in denen etwas an sie wartet. Bis dahin
+  // war es nur eine Menge der Kennungen; das Nein muss aber WISSEN, wo die
+  // Sendungen liegen, die es beendet. Mehrere Räume je Kennung gibt es nur,
+  // wenn ein Raum-Name doppelt auftaucht — die Liste kostet nichts und rät
+  // nicht, welcher der eine wäre.
+  const peers = new Map<string, string[]>();
   for (const roomId of rooms) {
     const peerId = getPeerIdFromRoomId(roomId, selfDeviceId);
     // Nur echte Geräte-IDs: Gruppen-/Mock-Rooms haben kein Konto zum Fragen.
-    if (peerId && peerId !== selfDeviceId && isDeviceId(peerId)) peers.add(peerId);
+    if (!peerId || peerId === selfDeviceId || !isDeviceId(peerId)) continue;
+    const bisher = peers.get(peerId);
+    if (bisher) { if (!bisher.includes(roomId)) bisher.push(roomId); }
+    else peers.set(peerId, [roomId]);
   }
   return peers;
 }
@@ -141,7 +167,7 @@ export async function checkStalledOutboxAccounts(
   for (const peerId of Object.keys(ledger)) {
     if (!waiting.has(peerId)) { delete ledger[peerId]; dirty = true; }
   }
-  for (const peerId of waiting) {
+  for (const peerId of waiting.keys()) {
     const entry = ledger[peerId];
     // Uhr starten — und eine in der Zukunft liegende (Gerätezeit zurückgestellt)
     // zurückholen, sonst liefe sie nie ab.
@@ -153,7 +179,7 @@ export async function checkStalledOutboxAccounts(
   if (dirty) saveLedger(ledger);
 
   let marked = false;
-  for (const peerId of waiting) {
+  for (const [peerId, peerRooms] of waiting) {
     const entry = ledger[peerId];
     if (!entry) continue;
     if (now - entry.since < STALL_AFTER_MS) continue;                        // noch kein Stau
@@ -168,9 +194,30 @@ export async function checkStalledOutboxAccounts(
     if (status === null) continue; // keine Antwort → keine Aussage, Merker unberührt
     entry.checkedAt = Date.now();
     saveLedger(ledger);
-    // NUR die eindeutige 410 markiert. Die wartende Sendung bleibt liegen —
-    // sie geht raus, falls das Konto doch je wieder erreichbar ist.
-    if (status === 410) { markContactAccountDeleted(peerId); marked = true; }
+    // NUR die eindeutige 410 zählt. Alles andere — 404, 200, ein Netzfehler,
+    // eine Zeitüberschreitung — lässt die Sendung weiter bis zu ihrer Frist
+    // warten: im Zweifel wartet sie, statt zu früh „nicht zugestellt" zu sagen
+    // (**P16**).
+    if (status === 410) {
+      markContactAccountDeleted(peerId);
+      marked = true;
+      // 1831: Das Versuchen endet — für ALLE Sendungen an diesen Kontakt, nicht
+      // nur für die, die die Frage ausgelöst hat. Entfernt wird nichts; die
+      // Sendungen bleiben liegen und stehen als „nicht zugestellt".
+      //
+      // GEFANGEN, ABER NICHT VERSCHWIEGEN: Eine der vier Warteschlangen liegt
+      // in IndexedDB, und die kann auf einem Gerät fehlen oder gesperrt sein.
+      // Ohne diesen Riegel risse ein solcher Fehler den ganzen Rundgang ab und
+      // die übrigen Kontakte kämen nicht mehr dran. Was dann NICHT passiert,
+      // ist die sichere Seite: die Sendung wartet weiter bis zu ihrer Frist —
+      // sie behauptet nichts (**P16**), sie hört nur später auf.
+      for (const roomId of peerRooms) {
+        try { await endTryingForRoom(roomId); }
+        catch (err) {
+          console.error(`[1831] Das Nein für "${roomId}" konnte nicht geschrieben werden — die Sendung wartet bis zu ihrer Frist weiter:`, err);
+        }
+      }
+    }
   }
 
   if (marked) {

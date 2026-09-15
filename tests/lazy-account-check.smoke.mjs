@@ -10,6 +10,12 @@
 //         HTTP 410 markiert „Gelöschtes Konto"; 404 (Grabstein abgelaufen) und
 //         Netzfehler ändern nichts. Danach ruht die Frage eine Woche. Und die
 //         wartende Sendung bleibt liegen — die Prüfung ist kein Aufräumer.
+//         SEIT 1831 beendet das eindeutige 410 zusätzlich das VERSUCHEN für
+//         alles, was an diesen Kontakt wartet (die Sendung bleibt trotzdem
+//         liegen und steht als „nicht zugestellt"). Gemessen wird das nicht
+//         hier, sondern in `delivery-frist.smoke.mjs` Abschnitt 9a — dieser
+//         Lauf hält weiter die Frage selbst: wann gefragt wird und was eine
+//         unklare Antwort NICHT auslöst.
 //
 //   999b  Rundgang: der Tombstone-Sweep lief bei JEDEM App-Start über alle
 //         bekannten Geräte-Nummern. Jetzt höchstens alle 7 Tage, und nur für
@@ -39,6 +45,39 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.dispatchEvent = () => true;
+
+// 1831: Der Stau-Rundgang beendet bei einem eindeutigen 410 das Versuchen —
+// und dazu gehoert die Datei-Warteschlange, die in IndexedDB liegt. Ohne
+// diesen Eigenbau wuerde der Lauf an einem fehlenden `indexedDB` sterben und
+// haette ueber den Stau gar nichts mehr gesagt. Muster wie in
+// `delivery-frist.smoke.mjs` (**A13**).
+const idbRows = new Map();
+const idbStore = {
+  put: (v, k) => { idbRows.set(k ?? v?.id, v); return {}; },
+  get: (k) => { const r = {}; queueMicrotask(() => { r.result = idbRows.get(k); r.onsuccess?.(); }); return r; },
+  getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = idbRows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+  delete: (k) => { idbRows.delete(k); return {}; },
+  indexNames: { contains: () => true },
+  createIndex: () => {},
+  index: () => ({ openKeyCursor: () => ({}), openCursor: () => ({}) }),
+};
+globalThis.indexedDB = {
+  open: () => {
+    const req = {};
+    queueMicrotask(() => {
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: () => idbStore,
+        transaction: () => { const tx = { objectStore: () => idbStore }; queueMicrotask(() => tx.oncomplete?.()); return tx; },
+        onversionchange: null,
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
 
 // Uhr stellbar machen — der ganze Test hängt an Tages-/Wochen-Abständen.
 const realNow = Date.now;

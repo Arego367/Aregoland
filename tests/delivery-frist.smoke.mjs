@@ -34,6 +34,14 @@
 //      fuenfte baut und sie in `delivery-refusal.ts` vergisst, sendet gegen eine
 //      Sperre weiter — dagegen steht kein Uebersetzer. Beide Seiten werden aus
 //      dem Quelltext ABGELEITET, nicht abgeschrieben.
+//   9. **Das Nein hat mehr als eine Quelle** (1831n). Die Sperre ist nur die
+//      erste; ein GELOESCHTES KONTO, ein AUSGETRETENES MITGLIED und die eigenen
+//      WEGGEFALLENEN BYTES sind ebenso sicher. Alle vier enden gleich — Frist
+//      auf jetzt, Eintrag bleibt liegen —, und die Bedingung, ohne die das
+//      gefaehrlich waere, wird mitgemessen: **nur ein EINDEUTIGES Nein zaehlt.**
+//      Eine unklare Antwort (404, Netzfehler, Zeitablauf) laesst die Sendung
+//      weiter warten; ein voreiliges „nicht zugestellt" naehme dem Absender
+//      etwas, das noch angekommen waere (**P16**).
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -330,6 +338,124 @@ const TAG = 24 * 60 * 60 * 1000;
   const vergessen = [...setzer.keys()].filter((n) => !abgedeckt.has(n));
   ok(vergessen.length === 0,
      `jede Warteschlange haengt am Nein — keine vergessen (${vergessen.join(", ") || "keine"})`);
+}
+
+// ── 9) Das Nein hat mehr als eine Quelle (1831n) ────────────────────────────
+//
+// 9a wird GEFAHREN (der Stau-Lauf ist eine Funktion), 9b und 9c sind
+// QUELLTEXT-HALTE: die beiden Faelle liegen im Nachsende-Zweig des React-Hakens
+// und sind von hier nicht aufrufbar — dieselbe Form, in der auch
+// `kreis-haltbarkeit.smoke.mjs` den Haken misst (**A13**). Gefahren ist dort
+// nichts, und das steht hier, statt dass jemand den Halt fuer eine Runde haelt.
+
+// 9a) Gelöschtes Konto — nur ein eindeutiges Nein zaehlt.
+//
+// DREI KONTAKTE IN EINEM LAUF, drei Antworten. Warum nicht nacheinander mit
+// vorgeschobener Uhr: die Wieder-Frage-Sperre ist sieben Tage lang, und das ist
+// genau die Frist selbst — ein Lauf, der die Uhr dazwischen vorschiebt, misst am
+// Ende die Uhr und haelt sie fuer das Nein. Drei Kontakte trennen die Aussagen
+// sauber, ohne die Uhr ueber die Frist zu heben.
+{
+  store.clear();
+  rows.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+  const stau = await import("../src/app/lib/outbox-stall-check.ts");
+
+  const UNKLAR = "cdcdcdcdcdcdcdcdcdcdcdcd";   // antwortet 404
+  const STUMM  = "dededededededededededede";   // antwortet gar nicht (Netzfehler)
+  const WEG    = "efefefefefefefefefefefef";   // antwortet 410
+  const raumVon = (peer) => [ICH, peer].sort().join(":");
+  const RAEUME = [UNKLAR, STUMM, WEG].map(raumVon);
+
+  for (const peer of [UNKLAR, STUMM, WEG]) {
+    const r = raumVon(peer);
+    chats.savePendingMessage(r, `m-${peer.slice(0, 4)}`, "Wartet");
+    await chats.savePendingFile(r, { msgId: `f-${peer.slice(0, 4)}`, fileData: "QUJD", fileName: "bild.jpg", fileMime: "image/jpeg" });
+    kalender.addCalendarPending(r, {
+      kind: "invite", eventId: `ev-${peer.slice(0, 4)}`, ackId: `ob-${peer.slice(0, 4)}`,
+      invite: { _t: "calendar_invite", event: { id: `ev-${peer.slice(0, 4)}` } },
+    });
+  }
+
+  const zustand = async (peer) => {
+    const r = raumVon(peer);
+    return [
+      chats.loadPendingMessages(r)[0]?.triesUntil,
+      (await chats.loadPendingFiles(r))[0]?.triesUntil,
+      kalender.loadCalendarPending(r)[0]?.triesUntil,
+    ];
+  };
+  const wartetNoch = async (peer) => (await zustand(peer)).every((t) => pipeline.tryingEnded(t) === false);
+  const vorbei = async (peer) => (await zustand(peer)).every((t) => pipeline.tryingEnded(t) === true);
+
+  // Uhr der drei starten, dann ueber den Stau schieben — aber unter der Frist
+  // bleiben, sonst misst der Lauf hinterher die Uhr statt das Nein.
+  await stau.checkStalledOutboxAccounts(RAEUME, ICH);
+  jetzt += stau.STALL_AFTER_MS + 1;
+  ok(stau.STALL_AFTER_MS < pipeline.SEVEN_DAYS_MS,
+     "Vorbedingung: der Stau schlaegt VOR der Frist an — sonst gaebe es diesen Fall gar nicht");
+
+  let gefragt = 0;
+  globalThis.fetch = async (url) => {
+    gefragt++;
+    const id = String(url).split("/").pop();
+    if (id === STUMM) throw new Error("Netz weg");
+    return { status: id === WEG ? 410 : 404 };
+  };
+  stau.resetOutboxStallSession();
+  await stau.checkStalledOutboxAccounts(RAEUME, ICH);
+  ok(gefragt === 3, `Vorbedingung: nach dem Stau wird jeder der drei genau einmal gefragt (${gefragt})`);
+
+  // DIE GEGENPROBEN ZUERST, und sie sind die wichtigeren: eine Antwort, die
+  // nicht genau „gibt es nicht" heisst, darf NICHTS beenden.
+  ok(await wartetNoch(UNKLAR),
+     "eine UNKLARE Antwort (404) beendet nichts — im Zweifel wartet die Sendung (**P16**)");
+  ok(await wartetNoch(STUMM),
+     "…und ein Netzfehler ebenso wenig");
+
+  ok(await vorbei(WEG),
+     "ein GELOESCHTES Konto beendet das Versuchen — und zwar fuer ALLES, was an diesen Kontakt wartet");
+  ok(chats.loadPendingMessages(raumVon(WEG)).length === 1
+     && kalender.loadCalendarPending(raumVon(WEG)).length === 1
+     && (await chats.loadPendingFiles(raumVon(WEG)))[0]?.fileData === "QUJD",
+     "…und nimmt nichts weg, die Datei-Bytes eingeschlossen");
+  delete globalThis.fetch;
+}
+
+// 9b/9c) Ausgetretenes Mitglied und weggefallene eigene Bytes — Quelltext.
+{
+  const flush = readFileSync(resolve(LIB, "../hooks/use-p2p-handlers.ts"), "utf8");
+
+  // Der Halt haengt an der MITGLIEDS-PRUEFUNG selbst, nicht am Namen der
+  // Funktion, die danach aufgerufen wird — sonst ginge er bei einer reinen
+  // Umbenennung rot, ohne dass etwas kaputt waere.
+  const mitgliedsZweige = [...flush.matchAll(/!members\.some\(\(m\) => m\.deviceId === \w+\)\) \{([\s\S]{0,900}?)continue;/g)]
+    .map((m) => m[1]);
+  ok(mitgliedsZweige.length === 2,
+     `Vorbedingung: beide Mitglieds-Pruefungen sind gefunden (Text und Datei, ${mitgliedsZweige.length})`);
+  ok(mitgliedsZweige.every((z) => !/\.push\(/.test(z)),
+     "ein ausgetretenes Mitglied fuellt KEINE Entfern-Liste mehr — aus dem Verschwinden eines Eintrags wuerde beim Absender ein „zugestellt“ (**P16**)");
+  ok(mitgliedsZweige.every((z) => /Trying\(/.test(z)),
+     "…es beendet stattdessen das Versuchen, wie die Sperre es tut");
+
+  // Und die eigenen Bytes: beide `!source`-Zweige (Kreis und 1:1).
+  const byteZweige = [...flush.matchAll(/if \(!source\) \{([\s\S]{0,600}?)continue;/g)].map((m) => m[1]);
+  ok(byteZweige.length === 2,
+     `Vorbedingung: beide Bytes-weg-Zweige sind gefunden (${byteZweige.length})`);
+  ok(byteZweige.every((z) => !/\.push\(/.test(z)),
+     "eine Datei ohne Bytes fliegt nicht mehr still weg");
+  ok(byteZweige.every((z) => /Trying\(/.test(z)),
+     "…sondern hoert auf zu versuchen und bleibt liegen");
+
+  // Die Gegenprobe zu beidem: die Entfern-Listen, die es noch GIBT, sind die
+  // eine, die bleiben darf — „gesendet = raus" gegen eine Gegenseite ohne
+  // Quittung. Ohne diese Zeile hiesse „kein push" vielleicht nur, dass jemand
+  // den ganzen Zweig geloescht hat.
+  ok(/removePendingMessages\(roomId, cappedRemove\)/.test(flush)
+     && /removePendingFiles\(roomId, fileRemoveNow\)/.test(flush),
+     "Gegenprobe: der eine Fall, der entfernen DARF, entfernt weiter");
+  ok(!/\bconst expired: string\[\]/.test(flush) && !/\bconst fileExpired: string\[\]/.test(flush),
+     "…und die zwei Verfalls-Listen gibt es gar nicht mehr");
 }
 
 Date.now = echteUhr;

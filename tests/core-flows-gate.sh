@@ -7157,6 +7157,26 @@ SMOKE_TESTS=(
   #        Datei-Warteschlange -> der Nein-Halt UND der statische; ein
   #        abgelaufener Eintrag wird trotzdem gesendet -> der Flush-Halt; eine
   #        wartende Zeile bekommt `nothing-waits` -> 6 Halte.
+  #        SEIT 1831n HAT DAS NEIN MEHR ALS EINE QUELLE, und der Lauf misst sie
+  #        mit: ein GELOESCHTES KONTO (gefahren ueber den Stau-Lauf, drei
+  #        Kontakte in EINEM Durchgang — 404, Netzfehler, 410 —, weil die
+  #        Wieder-Frage-Sperre genau so lang ist wie die Frist selbst und ein
+  #        Lauf mit vorgeschobener Uhr am Ende die Uhr messen wuerde), ein
+  #        AUSGETRETENES MITGLIED und die eigenen WEGGEFALLENEN BYTES
+  #        (Quelltext-Halte: beide liegen im Nachsende-Zweig des Hakens und sind
+  #        von hier nicht aufrufbar — dieselbe Form wie in
+  #        `kreis-haltbarkeit.smoke.mjs`, **A13**; das steht auch im Kopf des
+  #        Laufs, damit niemand den Halt fuer eine Runde haelt). Der Halt haengt
+  #        an der MITGLIEDS-PRUEFUNG und am `!source`-Zweig selbst, nicht am
+  #        Namen der danach gerufenen Funktion — eine reine Umbenennung bleibt
+  #        gruen. Mitgemessen wird die Bedingung, ohne die das gefaehrlich waere:
+  #        nur ein EINDEUTIGES Nein (410) zaehlt, 404 und Netzfehler lassen die
+  #        Sendung weiter warten (**P16**).
+  #        Vier weitere Mutanten je 3/3 rot: gegen ein geloeschtes Konto wird
+  #        weiterversucht -> der Konto-Halt; jede Antwort kippt statt nur der
+  #        eindeutigen -> der 404-Halt; ein ausgetretenes Mitglied fuellt wieder
+  #        eine Entfern-Liste -> 2 Halte; eine Datei ohne Bytes fliegt wieder
+  #        still weg -> 2 Halte. Heil weiter 0/3 rot.
   #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
