@@ -1100,7 +1100,11 @@ ok(true, "Ergebnis: der Beleg folgt der MITGLIEDS-Beglaubigung, nicht der eigene
   //
   // ⚠️ DIE MITGLIEDS-SEITE HÄNGT AN DREI ZEILEN, NICHT AN EINER — darum erreicht
   // dort kein Ein-Zeilen-Mutant DIESE HALTE. Auch hier gilt: „diese Halte", nicht
-  // „der Lauf" (Befund des Prüfers, 1657v). Gemessen, je 3 Läufe:
+  // „der Lauf" (Befund des Prüfers, 1657v). Gemessen, je 3 Läufe — die
+  // Mutanten-Paare von mir gegen acc4d813 (1657s), das Gegenprüfen allein
+  // gegen b9d6a508 (1657w); vom Prüfer unabhängig gegen 27afe316 und
+  // e8879997 bestätigt (1657v/y). Die Quell-Module sind zwischen diesen
+  // Ständen unverändert (vom Prüfer nachgesehen, 1657y):
   //   `cand.accountKeyCert`-Bedingung ALLEIN heraus
   //        → neue Halte grün, Lauf grün (der `!accountKeyCert`-Riegel fängt es).
   //   Suche + Riegel zusammen

@@ -5394,8 +5394,12 @@ SMOKE_TESTS=(
   #        sagt AUSDRUECKLICH nichts ueber den ganzen Lauf. Genau daran ist ihre
   #        erste Fassung gescheitert: dort stand „nur `attestableDevices` ->
   #        gruen", und das las sich als Aussage ueber den Lauf. Gemessen ist der
-  #        Lauf dabei ROT (Befund des Pruefers, 1657v; von mir gegen 27afe316
-  #        nachgemessen, 3/3):
+  #        Lauf dabei ROT (Befund des Pruefers, 1657v, gegen 27afe316; von mir
+  #        gegen b9d6a508 nachgemessen, 3/3; vom Pruefer nochmals gegen
+  #        e8879997 bestaetigt, 1657y). Die Basis steht hier ausgeschrieben,
+  #        weil genau diese Zeile sie zuerst falsch trug — sie schrieb mir die
+  #        Basis des Pruefers zu, waehrend Lauf-Kopf und Card die richtige
+  #        nannten:
   #          nur `attestableDevices`  Lauf 2 ROT — aber an ALTEN Halten („die
   #                                   Liste geht ohne Beweis hinaus",
   #                                   „abgebrochener Touch"); an den neuen: 0
