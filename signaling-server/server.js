@@ -3138,6 +3138,12 @@ async function initDb() {
   // dieser Stelle dann NICHTS mehr, und diese server-seitige Leser-Liste
   // (Sozialgraph-Metadaten im Klartext) wird ersatzlos entfernt. Bis dahin
   // nichts umbauen und nicht erweitern.
+  // 1670: Keine neue Spalte, keine neue Datenart — aber ein zweiter Schreiber:
+  // die Zusage an `/join-request/respond` trägt den Aufgenommenen in die
+  // `__call__`-Zeile ein, bis die nächste Publikation des Gründers die Zeile
+  // ersetzt (`zusageInListeEintragen`). Seit 1535/1670 hängt an dieser Zeile die
+  // Zugehörigkeit zum Haus; „keine Zeile" heißt dafür NICHT offen, sondern
+  // „keine erkennbare Mitgliedschaft" (`idIsSpaceInsider`).
   db.run(`
     CREATE TABLE IF NOT EXISTS space_channel_acl (
       space_id    TEXT NOT NULL,
@@ -6490,16 +6496,109 @@ function provenSpaceInsider(req, spaceId) {
 // gilt nicht (S17).
 function idIsSpaceInsider(callerId, spaceId) {
   if (!callerId || !spaceId) return false;
-  const founderId = getSpaceFounderId(spaceId);
-  if (founderId) {
-    if (String(callerId) === founderId) return true;
+  return hausZugehoerigkeitsPruefer(spaceId)(callerId);
+}
+
+// Dieselbe Regel als Prüfer über ein Haus: Gründer und Liste werden EINMAL
+// gelesen, danach kostet eine Kennung einen Mengen-Zugriff — und nur wer darin
+// nicht direkt steht, die Konto-Auflösung. Getrennt von `idIsSpaceInsider`, weil
+// die Zustell-Schleife (1670, seit dort der Chat durchläuft) dieselbe Frage für
+// jeden Empfänger jedes Rahmens stellt. Die Regel selbst steht nur HIER.
+function hausZugehoerigkeitsPruefer(spaceId) {
+  const founderId = spaceId ? getSpaceFounderId(spaceId) : null;
+  const readers = spaceId ? loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL) : null;
+  return (callerId) => {
+    if (!callerId) return false;
+    const id = String(callerId);
+    if (founderId && id === founderId) return true;
+    if (readers && readers.has(id)) return true;
+    if (!founderId && !readers) return false;
     try {
-      if (collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId)) return true;
+      const konto = collectPermittedAccountDeviceIds(callerId).map(String);
+      if (founderId && konto.includes(founderId)) return true;
+      if (readers && konto.some(k => readers.has(k))) return true;
     } catch {}
+    return false;
+  };
+}
+
+// ── 1670: Die Zusage trägt den Aufgenommenen selbst in die Liste ein ─────────
+//
+// Die Zugehörigkeit kennt der Server aus der Liste unter `__call__`, und die
+// publiziert das Gründer-Hauptgerät (`/space-channel-acl`). Seit `space-chat:`
+// an ihr hängt, hieße das: ein eben Aufgenommener kommt in keinen Kanal — auch
+// nicht in den Willkommens-Kanal, für den er da ist —, bis dieses Gerät wieder
+// läuft. Nimmt ein Admin auf, ist das Gründer-Gerät gar nicht beteiligt; nimmt
+// der Gründer über die Meldung auf, publiziert erst das Haus-Fenster der App.
+//
+// Die Zusage ist der Moment, in dem der Server beides schon weiß: der
+// Antragsteller hat für GENAU dieses Haus unterschrieben (`/join-request`, 1157),
+// und der Zusagende hat für GENAU diese Anfrage unterschrieben und ist ihr
+// Adressat. Fehlt nur noch, dass der Zusagende selbst zum Haus gehört — sonst
+// nähme ein Fremder seinen Komplizen in ein fremdes Haus auf, indem er sich die
+// Anfrage an sich selbst adressieren lässt. Das prüft dieselbe eine Regel
+// (`idIsSpaceInsider`). WELCHE Rolle er hat, weiß der Server nicht und soll es
+// nicht (Card 6.14: der Server kennt keine Rollen, das Einladungs-Recht eines
+// Admins ist gebaut) — dieselbe Grenze wie am Einladungscode.
+//
+// Ein Mitglied, das so einen Fremden hineinbringt, hätte ihm den Verkehr ohnehin
+// weiterreichen können; eine neue Tür ist das nicht. Der Gebannte kommt nicht
+// hinein (der Bann nimmt jeden Grund, auch diesen).
+//
+// EINGETRAGEN wird in die Zeile, die es schon gibt — keine neue Datenart, keine
+// neue Frist: die Kennung steht dort, wo sie nach der nächsten Publikation des
+// Gründers ohnehin stünde. Diese Publikation ersetzt die Zeile ganz (atomar,
+// wie immer) und ist damit wieder allein die Wahrheit: wer dann nicht mehr
+// darin steht, ist draußen. Das ist gewollt — ein Entfernen durch den Gründer
+// muss wirken, auch wenn die Zusage jünger war als sein letzter Stand.
+//
+// DER PREIS, benannt: startet ein Gründer-Gerät, das die Aufnahme noch nicht
+// kennt, publiziert es zuerst seinen alten Stand und nimmt den Neuen damit kurz
+// wieder heraus — bis der Haus-Abgleich die Aufnahme bringt und das Gerät neu
+// publiziert. Eine offene Kanal-Leitung bleibt dabei stehen (die Zustellung
+// fragt je Rahmen und setzt von selbst wieder ein); nur ein Beitritt genau in
+// diesem Fenster wird abgewiesen.
+//
+// Liefert true, wenn eingetragen (oder schon enthalten), sonst false. Wirft nie
+// — die Zusage selbst ist zu diesem Zeitpunkt schon gespeichert und darf an
+// diesem Zusatz nicht scheitern.
+function zusageInListeEintragen(spaceId, antragstellerId, zusagerId) {
+  if (!db || !spaceId || !antragstellerId || !zusagerId) return false;
+  try {
+    if (!idIsSpaceInsider(String(zusagerId), String(spaceId))) return false;
+    if (findActiveSpaceBan(String(spaceId), String(antragstellerId))) return false;
+    const rows = db.exec(
+      `SELECT reader_ids FROM space_channel_acl WHERE space_id = ? AND channel_id = ? LIMIT 1`,
+      [String(spaceId), CALL_ACL_CHANNEL],
+    );
+    const nowIso = new Date().toISOString();
+    if (rows.length && rows[0].values.length) {
+      let leser = [];
+      try { leser = JSON.parse(rows[0].values[0][0]); } catch {}
+      if (!Array.isArray(leser)) leser = [];
+      if (leser.includes(String(antragstellerId))) return true;
+      // Dieselbe Obergrenze wie beim Publizieren — eine Liste, die über die
+      // Zusage wächst, darf nicht größer werden, als der Gründer sie schreiben
+      // dürfte.
+      if (leser.length >= 5000) return false;
+      leser.push(String(antragstellerId));
+      db.run(
+        `UPDATE space_channel_acl SET reader_ids = ?, updated_at = ? WHERE space_id = ? AND channel_id = ?`,
+        [JSON.stringify(leser), nowIso, String(spaceId), CALL_ACL_CHANNEL],
+      );
+      return true;
+    }
+    // Noch nie publiziert (ein Gründer, dessen Hauptgerät seit dem Anlegen nicht
+    // lief). Die Zeile entsteht mit der höchsten Fassung, die das Haus schon
+    // trägt — die nächste echte Publikation liegt darüber und ersetzt sie.
+    db.run(
+      `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      [String(spaceId), CALL_ACL_CHANNEL, JSON.stringify([String(antragstellerId)]), loadSpaceAclVersion(String(spaceId)), nowIso],
+    );
+    return true;
+  } catch {
+    return false;
   }
-  const readers = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
-  if (readers && callJoinerIsMember(readers, callerId)) return true;
-  return false;
 }
 
 // 1273 Schritt D: derselbe Nachweis, aber nur für den Gründer — für die Wege, die
@@ -7915,21 +8014,42 @@ function nodeSocketMayReceiveWsRoom(ws, roomId) {
 // Infrastruktur statt als Mensch — und ihre Regel (eigenes Haus, Zuschnitt,
 // Erlaubnisliste) steht seit 1273 Schritt R an Beitritt UND Fan-Out.
 //
-// WAS HIER ABSICHTLICH NICHT STEHT: `space-chat:`. Der Raum trägt seine eigene
-// Kanal-Erlaubnisliste (182k) und ist ausdrücklich fail-OPEN für offene Kanäle
-// — dort ist „keine Liste" die Aussage „dieser Kanal ist nicht beschränkt".
-// Ihn mit demselben Riegel zu belegen ist eine andere Entscheidung mit einer
-// anderen Folge und gehört gemessen, nicht nebenbei mitgenommen (gemeldet).
+// ── 1670: `space-chat:` gehört mit dazu — jeder Kanal, auch der offene ──────
 //
-// 1660: gemessen, und die Ausnahme hält — mit EINER Naht. Der Sentinel
-// `space-chat:<Haus>:__call__` ist kein Kanal, sondern der Ort der
-// Anwesenheits-Allowlist selbst; er ist nie offen, also trägt der Grund der
-// Ausnahme bei ihm nicht. Er fällt darum doch unter diese Regel — nicht über
-// die Präfix-Liste hier, sondern über den Nachsatz in
-// `mitgliedsGegateteHausKennung`, wo auch die Messung steht. Die allgemeine
-// `space-chat:`-Frage (soll der GLOBALE Kanal ein Vorraum bleiben, den jeder
-// Angemeldete betritt?) ist davon unberührt und liegt auf eigenem Deckblatt.
-const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:'];
+// Hier stand bis 1670 „WAS HIER ABSICHTLICH NICHT STEHT: `space-chat:`" — der
+// Raum trage seine eigene Kanal-Erlaubnisliste (182k) und sei für offene Kanäle
+// ausdrücklich fail-OPEN. Gemessen (Tester, 1670/1660c): genau das ließ jeden
+// angemeldeten Fremden in den Willkommens-Kanal (`ch-global-<Haus>`) und in jeden
+// vom Gründer „Auch für Gäste sichtbar" gestellten Kanal eines fremden Hauses. Er
+// bekam `joined` mit `peers`, jede Nachricht wörtlich (verschlüsselt, S1 hielt)
+// und laufend `peer_joined`/`peer_left` — die Anwesenheit des Hauses in Echtzeit.
+// Der Kanalname ist dabei kein Geheimnis, er wird aus der Haus-Kennung gerechnet
+// (`createGlobalChannel`), und offene Kanäle bekommen nie eine Leser-Liste
+// (`computeRestrictedChannelAcls` überspringt sie).
+//
+// WARUM DAS KEIN VORRAUM FÜR FREMDE WAR. Der „Gast", für den der offene Kanal da
+// ist, ist die unterste ROLLE im Haus (`SpaceRole` guest, „Wartezimmer"), kein
+// Mensch von draußen: „Gäste sehen diesen Inhalt schon vor der Rollen-Zuweisung"
+// sagt der Schalter dem Gründer. Kein Client-Weg führt ein Nicht-Mitglied in
+// diesen Raum — die App baut ihn nur aus Kanälen lokal liegender Häuser, und die
+// öffentliche Haus-Seite öffnet keinen Socket. Der Vorraum bleibt also, wo er
+// gemeint ist: im Haus, an der Rolle.
+//
+// ZWEI FRAGEN, ZWEI STELLEN. Diese Regel fragt „gehört er zum Haus?" — für JEDEN
+// Kanal gleich. Die Kanal-Erlaubnisliste (182k) fragt danach, am Beitritt
+// weiter unten, „darf dieses Mitglied DIESEN beschränkten Kanal lesen?". Ihr
+// `channel_access_denied` erreicht damit nur noch Zugehörige: wer nicht zum Haus
+// gehört, ist vorher mit demselben `4001` abgewiesen, den auch ein Haus bekommt,
+// das es nicht gibt. Der Sentinel `space-chat:<Haus>:__call__` (1660) braucht
+// darum keinen Nachsatz mehr — er fällt unter dieselbe Zeile wie jeder Kanal.
+//
+// DER FRISCH AUFGENOMMENE. Die Zugehörigkeit kennt der Server aus der Liste, die
+// das Gründer-Gerät publiziert — ein eben Aufgenommener stünde dort erst, wenn
+// dieses Gerät wieder läuft. Am Willkommens-Kanal träfe das genau den, für den er
+// da ist. Darum trägt die ZUSAGE selbst ihn ein (`zusageInListeEintragen`, an
+// `POST /join-request/respond`): wer aufnimmt, ist in diesem Moment online, der
+// Gründer muss es nicht sein.
+const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:', 'space-chat:'];
 
 // Haus-Kennung eines mitglieds-gegateten Raums — oder null, wenn dieser Raum
 // gar nicht darunter fällt. Bewusst eigen statt `parseSpaceIdFromWsRoom`: jene
@@ -7940,63 +8060,73 @@ function mitgliedsGegateteHausKennung(roomId) {
   for (const praefix of MITGLIEDS_GEGATETE_RAUM_PRAEFIXE) {
     if (roomId.startsWith(praefix)) return roomId.slice(praefix.length).split(':')[0] || null;
   }
-  // ── 1660: der Sentinel-Kanal ist kein Kanal ────────────────────────────────
-  //
-  // Die Ausnahme fuer `space-chat:` weiter oben gilt dem fail-OPEN fuer OFFENE
-  // Kanaele — dort ist "keine Liste" die Aussage "nicht beschraenkt". Genau das
-  // machte diese eine Tuer zum Existenz-Melder: an einem echten Haus liegt unter
-  // `__call__` immer eine Liste (der Gruender publiziert sie bei jeder Aenderung
-  // an der Mitglieder-Liste), an einem erfundenen nie. Gemessen (Tester, 1660c):
-  // echtes Haus -> `channel_access_denied`, Phantom -> `joined`; 5000 geratene
-  // Kennungen in 2046 ms, 0 abgewiesen, 1 Treffer, 0 Fehltreffer.
-  //
-  // `__call__` ist aber gar kein Kanal, sondern der Sentinel, unter dem die
-  // Anwesenheits-Allowlist des Hauses liegt (`CALL_ACL_CHANNEL`) — er ist nie
-  // offen, und kein Client tritt ihm je bei: client-seitig steht die Konstante
-  // NUR da, wo die ACL-Zeile gebaut wird (`spaces-domain.ts`). Also faellt er
-  // nicht unter die `space-chat:`-Ausnahme, sondern unter dieselbe Regel wie
-  // `space-meta:` — und damit auf dieselbe Antwort fuer beide Lagen.
-  //
-  // (Wer das nachmisst: `spaces-domain.ts` traegt ein NUL-Byte, ripgrep und
-  // `grep` ohne `-a` schneiden sie still ab. Ohne `-a` sieht es aus, als gaebe
-  // es die Konstante client-seitig nicht.)
-  if (roomId.startsWith('space-chat:')) {
-    const teile = roomId.slice('space-chat:'.length).split(':');
-    if (teile[1] === CALL_ACL_CHANNEL) return teile[0] || null;
-  }
   return null;
 }
 
-// Darf dieser Socket in diesem Haus-Raum sitzen — JETZT, in diesem Moment?
+// Darf dieser Empfänger diesen Haus-Raum bekommen — JETZT, in diesem Moment?
 //
-// Bewusst ohne Zwischenspeicher: die Frage wird bei jedem Zustellen neu
-// gestellt, weil genau das der Unterschied zwischen „widerrufbar" und „einmal
-// hineingelassen" ist. Ein Zwischenspeicher mit Frist wäre ein Widerruf mit
-// Verzögerung, und einer mit Ereignis-Auslösern wäre nur so gut wie die Liste
-// der Ereignisse, an die jemand gedacht hat. Der Preis ist bezahlbar: an diesen
-// zwei Räumen läuft der seltene Verkehr (Versions-Probe, MLS-Commit), nicht der
-// Chat — derselbe Schluss, den 1273 Schritt R für den Knoten-Fan-Out gezogen
-// hat, der hier direkt daneben pro Empfänger dieselbe Sorte Abfrage macht.
-function socketDarfInHausRaum(peer, roomId) {
+// DIE EINE STELLE für diese Frage. Beitritt, Zustellen, Anwesenheit und der
+// Helfer-Fan-Out fragen alle hier; wer eine weitere Bedingung an den Empfang
+// hängt (1698: FSK am Chat), hängt sie HIER an und hat sie damit an allen vier
+// Wegen. Zwei Stellen, die je eine eigene Frage stellen, wären die nächsten, die
+// auseinanderlaufen (A20).
+//
+// Gebaut als Prüfer je Raum statt als Funktion je Empfänger: das Haus (Gründer,
+// Liste) wird EINMAL gelesen, danach kostet ein Empfänger einen Mengen-Zugriff
+// und die Bann-Abfrage. Seit 1670 läuft hier der Chat durch — jeder Rahmen, auch
+// jedes Datei-Stück, an jeden Empfänger. Vorher las jeder Empfänger das Haus neu.
+//
+// Bewusst ohne Zwischenspeicher ÜBER den einen Rahmen hinaus: die Frage wird bei
+// jedem Zustellen neu gestellt, weil genau das der Unterschied zwischen
+// „widerrufbar" und „einmal hineingelassen" ist. Ein Zwischenspeicher mit Frist
+// wäre ein Widerruf mit Verzögerung, und einer mit Ereignis-Auslösern wäre nur
+// so gut wie die Liste der Ereignisse, an die jemand gedacht hat. Der Prüfer lebt
+// genau einen Beitritt, einen Rahmen oder eine Anwesenheits-Meldung lang.
+//
+// Liefert null für einen Raum, der nicht mitglieds-gegatet ist.
+function hausRaumEmpfaengerPruefer(roomId) {
   const spaceId = mitgliedsGegateteHausKennung(roomId);
-  if (!spaceId) return true;   // kein mitglieds-gegateter Raum
-  if (wsNodeSessions.get(peer)) return nodeSocketMayReceiveWsRoom(peer, roomId);
-  const session = wsSessions.get(peer);
-  // S17: was ein Aufrufer über sich behauptet, gilt nicht. Ohne nachgewiesene
-  // Sitzung ist die Geräte-Kennung frei gewählt — dann trüge die Zugehörigkeits-
-  // Frage darunter gar nichts.
-  if (!session || !session.auth_owner || !session.device_id) return false;
-  if (findActiveSpaceBan(spaceId, session.device_id)) return false;
-  try { return idIsSpaceInsider(session.device_id, spaceId); } catch { return false; }
+  if (!spaceId) return null;
+  const geraetDarf = hausGeraetPruefer(spaceId);
+  return (peer) => {
+    if (wsNodeSessions.get(peer)) return nodeSocketMayReceiveWsRoom(peer, roomId);
+    const session = wsSessions.get(peer);
+    // S17: was ein Aufrufer über sich behauptet, gilt nicht. Ohne nachgewiesene
+    // Sitzung ist die Geräte-Kennung frei gewählt — dann trüge die Zugehörigkeits-
+    // Frage darunter gar nichts.
+    if (!session || !session.auth_owner || !session.device_id) return false;
+    return geraetDarf(session.device_id);
+  };
+}
+
+// Dieselbe Frage für eine NACHGEWIESENE Geräte-Kennung ohne Raum-Leitung — der
+// Helfer-Fan-Out kennt nur das Gerät hinter dem Helfer (`helper.device_id`, per
+// Signatur bewiesen), nicht eine Sitzung im Raum. Bann zuerst: er nimmt jeden
+// Grund, auch den des Gründers.
+function hausGeraetPruefer(spaceId) {
+  let zugehoerig = null;
+  return (deviceId) => {
+    if (!deviceId) return false;
+    try { if (findActiveSpaceBan(spaceId, deviceId)) return false; } catch { return false; }
+    if (!zugehoerig) zugehoerig = hausZugehoerigkeitsPruefer(spaceId);
+    try { return zugehoerig(deviceId); } catch { return false; }
+  };
+}
+
+function socketDarfInHausRaum(peer, roomId) {
+  const pruefer = hausRaumEmpfaengerPruefer(roomId);
+  return pruefer ? pruefer(peer) : true;
 }
 
 // Die Anwesenden eines Raums, die einander sehen dürfen. `null` für jeden Raum,
 // der nicht mitglieds-gegatet ist — dort bleibt die Zählung unverändert
 // `room.size`, ohne eine einzige zusätzliche Abfrage.
 function sichtbareRaumAnwesende(room, roomId) {
-  if (!room || !mitgliedsGegateteHausKennung(roomId)) return null;
+  if (!room) return null;
+  const pruefer = hausRaumEmpfaengerPruefer(roomId);
+  if (!pruefer) return null;
   const sichtbar = [];
-  for (const peer of room) if (socketDarfInHausRaum(peer, roomId)) sichtbar.push(peer);
+  for (const peer of room) if (pruefer(peer)) sichtbar.push(peer);
   return sichtbar;
 }
 
@@ -8212,14 +8342,29 @@ function relayToSpaceSfuNodes(spaceId, payloadText) {
 // seinen Helfer aktiviert, vermittelt den gesamten Raum-Verkehr seines Hauses,
 // nicht einzelne Kanäle. Liefert die lebendigen Helfer-Sockets eines Spaces,
 // ohne den Absender selbst.
+//
+// 1670: … und nur die, deren Gerät zum Haus GEHÖRT. Die Anmeldung (`helper_sub`)
+// beweist allein die eigene Kennung, nicht die Zugehörigkeit — „die Founder/
+// Admin-Gate ist clientseitig". Ein angemeldeter Fremder, der sich für eine
+// fremde Haus-Kennung als Helfer meldete, bekam damit jede Kopie des Haus-
+// Verkehrs: offene Kanäle, die Meta-Leitung, den Anruf-Fan-Out — am Beitritts-
+// Riegel vorbei, ohne je einem Raum beizutreten. Ein Riegel auf einem von
+// mehreren Wegen ist keiner (S12). Gefiltert wird HIER und nicht an der
+// Anmeldung: dort wäre ein Nein die Auskunft „dieses Haus gibt es", und die
+// Mitgliedschaft ändert sich laufend — ein beim Anmelden Zugehöriger kann es beim
+// Zustellen schon nicht mehr sein. Die Frage ist dieselbe wie im Raum
+// (`hausGeraetPruefer`).
 function getHelperSocketsForSpace(spaceId, sourceWs) {
   if (!spaceId) return [];
   const sockets = helperSocketsBySpaceId.get(spaceId);
   if (!sockets || sockets.size === 0) return [];
   const result = [];
+  let geraetDarf = null;
   for (const ws of sockets) {
     if (ws.readyState !== 1) continue;
     if (ws === sourceWs) continue;
+    if (!geraetDarf) geraetDarf = hausGeraetPruefer(spaceId);
+    if (!geraetDarf(wsHelperSessions.get(ws)?.device_id)) continue;
     result.push(ws);
   }
   return result;
@@ -17176,6 +17321,12 @@ const server = createServer(async (req, res) => {
           WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
         [action, respondSealed, new Date().toISOString(), user_id, space_id, gruender_id],
       );
+
+      // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
+      // Liste — ohne dass das Gründer-Gerät dafür laufen muss (Begründung bei
+      // `zusageInListeEintragen`). An der Antwort ändert das nichts: sie sagt
+      // nicht, ob der Zusagende zum Haus gehört.
+      if (action === 'approve') zusageInListeEintragen(space_id, user_id, gruender_id);
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
       const notify = JSON.stringify({
@@ -30673,7 +30824,12 @@ wss.on('connection', (ws, req) => {
       // hat eine vom Gründer publizierte Leser-Allowlist; wer nicht drinsteht,
       // wird gar nicht erst in die Kanal-Leitung gelassen (keine Rolle → keine
       // Daten, weniger Verkehr). Nur space-chat-Räume tragen eine channelId;
-      // space-meta sowie Kanäle ohne Allowlist (global/öffentlich) bleiben offen.
+      // Kanäle ohne Allowlist (global/öffentlich) sind hier nicht beschränkt.
+      // 1670: „nicht beschränkt" heißt offen für die ZUGEHÖRIGEN, nicht für
+      // jeden — wer nicht zum Haus gehört, ist schon am Riegel oben mit `4001`
+      // abgewiesen. Das `channel_access_denied` hier erreicht damit nur noch ein
+      // Mitglied ohne Rolle für diesen Kanal; ihm sagt es nichts, was es nicht
+      // weiß (das Haus kennt es), und es starrt nicht auf eine stumme Leitung.
       // 1273 Schritt A: dieselbe Lesart wie beim Bann darüber — Mensch oder
       // Knoten, nicht Riegel. Der Riegel steht oben.
       if (isSpaceChat && wsSessions.get(ws)) {
@@ -32212,10 +32368,14 @@ wss.on('connection', (ws, req) => {
     // `senderSession.device_id`); der Fan-Out an die Empfänger lief ungefiltert.
     // Das ist genau das gemessene „wer sitzt, bleibt sitzen": ein aus dem Haus
     // entfernter Mensch bekam die nächste Versions-Probe weiter zugestellt, und
-    // selbst der Bann sperrte nur den neuen Beitritt. Läuft nur an den zwei
+    // selbst der Bann sperrte nur den neuen Beitritt. Läuft nur an den
     // mitglieds-gegateten Präfixen an — für jeden anderen Raum ist der Aufruf
     // ein Präfix-Vergleich und sonst nichts.
-    const pruefeZugehoerigkeit = mitgliedsGegateteHausKennung(relayRoom) !== null;
+    // 1670: der Prüfer wird EINMAL je Rahmen gebaut — seit `space-chat:` hier
+    // mitläuft, geht jede Chat-Nachricht und jedes Datei-Stück durch diese
+    // Schleife, und das Haus je Empfänger neu zu lesen hieße, es je Rahmen so oft
+    // zu lesen, wie Leitungen im Raum sitzen.
+    const empfaengerDarf = hausRaumEmpfaengerPruefer(relayRoom);
     // ── 1315: Im Inbox-Raum hört nur zu, wer die Kennung IST ─────────────────
     //
     // DER BEFUND (gemessen). Dem Beitritt zu `inbox:<id>` steht kein Riegel
@@ -32254,7 +32414,7 @@ wss.on('connection', (ws, req) => {
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
-        if (pruefeZugehoerigkeit && !socketDarfInHausRaum(peer, relayRoom)) continue;
+        if (empfaengerDarf && !empfaengerDarf(peer)) continue;
         if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
         if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer) !== absenderKennung)) continue;
         if (!hasRoomTag && peer._isMux) {

@@ -241,7 +241,26 @@ async function run() {
   assertEq(res?.space_id, SPACE, 'helper_sub_ok carries space_id');
 
   // — 5. Chat-Fan-Out: Sender postet, Helfer (kein Knoten) erhält Kopie —
+  //
+  // 1670: Haus-Verkehr bekommt nur, wer zum Haus GEHÖRT — am Raum wie am
+  // Helfer-Fan-Out. Das Haus wird darum hier verankert und die Anwesenheits-
+  // Liste nennt jeden, der unten sendet, anruft oder Helfer ist. Ohne das wären
+  // die Abwesenheits-Zeilen weiter unten („kein Replay", „keine Kopie nach
+  // unsub") auch ohne Puffer-Freiheit grün — sie bekämen schlicht als Fremde
+  // nichts. Dass ein FREMDER Helfer nichts bekommt, misst
+  // `haus-kanal-mitgliedschaft.smoke.mjs`.
+  const founder = founderIdentity.deviceId;
+  await (await authUser(founder, founderIdentity)); // pubkey registrieren
+  await verankereHaus(BASE, SPACE, founder, founderIdentity);
   const senderIdentity = await generateIdentity();
+  const callerIdentity = await generateIdentity();
+  const caller2Identity = await generateIdentity();
+  const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
+  const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
+  await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity, [
+    helperId, senderIdentity.deviceId, callerIdentity.deviceId, caller2Identity.deviceId,
+    probe1Identity.deviceId, helper2Identity.deviceId,
+  ]);
   const sender = await authUser(senderIdentity.deviceId, senderIdentity);
   await joinRoom(sender, CHAN);
   helperLog.length = 0;
@@ -250,21 +269,8 @@ async function run() {
   assertTrue(helperLog.find((m) => m._t === 'msg' && m.id === 'm-chat-1'), 'helper received chat copy (no node)');
 
   // — 6. Knoten-Vorrang: mit Haus-Knoten online erhält Helfer KEINE Chat-Kopie —
-  const founder = founderIdentity.deviceId;
-  await (await authUser(founder, founderIdentity)); // pubkey registrieren
-  // 1273 Schritt R: Haus verankern, bevor ein Knoten gebunden wird — ohne Anker
-  // kennt der Server keinen Gründer und lehnt das Binden ab.
-  await verankereHaus(BASE, SPACE, founder, founderIdentity);
-  // 1660: Der Anruf-Beitritt haengt seitdem an der ZUGEHOERIGKEIT und ist
-  // fail-closed (Card 6.120) — ohne publizierte Anwesenheits-Liste kommt
-  // ausser dem Gruender niemand hinein, und die Abweisung ist STILL. Die zwei
-  // Anrufer stehen darum hier schon fest und in der Liste; ihr Beitritt ist der
-  // AUFBAU fuer die Knoten-/Helfer-Zusicherungen weiter unten, nicht ihr
-  // Gegenstand.
-  const callerIdentity = await generateIdentity();
-  const caller2Identity = await generateIdentity();
-  await publiziereAnwesenheitsListe(BASE, SPACE, founder, founderIdentity,
-    [callerIdentity.deviceId, caller2Identity.deviceId]);
+  // 1273 Schritt R / 1660: Anker und Anwesenheits-Liste stehen seit 1670 schon
+  // vor Schritt 5 — der Knoten braucht den Gründer, der Anruf die Liste.
   const node = await pairNode({ spaceId: SPACE, founder, founderIdentity });
   const nodeWs = await nodeAuth(node.identity, node.node);
   const nodeLog = attachRecorder(nodeWs);
@@ -301,7 +307,6 @@ async function run() {
   //  Replay — der Server hält nichts vor. —
   sender.send(JSON.stringify({ _t: 'msg', id: 'm-suppress', text: 'kein-puffer' }));
   await sleep(150);
-  const probe1Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
   const probe1 = await authUser(probe1Identity.deviceId, probe1Identity);
   // frischer Helfer für dasselbe Haus → bekäme Replay NUR wenn gepuffert würde (tut es nicht)
   const probe1Log = attachRecorder(probe1);
@@ -322,7 +327,6 @@ async function run() {
 
   // — 12. 379a: weiterhin kein Puffer. m-after-unsub fand keinen Empfänger und
   //  wurde NICHT gepuffert → ein frischer Helfer bekommt es NICHT per Replay.
-  const helper2Identity = await generateIdentity(); // frisches Helfer-Gerät, eigener Schlüssel
   const helper2 = await authUser(helper2Identity.deviceId, helper2Identity);
   const helper2Log = attachRecorder(helper2);
   await helperSub(helper2, helper2Identity, helper2Identity.deviceId, SPACE);

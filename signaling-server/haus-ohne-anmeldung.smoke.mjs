@@ -465,9 +465,14 @@ async function run() {
     await check('A5 die Kanal-Erlaubnisliste greift jetzt wirklich — Nicht-Leser wird abgewiesen', async () => {
       // Vorher war das der eigentliche Schaden: dieselbe Person kam anonym HINEIN
       // (A1) und nachgewiesen nicht. Der Riegel bestrafte also den Ehrlichen.
+      //
+      // 1670: Der Fremde gehört nicht zum Haus und wird darum schon VOR der
+      // Kanal-Liste abgewiesen — mit demselben `4001`, den ein Haus bekommt, das
+      // es nicht gibt. `channel_access_denied` erreicht nur noch Zugehörige.
       const r = await versuchBeitritt(`space-chat:${SPACE}:${KANAL}`, await signierterAuth(fremd));
       assertEq(r.joined, false, 'nicht beigetreten');
-      assertEq(r.denied, true, 'channel_access_denied');
+      assertEq(r.closeCode, 4001, 'Leitung mit 4001 geschlossen (nicht zugehörig)');
+      assertEq(r.denied, false, 'kein channel_access_denied — das nannte die Haus-Kennung zurück');
     });
 
     await check('A6 ein abgewiesener Beitritt kann auch nicht SENDEN', async () => {

@@ -241,6 +241,11 @@ async function run() {
   const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
   const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
   const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer: Mitglied, aber NICHT lese-berechtigt für ch-mod
+  // 1670: Wer in den OFFENEN Kanal sendet, muss zum Haus gehören — ein
+  // Wildfremder kommt seit dort gar nicht mehr hinein. Beide Sender sind darum
+  // Mitglieder (in `__call__`), ohne Leserecht für `ch-mod`.
+  const openSenderId = await generateIdentity();
+  const openSender2Id = await generateIdentity();
 
   // 374: Der Server prüft signierte HTTP-Anfragen gegen den live im WS-Login
   // bewiesenen Schlüssel (kein Schlüssel-Vorrat mehr). Founder signiert
@@ -262,7 +267,7 @@ async function run() {
   // Wildfremder, und das entsprach keinem Weg, den die App je geht.
   await publishAcl(SPACE, founder, [
     { channel_id: 'ch-mod', reader_ids: [founder.deviceId, readerH.deviceId] },
-    { channel_id: '__call__', reader_ids: [founder.deviceId, readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId] },
+    { channel_id: '__call__', reader_ids: [founder.deviceId, readerH.deviceId, guestH.deviceId, guestNodeClaimer.deviceId, openSenderId.deviceId, openSender2Id.deviceId] },
   ], 1);
 
   // Founder postet in den beschränkten Kanal (182k-Join-Gate lässt ihn rein).
@@ -288,8 +293,8 @@ async function run() {
   passed++;
 
   // Offener Kanal → fail-open: auch der Gast-Helfer bekommt ihn. Eigener Sender
-  // mit eigener Identität, joint den offenen Kanal (kein Join-Gate).
-  const openSenderId = await generateIdentity();
+  // mit eigener Identität (Mitglied, 1670), joint den offenen Kanal (keine
+  // Kanal-Liste, nur die Zugehörigkeit).
   const openSender = await authUser(openSenderId.deviceId, openSenderId);
   await joinRoom(openSender, OPEN_ROOM);
   readerHelperLog.length = 0; guestHelperLog.length = 0;
@@ -333,7 +338,6 @@ async function run() {
   passed++;
 
   // Offener Kanal → beide Knoten bekommen ihn (fail-open).
-  const openSender2Id = await generateIdentity();
   const openSender2 = await authUser(openSender2Id.deviceId, openSender2Id);
   await joinRoom(openSender2, OPEN_ROOM);
   guestNodeLog.length = 0; founderNodeLog.length = 0;

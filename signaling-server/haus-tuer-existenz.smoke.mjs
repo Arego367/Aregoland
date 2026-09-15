@@ -29,8 +29,9 @@
 //   H3  Der unsignierte Aufrufer bekommt an BEIDEN Lagen denselben Rahmen.
 //   H4  Die Gegenrichtung: der Gründer kommt in den Anruf seines brandneuen
 //       Hauses (noch keine Liste publiziert), das Mitglied in den seines
-//       eingerichteten — und ein OFFENER Kanal bleibt offen (die
-//       `space-chat:`-Ausnahme von 182k ist unberührt, das ist 1670, nicht hier).
+//       eingerichteten — und ein OFFENER Kanal bleibt für das Mitglied offen
+//       (für den Fremden seit 1670 nicht mehr; das misst
+//       `haus-kanal-mitgliedschaft.smoke.mjs`).
 //
 // Jeder Halt hat seinen eigenen Aufbau, und unten steht zu jedem Mutanten, an
 // WELCHEM Halt er stirbt — ein Mutant belegt nur die Zusicherungen bis dahin.
@@ -120,8 +121,8 @@ await publiziereAnwesenheitsListe(
   BASE, HAUS, gruender.id, { privateKey: gruender.priv, publicKeyJwk: gruender.jwk },
   [mitglied.id],
   // Ein gewöhnlicher, OFFENER Kanal steht bewusst NICHT in der Liste: „keine
-  // Zeile" heißt dort „nicht beschränkt" (182k, fail-open). Genau dieser Fall
-  // muss unberührt bleiben — er ist 1670, nicht dieses Deckblatt.
+  // Zeile" heißt dort „nicht beschränkt" (182k) — für Zugehörige. Wer nicht
+  // zum Haus gehört, kommt seit 1670 auch dort nicht hinein.
 );
 
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -280,13 +281,14 @@ function gemessen(r, label) {
   expect(!mNeu.rahmen.some((x) => x.type === 'space_call_joined'),
     'H4 Preis: ohne publizierte Liste kommt das Mitglied noch nicht hinein — das Fenster schließt der Gründer');
 
-  // Ein GEWÖHNLICHER, offener Kanal bleibt offen. Diese Zeile ist der Anker
-  // gegen das Mitnehmen: der Riegel gilt dem Sentinel `__call__`, nicht
-  // `space-chat:` überhaupt (das ist 1670).
-  const kanal = await versuch(`space-chat:${HAUS}:ch-plausch`, { wer: fremd });
+  // Ein GEWÖHNLICHER, offener Kanal bleibt für das MITGLIED offen. Bis 1670
+  // stand hier der Fremde und die Zusicherung, dass er hineinkommt — genau das
+  // hat 1670 zugemacht. Der Fremde wird dort gemessen
+  // (`haus-kanal-mitgliedschaft.smoke.mjs`); hier bleibt die Gegenrichtung.
+  const kanal = await versuch(`space-chat:${HAUS}:ch-plausch`, { wer: mitglied });
   gemessen(kanal, 'H4 offener Kanal');
   expect(kanal.rahmen.some((x) => x.type === 'joined'),
-    'H4 offener Kanal des echten Hauses bleibt offen — die 182k-Ausnahme ist unberührt');
+    'H4 offener Kanal des echten Hauses bleibt für das Mitglied offen');
 }
 
 // ── Schluss ──────────────────────────────────────────────────────────────
