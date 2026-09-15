@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Adjuntar una foto como prueba (opcional)",
     "approvalPhotoRemove": "Quitar la foto",
     "approvalPhotoCompressing": "Reduciendo la foto …",
-    "approvalPhotoLoading": "Cargando la foto …",
     "approvalPhotoAlt": "Foto como prueba de la realización",
     "approvalDecideTitle": "Revisar la realización",
     "approvalDecideReported": "{{name}} comunica hecho · {{time}}",

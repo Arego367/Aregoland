@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Priloži fotografijo kot dokazilo (neobvezno)",
     "approvalPhotoRemove": "Odstrani fotografijo",
     "approvalPhotoCompressing": "Fotografija se pomanjšuje …",
-    "approvalPhotoLoading": "Fotografija se nalaga …",
     "approvalPhotoAlt": "Fotografski dokaz o opravljenem",
     "approvalDecideTitle": "Preveri opravljeno",
     "approvalDecideReported": "{{name}} javlja opravljeno · {{time}}",

@@ -11,6 +11,7 @@
  */
 
 import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
+import { deliveryFanOut } from "@/app/lib/delivery-targets";
 
 const DB_NAME = "aregoland-attachments";
 const STORE = "blobs";
@@ -104,6 +105,15 @@ export async function hasAttachment(id: string): Promise<boolean> {
  * fängt das Event, chunkt + sendet je Gerät, offline → Pending + Weck-Ruf).
  * Der Blob reist im Event mit (in-memory); offline wird er über die Id aus
  * IndexedDB nachgelesen. Kein Server.
+ *
+ * Die übergebenen Kennungen sind ANKER: jede wird hier über die Empfänger-Tür
+ * ({@link deliveryFanOut}) um die belegten Geschwister-Geräte ihrer Person
+ * erweitert. Das steht an der Senke und nicht beim Aufrufer, weil ein Aufrufer
+ * es vergessen kann — die Freigabe-Aufgabe (5.60) gab je Person genau die eine
+ * hinterlegte Kennung weiter, und der Urheber sah auf seinem Zweitgerät das
+ * Foto nie. Wer schon aufgefächert übergibt (Kreis: `recipientDevicesOf`),
+ * bekommt dieselbe Menge zurück. Die EIGENEN anderen Geräte sind hier nicht
+ * drin: meine Liste ist keine Kontakt-Liste und damit keine Quelle der Tür.
  */
 export function announceAttachment(
   attachmentId: string,
@@ -113,7 +123,10 @@ export function announceAttachment(
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(new CustomEvent("aregoland-send-attachment", {
-      detail: { attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope, recipientDeviceIds },
+      detail: {
+        attachmentId, dataUrl: blob.dataUrl, mime: blob.mime, groupId: blob.groupId, scope: blob.scope,
+        recipientDeviceIds: deliveryFanOut(recipientDeviceIds),
+      },
     }));
   } catch { /* noop */ }
 }

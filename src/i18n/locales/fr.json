@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Joindre une photo comme preuve (facultatif)",
     "approvalPhotoRemove": "Enlever la photo",
     "approvalPhotoCompressing": "Réduction de la photo …",
-    "approvalPhotoLoading": "Chargement de la photo …",
     "approvalPhotoAlt": "Photo comme preuve de la réalisation",
     "approvalDecideTitle": "Vérifier la réalisation",
     "approvalDecideReported": "{{name}} signale fait · {{time}}",

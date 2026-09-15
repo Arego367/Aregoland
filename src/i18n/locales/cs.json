@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Přiložit foto jako důkaz (volitelné)",
     "approvalPhotoRemove": "Odebrat foto",
     "approvalPhotoCompressing": "Foto se zmenšuje …",
-    "approvalPhotoLoading": "Foto se načítá …",
     "approvalPhotoAlt": "Fotodůkaz splnění",
     "approvalDecideTitle": "Zkontrolovat splnění",
     "approvalDecideReported": "{{name}} hlásí splněno · {{time}}",

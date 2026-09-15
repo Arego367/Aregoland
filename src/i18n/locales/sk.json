@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Priložiť fotku ako dôkaz (voliteľné)",
     "approvalPhotoRemove": "Odstrániť fotku",
     "approvalPhotoCompressing": "Fotka sa zmenšuje …",
-    "approvalPhotoLoading": "Fotka sa načítava …",
     "approvalPhotoAlt": "Fotografický dôkaz splnenia",
     "approvalDecideTitle": "Skontrolovať splnenie",
     "approvalDecideReported": "{{name}} nahlasuje splnenie · {{time}}",

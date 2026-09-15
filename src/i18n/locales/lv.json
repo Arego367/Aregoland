@@ -4607,7 +4607,6 @@
     "approvalPhotoAdd": "Pievienot foto kā pierādījumu (neobligāti)",
     "approvalPhotoRemove": "Noņemt foto",
     "approvalPhotoCompressing": "Foto tiek samazināts …",
-    "approvalPhotoLoading": "Foto ielādējas …",
     "approvalPhotoAlt": "Foto pierādījums par izpildi",
     "approvalDecideTitle": "Pārbaudīt izpildi",
     "approvalDecideReported": "{{name}} paziņo par izpildi · {{time}}",

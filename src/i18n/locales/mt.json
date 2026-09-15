@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Ehmeż ritratt bħala prova (fakultattiv)",
     "approvalPhotoRemove": "Neħħi r-ritratt",
     "approvalPhotoCompressing": "Ir-ritratt qed jiċċekken …",
-    "approvalPhotoLoading": "Ir-ritratt qed jillowdja …",
     "approvalPhotoAlt": "Ritratt bħala prova tat-tlestija",
     "approvalDecideTitle": "Iċċekkja t-tlestija",
     "approvalDecideReported": "{{name}} jirrapporta li lest · {{time}}",

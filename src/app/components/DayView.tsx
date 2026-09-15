@@ -599,7 +599,9 @@ export default function DayView({
 
   /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
    *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
-   *  Task reist nur der Verweis. */
+   *  Task reist nur der Verweis. Das Foto geht an JEDES belegte Gerät der
+   *  Empfänger, nicht nur an die hinterlegte Kennung — die Auffächerung macht
+   *  `announceAttachment` selbst (der Urheber entscheidet auch am Zweitgerät). */
   const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
     if (!myDeviceId) return;
     const report = {

@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Allega una foto come prova (facoltativo)",
     "approvalPhotoRemove": "Rimuovi la foto",
     "approvalPhotoCompressing": "Riduzione della foto …",
-    "approvalPhotoLoading": "Caricamento della foto …",
     "approvalPhotoAlt": "Foto-prova del completamento",
     "approvalDecideTitle": "Verifica il completamento",
     "approvalDecideReported": "{{name}} segnala completata · {{time}}",

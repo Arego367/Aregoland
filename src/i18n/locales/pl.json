@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Dołącz zdjęcie jako dowód (opcjonalnie)",
     "approvalPhotoRemove": "Usuń zdjęcie",
     "approvalPhotoCompressing": "Zmniejszanie zdjęcia …",
-    "approvalPhotoLoading": "Ładowanie zdjęcia …",
     "approvalPhotoAlt": "Zdjęcie jako dowód wykonania",
     "approvalDecideTitle": "Sprawdź wykonanie",
     "approvalDecideReported": "{{name}} zgłasza wykonanie · {{time}}",

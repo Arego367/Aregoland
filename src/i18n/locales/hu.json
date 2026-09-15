@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Fénykép csatolása bizonyítékként (opcionális)",
     "approvalPhotoRemove": "Fénykép eltávolítása",
     "approvalPhotoCompressing": "A fénykép kicsinyítése …",
-    "approvalPhotoLoading": "A fénykép betöltése …",
     "approvalPhotoAlt": "Fényképes bizonyíték az elvégzésről",
     "approvalDecideTitle": "Elvégzés ellenőrzése",
     "approvalDecideReported": "{{name}} elvégzettnek jelentette · {{time}}",

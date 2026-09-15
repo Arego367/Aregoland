@@ -4609,7 +4609,6 @@
     "approvalPhotoAdd": "Lisa foto tõendiks (valikuline)",
     "approvalPhotoRemove": "Eemalda foto",
     "approvalPhotoCompressing": "Foto vähendatakse …",
-    "approvalPhotoLoading": "Foto laadib …",
     "approvalPhotoAlt": "Foto-tõend tegemise kohta",
     "approvalDecideTitle": "Vaata tegemine üle",
     "approvalDecideReported": "{{name}} teatas tehtust · {{time}}",

@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Liitä kuva todisteeksi (valinnainen)",
     "approvalPhotoRemove": "Poista kuva",
     "approvalPhotoCompressing": "Kuvaa pienennetään …",
-    "approvalPhotoLoading": "Kuva latautuu …",
     "approvalPhotoAlt": "Valmistumisen kuvatodiste",
     "approvalDecideTitle": "Tarkista valmistuminen",
     "approvalDecideReported": "{{name}} ilmoitti valmiiksi · {{time}}",

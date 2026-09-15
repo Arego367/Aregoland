@@ -5293,7 +5293,6 @@
     "approvalPhotoAdd": "Atașează o poză ca dovadă (opțional)",
     "approvalPhotoRemove": "Elimină poza",
     "approvalPhotoCompressing": "Poza se micșorează …",
-    "approvalPhotoLoading": "Poza se încarcă …",
     "approvalPhotoAlt": "Poză-dovadă pentru finalizare",
     "approvalDecideTitle": "Verifică finalizarea",
     "approvalDecideReported": "{{name}} raportează finalizată · {{time}}",

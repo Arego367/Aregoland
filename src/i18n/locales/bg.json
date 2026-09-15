@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Прикачване на снимка като доказателство (по избор)",
     "approvalPhotoRemove": "Премахване на снимка",
     "approvalPhotoCompressing": "Снимката се смалява …",
-    "approvalPhotoLoading": "Снимката се зарежда …",
     "approvalPhotoAlt": "Снимка-доказателство за изпълнението",
     "approvalDecideTitle": "Проверка на изпълнението",
     "approvalDecideReported": "{{name}} докладва изпълнено · {{time}}",

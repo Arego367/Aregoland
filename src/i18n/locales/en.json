@@ -4672,7 +4672,6 @@
     "approvalPhotoAdd": "Attach a photo as proof (optional)",
     "approvalPhotoRemove": "Remove photo",
     "approvalPhotoCompressing": "Shrinking photo …",
-    "approvalPhotoLoading": "Photo loading …",
     "approvalPhotoAlt": "Photo proof of completion",
     "approvalDecideTitle": "Review completion",
     "approvalDecideReported": "{{name}} reports done · {{time}}",

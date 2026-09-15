@@ -4607,7 +4607,6 @@
     "approvalPhotoAdd": "Приложить фото как подтверждение (необязательно)",
     "approvalPhotoRemove": "Удалить фото",
     "approvalPhotoCompressing": "Фото сжимается…",
-    "approvalPhotoLoading": "Фото загружается…",
     "approvalPhotoAlt": "Фото-подтверждение выполнения",
     "approvalDecideTitle": "Проверить выполнение",
     "approvalDecideReported": "{{name}} сообщает о выполнении · {{time}}",

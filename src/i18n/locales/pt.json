@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Anexar foto como prova (opcional)",
     "approvalPhotoRemove": "Remover foto",
     "approvalPhotoCompressing": "A reduzir a foto …",
-    "approvalPhotoLoading": "A carregar a foto …",
     "approvalPhotoAlt": "Foto de prova da conclusão",
     "approvalDecideTitle": "Verificar a conclusão",
     "approvalDecideReported": "{{name}} comunica concluída · {{time}}",

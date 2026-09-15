@@ -4607,7 +4607,6 @@
     "approvalPhotoAdd": "Pridėti nuotrauką kaip įrodymą (neprivaloma)",
     "approvalPhotoRemove": "Pašalinti nuotrauką",
     "approvalPhotoCompressing": "Nuotrauka mažinama …",
-    "approvalPhotoLoading": "Nuotrauka kraunama …",
     "approvalPhotoAlt": "Nuotrauka kaip atlikimo įrodymas",
     "approvalDecideTitle": "Patikrinti atlikimą",
     "approvalDecideReported": "{{name}} praneša apie atlikimą · {{time}}",

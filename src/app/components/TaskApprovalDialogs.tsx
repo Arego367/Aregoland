@@ -6,7 +6,7 @@
  *     Anhang-Ablage — hier wird nur das Foto GEWÄHLT, gespeichert/verschickt
  *     wird im DayView-Handler).
  *   - `TaskApprovalDecideDialog`: der Urheber prüft eine Meldung — Foto-Ansicht
- *     (async aus IndexedDB, Platzhalter solange die Chunks unterwegs sind),
+ *     (async aus IndexedDB; fehlt es, sagt die Stelle das statt „lädt"),
  *     „Bestätigen" oder „Ablehnen" mit optionalem Text, der als normale
  *     1:1-Nachricht mit Aufgaben-Pille in den Chat geht (5.51).
  *
@@ -122,16 +122,27 @@ export function TaskApprovalReportDialog({
   );
 }
 
-/** Foto-Beweis-Ansicht — lädt async aus IndexedDB, Platzhalter bis Chunks da. */
-function ApprovalProofPhoto({ attachmentId }: { attachmentId: string }) {
+/**
+ * Foto-Beweis-Ansicht — liest async aus IndexedDB und tauscht das Foto ein,
+ * sobald es ankommt.
+ *
+ * Fehlt es, sagt die Stelle den ZUSTAND („nicht angekommen"), keinen Vorgang
+ * (P14): ob die Chunks gerade unterwegs sind oder dieses Gerät nie ein Ziel
+ * war, kann sie nicht unterscheiden — ein „lädt" wäre im zweiten Fall für
+ * immer falsch. Dazu, was der Mensch trotzdem tun kann.
+ */
+function ApprovalProofPhoto({ attachmentId, memberName }: { attachmentId: string; memberName: string }) {
   const { t } = useTranslation();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const load = () => {
       void getAttachment(attachmentId).then((blob) => {
-        if (!cancelled && blob) setDataUrl(blob.dataUrl);
+        if (cancelled) return;
+        if (blob) setDataUrl(blob.dataUrl);
+        setChecked(true);
       });
     };
     load();
@@ -144,8 +155,13 @@ function ApprovalProofPhoto({ attachmentId }: { attachmentId: string }) {
 
   if (!dataUrl) {
     return (
-      <div className="mb-4 h-32 rounded-xl bg-surface border border-line flex items-center justify-center text-xs text-fg-muted">
-        {t("day.approvalPhotoLoading")}
+      <div className="mb-4 min-h-32 rounded-xl bg-surface border border-line flex flex-col items-center justify-center gap-1 px-4 py-3 text-center">
+        {checked && (
+          <>
+            <p className="text-sm text-fg">{t("day.approvalPhotoMissing")}</p>
+            <p className="text-xs text-fg-muted">{t("day.approvalPhotoMissingHint", { name: memberName })}</p>
+          </>
+        )}
       </div>
     );
   }
@@ -208,7 +224,7 @@ export function TaskApprovalDecideDialog({
         </p>
 
         {report?.attachmentId && (
-          <ApprovalProofPhoto attachmentId={report.attachmentId} />
+          <ApprovalProofPhoto attachmentId={report.attachmentId} memberName={member.name} />
         )}
 
         {rejecting ? (

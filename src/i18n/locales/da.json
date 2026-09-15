@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Vedhæft foto som bevis (valgfri)",
     "approvalPhotoRemove": "Fjern foto",
     "approvalPhotoCompressing": "Foto formindskes …",
-    "approvalPhotoLoading": "Foto indlæses …",
     "approvalPhotoAlt": "Fotobevis for fuldførelsen",
     "approvalDecideTitle": "Tjek fuldførelse",
     "approvalDecideReported": "{{name}} melder fuldført · {{time}}",

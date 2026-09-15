@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Bifoga foto som bevis (valfritt)",
     "approvalPhotoRemove": "Ta bort foto",
     "approvalPhotoCompressing": "Fotot förminskas …",
-    "approvalPhotoLoading": "Fotot laddas …",
     "approvalPhotoAlt": "Fotobevis för avklarad uppgift",
     "approvalDecideTitle": "Granska klaranmälan",
     "approvalDecideReported": "{{name}} har anmält klart · {{time}}",

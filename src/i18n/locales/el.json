@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "Επισύναψη φωτογραφίας ως απόδειξη (προαιρετικά)",
     "approvalPhotoRemove": "Αφαίρεση φωτογραφίας",
     "approvalPhotoCompressing": "Σμίκρυνση φωτογραφίας …",
-    "approvalPhotoLoading": "Η φωτογραφία φορτώνει …",
     "approvalPhotoAlt": "Φωτογραφική απόδειξη ολοκλήρωσης",
     "approvalDecideTitle": "Έλεγχος ολοκλήρωσης",
     "approvalDecideReported": "{{name}} δηλώνει ολοκλήρωση · {{time}}",

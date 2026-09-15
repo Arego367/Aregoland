@@ -439,6 +439,25 @@ ok(!!member("T4", A1)?.pendingApprovals?.["2026-06-15"], "Invite überschreibt l
 applyReceivedInvite(incomingT4({ "2026-06-18": fresh() }), "M1", "Ich", "E1", false);
 ok(!member("T4", A1)?.approvedDates?.["2026-06-18"], "Nicht-Urheber kann approvedDates NICHT wachsen lassen (Härtung)");
 
+// ── Foto-Beweis: Empfänger je PERSON, nicht je hinterlegter Kennung (1681) ───
+// Die Aufgabe kennt vom Urheber nur I1. Er darf aber an I2 entscheiden, und
+// dort muss das Foto auch liegen — also muss I2 im Fanout stehen. E1 hat keine
+// belegte Liste und bleibt genau er selbst (Anker fällt nie weg, P16).
+console.log("── Foto-Beweis: Fanout an alle belegten Geräte ──");
+{
+  const { announceAttachment } = await import("../src/app/lib/group-attachments.ts");
+  const fired = [];
+  const prevDispatch = globalThis.dispatchEvent;
+  globalThis.dispatchEvent = (ev) => { if (ev?.type === "aregoland-send-attachment") fired.push(ev.detail); return true; };
+  announceAttachment("att-proof", { dataUrl: "data:image/jpeg;base64,AAAA", mime: "image/jpeg", groupId: "T1", scope: "task" }, [I1, "E1"]);
+  globalThis.dispatchEvent = prevDispatch;
+  const to = fired[0]?.recipientDeviceIds ?? [];
+  ok(fired.length === 1 && to.includes(I1), "Anker: die hinterlegte Urheber-Kennung bleibt Ziel");
+  ok(to.includes(I2), "Zweitgerät des Urhebers (belegt) bekommt das Foto mit");
+  ok(to.includes("E1") && to.length === 3, "unbelegtes Mitglied: genau sein Anker, nichts dazuerfunden");
+  ok(!to.includes(A2), "fremdes Zweitgerät (nicht adressiert) steht NICHT im Ziel");
+}
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log(failed === 0 ? "\nAlle Freigabe-Tests grün." : `\n${failed} Test(s) rot.`);
 process.exit(failed === 0 ? 0 : 1);

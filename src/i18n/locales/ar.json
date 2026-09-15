@@ -4616,7 +4616,6 @@
     "approvalPhotoAdd": "إرفاق صورة كإثبات (اختياري)",
     "approvalPhotoRemove": "إزالة الصورة",
     "approvalPhotoCompressing": "جارٍ تصغير الصورة …",
-    "approvalPhotoLoading": "جارٍ تحميل الصورة …",
     "approvalPhotoAlt": "صورة إثبات الإنجاز",
     "approvalDecideTitle": "مراجعة الإنجاز",
     "approvalDecideReported": "بلاغ إنجاز في {{time}} من: {{name}}",

@@ -4603,7 +4603,6 @@
     "approvalPhotoAdd": "Foto als bewijs toevoegen (optioneel)",
     "approvalPhotoRemove": "Foto verwijderen",
     "approvalPhotoCompressing": "Foto wordt verkleind …",
-    "approvalPhotoLoading": "Foto wordt geladen …",
     "approvalPhotoAlt": "Foto-bewijs bij de voltooiing",
     "approvalDecideTitle": "Voltooiing controleren",
     "approvalDecideReported": "{{name}} meldt voltooid · {{time}}",
