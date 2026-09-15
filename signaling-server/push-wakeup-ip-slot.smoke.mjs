@@ -37,14 +37,28 @@
 //     Ankunftszeit: die billige Vorpruefung vor dem `await` faengt den Grossteil
 //     des Schubs schon ab, es rutschen nur ein paar Anfragen bis zur Platz-Nahme
 //     durch. Der GESUNDE Wert ist dagegen fest — in den IP-Topf zaehlen genau die
-//     5, die `takeRateSlot` durchlaesst (3 von 3 Laeufen: 235). Die Zusicherung
-//     flackert also nicht, nur der Abstand zum Fehlbau ist mal groesser, mal
-//     kleiner.
+//     5, die `takeRateSlot` durchlaesst (3 von 3 Laeufen: 235; der Pruefer hat
+//     es unabhaengig noch einmal dreimal gefahren, ebenfalls dreimal 235). Die
+//     Zusicherung flackert also nicht, nur der Abstand zum Fehlbau ist mal
+//     groesser, mal kleiner.
+//
+// DIE GRENZE VON PUNKT 4, ausdruecklich, damit sie niemand spaeter fuer mehr
+// nimmt, als sie ist: dieser Punkt sichert die GESUNDE Richtung fest und die
+// kranke nur wahrscheinlich. Ein Fehlbau, bei dem zufaellig genau 5 Anfragen bis
+// zur Platz-Nahme durchrutschen, ergaebe ebenfalls 235 und kaeme durch. Das
+// laesst sich hier nicht abstellen — wieviele Anfragen die billige Vorpruefung
+// vor dem `await` passieren, entscheidet die Ankunftszeit und nicht der Test.
+// Wer die Reihenfolge umbaut, verlaesst sich darum nicht auf diesen Punkt
+// allein, sondern liest sie im Code nach.
 //
 // NICHT gefahren: /push/reminders. Der Endpunkt prueft mit `verifyEcdsaSignature`
 // und verlangt dafuer eine per WebSocket angemeldete Identitaet — hier waere das
 // halbe Anmelde-Geruest noetig, um eine Abwesenheit zu zeigen. Er hat keinen
-// IP-Topf, weil keiner eingebaut wurde (er weckt nur das eigene Geraet).
+// IP-Topf, weil keiner eingebaut wurde (er weckt nur das eigene Geraet). Der
+// Pruefer hat die Abwesenheit einmalig gemessen (10 angemeldete Geraete x 30
+// Abgleiche von EINER Adresse, alle 300 angenommen) — eine Messung von damals,
+// keine stehende Wache: baut jemand dort einen IP-Topf ein, faellt es hier nicht
+// auf.
 //
 // Run: node signaling-server/push-wakeup-ip-slot.smoke.mjs
 
