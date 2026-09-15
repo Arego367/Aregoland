@@ -63,7 +63,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } 
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
-import { triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { knownKind, triesUntilFor, missingTriesUntil, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 const ORDERS_KEY = localKey("aregoland_delivery_queue", {
   travels: "pot",
@@ -131,8 +131,15 @@ export interface DeliveryOrder {
    * keine Zeile hat, hat keine Haltbarkeits-Regel, keine Frist und keinen
    * Deckel — es liegt im Topf und {@link mayIDeliver} laesst es nie von einem
    * Schwestergeraet zustellen.
+   *
+   * **Ein `string`, keine {@link DeliveryKind}** (1817ao), und das ist der
+   * Riegel: der Auftrag kann von einem eigenen Geraet mit NEUERER Fassung
+   * kommen und eine Zeile tragen, die es hier nicht gibt. Aus dem abgelegten
+   * Text wird eine benutzbare Regel allein ueber {@link knownKind}, und wer sie
+   * nicht bekommt, behandelt den Eintrag wie „ohne Zeile“: bewahren, nicht
+   * danach handeln, und nichts anderes damit anhalten.
    */
-  kind: DeliveryKind | null;
+  kind: string | null;
   /** The TARGET DEVICE. Never a room (see the head of this file). */
   target: string;
   /** What the recipient acknowledges — minted once, never re-minted. */
@@ -452,7 +459,7 @@ export function setOrderDeadlines(target: string, until?: number, receipt?: stri
     // Ohne Zeile gibt es keine Frist, die nachgetragen werden koennte — eine
     // geratene waere schlimmer als keine (1831, **A17**).
     const wanted = until === undefined
-      ? (o.kind === null ? null : missingTriesUntil(o.kind, o.triesUntil, now))
+      ? ((zeile) => (zeile === null ? null : missingTriesUntil(zeile, o.triesUntil, now)))(knownKind(o.kind))
       : Math.min(o.triesUntil ?? Number.POSITIVE_INFINITY, until);
     if (wanted === null || wanted === o.triesUntil) return o;
     const changed: DeliveryOrder = { ...o, triesUntil: wanted, updatedAt: nowIso() };
@@ -771,7 +778,8 @@ export function mayIDeliver(order: DeliveryOrder): boolean {
   // Ohne Zeile in der Zustell-Tabelle reist nichts: es gibt keine
   // Haltbarkeits-Regel, an der ein Schwestergeraet ablesen koennte, was ein
   // zweites Senden bedeutet (**A17**).
-  if (order.kind === null || KINDS_NOT_TRAVELLING_YET.has(order.kind)) return false;
+  const zeile = knownKind(order.kind);
+  if (zeile === null || KINDS_NOT_TRAVELLING_YET.has(zeile)) return false;
   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
   // Beleg — ein Tor, das beides gleich behandelt, wäre beim nächsten Umzug in

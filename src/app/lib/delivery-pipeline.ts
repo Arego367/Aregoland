@@ -1383,6 +1383,42 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
  * (`triesUntil`) und rechnet ihn nie neu aus. Eine Frist, die bei jedem Lesen
  * neu vom Jetzt aus gerechnet würde, liefe nie ab.
  */
+/**
+ * AUS EINER GESPEICHERTEN ZEILE EINE BENUTZBARE MACHEN — der einzige Weg dorthin
+ * (1817ao).
+ *
+ * **Der Anlass.** Ein Auftrag im reisenden Topf traegt seine Zeile als abgelegten
+ * Text. Er kann von einem eigenen Geraet mit NEUERER Fassung kommen, und dann
+ * steht dort eine Zeile, die es in DIESER Tabelle nicht gibt. Gemessen (1817an)
+ * war das nicht nur wirkungslos, sondern giftig: `DELIVERY_RULES[unbekannt]`
+ * wirft, und weil die Fristen-Schleife ueber ALLE Auftraege eines Ziels laeuft,
+ * hielt ein einziger solcher Eintrag die Zustellungen an dieses Ziel in ALLEN
+ * Warteschlangen an. Beim Ausrollen sind Handy und Rechner immer verschieden alt.
+ *
+ * **Die Regel, entschieden in 1817ao:** was wir nicht lesen koennen, bewahren wir
+ * und handeln nicht danach. Nicht abweisen (**S15** — morgen hat dieses Geraet
+ * die neue Fassung), nicht danach handeln (**P16**), und vor allem: es darf
+ * nichts anderes anhalten. Ein Eintrag, den wir nicht verstehen, muss STUMM
+ * sein, nicht giftig.
+ *
+ * **Warum das hier steht und nicht als zweite Null-Pruefung an den Fundstellen.**
+ * Es waren zwei, und die dritte kaeme beim naechsten Umzug. Hier ist es eine
+ * Stelle, und sie ist der einzige Weg: eine abgelegte Zeile ist ein `string`,
+ * und aus einem `string` wird kein {@link DeliveryKind} — der Uebersetzer laesst
+ * es nicht zu (**S12**). Wer die Regel nicht bekommt, bekommt `null` und
+ * behandelt es wie „keine Zeile“.
+ *
+ * Und der Satz, der zum dritten Mal in diesem Deckblatt derselbe ist: **eine
+ * Zeile von einem anderen Geraet ist eine Behauptung, bis sie in unserer eigenen
+ * Tabelle steht** (**S17**) — erst die Vorstell-Kennung, dann die Quittung,
+ * jetzt die Zeile.
+ */
+export function knownKind(kind: string | null | undefined): DeliveryKind | null {
+  return typeof kind === "string" && Object.prototype.hasOwnProperty.call(DELIVERY_RULES, kind)
+    ? (kind as DeliveryKind)
+    : null;
+}
+
 export function triesUntilFor(kind: DeliveryKind, from: number = Date.now()): number | null {
   const expiry = DELIVERY_RULES[kind].expiry;
   return expiry.ends === "deadline" ? from + expiry.afterMs : null;

@@ -406,13 +406,71 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   const ohneZeile = q.loadOrdersOf(ZIEL, "task")[0];
   ok(ohneZeile && ohneZeile.kind === null,
      "14k: eine Art OHNE Zeile in der Zustell-Tabelle liegt im selben Topf — ein Speicher, ein Ort");
+  // Die Vorstell-Notiz MUSS hier stehen — ohne sie faellt `mayIDeliver` ohnehin
+  // auf die letzte Zeile durch, und die Pruefung koennte gar nicht fehlschlagen
+  // (Befund des Pruefers, 1817an). Eine Zusicherung muss dort fehlschlagen
+  // koennen, wo sie steht.
+  q.noteIntroduced(ZIEL, true);
   alsGeraet(TABLET);
+  ok(q.mayIDeliver({ ...ohneZeile, kind: "task", createdBy: HANDY }) === true,
+     "14l0 ANKER: MIT Zeile und mit Vorstell-Notiz reist derselbe Eintrag sehr wohl — sonst hiesse die Null unten nichts");
   ok(q.mayIDeliver({ ...ohneZeile, createdBy: HANDY }) === false,
-     "14l: … und ein Schwestergeraet stellt sie NIE zu (ohne Zeile keine Haltbarkeits-Regel)");
+     "14l: … und OHNE Zeile stellt ein Schwestergeraet ihn NIE zu");
+  // 1817ao: Eine Zeile, die DIESE Fassung nicht kennt, wird behandelt wie keine.
+  ok(q.mayIDeliver({ ...ohneZeile, kind: "eine-zeile-aus-der-zukunft", createdBy: HANDY }) === false,
+     "14l2: eine UNBEKANNTE Zeile reist ebenfalls nicht — was wir nicht lesen koennen, befolgen wir nicht (S17)");
   alsGeraet(HANDY);
   ok(q.mayIDeliver(ohneZeile) === true,
      "14m Gegenprobe: ihr eigenes Geraet stellt sie unveraendert zu — also genau wie heute");
   q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+
+  // ── 15) Eine unbekannte Zeile ist STUMM, nicht giftig (1817ao) ────────────
+  //
+  // Der Fund aus 1817an: die Fristen-Schleife laeuft ueber ALLE Auftraege eines
+  // Ziels, gleich welcher Warteschlange. Ein einziger Auftrag aus einer neueren
+  // Fassung warf dort — und hielt damit die Zustellungen an dieses Ziel in ALLEN
+  // Warteschlangen an.
+  chats.savePendingMessage(raumHandy, "m-15", "Text daneben");
+  const ausDerZukunft = {
+    ...q.loadOrders(ZIEL)[0],
+    id: q.orderId(ZIEL, "z-1"), receipt: "z-1", family: "task",
+    kind: "eine-zeile-aus-der-zukunft", triesUntil: undefined,
+    updatedAt: new Date().toISOString(),
+  };
+  q.deliveryOrderPot.applyUpsert(ausDerZukunft, { live: true });
+  ok(q.loadOrders(ZIEL).some((o) => o.receipt === "z-1"),
+     "15a ANKER: der Auftrag aus der neueren Fassung kommt an und wird BEWAHRT (S15)");
+  let warf = false;
+  try { q.setOrderDeadlines(ZIEL); } catch { warf = true; }
+  ok(warf === false, "15b: die Fristen-Schleife ueberlebt ihn — er ist stumm, nicht giftig");
+  ok(q.loadOrders(ZIEL).find((o) => o.receipt === "m-15")?.triesUntil !== undefined,
+     "15c: … und der Text-Auftrag daneben bekommt seine Frist trotzdem");
+  ok(q.loadOrders(ZIEL).find((o) => o.receipt === "z-1")?.triesUntil === undefined,
+     "15d: der unbekannte selbst bekommt KEINE geratene Frist (A17)");
+  q.forgetTarget(ZIEL);
+
+  // ── 16) Die Spalte `family` trennt wirklich (1817an) ──────────────────
+  //
+  // Der Pruefer hat gemessen, dass ein Mutant an dieser Spalte von Abschnitt 14
+  // NICHT gefangen wird, sondern von zwei Laeufen daneben. Eine Zusicherung muss
+  // dort fehlschlagen koennen, wo sie steht — also steht sie jetzt hier.
+  const kalender = await import("../src/app/lib/calendar-invitations.ts");
+  chats.savePendingMessage(raumHandy, "f-text", "Text");
+  tasks.addTaskPending(raumHandy, { kind: "task_invite", ackId: "f-task", taskId: "T-f", msg: { taskId: "T-f", _ob: "f-task" } });
+  kalender.addCalendarPending(raumHandy, { kind: "invite", ackId: "f-cal", eventId: "E-f", invite: { eventId: "E-f", _ob: "f-cal" } });
+  ok(q.loadOrders(ZIEL).length === 3, "16a ANKER: drei Auftraege verschiedener Warteschlangen am SELBEN Ziel");
+  ok(chats.loadPendingMessages(raumHandy).length === 1, "16b: die Text-Warteschlange sieht genau ihren einen");
+  ok(tasks.loadTaskPending(raumHandy).length === 1, "16c: die Aufgaben-Warteschlange ebenso");
+  ok(kalender.loadCalendarPending(raumHandy).length === 1, "16d: und die Termin-Warteschlange auch");
+  ok(chats.loadPendingMessages(raumHandy)[0].msgId === "f-text"
+     && tasks.loadTaskPending(raumHandy)[0].ackId === "f-task"
+     && kalender.loadCalendarPending(raumHandy)[0].ackId === "f-cal",
+     "16e: … und zwar JEDE IHREN — ohne die Spalte laese jede alle drei");
+  // Gegenprobe: die Quittung einer Warteschlange raeumt die anderen nicht mit.
+  chats.removePendingMessages(raumHandy, ["f-text"]);
+  ok(tasks.loadTaskPending(raumHandy).length === 1 && kalender.loadCalendarPending(raumHandy).length === 1,
+     "16f Gegenprobe: die Text-Quittung laesst Aufgabe und Termin stehen");
+  q.forgetTarget(ZIEL);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
