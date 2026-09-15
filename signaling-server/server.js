@@ -6377,7 +6377,23 @@ function loadChannelReaderSet(spaceId, channelId) {
 // Darf diese Aregoland-ID den Kanal lesen? true auch wenn der Kanal nicht
 // gegated ist (kein Eintrag → offen). Nur eine vorhandene Allowlist sperrt.
 function memberMayReadChannel(spaceId, channelId, deviceId) {
-  const readers = loadChannelReaderSet(spaceId, channelId);
+  return kanalLeserPruefer(spaceId, channelId)(deviceId);
+}
+
+// Dieselbe Frage als Prüfer über EINEN Kanal: die Liste wird beim ersten Aufruf
+// einmal gelesen, danach kostet eine Kennung einen Mengen-Zugriff (und, wer nicht
+// direkt drinsteht, die Konto-Auflösung). 1698: die Zustellung fragt sie je
+// Empfänger je Rahmen — an der Tür und beim Zustellen steht damit dieselbe Regel,
+// nicht zwei Lesarten (A22). Die Regel selbst steht nur HIER.
+function kanalLeserPruefer(spaceId, channelId) {
+  let readers;
+  return (deviceId) => {
+    if (readers === undefined) readers = loadChannelReaderSet(spaceId, channelId);
+    return kanalLeserDarf(readers, deviceId);
+  };
+}
+
+function kanalLeserDarf(readers, deviceId) {
   if (readers === null) return true;
   // 1273 Schritt A: Konto-Auflösung wie beim Anruf-Beitritt (`callJoinerIsMember`).
   //
@@ -8067,8 +8083,8 @@ function mitgliedsGegateteHausKennung(roomId) {
 //
 // DIE EINE STELLE für diese Frage. Beitritt, Zustellen, Anwesenheit und der
 // Helfer-Fan-Out fragen alle hier; wer eine weitere Bedingung an den Empfang
-// hängt (1698: FSK am Chat), hängt sie HIER an und hat sie damit an allen vier
-// Wegen. Zwei Stellen, die je eine eigene Frage stellen, wären die nächsten, die
+// hängt, hängt sie HIER an und hat sie damit an allen vier Wegen — so kamen
+// 1698 die FSK-Untergrenze (`hausGeraetPruefer`) und das Kanal-Leserecht dazu. Zwei Stellen, die je eine eigene Frage stellen, wären die nächsten, die
 // auseinanderlaufen (A20).
 //
 // Gebaut als Prüfer je Raum statt als Funktion je Empfänger: das Haus (Gründer,
@@ -8084,10 +8100,26 @@ function mitgliedsGegateteHausKennung(roomId) {
 // genau einen Beitritt, einen Rahmen oder eine Anwesenheits-Meldung lang.
 //
 // Liefert null für einen Raum, der nicht mitglieds-gegatet ist.
-function hausRaumEmpfaengerPruefer(roomId) {
+//
+// 1698: an einem Kanal (`space-chat:<Haus>:<Kanal>`) kommt als letzte Bedingung
+// das Kanal-Leserecht dazu — dieselbe Funktion wie an der Tür
+// (`kanalLeserPruefer`), die Liste einmal je Prüfer gelesen. Wem mitten in der
+// laufenden Leitung das Leserecht entzogen wird, der bekommt ab der Publikation
+// der neuen Liste keinen Rahmen mehr, ohne dass er neu beitreten müsste.
+//
+// `ohneKanalRecht` nur für den BEITRITT: dort fragt der Block danach dasselbe
+// Leserecht noch einmal und sagt dem Mitglied den Grund (`channel_access_denied`,
+// P14 nach innen). Stünde das Leserecht schon hier, bekäme das Mitglied den
+// grundlosen `4001` eines Fremden. Beim Zustellen gibt es keinen Grund nach
+// außen — dort fällt der Rahmen still weg.
+function hausRaumEmpfaengerPruefer(roomId, { ohneKanalRecht = false } = {}) {
   const spaceId = mitgliedsGegateteHausKennung(roomId);
   if (!spaceId) return null;
   const geraetDarf = hausGeraetPruefer(spaceId);
+  const kanalId = !ohneKanalRecht && roomId.startsWith('space-chat:')
+    ? roomId.slice('space-chat:'.length).split(':')[1] || ''
+    : '';
+  const leserDarf = kanalId ? kanalLeserPruefer(spaceId, kanalId) : null;
   return (peer) => {
     if (wsNodeSessions.get(peer)) return nodeSocketMayReceiveWsRoom(peer, roomId);
     const session = wsSessions.get(peer);
@@ -8095,7 +8127,9 @@ function hausRaumEmpfaengerPruefer(roomId) {
     // Sitzung ist die Geräte-Kennung frei gewählt — dann trüge die Zugehörigkeits-
     // Frage darunter gar nichts.
     if (!session || !session.auth_owner || !session.device_id) return false;
-    return geraetDarf(session.device_id);
+    if (!geraetDarf(session.device_id)) return false;
+    if (!leserDarf) return true;
+    try { return leserDarf(session.device_id); } catch { return false; }
   };
 }
 
@@ -8103,18 +8137,33 @@ function hausRaumEmpfaengerPruefer(roomId) {
 // Helfer-Fan-Out kennt nur das Gerät hinter dem Helfer (`helper.device_id`, per
 // Signatur bewiesen), nicht eine Sitzung im Raum. Bann zuerst: er nimmt jeden
 // Grund, auch den des Gründers.
+//
+// 1698: danach die FSK-UNTERGRENZE des Hauses, und zwar die Tür `'traffic'`
+// (`spaceFskTuerErlaubt`), nicht `'entry'`. Nach oben sperrt das Finden und das
+// Hineinkommen, nicht das Drinbleiben — der Verwalter mit FSK 18 im Kinder-Haus
+// und der Gründer, der 16 wird, bekommen weiter alles. Nach unten endet der
+// Zugang: ein Kind in einem Haus über seiner Stufe bekommt keinen Rahmen mehr,
+// auch nicht nach einem Neustart der App (der Beitritt fragt hier mit). Die
+// Stufen-Menge wird einmal je Prüfer gelesen und erst, wenn jemand die
+// Zugehörigkeit schon hat; ein privates Haus (`null`) kostet danach nichts.
 function hausGeraetPruefer(spaceId) {
   let zugehoerig = null;
+  let hausStufen;
   return (deviceId) => {
     if (!deviceId) return false;
     try { if (findActiveSpaceBan(spaceId, deviceId)) return false; } catch { return false; }
     if (!zugehoerig) zugehoerig = hausZugehoerigkeitsPruefer(spaceId);
-    try { return zugehoerig(deviceId); } catch { return false; }
+    try {
+      if (!zugehoerig(deviceId)) return false;
+      if (hausStufen === undefined) hausStufen = publicSpaceFskLevels(spaceId);
+      if (hausStufen === null) return true;
+      return spaceFskTuerErlaubt(hausStufen, getAccountFsk(deviceId), 'traffic');
+    } catch { return false; }
   };
 }
 
-function socketDarfInHausRaum(peer, roomId) {
-  const pruefer = hausRaumEmpfaengerPruefer(roomId);
+function socketDarfInHausRaum(peer, roomId, optionen) {
+  const pruefer = hausRaumEmpfaengerPruefer(roomId, optionen);
   return pruefer ? pruefer(peer) : true;
 }
 
@@ -12799,18 +12848,26 @@ function isNestRendezvousPayload(payload) {
 function spaceFskDenial(deviceId, spaceId, door = 'entry') {
   const spaceLevels = publicSpaceFskLevels(spaceId);
   if (spaceLevels === null) return null; // privates Haus — der Server kennt keine Stufe
-  const own = getAccountFsk(deviceId);
-  // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für jede
-  // nach oben geschlossene Menge ist beides dasselbe — erst eine Menge mit Lücke
-  // (ein Kinder-Haus) trennt sie, und genau dort trennt 1133h die beiden Türen.
-  const erlaubt = door === 'traffic'
-    ? own >= fskLevelsFloor(spaceLevels)
-    : fskLevelAllowed(spaceLevels, own);
-  if (erlaubt) return null;
+  if (spaceFskTuerErlaubt(spaceLevels, getAccountFsk(deviceId), door)) return null;
   // Kein Grund nach außen (Katalog): weder „du bist zu jung" an den Betroffenen
   // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4). `required`
   // bleibt die Untergrenze — die Antwort sagt bewusst nicht, welche Stufen fehlen.
   return { error: 'fsk_zu_niedrig', space_id: spaceId, required: fskLevelsFloor(spaceLevels) };
+}
+
+/**
+ * Die Tür-Regel von `spaceFskDenial` ohne das Lesen — für einen Aufrufer, der die
+ * Stufen-Menge des Hauses schon hat. 1698: die Empfänger-Prüfung am Haus-Raum
+ * (`hausGeraetPruefer`) liest die Menge einmal je Rahmen und fragt dann je
+ * Empfänger diese Zeile; die Regel steht damit an genau einer Stelle.
+ */
+function spaceFskTuerErlaubt(spaceLevels, own, door) {
+  // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für jede
+  // nach oben geschlossene Menge ist beides dasselbe — erst eine Menge mit Lücke
+  // (ein Kinder-Haus) trennt sie, und genau dort trennt 1133h die beiden Türen.
+  return door === 'traffic'
+    ? own >= fskLevelsFloor(spaceLevels)
+    : fskLevelAllowed(spaceLevels, own);
 }
 
 /**
@@ -30263,7 +30320,9 @@ wss.on('connection', (ws, req) => {
         // Steht wie der Riegel darüber VOR `rooms.set` — ein abgewiesener
         // Aufrufer soll nicht einmal eine leere Raum-Menge hinterlassen, aus
         // deren bloßer Existenz sich etwas ablesen ließe.
-        if (!joinNodeSession && !socketDarfInHausRaum(ws, joinRoomId)) {
+        // 1698: ohne Kanal-Leserecht — das fragt der `space-chat:`-Block weiter
+        // unten mit derselben Funktion und nennt dem Mitglied den Grund.
+        if (!joinNodeSession && !socketDarfInHausRaum(ws, joinRoomId, { ohneKanalRecht: true })) {
           ws.close(4001, 'Not authenticated');
           return;
         }
