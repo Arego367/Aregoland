@@ -29729,20 +29729,51 @@ wss.on('connection', (ws, req) => {
 
     // ── Join Room ────────────────────────────────────────────────────────────
     if (msg.type === 'join') {
-      roomId = String(msg.roomId ?? msg.room ?? '')
+      // ── 1821: der Raum gehoert dem RAHMEN, nicht der Leitung ──────────────
+      //
+      // `joinRoomId` ist `const` und lebt nur in DIESEM Rahmen. Die Skalar-
+      // `roomId` der Leitung wird erst unten gesetzt, im selben Griff wie
+      // `room.add(ws)` — dort, wo der Beitritt wirklich stattfindet.
+      //
+      // Vorher stand hier `roomId = …`, also eine Variable der LEITUNG. Die
+      // Rahmen einer Leitung laufen NEBENLAEUFIG, und dieser Zweig wartet in der
+      // Mitte (`await provenJoinDeviceId`, der Paar-Raum-Riegel aus 1378). Lief
+      // waehrend des Wartens ein zweiter `join` an, setzte er `roomId` um — und
+      // der erste Rahmen trat nach dem Warten dem Raum des ZWEITEN bei, mit dem
+      // Riegel-Ergebnis des ERSTEN. Gemessen (1821, je 5 von 5 Laeufen):
+      //
+      //   join <eigener Raum> + join <fremder Paar-Raum> in EINER Welle
+      //     -> `join_rejected:FREMD/proof_required`, danach `joined:FREMD`
+      //        Der Fremde sitzt im Raum zweier anderer und hoert ihr `offer`
+      //        mit (SDP, darin die IP-Adressen). Kein Konto noetig, nur ein
+      //        frisch erzeugter eigener Schluessel (**S17**).
+      //   zwei EIGENE Paar-Raeume in einer Welle (so joint der Mux beim
+      //     Verbinden, `signaling-mux.ts`)
+      //     -> `joined:R2`, `joined:R2`. Der erste Raum wurde nie betreten; das
+      //        Gegenueber ist online und bekommt in keiner Richtung etwas, und
+      //        geheilt hat sich das ueber keinen alltaeglichen Weg (1847).
+      //
+      // Die Regel dahinter ist groesser als dieser eine Wert: was ein Rahmen
+      // ueber ein `await` hinweg braucht, haelt er selbst fest. Wer hier spaeter
+      // wieder auf eine Leitungs-Variable zurueckgreift, baut denselben Befund
+      // erneut ein — der Riegel prueft dann das eine und oeffnet das andere.
+      //
+      // Der Inbox-Zweig weiter unten wartet aus derselben Ueberlegung bewusst
+      // nicht (Kommentar dort); er darf es jetzt, muss aber nicht.
+      const joinRoomId = String(msg.roomId ?? msg.room ?? '')
         .slice(0, 128)
         .replace(/[^a-zA-Z0-9\-:_]/g, '');
-      if (!roomId) return;
+      if (!joinRoomId) return;
 
-      const isInbox = roomId.startsWith('inbox:');
-      const isSpaceChat = roomId.startsWith('space-chat:');
-      const isSpaceMeta = roomId.startsWith('space-meta:');
+      const isInbox = joinRoomId.startsWith('inbox:');
+      const isSpaceChat = joinRoomId.startsWith('space-chat:');
+      const isSpaceMeta = joinRoomId.startsWith('space-meta:');
       // 1521 Schritt D: der dritte Haus-Raum. Er lief bis hierher als
       // BELIEBIGER Raum durch — der Server kannte das Präfix überhaupt nicht
       // (`grep -c space-mls server.js` → 0), es entsteht allein im Client.
-      const isSpaceMls  = roomId.startsWith('space-mls:');
-      const isSpaceCall = roomId.startsWith('space-call:');
-      const isDeviceSync = roomId.startsWith('device-sync:');
+      const isSpaceMls  = joinRoomId.startsWith('space-mls:');
+      const isSpaceCall = joinRoomId.startsWith('space-call:');
+      const isDeviceSync = joinRoomId.startsWith('device-sync:');
 
       // ── 1273 Schritt A: Ohne NACHGEWIESENE Sitzung kein Haus-Raum ──────────
       //
@@ -29791,17 +29822,17 @@ wss.on('connection', (ws, req) => {
           ws.close(4001, 'Not authenticated');
           return;
         }
-        if (joinNodeSession && !nodeSocketMayReceiveWsRoom(ws, roomId)) {
+        if (joinNodeSession && !nodeSocketMayReceiveWsRoom(ws, joinRoomId)) {
           // Gleiche Antwort wie für ein Mitglied ohne Leserecht (182k). Sie
           // verrät dem Knoten nichts, was er nicht selbst behauptet hat — und
           // ein stilles Nichts ließe den Daemon glauben, er sei drin (P14).
           try {
-            const denyParts = isSpaceChat ? roomId.slice('space-chat:'.length).split(':') : [];
+            const denyParts = isSpaceChat ? joinRoomId.slice('space-chat:'.length).split(':') : [];
             ws.send(JSON.stringify({
               type: 'channel_access_denied',
               space_id: isSpaceChat ? (denyParts[0] ?? '')
-                : isSpaceMls ? roomId.slice('space-mls:'.length)
-                  : roomId.slice('space-meta:'.length),
+                : isSpaceMls ? joinRoomId.slice('space-mls:'.length)
+                  : joinRoomId.slice('space-meta:'.length),
               channel_id: isSpaceChat ? (denyParts[1] ?? '') : '',
             }));
           } catch {}
@@ -29855,7 +29886,7 @@ wss.on('connection', (ws, req) => {
         // Steht wie der Riegel darüber VOR `rooms.set` — ein abgewiesener
         // Aufrufer soll nicht einmal eine leere Raum-Menge hinterlassen, aus
         // deren bloßer Existenz sich etwas ablesen ließe.
-        if (!joinNodeSession && !socketDarfInHausRaum(ws, roomId)) {
+        if (!joinNodeSession && !socketDarfInHausRaum(ws, joinRoomId)) {
           ws.close(4001, 'Not authenticated');
           return;
         }
@@ -29910,7 +29941,7 @@ wss.on('connection', (ws, req) => {
       //
       // Steht VOR `rooms.set`, aus demselben Grund wie die zwei Riegel darueber.
       if (isSpaceCall) {
-        const callSpaceId = roomId.slice('space-call:'.length);
+        const callSpaceId = joinRoomId.slice('space-call:'.length);
         // Ein KNOTEN faellt nicht hierunter: er tritt Anruf-Raeumen gar nicht bei
         // (`space-call:<Haus>` ist bei ihm ein LiveKit-Raumname, kein WS-Raum),
         // und die Zeile darunter im eigenen Zweig weist ihn seit jeher mit
@@ -29982,13 +30013,13 @@ wss.on('connection', (ws, req) => {
       // Deckblatt (1668), nicht hier nebenbei — dieses Deckblatt schliesst die
       // Tuer der Paar-Raeume, und ein Rundruf-Raum ist keiner (**P5**).
       const knownPrefixRoom = isInbox || isSpaceChat || isSpaceMeta || isSpaceMls || isSpaceCall || isDeviceSync;
-      const joinPairIds = knownPrefixRoom ? null : pairRoomMembers(roomId);
-      const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(roomId);
+      const joinPairIds = knownPrefixRoom ? null : pairRoomMembers(joinRoomId);
+      const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(joinRoomId);
       /** Konto des Beitretenden bei einem `dsrtc:`/`nbrtc:`-Raum (sonst null). */
       let opaquePairEudiHash = null;
       /** Abweisen mit Grund, ohne die (geteilte) Leitung zu kappen — siehe unten. */
       const joinAbweisen = (grund) => {
-        try { ws.send(JSON.stringify({ type: 'join_rejected', room: roomId, reason: grund })); } catch {}
+        try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: grund })); } catch {}
       };
       if (joinPairIds || joinOpaquePair) {
         // Abgewiesen wird IMMER mit einem Grund und OHNE die Leitung zu kappen
@@ -30042,29 +30073,35 @@ wss.on('connection', (ws, req) => {
       // eine ANDERE Kennung (ein Mux, der als Absender beitritt) ist kein Fehler
       // und wird nicht gemeldet — er trägt nur nicht in diesen Raum.
       //
-      // BEWUSST OHNE `await`. `roomId` gehört der LEITUNG, nicht diesem Rahmen,
-      // und die Rahmen einer Leitung laufen nebenläufig: ein zweiter `join`, der
-      // während des Wartens durchläuft, setzte `roomId` um, und dieser Rahmen
-      // träte danach dem falschen Raum bei. Warten muss hier auch niemand — der
-      // Nachweis wird erst beim Zustellen gefragt, und bis der Besitzer in der App
-      // annimmt, ist er längst geprüft.
+      // BEWUSST OHNE `await`, und der Grund ist ein anderer als früher. Früher
+      // war es der Raum: `roomId` gehörte der LEITUNG, und ein zweiter `join`
+      // während des Wartens hätte ihn umgesetzt (1821 hat genau das am
+      // Paar-Raum gemessen, wo gewartet wurde). Seit 1821 hält der Rahmen
+      // seinen Raum selbst fest (`joinRoomId`, `const`), das könnte hier also
+      // niemand mehr verlieren.
+      //
+      // Es bleibt trotzdem beim Nicht-Warten, weil hier gar nichts zu warten
+      // ist: der Beitritt hängt an diesem Nachweis nicht (senden darf auch, wer
+      // nicht zuhört), der Nachweis wird erst beim ZUSTELLEN gefragt, und bis
+      // der Besitzer in der App annimmt, ist er längst geprüft. Ein `await`
+      // würde nur jeden Inbox-Beitritt hinter eine ECDSA-Prüfung stellen.
       if (isInbox && typeof msg.signature === 'string' && !wsSessions.get(ws)?.auth_owner) {
-        const refusedRoom = roomId;
+        const refusedRoom = joinRoomId;
         provenJoinDeviceId(ws, msg).then((bewiesen) => {
           if (bewiesen || ws.readyState !== 1) return;
           try { ws.send(JSON.stringify({ type: 'inbox_listen_refused', room: refusedRoom, reason: 'proof_invalid' })); } catch {}
         }, () => {});
       }
 
-      if (!rooms.has(roomId)) rooms.set(roomId, new Set());
-      const room = rooms.get(roomId);
+      if (!rooms.has(joinRoomId)) rooms.set(joinRoomId, new Set());
+      const room = rooms.get(joinRoomId);
 
       // ── Space-Call Join (eigene Logik) ─────────────────────────────────────
       if (isSpaceCall) {
         const session = wsSessions.get(ws);
         if (!session) { ws.close(4001, 'Not authenticated'); return; }
 
-        const spaceId = roomId.replace('space-call:', '');
+        const spaceId = joinRoomId.replace('space-call:', '');
         if (!spaceId) return;
 
         // 609bb: Gruppen-Call — virtuelle Space-Id `group:<callId>` OHNE
@@ -30283,6 +30320,15 @@ wss.on('connection', (ws, req) => {
         // Auch in normales Room-System eintragen (für Relay)
         room.add(ws);
         call.participants.set(session.device_id, ws);
+        // 1821: und die Skalar-`roomId` der Leitung setzen — der Anruf-Zweig
+        // kehrt gleich um, er kommt also nie an der Stelle unten vorbei, die
+        // das sonst tut. Der Aufräum-Pfad beim `close` haengt genau daran
+        // (`roomId?.startsWith('space-call:')`, Begründung dort): ohne diese
+        // Zeile bliebe ein Teilnehmer nach dem Aufhängen im Call stehen, und
+        // die Allowlist eines längst toten Anrufs hält den nächsten draußen.
+        // Gemessen, weil sie beim ersten Anlauf fehlte: `group-call-allowlist`
+        // und `space-call-sfu-token` wurden rot.
+        roomId = joinRoomId;
 
         // Alte WS erst nach dem Platz-Wechsel kappen, damit deren close-Handler
         // den (jetzt der neuen WS gehörenden) Teilnehmer nicht mehr entfernt.
@@ -30357,9 +30403,9 @@ wss.on('connection', (ws, req) => {
             // lassen (740: pro Room statt global, sonst unterdrückt eine Mux-
             // Leitung fälschlich das peer_left aller ihrer übrigen Rooms), damit
             // der echte Partner nicht fälschlich einen Abbruch sieht.
-            (peer._evictedRooms ??= new Set()).add(roomId);
+            (peer._evictedRooms ??= new Set()).add(joinRoomId);
             room.delete(peer);
-            peer._rooms?.delete(roomId);
+            peer._rooms?.delete(joinRoomId);
             try { peer.close(4003, 'Replaced by reconnect'); } catch {}
           }
         }
@@ -30401,7 +30447,7 @@ wss.on('connection', (ws, req) => {
           // spezifische Ablehnung und lässt die Leitung stehen. Legacy (ein Room
           // pro WS) schließt weiter mit 1008 wie bisher.
           if (msg.mux) {
-            try { ws.send(JSON.stringify({ type: 'join_rejected', room: roomId, reason: 'full' })); } catch {}
+            try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'full' })); } catch {}
           } else {
             ws.close(1008, 'Room full');
           }
@@ -30427,10 +30473,10 @@ wss.on('connection', (ws, req) => {
         // Gebannter weist seine Kennung tadellos nach. Gemessen (Tester 1521b):
         // er kam in `space-mls:` und wurde an `space-meta:` still abgewiesen.
         const bannedSpaceId = isSpaceChat
-          ? roomId.slice('space-chat:'.length).split(':')[0]
+          ? joinRoomId.slice('space-chat:'.length).split(':')[0]
           : isSpaceMls
-            ? roomId.slice('space-mls:'.length).split(':')[0]
-            : roomId.slice('space-meta:'.length).split(':')[0];
+            ? joinRoomId.slice('space-mls:'.length).split(':')[0]
+            : joinRoomId.slice('space-meta:'.length).split(':')[0];
         if (bannedSpaceId) {
           // 1197: STILL abweisen. Vorher ging hier ein `space_ban_blocked` an
           // den Betroffenen, aus dem die App eine Meldung baute — genau die
@@ -30450,7 +30496,7 @@ wss.on('connection', (ws, req) => {
       // Knoten, nicht Riegel. Der Riegel steht oben.
       if (isSpaceChat && wsSessions.get(ws)) {
         const gateSession = wsSessions.get(ws);
-        const gateParts = roomId.slice('space-chat:'.length).split(':');
+        const gateParts = joinRoomId.slice('space-chat:'.length).split(':');
         const gateSpaceId = gateParts[0];
         const gateChannelId = gateParts[1] || '';
         if (gateSpaceId && gateChannelId
@@ -30479,7 +30525,13 @@ wss.on('connection', (ws, req) => {
       }
 
       room.add(ws);
-      ws._rooms.add(roomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
+      ws._rooms.add(joinRoomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
+      // 1821: HIER — und nur hier — bekommt die Leitung ihren Skalar-Raum. Er
+      // ist der Fallback fuer Alt-Clients (ein Raum pro Leitung, Relay-Rahmen
+      // ohne `room`-Feld) und soll genau das sein, was sein Name sagt: der Raum,
+      // den diese Leitung zuletzt WIRKLICH betreten hat. Oben gesetzt, war er
+      // der Raum des zuletzt VERSUCHTEN Beitritts — auch eines abgewiesenen.
+      roomId = joinRoomId;
       // 740: Merkt sich, dass diese WS eine Mux-Leitung ist. Beim Relay bekommt
       // ein Mux-Empfänger das `room`-Feld injiziert, falls der Sender es weglässt
       // (Legacy-Client mit einem Room pro WS) — sonst wüsste die Mux-Leitung nicht,
@@ -30506,7 +30558,7 @@ wss.on('connection', (ws, req) => {
       // 1377: … und je Betrachter gerechnet (`raumAnwesenheit`): der Inbox-Raum
       // sagt gar nichts mehr über Anwesende, ein durch Sperre getrennter
       // Paar-Raum zeigt jeder Seite nur sich selbst.
-      const sicht = raumAnwesenheit(room, roomId);
+      const sicht = raumAnwesenheit(room, joinRoomId);
       // 1377f: Im Paar-Raum sagt `gegenseite`, ob unter den sichtbaren Leitungen
       // die ANDERE Kennung ist — nicht bloß irgendeine weitere Leitung. `peers`
       // zählt auch eigene Leitungen (ein zweiter Tab, eine Zombie-Leitung nach
@@ -30514,17 +30566,17 @@ wss.on('connection', (ws, req) => {
       // Kontakt-Aufträge ab, und ein eigener zweiter Tab hätte sie still
       // geschlossen (Befund des Prüf-Helfers zu 1377f). Das Feld sagt nichts,
       // was `peers` nicht schon trägt, nur ohne die eigenen Leitungen.
-      const paarRaum = pairRoomMembers(roomId) !== null;
+      const paarRaum = pairRoomMembers(joinRoomId) !== null;
       const gegenseiteIn = (liste, betrachter) => {
         const eigen = leitungsKennung(betrachter);
         return liste.some((p) => p !== betrachter && leitungsKennung(p) !== null && leitungsKennung(p) !== eigen);
       };
       if (!sicht) {
-        ws.send(JSON.stringify({ type: 'joined', room: roomId }));
+        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId }));
       } else {
         const eigene = sicht.sichtFuer(ws);
         ws.send(JSON.stringify({
-          type: 'joined', peers: (eigene ?? sicht.basis).length, room: roomId,
+          type: 'joined', peers: (eigene ?? sicht.basis).length, room: joinRoomId,
           ...(paarRaum ? { gegenseite: gegenseiteIn(eigene ?? [], ws) } : {}),
         }));
         for (const peer of sicht.basis) {
@@ -30532,7 +30584,7 @@ wss.on('connection', (ws, req) => {
           const seine = sicht.sichtFuer(peer);
           if (!seine || !sicht.sieht(peer, ws)) continue;
           peer.send(JSON.stringify({
-            type: 'peer_joined', peers: seine.length, room: roomId,
+            type: 'peer_joined', peers: seine.length, room: joinRoomId,
             ...(paarRaum ? { gegenseite: leitungsKennung(ws) !== null && leitungsKennung(ws) !== leitungsKennung(peer) } : {}),
           }));
         }

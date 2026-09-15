@@ -315,11 +315,16 @@ try {
     // `ws._rooms`, und daran haengt der Relay — wer nicht drin ist, spricht auch
     // nicht hinein.
     //
-    // OHNE `room`-Feld, und das ist der Punkt. Der Raum-Name steht schon in der
-    // Skalar-`roomId` der Leitung, BEVOR irgendein Riegel gelaufen ist — ein
-    // Absender, der das Feld weglaesst (der Alt-Weg: eine Leitung, ein Raum),
-    // faellt genau darauf zurueck. Ein Rahmen MIT `room` misst hier nichts: den
-    // haelt schon die Mux-Adressierungs-Regel auf, auch ohne `ws._rooms`.
+    // OHNE `room`-Feld, und das ist der Punkt. Ein Absender, der das Feld
+    // weglaesst (der Alt-Weg: eine Leitung, ein Raum), faellt auf die
+    // Skalar-`roomId` der Leitung zurueck. Die trug bis 1821 den Raum des
+    // zuletzt VERSUCHTEN Beitritts — auch eines abgewiesenen, und schon bevor
+    // irgendein Riegel gelaufen war. Seit 1821 wird sie erst im selben Griff
+    // wie `room.add(ws)` gesetzt, also nur bei einem wirklich vollzogenen
+    // Beitritt; dieser Fall haelt trotzdem, denn der Riegel, an dem er haengt,
+    // ist `ws._rooms` — und der galt vorher wie nachher. Ein Rahmen MIT `room`
+    // misst hier nichts: den haelt schon die Mux-Adressierungs-Regel auf, auch
+    // ohne `ws._rooms`.
     lX.send({ type: 'signal', data: { sdp: 'FREMD-OFFER-ALT' } });
     lX.send({ type: 'signal', room: RAUM5, data: { sdp: 'FREMD-OFFER-MUX' } });
     const eingeschmuggelt = await lB.warte((m) => JSON.stringify(m).includes('FREMD-OFFER-'), 800);
