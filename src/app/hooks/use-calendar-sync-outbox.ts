@@ -3,7 +3,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
-import { addMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
+import { addMomentPending, removeMomentPending, inlineMomentMedia, sendingGroupIdOfMoment, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
 import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round';
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
@@ -96,14 +96,14 @@ import type {
   BudgetItemMessage,
 } from "@/app/lib/p2p-manager";
 import { addGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
-import { addPinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
-import { addBringPending, type BringList } from "@/app/lib/bring-list";
+import { addPinboardPending, removePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
+import { addBringPending, removeBringPending, type BringList } from "@/app/lib/bring-list";
 import { addShoppingPending } from "@/app/lib/shopping-list";
 import type { ShoppingListPayload } from "@/app/types";
-import { addPollPending, type Poll } from "@/app/lib/poll";
-import { addTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
-import { addCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
-import { addBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
+import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
+import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
+import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
+import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending } from "@/app/lib/group-attachments";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
 
@@ -449,6 +449,7 @@ export function useCalendarSyncOutbox(opts: {
         // ganzen Schlüssel-Speicher. Beim Zustellen werden die Bytes erneut
         // angehängt (`flushPendingMoments`).
         park: (t) => { addMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
+        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'post', momentId: detail.moment.id, moment: detail.moment }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -464,6 +465,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
         send: (t) => manager.sendMomentRevoke(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
+        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -473,6 +475,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         send: (t) => manager.sendMomentReact(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
+        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'react', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -482,6 +485,7 @@ export function useCalendarSyncOutbox(opts: {
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds }, {
         send: (t) => manager.sendMomentComment(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
         park: (t) => { addMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
+        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'comment', momentId: detail.msg.momentId, msg: detail.msg }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1012,6 +1016,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendPinboard(t.room, msg),
         park: (t) => { addPinboardPending(t.roomId, detail.entry); },
+        unpark: (t) => { removePinboardPending(t.roomId, detail.entry.id, detail.entry.updatedAt); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1027,6 +1032,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendBringList(t.room, msg),
         park: (t) => { addBringPending(t.roomId, detail.list); },
+        unpark: (t) => { removeBringPending(t.roomId, detail.list.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1061,6 +1067,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendPoll(t.room, msg),
         park: (t) => { addPollPending(t.roomId, detail.poll); },
+        unpark: (t) => { removePollPending(t.roomId, detail.poll.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1076,6 +1083,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendTimetablePlan(t.room, msg),
         park: (t) => { addTimetablePending(t.roomId, detail.plan); },
+        unpark: (t) => { removeTimetablePending(t.roomId, detail.plan.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1091,6 +1099,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendCostItem(t.room, msg),
         park: (t) => { addCostPending(t.roomId, detail.kind, detail.item); },
+        unpark: (t) => { removeCostPending(t.roomId, detail.item.id); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };
@@ -1108,6 +1117,7 @@ export function useCalendarSyncOutbox(opts: {
         ensure: (t) => manager.connect(t.roomId),
         send: (t) => manager.sendBudgetItem(t.room, msg),
         park: (t) => { addBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
+        unpark: (t) => { removeBudgetPending(t.roomId, { kind: detail.kind, item: detail.item }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };

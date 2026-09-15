@@ -177,9 +177,17 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   // und Datei sind die beiden Sorten, deren Aufrufer der Tuer eine eigene
   // Quittungs-Kennung mitgeben (`receiptId`) — die Zuordnung ist also die
   // Zusage, nicht ein beilaeufiger Name.
-  ok(DELIVERY_RULES.message.ask.by === "message-ack", "Text fragt unter seiner msgId — die Antwort ersetzt `msg_ack`");
-  ok(DELIVERY_RULES.file.ask.by === "message-ack", "Datei fragt unter ihrer msgId — die Antwort ersetzt `msg_ack` (erst nach dem Zusammensetzen der Bytes ausgestellt)");
-  const tuer = fragen.filter((s) => s !== "message" && s !== "file");
+  // 1758: Kreis-Nachricht und Kreis-Datei sind dazugekommen — sie quittieren
+  // seither ueber DENSELBEN `msg_ack`-Kanal wie ihre 1:1-Geschwister, also
+  // fragen sie auch unter derselben Kennung. Die Zuordnung ist damit nicht „vier
+  // Sondernamen", sondern eine Regel: wer auf seine msgId quittiert, fragt auf
+  // seine msgId.
+  const AUF_MSG_ID = ["message", "file", "group-message", "group-file"];
+  for (const k of AUF_MSG_ID) {
+    ok(DELIVERY_RULES[k].ask.by === "message-ack",
+      `${k} fragt unter seiner msgId — die Antwort ersetzt \`msg_ack\``);
+  }
+  const tuer = fragen.filter((s) => !AUF_MSG_ID.includes(s));
   ok(tuer.length >= 1 && tuer.every((s) => DELIVERY_RULES[s].ask.by === "door-ack"),
     `die uebrigen fragenden Sorten fragen unter der Kennung der Tuer (${tuer.length})`);
 }
@@ -216,7 +224,18 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   ok(got.get("f-1to1") === "msg", "1:1-Datei wird gefragt, unter `msg`");
   ok(got.get("ob-t1") === "pkt" && got.get("ob-l1") === "pkt", "Aufgaben-Einladung und Listen-Rueckzug werden gefragt, unter `pkt`");
   ok(got.get("ob-e1") === "pkt" && got.get("ob-e2") === "pkt", "Termin-Einladung und -Absage werden gefragt, unter `pkt`");
-  ok(!got.has("m-kreis") && !got.has("f-kreis"), "Kreis-Nachricht und Kreis-Datei werden NICHT gefragt — ihre Zeile sagt nein");
+  // 1758: Kreis-Nachricht und Kreis-Datei WERDEN jetzt gefragt — bis dahin
+  // nicht, weil es fuer sie gar keine Quittung gab. Hier haengt am meisten dran:
+  // eine unnoetig nachgesendete Kreis-Datei ueebertraegt das ganze Foto noch
+  // einmal, und zwar je Mitglied.
+  ok(got.get("m-kreis") === "msg" && got.get("f-kreis") === "msg",
+    "Kreis-Nachricht und Kreis-Datei werden gefragt, unter `msg`");
+  // Und die Gegenprobe, dass diese Quelle ein Nein ueberhaupt zeigen koennte:
+  // der Kreis-Bereich hat weiter keine Quittung, seine Zeile sagt nein.
+  ask.registerAskSource("test-bereich", () => [{ kind: "group-area", id: "a-kreis" }]);
+  const nochmal = new Map((await ask.collectAskItems(ROOM)).map((i) => [i.id, i.k]));
+  ok(!nochmal.has("a-kreis"),
+    "Gegenprobe: der Kreis-Bereich wird NICHT gefragt — seine Zeile sagt nein");
   ok(!got.has("ob-t2") && !got.has("ob-e3"), "Eintraege OHNE Zeile (Aufgaben-Status, Termin-Antwort) werden nicht gefragt, auch mit Quittungs-Kennung");
   ok(items.length === got.size, "jede Kennung steht nur einmal in der Frage");
 

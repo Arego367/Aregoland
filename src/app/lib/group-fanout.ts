@@ -170,6 +170,16 @@ async function deliverGroupEvent(
  * als alles Wartende), sonst spielte der nächste Flush einen veralteten Stand
  * nach.
  *
+ * **Seit 1758/1846 ist das hier nicht mehr das ERSTE Parken.** Der Aufrufer
+ * merkt jeden Empfänger schon vor dem Auffächern vor (`dispatchGroupEvent`,
+ * `App.tsx`) — sonst verlöre ein Abbruch mitten im Fanout alle Mitglieder, die
+ * noch gar nicht an der Reihe waren, weil diese Abrechnung dann nie läuft. Beide
+ * Zeilen unten bleiben trotzdem stehen und sind dadurch nicht überflüssig: sie
+ * sind der Fall „gesendet, aber nicht angekommen", und `addGroupEventPending`
+ * legt für dasselbe Ereignis kein Doppel an (gleicher Schlüssel = überholt).
+ * Was sie zusätzlich leisten, ist die Zusage unten — ob das Parken WIRKLICH
+ * geklappt hat, weiß nur der Rückgabewert.
+ *
  * **Das Parken läuft absichtlich NACH dem Austritts-Aufräumen.** `leaveGroup`
  * räumt die wartenden Ereignisse dieser Gruppe aus allen Outboxen — liefe der
  * Fanout davor zu Ende, nähme es das eigene `left` gleich mit. Weil

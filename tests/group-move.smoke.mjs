@@ -117,7 +117,12 @@ const {
   savePendingMessage, loadPendingMessages,
 } = await import("../src/app/lib/chats.ts");
 const { isChatMuted, setChatMuted } = await import("../src/app/lib/chat-mute.ts");
-const { addGroupEventPending, loadGroupEventPending } = await import("../src/app/lib/group-event-pending.ts");
+const { addGroupEventPending, loadGroupEventPending, removeGroupEventPending } = await import("../src/app/lib/group-event-pending.ts");
+// 1758: DER ECHTE Paar-Raum. Die Empfaenger des Mantel-Aufbaus tragen erfundene
+// Raum-Namen; die Tuer merkt aber in `deriveRoomId(mein, dein)` vor, und ein
+// selbst zusammengesetzter Name faende dort nie etwas — die Warteschlange saehe
+// leer aus, obwohl sie voll ist (dieselbe Falle wie in `termin-haltbarkeit`).
+const { deriveRoomId: mRaum } = await import("../src/app/auth/share.ts");
 const { readDraft, writeDraft } = await import("../src/app/lib/drafts.ts");
 const { getGroupSettings, setGroupSettings } = await import("../src/app/lib/menschen-groups.ts");
 const { generateIdentityKeyPair, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
@@ -1642,6 +1647,11 @@ function baueVersandMantel(ergebnisse) {
     },
     getSigningKey: () => "signier-schluessel",
     settleGroupFanout,                    // die ECHTE Auskunft
+    // 1758/1846: Der Mantel merkt jeden Empfaenger vor, BEVOR er auffaechert —
+    // bricht die Sendung mitten darin ab, laeuft `settleGroupFanout` nie, und
+    // ohne das Vormerken vorab waere fuer NIEMANDEN etwas gemerkt. Ebenfalls das
+    // ECHTE Stueck, aus demselben Grund wie `settleGroupFanout`.
+    addGroupEventPending,
     // 1661: Der Mantel fragt seit Schritt D die Zustell-Tuer nach ZWEI Spalten —
     // Ziel-Menge und Weck-Kanal. Seit 1825y kommt die Ziel-Menge aus dem
     // Live-Fanout (`openDirectFanout`): die reine Frage gibt keinen Sende-Ausweis
@@ -1697,6 +1707,31 @@ ok(await baueVersandMantel(mErgebnis(false))(mIch, mEvt, mEmpfaenger) === true,
   "offline, aber geparkt → versorgt (die Outbox IST das Netz)");
 ok(mProtokoll.geweckt.length === 2 && mProtokoll.geweckt.includes(BEN) && mProtokoll.geweckt.includes(CARO),
   "und beide Nicht-Erreichten bekommen ihren Weck-Ruf durch den Mantel");
+
+// 4. 1758/1846: DER ABBRUCH MITTEN IM AUFFAECHERN. `sendGroupEvent` kehrt gar
+//    nicht zurueck — die App ist weg (Android beendet sie). `settleGroupFanout`
+//    laeuft damit nie; wer erst DORT vormerkt, hat fuer NIEMANDEN etwas gemerkt,
+//    und ein Austritt oder Rauswurf ist still verschwunden (**P16**). Gemessen
+//    am echten Mantel und der echten Warteschlange.
+const mRaeume = [mRaum(ICH, BEN), mRaum(ICH, CARO)];
+mRaeume.forEach((raum) => { while (loadGroupEventPending(raum).length) removeGroupEventPending(raum, loadGroupEventPending(raum)[0].key); });
+ok(mRaeume.every((raum) => loadGroupEventPending(raum).length === 0), "Vorbedingung: die Warteschlangen sind leer");
+let mAbbruch = false;
+try {
+  await new Function(
+    "manager", "getSigningKey", "settleGroupFanout", "openDirectFanout", "deliveryWakeFor",
+    "waker", "sendDeliveryWake", "addGroupEventPending",
+    "return " + ts.transpileModule("(" + mantelQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+      .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
+  )(
+    { connect: () => {}, sendGroupEvent: async () => { throw new Error("app beendet"); } },
+    () => "signier-schluessel", settleGroupFanout, openDirectFanout, deliveryWakeFor,
+    () => ({ deviceId: ICH, publicKeyJwk: {}, signingKey: "s" }), () => {}, addGroupEventPending,
+  )(mIch, mEvt, mEmpfaenger);
+} catch { mAbbruch = true; }
+ok(mAbbruch, "Vorbedingung: die Sendung bricht mitten im Auffaechern ab");
+ok(mRaeume.every((raum) => loadGroupEventPending(raum).some((x) => x.evt?.groupId === M_ID)),
+  "1846: trotzdem liegt fuer JEDEN Empfaenger ein Eintrag — vorgemerkt wurde vor dem Senden");
 
 // 4. Und die Gegenrichtung zu (2): das abgelehnte Parken kommt durch denselben
 //    Mantel zurück. Ohne diese Zeile misst (2) nur „irgendein false".

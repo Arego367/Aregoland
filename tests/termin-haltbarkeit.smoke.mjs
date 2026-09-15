@@ -146,7 +146,7 @@ globalThis.dispatchEvent = () => true;
 
 const { deliver, DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
 const {
-  addCalendarPending, loadCalendarPending, removeCalendarPendingByAckIds,
+  addCalendarPending, loadCalendarPending, removeCalendarPending, removeCalendarPendingByAckIds,
   bumpCalendarPendingAttempts, flushCalendarPendingQueue,
   buildCalendarInviteMessage, registerCalendarContactRebuilders,
 } = await import("../src/app/lib/calendar-invitations.ts");
@@ -239,14 +239,29 @@ const histVon = (roomId) => {
   ok(JSON.stringify(listenRueckzug) === JSON.stringify(aufgabenRueckzug),
      `Listen-Rueckzug: dieselbe Haltbarkeit wie der Aufgaben-Rueckzug (1645d)`);
 
-  // DIE GEGENPROBE, dass dieser Vergleich ueberhaupt Unterschiede sieht: der
-  // Kreis-Chat traegt die alte Form noch (1645c, eigenes Deckblatt). Ohne sie
-  // hiesse jede Gleichheit oben vielleicht nur, dass alle Zeilen dasselbe sagen.
-  const kreis = DELIVERY_RULES["group-message"].durability;
-  ok(kreis.parkAt === "after-failed-send" && kreis.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Chat traegt die alte Form noch");
-  ok(JSON.stringify(kreis) !== JSON.stringify(termin),
+  // DIE GEGENPROBE, dass dieser Vergleich ueberhaupt Unterschiede sieht.
+  //
+  // HIER STAND BIS 1758 DER KREIS-CHAT — er trug die alte Form noch, und genau
+  // daran liess sich ablesen, dass „gleich" oben nicht bloss heisst, dass alle
+  // Zeilen dasselbe sagen. Der Kreis-Chat traegt jetzt dieselbe Haltbarkeit wie
+  // der Termin, also taugt er als Gegenprobe nicht mehr. An seine Stelle tritt
+  // der Kreis-BEREICH: er merkt seit 1758 ebenfalls vor dem Senden vor, raeumt
+  // seinen Eintrag aber auf den eigenen Sende-Erfolg hin (es gibt fuer ihn
+  // keine Empfangs-Quittung, benannte Restflaeche in Card 0.57). Der
+  // Unterschied ist damit eine Spalte weiter gerueckt — und das ist der
+  // Fortschritt, nicht der Verlust der Gegenprobe.
+  const bereich = DELIVERY_RULES["group-area"].durability;
+  ok(bereich.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg");
+  ok(JSON.stringify(bereich) !== JSON.stringify(termin),
      "…und unterscheidet sich damit wirklich vom Termin");
+
+  // UND DIE ANDERE RICHTUNG, seit 1758: der Kreis-Chat ist mitgekommen. Ohne
+  // diesen Halt bliebe unbemerkt, wenn jemand ihn zurueckdreht — die Gegenprobe
+  // oben faende dann weiterhin ihren Unterschied und waere gruen.
+  const kreis = DELIVERY_RULES["group-message"].durability;
+  ok(kreis.parkAt === "before-send" && kreis.clearedBy === "ack",
+     `der Kreis-Chat traegt jetzt dieselbe Haltbarkeits-Form (${kreis.parkAt}/${kreis.clearedBy})`);
 }
 
 // ── Abschnitt 2: gelungener Sende-Aufruf raeumt NICHTS mehr ─────────────────
@@ -280,15 +295,35 @@ const histVon = (roomId) => {
      `der Termin steht in der Sende-Historie (${hist?.entries?.length ?? 0} Eintraege)`);
 
   // GEGENPROBE, dass dieser Aufbau ein „nichts vorgemerkt" ueberhaupt zeigen
-  // koennte: dieselbe Runde mit der Kreis-Chat-Zeile merkt bei `true` nichts vor
-  // und bekommt keine Kennung.
+  // koennte.
+  //
+  // BIS 1758 WAR DAS DIE KREIS-CHAT-ZEILE: sie merkte bei `true` nichts vor.
+  // Jetzt merkt jede Zeile vor dem Senden vor, und die Frage ist eine andere
+  // geworden — wer nimmt den Eintrag wieder weg? Beim Termin die
+  // Empfangs-Quittung (Abschnitt 3), beim Kreis-Bereich der eigene Sende-Erfolg,
+  // und zwar durch die TUER selbst. Gefahren wird darum dieselbe Runde mit der
+  // Zeile `group-area` und einem Draht, der auch `unpark` anbietet: am Ende
+  // liegt NICHTS, obwohl vorher vorgemerkt wurde. Das belegt beides auf einmal —
+  // dass die Messung eine leere Warteschlange zeigen kann, und dass die Tuer den
+  // Eintrag wirklich selbst wegnimmt (sonst bliebe die Warteschlange ewig voll).
   store.clear();
   const kreisDraht = terminDraht(true);
-  await deliver("group-message", { fromDeviceId: ICH, anchors: [BEA] }, kreisDraht);
+  let entparkt = 0;
+  kreisDraht.unpark = (t) => { entparkt++; removeCalendarPending(t.roomId, "invite", TERMIN.id); };
+  await deliver("group-area", { fromDeviceId: ICH, anchors: [BEA] }, kreisDraht);
+  ok(entparkt === 1, `die Tuer nimmt den Eintrag bei gelungenem Senden selbst wieder weg (${entparkt}x)`);
   ok(loadCalendarPending(raumVon(ICH, BEA)).length === 0,
-     "Gegenprobe: die Kreis-Zeile merkt bei gelungenem Sende-Aufruf nichts vor");
+     "Gegenprobe: am Ende liegt nichts — die Warteschlange wird wieder leer");
   ok(kreisDraht.gesendet[0]?.msg?._ob === undefined,
      "Gegenprobe: und ihr Paket traegt gar keine Quittungs-Kennung — die Kennung kommt aus der ZEILE");
+
+  // …und die Gegenrichtung dazu: OHNE `unpark` bliebe genau dieser Eintrag
+  // liegen. Ohne sie hiesse die 0 oben vielleicht nur, dass `group-area` gar
+  // nicht vormerkt.
+  store.clear();
+  await deliver("group-area", { fromDeviceId: ICH, anchors: [BEA] }, terminDraht(true));
+  ok(loadCalendarPending(raumVon(ICH, BEA)).length === 1,
+     "Gegenprobe zur Gegenprobe: vorgemerkt wird sehr wohl — ohne `unpark` bleibt der Eintrag liegen");
 }
 
 // ── Abschnitt 3: die Quittung raeumt, und nur die richtige ──────────────────

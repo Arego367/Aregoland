@@ -8,6 +8,8 @@ import {
   type StoredMessage,
   loadPendingMessages, removePendingMessages, updateMessagesStatus,
   loadPendingFiles, removePendingFiles,
+  isGroupMessageQueued, isGroupFileQueued,
+  type PendingMessage, type PendingFile,
   bumpPendingMessageAttempts, bumpPendingFileAttempts,
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
@@ -1192,6 +1194,42 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // dieselbe Warteschlange parallel laden und jede Nachricht doppelt schicken.
     const flushingRooms = new Set<string>();
 
+    /**
+     * 1758: DER KREIS-HAKEN SAGT DEN ZUSTAND DES EIGENEN GERÄTS.
+     *
+     * Eine Kreis-Sendung liegt je Mitglied einmal in der Warteschlange seines
+     * Paar-Raums. Eine einzelne Quittung räumt genau einen dieser Einträge —
+     * sie sagt also etwas über EIN fremdes Gerät, und genau das bekommt der
+     * Absender nie zu sehen (**P9**). Umgestellt wird der Haken darum erst,
+     * wenn NICHTS mehr bei mir liegt: „ist von mir weg". Kein Zähler, keine
+     * Namensliste, kein „drei von fünf".
+     *
+     * Die Gegenrichtung ist genauso wichtig: gar nichts zu tun liesse den Haken
+     * für immer auf „liegt noch hier" stehen, obwohl die Sendung längst weg ist
+     * — ein Nein der App, das nicht mehr stimmt (**P16**).
+     */
+    function markiereKreisWegVonMir(
+      texte: PendingMessage[],
+      dateien: Promise<PendingFile[]>,
+    ): void {
+      const fertig = (groupId: string, msgId: string) => {
+        updateMessagesStatus(groupId, [msgId], 'delivered');
+        if (activeChatDataRef.current?.roomId === groupId && activeChatStatusRef.current) {
+          activeChatStatusRef.current(msgId, 'delivered');
+        }
+      };
+      for (const m of texte) {
+        if (!m.groupId || isGroupMessageQueued(m.groupId, m.msgId)) continue;
+        fertig(m.groupId, m.msgId);
+      }
+      void dateien.then(async (entfernt) => {
+        for (const f of entfernt) {
+          if (!f.groupId || await isGroupFileQueued(f.groupId, f.msgId)) continue;
+          fertig(f.groupId, f.msgId);
+        }
+      }).catch(() => { /* Warteschlange nicht lesbar — der Haken bleibt, wo er ist */ });
+    }
+
     async function flushPending(roomId: string) {
       if (flushingRooms.has(roomId)) return;
       flushingRooms.add(roomId);
@@ -1221,7 +1259,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const flushPeerId = getPeerIdFromRoomId(roomId, flushMe?.deviceId);
           const delivered1to1: string[] = [];     // 802: bleiben in der Queue (Quittung räumt) — nur fürs Log
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
-          const cappedRemove: string[] = [];       // 802: 1:1-Einträge am Attempts-Deckel → raus
+          const cappedRemove: string[] = [];       // 802: Einträge am Attempts-Deckel → raus
           const expired: string[] = [];
           for (const item of pending) {
             if (item.groupId) {
@@ -1232,8 +1270,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 expired.push(item.msgId);
                 continue;
               }
+              // 1758: DER KREIS NACHSENDEN — Feld für Feld wie das 1:1 daneben.
+              // Bis hierher stand hier „gesendet = raus": der Eintrag flog auf
+              // `delivered === true` aus der Queue, und der Status sprang
+              // optimistisch auf 'delivered'. Beides ist genau das, was drei
+              // Zeilen tiefer für das 1:1 seit 802 nicht mehr gilt — `send()`
+              // beweist keine Zustellung. Jetzt: Drossel gegen zwei gleichzeitig
+              // anlaufende Nachsende-Wege, Deckel gegen eine still blockierende
+              // Gegenseite, und geräumt wird von der Quittung (onDeliveryAck).
+              const gkey = packetKey(roomId, 'msg', item.msgId);
+              if (wasRecentlySent(gkey)) continue;
+              markPacketSent(gkey);
               const groupOk = await resendFromQueue(
-                { kind: 'group-message', roomId, receipt: null, unackedBefore: item.attempts ?? 0, via: 'queue' },
+                { kind: 'group-message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
                 async (raum) => (await manager.sendGroupText({
                   groupId: item.groupId!,
                   msgId: item.msgId,
@@ -1245,9 +1294,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   members,
                 }))[0]?.delivered === true,
               );
-              if (groupOk) {
-                deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
-              } else break;
+              if (!groupOk) { unmarkPacketSent(gkey); break; }
+              deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
+              // Eine Gegenseite, die Kreis-Inhalte gar nicht quittiert (Fassung
+              // vor 1758), räumt den Eintrag nie — für sie gilt weiter
+              // „gesendet = raus", sonst läge er bis zum Deckel. Für jede
+              // quittungs-fähige zählt nur der Deckel.
+              if (!manager.peerSupportsGroupAck(roomId)) {
+                cappedRemove.push(item.msgId);
+              } else {
+                const gn = bumpPendingMessageAttempts(roomId, item.msgId);
+                if (gn >= MAX_UNACKED_SEND_ATTEMPTS) cappedRemove.push(item.msgId);
+              }
               continue;
             }
             // 802 (4.77): 1:1 Outbox-first — die Empfangs-Quittung (msg_ack →
@@ -1281,27 +1339,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               forgetContactSend(roomId, 'msg', item.msgId);
             }
           }
-          if (expired.length > 0) removePendingMessages(roomId, expired);
-          if (cappedRemove.length > 0) removePendingMessages(roomId, cappedRemove);
+          // 1758: Was hier aus der Queue fällt — verfallen (Peer nicht mehr im
+          // Kreis) oder am Deckel —, ist damit ebenfalls „von mir weg". Ohne
+          // diese Zeilen bliebe der Haken für immer auf „liegt noch hier"
+          // stehen, obwohl nichts mehr liegt (**P16**).
+          const wegAusQueue = [
+            ...removePendingMessages(roomId, expired),
+            ...removePendingMessages(roomId, cappedRemove),
+          ];
+          markiereKreisWegVonMir(wegAusQueue.filter((m) => m.groupId), Promise.resolve([]));
 
           if (delivered1to1.length > 0 || deliveredGroup.length > 0) {
             // 571 chat-Sonde: die lokale Outbox läuft beim (Wieder-)Verbinden leer —
             // belegt „wartete lokal, nicht am Server, geht jetzt direkt raus".
             logDiag("chat", "pending flushed (text)", `room=${shortId(roomId)} n=${delivered1to1.length + deliveredGroup.length}`);
-            // Gruppen-Fanout behält „gesendet = raus" (kein 1:1-Quittungs-Pfad). Die
-            // 1:1-Einträge bleiben bis zur Quittung in der Queue (Outbox-first); ihr
-            // Status wird NICHT mehr optimistisch auf 'delivered' gesetzt — das macht
-            // erst onDeliveryAck.
-            if (deliveredGroup.length > 0) {
-              removePendingMessages(roomId, deliveredGroup.map((g) => g.msgId));
-              for (const g of deliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
-            }
-            if (activeChatStatusRef.current) {
-              const activeRoom = activeChatDataRef.current?.roomId;
-              for (const g of deliveredGroup) {
-                if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
-              }
-            }
+            // 1758: KEIN optimistisches 'delivered' mehr — auch nicht im Kreis.
+            // Text wie Kreis-Text bleiben bis zur Empfangs-Quittung in der Queue
+            // (Outbox-first); den Status setzt erst `onDeliveryAck`, und im
+            // Kreis erst, wenn KEIN Mitglieds-Eintrag mehr liegt. Hier stand,
+            // der Gruppen-Fanout behalte „gesendet = raus", weil es für ihn
+            // keinen Quittungs-Pfad gebe — den gibt es jetzt.
           }
         }
 
@@ -1329,8 +1386,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               }
               const source = await pendingFileSource(f);
               if (!source) { fileExpired.push(f.msgId); continue; }
+              // 1758: wie beim Kreis-Text — Drossel vor dem (langen) Transfer,
+              // geräumt von der Quittung. Die Drossel wiegt hier schwerer als
+              // beim Text: ohne sie überträgt ein zweiter Nachsende-Weg dasselbe
+              // Foto ein zweites Mal komplett.
+              const gfkey = packetKey(roomId, 'file', f.msgId);
+              if (wasRecentlySent(gfkey)) continue;
+              markPacketSent(gfkey);
+              const gfAcked = manager.peerSupportsGroupAck(roomId);
               const groupOk = await resendFromQueue(
-                { kind: 'group-file', roomId, receipt: null, unackedBefore: f.attempts ?? 0, via: 'queue' },
+                { kind: 'group-file', roomId, receipt: gfAcked ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
                 async (raum) => (await manager.sendGroupFile({
                   groupId: f.groupId!,
                   msgId: f.msgId,
@@ -1344,9 +1409,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   members,
                 }))[0]?.delivered === true,
               );
-              if (groupOk) {
-                fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
-              } else break;
+              if (!groupOk) { unmarkPacketSent(gfkey); break; }
+              fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
+              // Gegenseite ohne Kreis-Quittung: „gesendet = raus" wie beim
+              // 1:1-Alt-Client — sonst ginge das Foto bei jedem Wiederverbinden
+              // komplett neu hinaus, bis der Deckel greift.
+              if (!gfAcked) {
+                fileRemoveNow.push(f.msgId);
+              } else {
+                const gfn = await bumpPendingFileAttempts(roomId, f.msgId);
+                if (gfn >= MAX_UNACKED_SEND_ATTEMPTS) fileCappedRemove.push(f.msgId);
+              }
               continue;
             }
             // 802 (4.77): 1:1-Datei. Bei quittungs-fähiger Gegenseite Outbox-first — die
@@ -1383,22 +1456,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               forgetContactSend(roomId, 'file', f.msgId); // evtl. Historie-Eintrag (Sendezeit noch quittungs-fähig) mit-räumen
             }
           }
-          if (fileExpired.length > 0) await removePendingFiles(roomId, fileExpired);
-          if (fileCappedRemove.length > 0) await removePendingFiles(roomId, fileCappedRemove);
-          // Nicht-quittungs-fähige 1:1-Dateien + Gruppen-Dateien: gesendet = raus.
-          const fileRemoveOnSuccess = [...fileRemoveNow, ...fileDeliveredGroup.map((g) => g.msgId)];
-          if (fileRemoveOnSuccess.length > 0) await removePendingFiles(roomId, fileRemoveOnSuccess);
+          // 1758: „Gesendet = raus" gilt nur noch für eine Gegenseite OHNE
+          // Quittung (1:1-Alt-Client wie Kreis-Alt-Client) — für jede andere
+          // räumt die Quittung. Was hier aus der Queue fällt, ist damit „von mir
+          // weg", auch das Verfallene und das am Deckel.
+          const fileWeg = [
+            ...await removePendingFiles(roomId, fileExpired),
+            ...await removePendingFiles(roomId, fileCappedRemove),
+            ...await removePendingFiles(roomId, fileRemoveNow),
+          ];
+          markiereKreisWegVonMir([], Promise.resolve(fileWeg));
           if (fileRemoveNow.length > 0 || fileDeliveredGroup.length > 0) {
             logDiag("chat", "pending flushed (files)", `room=${shortId(roomId)} n=${fileRemoveNow.length + fileDeliveredGroup.length}`);
+            // Nur der 1:1-Weg ohne Quittung setzt hier noch einen Status; der
+            // Kreis-Haken hängt an `markiereKreisWegVonMir` — er springt erst
+            // um, wenn KEIN Mitglieds-Eintrag mehr liegt.
             if (fileRemoveNow.length > 0) updateMessagesStatus(roomId, fileRemoveNow, 'delivered');
-            for (const g of fileDeliveredGroup) updateMessagesStatus(g.groupId, [g.msgId], 'delivered');
             if (activeChatStatusRef.current) {
               const activeRoom = activeChatDataRef.current?.roomId;
               if (activeRoom === roomId) {
                 for (const msgId of fileRemoveNow) activeChatStatusRef.current(msgId, 'delivered');
-              }
-              for (const g of fileDeliveredGroup) {
-                if (activeRoom === g.groupId) activeChatStatusRef.current(g.msgId, 'delivered');
               }
             }
           }
@@ -3256,7 +3333,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // gesetzte Nachricht bleibt zugestellt; ein evtl. vorgemerkter Nachsende-
     // Eintrag wird wieder entfernt (die Live-Zustellung hat ja gegriffen).
     manager.onDeliveryAck((roomId, msgIds) => {
-      removePendingMessages(roomId, msgIds);
+      // 1758: Der Rückgabewert sagt, WOZU die geräumten Einträge gehörten. Eine
+      // Kreis-Nachricht liegt im Paar-Raum ihres Mitglieds, ihr Verlauf aber
+      // unter der Gruppen-Kennung — und die Quittung trägt nur die msgId.
+      const removedMsgs = removePendingMessages(roomId, msgIds);
       // 802 (4.77): Die Quittung deckt Text UND Datei ab — der Empfänger quittiert
       // eine 1:1-Datei nach dem Zusammenbau über denselben `msg_ack`-Kanal (ID =
       // chunkId = msgId). Beides aus der Outbox + der Sende-Historie räumen (bestätigt
@@ -3270,6 +3350,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
         for (const msgId of msgIds) activeChatStatusRef.current(msgId, 'delivered');
       }
+      // 1758: DER KREIS-HAKEN, und er sagt den Zustand des EIGENEN Geräts.
+      //
+      // Eine Kreis-Nachricht hat einen Eintrag je Mitglied; diese Quittung räumt
+      // genau einen davon. Der Haken springt darum erst um, wenn KEINER mehr
+      // liegt — „ist von mir weg", nicht „drei von fünf haben sie". Wer hier auf
+      // die erste Quittung hin auf „zugestellt" ginge, machte aus dem Haken eine
+      // Aussage über ein fremdes Gerät (**P9**); wer gar nichts täte, ließe ihn
+      // für immer stehen, obwohl die Sendung längst weg ist (**P16**).
+      markiereKreisWegVonMir(removedMsgs.filter((m) => m.groupId), files);
       // 1816: das Räumen der Datei-Warteschlange ist asynchron (IndexedDB). Wer
       // danach nachsenden will — die Antwort auf die Nachfrage vor dem
       // Nachsenden —, wartet darauf; sonst läse der Flush die Datei noch und
@@ -3290,6 +3379,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       updateMessagesStatus(roomId, [msgId], 'pending');
       if (activeChatDataRef.current?.roomId === roomId && activeChatStatusRef.current) {
         activeChatStatusRef.current(msgId, 'pending');
+      }
+      // 1758: der Kreis-Verlauf liegt unter der Gruppen-Kennung, nicht unter dem
+      // Paar-Raum — ohne diese Zeile bliebe sein Haken auf „weg", obwohl die
+      // Nachricht wieder bei mir liegt. Die Kennung bringt der noch wartende
+      // Eintrag mit (er liegt ja gerade deshalb da).
+      const kreis = loadPendingMessages(roomId).find((p) => p.msgId === msgId && p.groupId);
+      if (kreis?.groupId) {
+        updateMessagesStatus(kreis.groupId, [msgId], 'pending');
+        if (activeChatDataRef.current?.roomId === kreis.groupId && activeChatStatusRef.current) {
+          activeChatStatusRef.current(msgId, 'pending');
+        }
       }
       const me = loadIdentity();
       if (me) void sendMessageWakeup(me.deviceId, getSigningKey(me), peerDeviceId, me.publicKeyJwk);

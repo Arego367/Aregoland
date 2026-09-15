@@ -173,6 +173,11 @@ export interface P2PIdentityInfo {
   /** 1816 (Card 0.69): Die Gegenseite versteht die Nachfrage vor dem
    *  Nachsenden (`delivery_have_request`/`delivery_have`). */
   haveCapable?: boolean;
+  /** 1758: Die Gegenseite quittiert KREIS-Inhalte (`group_msg`, Kreis-Datei) über
+   *  denselben `msg_ack`-Kanal wie 1:1. Ein EIGENES Merkmal und nicht
+   *  {@link deliveryCapable}: eine Fassung zwischen 802 und 1758 kennt die
+   *  1:1-Quittung und echot im Kreis-Zweig trotzdem nichts. */
+  groupAckCapable?: boolean;
   /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
    *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
   compactWire?: number;
@@ -771,6 +776,12 @@ interface Conn {
    *  Client, der die Quittungen kennt, aber die Frage nicht, bekäme sie sonst als
    *  Chat-Text zu sehen. */
   peerHaveCapable?: boolean;
+  /** 1758: Die Gegenseite hat gemeldet, dass sie Kreis-Inhalte quittiert
+   *  (`groupAckCapable`) — gesetzt und vergessen an derselben Stelle wie
+   *  {@link peerHaveCapable}. Wer sie NICHT meldet, bekommt die Kreis-Datei wie
+   *  bisher „gesendet = raus": vorab vorgemerkt ginge das Foto bei jedem
+   *  Wiederverbinden noch einmal komplett hinaus, bis der Deckel greift. */
+  peerGroupAckCapable?: boolean;
   /** Card 0.70: Fassung des schlanken Umschlags, die die Gegenseite in ihrer
    *  Vorstellung angesagt hat (`compactWire`) — gesetzt an derselben Stelle wie
    *  {@link peerHaveCapable} und wie sie beim Abriss vergessen. Ohne Ansage geht
@@ -1832,7 +1843,11 @@ export class P2PManager {
   // binnen DELIVERY_ACK_TIMEOUT_MS KEINE Quittung kam (Kanal tot/eingefroren) →
   // Empfänger wecken + Nachricht nachsenden. pendingDeliveryAcks hält die
   // laufenden Timer pro Nachrichten-ID, damit eine eintreffende Quittung sie löscht.
-  private deliveryAckCb: ((roomId: string, msgIds: string[]) => void | Promise<void>) | null = null;
+  // 1758: `Promise<unknown>` statt `Promise<void>` — der Rückgabewert wird nur
+  // ABGEWARTET (1816: das Räumen der Datei-Warteschlange läuft über IndexedDB),
+  // nie gelesen. Ihn auf `void` zu verengen zwang den Rückruf, sein Ergebnis
+  // wegzuwerfen, obwohl der Aufrufer es gar nicht anschaut.
+  private deliveryAckCb: ((roomId: string, msgIds: string[]) => void | Promise<unknown>) | null = null;
   // 802 (4.77): Timeout-Callback trägt KEIN text mehr — die Nachricht liegt seit
   // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
   private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
@@ -2117,7 +2132,7 @@ export class P2PManager {
   // 448ag: Zustell-Quittung bestätigt / blieb aus.
   // Darf ein Versprechen zurückgeben: die Antwort auf die Nachfrage (1816) wartet
   // auf das Räumen, bevor nachgesendet wird — sonst ginge der Eintrag doch raus.
-  onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void | Promise<void>) { this.deliveryAckCb = cb; }
+  onDeliveryAck(cb: (roomId: string, msgIds: string[]) => void | Promise<unknown>) { this.deliveryAckCb = cb; }
   onDeliveryAckTimeout(cb: (roomId: string, msgId: string, peerDeviceId: string) => void) { this.deliveryAckTimeoutCb = cb; }
   // 802 (4.77): Empfangs-Bestätigung zwischen Personen.
   onPacketAck(cb: (roomId: string, ackIds: string[]) => void | Promise<void>) { this.packetAckCb = cb; }
@@ -2125,6 +2140,9 @@ export class P2PManager {
   onDeliveryState(cb: (roomId: string, maxSeq: number) => void) { this.deliveryStateCb = cb; }
   /** 802 (4.77): Versteht die Gegenseite die Empfangs-Bestätigungs-Steuerpakete? */
   peerSupportsDelivery(roomId: string): boolean { return this.conns.get(roomId)?.peerDeliveryCapable === true; }
+  /** 1758: Quittiert diese Gegenseite Kreis-Inhalte? Entscheidet, ob ein
+   *  Kreis-Foto vorab vorgemerkt wird und ob die Quittung den Eintrag räumt. */
+  peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }
   /** 1816 (Card 0.69): Versteht die Gegenseite die Nachfrage vor dem Nachsenden? */
   peerSupportsHaveAsk(roomId: string): boolean {
     const c = this.conns.get(roomId);
@@ -2428,13 +2446,19 @@ export class P2PManager {
   private armDeliveryAck(roomId: string, msgId: string, timeoutMs: number = DELIVERY_ACK_TIMEOUT_MS): void {
     const peer = this.peerForRoom(roomId);
     if (!peer) return;
-    const existing = this.pendingDeliveryAcks.get(msgId);
+    // 1758: DER SCHLÜSSEL TRÄGT DIE LEITUNG. Dieselbe `msgId` geht an jedes
+    // Mitglied eines Kreises (und an jedes Geräte eines Kontakts) über eine
+    // eigene Leitung — bei einem Schlüssel aus der blossen `msgId` hätte der
+    // zweite Wecker den ersten gelöscht, und wer von beiden still blieb, wäre
+    // nie geweckt worden. Eine Sendung, ein Ziel, ein Wecker.
+    const key = `${roomId}|${msgId}`;
+    const existing = this.pendingDeliveryAcks.get(key);
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
-      this.pendingDeliveryAcks.delete(msgId);
+      this.pendingDeliveryAcks.delete(key);
       this.deliveryAckTimeoutCb?.(roomId, msgId, peer);
     }, timeoutMs);
-    this.pendingDeliveryAcks.set(msgId, timer);
+    this.pendingDeliveryAcks.set(key, timer);
   }
 
   /**
@@ -2582,8 +2606,9 @@ export class P2PManager {
   ): Promise<void> {
     if (msgIds.length) {
       for (const id of msgIds) {
-        const t = this.pendingDeliveryAcks.get(id);
-        if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(id); }
+        const key = `${roomId}|${id}`; // 1758: derselbe Schlüssel wie beim Stellen
+        const t = this.pendingDeliveryAcks.get(key);
+        if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(key); }
       }
       noteDeliveryReceipts(roomId, msgIds, via); // Zustell-Sonde, Card 0.68
       await this.deliveryAckCb?.(roomId, msgIds);
@@ -3673,6 +3698,12 @@ export class P2PManager {
       try {
         const encrypted = await this.encryptForConn(c, payload);
         c.channel.send(encrypted);
+        // 1758: auf die Quittung DIESES Mitglieds warten, wie beim 1:1-Text.
+        // `readyState: open` beweist nicht, dass die Gegenseite etwas bekommt —
+        // ein eingefrorenes Android lässt den Kanal sekundenlang offen aussehen.
+        // Nur gegenüber einer Gegenseite, die Kreis-Inhalte quittiert; eine
+        // ältere würde sonst bei jeder Kreis-Nachricht grundlos geweckt.
+        if (this.peerSupportsGroupAck(roomId)) this.armDeliveryAck(roomId, args.msgId);
         results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
         results.push({ deviceId: target.deviceId, delivered: false });
@@ -3743,6 +3774,10 @@ export class P2PManager {
           }),
           'kreis',
         );
+        // 1758: wie beim Kreis-Text, nur mit der laengeren Datei-Frist.
+        if (this.peerSupportsGroupAck(roomId)) {
+          this.armDeliveryAck(roomId, args.msgId, FILE_DELIVERY_ACK_TIMEOUT_MS);
+        }
         results.push({ deviceId: target.deviceId, delivered: true });
       } catch {
         results.push({ deviceId: target.deviceId, delivered: false });
@@ -4418,6 +4453,7 @@ export class P2PManager {
       payload.signalCapable = !!this.signalStore;
       payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
+      payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
@@ -4504,6 +4540,7 @@ export class P2PManager {
         if (capPeerId === info.deviceId) {
           c.peerDeliveryCapable = info.deliveryCapable === true;
           c.peerHaveCapable = info.haveCapable === true;
+          c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
           c.peerCompactWire = Number.isInteger(info.compactWire) ? info.compactWire : 0;
@@ -4668,7 +4705,7 @@ export class P2PManager {
       senderMsgId: chunkId,
     };
     if (entry.groupId) {
-      this.groupMessageCb?.(entry.roomId, {
+      const handledGroup = this.groupMessageCb?.(entry.roomId, {
         ...base,
         groupId: entry.groupId,
         senderDeviceId: entry.senderDeviceId ?? '',
@@ -4676,6 +4713,14 @@ export class P2PManager {
         groupMeta: entry.groupMeta,
         members: entry.members,
       });
+      // 1758: die Kreis-Datei quittiert wie die 1:1-Datei — über denselben
+      // `msg_ack`-Kanal, auf die chunkId (= msgId). Ohne sie räumte der
+      // Absender das Foto aus seiner Warteschlange, sobald der Kanal die Bytes
+      // genommen hatte.
+      if (entry.roomId.includes(':')) {
+        void this.sendDeliveryAck(entry.roomId, [chunkId]);
+        this.rememberReceiptWhenHandled(entry.roomId, [chunkId], handledGroup);
+      }
       return;
     }
     const handled = this.messageCb?.(entry.roomId, base);
@@ -5246,7 +5291,7 @@ export class P2PManager {
                   const fileData = buf.chunks.join('');
                   const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
-                  this.groupMessageCb?.(buf.roomId, {
+                  const handledGroupFile = this.groupMessageCb?.(buf.roomId, {
                     text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
                     timestamp: ts,
                     type: buf.fileMime?.startsWith('image/') ? 'image' : isAudio ? 'audio' : 'file',
@@ -5260,6 +5305,13 @@ export class P2PManager {
                     groupMeta: buf.groupMeta,
                     members: buf.members,
                   });
+                  // 1758: auch der gepufferte Alt-Weg quittiert — sonst haengt
+                  // die Zusage an der Fassung des ABSENDERS (nur wer `size`
+                  // mitschickt, laeuft in den Strom-Modus daneben).
+                  if (c.roomId.includes(':')) {
+                    void this.sendDeliveryAck(buf.roomId, [parsed.chunkId]);
+                    this.rememberReceiptWhenHandled(buf.roomId, [parsed.chunkId], handledGroupFile);
+                  }
                   this.groupFileBuffers!.delete(`${c.roomId}|${parsed.chunkId}`);
                 }
               }
@@ -5336,7 +5388,7 @@ export class P2PManager {
             } else if (parsed._t === 'group_msg' && parsed.id && parsed.groupId) {
               // 1188: Gruppen-Fanout-Text-Nachricht. Empfänger schreibt in den
               // Gruppen-Verlauf statt in den 1:1-Verlauf.
-              this.groupMessageCb?.(c.roomId, {
+              const handledGroup = this.groupMessageCb?.(c.roomId, {
                 text: parsed.text,
                 timestamp: ts,
                 senderMsgId: parsed.id,
@@ -5346,6 +5398,17 @@ export class P2PManager {
                 groupMeta: parsed.groupMeta,
                 members: parsed.members,
               });
+              // 1758: DIE KREIS-QUITTUNG. Bis hierher echote dieser Zweig
+              // NICHTS zurück (gemessen 1758a) — der Absender räumte seinen
+              // Warteschlangen-Eintrag darum auf den eigenen Sende-Erfolg hin,
+              // und der sagt nur, dass der Datenkanal die Bytes genommen hat.
+              // Es ist dieselbe Quittung wie beim 1:1-Text, auf dieselbe Kennung
+              // (`msg_ack` auf die msgId); der Absender findet damit den Eintrag
+              // im Paar-Raum dieses Mitglieds, und genau dieses eine Mitglied
+              // ist es, für das sie etwas beweist. Ein Kreis-Text an fünf
+              // Mitglieder hat fünf Einträge und bekommt fünf Quittungen.
+              void this.sendDeliveryAck(c.roomId, [parsed.id]);
+              this.rememberReceiptWhenHandled(c.roomId, [parsed.id], handledGroup);
             } else if (parsed._t === 'msg' && parsed.id) {
               // Nachricht mit Sender-ID → für Lesebestätigungen.
               // 1155d: optionale relatedTaskId/relatedTaskTitle markieren die
@@ -5391,6 +5454,10 @@ export class P2PManager {
     // eine ältere Fassung fahren kann — dort erschiene sie als Chat-Text (Befund
     // der Korrektheits-Prüfung). Die nächste Vorstellung setzt sie neu.
     c.peerHaveCapable = undefined;
+    // 1758: dasselbe für die Kreis-Quittung — bliebe sie über einen Abriss
+    // stehen, merkte eine Kreis-Datei für eine inzwischen ältere Gegenseite
+    // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
+    c.peerGroupAckCapable = undefined;
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.
     c.peerCompactWire = undefined;

@@ -506,19 +506,48 @@ function draht(sendResult) {
 
   // DIE GEGENPROBE, DASS DIESE MESSUNG DIE ANDERE REIHENFOLGE UEBERHAUPT SEHEN
   // KANN. Ohne sie hiesse „vorher" oben vielleicht nur, dass `draht` immer
-  // zuerst `park` schreibt. Der Kreis-Chat merkt weiter erst NACH einem
-  // Fehlschlag vor (1645c, nicht in diesem Deckblatt behoben) — bei stehender
-  // Leitung wird dort gar nichts vorgemerkt.
+  // zuerst `park` schreibt.
+  //
+  // HIER STAND BIS 1758 DER KREIS-CHAT (`after-failed-send`). Den Spalten-Wert
+  // gibt es nicht mehr — er war die Ursache von 1641h, 1758b und 1846, und er
+  // steht nicht mehr zur Wahl, statt danebenzustehen und verboten zu sein
+  // (**S12**). Die andere Reihenfolge gibt es weiterhin, nur haengt sie jetzt am
+  // ZIEL und nicht an der Sorte: `before-send-if-acked` merkt gegenueber einer
+  // Gegenseite OHNE Quittung erst nach einem Fehlschlag vor. Genau das ist die
+  // Datei-Zeile, und `draht` bietet kein `acknowledges` an — also gilt fuer sie
+  // „quittiert nicht".
   const g = draht(true);
-  const ergG = await deliver("group-message", anfrage, g);
+  const ergG = await deliver("file", anfrage, g);
   ok(!g.spur.some((s) => s.startsWith("park:")) && ergG.parkedDeviceIds.length === 0,
-     `Gegenprobe: der Kreis-Chat merkt bei gelungenem Sende-Aufruf NICHTS vor (${g.spur.join(" ")})`);
+     `Gegenprobe: gegenueber einer Gegenseite ohne Quittung wird bei gelungenem Senden NICHTS vorgemerkt (${g.spur.join(" ")})`);
   const g2 = draht(false);
-  await deliver("group-message", anfrage, g2);
+  await deliver("file", anfrage, g2);
   const sendG = g2.spur.findIndex((s) => s.startsWith("send:"));
   const parkG = g2.spur.findIndex((s) => s.startsWith("park:"));
   ok(sendG >= 0 && parkG >= 0 && sendG < parkG,
      `Gegenprobe: und bei toter Leitung erst NACH dem Sende-Versuch (${g2.spur.join(" ")})`);
+  // …und die dritte Richtung: dieselbe Zeile, dieselbe Runde, nur sagt der
+  // Aufrufer diesmal „diese Gegenseite quittiert". Ohne sie hiesse die 0 oben
+  // vielleicht nur, dass `file` ueberhaupt nie vorab vormerkt.
+  const g3 = { ...draht(true), acknowledges: () => true };
+  await deliver("file", anfrage, g3);
+  const parkG3 = g3.spur.findIndex((s) => s.startsWith("park:"));
+  const sendG3 = g3.spur.findIndex((s) => s.startsWith("send:"));
+  ok(parkG3 >= 0 && sendG3 >= 0 && parkG3 < sendG3,
+     `Gegenprobe: gegenueber einer quittierenden Gegenseite merkt DIESELBE Zeile vorab vor (${g3.spur.join(" ")})`);
+
+  // 1758/1846: UND VOR DEM ERSTEN ZIEL, NICHT VOR JEDEM EINZELNEN. Das ist der
+  // Unterschied, an dem 1846 haengt: bei sechzehn Mitgliedern kommt eine
+  // abgebrochene Sendung fuer die spaeteren nie bis zu ihrer `park`-Zeile. Die
+  // Spur muss also ALLE `park:` vor dem ERSTEN `send:` zeigen.
+  const viele = draht(true);
+  await deliver("group-message", { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId, beaPc.deviceId] }, viele);
+  const erstesSenden = viele.spur.findIndex((s) => s.startsWith("send:"));
+  const letztesParken = viele.spur.map((s, i) => [s, i]).filter(([s]) => s.startsWith("park:")).map(([, i]) => i).pop();
+  ok(viele.spur.filter((s) => s.startsWith("park:")).length === 2,
+     `Kreis-Chat: fuer JEDES Mitglied vorgemerkt (${viele.spur.join(" ")})`);
+  ok(erstesSenden >= 0 && letztesParken !== undefined && letztesParken < erstesSenden,
+     `…und ALLE Eintraege liegen, bevor das ERSTE Mitglied etwas bekommt (${viele.spur.join(" ")})`);
 
   // Die Sende-Historie haengt an derselben Zeile: Aufgabe und Termin-Einladung
   // tragen ein, die Absage nicht — sie hat keinen Delta-Nachlieferer, dem eine
@@ -685,13 +714,17 @@ const haltbarkeitDiff = (a, b) => {
   ok(t.durability.sendHistory === "upfront" && t.durability.resend === "flush+delta",
      "und der Termin fuehrt eine Sende-Historie samt Delta-Nachlieferer");
 
-  // DIE RICHTUNG, DIE JETZT ZAEHLT: der Termin ist haltbarer als der Kreis-Chat
-  // daneben, der die alte Form noch traegt (1645c). Ohne diesen Halt hiesse die
-  // Gleichheit oben vielleicht nur, dass alle Zeilen dasselbe sagen.
-  const kreis = DELIVERY_RULES["group-message"];
-  ok(kreis.durability.parkAt === "after-failed-send" && kreis.durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Chat traegt die alte Form noch — die Tabelle sagt nicht ueberall dasselbe");
-  ok(!gleich(t.durability, kreis.durability),
+  // DIE RICHTUNG, DIE JETZT ZAEHLT. Bis 1758 stand hier der Kreis-Chat als
+  // Gegenprobe („er traegt die alte Form noch"); er traegt sie nicht mehr. An
+  // seine Stelle tritt der Kreis-BEREICH: er merkt ebenfalls vor dem Senden vor,
+  // raeumt aber auf den eigenen Sende-Erfolg hin — fuer ihn gibt es keine
+  // Empfangs-Quittung (benannte Restflaeche in Card 0.57). Die Tabelle sagt also
+  // weiterhin nicht ueberall dasselbe, und der Unterschied sitzt jetzt in der
+  // Spalte, in der er hingehoert.
+  const bereich = DELIVERY_RULES["group-area"];
+  ok(bereich.durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg — die Tabelle sagt nicht ueberall dasselbe");
+  ok(!gleich(t.durability, bereich.durability),
      "und der Termin unterscheidet sich von ihm");
 }
 
@@ -795,8 +828,8 @@ const haltbarkeitDiff = (a, b) => {
     ok(r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack",
        `${paar.name}-Rueckzug: vorgemerkt vor dem Senden, geraeumt von der Empfangs-Quittung`);
   }
-  ok(DELIVERY_RULES["group-message"].durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Chat glaubt weiter dem eigenen Sende-Erfolg (1645c) — die Zusage oben ist keine Tautologie");
+  ok(DELIVERY_RULES["group-area"].durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg — die Zusage oben ist keine Tautologie");
 
   // (7) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
   //     WOMIT ein Rueckzug dieser Sorte weckt; die eigene Zeile sagt es noch

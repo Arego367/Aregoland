@@ -5894,6 +5894,44 @@ SMOKE_TESTS=(
   #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
   #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
   tests/termin-haltbarkeit.smoke.mjs
+  # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
+  #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
+  #        genannt, damit ein spaeter eingeschobener Eintrag diesen Verweis nicht
+  #        still umbiegt) haelt dieselbe Zusage fuer den Termin. Dieser hier
+  #        haelt sie fuer die fuenf Kreis-Zeilen — es ist DIESELBE Ursache, nur
+  #        an fuenf weiteren Fundstellen, und behoben wurde sie als GEAENDERTE
+  #        TABELLE statt als fuenf Riegel (**A20**).
+  #        DER BEFUND, in zwei Haelften. 1758b (Pruefer, 1758a): Kreis-Text mit
+  #        `send() = true` -> Warteschlange 0, Sende-Historie 0, keine
+  #        Quittungs-Kennung im Paket, kein Weckruf; das 1:1 daneben 1 und 1. Der
+  #        Absender sah „zugestellt" fuer etwas, das nie ankam (**P16**).
+  #        1846: dieselbe Spalte, anderer Fall — bricht eine Kreis-Sendung mitten
+  #        im Auffaechern ab (Android beendet die App), war fuer die noch nicht
+  #        erreichten Mitglieder nichts vorgemerkt. Mit 16 Mitgliedern und einem
+  #        1-MB-Foto: Abbruch nach 3/6/9 s -> 14/11/9 bekamen es nie.
+  #        WAS ER MISST, WAS DIE ZWEI DARUEBER NICHT MESSEN: dass „vor dem
+  #        Senden" den GANZEN Fanout meint. Ein `park` unmittelbar vor DESSEN
+  #        `send` ist spaltenrichtig und verliert trotzdem jedes Mitglied hinter
+  #        dem Abbruch — eine reine Spalten-Pruefung sieht das nicht.
+  #        UND DIE ANDERE RICHTUNG: dass die Warteschlange trotzdem wieder leer
+  #        wird. Eine Sorte ohne Empfangs-Quittung braucht jemanden, der ihren
+  #        Eintrag nach gelungenem Senden wegnimmt; das tut seit 1758 die Tuer
+  #        selbst (`unpark`). Ohne diese Haelfte waere „park nach vorn ziehen"
+  #        eine Warteschlange, die nie leer wird.
+  #        MUTANTEN, je mit dem Halt, an dem sie sterben (voll im Kopf des
+  #        Laufs, hier die Kurzform): `park` wieder je Ziel -> 1 rot; `unpark`
+  #        tot -> 2 rot; das Kreis-Echo ausgebaut -> 1 rot; die Chat-Zeile
+  #        zurueck auf `own-send-ok` -> 3 rot; „liegt noch bei mir" ignoriert
+  #        die Gruppe -> 1 rot. Dazu einer, der tsc ROT macht und diesen Lauf
+  #        gar nicht erst starten laesst: `after-failed-send` wieder in eine
+  #        Zeile geschrieben — genau 1 Fehler, auf genau der Zeile.
+  #        UND EINER, DER GRUEN BLEIBEN MUSS: `markiereKreisWegVonMir`
+  #        durchgehend umbenannt — reine Umbenennung, kein Verhalten, GRUEN
+  #        GEBLIEBEN (1575c).
+  #        NICHT EINZELN AUF DER GATE-MASCHINE NACHGEFAHREN — benannter Rest,
+  #        eine Zahl von hier sagt nichts darueber, wie er dort ausfaellt
+  #        (Card 0.54).
+  tests/kreis-haltbarkeit.smoke.mjs
   # WOHER EIN SENDE-AUSWEIS KOMMT (1661 Schritt E, als Wert seit 1825p,
   #        Card 0.57/0.68 — S12). Die Sende-Wege des P2PManager, die zu einer
   #        Zeile der Zustell-Tabelle gehoeren, senden nur mit einem AUSWEIS aus

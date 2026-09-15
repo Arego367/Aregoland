@@ -58,10 +58,12 @@
  * für Sorte umhängen, ohne jede Verhaltensänderung. Danach ist ein Defekt eine
  * GEÄNDERTE ZEILE statt eines neuen Riegels (**A20**) — und genau so ist 1645
  * behoben worden: die Termin-Haltbarkeit und die des Listen-Rückzugs sind
- * GEÄNDERTE ZEILEN, kein neuer Riegel an zwei Sende-Stellen. Die übrigen
- * bekannten Defekte haben eigene Deckblätter und werden dort entschieden, nicht
- * hier: Termin-Ziele 1645b, Kreis-Haltbarkeit 1645c, Kreis-Live-Spiegel 1649,
- * Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen 1648.
+ * GEÄNDERTE ZEILEN, kein neuer Riegel an zwei Sende-Stellen. Mit 1758 gilt das
+ * für die FÜNF Kreis-Zeilen ebenso — und dort ist zusätzlich der Spalten-WERT
+ * gefallen, der den Defekt trug (`after-failed-send`, siehe {@link
+ * DurabilityRule}). Die übrigen bekannten Defekte haben eigene Deckblätter und
+ * werden dort entschieden, nicht hier: Termin-Ziele 1645b, Kreis-Live-Spiegel
+ * 1649, Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen 1648.
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
  *
@@ -90,6 +92,22 @@
  *    sondern ein Umbau an genau der Wand, an der 1484 einen Austritt ganz
  *    verloren hat. Ziele und Weckruf kommen aus der Zeile, der Rest bleibt —
  *    als eigener Schritt, nicht als Nebenzug.
+ *    **Seit 1758 gilt seine Haltbarkeits-Zeile trotzdem** (`before-send`): der
+ *    Aufrufer merkt jeden Empfänger vor dem Auffächern vor, weil ein Abbruch
+ *    mitten darin die Abrechnung nie erreicht und sonst für NIEMANDEN etwas
+ *    gemerkt wäre (1846). Das ist schwächer als bei den anderen Zeilen, und der
+ *    Unterschied gehört benannt: dort führt die Tür die Spalte aus, hier
+ *    BESCHREIBT sie, was der Aufrufer tut. Wer die Abrechnung umbaut, kann die
+ *    Zeile still zur Lüge machen — dagegen steht ein Halt am echten
+ *    Versand-Mantel in `tests/group-move.smoke.mjs`, nicht der Übersetzer.
+ *  - **Drei Kreis-Zeilen haben keine Empfangs-Quittung** — Lebenslauf, Bereiche
+ *    und Moment räumen ihren Eintrag auf den eigenen Sende-Erfolg hin, und der
+ *    beweist nur, dass der Datenkanal die Bytes genommen hat. Seit 1758
+ *    verlieren sie beim Abbruch nichts mehr; der Halb-Erfolg gilt bei ihnen
+ *    weiter als Erfolg. Was fehlt, ist je Sorte ein Echo beim Empfänger und ein
+ *    Räum-Weg in ihren Topf — bei den Bereichen sechsmal, je mit eigenem
+ *    Paket-Typ. Eine eigene Entscheidung, keine Nebenwirkung dieser Spalte;
+ *    solange sie nicht gefallen ist, sagt es die Zeile und nicht dieser Absatz.
  *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
  *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
  *    Sende-Weg, sondern eine Ebene tiefer beim ABLEGEN der Nachricht: seit
@@ -333,6 +351,14 @@ export type ClearRule =
   /**
    * Der eigene Sende-Erfolg — „gesendet = raus". Das ist KEIN Beleg: der
    * Rückgabewert sagt nur, dass der Datenkanal die Bytes genommen hat.
+   *
+   * Seit 1758 räumt ihn die TÜR, nicht der nächste Nachsende-Lauf: sie ruft
+   * {@link DeliveryWire.unpark}, sobald `send()` für dieses Ziel `true` gab.
+   * Das ist die Gegenseite des Vormerkens vorab — ohne sie bliebe der Eintrag
+   * nach einer vollständig gelungenen Sendung liegen und ginge beim nächsten
+   * Verbinden ein zweites Mal komplett hinaus. Eine Warteschlange, die nie
+   * leer wird, ist der Preis, den ein halber Umbau an dieser Stelle kostet
+   * (1758b).
    */
   | "own-send-ok";
 
@@ -376,16 +402,27 @@ export type ResendRule =
 export type DurabilityRule =
   | {
       /**
-       * `before-send` — vorgemerkt, BEVOR gesendet wird. Zuckt die Leitung
-       * danach oder stirbt die App im Quittungs-Fenster, liegt die Sendung
-       * bereits sicher da.
+       * `before-send` — vorgemerkt, BEVOR gesendet wird. Und zwar für JEDES
+       * Ziel, bevor das ERSTE etwas bekommt: bei einem Fanout über sechzehn
+       * Mitglieder ist „vor dem Senden" je Ziel eine leere Zusage, weil die
+       * Sendung bei Mitglied vier abbrechen kann und die Mitglieder fünf bis
+       * sechzehn dann nie in die Schleife kommen — gemessen 1846 (Abbruch nach
+       * 3/6/9 s: 14/11/9 Mitglieder bekamen nichts, die Warteschlange war
+       * leer). Die Tür merkt darum in einem eigenen ersten Durchgang vor
+       * ({@link deliverToTargets}).
        *
-       * `after-failed-send` — nur vorgemerkt, wenn der Sende-Aufruf `false`
-       * gab. Und der gibt `true` zurück, sobald der Datenkanal die Bytes
-       * angenommen hat, nicht wenn die Gegenseite sie hat: es gibt also einen
-       * Halb-Erfolg, der als Voll-Erfolg gebucht wird.
+       * **`after-failed-send` gibt es nicht mehr** (1758). Die Form „nur
+       * vorgemerkt, wenn der Sende-Aufruf `false` gab" war die Ursache von
+       * 1641h (Termin), 1758b (Kreis-Chat) und 1846 (Abbruch im Fanout) — immer
+       * dieselbe: `send()` gibt `true` zurück, sobald der Datenkanal die Bytes
+       * angenommen hat, nicht wenn die Gegenseite sie hat, und dieser
+       * Halb-Erfolg wurde als Voll-Erfolg gebucht. Sie steht nicht mehr als
+       * Spalten-Wert zur Wahl, statt danebenzustehen und verboten zu sein
+       * (**S12**); wo sie gegenüber einer Gegenseite ohne Quittung wirklich
+       * richtig ist, sagt das `before-send-if-acked` — und sagt zugleich, für
+       * WEN sie gilt.
        */
-      parkAt: "before-send" | "after-failed-send";
+      parkAt: "before-send";
       clearedBy: ClearRule;
       /** Ob und wann die Sendung in der Sende-Historie gebucht wird. */
       sendHistory: SendHistoryRule;
@@ -546,7 +583,7 @@ export interface DeliveryRule {
  * laufen auseinander, sobald jemand eine davon anfasst.
  */
 const GROUP_ASK_WHY =
-  "Die Gegenseite quittiert diese Sorte nicht (`own-send-ok`), und die Antwort auf die Frage ist genau die Quittung, die ein Nachsenden auslösen würde. Wo es keine gibt, müsste die Frage einen Quittungs-Weg erst erfinden — dann erführe ein Mitglied über ein anderes, ob dessen Gerät etwas hat, und das erfährt es heute nicht (**P9**). Ein Quittungs-Weg im Kreis ist eine eigene Entscheidung, keine Nebenwirkung dieser Spalte. Gekostet ist dabei höchstens EIN Nachsenden je Ziel: vorgemerkt wird erst nach einem Fehlschlag, und der erste Sende-Erfolg räumt den Eintrag.";
+  "Die Gegenseite quittiert diese Sorte nicht (`own-send-ok`), und die Antwort auf die Frage ist genau die Quittung, die ein Nachsenden auslösen würde. Wo es keine gibt, müsste die Frage einen Quittungs-Weg erst erfinden — dann erführe ein Mitglied über ein anderes, ob dessen Gerät etwas hat, und das erfährt es heute nicht (**P9**). Ein Quittungs-Weg im Kreis ist eine eigene Entscheidung, keine Nebenwirkung dieser Spalte — genau so ist er für Kreis-Nachricht und Kreis-Datei entstanden (1758), und genau darum fragen die beiden seither. Gekostet ist hier höchstens EIN Nachsenden je Ziel: der erste Sende-Erfolg räumt den Eintrag.";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Tabelle — der Ist-Zustand, Zeile für Zeile
@@ -912,15 +949,48 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       why: "Ein Paar-Raum je MITGLIED (`buildGroupRecipients`). Ein Mitglieds-Eintrag ist die kanonische Kennung einer PERSON, nicht eines Geräts — der Fanout adressiert Menschen, die übrigen Geräte eines Menschen versorgt dieser Mensch sich selbst über seinen eigenen Verteiler. Saubere Arbeitsteilung; sie steht und fällt damit, dass jede Sorte am Verteiler wirklich angemeldet ist.",
     },
     wake: { via: "wakeup", kind: "message", onRevoke: null, audience: "unreached", capPerSend: null },
+    // 1758: Feld für Feld die Haltbarkeit der 1:1-Nachricht. Bis dahin stand
+    // hier `after-failed-send`/`own-send-ok` — dieselbe Form, die beim Termin
+    // gefahren den Verlust erzeugt hat (1641h), und am Kreis eigens nachgefahren
+    // (1758a: Warteschlange 0, Sende-Historie 0, keine Quittungs-Kennung im
+    // Paket, kein Weckruf, weil der Sende-Aufruf ja gelang).
+    //
+    // WAS DIE QUITTUNG IST: dieselbe wie beim 1:1-Text — der Empfänger echot die
+    // `msgId` über `msg_ack`, seit 1758 auch im `group_msg`-Zweig. Die Kennung
+    // aus der Zeile (`_ob`) bleibt darum ungenutzt; der Aufrufer gibt die
+    // `msgId` als `receiptId` mit, damit die Sonde an derselben Marke misst.
+    //
+    // EIN EINTRAG JE MITGLIED, und das beantwortet die Frage „wann gilt er als
+    // erledigt, wenn fünf quittieren können": gar nicht gemeinsam. Der Fanout
+    // adressiert je Mitglied einen eigenen Paar-Raum, die Warteschlange hängt am
+    // Paar-Raum — fünf Mitglieder sind fünf Einträge, und jeder wird von der
+    // Quittung SEINES Mitglieds geräumt. Es gibt keinen Zähler, weil es nichts
+    // zu zählen gibt.
     durability: {
-      parkAt: "after-failed-send",
-      clearedBy: "own-send-ok",
+      parkAt: "before-send",
+      clearedBy: "ack",
+      // KEINE Sende-Historie, und das ist gemessen und nicht vergessen (1758a):
+      // der Delta-Nachlieferer der Sorte `msg` baut aus ihr ein 1:1-Paket
+      // (`manager.send`) — für eine Kreis-Nachricht der falsche Umschlag, sie
+      // käme beim Empfänger als loser Chat-Text an statt im Kreis-Verlauf. Eine
+      // Historie ohne passenden Nachlieferer trüge nur ein, was niemand abholen
+      // kann. Gegen die Doppel-Übertragung zweier gleichzeitig anlaufender
+      // Nachsende-Wege steht die Paket-Drossel (`wasRecentlySent`), gegen eine
+      // nie quittierende Gegenseite der Deckel (`MAX_UNACKED_SEND_ATTEMPTS`) —
+      // beides wie beim 1:1-Text.
       sendHistory: false,
       resend: "flush",
     },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: GROUP_ASK_WHY },
+    // 1758: fragt, seit sie eine Quittung hat. Die Spalte hängt nicht frei
+    // daneben, sondern an `clearedBy: "ack"` — die Antwort auf „was hast du
+    // schon?" IST die Quittung, die das Nachsenden ausgelöst hätte, und sie
+    // kommt aus dem Quittungs-Gedächtnis der Gegenseite, nicht aus ihrem
+    // Verlauf. Ein Mitglied erfährt damit nichts über ein anderes (**P9**): die
+    // Frage läuft je Paar-Raum und antwortet nur über das, was DIESE Gegenseite
+    // MIR selbst quittiert hat.
+    ask: { asks: "before-resend", by: "message-ack" },
   },
 
   /**
@@ -933,15 +1003,26 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "group-file": {
     targets: { how: "anchor-only", why: "Wie die Kreis-Nachricht: ein Paar-Raum je Mitglied." },
     wake: { via: "wakeup", kind: "file", onRevoke: null, audience: "unreached", capPerSend: null },
+    // 1758: wie die 1:1-Datei, und aus demselben Grund `before-send-if-acked`
+    // statt `before-send` — eine Gegenseite, die Dateien nie quittiert, hielte
+    // den Eintrag sonst bis zum Deckel und übertrüge das Foto acht Mal komplett.
+    // Die Spalte sagt damit zugleich, für WEN vorab vorgemerkt wird; die übrigen
+    // bleiben auf dem alten Weg (erst nach einem Fehlschlag), und das ist an
+    // ihnen kein Rückschritt, sondern der einzige Stand, den sie tragen können.
     durability: {
-      parkAt: "after-failed-send",
-      clearedBy: "own-send-ok",
+      parkAt: "before-send-if-acked",
+      clearedBy: "ack",
+      // Wie bei der Kreis-Nachricht: der `file`-Nachlieferer schickt ein
+      // 1:1-Paket, für den Kreis der falsche Umschlag.
       sendHistory: false,
       resend: "flush",
+      why: "Ein Kreis-Foto geht an jedes Mitglied einzeln. Eine Gegenseite ohne Datei-Quittung (`msg_ack` auf die chunkId) räumt den Eintrag nie — vorab vorgemerkt ginge das ganze Foto bei jedem Wiederverbinden noch einmal hinaus, bis der Deckel greift. Wer quittiert, merkt vorab vor und ist gegen den Abbruch im Auffächern gedeckt (1846); wer nicht, bleibt beim alten Weg.",
     },
     mirror: { via: "pot", pots: ["chat_message"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: GROUP_ASK_WHY },
+    // 1758: wie die Kreis-Nachricht — und hier wiegt die Frage am schwersten,
+    // weil ein unnötiges Nachsenden das ganze Foto noch einmal überträgt.
+    ask: { asks: "before-resend", by: "message-ack" },
   },
 
   /**
@@ -958,8 +1039,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt. Geräumt
+    // weiter vom eigenen Sende-Erfolg — der Kreis-Lebenslauf hat keine
+    // Empfangs-Quittung, und ihm eine zu geben ist eine eigene Sache (siehe die
+    // Restfläche in Card 0.57). Diese Zeile fährt die Tür NICHT selbst: der
+    // Lebenslauf fächert live auf (`openDirectFanout`) und rechnet in
+    // `settleGroupFanout` ab; dort steht dieselbe Reihenfolge, und
+    // `tests/group-leave-fanout.smoke.mjs` misst sie.
     durability: {
-      parkAt: "after-failed-send",
+      parkAt: "before-send",
       clearedBy: "own-send-ok",
       sendHistory: false,
       resend: "flush",
@@ -985,8 +1073,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt; geräumt
+    // vom eigenen Sende-Erfolg, den die TÜR abräumt (`unpark`). Eine
+    // Empfangs-Quittung hat keiner der Bereiche — das wäre je Bereich ein
+    // eigenes Echo und steht als benannte Restfläche in Card 0.57.
     durability: {
-      parkAt: "after-failed-send",
+      parkAt: "before-send",
       clearedBy: "own-send-ok",
       sendHistory: false,
       resend: "flush",
@@ -1015,8 +1107,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt; geräumt
+    // vom eigenen Sende-Erfolg, den die TÜR abräumt (`unpark`). Eine
+    // Empfangs-Quittung hat keiner der Bereiche — das wäre je Bereich ein
+    // eigenes Echo und steht als benannte Restfläche in Card 0.57.
     durability: {
-      parkAt: "after-failed-send",
+      parkAt: "before-send",
       clearedBy: "own-send-ok",
       sendHistory: false,
       resend: "flush",
@@ -1143,8 +1239,8 @@ export interface DeliveryWire {
    * Zwei gemessene Anlässe: die Leitung anstoßen (lazy mesh), und einen
    * ÜBERHOLTEN Warteschlangen-Eintrag räumen, den diese Sendung ersetzt (die
    * Rückzüge tun das, damit die Einladung sie nicht überholt). Beides läuft vor
-   * dem Vormerken, also unabhängig davon, ob die Zeile `before-send` oder
-   * `after-failed-send` sagt.
+   * dem Vormerken desselben Ziels — und damit seit 1758 im ersten Durchgang,
+   * also für ALLE Ziele, bevor das erste etwas bekommt.
    */
   ensure?(target: DeliveryTarget): void;
   /**
@@ -1161,6 +1257,21 @@ export interface DeliveryWire {
    * `undefined` — gilt als vorgemerkt.
    */
   park?(target: DeliveryTarget, ack: AckId): void | boolean | Promise<void | boolean>;
+  /**
+   * Den vorgemerkten Eintrag dieses Ziels wieder wegnehmen — die Gegenseite von
+   * {@link park}.
+   *
+   * Gerufen NUR bei `clearedBy: "own-send-ok"`, und nur für ein Ziel, das
+   * vorgemerkt war und dessen `send()` dann `true` gab. Eine Sorte, deren
+   * Eintrag die Empfangs-Quittung räumt, bekommt ihn nie — dort wäre „gesendet"
+   * genau der Halb-Erfolg, den die Warteschlange abfangen soll (**P16**).
+   *
+   * PFLICHT für jede `own-send-ok`-Sorte mit `park`, auch wenn der Übersetzer
+   * das nicht erzwingen kann: wer ihn weglässt, tauscht den stillen Verlust
+   * gegen eine Warteschlange, die nie leer wird. `tests/kreis-haltbarkeit.smoke.mjs`
+   * misst beide Richtungen.
+   */
+  unpark?(target: DeliveryTarget, ack: AckId): void | Promise<void>;
   /**
    * Quittiert dieses Ziel diese Sorte überhaupt? Nur für
    * `parkAt: "before-send-if-acked"` — dort entscheidet die Antwort, ob vor dem
@@ -1319,10 +1430,14 @@ function wakeInstructionFor(kind: DeliveryKind, revoke: boolean): WakeInstructio
  *  1. **Spiegeln** — vor dem Senden und unabhängig davon. Was ich geschrieben
  *     habe, gehört auf meine eigenen Geräte, ob die Gegenseite erreichbar ist
  *     oder nicht.
- *  2. **Je Ziel:** Leitung anstoßen → bei `before-send` vormerken und in die
- *     Sende-Historie eintragen → senden → bei Erfolg als gesendet markieren,
- *     sonst bei `after-failed-send` vormerken.
- *  3. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
+ *  2. **Erster Durchgang, je Ziel:** Leitung anstoßen → vormerken und in die
+ *     Sende-Historie eintragen. Vollständig, bevor das erste Ziel etwas
+ *     bekommt — sonst gilt „vor dem Senden" nur für das erste (1758/1846).
+ *  3. **Zweiter Durchgang, je Ziel:** senden → bei Erfolg als gesendet
+ *     markieren und bei `own-send-ok` den Eintrag wieder wegnehmen, sonst
+ *     vormerken, falls die Zeile für dieses Ziel nicht vorab vorgemerkt hat
+ *     (`before-send-if-acked` gegenüber einer Gegenseite ohne Quittung).
+ *  4. **Wecken** — die Zeile sagt, wen (nur die nicht erreichten oder alle) und
  *     womit (Weckruf, Anruf-Push, beides, gar nicht), und wie viele höchstens.
  *
  * UND DIE QUITTUNGS-KENNUNG GEHÖRT ZU DIESER REIHENFOLGE (1645a). Ob es eine
@@ -1503,18 +1618,46 @@ async function deliverToTargets(
     parkedDeviceIds.push(target.deviceId);
   };
 
+  // ERSTER DURCHGANG: vormerken, BEVOR das erste Ziel etwas bekommt.
+  //
+  // Das ist die Zusage von `before-send` in ihrer einzig haltbaren Lesart
+  // (1758/1846). Stand das Vormerken je Ziel unmittelbar vor DESSEN Senden,
+  // dann galt sie nur für das erste — ein Fanout über sechzehn Mitglieder, den
+  // Android nach neun Sekunden beendet, kam für die Mitglieder zehn bis
+  // sechzehn nie bis zur `park`-Zeile, und ihre Warteschlange blieb leer.
+  // Gemessen mit einem 1-MB-Foto: 14/11/9 Mitglieder ohne Eintrag.
+  //
+  // `ensure` läuft weiter unmittelbar VOR dem Vormerken desselben Ziels: es
+  // stößt die Leitung an und räumt einen ÜBERHOLTEN Eintrag, den diese Sendung
+  // ersetzt (die Rückzüge tun das) — nach dem Vormerken nähme es den eigenen
+  // frischen Eintrag mit.
+  const parkedBefore = new Set<string>();
   for (const target of targets) {
     wire.ensure?.(target);
-    const before = parksBefore(target);
-    if (before) {
-      await park(target);
-      bucheBeimVormerken(target);
-    }
+    if (!parksBefore(target)) continue;
+    parkedBefore.add(target.deviceId);
+    await park(target);
+    bucheBeimVormerken(target);
+  }
+
+  // ZWEITER DURCHGANG: senden.
+  for (const target of targets) {
+    const before = parkedBefore.has(target.deviceId);
     probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
     const ok = await wire.send(target, ackFuer(target));
     if (ok) {
       delivered = true;
       if (history === "on-send") wire.note?.(target, "sent");
+      // „Gesendet = raus" räumt die TÜR, nicht der nächste Nachsende-Lauf —
+      // sonst ginge nach einer vollständig gelungenen Sendung alles noch
+      // einmal hinaus (siehe {@link ClearRule}). Nur für eine Sorte, die auf
+      // keine Quittung wartet: dort wäre `true` genau der Halb-Erfolg, den die
+      // Warteschlange abfangen soll.
+      const i = parkedDeviceIds.indexOf(target.deviceId);
+      if (i >= 0 && rule.durability.parkAt !== "none" && rule.durability.clearedBy === "own-send-ok") {
+        await wire.unpark?.(target, ackFuer(target));
+        parkedDeviceIds.splice(i, 1);
+      }
     } else {
       pendingDeviceIds.push(target.deviceId);
       if (!before && parkAt !== "none") {

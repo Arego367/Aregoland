@@ -205,6 +205,12 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
       try {
         const targets = fanout.targets;
         for (const t of targets) w.__p2p.connect(t.roomId);
+        // 1758/1846: vorgemerkt, BEVOR aufgefaechert wird — bricht die Sendung
+        // mitten darin ab, laeuft `settleGroupFanout` nie. Diese Zeile steht
+        // auch in `App.tsx`; hier ist sie abgeschrieben, weil der Lauf den
+        // Versand im Browser nachstellt.
+        const { addGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
+        for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
         const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
         return settleGroupFanout(evt, targets, results, () => { /* Weck-Ruf: hier ohne */ });
       } finally { fanout.close(); }
@@ -280,6 +286,12 @@ test('GEGENPROBE Leitung: mit dem Stand vor 1484 kommt bei Ben nichts an', async
       try {
         const targets = fanout.targets;
         for (const t of targets) w.__p2p.connect(t.roomId);
+        // 1758/1846: vorgemerkt, BEVOR aufgefaechert wird — bricht die Sendung
+        // mitten darin ab, laeuft `settleGroupFanout` nie. Diese Zeile steht
+        // auch in `App.tsx`; hier ist sie abgeschrieben, weil der Lauf den
+        // Versand im Browser nachstellt.
+        const { addGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
+        for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
         const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
         return settleGroupFanout(evt, targets, results, () => {});
       } finally { fanout.close(); }

@@ -612,12 +612,69 @@ export function updatePendingMessageText(roomId: string, msgId: string, newText:
   if (changed) writeLocal(pendingKey(roomId), JSON.stringify(updated));
 }
 
-/** Entfernt zugestellte Nachrichten aus der Pending-Queue */
-export function removePendingMessages(roomId: string, deliveredIds: string[]): void {
+/**
+ * Entfernt zugestellte Nachrichten aus der Pending-Queue und gibt die WIRKLICH
+ * entfernten Einträge zurück.
+ *
+ * 1758: Der Rückgabewert ist nicht Bequemlichkeit, sondern die einzige Stelle,
+ * an der die Quittung erfährt, wozu sie gehört. Eine Kreis-Nachricht liegt im
+ * Paar-Raum ihres Mitglieds, ihr VERLAUF aber unter der Gruppen-Kennung — und
+ * die Quittung trägt nur die `msgId`. Der entfernte Eintrag bringt seine
+ * `groupId` mit; ohne ihn müsste sie im Paket mitreisen oder erraten werden.
+ */
+export function removePendingMessages(roomId: string, deliveredIds: string[]): PendingMessage[] {
   const idSet = new Set(deliveredIds);
-  const remaining = loadPendingMessages(roomId).filter((p) => !idSet.has(p.msgId));
+  const all = loadPendingMessages(roomId);
+  const removed = all.filter((p) => idSet.has(p.msgId));
+  if (removed.length === 0) return [];
+  const remaining = all.filter((p) => !idSet.has(p.msgId));
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
   else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  return removed;
+}
+
+/**
+ * 1758: LIEGT DIESE KREIS-SENDUNG NOCH BEI MIR? — die eine Frage, die der Haken
+ * einer Kreis-Nachricht beantwortet.
+ *
+ * Ein Kreis-Text an fünf Mitglieder hat fünf Warteschlangen-Einträge, je einen
+ * im Paar-Raum eines Mitglieds, und jeder wird von der Quittung SEINES Mitglieds
+ * geräumt. Der Haken sagt darum nicht, wer sie hat — er sagt den Zustand des
+ * eigenen Geräts: „liegt noch bei mir" (irgendein Eintrag steht noch) oder „ist
+ * von mir weg" (keiner mehr). Kein Zähler, keine Namensliste, keine Aussage über
+ * ein fremdes Gerät (**P9**); wer „drei von fünf" anzeigen wollte, baute eine
+ * Anwesenheits-Anzeige durch die Hintertür.
+ *
+ * Gefragt werden ALLE Leitungen mit Wartendem, nicht die heutige
+ * Mitgliederliste: ein inzwischen ausgetretenes Mitglied hat seinen Eintrag noch
+ * so lange, bis der Nachsende-Lauf ihn verfallen lässt — und solange ist die
+ * Sendung nicht von mir weg.
+ */
+export function isGroupMessageQueued(groupId: string, msgId: string): boolean {
+  // Über `length`/`key(i)` statt `Object.keys` — das ist der Weg, der auf JEDEM
+  // Speicher trägt: eine Speicher-Attrappe liefert bei `Object.keys` ihre
+  // Methoden statt ihrer Einträge, und dann liefe diese Schleife leer und
+  // meldete „liegt nichts mehr" für eine volle Warteschlange. Genau daran ist
+  // der erste Anlauf dieser Funktion in `kreis-haltbarkeit.smoke.mjs`
+  // aufgelaufen; dieselbe Lehre steht in `group-event-pending.ts`.
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key?.startsWith(PENDING_PREFIX)) continue;
+    const roomId = key.slice(PENDING_PREFIX.length);
+    if (loadPendingMessages(roomId).some((p) => p.msgId === msgId && p.groupId === groupId)) return true;
+  }
+  return false;
+}
+
+/** 1758: dasselbe für die Kreis-DATEI — ihre Warteschlange liegt in IndexedDB. */
+export async function isGroupFileQueued(groupId: string, msgId: string): Promise<boolean> {
+  try {
+    for (const roomId of await idbAllRoomIdsWithFiles()) {
+      const files = await idbGetFiles(roomId);
+      if (files.some((f) => f.msgId === msgId && f.groupId === groupId)) return true;
+    }
+  } catch { /* IndexedDB nicht erreichbar — dann ist nichts nachweisbar wartend */ }
+  return false;
 }
 
 /**
@@ -932,16 +989,21 @@ export function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<
   });
 }
 
-/** Entfernt zugestellte Dateien aus der Wiederhol-Queue */
-export function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<void> {
+/**
+ * Entfernt zugestellte Dateien aus der Wiederhol-Queue und gibt die WIRKLICH
+ * entfernten Einträge zurück (1758 — wie {@link removePendingMessages}: die
+ * Quittung trägt nur die `msgId`, die Gruppen-Zugehörigkeit bringt der Eintrag mit).
+ */
+export function removePendingFiles(roomId: string, deliveredIds: string[]): Promise<PendingFile[]> {
   return withFileQueueLock(roomId, async () => {
     const idSet = new Set(deliveredIds);
     const all = await idbGetFiles(roomId);
-    const remaining = all.filter((p) => !idSet.has(p.msgId));
+    const removed = all.filter((p) => idSet.has(p.msgId));
     // 802 (4.77): kein IDB-Write, wenn nichts entfernt wurde — die Text-Quittung
     // (onDeliveryAck) ruft dies für JEDEN msg_ack, meist ohne passende Datei.
-    if (remaining.length === all.length) return;
-    await idbPutFiles(roomId, remaining);
+    if (removed.length === 0) return [];
+    await idbPutFiles(roomId, all.filter((p) => !idSet.has(p.msgId)));
+    return removed;
   });
 }
 

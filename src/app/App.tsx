@@ -237,6 +237,7 @@ import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notificatio
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { sendGroupEventToMembers as fanoutToMembers, settleGroupFanout, type GroupEventPartial } from "@/app/lib/group-fanout";
+import { addGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -2061,6 +2062,28 @@ export default function App() {
     try {
       // Sicherstellen, dass die Pair-Rooms verbunden sind.
       for (const t of targets) manager.connect(t.roomId);
+      // 1758/1846: VORMERKEN, BEVOR DAS ERSTE MITGLIED ETWAS BEKOMMT — die
+      // Zeile `group-timeline` sagt seither `parkAt: "before-send"`.
+      //
+      // `sendGroupEvent` fächert über alle Mitglieder auf und liefert erst ganz
+      // am Ende seine Ergebnisse. Bricht die Sendung mitten darin ab (App zu,
+      // Android beendet sie), läuft `settleGroupFanout` nie — und damit wurde
+      // für NIEMANDEN etwas geparkt, auch nicht für die Mitglieder, die noch gar
+      // nichts bekommen hatten. Ein Austritt, ein Rauswurf, eine Einladung war
+      // dann für sie still verschwunden (**P16**). Jetzt liegt der Eintrag schon
+      // da, bevor gesendet wird; gelingt die Zustellung, räumt
+      // `settleGroupFanout` ihn über `clearSupersededGroupEventPending` wieder
+      // weg (gleicher Schlüssel = überholt), und für die nicht Erreichten legt
+      // es denselben Eintrag noch einmal an — beides ist idempotent, es
+      // entsteht kein Doppel.
+      //
+      // DIE 1484-REIHENFOLGE BLEIBT: Dieses Vormerken liegt weiterhin HINTER dem
+      // ersten `await` des Versands (`refreshOwnFounderProof` in
+      // `deliverGroupEvent`), also hinter dem synchron durchlaufenden
+      // `removeGroupForMe` — das `left` wird darum nicht von `leaveGroup` gleich
+      // wieder mitgeräumt. Wer den Versand „sauberer" abwarten lässt, dreht
+      // genau das um; der Grund steht in `group-teardown.ts`.
+      for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
       const results = await manager.sendGroupEvent({
         evt,
         perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, room: t.room })),
@@ -2695,7 +2718,11 @@ export default function App() {
         groupMeta: groupWireMeta(data.roomId),
         members,
       };
-      const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
+      // 1758: `receiptId` — die Gegenseite quittiert den Kreis-Text auf die
+      // msgId (`msg_ack`, seit 1758 auch im `group_msg`-Zweig), nicht auf die
+      // Kennung der Tür. Die Zustell-Sonde misst daran die Zeit bis zur
+      // Quittung; am Versand ändert es nichts. Genau wie beim 1:1-Text.
+      const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         send: async (t) => {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
@@ -2767,17 +2794,32 @@ export default function App() {
       // 664: wie beim Gruppen-Text — nicht erreichte Mitglieder (offline ODER
       // fail-closed) pro Ziel-Room in die Datei-Wiederhol-Queue legen + wecken;
       // der Flush sendet als group_file nach.
-      const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
+      // 1758: Was in die Warteschlange kann, entscheidet sich VOR der Tür — ein
+      // Blob ohne Medien-Verweis liesse sich nicht wieder hervorholen, und dann
+      // wird gar nicht erst vorgemerkt, statt einen Eintrag ohne Inhalt zu
+      // hinterlassen (**P16**, wie beim 1:1 in `message-fanout.ts`).
+      const geparkt = mediaId
+        ? { mediaId, fileName, fileMime, groupId: data.roomId }
+        : typeof fileData === 'string'
+          ? { fileData, fileName, fileMime, groupId: data.roomId }
+          : null;
+      // 1758: Vorab vorgemerkt wird nur gegenüber einer Gegenseite, die
+      // Kreis-Inhalte quittiert — eine ältere räumte den Eintrag nie, und das
+      // Foto ginge bei jedem Wiederverbinden komplett neu hinaus. Das ist die
+      // Spalte `parkAt: "before-send-if-acked"`, dieselbe wie bei der 1:1-Datei.
+      const kreisQuittiert = (t: DeliveryTarget) => !!geparkt && manager.peerSupportsGroupAck(t.roomId);
+      const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
+        acknowledges: kreisQuittiert,
         send: async (t) => {
           const r = await manager.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         // 879: große Datei über den Medien-Verweis vormerken (Bytes liegen dort
         // schon), kleine wie bisher mit ihren Bytes.
-        park: (t) => {
-          void savePendingFile(t.roomId, mediaId
-            ? { msgId, mediaId, fileName, fileMime, groupId: data.roomId }
-            : { msgId, fileData: typeof fileData === 'string' ? fileData : undefined, fileName, fileMime, groupId: data.roomId });
+        park: async (t) => {
+          if (!geparkt) return false;
+          await savePendingFile(t.roomId, { msgId, ...geparkt });
+          return true;
         },
         wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });

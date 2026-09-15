@@ -425,6 +425,15 @@ test('GEGENPROBE C: parkt der Versand nicht, ist nichts da (Messung haengt wirkl
   // vermeidet Zahlenraten. Hausmuster (1484).
   test.setTimeout(90_000);
   await bootApp(page);
+  // 1758/1846: GEPARKT WIRD AN ZWEI STELLEN, und diese Gegenprobe muss beide
+  // ausknipsen. Vorab im Versand-Mantel (`App.tsx`), damit ein Abbruch mitten im
+  // Auffaechern keinem Mitglied etwas wegnimmt; nachtraeglich in der Abrechnung
+  // (`group-fanout.ts`), fuer die nicht Erreichten. Bliebe eine stehen, laege
+  // der Eintrag trotzdem da — die Gegenprobe waere rot, ohne dass etwas kaputt
+  // ist, und zeigte auf die falsche Stelle.
+  await mutiere(page, '/src/app/App.tsx', [
+    ['for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);', ';'],
+  ]);
   await mutiere(page, '/src/app/lib/group-fanout.ts', [
     ['if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;', 'versorgt++;'],
   ]);
@@ -432,4 +441,25 @@ test('GEGENPROBE C: parkt der Versand nicht, ist nichts da (Messung haengt wirkl
   const r1 = await kreisAustritt(page, GID, 'Mutant C Gruppe');
   await page.waitForTimeout(3000);
   expect((await outbox(page, r1)).map((e) => e.key)).not.toContain(`left:${GID}`);
+});
+
+test('GEGENPROBE D: knipst man NUR die Abrechnung aus, traegt das Vormerken vorab allein', async ({ page }) => {
+  // Die andere Haelfte von C, und die eigentliche 1846-Zusage am echten
+  // Klickpfad: bricht die Sendung mitten im Auffaechern ab, laeuft
+  // `settleGroupFanout` nie — dann muss das Vormerken VOR dem Senden allein
+  // reichen. Nachgestellt wird nicht der Abbruch (der risse den Browser mit),
+  // sondern seine Folge: die Abrechnung parkt nichts mehr.
+  //
+  // OHNE DIESEN HALT waere C zweideutig. Dort werden zwei Stellen ausgeknipst
+  // und nichts liegt — das allein sagt nicht, dass BEIDE tragen; es waere auch
+  // wahr, wenn nur eine von ihnen je etwas getan haette.
+  test.setTimeout(90_000);
+  await bootApp(page);
+  await mutiere(page, '/src/app/lib/group-fanout.ts', [
+    ['if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;', 'versorgt++;'],
+  ]);
+  const GID = 'group-mutant-d';
+  const r1 = await kreisAustritt(page, GID, 'Mutant D Gruppe');
+  await page.waitForTimeout(3000);
+  expect((await outbox(page, r1)).map((e) => e.key)).toContain(`left:${GID}`);
 });

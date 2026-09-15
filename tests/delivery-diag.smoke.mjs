@@ -584,14 +584,17 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   noteDeliveryReceipts(zt.roomId, [acks.get(t)]);
   ok((await eintraege()).some((e) => art(e) === "quittung" && e.ev.includes("Termin (calendar)")), "Termin: Quittung auf die Kennung der Tuer");
 
-  // Eine Sorte ohne Quittung legt keine Erwartung an.
+  // Eine Sorte ohne Quittung legt keine Erwartung an. BIS 1758 STAND HIER DIE
+  // KREIS-NACHRICHT — sie hat seither eine (`msg_ack` auch im `group_msg`-Zweig).
+  // An ihre Stelle tritt der Kreis-BEREICH: fuer ihn gibt es weiter keine, seine
+  // Zeile sagt `own-send-ok`.
   const g = "qu-g-00000000000000000";
   const gAcks = new Map();
-  const [zg] = deliveryTargetsFor("group-message", { fromDeviceId: ICH, anchors: [g] });
+  const [zg] = deliveryTargetsFor("group-area", { fromDeviceId: ICH, anchors: [g] });
   clearProbe("delivery");
-  await deliver("group-message", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks }));
+  await deliver("group-area", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks }));
   noteDeliveryReceipts(zg.roomId, ["irgendwas", String(gAcks.get(g))]);
-  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Kreis-Nachricht: keine Quittung behauptet");
+  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Kreis-Bereich: keine Quittung behauptet");
 
   // Eine Datei an eine Gegenseite, die Dateien nicht quittiert.
   const f = "qu-f-00000000000000000";
