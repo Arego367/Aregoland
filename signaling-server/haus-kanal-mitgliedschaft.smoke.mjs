@@ -31,6 +31,8 @@
 //       wen sie nicht nennt, der ist draußen — auch nach einer Zusage.
 //   K8  Ein Haus, dessen Gründer noch nie publiziert hat: die Zusage legt die
 //       Zeile an, der Aufgenommene kommt hinein.
+//   K9  Der Schlüssel-Weg über HTTP (`/space-sender-key-share`) antwortet einem
+//       Fremden für echtes Haus, Phantom, Mitglied und Nicht-Mitglied gleich.
 //
 // Jede Zeile, die eine ABWESENHEIT behauptet, hat einen Anker (derselbe Rahmen
 // kommt beim Zugehörigen an) und einen ZAUN statt einer Uhr: auf derselben
@@ -452,6 +454,62 @@ db.run(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_sepa
   // keine Fassung, die ihr im Weg stünde.
   await publiziereAnwesenheitsListe(BASE, NEU, gruender.id, schluessel(gruender), [neuMitglied.id]);
   expect((await versuch(neuMitglied, NEU_GLOBAL)).joined, 'K8 die nächste Publikation des Gründers geht durch und nennt ihn');
+}
+
+// ══ K9 — Der Schlüssel-Weg über HTTP sagt nichts über fremde Häuser ════════
+//
+// `POST /space-sender-key-share` fragte die Kanal-Liste für JEDEN Aufrufer:
+// `403 channel_access_denied`, wo eine Liste lag und das Ziel nicht darin
+// stand, sonst `200`. Das war der Existenz-Melder auf einem zweiten Weg — und
+// mit `__call__` und fremdem Ziel ein Orakel, ob ein Mensch Mitglied ist.
+{
+  async function teile(absender, spaceId, channelId, ziel, { nachweis = true } = {}) {
+    const ts = Date.now();
+    const payload = { channel_id: channelId, space_id: spaceId, signal_message: 'AAAA' };
+    const body = { target_user_id: ziel.id, payload };
+    if (absender) {
+      payload.sender_device_id = absender.id;
+      if (nachweis) {
+        body.timestamp = ts;
+        body.signature = await signiere(absender.priv, `space-sender-key-share|${spaceId}|${absender.id}|${ziel.id}|${ts}`);
+        body.sender_public_key_jwk = absender.jwk;
+      }
+    }
+    const r = await fetch(`${BASE}/space-sender-key-share`, { method: 'POST', headers: JSON_H, body: JSON.stringify(body) });
+    return `${r.status} ${await r.text()}`;
+  }
+
+  // Gegenrichtung zuerst: ein Mitglied bekommt die Absage mit Grund, und ein
+  // erlaubter Umschlag kommt beim Ziel an.
+  const mitgliedAbsage = await teile(admin, HAUS, 'ch-vorstand', mitglied);
+  expect(mitgliedAbsage.startsWith('403') && mitgliedAbsage.includes('channel_access_denied'),
+    `K9 ANKER: ein Mitglied als Absender bekommt am beschränkten Kanal die Absage mit Grund (${mitgliedAbsage})`);
+  const ziel = await leitung(mitglied);
+  const seit = ziel.eingang.length;
+  const erlaubt = await teile(admin, HAUS, `ch-global-${HAUS}`, mitglied);
+  expect(erlaubt.startsWith('200') && await bis(() => ziel.eingang.slice(seit).some((m) => m.type === 'space_sender_key_share')),
+    `K9 ANKER: der Umschlag eines Mitglieds kommt beim Mitglied an (${erlaubt})`);
+
+  // Der Fremde — ohne Absender, mit Absender und Nachweis — gegen echtes Haus
+  // (Ziel Mitglied / Ziel Nicht-Mitglied) und Phantom: dieselbe Antwort.
+  const antworten = {
+    'anonym, echtes Haus, Ziel Mitglied':        await teile(null, HAUS, '__call__', mitglied),
+    'anonym, echtes Haus, Ziel Fremder':         await teile(null, HAUS, '__call__', komplize),
+    'anonym, Phantom':                           await teile(null, PHANTOM, '__call__', mitglied),
+    'nachgewiesen, echtes Haus, Ziel Mitglied':  await teile(fremd, HAUS, '__call__', mitglied),
+    'nachgewiesen, echtes Haus, Ziel Fremder':   await teile(fremd, HAUS, '__call__', komplize),
+    'nachgewiesen, beschränkter Kanal':          await teile(fremd, HAUS, 'ch-vorstand', mitglied),
+    'nachgewiesen, Phantom':                     await teile(fremd, PHANTOM, '__call__', mitglied),
+  };
+  const bilder = new Set(Object.values(antworten));
+  expect(bilder.size === 1,
+    `K9 ununterscheidbar: jede Lage antwortet dem Fremden gleich (${[...bilder].join(' | ')})`);
+  expect(!Object.values(antworten).some((a) => a.includes('channel_access_denied')),
+    'K9 kein `channel_access_denied` an einen Fremden — weder Existenz noch Mitgliedschaft');
+  const beiZiel = await zaun(ziel, seit);
+  expect(beiZiel.filter((m) => m.type === 'space_sender_key_share').length === 1,
+    'K9 die Umschläge des Fremden kommen beim Mitglied nicht an (nur der eine erlaubte)');
+  try { ziel.ws.close(); } catch {}
 }
 
 // ── Schluss ──────────────────────────────────────────────────────────────

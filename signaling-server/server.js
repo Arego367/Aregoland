@@ -19026,11 +19026,43 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // ── 1670 Schritt D: Nur wer zum Haus gehört, bekommt eine Antwort über das Haus ──
+      //
+      // Die Kanal-Liste darunter antwortete JEDEM: `403 channel_access_denied`,
+      // wo eine Liste lag und das Ziel nicht darin stand, sonst `200`. Ohne
+      // Anmeldung, mit frei gewählter Haus-Kennung und frei gewähltem Ziel. Das
+      // war zweierlei: der Existenz-Melder, den `space-chat:` am Beitritt gerade
+      // verloren hat (echtes Haus mit Liste → 403, erfundenes → 200), und
+      // schlimmer ein Orakel über ANDERE — mit `channel_id: "__call__"` und
+      // einer fremden Kennung als Ziel sagte die Antwort, ob dieser Mensch
+      // Mitglied des Hauses ist (P9, S13).
+      //
+      // Darum zuerst die Frage, die überall am Haus gestellt wird: gehört der
+      // NACHGEWIESENE Absender dazu? Wenn nicht, geht der Umschlag nirgendwohin,
+      // und die Antwort ist dieselbe wie bei einer Zustellung — ob es das Haus
+      // gibt, ob das Ziel darin ist, bleibt draußen (P14 tritt nach außen
+      // zurück, der Grund wäre die Auskunft selbst). Ohne genannten Absender ist
+      // niemand nachgewiesen, also auch niemand zugehörig. Die App nennt ihren
+      // Absender immer (`sender-key-distribution.ts`), und sie verteilt nur an
+      // Mitglieder eines Hauses, in dem sie selbst Mitglied ist.
+      if (payload.space_id) {
+        let absenderDarf = false;
+        try { absenderDarf = !!shareSenderId && hausGeraetPruefer(String(payload.space_id))(shareSenderId); } catch {}
+        if (!absenderDarf) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
+      }
+
       // Aufgabe 182k (Weg C, Teil 1): Sender-Key-Relay gegen die Kanal-Lese-
       // Allowlist gaten. Ein Key für einen beschränkten Kanal wird nur an lese-
       // berechtigte Empfänger weitergeleitet — Defense-in-Depth gegen einen
       // Client, der den 182i-Filter umgeht. Der Envelope trägt channel_id +
-      // space_id im Klartext; Kanäle ohne Allowlist bleiben offen (fail-open).
+      // space_id im Klartext; Kanäle ohne Allowlist sind nicht beschränkt.
+      // 1670: Die Absage mit Grund erreicht nur noch ein Mitglied (oben) — es
+      // kennt das Haus und seine Rollen, ihm sagt sie nichts Neues, und es soll
+      // nicht still glauben, der Schlüssel sei angekommen (P16).
       if (payload.space_id && payload.channel_id
           && !memberMayReadChannel(payload.space_id, payload.channel_id, target_user_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
