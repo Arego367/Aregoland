@@ -126,11 +126,20 @@ test('Rückzugs-Handler wecken still (kind revoke) und puffern das Paket', async
         .filter((k) => k.startsWith(prefix))
         .flatMap((k) => (JSON.parse(localStorage.getItem(k) || '[]') as Array<{ kind: string }>).map((i) => i.kind));
     return {
+      auftraege: orders.length,
       tasks: ofFamily('task'),
       calendar: ofFamily('calendar'),
       moments: collect('aregoland_moments_pending_'),
     };
   });
+  // Erst die Gegenprobe, dann die Behauptung. Ein Schlüssel, den es nicht (mehr)
+  // gibt, antwortet mit einer LEEREN Liste — und die liest sich Zeile für Zeile
+  // wie „nichts gepuffert", also wie genau der Fehler, den dieser Lauf finden
+  // soll. Beim Umzug der Warteschlangen in den Topf ist dieser Lauf schon einmal
+  // darauf hereingefallen und hat den Deploy für alle angehalten (Fehler #128/#129).
+  // Ohne diese Zeile stünde dort wieder nur „Received array: []" und niemand
+  // sähe, dass gar nicht am richtigen Ort gemessen wurde.
+  expect(pending.auftraege, 'der Zustell-Topf ist leer — dann misst unten nichts').toBeGreaterThan(0);
   expect(pending.tasks).toContain('task_invite_revoke');
   expect(pending.tasks).toContain('task_invite_decline');
   expect(pending.calendar).toContain('invite_cancel');
