@@ -1449,6 +1449,13 @@ export function travellingKind(kind: string | null | undefined): DeliveryKind | 
   const k = knownKind(kind);
   if (k === null) return null;
   const d = DELIVERY_RULES[k].durability;
+  // Die `parkAt`-Haelfte aendert heute an keiner der Zeilen etwas (gemessen ueber
+  // alle): eine Zeile mit `parkAt: "none"` hat im Typ gar kein `clearedBy`, der
+  // zweite Vergleich faellt dort also ohnehin durch. Sie steht trotzdem da, weil
+  // die Frage vollstaendig sein soll — wartet es, und raeumt die Quittung? — und
+  // weil sie traegt, falls der Typ das je zulaesst. **Sie ist damit nichts, was
+  // ein Lauf bewachen koennte**: wer einen Fall dafuer sucht, sucht einen, den es
+  // nicht gibt. Der Riegel, der wirklich haelt, ist der Vergleich daneben.
   return d.parkAt !== "none" && d.clearedBy === "ack" ? k : null;
 }
 
