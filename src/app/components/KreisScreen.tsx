@@ -16,6 +16,7 @@ import {
   Link as LinkIcon,
   ListChecks,
   ListTodo,
+  Loader2,
   LogOut,
   MessageCircle,
   Package,
@@ -26,6 +27,8 @@ import {
   Play,
   Plus,
   Settings2,
+  ShieldAlert,
+  ShieldCheck,
   ShoppingCart,
   Trash2,
   UserCog,
@@ -38,6 +41,7 @@ import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import NoticeBox from "./NoticeBox";
+import StatusCard from "./StatusCard";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
 import EntityCard from "./EntityCard";
@@ -86,6 +90,9 @@ import {
 } from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { groupOwnership } from "@/app/lib/group-ownership";
+import { primeOwnFounderActor } from "@/app/lib/group-actor-proof";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { familyRewardBalance, todayLocalDay as familyRewardToday, FAMILY_REWARD_EVENT } from "@/app/lib/family-rewards";
 import { isLegacyFamilyGroupId } from "@/app/lib/room-id";
 import {
@@ -196,6 +203,7 @@ import {
   momentHasMedia,
   momentMediaKind,
   mayModerateMoment,
+  moderationGroupIdOf,
   removeMomentLocal,
   setOwnMomentHeart,
   type Moment,
@@ -1021,6 +1029,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
   /** Rückfrage vor der Moderations-Entfernung (1323) — der Moment, um den es geht. */
   const [moderateConfirm, setModerateConfirm] = useState<Moment | null>(null);
+  /** Zähler: der Gründer-Beleg dieses Geräts ist neu gerechnet (1673). */
+  const [founderPrimed, setFounderPrimed] = useState(0);
+  /** Zähler: nach der Beglaubigungs-Geste noch einmal rechnen (1673). */
+  const [founderPrimeAgain, setFounderPrimeAgain] = useState(0);
 
   /**
    * Fanout-Ziele eines Moments: die Zustell-Geräte von Autor + Empfängern, ohne
@@ -1128,7 +1140,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-revoke", {
-          detail: { msg, recipientDeviceIds: Array.from(ids) },
+          detail: { msg, recipientDeviceIds: Array.from(ids), groupId: moment.groupId },
         }),
       );
       return true;
@@ -1165,7 +1177,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-revoke", {
-          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment), groupId: moment.groupId },
         }),
       );
       return true;
@@ -1186,8 +1198,53 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       !!identity
       && !ownDeviceIds.has(moment.authorDeviceId)
       && mayModerateMoment(moment, identity.deviceId),
-    [identity, ownDeviceIds],
+    // `founderPrimed` (1673): der Gründer-Beleg entsteht asynchron, die Regel
+    // liest ihn synchron — ohne die Abhängigkeit bliebe der Knopf nach dem
+    // Beleg aus, bis irgendetwas anderes neu zeichnet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [identity, ownDeviceIds, founderPrimed],
   );
+
+  /**
+   * Warum der Moderations-Knopf an diesem fremden Moment FEHLT, wenn es einen
+   * Grund gibt, den der Mensch auflösen kann (1673, **P14**). Zwei Lagen:
+   *
+   *  - `"device-gone"` — alte Gruppen-Kennung, und der eigene Mitglieds-Eintrag
+   *    benennt ein Gerät, das nicht mehr zum Konto gehört. Derselbe Grund und
+   *    derselbe Wortlaut wie im Gruppen-Profil (11.41).
+   *  - `"needs-cert"` — gebundene Gruppe MEINES Kontos, aber dieses Gerät hat
+   *    den Konto-Schlüssel nicht beglaubigt; ohne das entsteht kein Gründer-Beleg,
+   *    und die anderen nähmen das Paket nicht an. Auflösbar mit einer Geste.
+   *
+   * Bei einer Gruppe, die jemand anderem gehört, steht nichts (**P13**) — dort
+   * fehlt nichts.
+   */
+  const [moderationGap, setModerationGap] = useState<{ momentId: string; reason: "device-gone" | "needs-cert" } | null>(null);
+  const [certBusy, setCertBusy] = useState(false);
+  const [certError, setCertError] = useState(false);
+  const momentViewId = momentView?.id ?? null;
+  const momentViewGroupId = momentView ? moderationGroupIdOf(momentView) : "";
+  const momentViewForeign = !!momentView && !ownDeviceIds.has(momentView.authorDeviceId);
+  useEffect(() => {
+    setModerationGap(null);
+    setCertError(false);
+    if (!identity || !momentViewId || !momentViewGroupId || !momentViewForeign) return;
+    let cancelled = false;
+    void (async () => {
+      const ownership = await groupOwnership(momentViewGroupId, identity.deviceId);
+      let reason: "device-gone" | "needs-cert" | null = null;
+      if (!ownership.mine && ownership.reason === "device-gone") reason = "device-gone";
+      else if (ownership.mine && ownership.via === "anchor") {
+        // Legt den Beleg über dieselbe Prüfung ab wie ein Empfänger; danach
+        // liest `canModerateMoment` ihn.
+        if (await primeOwnFounderActor(momentViewGroupId) === "needs-cert") reason = "needs-cert";
+      }
+      if (cancelled) return;
+      setFounderPrimed((n) => n + 1);
+      setModerationGap(reason ? { momentId: momentViewId, reason } : null);
+    })();
+    return () => { cancelled = true; };
+  }, [identity, momentViewId, momentViewGroupId, momentViewForeign, founderPrimeAgain]);
 
 
 
@@ -1650,6 +1707,49 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               />
             )}
             {momentError?.where === `moderate:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+
+            {/* 1673 (P14): der Knopf fehlt aus einem Grund, und der Grund steht
+                hier. Nur wenn der Knopf wirklich fehlt — sonst wäre er Lärm. */}
+            {!canModerateMoment(live) && moderationGap?.momentId === live.id && moderationGap.reason === "device-gone" && (
+              <NoticeBox tone="warning" icon={<UsersRound size={16} aria-hidden="true" />}>
+                {t("groupProfile.ownerUnknown")}
+              </NoticeBox>
+            )}
+            {!canModerateMoment(live) && moderationGap?.momentId === live.id && moderationGap.reason === "needs-cert" && (
+              <>
+                <StatusCard
+                  tone="warning"
+                  icon={<ShieldAlert size={20} aria-hidden="true" />}
+                  title={t("guardianCert.groupsTitle")}
+                  description={t("guardianCert.groupsBody")}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="warn"
+                      disabled={certBusy}
+                      onClick={async () => {
+                        setCertBusy(true);
+                        setCertError(false);
+                        const sig = await ensureAccountKeyCert({ allowTouch: true });
+                        setCertBusy(false);
+                        if (!sig) setCertError(true);
+                        else setFounderPrimeAgain((n) => n + 1);
+                      }}
+                    >
+                      {certBusy
+                        ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                        : <ShieldCheck size={16} aria-hidden="true" />}
+                      {t("guardianCert.confirmBtn")}
+                    </Button>
+                  }
+                />
+                {certError && (
+                  <NoticeBox tone="danger">
+                    <p role="alert">{t("guardianCert.error")}</p>
+                  </NoticeBox>
+                )}
+              </>
+            )}
           </div>
           );
         })()}

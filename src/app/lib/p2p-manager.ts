@@ -3299,7 +3299,10 @@ export class P2PManager {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
     try {
-      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId), 'moment_revoke');
+      // 1673: ein Moderations-Paket trägt zusätzlich den Gründer-Beleg — damit
+      // die Gründerin auch vom Ersatzgerät aus angenommen wird, wenn das Gerät
+      // in ihrem Mitglieds-Eintrag abgemeldet ist.
+      const encrypted = await this.encryptForConn(c, await groupPacketJson(msg, groupId, { asFounder: !!msg.removedBy }), 'moment_revoke');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }

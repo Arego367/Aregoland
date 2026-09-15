@@ -952,7 +952,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           if (!wire) { removeMomentPending(roomId, item); continue; }
           ok = await resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire));
         }
-        else if (item.kind === 'revoke') ok = await resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
+        else if (item.kind === 'revoke') ok = await resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, item.msg, item.groupId ?? sendingGroupIdOfMoment(item.momentId)));
         else if (item.kind === 'react') ok = await resendFromQueue(moment, (raum) => manager.sendMomentReact(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
         else ok = await resendFromQueue(moment, (raum) => manager.sendMomentComment(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
         if (ok) removeMomentPending(roomId, item);

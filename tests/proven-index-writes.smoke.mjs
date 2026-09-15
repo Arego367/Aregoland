@@ -815,6 +815,18 @@ const INVENTAR = {
     ["clearProvenKinship", "schreibt-roh"],
     ["resetGroupActorProofCacheForTests", "schreibt-roh"],
     ["GROUP_ACTOR_FIELD", "liest"],
+    // 1673: der Gründer-Beleg. Er schreibt NICHT in den Beweis-Index, sondern in
+    // eine eigene, je Gruppe geschlüsselte Menge, die allein die Moderation liest
+    // — gerade damit eine selbst benannte Gründer-Kennung nie zu „dieselbe
+    // Person" wird (Begründung in `group-actor-proof.ts`). `primeOwnFounderActor`
+    // legt dort nur ab, was `verifyFounderActorProof` durchgerechnet hat; dass
+    // der Index dabei unberührt bleibt, misst `moment-moderation-founder.smoke.mjs` (2).
+    ["FOUNDER_ACTOR_FIELD", "liest"],
+    ["buildFounderActorProof", "liest"],
+    ["verifyFounderActorProof", "liest"],
+    ["isProvenFounderActor", "liest"],
+    ["primeOwnFounderActor", "liest"],
+    ["clearProvenFounderActors", "schreibt-roh"],
   ],
   // Die Datei, um die es geht: sie hat KEINEN Schreibweg mehr. Ein Eintrag, der
   // hier `schreibt-*` hiesse, waere die Tuer wieder auf.

@@ -463,15 +463,19 @@ export function useCalendarSyncOutbox(opts: {
     // Empfänger — „Neuer Moment" für eine Rücknahme wäre eine falsche Meldung
     // (gleiche Regel wie bei Aufgaben-Rückzug/Austritt/Termin-Absage).
     const onSendMomentRevoke = async (e: Event) => {
-      const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[] }>).detail;
+      const detail = (e as CustomEvent<{ msg: MomentRevokeMessage; recipientDeviceIds: string[]; groupId?: string }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
+      // 1673: die Gruppe kommt MIT dem Ereignis. Nachschlagen geht nicht mehr —
+      // der Moment ist hier schon weg (erst hier weg, dann hinaus, 1381), und
+      // ohne Kennung ginge das Paket ohne jeden Beleg hinaus.
+      const groupId = detail.groupId ?? sendingGroupIdOfMoment(detail.msg.momentId);
       // 1661 (Schritt D): dieselbe Zeile `group-moment`, nur mit `revoke: true` —
       // daraus wählt die Tür die STILLE Weck-Sorte. Der Satz darüber stand
       // vorher als getippte Zeichenkette `'revoke'` daneben.
       await deliver("group-moment", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds, revoke: true }, {
-        send: (t) => manager.sendMomentRevoke(t.room, detail.msg, sendingGroupIdOfMoment(detail.msg.momentId)),
-        park: (t) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
-        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg }); },
+        send: (t) => manager.sendMomentRevoke(t.room, detail.msg, groupId),
+        park: (t) => { addMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }); },
+        unpark: (t) => { removeMomentPending(t.roomId, { kind: 'revoke', momentId: detail.msg.momentId, msg: detail.msg, groupId }); },
         wake: (t, how) => sendDeliveryWake(waker, t, how),
       });
     };

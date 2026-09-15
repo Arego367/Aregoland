@@ -15,6 +15,8 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
+import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
@@ -250,7 +252,30 @@ function sanitizeModerators(list: unknown): string[] | undefined {
 function isDesignatedModerator(moment: Moment, deviceId: string): boolean {
   const list = sanitizeModerators(moment.moderators);
   if (!list) return false;
-  return list.some((id) => id === deviceId || isSenderAccountProven(id, deviceId));
+  if (list.some((id) => id === deviceId || isSenderAccountProven(id, deviceId))) return true;
+  // 1673: Die Gründerin am Ersatzgerät. Die Liste des Autors benennt ihren
+  // Mitglieds-Eintrag — ein Gerät, das inzwischen abgemeldet sein kann, und
+  // dann verbindet nichts mehr das handelnde Gerät mit dieser Kennung. Bei einer
+  // GEBUNDENEN Gruppe muss es das auch nicht: der Autor hat die Gründerin
+  // benannt, wenn seine Liste den Eintrag trägt, der in MEINEM Spiegel `owner`
+  // ist — und der entsteht dort ausschließlich aus dem Gründer-Nachweis gegen
+  // den Anker (11.35). Dass das handelnde Gerät für diesen Anker steht, sagt
+  // der geprüfte Gründer-Beleg. Beide Quellen bleiben also nötig.
+  const groupId = moderationGroupIdOf(moment);
+  if (!isProvenBoundFounder(groupId, deviceId)) return false;
+  const owners = new Set(loadGroupMembers(groupId).filter((m) => m.role === "owner").map((m) => m.deviceId));
+  return list.some((id) => owners.has(id));
+}
+
+/**
+ * Steht `deviceId` nachweislich für den Anker der GEBUNDENEN Gruppe (1673)?
+ * Bei einer Kennung der alten Sorte immer nein — sie hat keinen Anker, den ein
+ * Beleg treffen könnte. Und nur für eine Gruppe, die ich kenne.
+ */
+function isProvenBoundFounder(groupId: string, deviceId: string): boolean {
+  if (!groupId || !deviceId || founderAnchorOf(groupId) === null) return false;
+  if (loadGroupMembers(groupId).length === 0) return false;
+  return isProvenFounderActor(groupId, deviceId);
 }
 
 /**
@@ -1259,6 +1284,13 @@ export function moveGroupMomentsLocal(from: string, to: string): number {
  *
  * Dieselbe Regel bedient beide Seiten — die Anzeige des Knopfes und die Annahme
  * des Pakets. Zwei Fassungen liefen auseinander.
+ *
+ * ZWEI WEGE, und der zweite ist kein gelockerter erster (1673). Der erste fragt
+ * den Mitglieds-Eintrag; er fällt aus, sobald das Gerät darin abgemeldet ist.
+ * Der zweite fragt bei einer GEBUNDENEN Gruppe den Anker — über einen Beleg,
+ * den nur ein Gerät bauen kann, das den Konto-Schlüssel der Gründerin hält und
+ * ihn selbst beglaubigt hat ({@link isProvenFounderActor}). Kein Index, keine
+ * Liste, nichts, was sich ein fremdes Gerät hinschreiben kann (**S17**).
  */
 export function mayModerateGroup(groupId: string | null | undefined, deviceId: string | null | undefined): boolean {
   if (!groupId || !deviceId) return false;
@@ -1267,7 +1299,8 @@ export function mayModerateGroup(groupId: string | null | undefined, deviceId: s
   )?.role;
   // 1380: nur noch die Gründerin. `admin` gab es im Kreis nie zu vergeben —
   // die Rolle war allein über die Draht-Lücke im `member_added` erreichbar.
-  return role === "owner";
+  if (role === "owner") return true;
+  return isProvenBoundFounder(groupId, deviceId);
 }
 
 /**
@@ -1986,7 +2019,10 @@ export function initMomentSync(): void {
 
 export type PendingMomentItem =
   | { kind: "post"; momentId: string; moment: Moment }
-  | { kind: "revoke"; momentId: string; msg: MomentRevokeMessage }
+  // `groupId` (1673): der Moment ist beim Zustellen schon weg (erst hier weg,
+  // dann hinaus — 1381), also kann der Sende-Weg die Gruppe für den Beleg nicht
+  // mehr nachschlagen. Optional, weil ein wartender Rückzug von vorher keinen hat.
+  | { kind: "revoke"; momentId: string; msg: MomentRevokeMessage; groupId?: string }
   | { kind: "react"; momentId: string; msg: MomentReactMessage }
   | { kind: "comment"; momentId: string; msg: MomentCommentMessage };
 

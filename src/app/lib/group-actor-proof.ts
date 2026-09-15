@@ -83,9 +83,10 @@
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { ensureAccountKeyCert, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
+import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { accountKeyAnchor, founderAnchorOf } from "@/app/lib/group-founder-binding";
 
 /**
  * Domänen-Trenner. Eine Konto-Unterschrift von hier darf mit keiner anderen
@@ -272,10 +273,229 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
 /**
  * Ein Gruppen-Paket mit dem Beleg stempeln. Liefert die fertige JSON-Zeichenkette
  * für den Sende-Weg. Ohne Beleg geht das Paket unverändert hinaus.
+ *
+ * `asFounder` hängt zusätzlich den Gründer-Beleg an ({@link buildFounderActorProof},
+ * 1673) — nur dort, wo ein Empfänger ihn liest: am Moderations-Paket. Jedes
+ * andere Gruppen-Paket bliebe damit bloß schwerer (**P10**).
  */
-export async function groupPacketJson(msg: object, groupId: string | undefined): Promise<string> {
+export async function groupPacketJson(
+  msg: object,
+  groupId: string | undefined,
+  opts?: { asFounder?: boolean },
+): Promise<string> {
   const proof = groupId ? await buildGroupActorProof(groupId) : null;
-  return JSON.stringify(proof ? { ...msg, [GROUP_ACTOR_FIELD]: proof } : msg);
+  const founder = groupId && opts?.asFounder ? await buildFounderActorProof(groupId) : null;
+  return JSON.stringify({
+    ...msg,
+    ...(proof ? { [GROUP_ACTOR_FIELD]: proof } : {}),
+    ...(founder ? { [FOUNDER_ACTOR_FIELD]: founder } : {}),
+  });
+}
+
+// ── Gründer-Beleg: das Gerät handelt für den ANKER, nicht für einen Eintrag ──
+//
+// 1673. Der Beleg darüber beantwortet „welcher Mitglieds-Eintrag ist das?" und
+// braucht dafür die Beglaubigung des MITGLIEDS-Geräts. Genau die fehlt dem
+// Ersatzgerät, sobald das alte Gerät abgemeldet ist: die Konto-Geräte-Liste
+// streicht es (`pruneUnlinked`), und ein nie getroffenes Gerät stand dort nie
+// (11.41). Gemessen: das Ersatzgerät baut dann keinen Beleg, und jedes andere
+// Mitglied verwirft sein Moderations-Paket — der Gründer-Eintrag im Spiegel
+// benennt weiter das abgemeldete Gerät.
+//
+// Eine GEBUNDENE Gruppe braucht diesen Umweg nicht. Ihre Kennung trägt den
+// Fingerabdruck des Gründer-Konto-Schlüssels (11.35), und den kann jeder
+// Empfänger ohne Vorwissen nachrechnen. Die Frage „ist das die Gründerin?" ist
+// dort also ohne Mitglieds-Eintrag beantwortbar — das Gerät belegt, dass es für
+// den Konto-Schlüssel steht, dessen Fingerabdruck in der Kennung liegt.
+//
+// WAS ER NICHT IST: ein Beleg für einen Mitglieds-Eintrag. Er wird darum NICHT
+// in {@link provenKinship} geschrieben. Dort stünde er als „Gerät X und Eintrag
+// M sind dasselbe Konto" im Beweis-Index und damit in allen Sende-Mengen — und
+// den Eintrag M benennt die Gründerin im Gründer-Nachweis SELBST, ohne dass
+// jemand prüft, ob M ihr Gerät ist. Eine Gründerin, die Bens Gerät als ihren
+// Eintrag angibt, wäre danach bei jedem Dritten „dieselbe Person" wie Ben. Der
+// Gründer-Beleg gilt darum nur für das, wofür er gebaut ist: die EINE Gruppe,
+// deren Anker er trifft, und nur für die Frage nach der Gründerin.
+
+/** Feldname am Draht. */
+export const FOUNDER_ACTOR_FIELD = "_kg";
+
+/** Domänen-Trenner — verschieden von {@link ACTOR_DOMAIN} und jedem anderen Konto-Satz. */
+const FOUNDER_ACTOR_DOMAIN = "aregoland-group-founder-actor:v1:";
+
+/** „Das Gerät darin handelt als Gründerin der gebundenen Gruppe `groupId`." */
+export interface FounderActorProof {
+  v: 1;
+  groupId: string;
+  /** Der Konto-Schlüssel, dessen Fingerabdruck in der Kennung steht. */
+  accountKeyJwk: JsonWebKey;
+  /** Geräte-Schlüssel des Handelnden; seine Kennung wird daraus gerechnet. */
+  actorIdentityPublicKeyJwk: JsonWebKey;
+  /** Die Beglaubigung des Handelnden über `accountKeyJwk`. */
+  actorAccountKeyCert: string;
+  /** Konto-Unterschrift über die kanonische Form. */
+  sig: string;
+}
+
+function founderActorCanonical(groupId: string, actorDeviceId: string): string {
+  return FOUNDER_ACTOR_DOMAIN + JSON.stringify({
+    v: 1, t: "group_founder_actor", group_id: groupId, actor: actorDeviceId,
+  });
+}
+
+const founderBuildCache = new Map<string, FounderActorProof>();
+
+/**
+ * Den eigenen Gründer-Beleg für eine gebundene Gruppe bauen — oder `null`, wenn
+ * die Kennung keinen Anker trägt, der Anker nicht zu MEINEM Konto-Schlüssel
+ * passt oder dieses Gerät den Konto-Schlüssel nicht beglaubigt hat.
+ *
+ * Die Beglaubigung wird wie beim Beleg darüber touch-frei geholt: ein
+ * Fingerabdruck-Konto ohne abgelegte Beglaubigung bekommt `null`. Das bleibt
+ * nicht stumm — {@link primeOwnFounderActor} meldet genau diesen Fall, und die
+ * Vollansicht des Moments bietet dort die eine Geste an.
+ */
+export async function buildFounderActorProof(groupId: string): Promise<FounderActorProof | null> {
+  const anchor = groupId ? founderAnchorOf(groupId) : null;
+  if (!anchor) return null;
+  const me = loadIdentity();
+  if (!me?.deviceId || !me.publicKeyJwk) return null;
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!accountKeyJwk) return null;
+  if (await accountKeyAnchor(accountKeyJwk) !== anchor) return null;
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!actorAccountKeyCert) return null;
+
+  const cacheKey = [groupId, me.deviceId, actorAccountKeyCert, JSON.stringify(accountKeyJwk)].join("\u0000");
+  const cached = founderBuildCache.get(cacheKey);
+  if (cached) return cached;
+
+  const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId));
+  if (!sig) return null;
+  const proof: FounderActorProof = {
+    v: 1, groupId, accountKeyJwk, actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
+  };
+  // Gegenprüfen, bevor es hinausgeht — dieselbe Prüfung wie beim Empfänger.
+  if (!(await verifyFounderActorProof(proof))) return null;
+  founderBuildCache.set(cacheKey, proof);
+  return proof;
+}
+
+function founderWellFormed(p: unknown): p is FounderActorProof {
+  const c = p as FounderActorProof | null;
+  return !!c
+    && c.v === 1
+    && typeof c.groupId === "string" && !!c.groupId
+    && typeof c.sig === "string" && !!c.sig
+    && typeof c.actorAccountKeyCert === "string" && !!c.actorAccountKeyCert
+    && !!c.actorIdentityPublicKeyJwk && typeof c.actorIdentityPublicKeyJwk === "object"
+    && !!c.accountKeyJwk && typeof c.accountKeyJwk === "object";
+}
+
+/**
+ * Den Gründer-Beleg prüfen und sagen, WER als Gründerin handelt — oder `null`.
+ * Fail-closed, kein Rückfall. Vier Glieder, dieselbe Kette wie
+ * {@link verifyGroupActorProof}, nur dass Glied 1 der Anker in der Kennung ist
+ * statt eines Mitglieds-Eintrags:
+ *  1. der Konto-Schlüssel hasht auf den Anker in `groupId`,
+ *  2. die Kennung des Handelnden wird aus seinem Geräte-Schlüssel gerechnet,
+ *  3. dieser Geräte-Schlüssel hat DENSELBEN Konto-Schlüssel beglaubigt,
+ *  4. der Konto-Schlüssel unterschreibt „dieses Gerät, diese Gruppe".
+ * 3 und 4 sind die zwei Richtungen; eine allein ist wertlos (siehe dort).
+ */
+export async function verifyFounderActorProof(proof: unknown): Promise<string | null> {
+  if (!founderWellFormed(proof)) return null;
+  try {
+    const anchor = founderAnchorOf(proof.groupId);
+    if (!anchor) return null;
+    if (await accountKeyAnchor(proof.accountKeyJwk) !== anchor) return null;
+    const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
+    if (!actorDeviceId) return null;
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: actorDeviceId,
+      identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
+      accountKeyJwk: proof.accountKeyJwk,
+      accountKeyCert: proof.actorAccountKeyCert,
+    }))) return null;
+    const ok = await verifyAnyIdentitySignature(
+      proof.accountKeyJwk,
+      proof.sig,
+      founderActorCanonical(proof.groupId, actorDeviceId),
+    );
+    return ok ? actorDeviceId : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Geprüfte Gründer-Geräte je gebundener Gruppe, Schlüssel „Gruppe\0Gerät".
+ * Flüchtig wie {@link provenKinship} und aus demselben Grund ohne Lücke: der
+ * Beleg hängt an genau dem Paket, für das er gebraucht wird.
+ */
+const provenFounderActors = new Set<string>();
+const PROVEN_FOUNDER_MAX = 2000;
+
+/**
+ * Handelt `deviceId` nachweislich als Gründerin der gebundenen Gruppe `groupId`?
+ * Gelesen von der Moderations-Regel (`mayModerateGroup` in `moments.ts`) — für
+ * die Anzeige am eigenen Gerät wie für die Annahme beim Empfänger.
+ */
+export function isProvenFounderActor(groupId: string, deviceId: string): boolean {
+  if (!groupId || !deviceId) return false;
+  return provenFounderActors.has(`${groupId}\u0000${deviceId}`);
+}
+
+/** Geprüfte Gründer-Geräte vergessen (vollständiger Account-Reset / Tests). */
+export function clearProvenFounderActors(): void {
+  provenFounderActors.clear();
+  founderBuildCache.clear();
+}
+
+/**
+ * DIE EINZIGE SCHREIB-STELLE für {@link provenFounderActors} — unmittelbar hinter
+ * {@link verifyFounderActorProof}. Nur für eine Gruppe, die ich kenne: bei einer
+ * fremden gibt es keinen Moment, über den zu entscheiden wäre (**P9**).
+ */
+async function absorbFounderActorProof(proof: unknown): Promise<void> {
+  if (!founderWellFormed(proof)) return;
+  if (loadGroupMembers(proof.groupId).length === 0) return;
+  const actorDeviceId = await verifyFounderActorProof(proof);
+  if (!actorDeviceId) return;
+  if (provenFounderActors.size >= PROVEN_FOUNDER_MAX) provenFounderActors.clear();
+  provenFounderActors.add(`${proof.groupId}\u0000${actorDeviceId}`);
+}
+
+/**
+ * Am EIGENEN Gerät: kann ich in dieser gebundenen Gruppe als Gründerin handeln?
+ * Baut den Beleg und legt ihn über dieselbe Prüfung ab wie ein Empfänger — die
+ * Anzeige des Knopfes liest danach dieselbe Menge wie die Annahme, und der Knopf
+ * steht nur, wenn das Paket den Beleg wirklich tragen wird (**P16**).
+ *
+ *  - `"ok"`         — der Beleg entsteht, der Knopf darf stehen.
+ *  - `"needs-cert"` — die Gruppe ist meine, aber dieses Gerät hat den
+ *                     Konto-Schlüssel nicht beglaubigt. Das kann der Mensch mit
+ *                     einer Geste auflösen (**P14**).
+ *  - `"unprovable"` — die Gruppe ist meine, die Beglaubigung liegt vor, und der
+ *                     Beleg entsteht trotzdem nicht: eine Kennung der alten
+ *                     48-Bit-Sorte (`AC-…`) ist nicht der Fingerabdruck ihres
+ *                     Schlüssels und kann nie Handelnde sein. Die Geste hülfe
+ *                     dort nicht — ein Grund, der eine wirkungslose Geste
+ *                     anbietet, wäre ein falsches Ja (**P16**). Dieselbe
+ *                     Restfläche wie beim Mitglieds-Beleg oben.
+ *  - `"not-mine"`   — keine gebundene Gruppe meines Kontos; nichts zu sagen.
+ */
+export async function primeOwnFounderActor(
+  groupId: string,
+): Promise<"ok" | "needs-cert" | "unprovable" | "not-mine"> {
+  const anchor = groupId ? founderAnchorOf(groupId) : null;
+  if (!anchor) return "not-mine";
+  if (await accountKeyAnchor(getAccountPublicKeyJwk()) !== anchor) return "not-mine";
+  const proof = await buildFounderActorProof(groupId);
+  if (proof) await absorbFounderActorProof(proof);
+  const me = loadIdentity();
+  if (me?.deviceId && isProvenFounderActor(groupId, me.deviceId)) return "ok";
+  return getAccountKeyCertSig() ? "unprovable" : "needs-cert";
 }
 
 // ── Der Speicher: belegte Konto-Zugehörigkeit ────────────────────────────────
@@ -457,13 +677,19 @@ export async function verifyGroupActorProof(proof: unknown): Promise<string | nu
  */
 export async function absorbGroupActorProof(text: string): Promise<void> {
   if (!text) return;
-  if (!text.includes(GROUP_ACTOR_FIELD)) return; // billiger Vorfilter
-  let proof: unknown;
+  const hasMember = text.includes(GROUP_ACTOR_FIELD);
+  const hasFounder = text.includes(FOUNDER_ACTOR_FIELD);
+  if (!hasMember && !hasFounder) return; // billiger Vorfilter
+  let parsed: Record<string, unknown> | null;
   try {
-    proof = (JSON.parse(text) as Record<string, unknown> | null)?.[GROUP_ACTOR_FIELD];
+    parsed = JSON.parse(text) as Record<string, unknown> | null;
   } catch {
     return;
   }
+  // 1673: der Gründer-Beleg an derselben Stelle — aus demselben Grund (**S12**).
+  if (hasFounder) await absorbFounderActorProof(parsed?.[FOUNDER_ACTOR_FIELD]);
+  if (!hasMember) return;
+  const proof = parsed?.[GROUP_ACTOR_FIELD];
   if (!wellFormed(proof)) return;
   // Der Beleg gilt für eine Gruppe, in der dieser Eintrag WIRKLICH steht — oder
   // für eine, die ich noch gar nicht kenne. Der zweite Fall ist die EINLADUNG:

@@ -4461,6 +4461,16 @@ SMOKE_TESTS=(
   # `member_added` — darum ist sie weg. Wer hier spaeter liest „konnte niemand
   # vergeben", liest die alte, falsche Fassung dieses Absatzes.
   tests/moment-moderation.smoke.mjs
+  # KREIS — MODERATION AM ERSATZGERAET (1673, Card 11.27/11.41). Gebundene
+  # Gruppe, das Geraet im Gruender-Eintrag ist abgemeldet: gemessen verwarf jedes
+  # andere Mitglied das Moderations-Paket, weil nichts mehr das Ersatzgeraet mit
+  # dem Eintrag verband. Das Paket traegt jetzt einen Gruender-Beleg gegen den
+  # ANKER in der Kennung. Der Lauf haelt beide Haelften — die Gegenseite nimmt an,
+  # und sie wird nicht zu weit: fremdes Konto, gefaelschter Beleg, weitergereichter
+  # Beleg, fremde Gruppe, fehlende Autor-Liste, alte Kennung. Und dass der
+  # Gruender-Beleg NICHT in den Beweis-Index geht. Neun Mutanten, alle rot;
+  # Zahlen im Kopf der Datei.
+  tests/moment-moderation-founder.smoke.mjs
   # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 11.35 im Kreis-Modul). Die Wurzel
   # unter dem Moderations-Befund oben: eine Gruppen-Kennung waren 12
   # Zufalls-Bytes und an niemanden gebunden. Wer eine Gruppe bei jemandem
@@ -7953,6 +7963,12 @@ PLAYWRIGHT_TESTS=(
   #       zoege er doch, zeigte der Schirm auf eine Gruppe, die es nicht mehr
   #       gibt (die 1472-Falle), und der Lauf waere aus dem falschen Grund rot.
   tests/group-ownership-notice.spec.ts
+  # MODERATION AM ERSATZGERAET — IM SCHIRM (1673, Card 11.27).
+  #       Die zweite Haelfte zu `moment-moderation-founder.smoke.mjs`: dass die
+  #       Vollansicht des Moments die Antwort liest. Vier Lagen (Knopf am
+  #       Ersatzgeraet · Grund mit Beglaubigungs-Geste · P14-Grund bei alter
+  #       Kennung · nichts bei fremder Gruppe), vier Mutanten, alle rot.
+  tests/moment-moderation-founder.spec.ts
   # DER AUSTRITT AUF DER ECHTEN LEITUNG (11.26, Deckblatt 1484) — die dritte und
   #       letzte Ebene: zwei echte Browser-Kontexte (= zwei Geraete) ueber einen
   #       ECHTEN Signaling-Server und echtes WebRTC. Die beiden Laeufe darueber
