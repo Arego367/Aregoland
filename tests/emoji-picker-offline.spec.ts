@@ -52,6 +52,13 @@ const ENGLISCH = {
 interface Mitschnitt {
   /** Jede Anfrage an einen fremden Host — die geblockten eingeschlossen. */
   fremd: string[];
+  /**
+   * Was die Seite selbst ueber sich sagt: Fehler in der Konsole, geworfene
+   * Ausnahmen, Antworten des eigenen Dev-Servers ab 400 und jedes Neuladen
+   * nach dem Einhaengen. Prueft nichts — es steht nur in der Meldung, wenn der
+   * Waehler nicht hochkommt (siehe `waehlerSteht`).
+   */
+  spur: string[];
 }
 
 /**
@@ -64,7 +71,18 @@ interface Mitschnitt {
  * doppelt auf: die Anfrage steht im Mitschnitt und die Texte sind englisch.
  */
 async function oeffneWaehler(page: Page): Promise<Mitschnitt> {
-  const mitschnitt: Mitschnitt = { fremd: [] };
+  const mitschnitt: Mitschnitt = { fremd: [], spur: [] };
+  let eingehaengt = false;
+  page.on('console', (m) => {
+    if (m.type() === 'error') mitschnitt.spur.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => mitschnitt.spur.push(`pageerror: ${e.message}`));
+  page.on('response', (r) => {
+    if (r.status() >= 400) mitschnitt.spur.push(`HTTP ${r.status()}: ${r.url()}`);
+  });
+  page.on('framenavigated', (f) => {
+    if (eingehaengt && f === page.mainFrame()) mitschnitt.spur.push(`neu geladen: ${f.url()}`);
+  });
 
   await page.goto('/');
   const eigenerUrsprung = new URL(page.url()).origin;
@@ -81,6 +99,7 @@ async function oeffneWaehler(page: Page): Promise<Mitschnitt> {
     const m = await import('/tests/emoji-picker-offline.mount.ts');
     await m.mountEmojiPicker();
   });
+  eingehaengt = true;
 
   return mitschnitt;
 }
@@ -88,13 +107,39 @@ async function oeffneWaehler(page: Page): Promise<Mitschnitt> {
 /** Der Waehler steckt in einem Shadow-DOM; Playwright-Locators sehen hinein. */
 const HOST = '#emoji-picker-test-host';
 
+/**
+ * Erste Zusicherung beider Tests: das Suchfeld steht da. Kommt es nicht, haengt
+ * die Meldung an, WORAN es lag — im Gate (Fehler #127, zwei Laeufe am
+ * 12.09.2026) stand nur „element(s) not found", und die Bildschirmfotos auf dem
+ * Bau-Server waren beim Nachsehen ueberschrieben. Am selben Stand lokal blieb
+ * es gruen. Die drei Faelle, die sich damit trennen: der Halter fehlt (Seite
+ * neu geladen), der Halter steht, aber ohne `em-emoji-picker` (Import
+ * gescheitert), oder der Waehler steht mit leerem Schatten (noch nicht fertig).
+ */
+async function waehlerSteht(page: Page, mitschnitt: Mitschnitt): Promise<void> {
+  try {
+    await expect(page.locator(HOST).getByPlaceholder(DEUTSCH.suche)).toBeVisible();
+  } catch (e) {
+    const stand = await page
+      .evaluate((sel) => {
+        const host = document.querySelector(sel);
+        const picker = host?.querySelector('em-emoji-picker');
+        return `Halter: ${host ? 'da' : 'fehlt'}, em-emoji-picker: ${picker ? 'da' : 'fehlt'}, `
+          + `Schatten-Knoten: ${picker?.shadowRoot?.childNodes.length ?? '—'}`;
+      }, HOST)
+      .catch((err: Error) => `Seite nicht lesbar: ${err.message}`);
+    const spur = mitschnitt.spur.length ? mitschnitt.spur.join('\n') : '(nichts)';
+    throw new Error(`${(e as Error).message}\n\nWaehler-Stand: ${stand}\nSpur der Seite:\n${spur}`);
+  }
+}
+
 test('Emoji-Waehler: deutsche Beschriftungen ohne jede Anfrage nach draussen', async ({ page }) => {
   const mitschnitt = await oeffneWaehler(page);
 
   // 1. Der Waehler steht wirklich da — und zwar auf Deutsch. Kaeme er nicht
   //    hoch, waere die Anfrage-Zaehlung unten wertlos.
   const host = page.locator(HOST);
-  await expect(host.getByPlaceholder(DEUTSCH.suche)).toBeVisible();
+  await waehlerSteht(page, mitschnitt);
   await expect(host.getByText(DEUTSCH.kategorie, { exact: false }).first()).toBeVisible();
   // Auch die Kategorie-Reiter — ein anderer Render-Weg als die Ueberschrift
   // oben, und der einzige, den ein Screenreader vorliest (R5). Blieben die
@@ -123,9 +168,9 @@ test('Emoji-Waehler: Suchen und Auswaehlen gehen weiter', async ({ page }) => {
   // bleiben. `data` und `i18n` sind ZWEI verschiedene Dateien aus demselben
   // Paket; wer sie vertauscht, bekommt einen Waehler, der zwar hochkommt, aber
   // keine Emojis mehr findet. Das faellt nur auf, wenn wirklich getippt wird.
-  await oeffneWaehler(page);
+  const mitschnitt = await oeffneWaehler(page);
   const host = page.locator(HOST);
-  await expect(host.getByPlaceholder(DEUTSCH.suche)).toBeVisible();
+  await waehlerSteht(page, mitschnitt);
 
   // Gesucht wird auf Englisch: `i18n` uebersetzt nur die Bedienoberflaeche, die
   // Emoji-Datenbank selbst ist englisch verschlagwortet. Genau darum sind es
