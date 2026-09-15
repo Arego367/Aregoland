@@ -10,7 +10,7 @@
 //  2) DIE WAHL MUSS AUCH GEGEN EIN GESCHWISTER AUF ALTEM STAND GELTEN. Das
 //     kennt das Filter-Feld nicht und schickt den vollen Bestand; darum filtert
 //     der Empfänger mit DERSELBEN Regel noch einmal. Beide Seiten benutzen
-//     `filterDropsPot`/`filterDropsByAge` — ein Auseinanderlaufen wäre still.
+//     `filterDropsEntry` — ein Auseinanderlaufen wäre still.
 //
 //  3) DIE GRUNDLAGEN MÜSSEN DURCH. Profil, Geräte-Liste, Verwalter-Anker,
 //     Kinderschutz: fielen die unter die Zeit-Grenze, stünde das frische Gerät
@@ -46,12 +46,15 @@ const {
   beginRestoreChoice,
   completeRestore,
   filterDropsByAge,
+  filterDropsEntry,
   filterDropsPot,
   getRestorePhase,
   groupForPot,
   isRestoreQuestionOpen,
   listRestoreOffers,
   noteRestoreOffer,
+  noteRestoreRetrying,
+  requestRestoreFilter,
   restoreHistoryFloor,
   saveRestoreChoice,
   summarizeOffers,
@@ -122,14 +125,27 @@ ok("Frage ist beantwortet", !isRestoreQuestionOpen());
 
 const filter = activeRestoreFilter();
 ok("jetzt gibt es einen Filter", !!filter);
-ok("Chats bleiben drin", !filterDropsPot(filter, "chat_message"));
-ok("Kalender fällt raus", filterDropsPot(filter, "cal_event"));
-ok("Tagebuch fällt raus", filterDropsPot(filter, "diary_entry"));
-ok("Grundlagen bleiben IMMER drin", !filterDropsPot(filter, "account_device"));
-ok("Verwalter-Anker bleibt drin", !filterDropsPot(filter, "guardian_anchor"));
+// Ein Eintrag von gestern: innerhalb der 30 Tage, aber VOR der Wahl entstanden.
+const BEFORE = NOW - 1 * DAY;
+ok("Chats bleiben drin", !filterDropsEntry(filter, "chat_message", BEFORE));
+ok("Kalender fällt raus", filterDropsEntry(filter, "cal_event", BEFORE));
+ok("Tagebuch fällt raus", filterDropsEntry(filter, "diary_entry", BEFORE));
+ok("Grundlagen bleiben IMMER drin", !filterDropsEntry(filter, "account_device", BEFORE));
+ok("Verwalter-Anker bleibt drin", !filterDropsEntry(filter, "guardian_anchor", BEFORE));
+ok("Kreise haben eine eigene Zeile und fallen mit ihr raus", groupForPot("group") === "circles" && filterDropsEntry(filter, "moment", BEFORE));
+ok("Entsperr-Geheimnis und Geräte-Notizen gehören zu den Grundlagen", ["unlock_secret", "removed_device", "suspended_device"].every((p) => groupForPot(p) === "basics"));
 ok(
-  "ein dem Frischling unbekannter Topf fällt unter dieselbe Wahl wie „Sonstiges“",
-  filterDropsPot(filter, "was_ganz_neues") === true,
+  "ein dem Frischling unbekannter Topf fällt unter dieselbe Wahl wie das Auffangbecken",
+  filterDropsEntry(filter, "was_ganz_neues", BEFORE) === true,
+);
+// 1708: Die Wahl spricht über das, was es beim Wählen gab — Neues kommt immer.
+ok("die Wahl trägt ihren Zeitpunkt", filter.skipBeforeMs === NOW);
+ok("ein Kalender-Eintrag, der NACH der Wahl geändert wurde, kommt an", !filterDropsEntry(filter, "cal_event", NOW + 1000));
+ok("ein Eintrag ohne Zeitstempel in abgewählter Gruppe bleibt draußen", filterDropsEntry(filter, "cal_event", 0));
+ok("mit Zeitpunkt entscheidet der Eintrag, nicht der ganze Topf", !filterDropsPot(filter, "cal_event"));
+ok(
+  "ohne Zeitpunkt (Anfrage eines Geräts auf altem Stand) fällt der ganze Topf",
+  filterDropsPot({ skipGroups: filter.skipGroups }, "cal_event"),
 );
 
 // Zeit-Grenze
@@ -170,9 +186,9 @@ beginRestoreChoice();
 ok("neue Kopplung wirft alte Angebote weg", listRestoreOffers().length === 0);
 saveRestoreChoice([], null, NOW);
 const nothing = activeRestoreFilter();
-ok("Chats fallen raus", filterDropsPot(nothing, "chat_message"));
-ok("Kalender fällt raus", filterDropsPot(nothing, "cal_event"));
-ok("Grundlagen kommen trotzdem", !filterDropsPot(nothing, "own_profile"));
+ok("Chats fallen raus", filterDropsEntry(nothing, "chat_message", BEFORE));
+ok("Kalender fällt raus", filterDropsEntry(nothing, "cal_event", BEFORE));
+ok("Grundlagen kommen trotzdem", !filterDropsEntry(nothing, "own_profile", BEFORE));
 ok("ohne Zeit-Wahl gibt es keine Alters-Grenze", nothing.minUpdatedAtMs === undefined);
 ok(
   "ohne Chats wird auch kein Kanal-Verlauf nachgeholt (Grenze = jetzt)",
@@ -181,11 +197,21 @@ ok(
 
 // ── 8) „Alles zurückholen" filtert nichts ──────────────────────────────────
 beginRestoreChoice();
-saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "other"], null, NOW);
+saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"], null, NOW);
 const all = activeRestoreFilter();
 ok("alles gewählt → nichts wird ausgelassen", !all.skipGroups || all.skipGroups.length === 0);
-ok("… auch kein unbekannter Topf", !filterDropsPot(all, "was_ganz_neues"));
+ok("… auch kein unbekannter Topf", !filterDropsEntry(all, "was_ganz_neues", BEFORE));
 ok("… und keine Verlaufs-Grenze", restoreHistoryFloor() === null);
+
+// ── 9) Eine Antwort ließ sich nicht ganz übernehmen (1708) ─────────────────
+beginRestoreChoice();
+saveRestoreChoice(["chats"], 30, NOW);
+ok("erste Anfrage trägt die Abwahl zum Sender", requestRestoreFilter()?.skipGroups?.includes("calendar"));
+noteRestoreRetrying();
+ok("die Rückholung bleibt offen", getRestorePhase() === "chosen");
+ok("die Wiederholung trägt die Abwahl NICHT mehr zum Sender", !requestRestoreFilter()?.skipGroups);
+ok("… die Zeit-Grenze aber schon (sie hält nie Neues zurück)", requestRestoreFilter()?.minUpdatedAtMs === NOW - 30 * DAY);
+ok("der Empfänger setzt die Wahl weiter durch", filterDropsEntry(activeRestoreFilter(), "cal_event", BEFORE));
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Fehler.`);
 process.exit(failed === 0 ? 0 : 1);

@@ -6551,7 +6551,7 @@
     "groupAmount_one": "{{items}} Eintrag · {{size}} · von {{devices}}",
     "groupAmount_other": "{{items}} Einträge · {{size}} · von {{devices}}",
     "groupEmpty": "Nichts vorhanden.",
-    "basicsHint": "Profil, Geräte, Verwalter und Einstellungen kommen immer mit — ohne sie wüsste dieses Gerät nicht, wer du bist.",
+    "basicsHint": "Profil, Geräte, Verwalter und Einstellungen kommen immer mit — ohne sie wüsste dieses Gerät nicht, wer du bist. Ebenso, was gerade noch an andere Menschen unterwegs ist.",
     "confirm": "Zurückholen",
     "nothing": "Nichts zurückholen",
     "storageFullTitle": "Deine Auswahl wird gerade nicht gespeichert",
@@ -6565,8 +6565,10 @@
       "money": "Geld",
       "cloud": "Wolke-Verzeichnis",
       "world": "Welt",
-      "other": "Sonstiges"
-    }
+      "circles": "Kreise und Momente",
+      "other": "Aus einer neueren App-Fassung"
+    },
+    "otherHint": "Daten, die diese App-Fassung noch nicht kennt. Sie kommen erst nach einem Update auf diesem Gerät an."
   },
   "screenLoad": {
     "title": "Dieser Bildschirm ließ sich nicht laden.",

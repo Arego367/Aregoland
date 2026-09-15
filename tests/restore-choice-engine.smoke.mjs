@@ -140,16 +140,42 @@ const filter = activeRestoreFilter();
 chats.length = 0;
 chats.push({ id: "frisch", updatedAt: iso(NOW - 3 * DAY) }, { id: "uralt", updatedAt: iso(NOW - 400 * DAY) });
 events.length = 0;
-events.push({ id: "termin", updatedAt: iso(NOW) });
+events.push({ id: "termin", updatedAt: iso(NOW - 1 * DAY) });
 
 const state = buildFullState(undefined, filter);
 ok("gesendet wird nur die gewählte Datenart", !state.pots.cal_event);
+// 1708: Die Wahl spricht über das, was es beim Wählen gab. Was danach geändert
+// wurde, ist Neues und reist — auch in einer abgewählten Gruppe.
+events.push({ id: "nach-der-wahl", updatedAt: iso(NOW + 1000) });
+const later = buildFullState(undefined, filter);
+ok("… Neues nach der Wahl reist trotzdem mit", later.pots.cal_event?.length === 1 && later.pots.cal_event[0].id === "nach-der-wahl");
+events.pop();
 ok("… und darin nur der gewählte Zeitraum", state.pots.chat_message?.length === 1);
 ok("… nämlich der frische Eintrag", state.pots.chat_message?.[0]?.id === "frisch");
 ok("Grundlagen reisen immer mit", !!state.pots.account_device);
 
 const unfiltered = buildFullState();
 ok("ohne Filter bleibt der Voll-Stand vollständig", unfiltered.pots.cal_event?.length === 1 && unfiltered.pots.chat_message?.length === 2);
+
+// ── 2b) Ein Topf, den der Frischling nicht kennt (1708) ────────────────────
+// Nichts davon liegt hier, und nach einem Update wäre alles davon gewollt. Der
+// Merker darf darüber nicht hinweg, sonst käme es nie wieder.
+completeRestore();
+{
+  const seqBefore = JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"];
+  await applySyncState(
+    { type: "sync_state", full: true, maxSeq: 77, ts: iso(NOW), pots: { pot_einer_neueren_fassung: [{ id: "x", updatedAt: iso(NOW) }] } },
+    "handy-2",
+  );
+  const seqAfter = JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"];
+  ok("unbekannter Topf: der Merker bleibt stehen", seqBefore === undefined && seqAfter === undefined);
+  await applySyncState(
+    { type: "sync_state", full: true, maxSeq: 78, ts: iso(NOW), pots: { chat_message: [{ id: "bekannt", updatedAt: iso(NOW) }] } },
+    "handy-2",
+  );
+  ok("Gegenprobe: ganz übernommen rückt er vor", JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"] === 78);
+  chats.splice(chats.findIndex((c) => c.id === "bekannt"), 1);
+}
 
 // ── 3) Das Angebot: Mengen, keine Inhalte ─────────────────────────────────
 const offer = buildRestoreOffer();

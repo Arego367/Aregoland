@@ -67,10 +67,12 @@ import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
   completeRestore,
-  filterDropsByAge,
+  filterDropsEntry,
   filterDropsPot,
   isRestoreQuestionOpen,
   noteRestoreOffer,
+  noteRestoreRetrying,
+  requestRestoreFilter,
   type RestoreFilter,
 } from "@/app/lib/restore-choice";
 
@@ -686,7 +688,10 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
         // Uebernahme — der Fern-Wert kommt beim naechsten Abgleich wieder
         // (`applyIncomingUpsert` schreibt ihn nicht in die Historie), und sobald
         // wieder Platz ist, entscheidet der Stempel-Vergleich wie immer.
-        if (!cur && spec.read() != null && localWriteFailure(valueAtKey(spec))) return false;
+        if (!cur && spec.read() != null && localWriteFailure(valueAtKey(spec))) {
+          valueDeferrals += 1;
+          return false;
+        }
       }
       // lastValue VOR dem Anwenden setzen, damit das von apply() ausgelöste
       // Change-Event nicht sofort wieder zurück-broadcastet.
@@ -707,6 +712,14 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
     },
   };
 }
+
+/**
+ * Wie oft ein Wert-Topf eine Fern-Änderung zurückgestellt hat, weil sein Stempel
+ * nicht liegt (siehe `applyUpsert` oben). Das ist kein „älter, darum nicht" —
+ * der Wert kommt beim nächsten Abgleich wieder, und das darf der Merker nicht
+ * vorwegnehmen ({@link applyIncomingEntry}).
+ */
+let valueDeferrals = 0;
 
 function wireValueSpec(spec: SyncedValueSpec): void {
   if (!pots.has(spec.pot)) registerSyncPot(potSpecForValue(spec));
@@ -739,33 +752,60 @@ function wireValueSpec(spec: SyncedValueSpec): void {
  * kommt beim nächsten Abgleich wieder — die harmlose Richtung.
  */
 async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<boolean> {
+  return (await applyIncomingEntry(pot, item, fromDeviceId, origin, live)) === "applied";
+}
+
+/**
+ * Was aus einer Fern-Änderung geworden ist — die Unterscheidung, an der der
+ * Merker hängt (1708).
+ *
+ * - `applied`: liegt jetzt hier.
+ * - `declined`: ENTSCHIEDEN nicht übernommen — der eigene Stand ist neuer oder
+ *   gleich, eine Lösch-Notiz verdeckt ihn, der Prüf-Haken weist ihn ab, er hat
+ *   keine Kennung. Kommt derselbe Eintrag wieder, fällt dieselbe Entscheidung;
+ *   darüber hinweg darf der Merker vorrücken.
+ * - `missed`: NICHT angekommen, obwohl er gewollt war — dieses Gerät kennt den
+ *   Topf nicht (anderer App-Stand) oder der Speicher hat abgelehnt. Nach einem
+ *   Update oder mit freiem Platz würde er übernommen. Der Merker bleibt darum
+ *   stehen, sonst fragte dieses Gerät nur noch „was kam seit X?", und der
+ *   Eintrag käme nie wieder (**P16**).
+ */
+type EntryOutcome = "applied" | "declined" | "missed";
+
+async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<EntryOutcome> {
   const spec = pots.get(pot);
-  if (!spec) return false; // unbekannter Topf (anderer App-Stand) → ignorieren
+  if (!spec) return "missed"; // unbekannter Topf (anderer App-Stand) → nach dem Update gewollt
   const id = spec.idOf(item);
-  if (!id) return false;
-  if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return false;
-  if (spec.accept && !(await spec.accept(item, fromDeviceId))) return false;
+  if (!id) return "declined";
+  if (isResurrection(pot, id, tsMs(spec.updatedAtOf(item)))) return "declined";
+  if (spec.accept && !(await spec.accept(item, fromDeviceId))) return "declined";
   const rejectionsBefore = localWriteRejections();
+  const deferralsBefore = valueDeferrals;
   const applied = await spec.applyUpsert(item, { live });
-  if (!applied) return false;
-  if (localWriteRejections() !== rejectionsBefore) return false; // liegt nicht wirklich da
+  if (localWriteRejections() !== rejectionsBefore) return "missed"; // liegt nicht wirklich da
+  if (!applied) return valueDeferrals !== deferralsBefore ? "missed" : "declined";
   clearTombstone(pot, id);
   recordHistory(pot, id, origin);
-  return true;
+  return "applied";
 }
 
 function applyIncomingRemove(pot: string, id: string, deletedAtMs: number, origin: string): boolean {
+  return applyIncomingRemoval(pot, id, deletedAtMs, origin) === "applied";
+}
+
+function applyIncomingRemoval(pot: string, id: string, deletedAtMs: number, origin: string): EntryOutcome {
+  if (!id) return "declined";
   const spec = pots.get(pot);
-  if (!spec || !id) return false;
-  markTombstone(pot, id, deletedAtMs);
+  if (!spec) return "missed";
   const rejectionsBefore = localWriteRejections();
+  markTombstone(pot, id, deletedAtMs);
   const removed = spec.applyRemove(id);
   // Wie oben: „entfernt", während der Speicher ablehnte, heißt der Eintrag
-  // liegt noch da. Die Lösch-Notiz steht bereits — der nächste Durchgang
-  // (`pruneTombstonedLocals`) holt ihn.
-  if (!removed || localWriteRejections() !== rejectionsBefore) return false;
+  // liegt noch da — oder die Lösch-Notiz selbst liegt nicht.
+  if (localWriteRejections() !== rejectionsBefore) return "missed";
+  if (!removed) return "declined"; // war hier gar nicht (mehr) da
   recordHistory(pot, id, origin, deletedAtMs);
-  return true;
+  return "applied";
 }
 
 /**
@@ -803,8 +843,8 @@ export function buildFullState(
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
     if (filterDropsPot(restore, pot)) continue;
     potNames.push(pot);
-    const items = restore?.minUpdatedAtMs != null
-      ? spec.readState().filter((item) => !filterDropsByAge(restore, pot, tsMs(spec.updatedAtOf(item))))
+    const items = restore
+      ? spec.readState().filter((item) => !filterDropsEntry(restore, pot, tsMs(spec.updatedAtOf(item))))
       : spec.readState();
     if (items.length) state[pot] = items;
   }
@@ -1010,7 +1050,12 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Nest-Brücke sind ausdrückliche Nutzer-Aktionen und bleiben ungefiltert.
   const fromDevice = fromDeviceId !== "cloud" && fromDeviceId !== "nest";
   const restore = fromDevice ? activeRestoreFilter() : null;
+  // Wurde auch nur EIN gewollter Eintrag nicht übernommen (`missed`), gilt diese
+  // Antwort nicht als abgeholt — siehe Merker unten.
+  let missed = 0;
+  const rejectionsBefore = localWriteRejections();
   mergeTombstones(event.tombstones);
+  if (localWriteRejections() !== rejectionsBefore) missed += 1;
   const senderName = typeof event.origin === "string" ? event.origin : "";
   const perPotApplied = new Map<string, unknown[]>();
   const perPotRemoved = new Map<string, string[]>();
@@ -1028,24 +1073,32 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   };
   for (const [pot, items] of Object.entries(event.pots ?? {})) {
     if (!Array.isArray(items)) continue;
-    if (filterDropsPot(restore, pot)) continue; // abgewählte Gruppe (869)
+    if (filterDropsPot(restore, pot)) continue; // abgewählte Gruppe (869) — entschieden
     const spec = pots.get(pot);
+    if (!spec) {
+      // Ein Topf, den dieses Gerät (noch) nicht kennt. Nichts davon liegt hier,
+      // und nach einem Update wäre alles davon gewollt.
+      if (items.length) missed += 1;
+      continue;
+    }
     for (const item of items) {
       await maybeYield();
-      if (restore?.minUpdatedAtMs != null && spec &&
-          filterDropsByAge(restore, pot, tsMs(spec.updatedAtOf(item)))) continue;
-      if (await applyIncomingUpsert(pot, item, fromDeviceId, senderName, false)) {
+      if (restore && filterDropsEntry(restore, pot, tsMs(spec.updatedAtOf(item)))) continue;
+      const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false);
+      if (outcome === "applied") {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
-      }
+      } else if (outcome === "missed") missed += 1;
     }
   }
   for (const [pot, entries] of Object.entries(event.removes ?? {})) {
     if (!Array.isArray(entries)) continue;
     for (const e of entries) {
       await maybeYield();
-      if (e && typeof e.id === "string" && applyIncomingRemove(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName)) {
+      if (!e || typeof e.id !== "string") continue;
+      const outcome = applyIncomingRemoval(pot, e.id, clampFutureMs(Number(e.at) || Date.now()), senderName);
+      if (outcome === "applied") {
         (perPotRemoved.get(pot) ?? perPotRemoved.set(pot, []).get(pot)!).push(e.id);
-      }
+      } else if (outcome === "missed") missed += 1;
     }
   }
   // Voll-Stand: mitgereiste Lösch-Notizen können LOKALE Einträge verdecken.
@@ -1068,6 +1121,19 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Merker fortschreiben: von diesem Peer haben wir jetzt alles bis maxSeq.
   // 'cloud' (Cloud-Restore) und 'nest' (Nest-Brücke, eigener Merker in
   // nest-sync-bridge.ts — anderer Sequenz-Zahlenraum) bleiben außen vor.
+  //
+  // 1708: NUR, wenn wirklich alles Gewollte hier liegt. Ein vom Nutzer
+  // abgewählter, ein älterer oder ein abgewiesener Eintrag ist entschieden und
+  // hält nichts an. Ein Eintrag aus einem unbekannten Topf oder einer, den der
+  // Speicher abgelehnt hat, ist dagegen nicht angekommen — rückte der Merker über
+  // ihn hinweg, fragte dieses Gerät nur noch „was kam seit X?", und er käme nie
+  // wieder, nicht nach dem Update, nicht mit freiem Platz. Gemessen an zwei
+  // Geräten: `tests/restore-watermark-two-devices.smoke.mjs`.
+  if (missed) {
+    logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen, Merker bleibt`);
+    if (fromDevice && restore) noteRestoreRetrying();
+    return;
+  }
   if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
     const map = loadPeerSeq();
     if (!(map[fromDeviceId] >= event.maxSeq)) {
@@ -1076,9 +1142,11 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     }
   }
   // 869: Der Rückhol-Durchgang ist gelaufen — ab jetzt normaler Abgleich ohne
-  // Filter. Bewusst bei JEDER Zustands-Antwort eines Geräts (auch Delta): beim
-  // Neu-Koppeln eines Geräts, das den Peer schon kannte, kommt nie ein
-  // Voll-Stand, und der Filter dürfte trotzdem nicht ewig hängenbleiben.
+  // Filter. Bewusst bei JEDER ganz übernommenen Zustands-Antwort eines Geräts
+  // (auch Delta): beim Neu-Koppeln eines Geräts, das den Peer schon kannte,
+  // kommt nie ein Voll-Stand, und der Filter dürfte trotzdem nicht ewig
+  // hängenbleiben. Eine unvollständige Antwort beendet ihn NICHT (1708) — sonst
+  // käme der nächste, ungefilterte Stand mit allem, was der Nutzer abgewählt hat.
   if (fromDevice && restore) completeRestore();
 }
 
@@ -1101,7 +1169,7 @@ export function initSyncEngine(): void {
     // 869: Solange die Neuverbinden-Abfrage offen ist, wird NICHTS angefordert —
     // der Nutzer soll erst wählen, was zurückkommen darf.
     if (isRestoreQuestionOpen()) return null;
-    const restore = activeRestoreFilter();
+    const restore = requestRestoreFilter();
     return {
       type: "sync_state_request",
       since: forceFull ? null : (loadPeerSeq()[peerId] ?? null),

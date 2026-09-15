@@ -64,6 +64,15 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
     // Grundlagen stehen nicht zur Wahl (sie kommen immer), aber es wird gesagt.
     await expect(page.getByText(/kommen immer mit/)).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Menschen' })).toHaveCount(0);
+
+    // 1708: Kreise und Momente stehen unter ihrem Namen — nicht unter einem Wort,
+    // unter dem niemand seine Gruppen vermutet.
+    await expect(page.getByRole('switch', { name: 'Kreise und Momente' })).toBeVisible();
+    await expect(page.getByText(/10 Einträge · 4 KB · von Altes Handy/)).toBeVisible();
+    // Das Auffangbecken sagt, was darin liegt.
+    await expect(page.getByRole('switch', { name: 'Aus einer neueren App-Fassung' })).toBeVisible();
+    await expect(page.getByText(/noch nicht kennt\. Sie kommen erst nach einem Update/)).toBeVisible();
+    await expect(page.getByText('Sonstiges')).toHaveCount(0);
   });
 
   test('Abwählen und Zeitraum landen unverändert im Speicher', async ({ page }) => {

@@ -1,0 +1,234 @@
+// Two real devices, one account: what comes back after pairing, and what never does.
+//
+// Each device is a worker thread — its own storage, its own module instances
+// (engine, transport, group store). They talk through the REAL transport path:
+// `onPeerReachable` builds the request, the engine answers, the answer goes back
+// through `injectEvent`. Only the wire itself (WebRTC + encryption) is replaced.
+//
+// Run:  npx tsx tests/restore-watermark-two-devices.smoke.mjs
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
+
+if (!isMainThread) {
+  // ── Device side ───────────────────────────────────────────────────────────
+  const { name, peer, seed, registerGroups, rejectKey, oldSender } = workerData;
+  const store = new Map(seed);
+  let rejecting = !!rejectKey;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (rejecting && k === rejectKey) {
+        const e = new Error("QuotaExceededError"); e.name = "QuotaExceededError"; throw e;
+      }
+      store.set(k, String(v));
+    },
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear(),
+    key: (i) => Array.from(store.keys())[i] ?? null,
+    get length() { return store.size; },
+  };
+  globalThis.window = globalThis;
+  globalThis.addEventListener = () => {};
+  globalThis.removeEventListener = () => {};
+  globalThis.dispatchEvent = () => true;
+  globalThis.Event = class { constructor(t) { this.type = t; } };
+  globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o?.detail; } };
+  globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: "visible", createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+
+  // A worker does not inherit tsx's loader — register it once, for the whole
+  // module graph (one instance of each module per device, as on a phone).
+  (await import("tsx/esm/api")).register();
+  const load = (path) => import(path);
+  const ds = await load("../src/app/lib/device-sync.ts");
+  const engine = await load("../src/app/lib/sync-engine.ts");
+  const rc = await load("../src/app/lib/restore-choice.ts");
+  const groups = await load("../src/app/lib/menschen-group-members.ts");
+  if (registerGroups) groups.initGroupSync();
+  // A plain pot in the „tasks“ row, to watch a choice hold next to the circle.
+  const tasks = [];
+  engine.registerSyncPot({
+    pot: engine.definePot("task"),
+    idOf: (t) => t.id,
+    updatedAtOf: (t) => t.updatedAt,
+    applyUpsert: (t) => { if (tasks.some((x) => x.id === t.id)) return false; tasks.push(t); return true; },
+    applyRemove: () => false,
+    readState: () => tasks,
+  });
+  engine.initSyncEngine();
+
+  const sync = ds.getDeviceSync();
+  sync.stopped = false;
+  sync.encodeEnvelope = async (event) => event;
+  sync.mesh = {
+    sendTo: (to, event) => parentPort.postMessage({ kind: "wire", from: name, to, event }),
+    reachablePeerIds: () => [peer],
+    setPeers: async () => {},
+    nudgeAll: () => {},
+  };
+
+  const report = () => ({
+    groupHere: !!groups.loadGroupMeta("g-fussball"),
+    peerSeq: JSON.parse(store.get("aregoland_sync_peer_seq") ?? "null"),
+    phase: rc.getRestorePhase(),
+    tasks: tasks.map((t) => t.id),
+  });
+
+  parentPort.on("message", async (msg) => {
+    try {
+      if (msg.cmd === "deliver") {
+        // A sibling on the version before 1708 does not know `skipBeforeMs` and
+        // skips an unticked row as a whole pot.
+        if (oldSender && msg.event?.type === "sync_state_request" && msg.event.restore) delete msg.event.restore.skipBeforeMs;
+        sync.injectEvent(msg.event, msg.from);
+      }
+      else if (msg.cmd === "meet") { sync.snapshotReqAt.clear(); sync.onPeerReachable(peer); }
+      else if (msg.cmd === "pair") { ds.markDeviceNeedsInitialSnapshot(); sync.needsInitialSnapshot = true; }
+      else if (msg.cmd === "createGroup") {
+        groups.saveGroupMeta({ id: "g-fussball", name: "Fußball", createdAt: new Date(Date.now() - 86_400_000).toISOString() });
+        groups.saveGroupMembers("g-fussball", [{ deviceId: "HANDY", displayName: "Ich", role: "owner" }]);
+        // The circle is old: its live change was delivered and acknowledged long
+        // ago. Only the state exchange can bring it to a device paired today.
+        store.delete("aregoland_device_sync_outbox");
+      } else if (msg.cmd === "createTask") {
+        const t = { id: msg.id2 ?? msg.taskId, updatedAt: new Date().toISOString() };
+        tasks.push(t);
+        engine.syncUpsert(engine.definePot("task"), t);
+        store.delete("aregoland_device_sync_outbox");
+      } else if (msg.cmd === "rows") {
+        const rows = rc.summarizeOffers(rc.listRestoreOffers(), "?").filter((r) => r.items > 0);
+        parentPort.postMessage({ kind: "reply", id: msg.id, value: rows.map((r) => `${r.id}:${r.items}`) });
+        return;
+      } else if (msg.cmd === "choose") { rc.saveRestoreChoice(msg.groups, null); sync.resumeAfterRestoreChoice(); }
+      else if (msg.cmd === "freeSpace") { rejecting = false; }
+      else if (msg.cmd === "dump") { parentPort.postMessage({ kind: "reply", id: msg.id, value: [...store] }); return; }
+      else if (msg.cmd === "report") { parentPort.postMessage({ kind: "reply", id: msg.id, value: report() }); return; }
+      parentPort.postMessage({ kind: "reply", id: msg.id, value: null });
+    } catch (e) {
+      parentPort.postMessage({ kind: "reply", id: msg.id, value: { error: String(e?.stack ?? e) } });
+    }
+  });
+  parentPort.postMessage({ kind: "ready" });
+} else {
+  // ── The room both devices sit in ──────────────────────────────────────────
+  let failed = 0;
+  const ok = (label, cond) => { console.log((cond ? "✓ " : "✗ ") + label); if (!cond) failed++; };
+  const devices = new Map();
+  let inFlight = 0;
+  let lastWire = Date.now();
+  let seq = 0;
+  const waiting = new Map();
+
+  function spawn(name, peer, opts = {}) {
+    const w = new Worker(new URL(import.meta.url), {
+      workerData: { name, peer, seed: opts.seed ?? [], registerGroups: opts.registerGroups ?? true, rejectKey: opts.rejectKey ?? null, oldSender: !!opts.oldSender },
+    });
+    return new Promise((resolve) => {
+      w.on("message", (msg) => {
+        if (msg.kind === "ready") { devices.set(name, w); resolve(w); }
+        else if (msg.kind === "wire") {
+          lastWire = Date.now();
+          if (process.env.WIRE_LOG) console.log("  wire", msg.from, "→", msg.to, msg.event?.type, msg.event?.full ?? "", Object.keys(msg.event?.pots ?? {}).join(","));
+          const target = devices.get(msg.to);
+          if (target) { inFlight++; call(msg.to, { cmd: "deliver", from: msg.from, event: msg.event }).then(() => inFlight--); }
+        } else if (msg.kind === "reply") { waiting.get(msg.id)?.(msg.value); waiting.delete(msg.id); }
+      });
+      w.on("error", (e) => { console.error(name, e); process.exit(2); });
+    });
+  }
+  function call(name, msg) {
+    const id = ++seq;
+    return new Promise((resolve) => { waiting.set(id, resolve); devices.get(name).postMessage({ ...msg, id }); });
+  }
+  async function settle() {
+    await new Promise((r) => setTimeout(r, 300));
+    const until = Date.now() + 5000;
+    while ((inFlight > 0 || Date.now() - lastWire < 400) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+  }
+  async function meet() { await call("PC", { cmd: "meet" }); await call("HANDY", { cmd: "meet" }); await settle(); }
+  async function stop(name) { await settle(); inFlight = 0; await devices.get(name).terminate(); devices.delete(name); }
+
+  const ALL_ROWS = ["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"];
+  const without = (...rows) => ALL_ROWS.filter((r) => !rows.includes(r));
+
+  async function scenario(title, { keep, pcOpts = {}, handyOpts = {}, between }) {
+    console.log(`\n── ${title}`);
+    await spawn("HANDY", "PC", handyOpts);
+    await spawn("PC", "HANDY", pcOpts);
+    await call("HANDY", { cmd: "createGroup" });
+    await call("HANDY", { cmd: "createTask", taskId: "t-old" });
+    await call("PC", { cmd: "pair" });
+    await meet();
+    const rows = await call("PC", { cmd: "rows" });
+    console.log("  rows with content:", rows.join(" "));
+    await call("PC", { cmd: "choose", groups: keep });
+    await settle();
+    const first = await call("PC", { cmd: "report" });
+    console.log("  after the choice:", JSON.stringify(first));
+    if (between) await between();
+    await meet();
+    const later = await call("PC", { cmd: "report" });
+    console.log("  next meeting:    ", JSON.stringify(later));
+    await stop("HANDY"); if (devices.has("PC")) await stop("PC");
+    return { rows, first, later };
+  }
+
+  // Counter-check: nothing unticked, everything arrives.
+  const kept = await scenario("user keeps every row", { keep: ALL_ROWS });
+  ok("counter-check: with every row kept the circle arrives", kept.first.groupHere && kept.first.tasks.includes("t-old"));
+  ok("… and the watermark moves", !!kept.first.peerSeq?.HANDY);
+
+  // The circle has its own row now — the catch-all no longer holds it.
+  ok("the circle is offered under its own row, not under „other“", kept.rows.includes("circles:1") && !kept.rows.some((r) => r.startsWith("other")));
+  const catchAll = await scenario("user unticks the catch-all", { keep: without("other") });
+  ok("unticking the catch-all no longer takes the circle", catchAll.first.groupHere);
+
+  // The choice still holds: whoever unticks circles does not get them — ever.
+  const noCircles = await scenario("user unticks „Kreise und Momente“", { keep: without("circles") });
+  ok("unticked circle does not arrive", !noCircles.first.groupHere);
+  ok("… a decided skip lets the watermark move (the choice is the reason)", !!noCircles.first.peerSeq?.HANDY);
+  ok("… and it does not come on the next meeting either", !noCircles.later.groupHere);
+
+  // Version skew: the PC does not know the circle pot yet.
+  for (const oldSender of [false, true]) {
+  let skewMid = null;
+  const skew = await scenario(`PC does not know the circle pot yet, user unticks tasks, then PC updates${oldSender ? " — phone on the version before 1708" : ""}`, {
+    keep: without("tasks"),
+    pcOpts: { registerGroups: false },
+    handyOpts: { oldSender },
+    between: async () => {
+      // While the PC waits, the phone creates something NEW in the unticked row.
+      await call("HANDY", { cmd: "createTask", taskId: "t-new" });
+      await meet();
+      skewMid = await call("PC", { cmd: "report" });
+      console.log("  still old version:", JSON.stringify(skewMid));
+      const seed = await call("PC", { cmd: "dump" });
+      await stop("PC");
+      await spawn("PC", "HANDY", { seed, registerGroups: true });
+    },
+  });
+  ok("unknown pot: the watermark does not move over it", skew.first.peerSeq?.HANDY == null);
+  ok("… the restore stays open instead of ending unfiltered", skew.first.phase === "chosen");
+  ok("… the choice holds on the retry: the old unticked task stays away", !skewMid.tasks.includes("t-old"));
+  ok("… something NEW in the unticked row arrives while waiting", skewMid.tasks.includes("t-new"));
+  ok("after the update the circle arrives", skew.later.groupHere);
+  ok("… the choice still holds after the update", !skew.later.tasks.includes("t-old"));
+  ok("… and now the watermark moves and the restore is done", !!skew.later.peerSeq?.HANDY && skew.later.phase === "done");
+  ok("… and what was new while waiting is still there", skew.later.tasks.includes("t-new"));
+  }
+
+  // Full storage: the circle could not be stored, the app is closed.
+  const full = await scenario("PC storage refuses the circle; app closed, space freed, reopened", {
+    keep: ALL_ROWS,
+    pcOpts: { rejectKey: "aregoland_group_meta" },
+    between: async () => {
+      const seed = await call("PC", { cmd: "dump" });
+      await stop("PC");
+      await spawn("PC", "HANDY", { seed });
+    },
+  });
+  ok("refused by storage: the watermark does not move over it", full.first.peerSeq?.HANDY == null);
+  ok("after reopening with space the circle arrives", full.later.groupHere);
+
+  console.log(failed === 0 ? "\nAll green." : `\n${failed} failed.`);
+  process.exit(failed === 0 ? 0 : 1);
+}

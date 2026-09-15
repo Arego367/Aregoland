@@ -23,9 +23,14 @@
  *     Empfänger filtert die eingehende Antwort NOCH EINMAL mit demselben Filter
  *     (ein Geschwister auf altem Stand kennt das Filter-Feld nicht und schickt
  *     alles; die Wahl des Nutzers gilt trotzdem).
- *  5. Ist der erste gefilterte Voll-Stand übernommen, ist die Sache `done` —
+ *  5. Ist der erste gefilterte Voll-Stand GANZ übernommen, ist die Sache `done` —
  *     ab da läuft der Abgleich wieder ungefiltert (nur noch Deltas: NEUE
- *     Änderungen sollen immer kommen, unabhängig von der Einmal-Wahl).
+ *     Änderungen sollen immer kommen, unabhängig von der Einmal-Wahl). Konnte
+ *     dieses Gerät etwas nicht übernehmen (Topf unbekannt, Speicher voll), bleibt
+ *     die Phase auf `chosen` und der Merker stehen (`sync-engine.ts`,
+ *     `applyState`): der nächste Stand kommt wieder gefiltert, die Wahl gilt
+ *     weiter. Die Wahl spricht dabei nur über das, was es BEIM WÄHLEN schon gab
+ *     ({@link RestoreFilter.skipBeforeMs}) — Neues kommt auch in dieser Zeit an.
  *
  * Reine Zustands-/Regel-Schicht: dieses Modul kennt weder Transport noch UI und
  * importiert nichts aus `device-sync.ts`/`sync-engine.ts` (die importieren es).
@@ -106,6 +111,14 @@ export interface RestoreFilter {
   /** Abgewählte Gruppen ({@link RESTORE_GROUPS}) — deren Töpfe bleiben draußen. */
   skipGroups?: string[];
   /**
+   * Wann gewählt wurde (Epoch ms). Eine abgewählte Gruppe hält nur Einträge
+   * zurück, die älter sind — was danach geändert wurde, ist „Neues" und kommt
+   * an. Ohne das Feld (Gerät auf älterem Stand) gilt die Abwahl für den ganzen
+   * Topf. Ein Eintrag ohne Zeitstempel zählt als alt: von ihm lässt sich nicht
+   * zeigen, dass er nach der Wahl entstand.
+   */
+  skipBeforeMs?: number;
+  /**
    * Einträge, die älter sind als dieser Zeitpunkt (Epoch ms), auslassen. Gilt
    * NICHT für die Grundlagen-Gruppen (`always`) — die sind klein und ohne sie
    * wäre das Gerät kaputt.
@@ -115,6 +128,15 @@ export interface RestoreFilter {
 
 /** Die getroffene Wahl. */
 export interface RestoreChoice {
+  /**
+   * Eine Antwort ließ sich nicht ganz übernehmen, die Phase blieb darum auf
+   * `chosen`. Ab da trägt die Anfrage die abgewählten Gruppen nicht mehr: ein
+   * Geschwister auf altem Stand kennt {@link RestoreFilter.skipBeforeMs} nicht und
+   * hielte sonst auch das zurück, was während des Wartens NEU entstand — und der
+   * Merker ginge über den fertigen Stand hinweg. Die Wahl setzt dann allein der
+   * Empfänger durch, der die Grenze kennt.
+   */
+  retrying?: boolean;
   /** Ausgewählte Gruppen-Kennungen ({@link RESTORE_GROUPS}). */
   groups: string[];
   /** Zeitraum in Tagen; `null` = alles (kein Zeit-Filter). */
@@ -178,6 +200,18 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "world_settings",
       "world_filter",
       "diary_settings",
+      // Die Sicherheits-Spur des Kontos: das Entsperr-Geheimnis (ohne es fiele
+      // ein frisch gekoppeltes Gerät auf den alten Server-Anker zurück) und die
+      // Notizen über entfernte und stillgelegte Geräte (**S6** — sie stehen auf
+      // ALLEN Geräten, auch auf dem neuen).
+      "unlock_secret",
+      "removed_device",
+      "suspended_device",
+      // Was an einen anderen Menschen noch unterwegs ist, und wer welche Bytes
+      // hält. Keine Datenart, die jemand wählt, sondern die Zustellung selbst.
+      "delivery_order",
+      "delivery_intro",
+      "media_holder",
     ],
     prefixes: ["setting_"],
   },
@@ -201,8 +235,28 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
   { id: "money", pots: ["pocket_money_entry", "pocket_money_request"] },
   { id: "cloud", pots: [], prefixes: ["cloudidx_", "spaceidx_"] },
   { id: "world", pots: ["world_list", "world_seen"] },
-  // Auffangbecken: alles, was keiner Gruppe zugeordnet ist (auch Töpfe, die
-  // erst später dazukommen). Bewusst wählbar — nicht heimlich immer mitholen.
+  // Die Kreise selbst und was nur in ihnen liegt. Termine, Aufgaben und Listen
+  // eines Kreises teilen sich den Topf mit den eigenen und kommen mit deren Zeile.
+  {
+    id: "circles",
+    pots: [
+      "group",
+      "moment",
+      "pinboard_entry",
+      "poll",
+      "cost_expense",
+      "cost_settlement",
+      "budget_config",
+      "budget_entry",
+      "timetable_plan",
+      "bring_list",
+    ],
+  },
+  // Auffangbecken für Töpfe, die DIESE App-Fassung nicht kennt — ein Geschwister
+  // auf neuerem Stand kann sie anbieten. Jeder Topf, den dieser Stand kennt,
+  // steht oben in einer benannten Zeile; `tests/restore-group-coverage.smoke.mjs`
+  // wird rot, wenn einer hier landet. Bewusst wählbar — nicht heimlich immer
+  // mitholen.
   { id: "other", pots: [] },
 ];
 
@@ -283,6 +337,7 @@ export function loadRestoreChoice(): RestoreChoice | null {
       days: typeof parsed.days === "number" ? parsed.days : null,
       minUpdatedAtMs: typeof parsed.minUpdatedAtMs === "number" ? parsed.minUpdatedAtMs : null,
       decidedAt: typeof parsed.decidedAt === "string" ? parsed.decidedAt : "",
+      ...(parsed.retrying === true ? { retrying: true } : {}),
     };
   } catch {
     return null;
@@ -336,6 +391,9 @@ export function completeRestore(): void {
  * Enthält die abgewählten Gruppen und die Zeit-Grenze; die Grundlagen sind von
  * beidem ausgenommen (sie stehen nie in `skipGroups`, und die Zeit-Grenze
  * überspringt sie in {@link filterDropsByAge}).
+ *
+ * Das ist der Filter, den der EMPFÄNGER anwendet. Was die Anfrage mitträgt,
+ * sagt {@link requestRestoreFilter}.
  */
 export function activeRestoreFilter(): RestoreFilter | null {
   if (getRestorePhase() !== "chosen") return null;
@@ -344,22 +402,71 @@ export function activeRestoreFilter(): RestoreFilter | null {
   const keep = new Set([...choice.groups, ...alwaysGroupIds()]);
   const skipGroups = RESTORE_GROUPS.filter((g) => !keep.has(g.id)).map((g) => g.id);
   const filter: RestoreFilter = {};
-  if (skipGroups.length) filter.skipGroups = skipGroups;
+  if (skipGroups.length) {
+    filter.skipGroups = skipGroups;
+    const decidedMs = Date.parse(choice.decidedAt);
+    if (Number.isFinite(decidedMs)) filter.skipBeforeMs = decidedMs;
+  }
   if (choice.minUpdatedAtMs != null) filter.minUpdatedAtMs = choice.minUpdatedAtMs;
   return filter;
+}
+
+/**
+ * Der Filter, den die Zustands-Anfrage an das Geschwister mitträgt. Beim ersten
+ * Holen derselbe wie {@link activeRestoreFilter} — der Sender lässt das
+ * Abgewählte gar nicht erst über die Leitung. Nach einer nicht ganz übernommenen
+ * Antwort ({@link RestoreChoice.retrying}) ohne die abgewählten Gruppen; die
+ * Zeit-Grenze bleibt, denn sie hält nie etwas Neues zurück.
+ */
+export function requestRestoreFilter(): RestoreFilter | null {
+  const filter = activeRestoreFilter();
+  if (!filter || !loadRestoreChoice()?.retrying) return filter;
+  return filter.minUpdatedAtMs != null ? { minUpdatedAtMs: filter.minUpdatedAtMs } : {};
+}
+
+/**
+ * Eine Antwort ließ sich nicht ganz übernehmen — die Rückholung bleibt offen
+ * (siehe {@link RestoreChoice.retrying}). Die Phase bleibt `chosen`.
+ */
+export function noteRestoreRetrying(): void {
+  if (getRestorePhase() !== "chosen") return;
+  const choice = loadRestoreChoice();
+  if (!choice || choice.retrying) return;
+  writeRaw(CHOICE_KEY, JSON.stringify({ ...choice, retrying: true }));
 }
 
 const ALWAYS_GROUPS = new Set(alwaysGroupIds());
 
 /**
- * Fällt dieser Topf unter den Filter? `true` = auslassen. Beide Seiten benutzen
- * dieselbe Prüfung — der Sender, um gar nicht erst zu schicken, der Empfänger,
- * um die Wahl auch gegenüber einem Geschwister auf altem Stand durchzusetzen
- * (das kennt das Filter-Feld nicht und schickt alles).
+ * Fällt dieser Topf GANZ unter den Filter? `true` = auslassen, ohne einen Eintrag
+ * anzusehen. Das gilt nur für eine Abwahl ohne Wahl-Zeitpunkt
+ * ({@link RestoreFilter.skipBeforeMs}) — mit ihm entscheidet
+ * {@link filterDropsEntry} je Eintrag.
  */
 export function filterDropsPot(filter: RestoreFilter | null | undefined, pot: string): boolean {
-  if (!filter?.skipGroups?.length) return false;
+  if (!filter?.skipGroups?.length || filter.skipBeforeMs != null) return false;
   return filter.skipGroups.includes(groupForPot(pot));
+}
+
+/**
+ * Fällt dieser Eintrag unter den Filter — abgewählte Gruppe oder zu alt? `true` =
+ * auslassen. Beide Seiten benutzen dieselbe Prüfung — der Sender, um gar nicht
+ * erst zu schicken, der Empfänger, um die Wahl auch gegenüber einem Geschwister
+ * auf altem Stand durchzusetzen (das kennt das Filter-Feld nicht und schickt
+ * alles). Ein so ausgelassener Eintrag ist ENTSCHIEDEN, nicht verloren: er hält
+ * den Merker nicht an.
+ */
+export function filterDropsEntry(
+  filter: RestoreFilter | null | undefined,
+  pot: string,
+  updatedAtMs: number,
+): boolean {
+  if (!filter) return false;
+  if (filter.skipGroups?.length && filter.skipGroups.includes(groupForPot(pot))) {
+    if (filter.skipBeforeMs == null) return true;
+    if (!updatedAtMs || updatedAtMs < filter.skipBeforeMs) return true;
+  }
+  return filterDropsByAge(filter, pot, updatedAtMs);
 }
 
 /** Fällt dieser Eintrag unter die Zeit-Grenze? `true` = auslassen. */

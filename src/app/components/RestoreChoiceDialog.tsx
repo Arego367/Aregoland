@@ -26,6 +26,7 @@ import {
   Package,
   PiggyBank,
   Users,
+  UsersRound,
 } from "lucide-react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
@@ -56,6 +57,7 @@ const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" |
   money: { icon: PiggyBank, tone: "green" },
   cloud: { icon: Cloud, tone: "cyan" },
   world: { icon: Globe2, tone: "teal" },
+  circles: { icon: UsersRound, tone: "pink" },
   other: { icon: Package, tone: "teal" },
 };
 
@@ -203,7 +205,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
                 <SettingRow
                   className="flex-1"
                   title={t(`restore.group.${row.id}`)}
-                  description={
+                  description={[
                     row.items > 0
                       ? t("restore.groupAmount", {
                           // `count` wählt die Ein-/Mehrzahl, `items` ist die
@@ -218,8 +220,12 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
                           size: formatBytes(row.bytes),
                           devices: row.devices.join(", "),
                         })
-                      : t("restore.groupEmpty")
-                  }
+                      : t("restore.groupEmpty"),
+                    // Das Auffangbecken sagt, was darin liegt — ein Wort, unter
+                    // dem niemand etwas Bestimmtes vermutet, wählt still ab
+                    // (1708, **P14**).
+                    row.id === "other" ? t("restore.otherHint") : "",
+                  ].filter(Boolean).join(" · ")}
                   checked={selected.includes(row.id)}
                   onChange={(next) => toggle(row.id, next)}
                 />

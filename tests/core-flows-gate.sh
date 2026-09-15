@@ -4118,6 +4118,34 @@ SMOKE_TESTS=(
   # Fehlermeldung es selbst — sie nennt seit 1662i ausdruecklich die Moeglichkeit,
   # dass nicht der Topf kaputt ist, sondern dieser Lauf zu eng.
   tests/sync-pot-registered.smoke.mjs
+  # NEUVERBINDEN: JEDER TOPF IN EINER BENANNTEN ZEILE (1708). Die Rueckhol-Frage
+  # beim Koppeln nannte `group` und `moment` nicht; alles Ungenannte fiel in das
+  # Auffangbecken „Sonstiges". Wer das Wort abwaehlte, waehlte seine Kreise ab —
+  # und dazu das Entsperr-Geheimnis, die Notizen ueber entfernte und stillgelegte
+  # Geraete und die Zustell-Warteschlange. Gemessen: 16 deklarierte Toepfe lagen
+  # dort. Liest jede `definePot`/`defineValuePot`-Deklaration unter `src/` und wird
+  # rot fuer jeden Topf, der im Auffangbecken landet, und fuer einen Namen in
+  # `RESTORE_GROUPS`, den es nirgends gibt. Der Leser muss selbst rot werden
+  # koennen: eine unlesbare Deklaration ist rot, nicht uebersprungen.
+  # Gegenprobe: alte Zuordnung (b4d301d4) -> rot, 16 Toepfe genannt.
+  # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
+  # Buehne, 3 von 3 Laeufen. Kein Netz, nur `fs` und ein Modul-Import.
+  tests/restore-group-coverage.smoke.mjs
+  # DER MERKER RUECKT NUR UEBER DAS VOR, WAS WIRKLICH HIER LIEGT (1708). Zwei
+  # Geraete als Worker (je eigener Speicher, eigene Modul-Instanzen), verbunden
+  # ueber den echten Weg `onPeerReachable` -> Anfrage -> Antwort -> `injectEvent`;
+  # ersetzt ist nur der Draht. Gemessen VOR dem Umbau: kennt das neue Geraet den
+  # Topf eines Eintrags noch nicht (anderer App-Stand) oder lehnt sein Speicher
+  # ihn ab, rueckte der Merker trotzdem vor — nach dem Update bzw. mit freiem
+  # Platz kam der Kreis NIE wieder. Prueft: beides haelt den Merker an und laesst
+  # die Rueckholung offen; die Wahl des Nutzers gilt dabei weiter (auch gegen ein
+  # Geschwister auf dem Stand vor 1708); Neues in einer abgewaehlten Zeile kommt
+  # trotzdem an; eine ENTSCHIEDENE Abwahl laesst den Merker vorruecken.
+  # Mutanten, je rot: Merker immer vorruecken (5 bzw. auf dem Bau-Server 10),
+  # Wahl ohne Zeitpunkt (1), Wiederholung traegt die Abwahl weiter zum Sender (2).
+  # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
+  # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
+  tests/restore-watermark-two-devices.smoke.mjs
   # SPEICHER-TUER (1685) — ein Schluessel traegt seine REICHWEITE.
   # Die dritte Tuer, eine Ebene unter den beiden oben. Jene greifen, sobald eine
   # Funktion etwas VERSCHICKT; wer nur fuer sich speicherte, kam an beiden vorbei.

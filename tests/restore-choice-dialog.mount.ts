@@ -36,6 +36,11 @@ export async function mountRestoreChoice(opts: MountOptions): Promise<void> {
         chat_message: { n: 1200, bytes: 400_000, oldest: '2024-01-01T00:00:00.000Z' },
         cal_event: { n: 40, bytes: 8_000 },
         account_device: { n: 2, bytes: 900 },
+        // 1708: Kreise und Momente — früher still im Auffangbecken.
+        group: { n: 3, bytes: 1_500 },
+        moment: { n: 7, bytes: 2_500 },
+        // Ein Topf, den diese App-Fassung nicht kennt.
+        pot_einer_neueren_fassung: { n: 2, bytes: 200 },
       },
     });
     noteRestoreOffer({
