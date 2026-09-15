@@ -45,9 +45,10 @@ import {
   addContactOutbox,
   removeContactOutbox,
   getContactOutboxForTarget,
-  loadContactOutbox,
   claimContactOutboxWake,
-  takeExpiredContactOutbox,
+  noteEndedContactOutbox,
+  setContactOutboxDeadlines,
+  laufendeContactOutbox,
   CONTACT_OUTBOX_EXPIRED,
   CONTACT_OUTBOX_WAKE_GAP_MS,
 } from "@/app/lib/contact-outbox";
@@ -648,7 +649,9 @@ async function redeliverOutboxItem(identity: UserIdentity, item: ContactOutboxIt
 export function onContactTargetOnline(identity: UserIdentity | null, targetDeviceId: string): void {
   if (!identity) return;
   if (requiresTouchToSign(identity)) return;
-  const items = getContactOutboxForTarget(targetDeviceId);
+  // 1874: nur was noch versucht wird. Ein abgelaufener Auftrag liegt da und
+  // geht nicht mehr hinaus, auch wenn das Ziel gerade online geht.
+  const items = laufendeContactOutbox().filter((i) => i.targetDeviceId === targetDeviceId);
   if (items.length === 0) return;
   void (async () => {
     for (const item of items) await redeliverOutboxItem(identity, item);
@@ -667,15 +670,21 @@ export function onContactTargetOnline(identity: UserIdentity | null, targetDevic
  */
 export function flushContactOutbox(identity: UserIdentity | null, now = Date.now()): void {
   if (!identity) return;
-  // 1377f: zuerst die abgelaufenen herausnehmen — die gehen nicht mehr raus,
-  // die App meldet sie.
+  // 1874: zuerst bekommen Bestands-Aufträge ihre Frist (**S15**) — vor 1874
+  // trug keiner eine, und ohne diesen Nachtrag liefe ihre nie ab.
+  setContactOutboxDeadlines(undefined, undefined, now);
+  // 1377f/1874: dann die abgelaufenen einmal melden. Sie gehen nicht mehr raus
+  // und bleiben trotzdem liegen.
   expireContactOutbox(now);
   // 1377f: Ein Auftrag, auf den der Server zuletzt KEINE Auskunft gab, geht
   // höchstens einmal am Tag wieder hinaus. Bei jedem Verbinden hieße: eine
   // abgelehnte Anfrage käme beim Empfänger immer wieder an (Befund des
   // Prüf-Helfers zu 1377f), und ein Touch-Konto müsste jedes Mal den Finger
   // auflegen. Mit Grund (`false`) bleibt es beim alten Takt.
-  const items = loadContactOutbox().filter(
+  // 1874: `laufendeContactOutbox` statt `loadContactOutbox` — was abgelaufen
+  // ist, geht nicht mehr hinaus. Es liegt weiter da und kann erneut gesendet
+  // werden; ein erneutes Senden beginnt eine neue Frist (**S2**).
+  const items = laufendeContactOutbox(now).filter(
     (i) => !(typeof i.ohneAuskunftAt === "number" && now - i.ohneAuskunftAt < CONTACT_OUTBOX_WAKE_GAP_MS),
   );
   if (items.length === 0) return;
@@ -719,13 +728,14 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
 }
 
 /**
- * 1377f — Aufträge, die das Ziel in `CONTACT_OUTBOX_MAX_AGE_MS` nicht
- * abgeschlossen hat, herausnehmen und der App melden (`CONTACT_OUTBOX_EXPIRED`).
- * Liegen bleiben und still weiterprobieren wäre ein leises Ja (P16); die App
- * sagt dem Menschen, was nicht angekommen ist (P14).
+ * 1377f/1874 — Aufträge, deren Frist abgelaufen ist, EINMAL melden
+ * (`CONTACT_OUTBOX_EXPIRED`). Der Eintrag bleibt liegen: es endet das
+ * Versuchen, nicht der Auftrag (**P16**). Still weiterprobieren wäre ein leises
+ * Ja, stilles Verschwinden wäre ein leises „zugestellt" — die App sagt dem
+ * Menschen, was nicht angekommen ist (**P14**).
  */
 export function expireContactOutbox(now = Date.now()): ContactOutboxItem[] {
-  const expired = takeExpiredContactOutbox(now);
+  const expired = noteEndedContactOutbox(now);
   if (expired.length) {
     try {
       window.dispatchEvent(new CustomEvent(CONTACT_OUTBOX_EXPIRED, { detail: expired }));

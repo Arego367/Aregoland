@@ -22,9 +22,10 @@
 //      er still. Gemessen am ECHTEN Flush, nicht am Feld.
 //   4. **Der Deckel wirft nichts mehr weg.** Er beendet das Versuchen und
 //      schreibt dasselbe Feld wie die Uhr.
-//   5. **Das Nein einer Sperre beendet das Versuchen in ALLEN vier
-//      Warteschlangen, sofort** — und nimmt nichts weg, die Datei-Bytes
-//      eingeschlossen („erneut senden" braucht sie).
+//   5. **Das Nein einer Sperre beendet das Versuchen in ALLEN Warteschlangen,
+//      sofort** — und nimmt nichts weg, die Datei-Bytes eingeschlossen
+//      („erneut senden" braucht sie). Seit 1874 ist die Kontakt-Anfrage die
+//      fuenfte: sie fuehrt je Ziel-Gerät statt je Raum und ging darum vorbei.
 //   6. **Der Abwesende kippt NICHT vor der Frist.** Ohne diese Gegenprobe
 //      hiesse Fall 5 nur, dass irgendwann irgendetwas endet.
 //   7. **Kein Grund im Zustand.** Nach dem Nein steht in keinem Eintrag, WELCHER
@@ -156,6 +157,7 @@ const chats = await import("../src/app/lib/chats.ts");
 const kalender = await import("../src/app/lib/calendar-invitations.ts");
 const aufgaben = await import("../src/app/lib/task-invitations.ts");
 const abweisung = await import("../src/app/lib/delivery-refusal.ts");
+const kontakt = await import("../src/app/lib/contact-outbox.ts");
 
 const TAG = 24 * 60 * 60 * 1000;
 
@@ -272,7 +274,11 @@ const TAG = 24 * 60 * 60 * 1000;
      "…und der Eintrag liegt weiter beim Absender");
 }
 
-// ── 5) Das Nein beendet das Versuchen in allen vier Warteschlangen ──────────
+// ── 5) Das Nein beendet das Versuchen in ALLEN Warteschlangen ──────────────
+//
+// 1874: die fuenfte ist die Kontakt-Anfrage. Sie fuehrt je ZIEL-Gerät statt je
+// Raum und hing darum nicht am Nein — eine Anfrage an jemanden, der den
+// Absender gesperrt hat, klopfte weiter, bis ihre Frist ablief (**S2**).
 {
   store.clear();
   localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
@@ -287,17 +293,19 @@ const TAG = 24 * 60 * 60 * 1000;
     kind: "task_invite", taskId: "t-2", ackId: "ob-4",
     msg: { _t: "task_invite", task: { id: "t-2" } },
   });
+  kontakt.addContactOutbox({ kind: "contact-request", targetDeviceId: DU, queuedAt: jetzt });
 
   const liegtNoch = async () => [
     chats.loadPendingMessages(RAUM)[0]?.triesUntil,
     (await chats.loadPendingFiles(RAUM))[0]?.triesUntil,
     kalender.loadCalendarPending(RAUM)[0]?.triesUntil,
     aufgaben.loadTaskPending(RAUM)[0]?.triesUntil,
+    kontakt.loadContactOutbox()[0]?.triesUntil,
   ];
 
   const vorDemNein = await liegtNoch();
   ok(vorDemNein.every((t) => pipeline.tryingEnded(t) === false),
-     `Vorbedingung: alle vier warten noch (${vorDemNein.length} Eintraege)`);
+     `Vorbedingung: alle fuenf warten noch (${vorDemNein.length} Eintraege)`);
 
   // Abgewartet wird AM NEIN selbst, nicht an einer geratenen Wartezeit und
   // schon gar nicht an einem eigenen Aufruf der Datei-Warteschlange: der taete
@@ -306,12 +314,15 @@ const TAG = 24 * 60 * 60 * 1000;
 
   const nachDemNein = await liegtNoch();
   ok(nachDemNein.every((t) => pipeline.tryingEnded(t) === true),
-     "DAS NEIN BEENDET DAS VERSUCHEN IN ALLEN VIER — sofort, nicht nach sieben Tagen (**S2**)");
+     "DAS NEIN BEENDET DAS VERSUCHEN IN ALLEN FUENF — sofort, nicht nach sieben Tagen (**S2**)");
 
   ok(chats.loadPendingMessages(RAUM).length === 1
      && kalender.loadCalendarPending(RAUM).length === 1
-     && aufgaben.loadTaskPending(RAUM).length === 1,
+     && aufgaben.loadTaskPending(RAUM).length === 1
+     && kontakt.loadContactOutbox().length === 1,
      "…und nimmt nichts weg: alles liegt weiter beim Absender");
+  ok(kontakt.laufendeContactOutbox().length === 0,
+     "…die Kontakt-Anfrage wird nicht mehr versucht, obwohl sie liegt");
   const datei = (await chats.loadPendingFiles(RAUM))[0];
   ok(datei?.fileData === "QUJD",
      "…DIE DATEI-BYTES EINGESCHLOSSEN — bis 1831 waren sie am Deckel weg (1801t §6)");

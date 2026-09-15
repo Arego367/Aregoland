@@ -25,16 +25,25 @@
  * gewollt und steht so in S2; verborgen war die Sperre ohnehin nie, wer seine
  * Warteschlange auslas, sah sie (**S12** — ein Schalter ist kein Schutz).
  *
- * DIE VIER AUFRUFE UNTEN SIND DIE VIER WARTESCHLANGEN, und das ist der
- * Schwachpunkt dieser Datei: Wer eine fünfte baut und sie hier vergisst, sendet
- * gegen eine Sperre weiter. Dagegen steht kein Übersetzer, sondern ein
- * Prüflauf, der beide Seiten aus dem Quelltext ableitet statt sie abzuschreiben
+ * DIE AUFRUFE UNTEN SIND DIE WARTESCHLANGEN, und das ist der Schwachpunkt
+ * dieser Datei: Wer eine weitere baut und sie hier vergisst, sendet gegen eine
+ * Sperre weiter. Dagegen steht kein Übersetzer, sondern ein Prüflauf, der beide
+ * Seiten aus dem Quelltext ableitet statt sie abzuschreiben
  * (`tests/delivery-frist.smoke.mjs`).
+ *
+ * 1874 — DIE FÜNFTE IST DIE KONTAKT-ANFRAGE. Sie hat einen eigenen Speicher und
+ * ging darum an dieser Datei vorbei: eine Anfrage an jemanden, der den Absender
+ * gesperrt hat, klopfte weiter an, bis ihre Frist ablief. Gemessen (1874c): in
+ * keiner der Warteschlangen mit eigenem Speicher kam „Sperre" überhaupt vor.
+ * Das war ein gerissenes Versprechen aus **S2** („ein Nein kommt sofort") und
+ * kein Schönheitsfehler.
  */
 
 import { setPendingOrderDeadlines, setPendingFileDeadlines } from "@/app/lib/chats";
 import { setCalendarPendingDeadlines } from "@/app/lib/calendar-invitations";
 import { setTaskPendingDeadlines } from "@/app/lib/task-invitations";
+import { setContactOutboxDeadlines } from "@/app/lib/contact-outbox";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
 
 /**
  * Beendet das Versuchen für ALLES, was zu diesem Paar-Raum wartet.
@@ -52,6 +61,11 @@ export function endTryingForRoom(roomId: string, until: number = Date.now()): Pr
   setPendingOrderDeadlines(roomId, until);
   setCalendarPendingDeadlines(roomId, until);
   setTaskPendingDeadlines(roomId, until);
+  // 1874: Die Kontakt-Sender-Outbox führt je ZIEL-Gerät, nicht je Raum — der
+  // Raum wird darum hier aufgelöst. Ist es keiner dieses Kontos, passiert
+  // nichts; ein Nein für einen fremden Raum gibt es nicht.
+  const ziel = targetOfRoom(roomId);
+  if (ziel) setContactOutboxDeadlines(ziel, until);
   // Die Datei-Warteschlange liegt in IndexedDB und schreibt asynchron. Sie ist
   // der Grund, warum diese Funktion ein Versprechen zurueckgibt: wer wissen
   // will, ob das Nein wirklich ueberall angekommen ist, muss es abwarten

@@ -25,12 +25,39 @@
  * antwortet er `delivered: null` — dieselbe Antwort für online, offline und
  * unbekannt. Ein solcher Auftrag bleibt hier liegen, bis das ZIEL ihn
  * abschließt: durch seine Antwort (ein `sym_pairing` von ihm) oder dadurch,
- * dass es im Paar-Raum sitzt, also den Kontakt hat. Kommt beides nie, endet er
- * nach `CONTACT_OUTBOX_MAX_AGE_MS` — mit einem Hinweis an den Menschen, nie
- * still (P16, P14).
+ * dass es im Paar-Raum sitzt, also den Kontakt hat.
+ *
+ * 1874 — DIESELBE ZUSAGE WIE ALLES ANDERE ZWISCHEN MENSCHEN: SIEBEN TAGE, UND
+ * DER EINTRAG BLEIBT LIEGEN.
+ *
+ * Bis dahin galten hier DREISSIG Tage, und am Ende wurde der Auftrag
+ * ENTFERNT — ein Hinweis sagte es einmal, und danach war die Anfrage fort.
+ * Beides ist gefallen:
+ *
+ *  - **Sieben Tage** ({@link SEVEN_DAYS_MS}), dieselbe Zahl wie in der
+ *    Zustell-Tabelle und aus derselben Stelle geholt. Zwei Zahlen wären zwei
+ *    öffentliche Zusagen (**R6**), und die dreissig waren nie entschieden,
+ *    sondern nur älter.
+ *  - **Gestempelt, nicht gerechnet** (`triesUntil`, wie bei einem Auftrag der
+ *    Tür): eine Frist, die bei jedem Lesen vom Jetzt aus liefe, liefe nie ab.
+ *    Ein erneutes Einreihen desselben Auftrags lässt sie stehen.
+ *  - **Der Eintrag bleibt liegen.** Was endet, ist das VERSUCHEN: nichts geht
+ *    mehr hinaus, das Ziel wird nicht mehr beobachtet und nicht mehr geweckt.
+ *    Ein Toast ist weg, bevor der Mensch das nächste Mal hinsieht — war der
+ *    Eintrag es auch, war die Anfrage lautlos fort (**P16**). Gesagt wird es
+ *    weiterhin, aber genau EINMAL je Auftrag ({@link ContactOutboxItem.toldAt}).
+ *  - **Ein Nein beendet es sofort** ({@link setContactOutboxDeadlines} mit
+ *    `until`): hat die Gegenseite den Absender gesperrt, weiss das Gerät, dass
+ *    nichts ankommt — dann wird nicht sieben Tage weiter angeklopft (**S2**).
+ *
+ * Was der Mensch von einem liegengebliebenen Auftrag SIEHT, entscheidet 1834;
+ * bis dahin liegt er ohne Anzeige. Das ist weniger, als die Tür kann, und
+ * trotzdem mehr als vorher: nichts Falsches wird behauptet, und die Anfrage ist
+ * nicht fort.
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { SEVEN_DAYS_MS, tryingEnded } from "@/app/lib/delivery-pipeline";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
 
 export interface ContactOutboxItem {
@@ -63,13 +90,27 @@ export interface ContactOutboxItem {
    *  Auftrag käme sonst bei jedem Verbinden wieder beim Empfänger an — und bei
    *  einem Touch-Konto mit einer Fingerabdruck-Abfrage je Verbinden. */
   ohneAuskunftAt?: number;
+  /**
+   * 1874: Bis wann dieser Auftrag versucht wird — gestempelt beim Einreihen,
+   * nie neu gerechnet. Fehlt er, ist es ein Bestands-Eintrag von vor 1874; der
+   * bekommt seinen beim nächsten Durchgang ab jetzt (**S15**,
+   * {@link setContactOutboxDeadlines}).
+   */
+  triesUntil?: number;
+  /**
+   * 1874: Wann dem Menschen gesagt wurde, dass dieser Auftrag nicht mehr
+   * versucht wird. Der Eintrag BLEIBT danach liegen — ohne dieses Feld ginge
+   * der Hinweis bei jedem Durchgang erneut raus. Es trägt keinen GRUND, nur
+   * den Zeitpunkt des Sagens (**P9**).
+   */
+  toldAt?: number;
 }
 
-/** 1377f: Nach so langer Zeit ohne Abschluss durch das Ziel endet ein Auftrag
- *  — mit Hinweis an den Menschen (P14). 30 Tage: lang genug für jemanden, der
- *  die App selten öffnet; kurz genug, dass eine liegengebliebene Anfrage nicht
- *  für immer weiter anklopft. */
-export const CONTACT_OUTBOX_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** 1874: Die Frist eines Auftrags — dieselben sieben Tage wie in der
+ *  Zustell-Tabelle, aus deren einer Stelle geholt. Hier stand `30 * 24 * 60 *
+ *  60 * 1000`, eine zweite Zahl neben der ersten; zwei Zahlen sind zwei
+ *  öffentliche Zusagen (**R6**). */
+export const CONTACT_OUTBOX_MAX_AGE_MS = SEVEN_DAYS_MS;
 /** 1377f: Mindestabstand zwischen zwei Weckrufen für denselben Auftrag. */
 export const CONTACT_OUTBOX_WAKE_GAP_MS = 24 * 60 * 60 * 1000;
 /** 1377f: Ereignis, wenn Aufträge ohne Abschluss abgelaufen sind — die App
@@ -113,10 +154,28 @@ export function loadContactOutbox(): ContactOutboxItem[] {
 }
 
 function save(items: ContactOutboxItem[]): void {
-  // FIFO-Cap. 1377f: was dabei herausfällt, wird gemeldet, nicht still verworfen.
-  const verdraengt = items.length > CONTACT_OUTBOX_MAX ? items.slice(0, items.length - CONTACT_OUTBOX_MAX) : [];
+  // Deckel. 1377f: was dabei herausfällt, wird gemeldet, nicht still verworfen.
+  //
+  // 1874: WER ZUERST GEHT, IST NICHT MEHR EINFACH DER ÄLTESTE. Seit ein
+  // beendeter Auftrag liegen bleibt, wächst der Speicher — und ein beendeter
+  // darf einen LAUFENDEN nicht hinausschieben: bei ihm ist das Versuchen schon
+  // vorbei, beim anderen läuft es noch. Also erst die beendeten (unter ihnen
+  // die ältesten), dann die ältesten laufenden. Die Reihenfolge der
+  // Verbleibenden bleibt die alte — der Speicher ist FIFO, und die
+  // Wiederholungs-Schleife läuft ihn der Reihe nach ab.
+  let verdraengt: ContactOutboxItem[] = [];
+  if (items.length > CONTACT_OUTBOX_MAX) {
+    const zuViel = items.length - CONTACT_OUTBOX_MAX;
+    const beendet = items.filter((i) => tryingEnded(i.triesUntil));
+    verdraengt = beendet.slice(0, zuViel);
+    if (verdraengt.length < zuViel) {
+      const rest = items.filter((i) => !verdraengt.includes(i));
+      verdraengt = [...verdraengt, ...rest.slice(0, zuViel - verdraengt.length)];
+    }
+    items = items.filter((i) => !verdraengt.includes(i));
+  }
   try {
-    writeLocal(KEY, JSON.stringify(items.slice(-CONTACT_OUTBOX_MAX)));
+    writeLocal(KEY, JSON.stringify(items));
   } catch {
     /* Quota — Best-Effort */
   }
@@ -142,18 +201,36 @@ export function addContactOutbox(item: ContactOutboxItem): void {
   const all = loadContactOutbox();
   const existing = all.find((i) => i.kind === item.kind && i.targetDeviceId === item.targetDeviceId);
   const items = all.filter((i) => i !== existing);
+  // 1874: Die Frist wird beim ERSTEN Einreihen gestempelt und danach nie
+  // verlängert — genau wie `queuedAt`. Eine Frist, die ein zweites Einreihen
+  // hinausschöbe, liefe nie ab (**P16**), und jeder Wiederholungs-Versuch geht
+  // durch genau diese Funktion.
   const merged: ContactOutboxItem = existing
-    ? { ...existing, ...item, queuedAt: existing.queuedAt, ...(existing.wokeAt ? { wokeAt: existing.wokeAt } : {}) }
-    : item;
+    ? {
+        ...existing,
+        ...item,
+        queuedAt: existing.queuedAt,
+        ...(existing.wokeAt ? { wokeAt: existing.wokeAt } : {}),
+        ...(existing.triesUntil !== undefined ? { triesUntil: existing.triesUntil } : {}),
+        ...(existing.toldAt !== undefined ? { toldAt: existing.toldAt } : {}),
+      }
+    : { ...item, triesUntil: item.triesUntil ?? (item.queuedAt || Date.now()) + CONTACT_OUTBOX_MAX_AGE_MS };
   items.push(merged);
   save(items);
   if (!existing) emitChanged();
 }
 
-/** 1377f: Weckruf für diesen Auftrag fällig? Merkt sich den Zeitpunkt, wenn ja. */
+/**
+ * 1377f: Weckruf für diesen Auftrag fällig? Merkt sich den Zeitpunkt, wenn ja.
+ *
+ * 1874: Ein Auftrag, dessen Versuchen vorbei ist, weckt NIE wieder — und zwar
+ * hier, an der einen Stelle, die den Weckruf freigibt, statt an jedem Aufrufer
+ * (**S12**). Wecken ist Versuchen.
+ */
 export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: string, now = Date.now()): boolean {
   const items = loadContactOutbox();
   const item = items.find((i) => i.kind === kind && i.targetDeviceId === targetDeviceId);
+  if (item && tryingEnded(item.triesUntil, now)) return false;
   if (!item) return true;
   if (item.wokeAt && now - item.wokeAt < CONTACT_OUTBOX_WAKE_GAP_MS) return false;
   item.wokeAt = now;
@@ -161,22 +238,65 @@ export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: 
   return true;
 }
 
-/** 1377f: Abgelaufene Aufträge herausnehmen und zurückgeben (für den Hinweis). */
-export function takeExpiredContactOutbox(now = Date.now()): ContactOutboxItem[] {
+/**
+ * 1874: Die Aufträge, deren Versuchen GERADE geendet hat — für den einen
+ * Hinweis. Sie bleiben liegen; vermerkt wird nur, dass es gesagt wurde.
+ *
+ * Hier stand `takeExpiredContactOutbox`, und das „take" war der Fehler: der
+ * Auftrag flog heraus, der Hinweis war ein Toast, und eine Minute später gab es
+ * beides nicht mehr (**P16**). Was jetzt endet, ist das Versuchen.
+ */
+export function noteEndedContactOutbox(now = Date.now()): ContactOutboxItem[] {
   const items = loadContactOutbox();
-  const expired = items.filter((i) => typeof i.queuedAt === 'number' && now - i.queuedAt > CONTACT_OUTBOX_MAX_AGE_MS);
-  if (expired.length) {
-    save(items.filter((i) => !expired.includes(i)));
+  const beendet = items.filter((i) => tryingEnded(i.triesUntil, now) && i.toldAt === undefined);
+  if (beendet.length) {
+    for (const i of beendet) i.toldAt = now;
+    save(items);
     emitChanged();
   }
-  return expired;
+  return beendet;
+}
+
+/**
+ * 1874: Die Frist der wartenden Aufträge setzen — dieselbe Form wie bei den
+ * vier Warteschlangen der Zustell-Tür ({@link setOrderDeadlines}, **A13**), und
+ * der Name ist es auch: `tests/delivery-frist.smoke.mjs` findet jeden Setzer
+ * `set…Deadlines` im Baum und verlangt, dass das Nein ihn erreicht.
+ *
+ *  - **ohne `until`** — nur Bestands-Aufträge ohne Frist bekommen eine, ab jetzt
+ *    (**S15**). Dort gibt es nichts mitzunehmen.
+ *  - **mit `until`** — jeder Auftrag an dieses Ziel wird darauf heruntergezogen,
+ *    nie darüber hinaus (`Math.min`). Das ist der Weg einer Sperre: das Gerät
+ *    weiss, dass nichts ankommt, und hört sofort auf (**S2**). Ohne `target`
+ *    gilt es für alle.
+ */
+export function setContactOutboxDeadlines(target?: string, until?: number, now = Date.now()): void {
+  const items = loadContactOutbox();
+  let geaendert = false;
+  for (const i of items) {
+    if (target && i.targetDeviceId !== target) continue;
+    const gewollt = until === undefined
+      ? (i.triesUntil === undefined ? now + CONTACT_OUTBOX_MAX_AGE_MS : i.triesUntil)
+      : Math.min(i.triesUntil ?? Number.POSITIVE_INFINITY, until);
+    if (gewollt === i.triesUntil || !Number.isFinite(gewollt)) continue;
+    i.triesUntil = gewollt;
+    geaendert = true;
+  }
+  if (geaendert) save(items);
+}
+
+/** 1874: Die Aufträge, die noch versucht werden — alles, was nicht abgelaufen ist. */
+export function laufendeContactOutbox(now = Date.now()): ContactOutboxItem[] {
+  return loadContactOutbox().filter((i) => !tryingEnded(i.triesUntil, now));
 }
 
 /** 1377f: Die Häuser, die für Outbox-Ziele als Grund genannt sind
  *  (`watchSpaces` im `auth`/`update_presence`). */
 export function contactOutboxSpaces(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const i of loadContactOutbox()) if (i.spaceId && !out[i.targetDeviceId]) out[i.targetDeviceId] = i.spaceId;
+  // 1874: nur LAUFENDE Aufträge. Ein beendeter bleibt liegen, aber sein Ziel
+  // wird nicht mehr beobachtet — Beobachten ist Versuchen.
+  for (const i of laufendeContactOutbox()) if (i.spaceId && !out[i.targetDeviceId]) out[i.targetDeviceId] = i.spaceId;
   return out;
 }
 
@@ -197,5 +317,7 @@ export function getContactOutboxForTarget(targetDeviceId: string): ContactOutbox
 /** Eindeutige Ziel-IDs — für die Presence-Watch-Liste (`watchIds`), damit der
  *  Server den Weckruf schickt, sobald ein Outbox-Ziel online geht. */
 export function contactOutboxTargets(): string[] {
-  return [...new Set(loadContactOutbox().map((i) => i.targetDeviceId))];
+  // 1874: dasselbe hier — wessen Versuchen vorbei ist, dessen Ziel steht nicht
+  // mehr in der Anwesenheits-Liste und löst keinen Weckruf mehr aus.
+  return [...new Set(laufendeContactOutbox().map((i) => i.targetDeviceId))];
 }

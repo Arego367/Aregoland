@@ -182,11 +182,28 @@ outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: bob.deviceId,
 outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: carla.deviceId, queuedAt: jetzt - 1000 });
 events.length = 0;
 const abgelaufen = pairing.expireContactOutbox(jetzt);
-ok(abgelaufen.length === 1 && abgelaufen[0].targetDeviceId === bob.deviceId, "W5 der 30-Tage-alte Auftrag endet");
-ok(jobs("contact-request", bob.deviceId).length === 0, "W5 … und ist aus der Warteschlange");
+ok(abgelaufen.length === 1 && abgelaufen[0].targetDeviceId === bob.deviceId, "W5 der Auftrag ueber der Frist endet");
+// 1874: Was endet, ist das VERSUCHEN — der Eintrag bleibt liegen. Vorher flog er
+// heraus, und mit dem Toast war eine Minute spaeter beides weg (**P16**).
+ok(jobs("contact-request", bob.deviceId).length === 1, "W5 … und bleibt trotzdem liegen (P16)");
+ok(outbox.laufendeContactOutbox(jetzt).every((i) => i.targetDeviceId !== bob.deviceId),
+   "W5 … wird aber nicht mehr versucht");
+ok(!outbox.contactOutboxTargets().includes(bob.deviceId),
+   "W5 … und sein Ziel steht nicht mehr in der Anwesenheits-Liste — Beobachten ist Versuchen");
 ok(jobs("contact-request", carla.deviceId).length === 1, "W5 Anker: der junge Auftrag bleibt");
 const hinweis = events.find((e) => e.type === outbox.CONTACT_OUTBOX_EXPIRED);
 ok(!!hinweis && Array.isArray(hinweis.detail) && hinweis.detail[0]?.targetDisplayName === "Bob", "W5 das Ende wird gemeldet (Ereignis für den Hinweis), nicht still");
+// … und genau EINMAL. Ohne den Merker ginge der Hinweis bei jedem Durchgang neu
+// raus, sobald der Eintrag liegen bleibt.
+events.length = 0;
+const nochmal = pairing.expireContactOutbox(jetzt + 1000);
+ok(nochmal.length === 0 && !events.some((e) => e.type === outbox.CONTACT_OUTBOX_EXPIRED),
+   "W5 … und nur EINMAL, obwohl der Eintrag liegen bleibt");
+// Und die Gegenprobe, dass die Frist wirklich sieben Tage ist und nicht dreissig.
+reset();
+outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: bob.deviceId, queuedAt: jetzt - 7 * 24 * 60 * 60 * 1000 + 1000 });
+ok(pairing.expireContactOutbox(jetzt).length === 0, "W5b eine Sekunde vor sieben Tagen laeuft die Anfrage noch");
+ok(pairing.expireContactOutbox(jetzt + 2000).length === 1, "W5b … und mit dem siebten Tag ist das Versuchen vorbei");
 
 // ── W6 ─────────────────────────────────────────────────────────────────────
 reset();
@@ -281,6 +298,32 @@ reset();
     "W11 über der Grenze: der älteste Auftrag wird gemeldet, nicht still verworfen");
   ok(outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX && jobs("contact-request", "w11-neu").length === 1,
     "W11 … und der neue steht in der Warteschlange");
+}
+
+// ── W11b (1874): ein BEENDETER Auftrag geht vor einem laufenden ────────────
+//
+// Seit ein abgelaufener Auftrag liegen bleibt, kann der Deckel ihn treffen — und
+// dann soll er ihn treffen und nicht den aeltesten laufenden. Bei dem ist das
+// Versuchen vorbei, beim anderen laeuft es noch.
+reset();
+{
+  const basis = Date.now();
+  // Der aelteste Auftrag ist noch am Laufen, ein juengerer ist schon abgelaufen.
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-alt-laeuft", queuedAt: basis });
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-beendet", queuedAt: basis - outbox.CONTACT_OUTBOX_MAX_AGE_MS - 1000 });
+  for (let n = 0; n < outbox.CONTACT_OUTBOX_MAX - 2; n++) {
+    outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: `w11b-${String(n).padStart(3, "0")}`, queuedAt: basis + n });
+  }
+  ok(outbox.loadContactOutbox().length === outbox.CONTACT_OUTBOX_MAX,
+    `W11b Anker: der Speicher steht genau an der Grenze (${outbox.loadContactOutbox().length})`);
+  events.length = 0;
+  outbox.addContactOutbox({ kind: "contact-request", targetDeviceId: "w11b-neu", queuedAt: basis + 999 });
+  const gemeldet = events.filter((e) => e.type === outbox.CONTACT_OUTBOX_DROPPED);
+  ok(gemeldet.length === 1 && gemeldet[0].detail[0].targetDeviceId === "w11b-beendet",
+    "W11b der BEENDETE Auftrag wird verdraengt, nicht der aelteste laufende");
+  ok(jobs("contact-request", "w11b-alt-laeuft").length === 1,
+    "W11b … der aelteste laufende bleibt — ein beendeter schiebt keinen laufenden hinaus");
+  ok(jobs("contact-request", "w11b-neu").length === 1, "W11b … und der neue steht drin");
 }
 
 // ── W12 ────────────────────────────────────────────────────────────────────
