@@ -163,6 +163,7 @@ import { fileFingerprint } from "@/app/lib/file-chunk-store";
 // 1024er-Basis bis Terabyte, damit „2,0 GB" überall dasselbe heißt.
 import { formatBytes, type StorageFitBlocker } from "@/app/lib/storage-limit";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
@@ -453,7 +454,7 @@ function SpaceImageBubble({ msg, children }: { msg: SpaceChatMessage; children?:
       </div>
     );
   }
-  return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
 }
 
 function SpaceAudioBubble({
@@ -466,7 +467,7 @@ function SpaceAudioBubble({
 }) {
   const { t } = useTranslation();
   const url = useMediaUrl(msg);
-  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  if (!url) return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
   return (
     <div className="px-3 py-2 flex items-center gap-2">
       <button
@@ -583,7 +584,7 @@ function SpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
 function PlainSpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
   const { t } = useTranslation();
   const url = useMediaUrl(msg);
-  if (!url) return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  if (!url) return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
   return (
     <a href={url} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
       <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
@@ -625,7 +626,7 @@ function SpaceVideoFileBubble({ msg }: { msg: SpaceChatMessage }) {
       </button>
     );
   }
-  return <div className="px-3 py-2 text-xs opacity-70">{t("chat.mediaLoading")}</div>;
+  return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
 }
 
 function generateInviteCode(): string {

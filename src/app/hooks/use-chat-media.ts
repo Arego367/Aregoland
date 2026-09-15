@@ -14,8 +14,30 @@ import {
   resolveMediaUrl,
   getChatMediaView,
   fetchChatMediaOriginal,
+  isChatMediaAbsent,
+  CHAT_MEDIA_ARRIVED_EVENT,
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
+import { MEDIA_HOLDERS_CHANGED_EVENT } from "@/app/lib/media-holders";
+import { missingMediaState, retrieveChatMedia, type MissingMediaState } from "@/app/lib/media-retrieval";
+
+/**
+ * Zählt hoch, sobald die Bytes GENAU dieses Mediums nachträglich hier ankommen
+ * (1830: zurückgeholt oder durch ein Nachsenden gefüllt). Als Abhängigkeit der
+ * Lade-Effekte liest eine offene Blase dann neu, statt leer zu bleiben.
+ */
+function useArrivedTick(mediaId: string | undefined): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!mediaId) return;
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ mediaId?: string }>).detail?.mediaId === mediaId) setTick((n) => n + 1);
+    };
+    window.addEventListener(CHAT_MEDIA_ARRIVED_EVENT, on);
+    return () => window.removeEventListener(CHAT_MEDIA_ARRIVED_EVENT, on);
+  }, [mediaId]);
+  return tick;
+}
 
 /**
  * `null` heißt „noch nicht da oder nicht hier" — die Bubble zeigt dann einen
@@ -30,6 +52,7 @@ export function useMediaUrl(msg: {
   // Nur die Identität des Mediums zählt — `msg` ist bei jedem Render ein neues
   // Objekt und würde den Effekt sonst endlos neu anwerfen.
   const key = msg.mediaId ?? msg.fileData;
+  const arrived = useArrivedTick(msg.mediaId);
   useEffect(() => {
     let alive = true;
     resolveMediaUrl(msg)
@@ -37,7 +60,7 @@ export function useMediaUrl(msg: {
       .catch(() => { if (alive) setUrl(null); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, arrived]);
   return url;
 }
 
@@ -72,6 +95,7 @@ export function useChatMediaView(
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
   const key = msg.mediaId ?? msg.fileData;
+  const arrived = useArrivedTick(msg.mediaId);
 
   useEffect(() => {
     mounted.current = true;
@@ -92,7 +116,7 @@ export function useChatMediaView(
     })().catch(() => { /* Platzhalter statt totes Bild */ });
     return () => { mounted.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, arrived]);
 
   const loadOriginal = useCallback(() => {
     if (!msg.mediaId || loading) return;
@@ -104,4 +128,79 @@ export function useChatMediaView(
   }, [msg.mediaId, origin, loading]);
 
   return { full, preview, loading, loadOriginal };
+}
+
+// ── Bytes fehlen hier (1830, Rückholweg ohne Nest) ───────────────────────────
+
+/** Neu nachsehen, ob ein meldendes Gerät erreichbar geworden ist. */
+const MISSING_RECHECK_MS = 4_000;
+
+export interface MissingMediaView {
+  /** `checking`: noch nicht nachgesehen · `absent`: hier liegt nichts · `present`: liegt da (Blase zeigt es). */
+  phase: "checking" | "absent" | "present";
+  state: MissingMediaState;
+  /** Holen läuft. */
+  busy: boolean;
+  /** Das letzte Holen kam ohne Bytes zurück. */
+  failed: boolean;
+  /** Holt die Bytes von einem eigenen Gerät (nur sinnvoll bei `state.kind === "reachable"`). */
+  fetch: () => void;
+}
+
+/**
+ * Anzeige-Nahtstelle für eine Blase, deren Bytes auf diesem Gerät gar nicht
+ * liegen: sagt, welches eigene Gerät sie meldet und ob es gerade erreichbar ist,
+ * und holt sie auf Antippen. Neu nachgesehen wird im 4-s-Takt und bei jeder
+ * Änderung des Halter-Topfs — der Takt ändert nur, was sich geändert hat.
+ */
+export function useMissingMedia(
+  msg: { mediaId?: string; type?: string },
+  origin: ChatMediaOrigin,
+): MissingMediaView {
+  const mediaId = msg.mediaId;
+  const [phase, setPhase] = useState<MissingMediaView["phase"]>("checking");
+  const [state, setState] = useState<MissingMediaState>({ kind: "none" });
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mounted = useRef(true);
+  const arrived = useArrivedTick(mediaId);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!mediaId) return;
+    let alive = true;
+    setPhase("checking");
+    void isChatMediaAbsent(mediaId)
+      .then((absent) => { if (alive) setPhase(absent ? "absent" : "present"); })
+      .catch(() => { if (alive) setPhase("absent"); });
+    return () => { alive = false; };
+  }, [mediaId, arrived]);
+
+  useEffect(() => {
+    if (!mediaId || phase !== "absent") return;
+    const recheck = () => {
+      const next = missingMediaState(mediaId);
+      setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    recheck();
+    const id = setInterval(recheck, MISSING_RECHECK_MS);
+    window.addEventListener(MEDIA_HOLDERS_CHANGED_EVENT, recheck);
+    return () => { clearInterval(id); window.removeEventListener(MEDIA_HOLDERS_CHANGED_EVENT, recheck); };
+  }, [mediaId, phase]);
+
+  const fetch = useCallback(() => {
+    if (!mediaId || busy) return;
+    setBusy(true);
+    setFailed(false);
+    retrieveChatMedia({ mediaId, type: msg.type, origin })
+      .then((ok) => { if (mounted.current && !ok) setFailed(true); })
+      .catch(() => { if (mounted.current) setFailed(true); })
+      .finally(() => { if (mounted.current) setBusy(false); });
+  }, [mediaId, msg.type, origin, busy]);
+
+  return { phase, state, busy, failed, fetch };
 }

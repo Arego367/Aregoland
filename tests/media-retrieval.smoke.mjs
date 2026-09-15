@@ -1,0 +1,355 @@
+// Aufgabe 1830 — Rückholweg ohne Nest.
+//
+// Ein eigenes Gerät, dem die Bytes eines Chat-Anhangs fehlen, holt sie von
+// einem eigenen Gerät, das sie hat — ohne eingetragene Nest-Adresse, ohne Server.
+//
+// Gefahren wird der ECHTE Byte-Transport (`nest-byte-transport.ts`), zweimal
+// instanziiert (A = Tablet ohne Bytes, B = Handy mit Bytes), verbunden über
+// eine Leitung im Speicher statt WebRTC. Verschlüsselung, Stückelung,
+// Fingerabdruck-Prüfung und Absage laufen wie im Gerät. Jedes Gerät hat seinen
+// eigenen Schlüssel- und IndexedDB-Speicher (AsyncLocalStorage trennt sie), sonst
+// fände A die Bytes „lokal" bei B und die Messung wäre wertlos.
+//
+// Geprüft:
+//  1. Vorher-Messung (Stand vor 1830, als Gegenprobe gehalten): der Nest-Weg
+//     `fetchBytesFromNest` findet einen Chat-Anhang NIE — weder über seine
+//     Kennung noch über den Fingerabdruck seiner Bytes.
+//  2. Halter-Topf: B meldet am Speicher-Punkt, A übernimmt B's Eimer, nennt B —
+//     aber nie ein Gerät außerhalb des Konto-Rosters und nie einen alten Stand
+//     seiner EIGENEN Eimer.
+//  3. B erreichbar → A holt, legt unter DERSELBEN Id ab, Bytes gleich, A meldet
+//     sich selbst als Halter, Ereignis gefeuert.
+//  4. B nicht erreichbar → Zustand „unreachable" mit B, Holen `false` sofort.
+//  5. B meldet, hat aber nichts mehr → Absage statt Frist, B räumt seinen Eintrag.
+//  6. Gegenproben am Empfang: Angebot eines NICHT gefragten Geräts, falsche
+//     Stück-Zahl → abgelehnt; verfälschte Bytes kommen nie an.
+//  7. 1830c: ein Nachsenden mit Bytes füllt einen bytelosen Eintrag — nur wenn
+//     hier nichts liegt und der Typ passt, nie über ein Vorhandenes.
+//  8. Voll-Stand des Chat-Spiegels trägt Medien-Einträge (ohne Bytes).
+//  9. Quell-Riegel: keine Chat-/Haus-Blase zeigt mehr das endlose „Wird geladen".
+//
+// Lauf:  npx tsx tests/media-retrieval.smoke.mjs
+
+import fs from "node:fs";
+import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+let failed = 0;
+const ok = (label, cond, extra = "") => {
+  console.log((cond ? "✓ " : "✗ ") + label + (extra ? `  (${extra})` : ""));
+  if (!cond) failed++;
+};
+
+// ── Zwei Geräte in einem Prozess ──────────────────────────────────────────────
+const als = new AsyncLocalStorage();
+const dev = () => als.getStore() ?? "A";
+const ls = { A: {}, B: {} };
+globalThis.localStorage = new Proxy({}, {
+  get(_t, k) {
+    const t = ls[dev()];
+    if (k === "getItem") return (key) => (key in t ? t[key] : null);
+    if (k === "setItem") return (key, v) => { t[key] = String(v); };
+    if (k === "removeItem") return (key) => { delete t[key]; };
+    if (k === "key") return (i) => Object.keys(t)[i] ?? null;
+    if (k === "length") return Object.keys(t).length;
+    return t[k];
+  },
+  ownKeys: () => Object.keys(ls[dev()]),
+  getOwnPropertyDescriptor: (_t, k) => (k in ls[dev()] ? { enumerable: true, configurable: true, value: ls[dev()][k] } : undefined),
+});
+const idb = { A: new Map(), B: new Map() };
+function tableOf(name) {
+  const d = idb[dev()];
+  if (!d.has(name)) d.set(name, new Map());
+  return d.get(name);
+}
+globalThis.indexedDB = {
+  open(name) {
+    const req = {};
+    queueMicrotask(() => {
+      const store = {
+        put: (v) => { tableOf(name).set(v.hash ?? v.id, v); return {}; },
+        get: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).get(k); r.onsuccess?.(); }); return r; },
+        getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+        count: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).has(k) ? 1 : 0; r.onsuccess?.(); }); return r; },
+        delete: (k) => { tableOf(name).delete(k); return {}; },
+        indexNames: { contains: () => true },
+        createIndex: () => {},
+        index: () => ({
+          openKeyCursor: (range) => {
+            const r = {};
+            const origin = range?.lower?.[0];
+            const rows = [...tableOf(name).values()].filter((v) => v.origin === origin);
+            let i = 0;
+            const step = () => queueMicrotask(() => {
+              const v = rows[i++];
+              r.result = v ? { key: [v.origin, v.kind, v.storedAt], primaryKey: v.id, continue: step } : null;
+              r.onsuccess?.();
+            });
+            step();
+            return r;
+          },
+        }),
+      };
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: () => store,
+        transaction: () => { const tx = { objectStore: () => store }; queueMicrotask(() => tx.oncomplete?.()); return tx; },
+        close() {},
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+const events = [];
+globalThis.window = {
+  __TAURI_INTERNALS__: {},
+  dispatchEvent: (e) => { events.push({ dev: dev(), type: e.type, detail: e.detail }); return true; },
+  addEventListener() {}, removeEventListener() {},
+};
+globalThis.CustomEvent ??= class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+
+const keep = setInterval(() => {}, 1000);
+const on = (d, fn) => als.run(d, fn);
+
+// Identität + Konto-Roster beider Geräte (B heißt „Handy").
+for (const d of ["A", "B"]) {
+  ls[d].aregoland_identity = JSON.stringify({ deviceId: d });
+  ls[d].aregoland_account_devices = JSON.stringify({
+    A: { deviceId: "A", name: "Tablet", isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" },
+    B: { deviceId: "B", name: "Handy", isMain: true, updatedAt: "2026-01-01T00:00:00.000Z" },
+  });
+}
+
+const { getNestByteTransport } = await import("../src/app/lib/nest/nest-byte-transport.ts");
+const { deriveNestByteMaterial, sha256Hex } = await import("../src/app/lib/nest/nest-byte-crypto.ts");
+const chatMedia = await import("../src/app/lib/chat-media.ts");
+const holders = await import("../src/app/lib/media-holders.ts");
+const retrieval = await import("../src/app/lib/media-retrieval.ts");
+const { chatMirrorPot } = await import("../src/app/lib/chat-mirror-sync.ts");
+
+// Anschluss wie in `initMediaHolderSync`, ohne den Verteiler anzuwerfen.
+chatMedia.setChatMediaHoldingListener(holders.noteMediaHolding);
+
+// ── Transport-Paar über eine Leitung im Speicher ─────────────────────────────
+const material = await deriveNestByteMaterial("e".repeat(64), "secret-1830");
+const reach = { A: new Set(), B: new Set() };
+const devs = {};
+const A = getNestByteTransport();
+const Ctor = Object.getPrototypeOf(A).constructor;
+function wire(t, me) {
+  t.ownDeviceId = me; t.material = material; t.materialSecret = null; t.stopped = false;
+  t.getEndpoints = () => []; // KEIN Nest
+  t.mesh = {
+    reachablePeerIds: () => [...reach[me]],
+    isReachable: (p) => reach[me].has(p),
+    hasDirectChannel: () => false,
+    channelBufferedAmount: () => 0,
+    sendTo: (p, raw) => {
+      if (!reach[me].has(p)) return;
+      setTimeout(() => on(p, () => devs[p].onFrame(raw, me)), 0);
+    },
+    stop() {}, nudgeAll() {}, setPeers: async () => {},
+  };
+  devs[me] = t;
+  return t;
+}
+wire(A, "A");
+const B = wire(new Ctor(), "B");
+const link = (up) => { for (const [x, y] of [["A", "B"], ["B", "A"]]) up ? reach[x].add(y) : reach[x].delete(y); };
+
+const photo = new Uint8Array(180_000).map((_, i) => (i * 13 + 7) % 256); // 8 Stücke
+const photoId = chatMedia.newChatMediaId();
+const dataUrl = "data:image/jpeg;base64," + Buffer.from(photo).toString("base64");
+
+// ── 1. Vorher-Messung: der Nest-Weg kennt keine Chat-Anhänge ─────────────────
+await on("B", () => chatMedia.putChatMedia({ id: photoId, kind: "photo", origin: "direct", dataUrl, storedAt: new Date().toISOString() }));
+link(true);
+{
+  const t0 = Date.now();
+  const byId = await on("A", () => A.fetchBytesFromNest(photoId));
+  ok("Nest-Weg über die Medien-Kennung: nichts, keine Anfrage verlässt A", byId === null && Date.now() - t0 < 50);
+  const photoHash = await sha256Hex(photo);
+  const byHash = await on("A", () => Promise.race([
+    A.fetchBytesFromNest(photoHash),
+    new Promise((r) => setTimeout(() => r("offen"), 1500)),
+  ]));
+  ok("Nest-Weg über den Fingerabdruck: B schweigt, obwohl es das Foto im Chat-Speicher hält", byHash === "offen");
+  // Laufende Nest-Bitte abräumen, sie hinge sonst bis zu ihrer Frist.
+  for (const w of A.wanted.values()) { clearTimeout(w.timer); w.resolve(null); }
+  A.wanted.clear();
+}
+
+// ── 2. Halter-Topf ───────────────────────────────────────────────────────────
+const bucket = holders.mediaHolderBucketOf(photoId);
+const bItem = JSON.parse(ls.B.aregoland_media_holders)[`B|${bucket}`];
+ok("B meldet am Speicher-Punkt: sein Eimer nennt das Foto", !!bItem && bItem.ids.includes(photoId));
+ok("A kennt vor dem Abgleich keinen Halter", on("A", () => holders.mediaHoldersOf(photoId)).length === 0);
+ok("A übernimmt B's Eimer", on("A", () => holders.mediaHolderPot.applyUpsert(bItem, { live: true })) === true);
+ok("A nennt B als Halter", JSON.stringify(on("A", () => holders.mediaHoldersOf(photoId))) === '["B"]');
+ok("derselbe Stand noch einmal wird nicht übernommen", on("A", () => holders.mediaHolderPot.applyUpsert(bItem, { live: true })) === false);
+{
+  const own = { deviceId: "A", bucket, ids: [photoId], updatedAt: new Date(Date.now() + 60_000).toISOString() };
+  ok("ein fremd gereichter Stand von A's EIGENEM Eimer wird nie übernommen", on("A", () => holders.mediaHolderPot.applyUpsert(own, { live: true })) === false);
+  const stranger = { deviceId: "Z", bucket, ids: [photoId], updatedAt: new Date().toISOString() };
+  on("A", () => holders.mediaHolderPot.applyUpsert(stranger, { live: true }));
+  ok("ein Gerät außerhalb des Konto-Rosters wird nicht genannt", JSON.stringify(on("A", () => holders.mediaHoldersOf(photoId))) === '["B"]');
+  const wrongBucket = { deviceId: "B", bucket: (bucket + 1) % 64, ids: [photoId], updatedAt: new Date().toISOString() };
+  ok("eine Kennung im falschen Eimer wird abgewiesen", holders.mediaHolderPot.accept(wrongBucket, "B") === false);
+}
+
+// ── 3. B erreichbar → A holt ─────────────────────────────────────────────────
+{
+  const st = on("A", () => retrieval.missingMediaState(photoId));
+  ok("Zustand „reachable“ nennt B mit Namen", st.kind === "reachable" && st.holder.deviceId === "B" && st.holder.name === "Handy");
+  events.length = 0;
+  const t0 = Date.now();
+  const got = await on("A", () => retrieval.retrieveChatMedia({ mediaId: photoId, type: "image", origin: "direct" }));
+  const ms = Date.now() - t0;
+  ok("A holt das Foto ohne Nest", got === true, `${ms} ms`);
+  const stored = await on("A", () => chatMedia.getChatMediaBlob(photoId));
+  const bytes = stored ? new Uint8Array(await stored.arrayBuffer()) : null;
+  ok("abgelegt unter DERSELBEN Id, Bytes gleich", !!bytes && bytes.length === photo.length && Buffer.compare(Buffer.from(bytes), Buffer.from(photo)) === 0);
+  ok("Ankunft wird gemeldet (offene Blase liest neu)", events.some((e) => e.dev === "A" && e.type === chatMedia.CHAT_MEDIA_ARRIVED_EVENT && e.detail?.mediaId === photoId));
+  const aItem = JSON.parse(ls.A.aregoland_media_holders)[`A|${bucket}`];
+  ok("A meldet sich jetzt selbst als Halter", !!aItem && aItem.ids.includes(photoId));
+  ok("nichts im Nest-Speicher von A abgelegt", !idb.A.get("aregoland-nest-bytes")?.size);
+}
+
+// ── 4. B nicht erreichbar ────────────────────────────────────────────────────
+const photo2Id = chatMedia.newChatMediaId();
+await on("B", () => chatMedia.putChatMedia({ id: photo2Id, kind: "photo", origin: "direct", dataUrl, storedAt: new Date().toISOString() }));
+on("A", () => holders.mediaHolderPot.applyUpsert(JSON.parse(ls.B.aregoland_media_holders)[`B|${holders.mediaHolderBucketOf(photo2Id)}`], { live: true }));
+link(false);
+{
+  const st = on("A", () => retrieval.missingMediaState(photo2Id));
+  ok("Zustand „unreachable“ nennt, welches Gerät es hätte", st.kind === "unreachable" && st.holders.length === 1 && st.holders[0].name === "Handy");
+  const t0 = Date.now();
+  const got = await on("A", () => retrieval.retrieveChatMedia({ mediaId: photo2Id, type: "image", origin: "direct" }));
+  ok("Holen ohne erreichbares Gerät: false, ohne Wartezeit", got === false && Date.now() - t0 < 50);
+  globalThis.window.__TAURI_INTERNALS__ = undefined;
+  const web = on("A", () => retrieval.missingMediaState(photo2Id));
+  ok("im Browser: „app-only“ mit Gerät statt eines Knopfs, der nichts kann", web.kind === "app-only" && web.holders[0].deviceId === "B");
+  globalThis.window.__TAURI_INTERNALS__ = {};
+  const unknownId = chatMedia.newChatMediaId();
+  ok("kein Gerät meldet → „none“", on("A", () => retrieval.missingMediaState(unknownId)).kind === "none");
+}
+
+// ── 5. B meldet, hat aber nichts mehr → Absage ───────────────────────────────
+link(true);
+{
+  // B verliert die Bytes an seinem Speicher-Punkt vorbei (so wie ein Bestand vor
+  // dem Anschluss) — seine Meldung steht noch.
+  idb.B.get("aregoland-chat-media").delete(photo2Id);
+  ok("Vorbedingung: B meldet photo2 noch", JSON.parse(ls.B.aregoland_media_holders)[`B|${holders.mediaHolderBucketOf(photo2Id)}`].ids.includes(photo2Id));
+  const t0 = Date.now();
+  const got = await on("A", () => retrieval.retrieveChatMedia({ mediaId: photo2Id, type: "image", origin: "direct" }));
+  const ms = Date.now() - t0;
+  ok("B sagt ab: A gibt sofort auf statt bis zur Frist zu warten", got === false && ms < 1000, `${ms} ms`);
+  ok("B räumt seine falsche Meldung selbst", !JSON.parse(ls.B.aregoland_media_holders)[`B|${holders.mediaHolderBucketOf(photo2Id)}`].ids.includes(photo2Id));
+  ok("A hat nichts abgelegt", await on("A", () => chatMedia.isChatMediaAbsent(photo2Id)));
+}
+
+// ── 6. Gegenproben am Empfang ────────────────────────────────────────────────
+{
+  const sent = [];
+  const origSend = A.sendControl.bind(A);
+  A.sendControl = async (peer, msg) => { sent.push(msg); return origSend(peer, msg); };
+  const pId = chatMedia.newChatMediaId();
+  // Kein Wunsch offen → ein Angebot mit mediaId wird abgelehnt.
+  await on("A", () => A.handleControl({ k: "offer", id: "x1", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 10, chunks: 1, mediaId: pId }, "B"));
+  ok("ungefragtes Angebot → skip", sent.at(-1)?.k === "skip" && A.incoming.size === 0);
+  // Wunsch offen, aber das Angebot kommt von einem nicht gefragten Gerät.
+  const pending = on("A", () => A.fetchChatMedia(pId));
+  await on("A", () => A.handleControl({ k: "offer", id: "x2", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 10, chunks: 1, mediaId: pId }, "Z"));
+  ok("Angebot eines nicht gefragten Geräts → skip", sent.at(-1)?.k === "skip" && !A.incoming.has("x2"));
+  await on("A", () => A.handleControl({ k: "offer", id: "x3", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 100_000, chunks: 999, mediaId: pId }, "B"));
+  ok("falsche Stück-Zahl → skip", sent.at(-1)?.k === "skip" && !A.incoming.has("x3"));
+  A.resolveWantedMedia(pId, null);
+  await pending;
+  A.sendControl = origSend;
+
+  // Verfälschte Bytes: B schickt ein Stück mit anderem (gültig verschlüsseltem) Inhalt.
+  const p3 = chatMedia.newChatMediaId();
+  await on("B", () => chatMedia.putChatMedia({ id: p3, kind: "photo", origin: "direct", dataUrl, storedAt: new Date().toISOString() }));
+  const { encryptBytes } = await import("../src/app/lib/nest/nest-byte-crypto.ts");
+  // Stück 0 wird unterwegs gegen ein gültig verschlüsseltes, aber ANDERES getauscht.
+  const bogus = await encryptBytes(material.key, new Uint8Array(24_000).fill(1));
+  const origChunk = A.handleChunk.bind(A);
+  A.handleChunk = async (payload, from) => origChunk(payload.idx === 0 ? { ...payload, iv: bogus.iv, ct: bogus.ct } : payload, from);
+  const t0 = Date.now();
+  const got = await on("A", () => Promise.race([
+    retrieval.retrieveChatMedia({ mediaId: p3, type: "image", origin: "direct" }),
+    new Promise((r) => setTimeout(() => r("offen"), 2500)),
+  ]));
+  ok("verfälschte Bytes (Fingerabdruck passt nicht) kommen nie an", got !== true && await on("A", () => chatMedia.isChatMediaAbsent(p3)), `${got} nach ${Date.now() - t0} ms`);
+  A.handleChunk = origChunk;
+  A.resolveWantedMedia(p3, null);
+}
+
+// ── 7. 1830c: Nachsenden füllt einen bytelosen Eintrag ───────────────────────
+{
+  const id = chatMedia.newChatMediaId();
+  const existing = { id: "m1", sender: "them", type: "image", mediaId: id };
+  const filled = await on("A", () => chatMedia.fillMissingChatMedia(existing, { type: "image", fileData: dataUrl }, "direct"));
+  const blob = await on("A", () => chatMedia.getChatMediaBlob(id));
+  ok("bytelos + Nachsenden mit Bytes → unter der Id des Eintrags gefüllt", filled === true && !!blob && blob.size === photo.length);
+  const again = await on("A", () => chatMedia.fillMissingChatMedia(existing, { type: "image", fileData: "data:image/jpeg;base64,AAAA" }, "direct"));
+  const still = await on("A", () => chatMedia.getChatMediaBlob(id));
+  ok("liegt schon etwas → nie überschrieben", again === false && still.size === photo.length);
+  const id2 = chatMedia.newChatMediaId();
+  const typeMismatch = await on("A", () => chatMedia.fillMissingChatMedia({ id: "m2", sender: "them", type: "audio", mediaId: id2 }, { type: "image", fileData: dataUrl }, "direct"));
+  ok("anderer Nachrichten-Typ → nicht gefüllt", typeMismatch === false && await on("A", () => chatMedia.isChatMediaAbsent(id2)));
+  const noBytes = await on("A", () => chatMedia.fillMissingChatMedia({ id: "m3", sender: "them", type: "image", mediaId: chatMedia.newChatMediaId() }, { type: "image" }, "direct"));
+  ok("Nachsenden ohne Bytes → nichts", noBytes === false);
+  const src = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/hooks/use-p2p-handlers.ts"), "utf8");
+  const at = src.indexOf("const already = loadHistory(roomId).find((m) => m.id === msgId);");
+  const guard = src.indexOf("already.sender === 'them'", at);
+  const ext = src.indexOf("await externalizeMedia(", at);
+  ok("Empfang: nur ein Eintrag DIESES Kontakts wird gefüllt, und vor dem Ablegen einer neuen Nachricht", at > 0 && guard > at && ext > guard);
+  const gAt = src.indexOf("const alreadyInGroup = msg.senderMsgId");
+  const gGuard = src.indexOf("alreadyInGroup.senderDeviceId === msg.senderDeviceId", gAt);
+  const gExt = src.indexOf("await externalizeMedia(", gAt);
+  ok("Gruppen-Empfang: nur ein Eintrag desselben Absender-Geräts wird gefüllt, vor dem Ablegen", gAt > 0 && gGuard > gAt && gExt > gGuard);
+}
+
+// ── 8. Voll-Stand des Chat-Spiegels trägt Medien-Einträge ohne Bytes ─────────
+{
+  const room = "A:contact-1";
+  const { saveHistory, listHistoryRoomIds } = await import("../src/app/lib/chats.ts");
+  on("A", () => saveHistory(room, [
+    { id: "t1", text: "hallo", sender: "them", timestamp: "2026-01-01T10:00:00.000Z", type: "text" },
+    { id: "p1", text: "", sender: "them", timestamp: "2026-01-01T10:01:00.000Z", type: "image", mediaId: photoId },
+    { id: "old", text: "", sender: "them", timestamp: "2026-01-01T09:00:00.000Z", type: "image", fileData: "data:image/png;base64,AAAA" },
+  ], { mirror: false }));
+  const state = on("A", () => chatMirrorPot.readState()).filter((x) => on("A", () => listHistoryRoomIds()).includes(x.roomId));
+  ok("Voll-Stand: Medien-Eintrag mit mediaId reist mit", state.some((x) => x.message.id === "p1" && x.message.mediaId === photoId && !x.message.fileData));
+  ok("Voll-Stand: Bestand mit Bytes in der Nachricht bleibt draußen", !state.some((x) => x.message.id === "old"));
+}
+
+// ── 9. Quell-Riegel ──────────────────────────────────────────────────────────
+{
+  const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, "..", f), "utf8");
+  const chat = read("src/app/components/ChatScreen.tsx");
+  const space = read("src/app/components/SpacesScreen.tsx");
+  ok("ChatScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(chat));
+  ok("SpacesScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(space));
+  ok("beide Bildschirme nutzen die Fehlt-Stelle", (chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4);
+  const notice = read("src/app/components/MissingMediaNotice.tsx");
+  const reachableAt = notice.indexOf('state.kind === "reachable"');
+  const buttonAt = notice.indexOf("<button");
+  ok("der Knopf steht NUR im erreichbaren Zweig (P16)", reachableAt > 0 && buttonAt > reachableAt && notice.indexOf("<button", buttonAt + 1) === -1);
+  const app = read("src/app/App.tsx");
+  ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(app));
+  const de = JSON.parse(read("src/i18n/locales/de.json"));
+  const mm = de.chat?.mediaMissing ?? {};
+  ok("alle Texte der Fehlt-Stelle stehen auf Deutsch da",
+    ["deviceNamed", "deviceUnnamed", "reachable", "loadAria", "unreachableOne", "unreachableMany", "appOnly", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]));
+}
+
+clearInterval(keep);
+console.log(failed ? `\n${failed} Fehler` : "\nalles grün");
+process.exit(failed ? 1 : 0);

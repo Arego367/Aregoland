@@ -31,7 +31,7 @@ import {
   MAX_UNACKED_SEND_ATTEMPTS,
 } from "@/app/lib/contact-delivery";
 import { askBeforeResend } from "@/app/lib/delivery-ask";
-import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
+import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
@@ -506,7 +506,22 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // ausgebliebener Quittung schickt dieselbe msgId erneut, und auf einem
       // Multi-Device-Konto trifft jede Datei zusätzlich als Spiegel ein.
       // Dieselbe Reihenfolge hält der Spiegel-Pfad ein (`chat-mirror-sync`).
-      if (loadHistory(roomId).some((m) => m.id === msgId)) return;
+      const already = loadHistory(roomId).find((m) => m.id === msgId);
+      if (already) {
+        // 1830c: Steht die Nachricht schon da, aber OHNE Bytes (sie kam über den
+        // eigenen Spiegel), füllt ein Nachsenden des Absenders die Lücke —
+        // sonst ginge die Datei vollständig über die Leitung und würde hier
+        // verworfen. Nur ein Eintrag, den DIESER Kontakt geschrieben hat: sonst
+        // füllte er über eine geratene msgId die Blase einer eigenen Nachricht.
+        // Geprüft wird vor dem Ablegen, abgelegt unter der Id des vorhandenen
+        // Eintrags — es entsteht kein Medium ohne Nachricht.
+        if (already.sender === 'them' && (msg.fileData || msg.fileBlob)) {
+          await fillMissingChatMedia(already, {
+            type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
+          }, 'direct');
+        }
+        return;
+      }
       // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
       // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
       // Bild in den ~5-MB-localStorage und flöge (ungefangen) mit einem
@@ -2630,7 +2645,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // eine frische Id vor der Prüfung ließe jedes Mal Bytes ohne Nachricht
       // zurück. Ohne `senderMsgId` gibt es nichts zu entdoppeln — die Id oben
       // ist dann frisch gewürfelt und kann gar nicht schon dastehen.
-      if (msg.senderMsgId && loadHistory(groupRoomId).some((m) => m.id === msg.senderMsgId)) return;
+      const alreadyInGroup = msg.senderMsgId
+        ? loadHistory(groupRoomId).find((m) => m.id === msg.senderMsgId)
+        : undefined;
+      if (alreadyInGroup) {
+        // 1830c wie im 1:1-Empfang: ein Eintrag ohne Bytes wird aus der zweiten
+        // Zustellung gefüllt. In der Gruppe schreibt jeder Mitglied „them" —
+        // gefüllt wird darum nur ein Eintrag desselben Absender-Geräts.
+        if (
+          alreadyInGroup.sender === 'them' && !!msg.senderDeviceId &&
+          alreadyInGroup.senderDeviceId === msg.senderDeviceId &&
+          (msg.fileData || msg.fileBlob)
+        ) {
+          await fillMissingChatMedia(alreadyInGroup, {
+            type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
+          }, 'direct');
+        }
+        return;
+      }
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
         text: msg.text,

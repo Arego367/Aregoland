@@ -2301,6 +2301,19 @@ SMOKE_TESTS=(
   # vor dem Eintragen (Riegel in `reduceChatMediaToPreview` entschaerft): 3 Checks
   # rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/chat-media-mirror.smoke.mjs
+  # RUECKHOLWEG OHNE NEST (1830): ein eigenes Geraet, dem die Bytes eines
+  # Chat-Anhangs fehlen, holt sie von einem eigenen Geraet, das sie hat — ohne
+  # eingetragene Nest-Adresse. Der echte Byte-Transport laeuft zweimal, ueber eine
+  # Leitung im Speicher, jedes Geraet mit eigenem Speicher. Geprueft: Halter-Topf
+  # (nie ein fremdes Geraet, nie ein zurueckgereichter eigener Eimer), Holen bei
+  # erreichbarem / nicht erreichbarem Halter, Absage statt Frist, ungefragte und
+  # verfaelschte Angebote, Nachsenden fuellt bytelose Eintraege (1830c), Voll-Stand
+  # traegt Medien-Eintraege, keine Blase zeigt mehr endlos „Wird geladen".
+  # Gegenproben vor dem Eintragen (je einzeln, zurueckgedreht): Voll-Stand wieder
+  # ohne Medien -> 1 rot; eigener Eimer von fern uebernommen -> 1 rot; Angebot
+  # ungefragter Geraete angenommen -> 1 rot; Absage `mnone` gestrichen -> 1 rot
+  # (30 s Frist statt 6 ms). Ohne Browser, ~3 s.
+  tests/media-retrieval.smoke.mjs
   # WOLKE AUF DEM EIGENEN PC (Anbieter `aregoland-desktop`): Der Speicher ist ein
   # Ordner auf der Platte, angesprochen ueber die Datei-Schicht der Desktop-Huelle
   # — kein Server, kein Protokoll, also faellt eine Regression hier NICHT durch

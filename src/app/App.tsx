@@ -185,6 +185,7 @@ import { initAccountKeySync } from "@/app/lib/account-key";
 import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { initSpaceMemberDevices } from "@/app/lib/space-member-devices-sync";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
+import { initMediaHolderSync } from "@/app/lib/media-holders";
 import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import { initDesktopCloudRelay } from "@/app/lib/desktop-cloud-relay";
 import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
@@ -1381,7 +1382,7 @@ export default function App() {
       startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
     // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
     // der des Verwalters, nur auf der anderen Seite.
-    initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
+    initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initMediaHolderSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

@@ -173,6 +173,26 @@ export function chatMediaKindOf(type: string | undefined, mime: string | undefin
   return "file";
 }
 
+/**
+ * Wer wissen muss, ob die Bytes eines Mediums HIER liegen (1830: der
+ * Halter-Topf, `media-holders.ts`). Ein Anschluss statt eines Imports, aus
+ * demselben Grund wie `setHistoryMirror` in `chats.ts`: der Speicher-Punkt
+ * meldet jede Änderung selbst, damit kein Schreiber sie vergessen kann — und
+ * `chat-media.ts` zieht den Geräte-Verteiler nicht mit in die Node-Smokes.
+ * `held` heißt: das Volloriginal liegt da. Ein aufs Spiegelbild reduziertes
+ * Medium hält es nicht mehr.
+ */
+type ChatMediaHoldingListener = (id: string, held: boolean) => void;
+let holdingListener: ChatMediaHoldingListener | null = null;
+
+export function setChatMediaHoldingListener(fn: ChatMediaHoldingListener | null): void {
+  holdingListener = fn;
+}
+
+function notifyHolding(id: string, held: boolean): void {
+  try { holdingListener?.(id, held); } catch { /* der Speicher ist geschrieben — die Meldung ist Nebensache */ }
+}
+
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putChatMedia(media: ChatMedia): Promise<void> {
   const db = await openDb();
@@ -182,6 +202,7 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  notifyHolding(media.id, !!(media.blob || media.dataUrl));
 }
 
 /**
@@ -588,6 +609,92 @@ export async function resolveMediaUrl(msg: MediaCarrier): Promise<string | null>
     : `data:${msg.fileMime ?? "application/octet-stream"};base64,${msg.fileData}`;
 }
 
+// ── Fehlende Bytes nachtragen (1830) ────────────────────────────────────────
+
+/**
+ * Feuert, sobald die Bytes eines Mediums nachträglich HIER angekommen sind —
+ * zurückgeholt von einem eigenen Gerät oder durch ein Nachsenden gefüllt. Die
+ * Anzeige-Haken (`use-chat-media.ts`) lesen dann neu; ohne das bliebe eine
+ * offene Blase leer, bis der Chat neu geöffnet wird.
+ */
+export const CHAT_MEDIA_ARRIVED_EVENT = "aregoland-chat-media-arrived";
+
+function announceArrived(id: string): void {
+  try {
+    window.dispatchEvent(new CustomEvent(CHAT_MEDIA_ARRIVED_EVENT, { detail: { mediaId: id } }));
+  } catch { /* kein window (Node-Smoke) */ }
+}
+
+/**
+ * Liegt zu dieser Id GAR NICHTS hier — weder Volloriginal noch Spiegelbild?
+ * Nur dann ist ein Nachtragen richtig: ein Spiegelbild steht mit Erlaubnis
+ * dieses Geräts da (940), und ein Nachtragen hebelte diese Wahl still aus.
+ */
+export async function isChatMediaAbsent(id: string): Promise<boolean> {
+  return !(await getChatMedia(id));
+}
+
+/**
+ * Legt Bytes, die ein EIGENES Gerät geschickt hat, unter DERSELBEN Id ab (1830,
+ * Rückholweg ohne Nest). Dieselbe Größen-Weiche wie beim ersten Ablegen: klein
+ * als DataURL, groß roh als Blob. `kind` kommt aus Nachrichten-Typ und MIME —
+ * das Gerät, das holt, hatte den Eintrag nie im Speicher und kann ihn nicht
+ * nachlesen.
+ */
+export async function storeRetrievedChatMedia(args: {
+  id: string;
+  type?: string;
+  mime: string;
+  origin: ChatMediaOrigin;
+  bytes: Uint8Array;
+}): Promise<void> {
+  const mime = args.mime || "application/octet-stream";
+  const blob = new Blob([args.bytes as BlobPart], { type: mime });
+  const kind = chatMediaKindOf(args.type, mime);
+  if (blob.size >= BLOB_MEDIA_MIN_BYTES) {
+    await putChatMediaBlob({ id: args.id, kind, origin: args.origin, blob, mime });
+  } else {
+    await putChatMedia({
+      id: args.id, kind, origin: args.origin,
+      dataUrl: await blobToDataUrl(blob, mime),
+      storedAt: new Date().toISOString(),
+    });
+  }
+  announceArrived(args.id);
+}
+
+/**
+ * Füllt einen Verlaufs-Eintrag, der ohne Bytes dasteht, aus einer zweiten
+ * Zustellung derselben Nachricht (1830c). Der Empfang entdoppelt an der msgId —
+ * ohne diesen Weg ginge ein Nachsenden des Absenders vollständig über die Leitung
+ * und würde dann verworfen.
+ *
+ * REIHENFOLGE wie beim Empfang: erst geprüft (Eintrag hat eine `mediaId`, hier
+ * liegt zu ihr nichts, die zweite Zustellung trägt Bytes), DANN abgelegt — und
+ * zwar unter der Id des VORHANDENEN Eintrags. So entsteht nie ein Medium ohne
+ * Nachricht. `true`, wenn gefüllt wurde.
+ *
+ * Wer füllen darf, prüft der Aufrufer: beim Empfang vom
+ * Kontakt nur ein Eintrag, den dieser Kontakt geschrieben hat — sonst füllte
+ * er über eine geratene msgId die Blase einer EIGENEN Nachricht mit fremden
+ * Bytes.
+ */
+export async function fillMissingChatMedia<T extends MediaCarrier>(
+  existing: MediaCarrier | undefined,
+  incoming: T,
+  origin: ChatMediaOrigin,
+): Promise<boolean> {
+  if (!existing?.mediaId) return false;
+  if (!incoming.fileData && !incoming.fileBlob) return false;
+  if ((existing.type ?? "text") !== (incoming.type ?? "text")) return false;
+  if (!(await isChatMediaAbsent(existing.mediaId))) return false;
+  const stored = await internalizeMedia({ ...incoming, mediaId: existing.mediaId }, origin);
+  // Ablegen gescheitert → die Bytes hängen noch an der Nachricht; nichts gefüllt.
+  if (stored.fileData || stored.fileBlob) return false;
+  announceArrived(existing.mediaId);
+  return true;
+}
+
 /** Trägt die Nachricht überhaupt ein Medium? (ohne es zu laden) */
 export function hasMedia(msg: MediaCarrier): boolean {
   return !!(msg.mediaId ?? msg.fileData ?? msg.fileBlob);
@@ -854,6 +961,7 @@ export async function deleteChatMedia(ids: string[]): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  for (const id of ids) notifyHolding(id, false);
 }
 
 // ── Sicherung in die eigene Cloud ────────────────────────────────────────────

@@ -256,8 +256,12 @@ ok("Text-Nachricht bleibt unangetastet", !plain.mediaId && plain.text === "hallo
 const { chatMirrorPot, mirrorChatMessage } = await import("../src/app/lib/chat-mirror-sync.ts");
 
 const ROOM_M = "k:l";
-// Der Direkt-Weg war zuerst da: die Nachricht steht schon im Verlauf.
+// Der Direkt-Weg war zuerst da: die Nachricht steht schon im Verlauf, ihre
+// Bytes liegen unter ihrer Id. (Fehlten sie, füllte der Spiegel sie seit 1830c
+// unter GENAU dieser Id nach — das ist kein herrenloses Medium, sondern die
+// Lücke, die geschlossen wird; geprüft in `media-retrieval.smoke.mjs`.)
 saveHistory(ROOM_M, [{ ...msg("dup1"), type: "image", mediaId: "cm-direkt" }]);
+rows.set("cm-direkt", { id: "cm-direkt", kind: "photo", origin: "direct", dataUrl: "data:image/jpeg;base64,DIR", storedAt: "2026-01-01T00:00:00.000Z" });
 const rowsBefore = rows.size;
 const appliedDup = await chatMirrorPot.applyUpsert(
   { roomId: ROOM_M, message: { ...msg("dup1"), type: "image", mediaId: "cm-spiegel", fileData: "data:image/jpeg;base64,DDD" } },

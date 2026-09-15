@@ -11,7 +11,7 @@
  * Paket rein P2P über das Relay; es entsteht KEIN Server-Index der Nachrichten.
  * Best-effort — ein gerade offline gewesenes Schwestergerät holt fehlende
  * Nachrichten beim nächsten Treffen über `chat_messages_snapshot` nach (gedeckelt,
- * ohne Datei-Bytes).
+ * ohne Datei-Bytes — die holt die Blase selbst, siehe unten).
  *
  * KANONISCHE Room-ID: gespiegelt wird unter der kanonischen Room-ID (alle Geräte
  * eines Kontakts bündeln sich in EINE Unterhaltung, resolveCanonicalRoomId / 506h),
@@ -28,8 +28,11 @@
  * Größe/Kosten (EISERNE REGEL): die Live-Spiegel-Nachricht trägt die volle
  * Nachricht inkl. Datei-Bytes; Datei-Spiegel werden aber NICHT in der persistenten
  * Outbox gepuffert (device-sync-outbox.isTransient) — sie laufen rein live. Der
- * Snapshot trägt NIE Datei-Bytes (Media-Einträge werden ausgelassen), bleibt also
- * klein.
+ * Snapshot trägt NIE Datei-Bytes, bleibt also klein: Medien-Einträge reisen dort
+ * nur mit ihrer `mediaId` (1830). Vorher fehlten sie ganz, weil drüben eine
+ * leere Blase gestanden hätte; seit dem Rückholweg ohne Nest sagt die Blase, auf
+ * welchem eigenen Gerät die Bytes liegen, und holt sie von dort
+ * (`media-holders.ts`, `media-retrieval.ts`).
  *
  * MEDIEN-BYTES REISEN, DIE ID BLEIBT: seit die Bytes im Medien-Speicher liegen
  * (`chat-media.ts`), trägt die Nachricht im Verlauf nur noch die `mediaId` — und
@@ -44,13 +47,12 @@
  * Speicher (kein DataURL-Text), und eine 1-TB-Datei als eine Zeichenkette durch
  * den Spiegel zu schieben wäre genau die Grenze, die im Chat gerade gefallen
  * ist. `resolveMediaDataUrl` liefert dafür `null` — die Nachricht wird OHNE
- * Bytes gespiegelt (Text, Zeit und Verlauf stimmen drüben, die Blase bleibt
- * leer). Den geräteübergreifenden Weg für große Dateien holt der gestückelte
- * Transport nach.
+ * Bytes gespiegelt (Text, Zeit und Verlauf stimmen drüben). Die Bytes holt die
+ * Blase dort auf Antippen von einem eigenen Gerät, das sie hat (1830).
  */
 
 import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
-import { hasMedia, resolveMediaDataUrl, internalizeMedia } from "@/app/lib/chat-media";
+import { hasMedia, resolveMediaDataUrl, internalizeMedia, fillMissingChatMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
   saveHistory,
@@ -195,9 +197,9 @@ export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessag
 // ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
 //
 // Insert-only-Topf, Entdopplung nach `message.id`. Voll-Stand: je Room die
-// letzten {@link SNAPSHOT_PER_ROOM} Nachrichten OHNE Datei-Bytes (Media-Einträge
-// werden ausgelassen, statt sie als kaputte Bild-Blase zu spiegeln) — bleibt
-// klein. Ein Spiegel MIT Datei-Bytes läuft nur live (`volatileItem` → keine
+// letzten {@link SNAPSHOT_PER_ROOM} Nachrichten OHNE Datei-Bytes — ein
+// Medien-Eintrag reist nur mit seiner `mediaId`, die Bytes holt die Blase drüben
+// selbst (1830). Bleibt klein. Ein Spiegel MIT Datei-Bytes läuft nur live (`volatileItem` → keine
 // Outbox; eine 5-MB-Base64-Datei würde das localStorage-Kontingent sprengen).
 
 let chatMirrorWired = false;
@@ -227,7 +229,16 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
     // abgelegt. Auf die zeigt dann nie eine Nachricht: kein Löschen erwischt
     // sie (`clearChatLocal` kennt nur, was im Verlauf steht), und in die
     // Sicherung wandern sie trotzdem.
-    if (!isNewInHistory(localRoomId, item.message.id)) return false;
+    if (!isNewInHistory(localRoomId, item.message.id)) {
+      // Steht der Eintrag schon da, aber OHNE Bytes (kam als Voll-Stand oder als
+      // große Datei), füllt ihn ein Spiegel, der die Bytes trägt (1830c). Das
+      // ist keine neue Nachricht — der Verlauf bleibt unberührt.
+      if (isPersistableRoom(localRoomId) && item.message.fileData) {
+        const existing = loadHistory(localRoomId).find((m) => m.id === item.message.id);
+        await fillMissingChatMedia(existing, item.message, "direct");
+      }
+      return false;
+    }
     const message = await internalizeMedia(item.message, "direct");
     // Zweite Prüfung: das `await` oben ist ein Spalt, in dem der Fan-out die
     // Nachricht eingetragen haben kann. Trifft sie GENAU dort ein, liegen ihre
@@ -249,10 +260,13 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
     return true;
   },
   applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
+  // Bestand mit Bytes IN der Nachricht (`fileData`, vor der Trennung) bleibt
+  // draußen: ohne `mediaId` gäbe es drüben nichts, womit die Blase fragen könnte,
+  // und mit den Bytes wäre der Stand nicht mehr klein.
   readState: () =>
     listHistoryRoomIds().flatMap((roomId) =>
       loadHistory(roomId)
-        .filter((m) => !m.mediaId && !m.fileData)
+        .filter((m) => !m.fileData)
         .slice(-SNAPSHOT_PER_ROOM)
         .map((message) => ({ roomId, message })),
     ),

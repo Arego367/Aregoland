@@ -19,6 +19,7 @@ import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import { externalizeMedia, hasMedia } from "@/app/lib/chat-media";
 import { PHOTO_MAX_EDGE } from "@/app/lib/moments";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
+import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
@@ -196,20 +197,6 @@ function formatCallDuration(totalSeconds: number): string {
 
 // ── Audio-Player für Sprachnachrichten ───────────────────────────────────────
 
-/** Ein Medium, das (noch) nicht hier liegt — z.B. weil es gerade erst ankommt. */
-function MediaPlaceholder({ label }: { label: string }) {
-  return (
-    <div
-      className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/10 text-xs opacity-70"
-      role="img"
-      aria-label={label}
-    >
-      <ImageIcon size={16} aria-hidden="true" />
-      <span>{label}</span>
-    </div>
-  );
-}
-
 function ImageBubble({
   msg,
   onPreview,
@@ -253,7 +240,7 @@ function ImageBubble({
       </button>
     );
   }
-  return <MediaPlaceholder label={t('chat.mediaLoading')} />;
+  return <MissingMediaNotice msg={msg} origin="direct" />;
 }
 
 function FileBubble({ msg }: { msg: Message }) {
@@ -268,7 +255,7 @@ function FileBubble({ msg }: { msg: Message }) {
 function PlainFileBubble({ msg }: { msg: Message }) {
   const { t } = useTranslation();
   const url = useMediaUrl(msg);
-  if (!url) return <MediaPlaceholder label={t('chat.mediaLoading')} />;
+  if (!url) return <MissingMediaNotice msg={msg} origin="direct" />;
   return (
     <a
       href={url}
@@ -319,7 +306,7 @@ function VideoFileBubble({ msg }: { msg: Message }) {
       </button>
     );
   }
-  return <MediaPlaceholder label={t('chat.mediaLoading')} />;
+  return <MissingMediaNotice msg={msg} origin="direct" />;
 }
 
 function GalleryThumb({ msg }: { msg: Message }) {
@@ -508,7 +495,8 @@ function AudioMessage({ msg, timestamp }: { msg: Message; timestamp?: string }) 
     }
   };
 
-  if (!blobUrl) return null;
+  // Fehlen die Bytes hier ganz (1830), sagt die Stelle es, statt still leer zu bleiben.
+  if (!blobUrl) return msg.mediaId && !src ? <MissingMediaNotice msg={msg} origin="direct" /> : null;
 
   // Eine schlanke Zeile: Knopf, Regler und Zeiten nebeneinander — die Blase ist
   // damit nur so hoch wie der Abspiel-Knopf. Der Regler streckt sich unsichtbar

@@ -42,7 +42,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
-import { enterTransferGate } from "@/app/lib/transfer-gate";
+import { enterTransferGate, type TransferKind } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
   encryptBytes, decryptBytes, bytesToBase64, base64ToBytes,
@@ -64,6 +64,9 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+// 1830 — Rückholweg ohne Nest: Chat-Anhänge von einem eigenen Gerät holen.
+import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
+import { noteMediaHolding } from "@/app/lib/media-holders";
 
 const ROOM_PREFIX = "nbrtc:";
 /** Rohe Stückgröße vor Verschlüsselung. Verschlüsselt + base64 bleibt < Mesh-Limit. */
@@ -75,6 +78,12 @@ const BUFFER_LOW = 64_000;
 const OFFER_REPLY_TIMEOUT_MS = 20_000;
 /** Auf das Schluss-Ack (gespeichert + Hash geprüft) so lange warten. */
 const ACK_TIMEOUT_MS = 60_000;
+/** Chat-Anhang holen (1830): so lange ohne jedes Lebenszeichen (Angebot, Stück,
+ *  Absage) gilt die Anfrage als gescheitert. Jedes Stück setzt die Frist neu —
+ *  ein großes Video darf dauern, eine stumme Leitung nicht. */
+const MEDIA_IDLE_TIMEOUT_MS = 30_000;
+/** Form einer Chat-Medien-Kennung (`newChatMediaId`: „cm-" + 16 Hex). */
+const CHAT_MEDIA_ID_RE = /^cm-[0-9a-f]{16}$/;
 /** Rückhol-HTTP-Anfragen (Liste/Objekt) hart deckeln, damit ein Speicher-Gerät,
  *  das die Verbindung annimmt aber nicht antwortet, die UI nicht hängen lässt (843). */
 const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
@@ -180,7 +189,8 @@ interface OuterFrame {
 }
 
 type ControlMsg =
-  | { k: "offer"; id: string; hash: string; area: ByteArea; name: string; mime: string; size: number; chunks: number }
+  // `mediaId` (1830): das Angebot beantwortet eine Chat-Anhang-Anfrage (`mreq`).
+  | { k: "offer"; id: string; hash: string; area: ByteArea; name: string; mime: string; size: number; chunks: number; mediaId?: string }
   | { k: "have"; id: string; hash: string }
   | { k: "need"; id: string }
   | { k: "skip"; id: string }
@@ -188,7 +198,14 @@ type ControlMsg =
   // Rückhol-Richtung (843): dieses Gerät BITTET einen Halter um einen Inhalt
   // (Fingerabdruck). Hält der Empfänger ihn, antwortet er mit einem normalen
   // `offer` (→ need → Stücke → ack) — der bestehende Empfangs-Pfad greift.
-  | { k: "req"; id: string; hash: string };
+  | { k: "req"; id: string; hash: string }
+  // Rückholweg ohne Nest (1830): ein Gerät bittet um die Bytes eines
+  // Chat-Anhangs, adressiert über die Medien-Kennung — die ist auf allen eigenen
+  // Geräten dieselbe (`chat-mirror-sync.ts`), ein Fingerabdruck steht dort nie.
+  // Wer ihn hat, antwortet mit einem normalen `offer` (mit `mediaId`); wer nicht,
+  // sagt es (`mnone`), damit der Fragende nicht bis zur Frist wartet.
+  | { k: "mreq"; id: string; mediaId: string }
+  | { k: "mnone"; id: string; mediaId: string };
 
 interface ChunkPayload {
   id: string;
@@ -221,6 +238,19 @@ interface IncomingTransfer {
   persist: boolean;
 }
 
+/** Eine laufende Chat-Anhang-Anfrage (1830). */
+interface WantedMedia {
+  resolve: (got: { bytes: Uint8Array; mime: string } | null) => void;
+  promise: Promise<{ bytes: Uint8Array; mime: string } | null>;
+  timer: ReturnType<typeof setTimeout>;
+  /** Gefragte Geräte — nur deren Angebot/Absage zählt. */
+  asked: Set<string>;
+  /** Geräte, die abgesagt haben. Alle abgesagt → sofort `null`. */
+  refused: Set<string>;
+  /** Von wem gerade empfangen wird (das erste Angebot gewinnt). */
+  from: string | null;
+}
+
 /** Höchstzahl gleichzeitig offener Empfänge (Speicher-Schutz). */
 const MAX_INCOMING = 16;
 /** Ein angefangener Empfang, der so lange keinen Chunk mehr bekam, verfällt. */
@@ -246,6 +276,8 @@ class NestByteTransport {
     timer: ReturnType<typeof setTimeout>;
     promise: Promise<Uint8Array | null>;
   }>();
+  /** Chat-Anhang-Anfragen (1830), je Medien-Kennung. */
+  private wantedMedia = new Map<string, WantedMedia>();
 
   // ── Lebenszyklus ────────────────────────────────────────────────────────────
 
@@ -285,6 +317,8 @@ class NestByteTransport {
     // Offene Rückhol-Wünsche (843) negativ auflösen, sonst hinge fetchViaMesh.
     for (const w of this.wanted.values()) { clearTimeout(w.timer); w.resolve(null); }
     this.wanted.clear();
+    for (const w of this.wantedMedia.values()) { clearTimeout(w.timer); w.resolve(null); }
+    this.wantedMedia.clear();
   }
 
   /** Tote Paar-Raum-Sockets neu aufbauen (App-Vordergrund / Netz-Wiederkehr). */
@@ -446,6 +480,7 @@ class NestByteTransport {
   private async sendToPeer(
     peerId: string, hash: string, area: ByteArea,
     input: { name: string; mime: string; bytes: Uint8Array },
+    opts: { mediaId?: string; gate?: TransferKind } = {},
   ): Promise<boolean> {
     if (!this.mesh) return false;
     const id = crypto.randomUUID();
@@ -460,6 +495,7 @@ class NestByteTransport {
       await this.sendControl(peerId, {
         k: "offer", id, hash, area, name: input.name, mime: input.mime,
         size: input.bytes.length, chunks,
+        ...(opts.mediaId ? { mediaId: opts.mediaId } : {}),
       });
       const reply = await withTimeout(replyP, OFFER_REPLY_TIMEOUT_MS, "skip");
       if (reply === "have") return true;     // Halter hat den Inhalt schon (Dedup).
@@ -467,9 +503,11 @@ class NestByteTransport {
 
       // need → Stücke streamen (mit Backpressure), dann auf Ack warten.
       // Durch die gemeinsame Schleuse (894): das Nest verteilt von selbst und
-      // steht darum hinten an — ein Chat-Foto überholt es.
+      // steht darum hinten an — ein Chat-Foto überholt es. Ein zurückgeholter
+      // Chat-Anhang (1830) steht dort, wo sein Chat steht: auf der anderen Seite
+      // wartet ein Mensch vor der Blase.
       const ackP = new Promise<boolean>((resolve) => { pending.ackResolve.set(peerId, resolve); });
-      const pass = enterTransferGate("nest", "send");
+      const pass = enterTransferGate(opts.gate ?? "nest", "send");
       try {
         for (let i = 0; i < chunks; i++) {
           if (this.stopped) return false;
@@ -583,6 +621,39 @@ class NestByteTransport {
       this.pending.get(msg.id)?.ackResolve.get(fromPeer)?.(msg.ok);
       return;
     }
+    if (msg.k === "mnone") {
+      const w = this.wantedMedia.get(msg.mediaId);
+      if (!w || !w.asked.has(fromPeer)) return;
+      w.refused.add(fromPeer);
+      if (w.refused.size >= w.asked.size) this.resolveWantedMedia(msg.mediaId, null, "refused");
+      return;
+    }
+    // Chat-Anhang-Bitte (1830). Die Leitung ist mit dem Konto-Material
+    // verschlüsselt — hier reden nur eigene Geräte, derselbe Kreis wie beim
+    // Geräte-Abgleich, der die Nachricht selbst schon trägt.
+    if (msg.k === "mreq") {
+      if (typeof msg.mediaId !== "string" || !CHAT_MEDIA_ID_RE.test(msg.mediaId)) return;
+      let media = null;
+      let blob: Blob | null = null;
+      try {
+        media = await getChatMedia(msg.mediaId);
+        blob = media ? await getChatMediaBlob(msg.mediaId) : null;
+      } catch { /* Speicher zu → wie „nicht hier" */ }
+      if (!media || !blob) {
+        // Stand dieses Gerät als Halter in der Liste, stimmt das nicht mehr
+        // (reduziert, gelöscht, vor dem Anschluss verschwunden) — hier
+        // berichtigen, statt die nächste Anfrage wieder herzulocken.
+        noteMediaHolding(msg.mediaId, false);
+        await this.sendControl(fromPeer, { k: "mnone", id: msg.id, mediaId: msg.mediaId });
+        return;
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const mime = media.mime || blob.type || "application/octet-stream";
+      void this.sendToPeer(fromPeer, await sha256Hex(bytes), areaForMime(mime), {
+        name: msg.mediaId, mime, bytes,
+      }, { mediaId: msg.mediaId, gate: media.origin === "space" ? "community" : "menschen" });
+      return;
+    }
     // Rückhol-Bitte (843): ein anderes Gerät fragt nach einem Inhalt. Habe ich
     // ihn, schicke ich ihn per normalem Offer-Weg zurück (offer → need → Stücke
     // → ack). Habe ich ihn nicht, ignoriere ich still — ein anderer Halter
@@ -597,6 +668,28 @@ class NestByteTransport {
       return;
     }
     // Eingehende Offer eines anderen Geräts.
+    if (msg.k === "offer" && msg.mediaId !== undefined) {
+      // Antwort auf MEINE Chat-Anhang-Bitte (1830) — nur von einem gefragten
+      // Gerät, nur das erste Angebot, und nur in der Form, die ein Stück-Zähler
+      // aus der Größe ergibt (sonst hielte ein falsches `chunks` den Empfang offen).
+      const w = this.wantedMedia.get(msg.mediaId);
+      const chunksOk = Number.isInteger(msg.size) && msg.size >= 0 &&
+        msg.chunks === Math.max(1, Math.ceil(msg.size / CHUNK_RAW_BYTES));
+      if (!w || !w.asked.has(fromPeer) || (w.from !== null && w.from !== fromPeer) || !chunksOk) {
+        await this.sendControl(fromPeer, { k: "skip", id: msg.id });
+        return;
+      }
+      w.from = fromPeer;
+      this.touchWantedMedia(msg.mediaId);
+      this.evictStaleIncoming();
+      this.incoming.set(msg.id, {
+        offer: msg, area: msg.area, parts: new Array(msg.chunks), got: 0, fromPeer,
+        touched: Date.now(),
+        persist: false, // abgelegt wird im Chat-Speicher, vom Aufrufer
+      });
+      await this.sendControl(fromPeer, { k: "need", id: msg.id });
+      return;
+    }
     if (msg.k === "offer") {
       // Halte ICH diesen Bereich? Nur dann annehmen — ES SEI DENN, ich habe den
       // Inhalt ausdrücklich zurückgefordert (843: `wanted`), dann nehme ich ihn
@@ -633,6 +726,7 @@ class NestByteTransport {
     const bytes = await decryptBytes(this.material.key, payload.iv, payload.ct);
     if (!bytes) return;
     xfer.touched = Date.now();
+    if (xfer.offer.mediaId) this.touchWantedMedia(xfer.offer.mediaId);
     if (xfer.parts[payload.idx] === undefined) {
       xfer.parts[payload.idx] = bytes;
       xfer.got++;
@@ -661,7 +755,8 @@ class NestByteTransport {
         }
       }
       // Rückhol-Wunsch (843) mit den geprüften Bytes erfüllen — ob abgelegt oder nicht.
-      if (ok) this.resolveWanted(hash, full);
+      if (ok && xfer.offer.mediaId) this.resolveWantedMedia(xfer.offer.mediaId, { bytes: full, mime: xfer.offer.mime }, "ok");
+      else if (ok) this.resolveWanted(hash, full);
     }
     await this.sendControl(fromPeer, { k: "ack", id: payload.id, hash: xfer.offer.hash, ok });
   }
@@ -1064,6 +1159,71 @@ class NestByteTransport {
     const id = crypto.randomUUID();
     for (const p of peers) void this.sendControl(p, { k: "req", id, hash });
     return promise;
+  }
+
+  // ── Rückholweg ohne Nest (1830): Chat-Anhänge von eigenen Geräten ────────────
+
+  /** Läuft der Byte-Transport (native App, Konto geladen)? Ohne ihn geht kein Holen. */
+  isRunning(): boolean {
+    return !this.stopped && !!this.mesh;
+  }
+
+  /**
+   * Holt die Bytes eines Chat-Anhangs von einem eigenen Gerät, das sie hat —
+   * ohne Nest, ohne Server. Gefragt werden ALLE gerade erreichbaren eigenen
+   * Geräte, nicht nur die, die der Halter-Topf nennt: die Liste ist ein Hinweis
+   * (ein Gerät mit älterer App-Fassung meldet sich dort nicht), die Antwort ist
+   * der Beleg. Legt NICHTS ab — das tut der Aufrufer im Chat-Speicher.
+   *
+   * `null`, sobald jedes gefragte Gerät abgesagt hat, keines erreichbar ist
+   * oder die Leitung {@link MEDIA_IDLE_TIMEOUT_MS} lang stumm bleibt.
+   * Der Fingerabdruck im Angebot wird gegen die empfangenen Bytes geprüft
+   * (`handleChunk`): was unterwegs verfälscht wurde, kommt nie an.
+   */
+  fetchChatMedia(mediaId: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+    if (this.stopped || !this.mesh || !this.material || !CHAT_MEDIA_ID_RE.test(mediaId)) {
+      return Promise.resolve(null);
+    }
+    const existing = this.wantedMedia.get(mediaId);
+    if (existing) return existing.promise; // laufende Bitte teilen
+    const peers = this.mesh.reachablePeerIds().filter((id) => id !== this.ownDeviceId);
+    if (!peers.length) return Promise.resolve(null);
+    let resolve!: WantedMedia["resolve"];
+    const promise = new Promise<{ bytes: Uint8Array; mime: string } | null>((r) => { resolve = r; });
+    const w: WantedMedia = {
+      resolve, promise, asked: new Set(peers), refused: new Set(), from: null,
+      timer: setTimeout(() => this.resolveWantedMedia(mediaId, null, "idle"), MEDIA_IDLE_TIMEOUT_MS),
+    };
+    (w.timer as { unref?: () => void }).unref?.();
+    this.wantedMedia.set(mediaId, w);
+    const id = crypto.randomUUID();
+    for (const p of peers) void this.sendControl(p, { k: "mreq", id, mediaId });
+    return promise;
+  }
+
+  private touchWantedMedia(mediaId: string): void {
+    const w = this.wantedMedia.get(mediaId);
+    if (!w) return;
+    clearTimeout(w.timer);
+    w.timer = setTimeout(() => this.resolveWantedMedia(mediaId, null, "idle"), MEDIA_IDLE_TIMEOUT_MS);
+    (w.timer as { unref?: () => void }).unref?.();
+  }
+
+  private resolveWantedMedia(
+    mediaId: string,
+    got: { bytes: Uint8Array; mime: string } | null,
+    why: "ok" | "refused" | "idle" | "stopped" = "stopped",
+  ): void {
+    const w = this.wantedMedia.get(mediaId);
+    if (!w) return;
+    this.wantedMedia.delete(mediaId);
+    clearTimeout(w.timer);
+    // Diagnose (opt-in, auf dem Gerät): wie ein Holen ausging — ohne Kennung
+    // des Mediums, mit gekürzter Geräte-Kennung des Lieferanten.
+    logDiag("sync", "chat media fetch",
+      `result=${why} asked=${w.asked.size} refused=${w.refused.size}` +
+      (w.from ? ` from=${diagShortId(w.from)}` : "") + (got ? ` bytes=${got.bytes.length}` : ""));
+    w.resolve(got);
   }
 
   /** Einen erfüllten Rückhol-Wunsch (843) auflösen. */
