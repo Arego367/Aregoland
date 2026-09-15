@@ -339,6 +339,16 @@ exit 0
 # Vorher lief er ueber ein verkuerztes Fenster gegen die echte Uhr und zeigte in
 # 1 von 30 Laeufen falsch rot: `date +%s` zaehlt in ganzen Sekunden, ein Fenster
 # von 1 s ist darum in Wirklichkeit irgendetwas zwischen fast 0 und 1 s.
+# Attrappe fuer ssh-keyscan: die ersten STUB_KEYSCAN_FEHL Aufrufe bleiben leer
+# (App-Server startet gerade neu, sshd hoert noch nicht), danach ein Host-Key.
+STUB_KEYSCAN = r"""#!/bin/sh
+n=$(( $(cat "$STUB_KEYSCAN_ZAEHLER" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STUB_KEYSCAN_ZAEHLER"
+[ "$n" -le "${STUB_KEYSCAN_FEHL:-0}" ] && exit 1
+echo "[attrappe]:1612 ssh-ed25519 AAAAattrappe"
+exit 0
+"""
+
 STUB_DATE = r"""#!/bin/sh
 jetzt=$(cat "$STUB_UHR" 2>/dev/null || echo 1000000)
 echo "$jetzt"
@@ -346,10 +356,11 @@ echo "$(( jetzt + ${STUB_TAKT:-5} ))" > "$STUB_UHR"
 """
 
 
-def fahre(fehlversuche, modus="drossel", takt="20"):
+def fahre(fehlversuche, modus="drossel", takt="20", keyscan_fehl=0):
     """Den Block gegen die Attrappen fahren.
 
-    Gibt (ausgang, ausgabe, ssh_aufrufe, gewuenschte_pausen, diagnose) zurueck.
+    Gibt (ausgang, ausgabe, ssh_aufrufe, gewuenschte_pausen, diagnose) zurueck;
+    `fahre.keyscans` haelt danach, wie oft ssh-keyscan gerufen wurde.
     Die /tmp-Pfade werden in ein Wegwerf-Verzeichnis umgebogen — sonst
     schriebe der Test in dieselben Dateien wie ein echter Lauf.
 
@@ -365,7 +376,9 @@ def fahre(fehlversuche, modus="drossel", takt="20"):
         code = re.sub(r"\$\{\{[^}]*\}\}", "attrappe", code, count=1)
         code = re.sub(r"\$\{\{[^}]*\}\}", "attrappe.invalid", code, count=1)
         code = code.replace("/tmp/", ordner + "/")
-        for name, inhalt in (("ssh", STUB_SSH), ("sleep", STUB_SLEEP), ("date", STUB_DATE)):
+        os.mkdir(os.path.join(ordner, ".ssh"))
+        for name, inhalt in (("ssh", STUB_SSH), ("sleep", STUB_SLEEP), ("date", STUB_DATE),
+                             ("ssh-keyscan", STUB_KEYSCAN)):
             pfad = os.path.join(ordner, name)
             with open(pfad, "w", encoding="utf-8") as f:
                 f.write(inhalt)
@@ -373,6 +386,10 @@ def fahre(fehlversuche, modus="drossel", takt="20"):
         umgebung = dict(
             os.environ,
             PATH=ordner + os.pathsep + os.environ["PATH"],
+            # ~/.ssh/known_hosts gehoert dem Test, nicht dem, der ihn startet.
+            HOME=ordner,
+            STUB_KEYSCAN_ZAEHLER=os.path.join(ordner, "keyscans"),
+            STUB_KEYSCAN_FEHL=str(keyscan_fehl),
             STUB_UHR=os.path.join(ordner, "uhr"),
             STUB_TAKT=takt,
             STUB_ZAEHLER=os.path.join(ordner, "zaehler"),
@@ -400,6 +417,7 @@ def fahre(fehlversuche, modus="drossel", takt="20"):
                 return standard
 
         aufrufe = int(lies("zaehler", "0").strip() or 0)
+        fahre.keyscans = int(lies("keyscans", "0").strip() or 0)
         pausen = [z for z in lies("pausen").split("\n") if z]
         return (fertig.returncode, fertig.stdout + fertig.stderr,
                 aufrufe, pausen, lies("waechter-diagnose.txt", None))
@@ -420,6 +438,34 @@ if block_da:
            rc == 0 and aufrufe == 1 and pausen == [])
     pruefe("geglueckte Messung schreibt keine Ursachen-Zeile",
            diagnose is None)
+    pruefe("Regelfall holt den Host-Key genau EINMAL", fahre.keyscans == 1)
+
+    # 1b) Fehler #130: geplanter Neustart des App-Servers (29 s, sshd hoert noch
+    #     nicht). Der Host-Key wurde frueher VOR dem Fenster in ~25 s geholt —
+    #     der Waechter brach ab, bevor das Fenster drankam. Jetzt liegt der
+    #     Host-Key im Fenster: drei leere Scans, dann Messung.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(0, keyscan_fehl=3)
+    pruefe("Neustart: drei leere Host-Key-Scans, dann Erfolg → Ausgang 0, kein Ticket",
+           rc == 0 and diagnose is None and aufrufe == 1 and fahre.keyscans == 4)
+    pruefe("Neustart: zwischen den Scans dieselbe Pausen-Treppe (20/30/40)",
+           pausen == ["20", "30", "40"])
+    # Einmal geholt, wird er nicht bei jedem Mess-Versuch neu geholt.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(2, keyscan_fehl=1)
+    pruefe("Host-Key einmal geholt → bei Drossel-Wiederholungen kein neuer Scan",
+           rc == 0 and aufrufe == 3 and fahre.keyscans == 2)
+    # Bleibt der Host-Key das ganze Fenster aus: Aufgabe am Fenster-Ende, der
+    # Grund steht in der Meldung (P14) — und die Drossel wird NICHT behauptet.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(0, keyscan_fehl=10 ** 6)
+    pruefe("Host-Key dauerhaft aus → Ausgang 1 am Fenster-Ende, ssh nie gerufen",
+           rc == 1 and aufrufe == 0 and fahre.keyscans > 3)
+    pruefe("P14: Meldung nennt den fehlenden Host-Key, nicht die Drossel",
+           diagnose is not None and "Host-Key" in diagnose
+           and "vor der Anmeldung" not in diagnose)
+    # Host-Key einmal leer, danach Dauer-Drossel: weder "nur Host-Key" noch
+    # "nur Drossel" — keine Behauptung.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(10 ** 6, keyscan_fehl=1)
+    pruefe("leerer Scan UND Drossel → keine Ursachen-Behauptung",
+           rc == 1 and diagnose is None)
 
     # 2) DIE Regression aus Lauf 3182: fuenf Fehlversuche in Folge. Mit den
     #    frueheren drei Versuchen war hier Schluss — und aus einem 40-Sekunden-

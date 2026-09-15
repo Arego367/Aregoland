@@ -61,15 +61,13 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
-          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
-          keyscan_ok=""
-          for i in 1 2 3 4 5; do
-            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
-            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
-          done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          # Den Host-Key holt der Mess-Schritt, INNERHALB seines Zeitfensters.
+          # Hier stand bis Fehler #130 eine eigene Schleife mit fuenf Versuchen
+          # im 3-s-Takt — zusammen ~25 s. Der geplante Neustart des App-Servers
+          # am 15.09.2026 12:09 UTC dauerte 29 s (sshd wieder da um 12:09:29.7,
+          # letzter Versuch 12:09:29.2): der Waechter brach hier ab, bevor das
+          # 360-s-Fenster unten, das genau so einen Neustart ueberdauern soll,
+          # ueberhaupt drankam, und legte sich mit dem Ticket selbst stumm.
 
       # Nur lesen: Buendel-Commit aus dist-*/build-commit.txt und die Git-Kennung
       # jeder Datei in den laufenden Signaling-Containern. Kein Lock, kein Fetch,
@@ -129,10 +127,29 @@ jobs:
           # an der jemand das Fenster unbemerkt kleiner drehen koennte.
           FENSTER_S=360
           ENDE=$(( $(date +%s) + FENSTER_S ))
+          ZIEL_HOST=${{ secrets.SERVER_HOST }}
           ok=""
           versuch=0
           # Bleibt nur 1, wenn JEDER Fehlversuch die bekannte Drossel war.
           nur_drossel=1
+          # Bleibt nur 1, wenn JEDER Fehlversuch schon am Host-Key scheiterte.
+          nur_host_key=1
+          # Der Host-Key ist Teil der Messung, nicht ihre Vorbedingung: ohne ihn
+          # endet ssh (StrictHostKeyChecking=yes) sofort mit "Host key
+          # verification failed" (Fehler #34), und wer ihn VOR dem Fenster
+          # holt, gibt dort auf, wo das Fenster noch warten wuerde (Fehler #130).
+          host_key=""
+          host_key_holen() {
+            [ -n "$host_key" ] && return 0
+            timeout "$grenze" ssh-keyscan -T 10 -p 1612 "$ZIEL_HOST" > /tmp/ssh_keyscan.out 2>/dev/null || true
+            if [ -s /tmp/ssh_keyscan.out ]; then
+              cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts
+              host_key=1
+              return 0
+            fi
+            echo "ssh-keyscan: kein Host-Key von Port 1612 erhalten" > /tmp/ssh-lauf.log
+            return 1
+          }
           : > /tmp/ssh-diagnose.txt
           rm -f /tmp/waechter-diagnose.txt
 
@@ -154,13 +171,17 @@ jobs:
             # unveraendert durch. Das Urteil unten sieht damit ausschliesslich
             # SSH-Diagnose und haelt einen Fehler der Messung nie faelschlich
             # fuer die Drossel.
-            if timeout "$grenze" ssh -E /tmp/ssh-lauf.log \
+            if ! host_key_holen; then
+              :
+            elif timeout "$grenze" ssh -E /tmp/ssh-lauf.log \
                  -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
                  -o ConnectTimeout=20 -o BatchMode=yes \
-                 ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
+                 ${{ secrets.SERVER_USER }}@"$ZIEL_HOST" 'bash -s' \
                  < .forgejo/scripts/deploy-watchdog-measure.sh > /tmp/geliefert.txt \
                && grep -Eq '^frontend (app|dev) [0-9a-f]{40}$' /tmp/geliefert.txt; then
               ok=1; break
+            else
+              nur_host_key=0
             fi
             # Wegen -E steht SSHs Meldung nicht mehr auf stderr — hier ins
             # Lauf-Log heben, damit weiterhin sichtbar ist, woran es lag.
@@ -193,6 +214,15 @@ jobs:
                 echo 'Erster Griff: steht die SSH-Sperre noch? `nft list table inet aregoland-ssh`'
                 echo 'auf dem App-Server (0 App Modul.md 0.44). Bis 25.08.2026 war die Drossel'
                 echo 'unter der SSH-Flut der Dauerzustand (0.43); Mechanik des Fensters: 0.38.'
+              } > /tmp/waechter-diagnose.txt
+            elif [ "$nur_host_key" = 1 ]; then
+              {
+                echo "Keiner der $versuch Versuche bekam vom App-Server auch nur den **Host-Key**"
+                echo '(ssh-keyscan auf Port 1612 blieb leer). Es kam also nicht einmal eine'
+                echo 'SSH-Begruessung an — nicht der Schluessel, nicht das Skript, nicht der Checkout.'
+                echo "Das hielt ueber die vollen $FENSTER_S Sekunden an, laenger als jeder geplante"
+                echo 'Neustart (gemessen 29-31 s). Erster Griff: laeuft der App-Server, laeuft'
+                echo 'sshd, ist Port 1612 vom Bau-Server erreichbar? Mechanik des Fensters: 0.38.'
               } > /tmp/waechter-diagnose.txt
             fi
             exit 1
