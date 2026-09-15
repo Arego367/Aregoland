@@ -31,6 +31,85 @@ concurrency:
 # die Oberflaeche Fehler #96 / Aufgabe 1476: Deploy 10107 meldete `success` in
 # unter einer Minute, gebaut wurde nichts, /version stand zwei Commits zurueck.
 jobs:
+  # Aufgabe 1910 — UEBERHOLTE LAEUFE LAUFEN GAR NICHT ERST.
+  #
+  # Anlass, gemessen am 15.09.2026: um 17:47 UTC lagen ZEHN deploy.yml-Laeufe in
+  # der Schlange, der aelteste seit 15:57, waehrend Lauf 5218 gerade sein Gate
+  # fuhr. Die Schlange wuchs, weil ein gruener Lauf ~28 min braucht (12,8 min
+  # waren es 2026-08-05) und Commits schneller kommen. Der Runner hat
+  # `capacity: 1`, alles laeuft also nacheinander; die Spitze von main waere
+  # damit erst Stunden spaeter drangewesen. Genau das ist „Deploy-Stillstand",
+  # nur ohne einen einzigen roten Lauf.
+  #
+  # Der Aufwand war dabei fast vollstaendig umsonst: der Job `deploy` unten baut
+  # IMMER `origin/main` (siehe `git reset --hard origin/main` dort), nie den
+  # Commit seines eigenen Laufs. Neun von zehn Laeufen haetten also 28 min lang
+  # einen ueberholten Stand geprueft und danach denselben Stand ausgeliefert wie
+  # der zehnte.
+  #
+  # KEIN `cancel-in-progress: true` als Abhilfe: ein abgebrochener Runner-Job
+  # raeumt den SSH-Gegenpart auf dem Bau-Server NICHT ab (Fehler #66) — der
+  # Waisen-Prozess haelt dann bis zu 2700 s den gemeinsamen Build-Lock, und der
+  # nachfolgende Lauf wartet genau darauf. Hier wird darum nichts abgebrochen,
+  # was schon laeuft; nur was noch WARTET, faellt in Sekunden durch.
+  #
+  # Das Urteil ist dasselbe, das die Melde-Stelle seit 1119 vor jeder Meldung
+  # faellt, und es steht auch nur dort (A22): geschwiegen — und jetzt auch
+  # uebersprungen — wird ausschliesslich, wenn die Spitze von main einen EIGENEN,
+  # noch lebenden Lauf dieses Workflows hat. Jede Unsicherheit heisst „nicht
+  # ueberholt" und damit voller Lauf. Volle Begruendung: run_is_outdated() in
+  # .forgejo/scripts/report-failure.py.
+  ueberholt:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # Der Job belegt den einzigen Runner-Platz. Er tut nichts als einen Checkout
+    # und zwei API-Abfragen; haengt er trotzdem, haengt die ganze Schlange
+    # dahinter — dieselbe Ueberlegung wie beim Deploy-Waechter.
+    timeout-minutes: 5
+    outputs:
+      ueberholt: ${{ steps.pruefen.outputs.ueberholt }}
+    steps:
+      # Anders als in den Jobs unten ist der Checkout hier PFLICHT-nah: ohne das
+      # Skript gibt es kein Urteil. Faellt er aus, ist das kein Abbruch —
+      # `continue-on-error` laesst den Schritt unten laufen, python3 findet die
+      # Datei nicht, und die fehlende Zeile heisst „nicht ueberholt". Der Lauf
+      # laeuft dann voll durch, also genau wie vor diesem Job.
+      - name: Melde-Skript holen
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
+      - name: Ist dieser Stand schon ueberholt?
+        id: pruefen
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # Anmelden darf sich nur, wer wirklich SEINEN Commit prueft und bei
+          # jedem Push auf diesen Branch neu laeuft. Fuer deploy.yml gilt beides
+          # — die volle Begruendung steht beim gleichnamigen Block im Job
+          # `core-flows-gate` weiter unten.
+          TIP_BRANCH: ${{ github.ref_name }}
+          TIP_COMMIT: ${{ github.sha }}
+          TIP_WORKFLOW: deploy.yml
+        run: |
+          ANTWORT="${RUNNER_TEMP:-/tmp}/ueberholt.txt"
+          # Kein `set -e` und ein `|| true`: ein Stolpern des Skripts darf nicht
+          # der Grund sein, warum nicht deployt wird. Es darf aber auch nicht der
+          # Grund sein, warum etwas UEBERSPRUNGEN wird — darum wird unten auf
+          # Gleichheit mit der einen erlaubten Zeile geprueft, nicht auf ein
+          # Suchmuster. Fehlt sie (Skript weg, Netz weg, Ausnahme), heisst es
+          # „nicht ueberholt" und der Lauf faehrt voll durch.
+          python3 .forgejo/scripts/report-failure.py --ueberholt 2>&1 | tee "$ANTWORT" || true
+          if [ "$(tail -n 1 "$ANTWORT")" = 'ueberholt=ja' ]; then
+            echo "ueberholt=ja" >> "$GITHUB_OUTPUT"
+            echo "→ Dieser Commit ist überholt und die Spitze hat einen eigenen Lauf — Gate und Deploy werden übersprungen."
+          else
+            echo "ueberholt=nein" >> "$GITHUB_OUTPUT"
+            echo "→ Dieser Lauf gilt dem aktuellen Stand — Gate und Deploy laufen."
+          fi
+
   # Aufgabe 525 (Anlass 518i/518j) — DEPLOY-GATE fuer die Kern-Ablaeufe.
   # Spielt ANRUF, CHAT, GERAETE-ABGLEICH und ANMELDEN bei JEDEM Push durch, BEVOR
   # deployt wird. Der eigentliche Deploy haengt per `needs` an diesem Job: ist hier
@@ -43,7 +122,8 @@ jobs:
   # Workflows per SSH auf dem Server (Node und Playwright-Browser da; den
   # Vite-Dienst startet Playwright selbst, auf einem eigenen abgeleiteten Port).
   core-flows-gate:
-    if: github.event_name == 'push'
+    needs: ueberholt
+    if: github.event_name == 'push' && needs.ueberholt.outputs.ueberholt != 'ja'
     runs-on: ubuntu-latest
     steps:
       # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
@@ -229,8 +309,8 @@ jobs:
 
   deploy:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
-    needs: core-flows-gate
-    if: github.event_name == 'push'
+    needs: [ueberholt, core-flows-gate]
+    if: github.event_name == 'push' && needs.ueberholt.outputs.ueberholt != 'ja'
     runs-on: ubuntu-latest
     steps:
       # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).

@@ -28,6 +28,16 @@ keine Lauf-Nummer, kein Commit, kein Tag im Titel — die gehoeren in den Body.
 
 Aufruf:
   python3 .forgejo/scripts/report-failure.py /tmp/issue.json
+  python3 .forgejo/scripts/report-failure.py --ueberholt
+
+  Die zweite Form MELDET NICHTS. Sie beantwortet nur dieselbe Frage, die die
+  erste vor dem Melden stellt — „hat dieser Lauf ueberhaupt noch etwas ueber den
+  aktuellen Stand zu sagen?" — und gibt als LETZTE Zeile `ueberholt=ja` oder
+  `ueberholt=nein` aus. Dafuer steht sie hier und nicht in einem eigenen Skript:
+  es ist dasselbe Urteil, und zwei Fassungen davon wuerden auseinanderlaufen
+  (A22). Wer sie braucht: deploy.yml ueberspringt damit Gate UND Deploy eines
+  laengst ueberholten Commits, statt 28 Minuten des einzigen Runner-Platzes
+  darauf zu verbrauchen.
 
   Datei:     {"title": "...", "body": "..."}
   Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues
@@ -283,7 +293,31 @@ def _outdated_check(api, token):
     return False
 
 
+def ueberholt_ausgeben():
+    """Antwortet dem Workflow, ob dieser Lauf schon ueberholt ist.
+
+    Die letzte Zeile ist das Urteil. Nur ein ausdrueckliches `ueberholt=ja`
+    darf drueben etwas ueberspringen — jede Unsicherheit ergibt `nein` und
+    damit den vollen Lauf. Dieselbe Richtung wie ueberall hier: ein Lauf zu
+    viel kostet Zeit, ein Lauf zu wenig laesst main unausgeliefert liegen.
+
+    Stolpert das Skript, kommt gar keine Zeile heraus — auch das liest der
+    Workflow als `nein`, weil er auf Gleichheit mit `ueberholt=ja` prueft und
+    nicht auf ein Suchmuster.
+    """
+    api = (os.environ.get("REPO_API") or "").rstrip("/")
+    token = os.environ.get("FORGEJO_TOKEN") or ""
+    if not api:
+        print("[melden] REPO_API nicht gesetzt — kann nicht auf ueberholt pruefen.")
+        print("ueberholt=nein")
+        return
+    print("ueberholt=%s" % ("ja" if run_is_outdated(api, token) else "nein"))
+
+
 def main():
+    if "--ueberholt" in sys.argv[1:]:
+        ueberholt_ausgeben()
+        return
     pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/issue.json"
     api = (os.environ.get("REPO_API") or "").rstrip("/")
     token = os.environ.get("FORGEJO_TOKEN") or ""

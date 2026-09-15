@@ -134,6 +134,34 @@ async function melden(beschreibung, konfig, env = {}) {
   return { ...mitschrift, ausgabe };
 }
 
+/** Dasselbe Skript in der FRAGE-Form (`--ueberholt`) — es meldet dabei nichts.
+ *
+ * Diese Form fährt deploy.yml VOR dem Gate: sagt sie `ja`, werden Gate und
+ * Deploy übersprungen, statt 28 Minuten des einzigen Runner-Platzes an einen
+ * längst überholten Commit zu geben (Deckblatt 1910). Gelesen wird drüben die
+ * LETZTE Zeile auf Gleichheit — darum prüft der Test sie auch genau so.
+ */
+async function fragen(beschreibung, konfig, env = {}, mitApi = true) {
+  fall = konfig;
+  mitschrift = { issues: [], kommentare: [], pfade: [] };
+  const sauber = { ...process.env };
+  for (const k of Object.keys(sauber)) if (/^(https?|no)_proxy$/i.test(k)) delete sauber[k];
+  const kind = spawn('python3', [SKRIPT, '--ueberholt'], {
+    env: { ...sauber, ...(mitApi ? { REPO_API } : {}), FORGEJO_TOKEN: 'test-token', ...env },
+  });
+  let ausgabe = '';
+  kind.stdout.on('data', (b) => { ausgabe += b; });
+  kind.stderr.on('data', (b) => { ausgabe += b; });
+  kind.on('error', (e) => { ausgabe += `python3 nicht startbar: ${e.message}`; });
+  const code = await new Promise((r) => kind.on('close', r));
+  if (code !== 0) {
+    failed++;
+    console.error(`✗ ${beschreibung}: Skript endete mit ${code}\n${ausgabe}`);
+  }
+  const zeilen = ausgabe.trim().split('\n');
+  return { ...mitschrift, ausgabe, urteil: zeilen[zeilen.length - 1] };
+}
+
 /** Anmeldung zur Überholt-Prüfung, wie deploy.yml sie für das Gate setzt. */
 const ANGEMELDET = { TIP_BRANCH: 'main', TIP_COMMIT: GEPRUEFT, TIP_WORKFLOW: 'deploy.yml' };
 const LAUF_DER_SPITZE = [{ id: 2679, commit_sha: SPITZE, workflow_id: 'deploy.yml', status: 'waiting' }];
@@ -234,6 +262,47 @@ const LAUF_DER_SPITZE = [{ id: 2679, commit_sha: SPITZE, workflow_id: 'deploy.ym
 
   const b = await melden('geschlossenes Ticket zählt nicht', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET);
   ok(b.issues.length === 1, 'ein Rückfall macht weiterhin ein neues Ticket auf');
+}
+
+// ── 6. Die Frage-Form: dasselbe Urteil, nur vorher gestellt ─────────────────
+{
+  // Das Urteil muss die LETZTE Zeile sein und wörtlich stimmen — drüben wird
+  // auf Gleichheit geprüft, nicht auf ein Suchmuster. Ein Diagnose-Satz, der
+  // zufällig „ueberholt" enthält, darf nichts überspringen.
+  const spitze = await fragen('Frage: auf der Spitze', { spitze: GEPRUEFT }, ANGEMELDET);
+  ok(spitze.urteil === 'ueberholt=nein', 'auf der Spitze lautet das Urteil nein');
+  ok(spitze.issues.length === 0 && spitze.kommentare.length === 0,
+    'die Frage-Form meldet NICHTS — auch nicht, wenn sie nein sagt');
+
+  const alt = await fragen('Frage: überholt', { spitze: SPITZE, runs: LAUF_DER_SPITZE }, ANGEMELDET);
+  ok(alt.urteil === 'ueberholt=ja', 'ein überholter Stand mit lebendem Lauf der Spitze sagt ja');
+  ok(alt.issues.length === 0 && alt.kommentare.length === 0,
+    'auch beim ja wird kein Ticket angefasst');
+
+  // Die wichtigere Hälfte, wie oben: JEDE Unsicherheit muss `nein` ergeben,
+  // sonst bleibt ein Stand unausgeliefert liegen, weil ein Lauf sich für
+  // überflüssig hielt.
+  const unsicher = [
+    ['kein Lauf für die Spitze', { spitze: SPITZE, runs: [] }],
+    ['der Lauf der Spitze ist abgebrochen',
+      { spitze: SPITZE, runs: [{ id: 1, commit_sha: SPITZE, workflow_id: 'deploy.yml', status: 'cancelled' }] }],
+    ['für die Spitze läuft nur ein FREMDER Workflow',
+      { spitze: SPITZE, runs: [{ id: 1, commit_sha: SPITZE, workflow_id: 'desktop-autobuild.yml', status: 'waiting' }] }],
+    ['die Spitze ist nicht abrufbar (HTTP 404)', { spitze: SPITZE, branchStatus: 404 }],
+    ['die Laufliste ist unlesbar', { spitze: SPITZE, runsMuell: true }],
+    ['ein Eintrag der Laufliste ist unbrauchbar', { spitze: SPITZE, runsRoh: true, runs: ['kein Objekt'] }],
+  ];
+  for (const [name, konfig] of unsicher) {
+    const r = await fragen(`Frage: ${name}`, konfig, ANGEMELDET);
+    ok(r.urteil === 'ueberholt=nein', `Frage-Form sagt nein: ${name}`);
+  }
+
+  // Nicht angemeldet und gar keine API: beides ist kein Grund zu überspringen.
+  const ohneAnmeldung = await fragen('Frage: nicht angemeldet', { spitze: SPITZE, runs: LAUF_DER_SPITZE });
+  ok(ohneAnmeldung.urteil === 'ueberholt=nein', 'ohne Anmeldung lautet das Urteil nein');
+
+  const ohneApi = await fragen('Frage: ohne REPO_API', { spitze: SPITZE }, ANGEMELDET, false);
+  ok(ohneApi.urteil === 'ueberholt=nein', 'ohne REPO_API lautet das Urteil nein');
 }
 
 server.close();

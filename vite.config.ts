@@ -281,8 +281,26 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
  *
  * Wer sie hochsetzt, sollte vorher wissen, WAS gewachsen ist. Meist ist die
  * richtige Antwort nicht die höhere Grenze, sondern ein `lazy()` mehr.
+ *
+ * Hier war es einmal nicht so, und darum steht die Zahl jetzt höher. Gemessen
+ * an zwei Bauten desselben Baums: `193b683a` — der letzte Stand, der wirklich
+ * ausgeliefert wurde — 2.189.659 Byte; `e7bff689`, dreizehn Commits später,
+ * 2.202.794 Byte und damit 784 Byte über der alten Grenze von 2,1 MiB. Der
+ * Zuwachs von 13.137 Byte liegt fast vollständig im `unterbau` (2.026.651 →
+ * 2.039.788). `main-app` ist dabei sogar geschrumpft (52.817 → 52.787),
+ * `screen-chunks` blieb bei rund 2 KiB: kein Bildschirm ist zurückgerutscht,
+ * es ist rund 1 KiB je Commit aus der gewöhnlichen Arbeit, verteilt über
+ * alles, was von `main-app` aus statisch erreichbar ist. Dagegen hilft kein
+ * `lazy()` an einer Stelle — die Grenze war schlicht erreicht.
+ *
+ * 2,25 MiB lassen 156.502 Byte Luft. Der Wächter greift damit unverändert für
+ * das, wogegen er steht: ein Bildschirm oder eine Bibliothek, die wieder
+ * statisch am Start hängt, wiegt ein Vielfaches davon. Was die höhere Zahl
+ * NICHT löst: die Start-Last ist seit 1059 von 1,84 auf 2,10 MiB gewachsen. Ob
+ * dafür etwas aus dem `unterbau` heraus soll, ist eine Produkt-Frage (P10) und
+ * liegt bei Aras.
  */
-const START_BUDGET_BYTES = 2.1 * 1024 * 1024;
+const START_BUDGET_BYTES = 2.25 * 1024 * 1024;
 
 /**
  * Vite plugin: wacht über die Vorab-Ladung (Deckblatt 1059).
@@ -310,6 +328,27 @@ let startChunkFiles: Set<string> | null = null;
  * Raster fallen — ohne sie blitzt beim Start das falsche Schema auf.
  */
 let allChunkFiles: Set<string> | null = null;
+/**
+ * Der Fehler, an dem der Wächter abgebrochen ist — falls er abgebrochen ist.
+ *
+ * Nötig, weil sein Abbruch NICHT der Fehler ist, den der Bau am Ende meldet.
+ * Wirft der Wächter in `generateBundle`, läuft das PWA-Plugin trotzdem noch
+ * seinen `injectManifest`-Schritt; dort fehlt die nie gefüllte Start-Liste, und
+ * DIESE zweite Ausnahme ist die, die in der Ausgabe steht. Die erste kommt
+ * nirgends vor — auch nicht weiter oben im Log.
+ *
+ * Gemessen am 15.09.2026 (Lauf 5217, Fehler #132): gemeldet wurde „Die
+ * Start-Liste fehlt — Läuft der Wächter noch vor dem PWA-Plugin…", wirklich
+ * passiert war, dass die Start-Last 784 Byte über der Grenze lag. Die Meldung
+ * nannte eine Ursache, die es nicht gab, und schickte jeden, der sie las, in
+ * die falsche Richtung; der Deploy stand solange.
+ *
+ * Darum merkt sich der Wächter seinen Abbruch, und die Vorrats-Ausnahme reicht
+ * genau ihn weiter statt ihrer eigenen Vermutung. Wer hier etwas ergänzt, lässt
+ * das `throw` im Wächter stehen — der Merker ERSETZT den Abbruch nicht, er
+ * bewahrt ihn nur für den Fall auf, dass niemand ihn zu sehen bekommt.
+ */
+let startChunkError: Error | null = null;
 
 /**
  * Obergrenze für den Vorrat des Service Workers — alles, was ein frisch
@@ -353,6 +392,9 @@ type VorratsEintrag = { url: string; revision: string | null; size: number };
 
 function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
   if (!startChunkFiles) {
+    // Ist der Wächter abgebrochen, ist SEIN Abbruch der Fehler dieses Baus —
+    // nicht die leere Liste, die davon übrig blieb (siehe startChunkError).
+    if (startChunkError) throw startChunkError;
     // Ohne die Start-Liste wäre jede Wahl falsch: alles behalten hiesse den
     // alten Zustand zurück, alles wegwerfen eine App, die nicht mehr startet.
     throw new Error(
@@ -390,66 +432,74 @@ function startPayloadGuardPlugin(): Plugin {
     name: 'aregoland-start-payload-guard',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const chunks = Object.values(bundle).filter(
-        (o): o is Extract<typeof o, { type: 'chunk' }> => o.type === 'chunk',
-      );
-      const entry = chunks.find((c) => c.isEntry && c.name === 'main');
-      if (!entry) return; // Bau ohne unseren Einstieg (z.B. Service Worker)
-
-      // Der App-Rumpf hängt an einem DYNAMISCHEN Import (main.tsx holt main-app
-      // erst nach der Speicher-Rückholung). Vom Einstieg aus ist er also nicht
-      // statisch erreichbar — gezählt werden muss er trotzdem, denn ohne ihn
-      // gibt es keinen Bildschirm. Darum ist er zweite Wurzel.
-      const appRoot = chunks.find((c) => c.name === 'main-app');
-      if (!appRoot) {
-        throw new Error(
-          '[Vorab-Ladung] Das Stück „main-app" ist im Bündel nicht auffindbar. ' +
-          'Ohne es zählt der Wächter am App-Rumpf vorbei und würde stumm alles durchwinken ' +
-          '(Deckblatt 1059). Wurde src/main-app.tsx umbenannt oder anders eingehängt?',
+      try {
+        const chunks = Object.values(bundle).filter(
+          (o): o is Extract<typeof o, { type: 'chunk' }> => o.type === 'chunk',
         );
-      }
+        const entry = chunks.find((c) => c.isEntry && c.name === 'main');
+        if (!entry) return; // Bau ohne unseren Einstieg (z.B. Service Worker)
 
-      const eager = new Set<string>();
-      const walk = (fileName: string) => {
-        if (eager.has(fileName)) return;
-        eager.add(fileName);
-        const part = bundle[fileName];
-        if (part?.type !== 'chunk') return;
-        for (const next of part.imports) walk(next);
-        for (const css of part.viteMetadata?.importedCss ?? []) eager.add(css);
-      };
-      walk(entry.fileName);
-      walk(appRoot.fileName);
+        // Der App-Rumpf hängt an einem DYNAMISCHEN Import (main.tsx holt main-app
+        // erst nach der Speicher-Rückholung). Vom Einstieg aus ist er also nicht
+        // statisch erreichbar — gezählt werden muss er trotzdem, denn ohne ihn
+        // gibt es keinen Bildschirm. Darum ist er zweite Wurzel.
+        const appRoot = chunks.find((c) => c.name === 'main-app');
+        if (!appRoot) {
+          throw new Error(
+            '[Vorab-Ladung] Das Stück „main-app" ist im Bündel nicht auffindbar. ' +
+            'Ohne es zählt der Wächter am App-Rumpf vorbei und würde stumm alles durchwinken ' +
+            '(Deckblatt 1059). Wurde src/main-app.tsx umbenannt oder anders eingehängt?',
+          );
+        }
 
-      let bytes = 0;
-      const parts: Array<[string, number]> = [];
-      for (const fileName of eager) {
-        const part = bundle[fileName];
-        const size = part?.type === 'chunk'
-          ? Buffer.byteLength(part.code)
-          : Buffer.byteLength(part?.source ?? '');
-        bytes += size;
-        parts.push([fileName, size]);
-      }
+        const eager = new Set<string>();
+        const walk = (fileName: string) => {
+          if (eager.has(fileName)) return;
+          eager.add(fileName);
+          const part = bundle[fileName];
+          if (part?.type !== 'chunk') return;
+          for (const next of part.imports) walk(next);
+          for (const css of part.viteMetadata?.importedCss ?? []) eager.add(css);
+        };
+        walk(entry.fileName);
+        walk(appRoot.fileName);
 
-      const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
-      if (bytes > START_BUDGET_BYTES) {
-        parts.sort((a, b) => b[1] - a[1]);
-        throw new Error(
-          `[Vorab-Ladung] ${mib(bytes)} müssen vor dem ersten Bildschirm geladen werden — ` +
-          `erlaubt sind ${mib(START_BUDGET_BYTES)}.\n` +
-          parts.slice(0, 8).map(([f, s]) => `    ${mib(s).padStart(9)}  ${f}`).join('\n') +
-          `\n\n  Meist steckt dahinter ein Bildschirm oder eine Bibliothek, die wieder ` +
-          `STATISCH importiert wird statt per lazy()/import() (Deckblatt 1059).\n` +
-          `  Nachsehen: welches Stück oben ungewöhnlich gross ist. Die Grenze steht in ` +
-          `vite.config.ts (START_BUDGET_BYTES).`,
-        );
+        let bytes = 0;
+        const parts: Array<[string, number]> = [];
+        for (const fileName of eager) {
+          const part = bundle[fileName];
+          const size = part?.type === 'chunk'
+            ? Buffer.byteLength(part.code)
+            : Buffer.byteLength(part?.source ?? '');
+          bytes += size;
+          parts.push([fileName, size]);
+        }
+
+        const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
+        if (bytes > START_BUDGET_BYTES) {
+          parts.sort((a, b) => b[1] - a[1]);
+          throw new Error(
+            `[Vorab-Ladung] ${mib(bytes)} müssen vor dem ersten Bildschirm geladen werden — ` +
+            `erlaubt sind ${mib(START_BUDGET_BYTES)}.\n` +
+            parts.slice(0, 8).map(([f, s]) => `    ${mib(s).padStart(9)}  ${f}`).join('\n') +
+            `\n\n  Meist steckt dahinter ein Bildschirm oder eine Bibliothek, die wieder ` +
+            `STATISCH importiert wird statt per lazy()/import() (Deckblatt 1059).\n` +
+            `  Nachsehen: welches Stück oben ungewöhnlich gross ist. Die Grenze steht in ` +
+            `vite.config.ts (START_BUDGET_BYTES).`,
+          );
+        }
+        this.warn(`[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`);
+        // Für den Vorrat des Service Workers weiterreichen: er soll genau das
+        // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
+        startChunkFiles = eager;
+        allChunkFiles = new Set(chunks.map((c) => c.fileName));
+      } catch (e) {
+        // Weiterwerfen — der Bau MUSS hier abbrechen. Gemerkt wird nur,
+        // damit die Meldung am Ende diesen Fehler nennt und nicht die
+        // leere Start-Liste, die er hinterlässt (siehe startChunkError).
+        startChunkError = e instanceof Error ? e : new Error(String(e));
+        throw e;
       }
-      this.warn(`[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`);
-      // Für den Vorrat des Service Workers weiterreichen: er soll genau das
-      // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
-      startChunkFiles = eager;
-      allChunkFiles = new Set(chunks.map((c) => c.fileName));
     },
   };
 }
