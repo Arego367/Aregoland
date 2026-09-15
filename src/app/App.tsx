@@ -2728,7 +2728,7 @@ export default function App() {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
-        park: (t) => { savePendingMessage(t.roomId, msgId, text, data.roomId); },
+        park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId),
         wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });
       return out.delivered ? 'delivered' : 'pending';

@@ -142,6 +142,15 @@ function ok(cond, msg) {
 }
 
 const ICH = "aaaaaaaaaaaaaaaaaaaaaaaa";
+// 1817: Die Text-Warteschlange liegt im reisenden Topf und wird je ZIEL-GERAET
+// gefuehrt — dafuer muss dieses Geraet wissen, wer es ist. Vorher lag sie unter
+// dem rohen Raum-Namen und kam ohne Identitaet aus. Darum raeumt kein Fall mehr
+// blank, sondern ueber `frischerSpeicher()`.
+function frischerSpeicher() {
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+}
+frischerSpeicher();
 /** 16 Mitglieder — dieselbe Zahl, mit der 1846 den Abbruch gefahren hat. */
 const MITGLIEDER = Array.from({ length: 16 }, (_, i) => `b${String(i).padStart(23, "0")}`);
 const GRUPPE = "group-kreis-1";
@@ -241,7 +250,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 
 // ── Abschnitt 2: „vor dem Senden" meint den GANZEN Fanout (1846) ────────────
 {
-  store.clear();
+  frischerSpeicher();
   const draht = kreisDraht("m-1", "Hallo Kreis", { abbruchNach: 3 });
   let geworfen = false;
   try { await deliver("group-message", anfrage, draht); } catch { geworfen = true; }
@@ -256,7 +265,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   // wird dieselbe Runde mit der ALTEN Reihenfolge, von Hand nachgestellt:
   // vormerken unmittelbar vor DEM EIGENEN Senden. Sie ist spaltenrichtig
   // („before-send") und verliert trotzdem 13 Mitglieder.
-  store.clear();
+  frischerSpeicher();
   let n = 0;
   try {
     for (const m of MITGLIEDER) {
@@ -273,7 +282,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   // darueber trivial erfuellen, indem man einfach mehrfach sendet — und bei
   // einem 1-MB-Foto ist ein zweiter Durchgang je Mitglied genau der Preis, den
   // die Warteschlange nicht kosten darf.
-  store.clear();
+  frischerSpeicher();
   const heil = kreisDraht("m-3", "Hallo Kreis");
   await deliver("group-message", { ...anfrage, receiptId: "m-3" }, heil);
   const gesendetAn = heil.spur.filter((s) => s.startsWith("send:"));
@@ -300,7 +309,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 // braucht jemanden, der ihren Eintrag nach gelungenem Senden wieder wegnimmt —
 // sonst ginge bei jedem Wiederverbinden alles noch einmal hinaus.
 {
-  store.clear();
+  frischerSpeicher();
   const geparkt = new Set();
   const entparkt = new Set();
   const bereichsDraht = {
@@ -402,7 +411,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 // keiner mehr. Nicht „einer hat sie" — das waere eine Aussage ueber ein fremdes
 // Geraet (**P9**), und aus ihr liesse sich „drei von fuenf" ablesen.
 {
-  store.clear();
+  frischerSpeicher();
   const fuenf = MITGLIEDER.slice(0, 5);
   for (const m of fuenf) savePendingMessage(deriveRoomId(ICH, m), "m-2", "Hallo", GRUPPE);
 

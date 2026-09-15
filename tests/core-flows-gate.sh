@@ -5945,6 +5945,23 @@ SMOKE_TESTS=(
   #        eine Zahl von hier sagt nichts darueber, wie er dort ausfaellt
   #        (Card 0.54).
   tests/kreis-haltbarkeit.smoke.mjs
+  # DIE REISENDE ZUSTELL-WARTESCHLANGE (1817, Card 0.79). Eine haengende
+  #        Zustellung liegt nicht mehr nur auf dem Geraet, das sie angelegt hat:
+  #        sie steht im Topf `delivery_order` und reist auf die eigenen anderen
+  #        Geraete. Dieser Lauf haelt die vier Zusagen, ohne die der Umbau
+  #        gefaehrlich waere: die ADRESSE ist das Ziel-GERAET (ein Paar-Raum
+  #        traegt die eigene Kennung und koennte nicht reisen — das Schwester-
+  #        geraet findet den Auftrag unter SEINEM Raum wieder); die KENNUNG
+  #        reist unveraendert (darauf entdoppelt der Empfaenger, und darauf steht
+  #        die Entscheidung, eine Bremse statt einer Sperre zu bauen); die
+  #        ERKENNUNG laesst ein Schwestergeraet erst zustellen, wenn der
+  #        Empfaenger es zuordnen kann (sonst saehe er einen FREMDEN, nicht ein
+  #        Doppel); und der ZAEHLER verliert beim gleichzeitigen Zustellen keinen
+  #        Versuch — je Geraet ein eigenes Fach, zusammengefuehrt mit `max`,
+  #        gemessen in BEIDEN Richtungen. Ohne die letzte Zeile duerfte der
+  #        Deckel nicht kontoweit sein: reines Last-Write-Wins wuerfe einen
+  #        Versuch weg, und aus acht wuerden unbemerkt mehr.
+  tests/delivery-queue.smoke.mjs
   # WOHER EIN SENDE-AUSWEIS KOMMT (1661 Schritt E, als Wert seit 1825p,
   #        Card 0.57/0.68 — S12). Die Sende-Wege des P2PManager, die zu einer
   #        Zeile der Zustell-Tabelle gehoeren, senden nur mit einem AUSWEIS aus

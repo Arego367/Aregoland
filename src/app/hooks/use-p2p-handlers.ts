@@ -161,6 +161,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
+import { loadOrders, mayIDeliver, mayTryNow, noteIntroduced } from "@/app/lib/delivery-queue";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -852,7 +853,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 941: mit dem Empfänger bauen, damit die von mir vergebenen Geräte-Namen
       // (peerProfiles) nur an dessen Konto gehen.
       const msg = await buildMyDeviceRosterMessage(peerId);
-      if (msg) await manager.sendDeviceRoster(roomId, msg);
+      if (!msg) return;
+      const raus = await manager.sendDeviceRoster(roomId, msg);
+      // 1817: Ging die BEGLAUBIGTE Konto-Liste wirklich hinaus, kann die
+      // Gegenseite ab jetzt jedes Gerät dieses Kontos zuordnen — auch meine
+      // Schwestergeräte, die sich selbst nie vorstellen könnten (sie nimmt eine
+      // Liste nur von einem Gerät an, das sie schon kennt). Genau diese Tatsache
+      // braucht die Erkennung vor dem Zustellen, und sie reist mit.
+      if (raus) noteIntroduced(peerId);
     }
 
     // 541a: Gruppen-Lifecycle-Events (Einladung, Mitglied-Hinzu/-Entf,
@@ -1276,7 +1284,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const deliveredGroup: Array<{ msgId: string; groupId: string }> = [];
           const cappedRemove: string[] = [];       // 802: Einträge am Attempts-Deckel → raus
           const expired: string[] = [];
+          // 1817: Der Topf-Eintrag neben der Ansicht — er trägt, was die
+          // Ansicht nicht braucht und die zwei Regeln unten brauchen: wer den
+          // Auftrag angelegt hat (Erkennung) und wer zuletzt einen Versuch
+          // gemacht hat (Bremse).
+          const orders = new Map(
+            (flushPeerId ? loadOrders(flushPeerId) : []).map((o) => [o.receipt, o] as const),
+          );
           for (const item of pending) {
+            const order = orders.get(item.msgId);
+            // ERKENNUNG VOR ZUSTELLUNG (1817k). Ein Gerät stellt nur an einen
+            // Empfänger zu, der es dem richtigen Konto zurechnen kann; sonst
+            // sieht der Empfänger keinen Doppel-Eintrag, sondern einen FREMDEN.
+            // „Nein" heißt: der Eintrag bleibt liegen und das bekannte Gerät
+            // stellt zu, wenn es zurückkommt — also genau das Verhalten von
+            // heute, kein Rückschritt.
+            if (order && !mayIDeliver(order)) continue;
+            // DIE BREMSE, KEIN SCHLOSS (1817f). Hat ein anderes eigenes Gerät
+            // gerade einen Versuch gemacht, fange ich nicht auch noch an. Ist
+            // der Abgleich noch nicht durch, stellen zwei zu — das kostet Bytes
+            // und ist beim Empfänger unsichtbar (gemessen, 1801s §1): entdoppelt
+            // wird beim Ablegen über die Kennung, und die reist mit dem Auftrag.
+            // Übersprungen heißt nicht verloren: der nächste Anstoß nimmt den
+            // Eintrag wieder mit, und der Verlauf ordnet nach Zeitstempel.
+            if (order && !mayTryNow(order)) continue;
             if (item.groupId) {
               if (!flushMe || !flushPeerId) break;
               const members = loadGroupMembers(item.groupId);

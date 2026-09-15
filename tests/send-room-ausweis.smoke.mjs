@@ -580,15 +580,31 @@ for (const [weg, zeile] of AUSNAHMEN) {
 // Der Ausweg aus **P5**: was keine Zeile hat, meldet nicht. Die Aufzaehlung
 // stand in Card 0.68, wurde von Hand gepflegt und war um vier Wege veraltet
 // (Befund des Pruefers, 1825an). Jetzt steht sie im Code und wird hier aus den
-// Nachsende-Bloecken abgeleitet: Flush-Ketten und Delta-Nachlieferer der vier
-// Module, die wiederholen.
+// Nachsende-Bloecken abgeleitet: Flush-Ketten und Delta-Nachlieferer.
+//
+// 1817: UND ZWAR AUS DEM GANZEN BAUM, nicht aus vier von Hand gepflegten
+// Pfaden. Bis hierher stand die Liste der Module hier als Array — derselbe
+// Fehler eine Ebene hoeher als der, den dieser Block fangen soll: ein
+// Nachsende-Lauf in einem NEUEN Modul machte den Halt nicht rot, er schaute nur
+// woanders hin. Gemessen findet die baumweite Ableitung heute genau dieselben
+// Dateien; der Unterschied zeigt sich erst morgen, und genau dann soll er sich
+// zeigen. Die vier bekannten stehen als ANKER daneben: verschwindet eine aus
+// der Ableitung, ist die Ableitung kaputt und nicht der Baum sauber.
 {
-  const NACHSENDE_MODULE = [
+  const ANKER_MODULE = [
     "src/app/hooks/use-p2p-handlers.ts",
     "src/app/lib/calendar-invitations.ts",
     "src/app/lib/task-invitations.ts",
     "src/app/lib/contact-delivery.ts",
   ];
+  const NACHSENDE_MODULE = alleQuellen("src").filter((f) => {
+    const t = readFileSync(f, "utf8");
+    return /(?:async function|function|const)\s+\w*(?:[Ff]lush|[Rr]ebuild)\w*\s*[=(]/.test(t)
+      || /registerContactRebuilder\(/.test(t);
+  });
+  for (const a of ANKER_MODULE) {
+    ok(NACHSENDE_MODULE.includes(a), `Anker: die Ableitung findet ${a.split("/").pop()}`);
+  }
   const blockText = (text, ab) => {
     const start = text.indexOf("{", ab);
     if (start < 0) return "";

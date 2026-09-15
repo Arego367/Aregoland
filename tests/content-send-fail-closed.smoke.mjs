@@ -207,6 +207,10 @@ const { recordContactSend, markPacketSent, packetKey, wasRecentlySent } =
   await import('../src/app/lib/contact-delivery.ts');
 
 const ROOM = 'devA:devB';
+// 1817: Die Text-Warteschlange liegt im reisenden Topf und wird je ZIEL-GERAET
+// gefuehrt — dafuer muss dieses Geraet wissen, wer es ist. Vorher lag sie unter
+// dem rohen Raum-Namen und kam ohne Identitaet aus.
+localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'devA', keyType: 'jwk' }));
 
 /** Leitung: `verified: false` = frische ECDH-Leitung → der Riegel greift. */
 function makeManager(line) {

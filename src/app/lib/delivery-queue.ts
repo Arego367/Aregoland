@@ -1,0 +1,470 @@
+/**
+ * The travelling delivery queue — a pending delivery is no longer stuck on the
+ * device that created it (Deckblatt 1817).
+ *
+ * THE POINT. Until now every one of the ~34 outboxes was `stays: "transport"`:
+ * whatever waits, waits on THIS phone. A phone in the cupboard therefore held
+ * up every delivery it had accepted, for as long as it stayed there. Here the
+ * pending order travels over the device sync like any other data of this
+ * person, and any of my own devices can deliver it.
+ *
+ * WHAT TRAVELS IS THE ORDER, NOT THE ENVELOPE. A finished, signed envelope is
+ * bound to the device that built it and cannot travel (**S3** — no private key
+ * ever leaves a device). What travels is what a sister device needs to sign and
+ * encrypt the thing again with ITS OWN keys: the kind, the target, the receipt
+ * identifier and the payload.
+ *
+ * THE ADDRESS IS THE TARGET DEVICE, NOT THE ROOM. Every existing outbox is
+ * keyed by the pair room `sort([myDevice, targetDevice])` — a key that contains
+ * the SENDER. On a sister device the same path to the same person is a
+ * different string, so a travelling entry cannot carry it. It carries the
+ * target device instead; each of my devices derives its own room from it.
+ *
+ * THREE RULES GOVERN WHO SENDS, AND ALL THREE ARE CHECKED LOCALLY — no device
+ * ever waits for an answer from a sister device, because they see each other
+ * only sporadically:
+ *
+ *  1. **The identifier travels and is never re-minted** ({@link DeliveryOrder.receipt}).
+ *     The recipient de-duplicates on it when storing, measured over two devices
+ *     of one account (1801s §1, 1817i). A device that minted a fresh identifier
+ *     when resending would turn an invisible duplicate into a visible one and
+ *     break the very condition this design stands on.
+ *  2. **The brake** ({@link mayTryNow}) — not a lock. Whoever delivers writes
+ *     the attempt into the entry; a sister device starts only after it has seen
+ *     no attempt for {@link BRAKE_MS}. If the sync has not caught up, two
+ *     devices deliver, and that costs bytes, not correctness. A brake that
+ *     grips too late costs one delivery; a lock that opens too late costs THE
+ *     delivery.
+ *  3. **Recognition before delivery** ({@link mayIDeliverTo}) — a sister device
+ *     delivers only to a recipient who can attribute it to the right account.
+ *     A recipient who cannot sees a STRANGER, not a duplicate, and that is
+ *     worse than waiting (**R1**). Cannot be established: the entry stays and
+ *     the known device delivers when it comes back — exactly today's behaviour,
+ *     so no regression.
+ *
+ * THE COUNTER IS PER ACCOUNT, AND IT CANNOT LOSE AN INCREMENT. The cap of
+ * {@link MAX_UNACKED_SEND_ATTEMPTS} was always meant as a total, not as a
+ * number per phone — with ten devices it would otherwise be eighty attempts
+ * against someone who may well have blocked us. Plain last-write-wins would
+ * drop a concurrent increment and quietly turn eight into more, so the counter
+ * is a map PER DEVICE, merged with `max` ({@link mergeCounters}): every device
+ * only ever writes its own slot, and the total is the sum. In doubt one attempt
+ * too few, never one too many.
+ *
+ * WHAT STAYS OUT. The device-sync outbox (`device-sync-outbox.ts`) — it IS the
+ * sync between my own devices; letting it travel would build a loop. And the
+ * diagnostics: what a device measures about its own resending stays on it
+ * (**R10**, **S14**); only the attempt COUNTER travels, because without it the
+ * diagnostics card would restart at attempt 2 on every device and lie.
+ */
+
+import { definePot, registerSyncPot, syncUpsert, syncRemove, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { readLocalList, writeLocal, localKey } from "@/app/lib/local-store";
+import { loadIdentity } from "@/app/auth/identity";
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+
+const ORDERS_KEY = localKey("aregoland_delivery_queue", {
+  travels: "pot",
+  pot: "delivery_order",
+});
+const INTRO_KEY = localKey("aregoland_delivery_intro", {
+  travels: "pot",
+  pot: "delivery_intro",
+});
+
+const POT_DELIVERY_ORDER = definePot<DeliveryOrder>("delivery_order");
+const POT_DELIVERY_INTRO = definePot<DeliveryIntro>("delivery_intro");
+
+/** Fires after every change — local or arrived over the sync. */
+export const DELIVERY_QUEUE_CHANGED = "aregoland-delivery-queue-changed";
+
+/**
+ * How long a sister device keeps its hands off after someone else's attempt.
+ *
+ * Derived, not chosen: an attempt note reaches a sister device over the mesh
+ * live, and at worst with the self-heal tick (`PERIODIC_HEAL_MS`, 30 s). On top
+ * of that the delivering device is still waiting for its receipt — up to 30 s
+ * for a file (`FILE_DELIVERY_ACK_TIMEOUT_MS`). 30 + 30, plus one more heal tick
+ * as headroom, is 90 s.
+ *
+ * It sits BESIDE the local throttle in `contact-delivery.ts`
+ * (`RESEND_THROTTLE_MS`, 15 s), it does not replace it: that one is in memory
+ * and keyed by the pair room, so it carries the sender's own device id and
+ * cannot travel. The local one grips first and guards against two resend paths
+ * on the SAME device; this one guards against two DEVICES.
+ */
+export const BRAKE_MS = 90_000;
+
+/** A delivery that is waiting — the order, not the envelope. */
+export interface DeliveryOrder {
+  /** `<target>|<receipt>` — the same string on every device of this account. */
+  id: string;
+  /** The row of the delivery door this went out under. */
+  kind: DeliveryKind;
+  /** The TARGET DEVICE. Never a room (see the head of this file). */
+  target: string;
+  /** What the recipient acknowledges — minted once, never re-minted. */
+  receipt: string;
+  /** What a sister device needs to sign and send this again. */
+  order: Record<string, unknown>;
+  /** ISO — when this was first queued. A re-queue leaves it standing. */
+  queuedAt: string;
+  /**
+   * The device that created the order — and therefore the one device the target
+   * demonstrably knows: the order arose while this device was delivering to it
+   * through an established pair room. It is the fallback of
+   * {@link mayIDeliver}, and it is what keeps this rebuild free of a regression.
+   */
+  createdBy: string;
+  /** ISO — last real change, the field the sync orders by. */
+  updatedAt: string;
+  /** Successful send runs without a receipt, per device. Merged with `max`. */
+  attemptsBy: Record<string, number>;
+  /** ISO of the last attempt, per device. Merged with `max`. Drives the brake. */
+  triedBy: Record<string, string>;
+}
+
+/**
+ * „This target can attribute my account" — the fact rule 3 stands on.
+ *
+ * A sister device cannot introduce ITSELF: the recipient accepts a device list
+ * only from a device it already knows (`isRosterPeer`). So the only device that
+ * can establish the fact is one the recipient already knows — and then it says
+ * so here, and the note travels like the order next to it.
+ *
+ * This is my own devices speaking for each other, which is exactly the trust
+ * model of the device sync (all linked devices are the same person). It is NOT
+ * a claim from outside: nothing a stranger sends can write this pot.
+ */
+export interface DeliveryIntro {
+  /** The target device the attested account list went to. */
+  id: string;
+  updatedAt: string;
+}
+
+function emitChanged(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(DELIVERY_QUEUE_CHANGED)); } catch { /* no window */ }
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function myDeviceId(): string {
+  return loadIdentity()?.deviceId ?? "";
+}
+
+export function orderId(target: string, receipt: string): string {
+  return `${target}|${receipt}`;
+}
+
+function readOrders(): DeliveryOrder[] {
+  return readLocalList<DeliveryOrder>(ORDERS_KEY).filter(
+    (o): o is DeliveryOrder => !!o && typeof o.id === "string" && typeof o.target === "string",
+  );
+}
+
+function writeOrders(list: DeliveryOrder[]): boolean {
+  const written = writeLocal(ORDERS_KEY, JSON.stringify(list));
+  emitChanged();
+  return written;
+}
+
+/**
+ * Per-device counters merged with `max` — the reason the account-wide cap holds.
+ *
+ * Every device writes only its own slot, so two devices delivering at the same
+ * moment cannot overwrite each other; taking the larger of the two is then
+ * simply „whatever really happened". A plain last-write-wins on one number
+ * would drop one of the increments, and the cap would let through more than
+ * eight attempts without anyone noticing.
+ */
+function mergeCounters<T extends string | number>(
+  mine: Record<string, T> | undefined,
+  theirs: Record<string, T> | undefined,
+): Record<string, T> {
+  const out: Record<string, T> = { ...(mine ?? {}) };
+  for (const [dev, v] of Object.entries(theirs ?? {})) {
+    const have = out[dev];
+    if (have === undefined || v > have) out[dev] = v;
+  }
+  return out;
+}
+
+/** The total number of attempts across all my devices — what the cap reads. */
+export function attemptsOf(order: DeliveryOrder): number {
+  return Object.values(order.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
+}
+
+/** The waiting orders for one target device, oldest first. */
+export function loadOrders(target: string): DeliveryOrder[] {
+  if (!target) return [];
+  return readOrders()
+    .filter((o) => o.target === target)
+    .sort((a, b) => (a.queuedAt < b.queuedAt ? -1 : a.queuedAt > b.queuedAt ? 1 : 0));
+}
+
+/** Every target device that has something waiting. */
+export function targetsWithOrders(): string[] {
+  return Array.from(new Set(readOrders().map((o) => o.target))).filter(Boolean);
+}
+
+/**
+ * Queue an order — idempotent per {@link orderId}.
+ *
+ * An entry that is already there stays untouched, counters included: the door
+ * parks before sending and a retry may call this again, and a reset counter
+ * would lift the cap every time.
+ *
+ * `false` means exactly „nothing was parked here" and the delivery door carries
+ * it into its result — a caller that cannot park says so rather than leaving a
+ * silent yes behind (**P16**).
+ */
+export function enqueueOrder(
+  kind: DeliveryKind,
+  target: string,
+  receipt: string,
+  order: Record<string, unknown>,
+): boolean {
+  if (!target || !receipt) return false;
+  const id = orderId(target, receipt);
+  const all = readOrders();
+  if (all.some((o) => o.id === id)) return true; // liegt schon — vorgemerkt ist vorgemerkt
+  const entry: DeliveryOrder = {
+    id, kind, target, receipt, order,
+    queuedAt: nowIso(), updatedAt: nowIso(), createdBy: myDeviceId(),
+    attemptsBy: {}, triedBy: {},
+  };
+  all.push(entry);
+  if (!writeOrders(all)) return false; // nothing stored ⇒ nothing announced (1409f)
+  syncUpsert(POT_DELIVERY_ORDER, entry);
+  return true;
+}
+
+/** Change the payload of a waiting order (an edit before the delivery). */
+export function updateOrder(
+  target: string,
+  receipt: string,
+  patch: (order: Record<string, unknown>) => Record<string, unknown>,
+): void {
+  const id = orderId(target, receipt);
+  const all = readOrders();
+  const idx = all.findIndex((o) => o.id === id);
+  if (idx < 0) return;
+  const next: DeliveryOrder = { ...all[idx], order: patch(all[idx].order), updatedAt: nowIso() };
+  all[idx] = next;
+  if (!writeOrders(all)) return;
+  syncUpsert(POT_DELIVERY_ORDER, next);
+}
+
+/**
+ * Note one send run of THIS device and return the new account-wide total.
+ *
+ * Writes only this device's own slot — that is what makes the counter safe
+ * against two devices delivering at the same time.
+ */
+export function noteAttempt(target: string, receipt: string): number {
+  const me = myDeviceId();
+  if (!me) return 0;
+  const id = orderId(target, receipt);
+  const all = readOrders();
+  const idx = all.findIndex((o) => o.id === id);
+  if (idx < 0) return 0;
+  const before = all[idx];
+  const next: DeliveryOrder = {
+    ...before,
+    attemptsBy: { ...before.attemptsBy, [me]: (before.attemptsBy?.[me] ?? 0) + 1 },
+    triedBy: { ...before.triedBy, [me]: nowIso() },
+    updatedAt: nowIso(),
+  };
+  all[idx] = next;
+  if (!writeOrders(all)) return attemptsOf(before);
+  syncUpsert(POT_DELIVERY_ORDER, next);
+  return attemptsOf(next);
+}
+
+/**
+ * Remove delivered orders and return what was REALLY removed.
+ *
+ * This is the receipt clearing the entry everywhere: the local removal goes out
+ * as a deletion note over the sync, and that clears it on every device
+ * (`device-sync-tombstones.ts`) — no new mechanism.
+ */
+export function removeOrders(target: string, receipts: string[]): DeliveryOrder[] {
+  const ids = new Set(receipts.map((r) => orderId(target, r)));
+  const all = readOrders();
+  const removed = all.filter((o) => ids.has(o.id));
+  if (removed.length === 0) return [];
+  if (!writeOrders(all.filter((o) => !ids.has(o.id)))) return [];
+  for (const o of removed) syncRemove(POT_DELIVERY_ORDER, o.id);
+  return removed;
+}
+
+// ── Rule 2: the brake ────────────────────────────────────────────────────────
+
+/**
+ * May THIS device start on this order right now?
+ *
+ * `false` only while ANOTHER device's attempt is fresher than {@link BRAKE_MS}.
+ * My own attempt never brakes me — the local throttle in `contact-delivery.ts`
+ * does that, with its own, shorter clock.
+ */
+export function mayTryNow(order: DeliveryOrder, now: number = Date.now()): boolean {
+  const me = myDeviceId();
+  for (const [dev, at] of Object.entries(order.triedBy ?? {})) {
+    if (dev === me) continue;
+    const t = Date.parse(at);
+    if (Number.isFinite(t) && now - t < BRAKE_MS) return false;
+  }
+  return true;
+}
+
+// ── Rule 3: recognition before delivery ──────────────────────────────────────
+
+function readIntros(): DeliveryIntro[] {
+  return readLocalList<DeliveryIntro>(INTRO_KEY).filter(
+    (i): i is DeliveryIntro => !!i && typeof i.id === "string",
+  );
+}
+
+/**
+ * Note that this target has been given our ATTESTED account device list — so it
+ * can attribute every device of this account, mine included.
+ *
+ * Called by the device that really sent the list, and only after the send
+ * succeeded: a note for something that did not go out would be the silent yes
+ * that **P16** forbids.
+ */
+export function noteIntroduced(target: string): void {
+  if (!target) return;
+  const all = readIntros();
+  if (all.some((i) => i.id === target)) return;
+  const entry: DeliveryIntro = { id: target, updatedAt: nowIso() };
+  all.push(entry);
+  if (!writeLocal(INTRO_KEY, JSON.stringify(all))) return;
+  syncUpsert(POT_DELIVERY_INTRO, entry);
+}
+
+/**
+ * May THIS device deliver this order — can the recipient place it?
+ *
+ * Yes in exactly two cases, and both are knowable here without asking anyone:
+ *  - **I created it.** Then the target knows me: the order arose while I was
+ *    delivering to it through an established pair room. This is the fallback
+ *    that keeps the rebuild free of a regression — today the entry waits for
+ *    this very device anyway, so „only the creator" is exactly today.
+ *  - **One of my devices introduced us** ({@link noteIntroduced}): the target
+ *    has our attested account list and can attribute every device in it. A
+ *    sister device could never establish this itself — the recipient accepts a
+ *    device list only from a device it already knows.
+ *
+ * Otherwise no, and „no" means the entry STAYS. That matters more than it
+ * sounds: a recipient who cannot attribute the sender does not see a duplicate,
+ * it sees a STRANGER — measured, two entries in two conversations (1817i,
+ * Zeile 28). In an app that teaches a child that an unknown sender is an
+ * unknown sender, a delivery path that regularly manufactures strangers out of
+ * known contacts teaches the opposite (**R1**).
+ */
+export function mayIDeliver(order: DeliveryOrder): boolean {
+  if (!order?.target) return false;
+  if (order.createdBy && order.createdBy === myDeviceId()) return true;
+  if (KINDS_NOT_TRAVELLING_YET.has(order.kind)) return false;
+  return readIntros().some((i) => i.id === order.target);
+}
+
+/**
+ * Sorts that lie in the pot but that only their CREATOR delivers — for now.
+ *
+ * `group-message` is here for one reason, and it is not a property of the sort:
+ * the circle text shares its storage with the 1:1 text, so moving one moved the
+ * other. Its durability is being rebuilt in a different Deckblatt (1758, still
+ * open — who acknowledges, per target), and two rebuilds on the same wire pull
+ * against each other. The entry therefore travels and is visible on every
+ * device; only taking over is held back, which leaves the circle text behaving
+ * exactly as it does today.
+ *
+ * This is not a switch someone may flip past (**S12**): it is read inside
+ * {@link mayIDeliver}, so a caller cannot deliver around it.
+ */
+const KINDS_NOT_TRAVELLING_YET: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>(["group-message"]);
+
+// ── Registration at the sync engine ──────────────────────────────────────────
+
+/**
+ * Register both pots. Idempotent; called once at app start.
+ *
+ * The orders pot does NOT use {@link registerJsonArrayPot}: that one replaces
+ * an entry wholesale by last-write-wins, and the per-device counters have to
+ * MERGE instead (see {@link mergeCounters}). Everything else about the entry is
+ * plain last-write-wins over `updatedAt`, exactly as elsewhere.
+ */
+export function initDeliveryQueueSync(): void {
+  registerSyncPot<DeliveryOrder>(deliveryOrderPot);
+  registerSyncPot<DeliveryIntro>(deliveryIntroPot);
+}
+
+/**
+ * The orders pot as it registers itself. Named instead of inline so a run can
+ * drive the RECEIVING side (`applyUpsert`) directly — the engine does not hand
+ * a registered pot back out, and the counter merge is exactly the thing that
+ * has to be measured from both directions.
+ */
+export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
+  pot: POT_DELIVERY_ORDER,
+  idOf: (o) => o.id,
+  updatedAtOf: (o) => o.updatedAt ?? "",
+  readState: () => readOrders(),
+  applyUpsert(incoming) {
+    if (!incoming?.id || !incoming.target || !incoming.receipt) return false;
+    const all = readOrders();
+    const idx = all.findIndex((o) => o.id === incoming.id);
+    if (idx < 0) {
+      all.push({
+        ...incoming,
+        attemptsBy: incoming.attemptsBy ?? {},
+        triedBy: incoming.triedBy ?? {},
+      });
+      return writeOrders(all);
+    }
+    const mine = all[idx];
+    // Counters merge, the rest is last-write-wins. The merge runs in BOTH
+    // directions and in both orders of arrival — that is the whole point: an
+    // attempt that a sister device counted must not fall away just because my
+    // copy of the entry happens to be the newer one.
+    const neuer = Date.parse(incoming.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "");
+    all[idx] = {
+      ...(neuer ? incoming : mine),
+      attemptsBy: mergeCounters(mine.attemptsBy, incoming.attemptsBy),
+      triedBy: mergeCounters(mine.triedBy, incoming.triedBy),
+    };
+    return writeOrders(all);
+  },
+  applyRemove(id) {
+    const all = readOrders();
+    const next = all.filter((o) => o.id !== id);
+    if (next.length === all.length) return false;
+    return writeOrders(next);
+  },
+};
+
+/** Dasselbe für die Vorstell-Notiz. */
+export const deliveryIntroPot: SyncPotSpec<DeliveryIntro> = {
+  pot: POT_DELIVERY_INTRO,
+  idOf: (i) => i.id,
+  updatedAtOf: (i) => i.updatedAt ?? "",
+  readState: () => readIntros(),
+  applyUpsert(incoming) {
+    if (!incoming?.id) return false;
+    const all = readIntros();
+    if (all.some((i) => i.id === incoming.id)) return false;
+    all.push(incoming);
+    return writeLocal(INTRO_KEY, JSON.stringify(all));
+  },
+  applyRemove(id) {
+    const all = readIntros();
+    const next = all.filter((i) => i.id !== id);
+    if (next.length === all.length) return false;
+    return writeLocal(INTRO_KEY, JSON.stringify(next));
+  },
+};

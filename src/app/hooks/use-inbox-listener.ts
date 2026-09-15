@@ -12,6 +12,8 @@ import {
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
+import { initDeliveryQueueSync } from "@/app/lib/delivery-queue";
+import { migrateLegacyTextQueue } from "@/app/lib/chats";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { setSessionToken } from "@/app/auth/session-token";
@@ -245,6 +247,14 @@ export function useInboxListener(args: InboxListenerArgs) {
     // Topf statt eines Feldes am obigen: ein Gerät, das den neuen Wert noch
     // nicht kennt, läse eine Stilllegung sonst als Entfernung vor.
     initSuspendedDeviceSync();
+    // 1817: Die reisende Zustell-Warteschlange. Was an einen anderen Menschen
+    // hängt, liegt nicht mehr nur auf dem Gerät, das es angelegt hat — es reist
+    // über denselben Abgleich, jedes eigene Gerät kann zustellen, und die
+    // Quittung räumt es über die Lösch-Notizen überall. Der Umzug der alten,
+    // geräte-lokalen Text-Warteschlange läuft direkt danach, einmal (**S15**).
+    initDeliveryQueueSync();
+    const gehoben = migrateLegacyTextQueue();
+    if (gehoben > 0) console.info(`[1817] ${gehoben} wartende Nachricht(en) in den reisenden Topf gehoben`);
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     let unmounted = false;

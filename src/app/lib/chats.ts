@@ -9,6 +9,11 @@ import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import {
+  enqueueOrder, loadOrders, noteAttempt, removeOrders, targetsWithOrders,
+  updateOrder, type DeliveryOrder,
+} from "@/app/lib/delivery-queue";
+import { loadIdentity } from "@/app/auth/identity";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -478,12 +483,79 @@ export function updateMessagesStatus(
 }
 
 // ── Pending-Queue (Sender-seitige Offline-Warteschlange) ─────────────────────
+//
+// 1817: SIE LIEGT NICHT MEHR HIER. Die wartenden Text-Sendungen stehen im Topf
+// `delivery_order` (`delivery-queue.ts`) und reisen damit auf die eigenen
+// anderen Geräte — jedes davon kann zustellen, und die Quittung räumt sie
+// überall. Die Funktionen hier bleiben unverändert, sie übersetzen nur noch:
+// der Aufrufer denkt in Paar-RÄUMEN, der Topf trägt das Ziel-GERÄT (ein Raum
+// enthält die eigene Geräte-Kennung und kann darum nicht reisen).
+//
+// Der alte Schlüssel `aregoland_pend_<Raum>` wird beim Start EINMAL geleert und
+// in den Topf gehoben ({@link migrateLegacyTextQueue}) — ein Umbau bringt den
+// Weg für die alten Daten mit (**S15**).
 
 const PENDING_PREFIX = 'aregoland_pend_';
-const pendingKey = localKeyFamily(PENDING_PREFIX, {
-  stays: "transport",
-  why: "Offline-Warteschlange noch nicht zugestellter Nachrichten dieses Absender-Geräts.",
-});
+
+/**
+ * Das Ziel-GERÄT eines Paar-Raums — die Adresse, unter der der Topf den Auftrag
+ * führt. `null`, wenn der Raum keiner ist (Gruppen-Kennung, fehlende Identität):
+ * dann gibt es hier nichts zu holen und nichts abzulegen.
+ */
+function targetOfRoom(roomId: string): string | null {
+  const me = loadIdentity()?.deviceId;
+  if (!me || !roomId.includes(':')) return null;
+  const parts = roomId.split(':');
+  if (parts.length !== 2 || !parts.includes(me)) return null;
+  return parts.find((p) => p !== me) ?? null;
+}
+
+/** Topf-Eintrag → das, was die Aufrufer seit jeher lesen. */
+function asPendingMessage(o: DeliveryOrder): PendingMessage {
+  const ord = o.order as Partial<PendingMessage>;
+  const out: PendingMessage = { msgId: o.receipt, text: String(ord.text ?? '') };
+  if (ord.groupId) out.groupId = ord.groupId;
+  if (ord.relatedTaskId) {
+    out.relatedTaskId = ord.relatedTaskId;
+    out.relatedTaskTitle = ord.relatedTaskTitle;
+  }
+  const n = Object.values(o.attemptsBy ?? {}).reduce((a, b) => a + (b || 0), 0);
+  if (n > 0) out.attempts = n;
+  return out;
+}
+
+/** Nur die Text-Sorten — im Topf liegen auch die anderen Warteschlangen. */
+function textOrders(target: string): DeliveryOrder[] {
+  return loadOrders(target).filter((o) => o.kind === 'message' || o.kind === 'group-message');
+}
+
+/**
+ * Die alten, geräte-lokalen Text-Warteschlangen in den Topf heben — einmal, beim
+ * Start. Was sich nicht zuordnen lässt (kein Paar-Raum), bleibt liegen, statt
+ * still verworfen zu werden.
+ */
+export function migrateLegacyTextQueue(): number {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(PENDING_PREFIX)) keys.push(k);
+  }
+  let moved = 0;
+  for (const key of keys) {
+    const roomId = key.slice(PENDING_PREFIX.length);
+    const target = targetOfRoom(roomId);
+    if (!target) continue;
+    let alt: PendingMessage[] = [];
+    try { alt = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { alt = []; }
+    for (const m of alt) {
+      if (!m?.msgId) continue;
+      enqueueOrder(m.groupId ? 'group-message' : 'message', target, m.msgId, { ...m });
+      moved++;
+    }
+    localStorage.removeItem(key);
+  }
+  return moved;
+}
 
 /**
  * Alle room-gekeyten P2P-Pending-Präfixe (außer der Text-Queue oben + der IDB-
@@ -546,17 +618,16 @@ export interface PendingMessage {
   attempts?: number;
 }
 
-/** Lädt die Pending-Queue für einen Room */
+/** Lädt die Pending-Queue für einen Room — aus dem reisenden Topf (1817). */
 export function loadPendingMessages(roomId: string): PendingMessage[] {
-  try {
-    return JSON.parse(localStorage.getItem(PENDING_PREFIX + roomId) ?? '[]');
-  } catch {
-    return [];
-  }
+  const target = targetOfRoom(roomId);
+  if (!target) return [];
+  return textOrders(target).map(asPendingMessage);
 }
 
 /**
- * Fügt eine Nachricht zur Pending-Queue hinzu. 802 (4.77): idempotent pro msgId —
+ * Fügt eine Nachricht zur Pending-Queue hinzu — `false` heißt „nicht vorgemerkt".
+ * 802 (4.77): idempotent pro msgId —
  * die Outbox-first-Ablage (vor dem Senden) und ein etwaiger Timeout-Re-Aufruf legen
  * KEIN Doppel an. Der bestehende Eintrag bleibt (inkl. seines `attempts`-Zählers).
  */
@@ -567,17 +638,26 @@ export function savePendingMessage(
   groupId?: string,
   /** Container-Bezug eines Diskussions-Kommentars (5.51) — siehe {@link PendingMessage.relatedTaskId}. */
   discussion?: { relatedTaskId: string; relatedTaskTitle?: string },
-): void {
-  const all = loadPendingMessages(roomId);
-  if (all.some((p) => p.msgId === msgId)) return;
-  const entry: PendingMessage = { msgId, text };
+): boolean {
+  const target = targetOfRoom(roomId);
+  if (!target) {
+    // 1817: Der Topf führt Aufträge je ZIEL-Gerät. Ein Raum, der keiner ist
+    // (keine Identität, Gruppen-Kennung), hat kein Ziel — dann wird hier nichts
+    // vorgemerkt, und das wird gesagt statt verschwiegen: ein stilles Ja an
+    // dieser Stelle wäre eine Nachricht, die niemand mehr sucht (**P16**).
+    console.error(`[1817] savePendingMessage: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
+    return false;
+  }
+  const entry: Record<string, unknown> = { msgId, text };
   if (groupId) entry.groupId = groupId;
   if (discussion?.relatedTaskId) {
     entry.relatedTaskId = discussion.relatedTaskId;
     entry.relatedTaskTitle = discussion.relatedTaskTitle;
   }
-  all.push(entry);
-  writeLocal(pendingKey(roomId), JSON.stringify(all));
+  // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
+  // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
+  // und der Zähler eines schon stehenden Eintrags bleibt stehen.
+  return enqueueOrder(groupId ? 'group-message' : 'message', target, msgId, entry);
 }
 
 /**
@@ -586,15 +666,14 @@ export function savePendingMessage(
  * Der Aufrufer wirft den Eintrag bei MAX_UNACKED_SEND_ATTEMPTS raus.
  */
 export function bumpPendingMessageAttempts(roomId: string, msgId: string): number {
-  const all = loadPendingMessages(roomId);
-  let next = 0;
-  const updated = all.map((p) => {
-    if (p.msgId !== msgId) return p;
-    next = (p.attempts ?? 0) + 1;
-    return { ...p, attempts: next };
-  });
-  if (next > 0) writeLocal(pendingKey(roomId), JSON.stringify(updated));
-  return next;
+  const target = targetOfRoom(roomId);
+  if (!target) return 0;
+  // 1817: der Zähler zählt jetzt KONTOWEIT. Acht war immer als Gesamtzahl
+  // gemeint; acht je Gerät wären bei zehn Geräten achtzig Versuche gegen eine
+  // Gegenseite, die vielleicht gesperrt hat. Jedes Gerät schreibt nur sein
+  // eigenes Fach, gezählt wird die Summe — so geht beim gleichzeitigen
+  // Zustellen kein Versuch verloren.
+  return noteAttempt(target, msgId);
 }
 
 /**
@@ -602,14 +681,9 @@ export function bumpPendingMessageAttempts(roomId: string, msgId: string): numbe
  * nach (ein Edit vor der Zustellung soll die NEUE Fassung nachliefern, nicht die alte).
  */
 export function updatePendingMessageText(roomId: string, msgId: string, newText: string): void {
-  const all = loadPendingMessages(roomId);
-  let changed = false;
-  const updated = all.map((p) => {
-    if (p.msgId !== msgId) return p;
-    changed = true;
-    return { ...p, text: newText };
-  });
-  if (changed) writeLocal(pendingKey(roomId), JSON.stringify(updated));
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  updateOrder(target, msgId, (o) => ({ ...o, text: newText }));
 }
 
 /**
@@ -623,14 +697,14 @@ export function updatePendingMessageText(roomId: string, msgId: string, newText:
  * `groupId` mit; ohne ihn müsste sie im Paket mitreisen oder erraten werden.
  */
 export function removePendingMessages(roomId: string, deliveredIds: string[]): PendingMessage[] {
-  const idSet = new Set(deliveredIds);
-  const all = loadPendingMessages(roomId);
-  const removed = all.filter((p) => idSet.has(p.msgId));
-  if (removed.length === 0) return [];
-  const remaining = all.filter((p) => !idSet.has(p.msgId));
-  if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-  else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
-  return removed;
+  const target = targetOfRoom(roomId);
+  if (!target) return [];
+  // 1817: das Entfernen geht als Lösch-Notiz über den Abgleich hinaus und räumt
+  // den Eintrag damit auf ALLEN eigenen Geräten — genau das, was die Quittung
+  // tun soll, ohne dass es dafür einen neuen Weg braucht.
+  return removeOrders(target, deliveredIds)
+    .filter((o) => o.kind === 'message' || o.kind === 'group-message')
+    .map(asPendingMessage);
 }
 
 /**
@@ -651,19 +725,15 @@ export function removePendingMessages(roomId: string, deliveredIds: string[]): P
  * Sendung nicht von mir weg.
  */
 export function isGroupMessageQueued(groupId: string, msgId: string): boolean {
-  // Über `length`/`key(i)` statt `Object.keys` — das ist der Weg, der auf JEDEM
-  // Speicher trägt: eine Speicher-Attrappe liefert bei `Object.keys` ihre
-  // Methoden statt ihrer Einträge, und dann liefe diese Schleife leer und
-  // meldete „liegt nichts mehr" für eine volle Warteschlange. Genau daran ist
-  // der erste Anlauf dieser Funktion in `kreis-haltbarkeit.smoke.mjs`
-  // aufgelaufen; dieselbe Lehre steht in `group-event-pending.ts`.
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (!key?.startsWith(PENDING_PREFIX)) continue;
-    const roomId = key.slice(PENDING_PREFIX.length);
-    if (loadPendingMessages(roomId).some((p) => p.msgId === msgId && p.groupId === groupId)) return true;
-  }
-  return false;
+  // 1817: Die Schlüssel-Schleife über `length`/`key(i)` ist weg, weil die
+  // Einträge nicht mehr je Raum unter einem eigenen Schlüssel liegen — der Topf
+  // führt sie je ZIEL-Gerät. Die Lehre von damals (eine Speicher-Attrappe
+  // liefert bei `Object.keys` ihre Methoden statt ihrer Einträge, und dann
+  // meldete diese Funktion „liegt nichts mehr" für eine volle Warteschlange)
+  // erledigt sich damit; gefragt wird der Bestand selbst.
+  return targetsWithOrders().some((target) =>
+    textOrders(target).some((o) => o.receipt === msgId && (o.order as { groupId?: string }).groupId === groupId),
+  );
 }
 
 /** 1758: dasselbe für die Kreis-DATEI — ihre Warteschlange liegt in IndexedDB. */
@@ -771,23 +841,15 @@ export function moveGroupChatLocal(from: string, to: string): number {
     moved++;
   }
 
-  // (3) Wartende Nachrichten je 1:1-Leitung. Erst die Schlüssel sammeln, dann
-  // schreiben — über `length`/`key(i)`, weil das der Weg ist, der auf JEDEM
-  // Speicher trägt (`Object.keys` liefert bei einer Speicher-Attrappe die
-  // Methoden statt der Einträge, und dann liefe die Schleife leer).
-  const pendingKeys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key?.startsWith(PENDING_PREFIX)) pendingKeys.push(key);
-  }
-  for (const key of pendingKeys) {
-    const roomId = key.slice(PENDING_PREFIX.length);
-    const queue = loadPendingMessages(roomId);
-    let touched = false;
-    const next = queue.map((m) => (m?.groupId === from ? (touched = true, { ...m, groupId: to }) : m));
-    if (!touched) continue;
-    writeLocal(pendingKey(roomId), JSON.stringify(next));
-    moved++;
+  // (3) Wartende Nachrichten je 1:1-Leitung. 1817: sie liegen im reisenden Topf
+  // je ZIEL-Gerät, nicht mehr je Raum unter einem eigenen Schlüssel — die
+  // Schlüssel-Schleife entfällt, gefragt wird der Bestand.
+  for (const target of targetsWithOrders()) {
+    for (const o of textOrders(target)) {
+      if ((o.order as { groupId?: string }).groupId !== from) continue;
+      updateOrder(target, o.receipt, (ord) => ({ ...ord, groupId: to }));
+      moved++;
+    }
   }
 
   // (4) Eine noch nicht zugestellte „Verlauf geleert"-Notiz gehört zur Gruppe,
@@ -831,7 +893,9 @@ export async function moveGroupPendingFilesLocal(from: string, to: string): Prom
 
 /** Löscht die gesamte Pending-Queue eines Rooms */
 export function clearPendingMessages(roomId: string): void {
-  localStorage.removeItem(PENDING_PREFIX + roomId);
+  const target = targetOfRoom(roomId);
+  if (!target) return;
+  removeOrders(target, textOrders(target).map((o) => o.receipt));
 }
 
 /**
@@ -843,11 +907,14 @@ export function clearPendingMessages(roomId: string): void {
  */
 export async function getRoomsWithPending(): Promise<string[]> {
   const rooms = new Set<string>();
-  // Text-Queue (localStorage)
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith(PENDING_PREFIX)) {
-      const roomId = key.slice(PENDING_PREFIX.length);
-      if (loadPendingMessages(roomId).length > 0) rooms.add(roomId);
+  // Text-Queue: seit 1817 der reisende Topf. Das Ziel ist ein GERÄT, der Raum
+  // wird hier abgeleitet — und zwar mit MEINER Kennung, also auf jedem eigenen
+  // Gerät zu seinem eigenen Raum. Genau deshalb trägt der Eintrag das Ziel und
+  // nicht den Raum.
+  const meId = loadIdentity()?.deviceId;
+  if (meId) {
+    for (const target of targetsWithOrders()) {
+      if (textOrders(target).length > 0) rooms.add([meId, target].sort().join(':'));
     }
   }
   // 757bh: ALLE room-gekeyten P2P-Pending-Warteschlangen mit aufnehmen — nicht nur
