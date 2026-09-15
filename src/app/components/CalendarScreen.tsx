@@ -77,11 +77,9 @@ import {
   broadcastLabelUpsert,
   broadcastLabelRemove,
   broadcastBlockTypeUpsert,
-  TIME_BLOCKS_KEY,
-  BIRTHDAYS_KEY,
-  LAYERS_KEY,
-  LABELS_KEY,
 } from "@/app/lib/calendar-sync";
+// Die Schlüssel beim Eigentümer holen, nicht über `calendar-sync` (1685q).
+import { TIME_BLOCKS_KEY, BIRTHDAYS_KEY, LAYERS_KEY, LABELS_KEY } from "@/app/lib/calendar-keys";
 import {
   BLOCK_TYPE_ICON_KEYS,
   BLOCK_TYPE_ICON_NAME_KEYS,

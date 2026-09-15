@@ -17,7 +17,7 @@
  */
 
 import { CONTACTS_KEY, BLOCKED_KEY } from "@/app/auth/contacts";
-import { CAL_EVENTS_KEY } from "@/app/lib/calendar-sync";
+import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { CHILD_RESEND_PENDING_KEY } from "@/app/lib/child-settings-resend";
 import { GRANTS_KEY, PENDING_CONTACT_REVOKES_KEY } from "@/app/lib/contact-grants";
 import { DIARY_ENTRIES_KEY } from "@/app/lib/diary";

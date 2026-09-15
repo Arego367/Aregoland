@@ -54,7 +54,7 @@ import {
   clearTombstone,
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
-import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, type LocalKey } from "@/app/lib/local-store";
 
 // Topf-Namen am Verteiler (zugleich Lösch-Notiz-Töpfe) — ein Topf pro Datentopf.
 export const POT_EVENT = definePot<CalendarEvent>("cal_event");
@@ -67,17 +67,13 @@ const POT_BLOCK_TYPE = definePot<BlockTypeDef>("cal_block_type"); // Upsert-only
 
 // ── Storage Keys (gleiche Konstanten wie die Konsumenten verwenden) ──────────
 
-/** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
- *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
- *  Schluessel liesse den Hinweis sonst still verschwinden. */
-// Die Kalender-Schlüssel stehen HIER, bei den Töpfen, die sie tragen (1685) —
-// `CalendarScreen.tsx` und `calendar-events-store.ts` holen sie von hier.
-export const CAL_EVENTS_KEY = localKey("aregoland_calendar_events", { travels: "pot", pot: "cal_event" });
-export const TIME_BLOCKS_KEY = localKey("aregoland_calendar_time_blocks", { travels: "pot", pot: "cal_block" });
-export const BIRTHDAYS_KEY = localKey("aregoland_calendar_birthdays", { travels: "pot", pot: "cal_birthday" });
-export const LAYERS_KEY = localKey("aregoland_calendar_layers", { travels: "pot", pot: "cal_layer" });
-export const LABELS_KEY = localKey("aregoland_calendar_labels", { travels: "pot", pot: "cal_label" });
+// Die Kalender-Schlüssel stehen in `calendar-keys.ts` — einer Datei ohne eigene
+// Abhängigkeiten. Bis 1685q standen sie hier, bei den Töpfen, die sie tragen; das
+// war ein Import-Kreis mit `calendar-events-store.ts`, der zur Lade-Zeit in die
+// TDZ lief. Der Grund steht dort. Hier werden sie nur noch BENUTZT, nicht
+// weitergereicht: wer sie braucht, holt sie beim Eigentümer, sonst gäbe es
+// wieder zwei Wege zum selben Schlüssel und einer davon führte durch den Kreis.
+import { CAL_EVENTS_KEY, TIME_BLOCKS_KEY, BIRTHDAYS_KEY, LAYERS_KEY, LABELS_KEY } from "@/app/lib/calendar-keys";
 
 function nowIso(): string { return new Date().toISOString(); }
 

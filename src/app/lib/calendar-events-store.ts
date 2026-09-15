@@ -5,7 +5,12 @@
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
-import { broadcastEventUpsert, CAL_EVENTS_KEY } from "@/app/lib/calendar-sync";
+import { broadcastEventUpsert } from "@/app/lib/calendar-sync";
+// Der Schlüssel kommt aus `calendar-keys.ts`, NICHT aus `calendar-sync.ts`: die
+// Zeile darunter liest ihn zur Lade-Zeit, und mit `calendar-sync` liegt diese
+// Datei in einem Import-Kreis (über `calendar-invitations.ts`). Der Grund steht
+// im Kopf von `calendar-keys.ts` (1685q).
+import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { writeLocal } from "@/app/lib/local-store";
 
 export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
