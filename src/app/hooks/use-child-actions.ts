@@ -577,9 +577,28 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
 
     // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden
+    //
+    // 1301e: NUR AN EINE GEGENSEITE, DIE ICH SCHON KENNE. Bis hierher lief dieser
+    // Block ohne jede Schranke — auch dann, wenn der `role: 'child'`-Zweig oben
+    // die Verknüpfung gerade wegen eines fehlenden Ankers VERWORFEN hatte (834).
+    // Ein Fremder schickte also `child_linked` mit frei gewählter Kennung, und
+    // dieses Gerät schickte ihm daraufhin seinen eigenen Share-Payload:
+    // Geräte-Kennung, öffentlicher Schlüssel, Anzeigename. Der Rahmen fragte
+    // nach, und die App antwortete.
+    //
+    // Gefragt wird jetzt dieselbe lokale Quelle wie oben — je nach Richtung der
+    // bezeugte Verwalter-Anker oder die eigene Kind-Liste. Beide stehen lokal und
+    // sind von der Leitung aus nicht beschreibbar.
     const currentId = identity ?? loadIdentity();
     if (currentId) {
       const targetId = msg.role === 'parent' ? msg.child_id : msg.parent_id;
+      const zielIstBekannt = msg.role === 'parent'
+        ? (typeof msg.child_id === 'string' && isMyChild(msg.child_id))
+        : (typeof msg.parent_id === 'string' && isGuardianAnchored(msg.parent_id));
+      if (!zielIstBekannt) {
+        console.warn('[1301e] child_linked: Gegenseite weder eigenes Kind noch bezeugter Verwalter — kein Share hinaus');
+        return;
+      }
       if (targetId) {
         const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
         const encoded = encodePayload(myPayload);
@@ -639,6 +658,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildUnlinked: ChildActionHandlers['handleChildUnlinked'] = (msg) => {
     const me = identity?.deviceId ?? loadIdentity()?.deviceId;
     if (msg.child_id && msg.child_id !== me) {
+      // 1301e: dieselbe lokale Schranke wie bei den Geschwister-Zweigen.
+      if (!isMyChild(msg.child_id)) {
+        console.warn('[1301e] child_unlinked nennt kein eigenes Kind — verworfen');
+        return;
+      }
       const dedupKey = `child_unlinked_${msg.child_id}`;
       if (sessionMark.has(dedupKey)) return;
       sessionMark.set(dedupKey);
@@ -730,6 +754,22 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // Läuft über den AppToast-Baustein (React escaped die Wire-Strings, kein
   // HTML/JS-Einschleusen möglich; ersetzt die createElement-Lösung aus 1366).
   const handleChildActionRequest: ChildActionHandlers['handleChildActionRequest'] = (msg, ws) => {
+    // 1301e: Der Rahmen muss ein Kind nennen, das WIRKLICH meines ist. Gefragt
+    // wird die eigene Verwalter-Liste (`isMyChild`), nicht der Rahmen — dieselbe
+    // Zeile, die die signatur-geprüften Geschwister-Zweige dieser Datei ohnehin
+    // ziehen; die Anzeige-Zweige haben sie nur nie gezogen. Sie beweist den
+    // Absender nicht, aber sie nimmt jedem Fremden die frei gewählte Kind-Kennung
+    // aus der Hand: wer hier etwas anzeigen will, muss den Namen eines echten
+    // Kindes dieses Verwalters treffen.
+    //
+    // Hier wiegt sie am schwersten: der Zweig zeigt einen Hinweis mit ZWEI
+    // Knöpfen, deren Text aus dem Rahmen kommt (`msg.details`) — ein Fremder
+    // schrieb dem Verwalter also einen frei gewählten Satz samt „Zulassen" auf
+    // den Schirm, und ein Druck darauf schickte eine Antwort zurück.
+    if (typeof msg.child_id !== 'string' || !isMyChild(msg.child_id)) {
+      console.warn('[1301e] child_action_request nennt kein eigenes Kind — verworfen');
+      return;
+    }
     // Der Baustein schließt den Toast nach dem Knopf-Druck selbst (einmalig).
     const respond = (approved: boolean) => {
       ws.send(JSON.stringify({ type: 'child_action_response', child_id: msg.child_id, request_id: msg.request_id, approved, action: msg.action }));
@@ -750,6 +790,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // 1588: `child_action_response` trägt keine Verwalter-Kennung — ohne sie
     // greift der dritte Anlauf von `guardianName` (gibt es genau einen, war er
     // es), sonst der namenlose Einschub.
+    //
+    // 1301e: Und weil der Rahmen keine Kennung trägt, gibt es hier auch nichts,
+    // wogegen sich eine prüfen ließe. Was geht, ist die Frage an das eigene
+    // Konto: „Dein Verwalter hat die Aktion erlaubt" kann nur ein Gerät angehen,
+    // das überhaupt einen Verwalter hat. Ein Konto ohne Verwalter sah den Satz
+    // bis hierher trotzdem, sobald jemand den Rahmen schickte.
+    if (getVerwalter().length === 0) {
+      console.warn('[1301e] child_action_response ohne eigenen Verwalter — verworfen');
+      return;
+    }
     showFlashToast(
       `${guardianDid()} die Aktion ${msg.approved ? 'erlaubt' : 'abgelehnt'}.`,
       msg.approved ? 'green' : 'red',
@@ -758,6 +808,17 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
   // Verwalter: Kind hat FSK hochgestuft
   const handleChildFskUpgraded: ChildActionHandlers['handleChildFskUpgraded'] = (msg) => {
+    // 1301e: Der Rahmen muss ein Kind nennen, das WIRKLICH meines ist. Gefragt
+    // wird die eigene Verwalter-Liste (`isMyChild`), nicht der Rahmen — dieselbe
+    // Zeile, die die signatur-geprüften Geschwister-Zweige dieser Datei ohnehin
+    // ziehen; die Anzeige-Zweige haben sie nur nie gezogen. Sie beweist den
+    // Absender nicht, aber sie nimmt jedem Fremden die frei gewählte Kind-Kennung
+    // aus der Hand: wer hier etwas anzeigen will, muss den Namen eines echten
+    // Kindes dieses Verwalters treffen.
+    if (typeof msg.child_id !== 'string' || !isMyChild(msg.child_id)) {
+      console.warn('[1301e] child_fsk_upgraded nennt kein eigenes Kind — verworfen');
+      return;
+    }
     showFlashToast(`Dein Kind hat sich auf FSK ${msg.new_fsk} hochgestuft.`, 'blue', { durationMs: 5000 });
   };
 
@@ -768,6 +829,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Cache aktualisieren und FamilyTab nachladen, NICHT das eigene Profil anfassen.
     const me = identity?.deviceId;
     if (msg.child_id && msg.child_id !== me) {
+      // 1301e: Der volle Nachweis fehlt hier weiter — der Rahmen wird vom Server
+      // gebaut, eine Absender-Unterschrift kann niemand daran hängen (1301q). Die
+      // lokale Schranke geht trotzdem: es muss ein Kind dieses Verwalters sein.
+      // Das ersetzt die Unterschrift nicht, nimmt dem Fremden aber die frei
+      // gewählte Kennung aus der Hand.
+      if (!isMyChild(msg.child_id)) {
+        console.warn('[1301e] child_profile_updated nennt kein eigenes Kind — verworfen');
+        return;
+      }
       // 368i: über den Device-Sync-Chokepoint speichern → lokal + linked-children-
       // Cache anreichern + an die eigenen Geräte broadcasten.
       const patch: Record<string, unknown> = {};

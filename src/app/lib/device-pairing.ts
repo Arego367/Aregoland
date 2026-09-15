@@ -48,6 +48,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { newAckNonce, rememberAckNonce, ackProof, judgeAck, DEVICE_ADD_ACK_DOMAIN } from "@/app/lib/pairing-ack-proof";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 
@@ -301,7 +302,11 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   // Das scannende Gerät ist die Quelle der Wahrheit fürs Konto-Geheimnis —
   // fehlt es noch (Bestandsgerät direkt nach dem Update), wird es hier erzeugt.
   const accountSecret = ensureAccountSecret();
-  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret });
+  // 1301u: `ack_nonce` — additives Feld. Nur das Zielgerät kann es lesen, und
+  // seine Bestätigung beweist damit, dass SIE von ihm kommt (pairing-ack-proof.ts).
+  const ackNonce = newAckNonce();
+  rememberAckNonce("device", target.deviceId, ackNonce);
+  const anchor = JSON.stringify({ v: ANCHOR_VERSION, eudi_hash: eudiHash, account_secret: accountSecret, ack_nonce: ackNonce });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
   // Sonst unverändert gegen den Identitäts-Schlüssel. Die HKDF-Domäne bleibt in
@@ -367,10 +372,14 @@ export async function sendChildAccountAnchorToNewDevice(
   if (!self) throw new Error("device_pairing_no_identity");
   const anchorValue = childAnchor.trim();
   if (!anchorValue) throw new Error("device_pairing_no_eudi_hash");
+  // 1301u: siehe sendAccountAnchorToNewDevice.
+  const ackNonce = newAckNonce();
+  rememberAckNonce("device", target.deviceId, ackNonce);
   const anchor = JSON.stringify({
     v: ANCHOR_VERSION,
     eudi_hash: anchorValue,
     guardian_ids: guardianIds.filter((g) => typeof g === "string" && g.length > 0),
+    ack_nonce: ackNonce,
   });
   // 876y: Gegen den SIEGEL-Schlüssel verschließen, wenn das Ziel einen mitgeschickt
   // hat (Hardware-Identität — mit deren Schlüssel kann es clientseitig kein ECDH).
@@ -410,14 +419,25 @@ export async function sendChildAccountAnchorToNewDevice(
  * rausging — das neue Gerät startet danach per Reload neu (Konto-Anker aufgreifen),
  * und der Reload darf den Ack-Versand nicht abwürgen.
  */
-export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, onSent?: () => void): void {
+export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, onSent?: () => void, ackNonce?: string | null): void {
   const self = loadIdentity();
   const from = ackDeviceId || self?.deviceId;
   if (!from || !scannerId) return;
-  relayToInbox(scannerId, {
-    type: DEVICE_ADD_ACK_TYPE,
-    from,
-  }, onSent);
+  // 1301u: Mit Zahl aus dem Anker geht der Beweis mit. Ohne (ein Anker eines
+  // älteren Kopplers) bestätigt das Gerät wie bisher — der Koppler nimmt das in
+  // der Übergangszeit an. Scheitert das Rechnen, geht die Bestätigung trotzdem
+  // raus: eine gelungene Kopplung darf daran nicht als gescheitert enden.
+  void (async () => {
+    let proof: string | null = null;
+    if (ackNonce) {
+      try { proof = await ackProof(DEVICE_ADD_ACK_DOMAIN, ackNonce, scannerId, from); } catch { proof = null; }
+    }
+    relayToInbox(scannerId, {
+      type: DEVICE_ADD_ACK_TYPE,
+      from,
+      ...(proof ? { proof } : {}),
+    }, onSent);
+  })();
 }
 
 /**
@@ -443,9 +463,17 @@ export function waitForAccountAnchorAck(
       resolve(ok);
     };
     const handler = (e: Event) => {
-      const from = (e as CustomEvent).detail?.from;
+      const detail = (e as CustomEvent).detail;
+      const from = detail?.from;
       if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
-        finish(true);
+        // 1301u: Ein Beweis, der da ist und nicht aufgeht, kommt von keinem echten
+        // Gerät — weiter warten statt Erfolg melden. Fehlt er, gilt die
+        // Übergangsregel aus pairing-ack-proof.ts.
+        const scannerId = loadIdentity()?.deviceId ?? "";
+        void judgeAck("device", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
+          if (urteil === "accept") finish(true);
+          else console.warn("[1301u] Kopplungs-Bestätigung mit falschem Beweis verworfen");
+        });
       }
     };
     window.addEventListener(DEVICE_ADD_ACK_EVENT, handler);
@@ -460,7 +488,7 @@ export function waitForAccountAnchorAck(
  * Software-Schlüssel hat (Hardware-Schlüssel können nicht per ECDH entschlüsseln)
  * oder der Anker nicht entschlüsselbar/gültig ist.
  */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[] }> {
+export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null }> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
   // 876y: Ein Gerät mit HARDWARE-Identität (Android-Keystore/WebAuthn) hat keinen
@@ -490,5 +518,7 @@ export async function decodeReceivedAccountAnchor(sealed: string): Promise<{ eud
   const guardianIds = Array.isArray(rec.guardian_ids)
     ? rec.guardian_ids.filter((g): g is string => typeof g === "string" && g.length > 0)
     : [];
-  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds };
+  // 1301u: die Zahl, mit der die Bestätigung ihren Absender beweist.
+  const ackNonce = typeof rec.ack_nonce === "string" && rec.ack_nonce ? rec.ack_nonce : null;
+  return { eudiHash: rec.eudi_hash, accountSecret, guardianIds, ackNonce };
 }

@@ -194,7 +194,6 @@ function shareDisplayName(p: { deviceId: string; displayName?: string; al_id?: s
 export interface InboxListenerArgs {
   identity: UserIdentity | null;
   manager: P2PManager;
-  handleContactRemovedByPeer: (deviceId: string, displayName: string, roomId: string | null) => void;
   triggerAccountAutoReset: () => void;
   updateContactStatus: (id: string, status: ContactStatus) => void;
   setToast: (toast: AppToastInfo | null) => void;
@@ -223,7 +222,6 @@ export interface InboxListenerArgs {
 export function useInboxListener(args: InboxListenerArgs) {
   const {
     identity, manager,
-    handleContactRemovedByPeer,
     triggerAccountAutoReset,
     updateContactStatus,
     setToast,
@@ -507,6 +505,23 @@ export function useInboxListener(args: InboxListenerArgs) {
         return;
       }
       triggerAccountAutoReset();
+    };
+
+    /**
+     * 1301e: Bin ich der Gründer dieses Hauses? Gefragt wird der eigene
+     * Hausstand — die einzige Quelle, die ein Fremder nicht beschreiben kann.
+     * Fehlt das Haus lokal, lautet die Antwort nein: über ein Haus, das dieses
+     * Gerät nicht kennt, hat es auch nichts zu entscheiden.
+     */
+    const istEigenesHausAlsGruender = (spaceId: unknown, myId: string | undefined): boolean => {
+      if (typeof spaceId !== 'string' || !spaceId || !myId) return false;
+      try {
+        const alle: unknown = JSON.parse(readLocal('aregoland_spaces') ?? '[]');
+        if (!Array.isArray(alle)) return false;
+        return alle.some((sp: any) => sp?.id === spaceId && sp?.founderId === myId);
+      } catch {
+        return false;
+      }
     };
 
     const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: { senderDeviceId: string }) => {
@@ -982,8 +997,19 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Wert an alle online Geschwister-Geräte; ohne diese Zeile stünde dort bis
         // zum nächsten Start die alte ID (`saveAlId` feuert das Update-Event, ein
         // offenes Profil zieht live nach). Reine Zustands-Meldung, kein Inhalt.
+        // 1301e: Die eigene AL-ID kommt vom Server, nicht aus dem Rahmen — genau
+        // wie der gleichlautende Teilweg im `auth_ok` (1301b). Ein Fremder konnte
+        // diesem Gerät sonst eine beliebige AL-ID unterschieben; sie steht danach
+        // im eigenen Profil und im QR-Code, und der Mensch gibt sie weiter.
+        // `askAccountTruth` fragt `/whoami` mit Eigentümer-Nachweis; der Server
+        // gibt die eigene AL-ID seit 1245 nur gegen Signatur heraus.
         if (msg.type === 'al_id_changed' && typeof msg.al_id === 'string' && msg.al_id) {
-          saveAlId(msg.al_id);
+          const idAl = identity;
+          if (!idAl) return;
+          void askAccountTruth(idAl).then((wahrheit) => {
+            if (wahrheit.status !== 'ok' || !wahrheit.alId) return;
+            saveAlId(wahrheit.alId);
+          });
           return;
         }
 
@@ -1094,14 +1120,14 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Aufgabe 1226a: Wolke-Speicher-Modus eines verknüpften Geräts wurde
         // umgestellt. Lokale UI (CloudDeviceBackupTab) refresht über den CustomEvent.
+        // 1301e: Reiner Weckruf, ohne einen einzigen Wert aus dem Rahmen.
+        // Nachgesehen statt angenommen: der Empfänger (`CloudDeviceBackupTab`)
+        // hängt ein `() => { refresh(); }` an dieses Ereignis — er liest das
+        // `detail` gar nicht und holt beim Server neu. Die drei Felder wanderten
+        // also nur deshalb in die App, weil sie im Rahmen standen. Ein gefälschter
+        // Rahmen kostet damit eine Anfrage und zeigt danach die Server-Wahrheit.
         if (msg.type === 'cloud_device_mode_changed') {
-          window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed', {
-            detail: {
-              targetDeviceId: msg.target_device_id,
-              mode: msg.mode,
-              timestamp: msg.timestamp ?? new Date().toISOString(),
-            },
-          }));
+          window.dispatchEvent(new CustomEvent('aregoland-cloud-device-mode-changed'));
           return;
         }
 
@@ -1122,8 +1148,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // scannende Gerät (QRCodeScreen / AddDeviceByQrCard), das damit echten
         // Erfolg statt nur „abgeschickt" anzeigt.
         if (msg.type === 'device_add_anchor_ack') {
+          // 1301u: `proof` reist mit — das Urteil fällt im Warter
+          // (`waitForAccountAnchorAck` → `judgeAck`), der die Zahl kennt.
           window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor-ack', {
-            detail: { from: typeof msg.from === 'string' ? msg.from : null },
+            detail: {
+              from: typeof msg.from === 'string' ? msg.from : null,
+              proof: typeof msg.proof === 'string' ? msg.proof : null,
+            },
           }));
           return;
         }
@@ -1134,7 +1165,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // „abgeschickt" anzeigt.
         if (msg.type === 'nest_pair_anchor_ack') {
           window.dispatchEvent(new CustomEvent('aregoland-nest-pair-ack', {
-            detail: { from: typeof msg.from === 'string' ? msg.from : null },
+            detail: {
+              from: typeof msg.from === 'string' ? msg.from : null,
+              proof: typeof msg.proof === 'string' ? msg.proof : null,
+            },
           }));
           return;
         }
@@ -1441,14 +1475,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // CustomEvent und refetcht den URL-Antrag-Stand für den passenden Space.
         if (msg.type === 'space_url_status' && msg.space_id) {
           try {
+            // 1301e: Nur noch die Haus-Kennung — sie sagt dem Empfänger, OB ihn
+            // das Ereignis angeht. Alles andere holt er selbst
+            // (`fetchSpaceUrlRequest`); `status`, `slug`, `html_url` und `reason`
+            // hat er nie gelesen. Ein Rahmen, dessen Werte niemand liest, soll sie
+            // auch nicht in die App tragen.
             window.dispatchEvent(new CustomEvent('aregoland-space-url-status', {
-              detail: {
-                space_id: msg.space_id,
-                status: msg.status,
-                slug: msg.slug,
-                html_url: msg.html_url ?? null,
-                reason: msg.reason ?? null,
-              },
+              detail: { space_id: msg.space_id },
             }));
           } catch {}
           if (msg.status === 'approved' && msg.slug) {
@@ -1467,15 +1500,21 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 1217c: Haus-Knoten — neue Registrierung / Widerruf. Server schickt
         // den Event nur an den Setzer/Widerrufer. SpacesScreen hört auf die
         // CustomEvents und refresht seine Knoten-Liste live.
+        // 1301e: Beide Knoten-Zweige sind reine Weckrufe — GEMESSEN, nicht
+        // angenommen. Das Deckblatt hielt für offen, ob der Haus-Bildschirm
+        // `msg.node` übernimmt; er tut es nicht: beide Zuhörer prüfen allein, ob
+        // das Ereignis das gerade offene Haus betrifft, und rufen dann `load()`
+        // — die Knoten-Liste kommt vom Server. Darum reist jetzt nur noch die
+        // Haus-Kennung mit, und ein Riegel braucht es hier gar nicht.
         if (msg.type === 'space_node_registered' && msg.node) {
           window.dispatchEvent(new CustomEvent('aregoland-space-node-registered', {
-            detail: { node: msg.node },
+            detail: { node: { space_id: (msg.node as { space_id?: unknown }).space_id } },
           }));
           return;
         }
         if (msg.type === 'space_node_revoked' && msg.id && msg.space_id) {
           window.dispatchEvent(new CustomEvent('aregoland-space-node-revoked', {
-            detail: { id: msg.id, space_id: msg.space_id, revoked_at: msg.revoked_at ?? null },
+            detail: { space_id: msg.space_id },
           }));
           return;
         }
@@ -1672,14 +1711,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Kontakt-Entfernung über Inbox empfangen
-        if (msg.type === 'contact_removed' && typeof msg.deviceId === 'string') {
-          const removedId = msg.deviceId;
-          const name = msg.displayName ?? removedId;
-          const rid = identity ? deriveRoomId(identity.deviceId, removedId) : null;
-          handleContactRemovedByPeer(removedId, name, rid);
-          return;
-        }
+        // 1301w: Hier stand ein `contact_removed`-Zweig. Er ist AUSGEBAUT, weil
+        // er nichts tat: er rief `handleContactRemovedByPeer` — und das ist in
+        // `App.tsx` mit Absicht eine LEERE Funktion (454az: Entfernen wirkt still,
+        // der Entfernte bekommt keinerlei Rückmeldung). Der Zweig rechnete also
+        // einen Paar-Raum aus und warf ihn weg. Ein Rahmen dieses Typs landet
+        // jetzt am Eingangs-Riegel ohne Tabellen-Eintrag und bewirkt dasselbe
+        // wie vorher: nichts — nur eben ohne einen Zweig, der so aussieht, als
+        // täte er etwas. Sender ist `POST /sym-removal` (server.js), der ohne
+        // Aufrufer in der App ist (1374a).
 
         // Beitrittsanfrage empfangen (Gründer)
         if (msg.type === 'join_request' && typeof msg.user_name === 'string') {
@@ -1689,6 +1729,17 @@ export function useInboxListener(args: InboxListenerArgs) {
           // gar nicht erst angezeigt (der Toast trägt sonst einen
           // „Annehmen"-Knopf, der Mitglieder in ein geschlossenes Haus holte).
           if (isSpaceDead(reqSpaceId)) return;
+          // 1301e: Eine Beitritts-Anfrage bekommt NUR der Gründer — der Server
+          // schickt sie an `onlineUsers.get(gruenderId)` und an sonst niemanden.
+          // Geprüft wird das gegen den eigenen Hausstand, nicht gegen den Rahmen:
+          // kenne ich dieses Haus, und stehe ich dort als Gründer? Sonst ist die
+          // Anfrage nicht für mich, und die Karte mit frei gewähltem Namen bleibt
+          // weg. Das Handeln dahinter (`respondJoinRequest`) ist ohnehin
+          // server-signatur-gated; hier geht es um die Anzeige.
+          if (!istEigenesHausAlsGruender(reqSpaceId, identity?.deviceId)) {
+            console.warn('[1301e] join_request für ein Haus, dessen Gründer ich nicht bin — verworfen');
+            return;
+          }
           // 366u: Der Anzeige-Name des Anfragenden steckt im für mich (Gründer)
           // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
           // Klartext-`user_name` als Rückfall (Alt-Client / ich nicht im
@@ -3326,6 +3377,28 @@ export function useInboxListener(args: InboxListenerArgs) {
           // nicht angezeigt — Kontakte gewinnt ein Kind nur über die Verwalter-
           // Freigabe. Still verwerfen (kein Bridge-Weiterreichen wie bei Anfragen).
           if (isChildLocked()) return;
+          // 1301e: Eine Empfehlung kommt von einem KONTAKT — so ist der Zweig
+          // beschrieben („Ein Kontakt von dir (X) tippt dir eine andere Person
+          // (A) an", 343b), nur geprüft wurde es nie. Ohne diese Zeile konnte
+          // jeder, der die Geräte-Kennung kannte, eine Karte mit frei gewähltem
+          // Namen in die Menschen-Liste legen — und der Mensch sieht dort etwas,
+          // das aussieht, als käme es von jemandem, den er kennt.
+          //
+          // Gefragt wird die eigene Kontaktliste, nicht der Rahmen. Wer nicht
+          // drinsteht, kann auch nichts empfehlen; still verworfen (**S10**).
+          //
+          // Gefragt wird die MITGLIEDSCHAFT in der eigenen Kontaktliste, nicht der
+          // Status: `getContactStatus` gibt `null` für jeden zurück, für den nie
+          // ausdrücklich ein Status geschrieben wurde — ein ganz normaler Kontakt
+          // also. Ein `=== 'mutual'` hätte damit echte Empfehlungen verworfen, und
+          // ein Riegel, der die eigene App abriegelt, ist schlimmer als das Loch.
+          // Ein ausdrücklich ENTFERNTER Kontakt zählt nicht mehr mit.
+          const teilerBekannt = loadContacts().some((c) => c.deviceId === from.deviceId)
+            && getContactStatus(from.deviceId) !== 'removed';
+          if (!teilerBekannt) {
+            console.warn('[1301e] contact_share von Nicht-Kontakt verworfen');
+            return;
+          }
 
           // 366d/M: Namen + empfohlene Karte stecken im für mich verschlüsselten
           // `sealed`-Blob (Server sah nur Ciphertext). Entschlüsseln; fällt auf

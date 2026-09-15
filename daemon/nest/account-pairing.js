@@ -44,6 +44,7 @@ import {
   sealInfoWithCode,
   NEST_PAIR_ANCHOR_TYPE,
   NEST_PAIR_ACK_TYPE,
+  nestAckProof,
 } from './account-crypto.js';
 
 /** Sammelt den öffentlichen Info-Block für den Annehmen-Dialog (wer/was/wo/wann).
@@ -179,10 +180,10 @@ function waitForAnchor({ wsUrl, deviceId, publicKeyJwk, privateKeyJwk, reconnect
         }
         if (msg.type !== NEST_PAIR_ANCHOR_TYPE || typeof msg.sealed !== 'string') return;
         try {
-          const { eudiHash, codeA, scannerName, accountSecret } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
+          const { eudiHash, codeA, scannerName, accountSecret, ackNonce } = await decryptNestPairAnchor(privateKeyJwk, deviceId, msg.sealed);
           settled = true;
           try { ws.close(); } catch {}
-          resolve({ eudiHash, codeA, scannerName, accountSecret, from: typeof msg.from === 'string' ? msg.from : null });
+          resolve({ eudiHash, codeA, scannerName, accountSecret, ackNonce, from: typeof msg.from === 'string' ? msg.from : null });
         } catch (err) {
           // Fremder/kaputter Anker — ignorieren, weiter warten.
           log(`[nest-pairing] Anker nicht entschlüsselbar (wird ignoriert): ${err.message}`);
@@ -299,8 +300,12 @@ async function linkAsStorageDevice({ serverUrl, eudiHash, identity, deviceId, de
  * Scheitert das, steht die Kopplung trotzdem; die App zeigt dann „noch nicht
  * bestätigt", obwohl sie geklappt hat.
  */
-function sendPairAck({ wsUrl, scannerId, deviceId, log }) {
-  return new Promise((resolve) => {
+function sendPairAck({ wsUrl, scannerId, deviceId, ackNonce, log }) {
+  // 1301u: Beweis vorab rechnen. Ohne Zahl (ältere App) oder bei einem Fehler
+  // geht die Bestätigung ohne Beweis raus — eine gelungene Kopplung darf nicht
+  // als gescheitert enden.
+  const beweis = ackNonce ? nestAckProof(ackNonce, scannerId, deviceId).catch(() => null) : Promise.resolve(null);
+  return beweis.then((proof) => new Promise((resolve) => {
     let done = false;
     const finish = () => { if (done) return; done = true; try { ws.close(); } catch {} resolve(); };
     let ws;
@@ -314,13 +319,13 @@ function sendPairAck({ wsUrl, scannerId, deviceId, log }) {
     ws.on('open', () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${scannerId}` }));
-        ws.send(JSON.stringify({ type: NEST_PAIR_ACK_TYPE, from: deviceId, ok: true }));
+        ws.send(JSON.stringify({ type: NEST_PAIR_ACK_TYPE, from: deviceId, ok: true, ...(proof ? { proof } : {}) }));
         log('[nest-pairing] Erfolgs-Bestätigung an die App gesendet.');
       } catch {}
       setTimeout(() => { clearTimeout(timer); finish(); }, 800);
     });
     ws.on('error', () => { clearTimeout(timer); finish(); });
-  });
+  }));
 }
 
 /**
@@ -340,7 +345,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   });
   printPairingCode(code, log);
 
-  const { eudiHash, codeA, scannerName, accountSecret, from } = await waitForAnchor({
+  const { eudiHash, codeA, scannerName, accountSecret, ackNonce, from } = await waitForAnchor({
     wsUrl: cfg.wsUrl,
     deviceId,
     publicKeyJwk: identity.publicKeyJwk,
@@ -365,7 +370,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   // Der App bestätigen, dass die Kopplung vollzogen ist (sonst „noch nicht
   // bestätigt"). Reiner Live-Relay an deren Inbox (Server speichert nichts).
   if (from) {
-    await sendPairAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, log });
+    await sendPairAck({ wsUrl: cfg.wsUrl, scannerId: from, deviceId, ackNonce, log });
   }
 
   const account = {

@@ -58,8 +58,17 @@
  *  - `none`            Braucht ausdrücklich keinen. Die Begründung steht daneben,
  *                      damit die Entscheidung nachlesbar ist statt zu fehlen.
  *  - `branch-verifies` Der Zweig führt seine eigene, kryptographische Prüfung —
- *                      Signatur, Umschlag-Absender, lokaler Anker. `wo` nennt
- *                      sie, damit sie nachprüfbar ist.
+ *                      Signatur, Umschlag-Absender, nachgewiesene Server-Antwort.
+ *                      `where` nennt sie, damit sie nachprüfbar ist.
+ *  - `local-anchor`    Der Zweig prüft gegen eine LOKALE Liste, die von der
+ *                      Leitung aus nicht beschreibbar ist — die eigenen
+ *                      Verwalter, die eigenen Kinder, die eigene Kontaktliste,
+ *                      der eigene Hausstand. Das BEWEIST DEN ABSENDER NICHT und
+ *                      soll auch nicht so gelesen werden; es nimmt ihm die freie
+ *                      Wahl des Betreffs. Wer etwas über mein Kind behaupten
+ *                      will, muss ein echtes Kind von mir treffen. Eigene Art
+ *                      statt `branch-verifies`, damit der Unterschied dasteht
+ *                      und niemand die schwächere Prüfung für die stärkere hält.
  *  - `attested`        Verlangt eine vom Umschlag BEGLAUBIGTE Absender-Kennung.
  *                      Sie reist als Parameter von `handleMessage`, nie als Feld
  *                      im Rumpf (1536, **S17**) — wer über den Relay hereinkommt,
@@ -70,13 +79,13 @@
  *                      baut. Läuft durch — aber sichtbar und gezählt, statt
  *                      unbemerkt zu fehlen (**P14**).
  */
-export type InboxProofKind = 'none' | 'branch-verifies' | 'attested' | 'never' | 'open';
+export type InboxProofKind = 'none' | 'branch-verifies' | 'local-anchor' | 'attested' | 'never' | 'open';
 
 export type InboxProofEntry = {
   kind: InboxProofKind;
   /** Warum dieser Typ genau diesen Nachweis braucht — ein Satz, kein Verweis. */
   why: string;
-  /** Nur bei `branch-verifies`: wo die Prüfung steht. */
+  /** Bei `branch-verifies` und `local-anchor`: wo die Prüfung steht. */
   where?: string;
   /** Nur bei `open`: welcher Schritt den Riegel baut. */
   step?: string;
@@ -151,13 +160,13 @@ export const INBOX_SENDER_PROOF = {
   },
   sym_pairing: {
     kind: 'open',
-    why: 'Der fehlende Nachweis ist, dass der Absender meinen Code eingelesen hat — und der liegt beim Server: der Kurzcode wird dort vergeben und dort einmalig eingelöst, das Gerät führt darüber keine Marke. Braucht den Server oder eine Produkt-Entscheidung (1301q).',
-    step: '1301q',
+    why: 'Der fehlende Nachweis ist, dass der Absender meinen Code eingelesen hat — und der liegt beim Server: der Kurzcode wird dort vergeben und dort einmalig eingelöst, das Gerät führt darüber keine Marke. Braucht den Server oder eine Produkt-Entscheidung (1859a).',
+    step: '1859a',
   },
   contact_reverse: {
     kind: 'open',
-    why: 'Dieselbe Lücke auf dem Familien-Weg; Kinder halten über isChildLocked, Erwachsene nicht. Hängt am selben Code-Einlöse-Nachweis wie sym_pairing (1301q).',
-    step: '1301q',
+    why: 'Dieselbe Lücke auf dem Familien-Weg; Kinder halten über isChildLocked, Erwachsene nicht. Hängt am selben Code-Einlöse-Nachweis wie sym_pairing (1859a).',
+    step: '1859a',
   },
   presence_update: {
     kind: 'none',
@@ -165,67 +174,202 @@ export const INBOX_SENDER_PROOF = {
   },
   child_profile_updated: {
     kind: 'open',
-    why: 'Der Rahmen wird VOM SERVER gebaut (server.js:24451/24464, Namen im Klartext) — eine Absender-Unterschrift kann daran niemand hängen, solange der Server ihn erzeugt (1301q).',
-    step: '1301q',
+    why: 'Der Rahmen wird VOM SERVER gebaut (server.js:24451/24464, Namen im Klartext) — eine Absender-Unterschrift kann daran niemand hängen, solange der Server ihn erzeugt (1859a).',
+    step: '1859a',
   },
   child_profile_sync: {
     kind: 'open',
-    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel. Der verschlossene Weg bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1301q).',
-    step: '1301q',
+    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel. Der verschlossene Weg bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1859a).',
+    step: '1859a',
   },
   child_profile_self_edit: {
     kind: 'open',
-    why: 'Auch hier baut der Server den Rahmen mit (server.js:9805, beim AL-ID-Wechsel) — dieselbe Lage wie bei child_profile_updated (1301q).',
-    step: '1301q',
+    why: 'Auch hier baut der Server den Rahmen mit (server.js:9805, beim AL-ID-Wechsel) — dieselbe Lage wie bei child_profile_updated (1859a).',
+    step: '1859a',
   },
 
   child_settings_update: {
     kind: 'branch-verifies',
     why: 'Übernommen wird erst nach geprüfter Verwalter-Unterschrift: die Kennung muss in den eigenen Verwaltern stehen, der Schlüssel sich auflösen, die Unterschrift über Kind, Kategorie und Zeit aufgehen, der Stand frisch sein.',
-    where: 'admitGuardianSetting (guardian-setting-admission.ts, 1301i) — vor uebernimmEinstellung in use-child-actions.ts; der WERT ist dabei nicht mitsigniert, siehe Modul-Kopf',
+    where: 'admitGuardianSetting (guardian-setting-admission.ts, 1301i) — vor uebernimmEinstellung in use-child-actions.ts; der WERT ist dabei nicht mitsigniert — liegt bei 1855',
   },
 
-  al_id_changed: { kind: 'open', why: 'Behauptet eine neue AL-ID des eigenen Kontos.', step: '1301e' },
-  cloud_device_mode_changed: { kind: 'open', why: 'Behauptet eine geänderte Wolke-Betriebsart.', step: '1301e' },
-  device_add_anchor_ack: { kind: 'open', why: 'Behauptet, ein Geräte-Anker sei angekommen.', step: '1301e' },
-  nest_pair_anchor_ack: { kind: 'open', why: 'Dasselbe für die Nest-Kopplung.', step: '1301e' },
-  space_url_status: { kind: 'open', why: 'Behauptet einen Zustand der Haus-Adresse.', step: '1301e' },
-  child_action_request: { kind: 'open', why: 'Spooft den Verwalter-Prompt — eine Aufforderung, die der Mensch als echt liest.', step: '1301e' },
-  child_action_response: { kind: 'open', why: 'Spooft die Antwort darauf.', step: '1301e' },
-  child_fsk_upgraded: { kind: 'open', why: 'Behauptet eine erhöhte Stufe des Kindes.', step: '1301e' },
-  child_unlinked: { kind: 'open', why: 'Behauptet die Lösung einer Verwalter-Bindung.', step: '1301e' },
-  child_linked: { kind: 'open', why: 'Behauptet eine neue Bindung und verrät dabei zusätzlich den eigenen Share.', step: '1301e' },
-  contact_share: { kind: 'open', why: 'Behauptet eine Kontakt-Empfehlung eines Kontakts.', step: '1301e' },
-  join_request: { kind: 'open', why: 'Nur der Anzeige-Teil; das Handeln dahinter ist über respondJoinRequest bereits server-signatur-gated.', step: '1301e' },
-  space_node_registered: { kind: 'open', why: 'Behauptet einen neuen Haus-Knoten.', step: '1301e' },
-  space_node_revoked: { kind: 'open', why: 'Behauptet den Entzug eines Haus-Knotens.', step: '1301e' },
+  al_id_changed: {
+    kind: 'branch-verifies',
+    why: 'Die eigene AL-ID kommt aus der nachgewiesenen /whoami-Antwort, nicht aus dem Rahmen — sonst schiebt ein Fremder sie ins eigene Profil und in den QR-Code.',
+    where: 'askAccountTruth (account-truth.ts) im Zweig, wie der gleichlautende Teilweg im auth_ok (1301b)',
+  },
+  cloud_device_mode_changed: {
+    kind: 'none',
+    why: 'Reiner Weckruf: der Empfänger (CloudDeviceBackupTab) hängt ein refresh() an das Ereignis und liest das detail gar nicht. Seit 1301e reist darum kein Wert mehr mit; ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
+  },
+  device_add_anchor_ack: {
+    kind: 'open',
+    why: 'Seit 1301u traegt die Bestaetigung einen Beweis (HMAC mit der Zahl aus dem versiegelten Anker, pairing-ack-proof.ts); ein FALSCHER Beweis meldet schon heute keinen Erfolg. Offen bleibt die Bestaetigung OHNE Beweis — sie wird in der Uebergangszeit angenommen, damit keine gelungene Kopplung mit einem aelteren Geraet als gescheitert endet. Vertretbar, weil das Loch eng ist: Kennung des gerade gekoppelten Geraets UND 20 s Fenster. Festgenagelt wird in 1301v, sobald der Beweis in allen ausgelieferten Fassungen steckt.',
+    step: '1301v',
+  },
+  nest_pair_anchor_ack: {
+    kind: 'open',
+    why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js, von tests/pairing-ack-proof.smoke.mjs gegen die App gerechnet); Fenster 120 s. Festgenagelt in 1301v.',
+    step: '1301v',
+  },
+  space_url_status: {
+    kind: 'none',
+    why: 'Dasselbe: der Empfänger holt mit fetchSpaceUrlRequest neu und liest nur, OB ihn das Ereignis angeht. Seit 1301e reist nur noch die Haus-Kennung mit.',
+  },
+  child_action_request: {
+    kind: 'local-anchor',
+    why: 'Der Zweig zeigt einen Hinweis mit zwei Knöpfen, dessen Text aus dem Rahmen kommt — der gefälschte Verwalter-Prompt. Jetzt muss die genannte Kennung ein echtes Kind dieses Verwalters sein.',
+    where: 'isMyChild in handleChildActionRequest (use-child-actions.ts)',
+  },
+  child_action_response: {
+    kind: 'local-anchor',
+    why: 'Der Rahmen nennt den Verwalter gar nicht, es gibt also keine Kennung zu prüfen. Was geht: der Satz kann nur ein Gerät angehen, das überhaupt einen Verwalter hat.',
+    where: 'getVerwalter().length in handleChildActionResponse',
+  },
+  child_fsk_upgraded: {
+    kind: 'local-anchor',
+    why: 'Behauptet eine erhöhte Stufe eines Kindes; die genannte Kennung muss ein echtes Kind dieses Verwalters sein.',
+    where: 'isMyChild in handleChildFskUpgraded',
+  },
+  child_unlinked: {
+    kind: 'local-anchor',
+    why: 'Behauptet die Lösung einer Bindung und räumt beim Verwalter auf; die genannte Kennung muss ein echtes Kind dieses Verwalters sein.',
+    where: 'isMyChild in handleChildUnlinked',
+  },
+  child_linked: {
+    kind: 'local-anchor',
+    why: 'Die Verknüpfung selbst hing schon am bezeugten Verwalter-Anker (834) — der Rückkanal daneben hing an nichts und schickte der im Rahmen genannten Gegenseite den eigenen Share-Payload. Er geht jetzt nur noch an ein eigenes Kind oder einen bezeugten Verwalter.',
+    where: 'isGuardianAnchored bzw. isMyChild vor dem contact_reverse in handleChildLinked',
+  },
+  contact_share: {
+    kind: 'local-anchor',
+    why: 'Eine Empfehlung kommt von einem Kontakt — so ist der Zweig seit 343b beschrieben, geprüft wurde es nie. Jetzt muss der Empfehler in der eigenen Kontaktliste stehen, sonst legt sich keine Karte mit frei gewähltem Namen in die Menschen-Liste.',
+    where: 'Mitgliedschaft in loadContacts() (und nicht ausdruecklich entfernt), vor der Anzeige',
+  },
+  join_request: {
+    kind: 'local-anchor',
+    why: 'Der Server schickt eine Beitritts-Anfrage NUR an den Gründer. Geprüft wird das gegen den eigenen Hausstand: kenne ich dieses Haus, und stehe ich dort als Gründer? Das Handeln dahinter ist ohnehin server-signatur-gated.',
+    where: 'istEigenesHausAlsGruender im Zweig (use-inbox-listener.ts)',
+  },
+  space_node_registered: {
+    kind: 'none',
+    why: 'Gemessen statt angenommen: der Haus-Bildschirm übernimmt msg.node nicht, er prüft nur das betroffene Haus und ruft load(). Seit 1301e reist nur noch die Haus-Kennung mit.',
+  },
+  space_node_revoked: {
+    kind: 'none',
+    why: 'Dieselbe Messung, derselbe Weckruf.',
+  },
 
   // ── Noch nicht eingeordnet: in 1298 nicht gemessen, hier nicht geraten ───
   // A17 — ableiten ja, raten nie. Ein Eintrag, den niemand geprüft hat, bekommt
   // keinen Nachweis-Anspruch, sondern den Schritt, der ihn prüft.
-  device_revoked: { kind: 'open', why: 'Stößt laut 1298 nur die eigene signierte Prüfung an — zu bestätigen, dann auf `none` zu setzen.', step: '1301e' },
-  device_suspended: { kind: 'open', why: 'Stoesst maybeCheckSuspension({force:true}) an — die Sperr-Pruefung laeuft danach eigenstaendig; ob sie ihren eigenen Nachweis mitbringt, ist zu belegen.', step: '1301e' },
-  device_add_anchor: { kind: 'open', why: 'Trägt ein `sealed` — die Prüfung ist zu belegen, nicht anzunehmen.', step: '1301e' },
-  space_sender_key_share: { kind: 'open', why: 'Uebergibt msg.payload an handleIncomingSenderKeyShare — einen Gruppen-Sendeschluessel fuer ein Haus, aus dem Rumpf genommen.', step: '1301e' },
-  space_sync_request: { kind: 'open', why: 'Nicht gemessen; die Server-Seite derselben Tür läuft an 1294.', step: '1301e' },
-  child_link_request: { kind: 'open', why: 'Fuehrt auf acceptIncomingChildLinkRequest — der Anfang einer Verwalter-Bindung, gebaut aus dem rohen Rumpf.', step: '1301e' },
-  child_link_declined: { kind: 'open', why: 'Fuehrt auf verifyChildLinkDecline und markiert die eigene offene Bindung als abgelehnt; die Pruefung im Namen ist zu belegen, nicht anzunehmen.', step: '1301e' },
-  child_link_consent_request: { kind: 'open', why: 'Fuehrt auf acceptIncomingConsentRequest — die Zweit-Zustimmung eines Mit-Verwalters, gebaut aus dem rohen Rumpf.', step: '1301e' },
-  child_link_consent: { kind: 'open', why: 'Fuehrt auf applyIncomingChildLinkConsent und schliesst damit eine Verwalter-Bindung ab.', step: '1301e' },
-  child_link_consent_declined: { kind: 'open', why: 'Fuehrt auf applyIncomingChildLinkConsentDecline und beendet damit eine offene Bindung.', step: '1301e' },
-  child_contact_approved: { kind: 'open', why: 'Trägt laut 1298 eine Signatur-Prüfung — zu belegen.', step: '1301e' },
-  child_contact_revoked: { kind: 'open', why: 'Fuehrt auf child.handleChildContactRevoked — entzieht dem Kind einen Kontakt; laut 1298 mit Signatur-Pruefung, was zu belegen ist.', step: '1301e' },
-  child_contact_revoked_ack: { kind: 'open', why: 'Quittiert einen Kontakt-Entzug beim Verwalter und raeumt dort den Merker ab.', step: '1301e' },
-  child_pull_contact_revokes: { kind: 'open', why: 'Weg der eigenen App (Kind holt bei den Verwaltern ab) — der Riegel darf ihn nicht ersticken.', step: '1301e' },
-  child_pull_guardian_settings: { kind: 'open', why: 'Laesst den Verwalter seine gehaltenen Zustellungen an dieses Kind ausliefern (flushGuardianDeliveries) — ein Weg der eigenen App, den der Riegel nicht ersticken darf.', step: '1301e' },
-  guardian_delivery_ack: { kind: 'open', why: 'Quittiert eine ausgelieferte Verwalter-Zustellung; die Quittung raeumt sie beim Verwalter ab — dieselbe Kette, dieselbe Vorsicht.', step: '1301e' },
-  child_calendar_sub_approved: { kind: 'open', why: 'Fuehrt auf child.handleChildCalendarSubApproved — gibt dem Kind ein Kalender-Abo frei.', step: '1301e' },
-  child_space_join_approved: { kind: 'open', why: 'Nicht gemessen; setzt die Marke, an der join_response hängt.', step: '1301e' },
-  child_guardian_relay: { kind: 'open', why: 'Der verschlossene Kind-zu-Verwalter-Trichter; was drin steht, sagt erst der geöffnete Umschlag.', step: '1301e' },
-  guardian_audit_note: { kind: 'open', why: 'Fuehrt auf child.handleGuardianAuditNote und schreibt damit in das Protokoll, aus dem der Verwalter seine Lage liest.', step: '1301e' },
-  guardian_audit_rebind: { kind: 'open', why: 'Fuehrt auf child.handleGuardianAuditRebind und haengt Protokoll-Eintraege an andere Verwalter um.', step: '1301e' },
-  contact_removed: { kind: 'open', why: 'Fuehrt auf handleContactRemovedByPeer — entfernt einen Kontakt samt Paar-Raum, allein auf die Geraete-Kennung aus dem Rumpf hin.', step: '1301e' },
-  contact_request: { kind: 'open', why: 'Nicht gemessen; hängt am selben Weg wie sym_pairing.', step: '1301e' },
+  device_revoked: {
+    kind: 'none',
+    why: 'Reiner Weckruf ohne Inhalt: die Wahrheit holt und prueft maybeCheckRevocation selbst — signiertes Flag gegen das lokale Konto-Roster. Ein Fremder loest hoechstens einen Abgleich aus, den das Geraet ohnehin macht.',
+  },
+  device_suspended: {
+    kind: 'none',
+    why: 'Derselbe Weckruf fuer die Fern-Stilllegung (maybeCheckSuspension), dieselbe Begruendung.',
+  },
+  device_add_anchor: {
+    kind: 'open',
+    why: 'NICHT harmlos, gelesen in 1301w: ein Geraet im Kopplungs-Schirm nimmt einen versiegelten Anker von JEDEM an, tritt dem darin genannten Konto bei und traegt die mitgeschickten Verwalter als bezeugte Anker ein (834). Einzige Schranke ist, den oeffentlichen Schluessel aus dem QR zu kennen. Die Gegenrichtung zu den Bestaetigungen — der Beweis aus 1301u hilft hier nicht, und der naheliegende Riegel traegt nicht; eine Entscheidung (1301y).',
+    step: '1301y',
+  },
+  space_sender_key_share: {
+    kind: 'branch-verifies',
+    why: 'Der Gruppen-Sendeschluessel reist als libsignal-Nachricht — der Umschlag beglaubigt seinen Absender, er laesst sich nur mit passender 1:1-Sitzung oeffnen.',
+    where: 'handleIncomingSenderKeyShare (sender-key-distribution.ts)',
+  },
+  space_sync_request: {
+    kind: 'branch-verifies',
+    why: 'Schickt Haus-Daten HINAUS, und genau darum glaubt er dem Rahmen nichts: die Antwort laeuft durch denselben Ausgangs-Filter wie jeder Sync (syncPayloadForRecipient, in 1274 gebaut und gemessen) und geht libsignal-versiegelt an die GENANNTE Kennung. Wer die Kennung eines echten Mitglieds nennt, laesst dem echten Mitglied seinen vollen Stand zukommen — lesen kann ihn nur das. Ohne Sitzung mit dem Ziel geht gar nichts hinaus. Gelesen, nicht neu gemessen, wie in 1301w verlangt.',
+    where: 'syncPayloadForRecipient + sendSpaceSync (no_session ohne Sitzung) im Zweig; Messung in 1274h/1274i',
+  },
+  child_link_request: {
+    kind: 'branch-verifies',
+    why: 'Der Anfang einer Verwalter-Bindung wird gegen Unterschrift und selbst-zertifizierenden Schluessel geprueft.',
+    where: 'acceptIncomingChildLinkRequest (child-link-requests.ts)',
+  },
+  child_link_declined: {
+    kind: 'branch-verifies',
+    why: 'Die Absage wird geprueft, bevor die eigene offene Bindung als abgelehnt markiert wird.',
+    where: 'verifyChildLinkDecline (child-link-requests.ts)',
+  },
+  child_link_consent_request: {
+    kind: 'branch-verifies',
+    why: 'Die Zweit-Zustimmung eines Mit-Verwalters, geprueft gegen Unterschrift und selbst-zertifizierenden Schluessel, dazu die eigene Kind-Liste.',
+    where: 'acceptIncomingConsentRequest (child-link-consent.ts)',
+  },
+  child_link_consent: {
+    kind: 'branch-verifies',
+    why: 'Schliesst eine Verwalter-Bindung ab und haengt an einer geprueften Zustimmung.',
+    where: 'verifyChildLinkConsent ueber applyIncomingChildLinkConsent (child-link-consent.ts)',
+  },
+  child_link_consent_declined: {
+    kind: 'branch-verifies',
+    why: 'Beendet eine offene Bindung, geprueft wie ihre Zustimmung.',
+    where: 'applyIncomingChildLinkConsentDecline (child-link-consent.ts)',
+  },
+  child_contact_approved: {
+    kind: 'branch-verifies',
+    why: 'Die 297-Kette: Kennung in getVerwalter(), Verwalter-Schluessel aufgeloest, Unterschrift ueber Kind, Kontakt, Zeit und verschlossenen Namen geprueft, Replay-Merker fortgeschrieben.',
+    where: 'applyApprovedContact (use-child-actions.ts)',
+  },
+  child_contact_revoked: {
+    kind: 'branch-verifies',
+    why: 'Dieselbe Kette fuer den Entzug (454z).',
+    where: 'handleChildContactRevoked (use-child-actions.ts)',
+  },
+  child_contact_revoked_ack: {
+    kind: 'branch-verifies',
+    why: 'Die Quittung des Kindes wird gegen dessen Schluessel geprueft, bevor der Merker beim Verwalter faellt.',
+    where: 'handleContactRevokedAck (contact-grants.ts)',
+  },
+  child_pull_contact_revokes: {
+    kind: 'none',
+    why: 'Waehlt nur aus, WESSEN vorgemerkte Widerrufe neu verschickt werden, und die gehen an genau dieses Kind. Gemessen: fremde Kennung sendet nichts, echtes Kind nur an sich, leere Kennung nur an die eigenen Kinder.',
+  },
+  child_pull_guardian_settings: {
+    kind: 'none',
+    why: 'Dasselbe fuer gehaltene Zustellungen; syncAuditRebindFromState liest nur eigenen Stand. Gemessen wie child_pull_contact_revokes — und fuer das echte Kind MUSS etwas hinausgehen, denn das ist der Abhol-Weg der eigenen App (1301f).',
+  },
+  guardian_delivery_ack: {
+    kind: 'branch-verifies',
+    why: 'Raeumt eine gehaltene Zustellung erst ab, wenn der mitgeschickte Schluessel sich selbst auf die Kind-Kennung zertifiziert, die Unterschrift ueber Kind, Schluessel und Zeit aufgeht und der Zeitstempel nicht vor der Zustellung liegt.',
+    where: 'handleGuardianDeliveryAck (guardian-delivery-outbox.ts)',
+  },
+  child_calendar_sub_approved: {
+    kind: 'branch-verifies',
+    why: 'Verwalter-Kette wie bei der Kontakt-Freigabe.',
+    where: 'handleChildCalendarSubApproved (use-child-actions.ts)',
+  },
+  child_space_join_approved: {
+    kind: 'branch-verifies',
+    why: 'Verwalter-Kette; setzt die Marke, an der join_response haengt.',
+    where: 'handleChildSpaceJoinApproved (use-child-actions.ts)',
+  },
+  child_guardian_relay: {
+    kind: 'local-anchor',
+    why: 'Der verschlossene Kind-zu-Verwalter-Trichter. Der Umschlag ist PWCv1 und damit KEIN Absender-Nachweis; was ihn traegt, ist die eigene Kind-Liste in den Unter-Handlern.',
+    where: 'isMyChild in den handleStranger/Decision/Calendar/Cloud-Zweigen (use-child-actions.ts)',
+  },
+  guardian_audit_note: {
+    kind: 'branch-verifies',
+    why: 'Geprueft wird nicht die Notiz, sondern die Unterschrift der HANDLUNG, von der sie erzaehlt.',
+    where: 'acceptGuardianAuditNote (child-guardian-audit.ts)',
+  },
+  guardian_audit_rebind: {
+    kind: 'local-anchor',
+    why: 'Haengt Protokoll-Eintraege um und prueft dafuer die eigene Kind-Liste — eine Unterschrift traegt er nicht.',
+    where: 'isMyChild in handleGuardianAuditRebind (use-child-actions.ts)',
+  },
+  contact_request: {
+    kind: 'open',
+    why: 'Haengt am selben Code-Einloese-Nachweis wie sym_pairing, erzeugt aber nur eine Anfrage statt einer Verbindung (1859a).',
+    step: '1859a',
+  },
 } as const satisfies Record<string, InboxProofEntry>;
 
 /** Die Typen, die der Listener behandelt — abgeleitet, nicht zweitgeschrieben. */

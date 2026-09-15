@@ -28,6 +28,7 @@ import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
+import { newAckNonce, rememberAckNonce, judgeAck } from "@/app/lib/pairing-ack-proof";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { decryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { deviceIdSelfCertifies, deviceIdHex } from "@/app/lib/device-pairing";
@@ -167,10 +168,14 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
   if (!self) throw new Error("nest_pairing_no_identity");
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("nest_pairing_no_eudi_hash");
+  // 1301u: siehe pairing-ack-proof.ts — nur der Knoten kann die Zahl lesen.
+  const ackNonce = newAckNonce();
+  rememberAckNonce("nest", target.deviceId, ackNonce);
   const anchor = JSON.stringify({
     v: NEST_ANCHOR_VERSION,
     eudi_hash: eudiHash,
     code_a: codeA,
+    ack_nonce: ackNonce,
     account_secret: ensureAccountSecret(),
     // 961: `||`, nicht `??` — ohne gesetzten Namen ist der Wert leer, und der
     // Nest-Ableger soll dann „kein Name" sehen (er blendet die Zeile aus),
@@ -204,9 +209,15 @@ export function waitForNestPairAck(targetDeviceId: string, timeoutMs = 120000): 
       resolve(ok);
     };
     const handler = (e: Event) => {
-      const from = (e as CustomEvent).detail?.from;
+      const detail = (e as CustomEvent).detail;
+      const from = detail?.from;
       if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
-        finish(true);
+        // 1301u: falscher Beweis → weiter warten; fehlender → Übergangsregel.
+        const scannerId = loadIdentity()?.deviceId ?? "";
+        void judgeAck("nest", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
+          if (urteil === "accept") finish(true);
+          else console.warn("[1301u] Nest-Bestätigung mit falschem Beweis verworfen");
+        });
       }
     };
     window.addEventListener(NEST_PAIR_ACK_EVENT, handler);

@@ -7460,6 +7460,39 @@ SMOKE_TESTS=(
   #        Echte WebCrypto, kein Browser, kein Netz, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/guardian-setting-admission.smoke.mjs
+
+  # 1301w: DER KIND-HOLT-AB-WEG SCHICKT NUR, WAS OHNEHIN FUER DIESES KIND WAR.
+  #        `child_pull_contact_revokes` und `child_pull_guardian_settings` kommen
+  #        ueber den offenen Relay mit frei gewaehlter `child_id` und tragen keinen
+  #        Absender-Nachweis. Sie brauchen keinen, und DAS nagelt dieser Lauf
+  #        fest: gegen die echten `flushGuardianDeliveries` /
+  #        `flushPendingContactRevokes` mit mitschreibendem WebSocket — fremde
+  #        Kennung sendet nichts, echtes Kind nur an sich, und `child_id: ""`
+  #        (faellt in den Kein-Filter-Zweig) schickt jedes Paket nur an sein
+  #        eigenes Kind. Zugleich die Funktions-Probe fuer 1301f: fuer das echte
+  #        Kind MUSS etwas hinausgehen, das ist der Abhol-Weg der eigenen App.
+  #        GEMESSEN gegen 518c690a plus Umbau, je 3 Laeufe: Filter der Zustellungen
+  #        raus -> 3/3 rot @1a; Versand an fremdes Ziel -> 3/3 rot @1b; Filter der
+  #        Widerrufe raus -> 3/3 rot @2a; Umbenennung -> 0/3 rot. Kein Netz, ~1 s.
+  tests/guardian-pull-scope.smoke.mjs
+
+  # 1301u: DIE KOPPLUNGS-BESTAETIGUNG TRAEGT EINEN BEWEIS, DEN NUR DAS ZIEL
+  #        FUEHREN KANN. Der Koppler legt `ack_nonce` in den versiegelten Anker,
+  #        das Ziel schickt HMAC(nonce, domain|koppler|ziel) zurueck. Festgenagelt:
+  #        das Urteil `judgeAck` in allen Lagen der Uebergangsregel (ohne Beweis
+  #        und ohne bekannte Zahl: annehmen — ein falscher Beweis: verwerfen);
+  #        dass App (TypeScript) und Nest-Knoten (`daemon/`, Node) denselben Wert
+  #        rechnen — weichen sie ab, meldete die App jede echte Nest-Kopplung als
+  #        gescheitert; und die echten Warter. NICHT gedeckt: dass die Gegenseite
+  #        den Beweis mitschickt (misst der Tester), und das Festnageln (1301v).
+  #        GEMESSEN gegen 518c690a plus Umbau, je 3 Laeufe, jeder an SEINEM Halt:
+  #        Vergleich immer wahr @1c; Schluessel ohne Zahl @1d; Koppler nicht
+  #        gebunden @1e; unbekannte Zahl verworfen @1g; fehlender Beweis verworfen
+  #        @1a; andere Domaene im Knoten @2a; Knoten ohne Normalisierung @2b;
+  #        Umbenennung -> 0/3 rot. Der erste Anlauf fuer @1d war ein Leerlauf
+  #        (`void nonce;` aenderte nichts) und 0/3 — ein 0-von-3 ist zuerst ein
+  #        Befund am Mutanten. Kein Netz, ~1 s.
+  tests/pairing-ack-proof.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

@@ -311,7 +311,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // eine neue Identität (neue Geräte-ID), und die Bestätigung muss trotzdem
           // die alte ID tragen, sonst erkennt das scannende Gerät sie nicht.
           const ackDeviceId = loadIdentity()?.deviceId;
-          const { eudiHash, accountSecret, guardianIds } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds, ackNonce } = await decodeReceivedAccountAnchor(sealed);
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
           // 876: Ersatzgerät eines Kindes — der Verwalter hat seine ID im E2E-Umschlag
@@ -368,7 +368,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           //   • Der 8-s-Fallback greift, wenn die WS nie öffnet (Gegenseite offline).
           // `reloadOnce` ist idempotent, doppeltes Feuern schadet nicht.
           if (typeof from === "string" && from) {
-            sendAccountAnchorAck(from, ackDeviceId, () => setTimeout(reloadOnce, 1500));
+            sendAccountAnchorAck(from, ackDeviceId, () => setTimeout(reloadOnce, 1500), ackNonce);
             setTimeout(reloadOnce, 8000);
           } else {
             // Ohne `from` öffnet `sendAccountAnchorAck` gar keine WS — es gibt

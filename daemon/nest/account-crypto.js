@@ -234,6 +234,24 @@ export function buildDeviceAddCode(deviceId, publicKeyJwk) {
 export const NEST_PAIR_ANCHOR_TYPE = 'nest_pair_anchor';
 // Empfangs-/Erfolgs-Bestätigung des Knotens an das koppelnde App-Gerät.
 export const NEST_PAIR_ACK_TYPE = 'nest_pair_anchor_ack';
+
+/**
+ * 1301u — der Beweis in der Nest-Bestätigung. SPIEGELT `ackProof` aus
+ * `src/app/lib/pairing-ack-proof.ts` (Domäne `NEST_PAIR_ACK_DOMAIN`): gleiche
+ * Domäne, gleiche Kennungs-Normalisierung, gleiche base64url-Kodierung. Weicht
+ * eine Seite ab, verwirft die App jede Bestätigung mit Beweis — der Prüflauf
+ * `tests/pairing-ack-proof.smoke.mjs` rechnet beide Seiten gegeneinander.
+ */
+export const NEST_PAIR_ACK_DOMAIN = 'aregoland/nest-pair-ack/v1';
+function ackIdNorm(id) { return String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase(); }
+export async function nestAckProof(nonce, scannerId, targetId) {
+  const pad = nonce.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((nonce.length + 3) % 4);
+  const keyBytes = Uint8Array.from(Buffer.from(pad, 'base64'));
+  const key = await subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const msg = new TextEncoder().encode(`${NEST_PAIR_ACK_DOMAIN}|${ackIdNorm(scannerId)}|${ackIdNorm(targetId)}`);
+  const sig = new Uint8Array(await subtle.sign('HMAC', key, msg));
+  return Buffer.from(sig).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 const NEST_ANCHOR_VERSION = 2;
 
 // Versions-Kennung des Rendezvous-Payloads (server-sichtbar, base64-JSON). Eigener
@@ -325,6 +343,9 @@ export async function decryptNestPairAnchor(myPrivateKeyJwk, myDeviceId, sealed)
   return {
     eudiHash: obj.eudi_hash,
     codeA: String(obj.code_a),
+    // 1301u: additiv — nur dieser Knoten kann die Zahl lesen; seine Bestätigung
+    // beweist damit ihren Absender (`nestAckProof`). Ältere App: `null`.
+    ackNonce: typeof obj.ack_nonce === 'string' && obj.ack_nonce ? obj.ack_nonce : null,
     scannerName: typeof obj.name === 'string' ? obj.name : null,
     accountSecret: typeof obj.account_secret === 'string' && obj.account_secret.trim() ? obj.account_secret : null,
   };

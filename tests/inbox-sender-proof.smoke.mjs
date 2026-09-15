@@ -250,24 +250,35 @@ halt('6b die Liste schrumpft ehrlich', offenJetzt.length <= OFFEN_BEIM_BAU.size,
 // ── Abschnitt 7: Jede Entscheidung traegt ihren Grund ───────────────────────
 // Ein Eintrag ohne Begruendung ist eine Behauptung, keine Entscheidung — und der
 // Naechste kann ihn weder pruefen noch abraeumen.
-const ARTEN = new Set(['none', 'branch-verifies', 'attested', 'never', 'open']);
+const ARTEN = new Set(['none', 'branch-verifies', 'local-anchor', 'attested', 'never', 'open']);
+// `local-anchor` ist die schwaechere Schwester von `branch-verifies`: eine
+// Pruefung gegen eine LOKALE Liste (eigene Verwalter, eigene Kinder, eigene
+// Kontakte, eigener Hausstand). Sie beweist den Absender NICHT — sie nimmt ihm
+// den frei gewaehlten Betreff. Eigene Art, damit der Unterschied in der Tabelle
+// steht statt in jemandes Kopf; `where` verlangt der Lauf bei beiden.
 const ohneGrund = [], ohneSchritt = [], ohneStelle = [], falscheArt = [];
 for (const [t, e] of Object.entries(INBOX_SENDER_PROOF)) {
   if (!ARTEN.has(e.kind)) falscheArt.push(t);
   if (typeof e.why !== 'string' || e.why.trim().length < 20) ohneGrund.push(t);
-  if (e.kind === 'open' && !/^1301[a-z]$/.test(String(e.step ?? ''))) ohneSchritt.push(t);
-  if (e.kind === 'branch-verifies' && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
+  // Ein offener Eintrag darf auch auf ein ANDERES Deckblatt zeigen — dorthin,
+  // wo der Riegel gebaut wird (etwa 1859a fuer die server-gebauten Rahmen).
+  // Verlangt ist eine Schritt-Nummer, kein bestimmtes Deckblatt.
+  if (e.kind === 'open' && !/^[0-9]{3,5}[a-z]{1,2}$/.test(String(e.step ?? ''))) ohneSchritt.push(t);
+  if ((e.kind === 'branch-verifies' || e.kind === 'local-anchor') && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
 }
 halt('7a jede Art ist eine bekannte', falscheArt.length === 0, `unbekannte Nachweis-Art bei: ${falscheArt.join(', ')}`);
 halt('7b jeder Eintrag traegt seinen Grund', ohneGrund.length === 0, `ohne brauchbare Begruendung: ${ohneGrund.join(', ')}`);
 halt('7c jeder offene Eintrag nennt seinen Schritt', ohneSchritt.length === 0,
   `'open' ohne Schritt-Nummer: ${ohneSchritt.join(', ')} — ein offener Riegel ohne Abholer bleibt liegen`);
 halt('7d jede Selbstpruefung nennt ihre Stelle', ohneStelle.length === 0,
-  `'branch-verifies' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
+  `'branch-verifies'/'local-anchor' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
 
 console.log();
 if (rot) {
   console.error(`✗ inbox-sender-proof: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`);
   process.exit(1);
 }
-console.log(`✓ inbox-sender-proof: ${zweige.size} Zweige, ${eintraege.size} Eintraege, davon ${offenJetzt.length} noch offen (1301b-e, 1301i).`);
+// Die Schritte werden aus den Eintraegen GELESEN, nicht eingetippt: eine
+// Aufzaehlung hier wuerde von allein falsch, sobald ein Eintrag weiterwandert.
+const offeneSchritte = [...new Set(offenJetzt.map((t) => INBOX_SENDER_PROOF[t].step))].sort();
+console.log(`✓ inbox-sender-proof: ${zweige.size} Zweige, ${eintraege.size} Eintraege, davon ${offenJetzt.length} noch offen (${offeneSchritte.join(', ') || 'keine'}).`);

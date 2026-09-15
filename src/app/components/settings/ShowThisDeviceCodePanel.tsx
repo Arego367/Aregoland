@@ -105,6 +105,8 @@ interface PendingSwitch {
   from: string | null;
   /** Geräte-ID aus dem gezeigten QR — der Ack muss sie tragen, nicht die neue. */
   ackDeviceId: string | undefined;
+  /** 1301u: die Zahl aus dem Anker, mit der die Bestätigung ihren Absender beweist. */
+  ackNonce: string | null;
   existing: RecoverFoundResult;
   /**
    * 876/1628: Die Verwalter-IDs aus dem E2E-Umschlag — out-of-band bezeugt, weil
@@ -179,7 +181,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         setError(null);
         try {
           const self = loadIdentity();
-          const { eudiHash, accountSecret, guardianIds } = await decodeReceivedAccountAnchor(sealed);
+          const { eudiHash, accountSecret, guardianIds, ackNonce } = await decodeReceivedAccountAnchor(sealed);
           // Ohne Konto-Geheimnis heilt/koppelt der Anker nichts (Sender mit alter App).
           if (!accountSecret) throw new Error("relink_no_secret");
           const localHash = getEudiHash();
@@ -208,6 +210,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               accountSecret,
               from: typeof from === "string" && from ? from : null,
               ackDeviceId: self?.deviceId,
+              ackNonce,
               existing: recovered.existing,
               guardianIds,
               targetName,
@@ -242,7 +245,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
             return () => { if (!done) { done = true; window.location.reload(); } };
           })();
           if (typeof from === "string" && from) {
-            sendAccountAnchorAck(from, self?.deviceId, () => setTimeout(reloadOnce, 1500));
+            sendAccountAnchorAck(from, self?.deviceId, () => setTimeout(reloadOnce, 1500), ackNonce);
             setTimeout(reloadOnce, 8000);
           } else {
             setTimeout(reloadOnce, 1500);
@@ -345,7 +348,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
           return () => { if (!done) { done = true; window.location.reload(); } };
         })();
         if (p.from) {
-          sendAccountAnchorAck(p.from, p.ackDeviceId, () => setTimeout(reloadOnce, 1500));
+          sendAccountAnchorAck(p.from, p.ackDeviceId, () => setTimeout(reloadOnce, 1500), p.ackNonce);
           setTimeout(reloadOnce, 8000);
         } else {
           setTimeout(reloadOnce, 1500);

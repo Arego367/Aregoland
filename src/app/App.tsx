@@ -1460,7 +1460,6 @@ export default function App() {
   useInboxListener({
     identity,
     manager,
-    handleContactRemovedByPeer,
     triggerAccountAutoReset: () => triggerAccountAutoReset(),
     updateContactStatus,
     setToast: showAppToast,
