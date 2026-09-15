@@ -111,15 +111,23 @@ test('Rückzugs-Handler wecken still (kind revoke) und puffern das Paket', async
   }
 
   // Die Rücknahme selbst reist NICHT im Push (eiserne Regel) — sie wartet in
-  // der Pending-Queue auf die P2P-Zustellung.
+  // der Pending-Queue auf die P2P-Zustellung. Aufgaben und Termine liegen im
+  // gemeinsamen Topf `delivery_order` (`aregoland_delivery_queue`, getrennt über
+  // `family`), die Momente weiter in ihrer eigenen Schlüssel-Familie.
   const pending = await page.evaluate(() => {
+    const orders = JSON.parse(localStorage.getItem('aregoland_delivery_queue') || '[]') as Array<{
+      family: string;
+      order: { kind?: string };
+    }>;
+    const ofFamily = (family: string): string[] =>
+      orders.filter((o) => o.family === family).map((o) => String(o.order?.kind));
     const collect = (prefix: string): string[] =>
       Object.keys(localStorage)
         .filter((k) => k.startsWith(prefix))
         .flatMap((k) => (JSON.parse(localStorage.getItem(k) || '[]') as Array<{ kind: string }>).map((i) => i.kind));
     return {
-      tasks: collect('aregoland_tasks_pending_'),
-      calendar: collect('aregoland_calendar_pending_'),
+      tasks: ofFamily('task'),
+      calendar: ofFamily('calendar'),
       moments: collect('aregoland_moments_pending_'),
     };
   });
