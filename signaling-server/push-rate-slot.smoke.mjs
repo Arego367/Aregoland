@@ -1,0 +1,150 @@
+// Regression 1845 — push limiters hold under concurrent requests.
+//
+// The bug: /push/wakeup read the per-sender count, then awaited the signature
+// check, and only afterwards recorded the stamp. Every request arriving during
+// that await saw the old count: 20 sequential wakeups → 5 accepted, 20
+// concurrent → 20 accepted. /push/sync-wakeup and /push/call had the same order.
+// Fix: `takeRateSlot` counts and records in one synchronous turn after the
+// last await.
+//
+// Checked:
+//   1. /push/wakeup, 20 sequential → exactly 5 accepted (control).
+//   2. /push/wakeup, 20 concurrent → exactly 5 accepted.
+//   3. /push/sync-wakeup, 20 concurrent → exactly 5 accepted.
+//   4. /push/call, 20 concurrent → exactly 5 accepted.
+//   5. 20 concurrent forged wakeups in a sender's name (wrong key) take none of
+//      that sender's slots: their 5 real ones still pass afterwards.
+//
+// Run: node signaling-server/push-rate-slot.smoke.mjs
+
+import { spawn } from 'child_process';
+import { webcrypto } from 'crypto';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { makeIdentityWide } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = smokeDbPath('push-rate-slot-smoke.db');
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const N = 20;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`server exited at start (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return r.status;
+}
+async function sign(identity, data) {
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return Buffer.from(sig).toString('base64');
+}
+// Mirrors sendWakeup / the sync-wakeup sender: signature over id + target + ts.
+async function signPair(sender, targetId) {
+  const timestamp = new Date().toISOString();
+  return {
+    device_id: sender.id, target_device_id: targetId, kind: 'message', public_key_jwk: sender.jwk,
+    signature: await sign(sender, sender.id + targetId + timestamp), timestamp,
+  };
+}
+// Mirrors sendCallPush: signature over id + target + room + ts.
+async function signCall(caller, targetId, room) {
+  const timestamp = new Date().toISOString();
+  return {
+    device_id: caller.id, target_device_id: targetId, room, permit: null, public_key_jwk: caller.jwk,
+    signature: await sign(caller, caller.id + targetId + room + timestamp), timestamp,
+  };
+}
+const count = (statuses, s) => statuses.filter((x) => x === s).length;
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+  const targets = await Promise.all(Array.from({ length: N }, () => makeIdentityWide()));
+
+  // 1) control: sequential
+  const seq = await makeIdentityWide();
+  const seqStatuses = [];
+  for (const t of targets) seqStatuses.push(await post('/push/wakeup', await signPair(seq, t.id)));
+  assertEq(count(seqStatuses, 200), 5, '1 wakeup sequential accepted');
+  assertEq(count(seqStatuses, 429), N - 5, '1 wakeup sequential rejected');
+
+  // 2) wakeup concurrent — bodies signed first, then fired together
+  const par = await makeIdentityWide();
+  const parBodies = await Promise.all(targets.map((t) => signPair(par, t.id)));
+  const parStatuses = await Promise.all(parBodies.map((b) => post('/push/wakeup', b)));
+  assertEq(count(parStatuses, 200), 5, '2 wakeup concurrent accepted');
+  assertEq(count(parStatuses, 429), N - 5, '2 wakeup concurrent rejected');
+
+  // 3) sync-wakeup concurrent
+  const syncer = await makeIdentityWide();
+  const syncBodies = await Promise.all(targets.map((t) => signPair(syncer, t.id)));
+  const syncStatuses = await Promise.all(syncBodies.map((b) => post('/push/sync-wakeup', b)));
+  assertEq(count(syncStatuses, 200), 5, '3 sync-wakeup concurrent accepted');
+  assertEq(count(syncStatuses, 429), N - 5, '3 sync-wakeup concurrent rejected');
+
+  // 4) call concurrent
+  const caller = await makeIdentityWide();
+  const callBodies = await Promise.all(targets.map((t, i) => signCall(caller, t.id, `room-1845-${i}`)));
+  const callStatuses = await Promise.all(callBodies.map((b) => post('/push/call', b)));
+  assertEq(count(callStatuses, 200), 5, '4 call concurrent accepted');
+  assertEq(count(callStatuses, 429), N - 5, '4 call concurrent rejected');
+
+  // 5) forged flood in someone else's name costs them nothing
+  const victim = await makeIdentityWide();
+  const forger = await makeIdentityWide();
+  const forged = await Promise.all(targets.map(async (t) => {
+    const b = await signPair(forger, t.id);
+    b.device_id = victim.id;
+    return b;
+  }));
+  const forgedStatuses = await Promise.all(forged.map((b) => post('/push/wakeup', b)));
+  assertEq(count(forgedStatuses, 200), 0, '5 forged wakeups accepted');
+  const realBodies = await Promise.all(targets.slice(0, 5).map((t) => signPair(victim, t.id)));
+  const realStatuses = await Promise.all(realBodies.map((b) => post('/push/wakeup', b)));
+  assertEq(count(realStatuses, 200), 5, '5 victim real wakeups after forged flood accepted');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

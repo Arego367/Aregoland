@@ -7072,6 +7072,32 @@ const subscribeIpLimit = new Map();     // client-IP → [timestamp, ...]
 
 // 379e: mlsKeyPackageRateLimit entfernt — /mls/keypackages existiert nicht mehr.
 
+// A limiter slot is counted and taken in the same synchronous turn. Reading the
+// count before an `await` and recording the stamp after it lets every request
+// that arrives during the wait see the old count — concurrent requests all
+// passed. Returns null when the window is full, otherwise a handle whose
+// `release()` gives the slot back (for limiters that only charge success).
+function takeRateSlot(map, key, max, windowMs) {
+  const now = Date.now();
+  const stamps = (map.get(key) ?? []).filter(t => t > now - windowMs);
+  if (stamps.length >= max) {
+    map.set(key, stamps);
+    return null;
+  }
+  stamps.push(now);
+  map.set(key, stamps);
+  let released = false;
+  return {
+    release() {
+      if (released) return;
+      released = true;
+      const current = map.get(key);
+      const i = current ? current.indexOf(now) : -1;
+      if (i >= 0) current.splice(i, 1);
+    },
+  };
+}
+
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — stiller Geräte-Abgleich-Weckruf (483g)
@@ -20561,6 +20587,7 @@ const server = createServer(async (req, res) => {
   //   version, platform   — Footer-Metadaten
   // Antwort: { ok, request_id, issue_number, html_url }
   if (req.method === 'POST' && req.url === '/space-url-request') {
+    let founderSlot = null;
     try {
       // Pro-IP-Bremse ZUERST — vor dem Body-Read (241b). Sie deckelt die Flut,
       // die gar nicht erst bis zum Nachweis kommt (max 20/60 s, analog /support
@@ -20737,10 +20764,11 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Rate-Limit: max 10 Anträge pro Gründer-ID pro Tag. Nur PRÜFEN — der Slot
-      // wird erst nach erfolgreich angelegtem Forgejo-Issue verbraucht (241b),
-      // damit ein Server-seitiger Fehler (503 Token, 502 Forgejo) dem Gründer
-      // keinen seiner zehn Tagesversuche wegnimmt. Die Flut-Bremse ist die IP
+      // Rate-Limit: max 10 Anträge pro Gründer-ID pro Tag. The slot is taken
+      // now and given back on every failed exit (241b: a server-side error —
+      // 503 token, 502 Forgejo — must not cost the founder one of their ten
+      // daily tries). Taking it only after the Forgejo `await` let concurrent
+      // requests all pass. Die Flut-Bremse ist die IP
       // (oben), die jeden Versuch zählt.
       //
       // 1422: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
@@ -20748,15 +20776,15 @@ const server = createServer(async (req, res) => {
       // Nachweis darüber ist es eine bewiesene ID, die zum Haus gehört: zehn
       // Anträge pro Tag und Gründer, nicht pro Behauptung.
       const now = Date.now();
-      const dayAgo = now - 24 * 60 * 60 * 1000;
-      const stamps = (urlRequestRateLimit.get(gruender_id) ?? []).filter(t => t > dayAgo);
-      if (stamps.length >= 10) {
+      founderSlot = takeRateSlot(urlRequestRateLimit, gruender_id, 10, 24 * 60 * 60 * 1000);
+      if (!founderSlot) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
 
       if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        founderSlot.release();
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
         return;
@@ -20784,6 +20812,7 @@ const server = createServer(async (req, res) => {
       } catch {
         // Partieller UNIQUE-Index hat zugeschlagen — ein paralleler Antrag mit
         // demselben Slug war im Wettlauf schneller (241b). Belegt zurückmelden.
+        founderSlot.release();
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
         return;
@@ -20875,6 +20904,7 @@ const server = createServer(async (req, res) => {
           // „Antrag in Prüfung (Issue #–)" hängen bleiben, obwohl Aras nie ein
           // Issue sieht. Bei Forgejo-Fehler die Zeile wieder entfernen.
           db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
+          founderSlot.release();
           res.writeHead(502, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
           return;
@@ -20882,14 +20912,11 @@ const server = createServer(async (req, res) => {
       } catch (e) {
         // 241b: dito — Waisen-Eintrag bei nicht erreichbarem Forgejo entfernen.
         db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
+        founderSlot.release();
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
         return;
       }
-
-      // Issue steht — jetzt erst den Tages-Slot des Gründers verbrauchen (241b).
-      stamps.push(now);
-      urlRequestRateLimit.set(gruender_id, stamps);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
@@ -20899,6 +20926,7 @@ const server = createServer(async (req, res) => {
         html_url: htmlUrl,
       }));
     } catch (e) {
+      founderSlot?.release();
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
@@ -20932,6 +20960,7 @@ const server = createServer(async (req, res) => {
   // Server, weil nur er das Bot-Token hat (S3-Haltung: ein Geheimnis, das jedes
   // Gerät hätte, ist keins).
   if (req.method === 'POST' && req.url === '/space-protection-request') {
+    let founderSlot = null;
     try {
       // Pro-IP-Bremse ZUERST — vor dem Body-Read, wie beim URL-Antrag (241b).
       const nowIp = Date.now();
@@ -21075,9 +21104,9 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Tages-Limit pro Gründer. Nur PRÜFEN — verbraucht wird der Slot erst nach
-      // erfolgreich angelegtem Issue (241b), damit ein Server-Fehler dem
-      // Gründer keinen Versuch wegnimmt.
+      // Tages-Limit pro Gründer. The slot is taken now and given back on every
+      // failed exit (241b: a server error must not cost the founder a try).
+      // Taking it only after the Forgejo `await` let concurrent requests pass.
       //
       // 1206: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
       // frei behauptete `gruender_id` — wer sie rotierte, hatte beliebig viele
@@ -21086,15 +21115,15 @@ const server = createServer(async (req, res) => {
       // die zum Haus gehört: fünf Anträge pro Tag und Gründer, nicht pro
       // Behauptung.
       const now = Date.now();
-      const dayAgo = now - 24 * 60 * 60 * 1000;
-      const stamps = (protectionRequestRateLimit.get(String(gruender_id)) ?? []).filter(t => t > dayAgo);
-      if (stamps.length >= 5) {
+      founderSlot = takeRateSlot(protectionRequestRateLimit, String(gruender_id), 5, 24 * 60 * 60 * 1000);
+      if (!founderSlot) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
 
       if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        founderSlot.release();
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
         return;
@@ -21195,6 +21224,7 @@ const server = createServer(async (req, res) => {
         });
         if (!createRes.ok) {
           const errText = await createRes.text();
+          founderSlot.release();
           res.writeHead(502, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
           return;
@@ -21203,18 +21233,16 @@ const server = createServer(async (req, res) => {
         issueNumber = issue.number;
         htmlUrl = issue.html_url;
       } catch (e) {
+        founderSlot.release();
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
         return;
       }
 
-      // Issue steht — jetzt erst den Tages-Slot verbrauchen.
-      stamps.push(now);
-      protectionRequestRateLimit.set(String(gruender_id), stamps);
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, issue_number: issueNumber, html_url: htmlUrl }));
     } catch (e) {
+      founderSlot?.release();
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
@@ -21348,6 +21376,7 @@ const server = createServer(async (req, res) => {
   //   gruender_public_key_jwk, version, platform — optional
   // Antwort: { ok, request_id, issue_number, html_url }
   if (req.method === 'POST' && req.url === '/space-founder-transfer-request') {
+    let founderSlot = null;
     try {
       // Pro-IP-Bremse ZUERST, vor dem Body-Read — wörtlich wie an den beiden
       // Antrags-Zwillingen (241b). Sie deckelt die Flut, die gar nicht erst bis
@@ -21508,19 +21537,20 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Tages-Limit pro NACHGEWIESENEM Gründer. Nur prüfen — verbraucht wird
-      // der Slot erst nach erfolgreich angelegtem Issue (241b), damit ein
-      // Server-Fehler dem Gründer keinen Versuch wegnimmt.
+      // Tages-Limit pro NACHGEWIESENEM Gründer. The slot is taken now and given
+      // back on every failed exit (241b: a server error must not cost the
+      // founder a try). Taking it only after the Forgejo `await` let
+      // concurrent requests pass.
       const now = Date.now();
-      const dayAgo = now - 24 * 60 * 60 * 1000;
-      const stamps = (founderTransferRateLimit.get(String(gruender_id)) ?? []).filter(t => t > dayAgo);
-      if (stamps.length >= 5) {
+      founderSlot = takeRateSlot(founderTransferRateLimit, String(gruender_id), 5, 24 * 60 * 60 * 1000);
+      if (!founderSlot) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limited' }));
         return;
       }
 
       if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        founderSlot.release();
         res.writeHead(503, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
         return;
@@ -21543,6 +21573,7 @@ const server = createServer(async (req, res) => {
         empfaenger_name: empfaengerStr, institution: institutionStr, begruendung: begruendungStr,
       }).filter(([, v]) => !v).map(([k]) => k);
       if (leerNachSchnitt.length) {
+        founderSlot.release();
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields', fields: leerNachSchnitt }));
         return;
@@ -21573,6 +21604,7 @@ const server = createServer(async (req, res) => {
         requestId = idRows.length && idRows[0].values.length ? idRows[0].values[0][0] : null;
       } catch {
         // UNIQUE-Kollision im Wettlauf: inzwischen steht ein offener Antrag.
+        founderSlot.release();
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'request_open' }));
         return;
@@ -21630,6 +21662,7 @@ const server = createServer(async (req, res) => {
         if (!createRes.ok) {
           const errText = await createRes.text();
           try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
+          founderSlot.release();
           res.writeHead(502, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
           return;
@@ -21639,6 +21672,7 @@ const server = createServer(async (req, res) => {
         htmlUrl = issue.html_url;
       } catch (e) {
         try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
+        founderSlot.release();
         res.writeHead(502, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
         return;
@@ -21648,12 +21682,10 @@ const server = createServer(async (req, res) => {
           [issueNumber, new Date().toISOString(), requestId]);
       } catch {}
 
-      stamps.push(now);
-      founderTransferRateLimit.set(String(gruender_id), stamps);
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, request_id: requestId, issue_number: issueNumber, html_url: htmlUrl }));
     } catch (e) {
+      founderSlot?.release();
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
     }
@@ -28807,6 +28839,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // The check above only spares the signature work. The slot is taken here,
+      // after the last `await`, so concurrent requests cannot all pass it.
+      if (!takeRateSlot(rateMap, device_id, rateMax, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       // Push-Tokens des Ziels + dessen gespiegelte Benachrichtigungs-Einstellungen
       // laden (459f).
       //
@@ -28835,8 +28874,6 @@ const server = createServer(async (req, res) => {
         // ist gar nicht für Weckrufe angemeldet — dann kann NIE etwas ankommen,
         // und der Nutzer soll genau das lesen statt „Test kaputt".
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
-        timestamps.push(now);
-        rateMap.set(device_id, timestamps);
         return;
       }
       // 746 (finalisiert 497r): reines, INHALTSFREIES Daten-Wecksignal
@@ -28912,8 +28949,6 @@ const server = createServer(async (req, res) => {
           }
         }
       };
-      timestamps.push(now);
-      rateMap.set(device_id, timestamps);
       if (delayMs > 0) {
         // Verzögerter Test-Weckruf: sofort quittieren, damit die App dem Nutzer
         // den Countdown zeigen kann („jetzt Handy sperren"), und erst nach der
@@ -28994,12 +29029,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // Slot taken after the last `await` (see takeRateSlot).
+      if (!takeRateSlot(pushSyncWakeupRateLimit, device_id, 5, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       const rows = db.exec(
         `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
         [target_device_id]
       );
-      timestamps.push(now);
-      pushSyncWakeupRateLimit.set(device_id, timestamps);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
@@ -29157,6 +29196,12 @@ const server = createServer(async (req, res) => {
       // dort baut der Service Worker die Anruf-Meldung, und der kennt die
       // Sperr-Liste nicht (kein localStorage). Antwort und Zeitverhalten bleiben
       // die von `no_tokens` — der Anrufer misst keinen Unterschied.
+      // Slot taken after the last `await` (see takeRateSlot).
+      if (!takeRateSlot(pushCallRateLimit, device_id, 5, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       const targetIds = [...getLinkedDeviceIds(target_device_id)];
       const placeholders = targetIds.map(() => '?').join(',');
       const rows = isContactBanned(target_device_id, device_id)
@@ -29165,8 +29210,6 @@ const server = createServer(async (req, res) => {
             `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
             targetIds
           );
-      timestamps.push(now);
-      pushCallRateLimit.set(device_id, timestamps);
       if (!rows.length || !rows[0].values.length) {
         // 424: Ziel hat KEINEN registrierten Wake-Token → geschlossene App kann
         // nicht geweckt werden. Häufigste Ursache, dass „Anruf bei zu" nicht geht.
@@ -29546,6 +29589,12 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // Slot taken after the last `await` (see takeRateSlot).
+      if (!takeRateSlot(pushReminderRateLimit, device_id, 30, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
       let list = [];
       try { const parsed = JSON.parse(reminders); if (Array.isArray(parsed)) list = parsed; } catch { /* leer */ }
       // Sanitisieren + kappen: nur plausible Feuerzeiten, undurchsichtige IDs.
@@ -29571,8 +29620,6 @@ const server = createServer(async (req, res) => {
           [device_id, c.id, c.fireAt]
         );
       }
-      stamps.push(now);
-      pushReminderRateLimit.set(device_id, stamps);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, count: clean.length }));
     } catch {
