@@ -11,7 +11,7 @@ import {
   Paperclip, Mic, Play, Pause, Download, FileText, Square,
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
-  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
+  Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
   Library, AlertCircle, CloudOff, Hourglass,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
@@ -165,6 +165,7 @@ import { formatBytes, type StorageFitBlocker } from "@/app/lib/storage-limit";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
+import { readDraft, writeDraft } from "@/app/lib/drafts";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
@@ -864,6 +865,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 204d: sichtbare Warnung, wenn in einem MLS-gelockten Raum nicht
   // verschluesselt gesendet werden kann (fail-closed statt Klartext).
   const [sendError, setSendError] = useState<string | null>(null);
+  // 1686: Die letzte Sendung ging nicht hinaus, weil die Kanal-Leitung nicht
+  // stand. Eigener Zustand neben `sendError`, weil er einen eigenen Weg hinaus
+  // hat: er fällt, sobald die Leitung wieder im Raum ist.
+  const [sendLineDown, setSendLineDown] = useState(false);
   // Space appearance
   const [spaceIcon, setSpaceIcon] = useState<{ type: "emoji" | "image"; value: string } | null>(null);
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color"; value: string } | null>(null);
@@ -1051,6 +1056,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // je Haus) — siehe `maintainRoleDelegations`.
   const delegationRunSigRef = useRef<Map<string, string>>(new Map());
   const wsRef = useRef<WebSocket | null>(null);
+  // 1686: Die Leitung, deren Beitritt der Relay bestätigt hat. Offen allein
+  // reicht nicht — vor dem `joined` steht sie in keinem Raum, und was sie
+  // schickt, hört niemand.
+  const channelJoinedRef = useRef<WebSocket | null>(null);
+  // 1686: Welcher Kanal gerade offen ist — für das Zurücklegen eines Textes,
+  // dessen Sendung erst nach einem `await` scheiterte.
+  const openChannelIdRef = useRef<string | null>(null);
+  openChannelIdRef.current = openChannel?.id ?? null;
   const metaWsRef = useRef<WebSocket | null>(null);
   const seenSetsRef = useRef<Record<string, SeenSet>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -5496,6 +5509,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
     const ws = new WebSocket(signalingWsUrl());
+    // 1686: Diese Leitung trägt erst, wenn der Relay den Beitritt bestätigt hat.
+    channelJoinedRef.current = null;
 
     // 870: Der Weg für große Dateien. Die Nachricht trägt nur den Abdruck, die
     // Bytes laufen gestückelt durch denselben WS-Raum — versiegelt wie jede
@@ -5915,6 +5930,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 1273 Schritt A: `auth_ok`/`auth_error` gehören der Anmeldung; sie löst
         // den Beitritt aus bzw. legt die Leitung still.
         if (channelAuth(data)) return;
+        // 1686: Ab der Beitritts-Bestätigung darf der Sende-Weg über diese
+        // Leitung schicken (`channelLineReady`) — und eine stehengebliebene
+        // Absage „nicht verbunden" hat ihren Grund verloren.
+        if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
+          channelJoinedRef.current = ws;
+          setSendLineDown(false);
+          return;
+        }
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
         // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
@@ -6584,10 +6607,45 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // schreibt ihn beim Schlüssel-Wechsel dorthin zurück.
     setShowChannelRoles(false);
     setSendError(null);
+    setSendLineDown(false);
+  };
+
+  /**
+   * 1686: Steht die Kanal-Leitung so, dass eine Sendung wirklich hinausgeht?
+   * Offen UND vom Relay in den Raum aufgenommen. Die Frage gehört an den
+   * Anfang jeder Sendung — nicht erst hinter Speichern und Anzeigen, sonst
+   * zeigt die App ein Ja für etwas, das nie das Gerät verlässt (**P16**).
+   */
+  const channelLineReady = () => {
+    const ws = wsRef.current;
+    return !!ws && ws.readyState === WebSocket.OPEN && channelJoinedRef.current === ws;
+  };
+
+  /**
+   * 1686: Ein Text, dessen Sendung erst nach dem Abschicken scheiterte, kommt
+   * zurück — ins Feld, wenn sein Kanal noch offen und das Feld leer ist, sonst
+   * in den Entwurf seines Kanals. Was der Mensch inzwischen neu getippt hat,
+   * wird nie überschrieben.
+   */
+  const restoreUnsentText = (channelId: string, text: string) => {
+    if (openChannelIdRef.current === channelId) {
+      setChatInput(prev => (prev.trim() ? prev : text));
+      return;
+    }
+    const key = `space-chat:${channelId}`;
+    if (!readDraft(key).trim()) writeDraft(key, text);
   };
 
   const handleSendMessage = () => {
-    if (!chatInput.trim() || !openChannel || !identity || !wsRef.current) return;
+    if (!chatInput.trim() || !openChannel || !identity) return;
+    // 1686: Ohne stehende Leitung wird nicht angenommen — der Text bleibt im
+    // Feld, und darunter steht, warum.
+    if (!channelLineReady()) {
+      setSendLineDown(true);
+      return;
+    }
+    const draftText = chatInput;
+    const channelId = openChannel.id;
     const mentions = selectedSpace ? extractMentions(chatInput, selectedSpace.members) : [];
     const msg: SpaceChatMessage = {
       id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -6599,17 +6657,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       type: "text",
       ...(mentions.length > 0 ? { mentions } : {}),
     };
-    sendSpaceChatMsg(msg);
+    void sendSpaceChatMsg(msg).then(sent => {
+      if (!sent) restoreUnsentText(channelId, draftText);
+    });
     // Abgeschickt → Entwurf direkt abschließen (nicht über den State-Setzer):
     // der Weg wirkt auch dann, wenn die Ansicht im selben Zug wechselt.
     clearChatInputDraft();
     setShowMentions(false);
   };
 
-  const sendSpaceChatMsg = async (msg: SpaceChatMessage) => {
+  /**
+   * Signiert, verschlüsselt, legt ab und schickt. `true` heißt: die Nachricht
+   * ist über eine stehende Kanal-Leitung hinausgegangen — und NUR dann steht
+   * sie im eigenen Verlauf, und nur dann werden die anderen geweckt (1686).
+   * `false` heißt: nichts davon ist geschehen, der Grund steht an der Eingabe.
+   */
+  const sendSpaceChatMsg = async (msg: SpaceChatMessage): Promise<boolean> => {
     // 1097: Zweiter Riegel neben dem nie geöffneten Chat-Raum — ein toter Raum
     // schickt nichts, auch nicht aus einem noch offenen Fenster heraus.
-    if (selectedSpace && isSpaceDead(selectedSpace.id)) return;
+    if (selectedSpace && isSpaceDead(selectedSpace.id)) return false;
     // 1175a: vor dem Senden signieren — WebAuthn-Identitäten und Identitäten
     // ohne Public-Key passieren die Helper-Funktion unverändert (legacy-Pfad).
     let signed = msg;
@@ -6639,7 +6705,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 204d: fail-closed — kein Klartext-Versand in einem MLS-Raum.
         console.warn("[space-chat] mls encrypt failed, blocking plaintext send", err);
         setSendError(t('spaces.mlsEncryptBlocked'));
-        return;
+        return false;
       }
     } else {
       try {
@@ -6654,10 +6720,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Klartext (signed) zum ws.send durchfaellt.
         console.warn("[space-chat] sender-key encrypt failed, blocking plaintext send", err);
         setSendError(t('spaces.encryptBlocked'));
-        return;
+        return false;
       }
     }
     setSendError(null);
+    // 1686: Die Leitung wird HIER gefragt, nach dem letzten `await` und vor
+    // Speichern, Anzeigen und Wecken — zwischen dieser Zeile und dem `send`
+    // unten liegt nichts, was sie noch umstellen könnte. Sie muss zudem die
+    // Leitung DIESES Kanals sein: wer während des Verschlüsselns den Kanal
+    // gewechselt hat, hält eine fremde Leitung in `wsRef`, und dort verwürfe
+    // jeder Empfänger die Nachricht still. Bis 1686 liefen Speichern und
+    // Anzeigen unbedingt, das Senden stand dahinter ohne `else`: bei toter
+    // Leitung sah der Absender seine Nachricht im Verlauf, hinaus ging sie
+    // nie — und der Weck-Ruf (Push-Weg, kennt die Leitung nicht) weckte die
+    // anderen trotzdem für sie.
+    const line = wsRef.current;
+    if (!line || openChannelIdRef.current !== signed.channelId || !channelLineReady()) {
+      setSendLineDown(true);
+      return false;
+    }
+    setSendLineDown(false);
     // Gossip: zum SeenSet hinzufügen bevor gesendet wird
     const seenSet = seenSetsRef.current[signed.channelId];
     if (seenSet) seenSet.add(signed.id);
@@ -6668,9 +6750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Dedup-Guard wie im Empfangspfad: das changed-Event aus save hat die
     // Nachricht bereits per Verlauf-Reload in den State gebracht.
     setChatMessages(prev => prev.some(m => m.id === signed.id) ? prev : [...prev, signed]);
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
-    }
+    line.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     // 873i/880: Wecken bei geschlossener App — inhaltsfrei, in EINEM Aufruf,
     // damit der Deckel für beide Klassen zusammen gilt.
     //  • @Erwähnte sind persönlich angesprochen → `important` (weckt jeden, der
@@ -6704,10 +6784,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ),
       });
     }
+    return true;
   };
 
   const handleSendFile = async (file: File, type: "image" | "file") => {
     if (!openChannel || !identity) return;
+    // 1686: Ohne stehende Leitung gar nicht erst lesen — `sendSpaceChatMsg`
+    // lehnte am Ende ohnehin ab, nur nach der ganzen Arbeit.
+    if (!channelLineReady()) {
+      setSendLineDown(true);
+      return;
+    }
     const msgId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     setUploadProgress({ msgId, percent: 0, fileName: file.name });
 
@@ -10706,19 +10793,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             )}
                           </div>
                         )}
-                        {/* 204d: Fail-closed-Warnung — Senden in MLS-Raum ohne
-                            Verschluesselung blockiert. role="alert" + aria-live
-                            kuendigt die Warnung dem Screenreader an. */}
-                        {sendError && (
-                          <div
-                            role="alert"
-                            aria-live="assertive"
-                            className="mx-4 mb-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger"
-                          >
-                            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
-                            <span>{sendError}</span>
-                          </div>
-                        )}
                         {/* Input bar */}
                         {!isRecording && (
                           <div className="px-4 py-3">
@@ -10764,6 +10838,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
                             </div>
                           </div>
+                        )}
+                        {/* Warum die letzte Sendung nicht hinausging — unter
+                            der Eingabe, als Absage (0.1.56), und sie bleibt,
+                            bis ihr Grund weg ist: Verschlüsselung (204d/664)
+                            bis zum nächsten Versuch, die Leitung (1686) bis
+                            sie wieder im Raum ist. Auch während einer
+                            Aufnahme sichtbar — die Sprachnachricht geht
+                            denselben Weg. */}
+                        {(sendError || sendLineDown) && (
+                          <InlineError className="mx-4 mb-3">
+                            {sendError ?? t('spaces.sendLineDown')}
+                          </InlineError>
                         )}
                       </div>
                     ) : (

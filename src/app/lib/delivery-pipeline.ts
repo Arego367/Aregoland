@@ -1411,7 +1411,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: 3 },
     durability: {
       parkAt: "none",
-      why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server.",
+      why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
     },
     mirror: {
       via: "none",

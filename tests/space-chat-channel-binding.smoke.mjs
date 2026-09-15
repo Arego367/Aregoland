@@ -24,6 +24,10 @@
 // Speicher-Weg — kein Nachbau. Dazu am Ende der Quelltext des Bildschirms, weil
 // die Bindung nur trägt, wenn ihn JEDER Empfangsweg mit `channel.id` aufruft.
 //
+// Seit 1686 dazu die Gegenrichtung (Abschnitt 8): der Sende-Weg schickt nur über
+// die stehende Leitung des Kanals der Nachricht — und fragt sie, bevor er ein Ja
+// zeigt oder weckt.
+//
 // Lauf:  npx tsx tests/space-chat-channel-binding.smoke.mjs
 
 import { readFileSync } from 'node:fs';
@@ -253,6 +257,54 @@ const atBuffer = funnel.indexOf('addPendingDecrypt(');
 const atHistory = funnel.indexOf('saveSpaceChatMessage(');
 ok('… und im Trichter steht die Tür vor Warte-Puffer und Verlauf',
   atDoor >= 0 && atBuffer > atDoor && atHistory > atDoor);
+
+// ── 8) Senden: nur über die stehende Leitung DIESES Kanals (1686) ───────────
+//
+// Die Gegenrichtung der Bindung. Bis 1686 liefen im Sende-Weg Speichern und
+// Anzeigen unbedingt, das Senden stand dahinter unter
+// `if (wsRef.current?.readyState === WebSocket.OPEN)` ohne `else`: bei toter
+// Leitung stand die Nachricht im eigenen Verlauf, hinaus ging sie nie, und der
+// Weck-Ruf (Push-Weg, kennt die Leitung nicht) weckte die anderen für sie.
+// Jetzt fragt der Weg die Leitung nach dem letzten `await` und VOR allem, was
+// ein Ja zeigt — und sie muss die Leitung des Kanals der Nachricht sein. Die
+// Reihenfolge ist die ganze Zusage; darum wird sie hier am Quelltext gehalten.
+const sendFn = SCREEN.slice(
+  SCREEN.indexOf('const sendSpaceChatMsg = async'),
+  SCREEN.indexOf('const handleSendFile = async'),
+);
+const atLastAwait = sendFn.lastIndexOf('await ');
+const atLineCheck = sendFn.indexOf('!channelLineReady()');
+const atSave = sendFn.indexOf('saveSpaceChatMessage(');
+const atShow = sendFn.indexOf('setChatMessages(');
+const atSend = sendFn.indexOf('.send(');
+const atWake = sendFn.indexOf('wakeSpaceMembers(');
+ok('Sende-Weg gefunden, mit Leitungs-Frage, Ablage, Anzeige, Versand und Weck-Ruf',
+  sendFn.length > 0 && [atLineCheck, atSave, atShow, atSend, atWake].every((i) => i >= 0));
+ok('… die Leitung wird nach dem letzten await gefragt',
+  atLineCheck > atLastAwait);
+ok('… und vor Ablage, Anzeige, Versand und Weck-Ruf',
+  atLineCheck < atSave && atLineCheck < atShow && atLineCheck < atSend && atLineCheck < atWake);
+ok('… die Frage verlangt den Kanal der Nachricht, nicht bloß irgendeine offene Leitung',
+  /openChannelIdRef\.current !== signed\.channelId/.test(sendFn.slice(0, atSave)));
+ok('… der Versand selbst steht nicht mehr hinter einem stillen readyState-Riegel',
+  !/if \(wsRef\.current\?\.readyState === WebSocket\.OPEN\)/.test(sendFn));
+const readyFn = SCREEN.slice(
+  SCREEN.indexOf('const channelLineReady = () =>'),
+  SCREEN.indexOf('const restoreUnsentText = '),
+);
+ok('„bereit" heißt offen UND vom Relay in den Raum aufgenommen',
+  /readyState === WebSocket\.OPEN/.test(readyFn) && /channelJoinedRef\.current === ws/.test(readyFn));
+ok('… und aufgenommen wird eine Leitung erst auf ihr eigenes `joined`',
+  /data\.type === "joined"[^\n]*roomId\)\)\s*\{\s*channelJoinedRef\.current = ws;/.test(SCREEN));
+const handleFn = SCREEN.slice(
+  SCREEN.indexOf('const handleSendMessage = () =>'),
+  SCREEN.indexOf('const sendSpaceChatMsg = async'),
+);
+ok('Eingabe: ohne Leitung wird nicht angenommen, bevor der Entwurf fällt',
+  handleFn.indexOf('!channelLineReady()') >= 0
+  && handleFn.indexOf('!channelLineReady()') < handleFn.indexOf('clearChatInputDraft()'));
+ok('… und scheitert es erst nach dem Abschicken, kommt der Text zurück',
+  /if \(!sent\) restoreUnsentText\(/.test(handleFn));
 
 console.log(failed === 0 ? '\nAlle Checks bestanden.' : `\n${failed} Check(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);
