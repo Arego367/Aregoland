@@ -7154,6 +7154,47 @@ const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
 
+// 1845e — ZWEITER SCHLÜSSEL an den beiden Endpunkten, die ein FREMDES Gerät
+// erreichen (`/push/wakeup`, `/push/call`): die Client-IP, ZUSÄTZLICH zum
+// Absender-Topf darüber, nicht statt seiner.
+//
+// Der Absender-Topf allein trägt nicht. Sein Schlüssel ist eine Arego-ID, und
+// die kostet nichts: wer sich 100 frische Kennungen zieht, hat hundertmal fünf
+// Weckrufe auf dasselbe Gerät — gemessen, 500 kamen an (1845d). Derselbe Fall
+// wie bei der frei wählbaren `device_id` am Support und der `gruender_id` an
+// den beiden Anträgen, also dieselbe Antwort (A13). Und es ist **S12**: eine
+// Bremse an einer kostenlosen Kennung VERBIETET die Flut, sie macht sie nicht
+// unmöglich.
+//
+// Der Schlüssel kommt AUSSCHLIESSLICH aus `callerIp` und wird hier nicht noch
+// einmal selbst aus einer Kopfzeile abgeleitet — genau das war der Fehler, den
+// 1845h zugemacht hat (**S17**). Dass „die IP lässt sich nicht je Anfrage
+// rotieren" stimmt, gilt WEGEN `callerIp` und nicht von Natur aus.
+//
+// DIE ZAHL: 240 je 60 s. DER MASSSTAB dazu: eine Schule hinter EINER
+// NAT-Adresse darf nie anschlagen. Zahl und Maßstab sind dieselben wie bei
+// `supportPollIpRateLimit` oben; hier rechnen sie sich so auf: Der IP-Topf
+// sieht nur, was der Absender-Topf schon durchgelassen hat — der steht davor
+// und nimmt seinen Platz zuerst, also höchstens 5 je Minute und Gerät. 240
+// deckt damit 48 Geräte, die GLEICHZEITIG an ihrer absoluten Obergrenze
+// wecken, oder 240 Geräte im realistischen Maß von einem Weckruf je Minute.
+// Eine Schule liegt unter beidem.
+//
+// WAS DER DECKEL NICHT LEISTET, damit es niemand höher liest: er bündelt die
+// Flut auf eine Rate, er stoppt sie nicht. Wer 100 Kennungen von einer Adresse
+// fährt, kommt weiterhin auf 240 Weckrufe je Minute an ein Ziel. Die Antwort
+// darauf wäre ein Topf je ZIEL, und der ist bewusst NICHT gebaut: er träfe
+// genau das große Haus, in dem viele verschiedene Menschen dasselbe Handy zu
+// Recht wecken, und der Absender erführe nie, dass sein Weckruf verschluckt
+// wurde (**P16**).
+const pushWakeupIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+// Eigener Topf für den Anruf-Push — gleiche Zahl, gleicher Maßstab, denn die
+// Obergrenze je Gerät ist dieselbe (5/min). Getrennt gehalten aus zwei Gründen:
+// ein Weckruf-Schub soll kein Klingeln verschlucken, und die Zahl für Anrufe
+// lässt sich später eigen bemessen, ohne den Weckruf anzufassen. Eine eigene
+// Eichung für Anrufe gibt es heute nicht — wer sie ändert, misst sie.
+const pushCallIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // 635 (Schicht 1): Rate-Limiting für die Verwalter-Geräte-Auflösung — max 20/min
 // pro Arego-ID. Endpunkt ist autorisiert (403 für Nicht-Verwalter) und read-only,
 // aber ein berechtigtes Gerät soll ihn nicht ungebremst pollen.
@@ -8348,6 +8389,20 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
     else                    pushWakeupRateLimit.set(k, fresh);
+  }
+  // 1845e: die beiden IP-Töpfe laufen im selben Kehrlauf mit. Aus demselben
+  // Grund wie die Karten darunter (905b) — der Weckruf soll keine Spur
+  // hinterlassen, aus der sich lesen ließe, wer wann gewirkt hat, und hier ist
+  // es eine ADRESSE statt einer Kennung, also erst recht (**R6**).
+  for (const [k, stamps] of pushWakeupIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushWakeupIpRateLimit.delete(k);
+    else                    pushWakeupIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of pushCallIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) pushCallIpRateLimit.delete(k);
+    else                    pushCallIpRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of pushReminderRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
@@ -28856,7 +28911,34 @@ const server = createServer(async (req, res) => {
       }
       // The check above only spares the signature work. The slot is taken here,
       // after the last `await`, so concurrent requests cannot all pass it.
-      if (!takeRateSlot(rateMap, device_id, rateMax, 60_000)) {
+      const senderSlot = takeRateSlot(rateMap, device_id, rateMax, 60_000);
+      if (!senderSlot) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // 1845e: der zweite Schlüssel — die Client-IP (Begründung und Zahl am Topf).
+      //
+      // NICHT für den Test-Weckruf: der geht ausschließlich ans eigene Gerät
+      // (`isTest` verlangt `device_id === target_device_id`), mit ihm lässt sich
+      // kein Fremder fluten. Er behält allein seinen eigenen 3/min-Topf.
+      //
+      // Der Absender-Topf steht ABSICHTLICH davor, und die Reihenfolge ist der
+      // Kern: in den IP-Topf zählt nur, was ein Absender auch wirklich
+      // durchbekommt. Andersherum fräße der Fan-out eines EINZIGEN Geräts das
+      // Kontingent der ganzen NAT-Adresse auf — gut 1000 Anfragen in einem Schub,
+      // von denen der Absender-Topf ohnehin nur 5 durchlässt (1829) —, und der
+      // Nachbar in derselben Schule bliebe wegen des Schubs seines Mitschülers
+      // stehen. Genau das darf der Maßstab am Topf nicht zulassen.
+      if (!isTest && !takeRateSlot(pushWakeupIpRateLimit, callerIp(req), 240, 60_000)) {
+        // Der Weckruf ging nicht raus, also hat der Absender nichts verbraucht.
+        senderSlot.release();
+        // 429 wie bisher — und das ist tragbar, weil dabei NICHTS verloren geht:
+        // die Nachricht liegt weiter beim Absender und wird erneut versucht
+        // (P2P, Hold-und-Pull). Der Server hält sie ohnehin nie (**S2**).
+        // Verloren ist allein die SOFORTIGE Meldung auf dem Zielgerät; der Inhalt
+        // kommt an, sobald beide erreichbar sind. Wer hier einen Nachrichten-
+        // Verlust hineinliest, liest den falschen Weg.
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -29212,7 +29294,25 @@ const server = createServer(async (req, res) => {
       // Sperr-Liste nicht (kein localStorage). Antwort und Zeitverhalten bleiben
       // die von `no_tokens` — der Anrufer misst keinen Unterschied.
       // Slot taken after the last `await` (see takeRateSlot).
-      if (!takeRateSlot(pushCallRateLimit, device_id, 5, 60_000)) {
+      const callerSlot = takeRateSlot(pushCallRateLimit, device_id, 5, 60_000);
+      if (!callerSlot) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // 1845e: der zweite Schlüssel — die Client-IP (Begründung und Zahl am Topf).
+      // Reihenfolge wie beim Weckruf: erst der Anrufer-Topf, dann die Adresse, so
+      // zählt in den IP-Topf nur, was ein Anrufer auch durchbekommt.
+      if (!takeRateSlot(pushCallIpRateLimit, callerIp(req), 240, 60_000)) {
+        // Es ging kein Push raus, also hat der Anrufer nichts verbraucht.
+        callerSlot.release();
+        // 429 wie bisher. Was dabei ausfällt, ist genau das WECKEN einer
+        // geschlossenen App — nicht der Anruf. Steht die Gegenseite mit offener
+        // App am Netz, klingelt es über die Live-Leitung weiter; der Server
+        // speichert hier so oder so nichts (**S2**). Anders als beim Weckruf gibt
+        // es hier aber nichts nachzuholen: ein Anruf ist der Moment, in dem er
+        // stattfindet. Wer die Zahl je senkt, entscheidet damit über genau diesen
+        // Fall — darum steht sie am Topf mit ihrem Maßstab.
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
