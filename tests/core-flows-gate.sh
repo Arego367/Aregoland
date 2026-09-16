@@ -529,6 +529,28 @@ bash tests/deploy-ssh-retry-selftest.sh
 # Hostnamen als gesund gewertet; Wurf-Zaehler loest faelschlich aus.
 python3 -B tests/ssh-flut-waechter-selftest.py
 
+# Report texts with real umlauts. Same class as the selftests above: pure
+# computation, no network, no server, no browser.
+#
+# Every Forgejo ticket our CI and watchdogs open becomes an AL task that a human
+# reads, so title and body are proper German. Transliteration ("Geraete",
+# "ausgefuehrt") had crept into several report sites unnoticed — the posting
+# path was never the cause (json.dumps escapes to \uXXXX, Forgejo decodes it;
+# measured on Fehler #133). A word counts as transliterated only when its umlaut
+# spelling is used elsewhere in the repo and the word itself is not in de.json,
+# so "manuell", "neue", "Messwerte" stay quiet. Code comments, log lines and
+# markdown code spans are not scanned. A new report site or a renamed text
+# function turns it red instead of silently dropping out.
+#
+# Measured before adding: 10 runs on the healthy tree -> 10x green, ~1.6 s.
+# Red on each of 26 mutants (every transliteration fixed here restored one at a
+# time, plus one in each untouched payload: android, desktop title, both JSON and
+# Python heredocs in the watchdog workflows, backup watchdog), on a renamed
+# selector function, and on a new report site in a workflow and in a script.
+# Green on three controls: legitimate ue/ss words in a payload, a transliterated
+# log line, a transliterated YAML comment.
+python3 -B tests/report-texts-umlaut-selftest.py
+
 # Selbsttest der Platz-Wache (Aufgabe 1481). Dieselbe Klasse wie die vier
 # darueber: reine Rechen-Pruefung, kein Netz, kein Server, kein Browser, und sie
 # schreibt NICHTS nach /tmp.

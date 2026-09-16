@@ -131,7 +131,7 @@ jobs:
               f"**Tag:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
               f"Der Desktop-Release-Build (desktop/release.sh, Windows-Cross-Compile) ist "
-              f"gescheitert — es entstand kein Release, in „Haus\" kommt keine neue Version an. "
+              f"gescheitert — es entstand kein Release, in „Haus“ kommt keine neue Version an. "
               f"Welcher Schritt rot wurde und die Fehlermeldung stehen im Forgejo-Run-Log.\n"
             ),
           }

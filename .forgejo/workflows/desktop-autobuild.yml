@@ -162,7 +162,7 @@ jobs:
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
               f"Der automatische Desktop-Release (desktop-autobuild.yml, ausgelöst durch eine "
               f"Änderung unter `desktop/`) ist gescheitert — es entstand keine neue Version, "
-              f"in „Haus\" kommt nichts an. Welcher Schritt rot wurde und die Fehlermeldung "
+              f"in „Haus“ kommt nichts an. Welcher Schritt rot wurde und die Fehlermeldung "
               f"stehen im Forgejo-Run-Log.\n"
             ),
           }

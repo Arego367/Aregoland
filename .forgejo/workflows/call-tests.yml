@@ -186,8 +186,8 @@ jobs:
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n\n"
               "Der automatische Anruf-Test (`call-e2e` / `call-2ctx-e2e`) ist rot. Eine "
-              "Aenderung am Anruf-/Chat-Code hat das Telefonieren gebrochen. Bitte VOR "
-              "der naechsten Handy-Version fixen — genau dafuer ist dieses Netz da.\n\n"
+              "Änderung am Anruf-/Chat-Code hat das Telefonieren gebrochen. Bitte VOR "
+              "der nächsten Handy-Version fixen — genau dafür ist dieses Netz da.\n\n"
               "**Test-Ausgabe:**\n\n"
               "```\n" + os.environ.get('TEST_LOG', '(kein Log)') + "\n```\n"
             ),

@@ -365,7 +365,7 @@ def main():
         kommentar = (
             "**Schon wieder** — derselbe Fehler ist in einem weiteren Lauf "
             "aufgetreten. Dieser Lauf hat deshalb KEIN neues Ticket aufgemacht, "
-            "sondern haengt sich hier an.\n\n" + text
+            "sondern hängt sich hier an.\n\n" + text
         )
         status, _ = request("POST", "%s/%s/comments" % (api, nummer), token,
                             {"body": kommentar})

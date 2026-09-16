@@ -83,7 +83,7 @@ def beurteilen(werte):
         befunde.append(
             f"**{eigene} unserer eigenen Verbindungen** wurden vor der Anmeldung "
             f"weggeworfen (`past MaxStartups`). Das trifft die KZ und den Deploy "
-            f"gleichermassen — ein daran gestorbener Deploy sieht aus wie ein "
+            f"gleichermaßen — ein daran gestorbener Deploy sieht aus wie ein "
             f"Code-Fehler und ist keiner."
         )
 
@@ -105,7 +105,7 @@ def beurteilen(werte):
     if werte.get("dienst") != "active":
         befunde.append(
             f"`aregoland-ssh-schutz.service` ist **{werte.get('dienst', '?')}** — "
-            f"nach dem naechsten Neustart waere der Schutz weg."
+            f"nach dem nächsten Neustart wäre der Schutz weg."
         )
     if werte.get("bereichs_zeitgeber") != "active":
         befunde.append(
@@ -115,7 +115,7 @@ def beurteilen(werte):
     if werte.get("fail2ban") != "active":
         befunde.append(
             f"fail2ban ist **{werte.get('fail2ban', '?')}** — die Sperre je "
-            f"Einzeladresse faellt aus."
+            f"Einzeladresse fällt aus."
         )
 
     # Der Fehler, der dieses Deckblatt ausgeloest hat: gesperrt wurde auf Port 22,
@@ -124,9 +124,9 @@ def beurteilen(werte):
     f2b_port = werte.get("f2b_regel_port", "keine")
     if f2b_port not in ("keine", "") and sshd_port and f2b_port != sshd_port:
         befunde.append(
-            f"**fail2ban sperrt auf dem falschen Port.** sshd hoert auf "
+            f"**fail2ban sperrt auf dem falschen Port.** sshd hört auf "
             f"`{sshd_port}`, die Sperr-Regel steht auf `{f2b_port}` — sie "
-            f"beruehrt damit nie ein Paket, obwohl die Sperr-Liste voll aussieht. "
+            f"berührt damit nie ein Paket, obwohl die Sperr-Liste voll aussieht. "
             f"Genau dieser Fehler lief bis zum 25.08.2026 unbemerkt."
         )
 
@@ -178,8 +178,8 @@ def main():
         return 0
 
     zeilen = [
-        "Der SSH-Schutz auf einer unserer Maschinen meldet etwas. Dieser Waechter",
-        "schweigt im Normalfall vollstaendig — er laeuft stuendlich und sagt nur",
+        "Der SSH-Schutz auf einer unserer Maschinen meldet etwas. Dieser Wächter",
+        "schweigt im Normalfall vollständig — er läuft stündlich und sagt nur",
         "dann etwas, wenn wirklich etwas ist.",
         "",
     ]
