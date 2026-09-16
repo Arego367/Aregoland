@@ -31,7 +31,7 @@ import {
   wasRecentlySent,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage } from "@/app/lib/p2p-manager";
+import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage, CalendarRsvpMessage } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
@@ -314,15 +314,10 @@ export interface PendingInviteCancel {
 export interface PendingRsvp {
   kind: "rsvp";
   eventId: string;
-  // 'pending' ist der „noch nicht beantwortet"-Zustand und darf nicht
-  // über den Wire geschickt werden — der Empfänger-Type kennt ihn nicht.
-  rsvp: {
-    _t: "calendar_rsvp";
-    eventId: string;
-    responderDeviceId: string;
-    responderName: ShareableName;
-    status: Exclude<InviteStatus, "pending">;
-  };
+  // Die Wire-Form selbst (wie bei Einladung und Absage, 1645a) — seit 1740
+  // trägt sie die Quittungs-Kennung `_ob`, und eine eigene Feld-Liste hier
+  // verlöre sie still.
+  rsvp: CalendarRsvpMessage;
 }
 
 export interface PendingProposal {
@@ -837,7 +832,7 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
         if (hist) forgetContactSend(roomId, hist, key);
       }
     } else {
-      // Ohne Quittungs-Deckung (RSVP, Vorschlag, Slot-Anfrage …): wie bisher
+      // Ohne Quittungs-Deckung (Vorschlag, Slot-Anfrage, RSVP von vor 1740 …): wie bisher
       // „gesendet = raus". Das ist der Rückfall, nicht die Absicht — welche
       // Sorten ihn noch tragen, steht in 1645e.
       removeCalendarPending(roomId, item.kind, key);

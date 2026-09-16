@@ -6105,6 +6105,23 @@ SMOKE_TESTS=(
   #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
   #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
   tests/termin-haltbarkeit.smoke.mjs
+  # DIE TERMIN-ANTWORT IST AN DIE LEITUNG GEBUNDEN UND WIRD QUITTIERT (1740 —
+  #        S17, P16, P14). Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`)
+  #        haelt den Hinweg; dieser den Rueckweg. DER BEFUND: der RSVP-Handler
+  #        warf den Kanal weg und suchte den Eingeladenen nach der BEHAUPTETEN
+  #        Kennung — ein Mit-Eingeladener setzte fremde Zu-/Absagen. Und eine
+  #        Antwort, die auf keinen Eintrag passte, war still weg, weil der
+  #        Absender schon auf den eigenen Sende-Erfolg geraeumt hatte. Prueft:
+  #        die Leitung entscheidet; ein luegendes Paket wird gar nicht angewendet;
+  #        ein BELEGTES Zweitgeraet trifft den Eintrag des Menschen (1645j), ein
+  #        behauptetes nicht; was nicht liegt, ist `not-yet`; eine wiederkommende
+  #        Antwort wird nicht neu geschrieben; Handler, Absender und Zeile.
+  #        WIE VERLAESSLICH: heil gruen; der Stand vor dem Umbau 18 ROT; 10
+  #        Mutanten (M1-M10 im Kopf der Datei) je einzeln ROT an ihrer
+  #        Zusicherung. Das Empfangs-Echo ohne Quittung faellt in
+  #        `termin-haltbarkeit` (calendar_rsvp), ein nacktes `return;` im Handler
+  #        in `quittung-abgelegt`. Kuratiert: laedt App-Code, braucht tsx.
+  tests/termin-antwort-leitung.smoke.mjs
   # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
   #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
   #        genannt, damit ein spaeter eingeschobener Eintrag diesen Verweis nicht

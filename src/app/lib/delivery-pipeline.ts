@@ -280,8 +280,8 @@ export type DeliveryKind =
   | "task-revoke"
   | "task-list-revoke"
   // 1874 (Schritt E): die zwölf Sorten, die bis dahin im Topf der Tür lagen,
-  // ohne dass ihre Sorte eine Zeile hatte — und damit ohne Frist. Drei davon
-  // warten auf eine Quittung, neun nicht; das entscheidet nur die Deckel-Hälfte
+  // ohne dass ihre Sorte eine Zeile hatte — und damit ohne Frist. Vier davon
+  // warten auf eine Quittung (die Termin-Antwort seit 1740), acht nicht; das entscheidet nur die Deckel-Hälfte
   // ihrer Frist-Spalte, die sieben Tage gelten für alle.
   | "task-status"
   | "task-list-item-status"
@@ -851,7 +851,7 @@ const PAIR_ANCHOR_WHY =
   "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Dieselbe Lücke wie bei Termin und Aufgabe (1645b); hier NICHT geschlossen, das wäre eine Verhaltensänderung und keine Frist.";
 
 /**
- * Warum neun der zwölf keinen Quittungs-Weg haben — einmal für alle neun.
+ * Warum acht der zwölf keinen Quittungs-Weg haben — einmal für alle acht.
  *
  * Steht neben {@link OWN_SEND_OK_QUIET_WHY} und sagt etwas anderes: der dortige
  * Satz begründet den FEHLENDEN DECKEL, dieser die fehlende Quittung selbst.
@@ -951,24 +951,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * Die Ziel-Menge bleibt der offene Rest: `anchor-only` heißt weiterhin, dass
    * eine tote Kennung niemanden erreicht (1645b).
    *
-   * WER DIESE SPALTE AUF `person-devices` UMSTELLT, MUSS DEN RÜCKWEG MITNEHMEN
-   * (1740) — sonst tauscht er einen stillen Verlust gegen den nächsten, und das
-   * ist die Bewegung, die 1645a am Hinweg gerade beendet hat. Gemessen am
-   * Quelltext in 1645b, nicht gefahren: `applyReceivedRsvp`
-   * (`calendar-events-store.ts`) sucht den Antwortenden GERÄTE-GENAU
-   * (`invitees.find((i) => i.deviceId === responderDeviceId)`), und eine RSVP
-   * trägt als `responderDeviceId` immer das ANTWORTENDE Gerät
-   * (`use-calendar-sync-outbox.ts`). Ein Geschwister-Gerät, das die Einladung
-   * erst durch den Fan-out bekäme, antwortet damit an der Einladung vorbei: der
-   * Organisator verwirft still (`return false`, der Rückgabewert wird am
-   * Aufrufer nicht gelesen), der Antwortende sieht bei sich „zugesagt".
-   *
-   * Der Rückweg ist dabei nicht erst DANACH kaputt — er ist es heute schon, und
-   * genau darum hat er ein eigenes Deckblatt statt einer Zeile in diesem: der
-   * Rückhol-Weg gibt eine Einladung ausdrücklich auch einem Geschwister-Gerät
-   * (`calendar-resync.ts`, `belongsToPeer` — „Zweitgeräte mitgedacht"), und
-   * dessen Antwort fällt schon jetzt in dieselbe Lücke. Diese Spalte umzustellen
-   * macht den vorhandenen Defekt zum Regelfall, sie erzeugt ihn nicht.
+   * DER RÜCKWEG TRÄGT DIE UMSTELLUNG SEIT 1740. Eine Antwort wird an die
+   * Leitung gebunden und dem MENSCHEN zugeordnet (`applyReceivedRsvp`,
+   * `calendar-events-store.ts`): ein belegtes Geschwister-Gerät trifft den
+   * Eintrag des Eingeladenen. Und eine Antwort, die auf keinen Eintrag passt,
+   * ist nicht mehr still weg — sie wird nicht quittiert und bleibt beim
+   * Antwortenden liegen (Zeile `calendar-rsvp`, `clearedBy: "ack"`). Vorher
+   * suchte der Empfang geräte-genau nach der behaupteten Kennung, und diese
+   * Spalte umzustellen hätte den stillen Verlust am Rückweg zum Regelfall
+   * gemacht.
    */
   calendar: {
     targets: {
@@ -1169,7 +1160,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
 
   /**
    * Aufgaben-Status („erledigt", „wieder offen") an die übrigen Eingeladenen.
-   * Eine der DREI unter den zwölf, die eine Quittungs-Kennung tragen — darum
+   * Eine der VIER unter den zwölf, die eine Quittungs-Kennung tragen — darum
    * trägt sie auch den Deckel, und nicht die Kreis-Zeile ohne ihn.
    */
   "task-status": {
@@ -1252,15 +1243,24 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
-  /** Die Antwort auf eine Termin-Einladung (zugesagt/abgesagt/vielleicht). */
+  /**
+   * Die Antwort auf eine Termin-Einladung (zugesagt/abgesagt/vielleicht).
+   *
+   * SEIT 1740 QUITTIERT, in der Form des Aufgaben-Austritts: queue-gedeckt, ohne
+   * Sende-Historie und ohne Delta-Nachlieferer. Der Organisator quittiert erst,
+   * wenn er die Antwort — an die Leitung gebunden — einem Eingeladenen
+   * zugeordnet hat (`applyReceivedRsvp`). Vorher räumte der eigene Sende-Erfolg,
+   * und eine Antwort, die drüben auf keinen Eintrag passte, war still weg: der
+   * Antwortende sah „zugesagt", der Organisator „ausstehend" (**P16**).
+   */
   "calendar-rsvp": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
     mirror: { via: "pot", pots: ["cal_invitation"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 

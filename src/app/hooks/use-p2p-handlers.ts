@@ -2091,8 +2091,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           );
     });
 
-    manager.onCalendarRsvp((_roomId, rsvp) => {
-      applyReceivedRsvp(rsvp.eventId, rsvp.responderDeviceId, rsvp.status);
+    // 1740: the answer is bound to the line, not to the id it claims — and it
+    // is receipted only once it is recorded, so an answer that matches nothing
+    // stays queued with its sender instead of vanishing here.
+    manager.onCalendarRsvp((roomId, rsvp) => {
+      const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
     // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox

@@ -882,7 +882,7 @@ export interface CalendarInviteMessage extends AckablePacket {
   blocked?: boolean;
 }
 
-export interface CalendarRsvpMessage {
+export interface CalendarRsvpMessage extends AckablePacket {
   _t: 'calendar_rsvp';
   eventId: string;
   responderDeviceId: string;
@@ -1954,7 +1954,7 @@ export class P2PManager {
   private haveCapWaiters = new Map<string, Array<(capable: boolean) => void>>();
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => ReceiptResult) | null = null;
   private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) | null = null;
-  private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => void) | null = null;
+  private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) | null = null;
   private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
   private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
   private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => void) | null = null;
@@ -2278,7 +2278,7 @@ export class P2PManager {
   }
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => ReceiptResult) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) { this.calendarInviteCancelCb = cb; }
-  onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => void) { this.calendarRsvpCb = cb; }
+  onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) { this.calendarRsvpCb = cb; }
   onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
   onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
   onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => void) { this.slotRequestCb = cb; }
@@ -5176,7 +5176,11 @@ export class P2PManager {
         } else if (msg.t === 'calendar_rsvp') {
           try {
             const rsvp = JSON.parse(text) as CalendarRsvpMessage;
-            if (rsvp._t === 'calendar_rsvp') this.calendarRsvpCb?.(c.roomId, rsvp);
+            if (rsvp._t === 'calendar_rsvp') {
+              // 1740: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.calendarRsvpCb?.(c.roomId, rsvp);
+              if (rsvp._ob) this.ackWhenFiled(c.roomId, [rsvp._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_proposal') {
           try {

@@ -199,7 +199,7 @@ const ROOM = "dev-a-00000000000000:dev-b-00000000000000";
   // Die Empfangs-Handler, an deren Zweig im Manager eine Quittung haengt.
   const HANDLER = [
     "manager.onMessage(", "manager.onGroupMessage(",
-    "manager.onCalendarInvite(", "manager.onCalendarInviteCancel(",
+    "manager.onCalendarInvite(", "manager.onCalendarInviteCancel(", "manager.onCalendarRsvp(",
     "manager.onTaskInvite(", "manager.onTaskStatusUpdate(",
     "manager.onTaskListInvite(", "manager.onTaskListItemStatus(",
     "manager.onTaskInviteRevoke(", "manager.onTaskListInviteRevoke(",
@@ -226,8 +226,8 @@ const ROOM = "dev-a-00000000000000:dev-b-00000000000000";
 
   // Gegenprobe: das Muster passt nicht auf alles — ein Handler OHNE Quittung
   // darf sich weiter mit einem nackten `return;` verlassen, und genau das tut er.
-  const ohne = hook.slice(hook.indexOf("manager.onCalendarRsvp("));
-  ok(hook.includes("manager.onCalendarRsvp("), "Vorbedingung: es gibt Handler ohne Quittung");
+  const ohne = hook.slice(hook.indexOf("manager.onCalendarProposal("));
+  ok(hook.includes("manager.onCalendarProposal("), "Vorbedingung: es gibt Handler ohne Quittung");
   ok(/\breturn\s*;/.test(ohne), "Gegenprobe: ein Handler ohne Quittung kennt das nackte `return;` weiter");
 }
 

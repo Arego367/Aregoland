@@ -205,10 +205,12 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   tasks.addTaskPending(ROOM, { kind: "task_list_invite_revoke", listId: "l1", msg: { _t: "task_list_invite_revoke", listId: "l1" }, ackId: "ob-l1" });
   tasks.addTaskPending(ROOM, { kind: "family_reward", msg: { _t: "family_reward", award: { id: "aw1" } } });
   // Termine: Einladung (Zeile `calendar`), Absage (Zeile `calendar-revoke`),
-  // Antwort (seit 1874 Zeile `calendar-rsvp` — die aber `asks: "never"` sagt).
+  // Antwort (Zeile `calendar-rsvp`, seit 1740 quittiert) und Termin-Wunsch
+  // (Zeile `calendar-proposal` — die `asks: "never"` sagt).
   cal.addCalendarPending(ROOM, { kind: "invite", eventId: "e1", invite: { _t: "calendar_invite", eventId: "e1" }, ackId: "ob-e1" });
   cal.addCalendarPending(ROOM, { kind: "invite_cancel", eventId: "e2", cancel: { _t: "calendar_invite_cancel", eventId: "e2" }, ackId: "ob-e2" });
   cal.addCalendarPending(ROOM, { kind: "rsvp", eventId: "e3", rsvp: { _t: "calendar_rsvp", eventId: "e3" }, ackId: "ob-e3" });
+  cal.addCalendarPending(ROOM, { kind: "proposal", proposalId: "p4", proposal: { _t: "calendar_proposal", proposalId: "p4" }, ackId: "ob-p4" });
   // Dateien liegen in IndexedDB; die Quelle dafuer faehrt Abschnitt 4 im
   // Verlauf. Hier eine eigene Quelle mit BEIDEN Datei-Sorten, damit auch die
   // Kreis-Datei an der Spalte gemessen wird.
@@ -236,15 +238,18 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   const nochmal = new Map((await ask.collectAskItems(ROOM)).map((i) => [i.id, i.k]));
   ok(!nochmal.has("a-kreis"),
     "Gegenprobe: der Kreis-Bereich wird NICHT gefragt — seine Zeile sagt nein");
-  // 1874: BEIDE HABEN JETZT EINE ZEILE, und sie fallen auseinander — genau
+  // 1874: ALLE HABEN JETZT EINE ZEILE, und sie fallen auseinander — genau
   // daran misst sich, dass die SPALTE entscheidet und nicht die Kennung. Der
-  // Aufgaben-Status raeumt seinen Eintrag ueber die Quittung, also fragt er
-  // seither; die Termin-Antwort raeumt ihn auf den eigenen Sende-Erfolg und
-  // fragt nicht, obwohl sie hier eine Quittungs-Kennung mitbekommen hat.
+  // Aufgaben-Status und seit 1740 die Termin-Antwort raeumen ihren Eintrag ueber
+  // die Quittung, also fragen sie; der Termin-Wunsch raeumt ihn auf den eigenen
+  // Sende-Erfolg und fragt nicht, obwohl er hier eine Quittungs-Kennung
+  // mitbekommen hat.
   ok(got.get("ob-t2") === "pkt",
     "der Aufgaben-Status wird gefragt — seine Zeile raeumt ueber die Quittung");
-  ok(!got.has("ob-e3"),
-    "die Termin-Antwort nicht — eine Quittungs-Kennung allein loest keine Frage aus, die Zeile entscheidet");
+  ok(got.get("ob-e3") === "pkt",
+    "die Termin-Antwort wird gefragt — ihre Zeile raeumt seit 1740 ueber die Quittung");
+  ok(!got.has("ob-p4"),
+    "der Termin-Wunsch nicht — eine Quittungs-Kennung allein loest keine Frage aus, die Zeile entscheidet");
   ok(items.length === got.size, "jede Kennung steht nur einmal in der Frage");
 
   // Gegenprobe zur Laufzeit: die Zeile umdrehen. Wird der Kreis-Eintrag dann

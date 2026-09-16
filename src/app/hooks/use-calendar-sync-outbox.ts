@@ -265,23 +265,27 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.eventId || !detail?.organizerDeviceId) return;
       if (detail.organizerDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.organizerDeviceId);
+      // 1740: mit Quittungs-Kennung — dieselbe Form wie der Aufgaben-Austritt
+      // (queue-gedeckt, kein Delta-Nachlieferer). Geräumt wird der Eintrag erst
+      // von der Empfangs-Quittung, und die stellt der Organisator nur aus, wenn
+      // er die Antwort wirklich einem Eingeladenen zugeordnet hat. Bis dahin
+      // räumte der eigene Sende-Erfolg: passte die Antwort drüben auf keinen
+      // Eintrag, sah der Antwortende „zugesagt" und der Organisator „ausstehend"
+      // (**P16**).
+      const ackId = makeAckId();
       const rsvp = {
         _t: 'calendar_rsvp' as const,
         eventId: detail.eventId,
         responderDeviceId: myDeviceId,
         responderName: myName,
         status: detail.status,
+        _ob: ackId,
       };
-      // 1874: VORGEMERKT, BEVOR GESENDET WIRD — die Form, die die Zeile dieser
-      // Sorte seither trägt (`parkAt: "before-send"`, geräumt vom eigenen
-      // Sende-Erfolg). Bis dahin wurde nur nach einem `false` vorgemerkt: warf
-      // der Sende-Weg statt dessen, oder ging die App mittendrin, war die
-      // Sendung ersatzlos weg — genau die Form, die 1758 aus der Tabelle
-      // genommen hat. Das Vormerken stempelt zugleich die Frist (1874).
-      addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp });
+      // 1874: VORGEMERKT, BEVOR GESENDET WIRD (`parkAt: "before-send"`). Das
+      // Vormerken stempelt zugleich die Frist (1874).
+      addCalendarPending(roomId, { kind: 'rsvp', eventId: detail.eventId, rsvp, ackId });
       const sent = await manager.sendCalendarRsvp(roomId, rsvp);
-      if (sent) removeCalendarPending(roomId, 'rsvp', detail.eventId);
-      else wakePeer(detail.organizerDeviceId, 'calendar');
+      if (!sent) wakePeer(detail.organizerDeviceId, 'calendar');
     };
 
     // Aufgabe 1083: Kind-Vorschlag senden (Kind → Verwalter)
@@ -624,7 +628,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
         addTaskPending(roomId, { kind: 'task_approval_report', taskId: detail.msg.taskId, msg: detail.msg });
         const sent = await manager.sendTaskApprovalReport(roomId, detail.msg);
         if (sent) removeTaskPending(roomId, 'task_approval_report', detail.msg.taskId);
@@ -641,7 +645,7 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
         addTaskPending(roomId, {
           kind: 'task_approval_decision',
           taskId: detail.msg.taskId,
@@ -966,7 +970,7 @@ export function useCalendarSyncOutbox(opts: {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim RSVP).
+        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
         addTaskPending(roomId, { kind: 'family_reward', msg });
         const sent = await manager.sendFamilyReward(roomId, msg);
         if (sent) removeTaskPending(roomId, 'family_reward', msg.award.id);

@@ -416,8 +416,8 @@ const histVon = (roomId) => {
   ok(loadCalendarPending(raum).length === 1,
      "…und der Termin liegt weiter beim Absender, mit seinem Inhalt");
 
-  // UND DIE GEGENPROBE ZUM DECKEL: ein Eintrag OHNE Quittungs-Kennung (RSVP,
-  // Vorschlag, Slot-Anfrage) faellt weiter beim ERSTEN Erfolg raus. Ohne sie
+  // UND DIE GEGENPROBE ZUM DECKEL: ein Eintrag OHNE Quittungs-Kennung (eine
+  // RSVP von vor 1740, Vorschlag, Slot-Anfrage) faellt weiter beim ERSTEN Erfolg raus. Ohne sie
   // hiesse die 8 oben vielleicht nur, dass der Flush ueberhaupt irgendwann
   // aufraeumt.
   frischerSpeicher();
@@ -588,13 +588,13 @@ const histVon = (roomId) => {
     return /\._ob\b/.test(block) && block.includes(`${wegName}(`) && block.includes("'door-ack'");
   };
 
-  for (const sorte of ["calendar_invite", "calendar_invite_cancel", "task_list_invite_revoke"]) {
+  for (const sorte of ["calendar_invite", "calendar_invite_cancel", "calendar_rsvp", "task_list_invite_revoke"]) {
     ok(echot(sorte) === true, `der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
   }
   // Die Gegenprobe, dass dieses Muster nicht auf ALLES passt: eine Sorte ohne
   // Quittung darf hier nicht anschlagen — sonst hiesse das Gruen oben nur, dass
   // die Suche immer etwas findet.
-  ok(echot("calendar_rsvp") === false,
+  ok(echot("calendar_proposal") === false,
      "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (das Muster passt nicht auf alles)");
   ok(echot("gibt_es_nicht") === null, "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
 }
