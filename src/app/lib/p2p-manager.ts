@@ -1249,8 +1249,10 @@ export interface GroupCallKeyMessage {
  * deterministisch aus dieser Einstellung.
  */
 /**
- * Familien-Runde (11.15): der Verwalter teilt dem Kind sein festes
- * Momente-Publikum mit (Verwalter + Geschwister) — reine Geräte-Kennungen.
+ * Familien-Runde (11.14): das Kind teilt seinen Verwaltern seine Verwalter-Liste
+ * mit — reine Geräte-Kennungen. `siblingIds` ist immer leer und wird nirgends
+ * gelesen; es bleibt nur, weil ein Empfänger auf älterem Stand eine Runde ohne
+ * das Feld verwirft (`family-round.ts`).
  */
 export interface FamilyRoundMessage {
   _t: 'family_round';

@@ -151,7 +151,7 @@ import {
   currentGroupId,
   buildGroupMoveProof,
 } from "@/app/lib/group-move";
-import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
+import { initFamilyRoundSync, computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
 import CallOverlay from "@/app/components/CallOverlay";
@@ -2627,8 +2627,8 @@ export default function App() {
       // wird erst NACH diesem Effekt registriert.
       setTimeout(() => {
         // Kind → Verwalter: die eigene Verwalter-Liste (Taschengeld-Autorität).
-        if (isChildAccount()) {
-          const round = computeFamilyRoundFor(identity.deviceId, identity.deviceId);
+        const round = computeOwnFamilyRound(identity.deviceId);
+        if (round) {
           // 1561: über die Empfänger-Tür. Was hier hinausgeht, ist die
           // VERWALTER-LISTE eines Minderjährigen (**R2**) — gemessen (1561e)
           // stand ein hineinvereinigter Fremder in jeder Angriffs-Verfassung

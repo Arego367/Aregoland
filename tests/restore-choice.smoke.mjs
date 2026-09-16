@@ -134,6 +134,8 @@ ok("Grundlagen bleiben IMMER drin", !drops(filter, "account_device", BEFORE));
 ok("Verwalter-Anker bleibt drin", !drops(filter, "guardian_anchor", BEFORE));
 ok("Kreise haben eine eigene Zeile und fallen mit ihr raus", groupForPot("group") === "circles" && drops(filter, "moment", BEFORE));
 ok("Entsperr-Geheimnis und Geräte-Notizen gehören zu den Grundlagen", ["unlock_secret", "removed_device", "suspended_device"].every((p) => groupForPot(p) === "basics"));
+ok("die Verwalter-Liste eines Kindes (family_round) gehört zu den Grundlagen, nicht zu „Menschen“", groupForPot("family_round") === "basics");
+ok("… und kommt darum auch mit „Menschen“ abgewählt", !drops(filter, "family_round", BEFORE));
 ok(
   "ein dem Frischling unbekannter Topf fällt unter dieselbe Wahl wie das Auffangbecken",
   drops(filter, "was_ganz_neues", BEFORE) === true,

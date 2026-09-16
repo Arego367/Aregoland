@@ -225,10 +225,14 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "delivery_order",
       "delivery_intro",
       "media_holder",
+      // Die Verwalter-Liste eines Kindes, die der Verwalter für Taschengeld und
+      // Familien-Belohnungen braucht, um den Mit-Verwalter zu erreichen. Keine
+      // Leute, die jemand hinzugefügt hat, sondern Verkabelung des Kontos.
+      "family_round",
     ],
     prefixes: ["setting_"],
   },
-  { id: "people", pots: ["contact", "contact_category", "family_round"] },
+  { id: "people", pots: ["contact", "contact_category"] },
   { id: "chats", pots: ["chat_message"] },
   { id: "calendar", pots: [], prefixes: ["cal_"] },
   {

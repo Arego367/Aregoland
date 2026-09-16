@@ -2541,14 +2541,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       void putAttachment(info.attachmentId, { dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId });
     });
 
-    // Familien-Runde (11.15): kommt aus BEIDEN Richtungen und trägt je Seite,
-    // was nur sie weiß — das KIND sendet seine Verwalter-Liste an die Verwalter
-    // (guardianIds, autoritativ), ein VERWALTER sendet die Geschwister ans Kind
-    // (siblingIds). Autorität je Richtung (Absender konto-gebunden zum Peer):
-    //  - Absender = das Kind (isMyChild): ich muss ein Verwalter dieses Kindes
-    //    sein → seine guardianIds übernehmen.
-    //  - Absender = ein Verwalter: es muss MEINE eigene Runde sein und der
-    //    Absender einer meiner Verwalter → seine siblingIds übernehmen.
+    // Familien-Runde (11.14): das KIND sendet seine Verwalter-Liste an seine
+    // Verwalter — nur es weiß, wer der Mit-Verwalter ist (Taschengeld,
+    // Familien-Belohnungen). Angenommen wird sie darum nur vom Kind selbst
+    // (Absender konto-gebunden zum Peer UND zum Kind), und nur, wenn ich ein
+    // Verwalter dieses Kindes bin. Eine Runde, die ein Verwalter schickt, hat
+    // keine Autorität: sie trüge nur ihn selbst als Verwalter.
     manager.onFamilyRound((roomId, msg) => {
       if (!msg?.round) return;
       const me = loadIdentity();
@@ -2556,12 +2554,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
       const childId = msg.round.childId;
-      if (msg.senderDeviceId === childId || isSenderAccountProven(childId, msg.senderDeviceId)) {
-        if (!isMyChild(childId)) return;
-      } else {
-        if (childId !== me.deviceId) return;
-        if (!getVerwalter().some((g) => g === msg.senderDeviceId || isSenderAccountProven(g, msg.senderDeviceId))) return;
-      }
+      if (msg.senderDeviceId !== childId && !isSenderAccountProven(childId, msg.senderDeviceId)) return;
+      if (!isMyChild(childId)) return;
       applyIncomingFamilyRound(msg.round);
     });
 

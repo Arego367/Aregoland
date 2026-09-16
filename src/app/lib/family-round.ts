@@ -1,22 +1,23 @@
 /**
- * Familien-Runde (11.15) — das feste Publikum der Kind-Momente: die VERWALTER
- * des Kindes + seine GESCHWISTER (die anderen verknüpften Kinder derselben
- * Verwalter). STRENG und nicht erweiterbar (Aras: „nur Verwalter und Kinder …
- * Streng, nicht lockerbar. Wenn jemand was anderes will, kann die Gruppe
- * erstellen.").
+ * Familien-Runde (11.14) — die Verwalter-Liste eines Kindes, beim Verwalter.
  *
- * Ein Kind-Gerät kennt seine Geschwister lokal NICHT — die Verwalter kennen
- * sie (`linked_children`). Darum errechnet jeder Verwalter die Runde je Kind
- * deterministisch (`computeFamilyRoundFor`) und schickt sie dem Kind als
- * versiegeltes `family_round`-Paket über die 1:1-Leitung (idempotent bei
- * jedem App-Start + bei Verknüpfungs-Änderungen; LWW über den Sende-Stempel;
- * Pending-Outbox je Leitung mit nur der neuesten Runde). Kind-Zweitgeräte
- * bekommen die Runde über den Sync-Topf `family_round`. Kein Server (eiserne
- * Regel) — reine Geräte-Kennungen zwischen Kind und Verwaltern.
+ * Wozu: ein Verwalter kennt seine Kinder (`linked_children`), aber nicht den
+ * zweiten Verwalter desselben Kindes. Den braucht er fürs Taschengeld
+ * (`pocketMoneySenderRole`, `KreisScreen.pocketTargetsFor`) und für die
+ * Familien-Belohnungen (`familyRewardTargets`). Das weiß nur das Kind selbst
+ * (`getVerwalter`) — also sendet das KIND seine Verwalter-Liste an seine
+ * Verwalter, über die 1:1-Leitung als `family_round`-Paket: bei jedem App-Start
+ * und bei Verknüpfungs-Änderungen, idempotent, LWW über den Sende-Stempel,
+ * Pending-Outbox je Leitung mit nur der neuesten Runde (`App.tsx`). Der
+ * Verwalter nimmt eine Runde nur vom Kind selbst an (`use-p2p-handlers.ts`) und
+ * spiegelt sie über den Sync-Topf `family_round` auf seine eigenen Geräte. Kein
+ * Server (eiserne Regel) — reine Geräte-Kennungen zwischen Kind und Verwaltern.
+ *
+ * Die Kind-Seite liest die Runde nicht: sie kennt ihre Verwalter direkt. Und
+ * Momente hängen nicht daran — ein Moment trägt seine Empfänger selbst.
  */
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
-import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
-import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
 
@@ -40,7 +41,11 @@ export interface FamilyRound {
   childId: string;
   /** Die Verwalter des Kindes — autoritativ vom Kind selbst (getVerwalter). */
   guardianIds: string[];
-  /** Die Geschwister: die übrigen verknüpften Kinder derselben Verwalter. */
+  /**
+   * Immer leer, und nirgends gelesen. Steht nur noch da, weil ein Verwalter-Gerät
+   * auf älterem Stand eine Runde OHNE dieses Feld als kaputt verwirft — und dann
+   * den Mit-Verwalter nie erführe. Kein Versprechen: hier wird nichts nachgeliefert.
+   */
   siblingIds: string[];
   sentBy: string;
   updatedAt: string;
@@ -85,36 +90,20 @@ export function getFamilyRound(childId: string): FamilyRound | null {
 }
 
 /**
- * Die Runde eines Kindes aus dem lokalen Stand — die beiden Fakten haben je
- * EINE Autorität, die sie direkt kennt (kein Safe-Space-Spiegel mehr):
- *
- *  • KIND-Seite (ich BIN das Kind, `childId === myDeviceId`): ich kenne meine
- *    Verwalter direkt (`getVerwalter`) und bin die Autorität darüber → sende
- *    `guardianIds`. Meine Geschwister kenne ich lokal nicht → `siblingIds`
- *    bleibt leer (die liefert ein Verwalter).
- *  • VERWALTER-Seite (`childId` ist ein verknüpftes Kind): ich kenne die
- *    Geschwister (die übrigen verknüpften Kinder) → sende `siblingIds`. Den
- *    Mit-Verwalter kenne ich NICHT direkt → `guardianIds` trägt nur mich; die
- *    volle Verwalter-Liste liefert das Kind über seine eigene Runde.
- *
- * Kind→Verwalter und Verwalter→Kind sind disjunkte Sende-Ziele, darum
- * überschreiben sich die beiden Runden-Sorten beim Empfänger nie: ein
- * Kind-Gerät bekommt nur Verwalter-Runden (`siblingIds` stabil), ein
- * Verwalter-Gerät nur Kind-Runden (`guardianIds` stabil).
+ * Die eigene Runde dieses Kind-Geräts: seine Verwalter, so wie es sie selbst
+ * kennt (`getVerwalter`). `null` auf jedem Gerät, das kein Kind-Konto ist — nur
+ * das Kind ist die Autorität über seine Verwalter, ein Verwalter hat nichts zu
+ * senden.
  */
-export function computeFamilyRoundFor(childId: string, myDeviceId: string): FamilyRound {
-  const now = new Date().toISOString();
-  if (isChildAccount() && childId === myDeviceId) {
-    return { childId, guardianIds: getVerwalter(), siblingIds: [], sentBy: myDeviceId, updatedAt: now };
-  }
-  // 1347a: Ausgenommen sind ALLE Geräte dieses Kindes, nicht nur das gefragte —
-  // sonst stand das Kind-Zweitgerät in der eigenen Geschwister-Liste und das
-  // Kind schickte seine Momente an sich selbst.
-  const eigene = childAliasSet(childId);
-  const siblings = loadLinkedChildren()
-    .map((c) => c.childId)
-    .filter((id) => !eigene.has(id));
-  return { childId, guardianIds: [myDeviceId], siblingIds: siblings, sentBy: myDeviceId, updatedAt: now };
+export function computeOwnFamilyRound(myDeviceId: string): FamilyRound | null {
+  if (!isChildAccount()) return null;
+  return {
+    childId: myDeviceId,
+    guardianIds: getVerwalter(),
+    siblingIds: [],
+    sentBy: myDeviceId,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 function isValidRoundShape(r: Partial<FamilyRound>): boolean {
