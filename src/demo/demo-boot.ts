@@ -199,16 +199,13 @@ export async function startDemoMode(): Promise<boolean> {
     // steht die Sprachwahl da — Fall (1) von oben. Nach **P16** gilt, was
     // nicht abgelegt wurde, als nicht geschehen; also Abbruch mit Erklärung
     // statt einer Demo, die aussieht wie eine kaputte App.
-    const { writeLocal } = await import("@/app/lib/local-store");
-    // Der Schlüssel kommt aus `i18n.ts` selbst (1685: dort steht, ob die
-    // Sprachwahl reist). Das Modul ist zu diesem Zeitpunkt schon geladen — siehe
-    // oben, es liegt im statisch gezogenen `unterbau` —, der Aufruf holt es also
-    // nicht früher, sondern nur die Konstante.
-    const { default: i18n, setLanguage, LANGUAGE_KEY } = await import("@/i18n/i18n");
-    if (!writeLocal(LANGUAGE_KEY, "de")) {
-      throw new Error("Die Sprache der Demo ließ sich nicht ablegen.");
-    }
-    if (i18n.language !== "de") await setLanguage("de");
+    //
+    // Beides steht in `demo-sprache.ts`, das HIER nachgeladen wird: erst mit
+    // diesem Import kommen Speicher und Wortschatz in Reichweite, und er steht
+    // hinter der Trennung. Warum eine eigene Datei statt zwei `import()` auf
+    // die App-Module, steht in ihrem Kopf.
+    const { stelleDemoSpracheUm } = await import("./demo-sprache");
+    await stelleDemoSpracheUm();
 
     const sicht = sichtAus(window.location.search);
     // „Noch kein Konto" heißt: NICHTS anlegen. Genau das will Aras sehen

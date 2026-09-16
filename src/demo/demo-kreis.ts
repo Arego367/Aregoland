@@ -49,6 +49,7 @@ import { POLL_KEY as POLLS_KEY } from "@/app/lib/poll";
 import { CONFIG_KEY as POCKET_MONEY_CONFIG_KEY, LEDGER_KEY as POCKET_MONEY_LEDGER_KEY } from "@/app/lib/pocket-money";
 import { KEY as FAMILY_REWARDS_KEY } from "@/app/lib/family-rewards";
 import { EXPENSE_KEY as COST_EXPENSES_KEY } from "@/app/lib/cost-split";
+import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
 
 /** Wer in der Demo vorkommt — die Kennungen kommen aus `demo-data.ts`. */
 export interface DemoPeople {
@@ -269,9 +270,6 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // Die sechs Eltern und die drei übrigen Harz-Mitreisenden bekommen echte
   // Schlüsselpaare wie alle anderen — eine Geräte-Kennung ist der Fingerabdruck
   // eines öffentlichen Schlüssels und wird nicht ausgedacht.
-  const { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } = await import(
-    "@/app/auth/crypto"
-  );
   const freshId = async (): Promise<string> => {
     const { publicKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
     return deriveDeviceIdFromJwk(publicKeyJwk);

@@ -152,8 +152,13 @@ const statischeImporte = (inhalt) =>
   // im Hintergrund — das ist genau der Zustand, den Aras abgeschafft hat.
   ok(/manifestTransforms:\s*\[nurStartStueckeVorabladen\]/.test(cfg),
     "Die Vorrats-Ausnahme fehlt — der Service Worker lagert dann wieder ALLE Bildschirm-Stuecke vorab ein");
-  ok(/PRECACHE_BUDGET_BYTES/.test(cfg),
-    "Die Obergrenze fuer den Vorrat (PRECACHE_BUDGET_BYTES) fehlt in vite.config.ts");
+  // Seit 1966 zwei Waechter statt einer Zahl: die Tueren halten den Bau an, die
+  // Summe wird nur gemeldet (`start-last.json`). Faellt der Tueren-Aufruf weg,
+  // rutscht ein Bildschirm wieder statisch an den Start, und der Bau bleibt gruen.
+  ok(/startTuerenPruefen\(graph\)/.test(cfg.split("function startPayloadGuardPlugin")[1] ?? ""),
+    "Der Waechter ueber die Tueren der Start-Kette (startTuerenPruefen) laeuft im Bau nicht mehr");
+  ok(/fileName:\s*START_LAST_DATEI/.test(cfg),
+    "Die Rechnung der Start-Last (start-last.json) wird nicht mehr ins Buendel gelegt — AL hat dann nichts zu melden");
   // Zwei Hebel halten die reinen Installations-Icons aus dem Vorrat, und JEDER
   // ALLEIN taeuscht (gemessen 1787e). `globIgnores` allein senkt nur die Zahl,
   // die der Waechter zaehlt — vite-plugin-pwa haengt die Manifest-Icons danach

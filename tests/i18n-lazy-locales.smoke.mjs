@@ -217,13 +217,15 @@ ok(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
 const ausnahmeMuster = ausnahme ? [...ausnahme[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
 ok(ausnahmeMuster.includes("**/locale-*.js"),
   `die Ausnahme trifft das Namensmuster (${ausnahmeMuster.join(", ") || "leere Liste"})`);
-// Die Schranke pro Datei ist seit Fehler #135 die Vorrats-Grenze selbst, keine
-// eigene Zahl — und die Vorrats-Grenze ist Start-Last plus Hülle. Geprüft wird
-// darum die Kette bis zu der einen Zahl, an der Wachstum der Hülle auffällt.
-ok(/maximumFileSizeToCacheInBytes:\s*PRECACHE_BUDGET_BYTES\s*,/.test(konfigText),
-  "die Schranke pro Datei ist die Vorrats-Grenze, keine eigene Zahl");
-ok(/const PRECACHE_BUDGET_BYTES\s*=\s*START_BUDGET_BYTES\s*\+\s*HUELLE_BUDGET_BYTES\s*;/.test(konfigText),
-  "die Vorrats-Grenze ist Start-Last plus Hülle, keine eigene Zahl");
+// Die Schranke pro Datei ist seit 1966 aus dem fertigen Bau abgeleitet (die
+// groesste geschriebene Datei), keine gewaehlte Zahl: ihr einziger Zweck ist,
+// dass Workbox nichts still verwirft. Stuende hier wieder eine Zahl, waere sie
+// die Wand, an der Fehler #135 riss.
+const konfigCode = konfigText.split("\n").filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z)).join("\n");
+ok(/maximumFileSizeToCacheInBytes\s*=\s*groessteDateiImBau\(/.test(konfigCode),
+  "die Schranke pro Datei kommt aus dem fertigen Bau (groessteDateiImBau)");
+ok(!/maximumFileSizeToCacheInBytes\s*:/.test(konfigCode),
+  "…und nirgends steht eine gewählte Zahl dafür");
 const grenze = /const HUELLE_BUDGET_BYTES\s*=\s*([\d.]+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
 ok(!!grenze && Number(grenze[1]) <= 1,
   `die Hüllen-Grenze steht auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);

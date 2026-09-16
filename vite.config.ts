@@ -1,6 +1,6 @@
-import { defineConfig } from 'vite'
+import { defineConfig, transformWithEsbuild } from 'vite'
 import path from 'path'
-import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from 'fs'
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
 // Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
@@ -270,51 +270,183 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
 }
 
 /**
- * Obergrenze für alles, was VOR dem ersten Bildschirm über die Leitung muss:
- * das Start-Stück, der Unterbau, die geteilten Bibliotheken und das CSS. Die
- * Sprache zählt nicht mit — sie hängt an Card 0.30 und wird einzeln geholt.
+ * Die Start-Last hat ZWEI Wächter, und jeder steht gegen etwas anderes.
  *
- * Gemessen mit Deckblatt 1059: 1,84 MiB. Die Grenze liegt knapp darüber, und
- * das ist Absicht. Ohne sie wächst die Vorab-Ladung unbemerkt zurück: Ein
- * einziger statischer Import eines Bildschirms in App.tsx holt das Stück wieder
- * ins Start-Bündel, die App läuft weiter, und niemand sieht es — genau so war
- * der Zustand vor 1059 (4,13 MB in einem Brocken).
+ * 1. DIE TÜREN (`startTuerenPruefen`, Bau-Fehler, keine Zahl). Ein Bildschirm,
+ *    eine Sprache oder eine Bibliothek, die wieder statisch am Start hängt, ist
+ *    ein Fehler im Code: die App läuft weiter, und niemand sieht es — genau so
+ *    war der Zustand vor 1059 (4,13 MB in einem Brocken). Das hält den Bau an
+ *    und nennt, WAS hereingerutscht ist und über welche Import-Kette.
  *
- * Wer sie hochsetzt, sollte vorher wissen, WAS gewachsen ist. Meist ist die
- * richtige Antwort nicht die höhere Grenze, sondern ein `lazy()` mehr.
+ * 2. DIE SUMME (diese Zahl, KEIN Bau-Fehler). Wie viel vor dem ersten
+ *    Bildschirm geladen wird, ist eine Produkt-Frage (P10). Liegt die Last
+ *    darüber, geht der Bau trotzdem durch; `start-last.json` im Bündel trägt die
+ *    Rechnung, und AL meldet sie nach der Auslieferung zur Einordnung (Card
+ *    0.32). Die Zahl ist eine MELDE-SCHWELLE: sie steigt nicht — sie sinkt, wenn
+ *    die Last sinkt.
  *
- * Hier war es einmal nicht so, und darum steht die Zahl jetzt höher. Gemessen
- * an zwei Bauten desselben Baums: `193b683a` — der letzte Stand, der wirklich
- * ausgeliefert wurde — 2.189.659 Byte; `e7bff689`, dreizehn Commits später,
- * 2.202.794 Byte und damit 784 Byte über der alten Grenze von 2,1 MiB. Der
- * Zuwachs von 13.137 Byte liegt fast vollständig im `unterbau` (2.026.651 →
- * 2.039.788). `main-app` ist dabei sogar geschrumpft (52.817 → 52.787),
- * `screen-chunks` blieb bei rund 2 KiB: kein Bildschirm ist zurückgerutscht,
- * es ist rund 1 KiB je Commit aus der gewöhnlichen Arbeit, verteilt über
- * alles, was von `main-app` aus statisch erreichbar ist. Dagegen hilft kein
- * `lazy()` an einer Stelle — die Grenze war schlicht erreicht.
+ * WARUM ZWEI UND NICHT EINE. Bis 1966 stand beides an dieser einen Zahl, und
+ * gerissen hat sie nur die gewöhnliche Arbeit: am 15.09.2026 784 Byte über der
+ * alten Grenze von 2,1 MiB, dreizehn Commits Wachstum im `unterbau` — und jede
+ * Meldung wurde mit einer höheren Zahl beantwortet. Eine Größen-Schwelle kann
+ * die zwei Fälle auch gar nicht trennen. Gemessen an `5c5b465d` gegen
+ * `193b683a` (86 Commits): 16 eigene Module kamen als gewöhnliche Arbeit neu an
+ * die Start-Kette, das größte 9.297 Byte — und die drei kleinsten Bildschirme
+ * wiegen 3.840, 4.020 und 7.727. Eine Schwelle, die einen zurückgerutschten
+ * Bildschirm fängt, hält also jede Woche den Bau an; eine, die das nicht tut,
+ * fängt ihn nicht. Darum ist Wächter 1 eine Frage an den Modul-Graph.
  *
- * 2,25 MiB lassen 156.502 Byte Luft. Der Wächter greift damit unverändert für
- * das, wogegen er steht: ein Bildschirm oder eine Bibliothek, die wieder
- * statisch am Start hängt, wiegt ein Vielfaches davon. Was die höhere Zahl
- * NICHT löst: die Start-Last ist seit 1059 von 1,84 auf 2,10 MiB gewachsen. Ob
- * dafür etwas aus dem `unterbau` heraus soll, ist eine Produkt-Frage (P10) und
- * liegt bei Aras.
+ * Gezählt wird das Start-Stück, der Unterbau, die geteilten Bibliotheken und
+ * das CSS. Die Sprache zählt nicht mit — sie hängt an Card 0.30 und wird
+ * einzeln geholt.
  */
 const START_BUDGET_BYTES = 2.25 * 1024 * 1024;
 
+type ModulGraph = (id: string) => {
+  importedIds: readonly string[];
+  dynamicallyImportedIds: readonly string[];
+  dynamicImporters: readonly string[];
+} | null;
+
+/** Einstieg des Baus: holt `main-app` erst nach der Speicher-Rückholung nach. */
+const MAIN_ROOT = path.resolve(projectDir, 'src/main.tsx');
+
+/** Die eine Liste der nachladbaren Bildschirme (Deckblatt 1059). */
+const SCREEN_CHUNKS_MODULE = path.resolve(projectDir, 'src/app/screen-chunks.ts');
+
+/** Eine Sprach-Datei (Card 0.30) — für den Stück-Namen und für Wächter 1. */
+const LOCALE_MODULE = /[\\/]src[\\/]i18n[\\/]locales[\\/][a-z-]+\.json$/;
+
 /**
- * Vite plugin: wacht über die Vorab-Ladung (Deckblatt 1059).
+ * Die Bibliotheken, die am Start hängen DÜRFEN — jede andere hält den Bau an.
  *
- * Läuft im fertigen Bündel und rechnet zusammen, was der Browser holen muss,
- * bevor er etwas zeigen kann: das Einstiegs-Stück und alles, was daran über
- * STATISCHE Importe hängt. Dynamisch nachgeladene Stücke bleiben draußen —
- * genau die sind ja der Gewinn.
- *
- * Bewusst hier statt als Prüflauf: Das Deploy-Gate prüft VOR dem Bauen, ein
- * Test käme also gar nicht an das fertige Bündel heran. So greift die Schranke
- * bei jedem Bau — Deploy, Desktop und Android gleichermaßen.
+ * Die Liste ist genau der gemessene Stand (`5c5b465d`), nicht mehr: React mit
+ * seinem Planer, die Symbole, die Klassen-Zusammenführung. Eine neue Bibliothek
+ * braucht ohnehin eine Freigabe (P2); ob sie am Start hängen soll, ist eine
+ * zweite Entscheidung, und wer sie trifft, trägt sie hier ein. Umgekehrt hält
+ * auch ein Eintrag den Bau an, der gar nicht mehr am Start hängt — sonst
+ * erlaubte die Liste still etwas, das niemand mehr entschieden hat.
  */
+const START_PAKETE: readonly string[] = ['clsx', 'lucide-react', 'react', 'react-dom', 'scheduler', 'tailwind-merge'];
+
+function paketVon(id: string): string | null {
+  const m = /[\\/]node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?((?:@[^\\/]+[\\/])?[^\\/?]+)/.exec(id);
+  return m ? m[1].replace(/\\/g, '/') : null;
+}
+
+/** Ein Modul, lesbar: Projekt-Pfad oder `paket:pfad`, ohne Rollups `\0`. */
+function modulName(id: string): string {
+  const roh = id.replace(/\0/g, '').split('?')[0];
+  const paket = paketVon(roh);
+  if (paket) {
+    const rest = roh.slice(roh.lastIndexOf(`node_modules/${paket}`) + `node_modules/${paket}`.length + 1);
+    return rest ? `${paket}:${rest}` : paket;
+  }
+  return path.relative(projectDir, roh).replace(/\\/g, '/');
+}
+
+/**
+ * Alles, was von den zwei Wurzeln aus über STATISCHE Importe hängt, samt dem
+ * kürzesten Weg dorthin (Breitensuche — die Kette in der Meldung ist die kürzeste,
+ * nicht irgendeine). Wurzeln sind `main.tsx` UND `main-app.tsx`: der App-Rumpf
+ * hängt an einem dynamischen Import des Einstiegs und wird trotzdem bei jedem
+ * Start geladen.
+ */
+function startKette(graph: ModulGraph): Map<string, string | null> {
+  const vorher = new Map<string, string | null>();
+  const warteschlange: string[] = [];
+  for (const wurzel of [MAIN_ROOT, APP_ROOT]) {
+    if (!graph(wurzel)) {
+      throw new Error(`[Start-Türen] Wurzel ${modulName(wurzel)} fehlt im Modul-Graph — verschoben oder umbenannt? Ohne sie prüft Wächter 1 nichts.`);
+    }
+    vorher.set(wurzel, null);
+    warteschlange.push(wurzel);
+  }
+  for (let i = 0; i < warteschlange.length; i++) {
+    const id = warteschlange[i];
+    for (const next of graph(id)?.importedIds ?? []) {
+      if (vorher.has(next)) continue;
+      vorher.set(next, id);
+      warteschlange.push(next);
+    }
+  }
+  return vorher;
+}
+
+function kettenText(id: string, vorher: Map<string, string | null>): string {
+  const glieder: string[] = [];
+  for (let n: string | null | undefined = id; n; n = vorher.get(n)) glieder.push(modulName(n));
+  return glieder.reverse().join(' → ');
+}
+
+/**
+ * Wächter 1: die Türen der Start-Kette. Jede Verletzung ist ein Bau-Fehler.
+ *
+ *   a) ein Bildschirm aus `SCREEN_CHUNKS` hängt statisch am Start;
+ *   b) eine Sprach-Datei hängt statisch am Start;
+ *   c) ein Modul, das von AUSSERHALB der Start-Kette per `import()` geholt wird,
+ *      hängt selbst am Start — das Nachladen dort ist dann wirkungslos. So fällt
+ *      jede nachgeladene Tür auf, die keine eigene Liste hat: ein Tab in den
+ *      Einstellungen, der Emoji-Wähler, der Code des Demo-Modus;
+ *   d) eine Bibliothek hängt am Start, die nicht in `START_PAKETE` steht — oder
+ *      eine dort genannte hängt nicht mehr daran.
+ *
+ * WAS ER NICHT FÄNGT, und das ist bekannt: ein eigenes nachgeladenes Stück,
+ * dessen EINZIGER Aufrufer schon am Start hängt (`key-manager`, 4,8 KB;
+ * `session-manager`, 2,4 KB; `peer-bundle-store`, 1,2 KB — gemessen an
+ * `5c5b465d`). Fällt so eines zurück, sieht der Graph nur einen Import mehr
+ * innerhalb der Start-Kette. Hingenommen, weil jedes davon unter dem Wachstum
+ * einer gewöhnlichen Woche liegt; festgehalten in Card 0.35.
+ */
+function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
+  const vorher = startKette(graph);
+  const start = new Set(vorher.keys());
+  const funde: string[] = [];
+
+  const bildschirme = graph(SCREEN_CHUNKS_MODULE)?.dynamicallyImportedIds ?? [];
+  if (bildschirme.length === 0) {
+    // Sonst prüfte a) still nichts mehr.
+    throw new Error(`[Start-Türen] ${modulName(SCREEN_CHUNKS_MODULE)} lädt keinen Bildschirm nach — verschoben? Ohne die Liste prüft Wächter 1 keinen Bildschirm.`);
+  }
+  for (const id of bildschirme) {
+    if (start.has(id)) funde.push(`Bildschirm ${modulName(id)} hängt statisch am Start:\n      ${kettenText(id, vorher)}`);
+  }
+
+  const pakete = new Set<string>();
+  for (const id of start) {
+    if (LOCALE_MODULE.test(id)) funde.push(`Sprache ${modulName(id)} hängt statisch am Start:\n      ${kettenText(id, vorher)}`);
+    const von = (graph(id)?.dynamicImporters ?? []).filter((x) => !start.has(x));
+    if (von.length > 0 && !LOCALE_MODULE.test(id) && !bildschirme.includes(id)) {
+      funde.push(
+        `${modulName(id)} wird von ${von.map(modulName).join(', ')} nachgeladen, hängt aber statisch am Start:\n` +
+        `      ${kettenText(id, vorher)}`,
+      );
+    }
+    const paket = paketVon(id);
+    if (!paket) continue;
+    if (!pakete.has(paket) && !START_PAKETE.includes(paket)) {
+      funde.push(`Bibliothek ${paket} hängt am Start und steht nicht in START_PAKETE:\n      ${kettenText(id, vorher)}`);
+    }
+    pakete.add(paket);
+  }
+  for (const paket of START_PAKETE) {
+    if (!pakete.has(paket)) funde.push(`START_PAKETE nennt ${paket}, aber die Bibliothek hängt nicht mehr am Start — Eintrag streichen.`);
+  }
+
+  if (funde.length > 0) {
+    throw new Error(
+      `[Start-Türen] ${funde.length} Tür(en) der Start-Kette stehen offen:\n` +
+      funde.map((f) => `  • ${f}`).join('\n') +
+      `\n\n  Meist ist es ein statischer Import, wo ein lazy()/import() stand (Deckblatt 1059): ` +
+      `die Kette nennt, wo er sitzt. Steht ein import() auf ein Modul, das ohnehin am Start ` +
+      `hängt, ist das Nachladen wirkungslos — dann statisch importieren. Eine neue Bibliothek ` +
+      `am Start wird in START_PAKETE eingetragen, nicht umgangen. Nichts davon hebt eine Zahl ` +
+      `(vite.config.ts, START_BUDGET_BYTES).`,
+    );
+  }
+  return vorher;
+}
+
 /**
  * Die Dateien, die vor dem ersten Bildschirm geladen werden — gefüllt vom
  * Wächter beim Bauen, gelesen von der Vorrats-Ausnahme des Service Workers.
@@ -362,14 +494,15 @@ let startChunkError: Error | null = null;
  * ein Bildschirm wird beim Öffnen geholt. Ohne diese Schranke rutschte der alte
  * Zustand unbemerkt zurück, sobald jemand die Ausnahme unten verstellt.
  *
- * Der Vorrat besteht aus genau zwei Teilen, und jeder hat EINE Grenze. Die
- * Start-Stücke bewacht START_BUDGET_BYTES; hier steht nur der Rest. Bis Fehler
- * #135 gab es stattdessen eine Zahl für den ganzen Vorrat (2,6 MiB) — und damit
- * stiess die gewöhnliche Arbeit am `unterbau` an drei Wände nacheinander: am
- * 15.09.2026 an START_BUDGET_BYTES, am 16.09. an der Schranke pro Datei, und
- * dieselbe Messung zeigte die dritte 2.024 Byte vor dem Reissen (Start-Stücke
- * 2.271.060 + Hülle 453.213 gegen 2.726.297). Wächst der Code, meldet sich jetzt
- * nur noch die Start-Last — das ist die Zahl, über die entschieden wird (P10).
+ * Der Vorrat besteht aus genau zwei Teilen. Die Start-Stücke haben hier KEINE
+ * Grenze: sie sind, was der Start braucht, und ihre Summe ist eine Melde-Schwelle
+ * (START_BUDGET_BYTES), keine Wand. Bis Fehler #135 gab es eine Zahl für den
+ * ganzen Vorrat (2,6 MiB), danach bis 1966 die Summe aus Start-Schwelle und
+ * dieser Grenze — beide Male stiess die gewöhnliche Arbeit am `unterbau` an eine
+ * Wand, die gar nicht für sie gedacht war: am 15.09.2026 an START_BUDGET_BYTES,
+ * am 16.09. an der Schranke pro Datei, und dieselbe Messung zeigte die dritte
+ * 2.024 Byte vor dem Reissen (Start-Stücke 2.271.060 + Hülle 453.213 gegen
+ * 2.726.297). Wächst der Code, bleibt der Bau jetzt grün; hier steht nur der Rest.
  *
  * Gemessen bei der Umstellung (`74ebc221`): Hülle 453.213 Byte in 18 Dateien,
  * die grössten die zwei OpenDyslexic-Schriften (120.356 + 115.280). 0,5 MiB
@@ -378,9 +511,6 @@ let startChunkError: Error | null = null;
  * nennt die Dateien.
  */
 const HUELLE_BUDGET_BYTES = 0.5 * 1024 * 1024;
-
-/** Der ganze Vorrat: Start-Last plus Hülle — keine eigene Zahl. */
-const PRECACHE_BUDGET_BYTES = START_BUDGET_BYTES + HUELLE_BUDGET_BYTES;
 
 /**
  * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
@@ -434,34 +564,189 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
       `Symbole, Skripte aus public/. Die Grenze steht in vite.config.ts (HUELLE_BUDGET_BYTES).`,
     );
   }
-  // Rückversicherung: die Start-Stücke hier sind dieselben, die der Wächter
-  // gegen START_BUDGET_BYTES gezählt hat. Reisst die Summe trotzdem, zählen
-  // die beiden nicht mehr dasselbe — und das soll auffallen, nicht durchgehen.
-  const bytes = behalten.reduce((s, e) => s + e.size, 0);
-  if (bytes > PRECACHE_BUDGET_BYTES) {
-    const gross = [...behalten].sort((a, b) => b.size - a.size).slice(0, 8);
+  // Rückversicherung, als MENGE und nicht als Summe: jedes Start-Stück, das der
+  // Wächter gezählt hat, muss im Vorrat stehen. Fehlt eines, startet die App
+  // offline nicht — egal, ob Workbox es wegen seiner Größe still fallen liess
+  // (so der Default von 2 MiB, Fehler #135) oder ob beide Rechnungen nicht mehr
+  // dieselben Dateien meinen. Eine Summen-Grenze stand hier bis 1966 und war die
+  // nächste Wand gegen gewöhnliches Wachstum.
+  const imVorrat = new Set(behalten.map((e) => e.url.replace(/^\/+/, '').split('?')[0]));
+  const fehlen = [...start].filter((f) => !imVorrat.has(f));
+  if (fehlen.length > 0) {
     throw new Error(
-      `[Vorrat] ${mib(bytes)} würden vorab eingelagert — erlaubt sind ${mib(PRECACHE_BUDGET_BYTES)} ` +
-      `(Start-Last + Hülle), die Hülle allein liegt aber darunter.\n` +
-      gross.map((e) => `    ${mib(e.size).padStart(9)}  ${e.url}`).join('\n') +
-      `\n\n  Dann zählt der Vorrat andere Start-Stücke als startPayloadGuardPlugin — ` +
-      `die Rechnung beider gehört nebeneinandergelegt, nicht eine Grenze gehoben.`,
+      `[Vorrat] ${fehlen.length} Start-Stück(e) fehlen im Vorrat — die App startete damit offline nicht:\n` +
+      fehlen.map((f) => `    ${f}`).join('\n') +
+      `\n\n  Entweder hat Workbox sie wegen ihrer Größe verworfen (maximumFileSizeToCacheInBytes, ` +
+      `groessteDateiImBau), oder globPatterns trifft sie nicht, oder der Vorrat zählt andere ` +
+      `Dateien als startPayloadGuardPlugin. Keine Grenze heben — die zwei Listen nebeneinanderlegen.`,
     );
   }
   return { manifest: behalten };
 }
 
+/** Wo der Bau die Rechnung der Start-Last ablegt — AL liest sie nach der Auslieferung. */
+const START_LAST_DATEI = 'start-last.json';
+
+/**
+ * Welches Deckblatt den gebauten Stand zuletzt geliefert hat — die erste
+ * `task <Nr>…:`-Zeile im Verlauf. AL hängt die Meldung dort an, denn dort ist
+ * die Last über die Schwelle gegangen. Ohne Git oder ohne Treffer `null`; dann
+ * legt AL eine eigene Meldung an (Card 0.35).
+ */
+const bauDeckblatt = (() => {
+  try {
+    const zeilen = execSync('git log -n 300 --format=%s', { encoding: 'utf-8' }).split('\n');
+    for (const z of zeilen) {
+      const m = /^task (\d+)[a-z]*:/.exec(z);
+      if (m) return m[1];
+    }
+  } catch {
+    // kein Git-Checkout
+  }
+  return null;
+})();
+
+/**
+ * Die Rechnung hinter der Start-Last: Bytes je Modul und je Gruppe.
+ *
+ * JE MODUL wird einzeln verkleinert und auf die echte Stück-Größe hochgerechnet.
+ * Die unverkleinerte Länge taugt dafür nicht: das Verhältnis schwankt je Modul
+ * zwischen 0,18 und 1,32 (gemessen an `5c5b465d`, 339 Module über 2 KB) — die
+ * Kommentare in diesem Projekt wiegen zu verschieden.
+ *
+ * DIE GRUPPE ist, wer ein Modul EXKLUSIV an den Start holt: sein Vorfahr im
+ * Dominator-Baum der Start-Kette direkt unter dem Start-Rumpf (`main.tsx`,
+ * `main-app.tsx`, `App.tsx`, `screen-chunks.ts`). Wer `use-inbox-listener.ts`
+ * heißt und 286 KB wiegt, sagt damit, welcher Import in welcher Datei die Bytes
+ * trägt — die Antwort auf „was müsste später geladen werden, damit das geht".
+ * Ein Modul, das auf mehreren Wegen hängt, ist seine eigene Gruppe. Es gibt
+ * keine Liste von Gruppen, die jemand pflegen müsste.
+ */
+async function startLastRechnung(
+  bundle: Record<string, { type: string; code?: string; source?: string | Uint8Array; modules?: Record<string, { code: string | null }> }>,
+  eager: Set<string>,
+  graph: ModulGraph,
+  vorher: Map<string, string | null>,
+): Promise<{ module: Record<string, number>; gruppen: Array<{ name: string; bytes: number; module: number }> }> {
+  const modulBytes = new Map<string, number>();
+  const gruppeBytes = new Map<string, { bytes: number; module: number }>();
+  const addGruppe = (name: string, bytes: number) => {
+    const g = gruppeBytes.get(name) ?? { bytes: 0, module: 0 };
+    g.bytes += bytes;
+    g.module += 1;
+    gruppeBytes.set(name, g);
+  };
+
+  for (const datei of [...eager].sort()) {
+    const teil = bundle[datei];
+    if (teil?.type !== 'chunk') {
+      addGruppe('Stile (CSS)', Buffer.byteLength(teil?.source ?? ''));
+      continue;
+    }
+    const eintraege = Object.entries(teil.modules ?? {}).filter(([, m]) => m.code);
+    const klein = await Promise.all(eintraege.map(async ([, m]) => {
+      try {
+        return Buffer.byteLength((await transformWithEsbuild(m.code!, 'modul.js', { minify: true, loader: 'js' })).code);
+      } catch {
+        return Buffer.byteLength(m.code!);
+      }
+    }));
+    const summe = klein.reduce((x, y) => x + y, 0);
+    const faktor = summe > 0 ? Buffer.byteLength(teil.code ?? '') / summe : 0;
+    eintraege.forEach(([id], i) => modulBytes.set(id, Math.round(klein[i] * faktor)));
+  }
+
+  // Dominatoren (Cooper/Harvey/Kennedy) über die Start-Kette, mit einer
+  // gedachten Wurzel über den zwei echten.
+  const WURZEL = '\0start';
+  const knoten = [...vorher.keys()];
+  const nach = new Map<string, string[]>([[WURZEL, [MAIN_ROOT, APP_ROOT]]]);
+  const vor = new Map<string, string[]>([[MAIN_ROOT, [WURZEL]], [APP_ROOT, [WURZEL]]]);
+  for (const id of knoten) {
+    const ziele = (graph(id)?.importedIds ?? []).filter((x) => vorher.has(x));
+    nach.set(id, ziele);
+    for (const z of ziele) vor.set(z, [...(vor.get(z) ?? []), id]);
+  }
+  const reihe: string[] = [];
+  const gesehen = new Set<string>([WURZEL]);
+  const stapel: Array<[string, number]> = [[WURZEL, 0]];
+  while (stapel.length) {
+    const oben = stapel[stapel.length - 1];
+    const kinder = nach.get(oben[0]) ?? [];
+    if (oben[1] < kinder.length) {
+      const k = kinder[oben[1]++];
+      if (!gesehen.has(k)) { gesehen.add(k); stapel.push([k, 0]); }
+    } else {
+      reihe.push(oben[0]);
+      stapel.pop();
+    }
+  }
+  reihe.reverse();
+  const rang = new Map(reihe.map((id, i) => [id, i]));
+  const idom = new Map<string, string>([[WURZEL, WURZEL]]);
+  const schnitt = (a: string, b: string) => {
+    while (a !== b) {
+      while (rang.get(a)! > rang.get(b)!) a = idom.get(a)!;
+      while (rang.get(b)! > rang.get(a)!) b = idom.get(b)!;
+    }
+    return a;
+  };
+  for (let geaendert = true; geaendert;) {
+    geaendert = false;
+    for (const id of reihe) {
+      if (id === WURZEL) continue;
+      const bekannt = (vor.get(id) ?? []).filter((p) => idom.has(p));
+      if (bekannt.length === 0) continue;
+      const neu = bekannt.slice(1).reduce(schnitt, bekannt[0]);
+      if (idom.get(id) !== neu) { idom.set(id, neu); geaendert = true; }
+    }
+  }
+
+  const rumpf = (id: string) => id === WURZEL || BOOT_MODULES.test(id);
+  const module: Record<string, number> = {};
+  for (const [id, bytes] of [...modulBytes].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    module[modulName(id)] = bytes;
+    let kopf = id;
+    if (rumpf(id) || !idom.has(id)) {
+      addGruppe(rumpf(id) ? 'Start-Rumpf' : modulName(id), bytes);
+      continue;
+    }
+    while (!rumpf(idom.get(kopf)!)) kopf = idom.get(kopf)!;
+    addGruppe(paketVon(kopf) ?? modulName(kopf), bytes);
+  }
+  const gruppen = [...gruppeBytes]
+    .map(([name, g]) => ({ name, ...g }))
+    .sort((a, b) => b.bytes - a.bytes || (a.name < b.name ? -1 : 1));
+  return { module, gruppen };
+}
+
+/**
+ * Vite plugin: die zwei Wächter der Start-Last (Deckblatt 1059, geteilt mit 1966).
+ *
+ * Läuft im fertigen Bündel: das Deploy-Gate prüft VOR dem Bauen, ein Test käme
+ * also gar nicht an das fertige Bündel heran. So greift er bei jedem Bau —
+ * Deploy, Desktop und Android gleichermaßen.
+ *
+ *   1. Die Türen (`startTuerenPruefen`) — Bau-Fehler.
+ *   2. Die Summe — was der Browser holen muss, bevor er etwas zeigen kann: das
+ *      Einstiegs-Stück und alles, was daran über STATISCHE Importe hängt.
+ *      Nachgeladene Stücke bleiben draußen — genau die sind ja der Gewinn. Die
+ *      Summe hält nichts an; sie steht mit ihrer Rechnung in `start-last.json`.
+ */
 function startPayloadGuardPlugin(): Plugin {
   return {
     name: 'aregoland-start-payload-guard',
     apply: 'build',
-    generateBundle(_options, bundle) {
+    async generateBundle(_options, bundle) {
       try {
         const chunks = Object.values(bundle).filter(
           (o): o is Extract<typeof o, { type: 'chunk' }> => o.type === 'chunk',
         );
         const entry = chunks.find((c) => c.isEntry && c.name === 'main');
         if (!entry) return; // Bau ohne unseren Einstieg (z.B. Service Worker)
+
+        const graph: ModulGraph = (id) => this.getModuleInfo(id);
+        const vorher = startTuerenPruefen(graph);
 
         // Der App-Rumpf hängt an einem DYNAMISCHEN Import (main.tsx holt main-app
         // erst nach der Speicher-Rückholung). Vom Einstieg aus ist er also nicht
@@ -489,30 +774,45 @@ function startPayloadGuardPlugin(): Plugin {
         walk(appRoot.fileName);
 
         let bytes = 0;
-        const parts: Array<[string, number]> = [];
+        const dateien: Array<{ datei: string; bytes: number }> = [];
         for (const fileName of eager) {
           const part = bundle[fileName];
           const size = part?.type === 'chunk'
             ? Buffer.byteLength(part.code)
             : Buffer.byteLength(part?.source ?? '');
           bytes += size;
-          parts.push([fileName, size]);
+          dateien.push({ datei: fileName, bytes: size });
         }
+        dateien.sort((a, b) => b.bytes - a.bytes || (a.datei < b.datei ? -1 : 1));
+
+        const rechnung = await startLastRechnung(bundle, eager, graph, vorher);
+        this.emitFile({
+          type: 'asset',
+          fileName: START_LAST_DATEI,
+          // Nur, was aus dem Commit folgt — kein Zeitstempel der Bau-Maschine
+          // (reproduzierbarer Bau, S8).
+          source: JSON.stringify({
+            art: 'aregoland-start-last',
+            fassung: 1,
+            commit: gitHashFull,
+            deckblatt: bauDeckblatt,
+            stand: buildDate,
+            schwelle: START_BUDGET_BYTES,
+            bytes,
+            dateien,
+            gruppen: rechnung.gruppen,
+            module: rechnung.module,
+          }),
+        });
 
         const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
-        if (bytes > START_BUDGET_BYTES) {
-          parts.sort((a, b) => b[1] - a[1]);
-          throw new Error(
-            `[Vorab-Ladung] ${mib(bytes)} müssen vor dem ersten Bildschirm geladen werden — ` +
-            `erlaubt sind ${mib(START_BUDGET_BYTES)}.\n` +
-            parts.slice(0, 8).map(([f, s]) => `    ${mib(s).padStart(9)}  ${f}`).join('\n') +
-            `\n\n  Meist steckt dahinter ein Bildschirm oder eine Bibliothek, die wieder ` +
-            `STATISCH importiert wird statt per lazy()/import() (Deckblatt 1059).\n` +
-            `  Nachsehen: welches Stück oben ungewöhnlich gross ist. Die Grenze steht in ` +
-            `vite.config.ts (START_BUDGET_BYTES).`,
-          );
-        }
-        this.warn(`[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`);
+        this.warn(
+          bytes > START_BUDGET_BYTES
+            ? `[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien) — ÜBER der ` +
+              `Melde-Schwelle. Der Bau geht weiter; die Rechnung steht in ${START_LAST_DATEI}, AL meldet sie ` +
+              `nach der Auslieferung zur Einordnung.`
+            : `[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`,
+        );
         // Für den Vorrat des Service Workers weiterreichen: er soll genau das
         // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
         startChunkFiles = eager;
@@ -526,6 +826,25 @@ function startPayloadGuardPlugin(): Plugin {
       }
     },
   };
+}
+
+/**
+ * Die größte Datei, die der Bau geschrieben hat — die Schranke pro Datei für
+ * den Vorrat.
+ *
+ * Aus dem Bau abgeleitet, nie gewählt: ihr einziger Zweck ist, dass Workbox
+ * keine Datei still verwirft (Default 2 MiB — daran riss Fehler #135 den
+ * `unterbau`). Wie viel vorab kommt, entscheidet sie nicht; das tun die
+ * Vorrats-Ausnahme und die Hüllen-Grenze. Wer hier eine Zahl einsetzt, baut
+ * die Wand zurück, die 1960 und 1966 abgerissen haben.
+ */
+function groessteDateiImBau(ordner: string): number {
+  let groesste = 0;
+  for (const eintrag of readdirSync(ordner, { withFileTypes: true })) {
+    const pfad = path.join(ordner, eintrag.name);
+    groesste = Math.max(groesste, eintrag.isDirectory() ? groessteDateiImBau(pfad) : statSync(pfad).size);
+  }
+  return groesste;
 }
 
 /**
@@ -880,7 +1199,7 @@ export default defineConfig(({ command }) => ({
         // Namen müsste die Ausnahme raten, und alle 27 Sprachen lägen wieder
         // vorab im Vorrat — genau das, was Card 0.30 abschafft.
         chunkFileNames: (chunk) =>
-          /[\\/]src[\\/]i18n[\\/]locales[\\/][a-z-]+\.json$/.test(chunk.facadeModuleId ?? '')
+          LOCALE_MODULE.test(chunk.facadeModuleId ?? '')
             ? 'assets/locale-[name]-[hash].js'
             : 'assets/[name]-[hash].js',
       },
@@ -1041,25 +1360,18 @@ export default defineConfig(({ command }) => ({
         ],
       },
       injectManifest: {
-        // Die Schranke pro DATEI ist die Schranke fuer den GANZEN Vorrat — keine
-        // eigene Zahl. In den Vorrat kommt ohnehin nur die Start-Last plus Huelle
-        // (`nurStartStueckeVorabladen`), und die bewachen schon zwei Grenzen:
-        // START_BUDGET_BYTES (was vor dem ersten Bildschirm geladen wird) und
-        // HUELLE_BUDGET_BYTES (der Rest des Vorrats). Eine Datei ueber ihrer
-        // Summe liesse den Vorrat ohnehin platzen.
+        // KEINE Schranke pro Datei an dieser Stelle — sie wird unten in
+        // `integration.beforeBuildServiceWorker` aus dem fertigen Bau abgeleitet
+        // (`groessteDateiImBau`). Bis Fehler #135 stand hier 2 MiB, danach bis
+        // 1966 die Summe aus Start-Schwelle und Huellen-Grenze: beide Male eine
+        // Wand gegen gewoehnliches Wachstum, obwohl ihr einziger Zweck ist, dass
+        // Workbox nichts still verwirft. Der `unterbau` wuchs vom 15. zum
+        // 16.09.2026 ueber 29 Auslieferungen von 1.994,24 auf 2.102,14 kB und
+        // riss die 2 MiB, waehrend die Start-Last noch Luft hatte.
         //
-        // Bis Fehler #135 stand hier eine eigene Zahl, 2 MiB, und sie war eine
-        // dritte Wand gegen dasselbe gewoehnliche Wachstum: der `unterbau`
-        // wuchs vom 15. zum 16.09.2026 ueber 29 Auslieferungen von 1.994,24 auf
-        // 2.102,14 kB (Vite-Anzeige), der groesste Schritt 25,6 kB, und riss
-        // sie, waehrend die Start-Last (2,16 von 2,25 MiB) noch Luft hatte.
-        // Workbox wirft dann nur „won't be precached", ohne zu sagen, was
-        // gewachsen ist — die eigenen Grenzen nennen es.
-        //
-        // Die Wirkung des Plugins muss bleiben: ohne JEDE Schranke laege die
-        // Workbox-Vorgabe (2 MiB) wieder an. Wer hier eine eigene Zahl
-        // einsetzt, baut die dritte Wand zurueck.
-        maximumFileSizeToCacheInBytes: PRECACHE_BUDGET_BYTES,
+        // Ohne den Hook laege die Workbox-Vorgabe (2 MiB) wieder an — dann faellt
+        // der `unterbau` still aus dem Vorrat, und `nurStartStueckeVorabladen`
+        // haelt den Bau an. Wer hier eine Zahl einsetzt, baut die Wand zurueck.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Die Sprach-Stuecke bleiben BEWUSST draussen: sonst laege wieder jede
         // der 27 Sprachen vorab auf dem Geraet. Ohne Netz verfuegbar sind sie
@@ -1110,6 +1422,14 @@ export default defineConfig(({ command }) => ({
       },
       devOptions: {
         enabled: true,
+      },
+      integration: {
+        // Laeuft nach dem Schreiben des Baus, direkt vor Workbox — der Ordner
+        // ist also fertig, und die Zahl stimmt fuer genau diesen Bau.
+        beforeBuildServiceWorker(optionen) {
+          optionen.injectManifest.maximumFileSizeToCacheInBytes =
+            groessteDateiImBau(optionen.injectManifest.globDirectory ?? path.resolve(projectDir, 'dist'));
+        },
       },
     }),
     oeffentlicheSeiteBauenPlugin(),
