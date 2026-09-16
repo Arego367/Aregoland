@@ -13,7 +13,12 @@
     "errMismatch": "Der eingegebene EUDI-Hash passt nicht zu diesem Konto.",
     "errGeneric": "Bestätigung fehlgeschlagen. Bitte später erneut versuchen.",
     "actionLockedHint": "Erst nach Geräte-Bestätigung möglich — den Knopf dafür findest du oben in diesem Bereich.",
-    "bannerBodyOneTap": "Dieses Gerät ist verbunden, aber noch nicht per EUDI bestätigt. Ein Tipp genügt — dein Nachweis ist bei der Kopplung sicher mitgekommen. Bis dahin sind wichtige Aktionen (Geräte entfernen, Konto löschen) gesperrt."
+    "bannerBodyOneTap": "Dieses Gerät ist verbunden, aber noch nicht per EUDI bestätigt. Ein Tipp genügt — dein Nachweis ist bei der Kopplung sicher mitgekommen. Bis dahin sind wichtige Aktionen (Geräte entfernen, Konto löschen) gesperrt.",
+    "guardianBody": "Du kannst normal chatten, anrufen und posten. Wichtige Aktionen (Konto löschen, Geräte entfernen, Verwalter-Beziehungen) gehen auf diesem Gerät nicht selbst — sie laufen über deinen Verwalter {{name}}.",
+    "guardianBodyNoName": "Du kannst normal chatten, anrufen und posten. Wichtige Aktionen (Konto löschen, Geräte entfernen, Verwalter-Beziehungen) gehen auf diesem Gerät nicht selbst — sie laufen über deinen Verwalter.",
+    "guardianEither": "{{first}} oder {{second}}",
+    "actionLockedHintGuardian": "Auf diesem Gerät nicht selbst möglich — das läuft über deinen Verwalter {{name}}.",
+    "actionLockedHintGuardianNoName": "Auf diesem Gerät nicht selbst möglich — das läuft über deinen Verwalter."
   },
   "spaceDeviceCert": {
     "bannerTitle": "Häuser auf deine anderen Geräte bringen",

@@ -28325,6 +28325,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Bestätigung nicht vom Geräte-Inhaber autorisiert' }));
         return;
       }
+      // 1951a: Ein Kind-Konto unter FSK 12 mit Verwalter weist sich nie selbst
+      // aus — es hat kein eigenes EUDI, sein Anker ist der Mock aus
+      // `ensureChildAccountAnchor`. Ließe der Endpunkt es durch, bestätigte sich
+      // das Kind mit einem Hash, den es selbst gewürfelt hat. Stufe und Verwalter
+      // kommen kontoweit aus der Datenbank, nie aus dem Aufruf (S17), und stehen
+      // HINTER dem Eigentümer-Nachweis — sonst wäre der Endpunkt eine Auskunft
+      // über fremde Konten. Ein Konto ohne Verwalter und jedes ab FSK 12 bleibt
+      // unberührt (P17). Ein schon bestätigtes Gerät (das Gründungsgerät des
+      // Kindes) hebt hier nichts mehr an — sein Aufruf bleibt folgenlos wie bisher.
+      if (!isDeviceEudiVerified(device_id)
+          && getAccountFsk(device_id) < SELF_DETERMINATION_FSK
+          && getAccountGuardians(device_id).guardians.length > 0) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_device_needs_guardian', message: 'Ein Kind-Gerät unter 12 bestätigt sich nicht selbst' }));
+        return;
+      }
       db.run(
         `UPDATE eudi_identity_link SET eudi_verified = 1, last_seen_at = ?
          WHERE eudi_hash = ? AND device_id = ?`,

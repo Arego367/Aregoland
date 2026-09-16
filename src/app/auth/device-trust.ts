@@ -13,9 +13,11 @@
 // fälschlich gesperrt aufblitzen — der Server grandfathert sie ebenso (Backfill).
 // Ein neu angehängtes Gerät setzt den Cache beim Verknüpfen sofort auf false.
 
-import { useEffect, useState } from 'react';
-import { loadIdentity, getEudiHash, signDeviceConfirm, DEVICE_TRUSTED_KEY as TRUST_KEY } from "@/app/auth/identity";
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { loadIdentity, getEudiHash, getVerwalter, signDeviceConfirm, DEVICE_TRUSTED_KEY as TRUST_KEY } from "@/app/auth/identity";
 import { writeLocal } from "@/app/lib/local-store";
+import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
 
 const EVENT = 'aregoland-device-trust-changed';
 
@@ -132,4 +134,72 @@ export async function confirmThisDevice(pastedHash: string): Promise<ConfirmDevi
   if (!eudi) return { ok: false, error: 'no_identity' };
   if (pastedHash.trim() !== eudi) return { ok: false, error: 'hash_mismatch' };
   return submitDeviceConfirmation();
+}
+
+/** Beide Formen von `t` in der App (Hook und durchgereichte Eigenschaft). */
+type Translate = (key: string, opts?: Record<string, unknown>) => string;
+
+/**
+ * 1951a: Bestätigt sich dieses Gerät NIE selbst? Ein Kind-Konto unter FSK 12
+ * mit Verwalter hat kein eigenes EUDI — sein Anker ist der Mock aus
+ * `ensureChildAccountAnchor`, ein Tipp darauf wäre das Kind, das sich selbst
+ * beglaubigt. Dieselbe Paarung wie das entfallene Kopplungs-Gate in
+ * `AddDeviceByQrCard` (`isChildAccount() && loadFskLevel() < 12`), dazu
+ * mindestens ein Verwalter: ohne ihn gäbe es niemanden, über den es läuft (P17).
+ * Nur Anzeige — den Riegel hält der Server (`child_device_needs_guardian`).
+ */
+export function isGuardianHeldDevice(): boolean {
+  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK && getVerwalter().length > 0;
+}
+
+/** Was die Antwort von {@link isGuardianHeldDevice} ändern kann: Stufe, Verwalter. */
+const GUARDIAN_HELD_EVENTS = [
+  'aregoland-fsk-updated',
+  'aregoland-family-refresh',
+  'aregoland-child-settings-update',
+  'storage',
+];
+
+function subscribeGuardianHeld(onChange: () => void): () => void {
+  for (const e of GUARDIAN_HELD_EVENTS) window.addEventListener(e, onChange);
+  return () => { for (const e of GUARDIAN_HELD_EVENTS) window.removeEventListener(e, onChange); };
+}
+
+/** React-Hook zu {@link isGuardianHeldDevice}: folgt Stufen- und Verwalter-Wechsel. */
+export function useGuardianHeldDevice(): boolean {
+  return useSyncExternalStore(subscribeGuardianHeld, isGuardianHeldDevice, isGuardianHeldDevice);
+}
+
+/**
+ * 1951a: Die Verwalter dieses Kontos als NAME — nie als Kennung. Dieselbe
+ * Kaskade wie der Sperr-Hinweis ({@link guardianName}); wer auf diesem Gerät
+ * nicht namentlich bekannt ist, fällt weg. `null`, wenn keiner einen Namen hat.
+ */
+function guardianNamesText(t: Translate): string | null {
+  const guardians = getVerwalter();
+  const names = [...new Set(
+    guardians
+      .map((g) => guardianName(g, guardians.length === 1 ? guardians : []))
+      .filter((n): n is string => !!n),
+  )];
+  if (names.length === 0) return null;
+  if (names.length === 1) return names[0];
+  return t("deviceTrust.guardianEither", { first: names[0], second: names[1] });
+}
+
+/** 1951a: Grund im Banner eines Geräts, das sich nicht selbst bestätigt. */
+export function guardianHeldBody(t: Translate): string {
+  const name = guardianNamesText(t);
+  return name ? t("deviceTrust.guardianBody", { name }) : t("deviceTrust.guardianBodyNoName");
+}
+
+/**
+ * Hinweis an einer gesperrten kritischen Aktion. Auf einem Gerät, das sich nicht
+ * selbst bestätigt, zeigt er nicht auf einen Bestätigen-Knopf, den es dort nicht
+ * gibt (1951a), sondern auf den Verwalter.
+ */
+export function deviceLockedHint(t: Translate): string {
+  if (!isGuardianHeldDevice()) return t("deviceTrust.actionLockedHint");
+  const name = guardianNamesText(t);
+  return name ? t("deviceTrust.actionLockedHintGuardian", { name }) : t("deviceTrust.actionLockedHintGuardianNoName");
 }

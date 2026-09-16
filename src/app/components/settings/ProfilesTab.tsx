@@ -51,7 +51,7 @@ import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
-import { useDeviceTrust } from "@/app/auth/device-trust";
+import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 import TextField from "../TextField";
 
 interface ProfilesTabProps {
@@ -489,7 +489,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                           actionAriaLabel={t('settings.profilesDeleteAria', { name: p.name })}
                           actionVariant="danger"
                           disabled={busy || !trusted}
-                          disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
+                          disabledHint={!trusted ? deviceLockedHint(t) : undefined}
                           onAction={() => setDeleteTarget(p)}
                         />
                       )}
@@ -527,7 +527,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 // Bewusst `!trusted` statt `!canCreateProfile`: an einem
                 // `disabled` darf keine Altersstufe mehr hängen (1057m).
                 disabled={!trusted}
-                disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
+                disabledHint={!trusted ? deviceLockedHint(t) : undefined}
                 onAction={() => { setNewName(""); setCreateOpen(true); }}
               />
             </SettingsCard>

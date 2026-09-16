@@ -110,7 +110,7 @@ import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import StatusCard from "../StatusCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
-import { useDeviceTrust } from "@/app/auth/device-trust";
+import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
@@ -985,7 +985,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                             disabled={busy || !trusted || !eudiProof}
                             disabledHint={
                               !trusted
-                                ? t('deviceTrust.actionLockedHint')
+                                ? deviceLockedHint(t)
                                 : !eudiProof
                                   ? t('settings.deviceSuspendNeedsProof')
                                   : undefined
@@ -1007,7 +1007,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           actionAriaLabel={t('settings.deviceRemoveAria', { device: label })}
                           onAction={() => setRemoveTarget(device.deviceId)}
                           disabled={busy || !trusted}
-                          disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
+                          disabledHint={!trusted ? deviceLockedHint(t) : undefined}
                         />
                       </SettingsCard>
                     </div>

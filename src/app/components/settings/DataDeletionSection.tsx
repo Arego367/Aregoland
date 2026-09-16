@@ -43,7 +43,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ActionRow from "../ActionRow";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
-import { useDeviceTrust } from "@/app/auth/device-trust";
+import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -173,7 +173,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"
         disabled={!online || !trusted}
-        disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : t('settings.resetOfflineHint')}
+        disabledHint={!trusted ? deviceLockedHint(t) : t('settings.resetOfflineHint')}
         onAction={() => { if (online && trusted) setStep('confirm1'); }}
       />
 

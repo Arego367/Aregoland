@@ -24,6 +24,8 @@ import {
   confirmThisDevice,
   confirmThisDeviceWithLocalProof,
   hasLocalEudiProof,
+  useGuardianHeldDevice,
+  guardianHeldBody,
 } from "@/app/auth/device-trust";
 import TextField from "../TextField";
 
@@ -34,9 +36,24 @@ export default function DeviceConfirmBanner() {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const guardianHeld = useGuardianHeldDevice();
 
   // Bestätigtes Gerät → nichts anzeigen.
   if (trusted) return null;
+
+  // 1951a: Kind-Konto unter 12 mit Verwalter — es hat kein eigenes EUDI, und
+  // der Anker auf dem Gerät ist ein selbst gewürfelter Mock. Kein EUDI-Text, kein
+  // Knopf, kein Einfüge-Dialog: statt einer Forderung, die es nie erfüllen kann,
+  // steht der Grund und wer ihn auflöst — der Verwalter, als Name (P14). Der
+  // Server weist den Aufruf ohnehin ab (`child_device_needs_guardian`).
+  if (guardianHeld) {
+    return (
+      <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
+        <p className="text-sm font-medium text-fg">{t("deviceTrust.bannerTitle")}</p>
+        <p className="mt-1 leading-relaxed">{guardianHeldBody(t)}</p>
+      </NoticeBox>
+    );
+  }
 
   const oneTap = hasLocalEudiProof();
 

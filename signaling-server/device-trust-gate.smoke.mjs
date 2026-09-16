@@ -20,6 +20,11 @@
 //   9. (717 Welle C) Ein Speicher-Gerät (Nest, role:'storage') kann sich NICHT
 //      als Person bestätigen → 403 storage_cannot_confirm — ein kompromittiertes
 //      Nest dürfte sich sonst selbst freischalten und Personen-Geräte aussperren.
+//  10. (1951a) Das Zweitgerät eines Kind-Kontos unter FSK 12 mit Verwalter kann
+//      sich NICHT selbst bestätigen → 403 child_device_needs_guardian — sein
+//      Anker ist ein selbst gewürfelter Mock, kein Nachweis.
+//  11. Gegenprobe: ein Konto unter 12 OHNE Verwalter bestätigt sich wie bisher → 200.
+//  12. Gegenprobe: dasselbe Kind-Muster ab FSK 12 (mit Verwalter) → 200.
 //
 // Lauf: node signaling-server/device-trust-gate.smoke.mjs
 
@@ -30,6 +35,7 @@ import { dirname, resolve } from 'path';
 import {
   makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList,
   signIdentityUnlink, signIdentitySeparate, signDeviceConfirm, signAccountDelete,
+  signChildLink,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -46,11 +52,13 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // 1057c: „Abgespaltenes Profil anlegen" liegt bei FSK 18 (B spaltet in Schritt 7 ab) — die ID muss
 // VOR dem Start in der Hand-Freischalt-Liste stehen, die der Server einliest.
 const B = await makeIdentity();
+// 1951a: das Kind-Zweitgerät der Gegenprobe 12 steht auf FSK 12 (beim WS-Login gesetzt).
+const M2 = await makeIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [B.id]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [B.id]: 18, [M2.id]: 12 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -170,7 +178,52 @@ try {
   const vm9 = Object.fromEntries((list9.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
   assertEq(vm9[NEST.id], false, '9 Nest bleibt eudi_verified=false');
 
-  try { wsA.close(); wsB.close(); } catch { /* egal */ }
+  // Ein Kind-Konto mit zwei Geräten: Verwalter G verknüpft das Kind, das Kind
+  // setzt seinen Anker (Gründungsgerät), das Zweitgerät dockt darunter an.
+  const G = await makeIdentity();
+  const wsG = await online(TEST_PORT, G);
+  async function childAccount(first, second, hash, { guardian }) {
+    if (guardian) {
+      assertEq((await post('/child-link', await signChildLink(first, G))).status, 200, `setup ${hash}: Verwalter verknüpft`);
+    }
+    assertEq((await post('/eudi/register', await signEudiRegister(first, hash))).status, 200, `setup ${hash}: Anker registriert`);
+    assertEq((await post('/identity/link', await signIdentityLink(first, hash, { device_name: 'Erstgerät' }))).status, 200, `setup ${hash}: Erstgerät verknüpft`);
+    assertEq((await post('/identity/link', await signIdentityLink(second, hash, { device_name: 'Zweitgerät' }))).status, 200, `setup ${hash}: Zweitgerät verknüpft`);
+  }
+  async function verifiedOf(signer, hash, id) {
+    const l = await post('/identity/list', await signIdentityList(signer, hash));
+    return Object.fromEntries((l.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]))[id];
+  }
+
+  console.log('--- 10) Kind-Zweitgerät unter 12 mit Verwalter bestätigt sich nicht selbst ---');
+  const K = await makeIdentity();
+  const K2 = await makeIdentity();
+  const HK = 'eudi-hash-1951a-kind';
+  await childAccount(K, K2, HK, { guardian: true });
+  const r10 = await post('/identity/confirm-device', await signDeviceConfirm(K2, HK));
+  assertEq(r10.status, 403, '10 Kind-confirm abgewiesen (Status)');
+  assertEq(r10.json?.error, 'child_device_needs_guardian', '10 Fehlercode child_device_needs_guardian');
+  assertEq(await verifiedOf(K, HK, K2.id), false, '10 Kind-Zweitgerät bleibt eudi_verified=false');
+
+  console.log('--- 11) Gegenprobe: unter 12 ohne Verwalter unverändert ---');
+  const L = await makeIdentity();
+  const L2 = await makeIdentity();
+  const HL = 'eudi-hash-1951a-ohne-verwalter';
+  await childAccount(L, L2, HL, { guardian: false });
+  const r11 = await post('/identity/confirm-device', await signDeviceConfirm(L2, HL));
+  assertEq(r11.status, 200, '11 confirm ohne Verwalter (Status)');
+  assertEq(await verifiedOf(L, HL, L2.id), true, '11 Zweitgerät eudi_verified=true');
+
+  console.log('--- 12) Gegenprobe: Kind mit Verwalter ab FSK 12 unverändert ---');
+  const M = await makeIdentity();
+  const HM = 'eudi-hash-1951a-zwoelf';
+  await childAccount(M, M2, HM, { guardian: true });
+  const wsM2 = await online(TEST_PORT, M2, { fsk: 12 });
+  const r12 = await post('/identity/confirm-device', await signDeviceConfirm(M2, HM));
+  assertEq(r12.status, 200, '12 confirm ab FSK 12 (Status)');
+  assertEq(await verifiedOf(M, HM, M2.id), true, '12 Zweitgerät eudi_verified=true');
+
+  try { wsA.close(); wsB.close(); wsG.close(); wsM2.close(); } catch { /* egal */ }
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;
