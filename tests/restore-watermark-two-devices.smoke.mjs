@@ -10,7 +10,12 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 
 if (!isMainThread) {
   // ── Device side ───────────────────────────────────────────────────────────
-  const { name, seed, registerGroups, rejectKey, oldSender } = workerData;
+  const { name, seed, registerGroups, rejectKey, oldSender, clockOffsetMs } = workerData;
+  // A device's own clock, shiftable: what this device writes „100 days ago"
+  // carries that moment in the distributor's history, as it would have back then.
+  let clockOffset = clockOffsetMs ?? 0;
+  const realNow = Date.now.bind(Date);
+  Date.now = () => realNow() + clockOffset;
   const reachable = new Set();
   const store = new Map(seed);
   let rejecting = !!rejectKey;
@@ -55,13 +60,36 @@ if (!isMainThread) {
     applyRemove: () => false,
     readState: () => tasks,
   });
+  // A pot like `contact`: its own stamp is `addedAt`, which never moves when the
+  // entry changes — and may be empty.
+  const contacts = [];
+  engine.registerSyncPot({
+    pot: engine.definePot("contact"),
+    idOf: (c) => c.id,
+    updatedAtOf: (c) => c.addedAt ?? "",
+    applyUpsert: (c) => {
+      const i = contacts.findIndex((x) => x.id === c.id);
+      if (i >= 0) { if (contacts[i].name === c.name) return false; contacts[i] = c; } else contacts.push(c);
+      return true;
+    },
+    applyRemove: () => false,
+    readState: () => contacts,
+  });
   engine.initSyncEngine();
 
   const sync = ds.getDeviceSync();
   sync.stopped = false;
   sync.encodeEnvelope = async (event) => event;
   sync.mesh = {
-    sendTo: (to, event) => parentPort.postMessage({ kind: "wire", from: name, to, event }),
+    sendTo: (to, event) => {
+      // A sibling on the version before 1708z sends no change time.
+      if (oldSender && event && typeof event === "object") {
+        event = { ...event };
+        delete event.changedAt;
+        delete event.at;
+      }
+      parentPort.postMessage({ kind: "wire", from: name, to, event });
+    },
     reachablePeerIds: () => [...reachable],
     setPeers: async () => {},
     nudgeAll: () => {},
@@ -73,14 +101,14 @@ if (!isMainThread) {
     peerSeq: JSON.parse(store.get("aregoland_sync_peer_seq") ?? "null"),
     phase: rc.getRestorePhase(),
     tasks: tasks.map((t) => t.id),
+    contacts: contacts.map((c) => `${c.id}=${c.name}`),
   });
 
   parentPort.on("message", async (msg) => {
     try {
       if (msg.cmd === "deliver") {
-        // A sibling on the version before 1708 does not know `skipBeforeMs` and
-        // skips an unticked row as a whole pot.
-        if (oldSender && msg.event?.type === "sync_state_request" && msg.event.restore) delete msg.event.restore.skipBeforeMs;
+        // …and does not know the field names of the choice: it filters nothing.
+        if (oldSender && msg.event?.type === "sync_state_request") delete msg.event.restore;
         sync.injectEvent(msg.event, msg.from);
       }
       else if (msg.cmd === "meet") { reachable.add(msg.peer); sync.snapshotReqAt.clear(); sync.onPeerReachable(msg.peer); }
@@ -96,11 +124,18 @@ if (!isMainThread) {
         tasks.push(t);
         engine.syncUpsert(engine.definePot("task"), t);
         if (!msg.keepOutbox) store.delete("aregoland_device_sync_outbox");
+      } else if (msg.cmd === "contact") {
+        const c = { id: msg.contactId, name: msg.name, addedAt: msg.addedAt };
+        const i = contacts.findIndex((x) => x.id === c.id);
+        if (i >= 0) contacts[i] = c; else contacts.push(c);
+        engine.syncUpsert(engine.definePot("contact"), c);
+        if (!msg.keepOutbox) store.delete("aregoland_device_sync_outbox");
+      } else if (msg.cmd === "clock") { clockOffset = msg.offsetMs;
       } else if (msg.cmd === "rows") {
         const rows = rc.summarizeOffers(rc.listRestoreOffers(), "?").filter((r) => r.items > 0);
         parentPort.postMessage({ kind: "reply", id: msg.id, value: rows.map((r) => `${r.id}:${r.items}`) });
         return;
-      } else if (msg.cmd === "choose") { rc.saveRestoreChoice(msg.groups, null); sync.resumeAfterRestoreChoice(); }
+      } else if (msg.cmd === "choose") { rc.saveRestoreChoice(msg.groups, msg.days ?? null); sync.resumeAfterRestoreChoice(); }
       else if (msg.cmd === "freeSpace") { rejecting = false; }
       else if (msg.cmd === "dump") { parentPort.postMessage({ kind: "reply", id: msg.id, value: [...store] }); return; }
       else if (msg.cmd === "report") { parentPort.postMessage({ kind: "reply", id: msg.id, value: report() }); return; }
@@ -122,7 +157,7 @@ if (!isMainThread) {
 
   function spawn(name, _peer, opts = {}) {
     const w = new Worker(new URL(import.meta.url), {
-      workerData: { name, seed: opts.seed ?? [], registerGroups: opts.registerGroups ?? true, rejectKey: opts.rejectKey ?? null, oldSender: !!opts.oldSender },
+      workerData: { name, seed: opts.seed ?? [], registerGroups: opts.registerGroups ?? true, rejectKey: opts.rejectKey ?? null, oldSender: !!opts.oldSender, clockOffsetMs: opts.clockOffsetMs ?? 0 },
     });
     return new Promise((resolve) => {
       w.on("message", (msg) => {
@@ -208,14 +243,21 @@ if (!isMainThread) {
       await spawn("PC", "HANDY", { seed, registerGroups: true });
     },
   });
-  ok("unknown pot: the watermark does not move over it", skew.first.peerSeq?.HANDY == null);
-  ok("… the restore stays open instead of ending unfiltered", skew.first.phase === "chosen");
-  ok("… the choice holds on the retry: the old unticked task stays away", !skewMid.tasks.includes("t-old"));
-  ok("… something NEW in the unticked row arrives while waiting", skewMid.tasks.includes("t-new"));
-  ok("after the update the circle arrives", skew.later.groupHere);
-  ok("… the choice still holds after the update", !skew.later.tasks.includes("t-old"));
-  ok("… and now the watermark moves and the restore is done", !!skew.later.peerSeq?.HANDY && skew.later.phase === "done");
-  ok("… and what was new while waiting is still there", skew.later.tasks.includes("t-new"));
+  const tag = oldSender ? " (old sender)" : "";
+  ok("unknown pot: the watermark does not move over it" + tag, skew.first.peerSeq?.HANDY == null);
+  ok("… the restore stays open instead of ending unfiltered" + tag, skew.first.phase === "chosen");
+  ok("… something NEW in the unticked row arrives while waiting" + tag, skewMid.tasks.includes("t-new"));
+  ok("after the update the circle arrives" + tag, skew.later.groupHere);
+  ok("… and now the watermark moves and the restore is done" + tag, !!skew.later.peerSeq?.HANDY && skew.later.phase === "done");
+  ok("… and what was new while waiting is still there" + tag, skew.later.tasks.includes("t-new"));
+  if (!oldSender) {
+    ok("… the choice holds on the retry: the old unticked task stays away", !skewMid.tasks.includes("t-old"));
+    ok("… the choice still holds after the update", !skew.later.tasks.includes("t-old"));
+  } else {
+    // Named residual: without a change time nothing is thrown away — an old
+    // sender brings the unticked task. Nothing is lost, the choice is not kept.
+    ok("an old sender sends no change time, so nothing is held back — not even the unticked task", skew.later.tasks.includes("t-old"));
+  }
   }
 
   // ── A sibling that shows up only after pairing ───────────────────────────
@@ -262,6 +304,88 @@ if (!isMainThread) {
     console.log("  after pairing again, all kept:", JSON.stringify(repaired));
     ok("pairing again with every row kept brings back what was unticked before", repaired.groupHere && repaired.tasks.includes("t-old"));
     ok("… from every sibling reachable at that moment", repaired.tabletGroupHere && repaired.tasks.includes("t-old-tablet"));
+    await stop("HANDY"); await stop("TABLET"); await stop("PC");
+  }
+
+  // ── What has to get through ──────────────────────────────────────────────
+  // The choice asks „is this new?". The answer must not come from a field the
+  // pot fills: `contact` stamps `addedAt`, which never moves on a change and may
+  // be empty. Found by the tester (1708v, 1708w) against the first two versions.
+  const DAY = 24 * 60 * 60 * 1000;
+  {
+    console.log("\n── period „30 Tage“, everything kept; an old contact is renamed afterwards");
+    await spawn("HANDY", "PC", { clockOffsetMs: -100 * DAY });
+    await spawn("PC", "HANDY");
+    const addedAt = new Date(Date.now() - 100 * DAY).toISOString();
+    await call("HANDY", { cmd: "contact", contactId: "oma", name: "Oma", addedAt });
+    await call("HANDY", { cmd: "clock", offsetMs: 0 });
+    await call("PC", { cmd: "pair" });
+    await meet();
+    await call("PC", { cmd: "choose", groups: ALL_ROWS, days: 30 });
+    await settle();
+    const paired = await call("PC", { cmd: "report" });
+    console.log("  after pairing:", JSON.stringify(paired));
+    // Renamed while the PC is away: only the next state answer brings it.
+    await call("HANDY", { cmd: "contact", contactId: "oma", name: "Oma Hilde", addedAt });
+    await meet();
+    const viaState = await call("PC", { cmd: "report" });
+    console.log("  renamed, next meeting:", JSON.stringify(viaState));
+    // Renamed while the PC is there: the single change brings it.
+    await call("HANDY", { cmd: "contact", contactId: "oma", name: "Oma Hilde B.", addedAt, keepOutbox: true });
+    await meet();
+    const viaChange = await call("PC", { cmd: "report" });
+    console.log("  renamed again, live:  ", JSON.stringify(viaChange));
+    ok("counter-check: the period keeps an untouched old contact out of the full state", paired.phase === "done" && !paired.contacts.some((c) => c.startsWith("oma=")));
+    ok("a change to an old contact arrives through the next state answer", viaState.contacts.includes("oma=Oma Hilde"));
+    ok("… and as a single change", viaChange.contacts.includes("oma=Oma Hilde B."));
+    await stop("HANDY"); await stop("PC");
+  }
+  {
+    console.log("\n── „Menschen“ unticked; new contacts afterwards, one without any stamp");
+    await spawn("HANDY", "PC", { clockOffsetMs: -1 * DAY });
+    await spawn("PC", "HANDY");
+    await call("HANDY", { cmd: "contact", contactId: "alt", name: "Alt", addedAt: new Date(Date.now() - DAY).toISOString() });
+    await call("HANDY", { cmd: "clock", offsetMs: 0 });
+    await call("PC", { cmd: "pair" });
+    await meet();
+    await call("PC", { cmd: "choose", groups: without("people") });
+    await settle();
+    await new Promise((r) => setTimeout(r, 5));
+    await call("HANDY", { cmd: "contact", contactId: "mit", name: "Mit Stempel", addedAt: new Date().toISOString() });
+    await call("HANDY", { cmd: "contact", contactId: "ohne", name: "Ohne Stempel", addedAt: "" });
+    await meet();
+    await call("HANDY", { cmd: "contact", contactId: "ohne-live", name: "Ohne Stempel live", keepOutbox: true });
+    await meet();
+    const r = await call("PC", { cmd: "report" });
+    console.log("  after:", JSON.stringify(r));
+    ok("counter-check: the old, unticked contact stays out", !r.contacts.some((c) => c.startsWith("alt=")));
+    ok("counter-check: a new contact with a stamp arrives", r.contacts.includes("mit=Mit Stempel"));
+    ok("a new contact WITHOUT a stamp arrives through the state answer", r.contacts.includes("ohne=Ohne Stempel"));
+    ok("… and as a single change", r.contacts.includes("ohne-live=Ohne Stempel live"));
+    await stop("HANDY"); await stop("PC");
+  }
+  {
+    console.log("\n── an old contact the tablet only receives after the choice, passed on to the PC");
+    await spawn("HANDY", "PC", { clockOffsetMs: -100 * DAY });
+    await spawn("TABLET", "PC");
+    await spawn("PC", "HANDY");
+    // A stamp that says „new": whatever the pot claims, the distributor knows better.
+    await call("HANDY", { cmd: "contact", contactId: "relay", name: "Relay", addedAt: new Date(Date.now() + 1000).toISOString() });
+    await call("HANDY", { cmd: "clock", offsetMs: 0 });
+    await call("PC", { cmd: "pair" });
+    await meet("PC", "HANDY");
+    await call("PC", { cmd: "choose", groups: without("people") });
+    await settle();
+    await meet("TABLET", "HANDY");
+    const tablet = await call("TABLET", { cmd: "report" });
+    await new Promise((r) => setTimeout(r, 5));
+    await call("TABLET", { cmd: "contact", contactId: "tab-new", name: "Tablet neu", addedAt: "" });
+    await meet("PC", "TABLET");
+    const r = await call("PC", { cmd: "report" });
+    console.log("  tablet:", JSON.stringify(tablet.contacts), " PC:", JSON.stringify(r));
+    ok("counter-check: the tablet took the old contact after the choice", tablet.contacts.includes("relay=Relay"));
+    ok("an old, unticked entry stays old when passed on — even with a pot stamp that looks new", !r.contacts.some((c) => c.startsWith("relay=")));
+    ok("… while something really new from the tablet arrives", r.contacts.includes("tab-new=Tablet neu"));
     await stop("HANDY"); await stop("TABLET"); await stop("PC");
   }
 

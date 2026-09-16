@@ -814,7 +814,7 @@ speicherFrei();
 restore.beginRestoreChoice();
 ok("(Gegenprobe) mit Platz wird die Wahl uebernommen",
    restore.saveRestoreChoice(["chats"], 30) === true && restore.getRestorePhase() === "chosen");
-ok("und sie filtert wirklich", (restore.activeRestoreFilter()?.skipGroups ?? []).length > 0);
+ok("und sie filtert wirklich", (restore.activeRestoreFilter()?.unticked ?? []).length > 0);
 
 speicherFrei();
 restore.beginRestoreChoice();

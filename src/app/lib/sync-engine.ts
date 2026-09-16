@@ -69,10 +69,8 @@ import {
   completeRestore,
   getRestorePhase,
   filterDropsEntry,
-  filterDropsPot,
   isRestoreQuestionOpen,
   noteRestoreOffer,
-  noteRestoreRetrying,
   requestRestoreFilter,
   type RestoreFilter,
 } from "@/app/lib/restore-choice";
@@ -347,6 +345,18 @@ const HISTORY_PRUNE_TO = 3000;
 interface HistoryEntry {
   /** Lokale, monotone Sequenz (≈ Übernahme-Zeitpunkt in ms). */
   s: number;
+  /**
+   * Wann die Änderung URSPRÜNGLICH gemacht wurde (Epoch ms, Uhr des Geräts, auf
+   * dem sie entstand). Eigene Änderung: wie `s`. Übernommene: der Wert, den der
+   * Absender mitschickte — eine alte Sache wird beim Weiterreichen nicht neu.
+   *
+   * Daran hängt „ist das neu?" für die Wahl beim Neuverbinden (1708z), und
+   * darum steht es HIER und nicht in einem Feld des Topfs: `addedAt` wandert
+   * beim Ändern nicht mit, `updatedAt` fehlt manchmal. Nur `recordHistory`
+   * setzt es; kein Topf kann es füllen oder leer lassen. Fehlt es (Eintrag von
+   * vor diesem Feld), gilt `s` als obere Grenze — siehe {@link changedAtOf}.
+   */
+  c?: number;
   /** GERÄTE-NAME des ursprünglichen Schreibers (menschen-lesbar, informativ). */
   o: string;
   /**
@@ -420,11 +430,16 @@ function historyKey(pot: string, id: string): string {
  * Eintrag). `deletedAtMs` gesetzt = es war eine Löschung; sonst ein
  * Anlegen/Ändern (und ein früherer Lösch-Vermerk fällt damit weg).
  */
-function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number): void {
+function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number, changedAtMs?: number): void {
   const h = loadHistory();
+  const s = nextSeq(h);
+  // Übernommen: der Zeitpunkt des Absenders, gegen falsch gehende Uhren geklemmt.
+  // Eigene Änderung oder Absender ohne Angabe: jetzt — für die Übernahme eine
+  // obere Grenze, und das ist die sichere Richtung (sie macht nichts alt).
+  const c = changedAtMs != null && Number.isFinite(changedAtMs) ? Math.min(clampFutureMs(changedAtMs), s) : s;
   h.entries[historyKey(pot, id)] = deletedAtMs
-    ? { s: nextSeq(h), o: origin, d: deletedAtMs }
-    : { s: nextSeq(h), o: origin };
+    ? { s, o: origin, d: deletedAtMs, c }
+    : { s, o: origin, c };
   const keys = Object.keys(h.entries);
   if (keys.length > HISTORY_CAP) {
     const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
@@ -433,6 +448,19 @@ function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: nu
     h.start = h.entries[sorted[drop.length]]?.s ?? h.seq;
   }
   saveHistory();
+}
+
+/**
+ * Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht
+ * der Topf (1708z). `c`, sonst `s`, sonst der Horizont der Historie. Die beiden
+ * letzten sind obere Grenzen („spätestens da"); für die einzige Frage, die damit
+ * gestellt wird — „vor T?" —, genügt das: liegt die Grenze vor T, ist der Eintrag
+ * sicher alt, sonst kommt er an.
+ */
+function changedAtOf(pot: string, id: string): number {
+  const h = loadHistory();
+  const entry = h.entries[historyKey(pot, id)];
+  return entry?.c ?? entry?.s ?? h.start;
 }
 
 function loadPeerSeq(): Record<string, number> {
@@ -524,6 +552,7 @@ export function syncUpsert<T>(pot: SyncPot<T>, item: T): void {
     id,
     item,
     updatedAt,
+    at: changedAtOf(pot, id),
     origin: getOwnDeviceName(),
     ts: nowIso(),
   };
@@ -560,6 +589,8 @@ export function syncResend<T>(pot: SyncPot<T>, item: T): void {
     id,
     item,
     updatedAt: spec.updatedAtOf(item) || nowIso(),
+    // Dasselbe noch einmal, keine Änderung: der Zeitpunkt bleibt der alte.
+    at: changedAtOf(pot, id),
     origin: getOwnDeviceName(),
     ts: nowIso(),
   };
@@ -752,8 +783,8 @@ function wireValueSpec(spec: SyncedValueSpec): void {
  * Schreibvorgang abgelehnt? Dann gilt er als nicht übernommen. Der Eintrag
  * kommt beim nächsten Abgleich wieder — die harmlose Richtung.
  */
-async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<boolean> {
-  return (await applyIncomingEntry(pot, item, fromDeviceId, origin, live)) === "applied";
+async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean, changedAtMs?: number): Promise<boolean> {
+  return (await applyIncomingEntry(pot, item, fromDeviceId, origin, live, changedAtMs)) === "applied";
 }
 
 /**
@@ -773,7 +804,7 @@ async function applyIncomingUpsert(pot: string, item: unknown, fromDeviceId: str
  */
 type EntryOutcome = "applied" | "declined" | "missed";
 
-async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean): Promise<EntryOutcome> {
+async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean, changedAtMs?: number): Promise<EntryOutcome> {
   const spec = pots.get(pot);
   if (!spec) return "missed"; // unbekannter Topf (anderer App-Stand) → nach dem Update gewollt
   const id = spec.idOf(item);
@@ -786,7 +817,7 @@ async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: stri
   if (localWriteRejections() !== rejectionsBefore) return "missed"; // liegt nicht wirklich da
   if (!applied) return valueDeferrals !== deferralsBefore ? "missed" : "declined";
   clearTombstone(pot, id);
-  recordHistory(pot, id, origin);
+  recordHistory(pot, id, origin, undefined, changedAtMs);
   return "applied";
 }
 
@@ -838,15 +869,20 @@ export function buildFullState(
   restore?: RestoreFilter | null,
 ): SyncStateEvent {
   const state: Record<string, unknown[]> = {};
+  const changedAt: Record<string, Record<string, number>> = {};
   const potNames: string[] = [];
   for (const [pot, spec] of pots) {
     if (potFilter && !potFilter(pot)) continue;
     if (isPotSuppressed(pot)) continue; // Nest `only-this`: Bestand bleibt lokal
-    if (filterDropsPot(restore, pot)) continue;
     potNames.push(pot);
-    const items = restore
-      ? spec.readState().filter((item) => !filterDropsEntry(restore, pot, tsMs(spec.updatedAtOf(item))))
-      : spec.readState();
+    const items: unknown[] = [];
+    for (const item of spec.readState()) {
+      const id = spec.idOf(item);
+      const at = id ? changedAtOf(pot, id) : undefined;
+      if (restore && filterDropsEntry(restore, pot, at, "full")) continue;
+      items.push(item);
+      if (id && at !== undefined) (changedAt[pot] ??= {})[id] = at;
+    }
     if (items.length) state[pot] = items;
   }
   return {
@@ -854,6 +890,7 @@ export function buildFullState(
     full: true,
     maxSeq: loadHistory().seq,
     pots: state,
+    changedAt,
     tombstones: exportTombstones(potNames),
     ts: nowIso(),
   };
@@ -1011,6 +1048,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
   const h = loadHistory();
   if (since === null || since < h.start) return buildFullState(undefined, restore);
   const state: Record<string, unknown[]> = {};
+  const changedAt: Record<string, Record<string, number>> = {};
   const removes: Record<string, { id: string; at: number }[]> = {};
   const touchedPots = new Set<string>();
   const itemFor = makePotIndex();
@@ -1027,6 +1065,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     const item = itemFor(pot, spec, id);
     if (item !== undefined) {
       (state[pot] ??= []).push(item);
+      (changedAt[pot] ??= {})[id] = entry.c ?? entry.s;
       continue;
     }
     const at = removalEvidence(pot, id, entry);
@@ -1038,6 +1077,7 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
     full: false,
     maxSeq: h.seq,
     pots: state,
+    changedAt,
     removes,
     tombstones: exportTombstones([...touchedPots]),
     ts: nowIso(),
@@ -1074,20 +1114,30 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
     processed += 1;
     if (processed % 25 === 0) await new Promise((r) => setTimeout(r, 0));
   };
+  // Der Zeitraum gilt nur für einen Voll-Stand (1708z); die Abwahl für beides.
+  const kind = event.full ? "full" : "delta";
   for (const [pot, items] of Object.entries(event.pots ?? {})) {
     if (!Array.isArray(items)) continue;
-    if (filterDropsPot(restore, pot)) continue; // abgewählte Gruppe (869) — entschieden
+    // Wann jeder Eintrag zuletzt geändert wurde, so wie der ABSENDER es weiß —
+    // nie ein Feld des Topfs. Fehlt die Angabe (Absender auf altem Stand), hält
+    // die Wahl nichts zurück.
+    const changedAt = event.changedAt?.[pot] ?? {};
     const spec = pots.get(pot);
     if (!spec) {
       // Ein Topf, den dieses Gerät (noch) nicht kennt. Nichts davon liegt hier,
-      // und nach einem Update wäre alles davon gewollt.
-      if (items.length) missed += 1;
+      // und nach einem Update wäre alles davon gewollt — außer, die Wahl hat
+      // jeden einzelnen Eintrag darin schon entschieden.
+      const decided = !!restore && Object.keys(changedAt).length === items.length &&
+        Object.values(changedAt).every((at) => filterDropsEntry(restore, pot, at, kind));
+      if (items.length && !decided) missed += 1;
       continue;
     }
     for (const item of items) {
       await maybeYield();
-      if (restore && filterDropsEntry(restore, pot, tsMs(spec.updatedAtOf(item)))) continue;
-      const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false);
+      const id = spec.idOf(item);
+      const at = id ? changedAt[id] : undefined;
+      if (restore && filterDropsEntry(restore, pot, at, kind)) continue;
+      const outcome = await applyIncomingEntry(pot, item, fromDeviceId, senderName, false, at);
       if (outcome === "applied") {
         (perPotApplied.get(pot) ?? perPotApplied.set(pot, []).get(pot)!).push(item);
       } else if (outcome === "missed") missed += 1;
@@ -1134,7 +1184,6 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // Geräten: `tests/restore-watermark-two-devices.smoke.mjs`.
   if (missed) {
     logDiag("sync", "state ← device unvollständig", `${missed} nicht übernommen, Merker bleibt`);
-    if (fromDevice && restore) noteRestoreRetrying();
     return;
   }
   if (typeof event.maxSeq === "number" && fromDeviceId && fromDevice) {
@@ -1193,13 +1242,14 @@ export function initSyncEngine(): void {
             pots.get(event.pot)?.afterApply?.([], [event.id]);
           }
         } else {
-          // 1708: Die Wahl beim Neuverbinden gilt auch für eine Einzel-Änderung.
+          // 1708: Die Abwahl beim Neuverbinden gilt auch für eine Einzel-Änderung.
           // Ein Geschwister, das erst jetzt auftaucht, reicht beim Treffen seine
           // noch nicht quittierten Änderungen nach — auch solche von vor der Wahl.
-          const restore = activeRestoreFilter();
-          const spec = restore ? pots.get(event.pot) : undefined;
-          if (restore && spec && filterDropsEntry(restore, event.pot, tsMs(spec.updatedAtOf(event.item)))) break;
-          void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true).then((applied) => {
+          // Gefragt wird `at`, der Zeitpunkt aus der Historie des Absenders; der
+          // Zeitraum gilt hier nie (`kind: "change"`).
+          const at = typeof event.at === "number" ? event.at : undefined;
+          if (filterDropsEntry(activeRestoreFilter(), event.pot, at, "change")) break;
+          void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true, at).then((applied) => {
             if (!applied) return;
             logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);
             pots.get(event.pot)?.afterApply?.([event.item], []);

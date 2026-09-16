@@ -10,7 +10,9 @@
 //  2) DIE WAHL MUSS AUCH GEGEN EIN GESCHWISTER AUF ALTEM STAND GELTEN. Das
 //     kennt das Filter-Feld nicht und schickt den vollen Bestand; darum filtert
 //     der Empfänger mit DERSELBEN Regel noch einmal. Beide Seiten benutzen
-//     `filterDropsEntry` — ein Auseinanderlaufen wäre still.
+//     `filterDropsEntry` — ein Auseinanderlaufen wäre still. Gefragt wird dabei
+//     nie ein Feld des Topfs, sondern der Änderungs-Zeitpunkt, den der Abgleich
+//     führt (1708z).
 //
 //  3) DIE GRUNDLAGEN MÜSSEN DURCH. Profil, Geräte-Liste, Verwalter-Anker,
 //     Kinderschutz: fielen die unter die Zeit-Grenze, stünde das frische Gerät
@@ -45,15 +47,12 @@ const {
   activeRestoreFilter,
   beginRestoreChoice,
   completeRestore,
-  filterDropsByAge,
   filterDropsEntry,
-  filterDropsPot,
   getRestorePhase,
   groupForPot,
   isRestoreQuestionOpen,
   listRestoreOffers,
   noteRestoreOffer,
-  noteRestoreRetrying,
   requestRestoreFilter,
   restoreHistoryFloor,
   saveRestoreChoice,
@@ -125,45 +124,39 @@ ok("Frage ist beantwortet", !isRestoreQuestionOpen());
 
 const filter = activeRestoreFilter();
 ok("jetzt gibt es einen Filter", !!filter);
-// Ein Eintrag von gestern: innerhalb der 30 Tage, aber VOR der Wahl entstanden.
+// Ein Eintrag, zuletzt geändert gestern: innerhalb der 30 Tage, aber VOR der Wahl.
 const BEFORE = NOW - 1 * DAY;
-ok("Chats bleiben drin", !filterDropsEntry(filter, "chat_message", BEFORE));
-ok("Kalender fällt raus", filterDropsEntry(filter, "cal_event", BEFORE));
-ok("Tagebuch fällt raus", filterDropsEntry(filter, "diary_entry", BEFORE));
-ok("Grundlagen bleiben IMMER drin", !filterDropsEntry(filter, "account_device", BEFORE));
-ok("Verwalter-Anker bleibt drin", !filterDropsEntry(filter, "guardian_anchor", BEFORE));
-ok("Kreise haben eine eigene Zeile und fallen mit ihr raus", groupForPot("group") === "circles" && filterDropsEntry(filter, "moment", BEFORE));
+const drops = (f, pot, at, kind = "full") => filterDropsEntry(f, pot, at, kind);
+ok("Chats bleiben drin", !drops(filter, "chat_message", BEFORE));
+ok("Kalender fällt raus", drops(filter, "cal_event", BEFORE));
+ok("Tagebuch fällt raus", drops(filter, "diary_entry", BEFORE));
+ok("Grundlagen bleiben IMMER drin", !drops(filter, "account_device", BEFORE));
+ok("Verwalter-Anker bleibt drin", !drops(filter, "guardian_anchor", BEFORE));
+ok("Kreise haben eine eigene Zeile und fallen mit ihr raus", groupForPot("group") === "circles" && drops(filter, "moment", BEFORE));
 ok("Entsperr-Geheimnis und Geräte-Notizen gehören zu den Grundlagen", ["unlock_secret", "removed_device", "suspended_device"].every((p) => groupForPot(p) === "basics"));
 ok(
   "ein dem Frischling unbekannter Topf fällt unter dieselbe Wahl wie das Auffangbecken",
-  filterDropsEntry(filter, "was_ganz_neues", BEFORE) === true,
+  drops(filter, "was_ganz_neues", BEFORE) === true,
 );
-// 1708: Die Wahl spricht über das, was es beim Wählen gab — Neues kommt immer.
-ok("die Wahl trägt ihren Zeitpunkt", filter.skipBeforeMs === NOW);
-ok("ein Kalender-Eintrag, der NACH der Wahl geändert wurde, kommt an", !filterDropsEntry(filter, "cal_event", NOW + 1000));
-ok("ein Eintrag ohne Zeitstempel in abgewählter Gruppe bleibt draußen", filterDropsEntry(filter, "cal_event", 0));
-ok("mit Zeitpunkt entscheidet der Eintrag, nicht der ganze Topf", !filterDropsPot(filter, "cal_event"));
-ok(
-  "ohne Zeitpunkt (Anfrage eines Geräts auf altem Stand) fällt der ganze Topf",
-  filterDropsPot({ skipGroups: filter.skipGroups }, "cal_event"),
-);
+// Die Wahl spricht über das, was es beim Wählen gab — Neues kommt immer.
+ok("die Wahl trägt ihren Zeitpunkt", filter.untickedBeforeMs === NOW);
+ok("… unter Feld-Namen, die ein Gerät auf altem Stand nicht kennt", !("skipGroups" in filter) && !("minUpdatedAtMs" in filter));
+ok("ein Kalender-Eintrag, der NACH der Wahl geändert wurde, kommt an", !drops(filter, "cal_event", NOW + 1000));
+// 1708w: ohne Zeitpunkt nichts wegwerfen — auf keinem der drei Wege.
+for (const kind of ["full", "delta", "change"]) {
+  ok(`ohne Änderungs-Zeitpunkt wird nichts ausgelassen (${kind})`, !drops(filter, "cal_event", undefined, kind) && !drops(filter, "chat_message", undefined, kind));
+}
+ok("die Abwahl gilt auch für ein Delta", drops(filter, "cal_event", BEFORE, "delta"));
+ok("… und für eine Einzel-Änderung", drops(filter, "cal_event", BEFORE, "change"));
 
-// Zeit-Grenze
-ok(
-  "Chat von gestern kommt mit",
-  !filterDropsByAge(filter, "chat_message", NOW - 1 * DAY),
-);
-ok(
-  "Chat von vor 90 Tagen bleibt draußen",
-  filterDropsByAge(filter, "chat_message", NOW - 90 * DAY),
-);
+// Zeitraum: begrenzt, was geholt wird — nicht, was durchkommt (1708z).
+ok("Chat, zuletzt gestern geändert, kommt im Voll-Stand mit", !drops(filter, "chat_message", NOW - 1 * DAY));
+ok("Chat, zuletzt vor 90 Tagen geändert, bleibt aus dem Voll-Stand draußen", drops(filter, "chat_message", NOW - 90 * DAY));
+ok("… aber nicht aus einem Delta", !drops(filter, "chat_message", NOW - 90 * DAY, "delta"));
+ok("… und nicht aus einer Einzel-Änderung", !drops(filter, "chat_message", NOW - 90 * DAY, "change"));
 ok(
   "Grundlagen kennen KEINE Zeit-Grenze (sonst stünde das Gerät ohne Identität da)",
-  !filterDropsByAge(filter, "account_device", NOW - 900 * DAY),
-);
-ok(
-  "Eintrag ohne brauchbaren Zeitstempel wird nicht weggeworfen",
-  !filterDropsByAge(filter, "chat_message", 0),
+  !drops(filter, "account_device", NOW - 900 * DAY),
 );
 
 // Verlaufs-Grenze für Haus-Kanäle (kommen nicht über den Geräte-Abgleich)
@@ -171,6 +164,7 @@ ok(
   "Verlaufs-Grenze steht auf dem gewählten Zeitpunkt",
   restoreHistoryFloor() === new Date(NOW - 30 * DAY).toISOString(),
 );
+ok("die Anfrage trägt die Wahl zum Sender, solange die Rückholung läuft", requestRestoreFilter()?.unticked?.includes("calendar"));
 
 // ── 6) Nach dem Durchgang: normaler Abgleich, kein Filter mehr ─────────────
 completeRestore();
@@ -179,14 +173,14 @@ ok(
   "danach fragt der Transport wieder ohne Filter (die Einmal-Wahl darf den laufenden Abgleich nicht kastrieren)",
   requestRestoreFilter() === null,
 );
-// 1708: Die Wahl spricht über einen Zeitpunkt, nicht über die Geschwister, die
-// beim Koppeln erreichbar waren. Ein später erstmals getroffenes Geschwister
-// schickt seinen Voll-Stand — Abgewähltes von vor der Wahl bleibt draußen.
+// Die Wahl spricht über einen Zeitpunkt, nicht über die Geschwister, die beim
+// Koppeln erreichbar waren. Ein später erstmals getroffenes Geschwister schickt
+// seinen Voll-Stand — Abgewähltes von vor der Wahl bleibt draußen.
 const afterDone = activeRestoreFilter();
-ok("die Wahl gilt nach der Rückholung weiter", filterDropsEntry(afterDone, "cal_event", BEFORE));
-ok("… Neues nach der Wahl kommt an", !filterDropsEntry(afterDone, "cal_event", NOW + 1000));
-ok("… Gewähltes kommt an", !filterDropsEntry(afterDone, "chat_message", BEFORE));
-ok("… und die Zeit-Grenze gilt weiter", filterDropsEntry(afterDone, "chat_message", NOW - 90 * DAY));
+ok("die Wahl gilt nach der Rückholung weiter", drops(afterDone, "cal_event", BEFORE));
+ok("… Neues nach der Wahl kommt an", !drops(afterDone, "cal_event", NOW + 1000));
+ok("… Gewähltes kommt an", !drops(afterDone, "chat_message", BEFORE));
+ok("… und der Zeitraum gilt für jeden Voll-Stand weiter", drops(afterDone, "chat_message", NOW - 90 * DAY));
 ok("die Verlaufs-Grenze bleibt aber bestehen", restoreHistoryFloor() !== null);
 
 // ── 7) „Nichts zurückholen" ────────────────────────────────────────────────
@@ -194,10 +188,10 @@ beginRestoreChoice();
 ok("neue Kopplung wirft alte Angebote weg", listRestoreOffers().length === 0);
 saveRestoreChoice([], null, NOW);
 const nothing = activeRestoreFilter();
-ok("Chats fallen raus", filterDropsEntry(nothing, "chat_message", BEFORE));
-ok("Kalender fällt raus", filterDropsEntry(nothing, "cal_event", BEFORE));
-ok("Grundlagen kommen trotzdem", !filterDropsEntry(nothing, "own_profile", BEFORE));
-ok("ohne Zeit-Wahl gibt es keine Alters-Grenze", nothing.minUpdatedAtMs === undefined);
+ok("Chats fallen raus", drops(nothing, "chat_message", BEFORE));
+ok("Kalender fällt raus", drops(nothing, "cal_event", BEFORE));
+ok("Grundlagen kommen trotzdem", !drops(nothing, "own_profile", BEFORE));
+ok("ohne Zeit-Wahl gibt es keine Alters-Grenze", nothing.minChangedAtMs === undefined);
 ok(
   "ohne Chats wird auch kein Kanal-Verlauf nachgeholt (Grenze = jetzt)",
   restoreHistoryFloor() === new Date(NOW).toISOString(),
@@ -206,24 +200,9 @@ ok(
 // ── 8) „Alles zurückholen" filtert nichts ──────────────────────────────────
 beginRestoreChoice();
 saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"], null, NOW);
-const all = activeRestoreFilter();
-ok("alles gewählt → nichts wird ausgelassen", !all.skipGroups || all.skipGroups.length === 0);
-completeRestore();
-ok("alles gewählt, Rückholung durch → nach der Rückholung gibt es gar keinen Filter", activeRestoreFilter() === null);
-beginRestoreChoice();
-saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"], null, NOW);
-ok("… auch kein unbekannter Topf", !filterDropsEntry(all, "was_ganz_neues", BEFORE));
+ok("alles gewählt → es gibt gar keinen Filter", activeRestoreFilter() === null);
+ok("… auch kein unbekannter Topf fällt raus", !drops(activeRestoreFilter(), "was_ganz_neues", BEFORE));
 ok("… und keine Verlaufs-Grenze", restoreHistoryFloor() === null);
-
-// ── 9) Eine Antwort ließ sich nicht ganz übernehmen (1708) ─────────────────
-beginRestoreChoice();
-saveRestoreChoice(["chats"], 30, NOW);
-ok("erste Anfrage trägt die Abwahl zum Sender", requestRestoreFilter()?.skipGroups?.includes("calendar"));
-noteRestoreRetrying();
-ok("die Rückholung bleibt offen", getRestorePhase() === "chosen");
-ok("die Wiederholung trägt die Abwahl NICHT mehr zum Sender", !requestRestoreFilter()?.skipGroups);
-ok("… die Zeit-Grenze aber schon (sie hält nie Neues zurück)", requestRestoreFilter()?.minUpdatedAtMs === NOW - 30 * DAY);
-ok("der Empfänger setzt die Wahl weiter durch", filterDropsEntry(activeRestoreFilter(), "cal_event", BEFORE));
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Fehler.`);
 process.exit(failed === 0 ? 0 : 1);

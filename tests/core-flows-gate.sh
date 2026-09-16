@@ -4199,9 +4199,17 @@ SMOKE_TESTS=(
   # auch schon vor 1708a): der abgewaehlte Bestand kam still doch an. Dazu der
   # Weg zurueck, den es heute gibt: erneut koppeln, alles behalten, dann kommt
   # es von jedem gerade erreichbaren Geschwister.
-  # Mutanten, je rot: Merker immer vorruecken (5 bzw. auf dem Bau-Server 10),
-  # Wahl ohne Zeitpunkt (1), Wiederholung traegt die Abwahl weiter zum Sender (2),
-  # Wahl nur in der Phase `chosen` (2), Einzel-Aenderung ungefiltert (2).
+  # „IST DAS NEU?" BEANTWORTET DER ABGLEICH (1708z). Gefragt wird der
+  # Aenderungs-Zeitpunkt aus der Historie des Absenders (`changedAt`/`at`), nie
+  # ein Feld des Topfs. Gemessen VOR dem Umbau (Tester 1708v/1708w): ein alter
+  # Kontakt (`addedAt` wandert nicht) kam nach „30 Tage" nie mehr an, auch nicht
+  # umbenannt; ein neuer Kontakt ohne Stempel fiel in einer abgewaehlten Zeile
+  # fuer immer weg; ein alter Eintrag mit „neu" aussehendem Stempel kam ueber ein
+  # drittes Geraet doch. Alle drei hier rot vor dem Umbau, gruen danach.
+  # Mutanten (dieser Lauf + `restore-choice-engine.smoke.mjs`), je rot: Merker
+  # immer vorruecken, Wahl nur in der Phase `chosen`, Einzel-Aenderung
+  # ungefiltert, Zeitraum auch fuer Delta/Aenderung, ohne Zeitpunkt wegwerfen,
+  # Zeitpunkt beim Uebernehmen nicht weitergeben.
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
   tests/restore-watermark-two-devices.smoke.mjs

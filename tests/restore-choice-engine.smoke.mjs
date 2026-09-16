@@ -14,7 +14,13 @@
 //     erst über die Leitung und wird dann weggeworfen — genau das, was der
 //     Nutzer mit „nur 30 Tage" vermeiden wollte.
 //
-//  3) DAS ANGEBOT DARF KEINE INHALTE TRAGEN. Es ist eine reine Mengen-Auskunft
+//  3) „IST DAS NEU?" BEANTWORTET DER ABGLEICH (1708z). Gefragt wird der
+//     Änderungs-Zeitpunkt, den der Absender aus seiner Historie mitschickt
+//     (`changedAt`) — nie ein Feld des Topfs. Fehlt er (Absender auf altem
+//     Stand), wird nichts ausgelassen. Und wer einen Eintrag übernimmt, gibt
+//     denselben Zeitpunkt weiter: eine alte Sache wird unterwegs nicht neu.
+//
+//  4) DAS ANGEBOT DARF KEINE INHALTE TRAGEN. Es ist eine reine Mengen-Auskunft
 //     (Anzahl/Bytes/Zeitspanne) — steht da erst der Inhalt drin, wäre die Frage
 //     „was willst du holen?" gestellt, NACHDEM alles geflossen ist.
 //
@@ -87,7 +93,9 @@ beginRestoreChoice();
 saveRestoreChoice(["chats"], 30, NOW);
 ok("Filter steht", !!activeRestoreFilter());
 
-// ── 1) Empfangsseite: das Geschwister schickt ALLES (alter Stand) ──────────
+// ── 1) Empfangsseite: das Geschwister schickt ALLES ───────────────────────
+// Die Stempel der Töpfe sind absichtlich irreführend („jetzt"): gefragt werden
+// darf nur `changedAt`.
 await applySyncState(
   {
     type: "sync_state",
@@ -97,11 +105,16 @@ await applySyncState(
     origin: "Altes Handy",
     pots: {
       chat_message: [
-        { id: "neu", updatedAt: iso(NOW - 2 * DAY) },
-        { id: "alt", updatedAt: iso(NOW - 200 * DAY) },
+        { id: "neu", updatedAt: iso(NOW) },
+        { id: "alt", updatedAt: iso(NOW) },
       ],
-      cal_event: [{ id: "termin", updatedAt: iso(NOW - 1 * DAY) }],
-      account_device: [{ id: "handy", updatedAt: iso(NOW - 800 * DAY) }],
+      cal_event: [{ id: "termin", updatedAt: iso(NOW) }],
+      account_device: [{ id: "handy", updatedAt: iso(NOW) }],
+    },
+    changedAt: {
+      chat_message: { neu: NOW - 2 * DAY, alt: NOW - 200 * DAY },
+      cal_event: { termin: NOW - 1 * DAY },
+      account_device: { handy: NOW - 800 * DAY },
     },
   },
   "handy-1",
@@ -111,26 +124,29 @@ ok("gewählte Datenart im Zeitraum kommt an", chats.some((c) => c.id === "neu"))
 ok("zu alter Chat bleibt draußen — auch wenn das Geschwister ihn schickt", !chats.some((c) => c.id === "alt"));
 ok("abgewählter Kalender bleibt draußen", events.length === 0);
 ok(
-  "Grundlagen kommen trotz Zeit-Grenze an (Geräte-Liste, 800 Tage alt)",
+  "Grundlagen kommen trotz Zeit-Grenze an (Geräte-Liste, vor 800 Tagen geändert)",
   devices.some((d) => d.id === "handy"),
+);
+ok(
+  "wer übernimmt, gibt den Zeitpunkt des Absenders weiter — nicht den eigenen",
+  buildFullState().changedAt?.chat_message?.neu === NOW - 2 * DAY,
 );
 
 // Nach dem Durchgang ist die Rückholung abgeschlossen. Die Wahl gilt weiter
-// (1708), aber nur für das, was es beim Wählen schon gab — der laufende Abgleich
-// bleibt für Neues offen (siehe unten).
+// (1708), aber nur für das, was es beim Wählen schon gab.
 ok("Rückhol-Phase ist abgeschlossen", getRestorePhase() === "done");
 
-await applySyncState(
-  {
-    type: "sync_state",
-    full: false,
-    maxSeq: 43,
-    ts: iso(NOW),
-    pots: { cal_event: [{ id: "spaeter", updatedAt: iso(NOW + 1000) }] },
-  },
-  "handy-1",
-);
+const delta = (pots, changedAt) =>
+  applySyncState({ type: "sync_state", full: false, maxSeq: 43, ts: iso(NOW), pots, ...(changedAt ? { changedAt } : {}) }, "handy-1");
+await delta({ cal_event: [{ id: "spaeter", updatedAt: iso(NOW - 900 * DAY) }] }, { cal_event: { spaeter: NOW + 1000 } });
 ok("danach kommt auch die abgewählte Datenart wieder an (nur Neues)", events.some((e) => e.id === "spaeter"));
+await delta({ cal_event: [{ id: "alt-delta", updatedAt: iso(NOW + 5 * DAY) }] }, { cal_event: { "alt-delta": NOW - 5 * DAY } });
+ok("… aber nichts, was vor der Wahl zuletzt geändert wurde — gleich, was der Topf behauptet", !events.some((e) => e.id === "alt-delta"));
+await delta({ chat_message: [{ id: "alt-geaendert", updatedAt: iso(NOW - 300 * DAY) }] }, { chat_message: { "alt-geaendert": NOW - 200 * DAY } });
+ok("der Zeitraum gilt nicht für ein Delta", chats.some((c) => c.id === "alt-geaendert"));
+await delta({ cal_event: [{ id: "ohne-angabe", updatedAt: "" }] });
+ok("ohne Änderungs-Zeitpunkt (Absender auf altem Stand) wird nichts ausgelassen", events.some((e) => e.id === "ohne-angabe"));
+chats.splice(chats.findIndex((c) => c.id === "alt-geaendert"), 1);
 
 // ── 2) Senderseite: der Voll-Stand trägt das Abgewählte gar nicht erst ─────
 completeRestore();
@@ -138,25 +154,35 @@ beginRestoreChoice();
 saveRestoreChoice(["chats"], 30, NOW);
 const filter = activeRestoreFilter();
 
+// Der Bestand dieses Geräts kommt über die Cloud-Rückholung (ungefiltert, eine
+// ausdrückliche Nutzer-Aktion): so liegt der Änderungs-Zeitpunkt in der
+// Historie fest, ohne dass die Uhr gestellt werden muss.
 chats.length = 0;
-chats.push({ id: "frisch", updatedAt: iso(NOW - 3 * DAY) }, { id: "uralt", updatedAt: iso(NOW - 400 * DAY) });
 events.length = 0;
-events.push({ id: "termin", updatedAt: iso(NOW - 1 * DAY) });
+const fill = (pots, changedAt) =>
+  applySyncState({ type: "sync_state", full: false, maxSeq: 50, ts: iso(NOW), pots, changedAt }, "cloud");
+await fill(
+  {
+    chat_message: [{ id: "frisch", updatedAt: iso(NOW - 3 * DAY) }, { id: "uralt", updatedAt: iso(NOW - 400 * DAY) }],
+    cal_event: [{ id: "termin", updatedAt: iso(NOW) }, { id: "nach-der-wahl", updatedAt: iso(NOW - 900 * DAY) }],
+  },
+  {
+    chat_message: { frisch: NOW - 3 * DAY, uralt: NOW - 400 * DAY },
+    cal_event: { termin: NOW - 1 * DAY, "nach-der-wahl": NOW + 1000 },
+  },
+);
+ok("Aufbau: der Bestand liegt da", chats.length === 2 && events.length === 2);
 
 const state = buildFullState(undefined, filter);
-ok("gesendet wird nur die gewählte Datenart", !state.pots.cal_event);
-// 1708: Die Wahl spricht über das, was es beim Wählen gab. Was danach geändert
-// wurde, ist Neues und reist — auch in einer abgewählten Gruppe.
-events.push({ id: "nach-der-wahl", updatedAt: iso(NOW + 1000) });
-const later = buildFullState(undefined, filter);
-ok("… Neues nach der Wahl reist trotzdem mit", later.pots.cal_event?.length === 1 && later.pots.cal_event[0].id === "nach-der-wahl");
-events.pop();
+ok("gesendet wird von der abgewählten Datenart nur, was nach der Wahl geändert wurde", state.pots.cal_event?.length === 1 && state.pots.cal_event[0].id === "nach-der-wahl");
 ok("… und darin nur der gewählte Zeitraum", state.pots.chat_message?.length === 1);
 ok("… nämlich der frische Eintrag", state.pots.chat_message?.[0]?.id === "frisch");
 ok("Grundlagen reisen immer mit", !!state.pots.account_device);
+ok("jeder gesendete Eintrag trägt seinen Änderungs-Zeitpunkt", state.changedAt?.chat_message?.frisch === NOW - 3 * DAY);
 
 const unfiltered = buildFullState();
-ok("ohne Filter bleibt der Voll-Stand vollständig", unfiltered.pots.cal_event?.length === 1 && unfiltered.pots.chat_message?.length === 2);
+ok("ohne Filter bleibt der Voll-Stand vollständig", unfiltered.pots.cal_event?.length === 2 && unfiltered.pots.chat_message?.length === 2);
+events.splice(events.findIndex((e) => e.id === "nach-der-wahl"), 1);
 
 // ── 2b) Ein Topf, den der Frischling nicht kennt (1708) ────────────────────
 // Nichts davon liegt hier, und nach einem Update wäre alles davon gewollt. Der
@@ -171,7 +197,7 @@ completeRestore();
   const seqAfter = JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"];
   ok("unbekannter Topf: der Merker bleibt stehen", seqBefore === undefined && seqAfter === undefined);
   await applySyncState(
-    { type: "sync_state", full: true, maxSeq: 78, ts: iso(NOW), pots: { chat_message: [{ id: "bekannt", updatedAt: iso(NOW) }] } },
+    { type: "sync_state", full: true, maxSeq: 78, ts: iso(NOW), pots: { chat_message: [{ id: "bekannt", updatedAt: iso(NOW) }] }, changedAt: { chat_message: { bekannt: NOW } } },
     "handy-2",
   );
   ok("Gegenprobe: ganz übernommen rückt er vor", JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"] === 78);

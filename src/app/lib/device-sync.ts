@@ -145,6 +145,13 @@ export interface SyncStateEvent {
   full: boolean;
   maxSeq: number;
   pots: Record<string, unknown[]>;
+  /**
+   * 1708z: je Topf und Eintrag, wann er zuletzt geändert wurde (Epoch ms) — aus
+   * der Änderungs-Historie des Absenders, nie aus einem Feld des Topfs. Daran
+   * fragt die Wahl beim Neuverbinden „ist das neu?". Fehlt bei Absendern auf
+   * altem Stand; dann hält die Wahl nichts zurück.
+   */
+  changedAt?: Record<string, Record<string, number>>;
   removes?: Record<string, { id: string; at: number }[]>;
   tombstones?: TombstoneBundle;
   origin?: string;
@@ -168,7 +175,9 @@ export type DeviceSyncEvent =
   // ── Daten-Verteiler (sync-engine.ts): DIE drei generischen Ereignisse ──────
   // Eine einzelne Änderung eines Topfs. `origin` = GERÄTE-NAME des Schreibers
   // (Änderungs-Historie), `vol` = nur live senden (nicht in die Outbox).
-  | { type: 'sync_change'; pot: string; op: 'upsert' | 'remove'; id: string; item?: unknown; updatedAt: string; origin?: string; vol?: boolean; ts: string }
+  // `at` (1708z): wann die Änderung ursprünglich gemacht wurde, aus der Historie
+  // des Absenders — nie ein Feld des Topfs. Fehlt bei Absendern auf altem Stand.
+  | { type: 'sync_change'; pot: string; op: 'upsert' | 'remove'; id: string; item?: unknown; updatedAt: string; at?: number; origin?: string; vol?: boolean; ts: string }
   // „Was kam seit Sequenz X?" — null = noch nie abgeglichen → Voll-Stand.
   // `restore` (869): die Wahl des Nutzers beim Neuverbinden — der Antwortende
   // lässt abgewählte Gruppen und zu alte Einträge gleich weg.
