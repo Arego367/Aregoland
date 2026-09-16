@@ -4053,11 +4053,26 @@ SMOKE_TESTS=(
   #     der Nachtrag tut.
   #   • Der Echo-Halt: siehe unten.
   #
-  # Woran er sehr wohl haengt, und das ist Absicht: an den TOPF-Namen
-  # (`pinboard_entry`, `poll`, …). Die sind Wire-Form, kein interner Bezeichner —
-  # ein Zweitgeraet mit aelterem Stand hoert nur unter diesem Namen zu. Einen
-  # umzubenennen ist kein Refactoring, sondern ein Bruch, und dass dieser Lauf
-  # dann rot wird, ist das Gewollte.
+  # Woran er sehr wohl haengt, und das ist Absicht: an den TOPF-Namen. Die sind
+  # Wire-Form, kein interner Bezeichner — ein Zweitgeraet mit aelterem Stand
+  # hoert nur unter diesem Namen zu. Einen umzubenennen ist kein Refactoring,
+  # sondern ein Bruch, und dass ein Lauf dann rot wird, ist das Gewollte.
+  #
+  # ACHT der NEUN Namen haelt DIESER Lauf — der neunte NICHT, und wer das nicht
+  # weiss, prueft beim Umbau acht und laesst einen liegen (Pruefer 1655s, hier
+  # selbst nachgemessen gegen `ba146da4`, je ein `definePot`-Name umbenannt):
+  #   pinboard_entry 9 rot · poll 10 · bring_list 8 · timetable_plan 8 ·
+  #   cost_expense 8 · cost_settlement 8 · budget_config 8 · budget_entry 9
+  #   moment .......... 0 rot — dieser Lauf sieht ihn NICHT
+  # `moment` steht zwar in `GROUP_AREA_CONTENT_SYNC` (als Bereich `moments`),
+  # aber seine Halte hier gehen ueber die sechs NACHGERUESTETEN Bereiche; die
+  # Momente hatten ihren Topf schon vorher und haben ihren eigenen Lauf. Gehalten
+  # wird der Name von `moment-device-sync.smoke.mjs` (17 rot) und
+  # `sync-pot-registered.smoke.mjs` (1 rot, „Topf moment wird benutzt, aber
+  # NIRGENDS angemeldet"). BEIDE stehen in dieser Liste — der Riegel reicht also
+  # fuer alle neun bis in den Deploy, nur eben ueber drei Laeufe statt ueber
+  # einen. Das ist Arbeitsteilung und kein Loch; es steht hier, weil der Satz
+  # darueber sonst mehr verspricht, als dieser Lauf haelt (**P14**).
   #
   # ZWEI Fassungen des Echo-Halts sind an ihrem Mutanten GRUEN geblieben, beide
   # aus einem eigenen Grund; sie stehen im Kopf des Laufs, damit sie niemand
