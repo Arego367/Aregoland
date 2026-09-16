@@ -47,6 +47,7 @@ import NumberField from '@/app/components/NumberField';
 import ProgressBar from '@/app/components/ProgressBar';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import ReadoutField from '@/app/components/ReadoutField';
+import CodeReadout from '@/app/components/CodeReadout';
 import SectionTile from '@/app/components/SectionTile';
 import SelectField from '@/app/components/SelectField';
 import SettingRow from '@/app/components/SettingRow';
@@ -293,7 +294,7 @@ export const CASES: AuditCases = {
           } as never),
         ),
         gruppe(
-          'Dauer (0.1.18), Regler (0.1.45), Ablesefeld (0.1.46)',
+          'Dauer (0.1.18), Regler (0.1.45), Ablesefeld (0.1.46), Code zum Weitergeben (0.1.70)',
           React.createElement(DurationInput, { valueMs: 900_000, onChange: NOOP, ariaLabel: 'Sperre nach' }),
           React.createElement(Slider, {
             label: 'Tempo-Grenze', value: 4, min: 1, max: 10, onChange: NOOP,
@@ -303,6 +304,12 @@ export const CASES: AuditCases = {
             label: 'Wiederherstellungs-Schluessel',
             value: 'ABCD-EFGH-IJKL-MNOP\nQRST-UVWX-YZ01-2345',
             rows: 3,
+          }),
+          React.createElement(CodeReadout, {
+            label: 'Code am neuen Geraet eintippen',
+            value: 'K7M2PQ',
+            hint: 'Erst dann wird verbunden.',
+            copy: true,
           }),
         ),
       ),

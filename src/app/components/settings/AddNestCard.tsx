@@ -16,7 +16,7 @@
  */
 
 import { useState, useCallback } from "react";
-import { Check, Loader2, Server, Terminal } from "lucide-react";
+import { Check, Loader2, Server } from "lucide-react";
 import {
   redeemNestPairCode,
   generateCodeA,
@@ -33,6 +33,7 @@ import {
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import CodeReadout from "../CodeReadout";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import i18n from "@/i18n/i18n";
@@ -149,15 +150,11 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </NoticeBox>
       ) : state === 'codeA' || state === 'unconfirmed' ? (
         <div className="space-y-3">
-          <div className="rounded-xl border border-line bg-surface-2 p-4 text-center space-y-2">
-            <p className="text-xs font-medium text-fg-muted flex items-center justify-center gap-1.5">
-              <Terminal size={14} aria-hidden="true" /> {t('settings.nestAddCodeATitle')}
-            </p>
-            <p className="text-3xl font-mono font-bold tracking-[0.3em] text-fg select-all" aria-label={codeA.split('').join(' ')}>
-              {codeA}
-            </p>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('settings.nestAddCodeAHint')}</p>
-          </div>
+          <CodeReadout
+            value={codeA}
+            label={t('settings.nestAddCodeATitle')}
+            hint={t('settings.nestAddCodeAHint')}
+          />
           {state === 'codeA' ? (
             <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />

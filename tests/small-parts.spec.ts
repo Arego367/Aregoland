@@ -670,6 +670,99 @@ test.describe('Ablesefeld (0.1.46)', () => {
   });
 });
 
+test.describe('Code zum Weitergeben (0.1.70)', () => {
+  test('wird buchstabiert vorgelesen — der sichtbare Code ist verborgen, nicht benannt', async ({ page }) => {
+    await mount(page);
+    const kasten = page.locator(HOST).getByRole('group', { name: 'Code am neuen Gerät eintippen' });
+    await expect(kasten).toBeVisible();
+    // Der sichtbare Code steht aria-hidden; buchstabiert steht er im sr-only-Träger.
+    await expect(kasten.locator('[aria-hidden="true"]', { hasText: 'K7M2PQ' })).toHaveCount(1);
+    await expect(kasten.locator('.sr-only')).toHaveText('K 7 M 2 P Q');
+    // Kein aria-label an einem rollenlosen Absatz (ARIA verbietet das).
+    await expect(kasten.locator('p[aria-label]')).toHaveCount(0);
+    // Die Hinweiszeile beschreibt den Kasten.
+    await expect(kasten).toHaveAccessibleDescription('Erst dann wird verbunden.');
+  });
+
+  test('steht in der Text-Rolle, nicht im Akzent', async ({ page }) => {
+    await mount(page);
+    const code = page.locator('#code-plain [aria-hidden="true"]', { hasText: 'K7M2PQ' });
+    const farben = await code.evaluate((el) => {
+      const probe = (cls: string) => {
+        const d = document.createElement('span'); d.className = cls; document.body.appendChild(d);
+        const c = getComputedStyle(d).color; d.remove(); return c;
+      };
+      return { code: getComputedStyle(el).color, fg: probe('text-fg'), accent: probe('text-accent') };
+    });
+    expect(farben.code).toBe(farben.fg);
+    expect(farben.code).not.toBe(farben.accent);
+  });
+
+  test('Kopieren ist per Vorgabe aus', async ({ page }) => {
+    await mount(page);
+    await expect(page.locator('#code-plain').getByRole('button')).toHaveCount(0);
+  });
+
+  test('der Kopier-Knopf kopiert genau den Code und meldet den Erfolg in Worten', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await mount(page);
+    const kasten = page.locator('#code-copy');
+    await kasten.getByRole('button', { name: 'Kopieren' }).click();
+    await expect(kasten.getByRole('button', { name: 'Kopiert' })).toBeVisible();
+    await expect(kasten.getByRole('status')).toHaveText('Kopiert');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('ZRTJ9Y');
+  });
+
+  test('der Kopier-Knopf ist mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(page.locator('#code-copy').getByRole('button', { name: 'Kopieren' }));
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('abgelaufen: ausgegraut und Kopieren gesperrt', async ({ page }) => {
+    await mount(page);
+    await expect(page.locator('#code-dimmed').getByRole('button', { name: 'Kopieren' })).toBeDisabled();
+    const deckkraft = await page.locator('#code-dimmed .opacity-40').count();
+    expect(deckkraft).toBe(1);
+  });
+
+  test('der Code steht mittig — der Zeichenabstand hinter dem letzten Zeichen ist herausgenommen', async ({ page }) => {
+    await mount(page);
+    const lage = await page.locator('#code-plain').evaluate((host) => {
+      const kasten = host.querySelector('[role="group"]') as HTMLElement;
+      const code = host.querySelector('[aria-hidden="true"]') as HTMLElement;
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const text = range.getBoundingClientRect();
+      const k = kasten.getBoundingClientRect();
+      // Die Zeichen selbst: rechts endet das letzte Zeichen VOR seinem Abstand.
+      const abstand = parseFloat(getComputedStyle(code).letterSpacing);
+      const links = text.left - k.left;
+      const rechts = (k.right) - (text.right - abstand);
+      return { links, rechts, abstand };
+    });
+    expect(lage.abstand).toBeGreaterThan(4);
+    expect(Math.abs(lage.links - lage.rechts)).toBeLessThan(2);
+  });
+
+  test('ein schmaler Kasten bricht um, statt den Code abzuschneiden', async ({ page }) => {
+    await mount(page);
+    const lauf = await page.locator('#code-narrow [role="group"]').evaluate((el) => ({
+      ueber: el.scrollWidth > el.clientWidth + 1,
+      hoch: (el.querySelector('[aria-hidden="true"]') as HTMLElement).getClientRects().length,
+    }));
+    expect(lauf.ueber, 'der Code läuft über die Kante').toBe(false);
+    expect(lauf.hoch, 'sechs Zeichen in 120 px müssen umbrechen').toBeGreaterThan(1);
+  });
+
+  test('ein Doppeltipp greift nur den sichtbaren Code, nicht die buchstabierte Fassung', async ({ page }) => {
+    await mount(page);
+    const auswahl = await page.locator('#code-plain .sr-only').evaluate((el) => getComputedStyle(el).userSelect);
+    expect(auswahl).toBe('none');
+  });
+});
+
 test.describe('Auswahl-Pillen gesperrt (0.1.15)', () => {
   test('die gesperrte Reihe steht sichtbar da und sagt, dass sie gesperrt ist', async ({ page }) => {
     await mount(page);

@@ -86,6 +86,7 @@ import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalend
 import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
+import CodeReadout from "./CodeReadout";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -974,7 +975,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   //   denied  — Server hat geantwortet und abgelehnt (401/403/400)
   //   retry   — 5× Code-Kollision, sonst nichts kaputt
   const [inviteCodeError, setInviteCodeError] = useState<"sign" | "offline" | "denied" | "retry" | null>(null);
-  const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
   // Aufgabe 1161: externer CalDAV-Feed pro Raum. Der angezeigte Zustand kam bis
@@ -14199,19 +14199,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
                                   </div>
                                 ) : inviteShortCode ? (
-                                  <div className="flex items-center justify-between bg-background rounded-xl px-4 py-2.5">
-                                    <span className="text-xl font-mono font-bold tracking-[0.3em] text-accent">{inviteShortCode}</span>
-                                    <button
-                                      onClick={async () => {
-                                        await navigator.clipboard.writeText(inviteShortCode);
-                                        setInviteCodeCopied(true);
-                                        setTimeout(() => setInviteCodeCopied(false), 2000);
-                                      }}
-                                      className="p-1.5 text-fg-muted hover:text-fg hover:bg-surface-2 rounded-lg transition-all"
-                                    >
-                                      {inviteCodeCopied ? <Check size={14} className="text-accent"  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
-                                    </button>
-                                  </div>
+                                  // Baustein 0.1.70 — mit Kopieren, der Code wird weitergeschickt.
+                                  <CodeReadout
+                                    value={inviteShortCode}
+                                    ariaLabel={t('spaces.inviteShortCodeTitle')}
+                                    copy
+                                  />
                                 ) : inviteCodeError ? (
                                   /* 1173: Der Grund steht dort, wo es nicht ging, und sagt, wer
                                      ihn auflösen kann (P14). Vorher stand hier für JEDEN Fehler

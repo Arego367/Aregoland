@@ -10,6 +10,7 @@ import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
+import CodeReadout from "./CodeReadout";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -174,7 +175,6 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const [shortCodeMs, setShortCodeMs] = useState(0);
   const [shortCodeLoading, setShortCodeLoading] = useState(false);
   const [shortCodeError, setShortCodeError] = useState("");
-  const [shortCodeCopied, setShortCodeCopied] = useState(false);
   // In-Flight-Sperre gegen doppeltes Registrieren (Auto-Effect + manueller Knopf):
   // `shortCodeLoading` allein reicht nicht (Closure-/Render-Verzug), sonst können
   // zwei `POST /code` rausgehen und ein verwaister Code 5 Min lang live bleiben.
@@ -779,24 +779,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 ) : shortCodeError ? (
                   <p className="text-sm text-danger text-center" role="alert">{shortCodeError}</p>
                 ) : shortCode ? (
-                  <div className={`flex items-center justify-between bg-background rounded-xl px-4 py-3 ${shortCodeExpired ? "opacity-40" : ""}`}>
-                    <span className="text-2xl font-mono font-bold tracking-[0.3em] text-accent" aria-label={shortCode.split("").join(" ")}>
-                      {shortCode}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(shortCode);
-                        setShortCodeCopied(true);
-                        setTimeout(() => setShortCodeCopied(false), 2000);
-                      }}
-                      disabled={shortCodeExpired}
-                      className="w-11 h-11 rounded-lg text-fg-muted hover:bg-surface-2 px-0"
-                      aria-label={t('common.copy')}
-                    >
-                      {shortCodeCopied ? <Check size={16} className="text-accent" aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                    </Button>
-                  </div>
+                  // Baustein 0.1.70: der Kontakt-Kurzcode wird verschickt und
+                  // durchgesagt — darum mit Kopieren; abgelaufen → `dimmed`.
+                  <CodeReadout
+                    value={shortCode}
+                    ariaLabel={t('qrScreen.shortCodeBoxTitle')}
+                    copy
+                    dimmed={shortCodeExpired}
+                  />
                 ) : null}
 
                 <p className="text-xs text-fg-muted text-center">{t('addContact.singleUse')}</p>
@@ -873,15 +863,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                       </div>
                       {deviceCoupleState === "sending" && deviceShownCode ? (
-                        // 1301ab: gleiche Optik wie in AddDeviceByQrCard und Code A beim Nest.
+                        // 1301ab: Baustein 0.1.70, wie in AddDeviceByQrCard.
                         <div className="space-y-3">
-                          <div className="rounded-xl border border-line bg-surface-2 p-4 text-center space-y-2">
-                            <p className="text-xs font-medium text-fg-muted">{t('settings.deviceAddCodeTitle')}</p>
-                            <p className="text-3xl font-mono font-bold tracking-[0.3em] text-fg select-all" aria-label={deviceShownCode.split('').join(' ')}>
-                              {deviceShownCode}
-                            </p>
-                            <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddCodeHint')}</p>
-                          </div>
+                          <CodeReadout
+                            value={deviceShownCode}
+                            label={t('settings.deviceAddCodeTitle')}
+                            hint={t('settings.deviceAddCodeHint')}
+                          />
                           <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
                             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                             <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>

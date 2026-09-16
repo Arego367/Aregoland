@@ -28,6 +28,7 @@ import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
+import CodeReadout from "../CodeReadout";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
@@ -230,16 +231,13 @@ export default function AddDeviceByQrCard({
         </NoticeBox>
       ) : state === 'code' && shownCode ? (
         // 1301ab: Der Code steht hier und NUR hier — wer den QR des neuen Geräts
-        // gesehen hat, kennt ihn nicht. Gleiche Optik wie Code A beim Nest
-        // (`AddNestCard`), damit „tipp das dort ein" überall gleich aussieht.
+        // gesehen hat, kennt ihn nicht. Baustein 0.1.70.
         <div className="space-y-3">
-          <div className="rounded-xl border border-line bg-surface-2 p-4 text-center space-y-2">
-            <p className="text-xs font-medium text-fg-muted">{t('settings.deviceAddCodeTitle')}</p>
-            <p className="text-3xl font-mono font-bold tracking-[0.3em] text-fg select-all" aria-label={shownCode.split('').join(' ')}>
-              {shownCode}
-            </p>
-            <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddCodeHint')}</p>
-          </div>
+          <CodeReadout
+            value={shownCode}
+            label={t('settings.deviceAddCodeTitle')}
+            hint={t('settings.deviceAddCodeHint')}
+          />
           <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
             <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>

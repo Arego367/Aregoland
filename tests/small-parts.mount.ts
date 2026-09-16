@@ -32,6 +32,7 @@ import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
 import ColorPicker from '@/app/components/ColorPicker';
 import ReadoutField from '@/app/components/ReadoutField';
+import CodeReadout from '@/app/components/CodeReadout';
 import IconPicker from '@/app/components/IconPicker';
 import ChoicePills from '@/app/components/ChoicePills';
 import Tabs from '@/app/components/Tabs';
@@ -444,6 +445,23 @@ function Harness() {
           copy: false,
         }),
       ),
+    ),
+
+    // ---- Code zum Weitergeben (0.1.70) ------------------------------------
+    // Drei Lagen: ohne Knopf (die Vorgabe), mit Knopf, abgelaufen. Dazu ein
+    // schmaler Kasten, an dem sich zeigt, ob ein Code umbricht statt über die
+    // Kante zu laufen.
+    React.createElement(
+      'div',
+      { key: 'codes', style: { width: 320, marginTop: 24 } },
+      React.createElement('div', { key: 'c1', id: 'code-plain' },
+        React.createElement(CodeReadout, { value: 'K7M2PQ', label: 'Code am neuen Gerät eintippen', hint: 'Erst dann wird verbunden.' })),
+      React.createElement('div', { key: 'c2', id: 'code-copy', className: 'mt-3' },
+        React.createElement(CodeReadout, { value: 'ZRTJ9Y', ariaLabel: 'Kurzcode', copy: true })),
+      React.createElement('div', { key: 'c3', id: 'code-dimmed', className: 'mt-3' },
+        React.createElement(CodeReadout, { value: 'HX4W8N', ariaLabel: 'Abgelaufener Kurzcode', copy: true, dimmed: true })),
+      React.createElement('div', { key: 'c4', id: 'code-narrow', className: 'mt-3', style: { width: 120 } },
+        React.createElement(CodeReadout, { value: 'ABCDEF', ariaLabel: 'Schmaler Kasten' })),
     ),
 
     // ---- Auswahl-Pillen, gesperrt (0.1.15) --------------------------------
