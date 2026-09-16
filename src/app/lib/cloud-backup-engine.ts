@@ -1753,6 +1753,19 @@ export async function runCloudRestore(
       // Und der Merker darunter ist ohnehin schon in Betrieb: {@link LOAD_STATE_KEY}
       // wird bei JEDEM Lauf geschrieben, auch mit `force` — nur GELESEN wird er
       // allein hier. Sein Name trägt damit heute echte Daten auf echten Geräten.
+      //
+      // DIE DATEN VERWAISEN SOFORT, DER SCHADEN BRAUCHT DEN ZWEIG — beides gemessen
+      // (Prüfer 1629be), an einem Bestands-Gerät mit Merker unter dem alten Namen:
+      //
+      //   force=false, heil       → übersprungen, der neuere lokale Stand bleibt
+      //   force=false, umbenannt  → Paket erneut angewandt, der lokale Stand weg
+      //   force=true,  heil       → angewandt
+      //   force=true,  umbenannt  → angewandt (KEIN Unterschied)
+      //
+      // Beim einzigen heutigen Aufrufer macht eine Umbenennung also gar nichts:
+      // `force` überspringt das Lesen ganz. Wer „trägt heute echte Daten" als
+      // „schadet heute" liest, schätzt die Dringlichkeit falsch ein — in die eine
+      // oder die andere Richtung.
       // Ein Halt im Prüflauf hält ihn fest (M23), genau wie M22 den Höchststand:
       // beide nehmen den Namen als Klartext auf der Prüf-Seite, sonst wäre eine
       // Umbenennung unsichtbar.

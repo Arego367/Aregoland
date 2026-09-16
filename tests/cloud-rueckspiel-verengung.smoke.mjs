@@ -445,6 +445,13 @@ ok('… und nennt den Grund', rBestand.unusedCandidates.some((c) => c.storageKey
 // Auch hier der Name als KLARTEXT statt der importierten Konstante — sonst misst
 // der Halt sich selbst und wäre gegen eine Umbenennung blind (dieselbe Falle wie
 // oben; gemessen: vor diesem Halt war eine Umbenennung 78 grün, 0 rot).
+//
+// WER M22/M23 VON HAND NACHMISST, baut den UMZUGS-Fall: Merker unter dem ALTEN
+// Namen, darauf die umbenannte Fassung. Eine in sich umbenannte Kopie schreibt und
+// liest denselben neuen Namen — heil und umbenannt kommen dann gleich heraus, und
+// das sieht aus wie „eine Umbenennung hat keine Folge". Dem Prüfer ist genau das
+// beim ersten Anlauf passiert (1629be); gemerkt hat er es nur, weil das Ergebnis
+// seiner Erwartung widersprach.
 const LOAD_MERKER_NAME = 'aregoland_cloud_backup_load_state';
 const cloudLoad = makeCloud('2026-09-07T00:00:00.000Z');
 const pfadLoad = backupObjectKey('Menschen', 'people', 'mein-pc');
