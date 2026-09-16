@@ -68,7 +68,14 @@ check("ältere Runde wird verworfen (LWW)", applyIncomingFamilyRound({ ...round,
 const newer = { ...round, guardianIds: [ME], updatedAt: new Date(Date.now() + 60_000).toISOString() };
 check("neuere Runde gewinnt (LWW)", applyIncomingFamilyRound(newer) === true && getFamilyRound(MIA).guardianIds.length === 1);
 check("kaputte Runde wird verworfen", applyIncomingFamilyRound({ ...round, guardianIds: "nope" }) === false);
+{
+  // Der erste Schritt zum Ausbau: eine Runde OHNE siblingIds ist ganz.
+  const { siblingIds: _weg, ...ohne } = { ...round, updatedAt: new Date(Date.now() + 90_000).toISOString() };
+  check("Runde ohne siblingIds wird angenommen (siblingIds-optional)", applyIncomingFamilyRound(ohne) === true);
+  check("… und ist die geltende Runde", getFamilyRound(MIA).updatedAt === ohne.updatedAt);
+}
 check("aufgeblähte Runde wird verworfen", applyIncomingFamilyRound({ ...newer, updatedAt: new Date(Date.now() + 120_000).toISOString(), siblingIds: Array.from({ length: 40 }, (_, i) => `x${i}`) }) === false);
+check("… auch mit falscher Form im Feld", applyIncomingFamilyRound({ ...newer, updatedAt: new Date(Date.now() + 130_000).toISOString(), siblingIds: "nope" }) === false);
 
 // 3) Pending: je Kind nur die neueste
 addFamilyRoundPending("room-1", round);

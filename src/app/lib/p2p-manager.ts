@@ -1260,7 +1260,8 @@ export interface FamilyRoundMessage {
   round: {
     childId: string;
     guardianIds: string[];
-    siblingIds: string[];
+    /** Immer leer — warum es noch reist und wann es weg kann: `family-round.ts`, `FamilyRound.siblingIds`. */
+    siblingIds?: string[];
     sentBy: string;
     updatedAt: string;
   };

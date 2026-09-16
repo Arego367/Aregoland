@@ -42,11 +42,28 @@ export interface FamilyRound {
   /** Die Verwalter des Kindes — autoritativ vom Kind selbst (getVerwalter). */
   guardianIds: string[];
   /**
-   * Immer leer, und nirgends gelesen. Steht nur noch da, weil ein Verwalter-Gerät
-   * auf älterem Stand eine Runde OHNE dieses Feld als kaputt verwirft — und dann
-   * den Mit-Verwalter nie erführe. Kein Versprechen: hier wird nichts nachgeliefert.
+   * Immer leer, und nirgends gelesen. Gesendet wird es nur noch, weil ein
+   * Verwalter-Gerät auf älterem Stand eine Runde OHNE dieses Feld als kaputt
+   * verwirft — und dann den Mit-Verwalter nie erführe. Kein Versprechen: hier
+   * wird nichts nachgeliefert. Dieser Stand nimmt eine Runde ohne das Feld an
+   * (Marke `siblingIds-optional` in {@link isValidRoundShape}).
+   *
+   * WANN ES WEG KANN — nachsehbar, nicht geschätzt: sobald jede ausgelieferte
+   * Fassung die Marke trägt. Im Repo-Wurzelordner liefert dann jede der drei
+   * Zeilen eine Zahl größer 0 (die Web-App trägt ohnehin immer den Stand von
+   * `main`):
+   *
+   *   for p in android windows linux; do
+   *     v=$(node -p "require('./versions.json').$p")
+   *     git show "$p-v$v:src/app/lib/family-round.ts" | grep -c "siblingIds-optional"
+   *   done
+   *
+   * und auf keinem Gerät der Konten läuft noch eine ältere Fassung (die Fassung
+   * steht in den Einstellungen des Geräts). Dann fällt das Feld hier, im
+   * Paket-Typ (`p2p-manager.ts`, `FamilyRoundMessage`), beim Senden
+   * (`computeOwnFamilyRound`) und in der Karte (`11 Kreis Modul.md`).
    */
-  siblingIds: string[];
+  siblingIds?: string[];
   sentBy: string;
   updatedAt: string;
 }
@@ -109,8 +126,13 @@ export function computeOwnFamilyRound(myDeviceId: string): FamilyRound | null {
 function isValidRoundShape(r: Partial<FamilyRound>): boolean {
   if (!r || typeof r.childId !== "string" || !r.childId) return false;
   if (!Array.isArray(r.guardianIds) || !r.guardianIds.every((x) => typeof x === "string" && x)) return false;
-  if (!Array.isArray(r.siblingIds) || !r.siblingIds.every((x) => typeof x === "string" && x)) return false;
-  if (r.guardianIds.length > 8 || r.siblingIds.length > 32) return false;
+  // siblingIds-optional: fehlt das Feld, ist die Runde trotzdem ganz. Ist es da,
+  // gelten dieselben Grenzen wie früher (eine aufgeblähte Runde bleibt draußen).
+  if (r.siblingIds !== undefined) {
+    if (!Array.isArray(r.siblingIds) || !r.siblingIds.every((x) => typeof x === "string" && x)) return false;
+    if (r.siblingIds.length > 32) return false;
+  }
+  if (r.guardianIds.length > 8) return false;
   return typeof r.updatedAt === "string";
 }
 
