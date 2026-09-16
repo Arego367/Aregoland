@@ -13,6 +13,7 @@
  * und zieht Fern-Sync live nach.
  */
 
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
@@ -44,7 +45,7 @@ import { MEAL_PLAN_CHANGED_EVENT } from "@/app/lib/meal-plan";
 import { RECIPES_CHANGED_EVENT } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { resolveMemberName, ownDisplayName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolvePeerLabel, ownShareableName, resolveKnownShareableName } from "@/app/lib/app-helpers";
 
 /** Inline-Formular für einen manuellen Eintrag: Name (Pflicht) + Laden + Menge. */
 function AddItemForm({ onDone }: { onDone: () => void }) {
@@ -114,7 +115,7 @@ function ShoppingRow({
 }: {
   item: ShoppingItem;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
 }) {
   const { t } = useTranslation();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -309,11 +310,11 @@ function ShareSection({ myDeviceId }: { myDeviceId: string }) {
               <button
                 key={c.deviceId}
                 type="button"
-                onClick={() => addShoppingMember(c.deviceId, c.displayName)}
+                onClick={() => addShoppingMember(c.deviceId, resolveKnownShareableName(c.deviceId) ?? NO_NAME)}
                 className="w-full flex items-center gap-2 min-h-[44px] px-3 rounded-lg bg-surface border border-line text-sm text-fg text-left hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Plus size={16} className="text-accent shrink-0" aria-hidden="true" />
-                <span className="truncate">{c.displayName || t("menschen.unknownLabel")}</span>
+                <span className="truncate">{resolvePeerLabel(c.deviceId, c.displayName)}</span>
               </button>
             ))
           )}
@@ -330,7 +331,9 @@ export default function ShoppingListManager({ onClose }: { onClose: () => void }
 
   const identity = useMemo(() => loadIdentity(), []);
   const myDeviceId = identity?.deviceId ?? "";
-  const myName = useMemo(() => ownDisplayName(), []);
+  // Wer etwas gekauft hat, reist mit der Liste an den Haushalt — der eigene
+  // Name ohne Platzhalter (0.1.60).
+  const myName = useMemo(() => ownShareableName(), []);
 
   // Beim Öffnen aus dem Essensplan neu rechnen; danach nur noch Anzeige nachziehen.
   useEffect(() => {

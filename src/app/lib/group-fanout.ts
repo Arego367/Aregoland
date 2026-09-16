@@ -30,6 +30,7 @@
  * Und weil es hier liegt statt in einer React-Komponente, misst der Prüflauf
  * (`tests/group-leave-fanout.smoke.mjs`) den ECHTEN Weg statt eines Nachbaus.
  */
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
 import {
@@ -51,7 +52,7 @@ export interface GroupFanoutTarget {
 /** Was der Absender beisteuert — mehr braucht der Fanout nicht. */
 export interface GroupFanoutSender {
   deviceId: string;
-  displayName: string;
+  displayName: ShareableName;
 }
 
 /** Der Ereignis-Teil, den der Aufrufer mitbringt; den Rahmen baut der Fanout. */

@@ -1,3 +1,4 @@
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
@@ -62,7 +63,7 @@ import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
-import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
@@ -168,7 +169,7 @@ import { CALENDAR_EVENTS_KEY as STORAGE_KEY } from "@/app/lib/calendar-events-st
  * rein lokal (`contact-notes.ts`) und darf da nicht hinein. Für alles, was nur
  * angezeigt wird, gibt es {@link pickerLabel}.
  */
-function pickerName(deviceId: string, snapshot?: string): string {
+function pickerName(deviceId: string, snapshot?: string): ShareableName {
   return resolvePeerName(deviceId, snapshot);
 }
 
@@ -2129,7 +2130,9 @@ export default function CalendarScreen({
   const handleCreateTask = (patch: TaskEditorPatch) => {
     const identity = loadIdentity();
     const myDeviceId = identity?.deviceId ?? "";
-    const myName = identity?.displayName ?? "";
+    // Der eigene Name reist mit (Einladung, Mitglieder-Liste): eigener Name,
+    // sonst AL-ID, nie der rohe Blob-Wert und nie „Unbekannt" (0.1.60).
+    const myName = ownShareableName();
     if (!myDeviceId) return;
     const contacts = loadContacts();
     const lists = loadTaskLists();
@@ -2214,7 +2217,9 @@ export default function CalendarScreen({
   const handleCreateBlockerTask = (draft: { title: string; listId?: string }) => {
     const identity = loadIdentity();
     const myDeviceId = identity?.deviceId ?? "";
-    const myName = identity?.displayName ?? "";
+    // Der eigene Name reist mit (Einladung, Mitglieder-Liste): eigener Name,
+    // sonst AL-ID, nie der rohe Blob-Wert und nie „Unbekannt" (0.1.60).
+    const myName = ownShareableName();
     // Gleicher Guard wie handleCreateTask: ohne Identity entsteht auch die
     // Hauptaufgabe nie — sonst blieben verwaiste Draft-Einträge zurück.
     if (!myDeviceId) return undefined;
@@ -2275,7 +2280,9 @@ export default function CalendarScreen({
   const handleCreateList = (patch: TaskListEditorPatch): TaskList | undefined => {
     const identity = loadIdentity();
     const myDeviceId = identity?.deviceId ?? "";
-    const myName = identity?.displayName ?? "";
+    // Der eigene Name reist mit (Einladung, Mitglieder-Liste): eigener Name,
+    // sonst AL-ID, nie der rohe Blob-Wert und nie „Unbekannt" (0.1.60).
+    const myName = ownShareableName();
     if (!myDeviceId) return undefined;
     const contacts = loadContacts();
     const list = addTaskList({ title: patch.title });
@@ -2489,7 +2496,7 @@ export default function CalendarScreen({
         proposalId: generateId(),
         proposalGroupId,
         childDeviceId: me.deviceId,
-        childName: me.displayName,
+        childName: ownShareableName(),
         parentDeviceId: guardianId,
         title: draft.title,
         date: draft.date,
@@ -2530,7 +2537,7 @@ export default function CalendarScreen({
         organizerDeviceId: me.deviceId,
         invitees: [{
           deviceId: entry.childDeviceId,
-          displayName: entry.childName ?? entry.childDeviceId,
+          displayName: entry.childName ?? NO_NAME,
           status: 'accepted',
         }],
       });
@@ -2599,7 +2606,7 @@ export default function CalendarScreen({
             organizerDeviceId: detail.parentDeviceId,
             invitees: [{
               deviceId: detail.parentDeviceId,
-              displayName: detail.parentName || detail.parentDeviceId,
+              displayName: wireName(detail.parentName),
               status: 'accepted',
             }],
           });
@@ -8387,7 +8394,7 @@ function ConflictModal({
               {altProposals.map((p) => (
                 <div key={p.proposalId} className="rounded-xl bg-warning-soft border border-warning/30 p-3">
                   <div className="text-xs text-warning font-bold mb-1">
-                    {p.kind === 'counter' ? t('calendar.altKindCounter') : t('calendar.altKindDecline')} — {p.fromName}
+                    {p.kind === 'counter' ? t('calendar.altKindCounter') : t('calendar.altKindDecline')} — {pickerLabel(p.fromDeviceId, p.fromName)}
                   </div>
                   {p.kind === 'counter' && p.counterDate && p.counterStartTime && (
                     <div className="text-sm text-fg">

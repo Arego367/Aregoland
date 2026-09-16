@@ -15,6 +15,7 @@
  * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
  * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
  */
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
@@ -23,7 +24,7 @@ import { syncBackfillOnce } from "@/app/lib/sync-backfill";
 
 export interface CostParticipant {
   deviceId: string;
-  name: string;
+  name: ShareableName;
   /** Nur bei `splitMode: 'shares'` relevant (Standard 1). */
   shares?: number;
 }
@@ -34,7 +35,7 @@ export interface Expense {
   note: string;
   amountCents: number;
   payerDeviceId: string;
-  payerName: string;
+  payerName: ShareableName;
   participants: CostParticipant[];
   splitMode: "equal" | "shares";
   receiptId?: string;
@@ -52,10 +53,10 @@ export interface Settlement {
   groupId: string;
   /** Schuldner (zahlt zurück). */
   fromDeviceId: string;
-  fromName: string;
+  fromName: ShareableName;
   /** Gläubiger (bekommt zurück, bestätigt). */
   toDeviceId: string;
-  toName: string;
+  toName: ShareableName;
   amountCents: number;
   status: SettlementStatus;
   createdBy: string;
@@ -151,7 +152,7 @@ export function createExpense(
     note: string;
     amountCents: number;
     payerDeviceId: string;
-    payerName: string;
+    payerName: ShareableName;
     participants: CostParticipant[];
     splitMode: "equal" | "shares";
     receiptId?: string;
@@ -197,8 +198,8 @@ export function removeExpense(id: string): Expense | null {
 /** Schuldner meldet „bezahlt" (Ausgleich `claimed`). */
 export function claimSettlement(
   groupId: string,
-  from: { deviceId: string; name: string },
-  to: { deviceId: string; name: string },
+  from: { deviceId: string; name: ShareableName },
+  to: { deviceId: string; name: ShareableName },
   amountCents: number,
   me: { deviceId: string },
 ): Settlement {
@@ -343,7 +344,7 @@ function sanitizeParticipants(p: unknown): CostParticipant[] {
       seen.add(x.deviceId);
       out.push({
         deviceId: x.deviceId,
-        name: typeof x.name === "string" ? x.name : "",
+        name: wireName(x.name),
         shares: typeof x.shares === "number" ? x.shares : undefined,
       });
     }
@@ -391,7 +392,7 @@ export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolea
       note: typeof i.note === "string" ? i.note : "—",
       amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
       payerDeviceId: typeof i.payerDeviceId === "string" ? i.payerDeviceId : "",
-      payerName: typeof i.payerName === "string" ? i.payerName : "",
+      payerName: wireName(i.payerName),
       participants: sanitizeParticipants(i.participants),
       splitMode: i.splitMode === "shares" ? "shares" : "equal",
       receiptId: typeof i.receiptId === "string" ? i.receiptId : undefined,
@@ -407,9 +408,9 @@ export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolea
   const clean: Settlement = {
     ...base,
     fromDeviceId: typeof i.fromDeviceId === "string" ? i.fromDeviceId : "",
-    fromName: typeof i.fromName === "string" ? i.fromName : "",
+    fromName: wireName(i.fromName),
     toDeviceId: typeof i.toDeviceId === "string" ? i.toDeviceId : "",
-    toName: typeof i.toName === "string" ? i.toName : "",
+    toName: wireName(i.toName),
     amountCents: typeof i.amountCents === "number" ? Math.max(0, Math.round(i.amountCents)) : 0,
     status: i.status === "confirmed" ? "confirmed" : "claimed",
   };

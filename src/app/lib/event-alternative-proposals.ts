@@ -7,6 +7,7 @@
  * ob er den Vorschlag übernimmt (verschiebt) oder ignoriert.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 const INBOX_KEY = localKey("aregoland_calendar_alt_proposals_inbox", {
   stays: "unserved",
@@ -19,7 +20,7 @@ export interface ReceivedEventAlternativeProposal {
   proposalId: string;
   eventId: string;
   fromDeviceId: string;
-  fromName: string;
+  fromName: ShareableName;
   kind: AltProposalKind;
   counterDate?: string;
   counterStartTime?: string;

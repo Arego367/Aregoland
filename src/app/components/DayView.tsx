@@ -109,7 +109,7 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { resolveMemberName, resolvePeerName, resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -367,7 +367,7 @@ export default function DayView({
   // 1187: der eigene Name für alles, was mitreist — sonst die AL-ID. Der rohe
   // Blob-Wert ist bei einem Konto ohne Namen leer (961), und leer stünde beim
   // Empfänger als namenlose Zeile.
-  const myName = ownKnownDisplayName() ?? "";
+  const myName = ownShareableName();
 
   // Kontakt-Picker für Mitglieder-Auswahl (1108d).
   //
@@ -527,10 +527,10 @@ export default function DayView({
         const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(prev ?? {
           // 1187: nie der Anfang einer Geräte-Kennung als Name — diese Zeile
-          // reist mit der Aufgabe an alle Mitglieder. `||` statt `??`, damit
-          // auch ein leerer Kontakt-Name auf die Auflösung fällt.
+          // reist mit der Aufgabe an alle Mitglieder. Ein leerer Kontakt-Name
+          // fällt in `resolvePeerName` auf die Auflösung.
           deviceId: id,
-          name: contact?.displayName || resolvePeerName(id),
+          name: resolvePeerName(id, contact?.displayName),
           status: 'open',
           updatedAt: stamp,
         });
@@ -950,9 +950,9 @@ export default function DayView({
         // stand dort sonst dauerhaft als „Name" (und damit in jeder Anzeige).
         // Die Kaskade endet bei AL-ID bzw. Platzhalter, und `resolvePeerName`
         // hält meinen rein lokalen Spitznamen aus dem Versand raus.
-        // 1187: `||` statt `??` — ein Kontakt ohne Namen liefert den leeren
-        // String, den `??` durchgelassen hätte.
-        members.push({ deviceId: memberId, name: c?.displayName || resolvePeerName(memberId), role: 'editor' });
+        // 1187: ein Kontakt ohne Namen liefert den leeren String — der fällt
+        // in `resolvePeerName` auf die Auflösung.
+        members.push({ deviceId: memberId, name: resolvePeerName(memberId, c?.displayName), role: 'editor' });
       }
       const updatedList = setListMembers(id, members);
       const listMsg: TaskListInviteMessage = {

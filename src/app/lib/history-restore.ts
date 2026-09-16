@@ -44,6 +44,7 @@
  * ({@link RESTORE_TTL_MS}). Ungefragt hereingereichter Verlauf fällt weg.
  */
 
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import {
   loadHistory,
   saveHistory,
@@ -54,7 +55,6 @@ import { getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { writeLocal, type LocalKey, localKey, localKeyFamily } from "@/app/lib/local-store";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
@@ -163,8 +163,12 @@ export interface IncomingRestoreRequest {
   transportRoomId: string;
   /** Aregoland-ID des fragenden Geräts. */
   fromDeviceId: string;
-  /** Anzeigename für die Frage im Chat. */
-  fromName: string;
+  /**
+   * Der mitgereiste Name des Fragenden — ein Schnappschuss, kein Name. Angezeigt
+   * wird er über `resolvePeerLabel` beim Rendern (0.1.60), damit mein Spitzname
+   * und ein später gelernter Name greifen.
+   */
+  fromName: ShareableName;
   receivedAt: number;
 }
 
@@ -384,7 +388,7 @@ export function noteIncomingRestoreRequest(input: {
   canonicalRoomId: string;
   transportRoomId: string;
   fromDeviceId: string;
-  fromName?: string;
+  fromName?: ShareableName;
 }): boolean {
   const { requestId, canonicalRoomId, transportRoomId, fromDeviceId } = input;
   if (!requestId || !canonicalRoomId || !fromDeviceId) return false;
@@ -399,7 +403,7 @@ export function noteIncomingRestoreRequest(input: {
     roomId: canonicalRoomId,
     transportRoomId,
     fromDeviceId,
-    fromName: name && name !== fromDeviceId ? name : resolveSenderDisplayName(fromDeviceId),
+    fromName: wireName(name && name !== fromDeviceId ? name : ""),
     receivedAt: Date.now(),
   });
   saveIncoming(list);

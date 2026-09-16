@@ -11,6 +11,7 @@
  * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
  * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
  */
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -21,7 +22,7 @@ export interface BringItem {
   id: string;
   label: string;
   claimedByDeviceId?: string;
-  claimedByName?: string;
+  claimedByName?: ShareableName;
   /** LWW-Stempel je Posten (Claim, Umbenennen, Entfernen). */
   updatedAt: string;
   removed?: boolean;
@@ -146,7 +147,7 @@ export function addBringItem(listId: string, label: string): BringList | null {
 export function setBringClaim(
   listId: string,
   itemId: string,
-  claimer: { deviceId: string; name: string } | null,
+  claimer: { deviceId: string; name: ShareableName } | null,
 ): BringList | null {
   const now = new Date().toISOString();
   return mutateList(listId, (l) => ({

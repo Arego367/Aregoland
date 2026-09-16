@@ -11,6 +11,7 @@
  * eigene Stimme; zwei gleichzeitige Stimmen verschiedener Wähler überleben
  * beide, dieselbe Person überschreibt ihre alte Stimme mit der neueren.
  */
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -24,7 +25,7 @@ export interface PollOption {
 
 export interface PollVote {
   voterDeviceId: string;
-  voterName: string;
+  voterName: ShareableName;
   /** Gewählte Options-Ids: Einzelwahl = 0/1 Eintrag, Mehrfachwahl = 0..n. */
   optionIds: string[];
   /** LWW-Stempel je Wähler. */
@@ -155,7 +156,7 @@ export function isPollClosed(poll: Poll): boolean {
 export function castVote(
   pollId: string,
   optionIds: string[],
-  me: { deviceId: string; name: string },
+  me: { deviceId: string; name: ShareableName },
 ): Poll | null {
   const now = new Date().toISOString();
   return mutatePoll(pollId, (p) => {

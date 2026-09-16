@@ -36,6 +36,7 @@
  * Bestand `string[]` aus 1108c wird in `loadTasks()` lazy migriert.
  */
 
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type {
   Task,
   TaskDependency,
@@ -68,6 +69,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownShareableName } from "@/app/lib/app-helpers";
 import type {
   TaskInviteRevokeMessage,
   TaskListInviteRevokeMessage,
@@ -343,7 +345,7 @@ function dispatchInviteRemovalMessages(task: Task): void {
       _t: "task_invite_decline",
       taskId: task.id,
       deviceId: myEntry?.deviceId ?? me.deviceId,
-      name: myEntry?.name ?? me.displayName,
+      name: myEntry?.name ?? ownShareableName(),
       updatedAt: nowIso(),
     };
     const recipients = Array.from(new Set([task.invitedBy, ...others]));
@@ -1241,7 +1243,7 @@ export function isInvitedTask(task: Task): boolean {
 export function setLocalMemberStatus(
   taskId: string,
   deviceId: string,
-  name: string,
+  name: ShareableName,
   status: TaskStatus,
   snoozedUntil?: string,
 ): Task | undefined {
@@ -1361,7 +1363,7 @@ function ownDeviceIds(): Set<string> {
 export function reportLocalApproval(
   taskId: string,
   deviceId: string,
-  name: string,
+  name: ShareableName,
   report: TaskApprovalReport,
   occDate?: string,
 ): Task | undefined {
@@ -1443,7 +1445,7 @@ export function reportLocalApproval(
  */
 export function applyRemoteApprovalReport(
   taskId: string,
-  member: { deviceId: string; name: string; updatedAt: string },
+  member: { deviceId: string; name: ShareableName; updatedAt: string },
   report: TaskApprovalReport,
   occDate?: string,
 ): boolean {
@@ -1717,7 +1719,7 @@ function mergeApprovedDates(
 export function applyReceivedInvite(
   incoming: Task,
   myDeviceId: string,
-  myName: string,
+  myName: ShareableName,
   senderDeviceId: string,
   /**
    * Ist der Absender das (etablierte) Urheber-Konto? Nur dann darf ein Invite
@@ -2207,7 +2209,7 @@ export function setListMembers(
 export function applyReceivedListInvite(
   incoming: TaskList,
   myDeviceId: string,
-  myName: string,
+  myName: ShareableName,
   senderDeviceId: string,
   /**
    * Gehört der (kanal-gebundene) Absender zum Konto des übergebenen Urhebers?
@@ -2228,7 +2230,7 @@ export function applyReceivedListInvite(
   const idx = stored.findIndex((l) => l.id === incoming.id);
   const members = (incoming.invitedMembers ?? []).slice();
   if (!members.find((m) => m.deviceId === myDeviceId)) {
-    members.push({ deviceId: myDeviceId, name: '', role: 'editor' });
+    members.push({ deviceId: myDeviceId, name: NO_NAME, role: 'editor' });
   }
   const meta: StoredTaskList = {
     id: incoming.id,

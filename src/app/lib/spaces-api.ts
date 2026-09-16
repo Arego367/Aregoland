@@ -5,6 +5,7 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
@@ -1268,7 +1269,7 @@ export interface SpaceSyncPayload {
   // Empfänger prüft die Kette lokal (`space-member-devices.ts`), bevor er sie
   // übernimmt — ungeprüft wird das Feld beim Merge abgeschnitten. Optional/
   // abwärtskompatibel: ohne das Feld ist es ein Ein-Geräte-Mitglied wie bisher.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant; memberDevices?: import('./spaces-domain').SpaceMemberDevices }[];
+  members: { deviceId: string; displayName: ShareableName; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant; memberDevices?: import('./spaces-domain').SpaceMemberDevices }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen

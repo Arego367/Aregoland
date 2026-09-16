@@ -9,6 +9,7 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -36,7 +37,7 @@ import {
  */
 export interface MomentHeart {
   deviceId: string;
-  name: string;
+  name: ShareableName;
   at: string;
   on?: boolean;
 }
@@ -50,7 +51,7 @@ export function activeHearts(moment: Moment): MomentHeart[] {
 export interface MomentComment {
   id: string;
   authorDeviceId: string;
-  authorName: string;
+  authorName: ShareableName;
   text: string;
   createdAt: string;
 }
@@ -103,7 +104,7 @@ export interface Moment extends MomentWire {
    * (Text, Medien, Herzen, Kommentare) fällt dabei weg — was bleibt, ist die
    * leere Stelle mit ihrer Zeile.
    */
-  removedBy?: { name: string; at: string };
+  removedBy?: { name: ShareableName; at: string };
   /**
    * Die `groupId` ist BEGLAUBIGT — nur dann darf sie Autorität begründen (11.27).
    * Gesetzt wird sie an genau zwei Stellen, beide mit frischer Prüfung im Rücken:
@@ -753,11 +754,11 @@ function newMomentId(): string {
  */
 export async function addOwnMoment(input: {
   authorDeviceId: string;
-  authorName: string;
+  authorName: ShareableName;
   text: string;
   photo?: string;
   video?: string;
-  recipients: { deviceId: string; name: string }[];
+  recipients: { deviceId: string; name: ShareableName }[];
   /** Die Gruppe, in der gepostet wird — der Zuordnungs-Anker (siehe unten). */
   groupId?: string;
   /**
@@ -1054,7 +1055,7 @@ function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): MomentBl
 /** Eigenes Herz setzen/zurücknehmen — liefert die Wire-Reaktion für den Fanout. */
 export function setOwnMomentHeart(
   momentId: string,
-  me: { deviceId: string; name: string },
+  me: { deviceId: string; name: ShareableName },
   on: boolean,
 ): MomentAction<MomentReactMessage> {
   const at = new Date().toISOString();
@@ -1080,7 +1081,7 @@ export function applyMomentReaction(msg: MomentReactMessage, transportPeerId: st
 /** Eigenen Kommentar anlegen — liefert die Wire-Nachricht für den Fanout. */
 export function addOwnMomentComment(
   momentId: string,
-  me: { deviceId: string; name: string },
+  me: { deviceId: string; name: ShareableName },
   text: string,
 ): MomentAction<MomentCommentMessage> {
   const trimmed = text.trim();
@@ -1308,7 +1309,7 @@ export function mayModerateGroup(groupId: string | null | undefined, deviceId: s
  * löschen). Ohne sie verschwände sein Beitrag wortlos, er stellte ihn wieder ein
  * und erführe nie, warum.
  */
-function markMomentRemoved(momentId: string, byName: string): boolean {
+function markMomentRemoved(momentId: string, byName: ShareableName): boolean {
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === momentId);
   if (idx < 0) return false;
@@ -1337,7 +1338,7 @@ function markMomentRemoved(momentId: string, byName: string): boolean {
  * (961) wird verworfen, sonst stünde beim Verfasser eine Kennung statt eines
  * Menschen.
  */
-function removerDisplayName(groupId: string, transportPeerId: string, claimed: string | undefined): string {
+function removerDisplayName(groupId: string, transportPeerId: string, claimed: string | undefined): ShareableName {
   const mirrored = loadGroupMembers(groupId).find(
     (m) => m.deviceId === transportPeerId || isSenderAccountProven(m.deviceId, transportPeerId),
   )?.displayName;
@@ -1345,7 +1346,7 @@ function removerDisplayName(groupId: string, transportPeerId: string, claimed: s
     const trimmed = (name ?? "").trim();
     return trimmed && !isDeviceId(trimmed) ? trimmed : "";
   };
-  return usable(mirrored) || usable(claimed);
+  return wireName(usable(mirrored) || usable(claimed));
 }
 
 /**
@@ -1400,7 +1401,7 @@ export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerI
 type RevokeVerdict =
   | { kind: "no" }
   | { kind: "drop" }
-  | { kind: "mark"; byName: string };
+  | { kind: "mark"; byName: ShareableName };
 
 function revokeVerdict(
   stored: Moment,
@@ -1458,7 +1459,7 @@ function revokeArchivedMoment(
  * Die Entfernungs-Zeile auf eine KALTE Fassung legen — der Verfasser behält die
  * Stelle, der Inhalt fällt weg (11.27). Rumpf ohne Reihe, siehe oben.
  */
-async function applyRemovalToArchived(stored: Moment, byName: string): Promise<void> {
+async function applyRemovalToArchived(stored: Moment, byName: ShareableName): Promise<void> {
   if (stored.removedBy) return;
   const at = stampAfter(stored.updatedAt);
   await archiveMoments([keepRemovedEmpty({ ...stored, updatedAt: at, removedBy: { name: byName, at } })]);
@@ -1478,7 +1479,7 @@ async function applyRemovalToArchived(stored: Moment, byName: string): Promise<v
  * Derselbe Grund wie bei {@link removeMomentLocal} — eine Entfernung, die nur
  * einen der beiden Bestände trifft, ist keine.
  */
-function markArchivedRemoved(momentId: string, byName: string): Promise<void> {
+function markArchivedRemoved(momentId: string, byName: ShareableName): Promise<void> {
   return queueArchiveWork(async () => {
     const stored = await readArchivedMoment(momentId);
     if (stored) await applyRemovalToArchived(stored, byName);

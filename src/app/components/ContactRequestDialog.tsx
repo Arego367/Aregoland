@@ -95,7 +95,8 @@ export function ContactRequestDialog({
               <AlertDialogTitle className="text-xl font-bold text-fg">
                 {name}
               </AlertDialogTitle>
-              <p className="text-sm text-fg-muted font-mono mt-1 break-all">{request.alId ?? t('profile.idPending')}</p>
+              {/* 0.1.60: bei einem Fremden lädt nichts nach — „AL-ID unbekannt", nicht „Wird geladen …" (P16). */}
+              <p className={`text-sm text-fg-muted mt-1 break-all ${request.alId ? 'font-mono' : ''}`}>{request.alId ?? t('profile.alIdUnknown')}</p>
             </div>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactRequest.body', { name })}

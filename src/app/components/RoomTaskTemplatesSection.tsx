@@ -27,6 +27,7 @@ import { fanOutRoomTaskUpsert } from "@/app/lib/room-tasks";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import type { RoomTaskTemplate, RoomTaskTemplateItem } from "@/app/types";
+import { memberDisplayName } from "@/app/lib/spaces-domain";
 
 // ── RoomTaskTemplatesSection ───────────────────────────────────────────────
 //
@@ -693,7 +694,7 @@ function ApplySheet({
                                 : "bg-background border-line text-fg-muted hover:text-fg"
                             }`}
                           >
-                            {m.displayName}
+                            {memberDisplayName(m)}
                           </button>
                         );
                       })}

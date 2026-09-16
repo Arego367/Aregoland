@@ -22,6 +22,7 @@
  * beim Konto-Zurücksetzen räumt den Key mit.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 const KEY = localKey("aregoland_contact_shares", {
   travels: "sender",
@@ -32,11 +33,11 @@ export interface IncomingContactShare {
   /** Aregoland-ID der empfohlenen Person (A) — das Ziel einer späteren Anfrage. */
   recommendedDeviceId: string;
   /** Anzeigename der empfohlenen Person. */
-  recommendedDisplayName: string;
+  recommendedDisplayName: ShareableName;
   /** Aregoland-ID des Empfehlenden (X). */
   fromDeviceId: string;
   /** Anzeigename des Empfehlenden. */
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
   /** 1377f: öffentlicher Identitäts-Schlüssel der empfohlenen Person, wie der

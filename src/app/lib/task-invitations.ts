@@ -13,6 +13,7 @@
  *     die anderen Eingeladenen + den ursprünglichen Sender.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import type {
   P2PManager,
@@ -42,6 +43,7 @@ import {
   loadTaskLists,
 } from "@/app/lib/tasks";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownShareableName } from "@/app/lib/app-helpers";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { isProvenKinship } from "@/app/lib/group-actor-proof";
@@ -512,7 +514,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_invite",
       taskId: task.id,
       senderDeviceId: me.deviceId,
-      senderName: me.displayName,
+      senderName: ownShareableName(),
       task,
       members: task.invitedMembers ?? [],
     }));
@@ -534,7 +536,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_status_update",
       taskId: task.id,
       deviceId: me.deviceId,
-      name: me.displayName,
+      name: ownShareableName(),
       status: mine.status,
       updatedAt: mine.updatedAt,
     });
@@ -555,7 +557,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       _t: "task_list_invite",
       listId: list.id,
       senderDeviceId: me.deviceId,
-      senderName: me.displayName,
+      senderName: ownShareableName(),
       list,
     }));
     if (ok) markPacketSent(key);
@@ -581,7 +583,7 @@ export function registerTaskContactRebuilders(manager: P2PManager): void {
       listId,
       taskId,
       deviceId: me.deviceId,
-      name: me.displayName,
+      name: ownShareableName(),
       status: mine.status,
       updatedAt: mine.updatedAt,
     });
@@ -876,7 +878,7 @@ export function isSenderProvenByActorProof(
 export function handleTaskInvite(
   msg: TaskInviteMessage,
   myDeviceId: string,
-  myName: string,
+  myName: ShareableName,
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
@@ -978,7 +980,7 @@ export function handleTaskApprovalDecision(
 export function handleTaskListInvite(
   msg: TaskListInviteMessage,
   myDeviceId: string,
-  myName: string,
+  myName: ShareableName,
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;

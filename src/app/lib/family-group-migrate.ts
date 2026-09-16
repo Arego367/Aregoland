@@ -26,6 +26,7 @@
  * Rein lokal, kein Server, kein P2P. Idempotent: nach dem ersten Lauf findet
  * die Funktion nichts mehr und tut nichts.
  */
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import {
   loadGroupMeta,
@@ -117,16 +118,19 @@ function dropOpenFamilyShares(): void {
 
 /**
  * Macht aus jeder Familien-Gruppe eine normale Gruppe. `resolveName` liefert den
- * Anzeigenamen zu einer Geräte-Kennung (der Aufrufer reicht ihn herein, damit
- * dieses Modul keinen UI-Resolver zieht), `ownName` meinen eigenen Namen,
+ * Namen zu einer Geräte-Kennung (der Aufrufer reicht ihn herein, damit dieses
+ * Modul keinen UI-Resolver zieht) — und zwar die SENDE-Fassung: die Mitglieder-
+ * Liste und der Karten-Name gehen mit der nächsten Aufnahme als `group_announce`
+ * an alle, mein lokaler Spitzname darf darin nicht stehen (0.1.60). `ownName`
+ * ist mein eigener Name,
  * `formatFamilyName` den Karten-Namen aus dem Ersteller („Familie von X") für
  * einen Datensatz, der noch gar keine Karte hatte. Liefert true, wenn etwas
  * umgestellt wurde.
  */
 export function migrateFamilyGroupsToNormalGroups(
   myDeviceId: string,
-  resolveName: (deviceId: string) => string,
-  ownName: string,
+  resolveName: (deviceId: string) => ShareableName,
+  ownName: ShareableName,
   formatFamilyName: (creatorName: string) => string,
 ): boolean {
   if (!myDeviceId) return false;

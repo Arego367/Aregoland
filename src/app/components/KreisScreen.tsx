@@ -1,3 +1,4 @@
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -177,9 +178,9 @@ import {
 } from "@/app/lib/group-attachments";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
-import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
+import { getVerwalter, isChildAccount, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveSenderDisplayName, ownDisplayName, resolveMemberName, resolveKnownMemberName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, ownDisplayName, ownShareableName, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
@@ -1074,7 +1075,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (moment: Moment, on: boolean) => {
       if (!identity) return;
       setMomentError(null);
-      const result = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, on);
+      const result = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownShareableName() }, on);
       // Nichts gespeichert heißt: nichts gesendet. Ein Herz, das nur bei den
       // anderen ankäme, stünde hier beim nächsten Blick nicht da (1381).
       if ("blocked" in result) {
@@ -1095,7 +1096,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (moment: Moment, text: string) => {
       if (!identity) return false;
       setMomentError(null);
-      const result = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, text);
+      const result = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownShareableName() }, text);
       if ("blocked" in result) {
         // `empty` ist kein Fehler — da war schlicht nichts zu senden.
         if (result.blocked !== "empty") {
@@ -1173,7 +1174,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         momentId: moment.id,
         authorDeviceId: moment.authorDeviceId,
         deletedAt: new Date().toISOString(),
-        removedBy: { name: ownDisplayName() },
+        removedBy: { name: ownShareableName() },
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-revoke", {
@@ -1395,14 +1396,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "bring") {
                     sections.push(
                       <GroupBringSection key="bring" lists={loadBringLists(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
                         canAdd={canContribute} onCreate={() => setComposeBring(chat)} onAnnounce={announceBring}
                         onHide={() => hideArea("bring")} groupName={chat.name} />,
                     );
                   } else if (area === "polls") {
                     sections.push(
                       <GroupPollSection key="polls" polls={loadPolls(chat.id)}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
                         canAdd={canContribute} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
                     );
@@ -1427,7 +1428,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "costs") {
                     sections.push(
                       <GroupCostSection key="costs" groupId={chat.id}
-                        myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
+                        myDeviceId={identity?.deviceId ?? ""} myName={ownShareableName()}
                         canAdd={canContribute} onCreate={() => setComposeCost(chat)} onAnnounce={announceCostTo}
                         onHide={() => hideArea("costs")} groupName={chat.name} />,
                     );
@@ -1604,7 +1605,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <AdaptiveSheet
         open={momentView !== null}
         onClose={() => setMomentView(null)}
-        ariaLabel={momentView ? t("kreis.openPostAria", { author: momentView.authorName }) : undefined}
+        ariaLabel={momentView ? t("kreis.openPostAria", { author: momentAuthorLabel(momentView.authorDeviceId, momentView.authorName) }) : undefined}
       >
         {momentView && (() => {
           // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
@@ -1616,9 +1617,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           if (isMomentRemoved(live)) return (
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <InitialBubble name={live.authorName} tone={toneForId(live.authorDeviceId)} />
+                <InitialBubble name={momentAuthorLabel(live.authorDeviceId, live.authorName)} tone={toneForId(live.authorDeviceId)} />
                 <div className="min-w-0">
-                  <DialogTitle className="text-base font-bold text-fg truncate">{live.authorName}</DialogTitle>
+                  <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                   <p className="text-xs text-fg-muted">
                     {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                   </p>
@@ -1646,9 +1647,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           return (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <InitialBubble name={live.authorName} tone={toneForId(live.authorDeviceId)} />
+              <InitialBubble name={momentAuthorLabel(live.authorDeviceId, live.authorName)} tone={toneForId(live.authorDeviceId)} />
               <div className="min-w-0">
-                <DialogTitle className="text-base font-bold text-fg truncate">{live.authorName}</DialogTitle>
+                <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                 <p className="text-xs text-fg-muted">
                   {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                 </p>
@@ -1684,9 +1685,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </h3>
               {(live.comments ?? []).map((c) => (
                 <div key={c.id} className="flex items-start gap-2">
-                  <InitialBubble name={c.authorName} tone={toneForId(c.authorDeviceId)} size="sm" />
+                  <InitialBubble name={momentAuthorLabel(c.authorDeviceId, c.authorName)} tone={toneForId(c.authorDeviceId)} size="sm" />
                   <div className="min-w-0 flex-1 rounded-xl bg-surface-2 px-3 py-2">
-                    <span className="block text-[11px] font-semibold text-fg-muted">{c.authorName}</span>
+                    <span className="block text-[11px] font-semibold text-fg-muted">{momentAuthorLabel(c.authorDeviceId, c.authorName)}</span>
                     <span className="block text-sm text-fg whitespace-pre-wrap">{c.text}</span>
                   </div>
                 </div>
@@ -1719,7 +1720,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 title={t("kreis.momentModerateTitle")}
                 subtitle={t("kreis.momentModerateHint")}
                 actionLabel={t("kreis.memberRemoveAction")}
-                actionAriaLabel={t("kreis.momentModerateAria", { author: live.authorName })}
+                actionAriaLabel={t("kreis.momentModerateAria", { author: momentAuthorLabel(live.authorDeviceId, live.authorName) })}
                 actionVariant="danger"
                 onAction={() => setModerateConfirm(live)}
               />
@@ -1789,7 +1790,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenChange={(o) => { if (!o) setModerateConfirm(null); }}
         layer="stacked"
         title={t("kreis.momentModerateConfirmTitle")}
-        description={moderateConfirm ? t("kreis.momentModerateConfirmBody", { author: moderateConfirm.authorName }) : ""}
+        description={moderateConfirm ? t("kreis.momentModerateConfirmBody", { author: momentAuthorLabel(moderateConfirm.authorDeviceId, moderateConfirm.authorName) }) : ""}
         confirmLabel={t("kreis.memberRemoveAction")}
         cancelLabel={t("common.cancel")}
         variant="destructive"
@@ -1816,10 +1817,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onClose={() => setComposeGroup(null)}
           onShare={async (text, photo, video) => {
             const persons = groupMemberPersonsById[composeGroup.id] ?? [];
-            const recipients = persons.map((m) => ({ deviceId: m.id, name: m.name }));
+            // Die Personen-Liste ist die ANZEIGE (mein Spitzname vorn); was an
+            // alle reist, nimmt die Sende-Fassung (0.1.60).
+            const recipients = persons.map((m) => ({ deviceId: m.id, name: resolveKnownShareableName(m.id) ?? NO_NAME }));
             const result = await addOwnMoment({
               authorDeviceId: identity.deviceId,
-              authorName: ownDisplayName(),
+              authorName: ownShareableName(),
               text,
               photo,
               video,
@@ -2707,7 +2710,7 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
       photoMime = photo.mime;
       await putAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
     }
-    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: ownDisplayName() });
+    const entry = addOwnPinboardEntry(group.id, { text, link, photoId, photoMime }, { deviceId: identity.deviceId, name: ownShareableName() });
     announcePinboardEntry(entry, memberDeviceIds);
     if (photoId && photo) announceAttachment(photoId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id }, memberDeviceIds);
     // Abgeschickt → Entwurf abschließen, und zwar VOR `onClose`: das Blatt geht
@@ -2782,7 +2785,7 @@ function PinboardComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
   list: BringList;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   onAnnounce: (l: BringList | null) => void;
 }) {
   const { t } = useTranslation();
@@ -2883,7 +2886,7 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
 function GroupBringSection({ lists, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
   lists: BringList[];
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   canAdd: boolean;
   onCreate: () => void;
   onAnnounce: (l: BringList | null) => void;
@@ -2980,7 +2983,7 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
   poll: Poll;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   onAnnounce: (p: Poll | null) => void;
 }) {
   const { t } = useTranslation();
@@ -3083,7 +3086,7 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce }: {
 function GroupPollSection({ polls, myDeviceId, myName, canAdd, onCreate, onAnnounce, onHide, groupName }: {
   polls: Poll[];
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   canAdd: boolean;
   onCreate: () => void;
   onAnnounce: (p: Poll | null) => void;
@@ -3224,7 +3227,7 @@ function CostReceipt({ receiptId }: { receiptId: string }) {
 function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, onHide, groupName }: {
   groupId: string;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   canAdd: boolean;
   onCreate: () => void;
   onAnnounce: (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) => void;
@@ -3235,8 +3238,17 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
   const expenses = loadExpenses(groupId);
   const debts = computeDebts(groupId);
   const claimed = claimedSettlements(groupId);
-  const claim = (from: { deviceId: string; name: string }, to: { deviceId: string; name: string }, amount: number) =>
-    onAnnounce("settlement", claimSettlement(groupId, from, to, amount, { deviceId: myDeviceId }));
+  // Der Ausgleich reist an alle Mitglieder: Namen aus der Sende-Fassung, nie
+  // die Titel-Zeile darunter — die trägt meinen Spitznamen für den Gläubiger
+  // (0.1.60).
+  const claim = (toDeviceId: string, amount: number) =>
+    onAnnounce("settlement", claimSettlement(
+      groupId,
+      { deviceId: myDeviceId, name: ownShareableName() },
+      { deviceId: toDeviceId, name: resolveKnownShareableName(toDeviceId) ?? NO_NAME },
+      amount,
+      { deviceId: myDeviceId },
+    ));
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -3302,7 +3314,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
                   <ActionRow key={`${d.fromDeviceId}-${d.toDeviceId}`} className="!px-0 !py-2" title={title}
                     actionLabel={t("kreis.costMarkPaid")} actionVariant="primary"
                     actionAriaLabel={t("kreis.costMarkPaidAria", { name: toName })}
-                    onAction={() => claim({ deviceId: myDeviceId, name: fromName }, { deviceId: d.toDeviceId, name: toName }, d.amountCents)} />
+                    onAction={() => claim(d.toDeviceId, d.amountCents)} />
                 );
               }
               if (d.toDeviceId === myDeviceId && pending) {
@@ -3764,12 +3776,16 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
       receiptMime = photo.mime;
       await putAttachment(receiptId, { dataUrl: photo.dataUrl, mime: photo.mime, groupId: group.id });
     }
+    // `allMembers` ist die ANZEIGE (mein Spitzname vorn). Die Ausgabe reist an
+    // alle Mitglieder — ihre Namen kommen aus der Sende-Fassung (0.1.60).
+    const sendName = (id: string): ShareableName =>
+      id === identity.deviceId ? ownShareableName() : resolveKnownShareableName(id) ?? NO_NAME;
     const chosen: CostParticipant[] = allMembers
       .filter((m) => participants.has(m.id))
-      .map((m) => ({ deviceId: m.id, name: m.name, shares: splitMode === "shares" ? Math.max(1, Math.round(shares[m.id] ?? 1) || 1) : undefined }));
+      .map((m) => ({ deviceId: m.id, name: sendName(m.id), shares: splitMode === "shares" ? Math.max(1, Math.round(shares[m.id] ?? 1) || 1) : undefined }));
     const payer = allMembers.find((m) => m.id === payerId) ?? allMembers[0];
     const expense = createExpense(group.id, {
-      note, amountCents, payerDeviceId: payer.id, payerName: payer.name,
+      note, amountCents, payerDeviceId: payer.id, payerName: sendName(payer.id),
       participants: chosen, splitMode, receiptId, receiptMime,
     }, { deviceId: identity.deviceId });
     announceCostItem("expense", expense, memberDeviceIds);
@@ -4233,6 +4249,17 @@ function PersonAvatar({ entry, size = "md", ring = false }: { entry: AvatarPerso
 
 
 /** Initialen-Blase für einen Namen (Avatar-Fallback). */
+/**
+ * Der Autor eines Moments oder Kommentars fürs ANZEIGEN. Der mitgereiste
+ * `authorName` ist ein Schnappschuss des Absenders, kein Name: aufgelöst wird
+ * beim Rendern (0.1.60) — sonst greift mein Spitzname nicht, ein später
+ * gelernter Name nie, und ein Absender ohne Namen stünde dauerhaft mit SEINEM
+ * „Unbekannt" in SEINER Sprache da statt bei seiner AL-ID.
+ */
+function momentAuthorLabel(authorDeviceId: string, snapshot: string): string {
+  return authorDeviceId === loadIdentity()?.deviceId ? ownDisplayName() : resolvePeerLabel(authorDeviceId, snapshot);
+}
+
 function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string; size?: "sm" | "md" }) {
   const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
   return (
@@ -4437,11 +4464,11 @@ function MomentFullMedia({ moment }: { moment: Moment }) {
   }
   if (kind === "video") {
     return (
-      <video src={url} controls playsInline aria-label={t("kreis.momentVideoAria", { author: moment.authorName })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
+      <video src={url} controls playsInline aria-label={t("kreis.momentVideoAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl max-h-[50vh] bg-surface-2" />
     );
   }
   return (
-    <img src={url} alt={t("kreis.momentPhotoAlt", { author: moment.authorName })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
+    <img src={url} alt={t("kreis.momentPhotoAlt", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })} className="w-full rounded-2xl object-contain max-h-[50vh] bg-surface-2" />
   );
 }
 
@@ -4510,7 +4537,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
     <button
       type="button"
       onClick={onOpen}
-      aria-label={t("kreis.openPostAria", { author: moment.authorName })}
+      aria-label={t("kreis.openPostAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })}
       className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {momentHasMedia(moment) ? (
@@ -4522,7 +4549,7 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
       )}
       <span className="block p-2.5">
         <span className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-fg truncate">{moment.authorName}</span>
+          <span className="text-xs font-semibold text-fg truncate">{momentAuthorLabel(moment.authorDeviceId, moment.authorName)}</span>
           <span className="flex items-center gap-2 text-[10px] text-fg-muted shrink-0">
             {!likesBlocked && hearts > 0 && (
               <span className="flex items-center gap-0.5"><Heart size={11} aria-hidden="true" /> {hearts}</span>

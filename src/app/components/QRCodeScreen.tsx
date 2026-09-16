@@ -1,3 +1,4 @@
+import { wireName } from "@/app/lib/shareable-name";
 import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass, AlertCircle, Palette, Landmark } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -17,7 +18,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter } from "@/app/auth/identity";
 import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { isDeviceId } from "@/app/auth/crypto";
-import { ownDisplayName } from "@/app/lib/app-helpers";
+import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
@@ -351,7 +352,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       markNonceUsed(p.n);
       requestContactApproval({
         fromDeviceId: p.deviceId,
-        fromDisplayName: p.displayName,
+        fromDisplayName: wireName(p.displayName),
         fromPublicKeyJwk: p.publicKeyJwk,
       });
       setGuardianAsked(true);
@@ -961,7 +962,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
                       </div>
                       <div className="font-bold text-lg text-icon-pink">{t('childLock.contactAskedTitle')}</div>
-                      <div className="text-sm text-fg-muted">{scanResult.payload.displayName}</div>
+                      <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
                       <p className="text-sm text-fg-muted leading-relaxed">{t('childLock.contactAskedDesc')}</p>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
@@ -973,16 +974,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold">
-                          {(scanResult.payload.displayName[0] ?? "").toUpperCase()}
+                          {(resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })[0] ?? "").toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-lg">{scanResult.payload.displayName}</div>
+                          <div className="font-bold text-lg">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
                           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die
                               interne Geräte-ID. Ältere Clients senden keine al_id im
                               QR-Payload — dann Platzhalter statt Geräte-ID.
                               1100e: `break-all`, sonst schiebt eine lange AL-ID die
                               Zeile über den Rand des Blattes. */}
-                          <div className="text-sm text-fg-muted font-mono break-all">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
+                          {/* 0.1.60: ein gescannter FREMDER — es lädt nichts nach, „AL-ID unbekannt" (P16). */}
+                          <div className={`text-sm text-fg-muted break-all ${scanResult.payload.al_id ? 'font-mono' : ''}`}>{scanResult.payload.al_id ?? t('profile.alIdUnknown')}</div>
                         </div>
                       </div>
                       {/* 1349e: Der Knopf ist NICHT mehr abgeblendet. Ein Kind
@@ -1025,7 +1027,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <UserPlus size={28} className="text-accent" />
                       </div>
                       <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
-                      <div className="text-sm text-fg-muted">{scanResult.payload.displayName}</div>
+                      <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
                       {contactPairingWarning && (
                         <div
                           role="status"

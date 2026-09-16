@@ -8,6 +8,7 @@
  * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
  * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
  */
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { listLocalKeys, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -18,7 +19,7 @@ export interface PinboardEntry {
   id: string;
   groupId: string;
   authorDeviceId: string;
-  authorName: string;
+  authorName: ShareableName;
   text?: string;
   link?: string;
   /** Foto-Anhang (11.20): Referenz auf den Blob in IndexedDB; der Blob reist getrennt. */
@@ -88,7 +89,7 @@ export function pinboardCount(groupId: string): number {
 export function addOwnPinboardEntry(
   groupId: string,
   input: { text?: string; link?: string; photoId?: string; photoMime?: string },
-  me: { deviceId: string; name: string },
+  me: { deviceId: string; name: ShareableName },
 ): PinboardEntry | null {
   const now = new Date().toISOString();
   const existing = loadPinboardEntries(groupId);

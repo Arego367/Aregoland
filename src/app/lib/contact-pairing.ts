@@ -32,6 +32,7 @@
  * endet sonst nach 30 Tagen mit Hinweis (`expireContactOutbox`).
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, ContactSharePayload } from "@/app/auth/share";
@@ -499,7 +500,7 @@ interface ContactShareSealed {
   /** Arego-ID der empfohlenen DRITTEN Person. */
   recId: string;
   /** Anzeigename der empfohlenen DRITTEN Person. */
-  recName: string;
+  recName: ShareableName;
   /** 1377f: öffentlicher Identitäts-Schlüssel der empfohlenen Person. Der
    *  Empfänger kann seine Anfrage nur damit versiegeln — der Server gibt ihn
    *  ohne Grund (Verzeichnis, Haus, …) nicht mehr aus der Momentaufnahme her.
@@ -540,7 +541,7 @@ function recommendedKey(recommended: { deviceId: string; publicKeyJwk?: JsonWebK
 export async function sendContactShare(
   identity: UserIdentity | null,
   targetDeviceId: string,
-  recommended: { deviceId: string; displayName: string; publicKeyJwk?: JsonWebKey | null },
+  recommended: { deviceId: string; displayName: ShareableName; publicKeyJwk?: JsonWebKey | null },
 ): Promise<boolean> {
   if (!identity) return false;
   const timestamp = Date.now();

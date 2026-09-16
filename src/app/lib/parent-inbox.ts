@@ -32,6 +32,7 @@
  * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { loadIdentity } from "@/app/auth/identity";
 import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
@@ -142,7 +143,7 @@ export interface PendingChildRequest {
   /** Aregoland-ID des Anfragenden. */
   fromDeviceId: string;
   /** Anzeigename des Anfragenden (kann unverifiziert sein). */
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
   /** Public-Key des Anfragenden — wird beim Annehmen als Kontakt am Kind gespeichert. */
   fromPublicKeyJwk?: JsonWebKey;
   /** Art der Anfrage: Nachricht, Anruf oder Kontakt-Verbindung (437). */
@@ -261,7 +262,7 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  */
 export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
   kind: "message" | "call" | "connect";
   preview?: string;
@@ -300,7 +301,7 @@ export function forwardStrangerRequestToGuardians(req: {
  */
 export function requestContactApproval(req: {
   fromDeviceId: string;
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
 }): void {
   void sendGuardianRelay({
@@ -330,7 +331,7 @@ export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
 export function notifyGuardiansOfChildDecision(d: {
   decision: ChildRequestDecision;
   fromDeviceId: string;
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
 }): void {
   void sendGuardianRelay({
     t: "child_request_decision",

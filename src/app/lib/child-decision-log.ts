@@ -11,6 +11,7 @@
  * kann Einträge ausblenden. FIFO-Cap, damit der Speicher nicht unbegrenzt wächst.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { ChildRequestDecision } from "@/app/lib/parent-inbox";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -28,7 +29,7 @@ export interface ChildDecisionNotice {
   /** Aregoland-ID der anfragenden Person. */
   fromDeviceId: string;
   /** Anzeigename der anfragenden Person (kann unverifiziert sein). */
-  fromDisplayName: string;
+  fromDisplayName: ShareableName;
   /** Was das Kind entschieden hat. */
   decision: ChildRequestDecision;
   /** Zeitpunkt der Entscheidung auf dem Verwalter-Gerät (Unix-ms). */

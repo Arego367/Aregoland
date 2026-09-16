@@ -39,6 +39,7 @@
  * Vereinigungs-Merge). Rein P2P, kein Server, kein Index, kein Puffer.
  */
 
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type {
   ShoppingItem,
   ShoppingItemOrigin,
@@ -51,6 +52,7 @@ import type {
 import { loadMealPlan } from "@/app/lib/meal-plan";
 import { loadRecipes } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownShareableName } from "@/app/lib/app-helpers";
 import {
   definePot,
   registerSyncPot,
@@ -291,7 +293,7 @@ export function removeItem(id: string): void {
  */
 export function setBought(
   id: string,
-  who: { deviceId: string; name: string },
+  who: { deviceId: string; name: ShareableName },
   bought: boolean,
 ): ShoppingItem | undefined {
   const items = loadShoppingItems();
@@ -591,8 +593,10 @@ export function reconcileFromMealPlan(): void {
 
 // ── Haushalts-Teilen (kontakt-basiert, selbst-verbreitender Roster) ───────────
 
-function ownName(): string {
-  return loadIdentity()?.displayName?.trim() || "";
+function ownName(): ShareableName {
+  // Der Roster reist an jedes Haushalts-Gerät: der eigene Name ohne Platzhalter
+  // und ohne rohe Kennung (0.1.60).
+  return ownShareableName();
 }
 
 export function loadShoppingMembers(): ShoppingMember[] {
@@ -655,7 +659,7 @@ function ensureSelfMember(members: ShoppingMember[]): ShoppingMember[] {
 }
 
 /** Einen Kontakt in den Haushalt aufnehmen (und mich selbst sicherstellen). */
-export function addShoppingMember(deviceId: string, name: string): void {
+export function addShoppingMember(deviceId: string, name: ShareableName): void {
   const id = deviceId.trim();
   if (!id || id === myDeviceId()) return;
   const cur = loadShoppingMembers().find((m) => m.deviceId === id);
@@ -664,7 +668,7 @@ export function addShoppingMember(deviceId: string, name: string): void {
   // LWW, statt an einem `>`-Gleichstand hängenzubleiben.
   let at = nowIso();
   if (cur?.updatedAt && cur.updatedAt >= at) at = new Date(Date.parse(cur.updatedAt) + 1).toISOString();
-  const entry: ShoppingMember = { deviceId: id, name: name.trim() || cur?.name || "", updatedAt: at };
+  const entry: ShoppingMember = { deviceId: id, name: wireName(name.trim()) || cur?.name || NO_NAME, updatedAt: at };
   const members = ensureSelfMember(mergeShoppingMembers(loadShoppingMembers(), [entry]));
   if (!saveShoppingMembers(members)) return; // nichts abgelegt ⇒ nichts angekuendigt
   for (const m of members) syncUpsert(POT_SHOPPING_MEMBER, m);

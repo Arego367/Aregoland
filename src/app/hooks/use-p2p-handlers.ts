@@ -1,3 +1,4 @@
+import { wireName } from "@/app/lib/shareable-name";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -182,6 +183,7 @@ import {
   resolveSenderDisplayName,
   resolveShareableSenderName,
   resolveGroupSenderName,
+  ownShareableName,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
@@ -315,7 +317,7 @@ registerShareHandler("task", {
     const me = loadIdentity();
     if (!me) return;
     const d = p as { msg: Parameters<typeof handleTaskInvite>[0]; peerId: string | null };
-    handleTaskInvite(d.msg, me.deviceId, me.displayName, d.peerId);
+    handleTaskInvite(d.msg, me.deviceId, ownShareableName(), d.peerId);
   },
 });
 registerShareHandler("task_list", {
@@ -327,7 +329,7 @@ registerShareHandler("task_list", {
     const me = loadIdentity();
     if (!me) return;
     const d = p as { msg: Parameters<typeof handleTaskListInvite>[0]; peerId: string | null };
-    handleTaskListInvite(d.msg, me.deviceId, me.displayName, d.peerId);
+    handleTaskListInvite(d.msg, me.deviceId, ownShareableName(), d.peerId);
   },
 });
 registerShareHandler("calendar", {
@@ -1182,7 +1184,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         _t: 'history_restore_request',
         requestId: ask.requestId,
         fromDeviceId: me.deviceId,
-        fromName: me.displayName,
+        fromName: ownShareableName(),
         ts: new Date().toISOString(),
       });
       if (ok) markRestoreAskSent(roomId);
@@ -1238,7 +1240,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         roomId,
         peerId,
         myDeviceId: me.deviceId,
-        myName: me.displayName,
+        myName: ownShareableName(),
         send: (packet) =>
           manager.sendCalendarResyncOffer(roomId, { _t: 'calendar_resync_offer', ...packet }),
       });
@@ -1402,7 +1404,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   msgId: item.msgId,
                   text: item.text,
                   senderDeviceId: flushMe.deviceId,
-                  senderName: flushMe.displayName,
+                  senderName: ownShareableName(),
                   perMemberRoomIds: [{ deviceId: flushPeerId, room: raum }],
                   groupMeta: groupWireMeta(item.groupId!),
                   members,
@@ -1547,7 +1549,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   fileName: f.fileName,
                   fileMime: f.fileMime,
                   senderDeviceId: fileMe.deviceId,
-                  senderName: fileMe.displayName,
+                  senderName: ownShareableName(),
                   perMemberRoomIds: [{ deviceId: filePeerId, room: raum }],
                   groupMeta: groupWireMeta(f.groupId!),
                   members,
@@ -2005,7 +2007,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         canonicalRoomId: canonical,
         transportRoomId: roomId,
         fromDeviceId: peerId,
-        fromName: typeof req.fromName === 'string' ? req.fromName : '',
+        fromName: wireName(req.fromName),
       })) {
         logDiag('chat', 'history restore ← peer', `room=${shortId(roomId)} gefragt`);
       }
@@ -2204,7 +2206,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate === 'dropped') return neverFiled(
         'Diese Aufgabe ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
-      handleTaskInvite(msg, me.deviceId, me.displayName, peerId);
+      handleTaskInvite(msg, me.deviceId, ownShareableName(), peerId);
       // 873n/G4+G9: Ein Listen-Eintrag reist als task_invite mit gesetzter listId.
       // Er meldet sich als „Neuer Listen-Eintrag" über den 'list'-Schalter, nicht
       // als „Neue Aufgabe" über 'task' (der tote list_item_member_added-Trigger
@@ -2674,7 +2676,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (gate === 'dropped') return neverFiled(
         'Diese Liste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
-      handleTaskListInvite(msg, me.deviceId, me.displayName, peerId);
+      handleTaskListInvite(msg, me.deviceId, ownShareableName(), peerId);
       if (listWasAbsent && loadTaskLists().some((l) => l.id === msg.listId)
           && decideNotif('list', { senderDeviceId: peerId }).show) {
         setToast({
@@ -2870,11 +2872,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         });
       }
       if (verdict.kind !== 'reject' && Array.isArray(msg.members) && mirrorEmpty) {
-        upsertGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me });
+        upsertGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
       } else if (verdict.kind === 'accept' && verdict.heals && Array.isArray(msg.members)) {
         // Der weitergereichte Nachweis heilt auch hier — beglaubigt und neuer
         // als das, was zuletzt hier angenommen wurde.
-        healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me });
+        healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
       }
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
@@ -3329,14 +3331,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // auch dann setzen kann, wenn die Gruppe hier schon bekannt war.
         if (isMove) followGroupMove(movedFrom, evt.groupId);
         if (loadGroupMembers(evt.groupId).length === 0) {
-          upsertGroupMirror({ groupId: evt.groupId, members: announced, verdict, me });
+          upsertGroupMirror({ groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
         } else if (verdict.kind === 'accept' && verdict.heals) {
           // ES HEILT (1380): der beglaubigte Stand der Gründerin ERSETZT den
           // vorhandenen Spiegel. Ohne das bliebe ein einmal gefälschter Stand
           // für immer stehen — die echte Gründerin steht darin gar nicht und
           // käme über den Rollen-Weg (`senderPrivileged`) nie wieder hinein.
           // Der Chat-Verlauf hängt an der Kennung und bleibt unberührt.
-          healGroupMirror({ groupId: evt.groupId, members: announced, verdict, me });
+          healGroupMirror({ groupId: evt.groupId, members: announced, verdict, me: { deviceId: me.deviceId, displayName: ownShareableName() } });
         } else if (senderPrivileged) {
           // Re-Add-Heilung: der Empfänger kennt die Gruppe schon — z.B. wurde
           // er entfernt und wieder hinzugefügt, dann fehlt im nicht-leeren

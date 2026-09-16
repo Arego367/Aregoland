@@ -15,7 +15,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import Toggle from "./Toggle";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
-import { resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { resolvePeerLabel, resolvePeerName, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
 import type { SlotCandidate, SlotRequestMessage } from "@/app/lib/p2p-manager";
@@ -120,8 +120,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       requestId,
       requesterDeviceId: myIdentity.deviceId,
       // 1187: nie die rohe Kennung und nie leer auf die Leitung — der eigene
-      // Name, sonst die AL-ID (`ownKnownDisplayName`).
-      requesterName: ownKnownDisplayName() ?? "",
+      // Name, sonst die AL-ID (`ownShareableName`).
+      requesterName: ownShareableName(),
       candidates: slotCandidates,
       note: note.trim() || undefined,
       allowCounter,
@@ -129,7 +129,9 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
     addSlotOutboxEntry({
       requestId,
       recipientDeviceId: recipient.deviceId,
-      recipientName: contactName(recipient),
+      // Ein Schnappschuss ohne meinen Spitznamen — angezeigt wird beim Rendern
+      // über `resolvePeerLabel` (0.1.60).
+      recipientName: resolvePeerName(recipient.deviceId, recipient.displayName),
       candidates: slotCandidates,
       note: note.trim() || undefined,
       allowCounter,

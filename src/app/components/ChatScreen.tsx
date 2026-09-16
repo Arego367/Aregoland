@@ -40,7 +40,7 @@ import {
   RESTORE_FLUSH_EVENT,
   type IncomingRestoreRequest,
 } from "@/app/lib/history-restore";
-import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname } from "@/app/lib/app-helpers";
+import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -2570,7 +2570,7 @@ export default function ChatScreen({
         <div className="px-4 pt-3" role="status">
           <NoticeBox tone="accent" icon={<History size={16} />}>
             <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>
-            <p className="mb-2">{t('chat.restore.requestBody', { name: restoreRequest.fromName })}</p>
+            <p className="mb-2">{t('chat.restore.requestBody', { name: resolvePeerLabel(restoreRequest.fromDeviceId, restoreRequest.fromName) })}</p>
             <div className="flex gap-2">
               {/* Die Aufschrift ist kurz („Ja, erlauben"/„Nein"), das Vorlese-Label
                   sagt die ganze Handlung — wer sich von Knopf zu Knopf hangelt,
@@ -2579,7 +2579,7 @@ export default function ChatScreen({
                 size="sm"
                 variant="primary"
                 onClick={handleGrantRestore}
-                aria-label={t('chat.restore.allowAria', { name: restoreRequest.fromName })}
+                aria-label={t('chat.restore.allowAria', { name: resolvePeerLabel(restoreRequest.fromDeviceId, restoreRequest.fromName) })}
               >
                 {t('chat.restore.allow')}
               </Button>
@@ -2587,7 +2587,7 @@ export default function ChatScreen({
                 size="sm"
                 variant="secondary"
                 onClick={handleDenyRestore}
-                aria-label={t('chat.restore.denyAria', { name: restoreRequest.fromName })}
+                aria-label={t('chat.restore.denyAria', { name: resolvePeerLabel(restoreRequest.fromDeviceId, restoreRequest.fromName) })}
               >
                 {t('chat.restore.deny')}
               </Button>

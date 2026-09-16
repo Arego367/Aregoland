@@ -1,3 +1,4 @@
+import type { ShareableName } from "@/app/lib/shareable-name";
 // ── Absence / Status types ──
 
 export type AbsenceStatusType = "sick" | "vacation" | "homeoffice" | "other";
@@ -14,7 +15,7 @@ export interface MemberAbsenceStatus {
   reportedAt: string;       // ISO datetime
   reportedBy: string;       // deviceId (Eltern melden für Kind)
   childId?: string;         // wenn Elternteil für Kind meldet
-  displayName?: string;     // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
+  displayName?: ShareableName; // Anzeigename des Betroffenen (Kind ist oft kein Space-Member)
 }
 
 // ── Absence-Sync Wire-Format (Aufgabe 189f, Modul 6.11) ──
@@ -129,7 +130,7 @@ export type InviteStatus = 'pending' | 'accepted' | 'declined' | 'maybe';
 
 export interface EventInvitee {
   deviceId: string;
-  displayName: string;
+  displayName: ShareableName;
   status: InviteStatus;
 }
 
@@ -486,7 +487,7 @@ export interface TaskApprovalReport {
  */
 export interface TaskInvitedMember {
   deviceId: string;
-  name: string;
+  name: ShareableName;
   status: TaskStatus;
   /** ISO datetime — LWW-Anker für den Pro-Person-Status. */
   updatedAt: string;
@@ -523,7 +524,7 @@ export interface TaskInvitedMember {
  */
 export interface TaskListInvitedMember {
   deviceId: string;
-  name: string;
+  name: ShareableName;
   role: 'editor';
 }
 
@@ -886,7 +887,7 @@ export interface ShoppingBought {
   /** Gerät/Person, das/die abgehakt hat. */
   deviceId: string;
   /** Anzeigename-Schnappschuss (Anzeige löst lokal auf, wo möglich). */
-  name: string;
+  name: ShareableName;
   /** ISO-Datetime des letzten Umschaltens — zugleich der LWW-Anker pro Gerät. */
   at: string;
   /** Aktueller Zustand: true = gekauft, false = zurückgenommen (Grabstein). */
@@ -953,7 +954,7 @@ export interface ShoppingMember {
   /** Gerät/Person im Haushalt (Kontakt-Geräte-ID). */
   deviceId: string;
   /** Anzeigename-Schnappschuss (Anzeige löst lokal über Kontakte auf, wo möglich). */
-  name: string;
+  name: ShareableName;
   /** Last-Write-Wins-Anker für den Roster-Eintrag. */
   updatedAt: string;
   /** Grabstein (LWW) — Mitglied hat den Haushalt verlassen / wurde entfernt. */

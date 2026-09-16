@@ -28,6 +28,7 @@
  * ausgebaute Schein-Mechanik, „grants" die gebliebene Freigabe.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   signData,
   deriveDeviceIdFromJwk,
@@ -499,7 +500,7 @@ export async function approveContactForChild(args: {
   guardianId: string;
   childId: string;
   contactDeviceId: string;
-  contactDisplayName: string;
+  contactDisplayName: ShareableName;
   contactPublicKeyJwk?: JsonWebKey | null;
   /**
    * 368c: Identitäts-Public-Key des Kindes (PWCv1-Anker, über

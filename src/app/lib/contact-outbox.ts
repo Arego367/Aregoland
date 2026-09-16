@@ -66,6 +66,7 @@
  * nicht fort.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { SEVEN_DAYS_MS, tryingEnded } from "@/app/lib/delivery-pipeline";
 export type ContactOutboxKind = 'sym-pairing' | 'contact-request' | 'contact-share';
@@ -81,7 +82,7 @@ export interface ContactOutboxItem {
   /** Empfehlung („Teilen", 343b): die empfohlene Karte. 1377f: samt dem
    *  öffentlichen Schlüssel der empfohlenen Person — ohne ihn kann der
    *  Empfänger seine Anfrage nicht versiegeln. */
-  recommended?: { deviceId: string; displayName: string; publicKeyJwk?: JsonWebKey | null };
+  recommended?: { deviceId: string; displayName: ShareableName; publicKeyJwk?: JsonWebKey | null };
   /** 1377f: Kontakt-Anfrage aus einem Haus (Mitglieder-Liste) — das Haus ist
    *  der Grund, den der Server prüfen kann (beide sind darin). */
   spaceId?: string;

@@ -5,11 +5,12 @@
 //
 // `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
 import i18n from "@/i18n/i18n";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
-import { resolveKnownMemberName } from "@/app/lib/app-helpers";
+import { resolveKnownMemberName, localContactNickname } from "@/app/lib/app-helpers";
 import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
@@ -111,7 +112,7 @@ export function memberWakePref(member: Pick<SpaceMember, "wake"> | undefined): S
 
 export interface SpaceMember {
   deviceId: string;
-  displayName: string;
+  displayName: ShareableName;
   /**
    * Primär-/Anzeige-Rolle = höchste Präzedenz aus `roles` (founder > admin >
    * Custom > guest, siehe `primaryRole`). Bleibt für Abwärtskompatibilität mit
@@ -464,7 +465,7 @@ export interface RemovedSpaceMember {
 export interface SpaceComment {
   id: string;
   authorId: string;
-  authorName: string;
+  authorName: ShareableName;
   text: string;
   createdAt: string;
 }
@@ -472,7 +473,7 @@ export interface SpaceComment {
 export interface SpacePost {
   id: string;
   authorId: string;
-  authorName: string;
+  authorName: ShareableName;
   authorRole: SpaceRole;
   title: string;
   text: string;
@@ -799,7 +800,7 @@ export interface SpaceInvitePayload {
   template: SpaceTemplate;
   role: SpaceRole;
   founderId?: string;
-  founderName?: string;
+  founderName?: ShareableName;
   exp: number;
   n: string;
 }
@@ -2062,17 +2063,21 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
  * erscheint NIE als Name.
  */
 export function memberNameInfo(
-  member: Pick<SpaceMember, "deviceId" | "displayName" | "alId">,
+  member: { deviceId: string; displayName?: string; alId?: string },
 ): { name: string; known: boolean } {
   const own = member.displayName?.trim();
-  // `isDeviceId` filtert den ID-als-Name-Fall; ein echter Name gewinnt immer,
-  // auch wenn die Person zusätzlich in den Kontakten steht (dort steht evtl. ein
-  // anderer Spitzname — im Haus zählt der Haus-Name). Dieser Zweig kostet nichts
-  // und trägt den Regelfall — nur namenlose Einträge gehen in die Kaskade.
-  if (own && !isDeviceId(own)) return { name: own, known: true };
   const cacheKey = `${member.deviceId} ${own ?? ""} ${member.alId ?? ""}`;
   const cached = takeCachedName(cacheKey);
   if (cached) return cached;
+  // Mein eigener lokaler Spitzname steht vorn — auch im Haus (0.1.60: die
+  // Kaskade gilt überall). Der Roster-Name ist der Schnappschuss des Mitglieds
+  // und kommt gleich danach, genau wie ein `wireName` in `resolvePeerLabel`.
+  // Beide stehen HINTER dem Merker: der Spitzname liest einen localStorage-Topf,
+  // und die Kanal-Liste fragt pro Nachricht.
+  const nick = localContactNickname(member.deviceId);
+  if (nick) return putCachedName(cacheKey, { name: nick, known: true });
+  // `isDeviceId` filtert den ID-als-Name-Fall.
+  if (own && !isDeviceId(own)) return putCachedName(cacheKey, { name: own, known: true });
   const resolved = resolveKnownMemberName(member.deviceId, loadIdentity()?.deviceId ?? "");
   // Kennt die App den Menschen nirgends (kein Kontakt, kein geteiltes Profil,
   // kein Chat), ist die im Roster mitgereiste AL-ID die letzte lesbare Auskunft
@@ -2116,7 +2121,7 @@ function putCachedName(key: string, info: { name: string; known: boolean }) {
 }
 
 /** Anzeigename eines Mitglieds im Space — siehe {@link memberNameInfo}. */
-export function memberDisplayName(member: Pick<SpaceMember, "deviceId" | "displayName">): string {
+export function memberDisplayName(member: { deviceId: string; displayName?: string }): string {
   return memberNameInfo(member).name;
 }
 

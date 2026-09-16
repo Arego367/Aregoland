@@ -1,3 +1,4 @@
+import { wireName } from "@/app/lib/shareable-name";
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
@@ -3356,7 +3357,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // signierten approve-contact-Pfad.
               forwardStrangerRequestToGuardians({
                 fromDeviceId: p.deviceId,
-                fromDisplayName: displayName,
+                fromDisplayName: wireName(displayName),
                 fromPublicKeyJwk: p.publicKeyJwk,
                 kind: 'connect',
               });
@@ -3365,7 +3366,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
             addContactRequest({
               deviceId: p.deviceId,
-              displayName,
+              displayName: wireName(displayName),
               publicKeyJwk: p.publicKeyJwk,
               receivedAt: Date.now(),
               ...(alId ? { alId } : {}),
@@ -3492,9 +3493,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               && await isKeySelfCertifying(recId, recKey as JsonWebKey);
             addContactShare({
               recommendedDeviceId: recId,
-              recommendedDisplayName: recName,
+              recommendedDisplayName: wireName(recName),
               fromDeviceId: from.deviceId,
-              fromDisplayName,
+              fromDisplayName: wireName(fromDisplayName),
               receivedAt: Date.now(),
               ...(recKeyOk ? { recommendedPublicKeyJwk: recKey as JsonWebKey } : {}),
             });

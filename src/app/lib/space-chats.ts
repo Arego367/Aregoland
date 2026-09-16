@@ -38,6 +38,7 @@
 // Replay-Riegel: wiedererkannt wird über die Signatur-Bytes, nicht über die
 // `id` (`spaceChatMessageKey` / `isSpaceChatMessageStored`).
 
+import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
 import {
   deriveDeviceIdFromJwk,
   signData,
@@ -59,7 +60,7 @@ export interface SpaceChatMessage {
   id: string;
   channelId: string;
   authorId: string;
-  authorName: string;
+  authorName: ShareableName;
   text: string;
   /** ISO timestamp. */
   timestamp: string;
@@ -825,7 +826,7 @@ export function acceptIncomingWire(raw: unknown, channelId: string): SpaceChatMe
  * geleert — beide reisen im Ciphertext.
  */
 function stripPlaintextContent(msg: SpaceChatMessage): SpaceChatMessage {
-  return { ...toWireForm(msg), text: "", authorName: "" };
+  return { ...toWireForm(msg), text: "", authorName: NO_NAME };
 }
 
 function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload): SpaceChatMessage {
@@ -833,7 +834,7 @@ function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload)
     ...msg,
     text: payload.text ?? "",
     // Bestands-Ciphertexte tragen den Klarnamen noch im Wire — Fallback.
-    authorName: payload.authorName ?? msg.authorName,
+    authorName: wireName(payload.authorName ?? msg.authorName),
     type: payload.type ?? msg.type,
     fileData: payload.fileData,
     fileName: payload.fileName,

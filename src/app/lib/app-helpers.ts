@@ -16,6 +16,7 @@ import { loadPersistedChats } from "@/app/lib/chats";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadIdentity, loadAlId } from "@/app/auth/identity";
 import i18n from "@/i18n/i18n";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { defaultPushEnabled } from "@/app/lib/notif-settings";
 
 export function readNotifSettings() {
@@ -85,9 +86,19 @@ export function resolveSenderDisplayName(deviceId: string): string {
  * eine Einladung oder sonst etwas schreibt, das gesendet wird, nimmt DIESE
  * Funktion; für alles rein Angezeigte {@link resolveSenderDisplayName}.
  */
-export function resolveShareableSenderName(deviceId: string): string {
-  return resolveKnownSenderName(deviceId, { withLocalNickname: false })
-    ?? i18n.t("menschen.unknownLabel");
+export function resolveShareableSenderName(deviceId: string): ShareableName {
+  return resolveKnownShareableName(deviceId) ?? (i18n.t("menschen.unknownLabel") as ShareableName);
+}
+
+/**
+ * Wie {@link resolveShareableSenderName}, aber `null` statt „Unbekannt". Für
+ * alles, was einen Namen in einen gespeicherten oder gesendeten Datensatz
+ * EINFRIERT: der Platzhalter wäre beim Empfänger von einem echten Namen nicht
+ * mehr zu unterscheiden (0.1.60) — dort steht dann `NO_NAME`, und der Empfänger
+ * löst beim Rendern selbst auf.
+ */
+export function resolveKnownShareableName(deviceId: string): ShareableName | null {
+  return resolveKnownSenderName(deviceId, { withLocalNickname: false }) as ShareableName | null;
 }
 
 /**
@@ -153,12 +164,22 @@ export function ownDisplayName(): string {
   return ownKnownDisplayName() ?? i18n.t("menschen.unknownLabel");
 }
 
+/**
+ * Der EIGENE Name für alles, was gespeichert oder gesendet wird: wie
+ * {@link ownKnownDisplayName}, aber `""` statt `null`. Nie {@link ownDisplayName}
+ * — der Platzhalter „Unbekannt" wäre beim Empfänger von einem echten Namen nicht
+ * mehr zu unterscheiden und würde nie wieder aufgelöst (0.1.60).
+ */
+export function ownShareableName(): ShareableName {
+  return ownKnownDisplayName() ?? NO_NAME;
+}
+
 /** Wie {@link ownDisplayName}, aber `null` statt Platzhalter, wenn nichts bekannt ist. */
-export function ownKnownDisplayName(): string | null {
+export function ownKnownDisplayName(): ShareableName | null {
   const name = loadIdentity()?.displayName?.trim();
-  if (name && !isDeviceId(name)) return name;
+  if (name && !isDeviceId(name)) return name as ShareableName;
   const alId = loadAlId();
-  if (alId) return alId;
+  if (alId) return alId as ShareableName;
   return null;
 }
 
@@ -245,9 +266,9 @@ export function resolveGroupSenderName(args: {
  * Datensatz einen später gelernten Namen (gleiche Linie wie `invitedMemberName`
  * im Alltag).
  */
-export function resolvePeerName(deviceId: string, wireName?: string): string {
+export function resolvePeerName(deviceId: string, wireName?: string): ShareableName {
   const snapshot = wireName?.trim();
-  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot)) return snapshot;
+  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot)) return snapshot as ShareableName;
   return resolveShareableSenderName(deviceId);
 }
 
@@ -397,7 +418,7 @@ export function buildGroupRecipients(
  */
 export function routeStrangerForChildLock(args: {
   senderId: string;
-  senderName: string;
+  senderName: ShareableName;
   myId: string;
   request:
     | { kind: 'message'; preview: string }

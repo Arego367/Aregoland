@@ -1,3 +1,4 @@
+import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass, Users, UserCog } from "lucide-react";
@@ -119,7 +120,7 @@ import {
 } from "@/app/lib/child-guardian-audit";
 import { childUnlinkSignedData, childExportSignedData, childRemoveCoGuardianSignedData } from "@/app/lib/guardian-grant-signing";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
-import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveContactAlId, resolveKnownContactRequestName, resolveSenderDisplayName, resolvePeerLabel, resolveKnownShareableName } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -1319,7 +1320,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               guardianId: identity.deviceId,
               childId: d.child_id,
               contactDeviceId: c.deviceId,
-              contactDisplayName: contactName(c),
+              // Reist verschlüsselt zum Kind: ohne meinen Spitznamen (0.1.60) —
+              // `contactName` ist die Anzeige hier.
+              contactDisplayName: resolveKnownShareableName(c.deviceId) ?? NO_NAME,
               contactPublicKeyJwk: c.publicKeyJwk,
               childPublicKeyJwk: getChildPublicKey(d.child_id),
             });
@@ -2229,7 +2232,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     konsistent mit Profil/QR, wo der Nutzer überall die AL-ID sieht. */}
                 <p className="text-[10px] text-fg-muted uppercase tracking-wider mb-1">AL-ID</p>
                 {/* 1100e: `break-all` — eine AL-ID kann 32 Zeichen lang sein. */}
-                <p className="text-sm text-fg-muted font-mono break-all">{activeChild.al_id ?? activeChild.child_id}</p>
+                {/* 1101a/0.1.60: ohne AL-ID nie die Geräte-Kennung an ihrer Stelle. */}
+                <p className={`text-sm text-fg-muted break-all ${activeChild.al_id ? 'font-mono' : ''}`}>{activeChild.al_id ?? t('profile.alIdUnknown')}</p>
               </SettingsCard>
             </>}
 
@@ -3106,7 +3110,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-medium text-sm text-fg">{t('settings.childLinkRequestFrom')}</div>
-                        <div className="text-[11px] text-fg-muted font-mono break-all">{req.childId}</div>
+                        {/* 1101a/0.1.60: nie die rohe Geräte-Kennung — die AL-ID, sonst
+                            „AL-ID unbekannt" wie an den Verwalter-Karten darunter. */}
+                        <div className={`text-[11px] text-fg-muted break-all ${resolveContactAlId(req.childId) ? 'font-mono' : ''}`}>{resolveContactAlId(req.childId) ?? t('profile.alIdUnknown')}</div>
                         <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                       </div>
                     </div>
@@ -3175,7 +3181,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-fg">{t('settings.childLinkConsentFrom', { name })}</div>
-                          <div className="text-[11px] text-fg-muted font-mono break-all">{req.newParentId}</div>
+                          {/* 1101a/0.1.60: nie die rohe Geräte-Kennung. */}
+                          <div className={`text-[11px] text-fg-muted break-all ${resolveContactAlId(req.newParentId) ? 'font-mono' : ''}`}>{resolveContactAlId(req.newParentId) ?? t('profile.alIdUnknown')}</div>
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>

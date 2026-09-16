@@ -1,3 +1,4 @@
+import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -178,7 +179,7 @@ import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-r
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolveKnownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import SpaceLibraryView from "./SpaceLibraryView";
@@ -1941,10 +1942,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setAbsenceLinkedChildren(childIds.map(id => ({
           child_id: id,
           fsk_stufe: 0,
-          // 1187: nie der Anfang einer Geräte-Kennung als Name eines Kindes.
-          // Die Auflösung kennt die verknüpften Kinder (linked_children) und
-          // endet bei der AL-ID bzw. „Unbekannt".
-          displayName: profiles[id]?.displayName || profiles[id]?.nickname || resolvePeerLabel(id),
+          // Nur der Schnappschuss aus dem Kind-Profil. Aufgelöst wird dort, wo
+          // der Name gebraucht wird — angezeigt über `resolvePeerLabel`, in die
+          // Meldung über `resolvePeerName` (0.1.60): die reist an alle im Haus.
+          displayName: profiles[id]?.displayName || profiles[id]?.nickname || "",
           firstName: profiles[id]?.firstName,
         })));
       } else {
@@ -1996,8 +1997,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // nicht `ownDisplayName`: der Platzhalter „Unbekannt" darf nie als Name in
     // einen synchronisierten Datensatz einfrieren, sonst ließe er sich beim
     // Empfänger nicht mehr von einem echten Namen unterscheiden.
+    //
+    // Für das Kind die SENDE-Fassung: die Meldung geht an Gründer und Haus, mein
+    // lokaler Spitzname darf nicht mit (0.1.60). Der Schnappschuss aus dem
+    // Kind-Profil gewinnt, sonst die Kaskade (1187: nie eine Geräte-Kennung).
     const displayName = childForReport
-      ? absenceLinkedChildren.find(c => c.child_id === childForReport)?.displayName
+      ? resolvePeerName(childForReport, absenceLinkedChildren.find(c => c.child_id === childForReport)?.displayName)
       : (ownKnownDisplayName() ?? undefined);
     const record = {
       memberId: childForReport ?? identity.deviceId,
@@ -3286,7 +3291,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (identity) {
         initialMembers.push({
           deviceId: identity.deviceId,
-          displayName: identity.displayName,
+          displayName: ownShareableName(),
           role: "guest",
           joinedAt: new Date().toISOString(),
         });
@@ -3531,7 +3536,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (identity) {
         // 1171a: Kurzcode-Fallback — Beitritt erzwingt `guest`, Gründer
         // promotet später bewusst.
-        initialMembers.push({ deviceId: identity.deviceId, displayName: identity.displayName, role: "guest" as SpaceRole, joinedAt: new Date().toISOString() });
+        initialMembers.push({ deviceId: identity.deviceId, displayName: ownShareableName(), role: "guest" as SpaceRole, joinedAt: new Date().toISOString() });
       }
       const newSpace: Space = {
         id: data.spaceId, name: data.spaceName ?? "Haus", description: "", template: (data.template ?? "custom") as SpaceTemplate,
@@ -4183,7 +4188,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       founderId: identity.deviceId,
       members: [{
         deviceId: identity.deviceId,
-        displayName: identity.displayName,
+        displayName: ownShareableName(),
         role: "founder",
         joinedAt: new Date().toISOString(),
       }],
@@ -4354,10 +4359,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const rolePost: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
-      authorName: identity.displayName,
+      authorName: ownShareableName(),
       authorRole: (selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest") as SpaceRole,
       title: t('spaces.roleChangedTitle'),
-      text: t('spaces.roleChangedText', { name: member.displayName, role: roleLabel }),
+      // Der Beitrag reist an alle im Haus: Sende-Fassung, nie mein Spitzname (0.1.60).
+      text: t('spaces.roleChangedText', { name: resolvePeerName(member.deviceId, member.displayName), role: roleLabel }),
       badge: "announcement" as const,
       pinned: false,
       upvotes: [],
@@ -5066,7 +5072,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Namen (`enc:sc1:`, short-code-crypto). Der Server speichert nur Ciphertext;
       // die Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code
       // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
-      const sealedContent = JSON.stringify({ spaceName: space.name, founderName: identity.displayName });
+      const sealedContent = JSON.stringify({ spaceName: space.name, founderName: ownShareableName() });
       // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
       // losläuft — der Code steht bewusst nicht im Signier-String, sonst
       // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
@@ -5167,7 +5173,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const post: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
-      authorName: identity.displayName,
+      authorName: ownShareableName(),
       authorRole: myRole,
       title: postTitle.trim(),
       text: postText.trim(),
@@ -5275,7 +5281,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const comment: SpaceComment = {
       id: `cmt-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
-      authorName: identity.displayName,
+      authorName: ownShareableName(),
       text,
       createdAt: new Date().toISOString(),
     };
@@ -5349,7 +5355,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const post: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
-      authorName: identity.displayName,
+      authorName: ownShareableName(),
       authorRole: myRole,
       title: input.title.trim(),
       text: input.description.trim(),
@@ -6656,7 +6662,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       channelId: openChannel.id,
       authorId: identity.deviceId,
-      authorName: identity.displayName,
+      authorName: ownShareableName(),
       text: chatInput.trim(),
       timestamp: new Date().toISOString(),
       type: "text",
@@ -6817,7 +6823,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           id: msgId,
           channelId: openChannel.id,
           authorId: identity.deviceId,
-          authorName: identity.displayName,
+          authorName: ownShareableName(),
           text: "",
           timestamp: new Date().toISOString(),
           type,
@@ -6861,7 +6867,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         id: msgId,
         channelId: openChannel.id,
         authorId: identity.deviceId,
-        authorName: identity.displayName,
+        authorName: ownShareableName(),
         text: "",
         timestamp: new Date().toISOString(),
         type,
@@ -6929,7 +6935,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             channelId: openChannel.id,
             authorId: identity.deviceId,
-            authorName: identity.displayName,
+            authorName: ownShareableName(),
             text: "",
             timestamp: new Date().toISOString(),
             type: "audio",
@@ -9286,7 +9292,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ...selectedSpace,
             members: [
               ...selectedSpace.members,
-              { deviceId: contact.deviceId, displayName: contact.displayName, role: "guest" as SpaceRole, joinedAt: joinStamp, updatedAt: joinStamp },
+              // Der Roster reist an alle im Haus: Sende-Fassung, nie mein Spitzname (0.1.60).
+              { deviceId: contact.deviceId, displayName: resolveKnownShareableName(contact.deviceId) ?? NO_NAME, role: "guest" as SpaceRole, joinedAt: joinStamp, updatedAt: joinStamp },
             ],
             removedMembers: clearRemovedMember(selectedSpace.removedMembers, contact.deviceId),
           };
@@ -10328,9 +10335,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <div className="px-4 pb-3 space-y-2 border-t border-line pt-2">
                                 {post.comments.map(c => (
                                   <div key={c.id} className="flex gap-2">
-                                    <div className="w-6 h-6 rounded-full bg-surface-2 flex items-center justify-center text-[10px] font-bold text-fg-muted shrink-0 mt-0.5">{(c.authorName[0] ?? "").toUpperCase()}</div>
+                                    {/* Wie der Beitrag darüber: aufgelöst beim Rendern, nicht der mitgereiste Schnappschuss (0.1.60). */}
+                                    <div className="w-6 h-6 rounded-full bg-surface-2 flex items-center justify-center text-[10px] font-bold text-fg-muted shrink-0 mt-0.5">{(memberDisplayName({ deviceId: c.authorId, displayName: c.authorName })[0] ?? "").toUpperCase()}</div>
                                     <div>
-                                      <span className="text-xs font-medium text-fg-muted">{c.authorName}</span>
+                                      <span className="text-xs font-medium text-fg-muted">{memberDisplayName({ deviceId: c.authorId, displayName: c.authorName })}</span>
                                       <p className="text-xs text-fg-muted">{c.text}</p>
                                     </div>
                                   </div>
@@ -10722,20 +10730,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {/* @Mentions popup */}
                         {showMentions && selectedSpace && (
                           <div className="px-4 py-2 border-b border-line max-h-32 overflow-y-auto">
+                            {/* Die Liste zeigt die Kaskade (0.1.60); eingefügt wird
+                                der Roster-Name, auf dem die Erwähnung bei allen
+                                anderen aufgelöst wird (`extractMentions`). */}
                             {selectedSpace.members
-                              .filter(m => m.displayName.toLowerCase().includes(mentionFilter))
+                              .filter(m => memberDisplayName(m).toLowerCase().includes(mentionFilter))
                               .slice(0, 6)
                               .map(m => (
                                 <button key={m.deviceId} onClick={() => insertMention(m)}
                                   className="w-full flex items-center gap-2 p-1.5 rounded-lg hover:bg-surface transition-colors text-start">
                                   <div className="w-6 h-6 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                                    {(m.displayName[0] ?? "").toUpperCase()}
+                                    {(memberDisplayName(m)[0] ?? "").toUpperCase()}
                                   </div>
-                                  <span className="text-xs font-medium text-fg-muted">{m.displayName}</span>
+                                  <span className="text-xs font-medium text-fg-muted">{memberDisplayName(m)}</span>
                                   <span className={`text-[9px] ms-auto ${ROLE_COLORS[m.role]?.text ?? "text-fg-muted"}`}>{t(`spaces.role_${m.role}`)}</span>
                                 </button>
                               ))}
-                            {selectedSpace.members.filter(m => m.displayName.toLowerCase().includes(mentionFilter)).length === 0 && (
+                            {selectedSpace.members.filter(m => memberDisplayName(m).toLowerCase().includes(mentionFilter)).length === 0 && (
                               <p className="text-[10px] text-fg-muted text-center py-1">{t('spaces.noMentionResults')}</p>
                             )}
                           </div>
@@ -11831,7 +11842,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // Namen mit, bleibt das Feld leer; die Anzeige löst
                                       // ihn dann lokal auf (memberNameInfo) und ein später
                                       // ankommendes Profil füllt ihn nach.
-                                      displayName: reqNameIsOwn ? reqOwnName : "",
+                                      displayName: wireName(reqNameIsOwn ? reqOwnName : ""),
                                       role: "guest" as SpaceRole,
                                       joinedAt: joinStamp,
                                       updatedAt: joinStamp,
@@ -15175,7 +15186,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     ariaLabelledBy="uebertragung-empfaenger-label"
                                     options={[
                                       { value: "", label: t('spaces.selectMember') },
-                                      ...kandidaten.map(m => ({ value: m.deviceId, label: m.displayName })),
+                                      ...kandidaten.map(m => ({ value: m.deviceId, label: memberDisplayName(m) })),
                                     ]}
                                   />
                                   <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.founderHandoverReceiverHint')}</p>
@@ -16263,7 +16274,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {myAbsenceReports.map(r => (
                     <div key={r.id} className="flex items-center justify-between gap-2 p-2 rounded-lg border border-line bg-surface">
                       <span className="text-xs text-fg-muted min-w-0 truncate">
-                        {(r.displayName ?? r.memberId) + " · "}
+                        {/* Eigene Meldungen gelten mir oder meinem Kind — beide kennt die
+                            Kaskade; nie die rohe Kennung als Name (0.1.60). */}
+                        {resolveMemberName(r.memberId, identity?.deviceId ?? "") + " · "}
                         {t(`spaces.absenceType${r.type.charAt(0).toUpperCase() + r.type.slice(1)}`)}
                         {" · "}
                         {r.endDate ? `${r.startDate} – ${r.endDate}` : t("spaces.absenceSince", { date: r.startDate })}
@@ -16291,7 +16304,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       Farbe (0.1.7), und eine Warnung ist die Kind-Wahl nicht. */}
                   <RadioCardGroup
                     options={absenceLinkedChildren.map(child => {
-                      const childName = child.firstName || child.displayName || child.al_id;
+                      // Die Kaskade entscheidet (0.1.60), keine eigene Kette.
+                      const childName = resolvePeerLabel(child.child_id, child.displayName);
                       return {
                         value: child.child_id,
                         label: childName || t("menschen.unknownLabel"),

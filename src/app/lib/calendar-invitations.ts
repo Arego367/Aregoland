@@ -3,6 +3,7 @@
  * Integrates with CalendarScreen to show invited events and manage RSVP.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus, RevokeState, RevokeOrigin } from "@/app/types";
 import {
   broadcastInvitationAdd,
@@ -14,7 +15,7 @@ import {
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
-import { ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { ownShareableName } from "@/app/lib/app-helpers";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, roomsWithOrdersOf,
@@ -50,7 +51,7 @@ export interface ReceivedInvitation {
   startTime: string;
   duration: CalendarEvent["duration"];
   organizerDeviceId: string;
-  organizerName: string;
+  organizerName: ShareableName;
   note?: string;
   /** Optionaler Ort. Bei `blocked === true` weggelassen (Privacy-Shield Voll, 1179). */
   address?: string;
@@ -319,7 +320,7 @@ export interface PendingRsvp {
     _t: "calendar_rsvp";
     eventId: string;
     responderDeviceId: string;
-    responderName: string;
+    responderName: ShareableName;
     status: Exclude<InviteStatus, "pending">;
   };
 }
@@ -331,7 +332,7 @@ export interface PendingProposal {
     _t: "calendar_proposal";
     proposalId: string;
     childDeviceId: string;
-    childName: string;
+    childName: ShareableName;
     title: string;
     date: string;
     startTime: string;
@@ -348,7 +349,7 @@ export interface PendingProposalResponse {
     _t: "calendar_proposal_response";
     proposalId: string;
     parentDeviceId: string;
-    parentName: string;
+    parentName: ShareableName;
     approved: boolean;
     declineNote?: string;
   };
@@ -361,7 +362,7 @@ export interface PendingSlotRequest {
     _t: "slot_request";
     requestId: string;
     requesterDeviceId: string;
-    requesterName: string;
+    requesterName: ShareableName;
     candidates: { date: string; start: string; end: string }[];
     note?: string;
   };
@@ -374,7 +375,7 @@ export interface PendingSlotResponse {
     _t: "slot_response";
     requestId: string;
     responderDeviceId: string;
-    responderName: string;
+    responderName: ShareableName;
     kind: "accept" | "decline" | "counter";
     chosenSlot?: { date: string; start: string; end: string };
     counterSlot?: { date: string; start: string; end: string };
@@ -391,7 +392,7 @@ export interface PendingEventAlternativeProposal {
     eventId: string;
     proposalId: string;
     fromDeviceId: string;
-    fromName: string;
+    fromName: ShareableName;
     kind: "counter" | "decline";
     counterDate?: string;
     counterStartTime?: string;
@@ -723,7 +724,7 @@ export function bumpCalendarPendingAttempts(
 export function buildCalendarInviteMessage(
   ev: CalendarEvent,
   recipientDeviceId: string,
-  organizerName: string,
+  organizerName: ShareableName,
   myDeviceId: string,
 ): CalendarInviteMessage {
   const whitelist = ev.shielded && ev.shieldedRecipients !== undefined
@@ -876,7 +877,7 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     const ok = await resendFromQueue({ kind: "calendar", roomId, receipt: null, unackedBefore: null, via: "delta" }, (raum) => manager.sendCalendarInvite(
       raum,
       // 1187: derselbe Name wie im Sende-Weg — eigener Name, sonst AL-ID.
-      buildCalendarInviteMessage(ev, peerDeviceId, ownKnownDisplayName() ?? "", me.deviceId),
+      buildCalendarInviteMessage(ev, peerDeviceId, ownShareableName(), me.deviceId),
     ));
     if (ok) markPacketSent(key);
     return ok ? "sent" : "failed";

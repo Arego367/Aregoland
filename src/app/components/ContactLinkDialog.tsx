@@ -9,6 +9,7 @@ import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app
 import VerifyWallNotice from './VerifyWallNotice';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { provenAccountAnchor } from '@/app/lib/account-key-cert';
+import { resolveContactRequestName } from "@/app/lib/app-helpers";
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -132,7 +133,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: Con
               <AlertDialogTitle className="text-xl font-bold text-accent">
                 {t('addContact.contactAdded')}
               </AlertDialogTitle>
-              <p className="text-sm text-fg-muted">{payload.displayName}</p>
+              <p className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName })}</p>
               <Button variant="secondary" block onClick={close}>{t('common.done')}</Button>
             </div>
           ) : (
@@ -140,14 +141,15 @@ export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: Con
               <div className="flex flex-col items-center text-center space-y-3">
                 <div className="w-20 h-20 rounded-full bg-icon-blue-solid text-white flex items-center justify-center">
                   <span className="text-2xl font-bold select-none" aria-hidden="true">
-                    {initial(payload.displayName)}
+                    {initial(resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName }))}
                   </span>
                 </div>
                 <div>
                   <AlertDialogTitle className="text-xl font-bold text-fg">
-                    {payload.displayName}
+                    {resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName })}
                   </AlertDialogTitle>
-                  <p className="text-sm text-fg-muted font-mono mt-1 break-all">{payload.al_id ?? t('profile.idPending')}</p>
+                  {/* 0.1.60: bei einem Fremden lädt nichts nach — „AL-ID unbekannt" (P16). */}
+                  <p className={`text-sm text-fg-muted mt-1 break-all ${payload.al_id ? 'font-mono' : ''}`}>{payload.al_id ?? t('profile.alIdUnknown')}</p>
                 </div>
               </div>
 

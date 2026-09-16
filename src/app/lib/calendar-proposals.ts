@@ -5,6 +5,7 @@
  * Inbox: Vorschläge die ein Verwalter empfangen hat, mit Annehmen/Ablehnen-Aktion.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent } from "@/app/types";
 import { isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -33,7 +34,7 @@ export interface CalendarProposal {
    */
   proposalGroupId?: string;
   childDeviceId: string;
-  childName?: string;
+  childName?: ShareableName;
   parentDeviceId: string;
   title: string;
   date: string;        // YYYY-MM-DD

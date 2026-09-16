@@ -27,7 +27,7 @@ import { Calendar, Check, Clock, Inbox, Send, XCircle, ArrowRight, Undo2 } from 
 import Button from "./Button";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import { loadIdentity } from "@/app/auth/identity";
-import { resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import {
   updateSlotOutboxStatus,
   updateSlotRequestStatus,
@@ -160,7 +160,7 @@ function sendDeclineResponse(request: ReceivedSlotRequest): boolean {
     requestId: request.requestId,
     responderDeviceId: myIdentity.deviceId,
     // 1187: eigener Name, sonst AL-ID — nie die rohe Kennung, nie leer.
-    responderName: ownKnownDisplayName() ?? "",
+    responderName: ownShareableName(),
     kind: "decline",
   };
   window.dispatchEvent(

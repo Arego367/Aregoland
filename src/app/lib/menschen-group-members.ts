@@ -14,6 +14,7 @@
  * Einstellungen aus 4.8 (hideCallButtons) zuständig; hier liegt nur die
  * Mitglieder- und Metadaten-Schicht.
  */
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { GROUP_ROOM_PREFIX, isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import {
@@ -61,7 +62,7 @@ export type GroupMemberRole = "owner" | "member";
 
 export interface GroupMember {
   deviceId: string;
-  displayName: string;
+  displayName: ShareableName;
   avatar?: string;
   role?: GroupMemberRole;
 }
@@ -830,7 +831,7 @@ export function upsertGroupMirror(args: {
   groupId: string;
   members: ReadonlyArray<WireMember>;
   verdict: GroupFounderVerdict;
-  me: { deviceId: string; displayName: string };
+  me: { deviceId: string; displayName: ShareableName };
 }): void {
   const mirror = buildMirror(args.members, args.verdict, args.me);
   for (const m of mirror) addGroupMember(args.groupId, m);
@@ -850,7 +851,7 @@ export function healGroupMirror(args: {
   groupId: string;
   members: ReadonlyArray<WireMember>;
   verdict: GroupFounderVerdict;
-  me: { deviceId: string; displayName: string };
+  me: { deviceId: string; displayName: ShareableName };
 }): void {
   saveGroupMembers(args.groupId, buildMirror(args.members, args.verdict, args.me));
   rememberFounderProof(args.groupId, args.verdict);
@@ -860,13 +861,13 @@ export function healGroupMirror(args: {
 function buildMirror(
   members: ReadonlyArray<WireMember>,
   verdict: GroupFounderVerdict,
-  me: { deviceId: string; displayName: string },
+  me: { deviceId: string; displayName: ShareableName },
 ): GroupMember[] {
   const mirror: GroupMember[] = members
     .filter((m) => m && typeof m.deviceId === "string" && !!m.deviceId)
     .map((m) => ({
       deviceId: m.deviceId,
-      displayName: m.displayName ?? "",
+      displayName: m.displayName ?? NO_NAME,
       avatar: m.avatar,
       role: mirrorRoleFor(verdict, m),
     }));

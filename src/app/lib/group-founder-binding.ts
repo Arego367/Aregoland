@@ -67,6 +67,7 @@
  * nicht leer). Die Restfläche läuft mit den alten Gruppen aus.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
 import { deriveFromAccountKey, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
@@ -88,7 +89,7 @@ export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 /** Mitglieder-Form, so wie sie am Draht reist (Rolle ist Absender-Text). */
 export interface WireMember {
   deviceId: string;
-  displayName?: string;
+  displayName?: ShareableName;
   avatar?: string;
   role?: string;
 }

@@ -21,6 +21,7 @@
  * Reload; `localStorage.clear()` beim Konto-Zurücksetzen räumt ihn mit.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -38,7 +39,7 @@ export interface IncomingContactRequest {
    */
   alId?: string;
   /** Anzeigename des Anfragenden (aus dem Share-Payload). */
-  displayName: string;
+  displayName: ShareableName;
   /** Public-Key des Anfragenden — beim Annehmen als Kontakt gespeichert. */
   publicKeyJwk: JsonWebKey;
   /**

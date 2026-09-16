@@ -11,6 +11,7 @@
  *  4. peer_left → PC abreißen, WS offen lassen, auf nächsten Peer warten
  */
 
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
@@ -155,7 +156,7 @@ export type CallTransport = 'signal' | 'ecdh' | null;
 
 export interface P2PIdentityInfo {
   deviceId: string;
-  displayName: string;
+  displayName: ShareableName;
   publicKeyJwk: JsonWebKey;
   /** Signal-Fähigkeit der Gegenseite (379e: Capability, nicht Session-Zustand). */
   signalCapable?: boolean;
@@ -264,9 +265,9 @@ export interface GroupWireMeta {
 export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
   groupId: string;
   groupMeta?: GroupWireMeta;
-  members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   senderDeviceId: string;
-  senderName: string;
+  senderName: ShareableName;
 }
 
 /**
@@ -281,13 +282,13 @@ export interface P2PGroupEvent {
   /** Bei `meta_updated` und `group_announce` */
   groupMeta?: GroupWireMeta;
   /** Bei `member_added` */
-  member?: { deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
+  member?: { deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' };
   /**
    * Bei `group_announce` (541a): die vollständige Mitgliederliste, damit ein
    * frisch eingeladenes Mitglied seinen lokalen Gruppen-Spiegel bootstrappen
    * kann — wie beim ersten `group_msg`, aber ohne Inhalts-Nachricht.
    */
-  members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+  members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   /** Bei `member_removed` / `left` */
   memberDeviceId?: string;
   /**
@@ -346,7 +347,7 @@ export interface P2PGroupEvent {
     owner: { deviceId: string; publicKeyJwk: JsonWebKey; accountKeyCert: string };
   };
   senderDeviceId: string;
-  senderName: string;
+  senderName: ShareableName;
   /** ISO-Timestamp — Empfänger nutzt für LWW. */
   ts: string;
 }
@@ -873,7 +874,7 @@ export interface CalendarInviteMessage extends AckablePacket {
   startTime: string;    // HH:mm
   duration: string;
   organizerDeviceId: string;
-  organizerName: string;
+  organizerName: ShareableName;
   note?: string;
   /** Privacy-Shield Voll (1179) — Ort. Nur in Voll-Invite, bei blocked-only weggelassen. */
   address?: string;
@@ -885,7 +886,7 @@ export interface CalendarRsvpMessage {
   _t: 'calendar_rsvp';
   eventId: string;
   responderDeviceId: string;
-  responderName: string;
+  responderName: ShareableName;
   status: 'accepted' | 'declined' | 'maybe';
 }
 
@@ -909,7 +910,7 @@ export interface CalendarProposalMessage {
   _t: 'calendar_proposal';
   proposalId: string;
   childDeviceId: string;
-  childName: string;
+  childName: ShareableName;
   title: string;
   date: string;        // YYYY-MM-DD
   startTime: string;   // HH:mm
@@ -922,7 +923,7 @@ export interface CalendarProposalResponseMessage {
   _t: 'calendar_proposal_response';
   proposalId: string;
   parentDeviceId: string;
-  parentName: string;
+  parentName: ShareableName;
   approved: boolean;
   declineNote?: string;
 }
@@ -939,7 +940,7 @@ export interface SlotRequestMessage {
   _t: 'slot_request';
   requestId: string;
   requesterDeviceId: string;
-  requesterName: string;
+  requesterName: ShareableName;
   candidates: SlotCandidate[];
   note?: string;
   /**
@@ -953,7 +954,7 @@ export interface SlotResponseMessage {
   _t: 'slot_response';
   requestId: string;
   responderDeviceId: string;
-  responderName: string;
+  responderName: ShareableName;
   kind: 'accept' | 'decline' | 'counter';
   chosenSlot?: SlotCandidate;
   counterSlot?: SlotCandidate;
@@ -969,7 +970,7 @@ export interface EventAlternativeProposalMessage {
   eventId: string;             // Bezug auf bestehenden Termin (Original-Event-ID)
   proposalId: string;          // Eigene ID des Gegenvorschlags
   fromDeviceId: string;
-  fromName: string;
+  fromName: ShareableName;
   kind: 'counter' | 'decline';
   counterDate?: string;        // YYYY-MM-DD — bei kind='counter'
   counterStartTime?: string;   // HH:mm — bei kind='counter'
@@ -989,7 +990,7 @@ export interface TaskInviteMessage extends AckablePacket {
   _t: 'task_invite';
   taskId: string;
   senderDeviceId: string;
-  senderName: string;
+  senderName: ShareableName;
   task: Task;
   members: TaskInvitedMember[];
 }
@@ -1004,7 +1005,7 @@ export interface TaskStatusUpdateMessage extends AckablePacket {
   _t: 'task_status_update';
   taskId: string;
   deviceId: string;
-  name: string;
+  name: ShareableName;
   status: TaskStatus;
   updatedAt: string;
 }
@@ -1019,7 +1020,7 @@ export interface TaskListInviteMessage extends AckablePacket {
   _t: 'task_list_invite';
   listId: string;
   senderDeviceId: string;
-  senderName: string;
+  senderName: ShareableName;
   list: TaskList;
 }
 
@@ -1032,7 +1033,7 @@ export interface TaskListItemStatusMessage extends AckablePacket {
   listId: string;
   taskId: string;
   deviceId: string;
-  name: string;
+  name: ShareableName;
   status: TaskStatus;
   updatedAt: string;
 }
@@ -1084,7 +1085,7 @@ export interface TaskInviteDeclineMessage extends AckablePacket {
   taskId: string;
   /** Das austretende Mitglied. */
   deviceId: string;
-  name: string;
+  name: ShareableName;
   updatedAt: string;
 }
 
@@ -1101,7 +1102,7 @@ export interface TaskApprovalReportMessage {
   taskId: string;
   /** Das meldende Mitglied (Konto-Vertreter-Eintrag in `invitedMembers`). */
   deviceId: string;
-  name: string;
+  name: ShareableName;
   reportedAt: string;
   attachmentId?: string;
   attachmentMime?: string;
@@ -1136,11 +1137,11 @@ export interface TaskApprovalDecisionMessage {
 export interface MomentWire {
   id: string;
   authorDeviceId: string;
-  authorName: string;
+  authorName: ShareableName;
   text: string;
   createdAt: string;
   updatedAt: string;
-  recipients: { deviceId: string; name: string }[];
+  recipients: { deviceId: string; name: ShareableName }[];
   /**
    * Die Gruppe, in der der Moment gepostet wurde — wie bei Pinnwand (11.18),
    * Abstimmung (11.21) und Anhang (11.20). Sie sagt nur, WO der Moment
@@ -1192,7 +1193,7 @@ export interface MomentReactMessage {
   _t: 'moment_react';
   momentId: string;
   deviceId: string;
-  name: string;
+  name: ShareableName;
   on: boolean;
   at: string;
 }
@@ -1201,7 +1202,7 @@ export interface MomentReactMessage {
 export interface MomentCommentMessage {
   _t: 'moment_comment';
   momentId: string;
-  comment: { id: string; authorDeviceId: string; authorName: string; text: string; createdAt: string };
+  comment: { id: string; authorDeviceId: string; authorName: ShareableName; text: string; createdAt: string };
 }
 
 /**
@@ -1215,7 +1216,7 @@ export interface GroupCallRingMessage {
   callSpaceId: string;
   callType: 'audio' | 'video';
   senderDeviceId: string;
-  senderName: string;
+  senderName: ShareableName;
   /** Anzeige-Name der Runde (Gruppen-/Kreis-Name). */
   contextName: string;
   memberDeviceIds: string[];
@@ -1359,7 +1360,7 @@ export interface PinboardMessage {
     id: string;
     groupId: string;
     authorDeviceId: string;
-    authorName: string;
+    authorName: ShareableName;
     text?: string;
     link?: string;
     photoId?: string;
@@ -1380,7 +1381,7 @@ export interface BringListMessage {
     groupId: string;
     title: string;
     titleUpdatedAt: string;
-    items: { id: string; label: string; claimedByDeviceId?: string; claimedByName?: string; updatedAt: string; removed?: boolean }[];
+    items: { id: string; label: string; claimedByDeviceId?: string; claimedByName?: ShareableName; updatedAt: string; removed?: boolean }[];
     createdBy: string;
     createdAt: string;
     deleted?: boolean;
@@ -1411,7 +1412,7 @@ export interface PollMessage {
     options: { id: string; label: string }[];
     multi: boolean;
     deadline?: string;
-    votes: { voterDeviceId: string; voterName: string; optionIds: string[]; updatedAt: string }[];
+    votes: { voterDeviceId: string; voterName: ShareableName; optionIds: string[]; updatedAt: string }[];
     createdBy: string;
     createdAt: string;
     updatedAt: string;
@@ -1453,16 +1454,16 @@ export interface CostItemMessage {
     note?: string;
     amountCents?: number;
     payerDeviceId?: string;
-    payerName?: string;
-    participants?: { deviceId: string; name: string; shares?: number }[];
+    payerName?: ShareableName;
+    participants?: { deviceId: string; name: ShareableName; shares?: number }[];
     splitMode?: string;
     receiptId?: string;
     receiptMime?: string;
     // Ausgleich
     fromDeviceId?: string;
-    fromName?: string;
+    fromName?: ShareableName;
     toDeviceId?: string;
-    toName?: string;
+    toName?: ShareableName;
     status?: string;
   };
 }
@@ -1545,7 +1546,7 @@ export interface MomentRevokeMessage {
    * nach — Rolle in der Gruppe des GESPEICHERTEN Moments, gebunden an den
    * Transport-Peer. Nichts an diesem Feld erteilt ein Recht (S17).
    */
-  removedBy?: { name: string };
+  removedBy?: { name: ShareableName };
 }
 
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
@@ -1771,7 +1772,7 @@ export interface HistoryRestoreRequestMessage {
   _t: 'history_restore_request';
   requestId: string;
   fromDeviceId: string;
-  fromName: string;
+  fromName: ShareableName;
   ts: string;
 }
 
@@ -1886,7 +1887,7 @@ export class P2PManager {
   private groupFileBuffers: Map<string, {
     fileName: string; fileMime: string; totalChunks: number;
     chunks: (string | null)[]; received: number; roomId: string;
-    groupId: string; senderDeviceId: string; senderName: string;
+    groupId: string; senderDeviceId: string; senderName: ShareableName;
     groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
   }> | null = null;
@@ -1898,7 +1899,7 @@ export class P2PManager {
    */
   private streamingFiles = new Map<string, {
     tid: string; roomId: string; fileName: string; fileMime: string; totalChunks: number;
-    groupId?: string; senderDeviceId?: string; senderName?: string;
+    groupId?: string; senderDeviceId?: string; senderName?: ShareableName;
     groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
   }>();
@@ -3892,10 +3893,10 @@ export class P2PManager {
     msgId: string;
     text: string;
     senderDeviceId: string;
-    senderName: string;
+    senderName: ShareableName;
     perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
-    members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+    members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     const payload = await groupPacketJson({
@@ -3952,10 +3953,10 @@ export class P2PManager {
     fileName: string;
     fileMime: string;
     senderDeviceId: string;
-    senderName: string;
+    senderName: ShareableName;
     perMemberRoomIds: Array<{ deviceId: string; room: SendRoom }>;
     groupMeta?: GroupWireMeta;
-    members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
+    members?: Array<{ deviceId: string; displayName: ShareableName; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
     // Einmal zum Blob, dann für JEDES Mitglied stückweise gelesen — die Datei
@@ -4965,7 +4966,7 @@ export class P2PManager {
         ...base,
         groupId: entry.groupId,
         senderDeviceId: entry.senderDeviceId ?? '',
-        senderName: entry.senderName ?? '',
+        senderName: entry.senderName ?? NO_NAME,
         groupMeta: entry.groupMeta,
         members: entry.members,
       });

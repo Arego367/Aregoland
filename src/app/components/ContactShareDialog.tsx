@@ -5,6 +5,7 @@ import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@
 import Button from './Button';
 import type { IncomingContactShare } from '@/app/lib/contact-shares';
 import NoticeBox from "./NoticeBox";
+import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 
 interface ContactShareDialogProps {
   /** Offene Empfehlung, oder null wenn der Dialog geschlossen ist. */
@@ -56,22 +57,29 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
       size="sm"
       ariaLabel={t('contactShare.title')}
     >
-      {share && (
+      {share && (() => {
+        // Beide Namen sind Schnappschüsse des Empfehlenden; angezeigt wird über
+        // die Kaskade, damit mein Spitzname und ein später gelernter Name
+        // greifen (0.1.60). Unter dem Namen die AL-ID, nie die Geräte-Kennung.
+        const recName = resolvePeerLabel(share.recommendedDeviceId, share.recommendedDisplayName);
+        const fromName = resolvePeerLabel(share.fromDeviceId, share.fromDisplayName);
+        const recAlId = resolveContactAlId(share.recommendedDeviceId);
+        return (
         <div className="space-y-5">
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
               <span className="text-2xl font-bold select-none" aria-hidden="true">
-                {getInitials(share.recommendedDisplayName)}
+                {getInitials(recName)}
               </span>
             </div>
             <div>
               <AlertDialogTitle className="text-xl font-bold text-fg">
-                {share.recommendedDisplayName}
+                {recName}
               </AlertDialogTitle>
-              <p className="text-sm text-fg-muted font-mono mt-1 break-all">{share.recommendedDeviceId}</p>
+              <p className={`text-sm text-fg-muted mt-1 break-all ${recAlId ? 'font-mono' : ''}`}>{recAlId ?? t('profile.alIdUnknown')}</p>
             </div>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
-              {t('contactShare.body', { from: share.fromDisplayName, name: share.recommendedDisplayName })}
+              {t('contactShare.body', { from: fromName, name: recName })}
             </AlertDialogDescription>
           </div>
 
@@ -106,7 +114,8 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
           </div>
           )}
         </div>
-      )}
+        );
+      })()}
     </CenteredAlertDialog>
   );
 }

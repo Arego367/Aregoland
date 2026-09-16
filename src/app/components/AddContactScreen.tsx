@@ -22,6 +22,7 @@ import TextField from './TextField';
 import Tabs from './Tabs';
 import { setContactStatus } from '@/app/lib/chats';
 import { redeemShortCode, ContactSharePayload } from '@/app/auth/share';
+import { resolveContactRequestName } from "@/app/lib/app-helpers";
 
 interface AddContactScreenProps {
   open: boolean;
@@ -91,11 +92,13 @@ const SHORT_CODE_CHARSET = /[A-Z2-9]/;
 
 // ── Suchen Tab (öffentliche Verzeichnis-Suche) ───────────────────────────────
 
-// Aufgabe 439: Anzeigename eines Verzeichnis-Treffers. Fehlt jeder Name, NICHT
-// die interne Geräte-ID zeigen (das ist die Routing-ID, keine Nutzer-Kennung),
-// sondern einen neutralen Platzhalter.
-function profileName(p: DirectoryProfile, t: (k: string) => string): string {
-  return [p.firstName, p.lastName].filter(Boolean).join(' ') || p.displayName || p.nickname || t('addContact.unnamed');
+// Aufgabe 439: Anzeigename eines Verzeichnis-Treffers — nie die interne
+// Geräte-ID. Der Treffer bringt seinen eigenen Namen mit wie eine Anfrage; die
+// Kaskade entscheidet (0.1.60), keine eigene Kette: kenne ich den Menschen, gilt
+// mein Spitzname, sonst sein Name, sonst was ich über ihn weiß, sonst
+// „Unbekannt" — seine AL-ID steht darunter.
+function profileName(p: DirectoryProfile): string {
+  return resolveContactRequestName({ deviceId: p.deviceId, displayName: p.displayName });
 }
 
 /**
@@ -142,13 +145,13 @@ function SearchView({
     .filter((p) => {
       if (!needle) return true;
       return (
-        profileName(p, t).toLowerCase().includes(needle) ||
+        profileName(p).toLowerCase().includes(needle) ||
         p.nickname.toLowerCase().includes(needle) ||
         p.deviceId.toLowerCase().includes(needle)
       );
     })
     .sort((a, b) => {
-      const cmp = profileName(a, t).localeCompare(profileName(b, t), 'de', { sensitivity: 'base' });
+      const cmp = profileName(a).localeCompare(profileName(b), 'de', { sensitivity: 'base' });
       return sort === 'az' ? cmp : -cmp;
     });
 
@@ -235,10 +238,10 @@ function SearchView({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-sm font-bold shrink-0" aria-hidden="true">
-                    {(profileName(p, t)[0] ?? '?').toUpperCase()}
+                    {(profileName(p)[0] ?? '?').toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-fg truncate">{profileName(p, t)}</div>
+                    <div className="text-sm font-medium text-fg truncate">{profileName(p)}</div>
                     {p.nickname && <div className="text-[11px] text-fg-muted truncate">@{p.nickname}</div>}
                     {/* 367e: Nur die kurze AL-ID zeigen, wenn freigegeben. Ist sie
                         ausgeblendet (al_id null), keine ID anzeigen — die lange
@@ -260,7 +263,7 @@ function SearchView({
                     size="sm"
                     variant={state === 'failed' ? 'secondary' : 'primary'}
                     className="shrink-0 min-h-[44px]"
-                    aria-label={t('addContact.requestFrom', { name: profileName(p, t) })}
+                    aria-label={t('addContact.requestFrom', { name: profileName(p) })}
                   >
                     {state === 'sending'
                       ? <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -434,12 +437,14 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           <CheckCircle2 size={48} className="text-accent" />
         </div>
         <div>
-          <h3 className="text-xl font-bold text-fg">{success.displayName}</h3>
+          <h3 className="text-xl font-bold text-fg">{resolveContactRequestName({ deviceId: success.deviceId, displayName: success.displayName })}</h3>
           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die interne
               Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID.
               1100e: `break-all` — eine AL-ID darf 32 Zeichen lang sein und hat
               keine Stelle, an der sie von selbst umbräche. */}
-          <p className="text-sm text-fg-muted font-mono mt-1 break-all">{success.alId ?? t('profile.idPending')}</p>
+          {/* 0.1.60: „Wird geladen …" wäre bei einem Fremden unwahr — es lädt
+              nichts nach (P16). `font-mono` gehört dem Bezeichner, nicht dem Platz. */}
+          <p className={`text-sm text-fg-muted mt-1 break-all ${success.alId ? 'font-mono' : ''}`}>{success.alId ?? t('profile.alIdUnknown')}</p>
         </div>
         <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-accent-soft border border-accent/30 rounded-xl px-4 py-2">

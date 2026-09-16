@@ -1,3 +1,4 @@
+import { wireName } from "@/app/lib/shareable-name";
 import {
   CenteredDialog,
   CenteredAlertDialog,
@@ -199,7 +200,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   // eigene Kind (`approveContactForChild`). Dort darf mein Spitzname nicht hinein
   // (`contact-notes.ts`: rein lokal) — der Empfänger soll erfahren, wie der Kontakt
   // wirklich heißt, nicht wie ich ihn bei mir nenne.
-  const shareableName = isGroup ? sharedName : resolveShareableSenderName(contact.id);
+  const shareableName = isGroup ? wireName(contact.name) : resolveShareableSenderName(contact.id);
   const sharedAvatar = (!isGroup && sharedProfile?.avatarBase64) || contact.avatar;
   const sharedStatus = !isGroup ? sharedProfile?.status?.trim() : undefined;
 
@@ -248,7 +249,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         guardianId: id.deviceId,
         childId: child.childId,
         contactDeviceId: contact.id,
-        contactDisplayName: stored.displayName || shareableName,
+        contactDisplayName: shareableName,
         contactPublicKeyJwk: stored.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(child.childId),
       });

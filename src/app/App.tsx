@@ -234,7 +234,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, ownDisplayName } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName } from "@/app/lib/app-helpers";
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -2111,7 +2111,7 @@ export default function App() {
   const sendGroupEventToMembers = useCallback((groupId: string, partial: GroupEventPartial): Promise<void> => {
     const me = identity ?? loadIdentity();
     if (!me) return Promise.resolve();
-    return fanoutToMembers(me, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
+    return fanoutToMembers({ deviceId: me.deviceId, displayName: ownShareableName() }, groupId, partial, (evt, recipients) => dispatchGroupEvent(me, evt, recipients));
   }, [identity, dispatchGroupEvent]);
 
   // 541a: Beim Anlegen einer Gruppe den Mitgliedern eine Einladung zustellen
@@ -2162,7 +2162,7 @@ export default function App() {
         role: m.role,
       })),
       senderDeviceId: me.deviceId,
-      senderName: me.displayName,
+      senderName: ownShareableName(),
       ts: new Date().toISOString(),
     };
     return await dispatchGroupEvent(me, evt, recipients);
@@ -2254,7 +2254,7 @@ export default function App() {
               action: 'meta_updated',
               groupMeta: { name: `${move.name}${i18n.t("kreis.movedAwaySuffix")}` },
               senderDeviceId: me.deviceId,
-              senderName: me.displayName,
+              senderName: ownShareableName(),
               ts: new Date().toISOString(),
             }, recipients);
           }
@@ -2545,7 +2545,7 @@ export default function App() {
       callSpaceId,
       callType: args.mediaType,
       senderDeviceId: me.deviceId,
-      senderName: me.displayName,
+      senderName: ownShareableName(),
       contextName: args.contextName,
       memberDeviceIds: allDeviceIds,
     };
@@ -2605,10 +2605,12 @@ export default function App() {
       // bleiben. Läuft bei jedem Start, findet nach dem ersten Mal nichts mehr.
       migrateFamilyGroupsToNormalGroups(
         identity.deviceId,
-        resolveSenderDisplayName,
+        // Die Sende-Fassung: die Liste geht als `group_announce` hinaus (0.1.60).
+        resolveShareableSenderName,
         // Nicht `identity.displayName`: der kann auf der rohen Geräte-ID stehen
         // (757ae) — dann trüge mein Mitglieder-Eintrag eine Kennung als Namen.
-        ownDisplayName(),
+        // Und nicht `ownDisplayName()`: der Platzhalter friert sonst ein.
+        ownShareableName(),
         // Nur nötig, wo noch gar keine Karte lag (Gerät, das den Kreis nie
         // geöffnet hatte) — der bisherige Karten-Name bleibt sonst stehen.
         (creatorName) => i18n.t("kreis.familyOf", { name: creatorName }),
@@ -2715,7 +2717,7 @@ export default function App() {
         msgId,
         text,
         senderDeviceId: me.deviceId,
-        senderName: me.displayName,
+        senderName: ownShareableName(),
         groupMeta: groupWireMeta(data.roomId),
         members,
       };
@@ -2788,7 +2790,7 @@ export default function App() {
         fileName,
         fileMime,
         senderDeviceId: me.deviceId,
-        senderName: me.displayName,
+        senderName: ownShareableName(),
         groupMeta: groupWireMeta(data.roomId),
         members,
       };

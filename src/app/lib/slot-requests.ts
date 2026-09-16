@@ -6,6 +6,7 @@
  * Gegenvorschlag) — keine Verfügbarkeits-Sicht des Empfängers.
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { SlotCandidate } from "@/app/lib/p2p-manager";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -28,7 +29,7 @@ export type SlotRequestStatus = "pending" | "accepted" | "declined" | "countered
 export interface ReceivedSlotRequest {
   requestId: string;
   requesterDeviceId: string;
-  requesterName: string;
+  requesterName: ShareableName;
   candidates: SlotCandidate[];
   note?: string;
   receivedAt: string;
@@ -54,7 +55,7 @@ export interface ReceivedSlotRequest {
 export interface OutboxSlotRequest {
   requestId: string;
   recipientDeviceId: string;
-  recipientName: string;
+  recipientName: ShareableName;
   candidates: SlotCandidate[];
   note?: string;
   sentAt: string;

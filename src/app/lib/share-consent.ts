@@ -20,12 +20,13 @@
  * das Objekt über den Geräte-Sync von einem anderen eigenen Gerät nachgezogen,
  * räumt `reconcilePendingShares()` die offene Abfrage wieder ab.
  */
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { isSenderAccountBound, isSenderAccountProven } from "@/app/lib/task-invitations";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
-import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 
 /** Feature-Kennung des Geteilten. */
 export type ShareKind =
@@ -50,7 +51,7 @@ export interface PendingShare {
   /** Aregoland-ID des Teilenden. */
   fromDeviceId: string;
   /** Anzeigename des Teilenden (beim Parken aufgelöst). */
-  fromName: string;
+  fromName: ShareableName;
   /** Konkreter Name des Geteilten (z.B. Listen-Titel); leer bei Tafel-Features. */
   title: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
@@ -320,7 +321,10 @@ export function gateIncomingShare(input: {
     kind: input.kind,
     objectId: input.objectId,
     fromDeviceId: input.fromDeviceId,
-    fromName: resolveSenderDisplayName(input.fromDeviceId),
+    // Ein Schnappschuss ohne meinen Spitznamen; angezeigt wird beim Rendern
+    // (`pendingShareText`), damit mein Spitzname und ein später gelernter Name
+    // greifen (0.1.60).
+    fromName: resolveKnownShareableName(input.fromDeviceId) ?? NO_NAME,
     title: input.title,
     receivedAt: Date.now(),
     payload: input.payload,
@@ -343,9 +347,10 @@ export function pendingShareText(
   t: (key: string, vars?: Record<string, unknown>) => string,
 ): string {
   const kind = t(`shareConsent.kind_${share.kind}`);
+  const from = resolvePeerLabel(share.fromDeviceId, share.fromName);
   return share.title
-    ? t("shareConsent.bodyNamed", { from: share.fromName, kind, title: share.title })
-    : t("shareConsent.body", { from: share.fromName, kind });
+    ? t("shareConsent.bodyNamed", { from, kind, title: share.title })
+    : t("shareConsent.body", { from, kind });
 }
 
 /** „Annehmen" — übernimmt das Geteilte und räumt die Abfrage weg. */

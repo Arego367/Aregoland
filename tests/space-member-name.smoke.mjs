@@ -11,7 +11,8 @@
 //     schickte die ID also per Sync auch noch an alle anderen Mitglieder weiter.
 //
 // Regel (439k/711, Forgejo #23/#59, jetzt auch fürs Haus): Die rohe Geräte-ID
-// erscheint NIE als Anzeigename. Erst der Haus-Name, dann die lokale Kaskade
+// erscheint NIE als Anzeigename. Erst mein lokaler Spitzname (0.1.60), dann der
+// Haus-Name, dann die lokale Kaskade
 // (verknüpftes Kind → Kontakt → geteiltes Profil → Chat → AL-ID), sonst der
 // Platzhalter „Unbekannt" — und `known: false`, damit die Oberfläche die Kennung
 // als solche BESCHRIFTET danebenschreiben kann (zwei namenlose Mitglieder
@@ -138,6 +139,22 @@ console.log("\n── Merker veraltet nicht ──");
   await Promise.resolve();
   ok(memberNameInfo({ deviceId: NEU, displayName: "" }).name === "Herr Neu",
     "nach dem Microtask greift der neue Kontakt-Name (kein hängender Merker)");
+}
+
+console.log("\n── Mein Spitzname schlägt den Haus-Namen (0.1.60) ──");
+{
+  // Der scharfe Fall braucht BEIDES: einen echten Haus-Namen des Mitglieds UND
+  // meinen lokalen Spitznamen. Mit nur einem von beiden misst der Fall die
+  // Reihenfolge nicht (0.1.60, letzter Absatz vor „Überall").
+  const NICKED = "c0ffee123456";
+  localStorage.setItem("aregoland_contact_notes", JSON.stringify({ [NICKED]: { nickname: "Tante Rita" } }));
+  await Promise.resolve();
+  ok(memberNameInfo({ deviceId: NICKED, displayName: "Rita" }).name === "Tante Rita",
+    "mein Spitzname steht vor dem Namen, den das Mitglied selbst trägt");
+  localStorage.removeItem("aregoland_contact_notes");
+  await Promise.resolve();
+  ok(memberNameInfo({ deviceId: NICKED, displayName: "Rita" }).name === "Rita",
+    "ohne Spitzname gilt wieder der Haus-Name");
 }
 
 console.log("\n── Sortierung nach Namen (Mitglieder-Tab) ──");

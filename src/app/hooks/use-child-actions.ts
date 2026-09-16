@@ -27,7 +27,7 @@ import { postAppNotification } from "@/app/lib/app-notification";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { ownKnownDisplayName, resolveKnownSenderName } from "@/app/lib/app-helpers";
+import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
 import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
@@ -1299,7 +1299,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Name kommt über die Anzeige-Kaskade (echter Name → lesbare AL-ID);
         // weiß die nichts, geht der Name leer mit und `approveContactForChild`
         // lässt ihn weg (das Kind zeigt dann seine übliche Notlösung).
-        contactDisplayName: ownKnownDisplayName() ?? '',
+        contactDisplayName: ownShareableName(),
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
       }).catch(() => {});

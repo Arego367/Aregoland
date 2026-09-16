@@ -37,6 +37,7 @@
  * exakt derselbe Bau wie beim ersten Teilen (`use-calendar-sync-outbox.ts`).
  */
 
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
@@ -100,7 +101,7 @@ function belongsToPeer(deviceId: string, peerId: string): boolean {
 export function buildCalendarResync(input: {
   peerId: string;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
 }): CalendarResyncPacket {
   const { peerId, myDeviceId, myName } = input;
   const today = todayIso();
@@ -155,7 +156,7 @@ function buildInvite(
   ev: CalendarEvent,
   recipientId: string,
   myDeviceId: string,
-  myName: string,
+  myName: ShareableName,
 ): CalendarInviteMessage {
   const whitelist =
     ev.shielded && ev.shieldedRecipients !== undefined ? new Set(ev.shieldedRecipients) : null;
@@ -215,7 +216,7 @@ export function chunkCalendarResync(packet: CalendarResyncPacket): CalendarResyn
 export function applyResyncOwnEvents(input: {
   events: unknown;
   peerId: string;
-  peerName: string;
+  peerName: ShareableName;
   myDeviceId: string;
 }): number {
   const list = Array.isArray(input.events) ? input.events : [];
@@ -310,7 +311,7 @@ export function applyResyncInvites(input: {
       startTime: String(inv.startTime ?? "").slice(0, 5),
       duration: inv.duration as CalendarEvent["duration"],
       organizerDeviceId: inv.organizerDeviceId,
-      organizerName: String(inv.organizerName ?? "").slice(0, 200),
+      organizerName: wireName(String(inv.organizerName ?? "").slice(0, 200)),
       note: inv.blocked ? undefined : inv.note,
       address: inv.blocked ? undefined : inv.address,
       blocked: inv.blocked,
@@ -427,7 +428,7 @@ export async function deliverCalendarResync(input: {
   roomId: string;
   peerId: string;
   myDeviceId: string;
-  myName: string;
+  myName: ShareableName;
   send: (packet: {
     requestId: string;
     idx: number;
