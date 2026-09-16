@@ -10,20 +10,35 @@
 // DER BAU. Das koppelnde Geraet legt `ack_nonce` IN den versiegelten Anker; nur
 // das Ziel kann ihn oeffnen und schickt HMAC(nonce, domain|koppler|ziel) zurueck.
 //
+// FESTGENAGELT (1301aq), seit der Beweis im eingebauten Buendel der zuletzt
+// veroeffentlichten Releases gemessen ist: nur noch ein Beweis zu einer hier
+// gemerkten Zahl meldet Erfolg.
+//
 // WAS DIESER LAUF FESTNAGELT:
-//  1. Das Urteil `judgeAck` in allen vier Lagen der Uebergangsregel — und die
-//     eine, die schon heute zu ist: ein Beweis, der da ist und nicht aufgeht.
+//  1. Das Urteil `judgeAck`: echter Beweis → annehmen; falscher, fremde Zahl,
+//     anderer Koppler, andere Domaene, FEHLENDER Beweis, UNBEKANNTE Zahl →
+//     verwerfen. Dazu der zweite Versuch an dasselbe Ziel (beide Zahlen gelten)
+//     und der Deckel `MAX_NONCES_PER_TARGET`.
 //  2. App und Nest-Knoten rechnen DENSELBEN Wert. Der Knoten ist Node-Code in
 //     `daemon/`, die App TypeScript im Browser; weichen sie ab, verwirft die App
-//     jede echte Nest-Bestaetigung mit Beweis — und meldet eine gelungene
-//     Kopplung als gescheitert. Genau der Fehler, den 1301u verbietet.
+//     jede echte Nest-Bestaetigung — und meldet eine gelungene Kopplung als
+//     gescheitert.
 //  3. Die ECHTEN Warter (`waitForAccountAnchorAck`, `waitForNestPairAck`):
-//     falscher Beweis → kein Erfolg; richtiger und fehlender → Erfolg.
+//     nur ein echter Beweis meldet Erfolg.
+//
+// MUTANTEN (1301aq, je einer, jeder an SEINEM Halt):
+//   fehlender Beweis → annehmen                  -> 1a 3c 3f rot
+//   unbekannte Zahl → annehmen                   -> 1g rot
+//   nur die juengste Zahl geprueft               -> 1h rot
+//   kein Deckel je Ziel                          -> 1j rot
+//   Vergleich immer wahr                         -> 1c rot (und weitere)
+//   HMAC-Schluessel ohne die Zahl                -> 1d rot
+//   Koppler nicht mitgebunden                    -> 1e rot
+//   Umbenennung des Urteils samt Aufrufern       -> gruen
 //
 // WAS ER NICHT DECKT: dass die Gegenseite den Beweis wirklich MITSCHICKT
 // (OnboardingScreen, ShowThisDeviceCodePanel, der Nest-Daemon). Das misst der
-// Tester am echten Ablauf; und ob der Beweis in den ausgelieferten Fassungen
-// angekommen ist, bevor festgenagelt wird, ist Schritt 1301v.
+// Tester am echten Ablauf.
 //
 // Lauf: npx tsx tests/pairing-ack-proof.smoke.mjs
 
@@ -51,7 +66,7 @@ halt('0a ein Beweis entsteht', typeof echt === 'string' && echt.length >= 40, `b
 
 // ── Abschnitt 1: das Urteil ─────────────────────────────────────────────────
 P.rememberAckNonce('device', ZIEL, nonce);
-halt('1a ohne Beweis: annehmen (Uebergang)', (await P.judgeAck('device', KOPPLER, ZIEL, null)) === 'accept', 'eine Bestaetigung eines aelteren Geraets wurde verworfen — gelungene Kopplung als gescheitert');
+halt('1a ohne Beweis: VERWERFEN (festgenagelt, 1301aq)', (await P.judgeAck('device', KOPPLER, ZIEL, null)) === 'reject', 'eine Bestaetigung ohne Beweis kam durch — die Uebergangsregel steht noch');
 halt('1b richtiger Beweis: annehmen', (await P.judgeAck('device', KOPPLER, ZIEL, echt)) === 'accept', 'der echte Beweis wurde verworfen');
 halt('1c falscher Beweis: VERWERFEN', (await P.judgeAck('device', KOPPLER, ZIEL, echt.slice(0, -2) + 'AA')) === 'reject', 'ein gefaelschter Beweis kam durch');
 const fremdNonce = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, P.newAckNonce(), KOPPLER, ZIEL);
@@ -61,7 +76,18 @@ halt('1e Beweis fuer einen anderen Koppler: VERWERFEN', (await P.judgeAck('devic
 const andereDomaene = await P.ackProof(P.NEST_PAIR_ACK_DOMAIN, nonce, KOPPLER, ZIEL);
 halt('1f Nest-Beweis gilt nicht fuer die Geraete-Kopplung', (await P.judgeAck('device', KOPPLER, ZIEL, andereDomaene)) === 'reject', 'die Domaene trennt die zwei Wege nicht');
 P.forgetAckNonce('device', ZIEL);
-halt('1g Zahl unbekannt (Seite neu geladen): annehmen', (await P.judgeAck('device', KOPPLER, ZIEL, echt)) === 'accept', 'ohne bekannte Zahl wurde verworfen — nach einem Neuladen stuende eine gelungene Kopplung als gescheitert da');
+halt('1g Zahl unbekannt: VERWERFEN (im Zweifel der sichere Zustand)', (await P.judgeAck('device', KOPPLER, ZIEL, echt)) === 'reject', 'ohne gemerkte Zahl wurde angenommen — geprueft wurde dabei nichts');
+
+// Zweiter Versuch an dasselbe Ziel: beide Zahlen bleiben pruefbar, bis zum Deckel.
+const z1 = P.newAckNonce(), z2 = P.newAckNonce();
+P.rememberAckNonce('device', ZIEL, z1); P.rememberAckNonce('device', ZIEL, z2);
+const beweis1 = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, z1, KOPPLER, ZIEL);
+const beweis2 = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, z2, KOPPLER, ZIEL);
+halt('1h zweiter Versuch: Beweis zur ERSTEN Zahl gilt', (await P.judgeAck('device', KOPPLER, ZIEL, beweis1)) === 'accept', 'der Mensch tippte den Code des ersten Versuchs — die gelungene Kopplung stuende als unbestaetigt da');
+halt('1i zweiter Versuch: Beweis zur zweiten Zahl gilt', (await P.judgeAck('device', KOPPLER, ZIEL, beweis2)) === 'accept', 'der juengste Versuch wurde verworfen');
+for (let i = 0; i < P.MAX_NONCES_PER_TARGET; i++) P.rememberAckNonce('device', ZIEL, P.newAckNonce());
+halt('1j Deckel: eine laengst ueberholte Zahl gilt nicht mehr', (await P.judgeAck('device', KOPPLER, ZIEL, beweis1)) === 'reject', `nach ${P.MAX_NONCES_PER_TARGET} neueren Versuchen galt die erste Zahl noch — der Speicher waechst ohne Grenze`);
+P.forgetAckNonce('device', ZIEL);
 
 // ── Abschnitt 2: App und Nest-Knoten rechnen dasselbe ───────────────────────
 const n2 = P.newAckNonce();
@@ -90,11 +116,12 @@ async function warte(fn, ev, kind, domain, proofArt) {
 }
 halt('3a Geraet: falscher Beweis meldet keinen Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'falsch')) === false, 'der Warter meldete Erfolg auf einen gefaelschten Beweis');
 halt('3b Geraet: echter Beweis meldet Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'echt')) === true, 'eine echte Bestaetigung wurde nicht angenommen');
-halt('3c Geraet: ohne Beweis meldet Erfolg (Uebergang)', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'ohne')) === true, 'eine Bestaetigung ohne Beweis wurde verworfen — vor 1301v darf das nicht passieren');
+halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'ohne')) === false, 'der Warter meldete Erfolg ohne Beweis');
 halt('3d Nest: falscher Beweis meldet keinen Erfolg', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'falsch')) === false, 'der Nest-Warter meldete Erfolg auf einen gefaelschten Beweis');
 halt('3e Nest: echter Beweis meldet Erfolg', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'echt')) === true, 'eine echte Nest-Bestaetigung wurde nicht angenommen');
+halt('3f Nest: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'ohne')) === false, 'der Nest-Warter meldete Erfolg ohne Beweis');
 
 console.log();
 if (rot) { console.error(`✗ pairing-ack-proof: ${rot} Halt(e) gerissen: ${gefallen.join(', ')}`); process.exit(1); }
-console.log('✓ pairing-ack-proof: ein gefaelschter Beweis meldet keinen Erfolg, ein echter und ein fehlender schon.');
+console.log('✓ pairing-ack-proof: nur ein echter Beweis meldet Erfolg — ein gefaelschter und ein fehlender nicht.');
 process.exit(0);

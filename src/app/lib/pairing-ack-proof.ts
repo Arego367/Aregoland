@@ -21,22 +21,27 @@
  * sagt nichts über sie und bindet zusätzlich beide Kennungen — eine Bestätigung
  * für A gilt nicht für B.
  *
- * DIE ÜBERGANGSZEIT, und warum sie hier so und nicht anders steht (1301u):
- * ein Anker mit `ack_nonce` erreicht auch Geräte, die das Feld noch nicht kennen
- * (sie lesen nur, was sie kennen, und bestätigen ohne Beweis). Meldete der Warter
- * dann „gescheitert", bräche der Mensch eine GELUNGENE Kopplung ab — schlechter
- * als das Loch. Darum gilt bis zum Festnageln (1301v):
+ * FESTGENAGELT (1301aq). In der Übergangszeit (1301u) wurde eine Bestätigung
+ * OHNE Beweis noch angenommen — ein Gerät auf altem Stand hätte sonst eine
+ * gelungene Kopplung als gescheitert gemeldet. Seit der Beweis im eingebauten
+ * Bündel der zuletzt veröffentlichten Releases steckt (android-v0.0.55,
+ * windows/linux-v0.0.51), im Web, im OTA-Bündel und im Nest-Knoten — gemessen im
+ * Inhalt, nicht an der Abstammung —, gilt nur noch:
  *
- *   Beweis fehlt                      → annehmen (wie bisher)
- *   Beweis da, Zahl hier nicht bekannt → annehmen (die Seite wurde neu geladen;
- *                                        prüfen lässt sich nichts, und „gescheitert"
- *                                        wäre unwahr)
- *   Beweis da, Zahl bekannt, stimmt    → annehmen
- *   Beweis da, Zahl bekannt, FALSCH    → verwerfen — so eine Bestätigung kann kein
- *                                        echtes Gerät schicken, alte wie neue nicht
+ *   Beweis da, eine hier gemerkte Zahl passt → annehmen
+ *   alles andere                              → verwerfen
  *
- * Die letzte Zeile ist heute schon ein Riegel: wer einen Beweis FÄLSCHT, wird
- * abgewiesen. Wer gar keinen schickt, kommt bis 1301v noch durch.
+ * „Alles andere" schließt die zwei Zeilen ein, die vorher durchließen: Beweis
+ * fehlt, und Zahl hier nicht bekannt. Die zweite ist kein echter Verlust — wird
+ * die Seite neu geladen, ist mit der Zahl auch der Warter weg, der Erfolg melden
+ * könnte. Im Zweifel bleibt der sichere Zustand stehen (**P16**): „noch nicht
+ * bestätigt" statt eines Erfolgs, den niemand belegt hat.
+ *
+ * MEHRERE ZAHLEN JE ZIEL. Koppelt der Mensch ein zweites Mal an dasselbe Gerät
+ * (Erneut scannen), liegen am Ziel zwei Anker mit zwei Kurzcodes (1301ab). Tippt
+ * er den Code des ersten, beweist die Bestätigung die ERSTE Zahl. Mit nur einer
+ * gemerkten Zahl stünde eine gelungene Kopplung als unbestätigt da — darum merkt
+ * sich die Seite die letzten `MAX_NONCES_PER_TARGET` je Ziel.
  *
  * Gespiegelt für den Nest-Knoten in `daemon/nest/account-crypto.js`
  * (`nestAckProof`) — dieselbe Domäne, dieselbe Eingabe, dieselbe Kodierung.
@@ -80,11 +85,15 @@ export async function ackProof(domain: string, nonce: string, scannerId: string,
 
 // Die Zahl lebt nur im Speicher dieser Seite — sie ist ein Geheimnis zwischen
 // diesem Gerät und dem Ziel und hat auf der Platte nichts verloren.
-const offen = new Map<string, string>();
+const offen = new Map<string, string[]>();
+/** So viele Kopplungs-Versuche an dasselbe Ziel bleiben prüfbar (siehe Kopf). */
+export const MAX_NONCES_PER_TARGET = 4;
 const schluessel = (kind: PairingKind, targetId: string) => `${kind}:${normalizedId(targetId)}`;
 
 export function rememberAckNonce(kind: PairingKind, targetId: string, nonce: string): void {
-  offen.set(schluessel(kind, targetId), nonce);
+  const k = schluessel(kind, targetId);
+  const liste = [...(offen.get(k) ?? []), nonce].slice(-MAX_NONCES_PER_TARGET);
+  offen.set(k, liste);
 }
 export function forgetAckNonce(kind: PairingKind, targetId: string): void {
   offen.delete(schluessel(kind, targetId));
@@ -102,14 +111,17 @@ export async function judgeAck(
   targetId: string,
   proof: unknown,
 ): Promise<AckVerdict> {
-  if (typeof proof !== 'string' || !proof) return 'accept';
-  const nonce = offen.get(schluessel(kind, targetId));
-  if (!nonce || !scannerId) return 'accept';
+  if (typeof proof !== 'string' || !proof) return 'reject';
+  const zahlen = offen.get(schluessel(kind, targetId)) ?? [];
+  if (zahlen.length === 0 || !scannerId) return 'reject';
   const domain = kind === 'device' ? DEVICE_ADD_ACK_DOMAIN : NEST_PAIR_ACK_DOMAIN;
-  let erwartet: string;
-  try { erwartet = await ackProof(domain, nonce, scannerId, targetId); } catch { return 'reject'; }
-  if (erwartet.length !== proof.length) return 'reject';
-  let diff = 0;
-  for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);
-  return diff === 0 ? 'accept' : 'reject';
+  for (const nonce of zahlen) {
+    let erwartet: string;
+    try { erwartet = await ackProof(domain, nonce, scannerId, targetId); } catch { continue; }
+    if (erwartet.length !== proof.length) continue;
+    let diff = 0;
+    for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);
+    if (diff === 0) return 'accept';
+  }
+  return 'reject';
 }

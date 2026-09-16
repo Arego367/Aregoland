@@ -204,14 +204,14 @@ export const INBOX_SENDER_PROOF = {
     why: 'Reiner Weckruf: der Empfänger (CloudDeviceBackupTab) hängt ein refresh() an das Ereignis und liest das detail gar nicht. Seit 1301e reist darum kein Wert mehr mit; ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
   },
   device_add_anchor_ack: {
-    kind: 'open',
-    why: 'Seit 1301u traegt die Bestaetigung einen Beweis (HMAC mit der Zahl aus dem versiegelten Anker, pairing-ack-proof.ts); ein FALSCHER Beweis meldet schon heute keinen Erfolg. Offen bleibt die Bestaetigung OHNE Beweis — sie wird in der Uebergangszeit angenommen, damit keine gelungene Kopplung mit einem aelteren Geraet als gescheitert endet. Vertretbar, weil das Loch eng ist: Kennung des gerade gekoppelten Geraets UND 20 s Fenster. Festgenagelt wird in 1301v, sobald der Beweis in allen ausgelieferten Fassungen steckt.',
-    step: '1301v',
+    kind: 'branch-verifies',
+    why: 'Die Bestaetigung muss beweisen, dass sie vom Zielgeraet kommt: HMAC mit der Zahl, die nur im versiegelten Anker stand (1301u). Seit 1301aq ohne Uebergang — fehlt der Beweis oder passt er zu keiner hier gemerkten Zahl, meldet der Warter keinen Erfolg.',
+    where: 'judgeAck (pairing-ack-proof.ts) in waitForAccountAnchorAck (device-pairing.ts)',
   },
   nest_pair_anchor_ack: {
-    kind: 'open',
-    why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js, von tests/pairing-ack-proof.smoke.mjs gegen die App gerechnet); Fenster 120 s. Festgenagelt in 1301v.',
-    step: '1301v',
+    kind: 'branch-verifies',
+    why: 'Dasselbe fuer den Nest-Knoten (nestAckProof in daemon/nest/account-crypto.js, von tests/pairing-ack-proof.smoke.mjs gegen die App gerechnet).',
+    where: 'judgeAck (pairing-ack-proof.ts) in waitForNestPairAck (nest-pairing.ts)',
   },
   space_url_status: {
     kind: 'none',

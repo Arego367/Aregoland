@@ -477,12 +477,12 @@ export function waitForAccountAnchorAck(
       const from = detail?.from;
       if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
         // 1301u: Ein Beweis, der da ist und nicht aufgeht, kommt von keinem echten
-        // Gerät — weiter warten statt Erfolg melden. Fehlt er, gilt die
-        // Übergangsregel aus pairing-ack-proof.ts.
+        // Gerät — weiter warten statt Erfolg melden. Seit 1301aq gilt dasselbe
+        // für eine Bestätigung ohne Beweis (pairing-ack-proof.ts).
         const scannerId = loadIdentity()?.deviceId ?? "";
         void judgeAck("device", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
           if (urteil === "accept") finish(true);
-          else console.warn("[1301u] Kopplungs-Bestätigung mit falschem Beweis verworfen");
+          else console.warn("[1301aq] Kopplungs-Bestätigung ohne gültigen Beweis verworfen");
         });
       }
     };

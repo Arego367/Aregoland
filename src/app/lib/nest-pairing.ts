@@ -212,11 +212,11 @@ export function waitForNestPairAck(targetDeviceId: string, timeoutMs = 120000): 
       const detail = (e as CustomEvent).detail;
       const from = detail?.from;
       if (typeof from === "string" && expected && deviceIdHex(from) === expected) {
-        // 1301u: falscher Beweis → weiter warten; fehlender → Übergangsregel.
+        // 1301u/1301aq: ohne gültigen Beweis → weiter warten, kein Erfolg.
         const scannerId = loadIdentity()?.deviceId ?? "";
         void judgeAck("nest", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
           if (urteil === "accept") finish(true);
-          else console.warn("[1301u] Nest-Bestätigung mit falschem Beweis verworfen");
+          else console.warn("[1301aq] Nest-Bestätigung ohne gültigen Beweis verworfen");
         });
       }
     };

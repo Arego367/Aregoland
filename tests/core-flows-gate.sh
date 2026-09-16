@@ -7535,22 +7535,19 @@ SMOKE_TESTS=(
   #        Widerrufe raus -> 3/3 rot @2a; Umbenennung -> 0/3 rot. Kein Netz, ~1 s.
   tests/guardian-pull-scope.smoke.mjs
 
-  # 1301u: DIE KOPPLUNGS-BESTAETIGUNG TRAEGT EINEN BEWEIS, DEN NUR DAS ZIEL
-  #        FUEHREN KANN. Der Koppler legt `ack_nonce` in den versiegelten Anker,
-  #        das Ziel schickt HMAC(nonce, domain|koppler|ziel) zurueck. Festgenagelt:
-  #        das Urteil `judgeAck` in allen Lagen der Uebergangsregel (ohne Beweis
-  #        und ohne bekannte Zahl: annehmen — ein falscher Beweis: verwerfen);
-  #        dass App (TypeScript) und Nest-Knoten (`daemon/`, Node) denselben Wert
-  #        rechnen — weichen sie ab, meldete die App jede echte Nest-Kopplung als
-  #        gescheitert; und die echten Warter. NICHT gedeckt: dass die Gegenseite
-  #        den Beweis mitschickt (misst der Tester), und das Festnageln (1301v).
-  #        GEMESSEN gegen 518c690a plus Umbau, je 3 Laeufe, jeder an SEINEM Halt:
-  #        Vergleich immer wahr @1c; Schluessel ohne Zahl @1d; Koppler nicht
-  #        gebunden @1e; unbekannte Zahl verworfen @1g; fehlender Beweis verworfen
-  #        @1a; andere Domaene im Knoten @2a; Knoten ohne Normalisierung @2b;
-  #        Umbenennung -> 0/3 rot. Der erste Anlauf fuer @1d war ein Leerlauf
-  #        (`void nonce;` aenderte nichts) und 0/3 — ein 0-von-3 ist zuerst ein
-  #        Befund am Mutanten. Kein Netz, ~1 s.
+  # 1301u/1301aq: DIE KOPPLUNGS-BESTAETIGUNG TRAEGT EINEN BEWEIS, DEN NUR DAS
+  #        ZIEL FUEHREN KANN — und ohne ihn gibt es keinen Erfolg. Der Koppler
+  #        legt `ack_nonce` in den versiegelten Anker, das Ziel schickt
+  #        HMAC(nonce, domain|koppler|ziel) zurueck. Festgenagelt (1301aq, seit
+  #        der Beweis im eingebauten Buendel der zuletzt veroeffentlichten
+  #        Releases gemessen ist): `judgeAck` nimmt nur einen Beweis zu einer
+  #        hier gemerkten Zahl an; fehlender Beweis und unbekannte Zahl werden
+  #        verworfen; ein zweiter Versuch an dasselbe Ziel behaelt beide Zahlen
+  #        bis zum Deckel. Dazu: App (TypeScript) und Nest-Knoten (`daemon/`,
+  #        Node) rechnen denselben Wert, und die echten Warter. NICHT gedeckt:
+  #        dass die Gegenseite den Beweis mitschickt (misst der Tester).
+  #        Mutanten je an SEINEM Halt, Liste im Kopf der Datei; Umbenennung
+  #        gruen. Kein Netz, ~1 s.
   tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der
