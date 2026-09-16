@@ -6276,6 +6276,22 @@ SMOKE_TESTS=(
   # gemeldete Liste bliebe, wie sie ist (S15). Dazu die Anzeige-Kaskade: AL-ID,
   # sonst Platzhalter, nie die Kennung und nie ihr Anfang.
   tests/contact-name-no-device-id.smoke.mjs
+  # NAME, DER HINAUSGEHT (1727) — der lokale Spitzname eines Kontakts darf das
+  #        Geraet nie verlassen (0 App Modul.md 0.1.60, 0.84). Anzeige- und
+  #        Sende-Kaskade lieferten beide einen gewoehnlichen Text; gemessen
+  #        wanderte der Anzeige-Wert an fuenf Stellen in etwas, das hinausgeht
+  #        (Kosten, Moment-Empfaenger, Familien-Rueckbau, Kind-Freigabe). Seither
+  #        traegt jedes gesendete Namens-Feld die Marke `ShareableName`, und
+  #        `pnpm typecheck` (Phase 0) haelt die Regel. DIESER Lauf haelt die Marke
+  #        selbst: nicht zu `string` gelockert, keine Anzeige-Fassung, die sie
+  #        ausstellt, kein `as ShareableName` ausserhalb der Tueren, kein
+  #        Anzeige-Wert durch `wireName` gewaschen, und jedes Namens-Feld neben
+  #        seiner Geraete-Kennung markiert ODER mit Grund beantwortet (abgeleitet,
+  #        nicht aufgezaehlt). Geeicht: mit Marke und vor dem Umstellen stand
+  #        `tsc` an allen fuenf Stellen rot; fuenf Mutanten je an ihrer Regel rot,
+  #        eine legitime Aenderung gruen. Gruen gesehen auf dem Bau-Server
+  #        (Node 22.23.2, eigene Kopie von 8b07cdcb, 69 ok). Rein lesend, ~15 s.
+  tests/shareable-name.smoke.mjs
   # AL-ID NACHZIEHEN (1187f, Support #110) — Aras zum Fix oben: "Wie kann AL ID
   # unbekannt sein? Das duerfte nicht gehen." Stimmt: jeder Mensch hat eine
   # AL-ID. Sie kam aber NUR beim Hinzufuegen mit; fehlte sie dort, gab es keinen
