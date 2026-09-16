@@ -36,8 +36,11 @@ import { externalizeMedia, getChatMediaBlob, fillMissingChatMedia } from "@/app/
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
-  mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
+  groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
 } from "@/app/lib/menschen-group-members";
+import { dropHeldGroupInvitation, groupAdmission, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { askGuardianAboutGroup, drainHeldGroupInvitations } from "@/app/lib/group-invitation-apply";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
@@ -2791,23 +2794,53 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // er bei exaktem Vergleich nicht durch, obwohl er legitim Mitglied ist.
       // `matches` gilt NUR für die Mitglieds-Zuordnung; die Transport-Bindung
       // (Absender == verifizierter Pair-Peer) bleibt exakt.
-      if (!isGroupMessageSenderAuthorized({
+      // 1730: Der Bootstrap ist der zweite Weg, auf dem hier eine bis dahin
+      // unbekannte Gruppe ENTSTEHT — die erste Nachricht bringt Meta +
+      // Mitgliederliste selbst mit. Dieselbe Frage wie bei der Einladung
+      // (`mayJoinGroup`): ein Kind unter 12 mit Verwalter kommt erst nach
+      // dessen Ja hinein, sonst wäre das Ja über diesen Weg zu umgehen. Eine
+      // BEKANNTE Gruppe bleibt unberührt (nicht-leere Autorität) — gestuft ist
+      // das Entstehen, nicht das Reden in einer Gruppe, die schon da ist.
+      const senderCheck = {
         transportPeer: getPeerIdFromRoomId(connRoomId, me.deviceId),
         senderDeviceId: msg.senderDeviceId,
         priorMembers: loadGroupMembers(msg.groupId),
         broughtMembers: msg.members,
         matches: isSenderAccountProven,
-        // FSK (1358): Der Bootstrap ist der zweite Weg, auf dem hier eine bis
-        // dahin unbekannte Gruppe ENTSTEHT — die erste Nachricht bringt Meta +
-        // Mitgliederliste selbst mit. „Gruppe anlegen" trägt Stufe 12
-        // (`contact:group-create`); unter 12 entsteht auf diesem Gerät keine
-        // Gruppe, sonst wäre die Zahl über diesen Weg zu umgehen. Eine BEKANNTE
-        // Gruppe bleibt unberührt (nicht-leere Autorität) — gestuft ist das
-        // Entstehen, nicht das Reden in einer Gruppe, die schon da ist.
-        allowBootstrap: mayTakePartInGroups(),
-      })) return notYetFiled(
-        'Der Absender ist an dieser Leitung (noch) kein belegtes Mitglied dieses Kreises — die Mitglieder-Liste kann später ankommen, und unter 12 entsteht ein Kreis hier gar nicht erst. Keine Quittung: das Paket soll wiederkommen.',
-      );
+      };
+      const mayBootstrap = mayJoinGroup(msg.groupId);
+      if (!isGroupMessageSenderAuthorized({ ...senderCheck, allowBootstrap: mayBootstrap })) {
+        // Nur das Ja fehlt? Dann fragt dieses Gerät den Verwalter — einmal je
+        // Gruppe: das Paket kommt wieder, bis es abgelegt ist, und jede
+        // Wiederkehr wäre sonst eine neue Bitte. Die Einladung selbst fragt
+        // jedes Mal (sie kommt nur, wenn jemand einlädt).
+        if (!mayBootstrap
+          && groupAdmission() === 'guardian'
+          && !heldGroupInvitation(msg.groupId)
+          && isGroupMessageSenderAuthorized({ ...senderCheck, allowBootstrap: true })) {
+          const bootVerdict = await evaluateGroupFounderBinding({
+            groupId: msg.groupId,
+            members: msg.members,
+            proof: msg.groupMeta?.founderProof,
+            localProofAt: 0,
+          });
+          if (bootVerdict.kind !== 'reject' && msg.senderDeviceId && Array.isArray(msg.members)) {
+            askGuardianAboutGroup({
+              groupId: msg.groupId,
+              name: msg.groupMeta?.name ?? '',
+              avatar: msg.groupMeta?.avatar,
+              members: msg.members,
+              founderProof: msg.groupMeta?.founderProof,
+              senderDeviceId: msg.senderDeviceId,
+              fromInvitation: false,
+              heldAt: Date.now(),
+            }, { me: me.deviceId, inviterName: msg.senderName ?? '' });
+          }
+        }
+        return notYetFiled(
+          'Der Absender ist an dieser Leitung (noch) kein belegtes Mitglied dieses Kreises — die Mitglieder-Liste kann später ankommen, und ein Kind unter 12 kommt erst mit dem Ja seines Verwalters hinein. Keine Quittung: das Paket soll wiederkommen.',
+        );
+      }
 
       // 1380: Die erste Gruppen-NACHRICHT ist der zweite Weg, auf dem hier ein
       // Spiegel entsteht — sie bringt Meta + Mitglieder selbst mit. Wäre nur
@@ -3119,6 +3152,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // Begründung vollständig bei `GroupMemberRole` (menschen-group-members).
       const senderPrivileged = senderRole === 'owner';
 
+      // 1730: Wartet eine Einladung in diese Gruppe noch auf den Verwalter und
+      // die Gründerin nimmt mich wieder heraus, ist die Einladung hinfällig — ein
+      // späteres Ja legte mir sonst eine Gruppe an, in der mir niemand mehr
+      // schreibt. Wer entfernen darf, steht in der gehaltenen Einladung (die
+      // Eigentümer-Rolle), nicht im Paket.
+      if (evt.action === 'member_removed' && members.length === 0 && evt.memberDeviceId
+        && (evt.memberDeviceId === me.deviceId || isSenderAccountProven(evt.memberDeviceId, me.deviceId))) {
+        const held = heldGroupInvitation(evt.groupId);
+        if (held?.members.some((m) => m.role === 'owner'
+          && (m.deviceId === evt.senderDeviceId || isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)))) {
+          dropHeldGroupInvitation(evt.groupId);
+        }
+        return;
+      }
+
       if (evt.action === 'group_announce') {
         // 541a: Einladung in eine brandneue Gruppe. Vollständigen lokalen Spiegel
         // anlegen (Meta + Mitglieder + Chat-Eintrag) — genau wie der group_msg-
@@ -3220,12 +3268,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Entfernten trotz Owner-Selbst-Auskunft. Bei der neuen Sorte hat der
         // geprüfte Nachweis beides ersetzt: er trägt die Erlaubnis selbst.
         if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
-        // FSK (1358): „Gruppe anlegen" trägt Stufe 12 (`contact:group-create`).
-        // Bei einer Gruppe vermittelt kein Server (S2) — belastbar ist allein,
-        // was das eigene Gerät für sich selbst entscheidet, und das ist die
-        // EIGENE Stufe vom Anker. Unter 12 entsteht hier keine Gruppe: kein
-        // Spiegel, kein Chat-Eintrag, kein Hinweis. Eine schon bekannte Gruppe
-        // läuft weiter (Re-Add-Heilung, Mitglieder-Nachzug) — gestuft ist das
+        // 1730: AUFGENOMMEN wird ein Konto in jedem Alter — unter 12 mit
+        // Verwalter erst nach dessen Ja (`mayJoinGroup`). Bei einer Gruppe
+        // vermittelt kein Server (S2) — belastbar ist allein, was das eigene
+        // Gerät für sich selbst entscheidet, und das ist die EIGENE Stufe vom
+        // Anker. Fehlt das Ja, entsteht hier nichts: kein Spiegel, kein
+        // Chat-Eintrag, kein Hinweis — die Einladung wartet auf diesem Gerät
+        // und der Verwalter wird gefragt. Eine schon bekannte Gruppe läuft
+        // weiter (Re-Add-Heilung, Mitglieder-Nachzug) — gestuft ist das
         // Entstehen einer Gruppe, nicht ihr Weiterleben.
         //
         // Ein UMZUG zählt hier als bekannt (1414). Er ist kein Beitritt: die
@@ -3237,7 +3287,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Gründerin in der neuen schreibt — genau der gespaltene Zustand, den
         // das Deckblatt ausschließt (**P5**).
         const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null || isMove;
-        if (!groupKnown && !mayTakePartInGroups()) return;
+        if (!groupKnown && !mayJoinGroup(evt.groupId)) {
+          if (groupAdmission() === 'guardian') {
+            askGuardianAboutGroup({
+              groupId: evt.groupId,
+              name: evt.groupMeta?.name ?? '',
+              avatar: evt.groupMeta?.avatar,
+              members: announced,
+              founderProof: evt.groupMeta?.founderProof,
+              senderDeviceId: evt.senderDeviceId,
+              fromInvitation: true,
+              heldAt: Date.now(),
+            }, { me: me.deviceId, inviterName: evt.senderName ?? '' });
+          }
+          return;
+        }
         // 1599: Ab HIER ist die Einladung durch — Absender gebunden, Nachweis
         // bzw. Eigentümer-Rolle geprüft, Stufe geprüft. Erst jetzt fällt die
         // Lösch-Notiz einer von mir entfernten Gruppe; vorher hübe sie eine
@@ -4264,7 +4328,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (oben in `onSwMessage`), weil der kein Ziel meint, sondern die Verbindung
     // hochzieht.
 
+    // 1730: Held group invitations this device may now take in itself — the
+    // child reached 12, or a guardian's yes whose apply did not finish. Once at
+    // start and whenever the level changes.
+    const onGroupAdmissionMaybeChanged = () => {
+      const meNow = loadIdentity();
+      if (!meNow) return;
+      void drainHeldGroupInvitations(meNow).then((applied) => {
+        if (applied.length) setChatListVersion((v) => v + 1);
+      });
+    };
+    onGroupAdmissionMaybeChanged();
+    window.addEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
+
     return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);

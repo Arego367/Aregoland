@@ -72,6 +72,23 @@ export function spaceJoinApprovalSignedData(
 }
 
 /**
+ * Signed string of a guardian's yes to a group invitation
+ * (`child_group_join_approved`, 1730).
+ *
+ * Child, group and time — nothing else, and that is enough: no server is in
+ * between that could create or redirect anything (**S2**). The child device
+ * holds the invitation itself and only needs to know that ITS guardian said yes
+ * to THIS group. No name travels: the child already has it from the invitation.
+ */
+export function groupJoinApprovalSignedData(
+  childId: string,
+  groupId: string,
+  timestamp: string,
+): string {
+  return childId + "approve_group_join" + groupId + timestamp;
+}
+
+/**
  * 1375h — Die drei Verwalter-Handlungen, die dem Kind bis dahin GAR NICHT
  * zugestellt wurden, und ihre bereits vorhandenen signierten Strings.
  *

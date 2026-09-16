@@ -27,15 +27,15 @@ import { nimmFskWahl } from './fsk-choice-step';
  *  3. Ab 12 steht der Eintrag da, und zwar SOFORT — ohne Neustart. Ohne diese
  *     Gegenprobe wäre „immer weg" die einfachste Art, grün zu werden.
  *
- * Die Durchsetzung selbst liegt beim Empfänger (`mayTakePartInGroups` im
- * `group_announce`- und Bootstrap-Pfad); bei einer Gruppe vermittelt kein Server
- * (S2). Gemessen wird hier der sichtbare Teil — der ist es, den 1354a gefunden
- * hat.
+ * Das Aufgenommen-werden ist seit 1730 eine eigene Frage (`groupAdmission`
+ * auf der Empfangsseite, `tests/group-guardian-admission.smoke.mjs`); hier
+ * steht allein das Anlegen. Gemessen wird der sichtbare Teil — der ist es, den
+ * 1354a gefunden hat.
  *
  * Gegenprobe (Quelltext zurückgebaut, jedes Mal rot):
  *   • In `KreisScreen.tsx` `snapshot.mayGroup` wieder auf `!isChildLocked()`
  *     drehen → Fall 1 und 2 rot (Eintrag steht auf FSK 0 wieder da).
- *   • `mayTakePartInGroups()` fest auf `false` → Fall 3 rot.
+ *   • `mayCreateGroup()` fest auf `false` → Fall 3 rot.
  *
  * Läuft als:  npx playwright test tests/kreis-gruppe-fsk.spec.ts
  */

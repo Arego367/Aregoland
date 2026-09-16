@@ -83,6 +83,7 @@ import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { loadFskLevel } from "@/app/lib/child-lock";
+import { groupAdmission, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR. Entschieden, mit Grund, in
@@ -170,6 +171,11 @@ export function relayKey(payload: Record<string, unknown>): string {
     // hintereinander, und der Verwalter sieht nur den zweiten.
     case "contact_scan_request":
       return `${t}:${String(payload.from_device_id ?? "")}`;
+    // 1730: The invitation into EXACTLY ONE group — key is the group, so a
+    // second invitation to the same group replaces the first, while two
+    // different groups both reach the guardian.
+    case "group_join_request":
+      return `${t}:${String(payload.group_id ?? "")}`;
     default:
       return t;
   }
@@ -222,6 +228,20 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     case "fsk_request": {
       const stufe = typeof payload.level === "number" ? payload.level : null;
       return stufe !== null && loadFskLevel() === stufe;
+    }
+    // 1730: The invitation into a group. It asks for nothing any more once this
+    // device may take the group in without asking — the guardian already said
+    // yes here (`isGroupAdmittedByGuardian`), or the child decides itself now
+    // (`groupAdmission() === "self"`, it reached 12). Both are readable on this
+    // device.
+    //
+    // A missing held invitation does NOT count as gone: that is also the case
+    // „storage did not take it", and then the guardian's yes is exactly what
+    // lets the next invitation or group message through.
+    case "group_join_request": {
+      const groupId = String(payload.group_id ?? "");
+      if (!groupId) return false;
+      return isGroupAdmittedByGuardian(groupId) || groupAdmission() === "self";
     }
     // Die übrigen behalten — jede mit ihrem Grund:
     //

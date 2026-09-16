@@ -10,8 +10,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Kreis, Tagebuch": „Was der Kreis SELBST mitbringt — Kinder-Bereich,
  * Taschengeld, Familien-Belohnung, Momente —, bleibt ohne Stufe."). Gestuft ist
  * allein „Gruppe anlegen" (12, `contact:group-create`); das sagt auch
- * `mayTakePartInGroups` über sich selbst: „Gestuft ist das ENTSTEHEN einer
- * Gruppe, nicht das Reden in einer, die schon da ist."
+ * `mayCreateGroup` über sich selbst: gestuft ist das ANLEGEN einer Gruppe,
+ * nicht das Reden in einer, die schon da ist.
  *
  * Der Code fragte trotzdem die Stufe: `canShare={canCreateGroup}` mit
  * `canCreateGroup = identity !== null && snapshot.mayGroup` (KreisScreen). Bis

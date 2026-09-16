@@ -46,9 +46,13 @@ import {
   loadPendingChildFskRequests,
   removePendingChildFskRequest,
   type PendingChildFskRequest,
+  loadPendingChildGroupJoinRequests,
+  removePendingChildGroupJoinRequest,
+  type PendingChildGroupJoinRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
+import { approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { sendGuardianDelivery, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
@@ -491,6 +495,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener("aregoland-parent-space-join-inbox-updated", refresh);
   }, [isChildAccount]);
 
+  // 1730: Gruppen-Einladungen an ein Kind unter 12. Die Einladung wartet auf
+  // dem Kind-Gerät; hier entscheidet der Verwalter.
+  const [pendingGroupJoinRequests, setPendingGroupJoinRequests] = useState<PendingChildGroupJoinRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingGroupJoinRequests(loadPendingChildGroupJoinRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-group-join-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-group-join-inbox-updated", refresh);
+  }, [isChildAccount]);
+
   // 1714w: Stufen-Bitten der betreuten Kinder. Kein Verfallsdatum (Aras) — die
   // Bitte steht, bis der Verwalter antwortet.
   const [pendingFskRequests, setPendingFskRequests] = useState<PendingChildFskRequest[]>([]);
@@ -779,6 +794,32 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   };
   const handleRejectSpaceJoinRequest = (req: PendingChildSpaceJoinRequest) => {
     removePendingChildSpaceJoinRequest(req.id);
+  };
+
+  // 1730: Verwalter nimmt eine Gruppen-Einladung für sein Kind an. Kein Server
+  // dazwischen — das unterschriebene Ja geht über die Zustell-Warteschlange
+  // ans Kind-Gerät, und erst dort entsteht die Gruppe. Liegt das Ja nicht
+  // sicher in der Warteschlange, bleibt die Einladung stehen und der Grund
+  // steht an ihr (P14).
+  const handleAcceptGroupJoinRequest = async (req: PendingChildGroupJoinRequest) => {
+    if (!identity) return;
+    setInboxError(null);
+    const ok = await approveGroupJoinForChild({
+      identity,
+      childId: req.childId,
+      groupId: req.groupId,
+      groupName: req.groupName,
+    });
+    if (!ok) {
+      setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });
+      return;
+    }
+    removePendingChildGroupJoinRequest(req.id);
+  };
+  // Ablehnen: die Einladung fliegt hier raus, sonst passiert nichts. Das Kind
+  // bleibt draußen, und niemand erfährt einen Grund (P9).
+  const handleRejectGroupJoinRequest = (req: PendingChildGroupJoinRequest) => {
+    removePendingChildGroupJoinRequest(req.id);
   };
 
   /**
@@ -3389,6 +3430,77 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.spaceJoinRequestHint')}</p>
+            </div>
+          )}
+
+          {/* 1730: Gruppen-Einladungen an ein Kind unter 12. Dieselbe Karte
+              wie die Haus-Bitte darüber — Annehmen voll, Ablehnen als
+              Gegenwahl daneben (0.1.7). Die Mitglieder stehen dabei: wer
+              zustimmt, muss wissen, zu wem sein Kind kommt. */}
+          {!isChildAccount && pendingGroupJoinRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Users size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.groupJoinRequestTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingGroupJoinRequests.length}
+                  ariaLabel={`${t('settings.groupJoinRequestTitle')}: ${pendingGroupJoinRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {pendingGroupJoinRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  const groupLabel = req.groupName || t('settings.groupJoinRequestGroupFallback');
+                  const inviterName = resolveKnownContactRequestName({ deviceId: req.inviterId, displayName: req.inviterName })
+                    ?? t('menschen.unknownLabel');
+                  const memberNames = req.members
+                    .map((m) => resolveKnownContactRequestName({ deviceId: m.deviceId, displayName: m.displayName }) ?? t('menschen.unknownLabel'))
+                    .join(', ');
+                  const notListed = req.memberCount - req.members.length;
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <Users size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg truncate">{groupLabel}</div>
+                          <div className="text-xs text-accent mt-1">{t('settings.groupJoinRequestAttempt', { inviter: inviterName, name: childName })}</div>
+                          {memberNames && (
+                            <div className="text-xs text-fg-muted mt-1">
+                              {notListed > 0
+                                ? t('settings.groupJoinRequestMembersMore', { names: memberNames, count: notListed })
+                                : t('settings.groupJoinRequestMembers', { names: memberNames })}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => void handleAcceptGroupJoinRequest(req)}
+                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                        >
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupJoinRequest(req)}>
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </Button>
+                      </div>
+                      {inboxError?.id === req.id && (
+                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
+                      )}
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupJoinRequestHint')}</p>
             </div>
           )}
 

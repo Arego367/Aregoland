@@ -1,7 +1,7 @@
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { getVerwalter, hasConfirmedVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
@@ -15,7 +15,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -44,12 +44,15 @@ import {
   contactDeliveryKey,
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
+  groupJoinDeliveryKey,
   childProfileDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { dropHeldGroupInvitation, heldGroupInvitation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
@@ -201,6 +204,9 @@ export interface ChildActionHandlers {
   handleChildFskRequest: (msg: any) => void;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
   handleChildContactScanRequest: (msg: any) => void;
+  /** 1730: a child under 12 was invited into a group — the guardian decides. */
+  handleChildGroupJoinRequest: (msg: any) => void;
+  handleChildGroupJoinApproved: (msg: any) => Promise<void>;
 }
 
 /**
@@ -1525,6 +1531,36 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  /**
+   * 1730 — Guardian: a child under 12 was invited into a group. The invitation
+   * waits on the child device; here the request lands in the guardian inbox.
+   *
+   * Authenticity as with every request on this bridge: the relay does not
+   * authenticate the sender, so only requests for MY children are taken
+   * (`isMyChild`). A forged one is harmless — it creates at most an entry the
+   * guardian rejects; the child takes nothing in without his signed yes.
+   */
+  const handleChildGroupJoinRequest: ChildActionHandlers['handleChildGroupJoinRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const groupId = typeof msg.group_id === 'string' ? msg.group_id : '';
+    const inviterId = typeof msg.inviter_id === 'string' ? msg.inviter_id : '';
+    if (!childId || !groupId || !inviterId || !isMyChild(childId)) return;
+    addPendingChildGroupJoinRequest({
+      childId,
+      groupId,
+      groupName: typeof msg.group_name === 'string' ? msg.group_name : '',
+      inviterId,
+      inviterName: typeof msg.inviter_name === 'string' ? msg.inviter_name : '',
+      memberCount: Number(msg.member_count) || 0,
+      members: msg.members,
+    });
+    showFlashToast(
+      `${getChildDisplayName(childId)} wurde in eine Gruppe eingeladen — zum Prüfen antippen.`,
+      'orange',
+      { durationMs: 5000, onClick: openFamily },
+    );
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1560,6 +1596,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'space_join_request': handleChildSpaceJoinRequest(payload); break;
         case 'fsk_request': handleChildFskRequest(payload); break;
         case 'contact_scan_request': handleChildContactScanRequest(payload); break;
+        case 'group_join_request': handleChildGroupJoinRequest(payload); break;
         default: break;
       }
     })();
@@ -1742,6 +1779,81 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(`${guardianDid(parentId)} zugestimmt — deine Anfrage ist beim Haus.`, 'green', { durationMs: 5000 });
   };
 
+  /**
+   * 1730 — Child: the guardian said yes to a group invitation. Lands from the
+   * live relay and from the guardian's hold-and-pull outbox alike (483h).
+   *
+   * THIS is the bolt, not a display switch: no server stands in between (**S2**),
+   * so what the child device lets through here is all there is. Checked in the
+   * same chain as every other guardian yes — guardian anchored and confirmed
+   * (1346: an unconfirmed guardian cannot decide for a child), key self-certifying,
+   * signature over child, group and time, replay stamp — and only then the group
+   * comes into being. Not a server bolt, and never described as one (**S7**).
+   */
+  const handleChildGroupJoinApproved: ChildActionHandlers['handleChildGroupJoinApproved'] = async (msg) => {
+    if (!identity) return;
+    // 987: from 12 the child decides itself — a guardian yes is not taken, even
+    // when genuinely signed. Same bolt as the three other approvals.
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_group_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Gruppen');
+      return;
+    }
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
+    const groupId = typeof msg.group_id === 'string' ? msg.group_id : null;
+    if (!groupId) return;
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (!parentId || !signature || !timestamp) {
+      console.warn('[1730] child_group_join_approved ohne Signatur verworfen');
+      return;
+    }
+    if (!getVerwalter().includes(parentId) || !hasConfirmedVerwalter()) {
+      console.warn('[1730] child_group_join_approved von Nicht-Verwalter verworfen');
+      return;
+    }
+    const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
+    if (!guardianKey) {
+      console.warn('[1730] Verwalter-Public-Key nicht auflösbar — Gruppen-Zusage verworfen');
+      return;
+    }
+    const dataToVerify = groupJoinApprovalSignedData(identity.deviceId, groupId, timestamp);
+    if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
+      console.warn('[1730] child_group_join_approved mit ungültiger Signatur verworfen');
+      return;
+    }
+    // 835: replay stamp AFTER the signature check (an unsigned fake would
+    // otherwise poison it). The same timestamp stays admitted, so the outbox
+    // repeat can be acknowledged again.
+    if (!admitGuardianGrant(groupJoinGrantSubject(groupId), timestamp)) {
+      console.warn('[835] child_group_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      return;
+    }
+    recordVerifiedGuardianAction(parentId, 'group_join_approval', 'approve_group_join', timestamp);
+    // Without the stored yes nothing is acknowledged: the outbox keeps
+    // delivering until it holds (**P16**).
+    if (!markGroupAdmittedByGuardian(groupId)) return;
+    const held = heldGroupInvitation(groupId);
+    if (held) {
+      const applied = await applyHeldGroupInvitation(held, identity);
+      dropHeldGroupInvitation(groupId);
+      if (applied) {
+        setChatListVersion((v) => v + 1);
+        showFlashToast(`${guardianDid(parentId)} zugestimmt — du bist jetzt in der Gruppe „${applied.name}".`, 'green', { durationMs: 5000 });
+      }
+    }
+    // No held invitation (storage did not take it, or this device never held
+    // it): the stored yes lets the next invitation or group message create the
+    // group. Nothing to show until then — a toast would promise a group that is
+    // not there yet.
+    if (localWriteRejections() === rejectionsAtStart) {
+      void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId));
+    }
+  };
+
   // 987b: handleGuardianAccessChanged ENTFERNT. Der Schalter „Verwalter-
   // Einstellungen erlauben" (ab FSK 16) gibt es nicht mehr — samt Server-Feld und
   // Endpunkt —, also kommt auch die Meldung `guardian_access_changed` nie mehr.
@@ -1774,5 +1886,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildFskRequest,
     handleChildSpaceJoinApproved,
     handleChildContactScanRequest,
+    handleChildGroupJoinRequest,
+    handleChildGroupJoinApproved,
   };
 }

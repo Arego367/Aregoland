@@ -350,6 +350,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Verwalter-Kette; setzt die Marke, an der join_response haengt.',
     where: 'handleChildSpaceJoinApproved (use-child-actions.ts)',
   },
+  child_group_join_approved: {
+    kind: 'branch-verifies',
+    why: 'Verwalter-Kette wie bei der Kontakt-Freigabe, dazu die Bestaetigung des Verwalters (1346). Kein Server prueft hier vor: erst nach Unterschrift ueber Kind, Gruppe und Zeit und dem Replay-Merker entsteht die gehaltene Gruppe.',
+    where: 'handleChildGroupJoinApproved (use-child-actions.ts)',
+  },
   child_guardian_state: {
     kind: 'branch-verifies',
     why: 'Übernommen wird nur für ein Kind aus der eigenen server-gelieferten Kind-Liste und nur, wenn genau dieses Kind-Gerät den Stand unterschrieben hat — mit seinem bekannten Schlüssel oder einem, der sich selbst auf die Kind-Kennung zertifiziert; je Eintrag gewinnt dann der spätere Setz-Zeitpunkt.',

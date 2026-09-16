@@ -833,6 +833,9 @@ const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
 // 1599: Das Gedaechtnis „diese Gruppe habe ich entfernt" — der Empfangs-Zweig
 // fragt es gleich zu Beginn ab, also muss es in der Buehne stehen.
 const entferntModul = await import("../src/app/lib/group-removal.ts");
+// 1730: Wer eine unbekannte Gruppe aufnehmen darf, fragt der Zweig seitdem hier.
+const aufnahmeModul = await import("../src/app/lib/group-guardian-admission.ts");
+const { askGuardianAboutGroup } = await import("../src/app/lib/group-invitation-apply.ts");
 
 /** Den Empfangs-Zweig aus dem Hook schneiden — Klammern gezählt, nicht geraten. */
 function schneideEmpfangsWeg() {
@@ -852,7 +855,8 @@ function schneideEmpfangsWeg() {
 const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
-  ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul,
+  ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahmeModul,
+  askGuardianAboutGroup,
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
@@ -916,7 +920,13 @@ async function baueAnkuendigung({ konto, absender, name, gruppe, movedFrom, mitg
 const J_ALT = "group-4444000011112222bbbb";
 alsMitgliedInBensGruppe(J_ALT);
 saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
-buehne(!gruppenModul.mayTakePartInGroups(), "das Gerät steht unter Stufe 12");
+// 1730: Unter 12 kommt ein Kind seitdem in Gruppen — mit Verwalter nach dessen
+// Ja. Die Bühne braucht ein Gerät, das eine unbekannte Gruppe NICHT selbst
+// aufnimmt, sonst hieße „keine Karte" hier nur „nicht gefragt": ein Kind-Konto
+// ohne Verwalter (derselbe Stand wie beim Kontakt-Scan: es gibt niemanden zu
+// fragen).
+store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ich", is_child: true }));
+buehne(aufnahmeModul.groupAdmission() === "none", "das Gerät nimmt eine unbekannte Gruppe nicht selbst auf");
 const evasGruppe = await gebundeneKennungVon(EVA_KONTO);
 await empfangeGruppenEreignis(`${ICH}:${EVA}`, await baueAnkuendigung({
   konto: EVA_KONTO, absender: EVA, name: "Evas Kreis", gruppe: evasGruppe, movedFrom: J_ALT,
@@ -932,6 +942,7 @@ ok(!loadPersistedChats().some((c) => c.id === evasGruppe), "A: es entsteht keine
 // Ohne diese Richtung hieße Fall A nur „hier kommt sowieso nichts an".
 alsMitgliedInBensGruppe(J_ALT);
 saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ich", is_child: true }));
 saveGroupMembers(J_ALT, [
   { deviceId: BEN, displayName: "Ben", role: "owner" },
   { deviceId: ICH, displayName: "Ich", role: "member" },
@@ -1775,7 +1786,7 @@ ok(umzugsZweig.includes("!isBoundGroupId(movedFrom)"),
 // meinen Bestand — er läge dann unter einer Kennung, zu der es keine Gruppe
 // gibt. Läuft er VOR der Meta, kann er seinen `movedFrom`-Stempel nicht setzen,
 // und das Zweitgerät des Mitglieds erfährt nie vom Umzug.
-const iSchranke = handlerSrc.indexOf("if (!groupKnown && !mayTakePartInGroups()) return;");
+const iSchranke = handlerSrc.indexOf("if (!groupKnown && !mayJoinGroup(evt.groupId)) {");
 const iMeta = handlerSrc.indexOf("if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {");
 const iUmzug = handlerSrc.indexOf("if (isMove) followGroupMove(movedFrom, evt.groupId);");
 const iSpiegel = handlerSrc.indexOf("if (loadGroupMembers(evt.groupId).length === 0) {");

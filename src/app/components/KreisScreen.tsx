@@ -71,7 +71,7 @@ import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers, mayCreateGroup, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -384,7 +384,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // nichts, statt auf einer Behauptung zugestellt zu werden (**S13**).
     deliveryIndex: buildDeliveryIndex(),
     // FSK 12 (`contact:group-create`) — die Stufe, nicht das Kind-Flag (1358).
-    mayGroup: mayTakePartInGroups(),
+    mayGroup: mayCreateGroup(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
@@ -606,8 +606,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Nachweis trägt das Flag nie und durfte darum Gruppen anlegen. Unter 12
   // fehlt der Eintrag GANZ (Katalog-Regel 1) — der Menü-Eintrag wird nicht
   // gerendert, nicht abgeblendet, und nirgends steht ein Alter dabei.
-  // Durchgesetzt wird die Zahl beim Empfänger (`mayTakePartInGroups`), hier ist
-  // nur der sichtbare Teil.
+  // Das Aufgenommen-werden ist seit 1730 eine eigene Frage (`groupAdmission`,
+  // auf der Empfangsseite) — hier steht allein das Anlegen.
   const canCreateGroup = identity !== null && snapshot.mayGroup;
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
@@ -616,9 +616,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // der Katalog stuft „Gruppe anlegen" (12) und sonst nichts im Kreis
   // (`Doku/Agenten/FSK-Stufen.md` → „Alltag, Kreis, Tagebuch": was der Kreis
   // selbst mitbringt — Kinder-Bereich, Taschengeld, Familien-Belohnung,
-  // Momente — bleibt ohne Stufe). `mayTakePartInGroups` sagt dasselbe über
-  // sich selbst: gestuft ist das ENTSTEHEN einer Gruppe, nicht das Reden in
-  // einer, die schon da ist.
+  // Momente — bleibt ohne Stufe): gestuft ist das ANLEGEN einer Gruppe, nicht
+  // das Reden in einer, die schon da ist.
   //
   // Es ist bewusst eine EIGENE Frage und nicht `canCreateGroup` (1587). Bis
   // 1358 hieß die dort `!isChildLocked()` und traf für jedes Konto ohne

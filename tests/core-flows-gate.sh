@@ -4958,6 +4958,29 @@ SMOKE_TESTS=(
   # beide stehen liess — er verlangt jetzt, dass dazwischen gar keine Bedingung
   # steht.
   tests/group-move.smoke.mjs
+  # KIND UNTER 12 IN EINER GRUPPE — UEBER DEN VERWALTER (1730, Card 11.45).
+  # Aras (1703x): ein Kind unter 12 wird in Gruppen aufgenommen; hat es einen
+  # Verwalter, geht die Einladung erst an ihn und zaehlt erst nach seinem Ja.
+  # Bei einer Gruppe steht KEIN Server dazwischen (S2) — was das Kind-Geraet
+  # hier durchlaesst, ist alles, was es gibt. Kippt die Pruefung, steht ein
+  # Kind ohne Wissen seines Verwalters in einer Gruppe mit Fremden (R1), und
+  # von aussen sieht das niemand.
+  #
+  # Gefahren mit echten Modulen und echten Schluesseln: die Frage selbst ueber
+  # sieben Zustaende (Vorlage Kontakt-Scan), der Einladungs-Weg AUS DEM HOOK
+  # GESCHNITTEN wie in group-move (nichts nachgetippt), das unterschriebene Ja
+  # vom echten Verwalter-Weg bis zum echten Kind-Handler — mit Gegenproben
+  # (fremde Unterschrift, umgehaengte Gruppe, fremdes Kind, unbestaetigter
+  # Verwalter), die erste Gruppen-Nachricht, eine schon bestehende Gruppe, und
+  # das Herausnehmen vor dem Ja.
+  #
+  # Gemessen (nicht geschaetzt), zehn Rueckbauten einzeln, Rest heil — 10 von
+  # 10 rot: Einladungs-Riegel offen, Bestaetigung im Handler weg, Unterschrift
+  # ungeprueft, Entfernen ohne Eigentuemer-Pruefung, Frage ohne Bestaetigung,
+  # Bootstrap immer erlaubt, gehaltene Einladung nicht verbraucht, Mauer
+  # ignoriert, keine Bitte an den Verwalter, Ja-Merker ignoriert. Heiler Stand
+  # 34 ok. Ohne Browser, ~5 s.
+  tests/group-guardian-admission.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
   # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer
@@ -9862,7 +9885,7 @@ PLAYWRIGHT_TESTS=(
   # „Eintrag nicht da" auch bei einem gar nicht gerenderten Kreis gruen.
   #
   # Gemessen (nicht geschaetzt): Kind-Flag statt Stufe zurueckgebaut → 10 von 10
-  # Laeufen rot; `mayTakePartInGroups()` fest auf `false` → 10 von 10 rot;
+  # Laeufen rot; `mayTakePartInGroups()` (seit 1730 `mayCreateGroup()`) fest auf `false` → 10 von 10 rot;
   # heiler Stand → 0 von 20 Laeufen rot. Ohne WebRTC → ~7 s.
   tests/kreis-gruppe-fsk.spec.ts
   # DIE ANDERE HAELFTE DERSELBEN FRAGE (1587): BEITRAGEN IN EINER GRUPPE, DIE ES
@@ -9870,8 +9893,8 @@ PLAYWRIGHT_TESTS=(
   # sonst nichts im Kreis — was der Kreis selbst mitbringt (Kinder-Bereich,
   # Taschengeld, Familien-Belohnung, Momente) bleibt ohne Stufe
   # (Doku/Agenten/FSK-Stufen.md → „Alltag, Kreis, Tagebuch"), und
-  # `mayTakePartInGroups` sagt dasselbe ueber sich selbst: gestuft ist das
-  # ENTSTEHEN einer Gruppe, nicht das Reden in einer, die schon da ist.
+  # `mayCreateGroup` sagt dasselbe ueber sich selbst: gestuft ist das
+  # ANLEGEN einer Gruppe, nicht das Reden in einer, die schon da ist.
   #
   # Der Befund (Aras): „Warum Mia kann nicht in der Gruppe ein Moment teilen?" —
   # auf die Rueckfrage „Fehlt der Knopf". Der Eintrag darueber hat 1358 die Frage

@@ -1651,6 +1651,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind (1730): Verwalter hat eine Gruppen-Einladung angenommen. Das
+        // Kind prüft die Verwalter-Signatur und nimmt erst dann die gehaltene
+        // Einladung auf — ein Server steht bei einer Gruppe nicht dazwischen.
+        if (msg.type === 'child_group_join_approved' && typeof msg.group_id === 'string') {
+          void child.handleChildGroupJoinApproved(msg);
+          return;
+        }
+
         // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Die
         // Beitrittsanfrage hat der Server beim Zustimmen schon angelegt — das
         // Kind prüft hier nur die Verwalter-Signatur und stellt seine Anzeige um.

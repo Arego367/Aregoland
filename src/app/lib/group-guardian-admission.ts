@@ -1,0 +1,152 @@
+/**
+ * Being taken into a group — who decides (1730).
+ *
+ * Aras (1703x): a child under 12 is taken into a group like anyone else; if it
+ * has a guardian, the invitation goes to the guardian first and only counts
+ * after his yes. From 12 the child decides itself.
+ *
+ * THE TEMPLATE IS THE CONTACT SCAN, NOT A NEW RULE (**A13**). `handleAddContact`
+ * in `QRCodeScreen.tsx` and the incoming contact request in
+ * `use-inbox-listener.ts` ask exactly this, in this order:
+ *
+ *  1. `isChildLocked()` (child account on 0/6) — with a guardian the request
+ *     goes to him; WITHOUT one it stops. That state is reachable: when the last
+ *     guardian unlinks, the account falls back to 0 while the child flag stays
+ *     (`relockAfterGuardianLoss`). A request there would wait for nobody
+ *     (**P16**).
+ *  2. `isAccountUnverified()` — the wall for an account that went through
+ *     neither door (441i). The scan lets a code shown in person through it; a
+ *     group invitation has no such proof, so it stays out. This is the case 1358
+ *     was about: a fresh account without any proof carries no child flag.
+ *  3. Everyone else takes part themselves.
+ *
+ * One addition, and it comes from the guardian side, not from invention: a
+ * guardian who is not CONFIRMED cannot decide for a child (1346,
+ * `hasConfirmedVerwalter`). The Haus join asks the same (`spaceJoinGate`).
+ * There the server refuses his approval; a group has no server in between
+ * (**S2**), so the child device refuses it itself — and does not ask him in the
+ * first place, otherwise it would wait for a yes that cannot count.
+ *
+ * WHERE THIS IS DECIDED. On the receiving side, on the child's own device — the
+ * only level a device knows reliably is its own (**S17**). This is not a server
+ * bolt and is never described as one (**S7**): a modified device of the other
+ * side accepts what it wants.
+ *
+ * Creating a group is a different question and stays where it is
+ * (`mayCreateGroup`, level 12).
+ *
+ * Leaf module: reads only its own storage and the account state, so the p2p
+ * handler, the guardian relay outbox and the child actions can all ask it.
+ */
+
+import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
+import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
+import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import type { WireMember } from "@/app/lib/group-founder-binding";
+
+/**
+ * How does an unknown group come into being on this device?
+ *  - `self`     — like for anyone: the invitation counts as it arrives.
+ *  - `guardian` — child under 12 with a confirmed guardian: held until his yes.
+ *  - `none`     — not at all: a child account without a guardian, or an account
+ *                 that went through neither door.
+ */
+export type GroupAdmission = "self" | "guardian" | "none";
+
+export function groupAdmission(): GroupAdmission {
+  if (isChildLocked()) {
+    return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "none";
+  }
+  if (isAccountUnverified()) return "none";
+  return "self";
+}
+
+// ── What the guardian already said yes to ───────────────────────────────────
+
+/**
+ * The groups a guardian approved, checked against his signature
+ * (`handleChildGroupJoinApproved`). Once there, this group may come into being
+ * here on any of the three ways — also when the held invitation is gone (full
+ * storage, or the yes came to a device that never held it): then the next
+ * invitation or the next group message creates it.
+ *
+ * Never removed. It is a list of group identifiers and nothing else; a removed
+ * entry would turn a real yes back into a question nobody asks again.
+ */
+const ADMITTED_KEY = localKey("aregoland_group_guardian_admitted", {
+  stays: "transport",
+  why: "Gruppen, zu denen der Verwalter Ja gesagt hat — die Zusage geht an das Gerät, das gefragt hat; die Gruppe selbst reist danach über den Geräte-Abgleich.",
+});
+
+export function isGroupAdmittedByGuardian(groupId: string): boolean {
+  return !!groupId && readLocalList<string>(ADMITTED_KEY).includes(groupId);
+}
+
+/** `false` = not stored; the caller must not acknowledge the approval then (**P16**). */
+export function markGroupAdmittedByGuardian(groupId: string): boolean {
+  if (!groupId) return false;
+  const list = readLocalList<string>(ADMITTED_KEY).filter((id) => typeof id === "string");
+  if (list.includes(groupId)) return true;
+  return writeLocalList(ADMITTED_KEY, [...list, groupId]);
+}
+
+/** The one question the receiving paths ask about an UNKNOWN group. */
+export function mayJoinGroup(groupId: string): boolean {
+  return groupAdmission() === "self" || isGroupAdmittedByGuardian(groupId);
+}
+
+// ── Invitations waiting for the guardian ────────────────────────────────────
+
+/**
+ * An invitation that arrived and passed every check of its path — sender bound
+ * to the transport, founder proof, owner role — and stopped only at the level.
+ * It stays on the child device until the guardian answers: a group event is
+ * delivered once, nobody would send it again (`group-event-pending.ts`).
+ *
+ * The founder proof travels along and is checked AGAIN when the invitation is
+ * applied; a stored verdict is not believed.
+ */
+export interface HeldGroupInvitation {
+  groupId: string;
+  name: string;
+  avatar?: string;
+  members: WireMember[];
+  founderProof?: unknown;
+  /** Device that invited — the account-bound owner check already passed. */
+  senderDeviceId: string;
+  /**
+   * `true` when it came as an invitation (`group_announce`), `false` when the
+   * first group message brought it. Only an invitation brings back a group I
+   * removed myself (1599, `readmitGroup`) — a message does not.
+   */
+  fromInvitation: boolean;
+  /** When it was held (ms). */
+  heldAt: number;
+}
+
+const HELD_KEY = localKey("aregoland_group_invitations_held", {
+  stays: "transport",
+  why: "Gruppen-Einladung an ein Kind unter 12, die auf das Ja des Verwalters wartet — kam nur an dieses Gerät.",
+});
+
+export function loadHeldGroupInvitations(): HeldGroupInvitation[] {
+  return readLocalList<HeldGroupInvitation>(HELD_KEY).filter(
+    (i): i is HeldGroupInvitation => !!i && typeof i.groupId === "string" && !!i.groupId && Array.isArray(i.members),
+  );
+}
+
+export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null {
+  return loadHeldGroupInvitations().find((i) => i.groupId === groupId) ?? null;
+}
+
+/** A newer invitation to the same group replaces the older one. `false` = not stored. */
+export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
+  const rest = loadHeldGroupInvitations().filter((i) => i.groupId !== inv.groupId);
+  return writeLocalList(HELD_KEY, [...rest, inv]);
+}
+
+export function dropHeldGroupInvitation(groupId: string): void {
+  const list = loadHeldGroupInvitations();
+  const rest = list.filter((i) => i.groupId !== groupId);
+  if (rest.length !== list.length) writeLocalList(HELD_KEY, rest);
+}

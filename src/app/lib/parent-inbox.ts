@@ -714,3 +714,135 @@ export function removePendingChildFskRequest(id: string): void {
 export function requestFskApproval(level: number): void {
   void sendGuardianRelay({ t: "fsk_request", level });
 }
+
+// ── 1730: A child under 12 is invited into a group ──────────────────────────
+//
+// Aras (1703x): „Natürlich soll es aufnehmen. […] Natürlich wenn es ein
+// Verwalter hat, muss die Anfrage erst an Verwalter gehen." The invitation
+// stays on the child device (`group-guardian-admission.ts`); what travels here
+// is only what the guardian needs to decide: which group, who invites, who is in
+// it. Same shape as the Haus join request (1129a).
+
+const GROUP_JOIN_INBOX_KEY = localKey("aregoland_parent_group_join_inbox", {
+  travels: "sender",
+  how: "Das Kind-Gerät schickt die Gruppen-Einladung an jedes Verwalter-Gerät.",
+});
+
+/**
+ * How many members travel by name. The envelope is refused silently above 8192
+ * characters (`guardian_relay`), and sealing inflates; the count travels in
+ * full, so the guardian still sees how big the group is.
+ */
+const MAX_GROUP_MEMBERS_SHOWN = 16;
+const MAX_MEMBER_NAME_LEN = 40;
+
+export interface PendingChildGroupJoinMember {
+  deviceId: string;
+  displayName: string;
+}
+
+export interface PendingChildGroupJoinRequest {
+  /** Unique id of the request. */
+  id: string;
+  /** Aregoland-ID of the invited child device — the approval goes back to it. */
+  childId: string;
+  /** The group. */
+  groupId: string;
+  /** Group name as the invitation carried it (may be empty). */
+  groupName: string;
+  /** Who invited. */
+  inviterId: string;
+  inviterName: string;
+  /** The other members, without the child, at most {@link MAX_GROUP_MEMBERS_SHOWN}. */
+  members: PendingChildGroupJoinMember[];
+  /** All members without the child, even those not listed by name. */
+  memberCount: number;
+  /** Arrival time (Unix ms). */
+  requestedAt: number;
+}
+
+function capMembers(raw: unknown): PendingChildGroupJoinMember[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((m): m is { device_id: unknown; display_name?: unknown } => !!m && typeof m === "object")
+    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: cap(m.display_name, MAX_MEMBER_NAME_LEN) }))
+    .filter((m) => !!m.deviceId)
+    .slice(0, MAX_GROUP_MEMBERS_SHOWN);
+}
+
+export function loadPendingChildGroupJoinRequests(): PendingChildGroupJoinRequest[] {
+  try {
+    const raw = localStorage.getItem(GROUP_JOIN_INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGroupJoinInbox(list: PendingChildGroupJoinRequest[]): void {
+  writeLocal(GROUP_JOIN_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-group-join-inbox-updated"));
+}
+
+/** Adds a request. One per child and group — a newer invitation replaces the older. */
+export function addPendingChildGroupJoinRequest(
+  req: Omit<PendingChildGroupJoinRequest, "id" | "requestedAt" | "members"> & {
+    id?: string; requestedAt?: number; members?: unknown;
+  },
+): PendingChildGroupJoinRequest {
+  const list = loadPendingChildGroupJoinRequests();
+  const id = req.id ?? `groupreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const members = capMembers(req.members);
+  const entry: PendingChildGroupJoinRequest = {
+    id,
+    requestedAt: req.requestedAt ?? Date.now(),
+    childId: req.childId,
+    groupId: req.groupId,
+    groupName: req.groupName,
+    inviterId: req.inviterId,
+    inviterName: req.inviterName,
+    members,
+    memberCount: Math.max(members.length, Number.isFinite(req.memberCount) ? req.memberCount : 0),
+  };
+  const filtered = list.filter((r) => !(r.childId === req.childId && r.groupId === req.groupId));
+  filtered.push(entry);
+  saveGroupJoinInbox(filtered);
+  return entry;
+}
+
+export function removePendingChildGroupJoinRequest(id: string): void {
+  saveGroupJoinInbox(loadPendingChildGroupJoinRequests().filter((r) => r.id !== id));
+}
+
+/**
+ * 1730 — Bridge (child side): a child under 12 with a guardian was invited into
+ * a group. The invitation itself stays on the child device; this asks the
+ * guardians.
+ *
+ * Waits locally until it can go out (Weg B, 812h) — like the Haus join request.
+ * The invitation came from a contact the child already has, it is not a
+ * stranger's plaintext; lost without a network, the child would stay outside a
+ * group its family meant it to be in, and nobody would know why.
+ */
+export function requestGroupJoinApproval(req: {
+  groupId: string;
+  groupName: string;
+  inviterId: string;
+  inviterName: string;
+  members: ReadonlyArray<{ deviceId: string; displayName?: string }>;
+}): void {
+  void sendGuardianRelay({
+    t: "group_join_request",
+    group_id: cap(req.groupId, MAX_ID_LEN),
+    group_name: cap(req.groupName, MAX_NAME_LEN),
+    inviter_id: cap(req.inviterId, MAX_ID_LEN),
+    inviter_name: cap(req.inviterName, MAX_NAME_LEN),
+    member_count: req.members.length,
+    members: req.members.slice(0, MAX_GROUP_MEMBERS_SHOWN).map((m) => ({
+      device_id: cap(m.deviceId, MAX_ID_LEN),
+      display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
+    })),
+  });
+}

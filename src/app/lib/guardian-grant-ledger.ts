@@ -77,6 +77,15 @@ export function spaceJoinGrantSubject(spaceId: string): string {
 }
 
 /**
+ * Stamp subject of a guardian's yes to a group invitation (1730). Its own
+ * prefix: a group identifier never collides with a Haus, but a shared prefix
+ * would make that an assumption instead of a fact.
+ */
+export function groupJoinGrantSubject(groupId: string): string {
+  return `groupjoin:${groupId}`;
+}
+
+/**
  * Merker-Subjekt einer vom Verwalter gesetzten Kind-EINSTELLUNG (1301i).
  *
  * Je Kategorie ein eigenes Subjekt, nicht eines für alle: der Verwalter setzt
