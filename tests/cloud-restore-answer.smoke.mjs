@@ -36,6 +36,8 @@
 //                                                       → ✗ „Fall 1: der Lauf sagt …" (5)
 //   8 ein benannter Grund hebt „nichts kam zurück" nicht mehr aus der allgemeinen
 //     Fehler-Meldung                                    → ✗ „… der Knopf zeigt trotzdem den BENANNTEN …" (1)
+//   9 Teil-Zweig ohne CORS-Hilfe (gemessen 17.09.2026 gegen c03d8823)
+//                                                       → ✗ „auch im Teil-Zweig führt …" (1)
 //   6 NUR umbenannt (Merker, Grund-Texte, Fehler-Klasse, Helfer) → GRÜN (0); der
 //     Verengungs- und der Element-Frische-Lauf daneben bleiben ebenfalls grün (0):
 //     kein Grund-Text entscheidet etwas.
@@ -329,6 +331,12 @@ const restoreView = view.slice(view.indexOf('export function CloudRestoreView'))
 ok('CloudRestoreView holt die Antwort aus `cloudRestoreAnswer`', /cloudRestoreAnswer\(res\)/.test(restoreView));
 ok('… und der Erfolg steht HINTER der Teil-Antwort, nicht davor',
   restoreView.indexOf("'partial'") > 0 && restoreView.indexOf("'partial'") < restoreView.indexOf('setDone(true)'));
+// Ein gesperrter Transport (CORS) neben einem benannten Grund: der Lauf ist
+// `partial`, und die Einrichtungs-Hilfe muss trotzdem erreichbar bleiben.
+const partialZweig = restoreView.slice(restoreView.indexOf("outcome.kind === 'partial'"), restoreView.indexOf('setDone(true)'));
+ok('Anker: die Transport-Sperre wird VOR der Verzweigung einmal bestimmt',
+  /const transferBlocked = [^;]*isBackupTransferNetworkError/.test(restoreView));
+ok('auch im Teil-Zweig führt die Transport-Sperre zur CORS-Hilfe', /transferBlocked[^}]*setCorsError\(true\)/.test(partialZweig));
 const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
 const usedKeys = [...view.matchAll(/'settings\.(cloudRestore(?:Partial|Hint|Reload)\w*)'/g)].map((m) => m[1]);
 ok('Anker: die Teil-Antwort nennt ihre Texte', usedKeys.length >= 8);

@@ -543,13 +543,20 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
       // Die großen Sachen zählen mit: ein Lauf, der nur Fotos zurückgeholt hat,
       // ist kein Fehlschlag.
       const outcome = cloudRestoreAnswer(res);
+      const transferBlocked = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
       if (outcome.kind === 'failed') {
-        if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+        if (transferBlocked) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
         else setError(t('settings.cloudRestoreFailed'));
         return;
       }
       // 1754: less came back than lay there — say what, instead of green done.
-      if (outcome.kind === 'partial') { setAnswer(outcome); return; }
+      // A specific cause lifts the run out of `failed`; a blocked transfer next to
+      // it still gets its setup guide under the button, not only „try again later".
+      if (outcome.kind === 'partial') {
+        if (transferBlocked) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+        setAnswer(outcome);
+        return;
+      }
       setDone(true);
       setTimeout(() => window.location.reload(), 2000);
     } catch (err) {
